@@ -1272,6 +1272,108 @@ double REKS44Space::compute_hessian_OSS4(const std::vector<double>& E_micro) con
     return hess;
 }
 
+double REKS44Space::optimize_oss3_fon(const std::vector<double>& E_micro) {
+    // Optimize OSS3 FON (m_b) to minimize E_OSS3 at fixed orbitals
+    // Uses Newton-Raphson with bounds: 1.0 <= m_b <= 2.0
+    //
+    // According to Filatov 2017, this optimization should be done POST-SCF
+    // using the converged 3SA-REKS(4,4) orbitals.
+
+    const int max_iter = 50;
+    const double conv_thresh = 1e-10;
+    const double min_fon = 1.0;
+    const double max_fon = 2.0;
+
+    double mb = oss3_fon_b_;
+
+    for (int iter = 0; iter < max_iter; ++iter) {
+        // Compute gradient and hessian at current FON
+        double grad = compute_gradient_OSS3(E_micro);
+        double hess = compute_hessian_OSS3(E_micro);
+
+        // Check convergence
+        if (std::abs(grad) < conv_thresh) {
+            break;
+        }
+
+        // Newton-Raphson step with damping
+        double step = 0.0;
+        if (std::abs(hess) > 1e-12) {
+            step = -grad / hess;
+        } else {
+            // Fallback to steepest descent with small step
+            step = -0.1 * grad;
+        }
+
+        // Limit step size
+        const double max_step = 0.5;
+        if (std::abs(step) > max_step) {
+            step = (step > 0) ? max_step : -max_step;
+        }
+
+        // Apply step with bounds enforcement
+        double mb_new = mb + step;
+        mb_new = std::max(min_fon, std::min(max_fon, mb_new));
+
+        // Update FON
+        set_oss3_fon_b(mb_new);
+        mb = mb_new;
+    }
+
+    return mb;
+}
+
+double REKS44Space::optimize_oss4_fon(const std::vector<double>& E_micro) {
+    // Optimize OSS4 FON (m_a) to minimize E_OSS4 at fixed orbitals
+    // Uses Newton-Raphson with bounds: 1.0 <= m_a <= 2.0
+    //
+    // According to Filatov 2017, this optimization should be done POST-SCF
+    // using the converged 3SA-REKS(4,4) orbitals.
+
+    const int max_iter = 50;
+    const double conv_thresh = 1e-10;
+    const double min_fon = 1.0;
+    const double max_fon = 2.0;
+
+    double ma = oss4_fon_a_;
+
+    for (int iter = 0; iter < max_iter; ++iter) {
+        // Compute gradient and hessian at current FON
+        double grad = compute_gradient_OSS4(E_micro);
+        double hess = compute_hessian_OSS4(E_micro);
+
+        // Check convergence
+        if (std::abs(grad) < conv_thresh) {
+            break;
+        }
+
+        // Newton-Raphson step with damping
+        double step = 0.0;
+        if (std::abs(hess) > 1e-12) {
+            step = -grad / hess;
+        } else {
+            // Fallback to steepest descent with small step
+            step = -0.1 * grad;
+        }
+
+        // Limit step size
+        const double max_step = 0.5;
+        if (std::abs(step) > max_step) {
+            step = (step > 0) ? max_step : -max_step;
+        }
+
+        // Apply step with bounds enforcement
+        double ma_new = ma + step;
+        ma_new = std::max(min_fon, std::min(max_fon, ma_new));
+
+        // Update FON
+        set_oss4_fon_a(ma_new);
+        ma = ma_new;
+    }
+
+    return ma;
+}
+
 void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {

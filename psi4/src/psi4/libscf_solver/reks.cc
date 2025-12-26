@@ -3393,6 +3393,153 @@ void REKS::fock_micro_to_macro_44(int L, double Cl, double** Fa, double** Fb) {
     }
 }
 
+void REKS::compute_inter_pair_lagrangians() const {
+    // Compute inter-pair Lagrangians W_ac and W_bd for 9SI-REKS(4,4)
+    //
+    // The 3SA-REKS(4,4) SCF uses only microstates L=0-19 with standard
+    // (a,d)/(b,c) pairing. The inter-pair Lagrangians W_ac and W_bd
+    // require contributions from OSS3/OSS4 configurations which use
+    // microstates L=20-27 with (a,c)/(b,d) pairing.
+    //
+    // For 9SI coupling matrix, we compute:
+    //   W_ac = sum_L C_L^{OSS3} * FACT_L * (n^alpha_a * F^alpha_L[a,c] + n^beta_a * F^beta_L[a,c])
+    //   W_bd = sum_L C_L^{OSS4} * FACT_L * (n^alpha_b * F^alpha_L[b,d] + n^beta_b * F^beta_L[b,d])
+    //
+    // Reference: Filatov et al. J. Chem. Phys. 147, 064104 (2017), Appendix B
+
+    // Only for REKS(4,4)
+    if (active_space_->n_pairs() < 2) {
+        return;
+    }
+
+    int n_micro = n_microstates();
+    if (n_micro < 28) {
+        return;  // Need all 28 microstates for 9SI
+    }
+
+    // Get active orbital indices
+    int a_idx = active_mo_indices_[0];
+    int b_idx = active_mo_indices_[1];
+    int c_idx = active_mo_indices_[2];
+    int d_idx = active_mo_indices_[3];
+
+    // Get OSS3 weights for W_ac computation
+    std::vector<double> C_OSS3;
+    auto* reks44 = dynamic_cast<reks::REKS44Space*>(active_space_.get());
+    if (!reks44) {
+        return;
+    }
+    reks44->get_weights_OSS3(C_OSS3);
+
+    // Compute W_ac using OSS3 weights
+    // W_ac = sum_L C_L^{OSS3} * FACT_L * (n^alpha_a * F^alpha_L[a,c] + n^beta_a * F^beta_L[a,c])
+    Wac_lagr_ = 0.0;
+    for (int L = 0; L < n_micro; ++L) {
+        if (std::abs(C_OSS3[L]) < 1e-14) continue;
+
+        double** Fa = F_alpha_MO_[L]->pointer(0);
+        double** Fb = F_beta_MO_[L]->pointer(0);
+
+        int na = active_space_->alpha_occ(L, 0);  // alpha occupation of orbital a
+        int nb_occ = active_space_->beta_occ(L, 0);   // beta occupation of orbital a
+
+        double fact = active_space_->get_symmetry_factor(L);
+        Wac_lagr_ += fact * C_OSS3[L] * (na * Fa[a_idx][c_idx] + nb_occ * Fb[a_idx][c_idx]);
+    }
+
+    // Get OSS4 weights for W_bd computation
+    std::vector<double> C_OSS4;
+    reks44->get_weights_OSS4(C_OSS4);
+
+    // Compute W_bd using OSS4 weights (same structure as W_ac)
+    Wbd_lagr_ = 0.0;
+    for (int L = 0; L < n_micro; ++L) {
+        if (std::abs(C_OSS4[L]) < 1e-14) continue;
+
+        double** Fa = F_alpha_MO_[L]->pointer(0);
+        double** Fb = F_beta_MO_[L]->pointer(0);
+
+        int na = active_space_->alpha_occ(L, 1);  // alpha occupation of orbital b
+        int nb_occ = active_space_->beta_occ(L, 1);   // beta occupation of orbital b
+
+        double fact = active_space_->get_symmetry_factor(L);
+        Wbd_lagr_ += fact * C_OSS4[L] * (na * Fa[b_idx][d_idx] + nb_occ * Fb[b_idx][d_idx]);
+    }
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("\n  Inter-pair Lagrangians (9SI-REKS(4,4)):\n");
+        outfile->Printf("    W_ac = %15.10f\n", Wac_lagr_);
+        outfile->Printf("    W_bd = %15.10f\n", Wbd_lagr_);
+    }
+}
+
+void REKS::optimize_inter_pair_fons() const {
+    // Optimize OSS3/OSS4 FONs and recompute W_ac/W_bd for 9SI-REKS(4,4)
+    //
+    // This method performs POST-SCF optimization of the inter-pair FONs:
+    //   - OSS3: (a,c) is OSS pair (fixed at n_a=n_c=1), (b,d) is GVB pair
+    //           Optimize m_b to minimize E_OSS3, with m_d = 2 - m_b
+    //   - OSS4: (b,d) is OSS pair (fixed at n_b=n_d=1), (a,c) is GVB pair
+    //           Optimize m_a to minimize E_OSS4, with m_c = 2 - m_a
+    //
+    // After optimization, W_ac and W_bd are recomputed with the optimized FONs.
+    //
+    // Reference: Filatov et al. J. Chem. Phys. 147, 064104 (2017), Sec. II.A
+    //            "When building the SI secular matrix H, the FONs m'_a, m'_c
+    //             and m'_b, m'_d of the OSS3 and OSS4 configurations are
+    //             optimized using the 3SA-REKS(4,4) orbitals."
+
+    // Skip if already optimized
+    if (inter_pair_fons_optimized_) {
+        return;
+    }
+
+    // Only for REKS(4,4)
+    if (active_space_->n_pairs() < 2) {
+        return;
+    }
+
+    auto* reks44 = dynamic_cast<reks::REKS44Space*>(active_space_.get());
+    if (!reks44) {
+        return;
+    }
+
+    // Save initial FONs for reporting
+    double mb_init = reks44->get_oss3_fon_b();
+    double ma_init = reks44->get_oss4_fon_a();
+
+    // Optimize OSS3 FON (m_b)
+    double mb_opt = reks44->optimize_oss3_fon(E_micro_);
+
+    // Optimize OSS4 FON (m_a)
+    double ma_opt = reks44->optimize_oss4_fon(E_micro_);
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("\n  OSS3/OSS4 FON Optimization (POST-SCF):\n");
+        outfile->Printf("    OSS3: m_b = %.6f -> %.6f (m_d = %.6f)\n",
+                        mb_init, mb_opt, 2.0 - mb_opt);
+        outfile->Printf("    OSS4: m_a = %.6f -> %.6f (m_c = %.6f)\n",
+                        ma_init, ma_opt, 2.0 - ma_opt);
+
+        // Report energies with optimized FONs
+        double E_OSS3 = reks44->compute_energy_OSS3(E_micro_);
+        double E_OSS4 = reks44->compute_energy_OSS4(E_micro_);
+        outfile->Printf("    E_OSS3 = %.10f Ha\n", E_OSS3);
+        outfile->Printf("    E_OSS4 = %.10f Ha\n", E_OSS4);
+    }
+
+    // Recompute W_ac and W_bd with optimized FONs
+    compute_inter_pair_lagrangians();
+
+    // Mark as optimized
+    inter_pair_fons_optimized_ = true;
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("    W_ac (optimized) = %.10f\n", Wac_lagr_);
+        outfile->Printf("    W_bd (optimized) = %.10f\n", Wbd_lagr_);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // SCF Method Overrides
 // ---------------------------------------------------------------------------
@@ -3608,6 +3755,10 @@ void REKS::form_F() {
         }
         outfile->Printf("  Max MO asymmetry: %.3e\n", max_asym);
     }
+
+    // Note: W_ac and W_bd are accumulated in fock_micro_to_macro_44() with 3SA weights.
+    // The proper 9SI Lagrangians require POST-SCF optimization of OSS3/OSS4 FONs,
+    // which is done by calling optimize_inter_pair_fons() after SCF convergence.
 }
 
 void REKS::form_C(double shift) {

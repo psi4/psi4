@@ -109,8 +109,9 @@ class REKS : public RHF {
     SharedMatrix F_reks_MO_;       ///< F_reks in MO basis
     double Wrs_lagr_ = 0.0;        ///< Off-diagonal Lagrange multiplier for SI (REKS(2,2): r,s; REKS(4,4): a,d)
     double Wbc_lagr_ = 0.0;        ///< Off-diagonal Lagrange multiplier for (b,c) pair (REKS(4,4) only)
-    double Wac_lagr_ = 0.0;        ///< Off-diagonal Lagrange multiplier for (a,c) inter-pair (REKS(4,4) 9SI only)
-    double Wbd_lagr_ = 0.0;        ///< Off-diagonal Lagrange multiplier for (b,d) inter-pair (REKS(4,4) 9SI only)
+    mutable double Wac_lagr_ = 0.0;        ///< Off-diagonal Lagrange multiplier for (a,c) inter-pair (REKS(4,4) 9SI only)
+    mutable double Wbd_lagr_ = 0.0;        ///< Off-diagonal Lagrange multiplier for (b,d) inter-pair (REKS(4,4) 9SI only)
+    mutable bool inter_pair_fons_optimized_ = false;  ///< Flag: true after OSS3/OSS4 FON optimization (9SI)
 
     // ========================================================================
     // Pre-allocated Work Matrices (for HPC efficiency)
@@ -364,6 +365,28 @@ class REKS : public RHF {
     /// REKS(4,4) version of coupling Fock assembly
     void fock_micro_to_macro_44(int L, double Cl, double** Fa, double** Fb);
 
+    /// Compute inter-pair Lagrangians W_ac and W_bd for 9SI-REKS(4,4)
+    /// These require OSS3/OSS4 microstate weights, not 3SA weights
+    void compute_inter_pair_lagrangians() const;
+
+    /**
+     * @brief Optimize inter-pair FONs and recompute W_ac/W_bd for 9SI
+     *
+     * This should be called POST-SCF, after 3SA-REKS converges.
+     * It performs:
+     *   1. Optimize OSS3 FON (m_b) to minimize E_OSS3
+     *   2. Optimize OSS4 FON (m_a) to minimize E_OSS4
+     *   3. Recompute W_ac and W_bd with optimized FONs
+     *
+     * After calling this method, get_W_ac() and get_W_bd() will
+     * return the correct values for 9SI Hamiltonian construction.
+     *
+     * This method is const because it only modifies mutable internal state
+     * (Wac_lagr_, Wbd_lagr_, inter_pair_fons_optimized_) and the OSS3/OSS4
+     * FONs in the active space, which are not part of the SCF solution.
+     */
+    void optimize_inter_pair_fons() const;
+
     /// Debug output: header
     void print_reks_header() const;
     /// Debug output: iteration info
@@ -522,13 +545,17 @@ class REKS : public RHF {
 
     /// Get W_ac Lagrange multiplier (inter-pair SI coupling for a,c)
     /// Only valid for REKS(4,4) 9SI
+    /// Triggers OSS3/OSS4 FON optimization if not done yet
     [[nodiscard]] double get_W_ac() const {
+        optimize_inter_pair_fons();
         return Wac_lagr_;
     }
 
     /// Get W_bd Lagrange multiplier (inter-pair SI coupling for b,d)
     /// Only valid for REKS(4,4) 9SI
+    /// Triggers OSS3/OSS4 FON optimization if not done yet
     [[nodiscard]] double get_W_bd() const {
+        optimize_inter_pair_fons();
         return Wbd_lagr_;
     }
 
@@ -560,11 +587,14 @@ class REKS : public RHF {
 
     /// Get 9SI state energy for REKS(4,4)
     /// Uses all 4 Lagrangians (W_ad, W_bc, W_ac, W_bd) for full 9x9 Hamiltonian
+    /// Triggers OSS3/OSS4 FON optimization if not done yet
     /// @param state State index (0 to n_si_states-1)
     /// @param n_si_states Number of SI states (up to 9)
     /// @return State energy in Hartree
     [[nodiscard]] double get_SI_energy_9x9(int state, int n_si_states = 9) const {
         if (active_space_->n_pairs() >= 2) {
+            // Ensure OSS3/OSS4 FONs are optimized before computing 9SI energies
+            optimize_inter_pair_fons();
             auto si = active_space_->compute_SI_energies_9x9(
                 E_micro_, Wrs_lagr_, Wbc_lagr_, Wac_lagr_, Wbd_lagr_, n_si_states);
             if (state >= 0 && state < static_cast<int>(si.energies.size())) {

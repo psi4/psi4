@@ -419,6 +419,30 @@ public:
     [[nodiscard]] virtual double compute_hessian_OSS4(const std::vector<double>& E_micro) const { return 0.0; }
 
     /**
+     * @brief Optimize OSS3 FON (m_b) to minimize E_OSS3 at fixed orbitals
+     *
+     * Uses Newton-Raphson optimization with gradient and hessian.
+     * This should be called POST-SCF, after 3SA-REKS converges.
+     * FON constraint: m_b + m_d = 2
+     *
+     * @param E_micro Microstate energies from converged 3SA-REKS
+     * @return Optimized m_b value (1.0 <= m_b <= 2.0)
+     */
+    virtual double optimize_oss3_fon(const std::vector<double>& E_micro) { return 1.0; }
+
+    /**
+     * @brief Optimize OSS4 FON (m_a) to minimize E_OSS4 at fixed orbitals
+     *
+     * Uses Newton-Raphson optimization with gradient and hessian.
+     * This should be called POST-SCF, after 3SA-REKS converges.
+     * FON constraint: m_a + m_c = 2
+     *
+     * @param E_micro Microstate energies from converged 3SA-REKS
+     * @return Optimized m_a value (1.0 <= m_a <= 2.0)
+     */
+    virtual double optimize_oss4_fon(const std::vector<double>& E_micro) { return 1.0; }
+
+    /**
      * @brief Compute 3SI-3SA Hamiltonian for REKS(4,4)
      *
      * @param E_micro Microstate energies from SCF
@@ -837,6 +861,30 @@ public:
     [[nodiscard]] double compute_hessian_OSS4(const std::vector<double>& E_micro) const override;
 
     /**
+     * @brief Optimize OSS3 FON (m_b) to minimize E_OSS3 at fixed orbitals
+     *
+     * Uses Newton-Raphson optimization with gradient and hessian.
+     * Called POST-SCF after 3SA-REKS converges.
+     * Applies FON constraint: 1.0 <= m_b <= 2.0 (with m_d = 2 - m_b)
+     *
+     * @param E_micro Microstate energies from converged 3SA-REKS
+     * @return Optimized m_b value
+     */
+    double optimize_oss3_fon(const std::vector<double>& E_micro) override;
+
+    /**
+     * @brief Optimize OSS4 FON (m_a) to minimize E_OSS4 at fixed orbitals
+     *
+     * Uses Newton-Raphson optimization with gradient and hessian.
+     * Called POST-SCF after 3SA-REKS converges.
+     * Applies FON constraint: 1.0 <= m_a <= 2.0 (with m_c = 2 - m_a)
+     *
+     * @param E_micro Microstate energies from converged 3SA-REKS
+     * @return Optimized m_a value
+     */
+    double optimize_oss4_fon(const std::vector<double>& E_micro) override;
+
+    /**
      * @brief Compute DES1 (Doubly Excited Singlet type 1) configuration energy
      * E_DES1 = sum_L FACT_L * C_DES1_L * E_micro_L
      * Standard (a,d)/(b,c) pairing, doubly excited: n_a=n_b=0, n_c=n_d=2
@@ -851,6 +899,22 @@ public:
      * From Filatov 2017 Appendix A, Eq. A8
      */
     [[nodiscard]] double compute_energy_DES2(const std::vector<double>& E_micro) const;
+
+    // ========================================================================
+    // Public accessors for 9SI Lagrangian computation
+    // ========================================================================
+
+    /**
+     * @brief Get OSS3 configuration weights for 9SI Lagrangian computation
+     * @param C_L Output vector of weights (resized to 28 elements)
+     */
+    void get_weights_OSS3(std::vector<double>& C_L) const { compute_weights_OSS3(C_L); }
+
+    /**
+     * @brief Get OSS4 configuration weights for 9SI Lagrangian computation
+     * @param C_L Output vector of weights (resized to 28 elements)
+     */
+    void get_weights_OSS4(std::vector<double>& C_L) const { compute_weights_OSS4(C_L); }
 
 private:
     std::array<GVBPair, 2> pairs_;       ///< Two GVB pairs: (a,d) and (b,c)
