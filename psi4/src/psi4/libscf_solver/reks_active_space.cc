@@ -1008,36 +1008,48 @@ void REKS44Space::compute_weights_DES1(std::vector<double>& C_L) const {
     //
     // Reference: Filatov 2017, Appendix A, Eq. A7
     //
-    // Standard (a,d)/(b,c) pairing with doubly excited character:
-    // - Instead of ground state (a,b doubly occupied), we have (c,d doubly occupied)
-    // - Fixed FONs: n_a = n_b = 0, n_c = n_d = 2
+    // IMPORTANT: DES1 uses the SAME FON values as PPS (n_a, n_b, n_c, n_d)
+    // but with DIFFERENT weight formulas!
     //
-    // This is the "anti-bonding" configuration where the virtual orbitals
-    // are doubly occupied instead of the bonding orbitals.
+    // From paper p.4: "Note that the orbital FONs used in these configurations
+    // are the same as those optimized for the PPS configuration"
     //
-    // Main microstate: L=3 (cc̄dd̄) - c and d doubly occupied
+    // Key differences from PPS (Eq. 3a-c):
+    // 1. Closed-shell weights: indices are swapped
+    // 2. (b,c) coupling: opposite sign (+f_bc instead of -f_bc)
 
     const int n_micro = 20;
     C_L.resize(n_micro);
     std::fill(C_L.begin(), C_L.end(), 0.0);
 
-    // With n_a=n_b=0, n_c=n_d=2:
-    // f(n_a * n_d) = f(0) = 0
-    // f(n_b * n_c) = f(0) = 0
-    // So coupling microstates L=4-11 have zero weight
+    // Use PPS FONs
+    const double n_a = pairs_[0].fon_p;
+    const double n_d = pairs_[0].fon_q;
+    const double n_b = pairs_[1].fon_p;
+    const double n_c = pairs_[1].fon_q;
 
-    // Closed-shell microstates:
-    // C_0 = n_a * n_b / 4 = 0 * 0 / 4 = 0
-    // C_1 = n_a * n_c / 4 = 0 * 2 / 4 = 0
-    // C_2 = n_b * n_d / 4 = 0 * 2 / 4 = 0
-    // C_3 = n_c * n_d / 4 = 2 * 2 / 4 = 1
-    C_L[0] = 0.0;
-    C_L[1] = 0.0;
-    C_L[2] = 0.0;
-    C_L[3] = 1.0;  // Main contribution: cc̄dd̄
+    const double f_ad = f_interp(n_a * n_d);
+    const double f_bc = f_interp(n_b * n_c);
 
-    // Coupling microstates (L=4-11): all zero due to f(0)=0
-    // L=12-19: not used
+    // Closed-shell weights (Eq. A7a) - note swapped indices vs PPS
+    C_L[0] = n_a * n_c / 4.0;  // PPS has n_a * n_b
+    C_L[1] = n_a * n_b / 4.0;  // PPS has n_a * n_c
+    C_L[2] = n_c * n_d / 4.0;  // PPS has n_b * n_d
+    C_L[3] = n_b * n_d / 4.0;  // PPS has n_c * n_d
+
+    // (a,d) pair coupling (Eq. A7b) - same sign as PPS
+    C_L[4] = -f_ad / 2.0;
+    C_L[5] = -f_ad / 2.0;
+    C_L[6] = +f_ad / 2.0;
+    C_L[7] = +f_ad / 2.0;
+
+    // (b,c) pair coupling (Eq. A7c) - OPPOSITE sign from PPS!
+    C_L[8]  = +f_bc / 2.0;   // PPS has -f_bc/2
+    C_L[9]  = +f_bc / 2.0;   // PPS has -f_bc/2
+    C_L[10] = -f_bc / 2.0;   // PPS has +f_bc/2
+    C_L[11] = -f_bc / 2.0;   // PPS has +f_bc/2
+
+    // L=12-19: not used for DES1
 }
 
 void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
@@ -1045,55 +1057,48 @@ void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
     //
     // Reference: Filatov 2017, Appendix A, Eq. A8
     //
-    // Inter-pair (a,c)/(b,d) pairing with doubly excited character:
-    // - FONs in inter-pair convention: m_a = m_d = 0, m_b = m_c = 2
-    // - This means: a,d are empty; b,c are doubly occupied
+    // IMPORTANT: DES2 uses the SAME FON values as PPS (n_a, n_b, n_c, n_d)
+    // but with DIFFERENT weight formulas!
     //
-    // Main microstates: combination of L=0 (aābb̄) weight=0 and contributions
-    // from the inter-pair structure
+    // From paper p.4: "Note that the orbital FONs used in these configurations
+    // are the same as those optimized for the PPS configuration"
+    //
+    // Key differences from PPS (Eq. 3a-c):
+    // 1. Closed-shell weights: different arrangement of indices
+    // 2. (a,d) coupling: opposite sign (+f_ad instead of -f_ad)
 
-    const int n_micro = 28;
+    const int n_micro = 20;  // DES2 uses same microstate count as PPS/DES1
     C_L.resize(n_micro);
     std::fill(C_L.begin(), C_L.end(), 0.0);
 
-    // With m_a=m_d=0, m_b=m_c=2 (inter-pair FONs):
-    // The main contribution comes from configurations where b,c are doubly occupied
-    // L=1: |aācc̄| = m_a * m_c / 4 = 0 * 2 / 4 = 0
-    // But in inter-pair, need to reconsider
+    // Use PPS FONs
+    const double n_a = pairs_[0].fon_p;
+    const double n_d = pairs_[0].fon_q;
+    const double n_b = pairs_[1].fon_p;
+    const double n_c = pairs_[1].fon_q;
 
-    // For inter-pair DES2:
-    // Standard closed-shell microstates reinterpreted:
-    // The doubly excited character means orbitals that were empty in ground
-    // state are now occupied.
+    const double f_ad = f_interp(n_a * n_d);
+    const double f_bc = f_interp(n_b * n_c);
 
-    // In standard (a,d)/(b,c) pairing, ground = a,b occupied
-    // In inter-pair (a,c)/(b,d) pairing, ground would have different structure
-    // DES2 inverts this
+    // Closed-shell weights (Eq. A8a) - different arrangement vs PPS
+    C_L[0] = n_b * n_d / 4.0;  // PPS has n_a * n_b
+    C_L[1] = n_c * n_d / 4.0;  // PPS has n_a * n_c
+    C_L[2] = n_a * n_b / 4.0;  // PPS has n_b * n_d
+    C_L[3] = n_a * n_c / 4.0;  // PPS has n_c * n_d
 
-    // Using fixed FONs that give doubly excited character:
-    // Closed-shell L=0 (aābb̄): needs a,b doubly occupied
-    // With m_a=0, m_b=2: only b is doubly occupied
-    // So use different combination
+    // (a,d) pair coupling (Eq. A8b) - OPPOSITE sign from PPS!
+    C_L[4] = +f_ad / 2.0;   // PPS has -f_ad/2
+    C_L[5] = +f_ad / 2.0;   // PPS has -f_ad/2
+    C_L[6] = -f_ad / 2.0;   // PPS has +f_ad/2
+    C_L[7] = -f_ad / 2.0;   // PPS has +f_ad/2
 
-    // Simplified: DES2 uses L=2 (bb̄dd̄) as main, but with inter-pair interpretation
-    // With inter-pair FONs m_b=2, m_d=0: C_2 = m_b * m_d / 4 = 0
+    // (b,c) pair coupling (Eq. A8c) - same sign as PPS
+    C_L[8]  = -f_bc / 2.0;
+    C_L[9]  = -f_bc / 2.0;
+    C_L[10] = +f_bc / 2.0;
+    C_L[11] = +f_bc / 2.0;
 
-    // Actually, for proper DES2, we use complementary structure to DES1
-    // DES1: (c,d) occupied, (a,b) empty
-    // DES2: different combination based on inter-pair
-
-    // For now, use the structure where (a,c) are the "excited" combination
-    // Main microstate: L=1 (aācc̄) with proper FONs
-    // With n_a=2, n_c=2 (but this violates constraints)
-
-    // Alternative interpretation: DES2 swaps within inter-pair
-    // Use L=0 and L=2 in combination
-    // L=0 (aābb̄): contribution when a,b doubly occupied
-    // Since we want doubly excited, use opposite
-
-    // Simplified DES2: pure L=0 configuration (anti-bonding in inter-pair)
-    // With inter-pair interpretation where (b,d) and (a,c) are the pairs
-    C_L[0] = 1.0;  // Main contribution for DES2 in inter-pair scheme
+    // L=12-19: not used for DES2
 }
 
 double REKS44Space::compute_energy_DOSS(const std::vector<double>& E_micro) const {
@@ -1165,7 +1170,7 @@ double REKS44Space::compute_energy_OSS4(const std::vector<double>& E_micro) cons
 double REKS44Space::compute_energy_DES1(const std::vector<double>& E_micro) const {
     // DES1 energy: E_DES1 = sum_L FACT_L * C_DES1_L * E_micro_L
     // Doubly excited singlet with standard (a,d)/(b,c) pairing
-    // Fixed FONs: n_a=n_b=0, n_c=n_d=2
+    // Uses same FONs as PPS with modified weight formulas (Eq. A7)
 
     std::vector<double> C_DES1;
     compute_weights_DES1(C_DES1);
@@ -1183,8 +1188,8 @@ double REKS44Space::compute_energy_DES1(const std::vector<double>& E_micro) cons
 
 double REKS44Space::compute_energy_DES2(const std::vector<double>& E_micro) const {
     // DES2 energy: E_DES2 = sum_L FACT_L * C_DES2_L * E_micro_L
-    // Doubly excited singlet with inter-pair (a,c)/(b,d) pairing
-    // Fixed FONs in inter-pair convention
+    // Doubly excited singlet with standard (a,d)/(b,c) pairing
+    // Uses same FONs as PPS with modified weight formulas (Eq. A8)
 
     std::vector<double> C_DES2;
     compute_weights_DES2(C_DES2);
@@ -2279,18 +2284,21 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_9x9(
     //   8: DES2  - Doubly Excited Singlet type 2
     //
     // Off-diagonal couplings from Filatov 2017, Appendix B:
+    // (simplified forms - full expressions involve 3-index Delta integrals)
     //
-    // Standard (a,d)/(b,c) pair couplings:
-    //   H[0][1] = W_bc * sqrt(2) * (sqrt(n_b) - sqrt(n_c))  [PPS-OSS1]
-    //   H[0][2] = W_ad * sqrt(2) * (sqrt(n_a) - sqrt(n_d))  [PPS-OSS2]
-    //   H[1][7] = W_ad * sqrt(2) * (sqrt(n'_a) + sqrt(n'_d))  [OSS1-DES1]
-    //   H[2][7] = W_bc * sqrt(2) * (sqrt(n'_b) + sqrt(n'_c))  [OSS2-DES1]
+    // Standard (a,d)/(b,c) pair couplings (Eq. B5, B6):
+    //   H[0][1] = W_bc * sqrt(2) * (sqrt(n_b) - sqrt(n_c))  [PPS-OSS1, Eq. B5]
+    //   H[0][2] = W_ad * sqrt(2) * (sqrt(n_a) - sqrt(n_d))  [PPS-OSS2, Eq. B6]
     //
-    // Inter-pair (a,c)/(b,d) couplings:
-    //   H[0][3] = W_ac * sqrt(2) * (sqrt(m_a) - sqrt(m_c))  [PPS-OSS3]
-    //   H[0][4] = W_bd * sqrt(2) * (sqrt(m_b) - sqrt(m_d))  [PPS-OSS4]
-    //   H[3][8] = W_bd * sqrt(2) * (sqrt(m_b) + sqrt(m_d))  [OSS3-DES2]
-    //   H[4][8] = W_ac * sqrt(2) * (sqrt(m_a) + sqrt(m_c))  [OSS4-DES2]
+    // OSS-DES couplings (Eq. B16, B22):
+    //   H[1][7] = W_bc * sqrt(2) * (sqrt(n'_a) + sqrt(n'_d))  [OSS1-DES1, Eq. B16]
+    //   H[2][7] = W_ad * sqrt(2) * (sqrt(n'_b) + sqrt(n'_c))  [OSS2-DES1, Eq. B22]
+    //
+    // Inter-pair (a,c)/(b,d) couplings (Eq. B7, B8):
+    //   H[0][3] = W_bd * sqrt(2) * (sqrt(n_a) - sqrt(n_c))  [PPS-OSS3, Eq. B7]
+    //   H[0][4] = W_ac * sqrt(2) * (sqrt(n_b) - sqrt(n_d))  [PPS-OSS4, Eq. B8]
+    //   H[3][8] = W_bd * sqrt(2) * (sqrt(m_b) + sqrt(m_d))  [OSS3-DES2, Eq. B28]
+    //   H[4][8] = W_ac * sqrt(2) * (sqrt(m_a) + sqrt(m_c))  [OSS4-DES2, Eq. B32]
     //
     // Cross-pair couplings (typically small or zero in simplified model)
     //   H[1][2], H[3][4], H[5][*], H[6][*] = 0 in simplified treatment
@@ -2360,12 +2368,14 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_9x9(
     double H02 = W_ad * sqrt2 * (std::sqrt(n_a) - std::sqrt(n_d));
     H[0 * 9 + 2] = H[2 * 9 + 0] = H02;
 
-    // H[1][7]: OSS1-DES1 = W_ad * sqrt(2) * (sqrt(n'_a) + sqrt(n'_d))
-    double H17 = W_ad * sqrt2 * (std::sqrt(na_prime) + std::sqrt(nd_prime));
+    // H[1][7]: OSS1-DES1 - from Eq. B16: uses epsilon_bc (W_bc)
+    // OSS1 has (b,c) in OSS, so coupling to DES1 (doubly excited in b,c) uses W_bc
+    double H17 = W_bc * sqrt2 * (std::sqrt(na_prime) + std::sqrt(nd_prime));
     H[1 * 9 + 7] = H[7 * 9 + 1] = H17;
 
-    // H[2][7]: OSS2-DES1 = W_bc * sqrt(2) * (sqrt(n'_b) + sqrt(n'_c))
-    double H27 = W_bc * sqrt2 * (std::sqrt(nb_prime) + std::sqrt(nc_prime));
+    // H[2][7]: OSS2-DES1 - from Eq. B22: uses epsilon_ad (W_ad)
+    // OSS2 has (a,d) in OSS, coupling to DES1 involves (a,d) Lagrangian
+    double H27 = W_ad * sqrt2 * (std::sqrt(nb_prime) + std::sqrt(nc_prime));
     H[2 * 9 + 7] = H[7 * 9 + 2] = H27;
 
     // Inter-pair couplings (for OSS3/OSS4/DES2)
@@ -2373,14 +2383,14 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_9x9(
     // For OSS3: (a,c) fixed at (1,1), (b,d) is the GVB pair
     // For OSS4: (b,d) fixed at (1,1), (a,c) is the GVB pair
 
-    // H[0][3]: PPS-OSS3 - coupling via (a,c) pair
-    // Use PPS FONs for a and c (n_a and n_c)
-    double H03 = W_ac * sqrt2 * (std::sqrt(n_a) - std::sqrt(n_c));
+    // H[0][3]: PPS-OSS3 - from Eq. B7: uses epsilon_bd (W_bd)
+    // OSS3 has (b,d) as GVB pair, so coupling to PPS uses W_bd
+    double H03 = W_bd * sqrt2 * (std::sqrt(n_a) - std::sqrt(n_c));
     H[0 * 9 + 3] = H[3 * 9 + 0] = H03;
 
-    // H[0][4]: PPS-OSS4 - coupling via (b,d) pair
-    // Use PPS FONs for b and d (n_b and n_d)
-    double H04 = W_bd * sqrt2 * (std::sqrt(n_b) - std::sqrt(n_d));
+    // H[0][4]: PPS-OSS4 - from Eq. B8: uses epsilon_ac (W_ac)
+    // OSS4 has (a,c) as GVB pair, so coupling to PPS uses W_ac
+    double H04 = W_ac * sqrt2 * (std::sqrt(n_b) - std::sqrt(n_d));
     H[0 * 9 + 4] = H[4 * 9 + 0] = H04;
 
     // H[3][8]: OSS3-DES2 = W_bd * sqrt(2) * (sqrt(m_b) + sqrt(m_d))

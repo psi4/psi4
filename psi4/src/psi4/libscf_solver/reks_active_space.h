@@ -998,15 +998,15 @@ private:
     /**
      * @brief Compute DES1 (Doubly Excited Singlet type 1) weights
      * Standard (a,d)/(b,c) pairing with doubly excited character
-     * Fixed FONs: n_a=n_b=0, n_c=n_d=2 (opposite of ground state)
+     * Uses SAME FON values as PPS but with modified weight formulas
      * From Filatov 2017 Appendix A, Eq. A7
      */
     void compute_weights_DES1(std::vector<double>& C_L) const;
 
     /**
      * @brief Compute DES2 (Doubly Excited Singlet type 2) weights
-     * Inter-pair (a,c)/(b,d) pairing with doubly excited character
-     * Fixed FONs: n_a=n_d=0, n_b=n_c=2
+     * Standard (a,d)/(b,c) pairing with doubly excited character
+     * Uses SAME FON values as PPS but with modified weight formulas
      * From Filatov 2017 Appendix A, Eq. A8
      */
     void compute_weights_DES2(std::vector<double>& C_L) const;
