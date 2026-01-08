@@ -168,7 +168,7 @@ public:
     virtual int beta_occ(int L, int orbital) const = 0;
 
     // ========================================================================
-    // Orbital Index Management (NEW for REKS(N,M) generalization)
+    // Orbital Index Management
     // ========================================================================
 
     /**
@@ -581,7 +581,7 @@ public:
     }
 
     // ========================================================================
-    // NEW Interface Methods Implementation
+    // Interface Methods Implementation
     // ========================================================================
 
     [[nodiscard]] std::vector<int> get_active_mo_indices(int Ncore) const override {
@@ -734,7 +734,7 @@ public:
     }
 
     // ========================================================================
-    // NEW Interface Methods Implementation
+    // Interface Methods Implementation
     // ========================================================================
 
     [[nodiscard]] std::vector<int> get_active_mo_indices(int Ncore) const override {

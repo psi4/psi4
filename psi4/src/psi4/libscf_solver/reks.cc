@@ -1004,12 +1004,12 @@ void REKS::initialize_fon_from_hamiltonian_44() {
     //   |3⟩ = |bb̄dd̄⟩  (E_micro[2] = ebd)
     //   |4⟩ = |cc̄dd̄⟩  (E_micro[3] = ecd)
     //
-    // Off-diagonal coupling elements:
-    //   dad: coupling between (a,d) pair (derived from E_micro[4-7])
-    //   dbc: coupling between (b,c) pair (derived from E_micro[8-11])
+    // Coupling elements from microstate energies:
+    //   dad: coupling between (a,d) pair (E_micro[4] - E_micro[5])
+    //   dbc: coupling between (b,c) pair (E_micro[6] - E_micro[7])
 
-    if (E_micro_.size() < 12) {
-        outfile->Printf("  [HAM-DIAG] Not enough microstates (need 12), skipping\n");
+    if (E_micro_.size() < 8) {
+        outfile->Printf("  [HAM-DIAG] Not enough microstates (need 8), skipping\n");
         return;
     }
 
@@ -1019,13 +1019,13 @@ void REKS::initialize_fon_from_hamiltonian_44() {
     double ebd = E_micro_[2];  // |bb̄dd̄|
     double ecd = E_micro_[3];  // |cc̄dd̄|
 
-    // Compute coupling elements from singlet-triplet splitting
-    // Formula derived from weight analysis:
-    //   PPS weights: C_4=C_5=-f_ad/2 (singlet), C_6=C_7=+f_ad/2 (triplet)
-    //   Coupling contribution: -f_ad * dad = -f_ad/2*(E[4]+E[5]) + f_ad/2*(E[6]+E[7])
-    //   Therefore: dad = (E[4]+E[5]-E[6]-E[7])/2
-    double dad = (E_micro_[4] + E_micro_[5] - E_micro_[6] - E_micro_[7]) / 2.0;
-    double dbc = (E_micro_[8] + E_micro_[9] - E_micro_[10] - E_micro_[11]) / 2.0;
+    // Coupling elements from singlet-triplet splitting:
+    //   L=4: (a,d) singlet,  L=5: (a,d) triplet
+    //   L=6: (b,c) singlet,  L=7: (b,c) triplet
+    //   dad = E_singlet - E_triplet for (a,d) pair
+    //   dbc = E_singlet - E_triplet for (b,c) pair
+    double dad = E_micro_[4] - E_micro_[5];
+    double dbc = E_micro_[6] - E_micro_[7];
 
     // Coupling threshold check (from c-code lines 365-366)
     const double coupling_threshold = 1.0e-8;
@@ -1217,13 +1217,13 @@ void REKS::rex_solver_44() {
     // =========================================================================
     // If coupling element Δad or Δbc is close to zero, fix corresponding FON.
     // This is from Filatov's original code: if(fabs(dad)<=1.e-8) *x1 = one;
-    if (reks_coupling_threshold_ > 0.0 && static_cast<int>(E_micro_.size()) >= 12) {
-        // Approximate coupling from microstate energies
-        // dad ~ |E_coupling_ad - E_closed_shell|
-        // dbc ~ |E_coupling_bc - E_closed_shell|
+    if (reks_coupling_threshold_ > 0.0 && static_cast<int>(E_micro_.size()) >= 8) {
+        // Approximate coupling from microstate energies:
+        //   L=4,5: (a,d) pair (singlet, triplet)
+        //   L=6,7: (b,c) pair (singlet, triplet)
         double E_closed = (E_micro_[0] + E_micro_[1] + E_micro_[2] + E_micro_[3]) / 4.0;
-        double E_coup_ad = (E_micro_[4] + E_micro_[5] + E_micro_[6] + E_micro_[7]) / 4.0;
-        double E_coup_bc = (E_micro_[8] + E_micro_[9] + E_micro_[10] + E_micro_[11]) / 4.0;
+        double E_coup_ad = (E_micro_[4] + E_micro_[5]) / 2.0;
+        double E_coup_bc = (E_micro_[6] + E_micro_[7]) / 2.0;
 
         double dad = std::abs(E_coup_ad - E_closed);
         double dbc = std::abs(E_coup_bc - E_closed);
@@ -1288,9 +1288,9 @@ void REKS::rex_solver_44() {
     // =========================================================================
     // Coupling Elements: Physical Compass for FON Direction
     // =========================================================================
-    // From Filatov's GVB-PP Hamiltonian (c-code reks_solver.cpp:340-361):
-    //   dad = (E[4] + E[5] - E[6] - E[7]) / 2  -> (a,d) pair coupling
-    //   dbc = (E[8] + E[9] - E[10] - E[11]) / 2  -> (b,c) pair coupling
+    // Coupling from singlet-triplet splitting:
+    //   dad = E[4] - E[5] for (a,d) pair
+    //   dbc = E[6] - E[7] for (b,c) pair
     //
     // Physical meaning:
     //   dad < 0: exchange stabilization (singlet lower than triplet) in (a,d)
@@ -1299,9 +1299,9 @@ void REKS::rex_solver_44() {
     //
     double coupling_dad = 0.0;
     double coupling_dbc = 0.0;
-    if (E_micro_.size() >= 12) {
-        coupling_dad = (E_micro_[4] + E_micro_[5] - E_micro_[6] - E_micro_[7]) / 2.0;
-        coupling_dbc = (E_micro_[8] + E_micro_[9] - E_micro_[10] - E_micro_[11]) / 2.0;
+    if (E_micro_.size() >= 8) {
+        coupling_dad = E_micro_[4] - E_micro_[5];
+        coupling_dbc = E_micro_[6] - E_micro_[7];
     }
 
     // Threshold for "weak coupling" - below this, closed-shell (n=2) may be valid
@@ -2869,11 +2869,11 @@ void REKS::adaptive_fon_solver_44() {
     // =========================================================================
     // Compute coupling elements for diradical detection
     // =========================================================================
-    // Coupling elements from microstate energies (same as FON_SOLVER=1)
-    // dad = coupling between microstates 4,5 and 6,7 for pair (a,d)
-    // dbc = coupling between microstates 8,9 and 10,11 for pair (b,c)
-    double coupling_dad = (E_micro_[4] + E_micro_[5] - E_micro_[6] - E_micro_[7]) / 2.0;
-    double coupling_dbc = (E_micro_[8] + E_micro_[9] - E_micro_[10] - E_micro_[11]) / 2.0;
+    // Coupling from singlet-triplet splitting:
+    //   dad = E[4] - E[5] for (a,d) pair
+    //   dbc = E[6] - E[7] for (b,c) pair
+    double coupling_dad = E_micro_[4] - E_micro_[5];
+    double coupling_dbc = E_micro_[6] - E_micro_[7];
 
     const double COUPLING_THRESHOLD = 1e-3;  // Ha - threshold for "strong" coupling
     bool prefer_diradical_a = (std::abs(coupling_dad) > COUPLING_THRESHOLD);
@@ -2946,9 +2946,9 @@ void REKS::adaptive_fon_solver_44() {
                     outfile->Printf("  [Adaptive] Coupling-probe accepted: n_a=%.4f, n_b=%.4f, dE=%.6f\n",
                                    n_a, n_b, E_probe - E_old);
                 }
-                // Update coupling after step
-                coupling_dad = (E_micro_[4] + E_micro_[5] - E_micro_[6] - E_micro_[7]) / 2.0;
-                coupling_dbc = (E_micro_[8] + E_micro_[9] - E_micro_[10] - E_micro_[11]) / 2.0;
+                // Update coupling after step (16-microstate scheme)
+                coupling_dad = E_micro_[4] - E_micro_[5];
+                coupling_dbc = E_micro_[6] - E_micro_[7];
                 prefer_diradical_a = (std::abs(coupling_dad) > COUPLING_THRESHOLD);
                 prefer_diradical_b = (std::abs(coupling_dbc) > COUPLING_THRESHOLD);
                 continue;  // Skip trust-region step, already took a step
