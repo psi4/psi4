@@ -795,6 +795,100 @@ void REKS::rex_solver() {
     }
 }
 
+// =============================================================================
+// FON Solver Helper Functions
+// =============================================================================
+
+double REKS::compute_newton_step_1d(double grad, double hess, double max_step) {
+    // Compute 1D Newton step: delta = -grad / hess
+    // with handling of singular/indefinite Hessian
+
+    const double hess_threshold = 1.0e-10;
+    double delta;
+
+    if (std::abs(hess) < hess_threshold) {
+        // Singular Hessian: use gradient descent with max step
+        delta = -std::copysign(max_step, grad);
+    } else if (hess < 0) {
+        // Negative curvature (saddle point): escape along gradient
+        delta = -std::copysign(max_step, grad);
+    } else {
+        // Normal Newton step
+        delta = -grad / hess;
+        // Clamp to max step
+        if (std::abs(delta) > max_step) {
+            delta = std::copysign(max_step, delta);
+        }
+    }
+
+    return delta;
+}
+
+void REKS::apply_fon_limiting(std::vector<double>& fon,
+                              const std::vector<double>& prev_fon,
+                              double max_delta) {
+    // Limit FON change from previous SCF iteration to ensure smooth convergence
+    // This prevents oscillations when FON optimizer suggests large jumps
+
+    if (prev_fon.empty() || fon.size() != prev_fon.size()) {
+        return;  // No previous values to compare against
+    }
+
+    for (size_t i = 0; i < fon.size(); ++i) {
+        double delta = fon[i] - prev_fon[i];
+        if (std::abs(delta) > max_delta) {
+            fon[i] = prev_fon[i] + std::copysign(max_delta, delta);
+        }
+    }
+}
+
+void REKS::clamp_fon_boundaries(std::vector<double>& fon) {
+    // Clamp FON values to physical range [0, 2]
+    // Each GVB pair has constraint n_p + n_q = 2, so individual n in [0, 2]
+
+    for (double& n : fon) {
+        n = std::clamp(n, 0.0, 2.0);
+    }
+}
+
+bool REKS::check_fon_convergence(const std::vector<double>& fon,
+                                  const std::vector<double>& grad,
+                                  double tol) {
+    // Check convergence with boundary awareness
+    // At boundaries (n=0 or n=2), gradient may be non-zero but pointing
+    // out of the feasible region - this is still a valid minimum
+
+    const double boundary_eps = 1.0e-8;
+
+    for (size_t i = 0; i < fon.size(); ++i) {
+        double n = fon[i];
+        double g = grad[i];
+
+        // Interior point: gradient must be small
+        if (n > boundary_eps && n < 2.0 - boundary_eps) {
+            if (std::abs(g) > tol) {
+                return false;  // Not converged
+            }
+        }
+        // At lower boundary (n ~ 0): gradient should be >= 0 (pushing up)
+        else if (n <= boundary_eps) {
+            if (g < -tol) {
+                return false;  // Gradient pushing into infeasible region
+            }
+        }
+        // At upper boundary (n ~ 2): gradient should be <= 0 (pushing down)
+        else if (n >= 2.0 - boundary_eps) {
+            if (g > tol) {
+                return false;  // Gradient pushing into infeasible region
+            }
+        }
+    }
+
+    return true;  // Converged
+}
+
+// =============================================================================
+
 void REKS::rex_solver_22() {
     // REKS(2,2) FON optimization: single variable n_r
     //
@@ -913,18 +1007,8 @@ void REKS::rex_solver_22() {
                           + w_PPS * df_dnr * (E_micro_[3] - E_micro_[2]);
             double d2E_dnr2 = w_PPS * d2f_dnr2 * (E_micro_[3] - E_micro_[2]);
 
-            // Newton-Raphson step
-            double delta;
-            if (std::abs(d2E_dnr2) < reks::constants::HESSIAN_THRESHOLD) {
-                delta = -std::copysign(max_step, dE_dnr);
-            } else {
-                delta = -dE_dnr / d2E_dnr2;
-            }
-
-            // Damping
-            if (std::abs(delta) > max_step) {
-                delta = std::copysign(max_step, delta);
-            }
+            // Newton-Raphson step using helper
+            double delta = compute_newton_step_1d(dE_dnr, d2E_dnr2, max_step);
 
             // Update n_r with bounds [0.0, 2.0]
             double n_r_new = std::clamp(n_r + delta, 0.0, 2.0);

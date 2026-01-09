@@ -353,6 +353,39 @@ class REKS : public RHF {
     /// This provides a physically motivated initial guess instead of saddle point n=1.0
     void initialize_fon_from_hamiltonian_44();
 
+    // ============================================================================
+    // FON Solver Helper Functions (shared between rex_solver_22 and rex_solver_44)
+    // ============================================================================
+
+    /// Compute 1D Newton step with max step limiting
+    /// @param grad Gradient dE/dn
+    /// @param hess Hessian d^2E/dn^2
+    /// @param max_step Maximum allowed step size
+    /// @return Newton step clamped to [-max_step, max_step]
+    double compute_newton_step_1d(double grad, double hess, double max_step);
+
+    /// Apply FON limiting based on change from previous SCF iteration
+    /// @param fon Current FON values (modified in place)
+    /// @param prev_fon Previous iteration FON values
+    /// @param max_delta Maximum allowed change per SCF iteration
+    void apply_fon_limiting(std::vector<double>& fon,
+                            const std::vector<double>& prev_fon,
+                            double max_delta);
+
+    /// Clamp FON values to physically valid range [0, 2]
+    /// @param fon FON values (modified in place)
+    void clamp_fon_boundaries(std::vector<double>& fon);
+
+    /// Check FON convergence with boundary awareness
+    /// At boundaries (n=0 or n=2), only check gradient sign, not magnitude
+    /// @param fon Current FON values
+    /// @param grad Gradient values
+    /// @param tol Convergence tolerance for gradient
+    /// @return true if converged
+    bool check_fon_convergence(const std::vector<double>& fon,
+                               const std::vector<double>& grad,
+                               double tol);
+
     /// Compute weighting factors C_L (delegates to active_space_)
     void compute_weighting_factors();
 
