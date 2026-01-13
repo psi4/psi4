@@ -284,6 +284,58 @@ public:
         const std::vector<double>& C_L) const = 0;
 
     // ========================================================================
+    // Unified Target Function Interface (for dimension-agnostic FON solver)
+    // ========================================================================
+
+    /**
+     * @brief Compute target energy for FON optimization
+     *
+     * This is the objective function minimized by the FON solver.
+     * For REKS(2,2): returns E_SA (state-averaged energy)
+     * For REKS(4,4): returns E_PPS (perfectly paired singlet energy)
+     *
+     * @param E_micro Vector of microstate energies
+     * @return Target energy value
+     */
+    [[nodiscard]] virtual double compute_target_energy(
+        const std::vector<double>& E_micro) const = 0;
+
+    /**
+     * @brief Compute gradient of target energy w.r.t. FON variables
+     *
+     * For REKS(2,2): returns {dE_SA/dn_r}
+     * For REKS(4,4): returns {dE_PPS/dn_a, dE_PPS/dn_b}
+     *
+     * @param E_micro Vector of microstate energies
+     * @return Gradient vector of length n_fon_variables()
+     */
+    [[nodiscard]] virtual std::vector<double> compute_target_gradient(
+        const std::vector<double>& E_micro) const = 0;
+
+    /**
+     * @brief Compute Hessian of target energy w.r.t. FON variables
+     *
+     * For REKS(2,2): returns {d2E_SA/dn_r^2}
+     * For REKS(4,4): returns {H_aa, H_ab, H_ba, H_bb} (row-major)
+     *
+     * @param E_micro Vector of microstate energies
+     * @return Hessian matrix (row-major, n_fon_variables x n_fon_variables)
+     */
+    [[nodiscard]] virtual std::vector<double> compute_target_hessian(
+        const std::vector<double>& E_micro) const = 0;
+
+    /**
+     * @brief Post-optimization hook for auxiliary FON variables
+     *
+     * Called after main FON optimization completes.
+     * For REKS(2,2): no-op (no auxiliary variables)
+     * For REKS(4,4): optimizes OSS1/OSS2 FONs
+     *
+     * @param E_micro Vector of microstate energies
+     */
+    virtual void post_fon_optimization(const std::vector<double>& E_micro) {}
+
+    // ========================================================================
     // Fock Coupling Weights
     // ========================================================================
 
@@ -624,6 +676,21 @@ public:
         const std::vector<double>& E_micro,
         const std::vector<double>& C_L) const override;
 
+    // ========================================================================
+    // Unified Target Function Interface (REKS(2,2): target = E_SA)
+    // ========================================================================
+
+    [[nodiscard]] double compute_target_energy(
+        const std::vector<double>& E_micro) const override;
+
+    [[nodiscard]] std::vector<double> compute_target_gradient(
+        const std::vector<double>& E_micro) const override;
+
+    [[nodiscard]] std::vector<double> compute_target_hessian(
+        const std::vector<double>& E_micro) const override;
+
+    // post_fon_optimization() uses default (no-op) for REKS(2,2)
+
     [[nodiscard]] double get_effective_fon(int orbital_idx) const override;
 
     [[nodiscard]] SIResult compute_SI_energies(
@@ -778,6 +845,22 @@ public:
     [[nodiscard]] std::vector<double> compute_energy_hessian(
         const std::vector<double>& E_micro,
         const std::vector<double>& C_L) const override;
+
+    // ========================================================================
+    // Unified Target Function Interface (REKS(4,4): target = E_PPS)
+    // ========================================================================
+
+    [[nodiscard]] double compute_target_energy(
+        const std::vector<double>& E_micro) const override;
+
+    [[nodiscard]] std::vector<double> compute_target_gradient(
+        const std::vector<double>& E_micro) const override;
+
+    [[nodiscard]] std::vector<double> compute_target_hessian(
+        const std::vector<double>& E_micro) const override;
+
+    /// Post-optimization: optimizes OSS1/OSS2 auxiliary FONs
+    void post_fon_optimization(const std::vector<double>& E_micro) override;
 
     [[nodiscard]] double get_effective_fon(int orbital_idx) const override;
 

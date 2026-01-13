@@ -243,6 +243,38 @@ std::vector<double> REKS22Space::compute_energy_hessian(
     return {hessian};
 }
 
+// ============================================================================
+// REKS22Space: Unified Target Function Interface
+// ============================================================================
+
+double REKS22Space::compute_target_energy(const std::vector<double>& E_micro) const {
+    // For REKS(2,2): target = E_SA (state-averaged energy)
+    // E_SA = sum_L { FACT_L * C_L * E_L }
+    std::vector<double> C_L;
+    compute_weights(C_L);
+
+    double E_SA = 0.0;
+    for (int L = 0; L < 4; ++L) {
+        double FACT = (L >= 2) ? 2.0 : 1.0;
+        E_SA += FACT * C_L[L] * E_micro[L];
+    }
+    return E_SA;
+}
+
+std::vector<double> REKS22Space::compute_target_gradient(const std::vector<double>& E_micro) const {
+    // For REKS(2,2): delegates to existing compute_energy_gradient
+    std::vector<double> C_L;
+    compute_weights(C_L);
+    return compute_energy_gradient(E_micro, C_L);
+}
+
+std::vector<double> REKS22Space::compute_target_hessian(const std::vector<double>& E_micro) const {
+    // For REKS(2,2): delegates to existing compute_energy_hessian
+    std::vector<double> C_L;
+    compute_weights(C_L);
+    return compute_energy_hessian(E_micro, C_L);
+}
+
 double REKS22Space::get_effective_fon(int orbital_idx) const {
     // Effective FON for Fock matrix coupling: f_i = (n_i/2)*w_PPS + 0.5*w_OSS
     double n_i = (orbital_idx == 0) ? pair_.fon_p : pair_.fon_q;
@@ -1866,6 +1898,71 @@ double REKS44Space::compute_hessian_OSS2(const std::vector<double>& E_micro) con
     }
 
     return H;
+}
+
+// ============================================================================
+// REKS44Space: Unified Target Function Interface
+// ============================================================================
+
+double REKS44Space::compute_target_energy(const std::vector<double>& E_micro) const {
+    // For REKS(4,4): target = E_PPS (perfectly paired singlet energy)
+    return compute_energy_PPS(E_micro);
+}
+
+std::vector<double> REKS44Space::compute_target_gradient(const std::vector<double>& E_micro) const {
+    // For REKS(4,4): gradient of E_PPS w.r.t. (n_a, n_b)
+    return compute_gradient_PPS(E_micro);
+}
+
+std::vector<double> REKS44Space::compute_target_hessian(const std::vector<double>& E_micro) const {
+    // For REKS(4,4): Hessian of E_PPS w.r.t. (n_a, n_b)
+    return compute_hessian_PPS(E_micro);
+}
+
+void REKS44Space::post_fon_optimization(const std::vector<double>& E_micro) {
+    // For REKS(4,4): optimize auxiliary FONs for OSS1 and OSS2 configurations
+    // This is called after the main FON optimization (n_a, n_b) converges.
+    // OSS1: optimize n'_a for the (a,d) pair
+    // OSS2: optimize n'_b for the (b,c) pair
+
+    // OSS1 optimization via Newton-Raphson
+    const int max_iter = 20;
+    const double tol = 1e-8;
+    const double damping = 0.5;
+
+    // Optimize OSS1 FON (n'_a)
+    for (int iter = 0; iter < max_iter; ++iter) {
+        double grad = compute_gradient_OSS1(E_micro);
+        double hess = compute_hessian_OSS1(E_micro);
+
+        // Check convergence
+        if (std::abs(grad) < tol) break;
+
+        // Newton step with damping
+        double step = (std::abs(hess) > 1e-10) ? -grad / hess : -std::copysign(0.1, grad);
+        step *= damping;
+
+        // Apply step with bounds [1.0, 2.0]
+        double new_fon = std::clamp(oss1_fon_a_ + step, 1.0, 2.0);
+        set_oss1_fon_a(new_fon);
+    }
+
+    // Optimize OSS2 FON (n'_b)
+    for (int iter = 0; iter < max_iter; ++iter) {
+        double grad = compute_gradient_OSS2(E_micro);
+        double hess = compute_hessian_OSS2(E_micro);
+
+        // Check convergence
+        if (std::abs(grad) < tol) break;
+
+        // Newton step with damping
+        double step = (std::abs(hess) > 1e-10) ? -grad / hess : -std::copysign(0.1, grad);
+        step *= damping;
+
+        // Apply step with bounds [1.0, 2.0]
+        double new_fon = std::clamp(oss2_fon_b_ + step, 1.0, 2.0);
+        set_oss2_fon_b(new_fon);
+    }
 }
 
 void REKS44Space::compute_weight_derivs_OSS1_oss_fon(

@@ -152,6 +152,24 @@ class REKS : public RHF {
     /// Reorder active orbitals for REKS(4,4) GVB pairs based on centroids
     void reorder_active_orbitals_for_gvb_pairs();
 
+    /// Save active orbitals before localization for continuity tracking
+    void save_active_orbitals_for_tracking();
+
+    /// Apply orbital continuity tracking after localization (MOM-style)
+    /// Returns true if GVB pairs were swapped (requiring FON swap)
+    bool apply_orbital_continuity();
+
+    /// Find best orbital matching with GVB pair constraints
+    /// @param overlap Overlap matrix: overlap[j][i] = <old[j] | new[i]>
+    /// @param n Number of active orbitals
+    /// @return Permutation: perm[j] = new index for position j
+    std::vector<int> find_best_orbital_matching(const std::vector<std::vector<double>>& overlap, int n);
+
+    /// Reorder active orbitals according to permutation, swap FON if pairs change
+    /// @param perm Permutation: position j gets orbital from position perm[j]
+    /// @return True if GVB pairs were swapped
+    bool reorder_active_orbitals_by_continuity(const std::vector<int>& perm);
+
     // ========================================================================
     // FON Optimization Control (Two-Phase SCF)
     // ========================================================================
@@ -261,6 +279,16 @@ class REKS : public RHF {
 
     /// Flag: enforce FON symmetry from user option
     bool reks_enforce_symmetry_ = false;
+
+    // ========================================================================
+    // Orbital Continuity Tracking (MOM-style)
+    // ========================================================================
+
+    /// Previous iteration active orbitals for continuity tracking
+    SharedMatrix Ca_prev_active_;
+
+    /// Enable orbital continuity tracking (default: true)
+    bool orbital_continuity_tracking_ = true;
 
     // ========================================================================
     // Protected Methods
