@@ -1,0 +1,64 @@
+#! REKS(4,4)/cc-pVDZ linear H4 chain
+#! Tests SA-REKS energy, microstate energies, and 2x2 SI-SA-REKS
+
+molecule h4 {
+0 1
+H  0.0  0.0  0.0
+H  0.0  0.0  2.0
+H  0.0  0.0  4.0
+H  0.0  0.0  6.0
+symmetry c1
+}
+
+set {
+    reference           reks
+    basis               cc-pvdz
+    scf_type            pk
+    reks_pairs          2
+    fon_solver          2
+    e_convergence       10
+    d_convergence       8
+    damping_percentage  50
+    level_shift         0.3
+    soscf               true
+    maxiter             200
+}
+
+E_sa, wfn = energy('scf', return_wfn=True)
+
+# Reference values
+E_sa_ref      = -1.6989091721
+E_SI_S0_ref   = -1.8667526920
+E_SI_S1_ref   = -1.6749423599
+
+# Microstate reference energies
+E_micro_ref = [
+    -1.8465848292,  # 0
+    -1.6450633933,  # 1
+    -1.3971215440,  # 2
+    -1.3323963032,  # 3
+    -1.6255142129,  # 4
+    -1.6959959613,  # 5
+    -1.7535205578,  # 6
+    -1.8320987556,  # 7
+    -1.3724553701,  # 8
+    -1.4923908746,  # 9
+    -1.6519971598,  # 10
+    -1.9255650552,  # 11
+    -1.3958697007,  # 12
+    -1.6341414855,  # 13
+    -1.6555399488,  # 14
+    -1.7398898825,  # 15
+]
+
+# Test SA-REKS total energy
+compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy")  #TEST
+
+# Test 2x2 SI-SA-REKS state energies
+compare_values(E_SI_S0_ref, wfn.get_SI_energy(0, 2), 7, "SI-SA-REKS(4,4) S0 (2x2)")  #TEST
+compare_values(E_SI_S1_ref, wfn.get_SI_energy(1, 2), 7, "SI-SA-REKS(4,4) S1 (2x2)")  #TEST
+
+# Test key microstate energies (reduced precision for SCF-dependent values)
+compare_values(E_micro_ref[0], wfn.get_microstate_energy(0), 6, "Microstate E0")  #TEST
+compare_values(E_micro_ref[7], wfn.get_microstate_energy(7), 6, "Microstate E7")  #TEST
+compare_values(E_micro_ref[11], wfn.get_microstate_energy(11), 6, "Microstate E11")  #TEST

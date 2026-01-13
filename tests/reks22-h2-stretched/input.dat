@@ -1,0 +1,43 @@
+#! REKS(2,2)/cc-pVDZ H2 at stretched geometry (strong correlation)
+#! Tests SA-REKS and SI-SA-REKS for near-dissociation limit
+
+molecule h2 {
+0 1
+H  0.0  0.0  0.0
+H  0.0  0.0  3.0
+symmetry c1
+}
+
+set {
+    reference       reks
+    basis           cc-pvdz
+    scf_type        pk
+    reks_pairs      1
+    fon_solver      2
+    e_convergence   10
+    d_convergence   8
+}
+
+E_sa, wfn = energy('scf', return_wfn=True)
+
+# Reference values for stretched H2 (strong multireference character)
+E_sa_ref      = -0.7949261137
+E_micro0_ref  = -0.8263461823
+E_micro1_ref  = -0.7587305270
+E_micro2_ref  = -0.7943157903
+E_micro3_ref  = -0.9794490809
+E_SI_S0_ref   = -0.9806697277
+E_SI_S1_ref   = -0.6091824998
+
+# Test SA-REKS total energy
+compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2) energy (stretched)")  #TEST
+
+# Test microstate energies
+compare_values(E_micro0_ref, wfn.get_microstate_energy(0), 8, "Microstate E0 (PPS)")  #TEST
+compare_values(E_micro1_ref, wfn.get_microstate_energy(1), 8, "Microstate E1 (OSS)")  #TEST
+compare_values(E_micro2_ref, wfn.get_microstate_energy(2), 8, "Microstate E2 (DES+)")  #TEST
+compare_values(E_micro3_ref, wfn.get_microstate_energy(3), 8, "Microstate E3 (DES-)")  #TEST
+
+# Test SI-SA-REKS state energies (note: SI mixing is significant here)
+compare_values(E_SI_S0_ref, wfn.get_SI_energy(0, 2), 8, "SI-SA-REKS S0 energy")  #TEST
+compare_values(E_SI_S1_ref, wfn.get_SI_energy(1, 2), 8, "SI-SA-REKS S1 energy")  #TEST
