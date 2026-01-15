@@ -31,6 +31,7 @@
 
 #include "rhf.h"
 #include "reks_active_space.h"
+#include "psi4/libfock/v.h"
 #include <vector>
 #include <memory>
 
@@ -125,12 +126,26 @@ class REKS : public RHF {
     std::vector<SharedMatrix> F_beta_MO_;   ///< Pre-allocated MO-basis beta Fock
 
     // ========================================================================
-    // XC (Exchange-Correlation) Support
+    // XC (Exchange-Correlation) Support - Spin-Polarized via UV
     // ========================================================================
+    //
+    // REKS uses UV (UKS) potential for spin-polarized XC computation.
+    // This allows proper treatment of open-shell microstates (L=2, L=3)
+    // where alpha and beta densities differ.
+    //
+    // For closed-shell microstates (D_alpha = D_beta), UV gives V_alpha = V_beta
+    // automatically, so this approach is universal.
 
-    std::vector<SharedMatrix> D_total_micro_;  ///< Total density (alpha+beta) for each microstate
-    std::vector<SharedMatrix> V_xc_micro_;     ///< XC potential for each microstate
-    std::vector<double> E_xc_micro_;           ///< XC energy for each microstate
+    /// UV potential for spin-polarized XC (replaces RV from RHF)
+    std::shared_ptr<psi::UV> uv_potential_;
+
+    /// Polarized version of functional (from build_polarized())
+    std::shared_ptr<SuperFunctional> polarized_functional_;
+
+    std::vector<SharedMatrix> D_total_micro_;     ///< Total density (alpha+beta) for each microstate (debug)
+    std::vector<SharedMatrix> V_xc_alpha_micro_;  ///< Alpha XC potential for each microstate
+    std::vector<SharedMatrix> V_xc_beta_micro_;   ///< Beta XC potential for each microstate
+    std::vector<double> E_xc_micro_;              ///< XC energy for each microstate
 
     // ========================================================================
     // Debug Level
@@ -463,12 +478,14 @@ class REKS : public RHF {
     // SCF Method Overrides
     // ========================================================================
 
+    void setup_potential() override;  ///< Create UV potential instead of RV
     void form_D() override;
     void form_G() override;
-    // Note: form_V() NOT overridden - use RHF::form_V() directly
+    void form_V() override;           ///< Use UV for spin-polarized XC
     void form_F() override;
     void form_C(double shift = 0.0) override;
     double compute_E() override;
+    void finalize() override;         ///< Clean up UV potential
 
    public:
     // ========================================================================

@@ -50,6 +50,7 @@
 #include "psi4/libpsio/psio.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libmints/vector.h"
+#include "psi4/libmints/factory.h"  // For MatrixFactory (Vb_ allocation)
 #include "psi4/libfock/jk.h"
 #include "psi4/libfock/v.h"  // For VBase (XC potential)
 #include "psi4/libfunctional/superfunctional.h"
@@ -76,7 +77,64 @@ REKS::REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> func,
     reks_common_init();
 }
 
-REKS::~REKS() {}
+REKS::~REKS() {
+    // Clean up UV potential if initialized
+    if (uv_potential_) {
+        uv_potential_->finalize();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// XC Potential Setup - Spin-Polarized UV Instead of RKS RV
+// ---------------------------------------------------------------------------
+
+void REKS::setup_potential() {
+    // REKS uses UV (UKS) potential for spin-polarized XC computation.
+    // This properly handles open-shell microstates where D_alpha != D_beta.
+    // For closed-shell cases (D_alpha = D_beta), UV gives V_alpha = V_beta.
+    //
+    // We do NOT call RHF::setup_potential() since we don't need RV.
+    // The inherited potential_ remains nullptr.
+
+    if (functional_->needs_xc()) {
+        // Create polarized version of functional for spin-polarized computation
+        polarized_functional_ = functional_->build_polarized();
+
+        // Create UV potential (UKS-style, handles both spins)
+        uv_potential_ = std::make_shared<psi::UV>(polarized_functional_, basisset_, options_);
+        uv_potential_->initialize();
+
+        if (reks_debug_ >= 1) {
+            outfile->Printf("\n  REKS: Initialized UV potential for spin-polarized XC\n");
+            outfile->Printf("        Functional: %s -> %s (polarized)\n",
+                           functional_->name().c_str(), polarized_functional_->name().c_str());
+        }
+    }
+}
+
+void REKS::form_V() {
+    // Form XC potential for SAD guess and RHF-compatible operations.
+    // Uses UV with D_alpha = D_beta (closed-shell) -> V_alpha = V_beta.
+    //
+    // This is called by RHF::form_G() during SAD guess phase.
+    // For actual REKS microstates, XC is computed in build_microstate_focks().
+
+    if (!uv_potential_) return;
+
+    // Closed-shell computation: alpha = beta
+    uv_potential_->set_D({Da_, Da_});
+    uv_potential_->compute_V({Va_, Vb_});
+    // Result: Va_ == Vb_ for closed-shell, which is correct for RHF compatibility
+}
+
+void REKS::finalize() {
+    // Clean up UV potential
+    if (uv_potential_) {
+        uv_potential_->finalize();
+    }
+    // Call parent finalize
+    RHF::finalize();
+}
 
 void REKS::reks_common_init() {
     // Update wavefunction name to REKS
@@ -175,6 +233,12 @@ void REKS::reks_common_init() {
     // Allocate REKS-specific matrices
     allocate_reks_matrices();
 
+    // IMPORTANT: RHF makes Vb_ = Va_ (pointer copy), but UV requires separate matrices.
+    // We need to allocate Vb_ separately for spin-polarized XC computation.
+    if (functional_->needs_xc()) {
+        Vb_ = SharedMatrix(factory_->create_matrix("V beta"));
+    }
+
     if (reks_debug_ >= 1) {
         outfile->Printf("\n  ============================================================\n");
         outfile->Printf("                REKS(%d,%d) Initialization\n",
@@ -269,14 +333,17 @@ void REKS::allocate_reks_matrices() {
     }
 
     // Allocate XC work matrices (for DFT support)
+    // Using spin-polarized XC via UV potential: separate V_xc for alpha and beta
     D_total_micro_.resize(n_micro);
-    V_xc_micro_.resize(n_micro);
+    V_xc_alpha_micro_.resize(n_micro);
+    V_xc_beta_micro_.resize(n_micro);
     E_xc_micro_.assign(n_micro, 0.0);
 
     for (int L = 0; L < n_micro; ++L) {
         std::string suffix = " L=" + std::to_string(L);
         D_total_micro_[L] = std::make_shared<Matrix>("D_total" + suffix, nsopi_, nsopi_);
-        V_xc_micro_[L] = std::make_shared<Matrix>("V_xc" + suffix, nsopi_, nsopi_);
+        V_xc_alpha_micro_[L] = std::make_shared<Matrix>("V_xc_alpha" + suffix, nsopi_, nsopi_);
+        V_xc_beta_micro_[L] = std::make_shared<Matrix>("V_xc_beta" + suffix, nsopi_, nsopi_);
     }
 }
 
@@ -544,47 +611,42 @@ void REKS::build_microstate_focks() {
     // F^sigma_L = H + J_total_L - alpha*K^sigma_L + V_xc_L
     // where J_total = J^alpha + J^beta, K^sigma uses the sigma density
 
-    // XC support: compute V_xc for each microstate if functional needs XC
-    // Each microstate gets its own XC potential based on its total density
+    // XC support: compute spin-polarized V_xc for each microstate via UV potential.
+    // This properly handles open-shell microstates where D_alpha != D_beta.
     bool needs_xc = functional_->needs_xc();
 
-    if (needs_xc && potential_) {
+    if (needs_xc && uv_potential_) {
         if (reks_debug_ >= 2) {
-            outfile->Printf("  Computing XC for %d microstates...\n", n_micro);
+            outfile->Printf("  Computing spin-polarized XC for %d microstates (UV)...\n", n_micro);
         }
 
         // First, compute V_xc for the RHF density Da_ (for G_ and finalize compatibility)
         // This ensures RHO_A etc are populated for finalize_energy()
-        potential_->set_D({Da_});
-        potential_->compute_V({Va_});
+        // UV with D_alpha = D_beta gives V_alpha = V_beta (closed-shell case)
+        uv_potential_->set_D({Da_, Da_});
+        uv_potential_->compute_V({Va_, Vb_});
 
-        // Compute XC for each microstate
+        // Compute spin-polarized XC for each microstate
         for (int L = 0; L < n_micro; ++L) {
-            // Build total density for microstate L: D_total = D_alpha + D_beta
+            // Build total density for debug output
             D_total_micro_[L]->copy(D_alpha_micro_[L]);
             D_total_micro_[L]->add(D_beta_micro_[L]);
 
-            // Zero V_xc before computing
-            V_xc_micro_[L]->zero();
+            // Zero V_xc matrices before computing
+            V_xc_alpha_micro_[L]->zero();
+            V_xc_beta_micro_[L]->zero();
 
-            // IMPORTANT: RKS grid expects "alpha density" and multiplies by 2 internally
-            // to get total density. So we pass D_total/2 to get the correct XC.
-            auto D_half = std::make_shared<Matrix>("D_half", D_total_micro_[L]->rowspi(), D_total_micro_[L]->colspi());
-            D_half->copy(D_total_micro_[L]);
-            D_half->scale(0.5);
-
-            // Set density for XC computation (RKS-style expects half-density)
-            potential_->set_D({D_half});
-
-            // Compute V_xc
-            potential_->compute_V({V_xc_micro_[L]});
+            // Spin-polarized XC: pass separate alpha and beta densities
+            // UV handles the spin-polarized functional correctly
+            uv_potential_->set_D({D_alpha_micro_[L], D_beta_micro_[L]});
+            uv_potential_->compute_V({V_xc_alpha_micro_[L], V_xc_beta_micro_[L]});
 
             // Get XC energy from quadrature
-            E_xc_micro_[L] = potential_->quadrature_values()["FUNCTIONAL"];
+            E_xc_micro_[L] = uv_potential_->quadrature_values()["FUNCTIONAL"];
 
             if (reks_debug_ >= 2) {
-                outfile->Printf("    L=%d: tr(D)=%.4f, E_xc=%.10f\n",
-                               L, D_total_micro_[L]->trace(), E_xc_micro_[L]);
+                outfile->Printf("    L=%d: tr(D_alpha)=%.4f, tr(D_beta)=%.4f, E_xc=%.10f\n",
+                               L, D_alpha_micro_[L]->trace(), D_beta_micro_[L]->trace(), E_xc_micro_[L]);
             }
         }
     }
@@ -626,10 +688,10 @@ void REKS::build_microstate_focks() {
             }
         }
 
-        // Add XC potential to both alpha and beta Fock matrices
-        if (needs_xc && potential_) {
-            F_alpha_micro_[L]->add(V_xc_micro_[L]);
-            F_beta_micro_[L]->add(V_xc_micro_[L]);
+        // Add spin-polarized XC potentials to Fock matrices
+        if (needs_xc && uv_potential_) {
+            F_alpha_micro_[L]->add(V_xc_alpha_micro_[L]);
+            F_beta_micro_[L]->add(V_xc_beta_micro_[L]);
         }
     }
 
@@ -701,11 +763,13 @@ void REKS::compute_microstate_energies() {
 
         E_micro_[L] = E_1e + E_2e + E_nuc;
 
-        // XC energy correction for DFT
+        // XC energy correction for DFT (spin-polarized)
         // The Fock matrix trick gives: 0.5*tr(D*V_xc) instead of E_xc
-        // Correction = E_xc - 0.5*tr(D_total*V_xc)
-        if (needs_xc && potential_) {
-            double tr_D_Vxc = D_total_micro_[L]->vector_dot(V_xc_micro_[L]);
+        // For spin-polarized: tr(D*V_xc) = tr(D_alpha*V_alpha) + tr(D_beta*V_beta)
+        // Correction = E_xc - 0.5*tr(D*V_xc)
+        if (needs_xc && uv_potential_) {
+            double tr_D_Vxc = D_alpha_micro_[L]->vector_dot(V_xc_alpha_micro_[L])
+                            + D_beta_micro_[L]->vector_dot(V_xc_beta_micro_[L]);
             double xc_correction = E_xc_micro_[L] - 0.5 * tr_D_Vxc;
 
             if (reks_debug_ >= 2) {
@@ -3916,10 +3980,62 @@ void REKS::form_C(double shift) {
 }
 
 double REKS::compute_E() {
-    // For SAD guess iteration: use standard RHF energy
+    // For SAD guess iteration: compute energy without RHF::compute_E()
+    // because we don't have RHF's RV potential_ (we use UV instead)
     if (sad_ && iteration_ <= 0) {
-        return RHF::compute_E();
+        // One-electron energy (closed-shell: 2*tr(D*H))
+        double one_electron_E = 2.0 * Da_->vector_dot(H_);
+
+        // Kinetic energy: 2*tr(D*T) (for virial ratio diagnostics)
+        double kinetic_E = 2.0 * Da_->vector_dot(T_);
+
+        // Coulomb energy: 2*tr(D*J)
+        double coulomb_E = 2.0 * Da_->vector_dot(J_);
+
+        // XC energy from UV potential
+        double XC_E = 0.0;
+        double VV10_E = 0.0;
+        if (functional_->needs_xc() && uv_potential_) {
+            XC_E = uv_potential_->quadrature_values()["FUNCTIONAL"];
+        }
+        if (functional_->needs_vv10() && uv_potential_) {
+            VV10_E = uv_potential_->quadrature_values()["VV10"];
+        }
+
+        // Exchange energy
+        double exchange_E = 0.0;
+        double alpha = functional_->x_alpha();
+        double beta_lrc = functional_->x_beta();
+
+        if (functional_->is_x_hybrid()) {
+            exchange_E -= alpha * Da_->vector_dot(K_);
+        }
+        if (functional_->is_x_lrc()) {
+            if (jk_->get_do_wK() && jk_->get_wcombine()) {
+                exchange_E -= Da_->vector_dot(wK_);
+            } else {
+                exchange_E -= beta_lrc * Da_->vector_dot(wK_);
+            }
+        }
+
+        // Dispersion correction
+        double dashD_E = scalar_variable("-D Energy");
+
+        // Store energy components
+        energies_["Nuclear"] = nuclearrep_;
+        energies_["Kinetic"] = kinetic_E;
+        energies_["One-Electron"] = one_electron_E;
+        energies_["Two-Electron"] = coulomb_E + exchange_E;
+        energies_["XC"] = XC_E;
+        energies_["VV10"] = VV10_E;
+        energies_["-D"] = dashD_E;
+
+        return nuclearrep_ + one_electron_E + coulomb_E + exchange_E + XC_E + VV10_E + dashD_E;
     }
+
+    // For regular REKS iterations, compute kinetic energy from state-averaged density
+    double kinetic_E = 2.0 * Da_->vector_dot(T_);
+    energies_["Kinetic"] = kinetic_E;
 
     // Compute state-averaged REKS energy: E_SA = sum_L FACT * C_L * E_L
     // Symmetry factor accounts for degenerate microstates (e.g., REKS(2,2): L=2,3 have factor 2)
