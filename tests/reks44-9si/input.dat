@@ -1,5 +1,5 @@
 #! REKS(4,4)/cc-pVDZ 9-state SI-SA-REKS for linear H4
-#! Tests the full 9x9 SI treatment for REKS(4,4)
+#! Tests the full 9x9 SI treatment for REKS(4,4) and FON values
 
 molecule h4 {
 0 1
@@ -34,6 +34,22 @@ E_SI_S2_9x9_ref = -1.6263021961
 # For comparison: 2x2 SI values
 E_SI_S0_2x2_ref = -1.8667526920
 E_SI_S1_2x2_ref = -1.6749423599
+
+# FON reference values (same geometry as reks44-h4)
+n_a_ref = 1.9867601203
+n_d_ref = 0.0132398797
+n_b_ref = 1.6702195926
+n_c_ref = 0.3297804074
+
+# Test FON values
+compare_values(n_a_ref, wfn.get_n_a(), 7, "FON n_a (pair 0)")  #TEST
+compare_values(n_d_ref, wfn.get_n_d(), 7, "FON n_d (pair 0)")  #TEST
+compare_values(n_b_ref, wfn.get_n_b(), 7, "FON n_b (pair 1)")  #TEST
+compare_values(n_c_ref, wfn.get_n_c(), 7, "FON n_c (pair 1)")  #TEST
+
+# Verify FON normalization
+compare_values(2.0, wfn.get_n_a() + wfn.get_n_d(), 10, "FON normalization pair 0")  #TEST
+compare_values(2.0, wfn.get_n_b() + wfn.get_n_c(), 10, "FON normalization pair 1")  #TEST
 
 # Test 9x9 SI-SA-REKS state energies
 compare_values(E_SI_S0_9x9_ref, wfn.get_SI_energy_9x9(0, 9), 7, "9-SI-REKS S0")  #TEST

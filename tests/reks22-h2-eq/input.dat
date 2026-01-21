@@ -1,5 +1,5 @@
 #! REKS(2,2)/cc-pVDZ H2 at equilibrium geometry
-#! Tests SA-REKS energy, microstate energies, and SI-SA-REKS state energies
+#! Tests SA-REKS energy, microstate energies, FON values, and SI-SA-REKS state energies
 
 molecule h2 {
 0 1
@@ -29,8 +29,16 @@ E_micro3_ref  = -0.7307075467
 E_SI_S0_ref   = -1.1212528868
 E_SI_S1_ref   = -0.6296359051
 
+# FON reference values (equilibrium = single-reference limit)
+n_a_ref = 2.0000000000
+n_d_ref = 0.0000000000
+
 # Test SA-REKS total energy
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2) energy")  #TEST
+
+# Test FON values
+compare_values(n_a_ref, wfn.get_n_a(), 8, "FON n_a (bonding)")  #TEST
+compare_values(n_d_ref, wfn.get_n_d(), 8, "FON n_d (antibonding)")  #TEST
 
 # Test microstate energies
 compare_values(E_micro0_ref, wfn.get_microstate_energy(0), 8, "Microstate E0 (PPS)")  #TEST

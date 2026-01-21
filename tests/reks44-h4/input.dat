@@ -1,5 +1,5 @@
 #! REKS(4,4)/cc-pVDZ linear H4 chain
-#! Tests SA-REKS energy, microstate energies, and 2x2 SI-SA-REKS
+#! Tests SA-REKS energy, FON values, microstate energies, and 2x2 SI-SA-REKS
 
 molecule h4 {
 0 1
@@ -31,6 +31,14 @@ E_sa_ref      = -1.6989091721
 E_SI_S0_ref   = -1.8667526920
 E_SI_S1_ref   = -1.6749423599
 
+# FON reference values for REKS(4,4)
+# Pair 0 (a,d): nearly single-reference
+n_a_ref = 1.9867601203
+n_d_ref = 0.0132398797
+# Pair 1 (b,c): significant multireference character
+n_b_ref = 1.6702195926
+n_c_ref = 0.3297804074
+
 # Microstate reference energies
 E_micro_ref = [
     -1.8465848292,  # 0
@@ -53,6 +61,18 @@ E_micro_ref = [
 
 # Test SA-REKS total energy
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy")  #TEST
+
+# Test FON values for pair 0 (a,d)
+compare_values(n_a_ref, wfn.get_n_a(), 7, "FON n_a (pair 0, bonding)")  #TEST
+compare_values(n_d_ref, wfn.get_n_d(), 7, "FON n_d (pair 0, antibonding)")  #TEST
+
+# Test FON values for pair 1 (b,c)
+compare_values(n_b_ref, wfn.get_n_b(), 7, "FON n_b (pair 1, bonding)")  #TEST
+compare_values(n_c_ref, wfn.get_n_c(), 7, "FON n_c (pair 1, antibonding)")  #TEST
+
+# Verify FON normalization
+compare_values(2.0, wfn.get_n_a() + wfn.get_n_d(), 10, "FON normalization pair 0 (n_a + n_d = 2)")  #TEST
+compare_values(2.0, wfn.get_n_b() + wfn.get_n_c(), 10, "FON normalization pair 1 (n_b + n_c = 2)")  #TEST
 
 # Test 2x2 SI-SA-REKS state energies
 compare_values(E_SI_S0_ref, wfn.get_SI_energy(0, 2), 7, "SI-SA-REKS(4,4) S0 (2x2)")  #TEST
