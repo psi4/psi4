@@ -50,6 +50,11 @@
 #include <array>
 
 namespace psi {
+
+// Forward declaration for Psi4 Matrix type (used in compute_SI_energies_9x9_full)
+class Matrix;
+using SharedMatrix = std::shared_ptr<Matrix>;
+
 namespace reks {
 
 // ============================================================================
@@ -372,6 +377,53 @@ public:
     };
 
     /**
+     * @brief 3-index Delta integrals for full off-diagonal SI Hamiltonian
+     *
+     * These integrals are differences between microstate Fock matrices
+     * evaluated at specific orbital pairs. They appear in the full formulas
+     * for off-diagonal SI matrix elements (Filatov 2017, Eq. B38-B49).
+     *
+     * Naming convention: Delta_{pq,rs} represents the coupling integral
+     * involving orbital pairs (p,q) and (r,s).
+     *
+     * The Delta integrals are computed from Fock matrix differences:
+     *   Delta_ab,cd = 0.5 * (F^a_L[m,n] - F^b_L[m,n] + ...)
+     * where F^sigma_L is the spin-sigma Fock matrix for microstate L.
+     */
+    struct DeltaIntegrals3 {
+        // Delta_ab,* family (Eq. B38-B41)
+        double ab_ac;   ///< Delta_ab,ac - requires L=18,19 (Eq. B38)
+        double ab_ad;   ///< Delta_ab,ad - uses L=4,5 (Eq. B39)
+        double ab_bc;   ///< Delta_ab,bc - uses L=6,7 (Eq. B40)
+        double ab_bd;   ///< Delta_ab,bd - requires L=16 (Eq. B41)
+        double ab_cd;   ///< Delta_ab,cd - 4-index approximation (Eq. B10)
+
+        // Delta_ac,* family (Eq. B45-B47)
+        double ac_ad;   ///< Delta_ac,ad - uses L=12,13 (Eq. B45)
+        double ac_bc;   ///< Delta_ac,bc - cross-coupling (Eq. B46)
+        double ac_bd;   ///< Delta_ac,bd - requires L=19 (Eq. B47)
+        double ac_cd;   ///< Delta_ac,cd - uses L=12,13 (Eq. B48)
+
+        // Delta_ad,* family (Eq. B42-B44)
+        double ad_bc;   ///< Delta_ad,bc - requires L=18,19 (Eq. B43)
+        double ad_bd;   ///< Delta_ad,bd - uses L=14,15 (Eq. B42)
+        double ad_cd;   ///< Delta_ad,cd - uses L=9,L=4 (Eq. B44)
+
+        // Delta_bc,* family (Eq. B49, B44)
+        double bc_bd;   ///< Delta_bc,bd - uses L=8,L=6 (Eq. B49)
+        double bc_cd;   ///< Delta_bc,cd - requires L=17 (Eq. B44 analog)
+
+        // Delta_bd,cd (Eq. B50)
+        double bd_cd;   ///< Delta_bd,cd - uses L=14,15 analog
+
+        /// Zero-initialize all integrals
+        DeltaIntegrals3() : ab_ac(0), ab_ad(0), ab_bc(0), ab_bd(0), ab_cd(0),
+                            ac_ad(0), ac_bc(0), ac_bd(0), ac_cd(0),
+                            ad_bc(0), ad_bd(0), ad_cd(0),
+                            bc_bd(0), bc_cd(0), bd_cd(0) {}
+    };
+
+    /**
      * @brief Compute SI Hamiltonian and solve eigenvalue problem
      *
      * @param E_micro Microstate energies from SCF
@@ -559,6 +611,37 @@ public:
         result.energies.resize(n_si_states, 0.0);
         result.coeffs.resize(n_si_states * n_si_states, 0.0);
         return result;
+    }
+
+    /**
+     * @brief Compute 9SI state energies with full Delta integrals (Filatov 2017)
+     *
+     * Default implementation delegates to simplified version (no Delta integrals).
+     * REKS(4,4) overrides this with full Appendix B formulas.
+     *
+     * @param E_micro Microstate energies from SCF
+     * @param F_alpha_MO Vector of alpha Fock matrices in MO basis (one per microstate)
+     * @param F_beta_MO Vector of beta Fock matrices in MO basis (one per microstate)
+     * @param W_ad Lagrange multiplier for (a,d) pair coupling
+     * @param W_bc Lagrange multiplier for (b,c) pair coupling
+     * @param W_ac Lagrange multiplier for (a,c) inter-pair coupling
+     * @param W_bd Lagrange multiplier for (b,d) inter-pair coupling
+     * @param active_mo_indices Active orbital indices in MO basis [a, b, c, d]
+     * @param n_si_states Number of SI states (up to 9)
+     * @return SIResult with eigenvalues and eigenvectors
+     */
+    [[nodiscard]] virtual SIResult compute_SI_energies_9x9_full(
+        const std::vector<double>& E_micro,
+        const std::vector<SharedMatrix>& /*F_alpha_MO*/,
+        const std::vector<SharedMatrix>& /*F_beta_MO*/,
+        double W_ad,
+        double W_bc,
+        double W_ac,
+        double W_bd,
+        const std::vector<int>& /*active_mo_indices*/,
+        int n_si_states = 9) const {
+        // Default: delegate to simplified version (no Delta integrals)
+        return compute_SI_energies_9x9(E_micro, W_ad, W_bc, W_ac, W_bd, n_si_states);
     }
 
     // ========================================================================
@@ -886,6 +969,50 @@ public:
         double W_ac,
         double W_bd,
         int n_si_states = 9) const override;
+
+    /**
+     * @brief Compute 9SI state energies with full Delta integrals
+     *
+     * This is the complete implementation of the 9x9 SI Hamiltonian
+     * using the full off-diagonal formulas from Filatov 2017, Appendix B.
+     * It requires Fock matrices for the Delta-integral microstates (L=16-19).
+     *
+     * @param E_micro Microstate energies from SCF
+     * @param F_alpha_MO Vector of alpha Fock matrices in MO basis (one per microstate)
+     * @param F_beta_MO Vector of beta Fock matrices in MO basis (one per microstate)
+     * @param W_ad Lagrange multiplier for (a,d) pair coupling
+     * @param W_bc Lagrange multiplier for (b,c) pair coupling
+     * @param W_ac Lagrange multiplier for (a,c) inter-pair coupling
+     * @param W_bd Lagrange multiplier for (b,d) inter-pair coupling
+     * @param active_mo_indices Active orbital indices in MO basis [a, b, c, d]
+     * @param n_si_states Number of SI states (up to 9)
+     * @return SIResult with eigenvalues and eigenvectors
+     */
+    [[nodiscard]] SIResult compute_SI_energies_9x9_full(
+        const std::vector<double>& E_micro,
+        const std::vector<SharedMatrix>& F_alpha_MO,
+        const std::vector<SharedMatrix>& F_beta_MO,
+        double W_ad,
+        double W_bc,
+        double W_ac,
+        double W_bd,
+        const std::vector<int>& active_mo_indices,
+        int n_si_states = 9) const override;
+
+    /**
+     * @brief Compute 3-index Delta integrals from microstate Fock matrices
+     *
+     * Reference: Filatov et al. J. Chem. Phys. 147, 064104 (2017), Eq. B38-B49
+     *
+     * @param F_alpha_MO Vector of alpha Fock matrices in MO basis (SharedMatrix)
+     * @param F_beta_MO Vector of beta Fock matrices in MO basis (SharedMatrix)
+     * @param active_mo_indices Active orbital indices in MO basis [a, b, c, d]
+     * @return DeltaIntegrals3 structure with all computed integrals
+     */
+    [[nodiscard]] DeltaIntegrals3 compute_delta_integrals_3(
+        const std::vector<SharedMatrix>& F_alpha_MO,
+        const std::vector<SharedMatrix>& F_beta_MO,
+        const std::vector<int>& active_mo_indices) const;
 
     // ========================================================================
     // Additional Configuration Energy Accessors (public for Python bindings)

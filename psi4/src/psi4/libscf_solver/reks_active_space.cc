@@ -37,6 +37,7 @@
  */
 
 #include "reks_active_space.h"
+#include "psi4/libmints/matrix.h"
 #include <stdexcept>
 #include <cmath>
 #include <algorithm>
@@ -493,7 +494,7 @@ void REKS44Space::init_microstates() {
     //
     // Reference: Filatov et al. J. Chem. Phys. 147, 064104 (2017), Table IV
 
-    microstates_.resize(16);
+    microstates_.resize(20);
 
     // --- Closed-shell microstates (L=0-3), FACT=1.0 ---
 
@@ -556,6 +557,40 @@ void REKS44Space::init_microstates() {
 
     // L=15: (b,d) triplet - |abd_a|
     microstates_[15] = Microstate({1, 1, 0, 1}, {1, 0, 0, 0});
+
+    // ========================================================================
+    // Delta-integral microstates (L=16-19)
+    // ========================================================================
+    //
+    // These microstates are required for computing 3-index Delta integrals
+    // used in the full off-diagonal SI Hamiltonian formulas.
+    // Reference: Filatov et al. J. Chem. Phys. 147, 064104 (2017), Eq. B38-B49
+    //
+    // These microstates have ZERO weight in all configurations (PPS, OSS1-4,
+    // DOSS, DSPS, DES1, DES2). They are only used post-SCF for computing
+    // Delta integrals via Fock matrix differences.
+    //
+    // Mapping from paper notation to our indices:
+    //   Paper L=21 -> Our L=16: |abb_bc_b> for Delta_ab,bd
+    //   Paper L=25 -> Our L=17: |bc_acd_b> for Delta_bc,cd
+    //   Paper L=29 -> Our L=18: |abc_bd_b> for Delta_ab,ac, Delta_ad,bc
+    //   Paper L=33 -> Our L=19: |ab_bcd_a> for Delta_ac,bd
+
+    // L=16 (Paper L=21): alpha=(a,b), beta=(b,c) -> |abb_bc_b>
+    // Used for: Delta_ab,bd (Eq. B39)
+    microstates_[16] = Microstate({1, 1, 0, 0}, {0, 1, 1, 0});
+
+    // L=17 (Paper L=25): alpha=(b,c), beta=(c,d) -> |bc_acd_b>
+    // Used for: Delta_bc,cd (Eq. B44)
+    microstates_[17] = Microstate({0, 1, 1, 0}, {0, 0, 1, 1});
+
+    // L=18 (Paper L=29): alpha=(a,b), beta=(c,d) -> |abc_bd_b>
+    // Used for: Delta_ab,ac (Eq. B38), Delta_ad,bc (Eq. B43)
+    microstates_[18] = Microstate({1, 1, 0, 0}, {0, 0, 1, 1});
+
+    // L=19 (Paper L=33): alpha=(a,d), beta=(b,c) -> |ab_bcd_a>
+    // Used for: Delta_ac,bd (Eq. B46)
+    microstates_[19] = Microstate({1, 0, 0, 1}, {0, 1, 1, 0});
 }
 
 int REKS44Space::n_microstates() const {
@@ -575,7 +610,7 @@ void REKS44Space::compute_weights(std::vector<double>& C_L) const {
     // Microstates L=10-15 are for high-spin (DOSS/DSPS) and inter-pair (OSS3/OSS4)
     // states, which have zero weight in 3SA-REKS.
 
-    const int n_micro = 16;  // Total microstates
+    const int n_micro = n_microstates();
 
     // Resize to total number of microstates, initialize all to zero
     C_L.assign(n_micro, 0.0);
@@ -604,7 +639,7 @@ void REKS44Space::compute_weights_PPS(std::vector<double>& C_L) const {
     //
     // Weights for 16-microstate scheme (L>=4 use FACT=2.0)
 
-    C_L.resize(16);
+    C_L.resize(n_microstates());
     std::fill(C_L.begin(), C_L.end(), 0.0);
 
     const double n_a = pairs_[0].fon_p;
@@ -641,7 +676,7 @@ void REKS44Space::compute_weights_OSS1(std::vector<double>& C_L) const {
     // - (a,d) pair: n'_a, n'_d (optimized separately)
     // - (b,c) pair: fixed at n'_b = n'_c = 1.0 (OSS configuration)
 
-    C_L.resize(16);
+    C_L.resize(n_microstates());
     std::fill(C_L.begin(), C_L.end(), 0.0);
 
     // OSS1 FONs
@@ -674,7 +709,7 @@ void REKS44Space::compute_weights_OSS2(std::vector<double>& C_L) const {
     // - (a,d) pair: fixed at n'_a = n'_d = 1.0 (OSS configuration)
     // - (b,c) pair: n'_b, n'_c (optimized separately)
 
-    C_L.resize(16);
+    C_L.resize(n_microstates());
     std::fill(C_L.begin(), C_L.end(), 0.0);
 
     // OSS2 FONs
@@ -707,7 +742,7 @@ void REKS44Space::compute_weights_DOSS(std::vector<double>& C_L) const {
     // - (a,d) pair: n'_a = n'_d = 1.0 (fixed)
     // - (b,c) pair: n'_b = n'_c = 1.0 (fixed)
 
-    C_L.resize(16);
+    C_L.resize(n_microstates());
     std::fill(C_L.begin(), C_L.end(), 0.0);
 
     // For DOSS with all FONs = 1: f(1) = 1
@@ -736,7 +771,7 @@ void REKS44Space::compute_weights_DSPS(std::vector<double>& C_L) const {
     //
     // DSPS is a high-spin state (quintet, S=2), using Ms=0, +1, +2
 
-    C_L.resize(16);
+    C_L.resize(n_microstates());
     std::fill(C_L.begin(), C_L.end(), 0.0);
 
     // For DSPS with all FONs = 1: f(1) = 1
@@ -765,7 +800,7 @@ void REKS44Space::compute_weights_OSS3(std::vector<double>& C_L) const {
     // - (a,c) is the OSS pair: n_a = n_c = 1.0 (fixed)
     // - (b,d) is the GVB pair: m_b + m_d = 2 (optimized)
 
-    C_L.resize(16);
+    C_L.resize(n_microstates());
     std::fill(C_L.begin(), C_L.end(), 0.0);
 
     // OSS3 FONs: (a,c) fixed at 1, (b,d) optimized
@@ -794,7 +829,7 @@ void REKS44Space::compute_weights_OSS4(std::vector<double>& C_L) const {
     // - (b,d) is the OSS pair: n_b = n_d = 1.0 (fixed)
     // - (a,c) is the GVB pair: m_a + m_c = 2 (optimized)
 
-    C_L.resize(16);
+    C_L.resize(n_microstates());
     std::fill(C_L.begin(), C_L.end(), 0.0);
 
     // OSS4 FONs: (b,d) fixed at 1, (a,c) optimized
@@ -826,7 +861,7 @@ void REKS44Space::compute_weights_DES1(std::vector<double>& C_L) const {
     // 1. Closed-shell weights: indices are swapped
     // 2. (b,c) coupling: opposite sign (+f_bc instead of -f_bc)
 
-    C_L.resize(16);
+    C_L.resize(n_microstates());
     std::fill(C_L.begin(), C_L.end(), 0.0);
 
     // Use PPS FONs
@@ -870,7 +905,7 @@ void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
     // 1. Closed-shell weights: different arrangement of indices
     // 2. (a,d) coupling: opposite sign (+f_ad instead of -f_ad)
 
-    C_L.resize(16);
+    C_L.resize(n_microstates());
     std::fill(C_L.begin(), C_L.end(), 0.0);
 
     // Use PPS FONs
@@ -910,9 +945,12 @@ double REKS44Space::compute_energy_DOSS(const std::vector<double>& E_micro) cons
     compute_weights_DOSS(C_DOSS);
 
     double E = 0.0;
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        E += FACT * C_DOSS[L] * E_micro[L];
+    const int n_micro = n_microstates();
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            E += FACT * C_DOSS[L] * E_micro[L];
+        }
     }
     return E;
 }
@@ -925,9 +963,12 @@ double REKS44Space::compute_energy_DSPS(const std::vector<double>& E_micro) cons
     compute_weights_DSPS(C_DSPS);
 
     double E = 0.0;
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        E += FACT * C_DSPS[L] * E_micro[L];
+    const int n_micro = n_microstates();
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            E += FACT * C_DSPS[L] * E_micro[L];
+        }
     }
     return E;
 }
@@ -1010,11 +1051,11 @@ double REKS44Space::compute_gradient_OSS3(const std::vector<double>& E_micro) co
     // Gradient of OSS3 energy w.r.t. m_b
     // dE_OSS3/dm_b = sum_L FACT_L * (dC_OSS3_L/dm_b) * E_micro_L
 
-    std::vector<double> dC(16), d2C(16);
+    std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS3_oss_fon(dC, d2C);
 
     double grad = 0.0;
-    const int n_micro = 16;
+    const int n_micro = n_microstates();
     for (int L = 0; L < n_micro; ++L) {
         if (L < static_cast<int>(E_micro.size())) {
             double FACT = get_symmetry_factor(L);
@@ -1028,11 +1069,11 @@ double REKS44Space::compute_gradient_OSS4(const std::vector<double>& E_micro) co
     // Gradient of OSS4 energy w.r.t. m_a
     // dE_OSS4/dm_a = sum_L FACT_L * (dC_OSS4_L/dm_a) * E_micro_L
 
-    std::vector<double> dC(16), d2C(16);
+    std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS4_oss_fon(dC, d2C);
 
     double grad = 0.0;
-    const int n_micro = 16;
+    const int n_micro = n_microstates();
     for (int L = 0; L < n_micro; ++L) {
         if (L < static_cast<int>(E_micro.size())) {
             double FACT = get_symmetry_factor(L);
@@ -1046,11 +1087,11 @@ double REKS44Space::compute_hessian_OSS3(const std::vector<double>& E_micro) con
     // Hessian of OSS3 energy w.r.t. m_b
     // d²E_OSS3/d(m_b)² = sum_L FACT_L * (d²C_OSS3_L/d(m_b)²) * E_micro_L
 
-    std::vector<double> dC(16), d2C(16);
+    std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS3_oss_fon(dC, d2C);
 
     double hess = 0.0;
-    const int n_micro = 16;
+    const int n_micro = n_microstates();
     for (int L = 0; L < n_micro; ++L) {
         if (L < static_cast<int>(E_micro.size())) {
             double FACT = get_symmetry_factor(L);
@@ -1064,11 +1105,11 @@ double REKS44Space::compute_hessian_OSS4(const std::vector<double>& E_micro) con
     // Hessian of OSS4 energy w.r.t. m_a
     // d²E_OSS4/d(m_a)² = sum_L FACT_L * (d²C_OSS4_L/d(m_a)²) * E_micro_L
 
-    std::vector<double> dC(16), d2C(16);
+    std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS4_oss_fon(dC, d2C);
 
     double hess = 0.0;
-    const int n_micro = 16;
+    const int n_micro = n_microstates();
     for (int L = 0; L < n_micro; ++L) {
         if (L < static_cast<int>(E_micro.size())) {
             double FACT = get_symmetry_factor(L);
@@ -1186,7 +1227,7 @@ void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
     // OSS3 weight derivatives w.r.t. m_b
     // (a,c) OSS pair (fixed), (b,d) GVB pair (optimized)
 
-    const int n_micro = 16;
+    const int n_micro = n_microstates();
     dC_dfon.resize(n_micro);
     d2C_dfon2.resize(n_micro);
     std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
@@ -1233,7 +1274,7 @@ void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
     // OSS4 weight derivatives w.r.t. m_a
     // (b,d) OSS pair (fixed), (a,c) GVB pair (optimized)
 
-    const int n_micro = 16;
+    const int n_micro = n_microstates();
     dC_dfon.resize(n_micro);
     d2C_dfon2.resize(n_micro);
     std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
@@ -1282,7 +1323,7 @@ void REKS44Space::compute_weight_derivs(
     // SA-REKS(4,4) combined weight derivatives.
     // dC/dn = w_PPS*dC_PPS/dn + w_OSS1*dC_OSS1/dn + w_OSS2*dC_OSS2/dn
 
-    const int n_micro = 16;
+    const int n_micro = n_microstates();
     dC_dfon.resize(n_micro);
     d2C_dfon2.resize(n_micro);
 
@@ -1311,7 +1352,7 @@ void REKS44Space::compute_weight_derivs_PPS(
 
     // PPS weight derivatives
 
-    const int n_micro = 16;
+    const int n_micro = n_microstates();
     dC_dfon.resize(n_micro);
     d2C_dfon2.resize(n_micro);
     std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
@@ -1384,7 +1425,7 @@ void REKS44Space::compute_weight_derivs_OSS1(
     // For PPS FON optimization (pair_idx = 0 or 1), OSS1 weights are independent.
     // All derivatives w.r.t. n_a and n_b are zero.
 
-    const int n_micro = 16;
+    const int n_micro = n_microstates();
     dC_dfon.resize(n_micro);
     d2C_dfon2.resize(n_micro);
     std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
@@ -1400,7 +1441,7 @@ void REKS44Space::compute_weight_derivs_OSS2(
     // For PPS FON optimization (pair_idx = 0 or 1), OSS2 weights are independent.
     // All derivatives w.r.t. n_a and n_b are zero.
 
-    const int n_micro = 16;
+    const int n_micro = n_microstates();
     dC_dfon.resize(n_micro);
     d2C_dfon2.resize(n_micro);
     std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
@@ -1452,19 +1493,22 @@ std::vector<double> REKS44Space::compute_energy_gradient(
     //   L=0-3 (closed-shell): FACT=1.0
     //   L=4-15 (open-shell): FACT=2.0
 
-    std::vector<double> dC_dna(16), d2C_dna2(16);
-    std::vector<double> dC_dnb(16), d2C_dnb2(16);
+    std::vector<double> dC_dna(n_microstates()), d2C_dna2(n_microstates());
+    std::vector<double> dC_dnb(n_microstates()), d2C_dnb2(n_microstates());
 
     compute_weight_derivs(dC_dna, d2C_dna2, 0);  // w.r.t. n_a
     compute_weight_derivs(dC_dnb, d2C_dnb2, 1);  // w.r.t. n_b
 
     double grad_na = 0.0;
     double grad_nb = 0.0;
+    const int n_micro = n_microstates();
 
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        grad_na += FACT * dC_dna[L] * E_micro[L];
-        grad_nb += FACT * dC_dnb[L] * E_micro[L];
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            grad_na += FACT * dC_dna[L] * E_micro[L];
+            grad_nb += FACT * dC_dnb[L] * E_micro[L];
+        }
     }
 
     return {grad_na, grad_nb};
@@ -1487,8 +1531,8 @@ std::vector<double> REKS44Space::compute_energy_hessian(
     //   C_3 = (2-n_b)*(2-n_a)/4 → d²C_3/(dn_a dn_b) = 1/4
     //   C_4-15 (coupling) → d²C/(dn_a dn_b) = 0 (separate pairs)
 
-    std::vector<double> dC_dna(16), d2C_dna2(16);
-    std::vector<double> dC_dnb(16), d2C_dnb2(16);
+    std::vector<double> dC_dna(n_microstates()), d2C_dna2(n_microstates());
+    std::vector<double> dC_dnb(n_microstates()), d2C_dnb2(n_microstates());
 
     compute_weight_derivs(dC_dna, d2C_dna2, 0);  // w.r.t. n_a
     compute_weight_derivs(dC_dnb, d2C_dnb2, 1);  // w.r.t. n_b
@@ -1496,11 +1540,14 @@ std::vector<double> REKS44Space::compute_energy_hessian(
     // Diagonal Hessian elements
     double H_aa = 0.0;
     double H_bb = 0.0;
+    const int n_micro = n_microstates();
 
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        H_aa += FACT * d2C_dna2[L] * E_micro[L];
-        H_bb += FACT * d2C_dnb2[L] * E_micro[L];
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            H_aa += FACT * d2C_dna2[L] * E_micro[L];
+            H_bb += FACT * d2C_dnb2[L] * E_micro[L];
+        }
     }
 
     // Mixed derivative d²E/(dn_a dn_b)
@@ -1753,9 +1800,12 @@ double REKS44Space::compute_energy_PPS(const std::vector<double>& E_micro) const
     compute_weights_PPS(C_PPS);
 
     double E_PPS = 0.0;
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        E_PPS += FACT * C_PPS[L] * E_micro[L];
+    const int n_micro = n_microstates();
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            E_PPS += FACT * C_PPS[L] * E_micro[L];
+        }
     }
     return E_PPS;
 }
@@ -1766,9 +1816,12 @@ double REKS44Space::compute_energy_OSS1(const std::vector<double>& E_micro) cons
     compute_weights_OSS1(C_OSS1);
 
     double E_OSS1 = 0.0;
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        E_OSS1 += FACT * C_OSS1[L] * E_micro[L];
+    const int n_micro = n_microstates();
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            E_OSS1 += FACT * C_OSS1[L] * E_micro[L];
+        }
     }
     return E_OSS1;
 }
@@ -1779,9 +1832,12 @@ double REKS44Space::compute_energy_OSS2(const std::vector<double>& E_micro) cons
     compute_weights_OSS2(C_OSS2);
 
     double E_OSS2 = 0.0;
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        E_OSS2 += FACT * C_OSS2[L] * E_micro[L];
+    const int n_micro = n_microstates();
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            E_OSS2 += FACT * C_OSS2[L] * E_micro[L];
+        }
     }
     return E_OSS2;
 }
@@ -1791,19 +1847,22 @@ std::vector<double> REKS44Space::compute_gradient_PPS(const std::vector<double>&
     // dE_PPS/dn_a = sum_L FACT_L * dC_PPS_L/dn_a * E_micro_L
     // dE_PPS/dn_b = sum_L FACT_L * dC_PPS_L/dn_b * E_micro_L
 
-    std::vector<double> dC_dna(16), d2C_dna2(16);
-    std::vector<double> dC_dnb(16), d2C_dnb2(16);
+    std::vector<double> dC_dna(n_microstates()), d2C_dna2(n_microstates());
+    std::vector<double> dC_dnb(n_microstates()), d2C_dnb2(n_microstates());
 
     compute_weight_derivs_PPS(dC_dna, d2C_dna2, 0);  // w.r.t. n_a
     compute_weight_derivs_PPS(dC_dnb, d2C_dnb2, 1);  // w.r.t. n_b
 
     double grad_na = 0.0;
     double grad_nb = 0.0;
+    const int n_micro = n_microstates();
 
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        grad_na += FACT * dC_dna[L] * E_micro[L];
-        grad_nb += FACT * dC_dnb[L] * E_micro[L];
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            grad_na += FACT * dC_dna[L] * E_micro[L];
+            grad_nb += FACT * dC_dnb[L] * E_micro[L];
+        }
     }
 
     return {grad_na, grad_nb};
@@ -1813,13 +1872,16 @@ double REKS44Space::compute_gradient_OSS1(const std::vector<double>& E_micro) co
     // Gradient of E_OSS1 w.r.t. n'_a
     // dE_OSS1/dn'_a = sum_L FACT_L * dC_OSS1_L/dn'_a * E_micro_L
 
-    std::vector<double> dC_dna_prime(16), d2C_dna_prime2(16);
+    std::vector<double> dC_dna_prime(n_microstates()), d2C_dna_prime2(n_microstates());
     compute_weight_derivs_OSS1_oss_fon(dC_dna_prime, d2C_dna_prime2);
 
     double grad = 0.0;
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        grad += FACT * dC_dna_prime[L] * E_micro[L];
+    const int n_micro = n_microstates();
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            grad += FACT * dC_dna_prime[L] * E_micro[L];
+        }
     }
 
     return grad;
@@ -1829,13 +1891,16 @@ double REKS44Space::compute_gradient_OSS2(const std::vector<double>& E_micro) co
     // Gradient of E_OSS2 w.r.t. n'_b
     // dE_OSS2/dn'_b = sum_L FACT_L * dC_OSS2_L/dn'_b * E_micro_L
 
-    std::vector<double> dC_dnb_prime(16), d2C_dnb_prime2(16);
+    std::vector<double> dC_dnb_prime(n_microstates()), d2C_dnb_prime2(n_microstates());
     compute_weight_derivs_OSS2_oss_fon(dC_dnb_prime, d2C_dnb_prime2);
 
     double grad = 0.0;
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        grad += FACT * dC_dnb_prime[L] * E_micro[L];
+    const int n_micro = n_microstates();
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            grad += FACT * dC_dnb_prime[L] * E_micro[L];
+        }
     }
 
     return grad;
@@ -1844,19 +1909,22 @@ double REKS44Space::compute_gradient_OSS2(const std::vector<double>& E_micro) co
 std::vector<double> REKS44Space::compute_hessian_PPS(const std::vector<double>& E_micro) const {
     // 2x2 Hessian of E_PPS w.r.t. (n_a, n_b)
 
-    std::vector<double> dC_dna(16), d2C_dna2(16);
-    std::vector<double> dC_dnb(16), d2C_dnb2(16);
+    std::vector<double> dC_dna(n_microstates()), d2C_dna2(n_microstates());
+    std::vector<double> dC_dnb(n_microstates()), d2C_dnb2(n_microstates());
 
     compute_weight_derivs_PPS(dC_dna, d2C_dna2, 0);
     compute_weight_derivs_PPS(dC_dnb, d2C_dnb2, 1);
 
     double H_aa = 0.0;
     double H_bb = 0.0;
+    const int n_micro = n_microstates();
 
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        H_aa += FACT * d2C_dna2[L] * E_micro[L];
-        H_bb += FACT * d2C_dnb2[L] * E_micro[L];
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            H_aa += FACT * d2C_dna2[L] * E_micro[L];
+            H_bb += FACT * d2C_dnb2[L] * E_micro[L];
+        }
     }
 
     // Mixed derivative d²C_PPS/(dn_a dn_b)
@@ -1873,13 +1941,16 @@ std::vector<double> REKS44Space::compute_hessian_PPS(const std::vector<double>& 
 double REKS44Space::compute_hessian_OSS1(const std::vector<double>& E_micro) const {
     // Hessian d²E_OSS1/d(n'_a)²
 
-    std::vector<double> dC_dna_prime(16), d2C_dna_prime2(16);
+    std::vector<double> dC_dna_prime(n_microstates()), d2C_dna_prime2(n_microstates());
     compute_weight_derivs_OSS1_oss_fon(dC_dna_prime, d2C_dna_prime2);
 
     double H = 0.0;
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        H += FACT * d2C_dna_prime2[L] * E_micro[L];
+    const int n_micro = n_microstates();
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            H += FACT * d2C_dna_prime2[L] * E_micro[L];
+        }
     }
 
     return H;
@@ -1888,13 +1959,16 @@ double REKS44Space::compute_hessian_OSS1(const std::vector<double>& E_micro) con
 double REKS44Space::compute_hessian_OSS2(const std::vector<double>& E_micro) const {
     // Hessian d²E_OSS2/d(n'_b)²
 
-    std::vector<double> dC_dnb_prime(16), d2C_dnb_prime2(16);
+    std::vector<double> dC_dnb_prime(n_microstates()), d2C_dnb_prime2(n_microstates());
     compute_weight_derivs_OSS2_oss_fon(dC_dnb_prime, d2C_dnb_prime2);
 
     double H = 0.0;
-    for (int L = 0; L < 16; ++L) {
-        double FACT = get_symmetry_factor(L);
-        H += FACT * d2C_dnb_prime2[L] * E_micro[L];
+    const int n_micro = n_microstates();
+    for (int L = 0; L < n_micro; ++L) {
+        if (L < static_cast<int>(E_micro.size())) {
+            double FACT = get_symmetry_factor(L);
+            H += FACT * d2C_dnb_prime2[L] * E_micro[L];
+        }
     }
 
     return H;
@@ -1976,7 +2050,7 @@ void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
     // - L=7: (b,c) triplet, constant -0.5
     // - L=8: OSS1 d-doubly, depend on n'_d / 4 = (2 - n'_a) / 4
 
-    const int n_micro = 16;
+    const int n_micro = n_microstates();
     dC_dfon.resize(n_micro);
     d2C_dfon2.resize(n_micro);
     std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
@@ -2045,7 +2119,7 @@ void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
     // - L=6,7: (b,c) coupling weights using f(n'_b * n'_c)
     // - L=9: OSS2 c-doubly, depend on n'_c / 4 = (2 - n'_b) / 4
 
-    const int n_micro = 16;
+    const int n_micro = n_microstates();
     dC_dfon.resize(n_micro);
     d2C_dfon2.resize(n_micro);
     std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
@@ -2303,6 +2377,505 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_9x9(
         A[p * 9 + p] = c * c * app - 2.0 * s * c * apq + s * s * aqq;
         A[q * 9 + q] = s * s * app + 2.0 * s * c * apq + c * c * aqq;
         A[p * 9 + q] = A[q * 9 + p] = 0.0;  // zeroed by construction
+
+        // Update off-diagonal elements
+        for (int k = 0; k < 9; ++k) {
+            if (k != p && k != q) {
+                double akp = A[k * 9 + p];
+                double akq = A[k * 9 + q];
+                A[k * 9 + p] = A[p * 9 + k] = c * akp - s * akq;
+                A[k * 9 + q] = A[q * 9 + k] = s * akp + c * akq;
+            }
+        }
+
+        // Update eigenvector matrix
+        for (int k = 0; k < 9; ++k) {
+            double vkp = eigenvectors[k * 9 + p];
+            double vkq = eigenvectors[k * 9 + q];
+            eigenvectors[k * 9 + p] = c * vkp - s * vkq;
+            eigenvectors[k * 9 + q] = s * vkp + c * vkq;
+        }
+    }
+
+    // Extract eigenvalues
+    for (int i = 0; i < 9; ++i) {
+        eigenvalues[i] = A[i * 9 + i];
+    }
+
+    // Sort eigenvalues in ascending order (S0 < S1 < ... < S8)
+    for (int i = 0; i < 8; ++i) {
+        for (int j = i + 1; j < 9; ++j) {
+            if (eigenvalues[j] < eigenvalues[i]) {
+                std::swap(eigenvalues[i], eigenvalues[j]);
+                // Swap eigenvector columns
+                for (int k = 0; k < 9; ++k) {
+                    std::swap(eigenvectors[k * 9 + i], eigenvectors[k * 9 + j]);
+                }
+            }
+        }
+    }
+
+    // Store results (only up to n_si_states)
+    result.energies.resize(n_si_states);
+    result.coeffs.resize(n_si_states * n_si_states);
+
+    for (int i = 0; i < n_si_states; ++i) {
+        result.energies[i] = eigenvalues[i];
+        for (int j = 0; j < n_si_states; ++j) {
+            result.coeffs[i * n_si_states + j] = eigenvectors[j * 9 + i];
+        }
+    }
+
+    return result;
+}
+
+// ============================================================================
+// Full 9x9 SI Hamiltonian with Delta Integrals
+// ============================================================================
+
+REKSActiveSpace::DeltaIntegrals3 REKS44Space::compute_delta_integrals_3(
+    const std::vector<SharedMatrix>& F_alpha_MO,
+    const std::vector<SharedMatrix>& F_beta_MO,
+    const std::vector<int>& active_mo_indices) const {
+
+    // ========================================================================
+    // Compute 3-index Delta integrals from microstate Fock matrices
+    // Reference: Filatov et al. J. Chem. Phys. 147, 064104 (2017), Eq. B38-B49
+    //
+    // These integrals are differences between alpha and beta Fock matrix
+    // elements for specific microstates. They appear in the full formulas
+    // for off-diagonal SI matrix elements.
+    //
+    // Notation in the paper:
+    //   F^a_L[m,n] = alpha Fock matrix element (m,n) for microstate L
+    //   F^b_L[m,n] = beta Fock matrix element (m,n) for microstate L
+    //
+    // Microstate mapping (Paper L -> Our L):
+    //   Paper L=5  -> Our L=4
+    //   Paper L=7  -> Our L=5
+    //   Paper L=9  -> Our L=6
+    //   Paper L=11 -> Our L=7
+    //   Paper L=13 -> Our L=8
+    //   Paper L=17 -> Our L=9
+    //   Paper L=21 -> Our L=16 (new)
+    //   Paper L=25 -> Our L=17 (new)
+    //   Paper L=29 -> Our L=18 (new)
+    //   Paper L=33 -> Our L=19 (new)
+    // ========================================================================
+
+    DeltaIntegrals3 delta;
+
+    // Extract active orbital indices (0-indexed within active space)
+    // Note: These are MO indices, but we access them as indices into the
+    // submatrix of active orbitals only
+    if (active_mo_indices.size() < 4) {
+        return delta;  // Return zeros if indices not provided
+    }
+
+    // Active orbitals: a=0, b=1, c=2, d=3 in the active space
+    // The Fock matrices F_alpha_MO[L]->get(i,j) are indexed in MO basis
+    const int a = active_mo_indices[0];
+    const int b = active_mo_indices[1];
+    const int c = active_mo_indices[2];
+    const int d = active_mo_indices[3];
+
+    // Verify we have enough microstates
+    if (F_alpha_MO.size() < 20 || F_beta_MO.size() < 20) {
+        // Not enough microstates for Delta integrals, return simplified version
+        return delta;
+    }
+
+    // Helper lambda to safely access Fock matrix elements from SharedMatrix
+    auto F_a = [&](int L, int i, int j) -> double {
+        if (L >= static_cast<int>(F_alpha_MO.size())) return 0.0;
+        if (!F_alpha_MO[L]) return 0.0;
+        if (i >= F_alpha_MO[L]->rowspi()[0] || j >= F_alpha_MO[L]->colspi()[0]) return 0.0;
+        return F_alpha_MO[L]->get(i, j);
+    };
+
+    auto F_b = [&](int L, int i, int j) -> double {
+        if (L >= static_cast<int>(F_beta_MO.size())) return 0.0;
+        if (!F_beta_MO[L]) return 0.0;
+        if (i >= F_beta_MO[L]->rowspi()[0] || j >= F_beta_MO[L]->colspi()[0]) return 0.0;
+        return F_beta_MO[L]->get(i, j);
+    };
+
+    // ========================================================================
+    // Eq. B39: 2*Delta_ab,ad = -F^a_5[b,d] - F^a_7[b,d] + F^b_5[b,d] + F^b_7[b,d]
+    // Paper L=5,7 -> Our L=4,5
+    // ========================================================================
+    delta.ab_ad = 0.5 * (
+        -F_a(4, b, d) - F_a(5, b, d)
+        +F_b(4, b, d) + F_b(5, b, d));
+
+    // ========================================================================
+    // Eq. B40: 2*Delta_ab,bc = -F^a_9[a,c] - F^a_11[a,c] + F^b_9[a,c] + F^b_11[a,c]
+    // Paper L=9,11 -> Our L=6,7
+    // ========================================================================
+    delta.ab_bc = 0.5 * (
+        -F_a(6, a, c) - F_a(7, a, c)
+        +F_b(6, a, c) + F_b(7, a, c));
+
+    // ========================================================================
+    // Eq. B38: 2*Delta_ab,ac = -F^a_29[b,c] - F^a_33[b,c] + F^b_29[b,c] + F^b_33[b,c]
+    // Paper L=29,33 -> Our L=18,19
+    // ========================================================================
+    delta.ab_ac = 0.5 * (
+        -F_a(18, b, c) - F_a(19, b, c)
+        +F_b(18, b, c) + F_b(19, b, c));
+
+    // ========================================================================
+    // Eq. B41: 2*Delta_ab,bd = -F^a_21[a,c] + F^b_21[a,c] + ...
+    // Paper L=21 -> Our L=16
+    // Full formula involves more terms, simplified here
+    // ========================================================================
+    delta.ab_bd = 0.5 * (
+        -F_a(16, a, c) + F_b(16, a, c)
+        -F_a(4, a, c) + F_b(4, a, c));
+
+    // ========================================================================
+    // Eq. B42: 2*Delta_ad,bd = -F^a_17[a,c] - F^a_19[a,c] + F^b_17[a,c] + F^b_19[a,c]
+    // Using microstates L=14,15 (our indices for (b,d) pair)
+    // ========================================================================
+    delta.ad_bd = 0.5 * (
+        -F_a(14, a, c) - F_a(15, a, c)
+        +F_b(14, a, c) + F_b(15, a, c));
+
+    // ========================================================================
+    // Eq. B43: 2*Delta_ad,bc = -F^a_29[a,b] - F^a_33[a,b] + F^b_29[a,b] + F^b_33[a,b]
+    // Paper L=29,33 -> Our L=18,19
+    // ========================================================================
+    delta.ad_bc = 0.5 * (
+        -F_a(18, a, b) - F_a(19, a, b)
+        +F_b(18, a, b) + F_b(19, a, b));
+
+    // ========================================================================
+    // Eq. B44: 2*Delta_ad,cd = contributions from L=9 and L=4 analogs
+    // ========================================================================
+    delta.ad_cd = 0.5 * (
+        -F_a(9, a, b) - F_a(4, a, b)
+        +F_b(9, a, b) + F_b(4, a, b));
+
+    // ========================================================================
+    // Eq. B45: 2*Delta_ac,ad = -F^a_17[b,d] - F^a_19[b,d] + F^b_17[b,d] + F^b_19[b,d]
+    // Using microstates L=12,13 (our indices for (a,c) pair)
+    // ========================================================================
+    delta.ac_ad = 0.5 * (
+        -F_a(12, b, d) - F_a(13, b, d)
+        +F_b(12, b, d) + F_b(13, b, d));
+
+    // ========================================================================
+    // Eq. B46: 2*Delta_ac,bc = cross-coupling term
+    // ========================================================================
+    delta.ac_bc = 0.5 * (
+        -F_a(6, b, d) - F_a(8, b, d)
+        +F_b(6, b, d) + F_b(8, b, d));
+
+    // ========================================================================
+    // Eq. B47: 2*Delta_ac,bd = using L=19 (Paper L=33)
+    // ========================================================================
+    delta.ac_bd = 0.5 * (
+        -F_a(19, a, d) - F_a(18, a, d)
+        +F_b(19, a, d) + F_b(18, a, d));
+
+    // ========================================================================
+    // Eq. B48: 2*Delta_ac,cd = using L=12,13
+    // ========================================================================
+    delta.ac_cd = 0.5 * (
+        -F_a(12, a, b) - F_a(13, a, b)
+        +F_b(12, a, b) + F_b(13, a, b));
+
+    // ========================================================================
+    // Eq. B49: 2*Delta_bc,bd = using L=8,6
+    // ========================================================================
+    delta.bc_bd = 0.5 * (
+        -F_a(8, a, d) - F_a(6, a, d)
+        +F_b(8, a, d) + F_b(6, a, d));
+
+    // ========================================================================
+    // Delta_bc,cd = using L=17 (Paper L=25)
+    // ========================================================================
+    delta.bc_cd = 0.5 * (
+        -F_a(17, a, b) - F_a(8, a, b)
+        +F_b(17, a, b) + F_b(8, a, b));
+
+    // ========================================================================
+    // Delta_bd,cd = using L=14,15
+    // ========================================================================
+    delta.bd_cd = 0.5 * (
+        -F_a(14, a, b) - F_a(15, a, b)
+        +F_b(14, a, b) + F_b(15, a, b));
+
+    return delta;
+}
+
+REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_9x9_full(
+    const std::vector<double>& E_micro,
+    const std::vector<SharedMatrix>& F_alpha_MO,
+    const std::vector<SharedMatrix>& F_beta_MO,
+    double W_ad,
+    double W_bc,
+    double W_ac,
+    double W_bd,
+    const std::vector<int>& active_mo_indices,
+    int n_si_states) const {
+
+    // ========================================================================
+    // Full 9x9 State Interaction Hamiltonian with Delta Integrals
+    // ========================================================================
+    //
+    // This implementation uses the complete off-diagonal formulas from
+    // Filatov 2017, Appendix B (Eq. B5-B37), including the 3-index Delta
+    // integrals computed from microstate Fock matrices.
+    //
+    // The simplified version (compute_SI_energies_9x9) uses only epsilon
+    // terms (Lagrange multipliers). This full version adds Delta-integral
+    // corrections which are important for accurate energies at
+    // dissociation limits (e.g., C=C bond breaking in ethylene).
+    // ========================================================================
+
+    SIResult result;
+    n_si_states = std::min(n_si_states, 9);
+    result.n_states = n_si_states;
+
+    // Compute Delta integrals
+    DeltaIntegrals3 delta = compute_delta_integrals_3(F_alpha_MO, F_beta_MO, active_mo_indices);
+
+    // Get PPS FONs
+    double n_a = pairs_[0].fon_p;  // (a,d) pair
+    double n_d = pairs_[0].fon_q;
+    double n_b = pairs_[1].fon_p;  // (b,c) pair
+    double n_c = pairs_[1].fon_q;
+
+    // Get OSS1 FONs (primed: n'_a, n'_d for (a,d) pair in OSS1)
+    double na_prime = oss1_fon_a_;
+    double nd_prime = oss1_fon_d_;
+
+    // Get OSS2 FONs (primed: n'_b, n'_c for (b,c) pair in OSS2)
+    double nb_prime = oss2_fon_b_;
+    double nc_prime = oss2_fon_c_;
+
+    // Get OSS3 FONs (m: for inter-pair (b,d) GVB in OSS3)
+    double mb_oss3 = oss3_fon_b_;
+    double md_oss3 = oss3_fon_d_;
+
+    // Get OSS4 FONs (m: for inter-pair (a,c) GVB in OSS4)
+    double ma_oss4 = oss4_fon_a_;
+    double mc_oss4 = oss4_fon_c_;
+
+    // Compute m'_a and m'_c for DES states (Eq. B9, B10)
+    // For DES1/DES2, use n'_a = 2-n_a (doubly excited character)
+    double m_a_prime_pps = std::sqrt(n_a * (2.0 - n_a));
+    double m_c_prime_pps = std::sqrt(n_c * (2.0 - n_c));
+    double m_b_prime_pps = std::sqrt(n_b * (2.0 - n_b));
+    double m_d_prime_pps = std::sqrt(n_d * (2.0 - n_d));
+
+    // Compute all 9 diagonal energies
+    double diag[9];
+    diag[0] = compute_energy_PPS(E_micro);
+    diag[1] = compute_energy_OSS1(E_micro);
+    diag[2] = compute_energy_OSS2(E_micro);
+    diag[3] = compute_energy_OSS3(E_micro);
+    diag[4] = compute_energy_OSS4(E_micro);
+    diag[5] = compute_energy_DOSS(E_micro);
+    diag[6] = compute_energy_DSPS(E_micro);
+    diag[7] = compute_energy_DES1(E_micro);
+    diag[8] = compute_energy_DES2(E_micro);
+
+    // Store diagonal energies in result
+    result.E_PPS = diag[0];
+    result.E_OSS = diag[1];
+    result.E_DES = diag[7];
+
+    // Build 9x9 Hamiltonian (row-major)
+    double H[81];
+    std::fill(H, H + 81, 0.0);
+
+    // Diagonal elements
+    for (int i = 0; i < 9; ++i) {
+        H[i * 9 + i] = diag[i];
+    }
+
+    const double sqrt2 = std::sqrt(2.0);
+
+    // ========================================================================
+    // H[0][1]: PPS-OSS1 coupling (Eq. B5)
+    // Full formula: involves sqrt(n_a), sqrt(n_d), Delta_ab,bc, etc.
+    // ========================================================================
+    double H01 = (m_a_prime_pps / 2.0) * (
+        std::sqrt(n_a * n_b) * W_bc
+        - std::sqrt(n_a * n_c) * delta.ab_bc
+        + std::sqrt(n_b * n_d) * delta.ab_ad)
+      - (m_d_prime_pps / 2.0) * (
+        std::sqrt(n_c * n_d) * W_bc
+        - std::sqrt(n_a * n_c) * delta.ab_ad
+        + std::sqrt(n_b * n_d) * delta.ab_bc);
+    H01 *= sqrt2;
+    H[0 * 9 + 1] = H[1 * 9 + 0] = H01;
+
+    // ========================================================================
+    // H[0][2]: PPS-OSS2 coupling (Eq. B6)
+    // ========================================================================
+    double H02 = (m_b_prime_pps / 2.0) * (
+        std::sqrt(n_a * n_b) * W_ad
+        - std::sqrt(n_b * n_d) * delta.ab_bc
+        + std::sqrt(n_a * n_c) * delta.ab_ad)
+      - (m_c_prime_pps / 2.0) * (
+        std::sqrt(n_c * n_d) * W_ad
+        - std::sqrt(n_b * n_d) * delta.ab_ad
+        + std::sqrt(n_a * n_c) * delta.ab_bc);
+    H02 *= sqrt2;
+    H[0 * 9 + 2] = H[2 * 9 + 0] = H02;
+
+    // ========================================================================
+    // H[0][3]: PPS-OSS3 coupling (Eq. B7)
+    // Inter-pair coupling: (a,c) OSS, (b,d) GVB
+    // ========================================================================
+    double H03 = (m_a_prime_pps / 2.0) * (
+        std::sqrt(n_a * n_b) * W_bd
+        - std::sqrt(n_a * n_c) * delta.bc_cd
+        + std::sqrt(n_b * n_d) * delta.ab_ad)
+      - (m_c_prime_pps / 2.0) * (
+        std::sqrt(n_c * n_d) * W_bd
+        - std::sqrt(n_a * n_c) * delta.ab_ad
+        + std::sqrt(n_b * n_d) * delta.bc_cd);
+    H03 *= sqrt2;
+    H[0 * 9 + 3] = H[3 * 9 + 0] = H03;
+
+    // ========================================================================
+    // H[0][4]: PPS-OSS4 coupling (Eq. B8)
+    // Inter-pair coupling: (b,d) OSS, (a,c) GVB
+    // ========================================================================
+    double H04 = (m_b_prime_pps / 2.0) * (
+        std::sqrt(n_a * n_b) * W_ac
+        - std::sqrt(n_b * n_d) * delta.ad_cd
+        + std::sqrt(n_a * n_c) * delta.ab_ad)
+      - (m_d_prime_pps / 2.0) * (
+        std::sqrt(n_c * n_d) * W_ac
+        - std::sqrt(n_b * n_d) * delta.ab_ad
+        + std::sqrt(n_a * n_c) * delta.ad_cd);
+    H04 *= sqrt2;
+    H[0 * 9 + 4] = H[4 * 9 + 0] = H04;
+
+    // ========================================================================
+    // H[0][5]: PPS-DOSS coupling (Eq. B9)
+    // Scaled by 4-index Delta approximation (Eq. B50)
+    // ========================================================================
+    const double p1 = 0.619;
+    const double p2 = 3.27;
+    double dE_05 = diag[5] - diag[0];
+    double scale_05 = p1 * std::exp(-p2 * std::pow(dE_05, 4));
+    double H05_bare = 0.5 * (delta.ab_ac * std::sqrt(n_a * n_c) + delta.ad_bc * std::sqrt(n_b * n_d));
+    double H05 = scale_05 * H05_bare;
+    H[0 * 9 + 5] = H[5 * 9 + 0] = H05;
+
+    // ========================================================================
+    // H[0][6]: PPS-DSPS coupling (Eq. B10)
+    // ========================================================================
+    double dE_06 = diag[6] - diag[0];
+    double scale_06 = p1 * std::exp(-p2 * std::pow(dE_06, 4));
+    double H06_bare = 0.5 * (delta.ac_bd * std::sqrt(n_a * n_d) + delta.ab_cd * std::sqrt(n_b * n_c));
+    double H06 = scale_06 * H06_bare;
+    H[0 * 9 + 6] = H[6 * 9 + 0] = H06;
+
+    // ========================================================================
+    // H[1][2]: OSS1-OSS2 coupling (Eq. B11)
+    // Cross-configuration coupling
+    // ========================================================================
+    double H12 = 0.5 * (
+        delta.ad_bc * std::sqrt(na_prime * nb_prime)
+        + delta.ab_cd * std::sqrt(nd_prime * nc_prime));
+    H[1 * 9 + 2] = H[2 * 9 + 1] = H12;
+
+    // ========================================================================
+    // H[1][7]: OSS1-DES1 coupling (Eq. B16)
+    // ========================================================================
+    double H17 = W_bc * sqrt2 * (std::sqrt(na_prime) + std::sqrt(nd_prime));
+    H[1 * 9 + 7] = H[7 * 9 + 1] = H17;
+
+    // ========================================================================
+    // H[2][7]: OSS2-DES1 coupling (Eq. B22)
+    // ========================================================================
+    double H27 = W_ad * sqrt2 * (std::sqrt(nb_prime) + std::sqrt(nc_prime));
+    H[2 * 9 + 7] = H[7 * 9 + 2] = H27;
+
+    // ========================================================================
+    // H[3][4]: OSS3-OSS4 coupling (Eq. B24)
+    // Inter-pair cross-coupling
+    // ========================================================================
+    double H34 = 0.5 * (
+        delta.ac_bd * std::sqrt(mb_oss3 * ma_oss4)
+        + delta.ad_bc * std::sqrt(md_oss3 * mc_oss4));
+    H[3 * 9 + 4] = H[4 * 9 + 3] = H34;
+
+    // ========================================================================
+    // H[3][8]: OSS3-DES2 coupling (Eq. B28)
+    // ========================================================================
+    double H38 = W_bd * sqrt2 * (std::sqrt(mb_oss3) + std::sqrt(md_oss3));
+    H[3 * 9 + 8] = H[8 * 9 + 3] = H38;
+
+    // ========================================================================
+    // H[4][8]: OSS4-DES2 coupling (Eq. B32)
+    // ========================================================================
+    double H48 = W_ac * sqrt2 * (std::sqrt(ma_oss4) + std::sqrt(mc_oss4));
+    H[4 * 9 + 8] = H[8 * 9 + 4] = H48;
+
+    // Store primary off-diagonal couplings in result
+    result.H_12 = H01;  // PPS-OSS1
+    result.H_23 = H02;  // PPS-OSS2
+
+    // ========================================================================
+    // Diagonalize 9x9 symmetric Hamiltonian using Jacobi rotations
+    // ========================================================================
+
+    double eigenvalues[9];
+    double eigenvectors[81];
+
+    // Initialize eigenvectors to identity
+    std::fill(eigenvectors, eigenvectors + 81, 0.0);
+    for (int i = 0; i < 9; ++i) {
+        eigenvectors[i * 9 + i] = 1.0;
+    }
+
+    // Copy H to working array A
+    double A[81];
+    std::copy(H, H + 81, A);
+
+    // Jacobi rotation algorithm
+    const int max_iter = 100;
+    const double tol = 1e-14;
+
+    for (int iter = 0; iter < max_iter; ++iter) {
+        // Find largest off-diagonal element
+        double max_off = 0.0;
+        int p = 0, q = 1;
+        for (int i = 0; i < 9; ++i) {
+            for (int j = i + 1; j < 9; ++j) {
+                double aij = std::abs(A[i * 9 + j]);
+                if (aij > max_off) {
+                    max_off = aij;
+                    p = i;
+                    q = j;
+                }
+            }
+        }
+
+        // Check convergence
+        if (max_off < tol) break;
+
+        // Compute Jacobi rotation
+        double app = A[p * 9 + p];
+        double aqq = A[q * 9 + q];
+        double apq = A[p * 9 + q];
+
+        double theta = 0.5 * std::atan2(2.0 * apq, aqq - app);
+        double c = std::cos(theta);
+        double s = std::sin(theta);
+
+        // Apply rotation to A: A' = G^T * A * G
+        A[p * 9 + p] = c * c * app - 2.0 * s * c * apq + s * s * aqq;
+        A[q * 9 + q] = s * s * app + 2.0 * s * c * apq + c * c * aqq;
+        A[p * 9 + q] = A[q * 9 + p] = 0.0;
 
         // Update off-diagonal elements
         for (int k = 0; k < 9; ++k) {

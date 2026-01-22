@@ -673,8 +673,11 @@ class REKS : public RHF {
         if (active_space_->n_pairs() >= 2) {
             // Ensure OSS3/OSS4 FONs are optimized before computing 9SI energies
             optimize_inter_pair_fons();
-            auto si = active_space_->compute_SI_energies_9x9(
-                E_micro_, Wrs_lagr_, Wbc_lagr_, Wac_lagr_, Wbd_lagr_, n_si_states);
+            // Use full 9x9 SI with Delta integrals (Filatov 2017, Appendix B)
+            auto si = active_space_->compute_SI_energies_9x9_full(
+                E_micro_, F_alpha_MO_, F_beta_MO_,
+                Wrs_lagr_, Wbc_lagr_, Wac_lagr_, Wbd_lagr_,
+                active_mo_indices_, n_si_states);
             if (state >= 0 && state < static_cast<int>(si.energies.size())) {
                 return si.energies[state];
             }
