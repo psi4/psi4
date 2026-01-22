@@ -1,0 +1,47 @@
+#! REKS(2,2)/PBE/cc-pVDZ H2 at stretched geometry
+#! Tests pure GGA functional (no HF exchange) with REKS
+
+molecule h2 {
+0 1
+H  0.0  0.0  0.0
+H  0.0  0.0  2.0
+symmetry c1
+}
+
+set {
+    reference       reks
+    basis           cc-pvdz
+    scf_type        pk
+    reks_pairs      1
+    fon_solver      2
+    e_convergence   10
+    d_convergence   8
+}
+
+E_sa, wfn = energy('pbe', return_wfn=True)
+
+# Reference values (pure GGA, no HF exchange)
+E_sa_ref      = -0.4718360787
+E_micro0_ref  = -0.5214221261
+E_micro1_ref  = -0.3055334567
+E_SI_S0_ref   = -0.5214221261
+E_SI_S1_ref   = -0.4222500314
+
+# FON reference (stretched but still single-reference for PBE)
+n_a_ref = 2.0000000000
+n_d_ref = 0.0000000000
+
+# Test SA-REKS total energy
+compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2)/PBE energy")  #TEST
+
+# Test FON values
+compare_values(n_a_ref, wfn.get_n_a(), 8, "FON n_a")  #TEST
+compare_values(n_d_ref, wfn.get_n_d(), 8, "FON n_d")  #TEST
+
+# Test microstate energies
+compare_values(E_micro0_ref, wfn.get_microstate_energy(0), 8, "Microstate E0")  #TEST
+compare_values(E_micro1_ref, wfn.get_microstate_energy(1), 8, "Microstate E1")  #TEST
+
+# Test SI-SA-REKS state energies
+compare_values(E_SI_S0_ref, wfn.get_SI_energy(0, 2), 8, "SI-SA-REKS S0")  #TEST
+compare_values(E_SI_S1_ref, wfn.get_SI_energy(1, 2), 8, "SI-SA-REKS S1")  #TEST

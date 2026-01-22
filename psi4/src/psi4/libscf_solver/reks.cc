@@ -553,9 +553,16 @@ void REKS::build_microstate_focks() {
 
     // Copy references to results
     const std::vector<SharedMatrix>& J_ref = jk_->J();
-    const std::vector<SharedMatrix>& K_ref = jk_->K();
     std::vector<SharedMatrix> J_vec(J_ref.begin(), J_ref.end());
-    std::vector<SharedMatrix> K_vec(K_ref.begin(), K_ref.end());
+
+    // K matrices only computed for hybrid functionals (HF exchange)
+    // For pure DFT (e.g., PBE), K is not computed and K_ref is empty
+    bool needs_K = functional_->is_x_hybrid() || functional_->is_x_lrc();
+    std::vector<SharedMatrix> K_vec;
+    if (needs_K) {
+        const std::vector<SharedMatrix>& K_ref = jk_->K();
+        K_vec.assign(K_ref.begin(), K_ref.end());
+    }
 
     // Get wK for LRC (long-range corrected) functionals
     std::vector<SharedMatrix> wK_vec;
@@ -567,7 +574,7 @@ void REKS::build_microstate_focks() {
     // Handle special case: pattern 0 with Ncore=0 may have garbage
     if (Ncore_ == 0) {
         J_vec[0]->zero();
-        K_vec[0]->zero();
+        if (needs_K && !K_vec.empty()) K_vec[0]->zero();
         if (!wK_vec.empty()) wK_vec[0]->zero();
     }
 
@@ -577,7 +584,9 @@ void REKS::build_microstate_focks() {
     // Build RHF J_, K_, G_ for DIIS and compute_E() compatibility
     // RHF convention: G_ = 2*J - alpha*K + V_xc (if DFT)
     J_ = J_vec[n_base];
-    K_ = K_vec[n_base];
+    if (needs_K && !K_vec.empty()) {
+        K_ = K_vec[n_base];
+    }
 
     // Compute V_xc for RHF density (for G_ and DIIS compatibility)
     if (functional_->needs_xc() && potential_) {
@@ -667,7 +676,8 @@ void REKS::build_microstate_focks() {
 
         // Exchange contribution - must match RHF logic (rhf.cc:243-257)
         // When LRC + wcombine, K is already combined into wK, don't add K separately
-        if (functional_->is_x_hybrid()) {
+        // For pure DFT (no HF exchange), K_vec is empty - skip this block
+        if (functional_->is_x_hybrid() && !K_vec.empty()) {
             if (!(functional_->is_x_lrc() && jk_->get_wcombine())) {
                 F_alpha_micro_[L]->axpy(-alpha, K_vec[alpha_idx]);
                 F_beta_micro_[L]->axpy(-alpha, K_vec[beta_idx]);
@@ -4007,7 +4017,7 @@ double REKS::compute_E() {
         double alpha = functional_->x_alpha();
         double beta_lrc = functional_->x_beta();
 
-        if (functional_->is_x_hybrid()) {
+        if (functional_->is_x_hybrid() && K_) {
             exchange_E -= alpha * Da_->vector_dot(K_);
         }
         if (functional_->is_x_lrc()) {
