@@ -21,15 +21,16 @@ set {
 E_sa, wfn = energy('pbe', return_wfn=True)
 
 # Reference values (pure GGA, no HF exchange)
-E_sa_ref      = -0.4718360787
-E_micro0_ref  = -0.5214221261
-E_micro1_ref  = -0.3055334567
-E_SI_S0_ref   = -0.5214221261
-E_SI_S1_ref   = -0.4222500314
+# At R=2.0 Angstroms, PBE predicts some diradical character (n_r < 2)
+E_sa_ref      = -0.9231842577
+E_micro0_ref  = -0.9953493358
+E_micro1_ref  = -0.8085970518
+E_SI_S0_ref   = -1.0165937021
+E_SI_S1_ref   = -0.8297748132
 
-# FON reference (stretched but still single-reference for PBE)
-n_a_ref = 2.0000000000
-n_d_ref = 0.0000000000
+# FON reference - PBE shows fractional occupations at this geometry
+n_a_ref = 1.6522513649
+n_d_ref = 0.3477486351
 
 # Test SA-REKS total energy
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2)/PBE energy")  #TEST

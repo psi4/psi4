@@ -155,9 +155,9 @@ void REKS22Space::compute_weight_derivs(
     // df/dn_r = df/dx * dx/dn_r = df/dx * n_s
     double df_dnr = df_dx * n_s;
 
-    // d²f/dn_r² = d/dn_r[df/dx * n_s]
-    //           = d²f/dx² * (dx/dn_r)² + df/dx * d(n_s)/dn_r
-    //           = d²f/dx² * n_s² + df/dx * (-1)
+    // d2f/dn_r^2 = d/dn_r[df/dx * n_s]
+    //           = d2f/dx^2 * (dx/dn_r)^2 + df/dx * d(n_s)/dn_r
+    //           = d2f/dx^2 * n_s^2 + df/dx * (-1)
     // Since dn_s/dn_r = -1
     double d2f_dnr2 = d2f_dx2 * n_s * n_s - df_dx;
 
@@ -175,16 +175,16 @@ void REKS22Space::compute_weight_derivs(
     // C_3 = 0.5*w_PPS*f - 0.5*w_OSS   -> dC_3/dn_r = 0.5*w_PPS*df/dn_r
     dC_dfon[3] = 0.5 * w_pps_ * df_dnr;
 
-    // Second derivatives d²C_L/dn_r²:
+    // Second derivatives d2C_L/dn_r^2:
     //
     // C_0 and C_1 are linear in n_r, so second derivative = 0
     d2C_dfon2[0] = 0.0;
     d2C_dfon2[1] = 0.0;
 
-    // C_2: d²C_2/dn_r² = -0.5*w_PPS * d²f/dn_r²
+    // C_2: d2C_2/dn_r^2 = -0.5*w_PPS * d2f/dn_r^2
     d2C_dfon2[2] = -0.5 * w_pps_ * d2f_dnr2;
 
-    // C_3: d²C_3/dn_r² = 0.5*w_PPS * d²f/dn_r²
+    // C_3: d2C_3/dn_r^2 = 0.5*w_PPS * d2f/dn_r^2
     d2C_dfon2[3] = 0.5 * w_pps_ * d2f_dnr2;
 }
 
@@ -230,7 +230,7 @@ std::vector<double> REKS22Space::compute_energy_hessian(
     const std::vector<double>& C_L) const {
 
     // For REKS(2,2): single FON variable n_r
-    // d²E_SA/dn_r² = sum_L { FACT_L * d²C_L/dn_r² * E_L }
+    // d2E_SA/dn_r^2 = sum_L { FACT_L * d2C_L/dn_r^2 * E_L }
 
     std::vector<double> dC_dfon(4), d2C_dfon2(4);
     compute_weight_derivs(dC_dfon, d2C_dfon2);
@@ -1085,7 +1085,7 @@ double REKS44Space::compute_gradient_OSS4(const std::vector<double>& E_micro) co
 
 double REKS44Space::compute_hessian_OSS3(const std::vector<double>& E_micro) const {
     // Hessian of OSS3 energy w.r.t. m_b
-    // d²E_OSS3/d(m_b)² = sum_L FACT_L * (d²C_OSS3_L/d(m_b)²) * E_micro_L
+    // d2E_OSS3/d(m_b)^2 = sum_L FACT_L * (d2C_OSS3_L/d(m_b)^2) * E_micro_L
 
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS3_oss_fon(dC, d2C);
@@ -1103,7 +1103,7 @@ double REKS44Space::compute_hessian_OSS3(const std::vector<double>& E_micro) con
 
 double REKS44Space::compute_hessian_OSS4(const std::vector<double>& E_micro) const {
     // Hessian of OSS4 energy w.r.t. m_a
-    // d²E_OSS4/d(m_a)² = sum_L FACT_L * (d²C_OSS4_L/d(m_a)²) * E_micro_L
+    // d2E_OSS4/d(m_a)^2 = sum_L FACT_L * (d2C_OSS4_L/d(m_a)^2) * E_micro_L
 
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS4_oss_fon(dC, d2C);
@@ -1255,8 +1255,8 @@ void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
     dC_dfon[13] = 0.0;
     d2C_dfon2[13] = 0.0;
 
-    // (b,d) coupling microstates L=14,15: C_L = ±f(mb*md)/2, FACT=2.0
-    // dC/dm_b = ±(df/dm_b)/2
+    // (b,d) coupling microstates L=14,15: C_L = +/-f(mb*md)/2, FACT=2.0
+    // dC/dm_b = +/-(df/dm_b)/2
     dC_dfon[14] = -df_dmb / 2.0;  // Singlet
     dC_dfon[15] = +df_dmb / 2.0;  // Triplet
     d2C_dfon2[14] = -d2f_dmb2 / 2.0;
@@ -1294,8 +1294,8 @@ void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
     const double df_dma = df_dx * dx_dma;
     const double d2f_dma2 = d2f_dx2 * dx_dma * dx_dma + df_dx * d2x_dma2;
 
-    // (a,c) coupling microstates L=12,13: C_L = ±f(ma*mc)/2, FACT=2.0
-    // dC/dm_a = ±(df/dm_a)/2
+    // (a,c) coupling microstates L=12,13: C_L = +/-f(ma*mc)/2, FACT=2.0
+    // dC/dm_a = +/-(df/dm_a)/2
     dC_dfon[12] = -df_dma / 2.0;  // Singlet
     dC_dfon[13] = +df_dma / 2.0;  // Triplet
     d2C_dfon2[12] = -d2f_dma2 / 2.0;
@@ -1520,16 +1520,16 @@ std::vector<double> REKS44Space::compute_energy_hessian(
 
     // Compute 2x2 Hessian of SA energy w.r.t. FON variables.
     //
-    // d²E_SA/dn_a² = sum_L FACT_L * d²C_L/dn_a² * E_L
-    // d²E_SA/dn_b² = sum_L FACT_L * d²C_L/dn_b² * E_L
-    // d²E_SA/(dn_a dn_b) = sum_L FACT_L * d²C_L/(dn_a dn_b) * E_L
+    // d2E_SA/dn_a^2 = sum_L FACT_L * d2C_L/dn_a^2 * E_L
+    // d2E_SA/dn_b^2 = sum_L FACT_L * d2C_L/dn_b^2 * E_L
+    // d2E_SA/(dn_a dn_b) = sum_L FACT_L * d2C_L/(dn_a dn_b) * E_L
     //
-    // Mixed derivative d²C_L/(dn_a dn_b):
-    //   C_0 = n_a*n_b/4 → d²C_0/(dn_a dn_b) = 1/4
-    //   C_1 = n_a*(2-n_b)/4 → d²C_1/(dn_a dn_b) = -1/4
-    //   C_2 = n_b*(2-n_a)/4 → d²C_2/(dn_a dn_b) = -1/4
-    //   C_3 = (2-n_b)*(2-n_a)/4 → d²C_3/(dn_a dn_b) = 1/4
-    //   C_4-15 (coupling) → d²C/(dn_a dn_b) = 0 (separate pairs)
+    // Mixed derivative d2C_L/(dn_a dn_b):
+    //   C_0 = n_a*n_b/4 -> d2C_0/(dn_a dn_b) = 1/4
+    //   C_1 = n_a*(2-n_b)/4 -> d2C_1/(dn_a dn_b) = -1/4
+    //   C_2 = n_b*(2-n_a)/4 -> d2C_2/(dn_a dn_b) = -1/4
+    //   C_3 = (2-n_b)*(2-n_a)/4 -> d2C_3/(dn_a dn_b) = 1/4
+    //   C_4-15 (coupling) -> d2C/(dn_a dn_b) = 0 (separate pairs)
 
     std::vector<double> dC_dna(n_microstates()), d2C_dna2(n_microstates());
     std::vector<double> dC_dnb(n_microstates()), d2C_dnb2(n_microstates());
@@ -1550,21 +1550,21 @@ std::vector<double> REKS44Space::compute_energy_hessian(
         }
     }
 
-    // Mixed derivative d²E/(dn_a dn_b)
+    // Mixed derivative d2E/(dn_a dn_b)
     // Only PPS closed-shell weights (L=0-3) contribute
     // OSS1/OSS2 weights don't depend on PPS FONs
     double H_ab = 0.0;
 
-    // d²C_0/(dn_a dn_b) = w_PPS * 1/4 for C_0 = n_a*n_b/4
+    // d2C_0/(dn_a dn_b) = w_PPS * 1/4 for C_0 = n_a*n_b/4
     H_ab += 1.0 * (w_pps_ / 4.0) * E_micro[0];
 
-    // d²C_1/(dn_a dn_b) = w_PPS * -1/4 for C_1 = n_a*(2-n_b)/4
+    // d2C_1/(dn_a dn_b) = w_PPS * -1/4 for C_1 = n_a*(2-n_b)/4
     H_ab += 1.0 * (-w_pps_ / 4.0) * E_micro[1];
 
-    // d²C_2/(dn_a dn_b) = w_PPS * -1/4 for C_2 = n_b*(2-n_a)/4
+    // d2C_2/(dn_a dn_b) = w_PPS * -1/4 for C_2 = n_b*(2-n_a)/4
     H_ab += 1.0 * (-w_pps_ / 4.0) * E_micro[2];
 
-    // d²C_3/(dn_a dn_b) = w_PPS * 1/4 for C_3 = (2-n_b)*(2-n_a)/4
+    // d2C_3/(dn_a dn_b) = w_PPS * 1/4 for C_3 = (2-n_b)*(2-n_a)/4
     H_ab += 1.0 * (w_pps_ / 4.0) * E_micro[3];
 
     // Return as flattened 2x2 matrix: [H_aa, H_ab, H_ba, H_bb]
@@ -1634,8 +1634,8 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_44(
     //      | H_02      0      E_OSS2 |
     //
     // Off-diagonal elements (Eq. B16, B17):
-    //   H_01 (PPS-OSS1) = W_bc * √2 * (√n_b - √n_c)
-    //   H_02 (PPS-OSS2) = W_ad * √2 * (√n_a - √n_d)
+    //   H_01 (PPS-OSS1) = W_bc * sqrt2 * (sqrtn_b - sqrtn_c)
+    //   H_02 (PPS-OSS2) = W_ad * sqrt2 * (sqrtn_a - sqrtn_d)
     //   H_12 (OSS1-OSS2) = 0 for 3SA (non-zero for full 9SI)
     //
     // where n_a, n_b, n_c, n_d are the PPS FONs
@@ -1927,19 +1927,19 @@ std::vector<double> REKS44Space::compute_hessian_PPS(const std::vector<double>& 
         }
     }
 
-    // Mixed derivative d²C_PPS/(dn_a dn_b)
+    // Mixed derivative d2C_PPS/(dn_a dn_b)
     // Only closed-shell weights (L=0-3) contribute
     double H_ab = 0.0;
-    H_ab += 1.0 * (1.0 / 4.0) * E_micro[0];   // d²C_0/(dn_a dn_b) = 1/4
-    H_ab += 1.0 * (-1.0 / 4.0) * E_micro[1];  // d²C_1/(dn_a dn_b) = -1/4
-    H_ab += 1.0 * (-1.0 / 4.0) * E_micro[2];  // d²C_2/(dn_a dn_b) = -1/4
-    H_ab += 1.0 * (1.0 / 4.0) * E_micro[3];   // d²C_3/(dn_a dn_b) = 1/4
+    H_ab += 1.0 * (1.0 / 4.0) * E_micro[0];   // d2C_0/(dn_a dn_b) = 1/4
+    H_ab += 1.0 * (-1.0 / 4.0) * E_micro[1];  // d2C_1/(dn_a dn_b) = -1/4
+    H_ab += 1.0 * (-1.0 / 4.0) * E_micro[2];  // d2C_2/(dn_a dn_b) = -1/4
+    H_ab += 1.0 * (1.0 / 4.0) * E_micro[3];   // d2C_3/(dn_a dn_b) = 1/4
 
     return {H_aa, H_ab, H_ab, H_bb};
 }
 
 double REKS44Space::compute_hessian_OSS1(const std::vector<double>& E_micro) const {
-    // Hessian d²E_OSS1/d(n'_a)²
+    // Hessian d2E_OSS1/d(n'_a)^2
 
     std::vector<double> dC_dna_prime(n_microstates()), d2C_dna_prime2(n_microstates());
     compute_weight_derivs_OSS1_oss_fon(dC_dna_prime, d2C_dna_prime2);
@@ -1957,7 +1957,7 @@ double REKS44Space::compute_hessian_OSS1(const std::vector<double>& E_micro) con
 }
 
 double REKS44Space::compute_hessian_OSS2(const std::vector<double>& E_micro) const {
-    // Hessian d²E_OSS2/d(n'_b)²
+    // Hessian d2E_OSS2/d(n'_b)^2
 
     std::vector<double> dC_dnb_prime(n_microstates()), d2C_dnb_prime2(n_microstates());
     compute_weight_derivs_OSS2_oss_fon(dC_dnb_prime, d2C_dnb_prime2);
@@ -2065,12 +2065,12 @@ void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
 
     // dx/dn'_a = n'_d - n'_a = (2 - na_prime) - na_prime = 2 - 2*na_prime
     const double dx_dna = nd_prime - na_prime;
-    // d²x/d(n'_a)² = -2
+    // d2x/d(n'_a)^2 = -2
     const double d2x_dna2 = -2.0;
 
     // df/dn'_a = df/dx * dx/dn'_a
     const double df_dna = df_dx * dx_dna;
-    // d²f/d(n'_a)² = d²f/dx² * (dx/dn'_a)² + df/dx * d²x/d(n'_a)²
+    // d2f/d(n'_a)^2 = d2f/dx^2 * (dx/dn'_a)^2 + df/dx * d2x/d(n'_a)^2
     const double d2f_dna2 = d2f_dx2 * dx_dna * dx_dna + df_dx * d2x_dna2;
 
     // Closed-shell microstates (L=0-3): zero for OSS1
@@ -2134,12 +2134,12 @@ void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
 
     // dx/dn'_b = n'_c - n'_b = (2 - nb_prime) - nb_prime = 2 - 2*nb_prime
     const double dx_dnb = nc_prime - nb_prime;
-    // d²x/d(n'_b)² = -2
+    // d2x/d(n'_b)^2 = -2
     const double d2x_dnb2 = -2.0;
 
     // df/dn'_b = df/dx * dx/dn'_b
     const double df_dnb = df_dx * dx_dnb;
-    // d²f/d(n'_b)² = d²f/dx² * (dx/dn'_b)² + df/dx * d²x/d(n'_b)²
+    // d2f/d(n'_b)^2 = d2f/dx^2 * (dx/dn'_b)^2 + df/dx * d2x/d(n'_b)^2
     const double d2f_dnb2 = d2f_dx2 * dx_dnb * dx_dnb + df_dx * d2x_dnb2;
 
     // Closed-shell microstates (L=0-3): zero for OSS2 (already zeroed by std::fill)

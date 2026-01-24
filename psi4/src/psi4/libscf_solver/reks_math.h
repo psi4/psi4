@@ -78,7 +78,7 @@ namespace constants {
     constexpr double OSCILLATION_THRESHOLD = 0.02;  ///< Oscillation detection threshold
 
     // Line search constants (from Filatov's original GAMESS implementation)
-    constexpr double GOLDEN_RATIO = 1.6180339887498949;  ///< Golden ratio φ = (1+√5)/2
+    constexpr double GOLDEN_RATIO = 1.6180339887498949;  ///< Golden ratio phi = (1+sqrt(5))/2
     constexpr int LINE_SEARCH_MAX_ITER = 20;             ///< Maximum line search iterations
 
     // ========================================================================
@@ -88,7 +88,7 @@ namespace constants {
     constexpr double TR_DELTA_INIT = 0.2;      ///< Initial trust region radius
     constexpr double TR_DELTA_MIN = 1e-10;     ///< Minimum trust region radius
     constexpr double TR_DELTA_MAX = 1.0;       ///< Maximum trust region radius
-    constexpr double TR_ETA_ACCEPT = 0.0;      ///< Threshold for step acceptance (ρ > η_accept)
+    constexpr double TR_ETA_ACCEPT = 0.0;      ///< Threshold for step acceptance (rho > eta_accept)
     constexpr double TR_ETA_GOOD = 0.25;       ///< Threshold for good step (radius unchanged)
     constexpr double TR_ETA_VERY_GOOD = 0.75;  ///< Threshold for very good step (radius increases)
     constexpr int TR_MAX_SECULAR_ITER = 50;    ///< Max iterations for secular equation solver
@@ -150,17 +150,17 @@ inline double df_interp(double x) {
 }
 
 /**
- * @brief Second derivative d²f/dx² of interpolating function
+ * @brief Second derivative d2f/dx2 of interpolating function
  *
  * Differentiating df/dx = f * (exponent/x - c*ln(x)):
- *   d²f/dx² = (df/dx) * (exponent/x - c*ln(x))
- *           + f * (-exponent/x² - c/x)
+ *   d2f/dx2 = (df/dx) * (exponent/x - c*ln(x))
+ *           + f * (-exponent/x^2 - c/x)
  *
  * Let term1 = exponent/x - c*ln(x), then:
- *   d²f/dx² = f * (term1² - exponent/x² - c/x)
+ *   d2f/dx2 = f * (term1^2 - exponent/x^2 - c/x)
  *
  * @param x Product of FONs: n_p * n_q
- * @return Second derivative d²f/dx²
+ * @return Second derivative d2f/dx2
  */
 inline double d2f_interp(double x) {
     // Handle boundary cases
@@ -592,8 +592,8 @@ private:
  * @brief Characterization of FON solution type
  */
 enum class FONCharacter {
-    DIRADICAL,     ///< n_a, n_b ≈ 1.0 (strong correlation)
-    CLOSED_SHELL,  ///< n_a, n_b ≈ 2.0 (weak correlation)
+    DIRADICAL,     ///< n_a, n_b ~ 1.0 (strong correlation)
+    CLOSED_SHELL,  ///< n_a, n_b ~ 2.0 (weak correlation)
     MIXED          ///< Intermediate values
 };
 

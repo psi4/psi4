@@ -373,11 +373,11 @@ class REKS : public RHF {
         const std::string& criterion,
         double energy_tol);
 
-    /// Solve Trust-Region subproblem: min g·p + ½p·H·p s.t. ||p|| ≤ Δ
+    /// Solve Trust-Region subproblem: min g.p + 0.5*p.H.p s.t. ||p|| <= Delta
     /// @param g Gradient vector [g_a, g_b]
     /// @param H Hessian matrix (2x2)
     /// @param Delta Trust region radius
-    /// @return Step vector [δn_a, δn_b]
+    /// @return Step vector [dn_a, dn_b]
     std::vector<double> solve_trust_region_subproblem_2d(
         const std::vector<double>& g, const std::vector<std::vector<double>>& H, double Delta);
 
@@ -387,12 +387,12 @@ class REKS : public RHF {
     /// @param lam1, lam2 Hessian eigenvalues
     /// @param v1, v2 Hessian eigenvectors (2-element each)
     /// @param Delta Trust region radius
-    /// @return Step vector in original space [δn_a, δn_b]
+    /// @return Step vector in original space [dn_a, dn_b]
     std::vector<double> solve_boundary_constrained_2d(
         double g1, double g2, double lam1, double lam2,
         const std::vector<double>& v1, const std::vector<double>& v2, double Delta);
 
-    /// Initialize FON from 4×4 CI Hamiltonian diagonalization (REKS(4,4) only)
+    /// Initialize FON from 4x4 CI Hamiltonian diagonalization (REKS(4,4) only)
     /// This provides a physically motivated initial guess instead of saddle point n=1.0
     void initialize_fon_from_hamiltonian_44();
 
@@ -486,6 +486,7 @@ class REKS : public RHF {
     void form_C(double shift = 0.0) override;
     double compute_E() override;
     void finalize() override;         ///< Clean up UV potential
+    int soscf_update(double soscf_conv, int soscf_min_iter, int soscf_max_iter, int soscf_print) override;
 
    public:
     // ========================================================================

@@ -18,28 +18,26 @@ set {
     fon_solver          2
     e_convergence       10
     d_convergence       8
-    damping_percentage  50
-    level_shift         0.3
-    soscf               true
+    damping_percentage  20
     maxiter             200
 }
 
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values for 9x9 SI-SA-REKS
-E_SI_S0_9x9_ref = -1.8745482300
-E_SI_S1_9x9_ref = -1.6749423599
-E_SI_S2_9x9_ref = -1.6263021961
+E_SI_S0_9x9_ref = -1.8710756093
+E_SI_S1_9x9_ref = -1.6750628919
+E_SI_S2_9x9_ref = -1.6260797236
 
 # For comparison: 2x2 SI values
-E_SI_S0_2x2_ref = -1.8667526920
-E_SI_S1_2x2_ref = -1.6749423599
+E_SI_S0_2x2_ref = -1.8666486283
+E_SI_S1_2x2_ref = -1.6751151839
 
 # FON reference values (same geometry as reks44-h4)
-n_a_ref = 1.9867601203
-n_d_ref = 0.0132398797
-n_b_ref = 1.6702195926
-n_c_ref = 0.3297804074
+n_a_ref = 1.9895208990
+n_d_ref = 0.0104791010
+n_b_ref = 1.6711957222
+n_c_ref = 0.3288042778
 
 # Test FON values
 compare_values(n_a_ref, wfn.get_n_a(), 7, "FON n_a (pair 0)")  #TEST

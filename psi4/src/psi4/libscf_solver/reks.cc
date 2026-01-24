@@ -104,11 +104,12 @@ void REKS::setup_potential() {
         uv_potential_ = std::make_shared<psi::UV>(polarized_functional_, basisset_, options_);
         uv_potential_->initialize();
 
-        if (reks_debug_ >= 1) {
-            outfile->Printf("\n  REKS: Initialized UV potential for spin-polarized XC\n");
-            outfile->Printf("        Functional: %s -> %s (polarized)\n",
-                           functional_->name().c_str(), polarized_functional_->name().c_str());
-        }
+        // Debug: always print to verify UV potential creation
+        outfile->Printf("\n  REKS: Initialized UV potential for spin-polarized XC\n");
+        outfile->Printf("        Functional: %s -> %s (polarized)\n",
+                       functional_->name().c_str(), polarized_functional_->name().c_str());
+    } else {
+        outfile->Printf("\n  REKS: WARNING - functional does not need XC, uv_potential_ not created!\n");
     }
 }
 
@@ -136,12 +137,28 @@ void REKS::finalize() {
     RHF::finalize();
 }
 
+int REKS::soscf_update(double /*soscf_conv*/, int /*soscf_min_iter*/, int /*soscf_max_iter*/, int /*soscf_print*/) {
+    // SOSCF requires a valid orbital gradient, but REKS uses fractional occupations
+    // and microstate-averaged Fock matrices, making the standard SOSCF approach invalid.
+    // Users should use DIIS for SCF convergence instead.
+    throw PSIEXCEPTION("SOSCF is not compatible with REKS reference. Please set SOSCF=False and use DIIS instead.");
+}
+
 void REKS::reks_common_init() {
     // Update wavefunction name to REKS
     name_ = "REKS";
 
     // Use existing DEBUG option for REKS debug output
     reks_debug_ = options_.get_int("DEBUG");
+
+    // SOSCF is not compatible with REKS - disable and warn if enabled
+    // The soscf_update() override provides an additional safety net by throwing
+    // an exception if SOSCF is somehow called despite being disabled here.
+    if (options_.get_bool("SOSCF")) {
+        outfile->Printf("\n  WARNING: SOSCF is not compatible with REKS reference.\n");
+        outfile->Printf("           SOSCF has been disabled. Use DIIS instead.\n\n");
+        options_.set_bool("SCF", "SOSCF", false);
+    }
 
     // Get localization type for active space orbitals
     localization_type_ = options_.get_str("REKS_LOCALIZATION");
@@ -275,6 +292,17 @@ void REKS::reks_common_init() {
     // NOTE: Ca_ is allocated here but EMPTY (zeros).
     // Actual orbitals come from guess() in compute_energy().
     // Debug output for densities will appear in SCF iterations.
+
+    // IMPORTANT: RHF constructor calls setup_potential() which creates RV (closed-shell potential).
+    // Since virtual calls from base constructors resolve to base class, we need to explicitly
+    // call REKS::setup_potential() here to create UV (open-shell) potential for spin-polarized XC.
+    // First, destroy the RV potential created by RHF.
+    if (potential_) {
+        potential_->finalize();
+        potential_ = nullptr;
+    }
+    // Now create UV potential for spin-polarized REKS
+    setup_potential();
 }
 
 void REKS::allocate_reks_matrices() {
@@ -588,14 +616,9 @@ void REKS::build_microstate_focks() {
         K_ = K_vec[n_base];
     }
 
-    // Compute V_xc for RHF density (for G_ and DIIS compatibility)
-    if (functional_->needs_xc() && potential_) {
-        potential_->set_D({Da_});
-        potential_->compute_V({Va_});
-        G_->copy(Va_);
-    } else {
-        G_->zero();
-    }
+    // Initialize G_ for DIIS: G_ = 2*J - alpha*K + V_xc (for RHF-like compatibility)
+    // XC contribution is added later after uv_potential_ computes V_xc for average density
+    G_->zero();
     G_->axpy(2.0, J_);
 
     // Exchange contribution - match RHF logic exactly (rhf.cc:243-257)
@@ -629,11 +652,16 @@ void REKS::build_microstate_focks() {
             outfile->Printf("  Computing spin-polarized XC for %d microstates (UV)...\n", n_micro);
         }
 
-        // First, compute V_xc for the RHF density Da_ (for G_ and finalize compatibility)
+        // First, compute V_xc for the REKS average density Da_ (for G_ and finalize compatibility)
         // This ensures RHO_A etc are populated for finalize_energy()
         // UV with D_alpha = D_beta gives V_alpha = V_beta (closed-shell case)
         uv_potential_->set_D({Da_, Da_});
         uv_potential_->compute_V({Va_, Vb_});
+
+        // Add XC contribution to G_ for DIIS compatibility
+        // G_ = 2*J - alpha*K + V_xc (RHF-like form for DIIS)
+        // Va_ = Vb_ here since we passed identical alpha/beta densities
+        G_->add(Va_);
 
         // Compute spin-polarized XC for each microstate
         for (int L = 0; L < n_micro; ++L) {
@@ -653,10 +681,9 @@ void REKS::build_microstate_focks() {
             // Get XC energy from quadrature
             E_xc_micro_[L] = uv_potential_->quadrature_values()["FUNCTIONAL"];
 
-            if (reks_debug_ >= 2) {
-                outfile->Printf("    L=%d: tr(D_alpha)=%.4f, tr(D_beta)=%.4f, E_xc=%.10f\n",
-                               L, D_alpha_micro_[L]->trace(), D_beta_micro_[L]->trace(), E_xc_micro_[L]);
-            }
+            // Debug: always print XC energies to diagnose PBE issue
+            outfile->Printf("    L=%d: tr(D_alpha)=%.6f, tr(D_beta)=%.6f, E_xc=%.10f\n",
+                           L, D_alpha_micro_[L]->trace(), D_beta_micro_[L]->trace(), E_xc_micro_[L]);
         }
     }
 
@@ -1152,19 +1179,19 @@ void REKS::rex_solver_22() {
 
 void REKS::initialize_fon_from_hamiltonian_44() {
     // =========================================================================
-    // 4×4 CI Hamiltonian Diagonalization for Initial FON Guess
+    // 4x4 CI Hamiltonian Diagonalization for Initial FON Guess
     // =========================================================================
     //
     // Based on c-code rexslv4x4() lines 340-361 (Filatov's GAMESS implementation)
     //
     // Instead of starting at the saddle point n_a = n_b = 1.0, we diagonalize
-    // the 4×4 CI Hamiltonian to get physically motivated initial FONs.
+    // the 4x4 CI Hamiltonian to get physically motivated initial FONs.
     //
     // Hamiltonian basis states:
-    //   |1⟩ = |aābb̄⟩  (E_micro[0] = eab)
-    //   |2⟩ = |aācc̄⟩  (E_micro[1] = eac)
-    //   |3⟩ = |bb̄dd̄⟩  (E_micro[2] = ebd)
-    //   |4⟩ = |cc̄dd̄⟩  (E_micro[3] = ecd)
+    //   |1> = |a a' b b'> (E_micro[0] = eab)
+    //   |2> = |a a' c c'> (E_micro[1] = eac)
+    //   |3> = |b b' d d'> (E_micro[2] = ebd)
+    //   |4> = |c c' d d'> (E_micro[3] = ecd)
     //
     // Coupling elements from microstate energies:
     //   dad: coupling between (a,d) pair (E_micro[4] - E_micro[5])
@@ -1176,10 +1203,10 @@ void REKS::initialize_fon_from_hamiltonian_44() {
     }
 
     // Extract closed-shell microstate energies (diagonal elements)
-    double eab = E_micro_[0];  // |aābb̄|
-    double eac = E_micro_[1];  // |aācc̄|
-    double ebd = E_micro_[2];  // |bb̄dd̄|
-    double ecd = E_micro_[3];  // |cc̄dd̄|
+    double eab = E_micro_[0];  // |a a' b b'|
+    double eac = E_micro_[1];  // |a a' c c'|
+    double ebd = E_micro_[2];  // |b b' d d'|
+    double ecd = E_micro_[3];  // |c c' d d'|
 
     // Coupling elements from singlet-triplet splitting:
     //   L=4: (a,d) singlet,  L=5: (a,d) triplet
@@ -1195,7 +1222,7 @@ void REKS::initialize_fon_from_hamiltonian_44() {
     bool fix_nb = (std::fabs(dbc) <= coupling_threshold);
 
     if (fix_na && fix_nb) {
-        // Both couplings negligible → closed-shell solution
+        // Both couplings negligible -> closed-shell solution
         active_space_->set_pair_fon(0, 2.0);  // n_a = 2.0
         active_space_->set_pair_fon(1, 2.0);  // n_b = 2.0
         outfile->Printf("  [HAM-DIAG] Weak coupling (dad=%.2e, dbc=%.2e): n_a=n_b=2.0\n", dad, dbc);
@@ -1203,7 +1230,7 @@ void REKS::initialize_fon_from_hamiltonian_44() {
         return;
     }
 
-    // Build 4×4 Hamiltonian (column-major for LAPACK)
+    // Build 4x4 Hamiltonian (column-major for LAPACK)
     // Matrix structure (from c-code):
     //  | eab | dbc | dad |  0  |
     //  | dbc | eac |  0  | dad |
@@ -1249,9 +1276,9 @@ void REKS::initialize_fon_from_hamiltonian_44() {
     double v0 = H[0], v1 = H[1], v2 = H[2], v3 = H[3];
 
     // From c-code (lines 359-360):
-    // x1 = v0² + v1²  (FON for pair a,d in x∈[0,1] coordinates)
-    // x2 = v0² + v2²  (FON for pair b,c in x∈[0,1] coordinates)
-    // Convert to n∈[0,2]: n = 2*x
+    // x1 = v0^2 + v1^2  (FON for pair a,d in x in [0,1] coordinates)
+    // x2 = v0^2 + v2^2  (FON for pair b,c in x in [0,1] coordinates)
+    // Convert to n in [0,2]: n = 2*x
     double x1 = v0*v0 + v1*v1;
     double x2 = v0*v0 + v2*v2;
     double n_a = 2.0 * x1;
@@ -1275,7 +1302,7 @@ void REKS::initialize_fon_from_hamiltonian_44() {
     prev_n_a_ = n_a;
     prev_n_b_ = n_b;
 
-    outfile->Printf("\n  [HAM-DIAG] Initial FON from 4×4 CI Hamiltonian diagonalization:\n");
+    outfile->Printf("\n  [HAM-DIAG] Initial FON from 4x4 CI Hamiltonian diagonalization:\n");
     outfile->Printf("    E_micro[0-3] (closed-shell): %.6f %.6f %.6f %.6f\n",
                    E_micro_[0], E_micro_[1], E_micro_[2], E_micro_[3]);
     outfile->Printf("    Coupling elements: dad=%.6f dbc=%.6f\n", dad, dbc);
@@ -1291,7 +1318,7 @@ void REKS::rex_solver_44() {
     // followed by Newton-Raphson refinement (like c-code rexslv4x4).
     //
     // Uses 2D Newton-Raphson with gradient [dE/dn_a, dE/dn_b]
-    // and 2x2 Hessian [d²E/dn_a², d²E/dn_a dn_b; d²E/dn_b dn_a, d²E/dn_b²]
+    // and 2x2 Hessian [d2E/dn_a^2, d2E/dn_a dn_b; d2E/dn_b dn_a, d2E/dn_b^2]
     //
     // Constraints: n_d = 2 - n_a, n_c = 2 - n_b
 
@@ -1377,7 +1404,7 @@ void REKS::rex_solver_44() {
     // =========================================================================
     // Coupling check (optional) - Fix FON if coupling is negligible
     // =========================================================================
-    // If coupling element Δad or Δbc is close to zero, fix corresponding FON.
+    // If coupling element Delta_ad or Delta_bc is close to zero, fix corresponding FON.
     // This is from Filatov's original code: if(fabs(dad)<=1.e-8) *x1 = one;
     if (reks_coupling_threshold_ > 0.0 && static_cast<int>(E_micro_.size()) >= 8) {
         // Approximate coupling from microstate energies:
@@ -1470,15 +1497,15 @@ void REKS::rex_solver_44() {
     const double coupling_threshold = 1.0e-3;  // Hartree, ~0.6 kcal/mol
 
     // Determine preferred direction for each FON based on coupling strength
-    // prefer_diradical = true means prefer n → 1.0 (equal mixture)
-    // prefer_diradical = false means n → 2.0 (closed-shell) may be acceptable
+    // prefer_diradical = true means prefer n -> 1.0 (equal mixture)
+    // prefer_diradical = false means n -> 2.0 (closed-shell) may be acceptable
     bool prefer_diradical_a = (std::abs(coupling_dad) > coupling_threshold);
     bool prefer_diradical_b = (std::abs(coupling_dbc) > coupling_threshold);
 
     if (reks_debug_ >= 1) {
         outfile->Printf("  Coupling elements: dad=%.6f dbc=%.6f (threshold=%.1e)\n",
                        coupling_dad, coupling_dbc, coupling_threshold);
-        outfile->Printf("  Preferred direction: n_a→%s, n_b→%s\n",
+        outfile->Printf("  Preferred direction: n_a->%s, n_b->%s\n",
                        prefer_diradical_a ? "1.0 (diradical)" : "2.0 (closed-shell allowed)",
                        prefer_diradical_b ? "1.0 (diradical)" : "2.0 (closed-shell allowed)");
     }
@@ -1578,14 +1605,14 @@ void REKS::rex_solver_44() {
             delta_nb = -grad[1] / H_bb;  // 1D Newton step
 
             // =========================================================================
-            // SADDLE POINT ESCAPE: When n_a ≈ 1.0 (where n_a = n_d) and H_aa is singular,
+            // SADDLE POINT ESCAPE: When n_a ~ 1.0 (where n_a = n_d) and H_aa is singular,
             // we're at a saddle point. The gradient is zero by symmetry but we need to
             // escape. Add a perturbation that the line search will validate.
             // =========================================================================
             const double saddle_threshold = 0.15;  // Detection threshold around n_a = 1.0
             const double saddle_perturbation = 0.2;  // Perturbation size to escape
             if (singular_a && !constrained_a && std::abs(n_a - 1.0) < saddle_threshold) {
-                // At saddle point: n_a ≈ 1.0 with H_aa ≈ 0
+                // At saddle point: n_a ~ 1.0 with H_aa ~ 0
                 // Try moving n_a toward 2.0 first (bonding character)
                 // The line search with two-pass will find the correct direction
                 delta_na = saddle_perturbation;
@@ -1626,7 +1653,7 @@ void REKS::rex_solver_44() {
             // Indefinite or singular Hessian: Coupling-Based Direction (Phase 1)
             // =========================================================================
             // When Hessian is indefinite, we're at/near a saddle point. The gradient
-            // may point to either local minimum (diradical n≈1 or closed-shell n≈2).
+            // may point to either local minimum (diradical n~1 or closed-shell n~2).
             //
             // KEY INSIGHT: Coupling elements tell us which minimum is PHYSICALLY correct:
             // - Strong coupling (|dad| > threshold): diradical solution is correct
@@ -1984,7 +2011,7 @@ void REKS::rex_solver_44() {
 
         bool oscillation_detected = false;
         // True 2-cycle oscillation:
-        // - diff(2-ago) is very small (current ≈ 2-ago)
+        // - diff(2-ago) is very small (current ~ 2-ago)
         // - diff(2-ago) << diff(1-ago) (not just monotonic increase)
         // For monotonic: diff(2-ago) = 2*diff(1-ago)
         // For oscillation: diff(2-ago) << diff(1-ago)
@@ -2190,13 +2217,13 @@ std::vector<double> REKS::solve_boundary_constrained_2d(
     const std::vector<double>& v1, const std::vector<double>& v2, double Delta)
 {
     // Solve secular equation for boundary-constrained step:
-    //   ||p(μ)||² = Δ²  where p_i(μ) = -g_i / (λ_i + μ)
+    //   ||p(mu)||^2 = Delta^2  where p_i(mu) = -g_i / (lam_i + mu)
     //
-    // The secular equation is: φ(μ) = Σ g_i²/(λ_i+μ)² - Δ² = 0
+    // The secular equation is: phi(mu) = Sum g_i^2/(lam_i+mu)^2 - Delta^2 = 0
     //
-    // Newton iteration on φ(μ):
-    //   φ'(μ) = -2 Σ g_i²/(λ_i+μ)³
-    //   μ_new = μ - φ(μ)/φ'(μ)
+    // Newton iteration on phi(mu):
+    //   phi'(mu) = -2 Sum g_i^2/(lam_i+mu)^3
+    //   mu_new = mu - phi(mu)/phi'(mu)
 
     using namespace reks::constants;
 
@@ -2206,12 +2233,12 @@ std::vector<double> REKS::solve_boundary_constrained_2d(
         return {0.0, 0.0};
     }
 
-    // Find lower bound for μ: must satisfy λ_i + μ > 0 for all i
-    // For indefinite Hessian, at least one λ < 0, so μ_lower > -min(λ)
+    // Find lower bound for mu: must satisfy lam_i + mu > 0 for all i
+    // For indefinite Hessian, at least one lam < 0, so mu_lower > -min(lam)
     double lam_min = std::min(lam1, lam2);
     double mu_lower = std::max(0.0, -lam_min) + 1e-10;
 
-    // Initial guess for μ
+    // Initial guess for mu
     double mu = mu_lower + 0.1;
 
     // Newton iteration to solve secular equation
@@ -2223,7 +2250,7 @@ std::vector<double> REKS::solve_boundary_constrained_2d(
         if (std::abs(d1) < 1e-15) d1 = std::copysign(1e-15, d1);
         if (std::abs(d2) < 1e-15) d2 = std::copysign(1e-15, d2);
 
-        // φ(μ) = g1²/d1² + g2²/d2² - Δ²
+        // phi(mu) = g1^2/d1^2 + g2^2/d2^2 - Delta^2
         double phi = (g1*g1)/(d1*d1) + (g2*g2)/(d2*d2) - Delta*Delta;
 
         // Check convergence
@@ -2231,7 +2258,7 @@ std::vector<double> REKS::solve_boundary_constrained_2d(
             break;
         }
 
-        // φ'(μ) = -2*(g1²/d1³ + g2²/d2³)
+        // phi'(mu) = -2*(g1^2/d1^3 + g2^2/d2^3)
         double dphi = -2.0 * ((g1*g1)/(d1*d1*d1) + (g2*g2)/(d2*d2*d2));
 
         // Avoid division by zero in Newton step
@@ -2243,7 +2270,7 @@ std::vector<double> REKS::solve_boundary_constrained_2d(
         double dmu = -phi / dphi;
         mu += dmu;
 
-        // Keep μ above the pole
+        // Keep mu above the pole
         if (mu < mu_lower) {
             mu = mu_lower;
         }
@@ -2270,8 +2297,8 @@ std::vector<double> REKS::solve_trust_region_subproblem_2d(
     const std::vector<double>& g, const std::vector<std::vector<double>>& H, double Delta)
 {
     // Solve Trust-Region subproblem for 2D case:
-    //   minimize m(p) = g·p + ½ p·H·p
-    //   subject to ||p|| ≤ Δ
+    //   minimize m(p) = g.p + 0.5 p.H.p
+    //   subject to ||p|| <= Delta
     //
     // Cases:
     // 1. H positive definite & Newton step inside trust region -> use Newton
@@ -2286,11 +2313,11 @@ std::vector<double> REKS::solve_trust_region_subproblem_2d(
     double g1 = g[0], g2 = g[1];
 
     // Compute eigendecomposition of 2x2 symmetric Hessian
-    // H = V * Λ * V^T where Λ = diag(lam1, lam2)
+    // H = V * Lam * V^T where Lam = diag(lam1, lam2)
     double trace = H11 + H22;
     double det = H11 * H22 - H12 * H12;
 
-    // Eigenvalues: λ = (trace ± sqrt(trace² - 4*det)) / 2
+    // Eigenvalues: lam = (trace +/- sqrt(trace^2 - 4*det)) / 2
     double discriminant = trace * trace - 4.0 * det;
     if (discriminant < 0.0) discriminant = 0.0;  // Numerical safeguard
     double sqrt_disc = std::sqrt(discriminant);
@@ -2367,7 +2394,7 @@ std::vector<double> REKS::solve_trust_region_subproblem_2d(
     }
 
     // Case 2: Newton step is outside trust region
-    // Scale to the boundary: p = (Δ/||p_N||) * p_N
+    // Scale to the boundary: p = (Delta/||p_N||) * p_N
     // Note: For strictly convex case, this is not optimal (should use secular equation)
     // but it's a reasonable approximation that avoids the complexity
     return solve_boundary_constrained_2d(g_eigen1, g_eigen2, lam1, lam2, v1, v2, Delta);
@@ -2381,7 +2408,7 @@ void REKS::trust_region_fon_optimizer_44() {
     //
     // Algorithm:
     // 1. Compute gradient and Hessian of E_PPS w.r.t. (n_a, n_b)
-    // 2. Solve Trust-Region subproblem: min m(p) = g·p + ½p·H·p  s.t. ||p|| ≤ Δ
+    // 2. Solve Trust-Region subproblem: min m(p) = g.p + 0.5*p.H.p  s.t. ||p|| <= Delta
     // 3. Evaluate actual vs predicted reduction
     // 4. Accept/reject step and update trust radius
     //
@@ -2470,7 +2497,7 @@ void REKS::trust_region_fon_optimizer_44() {
         outfile->Printf("  ================================================================================\n");
         outfile->Printf("  Initial: n_a = %.6f, n_b = %.6f (n_d = %.6f, n_c = %.6f)\n",
                        n_a, n_b, 2.0 - n_a, 2.0 - n_b);
-        outfile->Printf("  Trust radius: Δ = %.4f\n", Delta);
+        outfile->Printf("  Trust radius: Delta = %.4f\n", Delta);
     }
 
     double E_old = compute_E_PPS_at(n_a, n_b);
@@ -2487,10 +2514,10 @@ void REKS::trust_region_fon_optimizer_44() {
         double eff_grad_na = grad[0];
         double eff_grad_nb = grad[1];
 
-        // At upper bound (n≈2) with negative gradient: constrained
+        // At upper bound (n~2) with negative gradient: constrained
         if (n_a >= 2.0 - 1e-10 && grad[0] < 0.0) eff_grad_na = 0.0;
         if (n_b >= 2.0 - 1e-10 && grad[1] < 0.0) eff_grad_nb = 0.0;
-        // At lower bound (n≈0) with positive gradient: constrained
+        // At lower bound (n~0) with positive gradient: constrained
         if (n_a <= 1e-10 && grad[0] > 0.0) eff_grad_na = 0.0;
         if (n_b <= 1e-10 && grad[1] > 0.0) eff_grad_nb = 0.0;
 
@@ -2517,7 +2544,7 @@ void REKS::trust_region_fon_optimizer_44() {
         // Compute Hessian determinant and eigenvalues for diagnostics
         double det_H = H[0][0] * H[1][1] - H[0][1] * H[1][0];
         double trace_H = H[0][0] + H[1][1];
-        // Eigenvalues: λ = (trace ± sqrt(trace² - 4*det)) / 2
+        // Eigenvalues: lam = (trace +/- sqrt(trace^2 - 4*det)) / 2
         double discriminant = trace_H * trace_H - 4.0 * det_H;
         double lambda1 = 0.0, lambda2 = 0.0;
         if (discriminant >= 0.0) {
@@ -2555,18 +2582,18 @@ void REKS::trust_region_fon_optimizer_44() {
         double E_new = compute_E_PPS_at(n_a_trial, n_b_trial);
         double actual_reduction = E_old - E_new;
 
-        // Predicted reduction from quadratic model: -g·p - ½ p·H·p
+        // Predicted reduction from quadratic model: -g.p - 0.5*p.H.p
         double predicted_reduction = -(eff_grad_na * actual_p0 + eff_grad_nb * actual_p1)
                                     - 0.5 * (H[0][0]*actual_p0*actual_p0 + 2*H[0][1]*actual_p0*actual_p1 + H[1][1]*actual_p1*actual_p1);
 
-        // Ratio ρ = actual / predicted
+        // Ratio rho = actual / predicted
         double rho = (std::abs(predicted_reduction) > 1e-15) ? actual_reduction / predicted_reduction : 0.0;
 
         if (reks_debug_ >= 1) {
-            outfile->Printf("    step p = (%+.6f, %+.6f), |p| = %.4f, Δ = %.4f\n",
+            outfile->Printf("    step p = (%+.6f, %+.6f), |p| = %.4f, Delta = %.4f\n",
                            actual_p0, actual_p1, step_norm, Delta);
             outfile->Printf("    trial n = (%.6f, %.6f), E_trial = %.10f\n", n_a_trial, n_b_trial, E_new);
-            outfile->Printf("    actual_red = %+.6e, pred_red = %+.6e, ρ = %.4f\n",
+            outfile->Printf("    actual_red = %+.6e, pred_red = %+.6e, rho = %.4f\n",
                            actual_reduction, predicted_reduction, rho);
         }
 
@@ -2578,7 +2605,7 @@ void REKS::trust_region_fon_optimizer_44() {
             n_b = n_b_trial;
             E_old = E_new;
             Delta = std::min(2.0 * Delta, TR_DELTA_MAX);
-            step_status = "VERY_GOOD: accepted, Δ increased";
+            step_status = "VERY_GOOD: accepted, Delta increased";
         } else if (rho > TR_ETA_GOOD) {
             // Good step: accept, keep trust radius
             n_a = n_a_trial;
@@ -2591,17 +2618,17 @@ void REKS::trust_region_fon_optimizer_44() {
             n_b = n_b_trial;
             E_old = E_new;
             Delta = std::max(0.5 * step_norm, TR_DELTA_MIN);
-            step_status = "ACCEPTABLE: accepted, Δ reduced";
+            step_status = "ACCEPTABLE: accepted, Delta reduced";
         } else {
             // Bad step: reject and shrink trust radius
             Delta = std::max(0.25 * step_norm, TR_DELTA_MIN);
-            step_status = "REJECTED: Δ shrunk";
+            step_status = "REJECTED: Delta shrunk";
         }
 
         fon_iters_used = iter + 1;
 
         if (reks_debug_ >= 1) {
-            outfile->Printf("    --> %s, new Δ = %.4f\n\n", step_status, Delta);
+            outfile->Printf("    --> %s, new Delta = %.4f\n\n", step_status, Delta);
         }
 
         // Check for tiny trust radius (algorithm stalled)
@@ -2667,7 +2694,7 @@ void REKS::trust_region_fon_optimizer_44() {
                        hessian_was_indefinite ? "INDEFINITE (at some iteration)" : "positive definite");
         outfile->Printf("    Initial n:         (%.6f, %.6f)\n", n_a_initial, n_b_initial);
         outfile->Printf("    Final n:           (%.6f, %.6f)\n", n_a, n_b);
-        outfile->Printf("    Change Δn:         (%+.6f, %+.6f)\n", n_a - n_a_initial, n_b - n_b_initial);
+        outfile->Printf("    Change dn:         (%+.6f, %+.6f)\n", n_a - n_a_initial, n_b - n_b_initial);
         outfile->Printf("    Final E_PPS:       %.10f Ha\n", E_PPS);
         outfile->Printf("    Trust radius:      %.4f\n", trust_radius_44_);
         outfile->Printf("  ================================================================================\n\n");
@@ -2687,7 +2714,7 @@ void REKS::trust_region_fon_optimizer_44_adaptive() {
     // 3. Trigger Multi-Start ONLY when needed:
     //    - Hessian is indefinite (det < 0) -> multiple minima possible
     //    - First SCF iteration -> no prior state to trust
-    //    - Large FON change (|Δn| > 0.5) -> possible state switching
+    //    - Large FON change (|dn| > 0.5) -> possible state switching
     //
     // This gives robustness without unnecessary computational cost.
 
@@ -2723,7 +2750,7 @@ void REKS::trust_region_fon_optimizer_44_adaptive() {
 
     if (reks_debug_ >= 1) {
         outfile->Printf("\n  === Adaptive Multi-Start Check (FON_SOLVER=3) ===\n");
-        outfile->Printf("    Hessian: det=%.6f, λ₁=%.4f, λ₂=%.4f\n", det, lambda1, lambda2);
+        outfile->Printf("    Hessian: det=%.6f, lam1=%.4f, lam2=%.4f\n", det, lambda1, lambda2);
         outfile->Printf("    Indefinite Hessian: %s\n", indefinite_hessian ? "YES" : "NO");
         outfile->Printf("    First iteration:    %s\n", first_iteration ? "YES" : "NO");
         outfile->Printf("    Large FON change:   %s\n", large_fon_change ? "YES" : "NO");
@@ -2837,8 +2864,8 @@ FONPhase REKS::detect_fon_phase(const std::vector<double>& grad, const std::vect
     // Detect current FON optimization phase based on Hessian analysis
     //
     // Phase detection logic:
-    // - STABLE: det(H) > 0, λ_min > threshold -> well away from transition
-    // - PRE_TRANSITION: det(H) > 0 but decreasing OR λ_min < threshold -> approaching transition
+    // - STABLE: det(H) > 0, lam_min > threshold -> well away from transition
+    // - PRE_TRANSITION: det(H) > 0 but decreasing OR lam_min < threshold -> approaching transition
     // - TRANSITION: det(H) <= 0 -> at or past saddle point
     //
     // Returns phase enum for adaptive strategy selection.
@@ -3053,15 +3080,15 @@ void REKS::adaptive_fon_solver_44() {
         std::vector<double> hess = active_space_->compute_hessian_PPS(E_micro_);
 
         // Boundary-aware effective gradient
-        // KEY FIX: At upper bound (n≈2), allow gradient if coupling prefers diradical
+        // KEY FIX: At upper bound (n~2), allow gradient if coupling prefers diradical
         double eff_grad_na = grad[0];
         double eff_grad_nb = grad[1];
 
-        // At lower bound (n≈0): zero out if gradient pushes further down
+        // At lower bound (n~0): zero out if gradient pushes further down
         if (n_a <= 1e-10 && grad[0] > 0.0) eff_grad_na = 0.0;
         if (n_b <= 1e-10 && grad[1] > 0.0) eff_grad_nb = 0.0;
 
-        // At upper bound (n≈2): only constrain if coupling is weak (closed-shell is OK)
+        // At upper bound (n~2): only constrain if coupling is weak (closed-shell is OK)
         // If coupling is strong, we WANT to move towards diradical
         if (n_a >= 2.0 - 1e-10 && grad[0] < 0.0 && !prefer_diradical_a) {
             eff_grad_na = 0.0;
@@ -3090,7 +3117,7 @@ void REKS::adaptive_fon_solver_44() {
         }
 
         // 4. COUPLING-BASED DIRADICAL PROBING
-        // If at closed-shell (n≈2) but coupling is strong, probe diradical direction
+        // If at closed-shell (n~2) but coupling is strong, probe diradical direction
         if ((n_a > 1.9 && prefer_diradical_a) || (n_b > 1.9 && prefer_diradical_b)) {
             // Probe if diradical direction lowers energy
             double n_a_probe = prefer_diradical_a && n_a > 1.9 ? std::max(n_a - STEP_PROBE, 1.0) : n_a;
@@ -3165,8 +3192,8 @@ void REKS::adaptive_fon_solver_44() {
             // =====================================================================
             // KEY INSIGHT (from FON_SOLVER=1): When Hessian is indefinite OR coupling
             // is strong, use physics (coupling) to guide direction:
-            // - Strong coupling → force towards n=1.0 (diradical)
-            // - Weak coupling → follow gradient (may go to closed-shell)
+            // - Strong coupling -> force towards n=1.0 (diradical)
+            // - Weak coupling -> follow gradient (may go to closed-shell)
             const double grad_step = 0.05;
 
             double delta_na = 0.0, delta_nb = 0.0;
@@ -3321,8 +3348,8 @@ void REKS::fock_micro_to_macro(int L, double Cl, double** Fa, double** Fb) {
     //
     // Block structure:
     //   - Core-core, virtual-virtual, core-virtual: F_c = 0.5*C_L*(F_alpha + F_beta)
-    //   - Active diagonal: weighted by n^σ_i / f_i
-    //   - Core-active coupling: weighted by (1-n^σ_i) / (1-f_i)
+    //   - Active diagonal: weighted by n^sigma_i / f_i
+    //   - Core-active coupling: weighted by (1-n^sigma_i) / (1-f_i)
     //   - Active-active coupling (i,j): sign(f_i - f_j) weighted
     //
     // Generalized for REKS(N,M) with N/2 active orbitals.
@@ -3436,10 +3463,13 @@ void REKS::fock_micro_to_macro_44(int L, double Cl, double** Fa, double** Fb) {
     std::vector<double> f_eff(n_active), W_diag_a(n_active), W_diag_b(n_active);
 
     int last_active = 0;
+    int total_alpha = 0, total_beta = 0;  // Track spin polarization
     for (int i = 0; i < n_active; ++i) {
         act[i] = active_mo_indices_[i];
         n_alpha[i] = active_space_->alpha_occ(L, i);
         n_beta[i] = active_space_->beta_occ(L, i);
+        total_alpha += n_alpha[i];
+        total_beta += n_beta[i];
         f_eff[i] = active_space_->get_effective_fon(i);
 
         // Diagonal weight: 0.5 * C_L * n^sigma / f
@@ -3750,7 +3780,7 @@ void REKS::form_D() {
         int active_r = active_mo_indices_[0];
         int active_s = active_mo_indices_[1];
 
-        // Overlap <r|s> = C_r^T · S · C_s
+        // Overlap <r|s> = C_r^T * S * C_s
         int nso = nsopi_[0];
         double** Cp = Ca_->pointer(0);
         double** Sp = S_->pointer(0);
@@ -3867,6 +3897,43 @@ void REKS::form_F() {
     for (int i = 0; i < N; ++i) {
         for (int j = i + 1; j < N; ++j) {
             Freks[j][i] = Freks[i][j];
+        }
+    }
+
+    // =========================================================================
+    // GGA Fix: Use RHF-like Fock for virtual-virtual block
+    // =========================================================================
+    // For pure GGA (no HF exchange), the weighted sum of spin-polarized microstate
+    // Fock matrices can give pathological virtual orbital energies when some
+    // microstate weights are negative (e.g., triplet at closed-shell).
+    //
+    // The virtual-virtual block of F_reks_ doesn't affect the REKS energy
+    // (only orbital ordering for SCF). Using the RHF Fock (H + G_) for this
+    // block gives stable, well-defined virtual orbital energies.
+    //
+    // G_ = 2*J + V_xc(average density) for pure GGA (see build_microstate_focks).
+    // =========================================================================
+    if (functional_ && functional_->needs_xc() &&
+        functional_->is_gga() && functional_->x_alpha() < 0.01) {
+
+        // Compute RHF Fock in MO basis: F_rhf_MO = C^T * (H + G) * C
+        auto F_rhf_AO = std::make_shared<Matrix>("F_rhf_AO", nsopi_, nsopi_);
+        F_rhf_AO->copy(H_);
+        F_rhf_AO->add(G_);
+        auto F_rhf_MO = linalg::triplet(Ca_, F_rhf_AO, Ca_, true, false, false);
+        double** Frhf_MO = F_rhf_MO->pointer(0);
+
+        // Overwrite virtual-virtual block with RHF Fock
+        int first_virt = active_mo_indices_.back() + 1;
+        for (int v1 = first_virt; v1 < N; ++v1) {
+            for (int v2 = first_virt; v2 < N; ++v2) {
+                Freks[v1][v2] = Frhf_MO[v1][v2];
+            }
+        }
+
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  GGA fix: Using RHF Fock for virtual-virtual block (orbitals %d-%d)\n",
+                           first_virt, N-1);
         }
     }
 
@@ -5164,7 +5231,7 @@ reks::FONSolution REKS::select_solution(
         double gap = diabatic->E_PPS - lowest->E_PPS;
         if (gap <= energy_tol) {
             if (reks_debug_ >= 1) {
-                outfile->Printf("  [AUTO] Diabatic within tolerance (gap=%.6f Ha ≤ %.6f Ha)\n",
+                outfile->Printf("  [AUTO] Diabatic within tolerance (gap=%.6f Ha <= %.6f Ha)\n",
                                gap, energy_tol);
             }
             return *diabatic;

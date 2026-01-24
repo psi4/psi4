@@ -131,7 +131,7 @@ public:
      * Required for Newton-Raphson FON optimization.
      *
      * @param[out] dC_dfon First derivatives dC_L/d(fon_p) for each L
-     * @param[out] d2C_dfon2 Second derivatives d²C_L/d(fon_p)² for each L
+     * @param[out] d2C_dfon2 Second derivatives d^2C_L/d(fon_p)^2 for each L
      * @param pair_idx Index of the GVB pair (for REKS(2,2), always 0)
      */
     virtual void compute_weight_derivs(
@@ -281,8 +281,8 @@ public:
      * @param C_L Vector of current weights
      * @return Hessian matrix (row-major, n_fon_variables x n_fon_variables)
      *
-     * For REKS(2,2): returns {d²E/dn_r²}
-     * For REKS(4,4): returns {d²E/dn_a², d²E/dn_a dn_b, d²E/dn_b dn_a, d²E/dn_b²}
+     * For REKS(2,2): returns {d^2E/dn_r^2}
+     * For REKS(4,4): returns {d^2E/dn_a^2, d^2E/dn_a dn_b, d^2E/dn_b dn_a, d^2E/dn_b^2}
      */
     [[nodiscard]] virtual std::vector<double> compute_energy_hessian(
         const std::vector<double>& E_micro,
@@ -1060,13 +1060,13 @@ public:
 
     /**
      * @brief Compute hessian of OSS3 energy w.r.t. m_b
-     * @return scalar d²E_OSS3/d(m_b)²
+     * @return scalar d^2E_OSS3/d(m_b)^2
      */
     [[nodiscard]] double compute_hessian_OSS3(const std::vector<double>& E_micro) const override;
 
     /**
      * @brief Compute hessian of OSS4 energy w.r.t. m_a
-     * @return scalar d²E_OSS4/d(m_a)²
+     * @return scalar d^2E_OSS4/d(m_a)^2
      */
     [[nodiscard]] double compute_hessian_OSS4(const std::vector<double>& E_micro) const override;
 
@@ -1177,7 +1177,7 @@ private:
      * @brief Compute DOSS (Double Open-Shell Singlet) weights
      * Both pairs in OSS configuration: n'_a=n'_d=n'_b=n'_c=1 (fixed)
      * From Filatov 2017 Appendix A, Eq. A5
-     * Uses microstates L=8-11 (b,c coupling) and L=16-17 (Ms=±1)
+     * Uses microstates L=8-11 (b,c coupling) and L=16-17 (Ms=+/-1)
      */
     void compute_weights_DOSS(std::vector<double>& C_L) const;
 
@@ -1185,7 +1185,7 @@ private:
      * @brief Compute DSPS (Double Single-Pair Singlet) weights
      * Both pairs in DSPS configuration: n'_a=n'_d=n'_b=n'_c=1 (fixed)
      * From Filatov 2017 Appendix A, Eq. A6
-     * Uses microstates L=8-11 (b,c coupling) and L=18-19 (Ms=±2)
+     * Uses microstates L=8-11 (b,c coupling) and L=18-19 (Ms=+/-2)
      */
     void compute_weights_DSPS(std::vector<double>& C_L) const;
 
@@ -1294,13 +1294,13 @@ private:
 
     /**
      * @brief Compute hessian of OSS1 energy w.r.t. n'_a
-     * @return scalar d²E_OSS1/d(n'_a)²
+     * @return scalar d^2E_OSS1/d(n'_a)^2
      */
     [[nodiscard]] double compute_hessian_OSS1(const std::vector<double>& E_micro) const override;
 
     /**
      * @brief Compute hessian of OSS2 energy w.r.t. n'_b
-     * @return scalar d²E_OSS2/d(n'_b)²
+     * @return scalar d^2E_OSS2/d(n'_b)^2
      */
     [[nodiscard]] double compute_hessian_OSS2(const std::vector<double>& E_micro) const override;
 
