@@ -137,11 +137,726 @@ void REKS::finalize() {
     RHF::finalize();
 }
 
-int REKS::soscf_update(double /*soscf_conv*/, int /*soscf_min_iter*/, int /*soscf_max_iter*/, int /*soscf_print*/) {
-    // SOSCF requires a valid orbital gradient, but REKS uses fractional occupations
-    // and microstate-averaged Fock matrices, making the standard SOSCF approach invalid.
-    // Users should use DIIS for SCF convergence instead.
-    throw PSIEXCEPTION("SOSCF is not compatible with REKS reference. Please set SOSCF=False and use DIIS instead.");
+int REKS::soscf_update(double soscf_conv, int soscf_min_iter, int soscf_max_iter, int soscf_print) {
+    // MCSCF-style Second-Order SCF for REKS
+    //
+    // Two modes:
+    //   soscf_max_iter = 0: Diagonal approximation (preconditioned steepest descent)
+    //   soscf_max_iter > 0: Full CG solver with Hessian-vector product
+    //
+    // Unlike CASSCF which is invariant to active-active rotations, REKS uses fixed
+    // microstates and therefore requires active-active optimization (like RASSCF).
+    //
+    // Reference: SOMCSCF in libfock/soscf.cc
+
+    timer_on("REKS SOSCF");
+
+    // 1. Extract gradient from F_reks_MO_
+    // G[i][a] = 2 * (F[i][a] - F[a][i]) - antisymmetric part of Fock
+    SharedMatrix g = soscf_extract_gradient();
+    double g_rms = g->rms();
+
+    if (soscf_print > 0) {
+        outfile->Printf("    REKS SOSCF: Gradient RMS = %.3E\n", g_rms);
+    }
+
+    // Fallback to DIIS if gradient is too large (same threshold as SOMCSCF)
+    // When gradient is large, orbital changes are significant and linear
+    // approximation in SOSCF may be invalid
+    if (g_rms > 0.3) {
+        if (soscf_print > 0) {
+            outfile->Printf("    REKS SOSCF: Gradient too large (> 0.3), using DIIS this iteration\n");
+        }
+        timer_off("REKS SOSCF");
+        return 0;  // Signal HF to use DIIS
+    }
+
+    // If orbital gradient is already converged, return 0 to allow normal processing
+    // For REKS, we need form_C() to run even when orbital gradient is zero because:
+    //   1. FON optimization happens in form_C()
+    //   2. Microstate densities need to be rebuilt
+    // Returning 0 tells Python to continue with normal DIIS/Fock processing
+    if (g_rms < soscf_conv) {
+        if (soscf_print > 0) {
+            outfile->Printf("    REKS SOSCF: Orbital gradient converged (RMS < %.3E), using DIIS\n", soscf_conv);
+        }
+        timer_off("REKS SOSCF");
+        return 0;  // Let normal REKS processing continue (FON optimization, etc.)
+    }
+
+    // 2. Build preconditioner (diagonal Hessian approximation)
+    // H_diag[i][a] = 2 * (eps[a] - eps[i])
+    SharedMatrix precon = soscf_build_preconditioner();
+
+    SharedMatrix x;
+
+    // 3. Choose solver based on soscf_max_iter
+    if (soscf_max_iter > 0 && g_rms < 0.1) {
+        // Full CG solver when gradient is moderate and CG is enabled
+        // Use CG for better convergence when closer to solution
+        // For very large gradients, diagonal approximation is more stable
+        if (soscf_print > 0) {
+            outfile->Printf("    REKS SOSCF: Using CG solver (max %d iterations)\n", soscf_max_iter);
+        }
+        x = soscf_cg_solve(g, precon, soscf_conv, soscf_max_iter, soscf_print);
+    } else {
+        // Diagonal approximation (preconditioned steepest descent)
+        // Equivalent to SOMCSCF::approx_solve()
+        if (soscf_print > 0 && soscf_max_iter > 0) {
+            outfile->Printf("    REKS SOSCF: Using diagonal approximation (gradient > 0.1)\n");
+        }
+
+        x = g->clone();
+        x->set_name("REKS SOSCF Step");
+
+        // Apply preconditioner: x = -g / H_diag
+        double** xp = x->pointer(0);
+        double** pp = precon->pointer(0);
+        int nrows = x->rowspi()[0];
+        int ncols = x->colspi()[0];
+
+        for (int i = 0; i < nrows; ++i) {
+            for (int j = 0; j < ncols; ++j) {
+                xp[i][j] = -xp[i][j] / pp[i][j];
+            }
+        }
+    }
+
+    // 4. Apply step size limiting if needed
+    double x_rms = x->rms();
+    double max_step = 0.3;  // Same as SOMCSCF
+    if (x_rms > max_step) {
+        double scale = max_step / x_rms;
+        x->scale(scale);
+        if (soscf_print > 0) {
+            outfile->Printf("    REKS SOSCF: Step scaled by %.3f (RMS %.3E -> %.3E)\n",
+                           scale, x_rms, max_step);
+        }
+    }
+
+    // 5. Apply rotation: C' = C * exp(X)
+    soscf_apply_rotation(x);
+
+    if (soscf_print > 0) {
+        outfile->Printf("    REKS SOSCF: Rotation applied, step RMS = %.3E\n", x->rms());
+    }
+
+    timer_off("REKS SOSCF");
+
+    // Return 0 to tell Python to continue with normal DIIS/form_C processing.
+    // Unlike standard RHF where SOSCF completely replaces Fock diagonalization,
+    // REKS needs form_C() to run for FON optimization and microstate density rebuild.
+    // The orbital rotation done here provides a better starting point for DIIS.
+    return 0;
+}
+
+SharedMatrix REKS::soscf_extract_gradient() const {
+    // Extract orbital gradient from ASYMMETRIC generalized Fock matrix
+    //
+    // The orbital gradient for MCSCF/REKS is:
+    //   G[i][a] = 2 * (F_gen[i][a] - F_gen[a][i])
+    //
+    // where F_gen is the ASYMMETRIC generalized Fock matrix (NOT F_reks_MO_!):
+    //   F_gen[p][q] = sum_L C_L * (n_alpha_L[p] * Fa_L[p][q] + n_beta_L[p] * Fb_L[p][q])
+    //
+    // CRITICAL: We CANNOT use F_reks_MO_ because:
+    //   1. It uses complex weights (0.5 * Cl * n / f_eff) not simple occupation numbers
+    //   2. It is SYMMETRIZED for diagonalization, destroying the asymmetry
+    //
+    // Unlike CASSCF, REKS does NOT zero active-active rotations because
+    // REKS with fixed microstates is NOT invariant to aa rotations.
+    //
+    // Matrix dimensions:
+    //   rows: [0, Ncore + n_active) = occupied + active
+    //   cols: [0, n_active + n_virtual) = active + virtual
+    // This allows core-active, core-virtual, active-active, active-virtual rotations
+
+    // Build the asymmetric generalized Fock matrix
+    SharedMatrix F_gen = build_generalized_fock();
+    double** F = F_gen->pointer(0);
+
+    int n_active = active_space_->n_orbitals();
+    int nmo = nsopi_[0];
+    int n_oa = Ncore_ + n_active;  // Number of (core + active) orbitals
+    int n_av = nmo - Ncore_;       // Number of (active + virtual) orbitals
+
+    auto g = std::make_shared<Matrix>("REKS Gradient", n_oa, n_av);
+    double** gp = g->pointer();
+
+    // G[i][j] = 2 * (F[i][mo_j] - F[mo_j][i])
+    // where i in [0, n_oa), j in [0, n_av), mo_j = Ncore_ + j
+    for (int i = 0; i < n_oa; ++i) {
+        for (int j = 0; j < n_av; ++j) {
+            int mo_j = Ncore_ + j;  // Actual MO index
+            gp[i][j] = 2.0 * (F[i][mo_j] - F[mo_j][i]);
+        }
+    }
+
+    // Note: We do NOT zero diagonal or active-active block (unlike CASSCF)
+    // Diagonal elements are automatically zero for symmetric diagonal of F_gen
+
+    if (reks_debug_ >= 2) {
+        // Print gradient statistics
+        double g_max = 0.0;
+        for (int i = 0; i < n_oa; ++i) {
+            for (int j = 0; j < n_av; ++j) {
+                double val = std::abs(gp[i][j]);
+                if (val > g_max) g_max = val;
+            }
+        }
+        outfile->Printf("  SOSCF: gradient RMS = %.6e, max = %.6e\n", g->rms(), g_max);
+    }
+
+    return g;
+}
+
+SharedMatrix REKS::soscf_build_preconditioner() const {
+    // Build diagonal Hessian approximation for REKS/MCSCF orbital optimization
+    //
+    // For standard RHF: H_diag[i][a] = 4 * (eps[a] - eps[i])
+    // For MCSCF/REKS with fractional occupations, the prefactor depends on the
+    // orbital type pair:
+    //
+    // - Core-Virtual:   H = 4 * (eps_v - eps_i)             [both doubly/empty]
+    // - Core-Active:    H = 4 * (1 - f_a) * (eps_a - eps_i) [core:2, active:f]
+    // - Active-Virtual: H = 2 * f_a * (eps_v - eps_a)       [active:f, virt:0]
+    // - Active-Active:  H = 2 * (f_i - f_j) * (eps_j - eps_i) [depends on occupation diff]
+    //
+    // where f_a is the effective occupation (fractional) of active orbital a.
+    // These formulas come from the MCSCF Hessian diagonal approximation.
+    //
+    // Reference: Helgaker et al. "Molecular Electronic-Structure Theory", Ch. 12
+
+    int n_active = active_space_->n_orbitals();
+    int nmo = nsopi_[0];
+    int n_oa = Ncore_ + n_active;
+    int n_av = nmo - Ncore_;
+    int last_active = active_mo_indices_.back();
+
+    auto precon = std::make_shared<Matrix>("REKS Preconditioner", n_oa, n_av);
+    double** pp = precon->pointer();
+    double* eps = epsilon_a_->pointer(0);
+
+    const double min_denom = 0.1;  // Minimum denominator for regularization
+
+    for (int i = 0; i < n_oa; ++i) {
+        for (int j = 0; j < n_av; ++j) {
+            int mo_j = Ncore_ + j;  // Actual MO index (active or virtual)
+
+            double denom;
+            double eps_diff = eps[mo_j] - eps[i];
+
+            // Determine orbital types and apply appropriate prefactor
+            bool i_is_core = (i < Ncore_);
+            bool j_is_active = (mo_j <= last_active);
+
+            if (i_is_core && !j_is_active) {
+                // Core-Virtual: standard RHF-like
+                denom = 4.0 * eps_diff;
+            } else if (i_is_core && j_is_active) {
+                // Core-Active: scaled by (1 - f_active)
+                int a_idx = mo_j - Ncore_;  // Index in active orbital array
+                double f_a = active_space_->get_effective_fon(a_idx);
+                double factor = (1.0 - f_a);
+                // Clamp factor to avoid zero/negative values at boundaries
+                if (factor < 0.1) factor = 0.1;
+                denom = 4.0 * factor * eps_diff;
+            } else if (!i_is_core && !j_is_active) {
+                // Active-Virtual: scaled by f_active
+                int i_idx = i - Ncore_;  // Index of row in active orbital array
+                double f_i = active_space_->get_effective_fon(i_idx);
+                // Clamp factor to avoid zero values at boundaries
+                if (f_i < 0.1) f_i = 0.1;
+                denom = 2.0 * f_i * eps_diff;
+            } else {
+                // Active-Active: depends on occupation difference
+                int i_idx = i - Ncore_;
+                int j_idx = mo_j - Ncore_;
+                double f_i = active_space_->get_effective_fon(i_idx);
+                double f_j = active_space_->get_effective_fon(j_idx);
+                double occ_diff = f_i - f_j;
+                // Use absolute occupation difference
+                if (std::abs(occ_diff) < 0.1) occ_diff = (occ_diff >= 0) ? 0.1 : -0.1;
+                denom = 2.0 * occ_diff * eps_diff;
+            }
+
+            // Regularization: ensure |denom| >= min_denom
+            if (std::abs(denom) < min_denom) {
+                denom = (denom >= 0.0) ? min_denom : -min_denom;
+            }
+
+            pp[i][j] = denom;
+        }
+    }
+
+    return precon;
+}
+
+SharedMatrix REKS::soscf_form_rotation_matrix(SharedMatrix x, size_t order) const {
+    // Build rotation matrix U = exp(X) from packed parameters x
+    // Adapted from SOMCSCF::form_rotation_matrix (soscf.cc:134-155)
+    //
+    // x is [n_oa x n_av] with parameters for non-redundant rotations
+    // X is [nmo x nmo] antisymmetric matrix: X[i][a] = x[i][a], X[a][i] = -x[i][a]
+    //
+    // Mapping from x[i][j] to U[i][mo_j]:
+    //   Row i in x: MO index i (0 to n_oa-1, i.e., core + active)
+    //   Col j in x: offset from Ncore_, so MO index mo_j = Ncore_ + j (active + virtual)
+    //
+    // We need to handle active-active rotations carefully:
+    // When i >= Ncore_ (active row) and mo_j is also active (mo_j < Ncore_ + n_active),
+    // we may have i > mo_j, i == mo_j, or i < mo_j.
+
+    int n_active = active_space_->n_orbitals();
+    int nmo = nsopi_[0];
+    int n_oa = Ncore_ + n_active;
+
+    auto U = std::make_shared<Matrix>("Rotation Matrix", nmo, nmo);
+    double** Up = U->pointer();
+    double** xp = x->pointer();
+
+    // Fill antisymmetric U from packed x
+    for (int i = 0; i < n_oa; ++i) {
+        for (int j = 0; j < x->colspi()[0]; ++j) {
+            int mo_j = Ncore_ + j;
+
+            // Skip diagonal (i == mo_j) - these should be zero anyway
+            if (i == mo_j) continue;
+
+            // Always fill both elements of the antisymmetric matrix
+            // This handles all cases: i < mo_j and i > mo_j
+            Up[i][mo_j] = xp[i][j];
+            Up[mo_j][i] = -xp[i][j];
+        }
+    }
+
+    // Compute U = exp(X) using Matrix::expm()
+    // This is the same method used by SOMCSCF (soscf.cc:153)
+    U->expm(order, true);
+
+    return U;
+}
+
+void REKS::soscf_apply_rotation(SharedMatrix x) {
+    // Apply rotation to orbitals: C' = C * U
+    // Adapted from SOMCSCF::Ck (soscf.cc:157-163)
+
+    // Build rotation matrix U = exp(X)
+    SharedMatrix U = soscf_form_rotation_matrix(x);
+
+    // Rotate orbitals: C' = C * U
+    auto C_new = linalg::doublet(Ca_, U, false, false);
+    Ca_->copy(C_new);
+    Cb_->copy(Ca_);  // REKS is restricted: Cb = Ca
+}
+
+// ============================================================================
+// SOSCF Full CG Solver (Stage 2 - Quadratic Convergence)
+// ============================================================================
+
+SharedMatrix REKS::soscf_build_rotated_fock_micro(SharedMatrix U, int L) const {
+    // Build rotated generalized Fock matrix for microstate L
+    //
+    // For the Hessian-vector product in MCSCF, we need the rotated generalized Fock:
+    //   F_gen_k[p][q] = n_alpha_L[p] * (U^T * Fa_L * U)[p][q]
+    //                 + n_beta_L[p] * (U^T * Fb_L * U)[p][q]
+    //
+    // where n_alpha_L[p] and n_beta_L[p] are the integer occupations (0 or 1)
+    // of orbital p in microstate L.
+    //
+    // NOTE: This is the same occupation-weighted approach as build_generalized_fock(),
+    // but applied to the rotated Fock matrices.
+
+    timer_on("REKS: Rotated Fock micro");
+
+    int nmo = nsopi_[0];
+    int n_active = active_space_->n_orbitals();
+
+    // Get microstate Fock matrices in AO basis
+    SharedMatrix Fa_AO = F_alpha_micro_[L];
+    SharedMatrix Fb_AO = F_beta_micro_[L];
+
+    // Transform to MO basis: F_MO = C^T * F_AO * C
+    auto Fa_MO = linalg::triplet(Ca_, Fa_AO, Ca_, true, false, false);
+    auto Fb_MO = linalg::triplet(Ca_, Fb_AO, Ca_, true, false, false);
+
+    // Rotate Fock: F_k = U^T * F_MO * U
+    auto Fa_k = linalg::triplet(U, Fa_MO, U, true, false, false);
+    auto Fb_k = linalg::triplet(U, Fb_MO, U, true, false, false);
+    double** Fap = Fa_k->pointer(0);
+    double** Fbp = Fb_k->pointer(0);
+
+    // Build occupation-weighted generalized Fock for this microstate
+    auto F_k = std::make_shared<Matrix>("Rotated Fock micro", nmo, nmo);
+    F_k->zero();
+    double** Fkp = F_k->pointer(0);
+
+    // Core rows: n_alpha = n_beta = 1
+    for (int i = 0; i < Ncore_; ++i) {
+        for (int q = 0; q < nmo; ++q) {
+            Fkp[i][q] = Fap[i][q] + Fbp[i][q];
+        }
+    }
+
+    // Active rows: occupation-weighted
+    for (int a_idx = 0; a_idx < n_active; ++a_idx) {
+        int a = active_mo_indices_[a_idx];
+        int n_alpha = active_space_->alpha_occ(L, a_idx);
+        int n_beta = active_space_->beta_occ(L, a_idx);
+
+        for (int q = 0; q < nmo; ++q) {
+            Fkp[a][q] = n_alpha * Fap[a][q] + n_beta * Fbp[a][q];
+        }
+    }
+
+    // Virtual rows: n_alpha = n_beta = 0, so all zeros (already zeroed)
+
+    timer_off("REKS: Rotated Fock micro");
+    return F_k;
+}
+
+SharedMatrix REKS::soscf_compute_Hx(SharedMatrix x) const {
+    // Compute Hessian-vector product: Hx = sum_L C_L * Hx_L
+    //
+    // For each microstate L:
+    //   1. Build rotation matrix U from trial vector x (antisymmetric)
+    //   2. Rotate Fock: F_k = U^T * F_L * U
+    //   3. Extract: Hx_L[i][a] = 2 * (F_k[i][a] - F_k[a][i])
+    //   4. Weight: Hx += C_L * Hx_L
+    //
+    // This is a simplified version that uses one-electron rotation only.
+    // Full MCSCF would require JK builds with rotated density for each microstate.
+    //
+    // Reference: SOMCSCF::Hk() (soscf.cc:529-667)
+
+    timer_on("REKS SOSCF: Hx");
+
+    int n_active = active_space_->n_orbitals();
+    int nmo = nsopi_[0];
+    int n_oa = Ncore_ + n_active;  // rows: occupied + active
+    int n_av = nmo - Ncore_;       // cols: active + virtual
+    int n_micro = active_space_->n_microstates();
+
+    // Build antisymmetric U matrix from x
+    auto U = std::make_shared<Matrix>("U antisymmetric", nmo, nmo);
+    double** Up = U->pointer();
+    double** xp = x->pointer();
+
+    for (int i = 0; i < n_oa; ++i) {
+        for (int j = 0; j < n_av; ++j) {
+            int mo_j = Ncore_ + j;
+            // Skip diagonal (i == mo_j) - these should be zero anyway
+            if (i == mo_j) continue;
+            // Always fill both elements of the antisymmetric matrix
+            Up[i][mo_j] = xp[i][j];
+            Up[mo_j][i] = -xp[i][j];
+        }
+    }
+
+    // Initialize Hx to zero
+    auto Hx = std::make_shared<Matrix>("Hx", n_oa, n_av);
+    Hx->zero();
+    double** Hxp = Hx->pointer();
+
+    // Sum over microstates with weights C_L (including symmetry factor)
+    for (int L = 0; L < n_micro; ++L) {
+        // Get weight including symmetry factor for degenerate microstates
+        double fact = active_space_->get_symmetry_factor(L);
+        double C_L = fact * C_L_[L];
+        if (std::abs(C_L) < 1e-14) continue;
+
+        // Build rotated generalized Fock for microstate L (occupation-weighted)
+        SharedMatrix F_k = soscf_build_rotated_fock_micro(U, L);
+        double** Fkp = F_k->pointer();
+
+        // Extract Hx_L[i][a] = 2 * (F_k[i][a] - F_k[a][i])
+        // This gives the gradient of the rotated energy with respect to rotation parameters
+        for (int i = 0; i < n_oa; ++i) {
+            for (int j = 0; j < n_av; ++j) {
+                int mo_j = Ncore_ + j;
+                double Hx_L_ij = 2.0 * (Fkp[i][mo_j] - Fkp[mo_j][i]);
+                Hxp[i][j] += C_L * Hx_L_ij;
+            }
+        }
+    }
+
+    timer_off("REKS SOSCF: Hx");
+    return Hx;
+}
+
+SharedMatrix REKS::soscf_cg_solve(SharedMatrix g, SharedMatrix precon,
+                                   double conv, int max_iter, int print) const {
+    // Conjugate Gradient solver for SOSCF: H*x = -g
+    //
+    // Uses preconditioned CG with diagonal Hessian as preconditioner.
+    // Adapted from SOMCSCF::solve() (soscf.cc:676-769)
+    //
+    // Algorithm:
+    //   x_0 = -g / H_diag  (initial guess)
+    //   r_0 = -g - H*x_0   (residual)
+    //   z_0 = r_0 / H_diag (preconditioned residual)
+    //   p_0 = z_0          (search direction)
+    //   for k = 0, 1, 2, ...:
+    //     alpha_k = (r_k, z_k) / (p_k, H*p_k)
+    //     x_{k+1} = x_k + alpha_k * p_k
+    //     r_{k+1} = r_k - alpha_k * H*p_k
+    //     check convergence: ||r_{k+1}|| < tol
+    //     z_{k+1} = r_{k+1} / H_diag
+    //     beta_k = (r_{k+1}, z_{k+1}) / (r_k, z_k)
+    //     p_{k+1} = z_{k+1} + beta_k * p_k
+
+    timer_on("REKS SOSCF: CG solve");
+
+    if (print > 0) {
+        outfile->Printf("\n    ==> REKS SOSCF CG Iterations <==\n");
+        outfile->Printf("    Max iterations = %d, Convergence = %.3E\n", max_iter, conv);
+        outfile->Printf("    %-4s   %11s\n", "Iter", "Residual RMS");
+        outfile->Printf("    -------------------------\n");
+    }
+
+    // Initial guess: x = -g / H_diag
+    auto x = g->clone();
+    x->set_name("CG solution x");
+    double** xp = x->pointer();
+    double** pp_precon = precon->pointer();
+    int nrows = x->rowspi()[0];
+    int ncols = x->colspi()[0];
+
+    for (int i = 0; i < nrows; ++i) {
+        for (int j = 0; j < ncols; ++j) {
+            xp[i][j] = -xp[i][j] / pp_precon[i][j];
+        }
+    }
+
+    // Residual: r = -g - H*x
+    auto Hx = soscf_compute_Hx(x);
+    auto r = g->clone();
+    r->set_name("CG residual r");
+    r->scale(-1.0);  // r = -g
+    r->subtract(Hx);  // r = -g - H*x
+
+    double rconv = r->rms();
+    if (print > 0) {
+        outfile->Printf("    %-4d   %11.3E\n", 0, rconv);
+    }
+
+    // Check initial convergence
+    if (rconv < conv) {
+        if (print > 0) {
+            outfile->Printf("    -------------------------\n");
+            outfile->Printf("    Converged at initial guess\n\n");
+        }
+        timer_off("REKS SOSCF: CG solve");
+        return x;
+    }
+
+    // Preconditioned residual: z = r / H_diag
+    auto z = r->clone();
+    z->set_name("CG preconditioned residual z");
+    double** zp = z->pointer();
+    double** rp = r->pointer();
+    for (int i = 0; i < nrows; ++i) {
+        for (int j = 0; j < ncols; ++j) {
+            zp[i][j] = rp[i][j] / pp_precon[i][j];
+        }
+    }
+
+    // Search direction: p = z
+    auto p = z->clone();
+    p->set_name("CG search direction p");
+
+    // Track best solution (CG may not be monotonic)
+    auto best = x->clone();
+    double best_conv = rconv;
+
+    // CG iterations
+    for (int iter = 0; iter < max_iter; ++iter) {
+        // Hessian-vector product: Hp = H*p
+        auto Hp = soscf_compute_Hx(p);
+
+        // CG coefficients
+        double rz_old = r->vector_dot(z);
+        double pHp = p->vector_dot(Hp);
+
+        // Prevent division by zero or negative curvature
+        if (std::abs(pHp) < 1e-14) {
+            if (print > 0) {
+                outfile->Printf("    Warning: pHp ~ 0, stopping CG\n");
+            }
+            break;
+        }
+
+        double alpha = rz_old / pHp;
+
+        // Update solution: x = x + alpha * p
+        x->axpy(alpha, p);
+
+        // Update residual: r = r - alpha * Hp
+        r->axpy(-alpha, Hp);
+
+        // Check convergence
+        rconv = r->rms();
+        if (print > 0) {
+            outfile->Printf("    %-4d   %11.3E\n", iter + 1, rconv);
+        }
+
+        // Track best solution
+        if (rconv < best_conv) {
+            best_conv = rconv;
+            best->copy(x);
+        }
+
+        if (rconv < conv) {
+            break;
+        }
+
+        // Update preconditioned residual: z = r / H_diag
+        for (int i = 0; i < nrows; ++i) {
+            for (int j = 0; j < ncols; ++j) {
+                zp[i][j] = rp[i][j] / pp_precon[i][j];
+            }
+        }
+
+        // Update search direction
+        double rz_new = r->vector_dot(z);
+        double beta = rz_new / rz_old;
+
+        // p = z + beta * p
+        p->scale(beta);
+        p->add(z);
+    }
+
+    if (print > 0) {
+        outfile->Printf("    -------------------------\n");
+        outfile->Printf("    Best residual RMS = %.3E\n\n", best_conv);
+    }
+
+    timer_off("REKS SOSCF: CG solve");
+    return best;
+}
+
+SharedMatrix REKS::build_generalized_fock() const {
+    // Build ASYMMETRIC generalized Fock matrix for orbital gradient
+    //
+    // For MCSCF/REKS, the generalized Fock matrix is defined as:
+    //   F_gen[p][q] = sum_L C_L * (n_alpha_L[p] * Fa_L[p][q] + n_beta_L[p] * Fb_L[p][q])
+    //
+    // where n_alpha_L[p] and n_beta_L[p] are the INTEGER occupations (0 or 1)
+    // of orbital p in microstate L.
+    //
+    // This is DIFFERENT from F_reks_ which uses complex weights like
+    // 0.5 * Cl * n_alpha / f_eff for building the coupling Fock for diagonalization.
+    //
+    // The asymmetry comes from different occupation patterns in each row:
+    // - Core orbital i: always doubly occupied -> n_alpha = n_beta = 1
+    // - Active orbital a: depends on microstate L
+    // - Virtual orbital v: always empty -> n_alpha = n_beta = 0
+    //
+    // Example asymmetry for core-active block:
+    //   F_gen[i][a] = sum_L C_L * (1*Fa_L[i][a] + 1*Fb_L[i][a])        // core row: weights (1,1)
+    //   F_gen[a][i] = sum_L C_L * (n_a_L*Fa_L[a][i] + n_b_L*Fb_L[a][i]) // active row: weights vary
+    //
+    // The orbital gradient is then: G[i][a] = 2 * (F_gen[i][a] - F_gen[a][i])
+    //
+    // Reference: Q-Chem manual Sec. 7.9.5, Helgaker et al. "Molecular Electronic-Structure Theory"
+
+    timer_on("REKS: build_generalized_fock");
+
+    int nmo = nsopi_[0];
+    int n_active = active_space_->n_orbitals();
+    int n_micro = n_microstates();
+
+    auto F_gen = std::make_shared<Matrix>("Generalized Fock", nmo, nmo);
+    F_gen->zero();
+    double** Fgp = F_gen->pointer(0);
+
+    // Loop over microstates with their SA weights
+    for (int L = 0; L < n_micro; ++L) {
+        // Get weight including symmetry factor for degenerate microstates
+        double fact = active_space_->get_symmetry_factor(L);
+        double C_L = fact * C_L_[L];
+
+        if (std::abs(C_L) < 1e-14) continue;
+
+        // Get MO-basis Fock matrices for this microstate (already computed in form_F)
+        double** Fa = F_alpha_MO_[L]->pointer(0);
+        double** Fb = F_beta_MO_[L]->pointer(0);
+
+        // ====================================
+        // Core rows (i = 0 to Ncore-1)
+        // n_alpha = n_beta = 1 for all L
+        // ====================================
+        for (int i = 0; i < Ncore_; ++i) {
+            for (int q = 0; q < nmo; ++q) {
+                // weight: (1 * Fa + 1 * Fb)
+                Fgp[i][q] += C_L * (Fa[i][q] + Fb[i][q]);
+            }
+        }
+
+        // ====================================
+        // Active rows (a = Ncore to Ncore + n_active - 1)
+        // Occupations depend on microstate L
+        // ====================================
+        for (int a_idx = 0; a_idx < n_active; ++a_idx) {
+            int a = active_mo_indices_[a_idx];  // MO index of active orbital
+            int n_alpha = active_space_->alpha_occ(L, a_idx);  // 0 or 1
+            int n_beta = active_space_->beta_occ(L, a_idx);    // 0 or 1
+
+            for (int q = 0; q < nmo; ++q) {
+                // weight: (n_alpha * Fa + n_beta * Fb)
+                Fgp[a][q] += C_L * (n_alpha * Fa[a][q] + n_beta * Fb[a][q]);
+            }
+        }
+
+        // ====================================
+        // Virtual rows (v > last active orbital)
+        // n_alpha = n_beta = 0 for all L, so NO contribution
+        // ====================================
+        // (nothing to add - virtual row contributions are zero)
+    }
+
+    if (reks_debug_ >= 2) {
+        // Print asymmetry check
+        outfile->Printf("\n  === Generalized Fock Matrix Asymmetry ===\n");
+
+        // Check core-active asymmetry
+        double max_asym_ca = 0.0;
+        for (int i = 0; i < Ncore_; ++i) {
+            for (int a_idx = 0; a_idx < n_active; ++a_idx) {
+                int a = active_mo_indices_[a_idx];
+                double asym = std::abs(Fgp[i][a] - Fgp[a][i]);
+                if (asym > max_asym_ca) max_asym_ca = asym;
+            }
+        }
+        outfile->Printf("  Max core-active asymmetry: %.6e\n", max_asym_ca);
+
+        // Check active-active asymmetry
+        double max_asym_aa = 0.0;
+        for (int i = 0; i < n_active; ++i) {
+            for (int j = i + 1; j < n_active; ++j) {
+                int ai = active_mo_indices_[i];
+                int aj = active_mo_indices_[j];
+                double asym = std::abs(Fgp[ai][aj] - Fgp[aj][ai]);
+                if (asym > max_asym_aa) max_asym_aa = asym;
+            }
+        }
+        outfile->Printf("  Max active-active asymmetry: %.6e\n", max_asym_aa);
+
+        // Check active-virtual asymmetry
+        int last_active = active_mo_indices_.back();
+        double max_asym_av = 0.0;
+        for (int a_idx = 0; a_idx < n_active; ++a_idx) {
+            int a = active_mo_indices_[a_idx];
+            for (int v = last_active + 1; v < nmo; ++v) {
+                double asym = std::abs(Fgp[a][v] - Fgp[v][a]);
+                if (asym > max_asym_av) max_asym_av = asym;
+            }
+        }
+        outfile->Printf("  Max active-virtual asymmetry: %.6e\n", max_asym_av);
+    }
+
+    timer_off("REKS: build_generalized_fock");
+    return F_gen;
 }
 
 void REKS::reks_common_init() {
@@ -151,14 +866,10 @@ void REKS::reks_common_init() {
     // Use existing DEBUG option for REKS debug output
     reks_debug_ = options_.get_int("DEBUG");
 
-    // SOSCF is not compatible with REKS - disable and warn if enabled
-    // The soscf_update() override provides an additional safety net by throwing
-    // an exception if SOSCF is somehow called despite being disabled here.
-    if (options_.get_bool("SOSCF")) {
-        outfile->Printf("\n  WARNING: SOSCF is not compatible with REKS reference.\n");
-        outfile->Printf("           SOSCF has been disabled. Use DIIS instead.\n\n");
-        options_.set_bool("SCF", "SOSCF", false);
-    }
+    // SOSCF is now supported for REKS with MCSCF-style diagonal orbital Hessian.
+    // The implementation uses preconditioned steepest descent with orbital gradient
+    // from F_reks_MO_ and diagonal Hessian from orbital energies.
+    // When SOSCF is enabled, it complements DIIS for faster convergence.
 
     // Get localization type for active space orbitals
     localization_type_ = options_.get_str("REKS_LOCALIZATION");
@@ -1046,6 +1757,54 @@ void REKS::rex_solver_22() {
 
     double w_PPS = active_space_->w_PPS();
     double w_OSS = active_space_->w_OSS();
+
+    // =========================================================================
+    // Symmetry Detection: For symmetric molecules (E[0] ≈ E[1]), n_r=1 is correct
+    // =========================================================================
+    // When E[0] = E[1], the E_SA energy is flat with respect to n_r, making
+    // gradient and Hessian both ~0. Newton-Raphson fails in this case.
+    // The physically correct solution for symmetric biradical is n_r = 1.0.
+    //
+    // Threshold: |E[0] - E[1]| < 1e-3 Ha indicates symmetric situation
+    // Use 1 mHa threshold to account for numerical noise from BOYS localization
+    const double symmetry_threshold = 1.0e-3;
+    double E_asymmetry = std::abs(E_micro_[0] - E_micro_[1]);
+
+    if (E_asymmetry < symmetry_threshold) {
+        // Symmetric case: E[0] ≈ E[1], set n_r = 1.0 directly
+        double n_r_symmetric = 1.0;
+
+        if (reks_debug_ >= 1) {
+            outfile->Printf("\n  === RexSolver(2,2): Symmetry Detected ===\n");
+            outfile->Printf("  |E[0] - E[1]| = %.2e < %.2e (threshold)\n",
+                           E_asymmetry, symmetry_threshold);
+            outfile->Printf("  Setting n_r = 1.0 (symmetric biradical solution)\n");
+        }
+
+        // Apply FON change limiting even for symmetric solution
+        double delta_from_prev = n_r_symmetric - prev_n_r_;
+        if (std::abs(delta_from_prev) > fon_max_delta_) {
+            n_r_symmetric = prev_n_r_ + std::copysign(fon_max_delta_, delta_from_prev);
+            n_r_symmetric = std::clamp(n_r_symmetric, 0.0, 2.0);
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  FON change limited: 1.0 -> %.6f\n", n_r_symmetric);
+            }
+        }
+
+        active_space_->set_pair_fon(0, n_r_symmetric);
+        compute_weighting_factors();
+        prev_n_r_ = n_r_symmetric;
+
+        if (reks_debug_ >= 1) {
+            double E_SA = E_micro_[0] * w_PPS * n_r_symmetric / 2.0
+                        + E_micro_[1] * w_PPS * (2.0 - n_r_symmetric) / 2.0
+                        + 2.0 * E_micro_[2] * (w_OSS - 0.5 * w_PPS)
+                        + 2.0 * E_micro_[3] * (0.5 * w_PPS - 0.5 * w_OSS);
+            outfile->Printf("  Final: n_r = %12.8f, n_s = %12.8f, E_SA = %20.12f\n",
+                           n_r_symmetric, 2.0 - n_r_symmetric, E_SA);
+        }
+        return;
+    }
 
     // Lambda to compute E_SA at given n_r
     auto compute_E_SA = [&](double nr) -> double {
