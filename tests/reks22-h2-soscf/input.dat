@@ -1,0 +1,40 @@
+#! REKS(2,2)/B3LYP/cc-pVDZ H2 at stretched geometry with SOSCF
+#! Tests that SOSCF works correctly with REKS (no segfault from potential_)
+
+molecule h2 {
+0 1
+H  0.0  0.0  0.0
+H  0.0  0.0  2.0
+symmetry c1
+}
+
+set {
+    reference       reks
+    basis           cc-pvdz
+    scf_type        pk
+    reks_pairs      1
+    fon_solver      2
+    soscf           true
+    e_convergence   10
+    d_convergence   8
+}
+
+E_sa, wfn = energy('b3lyp', return_wfn=True)
+
+# Reference values (B3LYP/cc-pVDZ, R=2.0 bohr, SOSCF=true)
+E_sa_ref      = -0.9237933371
+E_SI_S0_ref   = -1.0199446458
+E_SI_S1_ref   = -0.8276420283
+n_a_ref       =  1.6552884564
+n_d_ref       =  0.3447115436
+
+# Test SA-REKS total energy
+compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2)/B3LYP energy with SOSCF")  #TEST
+
+# Test FON values (stretched = multiconfigurational)
+compare_values(n_a_ref, wfn.get_n_a(), 6, "FON n_a with SOSCF")  #TEST
+compare_values(n_d_ref, wfn.get_n_d(), 6, "FON n_d with SOSCF")  #TEST
+
+# Test SI-SA-REKS state energies
+compare_values(E_SI_S0_ref, wfn.get_SI_energy(0, 2), 8, "SI-SA-REKS S0 with SOSCF")  #TEST
+compare_values(E_SI_S1_ref, wfn.get_SI_energy(1, 2), 8, "SI-SA-REKS S1 with SOSCF")  #TEST
