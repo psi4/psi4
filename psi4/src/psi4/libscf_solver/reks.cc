@@ -405,12 +405,10 @@ void REKS::reks_common_init() {
     // IMPORTANT: RHF constructor calls setup_potential() which creates RV (closed-shell potential).
     // Since virtual calls from base constructors resolve to base class, we need to explicitly
     // call REKS::setup_potential() here to create UV (open-shell) potential for spin-polarized XC.
-    // First, destroy the RV potential created by RHF.
-    if (potential_) {
-        potential_->finalize();
-        potential_ = nullptr;
-    }
-    // Now create UV potential for spin-polarized REKS
+    //
+    // We keep the RV potential (potential_) created by RHF - it's needed for SOSCF.
+    // SOSCF calls twoel_Hx_full() -> potential_->compute_Vx_full() for XC response.
+    // REKS creates UV (uv_potential_) for spin-polarized microstate XC in setup_potential().
     setup_potential();
 }
 
@@ -3975,10 +3973,18 @@ void REKS::form_G() {
     // 1. Build microstate Fock matrices (single JK batch for D00, D10, D01, D11, Da_)
     build_microstate_focks();
 
-    // 2. Compute microstate energies E_L
+    // 2. Sync RV potential density for SOSCF (if DFT and SOSCF might be used)
+    //    SOSCF calls twoel_Hx_full() -> potential_->compute_Vx_full() which needs
+    //    the current density to compute XC response. This is a cheap operation -
+    //    just stores a reference to the density matrix.
+    if (potential_) {
+        potential_->set_D({Da_});
+    }
+
+    // 3. Compute microstate energies E_L
     compute_microstate_energies();
 
-    // 3. Optimize FON using Newton-Raphson (RexSolver)
+    // 4. Optimize FON using Newton-Raphson (RexSolver)
     rex_solver();
 
     // G_ is set inside build_microstate_focks() from Da_ JK results

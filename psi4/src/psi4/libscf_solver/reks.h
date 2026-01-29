@@ -540,6 +540,10 @@ class REKS : public RHF {
     /// Create C1 symmetry deep copy
     std::shared_ptr<REKS> c1_deep_copy(std::shared_ptr<BasisSet> basis);
 
+    /// Return UV potential for Python finalize (quadrature_values)
+    /// REKS uses UV for spin-polarized XC; RV (potential_) is kept for SOSCF only.
+    std::shared_ptr<VBase> V_potential() const override { return uv_potential_; }
+
     // ========================================================================
     // Accessors for Testing & Analysis
     // ========================================================================
