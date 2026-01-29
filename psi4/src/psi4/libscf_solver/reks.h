@@ -486,61 +486,6 @@ class REKS : public RHF {
     void form_C(double shift = 0.0) override;
     double compute_E() override;
     void finalize() override;         ///< Clean up UV potential
-    int soscf_update(double soscf_conv, int soscf_min_iter, int soscf_max_iter, int soscf_print) override;
-
-    // ========================================================================
-    // SOSCF Helper Methods (MCSCF-style orbital optimization)
-    // ========================================================================
-
-    /// Extract orbital gradient from F_reks_MO_
-    /// Returns [n_oa x n_av] matrix where n_oa = Ncore + n_active, n_av = n_active + n_virtual
-    /// Unlike CASSCF, REKS does NOT zero active-active rotations
-    SharedMatrix soscf_extract_gradient() const;
-
-    /// Build diagonal preconditioner: H_diag[i][a] = 2*(eps[a] - eps[i])
-    /// Uses orbital energies from epsilon_a_
-    SharedMatrix soscf_build_preconditioner() const;
-
-    /// Build antisymmetric rotation matrix X from packed parameters x
-    /// Then compute exp(X) using Matrix::expm()
-    /// @param x Packed rotation parameters [n_oa x n_av]
-    /// @param order Expansion order for expm() (default 2)
-    /// @return Unitary rotation matrix U = exp(X) [nmo x nmo]
-    SharedMatrix soscf_form_rotation_matrix(SharedMatrix x, size_t order = 2) const;
-
-    /// Apply rotation to orbitals: C' = C * U
-    /// Also updates Cb_ (restricted: Cb_ = Ca_)
-    void soscf_apply_rotation(SharedMatrix x);
-
-    // ========================================================================
-    // SOSCF Full CG Solver (Stage 2 - Quadratic Convergence)
-    // ========================================================================
-
-    /// Compute Hessian-vector product: Hx = sum_L C_L * Hx_L
-    /// For each microstate L, builds rotated Fock from trial vector x
-    /// and extracts Hx_L[i][a] = 2*(Fk_L[i][a] - Fk_L[a][i])
-    /// @param x Trial rotation parameters [n_oa x n_av]
-    /// @return Hessian-vector product [n_oa x n_av]
-    SharedMatrix soscf_compute_Hx(SharedMatrix x) const;
-
-    /// Conjugate Gradient solver for SOSCF
-    /// Solves H*x = -g using preconditioned CG
-    /// Adapted from SOMCSCF::solve() (soscf.cc:676-769)
-    /// @param g Gradient matrix [n_oa x n_av]
-    /// @param precon Preconditioner (diagonal Hessian) [n_oa x n_av]
-    /// @param conv Convergence tolerance for residual RMS
-    /// @param max_iter Maximum CG iterations
-    /// @param print Print level (0=silent, 1=summary, 2=iterations)
-    /// @return Optimized rotation parameters x
-    SharedMatrix soscf_cg_solve(SharedMatrix g, SharedMatrix precon,
-                                 double conv, int max_iter, int print) const;
-
-    /// Build rotated Fock matrix for a single microstate
-    /// Used by soscf_compute_Hx for Hessian-vector product
-    /// @param U Rotation matrix [nmo x nmo]
-    /// @param L Microstate index
-    /// @return Rotated Fock matrix in MO basis [nmo x nmo]
-    SharedMatrix soscf_build_rotated_fock_micro(SharedMatrix U, int L) const;
 
     /// Build ASYMMETRIC generalized Fock matrix for orbital gradient
     ///
