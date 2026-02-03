@@ -1466,6 +1466,86 @@ void REKS::initialize_fon_from_hamiltonian_44() {
     outfile->Printf("    Initial FON: n_a=%.6f n_b=%.6f\n", n_a, n_b);
 }
 
+std::tuple<double, double, double> REKS::optimize_fon_44_newton(double start_na, double start_nb) {
+    // =========================================================================
+    // Simple 2D Newton-Raphson optimization from a single starting point
+    // =========================================================================
+    //
+    // Used by multi-start FON solver for REKS(4,4).
+    // Stateless: no oscillation detection, no complex line search.
+    // Each call is independent - finds local minimum from the given start point.
+    //
+    // Returns: (optimized_na, optimized_nb, E_PPS)
+
+    const int max_iter = reks::constants::FON_MAX_ITER;
+    const double tol = reks::constants::FON_TOL;
+    const double max_step = reks::constants::FON_MAX_STEP;
+
+    double n_a = start_na;
+    double n_b = start_nb;
+
+    for (int iter = 0; iter < max_iter; ++iter) {
+        // Set current FON for energy/gradient computation
+        active_space_->set_pair_fon(0, n_a);
+        active_space_->set_pair_fon(1, n_b);
+
+        // Gradient [dE_PPS/dn_a, dE_PPS/dn_b]
+        std::vector<double> grad = active_space_->compute_gradient_PPS(E_micro_);
+
+        // Boundary-aware gradient (at boundary, zero outward components)
+        double eff_grad_na = grad[0];
+        double eff_grad_nb = grad[1];
+        if (n_a >= 2.0 - 1e-10 && grad[0] < 0.0) eff_grad_na = 0.0;
+        if (n_b >= 2.0 - 1e-10 && grad[1] < 0.0) eff_grad_nb = 0.0;
+        if (n_a <= 1e-10 && grad[0] > 0.0) eff_grad_na = 0.0;
+        if (n_b <= 1e-10 && grad[1] > 0.0) eff_grad_nb = 0.0;
+
+        // Convergence check
+        double eff_grad_norm = std::sqrt(eff_grad_na * eff_grad_na + eff_grad_nb * eff_grad_nb);
+        if (eff_grad_norm < tol * 10.0) break;
+
+        // Hessian 2x2
+        std::vector<double> hess = active_space_->compute_hessian_PPS(E_micro_);
+        double H_aa = hess[0], H_ab = hess[1], H_bb = hess[3];
+        double det = H_aa * H_bb - H_ab * H_ab;
+
+        double delta_na, delta_nb;
+
+        if (std::abs(det) > 1e-10 && det > 0) {
+            // Regular 2D Newton step: delta = -H^{-1} * grad
+            delta_na = -(H_bb * grad[0] - H_ab * grad[1]) / det;
+            delta_nb = -(H_aa * grad[1] - H_ab * grad[0]) / det;
+        } else {
+            // Singular/indefinite Hessian: gradient descent fallback
+            double grad_norm = std::sqrt(grad[0] * grad[0] + grad[1] * grad[1]);
+            if (grad_norm > 1e-10) {
+                delta_na = -grad[0] / grad_norm * max_step;
+                delta_nb = -grad[1] / grad_norm * max_step;
+            } else {
+                break;  // Zero gradient, done
+            }
+        }
+
+        // Step limiting
+        double step_norm = std::sqrt(delta_na * delta_na + delta_nb * delta_nb);
+        if (step_norm > max_step) {
+            delta_na *= max_step / step_norm;
+            delta_nb *= max_step / step_norm;
+        }
+
+        // Update with bounds [0, 2]
+        n_a = std::clamp(n_a + delta_na, 0.0, 2.0);
+        n_b = std::clamp(n_b + delta_nb, 0.0, 2.0);
+    }
+
+    // Compute final energy
+    active_space_->set_pair_fon(0, n_a);
+    active_space_->set_pair_fon(1, n_b);
+    double E_PPS = active_space_->compute_energy_PPS(E_micro_);
+
+    return {n_a, n_b, E_PPS};
+}
+
 void REKS::rex_solver_44() {
     // REKS(4,4) FON optimization: two variables (n_a, n_b)
     //
@@ -1524,37 +1604,7 @@ void REKS::rex_solver_44() {
         fon_initialized_44_ = true;
     }
 
-    // =========================================================================
-    // "Shake it up" - Prevent FON locking at degenerate point n=1.0
-    // =========================================================================
-    // At n_a = n_d = 1.0 (or n_b = n_c = 1.0), the gradient vanishes and
-    // the optimizer gets stuck. This is from Filatov's original GAMESS code.
-    if (reks_shake_threshold_ > 0.0) {
-        const double shake_target = 0.5;  // Reset FON to this value
-        bool shaken = false;
-
-        if (std::abs(n_a - 1.0) < reks_shake_threshold_) {
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  Shake it up: n_a was %.8f (near 1.0), resetting to %.4f\n",
-                               n_a, shake_target);
-            }
-            n_a = shake_target;
-            active_space_->set_pair_fon(0, n_a);
-            shaken = true;
-        }
-        if (std::abs(n_b - 1.0) < reks_shake_threshold_) {
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  Shake it up: n_b was %.8f (near 1.0), resetting to %.4f\n",
-                               n_b, shake_target);
-            }
-            n_b = shake_target;
-            active_space_->set_pair_fon(1, n_b);
-            shaken = true;
-        }
-        if (shaken) {
-            compute_weighting_factors();
-        }
-    }
+    // NOTE: "Shake-it-up" hack removed - multi-start covers the (0.5, 0.5) starting point
 
     // =========================================================================
     // Coupling check (optional) - Fix FON if coupling is negligible
@@ -1609,19 +1659,108 @@ void REKS::rex_solver_44() {
         return;
     }
 
-    const int max_iter = reks::constants::FON_MAX_ITER;
-    const double tol = reks::constants::FON_TOL;
-    const double osc_threshold = reks::constants::OSCILLATION_THRESHOLD;  // 0.02
+    // =========================================================================
+    // Symmetry Detection: For symmetric molecules, set FON = 1.0 directly
+    // =========================================================================
+    // When E_PPS is flat w.r.t. FON, gradient and Hessian are ~0.
+    // Newton-Raphson fails. Detect symmetry and set correct solution.
+    //
+    // Gradient at symmetric point (n_a = n_b = 1.0):
+    //   dE_PPS/dn_a = (1/4)*((E[0] + E[1]) - (E[2] + E[3]))
+    //   dE_PPS/dn_b = (1/4)*((E[0] + E[2]) - (E[1] + E[3]))
+    //
+    // Symmetry conditions (gradient = 0):
+    //   Pair (a,d): (E[0] + E[1]) ≈ (E[2] + E[3])
+    //   Pair (b,c): (E[0] + E[2]) ≈ (E[1] + E[3])
 
-    // Track if saddle escape was used (to bypass fon_max_delta limiting)
-    bool used_saddle_escape_a = false;
-    bool used_saddle_escape_b = false;
+    const double symmetry_threshold = 1.0e-3;  // 1 mHa, same as REKS(2,2)
+
+    double E_ad_asymmetry = std::abs((E_micro_[0] + E_micro_[1]) - (E_micro_[2] + E_micro_[3]));
+    double E_bc_asymmetry = std::abs((E_micro_[0] + E_micro_[2]) - (E_micro_[1] + E_micro_[3]));
+
+    bool symmetric_ad = (E_ad_asymmetry < symmetry_threshold);
+    bool symmetric_bc = (E_bc_asymmetry < symmetry_threshold);
+
+    if (symmetric_ad || symmetric_bc) {
+        if (reks_debug_ >= 1) {
+            outfile->Printf("\n  === RexSolver(4,4): Symmetry Detected ===\n");
+            outfile->Printf("  E_ad_asymmetry = %.2e (threshold %.2e) -> %s\n",
+                           E_ad_asymmetry, symmetry_threshold,
+                           symmetric_ad ? "SYMMETRIC" : "asymmetric");
+            outfile->Printf("  E_bc_asymmetry = %.2e (threshold %.2e) -> %s\n",
+                           E_bc_asymmetry, symmetry_threshold,
+                           symmetric_bc ? "SYMMETRIC" : "asymmetric");
+        }
+
+        double n_a_target = symmetric_ad ? 1.0 : n_a;
+        double n_b_target = symmetric_bc ? 1.0 : n_b;
+
+        // Apply FON change limiting (same as REKS(2,2))
+        if (symmetric_ad) {
+            double delta = n_a_target - prev_n_a_;
+            if (std::abs(delta) > fon_max_delta_) {
+                n_a_target = prev_n_a_ + std::copysign(fon_max_delta_, delta);
+                n_a_target = std::clamp(n_a_target, 0.0, 2.0);
+            }
+            active_space_->set_pair_fon(0, n_a_target);
+            prev_n_a_ = n_a_target;
+            n_a = n_a_target;
+        }
+
+        if (symmetric_bc) {
+            double delta = n_b_target - prev_n_b_;
+            if (std::abs(delta) > fon_max_delta_) {
+                n_b_target = prev_n_b_ + std::copysign(fon_max_delta_, delta);
+                n_b_target = std::clamp(n_b_target, 0.0, 2.0);
+            }
+            active_space_->set_pair_fon(1, n_b_target);
+            prev_n_b_ = n_b_target;
+            n_b = n_b_target;
+        }
+
+        compute_weighting_factors();
+
+        if (reks_debug_ >= 1) {
+            double E_PPS = active_space_->compute_energy_PPS(E_micro_);
+            outfile->Printf("  Final: n_a=%.6f n_b=%.6f E_PPS=%.10f\n",
+                           active_space_->pair(0).fon_p,
+                           active_space_->pair(1).fon_p, E_PPS);
+        }
+
+        // If BOTH pairs are symmetric, skip multi-start entirely
+        if (symmetric_ad && symmetric_bc) {
+            return;
+        }
+        // Otherwise continue with multi-start optimization for the asymmetric pair(s)
+    }
+
+    // =========================================================================
+    // Multi-Start FON Optimization (analogous to REKS(2,2))
+    // =========================================================================
+    // Fixed grid of starting points covering FON space [0,2]x[0,2]
+    // Analogous to REKS(2,2) start_points = {n_current, 0.5, 1.0, 1.5}
+    //
+    // Key insight: Each starting point finds a local minimum via simple Newton-Raphson.
+    // We select the solution with minimum E_PPS (ground state PPS energy).
+    // This is clean, robust, and matches the proven REKS(2,2) approach.
+
+    std::vector<std::pair<double, double>> start_points = {
+        {n_a, n_b},       // Current/continuation
+        {1.0, 1.0},       // Symmetric biradical (center)
+        {0.5, 0.5},       // Strong open-shell (lower-left)
+        {1.5, 1.5},       // Mild open-shell (upper-right)
+        {0.5, 1.5},       // Mixed: pair 1 strong, pair 2 mild
+        {1.5, 0.5},       // Mixed: pair 1 mild, pair 2 strong
+    };
+
+    double best_na = n_a;
+    double best_nb = n_b;
+    double best_E_PPS = active_space_->compute_energy_PPS(E_micro_);
 
     if (reks_debug_ >= 1) {
-        outfile->Printf("\n  === RexSolver(4,4): FON Optimization ===\n");
-        outfile->Printf("  Initial FONs: n_a=%.6f, n_b=%.6f\n", n_a, n_b);
-        outfile->Printf("  prev_n_a=%.6f, prev_n_b=%.6f, fon_max_delta=%.4f\n",
-                       prev_n_a_, prev_n_b_, fon_max_delta_);
+        outfile->Printf("\n  === Multi-Start FON Optimization ===\n");
+        outfile->Printf("  %zu starting points, current E_PPS=%.10f\n",
+                       start_points.size(), best_E_PPS);
         outfile->Printf("  E_micro: ");
         for (int L = 0; L < 12 && L < static_cast<int>(E_micro_.size()); ++L) {
             outfile->Printf("[%d]=%.8f ", L, E_micro_[L]);
@@ -1629,427 +1768,32 @@ void REKS::rex_solver_44() {
         outfile->Printf("\n");
     }
 
-    // =========================================================================
-    // Coupling Elements: Physical Compass for FON Direction
-    // =========================================================================
-    // Coupling from singlet-triplet splitting:
-    //   dad = E[4] - E[5] for (a,d) pair
-    //   dbc = E[6] - E[7] for (b,c) pair
-    //
-    // Physical meaning:
-    //   dad < 0: exchange stabilization (singlet lower than triplet) in (a,d)
-    //   |dad| large: strong correlation -> n_a should tend towards 1.0
-    //   |dad| small: weak correlation -> n_a can be near 2.0 (closed-shell)
-    //
-    double coupling_dad = 0.0;
-    double coupling_dbc = 0.0;
-    if (E_micro_.size() >= 8) {
-        coupling_dad = E_micro_[4] - E_micro_[5];
-        coupling_dbc = E_micro_[6] - E_micro_[7];
+    for (size_t i = 0; i < start_points.size(); ++i) {
+        auto [s_na, s_nb] = start_points[i];
+        auto [opt_na, opt_nb, E_PPS] = optimize_fon_44_newton(s_na, s_nb);
+
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [%zu] (%.2f,%.2f) -> (%.4f,%.4f) E=%.10f%s\n",
+                           i, s_na, s_nb, opt_na, opt_nb, E_PPS,
+                           (E_PPS < best_E_PPS - 1e-12) ? " *BEST*" : "");
+        }
+
+        if (E_PPS < best_E_PPS - 1e-12) {  // Small tolerance to avoid noise
+            best_E_PPS = E_PPS;
+            best_na = opt_na;
+            best_nb = opt_nb;
+        }
     }
 
-    // Threshold for "weak coupling" - below this, closed-shell (n=2) may be valid
-    const double coupling_threshold = 1.0e-3;  // Hartree, ~0.6 kcal/mol
-
-    // Determine preferred direction for each FON based on coupling strength
-    // prefer_diradical = true means prefer n -> 1.0 (equal mixture)
-    // prefer_diradical = false means n -> 2.0 (closed-shell) may be acceptable
-    bool prefer_diradical_a = (std::abs(coupling_dad) > coupling_threshold);
-    bool prefer_diradical_b = (std::abs(coupling_dbc) > coupling_threshold);
+    // Apply best solution
+    n_a = best_na;
+    n_b = best_nb;
+    active_space_->set_pair_fon(0, n_a);
+    active_space_->set_pair_fon(1, n_b);
+    compute_weighting_factors();
 
     if (reks_debug_ >= 1) {
-        outfile->Printf("  Coupling elements: dad=%.6f dbc=%.6f (threshold=%.1e)\n",
-                       coupling_dad, coupling_dbc, coupling_threshold);
-        outfile->Printf("  Preferred direction: n_a->%s, n_b->%s\n",
-                       prefer_diradical_a ? "1.0 (diradical)" : "2.0 (closed-shell allowed)",
-                       prefer_diradical_b ? "1.0 (diradical)" : "2.0 (closed-shell allowed)");
-    }
-
-    // Lambda to compute E_SA at current FON values
-    auto compute_E_SA = [&]() -> double {
-        std::vector<double> C_L;
-        active_space_->compute_weights(C_L);
-        double E_SA = 0.0;
-        int n_micro = active_space_->n_microstates();
-        for (int L = 0; L < n_micro; ++L) {
-            double fact = active_space_->get_symmetry_factor(L);
-            E_SA += fact * C_L[L] * E_micro_[L];
-        }
-        return E_SA;
-    };
-
-    // Lambda to compute E_PPS (PPS diagonal energy) - the TRUE target function for FON optimization
-    // Use PSI4's existing method which computes E_PPS from weight-based formula
-    auto compute_E_PPS = [&]() -> double {
-        return active_space_->compute_energy_PPS(E_micro_);
-    };
-
-    // Oscillation detection: track last FON values
-    double prev_n_a = n_a, prev_n_b = n_b;
-    double prev2_n_a = -1.0, prev2_n_b = -1.0;
-    int oscillation_count = 0;
-
-    // Maximum step size for FON optimization
-    const double max_step = reks::constants::FON_MAX_STEP;
-
-    for (int iter = 0; iter < max_iter; ++iter) {
-        // Compute gradient [dE_PPS/dn_a, dE_PPS/dn_b] - use PPS gradient for consistency
-        // with E_PPS line search (this is what c-code does - optimize GVB-PP energy)
-        std::vector<double> grad = active_space_->compute_gradient_PPS(E_micro_);
-
-        // --- Boundary-aware convergence check ---
-        // At a boundary, if the gradient points outward, we're at the constrained optimum.
-        // Effective gradient considers only interior-pointing components.
-        double eff_grad_na = grad[0];
-        double eff_grad_nb = grad[1];
-
-        // If at upper bound (n=2) and gradient wants to increase (negative gradient), set to 0
-        if (n_a >= 2.0 - 1e-10 && grad[0] < 0.0) eff_grad_na = 0.0;
-        if (n_b >= 2.0 - 1e-10 && grad[1] < 0.0) eff_grad_nb = 0.0;
-        // If at lower bound (n=0) and gradient wants to decrease (positive gradient), set to 0
-        if (n_a <= 1e-10 && grad[0] > 0.0) eff_grad_na = 0.0;
-        if (n_b <= 1e-10 && grad[1] > 0.0) eff_grad_nb = 0.0;
-
-        // Check convergence using effective gradient
-        double eff_grad_norm = std::sqrt(eff_grad_na*eff_grad_na + eff_grad_nb*eff_grad_nb);
-        if (eff_grad_norm < tol * 10.0) {
-            if (reks_debug_ >= 2) {
-                double E_PPS = compute_E_PPS();
-                outfile->Printf("    iter %2d: n_a=%.6f n_b=%.6f E_PPS=%.10f |eff_grad|=%.2e CONVERGED (boundary)\n",
-                               iter, n_a, n_b, E_PPS, eff_grad_norm);
-            }
-            break;
-        }
-
-        // Compute 2x2 Hessian [H_aa, H_ab; H_ba, H_bb] - use PPS Hessian for consistency
-        std::vector<double> hess = active_space_->compute_hessian_PPS(E_micro_);
-
-        double H_aa = hess[0];
-        double H_ab = hess[1];
-        double H_bb = hess[3];
-
-        // Compute determinant for 2x2 matrix inversion
-        double det = H_aa * H_bb - H_ab * H_ab;
-
-        double delta_na, delta_nb;
-
-        // Check if at boundary where Hessian becomes singular.
-        // At n_a=2 or n_a=0, x = n_a*n_d = 0, so df/dx = 0 and H_aa = 0.
-        // In this case, we should do 1D optimization in the other direction.
-        //
-        // However, we only "stay at boundary" if the gradient points INTO the boundary.
-        // If gradient points AWAY from boundary (wants to leave), we should allow that step.
-        bool at_upper_a = (n_a >= 2.0 - 1e-8);
-        bool at_lower_a = (n_a <= 1e-8);
-        bool at_upper_b = (n_b >= 2.0 - 1e-8);
-        bool at_lower_b = (n_b <= 1e-8);
-
-        // Check if constrained at boundary (can't move in that direction)
-        // At upper bound: constrained if gradient is negative (wants to increase)
-        // At lower bound: constrained if gradient is positive (wants to decrease)
-        bool constrained_a = (at_upper_a && grad[0] < 0.0) || (at_lower_a && grad[0] > 0.0);
-        bool constrained_b = (at_upper_b && grad[1] < 0.0) || (at_lower_b && grad[1] > 0.0);
-
-        // Check if Hessian is singular in a direction (happens at boundary with x=0)
-        bool singular_a = std::abs(H_aa) < reks::constants::HESSIAN_THRESHOLD;
-        bool singular_b = std::abs(H_bb) < reks::constants::HESSIAN_THRESHOLD;
-
-        if ((constrained_a || singular_a) && !singular_b && std::abs(H_bb) > reks::constants::HESSIAN_THRESHOLD) {
-            // n_a direction blocked or singular: do 1D Newton-Raphson in n_b direction only
-            delta_na = 0.0;
-            delta_nb = -grad[1] / H_bb;  // 1D Newton step
-
-            // =========================================================================
-            // SADDLE POINT ESCAPE: When n_a ~ 1.0 (where n_a = n_d) and H_aa is singular,
-            // we're at a saddle point. The gradient is zero by symmetry but we need to
-            // escape. Add a perturbation that the line search will validate.
-            // =========================================================================
-            const double saddle_threshold = 0.15;  // Detection threshold around n_a = 1.0
-            const double saddle_perturbation = 0.2;  // Perturbation size to escape
-            if (singular_a && !constrained_a && std::abs(n_a - 1.0) < saddle_threshold) {
-                // At saddle point: n_a ~ 1.0 with H_aa ~ 0
-                // Try moving n_a toward 2.0 first (bonding character)
-                // The line search with two-pass will find the correct direction
-                delta_na = saddle_perturbation;
-                used_saddle_escape_a = true;  // Mark for bypassing fon_max_delta
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("    [Saddle escape: n_a=%.4f near 1.0, H_aa=%.4e singular, adding delta_na=%.4f]\n",
-                                   n_a, H_aa, delta_na);
-                }
-            }
-
-            if (reks_debug_ >= 2) {
-                outfile->Printf("    [1D Newton in n_b: H_bb=%.4e, grad_b=%.4e, constrained_a=%d, singular_a=%d]\n",
-                               H_bb, grad[1], constrained_a, singular_a);
-            }
-        } else if ((constrained_b || singular_b) && !singular_a && std::abs(H_aa) > reks::constants::HESSIAN_THRESHOLD) {
-            // n_b direction blocked or singular: do 1D Newton-Raphson in n_a direction only
-            delta_na = -grad[0] / H_aa;  // 1D Newton step
-            delta_nb = 0.0;
-
-            // SADDLE POINT ESCAPE for n_b
-            const double saddle_threshold = 0.15;
-            const double saddle_perturbation = 0.2;
-            if (singular_b && !constrained_b && std::abs(n_b - 1.0) < saddle_threshold) {
-                delta_nb = saddle_perturbation;
-                used_saddle_escape_b = true;  // Mark for bypassing fon_max_delta
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("    [Saddle escape: n_b=%.4f near 1.0, H_bb=%.4e singular, adding delta_nb=%.4f]\n",
-                                   n_b, H_bb, delta_nb);
-                }
-            }
-
-            if (reks_debug_ >= 2) {
-                outfile->Printf("    [1D Newton in n_a: H_aa=%.4e, grad_a=%.4e, constrained_b=%d, singular_b=%d]\n",
-                               H_aa, grad[0], constrained_b, singular_b);
-            }
-        } else if (std::abs(det) < reks::constants::HESSIAN_THRESHOLD || det < 0.0) {
-            // =========================================================================
-            // Indefinite or singular Hessian: Coupling-Based Direction (Phase 1)
-            // =========================================================================
-            // When Hessian is indefinite, we're at/near a saddle point. The gradient
-            // may point to either local minimum (diradical n~1 or closed-shell n~2).
-            //
-            // KEY INSIGHT: Coupling elements tell us which minimum is PHYSICALLY correct:
-            // - Strong coupling (|dad| > threshold): diradical solution is correct
-            // - Weak coupling (|dad| < threshold): closed-shell may be acceptable
-            //
-            // Strategy:
-            // 1. If strong coupling: force movement towards n=1.0 regardless of gradient
-            // 2. If weak coupling: follow gradient direction (may go to n=2.0)
-            //
-            // This prevents getting trapped in the WRONG minimum.
-
-            delta_na = 0.0;
-            delta_nb = 0.0;
-
-            const double grad_step = 0.05;  // Larger step for faster escape from saddle
-
-            // Handle n_a based on coupling strength
-            if (prefer_diradical_a) {
-                // Strong (a,d) coupling: force towards n_a = 1.0
-                if (n_a > 1.0) {
-                    delta_na = -grad_step;  // Decrease towards 1.0
-                } else if (n_a < 1.0) {
-                    delta_na = grad_step;   // Increase towards 1.0
-                }
-            } else {
-                // Weak (a,d) coupling: follow gradient direction
-                // gradient > 0 means dE/dn > 0, so decreasing n lowers E
-                // gradient < 0 means dE/dn < 0, so increasing n lowers E
-                if (grad[0] > 0.0) {
-                    delta_na = -grad_step;  // Move in gradient descent direction
-                } else if (grad[0] < 0.0) {
-                    delta_na = grad_step;
-                }
-            }
-
-            // Handle n_b based on coupling strength
-            if (prefer_diradical_b) {
-                // Strong (b,c) coupling: force towards n_b = 1.0
-                if (n_b > 1.0) {
-                    delta_nb = -grad_step;  // Decrease towards 1.0
-                } else if (n_b < 1.0) {
-                    delta_nb = grad_step;   // Increase towards 1.0
-                }
-            } else {
-                // Weak (b,c) coupling: follow gradient direction
-                if (grad[1] > 0.0) {
-                    delta_nb = -grad_step;
-                } else if (grad[1] < 0.0) {
-                    delta_nb = grad_step;
-                }
-            }
-
-            if (reks_debug_ >= 2) {
-                outfile->Printf("    [Hessian indef: det=%.4e, grad=(%.4e,%.4e)]\n",
-                               det, grad[0], grad[1]);
-                outfile->Printf("    [Coupling-based: prefer_birad_a=%d prefer_birad_b=%d, delta=(%.4f,%.4f)]\n",
-                               prefer_diradical_a, prefer_diradical_b, delta_na, delta_nb);
-            }
-        } else {
-            // Newton-Raphson: delta = -H^{-1} * grad
-            // For 2x2: [a b; b d]^{-1} = (1/det) * [d -b; -b a]
-            delta_na = -(H_bb * grad[0] - H_ab * grad[1]) / det;
-            delta_nb = -(-H_ab * grad[0] + H_aa * grad[1]) / det;
-        }
-
-        // =====================================================================
-        // Line Search with Golden Ratio (from Filatov's original GAMESS code)
-        // =====================================================================
-        // Instead of blindly applying the Newton step, check if it actually
-        // decreases the energy. If not, reduce the step size.
-
-        double n_a_new, n_b_new;
-
-        if (reks_line_search_) {
-            const double golden = reks::constants::GOLDEN_RATIO;
-            const int max_ls_iter = reks::constants::LINE_SEARCH_MAX_ITER;
-
-            // Apply initial damping to limit step size
-            if (std::abs(delta_na) > max_step) {
-                delta_na = std::copysign(max_step, delta_na);
-            }
-            if (std::abs(delta_nb) > max_step) {
-                delta_nb = std::copysign(max_step, delta_nb);
-            }
-
-            // Energy before the step
-            // CRITICAL: Use E_PPS (GVB-PP energy) as target function, NOT E_SA!
-            // C-code (reks_solver.cpp) optimizes PPS energy in line 493-503.
-            // SA-REKS minimum can be at closed-shell (n=2.0), but PPS minimum
-            // is at the correlated solution (n~1.5 for stretched geometries).
-            double E_PPS_old = compute_E_PPS();
-
-            double factor = 1.0;
-            int pass = 0;  // 0 = positive direction, 1 = negative direction
-            bool step_accepted = false;
-
-            for (int ls_iter = 0; ls_iter < max_ls_iter; ++ls_iter) {
-                // Try step with current factor
-                double n_a_try = std::clamp(n_a + delta_na * factor, 0.0, 2.0);
-                double n_b_try = std::clamp(n_b + delta_nb * factor, 0.0, 2.0);
-
-                // Temporarily set FONs to compute energy
-                active_space_->set_pair_fon(0, n_a_try);
-                active_space_->set_pair_fon(1, n_b_try);
-                compute_weighting_factors();
-
-                double E_PPS_new = compute_E_PPS();
-
-                if (E_PPS_new < E_PPS_old) {
-                    // Energy decreased - accept this step
-                    n_a_new = n_a_try;
-                    n_b_new = n_b_try;
-                    step_accepted = true;
-                    if (reks_debug_ >= 2) {
-                        outfile->Printf("    [Line search: factor=%.4f, E_PPS_old=%.10f, E_PPS_new=%.10f, accepted]\n",
-                                       factor, E_PPS_old, E_PPS_new);
-                    }
-                    break;
-                }
-
-                // Energy increased - reduce step size
-                factor /= (golden * golden);
-
-                // Check if step is too small
-                double step_norm = std::abs(factor) * std::sqrt(delta_na*delta_na + delta_nb*delta_nb);
-                if (step_norm < tol) {
-                    // Try negative direction (two-pass line search)
-                    if (pass == 0) {
-                        factor = -1.0;
-                        pass = 1;
-                        if (reks_debug_ >= 2) {
-                            outfile->Printf("    [Line search: trying negative direction]\n");
-                        }
-                    } else {
-                        // Both directions failed - take zero step
-                        if (reks_debug_ >= 2) {
-                            outfile->Printf("    [Line search: both directions failed, keeping current FON]\n");
-                        }
-                        n_a_new = n_a;
-                        n_b_new = n_b;
-                        step_accepted = true;
-                        break;
-                    }
-                }
-
-                // Two-pass: after half the iterations in positive direction, try negative
-                if (ls_iter + 1 >= max_ls_iter / 2 && pass == 0) {
-                    factor = -1.0;
-                    pass = 1;
-                    if (reks_debug_ >= 2) {
-                        outfile->Printf("    [Line search: switching to negative direction]\n");
-                    }
-                }
-            }
-
-            // If loop completed without acceptance, keep current FON
-            if (!step_accepted) {
-                n_a_new = n_a;
-                n_b_new = n_b;
-                if (reks_debug_ >= 2) {
-                    outfile->Printf("    [Line search: max iterations reached, keeping current FON]\n");
-                }
-            }
-
-            // Restore FONs to the accepted values (may have changed during line search)
-            active_space_->set_pair_fon(0, n_a_new);
-            active_space_->set_pair_fon(1, n_b_new);
-            compute_weighting_factors();
-
-        } else {
-            // Original simple damping (no line search)
-            if (std::abs(delta_na) > max_step) {
-                delta_na = std::copysign(max_step, delta_na);
-            }
-            if (std::abs(delta_nb) > max_step) {
-                delta_nb = std::copysign(max_step, delta_nb);
-            }
-
-            // Update FONs with bounds [0.0, 2.0]
-            n_a_new = std::clamp(n_a + delta_na, 0.0, 2.0);
-            n_b_new = std::clamp(n_b + delta_nb, 0.0, 2.0);
-        }
-
-        // Actual deltas after bounds enforcement
-        double actual_delta_na = n_a_new - n_a;
-        double actual_delta_nb = n_b_new - n_b;
-
-        // =====================================================================
-        // Oscillation Detection
-        // =====================================================================
-        // Check for oscillation ONLY when using gradient descent (not Newton)
-        bool using_gradient_descent = (std::abs(det) < reks::constants::HESSIAN_THRESHOLD || det < 0.0) &&
-                                       std::abs(actual_delta_na) > tol && std::abs(actual_delta_nb) > tol;
-
-        if (using_gradient_descent && prev2_n_a >= 0.0) {
-            double diff_a = std::abs(n_a_new - prev2_n_a);
-            double diff_b = std::abs(n_b_new - prev2_n_b);
-            if (diff_a < osc_threshold && diff_b < osc_threshold) {
-                oscillation_count++;
-                if (oscillation_count >= 3) {
-                    // Oscillation detected! Take midpoint
-                    n_a_new = (n_a_new + prev_n_a) / 2.0;
-                    n_b_new = (n_b_new + prev_n_b) / 2.0;
-                    if (reks_debug_ >= 1) {
-                        outfile->Printf("    Oscillation detected! Midpoint: n_a=%.6f n_b=%.6f\n",
-                                       n_a_new, n_b_new);
-                    }
-                    oscillation_count = 0;
-                }
-            } else {
-                oscillation_count = 0;
-            }
-        }
-
-        // Update history
-        prev2_n_a = prev_n_a;
-        prev2_n_b = prev_n_b;
-        prev_n_a = n_a;
-        prev_n_b = n_b;
-
-        n_a = n_a_new;
-        n_b = n_b_new;
-
-        // Update active space FONs
-        active_space_->set_pair_fon(0, n_a);
-        active_space_->set_pair_fon(1, n_b);
-
-        // Recompute weights
-        compute_weighting_factors();
-
-        if (reks_debug_ >= 2) {
-            double E_PPS = compute_E_PPS();
-            outfile->Printf("    iter %2d: n_a=%.6f n_b=%.6f E_PPS=%.10f |grad|=%.2e |eff_grad|=%.2e det=%.2e\n",
-                           iter, n_a, n_b, E_PPS,
-                           std::sqrt(grad[0]*grad[0] + grad[1]*grad[1]), eff_grad_norm, det);
-        }
-
-        // Convergence check on actual step
-        if (std::abs(actual_delta_na) < tol && std::abs(actual_delta_nb) < tol) {
-            break;
-        }
+        outfile->Printf("  Selected: (%.6f, %.6f) E_PPS=%.10f\n", n_a, n_b, best_E_PPS);
     }
 
     // Save previous values for later use
@@ -2067,13 +1811,12 @@ void REKS::rex_solver_44() {
 
     bool limited = false;
     if (!fon_oscillation_frozen_) {  // Don't limit if frozen
-        // Don't limit if saddle escape was used (needs full perturbation to escape)
-        if (std::abs(delta_a_from_prev) > fon_max_delta_ && !used_saddle_escape_a) {
+        if (std::abs(delta_a_from_prev) > fon_max_delta_) {
             n_a = saved_prev_n_a + std::copysign(fon_max_delta_, delta_a_from_prev);
             n_a = std::clamp(n_a, 0.0, 2.0);
             limited = true;
         }
-        if (std::abs(delta_b_from_prev) > fon_max_delta_ && !used_saddle_escape_b) {
+        if (std::abs(delta_b_from_prev) > fon_max_delta_) {
             n_b = saved_prev_n_b + std::copysign(fon_max_delta_, delta_b_from_prev);
             n_b = std::clamp(n_b, 0.0, 2.0);
             limited = true;
@@ -2217,6 +1960,11 @@ void REKS::rex_solver_44() {
     // =========================================================================
     // OSS1 FON Optimization: Optimize n'_a (oss1_fon_a_) for OSS1 configuration
     // =========================================================================
+    // OSS1 and OSS2 use separate FON optimization loops (n'_a and n'_b)
+
+    const int max_iter = reks::constants::FON_MAX_ITER;
+    const double tol = reks::constants::FON_TOL;
+    const double max_step = reks::constants::FON_MAX_STEP;
 
     double oss1_fon = active_space_->get_oss1_fon_a();
 

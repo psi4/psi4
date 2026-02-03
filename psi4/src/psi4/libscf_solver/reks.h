@@ -34,6 +34,7 @@
 #include "psi4/libfock/v.h"
 #include <vector>
 #include <memory>
+#include <tuple>
 
 namespace psi {
 namespace scf {
@@ -406,6 +407,14 @@ class REKS : public RHF {
     /// @param max_step Maximum allowed step size
     /// @return Newton step clamped to [-max_step, max_step]
     double compute_newton_step_1d(double grad, double hess, double max_step);
+
+    /// Simple 2D Newton-Raphson optimization from a single starting point
+    /// Used by multi-start FON solver for REKS(4,4)
+    /// Stateless: no oscillation detection, no complex line search
+    /// @param start_na Starting value for n_a
+    /// @param start_nb Starting value for n_b
+    /// @return Tuple (optimized_na, optimized_nb, E_PPS)
+    std::tuple<double, double, double> optimize_fon_44_newton(double start_na, double start_nb);
 
     /// Apply FON limiting based on change from previous SCF iteration
     /// @param fon Current FON values (modified in place)
