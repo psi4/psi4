@@ -1561,6 +1561,10 @@ void REKS::rex_solver_44() {
     double n_a = active_space_->pair(0).fon_p;
     double n_b = active_space_->pair(1).fon_p;
 
+    // DEBUG: Always print entry info for FON_SOLVER=1
+    outfile->Printf("\n  [rex_solver_44] iter=%d n_a=%.4f n_b=%.4f prev_na=%.4f prev_nb=%.4f fon_max_delta=%.3f\n",
+                   iteration_, n_a, n_b, prev_n_a_, prev_n_b_, fon_max_delta_);
+
     // =========================================================================
     // Hamiltonian Diagonalization for Initial FON Guess (ONCE after localization)
     // =========================================================================
@@ -1735,53 +1739,174 @@ void REKS::rex_solver_44() {
     }
 
     // =========================================================================
-    // Multi-Start FON Optimization (analogous to REKS(2,2))
+    // FON Optimization Strategy (like FON_SOLVER=3)
+    // =========================================================================
+    // Early SCF iterations (orbitals not yet converged):
+    //   - Single Trust-Region from current FON (avoid multi-start pitfalls)
+    //   - Multi-start finds boundaries when orbitals are bad
+    //
+    // Later iterations (orbitals stabilized):
+    //   - Multi-start to ensure global minimum is found
+
+    // In early iterations, use single Trust-Region (like FON_SOLVER=3)
+    // This avoids multi-start converging to boundary solutions when orbitals are bad
+    if (iteration_ < 10) {
+        reks::FONStartPoint start(n_a, n_b, "CURRENT");
+        reks::FONSolution sol = optimize_from_start_44(start, 0);
+
+        if (sol.converged) {
+            // Check for boundary solution
+            bool at_boundary = (sol.n_a < 0.05 || sol.n_a > 1.95 || sol.n_b < 0.05 || sol.n_b > 1.95);
+
+            if (at_boundary) {
+                // Force towards diradical during early iterations
+                outfile->Printf("  [early-iter] Boundary (%.4f,%.4f), forcing diradical tendency\n",
+                               sol.n_a, sol.n_b);
+                // Interpolate towards (1.0, 1.0)
+                double alpha = 0.5;  // Damping factor
+                n_a = n_a + alpha * (1.0 - n_a);
+                n_b = n_b + alpha * (1.0 - n_b);
+            } else {
+                n_a = sol.n_a;
+                n_b = sol.n_b;
+            }
+
+            active_space_->set_pair_fon(0, n_a);
+            active_space_->set_pair_fon(1, n_b);
+            compute_weighting_factors();
+
+            outfile->Printf("  [single-TR] iter %d: (%.4f, %.4f) E_PPS=%.10f\n",
+                           iteration_, n_a, n_b, active_space_->compute_energy_PPS(E_micro_));
+
+            // Update prev values
+            prev_n_a_ = n_a;
+            prev_n_b_ = n_b;
+            return;
+        }
+    }
+
+    // =========================================================================
+    // Multi-Start FON Optimization (for later iterations)
     // =========================================================================
     // Fixed grid of starting points covering FON space [0,2]x[0,2]
-    // Analogous to REKS(2,2) start_points = {n_current, 0.5, 1.0, 1.5}
-    //
-    // Key insight: Each starting point finds a local minimum via simple Newton-Raphson.
-    // We select the solution with minimum E_PPS (ground state PPS energy).
-    // This is clean, robust, and matches the proven REKS(2,2) approach.
+    // Now used only after orbitals have stabilized (iteration >= 10)
 
-    std::vector<std::pair<double, double>> start_points = {
-        {n_a, n_b},       // Current/continuation
-        {1.0, 1.0},       // Symmetric biradical (center)
-        {0.5, 0.5},       // Strong open-shell (lower-left)
-        {1.5, 1.5},       // Mild open-shell (upper-right)
-        {0.5, 1.5},       // Mixed: pair 1 strong, pair 2 mild
-        {1.5, 0.5},       // Mixed: pair 1 mild, pair 2 strong
+    // Use Trust-Region optimization from multiple starting points
+    std::vector<reks::FONStartPoint> start_points = {
+        reks::FONStartPoint(n_a, n_b, "CURRENT"),
+        reks::FONStartPoint(1.0, 1.0, "DIRADICAL"),
+        reks::FONStartPoint(0.5, 0.5, "STRONG_OS"),
+        reks::FONStartPoint(1.5, 1.5, "MILD_OS"),
+        reks::FONStartPoint(0.5, 1.5, "MIXED_1"),
+        reks::FONStartPoint(1.5, 0.5, "MIXED_2"),
     };
 
     double best_na = n_a;
     double best_nb = n_b;
     double best_E_PPS = active_space_->compute_energy_PPS(E_micro_);
 
-    if (reks_debug_ >= 1) {
-        outfile->Printf("\n  === Multi-Start FON Optimization ===\n");
-        outfile->Printf("  %zu starting points, current E_PPS=%.10f\n",
-                       start_points.size(), best_E_PPS);
-        outfile->Printf("  E_micro: ");
-        for (int L = 0; L < 12 && L < static_cast<int>(E_micro_.size()); ++L) {
-            outfile->Printf("[%d]=%.8f ", L, E_micro_[L]);
-        }
-        outfile->Printf("\n");
-    }
+    // DEBUG: Always print multi-start info
+    outfile->Printf("  [multi-start-TR] %zu points, init E_PPS=%.10f\n", start_points.size(), best_E_PPS);
+
+    // Track all converged solutions
+    std::vector<reks::FONSolution> solutions;
 
     for (size_t i = 0; i < start_points.size(); ++i) {
-        auto [s_na, s_nb] = start_points[i];
-        auto [opt_na, opt_nb, E_PPS] = optimize_fon_44_newton(s_na, s_nb);
+        // Use Trust-Region optimizer (same as FON_SOLVER=3)
+        reks::FONSolution sol = optimize_from_start_44(start_points[i], static_cast<int>(i));
 
-        if (reks_debug_ >= 1) {
-            outfile->Printf("  [%zu] (%.2f,%.2f) -> (%.4f,%.4f) E=%.10f%s\n",
-                           i, s_na, s_nb, opt_na, opt_nb, E_PPS,
-                           (E_PPS < best_E_PPS - 1e-12) ? " *BEST*" : "");
+        if (!sol.converged) continue;
+
+        double dist = std::sqrt(std::pow(sol.n_a - prev_n_a_, 2) + std::pow(sol.n_b - prev_n_b_, 2));
+
+        // Check if solution is at boundary (closed-shell artifact)
+        bool at_boundary = (sol.n_a < 0.05 || sol.n_a > 1.95 || sol.n_b < 0.05 || sol.n_b > 1.95);
+
+        solutions.push_back(sol);
+
+        // DEBUG: Always print each result
+        outfile->Printf("    [%zu] %s (%.2f,%.2f) -> (%.4f,%.4f) E=%.10f dist=%.3f%s%s\n",
+                       i, start_points[i].name.c_str(), start_points[i].n_a, start_points[i].n_b,
+                       sol.n_a, sol.n_b, sol.E_PPS, dist,
+                       (sol.E_PPS < best_E_PPS - 1e-12) ? " *BEST*" : "",
+                       at_boundary ? " [BOUNDARY]" : "");
+
+        // Skip boundary solutions unless ALL solutions are at boundary
+        if (!at_boundary && sol.E_PPS < best_E_PPS - 1e-12) {
+            best_E_PPS = sol.E_PPS;
+            best_na = sol.n_a;
+            best_nb = sol.n_b;
+        }
+    }
+
+    // If no interior solution found, check if we should accept a boundary solution
+    bool best_at_boundary = (best_na < 0.05 || best_na > 1.95 || best_nb < 0.05 || best_nb > 1.95);
+    if (best_at_boundary) {
+        // Look for any interior solution
+        bool found_interior = false;
+        for (const auto& sol : solutions) {
+            bool sol_at_boundary = (sol.n_a < 0.05 || sol.n_a > 1.95 || sol.n_b < 0.05 || sol.n_b > 1.95);
+            if (!sol_at_boundary) {
+                outfile->Printf("  [boundary-avoid] Skipping boundary (%.4f,%.4f), using interior (%.4f,%.4f)\n",
+                               best_na, best_nb, sol.n_a, sol.n_b);
+                best_na = sol.n_a;
+                best_nb = sol.n_b;
+                best_E_PPS = sol.E_PPS;
+                found_interior = true;
+                break;
+            }
         }
 
-        if (E_PPS < best_E_PPS - 1e-12) {  // Small tolerance to avoid noise
-            best_E_PPS = E_PPS;
-            best_na = opt_na;
-            best_nb = opt_nb;
+        // CRITICAL FIX: If ALL solutions are at boundary, fallback to diradical (1.0, 1.0)
+        // This prevents getting stuck at wrong FON when orbitals are bad
+        if (!found_interior) {
+            // Check if prev_n is also at boundary or far from diradical
+            bool prev_at_boundary = (prev_n_a_ < 0.1 || prev_n_a_ > 1.9 ||
+                                     prev_n_b_ < 0.1 || prev_n_b_ > 1.9);
+            double prev_dist_from_diradical = std::sqrt(std::pow(prev_n_a_ - 1.0, 2) +
+                                                         std::pow(prev_n_b_ - 1.0, 2));
+
+            if (prev_at_boundary || prev_dist_from_diradical > 0.8) {
+                // Don't trust prev_n - fallback to diradical
+                outfile->Printf("  [boundary-fallback] ALL solutions at boundary, prev_n=(%.4f,%.4f) unreliable\n",
+                               prev_n_a_, prev_n_b_);
+                outfile->Printf("  [boundary-fallback] Using diradical fallback: (1.0, 1.0)\n");
+                best_na = 1.0;
+                best_nb = 1.0;
+                best_E_PPS = active_space_->compute_energy_PPS(E_micro_);  // Will be recalculated
+            } else {
+                // prev_n is reasonable - use it with damping towards diradical
+                double damp_factor = 0.3;  // Slowly pull towards diradical
+                best_na = prev_n_a_ + damp_factor * (1.0 - prev_n_a_);
+                best_nb = prev_n_b_ + damp_factor * (1.0 - prev_n_b_);
+                outfile->Printf("  [boundary-fallback] All boundary, damping prev (%.4f,%.4f) -> (%.4f,%.4f)\n",
+                               prev_n_a_, prev_n_b_, best_na, best_nb);
+            }
+        }
+    }
+
+    // Continuity check: if best solution is far from prev, look for closer alternative
+    // This prevents oscillations when orbitals are not yet converged
+    // NOTE: Only consider interior solutions for continuity (not boundary)
+    double best_dist = std::sqrt(std::pow(best_na - prev_n_a_, 2) + std::pow(best_nb - prev_n_b_, 2));
+    const double continuity_threshold = 1.0;  // Max FON jump before considering continuity
+    const double energy_tolerance = 0.01;     // 10 mHa tolerance for continuity preference
+
+    if (best_dist > continuity_threshold && iteration_ < 15) {
+        // Look for solution closer to prev with similar energy (interior only)
+        for (const auto& sol : solutions) {
+            bool sol_at_boundary = (sol.n_a < 0.05 || sol.n_a > 1.95 || sol.n_b < 0.05 || sol.n_b > 1.95);
+            double sol_dist = std::sqrt(std::pow(sol.n_a - prev_n_a_, 2) + std::pow(sol.n_b - prev_n_b_, 2));
+            if (!sol_at_boundary &&
+                sol_dist < continuity_threshold &&
+                sol.E_PPS < best_E_PPS + energy_tolerance) {
+                outfile->Printf("  [continuity] Preferring closer interior solution: (%.4f,%.4f) E=%.10f dist=%.3f\n",
+                               sol.n_a, sol.n_b, sol.E_PPS, sol_dist);
+                best_na = sol.n_a;
+                best_nb = sol.n_b;
+                best_E_PPS = sol.E_PPS;
+                break;
+            }
         }
     }
 
@@ -1792,9 +1917,8 @@ void REKS::rex_solver_44() {
     active_space_->set_pair_fon(1, n_b);
     compute_weighting_factors();
 
-    if (reks_debug_ >= 1) {
-        outfile->Printf("  Selected: (%.6f, %.6f) E_PPS=%.10f\n", n_a, n_b, best_E_PPS);
-    }
+    // DEBUG: Always print selected solution
+    outfile->Printf("  [multi-start] Selected: (%.4f, %.4f) E_PPS=%.10f\n", n_a, n_b, best_E_PPS);
 
     // Save previous values for later use
     double saved_prev_n_a = prev_n_a_;
@@ -1829,10 +1953,9 @@ void REKS::rex_solver_44() {
         active_space_->set_pair_fon(1, n_b);
         compute_weighting_factors();
 
-        if (reks_debug_ >= 1) {
-            outfile->Printf("  FON change limited: n_a: %.6f->%.6f (delta %.4f), n_b: %.6f->%.6f (delta %.4f)\n",
-                           saved_prev_n_a, n_a, n_a - saved_prev_n_a, saved_prev_n_b, n_b, n_b - saved_prev_n_b);
-        }
+        // DEBUG: Always print FON limiting
+        outfile->Printf("  [FON-LIMIT] delta_a=%.4f delta_b=%.4f -> limited to n_a=%.4f n_b=%.4f\n",
+                       delta_a_from_prev, delta_b_from_prev, n_a, n_b);
     }
 
     // =========================================================================
