@@ -212,6 +212,11 @@ class REKS : public RHF {
     double prev_n_a_ = 1.0;        ///< REKS(4,4): previous n_a (starts symmetric)
     double prev_n_b_ = 1.0;        ///< REKS(4,4): previous n_b (starts symmetric)
 
+    /// FON change from previous iteration (for dynamic stability detection)
+    /// Large value = orbitals unstable, use conservative single-TR
+    /// Small value = orbitals stable, can use multi-start
+    double prev_fon_change_ = 1.0; ///< Start with "unstable" assumption
+
     /// Flag: reset DIIS when transitioning from Phase 1 to Phase 2
     bool fon_phase_transition_ = false;
 
