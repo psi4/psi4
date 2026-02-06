@@ -1633,9 +1633,9 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_44(
     //  H = | H_01    E_OSS1     0    |
     //      | H_02      0      E_OSS2 |
     //
-    // Off-diagonal elements (Eq. B16, B17):
-    //   H_01 (PPS-OSS1) = W_bc * sqrt2 * (sqrtn_b - sqrtn_c)
-    //   H_02 (PPS-OSS2) = W_ad * sqrt2 * (sqrtn_a - sqrtn_d)
+    // Off-diagonal elements (Eq. B5, B6):
+    //   H_01 (PPS-OSS1) = 1/2*(sqrt(n_a*n'_a) + sqrt(n_d*n'_d))*(sqrt(n_b) - sqrt(n_c))*eps_bc
+    //   H_02 (PPS-OSS2) = 1/2*(sqrt(n_b*n'_b) + sqrt(n_c*n'_c))*(sqrt(n_a) - sqrt(n_d))*eps_ad
     //   H_12 (OSS1-OSS2) = 0 for 3SA (non-zero for full 9SI)
     //
     // where n_a, n_b, n_c, n_d are the PPS FONs
@@ -1656,11 +1656,12 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_44(
     double E_OSS2 = compute_energy_OSS2(E_micro);
 
     // Compute off-diagonal coupling elements
-    // From Filatov 2017 Eq. B16, B17 (simplified for 3SI):
-    //   H_01 = W_bc * sqrt(2) * (sqrt(n_b) - sqrt(n_c))
-    //   H_02 = W_ad * sqrt(2) * (sqrt(n_a) - sqrt(n_d))
-    double H_01 = W_bc * std::sqrt(2.0) * (std::sqrt(n_b) - std::sqrt(n_c));
-    double H_02 = W_ad * std::sqrt(2.0) * (std::sqrt(n_a) - std::sqrt(n_d));
+    // Filatov 2017 Eq. B5: H_01 = 1/2*(sqrt(n_a*n'_a) + sqrt(n_d*n'_d))*(sqrt(n_b) - sqrt(n_c))*eps_bc
+    // Filatov 2017 Eq. B6: H_02 = 1/2*(sqrt(n_b*n'_b) + sqrt(n_c*n'_c))*(sqrt(n_a) - sqrt(n_d))*eps_ad
+    double H_01 = 0.5 * (std::sqrt(n_a * oss1_fon_a_) + std::sqrt(n_d * oss1_fon_d_))
+               * (std::sqrt(n_b) - std::sqrt(n_c)) * W_bc;
+    double H_02 = 0.5 * (std::sqrt(n_b * oss2_fon_b_) + std::sqrt(n_c * oss2_fon_c_))
+               * (std::sqrt(n_a) - std::sqrt(n_d)) * W_ad;
     double H_12 = 0.0;  // Zero for 3SI-3SA
 
     // Store Hamiltonian elements in result
