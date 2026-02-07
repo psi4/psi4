@@ -24,14 +24,10 @@ set {
 
 E_sa, wfn = energy('scf', return_wfn=True)
 
-# Reference values for 9x9 SI-SA-REKS
-E_SI_S0_9x9_ref = -1.8738787573
-E_SI_S1_9x9_ref = -1.6758506012
-E_SI_S2_9x9_ref = -1.6371844661
-
-# For comparison: 2x2 SI values
-E_SI_S0_2x2_ref = -1.8666486283
-E_SI_S1_2x2_ref = -1.6751151839
+# Reference values for 9x9 SI-SA-REKS (Filatov 2017, Appendix B)
+E_SI_S0_ref = -1.8738787573
+E_SI_S1_ref = -1.6758506012
+E_SI_S2_ref = -1.6371844661
 
 # FON reference values (same geometry as reks44-h4)
 n_a_ref = 1.9895208990
@@ -50,12 +46,6 @@ compare_values(2.0, wfn.get_n_a() + wfn.get_n_d(), 10, "FON normalization pair 0
 compare_values(2.0, wfn.get_n_b() + wfn.get_n_c(), 10, "FON normalization pair 1")  #TEST
 
 # Test 9x9 SI-SA-REKS state energies
-compare_values(E_SI_S0_9x9_ref, wfn.get_SI_energy_9x9(0, 9), 7, "9-SI-REKS S0")  #TEST
-compare_values(E_SI_S1_9x9_ref, wfn.get_SI_energy_9x9(1, 9), 7, "9-SI-REKS S1")  #TEST
-compare_values(E_SI_S2_9x9_ref, wfn.get_SI_energy_9x9(2, 9), 7, "9-SI-REKS S2")  #TEST
-
-# Verify 2x2 SI is less accurate than 9x9 for S0
-compare_values(E_SI_S0_2x2_ref, wfn.get_SI_energy(0, 2), 7, "2-SI-REKS S0")  #TEST
-
-# 9x9 S0 should be lower than 2x2 S0 (more complete CI)
-compare(1, wfn.get_SI_energy_9x9(0, 9) < wfn.get_SI_energy(0, 2), "9-SI S0 < 2-SI S0")  #TEST
+compare_values(E_SI_S0_ref, wfn.get_SI_energy(0, 9), 7, "9-SI-REKS S0")  #TEST
+compare_values(E_SI_S1_ref, wfn.get_SI_energy(1, 9), 7, "9-SI-REKS S1")  #TEST
+compare_values(E_SI_S2_ref, wfn.get_SI_energy(2, 9), 7, "9-SI-REKS S2")  #TEST

@@ -738,20 +738,25 @@ class REKS : public RHF {
     // ========================================================================
 
     /// Get SI state energy for state index (0 = ground, 1 = S1, etc.)
+    /// For REKS(4,4): uses full 9x9 SI Hamiltonian (Filatov 2017, Appendix B)
+    /// For REKS(2,2): uses 2x2 SI Hamiltonian
     /// @param state State index (0 to n_si_states-1)
-    /// @param n_si_states Number of SI states (2 or 3 for 3SI, up to 9 for 9SI)
+    /// @param n_si_states Number of SI states (up to 9 for REKS(4,4), up to 3 for REKS(2,2))
     /// @return State energy in Hartree
     [[nodiscard]] double get_SI_energy(int state, int n_si_states = 2) const {
-        // For REKS(4,4)+, use compute_SI_energies_44 with both Lagrangians
-        // Check n_pairs() >= 2 to detect REKS(4,4) or higher
         if (active_space_->n_pairs() >= 2) {
-            auto si = active_space_->compute_SI_energies_44(E_micro_, Wrs_lagr_, Wbc_lagr_, n_si_states);
+            // REKS(4,4): full 9x9 SI with Delta integrals
+            optimize_inter_pair_fons();
+            auto si = active_space_->compute_SI_energies_44(
+                E_micro_, F_alpha_MO_, F_beta_MO_,
+                Wrs_lagr_, Wbc_lagr_, Wac_lagr_, Wbd_lagr_,
+                active_mo_indices_, n_si_states);
             if (state >= 0 && state < static_cast<int>(si.energies.size())) {
                 return si.energies[state];
             }
             return 0.0;
         }
-        // For REKS(2,2), use original method
+        // REKS(2,2): original 2x2/3x3 method
         auto si = active_space_->compute_SI_energies(E_micro_, Wrs_lagr_, n_si_states);
         if (state >= 0 && state < static_cast<int>(si.energies.size())) {
             return si.energies[state];
@@ -759,55 +764,28 @@ class REKS : public RHF {
         return 0.0;
     }
 
-    /// Get 9SI state energy for REKS(4,4)
-    /// Uses all 4 Lagrangians (W_ad, W_bc, W_ac, W_bd) for full 9x9 Hamiltonian
-    /// Triggers OSS3/OSS4 FON optimization if not done yet
-    /// @param state State index (0 to n_si_states-1)
-    /// @param n_si_states Number of SI states (up to 9)
-    /// @return State energy in Hartree
-    [[nodiscard]] double get_SI_energy_9x9(int state, int n_si_states = 9) const {
-        if (active_space_->n_pairs() >= 2) {
-            // Ensure OSS3/OSS4 FONs are optimized before computing 9SI energies
-            optimize_inter_pair_fons();
-            // Use full 9x9 SI with Delta integrals (Filatov 2017, Appendix B)
-            auto si = active_space_->compute_SI_energies_9x9_full(
-                E_micro_, F_alpha_MO_, F_beta_MO_,
-                Wrs_lagr_, Wbc_lagr_, Wac_lagr_, Wbd_lagr_,
-                active_mo_indices_, n_si_states);
-            if (state >= 0 && state < static_cast<int>(si.energies.size())) {
-                return si.energies[state];
-            }
-        }
-        return 0.0;
-    }
-
-    /// Get PPS diagonal energy (H_11)
+    /// Get PPS diagonal energy
     [[nodiscard]] double get_E_PPS() const {
         if (active_space_->n_pairs() >= 2) {
-            auto si = active_space_->compute_SI_energies_44(E_micro_, Wrs_lagr_, Wbc_lagr_, 3);
-            return si.E_PPS;
+            return active_space_->compute_energy_PPS(E_micro_);
         }
         auto si = active_space_->compute_SI_energies(E_micro_, Wrs_lagr_, 2);
         return si.E_PPS;
     }
 
-    /// Get OSS diagonal energy (H_22)
-    /// For REKS(4,4), returns E_OSS1
+    /// Get OSS diagonal energy (OSS1 for REKS(4,4))
     [[nodiscard]] double get_E_OSS() const {
         if (active_space_->n_pairs() >= 2) {
-            auto si = active_space_->compute_SI_energies_44(E_micro_, Wrs_lagr_, Wbc_lagr_, 3);
-            return si.E_OSS;  // E_OSS1 for REKS(4,4)
+            return active_space_->compute_energy_OSS1(E_micro_);
         }
         auto si = active_space_->compute_SI_energies(E_micro_, Wrs_lagr_, 2);
         return si.E_OSS;
     }
 
-    /// Get DES diagonal energy (H_33)
-    /// For REKS(4,4), returns E_OSS2
+    /// Get DES diagonal energy (OSS2 for REKS(4,4))
     [[nodiscard]] double get_E_DES() const {
         if (active_space_->n_pairs() >= 2) {
-            auto si = active_space_->compute_SI_energies_44(E_micro_, Wrs_lagr_, Wbc_lagr_, 3);
-            return si.E_DES;  // E_OSS2 for REKS(4,4)
+            return active_space_->compute_energy_OSS2(E_micro_);
         }
         auto si = active_space_->compute_SI_energies(E_micro_, Wrs_lagr_, 3);
         return si.E_DES;
@@ -818,8 +796,7 @@ class REKS : public RHF {
     /// Get E_OSS1 diagonal energy (REKS(4,4) only)
     [[nodiscard]] double get_E_OSS1() const {
         if (active_space_->n_pairs() >= 2) {
-            auto si = active_space_->compute_SI_energies_44(E_micro_, Wrs_lagr_, Wbc_lagr_, 3);
-            return si.E_OSS;
+            return active_space_->compute_energy_OSS1(E_micro_);
         }
         return 0.0;
     }
@@ -827,8 +804,7 @@ class REKS : public RHF {
     /// Get E_OSS2 diagonal energy (REKS(4,4) only)
     [[nodiscard]] double get_E_OSS2() const {
         if (active_space_->n_pairs() >= 2) {
-            auto si = active_space_->compute_SI_energies_44(E_micro_, Wrs_lagr_, Wbc_lagr_, 3);
-            return si.E_DES;
+            return active_space_->compute_energy_OSS2(E_micro_);
         }
         return 0.0;
     }

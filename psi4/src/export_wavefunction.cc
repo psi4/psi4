@@ -471,9 +471,7 @@ void export_wavefunction(py::module& m) {
         .def("get_W_bd", &scf::REKS::get_W_bd, "Returns W_bd Lagrange multiplier (b,d inter-pair SI coupling, REKS(4,4) 9SI only)")
         // SI state energy accessors
         .def("get_SI_energy", &scf::REKS::get_SI_energy,
-             "Returns SI state energy for state index (0=ground, 1=S1, etc.)", "state"_a, "n_si_states"_a = 2)
-        .def("get_SI_energy_9x9", &scf::REKS::get_SI_energy_9x9,
-             "Returns 9SI state energy (REKS(4,4) only, uses all 4 Lagrangians)", "state"_a, "n_si_states"_a = 9)
+             "Returns SI state energy (9x9 for REKS(4,4), 2x2 for REKS(2,2))", "state"_a, "n_si_states"_a = 2)
         .def("get_E_PPS", &scf::REKS::get_E_PPS, "Returns PPS (Perfectly Paired Singlet) diagonal energy")
         .def("get_E_OSS", &scf::REKS::get_E_OSS, "Returns OSS diagonal energy (OSS1 for REKS(4,4))")
         .def("get_E_DES", &scf::REKS::get_E_DES, "Returns DES diagonal energy (OSS2 for REKS(4,4))")

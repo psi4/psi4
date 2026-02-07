@@ -4469,7 +4469,7 @@ void REKS::print_SI_energies() const {
 
     outfile->Printf("\n  ============================================================\n");
     if (is_reks44) {
-        outfile->Printf("                 3SI-3SA-REKS(4,4) State Energies\n");
+        outfile->Printf("                 9SI-3SA-REKS(4,4) State Energies\n");
     } else {
         outfile->Printf("                    SI-SA-REKS State Energies\n");
     }
@@ -4477,42 +4477,42 @@ void REKS::print_SI_energies() const {
 
     if (is_reks44) {
         // ================================================================
-        // REKS(4,4): Use compute_SI_energies_44 with both Lagrangians
+        // REKS(4,4): Full 9x9 SI with Delta integrals (Filatov 2017)
         // ================================================================
-        auto si3 = active_space_->compute_SI_energies_44(E_micro_, Wrs_lagr_, Wbc_lagr_, 3);
+        optimize_inter_pair_fons();
+        auto si9 = active_space_->compute_SI_energies_44(
+            E_micro_, F_alpha_MO_, F_beta_MO_,
+            Wrs_lagr_, Wbc_lagr_, Wac_lagr_, Wbd_lagr_,
+            active_mo_indices_, 9);
 
-        // Print diagonal elements of SI Hamiltonian
+        // Print diagonal elements
         outfile->Printf("\n  Diagonal Configuration Energies:\n");
-        outfile->Printf("    E_PPS  (Perfectly Paired Singlet) = %20.12f Ha\n", si3.E_PPS);
-        outfile->Printf("    E_OSS1 (Open-Shell Singlet 1)     = %20.12f Ha\n", si3.E_OSS);
-        outfile->Printf("    E_OSS2 (Open-Shell Singlet 2)     = %20.12f Ha\n", si3.E_DES);
+        outfile->Printf("    E_PPS  (Perfectly Paired Singlet) = %20.12f Ha\n", si9.E_PPS);
+        outfile->Printf("    E_OSS1 (Open-Shell Singlet 1)     = %20.12f Ha\n", si9.E_OSS);
+        outfile->Printf("    E_OSS2 (Open-Shell Singlet 2)     = %20.12f Ha\n", si9.E_DES);
 
-        // Print off-diagonal couplings
-        outfile->Printf("\n  Off-diagonal Coupling (Response Lagrangians):\n");
-        outfile->Printf("    W_ad (a,d pair Lagrangian)        = %20.12f Ha\n", Wrs_lagr_);
-        outfile->Printf("    W_bc (b,c pair Lagrangian)        = %20.12f Ha\n", Wbc_lagr_);
-        outfile->Printf("    H_01 (PPS-OSS1)                   = %20.12f Ha\n", si3.H_12);
-        outfile->Printf("    H_02 (PPS-OSS2)                   = %20.12f Ha\n", si3.H_23);
+        // Print Lagrangian couplings
+        outfile->Printf("\n  Response Lagrangians:\n");
+        outfile->Printf("    W_ad (a,d pair)                   = %20.12f Ha\n", Wrs_lagr_);
+        outfile->Printf("    W_bc (b,c pair)                   = %20.12f Ha\n", Wbc_lagr_);
+        outfile->Printf("    W_ac (a,c inter-pair)             = %20.12f Ha\n", Wac_lagr_);
+        outfile->Printf("    W_bd (b,d inter-pair)             = %20.12f Ha\n", Wbd_lagr_);
 
-        // Print 3SI-3SA eigenvalues
-        outfile->Printf("\n  3SI-3SA-REKS(4,4) Adiabatic State Energies:\n");
-        outfile->Printf("    %-20s %22s %14s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS1", "C_OSS2");
-        outfile->Printf("    %s\n", std::string(84, '-').c_str());
-        for (int i = 0; i < 3; ++i) {
-            outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f %14.8f\n",
-                            i, si3.energies[i],
-                            si3.coeffs[i * 3 + 0], si3.coeffs[i * 3 + 1], si3.coeffs[i * 3 + 2]);
+        // Print 9SI eigenvalues
+        int n_print = std::min(9, static_cast<int>(si9.energies.size()));
+        outfile->Printf("\n  9SI-3SA-REKS(4,4) Adiabatic State Energies:\n");
+        for (int i = 0; i < n_print; ++i) {
+            outfile->Printf("    SSR State S%d  %22.12f Ha\n", i, si9.energies[i]);
         }
 
         // Print excitation energies
-        if (si3.energies.size() >= 3) {
-            double exc01_eV = (si3.energies[1] - si3.energies[0]) * 27.211386;
-            double exc02_eV = (si3.energies[2] - si3.energies[0]) * 27.211386;
+        if (si9.energies.size() >= 3) {
             outfile->Printf("\n  Excitation Energies:\n");
-            outfile->Printf("    S0 -> S1: Delta E = %12.6f Ha = %12.6f eV\n",
-                            si3.energies[1] - si3.energies[0], exc01_eV);
-            outfile->Printf("    S0 -> S2: Delta E = %12.6f Ha = %12.6f eV\n",
-                            si3.energies[2] - si3.energies[0], exc02_eV);
+            for (int i = 1; i < n_print && i < 4; ++i) {
+                double exc_eV = (si9.energies[i] - si9.energies[0]) * 27.211386;
+                outfile->Printf("    S0 -> S%d: Delta E = %12.6f Ha = %12.6f eV\n",
+                                i, si9.energies[i] - si9.energies[0], exc_eV);
+            }
         }
     } else {
         // ================================================================

@@ -51,7 +51,7 @@
 
 namespace psi {
 
-// Forward declaration for Psi4 Matrix type (used in compute_SI_energies_9x9_full)
+// Forward declaration for Psi4 Matrix type (used in compute_SI_energies_44)
 class Matrix;
 using SharedMatrix = std::shared_ptr<Matrix>;
 
@@ -547,37 +547,7 @@ public:
     virtual double optimize_oss4_fon(const std::vector<double>& E_micro) { return 1.0; }
 
     /**
-     * @brief Compute 3SI-3SA Hamiltonian for REKS(4,4)
-     *
-     * @param E_micro Microstate energies from SCF
-     * @param W_ad Lagrange multiplier for (a,d) pair coupling
-     * @param W_bc Lagrange multiplier for (b,c) pair coupling
-     * @param n_si_states Number of SI states (3 for 3SI)
-     * @return SIResult with eigenvalues and eigenvectors
-     *
-     * 3SI-3SA Hamiltonian:
-     *   H_11 = E_PPS
-     *   H_22 = E_OSS1
-     *   H_33 = E_OSS2
-     *   H_12 = W_bc * sqrt(2) * (sqrt(nb) - sqrt(nc))  [PPS-OSS1 coupling]
-     *   H_13 = W_ad * sqrt(2) * (sqrt(na) - sqrt(nd))  [PPS-OSS2 coupling]
-     *   H_23 = 0 (simplified; full formula involves 3-index ERIs)
-     */
-    [[nodiscard]] virtual SIResult compute_SI_energies_44(
-        const std::vector<double>& E_micro,
-        double W_ad,
-        double W_bc,
-        int n_si_states = 3) const {
-        // Default: return placeholder (REKS(2,2) doesn't use this)
-        SIResult result;
-        result.n_states = n_si_states;
-        result.energies.resize(n_si_states, 0.0);
-        result.coeffs.resize(n_si_states * n_si_states, 0.0);
-        return result;
-    }
-
-    /**
-     * @brief Compute 9SI-3SA Hamiltonian for REKS(4,4)
+     * @brief Compute 9SI-3SA Hamiltonian for REKS(4,4) (Filatov 2017, Appendix B)
      *
      * Full 9x9 State Interaction Hamiltonian for all 9 configurations:
      *   1. PPS   - Perfectly Paired Singlet
@@ -591,35 +561,6 @@ public:
      *   9. DES2  - Doubly Excited Singlet type 2
      *
      * @param E_micro Microstate energies from SCF
-     * @param W_ad Lagrange multiplier for (a,d) pair coupling
-     * @param W_bc Lagrange multiplier for (b,c) pair coupling
-     * @param W_ac Lagrange multiplier for (a,c) inter-pair coupling
-     * @param W_bd Lagrange multiplier for (b,d) inter-pair coupling
-     * @param n_si_states Number of SI states (up to 9)
-     * @return SIResult with eigenvalues and eigenvectors
-     */
-    [[nodiscard]] virtual SIResult compute_SI_energies_9x9(
-        const std::vector<double>& E_micro,
-        double W_ad,
-        double W_bc,
-        double W_ac,
-        double W_bd,
-        int n_si_states = 9) const {
-        // Default: return placeholder (REKS(2,2) doesn't use this)
-        SIResult result;
-        result.n_states = n_si_states;
-        result.energies.resize(n_si_states, 0.0);
-        result.coeffs.resize(n_si_states * n_si_states, 0.0);
-        return result;
-    }
-
-    /**
-     * @brief Compute 9SI state energies with full Delta integrals (Filatov 2017)
-     *
-     * Default implementation delegates to simplified version (no Delta integrals).
-     * REKS(4,4) overrides this with full Appendix B formulas.
-     *
-     * @param E_micro Microstate energies from SCF
      * @param F_alpha_MO Vector of alpha Fock matrices in MO basis (one per microstate)
      * @param F_beta_MO Vector of beta Fock matrices in MO basis (one per microstate)
      * @param W_ad Lagrange multiplier for (a,d) pair coupling
@@ -630,7 +571,7 @@ public:
      * @param n_si_states Number of SI states (up to 9)
      * @return SIResult with eigenvalues and eigenvectors
      */
-    [[nodiscard]] virtual SIResult compute_SI_energies_9x9_full(
+    [[nodiscard]] virtual SIResult compute_SI_energies_44(
         const std::vector<double>& E_micro,
         const std::vector<SharedMatrix>& /*F_alpha_MO*/,
         const std::vector<SharedMatrix>& /*F_beta_MO*/,
@@ -640,8 +581,12 @@ public:
         double W_bd,
         const std::vector<int>& /*active_mo_indices*/,
         int n_si_states = 9) const {
-        // Default: delegate to simplified version (no Delta integrals)
-        return compute_SI_energies_9x9(E_micro, W_ad, W_bc, W_ac, W_bd, n_si_states);
+        // Default: return placeholder (REKS(2,2) doesn't use this)
+        SIResult result;
+        result.n_states = n_si_states;
+        result.energies.resize(n_si_states, 0.0);
+        result.coeffs.resize(n_si_states * n_si_states, 0.0);
+        return result;
     }
 
     // ========================================================================
@@ -952,43 +897,9 @@ public:
         double Wrs,
         int n_si_states = 2) const override;
 
-    /// Compute 3SI-3SA state energies for REKS(4,4)
-    /// Uses both W_ad (a,d pair) and W_bc (b,c pair) Lagrangians
+    /// Compute 9SI-3SA state energies for REKS(4,4) (Filatov 2017, Appendix B)
+    /// Full 9x9 Hamiltonian with Delta integrals and all 4 Lagrangians
     [[nodiscard]] SIResult compute_SI_energies_44(
-        const std::vector<double>& E_micro,
-        double W_ad,
-        double W_bc,
-        int n_si_states = 3) const override;
-
-    /// Compute 9SI-3SA state energies for REKS(4,4)
-    /// Full 9x9 Hamiltonian with all 4 Lagrangians (W_ad, W_bc, W_ac, W_bd)
-    [[nodiscard]] SIResult compute_SI_energies_9x9(
-        const std::vector<double>& E_micro,
-        double W_ad,
-        double W_bc,
-        double W_ac,
-        double W_bd,
-        int n_si_states = 9) const override;
-
-    /**
-     * @brief Compute 9SI state energies with full Delta integrals
-     *
-     * This is the complete implementation of the 9x9 SI Hamiltonian
-     * using the full off-diagonal formulas from Filatov 2017, Appendix B.
-     * It requires Fock matrices for the Delta-integral microstates (L=16-19).
-     *
-     * @param E_micro Microstate energies from SCF
-     * @param F_alpha_MO Vector of alpha Fock matrices in MO basis (one per microstate)
-     * @param F_beta_MO Vector of beta Fock matrices in MO basis (one per microstate)
-     * @param W_ad Lagrange multiplier for (a,d) pair coupling
-     * @param W_bc Lagrange multiplier for (b,c) pair coupling
-     * @param W_ac Lagrange multiplier for (a,c) inter-pair coupling
-     * @param W_bd Lagrange multiplier for (b,d) inter-pair coupling
-     * @param active_mo_indices Active orbital indices in MO basis [a, b, c, d]
-     * @param n_si_states Number of SI states (up to 9)
-     * @return SIResult with eigenvalues and eigenvectors
-     */
-    [[nodiscard]] SIResult compute_SI_energies_9x9_full(
         const std::vector<double>& E_micro,
         const std::vector<SharedMatrix>& F_alpha_MO,
         const std::vector<SharedMatrix>& F_beta_MO,
