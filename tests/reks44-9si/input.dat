@@ -25,9 +25,9 @@ set {
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values for 9x9 SI-SA-REKS
-E_SI_S0_9x9_ref = -1.8710756093
-E_SI_S1_9x9_ref = -1.6750628919
-E_SI_S2_9x9_ref = -1.6260797236
+E_SI_S0_9x9_ref = -1.8738787573
+E_SI_S1_9x9_ref = -1.6758506012
+E_SI_S2_9x9_ref = -1.6371844661
 
 # For comparison: 2x2 SI values
 E_SI_S0_2x2_ref = -1.8666486283

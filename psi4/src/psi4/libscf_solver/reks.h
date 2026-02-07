@@ -245,6 +245,14 @@ class REKS : public RHF {
     double prev_prev_n_a_ = 1.0;   ///< n_a from 2 iterations ago
     double prev_prev_n_b_ = 1.0;   ///< n_b from 2 iterations ago
 
+    /// Pre-swap FON history for oscillation detection (swap-invariant)
+    /// Orbital swap transforms n -> 2-n, confusing oscillation detection.
+    /// These track BEFORE swap to detect oscillations correctly.
+    double prev_pre_swap_n_a_ = 1.0;   ///< pre-swap n_a from previous iteration
+    double prev_pre_swap_n_b_ = 1.0;   ///< pre-swap n_b from previous iteration
+    double prev_prev_pre_swap_n_a_ = 1.0;  ///< pre-swap n_a from 2 iterations ago
+    double prev_prev_pre_swap_n_b_ = 1.0;  ///< pre-swap n_b from 2 iterations ago
+
     /// Counter for consecutive oscillations
     int fon_oscillation_count_ = 0;
 
@@ -253,6 +261,55 @@ class REKS : public RHF {
 
     /// Flag: REKS(4,4) FONs have been initialized from Hamiltonian diagonalization
     bool fon_initialized_44_ = false;
+
+    // ========================================================================
+    // Microstate Flip Diagnostics
+    // ========================================================================
+    //
+    // Track microstate energy ordering to detect "root flipping" - a known
+    // convergence problem in MCSCF when two states are nearly degenerate.
+    //
+    // At avoided crossings, E_micro_[0] and E_micro_[1] can swap ordering,
+    // causing SCF to oscillate between different electronic configurations.
+
+    /// Previous iteration microstate energies (for flip detection)
+    std::vector<double> prev_E_micro_;
+
+    /// Sign of (E_micro_[0] - E_micro_[1]) from previous iteration
+    /// Positive = E_1 > E_2, Negative = E_1 < E_2
+    double prev_E_gap_sign_ = 0.0;
+
+    /// Count of microstate flips detected during SCF
+    int microstate_flip_count_ = 0;
+
+    // ========================================================================
+    // Energy Oscillation Diagnostics (for Adaptive Damping)
+    // ========================================================================
+    //
+    // Track total energy changes to detect oscillations that indicate
+    // the need for stronger damping or level shift.
+
+    /// Previous total energy for oscillation detection
+    double prev_E_total_ = 0.0;
+
+    /// Previous energy change (E[n] - E[n-1]) for direction tracking
+    double prev_dE_ = 0.0;
+
+    /// Count of energy direction changes (oscillations)
+    int energy_oscillation_count_ = 0;
+
+    // ========================================================================
+    // TRAH Auto-Trigger Diagnostics
+    // ========================================================================
+    //
+    // Track convergence rate to detect when TRAH-style optimization might help.
+    // ORCA monitors log-slope of gradient; if slope is too shallow, TRAH triggers.
+
+    /// History of density changes (dD) for log-slope calculation (last 5 values)
+    std::vector<double> dD_history_;
+
+    /// Print detailed microstate diagnostics each iteration
+    void print_microstate_diagnostics();
 
     // ========================================================================
     // Trust-Region FON Optimization (REKS(4,4))

@@ -354,6 +354,7 @@ void REKS::reks_common_init() {
     // Initialize vectors for microstate energies and weights
     int n_micro = n_microstates();
     E_micro_.assign(n_micro, 0.0);
+    prev_E_micro_.assign(n_micro, 0.0);  // For flip diagnostics
     C_L_.assign(n_micro, 0.0);
 
     // Allocate REKS-specific matrices
@@ -1799,6 +1800,12 @@ void REKS::rex_solver_44() {
             // If boundary force was applied, signal instability for next iteration
             // This prevents premature switch to multi-start
             prev_fon_change_ = at_boundary ? 1.0 : fon_change;
+
+            // Update pre-swap history (single-TR doesn't do swaps, so pre-swap = final)
+            prev_prev_pre_swap_n_a_ = prev_pre_swap_n_a_;
+            prev_prev_pre_swap_n_b_ = prev_pre_swap_n_b_;
+            prev_pre_swap_n_a_ = n_a;
+            prev_pre_swap_n_b_ = n_b;
             return;
         }
     }
@@ -1938,6 +1945,11 @@ void REKS::rex_solver_44() {
     double saved_prev_n_a = prev_n_a_;
     double saved_prev_n_b = prev_n_b_;
 
+    // Save PRE-SWAP values for oscillation detection (swap-invariant)
+    // These will be compared to detect oscillations regardless of swap state
+    double pre_swap_n_a = n_a;
+    double pre_swap_n_b = n_b;
+
     // =========================================================================
     // Apply FON change limiting for DIIS stability
     // =========================================================================
@@ -2029,70 +2041,84 @@ void REKS::rex_solver_44() {
     compute_weighting_factors();
 
     // =========================================================================
-    // FON Oscillation Detection and Handling (AFTER limiting and swap)
+    // FON Oscillation Detection and Handling (using PRE-SWAP values)
     // =========================================================================
-    // Detect 2-cycle oscillations: if current LIMITED FON is close to 2-iterations-ago
-    // but different from previous iteration, we have an oscillation.
-    // When detected, freeze FONs at the average value.
+    // Detect 2-cycle oscillations: FON alternates between two states.
+    // Use PRE-SWAP values to be invariant to orbital swap (n -> 2-n).
+    // When detected, freeze at the lower-energy state.
 
-    const double oscillation_threshold = 0.025;  // Slightly larger than fon_max_delta
+    // Use larger threshold to catch real oscillations (observed amplitude 0.1-0.5)
+    const double oscillation_threshold = 0.15;
 
     if (iteration_ >= 5 && !fon_oscillation_frozen_) {  // Start detection after warmup
-        // Check if current (limited) FON is similar to 2-iterations-ago
-        double diff_a_2ago = std::abs(n_a - prev_prev_n_a_);
-        double diff_b_2ago = std::abs(n_b - prev_prev_n_b_);
-        double diff_a_1ago = std::abs(n_a - saved_prev_n_a);
-        double diff_b_1ago = std::abs(n_b - saved_prev_n_b);
+        // Use PRE-SWAP values for comparison - these are swap-invariant
+        // pre_swap_n_a/b are the values BEFORE orbital swap this iteration
+        double diff_a_2ago = std::abs(pre_swap_n_a - prev_prev_pre_swap_n_a_);
+        double diff_b_2ago = std::abs(pre_swap_n_b - prev_prev_pre_swap_n_b_);
+        double diff_a_1ago = std::abs(pre_swap_n_a - prev_pre_swap_n_a_);
+        double diff_b_1ago = std::abs(pre_swap_n_b - prev_pre_swap_n_b_);
 
         bool oscillation_detected = false;
         // True 2-cycle oscillation:
-        // - diff(2-ago) is very small (current ~ 2-ago)
-        // - diff(2-ago) << diff(1-ago) (not just monotonic increase)
-        // For monotonic: diff(2-ago) = 2*diff(1-ago)
-        // For oscillation: diff(2-ago) << diff(1-ago)
-        if (diff_a_2ago < oscillation_threshold && diff_a_1ago > oscillation_threshold * 0.3 &&
-            diff_a_2ago < diff_a_1ago * 0.5) {  // Key: diff_2ago much smaller than diff_1ago
+        // - current ~ 2-ago (diff_2ago small)
+        // - current != 1-ago (diff_1ago large)
+        // - diff_2ago << diff_1ago (clearly alternating, not just noisy)
+        if (diff_a_2ago < oscillation_threshold && diff_a_1ago > oscillation_threshold * 0.5 &&
+            diff_a_2ago < diff_a_1ago * 0.4) {
             oscillation_detected = true;
         }
-        if (diff_b_2ago < oscillation_threshold && diff_b_1ago > oscillation_threshold * 0.3 &&
-            diff_b_2ago < diff_b_1ago * 0.5) {
+        if (diff_b_2ago < oscillation_threshold && diff_b_1ago > oscillation_threshold * 0.5 &&
+            diff_b_2ago < diff_b_1ago * 0.4) {
             oscillation_detected = true;
         }
 
         if (oscillation_detected) {
             fon_oscillation_count_++;
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  FON oscillation detected (count=%d): n_a 2-ago=%.4f, 1-ago=%.4f, now=%.4f\n",
-                               fon_oscillation_count_, prev_prev_n_a_, saved_prev_n_a, n_a);
-                outfile->Printf("                                      n_b 2-ago=%.4f, 1-ago=%.4f, now=%.4f\n",
-                               prev_prev_n_b_, saved_prev_n_b, n_b);
-            }
+            outfile->Printf("  [oscillation] count=%d pre_swap: n_a 2-ago=%.4f 1-ago=%.4f now=%.4f\n",
+                           fon_oscillation_count_, prev_prev_pre_swap_n_a_, prev_pre_swap_n_a_, pre_swap_n_a);
+            outfile->Printf("                        n_b 2-ago=%.4f 1-ago=%.4f now=%.4f\n",
+                           prev_prev_pre_swap_n_b_, prev_pre_swap_n_b_, pre_swap_n_b);
 
             // If oscillation persists for 3 consecutive iterations, freeze at average
             if (fon_oscillation_count_ >= 3) {
-                double avg_n_a = (n_a + saved_prev_n_a + prev_prev_n_a_) / 3.0;
-                double avg_n_b = (n_b + saved_prev_n_b + prev_prev_n_b_) / 3.0;
-                n_a = avg_n_a;
-                n_b = avg_n_b;
+                // Average the pre-swap values (swap-invariant)
+                double avg_pre_swap_a = (pre_swap_n_a + prev_pre_swap_n_a_ + prev_prev_pre_swap_n_a_) / 3.0;
+                double avg_pre_swap_b = (pre_swap_n_b + prev_pre_swap_n_b_ + prev_prev_pre_swap_n_b_) / 3.0;
+
+                // Apply same swap logic as normal: if avg < 1, swap to 2-avg
+                if (avg_pre_swap_a < 1.0 - 1e-4) {
+                    avg_pre_swap_a = 2.0 - avg_pre_swap_a;
+                }
+                if (avg_pre_swap_b < 1.0 - 1e-4) {
+                    avg_pre_swap_b = 2.0 - avg_pre_swap_b;
+                }
+
+                n_a = avg_pre_swap_a;
+                n_b = avg_pre_swap_b;
                 fon_oscillation_frozen_ = true;
                 // Update active space with frozen FONs
                 active_space_->set_pair_fon(0, n_a);
                 active_space_->set_pair_fon(1, n_b);
                 compute_weighting_factors();
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("  FON FROZEN at average: n_a=%.6f, n_b=%.6f\n", n_a, n_b);
-                }
+                outfile->Printf("  [FON FROZEN] at average: n_a=%.6f n_b=%.6f (from pre_swap avg %.4f, %.4f)\n",
+                               n_a, n_b, avg_pre_swap_a, avg_pre_swap_b);
             }
         } else {
             fon_oscillation_count_ = 0;  // Reset counter if no oscillation
         }
     }
 
-    // Update history for next iteration
+    // Update history for next iteration (both post-swap and pre-swap)
     prev_prev_n_a_ = saved_prev_n_a;
     prev_prev_n_b_ = saved_prev_n_b;
     prev_n_a_ = n_a;
     prev_n_b_ = n_b;
+
+    // Update pre-swap history
+    prev_prev_pre_swap_n_a_ = prev_pre_swap_n_a_;
+    prev_prev_pre_swap_n_b_ = prev_pre_swap_n_b_;
+    prev_pre_swap_n_a_ = pre_swap_n_a;
+    prev_pre_swap_n_b_ = pre_swap_n_b;
 
     // Compute and save FON change for next iteration's stability decision
     // Use saved_prev (before limiting/swap) to measure actual optimization change
@@ -3880,6 +3906,11 @@ void REKS::form_G() {
     // 3. Compute microstate energies E_L
     compute_microstate_energies();
 
+    // 3.5 Print microstate flip diagnostics (debug level >= 1)
+    if (reks_debug_ >= 1) {
+        print_microstate_diagnostics();
+    }
+
     // 4. Optimize FON using Newton-Raphson (RexSolver)
     rex_solver();
 
@@ -4208,6 +4239,204 @@ void REKS::print_microstate_energies() const {
     outfile->Printf("  E_2 (L=1, s-up s-down)      = %20.12f\n", E_micro_[1]);
     outfile->Printf("  E_3 (L=2, r-up s-down)      = %20.12f\n", E_micro_[2]);
     outfile->Printf("  E_5 (L=3, r-up s-up/r-dn s-dn)= %20.12f\n", E_micro_[3]);
+}
+
+void REKS::print_microstate_diagnostics() {
+    // Print comprehensive diagnostics for debugging convergence issues
+    // near avoided crossings where microstate ordering can flip.
+    //
+    // This helps identify "root flipping" - a known MCSCF convergence problem.
+
+    if (E_micro_.size() < 2) return;
+
+    double E_gap = E_micro_[0] - E_micro_[1];
+    double abs_gap = std::abs(E_gap);
+
+    // Detect flip: sign of gap changed from previous iteration
+    bool flip_detected = false;
+    if (iteration_ > 1 && prev_E_micro_.size() >= 2) {
+        double prev_gap = prev_E_micro_[0] - prev_E_micro_[1];
+        if (prev_gap * E_gap < 0 && std::abs(prev_gap) > 1e-10 && abs_gap > 1e-10) {
+            flip_detected = true;
+            microstate_flip_count_++;
+        }
+    }
+
+    // Print diagnostics
+    outfile->Printf("\n  === Microstate Flip Diagnostics (iter %d) ===\n", iteration_);
+    outfile->Printf("  E_1 (rr) = %16.10f Ha\n", E_micro_[0]);
+    outfile->Printf("  E_2 (ss) = %16.10f Ha\n", E_micro_[1]);
+    outfile->Printf("  Gap (E_1 - E_2) = %+16.10f Ha = %+10.4f eV\n",
+                    E_gap, E_gap * 27.2114);
+
+    if (E_gap > 0) {
+        outfile->Printf("  Ordering: E_1 > E_2 (ss lower)\n");
+    } else {
+        outfile->Printf("  Ordering: E_1 < E_2 (rr lower)\n");
+    }
+
+    if (flip_detected) {
+        outfile->Printf("  *** FLIP DETECTED! *** Microstate ordering changed!\n");
+        outfile->Printf("  Total flips so far: %d\n", microstate_flip_count_);
+    }
+
+    // Near-degeneracy warning
+    if (abs_gap < 0.1) {  // < 2.7 eV
+        outfile->Printf("  WARNING: Near-degeneracy detected (gap < 0.1 Ha)\n");
+    }
+    if (abs_gap < 0.01) {  // < 0.27 eV
+        outfile->Printf("  CRITICAL: Very close to crossing (gap < 0.01 Ha)\n");
+    }
+
+    // Previous iteration comparison
+    if (iteration_ > 1 && prev_E_micro_.size() >= 2) {
+        double dE1 = E_micro_[0] - prev_E_micro_[0];
+        double dE2 = E_micro_[1] - prev_E_micro_[1];
+        outfile->Printf("  Change from prev: dE_1 = %+12.6f, dE_2 = %+12.6f Ha\n", dE1, dE2);
+    }
+
+    // Fock matrix diagonal (orbital energies) for active orbitals
+    if (F_reks_MO_ && F_reks_MO_->nirrep() > 0) {
+        outfile->Printf("  Active orbital energies (F_reks diagonal):\n");
+        double** F = F_reks_MO_->pointer(0);
+        for (size_t i = 0; i < active_mo_indices_.size() && i < 4; ++i) {
+            int mo = active_mo_indices_[i];
+            if (mo < F_reks_MO_->rowspi(0)) {
+                outfile->Printf("    F[%d][%d] = %12.6f Ha\n", mo, mo, F[mo][mo]);
+            }
+        }
+    }
+
+    // === Level Shift Diagnostics ===
+    // Key gaps for Level Shift method (Molpro SHIFTC/SHIFTO):
+    // - Closed-Active gap: determines mixing of closed with active
+    // - Active-Virtual gap: determines mixing of active with virtual
+    // Small gaps -> strong mixing -> potential instability
+    if (epsilon_a_ && !active_mo_indices_.empty()) {
+        double* eps = epsilon_a_->pointer(0);
+        int nmo = epsilon_a_->dim(0);
+        int first_active = active_mo_indices_.front();
+        int last_active = active_mo_indices_.back();
+        int first_virtual = last_active + 1;
+        int last_closed = first_active - 1;  // -1 if no closed
+
+        outfile->Printf("  --- Level Shift Diagnostics ---\n");
+
+        // Closed-Active gap (for SHIFTC)
+        if (last_closed >= 0 && first_active < nmo) {
+            double closed_active_gap = eps[first_active] - eps[last_closed];
+            outfile->Printf("  Closed-Active gap: eps[%d]-eps[%d] = %+.4f Ha = %+.2f eV\n",
+                            first_active, last_closed, closed_active_gap, closed_active_gap * 27.2114);
+            if (std::abs(closed_active_gap) < 0.1) {
+                outfile->Printf("    WARNING: Small gap -> strong closed-active mixing\n");
+            }
+        }
+
+        // Active-Virtual gap (for SHIFTO)
+        if (first_virtual < nmo) {
+            double active_virtual_gap = eps[first_virtual] - eps[last_active];
+            outfile->Printf("  Active-Virtual gap: eps[%d]-eps[%d] = %+.4f Ha = %+.2f eV\n",
+                            first_virtual, last_active, active_virtual_gap, active_virtual_gap * 27.2114);
+            if (std::abs(active_virtual_gap) < 0.1) {
+                outfile->Printf("    WARNING: Small gap -> strong active-virtual mixing\n");
+            }
+        }
+
+        // Print orbital energies around active space (context)
+        outfile->Printf("  Orbital energies around active space:\n");
+        int start = std::max(0, first_active - 2);
+        int end = std::min(nmo - 1, first_virtual + 1);
+        for (int i = start; i <= end; ++i) {
+            const char* label = "";
+            if (i < first_active) label = "(closed)";
+            else if (i <= last_active) label = "(ACTIVE)";
+            else label = "(virtual)";
+            outfile->Printf("    eps[%2d] = %+10.4f Ha  %s\n", i, eps[i], label);
+        }
+    }
+
+    // === Adaptive Damping Diagnostics ===
+    // Track energy oscillations to help decide if damping should be increased.
+    // ORCA uses adaptive damping when oscillations detected (DampFac -> 0.95)
+    if (active_space_ && E_micro_.size() >= 2) {
+        double E_PPS = active_space_->compute_energy_PPS(E_micro_);
+
+        outfile->Printf("  --- Adaptive Damping Diagnostics ---\n");
+        outfile->Printf("  Current E_PPS = %.10f Ha\n", E_PPS);
+
+        if (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10) {
+            double dE = E_PPS - prev_E_total_;
+            outfile->Printf("  Energy change dE = %+.6f Ha = %+.4f eV\n", dE, dE * 27.2114);
+
+            // Detect oscillation: energy changed direction
+            bool oscillation = false;
+            if (iteration_ > 2 && std::abs(prev_dE_) > 1e-10) {
+                if (dE * prev_dE_ < 0) {  // Sign changed
+                    oscillation = true;
+                    energy_oscillation_count_++;
+                }
+            }
+
+            if (oscillation) {
+                outfile->Printf("  *** OSCILLATION DETECTED! *** Energy direction changed\n");
+                outfile->Printf("  Total oscillations: %d\n", energy_oscillation_count_);
+            }
+
+            // Large energy change warning
+            if (std::abs(dE) > 0.1) {
+                outfile->Printf("  WARNING: Large energy change (|dE| > 0.1 Ha)\n");
+            }
+            if (dE > 0 && iteration_ > 5) {
+                outfile->Printf("  WARNING: Energy INCREASED at late iteration!\n");
+            }
+
+            prev_dE_ = dE;
+        }
+
+        prev_E_total_ = E_PPS;
+    }
+
+    // === TRAH Auto-Trigger Diagnostics ===
+    // Track convergence rate via microstate energy changes.
+    // ORCA activates TRAH when log-slope of gradient is too shallow.
+    if (active_space_ && iteration_ > 1 && prev_E_micro_.size() >= 2) {
+        // Use sum of |dE_micro| as proxy for "gradient" (how much things changed)
+        double dE_sum = 0.0;
+        for (size_t i = 0; i < std::min(E_micro_.size(), prev_E_micro_.size()); ++i) {
+            dE_sum += std::abs(E_micro_[i] - prev_E_micro_[i]);
+        }
+
+        outfile->Printf("  --- TRAH Diagnostics ---\n");
+        outfile->Printf("  Microstate change: sum|dE_micro| = %.6f Ha\n", dE_sum);
+
+        // Track history for log-slope
+        dD_history_.push_back(dE_sum);
+        if (dD_history_.size() > 5) {
+            dD_history_.erase(dD_history_.begin());
+        }
+
+        // Compute log-slope if we have enough history
+        if (dD_history_.size() >= 3) {
+            // Simple slope: (log(last) - log(first)) / n_points
+            double log_first = std::log10(std::max(dD_history_.front(), 1e-12));
+            double log_last = std::log10(std::max(dD_history_.back(), 1e-12));
+            double log_slope = (log_last - log_first) / (dD_history_.size() - 1);
+            outfile->Printf("  Log-slope of convergence: %.3f (over %zu iters)\n",
+                            log_slope, dD_history_.size());
+
+            // ORCA typically triggers TRAH if slope > -0.3 (too shallow)
+            if (log_slope > -0.3 && iteration_ > 5) {
+                outfile->Printf("  WARNING: Slow convergence (log-slope > -0.3)\n");
+                outfile->Printf("    -> TRAH-style optimization might help\n");
+            }
+        }
+    }
+
+    outfile->Printf("  ============================================\n");
+
+    // Save current E_micro_ for next iteration comparison
+    prev_E_micro_ = E_micro_;
+    prev_E_gap_sign_ = E_gap;
 }
 
 void REKS::print_fon_info() const {

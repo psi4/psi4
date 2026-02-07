@@ -2656,21 +2656,6 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_9x9_full(
     double nb_prime = oss2_fon_b_;
     double nc_prime = oss2_fon_c_;
 
-    // Get OSS3 FONs (m: for inter-pair (b,d) GVB in OSS3)
-    double mb_oss3 = oss3_fon_b_;
-    double md_oss3 = oss3_fon_d_;
-
-    // Get OSS4 FONs (m: for inter-pair (a,c) GVB in OSS4)
-    double ma_oss4 = oss4_fon_a_;
-    double mc_oss4 = oss4_fon_c_;
-
-    // Compute m'_a and m'_c for DES states (Eq. B9, B10)
-    // For DES1/DES2, use n'_a = 2-n_a (doubly excited character)
-    double m_a_prime_pps = std::sqrt(n_a * (2.0 - n_a));
-    double m_c_prime_pps = std::sqrt(n_c * (2.0 - n_c));
-    double m_b_prime_pps = std::sqrt(n_b * (2.0 - n_b));
-    double m_d_prime_pps = std::sqrt(n_d * (2.0 - n_d));
-
     // Compute all 9 diagonal energies
     double diag[9];
     diag[0] = compute_energy_PPS(E_micro);
@@ -2697,129 +2682,293 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_9x9_full(
         H[i * 9 + i] = diag[i];
     }
 
-    const double sqrt2 = std::sqrt(2.0);
-
     // ========================================================================
-    // H[0][1]: PPS-OSS1 coupling (Eq. B5)
-    // Full formula: involves sqrt(n_a), sqrt(n_d), Delta_ab,bc, etc.
+    // H[0][1]: PPS-OSS1 coupling (Eq. B5, pure epsilon)
+    // H_01 = 1/2*(sqrt(n_a*n'_a) + sqrt(n_d*n'_d))*(sqrt(n_b) - sqrt(n_c))*eps_bc
     // ========================================================================
-    double H01 = (m_a_prime_pps / 2.0) * (
-        std::sqrt(n_a * n_b) * W_bc
-        - std::sqrt(n_a * n_c) * delta.ab_bc
-        + std::sqrt(n_b * n_d) * delta.ab_ad)
-      - (m_d_prime_pps / 2.0) * (
-        std::sqrt(n_c * n_d) * W_bc
-        - std::sqrt(n_a * n_c) * delta.ab_ad
-        + std::sqrt(n_b * n_d) * delta.ab_bc);
-    H01 *= sqrt2;
+    double H01 = 0.5 * (std::sqrt(n_a * na_prime) + std::sqrt(n_d * nd_prime))
+               * (std::sqrt(n_b) - std::sqrt(n_c)) * W_bc;
     H[0 * 9 + 1] = H[1 * 9 + 0] = H01;
 
     // ========================================================================
-    // H[0][2]: PPS-OSS2 coupling (Eq. B6)
+    // H[0][2]: PPS-OSS2 coupling (Eq. B6, pure epsilon)
+    // H_02 = 1/2*(sqrt(n_b*n'_b) + sqrt(n_c*n'_c))*(sqrt(n_a) - sqrt(n_d))*eps_ad
     // ========================================================================
-    double H02 = (m_b_prime_pps / 2.0) * (
-        std::sqrt(n_a * n_b) * W_ad
-        - std::sqrt(n_b * n_d) * delta.ab_bc
-        + std::sqrt(n_a * n_c) * delta.ab_ad)
-      - (m_c_prime_pps / 2.0) * (
-        std::sqrt(n_c * n_d) * W_ad
-        - std::sqrt(n_b * n_d) * delta.ab_ad
-        + std::sqrt(n_a * n_c) * delta.ab_bc);
-    H02 *= sqrt2;
+    double H02 = 0.5 * (std::sqrt(n_b * nb_prime) + std::sqrt(n_c * nc_prime))
+               * (std::sqrt(n_a) - std::sqrt(n_d)) * W_ad;
     H[0 * 9 + 2] = H[2 * 9 + 0] = H02;
 
     // ========================================================================
-    // H[0][3]: PPS-OSS3 coupling (Eq. B7)
-    // Inter-pair coupling: (a,c) OSS, (b,d) GVB
+    // H[0][3]: PPS-OSS3 coupling (Eq. B7, mixed: eps_bd + Delta)
+    // m'_a = m'_c = 1 (OSS3 pair FONs fixed)
     // ========================================================================
-    double H03 = (m_a_prime_pps / 2.0) * (
+    double H03 = 0.5 * (
         std::sqrt(n_a * n_b) * W_bd
         - std::sqrt(n_a * n_c) * delta.bc_cd
         + std::sqrt(n_b * n_d) * delta.ab_ad)
-      - (m_c_prime_pps / 2.0) * (
+      - 0.5 * (
         std::sqrt(n_c * n_d) * W_bd
         - std::sqrt(n_a * n_c) * delta.ab_ad
         + std::sqrt(n_b * n_d) * delta.bc_cd);
-    H03 *= sqrt2;
     H[0 * 9 + 3] = H[3 * 9 + 0] = H03;
 
     // ========================================================================
-    // H[0][4]: PPS-OSS4 coupling (Eq. B8)
-    // Inter-pair coupling: (b,d) OSS, (a,c) GVB
+    // H[0][4]: PPS-OSS4 coupling (Eq. B8, mixed: eps_ac + Delta)
+    // m'_b = m'_d = 1 (OSS4 pair FONs fixed)
     // ========================================================================
-    double H04 = (m_b_prime_pps / 2.0) * (
+    double H04 = 0.5 * (
         std::sqrt(n_a * n_b) * W_ac
-        - std::sqrt(n_b * n_d) * delta.ad_cd
-        + std::sqrt(n_a * n_c) * delta.ab_ad)
-      - (m_d_prime_pps / 2.0) * (
+        + std::sqrt(n_a * n_c) * delta.ab_bc
+        - std::sqrt(n_b * n_d) * delta.ad_cd)
+      - 0.5 * (
         std::sqrt(n_c * n_d) * W_ac
-        - std::sqrt(n_b * n_d) * delta.ab_ad
-        + std::sqrt(n_a * n_c) * delta.ad_cd);
-    H04 *= sqrt2;
+        + std::sqrt(n_a * n_c) * delta.ad_cd
+        - std::sqrt(n_b * n_d) * delta.ab_bc);
     H[0 * 9 + 4] = H[4 * 9 + 0] = H04;
 
     // ========================================================================
-    // H[0][5]: PPS-DOSS coupling (Eq. B9)
-    // Scaled by 4-index Delta approximation (Eq. B50)
+    // H[0][5]: PPS-DOSS coupling (Eq. B9, exact Delta formula)
+    // H_05 = 1/2*(sqrt(n_a*n_b) + sqrt(n_c*n_d))*(2*Delta_ad,bc - Delta_ac,bd)
+    //      - 1/2*(sqrt(n_a*n_c) + sqrt(n_b*n_d))*(2*Delta_ad,bc - Delta_ab,cd)
     // ========================================================================
-    const double p1 = 0.619;
-    const double p2 = 3.27;
-    double dE_05 = diag[5] - diag[0];
-    double scale_05 = p1 * std::exp(-p2 * std::pow(dE_05, 4));
-    double H05_bare = 0.5 * (delta.ab_ac * std::sqrt(n_a * n_c) + delta.ad_bc * std::sqrt(n_b * n_d));
-    double H05 = scale_05 * H05_bare;
+    double H05 = 0.5 * (std::sqrt(n_a * n_b) + std::sqrt(n_c * n_d))
+               * (2.0 * delta.ad_bc - delta.ac_bd)
+               - 0.5 * (std::sqrt(n_a * n_c) + std::sqrt(n_b * n_d))
+               * (2.0 * delta.ad_bc - delta.ab_cd);
     H[0 * 9 + 5] = H[5 * 9 + 0] = H05;
 
     // ========================================================================
-    // H[0][6]: PPS-DSPS coupling (Eq. B10)
+    // H[0][6]: PPS-DSPS coupling (Eq. B10, exact Delta formula)
+    // H_06 = sqrt(3)/2*(sqrt(n_a*n_b) + sqrt(n_c*n_d))*Delta_ac,bd
+    //      + sqrt(3)/2*(sqrt(n_a*n_c) + sqrt(n_b*n_d))*Delta_ab,cd
     // ========================================================================
-    double dE_06 = diag[6] - diag[0];
-    double scale_06 = p1 * std::exp(-p2 * std::pow(dE_06, 4));
-    double H06_bare = 0.5 * (delta.ac_bd * std::sqrt(n_a * n_d) + delta.ab_cd * std::sqrt(n_b * n_c));
-    double H06 = scale_06 * H06_bare;
+    double sqrt3_half = std::sqrt(3.0) / 2.0;
+    double H06 = sqrt3_half * (std::sqrt(n_a * n_b) + std::sqrt(n_c * n_d)) * delta.ac_bd
+               + sqrt3_half * (std::sqrt(n_a * n_c) + std::sqrt(n_b * n_d)) * delta.ab_cd;
     H[0 * 9 + 6] = H[6 * 9 + 0] = H06;
 
     // ========================================================================
-    // H[1][2]: OSS1-OSS2 coupling (Eq. B11)
-    // Cross-configuration coupling
+    // H[1][2]: OSS1-OSS2 coupling (Eq. B11, exact Delta formula)
+    // H_12 = 1/2*(sqrt(n'_a*n'_b) + sqrt(n'_d*n'_c))*(2*Delta_ad,bc - Delta_ab,cd)
+    //      - 1/2*(sqrt(n'_a*n'_c) + sqrt(n'_d*n'_b))*(2*Delta_ad,bc - Delta_ac,bd)
+    // Note: Delta subscripts swapped vs B9 (verified from PDF)
     // ========================================================================
-    double H12 = 0.5 * (
-        delta.ad_bc * std::sqrt(na_prime * nb_prime)
-        + delta.ab_cd * std::sqrt(nd_prime * nc_prime));
+    double H12 = 0.5 * (std::sqrt(na_prime * nb_prime) + std::sqrt(nd_prime * nc_prime))
+               * (2.0 * delta.ad_bc - delta.ab_cd)
+               - 0.5 * (std::sqrt(na_prime * nc_prime) + std::sqrt(nd_prime * nb_prime))
+               * (2.0 * delta.ad_bc - delta.ac_bd);
     H[1 * 9 + 2] = H[2 * 9 + 1] = H12;
 
     // ========================================================================
-    // H[1][7]: OSS1-DES1 coupling (Eq. B16)
+    // H[1][5]: OSS1-DOSS coupling (Eq. B14, pure epsilon)
+    // H_15 = (sqrt(n'_a) - sqrt(n'_d)) * eps_ad
     // ========================================================================
-    double H17 = W_bc * sqrt2 * (std::sqrt(na_prime) + std::sqrt(nd_prime));
+    double H15 = (std::sqrt(na_prime) - std::sqrt(nd_prime)) * W_ad;
+    H[1 * 9 + 5] = H[5 * 9 + 1] = H15;
+
+    // ========================================================================
+    // H[1][6]: OSS1-DSPS coupling (Eq. B15, pure Delta)
+    // H_16 = 1/sqrt(3)*(sqrt(n'_a) + sqrt(n'_d))*(Delta_ac,cd - Delta_ab,bd)
+    // ========================================================================
+    double H16 = (1.0 / std::sqrt(3.0))
+               * (std::sqrt(na_prime) + std::sqrt(nd_prime))
+               * (delta.ac_cd - delta.ab_bd);
+    H[1 * 9 + 6] = H[6 * 9 + 1] = H16;
+
+    // ========================================================================
+    // H[1][7]: OSS1-DES1 coupling (Eq. B16, pure epsilon)
+    // H_17 = 1/2*(sqrt(n_a*n'_a) + sqrt(n_d*n'_d))*(sqrt(n_b) + sqrt(n_c))*eps_bc
+    // ========================================================================
+    double H17 = 0.5 * (std::sqrt(n_a * na_prime) + std::sqrt(n_d * nd_prime))
+               * (std::sqrt(n_b) + std::sqrt(n_c)) * W_bc;
     H[1 * 9 + 7] = H[7 * 9 + 1] = H17;
 
     // ========================================================================
-    // H[2][7]: OSS2-DES1 coupling (Eq. B22)
+    // H[1][8]: OSS1-DES2 coupling (Eq. B17, pure epsilon)
+    // H_18 = 1/2*(sqrt(n_d*n'_a) - sqrt(n_a*n'_d))*(sqrt(n_b) - sqrt(n_c))*eps_bc
     // ========================================================================
-    double H27 = W_ad * sqrt2 * (std::sqrt(nb_prime) + std::sqrt(nc_prime));
+    double H18 = 0.5 * (std::sqrt(n_d * na_prime) - std::sqrt(n_a * nd_prime))
+               * (std::sqrt(n_b) - std::sqrt(n_c)) * W_bc;
+    H[1 * 9 + 8] = H[8 * 9 + 1] = H18;
+
+    // ========================================================================
+    // H[2][5]: OSS2-DOSS coupling (Eq. B20, pure epsilon)
+    // H_25 = (sqrt(n'_b) - sqrt(n'_c)) * eps_bc
+    // ========================================================================
+    double H25 = (std::sqrt(nb_prime) - std::sqrt(nc_prime)) * W_bc;
+    H[2 * 9 + 5] = H[5 * 9 + 2] = H25;
+
+    // ========================================================================
+    // H[2][6]: OSS2-DSPS coupling (Eq. B21, pure Delta)
+    // H_26 = 1/sqrt(3)*(sqrt(n'_b) + sqrt(n'_c))*(Delta_bd,cd - Delta_ab,ac)
+    // ========================================================================
+    double H26 = (1.0 / std::sqrt(3.0))
+               * (std::sqrt(nb_prime) + std::sqrt(nc_prime))
+               * (delta.bd_cd - delta.ab_ac);
+    H[2 * 9 + 6] = H[6 * 9 + 2] = H26;
+
+    // ========================================================================
+    // H[2][7]: OSS2-DES1 coupling (Eq. B22, pure epsilon)
+    // H_27 = 1/2*(sqrt(n_c*n'_b) - sqrt(n_b*n'_c))*(sqrt(n_a) - sqrt(n_d))*eps_ad
+    // ========================================================================
+    double H27 = 0.5 * (std::sqrt(n_c * nb_prime) - std::sqrt(n_b * nc_prime))
+               * (std::sqrt(n_a) - std::sqrt(n_d)) * W_ad;
     H[2 * 9 + 7] = H[7 * 9 + 2] = H27;
 
     // ========================================================================
-    // H[3][4]: OSS3-OSS4 coupling (Eq. B24)
-    // Inter-pair cross-coupling
+    // H[2][8]: OSS2-DES2 coupling (Eq. B23, pure epsilon)
+    // H_28 = 1/2*(sqrt(n_b*n'_b) + sqrt(n_c*n'_c))*(sqrt(n_a) + sqrt(n_d))*eps_ad
     // ========================================================================
-    double H34 = 0.5 * (
-        delta.ac_bd * std::sqrt(mb_oss3 * ma_oss4)
-        + delta.ad_bc * std::sqrt(md_oss3 * mc_oss4));
+    double H28 = 0.5 * (std::sqrt(n_b * nb_prime) + std::sqrt(n_c * nc_prime))
+               * (std::sqrt(n_a) + std::sqrt(n_d)) * W_ad;
+    H[2 * 9 + 8] = H[8 * 9 + 2] = H28;
+
+    // ========================================================================
+    // H[3][4]: OSS3-OSS4 coupling (Eq. B24, exact Delta formula)
+    // Full formula: 1/2*(sqrt(m'_a*m'_b)+sqrt(m'_c*m'_d))*(2*Delta_ac,bd - Delta_ab,cd)
+    //            - 1/2*(sqrt(m'_a*m'_d)+sqrt(m'_b*m'_c))*(2*Delta_ac,bd - Delta_ad,bc)
+    // With m'_a = m'_b = m'_c = m'_d = 1: simplifies to Delta_ad,bc - Delta_ab,cd
+    // ========================================================================
+    double H34 = delta.ad_bc - delta.ab_cd;
     H[3 * 9 + 4] = H[4 * 9 + 3] = H34;
 
     // ========================================================================
-    // H[3][8]: OSS3-DES2 coupling (Eq. B28)
+    // H[3][5]: OSS3-DOSS coupling (Eq. B25, Delta only)
+    // Full: -(sqrt(m'_a) - sqrt(m'_c))*eps_ac + (sqrt(m'_a)+sqrt(m'_c))*(Delta_ad,cd - Delta_ab,bc)
+    // With m'_a = m'_c = 1: eps term = 0, simplified to 2*(Delta_ad,cd - Delta_ab,bc)
     // ========================================================================
-    double H38 = W_bd * sqrt2 * (std::sqrt(mb_oss3) + std::sqrt(md_oss3));
+    double H35 = 2.0 * (delta.ad_cd - delta.ab_bc);
+    H[3 * 9 + 5] = H[5 * 9 + 3] = H35;
+
+    // ========================================================================
+    // H[3][6]: OSS3-DSPS coupling (Eq. B26, Delta only)
+    // Full: sqrt(3)/2*(sqrt(m'_a)-sqrt(m'_c))*eps_ac + 1/sqrt(3)*(sqrt(m'_a)+sqrt(m'_c))*(Delta_ad,cd - Delta_ab,bc)
+    // With m'_a = m'_c = 1: eps term = 0, simplified to 2/sqrt(3)*(Delta_ad,cd - Delta_ab,bc)
+    // ========================================================================
+    double H36 = (2.0 / std::sqrt(3.0)) * (delta.ad_cd - delta.ab_bc);
+    H[3 * 9 + 6] = H[6 * 9 + 3] = H36;
+
+    // ========================================================================
+    // H[3][7]: OSS3-DES1 coupling (Eq. B27, mixed: eps_bd + Delta)
+    // m'_a = m'_c = 1 (OSS3 pair FONs fixed)
+    // ========================================================================
+    double H37 = 0.5 * (
+        std::sqrt(n_a * n_c) * W_bd
+        + std::sqrt(n_a * n_b) * delta.bc_cd
+        + std::sqrt(n_c * n_d) * delta.ab_ad)
+      + 0.5 * (
+        std::sqrt(n_b * n_d) * W_bd
+        - std::sqrt(n_a * n_b) * delta.ab_ad
+        - std::sqrt(n_c * n_d) * delta.bc_cd);
+    H[3 * 9 + 7] = H[7 * 9 + 3] = H37;
+
+    // ========================================================================
+    // H[3][8]: OSS3-DES2 coupling (Eq. B28, mixed: eps_bd + Delta)
+    // m'_a = m'_c = 1; B28 = B27 with DES1->DES2 line swap
+    // ========================================================================
+    double H38 = 0.5 * (
+        std::sqrt(n_b * n_d) * W_bd
+        - std::sqrt(n_a * n_b) * delta.ab_ad
+        - std::sqrt(n_c * n_d) * delta.bc_cd)
+      + 0.5 * (
+        std::sqrt(n_a * n_c) * W_bd
+        + std::sqrt(n_a * n_b) * delta.bc_cd
+        + std::sqrt(n_c * n_d) * delta.ab_ad);
     H[3 * 9 + 8] = H[8 * 9 + 3] = H38;
 
     // ========================================================================
-    // H[4][8]: OSS4-DES2 coupling (Eq. B32)
+    // H[4][5]: OSS4-DOSS coupling (Eq. B29, Delta only)
+    // Full: -(sqrt(m'_b) - sqrt(m'_d))*eps_bd + (sqrt(m'_b)+sqrt(m'_d))*(Delta_bc,cd - Delta_ab,ad)
+    // With m'_b = m'_d = 1: eps term = 0, simplified to 2*(Delta_bc,cd - Delta_ab,ad)
     // ========================================================================
-    double H48 = W_ac * sqrt2 * (std::sqrt(ma_oss4) + std::sqrt(mc_oss4));
+    double H45 = 2.0 * (delta.bc_cd - delta.ab_ad);
+    H[4 * 9 + 5] = H[5 * 9 + 4] = H45;
+
+    // ========================================================================
+    // H[4][6]: OSS4-DSPS coupling (Eq. B30, Delta only)
+    // Full: sqrt(3)/2*(sqrt(m'_b)-sqrt(m'_d))*eps_bd + 1/sqrt(3)*(sqrt(m'_b)+sqrt(m'_d))*(Delta_bc,cd - Delta_ab,ad)
+    // With m'_b = m'_d = 1: eps term = 0, simplified to 2/sqrt(3)*(Delta_bc,cd - Delta_ab,ad)
+    // ========================================================================
+    double H46 = (2.0 / std::sqrt(3.0)) * (delta.bc_cd - delta.ab_ad);
+    H[4 * 9 + 6] = H[6 * 9 + 4] = H46;
+
+    // ========================================================================
+    // H[4][7]: OSS4-DES1 coupling (Eq. B31, mixed: eps_ac + Delta)
+    // m'_b = m'_d = 1 (OSS4 pair FONs fixed)
+    // ========================================================================
+    double H47 = 0.5 * (
+        std::sqrt(n_a * n_c) * W_ac
+        - std::sqrt(n_a * n_b) * delta.ab_bc
+        - std::sqrt(n_c * n_d) * delta.ad_cd)
+      + 0.5 * (
+        std::sqrt(n_b * n_d) * W_ac
+        + std::sqrt(n_a * n_b) * delta.ad_cd
+        + std::sqrt(n_c * n_d) * delta.ab_bc);
+    H[4 * 9 + 7] = H[7 * 9 + 4] = H47;
+
+    // ========================================================================
+    // H[4][8]: OSS4-DES2 coupling (Eq. B32, mixed: eps_ac + Delta)
+    // m'_b = m'_d = 1; B32 = B31 with DES1->DES2 line swap
+    // ========================================================================
+    double H48 = 0.5 * (
+        std::sqrt(n_b * n_d) * W_ac
+        + std::sqrt(n_a * n_b) * delta.ad_cd
+        + std::sqrt(n_c * n_d) * delta.ab_bc)
+      + 0.5 * (
+        std::sqrt(n_a * n_c) * W_ac
+        - std::sqrt(n_a * n_b) * delta.ab_bc
+        - std::sqrt(n_c * n_d) * delta.ad_cd);
     H[4 * 9 + 8] = H[8 * 9 + 4] = H48;
+
+    // ========================================================================
+    // H[5][6]: DOSS-DSPS coupling (Eq. B33)
+    // H_56 = sqrt(3)/4*(E_{abca_bar} + E_{abcd_bar} - E_{abc_bar_d} - E_{a_bar_bcd})
+    // KNOWN LIMITATION: requires 2 microstate energies (E_{abc_bar_d}, E_{a_bar_bcd})
+    // not in current microstate list. Set to 0 until microstates L=20,21 are added.
+    // ========================================================================
+    // H[5 * 9 + 6] = H[6 * 9 + 5] = 0.0;  // already zero from initialization
+
+    // ========================================================================
+    // H[5][7]: DOSS-DES1 coupling (Eq. B34, pure Delta)
+    // H_57 = 1/2*(sqrt(n_a*n_c) - sqrt(n_b*n_d))*(2*Delta_ad,bc - Delta_ac,bd)
+    //      + 1/2*(sqrt(n_a*n_b) - sqrt(n_c*n_d))*(2*Delta_ad,bc - Delta_ab,cd)
+    // ========================================================================
+    double H57 = 0.5 * (std::sqrt(n_a * n_c) - std::sqrt(n_b * n_d))
+               * (2.0 * delta.ad_bc - delta.ac_bd)
+               + 0.5 * (std::sqrt(n_a * n_b) - std::sqrt(n_c * n_d))
+               * (2.0 * delta.ad_bc - delta.ab_cd);
+    H[5 * 9 + 7] = H[7 * 9 + 5] = H57;
+
+    // ========================================================================
+    // H[5][8]: DOSS-DES2 coupling (Eq. B35, pure Delta)
+    // H_58 = -1/2*(sqrt(n_a*n_c) - sqrt(n_b*n_d))*(2*Delta_ad,bc - Delta_ac,bd)
+    //      + 1/2*(sqrt(n_a*n_b) - sqrt(n_c*n_d))*(2*Delta_ad,bc - Delta_ab,cd)
+    // Note: vs B34, first term sign flips (+ -> -)
+    // ========================================================================
+    double H58 = -0.5 * (std::sqrt(n_a * n_c) - std::sqrt(n_b * n_d))
+                * (2.0 * delta.ad_bc - delta.ac_bd)
+                + 0.5 * (std::sqrt(n_a * n_b) - std::sqrt(n_c * n_d))
+                * (2.0 * delta.ad_bc - delta.ab_cd);
+    H[5 * 9 + 8] = H[8 * 9 + 5] = H58;
+
+    // ========================================================================
+    // H[6][7]: DSPS-DES1 coupling (Eq. B36, pure Delta)
+    // H_67 = sqrt(3)/2*(sqrt(n_a*n_c) - sqrt(n_b*n_d))*Delta_ac,bd
+    //      - sqrt(3)/2*(sqrt(n_a*n_b) - sqrt(n_c*n_d))*Delta_ab,cd
+    // ========================================================================
+    double H67 = sqrt3_half * (std::sqrt(n_a * n_c) - std::sqrt(n_b * n_d)) * delta.ac_bd
+               - sqrt3_half * (std::sqrt(n_a * n_b) - std::sqrt(n_c * n_d)) * delta.ab_cd;
+    H[6 * 9 + 7] = H[7 * 9 + 6] = H67;
+
+    // ========================================================================
+    // H[6][8]: DSPS-DES2 coupling (Eq. B37, pure Delta)
+    // H_68 = -sqrt(3)/2*(sqrt(n_a*n_c) - sqrt(n_b*n_d))*Delta_ac,bd
+    //      - sqrt(3)/2*(sqrt(n_a*n_b) - sqrt(n_c*n_d))*Delta_ab,cd
+    // Note: vs B36, first term sign flips (+ -> -)
+    // ========================================================================
+    double H68 = -sqrt3_half * (std::sqrt(n_a * n_c) - std::sqrt(n_b * n_d)) * delta.ac_bd
+                - sqrt3_half * (std::sqrt(n_a * n_b) - std::sqrt(n_c * n_d)) * delta.ab_cd;
+    H[6 * 9 + 8] = H[8 * 9 + 6] = H68;
 
     // Store primary off-diagonal couplings in result
     result.H_12 = H01;  // PPS-OSS1
