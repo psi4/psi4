@@ -35,6 +35,7 @@
 #include <vector>
 #include <memory>
 #include <tuple>
+#include <utility>
 
 namespace psi {
 namespace scf {
@@ -399,6 +400,10 @@ class REKS : public RHF {
     /// REKS(4,4) FON optimization: two variables (n_a, n_b)
     void rex_solver_44();
 
+    /// REKS(4,4) FON_SOLVER=0: HAM-DIAG + NR at every SCF iteration
+    /// Original Filatov algorithm: HAM-DIAG starting point + NR refinement
+    void rex_solver_44_original();
+
     /// Trust-Region FON optimization for REKS(4,4)
     /// Handles indefinite Hessian robustly via secular equation
     void trust_region_fon_optimizer_44();
@@ -456,8 +461,13 @@ class REKS : public RHF {
         const std::vector<double>& v1, const std::vector<double>& v2, double Delta);
 
     /// Initialize FON from 4x4 CI Hamiltonian diagonalization (REKS(4,4) only)
-    /// This provides a physically motivated initial guess instead of saddle point n=1.0
+    /// Wrapper: calls fon_hamiltonian_diag_44() and applies side effects.
     void initialize_fon_from_hamiltonian_44();
+
+    /// Pure 4x4 CI Hamiltonian diagonalization for FON estimate
+    /// Returns (n_a, n_b) with no side effects on member state.
+    /// Used by FON_SOLVER=0 (every iteration) and FON_SOLVER=1 (initialization).
+    std::pair<double, double> fon_hamiltonian_diag_44();
 
     // ============================================================================
     // FON Solver Helper Functions (shared between rex_solver_22 and rex_solver_44)

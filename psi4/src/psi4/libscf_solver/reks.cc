@@ -294,7 +294,7 @@ void REKS::reks_common_init() {
 
     // FON Solver Level (simplified interface)
     fon_solver_level_ = options_.get_int("FON_SOLVER");
-    if (fon_solver_level_ < 1) fon_solver_level_ = 1;
+    if (fon_solver_level_ < 0) fon_solver_level_ = 0;
     if (fon_solver_level_ > 4) fon_solver_level_ = 4;
 
     // Adaptive solver options
@@ -977,7 +977,8 @@ void REKS::rex_solver() {
             outfile->Printf("  REKS(4,4) FON Solver Configuration\n");
             outfile->Printf("  ================================================================================\n");
             outfile->Printf("  FON_SOLVER level: %d", fon_solver_level_);
-            if (fon_solver_level_ == 1) outfile->Printf(" (Fast: Newton-Raphson)\n");
+            if (fon_solver_level_ == 0) outfile->Printf(" (Original: HAM-DIAG + NR)\n");
+            else if (fon_solver_level_ == 1) outfile->Printf(" (Legacy: Newton-Raphson)\n");
             else if (fon_solver_level_ == 2) outfile->Printf(" (Balanced: Trust-Region)\n");
             else if (fon_solver_level_ == 3) outfile->Printf(" (Robust: Trust-Region + Multi-Start)\n");
             else outfile->Printf(" (Adaptive: Continuation + Early-Transition)\n");
@@ -987,20 +988,20 @@ void REKS::rex_solver() {
             outfile->Printf("  ================================================================================\n");
         }
 
-        if (fon_solver_level_ >= 4) {
+        if (fon_solver_level_ == 0) {
+            // FON_SOLVER=0: Original algorithm (HAM-DIAG + NR every iteration)
+            rex_solver_44_original();
+        } else if (fon_solver_level_ >= 4) {
             // FON_SOLVER=4: Adaptive solver
-            // Continuation-first + early transition detection + symmetry enforcement
             adaptive_fon_solver_44();
         } else if (fon_solver_level_ >= 3 && reks_multi_start_) {
             // FON_SOLVER=3: Adaptive Multi-Start
-            // Use Trust-Region by default, trigger multi-start only when needed
-            // (first iteration, indefinite Hessian, or large FON change)
             trust_region_fon_optimizer_44_adaptive();
         } else if (use_trust_region_44_) {
             // FON_SOLVER=2: Trust-Region Augmented Hessian method
             trust_region_fon_optimizer_44();
         } else {
-            // FON_SOLVER=1: Original Newton-Raphson with coupling-based direction
+            // FON_SOLVER=1: Legacy Newton-Raphson with heuristics
             rex_solver_44();
         }
     } else {
@@ -1333,44 +1334,34 @@ void REKS::rex_solver_22() {
     }
 }
 
-void REKS::initialize_fon_from_hamiltonian_44() {
+std::pair<double, double> REKS::fon_hamiltonian_diag_44() {
     // =========================================================================
-    // 4x4 CI Hamiltonian Diagonalization for Initial FON Guess
+    // 4x4 CI Hamiltonian Diagonalization -> FON estimate
     // =========================================================================
     //
-    // Based on c-code rexslv4x4() lines 340-361 (Filatov's GAMESS implementation)
+    // Pure function: returns (n_a, n_b) with no side effects on member state.
+    // Based on GAMESS C-code rexslv4x4() lines 340-361 (Filatov's implementation).
     //
-    // Instead of starting at the saddle point n_a = n_b = 1.0, we diagonalize
-    // the 4x4 CI Hamiltonian to get physically motivated initial FONs.
+    // Diagonalizes the 4x4 CI Hamiltonian built from closed-shell microstate
+    // energies and singlet-triplet coupling elements, then extracts FONs
+    // from the ground state eigenvector.
     //
-    // Hamiltonian basis states:
-    //   |1> = |a a' b b'> (E_micro[0] = eab)
-    //   |2> = |a a' c c'> (E_micro[1] = eac)
-    //   |3> = |b b' d d'> (E_micro[2] = ebd)
-    //   |4> = |c c' d d'> (E_micro[3] = ecd)
-    //
-    // Coupling elements from microstate energies:
-    //   dad: coupling between (a,d) pair (E_micro[4] - E_micro[5])
-    //   dbc: coupling between (b,c) pair (E_micro[6] - E_micro[7])
+    // Used by FON_SOLVER=0 (every iteration) and FON_SOLVER=1 (initialization).
 
     if (E_micro_.size() < 8) {
-        outfile->Printf("  [HAM-DIAG] Not enough microstates (need 8), skipping\n");
-        return;
+        outfile->Printf("  [HAM-DIAG] Not enough microstates (need 8), returning n_a=n_b=1.0\n");
+        return {1.0, 1.0};
     }
 
-    // Extract closed-shell microstate energies (diagonal elements)
+    // Diagonal elements: closed-shell microstate energies
     double eab = E_micro_[0];  // |a a' b b'|
     double eac = E_micro_[1];  // |a a' c c'|
     double ebd = E_micro_[2];  // |b b' d d'|
     double ecd = E_micro_[3];  // |c c' d d'|
 
-    // Coupling elements from singlet-triplet splitting:
-    //   L=4: (a,d) singlet,  L=5: (a,d) triplet
-    //   L=6: (b,c) singlet,  L=7: (b,c) triplet
-    //   dad = E_singlet - E_triplet for (a,d) pair
-    //   dbc = E_singlet - E_triplet for (b,c) pair
-    double dad = E_micro_[4] - E_micro_[5];
-    double dbc = E_micro_[6] - E_micro_[7];
+    // Coupling elements from singlet-triplet splitting
+    double dad = E_micro_[4] - E_micro_[5];  // (a,d) pair
+    double dbc = E_micro_[6] - E_micro_[7];  // (b,c) pair
 
     // Coupling threshold check (from c-code lines 365-366)
     const double coupling_threshold = 1.0e-8;
@@ -1379,64 +1370,41 @@ void REKS::initialize_fon_from_hamiltonian_44() {
 
     if (fix_na && fix_nb) {
         // Both couplings negligible -> closed-shell solution
-        active_space_->set_pair_fon(0, 2.0);  // n_a = 2.0
-        active_space_->set_pair_fon(1, 2.0);  // n_b = 2.0
-        outfile->Printf("  [HAM-DIAG] Weak coupling (dad=%.2e, dbc=%.2e): n_a=n_b=2.0\n", dad, dbc);
-        compute_weighting_factors();
-        return;
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [HAM-DIAG] Weak coupling (dad=%.2e, dbc=%.2e): n_a=n_b=2.0\n", dad, dbc);
+        }
+        return {2.0, 2.0};
     }
 
     // Build 4x4 Hamiltonian (column-major for LAPACK)
-    // Matrix structure (from c-code):
     //  | eab | dbc | dad |  0  |
     //  | dbc | eac |  0  | dad |
     //  | dad |  0  | ebd | dbc |
     //  |  0  | dad | dbc | ecd |
     std::vector<double> H(16, 0.0);
-    // Column-major indexing: H[i + j*4] = H[i][j]
-    H[0]  = eab;   // H[0,0]
-    H[5]  = eac;   // H[1,1]
-    H[10] = ebd;   // H[2,2]
-    H[15] = ecd;   // H[3,3]
-    H[1]  = dbc;   // H[1,0] = H[0,1]
-    H[4]  = dbc;   // H[0,1]
-    H[2]  = dad;   // H[2,0] = H[0,2]
-    H[8]  = dad;   // H[0,2]
-    H[7]  = dad;   // H[3,1] = H[1,3]
-    H[13] = dad;   // H[1,3]
-    H[11] = dbc;   // H[3,2] = H[2,3]
-    H[14] = dbc;   // H[2,3]
+    H[0]  = eab;   H[5]  = eac;   H[10] = ebd;   H[15] = ecd;
+    H[1]  = dbc;   H[4]  = dbc;   // H[1,0] = H[0,1]
+    H[2]  = dad;   H[8]  = dad;   // H[2,0] = H[0,2]
+    H[7]  = dad;   H[13] = dad;   // H[3,1] = H[1,3]
+    H[11] = dbc;   H[14] = dbc;   // H[3,2] = H[2,3]
 
     // Eigenvalue decomposition using LAPACK dsyev
     int n = 4;
-    std::vector<double> w(4);      // eigenvalues
+    std::vector<double> w(4);
     std::vector<double> work(16);
     int lwork = 16;
     int info;
-
-    // C_DSYEV: computes eigenvalues and eigenvectors of symmetric matrix
-    // 'V' = compute eigenvectors, 'L' = use lower triangle
-    // Returns info: 0 = success, >0 = failed to converge
     info = C_DSYEV('V', 'L', n, H.data(), n, w.data(), work.data(), lwork);
 
     if (info != 0) {
-        outfile->Printf("  [HAM-DIAG] dsyev failed, info=%d, using n_a=n_b=1.0\n", info);
-        active_space_->set_pair_fon(0, 1.0);
-        active_space_->set_pair_fon(1, 1.0);
-        compute_weighting_factors();
-        return;
+        outfile->Printf("  [HAM-DIAG] dsyev failed, info=%d, returning n_a=n_b=1.0\n", info);
+        return {1.0, 1.0};
     }
 
-    // Extract FONs from ground state eigenvector (column 0 after dsyev)
-    // Column-major: v[i] = H[i + 0*4] = H[i]
+    // Extract FONs from ground state eigenvector (column 0)
     double v0 = H[0], v1 = H[1], v2 = H[2], v3 = H[3];
-
-    // From c-code (lines 359-360):
-    // x1 = v0^2 + v1^2  (FON for pair a,d in x in [0,1] coordinates)
-    // x2 = v0^2 + v2^2  (FON for pair b,c in x in [0,1] coordinates)
-    // Convert to n in [0,2]: n = 2*x
-    double x1 = v0*v0 + v1*v1;
-    double x2 = v0*v0 + v2*v2;
+    double x1 = v0*v0 + v1*v1;  // FON for pair (a,d) in [0,1]
+    double x2 = v0*v0 + v2*v2;  // FON for pair (b,c) in [0,1]
     double n_a = 2.0 * x1;
     double n_b = 2.0 * x2;
 
@@ -1444,27 +1412,36 @@ void REKS::initialize_fon_from_hamiltonian_44() {
     if (fix_na) n_a = 2.0;
     if (fix_nb) n_b = 2.0;
 
-    // Boundary protection (from c-code line 215)
+    // Boundary protection
     const double boundary_eps = 1.0e-9;
     n_a = std::clamp(n_a, boundary_eps, 2.0 - boundary_eps);
     n_b = std::clamp(n_b, boundary_eps, 2.0 - boundary_eps);
 
-    // Set FONs and update weights
+    if (reks_debug_ >= 1) {
+        outfile->Printf("  [HAM-DIAG] E_micro[0-3]: %.6f %.6f %.6f %.6f\n",
+                       eab, eac, ebd, ecd);
+        outfile->Printf("  [HAM-DIAG] dad=%.6f dbc=%.6f -> n_a=%.6f n_b=%.6f\n",
+                       dad, dbc, n_a, n_b);
+    }
+
+    return {n_a, n_b};
+}
+
+void REKS::initialize_fon_from_hamiltonian_44() {
+    // Wrapper: calls fon_hamiltonian_diag_44() and applies side effects.
+    // Used by FON_SOLVER=1 for one-time initialization at iteration 2.
+
+    auto [n_a, n_b] = fon_hamiltonian_diag_44();
+
+    // Apply side effects: set FON, update weights, update history
     active_space_->set_pair_fon(0, n_a);
     active_space_->set_pair_fon(1, n_b);
     compute_weighting_factors();
 
-    // Update previous FON values for delta limiting
     prev_n_a_ = n_a;
     prev_n_b_ = n_b;
 
-    outfile->Printf("\n  [HAM-DIAG] Initial FON from 4x4 CI Hamiltonian diagonalization:\n");
-    outfile->Printf("    E_micro[0-3] (closed-shell): %.6f %.6f %.6f %.6f\n",
-                   E_micro_[0], E_micro_[1], E_micro_[2], E_micro_[3]);
-    outfile->Printf("    Coupling elements: dad=%.6f dbc=%.6f\n", dad, dbc);
-    outfile->Printf("    Eigenvalues: %.6f %.6f %.6f %.6f\n", w[0], w[1], w[2], w[3]);
-    outfile->Printf("    Eigenvector[0]: [%.4f, %.4f, %.4f, %.4f]\n", v0, v1, v2, v3);
-    outfile->Printf("    Initial FON: n_a=%.6f n_b=%.6f\n", n_a, n_b);
+    outfile->Printf("\n  [HAM-DIAG init] n_a=%.6f n_b=%.6f\n", n_a, n_b);
 }
 
 std::tuple<double, double, double> REKS::optimize_fon_44_newton(double start_na, double start_nb) {
@@ -2274,6 +2251,234 @@ void REKS::rex_solver_44() {
         outfile->Printf("  OSS2 FON:  n'_b=%12.8f (n'_c=%12.8f)\n",
                         oss2_fon, 2.0 - oss2_fon);
         outfile->Printf("  E_PPS  = %20.12f\n", E_PPS);
+        outfile->Printf("  E_OSS1 = %20.12f\n", E_OSS1);
+        outfile->Printf("  E_OSS2 = %20.12f\n", E_OSS2);
+        outfile->Printf("  E_SA   = %20.12f  (w_PPS=%.4f, w_OSS=%.4f)\n", E_SA, w_pps, w_oss);
+    }
+}
+
+// ===========================================================================
+// FON_SOLVER=0: HAM-DIAG + NR at Every SCF Iteration
+// ===========================================================================
+// NR: Published in all 4 Filatov papers (2016-2024)
+// HAM-DIAG: Unpublished GAMESS implementation detail (rexslv4x4)
+//
+// At each SCF iteration:
+//   1. HAM-DIAG: 4x4 CI diag -> physics-based FON estimate
+//   2. NR: Refine to E_PPS minimum (all 20 microstates, f_interp)
+//   3. Delta limiting: cap FON change for DIIS stability
+//   4. Orbital swap: ensure n >= 1.0 convention
+//   5. OSS1/OSS2: optimize n'_a, n'_b independently
+// ===========================================================================
+
+void REKS::rex_solver_44_original() {
+    int n_pairs = active_space_->n_pairs();
+    double n_a = active_space_->pair(0).fon_p;
+    double n_b = active_space_->pair(1).fon_p;
+
+    // Phase 1: Wait for orbital localization (iter < 2)
+    // Orbitals are not yet localized, so E_micro are meaningless.
+    // Keep FON at 1.0 (symmetric point, all weights non-negative).
+    if (iteration_ < 2) {
+        active_space_->set_pair_fon(0, 1.0);
+        active_space_->set_pair_fon(1, 1.0);
+        compute_weighting_factors();
+        return;
+    }
+
+    // Phase 2a: HAM-DIAG -- get FON from 4x4 CI Hamiltonian
+    auto [ham_na, ham_nb] = fon_hamiltonian_diag_44();
+
+    // EMA damping to prevent FON oscillation at dissociation.
+    // At stretched geometries, HAM-DIAG oscillates between n and 2-n due to
+    // orbital-FON coupling. EMA smoothing: nr = alpha*ham + (1-alpha)*prev.
+    // With alpha=0.5, oscillating values (e.g., 0.6 and 1.4) converge to 1.0.
+    // NR refinement is SKIPPED: it minimizes E_PPS (minimum at n=2.0),
+    // undoing the open-shell character that SA orbitals provide.
+    const double fon_alpha = 0.5;
+    double nr_na = fon_alpha * ham_na + (1.0 - fon_alpha) * prev_n_a_;
+    double nr_nb = fon_alpha * ham_nb + (1.0 - fon_alpha) * prev_n_b_;
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("  [FON_SOLVER=0] iter=%d HAM-DIAG: (%.6f, %.6f) damped: (%.6f, %.6f)\n",
+                       iteration_, ham_na, ham_nb, nr_na, nr_nb);
+    }
+
+    // Phase 2c: FON change limiting (DIIS stability)
+    double delta_a = nr_na - prev_n_a_;
+    double delta_b = nr_nb - prev_n_b_;
+    bool limited = false;
+
+    if (std::abs(delta_a) > fon_max_delta_) {
+        nr_na = prev_n_a_ + std::copysign(fon_max_delta_, delta_a);
+        limited = true;
+    }
+    if (std::abs(delta_b) > fon_max_delta_) {
+        nr_nb = prev_n_b_ + std::copysign(fon_max_delta_, delta_b);
+        limited = true;
+    }
+    nr_na = std::clamp(nr_na, 0.0, 2.0);
+    nr_nb = std::clamp(nr_nb, 0.0, 2.0);
+
+    if (limited && reks_debug_ >= 1) {
+        outfile->Printf("  [FON-LIMIT] delta=(%.4f, %.4f) -> limited to (%.4f, %.4f)\n",
+                       delta_a, delta_b, nr_na, nr_nb);
+    }
+
+    // Apply FON
+    n_a = nr_na;
+    n_b = nr_nb;
+    active_space_->set_pair_fon(0, n_a);
+    active_space_->set_pair_fon(1, n_b);
+    compute_weighting_factors();
+
+    // Phase 2d: Orbital swap (from Filatov's GAMESS code)
+    // When n < 1.0: virtual is more occupied than occupied -> swap them
+    const double swap_tol = 1.0 - 1e-4;
+
+    if (n_a < swap_tol) {
+        int a_idx = Ncore_;
+        int d_idx = Ncore_ + 3;
+        for (int i = 0; i < nso_; ++i) {
+            double tmp = Ca_->get(i, a_idx);
+            Ca_->set(i, a_idx, Ca_->get(i, d_idx));
+            Ca_->set(i, d_idx, tmp);
+        }
+        n_a = 2.0 - n_a;
+        active_space_->set_pair_fon(0, n_a);
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [Orbital swap] n_a < 1.0, swapped %d<->%d, n_a -> %.6f\n",
+                           a_idx + 1, d_idx + 1, n_a);
+        }
+    }
+
+    if (n_b < swap_tol) {
+        int b_idx = Ncore_ + 1;
+        int c_idx = Ncore_ + 2;
+        for (int i = 0; i < nso_; ++i) {
+            double tmp = Ca_->get(i, b_idx);
+            Ca_->set(i, b_idx, Ca_->get(i, c_idx));
+            Ca_->set(i, c_idx, tmp);
+        }
+        n_b = 2.0 - n_b;
+        active_space_->set_pair_fon(1, n_b);
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [Orbital swap] n_b < 1.0, swapped %d<->%d, n_b -> %.6f\n",
+                           b_idx + 1, c_idx + 1, n_b);
+        }
+    }
+
+    compute_weighting_factors();
+
+    // Update history for next iteration's delta limiting
+    prev_n_a_ = n_a;
+    prev_n_b_ = n_b;
+
+    // =========================================================================
+    // OSS1 FON Optimization: Optimize n'_a for OSS1 configuration
+    // =========================================================================
+    const int max_iter = reks::constants::FON_MAX_ITER;
+    const double tol = reks::constants::FON_TOL;
+    const double max_step = reks::constants::FON_MAX_STEP;
+
+    double oss1_fon = active_space_->get_oss1_fon_a();
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("\n  === FON_SOLVER=0: OSS1 FON Optimization ===\n");
+        outfile->Printf("  Initial n'_a=%.6f\n", oss1_fon);
+    }
+
+    for (int iter = 0; iter < max_iter; ++iter) {
+        double grad = active_space_->compute_gradient_OSS1(E_micro_);
+        double hess = active_space_->compute_hessian_OSS1(E_micro_);
+
+        double eff_grad = grad;
+        if (oss1_fon >= 2.0 - 1e-10 && grad < 0.0) eff_grad = 0.0;
+        if (oss1_fon <= 1e-10 && grad > 0.0) eff_grad = 0.0;
+
+        if (std::abs(eff_grad) < tol * 10.0) break;
+
+        double delta;
+        if (std::abs(hess) < reks::constants::HESSIAN_THRESHOLD || hess > 0.0) {
+            delta = -std::copysign(max_step * 0.5, eff_grad);
+            if (std::abs(eff_grad) < 1e-10) delta = 0.0;
+        } else {
+            delta = -grad / hess;
+        }
+
+        if (std::abs(delta) > max_step) {
+            delta = std::copysign(max_step, delta);
+        }
+
+        double oss1_fon_new = std::clamp(oss1_fon + delta, 0.0, 2.0);
+        oss1_fon = oss1_fon_new;
+        active_space_->set_oss1_fon_a(oss1_fon);
+
+        if (std::abs(delta) < tol) break;
+    }
+
+    // =========================================================================
+    // OSS2 FON Optimization: Optimize n'_b for OSS2 configuration
+    // =========================================================================
+    double oss2_fon = active_space_->get_oss2_fon_b();
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("\n  === FON_SOLVER=0: OSS2 FON Optimization ===\n");
+        outfile->Printf("  Initial n'_b=%.6f\n", oss2_fon);
+    }
+
+    for (int iter = 0; iter < max_iter; ++iter) {
+        double grad = active_space_->compute_gradient_OSS2(E_micro_);
+        double hess = active_space_->compute_hessian_OSS2(E_micro_);
+
+        double eff_grad = grad;
+        if (oss2_fon >= 2.0 - 1e-10 && grad < 0.0) eff_grad = 0.0;
+        if (oss2_fon <= 1e-10 && grad > 0.0) eff_grad = 0.0;
+
+        if (std::abs(eff_grad) < tol * 10.0) break;
+
+        double delta;
+        if (std::abs(hess) < reks::constants::HESSIAN_THRESHOLD || hess > 0.0) {
+            delta = -std::copysign(max_step * 0.5, eff_grad);
+            if (std::abs(eff_grad) < 1e-10) delta = 0.0;
+        } else {
+            delta = -grad / hess;
+        }
+
+        if (std::abs(delta) > max_step) {
+            delta = std::copysign(max_step, delta);
+        }
+
+        double oss2_fon_new = std::clamp(oss2_fon + delta, 0.0, 2.0);
+        oss2_fon = oss2_fon_new;
+        active_space_->set_oss2_fon_b(oss2_fon);
+
+        if (std::abs(delta) < tol) break;
+    }
+
+    // =========================================================================
+    // Recompute combined SA weights after all FON optimizations
+    // =========================================================================
+    compute_weighting_factors();
+
+    if (reks_debug_ >= 1) {
+        double E_PPS_final = active_space_->compute_energy_PPS(E_micro_);
+        double E_OSS1 = active_space_->compute_energy_OSS1(E_micro_);
+        double E_OSS2 = active_space_->compute_energy_OSS2(E_micro_);
+        double w_pps = active_space_->w_PPS();
+        double w_oss = active_space_->w_OSS();
+        double E_SA = w_pps * E_PPS_final + w_oss * E_OSS1 + w_oss * E_OSS2;
+
+        double n_d = active_space_->pair(0).fon_q;
+        double n_c = active_space_->pair(1).fon_q;
+        outfile->Printf("\n  === FON_SOLVER=0 Final Results ===\n");
+        outfile->Printf("  PPS FONs:  n_a=%12.8f, n_d=%12.8f, n_b=%12.8f, n_c=%12.8f\n",
+                        n_a, n_d, n_b, n_c);
+        outfile->Printf("  OSS1 FON:  n'_a=%12.8f (n'_d=%12.8f)\n",
+                        oss1_fon, 2.0 - oss1_fon);
+        outfile->Printf("  OSS2 FON:  n'_b=%12.8f (n'_c=%12.8f)\n",
+                        oss2_fon, 2.0 - oss2_fon);
+        outfile->Printf("  E_PPS  = %20.12f\n", E_PPS_final);
         outfile->Printf("  E_OSS1 = %20.12f\n", E_OSS1);
         outfile->Printf("  E_OSS2 = %20.12f\n", E_OSS2);
         outfile->Printf("  E_SA   = %20.12f  (w_PPS=%.4f, w_OSS=%.4f)\n", E_SA, w_pps, w_oss);

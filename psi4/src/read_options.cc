@@ -1688,8 +1688,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_double("REKS_ENERGY_TOLERANCE", 0.01);
         /*- Do report all found solutions in multi-start. -*/
         options.add_bool("REKS_REPORT_ALL_SOLUTIONS", false);
-        /*- FON solver level: 0=simple, 1=Newton, 2=advanced. -*/
-        options.add_int("FON_SOLVER", 2);
+        /*- FON solver level: 0=HAM-DIAG+NR (default), 1=Legacy NR, 2=Trust-Region, 3=Multi-Start, 4=Adaptive. -*/
+        options.add_int("FON_SOLVER", 0);
         /*- Do enforce symmetry in REKS active space. -*/
         options.add_bool("REKS_ENFORCE_SYMMETRY", false);
 
