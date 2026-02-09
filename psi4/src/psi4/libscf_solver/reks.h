@@ -173,9 +173,6 @@ class REKS : public RHF {
     /// Apply Boys localization to active space orbitals
     void localize_active_space();
 
-    /// Reorder active orbitals for REKS(4,4) GVB pairs based on centroids
-    void reorder_active_orbitals_for_gvb_pairs();
-
     /// Save active orbitals before localization for continuity tracking
     void save_active_orbitals_for_tracking();
 
@@ -466,21 +463,15 @@ class REKS : public RHF {
     }
 
     /// Get FON for orbital b (pair 1, REKS(4,4) only)
-    /// @return n_b if REKS(4,4), 0.0 otherwise
+    /// @return n_b if REKS(4,4), 0.0 if only 1 pair
     [[nodiscard]] double get_n_b() const {
-        if (active_space_->n_pairs() >= 2) {
-            return active_space_->pair(1).fon_p;
-        }
-        return 0.0;
+        return (active_space_->n_pairs() >= 2) ? active_space_->pair(1).fon_p : 0.0;
     }
 
     /// Get FON for orbital c (pair 1, REKS(4,4) only)
-    /// @return n_c if REKS(4,4), 0.0 otherwise
+    /// @return n_c if REKS(4,4), 0.0 if only 1 pair
     [[nodiscard]] double get_n_c() const {
-        if (active_space_->n_pairs() >= 2) {
-            return active_space_->pair(1).fon_q;
-        }
-        return 0.0;
+        return (active_space_->n_pairs() >= 2) ? active_space_->pair(1).fon_q : 0.0;
     }
 
     // ========================================================================
@@ -526,140 +517,50 @@ class REKS : public RHF {
     // ========================================================================
 
     /// Get SI state energy for state index (0 = ground, 1 = S1, etc.)
-    /// For REKS(4,4): uses full 9x9 SI Hamiltonian (Filatov 2017, Appendix B)
-    /// For REKS(2,2): uses 2x2 SI Hamiltonian
+    /// For REKS(4,4): uses stored 9SI result from compute_si()
+    /// For REKS(2,2): computes on the fly (cheap 2x2/3x3 diagonalization)
     /// @param state State index (0 to n_si_states-1)
     /// @param n_si_states Number of SI states (up to 9 for REKS(4,4), up to 3 for REKS(2,2))
-    /// @return State energy in Hartree
-    [[nodiscard]] double get_SI_energy(int state, int n_si_states = 2) const {
-        if (active_space_->n_pairs() >= 2) {
-            // REKS(4,4): use stored 9SI result from compute_si()
-            if (state >= 0 && state < static_cast<int>(si_result_.energies.size())) {
-                return si_result_.energies[state];
-            }
-            return 0.0;
-        }
-        // REKS(2,2): compute on the fly (cheap 2x2/3x3 diagonalization)
-        auto& lagr = active_space_->get_lagrangians();
-        auto si = active_space_->compute_SI_energies(E_sa_, lagr.W_ad, n_si_states);
-        if (state >= 0 && state < static_cast<int>(si.energies.size())) {
-            return si.energies[state];
-        }
-        return 0.0;
-    }
+    [[nodiscard]] double get_SI_energy(int state, int n_si_states = 2) const;
 
-    /// Get PPS diagonal energy
+    /// Get PPS diagonal energy (polymorphic: both REKS(2,2) and REKS(4,4))
     [[nodiscard]] double get_E_PPS() const {
-        if (active_space_->n_pairs() >= 2) {
-            return active_space_->compute_energy_PPS(E_sa_);
-        }
-        auto si = active_space_->compute_SI_energies(E_sa_, active_space_->get_lagrangians().W_ad, 2);
-        return si.E_PPS;
+        return active_space_->compute_energy_PPS(E_sa_);
     }
 
-    /// Get OSS diagonal energy (OSS1 for REKS(4,4))
+    /// Get OSS diagonal energy (OSS1 for REKS(4,4), OSS for REKS(2,2))
     [[nodiscard]] double get_E_OSS() const {
-        if (active_space_->n_pairs() >= 2) {
-            return active_space_->compute_energy_OSS1(E_sa_);
-        }
-        auto si = active_space_->compute_SI_energies(E_sa_, active_space_->get_lagrangians().W_ad, 2);
-        return si.E_OSS;
+        return active_space_->compute_energy_OSS1(E_sa_);
     }
 
-    /// Get DES diagonal energy (OSS2 for REKS(4,4))
+    /// Get DES diagonal energy (OSS2 for REKS(4,4), DES for REKS(2,2))
     [[nodiscard]] double get_E_DES() const {
-        if (active_space_->n_pairs() >= 2) {
-            return active_space_->compute_energy_OSS2(E_sa_);
-        }
-        auto si = active_space_->compute_SI_energies(E_sa_, active_space_->get_lagrangians().W_ad, 3);
-        return si.E_DES;
+        return active_space_->compute_energy_OSS2(E_sa_);
     }
 
-    // --- REKS(4,4) Specific State Energy Accessors ---
-
-    /// Get E_OSS1 diagonal energy (REKS(4,4) only)
+    /// Get E_OSS1 diagonal energy (polymorphic, returns 0 for REKS(2,2))
     [[nodiscard]] double get_E_OSS1() const {
-        if (active_space_->n_pairs() >= 2) {
-            return active_space_->compute_energy_OSS1(E_sa_);
-        }
-        return 0.0;
+        return active_space_->compute_energy_OSS1(E_sa_);
     }
 
-    /// Get E_OSS2 diagonal energy (REKS(4,4) only)
+    /// Get E_OSS2 diagonal energy (polymorphic, returns 0 for REKS(2,2))
     [[nodiscard]] double get_E_OSS2() const {
-        if (active_space_->n_pairs() >= 2) {
-            return active_space_->compute_energy_OSS2(E_sa_);
-        }
-        return 0.0;
+        return active_space_->compute_energy_OSS2(E_sa_);
     }
 
-    /// Get triplet energy (from microstate 3 for REKS(2,2))
+    /// Get triplet energy (from microstate 3)
     [[nodiscard]] double get_E_triplet() const {
-        if (E_sa_.size() > 3) {
-            return E_sa_[3];
-        }
-        return 0.0;
+        return (E_sa_.size() > 3) ? E_sa_[3] : 0.0;
     }
 
-    // --- REKS(4,4) Additional Configuration Energies ---
+    // --- Configuration Energy Accessors (polymorphic, return 0 for REKS(2,2)) ---
 
-    /// Get DOSS (Double Open-Shell Singlet) configuration energy
-    /// Only valid for REKS(4,4), post-SCF (requires compute_si())
-    [[nodiscard]] double get_E_DOSS() const {
-        if (active_space_->n_pairs() >= 2) {
-            auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
-            if (space44) return space44->compute_energy_DOSS(E_sa_);
-        }
-        return 0.0;
-    }
-
-    /// Get DSPS (Double Single-Pair Singlet) configuration energy
-    /// Only valid for REKS(4,4), post-SCF (requires compute_si())
-    [[nodiscard]] double get_E_DSPS() const {
-        if (active_space_->n_pairs() >= 2) {
-            auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
-            if (space44) return space44->compute_energy_DSPS(E_sa_);
-        }
-        return 0.0;
-    }
-
-    /// Get OSS3 (Inter-pair Open-Shell Singlet) configuration energy
-    /// Only valid for REKS(4,4), post-SCF (requires compute_si())
-    [[nodiscard]] double get_E_OSS3() const {
-        if (active_space_->n_pairs() >= 2) {
-            return active_space_->compute_energy_OSS3(E_sa_);
-        }
-        return 0.0;
-    }
-
-    /// Get OSS4 (Inter-pair Open-Shell Singlet) configuration energy
-    /// Only valid for REKS(4,4), post-SCF (requires compute_si())
-    [[nodiscard]] double get_E_OSS4() const {
-        if (active_space_->n_pairs() >= 2) {
-            return active_space_->compute_energy_OSS4(E_sa_);
-        }
-        return 0.0;
-    }
-
-    /// Get DES1 (Doubly Excited Singlet type 1) configuration energy
-    /// Only valid for REKS(4,4), post-SCF (requires compute_si())
-    [[nodiscard]] double get_E_DES1() const {
-        if (active_space_->n_pairs() >= 2) {
-            auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
-            if (space44) return space44->compute_energy_DES1(E_sa_);
-        }
-        return 0.0;
-    }
-
-    /// Get DES2 (Doubly Excited Singlet type 2) configuration energy
-    /// Only valid for REKS(4,4), post-SCF (requires compute_si())
-    [[nodiscard]] double get_E_DES2() const {
-        if (active_space_->n_pairs() >= 2) {
-            auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
-            if (space44) return space44->compute_energy_DES2(E_sa_);
-        }
-        return 0.0;
-    }
+    [[nodiscard]] double get_E_DOSS() const { return active_space_->compute_energy_DOSS(E_sa_); }
+    [[nodiscard]] double get_E_DSPS() const { return active_space_->compute_energy_DSPS(E_sa_); }
+    [[nodiscard]] double get_E_OSS3() const { return active_space_->compute_energy_OSS3(E_sa_); }
+    [[nodiscard]] double get_E_OSS4() const { return active_space_->compute_energy_OSS4(E_sa_); }
+    [[nodiscard]] double get_E_DES1() const { return active_space_->compute_energy_DES1(E_sa_); }
+    [[nodiscard]] double get_E_DES2() const { return active_space_->compute_energy_DES2(E_sa_); }
 };
 
 }  // namespace scf

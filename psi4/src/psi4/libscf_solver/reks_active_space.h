@@ -634,6 +634,34 @@ public:
     /// Compute hessian of OSS4 energy w.r.t. m_a (default: 0 for REKS(2,2))
     [[nodiscard]] virtual double compute_hessian_OSS4(const std::vector<double>& E_micro) const { return 0.0; }
 
+    /// Compute DOSS configuration energy (default: 0 for REKS(2,2))
+    [[nodiscard]] virtual double compute_energy_DOSS(const std::vector<double>& E_micro) const { return 0.0; }
+
+    /// Compute DSPS configuration energy (default: 0 for REKS(2,2))
+    [[nodiscard]] virtual double compute_energy_DSPS(const std::vector<double>& E_micro) const { return 0.0; }
+
+    /// Compute DES1 configuration energy (default: 0 for REKS(2,2))
+    [[nodiscard]] virtual double compute_energy_DES1(const std::vector<double>& E_micro) const { return 0.0; }
+
+    /// Compute DES2 configuration energy (default: 0 for REKS(2,2))
+    [[nodiscard]] virtual double compute_energy_DES2(const std::vector<double>& E_micro) const { return 0.0; }
+
+    // ========================================================================
+    // Orbital Swap Management (used by FON solver)
+    // ========================================================================
+
+    /// Reset orbital swap flags before FON solving (default: no-op)
+    virtual void reset_swap_flags() {}
+
+    /// Orbital swap result for post-FON processing
+    struct OrbitalSwaps {
+        bool swap_a = false;  ///< Swap pair 0 orbitals (a <-> d)
+        bool swap_b = false;  ///< Swap pair 1 orbitals (b <-> c)
+    };
+
+    /// Get orbital swap flags set during FON solving (default: no swaps)
+    [[nodiscard]] virtual OrbitalSwaps get_orbital_swaps() const { return {}; }
+
     /**
      * @brief Optimize OSS3 FON (m_b) to minimize E_OSS3 at fixed orbitals
      *
@@ -700,6 +728,17 @@ public:
         result.coeffs.resize(n_si_states * n_si_states, 0.0);
         return result;
     }
+
+    // ========================================================================
+    // SI Results Printing
+    // ========================================================================
+
+    /// Print SI-SA-REKS state energies (polymorphic)
+    /// @param E_micro Microstate energies
+    /// @param si_result Stored SIResult (may be empty for REKS(2,2))
+    virtual void print_si_results(
+        const std::vector<double>& E_micro,
+        const SIResult& si_result) const = 0;
 
     // ========================================================================
     // Factory Methods
@@ -858,6 +897,15 @@ public:
         const std::vector<double>& E_micro,
         double Wrs,
         int n_si_states = 2) const override;
+
+    // Diagonal configuration energies (used by REKS getters)
+    [[nodiscard]] double compute_energy_PPS(const std::vector<double>& E_micro) const override;
+    [[nodiscard]] double compute_energy_OSS1(const std::vector<double>& E_micro) const override;
+    [[nodiscard]] double compute_energy_OSS2(const std::vector<double>& E_micro) const override;
+
+    void print_si_results(
+        const std::vector<double>& E_micro,
+        const SIResult& si_result) const override;
 
     // ========================================================================
     // REKS(2,2) Specific Accessors
@@ -1062,6 +1110,10 @@ public:
         double Wrs,
         int n_si_states = 2) const override;
 
+    void print_si_results(
+        const std::vector<double>& E_micro,
+        const SIResult& si_result) const override;
+
     /// Compute 9SI-3SA state energies for REKS(4,4) (Filatov 2017, Appendix B)
     /// Full 9x9 Hamiltonian with Delta integrals and all 4 Lagrangians
     [[nodiscard]] SIResult compute_SI_energies_44(
@@ -1099,14 +1151,14 @@ public:
      * E_DOSS = sum_L FACT_L * C_DOSS_L * E_sa_L
      * No FON optimization (all fixed at 1)
      */
-    [[nodiscard]] double compute_energy_DOSS(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_DOSS(const std::vector<double>& E_micro) const override;
 
     /**
      * @brief Compute DSPS configuration energy
      * E_DSPS = sum_L FACT_L * C_DSPS_L * E_sa_L
      * No FON optimization (all fixed at 1)
      */
-    [[nodiscard]] double compute_energy_DSPS(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_DSPS(const std::vector<double>& E_micro) const override;
 
     /**
      * @brief Compute OSS3 configuration energy (INTER-PAIR pairing)
@@ -1176,7 +1228,7 @@ public:
      * Standard (a,d)/(b,c) pairing, doubly excited: n_a=n_b=0, n_c=n_d=2
      * From Filatov 2017 Appendix A, Eq. A7
      */
-    [[nodiscard]] double compute_energy_DES1(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_DES1(const std::vector<double>& E_micro) const override;
 
     /**
      * @brief Compute DES2 (Doubly Excited Singlet type 2) configuration energy
@@ -1184,7 +1236,7 @@ public:
      * Inter-pair (a,c)/(b,d) pairing, doubly excited: n_a=n_d=0, n_b=n_c=2
      * From Filatov 2017 Appendix A, Eq. A8
      */
-    [[nodiscard]] double compute_energy_DES2(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_DES2(const std::vector<double>& E_micro) const override;
 
     // ========================================================================
     // Public accessors for 9SI Lagrangian computation
@@ -1312,6 +1364,15 @@ private:
     /// The REKS bridge reads these to perform Ca_ column swaps.
     bool needs_orbital_swap_a_ = false;
     bool needs_orbital_swap_b_ = false;
+
+    void reset_swap_flags() override {
+        needs_orbital_swap_a_ = false;
+        needs_orbital_swap_b_ = false;
+    }
+
+    [[nodiscard]] OrbitalSwaps get_orbital_swaps() const override {
+        return {needs_orbital_swap_a_, needs_orbital_swap_b_};
+    }
 
     /// Initialize FON from 4x4 CI Hamiltonian diagonalization
     void initialize_fon_from_hamiltonian_44(const std::vector<double>& E_micro, int debug_level);

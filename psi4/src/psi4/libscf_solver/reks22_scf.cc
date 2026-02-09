@@ -274,6 +274,29 @@ double REKS22Space::get_effective_fon(int orbital_idx) const {
     return (n_i / 2.0) * w_pps_ + 0.5 * w_oss_;
 }
 
+double REKS22Space::compute_energy_PPS(const std::vector<double>& E_micro) const {
+    // E_PPS = sum_L C_L^{PPS} * FACT_L * E_L with pure PPS weights (w_PPS=1, w_OSS=0)
+    double n_r = pair_.fon_p;
+    double n_s = pair_.fon_q;
+    double f = f_interp(n_r * n_s);
+    return (n_r / 2.0) * E_micro[0] + (n_s / 2.0) * E_micro[1]
+         + 2.0 * (-f / 2.0) * E_micro[2] + 2.0 * (f / 2.0) * E_micro[3];
+}
+
+double REKS22Space::compute_energy_OSS1(const std::vector<double>& E_micro) const {
+    // E_OSS = 2*E[2] - E[3] (for REKS(2,2), OSS1 = OSS)
+    return 2.0 * E_micro[2] - E_micro[3];
+}
+
+double REKS22Space::compute_energy_OSS2(const std::vector<double>& E_micro) const {
+    // E_DES = swap n_r/n_s weights and negate open-shell terms
+    double n_r = pair_.fon_p;
+    double n_s = pair_.fon_q;
+    double f = f_interp(n_r * n_s);
+    return (n_s / 2.0) * E_micro[0] + (n_r / 2.0) * E_micro[1]
+         - 2.0 * (-f / 2.0) * E_micro[2] - 2.0 * (f / 2.0) * E_micro[3];
+}
+
 REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(
     const std::vector<double>& E_micro,
     double Wrs,
@@ -766,6 +789,65 @@ void REKS22Space::fock_sa_to_macro(
 
     // Accumulate Lagrange multiplier for SI (W_ad stores W_rs for REKS(2,2))
     lagr_.W_ad += Cl * (nra * Fa[active_r][active_s] + nrb * Fb[active_r][active_s]);
+}
+
+void REKS22Space::print_si_results(
+    const std::vector<double>& E_micro,
+    const SIResult& /*si_result*/) const {
+    // Compute 2SI-2SA energies
+    double Wrs = lagr_.W_ad;
+    auto si2 = compute_SI_energies(E_micro, Wrs, 2);
+
+    outfile->Printf("\n  ============================================================\n");
+    outfile->Printf("                    SI-SA-REKS State Energies\n");
+    outfile->Printf("  ------------------------------------------------------------\n");
+
+    // Diagonal elements
+    outfile->Printf("\n  Diagonal State Energies:\n");
+    outfile->Printf("    E_PPS (Perfectly Paired Singlet)  = %20.12f Ha\n", si2.E_PPS);
+    outfile->Printf("    E_OSS (Open-Shell Singlet)        = %20.12f Ha\n", si2.E_OSS);
+    if (E_micro.size() > 3) {
+        outfile->Printf("    Triplet                           = %20.12f Ha\n", E_micro[3]);
+    }
+
+    // Off-diagonal coupling
+    outfile->Printf("\n  Off-diagonal Coupling:\n");
+    outfile->Printf("    Wrs (Lagrange multiplier)         = %20.12f Ha\n", Wrs);
+    outfile->Printf("    H_12 = Wrs*(sqrt(n_r)-sqrt(n_s))*sqrt(2) = %20.12f Ha\n", si2.H_12);
+
+    // 2SI-2SA eigenvalues
+    outfile->Printf("\n  2SI-2SA-REKS State Energies:\n");
+    outfile->Printf("    %-20s %22s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS");
+    outfile->Printf("    %s\n", std::string(70, '-').c_str());
+    for (int i = 0; i < 2; ++i) {
+        outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f\n",
+                        i, si2.energies[i],
+                        si2.coeffs[i * 2 + 0], si2.coeffs[i * 2 + 1]);
+    }
+
+    // Excitation energy
+    if (si2.energies.size() >= 2) {
+        double excitation_eV = (si2.energies[1] - si2.energies[0]) * 27.211386;
+        outfile->Printf("\n  S0 -> S1 Excitation Energy:\n");
+        outfile->Printf("    Delta E = %20.12f Ha = %12.6f eV\n",
+                        si2.energies[1] - si2.energies[0], excitation_eV);
+    }
+
+    // 3SI-2SA energies
+    auto si3 = compute_SI_energies(E_micro, Wrs, 3);
+
+    outfile->Printf("\n  3SI-2SA-REKS State Energies:\n");
+    outfile->Printf("    E_DES (Doubly Excited Singlet)    = %20.12f Ha\n", si3.E_DES);
+    outfile->Printf("    H_23 = Wrs*(sqrt(n_r)+sqrt(n_s))*sqrt(2) = %20.12f Ha\n", si3.H_23);
+    outfile->Printf("\n    %-20s %22s %14s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS", "C_DES");
+    outfile->Printf("    %s\n", std::string(84, '-').c_str());
+    for (int i = 0; i < 3; ++i) {
+        outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f %14.8f\n",
+                        i, si3.energies[i],
+                        si3.coeffs[i * 3 + 0], si3.coeffs[i * 3 + 1], si3.coeffs[i * 3 + 2]);
+    }
+
+    outfile->Printf("  ============================================================\n\n");
 }
 
 }  // namespace reks

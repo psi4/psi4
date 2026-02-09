@@ -4543,6 +4543,47 @@ void REKS44Space::optimize_inter_pair_fons(const std::vector<double>& E_micro,
     }
 }
 
+void REKS44Space::print_si_results(
+    const std::vector<double>& E_micro,
+    const SIResult& si_result) const {
+
+    outfile->Printf("\n  ============================================================\n");
+    outfile->Printf("                 9SI-3SA-REKS(4,4) State Energies\n");
+    outfile->Printf("  ------------------------------------------------------------\n");
+
+    // Diagonal configuration energies
+    outfile->Printf("\n  Diagonal Configuration Energies:\n");
+    outfile->Printf("    E_PPS  (Perfectly Paired Singlet) = %20.12f Ha\n", si_result.E_PPS);
+    outfile->Printf("    E_OSS1 (Open-Shell Singlet 1)     = %20.12f Ha\n", si_result.E_OSS);
+    outfile->Printf("    E_OSS2 (Open-Shell Singlet 2)     = %20.12f Ha\n", si_result.E_DES);
+
+    // Lagrangian couplings
+    outfile->Printf("\n  Response Lagrangians:\n");
+    outfile->Printf("    W_ad (a,d pair)                   = %20.12f Ha\n", lagr_.W_ad);
+    outfile->Printf("    W_bc (b,c pair)                   = %20.12f Ha\n", lagr_.W_bc);
+    outfile->Printf("    W_ac (a,c inter-pair)             = %20.12f Ha\n", lagr_.W_ac);
+    outfile->Printf("    W_bd (b,d inter-pair)             = %20.12f Ha\n", lagr_.W_bd);
+
+    // 9SI eigenvalues
+    int n_print = std::min(9, static_cast<int>(si_result.energies.size()));
+    outfile->Printf("\n  9SI-3SA-REKS(4,4) Adiabatic State Energies:\n");
+    for (int i = 0; i < n_print; ++i) {
+        outfile->Printf("    SSR State S%d  %22.12f Ha\n", i, si_result.energies[i]);
+    }
+
+    // Excitation energies
+    if (si_result.energies.size() >= 3) {
+        outfile->Printf("\n  Excitation Energies:\n");
+        for (int i = 1; i < n_print && i < 4; ++i) {
+            double exc_eV = (si_result.energies[i] - si_result.energies[0]) * 27.211386;
+            outfile->Printf("    S0 -> S%d: Delta E = %12.6f Ha = %12.6f eV\n",
+                            i, si_result.energies[i] - si_result.energies[0], exc_eV);
+        }
+    }
+
+    outfile->Printf("  ============================================================\n\n");
+}
+
 }  // namespace reks
 
 // ============================================================================
@@ -4554,161 +4595,6 @@ namespace scf {
 // ---------------------------------------------------------------------------
 // SCF Method Overrides
 // ---------------------------------------------------------------------------
-
-void REKS::reorder_active_orbitals_for_gvb_pairs() {
-    // Compute orbital centroids using ALL THREE dipole components (x, y, z)
-    // This enables proper localization for 2D geometries (square, rhombus)
-    // where z-centroid alone cannot distinguish orbitals
-
-    auto mints = std::make_shared<MintsHelper>(basisset_);
-    std::vector<SharedMatrix> dipole = mints->ao_dipole();
-    SharedMatrix dipole_x = dipole[0];  // X-component
-    SharedMatrix dipole_y = dipole[1];  // Y-component
-    SharedMatrix dipole_z = dipole[2];  // Z-component
-
-    int n_active = 4;
-    int nso = Ca_->rowspi()[0];
-    double** Cp = Ca_->pointer();
-
-    // Compute 3D centroid (x, y, z) for each active orbital
-    std::vector<std::array<double, 3>> centroids_3d(n_active);
-    for (int i = 0; i < n_active; i++) {
-        int mo_idx = active_mo_indices_[i];
-        double x_cent = 0.0, y_cent = 0.0, z_cent = 0.0;
-        for (int mu = 0; mu < nso; mu++) {
-            for (int nu = 0; nu < nso; nu++) {
-                double c_mu = Cp[mu][mo_idx];
-                double c_nu = Cp[nu][mo_idx];
-                x_cent += c_mu * dipole_x->get(mu, nu) * c_nu;
-                y_cent += c_mu * dipole_y->get(mu, nu) * c_nu;
-                z_cent += c_mu * dipole_z->get(mu, nu) * c_nu;
-            }
-        }
-        centroids_3d[i] = {x_cent, y_cent, z_cent};
-        // Always print centroid info for debugging 3D localization
-        outfile->Printf("  Orbital %d (MO %d): centroid = (%.4f, %.4f, %.4f)\n",
-                        i, mo_idx, x_cent, y_cent, z_cent);
-    }
-
-    // Compute distance matrix between all orbital pairs
-    std::vector<std::vector<double>> dist(n_active, std::vector<double>(n_active, 0.0));
-    for (int i = 0; i < n_active; i++) {
-        for (int j = i + 1; j < n_active; j++) {
-            double dx = centroids_3d[j][0] - centroids_3d[i][0];
-            double dy = centroids_3d[j][1] - centroids_3d[i][1];
-            double dz = centroids_3d[j][2] - centroids_3d[i][2];
-            dist[i][j] = dist[j][i] = std::sqrt(dx*dx + dy*dy + dz*dz);
-        }
-    }
-
-    if (reks_debug_ >= 1) {
-        outfile->Printf("  Distance matrix:\n");
-        for (int i = 0; i < n_active; i++) {
-            outfile->Printf("    ");
-            for (int j = 0; j < n_active; j++) {
-                outfile->Printf("%.3f ", dist[i][j]);
-            }
-            outfile->Printf("\n");
-        }
-    }
-
-    // Find GVB pairs based on spatial proximity
-    // Strategy: find optimal pairing that minimizes total intra-pair distance
-    // For 4 orbitals, there are only 3 possible pairings:
-    //   Option A: {0,1} + {2,3}
-    //   Option B: {0,2} + {1,3}
-    //   Option C: {0,3} + {1,2}
-    // Choose the one with minimum sum of intra-pair distances
-
-    // Define all possible pairings
-    int pairings[3][4] = {
-        {0, 1, 2, 3},  // Option A: (0,1) and (2,3)
-        {0, 2, 1, 3},  // Option B: (0,2) and (1,3)
-        {0, 3, 1, 2}   // Option C: (0,3) and (1,2)
-    };
-
-    double min_total_dist = 1e10;
-    int best_pairing = 0;
-    for (int p = 0; p < 3; p++) {
-        double total = dist[pairings[p][0]][pairings[p][1]] +
-                       dist[pairings[p][2]][pairings[p][3]];
-        if (total < min_total_dist) {
-            min_total_dist = total;
-            best_pairing = p;
-        }
-    }
-
-    int pair1_i = pairings[best_pairing][0];
-    int pair1_j = pairings[best_pairing][1];
-    int pair2_i = pairings[best_pairing][2];
-    int pair2_j = pairings[best_pairing][3];
-
-    // Always print pairing info
-    outfile->Printf("  Optimal pairing (total dist=%.4f):\n", min_total_dist);
-    outfile->Printf("    GVB pair 0 (a,d): orbitals %d and %d (dist=%.4f)\n",
-                    pair1_i, pair1_j, dist[pair1_i][pair1_j]);
-    outfile->Printf("    GVB pair 1 (b,c): orbitals %d and %d (dist=%.4f)\n",
-                    pair2_i, pair2_j, dist[pair2_i][pair2_j]);
-
-    // REKS(4,4) orbital ordering: a, b, c, d in positions 0, 1, 2, 3
-    // GVB pair 0: (a, d) - positions 0 and 3
-    // GVB pair 1: (b, c) - positions 1 and 2
-    //
-    // Assign:
-    // a = pair1_i (position 0)
-    // d = pair1_j (position 3, pairs with a)
-    // b = pair2_i (position 1)
-    // c = pair2_j (position 2, pairs with b)
-
-    std::vector<int> new_order = {
-        pair1_i,  // a
-        pair2_i,  // b
-        pair2_j,  // c
-        pair1_j   // d
-    };
-
-    if (reks_debug_ >= 1) {
-        outfile->Printf("  Reordering: old -> new mapping:\n");
-        for (int i = 0; i < n_active; i++) {
-            int orb = new_order[i];
-            outfile->Printf("    position %d: orbital %d (centroid = %.4f, %.4f, %.4f)\n",
-                            i, orb, centroids_3d[orb][0], centroids_3d[orb][1], centroids_3d[orb][2]);
-        }
-    }
-
-    // Check if reordering is needed
-    bool needs_reorder = false;
-    for (int i = 0; i < n_active; i++) {
-        if (new_order[i] != i) {
-            needs_reorder = true;
-            break;
-        }
-    }
-
-    if (!needs_reorder) {
-        outfile->Printf("  Orbitals already in correct order.\n");
-        return;
-    }
-
-    // Create temporary storage for columns
-    std::vector<std::vector<double>> temp_cols(n_active, std::vector<double>(nso));
-    for (int i = 0; i < n_active; i++) {
-        int mo_idx = active_mo_indices_[new_order[i]];
-        for (int mu = 0; mu < nso; mu++) {
-            temp_cols[i][mu] = Cp[mu][mo_idx];
-        }
-    }
-
-    // Write back in new order
-    for (int i = 0; i < n_active; i++) {
-        int mo_idx = active_mo_indices_[i];
-        for (int mu = 0; mu < nso; mu++) {
-            Cp[mu][mo_idx] = temp_cols[i][mu];
-        }
-    }
-
-    outfile->Printf("  Orbitals reordered for GVB pairs: (a,d)=(0,3), (b,c)=(1,2)\n");
-}
 
 // ---------------------------------------------------------------------------
 // Orbital Continuity Tracking (MOM-style)

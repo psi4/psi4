@@ -417,13 +417,12 @@ void REKS::reks_common_init() {
         }
         outfile->Printf("\n");
         outfile->Printf("  ------------------------------------------------------------\n");
-        if (n_pairs == 1) {
-            outfile->Printf("  Initial FON: n_r = %.6f, n_s = %.6f\n", get_n_r(), get_n_s());
-        } else {
-            outfile->Printf("  Initial FONs: n_a=%.4f, n_d=%.4f, n_b=%.4f, n_c=%.4f\n",
-                            active_space_->pair(0).fon_p, active_space_->pair(0).fon_q,
-                            active_space_->pair(1).fon_p, active_space_->pair(1).fon_q);
+        outfile->Printf("  Initial FONs:");
+        for (int p = 0; p < active_space_->n_pairs(); ++p) {
+            auto& pair = active_space_->pair(p);
+            outfile->Printf("  pair %d: (%.6f, %.6f)", p, pair.fon_p, pair.fon_q);
         }
+        outfile->Printf("\n");
         outfile->Printf("  SA weight w_PPS = %.4f\n", active_space_->w_PPS());
         outfile->Printf("  Filatov delta parameter: %.4f\n", reks::DELTA);
         outfile->Printf("  ------------------------------------------------------------\n");
@@ -1186,36 +1185,29 @@ void REKS::rex_solver() {
     // Polymorphic FON optimization: active_space_->solve_fon() handles all (N,M)
     reks::FONSolverContext ctx{iteration_, reks_debug_};
 
-    // REKS(4,4): reset swap flags before calling solve_fon
-    int n_pairs = active_space_->n_pairs();
-    if (n_pairs == 2) {
-        auto* space44 = dynamic_cast<reks::REKS44Space*>(active_space_.get());
-        space44->needs_orbital_swap_a_ = false;
-        space44->needs_orbital_swap_b_ = false;
-    }
+    // Reset swap flags before FON solving (no-op for REKS(2,2))
+    active_space_->reset_swap_flags();
 
     active_space_->solve_fon(E_sa_, ctx);
 
-    // REKS(4,4) post-processing: Ca_ column swap if FON was < 1.0
-    if (n_pairs == 2) {
-        auto* space44 = dynamic_cast<reks::REKS44Space*>(active_space_.get());
-        if (space44->needs_orbital_swap_a_) {
-            int a_idx = Ncore_;
-            int d_idx = Ncore_ + 3;
-            for (int i = 0; i < nso_; ++i) {
-                double tmp = Ca_->get(i, a_idx);
-                Ca_->set(i, a_idx, Ca_->get(i, d_idx));
-                Ca_->set(i, d_idx, tmp);
-            }
+    // Post-processing: swap Ca_ columns if FON solver swapped occupations
+    auto swaps = active_space_->get_orbital_swaps();
+    if (swaps.swap_a) {
+        int a_idx = active_mo_indices_[0];
+        int d_idx = active_mo_indices_.back();
+        for (int i = 0; i < nso_; ++i) {
+            double tmp = Ca_->get(i, a_idx);
+            Ca_->set(i, a_idx, Ca_->get(i, d_idx));
+            Ca_->set(i, d_idx, tmp);
         }
-        if (space44->needs_orbital_swap_b_) {
-            int b_idx = Ncore_ + 1;
-            int c_idx = Ncore_ + 2;
-            for (int i = 0; i < nso_; ++i) {
-                double tmp = Ca_->get(i, b_idx);
-                Ca_->set(i, b_idx, Ca_->get(i, c_idx));
-                Ca_->set(i, c_idx, tmp);
-            }
+    }
+    if (swaps.swap_b && active_mo_indices_.size() >= 4) {
+        int b_idx = active_mo_indices_[1];
+        int c_idx = active_mo_indices_[2];
+        for (int i = 0; i < nso_; ++i) {
+            double tmp = Ca_->get(i, b_idx);
+            Ca_->set(i, b_idx, Ca_->get(i, c_idx));
+            Ca_->set(i, c_idx, tmp);
         }
     }
 
@@ -1851,6 +1843,23 @@ void REKS::print_sa_diagnostics() {
     prev_E_gap_sign_ = E_gap;
 }
 
+double REKS::get_SI_energy(int state, int n_si_states) const {
+    // REKS(4,4): use stored 9SI result from compute_si()
+    if (!si_result_.energies.empty()) {
+        if (state >= 0 && state < static_cast<int>(si_result_.energies.size())) {
+            return si_result_.energies[state];
+        }
+        return 0.0;
+    }
+    // REKS(2,2): compute on the fly (cheap 2x2/3x3 diagonalization)
+    auto& lagr = active_space_->get_lagrangians();
+    auto si = active_space_->compute_SI_energies(E_sa_, lagr.W_ad, n_si_states);
+    if (state >= 0 && state < static_cast<int>(si.energies.size())) {
+        return si.energies[state];
+    }
+    return 0.0;
+}
+
 void REKS::print_fon_info() const {
     double n_r = get_n_r();
     double n_s = get_n_s();
@@ -1876,104 +1885,8 @@ void REKS::print_SI_energies() const {
         return;
     }
 
-    bool is_reks44 = (active_space_->n_pairs() >= 2);
-
-    outfile->Printf("\n  ============================================================\n");
-    if (is_reks44) {
-        outfile->Printf("                 9SI-3SA-REKS(4,4) State Energies\n");
-    } else {
-        outfile->Printf("                    SI-SA-REKS State Energies\n");
-    }
-    outfile->Printf("  ------------------------------------------------------------\n");
-
-    if (is_reks44) {
-        // ================================================================
-        // REKS(4,4): Use stored si_result_ from compute_si()
-        // ================================================================
-        auto lagr = active_space_->get_lagrangians();
-
-        // Print diagonal elements
-        outfile->Printf("\n  Diagonal Configuration Energies:\n");
-        outfile->Printf("    E_PPS  (Perfectly Paired Singlet) = %20.12f Ha\n", si_result_.E_PPS);
-        outfile->Printf("    E_OSS1 (Open-Shell Singlet 1)     = %20.12f Ha\n", si_result_.E_OSS);
-        outfile->Printf("    E_OSS2 (Open-Shell Singlet 2)     = %20.12f Ha\n", si_result_.E_DES);
-
-        // Print Lagrangian couplings
-        outfile->Printf("\n  Response Lagrangians:\n");
-        outfile->Printf("    W_ad (a,d pair)                   = %20.12f Ha\n", lagr.W_ad);
-        outfile->Printf("    W_bc (b,c pair)                   = %20.12f Ha\n", lagr.W_bc);
-        outfile->Printf("    W_ac (a,c inter-pair)             = %20.12f Ha\n", lagr.W_ac);
-        outfile->Printf("    W_bd (b,d inter-pair)             = %20.12f Ha\n", lagr.W_bd);
-
-        // Print 9SI eigenvalues
-        int n_print = std::min(9, static_cast<int>(si_result_.energies.size()));
-        outfile->Printf("\n  9SI-3SA-REKS(4,4) Adiabatic State Energies:\n");
-        for (int i = 0; i < n_print; ++i) {
-            outfile->Printf("    SSR State S%d  %22.12f Ha\n", i, si_result_.energies[i]);
-        }
-
-        // Print excitation energies
-        if (si_result_.energies.size() >= 3) {
-            outfile->Printf("\n  Excitation Energies:\n");
-            for (int i = 1; i < n_print && i < 4; ++i) {
-                double exc_eV = (si_result_.energies[i] - si_result_.energies[0]) * 27.211386;
-                outfile->Printf("    S0 -> S%d: Delta E = %12.6f Ha = %12.6f eV\n",
-                                i, si_result_.energies[i] - si_result_.energies[0], exc_eV);
-            }
-        }
-    } else {
-        // ================================================================
-        // REKS(2,2): Use original compute_SI_energies with single Wrs
-        // ================================================================
-        // Compute 2SI-2SA energies
-        double Wrs = active_space_->get_lagrangians().W_ad;
-        auto si2 = active_space_->compute_SI_energies(E_sa_, Wrs, 2);
-
-        // Print diagonal elements of SI Hamiltonian
-        outfile->Printf("\n  Diagonal State Energies:\n");
-        outfile->Printf("    E_PPS (Perfectly Paired Singlet)  = %20.12f Ha\n", si2.E_PPS);
-        outfile->Printf("    E_OSS (Open-Shell Singlet)        = %20.12f Ha\n", si2.E_OSS);
-        outfile->Printf("    Triplet                           = %20.12f Ha\n", E_sa_[3]);
-
-        // Print off-diagonal coupling
-        outfile->Printf("\n  Off-diagonal Coupling:\n");
-        outfile->Printf("    Wrs (Lagrange multiplier)         = %20.12f Ha\n", Wrs);
-        outfile->Printf("    H_12 = Wrs*(sqrt(n_r)-sqrt(n_s))*sqrt(2) = %20.12f Ha\n", si2.H_12);
-
-        // Print 2SI-2SA eigenvalues
-        outfile->Printf("\n  2SI-2SA-REKS State Energies:\n");
-        outfile->Printf("    %-20s %22s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS");
-        outfile->Printf("    %s\n", std::string(70, '-').c_str());
-        for (int i = 0; i < 2; ++i) {
-            outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f\n",
-                            i, si2.energies[i],
-                            si2.coeffs[i * 2 + 0], si2.coeffs[i * 2 + 1]);
-        }
-
-        // Print excitation energy
-        if (si2.energies.size() >= 2) {
-            double excitation_eV = (si2.energies[1] - si2.energies[0]) * 27.211386;  // Ha to eV
-            outfile->Printf("\n  S0 -> S1 Excitation Energy:\n");
-            outfile->Printf("    Delta E = %20.12f Ha = %12.6f eV\n",
-                            si2.energies[1] - si2.energies[0], excitation_eV);
-        }
-
-        // Compute 3SI-2SA energies
-        auto si3 = active_space_->compute_SI_energies(E_sa_, Wrs, 3);
-
-        outfile->Printf("\n  3SI-2SA-REKS State Energies:\n");
-        outfile->Printf("    E_DES (Doubly Excited Singlet)    = %20.12f Ha\n", si3.E_DES);
-        outfile->Printf("    H_23 = Wrs*(sqrt(n_r)+sqrt(n_s))*sqrt(2) = %20.12f Ha\n", si3.H_23);
-        outfile->Printf("\n    %-20s %22s %14s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS", "C_DES");
-        outfile->Printf("    %s\n", std::string(84, '-').c_str());
-        for (int i = 0; i < 3; ++i) {
-            outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f %14.8f\n",
-                            i, si3.energies[i],
-                            si3.coeffs[i * 3 + 0], si3.coeffs[i * 3 + 1], si3.coeffs[i * 3 + 2]);
-        }
-    }
-
-    outfile->Printf("  ============================================================\n\n");
+    // Polymorphic: each active space knows how to print its own SI results
+    active_space_->print_si_results(E_sa_, si_result_);
 }
 
 // ============================================================================
