@@ -32,8 +32,7 @@
  *
  * Contains:
  * - REKS22Space active space class (weights, microstates, SI Hamiltonian)
- * - REKS::rex_solver_22() FON optimizer
- * - REKS::fock_micro_to_macro_22() coupling Fock assembly
+ * - REKS22Space FON solver and Fock coupling
  */
 
 #include "reks_active_space.h"
@@ -462,54 +461,51 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(
     return result;
 }
 
-}  // namespace reks
+// ---------------------------------------------------------------------------
+// FON solver configuration
+// ---------------------------------------------------------------------------
 
-// ============================================================================
-// REKS SCF Engine: REKS(2,2)-specific methods
-// ============================================================================
+void REKS22Space::configure_fon_solver(const FONSolverConfig& config) {
+    freeze_iters_ = config.freeze_iters;
+    max_delta_ = config.max_delta;
+}
 
-namespace scf {
+// ---------------------------------------------------------------------------
+// FON solver: REKS(2,2) single-variable optimization of n_r
+// ---------------------------------------------------------------------------
+//
+// TWO-PHASE SCF FOR STABLE CONVERGENCE:
+//
+// Phase 1 (iter < freeze_iters_):
+//   - Freeze FON at initial value (e.g., n_r = 1.0)
+//   - Let orbitals converge to this fixed electronic state
+//   - DIIS works correctly with consistent C_L weights
+//
+// Phase 2 (iter >= freeze_iters_):
+//   - Enable FON optimization via multi-start Newton-Raphson
+//   - Limit FON change per SCF iteration (max_delta_)
+//   - Ensures Fock matrix continuity for DIIS
 
-void REKS::rex_solver_22() {
-    // REKS(2,2) FON optimization: single variable n_r
-    //
-    // TWO-PHASE SCF FOR STABLE CONVERGENCE:
-    //
-    // Phase 1 (iter < fon_freeze_iters_):
-    //   - Freeze FON at initial value (e.g., n_r = 1.0)
-    //   - Let orbitals converge to this fixed electronic state
-    //   - DIIS works correctly with consistent C_L weights
-    //
-    // Phase 2 (iter >= fon_freeze_iters_):
-    //   - Enable FON optimization
-    //   - Limit FON change per SCF iteration (fon_max_delta_)
-    //   - Ensures Fock matrix continuity for DIIS
-    //
-    // This approach is used in CASSCF and other multi-configurational methods.
-
-    double n_r_current = get_n_r();
+void REKS22Space::solve_fon(const std::vector<double>& E_micro,
+                            const FONSolverContext& ctx) {
+    double n_r_current = pair_.fon_p;
 
     // =========================================================================
     // Phase 1: Freeze FON for initial iterations
     // =========================================================================
-    if (iteration_ < fon_freeze_iters_) {
-        if (reks_debug_ >= 1) {
+    if (ctx.scf_iteration < freeze_iters_) {
+        if (ctx.debug_level >= 1) {
             outfile->Printf("\n  === RexSolver(2,2): Phase 1 (FON frozen) ===\n");
             outfile->Printf("  Iteration %d < %d: keeping n_r = %.6f (frozen)\n",
-                           iteration_, fon_freeze_iters_, n_r_current);
+                           ctx.scf_iteration, freeze_iters_, n_r_current);
         }
-        // Update previous FON for Phase 2 tracking
         prev_n_r_ = n_r_current;
-        compute_weighting_factors();
         return;
     }
 
     // Mark phase transition (for potential DIIS reset)
-    if (iteration_ == fon_freeze_iters_) {
-        fon_phase_transition_ = true;
-        if (reks_debug_ >= 1) {
-            outfile->Printf("\n  === Phase transition: enabling FON optimization ===\n");
-        }
+    if (ctx.scf_iteration == freeze_iters_ && ctx.debug_level >= 1) {
+        outfile->Printf("\n  === Phase transition: enabling FON optimization ===\n");
     }
 
     // =========================================================================
@@ -520,26 +516,19 @@ void REKS::rex_solver_22() {
     const double tol = reks::constants::FON_TOL;
     const double max_step = reks::constants::FON_MAX_STEP;
 
-    double w_PPS = active_space_->w_PPS();
-    double w_OSS = active_space_->w_OSS();
+    double w_pps = w_PPS();
+    double w_oss = w_OSS();
 
     // =========================================================================
     // Symmetry Detection: For symmetric molecules (E[0] ~ E[1]), n_r=1 is correct
     // =========================================================================
-    // When E[0] = E[1], the E_SA energy is flat with respect to n_r, making
-    // gradient and Hessian both ~0. Newton-Raphson fails in this case.
-    // The physically correct solution for symmetric biradical is n_r = 1.0.
-    //
-    // Threshold: |E[0] - E[1]| < 1e-3 Ha indicates symmetric situation
-    // Use 1 mHa threshold to account for numerical noise from BOYS localization
     const double symmetry_threshold = 1.0e-3;
-    double E_asymmetry = std::abs(E_micro_[0] - E_micro_[1]);
+    double E_asymmetry = std::abs(E_micro[0] - E_micro[1]);
 
     if (E_asymmetry < symmetry_threshold) {
-        // Symmetric case: E[0] ~ E[1], set n_r = 1.0 directly
         double n_r_symmetric = 1.0;
 
-        if (reks_debug_ >= 1) {
+        if (ctx.debug_level >= 1) {
             outfile->Printf("\n  === RexSolver(2,2): Symmetry Detected ===\n");
             outfile->Printf("  |E[0] - E[1]| = %.2e < %.2e (threshold)\n",
                            E_asymmetry, symmetry_threshold);
@@ -548,23 +537,22 @@ void REKS::rex_solver_22() {
 
         // Apply FON change limiting even for symmetric solution
         double delta_from_prev = n_r_symmetric - prev_n_r_;
-        if (std::abs(delta_from_prev) > fon_max_delta_) {
-            n_r_symmetric = prev_n_r_ + std::copysign(fon_max_delta_, delta_from_prev);
+        if (std::abs(delta_from_prev) > max_delta_) {
+            n_r_symmetric = prev_n_r_ + std::copysign(max_delta_, delta_from_prev);
             n_r_symmetric = std::clamp(n_r_symmetric, 0.0, 2.0);
-            if (reks_debug_ >= 1) {
+            if (ctx.debug_level >= 1) {
                 outfile->Printf("  FON change limited: 1.0 -> %.6f\n", n_r_symmetric);
             }
         }
 
-        active_space_->set_pair_fon(0, n_r_symmetric);
-        compute_weighting_factors();
+        pair_.set_fon(n_r_symmetric);
         prev_n_r_ = n_r_symmetric;
 
-        if (reks_debug_ >= 1) {
-            double E_SA = E_micro_[0] * w_PPS * n_r_symmetric / 2.0
-                        + E_micro_[1] * w_PPS * (2.0 - n_r_symmetric) / 2.0
-                        + 2.0 * E_micro_[2] * (w_OSS - 0.5 * w_PPS)
-                        + 2.0 * E_micro_[3] * (0.5 * w_PPS - 0.5 * w_OSS);
+        if (ctx.debug_level >= 1) {
+            double E_SA = E_micro[0] * w_pps * n_r_symmetric / 2.0
+                        + E_micro[1] * w_pps * (2.0 - n_r_symmetric) / 2.0
+                        + 2.0 * E_micro[2] * (w_oss - 0.5 * w_pps)
+                        + 2.0 * E_micro[3] * (0.5 * w_pps - 0.5 * w_oss);
             outfile->Printf("  Final: n_r = %12.8f, n_s = %12.8f, E_SA = %20.12f\n",
                            n_r_symmetric, 2.0 - n_r_symmetric, E_SA);
         }
@@ -576,35 +564,33 @@ void REKS::rex_solver_22() {
         double ns = 2.0 - nr;
         double x = nr * ns;
         double f = reks::f_interp(x);
-        double C0 = w_PPS * nr / 2.0;
-        double C1 = w_PPS * ns / 2.0;
-        double C2 = w_OSS - 0.5 * w_PPS * f;
-        double C3 = 0.5 * w_PPS * f - 0.5 * w_OSS;
-        return C0 * E_micro_[0] + C1 * E_micro_[1]
-             + 2.0 * C2 * E_micro_[2] + 2.0 * C3 * E_micro_[3];
+        double C0 = w_pps * nr / 2.0;
+        double C1 = w_pps * ns / 2.0;
+        double C2 = w_oss - 0.5 * w_pps * f;
+        double C3 = 0.5 * w_pps * f - 0.5 * w_oss;
+        return C0 * E_micro[0] + C1 * E_micro[1]
+             + 2.0 * C2 * E_micro[2] + 2.0 * C3 * E_micro[3];
     };
 
     // Multi-start optimization to find the global minimum
-    // Try multiple starting points to avoid getting stuck in local minima.
-    // This is essential for finding correct multi-configurational solutions.
     std::vector<double> start_points = {n_r_current, 0.5, 1.0, 1.5};
 
     double best_n_r = n_r_current;
     double best_E_SA = compute_E_SA(n_r_current);
 
-    if (reks_debug_ >= 1) {
+    if (ctx.debug_level >= 1) {
         outfile->Printf("\n  === RexSolver(2,2): Phase 2 (FON optimization) ===\n");
         outfile->Printf("  E_micro: [0]=%.8f, [1]=%.8f, [2]=%.8f, [3]=%.8f\n",
-                       E_micro_[0], E_micro_[1], E_micro_[2], E_micro_[3]);
-        outfile->Printf("  prev_n_r = %.6f, fon_max_delta = %.4f\n",
-                       prev_n_r_, fon_max_delta_);
+                       E_micro[0], E_micro[1], E_micro[2], E_micro[3]);
+        outfile->Printf("  prev_n_r = %.6f, max_delta = %.4f\n",
+                       prev_n_r_, max_delta_);
     }
 
     for (double n_r_start : start_points) {
         double n_r = n_r_start;
         double n_s = 2.0 - n_r;
 
-        if (reks_debug_ >= 1) {
+        if (ctx.debug_level >= 1) {
             outfile->Printf("  Starting from: n_r=%10.6f, n_s=%10.6f\n", n_r, n_s);
         }
 
@@ -623,28 +609,28 @@ void REKS::rex_solver_22() {
             double d2f_dnr2 = d2f_dx2 * dx_dnr * dx_dnr - 2.0 * df_dx;
 
             // Compute C_L at current n_r
-            double C0 = w_PPS * n_r / 2.0;
-            double C1 = w_PPS * n_s / 2.0;
-            double C2 = w_OSS - 0.5 * w_PPS * f;
-            double C3 = 0.5 * w_PPS * f - 0.5 * w_OSS;
+            double C0 = w_pps * n_r / 2.0;
+            double C1 = w_pps * n_s / 2.0;
+            double C2 = w_oss - 0.5 * w_pps * f;
+            double C3 = 0.5 * w_pps * f - 0.5 * w_oss;
 
-            double E_SA_current = C0 * E_micro_[0] + C1 * E_micro_[1]
-                                + 2.0 * C2 * E_micro_[2] + 2.0 * C3 * E_micro_[3];
+            double E_SA_current = C0 * E_micro[0] + C1 * E_micro[1]
+                                + 2.0 * C2 * E_micro[2] + 2.0 * C3 * E_micro[3];
 
             // Energy gradient and Hessian
-            double dE_dnr = (w_PPS / 2.0) * (E_micro_[0] - E_micro_[1])
-                          + w_PPS * df_dnr * (E_micro_[3] - E_micro_[2]);
-            double d2E_dnr2 = w_PPS * d2f_dnr2 * (E_micro_[3] - E_micro_[2]);
+            double dE_dnr = (w_pps / 2.0) * (E_micro[0] - E_micro[1])
+                          + w_pps * df_dnr * (E_micro[3] - E_micro[2]);
+            double d2E_dnr2 = w_pps * d2f_dnr2 * (E_micro[3] - E_micro[2]);
 
-            // Newton-Raphson step using helper
-            double delta = compute_newton_step_1d(dE_dnr, d2E_dnr2, max_step);
+            // Newton-Raphson step
+            double delta = reks::compute_newton_step_1d(dE_dnr, d2E_dnr2, max_step);
 
             // Update n_r with bounds [0.0, 2.0]
             double n_r_new = std::clamp(n_r + delta, 0.0, 2.0);
             delta = n_r_new - n_r;
             n_r = n_r_new;
 
-            if (reks_debug_ >= 2) {
+            if (ctx.debug_level >= 2) {
                 outfile->Printf("    iter %2d: n_r=%.6f E=%.10f dE=%.2e d2E=%.2e delta=%.6f\n",
                                iter, n_r, E_SA_current, dE_dnr, d2E_dnr2, delta);
             }
@@ -662,7 +648,7 @@ void REKS::rex_solver_22() {
             best_n_r = n_r;
         }
 
-        if (reks_debug_ >= 1) {
+        if (ctx.debug_level >= 1) {
             outfile->Printf("  Result: n_r=%.8f, E_SA=%.10f\n", n_r, E_SA_final);
         }
     }
@@ -670,16 +656,13 @@ void REKS::rex_solver_22() {
     // =========================================================================
     // Apply FON change limiting for DIIS stability
     // =========================================================================
-    // Limit the change from previous SCF iteration to fon_max_delta_
-    // This ensures Fock matrices remain similar between DIIS iterations
-
     double delta_from_prev = best_n_r - prev_n_r_;
 
-    if (std::abs(delta_from_prev) > fon_max_delta_) {
-        double limited_n_r = prev_n_r_ + std::copysign(fon_max_delta_, delta_from_prev);
+    if (std::abs(delta_from_prev) > max_delta_) {
+        double limited_n_r = prev_n_r_ + std::copysign(max_delta_, delta_from_prev);
         limited_n_r = std::clamp(limited_n_r, 0.0, 2.0);
 
-        if (reks_debug_ >= 1) {
+        if (ctx.debug_level >= 1) {
             outfile->Printf("  FON change limited: %.6f -> %.6f (delta %.4f -> %.4f)\n",
                            best_n_r, limited_n_r, delta_from_prev, limited_n_r - prev_n_r_);
         }
@@ -688,58 +671,60 @@ void REKS::rex_solver_22() {
         best_E_SA = compute_E_SA(best_n_r);
     }
 
-    // Update FON and weights
-    active_space_->set_pair_fon(0, best_n_r);
-    compute_weighting_factors();
-
-    // Store current n_r for next iteration's delta limiting
+    // Update FON
+    pair_.set_fon(best_n_r);
     prev_n_r_ = best_n_r;
 
-    if (reks_debug_ >= 1) {
+    if (ctx.debug_level >= 1) {
         outfile->Printf("  Final: n_r = %12.8f, n_s = %12.8f, E_SA = %20.12f\n",
-                        get_n_r(), get_n_s(), best_E_SA);
+                        pair_.fon_p, pair_.fon_q, best_E_SA);
     }
 }
 
-void REKS::fock_micro_to_macro_22(int L, double Cl, double** Fa, double** Fb) {
-    // REKS(2,2) version: 2 active orbitals (r, s)
-    //
-    // Original specialized implementation for maximum efficiency.
+// ---------------------------------------------------------------------------
+// Fock coupling: SA-microstate -> coupling Fock matrix (REKS(2,2))
+// ---------------------------------------------------------------------------
 
-    double** Freks = F_reks_->pointer(0);
+void REKS22Space::fock_sa_to_macro(
+    int L, double Cl,
+    double** Fa, double** Fb,
+    double** Freks,
+    const std::vector<int>& active_mo,
+    int Ncore, int N) {
+    // REKS(2,2): 2 active orbitals (r, s)
 
-    int active_r = active_mo_indices_[0];
-    int active_s = active_mo_indices_[1];
+    int active_r = active_mo[0];
+    int active_s = active_mo[1];
 
-    // Get microstate occupations
-    int nra = active_space_->alpha_occ(L, 0);
-    int nrb = active_space_->beta_occ(L, 0);
-    int nsa = active_space_->alpha_occ(L, 1);
-    int nsb = active_space_->beta_occ(L, 1);
+    // Microstate occupations
+    int nra = microstates_[L].alpha[0];
+    int nrb = microstates_[L].beta[0];
+    int nsa = microstates_[L].alpha[1];
+    int nsb = microstates_[L].beta[1];
 
     // Effective FONs
-    double fr = active_space_->get_effective_fon(0);
-    double fs = active_space_->get_effective_fon(1);
+    double fr = get_effective_fon(0);
+    double fs = get_effective_fon(1);
 
     double Wc = 0.5 * Cl;
 
     // Core-core block
-    for (int i = 0; i < Ncore_; ++i) {
-        for (int j = i; j < Ncore_; ++j) {
+    for (int i = 0; i < Ncore; ++i) {
+        for (int j = i; j < Ncore; ++j) {
             Freks[i][j] += Wc * (Fa[i][j] + Fb[i][j]);
         }
     }
 
     // Virtual-virtual block
-    for (int i = active_s + 1; i < nsopi_[0]; ++i) {
-        for (int j = i; j < nsopi_[0]; ++j) {
+    for (int i = active_s + 1; i < N; ++i) {
+        for (int j = i; j < N; ++j) {
             Freks[i][j] += Wc * (Fa[i][j] + Fb[i][j]);
         }
     }
 
     // Core-virtual block
-    for (int i = 0; i < Ncore_; ++i) {
-        for (int j = active_s + 1; j < nsopi_[0]; ++j) {
+    for (int i = 0; i < Ncore; ++i) {
+        for (int j = active_s + 1; j < N; ++j) {
             Freks[i][j] += Wc * (Fa[i][j] + Fb[i][j]);
         }
     }
@@ -762,13 +747,13 @@ void REKS::fock_micro_to_macro_22(int L, double Cl, double** Fa, double** Fb) {
     double Wcs_a = (omfs > reks::constants::FON_THRESHOLD) ? 0.5 * Cl * (1 - nsa) / omfs : 0.0;
     double Wcs_b = (omfs > reks::constants::FON_THRESHOLD) ? 0.5 * Cl * (1 - nsb) / omfs : 0.0;
 
-    for (int c = 0; c < Ncore_; ++c) {
+    for (int c = 0; c < Ncore; ++c) {
         Freks[c][active_r] += Wcr_a * Fa[c][active_r] + Wcr_b * Fb[c][active_r];
         Freks[c][active_s] += Wcs_a * Fa[c][active_s] + Wcs_b * Fb[c][active_s];
     }
 
     // Active-virtual coupling
-    for (int v = active_s + 1; v < nsopi_[0]; ++v) {
+    for (int v = active_s + 1; v < N; ++v) {
         Freks[active_r][v] += Wr_a * Fa[active_r][v] + Wr_b * Fb[active_r][v];
         Freks[active_s][v] += Ws_a * Fa[active_s][v] + Ws_b * Fb[active_s][v];
     }
@@ -779,9 +764,17 @@ void REKS::fock_micro_to_macro_22(int L, double Cl, double** Fa, double** Fb) {
     double Wrs_b = Cl * (nrb - nsb) * signrs;
     Freks[active_r][active_s] += Wrs_a * Fa[active_r][active_s] + Wrs_b * Fb[active_r][active_s];
 
-    // Accumulate Lagrange multiplier for SI
-    Wrs_lagr_ += Cl * (nra * Fa[active_r][active_s] + nrb * Fb[active_r][active_s]);
+    // Accumulate Lagrange multiplier for SI (W_ad stores W_rs for REKS(2,2))
+    lagr_.W_ad += Cl * (nra * Fa[active_r][active_s] + nrb * Fb[active_r][active_s]);
 }
+
+}  // namespace reks
+
+// ============================================================================
+// REKS SCF Engine: REKS(2,2)-specific methods
+// ============================================================================
+
+namespace scf {
 
 }  // namespace scf
 }  // namespace psi

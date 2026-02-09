@@ -597,6 +597,13 @@ enum class FONCharacter {
     MIXED          ///< Intermediate values
 };
 
+/// FON optimization phase for adaptive solver (FON_SOLVER=4)
+enum class FONPhase {
+    STABLE,         ///< Hessian positive definite, well away from transition
+    PRE_TRANSITION, ///< Hessian still positive but eigenvalues decreasing
+    TRANSITION      ///< Hessian indefinite (at or past saddle point)
+};
+
 /**
  * @brief Represents a converged FON solution from multi-start optimization
  */
@@ -698,6 +705,150 @@ public:
 
         return starts;
     }
+};
+
+// ============================================================================
+// FON Solver Helper Functions (stateless, shared between REKS22 and REKS44)
+// ============================================================================
+
+/**
+ * @brief Compute 1D Newton step with max step limiting
+ * @param grad Gradient dE/dn
+ * @param hess Hessian d^2E/dn^2
+ * @param max_step Maximum allowed step size
+ * @return Newton step clamped to [-max_step, max_step]
+ */
+inline double compute_newton_step_1d(double grad, double hess, double max_step) {
+    const double hess_threshold = 1.0e-10;
+    double delta;
+
+    if (std::abs(hess) < hess_threshold) {
+        // Singular Hessian: use gradient descent with max step
+        delta = -std::copysign(max_step, grad);
+    } else if (hess < 0) {
+        // Negative curvature (saddle point): escape along gradient
+        delta = -std::copysign(max_step, grad);
+    } else {
+        // Normal Newton step
+        delta = -grad / hess;
+        // Clamp to max step
+        if (std::abs(delta) > max_step) {
+            delta = std::copysign(max_step, delta);
+        }
+    }
+
+    return delta;
+}
+
+/**
+ * @brief Apply FON limiting based on change from previous SCF iteration
+ * @param fon Current FON values (modified in place)
+ * @param prev_fon Previous iteration FON values
+ * @param max_delta Maximum allowed change per SCF iteration
+ */
+inline void apply_fon_limiting(std::vector<double>& fon,
+                               const std::vector<double>& prev_fon,
+                               double max_delta) {
+    if (prev_fon.empty() || fon.size() != prev_fon.size()) {
+        return;
+    }
+
+    for (size_t i = 0; i < fon.size(); ++i) {
+        double delta = fon[i] - prev_fon[i];
+        if (std::abs(delta) > max_delta) {
+            fon[i] = prev_fon[i] + std::copysign(max_delta, delta);
+        }
+    }
+}
+
+/**
+ * @brief Clamp FON values to physically valid range [0, 2]
+ * @param fon FON values (modified in place)
+ */
+inline void clamp_fon_boundaries(std::vector<double>& fon) {
+    for (double& n : fon) {
+        n = std::clamp(n, 0.0, 2.0);
+    }
+}
+
+/**
+ * @brief Check FON convergence with boundary awareness
+ *
+ * At boundaries (n=0 or n=2), gradient may be non-zero but pointing
+ * out of the feasible region - this is still a valid minimum.
+ *
+ * @param fon Current FON values
+ * @param grad Gradient values
+ * @param tol Convergence tolerance for gradient
+ * @return true if converged
+ */
+inline bool check_fon_convergence(const std::vector<double>& fon,
+                                  const std::vector<double>& grad,
+                                  double tol) {
+    const double boundary_eps = 1.0e-8;
+
+    for (size_t i = 0; i < fon.size(); ++i) {
+        double n = fon[i];
+        double g = grad[i];
+
+        // Interior point: gradient must be small
+        if (n > boundary_eps && n < 2.0 - boundary_eps) {
+            if (std::abs(g) > tol) {
+                return false;
+            }
+        }
+        // At lower boundary (n ~ 0): gradient should be >= 0 (pushing up)
+        else if (n <= boundary_eps) {
+            if (g < -tol) {
+                return false;
+            }
+        }
+        // At upper boundary (n ~ 2): gradient should be <= 0 (pushing down)
+        else if (n >= 2.0 - boundary_eps) {
+            if (g > tol) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+// ============================================================================
+// FON Solver Configuration and Context
+// ============================================================================
+
+/**
+ * @brief Configuration for FON solver (read from Options at construction)
+ *
+ * Passed from REKS::reks_common_init() to REKS44Space::configure_fon_solver().
+ * All fields correspond to Psi4 Options.
+ */
+struct FONSolverConfig {
+    int solver_level = 2;              ///< 0=Original, 1=NR, 2=TR, 3=TR+MS, 4=Adaptive
+    bool multi_start = false;          ///< Enable multi-start FON optimization
+    bool line_search = true;           ///< Enable golden-ratio line search
+    double shake_threshold = 1e-6;     ///< "Shake" threshold (reset when FON near 1.0)
+    double coupling_threshold = 0.0;   ///< Fix FON at boundary if coupling below this
+    double initial_na = -1.0;          ///< Initial FON n_a (-1 = use HAM-DIAG)
+    double initial_nb = -1.0;          ///< Initial FON n_b (-1 = use HAM-DIAG)
+    std::string branch_criterion = "AUTO";  ///< Branch selection: ENERGY/DIABATIC/AUTO
+    double energy_tolerance = 0.01;    ///< Energy tolerance for AUTO branch (Ha)
+    bool report_all_solutions = false; ///< Print all multi-start solutions
+    bool enforce_symmetry = false;     ///< Force n_a = n_b
+    int freeze_iters = 0;             ///< Freeze FON for first N iterations
+    double max_delta = 2.0;           ///< Max FON change per SCF iteration
+};
+
+/**
+ * @brief Per-call context for solve_fon() (from SCF engine)
+ *
+ * Passed as parameter to solve_fon() each SCF iteration.
+ * Contains data that the FON solver needs from the REKS SCF engine.
+ */
+struct FONSolverContext {
+    int scf_iteration = 0;     ///< Current SCF iteration number
+    int debug_level = 0;       ///< Debug output level (0=none, 1=energies, 2=matrices)
 };
 
 }  // namespace reks

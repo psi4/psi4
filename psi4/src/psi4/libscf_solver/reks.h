@@ -40,12 +40,6 @@
 namespace psi {
 namespace scf {
 
-/// FON optimization phase for adaptive solver (FON_SOLVER=4)
-enum class FONPhase {
-    STABLE,         ///< Hessian positive definite, well away from transition
-    PRE_TRANSITION, ///< Hessian still positive but eigenvalues decreasing (approaching transition)
-    TRANSITION      ///< Hessian indefinite (at or past saddle point)
-};
 
 /**
  * @class REKS
@@ -94,15 +88,13 @@ class REKS : public RHF {
     std::vector<SharedMatrix> base_densities_;
 
     // ========================================================================
-    // Microstate Data (dynamically sized)
+    // SA Microstate Data (dynamically sized)
     // ========================================================================
 
-    std::vector<SharedMatrix> D_alpha_micro_;  ///< Alpha density for each microstate
-    std::vector<SharedMatrix> D_beta_micro_;   ///< Beta density for each microstate
-    std::vector<SharedMatrix> F_alpha_micro_;  ///< Alpha Fock for each microstate
-    std::vector<SharedMatrix> F_beta_micro_;   ///< Beta Fock for each microstate
-    std::vector<double> E_micro_;              ///< Energy for each microstate
-    std::vector<double> C_L_;                  ///< Weighting factors for each microstate
+    std::vector<SharedMatrix> F_alpha_sa_;  ///< Alpha Fock for each SA microstate
+    std::vector<SharedMatrix> F_beta_sa_;   ///< Beta Fock for each microstate
+    std::vector<double> E_sa_;              ///< Energy for each microstate
+    std::vector<double> C_sa_;                  ///< Weighting factors for each microstate
 
     // ========================================================================
     // Coupling Fock Matrix
@@ -110,14 +102,9 @@ class REKS : public RHF {
 
     SharedMatrix F_reks_;          ///< Assembled coupling Fock matrix (AO basis)
     SharedMatrix F_reks_MO_;       ///< F_reks in MO basis
-    double Wrs_lagr_ = 0.0;        ///< Off-diagonal Lagrange multiplier for SI (REKS(2,2): r,s; REKS(4,4): a,d)
-    double Wbc_lagr_ = 0.0;        ///< Off-diagonal Lagrange multiplier for (b,c) pair (REKS(4,4) only)
-    mutable double Wac_lagr_ = 0.0;        ///< Off-diagonal Lagrange multiplier for (a,c) inter-pair (REKS(4,4) 9SI only)
-    mutable double Wbd_lagr_ = 0.0;        ///< Off-diagonal Lagrange multiplier for (b,d) inter-pair (REKS(4,4) 9SI only)
-    mutable bool inter_pair_fons_optimized_ = false;  ///< Flag: true after OSS3/OSS4 FON optimization (9SI)
     mutable bool si_microstates_ready_ = false;  ///< Flag: SI-only microstates computed post-SCF
 
-    /// Saved JK results from the last SCF iteration of build_microstate_focks().
+    /// Saved JK results from the last SCF iteration of build_sa_focks().
     /// Reused by ensure_si_microstates() so that SA and SI Fock matrices come
     /// from the same JK computation. PK integrals are theoretically
     /// deterministic per-density, but batch-level screening can introduce
@@ -142,8 +129,8 @@ class REKS : public RHF {
     std::vector<SharedMatrix> C_base_;     ///< Generalized from C_D00_, C_D10_, etc.
     SharedMatrix J_work_;                   ///< Work matrix: temporary for J_total
     SharedMatrix Temp_work_;                ///< Work matrix: temporary for AO-to-MO transforms
-    std::vector<SharedMatrix> F_alpha_MO_;  ///< Pre-allocated MO-basis alpha Fock
-    std::vector<SharedMatrix> F_beta_MO_;   ///< Pre-allocated MO-basis beta Fock
+    std::vector<SharedMatrix> F_MO_alpha_sa_;  ///< Pre-allocated MO-basis alpha Fock
+    std::vector<SharedMatrix> F_MO_beta_sa_;   ///< Pre-allocated MO-basis beta Fock
 
     // ========================================================================
     // XC (Exchange-Correlation) Support - Spin-Polarized via UV
@@ -162,10 +149,9 @@ class REKS : public RHF {
     /// Polarized version of functional (from build_polarized())
     std::shared_ptr<SuperFunctional> polarized_functional_;
 
-    std::vector<SharedMatrix> D_total_micro_;     ///< Total density (alpha+beta) for each microstate (debug)
-    std::vector<SharedMatrix> V_xc_alpha_micro_;  ///< Alpha XC potential for each microstate
-    std::vector<SharedMatrix> V_xc_beta_micro_;   ///< Beta XC potential for each microstate
-    std::vector<double> E_xc_micro_;              ///< XC energy for each microstate
+    std::vector<SharedMatrix> V_xc_alpha_sa_;  ///< Alpha XC potential for each SA microstate
+    std::vector<SharedMatrix> V_xc_beta_sa_;   ///< Beta XC potential for each microstate
+    std::vector<double> E_xc_sa_;              ///< XC energy for each microstate
 
     // ========================================================================
     // Debug Level
@@ -206,38 +192,8 @@ class REKS : public RHF {
     bool reorder_active_orbitals_by_continuity(const std::vector<int>& perm);
 
     // ========================================================================
-    // FON Optimization Control (Two-Phase SCF)
+    // FON Optimization Config (read from options, passed to active_space_)
     // ========================================================================
-    //
-    // Phase 1: Freeze FON for initial iterations to let orbitals converge.
-    //          DIIS works correctly with consistent C_L weights.
-    // Phase 2: Enable FON optimization with step limiting.
-    //
-    // This is the standard approach for multi-configurational SCF methods
-    // (CASSCF, RASSCF) and ensures proper DIIS convergence.
-
-    /// Number of SCF iterations to freeze FON at initial value (Phase 1)
-    /// At n_r = 1.0 (symmetric), all weights are non-negative, so no freeze is needed.
-    /// GAMESS optimizes FON from iteration 1, so we match that behavior.
-    int fon_freeze_iters_ = 0;
-
-    /// Maximum FON change per SCF iteration (Phase 2 damping)
-    /// Set to 2.0 to effectively disable (was 0.3)
-    /// This allows FON to quickly escape from saddle point n=1.0
-    double fon_max_delta_ = 2.0;
-
-    /// Previous FON values for delta limiting
-    double prev_n_r_ = 1.0;        ///< REKS(2,2): previous n_r (starts symmetric)
-    double prev_n_a_ = 1.0;        ///< REKS(4,4): previous n_a (starts symmetric)
-    double prev_n_b_ = 1.0;        ///< REKS(4,4): previous n_b (starts symmetric)
-
-    /// FON change from previous iteration (for dynamic stability detection)
-    /// Large value = orbitals unstable, use conservative single-TR
-    /// Small value = orbitals stable, can use multi-start
-    double prev_fon_change_ = 1.0; ///< Start with "unstable" assumption
-
-    /// Flag: reset DIIS when transitioning from Phase 1 to Phase 2
-    bool fon_phase_transition_ = false;
 
     /// Enable line search with golden ratio for REKS(4,4) FON optimization.
     /// Prevents oscillations when Newton-Raphson step increases energy.
@@ -260,26 +216,6 @@ class REKS : public RHF {
     /// Set to -1.0 to use HAM-DIAG initialization (default).
     double reks_initial_nb_ = -1.0;
 
-    /// FON history for oscillation detection (last 3 values)
-    double prev_prev_n_a_ = 1.0;   ///< n_a from 2 iterations ago
-    double prev_prev_n_b_ = 1.0;   ///< n_b from 2 iterations ago
-
-    /// Pre-swap FON history for oscillation detection (swap-invariant)
-    /// Orbital swap transforms n -> 2-n, confusing oscillation detection.
-    /// These track BEFORE swap to detect oscillations correctly.
-    double prev_pre_swap_n_a_ = 1.0;   ///< pre-swap n_a from previous iteration
-    double prev_pre_swap_n_b_ = 1.0;   ///< pre-swap n_b from previous iteration
-    double prev_prev_pre_swap_n_a_ = 1.0;  ///< pre-swap n_a from 2 iterations ago
-    double prev_prev_pre_swap_n_b_ = 1.0;  ///< pre-swap n_b from 2 iterations ago
-
-    /// Counter for consecutive oscillations
-    int fon_oscillation_count_ = 0;
-
-    /// Flag: FONs are frozen due to oscillation detection
-    bool fon_oscillation_frozen_ = false;
-
-    /// Flag: REKS(4,4) FONs have been initialized from Hamiltonian diagonalization
-    bool fon_initialized_44_ = false;
 
     // ========================================================================
     // Microstate Flip Diagnostics
@@ -288,13 +224,13 @@ class REKS : public RHF {
     // Track microstate energy ordering to detect "root flipping" - a known
     // convergence problem in MCSCF when two states are nearly degenerate.
     //
-    // At avoided crossings, E_micro_[0] and E_micro_[1] can swap ordering,
+    // At avoided crossings, E_sa_[0] and E_sa_[1] can swap ordering,
     // causing SCF to oscillate between different electronic configurations.
 
     /// Previous iteration microstate energies (for flip detection)
-    std::vector<double> prev_E_micro_;
+    std::vector<double> prev_E_sa_;
 
-    /// Sign of (E_micro_[0] - E_micro_[1]) from previous iteration
+    /// Sign of (E_sa_[0] - E_sa_[1]) from previous iteration
     /// Positive = E_1 > E_2, Negative = E_1 < E_2
     double prev_E_gap_sign_ = 0.0;
 
@@ -328,54 +264,19 @@ class REKS : public RHF {
     std::vector<double> dD_history_;
 
     /// Print detailed microstate diagnostics each iteration
-    void print_microstate_diagnostics();
+    void print_sa_diagnostics();
 
     // ========================================================================
-    // Trust-Region FON Optimization (REKS(4,4))
-    // ========================================================================
-    //
-    // Trust-Region Augmented Hessian (TRAH) method for robust FON optimization.
-    // Handles indefinite Hessian at saddle points and near boundaries.
-    //
-    // Reference: J. Chem. Phys. 156, 204104 (2022)
-
-    /// Flag: use Trust-Region method instead of Newton-Raphson for REKS(4,4)
-    bool use_trust_region_44_ = false;
-
-    /// Current trust region radius (persistent across SCF iterations)
-    double trust_radius_44_ = reks::constants::TR_DELTA_INIT;
-
-    // ========================================================================
-    // Multi-Start FON Optimization
+    // FON Solver Configuration (read from options, passed to active_space_)
     // ========================================================================
 
-    /// Flag: enable multi-start FON optimization
-    bool reks_multi_start_ = false;
-
-    /// Branch selection criterion: "ENERGY", "DIABATIC", or "AUTO"
+    int fon_solver_level_ = 2;           ///< 0=Orig, 1=NR, 2=TR, 3=TR+MS, 4=Adaptive
+    bool use_trust_region_44_ = false;   ///< Derived: solver_level >= 2
+    bool reks_multi_start_ = false;      ///< Multi-start optimization
+    bool reks_enforce_symmetry_ = false; ///< Enforce n_a = n_b
     std::string reks_branch_criterion_ = "AUTO";
-
-    /// Energy tolerance for AUTO branch selection (Ha)
     double reks_energy_tolerance_ = 0.01;
-
-    /// Report all solutions (debug)
     bool reks_report_all_solutions_ = false;
-
-    /// FON solver level: 1=Fast(NR), 2=Balanced(TR), 3=Robust(TR+MS), 4=Adaptive
-    int fon_solver_level_ = 2;
-
-    // ========================================================================
-    // Adaptive FON Solver (FON_SOLVER=4)
-    // ========================================================================
-
-    /// Previous Hessian determinant for trend detection
-    double det_H_prev_ = 1.0;
-
-    /// Flag: FON values should be symmetric (n_a = n_b) based on molecular symmetry
-    bool is_symmetric_fon_ = true;
-
-    /// Flag: enforce FON symmetry from user option
-    bool reks_enforce_symmetry_ = false;
 
     // ========================================================================
     // Orbital Continuity Tracking (MOM-style)
@@ -400,179 +301,29 @@ class REKS : public RHF {
     /// Build base density matrices D00, D10, D01, D11
     void build_base_densities();
 
-    /// Map base densities to microstate alpha/beta densities
-    void build_microstate_densities();
-
-    /// Build UHF-like Fock matrices for each microstate
-    void build_microstate_focks();
+    /// Build UHF-like Fock matrices for each SA microstate
+    void build_sa_focks();
 
     /// Compute microstate energies E_L
-    void compute_microstate_energies();
+    void compute_sa_energies();
 
     /// Newton-Raphson FON optimization (dispatcher)
     void rex_solver();
 
-    /// REKS(2,2) FON optimization: single variable n_r
-    void rex_solver_22();
-
-    /// REKS(4,4) FON optimization: two variables (n_a, n_b)
-    void rex_solver_44();
-
-    /// REKS(4,4) FON_SOLVER=0: HAM-DIAG + NR at every SCF iteration
-    /// Original Filatov algorithm: HAM-DIAG starting point + NR refinement
-    void rex_solver_44_original();
-
-    /// Trust-Region FON optimization for REKS(4,4)
-    /// Handles indefinite Hessian robustly via secular equation
-    void trust_region_fon_optimizer_44();
-
-    /// Adaptive Trust-Region + Multi-Start for REKS(4,4) (FON_SOLVER=3)
-    /// Uses Trust-Region by default, triggers Multi-Start only when needed
-    /// (indefinite Hessian, first iteration, or large FON change)
-    void trust_region_fon_optimizer_44_adaptive();
-
-    /// Adaptive FON solver for REKS(4,4) (FON_SOLVER=4)
-    /// Continuation-first approach with early transition detection.
-    /// Auto-probes for diradical solutions when Hessian indicates transition.
-    void adaptive_fon_solver_44();
-
-    /// Detect current FON optimization phase based on Hessian analysis
-    /// @param grad Gradient vector [dE/dn_a, dE/dn_b]
-    /// @param hess Hessian matrix (2x2 as flat vector [H_aa, H_ab, H_ba, H_bb])
-    /// @return Current phase: STABLE, PRE_TRANSITION, or TRANSITION
-    FONPhase detect_fon_phase(const std::vector<double>& grad, const std::vector<double>& hess);
-
-    /// Multi-start FON optimization for REKS(4,4)
-    /// Tries multiple starting points and selects best based on criterion
-    void rex_solver_44_multi_start();
-
-    /// Optimize FON from a single starting point using Trust-Region
-    /// @param start Starting point (n_a, n_b)
-    /// @param start_id ID of this starting point (for tracking)
-    /// @return Converged FON solution
-    reks::FONSolution optimize_from_start_44(const reks::FONStartPoint& start, int start_id);
-
-    /// Select best solution from list based on criterion
-    reks::FONSolution select_solution(
-        const std::vector<reks::FONSolution>& solutions,
-        double prev_na, double prev_nb,
-        const std::string& criterion,
-        double energy_tol);
-
-    /// Solve Trust-Region subproblem: min g.p + 0.5*p.H.p s.t. ||p|| <= Delta
-    /// @param g Gradient vector [g_a, g_b]
-    /// @param H Hessian matrix (2x2)
-    /// @param Delta Trust region radius
-    /// @return Step vector [dn_a, dn_b]
-    std::vector<double> solve_trust_region_subproblem_2d(
-        const std::vector<double>& g, const std::vector<std::vector<double>>& H, double Delta);
-
-    /// Solve secular equation for boundary-constrained step
-    /// When Newton step is outside trust region or Hessian is indefinite
-    /// @param g1, g2 Gradient in eigenspace
-    /// @param lam1, lam2 Hessian eigenvalues
-    /// @param v1, v2 Hessian eigenvectors (2-element each)
-    /// @param Delta Trust region radius
-    /// @return Step vector in original space [dn_a, dn_b]
-    std::vector<double> solve_boundary_constrained_2d(
-        double g1, double g2, double lam1, double lam2,
-        const std::vector<double>& v1, const std::vector<double>& v2, double Delta);
-
-    /// Initialize FON from 4x4 CI Hamiltonian diagonalization (REKS(4,4) only)
-    /// Wrapper: calls fon_hamiltonian_diag_44() and applies side effects.
-    void initialize_fon_from_hamiltonian_44();
-
-    /// Pure 4x4 CI Hamiltonian diagonalization for FON estimate
-    /// Returns (n_a, n_b) with no side effects on member state.
-    /// Used by FON_SOLVER=0 (every iteration) and FON_SOLVER=1 (initialization).
-    std::pair<double, double> fon_hamiltonian_diag_44();
-
-    // ============================================================================
-    // FON Solver Helper Functions (shared between rex_solver_22 and rex_solver_44)
-    // ============================================================================
-
-    /// Compute 1D Newton step with max step limiting
-    /// @param grad Gradient dE/dn
-    /// @param hess Hessian d^2E/dn^2
-    /// @param max_step Maximum allowed step size
-    /// @return Newton step clamped to [-max_step, max_step]
-    double compute_newton_step_1d(double grad, double hess, double max_step);
-
-    /// Simple 2D Newton-Raphson optimization from a single starting point
-    /// Used by multi-start FON solver for REKS(4,4)
-    /// Stateless: no oscillation detection, no complex line search
-    /// @param start_na Starting value for n_a
-    /// @param start_nb Starting value for n_b
-    /// @return Tuple (optimized_na, optimized_nb, E_PPS)
-    std::tuple<double, double, double> optimize_fon_44_newton(double start_na, double start_nb);
-
-    /// Apply FON limiting based on change from previous SCF iteration
-    /// @param fon Current FON values (modified in place)
-    /// @param prev_fon Previous iteration FON values
-    /// @param max_delta Maximum allowed change per SCF iteration
-    void apply_fon_limiting(std::vector<double>& fon,
-                            const std::vector<double>& prev_fon,
-                            double max_delta);
-
-    /// Clamp FON values to physically valid range [0, 2]
-    /// @param fon FON values (modified in place)
-    void clamp_fon_boundaries(std::vector<double>& fon);
-
-    /// Check FON convergence with boundary awareness
-    /// At boundaries (n=0 or n=2), only check gradient sign, not magnitude
-    /// @param fon Current FON values
-    /// @param grad Gradient values
-    /// @param tol Convergence tolerance for gradient
-    /// @return true if converged
-    bool check_fon_convergence(const std::vector<double>& fon,
-                               const std::vector<double>& grad,
-                               double tol);
-
     /// Compute weighting factors C_L (delegates to active_space_)
     void compute_weighting_factors();
-
-    /// Add microstate L contribution to coupling Fock matrix (dispatcher)
-    void fock_micro_to_macro(int L, double Cl, double** Fa, double** Fb);
-
-    /// REKS(2,2) version of coupling Fock assembly
-    void fock_micro_to_macro_22(int L, double Cl, double** Fa, double** Fb);
-
-    /// REKS(4,4) version of coupling Fock assembly
-    void fock_micro_to_macro_44(int L, double Cl, double** Fa, double** Fb);
 
     /// Compute SI-only microstates (L=n_sa..n_total-1) after SCF convergence.
     /// Lazy: only runs once per SCF, uses si_microstates_ready_ flag.
     /// Computes JK, XC, Fock, energies, and AO->MO transforms for SI microstates.
     void ensure_si_microstates() const;
 
-    /// Compute inter-pair Lagrangians W_ac and W_bd for 9SI-REKS(4,4)
-    /// These require OSS3/OSS4 microstate weights, not 3SA weights
-    void compute_inter_pair_lagrangians() const;
-
-    /**
-     * @brief Optimize inter-pair FONs and recompute W_ac/W_bd for 9SI
-     *
-     * This should be called POST-SCF, after 3SA-REKS converges.
-     * It performs:
-     *   1. Optimize OSS3 FON (m_b) to minimize E_OSS3
-     *   2. Optimize OSS4 FON (m_a) to minimize E_OSS4
-     *   3. Recompute W_ac and W_bd with optimized FONs
-     *
-     * After calling this method, get_W_ac() and get_W_bd() will
-     * return the correct values for 9SI Hamiltonian construction.
-     *
-     * This method is const because it only modifies mutable internal state
-     * (Wac_lagr_, Wbd_lagr_, inter_pair_fons_optimized_) and the OSS3/OSS4
-     * FONs in the active space, which are not part of the SCF solution.
-     */
-    void optimize_inter_pair_fons() const;
-
     /// Debug output: header
     void print_reks_header() const;
     /// Debug output: iteration info
     void print_reks_iteration(int iter, double E_tot, double dE, double dD) const;
     /// Debug output: microstate energies
-    void print_microstate_energies() const;
+    void print_sa_energies() const;
     /// Debug output: FON info
     void print_fon_info() const;
     /// Print SI-SA state energies (called after SCF convergence)
@@ -669,12 +420,12 @@ class REKS : public RHF {
 
     /// Get microstate energy for index L
     [[nodiscard]] double get_microstate_energy(int L) const {
-        return E_micro_[L];
+        return E_sa_[L];
     }
 
     /// Get weighting factor for microstate L
     [[nodiscard]] double get_C_L(int L) const {
-        return C_L_[L];
+        return C_sa_[L];
     }
 
     // ========================================================================
@@ -736,39 +487,41 @@ class REKS : public RHF {
     /// Get W_ad Lagrange multiplier (off-diagonal SI coupling for a,d pair)
     /// For REKS(2,2) this is Wrs
     [[nodiscard]] double get_Wrs() const {
-        return Wrs_lagr_;
+        return active_space_->get_lagrangians().W_ad;
     }
 
     /// Get W_ad Lagrange multiplier (same as Wrs, alternative name for REKS(4,4))
     [[nodiscard]] double get_W_ad() const {
-        return Wrs_lagr_;
+        return active_space_->get_lagrangians().W_ad;
     }
 
     /// Get W_bc Lagrange multiplier (off-diagonal SI coupling for b,c pair)
     /// Only valid for REKS(4,4)
     [[nodiscard]] double get_Wbc() const {
-        return Wbc_lagr_;
+        return active_space_->get_lagrangians().W_bc;
     }
 
     /// Get W_bc Lagrange multiplier (alternative name)
     [[nodiscard]] double get_W_bc() const {
-        return Wbc_lagr_;
+        return active_space_->get_lagrangians().W_bc;
     }
 
     /// Get W_ac Lagrange multiplier (inter-pair SI coupling for a,c)
     /// Only valid for REKS(4,4) 9SI
     /// Triggers OSS3/OSS4 FON optimization if not done yet
     [[nodiscard]] double get_W_ac() const {
-        optimize_inter_pair_fons();
-        return Wac_lagr_;
+        ensure_si_microstates();
+        active_space_->optimize_inter_pair_fons(E_sa_, reks_debug_);
+        return active_space_->get_lagrangians().W_ac;
     }
 
     /// Get W_bd Lagrange multiplier (inter-pair SI coupling for b,d)
     /// Only valid for REKS(4,4) 9SI
-    /// Triggers OSS3/OSS4 FON optimization if not done yet
+    /// Triggers ensure_si_microstates + OSS3/OSS4 FON optimization if not done yet
     [[nodiscard]] double get_W_bd() const {
-        optimize_inter_pair_fons();
-        return Wbd_lagr_;
+        ensure_si_microstates();
+        active_space_->optimize_inter_pair_fons(E_sa_, reks_debug_);
+        return active_space_->get_lagrangians().W_bd;
     }
 
     // ========================================================================
@@ -782,12 +535,14 @@ class REKS : public RHF {
     /// @param n_si_states Number of SI states (up to 9 for REKS(4,4), up to 3 for REKS(2,2))
     /// @return State energy in Hartree
     [[nodiscard]] double get_SI_energy(int state, int n_si_states = 2) const {
+        ensure_si_microstates();
+        auto& lagr = active_space_->get_lagrangians();
         if (active_space_->n_pairs() >= 2) {
             // REKS(4,4): full 9x9 SI with Delta integrals
-            optimize_inter_pair_fons();
+            active_space_->optimize_inter_pair_fons(E_sa_, reks_debug_);
             auto si = active_space_->compute_SI_energies_44(
-                E_micro_, F_alpha_MO_, F_beta_MO_,
-                Wrs_lagr_, Wbc_lagr_, Wac_lagr_, Wbd_lagr_,
+                E_sa_, F_MO_alpha_sa_, F_MO_beta_sa_,
+                lagr.W_ad, lagr.W_bc, lagr.W_ac, lagr.W_bd,
                 active_mo_indices_, n_si_states);
             if (state >= 0 && state < static_cast<int>(si.energies.size())) {
                 return si.energies[state];
@@ -795,7 +550,7 @@ class REKS : public RHF {
             return 0.0;
         }
         // REKS(2,2): original 2x2/3x3 method
-        auto si = active_space_->compute_SI_energies(E_micro_, Wrs_lagr_, n_si_states);
+        auto si = active_space_->compute_SI_energies(E_sa_, lagr.W_ad, n_si_states);
         if (state >= 0 && state < static_cast<int>(si.energies.size())) {
             return si.energies[state];
         }
@@ -805,27 +560,27 @@ class REKS : public RHF {
     /// Get PPS diagonal energy
     [[nodiscard]] double get_E_PPS() const {
         if (active_space_->n_pairs() >= 2) {
-            return active_space_->compute_energy_PPS(E_micro_);
+            return active_space_->compute_energy_PPS(E_sa_);
         }
-        auto si = active_space_->compute_SI_energies(E_micro_, Wrs_lagr_, 2);
+        auto si = active_space_->compute_SI_energies(E_sa_, active_space_->get_lagrangians().W_ad, 2);
         return si.E_PPS;
     }
 
     /// Get OSS diagonal energy (OSS1 for REKS(4,4))
     [[nodiscard]] double get_E_OSS() const {
         if (active_space_->n_pairs() >= 2) {
-            return active_space_->compute_energy_OSS1(E_micro_);
+            return active_space_->compute_energy_OSS1(E_sa_);
         }
-        auto si = active_space_->compute_SI_energies(E_micro_, Wrs_lagr_, 2);
+        auto si = active_space_->compute_SI_energies(E_sa_, active_space_->get_lagrangians().W_ad, 2);
         return si.E_OSS;
     }
 
     /// Get DES diagonal energy (OSS2 for REKS(4,4))
     [[nodiscard]] double get_E_DES() const {
         if (active_space_->n_pairs() >= 2) {
-            return active_space_->compute_energy_OSS2(E_micro_);
+            return active_space_->compute_energy_OSS2(E_sa_);
         }
-        auto si = active_space_->compute_SI_energies(E_micro_, Wrs_lagr_, 3);
+        auto si = active_space_->compute_SI_energies(E_sa_, active_space_->get_lagrangians().W_ad, 3);
         return si.E_DES;
     }
 
@@ -834,7 +589,7 @@ class REKS : public RHF {
     /// Get E_OSS1 diagonal energy (REKS(4,4) only)
     [[nodiscard]] double get_E_OSS1() const {
         if (active_space_->n_pairs() >= 2) {
-            return active_space_->compute_energy_OSS1(E_micro_);
+            return active_space_->compute_energy_OSS1(E_sa_);
         }
         return 0.0;
     }
@@ -842,15 +597,15 @@ class REKS : public RHF {
     /// Get E_OSS2 diagonal energy (REKS(4,4) only)
     [[nodiscard]] double get_E_OSS2() const {
         if (active_space_->n_pairs() >= 2) {
-            return active_space_->compute_energy_OSS2(E_micro_);
+            return active_space_->compute_energy_OSS2(E_sa_);
         }
         return 0.0;
     }
 
     /// Get triplet energy (from microstate 3 for REKS(2,2))
     [[nodiscard]] double get_E_triplet() const {
-        if (E_micro_.size() > 3) {
-            return E_micro_[3];
+        if (E_sa_.size() > 3) {
+            return E_sa_[3];
         }
         return 0.0;
     }
@@ -864,7 +619,7 @@ class REKS : public RHF {
             ensure_si_microstates();
             auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
             if (space44) {
-                return space44->compute_energy_DOSS(E_micro_);
+                return space44->compute_energy_DOSS(E_sa_);
             }
         }
         return 0.0;
@@ -877,7 +632,7 @@ class REKS : public RHF {
             ensure_si_microstates();
             auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
             if (space44) {
-                return space44->compute_energy_DSPS(E_micro_);
+                return space44->compute_energy_DSPS(E_sa_);
             }
         }
         return 0.0;
@@ -888,7 +643,7 @@ class REKS : public RHF {
     [[nodiscard]] double get_E_OSS3() const {
         if (active_space_->n_pairs() >= 2) {
             ensure_si_microstates();
-            return active_space_->compute_energy_OSS3(E_micro_);
+            return active_space_->compute_energy_OSS3(E_sa_);
         }
         return 0.0;
     }
@@ -898,7 +653,7 @@ class REKS : public RHF {
     [[nodiscard]] double get_E_OSS4() const {
         if (active_space_->n_pairs() >= 2) {
             ensure_si_microstates();
-            return active_space_->compute_energy_OSS4(E_micro_);
+            return active_space_->compute_energy_OSS4(E_sa_);
         }
         return 0.0;
     }
@@ -910,7 +665,7 @@ class REKS : public RHF {
             ensure_si_microstates();
             auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
             if (space44) {
-                return space44->compute_energy_DES1(E_micro_);
+                return space44->compute_energy_DES1(E_sa_);
             }
         }
         return 0.0;
@@ -923,7 +678,7 @@ class REKS : public RHF {
             ensure_si_microstates();
             auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
             if (space44) {
-                return space44->compute_energy_DES2(E_micro_);
+                return space44->compute_energy_DES2(E_sa_);
             }
         }
         return 0.0;

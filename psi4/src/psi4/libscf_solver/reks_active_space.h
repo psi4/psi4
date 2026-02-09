@@ -49,12 +49,17 @@
 #include <vector>
 #include <array>
 #include <set>
+#include <tuple>
+#include <utility>
 
 namespace psi {
 
 // Forward declaration for Psi4 Matrix type (used in compute_SI_energies_44)
 class Matrix;
 using SharedMatrix = std::shared_ptr<Matrix>;
+
+// Forward declaration for REKS SCF class (friend access during Phase 1 migration)
+namespace scf { class REKS; }
 
 namespace reks {
 
@@ -368,6 +373,86 @@ public:
     virtual void post_fon_optimization(const std::vector<double>& E_micro) {}
 
     // ========================================================================
+    // FON Solver (polymorphic dispatch - replaces rex_solver() if-chain)
+    // ========================================================================
+
+    /**
+     * @brief Optimize FON variables given microstate energies
+     *
+     * This is the main entry point for FON optimization, called from form_G().
+     * Replaces the old rex_solver() with its if-dispatch by n_pairs.
+     *
+     * REKS22Space: 1D Newton-Raphson
+     * REKS44Space: dispatch by solver_level (NR/TR/MS/Adaptive/Original)
+     *
+     * @param E_micro Vector of SA microstate energies
+     * @param ctx Per-iteration context (SCF iteration, debug level)
+     */
+    virtual void solve_fon(const std::vector<double>& E_micro,
+                           const FONSolverContext& ctx) = 0;
+
+    /**
+     * @brief Configure FON solver options (called once from reks_common_init)
+     *
+     * Default implementation stores nothing (REKS22Space has no config).
+     * REKS44Space overrides to store solver_level, multi_start, etc.
+     *
+     * @param config Configuration read from Psi4 Options
+     */
+    virtual void configure_fon_solver(const FONSolverConfig& /*config*/) {}
+
+    // ========================================================================
+    // Fock Coupling: SA -> Macro Fock Matrix
+    // ========================================================================
+
+    /**
+     * @brief Lagrange multipliers for off-diagonal coupling in SI Hamiltonian.
+     *
+     * Accumulated during fock_sa_to_macro() calls.
+     * - W_ad: (a,d) or (r,s) coupling (primary for both 2,2 and 4,4)
+     * - W_bc: (b,c) coupling (REKS(4,4) only)
+     * - W_ac, W_bd: inter-pair couplings (REKS(4,4) 9SI only)
+     */
+    struct Lagrangians {
+        double W_ad = 0.0;
+        double W_bc = 0.0;
+        double W_ac = 0.0;
+        double W_bd = 0.0;
+    };
+
+    /**
+     * @brief Add SA-microstate L contribution to coupling Fock matrix.
+     *
+     * Internally accumulates Lagrange multipliers.
+     *
+     * @param L Microstate index
+     * @param Cl_scaled Scaled weight: FACT_L * C_L
+     * @param Fa_MO Alpha Fock matrix in MO basis (pointer to 2D array)
+     * @param Fb_MO Beta Fock matrix in MO basis
+     * @param F_reks Output coupling Fock matrix (upper triangle, accumulated)
+     * @param active_mo Active orbital MO indices
+     * @param Ncore Number of core orbitals
+     * @param N Total MO dimension (nsopi[0])
+     */
+    virtual void fock_sa_to_macro(
+        int L, double Cl_scaled,
+        double** Fa_MO, double** Fb_MO,
+        double** F_reks,
+        const std::vector<int>& active_mo,
+        int Ncore, int N) = 0;
+
+    /// Reset accumulated Lagrangians before a new Fock coupling loop.
+    virtual void reset_lagrangians() { lagr_ = Lagrangians{}; }
+
+    /// Get accumulated Lagrange multipliers.
+    [[nodiscard]] const Lagrangians& get_lagrangians() const { return lagr_; }
+
+    /// Optimize inter-pair FONs and recompute W_ac/W_bd (post-SCF, 9SI).
+    /// Default: no-op (REKS(2,2) has no inter-pair coupling).
+    virtual void optimize_inter_pair_fons(const std::vector<double>& /*E_micro*/,
+                                           int /*debug_level*/ = 0) {}
+
+    // ========================================================================
     // Fock Coupling Weights
     // ========================================================================
 
@@ -626,6 +711,10 @@ public:
     /// Create REKS(4,4) active space (future implementation)
     static std::unique_ptr<REKSActiveSpace> create_4_4(double w_pps = 1.0/3.0);
 
+protected:
+    /// Accumulated Lagrange multipliers (set by fock_sa_to_macro, read by SI code)
+    Lagrangians lagr_;
+
 private:
     /// Cached SA JK index map: pattern -> JK batch index (-1 if not in SA batch)
     mutable std::vector<int> sa_jk_map_;
@@ -751,6 +840,18 @@ public:
 
     // post_fon_optimization() uses default (no-op) for REKS(2,2)
 
+    void solve_fon(const std::vector<double>& E_micro,
+                   const FONSolverContext& ctx) override;
+
+    void configure_fon_solver(const FONSolverConfig& config) override;
+
+    void fock_sa_to_macro(
+        int L, double Cl_scaled,
+        double** Fa_MO, double** Fb_MO,
+        double** F_reks,
+        const std::vector<int>& active_mo,
+        int Ncore, int N) override;
+
     [[nodiscard]] double get_effective_fon(int orbital_idx) const override;
 
     [[nodiscard]] SIResult compute_SI_energies(
@@ -780,6 +881,13 @@ private:
     double w_oss_;                       ///< SA weight for OSS
     std::array<Microstate, 4> microstates_;  ///< 4 unique microstates
 
+    // --- FON solver config (set via configure_fon_solver) ---
+    int freeze_iters_ = 0;               ///< Phase 1 frozen iterations
+    double max_delta_ = 2.0;             ///< Max FON change per SCF iteration
+
+    // --- FON solver state ---
+    double prev_n_r_ = 1.0;             ///< Previous FON for step limiting
+
     /// Initialize microstate occupation patterns
     void init_microstates();
 };
@@ -798,6 +906,10 @@ private:
  * Based on: Filatov et al. J. Chem. Phys. 147, 064104 (2017)
  */
 class REKS44Space final : public REKSActiveSpace {
+    // Temporary: forwarding bridges in REKS need access during Phase 1 migration.
+    // Remove when old REKS FON methods are deleted (Task 8).
+    friend class psi::scf::REKS;
+
 public:
     explicit REKS44Space(double w_pps = 1.0/3.0);
 
@@ -923,6 +1035,26 @@ public:
     /// Post-optimization: optimizes OSS1/OSS2 auxiliary FONs
     void post_fon_optimization(const std::vector<double>& E_micro) override;
 
+    void solve_fon(const std::vector<double>& E_micro,
+                   const FONSolverContext& ctx) override;
+
+    void configure_fon_solver(const FONSolverConfig& config) override;
+
+    void fock_sa_to_macro(
+        int L, double Cl_scaled,
+        double** Fa_MO, double** Fb_MO,
+        double** F_reks,
+        const std::vector<int>& active_mo,
+        int Ncore, int N) override;
+
+    void reset_lagrangians() override {
+        REKSActiveSpace::reset_lagrangians();
+        inter_pair_fons_optimized_ = false;
+    }
+
+    void optimize_inter_pair_fons(const std::vector<double>& E_micro,
+                                   int debug_level = 0) override;
+
     [[nodiscard]] double get_effective_fon(int orbital_idx) const override;
 
     [[nodiscard]] SIResult compute_SI_energies(
@@ -964,28 +1096,28 @@ public:
 
     /**
      * @brief Compute DOSS configuration energy
-     * E_DOSS = sum_L FACT_L * C_DOSS_L * E_micro_L
+     * E_DOSS = sum_L FACT_L * C_DOSS_L * E_sa_L
      * No FON optimization (all fixed at 1)
      */
     [[nodiscard]] double compute_energy_DOSS(const std::vector<double>& E_micro) const;
 
     /**
      * @brief Compute DSPS configuration energy
-     * E_DSPS = sum_L FACT_L * C_DSPS_L * E_micro_L
+     * E_DSPS = sum_L FACT_L * C_DSPS_L * E_sa_L
      * No FON optimization (all fixed at 1)
      */
     [[nodiscard]] double compute_energy_DSPS(const std::vector<double>& E_micro) const;
 
     /**
      * @brief Compute OSS3 configuration energy (INTER-PAIR pairing)
-     * E_OSS3 = sum_L FACT_L * C_OSS3_L * E_micro_L
+     * E_OSS3 = sum_L FACT_L * C_OSS3_L * E_sa_L
      * (a,c) OSS pair (fixed), (b,d) GVB pair (optimized)
      */
     [[nodiscard]] double compute_energy_OSS3(const std::vector<double>& E_micro) const override;
 
     /**
      * @brief Compute OSS4 configuration energy (INTER-PAIR pairing)
-     * E_OSS4 = sum_L FACT_L * C_OSS4_L * E_micro_L
+     * E_OSS4 = sum_L FACT_L * C_OSS4_L * E_sa_L
      * (b,d) OSS pair (fixed), (a,c) GVB pair (optimized)
      */
     [[nodiscard]] double compute_energy_OSS4(const std::vector<double>& E_micro) const override;
@@ -1040,7 +1172,7 @@ public:
 
     /**
      * @brief Compute DES1 (Doubly Excited Singlet type 1) configuration energy
-     * E_DES1 = sum_L FACT_L * C_DES1_L * E_micro_L
+     * E_DES1 = sum_L FACT_L * C_DES1_L * E_sa_L
      * Standard (a,d)/(b,c) pairing, doubly excited: n_a=n_b=0, n_c=n_d=2
      * From Filatov 2017 Appendix A, Eq. A7
      */
@@ -1048,7 +1180,7 @@ public:
 
     /**
      * @brief Compute DES2 (Doubly Excited Singlet type 2) configuration energy
-     * E_DES2 = sum_L FACT_L * C_DES2_L * E_micro_L
+     * E_DES2 = sum_L FACT_L * C_DES2_L * E_sa_L
      * Inter-pair (a,c)/(b,d) pairing, doubly excited: n_a=n_d=0, n_b=n_c=2
      * From Filatov 2017 Appendix A, Eq. A8
      */
@@ -1092,6 +1224,119 @@ private:
     double oss4_fon_c_{0.0};  ///< m_c for OSS4 (= 2 - m_a)
 
     void init_microstates();
+
+    // ========================================================================
+    // FON Solver Configuration (set via configure_fon_solver)
+    // ========================================================================
+
+    int solver_level_ = 2;              ///< 0=Original, 1=NR, 2=TR, 3=TR+MS, 4=Adaptive
+    bool use_trust_region_ = false;     ///< Derived: solver_level >= 2
+    bool multi_start_ = false;          ///< Enable multi-start optimization
+    bool line_search_ = true;           ///< Enable golden-ratio line search
+    double shake_threshold_ = 1e-6;     ///< Reset FON if within this of 1.0
+    double coupling_threshold_ = 0.0;   ///< Fix FON at boundary if coupling below this
+    double initial_na_ = -1.0;          ///< Initial n_a (-1.0 = use HAM-DIAG)
+    double initial_nb_ = -1.0;          ///< Initial n_b (-1.0 = use HAM-DIAG)
+    std::string branch_criterion_ = "AUTO";  ///< "ENERGY", "DIABATIC", or "AUTO"
+    double energy_tolerance_ = 0.01;    ///< Energy tolerance for AUTO branch (Ha)
+    bool report_all_solutions_ = false; ///< Report all multi-start solutions (debug)
+    bool enforce_symmetry_ = false;     ///< Enforce n_a = n_b symmetry
+    int freeze_iters_ = 0;              ///< Freeze FON for this many initial SCF iterations
+    double max_delta_ = 2.0;            ///< Max FON change per SCF iteration
+
+    // ========================================================================
+    // Post-SCF State
+    // ========================================================================
+
+    bool inter_pair_fons_optimized_ = false;  ///< Flag: OSS3/OSS4 FON optimization done
+
+    // ========================================================================
+    // FON Solver State (persistent across SCF iterations)
+    // ========================================================================
+
+    double prev_n_a_ = 1.0;             ///< Previous n_a
+    double prev_n_b_ = 1.0;             ///< Previous n_b
+    double prev_prev_n_a_ = 1.0;        ///< n_a from 2 iterations ago
+    double prev_prev_n_b_ = 1.0;        ///< n_b from 2 iterations ago
+
+    double prev_pre_swap_n_a_ = 1.0;    ///< Pre-swap n_a from previous iteration
+    double prev_pre_swap_n_b_ = 1.0;    ///< Pre-swap n_b from previous iteration
+    double prev_prev_pre_swap_n_a_ = 1.0;  ///< Pre-swap n_a from 2 iterations ago
+    double prev_prev_pre_swap_n_b_ = 1.0;  ///< Pre-swap n_b from 2 iterations ago
+
+    double prev_fon_change_ = 1.0;      ///< FON change from previous iteration
+    bool fon_phase_transition_ = false;  ///< Reset DIIS at phase transition
+    int fon_oscillation_count_ = 0;      ///< Consecutive oscillation counter
+    bool fon_oscillation_frozen_ = false;///< FONs frozen due to oscillation
+    bool fon_initialized_44_ = false;    ///< FONs initialized from HAM-DIAG
+    double trust_radius_44_ = reks::constants::TR_DELTA_INIT;  ///< Trust region radius
+    double det_H_prev_ = 1.0;           ///< Previous Hessian determinant
+    bool is_symmetric_fon_ = true;       ///< FON symmetry (n_a = n_b) detected
+
+    // ========================================================================
+    // FON Solver Leaf Functions (migrated from REKS)
+    // ========================================================================
+
+    /// 4x4 CI Hamiltonian diagonalization -> FON estimate (n_a, n_b)
+    std::pair<double, double> fon_hamiltonian_diag_44(
+        const std::vector<double>& E_micro, int debug_level) const;
+
+    /// Simple 2D Newton-Raphson optimization from a single starting point
+    /// Returns (optimized_na, optimized_nb, E_PPS)
+    std::tuple<double, double, double> optimize_fon_44_newton(
+        double start_na, double start_nb, const std::vector<double>& E_micro);
+
+    /// Solve boundary-constrained step via secular equation (pure math)
+    std::vector<double> solve_boundary_constrained_2d(
+        double g1, double g2, double lam1, double lam2,
+        const std::vector<double>& v1, const std::vector<double>& v2, double Delta) const;
+
+    /// Solve Trust-Region subproblem for 2D case
+    std::vector<double> solve_trust_region_subproblem_2d(
+        const std::vector<double>& g, const std::vector<std::vector<double>>& H, double Delta) const;
+
+    /// Detect FON optimization phase from Hessian analysis
+    FONPhase detect_fon_phase(const std::vector<double>& grad, const std::vector<double>& hess);
+
+    /// Select best solution from multi-start results
+    FONSolution select_solution(
+        const std::vector<FONSolution>& solutions,
+        double prev_na, double prev_nb,
+        const std::string& criterion, double energy_tol, int debug_level) const;
+
+    // ========================================================================
+    // FON Solver Strategy Functions (migrated from REKS)
+    // ========================================================================
+
+    /// Swap flags: set by strategy functions when FON swap (n -> 2-n) occurs.
+    /// The REKS bridge reads these to perform Ca_ column swaps.
+    bool needs_orbital_swap_a_ = false;
+    bool needs_orbital_swap_b_ = false;
+
+    /// Initialize FON from 4x4 CI Hamiltonian diagonalization
+    void initialize_fon_from_hamiltonian_44(const std::vector<double>& E_micro, int debug_level);
+
+    /// Optimize FON from single starting point using Trust-Region
+    FONSolution optimize_from_start_44(const FONStartPoint& start, int start_id,
+                                        const std::vector<double>& E_micro);
+
+    /// FON_SOLVER=0: HAM-DIAG + EMA damping (Filatov's original algorithm)
+    void rex_solver_44_original(const std::vector<double>& E_micro, const FONSolverContext& ctx);
+
+    /// FON_SOLVER=2: Trust-Region optimization
+    void trust_region_fon_optimizer_44(const std::vector<double>& E_micro, const FONSolverContext& ctx);
+
+    /// FON_SOLVER=3: Trust-Region + Adaptive Multi-Start
+    void trust_region_fon_optimizer_44_adaptive(const std::vector<double>& E_micro, const FONSolverContext& ctx);
+
+    /// FON_SOLVER=4: Adaptive solver with coupling-based direction
+    void adaptive_fon_solver_44(const std::vector<double>& E_micro, const FONSolverContext& ctx);
+
+    /// FON_SOLVER=1: Newton-Raphson with multi-start and oscillation detection
+    void rex_solver_44(const std::vector<double>& E_micro, const FONSolverContext& ctx);
+
+    /// Multi-start FON optimization (helper for FON_SOLVER=1)
+    void rex_solver_44_multi_start(const std::vector<double>& E_micro, const FONSolverContext& ctx);
 
     // ========================================================================
     // SA-REKS(4,4) Configuration Weight Computation
@@ -1196,19 +1441,19 @@ private:
 
     /**
      * @brief Compute PPS configuration energy
-     * E_PPS = sum_L FACT_L * C_PPS_L * E_micro_L
+     * E_PPS = sum_L FACT_L * C_PPS_L * E_sa_L
      */
     [[nodiscard]] double compute_energy_PPS(const std::vector<double>& E_micro) const override;
 
     /**
      * @brief Compute OSS1 configuration energy
-     * E_OSS1 = sum_L FACT_L * C_OSS1_L * E_micro_L
+     * E_OSS1 = sum_L FACT_L * C_OSS1_L * E_sa_L
      */
     [[nodiscard]] double compute_energy_OSS1(const std::vector<double>& E_micro) const override;
 
     /**
      * @brief Compute OSS2 configuration energy
-     * E_OSS2 = sum_L FACT_L * C_OSS2_L * E_micro_L
+     * E_OSS2 = sum_L FACT_L * C_OSS2_L * E_sa_L
      */
     [[nodiscard]] double compute_energy_OSS2(const std::vector<double>& E_micro) const override;
 
