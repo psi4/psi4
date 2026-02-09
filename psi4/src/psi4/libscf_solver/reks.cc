@@ -129,9 +129,9 @@ void REKS::form_V() {
 }
 
 void REKS::finalize() {
-    // Compute SI-only microstates BEFORE cleaning up UV potential.
-    // ensure_si_microstates() needs uv_potential_ for XC computation.
-    ensure_si_microstates();
+    // Compute SI microstates and build SI Hamiltonian BEFORE cleaning up UV potential.
+    // compute_si() needs uv_potential_ for XC computation.
+    compute_si();
 
     // Print SI energies after all microstates are available
     print_SI_energies();
@@ -285,7 +285,7 @@ void REKS::reks_common_init() {
     Ca_prev_active_.reset();
 
     // Reset post-SCF flags for new SCF run (e.g., geometry optimization)
-    si_microstates_ready_ = false;
+    si_computed_ = false;
     // Note: active_space_ may be null on first call (constructor), but exists on subsequent
     // calls (geometry optimization). reset_lagrangians() also resets inter_pair_fons_optimized_.
     if (active_space_) {
@@ -449,7 +449,7 @@ void REKS::reks_common_init() {
 
 void REKS::allocate_reks_matrices() {
     int nso = nsopi_[0];  // Assuming C1 symmetry
-    int n_micro = n_microstates();
+    int n_sa = n_sa_microstates();  // SA microstates only (SI uses local arrays in compute_si)
     int n_base = active_space_->n_base_densities();
     int n_active = active_space_->n_orbitals();
 
@@ -462,11 +462,11 @@ void REKS::allocate_reks_matrices() {
         base_densities_[p] = std::make_shared<Matrix>(name, nsopi_, nsopi_);
     }
 
-    // Allocate SA Fock matrices (dynamically sized)
-    F_alpha_sa_.resize(n_micro);
-    F_beta_sa_.resize(n_micro);
+    // Allocate SA Fock matrices (SA microstates only; SI uses local arrays)
+    F_alpha_sa_.resize(n_sa);
+    F_beta_sa_.resize(n_sa);
 
-    for (int L = 0; L < n_micro; ++L) {
+    for (int L = 0; L < n_sa; ++L) {
         std::string suffix = " L=" + std::to_string(L);
         F_alpha_sa_[L] = std::make_shared<Matrix>("F_alpha" + suffix, nsopi_, nsopi_);
         F_beta_sa_[L] = std::make_shared<Matrix>("F_beta" + suffix, nsopi_, nsopi_);
@@ -489,22 +489,21 @@ void REKS::allocate_reks_matrices() {
 
     // Pre-allocate work matrices for AO-to-MO transforms in form_F()
     Temp_work_ = std::make_shared<Matrix>("Temp_work", nso, nso);
-    F_MO_alpha_sa_.resize(n_micro);
-    F_MO_beta_sa_.resize(n_micro);
+    F_MO_alpha_sa_.resize(n_sa);
+    F_MO_beta_sa_.resize(n_sa);
 
-    for (int L = 0; L < n_micro; ++L) {
+    for (int L = 0; L < n_sa; ++L) {
         std::string suffix = " L=" + std::to_string(L);
         F_MO_alpha_sa_[L] = std::make_shared<Matrix>("F_alpha_MO" + suffix, nso, nso);
         F_MO_beta_sa_[L] = std::make_shared<Matrix>("F_beta_MO" + suffix, nso, nso);
     }
 
-    // Allocate XC work matrices (for DFT support)
-    // Using spin-polarized XC via UV potential: separate V_xc for alpha and beta
-    V_xc_alpha_sa_.resize(n_micro);
-    V_xc_beta_sa_.resize(n_micro);
-    E_xc_sa_.assign(n_micro, 0.0);
+    // Allocate XC work matrices (for DFT support, SA microstates only)
+    V_xc_alpha_sa_.resize(n_sa);
+    V_xc_beta_sa_.resize(n_sa);
+    E_xc_sa_.assign(n_sa, 0.0);
 
-    for (int L = 0; L < n_micro; ++L) {
+    for (int L = 0; L < n_sa; ++L) {
         std::string suffix = " L=" + std::to_string(L);
         V_xc_alpha_sa_[L] = std::make_shared<Matrix>("V_xc_alpha" + suffix, nsopi_, nsopi_);
         V_xc_beta_sa_[L] = std::make_shared<Matrix>("V_xc_beta" + suffix, nsopi_, nsopi_);
@@ -609,12 +608,12 @@ void REKS::compute_weighting_factors() {
 void REKS::build_sa_focks() {
     // Build UHF-like Fock matrices for SA microstates only (L=0..n_sa-1).
     // SI-only microstates (L=n_sa..n_total-1) have C_L=0 during SCF and are
-    // computed post-SCF by ensure_si_microstates().
+    // computed post-SCF by compute_si().
     //
     // JK batch includes ALL base density patterns (not just SA) because
     // the SI Hamiltonian's Delta integrals mix F_MO from both SA and SI
     // microstates, requiring consistent JK results. JK results are saved
-    // for reuse by ensure_si_microstates().
+    // for reuse by compute_si().
     //
     // Savings come from downstream processing (XC, Fock assembly, DGEMM,
     // fock_sa_to_macro): ~50% for REKS(4,4).
@@ -726,7 +725,7 @@ void REKS::build_sa_focks() {
     }
 
     // Save JK results for base density patterns [0..n_base-1].
-    // ensure_si_microstates() reuses these so SA and SI Fock matrices come
+    // compute_si() reuses these so SA and SI Fock matrices come
     // from the same JK computation (required for Delta integral consistency).
     J_saved_.resize(n_base);
     K_saved_.clear();
@@ -902,32 +901,28 @@ void REKS::build_sa_focks() {
 // Post-SCF: Compute SI-only microstates (L=n_sa..n_total-1)
 // ---------------------------------------------------------------------------
 
-void REKS::ensure_si_microstates() const {
-    // Lazy computation: only runs once per SCF
-    if (si_microstates_ready_) return;
+void REKS::compute_si() {
+    if (si_computed_) return;
 
     int n_sa = active_space_->n_sa_microstates();
     int n_total = active_space_->n_microstates();
+    int n_si = n_total - n_sa;
 
     // If all microstates are SA (e.g., REKS(2,2)), nothing to do
-    if (n_sa >= n_total) {
-        si_microstates_ready_ = true;
+    if (n_si <= 0) {
+        si_computed_ = true;
         return;
     }
-
-    // Cast away const for post-SCF computation (same pattern as optimize_inter_pair_fons)
-    auto* self = const_cast<REKS*>(this);
 
     outfile->Printf("\n  Computing SI-only microstates (L=%d-%d) post-SCF...\n", n_sa, n_total - 1);
 
     int nso = nsopi_[0];
     int nmo = Ca_->colspi()[0];
-
     int n_base = active_space_->n_base_densities();
 
     // Verify saved JK results exist from build_sa_focks()
     if ((int)J_saved_.size() < n_base) {
-        throw PSIEXCEPTION("ensure_si_microstates: J_saved_ not populated. "
+        throw PSIEXCEPTION("compute_si: J_saved_ not populated. "
                            "build_sa_focks() must run before this.");
     }
 
@@ -935,126 +930,153 @@ void REKS::ensure_si_microstates() const {
     bool needs_xc = functional_->needs_xc();
     double alpha_hfx = functional_->x_alpha();
 
-    // Step 1: XC for SI microstates only (SA microstate XC is from SCF)
-    // (base densities are already current from the last SCF iteration)
+    // --- Allocate LOCAL SI arrays (released at end of function) ---
+    std::vector<SharedMatrix> F_alpha_si(n_si), F_beta_si(n_si);
+    std::vector<SharedMatrix> F_MO_alpha_si(n_si), F_MO_beta_si(n_si);
+    std::vector<SharedMatrix> V_xc_alpha_si(n_si), V_xc_beta_si(n_si);
+    std::vector<double> E_xc_si(n_si, 0.0);
+
+    for (int i = 0; i < n_si; ++i) {
+        std::string suffix = " SI=" + std::to_string(i);
+        F_alpha_si[i] = std::make_shared<Matrix>("F_alpha" + suffix, nsopi_, nsopi_);
+        F_beta_si[i] = std::make_shared<Matrix>("F_beta" + suffix, nsopi_, nsopi_);
+        F_MO_alpha_si[i] = std::make_shared<Matrix>("F_alpha_MO" + suffix, nso, nso);
+        F_MO_beta_si[i] = std::make_shared<Matrix>("F_beta_MO" + suffix, nso, nso);
+        V_xc_alpha_si[i] = std::make_shared<Matrix>("V_xc_alpha" + suffix, nsopi_, nsopi_);
+        V_xc_beta_si[i] = std::make_shared<Matrix>("V_xc_beta" + suffix, nsopi_, nsopi_);
+    }
+
+    // --- Step 1: XC for SI microstates ---
     if (needs_xc && uv_potential_) {
-        for (int L = n_sa; L < n_total; ++L) {
+        for (int i = 0; i < n_si; ++i) {
+            int L = n_sa + i;  // global microstate index
             int alpha_idx = active_space_->get_alpha_base_idx(L);
             int beta_idx = active_space_->get_beta_base_idx(L);
 
-            self->V_xc_alpha_sa_[L]->zero();
-            self->V_xc_beta_sa_[L]->zero();
+            V_xc_alpha_si[i]->zero();
+            V_xc_beta_si[i]->zero();
 
-            self->uv_potential_->set_D({self->base_densities_[alpha_idx], self->base_densities_[beta_idx]});
-            self->uv_potential_->compute_V({self->V_xc_alpha_sa_[L], self->V_xc_beta_sa_[L]});
-            self->E_xc_sa_[L] = self->uv_potential_->quadrature_values()["FUNCTIONAL"];
+            uv_potential_->set_D({base_densities_[alpha_idx], base_densities_[beta_idx]});
+            uv_potential_->compute_V({V_xc_alpha_si[i], V_xc_beta_si[i]});
+            E_xc_si[i] = uv_potential_->quadrature_values()["FUNCTIONAL"];
 
             if (reks_debug_ >= 2) {
                 outfile->Printf("    SI L=%d: tr(D_alpha)=%.6f, tr(D_beta)=%.6f, E_xc=%.10f\n",
-                               L, self->base_densities_[alpha_idx]->trace(),
-                               self->base_densities_[beta_idx]->trace(), self->E_xc_sa_[L]);
+                               L, base_densities_[alpha_idx]->trace(),
+                               base_densities_[beta_idx]->trace(), E_xc_si[i]);
             }
         }
     }
 
-    // Step 3: Build Fock matrices for SI microstates using SAVED JK results.
-    // Using the same J/K as build_sa_focks() guarantees numerical
-    // consistency between SA and SI Fock matrices. This is critical because
-    // compute_delta_integrals_3() mixes F_MO from both SA and SI microstates.
-    for (int L = n_sa; L < n_total; ++L) {
+    // --- Step 2: Build Fock matrices using SAVED JK results ---
+    for (int i = 0; i < n_si; ++i) {
+        int L = n_sa + i;
         int alpha_idx = active_space_->get_alpha_base_idx(L);
         int beta_idx = active_space_->get_beta_base_idx(L);
 
-        self->J_work_->copy(J_saved_[alpha_idx]);
-        self->J_work_->add(J_saved_[beta_idx]);
+        J_work_->copy(J_saved_[alpha_idx]);
+        J_work_->add(J_saved_[beta_idx]);
 
-        self->F_alpha_sa_[L]->copy(H_);
-        self->F_alpha_sa_[L]->add(self->J_work_);
-        self->F_beta_sa_[L]->copy(H_);
-        self->F_beta_sa_[L]->add(self->J_work_);
+        F_alpha_si[i]->copy(H_);
+        F_alpha_si[i]->add(J_work_);
+        F_beta_si[i]->copy(H_);
+        F_beta_si[i]->add(J_work_);
 
         if (needs_K && !K_saved_.empty()) {
-            if (!(functional_->is_x_lrc() && self->jk_->get_wcombine())) {
-                self->F_alpha_sa_[L]->axpy(-alpha_hfx, K_saved_[alpha_idx]);
-                self->F_beta_sa_[L]->axpy(-alpha_hfx, K_saved_[beta_idx]);
+            if (!(functional_->is_x_lrc() && jk_->get_wcombine())) {
+                F_alpha_si[i]->axpy(-alpha_hfx, K_saved_[alpha_idx]);
+                F_beta_si[i]->axpy(-alpha_hfx, K_saved_[beta_idx]);
             }
         }
 
         if (functional_->is_x_lrc() && !wK_saved_.empty()) {
             double beta_lrc = functional_->x_beta();
-            if (self->jk_->get_wcombine()) {
-                self->F_alpha_sa_[L]->axpy(-1.0, wK_saved_[alpha_idx]);
-                self->F_beta_sa_[L]->axpy(-1.0, wK_saved_[beta_idx]);
+            if (jk_->get_wcombine()) {
+                F_alpha_si[i]->axpy(-1.0, wK_saved_[alpha_idx]);
+                F_beta_si[i]->axpy(-1.0, wK_saved_[beta_idx]);
             } else {
-                self->F_alpha_sa_[L]->axpy(-beta_lrc, wK_saved_[alpha_idx]);
-                self->F_beta_sa_[L]->axpy(-beta_lrc, wK_saved_[beta_idx]);
+                F_alpha_si[i]->axpy(-beta_lrc, wK_saved_[alpha_idx]);
+                F_beta_si[i]->axpy(-beta_lrc, wK_saved_[beta_idx]);
             }
         }
 
         if (needs_xc && uv_potential_) {
-            self->F_alpha_sa_[L]->add(self->V_xc_alpha_sa_[L]);
-            self->F_beta_sa_[L]->add(self->V_xc_beta_sa_[L]);
+            F_alpha_si[i]->add(V_xc_alpha_si[i]);
+            F_beta_si[i]->add(V_xc_beta_si[i]);
         }
     }
 
-    // Step 4: Compute E_micro for SI microstates only.
-    // SA microstate energies (E_sa_[0..n_sa-1]) are kept from the SCF.
+    // --- Step 3: Compute SI microstate energies -> E_sa_[n_sa..n_total-1] ---
     double E_nuc = nuclearrep_;
-    for (int L = n_sa; L < n_total; ++L) {
+    for (int i = 0; i < n_si; ++i) {
+        int L = n_sa + i;
         int alpha_idx = active_space_->get_alpha_base_idx(L);
         int beta_idx = active_space_->get_beta_base_idx(L);
-        SharedMatrix Da = self->base_densities_[alpha_idx];
-        SharedMatrix Db = self->base_densities_[beta_idx];
-        SharedMatrix Fa = self->F_alpha_sa_[L];
-        SharedMatrix Fb = self->F_beta_sa_[L];
+        SharedMatrix Da = base_densities_[alpha_idx];
+        SharedMatrix Db = base_densities_[beta_idx];
 
         double E_1e = Da->vector_dot(H_) + Db->vector_dot(H_);
-        double E_Fa = Da->vector_dot(Fa);
-        double E_Fb = Db->vector_dot(Fb);
+        double E_Fa = Da->vector_dot(F_alpha_si[i]);
+        double E_Fb = Db->vector_dot(F_beta_si[i]);
         double E_2e = 0.5 * (E_Fa + E_Fb - E_1e);
-        self->E_sa_[L] = E_1e + E_2e + E_nuc;
+        E_sa_[L] = E_1e + E_2e + E_nuc;
 
         if (needs_xc && uv_potential_) {
-            double tr_D_Vxc = Da->vector_dot(self->V_xc_alpha_sa_[L])
-                            + Db->vector_dot(self->V_xc_beta_sa_[L]);
-            double xc_correction = self->E_xc_sa_[L] - 0.5 * tr_D_Vxc;
-            self->E_sa_[L] += xc_correction;
+            double tr_D_Vxc = Da->vector_dot(V_xc_alpha_si[i])
+                            + Db->vector_dot(V_xc_beta_si[i]);
+            double xc_correction = E_xc_si[i] - 0.5 * tr_D_Vxc;
+            E_sa_[L] += xc_correction;
         }
 
         if (reks_debug_ >= 1) {
-            outfile->Printf("    SI E_micro[%d] = %20.12f\n", L, self->E_sa_[L]);
+            outfile->Printf("    SI E_micro[%d] = %20.12f\n", L, E_sa_[L]);
         }
     }
 
-    // Step 5: AO->MO transforms for SI microstates.
-    // CRITICAL: Use Ca_fock_transform_ (saved in form_F()) instead of Ca_.
-    // After form_F(), the SCF loop calls form_C() (diagonalization + phase-fixing)
-    // and form_D() (localization), which modify Ca_. The SA microstate F_MO were
-    // computed with the pre-form_C Ca_, so SI F_MO must use the same Ca_ for
-    // consistency in compute_delta_integrals_3() which mixes SA and SI F_MO.
+    // --- Step 4: AO->MO transforms using Ca_fock_transform_ ---
     if (!Ca_fock_transform_) {
-        throw PSIEXCEPTION("ensure_si_microstates: Ca_fock_transform_ not set. "
+        throw PSIEXCEPTION("compute_si: Ca_fock_transform_ not set. "
                            "form_F() must run before this.");
     }
     double** Cp_mo = Ca_fock_transform_->pointer(0);
-    double** Tp = self->Temp_work_->pointer(0);
+    double** Tp = Temp_work_->pointer(0);
     int N = nso;
 
-    for (int L = n_sa; L < n_total; ++L) {
-        double** Fa_AO = self->F_alpha_sa_[L]->pointer(0);
-        double** Fa_MO = self->F_MO_alpha_sa_[L]->pointer(0);
+    for (int i = 0; i < n_si; ++i) {
+        double** Fa_AO = F_alpha_si[i]->pointer(0);
+        double** Fa_MO = F_MO_alpha_si[i]->pointer(0);
         C_DGEMM('N', 'N', N, N, N, 1.0, Fa_AO[0], N, Cp_mo[0], nmo, 0.0, Tp[0], N);
         C_DGEMM('T', 'N', N, N, N, 1.0, Cp_mo[0], nmo, Tp[0], N, 0.0, Fa_MO[0], N);
 
-        double** Fb_AO = self->F_beta_sa_[L]->pointer(0);
-        double** Fb_MO = self->F_MO_beta_sa_[L]->pointer(0);
+        double** Fb_AO = F_beta_si[i]->pointer(0);
+        double** Fb_MO = F_MO_beta_si[i]->pointer(0);
         C_DGEMM('N', 'N', N, N, N, 1.0, Fb_AO[0], N, Cp_mo[0], nmo, 0.0, Tp[0], N);
         C_DGEMM('T', 'N', N, N, N, 1.0, Cp_mo[0], nmo, Tp[0], N, 0.0, Fb_MO[0], N);
     }
 
-    si_microstates_ready_ = true;
-    outfile->Printf("  SI microstates computed: %d microstates, using saved JK\n",
-                    n_total - n_sa);
+    outfile->Printf("  SI microstates computed: %d microstates, using saved JK\n", n_si);
+
+    // --- Step 5: Build combined F_MO arrays for SI Hamiltonian ---
+    std::vector<SharedMatrix> F_MO_alpha_full(n_total), F_MO_beta_full(n_total);
+    for (int L = 0; L < n_sa; ++L) {
+        F_MO_alpha_full[L] = F_MO_alpha_sa_[L];
+        F_MO_beta_full[L] = F_MO_beta_sa_[L];
+    }
+    for (int i = 0; i < n_si; ++i) {
+        F_MO_alpha_full[n_sa + i] = F_MO_alpha_si[i];
+        F_MO_beta_full[n_sa + i] = F_MO_beta_si[i];
+    }
+
+    // --- Step 6: Optimize inter-pair FONs and build 9SI Hamiltonian ---
+    active_space_->optimize_inter_pair_fons(E_sa_, reks_debug_);
+    auto lagr = active_space_->get_lagrangians();
+    si_result_ = active_space_->compute_SI_energies_44(
+        E_sa_, F_MO_alpha_full, F_MO_beta_full,
+        lagr.W_ad, lagr.W_bc, lagr.W_ac, lagr.W_bd,
+        active_mo_indices_, 9);
+
+    si_computed_ = true;
+    // Local SI arrays (F_alpha_si, F_beta_si, etc.) released here
 }
 
 // ---------------------------------------------------------------------------
@@ -1083,7 +1105,7 @@ void REKS::compute_sa_energies() {
     }
 
     // Only compute energies for SA microstates during SCF.
-    // SI microstate energies are computed post-SCF by ensure_si_microstates().
+    // SI microstate energies are computed post-SCF by compute_si().
     int n_micro = n_sa_microstates();
     for (int L = 0; L < n_micro; ++L) {
         int alpha_idx = active_space_->get_alpha_base_idx(L);
@@ -1340,7 +1362,7 @@ void REKS::form_F() {
     // Save the MO coefficients used for this AO->MO transform.
     // After form_F(), the Python SCF loop calls form_C() (which modifies Ca_
     // via diagonalization + phase-fixing) and form_D() (which calls
-    // localize_active_space()). ensure_si_microstates() runs in finalize()
+    // localize_active_space()). compute_si() runs in finalize()
     // AFTER these modifications, so it must use the same Ca_ that was used here.
     Ca_fock_transform_ = Ca_->clone();
 
@@ -1847,17 +1869,13 @@ void REKS::print_SI_energies() const {
     // - 3SI-2SA: Also includes doubly excited state (S2)
     //
     // REKS(4,4):
-    // - 3SI-3SA: S0, S1 (from OSS1), S2 (from OSS2) energies
+    // - 9SI-3SA: uses stored si_result_ from compute_si()
 
     // Skip if energies are not computed yet
     if (E_sa_.empty() || std::abs(E_sa_[0]) < reks::constants::ENERGY_THRESHOLD) {
         return;
     }
 
-    // Ensure SI-only microstates are computed (needed for REKS(4,4) 9SI Hamiltonian)
-    ensure_si_microstates();
-
-    // Detect REKS(4,4) by checking number of pairs (>= 2 means REKS(4,4) or higher)
     bool is_reks44 = (active_space_->n_pairs() >= 2);
 
     outfile->Printf("\n  ============================================================\n");
@@ -1870,20 +1888,15 @@ void REKS::print_SI_energies() const {
 
     if (is_reks44) {
         // ================================================================
-        // REKS(4,4): Full 9x9 SI with Delta integrals (Filatov 2017)
+        // REKS(4,4): Use stored si_result_ from compute_si()
         // ================================================================
-        active_space_->optimize_inter_pair_fons(E_sa_, reks_debug_);
         auto lagr = active_space_->get_lagrangians();
-        auto si9 = active_space_->compute_SI_energies_44(
-            E_sa_, F_MO_alpha_sa_, F_MO_beta_sa_,
-            lagr.W_ad, lagr.W_bc, lagr.W_ac, lagr.W_bd,
-            active_mo_indices_, 9);
 
         // Print diagonal elements
         outfile->Printf("\n  Diagonal Configuration Energies:\n");
-        outfile->Printf("    E_PPS  (Perfectly Paired Singlet) = %20.12f Ha\n", si9.E_PPS);
-        outfile->Printf("    E_OSS1 (Open-Shell Singlet 1)     = %20.12f Ha\n", si9.E_OSS);
-        outfile->Printf("    E_OSS2 (Open-Shell Singlet 2)     = %20.12f Ha\n", si9.E_DES);
+        outfile->Printf("    E_PPS  (Perfectly Paired Singlet) = %20.12f Ha\n", si_result_.E_PPS);
+        outfile->Printf("    E_OSS1 (Open-Shell Singlet 1)     = %20.12f Ha\n", si_result_.E_OSS);
+        outfile->Printf("    E_OSS2 (Open-Shell Singlet 2)     = %20.12f Ha\n", si_result_.E_DES);
 
         // Print Lagrangian couplings
         outfile->Printf("\n  Response Lagrangians:\n");
@@ -1893,19 +1906,19 @@ void REKS::print_SI_energies() const {
         outfile->Printf("    W_bd (b,d inter-pair)             = %20.12f Ha\n", lagr.W_bd);
 
         // Print 9SI eigenvalues
-        int n_print = std::min(9, static_cast<int>(si9.energies.size()));
+        int n_print = std::min(9, static_cast<int>(si_result_.energies.size()));
         outfile->Printf("\n  9SI-3SA-REKS(4,4) Adiabatic State Energies:\n");
         for (int i = 0; i < n_print; ++i) {
-            outfile->Printf("    SSR State S%d  %22.12f Ha\n", i, si9.energies[i]);
+            outfile->Printf("    SSR State S%d  %22.12f Ha\n", i, si_result_.energies[i]);
         }
 
         // Print excitation energies
-        if (si9.energies.size() >= 3) {
+        if (si_result_.energies.size() >= 3) {
             outfile->Printf("\n  Excitation Energies:\n");
             for (int i = 1; i < n_print && i < 4; ++i) {
-                double exc_eV = (si9.energies[i] - si9.energies[0]) * 27.211386;
+                double exc_eV = (si_result_.energies[i] - si_result_.energies[0]) * 27.211386;
                 outfile->Printf("    S0 -> S%d: Delta E = %12.6f Ha = %12.6f eV\n",
-                                i, si9.energies[i] - si9.energies[0], exc_eV);
+                                i, si_result_.energies[i] - si_result_.energies[0], exc_eV);
             }
         }
     } else {

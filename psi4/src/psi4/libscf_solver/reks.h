@@ -102,10 +102,13 @@ class REKS : public RHF {
 
     SharedMatrix F_reks_;          ///< Assembled coupling Fock matrix (AO basis)
     SharedMatrix F_reks_MO_;       ///< F_reks in MO basis
-    mutable bool si_microstates_ready_ = false;  ///< Flag: SI-only microstates computed post-SCF
+    bool si_computed_ = false;  ///< Flag: compute_si() has run (post-SCF)
+
+    /// Stored SI Hamiltonian result from compute_si() (for getters).
+    reks::REKSActiveSpace::SIResult si_result_;
 
     /// Saved JK results from the last SCF iteration of build_sa_focks().
-    /// Reused by ensure_si_microstates() so that SA and SI Fock matrices come
+    /// Reused by compute_si() so that SA and SI Fock matrices come
     /// from the same JK computation. PK integrals are theoretically
     /// deterministic per-density, but batch-level screening can introduce
     /// sub-uHa differences that amplify to ~7 mHa in the SI Hamiltonian
@@ -117,8 +120,8 @@ class REKS : public RHF {
     /// MO coefficient matrix saved at the point of AO->MO Fock transform.
     /// After SCF convergence, form_C() modifies Ca_ (phase-fixing from
     /// diagonalization) and form_D() modifies it further (localization).
-    /// ensure_si_microstates() must use the SAME Ca_ that form_F() used
-    /// for the AO->MO transform, not the post-convergence Ca_.
+    /// compute_si() must use the SAME Ca_ that form_F() used for the
+    /// AO->MO transform, not the post-convergence Ca_.
     SharedMatrix Ca_fock_transform_;
 
     // ========================================================================
@@ -313,10 +316,10 @@ class REKS : public RHF {
     /// Compute weighting factors C_L (delegates to active_space_)
     void compute_weighting_factors();
 
-    /// Compute SI-only microstates (L=n_sa..n_total-1) after SCF convergence.
-    /// Lazy: only runs once per SCF, uses si_microstates_ready_ flag.
-    /// Computes JK, XC, Fock, energies, and AO->MO transforms for SI microstates.
-    void ensure_si_microstates() const;
+    /// Compute SI-only microstates post-SCF and build SI Hamiltonian.
+    /// Uses local arrays for SI Fock/energy/F_MO (not stored in member arrays).
+    /// Stores results in si_result_ and fills E_sa_[n_sa..n_total-1].
+    void compute_si();
 
     /// Debug output: header
     void print_reks_header() const;
@@ -507,20 +510,14 @@ class REKS : public RHF {
     }
 
     /// Get W_ac Lagrange multiplier (inter-pair SI coupling for a,c)
-    /// Only valid for REKS(4,4) 9SI
-    /// Triggers OSS3/OSS4 FON optimization if not done yet
+    /// Only valid for REKS(4,4) 9SI, post-SCF (requires compute_si())
     [[nodiscard]] double get_W_ac() const {
-        ensure_si_microstates();
-        active_space_->optimize_inter_pair_fons(E_sa_, reks_debug_);
         return active_space_->get_lagrangians().W_ac;
     }
 
     /// Get W_bd Lagrange multiplier (inter-pair SI coupling for b,d)
-    /// Only valid for REKS(4,4) 9SI
-    /// Triggers ensure_si_microstates + OSS3/OSS4 FON optimization if not done yet
+    /// Only valid for REKS(4,4) 9SI, post-SCF (requires compute_si())
     [[nodiscard]] double get_W_bd() const {
-        ensure_si_microstates();
-        active_space_->optimize_inter_pair_fons(E_sa_, reks_debug_);
         return active_space_->get_lagrangians().W_bd;
     }
 
@@ -535,21 +532,15 @@ class REKS : public RHF {
     /// @param n_si_states Number of SI states (up to 9 for REKS(4,4), up to 3 for REKS(2,2))
     /// @return State energy in Hartree
     [[nodiscard]] double get_SI_energy(int state, int n_si_states = 2) const {
-        ensure_si_microstates();
-        auto& lagr = active_space_->get_lagrangians();
         if (active_space_->n_pairs() >= 2) {
-            // REKS(4,4): full 9x9 SI with Delta integrals
-            active_space_->optimize_inter_pair_fons(E_sa_, reks_debug_);
-            auto si = active_space_->compute_SI_energies_44(
-                E_sa_, F_MO_alpha_sa_, F_MO_beta_sa_,
-                lagr.W_ad, lagr.W_bc, lagr.W_ac, lagr.W_bd,
-                active_mo_indices_, n_si_states);
-            if (state >= 0 && state < static_cast<int>(si.energies.size())) {
-                return si.energies[state];
+            // REKS(4,4): use stored 9SI result from compute_si()
+            if (state >= 0 && state < static_cast<int>(si_result_.energies.size())) {
+                return si_result_.energies[state];
             }
             return 0.0;
         }
-        // REKS(2,2): original 2x2/3x3 method
+        // REKS(2,2): compute on the fly (cheap 2x2/3x3 diagonalization)
+        auto& lagr = active_space_->get_lagrangians();
         auto si = active_space_->compute_SI_energies(E_sa_, lagr.W_ad, n_si_states);
         if (state >= 0 && state < static_cast<int>(si.energies.size())) {
             return si.energies[state];
@@ -613,73 +604,59 @@ class REKS : public RHF {
     // --- REKS(4,4) Additional Configuration Energies ---
 
     /// Get DOSS (Double Open-Shell Singlet) configuration energy
-    /// Only valid for REKS(4,4). Uses fixed FONs: n'_a=n'_d=n'_b=n'_c=1
+    /// Only valid for REKS(4,4), post-SCF (requires compute_si())
     [[nodiscard]] double get_E_DOSS() const {
         if (active_space_->n_pairs() >= 2) {
-            ensure_si_microstates();
             auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
-            if (space44) {
-                return space44->compute_energy_DOSS(E_sa_);
-            }
+            if (space44) return space44->compute_energy_DOSS(E_sa_);
         }
         return 0.0;
     }
 
     /// Get DSPS (Double Single-Pair Singlet) configuration energy
-    /// Only valid for REKS(4,4). Uses fixed FONs: n'_a=n'_d=n'_b=n'_c=1
+    /// Only valid for REKS(4,4), post-SCF (requires compute_si())
     [[nodiscard]] double get_E_DSPS() const {
         if (active_space_->n_pairs() >= 2) {
-            ensure_si_microstates();
             auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
-            if (space44) {
-                return space44->compute_energy_DSPS(E_sa_);
-            }
+            if (space44) return space44->compute_energy_DSPS(E_sa_);
         }
         return 0.0;
     }
 
     /// Get OSS3 (Inter-pair Open-Shell Singlet) configuration energy
-    /// Only valid for REKS(4,4). INTER-PAIR pairing: (a,c) OSS, (b,d) GVB
+    /// Only valid for REKS(4,4), post-SCF (requires compute_si())
     [[nodiscard]] double get_E_OSS3() const {
         if (active_space_->n_pairs() >= 2) {
-            ensure_si_microstates();
             return active_space_->compute_energy_OSS3(E_sa_);
         }
         return 0.0;
     }
 
     /// Get OSS4 (Inter-pair Open-Shell Singlet) configuration energy
-    /// Only valid for REKS(4,4). INTER-PAIR pairing: (b,d) OSS, (a,c) GVB
+    /// Only valid for REKS(4,4), post-SCF (requires compute_si())
     [[nodiscard]] double get_E_OSS4() const {
         if (active_space_->n_pairs() >= 2) {
-            ensure_si_microstates();
             return active_space_->compute_energy_OSS4(E_sa_);
         }
         return 0.0;
     }
 
     /// Get DES1 (Doubly Excited Singlet type 1) configuration energy
-    /// Only valid for REKS(4,4). Standard pairing, doubly excited
+    /// Only valid for REKS(4,4), post-SCF (requires compute_si())
     [[nodiscard]] double get_E_DES1() const {
         if (active_space_->n_pairs() >= 2) {
-            ensure_si_microstates();
             auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
-            if (space44) {
-                return space44->compute_energy_DES1(E_sa_);
-            }
+            if (space44) return space44->compute_energy_DES1(E_sa_);
         }
         return 0.0;
     }
 
     /// Get DES2 (Doubly Excited Singlet type 2) configuration energy
-    /// Only valid for REKS(4,4). Inter-pair pairing, doubly excited
+    /// Only valid for REKS(4,4), post-SCF (requires compute_si())
     [[nodiscard]] double get_E_DES2() const {
         if (active_space_->n_pairs() >= 2) {
-            ensure_si_microstates();
             auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
-            if (space44) {
-                return space44->compute_energy_DES2(E_sa_);
-            }
+            if (space44) return space44->compute_energy_DES2(E_sa_);
         }
         return 0.0;
     }
