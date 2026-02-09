@@ -129,6 +129,13 @@ void REKS::form_V() {
 }
 
 void REKS::finalize() {
+    // Compute SI-only microstates BEFORE cleaning up UV potential.
+    // ensure_si_microstates() needs uv_potential_ for XC computation.
+    ensure_si_microstates();
+
+    // Print SI energies after all microstates are available
+    print_SI_energies();
+
     // Clean up UV potential
     if (uv_potential_) {
         uv_potential_->finalize();
@@ -167,14 +174,14 @@ SharedMatrix REKS::build_generalized_fock() const {
 
     int nmo = nsopi_[0];
     int n_active = active_space_->n_orbitals();
-    int n_micro = n_microstates();
+    int n_sa_micro = n_sa_microstates();
 
     auto F_gen = std::make_shared<Matrix>("Generalized Fock", nmo, nmo);
     F_gen->zero();
     double** Fgp = F_gen->pointer(0);
 
-    // Loop over microstates with their SA weights
-    for (int L = 0; L < n_micro; ++L) {
+    // Loop over SA microstates only (SI microstates have C_L=0, no contribution)
+    for (int L = 0; L < n_sa_micro; ++L) {
         // Get weight including symmetry factor for degenerate microstates
         double fact = active_space_->get_symmetry_factor(L);
         double C_L = fact * C_L_[L];
@@ -276,6 +283,10 @@ void REKS::reks_common_init() {
 
     // Reset orbital continuity tracking for new calculation
     Ca_prev_active_.reset();
+
+    // Reset post-SCF flags for new SCF run (e.g., geometry optimization)
+    si_microstates_ready_ = false;
+    inter_pair_fons_optimized_ = false;
 
     // Get FON optimizer options
     reks_line_search_ = options_.get_bool("REKS_LINE_SEARCH");
@@ -551,9 +562,9 @@ void REKS::build_base_densities() {
 
 void REKS::build_microstate_densities() {
     // Map base densities to microstate alpha/beta densities using active_space_ interface
-    // This is now generalized for any REKS(N,M)
+    // Only SA microstates during SCF; SI microstates built by ensure_si_microstates()
 
-    int n_micro = n_microstates();
+    int n_micro = n_sa_microstates();
     for (int L = 0; L < n_micro; ++L) {
         int alpha_idx = active_space_->get_alpha_base_idx(L);
         int beta_idx = active_space_->get_beta_base_idx(L);
@@ -563,7 +574,7 @@ void REKS::build_microstate_densities() {
     }
 
     if (reks_debug_ >= 2) {
-        outfile->Printf("\n  === REKS Microstate Densities ===\n");
+        outfile->Printf("\n  === REKS Microstate Densities (SA only) ===\n");
         int n_active = active_space_->n_orbitals();
         for (int L = 0; L < n_micro; ++L) {
             outfile->Printf("  L=%d: base_idx(alpha=%d, beta=%d), tr(D^alpha)=%10.6f, tr(D^beta)=%10.6f\n",
@@ -610,11 +621,20 @@ void REKS::compute_weighting_factors() {
 // ---------------------------------------------------------------------------
 
 void REKS::build_microstate_focks() {
-    // Build UHF-like Fock matrices for each microstate.
-    // Single JK batch for all unique base densities + RHF density for G_
+    // Build UHF-like Fock matrices for SA microstates only (L=0..n_sa-1).
+    // SI-only microstates (L=n_sa..n_total-1) have C_L=0 during SCF and are
+    // computed post-SCF by ensure_si_microstates().
     //
-    // For REKS(2,2): 4 base densities (patterns 0-3)
-    // For REKS(4,4): 16 base densities (patterns 0-15)
+    // JK batch includes ALL base density patterns (not just SA) because
+    // the SI Hamiltonian's Delta integrals mix F_MO from both SA and SI
+    // microstates, requiring consistent JK results. JK results are saved
+    // for reuse by ensure_si_microstates().
+    //
+    // Savings come from downstream processing (XC, Fock assembly, DGEMM,
+    // fock_micro_to_macro): ~50% for REKS(4,4).
+    //
+    // For REKS(2,2): all 4 microstates are SA (no savings).
+    // For REKS(4,4): 10 SA microstates processed, 16 base patterns in JK.
 
     if (reks_debug_ >= 1) {
         outfile->Printf("\n  build_microstate_focks: starting...\n");
@@ -624,14 +644,19 @@ void REKS::build_microstate_focks() {
     int nmo = Ca_->colspi()[0];
     int n_base = active_space_->n_base_densities();
     int n_active = active_space_->n_orbitals();
-    int n_micro = n_microstates();
+    int n_sa_micro = n_sa_microstates();
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("  SA microstates: %d of %d, base patterns: %d\n",
+                        n_sa_micro, n_microstates(), n_base);
+    }
 
     // Use pre-allocated work matrices (allocated once in allocate_reks_matrices)
     auto C_occ = Ca_subset("SO", "OCC");  // RHF occupied orbitals for G_
 
     double** Cp = Ca_->pointer(0);
 
-    // Populate C_base_ matrices for JK computation
+    // Populate C_base_ matrices for ALL base density patterns
     for (int p = 0; p < n_base; ++p) {
         double** Cbp = C_base_[p]->pointer(0);
         int n_occ_in_pattern = __builtin_popcount(p);
@@ -646,9 +671,9 @@ void REKS::build_microstate_focks() {
         col = Ncore_;
 
         // Add active orbitals based on pattern bits
-        for (int i = 0; i < n_active; ++i) {
-            if (p & (1 << i)) {
-                int mo_idx = active_mo_indices_[i];
+        for (int j = 0; j < n_active; ++j) {
+            if (p & (1 << j)) {
+                int mo_idx = active_mo_indices_[j];
                 for (int mu = 0; mu < nso; ++mu) {
                     Cbp[mu][col] = Cp[mu][mo_idx];
                 }
@@ -656,7 +681,7 @@ void REKS::build_microstate_focks() {
             }
         }
 
-        // Zero remaining columns if any (shouldn't happen if allocation is correct)
+        // Zero remaining columns if any
         int expected_cols = Ncore_ + n_occ_in_pattern;
         expected_cols = std::max(1, expected_cols);
         for (int mu = 0; mu < nso; ++mu) {
@@ -672,7 +697,7 @@ void REKS::build_microstate_focks() {
     }
 
     // Batch JK computation: n_base + 1 densities in one call
-    // [0..n_base-1]: base densities
+    // [0..n_base-1]: ALL base densities
     // [n_base]: RHF occupied for G_
 
     std::vector<SharedMatrix>& C_left = jk_->C_left();
@@ -714,6 +739,28 @@ void REKS::build_microstate_focks() {
         if (!wK_vec.empty()) wK_vec[0]->zero();
     }
 
+    // Save JK results for base density patterns [0..n_base-1].
+    // ensure_si_microstates() reuses these so SA and SI Fock matrices come
+    // from the same JK computation (required for Delta integral consistency).
+    J_saved_.resize(n_base);
+    K_saved_.clear();
+    wK_saved_.clear();
+    for (int p = 0; p < n_base; ++p) {
+        J_saved_[p] = J_vec[p]->clone();
+    }
+    if (needs_K) {
+        K_saved_.resize(n_base);
+        for (int p = 0; p < n_base; ++p) {
+            K_saved_[p] = K_vec[p]->clone();
+        }
+    }
+    if (functional_->is_x_lrc()) {
+        wK_saved_.resize(n_base);
+        for (int p = 0; p < n_base; ++p) {
+            wK_saved_[p] = wK_vec[p]->clone();
+        }
+    }
+
     // HF exchange fraction: 0.0 for pure DFT, 0.5 for BHHLYP, 1.0 for HF
     double alpha = functional_->x_alpha();
 
@@ -747,17 +794,17 @@ void REKS::build_microstate_focks() {
         }
     }
 
-    // Build Fock matrices for each microstate
+    // Build Fock matrices for SA microstates only
     // F^sigma_L = H + J_total_L - alpha*K^sigma_L + V_xc_L
     // where J_total = J^alpha + J^beta, K^sigma uses the sigma density
 
-    // XC support: compute spin-polarized V_xc for each microstate via UV potential.
+    // XC support: compute spin-polarized V_xc for each SA microstate via UV potential.
     // This properly handles open-shell microstates where D_alpha != D_beta.
     bool needs_xc = functional_->needs_xc();
 
     if (needs_xc && uv_potential_) {
         if (reks_debug_ >= 2) {
-            outfile->Printf("  Computing spin-polarized XC for %d microstates (UV)...\n", n_micro);
+            outfile->Printf("  Computing spin-polarized XC for %d SA microstates (UV)...\n", n_sa_micro);
         }
 
         // First, compute V_xc for the REKS average density Da_ (for G_ and finalize compatibility)
@@ -771,8 +818,8 @@ void REKS::build_microstate_focks() {
         // Va_ = Vb_ here since we passed identical alpha/beta densities
         G_->add(Va_);
 
-        // Compute spin-polarized XC for each microstate
-        for (int L = 0; L < n_micro; ++L) {
+        // Compute spin-polarized XC for SA microstates only
+        for (int L = 0; L < n_sa_micro; ++L) {
             // Build total density for debug output
             D_total_micro_[L]->copy(D_alpha_micro_[L]);
             D_total_micro_[L]->add(D_beta_micro_[L]);
@@ -789,16 +836,18 @@ void REKS::build_microstate_focks() {
             // Get XC energy from quadrature
             E_xc_micro_[L] = uv_potential_->quadrature_values()["FUNCTIONAL"];
 
-            // Debug: always print XC energies to diagnose PBE issue
-            outfile->Printf("    L=%d: tr(D_alpha)=%.6f, tr(D_beta)=%.6f, E_xc=%.10f\n",
-                           L, D_alpha_micro_[L]->trace(), D_beta_micro_[L]->trace(), E_xc_micro_[L]);
+            if (reks_debug_ >= 2) {
+                outfile->Printf("    L=%d: tr(D_alpha)=%.6f, tr(D_beta)=%.6f, E_xc=%.10f\n",
+                               L, D_alpha_micro_[L]->trace(), D_beta_micro_[L]->trace(), E_xc_micro_[L]);
+            }
         }
     }
 
-    for (int L = 0; L < n_micro; ++L) {
+    for (int L = 0; L < n_sa_micro; ++L) {
         int alpha_idx = active_space_->get_alpha_base_idx(L);
         int beta_idx = active_space_->get_beta_base_idx(L);
 
+        // JK batch index = pattern index (identity mapping — all n_base patterns in batch)
         // J_total = J_alpha + J_beta
         J_work_->copy(J_vec[alpha_idx]);
         J_work_->add(J_vec[beta_idx]);
@@ -841,7 +890,7 @@ void REKS::build_microstate_focks() {
     }
 
     if (reks_debug_ >= 2) {
-        outfile->Printf("\n  === REKS Microstate Fock Matrices (Generalized) ===\n");
+        outfile->Printf("\n  === REKS Microstate Fock Matrices (SA only) ===\n");
         outfile->Printf("  Exchange scaling alpha = %.4f\n", alpha);
         outfile->Printf("  Number of base densities in JK batch: %d\n", n_base);
 
@@ -851,7 +900,7 @@ void REKS::build_microstate_focks() {
         double tr_rhf = Fa_->trace();
         outfile->Printf("  RHF Fock: tr(Fa_RHF) = %15.10f\n", tr_rhf);
 
-        for (int L = 0; L < n_micro; ++L) {
+        for (int L = 0; L < n_sa_micro; ++L) {
             double tr_alpha = F_alpha_micro_[L]->trace();
             double tr_beta = F_beta_micro_[L]->trace();
 
@@ -862,6 +911,171 @@ void REKS::build_microstate_focks() {
                            L, alpha_idx, beta_idx, tr_alpha, tr_beta);
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Post-SCF: Compute SI-only microstates (L=n_sa..n_total-1)
+// ---------------------------------------------------------------------------
+
+void REKS::ensure_si_microstates() const {
+    // Lazy computation: only runs once per SCF
+    if (si_microstates_ready_) return;
+
+    int n_sa = active_space_->n_sa_microstates();
+    int n_total = active_space_->n_microstates();
+
+    // If all microstates are SA (e.g., REKS(2,2)), nothing to do
+    if (n_sa >= n_total) {
+        si_microstates_ready_ = true;
+        return;
+    }
+
+    // Cast away const for post-SCF computation (same pattern as optimize_inter_pair_fons)
+    auto* self = const_cast<REKS*>(this);
+
+    outfile->Printf("\n  Computing SI-only microstates (L=%d-%d) post-SCF...\n", n_sa, n_total - 1);
+
+    int nso = nsopi_[0];
+    int nmo = Ca_->colspi()[0];
+
+    int n_base = active_space_->n_base_densities();
+
+    // Verify saved JK results exist from build_microstate_focks()
+    if ((int)J_saved_.size() < n_base) {
+        throw PSIEXCEPTION("ensure_si_microstates: J_saved_ not populated. "
+                           "build_microstate_focks() must run before this.");
+    }
+
+    bool needs_K = functional_->is_x_hybrid() || functional_->is_x_lrc();
+    bool needs_xc = functional_->needs_xc();
+    double alpha_hfx = functional_->x_alpha();
+
+    // Step 1: Build microstate densities for SI microstates
+    // (base densities are already current from the last SCF iteration)
+    for (int L = n_sa; L < n_total; ++L) {
+        int alpha_idx = active_space_->get_alpha_base_idx(L);
+        int beta_idx = active_space_->get_beta_base_idx(L);
+        self->D_alpha_micro_[L]->copy(self->base_densities_[alpha_idx]);
+        self->D_beta_micro_[L]->copy(self->base_densities_[beta_idx]);
+    }
+
+    // Step 2: XC for SI microstates only (SA microstate XC is from SCF)
+    if (needs_xc && uv_potential_) {
+        for (int L = n_sa; L < n_total; ++L) {
+            self->D_total_micro_[L]->copy(self->D_alpha_micro_[L]);
+            self->D_total_micro_[L]->add(self->D_beta_micro_[L]);
+
+            self->V_xc_alpha_micro_[L]->zero();
+            self->V_xc_beta_micro_[L]->zero();
+
+            self->uv_potential_->set_D({self->D_alpha_micro_[L], self->D_beta_micro_[L]});
+            self->uv_potential_->compute_V({self->V_xc_alpha_micro_[L], self->V_xc_beta_micro_[L]});
+            self->E_xc_micro_[L] = self->uv_potential_->quadrature_values()["FUNCTIONAL"];
+
+            if (reks_debug_ >= 2) {
+                outfile->Printf("    SI L=%d: tr(D_alpha)=%.6f, tr(D_beta)=%.6f, E_xc=%.10f\n",
+                               L, self->D_alpha_micro_[L]->trace(),
+                               self->D_beta_micro_[L]->trace(), self->E_xc_micro_[L]);
+            }
+        }
+    }
+
+    // Step 3: Build Fock matrices for SI microstates using SAVED JK results.
+    // Using the same J/K as build_microstate_focks() guarantees numerical
+    // consistency between SA and SI Fock matrices. This is critical because
+    // compute_delta_integrals_3() mixes F_MO from both SA and SI microstates.
+    for (int L = n_sa; L < n_total; ++L) {
+        int alpha_idx = active_space_->get_alpha_base_idx(L);
+        int beta_idx = active_space_->get_beta_base_idx(L);
+
+        self->J_work_->copy(J_saved_[alpha_idx]);
+        self->J_work_->add(J_saved_[beta_idx]);
+
+        self->F_alpha_micro_[L]->copy(H_);
+        self->F_alpha_micro_[L]->add(self->J_work_);
+        self->F_beta_micro_[L]->copy(H_);
+        self->F_beta_micro_[L]->add(self->J_work_);
+
+        if (needs_K && !K_saved_.empty()) {
+            if (!(functional_->is_x_lrc() && self->jk_->get_wcombine())) {
+                self->F_alpha_micro_[L]->axpy(-alpha_hfx, K_saved_[alpha_idx]);
+                self->F_beta_micro_[L]->axpy(-alpha_hfx, K_saved_[beta_idx]);
+            }
+        }
+
+        if (functional_->is_x_lrc() && !wK_saved_.empty()) {
+            double beta_lrc = functional_->x_beta();
+            if (self->jk_->get_wcombine()) {
+                self->F_alpha_micro_[L]->axpy(-1.0, wK_saved_[alpha_idx]);
+                self->F_beta_micro_[L]->axpy(-1.0, wK_saved_[beta_idx]);
+            } else {
+                self->F_alpha_micro_[L]->axpy(-beta_lrc, wK_saved_[alpha_idx]);
+                self->F_beta_micro_[L]->axpy(-beta_lrc, wK_saved_[beta_idx]);
+            }
+        }
+
+        if (needs_xc && uv_potential_) {
+            self->F_alpha_micro_[L]->add(self->V_xc_alpha_micro_[L]);
+            self->F_beta_micro_[L]->add(self->V_xc_beta_micro_[L]);
+        }
+    }
+
+    // Step 4: Compute E_micro for SI microstates only.
+    // SA microstate energies (E_micro_[0..n_sa-1]) are kept from the SCF.
+    double E_nuc = nuclearrep_;
+    for (int L = n_sa; L < n_total; ++L) {
+        SharedMatrix Da = self->D_alpha_micro_[L];
+        SharedMatrix Db = self->D_beta_micro_[L];
+        SharedMatrix Fa = self->F_alpha_micro_[L];
+        SharedMatrix Fb = self->F_beta_micro_[L];
+
+        double E_1e = Da->vector_dot(H_) + Db->vector_dot(H_);
+        double E_Fa = Da->vector_dot(Fa);
+        double E_Fb = Db->vector_dot(Fb);
+        double E_2e = 0.5 * (E_Fa + E_Fb - E_1e);
+        self->E_micro_[L] = E_1e + E_2e + E_nuc;
+
+        if (needs_xc && uv_potential_) {
+            double tr_D_Vxc = Da->vector_dot(self->V_xc_alpha_micro_[L])
+                            + Db->vector_dot(self->V_xc_beta_micro_[L]);
+            double xc_correction = self->E_xc_micro_[L] - 0.5 * tr_D_Vxc;
+            self->E_micro_[L] += xc_correction;
+        }
+
+        if (reks_debug_ >= 1) {
+            outfile->Printf("    SI E_micro[%d] = %20.12f\n", L, self->E_micro_[L]);
+        }
+    }
+
+    // Step 5: AO->MO transforms for SI microstates.
+    // CRITICAL: Use Ca_fock_transform_ (saved in form_F()) instead of Ca_.
+    // After form_F(), the SCF loop calls form_C() (diagonalization + phase-fixing)
+    // and form_D() (localization), which modify Ca_. The SA microstate F_MO were
+    // computed with the pre-form_C Ca_, so SI F_MO must use the same Ca_ for
+    // consistency in compute_delta_integrals_3() which mixes SA and SI F_MO.
+    if (!Ca_fock_transform_) {
+        throw PSIEXCEPTION("ensure_si_microstates: Ca_fock_transform_ not set. "
+                           "form_F() must run before this.");
+    }
+    double** Cp_mo = Ca_fock_transform_->pointer(0);
+    double** Tp = self->Temp_work_->pointer(0);
+    int N = nso;
+
+    for (int L = n_sa; L < n_total; ++L) {
+        double** Fa_AO = self->F_alpha_micro_[L]->pointer(0);
+        double** Fa_MO = self->F_alpha_MO_[L]->pointer(0);
+        C_DGEMM('N', 'N', N, N, N, 1.0, Fa_AO[0], N, Cp_mo[0], nmo, 0.0, Tp[0], N);
+        C_DGEMM('T', 'N', N, N, N, 1.0, Cp_mo[0], nmo, Tp[0], N, 0.0, Fa_MO[0], N);
+
+        double** Fb_AO = self->F_beta_micro_[L]->pointer(0);
+        double** Fb_MO = self->F_beta_MO_[L]->pointer(0);
+        C_DGEMM('N', 'N', N, N, N, 1.0, Fb_AO[0], N, Cp_mo[0], nmo, 0.0, Tp[0], N);
+        C_DGEMM('T', 'N', N, N, N, 1.0, Cp_mo[0], nmo, Tp[0], N, 0.0, Fb_MO[0], N);
+    }
+
+    si_microstates_ready_ = true;
+    outfile->Printf("  SI microstates computed: %d microstates, using saved JK\n",
+                    n_total - n_sa);
 }
 
 // ---------------------------------------------------------------------------
@@ -889,7 +1103,9 @@ void REKS::compute_microstate_energies() {
         outfile->Printf("  E_nuc = %.10f, needs_xc = %d, alpha = %.4f\n", E_nuc, needs_xc, alpha);
     }
 
-    int n_micro = n_microstates();
+    // Only compute energies for SA microstates during SCF.
+    // SI microstate energies are computed post-SCF by ensure_si_microstates().
+    int n_micro = n_sa_microstates();
     for (int L = 0; L < n_micro; ++L) {
         SharedMatrix Da = D_alpha_micro_[L];
         SharedMatrix Db = D_beta_micro_[L];
@@ -3973,6 +4189,9 @@ void REKS::optimize_inter_pair_fons() const {
         return;
     }
 
+    // Ensure SI microstates are computed (needed for E_micro_[10-19])
+    ensure_si_microstates();
+
     auto* reks44 = dynamic_cast<reks::REKS44Space*>(active_space_.get());
     if (!reks44) {
         return;
@@ -4155,11 +4374,19 @@ void REKS::form_F() {
     double** Cp = Ca_->pointer(0);
     double** Tp = Temp_work_->pointer(0);
 
-    // Step 1: Transform microstate Fock matrices from AO to MO basis
+    // Save the MO coefficients used for this AO->MO transform.
+    // After form_F(), the Python SCF loop calls form_C() (which modifies Ca_
+    // via diagonalization + phase-fixing) and form_D() (which calls
+    // localize_active_space()). ensure_si_microstates() runs in finalize()
+    // AFTER these modifications, so it must use the same Ca_ that was used here.
+    Ca_fock_transform_ = Ca_->clone();
+
+    // Step 1: Transform SA microstate Fock matrices from AO to MO basis
     // F_MO = C^T * F_AO * C  (using BLAS DGEMM, reusing pre-allocated matrices)
     // Two-step: Temp = F_AO * C, then F_MO = C^T * Temp
-    int n_micro = n_microstates();
-    for (int L = 0; L < n_micro; ++L) {
+    // Only SA microstates needed during SCF; SI microstates computed post-SCF.
+    int n_sa_micro = n_sa_microstates();
+    for (int L = 0; L < n_sa_micro; ++L) {
         // Alpha: F_alpha_MO_[L] = C^T * F_alpha_micro_[L] * C
         double** Fa_AO = F_alpha_micro_[L]->pointer(0);
         double** Fa_MO = F_alpha_MO_[L]->pointer(0);
@@ -4173,10 +4400,9 @@ void REKS::form_F() {
         C_DGEMM('T', 'N', N, N, N, 1.0, Cp[0], nmo, Tp[0], N, 0.0, Fb_MO[0], N);
     }
 
-    // Step 2: Assemble F_reks_ in MO basis from all 4 microstates
-    // Note: L=2 (open-shell) represents L=3 and L=4 in paper - factor 2 already in C_L_[2]
-    //       L=3 (triplet-like) represents L=5 and L=6 - factor 2 already in C_L_[3]
-    for (int L = 0; L < n_micro; ++L) {
+    // Step 2: Assemble F_reks_ in MO basis from SA microstates only.
+    // SI microstates have C_L=0 during SCF so they contribute nothing.
+    for (int L = 0; L < n_sa_micro; ++L) {
         double** Fa_MO = F_alpha_MO_[L]->pointer(0);
         double** Fb_MO = F_beta_MO_[L]->pointer(0);
 
@@ -4410,10 +4636,10 @@ double REKS::compute_E() {
     energies_["Kinetic"] = kinetic_E;
 
     // Compute state-averaged REKS energy: E_SA = sum_L FACT * C_L * E_L
-    // Symmetry factor accounts for degenerate microstates (e.g., REKS(2,2): L=2,3 have factor 2)
+    // Only SA microstates contribute (C_L=0 for SI-only microstates).
     double E_SA = 0.0;
-    int n_micro = n_microstates();
-    for (int L = 0; L < n_micro; ++L) {
+    int n_sa_micro = n_sa_microstates();
+    for (int L = 0; L < n_sa_micro; ++L) {
         double fact = active_space_->get_symmetry_factor(L);
         E_SA += fact * C_L_[L] * E_micro_[L];
     }
@@ -4423,12 +4649,6 @@ double REKS::compute_E() {
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === REKS State-Averaged Energy ===\n");
         outfile->Printf("  E_SA = %20.12f\n", E_SA);
-    }
-
-    // Print SI-SA state energies (always print after SCF)
-    // Note: This runs every iteration, but output is useful for final state
-    if (reks_debug_ >= 1) {
-        print_SI_energies();
     }
 
     return E_SA;
@@ -4668,6 +4888,9 @@ void REKS::print_SI_energies() const {
     if (E_micro_.empty() || std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD) {
         return;
     }
+
+    // Ensure SI-only microstates are computed (needed for REKS(4,4) 9SI Hamiltonian)
+    ensure_si_microstates();
 
     // Detect REKS(4,4) by checking number of pairs (>= 2 means REKS(4,4) or higher)
     bool is_reks44 = (active_space_->n_pairs() >= 2);

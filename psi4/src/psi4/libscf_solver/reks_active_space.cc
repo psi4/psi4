@@ -58,6 +58,35 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4(double w_pps) {
 }
 
 // ============================================================================
+// REKSActiveSpace Base Class: SA/SI Split
+// ============================================================================
+
+std::vector<int> REKSActiveSpace::sa_base_patterns() const {
+    // Collect unique base density patterns used by SA microstates (L=0..n_sa-1).
+    // Uses std::set for automatic sorting and deduplication.
+    std::set<int> patterns;
+    int n_sa = n_sa_microstates();
+    for (int L = 0; L < n_sa; ++L) {
+        patterns.insert(get_alpha_base_idx(L));
+        patterns.insert(get_beta_base_idx(L));
+    }
+    return {patterns.begin(), patterns.end()};
+}
+
+int REKSActiveSpace::sa_pattern_to_jk(int pattern) const {
+    if (!sa_jk_map_initialized_) {
+        sa_jk_map_.assign(n_base_densities(), -1);
+        auto pats = sa_base_patterns();
+        for (int i = 0; i < static_cast<int>(pats.size()); ++i) {
+            sa_jk_map_[pats[i]] = i;
+        }
+        sa_jk_map_initialized_ = true;
+    }
+    if (pattern < 0 || pattern >= static_cast<int>(sa_jk_map_.size())) return -1;
+    return sa_jk_map_[pattern];
+}
+
+// ============================================================================
 // REKS22Space Implementation
 // ============================================================================
 

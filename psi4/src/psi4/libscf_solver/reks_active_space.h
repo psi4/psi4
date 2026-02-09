@@ -48,6 +48,7 @@
 #include <memory>
 #include <vector>
 #include <array>
+#include <set>
 
 namespace psi {
 
@@ -89,6 +90,32 @@ public:
 
     /// Number of unique microstates
     virtual int n_microstates() const = 0;
+
+    // ========================================================================
+    // SA/SI Microstate Split
+    // ========================================================================
+    //
+    // SA microstates (L=0..n_sa-1) have non-zero C_L weights during SCF.
+    // SI-only microstates (L=n_sa..n_total-1) have C_L=0 during SCF and
+    // are computed once post-SCF for the SI Hamiltonian.
+    //
+    // For REKS(2,2): all 4 microstates are SA (no split).
+    // For REKS(4,4): L=0-9 are SA, L=10-19 are SI-only.
+
+    /// Number of microstates in the SA ensemble (non-zero C_L during SCF).
+    /// Default: all microstates are SA (preserves REKS(2,2) behavior).
+    [[nodiscard]] virtual int n_sa_microstates() const { return n_microstates(); }
+
+    /// Base density patterns needed by SA microstates only.
+    /// Computed dynamically from n_sa_microstates() + get_alpha/beta_base_idx().
+    [[nodiscard]] std::vector<int> sa_base_patterns() const;
+
+    /// Number of SA base density patterns.
+    [[nodiscard]] int n_sa_base_densities() const { return static_cast<int>(sa_base_patterns().size()); }
+
+    /// Map base density pattern index -> JK batch index for SA computation.
+    /// Returns -1 if pattern is not in the SA batch.
+    [[nodiscard]] int sa_pattern_to_jk(int pattern) const;
 
     // ========================================================================
     // GVB Pair Management
@@ -598,6 +625,11 @@ public:
 
     /// Create REKS(4,4) active space (future implementation)
     static std::unique_ptr<REKSActiveSpace> create_4_4(double w_pps = 1.0/3.0);
+
+private:
+    /// Cached SA JK index map: pattern -> JK batch index (-1 if not in SA batch)
+    mutable std::vector<int> sa_jk_map_;
+    mutable bool sa_jk_map_initialized_ = false;
 };
 
 // ============================================================================
@@ -773,6 +805,7 @@ public:
     int n_orbitals() const override { return 4; }
     int n_pairs() const override { return 2; }
     int n_microstates() const override;
+    int n_sa_microstates() const override { return 10; }
 
     const GVBPair& pair(int i) const override { return pairs_[i]; }
     void set_pair_fon(int i, double fon_p) override { pairs_[i].set_fon(fon_p); }

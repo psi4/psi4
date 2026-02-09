@@ -115,6 +115,24 @@ class REKS : public RHF {
     mutable double Wac_lagr_ = 0.0;        ///< Off-diagonal Lagrange multiplier for (a,c) inter-pair (REKS(4,4) 9SI only)
     mutable double Wbd_lagr_ = 0.0;        ///< Off-diagonal Lagrange multiplier for (b,d) inter-pair (REKS(4,4) 9SI only)
     mutable bool inter_pair_fons_optimized_ = false;  ///< Flag: true after OSS3/OSS4 FON optimization (9SI)
+    mutable bool si_microstates_ready_ = false;  ///< Flag: SI-only microstates computed post-SCF
+
+    /// Saved JK results from the last SCF iteration of build_microstate_focks().
+    /// Reused by ensure_si_microstates() so that SA and SI Fock matrices come
+    /// from the same JK computation. PK integrals are theoretically
+    /// deterministic per-density, but batch-level screening can introduce
+    /// sub-uHa differences that amplify to ~7 mHa in the SI Hamiltonian
+    /// via Delta integrals.
+    std::vector<SharedMatrix> J_saved_;
+    std::vector<SharedMatrix> K_saved_;
+    std::vector<SharedMatrix> wK_saved_;
+
+    /// MO coefficient matrix saved at the point of AO->MO Fock transform.
+    /// After SCF convergence, form_C() modifies Ca_ (phase-fixing from
+    /// diagonalization) and form_D() modifies it further (localization).
+    /// ensure_si_microstates() must use the SAME Ca_ that form_F() used
+    /// for the AO->MO transform, not the post-convergence Ca_.
+    SharedMatrix Ca_fock_transform_;
 
     // ========================================================================
     // Pre-allocated Work Matrices (for HPC efficiency)
@@ -522,6 +540,11 @@ class REKS : public RHF {
     /// REKS(4,4) version of coupling Fock assembly
     void fock_micro_to_macro_44(int L, double Cl, double** Fa, double** Fb);
 
+    /// Compute SI-only microstates (L=n_sa..n_total-1) after SCF convergence.
+    /// Lazy: only runs once per SCF, uses si_microstates_ready_ flag.
+    /// Computes JK, XC, Fock, energies, and AO->MO transforms for SI microstates.
+    void ensure_si_microstates() const;
+
     /// Compute inter-pair Lagrangians W_ac and W_bd for 9SI-REKS(4,4)
     /// These require OSS3/OSS4 microstate weights, not 3SA weights
     void compute_inter_pair_lagrangians() const;
@@ -637,6 +660,11 @@ class REKS : public RHF {
     /// Get number of microstates
     [[nodiscard]] int n_microstates() const {
         return active_space_->n_microstates();
+    }
+
+    /// Get number of SA microstates (non-zero C_L during SCF)
+    [[nodiscard]] int n_sa_microstates() const {
+        return active_space_->n_sa_microstates();
     }
 
     /// Get microstate energy for index L
@@ -833,7 +861,7 @@ class REKS : public RHF {
     /// Only valid for REKS(4,4). Uses fixed FONs: n'_a=n'_d=n'_b=n'_c=1
     [[nodiscard]] double get_E_DOSS() const {
         if (active_space_->n_pairs() >= 2) {
-            // Cast to REKS44Space to access DOSS energy function
+            ensure_si_microstates();
             auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
             if (space44) {
                 return space44->compute_energy_DOSS(E_micro_);
@@ -846,7 +874,7 @@ class REKS : public RHF {
     /// Only valid for REKS(4,4). Uses fixed FONs: n'_a=n'_d=n'_b=n'_c=1
     [[nodiscard]] double get_E_DSPS() const {
         if (active_space_->n_pairs() >= 2) {
-            // Cast to REKS44Space to access DSPS energy function
+            ensure_si_microstates();
             auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
             if (space44) {
                 return space44->compute_energy_DSPS(E_micro_);
@@ -859,6 +887,7 @@ class REKS : public RHF {
     /// Only valid for REKS(4,4). INTER-PAIR pairing: (a,c) OSS, (b,d) GVB
     [[nodiscard]] double get_E_OSS3() const {
         if (active_space_->n_pairs() >= 2) {
+            ensure_si_microstates();
             return active_space_->compute_energy_OSS3(E_micro_);
         }
         return 0.0;
@@ -868,6 +897,7 @@ class REKS : public RHF {
     /// Only valid for REKS(4,4). INTER-PAIR pairing: (b,d) OSS, (a,c) GVB
     [[nodiscard]] double get_E_OSS4() const {
         if (active_space_->n_pairs() >= 2) {
+            ensure_si_microstates();
             return active_space_->compute_energy_OSS4(E_micro_);
         }
         return 0.0;
@@ -877,6 +907,7 @@ class REKS : public RHF {
     /// Only valid for REKS(4,4). Standard pairing, doubly excited
     [[nodiscard]] double get_E_DES1() const {
         if (active_space_->n_pairs() >= 2) {
+            ensure_si_microstates();
             auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
             if (space44) {
                 return space44->compute_energy_DES1(E_micro_);
@@ -889,6 +920,7 @@ class REKS : public RHF {
     /// Only valid for REKS(4,4). Inter-pair pairing, doubly excited
     [[nodiscard]] double get_E_DES2() const {
         if (active_space_->n_pairs() >= 2) {
+            ensure_si_microstates();
             auto* space44 = dynamic_cast<const reks::REKS44Space*>(active_space_.get());
             if (space44) {
                 return space44->compute_energy_DES2(E_micro_);
