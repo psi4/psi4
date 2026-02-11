@@ -109,6 +109,8 @@ _programs = {
     "pandas": which_import("pandas", return_bool=True),
     "otr": psi4.addons("otr"),
     "cint": psi4.addons("cint"),
+    "cuest": psi4.addons("cuest"),
+    "pycuest": which_import("cuest", return_bool=True),
 }
 
 
