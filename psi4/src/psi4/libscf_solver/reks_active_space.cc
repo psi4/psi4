@@ -90,5 +90,150 @@ int REKSActiveSpace::sa_pattern_to_jk(int pattern) const {
 }
 
 
+// ============================================================================
+// REKSActiveSpace: compute_weights / compute_weight_derivs (generic SA combination)
+// ============================================================================
+
+void REKSActiveSpace::compute_weights(std::vector<double>& C_L) const {
+    const int n_micro = n_microstates();
+    C_L.assign(n_micro, 0.0);
+
+    std::vector<double> C_K(n_micro);
+    for (int K = 0; K < n_sa_configs(); ++K) {
+        compute_config_weights(K, C_K);
+        double w_K = sa_config_weight(K);
+        for (int L = 0; L < n_micro; ++L) {
+            C_L[L] += w_K * C_K[L];
+        }
+    }
+}
+
+void REKSActiveSpace::compute_weight_derivs(
+    std::vector<double>& dC_dfon,
+    std::vector<double>& d2C_dfon2,
+    int pair_idx) const {
+
+    const int n_micro = n_microstates();
+    dC_dfon.assign(n_micro, 0.0);
+    d2C_dfon2.assign(n_micro, 0.0);
+
+    std::vector<double> dC_K(n_micro), d2C_K(n_micro);
+    for (int K = 0; K < n_sa_configs(); ++K) {
+        compute_config_weight_derivs(K, pair_idx, dC_K, d2C_K);
+        double w_K = sa_config_weight(K);
+        for (int L = 0; L < n_micro; ++L) {
+            dC_dfon[L] += w_K * dC_K[L];
+            d2C_dfon2[L] += w_K * d2C_K[L];
+        }
+    }
+}
+
+// ============================================================================
+// REKSActiveSpace: fock_sa_to_macro (generic for any n_orbitals)
+// ============================================================================
+
+void REKSActiveSpace::fock_sa_to_macro(
+    int L, double Cl,
+    double** Fa, double** Fb,
+    double** Freks,
+    const std::vector<int>& active_mo,
+    int Ncore, int N) {
+
+    const int n_active = n_orbitals();
+    const auto& micro = microstate(L);
+
+    // Build per-orbital data
+    std::vector<int> act(n_active);
+    std::vector<int> n_alpha(n_active), n_beta(n_active);
+    std::vector<double> f_eff(n_active), W_diag_a(n_active), W_diag_b(n_active);
+
+    int last_active = 0;
+    for (int i = 0; i < n_active; ++i) {
+        act[i] = active_mo[i];
+        n_alpha[i] = micro.alpha[i];
+        n_beta[i] = micro.beta[i];
+        f_eff[i] = get_effective_fon(i);
+
+        W_diag_a[i] = (f_eff[i] > constants::FON_THRESHOLD) ?
+                      0.5 * Cl * n_alpha[i] / f_eff[i] : 0.0;
+        W_diag_b[i] = (f_eff[i] > constants::FON_THRESHOLD) ?
+                      0.5 * Cl * n_beta[i] / f_eff[i] : 0.0;
+
+        if (act[i] > last_active) last_active = act[i];
+    }
+
+    double Wc = 0.5 * Cl;
+
+    // Core-core block
+    for (int i = 0; i < Ncore; ++i) {
+        for (int j = i; j < Ncore; ++j) {
+            Freks[i][j] += Wc * (Fa[i][j] + Fb[i][j]);
+        }
+    }
+
+    // Virtual-virtual block
+    for (int i = last_active + 1; i < N; ++i) {
+        for (int j = i; j < N; ++j) {
+            Freks[i][j] += Wc * (Fa[i][j] + Fb[i][j]);
+        }
+    }
+
+    // Core-virtual block
+    for (int i = 0; i < Ncore; ++i) {
+        for (int j = last_active + 1; j < N; ++j) {
+            Freks[i][j] += Wc * (Fa[i][j] + Fb[i][j]);
+        }
+    }
+
+    // Active diagonal blocks
+    for (int i = 0; i < n_active; ++i) {
+        int ai = act[i];
+        Freks[ai][ai] += W_diag_a[i] * Fa[ai][ai] + W_diag_b[i] * Fb[ai][ai];
+    }
+
+    // Core-active coupling
+    for (int i = 0; i < n_active; ++i) {
+        int ai = act[i];
+        double omf = 1.0 - f_eff[i];
+        double Wca_a = (omf > constants::FON_THRESHOLD) ?
+                       0.5 * Cl * (1 - n_alpha[i]) / omf : 0.0;
+        double Wca_b = (omf > constants::FON_THRESHOLD) ?
+                       0.5 * Cl * (1 - n_beta[i]) / omf : 0.0;
+
+        for (int c = 0; c < Ncore; ++c) {
+            Freks[c][ai] += Wca_a * Fa[c][ai] + Wca_b * Fb[c][ai];
+        }
+    }
+
+    // Active-virtual coupling
+    for (int i = 0; i < n_active; ++i) {
+        int ai = act[i];
+        for (int v = last_active + 1; v < N; ++v) {
+            Freks[ai][v] += W_diag_a[i] * Fa[ai][v] + W_diag_b[i] * Fb[ai][v];
+        }
+    }
+
+    // Active-active coupling for all pairs (i,j) with i < j
+    for (int i = 0; i < n_active; ++i) {
+        for (int j = i + 1; j < n_active; ++j) {
+            int ai = act[i];
+            int aj = act[j];
+            int sign_ij = (f_eff[i] > f_eff[j]) ? 1 : ((f_eff[i] < f_eff[j]) ? -1 : 0);
+            double Wij_a = Cl * (n_alpha[i] - n_alpha[j]) * sign_ij;
+            double Wij_b = Cl * (n_beta[i] - n_beta[j]) * sign_ij;
+            Freks[ai][aj] += Wij_a * Fa[ai][aj] + Wij_b * Fb[ai][aj];
+        }
+    }
+
+    // Accumulate Lagrange multipliers for SI
+    const auto& pairs = get_lagrangian_pairs();
+    for (size_t p = 0; p < pairs.size(); ++p) {
+        int ai = act[pairs[p].orb_from];
+        int aj = act[pairs[p].orb_to];
+        lagrangians_[p] += Cl * (n_alpha[pairs[p].orb_from] * Fa[ai][aj]
+                                + n_beta[pairs[p].orb_from] * Fb[ai][aj]);
+    }
+}
+
 }  // namespace reks
 }  // namespace psi

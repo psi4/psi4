@@ -347,6 +347,137 @@ struct Microstate {
 };
 
 // ============================================================================
+// Configuration Energy Accumulation
+// ============================================================================
+
+/**
+ * @brief Compute configuration energy: E = sum_L symmetry_factors[L] * weights[L] * E_micro[L]
+ *
+ * This is the universal energy accumulation pattern used by ALL REKS configuration
+ * energy methods (PPS, OSS1-4, DOSS, DSPS, DES1, DES2). By extracting it as a free
+ * function, we eliminate 12+ identical loops across REKS22Space and REKS44Space.
+ *
+ * @param weights Configuration-specific C_L weights (from compute_weights_XXX)
+ * @param E_micro Microstate energies
+ * @param symmetry_factors FACT_L values (1.0 for closed-shell, 2.0 for open-shell)
+ * @return Configuration energy
+ */
+inline double compute_config_energy(
+    const std::vector<double>& weights,
+    const std::vector<double>& E_micro,
+    const std::vector<double>& symmetry_factors) {
+    double E = 0.0;
+    int n = static_cast<int>(std::min({weights.size(), E_micro.size(), symmetry_factors.size()}));
+    for (int L = 0; L < n; ++L) {
+        E += symmetry_factors[L] * weights[L] * E_micro[L];
+    }
+    return E;
+}
+
+// ============================================================================
+// Jacobi Diagonalization of Symmetric Matrix
+// ============================================================================
+
+/**
+ * @brief Jacobi diagonalization of NxN symmetric matrix.
+ *
+ * Finds all eigenvalues and eigenvectors of a real symmetric matrix using
+ * cyclic Jacobi rotations with largest-off-diagonal pivot selection.
+ * Uses the tangent formula (t = 1/(theta + sqrt(1+theta^2))) which avoids
+ * catastrophic cancellation when diagonal elements are nearly equal.
+ *
+ * @param[in,out] H Row-major NxN symmetric matrix. Destroyed during computation.
+ * @param[in]     n Matrix dimension
+ * @param[out]    eigenvalues  Sorted eigenvalues (ascending), resized to n
+ * @param[out]    eigenvectors Row-major eigenvector matrix (eigenvectors[i*n+j] =
+ *                             j-th component of i-th eigenvector), resized to n*n
+ * @param[in]     tol Convergence threshold for off-diagonal elements (default 1e-14)
+ * @param[in]     max_iter Maximum Jacobi sweeps (default 100)
+ */
+inline void jacobi_diagonalize(double* H, int n,
+                               std::vector<double>& eigenvalues,
+                               std::vector<double>& eigenvectors,
+                               double tol = 1e-14, int max_iter = 100) {
+    int nn = n * n;
+
+    // Initialize eigenvectors to identity
+    eigenvectors.assign(nn, 0.0);
+    for (int i = 0; i < n; ++i) {
+        eigenvectors[i * n + i] = 1.0;
+    }
+
+    // Jacobi iteration
+    for (int iter = 0; iter < max_iter; ++iter) {
+        // Find largest off-diagonal element
+        double max_off = 0.0;
+        int p = 0, q = 1;
+        for (int i = 0; i < n; ++i) {
+            for (int j = i + 1; j < n; ++j) {
+                double aij = std::abs(H[i * n + j]);
+                if (aij > max_off) {
+                    max_off = aij;
+                    p = i;
+                    q = j;
+                }
+            }
+        }
+
+        if (max_off < tol) break;
+
+        // Compute Jacobi rotation using tangent formula (numerically stable)
+        double app = H[p * n + p];
+        double aqq = H[q * n + q];
+        double apq = H[p * n + q];
+
+        double theta = (aqq - app) / (2.0 * apq);
+        double t = (theta >= 0) ? 1.0 / (theta + std::sqrt(1.0 + theta * theta))
+                                : -1.0 / (-theta + std::sqrt(1.0 + theta * theta));
+        double c = 1.0 / std::sqrt(1.0 + t * t);
+        double s = t * c;
+
+        // Apply rotation to H
+        H[p * n + p] = c * c * app - 2.0 * s * c * apq + s * s * aqq;
+        H[q * n + q] = s * s * app + 2.0 * s * c * apq + c * c * aqq;
+        H[p * n + q] = H[q * n + p] = 0.0;
+
+        for (int k = 0; k < n; ++k) {
+            if (k != p && k != q) {
+                double hkp = H[k * n + p];
+                double hkq = H[k * n + q];
+                H[k * n + p] = H[p * n + k] = c * hkp - s * hkq;
+                H[k * n + q] = H[q * n + k] = s * hkp + c * hkq;
+            }
+        }
+
+        // Apply rotation to eigenvectors
+        for (int k = 0; k < n; ++k) {
+            double vkp = eigenvectors[k * n + p];
+            double vkq = eigenvectors[k * n + q];
+            eigenvectors[k * n + p] = c * vkp - s * vkq;
+            eigenvectors[k * n + q] = s * vkp + c * vkq;
+        }
+    }
+
+    // Extract eigenvalues
+    eigenvalues.resize(n);
+    for (int i = 0; i < n; ++i) {
+        eigenvalues[i] = H[i * n + i];
+    }
+
+    // Sort eigenvalues ascending with corresponding eigenvector columns
+    for (int i = 0; i < n - 1; ++i) {
+        for (int j = i + 1; j < n; ++j) {
+            if (eigenvalues[j] < eigenvalues[i]) {
+                std::swap(eigenvalues[i], eigenvalues[j]);
+                for (int k = 0; k < n; ++k) {
+                    std::swap(eigenvectors[k * n + i], eigenvectors[k * n + j]);
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
 // FON History for Geometry Scan Continuation
 // ============================================================================
 

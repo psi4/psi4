@@ -481,35 +481,39 @@ class REKS : public RHF {
     /// Get W_ad Lagrange multiplier (off-diagonal SI coupling for a,d pair)
     /// For REKS(2,2) this is Wrs
     [[nodiscard]] double get_Wrs() const {
-        return active_space_->get_lagrangians().W_ad;
+        return active_space_->get_lagrangians()[0];
     }
 
     /// Get W_ad Lagrange multiplier (same as Wrs, alternative name for REKS(4,4))
     [[nodiscard]] double get_W_ad() const {
-        return active_space_->get_lagrangians().W_ad;
+        return active_space_->get_lagrangians()[0];
     }
 
     /// Get W_bc Lagrange multiplier (off-diagonal SI coupling for b,c pair)
     /// Only valid for REKS(4,4)
     [[nodiscard]] double get_Wbc() const {
-        return active_space_->get_lagrangians().W_bc;
+        const auto& l = active_space_->get_lagrangians();
+        return l.size() > 1 ? l[1] : 0.0;
     }
 
     /// Get W_bc Lagrange multiplier (alternative name)
     [[nodiscard]] double get_W_bc() const {
-        return active_space_->get_lagrangians().W_bc;
+        const auto& l = active_space_->get_lagrangians();
+        return l.size() > 1 ? l[1] : 0.0;
     }
 
     /// Get W_ac Lagrange multiplier (inter-pair SI coupling for a,c)
     /// Only valid for REKS(4,4) 9SI, post-SCF (requires compute_si())
     [[nodiscard]] double get_W_ac() const {
-        return active_space_->get_lagrangians().W_ac;
+        const auto& l = active_space_->get_lagrangians();
+        return l.size() > 2 ? l[2] : 0.0;
     }
 
     /// Get W_bd Lagrange multiplier (inter-pair SI coupling for b,d)
     /// Only valid for REKS(4,4) 9SI, post-SCF (requires compute_si())
     [[nodiscard]] double get_W_bd() const {
-        return active_space_->get_lagrangians().W_bd;
+        const auto& l = active_space_->get_lagrangians();
+        return l.size() > 3 ? l[3] : 0.0;
     }
 
     // ========================================================================

@@ -155,21 +155,64 @@ public:
      *
      * @param[out] C_L Vector of weights (resized if needed)
      */
-    virtual void compute_weights(std::vector<double>& C_L) const = 0;
+    /**
+     * @brief Number of SA configurations
+     * @return 2 for REKS(2,2) (PPS, OSS), 3 for REKS(4,4) (PPS, OSS1, OSS2)
+     */
+    [[nodiscard]] virtual int n_sa_configs() const = 0;
 
     /**
-     * @brief Compute derivatives of C_L weights w.r.t. FON
-     *
-     * Required for Newton-Raphson FON optimization.
-     *
-     * @param[out] dC_dfon First derivatives dC_L/d(fon_p) for each L
-     * @param[out] d2C_dfon2 Second derivatives d^2C_L/d(fon_p)^2 for each L
-     * @param pair_idx Index of the GVB pair (for REKS(2,2), always 0)
+     * @brief SA weight for configuration K
+     * @param K Configuration index (0=PPS, 1=OSS/OSS1, 2=OSS2)
      */
-    virtual void compute_weight_derivs(
+    [[nodiscard]] virtual double sa_config_weight(int K) const = 0;
+
+    /**
+     * @brief Compute C_L weights for a single SA configuration
+     * @param K Configuration index
+     * @param[out] C_L Weights (resized to n_microstates, zeroed for unused)
+     */
+    virtual void compute_config_weights(int K, std::vector<double>& C_L) const = 0;
+
+    /**
+     * @brief Compute dC_L/d(fon) for a single SA configuration
+     * @param K Configuration index
+     * @param pair_idx GVB pair index (which FON variable)
+     * @param[out] dC First derivatives
+     * @param[out] d2C Second derivatives
+     */
+    virtual void compute_config_weight_derivs(int K, int pair_idx,
+        std::vector<double>& dC, std::vector<double>& d2C) const = 0;
+
+    /**
+     * @brief Compute combined SA-REKS weights: C_L = sum_K w_K * C_K_L
+     *
+     * Default implementation uses n_sa_configs(), sa_config_weight(K),
+     * and compute_config_weights(K, C_L).
+     */
+    void compute_weights(std::vector<double>& C_L) const;
+
+    /**
+     * @brief Compute combined SA-REKS weight derivatives
+     *
+     * Default implementation uses compute_config_weight_derivs.
+     */
+    void compute_weight_derivs(
         std::vector<double>& dC_dfon,
         std::vector<double>& d2C_dfon2,
-        int pair_idx = 0) const = 0;
+        int pair_idx = 0) const;
+
+    /**
+     * @brief Compute energy for a single configuration
+     * @param K Configuration index (0=PPS, etc.)
+     * @param E_micro Microstate energies
+     * @return E_K = sum_L FACT_L * C_K_L * E_L
+     */
+    [[nodiscard]] double compute_energy_for_config(int K, const std::vector<double>& E_micro) const {
+        std::vector<double> C_K;
+        compute_config_weights(K, C_K);
+        return compute_config_energy(C_K, E_micro, get_symmetry_factors());
+    }
 
     // ========================================================================
     // State Averaging Parameters
@@ -247,16 +290,28 @@ public:
      * @param L Microstate index
      * @return Index into base_density_patterns array
      *
-     * Converts alpha occupation pattern to bitmask index
+     * Converts alpha occupation pattern to bitmask: index = sum(alpha[i] * 2^i)
      */
-    [[nodiscard]] virtual int get_alpha_base_idx(int L) const = 0;
+    [[nodiscard]] int get_alpha_base_idx(int L) const {
+        const auto& m = microstate(L);
+        int idx = 0;
+        for (int i = 0; i < n_orbitals(); ++i)
+            idx += m.alpha[i] << i;
+        return idx;
+    }
 
     /**
      * @brief Get base density index for beta density of microstate L
      * @param L Microstate index
      * @return Index into base_density_patterns array
      */
-    [[nodiscard]] virtual int get_beta_base_idx(int L) const = 0;
+    [[nodiscard]] int get_beta_base_idx(int L) const {
+        const auto& m = microstate(L);
+        int idx = 0;
+        for (int i = 0; i < n_orbitals(); ++i)
+            idx += m.beta[i] << i;
+        return idx;
+    }
 
     // ========================================================================
     // Energy Weighting (Symmetry Factors)
@@ -267,10 +322,23 @@ public:
      * @param L Microstate index
      * @return Multiplier for energy contribution (1.0 or 2.0)
      *
-     * Accounts for spin-paired microstates counted once.
-     * For REKS(2,2): FACT=1.0 for L=0,1; FACT=2.0 for L=2,3
+     * Closed-shell microstates (alpha == beta) get FACT=1.0.
+     * Open-shell microstates (alpha != beta) get FACT=2.0, accounting
+     * for spin partners with identical energies.
      */
-    [[nodiscard]] virtual double get_symmetry_factor(int L) const = 0;
+    [[nodiscard]] double get_symmetry_factor(int L) const {
+        const auto& m = microstate(L);
+        return (m.alpha == m.beta) ? 1.0 : 2.0;
+    }
+
+    /// Get symmetry factors for all microstates as a vector (convenience for compute_config_energy)
+    [[nodiscard]] std::vector<double> get_symmetry_factors() const {
+        std::vector<double> factors(n_microstates());
+        for (int L = 0; L < n_microstates(); ++L) {
+            factors[L] = get_symmetry_factor(L);
+        }
+        return factors;
+    }
 
     // ========================================================================
     // Multi-variable FON Optimization
@@ -406,19 +474,21 @@ public:
     // ========================================================================
 
     /**
-     * @brief Lagrange multipliers for off-diagonal coupling in SI Hamiltonian.
+     * @brief Describes an orbital pair for Lagrangian accumulation.
      *
-     * Accumulated during fock_sa_to_macro() calls.
-     * - W_ad: (a,d) or (r,s) coupling (primary for both 2,2 and 4,4)
-     * - W_bc: (b,c) coupling (REKS(4,4) only)
-     * - W_ac, W_bd: inter-pair couplings (REKS(4,4) 9SI only)
+     * During fock_sa_to_macro(), each pair contributes:
+     *   lagrangians_[k] += Cl * (n_alpha[orb_from] * Fa[act[orb_from]][act[orb_to]]
+     *                           + n_beta[orb_from]  * Fb[act[orb_from]][act[orb_to]])
      */
-    struct Lagrangians {
-        double W_ad = 0.0;
-        double W_bc = 0.0;
-        double W_ac = 0.0;
-        double W_bd = 0.0;
+    struct LagrangianPair {
+        int orb_from;   ///< Active orbital providing occupation weight
+        int orb_to;     ///< Other active orbital
     };
+
+    /// Get the Lagrangian pair definitions for this active space.
+    /// REKS(2,2): {{0,1}} (one pair: r->s)
+    /// REKS(4,4): {{0,3},{1,2},{0,2},{1,3}} (W_ad, W_bc, W_ac, W_bd)
+    [[nodiscard]] virtual const std::vector<LagrangianPair>& get_lagrangian_pairs() const = 0;
 
     /**
      * @brief Add SA-microstate L contribution to coupling Fock matrix.
@@ -434,18 +504,20 @@ public:
      * @param Ncore Number of core orbitals
      * @param N Total MO dimension (nsopi[0])
      */
-    virtual void fock_sa_to_macro(
+    void fock_sa_to_macro(
         int L, double Cl_scaled,
         double** Fa_MO, double** Fb_MO,
         double** F_reks,
         const std::vector<int>& active_mo,
-        int Ncore, int N) = 0;
+        int Ncore, int N);
 
     /// Reset accumulated Lagrangians before a new Fock coupling loop.
-    virtual void reset_lagrangians() { lagr_ = Lagrangians{}; }
+    virtual void reset_lagrangians() {
+        lagrangians_.assign(get_lagrangian_pairs().size(), 0.0);
+    }
 
-    /// Get accumulated Lagrange multipliers.
-    [[nodiscard]] const Lagrangians& get_lagrangians() const { return lagr_; }
+    /// Get accumulated Lagrange multipliers (indexed by get_lagrangian_pairs()).
+    [[nodiscard]] const std::vector<double>& get_lagrangians() const { return lagrangians_; }
 
     /// Optimize inter-pair FONs and recompute W_ac/W_bd (post-SCF, 9SI).
     /// Default: no-op (REKS(2,2) has no inter-pair coupling).
@@ -465,7 +537,21 @@ public:
      *
      * For REKS(2,2): orbital_idx=0 -> f_r, orbital_idx=1 -> f_s
      */
-    [[nodiscard]] virtual double get_effective_fon(int orbital_idx) const = 0;
+    /**
+     * @brief Effective FON for Fock matrix coupling
+     * @param orbital_idx Active orbital index (0-based)
+     * @return f_i = (n_i/2)*w_PPS + 0.5*w_OSS
+     *
+     * Looks up the FON from the GVB pair containing this orbital.
+     */
+    [[nodiscard]] double get_effective_fon(int orbital_idx) const {
+        double n_i = 0.0;
+        for (int p = 0; p < n_pairs(); ++p) {
+            if (pair(p).p == orbital_idx) { n_i = pair(p).fon_p; break; }
+            if (pair(p).q == orbital_idx) { n_i = pair(p).fon_q; break; }
+        }
+        return (n_i / 2.0) * w_PPS() + 0.5 * w_OSS();
+    }
 
     // ========================================================================
     // SI-SA (State Interaction) Methods
@@ -715,10 +801,7 @@ public:
         const std::vector<double>& E_micro,
         const std::vector<SharedMatrix>& /*F_alpha_MO*/,
         const std::vector<SharedMatrix>& /*F_beta_MO*/,
-        double W_ad,
-        double W_bc,
-        double W_ac,
-        double W_bd,
+        const std::vector<double>& /*lagrangians*/,
         const std::vector<int>& /*active_mo_indices*/,
         int n_si_states = 9) const {
         // Default: return placeholder (REKS(2,2) doesn't use this)
@@ -751,8 +834,9 @@ public:
     static std::unique_ptr<REKSActiveSpace> create_4_4(double w_pps = 1.0/3.0);
 
 protected:
-    /// Accumulated Lagrange multipliers (set by fock_sa_to_macro, read by SI code)
-    Lagrangians lagr_;
+    /// Accumulated Lagrange multipliers (set by fock_sa_to_macro, read by SI code).
+    /// Indexed by get_lagrangian_pairs(): [0]=W_ad/W_rs, [1]=W_bc, [2]=W_ac, [3]=W_bd
+    std::vector<double> lagrangians_;
 
 private:
     /// Cached SA JK index map: pattern -> JK batch index (-1 if not in SA batch)
@@ -800,11 +884,13 @@ public:
 
     const Microstate& microstate(int L) const override { return microstates_[L]; }
 
-    void compute_weights(std::vector<double>& C_L) const override;
-    void compute_weight_derivs(
-        std::vector<double>& dC_dfon,
-        std::vector<double>& d2C_dfon2,
-        int pair_idx = 0) const override;
+    [[nodiscard]] int n_sa_configs() const override { return 2; }  // PPS, OSS
+    [[nodiscard]] double sa_config_weight(int K) const override {
+        return (K == 0) ? w_pps_ : w_oss_;
+    }
+    void compute_config_weights(int K, std::vector<double>& C_L) const override;
+    void compute_config_weight_derivs(int K, int pair_idx,
+        std::vector<double>& dC, std::vector<double>& d2C) const override;
 
     double w_PPS() const override { return w_pps_; }
     double w_OSS() const override { return w_oss_; }
@@ -835,13 +921,9 @@ public:
 
     [[nodiscard]] int n_base_densities() const override { return 4; }  // 2^2
 
-    [[nodiscard]] int get_alpha_base_idx(int L) const override;
-    [[nodiscard]] int get_beta_base_idx(int L) const override;
-
-    [[nodiscard]] double get_symmetry_factor(int L) const override {
-        // L=0,1: closed-shell, FACT=1.0
-        // L=2,3: open-shell, FACT=2.0 (spin symmetry)
-        return (L >= 2) ? 2.0 : 1.0;
+    [[nodiscard]] const std::vector<LagrangianPair>& get_lagrangian_pairs() const override {
+        static const std::vector<LagrangianPair> pairs = {{0, 1}};  // W_rs: orbital r -> orbital s
+        return pairs;
     }
 
     [[nodiscard]] int n_fon_variables() const override { return 1; }
@@ -883,15 +965,6 @@ public:
                    const FONSolverContext& ctx) override;
 
     void configure_fon_solver(const FONSolverConfig& config) override;
-
-    void fock_sa_to_macro(
-        int L, double Cl_scaled,
-        double** Fa_MO, double** Fb_MO,
-        double** F_reks,
-        const std::vector<int>& active_mo,
-        int Ncore, int N) override;
-
-    [[nodiscard]] double get_effective_fon(int orbital_idx) const override;
 
     [[nodiscard]] SIResult compute_SI_energies(
         const std::vector<double>& E_micro,
@@ -972,11 +1045,13 @@ public:
 
     const Microstate& microstate(int L) const override { return microstates_[L]; }
 
-    void compute_weights(std::vector<double>& C_L) const override;
-    void compute_weight_derivs(
-        std::vector<double>& dC_dfon,
-        std::vector<double>& d2C_dfon2,
-        int pair_idx = 0) const override;
+    [[nodiscard]] int n_sa_configs() const override { return 3; }  // PPS, OSS1, OSS2
+    [[nodiscard]] double sa_config_weight(int K) const override {
+        return (K == 0) ? w_pps_ : (1.0 - w_pps_) / 2.0;
+    }
+    void compute_config_weights(int K, std::vector<double>& C_L) const override;
+    void compute_config_weight_derivs(int K, int pair_idx,
+        std::vector<double>& dC, std::vector<double>& d2C) const override;
 
     double w_PPS() const override { return w_pps_; }
     double w_OSS() const override { return (1.0 - w_pps_) / 2.0; }
@@ -1041,10 +1116,11 @@ public:
 
     [[nodiscard]] int n_base_densities() const override { return 16; }  // 2^4
 
-    [[nodiscard]] int get_alpha_base_idx(int L) const override;
-    [[nodiscard]] int get_beta_base_idx(int L) const override;
-
-    [[nodiscard]] double get_symmetry_factor(int L) const override;
+    [[nodiscard]] const std::vector<LagrangianPair>& get_lagrangian_pairs() const override {
+        // [0]=W_ad (a->d), [1]=W_bc (b->c), [2]=W_ac (a->c), [3]=W_bd (b->d)
+        static const std::vector<LagrangianPair> pairs = {{0, 3}, {1, 2}, {0, 2}, {1, 3}};
+        return pairs;
+    }
 
     [[nodiscard]] int n_fon_variables() const override { return 2; }
 
@@ -1088,22 +1164,13 @@ public:
 
     void configure_fon_solver(const FONSolverConfig& config) override;
 
-    void fock_sa_to_macro(
-        int L, double Cl_scaled,
-        double** Fa_MO, double** Fb_MO,
-        double** F_reks,
-        const std::vector<int>& active_mo,
-        int Ncore, int N) override;
-
     void reset_lagrangians() override {
-        REKSActiveSpace::reset_lagrangians();
+        lagrangians_.assign(get_lagrangian_pairs().size(), 0.0);
         inter_pair_fons_optimized_ = false;
     }
 
     void optimize_inter_pair_fons(const std::vector<double>& E_micro,
                                    int debug_level = 0) override;
-
-    [[nodiscard]] double get_effective_fon(int orbital_idx) const override;
 
     [[nodiscard]] SIResult compute_SI_energies(
         const std::vector<double>& E_micro,
@@ -1120,10 +1187,7 @@ public:
         const std::vector<double>& E_micro,
         const std::vector<SharedMatrix>& F_alpha_MO,
         const std::vector<SharedMatrix>& F_beta_MO,
-        double W_ad,
-        double W_bc,
-        double W_ac,
-        double W_bd,
+        const std::vector<double>& lagrangians,
         const std::vector<int>& active_mo_indices,
         int n_si_states = 9) const override;
 

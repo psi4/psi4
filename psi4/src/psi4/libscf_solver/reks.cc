@@ -1068,11 +1068,10 @@ void REKS::compute_si() {
 
     // --- Step 6: Optimize inter-pair FONs and build 9SI Hamiltonian ---
     active_space_->optimize_inter_pair_fons(E_sa_, reks_debug_);
-    auto lagr = active_space_->get_lagrangians();
+    const auto& lagr = active_space_->get_lagrangians();
     si_result_ = active_space_->compute_SI_energies_44(
         E_sa_, F_MO_alpha_full, F_MO_beta_full,
-        lagr.W_ad, lagr.W_bc, lagr.W_ac, lagr.W_bd,
-        active_mo_indices_, 9);
+        lagr, active_mo_indices_, 9);
 
     si_computed_ = true;
     // Local SI arrays (F_alpha_si, F_beta_si, etc.) released here
@@ -1462,7 +1461,7 @@ void REKS::form_F() {
         outfile->Printf("\n  === REKS Coupling Fock Matrix ===\n");
         outfile->Printf("  tr(F_reks_AO) = %15.10f\n", F_reks_->trace());
         outfile->Printf("  tr(F_reks_MO) = %15.10f\n", F_reks_MO->trace());
-        outfile->Printf("  Wrs_lagr      = %15.10f\n", active_space_->get_lagrangians().W_ad);
+        outfile->Printf("  Wrs_lagr      = %15.10f\n", active_space_->get_lagrangians()[0]);
 
         // Get active MO indices for debug output
         int active_r = active_mo_indices_[0];
@@ -1852,8 +1851,8 @@ double REKS::get_SI_energy(int state, int n_si_states) const {
         return 0.0;
     }
     // REKS(2,2): compute on the fly (cheap 2x2/3x3 diagonalization)
-    auto& lagr = active_space_->get_lagrangians();
-    auto si = active_space_->compute_SI_energies(E_sa_, lagr.W_ad, n_si_states);
+    const auto& lagr = active_space_->get_lagrangians();
+    auto si = active_space_->compute_SI_energies(E_sa_, lagr[0], n_si_states);
     if (state >= 0 && state < static_cast<int>(si.energies.size())) {
         return si.energies[state];
     }

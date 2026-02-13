@@ -53,8 +53,7 @@ namespace psi {
 
 namespace reks {
 
-REKS22Space::REKS22Space(double w_pps, double w_oss)
-    : w_pps_(w_pps), w_oss_(w_oss) {
+REKS22Space::REKS22Space(double w_pps, double w_oss) : w_pps_(w_pps), w_oss_(w_oss) {
     // Initialize GVB pair at symmetric occupation: n_r=1.0, n_s=1.0
     // This is consistent with GAMESS and allows the FON optimizer to
     // find the global minimum (which may be at n_r != 2.0 for some systems).
@@ -93,147 +92,73 @@ void REKS22Space::init_microstates() {
     microstates_[3] = Microstate({1, 1}, {0, 0});
 }
 
-void REKS22Space::compute_weights(std::vector<double>& C_L) const {
-    // Resize if needed
-    if (C_L.size() != 4) {
-        C_L.resize(4);
-    }
+void REKS22Space::compute_config_weights(int K, std::vector<double>& C_L) const {
+    C_L.assign(4, 0.0);
 
-    // Get current FONs
     double n_r = pair_.fon_p;
     double n_s = pair_.fon_q;
 
-    // Compute f(n_r * n_s) - the interpolating function
-    double f = f_interp(n_r * n_s);
-
-    // SA-REKS weight formulas for state-averaged ensemble
-    // L=0: C_0 = w_PPS * n_r/2
-    C_L[0] = w_pps_ * n_r / 2.0;
-
-    // L=1: C_1 = w_PPS * n_s/2
-    C_L[1] = w_pps_ * n_s / 2.0;
-
-    // L=2: C_2 = w_OSS - 0.5 * w_PPS * f(n_r*n_s)
-    C_L[2] = w_oss_ - 0.5 * w_pps_ * f;
-
-    // L=3: C_3 = 0.5 * w_PPS * f(n_r*n_s) - 0.5 * w_OSS
-    C_L[3] = 0.5 * w_pps_ * f - 0.5 * w_oss_;
+    if (K == 0) {
+        // PPS weights
+        double f = f_interp(n_r * n_s);
+        C_L[0] = n_r / 2.0;
+        C_L[1] = n_s / 2.0;
+        C_L[2] = -f / 2.0;
+        C_L[3] = f / 2.0;
+    } else if (K == 1) {
+        // OSS weights (constant, independent of FONs)
+        C_L[2] = 1.0;
+        C_L[3] = -0.5;
+    } else if (K == 2) {
+        // DES weights (PPS with r<->s swapped, f sign flipped)
+        double f = f_interp(n_r * n_s);
+        C_L[0] = n_s / 2.0;
+        C_L[1] = n_r / 2.0;
+        C_L[2] = f / 2.0;
+        C_L[3] = -f / 2.0;
+    }
 }
 
-void REKS22Space::compute_weight_derivs(
-    std::vector<double>& dC_dfon,
-    std::vector<double>& d2C_dfon2,
-    int pair_idx) const {
+void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
+    std::vector<double>& dC, std::vector<double>& d2C) const {
 
-    // Resize if needed
-    if (dC_dfon.size() != 4) {
-        dC_dfon.resize(4);
-    }
-    if (d2C_dfon2.size() != 4) {
-        d2C_dfon2.resize(4);
-    }
+    dC.assign(4, 0.0);
+    d2C.assign(4, 0.0);
 
-    // Get current FONs
+    if (K == 1) return;  // OSS weights are constant w.r.t. n_r
+
+    // PPS weight derivatives w.r.t. n_r
     double n_r = pair_.fon_p;
     double n_s = pair_.fon_q;
-
-    // Compute f and derivatives at x = n_r * n_s
     double x = n_r * n_s;
-    double f = f_interp(x);
     double df_dx = df_interp(x);
     double d2f_dx2 = d2f_interp(x);
 
-    // Chain rule: x = n_r * n_s, dx/dn_r = n_s (since n_s = 2 - n_r)
-    // df/dn_r = df/dx * dx/dn_r = df/dx * n_s
+    // Chain rule: dx/dn_r = n_s, dn_s/dn_r = -1
     double df_dnr = df_dx * n_s;
-
-    // d2f/dn_r^2 = d/dn_r[df/dx * n_s]
-    //           = d2f/dx^2 * (dx/dn_r)^2 + df/dx * d(n_s)/dn_r
-    //           = d2f/dx^2 * n_s^2 + df/dx * (-1)
-    // Since dn_s/dn_r = -1
     double d2f_dnr2 = d2f_dx2 * n_s * n_s - df_dx;
 
-    // First derivatives dC_L/dn_r:
-    //
-    // C_0 = w_PPS * n_r/2             -> dC_0/dn_r = w_PPS/2
-    dC_dfon[0] = w_pps_ / 2.0;
+    dC[0] = 0.5;
+    dC[1] = -0.5;
+    dC[2] = -0.5 * df_dnr;
+    dC[3] = 0.5 * df_dnr;
 
-    // C_1 = w_PPS * n_s/2             -> dC_1/dn_r = w_PPS * (-1/2) = -w_PPS/2
-    dC_dfon[1] = -w_pps_ / 2.0;
-
-    // C_2 = w_OSS - 0.5*w_PPS*f       -> dC_2/dn_r = -0.5*w_PPS*df/dn_r
-    dC_dfon[2] = -0.5 * w_pps_ * df_dnr;
-
-    // C_3 = 0.5*w_PPS*f - 0.5*w_OSS   -> dC_3/dn_r = 0.5*w_PPS*df/dn_r
-    dC_dfon[3] = 0.5 * w_pps_ * df_dnr;
-
-    // Second derivatives d2C_L/dn_r^2:
-    //
-    // C_0 and C_1 are linear in n_r, so second derivative = 0
-    d2C_dfon2[0] = 0.0;
-    d2C_dfon2[1] = 0.0;
-
-    // C_2: d2C_2/dn_r^2 = -0.5*w_PPS * d2f/dn_r^2
-    d2C_dfon2[2] = -0.5 * w_pps_ * d2f_dnr2;
-
-    // C_3: d2C_3/dn_r^2 = 0.5*w_PPS * d2f/dn_r^2
-    d2C_dfon2[3] = 0.5 * w_pps_ * d2f_dnr2;
+    d2C[2] = -0.5 * d2f_dnr2;
+    d2C[3] = 0.5 * d2f_dnr2;
 }
 
-int REKS22Space::get_alpha_base_idx(int L) const {
-    // Convert occupation pattern to base density index using bitmask encoding.
-    // index = sum(alpha[i] * 2^i) where i is orbital index.
-    // Patterns: {0,0}->0, {1,0}->1, {0,1}->2, {1,1}->3
-    const auto& micro = microstates_[L];
-    return micro.alpha[0] + 2 * micro.alpha[1];
-}
-
-int REKS22Space::get_beta_base_idx(int L) const {
-    // Same logic as alpha
-    const auto& micro = microstates_[L];
-    return micro.beta[0] + 2 * micro.beta[1];
-}
-
-std::vector<double> REKS22Space::compute_energy_gradient(
-    const std::vector<double>& E_micro,
-    const std::vector<double>& C_L) const {
-
-    // For REKS(2,2): single FON variable n_r
-    // dE_SA/dn_r = sum_L { FACT_L * dC_L/dn_r * E_L }
-    //
-    // Where FACT_L accounts for spin symmetry:
-    //   L=0,1: FACT=1.0 (closed-shell)
-    //   L=2,3: FACT=2.0 (open-shell with spin partner)
-
+std::vector<double> REKS22Space::compute_energy_gradient(const std::vector<double>& E_micro,
+                                                         const std::vector<double>& C_L) const {
     std::vector<double> dC_dfon(4), d2C_dfon2(4);
     compute_weight_derivs(dC_dfon, d2C_dfon2);
-
-    double gradient = 0.0;
-    for (int L = 0; L < 4; ++L) {
-        double FACT = (L >= 2) ? 2.0 : 1.0;
-        gradient += FACT * dC_dfon[L] * E_micro[L];
-    }
-
-    return {gradient};
+    return {compute_config_energy(dC_dfon, E_micro, get_symmetry_factors())};
 }
 
-std::vector<double> REKS22Space::compute_energy_hessian(
-    const std::vector<double>& E_micro,
-    const std::vector<double>& C_L) const {
-
-    // For REKS(2,2): single FON variable n_r
-    // d2E_SA/dn_r^2 = sum_L { FACT_L * d2C_L/dn_r^2 * E_L }
-
+std::vector<double> REKS22Space::compute_energy_hessian(const std::vector<double>& E_micro,
+                                                        const std::vector<double>& C_L) const {
     std::vector<double> dC_dfon(4), d2C_dfon2(4);
     compute_weight_derivs(dC_dfon, d2C_dfon2);
-
-    double hessian = 0.0;
-    for (int L = 0; L < 4; ++L) {
-        double FACT = (L >= 2) ? 2.0 : 1.0;
-        hessian += FACT * d2C_dfon2[L] * E_micro[L];
-    }
-
-    return {hessian};
+    return {compute_config_energy(d2C_dfon2, E_micro, get_symmetry_factors())};
 }
 
 // ============================================================================
@@ -241,17 +166,9 @@ std::vector<double> REKS22Space::compute_energy_hessian(
 // ============================================================================
 
 double REKS22Space::compute_target_energy(const std::vector<double>& E_micro) const {
-    // For REKS(2,2): target = E_SA (state-averaged energy)
-    // E_SA = sum_L { FACT_L * C_L * E_L }
     std::vector<double> C_L;
     compute_weights(C_L);
-
-    double E_SA = 0.0;
-    for (int L = 0; L < 4; ++L) {
-        double FACT = (L >= 2) ? 2.0 : 1.0;
-        E_SA += FACT * C_L[L] * E_micro[L];
-    }
-    return E_SA;
+    return compute_config_energy(C_L, E_micro, get_symmetry_factors());
 }
 
 std::vector<double> REKS22Space::compute_target_gradient(const std::vector<double>& E_micro) const {
@@ -268,40 +185,12 @@ std::vector<double> REKS22Space::compute_target_hessian(const std::vector<double
     return compute_energy_hessian(E_micro, C_L);
 }
 
-double REKS22Space::get_effective_fon(int orbital_idx) const {
-    // Effective FON for Fock matrix coupling: f_i = (n_i/2)*w_PPS + 0.5*w_OSS
-    double n_i = (orbital_idx == 0) ? pair_.fon_p : pair_.fon_q;
-    return (n_i / 2.0) * w_pps_ + 0.5 * w_oss_;
-}
+double REKS22Space::compute_energy_PPS(const std::vector<double>& E_micro) const { return compute_energy_for_config(0, E_micro); }
+double REKS22Space::compute_energy_OSS1(const std::vector<double>& E_micro) const { return compute_energy_for_config(1, E_micro); }
+double REKS22Space::compute_energy_OSS2(const std::vector<double>& E_micro) const { return compute_energy_for_config(2, E_micro); }
 
-double REKS22Space::compute_energy_PPS(const std::vector<double>& E_micro) const {
-    // E_PPS = sum_L C_L^{PPS} * FACT_L * E_L with pure PPS weights (w_PPS=1, w_OSS=0)
-    double n_r = pair_.fon_p;
-    double n_s = pair_.fon_q;
-    double f = f_interp(n_r * n_s);
-    return (n_r / 2.0) * E_micro[0] + (n_s / 2.0) * E_micro[1]
-         + 2.0 * (-f / 2.0) * E_micro[2] + 2.0 * (f / 2.0) * E_micro[3];
-}
-
-double REKS22Space::compute_energy_OSS1(const std::vector<double>& E_micro) const {
-    // E_OSS = 2*E[2] - E[3] (for REKS(2,2), OSS1 = OSS)
-    return 2.0 * E_micro[2] - E_micro[3];
-}
-
-double REKS22Space::compute_energy_OSS2(const std::vector<double>& E_micro) const {
-    // E_DES = swap n_r/n_s weights and negate open-shell terms
-    double n_r = pair_.fon_p;
-    double n_s = pair_.fon_q;
-    double f = f_interp(n_r * n_s);
-    return (n_s / 2.0) * E_micro[0] + (n_r / 2.0) * E_micro[1]
-         - 2.0 * (-f / 2.0) * E_micro[2] - 2.0 * (f / 2.0) * E_micro[3];
-}
-
-REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(
-    const std::vector<double>& E_micro,
-    double Wrs,
-    int n_si_states) const {
-
+REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<double>& E_micro, double Wrs,
+                                                           int n_si_states) const {
     // SI-SA-REKS: build and diagonalize state interaction Hamiltonian
     // Couples PPS, OSS, and optionally DES states
 
@@ -317,15 +206,15 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(
     double C_pps[4] = {n_r / 2.0, n_s / 2.0, -f / 2.0, f / 2.0};
 
     // E_PPS = sum_L C_L^{PPS} * FACT_L * E_L
-    result.E_PPS = C_pps[0] * E_micro[0] + C_pps[1] * E_micro[1]
-                 + 2.0 * C_pps[2] * E_micro[2] + 2.0 * C_pps[3] * E_micro[3];
+    result.E_PPS =
+        C_pps[0] * E_micro[0] + C_pps[1] * E_micro[1] + 2.0 * C_pps[2] * E_micro[2] + 2.0 * C_pps[3] * E_micro[3];
 
     // E_OSS = 2*E_L[2] - E_L[3]
     result.E_OSS = 2.0 * E_micro[2] - E_micro[3];
 
     // E_DES: swap n_r/n_s weights and negate open-shell terms
-    result.E_DES = C_pps[1] * E_micro[0] + C_pps[0] * E_micro[1]
-                 - 2.0 * C_pps[2] * E_micro[2] - 2.0 * C_pps[3] * E_micro[3];
+    result.E_DES =
+        C_pps[1] * E_micro[0] + C_pps[0] * E_micro[1] - 2.0 * C_pps[2] * E_micro[2] - 2.0 * C_pps[3] * E_micro[3];
 
     // Off-diagonal coupling elements
     // H_12 = Wrs * (sqrt(n_r) - sqrt(n_s)) * sqrt(2)
@@ -392,91 +281,19 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(
         // H = | E_PPS   H_12    0    |
         //     | H_12    E_OSS   H_23 |
         //     |   0     H_23  E_DES  |
-        //
-        // Use explicit 3x3 eigenvalue solver (Cardano's formula)
-        // For simplicity, we use iterative Jacobi diagonalization
 
-        double H[3][3] = {
-            {result.E_PPS, result.H_12, 0.0},
-            {result.H_12, result.E_OSS, result.H_23},
-            {0.0, result.H_23, result.E_DES}
-        };
+        double H_mat[9] = {result.E_PPS, result.H_12, 0.0,
+                           result.H_12,  result.E_OSS, result.H_23,
+                           0.0,          result.H_23,  result.E_DES};
 
-        // Initialize eigenvectors to identity
-        double V[3][3] = {
-            {1.0, 0.0, 0.0},
-            {0.0, 1.0, 0.0},
-            {0.0, 0.0, 1.0}
-        };
+        std::vector<double> evals, evecs;
+        jacobi_diagonalize(H_mat, 3, evals, evecs);
 
-        // Jacobi iteration for 3x3 symmetric matrix
-        const int max_iter = constants::FON_MAX_ITER;
-        const double tol = constants::NORM_THRESHOLD;
-
-        for (int iter = 0; iter < max_iter; ++iter) {
-            // Find largest off-diagonal element
-            double max_off = 0.0;
-            int p = 0, q = 1;
-            for (int i = 0; i < 3; ++i) {
-                for (int j = i + 1; j < 3; ++j) {
-                    if (std::abs(H[i][j]) > max_off) {
-                        max_off = std::abs(H[i][j]);
-                        p = i;
-                        q = j;
-                    }
-                }
-            }
-
-            if (max_off < tol) break;
-
-            // Compute rotation angle
-            double theta = (H[q][q] - H[p][p]) / (2.0 * H[p][q]);
-            double t = (theta >= 0) ?
-                       1.0 / (theta + std::sqrt(1.0 + theta * theta)) :
-                      -1.0 / (-theta + std::sqrt(1.0 + theta * theta));
-            double c = 1.0 / std::sqrt(1.0 + t * t);
-            double s = t * c;
-
-            // Apply Jacobi rotation to H
-            double H_pp = H[p][p];
-            double H_qq = H[q][q];
-            double H_pq = H[p][q];
-
-            H[p][p] = c * c * H_pp - 2.0 * s * c * H_pq + s * s * H_qq;
-            H[q][q] = s * s * H_pp + 2.0 * s * c * H_pq + c * c * H_qq;
-            H[p][q] = H[q][p] = 0.0;
-
-            for (int k = 0; k < 3; ++k) {
-                if (k != p && k != q) {
-                    double H_kp = H[k][p];
-                    double H_kq = H[k][q];
-                    H[k][p] = H[p][k] = c * H_kp - s * H_kq;
-                    H[k][q] = H[q][k] = s * H_kp + c * H_kq;
-                }
-            }
-
-            // Apply rotation to eigenvectors
-            for (int k = 0; k < 3; ++k) {
-                double V_kp = V[k][p];
-                double V_kq = V[k][q];
-                V[k][p] = c * V_kp - s * V_kq;
-                V[k][q] = s * V_kp + c * V_kq;
-            }
-        }
-
-        // Extract eigenvalues and sort them
-        std::vector<std::pair<double, int>> eig_pairs = {
-            {H[0][0], 0}, {H[1][1], 1}, {H[2][2], 2}
-        };
-        std::sort(eig_pairs.begin(), eig_pairs.end());
-
-        result.energies.resize(3);
+        result.energies = std::move(evals);
         result.coeffs.resize(9);
         for (int i = 0; i < 3; ++i) {
-            result.energies[i] = eig_pairs[i].first;
-            int col = eig_pairs[i].second;
             for (int j = 0; j < 3; ++j) {
-                result.coeffs[i * 3 + j] = V[j][col];
+                result.coeffs[i * 3 + j] = evecs[j * 3 + i];
             }
         }
     }
@@ -509,8 +326,7 @@ void REKS22Space::configure_fon_solver(const FONSolverConfig& config) {
 //   - Limit FON change per SCF iteration (max_delta_)
 //   - Ensures Fock matrix continuity for DIIS
 
-void REKS22Space::solve_fon(const std::vector<double>& E_micro,
-                            const FONSolverContext& ctx) {
+void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverContext& ctx) {
     double n_r_current = pair_.fon_p;
 
     // =========================================================================
@@ -519,8 +335,8 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro,
     if (ctx.scf_iteration < freeze_iters_) {
         if (ctx.debug_level >= 1) {
             outfile->Printf("\n  === RexSolver(2,2): Phase 1 (FON frozen) ===\n");
-            outfile->Printf("  Iteration %d < %d: keeping n_r = %.6f (frozen)\n",
-                           ctx.scf_iteration, freeze_iters_, n_r_current);
+            outfile->Printf("  Iteration %d < %d: keeping n_r = %.6f (frozen)\n", ctx.scf_iteration, freeze_iters_,
+                            n_r_current);
         }
         prev_n_r_ = n_r_current;
         return;
@@ -553,8 +369,7 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro,
 
         if (ctx.debug_level >= 1) {
             outfile->Printf("\n  === RexSolver(2,2): Symmetry Detected ===\n");
-            outfile->Printf("  |E[0] - E[1]| = %.2e < %.2e (threshold)\n",
-                           E_asymmetry, symmetry_threshold);
+            outfile->Printf("  |E[0] - E[1]| = %.2e < %.2e (threshold)\n", E_asymmetry, symmetry_threshold);
             outfile->Printf("  Setting n_r = 1.0 (symmetric biradical solution)\n");
         }
 
@@ -572,12 +387,10 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro,
         prev_n_r_ = n_r_symmetric;
 
         if (ctx.debug_level >= 1) {
-            double E_SA = E_micro[0] * w_pps * n_r_symmetric / 2.0
-                        + E_micro[1] * w_pps * (2.0 - n_r_symmetric) / 2.0
-                        + 2.0 * E_micro[2] * (w_oss - 0.5 * w_pps)
-                        + 2.0 * E_micro[3] * (0.5 * w_pps - 0.5 * w_oss);
-            outfile->Printf("  Final: n_r = %12.8f, n_s = %12.8f, E_SA = %20.12f\n",
-                           n_r_symmetric, 2.0 - n_r_symmetric, E_SA);
+            double E_SA = E_micro[0] * w_pps * n_r_symmetric / 2.0 + E_micro[1] * w_pps * (2.0 - n_r_symmetric) / 2.0 +
+                          2.0 * E_micro[2] * (w_oss - 0.5 * w_pps) + 2.0 * E_micro[3] * (0.5 * w_pps - 0.5 * w_oss);
+            outfile->Printf("  Final: n_r = %12.8f, n_s = %12.8f, E_SA = %20.12f\n", n_r_symmetric, 2.0 - n_r_symmetric,
+                            E_SA);
         }
         return;
     }
@@ -586,13 +399,12 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro,
     auto compute_E_SA = [&](double nr) -> double {
         double ns = 2.0 - nr;
         double x = nr * ns;
-        double f = reks::f_interp(x);
+        double f = f_interp(x);
         double C0 = w_pps * nr / 2.0;
         double C1 = w_pps * ns / 2.0;
         double C2 = w_oss - 0.5 * w_pps * f;
         double C3 = 0.5 * w_pps * f - 0.5 * w_oss;
-        return C0 * E_micro[0] + C1 * E_micro[1]
-             + 2.0 * C2 * E_micro[2] + 2.0 * C3 * E_micro[3];
+        return C0 * E_micro[0] + C1 * E_micro[1] + 2.0 * C2 * E_micro[2] + 2.0 * C3 * E_micro[3];
     };
 
     // Multi-start optimization to find the global minimum
@@ -603,10 +415,9 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro,
 
     if (ctx.debug_level >= 1) {
         outfile->Printf("\n  === RexSolver(2,2): Phase 2 (FON optimization) ===\n");
-        outfile->Printf("  E_micro: [0]=%.8f, [1]=%.8f, [2]=%.8f, [3]=%.8f\n",
-                       E_micro[0], E_micro[1], E_micro[2], E_micro[3]);
-        outfile->Printf("  prev_n_r = %.6f, max_delta = %.4f\n",
-                       prev_n_r_, max_delta_);
+        outfile->Printf("  E_micro: [0]=%.8f, [1]=%.8f, [2]=%.8f, [3]=%.8f\n", E_micro[0], E_micro[1], E_micro[2],
+                        E_micro[3]);
+        outfile->Printf("  prev_n_r = %.6f, max_delta = %.4f\n", prev_n_r_, max_delta_);
     }
 
     for (double n_r_start : start_points) {
@@ -622,7 +433,7 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro,
 
             // Interpolating function and derivatives at x = n_r*n_s
             double x = n_r * n_s;
-            double f = reks::f_interp(x);
+            double f = f_interp(x);
             double df_dx = reks::df_interp(x);
             double d2f_dx2 = reks::d2f_interp(x);
 
@@ -637,12 +448,10 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro,
             double C2 = w_oss - 0.5 * w_pps * f;
             double C3 = 0.5 * w_pps * f - 0.5 * w_oss;
 
-            double E_SA_current = C0 * E_micro[0] + C1 * E_micro[1]
-                                + 2.0 * C2 * E_micro[2] + 2.0 * C3 * E_micro[3];
+            double E_SA_current = C0 * E_micro[0] + C1 * E_micro[1] + 2.0 * C2 * E_micro[2] + 2.0 * C3 * E_micro[3];
 
             // Energy gradient and Hessian
-            double dE_dnr = (w_pps / 2.0) * (E_micro[0] - E_micro[1])
-                          + w_pps * df_dnr * (E_micro[3] - E_micro[2]);
+            double dE_dnr = (w_pps / 2.0) * (E_micro[0] - E_micro[1]) + w_pps * df_dnr * (E_micro[3] - E_micro[2]);
             double d2E_dnr2 = w_pps * d2f_dnr2 * (E_micro[3] - E_micro[2]);
 
             // Newton-Raphson step
@@ -654,8 +463,8 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro,
             n_r = n_r_new;
 
             if (ctx.debug_level >= 2) {
-                outfile->Printf("    iter %2d: n_r=%.6f E=%.10f dE=%.2e d2E=%.2e delta=%.6f\n",
-                               iter, n_r, E_SA_current, dE_dnr, d2E_dnr2, delta);
+                outfile->Printf("    iter %2d: n_r=%.6f E=%.10f dE=%.2e d2E=%.2e delta=%.6f\n", iter, n_r, E_SA_current,
+                                dE_dnr, d2E_dnr2, delta);
             }
 
             // Convergence check
@@ -686,8 +495,8 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro,
         limited_n_r = std::clamp(limited_n_r, 0.0, 2.0);
 
         if (ctx.debug_level >= 1) {
-            outfile->Printf("  FON change limited: %.6f -> %.6f (delta %.4f -> %.4f)\n",
-                           best_n_r, limited_n_r, delta_from_prev, limited_n_r - prev_n_r_);
+            outfile->Printf("  FON change limited: %.6f -> %.6f (delta %.4f -> %.4f)\n", best_n_r, limited_n_r,
+                            delta_from_prev, limited_n_r - prev_n_r_);
         }
 
         best_n_r = limited_n_r;
@@ -699,8 +508,7 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro,
     prev_n_r_ = best_n_r;
 
     if (ctx.debug_level >= 1) {
-        outfile->Printf("  Final: n_r = %12.8f, n_s = %12.8f, E_SA = %20.12f\n",
-                        pair_.fon_p, pair_.fon_q, best_E_SA);
+        outfile->Printf("  Final: n_r = %12.8f, n_s = %12.8f, E_SA = %20.12f\n", pair_.fon_p, pair_.fon_q, best_E_SA);
     }
 }
 
@@ -708,94 +516,9 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro,
 // Fock coupling: SA-microstate -> coupling Fock matrix (REKS(2,2))
 // ---------------------------------------------------------------------------
 
-void REKS22Space::fock_sa_to_macro(
-    int L, double Cl,
-    double** Fa, double** Fb,
-    double** Freks,
-    const std::vector<int>& active_mo,
-    int Ncore, int N) {
-    // REKS(2,2): 2 active orbitals (r, s)
-
-    int active_r = active_mo[0];
-    int active_s = active_mo[1];
-
-    // Microstate occupations
-    int nra = microstates_[L].alpha[0];
-    int nrb = microstates_[L].beta[0];
-    int nsa = microstates_[L].alpha[1];
-    int nsb = microstates_[L].beta[1];
-
-    // Effective FONs
-    double fr = get_effective_fon(0);
-    double fs = get_effective_fon(1);
-
-    double Wc = 0.5 * Cl;
-
-    // Core-core block
-    for (int i = 0; i < Ncore; ++i) {
-        for (int j = i; j < Ncore; ++j) {
-            Freks[i][j] += Wc * (Fa[i][j] + Fb[i][j]);
-        }
-    }
-
-    // Virtual-virtual block
-    for (int i = active_s + 1; i < N; ++i) {
-        for (int j = i; j < N; ++j) {
-            Freks[i][j] += Wc * (Fa[i][j] + Fb[i][j]);
-        }
-    }
-
-    // Core-virtual block
-    for (int i = 0; i < Ncore; ++i) {
-        for (int j = active_s + 1; j < N; ++j) {
-            Freks[i][j] += Wc * (Fa[i][j] + Fb[i][j]);
-        }
-    }
-
-    // Active diagonal
-    double Wr_a = (fr > reks::constants::FON_THRESHOLD) ? 0.5 * Cl * nra / fr : 0.0;
-    double Wr_b = (fr > reks::constants::FON_THRESHOLD) ? 0.5 * Cl * nrb / fr : 0.0;
-    Freks[active_r][active_r] += Wr_a * Fa[active_r][active_r] + Wr_b * Fb[active_r][active_r];
-
-    double Ws_a = (fs > reks::constants::FON_THRESHOLD) ? 0.5 * Cl * nsa / fs : 0.0;
-    double Ws_b = (fs > reks::constants::FON_THRESHOLD) ? 0.5 * Cl * nsb / fs : 0.0;
-    Freks[active_s][active_s] += Ws_a * Fa[active_s][active_s] + Ws_b * Fb[active_s][active_s];
-
-    // Core-active coupling
-    double omfr = 1.0 - fr;
-    double Wcr_a = (omfr > reks::constants::FON_THRESHOLD) ? 0.5 * Cl * (1 - nra) / omfr : 0.0;
-    double Wcr_b = (omfr > reks::constants::FON_THRESHOLD) ? 0.5 * Cl * (1 - nrb) / omfr : 0.0;
-
-    double omfs = 1.0 - fs;
-    double Wcs_a = (omfs > reks::constants::FON_THRESHOLD) ? 0.5 * Cl * (1 - nsa) / omfs : 0.0;
-    double Wcs_b = (omfs > reks::constants::FON_THRESHOLD) ? 0.5 * Cl * (1 - nsb) / omfs : 0.0;
-
-    for (int c = 0; c < Ncore; ++c) {
-        Freks[c][active_r] += Wcr_a * Fa[c][active_r] + Wcr_b * Fb[c][active_r];
-        Freks[c][active_s] += Wcs_a * Fa[c][active_s] + Wcs_b * Fb[c][active_s];
-    }
-
-    // Active-virtual coupling
-    for (int v = active_s + 1; v < N; ++v) {
-        Freks[active_r][v] += Wr_a * Fa[active_r][v] + Wr_b * Fb[active_r][v];
-        Freks[active_s][v] += Ws_a * Fa[active_s][v] + Ws_b * Fb[active_s][v];
-    }
-
-    // Active-active coupling (r,s)
-    int signrs = (fr > fs) ? 1 : ((fr < fs) ? -1 : 0);
-    double Wrs_a = Cl * (nra - nsa) * signrs;
-    double Wrs_b = Cl * (nrb - nsb) * signrs;
-    Freks[active_r][active_s] += Wrs_a * Fa[active_r][active_s] + Wrs_b * Fb[active_r][active_s];
-
-    // Accumulate Lagrange multiplier for SI (W_ad stores W_rs for REKS(2,2))
-    lagr_.W_ad += Cl * (nra * Fa[active_r][active_s] + nrb * Fb[active_r][active_s]);
-}
-
-void REKS22Space::print_si_results(
-    const std::vector<double>& E_micro,
-    const SIResult& /*si_result*/) const {
+void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIResult& /*si_result*/) const {
     // Compute 2SI-2SA energies
-    double Wrs = lagr_.W_ad;
+    double Wrs = lagrangians_[0];
     auto si2 = compute_SI_energies(E_micro, Wrs, 2);
 
     outfile->Printf("\n  ============================================================\n");
@@ -820,17 +543,15 @@ void REKS22Space::print_si_results(
     outfile->Printf("    %-20s %22s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS");
     outfile->Printf("    %s\n", std::string(70, '-').c_str());
     for (int i = 0; i < 2; ++i) {
-        outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f\n",
-                        i, si2.energies[i],
-                        si2.coeffs[i * 2 + 0], si2.coeffs[i * 2 + 1]);
+        outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f\n", i, si2.energies[i], si2.coeffs[i * 2 + 0],
+                        si2.coeffs[i * 2 + 1]);
     }
 
     // Excitation energy
     if (si2.energies.size() >= 2) {
         double excitation_eV = (si2.energies[1] - si2.energies[0]) * 27.211386;
         outfile->Printf("\n  S0 -> S1 Excitation Energy:\n");
-        outfile->Printf("    Delta E = %20.12f Ha = %12.6f eV\n",
-                        si2.energies[1] - si2.energies[0], excitation_eV);
+        outfile->Printf("    Delta E = %20.12f Ha = %12.6f eV\n", si2.energies[1] - si2.energies[0], excitation_eV);
     }
 
     // 3SI-2SA energies
@@ -842,8 +563,7 @@ void REKS22Space::print_si_results(
     outfile->Printf("\n    %-20s %22s %14s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS", "C_DES");
     outfile->Printf("    %s\n", std::string(84, '-').c_str());
     for (int i = 0; i < 3; ++i) {
-        outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f %14.8f\n",
-                        i, si3.energies[i],
+        outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f %14.8f\n", i, si3.energies[i],
                         si3.coeffs[i * 3 + 0], si3.coeffs[i * 3 + 1], si3.coeffs[i * 3 + 2]);
     }
 
@@ -856,7 +576,5 @@ void REKS22Space::print_si_results(
 // REKS SCF Engine: REKS(2,2)-specific methods
 // ============================================================================
 
-namespace scf {
-
-}  // namespace scf
+namespace scf {}  // namespace scf
 }  // namespace psi
