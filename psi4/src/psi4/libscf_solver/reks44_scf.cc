@@ -37,6 +37,7 @@
  */
 
 #include "reks_active_space.h"
+#include "reks_fon_solver.h"
 #include "reks.h"
 #include "reks_math.h"
 
@@ -1931,220 +1932,6 @@ std::pair<double, double> REKS44Space::fon_hamiltonian_diag_44(
     return {n_a, n_b};
 }
 
-std::tuple<double, double, double> REKS44Space::optimize_fon_44_newton(
-    double start_na, double start_nb, const std::vector<double>& E_micro)
-{
-    // Simple 2D Newton-Raphson optimization from a single starting point.
-    // Stateless: no oscillation detection, no complex line search.
-    // Returns: (optimized_na, optimized_nb, E_PPS)
-
-    const int max_iter = reks::constants::FON_MAX_ITER;
-    const double tol = reks::constants::FON_TOL;
-    const double max_step = reks::constants::FON_MAX_STEP;
-
-    double n_a = start_na;
-    double n_b = start_nb;
-
-    for (int iter = 0; iter < max_iter; ++iter) {
-        set_pair_fon(0, n_a);
-        set_pair_fon(1, n_b);
-
-        // Gradient [dE_PPS/dn_a, dE_PPS/dn_b]
-        std::vector<double> grad = compute_gradient_PPS(E_micro);
-
-        // Boundary-aware gradient
-        double eff_grad_na = grad[0];
-        double eff_grad_nb = grad[1];
-        if (n_a >= 2.0 - 1e-10 && grad[0] < 0.0) eff_grad_na = 0.0;
-        if (n_b >= 2.0 - 1e-10 && grad[1] < 0.0) eff_grad_nb = 0.0;
-        if (n_a <= 1e-10 && grad[0] > 0.0) eff_grad_na = 0.0;
-        if (n_b <= 1e-10 && grad[1] > 0.0) eff_grad_nb = 0.0;
-
-        double eff_grad_norm = std::sqrt(eff_grad_na * eff_grad_na + eff_grad_nb * eff_grad_nb);
-        if (eff_grad_norm < tol * 10.0) break;
-
-        // Hessian 2x2
-        std::vector<double> hess = compute_hessian_PPS(E_micro);
-        double H_aa = hess[0], H_ab = hess[1], H_bb = hess[3];
-        double det = H_aa * H_bb - H_ab * H_ab;
-
-        double delta_na, delta_nb;
-
-        if (std::abs(det) > 1e-10 && det > 0) {
-            delta_na = -(H_bb * grad[0] - H_ab * grad[1]) / det;
-            delta_nb = -(H_aa * grad[1] - H_ab * grad[0]) / det;
-        } else {
-            double grad_norm = std::sqrt(grad[0] * grad[0] + grad[1] * grad[1]);
-            if (grad_norm > 1e-10) {
-                delta_na = -grad[0] / grad_norm * max_step;
-                delta_nb = -grad[1] / grad_norm * max_step;
-            } else {
-                break;
-            }
-        }
-
-        // Step limiting
-        double step_norm = std::sqrt(delta_na * delta_na + delta_nb * delta_nb);
-        if (step_norm > max_step) {
-            delta_na *= max_step / step_norm;
-            delta_nb *= max_step / step_norm;
-        }
-
-        n_a = std::clamp(n_a + delta_na, 0.0, 2.0);
-        n_b = std::clamp(n_b + delta_nb, 0.0, 2.0);
-    }
-
-    set_pair_fon(0, n_a);
-    set_pair_fon(1, n_b);
-    double E_PPS = compute_energy_PPS(E_micro);
-
-    return {n_a, n_b, E_PPS};
-}
-
-std::vector<double> REKS44Space::solve_boundary_constrained_2d(
-    double g1, double g2, double lam1, double lam2,
-    const std::vector<double>& v1, const std::vector<double>& v2, double Delta) const
-{
-    // Solve secular equation for boundary-constrained step:
-    //   ||p(mu)||^2 = Delta^2  where p_i(mu) = -g_i / (lam_i + mu)
-
-    using namespace reks::constants;
-
-    const double g_norm_sq = g1*g1 + g2*g2;
-    if (g_norm_sq < 1e-20) {
-        return {0.0, 0.0};
-    }
-
-    double lam_min = std::min(lam1, lam2);
-    double mu_lower = std::max(0.0, -lam_min) + 1e-10;
-    double mu = mu_lower + 0.1;
-
-    for (int iter = 0; iter < TR_MAX_SECULAR_ITER; ++iter) {
-        double d1 = lam1 + mu;
-        double d2 = lam2 + mu;
-
-        if (std::abs(d1) < 1e-15) d1 = std::copysign(1e-15, d1);
-        if (std::abs(d2) < 1e-15) d2 = std::copysign(1e-15, d2);
-
-        double phi = (g1*g1)/(d1*d1) + (g2*g2)/(d2*d2) - Delta*Delta;
-
-        if (std::abs(phi) < TR_SECULAR_TOL) {
-            break;
-        }
-
-        double dphi = -2.0 * ((g1*g1)/(d1*d1*d1) + (g2*g2)/(d2*d2*d2));
-
-        if (std::abs(dphi) < 1e-20) {
-            break;
-        }
-
-        double dmu = -phi / dphi;
-        mu += dmu;
-
-        if (mu < mu_lower) {
-            mu = mu_lower;
-        }
-    }
-
-    double d1 = lam1 + mu;
-    double d2 = lam2 + mu;
-    if (std::abs(d1) < 1e-15) d1 = std::copysign(1e-15, d1);
-    if (std::abs(d2) < 1e-15) d2 = std::copysign(1e-15, d2);
-
-    double p_eigen1 = -g1 / d1;
-    double p_eigen2 = -g2 / d2;
-
-    double delta_na = v1[0] * p_eigen1 + v2[0] * p_eigen2;
-    double delta_nb = v1[1] * p_eigen1 + v2[1] * p_eigen2;
-
-    return {delta_na, delta_nb};
-}
-
-std::vector<double> REKS44Space::solve_trust_region_subproblem_2d(
-    const std::vector<double>& g, const std::vector<std::vector<double>>& H, double Delta) const
-{
-    // Solve Trust-Region subproblem for 2D case:
-    //   minimize m(p) = g.p + 0.5 p.H.p  subject to ||p|| <= Delta
-
-    using namespace reks::constants;
-
-    double H11 = H[0][0], H12 = H[0][1], H22 = H[1][1];
-    double g1 = g[0], g2 = g[1];
-
-    // Eigendecomposition of 2x2 symmetric Hessian
-    double trace = H11 + H22;
-    double det = H11 * H22 - H12 * H12;
-
-    double discriminant = trace * trace - 4.0 * det;
-    if (discriminant < 0.0) discriminant = 0.0;
-    double sqrt_disc = std::sqrt(discriminant);
-
-    double lam1 = 0.5 * (trace - sqrt_disc);
-    double lam2 = 0.5 * (trace + sqrt_disc);
-
-    std::vector<double> v1(2), v2(2);
-    if (std::abs(H12) > 1e-14) {
-        v1[0] = lam1 - H22;
-        v1[1] = H12;
-        double norm1 = std::sqrt(v1[0]*v1[0] + v1[1]*v1[1]);
-        if (norm1 > NORM_THRESHOLD) {
-            v1[0] /= norm1;
-            v1[1] /= norm1;
-        } else {
-            v1[0] = 1.0; v1[1] = 0.0;
-        }
-
-        v2[0] = lam2 - H22;
-        v2[1] = H12;
-        double norm2 = std::sqrt(v2[0]*v2[0] + v2[1]*v2[1]);
-        if (norm2 > NORM_THRESHOLD) {
-            v2[0] /= norm2;
-            v2[1] /= norm2;
-        } else {
-            v2[0] = 0.0; v2[1] = 1.0;
-        }
-    } else {
-        if (H11 <= H22) {
-            v1[0] = 1.0; v1[1] = 0.0;
-            v2[0] = 0.0; v2[1] = 1.0;
-        } else {
-            v1[0] = 0.0; v1[1] = 1.0;
-            v2[0] = 1.0; v2[1] = 0.0;
-            std::swap(lam1, lam2);
-        }
-    }
-
-    double g_eigen1 = v1[0]*g1 + v1[1]*g2;
-    double g_eigen2 = v2[0]*g1 + v2[1]*g2;
-
-    // Case 3: Indefinite Hessian
-    if (det < -HESSIAN_THRESHOLD) {
-        return solve_boundary_constrained_2d(g_eigen1, g_eigen2, lam1, lam2, v1, v2, Delta);
-    }
-
-    // Case 4: Singular or near-singular
-    if (std::abs(det) < HESSIAN_THRESHOLD || lam1 < HESSIAN_THRESHOLD) {
-        double g_norm = std::sqrt(g1*g1 + g2*g2);
-        if (g_norm < 1e-14) {
-            return {0.0, 0.0};
-        }
-        return {-Delta * g1 / g_norm, -Delta * g2 / g_norm};
-    }
-
-    // Cases 1 & 2: H positive definite
-    double inv_det = 1.0 / det;
-    double p_newton_a = -inv_det * (H22 * g1 - H12 * g2);
-    double p_newton_b = -inv_det * (-H12 * g1 + H11 * g2);
-
-    double newton_norm = std::sqrt(p_newton_a*p_newton_a + p_newton_b*p_newton_b);
-
-    if (newton_norm <= Delta) {
-        return {p_newton_a, p_newton_b};
-    }
-
-    return solve_boundary_constrained_2d(g_eigen1, g_eigen2, lam1, lam2, v1, v2, Delta);
-}
-
 FONPhase REKS44Space::detect_fon_phase(
     const std::vector<double>& grad, const std::vector<double>& hess)
 {
@@ -2822,125 +2609,36 @@ FONSolution REKS44Space::optimize_from_start_44(
     const FONStartPoint& start, int start_id,
     const std::vector<double>& E_micro)
 {
-    using namespace reks::constants;
-
-    FONSolution result;
-    result.n_a = start.n_a;
-    result.n_b = start.n_b;
-    result.start_id = start_id;
-    result.converged = false;
-
-    // Set starting FON
-    set_pair_fon(0, start.n_a);
-    set_pair_fon(1, start.n_b);
-
-    double n_a = start.n_a;
-    double n_b = start.n_b;
-
-    // Lambda to compute E_PPS at given FON values
-    auto compute_E_PPS_at = [&](double na, double nb) -> double {
-        double old_na = pair(0).fon_p;
-        double old_nb = pair(1).fon_p;
-        set_pair_fon(0, na);
-        set_pair_fon(1, nb);
-        double E = compute_energy_PPS(E_micro);
-        set_pair_fon(0, old_na);
-        set_pair_fon(1, old_nb);
-        return E;
+    // Build generic objective through polymorphic interface
+    FONObjective obj;
+    obj.ndim = 2;
+    obj.energy = [&](const std::vector<double>& fon) {
+        set_fon_vector(fon);
+        return compute_target_energy(E_micro);
+    };
+    obj.gradient = [&](const std::vector<double>& fon) {
+        set_fon_vector(fon);
+        return compute_target_gradient(E_micro);
+    };
+    obj.hessian = [&](const std::vector<double>& fon) {
+        set_fon_vector(fon);
+        return compute_target_hessian(E_micro);
     };
 
-    // Trust-Region optimization (simplified, fewer iterations)
-    double Delta = TR_DELTA_INIT;
-    double E_old = compute_E_PPS_at(n_a, n_b);
+    TRSolverConfig config;  // defaults match existing constants
+    TrustRegionFONSolver solver(2);
+    auto opt_result = solver.optimize(obj, {start.n_a, start.n_b}, config);
 
-    for (int iter = 0; iter < 50; ++iter) {  // Reduced iterations for multi-start
-        // Compute gradient
-        set_pair_fon(0, n_a);
-        set_pair_fon(1, n_b);
-        std::vector<double> grad = compute_gradient_PPS(E_micro);
+    // Restore final FON state
+    set_fon_vector(opt_result.fon);
 
-        // Boundary-aware effective gradient
-        double eff_grad_na = grad[0];
-        double eff_grad_nb = grad[1];
-        if (n_a >= 2.0 - 1e-10 && grad[0] < 0.0) eff_grad_na = 0.0;
-        if (n_b >= 2.0 - 1e-10 && grad[1] < 0.0) eff_grad_nb = 0.0;
-        if (n_a <= 1e-10 && grad[0] > 0.0) eff_grad_na = 0.0;
-        if (n_b <= 1e-10 && grad[1] > 0.0) eff_grad_nb = 0.0;
-
-        double grad_norm = std::sqrt(eff_grad_na * eff_grad_na + eff_grad_nb * eff_grad_nb);
-
-        // Check convergence
-        if (grad_norm < FON_TOL) {
-            result.n_a = n_a;
-            result.n_b = n_b;
-            result.E_PPS = compute_E_PPS_at(n_a, n_b);
-            result.converged = true;
-            break;
-        }
-
-        // Compute Hessian (flat -> 2x2)
-        std::vector<double> hess_flat = compute_hessian_PPS(E_micro);
-        std::vector<std::vector<double>> Hess = {
-            {hess_flat[0], hess_flat[1]},
-            {hess_flat[2], hess_flat[3]}
-        };
-
-        // Solve Trust-Region subproblem
-        std::vector<double> eff_grad = {eff_grad_na, eff_grad_nb};
-        std::vector<double> step = solve_trust_region_subproblem_2d(eff_grad, Hess, Delta);
-
-        // Trial point with clamping
-        double n_a_trial = std::max(0.0, std::min(2.0, n_a + step[0]));
-        double n_b_trial = std::max(0.0, std::min(2.0, n_b + step[1]));
-
-        // Compute actual vs predicted reduction
-        double E_new = compute_E_PPS_at(n_a_trial, n_b_trial);
-        double actual = E_old - E_new;
-        double predicted = -(eff_grad_na * step[0] + eff_grad_nb * step[1]) -
-                          0.5 * (step[0] * (Hess[0][0] * step[0] + Hess[0][1] * step[1]) +
-                                 step[1] * (Hess[1][0] * step[0] + Hess[1][1] * step[1]));
-
-        if (std::abs(predicted) < 1e-15) predicted = 1e-15;
-        double rho = actual / predicted;
-
-        // Accept/reject and update trust radius
-        double step_norm = std::sqrt(step[0] * step[0] + step[1] * step[1]);
-
-        if (rho > TR_ETA_VERY_GOOD) {
-            n_a = n_a_trial;
-            n_b = n_b_trial;
-            E_old = E_new;
-            Delta = std::min(2.0 * Delta, TR_DELTA_MAX);
-        } else if (rho > TR_ETA_GOOD) {
-            n_a = n_a_trial;
-            n_b = n_b_trial;
-            E_old = E_new;
-        } else if (rho > TR_ETA_ACCEPT) {
-            n_a = n_a_trial;
-            n_b = n_b_trial;
-            E_old = E_new;
-            Delta = std::max(0.5 * step_norm, TR_DELTA_MIN);
-        } else {
-            Delta = std::max(0.25 * step_norm, TR_DELTA_MIN);
-        }
-
-        // Check for trust radius collapse
-        if (Delta < TR_DELTA_MIN * 10.0) {
-            result.n_a = n_a;
-            result.n_b = n_b;
-            result.E_PPS = E_old;
-            result.converged = true;
-            break;
-        }
-    }
-
-    // Final result
-    if (!result.converged) {
-        result.n_a = n_a;
-        result.n_b = n_b;
-        result.E_PPS = E_old;
-        result.converged = true;  // Accept even if not fully converged
-    }
+    // Convert to FONSolution (legacy interface for callers)
+    FONSolution result;
+    result.n_a = opt_result.fon[0];
+    result.n_b = opt_result.fon[1];
+    result.E_PPS = opt_result.energy;
+    result.start_id = start_id;
+    result.converged = opt_result.converged;
 
     return result;
 }
@@ -3178,24 +2876,8 @@ void REKS44Space::trust_region_fon_optimizer_44(
         fon_initialized_44_ = true;
     }
 
-    // Lambda to compute E_PPS at given FON values
-    auto compute_E_PPS_at = [&](double na, double nb) -> double {
-        double old_na = pair(0).fon_p;
-        double old_nb = pair(1).fon_p;
-        set_pair_fon(0, na);
-        set_pair_fon(1, nb);
-        double E = compute_energy_PPS(E_micro);
-        set_pair_fon(0, old_na);
-        set_pair_fon(1, old_nb);
-        return E;
-    };
-
-    double Delta = trust_radius_44_;
-
     double n_a_initial = n_a;
     double n_b_initial = n_b;
-    int fon_iters_used = 0;
-    bool hessian_was_indefinite = false;
 
     if (ctx.debug_level >= 1) {
         outfile->Printf("\n  ================================================================================\n");
@@ -3203,137 +2885,41 @@ void REKS44Space::trust_region_fon_optimizer_44(
         outfile->Printf("  ================================================================================\n");
         outfile->Printf("  Initial: n_a = %.6f, n_b = %.6f (n_d = %.6f, n_c = %.6f)\n",
                        n_a, n_b, 2.0 - n_a, 2.0 - n_b);
-        outfile->Printf("  Trust radius: Delta = %.4f\n", Delta);
+        outfile->Printf("  Trust radius: Delta = %.4f\n", trust_radius_44_);
     }
 
-    double E_old = compute_E_PPS_at(n_a, n_b);
+    // Build generic objective through polymorphic interface
+    FONObjective obj;
+    obj.ndim = 2;
+    obj.energy = [&](const std::vector<double>& fon) {
+        set_fon_vector(fon);
+        return compute_target_energy(E_micro);
+    };
+    obj.gradient = [&](const std::vector<double>& fon) {
+        set_fon_vector(fon);
+        return compute_target_gradient(E_micro);
+    };
+    obj.hessian = [&](const std::vector<double>& fon) {
+        set_fon_vector(fon);
+        return compute_target_hessian(E_micro);
+    };
 
-    if (ctx.debug_level >= 1) {
-        outfile->Printf("  Initial E_PPS = %.10f Ha\n\n", E_old);
-    }
+    // Configure to match previous behavior (gradient_tol was FON_TOL * 10)
+    TRSolverConfig config;
+    config.gradient_tol = FON_TOL * 10.0;
+    config.initial_trust_radius = trust_radius_44_;
+    config.debug_level = ctx.debug_level;
 
-    for (int iter = 0; iter < FON_MAX_ITER; ++iter) {
-        std::vector<double> grad = compute_gradient_PPS(E_micro);
+    TrustRegionFONSolver solver(2);
+    auto result = solver.optimize(obj, {n_a, n_b}, config);
 
-        double eff_grad_na = grad[0];
-        double eff_grad_nb = grad[1];
+    // Restore final FON state
+    set_fon_vector(result.fon);
+    n_a = result.fon[0];
+    n_b = result.fon[1];
+    trust_radius_44_ = solver.trust_radius();
 
-        if (n_a >= 2.0 - 1e-10 && grad[0] < 0.0) eff_grad_na = 0.0;
-        if (n_b >= 2.0 - 1e-10 && grad[1] < 0.0) eff_grad_nb = 0.0;
-        if (n_a <= 1e-10 && grad[0] > 0.0) eff_grad_na = 0.0;
-        if (n_b <= 1e-10 && grad[1] > 0.0) eff_grad_nb = 0.0;
-
-        double eff_grad_norm = std::sqrt(eff_grad_na*eff_grad_na + eff_grad_nb*eff_grad_nb);
-
-        if (eff_grad_norm < FON_TOL * 10.0) {
-            fon_iters_used = iter;
-            if (ctx.debug_level >= 1) {
-                outfile->Printf("  --- FON iter %2d: CONVERGED ---\n", iter);
-                outfile->Printf("    n = (%.6f, %.6f), |eff_grad| = %.2e < %.2e\n",
-                               n_a, n_b, eff_grad_norm, FON_TOL * 10.0);
-            }
-            break;
-        }
-
-        std::vector<double> hess_flat = compute_hessian_PPS(E_micro);
-        std::vector<std::vector<double>> H = {
-            {hess_flat[0], hess_flat[1]},
-            {hess_flat[2], hess_flat[3]}
-        };
-
-        double det_H = H[0][0] * H[1][1] - H[0][1] * H[1][0];
-        double trace_H = H[0][0] + H[1][1];
-        double discriminant = trace_H * trace_H - 4.0 * det_H;
-        double lambda1 = 0.0, lambda2 = 0.0;
-        if (discriminant >= 0.0) {
-            lambda1 = 0.5 * (trace_H - std::sqrt(discriminant));
-            lambda2 = 0.5 * (trace_H + std::sqrt(discriminant));
-        }
-        bool is_positive_definite = (lambda1 > 0.0 && lambda2 > 0.0);
-        if (!is_positive_definite) hessian_was_indefinite = true;
-
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  --- FON iter %2d ---\n", iter);
-            outfile->Printf("    n = (%.6f, %.6f), E_PPS = %.10f\n", n_a, n_b, E_old);
-            outfile->Printf("    grad = [%+.6e, %+.6e], |g| = %.2e\n", grad[0], grad[1],
-                           std::sqrt(grad[0]*grad[0] + grad[1]*grad[1]));
-            outfile->Printf("    Hess = [[%+.6f, %+.6f], [%+.6f, %+.6f]]\n",
-                           H[0][0], H[0][1], H[1][0], H[1][1]);
-            outfile->Printf("    det(H) = %+.6e, eigenvalues = (%.4f, %.4f) %s\n",
-                           det_H, lambda1, lambda2,
-                           is_positive_definite ? "[positive definite]" : "[INDEFINITE]");
-        }
-
-        std::vector<double> p = solve_trust_region_subproblem_2d({eff_grad_na, eff_grad_nb}, H, Delta);
-
-        double n_a_trial = std::clamp(n_a + p[0], 0.0, 2.0);
-        double n_b_trial = std::clamp(n_b + p[1], 0.0, 2.0);
-
-        double actual_p0 = n_a_trial - n_a;
-        double actual_p1 = n_b_trial - n_b;
-        double step_norm = std::sqrt(actual_p0*actual_p0 + actual_p1*actual_p1);
-
-        double E_new = compute_E_PPS_at(n_a_trial, n_b_trial);
-        double actual_reduction = E_old - E_new;
-
-        double predicted_reduction = -(eff_grad_na * actual_p0 + eff_grad_nb * actual_p1)
-                                    - 0.5 * (H[0][0]*actual_p0*actual_p0 + 2*H[0][1]*actual_p0*actual_p1 + H[1][1]*actual_p1*actual_p1);
-
-        double rho = (std::abs(predicted_reduction) > 1e-15) ? actual_reduction / predicted_reduction : 0.0;
-
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("    step p = (%+.6f, %+.6f), |p| = %.4f, Delta = %.4f\n",
-                           actual_p0, actual_p1, step_norm, Delta);
-            outfile->Printf("    trial n = (%.6f, %.6f), E_trial = %.10f\n", n_a_trial, n_b_trial, E_new);
-            outfile->Printf("    actual_red = %+.6e, pred_red = %+.6e, rho = %.4f\n",
-                           actual_reduction, predicted_reduction, rho);
-        }
-
-        const char* step_status = "";
-        if (rho > TR_ETA_VERY_GOOD) {
-            n_a = n_a_trial;
-            n_b = n_b_trial;
-            E_old = E_new;
-            Delta = std::min(2.0 * Delta, TR_DELTA_MAX);
-            step_status = "VERY_GOOD: accepted, Delta increased";
-        } else if (rho > TR_ETA_GOOD) {
-            n_a = n_a_trial;
-            n_b = n_b_trial;
-            E_old = E_new;
-            step_status = "GOOD: accepted";
-        } else if (rho > TR_ETA_ACCEPT) {
-            n_a = n_a_trial;
-            n_b = n_b_trial;
-            E_old = E_new;
-            Delta = std::max(0.5 * step_norm, TR_DELTA_MIN);
-            step_status = "ACCEPTABLE: accepted, Delta reduced";
-        } else {
-            Delta = std::max(0.25 * step_norm, TR_DELTA_MIN);
-            step_status = "REJECTED: Delta shrunk";
-        }
-
-        fon_iters_used = iter + 1;
-
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("    --> %s, new Delta = %.4f\n\n", step_status, Delta);
-        }
-
-        if (Delta < TR_DELTA_MIN * 10.0 && step_norm < FON_TOL) {
-            if (ctx.debug_level >= 1) {
-                outfile->Printf("  Trust radius too small, stopping\n");
-            }
-            break;
-        }
-    }
-
-    // Save trust radius
-    trust_radius_44_ = Delta;
-
-    // Update active space FONs
-    set_pair_fon(0, n_a);
-    set_pair_fon(1, n_b);
-
-    // Orbital swap (FON arithmetic + flag)
+    // Orbital swap (FON arithmetic + flag): ensure n >= 1 convention
     const double swap_tol = 1.0 - 1e-4;
     if (n_a < swap_tol) {
         n_a = 2.0 - n_a;
@@ -3360,9 +2946,8 @@ void REKS44Space::trust_region_fon_optimizer_44(
         double E_PPS = compute_energy_PPS(E_micro);
         outfile->Printf("  --------------------------------------------------------------------------------\n");
         outfile->Printf("  FON Optimization Summary:\n");
-        outfile->Printf("    FON iterations:    %d\n", fon_iters_used);
-        outfile->Printf("    Hessian status:    %s\n",
-                       hessian_was_indefinite ? "INDEFINITE (at some iteration)" : "positive definite");
+        outfile->Printf("    FON iterations:    %d\n", result.iterations);
+        outfile->Printf("    Converged:         %s\n", result.converged ? "yes" : "no");
         outfile->Printf("    Initial n:         (%.6f, %.6f)\n", n_a_initial, n_b_initial);
         outfile->Printf("    Final n:           (%.6f, %.6f)\n", n_a, n_b);
         outfile->Printf("    Change dn:         (%+.6f, %+.6f)\n", n_a - n_a_initial, n_b - n_b_initial);
@@ -3752,11 +3337,9 @@ void REKS44Space::adaptive_fon_solver_44(
                                det, prefer_diradical_a, prefer_diradical_b, delta_na, delta_nb);
             }
         } else {
-            std::vector<std::vector<double>> H = {
-                {hess[0], hess[1]},
-                {hess[2], hess[3]}
-            };
-            std::vector<double> p = solve_trust_region_subproblem_2d({eff_grad_na, eff_grad_nb}, H, Delta);
+            TrustRegionFONSolver tr_solver(2);
+            std::vector<double> p = tr_solver.solve_tr_subproblem(
+                {eff_grad_na, eff_grad_nb}, hess, Delta);
 
             n_a_trial = std::clamp(n_a + p[0], 0.0, 2.0);
             n_b_trial = std::clamp(n_b + p[1], 0.0, 2.0);

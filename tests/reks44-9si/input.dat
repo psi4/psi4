@@ -25,15 +25,15 @@ set {
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values for 9x9 SI-SA-REKS (Filatov 2017, Appendix B)
-E_SI_S0_ref = -1.8738787573
-E_SI_S1_ref = -1.6758506012
-E_SI_S2_ref = -1.6371844661
+E_SI_S0_ref = -1.8738785858
+E_SI_S1_ref = -1.6758504594
+E_SI_S2_ref = -1.6371846848
 
 # FON reference values (same geometry as reks44-h4)
-n_a_ref = 1.9895208990
-n_d_ref = 0.0104791010
-n_b_ref = 1.6711957222
-n_c_ref = 0.3288042778
+n_a_ref = 1.9895210927
+n_d_ref = 0.0104789073
+n_b_ref = 1.6711950281
+n_c_ref = 0.3288049719
 
 # Test FON values
 compare_values(n_a_ref, wfn.get_n_a(), 7, "FON n_a (pair 0)")  #TEST

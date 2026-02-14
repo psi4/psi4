@@ -38,6 +38,7 @@
 #include "reks_active_space.h"
 #include "reks.h"
 #include "reks_math.h"
+#include "reks_fon_solver.h"
 
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libmints/matrix.h"
@@ -134,9 +135,10 @@ void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
     double df_dx = df_interp(x);
     double d2f_dx2 = d2f_interp(x);
 
-    // Chain rule: dx/dn_r = n_s, dn_s/dn_r = -1
-    double df_dnr = df_dx * n_s;
-    double d2f_dnr2 = d2f_dx2 * n_s * n_s - df_dx;
+    // Chain rule: x = n_r*(2-n_r), dx/dn_r = n_s - n_r = 2 - 2*n_r
+    double dx_dnr = n_s - n_r;
+    double df_dnr = df_dx * dx_dnr;
+    double d2f_dnr2 = d2f_dx2 * dx_dnr * dx_dnr - 2.0 * df_dx;
 
     dC[0] = 0.5;
     dC[1] = -0.5;
@@ -351,13 +353,6 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverC
     // Phase 2: Optimize FON with step limiting
     // =========================================================================
 
-    const int max_iter = reks::constants::FON_MAX_ITER;
-    const double tol = reks::constants::FON_TOL;
-    const double max_step = reks::constants::FON_MAX_STEP;
-
-    double w_pps = w_PPS();
-    double w_oss = w_OSS();
-
     // =========================================================================
     // Symmetry Detection: For symmetric molecules (E[0] ~ E[1]), n_r=1 is correct
     // =========================================================================
@@ -387,31 +382,12 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverC
         prev_n_r_ = n_r_symmetric;
 
         if (ctx.debug_level >= 1) {
-            double E_SA = E_micro[0] * w_pps * n_r_symmetric / 2.0 + E_micro[1] * w_pps * (2.0 - n_r_symmetric) / 2.0 +
-                          2.0 * E_micro[2] * (w_oss - 0.5 * w_pps) + 2.0 * E_micro[3] * (0.5 * w_pps - 0.5 * w_oss);
+            double E_SA = compute_target_energy(E_micro);
             outfile->Printf("  Final: n_r = %12.8f, n_s = %12.8f, E_SA = %20.12f\n", n_r_symmetric, 2.0 - n_r_symmetric,
                             E_SA);
         }
         return;
     }
-
-    // Lambda to compute E_SA at given n_r
-    auto compute_E_SA = [&](double nr) -> double {
-        double ns = 2.0 - nr;
-        double x = nr * ns;
-        double f = f_interp(x);
-        double C0 = w_pps * nr / 2.0;
-        double C1 = w_pps * ns / 2.0;
-        double C2 = w_oss - 0.5 * w_pps * f;
-        double C3 = 0.5 * w_pps * f - 0.5 * w_oss;
-        return C0 * E_micro[0] + C1 * E_micro[1] + 2.0 * C2 * E_micro[2] + 2.0 * C3 * E_micro[3];
-    };
-
-    // Multi-start optimization to find the global minimum
-    std::vector<double> start_points = {n_r_current, 0.5, 1.0, 1.5};
-
-    double best_n_r = n_r_current;
-    double best_E_SA = compute_E_SA(n_r_current);
 
     if (ctx.debug_level >= 1) {
         outfile->Printf("\n  === RexSolver(2,2): Phase 2 (FON optimization) ===\n");
@@ -420,68 +396,42 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverC
         outfile->Printf("  prev_n_r = %.6f, max_delta = %.4f\n", prev_n_r_, max_delta_);
     }
 
-    for (double n_r_start : start_points) {
-        double n_r = n_r_start;
-        double n_s = 2.0 - n_r;
+    // Build generic objective via polymorphic interface
+    FONObjective obj;
+    obj.ndim = 1;
+    obj.energy = [&](const std::vector<double>& fon) {
+        set_fon_vector(fon);
+        return compute_target_energy(E_micro);
+    };
+    obj.gradient = [&](const std::vector<double>& fon) {
+        set_fon_vector(fon);
+        return compute_target_gradient(E_micro);
+    };
+    obj.hessian = [&](const std::vector<double>& fon) {
+        set_fon_vector(fon);
+        return compute_target_hessian(E_micro);
+    };
 
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  Starting from: n_r=%10.6f, n_s=%10.6f\n", n_r, n_s);
-        }
+    // Multi-start optimization
+    std::vector<std::vector<double>> starts = {{n_r_current}, {0.5}, {1.0}, {1.5}};
 
-        for (int iter = 0; iter < max_iter; ++iter) {
-            n_s = 2.0 - n_r;
+    TRSolverConfig config;
+    config.max_iter = reks::constants::FON_MAX_ITER;
+    config.gradient_tol = reks::constants::FON_TOL;
+    config.step_tol = reks::constants::FON_TOL;
+    config.debug_level = ctx.debug_level;
 
-            // Interpolating function and derivatives at x = n_r*n_s
-            double x = n_r * n_s;
-            double f = f_interp(x);
-            double df_dx = reks::df_interp(x);
-            double d2f_dx2 = reks::d2f_interp(x);
+    TrustRegionFONSolver solver(1);
+    auto results = solver.optimize_multi_start(obj, starts, config);
+    auto best = select_best_solution(results, {prev_n_r_}, "ENERGY", 0.0);
 
-            // Chain rule: df/dn_r = (df/dx) * (dx/dn_r) = (df/dx) * (n_s - n_r)
-            double dx_dnr = n_s - n_r;
-            double df_dnr = df_dx * dx_dnr;
-            double d2f_dnr2 = d2f_dx2 * dx_dnr * dx_dnr - 2.0 * df_dx;
+    double best_n_r = best.fon[0];
+    double best_E_SA = best.energy;
 
-            // Compute C_L at current n_r
-            double C0 = w_pps * n_r / 2.0;
-            double C1 = w_pps * n_s / 2.0;
-            double C2 = w_oss - 0.5 * w_pps * f;
-            double C3 = 0.5 * w_pps * f - 0.5 * w_oss;
-
-            double E_SA_current = C0 * E_micro[0] + C1 * E_micro[1] + 2.0 * C2 * E_micro[2] + 2.0 * C3 * E_micro[3];
-
-            // Energy gradient and Hessian
-            double dE_dnr = (w_pps / 2.0) * (E_micro[0] - E_micro[1]) + w_pps * df_dnr * (E_micro[3] - E_micro[2]);
-            double d2E_dnr2 = w_pps * d2f_dnr2 * (E_micro[3] - E_micro[2]);
-
-            // Newton-Raphson step
-            double delta = reks::compute_newton_step_1d(dE_dnr, d2E_dnr2, max_step);
-
-            // Update n_r with bounds [0.0, 2.0]
-            double n_r_new = std::clamp(n_r + delta, 0.0, 2.0);
-            delta = n_r_new - n_r;
-            n_r = n_r_new;
-
-            if (ctx.debug_level >= 2) {
-                outfile->Printf("    iter %2d: n_r=%.6f E=%.10f dE=%.2e d2E=%.2e delta=%.6f\n", iter, n_r, E_SA_current,
-                                dE_dnr, d2E_dnr2, delta);
-            }
-
-            // Convergence check
-            if (std::abs(delta) < tol) {
-                break;
-            }
-        }
-
-        // Check if this starting point gave better result
-        double E_SA_final = compute_E_SA(n_r);
-        if (E_SA_final < best_E_SA) {
-            best_E_SA = E_SA_final;
-            best_n_r = n_r;
-        }
-
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  Result: n_r=%.8f, E_SA=%.10f\n", n_r, E_SA_final);
+    if (ctx.debug_level >= 1) {
+        for (const auto& r : results) {
+            outfile->Printf("  Start %d: n_r=%.8f, E_SA=%.10f, converged=%d, iters=%d\n",
+                            r.start_id, r.fon[0], r.energy, r.converged, r.iterations);
         }
     }
 
@@ -500,7 +450,9 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverC
         }
 
         best_n_r = limited_n_r;
-        best_E_SA = compute_E_SA(best_n_r);
+        // Re-evaluate energy at limited point
+        set_fon_vector({best_n_r});
+        best_E_SA = compute_target_energy(E_micro);
     }
 
     // Update FON

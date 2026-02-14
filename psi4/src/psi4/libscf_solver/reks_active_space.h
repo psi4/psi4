@@ -1397,20 +1397,6 @@ private:
     std::pair<double, double> fon_hamiltonian_diag_44(
         const std::vector<double>& E_micro, int debug_level) const;
 
-    /// Simple 2D Newton-Raphson optimization from a single starting point
-    /// Returns (optimized_na, optimized_nb, E_PPS)
-    std::tuple<double, double, double> optimize_fon_44_newton(
-        double start_na, double start_nb, const std::vector<double>& E_micro);
-
-    /// Solve boundary-constrained step via secular equation (pure math)
-    std::vector<double> solve_boundary_constrained_2d(
-        double g1, double g2, double lam1, double lam2,
-        const std::vector<double>& v1, const std::vector<double>& v2, double Delta) const;
-
-    /// Solve Trust-Region subproblem for 2D case
-    std::vector<double> solve_trust_region_subproblem_2d(
-        const std::vector<double>& g, const std::vector<std::vector<double>>& H, double Delta) const;
-
     /// Detect FON optimization phase from Hessian analysis
     FONPhase detect_fon_phase(const std::vector<double>& grad, const std::vector<double>& hess);
 

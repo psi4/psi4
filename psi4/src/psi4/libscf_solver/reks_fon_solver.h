@@ -1,0 +1,830 @@
+/*
+ * @BEGIN LICENSE
+ *
+ * Psi4: an open-source quantum chemistry software package
+ *
+ * Copyright (c) 2007-2025 The Psi4 Developers.
+ *
+ * The copyrights for code used from other parties are included in
+ * the corresponding files.
+ *
+ * This file is part of Psi4.
+ *
+ * Psi4 is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, version 3.
+ *
+ * Psi4 is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License along
+ * with Psi4; if not, write to the Free Software Foundation, Inc.,
+ * 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * @END LICENSE
+ */
+
+#ifndef REKS_FON_SOLVER_H
+#define REKS_FON_SOLVER_H
+
+/**
+ * @file reks_fon_solver.h
+ * @brief Level 1.5: Generic N-dimensional Trust-Region FON solver
+ *
+ * Depends on: reks_math.h (constants), psi4/libqt/qt.h (C_DSYEV)
+ * NO dependency on reks_active_space.h
+ *
+ * The solver operates through std::function callbacks, decoupling it
+ * from the active space class hierarchy. Each callback must internally
+ * call set_fon_vector() before evaluating energy/gradient/hessian.
+ */
+
+#include "reks_math.h"
+#include "psi4/libqt/qt.h"
+
+#include <functional>
+#include <cmath>
+#include <algorithm>
+#include <vector>
+#include <numeric>
+#include <cassert>
+
+namespace psi {
+namespace reks {
+
+// ============================================================================
+// Objective and Result Structs
+// ============================================================================
+
+/**
+ * @brief Defines the objective function for FON optimization
+ *
+ * Each callback receives a trial FON vector and returns the corresponding
+ * quantity. IMPORTANT: each callback MUST call set_fon_vector(fon) internally
+ * before computing energy/gradient/hessian. The solver does NOT manage FON
+ * state -- it just passes trial points.
+ */
+struct FONObjective {
+    int ndim;
+    std::function<double(const std::vector<double>&)> energy;
+    std::function<std::vector<double>(const std::vector<double>&)> gradient;
+    std::function<std::vector<double>(const std::vector<double>&)> hessian;
+};
+
+/**
+ * @brief Result of a single FON optimization run
+ *
+ * Vector-based replacement for FONSolution{n_a, n_b}.
+ */
+struct FONOptResult {
+    std::vector<double> fon;
+    double energy = 0.0;
+    bool converged = false;
+    int iterations = 0;
+    int start_id = -1;
+
+    double distance_to(const std::vector<double>& ref) const {
+        double d2 = 0.0;
+        for (size_t i = 0; i < fon.size() && i < ref.size(); ++i) {
+            double diff = fon[i] - ref[i];
+            d2 += diff * diff;
+        }
+        return std::sqrt(d2);
+    }
+
+    bool is_duplicate_of(const FONOptResult& other, double tol = 0.01) const {
+        if (fon.size() != other.fon.size()) return false;
+        for (size_t i = 0; i < fon.size(); ++i) {
+            if (std::abs(fon[i] - other.fon[i]) > tol) return false;
+        }
+        return true;
+    }
+};
+
+/**
+ * @brief Configuration for the Trust-Region FON solver
+ */
+struct TRSolverConfig {
+    int max_iter = constants::FON_MAX_ITER;
+    double gradient_tol = constants::FON_TOL;
+    double step_tol = constants::FON_TOL;
+    double initial_trust_radius = constants::TR_DELTA_INIT;
+    double max_trust_radius = constants::TR_DELTA_MAX;
+    double min_trust_radius = constants::TR_DELTA_MIN;
+    double eta_accept = constants::TR_ETA_ACCEPT;
+    double eta_good = constants::TR_ETA_GOOD;
+    double eta_very_good = constants::TR_ETA_VERY_GOOD;
+    double lower_bound = 0.0;
+    double upper_bound = 2.0;
+    int debug_level = 0;
+};
+
+// ============================================================================
+// Trust-Region FON Solver
+// ============================================================================
+
+/**
+ * @brief Generic N-dimensional Trust-Region solver for FON optimization
+ *
+ * For N=1: scalar Newton step (no LAPACK).
+ * For N>=2: LAPACK C_DSYEV eigendecomposition + secular equation.
+ *
+ * The solver maintains a trust radius that persists across calls (for use
+ * within a single SCF iteration's multi-start, or across SCF iterations
+ * if the caller preserves the solver object).
+ */
+class TrustRegionFONSolver {
+public:
+    explicit TrustRegionFONSolver(int ndim)
+        : ndim_(ndim), trust_radius_(constants::TR_DELTA_INIT) {}
+
+    /**
+     * @brief Single-start Trust-Region optimization
+     *
+     * @param obj Objective function (energy, gradient, hessian callbacks)
+     * @param start Starting FON vector (length = ndim)
+     * @param config Solver configuration
+     * @return Optimization result
+     */
+    FONOptResult optimize(const FONObjective& obj,
+                          const std::vector<double>& start,
+                          const TRSolverConfig& config) {
+        assert(static_cast<int>(start.size()) == ndim_);
+
+        FONOptResult result;
+        result.fon = start;
+        result.converged = false;
+
+        // Clamp starting point
+        clamp(result.fon, config.lower_bound, config.upper_bound);
+
+        double E_old = obj.energy(result.fon);
+        trust_radius_ = config.initial_trust_radius;
+
+        for (int iter = 0; iter < config.max_iter; ++iter) {
+            // Compute gradient and effective gradient (boundary-aware)
+            std::vector<double> grad = obj.gradient(result.fon);
+            std::vector<double> eff_grad = effective_gradient(
+                result.fon, grad, config.lower_bound, config.upper_bound);
+
+            // Check convergence
+            double grad_norm = norm(eff_grad);
+            if (grad_norm < config.gradient_tol) {
+                result.energy = E_old;
+                result.converged = true;
+                result.iterations = iter;
+                return result;
+            }
+
+            // Compute Hessian and solve TR subproblem
+            std::vector<double> hess = obj.hessian(result.fon);
+            std::vector<double> step = solve_tr_subproblem(eff_grad, hess, trust_radius_);
+
+            // Trial point with clamping
+            std::vector<double> trial(ndim_);
+            for (int i = 0; i < ndim_; ++i) {
+                trial[i] = result.fon[i] + step[i];
+            }
+            clamp(trial, config.lower_bound, config.upper_bound);
+
+            // Recompute actual step after clamping
+            for (int i = 0; i < ndim_; ++i) {
+                step[i] = trial[i] - result.fon[i];
+            }
+
+            // Actual vs predicted reduction
+            double E_new = obj.energy(trial);
+            double actual = E_old - E_new;
+
+            // predicted = -(g.step + 0.5 * step.H.step)
+            double predicted = 0.0;
+            for (int i = 0; i < ndim_; ++i) {
+                predicted -= eff_grad[i] * step[i];
+            }
+            for (int i = 0; i < ndim_; ++i) {
+                for (int j = 0; j < ndim_; ++j) {
+                    predicted -= 0.5 * step[i] * hess[i * ndim_ + j] * step[j];
+                }
+            }
+
+            double rho = (std::abs(predicted) > 1e-15) ? actual / predicted : 0.0;
+
+            // Accept/reject and update trust radius
+            double step_norm = norm(step);
+
+            if (rho > config.eta_very_good) {
+                result.fon = trial;
+                E_old = E_new;
+                trust_radius_ = std::min(2.0 * trust_radius_, config.max_trust_radius);
+            } else if (rho > config.eta_good) {
+                result.fon = trial;
+                E_old = E_new;
+                // trust radius unchanged
+            } else if (rho > config.eta_accept) {
+                result.fon = trial;
+                E_old = E_new;
+                trust_radius_ = std::max(0.5 * step_norm, config.min_trust_radius);
+            } else {
+                // Reject step, shrink trust radius
+                trust_radius_ = std::max(0.25 * step_norm, config.min_trust_radius);
+            }
+
+            // Trust radius collapse + small step -> converged
+            if (trust_radius_ < config.min_trust_radius * 10.0 && step_norm < config.gradient_tol) {
+                result.energy = E_old;
+                result.converged = true;
+                result.iterations = iter + 1;
+                return result;
+            }
+        }
+
+        // Max iterations reached -- accept current point
+        result.energy = E_old;
+        result.converged = true;
+        result.iterations = config.max_iter;
+        return result;
+    }
+
+    /**
+     * @brief Multi-start optimization with deduplication
+     *
+     * Runs optimize() from each starting point, deduplicates converged
+     * solutions, and returns unique results sorted by energy (ascending).
+     *
+     * @param obj Objective function
+     * @param starts Vector of starting points
+     * @param config Solver configuration
+     * @param dedup_tol Tolerance for considering two solutions identical
+     * @return Vector of unique converged solutions, sorted by energy
+     */
+    std::vector<FONOptResult> optimize_multi_start(
+        const FONObjective& obj,
+        const std::vector<std::vector<double>>& starts,
+        const TRSolverConfig& config,
+        double dedup_tol = 0.01) {
+
+        std::vector<FONOptResult> all_results;
+
+        for (size_t s = 0; s < starts.size(); ++s) {
+            // Reset trust radius for each start
+            trust_radius_ = config.initial_trust_radius;
+
+            auto result = optimize(obj, starts[s], config);
+            result.start_id = static_cast<int>(s);
+            all_results.push_back(std::move(result));
+        }
+
+        // Deduplicate
+        std::vector<FONOptResult> unique;
+        for (auto& r : all_results) {
+            bool is_dup = false;
+            for (auto& u : unique) {
+                if (r.is_duplicate_of(u, dedup_tol)) {
+                    // Keep the one with lower energy
+                    if (r.energy < u.energy) {
+                        u = r;
+                    }
+                    is_dup = true;
+                    break;
+                }
+            }
+            if (!is_dup) {
+                unique.push_back(std::move(r));
+            }
+        }
+
+        // Sort by energy (ascending)
+        std::sort(unique.begin(), unique.end(),
+                  [](const FONOptResult& a, const FONOptResult& b) {
+                      return a.energy < b.energy;
+                  });
+
+        return unique;
+    }
+
+    double trust_radius() const { return trust_radius_; }
+    void set_trust_radius(double r) { trust_radius_ = r; }
+    int ndim() const { return ndim_; }
+
+    // ========================================================================
+    // TR Subproblem: minimize g.p + 0.5 p.H.p  s.t. ||p|| <= Delta
+    // Public so callers (e.g. FON_SOLVER=4) can use a single TR step.
+    // ========================================================================
+
+    /**
+     * @brief Solve the Trust-Region subproblem
+     *
+     * @param g Gradient vector [ndim]
+     * @param H Hessian matrix [ndim*ndim], row-major (symmetric)
+     * @param Delta Trust-region radius
+     * @return Step vector [ndim]
+     */
+    std::vector<double> solve_tr_subproblem(
+        const std::vector<double>& g,
+        const std::vector<double>& H,
+        double Delta) const {
+
+        using namespace constants;
+
+        // ---- N=1 fast path: no LAPACK needed ----
+        if (ndim_ == 1) {
+            return solve_tr_subproblem_1d(g[0], H[0], Delta);
+        }
+
+        // ---- N=2 fast path: analytic eigendecomposition (no LAPACK) ----
+        if (ndim_ == 2) {
+            return solve_tr_subproblem_2d(g, H, Delta);
+        }
+
+        // ---- General N >= 3 path ----
+
+        // Copy H to column-major array for DSYEV
+        // For symmetric matrices, row-major == column-major
+        std::vector<double> A(ndim_ * ndim_);
+        for (int i = 0; i < ndim_ * ndim_; ++i) {
+            A[i] = H[i];
+        }
+
+        // Eigendecomposition via LAPACK
+        std::vector<double> w(ndim_);  // eigenvalues (ascending after dsyev)
+
+        // Workspace query
+        double work_opt = 0.0;
+        int info = C_DSYEV('V', 'L', ndim_, A.data(), ndim_, w.data(), &work_opt, -1);
+        int lwork = static_cast<int>(work_opt);
+        if (lwork < 3 * ndim_) lwork = 3 * ndim_;  // LAPACK minimum
+        std::vector<double> work(lwork);
+
+        info = C_DSYEV('V', 'L', ndim_, A.data(), ndim_, w.data(), work.data(), lwork);
+
+        if (info != 0) {
+            // DSYEV failed -- fall back to steepest descent along gradient
+            double g_norm = norm(g);
+            if (g_norm < 1e-14) {
+                return std::vector<double>(ndim_, 0.0);
+            }
+            std::vector<double> step(ndim_);
+            for (int i = 0; i < ndim_; ++i) {
+                step[i] = -Delta * g[i] / g_norm;
+            }
+            return step;
+        }
+
+        // A now contains eigenvectors as columns (column-major from DSYEV)
+        // w contains eigenvalues in ascending order
+        // Rotate gradient to eigenbasis: g_e = V^T * g
+        // V is stored column-major: V[row + col*ndim]
+        std::vector<double> g_e(ndim_, 0.0);
+        for (int i = 0; i < ndim_; ++i) {
+            for (int j = 0; j < ndim_; ++j) {
+                g_e[i] += A[j + i * ndim_] * g[j];
+            }
+        }
+
+        double lambda_min = w[0];
+
+        // Positive definite: try unconstrained Newton step
+        if (lambda_min > HESSIAN_THRESHOLD) {
+            std::vector<double> p_e(ndim_);
+            for (int i = 0; i < ndim_; ++i) {
+                p_e[i] = -g_e[i] / w[i];
+            }
+            double p_norm = norm(p_e);
+
+            if (p_norm <= Delta) {
+                // Interior Newton solution -- rotate back
+                return rotate_back(A, p_e);
+            }
+            // Newton step too large -> boundary step
+            return solve_boundary_step(g_e, w, A, Delta);
+        }
+
+        // Indefinite or singular Hessian
+        double g_norm = norm(g);
+        if (g_norm < 1e-14) {
+            // Zero gradient at saddle: step along most negative eigenvector
+            std::vector<double> step(ndim_);
+            for (int i = 0; i < ndim_; ++i) {
+                step[i] = Delta * A[i + 0 * ndim_];  // column 0 of V
+            }
+            return step;
+        }
+
+        // Non-zero gradient with indefinite Hessian -> boundary step
+        return solve_boundary_step(g_e, w, A, Delta);
+    }
+
+    /**
+     * @brief N=1 TR subproblem (scalar, no LAPACK)
+     */
+    std::vector<double> solve_tr_subproblem_1d(double g, double h, double Delta) const {
+        using namespace constants;
+
+        if (h > HESSIAN_THRESHOLD) {
+            double p = -g / h;
+            if (std::abs(p) <= Delta) {
+                return {p};  // unconstrained Newton
+            }
+            return {-std::copysign(Delta, g)};  // clamped Newton
+        }
+        // Singular or negative curvature: steepest descent / escape
+        if (std::abs(g) < 1e-14) {
+            return {0.0};
+        }
+        return {-std::copysign(Delta, g)};
+    }
+
+    /**
+     * @brief N=2 TR subproblem: analytic eigendecomposition (no LAPACK)
+     *
+     * Uses trace/det formula for 2x2 symmetric eigendecomposition.
+     * Exactly mirrors the original solve_trust_region_subproblem_2d.
+     */
+    std::vector<double> solve_tr_subproblem_2d(
+        const std::vector<double>& g,
+        const std::vector<double>& H,
+        double Delta) const {
+
+        using namespace constants;
+
+        double H11 = H[0], H12 = H[1], H22 = H[3];
+        double g1 = g[0], g2 = g[1];
+
+        // Analytic eigendecomposition of 2x2 symmetric Hessian
+        double trace = H11 + H22;
+        double det = H11 * H22 - H12 * H12;
+
+        double discriminant = trace * trace - 4.0 * det;
+        if (discriminant < 0.0) discriminant = 0.0;
+        double sqrt_disc = std::sqrt(discriminant);
+
+        double lam1 = 0.5 * (trace - sqrt_disc);  // smaller eigenvalue
+        double lam2 = 0.5 * (trace + sqrt_disc);
+
+        // Eigenvectors
+        std::vector<double> v1(2), v2(2);
+        if (std::abs(H12) > NORM_THRESHOLD) {
+            v1[0] = lam1 - H22;
+            v1[1] = H12;
+            double norm1 = std::sqrt(v1[0]*v1[0] + v1[1]*v1[1]);
+            if (norm1 > NORM_THRESHOLD) {
+                v1[0] /= norm1;
+                v1[1] /= norm1;
+            } else {
+                v1[0] = 1.0; v1[1] = 0.0;
+            }
+
+            v2[0] = lam2 - H22;
+            v2[1] = H12;
+            double norm2 = std::sqrt(v2[0]*v2[0] + v2[1]*v2[1]);
+            if (norm2 > NORM_THRESHOLD) {
+                v2[0] /= norm2;
+                v2[1] /= norm2;
+            } else {
+                v2[0] = 0.0; v2[1] = 1.0;
+            }
+        } else {
+            if (H11 <= H22) {
+                v1[0] = 1.0; v1[1] = 0.0;
+                v2[0] = 0.0; v2[1] = 1.0;
+            } else {
+                v1[0] = 0.0; v1[1] = 1.0;
+                v2[0] = 1.0; v2[1] = 0.0;
+                std::swap(lam1, lam2);
+            }
+        }
+
+        // Rotate gradient to eigenbasis
+        double g_eigen1 = v1[0]*g1 + v1[1]*g2;
+        double g_eigen2 = v2[0]*g1 + v2[1]*g2;
+
+        // Indefinite Hessian -> boundary step
+        if (det < -HESSIAN_THRESHOLD) {
+            return solve_boundary_step_2d(g_eigen1, g_eigen2, lam1, lam2, v1, v2, Delta);
+        }
+
+        // Singular or near-singular -> steepest descent
+        if (std::abs(det) < HESSIAN_THRESHOLD || lam1 < HESSIAN_THRESHOLD) {
+            double g_norm = std::sqrt(g1*g1 + g2*g2);
+            if (g_norm < 1e-14) {
+                return {0.0, 0.0};
+            }
+            return {-Delta * g1 / g_norm, -Delta * g2 / g_norm};
+        }
+
+        // Positive definite: try unconstrained Newton
+        double inv_det = 1.0 / det;
+        double p_newton_a = -inv_det * (H22 * g1 - H12 * g2);
+        double p_newton_b = -inv_det * (-H12 * g1 + H11 * g2);
+
+        double newton_norm = std::sqrt(p_newton_a*p_newton_a + p_newton_b*p_newton_b);
+
+        if (newton_norm <= Delta) {
+            return {p_newton_a, p_newton_b};  // interior Newton
+        }
+
+        // Newton step too large -> boundary step
+        return solve_boundary_step_2d(g_eigen1, g_eigen2, lam1, lam2, v1, v2, Delta);
+    }
+
+    /**
+     * @brief 2D boundary-constrained step via secular equation
+     *
+     * Exactly mirrors the original solve_boundary_constrained_2d.
+     */
+    std::vector<double> solve_boundary_step_2d(
+        double g1, double g2, double lam1, double lam2,
+        const std::vector<double>& v1, const std::vector<double>& v2,
+        double Delta) const {
+
+        using namespace constants;
+
+        double g_norm_sq = g1*g1 + g2*g2;
+        if (g_norm_sq < 1e-20) {
+            return {0.0, 0.0};
+        }
+
+        double lam_min = std::min(lam1, lam2);
+        double mu_lower = std::max(0.0, -lam_min) + 1e-10;
+        double mu = mu_lower + 0.1;
+
+        for (int iter = 0; iter < TR_MAX_SECULAR_ITER; ++iter) {
+            double d1 = lam1 + mu;
+            double d2 = lam2 + mu;
+
+            if (std::abs(d1) < 1e-15) d1 = std::copysign(1e-15, d1);
+            if (std::abs(d2) < 1e-15) d2 = std::copysign(1e-15, d2);
+
+            double phi = (g1*g1)/(d1*d1) + (g2*g2)/(d2*d2) - Delta*Delta;
+
+            if (std::abs(phi) < TR_SECULAR_TOL) {
+                break;
+            }
+
+            double dphi = -2.0 * ((g1*g1)/(d1*d1*d1) + (g2*g2)/(d2*d2*d2));
+
+            if (std::abs(dphi) < 1e-20) {
+                break;
+            }
+
+            mu -= phi / dphi;
+
+            if (mu < mu_lower) {
+                mu = mu_lower;
+            }
+        }
+
+        double d1 = lam1 + mu;
+        double d2 = lam2 + mu;
+        if (std::abs(d1) < 1e-15) d1 = std::copysign(1e-15, d1);
+        if (std::abs(d2) < 1e-15) d2 = std::copysign(1e-15, d2);
+
+        double p_eigen1 = -g1 / d1;
+        double p_eigen2 = -g2 / d2;
+
+        double delta_a = v1[0] * p_eigen1 + v2[0] * p_eigen2;
+        double delta_b = v1[1] * p_eigen1 + v2[1] * p_eigen2;
+
+        return {delta_a, delta_b};
+    }
+
+    /**
+     * @brief Solve boundary-constrained step via secular equation
+     *
+     * Find mu >= 0 such that ||p(mu)|| = Delta, where p_i(mu) = -g_i/(w_i + mu).
+     * Uses Newton's method on phi(mu) = sum_i (g_i/(w_i+mu))^2 - Delta^2.
+     *
+     * @param g_e Gradient in eigenbasis [ndim]
+     * @param w Eigenvalues [ndim], ascending
+     * @param V Eigenvectors [ndim*ndim], column-major from DSYEV
+     * @param Delta Trust radius
+     * @return Step in original basis [ndim]
+     */
+    std::vector<double> solve_boundary_step(
+        const std::vector<double>& g_e,
+        const std::vector<double>& w,
+        const std::vector<double>& V,
+        double Delta) const {
+
+        using namespace constants;
+
+        // mu lower bound: must have w[i] + mu > 0 for all i
+        double mu_lower = std::max(0.0, -w[0]) + 1e-10;
+        double mu = mu_lower + 0.1;
+
+        for (int iter = 0; iter < TR_MAX_SECULAR_ITER; ++iter) {
+            double phi = -Delta * Delta;
+            double dphi = 0.0;
+
+            for (int i = 0; i < ndim_; ++i) {
+                double d = w[i] + mu;
+                if (std::abs(d) < 1e-15) d = std::copysign(1e-15, d);
+                double ratio = g_e[i] / d;
+                phi += ratio * ratio;
+                dphi -= 2.0 * g_e[i] * g_e[i] / (d * d * d);
+            }
+
+            if (std::abs(phi) < TR_SECULAR_TOL) {
+                break;
+            }
+
+            if (std::abs(dphi) < 1e-20) {
+                break;
+            }
+
+            mu -= phi / dphi;
+
+            if (mu < mu_lower) {
+                mu = mu_lower;
+            }
+        }
+
+        // Compute step in eigenbasis
+        std::vector<double> p_e(ndim_);
+        for (int i = 0; i < ndim_; ++i) {
+            double d = w[i] + mu;
+            if (std::abs(d) < 1e-15) d = std::copysign(1e-15, d);
+            p_e[i] = -g_e[i] / d;
+        }
+
+        // Rotate back to original basis
+        return rotate_back(V, p_e);
+    }
+
+    /**
+     * @brief Rotate vector from eigenbasis back to original basis
+     * p[j] = sum_i V[j + i*ndim] * p_e[i]  (V column-major)
+     */
+    std::vector<double> rotate_back(const std::vector<double>& V,
+                                    const std::vector<double>& p_e) const {
+        std::vector<double> p(ndim_, 0.0);
+        for (int j = 0; j < ndim_; ++j) {
+            for (int i = 0; i < ndim_; ++i) {
+                p[j] += V[j + i * ndim_] * p_e[i];
+            }
+        }
+        return p;
+    }
+
+private:
+    int ndim_;
+    double trust_radius_;
+
+    /**
+     * @brief Compute boundary-aware effective gradient
+     *
+     * Zero out gradient components that push outside [lb, ub].
+     */
+    std::vector<double> effective_gradient(
+        const std::vector<double>& x,
+        const std::vector<double>& grad,
+        double lb, double ub) const {
+
+        const double eps = 1e-10;
+        std::vector<double> eff(ndim_);
+        for (int i = 0; i < ndim_; ++i) {
+            eff[i] = grad[i];
+            if (x[i] >= ub - eps && grad[i] < 0.0) eff[i] = 0.0;
+            if (x[i] <= lb + eps && grad[i] > 0.0) eff[i] = 0.0;
+        }
+        return eff;
+    }
+
+    static void clamp(std::vector<double>& x, double lb, double ub) {
+        for (double& v : x) {
+            v = std::max(lb, std::min(ub, v));
+        }
+    }
+
+    static double norm(const std::vector<double>& v) {
+        double s = 0.0;
+        for (double x : v) s += x * x;
+        return std::sqrt(s);
+    }
+};
+
+// ============================================================================
+// Multi-start Grid Generation
+// ============================================================================
+
+/**
+ * @brief Generate starting points for N-dimensional multi-start optimization
+ *
+ * For N=1: {current, 0.5, 1.0, 1.5}
+ * For N=2: canonical + HAM-DIAG + current
+ * For N>=3: canonical corners + current + HAM-DIAG
+ *
+ * @param ndim Number of FON variables
+ * @param current_fon Current FON values (continuation point)
+ * @param hamdiag_fon HAM-DIAG suggested values (empty if not available)
+ * @return Vector of starting points
+ */
+inline std::vector<std::vector<double>> generate_multistart_grid(
+    int ndim,
+    const std::vector<double>& current_fon,
+    const std::vector<double>& hamdiag_fon = {}) {
+
+    std::vector<std::vector<double>> starts;
+
+    if (ndim == 1) {
+        // REKS(2,2): fixed set of starting points
+        starts.push_back(current_fon);
+        starts.push_back({0.5});
+        starts.push_back({1.0});
+        starts.push_back({1.5});
+    } else {
+        // Canonical extremes: all-diradical and all-closed-shell
+        starts.push_back(std::vector<double>(ndim, 1.0));  // DIRADICAL
+        starts.push_back(std::vector<double>(ndim, 2.0));  // CLOSED_SHELL
+
+        // HAM-DIAG suggestion (if provided and different from canonical)
+        if (static_cast<int>(hamdiag_fon.size()) == ndim) {
+            bool is_canonical = true;
+            for (int i = 0; i < ndim; ++i) {
+                if (std::abs(hamdiag_fon[i] - 1.0) > 0.1 &&
+                    std::abs(hamdiag_fon[i] - 2.0) > 0.1) {
+                    is_canonical = false;
+                    break;
+                }
+            }
+            if (!is_canonical) {
+                starts.push_back(hamdiag_fon);
+            }
+        }
+
+        // Current FON (continuation from previous SCF iteration)
+        if (static_cast<int>(current_fon.size()) == ndim) {
+            starts.push_back(current_fon);
+        }
+    }
+
+    return starts;
+}
+
+// ============================================================================
+// Solution Selection
+// ============================================================================
+
+/**
+ * @brief Select the best solution from multi-start results
+ *
+ * @param solutions Vector of converged solutions (must not be empty)
+ * @param prev_fon Previous FON values (for diabatic tracking)
+ * @param criterion "ENERGY", "DIABATIC", or "AUTO"
+ * @param energy_tolerance For AUTO: use diabatic if energy within tolerance of lowest
+ * @return Best solution according to criterion
+ */
+inline FONOptResult select_best_solution(
+    const std::vector<FONOptResult>& solutions,
+    const std::vector<double>& prev_fon,
+    const std::string& criterion,
+    double energy_tolerance) {
+
+    assert(!solutions.empty());
+
+    if (solutions.size() == 1) {
+        return solutions[0];
+    }
+
+    // Solutions are already sorted by energy (ascending) from optimize_multi_start
+    const FONOptResult& lowest_energy = solutions[0];
+
+    if (criterion == "ENERGY" || prev_fon.empty()) {
+        return lowest_energy;
+    }
+
+    // Find closest to previous FON
+    int closest_idx = 0;
+    double min_dist = solutions[0].distance_to(prev_fon);
+    for (size_t i = 1; i < solutions.size(); ++i) {
+        double d = solutions[i].distance_to(prev_fon);
+        if (d < min_dist) {
+            min_dist = d;
+            closest_idx = static_cast<int>(i);
+        }
+    }
+
+    if (criterion == "DIABATIC") {
+        return solutions[closest_idx];
+    }
+
+    // AUTO: use diabatic if its energy is within tolerance of the global minimum
+    if (criterion == "AUTO") {
+        double E_closest = solutions[closest_idx].energy;
+        double E_lowest = lowest_energy.energy;
+        if (E_closest - E_lowest < energy_tolerance) {
+            return solutions[closest_idx];
+        }
+        return lowest_energy;
+    }
+
+    // Fallback
+    return lowest_energy;
+}
+
+}  // namespace reks
+}  // namespace psi
+
+#endif  // REKS_FON_SOLVER_H
