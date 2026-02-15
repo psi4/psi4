@@ -72,6 +72,14 @@ REKS44Space::REKS44Space(double w_pps) : w_pps_(w_pps) {
     pairs_[1] = GVBPair(1, 2, 1.0);  // n_b = n_c = 1.0
 
     init_microstates();
+
+    // Initialize N-dim FON solver state vectors
+    initial_fon_.assign(n_pairs(), -1.0);
+    prev_fon_.assign(n_pairs(), 1.0);
+    prev_prev_fon_.assign(n_pairs(), 1.0);
+    prev_pre_swap_fon_.assign(n_pairs(), 1.0);
+    prev_prev_pre_swap_fon_.assign(n_pairs(), 1.0);
+    needs_orbital_swap_.assign(n_pairs(), false);
 }
 
 void REKS44Space::init_microstates() {
@@ -1837,8 +1845,8 @@ void REKS44Space::configure_fon_solver(const FONSolverConfig& config) {
     line_search_ = config.line_search;
     shake_threshold_ = config.shake_threshold;
     coupling_threshold_ = config.coupling_threshold;
-    initial_na_ = config.initial_na;
-    initial_nb_ = config.initial_nb;
+    initial_fon_[0] = config.initial_na;
+    initial_fon_[1] = config.initial_nb;
     branch_criterion_ = config.branch_criterion;
     energy_tolerance_ = config.energy_tolerance;
     report_all_solutions_ = config.report_all_solutions;
@@ -1851,16 +1859,16 @@ void REKS44Space::configure_fon_solver(const FONSolverConfig& config) {
 // FON Solver Leaf Functions (migrated from REKS)
 // ---------------------------------------------------------------------------
 
-std::pair<double, double> REKS44Space::fon_hamiltonian_diag_44(
+std::vector<double> REKS44Space::fon_hamiltonian_diag_44(
     const std::vector<double>& E_micro, int debug_level) const
 {
     // 4x4 CI Hamiltonian Diagonalization -> FON estimate
-    // Pure function: returns (n_a, n_b) with no side effects on member state.
+    // Pure function: returns FON vector with no side effects on member state.
     // Based on GAMESS C-code rexslv4x4() lines 340-361.
 
     if (E_micro.size() < 8) {
-        outfile->Printf("  [HAM-DIAG] Not enough microstates (need 8), returning n_a=n_b=1.0\n");
-        return {1.0, 1.0};
+        outfile->Printf("  [HAM-DIAG] Not enough microstates (need 8), returning all FON=1.0\n");
+        return std::vector<double>(n_pairs(), 1.0);
     }
 
     // Diagonal elements: closed-shell microstate energies
@@ -1882,7 +1890,7 @@ std::pair<double, double> REKS44Space::fon_hamiltonian_diag_44(
         if (debug_level >= 1) {
             outfile->Printf("  [HAM-DIAG] Weak coupling (dad=%.2e, dbc=%.2e): n_a=n_b=2.0\n", dad, dbc);
         }
-        return {2.0, 2.0};
+        return std::vector<double>(n_pairs(), 2.0);
     }
 
     // Build 4x4 Hamiltonian (column-major for LAPACK)
@@ -1902,8 +1910,8 @@ std::pair<double, double> REKS44Space::fon_hamiltonian_diag_44(
     info = C_DSYEV('V', 'L', n, H.data(), n, w.data(), work.data(), lwork);
 
     if (info != 0) {
-        outfile->Printf("  [HAM-DIAG] dsyev failed, info=%d, returning n_a=n_b=1.0\n", info);
-        return {1.0, 1.0};
+        outfile->Printf("  [HAM-DIAG] dsyev failed, info=%d, returning all FON=1.0\n", info);
+        return std::vector<double>(n_pairs(), 1.0);
     }
 
     // Extract FONs from ground state eigenvector (column 0)
@@ -1935,85 +1943,37 @@ std::pair<double, double> REKS44Space::fon_hamiltonian_diag_44(
 FONPhase REKS44Space::detect_fon_phase(
     const std::vector<double>& grad, const std::vector<double>& hess)
 {
-    // Detect current FON optimization phase based on Hessian analysis
+    // Detect current FON optimization phase based on Hessian eigenvalue analysis.
+    // N-dim generalization: compute minimum eigenvalue of Hessian via LAPACK dsyev.
+    // hess is row-major N x N; dsyev needs column-major (symmetric -> same thing).
 
     const double LAMBDA_MIN_THRESHOLD = 0.1;
-
-    double det_H = hess[0] * hess[3] - hess[1] * hess[2];
-    double trace_H = hess[0] + hess[3];
-    double discriminant = trace_H * trace_H - 4.0 * det_H;
+    int n = static_cast<int>(grad.size());
 
     double lambda_min = 0.0;
-    if (discriminant >= 0.0) {
-        lambda_min = 0.5 * (trace_H - std::sqrt(discriminant));
+    if (n == 1) {
+        lambda_min = hess[0];
+    } else {
+        std::vector<double> H_copy(hess);
+        std::vector<double> eigvals(n);
+        int lwork = std::max(1, 3 * n - 1);
+        std::vector<double> work(lwork);
+        int info;
+        info = C_DSYEV('N', 'L', n, H_copy.data(), n, eigvals.data(), work.data(), lwork);
+        if (info == 0) {
+            lambda_min = eigvals[0];  // sorted ascending
+        }
     }
 
-    bool det_decreasing = (det_H > 0.0 && det_H < det_H_prev_ * 0.9);
-    det_H_prev_ = det_H;
+    bool decreasing = (lambda_min > 0.0 && lambda_min < lambda_min_prev_ * 0.9);
+    lambda_min_prev_ = lambda_min;
 
-    if (det_H <= 0.0) {
+    if (lambda_min <= 0.0) {
         return FONPhase::TRANSITION;
-    } else if (lambda_min < LAMBDA_MIN_THRESHOLD || det_decreasing) {
+    } else if (lambda_min < LAMBDA_MIN_THRESHOLD || decreasing) {
         return FONPhase::PRE_TRANSITION;
     } else {
         return FONPhase::STABLE;
-    }
-}
-
-FONSolution REKS44Space::select_solution(
-    const std::vector<FONSolution>& solutions,
-    double prev_na, double prev_nb,
-    const std::string& criterion, double energy_tol, int debug_level) const
-{
-    if (solutions.empty()) {
-        FONSolution empty;
-        return empty;
-    }
-
-    if (solutions.size() == 1) {
-        return solutions[0];
-    }
-
-    // Find lowest energy solution
-    const FONSolution* lowest = &solutions[0];
-    for (const auto& sol : solutions) {
-        if (sol.E_PPS < lowest->E_PPS) {
-            lowest = &sol;
-        }
-    }
-
-    // Find diabatic solution (closest to previous)
-    const FONSolution* diabatic = &solutions[0];
-    if (prev_na >= 0.0 && prev_nb >= 0.0) {
-        double min_dist = solutions[0].diabatic_distance(prev_na, prev_nb);
-        for (const auto& sol : solutions) {
-            double dist = sol.diabatic_distance(prev_na, prev_nb);
-            if (dist < min_dist) {
-                min_dist = dist;
-                diabatic = &sol;
-            }
-        }
-    }
-
-    if (criterion == "ENERGY") {
-        return *lowest;
-    } else if (criterion == "DIABATIC") {
-        return *diabatic;
-    } else {  // AUTO
-        double gap = diabatic->E_PPS - lowest->E_PPS;
-        if (gap <= energy_tol) {
-            if (debug_level >= 1) {
-                outfile->Printf("  [AUTO] Diabatic within tolerance (gap=%.6f Ha <= %.6f Ha)\n",
-                               gap, energy_tol);
-            }
-            return *diabatic;
-        } else {
-            if (debug_level >= 1) {
-                outfile->Printf("  [AUTO] Using lowest energy (gap=%.6f Ha > %.6f Ha)\n",
-                               gap, energy_tol);
-            }
-            return *lowest;
-        }
     }
 }
 
@@ -2024,52 +1984,51 @@ FONSolution REKS44Space::select_solution(
 void REKS44Space::rex_solver_44(
     const std::vector<double>& E_micro, const FONSolverContext& ctx)
 {
-    // REKS(4,4) FON optimization: two variables (n_a, n_b)
-    // FON_SOLVER=1: Newton-Raphson with multi-start and oscillation detection
+    // REKS(4,4) FON optimization: N variables (one per GVB pair)
+    // FON_SOLVER=1: Multi-start Trust-Region with oscillation detection
     //
-    // Uses 4x4 CI Hamiltonian diagonalization for initial guess (once)
-    // followed by Trust-Region refinement from multiple starting points.
-    //
-    // Constraints: n_d = 2 - n_a, n_c = 2 - n_b
+    // BUG FIX: Previous version had unstable/stable branching that created a
+    // feedback loop: boundary -> prev_fon_change_=1.0 -> always unstable -> single-start
+    // -> boundary again. Now always uses multi-start.
 
-    double n_a = pair(0).fon_p;
-    double n_b = pair(1).fon_p;
+    using namespace reks::constants;
+    int np = n_pairs();
 
-    outfile->Printf("\n  [rex_solver_44] iter=%d n_a=%.4f n_b=%.4f prev_na=%.4f prev_nb=%.4f fon_max_delta=%.3f\n",
-                   ctx.scf_iteration, n_a, n_b, prev_n_a_, prev_n_b_, max_delta_);
+    std::vector<double> fon = get_fon_vector();
+
+    if (ctx.debug_level >= 1) {
+        outfile->Printf("\n  [rex_solver_44] iter=%d FON=(%.4f, %.4f) prev=(%.4f, %.4f) max_delta=%.3f\n",
+                       ctx.scf_iteration, fon[0], fon[1], prev_fon_[0], prev_fon_[1], max_delta_);
+    }
 
     // =========================================================================
-    // Hamiltonian Diagonalization for Initial FON Guess (ONCE after localization)
+    // Initialization: HAM-DIAG or user-provided (ONCE after localization)
     // =========================================================================
     if (!fon_initialized_44_) {
         if (ctx.scf_iteration < 2) {
-            if (ctx.debug_level >= 1) {
-                outfile->Printf("  [HAM-DIAG] Waiting for localization (iteration %d < 2), keeping n_a=n_b=1.0\n", ctx.scf_iteration);
-            }
-            set_pair_fon(0, 1.0);
-            set_pair_fon(1, 1.0);
+            for (int p = 0; p < np; ++p) set_pair_fon(p, 1.0);
             return;
         }
 
-        if (initial_na_ >= 0.0 && initial_nb_ >= 0.0) {
-            set_pair_fon(0, initial_na_);
-            set_pair_fon(1, initial_nb_);
-            n_a = initial_na_;
-            n_b = initial_nb_;
+        bool all_initial_set = true;
+        for (int p = 0; p < np; ++p) {
+            if (initial_fon_[p] < 0.0) { all_initial_set = false; break; }
+        }
+        if (all_initial_set) {
+            set_fon_vector(initial_fon_);
+            fon = initial_fon_;
             if (ctx.debug_level >= 1) {
-                outfile->Printf("  [FON-INIT] Using user-provided initial FON: n_a=%.6f, n_b=%.6f\n",
-                               initial_na_, initial_nb_);
+                outfile->Printf("  [FON-INIT] Using user-provided initial FON: (%.6f, %.6f)\n", fon[0], fon[1]);
             }
         } else {
             initialize_fon_from_hamiltonian_44(E_micro, ctx.debug_level);
-            n_a = pair(0).fon_p;
-            n_b = pair(1).fon_p;
+            fon = get_fon_vector();
         }
         fon_initialized_44_ = true;
     }
 
     // =========================================================================
-    // Coupling check (optional) - Fix FON if coupling is negligible
+    // Coupling check (optional) - Fix FON at boundary if coupling negligible
     // =========================================================================
     if (coupling_threshold_ > 0.0 && static_cast<int>(E_micro.size()) >= 8) {
         double E_closed = (E_micro[0] + E_micro[1] + E_micro[2] + E_micro[3]) / 4.0;
@@ -2080,382 +2039,192 @@ void REKS44Space::rex_solver_44(
         double dbc = std::abs(E_coup_bc - E_closed);
 
         if (dad < coupling_threshold_) {
-            if (ctx.debug_level >= 1) {
-                outfile->Printf("  Coupling dad=%.2e < threshold: fixing n_a=2.0\n", dad);
-            }
-            n_a = 2.0;
-            set_pair_fon(0, n_a);
+            fon[0] = 2.0;
+            set_pair_fon(0, 2.0);
+            if (ctx.debug_level >= 1) outfile->Printf("  Coupling dad=%.2e < threshold: fixing FON[0]=2.0\n", dad);
         }
         if (dbc < coupling_threshold_) {
-            if (ctx.debug_level >= 1) {
-                outfile->Printf("  Coupling dbc=%.2e < threshold: fixing n_b=2.0\n", dbc);
-            }
-            n_b = 2.0;
-            set_pair_fon(1, n_b);
+            fon[1] = 2.0;
+            set_pair_fon(1, 2.0);
+            if (ctx.debug_level >= 1) outfile->Printf("  Coupling dbc=%.2e < threshold: fixing FON[1]=2.0\n", dbc);
         }
     }
 
     // =========================================================================
-    // Skip optimization if FONs are frozen due to oscillation detection
+    // Skip if frozen
     // =========================================================================
     if (fon_oscillation_frozen_) {
         if (ctx.debug_level >= 1) {
-            outfile->Printf("\n  === RexSolver(4,4): FON frozen (oscillation), skipping optimization ===\n");
-            outfile->Printf("  Frozen FONs: n_a=%.6f, n_b=%.6f\n", n_a, n_b);
+            outfile->Printf("  FON frozen (oscillation), skipping. FON=(%.6f, %.6f)\n", fon[0], fon[1]);
         }
         return;
     }
 
     // =========================================================================
-    // Symmetry Detection
+    // Symmetry Detection (per pair)
     // =========================================================================
     const double symmetry_threshold = 1.0e-3;
-
     double E_ad_asymmetry = std::abs((E_micro[0] + E_micro[1]) - (E_micro[2] + E_micro[3]));
     double E_bc_asymmetry = std::abs((E_micro[0] + E_micro[2]) - (E_micro[1] + E_micro[3]));
 
     bool symmetric_ad = (E_ad_asymmetry < symmetry_threshold);
     bool symmetric_bc = (E_bc_asymmetry < symmetry_threshold);
 
-    if (symmetric_ad || symmetric_bc) {
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("\n  === RexSolver(4,4): Symmetry Detected ===\n");
-            outfile->Printf("  E_ad_asymmetry = %.2e (threshold %.2e) -> %s\n",
-                           E_ad_asymmetry, symmetry_threshold,
-                           symmetric_ad ? "SYMMETRIC" : "asymmetric");
-            outfile->Printf("  E_bc_asymmetry = %.2e (threshold %.2e) -> %s\n",
-                           E_bc_asymmetry, symmetry_threshold,
-                           symmetric_bc ? "SYMMETRIC" : "asymmetric");
-        }
-
-        double n_a_target = symmetric_ad ? 1.0 : n_a;
-        double n_b_target = symmetric_bc ? 1.0 : n_b;
-
-        if (symmetric_ad) {
-            double delta = n_a_target - prev_n_a_;
+    // Per-pair symmetry: if symmetric, drive FON toward 1.0 with limiting
+    std::vector<bool> pair_symmetric = {symmetric_ad, symmetric_bc};
+    bool all_symmetric = true;
+    for (int p = 0; p < np; ++p) {
+        if (pair_symmetric[p]) {
+            double target = 1.0;
+            double delta = target - prev_fon_[p];
             if (std::abs(delta) > max_delta_) {
-                n_a_target = prev_n_a_ + std::copysign(max_delta_, delta);
-                n_a_target = std::clamp(n_a_target, 0.0, 2.0);
+                target = prev_fon_[p] + std::copysign(max_delta_, delta);
+                target = std::clamp(target, 0.0, 2.0);
             }
-            set_pair_fon(0, n_a_target);
-            prev_n_a_ = n_a_target;
-            n_a = n_a_target;
-        }
-
-        if (symmetric_bc) {
-            double delta = n_b_target - prev_n_b_;
-            if (std::abs(delta) > max_delta_) {
-                n_b_target = prev_n_b_ + std::copysign(max_delta_, delta);
-                n_b_target = std::clamp(n_b_target, 0.0, 2.0);
-            }
-            set_pair_fon(1, n_b_target);
-            prev_n_b_ = n_b_target;
-            n_b = n_b_target;
-        }
-
-        if (ctx.debug_level >= 1) {
-            double E_PPS = compute_energy_PPS(E_micro);
-            outfile->Printf("  Final: n_a=%.6f n_b=%.6f E_PPS=%.10f\n",
-                           pair(0).fon_p, pair(1).fon_p, E_PPS);
-        }
-
-        if (symmetric_ad && symmetric_bc) {
-            return;
+            fon[p] = target;
+            set_pair_fon(p, fon[p]);
+            prev_fon_[p] = fon[p];
+        } else {
+            all_symmetric = false;
         }
     }
+    if (all_symmetric) return;
 
     // =========================================================================
-    // FON Optimization Strategy
+    // Multi-Start FON Optimization (always, no unstable/stable split)
     // =========================================================================
-    double n_a_start = n_a;
-    double n_b_start = n_b;
+    std::vector<double> fon_start = fon;
 
-    const double fon_stable_threshold = 0.2;
-    const int min_iterations_for_multistart = 5;
-
-    bool orbitals_unstable = (ctx.scf_iteration < min_iterations_for_multistart) ||
-                             (prev_fon_change_ > fon_stable_threshold);
-
-    if (orbitals_unstable) {
-        reks::FONStartPoint start(n_a, n_b, "CURRENT");
-        reks::FONSolution sol = optimize_from_start_44(start, 0, E_micro);
-
-        if (sol.converged) {
-            bool at_boundary = (sol.n_a < 0.05 || sol.n_a > 1.95 || sol.n_b < 0.05 || sol.n_b > 1.95);
-
-            if (at_boundary) {
-                outfile->Printf("  [unstable] Boundary (%.4f,%.4f), prev_change=%.3f, forcing diradical\n",
-                               sol.n_a, sol.n_b, prev_fon_change_);
-                double alpha = 0.5;
-                n_a = n_a + alpha * (1.0 - n_a);
-                n_b = n_b + alpha * (1.0 - n_b);
-            } else {
-                n_a = sol.n_a;
-                n_b = sol.n_b;
-            }
-
-            set_pair_fon(0, n_a);
-            set_pair_fon(1, n_b);
-
-            double fon_change = std::abs(n_a - n_a_start) + std::abs(n_b - n_b_start);
-
-            outfile->Printf("  [single-TR] iter %d, prev_change=%.3f, this_change=%.3f: (%.4f, %.4f) E_PPS=%.10f%s\n",
-                           ctx.scf_iteration, prev_fon_change_, fon_change, n_a, n_b,
-                           compute_energy_PPS(E_micro),
-                           at_boundary ? " [BOUNDARY]" : "");
-
-            prev_n_a_ = n_a;
-            prev_n_b_ = n_b;
-            prev_fon_change_ = at_boundary ? 1.0 : fon_change;
-
-            prev_prev_pre_swap_n_a_ = prev_pre_swap_n_a_;
-            prev_prev_pre_swap_n_b_ = prev_pre_swap_n_b_;
-            prev_pre_swap_n_a_ = n_a;
-            prev_pre_swap_n_b_ = n_b;
-            return;
-        }
-    }
-
-    // =========================================================================
-    // Multi-Start FON Optimization (when orbitals are stable)
-    // =========================================================================
-    std::vector<reks::FONStartPoint> start_points = {
-        reks::FONStartPoint(n_a, n_b, "CURRENT"),
-        reks::FONStartPoint(1.0, 1.0, "DIRADICAL"),
-        reks::FONStartPoint(0.5, 0.5, "STRONG_OS"),
-        reks::FONStartPoint(1.5, 1.5, "MILD_OS"),
-        reks::FONStartPoint(0.5, 1.5, "MIXED_1"),
-        reks::FONStartPoint(1.5, 0.5, "MIXED_2"),
+    // Build objective
+    FONObjective obj;
+    obj.ndim = np;
+    obj.energy = [&](const std::vector<double>& fon_vec) {
+        set_fon_vector(fon_vec);
+        return compute_target_energy(E_micro);
+    };
+    obj.gradient = [&](const std::vector<double>& fon_vec) {
+        set_fon_vector(fon_vec);
+        return compute_target_gradient(E_micro);
+    };
+    obj.hessian = [&](const std::vector<double>& fon_vec) {
+        set_fon_vector(fon_vec);
+        return compute_target_hessian(E_micro);
     };
 
-    double best_na = n_a;
-    double best_nb = n_b;
-    double best_E_PPS = compute_energy_PPS(E_micro);
-    bool boundary_fallback_triggered = false;
+    TRSolverConfig tr_config;
+    tr_config.gradient_tol = FON_TOL * 10.0;
+    tr_config.debug_level = 0;
 
-    outfile->Printf("  [multi-start-TR] %zu points, init E_PPS=%.10f\n", start_points.size(), best_E_PPS);
+    TrustRegionFONSolver solver(np);
 
-    std::vector<reks::FONSolution> solutions;
+    // Generate multi-start grid
+    auto ham_fon = fon_hamiltonian_diag_44(E_micro, 0);
+    auto starts = generate_multistart_grid(np, fon, ham_fon);
+    auto results = solver.optimize_multi_start(obj, starts, tr_config);
 
-    for (size_t i = 0; i < start_points.size(); ++i) {
-        reks::FONSolution sol = optimize_from_start_44(start_points[i], static_cast<int>(i), E_micro);
+    // Select best solution
+    auto selected = select_best_solution(results, prev_fon_,
+                                          branch_criterion_, energy_tolerance_);
 
-        if (!sol.converged) continue;
+    fon = selected.fon;
 
-        double dist = std::sqrt(std::pow(sol.n_a - prev_n_a_, 2) + std::pow(sol.n_b - prev_n_b_, 2));
-        bool at_boundary = (sol.n_a < 0.05 || sol.n_a > 1.95 || sol.n_b < 0.05 || sol.n_b > 1.95);
+    if (ctx.debug_level >= 1) {
+        outfile->Printf("  [multi-start] %zu starts -> selected: (%.4f, %.4f) E=%.10f\n",
+                       starts.size(), fon[0], fon[1], selected.energy);
+    }
 
-        solutions.push_back(sol);
+    set_fon_vector(fon);
 
-        outfile->Printf("    [%zu] %s (%.2f,%.2f) -> (%.4f,%.4f) E=%.10f dist=%.3f%s%s\n",
-                       i, start_points[i].name.c_str(), start_points[i].n_a, start_points[i].n_b,
-                       sol.n_a, sol.n_b, sol.E_PPS, dist,
-                       (sol.E_PPS < best_E_PPS - 1e-12) ? " *BEST*" : "",
-                       at_boundary ? " [BOUNDARY]" : "");
+    // Save pre-swap values for oscillation detection
+    std::vector<double> pre_swap_fon = fon;
+    std::vector<double> saved_prev_fon = prev_fon_;
 
-        if (!at_boundary && sol.E_PPS < best_E_PPS - 1e-12) {
-            best_E_PPS = sol.E_PPS;
-            best_na = sol.n_a;
-            best_nb = sol.n_b;
+    // =========================================================================
+    // FON change limiting for DIIS stability
+    // =========================================================================
+    bool limited = false;
+    for (int p = 0; p < np; ++p) {
+        double delta = fon[p] - saved_prev_fon[p];
+        if (std::abs(delta) > max_delta_) {
+            fon[p] = saved_prev_fon[p] + std::copysign(max_delta_, delta);
+            fon[p] = std::clamp(fon[p], 0.0, 2.0);
+            limited = true;
+        }
+    }
+    if (limited) {
+        set_fon_vector(fon);
+        if (ctx.debug_level >= 1) {
+            outfile->Printf("  [FON-LIMIT] limited to (%.4f, %.4f)\n", fon[0], fon[1]);
         }
     }
 
-    // Check if ANY interior solution was found
-    bool found_any_interior = false;
-    for (const auto& sol : solutions) {
-        bool sol_at_boundary = (sol.n_a < 0.05 || sol.n_a > 1.95 || sol.n_b < 0.05 || sol.n_b > 1.95);
-        if (!sol_at_boundary) {
-            found_any_interior = true;
-            break;
-        }
-    }
-
-    // If ALL solutions are at boundary, fallback to diradical
-    if (!found_any_interior) {
-        bool prev_at_boundary = (prev_n_a_ < 0.1 || prev_n_a_ > 1.9 ||
-                                 prev_n_b_ < 0.1 || prev_n_b_ > 1.9);
-        double prev_dist_from_diradical = std::sqrt(std::pow(prev_n_a_ - 1.0, 2) +
-                                                     std::pow(prev_n_b_ - 1.0, 2));
-
-        if (prev_at_boundary || prev_dist_from_diradical > 0.8) {
-            outfile->Printf("  [boundary-fallback] ALL solutions at boundary, prev_n=(%.4f,%.4f) unreliable\n",
-                           prev_n_a_, prev_n_b_);
-            outfile->Printf("  [boundary-fallback] Using diradical fallback: (1.0, 1.0)\n");
-            best_na = 1.0;
-            best_nb = 1.0;
-            best_E_PPS = compute_energy_PPS(E_micro);
-            boundary_fallback_triggered = true;
-        } else {
-            double damp_factor = 0.3;
-            best_na = prev_n_a_ + damp_factor * (1.0 - prev_n_a_);
-            best_nb = prev_n_b_ + damp_factor * (1.0 - prev_n_b_);
-            outfile->Printf("  [boundary-fallback] All boundary, damping prev (%.4f,%.4f) -> (%.4f,%.4f)\n",
-                           prev_n_a_, prev_n_b_, best_na, best_nb);
-            boundary_fallback_triggered = true;
-        }
-    }
-
-    // Continuity check
-    double best_dist = std::sqrt(std::pow(best_na - prev_n_a_, 2) + std::pow(best_nb - prev_n_b_, 2));
-    const double continuity_threshold = 1.0;
-    const double energy_tolerance = 0.01;
-
-    if (best_dist > continuity_threshold && ctx.scf_iteration < 15) {
-        for (const auto& sol : solutions) {
-            bool sol_at_boundary = (sol.n_a < 0.05 || sol.n_a > 1.95 || sol.n_b < 0.05 || sol.n_b > 1.95);
-            double sol_dist = std::sqrt(std::pow(sol.n_a - prev_n_a_, 2) + std::pow(sol.n_b - prev_n_b_, 2));
-            if (!sol_at_boundary &&
-                sol_dist < continuity_threshold &&
-                sol.E_PPS < best_E_PPS + energy_tolerance) {
-                outfile->Printf("  [continuity] Preferring closer interior solution: (%.4f,%.4f) E=%.10f dist=%.3f\n",
-                               sol.n_a, sol.n_b, sol.E_PPS, sol_dist);
-                best_na = sol.n_a;
-                best_nb = sol.n_b;
-                best_E_PPS = sol.E_PPS;
-                break;
+    // =========================================================================
+    // Orbital Swap (FON arithmetic + flags for Ca_ swap)
+    // =========================================================================
+    const double swap_tol = 1.0 - 1e-4;
+    for (int p = 0; p < np; ++p) {
+        if (fon[p] < swap_tol) {
+            fon[p] = 2.0 - fon[p];
+            set_pair_fon(p, fon[p]);
+            needs_orbital_swap_[p] = true;
+            if (ctx.debug_level >= 1) {
+                outfile->Printf("  [Orbital swap] pair %d FON < 1.0, FON -> %.6f\n", p, fon[p]);
             }
         }
     }
 
-    // Apply best solution
-    n_a = best_na;
-    n_b = best_nb;
-    set_pair_fon(0, n_a);
-    set_pair_fon(1, n_b);
-
-    double this_fon_change = std::abs(n_a - n_a_start) + std::abs(n_b - n_b_start);
-    outfile->Printf("  [multi-start] iter %d, prev_change=%.3f, this_change=%.3f: (%.4f, %.4f) E_PPS=%.10f\n",
-                   ctx.scf_iteration, prev_fon_change_, this_fon_change, n_a, n_b, best_E_PPS);
-
-    double saved_prev_n_a = prev_n_a_;
-    double saved_prev_n_b = prev_n_b_;
-
-    // Save PRE-SWAP values for oscillation detection
-    double pre_swap_n_a = n_a;
-    double pre_swap_n_b = n_b;
-
     // =========================================================================
-    // Apply FON change limiting for DIIS stability
-    // =========================================================================
-    double delta_a_from_prev = n_a - saved_prev_n_a;
-    double delta_b_from_prev = n_b - saved_prev_n_b;
-
-    bool limited = false;
-    if (!fon_oscillation_frozen_) {
-        if (std::abs(delta_a_from_prev) > max_delta_) {
-            n_a = saved_prev_n_a + std::copysign(max_delta_, delta_a_from_prev);
-            n_a = std::clamp(n_a, 0.0, 2.0);
-            limited = true;
-        }
-        if (std::abs(delta_b_from_prev) > max_delta_) {
-            n_b = saved_prev_n_b + std::copysign(max_delta_, delta_b_from_prev);
-            n_b = std::clamp(n_b, 0.0, 2.0);
-            limited = true;
-        }
-    }
-
-    if (limited) {
-        set_pair_fon(0, n_a);
-        set_pair_fon(1, n_b);
-
-        outfile->Printf("  [FON-LIMIT] delta_a=%.4f delta_b=%.4f -> limited to n_a=%.4f n_b=%.4f\n",
-                       delta_a_from_prev, delta_b_from_prev, n_a, n_b);
-    }
-
-    // =========================================================================
-    // Orbital Swap (FON arithmetic + flags for Ca_ swap in bridge)
-    // =========================================================================
-    const double swap_tol = 1.0 - 1e-4;
-
-    if (n_a < swap_tol) {
-        n_a = 2.0 - n_a;
-        set_pair_fon(0, n_a);
-        needs_orbital_swap_a_ = true;
-
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  [Orbital swap] n_a < 1.0, n_a -> %.6f\n", n_a);
-        }
-    }
-
-    if (n_b < swap_tol) {
-        n_b = 2.0 - n_b;
-        set_pair_fon(1, n_b);
-        needs_orbital_swap_b_ = true;
-
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  [Orbital swap] n_b < 1.0, n_b -> %.6f\n", n_b);
-        }
-    }
-
-    // =========================================================================
-    // FON Oscillation Detection and Handling (using PRE-SWAP values)
+    // Oscillation Detection (using pre-swap values, per-pair)
     // =========================================================================
     const double oscillation_threshold = 0.15;
 
     if (ctx.scf_iteration >= 5 && !fon_oscillation_frozen_) {
-        double diff_a_2ago = std::abs(pre_swap_n_a - prev_prev_pre_swap_n_a_);
-        double diff_b_2ago = std::abs(pre_swap_n_b - prev_prev_pre_swap_n_b_);
-        double diff_a_1ago = std::abs(pre_swap_n_a - prev_pre_swap_n_a_);
-        double diff_b_1ago = std::abs(pre_swap_n_b - prev_pre_swap_n_b_);
-
         bool oscillation_detected = false;
-        if (diff_a_2ago < oscillation_threshold && diff_a_1ago > oscillation_threshold * 0.5 &&
-            diff_a_2ago < diff_a_1ago * 0.4) {
-            oscillation_detected = true;
-        }
-        if (diff_b_2ago < oscillation_threshold && diff_b_1ago > oscillation_threshold * 0.5 &&
-            diff_b_2ago < diff_b_1ago * 0.4) {
-            oscillation_detected = true;
+        for (int p = 0; p < np; ++p) {
+            double diff_2ago = std::abs(pre_swap_fon[p] - prev_prev_pre_swap_fon_[p]);
+            double diff_1ago = std::abs(pre_swap_fon[p] - prev_pre_swap_fon_[p]);
+            if (diff_2ago < oscillation_threshold && diff_1ago > oscillation_threshold * 0.5 &&
+                diff_2ago < diff_1ago * 0.4) {
+                oscillation_detected = true;
+            }
         }
 
         if (oscillation_detected) {
             fon_oscillation_count_++;
-            outfile->Printf("  [oscillation] count=%d pre_swap: n_a 2-ago=%.4f 1-ago=%.4f now=%.4f\n",
-                           fon_oscillation_count_, prev_prev_pre_swap_n_a_, prev_pre_swap_n_a_, pre_swap_n_a);
-            outfile->Printf("                        n_b 2-ago=%.4f 1-ago=%.4f now=%.4f\n",
-                           prev_prev_pre_swap_n_b_, prev_pre_swap_n_b_, pre_swap_n_b);
+            if (ctx.debug_level >= 1) {
+                outfile->Printf("  [oscillation] count=%d\n", fon_oscillation_count_);
+            }
 
             if (fon_oscillation_count_ >= 3) {
-                double avg_pre_swap_a = (pre_swap_n_a + prev_pre_swap_n_a_ + prev_prev_pre_swap_n_a_) / 3.0;
-                double avg_pre_swap_b = (pre_swap_n_b + prev_pre_swap_n_b_ + prev_prev_pre_swap_n_b_) / 3.0;
-
-                if (avg_pre_swap_a < 1.0 - 1e-4) {
-                    avg_pre_swap_a = 2.0 - avg_pre_swap_a;
+                // Freeze at 3-iteration average of pre-swap FON
+                for (int p = 0; p < np; ++p) {
+                    double avg = (pre_swap_fon[p] + prev_pre_swap_fon_[p] + prev_prev_pre_swap_fon_[p]) / 3.0;
+                    if (avg < 1.0 - 1e-4) avg = 2.0 - avg;
+                    fon[p] = avg;
                 }
-                if (avg_pre_swap_b < 1.0 - 1e-4) {
-                    avg_pre_swap_b = 2.0 - avg_pre_swap_b;
-                }
-
-                n_a = avg_pre_swap_a;
-                n_b = avg_pre_swap_b;
                 fon_oscillation_frozen_ = true;
-                set_pair_fon(0, n_a);
-                set_pair_fon(1, n_b);
-                outfile->Printf("  [FON FROZEN] at average: n_a=%.6f n_b=%.6f (from pre_swap avg %.4f, %.4f)\n",
-                               n_a, n_b, avg_pre_swap_a, avg_pre_swap_b);
+                set_fon_vector(fon);
+                if (ctx.debug_level >= 1) {
+                    outfile->Printf("  [FON FROZEN] at average: (%.6f, %.6f)\n", fon[0], fon[1]);
+                }
             }
         } else {
             fon_oscillation_count_ = 0;
         }
     }
 
+    // =========================================================================
     // Update history
-    prev_prev_n_a_ = saved_prev_n_a;
-    prev_prev_n_b_ = saved_prev_n_b;
-    prev_n_a_ = n_a;
-    prev_n_b_ = n_b;
+    // =========================================================================
+    prev_prev_fon_ = saved_prev_fon;
+    prev_fon_ = fon;
 
-    prev_prev_pre_swap_n_a_ = prev_pre_swap_n_a_;
-    prev_prev_pre_swap_n_b_ = prev_pre_swap_n_b_;
-    prev_pre_swap_n_a_ = pre_swap_n_a;
-    prev_pre_swap_n_b_ = pre_swap_n_b;
+    prev_prev_pre_swap_fon_ = prev_pre_swap_fon_;
+    prev_pre_swap_fon_ = pre_swap_fon;
 
-    prev_fon_change_ = std::abs(n_a - n_a_start) + std::abs(n_b - n_b_start);
-
-    if (boundary_fallback_triggered) {
-        prev_fon_change_ = 1.0;
-        outfile->Printf("  [boundary-fallback] Setting prev_fon_change=1.0 to force single-TR next iter\n");
-    }
+    double fon_change = 0.0;
+    for (int p = 0; p < np; ++p) fon_change += std::abs(fon[p] - fon_start[p]);
+    prev_fon_change_ = fon_change;
 
     // =========================================================================
     // OSS1 FON Optimization
@@ -2575,11 +2344,9 @@ void REKS44Space::rex_solver_44(
         double w_oss_val = w_OSS();
         double E_SA = w_pps_val * E_PPS + w_oss_val * E_OSS1 + w_oss_val * E_OSS2;
 
-        double n_d = pair(0).fon_q;
-        double n_c = pair(1).fon_q;
         outfile->Printf("\n  === 3SA-REKS(4,4) Final Results ===\n");
         outfile->Printf("  PPS FONs:  n_a=%12.8f, n_d=%12.8f, n_b=%12.8f, n_c=%12.8f\n",
-                        n_a, n_d, n_b, n_c);
+                        pair(0).fon_p, pair(0).fon_q, pair(1).fon_p, pair(1).fon_q);
         outfile->Printf("  OSS1 FON:  n'_a=%12.8f (n'_d=%12.8f)\n",
                         oss1_fon, 2.0 - oss1_fon);
         outfile->Printf("  OSS2 FON:  n'_b=%12.8f (n'_c=%12.8f)\n",
@@ -2594,133 +2361,77 @@ void REKS44Space::rex_solver_44(
 void REKS44Space::initialize_fon_from_hamiltonian_44(
     const std::vector<double>& E_micro, int debug_level)
 {
-    auto [n_a, n_b] = fon_hamiltonian_diag_44(E_micro, debug_level);
+    auto ham_fon = fon_hamiltonian_diag_44(E_micro, debug_level);
 
-    set_pair_fon(0, n_a);
-    set_pair_fon(1, n_b);
+    set_fon_vector(ham_fon);
+    prev_fon_ = ham_fon;
 
-    prev_n_a_ = n_a;
-    prev_n_b_ = n_b;
-
-    outfile->Printf("\n  [HAM-DIAG init] n_a=%.6f n_b=%.6f\n", n_a, n_b);
-}
-
-FONSolution REKS44Space::optimize_from_start_44(
-    const FONStartPoint& start, int start_id,
-    const std::vector<double>& E_micro)
-{
-    // Build generic objective through polymorphic interface
-    FONObjective obj;
-    obj.ndim = 2;
-    obj.energy = [&](const std::vector<double>& fon) {
-        set_fon_vector(fon);
-        return compute_target_energy(E_micro);
-    };
-    obj.gradient = [&](const std::vector<double>& fon) {
-        set_fon_vector(fon);
-        return compute_target_gradient(E_micro);
-    };
-    obj.hessian = [&](const std::vector<double>& fon) {
-        set_fon_vector(fon);
-        return compute_target_hessian(E_micro);
-    };
-
-    TRSolverConfig config;  // defaults match existing constants
-    TrustRegionFONSolver solver(2);
-    auto opt_result = solver.optimize(obj, {start.n_a, start.n_b}, config);
-
-    // Restore final FON state
-    set_fon_vector(opt_result.fon);
-
-    // Convert to FONSolution (legacy interface for callers)
-    FONSolution result;
-    result.n_a = opt_result.fon[0];
-    result.n_b = opt_result.fon[1];
-    result.E_PPS = opt_result.energy;
-    result.start_id = start_id;
-    result.converged = opt_result.converged;
-
-    return result;
+    outfile->Printf("\n  [HAM-DIAG init] FON = [");
+    for (size_t p = 0; p < ham_fon.size(); ++p) {
+        outfile->Printf("%.6f%s", ham_fon[p], p + 1 < ham_fon.size() ? ", " : "");
+    }
+    outfile->Printf("]\n");
 }
 
 void REKS44Space::rex_solver_44_original(
     const std::vector<double>& E_micro, const FONSolverContext& ctx)
 {
-    int n_pairs_val = n_pairs();
-    double n_a = pair(0).fon_p;
-    double n_b = pair(1).fon_p;
+    int np = n_pairs();
 
     // Phase 1: Wait for orbital localization (iter < 2)
     if (ctx.scf_iteration < 2) {
-        set_pair_fon(0, 1.0);
-        set_pair_fon(1, 1.0);
+        for (int p = 0; p < np; ++p) set_pair_fon(p, 1.0);
         return;
     }
 
     // Phase 2a: HAM-DIAG
-    auto [ham_na, ham_nb] = fon_hamiltonian_diag_44(E_micro, ctx.debug_level);
+    auto ham_fon = fon_hamiltonian_diag_44(E_micro, ctx.debug_level);
 
     // EMA damping
     const double fon_alpha = 0.5;
-    double nr_na = fon_alpha * ham_na + (1.0 - fon_alpha) * prev_n_a_;
-    double nr_nb = fon_alpha * ham_nb + (1.0 - fon_alpha) * prev_n_b_;
+    std::vector<double> fon(np);
+    for (int p = 0; p < np; ++p) {
+        fon[p] = fon_alpha * ham_fon[p] + (1.0 - fon_alpha) * prev_fon_[p];
+    }
 
     if (ctx.debug_level >= 1) {
         outfile->Printf("  [FON_SOLVER=0] iter=%d HAM-DIAG: (%.6f, %.6f) damped: (%.6f, %.6f)\n",
-                       ctx.scf_iteration, ham_na, ham_nb, nr_na, nr_nb);
+                       ctx.scf_iteration, ham_fon[0], ham_fon[1], fon[0], fon[1]);
     }
 
     // Phase 2c: FON change limiting
-    double delta_a = nr_na - prev_n_a_;
-    double delta_b = nr_nb - prev_n_b_;
     bool limited = false;
-
-    if (std::abs(delta_a) > max_delta_) {
-        nr_na = prev_n_a_ + std::copysign(max_delta_, delta_a);
-        limited = true;
+    for (int p = 0; p < np; ++p) {
+        double delta = fon[p] - prev_fon_[p];
+        if (std::abs(delta) > max_delta_) {
+            fon[p] = prev_fon_[p] + std::copysign(max_delta_, delta);
+            limited = true;
+        }
+        fon[p] = std::clamp(fon[p], 0.0, 2.0);
     }
-    if (std::abs(delta_b) > max_delta_) {
-        nr_nb = prev_n_b_ + std::copysign(max_delta_, delta_b);
-        limited = true;
-    }
-    nr_na = std::clamp(nr_na, 0.0, 2.0);
-    nr_nb = std::clamp(nr_nb, 0.0, 2.0);
 
     if (limited && ctx.debug_level >= 1) {
-        outfile->Printf("  [FON-LIMIT] delta=(%.4f, %.4f) -> limited to (%.4f, %.4f)\n",
-                       delta_a, delta_b, nr_na, nr_nb);
+        outfile->Printf("  [FON-LIMIT] limited FON to (%.4f, %.4f)\n", fon[0], fon[1]);
     }
 
     // Apply FON
-    n_a = nr_na;
-    n_b = nr_nb;
-    set_pair_fon(0, n_a);
-    set_pair_fon(1, n_b);
+    set_fon_vector(fon);
 
     // Phase 2d: Orbital swap (FON arithmetic + flag for Ca_ swap)
     const double swap_tol = 1.0 - 1e-4;
-
-    if (n_a < swap_tol) {
-        n_a = 2.0 - n_a;
-        set_pair_fon(0, n_a);
-        needs_orbital_swap_a_ = true;
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  [Orbital swap] n_a < 1.0, n_a -> %.6f\n", n_a);
-        }
-    }
-
-    if (n_b < swap_tol) {
-        n_b = 2.0 - n_b;
-        set_pair_fon(1, n_b);
-        needs_orbital_swap_b_ = true;
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  [Orbital swap] n_b < 1.0, n_b -> %.6f\n", n_b);
+    for (int p = 0; p < np; ++p) {
+        if (fon[p] < swap_tol) {
+            fon[p] = 2.0 - fon[p];
+            set_pair_fon(p, fon[p]);
+            needs_orbital_swap_[p] = true;
+            if (ctx.debug_level >= 1) {
+                outfile->Printf("  [Orbital swap] pair %d FON < 1.0, FON -> %.6f\n", p, fon[p]);
+            }
         }
     }
 
     // Update history
-    prev_n_a_ = n_a;
-    prev_n_b_ = n_b;
+    prev_fon_ = fon;
 
     // OSS1 FON Optimization
     const int max_iter = reks::constants::FON_MAX_ITER;
@@ -2808,11 +2519,9 @@ void REKS44Space::rex_solver_44_original(
         double w_oss_val = w_OSS();
         double E_SA = w_pps_val * E_PPS_final + w_oss_val * E_OSS1 + w_oss_val * E_OSS2;
 
-        double n_d = pair(0).fon_q;
-        double n_c = pair(1).fon_q;
         outfile->Printf("\n  === FON_SOLVER=0 Final Results ===\n");
         outfile->Printf("  PPS FONs:  n_a=%12.8f, n_d=%12.8f, n_b=%12.8f, n_c=%12.8f\n",
-                        n_a, n_d, n_b, n_c);
+                        pair(0).fon_p, pair(0).fon_q, pair(1).fon_p, pair(1).fon_q);
         outfile->Printf("  OSS1 FON:  n'_a=%12.8f (n'_d=%12.8f)\n",
                         oss1_fon, 2.0 - oss1_fon);
         outfile->Printf("  OSS2 FON:  n'_b=%12.8f (n'_c=%12.8f)\n",
@@ -2837,47 +2546,44 @@ void REKS44Space::trust_region_fon_optimizer_44(
         return;
     }
 
-    // Get current FONs
-    double n_a = pair(0).fon_p;
-    double n_b = pair(1).fon_p;
+    int np = n_pairs();
 
     // FON Initialization
     if (!fon_initialized_44_) {
         if (ctx.scf_iteration < 2) {
             if (ctx.debug_level >= 1) {
-                outfile->Printf("  [TR] Waiting for localization (iteration %d < 2), keeping n_a=n_b=1.0\n", ctx.scf_iteration);
+                outfile->Printf("  [TR] Waiting for localization (iteration %d < 2), keeping all FON=1.0\n", ctx.scf_iteration);
             }
-            set_pair_fon(0, 1.0);
-            set_pair_fon(1, 1.0);
+            for (int p = 0; p < np; ++p) set_pair_fon(p, 1.0);
             return;
         }
 
         bool initialized = false;
 
         // (1) User-provided initial FON values
-        if (initial_na_ >= 0.0 && initial_nb_ >= 0.0) {
-            set_pair_fon(0, initial_na_);
-            set_pair_fon(1, initial_nb_);
-            n_a = initial_na_;
-            n_b = initial_nb_;
+        bool all_initial_set = true;
+        for (int p = 0; p < np; ++p) {
+            if (initial_fon_[p] < 0.0) { all_initial_set = false; break; }
+        }
+        if (all_initial_set) {
+            set_fon_vector(initial_fon_);
             initialized = true;
             if (ctx.debug_level >= 1) {
-                outfile->Printf("  [TR] Using user-provided initial FON: n_a=%.6f, n_b=%.6f\n",
-                               initial_na_, initial_nb_);
+                outfile->Printf("  [TR] Using user-provided initial FON: (%.6f, %.6f)\n",
+                               initial_fon_[0], initial_fon_[1]);
             }
         }
 
         // (2) Default: HAM-DIAG initialization
         if (!initialized) {
             initialize_fon_from_hamiltonian_44(E_micro, ctx.debug_level);
-            n_a = pair(0).fon_p;
-            n_b = pair(1).fon_p;
         }
         fon_initialized_44_ = true;
     }
 
-    double n_a_initial = n_a;
-    double n_b_initial = n_b;
+    std::vector<double> fon_initial = get_fon_vector();
+    double n_a = fon_initial[0];
+    double n_b = fon_initial[1];
 
     if (ctx.debug_level >= 1) {
         outfile->Printf("\n  ================================================================================\n");
@@ -2890,17 +2596,17 @@ void REKS44Space::trust_region_fon_optimizer_44(
 
     // Build generic objective through polymorphic interface
     FONObjective obj;
-    obj.ndim = 2;
-    obj.energy = [&](const std::vector<double>& fon) {
-        set_fon_vector(fon);
+    obj.ndim = np;
+    obj.energy = [&](const std::vector<double>& fon_vec) {
+        set_fon_vector(fon_vec);
         return compute_target_energy(E_micro);
     };
-    obj.gradient = [&](const std::vector<double>& fon) {
-        set_fon_vector(fon);
+    obj.gradient = [&](const std::vector<double>& fon_vec) {
+        set_fon_vector(fon_vec);
         return compute_target_gradient(E_micro);
     };
-    obj.hessian = [&](const std::vector<double>& fon) {
-        set_fon_vector(fon);
+    obj.hessian = [&](const std::vector<double>& fon_vec) {
+        set_fon_vector(fon_vec);
         return compute_target_hessian(E_micro);
     };
 
@@ -2910,37 +2616,29 @@ void REKS44Space::trust_region_fon_optimizer_44(
     config.initial_trust_radius = trust_radius_44_;
     config.debug_level = ctx.debug_level;
 
-    TrustRegionFONSolver solver(2);
-    auto result = solver.optimize(obj, {n_a, n_b}, config);
+    TrustRegionFONSolver solver(np);
+    auto result = solver.optimize(obj, fon_initial, config);
 
     // Restore final FON state
-    set_fon_vector(result.fon);
-    n_a = result.fon[0];
-    n_b = result.fon[1];
+    std::vector<double> fon = result.fon;
+    set_fon_vector(fon);
     trust_radius_44_ = solver.trust_radius();
 
     // Orbital swap (FON arithmetic + flag): ensure n >= 1 convention
     const double swap_tol = 1.0 - 1e-4;
-    if (n_a < swap_tol) {
-        n_a = 2.0 - n_a;
-        set_pair_fon(0, n_a);
-        needs_orbital_swap_a_ = true;
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  [TR] Orbital swap a<->d, n_a -> %.6f\n", n_a);
-        }
-    }
-    if (n_b < swap_tol) {
-        n_b = 2.0 - n_b;
-        set_pair_fon(1, n_b);
-        needs_orbital_swap_b_ = true;
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  [TR] Orbital swap b<->c, n_b -> %.6f\n", n_b);
+    for (int p = 0; p < np; ++p) {
+        if (fon[p] < swap_tol) {
+            fon[p] = 2.0 - fon[p];
+            set_pair_fon(p, fon[p]);
+            needs_orbital_swap_[p] = true;
+            if (ctx.debug_level >= 1) {
+                outfile->Printf("  [TR] Orbital swap pair %d, FON -> %.6f\n", p, fon[p]);
+            }
         }
     }
 
     // Update prev FON history
-    prev_n_a_ = n_a;
-    prev_n_b_ = n_b;
+    prev_fon_ = fon;
 
     if (ctx.debug_level >= 1) {
         double E_PPS = compute_energy_PPS(E_micro);
@@ -2948,9 +2646,9 @@ void REKS44Space::trust_region_fon_optimizer_44(
         outfile->Printf("  FON Optimization Summary:\n");
         outfile->Printf("    FON iterations:    %d\n", result.iterations);
         outfile->Printf("    Converged:         %s\n", result.converged ? "yes" : "no");
-        outfile->Printf("    Initial n:         (%.6f, %.6f)\n", n_a_initial, n_b_initial);
-        outfile->Printf("    Final n:           (%.6f, %.6f)\n", n_a, n_b);
-        outfile->Printf("    Change dn:         (%+.6f, %+.6f)\n", n_a - n_a_initial, n_b - n_b_initial);
+        outfile->Printf("    Initial n:         (%.6f, %.6f)\n", fon_initial[0], fon_initial[1]);
+        outfile->Printf("    Final n:           (%.6f, %.6f)\n", fon[0], fon[1]);
+        outfile->Printf("    Change dn:         (%+.6f, %+.6f)\n", fon[0] - fon_initial[0], fon[1] - fon_initial[1]);
         outfile->Printf("    Final E_PPS:       %.10f Ha\n", E_PPS);
         outfile->Printf("    Trust radius:      %.4f\n", trust_radius_44_);
         outfile->Printf("  ================================================================================\n\n");
@@ -2961,36 +2659,46 @@ void REKS44Space::trust_region_fon_optimizer_44_adaptive(
     const std::vector<double>& E_micro, const FONSolverContext& ctx)
 {
     using namespace reks::constants;
+    int np = n_pairs();
 
     // Step 1: Run Trust-Region optimization (same as FON_SOLVER=2)
     trust_region_fon_optimizer_44(E_micro, ctx);
 
-    // Step 2: Check if multi-start is needed
-    double n_a = pair(0).fon_p;
-    double n_b = pair(1).fon_p;
+    // Step 2: Check if multi-start is needed via Hessian eigenvalue analysis
+    auto current_fon = get_fon_vector();
     double E_current = compute_energy_PPS(E_micro);
 
     std::vector<double> hess = compute_hessian_PPS(E_micro);
-    double det = hess[0] * hess[3] - hess[1] * hess[2];
-    double trace = hess[0] + hess[3];
-    double discriminant = trace * trace - 4.0 * det;
-    double lambda1 = (trace + std::sqrt(std::max(0.0, discriminant))) / 2.0;
-    double lambda2 = (trace - std::sqrt(std::max(0.0, discriminant))) / 2.0;
 
-    bool indefinite_hessian = (det < -1e-6);
+    // N-dim eigenvalue analysis
+    double lambda_min = hess[0];  // default for 1D
+    if (np >= 2) {
+        std::vector<double> H_copy(hess);
+        std::vector<double> eigvals(np);
+        int lwork = std::max(1, 3 * np - 1);
+        std::vector<double> work(lwork);
+        int info;
+        info = C_DSYEV('N', 'L', np, H_copy.data(), np, eigvals.data(), work.data(), lwork);
+        if (info == 0) {
+            lambda_min = eigvals[0];
+        }
+    }
+
+    bool indefinite_hessian = (lambda_min < -1e-6);
     bool first_iteration = (ctx.scf_iteration <= 2 && !fon_initialized_44_);
     bool large_fon_change = false;
-    if (prev_n_a_ >= 0.0) {
-        double delta_na = std::abs(n_a - prev_n_a_);
-        double delta_nb = std::abs(n_b - prev_n_b_);
-        large_fon_change = (delta_na > 0.5 || delta_nb > 0.5);
+    for (int p = 0; p < np; ++p) {
+        if (std::abs(current_fon[p] - prev_fon_[p]) > 0.5) {
+            large_fon_change = true;
+            break;
+        }
     }
 
     bool need_multi_start = indefinite_hessian || first_iteration || large_fon_change;
 
     if (ctx.debug_level >= 1) {
         outfile->Printf("\n  === Adaptive Multi-Start Check (FON_SOLVER=3) ===\n");
-        outfile->Printf("    Hessian: det=%.6f, lam1=%.4f, lam2=%.4f\n", det, lambda1, lambda2);
+        outfile->Printf("    Hessian lambda_min: %.6f\n", lambda_min);
         outfile->Printf("    Indefinite Hessian: %s\n", indefinite_hessian ? "YES" : "NO");
         outfile->Printf("    First iteration:    %s\n", first_iteration ? "YES" : "NO");
         outfile->Printf("    Large FON change:   %s\n", large_fon_change ? "YES" : "NO");
@@ -2998,93 +2706,104 @@ void REKS44Space::trust_region_fon_optimizer_44_adaptive(
     }
 
     if (!need_multi_start) {
-        prev_n_a_ = n_a;
-        prev_n_b_ = n_b;
+        prev_fon_ = current_fon;
         return;
     }
 
-    // Step 3: Try alternative starting points
+    // Step 3: Try alternative starting points using generic solver
     if (ctx.debug_level >= 1) {
         outfile->Printf("\n  === Multi-Start Alternative Solutions ===\n");
     }
 
-    reks::FONSolution current;
-    current.n_a = n_a;
-    current.n_b = n_b;
-    current.E_PPS = E_current;
-    current.converged = true;
-    current.classify();
+    // Build objective
+    FONObjective obj;
+    obj.ndim = np;
+    obj.energy = [&](const std::vector<double>& fon_vec) {
+        set_fon_vector(fon_vec);
+        return compute_target_energy(E_micro);
+    };
+    obj.gradient = [&](const std::vector<double>& fon_vec) {
+        set_fon_vector(fon_vec);
+        return compute_target_gradient(E_micro);
+    };
+    obj.hessian = [&](const std::vector<double>& fon_vec) {
+        set_fon_vector(fon_vec);
+        return compute_target_hessian(E_micro);
+    };
 
-    std::vector<reks::FONSolution> solutions;
-    solutions.push_back(current);
+    TRSolverConfig tr_config;
+    tr_config.gradient_tol = FON_TOL * 10.0;
+    tr_config.debug_level = 0;  // quiet for multi-start
 
-    if (n_a > 1.2 || n_b > 1.2) {
-        reks::FONStartPoint birad_start(1.0, 1.0, "DIRADICAL");
-        reks::FONSolution birad = optimize_from_start_44(birad_start, 1, E_micro);
-        if (birad.converged) {
-            birad.classify();
-            solutions.push_back(birad);
-        }
+    TrustRegionFONSolver solver(np);
+
+    // Current solution
+    FONOptResult current_result;
+    current_result.fon = current_fon;
+    current_result.energy = E_current;
+    current_result.converged = true;
+
+    std::vector<FONOptResult> solutions;
+    solutions.push_back(current_result);
+
+    // Diradical start: all FON = 1.0
+    bool any_above_12 = false;
+    for (int p = 0; p < np; ++p) if (current_fon[p] > 1.2) { any_above_12 = true; break; }
+    if (any_above_12) {
+        std::vector<double> birad_start(np, 1.0);
+        auto birad = solver.optimize(obj, birad_start, tr_config);
+        if (birad.converged) solutions.push_back(birad);
     }
 
-    if (n_a < 1.8 || n_b < 1.8) {
-        reks::FONStartPoint closed_start(2.0, 2.0, "CLOSED_SHELL");
-        reks::FONSolution closed = optimize_from_start_44(closed_start, 2, E_micro);
-        if (closed.converged) {
-            closed.classify();
-            solutions.push_back(closed);
-        }
+    // Closed-shell start: all FON = 2.0
+    bool any_below_18 = false;
+    for (int p = 0; p < np; ++p) if (current_fon[p] < 1.8) { any_below_18 = true; break; }
+    if (any_below_18) {
+        std::vector<double> closed_start(np, 2.0);
+        auto closed = solver.optimize(obj, closed_start, tr_config);
+        if (closed.converged) solutions.push_back(closed);
     }
 
-    // Remove duplicates
-    std::vector<reks::FONSolution> unique;
+    // Remove duplicates using FONOptResult::is_duplicate_of
+    std::vector<FONOptResult> unique;
     for (const auto& sol : solutions) {
         bool is_dup = false;
         for (const auto& u : unique) {
-            if (sol.is_duplicate_of(u)) {
-                is_dup = true;
-                break;
-            }
+            if (sol.is_duplicate_of(u)) { is_dup = true; break; }
         }
-        if (!is_dup) {
-            unique.push_back(sol);
-        }
+        if (!is_dup) unique.push_back(sol);
     }
 
     if (ctx.debug_level >= 1) {
         outfile->Printf("    Solutions found: %zu unique\n", unique.size());
         for (size_t i = 0; i < unique.size(); ++i) {
-            const char* char_str = unique[i].character == reks::FONCharacter::DIRADICAL ? "DIRADICAL" :
-                                   unique[i].character == reks::FONCharacter::CLOSED_SHELL ? "CLOSED_SHELL" :
-                                   "MIXED";
-            outfile->Printf("      [%zu] E=%.10f, n=(%.4f, %.4f), %s\n",
-                           i, unique[i].E_PPS, unique[i].n_a, unique[i].n_b, char_str);
+            outfile->Printf("      [%zu] E=%.10f, n=(", i, unique[i].energy);
+            for (int p = 0; p < np; ++p)
+                outfile->Printf("%.4f%s", unique[i].fon[p], p + 1 < np ? ", " : "");
+            outfile->Printf(")\n");
         }
     }
 
-    reks::FONSolution selected = select_solution(unique, prev_n_a_, prev_n_b_,
-                                                  branch_criterion_, energy_tolerance_, ctx.debug_level);
+    auto selected = select_best_solution(unique, prev_fon_,
+                                          branch_criterion_, energy_tolerance_);
 
-    if (selected.E_PPS < E_current - 1e-8) {
+    if (selected.energy < E_current - 1e-8) {
         if (ctx.debug_level >= 1) {
             outfile->Printf("    Multi-Start found LOWER energy solution!\n");
-            outfile->Printf("      Previous: E=%.10f, n=(%.4f, %.4f)\n", E_current, n_a, n_b);
-            outfile->Printf("      New:      E=%.10f, n=(%.4f, %.4f)\n",
-                           selected.E_PPS, selected.n_a, selected.n_b);
+            outfile->Printf("      Previous: E=%.10f\n", E_current);
+            outfile->Printf("      New:      E=%.10f\n", selected.energy);
         }
-
-        set_pair_fon(0, selected.n_a);
-        set_pair_fon(1, selected.n_b);
+        set_fon_vector(selected.fon);
     }
 
-    prev_n_a_ = selected.n_a;
-    prev_n_b_ = selected.n_b;
+    prev_fon_ = get_fon_vector();
 }
 
 void REKS44Space::adaptive_fon_solver_44(
     const std::vector<double>& E_micro, const FONSolverContext& ctx)
 {
     using namespace reks::constants;
+    int np = n_pairs();
 
     // Skip if FONs are frozen
     if (fon_oscillation_frozen_) {
@@ -3092,8 +2811,6 @@ void REKS44Space::adaptive_fon_solver_44(
     }
 
     const double STEP_PROBE = 0.1;
-    const double JUMP_ALERT = 0.3;
-    const double JUMP_CRITICAL = 0.5;
 
     double n_a = pair(0).fon_p;
     double n_b = pair(1).fon_p;
@@ -3101,78 +2818,87 @@ void REKS44Space::adaptive_fon_solver_44(
     // FON Initialization
     if (!fon_initialized_44_) {
         if (ctx.scf_iteration < 2) {
-            set_pair_fon(0, 1.0);
-            set_pair_fon(1, 1.0);
+            for (int p = 0; p < np; ++p) set_pair_fon(p, 1.0);
             return;
         }
 
         bool initialized = false;
 
         // (1) User-provided initial values
-        if (initial_na_ >= 0.0 && initial_nb_ >= 0.0) {
-            n_a = initial_na_;
-            n_b = initial_nb_;
-            set_pair_fon(0, n_a);
-            set_pair_fon(1, n_b);
+        bool all_initial_set = true;
+        for (int p = 0; p < np; ++p) {
+            if (initial_fon_[p] < 0.0) { all_initial_set = false; break; }
+        }
+        if (all_initial_set) {
+            set_fon_vector(initial_fon_);
+            n_a = initial_fon_[0];
+            n_b = initial_fon_[1];
             initialized = true;
             if (ctx.debug_level >= 1) {
-                outfile->Printf("  [Adaptive] Using user-provided FON: n_a=%.6f, n_b=%.6f\n", n_a, n_b);
+                outfile->Printf("  [Adaptive] Using user-provided FON: (%.6f, %.6f)\n", n_a, n_b);
             }
         }
 
-        // (2) Multi-start search
+        // (2) Multi-start search using generic solver
         if (!initialized) {
             if (ctx.debug_level >= 1) {
                 outfile->Printf("  [Adaptive] Running multi-start search\n");
             }
 
             initialize_fon_from_hamiltonian_44(E_micro, ctx.debug_level);
-            n_a = pair(0).fon_p;
-            n_b = pair(1).fon_p;
+            auto ham_fon = get_fon_vector();
 
-            set_pair_fon(0, n_a);
-            set_pair_fon(1, n_b);
-            reks::FONStartPoint ham_start(n_a, n_b, "HAM_DIAG");
-            reks::FONSolution ham_sol = optimize_from_start_44(ham_start, 0, E_micro);
-
-            reks::FONStartPoint birad_start(1.0, 1.0, "DIRADICAL");
-            reks::FONSolution birad_sol = optimize_from_start_44(birad_start, 1, E_micro);
-
-            reks::FONStartPoint closed_start(2.0, 2.0, "CLOSED_SHELL");
-            reks::FONSolution closed_sol = optimize_from_start_44(closed_start, 2, E_micro);
-
-            std::vector<reks::FONSolution> solutions;
-            if (ham_sol.converged) solutions.push_back(ham_sol);
-            if (birad_sol.converged) solutions.push_back(birad_sol);
-            if (closed_sol.converged) solutions.push_back(closed_sol);
-
-            auto get_name = [](int start_id) -> const char* {
-                switch(start_id) {
-                    case 0: return "HAM_DIAG";
-                    case 1: return "DIRADICAL";
-                    case 2: return "CLOSED_SHELL";
-                    default: return "UNKNOWN";
-                }
+            // Build objective for multi-start
+            FONObjective obj;
+            obj.ndim = np;
+            obj.energy = [&](const std::vector<double>& fon_vec) {
+                set_fon_vector(fon_vec);
+                return compute_target_energy(E_micro);
             };
+            obj.gradient = [&](const std::vector<double>& fon_vec) {
+                set_fon_vector(fon_vec);
+                return compute_target_gradient(E_micro);
+            };
+            obj.hessian = [&](const std::vector<double>& fon_vec) {
+                set_fon_vector(fon_vec);
+                return compute_target_hessian(E_micro);
+            };
+
+            TRSolverConfig tr_config;
+            tr_config.gradient_tol = FON_TOL * 10.0;
+            tr_config.debug_level = 0;
+
+            TrustRegionFONSolver solver(np);
+
+            std::vector<FONOptResult> solutions;
+
+            auto ham_result = solver.optimize(obj, ham_fon, tr_config);
+            if (ham_result.converged) solutions.push_back(ham_result);
+
+            auto birad_result = solver.optimize(obj, std::vector<double>(np, 1.0), tr_config);
+            if (birad_result.converged) solutions.push_back(birad_result);
+
+            auto closed_result = solver.optimize(obj, std::vector<double>(np, 2.0), tr_config);
+            if (closed_result.converged) solutions.push_back(closed_result);
 
             if (ctx.debug_level >= 1) {
                 outfile->Printf("  [Adaptive] Multi-start results:\n");
-                for (const auto& sol : solutions) {
-                    outfile->Printf("    %s: E=%.8f, n_a=%.4f, n_b=%.4f\n",
-                                   get_name(sol.start_id), sol.E_PPS, sol.n_a, sol.n_b);
+                for (size_t i = 0; i < solutions.size(); ++i) {
+                    outfile->Printf("    [%zu] E=%.8f, n=(%.4f, %.4f)\n",
+                                   i, solutions[i].energy, solutions[i].fon[0], solutions[i].fon[1]);
                 }
             }
 
             if (!solutions.empty()) {
                 auto best = std::min_element(solutions.begin(), solutions.end(),
-                                            [](const reks::FONSolution& a, const reks::FONSolution& b) {
-                                                return a.E_PPS < b.E_PPS;
+                                            [](const FONOptResult& a, const FONOptResult& b) {
+                                                return a.energy < b.energy;
                                             });
-                n_a = best->n_a;
-                n_b = best->n_b;
+                n_a = best->fon[0];
+                n_b = best->fon[1];
                 if (ctx.debug_level >= 1) {
-                    outfile->Printf("  [Adaptive] Selected %s: E=%.8f, n_a=%.4f, n_b=%.4f\n",
-                                   get_name(best->start_id), best->E_PPS, n_a, n_b);
+                    outfile->Printf("  [Adaptive] Selected: E=%.8f, n=(%.4f, %.4f)\n",
+                                   best->energy, n_a, n_b);
                 }
             } else {
                 initialize_fon_from_hamiltonian_44(E_micro, ctx.debug_level);
@@ -3188,28 +2914,26 @@ void REKS44Space::adaptive_fon_solver_44(
     }
 
     // Lambda to compute E_PPS at given FON values
-    auto compute_E_PPS_at = [&](double na, double nb) -> double {
-        double old_na = pair(0).fon_p;
-        double old_nb = pair(1).fon_p;
-        set_pair_fon(0, na);
-        set_pair_fon(1, nb);
+    auto compute_E_PPS_at = [&](const std::vector<double>& fon_vec) -> double {
+        auto saved = get_fon_vector();
+        set_fon_vector(fon_vec);
         double E = compute_energy_PPS(E_micro);
-        set_pair_fon(0, old_na);
-        set_pair_fon(1, old_nb);
+        set_fon_vector(saved);
         return E;
     };
 
     double Delta = trust_radius_44_;
-    double E_old = compute_E_PPS_at(n_a, n_b);
+    std::vector<double> fon = {n_a, n_b};
+    double E_old = compute_E_PPS_at(fon);
 
     if (ctx.debug_level >= 1) {
         outfile->Printf("\n  ================================================================================\n");
         outfile->Printf("  REKS(4,4) FON Optimizer (Adaptive) - SCF Iteration %d\n", ctx.scf_iteration);
         outfile->Printf("  ================================================================================\n");
-        outfile->Printf("  Initial: n_a = %.6f, n_b = %.6f, E_PPS = %.10f\n", n_a, n_b, E_old);
+        outfile->Printf("  Initial: n_a = %.6f, n_b = %.6f, E_PPS = %.10f\n", fon[0], fon[1], E_old);
     }
 
-    // Coupling elements for diradical detection
+    // Coupling elements for diradical detection (REKS(4,4)-specific)
     double coupling_dad = E_micro[4] - E_micro[5];
     double coupling_dbc = E_micro[6] - E_micro[7];
 
@@ -3224,23 +2948,26 @@ void REKS44Space::adaptive_fon_solver_44(
     }
 
     for (int iter = 0; iter < FON_MAX_ITER; ++iter) {
+        set_fon_vector(fon);
         std::vector<double> grad = compute_gradient_PPS(E_micro);
         std::vector<double> hess = compute_hessian_PPS(E_micro);
 
-        double eff_grad_na = grad[0];
-        double eff_grad_nb = grad[1];
+        // Effective gradient with boundary clamping (REKS(4,4)-specific coupling logic)
+        std::vector<double> eff_grad = grad;
 
-        if (n_a <= 1e-10 && grad[0] > 0.0) eff_grad_na = 0.0;
-        if (n_b <= 1e-10 && grad[1] > 0.0) eff_grad_nb = 0.0;
+        if (fon[0] <= 1e-10 && grad[0] > 0.0) eff_grad[0] = 0.0;
+        if (fon[1] <= 1e-10 && grad[1] > 0.0) eff_grad[1] = 0.0;
 
-        if (n_a >= 2.0 - 1e-10 && grad[0] < 0.0 && !prefer_diradical_a) {
-            eff_grad_na = 0.0;
+        if (fon[0] >= 2.0 - 1e-10 && grad[0] < 0.0 && !prefer_diradical_a) {
+            eff_grad[0] = 0.0;
         }
-        if (n_b >= 2.0 - 1e-10 && grad[1] < 0.0 && !prefer_diradical_b) {
-            eff_grad_nb = 0.0;
+        if (fon[1] >= 2.0 - 1e-10 && grad[1] < 0.0 && !prefer_diradical_b) {
+            eff_grad[1] = 0.0;
         }
 
-        double eff_grad_norm = std::sqrt(eff_grad_na*eff_grad_na + eff_grad_nb*eff_grad_nb);
+        double eff_grad_norm = 0.0;
+        for (int p = 0; p < np; ++p) eff_grad_norm += eff_grad[p] * eff_grad[p];
+        eff_grad_norm = std::sqrt(eff_grad_norm);
 
         if (eff_grad_norm < FON_TOL * 10.0) {
             if (ctx.debug_level >= 1) {
@@ -3257,21 +2984,19 @@ void REKS44Space::adaptive_fon_solver_44(
             outfile->Printf("  --- FON iter %2d: phase=%s, |g|=%.2e ---\n", iter, phase_str, eff_grad_norm);
         }
 
-        // Coupling-based diradical probing
-        if ((n_a > 1.9 && prefer_diradical_a) || (n_b > 1.9 && prefer_diradical_b)) {
-            double n_a_probe = prefer_diradical_a && n_a > 1.9 ? std::max(n_a - STEP_PROBE, 1.0) : n_a;
-            double n_b_probe = prefer_diradical_b && n_b > 1.9 ? std::max(n_b - STEP_PROBE, 1.0) : n_b;
-            double E_probe = compute_E_PPS_at(n_a_probe, n_b_probe);
+        // Coupling-based diradical probing (REKS(4,4)-specific)
+        if ((fon[0] > 1.9 && prefer_diradical_a) || (fon[1] > 1.9 && prefer_diradical_b)) {
+            std::vector<double> fon_probe = fon;
+            if (prefer_diradical_a && fon[0] > 1.9) fon_probe[0] = std::max(fon[0] - STEP_PROBE, 1.0);
+            if (prefer_diradical_b && fon[1] > 1.9) fon_probe[1] = std::max(fon[1] - STEP_PROBE, 1.0);
+            double E_probe = compute_E_PPS_at(fon_probe);
 
             if (E_probe < E_old) {
-                n_a = n_a_probe;
-                n_b = n_b_probe;
+                fon = fon_probe;
                 E_old = E_probe;
-                set_pair_fon(0, n_a);
-                set_pair_fon(1, n_b);
+                set_fon_vector(fon);
                 if (ctx.debug_level >= 1) {
-                    outfile->Printf("  [Adaptive] Coupling-probe accepted: n_a=%.4f, n_b=%.4f, dE=%.6f\n",
-                                   n_a, n_b, E_probe - E_old);
+                    outfile->Printf("  [Adaptive] Coupling-probe accepted: n=(%.4f, %.4f)\n", fon[0], fon[1]);
                 }
                 coupling_dad = E_micro[4] - E_micro[5];
                 coupling_dbc = E_micro[6] - E_micro[7];
@@ -3281,100 +3006,123 @@ void REKS44Space::adaptive_fon_solver_44(
             }
         }
 
-        // PRE_TRANSITION probing
-        if (phase == FONPhase::PRE_TRANSITION && n_a > 1.9 && n_b > 1.9) {
-            double n_probe = std::max(n_a - STEP_PROBE, 1.0);
-            double E_probe = compute_E_PPS_at(n_probe, n_probe);
+        // PRE_TRANSITION probing: probe all pairs simultaneously
+        bool all_near_boundary = true;
+        for (int p = 0; p < np; ++p) {
+            if (fon[p] <= 1.9) { all_near_boundary = false; break; }
+        }
+        if (phase == FONPhase::PRE_TRANSITION && all_near_boundary) {
+            std::vector<double> fon_probe(np);
+            for (int p = 0; p < np; ++p) {
+                fon_probe[p] = std::max(fon[p] - STEP_PROBE, 1.0);
+            }
+            double E_probe = compute_E_PPS_at(fon_probe);
 
             if (E_probe < E_old) {
-                n_a = n_probe;
-                n_b = n_probe;
+                fon = fon_probe;
                 E_old = E_probe;
-                set_pair_fon(0, n_a);
-                set_pair_fon(1, n_b);
+                set_fon_vector(fon);
                 if (ctx.debug_level >= 1) {
-                    outfile->Printf("  [Adaptive] PRE_TRANSITION: probe accepted, n -> %.4f\n", n_a);
+                    outfile->Printf("  [Adaptive] PRE_TRANSITION: probe accepted, n -> (%.4f, %.4f)\n", fon[0], fon[1]);
                 }
                 continue;
             }
         }
 
-        // Compute step
-        double n_a_trial, n_b_trial;
-        double det = hess[0] * hess[3] - hess[1] * hess[2];
+        // Compute step via Trust-Region subproblem or coupling direction
+        std::vector<double> fon_trial(np);
 
-        bool use_coupling_direction = (det < -1e-8);
+        // N-dim: compute minimum eigenvalue for indefiniteness check
+        double lambda_min_hess = hess[0];
+        if (np >= 2) {
+            std::vector<double> H_tmp(hess);
+            std::vector<double> eig(np);
+            int lw = std::max(1, 3 * np - 1);
+            std::vector<double> wrk(lw);
+            int info;
+            info = C_DSYEV('N', 'L', np, H_tmp.data(), np, eig.data(), wrk.data(), lw);
+            if (info == 0) lambda_min_hess = eig[0];
+        }
+
+        bool use_coupling_direction = (lambda_min_hess < -1e-8);
         if (!use_coupling_direction) {
             const double BIRAD_THRESHOLD = 1.28;
-            if ((prefer_diradical_a && n_a > BIRAD_THRESHOLD) ||
-                (prefer_diradical_b && n_b > BIRAD_THRESHOLD)) {
+            if ((prefer_diradical_a && fon[0] > BIRAD_THRESHOLD) ||
+                (prefer_diradical_b && fon[1] > BIRAD_THRESHOLD)) {
                 use_coupling_direction = true;
             }
         }
 
         if (use_coupling_direction) {
+            // Coupling-based direction (REKS(4,4)-specific)
             const double grad_step = 0.05;
-
-            double delta_na = 0.0, delta_nb = 0.0;
+            std::vector<double> delta_fon(np, 0.0);
 
             if (prefer_diradical_a) {
-                delta_na = (n_a > 1.0) ? -grad_step : (n_a < 1.0 ? grad_step : 0.0);
+                delta_fon[0] = (fon[0] > 1.0) ? -grad_step : (fon[0] < 1.0 ? grad_step : 0.0);
             } else {
-                delta_na = (grad[0] > 0.0) ? -grad_step : (grad[0] < 0.0 ? grad_step : 0.0);
+                delta_fon[0] = (grad[0] > 0.0) ? -grad_step : (grad[0] < 0.0 ? grad_step : 0.0);
             }
 
             if (prefer_diradical_b) {
-                delta_nb = (n_b > 1.0) ? -grad_step : (n_b < 1.0 ? grad_step : 0.0);
+                delta_fon[1] = (fon[1] > 1.0) ? -grad_step : (fon[1] < 1.0 ? grad_step : 0.0);
             } else {
-                delta_nb = (grad[1] > 0.0) ? -grad_step : (grad[1] < 0.0 ? grad_step : 0.0);
+                delta_fon[1] = (grad[1] > 0.0) ? -grad_step : (grad[1] < 0.0 ? grad_step : 0.0);
             }
 
-            n_a_trial = std::clamp(n_a + delta_na, 0.0, 2.0);
-            n_b_trial = std::clamp(n_b + delta_nb, 0.0, 2.0);
+            for (int p = 0; p < np; ++p) {
+                fon_trial[p] = std::clamp(fon[p] + delta_fon[p], 0.0, 2.0);
+            }
 
             if (ctx.debug_level >= 2) {
-                outfile->Printf("  --- Coupling-based direction: det=%.2e, prefer_birad=(%d,%d), delta=(%.3f,%.3f)\n",
-                               det, prefer_diradical_a, prefer_diradical_b, delta_na, delta_nb);
+                outfile->Printf("  --- Coupling-based direction: lambda_min=%.2e, prefer_birad=(%d,%d)\n",
+                               lambda_min_hess, prefer_diradical_a, prefer_diradical_b);
             }
         } else {
-            TrustRegionFONSolver tr_solver(2);
-            std::vector<double> p = tr_solver.solve_tr_subproblem(
-                {eff_grad_na, eff_grad_nb}, hess, Delta);
+            TrustRegionFONSolver tr_solver(np);
+            std::vector<double> step = tr_solver.solve_tr_subproblem(eff_grad, hess, Delta);
 
-            n_a_trial = std::clamp(n_a + p[0], 0.0, 2.0);
-            n_b_trial = std::clamp(n_b + p[1], 0.0, 2.0);
+            for (int p = 0; p < np; ++p) {
+                fon_trial[p] = std::clamp(fon[p] + step[p], 0.0, 2.0);
+            }
         }
 
-        double E_new = compute_E_PPS_at(n_a_trial, n_b_trial);
+        double E_new = compute_E_PPS_at(fon_trial);
         double actual_reduction = E_old - E_new;
 
-        double actual_p0 = n_a_trial - n_a;
-        double actual_p1 = n_b_trial - n_b;
+        std::vector<double> actual_step(np);
+        for (int p = 0; p < np; ++p) actual_step[p] = fon_trial[p] - fon[p];
 
         if (use_coupling_direction) {
             if (actual_reduction > -1e-12) {
-                n_a = n_a_trial;
-                n_b = n_b_trial;
+                fon = fon_trial;
                 E_old = E_new;
             }
         } else {
-            double predicted_reduction = -(eff_grad_na * actual_p0 + eff_grad_nb * actual_p1)
-                                        - 0.5 * (hess[0]*actual_p0*actual_p0 + 2*hess[1]*actual_p0*actual_p1 + hess[3]*actual_p1*actual_p1);
+            // Predicted reduction: -g^T p - 0.5 p^T H p
+            double predicted_reduction = 0.0;
+            for (int p = 0; p < np; ++p) predicted_reduction -= eff_grad[p] * actual_step[p];
+            for (int i = 0; i < np; ++i)
+                for (int j = 0; j < np; ++j)
+                    predicted_reduction -= 0.5 * hess[i * np + j] * actual_step[i] * actual_step[j];
 
             double rho = (std::abs(predicted_reduction) > 1e-15) ? actual_reduction / predicted_reduction : 0.0;
 
             if (rho > TR_ETA_ACCEPT) {
-                n_a = n_a_trial;
-                n_b = n_b_trial;
+                fon = fon_trial;
                 E_old = E_new;
                 if (rho > TR_ETA_VERY_GOOD) {
                     Delta = std::min(2.0 * Delta, TR_DELTA_MAX);
                 } else if (rho < TR_ETA_GOOD) {
-                    double step_norm = std::sqrt(actual_p0*actual_p0 + actual_p1*actual_p1);
+                    double step_norm = 0.0;
+                    for (int p = 0; p < np; ++p) step_norm += actual_step[p] * actual_step[p];
+                    step_norm = std::sqrt(step_norm);
                     Delta = std::max(0.5 * step_norm, TR_DELTA_MIN);
                 }
             } else {
-                double step_norm = std::sqrt(actual_p0*actual_p0 + actual_p1*actual_p1);
+                double step_norm = 0.0;
+                for (int p = 0; p < np; ++p) step_norm += actual_step[p] * actual_step[p];
+                step_norm = std::sqrt(step_norm);
                 Delta = std::max(0.25 * step_norm, TR_DELTA_MIN);
             }
         }
@@ -3383,153 +3131,44 @@ void REKS44Space::adaptive_fon_solver_44(
     }
 
     // Update FON values
-    set_pair_fon(0, n_a);
-    set_pair_fon(1, n_b);
+    set_fon_vector(fon);
 
-    // Symmetry enforcement
+    // Symmetry enforcement: mean of all FON
     if (enforce_symmetry_) {
-        double n_avg = (n_a + n_b) / 2.0;
-        n_a = n_avg;
-        n_b = n_avg;
+        double fon_avg = 0.0;
+        for (int p = 0; p < np; ++p) fon_avg += fon[p];
+        fon_avg /= np;
+        for (int p = 0; p < np; ++p) fon[p] = fon_avg;
+        set_fon_vector(fon);
         if (ctx.debug_level >= 1) {
-            outfile->Printf("  [Adaptive] Symmetry enforced: n_a = n_b = %.6f\n", n_avg);
+            outfile->Printf("  [Adaptive] Symmetry enforced: all FON = %.6f\n", fon_avg);
         }
     }
 
     // Finalize
     trust_radius_44_ = Delta;
-    set_pair_fon(0, n_a);
-    set_pair_fon(1, n_b);
 
     // Orbital swap (FON arithmetic + flag)
     const double swap_tol = 1.0 - 1e-4;
-    if (n_a < swap_tol) {
-        n_a = 2.0 - n_a;
-        set_pair_fon(0, n_a);
-        needs_orbital_swap_a_ = true;
-    }
-    if (n_b < swap_tol) {
-        n_b = 2.0 - n_b;
-        set_pair_fon(1, n_b);
-        needs_orbital_swap_b_ = true;
+    for (int p = 0; p < np; ++p) {
+        if (fon[p] < swap_tol) {
+            fon[p] = 2.0 - fon[p];
+            set_pair_fon(p, fon[p]);
+            needs_orbital_swap_[p] = true;
+        }
     }
 
     // Update history
-    prev_n_a_ = n_a;
-    prev_n_b_ = n_b;
+    prev_fon_ = fon;
 
     if (ctx.debug_level >= 1) {
         double E_PPS = compute_energy_PPS(E_micro);
         outfile->Printf("  --------------------------------------------------------------------------------\n");
-        outfile->Printf("  Adaptive FON Summary: n_a = %.6f, n_b = %.6f, E_PPS = %.10f\n", n_a, n_b, E_PPS);
+        outfile->Printf("  Adaptive FON Summary: n=(%.6f, %.6f), E_PPS = %.10f\n", fon[0], fon[1], E_PPS);
         outfile->Printf("  ================================================================================\n");
     }
 }
 
-void REKS44Space::rex_solver_44_multi_start(
-    const std::vector<double>& E_micro, const FONSolverContext& ctx)
-{
-    using namespace reks;
-
-    // Skip if FONs are frozen
-    if (fon_oscillation_frozen_) {
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("\n  === Multi-Start REKS(4,4): FON frozen, skipping ===\n");
-        }
-        return;
-    }
-
-    // Wait for localization
-    if (!fon_initialized_44_ && ctx.scf_iteration < 2) {
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  [MS] Waiting for localization (iteration %d < 2)\n", ctx.scf_iteration);
-        }
-        set_pair_fon(0, 1.0);
-        set_pair_fon(1, 1.0);
-        return;
-    }
-
-    // Get HAM-DIAG suggestion
-    initialize_fon_from_hamiltonian_44(E_micro, ctx.debug_level);
-    double ham_na = pair(0).fon_p;
-    double ham_nb = pair(1).fon_p;
-
-    // Generate starting points
-    MultiStartGenerator generator;
-    auto starts = generator.generate(prev_n_a_, prev_n_b_, ham_na, ham_nb);
-
-    if (ctx.debug_level >= 1) {
-        outfile->Printf("\n  === Multi-Start REKS(4,4): FON Optimization ===\n");
-        outfile->Printf("  Starting points: %zu\n", starts.size());
-        for (size_t i = 0; i < starts.size(); ++i) {
-            outfile->Printf("    [%zu] %s: (%.4f, %.4f)\n",
-                           i, starts[i].name.c_str(), starts[i].n_a, starts[i].n_b);
-        }
-    }
-
-    // Optimize from each starting point
-    std::vector<FONSolution> solutions;
-    for (size_t i = 0; i < starts.size(); ++i) {
-        FONSolution sol = optimize_from_start_44(starts[i], static_cast<int>(i), E_micro);
-        if (sol.converged) {
-            sol.classify();
-            solutions.push_back(sol);
-        }
-    }
-
-    if (solutions.empty()) {
-        outfile->Printf("  [MS] Warning: No solutions converged, using HAM-DIAG\n");
-        set_pair_fon(0, ham_na);
-        set_pair_fon(1, ham_nb);
-        fon_initialized_44_ = true;
-        return;
-    }
-
-    // Remove duplicates
-    std::vector<FONSolution> unique;
-    for (const auto& sol : solutions) {
-        bool is_dup = false;
-        for (const auto& u : unique) {
-            if (sol.is_duplicate_of(u)) {
-                is_dup = true;
-                break;
-            }
-        }
-        if (!is_dup) {
-            unique.push_back(sol);
-        }
-    }
-
-    if (ctx.debug_level >= 1 || report_all_solutions_) {
-        outfile->Printf("  Converged solutions: %zu total, %zu unique\n",
-                       solutions.size(), unique.size());
-        for (size_t i = 0; i < unique.size(); ++i) {
-            const char* char_str = unique[i].character == FONCharacter::DIRADICAL ? "DIRADICAL" :
-                                   unique[i].character == FONCharacter::CLOSED_SHELL ? "CLOSED_SHELL" :
-                                   "MIXED";
-            outfile->Printf("    [%zu] E=%.10f, n=(%.4f, %.4f), %s\n",
-                           i, unique[i].E_PPS, unique[i].n_a, unique[i].n_b, char_str);
-        }
-    }
-
-    // Select best solution
-    FONSolution selected = select_solution(unique, prev_n_a_, prev_n_b_,
-                                           branch_criterion_, energy_tolerance_, ctx.debug_level);
-
-    // Apply selected solution
-    set_pair_fon(0, selected.n_a);
-    set_pair_fon(1, selected.n_b);
-    fon_initialized_44_ = true;
-
-    if (ctx.debug_level >= 1) {
-        const char* char_str = selected.character == FONCharacter::DIRADICAL ? "DIRADICAL" :
-                               selected.character == FONCharacter::CLOSED_SHELL ? "CLOSED_SHELL" :
-                               "MIXED";
-        outfile->Printf("  Selected: E=%.10f, n=(%.4f, %.4f), %s [%s criterion]\n",
-                       selected.E_PPS, selected.n_a, selected.n_b,
-                       char_str, branch_criterion_.c_str());
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Fock coupling: SA-microstate -> coupling Fock matrix (REKS(4,4))

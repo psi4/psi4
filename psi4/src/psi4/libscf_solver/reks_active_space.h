@@ -739,14 +739,11 @@ public:
     /// Reset orbital swap flags before FON solving (default: no-op)
     virtual void reset_swap_flags() {}
 
-    /// Orbital swap result for post-FON processing
-    struct OrbitalSwaps {
-        bool swap_a = false;  ///< Swap pair 0 orbitals (a <-> d)
-        bool swap_b = false;  ///< Swap pair 1 orbitals (b <-> c)
-    };
-
     /// Get orbital swap flags set during FON solving (default: no swaps)
-    [[nodiscard]] virtual OrbitalSwaps get_orbital_swaps() const { return {}; }
+    /// Returns one bool per GVB pair.
+    [[nodiscard]] virtual std::vector<bool> get_orbital_swaps() const {
+        return std::vector<bool>(n_pairs(), false);
+    }
 
     /**
      * @brief Optimize OSS3 FON (m_b) to minimize E_OSS3 at fixed orbitals
@@ -1351,12 +1348,11 @@ private:
     bool line_search_ = true;           ///< Enable golden-ratio line search
     double shake_threshold_ = 1e-6;     ///< Reset FON if within this of 1.0
     double coupling_threshold_ = 0.0;   ///< Fix FON at boundary if coupling below this
-    double initial_na_ = -1.0;          ///< Initial n_a (-1.0 = use HAM-DIAG)
-    double initial_nb_ = -1.0;          ///< Initial n_b (-1.0 = use HAM-DIAG)
+    std::vector<double> initial_fon_;   ///< Initial FON per pair (-1.0 = use HAM-DIAG)
     std::string branch_criterion_ = "AUTO";  ///< "ENERGY", "DIABATIC", or "AUTO"
     double energy_tolerance_ = 0.01;    ///< Energy tolerance for AUTO branch (Ha)
     bool report_all_solutions_ = false; ///< Report all multi-start solutions (debug)
-    bool enforce_symmetry_ = false;     ///< Enforce n_a = n_b symmetry
+    bool enforce_symmetry_ = false;     ///< Enforce all FON equal (n_a = n_b for REKS(4,4))
     int freeze_iters_ = 0;              ///< Freeze FON for this many initial SCF iterations
     double max_delta_ = 2.0;            ///< Max FON change per SCF iteration
 
@@ -1370,41 +1366,32 @@ private:
     // FON Solver State (persistent across SCF iterations)
     // ========================================================================
 
-    double prev_n_a_ = 1.0;             ///< Previous n_a
-    double prev_n_b_ = 1.0;             ///< Previous n_b
-    double prev_prev_n_a_ = 1.0;        ///< n_a from 2 iterations ago
-    double prev_prev_n_b_ = 1.0;        ///< n_b from 2 iterations ago
+    // N-dim FON history vectors (initialized to size n_pairs() in constructor)
+    std::vector<double> prev_fon_;                ///< Previous FON values
+    std::vector<double> prev_prev_fon_;           ///< FON from 2 iterations ago
+    std::vector<double> prev_pre_swap_fon_;       ///< Pre-swap FON from previous iteration
+    std::vector<double> prev_prev_pre_swap_fon_;  ///< Pre-swap FON from 2 iterations ago
 
-    double prev_pre_swap_n_a_ = 1.0;    ///< Pre-swap n_a from previous iteration
-    double prev_pre_swap_n_b_ = 1.0;    ///< Pre-swap n_b from previous iteration
-    double prev_prev_pre_swap_n_a_ = 1.0;  ///< Pre-swap n_a from 2 iterations ago
-    double prev_prev_pre_swap_n_b_ = 1.0;  ///< Pre-swap n_b from 2 iterations ago
-
-    double prev_fon_change_ = 1.0;      ///< FON change from previous iteration
+    double prev_fon_change_ = 1.0;      ///< FON change norm from previous iteration
     bool fon_phase_transition_ = false;  ///< Reset DIIS at phase transition
     int fon_oscillation_count_ = 0;      ///< Consecutive oscillation counter
     bool fon_oscillation_frozen_ = false;///< FONs frozen due to oscillation
     bool fon_initialized_44_ = false;    ///< FONs initialized from HAM-DIAG
     double trust_radius_44_ = reks::constants::TR_DELTA_INIT;  ///< Trust region radius
-    double det_H_prev_ = 1.0;           ///< Previous Hessian determinant
-    bool is_symmetric_fon_ = true;       ///< FON symmetry (n_a = n_b) detected
+    double lambda_min_prev_ = 1.0;      ///< Previous minimum Hessian eigenvalue
+    bool is_symmetric_fon_ = true;       ///< FON symmetry (all FON equal) detected
 
     // ========================================================================
     // FON Solver Leaf Functions (migrated from REKS)
     // ========================================================================
 
-    /// 4x4 CI Hamiltonian diagonalization -> FON estimate (n_a, n_b)
-    std::pair<double, double> fon_hamiltonian_diag_44(
+    /// 4x4 CI Hamiltonian diagonalization -> FON estimate
+    /// Returns vector of n_pairs() FON values.
+    std::vector<double> fon_hamiltonian_diag_44(
         const std::vector<double>& E_micro, int debug_level) const;
 
-    /// Detect FON optimization phase from Hessian analysis
+    /// Detect FON optimization phase from Hessian analysis (N-dim)
     FONPhase detect_fon_phase(const std::vector<double>& grad, const std::vector<double>& hess);
-
-    /// Select best solution from multi-start results
-    FONSolution select_solution(
-        const std::vector<FONSolution>& solutions,
-        double prev_na, double prev_nb,
-        const std::string& criterion, double energy_tol, int debug_level) const;
 
     // ========================================================================
     // FON Solver Strategy Functions (migrated from REKS)
@@ -1412,24 +1399,19 @@ private:
 
     /// Swap flags: set by strategy functions when FON swap (n -> 2-n) occurs.
     /// The REKS bridge reads these to perform Ca_ column swaps.
-    bool needs_orbital_swap_a_ = false;
-    bool needs_orbital_swap_b_ = false;
+    /// One flag per GVB pair.
+    std::vector<bool> needs_orbital_swap_;
 
     void reset_swap_flags() override {
-        needs_orbital_swap_a_ = false;
-        needs_orbital_swap_b_ = false;
+        needs_orbital_swap_.assign(n_pairs(), false);
     }
 
-    [[nodiscard]] OrbitalSwaps get_orbital_swaps() const override {
-        return {needs_orbital_swap_a_, needs_orbital_swap_b_};
+    [[nodiscard]] std::vector<bool> get_orbital_swaps() const override {
+        return needs_orbital_swap_;
     }
 
     /// Initialize FON from 4x4 CI Hamiltonian diagonalization
     void initialize_fon_from_hamiltonian_44(const std::vector<double>& E_micro, int debug_level);
-
-    /// Optimize FON from single starting point using Trust-Region
-    FONSolution optimize_from_start_44(const FONStartPoint& start, int start_id,
-                                        const std::vector<double>& E_micro);
 
     /// FON_SOLVER=0: HAM-DIAG + EMA damping (Filatov's original algorithm)
     void rex_solver_44_original(const std::vector<double>& E_micro, const FONSolverContext& ctx);
@@ -1445,9 +1427,6 @@ private:
 
     /// FON_SOLVER=1: Newton-Raphson with multi-start and oscillation detection
     void rex_solver_44(const std::vector<double>& E_micro, const FONSolverContext& ctx);
-
-    /// Multi-start FON optimization (helper for FON_SOLVER=1)
-    void rex_solver_44_multi_start(const std::vector<double>& E_micro, const FONSolverContext& ctx);
 
     // ========================================================================
     // SA-REKS(4,4) Configuration Weight Computation

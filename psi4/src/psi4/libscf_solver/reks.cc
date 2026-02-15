@@ -1191,22 +1191,16 @@ void REKS::rex_solver() {
 
     // Post-processing: swap Ca_ columns if FON solver swapped occupations
     auto swaps = active_space_->get_orbital_swaps();
-    if (swaps.swap_a) {
-        int a_idx = active_mo_indices_[0];
-        int d_idx = active_mo_indices_.back();
-        for (int i = 0; i < nso_; ++i) {
-            double tmp = Ca_->get(i, a_idx);
-            Ca_->set(i, a_idx, Ca_->get(i, d_idx));
-            Ca_->set(i, d_idx, tmp);
-        }
-    }
-    if (swaps.swap_b && active_mo_indices_.size() >= 4) {
-        int b_idx = active_mo_indices_[1];
-        int c_idx = active_mo_indices_[2];
-        for (int i = 0; i < nso_; ++i) {
-            double tmp = Ca_->get(i, b_idx);
-            Ca_->set(i, b_idx, Ca_->get(i, c_idx));
-            Ca_->set(i, c_idx, tmp);
+    for (int p = 0; p < static_cast<int>(swaps.size()); ++p) {
+        if (swaps[p]) {
+            const auto& gvb = active_space_->pair(p);
+            int i_idx = active_mo_indices_[gvb.p];  // bonding orbital
+            int j_idx = active_mo_indices_[gvb.q];  // antibonding orbital
+            for (int row = 0; row < nso_; ++row) {
+                double tmp = Ca_->get(row, i_idx);
+                Ca_->set(row, i_idx, Ca_->get(row, j_idx));
+                Ca_->set(row, j_idx, tmp);
+            }
         }
     }
 
