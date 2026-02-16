@@ -186,11 +186,6 @@ class REKS : public RHF {
     /// @return Permutation: perm[j] = new index for position j
     std::vector<int> find_best_orbital_matching(const std::vector<std::vector<double>>& overlap, int n);
 
-    /// Reorder active orbitals according to permutation, swap FON if pairs change
-    /// @param perm Permutation: position j gets orbital from position perm[j]
-    /// @return True if GVB pairs were swapped
-    bool reorder_active_orbitals_by_continuity(const std::vector<int>& perm);
-
     // ========================================================================
     // FON Optimization Config (read from options, passed to active_space_)
     // ========================================================================

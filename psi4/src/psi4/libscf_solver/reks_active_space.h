@@ -41,7 +41,7 @@
  *
  * Concrete implementations:
  * - REKS22Space: REKS(2,2) - 2 electrons in 2 orbitals
- * - REKS44Space: REKS(4,4) - 4 electrons in 4 orbitals (future)
+ * - REKS44Space: REKS(4,4) - 4 electrons in 4 orbitals
  */
 
 #include "reks_math.h"
@@ -657,7 +657,7 @@ public:
     /// Create REKS(2,2) active space
     static std::unique_ptr<REKSActiveSpace> create_2_2(double w_pps = 0.5, double w_oss = 0.5);
 
-    /// Create REKS(4,4) active space (future implementation)
+    /// Create REKS(4,4) active space
     static std::unique_ptr<REKSActiveSpace> create_4_4(double w_pps = 1.0/3.0);
 
 protected:
@@ -833,12 +833,12 @@ private:
 };
 
 // ============================================================================
-// REKS(4,4) Implementation (placeholder for future)
+// REKS(4,4) Implementation
 // ============================================================================
 
 /**
  * @class REKS44Space
- * @brief REKS(4,4) active space: 4 electrons in 4 orbitals (future)
+ * @brief REKS(4,4) active space: 4 electrons in 4 orbitals
  *
  * Two GVB pairs: (a, d) and (b, c)
  * Constraints: n_a + n_d = 2, n_b + n_c = 2
@@ -846,10 +846,6 @@ private:
  * Based on: Filatov et al. J. Chem. Phys. 147, 064104 (2017)
  */
 class REKS44Space final : public REKSActiveSpace {
-    // Temporary: forwarding bridges in REKS need access during Phase 1 migration.
-    // Remove when old REKS FON methods are deleted (Task 8).
-    friend class psi::scf::REKS;
-
 public:
     explicit REKS44Space(double w_pps = 1.0/3.0);
 
@@ -1027,21 +1023,6 @@ public:
     double optimize_oss4_fon(const std::vector<double>& E_micro);
 
     // ========================================================================
-    // Public accessors for 9SI Lagrangian computation
-    // ========================================================================
-
-    /**
-     * @brief Get OSS3 configuration weights for 9SI Lagrangian computation
-     * @param C_L Output vector of weights (resized to 28 elements)
-     */
-    void get_weights_OSS3(std::vector<double>& C_L) const { compute_weights_OSS3(C_L); }
-
-    /**
-     * @brief Get OSS4 configuration weights for 9SI Lagrangian computation
-     * @param C_L Output vector of weights (resized to 28 elements)
-     */
-    void get_weights_OSS4(std::vector<double>& C_L) const { compute_weights_OSS4(C_L); }
-
 private:
     double w_pps_;
     std::vector<Microstate> microstates_;
