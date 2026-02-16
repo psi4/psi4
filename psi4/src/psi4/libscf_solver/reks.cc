@@ -554,12 +554,12 @@ void REKS::compute_weighting_factors() {
     active_space_->compute_weights(C_sa_);
 
     if (reks_debug_ >= 2) {
-        double n_r = get_n_r();
-        double n_s = get_n_s();
-        double f = reks::f_interp(n_r * n_s);
-
         outfile->Printf("\n  === REKS Weighting Factors C_L ===\n");
-        outfile->Printf("  n_r = %.6f, n_s = %.6f, f(n_r*n_s) = %.6f\n", n_r, n_s, f);
+        for (int p = 0; p < active_space_->n_pairs(); ++p) {
+            const auto& gvb = active_space_->pair(p);
+            outfile->Printf("  pair %d: fon_p = %.6f, fon_q = %.6f, f = %.6f\n",
+                            p, gvb.fon_p, gvb.fon_q, reks::f_interp(gvb.fon_p * gvb.fon_q));
+        }
         outfile->Printf("  SA config weights:");
         for (int K = 0; K < active_space_->n_sa_configs(); ++K) {
             outfile->Printf(" w[%d]=%.4f", K, active_space_->sa_config_weight(K));
@@ -1127,8 +1127,11 @@ void REKS::compute_sa_energies() {
     }
 
     if (reks_debug_ >= 2) {
-        outfile->Printf("  Microstate energies: E[0]=%.10f E[1]=%.10f E[2]=%.10f E[3]=%.10f\n",
-                        E_sa_[0], E_sa_[1], E_sa_[2], E_sa_[3]);
+        outfile->Printf("  Microstate energies:");
+        for (int L = 0; L < n_micro; ++L) {
+            outfile->Printf(" E[%d]=%.10f", L, E_sa_[L]);
+        }
+        outfile->Printf("\n");
     }
 
     if (reks_debug_ >= 1) {
@@ -1431,11 +1434,10 @@ void REKS::form_F() {
         outfile->Printf("\n  === REKS Coupling Fock Matrix ===\n");
         outfile->Printf("  tr(F_reks_AO) = %15.10f\n", F_reks_->trace());
         outfile->Printf("  tr(F_reks_MO) = %15.10f\n", F_reks_MO->trace());
-        outfile->Printf("  Wrs_lagr      = %15.10f\n", active_space_->get_lagrangians()[0]);
-
-        // Get active MO indices for debug output
-        int active_r = active_mo_indices_[0];
-        int active_s = active_mo_indices_[1];
+        const auto& lagr = active_space_->get_lagrangians();
+        for (size_t i = 0; i < lagr.size(); ++i) {
+            outfile->Printf("  lagrangian[%zu] = %15.10f\n", i, lagr[i]);
+        }
 
         // Print MO-basis F_reks diagonal
         double** Fmo = F_reks_MO->pointer(0);
@@ -1444,8 +1446,15 @@ void REKS::form_F() {
             outfile->Printf("F(%d)=%10.6f ", i, Fmo[i][i]);
         }
         outfile->Printf("\n");
-        outfile->Printf("  REKS Fock active: F(r,r)=%10.6f F(s,s)=%10.6f F(r,s)=%10.6f\n",
-                       Fmo[active_r][active_r], Fmo[active_s][active_s], Fmo[active_r][active_s]);
+        outfile->Printf("  REKS Fock active block:\n");
+        for (size_t i = 0; i < active_mo_indices_.size(); ++i) {
+            int mi = active_mo_indices_[i];
+            for (size_t j = 0; j < active_mo_indices_.size(); ++j) {
+                int mj = active_mo_indices_[j];
+                outfile->Printf("    F(%d,%d)=%10.6f", mi, mj, Fmo[mi][mj]);
+            }
+            outfile->Printf("\n");
+        }
 
         // Check symmetry of MO-basis F_reks
         double max_asym = 0.0;
@@ -1514,14 +1523,12 @@ void REKS::form_C(double shift) {
 
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === MO-basis Orbital Update ===\n");
-        // Get active MO indices for debug output
-        int active_r = active_mo_indices_[0];
-        int active_s = active_mo_indices_[1];
-        outfile->Printf("  Eigenvalues: ");
-        for (int i = std::max(0, active_r - 2); i < std::min(N, active_s + 3); ++i) {
-            outfile->Printf("eps(%d)=%10.6f ", i, eps_p[i]);
+        int first_active = active_mo_indices_.front();
+        int last_active = active_mo_indices_.back();
+        outfile->Printf("  Eigenvalues around active space:\n");
+        for (int i = std::max(0, first_active - 2); i < std::min(N, last_active + 3); ++i) {
+            outfile->Printf("    eps(%d) = %10.6f\n", i, eps_p[i]);
         }
-        outfile->Printf("\n");
     }
 }
 
@@ -1608,71 +1615,72 @@ double REKS::compute_E() {
 
 void REKS::print_sa_energies() const {
     outfile->Printf("\n  === REKS Microstate Energies ===\n");
-    outfile->Printf("  E_1 (L=0, r-up r-down)      = %20.12f\n", E_sa_[0]);
-    outfile->Printf("  E_2 (L=1, s-up s-down)      = %20.12f\n", E_sa_[1]);
-    outfile->Printf("  E_3 (L=2, r-up s-down)      = %20.12f\n", E_sa_[2]);
-    outfile->Printf("  E_5 (L=3, r-up s-up/r-dn s-dn)= %20.12f\n", E_sa_[3]);
+    int n_sa = n_sa_microstates();
+    for (int L = 0; L < n_sa; ++L) {
+        outfile->Printf("  E_sa[%2d] = %20.12f\n", L, E_sa_[L]);
+    }
 }
 
 void REKS::print_sa_diagnostics() {
-    // Print comprehensive diagnostics for debugging convergence issues
-    // near avoided crossings where microstate ordering can flip.
-    //
-    // This helps identify "root flipping" - a known MCSCF convergence problem.
+    // Print comprehensive diagnostics for debugging convergence issues.
+    // Generic: works for any REKS(N,N) with any number of SA microstates.
 
-    if (E_sa_.size() < 2) return;
+    int n_sa = n_sa_microstates();
+    if (n_sa < 2) return;
 
-    double E_gap = E_sa_[0] - E_sa_[1];
-    double abs_gap = std::abs(E_gap);
+    outfile->Printf("\n  === SA Microstate Diagnostics (iter %d) ===\n", iteration_);
 
-    // Detect flip: sign of gap changed from previous iteration
-    bool flip_detected = false;
-    if (iteration_ > 1 && prev_E_sa_.size() >= 2) {
-        double prev_gap = prev_E_sa_[0] - prev_E_sa_[1];
-        if (prev_gap * E_gap < 0 && std::abs(prev_gap) > 1e-10 && abs_gap > 1e-10) {
-            flip_detected = true;
-            microstate_flip_count_++;
+    // Print all SA microstate energies
+    for (int L = 0; L < n_sa; ++L) {
+        outfile->Printf("  E_sa[%2d] = %16.10f Ha", L, E_sa_[L]);
+        if (iteration_ > 1 && static_cast<int>(prev_E_sa_.size()) >= n_sa) {
+            double dE = E_sa_[L] - prev_E_sa_[L];
+            outfile->Printf("  dE = %+12.6f", dE);
+        }
+        outfile->Printf("\n");
+    }
+
+    // Find minimum gap between any pair of SA microstates
+    double min_gap = std::abs(E_sa_[0] - E_sa_[1]);
+    int min_i = 0, min_j = 1;
+    for (int i = 0; i < n_sa; ++i) {
+        for (int j = i + 1; j < n_sa; ++j) {
+            double gap = std::abs(E_sa_[i] - E_sa_[j]);
+            if (gap < min_gap) {
+                min_gap = gap;
+                min_i = i;
+                min_j = j;
+            }
+        }
+    }
+    outfile->Printf("  Min gap: |E[%d]-E[%d]| = %.6f Ha = %.4f eV\n",
+                    min_i, min_j, min_gap, min_gap * 27.2114);
+    if (min_gap < 0.01) {
+        outfile->Printf("  CRITICAL: Near-degeneracy (gap < 0.01 Ha)\n");
+    }
+
+    // Detect ordering flip: any microstate changed relative order from previous iteration
+    if (iteration_ > 1 && static_cast<int>(prev_E_sa_.size()) >= n_sa) {
+        bool flip_detected = false;
+        for (int i = 0; i < n_sa && !flip_detected; ++i) {
+            for (int j = i + 1; j < n_sa && !flip_detected; ++j) {
+                double gap = E_sa_[i] - E_sa_[j];
+                double prev_gap = prev_E_sa_[i] - prev_E_sa_[j];
+                if (gap * prev_gap < 0 && std::abs(gap) > 1e-10 && std::abs(prev_gap) > 1e-10) {
+                    flip_detected = true;
+                    microstate_flip_count_++;
+                    outfile->Printf("  *** FLIP DETECTED between E[%d] and E[%d]! ***\n", i, j);
+                    outfile->Printf("  Total flips so far: %d\n", microstate_flip_count_);
+                }
+            }
         }
     }
 
-    // Print diagnostics
-    outfile->Printf("\n  === Microstate Flip Diagnostics (iter %d) ===\n", iteration_);
-    outfile->Printf("  E_1 (rr) = %16.10f Ha\n", E_sa_[0]);
-    outfile->Printf("  E_2 (ss) = %16.10f Ha\n", E_sa_[1]);
-    outfile->Printf("  Gap (E_1 - E_2) = %+16.10f Ha = %+10.4f eV\n",
-                    E_gap, E_gap * 27.2114);
-
-    if (E_gap > 0) {
-        outfile->Printf("  Ordering: E_1 > E_2 (ss lower)\n");
-    } else {
-        outfile->Printf("  Ordering: E_1 < E_2 (rr lower)\n");
-    }
-
-    if (flip_detected) {
-        outfile->Printf("  *** FLIP DETECTED! *** Microstate ordering changed!\n");
-        outfile->Printf("  Total flips so far: %d\n", microstate_flip_count_);
-    }
-
-    // Near-degeneracy warning
-    if (abs_gap < 0.1) {  // < 2.7 eV
-        outfile->Printf("  WARNING: Near-degeneracy detected (gap < 0.1 Ha)\n");
-    }
-    if (abs_gap < 0.01) {  // < 0.27 eV
-        outfile->Printf("  CRITICAL: Very close to crossing (gap < 0.01 Ha)\n");
-    }
-
-    // Previous iteration comparison
-    if (iteration_ > 1 && prev_E_sa_.size() >= 2) {
-        double dE1 = E_sa_[0] - prev_E_sa_[0];
-        double dE2 = E_sa_[1] - prev_E_sa_[1];
-        outfile->Printf("  Change from prev: dE_1 = %+12.6f, dE_2 = %+12.6f Ha\n", dE1, dE2);
-    }
-
-    // Fock matrix diagonal (orbital energies) for active orbitals
+    // Fock matrix diagonal for active orbitals
     if (F_reks_MO_ && F_reks_MO_->nirrep() > 0) {
         outfile->Printf("  Active orbital energies (F_reks diagonal):\n");
         double** F = F_reks_MO_->pointer(0);
-        for (size_t i = 0; i < active_mo_indices_.size() && i < 4; ++i) {
+        for (size_t i = 0; i < active_mo_indices_.size(); ++i) {
             int mo = active_mo_indices_[i];
             if (mo < F_reks_MO_->rowspi(0)) {
                 outfile->Printf("    F[%d][%d] = %12.6f Ha\n", mo, mo, F[mo][mo]);
@@ -1680,22 +1688,17 @@ void REKS::print_sa_diagnostics() {
         }
     }
 
-    // === Level Shift Diagnostics ===
-    // Key gaps for Level Shift method (Molpro SHIFTC/SHIFTO):
-    // - Closed-Active gap: determines mixing of closed with active
-    // - Active-Virtual gap: determines mixing of active with virtual
-    // Small gaps -> strong mixing -> potential instability
+    // Level Shift Diagnostics: closed-active and active-virtual gaps
     if (epsilon_a_ && !active_mo_indices_.empty()) {
         double* eps = epsilon_a_->pointer(0);
         int nmo = epsilon_a_->dim(0);
         int first_active = active_mo_indices_.front();
         int last_active = active_mo_indices_.back();
         int first_virtual = last_active + 1;
-        int last_closed = first_active - 1;  // -1 if no closed
+        int last_closed = first_active - 1;
 
         outfile->Printf("  --- Level Shift Diagnostics ---\n");
 
-        // Closed-Active gap (for SHIFTC)
         if (last_closed >= 0 && first_active < nmo) {
             double closed_active_gap = eps[first_active] - eps[last_closed];
             outfile->Printf("  Closed-Active gap: eps[%d]-eps[%d] = %+.4f Ha = %+.2f eV\n",
@@ -1705,7 +1708,6 @@ void REKS::print_sa_diagnostics() {
             }
         }
 
-        // Active-Virtual gap (for SHIFTO)
         if (first_virtual < nmo) {
             double active_virtual_gap = eps[first_virtual] - eps[last_active];
             outfile->Printf("  Active-Virtual gap: eps[%d]-eps[%d] = %+.4f Ha = %+.2f eV\n",
@@ -1715,7 +1717,6 @@ void REKS::print_sa_diagnostics() {
             }
         }
 
-        // Print orbital energies around active space (context)
         outfile->Printf("  Orbital energies around active space:\n");
         int start = std::max(0, first_active - 2);
         int end = std::min(nmo - 1, first_virtual + 1);
@@ -1728,23 +1729,24 @@ void REKS::print_sa_diagnostics() {
         }
     }
 
-    // === Adaptive Damping Diagnostics ===
-    // Track energy oscillations to help decide if damping should be increased.
-    // ORCA uses adaptive damping when oscillations detected (DampFac -> 0.95)
-    if (active_space_ && E_sa_.size() >= 2) {
-        double E_PPS = active_space_->config_energy(0, E_sa_);
+    // Adaptive Damping Diagnostics: track E_SA oscillations
+    if (active_space_ && !E_sa_.empty()) {
+        double E_SA = 0.0;
+        for (int L = 0; L < n_sa; ++L) {
+            double fact = active_space_->get_symmetry_factor(L);
+            E_SA += fact * C_sa_[L] * E_sa_[L];
+        }
 
         outfile->Printf("  --- Adaptive Damping Diagnostics ---\n");
-        outfile->Printf("  Current E_PPS = %.10f Ha\n", E_PPS);
+        outfile->Printf("  Current E_SA = %.10f Ha\n", E_SA);
 
         if (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10) {
-            double dE = E_PPS - prev_E_total_;
+            double dE = E_SA - prev_E_total_;
             outfile->Printf("  Energy change dE = %+.6f Ha = %+.4f eV\n", dE, dE * 27.2114);
 
-            // Detect oscillation: energy changed direction
             bool oscillation = false;
             if (iteration_ > 2 && std::abs(prev_dE_) > 1e-10) {
-                if (dE * prev_dE_ < 0) {  // Sign changed
+                if (dE * prev_dE_ < 0) {
                     oscillation = true;
                     energy_oscillation_count_++;
                 }
@@ -1755,7 +1757,6 @@ void REKS::print_sa_diagnostics() {
                 outfile->Printf("  Total oscillations: %d\n", energy_oscillation_count_);
             }
 
-            // Large energy change warning
             if (std::abs(dE) > 0.1) {
                 outfile->Printf("  WARNING: Large energy change (|dE| > 0.1 Ha)\n");
             }
@@ -1766,7 +1767,7 @@ void REKS::print_sa_diagnostics() {
             prev_dE_ = dE;
         }
 
-        prev_E_total_ = E_PPS;
+        prev_E_total_ = E_SA;
     }
 
     // === TRAH Auto-Trigger Diagnostics ===
@@ -1809,7 +1810,6 @@ void REKS::print_sa_diagnostics() {
 
     // Save current E_sa_ for next iteration comparison
     prev_E_sa_ = E_sa_;
-    prev_E_gap_sign_ = E_gap;
 }
 
 double REKS::get_SI_energy(int state, int n_si_states) const {
@@ -1830,13 +1830,13 @@ double REKS::get_SI_energy(int state, int n_si_states) const {
 }
 
 void REKS::print_fon_info() const {
-    double n_r = get_n_r();
-    double n_s = get_n_s();
-    double f = reks::f_interp(n_r * n_s);
     outfile->Printf("\n  === FON Analysis ===\n");
-    outfile->Printf("  n_r = %12.8f, n_s = %12.8f\n", n_r, n_s);
-    outfile->Printf("  n_r + n_s = %12.8f (should be 2.0)\n", n_r + n_s);
-    outfile->Printf("  f(n_r*n_s) = %12.8f\n", f);
+    for (int p = 0; p < active_space_->n_pairs(); ++p) {
+        const auto& gvb = active_space_->pair(p);
+        outfile->Printf("  pair %d: fon_p = %12.8f, fon_q = %12.8f, sum = %12.8f, f = %12.8f\n",
+                        p, gvb.fon_p, gvb.fon_q, gvb.fon_p + gvb.fon_q,
+                        reks::f_interp(gvb.fon_p * gvb.fon_q));
+    }
 }
 
 void REKS::print_SI_energies() const {

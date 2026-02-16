@@ -222,10 +222,6 @@ class REKS : public RHF {
     /// Previous iteration microstate energies (for flip detection)
     std::vector<double> prev_E_sa_;
 
-    /// Sign of (E_sa_[0] - E_sa_[1]) from previous iteration
-    /// Positive = E_1 > E_2, Negative = E_1 < E_2
-    double prev_E_gap_sign_ = 0.0;
-
     /// Count of microstate flips detected during SCF
     int microstate_flip_count_ = 0;
 
