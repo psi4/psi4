@@ -1045,9 +1045,9 @@ void REKS::compute_si() {
     // --- Step 6: Optimize inter-pair FONs and build 9SI Hamiltonian ---
     active_space_->optimize_inter_pair_fons(E_sa_, reks_debug_);
     const auto& lagr = active_space_->get_lagrangians();
-    si_result_ = active_space_->compute_SI_energies_44(
+    si_result_ = active_space_->compute_SI_energies(
         E_sa_, F_MO_alpha_full, F_MO_beta_full,
-        lagr, active_mo_indices_, 9);
+        lagr, active_mo_indices_, active_space_->n_si_states());
 
     si_computed_ = true;
     // Local SI arrays (F_alpha_si, F_beta_si, etc.) released here

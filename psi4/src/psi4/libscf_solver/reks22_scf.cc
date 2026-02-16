@@ -208,36 +208,33 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
     double C_pps[4] = {n_r / 2.0, n_s / 2.0, -f / 2.0, f / 2.0};
 
     // E_PPS = sum_L C_L^{PPS} * FACT_L * E_L
-    result.E_PPS =
+    double E_PPS =
         C_pps[0] * E_micro[0] + C_pps[1] * E_micro[1] + 2.0 * C_pps[2] * E_micro[2] + 2.0 * C_pps[3] * E_micro[3];
 
     // E_OSS = 2*E_L[2] - E_L[3]
-    result.E_OSS = 2.0 * E_micro[2] - E_micro[3];
+    double E_OSS = 2.0 * E_micro[2] - E_micro[3];
 
     // E_DES: swap n_r/n_s weights and negate open-shell terms
-    result.E_DES =
+    double E_DES =
         C_pps[1] * E_micro[0] + C_pps[0] * E_micro[1] - 2.0 * C_pps[2] * E_micro[2] - 2.0 * C_pps[3] * E_micro[3];
 
     // Off-diagonal coupling elements
     // H_12 = Wrs * (sqrt(n_r) - sqrt(n_s)) * sqrt(2)
-    result.H_12 = Wrs * (std::sqrt(n_r) - std::sqrt(n_s)) * std::sqrt(2.0);
+    double H_12 = Wrs * (std::sqrt(n_r) - std::sqrt(n_s)) * std::sqrt(2.0);
 
     // H_23 = Wrs * (sqrt(n_r) + sqrt(n_s)) * sqrt(2)
-    result.H_23 = Wrs * (std::sqrt(n_r) + std::sqrt(n_s)) * std::sqrt(2.0);
+    double H_23 = Wrs * (std::sqrt(n_r) + std::sqrt(n_s)) * std::sqrt(2.0);
 
-    // Step 3: Build and diagonalize SI Hamiltonian
+    // Build and diagonalize SI Hamiltonian
     if (n_si_states == 2) {
         // 2SI-2SA: 2x2 symmetric matrix
         // H = | E_PPS   H_12  |
         //     | H_12    E_OSS |
-
-        double H11 = result.E_PPS;
-        double H22 = result.E_OSS;
-        double H12 = result.H_12;
+        result.hamiltonian = {E_PPS, H_12, H_12, E_OSS};
 
         // Analytic diagonalization of 2x2 symmetric matrix
-        double trace = H11 + H22;
-        double det = H11 * H22 - H12 * H12;
+        double trace = E_PPS + E_OSS;
+        double det = E_PPS * E_OSS - H_12 * H_12;
         double disc = std::sqrt(trace * trace / 4.0 - det);
 
         double E0 = trace / 2.0 - disc;  // Lower eigenvalue
@@ -246,24 +243,22 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
         result.energies = {E0, E1};
 
         // Eigenvectors: for eigenvalue E, (H - E*I) v = 0
-        // v1 = (H12, E - H11) normalized, or (E - H22, H12) normalized
-        //
         // For E0: v0 = (H12, E0 - H11) / norm
-        double v0_pps = H12;
-        double v0_oss = E0 - H11;
+        double v0_pps = H_12;
+        double v0_oss = E0 - E_PPS;
         double norm0 = std::sqrt(v0_pps * v0_pps + v0_oss * v0_oss);
         if (norm0 > constants::NORM_THRESHOLD) {
             v0_pps /= norm0;
             v0_oss /= norm0;
         } else {
-            // Degenerate case: E0 = H11
+            // Degenerate case: E0 = E_PPS
             v0_pps = 1.0;
             v0_oss = 0.0;
         }
 
         // For E1: v1 = (H12, E1 - H11) / norm
-        double v1_pps = H12;
-        double v1_oss = E1 - H11;
+        double v1_pps = H_12;
+        double v1_oss = E1 - E_PPS;
         double norm1 = std::sqrt(v1_pps * v1_pps + v1_oss * v1_oss);
         if (norm1 > constants::NORM_THRESHOLD) {
             v1_pps /= norm1;
@@ -274,8 +269,6 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
         }
 
         // Store coefficients: coeffs[state * n_states + component]
-        // State 0 (ground): coeffs[0] = C_PPS, coeffs[1] = C_OSS
-        // State 1 (excited): coeffs[2] = C_PPS, coeffs[3] = C_OSS
         result.coeffs = {v0_pps, v0_oss, v1_pps, v1_oss};
 
     } else if (n_si_states == 3) {
@@ -283,11 +276,12 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
         // H = | E_PPS   H_12    0    |
         //     | H_12    E_OSS   H_23 |
         //     |   0     H_23  E_DES  |
+        result.hamiltonian = {E_PPS, H_12,  0.0,
+                              H_12,  E_OSS, H_23,
+                              0.0,   H_23,  E_DES};
 
-        double H_mat[9] = {result.E_PPS, result.H_12, 0.0,
-                           result.H_12,  result.E_OSS, result.H_23,
-                           0.0,          result.H_23,  result.E_DES};
-
+        double H_mat[9];
+        std::copy(result.hamiltonian.begin(), result.hamiltonian.end(), H_mat);
         std::vector<double> evals, evecs;
         jacobi_diagonalize(H_mat, 3, evals, evecs);
 
@@ -493,10 +487,10 @@ void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIR
     outfile->Printf("                    SI-SA-REKS State Energies\n");
     outfile->Printf("  ------------------------------------------------------------\n");
 
-    // Diagonal elements
+    // Diagonal elements (from Hamiltonian diagonal)
     outfile->Printf("\n  Diagonal State Energies:\n");
-    outfile->Printf("    E_PPS (Perfectly Paired Singlet)  = %20.12f Ha\n", si2.E_PPS);
-    outfile->Printf("    E_OSS (Open-Shell Singlet)        = %20.12f Ha\n", si2.E_OSS);
+    outfile->Printf("    E_PPS (Perfectly Paired Singlet)  = %20.12f Ha\n", si2.hamiltonian[0]);
+    outfile->Printf("    E_OSS (Open-Shell Singlet)        = %20.12f Ha\n", si2.hamiltonian[3]);
     if (E_micro.size() > 3) {
         outfile->Printf("    Triplet                           = %20.12f Ha\n", E_micro[3]);
     }
@@ -504,7 +498,7 @@ void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIR
     // Off-diagonal coupling
     outfile->Printf("\n  Off-diagonal Coupling:\n");
     outfile->Printf("    Wrs (Lagrange multiplier)         = %20.12f Ha\n", Wrs);
-    outfile->Printf("    H_12 = Wrs*(sqrt(n_r)-sqrt(n_s))*sqrt(2) = %20.12f Ha\n", si2.H_12);
+    outfile->Printf("    H_12 = Wrs*(sqrt(n_r)-sqrt(n_s))*sqrt(2) = %20.12f Ha\n", si2.hamiltonian[1]);
 
     // 2SI-2SA eigenvalues
     outfile->Printf("\n  2SI-2SA-REKS State Energies:\n");
@@ -526,8 +520,8 @@ void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIR
     auto si3 = compute_SI_energies(E_micro, Wrs, 3);
 
     outfile->Printf("\n  3SI-2SA-REKS State Energies:\n");
-    outfile->Printf("    E_DES (Doubly Excited Singlet)    = %20.12f Ha\n", si3.E_DES);
-    outfile->Printf("    H_23 = Wrs*(sqrt(n_r)+sqrt(n_s))*sqrt(2) = %20.12f Ha\n", si3.H_23);
+    outfile->Printf("    E_DES (Doubly Excited Singlet)    = %20.12f Ha\n", si3.hamiltonian[8]);
+    outfile->Printf("    H_23 = Wrs*(sqrt(n_r)+sqrt(n_s))*sqrt(2) = %20.12f Ha\n", si3.hamiltonian[5]);
     outfile->Printf("\n    %-20s %22s %14s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS", "C_DES");
     outfile->Printf("    %s\n", std::string(84, '-').c_str());
     for (int i = 0; i < 3; ++i) {

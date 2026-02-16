@@ -969,13 +969,9 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
 
     SIResult result;
     result.n_states = n_si_states;
-    result.E_PPS = 0.0;
-    result.E_OSS = 0.0;
-    result.E_DES = 0.0;
-    result.H_12 = 0.0;
-    result.H_23 = 0.0;
     result.energies.resize(n_si_states, 0.0);
     result.coeffs.resize(n_si_states * n_si_states, 0.0);
+    result.hamiltonian.resize(n_si_states * n_si_states, 0.0);
 
     return result;
 }
@@ -1201,7 +1197,7 @@ void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
 // Full 9x9 SI Hamiltonian with Delta Integrals
 // ============================================================================
 
-REKSActiveSpace::DeltaIntegrals3 REKS44Space::compute_delta_integrals_3(
+REKS44Space::DeltaIntegrals3 REKS44Space::compute_delta_integrals_3(
     const std::vector<SharedMatrix>& F_alpha_MO,
     const std::vector<SharedMatrix>& F_beta_MO,
     const std::vector<int>& active_mo_indices) const {
@@ -1377,7 +1373,7 @@ REKSActiveSpace::DeltaIntegrals3 REKS44Space::compute_delta_integrals_3(
     return delta;
 }
 
-REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_44(
+REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     const std::vector<double>& E_micro,
     const std::vector<SharedMatrix>& F_alpha_MO,
     const std::vector<SharedMatrix>& F_beta_MO,
@@ -1430,11 +1426,6 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_44(
     for (int K = 0; K < 9; ++K) {
         diag[K] = compute_energy_for_config(K, E_micro);
     }
-
-    // Store diagonal energies in result
-    result.E_PPS = diag[0];
-    result.E_OSS = diag[1];
-    result.E_DES = diag[7];
 
     // Build 9x9 Hamiltonian (row-major)
     double H[81];
@@ -1733,9 +1724,8 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies_44(
                 - sqrt3_half * (std::sqrt(n_a * n_b) - std::sqrt(n_c * n_d)) * delta.ab_cd;
     H[6 * 9 + 8] = H[8 * 9 + 6] = H68;
 
-    // Store primary off-diagonal couplings in result
-    result.H_12 = H01;  // PPS-OSS1
-    result.H_23 = H02;  // PPS-OSS2
+    // Store full Hamiltonian in result
+    result.hamiltonian.assign(H, H + 81);
 
     // ========================================================================
     // Diagonalize 9x9 symmetric Hamiltonian using Jacobi rotations
@@ -2457,11 +2447,12 @@ void REKS44Space::print_si_results(
     outfile->Printf("                 9SI-3SA-REKS(4,4) State Energies\n");
     outfile->Printf("  ------------------------------------------------------------\n");
 
-    // Diagonal configuration energies
+    // Diagonal configuration energies (from Hamiltonian diagonal)
+    int n = si_result.n_states;
     outfile->Printf("\n  Diagonal Configuration Energies:\n");
-    outfile->Printf("    E_PPS  (Perfectly Paired Singlet) = %20.12f Ha\n", si_result.E_PPS);
-    outfile->Printf("    E_OSS1 (Open-Shell Singlet 1)     = %20.12f Ha\n", si_result.E_OSS);
-    outfile->Printf("    E_OSS2 (Open-Shell Singlet 2)     = %20.12f Ha\n", si_result.E_DES);
+    outfile->Printf("    E_PPS  (Perfectly Paired Singlet) = %20.12f Ha\n", si_result.hamiltonian[0 * n + 0]);
+    outfile->Printf("    E_OSS1 (Open-Shell Singlet 1)     = %20.12f Ha\n", si_result.hamiltonian[1 * n + 1]);
+    outfile->Printf("    E_DES1 (Doubly Excited Singlet 1) = %20.12f Ha\n", si_result.hamiltonian[7 * n + 7]);
 
     // Lagrangian couplings
     outfile->Printf("\n  Response Lagrangians:\n");
