@@ -1732,7 +1732,7 @@ void REKS::print_sa_diagnostics() {
     // Track energy oscillations to help decide if damping should be increased.
     // ORCA uses adaptive damping when oscillations detected (DampFac -> 0.95)
     if (active_space_ && E_sa_.size() >= 2) {
-        double E_PPS = active_space_->compute_energy_PPS(E_sa_);
+        double E_PPS = active_space_->config_energy(0, E_sa_);
 
         outfile->Printf("  --- Adaptive Damping Diagnostics ---\n");
         outfile->Printf("  Current E_PPS = %.10f Ha\n", E_PPS);

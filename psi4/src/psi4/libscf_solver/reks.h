@@ -517,44 +517,26 @@ class REKS : public RHF {
     /// @param n_si_states Number of SI states (up to 9 for REKS(4,4), up to 3 for REKS(2,2))
     [[nodiscard]] double get_SI_energy(int state, int n_si_states = 2) const;
 
-    /// Get PPS diagonal energy (polymorphic: both REKS(2,2) and REKS(4,4))
-    [[nodiscard]] double get_E_PPS() const {
-        return active_space_->compute_energy_PPS(E_sa_);
-    }
+    // --- Configuration Energy Accessors (via indexed dispatch) ---
+    // Config indices: 0=PPS, 1=OSS1/OSS, 2=OSS2, 3=OSS3, 4=OSS4,
+    //                 5=DOSS, 6=DSPS, 7=DES1, 8=DES2
 
-    /// Get OSS diagonal energy (OSS1 for REKS(4,4), OSS for REKS(2,2))
-    [[nodiscard]] double get_E_OSS() const {
-        return active_space_->compute_energy_OSS1(E_sa_);
-    }
-
-    /// Get DES diagonal energy (OSS2 for REKS(4,4), DES for REKS(2,2))
-    [[nodiscard]] double get_E_DES() const {
-        return active_space_->compute_energy_OSS2(E_sa_);
-    }
-
-    /// Get E_OSS1 diagonal energy (polymorphic, returns 0 for REKS(2,2))
-    [[nodiscard]] double get_E_OSS1() const {
-        return active_space_->compute_energy_OSS1(E_sa_);
-    }
-
-    /// Get E_OSS2 diagonal energy (polymorphic, returns 0 for REKS(2,2))
-    [[nodiscard]] double get_E_OSS2() const {
-        return active_space_->compute_energy_OSS2(E_sa_);
-    }
+    [[nodiscard]] double get_E_PPS()  const { return active_space_->config_energy(0, E_sa_); }
+    [[nodiscard]] double get_E_OSS()  const { return active_space_->config_energy(1, E_sa_); }
+    [[nodiscard]] double get_E_DES()  const { return active_space_->config_energy(2, E_sa_); }
+    [[nodiscard]] double get_E_OSS1() const { return active_space_->config_energy(1, E_sa_); }
+    [[nodiscard]] double get_E_OSS2() const { return active_space_->config_energy(2, E_sa_); }
+    [[nodiscard]] double get_E_OSS3() const { return active_space_->config_energy(3, E_sa_); }
+    [[nodiscard]] double get_E_OSS4() const { return active_space_->config_energy(4, E_sa_); }
+    [[nodiscard]] double get_E_DOSS() const { return active_space_->config_energy(5, E_sa_); }
+    [[nodiscard]] double get_E_DSPS() const { return active_space_->config_energy(6, E_sa_); }
+    [[nodiscard]] double get_E_DES1() const { return active_space_->config_energy(7, E_sa_); }
+    [[nodiscard]] double get_E_DES2() const { return active_space_->config_energy(8, E_sa_); }
 
     /// Get triplet energy (from microstate 3)
     [[nodiscard]] double get_E_triplet() const {
         return (E_sa_.size() > 3) ? E_sa_[3] : 0.0;
     }
-
-    // --- Configuration Energy Accessors (polymorphic, return 0 for REKS(2,2)) ---
-
-    [[nodiscard]] double get_E_DOSS() const { return active_space_->compute_energy_DOSS(E_sa_); }
-    [[nodiscard]] double get_E_DSPS() const { return active_space_->compute_energy_DSPS(E_sa_); }
-    [[nodiscard]] double get_E_OSS3() const { return active_space_->compute_energy_OSS3(E_sa_); }
-    [[nodiscard]] double get_E_OSS4() const { return active_space_->compute_energy_OSS4(E_sa_); }
-    [[nodiscard]] double get_E_DES1() const { return active_space_->compute_energy_DES1(E_sa_); }
-    [[nodiscard]] double get_E_DES2() const { return active_space_->compute_energy_DES2(E_sa_); }
 };
 
 }  // namespace scf

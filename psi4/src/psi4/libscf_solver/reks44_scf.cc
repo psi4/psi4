@@ -523,6 +523,10 @@ double REKS44Space::compute_energy_OSS4(const std::vector<double>& E_micro) cons
 double REKS44Space::compute_energy_DES1(const std::vector<double>& E_micro) const { return compute_energy_for_config(7, E_micro); }
 double REKS44Space::compute_energy_DES2(const std::vector<double>& E_micro) const { return compute_energy_for_config(8, E_micro); }
 
+double REKS44Space::config_energy(int K, const std::vector<double>& E_micro) const {
+    return compute_energy_for_config(K, E_micro);
+}
+
 double REKS44Space::compute_gradient_OSS3(const std::vector<double>& E_micro) const {
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS3_oss_fon(dC, d2C);

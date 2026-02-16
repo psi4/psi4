@@ -624,92 +624,21 @@ public:
         int n_si_states = 2) const = 0;
 
     // ========================================================================
-    // 3SA-REKS Configuration-Specific Methods (REKS(4,4) only)
+    // Configuration Energy by Index (replaces named compute_energy_CONFIG virtuals)
     // ========================================================================
 
-    /// Compute energy for PPS configuration only (default: returns 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_energy_PPS(const std::vector<double>& E_micro) const { return 0.0; }
+    /// Total number of configurations (SA + SI-only).
+    /// SA configs: indices 0..n_sa_configs()-1 (PPS, OSS1, OSS2 for REKS(4,4))
+    /// SI-only configs: indices n_sa_configs()..n_configs()-1 (OSS3, OSS4, DOSS, etc.)
+    [[nodiscard]] virtual int n_configs() const { return n_sa_configs(); }
 
-    /// Compute energy for OSS1 configuration only (default: returns 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_energy_OSS1(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute energy for OSS2 configuration only (default: returns 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_energy_OSS2(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute gradient for PPS configuration (default: returns empty for REKS(2,2))
-    [[nodiscard]] virtual std::vector<double> compute_gradient_PPS(const std::vector<double>& E_micro) const {
-        return {};
+    /// Energy of configuration K (SA or SI-only) from microstate energies.
+    /// Base: delegates to compute_energy_for_config(K) for SA configs, returns 0 for SI-only.
+    [[nodiscard]] virtual double config_energy(int K,
+        const std::vector<double>& E_micro) const {
+        if (K < n_sa_configs()) return compute_energy_for_config(K, E_micro);
+        return 0.0;
     }
-
-    /// Compute gradient of OSS1 energy w.r.t. n'_a (default: returns 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_gradient_OSS1(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute gradient of OSS2 energy w.r.t. n'_b (default: returns 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_gradient_OSS2(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute hessian for PPS configuration (default: returns empty for REKS(2,2))
-    [[nodiscard]] virtual std::vector<double> compute_hessian_PPS(const std::vector<double>& E_micro) const {
-        return {};
-    }
-
-    /// Compute hessian of OSS1 energy (default: returns 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_hessian_OSS1(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute hessian of OSS2 energy (default: returns 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_hessian_OSS2(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Get/Set OSS1 FON for (a,d) pair (default: no-op for REKS(2,2))
-    virtual double get_oss1_fon_a() const { return 1.0; }
-    virtual void set_oss1_fon_a(double fon) {}
-
-    /// Get/Set OSS2 FON for (b,c) pair (default: no-op for REKS(2,2))
-    virtual double get_oss2_fon_b() const { return 1.0; }
-    virtual void set_oss2_fon_b(double fon) {}
-
-    // ========================================================================
-    // OSS3/OSS4 FON Management (INTER-PAIR pairing: (a,c) and (b,d))
-    // ========================================================================
-    //
-    // OSS3: (a,c) is OSS pair (fixed n_a=n_c=1), (b,d) is GVB pair (m_b+m_d=2)
-    // OSS4: (b,d) is OSS pair (fixed n_b=n_d=1), (a,c) is GVB pair (m_a+m_c=2)
-
-    /// Get/Set OSS3 FON for (b,d) pair: m_b (default: 1.0)
-    virtual double get_oss3_fon_b() const { return 1.0; }
-    virtual void set_oss3_fon_b(double fon) {}
-
-    /// Get/Set OSS4 FON for (a,c) pair: m_a (default: 1.0)
-    virtual double get_oss4_fon_a() const { return 1.0; }
-    virtual void set_oss4_fon_a(double fon) {}
-
-    /// Compute OSS3 configuration energy (default: returns 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_energy_OSS3(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute OSS4 configuration energy (default: returns 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_energy_OSS4(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute gradient of OSS3 energy w.r.t. m_b (default: 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_gradient_OSS3(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute gradient of OSS4 energy w.r.t. m_a (default: 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_gradient_OSS4(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute hessian of OSS3 energy w.r.t. m_b (default: 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_hessian_OSS3(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute hessian of OSS4 energy w.r.t. m_a (default: 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_hessian_OSS4(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute DOSS configuration energy (default: 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_energy_DOSS(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute DSPS configuration energy (default: 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_energy_DSPS(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute DES1 configuration energy (default: 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_energy_DES1(const std::vector<double>& E_micro) const { return 0.0; }
-
-    /// Compute DES2 configuration energy (default: 0 for REKS(2,2))
-    [[nodiscard]] virtual double compute_energy_DES2(const std::vector<double>& E_micro) const { return 0.0; }
 
     // ========================================================================
     // Orbital Swap Management (used by FON solver)
@@ -723,30 +652,6 @@ public:
     [[nodiscard]] virtual std::vector<bool> get_orbital_swaps() const {
         return std::vector<bool>(n_pairs(), false);
     }
-
-    /**
-     * @brief Optimize OSS3 FON (m_b) to minimize E_OSS3 at fixed orbitals
-     *
-     * Uses Newton-Raphson optimization with gradient and hessian.
-     * This should be called POST-SCF, after 3SA-REKS converges.
-     * FON constraint: m_b + m_d = 2
-     *
-     * @param E_micro Microstate energies from converged 3SA-REKS
-     * @return Optimized m_b value (1.0 <= m_b <= 2.0)
-     */
-    virtual double optimize_oss3_fon(const std::vector<double>& E_micro) { return 1.0; }
-
-    /**
-     * @brief Optimize OSS4 FON (m_a) to minimize E_OSS4 at fixed orbitals
-     *
-     * Uses Newton-Raphson optimization with gradient and hessian.
-     * This should be called POST-SCF, after 3SA-REKS converges.
-     * FON constraint: m_a + m_c = 2
-     *
-     * @param E_micro Microstate energies from converged 3SA-REKS
-     * @return Optimized m_a value (1.0 <= m_a <= 2.0)
-     */
-    virtual double optimize_oss4_fon(const std::vector<double>& E_micro) { return 1.0; }
 
     /**
      * @brief Compute 9SI-3SA Hamiltonian for REKS(4,4) (Filatov 2017, Appendix B)
@@ -938,10 +843,10 @@ public:
         double Wrs,
         int n_si_states = 2) const override;
 
-    // Diagonal configuration energies (used by REKS getters)
-    [[nodiscard]] double compute_energy_PPS(const std::vector<double>& E_micro) const override;
-    [[nodiscard]] double compute_energy_OSS1(const std::vector<double>& E_micro) const override;
-    [[nodiscard]] double compute_energy_OSS2(const std::vector<double>& E_micro) const override;
+    // Diagonal configuration energies (used internally for SI Hamiltonian)
+    [[nodiscard]] double compute_energy_PPS(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_OSS1(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_OSS2(const std::vector<double>& E_micro) const;
 
     void print_si_results(
         const std::vector<double>& E_micro,
@@ -1010,6 +915,9 @@ public:
     const Microstate& microstate(int L) const override { return microstates_[L]; }
 
     [[nodiscard]] int n_sa_configs() const override { return 3; }  // PPS, OSS1, OSS2
+    [[nodiscard]] int n_configs() const override { return 9; }    // PPS, OSS1-4, DOSS, DSPS, DES1, DES2
+    [[nodiscard]] double config_energy(int K,
+        const std::vector<double>& E_micro) const override;
     [[nodiscard]] double sa_config_weight(int K) const override {
         return (K == 0) ? w_pps_ : (1.0 - w_pps_) / 2.0;
     }
@@ -1018,36 +926,17 @@ public:
         std::vector<double>& dC, std::vector<double>& d2C) const override;
 
     // ========================================================================
-    // OSS1/OSS2 FON Management (separate FONs for each configuration)
+    // Per-config FON Management (internal to generated code)
     // ========================================================================
 
-    /// Get OSS1 FON for (a,d) pair (n'_a)
-    double get_oss1_fon_a() const override { return oss1_fon_a_; }
-
-    /// Set OSS1 FON for (a,d) pair (n'_a)
-    void set_oss1_fon_a(double fon) override { oss1_fon_a_ = fon; oss1_fon_d_ = 2.0 - fon; }
-
-    /// Get OSS2 FON for (b,c) pair (n'_b)
-    double get_oss2_fon_b() const override { return oss2_fon_b_; }
-
-    /// Set OSS2 FON for (b,c) pair (n'_b)
-    void set_oss2_fon_b(double fon) override { oss2_fon_b_ = fon; oss2_fon_c_ = 2.0 - fon; }
-
-    // ========================================================================
-    // OSS3/OSS4 FON Management (INTER-PAIR pairing: (a,c) and (b,d))
-    // ========================================================================
-
-    /// Get OSS3 FON for (b,d) pair (m_b)
-    double get_oss3_fon_b() const override { return oss3_fon_b_; }
-
-    /// Set OSS3 FON for (b,d) pair (m_b)
-    void set_oss3_fon_b(double fon) override { oss3_fon_b_ = fon; oss3_fon_d_ = 2.0 - fon; }
-
-    /// Get OSS4 FON for (a,c) pair (m_a)
-    double get_oss4_fon_a() const override { return oss4_fon_a_; }
-
-    /// Set OSS4 FON for (a,c) pair (m_a)
-    void set_oss4_fon_a(double fon) override { oss4_fon_a_ = fon; oss4_fon_c_ = 2.0 - fon; }
+    double get_oss1_fon_a() const { return oss1_fon_a_; }
+    void set_oss1_fon_a(double fon) { oss1_fon_a_ = fon; oss1_fon_d_ = 2.0 - fon; }
+    double get_oss2_fon_b() const { return oss2_fon_b_; }
+    void set_oss2_fon_b(double fon) { oss2_fon_b_ = fon; oss2_fon_c_ = 2.0 - fon; }
+    double get_oss3_fon_b() const { return oss3_fon_b_; }
+    void set_oss3_fon_b(double fon) { oss3_fon_b_ = fon; oss3_fon_d_ = 2.0 - fon; }
+    double get_oss4_fon_a() const { return oss4_fon_a_; }
+    void set_oss4_fon_a(double fon) { oss4_fon_a_ = fon; oss4_fon_c_ = 2.0 - fon; }
 
     int alpha_occ(int L, int orbital) const override {
         return microstates_[L].alpha[orbital];
@@ -1164,100 +1053,23 @@ public:
         const std::vector<int>& active_mo_indices) const;
 
     // ========================================================================
-    // Additional Configuration Energy Accessors (public for Python bindings)
+    // Configuration-specific methods (internal, no longer in base class)
     // ========================================================================
 
-    /**
-     * @brief Compute DOSS configuration energy
-     * E_DOSS = sum_L FACT_L * C_DOSS_L * E_sa_L
-     * No FON optimization (all fixed at 1)
-     */
-    [[nodiscard]] double compute_energy_DOSS(const std::vector<double>& E_micro) const override;
+    [[nodiscard]] double compute_energy_DOSS(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_DSPS(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_OSS3(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_OSS4(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_DES1(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_DES2(const std::vector<double>& E_micro) const;
 
-    /**
-     * @brief Compute DSPS configuration energy
-     * E_DSPS = sum_L FACT_L * C_DSPS_L * E_sa_L
-     * No FON optimization (all fixed at 1)
-     */
-    [[nodiscard]] double compute_energy_DSPS(const std::vector<double>& E_micro) const override;
+    [[nodiscard]] double compute_gradient_OSS3(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_gradient_OSS4(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_hessian_OSS3(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_hessian_OSS4(const std::vector<double>& E_micro) const;
 
-    /**
-     * @brief Compute OSS3 configuration energy (INTER-PAIR pairing)
-     * E_OSS3 = sum_L FACT_L * C_OSS3_L * E_sa_L
-     * (a,c) OSS pair (fixed), (b,d) GVB pair (optimized)
-     */
-    [[nodiscard]] double compute_energy_OSS3(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute OSS4 configuration energy (INTER-PAIR pairing)
-     * E_OSS4 = sum_L FACT_L * C_OSS4_L * E_sa_L
-     * (b,d) OSS pair (fixed), (a,c) GVB pair (optimized)
-     */
-    [[nodiscard]] double compute_energy_OSS4(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute gradient of OSS3 energy w.r.t. m_b
-     * @return scalar dE_OSS3/dm_b
-     */
-    [[nodiscard]] double compute_gradient_OSS3(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute gradient of OSS4 energy w.r.t. m_a
-     * @return scalar dE_OSS4/dm_a
-     */
-    [[nodiscard]] double compute_gradient_OSS4(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute hessian of OSS3 energy w.r.t. m_b
-     * @return scalar d^2E_OSS3/d(m_b)^2
-     */
-    [[nodiscard]] double compute_hessian_OSS3(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute hessian of OSS4 energy w.r.t. m_a
-     * @return scalar d^2E_OSS4/d(m_a)^2
-     */
-    [[nodiscard]] double compute_hessian_OSS4(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Optimize OSS3 FON (m_b) to minimize E_OSS3 at fixed orbitals
-     *
-     * Uses Newton-Raphson optimization with gradient and hessian.
-     * Called POST-SCF after 3SA-REKS converges.
-     * Applies FON constraint: 1.0 <= m_b <= 2.0 (with m_d = 2 - m_b)
-     *
-     * @param E_micro Microstate energies from converged 3SA-REKS
-     * @return Optimized m_b value
-     */
-    double optimize_oss3_fon(const std::vector<double>& E_micro) override;
-
-    /**
-     * @brief Optimize OSS4 FON (m_a) to minimize E_OSS4 at fixed orbitals
-     *
-     * Uses Newton-Raphson optimization with gradient and hessian.
-     * Called POST-SCF after 3SA-REKS converges.
-     * Applies FON constraint: 1.0 <= m_a <= 2.0 (with m_c = 2 - m_a)
-     *
-     * @param E_micro Microstate energies from converged 3SA-REKS
-     * @return Optimized m_a value
-     */
-    double optimize_oss4_fon(const std::vector<double>& E_micro) override;
-
-    /**
-     * @brief Compute DES1 (Doubly Excited Singlet type 1) configuration energy
-     * E_DES1 = sum_L FACT_L * C_DES1_L * E_sa_L
-     * Standard (a,d)/(b,c) pairing, doubly excited: n_a=n_b=0, n_c=n_d=2
-     * From Filatov 2017 Appendix A, Eq. A7
-     */
-    [[nodiscard]] double compute_energy_DES1(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute DES2 (Doubly Excited Singlet type 2) configuration energy
-     * E_DES2 = sum_L FACT_L * C_DES2_L * E_sa_L
-     * Inter-pair (a,c)/(b,d) pairing, doubly excited: n_a=n_d=0, n_b=n_c=2
-     * From Filatov 2017 Appendix A, Eq. A8
-     */
-    [[nodiscard]] double compute_energy_DES2(const std::vector<double>& E_micro) const override;
+    double optimize_oss3_fon(const std::vector<double>& E_micro);
+    double optimize_oss4_fon(const std::vector<double>& E_micro);
 
     // ========================================================================
     // Public accessors for 9SI Lagrangian computation
@@ -1467,63 +1279,18 @@ private:
         int pair_idx) const;
 
     // ========================================================================
-    // Separate Configuration Energy and Gradient Functions (override base class)
-    // For 3SA-REKS, each configuration optimizes its own FONs independently
+    // Per-config energy/gradient/hessian (internal, no longer in base class)
     // ========================================================================
 
-    /**
-     * @brief Compute PPS configuration energy
-     * E_PPS = sum_L FACT_L * C_PPS_L * E_sa_L
-     */
-    [[nodiscard]] double compute_energy_PPS(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute OSS1 configuration energy
-     * E_OSS1 = sum_L FACT_L * C_OSS1_L * E_sa_L
-     */
-    [[nodiscard]] double compute_energy_OSS1(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute OSS2 configuration energy
-     * E_OSS2 = sum_L FACT_L * C_OSS2_L * E_sa_L
-     */
-    [[nodiscard]] double compute_energy_OSS2(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute gradient of PPS energy w.r.t. (n_a, n_b)
-     * @return 2-element vector [dE_PPS/dn_a, dE_PPS/dn_b]
-     */
-    [[nodiscard]] std::vector<double> compute_gradient_PPS(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute gradient of OSS1 energy w.r.t. n'_a
-     * @return scalar dE_OSS1/dn'_a
-     */
-    [[nodiscard]] double compute_gradient_OSS1(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute gradient of OSS2 energy w.r.t. n'_b
-     * @return scalar dE_OSS2/dn'_b
-     */
-    [[nodiscard]] double compute_gradient_OSS2(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute hessian of PPS energy w.r.t. (n_a, n_b)
-     * @return 4-element vector [H_aa, H_ab, H_ba, H_bb]
-     */
-    [[nodiscard]] std::vector<double> compute_hessian_PPS(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute hessian of OSS1 energy w.r.t. n'_a
-     * @return scalar d^2E_OSS1/d(n'_a)^2
-     */
-    [[nodiscard]] double compute_hessian_OSS1(const std::vector<double>& E_micro) const override;
-
-    /**
-     * @brief Compute hessian of OSS2 energy w.r.t. n'_b
-     * @return scalar d^2E_OSS2/d(n'_b)^2
-     */
-    [[nodiscard]] double compute_hessian_OSS2(const std::vector<double>& E_micro) const override;
+    [[nodiscard]] double compute_energy_PPS(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_OSS1(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_energy_OSS2(const std::vector<double>& E_micro) const;
+    [[nodiscard]] std::vector<double> compute_gradient_PPS(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_gradient_OSS1(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_gradient_OSS2(const std::vector<double>& E_micro) const;
+    [[nodiscard]] std::vector<double> compute_hessian_PPS(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_hessian_OSS1(const std::vector<double>& E_micro) const;
+    [[nodiscard]] double compute_hessian_OSS2(const std::vector<double>& E_micro) const;
 
     /**
      * @brief Compute OSS1 weight derivatives w.r.t. n'_a
