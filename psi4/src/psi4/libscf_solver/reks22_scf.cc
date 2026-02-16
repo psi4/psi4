@@ -62,7 +62,7 @@ REKS22Space::REKS22Space(double w_pps, double w_oss) : w_pps_(w_pps), w_oss_(w_o
     // At n_r=1.0: C_0=0.25, C_1=0.25, C_2=0.5, C_3=0.0
     // All weights are non-negative, ensuring stable DIIS convergence.
     // The FON optimizer will find the correct minimum during Phase 2.
-    pair_ = GVBPair(0, 1, 1.0);
+    pairs_ = {GVBPair(0, 1, 1.0)};
 
     // Initialize microstate occupation patterns
     init_microstates();
@@ -96,8 +96,8 @@ void REKS22Space::init_microstates() {
 void REKS22Space::compute_config_weights(int K, std::vector<double>& C_L) const {
     C_L.assign(4, 0.0);
 
-    double n_r = pair_.fon_p;
-    double n_s = pair_.fon_q;
+    double n_r = pairs_[0].fon_p;
+    double n_s = pairs_[0].fon_q;
 
     if (K == 0) {
         // PPS weights
@@ -129,8 +129,8 @@ void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
     if (K == 1) return;  // OSS weights are constant w.r.t. n_r
 
     // PPS weight derivatives w.r.t. n_r
-    double n_r = pair_.fon_p;
-    double n_s = pair_.fon_q;
+    double n_r = pairs_[0].fon_p;
+    double n_s = pairs_[0].fon_q;
     double x = n_r * n_s;
     double df_dx = df_interp(x);
     double d2f_dx2 = d2f_interp(x);
@@ -199,8 +199,8 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
     SIResult result;
     result.n_states = n_si_states;
 
-    double n_r = pair_.fon_p;
-    double n_s = pair_.fon_q;
+    double n_r = pairs_[0].fon_p;
+    double n_s = pairs_[0].fon_q;
 
     // Diagonal energies computed with pure PPS weights (w_PPS=1, w_OSS=0)
     // C_L^{PPS} = {n_r/2, n_s/2, -f/2, f/2}
@@ -330,7 +330,7 @@ void REKS22Space::configure_fon_solver(const FONSolverConfig& config) {
 //   - Ensures Fock matrix continuity for DIIS
 
 void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverContext& ctx) {
-    double n_r_current = pair_.fon_p;
+    double n_r_current = pairs_[0].fon_p;
 
     // =========================================================================
     // Phase 1: Freeze FON for initial iterations
@@ -379,7 +379,7 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverC
             }
         }
 
-        pair_.set_fon(n_r_symmetric);
+        pairs_[0].set_fon(n_r_symmetric);
         prev_n_r_ = n_r_symmetric;
 
         if (ctx.debug_level >= 1) {
@@ -472,11 +472,11 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverC
     }
 
     // Update FON
-    pair_.set_fon(best_n_r);
+    pairs_[0].set_fon(best_n_r);
     prev_n_r_ = best_n_r;
 
     if (ctx.debug_level >= 1) {
-        outfile->Printf("  Final: n_r = %12.8f, n_s = %12.8f, E_SA = %20.12f\n", pair_.fon_p, pair_.fon_q, best_E_SA);
+        outfile->Printf("  Final: n_r = %12.8f, n_s = %12.8f, E_SA = %20.12f\n", pairs_[0].fon_p, pairs_[0].fon_q, best_E_SA);
     }
 }
 

@@ -68,8 +68,7 @@ REKS44Space::REKS44Space(double w_pps) : w_pps_(w_pps) {
     // Initialize two GVB pairs
     // Pair 0: (a, d) -> orbitals 0 and 3
     // Pair 1: (b, c) -> orbitals 1 and 2
-    pairs_[0] = GVBPair(0, 3, 1.0);  // n_a = n_d = 1.0
-    pairs_[1] = GVBPair(1, 2, 1.0);  // n_b = n_c = 1.0
+    pairs_ = {GVBPair(0, 3, 1.0), GVBPair(1, 2, 1.0)};  // n_a=n_d=n_b=n_c=1.0
 
     init_microstates();
 
@@ -2245,8 +2244,8 @@ void REKS44Space::rex_solver_44(
         double E_PPS = compute_energy_PPS(E_micro);
         double E_OSS1 = compute_energy_OSS1(E_micro);
         double E_OSS2 = compute_energy_OSS2(E_micro);
-        double w_pps_val = w_PPS();
-        double w_oss_val = w_OSS();
+        double w_pps_val = w_pps_;
+        double w_oss_val = (1.0 - w_pps_) / 2.0;
         double E_SA = w_pps_val * E_PPS + w_oss_val * E_OSS1 + w_oss_val * E_OSS2;
 
         outfile->Printf("\n  === 3SA-REKS(4,4) Final Results ===\n");

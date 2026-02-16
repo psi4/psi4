@@ -396,7 +396,7 @@ void REKS::reks_common_init() {
             outfile->Printf("  pair %d: (%.6f, %.6f)", p, pair.fon_p, pair.fon_q);
         }
         outfile->Printf("\n");
-        outfile->Printf("  SA weight w_PPS = %.4f\n", active_space_->w_PPS());
+        outfile->Printf("  SA weight w_PPS = %.4f\n", active_space_->sa_config_weight(0));
         outfile->Printf("  Filatov delta parameter: %.4f\n", reks::DELTA);
         outfile->Printf("  ------------------------------------------------------------\n");
         outfile->Printf("  f(0.5) = %.8f  (should be 1.0)\n", reks::f_interp(0.5));
@@ -560,8 +560,11 @@ void REKS::compute_weighting_factors() {
 
         outfile->Printf("\n  === REKS Weighting Factors C_L ===\n");
         outfile->Printf("  n_r = %.6f, n_s = %.6f, f(n_r*n_s) = %.6f\n", n_r, n_s, f);
-        outfile->Printf("  w_PPS = %.4f, w_OSS = %.4f\n",
-                        active_space_->w_PPS(), active_space_->w_OSS());
+        outfile->Printf("  SA config weights:");
+        for (int K = 0; K < active_space_->n_sa_configs(); ++K) {
+            outfile->Printf(" w[%d]=%.4f", K, active_space_->sa_config_weight(K));
+        }
+        outfile->Printf("\n");
 
         int n_micro = n_microstates();
         double sum = 0.0;

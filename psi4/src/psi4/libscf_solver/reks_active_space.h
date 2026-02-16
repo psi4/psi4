@@ -127,10 +127,10 @@ public:
     // ========================================================================
 
     /// Get GVB pair by index (0-based)
-    virtual const GVBPair& pair(int i) const = 0;
+    const GVBPair& pair(int i) const { return pairs_[i]; }
 
     /// Set FON for pair i (fon_p; fon_q is automatically 2-fon_p)
-    virtual void set_pair_fon(int i, double fon_p) = 0;
+    void set_pair_fon(int i, double fon_p) { pairs_[i].set_fon(fon_p); }
 
     // ========================================================================
     // Microstate Access
@@ -213,19 +213,6 @@ public:
         compute_config_weights(K, C_K);
         return compute_config_energy(C_K, E_micro, get_symmetry_factors());
     }
-
-    // ========================================================================
-    // State Averaging Parameters
-    // ========================================================================
-
-    /// Weight for PPS (Perfectly Paired Singlet) state
-    virtual double w_PPS() const = 0;
-
-    /// Weight for OSS (Open-Shell Singlet) state
-    virtual double w_OSS() const = 0;
-
-    /// Set state-averaging weights
-    virtual void set_sa_weights(double w_pps, double w_oss) = 0;
 
     // ========================================================================
     // Microstate Occupation Access (for density matrix construction)
@@ -522,24 +509,27 @@ public:
      * @param orbital_idx Active orbital index (0-based within active space)
      * @return Effective occupation for Fock coupling
      *
-     * f_i = (n_i/2)*w_PPS + 0.5*w_OSS for SA-REKS
+     * Exact effective FON from the SA ensemble density matrix:
+     *   f_i = (1/2) * sum_K w_K * sum_L C_L^(K) * FACT_L * (alpha_occ(L,i) + beta_occ(L,i))
      *
-     * For REKS(2,2): orbital_idx=0 -> f_r, orbital_idx=1 -> f_s
-     */
-    /**
-     * @brief Effective FON for Fock matrix coupling
-     * @param orbital_idx Active orbital index (0-based)
-     * @return f_i = (n_i/2)*w_PPS + 0.5*w_OSS
+     * FACT_L = symmetry factor: 1 for closed-shell, 2 for open-shell microstates.
      *
-     * Looks up the FON from the GVB pair containing this orbital.
+     * For REKS(2,2): gives identical results to the old approximate formula.
+     * For REKS(4,4)+: the old formula was wrong (averaged OSS weights, ~36% error).
      */
     [[nodiscard]] double get_effective_fon(int orbital_idx) const {
-        double n_i = 0.0;
-        for (int p = 0; p < n_pairs(); ++p) {
-            if (pair(p).p == orbital_idx) { n_i = pair(p).fon_p; break; }
-            if (pair(p).q == orbital_idx) { n_i = pair(p).fon_q; break; }
+        double f_eff = 0.0;
+        for (int K = 0; K < n_sa_configs(); ++K) {
+            std::vector<double> C_L;
+            compute_config_weights(K, C_L);
+            double occ_sum = 0.0;
+            for (int L = 0; L < n_sa_microstates(); ++L) {
+                double fact_L = get_symmetry_factor(L);
+                occ_sum += C_L[L] * fact_L * (alpha_occ(L, orbital_idx) + beta_occ(L, orbital_idx));
+            }
+            f_eff += sa_config_weight(K) * occ_sum;
         }
-        return (n_i / 2.0) * w_PPS() + 0.5 * w_OSS();
+        return f_eff / 2.0;
     }
 
     // ========================================================================
@@ -820,6 +810,9 @@ public:
     static std::unique_ptr<REKSActiveSpace> create_4_4(double w_pps = 1.0/3.0);
 
 protected:
+    /// GVB pairs for active orbitals (initialized by derived class constructors)
+    std::vector<GVBPair> pairs_;
+
     /// Accumulated Lagrange multipliers (set by fock_sa_to_macro, read by SI code).
     /// Indexed by get_lagrangian_pairs(): [0]=W_ad/W_rs, [1]=W_bc, [2]=W_ac, [3]=W_bd
     std::vector<double> lagrangians_;
@@ -865,9 +858,6 @@ public:
     int n_pairs() const override { return 1; }
     int n_microstates() const override { return 4; }
 
-    const GVBPair& pair(int i) const override { return pair_; }
-    void set_pair_fon(int i, double fon_p) override { pair_.set_fon(fon_p); }
-
     const Microstate& microstate(int L) const override { return microstates_[L]; }
 
     [[nodiscard]] int n_sa_configs() const override { return 2; }  // PPS, OSS
@@ -877,13 +867,6 @@ public:
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
-
-    double w_PPS() const override { return w_pps_; }
-    double w_OSS() const override { return w_oss_; }
-    void set_sa_weights(double w_pps, double w_oss) override {
-        w_pps_ = w_pps;
-        w_oss_ = w_oss;
-    }
 
     int alpha_occ(int L, int orbital) const override {
         return microstates_[L].alpha[orbital];
@@ -915,12 +898,12 @@ public:
     [[nodiscard]] int n_fon_variables() const override { return 1; }
 
     [[nodiscard]] std::vector<double> get_fon_vector() const override {
-        return {pair_.fon_p};
+        return {pairs_[0].fon_p};
     }
 
     void set_fon_vector(const std::vector<double>& fons) override {
         if (!fons.empty()) {
-            pair_.set_fon(fons[0]);
+            pairs_[0].set_fon(fons[0]);
         }
     }
 
@@ -968,20 +951,19 @@ public:
     // REKS(2,2) Specific Accessors
     // ========================================================================
 
-    /// Get FON for orbital r (same as pair_.fon_p)
-    double n_r() const { return pair_.fon_p; }
+    /// Get FON for orbital r (same as pairs_[0].fon_p)
+    double n_r() const { return pairs_[0].fon_p; }
 
-    /// Get FON for orbital s (same as pair_.fon_q)
-    double n_s() const { return pair_.fon_q; }
+    /// Get FON for orbital s (same as pairs_[0].fon_q)
+    double n_s() const { return pairs_[0].fon_q; }
 
     /// Set FON for orbital r (n_s is automatically 2 - n_r)
-    void set_n_r(double n) { pair_.set_fon(n); }
+    void set_n_r(double n) { pairs_[0].set_fon(n); }
 
     /// Get f_interp(n_r * n_s)
-    double f_value() const { return f_interp(pair_.fon_p * pair_.fon_q); }
+    double f_value() const { return f_interp(pairs_[0].fon_p * pairs_[0].fon_q); }
 
 private:
-    GVBPair pair_{0, 1, 1.0};           ///< Single GVB pair (r=0, s=1)
     double w_pps_;                       ///< SA weight for PPS
     double w_oss_;                       ///< SA weight for OSS
     std::array<Microstate, 4> microstates_;  ///< 4 unique microstates
@@ -1025,9 +1007,6 @@ public:
     int n_microstates() const override;
     int n_sa_microstates() const override { return 10; }
 
-    const GVBPair& pair(int i) const override { return pairs_[i]; }
-    void set_pair_fon(int i, double fon_p) override { pairs_[i].set_fon(fon_p); }
-
     const Microstate& microstate(int L) const override { return microstates_[L]; }
 
     [[nodiscard]] int n_sa_configs() const override { return 3; }  // PPS, OSS1, OSS2
@@ -1037,10 +1016,6 @@ public:
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
-
-    double w_PPS() const override { return w_pps_; }
-    double w_OSS() const override { return (1.0 - w_pps_) / 2.0; }
-    void set_sa_weights(double w_pps, double w_oss) override { w_pps_ = w_pps; }
 
     // ========================================================================
     // OSS1/OSS2 FON Management (separate FONs for each configuration)
@@ -1301,7 +1276,6 @@ public:
     void get_weights_OSS4(std::vector<double>& C_L) const { compute_weights_OSS4(C_L); }
 
 private:
-    std::array<GVBPair, 2> pairs_;       ///< Two GVB pairs: (a,d) and (b,c)
     double w_pps_;
     std::vector<Microstate> microstates_;
 
