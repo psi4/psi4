@@ -293,48 +293,24 @@ void REKS::reks_common_init() {
     }
 
     // Get FON optimizer options
-    reks_line_search_ = options_.get_bool("REKS_LINE_SEARCH");
-    reks_shake_threshold_ = options_.get_double("REKS_SHAKE_THRESHOLD");
     reks_coupling_threshold_ = options_.get_double("REKS_COUPLING_THRESHOLD");
     double fon_max_delta = options_.get_double("REKS_FON_MAX_DELTA");
     reks_initial_na_ = options_.get_double("REKS_INITIAL_NA");
     reks_initial_nb_ = options_.get_double("REKS_INITIAL_NB");
-    use_trust_region_44_ = options_.get_bool("REKS_USE_TRUST_REGION");
-
-    // Multi-Start FON Optimization options
-    reks_multi_start_ = options_.get_bool("REKS_MULTI_START");
     reks_branch_criterion_ = options_.get_str("REKS_BRANCH_CRITERION");
     reks_energy_tolerance_ = options_.get_double("REKS_ENERGY_TOLERANCE");
     reks_report_all_solutions_ = options_.get_bool("REKS_REPORT_ALL_SOLUTIONS");
-
-    // FON Solver Level (simplified interface)
-    fon_solver_level_ = options_.get_int("FON_SOLVER");
-    if (fon_solver_level_ < 0) fon_solver_level_ = 0;
-    if (fon_solver_level_ > 4) fon_solver_level_ = 4;
-
-    // Adaptive solver options
     reks_enforce_symmetry_ = options_.get_bool("REKS_ENFORCE_SYMMETRY");
 
-    // Set trust region and multi-start flags based on FON_SOLVER level
-    // Level 1: NR only  -> no trust region, no multi-start
-    // Level 2: TR only  -> trust region, no multi-start, localization_freeze=10
-    // Level 3: TR + MS  -> trust region + multi-start, localization_freeze=10
-    // Level 4: Adaptive -> trust region + continuation, no multi-start (uses probing)
-    if (fon_solver_level_ >= 2) {
-        use_trust_region_44_ = true;
-        // Auto-enable localization freeze for FON_SOLVER>=2 if not explicitly set
-        // This prevents SCF oscillations from repeated localization
-        if (localization_freeze_iter_ == 0) {
-            localization_freeze_iter_ = 10;
-        }
-    }
-    if (fon_solver_level_ >= 3) {
-        reks_multi_start_ = true;
-    }
-    if (fon_solver_level_ >= 4) {
-        // Adaptive solver: uses multi-start + coupling-based direction
-        // Each point finds the global minimum independently
-        reks_multi_start_ = true;
+    // FON Solver Level: 1=Multi-start TR (robust, default), 2=Single-start TR (fast)
+    fon_solver_level_ = options_.get_int("FON_SOLVER");
+    if (fon_solver_level_ < 1) fon_solver_level_ = 1;
+    if (fon_solver_level_ > 2) fon_solver_level_ = 2;
+
+    // Auto-enable localization freeze for FON_SOLVER=2 if not explicitly set.
+    // FON_SOLVER=1 handles oscillation internally via multi-start.
+    if (fon_solver_level_ >= 2 && localization_freeze_iter_ == 0) {
+        localization_freeze_iter_ = 10;
     }
 
     // Get REKS active space type from options (default: 2,2)
@@ -367,9 +343,6 @@ void REKS::reks_common_init() {
     {
         reks::FONSolverConfig fon_config;
         fon_config.solver_level = fon_solver_level_;
-        fon_config.multi_start = reks_multi_start_;
-        fon_config.line_search = reks_line_search_;
-        fon_config.shake_threshold = reks_shake_threshold_;
         fon_config.coupling_threshold = reks_coupling_threshold_;
         fon_config.initial_na = reks_initial_na_;
         fon_config.initial_nb = reks_initial_nb_;

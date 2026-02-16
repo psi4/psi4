@@ -195,14 +195,6 @@ class REKS : public RHF {
     // FON Optimization Config (read from options, passed to active_space_)
     // ========================================================================
 
-    /// Enable line search with golden ratio for REKS(4,4) FON optimization.
-    /// Prevents oscillations when Newton-Raphson step increases energy.
-    bool reks_line_search_ = true;
-
-    /// Threshold for "shake it up" - if FON is within this of 1.0, reset to 0.5.
-    /// Prevents FON locking at the degenerate point n=1.0. Set to 0.0 to disable.
-    double reks_shake_threshold_ = 1e-6;
-
     /// Coupling threshold for REKS(4,4). If coupling element is below this,
     /// fix corresponding FON at boundary (2.0). Set to 0.0 to disable (default).
     double reks_coupling_threshold_ = 0.0;
@@ -270,9 +262,7 @@ class REKS : public RHF {
     // FON Solver Configuration (read from options, passed to active_space_)
     // ========================================================================
 
-    int fon_solver_level_ = 2;           ///< 0=Orig, 1=NR, 2=TR, 3=TR+MS, 4=Adaptive
-    bool use_trust_region_44_ = false;   ///< Derived: solver_level >= 2
-    bool reks_multi_start_ = false;      ///< Multi-start optimization
+    int fon_solver_level_ = 1;           ///< 1=Multi-start TR (robust), 2=Single-start TR (fast)
     bool reks_enforce_symmetry_ = false; ///< Enforce n_a = n_b
     std::string reks_branch_criterion_ = "AUTO";
     double reks_energy_tolerance_ = 0.01;

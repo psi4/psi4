@@ -1,7 +1,7 @@
-#! REKS(4,4)/cc-pVDZ linear H4 chain with FON_SOLVER=3
-#! Tests adaptive multi-start Trust-Region FON solver
-#! Same geometry as reks44-h4 (R=2.0 Ang), different solver variant
-#! Reference values from FON_SOLVER=3 run (matches FON_SOLVER=2 to 6 digits)
+#! REKS(4,4)/cc-pVDZ linear H4 chain with FON_SOLVER=1
+#! Tests multi-start Trust-Region with embedded OSS FON solver
+#! Same geometry as reks44-h4 (R=2.0 Ang), FON_SOLVER=1 (multi-start TR with embedded OSS1/OSS2 optimization)
+#! Reference values from FON_SOLVER=1 run (matches FON_SOLVER=2 to 6 digits)
 
 molecule h4 {
 0 1
@@ -17,7 +17,7 @@ set {
     basis               cc-pvdz
     scf_type            pk
     reks_pairs          2
-    fon_solver          3
+    fon_solver          1
     e_convergence       10
     d_convergence       8
     damping_percentage  20
@@ -26,7 +26,7 @@ set {
 
 E_sa, wfn = energy('scf', return_wfn=True)
 
-# Reference values from FON_SOLVER=3
+# Reference values from FON_SOLVER=1
 E_sa_ref = -1.6991864507
 
 # FON reference values
@@ -36,13 +36,13 @@ n_b_ref = 1.6711957779
 n_c_ref = 0.3288042221
 
 # Test SA-REKS energy
-compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy [FON_SOLVER=3]")  #TEST
+compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy [FON_SOLVER=1]")  #TEST
 
 # Test FON values (6 digits: solvers may differ at 7th digit)
-compare_values(n_a_ref, wfn.get_n_a(), 6, "FON n_a [FON_SOLVER=3]")  #TEST
-compare_values(n_d_ref, wfn.get_n_d(), 6, "FON n_d [FON_SOLVER=3]")  #TEST
-compare_values(n_b_ref, wfn.get_n_b(), 6, "FON n_b [FON_SOLVER=3]")  #TEST
-compare_values(n_c_ref, wfn.get_n_c(), 6, "FON n_c [FON_SOLVER=3]")  #TEST
+compare_values(n_a_ref, wfn.get_n_a(), 6, "FON n_a [FON_SOLVER=1]")  #TEST
+compare_values(n_d_ref, wfn.get_n_d(), 6, "FON n_d [FON_SOLVER=1]")  #TEST
+compare_values(n_b_ref, wfn.get_n_b(), 6, "FON n_b [FON_SOLVER=1]")  #TEST
+compare_values(n_c_ref, wfn.get_n_c(), 6, "FON n_c [FON_SOLVER=1]")  #TEST
 
 # Verify FON normalization
 compare_values(2.0, wfn.get_n_a() + wfn.get_n_d(), 10, "FON normalization pair 0")  #TEST

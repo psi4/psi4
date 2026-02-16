@@ -30,8 +30,8 @@ E_SI_S0_ref   = -0.9806697277
 E_SI_S1_ref   = -0.6091824998
 
 # FON reference values (stretched = strong multireference)
-n_a_ref = 1.1726349062
-n_d_ref = 0.8273650938
+n_a_ref = 1.1726348818
+n_d_ref = 0.8273651182
 
 # Test SA-REKS total energy
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2) energy (stretched)")  #TEST

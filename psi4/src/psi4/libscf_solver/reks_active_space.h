@@ -429,19 +429,8 @@ public:
     [[nodiscard]] virtual std::vector<double> compute_target_hessian(
         const std::vector<double>& E_micro) const = 0;
 
-    /**
-     * @brief Post-optimization hook for auxiliary FON variables
-     *
-     * Called after main FON optimization completes.
-     * For REKS(2,2): no-op (no auxiliary variables)
-     * For REKS(4,4): optimizes OSS1/OSS2 FONs
-     *
-     * @param E_micro Vector of microstate energies
-     */
-    virtual void post_fon_optimization(const std::vector<double>& E_micro) {}
-
     // ========================================================================
-    // FON Solver (polymorphic dispatch - replaces rex_solver() if-chain)
+    // FON Solver (polymorphic dispatch)
     // ========================================================================
 
     /**
@@ -956,8 +945,6 @@ public:
     [[nodiscard]] std::vector<double> compute_target_hessian(
         const std::vector<double>& E_micro) const override;
 
-    // post_fon_optimization() uses default (no-op) for REKS(2,2)
-
     void solve_fon(const std::vector<double>& E_micro,
                    const FONSolverContext& ctx) override;
 
@@ -1000,6 +987,7 @@ private:
     std::array<Microstate, 4> microstates_;  ///< 4 unique microstates
 
     // --- FON solver config (set via configure_fon_solver) ---
+    int solver_level_ = 1;               ///< 1=Multi-start TR (default), 2=Single-start TR
     int freeze_iters_ = 0;               ///< Phase 1 frozen iterations
     double max_delta_ = 2.0;             ///< Max FON change per SCF iteration
 
@@ -1152,9 +1140,6 @@ public:
 
     [[nodiscard]] std::vector<double> compute_target_hessian(
         const std::vector<double>& E_micro) const override;
-
-    /// Post-optimization: optimizes OSS1/OSS2 auxiliary FONs
-    void post_fon_optimization(const std::vector<double>& E_micro) override;
 
     void solve_fon(const std::vector<double>& E_micro,
                    const FONSolverContext& ctx) override;
@@ -1342,11 +1327,7 @@ private:
     // FON Solver Configuration (set via configure_fon_solver)
     // ========================================================================
 
-    int solver_level_ = 2;              ///< 0=Original, 1=NR, 2=TR, 3=TR+MS, 4=Adaptive
-    bool use_trust_region_ = false;     ///< Derived: solver_level >= 2
-    bool multi_start_ = false;          ///< Enable multi-start optimization
-    bool line_search_ = true;           ///< Enable golden-ratio line search
-    double shake_threshold_ = 1e-6;     ///< Reset FON if within this of 1.0
+    int solver_level_ = 1;              ///< 1=Multi-start TR (default), 2=Single-start TR
     double coupling_threshold_ = 0.0;   ///< Fix FON at boundary if coupling below this
     std::vector<double> initial_fon_;   ///< Initial FON per pair (-1.0 = use HAM-DIAG)
     std::string branch_criterion_ = "AUTO";  ///< "ENERGY", "DIABATIC", or "AUTO"
@@ -1378,7 +1359,6 @@ private:
     bool fon_oscillation_frozen_ = false;///< FONs frozen due to oscillation
     bool fon_initialized_44_ = false;    ///< FONs initialized from HAM-DIAG
     double trust_radius_44_ = reks::constants::TR_DELTA_INIT;  ///< Trust region radius
-    double lambda_min_prev_ = 1.0;      ///< Previous minimum Hessian eigenvalue
     bool is_symmetric_fon_ = true;       ///< FON symmetry (all FON equal) detected
 
     // ========================================================================
@@ -1390,11 +1370,8 @@ private:
     std::vector<double> fon_hamiltonian_diag_44(
         const std::vector<double>& E_micro, int debug_level) const;
 
-    /// Detect FON optimization phase from Hessian analysis (N-dim)
-    FONPhase detect_fon_phase(const std::vector<double>& grad, const std::vector<double>& hess);
-
     // ========================================================================
-    // FON Solver Strategy Functions (migrated from REKS)
+    // FON Solver Strategy Functions
     // ========================================================================
 
     /// Swap flags: set by strategy functions when FON swap (n -> 2-n) occurs.
@@ -1413,20 +1390,11 @@ private:
     /// Initialize FON from 4x4 CI Hamiltonian diagonalization
     void initialize_fon_from_hamiltonian_44(const std::vector<double>& E_micro, int debug_level);
 
-    /// FON_SOLVER=0: HAM-DIAG + EMA damping (Filatov's original algorithm)
-    void rex_solver_44_original(const std::vector<double>& E_micro, const FONSolverContext& ctx);
-
-    /// FON_SOLVER=2: Trust-Region optimization
-    void trust_region_fon_optimizer_44(const std::vector<double>& E_micro, const FONSolverContext& ctx);
-
-    /// FON_SOLVER=3: Trust-Region + Adaptive Multi-Start
-    void trust_region_fon_optimizer_44_adaptive(const std::vector<double>& E_micro, const FONSolverContext& ctx);
-
-    /// FON_SOLVER=4: Adaptive solver with coupling-based direction
-    void adaptive_fon_solver_44(const std::vector<double>& E_micro, const FONSolverContext& ctx);
-
-    /// FON_SOLVER=1: Newton-Raphson with multi-start and oscillation detection
+    /// FON_SOLVER=1: Multi-start TR + oscillation detection + embedded OSS1/OSS2
     void rex_solver_44(const std::vector<double>& E_micro, const FONSolverContext& ctx);
+
+    /// FON_SOLVER=2: Single-start Trust-Region optimization
+    void trust_region_fon_optimizer_44(const std::vector<double>& E_micro, const FONSolverContext& ctx);
 
     // ========================================================================
     // SA-REKS(4,4) Configuration Weight Computation

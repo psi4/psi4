@@ -308,6 +308,7 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
 // ---------------------------------------------------------------------------
 
 void REKS22Space::configure_fon_solver(const FONSolverConfig& config) {
+    solver_level_ = config.solver_level;
     freeze_iters_ = config.freeze_iters;
     max_delta_ = config.max_delta;
 }
@@ -412,9 +413,6 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverC
         return compute_target_hessian(E_micro);
     };
 
-    // Multi-start optimization
-    std::vector<std::vector<double>> starts = {{n_r_current}, {0.5}, {1.0}, {1.5}};
-
     TRSolverConfig config;
     config.max_iter = reks::constants::FON_MAX_ITER;
     config.gradient_tol = reks::constants::FON_TOL;
@@ -422,16 +420,34 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverC
     config.debug_level = ctx.debug_level;
 
     TrustRegionFONSolver solver(1);
-    auto results = solver.optimize_multi_start(obj, starts, config);
-    auto best = select_best_solution(results, {prev_n_r_}, "ENERGY", 0.0);
 
-    double best_n_r = best.fon[0];
-    double best_E_SA = best.energy;
+    double best_n_r;
+    double best_E_SA;
 
-    if (ctx.debug_level >= 1) {
-        for (const auto& r : results) {
-            outfile->Printf("  Start %d: n_r=%.8f, E_SA=%.10f, converged=%d, iters=%d\n",
-                            r.start_id, r.fon[0], r.energy, r.converged, r.iterations);
+    if (solver_level_ >= 2) {
+        // Single-start TR from current FON
+        auto result = solver.optimize(obj, {n_r_current}, config);
+        best_n_r = result.fon[0];
+        best_E_SA = result.energy;
+
+        if (ctx.debug_level >= 1) {
+            outfile->Printf("  Single-start TR: n_r=%.8f, E_SA=%.10f, converged=%d, iters=%d\n",
+                            best_n_r, best_E_SA, result.converged, result.iterations);
+        }
+    } else {
+        // Multi-start optimization (FON_SOLVER=1, default)
+        std::vector<std::vector<double>> starts = {{n_r_current}, {0.5}, {1.0}, {1.5}};
+        auto results = solver.optimize_multi_start(obj, starts, config);
+        auto best = select_best_solution(results, {prev_n_r_}, "ENERGY", 0.0);
+
+        best_n_r = best.fon[0];
+        best_E_SA = best.energy;
+
+        if (ctx.debug_level >= 1) {
+            for (const auto& r : results) {
+                outfile->Printf("  Start %d: n_r=%.8f, E_SA=%.10f, converged=%d, iters=%d\n",
+                                r.start_id, r.fon[0], r.energy, r.converged, r.iterations);
+            }
         }
     }
 

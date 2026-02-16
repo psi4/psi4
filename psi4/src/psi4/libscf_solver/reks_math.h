@@ -481,13 +481,6 @@ inline void jacobi_diagonalize(double* H, int n,
 // Multi-Start FON Optimization Support
 // ============================================================================
 
-/// FON optimization phase for adaptive solver (FON_SOLVER=4)
-enum class FONPhase {
-    STABLE,         ///< Hessian positive definite, well away from transition
-    PRE_TRANSITION, ///< Hessian still positive but eigenvalues decreasing
-    TRANSITION      ///< Hessian indefinite (at or past saddle point)
-};
-
 // ============================================================================
 // FON Solver Helper Functions (stateless, shared between REKS22 and REKS44)
 // ============================================================================
@@ -577,10 +570,7 @@ inline bool check_fon_convergence(const std::vector<double>& fon,
  * All fields correspond to Psi4 Options.
  */
 struct FONSolverConfig {
-    int solver_level = 2;              ///< 0=Original, 1=NR, 2=TR, 3=TR+MS, 4=Adaptive
-    bool multi_start = false;          ///< Enable multi-start FON optimization
-    bool line_search = true;           ///< Enable golden-ratio line search
-    double shake_threshold = 1e-6;     ///< "Shake" threshold (reset when FON near 1.0)
+    int solver_level = 1;              ///< 1=Multi-start TR (robust), 2=Single-start TR (fast)
     double coupling_threshold = 0.0;   ///< Fix FON at boundary if coupling below this
     double initial_na = -1.0;          ///< Initial FON n_a (-1 = use HAM-DIAG)
     double initial_nb = -1.0;          ///< Initial FON n_b (-1 = use HAM-DIAG)
