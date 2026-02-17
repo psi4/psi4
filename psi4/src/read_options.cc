@@ -1670,10 +1670,10 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_double("REKS_COUPLING_THRESHOLD", 0.0);
         /*- Maximum allowed change in FON per iteration. -*/
         options.add_double("REKS_FON_MAX_DELTA", 2.0);
-        /*- Initial value for n_a (REKS(4,4)), -1 means automatic. -*/
-        options.add_double("REKS_INITIAL_NA", -1.0);
-        /*- Initial value for n_b (REKS(4,4)), -1 means automatic. -*/
-        options.add_double("REKS_INITIAL_NB", -1.0);
+        /*- Initial FON values per GVB pair. One value per pair in order.
+            Set -1 for automatic HAM-DIAG initialization (default).
+            Example for REKS(4,4): set reks_initial_fon [1.8, 1.6] -*/
+        options.add("REKS_INITIAL_FON", new ArrayType());
         /*- Criterion for selecting between branches in multi-start. -*/
         options.add_str("REKS_BRANCH_CRITERION", "AUTO", "AUTO ENERGY DIABATIC");
         /*- Energy tolerance for considering branches equivalent. -*/

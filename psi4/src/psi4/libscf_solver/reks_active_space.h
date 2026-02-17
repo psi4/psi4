@@ -824,6 +824,8 @@ private:
     int solver_level_ = 1;               ///< 1=Multi-start TR (default), 2=Single-start TR
     int freeze_iters_ = 0;               ///< Phase 1 frozen iterations
     double max_delta_ = 2.0;             ///< Max FON change per SCF iteration
+    std::vector<double> initial_fon_;    ///< Initial FON per pair (-1.0 = use default)
+    bool fon_initialized_ = false;       ///< One-shot flag for initial FON application
 
     // --- FON solver state ---
     double prev_n_r_ = 1.0;             ///< Previous FON for step limiting

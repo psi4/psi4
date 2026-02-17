@@ -194,14 +194,9 @@ class REKS : public RHF {
     /// fix corresponding FON at boundary (2.0). Set to 0.0 to disable (default).
     double reks_coupling_threshold_ = 0.0;
 
-    /// Initial FON value for n_a (REKS(4,4) geometry scan continuation).
-    /// Set to -1.0 to use HAM-DIAG initialization (default).
-    /// For geometry scans, set to previous geometry's FON for smooth PES.
-    double reks_initial_na_ = -1.0;
-
-    /// Initial FON value for n_b (REKS(4,4) geometry scan continuation).
-    /// Set to -1.0 to use HAM-DIAG initialization (default).
-    double reks_initial_nb_ = -1.0;
+    /// Initial FON values per GVB pair. Empty = use HAM-DIAG initialization.
+    /// Read from REKS_INITIAL_FON array option. Size must equal n_pairs() if provided.
+    std::vector<double> reks_initial_fons_;
 
 
     // ========================================================================

@@ -1780,8 +1780,11 @@ void REKS44Space::solve_fon(const std::vector<double>& E_micro,
 void REKS44Space::configure_fon_solver(const FONSolverConfig& config) {
     solver_level_ = config.solver_level;
     coupling_threshold_ = config.coupling_threshold;
-    initial_fon_[0] = config.initial_na;
-    initial_fon_[1] = config.initial_nb;
+    if (!config.initial_fons.empty()) {
+        initial_fon_ = config.initial_fons;
+    } else {
+        std::fill(initial_fon_.begin(), initial_fon_.end(), -1.0);
+    }
     branch_criterion_ = config.branch_criterion;
     energy_tolerance_ = config.energy_tolerance;
     report_all_solutions_ = config.report_all_solutions;

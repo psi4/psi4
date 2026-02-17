@@ -64,6 +64,9 @@ REKS22Space::REKS22Space(double w_pps, double w_oss) : w_pps_(w_pps), w_oss_(w_o
     // The FON optimizer will find the correct minimum during Phase 2.
     pairs_ = {GVBPair(0, 1, 1.0)};
 
+    // Initialize initial FON storage (one per pair, -1.0 = use default)
+    initial_fon_.assign(n_pairs(), -1.0);
+
     // Initialize microstate occupation patterns
     init_microstates();
 }
@@ -305,6 +308,11 @@ void REKS22Space::configure_fon_solver(const FONSolverConfig& config) {
     solver_level_ = config.solver_level;
     freeze_iters_ = config.freeze_iters;
     max_delta_ = config.max_delta;
+    if (!config.initial_fons.empty()) {
+        initial_fon_ = config.initial_fons;
+    } else {
+        std::fill(initial_fon_.begin(), initial_fon_.end(), -1.0);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -325,6 +333,19 @@ void REKS22Space::configure_fon_solver(const FONSolverConfig& config) {
 
 void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverContext& ctx) {
     double n_r_current = pairs_[0].fon_p;
+
+    // Apply user-provided initial FON (once, on first call)
+    if (!fon_initialized_) {
+        if (initial_fon_[0] >= 0.0) {
+            n_r_current = initial_fon_[0];
+            pairs_[0].set_fon(n_r_current);
+            if (ctx.debug_level >= 1) {
+                outfile->Printf("  [FON-INIT] Using user-provided initial FON: n_r = %.6f\n",
+                               n_r_current);
+            }
+        }
+        fon_initialized_ = true;
+    }
 
     // =========================================================================
     // Phase 1: Freeze FON for initial iterations

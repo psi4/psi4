@@ -295,8 +295,13 @@ void REKS::reks_common_init() {
     // Get FON optimizer options
     reks_coupling_threshold_ = options_.get_double("REKS_COUPLING_THRESHOLD");
     double fon_max_delta = options_.get_double("REKS_FON_MAX_DELTA");
-    reks_initial_na_ = options_.get_double("REKS_INITIAL_NA");
-    reks_initial_nb_ = options_.get_double("REKS_INITIAL_NB");
+    if (options_["REKS_INITIAL_FON"].has_changed()) {
+        int n_fon = options_["REKS_INITIAL_FON"].size();
+        reks_initial_fons_.resize(n_fon);
+        for (int i = 0; i < n_fon; ++i) {
+            reks_initial_fons_[i] = options_["REKS_INITIAL_FON"][i].to_double();
+        }
+    }
     reks_branch_criterion_ = options_.get_str("REKS_BRANCH_CRITERION");
     reks_energy_tolerance_ = options_.get_double("REKS_ENERGY_TOLERANCE");
     reks_report_all_solutions_ = options_.get_bool("REKS_REPORT_ALL_SOLUTIONS");
@@ -339,13 +344,23 @@ void REKS::reks_common_init() {
                           + ". Supported values: 1 (REKS(2,2)), 2 (REKS(4,4))");
     }
 
-    // Configure FON solver in active_space_ (REKS44Space reads all options)
+    // Validate initial FON array size against active space
+    if (!reks_initial_fons_.empty()) {
+        int expected = active_space_->n_pairs();
+        if (static_cast<int>(reks_initial_fons_.size()) != expected) {
+            throw PSIEXCEPTION("REKS_INITIAL_FON: expected " + std::to_string(expected)
+                              + " values for REKS(" + std::to_string(2 * expected)
+                              + "," + std::to_string(2 * expected)
+                              + "), got " + std::to_string(reks_initial_fons_.size()));
+        }
+    }
+
+    // Configure FON solver in active_space_
     {
         reks::FONSolverConfig fon_config;
         fon_config.solver_level = fon_solver_level_;
         fon_config.coupling_threshold = reks_coupling_threshold_;
-        fon_config.initial_na = reks_initial_na_;
-        fon_config.initial_nb = reks_initial_nb_;
+        fon_config.initial_fons = reks_initial_fons_;
         fon_config.branch_criterion = reks_branch_criterion_;
         fon_config.energy_tolerance = reks_energy_tolerance_;
         fon_config.report_all_solutions = reks_report_all_solutions_;
