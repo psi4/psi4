@@ -515,13 +515,6 @@ void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
     // L=8-15: not used for DES2
 }
 
-double REKS44Space::compute_energy_DOSS(const std::vector<double>& E_micro) const { return compute_energy_for_config(5, E_micro); }
-double REKS44Space::compute_energy_DSPS(const std::vector<double>& E_micro) const { return compute_energy_for_config(6, E_micro); }
-double REKS44Space::compute_energy_OSS3(const std::vector<double>& E_micro) const { return compute_energy_for_config(3, E_micro); }
-double REKS44Space::compute_energy_OSS4(const std::vector<double>& E_micro) const { return compute_energy_for_config(4, E_micro); }
-double REKS44Space::compute_energy_DES1(const std::vector<double>& E_micro) const { return compute_energy_for_config(7, E_micro); }
-double REKS44Space::compute_energy_DES2(const std::vector<double>& E_micro) const { return compute_energy_for_config(8, E_micro); }
-
 double REKS44Space::config_energy(int K, const std::vector<double>& E_micro) const {
     return compute_energy_for_config(K, E_micro);
 }
@@ -814,23 +807,8 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
 }
 
 // ============================================================================
-// Separate Configuration Energy/Gradient/Hessian Functions
-// For 3SA-REKS: each configuration optimizes its own FONs independently
+// Per-config gradient/hessian (used by legacy FON_SOLVER=1,3)
 // ============================================================================
-
-double REKS44Space::compute_energy_PPS(const std::vector<double>& E_micro) const { return compute_energy_for_config(0, E_micro); }
-double REKS44Space::compute_energy_OSS1(const std::vector<double>& E_micro) const { return compute_energy_for_config(1, E_micro); }
-double REKS44Space::compute_energy_OSS2(const std::vector<double>& E_micro) const { return compute_energy_for_config(2, E_micro); }
-
-std::vector<double> REKS44Space::compute_gradient_PPS(const std::vector<double>& E_micro) const {
-    std::vector<double> dC_dna(n_microstates()), d2C_dna2(n_microstates());
-    std::vector<double> dC_dnb(n_microstates()), d2C_dnb2(n_microstates());
-    compute_weight_derivs_PPS(dC_dna, d2C_dna2, 0);
-    compute_weight_derivs_PPS(dC_dnb, d2C_dnb2, 1);
-    auto factors = get_symmetry_factors();
-    return {compute_config_energy(dC_dna, E_micro, factors),
-            compute_config_energy(dC_dnb, E_micro, factors)};
-}
 
 double REKS44Space::compute_gradient_OSS1(const std::vector<double>& E_micro) const {
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
@@ -842,25 +820,6 @@ double REKS44Space::compute_gradient_OSS2(const std::vector<double>& E_micro) co
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS2_oss_fon(dC, d2C);
     return compute_config_energy(dC, E_micro, get_symmetry_factors());
-}
-
-std::vector<double> REKS44Space::compute_hessian_PPS(const std::vector<double>& E_micro) const {
-    std::vector<double> dC_dna(n_microstates()), d2C_dna2(n_microstates());
-    std::vector<double> dC_dnb(n_microstates()), d2C_dnb2(n_microstates());
-    compute_weight_derivs_PPS(dC_dna, d2C_dna2, 0);
-    compute_weight_derivs_PPS(dC_dnb, d2C_dnb2, 1);
-    auto factors = get_symmetry_factors();
-    double H_aa = compute_config_energy(d2C_dna2, E_micro, factors);
-    double H_bb = compute_config_energy(d2C_dnb2, E_micro, factors);
-
-    // Mixed derivative d2C_PPS/(dn_a dn_b) — only closed-shell weights (L=0-3) contribute
-    double H_ab = 0.0;
-    H_ab += 1.0 * (1.0 / 4.0) * E_micro[0];   // d2C_0/(dn_a dn_b) = 1/4
-    H_ab += 1.0 * (-1.0 / 4.0) * E_micro[1];  // d2C_1/(dn_a dn_b) = -1/4
-    H_ab += 1.0 * (-1.0 / 4.0) * E_micro[2];  // d2C_2/(dn_a dn_b) = -1/4
-    H_ab += 1.0 * (1.0 / 4.0) * E_micro[3];   // d2C_3/(dn_a dn_b) = 1/4
-
-    return {H_aa, H_ab, H_ab, H_bb};
 }
 
 double REKS44Space::compute_hessian_OSS1(const std::vector<double>& E_micro) const {
@@ -1951,12 +1910,7 @@ void REKS44Space::rex_solver_44(
         Config1DNR::scf_embedded_preset("OSS2", ctx.debug_level));
 
     if (ctx.debug_level >= 1) {
-        double E_PPS = compute_energy_PPS(E_micro);
-        double E_OSS1 = compute_energy_OSS1(E_micro);
-        double E_OSS2 = compute_energy_OSS2(E_micro);
-        double w_pps_val = w_pps_;
-        double w_oss_val = (1.0 - w_pps_) / 2.0;
-        double E_SA = w_pps_val * E_PPS + w_oss_val * E_OSS1 + w_oss_val * E_OSS2;
+        double E_SA = compute_target_energy(E_micro);
 
         outfile->Printf("\n  === 3SA-REKS(4,4) Final Results ===\n");
         outfile->Printf("  PPS FONs:  n_a=%12.8f, n_d=%12.8f, n_b=%12.8f, n_c=%12.8f\n",
@@ -1965,10 +1919,10 @@ void REKS44Space::rex_solver_44(
                         get_oss1_fon_a(), 2.0 - get_oss1_fon_a());
         outfile->Printf("  OSS2 FON:  n'_b=%12.8f (n'_c=%12.8f)\n",
                         get_oss2_fon_b(), 2.0 - get_oss2_fon_b());
-        outfile->Printf("  E_PPS  = %20.12f\n", E_PPS);
-        outfile->Printf("  E_OSS1 = %20.12f\n", E_OSS1);
-        outfile->Printf("  E_OSS2 = %20.12f\n", E_OSS2);
-        outfile->Printf("  E_SA   = %20.12f  (w_PPS=%.4f, w_OSS=%.4f)\n", E_SA, w_pps_val, w_oss_val);
+        for (int K = 0; K < n_sa_configs(); ++K) {
+            outfile->Printf("  E_K%d  = %20.12f\n", K, compute_energy_for_config(K, E_micro));
+        }
+        outfile->Printf("  E_SA   = %20.12f  (w_PPS=%.4f)\n", E_SA, w_pps_);
     }
 }
 
@@ -2078,7 +2032,7 @@ void REKS44Space::trust_region_fon_optimizer_44(
     prev_fon_ = fon;
 
     if (ctx.debug_level >= 1) {
-        double E_PPS = compute_energy_PPS(E_micro);
+        double E_SA = compute_target_energy(E_micro);
         outfile->Printf("  --------------------------------------------------------------------------------\n");
         outfile->Printf("  FON Optimization Summary:\n");
         outfile->Printf("    FON iterations:    %d\n", result.iterations);
@@ -2086,7 +2040,7 @@ void REKS44Space::trust_region_fon_optimizer_44(
         outfile->Printf("    Initial n:         (%.6f, %.6f)\n", fon_initial[0], fon_initial[1]);
         outfile->Printf("    Final n:           (%.6f, %.6f)\n", fon[0], fon[1]);
         outfile->Printf("    Change dn:         (%+.6f, %+.6f)\n", fon[0] - fon_initial[0], fon[1] - fon_initial[1]);
-        outfile->Printf("    Final E_PPS:       %.10f Ha\n", E_PPS);
+        outfile->Printf("    Final E_SA:        %.10f Ha\n", E_SA);
         outfile->Printf("    Trust radius:      %.4f\n", trust_radius_44_);
         outfile->Printf("  ================================================================================\n\n");
     }
@@ -2124,10 +2078,8 @@ void REKS44Space::optimize_inter_pair_fons(const std::vector<double>& E_micro,
         outfile->Printf("    OSS4: m_a = %.6f -> %.6f (m_c = %.6f)\n",
                         ma_init, ma_opt, 2.0 - ma_opt);
 
-        double E_OSS3 = compute_energy_OSS3(E_micro);
-        double E_OSS4 = compute_energy_OSS4(E_micro);
-        outfile->Printf("    E_OSS3 = %.10f Ha\n", E_OSS3);
-        outfile->Printf("    E_OSS4 = %.10f Ha\n", E_OSS4);
+        outfile->Printf("    E_OSS3 = %.10f Ha\n", compute_energy_for_config(3, E_micro));
+        outfile->Printf("    E_OSS4 = %.10f Ha\n", compute_energy_for_config(4, E_micro));
     }
 
     inter_pair_fons_optimized_ = true;

@@ -809,10 +809,6 @@ public:
         double Wrs,
         int n_si_states = 2) const override;
 
-    // Diagonal configuration energies (used internally for SI Hamiltonian)
-    [[nodiscard]] double compute_energy_PPS(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_energy_OSS1(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_energy_OSS2(const std::vector<double>& E_micro) const;
 
     void print_si_results(
         const std::vector<double>& E_micro,
@@ -1011,12 +1007,6 @@ public:
     // Configuration-specific methods (internal, no longer in base class)
     // ========================================================================
 
-    [[nodiscard]] double compute_energy_DOSS(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_energy_DSPS(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_energy_OSS3(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_energy_OSS4(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_energy_DES1(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_energy_DES2(const std::vector<double>& E_micro) const;
 
     [[nodiscard]] double compute_gradient_OSS3(const std::vector<double>& E_micro) const;
     [[nodiscard]] double compute_gradient_OSS4(const std::vector<double>& E_micro) const;
@@ -1206,16 +1196,11 @@ private:
         int pair_idx) const;
 
     // ========================================================================
-    // Per-config energy/gradient/hessian (internal, no longer in base class)
+    // Per-config gradient/hessian (used by legacy FON_SOLVER=1,3)
     // ========================================================================
 
-    [[nodiscard]] double compute_energy_PPS(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_energy_OSS1(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_energy_OSS2(const std::vector<double>& E_micro) const;
-    [[nodiscard]] std::vector<double> compute_gradient_PPS(const std::vector<double>& E_micro) const;
     [[nodiscard]] double compute_gradient_OSS1(const std::vector<double>& E_micro) const;
     [[nodiscard]] double compute_gradient_OSS2(const std::vector<double>& E_micro) const;
-    [[nodiscard]] std::vector<double> compute_hessian_PPS(const std::vector<double>& E_micro) const;
     [[nodiscard]] double compute_hessian_OSS1(const std::vector<double>& E_micro) const;
     [[nodiscard]] double compute_hessian_OSS2(const std::vector<double>& E_micro) const;
 

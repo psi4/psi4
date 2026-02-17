@@ -152,9 +152,6 @@ void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
     d2C[3] = 0.5 * d2f_dnr2;
 }
 
-double REKS22Space::compute_energy_PPS(const std::vector<double>& E_micro) const { return compute_energy_for_config(0, E_micro); }
-double REKS22Space::compute_energy_OSS1(const std::vector<double>& E_micro) const { return compute_energy_for_config(1, E_micro); }
-double REKS22Space::compute_energy_OSS2(const std::vector<double>& E_micro) const { return compute_energy_for_config(2, E_micro); }
 
 REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<double>& E_micro, double Wrs,
                                                            int n_si_states) const {
