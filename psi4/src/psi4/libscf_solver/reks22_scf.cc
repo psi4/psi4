@@ -152,44 +152,6 @@ void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
     d2C[3] = 0.5 * d2f_dnr2;
 }
 
-std::vector<double> REKS22Space::compute_energy_gradient(const std::vector<double>& E_micro,
-                                                         const std::vector<double>& C_L) const {
-    std::vector<double> dC_dfon(4), d2C_dfon2(4);
-    compute_weight_derivs(dC_dfon, d2C_dfon2);
-    return {compute_config_energy(dC_dfon, E_micro, get_symmetry_factors())};
-}
-
-std::vector<double> REKS22Space::compute_energy_hessian(const std::vector<double>& E_micro,
-                                                        const std::vector<double>& C_L) const {
-    std::vector<double> dC_dfon(4), d2C_dfon2(4);
-    compute_weight_derivs(dC_dfon, d2C_dfon2);
-    return {compute_config_energy(d2C_dfon2, E_micro, get_symmetry_factors())};
-}
-
-// ============================================================================
-// REKS22Space: Unified Target Function Interface
-// ============================================================================
-
-double REKS22Space::compute_target_energy(const std::vector<double>& E_micro) const {
-    std::vector<double> C_L;
-    compute_weights(C_L);
-    return compute_config_energy(C_L, E_micro, get_symmetry_factors());
-}
-
-std::vector<double> REKS22Space::compute_target_gradient(const std::vector<double>& E_micro) const {
-    // For REKS(2,2): delegates to existing compute_energy_gradient
-    std::vector<double> C_L;
-    compute_weights(C_L);
-    return compute_energy_gradient(E_micro, C_L);
-}
-
-std::vector<double> REKS22Space::compute_target_hessian(const std::vector<double>& E_micro) const {
-    // For REKS(2,2): delegates to existing compute_energy_hessian
-    std::vector<double> C_L;
-    compute_weights(C_L);
-    return compute_energy_hessian(E_micro, C_L);
-}
-
 double REKS22Space::compute_energy_PPS(const std::vector<double>& E_micro) const { return compute_energy_for_config(0, E_micro); }
 double REKS22Space::compute_energy_OSS1(const std::vector<double>& E_micro) const { return compute_energy_for_config(1, E_micro); }
 double REKS22Space::compute_energy_OSS2(const std::vector<double>& E_micro) const { return compute_energy_for_config(2, E_micro); }
@@ -413,20 +375,7 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverC
     }
 
     // Build generic objective via polymorphic interface
-    FONObjective obj;
-    obj.ndim = 1;
-    obj.energy = [&](const std::vector<double>& fon) {
-        set_fon_vector(fon);
-        return compute_target_energy(E_micro);
-    };
-    obj.gradient = [&](const std::vector<double>& fon) {
-        set_fon_vector(fon);
-        return compute_target_gradient(E_micro);
-    };
-    obj.hessian = [&](const std::vector<double>& fon) {
-        set_fon_vector(fon);
-        return compute_target_hessian(E_micro);
-    };
+    auto obj = build_fon_objective(E_micro);
 
     TRSolverConfig config;
     config.max_iter = reks::constants::FON_MAX_ITER;
@@ -469,19 +418,14 @@ void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverC
     // =========================================================================
     // Apply FON change limiting for DIIS stability
     // =========================================================================
-    double delta_from_prev = best_n_r - prev_n_r_;
-
-    if (std::abs(delta_from_prev) > max_delta_) {
-        double limited_n_r = prev_n_r_ + std::copysign(max_delta_, delta_from_prev);
-        limited_n_r = std::clamp(limited_n_r, 0.0, 2.0);
-
+    std::vector<double> best_fon = {best_n_r};
+    bool limited = apply_fon_limiting(best_fon, {prev_n_r_}, max_delta_);
+    if (limited) {
         if (ctx.debug_level >= 1) {
-            outfile->Printf("  FON change limited: %.6f -> %.6f (delta %.4f -> %.4f)\n", best_n_r, limited_n_r,
-                            delta_from_prev, limited_n_r - prev_n_r_);
+            outfile->Printf("  FON change limited: %.6f -> %.6f (delta %.4f -> %.4f)\n",
+                            best_n_r, best_fon[0], best_n_r - prev_n_r_, best_fon[0] - prev_n_r_);
         }
-
-        best_n_r = limited_n_r;
-        // Re-evaluate energy at limited point
+        best_n_r = best_fon[0];
         set_fon_vector({best_n_r});
         best_E_SA = compute_target_energy(E_micro);
     }

@@ -78,7 +78,6 @@ REKS44Space::REKS44Space(double w_pps) : w_pps_(w_pps) {
     prev_prev_fon_.assign(n_pairs(), 1.0);
     prev_pre_swap_fon_.assign(n_pairs(), 1.0);
     prev_prev_pre_swap_fon_.assign(n_pairs(), 1.0);
-    needs_orbital_swap_.assign(n_pairs(), false);
 }
 
 void REKS44Space::init_microstates() {
@@ -552,105 +551,21 @@ double REKS44Space::compute_hessian_OSS4(const std::vector<double>& E_micro) con
 }
 
 double REKS44Space::optimize_oss3_fon(const std::vector<double>& E_micro) {
-    // Optimize OSS3 FON (m_b) to minimize E_OSS3 at fixed orbitals
-    // Uses Newton-Raphson with bounds: 1.0 <= m_b <= 2.0
-    //
-    // According to Filatov 2017, this optimization should be done POST-SCF
-    // using the converged 3SA-REKS(4,4) orbitals.
-
-    const int max_iter = 50;
-    const double conv_thresh = 1e-10;
-    const double min_fon = 1.0;
-    const double max_fon = 2.0;
-
-    double mb = oss3_fon_b_;
-
-    for (int iter = 0; iter < max_iter; ++iter) {
-        // Compute gradient and hessian at current FON
-        double grad = compute_gradient_OSS3(E_micro);
-        double hess = compute_hessian_OSS3(E_micro);
-
-        // Check convergence
-        if (std::abs(grad) < conv_thresh) {
-            break;
-        }
-
-        // Newton-Raphson step with damping
-        double step = 0.0;
-        if (std::abs(hess) > 1e-12) {
-            step = -grad / hess;
-        } else {
-            // Fallback to steepest descent with small step
-            step = -0.1 * grad;
-        }
-
-        // Limit step size
-        const double max_step = 0.5;
-        if (std::abs(step) > max_step) {
-            step = (step > 0) ? max_step : -max_step;
-        }
-
-        // Apply step with bounds enforcement
-        double mb_new = mb + step;
-        mb_new = std::max(min_fon, std::min(max_fon, mb_new));
-
-        // Update FON
-        set_oss3_fon_b(mb_new);
-        mb = mb_new;
-    }
-
-    return mb;
+    return optimize_1d_config_fon(
+        oss3_fon_b_,
+        [this](double f) { set_oss3_fon_b(f); },
+        [this, &E_micro]() { return compute_gradient_OSS3(E_micro); },
+        [this, &E_micro]() { return compute_hessian_OSS3(E_micro); },
+        Config1DNR::post_scf_preset());
 }
 
 double REKS44Space::optimize_oss4_fon(const std::vector<double>& E_micro) {
-    // Optimize OSS4 FON (m_a) to minimize E_OSS4 at fixed orbitals
-    // Uses Newton-Raphson with bounds: 1.0 <= m_a <= 2.0
-    //
-    // According to Filatov 2017, this optimization should be done POST-SCF
-    // using the converged 3SA-REKS(4,4) orbitals.
-
-    const int max_iter = 50;
-    const double conv_thresh = 1e-10;
-    const double min_fon = 1.0;
-    const double max_fon = 2.0;
-
-    double ma = oss4_fon_a_;
-
-    for (int iter = 0; iter < max_iter; ++iter) {
-        // Compute gradient and hessian at current FON
-        double grad = compute_gradient_OSS4(E_micro);
-        double hess = compute_hessian_OSS4(E_micro);
-
-        // Check convergence
-        if (std::abs(grad) < conv_thresh) {
-            break;
-        }
-
-        // Newton-Raphson step with damping
-        double step = 0.0;
-        if (std::abs(hess) > 1e-12) {
-            step = -grad / hess;
-        } else {
-            // Fallback to steepest descent with small step
-            step = -0.1 * grad;
-        }
-
-        // Limit step size
-        const double max_step = 0.5;
-        if (std::abs(step) > max_step) {
-            step = (step > 0) ? max_step : -max_step;
-        }
-
-        // Apply step with bounds enforcement
-        double ma_new = ma + step;
-        ma_new = std::max(min_fon, std::min(max_fon, ma_new));
-
-        // Update FON
-        set_oss4_fon_a(ma_new);
-        ma = ma_new;
-    }
-
-    return ma;
+    return optimize_1d_config_fon(
+        oss4_fon_a_,
+        [this](double f) { set_oss4_fon_a(f); },
+        [this, &E_micro]() { return compute_gradient_OSS4(E_micro); },
+        [this, &E_micro]() { return compute_hessian_OSS4(E_micro); },
+        Config1DNR::post_scf_preset());
 }
 
 void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
@@ -863,98 +778,20 @@ void REKS44Space::compute_weight_derivs_OSS2(
     std::fill(d2C_dfon2.begin(), d2C_dfon2.end(), 0.0);
 }
 
-
-std::vector<double> REKS44Space::compute_energy_gradient(
-    const std::vector<double>& E_micro,
-    const std::vector<double>& C_L) const {
-
-    // Compute gradient of SA energy w.r.t. FON variables.
-    //
-    // E_SA = sum_L FACT_L * C_L * E_L
-    // dE_SA/dn_a = sum_L FACT_L * dC_L/dn_a * E_L
-    // dE_SA/dn_b = sum_L FACT_L * dC_L/dn_b * E_L
-    //
-    // FACT_L accounts for spin symmetry:
-    //   L=0-3 (closed-shell): FACT=1.0
-    //   L=4-15 (open-shell): FACT=2.0
-
-    std::vector<double> dC_dna(n_microstates()), d2C_dna2(n_microstates());
-    std::vector<double> dC_dnb(n_microstates()), d2C_dnb2(n_microstates());
-
-    compute_weight_derivs(dC_dna, d2C_dna2, 0);  // w.r.t. n_a
-    compute_weight_derivs(dC_dnb, d2C_dnb2, 1);  // w.r.t. n_b
-
-    double grad_na = 0.0;
-    double grad_nb = 0.0;
-    const int n_micro = n_microstates();
-
-    for (int L = 0; L < n_micro; ++L) {
-        if (L < static_cast<int>(E_micro.size())) {
-            double FACT = get_symmetry_factor(L);
-            grad_na += FACT * dC_dna[L] * E_micro[L];
-            grad_nb += FACT * dC_dnb[L] * E_micro[L];
-        }
-    }
-
-    return {grad_na, grad_nb};
-}
-
-std::vector<double> REKS44Space::compute_energy_hessian(
-    const std::vector<double>& E_micro,
-    const std::vector<double>& C_L) const {
-
-    // Compute 2x2 Hessian of SA energy w.r.t. FON variables.
-    //
-    // d2E_SA/dn_a^2 = sum_L FACT_L * d2C_L/dn_a^2 * E_L
-    // d2E_SA/dn_b^2 = sum_L FACT_L * d2C_L/dn_b^2 * E_L
-    // d2E_SA/(dn_a dn_b) = sum_L FACT_L * d2C_L/(dn_a dn_b) * E_L
-    //
-    // Mixed derivative d2C_L/(dn_a dn_b):
-    //   C_0 = n_a*n_b/4 -> d2C_0/(dn_a dn_b) = 1/4
-    //   C_1 = n_a*(2-n_b)/4 -> d2C_1/(dn_a dn_b) = -1/4
-    //   C_2 = n_b*(2-n_a)/4 -> d2C_2/(dn_a dn_b) = -1/4
-    //   C_3 = (2-n_b)*(2-n_a)/4 -> d2C_3/(dn_a dn_b) = 1/4
-    //   C_4-15 (coupling) -> d2C/(dn_a dn_b) = 0 (separate pairs)
-
-    std::vector<double> dC_dna(n_microstates()), d2C_dna2(n_microstates());
-    std::vector<double> dC_dnb(n_microstates()), d2C_dnb2(n_microstates());
-
-    compute_weight_derivs(dC_dna, d2C_dna2, 0);  // w.r.t. n_a
-    compute_weight_derivs(dC_dnb, d2C_dnb2, 1);  // w.r.t. n_b
-
-    // Diagonal Hessian elements
-    double H_aa = 0.0;
-    double H_bb = 0.0;
-    const int n_micro = n_microstates();
-
-    for (int L = 0; L < n_micro; ++L) {
-        if (L < static_cast<int>(E_micro.size())) {
-            double FACT = get_symmetry_factor(L);
-            H_aa += FACT * d2C_dna2[L] * E_micro[L];
-            H_bb += FACT * d2C_dnb2[L] * E_micro[L];
-        }
-    }
-
-    // Mixed derivative d2E/(dn_a dn_b)
-    // Only PPS closed-shell weights (L=0-3) contribute
-    // OSS1/OSS2 weights don't depend on PPS FONs
-    double H_ab = 0.0;
-
-    // d2C_0/(dn_a dn_b) = w_PPS * 1/4 for C_0 = n_a*n_b/4
-    H_ab += 1.0 * (w_pps_ / 4.0) * E_micro[0];
-
-    // d2C_1/(dn_a dn_b) = w_PPS * -1/4 for C_1 = n_a*(2-n_b)/4
-    H_ab += 1.0 * (-w_pps_ / 4.0) * E_micro[1];
-
-    // d2C_2/(dn_a dn_b) = w_PPS * -1/4 for C_2 = n_b*(2-n_a)/4
-    H_ab += 1.0 * (-w_pps_ / 4.0) * E_micro[2];
-
-    // d2C_3/(dn_a dn_b) = w_PPS * 1/4 for C_3 = (2-n_b)*(2-n_a)/4
-    H_ab += 1.0 * (w_pps_ / 4.0) * E_micro[3];
-
-    // Return as flattened 2x2 matrix: [H_aa, H_ab, H_ba, H_bb]
-    // Note: H_ab = H_ba for symmetric Hessian
-    return {H_aa, H_ab, H_ab, H_bb};
+void REKS44Space::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int /*pair_j*/,
+    std::vector<double>& d2C_mixed) const {
+    d2C_mixed.assign(n_microstates(), 0.0);
+    if (K != 0) return;  // Only PPS (K=0) has non-zero cross-derivatives
+    // d2C_PPS_L/(dn_a dn_b): closed-shell microstates only
+    // L=0: n_a*n_b/4 -> +1/4
+    // L=1: n_a*(2-n_b)/4 -> -1/4
+    // L=2: (2-n_a)*n_b/4 -> -1/4
+    // L=3: (2-n_a)*(2-n_b)/4 -> +1/4
+    // L=4..17: open-shell (approximated as 0, see plan)
+    d2C_mixed[0] = 1.0 / 4.0;
+    d2C_mixed[1] = -1.0 / 4.0;
+    d2C_mixed[2] = -1.0 / 4.0;
+    d2C_mixed[3] = 1.0 / 4.0;
 }
 
 
@@ -1036,25 +873,6 @@ double REKS44Space::compute_hessian_OSS2(const std::vector<double>& E_micro) con
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS2_oss_fon(dC, d2C);
     return compute_config_energy(d2C, E_micro, get_symmetry_factors());
-}
-
-// ============================================================================
-// REKS44Space: Unified Target Function Interface
-// ============================================================================
-
-double REKS44Space::compute_target_energy(const std::vector<double>& E_micro) const {
-    // For REKS(4,4): target = E_PPS (perfectly paired singlet energy)
-    return compute_energy_PPS(E_micro);
-}
-
-std::vector<double> REKS44Space::compute_target_gradient(const std::vector<double>& E_micro) const {
-    // For REKS(4,4): gradient of E_PPS w.r.t. (n_a, n_b)
-    return compute_gradient_PPS(E_micro);
-}
-
-std::vector<double> REKS44Space::compute_target_hessian(const std::vector<double>& E_micro) const {
-    // For REKS(4,4): Hessian of E_PPS w.r.t. (n_a, n_b)
-    return compute_hessian_PPS(E_micro);
 }
 
 void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
@@ -1997,20 +1815,7 @@ void REKS44Space::rex_solver_44(
     std::vector<double> fon_start = fon;
 
     // Build objective
-    FONObjective obj;
-    obj.ndim = np;
-    obj.energy = [&](const std::vector<double>& fon_vec) {
-        set_fon_vector(fon_vec);
-        return compute_target_energy(E_micro);
-    };
-    obj.gradient = [&](const std::vector<double>& fon_vec) {
-        set_fon_vector(fon_vec);
-        return compute_target_gradient(E_micro);
-    };
-    obj.hessian = [&](const std::vector<double>& fon_vec) {
-        set_fon_vector(fon_vec);
-        return compute_target_hessian(E_micro);
-    };
+    auto obj = build_fon_objective(E_micro);
 
     TRSolverConfig tr_config;
     tr_config.gradient_tol = FON_TOL * 10.0;
@@ -2043,15 +1848,7 @@ void REKS44Space::rex_solver_44(
     // =========================================================================
     // FON change limiting for DIIS stability
     // =========================================================================
-    bool limited = false;
-    for (int p = 0; p < np; ++p) {
-        double delta = fon[p] - saved_prev_fon[p];
-        if (std::abs(delta) > max_delta_) {
-            fon[p] = saved_prev_fon[p] + std::copysign(max_delta_, delta);
-            fon[p] = std::clamp(fon[p], 0.0, 2.0);
-            limited = true;
-        }
-    }
+    bool limited = apply_fon_limiting(fon, saved_prev_fon, max_delta_);
     if (limited) {
         set_fon_vector(fon);
         if (ctx.debug_level >= 1) {
@@ -2062,15 +1859,11 @@ void REKS44Space::rex_solver_44(
     // =========================================================================
     // Orbital Swap (FON arithmetic + flags for Ca_ swap)
     // =========================================================================
-    const double swap_tol = 1.0 - 1e-4;
-    for (int p = 0; p < np; ++p) {
-        if (fon[p] < swap_tol) {
-            fon[p] = 2.0 - fon[p];
-            set_pair_fon(p, fon[p]);
-            needs_orbital_swap_[p] = true;
-            if (ctx.debug_level >= 1) {
+    apply_orbital_swaps(fon);
+    if (ctx.debug_level >= 1) {
+        for (int p = 0; p < np; ++p) {
+            if (needs_orbital_swap_[p])
                 outfile->Printf("  [Orbital swap] pair %d FON < 1.0, FON -> %.6f\n", p, fon[p]);
-            }
         }
     }
 
@@ -2130,112 +1923,32 @@ void REKS44Space::rex_solver_44(
     // =========================================================================
     // OSS1 FON Optimization
     // =========================================================================
-    const int max_iter = reks::constants::FON_MAX_ITER;
-    const double tol = reks::constants::FON_TOL;
-    const double max_step = reks::constants::FON_MAX_STEP;
-
-    double oss1_fon = get_oss1_fon_a();
-
     if (ctx.debug_level >= 1) {
         outfile->Printf("\n  === RexSolver(4,4): OSS1 FON Optimization ===\n");
-        outfile->Printf("  Initial n'_a=%.6f\n", oss1_fon);
+        outfile->Printf("  Initial n'_a=%.6f\n", get_oss1_fon_a());
     }
 
-    for (int iter = 0; iter < max_iter; ++iter) {
-        double grad = compute_gradient_OSS1(E_micro);
-        double hess = compute_hessian_OSS1(E_micro);
-
-        double eff_grad = grad;
-        if (oss1_fon >= 2.0 - 1e-10 && grad < 0.0) eff_grad = 0.0;
-        if (oss1_fon <= 1e-10 && grad > 0.0) eff_grad = 0.0;
-
-        if (std::abs(eff_grad) < tol * 10.0) {
-            if (ctx.debug_level >= 2) {
-                outfile->Printf("    OSS1 iter %2d: n'_a=%.6f |eff_grad|=%.2e CONVERGED\n",
-                               iter, oss1_fon, std::abs(eff_grad));
-            }
-            break;
-        }
-
-        double delta;
-        if (std::abs(hess) < reks::constants::HESSIAN_THRESHOLD || hess > 0.0) {
-            delta = -std::copysign(max_step * 0.5, eff_grad);
-            if (std::abs(eff_grad) < 1e-10) delta = 0.0;
-        } else {
-            delta = -grad / hess;
-        }
-
-        if (std::abs(delta) > max_step) {
-            delta = std::copysign(max_step, delta);
-        }
-
-        double oss1_fon_new = std::clamp(oss1_fon + delta, 0.0, 2.0);
-        delta = oss1_fon_new - oss1_fon;
-        oss1_fon = oss1_fon_new;
-
-        set_oss1_fon_a(oss1_fon);
-
-        if (ctx.debug_level >= 2) {
-            double E_OSS1 = compute_energy_OSS1(E_micro);
-            outfile->Printf("    OSS1 iter %2d: n'_a=%.6f E_OSS1=%.10f |grad|=%.2e hess=%.2e\n",
-                           iter, oss1_fon, E_OSS1, std::abs(grad), hess);
-        }
-
-        if (std::abs(delta) < tol) break;
-    }
+    optimize_1d_config_fon(
+        get_oss1_fon_a(),
+        [this](double f) { set_oss1_fon_a(f); },
+        [this, &E_micro]() { return compute_gradient_OSS1(E_micro); },
+        [this, &E_micro]() { return compute_hessian_OSS1(E_micro); },
+        Config1DNR::scf_embedded_preset("OSS1", ctx.debug_level));
 
     // =========================================================================
     // OSS2 FON Optimization
     // =========================================================================
-    double oss2_fon = get_oss2_fon_b();
-
     if (ctx.debug_level >= 1) {
         outfile->Printf("\n  === RexSolver(4,4): OSS2 FON Optimization ===\n");
-        outfile->Printf("  Initial n'_b=%.6f\n", oss2_fon);
+        outfile->Printf("  Initial n'_b=%.6f\n", get_oss2_fon_b());
     }
 
-    for (int iter = 0; iter < max_iter; ++iter) {
-        double grad = compute_gradient_OSS2(E_micro);
-        double hess = compute_hessian_OSS2(E_micro);
-
-        double eff_grad = grad;
-        if (oss2_fon >= 2.0 - 1e-10 && grad < 0.0) eff_grad = 0.0;
-        if (oss2_fon <= 1e-10 && grad > 0.0) eff_grad = 0.0;
-
-        if (std::abs(eff_grad) < tol * 10.0) {
-            if (ctx.debug_level >= 2) {
-                outfile->Printf("    OSS2 iter %2d: n'_b=%.6f |eff_grad|=%.2e CONVERGED\n",
-                               iter, oss2_fon, std::abs(eff_grad));
-            }
-            break;
-        }
-
-        double delta;
-        if (std::abs(hess) < reks::constants::HESSIAN_THRESHOLD || hess > 0.0) {
-            delta = -std::copysign(max_step * 0.5, eff_grad);
-            if (std::abs(eff_grad) < 1e-10) delta = 0.0;
-        } else {
-            delta = -grad / hess;
-        }
-
-        if (std::abs(delta) > max_step) {
-            delta = std::copysign(max_step, delta);
-        }
-
-        double oss2_fon_new = std::clamp(oss2_fon + delta, 0.0, 2.0);
-        delta = oss2_fon_new - oss2_fon;
-        oss2_fon = oss2_fon_new;
-
-        set_oss2_fon_b(oss2_fon);
-
-        if (ctx.debug_level >= 2) {
-            double E_OSS2 = compute_energy_OSS2(E_micro);
-            outfile->Printf("    OSS2 iter %2d: n'_b=%.6f E_OSS2=%.10f |grad|=%.2e hess=%.2e\n",
-                           iter, oss2_fon, E_OSS2, std::abs(grad), hess);
-        }
-
-        if (std::abs(delta) < tol) break;
-    }
+    optimize_1d_config_fon(
+        get_oss2_fon_b(),
+        [this](double f) { set_oss2_fon_b(f); },
+        [this, &E_micro]() { return compute_gradient_OSS2(E_micro); },
+        [this, &E_micro]() { return compute_hessian_OSS2(E_micro); },
+        Config1DNR::scf_embedded_preset("OSS2", ctx.debug_level));
 
     if (ctx.debug_level >= 1) {
         double E_PPS = compute_energy_PPS(E_micro);
@@ -2249,9 +1962,9 @@ void REKS44Space::rex_solver_44(
         outfile->Printf("  PPS FONs:  n_a=%12.8f, n_d=%12.8f, n_b=%12.8f, n_c=%12.8f\n",
                         pair(0).fon_p, pair(0).fon_q, pair(1).fon_p, pair(1).fon_q);
         outfile->Printf("  OSS1 FON:  n'_a=%12.8f (n'_d=%12.8f)\n",
-                        oss1_fon, 2.0 - oss1_fon);
+                        get_oss1_fon_a(), 2.0 - get_oss1_fon_a());
         outfile->Printf("  OSS2 FON:  n'_b=%12.8f (n'_c=%12.8f)\n",
-                        oss2_fon, 2.0 - oss2_fon);
+                        get_oss2_fon_b(), 2.0 - get_oss2_fon_b());
         outfile->Printf("  E_PPS  = %20.12f\n", E_PPS);
         outfile->Printf("  E_OSS1 = %20.12f\n", E_OSS1);
         outfile->Printf("  E_OSS2 = %20.12f\n", E_OSS2);
@@ -2336,20 +2049,7 @@ void REKS44Space::trust_region_fon_optimizer_44(
     }
 
     // Build generic objective through polymorphic interface
-    FONObjective obj;
-    obj.ndim = np;
-    obj.energy = [&](const std::vector<double>& fon_vec) {
-        set_fon_vector(fon_vec);
-        return compute_target_energy(E_micro);
-    };
-    obj.gradient = [&](const std::vector<double>& fon_vec) {
-        set_fon_vector(fon_vec);
-        return compute_target_gradient(E_micro);
-    };
-    obj.hessian = [&](const std::vector<double>& fon_vec) {
-        set_fon_vector(fon_vec);
-        return compute_target_hessian(E_micro);
-    };
+    auto obj = build_fon_objective(E_micro);
 
     // Configure to match previous behavior (gradient_tol was FON_TOL * 10)
     TRSolverConfig config;
@@ -2366,15 +2066,11 @@ void REKS44Space::trust_region_fon_optimizer_44(
     trust_radius_44_ = solver.trust_radius();
 
     // Orbital swap (FON arithmetic + flag): ensure n >= 1 convention
-    const double swap_tol = 1.0 - 1e-4;
-    for (int p = 0; p < np; ++p) {
-        if (fon[p] < swap_tol) {
-            fon[p] = 2.0 - fon[p];
-            set_pair_fon(p, fon[p]);
-            needs_orbital_swap_[p] = true;
-            if (ctx.debug_level >= 1) {
+    apply_orbital_swaps(fon);
+    if (ctx.debug_level >= 1) {
+        for (int p = 0; p < np; ++p) {
+            if (needs_orbital_swap_[p])
                 outfile->Printf("  [TR] Orbital swap pair %d, FON -> %.6f\n", p, fon[p]);
-            }
         }
     }
 

@@ -45,6 +45,7 @@
  */
 
 #include "reks_math.h"
+#include "reks_fon_solver.h"
 #include <memory>
 #include <vector>
 #include <array>
@@ -188,6 +189,20 @@ public:
         std::vector<double>& dC, std::vector<double>& d2C) const = 0;
 
     /**
+     * @brief Compute d2C_L/(d fon_i d fon_j) for a single SA configuration
+     * @param K Configuration index
+     * @param pair_i First GVB pair index
+     * @param pair_j Second GVB pair index (pair_j > pair_i)
+     * @param[out] d2C_mixed Cross-derivatives (resized to n_microstates, zeroed)
+     *
+     * Default returns zeros -- correct for configs depending on only one pair's FON.
+     */
+    virtual void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
+        std::vector<double>& d2C_mixed) const {
+        d2C_mixed.assign(n_microstates(), 0.0);
+    }
+
+    /**
      * @brief Compute combined SA-REKS weights: C_L = sum_K w_K * C_K_L
      *
      * Default implementation uses n_sa_configs(), sa_config_weight(K),
@@ -204,6 +219,12 @@ public:
         std::vector<double>& dC_dfon,
         std::vector<double>& d2C_dfon2,
         int pair_idx = 0) const;
+
+    /**
+     * @brief Compute combined SA-REKS cross-derivatives d2C_L/(d fon_i d fon_j)
+     */
+    void compute_weight_mixed_derivs(int pair_i, int pair_j,
+        std::vector<double>& d2C_mixed) const;
 
     /**
      * @brief Compute energy for a single configuration
@@ -363,7 +384,7 @@ public:
      */
     [[nodiscard]] virtual std::vector<double> compute_energy_gradient(
         const std::vector<double>& E_micro,
-        const std::vector<double>& C_L) const = 0;
+        const std::vector<double>& C_L) const;
 
     /**
      * @brief Compute Hessian of E_SA w.r.t. FON variables
@@ -376,7 +397,7 @@ public:
      */
     [[nodiscard]] virtual std::vector<double> compute_energy_hessian(
         const std::vector<double>& E_micro,
-        const std::vector<double>& C_L) const = 0;
+        const std::vector<double>& C_L) const;
 
     // ========================================================================
     // Unified Target Function Interface (for dimension-agnostic FON solver)
@@ -386,38 +407,35 @@ public:
      * @brief Compute target energy for FON optimization
      *
      * This is the objective function minimized by the FON solver.
-     * For REKS(2,2): returns E_SA (state-averaged energy)
-     * For REKS(4,4): returns E_PPS (perfectly paired singlet energy)
+     * Returns E_SA (state-averaged energy) for all REKS(N,N).
      *
      * @param E_micro Vector of microstate energies
      * @return Target energy value
      */
     [[nodiscard]] virtual double compute_target_energy(
-        const std::vector<double>& E_micro) const = 0;
+        const std::vector<double>& E_micro) const;
 
     /**
      * @brief Compute gradient of target energy w.r.t. FON variables
      *
-     * For REKS(2,2): returns {dE_SA/dn_r}
-     * For REKS(4,4): returns {dE_PPS/dn_a, dE_PPS/dn_b}
+     * Returns {dE_SA/dn_pair} for each GVB pair.
      *
      * @param E_micro Vector of microstate energies
-     * @return Gradient vector of length n_fon_variables()
+     * @return Gradient vector of length n_pairs()
      */
     [[nodiscard]] virtual std::vector<double> compute_target_gradient(
-        const std::vector<double>& E_micro) const = 0;
+        const std::vector<double>& E_micro) const;
 
     /**
      * @brief Compute Hessian of target energy w.r.t. FON variables
      *
-     * For REKS(2,2): returns {d2E_SA/dn_r^2}
-     * For REKS(4,4): returns {H_aa, H_ab, H_ba, H_bb} (row-major)
+     * Returns d2E_SA/(dn_i dn_j) (row-major, n_pairs x n_pairs).
      *
      * @param E_micro Vector of microstate energies
-     * @return Hessian matrix (row-major, n_fon_variables x n_fon_variables)
+     * @return Hessian matrix (row-major, n_pairs x n_pairs)
      */
     [[nodiscard]] virtual std::vector<double> compute_target_hessian(
-        const std::vector<double>& E_micro) const = 0;
+        const std::vector<double>& E_micro) const;
 
     // ========================================================================
     // FON Solver (polymorphic dispatch)
@@ -596,13 +614,16 @@ public:
     // Orbital Swap Management (used by FON solver)
     // ========================================================================
 
-    /// Reset orbital swap flags before FON solving (default: no-op)
-    virtual void reset_swap_flags() {}
+    /// Reset orbital swap flags before FON solving.
+    /// Sizes the vector to n_pairs() and sets all to false.
+    void reset_swap_flags() {
+        needs_orbital_swap_.assign(n_pairs(), false);
+    }
 
-    /// Get orbital swap flags set during FON solving (default: no swaps)
+    /// Get orbital swap flags set during FON solving.
     /// Returns one bool per GVB pair.
-    [[nodiscard]] virtual std::vector<bool> get_orbital_swaps() const {
-        return std::vector<bool>(n_pairs(), false);
+    [[nodiscard]] const std::vector<bool>& get_orbital_swaps() const {
+        return needs_orbital_swap_;
     }
 
     /**
@@ -667,6 +688,22 @@ protected:
     /// Accumulated Lagrange multipliers (set by fock_sa_to_macro, read by SI code).
     /// Indexed by get_lagrangian_pairs(): [0]=W_ad/W_rs, [1]=W_bc, [2]=W_ac, [3]=W_bd
     std::vector<double> lagrangians_;
+
+    /// Orbital swap flags: set by solve_fon() when FON < 1 (n -> 2-n swap).
+    /// One flag per GVB pair. Sized by reset_swap_flags() before each solve_fon().
+    std::vector<bool> needs_orbital_swap_;
+
+    /// Build FONObjective from polymorphic compute_target_* methods.
+    /// E_micro is captured by reference -- caller must ensure it outlives the result.
+    FONObjective build_fon_objective(const std::vector<double>& E_micro);
+
+    /// Limit per-pair FON change to max_delta. Returns true if any pair was limited.
+    bool apply_fon_limiting(std::vector<double>& fon,
+                            const std::vector<double>& prev_fon,
+                            double max_delta) const;
+
+    /// Apply orbital swaps: if fon[p] < 1-1e-4, flip to 2-fon and set swap flag.
+    void apply_orbital_swaps(std::vector<double>& fon);
 
 private:
     /// Cached SA JK index map: pattern -> JK batch index (-1 if not in SA batch)
@@ -759,26 +796,8 @@ public:
         }
     }
 
-    [[nodiscard]] std::vector<double> compute_energy_gradient(
-        const std::vector<double>& E_micro,
-        const std::vector<double>& C_L) const override;
-
-    [[nodiscard]] std::vector<double> compute_energy_hessian(
-        const std::vector<double>& E_micro,
-        const std::vector<double>& C_L) const override;
-
     // ========================================================================
-    // Unified Target Function Interface (REKS(2,2): target = E_SA)
-    // ========================================================================
-
-    [[nodiscard]] double compute_target_energy(
-        const std::vector<double>& E_micro) const override;
-
-    [[nodiscard]] std::vector<double> compute_target_gradient(
-        const std::vector<double>& E_micro) const override;
-
-    [[nodiscard]] std::vector<double> compute_target_hessian(
-        const std::vector<double>& E_micro) const override;
+    // Unified Target Function Interface (uses base class E_SA default)
 
     void solve_fon(const std::vector<double>& E_micro,
                    const FONSolverContext& ctx) override;
@@ -870,6 +889,8 @@ public:
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
+    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
+        std::vector<double>& d2C_mixed) const override;
 
     // ========================================================================
     // Per-config FON Management (internal to generated code)
@@ -930,26 +951,7 @@ public:
         }
     }
 
-    [[nodiscard]] std::vector<double> compute_energy_gradient(
-        const std::vector<double>& E_micro,
-        const std::vector<double>& C_L) const override;
-
-    [[nodiscard]] std::vector<double> compute_energy_hessian(
-        const std::vector<double>& E_micro,
-        const std::vector<double>& C_L) const override;
-
-    // ========================================================================
-    // Unified Target Function Interface (REKS(4,4): target = E_PPS)
-    // ========================================================================
-
-    [[nodiscard]] double compute_target_energy(
-        const std::vector<double>& E_micro) const override;
-
-    [[nodiscard]] std::vector<double> compute_target_gradient(
-        const std::vector<double>& E_micro) const override;
-
-    [[nodiscard]] std::vector<double> compute_target_hessian(
-        const std::vector<double>& E_micro) const override;
+    // Unified Target Function Interface (uses base class E_SA default)
 
     void solve_fon(const std::vector<double>& E_micro,
                    const FONSolverContext& ctx) override;
@@ -1097,19 +1099,6 @@ private:
     // ========================================================================
     // FON Solver Strategy Functions
     // ========================================================================
-
-    /// Swap flags: set by strategy functions when FON swap (n -> 2-n) occurs.
-    /// The REKS bridge reads these to perform Ca_ column swaps.
-    /// One flag per GVB pair.
-    std::vector<bool> needs_orbital_swap_;
-
-    void reset_swap_flags() override {
-        needs_orbital_swap_.assign(n_pairs(), false);
-    }
-
-    [[nodiscard]] std::vector<bool> get_orbital_swaps() const override {
-        return needs_orbital_swap_;
-    }
 
     /// Initialize FON from 4x4 CI Hamiltonian diagonalization
     void initialize_fon_from_hamiltonian_44(const std::vector<double>& E_micro, int debug_level);

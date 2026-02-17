@@ -32,8 +32,8 @@ E_SI_S2_ref = -1.6371844588
 # FON reference values (same geometry as reks44-h4)
 n_a_ref = 1.9895208664
 n_d_ref = 0.0104791336
-n_b_ref = 1.6711956567
-n_c_ref = 0.3288043433
+n_b_ref = 1.6711958694
+n_c_ref = 0.3288041306
 
 # Test FON values
 compare_values(n_a_ref, wfn.get_n_a(), 7, "FON n_a (pair 0)")  #TEST

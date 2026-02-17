@@ -235,5 +235,144 @@ void REKSActiveSpace::fock_sa_to_macro(
     }
 }
 
+// ============================================================================
+// REKSActiveSpace: build_fon_objective (utility for FON solver wiring)
+// ============================================================================
+
+FONObjective REKSActiveSpace::build_fon_objective(const std::vector<double>& E_micro) {
+    FONObjective obj;
+    obj.ndim = n_pairs();
+    obj.energy = [this, &E_micro](const std::vector<double>& fon) {
+        set_fon_vector(fon);
+        return compute_target_energy(E_micro);
+    };
+    obj.gradient = [this, &E_micro](const std::vector<double>& fon) {
+        set_fon_vector(fon);
+        return compute_target_gradient(E_micro);
+    };
+    obj.hessian = [this, &E_micro](const std::vector<double>& fon) {
+        set_fon_vector(fon);
+        return compute_target_hessian(E_micro);
+    };
+    return obj;
+}
+
+// ============================================================================
+// REKSActiveSpace: apply_fon_limiting
+// ============================================================================
+
+bool REKSActiveSpace::apply_fon_limiting(std::vector<double>& fon,
+                                          const std::vector<double>& prev_fon,
+                                          double max_delta) const {
+    bool limited = false;
+    for (int p = 0; p < n_pairs(); ++p) {
+        double delta = fon[p] - prev_fon[p];
+        if (std::abs(delta) > max_delta) {
+            fon[p] = prev_fon[p] + std::copysign(max_delta, delta);
+            fon[p] = std::clamp(fon[p], 0.0, 2.0);
+            limited = true;
+        }
+    }
+    return limited;
+}
+
+// ============================================================================
+// REKSActiveSpace: apply_orbital_swaps
+// ============================================================================
+
+void REKSActiveSpace::apply_orbital_swaps(std::vector<double>& fon) {
+    const double swap_tol = 1.0 - 1e-4;
+    for (int p = 0; p < n_pairs(); ++p) {
+        if (fon[p] < swap_tol) {
+            fon[p] = 2.0 - fon[p];
+            set_pair_fon(p, fon[p]);
+            needs_orbital_swap_[p] = true;
+        }
+    }
+}
+
+// ============================================================================
+// REKSActiveSpace: compute_weight_mixed_derivs (generic SA combination)
+// ============================================================================
+
+void REKSActiveSpace::compute_weight_mixed_derivs(int pair_i, int pair_j,
+    std::vector<double>& d2C_mixed) const {
+    const int n_micro = n_microstates();
+    d2C_mixed.assign(n_micro, 0.0);
+    std::vector<double> d2C_K(n_micro);
+    for (int K = 0; K < n_sa_configs(); ++K) {
+        compute_config_weight_mixed_derivs(K, pair_i, pair_j, d2C_K);
+        double w_K = sa_config_weight(K);
+        for (int L = 0; L < n_micro; ++L) {
+            d2C_mixed[L] += w_K * d2C_K[L];
+        }
+    }
+}
+
+// ============================================================================
+// REKSActiveSpace: compute_target_* (E_SA target for all REKS(N,N))
+// ============================================================================
+
+double REKSActiveSpace::compute_target_energy(const std::vector<double>& E_micro) const {
+    std::vector<double> C_L;
+    compute_weights(C_L);
+    return compute_config_energy(C_L, E_micro, get_symmetry_factors());
+}
+
+std::vector<double> REKSActiveSpace::compute_target_gradient(const std::vector<double>& E_micro) const {
+    std::vector<double> C_L;
+    compute_weights(C_L);
+    return compute_energy_gradient(E_micro, C_L);
+}
+
+std::vector<double> REKSActiveSpace::compute_target_hessian(const std::vector<double>& E_micro) const {
+    std::vector<double> C_L;
+    compute_weights(C_L);
+    return compute_energy_hessian(E_micro, C_L);
+}
+
+// ============================================================================
+// REKSActiveSpace: compute_energy_gradient / compute_energy_hessian (defaults)
+// ============================================================================
+
+std::vector<double> REKSActiveSpace::compute_energy_gradient(
+    const std::vector<double>& E_micro,
+    const std::vector<double>& /*C_L*/) const {
+    int np = n_pairs();
+    auto factors = get_symmetry_factors();
+    std::vector<double> grad(np);
+    for (int p = 0; p < np; ++p) {
+        std::vector<double> dC(n_microstates()), d2C(n_microstates());
+        compute_weight_derivs(dC, d2C, p);
+        grad[p] = compute_config_energy(dC, E_micro, factors);
+    }
+    return grad;
+}
+
+std::vector<double> REKSActiveSpace::compute_energy_hessian(
+    const std::vector<double>& E_micro,
+    const std::vector<double>& /*C_L*/) const {
+    int np = n_pairs();
+    auto factors = get_symmetry_factors();
+    std::vector<double> H(np * np, 0.0);
+    // Diagonal: d2E/dn_p^2
+    for (int p = 0; p < np; ++p) {
+        std::vector<double> dC(n_microstates()), d2C(n_microstates());
+        compute_weight_derivs(dC, d2C, p);
+        H[p * np + p] = compute_config_energy(d2C, E_micro, factors);
+    }
+    // Off-diagonal: d2E/(dn_i dn_j)
+    for (int i = 0; i < np; ++i) {
+        for (int j = i + 1; j < np; ++j) {
+            std::vector<double> d2C_mixed(n_microstates());
+            compute_weight_mixed_derivs(i, j, d2C_mixed);
+            double H_ij = compute_config_energy(d2C_mixed, E_micro, factors);
+            H[i * np + j] = H_ij;
+            H[j * np + i] = H_ij;
+        }
+    }
+    return H;
+}
+
 }  // namespace reks
 }  // namespace psi

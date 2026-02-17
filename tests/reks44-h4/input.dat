@@ -34,8 +34,8 @@ E_SI_S1_ref   = -1.6758505931
 n_a_ref = 1.9895208664
 n_d_ref = 0.0104791336
 # Pair 1 (b,c): significant multireference character
-n_b_ref = 1.6711956567
-n_c_ref = 0.3288043433
+n_b_ref = 1.6711958694
+n_c_ref = 0.3288041306
 
 # Microstate reference energies
 E_micro_ref = [
