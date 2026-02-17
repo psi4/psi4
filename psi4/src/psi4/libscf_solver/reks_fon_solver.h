@@ -824,6 +824,143 @@ inline FONOptResult select_best_solution(
     return lowest_energy;
 }
 
+// ============================================================================
+// 1D Newton-Raphson for per-config FON optimization
+// ============================================================================
+
+/**
+ * @brief Configuration for 1D Newton-Raphson per-config FON optimization.
+ *
+ * Two presets cover all current use cases:
+ * - scf_embedded: OSS1/OSS2, [0,2] bounds, boundary masking, positive-hessian rejection
+ * - post_scf: OSS3/OSS4, [1,2] bounds, simpler convergence
+ */
+struct Config1DNR {
+    double lower_bound = 0.0;
+    double upper_bound = 2.0;
+    double grad_tol = 1e-10;
+    double hess_threshold = 1e-10;
+    bool reject_positive_hess = false;
+    bool boundary_masking = false;
+    double max_step = 0.5;
+    int max_iter = 50;
+    double step_tol = 0.0;
+    bool check_step_convergence = false;
+    bool proportional_fallback = false;
+    double fallback_fraction = 0.5;
+    int debug_level = 0;
+    const char* label = "";
+
+    static Config1DNR scf_embedded_preset(const char* lbl, int dbg) {
+        Config1DNR c;
+        c.lower_bound = 0.0;
+        c.upper_bound = 2.0;
+        c.grad_tol = constants::FON_TOL * 10.0;
+        c.hess_threshold = constants::HESSIAN_THRESHOLD;
+        c.reject_positive_hess = true;
+        c.boundary_masking = true;
+        c.max_step = constants::FON_MAX_STEP;
+        c.max_iter = constants::FON_MAX_ITER;
+        c.step_tol = constants::FON_TOL;
+        c.check_step_convergence = true;
+        c.proportional_fallback = false;
+        c.fallback_fraction = 0.5;
+        c.debug_level = dbg;
+        c.label = lbl;
+        return c;
+    }
+
+    static Config1DNR post_scf_preset() {
+        Config1DNR c;
+        c.lower_bound = 1.0;
+        c.upper_bound = 2.0;
+        c.grad_tol = 1e-10;
+        c.hess_threshold = 1e-12;
+        c.reject_positive_hess = false;
+        c.boundary_masking = false;
+        c.max_step = 0.5;
+        c.max_iter = 50;
+        c.check_step_convergence = false;
+        c.proportional_fallback = true;
+        c.fallback_fraction = 0.1;
+        c.debug_level = 0;
+        c.label = "";
+        return c;
+    }
+};
+
+/**
+ * @brief Generic 1D Newton-Raphson optimizer for per-config FON variables.
+ *
+ * Handles both SCF-embedded (OSS1/OSS2: concave landscape, boundary masking)
+ * and post-SCF (OSS3/OSS4: simpler convergence) via Config1DNR presets.
+ *
+ * @param initial_fon Starting FON value
+ * @param set_fon Callback to set FON in active space
+ * @param compute_grad Callback returning gradient at current FON
+ * @param compute_hess Callback returning hessian at current FON
+ * @param cfg Configuration (use presets for standard cases)
+ * @return Optimized FON value
+ */
+inline double optimize_1d_config_fon(
+    double initial_fon,
+    std::function<void(double)> set_fon,
+    std::function<double()> compute_grad,
+    std::function<double()> compute_hess,
+    const Config1DNR& cfg)
+{
+    double fon = initial_fon;
+
+    for (int iter = 0; iter < cfg.max_iter; ++iter) {
+        double grad = compute_grad();
+        double hess = compute_hess();
+
+        // Boundary masking: zero gradient at active boundaries
+        double eff_grad = grad;
+        if (cfg.boundary_masking) {
+            if (fon >= cfg.upper_bound - 1e-10 && grad < 0.0) eff_grad = 0.0;
+            if (fon <= cfg.lower_bound + 1e-10 && grad > 0.0) eff_grad = 0.0;
+        }
+
+        // Primary convergence check
+        double check_grad = cfg.boundary_masking ? eff_grad : grad;
+        if (std::abs(check_grad) < cfg.grad_tol) break;
+
+        // Compute step
+        double delta;
+        bool use_fallback = (std::abs(hess) < cfg.hess_threshold);
+        if (cfg.reject_positive_hess && hess > 0.0) use_fallback = true;
+
+        if (use_fallback) {
+            if (cfg.proportional_fallback) {
+                delta = -cfg.fallback_fraction * grad;
+            } else {
+                double ref_grad = cfg.boundary_masking ? eff_grad : grad;
+                delta = -std::copysign(cfg.max_step * cfg.fallback_fraction, ref_grad);
+                if (std::abs(ref_grad) < 1e-10) delta = 0.0;
+            }
+        } else {
+            delta = -grad / hess;
+        }
+
+        // Step limiting
+        if (std::abs(delta) > cfg.max_step) {
+            delta = std::copysign(cfg.max_step, delta);
+        }
+
+        // Apply with bounds
+        double fon_new = std::clamp(fon + delta, cfg.lower_bound, cfg.upper_bound);
+        delta = fon_new - fon;
+        fon = fon_new;
+        set_fon(fon);
+
+        // Secondary convergence (step size)
+        if (cfg.check_step_convergence && std::abs(delta) < cfg.step_tol) break;
+    }
+
+    return fon;
+}
+
 }  // namespace reks
 }  // namespace psi
 
