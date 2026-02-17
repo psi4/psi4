@@ -40,7 +40,9 @@
  */
 
 #include "reks_active_space.h"
+#include "reks_fon_solver.h"
 #include "psi4/libmints/matrix.h"
+#include "psi4/libpsi4util/PsiOutStream.h"
 #include <stdexcept>
 #include <cmath>
 #include <algorithm>
@@ -372,6 +374,314 @@ std::vector<double> REKSActiveSpace::compute_energy_hessian(
         }
     }
     return H;
+}
+
+// ============================================================================
+// REKSActiveSpace: FON Solver State Initialization
+// ============================================================================
+
+void REKSActiveSpace::init_fon_solver_state() {
+    int np = n_pairs();
+    initial_fon_.assign(np, -1.0);
+    prev_fon_.assign(np, 1.0);
+    prev_prev_fon_.assign(np, 1.0);
+    prev_pre_swap_fon_.assign(np, 1.0);
+    prev_prev_pre_swap_fon_.assign(np, 1.0);
+    fon_initialized_ = false;
+    fon_oscillation_count_ = 0;
+    fon_oscillation_frozen_ = false;
+    trust_radius_ = constants::TR_DELTA_INIT;
+}
+
+// ============================================================================
+// REKSActiveSpace: configure_fon_solver (common params)
+// ============================================================================
+
+void REKSActiveSpace::configure_fon_solver(const FONSolverConfig& config) {
+    solver_level_ = config.solver_level;
+    freeze_iters_ = config.freeze_iters;
+    max_delta_ = config.max_delta;
+    branch_criterion_ = config.branch_criterion;
+    energy_tolerance_ = config.energy_tolerance;
+    if (!config.initial_fons.empty()) {
+        initial_fon_ = config.initial_fons;
+    } else {
+        std::fill(initial_fon_.begin(), initial_fon_.end(), -1.0);
+    }
+}
+
+// ============================================================================
+// REKSActiveSpace: Default virtual hook implementations
+// ============================================================================
+
+std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
+    const std::vector<double>& /*E_micro*/, int /*debug_level*/) const {
+    return std::vector<double>(n_pairs(), 1.0);
+}
+
+void REKSActiveSpace::apply_pre_optimization_constraints(
+    const std::vector<double>& /*E_micro*/, std::vector<double>& /*fon*/) {
+    // No-op by default
+}
+
+void REKSActiveSpace::optimize_config_fons(
+    const std::vector<double>& /*E_micro*/, const FONSolverContext& /*ctx*/) {
+    // No-op by default
+}
+
+// ============================================================================
+// REKSActiveSpace: Unified solve_fon
+// ============================================================================
+
+void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
+                                 const FONSolverContext& ctx) {
+    int np = n_pairs();
+
+    // --- Lazy init of state vectors ---
+    if (prev_fon_.empty()) init_fon_solver_state();
+
+    std::vector<double> fon = get_fon_vector();
+
+    // =========================================================================
+    // INIT (once, after init_delay_ iterations)
+    // =========================================================================
+    if (!fon_initialized_) {
+        if (ctx.scf_iteration < init_delay_) {
+            // Pre-init: keep FON at default=1.0
+            for (int p = 0; p < np; ++p) set_pair_fon(p, 1.0);
+            return;
+        }
+
+        // Check for user-provided initial FON
+        bool has_user_initial = true;
+        for (int p = 0; p < np; ++p) {
+            if (initial_fon_[p] < 0.0) { has_user_initial = false; break; }
+        }
+
+        if (has_user_initial) {
+            set_fon_vector(initial_fon_);
+            fon = initial_fon_;
+            if (ctx.debug_level >= 1) {
+                outfile->Printf("  [FON-INIT] Using user-provided initial FON: (");
+                for (int p = 0; p < np; ++p)
+                    outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
+                outfile->Printf(")\n");
+            }
+        } else {
+            auto ci_fon = initialize_fon_from_ci(E_micro, ctx.debug_level);
+            set_fon_vector(ci_fon);
+            fon = ci_fon;
+
+            outfile->Printf("\n  [FON-INIT] CI initialization: FON = [");
+            for (size_t p = 0; p < ci_fon.size(); ++p) {
+                outfile->Printf("%.6f%s", ci_fon[p], p + 1 < ci_fon.size() ? ", " : "");
+            }
+            outfile->Printf("]\n");
+        }
+
+        prev_fon_ = fon;
+        fon_initialized_ = true;
+    }
+
+    // =========================================================================
+    // Phase 1: Freeze FON for initial iterations
+    // =========================================================================
+    if (ctx.scf_iteration < freeze_iters_) {
+        if (ctx.debug_level >= 1) {
+            outfile->Printf("\n  === FON Solver: Phase 1 (FON frozen) ===\n");
+            outfile->Printf("  Iteration %d < %d: keeping FON frozen\n",
+                            ctx.scf_iteration, freeze_iters_);
+        }
+        prev_fon_ = get_fon_vector();
+        return;
+    }
+
+    // =========================================================================
+    // Oscillation frozen: skip optimization
+    // =========================================================================
+    if (fon_oscillation_frozen_) {
+        if (ctx.debug_level >= 1) {
+            outfile->Printf("  FON frozen (oscillation), skipping.\n");
+        }
+        return;
+    }
+
+    // =========================================================================
+    // Symmetry Detection (per pair)
+    // =========================================================================
+    auto pair_symmetric = detect_fon_symmetry(E_micro);
+
+    bool all_symmetric = true;
+    for (int p = 0; p < np; ++p) {
+        if (pair_symmetric[p]) {
+            double target = 1.0;
+            double delta = target - prev_fon_[p];
+            if (std::abs(delta) > max_delta_) {
+                target = prev_fon_[p] + std::copysign(max_delta_, delta);
+                target = std::clamp(target, 0.0, 2.0);
+            }
+            fon[p] = target;
+            set_pair_fon(p, fon[p]);
+            prev_fon_[p] = fon[p];
+
+            if (ctx.debug_level >= 1) {
+                outfile->Printf("  [Symmetry] Pair %d symmetric, driving FON -> %.6f\n", p, fon[p]);
+            }
+        } else {
+            all_symmetric = false;
+        }
+    }
+
+    if (all_symmetric) {
+        if (ctx.debug_level >= 1) {
+            double E_SA = compute_target_energy(E_micro);
+            outfile->Printf("  All pairs symmetric, E_SA = %20.12f\n", E_SA);
+        }
+        return;
+    }
+
+    // =========================================================================
+    // Pre-optimization constraints (e.g., coupling threshold)
+    // =========================================================================
+    apply_pre_optimization_constraints(E_micro, fon);
+    set_fon_vector(fon);
+
+    // =========================================================================
+    // TR Optimization
+    // =========================================================================
+    auto obj = build_fon_objective(E_micro);
+    TrustRegionFONSolver solver(np);
+
+    if (solver_level_ >= 2) {
+        // Single-start TR with persistent trust_radius
+        TRSolverConfig config;
+        config.gradient_tol = constants::FON_TOL;
+        config.initial_trust_radius = trust_radius_;
+        config.debug_level = ctx.debug_level;
+
+        auto result = solver.optimize(obj, fon, config);
+        fon = result.fon;
+        trust_radius_ = solver.trust_radius();
+
+        if (ctx.debug_level >= 1) {
+            outfile->Printf("  [TR] Single-start: FON=(");
+            for (int p = 0; p < np; ++p)
+                outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
+            outfile->Printf("), E=%.10f, iters=%d, TR=%.4f\n",
+                            result.energy, result.iterations, trust_radius_);
+        }
+    } else {
+        // Multi-start TR
+        TRSolverConfig config;
+        config.gradient_tol = constants::FON_TOL;
+        config.debug_level = 0;  // quiet inner solvers
+
+        auto ci_fon = initialize_fon_from_ci(E_micro, 0);
+        auto starts = generate_multistart_grid(np, fon, ci_fon);
+        auto results = solver.optimize_multi_start(obj, starts, config);
+        auto selected = select_best_solution(results, prev_fon_,
+                                              branch_criterion_, energy_tolerance_);
+        fon = selected.fon;
+
+        if (ctx.debug_level >= 1) {
+            outfile->Printf("  [multi-start] %zu starts -> selected: FON=(", starts.size());
+            for (int p = 0; p < np; ++p)
+                outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
+            outfile->Printf("), E=%.10f\n", selected.energy);
+        }
+    }
+
+    set_fon_vector(fon);
+
+    // =========================================================================
+    // Post-optimization: limiting + orbital swaps
+    // =========================================================================
+    std::vector<double> pre_swap_fon = fon;
+    std::vector<double> saved_prev_fon = prev_fon_;
+
+    bool limited = apply_fon_limiting(fon, saved_prev_fon, max_delta_);
+    if (limited) {
+        set_fon_vector(fon);
+        if (ctx.debug_level >= 1) {
+            outfile->Printf("  [FON-LIMIT] limited to (");
+            for (int p = 0; p < np; ++p)
+                outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
+            outfile->Printf(")\n");
+        }
+    }
+
+    apply_orbital_swaps(fon);
+    if (ctx.debug_level >= 1) {
+        for (int p = 0; p < np; ++p) {
+            if (needs_orbital_swap_[p])
+                outfile->Printf("  [Orbital swap] pair %d FON < 1.0, FON -> %.6f\n", p, fon[p]);
+        }
+    }
+
+    // =========================================================================
+    // Oscillation Detection (multi-start only)
+    // =========================================================================
+    if (solver_level_ <= 1) {
+        const double oscillation_threshold = 0.15;
+
+        if (ctx.scf_iteration >= 5 && !fon_oscillation_frozen_) {
+            bool oscillation_detected = false;
+            for (int p = 0; p < np; ++p) {
+                double diff_2ago = std::abs(pre_swap_fon[p] - prev_prev_pre_swap_fon_[p]);
+                double diff_1ago = std::abs(pre_swap_fon[p] - prev_pre_swap_fon_[p]);
+                if (diff_2ago < oscillation_threshold && diff_1ago > oscillation_threshold * 0.5 &&
+                    diff_2ago < diff_1ago * 0.4) {
+                    oscillation_detected = true;
+                }
+            }
+
+            if (oscillation_detected) {
+                fon_oscillation_count_++;
+                if (ctx.debug_level >= 1) {
+                    outfile->Printf("  [oscillation] count=%d\n", fon_oscillation_count_);
+                }
+
+                if (fon_oscillation_count_ >= 3) {
+                    for (int p = 0; p < np; ++p) {
+                        double avg = (pre_swap_fon[p] + prev_pre_swap_fon_[p] + prev_prev_pre_swap_fon_[p]) / 3.0;
+                        if (avg < 1.0 - 1e-4) avg = 2.0 - avg;
+                        fon[p] = avg;
+                    }
+                    fon_oscillation_frozen_ = true;
+                    set_fon_vector(fon);
+                    if (ctx.debug_level >= 1) {
+                        outfile->Printf("  [FON FROZEN] at average: (");
+                        for (int p = 0; p < np; ++p)
+                            outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
+                        outfile->Printf(")\n");
+                    }
+                }
+            } else {
+                fon_oscillation_count_ = 0;
+            }
+        }
+    }
+
+    // =========================================================================
+    // Update history
+    // =========================================================================
+    prev_prev_fon_ = saved_prev_fon;
+    prev_fon_ = fon;
+
+    prev_prev_pre_swap_fon_ = prev_pre_swap_fon_;
+    prev_pre_swap_fon_ = pre_swap_fon;
+
+    // =========================================================================
+    // Per-config FON optimization (multi-start only)
+    // =========================================================================
+    if (solver_level_ <= 1) {
+        optimize_config_fons(E_micro, ctx);
+    }
+
+    if (ctx.debug_level >= 1) {
+        double E_SA = compute_target_energy(E_micro);
+        outfile->Printf("\n  === FON Solver Final: E_SA = %20.12f ===\n", E_SA);
+    }
 }
 
 }  // namespace reks

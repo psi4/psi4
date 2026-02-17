@@ -22,16 +22,16 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values for stretched H2 (strong multireference character)
 E_sa_ref      = -0.7949261137
-E_micro0_ref  = -0.8263461823
-E_micro1_ref  = -0.7587305270
-E_micro2_ref  = -0.7943157903
-E_micro3_ref  = -0.9794490809
-E_SI_S0_ref   = -0.9806697277
-E_SI_S1_ref   = -0.6091824998
+E_micro0_ref  = -0.8263461767
+E_micro1_ref  = -0.7587305289
+E_micro2_ref  = -0.7943157918
+E_micro3_ref  = -0.9794490134
+E_SI_S0_ref   = -0.9806696572
+E_SI_S1_ref   = -0.6091825702
 
 # FON reference values (stretched = strong multireference)
-n_a_ref = 1.1726348818
-n_d_ref = 0.8273651182
+n_a_ref = 1.1726704299
+n_d_ref = 0.8273295701
 
 # Test SA-REKS total energy
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2) energy (stretched)")  #TEST

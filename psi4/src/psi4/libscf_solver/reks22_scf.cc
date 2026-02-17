@@ -56,16 +56,10 @@ namespace reks {
 
 REKS22Space::REKS22Space(double w_pps, double w_oss) : w_pps_(w_pps), w_oss_(w_oss) {
     // Initialize GVB pair at symmetric occupation: n_r=1.0, n_s=1.0
-    // This is consistent with GAMESS and allows the FON optimizer to
-    // find the global minimum (which may be at n_r != 2.0 for some systems).
-    //
-    // At n_r=1.0: C_0=0.25, C_1=0.25, C_2=0.5, C_3=0.0
-    // All weights are non-negative, ensuring stable DIIS convergence.
-    // The FON optimizer will find the correct minimum during Phase 2.
     pairs_ = {GVBPair(0, 1, 1.0)};
 
-    // Initialize initial FON storage (one per pair, -1.0 = use default)
-    initial_fon_.assign(n_pairs(), -1.0);
+    // Initialize FON solver state (base class)
+    init_fon_solver_state();
 
     // Initialize microstate occupation patterns
     init_microstates();
@@ -260,180 +254,13 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
 }
 
 // ---------------------------------------------------------------------------
-// FON solver configuration
+// FON solver virtual hook: detect_fon_symmetry (REKS(2,2))
 // ---------------------------------------------------------------------------
 
-void REKS22Space::configure_fon_solver(const FONSolverConfig& config) {
-    solver_level_ = config.solver_level;
-    freeze_iters_ = config.freeze_iters;
-    max_delta_ = config.max_delta;
-    if (!config.initial_fons.empty()) {
-        initial_fon_ = config.initial_fons;
-    } else {
-        std::fill(initial_fon_.begin(), initial_fon_.end(), -1.0);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// FON solver: REKS(2,2) single-variable optimization of n_r
-// ---------------------------------------------------------------------------
-//
-// TWO-PHASE SCF FOR STABLE CONVERGENCE:
-//
-// Phase 1 (iter < freeze_iters_):
-//   - Freeze FON at initial value (e.g., n_r = 1.0)
-//   - Let orbitals converge to this fixed electronic state
-//   - DIIS works correctly with consistent C_L weights
-//
-// Phase 2 (iter >= freeze_iters_):
-//   - Enable FON optimization via multi-start Newton-Raphson
-//   - Limit FON change per SCF iteration (max_delta_)
-//   - Ensures Fock matrix continuity for DIIS
-
-void REKS22Space::solve_fon(const std::vector<double>& E_micro, const FONSolverContext& ctx) {
-    double n_r_current = pairs_[0].fon_p;
-
-    // Apply user-provided initial FON (once, on first call)
-    if (!fon_initialized_) {
-        if (initial_fon_[0] >= 0.0) {
-            n_r_current = initial_fon_[0];
-            pairs_[0].set_fon(n_r_current);
-            if (ctx.debug_level >= 1) {
-                outfile->Printf("  [FON-INIT] Using user-provided initial FON: n_r = %.6f\n",
-                               n_r_current);
-            }
-        }
-        fon_initialized_ = true;
-    }
-
-    // =========================================================================
-    // Phase 1: Freeze FON for initial iterations
-    // =========================================================================
-    if (ctx.scf_iteration < freeze_iters_) {
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("\n  === RexSolver(2,2): Phase 1 (FON frozen) ===\n");
-            outfile->Printf("  Iteration %d < %d: keeping n_r = %.6f (frozen)\n", ctx.scf_iteration, freeze_iters_,
-                            n_r_current);
-        }
-        prev_n_r_ = n_r_current;
-        return;
-    }
-
-    // Mark phase transition (for potential DIIS reset)
-    if (ctx.scf_iteration == freeze_iters_ && ctx.debug_level >= 1) {
-        outfile->Printf("\n  === Phase transition: enabling FON optimization ===\n");
-    }
-
-    // =========================================================================
-    // Phase 2: Optimize FON with step limiting
-    // =========================================================================
-
-    // =========================================================================
-    // Symmetry Detection: For symmetric molecules (E[0] ~ E[1]), n_r=1 is correct
-    // =========================================================================
+std::vector<bool> REKS22Space::detect_fon_symmetry(const std::vector<double>& E_micro) const {
     const double symmetry_threshold = 1.0e-3;
     double E_asymmetry = std::abs(E_micro[0] - E_micro[1]);
-
-    if (E_asymmetry < symmetry_threshold) {
-        double n_r_symmetric = 1.0;
-
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("\n  === RexSolver(2,2): Symmetry Detected ===\n");
-            outfile->Printf("  |E[0] - E[1]| = %.2e < %.2e (threshold)\n", E_asymmetry, symmetry_threshold);
-            outfile->Printf("  Setting n_r = 1.0 (symmetric biradical solution)\n");
-        }
-
-        // Apply FON change limiting even for symmetric solution
-        double delta_from_prev = n_r_symmetric - prev_n_r_;
-        if (std::abs(delta_from_prev) > max_delta_) {
-            n_r_symmetric = prev_n_r_ + std::copysign(max_delta_, delta_from_prev);
-            n_r_symmetric = std::clamp(n_r_symmetric, 0.0, 2.0);
-            if (ctx.debug_level >= 1) {
-                outfile->Printf("  FON change limited: 1.0 -> %.6f\n", n_r_symmetric);
-            }
-        }
-
-        pairs_[0].set_fon(n_r_symmetric);
-        prev_n_r_ = n_r_symmetric;
-
-        if (ctx.debug_level >= 1) {
-            double E_SA = compute_target_energy(E_micro);
-            outfile->Printf("  Final: n_r = %12.8f, n_s = %12.8f, E_SA = %20.12f\n", n_r_symmetric, 2.0 - n_r_symmetric,
-                            E_SA);
-        }
-        return;
-    }
-
-    if (ctx.debug_level >= 1) {
-        outfile->Printf("\n  === RexSolver(2,2): Phase 2 (FON optimization) ===\n");
-        outfile->Printf("  E_micro: [0]=%.8f, [1]=%.8f, [2]=%.8f, [3]=%.8f\n", E_micro[0], E_micro[1], E_micro[2],
-                        E_micro[3]);
-        outfile->Printf("  prev_n_r = %.6f, max_delta = %.4f\n", prev_n_r_, max_delta_);
-    }
-
-    // Build generic objective via polymorphic interface
-    auto obj = build_fon_objective(E_micro);
-
-    TRSolverConfig config;
-    config.max_iter = reks::constants::FON_MAX_ITER;
-    config.gradient_tol = reks::constants::FON_TOL;
-    config.step_tol = reks::constants::FON_TOL;
-    config.debug_level = ctx.debug_level;
-
-    TrustRegionFONSolver solver(1);
-
-    double best_n_r;
-    double best_E_SA;
-
-    if (solver_level_ >= 2) {
-        // Single-start TR from current FON
-        auto result = solver.optimize(obj, {n_r_current}, config);
-        best_n_r = result.fon[0];
-        best_E_SA = result.energy;
-
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  Single-start TR: n_r=%.8f, E_SA=%.10f, converged=%d, iters=%d\n",
-                            best_n_r, best_E_SA, result.converged, result.iterations);
-        }
-    } else {
-        // Multi-start optimization (FON_SOLVER=1, default)
-        std::vector<std::vector<double>> starts = {{n_r_current}, {0.5}, {1.0}, {1.5}};
-        auto results = solver.optimize_multi_start(obj, starts, config);
-        auto best = select_best_solution(results, {prev_n_r_}, "ENERGY", 0.0);
-
-        best_n_r = best.fon[0];
-        best_E_SA = best.energy;
-
-        if (ctx.debug_level >= 1) {
-            for (const auto& r : results) {
-                outfile->Printf("  Start %d: n_r=%.8f, E_SA=%.10f, converged=%d, iters=%d\n",
-                                r.start_id, r.fon[0], r.energy, r.converged, r.iterations);
-            }
-        }
-    }
-
-    // =========================================================================
-    // Apply FON change limiting for DIIS stability
-    // =========================================================================
-    std::vector<double> best_fon = {best_n_r};
-    bool limited = apply_fon_limiting(best_fon, {prev_n_r_}, max_delta_);
-    if (limited) {
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  FON change limited: %.6f -> %.6f (delta %.4f -> %.4f)\n",
-                            best_n_r, best_fon[0], best_n_r - prev_n_r_, best_fon[0] - prev_n_r_);
-        }
-        best_n_r = best_fon[0];
-        set_fon_vector({best_n_r});
-        best_E_SA = compute_target_energy(E_micro);
-    }
-
-    // Update FON
-    pairs_[0].set_fon(best_n_r);
-    prev_n_r_ = best_n_r;
-
-    if (ctx.debug_level >= 1) {
-        outfile->Printf("  Final: n_r = %12.8f, n_s = %12.8f, E_SA = %20.12f\n", pairs_[0].fon_p, pairs_[0].fon_q, best_E_SA);
-    }
+    return {E_asymmetry < symmetry_threshold};
 }
 
 // ---------------------------------------------------------------------------

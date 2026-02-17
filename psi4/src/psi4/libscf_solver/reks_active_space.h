@@ -444,27 +444,31 @@ public:
     /**
      * @brief Optimize FON variables given microstate energies
      *
-     * This is the main entry point for FON optimization, called from form_G().
-     * Replaces the old rex_solver() with its if-dispatch by n_pairs.
+     * Unified algorithm: init -> freeze -> oscillation check -> symmetry ->
+     * pre-optimization constraints -> TR optimization -> limiting -> swaps ->
+     * oscillation detection -> history update -> config FONs.
      *
-     * REKS22Space: 1D Newton-Raphson
-     * REKS44Space: dispatch by solver_level (NR/TR/MS/Adaptive/Original)
+     * Derived classes customize behavior through virtual hooks:
+     * - initialize_fon_from_ci(): CI Hamiltonian initialization
+     * - detect_fon_symmetry(): per-pair symmetry detection
+     * - apply_pre_optimization_constraints(): coupling threshold etc.
+     * - optimize_config_fons(): per-config OSS1/OSS2 optimization
      *
      * @param E_micro Vector of SA microstate energies
      * @param ctx Per-iteration context (SCF iteration, debug level)
      */
     virtual void solve_fon(const std::vector<double>& E_micro,
-                           const FONSolverContext& ctx) = 0;
+                           const FONSolverContext& ctx);
 
     /**
      * @brief Configure FON solver options (called once from reks_common_init)
      *
-     * Default implementation stores nothing (REKS22Space has no config).
-     * REKS44Space overrides to store solver_level, multi_start, etc.
+     * Stores common parameters (solver_level, freeze_iters, max_delta, etc.).
+     * Derived classes override to store additional params (e.g., coupling_threshold).
      *
      * @param config Configuration read from Psi4 Options
      */
-    virtual void configure_fon_solver(const FONSolverConfig& /*config*/) {}
+    virtual void configure_fon_solver(const FONSolverConfig& config);
 
     // ========================================================================
     // Fock Coupling: SA -> Macro Fock Matrix
@@ -705,6 +709,66 @@ protected:
     /// Apply orbital swaps: if fon[p] < 1-1e-4, flip to 2-fon and set swap flag.
     void apply_orbital_swaps(std::vector<double>& fon);
 
+    // ========================================================================
+    // FON Solver: Virtual Hooks (override in derived classes)
+    // ========================================================================
+
+    /**
+     * @brief Initialize FON from CI Hamiltonian diagonalization.
+     * Default: returns vector of 1.0 (no CI init, used by REKS(2,2)).
+     * REKS(4,4) overrides to do 4x4 CI Hamiltonian diagonalization.
+     */
+    virtual std::vector<double> initialize_fon_from_ci(
+        const std::vector<double>& E_micro, int debug_level) const;
+
+    /**
+     * @brief Detect per-pair FON symmetry from microstate energies.
+     * Returns vector of bools, one per GVB pair (true = symmetric, drive to 1.0).
+     * REKS(2,2): |E[0]-E[1]| check. REKS(4,4): per-pair E_ad/E_bc asymmetry.
+     */
+    virtual std::vector<bool> detect_fon_symmetry(
+        const std::vector<double>& E_micro) const = 0;
+
+    /**
+     * @brief Apply pre-optimization constraints (e.g., coupling threshold).
+     * Default: no-op. REKS(4,4) overrides to fix FON at boundary.
+     */
+    virtual void apply_pre_optimization_constraints(
+        const std::vector<double>& E_micro, std::vector<double>& fon);
+
+    /**
+     * @brief Optimize per-config FON variables (OSS1/OSS2 etc.).
+     * Default: no-op. REKS(4,4) overrides for embedded OSS1/OSS2 optimization.
+     */
+    virtual void optimize_config_fons(
+        const std::vector<double>& E_micro, const FONSolverContext& ctx);
+
+    // ========================================================================
+    // FON Solver: State (shared across all REKS(N,N))
+    // ========================================================================
+
+    // --- Configuration (set via configure_fon_solver) ---
+    int solver_level_ = 1;                  ///< 1=Multi-start TR, 2=Single-start TR
+    int freeze_iters_ = 0;                  ///< Phase 1 frozen iterations
+    int init_delay_ = 0;                    ///< Delay init by N iters (0=REKS22, 2=REKS44)
+    double max_delta_ = 2.0;               ///< Max FON change per SCF iteration
+    std::string branch_criterion_ = "ENERGY";   ///< Multi-start selection
+    double energy_tolerance_ = 0.0;         ///< Energy tolerance for AUTO branch
+    std::vector<double> initial_fon_;       ///< User-provided initial FON (-1.0 = auto)
+
+    // --- Runtime state (persistent across SCF iterations) ---
+    bool fon_initialized_ = false;          ///< One-shot init flag
+    double trust_radius_ = reks::constants::TR_DELTA_INIT;  ///< Persistent TR radius
+    std::vector<double> prev_fon_;          ///< Previous FON values
+    std::vector<double> prev_prev_fon_;     ///< FON from 2 iterations ago
+    std::vector<double> prev_pre_swap_fon_;       ///< Pre-swap FON from previous iteration
+    std::vector<double> prev_prev_pre_swap_fon_;  ///< Pre-swap FON from 2 iterations ago
+    int fon_oscillation_count_ = 0;         ///< Consecutive oscillation counter
+    bool fon_oscillation_frozen_ = false;   ///< FONs frozen due to oscillation
+
+    /// Initialize FON solver state vectors (called from derived constructors).
+    void init_fon_solver_state();
+
 private:
     /// Cached SA JK index map: pattern -> JK batch index (-1 if not in SA batch)
     mutable std::vector<int> sa_jk_map_;
@@ -799,10 +863,8 @@ public:
     // ========================================================================
     // Unified Target Function Interface (uses base class E_SA default)
 
-    void solve_fon(const std::vector<double>& E_micro,
-                   const FONSolverContext& ctx) override;
-
-    void configure_fon_solver(const FONSolverConfig& config) override;
+    [[nodiscard]] std::vector<bool> detect_fon_symmetry(
+        const std::vector<double>& E_micro) const override;
 
     [[nodiscard]] SIResult compute_SI_energies(
         const std::vector<double>& E_micro,
@@ -834,16 +896,6 @@ private:
     double w_pps_;                       ///< SA weight for PPS
     double w_oss_;                       ///< SA weight for OSS
     std::array<Microstate, 4> microstates_;  ///< 4 unique microstates
-
-    // --- FON solver config (set via configure_fon_solver) ---
-    int solver_level_ = 1;               ///< 1=Multi-start TR (default), 2=Single-start TR
-    int freeze_iters_ = 0;               ///< Phase 1 frozen iterations
-    double max_delta_ = 2.0;             ///< Max FON change per SCF iteration
-    std::vector<double> initial_fon_;    ///< Initial FON per pair (-1.0 = use default)
-    bool fon_initialized_ = false;       ///< One-shot flag for initial FON application
-
-    // --- FON solver state ---
-    double prev_n_r_ = 1.0;             ///< Previous FON for step limiting
 
     /// Initialize microstate occupation patterns
     void init_microstates();
@@ -949,10 +1001,17 @@ public:
 
     // Unified Target Function Interface (uses base class E_SA default)
 
-    void solve_fon(const std::vector<double>& E_micro,
-                   const FONSolverContext& ctx) override;
-
     void configure_fon_solver(const FONSolverConfig& config) override;
+
+    // Virtual hook overrides for unified solve_fon
+    [[nodiscard]] std::vector<double> initialize_fon_from_ci(
+        const std::vector<double>& E_micro, int debug_level) const override;
+    [[nodiscard]] std::vector<bool> detect_fon_symmetry(
+        const std::vector<double>& E_micro) const override;
+    void apply_pre_optimization_constraints(
+        const std::vector<double>& E_micro, std::vector<double>& fon) override;
+    void optimize_config_fons(
+        const std::vector<double>& E_micro, const FONSolverContext& ctx) override;
 
     void reset_lagrangians() override {
         lagrangians_.assign(get_lagrangian_pairs().size(), 0.0);
@@ -1040,18 +1099,10 @@ private:
     void init_microstates();
 
     // ========================================================================
-    // FON Solver Configuration (set via configure_fon_solver)
+    // REKS44-specific FON Solver Configuration
     // ========================================================================
 
-    int solver_level_ = 1;              ///< 1=Multi-start TR (default), 2=Single-start TR
     double coupling_threshold_ = 0.0;   ///< Fix FON at boundary if coupling below this
-    std::vector<double> initial_fon_;   ///< Initial FON per pair (-1.0 = use HAM-DIAG)
-    std::string branch_criterion_ = "AUTO";  ///< "ENERGY", "DIABATIC", or "AUTO"
-    double energy_tolerance_ = 0.01;    ///< Energy tolerance for AUTO branch (Ha)
-    bool report_all_solutions_ = false; ///< Report all multi-start solutions (debug)
-    bool enforce_symmetry_ = false;     ///< Enforce all FON equal (n_a = n_b for REKS(4,4))
-    int freeze_iters_ = 0;              ///< Freeze FON for this many initial SCF iterations
-    double max_delta_ = 2.0;            ///< Max FON change per SCF iteration
 
     // ========================================================================
     // Post-SCF State
@@ -1060,44 +1111,13 @@ private:
     bool inter_pair_fons_optimized_ = false;  ///< Flag: OSS3/OSS4 FON optimization done
 
     // ========================================================================
-    // FON Solver State (persistent across SCF iterations)
-    // ========================================================================
-
-    // N-dim FON history vectors (initialized to size n_pairs() in constructor)
-    std::vector<double> prev_fon_;                ///< Previous FON values
-    std::vector<double> prev_prev_fon_;           ///< FON from 2 iterations ago
-    std::vector<double> prev_pre_swap_fon_;       ///< Pre-swap FON from previous iteration
-    std::vector<double> prev_prev_pre_swap_fon_;  ///< Pre-swap FON from 2 iterations ago
-
-    double prev_fon_change_ = 1.0;      ///< FON change norm from previous iteration
-    bool fon_phase_transition_ = false;  ///< Reset DIIS at phase transition
-    int fon_oscillation_count_ = 0;      ///< Consecutive oscillation counter
-    bool fon_oscillation_frozen_ = false;///< FONs frozen due to oscillation
-    bool fon_initialized_44_ = false;    ///< FONs initialized from HAM-DIAG
-    double trust_radius_44_ = reks::constants::TR_DELTA_INIT;  ///< Trust region radius
-    bool is_symmetric_fon_ = true;       ///< FON symmetry (all FON equal) detected
-
-    // ========================================================================
-    // FON Solver Leaf Functions (migrated from REKS)
+    // FON Solver Leaf Functions
     // ========================================================================
 
     /// 4x4 CI Hamiltonian diagonalization -> FON estimate
     /// Returns vector of n_pairs() FON values.
     std::vector<double> fon_hamiltonian_diag_44(
         const std::vector<double>& E_micro, int debug_level) const;
-
-    // ========================================================================
-    // FON Solver Strategy Functions
-    // ========================================================================
-
-    /// Initialize FON from 4x4 CI Hamiltonian diagonalization
-    void initialize_fon_from_hamiltonian_44(const std::vector<double>& E_micro, int debug_level);
-
-    /// FON_SOLVER=1: Multi-start TR + oscillation detection + embedded OSS1/OSS2
-    void rex_solver_44(const std::vector<double>& E_micro, const FONSolverContext& ctx);
-
-    /// FON_SOLVER=2: Single-start Trust-Region optimization
-    void trust_region_fon_optimizer_44(const std::vector<double>& E_micro, const FONSolverContext& ctx);
 
     // ========================================================================
     // SA-REKS(4,4) Configuration Weight Computation
