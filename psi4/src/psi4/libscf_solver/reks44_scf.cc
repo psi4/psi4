@@ -787,24 +787,6 @@ void REKS44Space::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int 
 }
 
 
-REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
-    const std::vector<double>& E_micro,
-    double Wrs,
-    int n_si_states) const {
-
-    // Legacy interface for REKS(2,2) compatibility.
-    // REKS(4,4) uses compute_SI_energies_44() with full 9x9 SI Hamiltonian.
-    // Returns empty result; actual SI computation requires pair-specific Lagrangians.
-
-    SIResult result;
-    result.n_states = n_si_states;
-    result.energies.resize(n_si_states, 0.0);
-    result.coeffs.resize(n_si_states * n_si_states, 0.0);
-    result.hamiltonian.resize(n_si_states * n_si_states, 0.0);
-
-    return result;
-}
-
 // ============================================================================
 // Per-config gradient/hessian (used by legacy FON_SOLVER=1,3)
 // ============================================================================

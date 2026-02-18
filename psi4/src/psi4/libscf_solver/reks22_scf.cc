@@ -147,7 +147,8 @@ void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
 }
 
 
-REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<double>& E_micro, double Wrs,
+REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<double>& E_micro,
+                                                           const std::vector<double>& lagrangians,
                                                            int n_si_states) const {
     // SI-SA-REKS: build and diagonalize state interaction Hamiltonian
     // Couples PPS, OSS, and optionally DES states
@@ -155,6 +156,7 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
     SIResult result;
     result.n_states = n_si_states;
 
+    double Wrs = lagrangians[0];
     double n_r = pairs_[0].fon_p;
     double n_s = pairs_[0].fon_q;
 
@@ -270,7 +272,7 @@ std::vector<bool> REKS22Space::detect_fon_symmetry(const std::vector<double>& E_
 void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIResult& /*si_result*/) const {
     // Compute 2SI-2SA energies
     double Wrs = lagrangians_[0];
-    auto si2 = compute_SI_energies(E_micro, Wrs, 2);
+    auto si2 = compute_SI_energies(E_micro, lagrangians_, 2);
 
     outfile->Printf("\n  ============================================================\n");
     outfile->Printf("                    SI-SA-REKS State Energies\n");
@@ -306,7 +308,7 @@ void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIR
     }
 
     // 3SI-2SA energies
-    auto si3 = compute_SI_energies(E_micro, Wrs, 3);
+    auto si3 = compute_SI_energies(E_micro, lagrangians_, 3);
 
     outfile->Printf("\n  3SI-2SA-REKS State Energies:\n");
     outfile->Printf("    E_DES (Doubly Excited Singlet)    = %20.12f Ha\n", si3.hamiltonian[8]);

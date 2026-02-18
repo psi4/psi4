@@ -37,8 +37,7 @@
  * - Level 2: reks_active_space.h/cc - abstract interface + REKS22Space, REKS44Space
  * - Level 3: reks.h/cc - SCF engine (this file)
  *
- * Current Implementation: REKS(2,2) via REKS22Space
- * Future: REKS(4,4) via REKS44Space
+ * Implemented: REKS(2,2) via REKS22Space, REKS(4,4) via REKS44Space
  *
  * Reference: Filatov, M. "Note on SA-REKS, SSR, CP-REKS implementation" (2024)
  */
@@ -184,7 +183,7 @@ SharedMatrix REKS::build_generalized_fock() const {
     for (int L = 0; L < n_sa_micro; ++L) {
         // Get weight including symmetry factor for degenerate microstates
         double fact = active_space_->get_symmetry_factor(L);
-        double C_L = fact * C_sa_[L];
+        double C_L = fact * C_micro_[L];
 
         if (std::abs(C_L) < 1e-14) continue;
 
@@ -375,9 +374,9 @@ void REKS::reks_common_init() {
 
     // Initialize vectors for microstate energies and weights
     int n_micro = n_microstates();
-    E_sa_.assign(n_micro, 0.0);
-    prev_E_sa_.assign(n_micro, 0.0);  // For flip diagnostics
-    C_sa_.assign(n_micro, 0.0);
+    E_micro_.assign(n_micro, 0.0);
+    prev_E_micro_.assign(n_micro, 0.0);  // For flip diagnostics
+    C_micro_.assign(n_micro, 0.0);
 
     // Allocate REKS-specific matrices
     allocate_reks_matrices();
@@ -450,13 +449,13 @@ void REKS::allocate_reks_matrices() {
     }
 
     // Allocate SA Fock matrices (SA microstates only; SI uses local arrays)
-    F_alpha_sa_.resize(n_sa);
-    F_beta_sa_.resize(n_sa);
+    F_alpha_micro_.resize(n_sa);
+    F_beta_micro_.resize(n_sa);
 
     for (int L = 0; L < n_sa; ++L) {
         std::string suffix = " L=" + std::to_string(L);
-        F_alpha_sa_[L] = std::make_shared<Matrix>("F_alpha" + suffix, nsopi_, nsopi_);
-        F_beta_sa_[L] = std::make_shared<Matrix>("F_beta" + suffix, nsopi_, nsopi_);
+        F_alpha_micro_[L] = std::make_shared<Matrix>("F_alpha" + suffix, nsopi_, nsopi_);
+        F_beta_micro_[L] = std::make_shared<Matrix>("F_beta" + suffix, nsopi_, nsopi_);
     }
 
     // Allocate coupling Fock matrix
@@ -566,7 +565,7 @@ void REKS::build_base_densities() {
 
 void REKS::compute_weighting_factors() {
     // Compute microstate weights from active space
-    active_space_->compute_weights(C_sa_);
+    active_space_->compute_weights(C_micro_);
 
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === REKS Weighting Factors C_L ===\n");
@@ -584,8 +583,8 @@ void REKS::compute_weighting_factors() {
         int n_micro = n_microstates();
         double sum = 0.0;
         for (int L = 0; L < n_micro; ++L) {
-            outfile->Printf("  C_L[%d] = %12.8f\n", L, C_sa_[L]);
-            sum += C_sa_[L];
+            outfile->Printf("  C_L[%d] = %12.8f\n", L, C_micro_[L]);
+            sum += C_micro_[L];
         }
         outfile->Printf("  Sum C_L = %12.8f (should be ~1.0)\n", sum);
     }
@@ -827,18 +826,18 @@ void REKS::build_sa_focks() {
         J_work_->add(J_vec[beta_idx]);
 
         // F^sigma = H + J_total
-        F_alpha_sa_[L]->copy(H_);
-        F_alpha_sa_[L]->add(J_work_);
-        F_beta_sa_[L]->copy(H_);
-        F_beta_sa_[L]->add(J_work_);
+        F_alpha_micro_[L]->copy(H_);
+        F_alpha_micro_[L]->add(J_work_);
+        F_beta_micro_[L]->copy(H_);
+        F_beta_micro_[L]->add(J_work_);
 
         // Exchange contribution - must match RHF logic (rhf.cc:243-257)
         // When LRC + wcombine, K is already combined into wK, don't add K separately
         // For pure DFT (no HF exchange), K_vec is empty - skip this block
         if (functional_->is_x_hybrid() && !K_vec.empty()) {
             if (!(functional_->is_x_lrc() && jk_->get_wcombine())) {
-                F_alpha_sa_[L]->axpy(-alpha, K_vec[alpha_idx]);
-                F_beta_sa_[L]->axpy(-alpha, K_vec[beta_idx]);
+                F_alpha_micro_[L]->axpy(-alpha, K_vec[alpha_idx]);
+                F_beta_micro_[L]->axpy(-alpha, K_vec[beta_idx]);
             }
         }
 
@@ -847,19 +846,19 @@ void REKS::build_sa_focks() {
             double beta = functional_->x_beta();
             if (jk_->get_wcombine()) {
                 // wK contains combined alpha*K + beta*wK
-                F_alpha_sa_[L]->axpy(-1.0, wK_vec[alpha_idx]);
-                F_beta_sa_[L]->axpy(-1.0, wK_vec[beta_idx]);
+                F_alpha_micro_[L]->axpy(-1.0, wK_vec[alpha_idx]);
+                F_beta_micro_[L]->axpy(-1.0, wK_vec[beta_idx]);
             } else {
                 // Add LR exchange separately
-                F_alpha_sa_[L]->axpy(-beta, wK_vec[alpha_idx]);
-                F_beta_sa_[L]->axpy(-beta, wK_vec[beta_idx]);
+                F_alpha_micro_[L]->axpy(-beta, wK_vec[alpha_idx]);
+                F_beta_micro_[L]->axpy(-beta, wK_vec[beta_idx]);
             }
         }
 
         // Add spin-polarized XC potentials to Fock matrices
         if (needs_xc && uv_potential_) {
-            F_alpha_sa_[L]->add(V_xc_alpha_sa_[L]);
-            F_beta_sa_[L]->add(V_xc_beta_sa_[L]);
+            F_alpha_micro_[L]->add(V_xc_alpha_sa_[L]);
+            F_beta_micro_[L]->add(V_xc_beta_sa_[L]);
         }
     }
 
@@ -875,8 +874,8 @@ void REKS::build_sa_focks() {
         outfile->Printf("  RHF Fock: tr(Fa_RHF) = %15.10f\n", tr_rhf);
 
         for (int L = 0; L < n_sa_micro; ++L) {
-            double tr_alpha = F_alpha_sa_[L]->trace();
-            double tr_beta = F_beta_sa_[L]->trace();
+            double tr_alpha = F_alpha_micro_[L]->trace();
+            double tr_beta = F_beta_micro_[L]->trace();
 
             int alpha_idx = active_space_->get_alpha_base_idx(L);
             int beta_idx = active_space_->get_beta_base_idx(L);
@@ -996,7 +995,7 @@ void REKS::compute_si() {
         }
     }
 
-    // --- Step 3: Compute SI microstate energies -> E_sa_[n_sa..n_total-1] ---
+    // --- Step 3: Compute SI microstate energies -> E_micro_[n_sa..n_total-1] ---
     double E_nuc = nuclearrep_;
     for (int i = 0; i < n_si; ++i) {
         int L = n_sa + i;
@@ -1009,17 +1008,17 @@ void REKS::compute_si() {
         double E_Fa = Da->vector_dot(F_alpha_si[i]);
         double E_Fb = Db->vector_dot(F_beta_si[i]);
         double E_2e = 0.5 * (E_Fa + E_Fb - E_1e);
-        E_sa_[L] = E_1e + E_2e + E_nuc;
+        E_micro_[L] = E_1e + E_2e + E_nuc;
 
         if (needs_xc && uv_potential_) {
             double tr_D_Vxc = Da->vector_dot(V_xc_alpha_si[i])
                             + Db->vector_dot(V_xc_beta_si[i]);
             double xc_correction = E_xc_si[i] - 0.5 * tr_D_Vxc;
-            E_sa_[L] += xc_correction;
+            E_micro_[L] += xc_correction;
         }
 
         if (reks_debug_ >= 1) {
-            outfile->Printf("    SI E_micro[%d] = %20.12f\n", L, E_sa_[L]);
+            outfile->Printf("    SI E_micro[%d] = %20.12f\n", L, E_micro_[L]);
         }
     }
 
@@ -1058,10 +1057,10 @@ void REKS::compute_si() {
     }
 
     // --- Step 6: Optimize inter-pair FONs and build 9SI Hamiltonian ---
-    active_space_->optimize_inter_pair_fons(E_sa_, reks_debug_);
+    active_space_->optimize_inter_pair_fons(E_micro_, reks_debug_);
     const auto& lagr = active_space_->get_lagrangians();
     si_result_ = active_space_->compute_SI_energies(
-        E_sa_, F_MO_alpha_full, F_MO_beta_full,
+        E_micro_, F_MO_alpha_full, F_MO_beta_full,
         lagr, active_mo_indices_, active_space_->n_si_states());
 
     si_computed_ = true;
@@ -1101,8 +1100,8 @@ void REKS::compute_sa_energies() {
         int beta_idx = active_space_->get_beta_base_idx(L);
         SharedMatrix Da = base_densities_[alpha_idx];
         SharedMatrix Db = base_densities_[beta_idx];
-        SharedMatrix Fa = F_alpha_sa_[L];
-        SharedMatrix Fb = F_beta_sa_[L];
+        SharedMatrix Fa = F_alpha_micro_[L];
+        SharedMatrix Fb = F_beta_micro_[L];
 
         // One-electron energy: tr(D^alpha * H) + tr(D^beta * H)
         double E_1e = Da->vector_dot(H_) + Db->vector_dot(H_);
@@ -1114,7 +1113,7 @@ void REKS::compute_sa_energies() {
         double E_Fb = Db->vector_dot(Fb);
         double E_2e = 0.5 * (E_Fa + E_Fb - E_1e);
 
-        E_sa_[L] = E_1e + E_2e + E_nuc;
+        E_micro_[L] = E_1e + E_2e + E_nuc;
 
         // XC energy correction for DFT (spin-polarized)
         // The Fock matrix trick gives: 0.5*tr(D*V_xc) instead of E_xc
@@ -1127,16 +1126,16 @@ void REKS::compute_sa_energies() {
 
             if (reks_debug_ >= 2) {
                 outfile->Printf("  L=%d: E_1e=%.10f, E_2e=%.10f, E_nuc=%.10f\n", L, E_1e, E_2e, E_nuc);
-                outfile->Printf("        E_micro(before XC)=%.10f\n", E_sa_[L]);
+                outfile->Printf("        E_micro(before XC)=%.10f\n", E_micro_[L]);
                 outfile->Printf("        E_xc=%.10f, tr(D*Vxc)=%.10f, 0.5*tr=%.10f\n",
                                E_xc_sa_[L], tr_D_Vxc, 0.5*tr_D_Vxc);
                 outfile->Printf("        xc_correction=%.10f\n", xc_correction);
             }
 
-            E_sa_[L] += xc_correction;
+            E_micro_[L] += xc_correction;
 
             if (reks_debug_ >= 2) {
-                outfile->Printf("        E_micro(after XC)=%.10f\n", E_sa_[L]);
+                outfile->Printf("        E_micro(after XC)=%.10f\n", E_micro_[L]);
             }
         }
     }
@@ -1144,7 +1143,7 @@ void REKS::compute_sa_energies() {
     if (reks_debug_ >= 2) {
         outfile->Printf("  Microstate energies:");
         for (int L = 0; L < n_micro; ++L) {
-            outfile->Printf(" E[%d]=%.10f", L, E_sa_[L]);
+            outfile->Printf(" E[%d]=%.10f", L, E_micro_[L]);
         }
         outfile->Printf("\n");
     }
@@ -1166,9 +1165,9 @@ void REKS::rex_solver() {
     //
     // Uses Newton-Raphson optimization with gradient and Hessian from active_space_.
 
-    // Skip if E_sa_ not yet computed (first SCF iteration with SAD guess)
-    if (std::abs(E_sa_[0]) < reks::constants::ENERGY_THRESHOLD &&
-        std::abs(E_sa_[1]) < reks::constants::ENERGY_THRESHOLD) {
+    // Skip if E_micro_ not yet computed (first SCF iteration with SAD guess)
+    if (std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD &&
+        std::abs(E_micro_[1]) < reks::constants::ENERGY_THRESHOLD) {
         if (reks_debug_ >= 1) {
             outfile->Printf("\n  RexSolver: skipping (E_micro not yet computed)\n");
         }
@@ -1181,7 +1180,7 @@ void REKS::rex_solver() {
     // Reset swap flags before FON solving (no-op for REKS(2,2))
     active_space_->reset_swap_flags();
 
-    active_space_->solve_fon(E_sa_, ctx);
+    active_space_->solve_fon(E_micro_, ctx);
 
     // Post-processing: swap Ca_ columns if FON solver swapped occupations
     auto swaps = active_space_->get_orbital_swaps();
@@ -1351,14 +1350,14 @@ void REKS::form_F() {
     // Only SA microstates needed during SCF; SI microstates computed post-SCF.
     int n_sa_micro = n_sa_microstates();
     for (int L = 0; L < n_sa_micro; ++L) {
-        // Alpha: F_MO_alpha_sa_[L] = C^T * F_alpha_sa_[L] * C
-        double** Fa_AO = F_alpha_sa_[L]->pointer(0);
+        // Alpha: F_MO_alpha_sa_[L] = C^T * F_alpha_micro_[L] * C
+        double** Fa_AO = F_alpha_micro_[L]->pointer(0);
         double** Fa_MO = F_MO_alpha_sa_[L]->pointer(0);
         C_DGEMM('N', 'N', N, N, N, 1.0, Fa_AO[0], N, Cp[0], nmo, 0.0, Tp[0], N);
         C_DGEMM('T', 'N', N, N, N, 1.0, Cp[0], nmo, Tp[0], N, 0.0, Fa_MO[0], N);
 
-        // Beta: F_MO_beta_sa_[L] = C^T * F_beta_sa_[L] * C
-        double** Fb_AO = F_beta_sa_[L]->pointer(0);
+        // Beta: F_MO_beta_sa_[L] = C^T * F_beta_micro_[L] * C
+        double** Fb_AO = F_beta_micro_[L]->pointer(0);
         double** Fb_MO = F_MO_beta_sa_[L]->pointer(0);
         C_DGEMM('N', 'N', N, N, N, 1.0, Fb_AO[0], N, Cp[0], nmo, 0.0, Tp[0], N);
         C_DGEMM('T', 'N', N, N, N, 1.0, Cp[0], nmo, Tp[0], N, 0.0, Fb_MO[0], N);
@@ -1372,7 +1371,7 @@ void REKS::form_F() {
 
         // Scale C_L by symmetry factor for degenerate microstates
         double fact = active_space_->get_symmetry_factor(L);
-        double Cl_scaled = fact * C_sa_[L];
+        double Cl_scaled = fact * C_micro_[L];
 
         active_space_->fock_sa_to_macro(
             L, Cl_scaled, Fa_MO, Fb_MO,
@@ -1611,7 +1610,7 @@ double REKS::compute_E() {
     int n_sa_micro = n_sa_microstates();
     for (int L = 0; L < n_sa_micro; ++L) {
         double fact = active_space_->get_symmetry_factor(L);
-        E_SA += fact * C_sa_[L] * E_sa_[L];
+        E_SA += fact * C_micro_[L] * E_micro_[L];
     }
 
     energies_["Total Energy"] = E_SA;
@@ -1632,7 +1631,7 @@ void REKS::print_sa_energies() const {
     outfile->Printf("\n  === REKS Microstate Energies ===\n");
     int n_sa = n_sa_microstates();
     for (int L = 0; L < n_sa; ++L) {
-        outfile->Printf("  E_sa[%2d] = %20.12f\n", L, E_sa_[L]);
+        outfile->Printf("  E_sa[%2d] = %20.12f\n", L, E_micro_[L]);
     }
 }
 
@@ -1647,20 +1646,20 @@ void REKS::print_sa_diagnostics() {
 
     // Print all SA microstate energies
     for (int L = 0; L < n_sa; ++L) {
-        outfile->Printf("  E_sa[%2d] = %16.10f Ha", L, E_sa_[L]);
-        if (iteration_ > 1 && static_cast<int>(prev_E_sa_.size()) >= n_sa) {
-            double dE = E_sa_[L] - prev_E_sa_[L];
+        outfile->Printf("  E_sa[%2d] = %16.10f Ha", L, E_micro_[L]);
+        if (iteration_ > 1 && static_cast<int>(prev_E_micro_.size()) >= n_sa) {
+            double dE = E_micro_[L] - prev_E_micro_[L];
             outfile->Printf("  dE = %+12.6f", dE);
         }
         outfile->Printf("\n");
     }
 
     // Find minimum gap between any pair of SA microstates
-    double min_gap = std::abs(E_sa_[0] - E_sa_[1]);
+    double min_gap = std::abs(E_micro_[0] - E_micro_[1]);
     int min_i = 0, min_j = 1;
     for (int i = 0; i < n_sa; ++i) {
         for (int j = i + 1; j < n_sa; ++j) {
-            double gap = std::abs(E_sa_[i] - E_sa_[j]);
+            double gap = std::abs(E_micro_[i] - E_micro_[j]);
             if (gap < min_gap) {
                 min_gap = gap;
                 min_i = i;
@@ -1675,12 +1674,12 @@ void REKS::print_sa_diagnostics() {
     }
 
     // Detect ordering flip: any microstate changed relative order from previous iteration
-    if (iteration_ > 1 && static_cast<int>(prev_E_sa_.size()) >= n_sa) {
+    if (iteration_ > 1 && static_cast<int>(prev_E_micro_.size()) >= n_sa) {
         bool flip_detected = false;
         for (int i = 0; i < n_sa && !flip_detected; ++i) {
             for (int j = i + 1; j < n_sa && !flip_detected; ++j) {
-                double gap = E_sa_[i] - E_sa_[j];
-                double prev_gap = prev_E_sa_[i] - prev_E_sa_[j];
+                double gap = E_micro_[i] - E_micro_[j];
+                double prev_gap = prev_E_micro_[i] - prev_E_micro_[j];
                 if (gap * prev_gap < 0 && std::abs(gap) > 1e-10 && std::abs(prev_gap) > 1e-10) {
                     flip_detected = true;
                     microstate_flip_count_++;
@@ -1745,11 +1744,11 @@ void REKS::print_sa_diagnostics() {
     }
 
     // Adaptive Damping Diagnostics: track E_SA oscillations
-    if (active_space_ && !E_sa_.empty()) {
+    if (active_space_ && !E_micro_.empty()) {
         double E_SA = 0.0;
         for (int L = 0; L < n_sa; ++L) {
             double fact = active_space_->get_symmetry_factor(L);
-            E_SA += fact * C_sa_[L] * E_sa_[L];
+            E_SA += fact * C_micro_[L] * E_micro_[L];
         }
 
         outfile->Printf("  --- Adaptive Damping Diagnostics ---\n");
@@ -1788,11 +1787,11 @@ void REKS::print_sa_diagnostics() {
     // === TRAH Auto-Trigger Diagnostics ===
     // Track convergence rate via microstate energy changes.
     // ORCA activates TRAH when log-slope of gradient is too shallow.
-    if (active_space_ && iteration_ > 1 && prev_E_sa_.size() >= 2) {
+    if (active_space_ && iteration_ > 1 && prev_E_micro_.size() >= 2) {
         // Use sum of |dE_micro| as proxy for "gradient" (how much things changed)
         double dE_sum = 0.0;
-        for (size_t i = 0; i < std::min(E_sa_.size(), prev_E_sa_.size()); ++i) {
-            dE_sum += std::abs(E_sa_[i] - prev_E_sa_[i]);
+        for (size_t i = 0; i < std::min(E_micro_.size(), prev_E_micro_.size()); ++i) {
+            dE_sum += std::abs(E_micro_[i] - prev_E_micro_[i]);
         }
 
         outfile->Printf("  --- TRAH Diagnostics ---\n");
@@ -1823,8 +1822,8 @@ void REKS::print_sa_diagnostics() {
 
     outfile->Printf("  ============================================\n");
 
-    // Save current E_sa_ for next iteration comparison
-    prev_E_sa_ = E_sa_;
+    // Save current E_micro_ for next iteration comparison
+    prev_E_micro_ = E_micro_;
 }
 
 double REKS::get_SI_energy(int state, int n_si_states) const {
@@ -1837,7 +1836,7 @@ double REKS::get_SI_energy(int state, int n_si_states) const {
     }
     // REKS(2,2): compute on the fly (cheap 2x2/3x3 diagonalization)
     const auto& lagr = active_space_->get_lagrangians();
-    auto si = active_space_->compute_SI_energies(E_sa_, lagr[0], n_si_states);
+    auto si = active_space_->compute_SI_energies(E_micro_, lagr, n_si_states);
     if (state >= 0 && state < static_cast<int>(si.energies.size())) {
         return si.energies[state];
     }
@@ -1865,12 +1864,12 @@ void REKS::print_SI_energies() const {
     // - 9SI-3SA: uses stored si_result_ from compute_si()
 
     // Skip if energies are not computed yet
-    if (E_sa_.empty() || std::abs(E_sa_[0]) < reks::constants::ENERGY_THRESHOLD) {
+    if (E_micro_.empty() || std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD) {
         return;
     }
 
     // Polymorphic: each active space knows how to print its own SI results
-    active_space_->print_si_results(E_sa_, si_result_);
+    active_space_->print_si_results(E_micro_, si_result_);
 }
 
 // ============================================================================

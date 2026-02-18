@@ -54,8 +54,7 @@ namespace scf {
  * - Level 2: reks_active_space.h - active space interface + implementations
  * - Level 3: reks.h/cc - SCF engine (this class)
  *
- * Current Implementation: REKS(2,2) via REKS22Space
- * Future: REKS(4,4) via REKS44Space
+ * Implemented: REKS(2,2) via REKS22Space, REKS(4,4) via REKS44Space
  *
  * References:
  * - Filatov, M. "Note on SA-REKS, SSR, CP-REKS implementation" (2024)
@@ -88,13 +87,13 @@ class REKS : public RHF {
     std::vector<SharedMatrix> base_densities_;
 
     // ========================================================================
-    // SA Microstate Data (dynamically sized)
+    // Microstate Data (dynamically sized: SA microstates during SCF, all after compute_si)
     // ========================================================================
 
-    std::vector<SharedMatrix> F_alpha_sa_;  ///< Alpha Fock for each SA microstate
-    std::vector<SharedMatrix> F_beta_sa_;   ///< Beta Fock for each microstate
-    std::vector<double> E_sa_;              ///< Energy for each microstate
-    std::vector<double> C_sa_;                  ///< Weighting factors for each microstate
+    std::vector<SharedMatrix> F_alpha_micro_;  ///< Alpha Fock for each microstate
+    std::vector<SharedMatrix> F_beta_micro_;   ///< Beta Fock for each microstate
+    std::vector<double> E_micro_;              ///< Energy for each microstate
+    std::vector<double> C_micro_;              ///< Weighting factors for each microstate
 
     // ========================================================================
     // Coupling Fock Matrix
@@ -206,11 +205,11 @@ class REKS : public RHF {
     // Track microstate energy ordering to detect "root flipping" - a known
     // convergence problem in MCSCF when two states are nearly degenerate.
     //
-    // At avoided crossings, E_sa_[0] and E_sa_[1] can swap ordering,
+    // At avoided crossings, E_micro_[0] and E_micro_[1] can swap ordering,
     // causing SCF to oscillate between different electronic configurations.
 
     /// Previous iteration microstate energies (for flip detection)
-    std::vector<double> prev_E_sa_;
+    std::vector<double> prev_E_micro_;
 
     /// Count of microstate flips detected during SCF
     int microstate_flip_count_ = 0;
@@ -291,7 +290,7 @@ class REKS : public RHF {
 
     /// Compute SI-only microstates post-SCF and build SI Hamiltonian.
     /// Uses local arrays for SI Fock/energy/F_MO (not stored in member arrays).
-    /// Stores results in si_result_ and fills E_sa_[n_sa..n_total-1].
+    /// Stores results in si_result_ and fills E_micro_[n_sa..n_total-1].
     void compute_si();
 
     /// Debug output: header
@@ -345,7 +344,7 @@ class REKS : public RHF {
     // ========================================================================
 
     /**
-     * @brief Construct REKS with default REKS(2,2) active space
+     * @brief Construct REKS SCF engine
      * @param ref_wfn Reference wavefunction
      * @param functional DFT functional (or HF if nullptr)
      */
@@ -396,12 +395,12 @@ class REKS : public RHF {
 
     /// Get microstate energy for index L
     [[nodiscard]] double get_microstate_energy(int L) const {
-        return E_sa_[L];
+        return E_micro_[L];
     }
 
     /// Get weighting factor for microstate L
     [[nodiscard]] double get_C_L(int L) const {
-        return C_sa_[L];
+        return C_micro_[L];
     }
 
     // ========================================================================
@@ -420,9 +419,10 @@ class REKS : public RHF {
         return active_space_->pair(0).fon_q;
     }
 
-    /// Get f_interp value at current FON (only valid for REKS(2,2))
-    [[nodiscard]] double get_f_value() const {
-        const auto& p = active_space_->pair(0);
+    /// Get f_interp value for GVB pair (default: pair 0)
+    [[nodiscard]] double get_f_value(int pair = 0) const {
+        if (pair < 0 || pair >= active_space_->n_pairs()) return 0.0;
+        const auto& p = active_space_->pair(pair);
         return reks::f_interp(p.fon_p * p.fon_q);
     }
 
@@ -507,21 +507,63 @@ class REKS : public RHF {
     // Config indices: 0=PPS, 1=OSS1/OSS, 2=OSS2, 3=OSS3, 4=OSS4,
     //                 5=DOSS, 6=DSPS, 7=DES1, 8=DES2
 
-    [[nodiscard]] double get_E_PPS()  const { return active_space_->config_energy(0, E_sa_); }
-    [[nodiscard]] double get_E_OSS()  const { return active_space_->config_energy(1, E_sa_); }
-    [[nodiscard]] double get_E_DES()  const { return active_space_->config_energy(2, E_sa_); }
-    [[nodiscard]] double get_E_OSS1() const { return active_space_->config_energy(1, E_sa_); }
-    [[nodiscard]] double get_E_OSS2() const { return active_space_->config_energy(2, E_sa_); }
-    [[nodiscard]] double get_E_OSS3() const { return active_space_->config_energy(3, E_sa_); }
-    [[nodiscard]] double get_E_OSS4() const { return active_space_->config_energy(4, E_sa_); }
-    [[nodiscard]] double get_E_DOSS() const { return active_space_->config_energy(5, E_sa_); }
-    [[nodiscard]] double get_E_DSPS() const { return active_space_->config_energy(6, E_sa_); }
-    [[nodiscard]] double get_E_DES1() const { return active_space_->config_energy(7, E_sa_); }
-    [[nodiscard]] double get_E_DES2() const { return active_space_->config_energy(8, E_sa_); }
+    [[nodiscard]] double get_E_PPS()  const { return active_space_->config_energy(0, E_micro_); }
+    [[nodiscard]] double get_E_OSS()  const { return active_space_->config_energy(1, E_micro_); }
+    [[nodiscard]] double get_E_DES()  const { return active_space_->config_energy(2, E_micro_); }
+    [[nodiscard]] double get_E_OSS1() const { return active_space_->config_energy(1, E_micro_); }
+    [[nodiscard]] double get_E_OSS2() const { return active_space_->config_energy(2, E_micro_); }
+    [[nodiscard]] double get_E_OSS3() const { return active_space_->config_energy(3, E_micro_); }
+    [[nodiscard]] double get_E_OSS4() const { return active_space_->config_energy(4, E_micro_); }
+    [[nodiscard]] double get_E_DOSS() const { return active_space_->config_energy(5, E_micro_); }
+    [[nodiscard]] double get_E_DSPS() const { return active_space_->config_energy(6, E_micro_); }
+    [[nodiscard]] double get_E_DES1() const { return active_space_->config_energy(7, E_micro_); }
+    [[nodiscard]] double get_E_DES2() const { return active_space_->config_energy(8, E_micro_); }
 
-    /// Get triplet energy (from microstate 3)
+    // ========================================================================
+    // Generic Indexed Accessors (for any REKS(N,N))
+    // ========================================================================
+
+    /// Get FON for bonding orbital of GVB pair i
+    [[nodiscard]] double get_fon_p(int pair) const {
+        return (pair >= 0 && pair < active_space_->n_pairs())
+            ? active_space_->pair(pair).fon_p : 0.0;
+    }
+
+    /// Get FON for antibonding orbital of GVB pair i
+    [[nodiscard]] double get_fon_q(int pair) const {
+        return (pair >= 0 && pair < active_space_->n_pairs())
+            ? active_space_->pair(pair).fon_q : 0.0;
+    }
+
+    /// Get Lagrangian element by index
+    [[nodiscard]] double get_lagrangian(int idx) const {
+        const auto& l = active_space_->get_lagrangians();
+        return (idx >= 0 && idx < static_cast<int>(l.size())) ? l[idx] : 0.0;
+    }
+
+    /// Get configuration energy by index K
+    [[nodiscard]] double get_config_energy(int K) const {
+        return active_space_->config_energy(K, E_micro_);
+    }
+
+    /// Number of GVB pairs
+    [[nodiscard]] int n_pairs() const { return active_space_->n_pairs(); }
+
+    /// Number of configurations (SA + SI-only)
+    [[nodiscard]] int n_configs() const { return active_space_->n_configs(); }
+
+    /// Number of Lagrangian elements
+    [[nodiscard]] int n_lagrangians() const {
+        return static_cast<int>(active_space_->get_lagrangians().size());
+    }
+
+    /// Number of SI states
+    [[nodiscard]] int n_si_states() const { return active_space_->n_si_states(); }
+
+    /// Get triplet energy (REKS(2,2) only: microstate 3 is the triplet)
     [[nodiscard]] double get_E_triplet() const {
-        return (E_sa_.size() > 3) ? E_sa_[3] : 0.0;
+        if (active_space_->n_pairs() != 1) return 0.0;  // only defined for REKS(2,2)
+        return (E_micro_.size() > 3) ? E_micro_[3] : 0.0;
     }
 };
 

@@ -461,7 +461,16 @@ void export_wavefunction(py::module& m) {
         .def("get_n_c", &scf::REKS::get_n_c, "Returns FON for orbital c (pair 1, REKS(4,4) only)")
         .def("get_microstate_energy", &scf::REKS::get_microstate_energy,
              "Returns the microstate energy for index L", "L"_a)
-        .def("get_f_value", &scf::REKS::get_f_value, "Returns the interpolating function value at current FON")
+        .def("get_f_value", &scf::REKS::get_f_value, "Returns f_interp value for GVB pair", "pair"_a = 0)
+        // Generic indexed accessors (for any REKS(N,N))
+        .def("get_fon_p", &scf::REKS::get_fon_p, "Returns FON for bonding orbital of GVB pair i", "pair"_a)
+        .def("get_fon_q", &scf::REKS::get_fon_q, "Returns FON for antibonding orbital of GVB pair i", "pair"_a)
+        .def("get_lagrangian", &scf::REKS::get_lagrangian, "Returns Lagrangian element by index", "idx"_a)
+        .def("get_config_energy", &scf::REKS::get_config_energy, "Returns configuration energy by index K", "K"_a)
+        .def("n_pairs", &scf::REKS::n_pairs, "Returns number of GVB pairs")
+        .def("n_configs", &scf::REKS::n_configs, "Returns number of configurations")
+        .def("n_lagrangians", &scf::REKS::n_lagrangians, "Returns number of Lagrangian elements")
+        .def("n_si_states", &scf::REKS::n_si_states, "Returns number of SI states")
         // Response Lagrangian accessors
         .def("get_Wrs", &scf::REKS::get_Wrs, "Returns W_ad Lagrange multiplier (a,d pair SI coupling)")
         .def("get_W_ad", &scf::REKS::get_W_ad, "Returns W_ad Lagrange multiplier (same as get_Wrs)")
@@ -483,7 +492,7 @@ void export_wavefunction(py::module& m) {
         .def("get_E_OSS4", &scf::REKS::get_E_OSS4, "Returns OSS4 inter-pair configuration energy (REKS(4,4) only)")
         .def("get_E_DES1", &scf::REKS::get_E_DES1, "Returns DES1 doubly-excited singlet energy (REKS(4,4) only)")
         .def("get_E_DES2", &scf::REKS::get_E_DES2, "Returns DES2 doubly-excited singlet energy (REKS(4,4) only)")
-        .def("get_E_triplet", &scf::REKS::get_E_triplet, "Returns Triplet energy from microstate 3")
+        .def("get_E_triplet", &scf::REKS::get_E_triplet, "Returns Triplet energy (REKS(2,2) only)")
         .def("mintshelper", &Wavefunction::mintshelper, "The MintsHelper object");
 
     /// EP2 functions

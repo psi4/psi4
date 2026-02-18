@@ -575,27 +575,28 @@ public:
     };
 
     /**
-     * @brief Compute SI Hamiltonian and solve eigenvalue problem
+     * @brief Compute lightweight SI Hamiltonian (no Fock matrices)
+     *
+     * For REKS(2,2): analytic 2x2 or Jacobi 3x3 diagonalization.
+     * For REKS(4,4)+: returns empty result (full SI requires 7-param overload).
      *
      * @param E_micro Microstate energies from SCF
-     * @param Wrs Lagrange multiplier (off-diagonal coupling)
+     * @param lagrangians Lagrange multipliers from Fock coupling
      * @param n_si_states Number of SI states (2 for 2SI, 3 for 3SI)
      * @return SIResult with eigenvalues and eigenvectors
-     *
-     * 2SI-2SA Hamiltonian:
-     *   H_11 = E_PPS = sum_L C_L^{PPS} * FACT * E_L  (C_L computed with w_PPS=1, w_OSS=0)
-     *   H_22 = E_OSS = 2*E_L[2] - E_L[3]
-     *   H_12 = Wrs * (sqrt(n_r) - sqrt(n_s)) * sqrt(2)
-     *
-     * 3SI-2SA adds:
-     *   H_33 = E_DES
-     *   H_23 = Wrs * (sqrt(n_r) + sqrt(n_s)) * sqrt(2)
-     *   H_13 = 0
      */
     [[nodiscard]] virtual SIResult compute_SI_energies(
         const std::vector<double>& E_micro,
-        double Wrs,
-        int n_si_states = 2) const = 0;
+        const std::vector<double>& lagrangians,
+        int n_si_states = 2) const {
+        // Default: empty result. Only REKS(2,2) overrides for lightweight on-the-fly SI.
+        SIResult result;
+        result.n_states = n_si_states;
+        result.energies.resize(n_si_states, 0.0);
+        result.coeffs.resize(n_si_states * n_si_states, 0.0);
+        result.hamiltonian.resize(n_si_states * n_si_states, 0.0);
+        return result;
+    }
 
     // ========================================================================
     // Configuration Energy by Index (replaces named compute_energy_CONFIG virtuals)
@@ -868,7 +869,7 @@ public:
 
     [[nodiscard]] SIResult compute_SI_energies(
         const std::vector<double>& E_micro,
-        double Wrs,
+        const std::vector<double>& lagrangians,
         int n_si_states = 2) const override;
 
 
@@ -1020,11 +1021,6 @@ public:
 
     void optimize_inter_pair_fons(const std::vector<double>& E_micro,
                                    int debug_level = 0) override;
-
-    [[nodiscard]] SIResult compute_SI_energies(
-        const std::vector<double>& E_micro,
-        double Wrs,
-        int n_si_states = 2) const override;
 
     void print_si_results(
         const std::vector<double>& E_micro,
