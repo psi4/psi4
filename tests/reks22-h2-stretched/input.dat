@@ -37,11 +37,11 @@ n_d_ref = 0.8273295701
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2) energy (stretched)")  #TEST
 
 # Test FON values (significant deviation from 2.0/0.0 indicates multireference character)
-compare_values(n_a_ref, wfn.get_n_a(), 8, "FON n_a (bonding)")  #TEST
-compare_values(n_d_ref, wfn.get_n_d(), 8, "FON n_d (antibonding)")  #TEST
+compare_values(n_a_ref, wfn.get_fon_p(0), 8, "FON n_a (bonding)")  #TEST
+compare_values(n_d_ref, wfn.get_fon_q(0), 8, "FON n_d (antibonding)")  #TEST
 
 # Verify FON normalization: n_a + n_d = 2
-compare_values(2.0, wfn.get_n_a() + wfn.get_n_d(), 10, "FON normalization (n_a + n_d = 2)")  #TEST
+compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization (n_a + n_d = 2)")  #TEST
 
 # Test microstate energies
 compare_values(E_micro0_ref, wfn.get_microstate_energy(0), 8, "Microstate E0 (PPS)")  #TEST

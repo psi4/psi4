@@ -36,14 +36,14 @@ n_b_ref = 1.6711958694
 n_c_ref = 0.3288041306
 
 # Test FON values
-compare_values(n_a_ref, wfn.get_n_a(), 7, "FON n_a (pair 0)")  #TEST
-compare_values(n_d_ref, wfn.get_n_d(), 7, "FON n_d (pair 0)")  #TEST
-compare_values(n_b_ref, wfn.get_n_b(), 7, "FON n_b (pair 1)")  #TEST
-compare_values(n_c_ref, wfn.get_n_c(), 7, "FON n_c (pair 1)")  #TEST
+compare_values(n_a_ref, wfn.get_fon_p(0), 7, "FON n_a (pair 0)")  #TEST
+compare_values(n_d_ref, wfn.get_fon_q(0), 7, "FON n_d (pair 0)")  #TEST
+compare_values(n_b_ref, wfn.get_fon_p(1), 7, "FON n_b (pair 1)")  #TEST
+compare_values(n_c_ref, wfn.get_fon_q(1), 7, "FON n_c (pair 1)")  #TEST
 
 # Verify FON normalization
-compare_values(2.0, wfn.get_n_a() + wfn.get_n_d(), 10, "FON normalization pair 0")  #TEST
-compare_values(2.0, wfn.get_n_b() + wfn.get_n_c(), 10, "FON normalization pair 1")  #TEST
+compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization pair 0")  #TEST
+compare_values(2.0, wfn.get_fon_p(1) + wfn.get_fon_q(1), 10, "FON normalization pair 1")  #TEST
 
 # Test 9x9 SI-SA-REKS state energies
 compare_values(E_SI_S0_ref, wfn.get_SI_energy(0, 9), 7, "9-SI-REKS S0")  #TEST

@@ -403,22 +403,6 @@ class REKS : public RHF {
         return C_micro_[L];
     }
 
-    // ========================================================================
-    // FON Accessors
-    // ========================================================================
-
-    // --- REKS(2,2) Accessors (pair 0: r,s) ---
-
-    /// Get FON for orbital r (REKS(2,2), or n_a for REKS(4,4))
-    [[nodiscard]] double get_n_r() const {
-        return active_space_->pair(0).fon_p;
-    }
-
-    /// Get FON for orbital s (REKS(2,2), or n_d for REKS(4,4))
-    [[nodiscard]] double get_n_s() const {
-        return active_space_->pair(0).fon_q;
-    }
-
     /// Get f_interp value for GVB pair (default: pair 0)
     [[nodiscard]] double get_f_value(int pair = 0) const {
         if (pair < 0 || pair >= active_space_->n_pairs()) return 0.0;
@@ -426,98 +410,12 @@ class REKS : public RHF {
         return reks::f_interp(p.fon_p * p.fon_q);
     }
 
-    // --- REKS(4,4) Accessors (pair 0: a,d and pair 1: b,c) ---
-
-    /// Get FON for orbital a (pair 0, REKS(4,4))
-    [[nodiscard]] double get_n_a() const {
-        return active_space_->pair(0).fon_p;
-    }
-
-    /// Get FON for orbital d (pair 0, REKS(4,4))
-    [[nodiscard]] double get_n_d() const {
-        return active_space_->pair(0).fon_q;
-    }
-
-    /// Get FON for orbital b (pair 1, REKS(4,4) only)
-    /// @return n_b if REKS(4,4), 0.0 if only 1 pair
-    [[nodiscard]] double get_n_b() const {
-        return (active_space_->n_pairs() >= 2) ? active_space_->pair(1).fon_p : 0.0;
-    }
-
-    /// Get FON for orbital c (pair 1, REKS(4,4) only)
-    /// @return n_c if REKS(4,4), 0.0 if only 1 pair
-    [[nodiscard]] double get_n_c() const {
-        return (active_space_->n_pairs() >= 2) ? active_space_->pair(1).fon_q : 0.0;
-    }
-
-    // ========================================================================
-    // Response Lagrangian Accessors
-    // ========================================================================
-
-    /// Get W_ad Lagrange multiplier (off-diagonal SI coupling for a,d pair)
-    /// For REKS(2,2) this is Wrs
-    [[nodiscard]] double get_Wrs() const {
-        return active_space_->get_lagrangians()[0];
-    }
-
-    /// Get W_ad Lagrange multiplier (same as Wrs, alternative name for REKS(4,4))
-    [[nodiscard]] double get_W_ad() const {
-        return active_space_->get_lagrangians()[0];
-    }
-
-    /// Get W_bc Lagrange multiplier (off-diagonal SI coupling for b,c pair)
-    /// Only valid for REKS(4,4)
-    [[nodiscard]] double get_Wbc() const {
-        const auto& l = active_space_->get_lagrangians();
-        return l.size() > 1 ? l[1] : 0.0;
-    }
-
-    /// Get W_bc Lagrange multiplier (alternative name)
-    [[nodiscard]] double get_W_bc() const {
-        const auto& l = active_space_->get_lagrangians();
-        return l.size() > 1 ? l[1] : 0.0;
-    }
-
-    /// Get W_ac Lagrange multiplier (inter-pair SI coupling for a,c)
-    /// Only valid for REKS(4,4) 9SI, post-SCF (requires compute_si())
-    [[nodiscard]] double get_W_ac() const {
-        const auto& l = active_space_->get_lagrangians();
-        return l.size() > 2 ? l[2] : 0.0;
-    }
-
-    /// Get W_bd Lagrange multiplier (inter-pair SI coupling for b,d)
-    /// Only valid for REKS(4,4) 9SI, post-SCF (requires compute_si())
-    [[nodiscard]] double get_W_bd() const {
-        const auto& l = active_space_->get_lagrangians();
-        return l.size() > 3 ? l[3] : 0.0;
-    }
-
-    // ========================================================================
-    // SI-SA-REKS State Energies
-    // ========================================================================
-
     /// Get SI state energy for state index (0 = ground, 1 = S1, etc.)
     /// For REKS(4,4): uses stored 9SI result from compute_si()
     /// For REKS(2,2): computes on the fly (cheap 2x2/3x3 diagonalization)
     /// @param state State index (0 to n_si_states-1)
     /// @param n_si_states Number of SI states (up to 9 for REKS(4,4), up to 3 for REKS(2,2))
     [[nodiscard]] double get_SI_energy(int state, int n_si_states = 2) const;
-
-    // --- Configuration Energy Accessors (via indexed dispatch) ---
-    // Config indices: 0=PPS, 1=OSS1/OSS, 2=OSS2, 3=OSS3, 4=OSS4,
-    //                 5=DOSS, 6=DSPS, 7=DES1, 8=DES2
-
-    [[nodiscard]] double get_E_PPS()  const { return active_space_->config_energy(0, E_micro_); }
-    [[nodiscard]] double get_E_OSS()  const { return active_space_->config_energy(1, E_micro_); }
-    [[nodiscard]] double get_E_DES()  const { return active_space_->config_energy(2, E_micro_); }
-    [[nodiscard]] double get_E_OSS1() const { return active_space_->config_energy(1, E_micro_); }
-    [[nodiscard]] double get_E_OSS2() const { return active_space_->config_energy(2, E_micro_); }
-    [[nodiscard]] double get_E_OSS3() const { return active_space_->config_energy(3, E_micro_); }
-    [[nodiscard]] double get_E_OSS4() const { return active_space_->config_energy(4, E_micro_); }
-    [[nodiscard]] double get_E_DOSS() const { return active_space_->config_energy(5, E_micro_); }
-    [[nodiscard]] double get_E_DSPS() const { return active_space_->config_energy(6, E_micro_); }
-    [[nodiscard]] double get_E_DES1() const { return active_space_->config_energy(7, E_micro_); }
-    [[nodiscard]] double get_E_DES2() const { return active_space_->config_energy(8, E_micro_); }
 
     // ========================================================================
     // Generic Indexed Accessors (for any REKS(N,N))
@@ -560,11 +458,6 @@ class REKS : public RHF {
     /// Number of SI states
     [[nodiscard]] int n_si_states() const { return active_space_->n_si_states(); }
 
-    /// Get triplet energy (REKS(2,2) only: microstate 3 is the triplet)
-    [[nodiscard]] double get_E_triplet() const {
-        if (active_space_->n_pairs() != 1) return 0.0;  // only defined for REKS(2,2)
-        return (E_micro_.size() > 3) ? E_micro_[3] : 0.0;
-    }
 };
 
 }  // namespace scf
