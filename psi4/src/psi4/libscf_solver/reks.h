@@ -167,13 +167,9 @@ class REKS : public RHF {
 
     std::string localization_type_;    ///< "NONE" or "BOYS"
     bool localization_done_ = false;   ///< Track if localization has been applied
-    int localization_freeze_iter_ = 0; ///< Freeze localization after this iteration (0=never freeze)
-
+    bool localization_header_printed_ = false;  ///< Print header only once (not static for thread safety)
     /// Apply Boys localization to active space orbitals
     void localize_active_space();
-
-    /// Save active orbitals before localization for continuity tracking
-    void save_active_orbitals_for_tracking();
 
     /// Apply orbital continuity tracking after localization (MOM-style)
     /// Returns true if GVB pairs were swapped (requiring FON swap)

@@ -278,8 +278,6 @@ void REKS::reks_common_init() {
     // Get localization type for active space orbitals
     localization_type_ = options_.get_str("REKS_LOCALIZATION");
     localization_done_ = false;
-    localization_freeze_iter_ = options_.get_int("REKS_LOCALIZATION_FREEZE");
-
     // Reset orbital continuity tracking for new calculation
     Ca_prev_active_.reset();
 
@@ -311,11 +309,6 @@ void REKS::reks_common_init() {
     if (fon_solver_level_ < 1) fon_solver_level_ = 1;
     if (fon_solver_level_ > 2) fon_solver_level_ = 2;
 
-    // Auto-enable localization freeze for FON_SOLVER=2 if not explicitly set.
-    // FON_SOLVER=1 handles oscillation internally via multi-start.
-    if (fon_solver_level_ >= 2 && localization_freeze_iter_ == 0) {
-        localization_freeze_iter_ = 10;
-    }
 
     // Get REKS active space type from options (default: 2,2)
     // REKS_PAIRS = 1 -> REKS(2,2), REKS_PAIRS = 2 -> REKS(4,4)
@@ -1210,27 +1203,11 @@ void REKS::form_D() {
     // 1. Build standard RHF density Da_ (needed for DIIS, convergence checks)
     RHF::form_D();
 
-    // 1.5. Apply orbital localization
-    //      Re-localization "anchors" orbitals to physical bonds.
-    //      However, for tight geometries (e.g., compressed square H4), repeated
-    //      localization can cause SCF oscillations. Use REKS_LOCALIZATION_FREEZE
-    //      to stop re-localizing after a certain iteration.
-    if (localization_type_ != "NONE") {
-        bool should_localize = true;
-        if (localization_freeze_iter_ > 0 && iteration_ > localization_freeze_iter_) {
-            should_localize = false;
-            if (reks_debug_ >= 2 && iteration_ == localization_freeze_iter_ + 1) {
-                outfile->Printf("  [REKS] Localization frozen after iteration %d\n",
-                               localization_freeze_iter_);
-            }
-        }
-        if (should_localize) {
-            // Save orbitals for MOM-style continuity tracking (only after first localization)
-            if (localization_done_) {
-                save_active_orbitals_for_tracking();
-            }
-            localize_active_space();
-        }
+    // 1.5. Apply orbital localization (once only)
+    //      Localize on first iteration to establish GVB pair structure.
+    //      Coupling operator F_pq maintains orbital identity during subsequent SCF.
+    if (localization_type_ != "NONE" && !localization_done_) {
+        localize_active_space();
     }
 
     // 2. Build REKS-specific base densities from current Ca_
@@ -1916,14 +1893,15 @@ std::shared_ptr<REKS> REKS::c1_deep_copy(std::shared_ptr<BasisSet> basis) {
 
 void REKS::localize_active_space() {
     if (localization_type_ == "NONE") return;
-    // Note: We re-localize every iteration to maintain locality after SCF rotations
+
+    // Single GVB pair has no pair-assignment ambiguity -- localization is meaningless
+    if (active_space_->n_pairs() < 2) return;
 
     int n_active = active_space_->n_orbitals();
     int nso = Ca_->rowspi()[0];
 
     // Only print header on first call
-    static bool first_call = true;
-    if (first_call) {
+    if (!localization_header_printed_) {
         outfile->Printf("\n  === REKS Active Space Localization ===\n");
         outfile->Printf("  Method: %s\n", localization_type_.c_str());
         outfile->Printf("  Active orbitals: %d (indices:", n_active);
@@ -1931,7 +1909,7 @@ void REKS::localize_active_space() {
             outfile->Printf(" %d", active_mo_indices_[i]);
         }
         outfile->Printf(")\n");
-        first_call = false;
+        localization_header_printed_ = true;
     }
 
     // Extract active orbitals into separate matrix
@@ -1945,42 +1923,27 @@ void REKS::localize_active_space() {
         }
     }
 
-    // Build localizer (suppress output)
-    auto localizer = Localizer::build(localization_type_, basisset_, C_active);
-    localizer->set_convergence(1e-8);
-    localizer->set_maxiter(50);
-    localizer->set_print(0);  // Suppress Boys localizer output
+    int n_pairs = active_space_->n_pairs();
 
-    // Localize
-    localizer->localize();
+    if (n_pairs >= 2) {
+        // For n_pairs >= 2: localize occupied and virtual SEPARATELY,
+        // then pair by spatial proximity to get bond orbitals.
+        // active_mo_indices_: first n_pairs are occupied, last n_pairs are virtual.
 
-    auto L_active = localizer->L();
-    double** Lp = L_active->pointer();
-
-    // For REKS(4,4): Localize occupied (first 2) and virtual (last 2) SEPARATELY
-    // Then pair by spatial overlap to get bond orbitals
-    if (n_active == 4) {
-        // Compute dipole integrals
-        auto mints = std::make_shared<MintsHelper>(basisset_);
-        std::vector<SharedMatrix> dipole = mints->ao_dipole();
-        SharedMatrix dipole_z = dipole[2];  // Z-component
-
-        // Separate localization for occupied and virtual
-        // Extract first 2 columns (occupied) and last 2 (virtual)
-        auto C_occ = std::make_shared<Matrix>("C_occ", nso, 2);
-        auto C_vir = std::make_shared<Matrix>("C_vir", nso, 2);
+        // Extract occupied and virtual blocks
+        auto C_occ = std::make_shared<Matrix>("C_occ", nso, n_pairs);
+        auto C_vir = std::make_shared<Matrix>("C_vir", nso, n_pairs);
         double** Cocc = C_occ->pointer();
         double** Cvir = C_vir->pointer();
-        double** Ctmp = C_active->pointer();
 
         for (int mu = 0; mu < nso; mu++) {
-            Cocc[mu][0] = Ctmp[mu][0];
-            Cocc[mu][1] = Ctmp[mu][1];
-            Cvir[mu][0] = Ctmp[mu][2];
-            Cvir[mu][1] = Ctmp[mu][3];
+            for (int i = 0; i < n_pairs; i++) {
+                Cocc[mu][i] = Cap[mu][i];
+                Cvir[mu][i] = Cap[mu][n_pairs + i];
+            }
         }
 
-        // Localize occupied using user-specified method
+        // Localize occupied
         auto loc_occ = Localizer::build(localization_type_, basisset_, C_occ);
         loc_occ->set_convergence(1e-8);
         loc_occ->set_maxiter(50);
@@ -1989,7 +1952,7 @@ void REKS::localize_active_space() {
         auto L_occ = loc_occ->L();
         double** Locc = L_occ->pointer();
 
-        // Localize virtual using user-specified method
+        // Localize virtual
         auto loc_vir = Localizer::build(localization_type_, basisset_, C_vir);
         loc_vir->set_convergence(1e-8);
         loc_vir->set_maxiter(50);
@@ -1998,133 +1961,160 @@ void REKS::localize_active_space() {
         auto L_vir = loc_vir->L();
         double** Lvir = L_vir->pointer();
 
-        // Compute 3D centroids for each localized orbital (x, y, z)
-        // This enables proper localization for 2D geometries (square, rhombus)
-        SharedMatrix dipole_x = dipole[0];
-        SharedMatrix dipole_y = dipole[1];
+        // Compute 3D centroids for each localized orbital
+        auto mints = std::make_shared<MintsHelper>(basisset_);
+        std::vector<SharedMatrix> dipole = mints->ao_dipole();
 
-        std::vector<std::array<double, 3>> occ_cents_3d(2), vir_cents_3d(2);
-        for (int i = 0; i < 2; i++) {
-            double x_occ = 0.0, y_occ = 0.0, z_occ = 0.0;
-            double x_vir = 0.0, y_vir = 0.0, z_vir = 0.0;
+        std::vector<std::array<double, 3>> occ_cents(n_pairs, {0.0, 0.0, 0.0});
+        std::vector<std::array<double, 3>> vir_cents(n_pairs, {0.0, 0.0, 0.0});
+        for (int i = 0; i < n_pairs; i++) {
             for (int mu = 0; mu < nso; mu++) {
                 for (int nu = 0; nu < nso; nu++) {
-                    double dx = dipole_x->get(mu, nu);
-                    double dy = dipole_y->get(mu, nu);
-                    double dz = dipole_z->get(mu, nu);
-                    x_occ += Locc[mu][i] * dx * Locc[nu][i];
-                    y_occ += Locc[mu][i] * dy * Locc[nu][i];
-                    z_occ += Locc[mu][i] * dz * Locc[nu][i];
-                    x_vir += Lvir[mu][i] * dx * Lvir[nu][i];
-                    y_vir += Lvir[mu][i] * dy * Lvir[nu][i];
-                    z_vir += Lvir[mu][i] * dz * Lvir[nu][i];
+                    for (int axis = 0; axis < 3; axis++) {
+                        double d = dipole[axis]->get(mu, nu);
+                        occ_cents[i][axis] += Locc[mu][i] * d * Locc[nu][i];
+                        vir_cents[i][axis] += Lvir[mu][i] * d * Lvir[nu][i];
+                    }
                 }
             }
-            occ_cents_3d[i] = {x_occ, y_occ, z_occ};
-            vir_cents_3d[i] = {x_vir, y_vir, z_vir};
         }
 
-        // Sort localized orbitals by position to ensure deterministic ordering
-        // Use principal axis: find axis with largest spread
-        double spread_x = std::abs(occ_cents_3d[0][0] - occ_cents_3d[1][0])
-                        + std::abs(vir_cents_3d[0][0] - vir_cents_3d[1][0]);
-        double spread_y = std::abs(occ_cents_3d[0][1] - occ_cents_3d[1][1])
-                        + std::abs(vir_cents_3d[0][1] - vir_cents_3d[1][1]);
-        double spread_z = std::abs(occ_cents_3d[0][2] - occ_cents_3d[1][2])
-                        + std::abs(vir_cents_3d[0][2] - vir_cents_3d[1][2]);
-
-        int sort_axis = 0;  // Default: x-axis
-        if (spread_y > spread_x && spread_y > spread_z) sort_axis = 1;
-        if (spread_z > spread_x && spread_z > spread_y) sort_axis = 2;
-
-        // Sort occupied orbitals: ensure occ[0] has smaller coordinate on sort_axis
-        if (occ_cents_3d[0][sort_axis] > occ_cents_3d[1][sort_axis]) {
-            // Swap columns in L_occ
-            for (int mu = 0; mu < nso; mu++) {
-                std::swap(Locc[mu][0], Locc[mu][1]);
+        // Find principal axis: axis with largest total spread
+        int sort_axis = 0;
+        double max_spread = 0.0;
+        for (int axis = 0; axis < 3; axis++) {
+            double occ_min = occ_cents[0][axis], occ_max = occ_cents[0][axis];
+            double vir_min = vir_cents[0][axis], vir_max = vir_cents[0][axis];
+            for (int i = 1; i < n_pairs; i++) {
+                occ_min = std::min(occ_min, occ_cents[i][axis]);
+                occ_max = std::max(occ_max, occ_cents[i][axis]);
+                vir_min = std::min(vir_min, vir_cents[i][axis]);
+                vir_max = std::max(vir_max, vir_cents[i][axis]);
             }
-            std::swap(occ_cents_3d[0], occ_cents_3d[1]);
+            double spread = (occ_max - occ_min) + (vir_max - vir_min);
+            if (spread > max_spread) {
+                max_spread = spread;
+                sort_axis = axis;
+            }
         }
 
-        // Sort virtual orbitals: ensure vir[0] has smaller coordinate on sort_axis
-        if (vir_cents_3d[0][sort_axis] > vir_cents_3d[1][sort_axis]) {
-            // Swap columns in L_vir
+        // Argsort occupied and virtual by centroid coordinate on sort_axis
+        auto argsort = [](const std::vector<std::array<double, 3>>& cents, int axis) {
+            int n = static_cast<int>(cents.size());
+            std::vector<int> order(n);
+            std::iota(order.begin(), order.end(), 0);
+            std::sort(order.begin(), order.end(), [&](int a, int b) {
+                return (cents[a][axis] != cents[b][axis])
+                     ? cents[a][axis] < cents[b][axis]
+                     : a < b;
+            });
+            return order;
+        };
+        auto occ_order = argsort(occ_cents, sort_axis);
+        auto vir_order = argsort(vir_cents, sort_axis);
+
+        // Reorder L_occ columns and centroids according to sort order
+        auto L_occ_sorted = std::make_shared<Matrix>("L_occ_sorted", nso, n_pairs);
+        double** Locc_s = L_occ_sorted->pointer();
+        std::vector<std::array<double, 3>> occ_cents_sorted(n_pairs);
+        for (int i = 0; i < n_pairs; i++) {
+            occ_cents_sorted[i] = occ_cents[occ_order[i]];
             for (int mu = 0; mu < nso; mu++) {
-                std::swap(Lvir[mu][0], Lvir[mu][1]);
+                Locc_s[mu][i] = Locc[mu][occ_order[i]];
             }
-            std::swap(vir_cents_3d[0], vir_cents_3d[1]);
+        }
+
+        // Reorder L_vir columns and centroids
+        auto L_vir_sorted = std::make_shared<Matrix>("L_vir_sorted", nso, n_pairs);
+        double** Lvir_s = L_vir_sorted->pointer();
+        std::vector<std::array<double, 3>> vir_cents_sorted(n_pairs);
+        for (int i = 0; i < n_pairs; i++) {
+            vir_cents_sorted[i] = vir_cents[vir_order[i]];
+            for (int mu = 0; mu < nso; mu++) {
+                Lvir_s[mu][i] = Lvir[mu][vir_order[i]];
+            }
         }
 
         if (reks_debug_ >= 2) {
-            outfile->Printf("  REKS(4,4) 3D localization centroids:\n");
-            outfile->Printf("    Occ 0: (%.4f, %.4f, %.4f)\n",
-                            occ_cents_3d[0][0], occ_cents_3d[0][1], occ_cents_3d[0][2]);
-            outfile->Printf("    Occ 1: (%.4f, %.4f, %.4f)\n",
-                            occ_cents_3d[1][0], occ_cents_3d[1][1], occ_cents_3d[1][2]);
-            outfile->Printf("    Vir 0: (%.4f, %.4f, %.4f)\n",
-                            vir_cents_3d[0][0], vir_cents_3d[0][1], vir_cents_3d[0][2]);
-            outfile->Printf("    Vir 1: (%.4f, %.4f, %.4f)\n",
-                            vir_cents_3d[1][0], vir_cents_3d[1][1], vir_cents_3d[1][2]);
+            outfile->Printf("  Localization centroids (sorted, axis=%d):\n", sort_axis);
+            for (int i = 0; i < n_pairs; i++) {
+                outfile->Printf("    Occ %d: (%.4f, %.4f, %.4f)\n", i,
+                                occ_cents_sorted[i][0], occ_cents_sorted[i][1], occ_cents_sorted[i][2]);
+            }
+            for (int i = 0; i < n_pairs; i++) {
+                outfile->Printf("    Vir %d: (%.4f, %.4f, %.4f)\n", i,
+                                vir_cents_sorted[i][0], vir_cents_sorted[i][1], vir_cents_sorted[i][2]);
+            }
         }
 
-        // Match bonding and antibonding orbitals by 3D proximity
-        // For each occupied orbital, find the closest virtual orbital
-        // Distance: d = sqrt((x1-x2)^2 + (y1-y2)^2 + (z1-z2)^2)
-        double dist_00 = 0.0, dist_01 = 0.0, dist_10 = 0.0, dist_11 = 0.0;
-        for (int k = 0; k < 3; k++) {
-            dist_00 += std::pow(occ_cents_3d[0][k] - vir_cents_3d[0][k], 2);
-            dist_01 += std::pow(occ_cents_3d[0][k] - vir_cents_3d[1][k], 2);
-            dist_10 += std::pow(occ_cents_3d[1][k] - vir_cents_3d[0][k], 2);
-            dist_11 += std::pow(occ_cents_3d[1][k] - vir_cents_3d[1][k], 2);
+        // Compute n_pairs x n_pairs distance matrix (occ -> vir)
+        std::vector<std::vector<double>> dist(n_pairs, std::vector<double>(n_pairs));
+        for (int i = 0; i < n_pairs; i++) {
+            for (int j = 0; j < n_pairs; j++) {
+                double d2 = 0.0;
+                for (int k = 0; k < 3; k++) {
+                    double diff = occ_cents_sorted[i][k] - vir_cents_sorted[j][k];
+                    d2 += diff * diff;
+                }
+                dist[i][j] = std::sqrt(d2);
+            }
         }
-        dist_00 = std::sqrt(dist_00);
-        dist_01 = std::sqrt(dist_01);
-        dist_10 = std::sqrt(dist_10);
-        dist_11 = std::sqrt(dist_11);
 
         if (reks_debug_ >= 2) {
             outfile->Printf("  Distance matrix (occ->vir):\n");
-            outfile->Printf("    occ0->vir0: %.4f, occ0->vir1: %.4f\n", dist_00, dist_01);
-            outfile->Printf("    occ1->vir0: %.4f, occ1->vir1: %.4f\n", dist_10, dist_11);
-        }
-
-        // Optimal pairing: minimize sum of distances
-        // Option A: (occ0,vir0) + (occ1,vir1) -> total = dist_00 + dist_11
-        // Option B: (occ0,vir1) + (occ1,vir0) -> total = dist_01 + dist_10
-        int occ_a, occ_b, vir_c, vir_d;
-        if (dist_00 + dist_11 <= dist_01 + dist_10) {
-            // Option A: occ0 pairs with vir0, occ1 pairs with vir1
-            occ_a = 0; vir_d = 0;  // Pair 0: (a,d)
-            occ_b = 1; vir_c = 1;  // Pair 1: (b,c)
-            if (reks_debug_ >= 2) {
-                outfile->Printf("  Pairing: (occ0,vir0)+(occ1,vir1), total dist=%.4f\n", dist_00 + dist_11);
-            }
-        } else {
-            // Option B: occ0 pairs with vir1, occ1 pairs with vir0
-            occ_a = 0; vir_d = 1;  // Pair 0: (a,d)
-            occ_b = 1; vir_c = 0;  // Pair 1: (b,c)
-            if (reks_debug_ >= 2) {
-                outfile->Printf("  Pairing: (occ0,vir1)+(occ1,vir0), total dist=%.4f\n", dist_01 + dist_10);
+            for (int i = 0; i < n_pairs; i++) {
+                outfile->Printf("   ");
+                for (int j = 0; j < n_pairs; j++) {
+                    outfile->Printf(" occ%d->vir%d: %.4f", i, j, dist[i][j]);
+                }
+                outfile->Printf("\n");
             }
         }
 
-        // Insert into Ca_
-        // REKS(4,4) ordering: a, b, c, d at positions 0, 1, 2, 3
-        // GVB pair 0: (a, d) - bonding and antibonding
-        // GVB pair 1: (b, c) - bonding and antibonding
-        int mo_a = active_mo_indices_[0];
-        int mo_b = active_mo_indices_[1];
-        int mo_c = active_mo_indices_[2];
-        int mo_d = active_mo_indices_[3];
+        // Brute-force optimal assignment: minimize total distance
+        // Try all n_pairs! permutations
+        std::vector<int> matching(n_pairs);
+        std::iota(matching.begin(), matching.end(), 0);
+        std::vector<int> best_matching = matching;
+        double best_total = 0.0;
+        for (int i = 0; i < n_pairs; i++) best_total += dist[i][i];
 
-        for (int mu = 0; mu < nso; mu++) {
-            Cp[mu][mo_a] = Locc[mu][occ_a];  // a = bonding orbital 0
-            Cp[mu][mo_b] = Locc[mu][occ_b];  // b = bonding orbital 1
-            Cp[mu][mo_c] = Lvir[mu][vir_c];  // c = antibonding for b
-            Cp[mu][mo_d] = Lvir[mu][vir_d];  // d = antibonding for a
+        do {
+            double total = 0.0;
+            for (int i = 0; i < n_pairs; i++) total += dist[i][matching[i]];
+            if (total < best_total) {
+                best_total = total;
+                best_matching = matching;
+            }
+        } while (std::next_permutation(matching.begin(), matching.end()));
+
+        if (reks_debug_ >= 2) {
+            outfile->Printf("  Optimal pairing (total dist=%.4f):", best_total);
+            for (int i = 0; i < n_pairs; i++) {
+                outfile->Printf(" (occ%d,vir%d)", i, best_matching[i]);
+            }
+            outfile->Printf("\n");
+        }
+
+        // Insert into Ca_: pair i gets sorted occ[i] as bonding, sorted vir[match[i]] as antibonding
+        for (int i = 0; i < n_pairs; i++) {
+            int mo_p = active_mo_indices_[active_space_->pair(i).p];
+            int mo_q = active_mo_indices_[active_space_->pair(i).q];
+            for (int mu = 0; mu < nso; mu++) {
+                Cp[mu][mo_p] = Locc_s[mu][i];
+                Cp[mu][mo_q] = Lvir_s[mu][best_matching[i]];
+            }
         }
     } else {
-        // For REKS(2,2) or other: just insert directly
+        // For n_pairs == 1: localize all active orbitals together, insert directly
+        auto localizer = Localizer::build(localization_type_, basisset_, C_active);
+        localizer->set_convergence(1e-8);
+        localizer->set_maxiter(50);
+        localizer->set_print(0);
+        localizer->localize();
+
+        auto L_active = localizer->L();
+        double** Lp = L_active->pointer();
         for (int i = 0; i < n_active; i++) {
             int mo_idx = active_mo_indices_[i];
             for (int mu = 0; mu < nso; mu++) {
@@ -2145,41 +2135,20 @@ void REKS::localize_active_space() {
 // Orbital Continuity Tracking (MOM-style)
 // ---------------------------------------------------------------------------
 
-void REKS::save_active_orbitals_for_tracking() {
-    if (!orbital_continuity_tracking_) return;
-
-    int nso = nsopi_[0];  // Assuming C1 symmetry
-    int n_active = active_space_->n_orbitals();
-
-    if (!Ca_prev_active_) {
-        Ca_prev_active_ = std::make_shared<Matrix>("Ca_prev_active", nso, n_active);
-    }
-
-    // Copy current active orbitals
-    double** Cp = Ca_->pointer();
-    double** Cprev = Ca_prev_active_->pointer();
-    for (int i = 0; i < n_active; ++i) {
-        int mo_idx = active_mo_indices_[i];
-        for (int mu = 0; mu < nso; ++mu) {
-            Cprev[mu][i] = Cp[mu][mo_idx];
-        }
-    }
-}
-
 std::vector<int> REKS::find_best_orbital_matching(
     const std::vector<std::vector<double>>& overlap, int n) {
 
     // overlap[j][i] = <old[j] | new[i]>
     // perm[j] = i means: position j should get new orbital i (because old[j] ~ new[i])
     //
-    // For REKS(2,2): n=2, orbitals r,s in pair (r,s)
-    // For REKS(4,4): n=4, orbitals a,b,c,d in pairs (a,d), (b,c)
-    //
     // IMPORTANT: Must preserve GVB pair structure!
     // Allowed transformations:
-    //   - Swap within pair: (a<->d), (b<->c), (r<->s)
-    //   - Swap entire pairs: pair0<->pair1 for REKS(4,4)
+    //   - Swap within pair: (p<->q) for each pair
+    //   - Swap entire pairs: pair_i <-> pair_j
     //   - Phase flips (handled separately)
+    //
+    // Total permutations: n_pairs! * 2^n_pairs
+    //   n_pairs=1: 2, n_pairs=2: 8, n_pairs=3: 48
 
     std::vector<int> best_perm(n);
     std::iota(best_perm.begin(), best_perm.end(), 0);
@@ -2189,53 +2158,29 @@ std::vector<int> REKS::find_best_orbital_matching(
         best_score += std::abs(overlap[j][j]);
     }
 
-    if (n == 2) {
-        // REKS(2,2): only 2 valid permutations
-        // [0,1] (identity) or [1,0] (swap r<->s)
-        std::vector<std::vector<int>> perms = {{0, 1}, {1, 0}};
-        for (const auto& perm : perms) {
-            double score = std::abs(overlap[0][perm[0]]) + std::abs(overlap[1][perm[1]]);
-            if (score > best_score) {
-                best_score = score;
-                best_perm = perm;
+    // Generate all pair-preserving permutations from GVBPair structure
+    int n_pairs = active_space_->n_pairs();
+
+    std::vector<int> pair_order(n_pairs);
+    std::iota(pair_order.begin(), pair_order.end(), 0);
+
+    do {
+        for (int swap_mask = 0; swap_mask < (1 << n_pairs); ++swap_mask) {
+            std::vector<int> perm(n);
+            for (int i = 0; i < n_pairs; ++i) {
+                int src = pair_order[i];
+                bool swap = (swap_mask >> i) & 1;
+                perm[active_space_->pair(i).p] = swap ? active_space_->pair(src).q : active_space_->pair(src).p;
+                perm[active_space_->pair(i).q] = swap ? active_space_->pair(src).p : active_space_->pair(src).q;
             }
-        }
-    } else if (n == 4) {
-        // REKS(4,4): GVB pairs are (0,3)=(a,d) and (1,2)=(b,c)
-        // Valid permutations that preserve pair structure:
-        //   - swap within pair 0: a<->d -> positions 0<->3
-        //   - swap within pair 1: b<->c -> positions 1<->2
-        //   - swap pairs: (a,d)<->(b,c) -> positions (0,3)<->(1,2)
-        // Total: 2 x 2 x 2 = 8 valid permutations
-        //
-        // perm[j] = i means "position j gets orbital from new position i"
-        // For pair preservation:
-        //   - Positions {0,3} (pair 0) must map to {0,3} or {1,2}
-        //   - Positions {1,2} (pair 1) must map to {1,2} or {0,3}
-
-        std::vector<std::vector<int>> perms = {
-            {0, 1, 2, 3},  // identity
-            {3, 1, 2, 0},  // swap within pair 0: pos 0<->3
-            {0, 2, 1, 3},  // swap within pair 1: pos 1<->2
-            {3, 2, 1, 0},  // swap within both pairs
-            {1, 0, 3, 2},  // swap pairs: (0,3)<->(1,2)
-            {2, 0, 3, 1},  // swap pairs + swap within new pair 0
-            {1, 3, 0, 2},  // swap pairs + swap within new pair 1
-            {2, 3, 0, 1},  // swap pairs + swap within both
-        };
-
-        for (const auto& perm : perms) {
-            // score = sum_j |<old[j] | new[perm[j]]>|
             double score = 0.0;
-            for (int j = 0; j < n; ++j) {
-                score += std::abs(overlap[j][perm[j]]);
-            }
+            for (int j = 0; j < n; ++j) score += std::abs(overlap[j][perm[j]]);
             if (score > best_score) {
                 best_score = score;
                 best_perm = perm;
             }
         }
-    }
+    } while (std::next_permutation(pair_order.begin(), pair_order.end()));
 
     return best_perm;
 }
