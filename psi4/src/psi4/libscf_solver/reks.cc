@@ -278,8 +278,6 @@ void REKS::reks_common_init() {
     // Get localization type for active space orbitals
     localization_type_ = options_.get_str("REKS_LOCALIZATION");
     localization_done_ = false;
-    // Reset orbital continuity tracking for new calculation
-    Ca_prev_active_.reset();
 
     // Reset post-SCF flags for new SCF run (e.g., geometry optimization)
     si_computed_ = false;
@@ -2123,140 +2121,7 @@ void REKS::localize_active_space() {
         }
     }
 
-    // Apply MOM-style orbital continuity tracking to prevent orbital reordering
-    // between SCF iterations, which can cause FON solver instability
-    // NOTE: Only phase fixing is enabled; orbital reordering is disabled because
-    // it caused SCF oscillations when combined with FON swap
-    apply_orbital_continuity();
-
     localization_done_ = true;
-}
-
-// Orbital Continuity Tracking (MOM-style)
-// ---------------------------------------------------------------------------
-
-std::vector<int> REKS::find_best_orbital_matching(
-    const std::vector<std::vector<double>>& overlap, int n) {
-
-    // overlap[j][i] = <old[j] | new[i]>
-    // perm[j] = i means: position j should get new orbital i (because old[j] ~ new[i])
-    //
-    // IMPORTANT: Must preserve GVB pair structure!
-    // Allowed transformations:
-    //   - Swap within pair: (p<->q) for each pair
-    //   - Swap entire pairs: pair_i <-> pair_j
-    //   - Phase flips (handled separately)
-    //
-    // Total permutations: n_pairs! * 2^n_pairs
-    //   n_pairs=1: 2, n_pairs=2: 8, n_pairs=3: 48
-
-    std::vector<int> best_perm(n);
-    std::iota(best_perm.begin(), best_perm.end(), 0);
-
-    double best_score = 0.0;
-    for (int j = 0; j < n; ++j) {
-        best_score += std::abs(overlap[j][j]);
-    }
-
-    // Generate all pair-preserving permutations from GVBPair structure
-    int n_pairs = active_space_->n_pairs();
-
-    std::vector<int> pair_order(n_pairs);
-    std::iota(pair_order.begin(), pair_order.end(), 0);
-
-    do {
-        for (int swap_mask = 0; swap_mask < (1 << n_pairs); ++swap_mask) {
-            std::vector<int> perm(n);
-            for (int i = 0; i < n_pairs; ++i) {
-                int src = pair_order[i];
-                bool swap = (swap_mask >> i) & 1;
-                perm[active_space_->pair(i).p] = swap ? active_space_->pair(src).q : active_space_->pair(src).p;
-                perm[active_space_->pair(i).q] = swap ? active_space_->pair(src).p : active_space_->pair(src).q;
-            }
-            double score = 0.0;
-            for (int j = 0; j < n; ++j) score += std::abs(overlap[j][perm[j]]);
-            if (score > best_score) {
-                best_score = score;
-                best_perm = perm;
-            }
-        }
-    } while (std::next_permutation(pair_order.begin(), pair_order.end()));
-
-    return best_perm;
-}
-
-bool REKS::apply_orbital_continuity() {
-    if (!orbital_continuity_tracking_ || !Ca_prev_active_) return false;
-
-    int nso = nsopi_[0];  // Assuming C1 symmetry
-    int n_active = active_space_->n_orbitals();
-
-    // Compute overlap matrix: overlap[old_idx][new_idx] = <Ca_prev[old] | S | Ca_new[new]>
-    // Index order: overlap[j][i] = how much old orbital j overlaps with new orbital i
-    // perm[j] = i means old orbital j best matches new orbital i
-    auto SCa = linalg::doublet(S_, Ca_, false, false);  // S * Ca
-
-    std::vector<std::vector<double>> overlap(n_active, std::vector<double>(n_active));
-    double** Cprev = Ca_prev_active_->pointer();
-    double** SCap = SCa->pointer();
-
-    for (int j = 0; j < n_active; ++j) {
-        for (int i = 0; i < n_active; ++i) {
-            int mo_i = active_mo_indices_[i];
-            double ov = 0.0;
-            for (int mu = 0; mu < nso; ++mu) {
-                ov += Cprev[mu][j] * SCap[mu][mo_i];
-            }
-            overlap[j][i] = ov;
-        }
-    }
-
-    // Find best permutation preserving GVB pair structure
-    std::vector<int> perm = find_best_orbital_matching(overlap, n_active);
-
-    // Check if permutation differs from identity
-    bool need_reorder = false;
-    for (int j = 0; j < n_active; ++j) {
-        if (perm[j] != j) {
-            need_reorder = true;
-            break;
-        }
-    }
-
-    // NOTE: Orbital reordering is DISABLED because it causes SCF oscillations.
-    // The FON swap that accompanies orbital reordering creates a feedback loop
-    // where each iteration undoes the previous iteration's optimization work.
-    // Phase fixing alone (below) is sufficient for FON solver stability.
-    if (need_reorder && reks_debug_ >= 1) {
-        outfile->Printf("  Orbital continuity: reordering detected but DISABLED\n");
-        for (int j = 0; j < n_active; ++j) {
-            outfile->Printf("    position %d would get new[%d], overlap=%.4f\n",
-                            j, perm[j], overlap[j][perm[j]]);
-        }
-    }
-
-    // Fix phases: ensure each orbital has consistent sign across SCF iterations
-    auto SCa_new = linalg::doublet(S_, Ca_, false, false);
-    double** SCap_new = SCa_new->pointer();
-    double** Cp = Ca_->pointer();
-
-    for (int j = 0; j < n_active; ++j) {
-        int mo_j = active_mo_indices_[j];
-        double ov = 0.0;
-        for (int mu = 0; mu < nso; ++mu) {
-            ov += Cprev[mu][j] * SCap_new[mu][mo_j];
-        }
-        if (ov < 0.0) {
-            for (int mu = 0; mu < nso; ++mu) {
-                Cp[mu][mo_j] = -Cp[mu][mo_j];
-            }
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  Orbital continuity: flipped phase of orbital %d\n", j);
-            }
-        }
-    }
-
-    return false;  // No pair swap (reordering disabled)
 }
 
 }  // namespace scf

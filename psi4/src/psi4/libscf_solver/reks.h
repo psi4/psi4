@@ -171,16 +171,6 @@ class REKS : public RHF {
     /// Apply Boys localization to active space orbitals
     void localize_active_space();
 
-    /// Apply orbital continuity tracking after localization (MOM-style)
-    /// Returns true if GVB pairs were swapped (requiring FON swap)
-    bool apply_orbital_continuity();
-
-    /// Find best orbital matching with GVB pair constraints
-    /// @param overlap Overlap matrix: overlap[j][i] = <old[j] | new[i]>
-    /// @param n Number of active orbitals
-    /// @return Permutation: perm[j] = new index for position j
-    std::vector<int> find_best_orbital_matching(const std::vector<std::vector<double>>& overlap, int n);
-
     // ========================================================================
     // FON Optimization Config (read from options, passed to active_space_)
     // ========================================================================
@@ -248,16 +238,6 @@ class REKS : public RHF {
     std::string reks_branch_criterion_ = "AUTO";
     double reks_energy_tolerance_ = 0.01;
     bool reks_report_all_solutions_ = false;
-
-    // ========================================================================
-    // Orbital Continuity Tracking (MOM-style)
-    // ========================================================================
-
-    /// Previous iteration active orbitals for continuity tracking
-    SharedMatrix Ca_prev_active_;
-
-    /// Enable orbital continuity tracking (default: true)
-    bool orbital_continuity_tracking_ = true;
 
     // ========================================================================
     // Protected Methods
