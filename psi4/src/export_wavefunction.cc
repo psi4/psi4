@@ -465,7 +465,7 @@ void export_wavefunction(py::module& m) {
         .def("n_si_states", &scf::REKS::n_si_states, "Returns number of SI states")
         // SI state energy accessors
         .def("get_SI_energy", &scf::REKS::get_SI_energy,
-             "Returns SI state energy (9x9 for REKS(4,4), 2x2 for REKS(2,2))", "state"_a, "n_si_states"_a = 2)
+             "Returns SI state energy for given state index", "state"_a)
         .def("mintshelper", &Wavefunction::mintshelper, "The MintsHelper object");
 
     /// EP2 functions

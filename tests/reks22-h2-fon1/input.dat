@@ -28,5 +28,5 @@ E_SI_S1_ref   = -0.8297748134
 
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2)/PBE energy")                  #TEST
 compare_values(n_a_ref, wfn.get_fon_p(0), 8, "FON n_a")                          #TEST
-compare_values(E_SI_S0_ref, wfn.get_SI_energy(0, 2), 8, "SI-SA-REKS S0")      #TEST
-compare_values(E_SI_S1_ref, wfn.get_SI_energy(1, 2), 8, "SI-SA-REKS S1")      #TEST
+compare_values(E_SI_S0_ref, wfn.get_SI_energy(0), 8, "SI-SA-REKS S0")      #TEST
+compare_values(E_SI_S1_ref, wfn.get_SI_energy(1), 8, "SI-SA-REKS S1")      #TEST

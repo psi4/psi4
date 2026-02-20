@@ -4,7 +4,9 @@ list(APPEND sources
   hf.cc
   mom.cc
   reks.cc
+  reks22_postscf.cc
   reks22_scf.cc
+  reks44_postscf.cc
   reks44_scf.cc
   reks_active_space.cc
   rhf.cc

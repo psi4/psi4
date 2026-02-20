@@ -1801,7 +1801,7 @@ void REKS::print_sa_diagnostics() {
     prev_E_micro_ = E_micro_;
 }
 
-double REKS::get_SI_energy(int state, int n_si_states) const {
+double REKS::get_SI_energy(int state) const {
     // REKS(4,4): use stored 9SI result from compute_si()
     if (!si_result_.energies.empty()) {
         if (state >= 0 && state < static_cast<int>(si_result_.energies.size())) {
@@ -1809,9 +1809,9 @@ double REKS::get_SI_energy(int state, int n_si_states) const {
         }
         return 0.0;
     }
-    // REKS(2,2): compute on the fly (cheap 2x2/3x3 diagonalization)
+    // REKS(2,2): compute on the fly (3x3 diagonalization)
     const auto& lagr = active_space_->get_lagrangians();
-    auto si = active_space_->compute_SI_energies(E_micro_, lagr, n_si_states);
+    auto si = active_space_->compute_SI_energies(E_micro_, lagr);
     if (state >= 0 && state < static_cast<int>(si.energies.size())) {
         return si.energies[state];
     }

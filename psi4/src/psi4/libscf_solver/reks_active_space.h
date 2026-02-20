@@ -577,24 +577,18 @@ public:
     /**
      * @brief Compute lightweight SI Hamiltonian (no Fock matrices)
      *
-     * For REKS(2,2): analytic 2x2 or Jacobi 3x3 diagonalization.
+     * For REKS(2,2): Jacobi 3x3 diagonalization (PPS, OSS, DES).
      * For REKS(4,4)+: returns empty result (full SI requires 7-param overload).
      *
      * @param E_micro Microstate energies from SCF
      * @param lagrangians Lagrange multipliers from Fock coupling
-     * @param n_si_states Number of SI states (2 for 2SI, 3 for 3SI)
      * @return SIResult with eigenvalues and eigenvectors
      */
     [[nodiscard]] virtual SIResult compute_SI_energies(
         const std::vector<double>& E_micro,
-        const std::vector<double>& lagrangians,
-        int n_si_states = 2) const {
+        const std::vector<double>& lagrangians) const {
         // Default: empty result. Only REKS(2,2) overrides for lightweight on-the-fly SI.
         SIResult result;
-        result.n_states = n_si_states;
-        result.energies.resize(n_si_states, 0.0);
-        result.coeffs.resize(n_si_states * n_si_states, 0.0);
-        result.hamiltonian.resize(n_si_states * n_si_states, 0.0);
         return result;
     }
 
@@ -869,8 +863,7 @@ public:
 
     [[nodiscard]] SIResult compute_SI_energies(
         const std::vector<double>& E_micro,
-        const std::vector<double>& lagrangians,
-        int n_si_states = 2) const override;
+        const std::vector<double>& lagrangians) const override;
 
 
     void print_si_results(

@@ -28,23 +28,13 @@
 
 /**
  * @file reks22_scf.cc
- * @brief REKS(2,2)-specific implementations
- *
- * Contains:
- * - REKS22Space active space class (weights, microstates, SI Hamiltonian)
- * - REKS22Space FON solver and Fock coupling
+ * @brief REKS(2,2) SCF: microstates, weights, weight derivatives, FON symmetry
  */
 
 #include "reks_active_space.h"
-#include "reks.h"
 #include "reks_math.h"
-#include "reks_fon_solver.h"
-
-#include "psi4/libpsi4util/PsiOutStream.h"
-#include "psi4/libmints/matrix.h"
 
 #include <cmath>
-#include <algorithm>
 
 namespace psi {
 
@@ -146,115 +136,6 @@ void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
     d2C[3] = 0.5 * d2f_dnr2;
 }
 
-
-REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<double>& E_micro,
-                                                           const std::vector<double>& lagrangians,
-                                                           int n_si_states) const {
-    // SI-SA-REKS: build and diagonalize state interaction Hamiltonian
-    // Couples PPS, OSS, and optionally DES states
-
-    SIResult result;
-    result.n_states = n_si_states;
-
-    double Wrs = lagrangians[0];
-    double n_r = pairs_[0].fon_p;
-    double n_s = pairs_[0].fon_q;
-
-    // Diagonal energies computed with pure PPS weights (w_PPS=1, w_OSS=0)
-    // C_L^{PPS} = {n_r/2, n_s/2, -f/2, f/2}
-    double f = f_interp(n_r * n_s);
-    double C_pps[4] = {n_r / 2.0, n_s / 2.0, -f / 2.0, f / 2.0};
-
-    // E_PPS = sum_L C_L^{PPS} * FACT_L * E_L
-    double E_PPS =
-        C_pps[0] * E_micro[0] + C_pps[1] * E_micro[1] + 2.0 * C_pps[2] * E_micro[2] + 2.0 * C_pps[3] * E_micro[3];
-
-    // E_OSS = 2*E_L[2] - E_L[3]
-    double E_OSS = 2.0 * E_micro[2] - E_micro[3];
-
-    // E_DES: swap n_r/n_s weights and negate open-shell terms
-    double E_DES =
-        C_pps[1] * E_micro[0] + C_pps[0] * E_micro[1] - 2.0 * C_pps[2] * E_micro[2] - 2.0 * C_pps[3] * E_micro[3];
-
-    // Off-diagonal coupling elements
-    // H_12 = Wrs * (sqrt(n_r) - sqrt(n_s)) * sqrt(2)
-    double H_12 = Wrs * (std::sqrt(n_r) - std::sqrt(n_s)) * std::sqrt(2.0);
-
-    // H_23 = Wrs * (sqrt(n_r) + sqrt(n_s)) * sqrt(2)
-    double H_23 = Wrs * (std::sqrt(n_r) + std::sqrt(n_s)) * std::sqrt(2.0);
-
-    // Build and diagonalize SI Hamiltonian
-    if (n_si_states == 2) {
-        // 2SI-2SA: 2x2 symmetric matrix
-        // H = | E_PPS   H_12  |
-        //     | H_12    E_OSS |
-        result.hamiltonian = {E_PPS, H_12, H_12, E_OSS};
-
-        // Analytic diagonalization of 2x2 symmetric matrix
-        double trace = E_PPS + E_OSS;
-        double det = E_PPS * E_OSS - H_12 * H_12;
-        double disc = std::sqrt(trace * trace / 4.0 - det);
-
-        double E0 = trace / 2.0 - disc;  // Lower eigenvalue
-        double E1 = trace / 2.0 + disc;  // Upper eigenvalue
-
-        result.energies = {E0, E1};
-
-        // Eigenvectors: for eigenvalue E, (H - E*I) v = 0
-        // For E0: v0 = (H12, E0 - H11) / norm
-        double v0_pps = H_12;
-        double v0_oss = E0 - E_PPS;
-        double norm0 = std::sqrt(v0_pps * v0_pps + v0_oss * v0_oss);
-        if (norm0 > constants::NORM_THRESHOLD) {
-            v0_pps /= norm0;
-            v0_oss /= norm0;
-        } else {
-            // Degenerate case: E0 = E_PPS
-            v0_pps = 1.0;
-            v0_oss = 0.0;
-        }
-
-        // For E1: v1 = (H12, E1 - H11) / norm
-        double v1_pps = H_12;
-        double v1_oss = E1 - E_PPS;
-        double norm1 = std::sqrt(v1_pps * v1_pps + v1_oss * v1_oss);
-        if (norm1 > constants::NORM_THRESHOLD) {
-            v1_pps /= norm1;
-            v1_oss /= norm1;
-        } else {
-            v1_pps = 0.0;
-            v1_oss = 1.0;
-        }
-
-        // Store coefficients: coeffs[state * n_states + component]
-        result.coeffs = {v0_pps, v0_oss, v1_pps, v1_oss};
-
-    } else if (n_si_states == 3) {
-        // 3SI-2SA: 3x3 symmetric matrix
-        // H = | E_PPS   H_12    0    |
-        //     | H_12    E_OSS   H_23 |
-        //     |   0     H_23  E_DES  |
-        result.hamiltonian = {E_PPS, H_12,  0.0,
-                              H_12,  E_OSS, H_23,
-                              0.0,   H_23,  E_DES};
-
-        double H_mat[9];
-        std::copy(result.hamiltonian.begin(), result.hamiltonian.end(), H_mat);
-        std::vector<double> evals, evecs;
-        jacobi_diagonalize(H_mat, 3, evals, evecs);
-
-        result.energies = std::move(evals);
-        result.coeffs.resize(9);
-        for (int i = 0; i < 3; ++i) {
-            for (int j = 0; j < 3; ++j) {
-                result.coeffs[i * 3 + j] = evecs[j * 3 + i];
-            }
-        }
-    }
-
-    return result;
-}
-
 // ---------------------------------------------------------------------------
 // FON solver virtual hook: detect_fon_symmetry (REKS(2,2))
 // ---------------------------------------------------------------------------
@@ -263,64 +144,6 @@ std::vector<bool> REKS22Space::detect_fon_symmetry(const std::vector<double>& E_
     const double symmetry_threshold = 1.0e-3;
     double E_asymmetry = std::abs(E_micro[0] - E_micro[1]);
     return {E_asymmetry < symmetry_threshold};
-}
-
-// ---------------------------------------------------------------------------
-// Fock coupling: SA-microstate -> coupling Fock matrix (REKS(2,2))
-// ---------------------------------------------------------------------------
-
-void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIResult& /*si_result*/) const {
-    // Compute 2SI-2SA energies
-    double Wrs = lagrangians_[0];
-    auto si2 = compute_SI_energies(E_micro, lagrangians_, 2);
-
-    outfile->Printf("\n  ============================================================\n");
-    outfile->Printf("                    SI-SA-REKS State Energies\n");
-    outfile->Printf("  ------------------------------------------------------------\n");
-
-    // Diagonal elements (from Hamiltonian diagonal)
-    outfile->Printf("\n  Diagonal State Energies:\n");
-    outfile->Printf("    E_PPS (Perfectly Paired Singlet)  = %20.12f Ha\n", si2.hamiltonian[0]);
-    outfile->Printf("    E_OSS (Open-Shell Singlet)        = %20.12f Ha\n", si2.hamiltonian[3]);
-    if (E_micro.size() > 3) {
-        outfile->Printf("    Triplet                           = %20.12f Ha\n", E_micro[3]);
-    }
-
-    // Off-diagonal coupling
-    outfile->Printf("\n  Off-diagonal Coupling:\n");
-    outfile->Printf("    Wrs (Lagrange multiplier)         = %20.12f Ha\n", Wrs);
-    outfile->Printf("    H_12 = Wrs*(sqrt(n_r)-sqrt(n_s))*sqrt(2) = %20.12f Ha\n", si2.hamiltonian[1]);
-
-    // 2SI-2SA eigenvalues
-    outfile->Printf("\n  2SI-2SA-REKS State Energies:\n");
-    outfile->Printf("    %-20s %22s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS");
-    outfile->Printf("    %s\n", std::string(70, '-').c_str());
-    for (int i = 0; i < 2; ++i) {
-        outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f\n", i, si2.energies[i], si2.coeffs[i * 2 + 0],
-                        si2.coeffs[i * 2 + 1]);
-    }
-
-    // Excitation energy
-    if (si2.energies.size() >= 2) {
-        double excitation_eV = (si2.energies[1] - si2.energies[0]) * 27.211386;
-        outfile->Printf("\n  S0 -> S1 Excitation Energy:\n");
-        outfile->Printf("    Delta E = %20.12f Ha = %12.6f eV\n", si2.energies[1] - si2.energies[0], excitation_eV);
-    }
-
-    // 3SI-2SA energies
-    auto si3 = compute_SI_energies(E_micro, lagrangians_, 3);
-
-    outfile->Printf("\n  3SI-2SA-REKS State Energies:\n");
-    outfile->Printf("    E_DES (Doubly Excited Singlet)    = %20.12f Ha\n", si3.hamiltonian[8]);
-    outfile->Printf("    H_23 = Wrs*(sqrt(n_r)+sqrt(n_s))*sqrt(2) = %20.12f Ha\n", si3.hamiltonian[5]);
-    outfile->Printf("\n    %-20s %22s %14s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS", "C_DES");
-    outfile->Printf("    %s\n", std::string(84, '-').c_str());
-    for (int i = 0; i < 3; ++i) {
-        outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f %14.8f\n", i, si3.energies[i],
-                        si3.coeffs[i * 3 + 0], si3.coeffs[i * 3 + 1], si3.coeffs[i * 3 + 2]);
-    }
-
-    outfile->Printf("  ============================================================\n\n");
 }
 
 }  // namespace reks

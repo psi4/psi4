@@ -388,10 +388,9 @@ class REKS : public RHF {
 
     /// Get SI state energy for state index (0 = ground, 1 = S1, etc.)
     /// For REKS(4,4): uses stored 9SI result from compute_si()
-    /// For REKS(2,2): computes on the fly (cheap 2x2/3x3 diagonalization)
-    /// @param state State index (0 to n_si_states-1)
-    /// @param n_si_states Number of SI states (up to 9 for REKS(4,4), up to 3 for REKS(2,2))
-    [[nodiscard]] double get_SI_energy(int state, int n_si_states = 2) const;
+    /// For REKS(2,2): computes on the fly (3x3 diagonalization)
+    /// @param state State index (0 = S0, 1 = S1, 2 = S2, ...)
+    [[nodiscard]] double get_SI_energy(int state) const;
 
     // ========================================================================
     // Generic Indexed Accessors (for any REKS(N,N))
