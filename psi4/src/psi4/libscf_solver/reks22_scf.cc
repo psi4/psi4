@@ -37,12 +37,9 @@
 #include <cmath>
 
 namespace psi {
-
-// ============================================================================
-// REKS22Space Implementation
-// ============================================================================
-
 namespace reks {
+
+// --- Section 1: Constructor ---
 
 REKS22Space::REKS22Space(double w_pps, double w_oss) : w_pps_(w_pps), w_oss_(w_oss) {
     // Initialize GVB pair at symmetric occupation: n_r=1.0, n_s=1.0
@@ -54,6 +51,8 @@ REKS22Space::REKS22Space(double w_pps, double w_oss) : w_pps_(w_pps), w_oss_(w_o
     // Initialize microstate occupation patterns
     init_microstates();
 }
+
+// --- Section 2: Microstates ---
 
 void REKS22Space::init_microstates() {
     // 4 unique microstates for REKS(2,2)
@@ -79,6 +78,8 @@ void REKS22Space::init_microstates() {
     // L=3: triplet-like component (alpha on both r and s)
     microstates_[3] = Microstate({1, 1}, {0, 0});
 }
+
+// --- Section 3: Configuration Weights ---
 
 void REKS22Space::compute_config_weights(int K, std::vector<double>& C_L) const {
     C_L.assign(4, 0.0);
@@ -106,6 +107,8 @@ void REKS22Space::compute_config_weights(int K, std::vector<double>& C_L) const 
         C_L[3] = -f / 2.0;
     }
 }
+
+// --- Section 4: Weight Derivatives (w.r.t. PPS FONs) ---
 
 void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
@@ -136,9 +139,7 @@ void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
     d2C[3] = 0.5 * d2f_dnr2;
 }
 
-// ---------------------------------------------------------------------------
-// FON solver virtual hook: detect_fon_symmetry (REKS(2,2))
-// ---------------------------------------------------------------------------
+// --- Section 5: FON Solver Hooks ---
 
 std::vector<bool> REKS22Space::detect_fon_symmetry(const std::vector<double>& E_micro) const {
     const double symmetry_threshold = 1.0e-3;
@@ -147,10 +148,4 @@ std::vector<bool> REKS22Space::detect_fon_symmetry(const std::vector<double>& E_
 }
 
 }  // namespace reks
-
-// ============================================================================
-// REKS SCF Engine: REKS(2,2)-specific methods
-// ============================================================================
-
-namespace scf {}  // namespace scf
 }  // namespace psi

@@ -602,11 +602,11 @@ public:
     [[nodiscard]] virtual int n_configs() const { return n_sa_configs(); }
 
     /// Energy of configuration K (SA or SI-only) from microstate energies.
-    /// Base: delegates to compute_energy_for_config(K) for SA configs, returns 0 for SI-only.
+    /// Delegates to compute_energy_for_config(K) which uses compute_config_weights(K).
+    /// Works for all K: unknown configs get zero weights, returning zero energy.
     [[nodiscard]] virtual double config_energy(int K,
         const std::vector<double>& E_micro) const {
-        if (K < n_sa_configs()) return compute_energy_for_config(K, E_micro);
-        return 0.0;
+        return compute_energy_for_config(K, E_micro);
     }
 
     // ========================================================================
@@ -915,7 +915,7 @@ public:
     int n_electrons() const override { return 4; }
     int n_orbitals() const override { return 4; }
     int n_pairs() const override { return 2; }
-    int n_microstates() const override;
+    int n_microstates() const override { return 20; }
     int n_si_states() const override { return 9; }
     int n_sa_microstates() const override { return 10; }
 
@@ -923,8 +923,6 @@ public:
 
     [[nodiscard]] int n_sa_configs() const override { return 3; }  // PPS, OSS1, OSS2
     [[nodiscard]] int n_configs() const override { return 9; }    // PPS, OSS1-4, DOSS, DSPS, DES1, DES2
-    [[nodiscard]] double config_energy(int K,
-        const std::vector<double>& E_micro) const override;
     [[nodiscard]] double sa_config_weight(int K) const override {
         return (K == 0) ? w_pps_ : (1.0 - w_pps_) / 2.0;
     }

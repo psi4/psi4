@@ -41,12 +41,9 @@
 #include <algorithm>
 
 namespace psi {
-
-// ============================================================================
-// REKS44Space Implementation
-// ============================================================================
-
 namespace reks {
+
+// --- Section 1: Constructor ---
 
 REKS44Space::REKS44Space(double w_pps) : w_pps_(w_pps) {
     // Initialize two GVB pairs
@@ -62,6 +59,8 @@ REKS44Space::REKS44Space(double w_pps) : w_pps_(w_pps) {
     branch_criterion_ = "AUTO";            // REKS44 default
     energy_tolerance_ = 0.01;              // REKS44 default
 }
+
+// --- Section 2: Microstates ---
 
 void REKS44Space::init_microstates() {
     // REKS(4,4): 16 microstates (4 closed-shell L=0-3, 12 open-shell L=4-15)
@@ -173,9 +172,7 @@ void REKS44Space::init_microstates() {
     microstates_[19] = Microstate({1, 0, 0, 1}, {0, 1, 1, 0});
 }
 
-int REKS44Space::n_microstates() const {
-    return static_cast<int>(microstates_.size());
-}
+// --- Section 3: Configuration Weights ---
 
 void REKS44Space::compute_config_weights(int K, std::vector<double>& C_L) const {
     switch (K) {
@@ -200,8 +197,7 @@ void REKS44Space::compute_weights_PPS(std::vector<double>& C_L) const {
     //
     // Weights for 16-microstate scheme (L>=4 use FACT=2.0)
 
-    C_L.resize(n_microstates());
-    std::fill(C_L.begin(), C_L.end(), 0.0);
+    C_L.assign(n_microstates(), 0.0);
 
     const double n_a = pairs_[0].fon_p;
     const double n_d = pairs_[0].fon_q;
@@ -237,8 +233,7 @@ void REKS44Space::compute_weights_OSS1(std::vector<double>& C_L) const {
     // - (a,d) pair: n'_a, n'_d (optimized separately)
     // - (b,c) pair: fixed at n'_b = n'_c = 1.0 (OSS configuration)
 
-    C_L.resize(n_microstates());
-    std::fill(C_L.begin(), C_L.end(), 0.0);
+    C_L.assign(n_microstates(), 0.0);
 
     // OSS1 FONs
     const double na_prime = oss1_fon_a_;
@@ -270,8 +265,7 @@ void REKS44Space::compute_weights_OSS2(std::vector<double>& C_L) const {
     // - (a,d) pair: fixed at n'_a = n'_d = 1.0 (OSS configuration)
     // - (b,c) pair: n'_b, n'_c (optimized separately)
 
-    C_L.resize(n_microstates());
-    std::fill(C_L.begin(), C_L.end(), 0.0);
+    C_L.assign(n_microstates(), 0.0);
 
     // OSS2 FONs
     const double nb_prime = oss2_fon_b_;
@@ -303,8 +297,7 @@ void REKS44Space::compute_weights_DOSS(std::vector<double>& C_L) const {
     // - (a,d) pair: n'_a = n'_d = 1.0 (fixed)
     // - (b,c) pair: n'_b = n'_c = 1.0 (fixed)
 
-    C_L.resize(n_microstates());
-    std::fill(C_L.begin(), C_L.end(), 0.0);
+    C_L.assign(n_microstates(), 0.0);
 
     // For DOSS with all FONs = 1: f(1) = 1
     const double f_ad = f_interp(1.0);
@@ -332,8 +325,7 @@ void REKS44Space::compute_weights_DSPS(std::vector<double>& C_L) const {
     //
     // DSPS is a high-spin state (quintet, S=2), using Ms=0, +1, +2
 
-    C_L.resize(n_microstates());
-    std::fill(C_L.begin(), C_L.end(), 0.0);
+    C_L.assign(n_microstates(), 0.0);
 
     // For DSPS with all FONs = 1: f(1) = 1
     const double f_ad = f_interp(1.0);
@@ -361,8 +353,7 @@ void REKS44Space::compute_weights_OSS3(std::vector<double>& C_L) const {
     // - (a,c) is the OSS pair: n_a = n_c = 1.0 (fixed)
     // - (b,d) is the GVB pair: m_b + m_d = 2 (optimized)
 
-    C_L.resize(n_microstates());
-    std::fill(C_L.begin(), C_L.end(), 0.0);
+    C_L.assign(n_microstates(), 0.0);
 
     // OSS3 FONs: (a,c) fixed at 1, (b,d) optimized
     const double mb = oss3_fon_b_;
@@ -390,8 +381,7 @@ void REKS44Space::compute_weights_OSS4(std::vector<double>& C_L) const {
     // - (b,d) is the OSS pair: n_b = n_d = 1.0 (fixed)
     // - (a,c) is the GVB pair: m_a + m_c = 2 (optimized)
 
-    C_L.resize(n_microstates());
-    std::fill(C_L.begin(), C_L.end(), 0.0);
+    C_L.assign(n_microstates(), 0.0);
 
     // OSS4 FONs: (b,d) fixed at 1, (a,c) optimized
     const double ma = oss4_fon_a_;
@@ -422,8 +412,7 @@ void REKS44Space::compute_weights_DES1(std::vector<double>& C_L) const {
     // 1. Closed-shell weights: indices are swapped
     // 2. (b,c) coupling: opposite sign (+f_bc instead of -f_bc)
 
-    C_L.resize(n_microstates());
-    std::fill(C_L.begin(), C_L.end(), 0.0);
+    C_L.assign(n_microstates(), 0.0);
 
     // Use PPS FONs
     const double n_a = pairs_[0].fon_p;
@@ -466,8 +455,7 @@ void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
     // 1. Closed-shell weights: different arrangement of indices
     // 2. (a,d) coupling: opposite sign (+f_ad instead of -f_ad)
 
-    C_L.resize(n_microstates());
-    std::fill(C_L.begin(), C_L.end(), 0.0);
+    C_L.assign(n_microstates(), 0.0);
 
     // Use PPS FONs
     const double n_a = pairs_[0].fon_p;
@@ -496,10 +484,6 @@ void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
     C_L[7] = +f_bc / 2.0;  // Triplet, FACT=2.0 gives effective +f_bc
 
     // L=8-15: not used for DES2
-}
-
-double REKS44Space::config_energy(int K, const std::vector<double>& E_micro) const {
-    return compute_energy_for_config(K, E_micro);
 }
 
 double REKS44Space::compute_gradient_OSS3(const std::vector<double>& E_micro) const {
@@ -550,11 +534,8 @@ void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
     // OSS3 weight derivatives w.r.t. m_b
     // (a,c) OSS pair (fixed), (b,d) GVB pair (optimized)
 
-    const int n_micro = n_microstates();
-    dC_dfon.resize(n_micro);
-    d2C_dfon2.resize(n_micro);
-    std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
-    std::fill(d2C_dfon2.begin(), d2C_dfon2.end(), 0.0);
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
 
     // OSS3 FONs
     const double mb = oss3_fon_b_;
@@ -597,11 +578,8 @@ void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
     // OSS4 weight derivatives w.r.t. m_a
     // (b,d) OSS pair (fixed), (a,c) GVB pair (optimized)
 
-    const int n_micro = n_microstates();
-    dC_dfon.resize(n_micro);
-    d2C_dfon2.resize(n_micro);
-    std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
-    std::fill(d2C_dfon2.begin(), d2C_dfon2.end(), 0.0);
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
 
     // OSS4 FONs
     const double ma = oss4_fon_a_;
@@ -638,6 +616,8 @@ void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
     d2C_dfon2[1] = 0.0;
 }
 
+// --- Section 4: Weight Derivatives (w.r.t. PPS FONs) ---
+
 void REKS44Space::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
@@ -658,11 +638,8 @@ void REKS44Space::compute_weight_derivs_PPS(
 
     // PPS weight derivatives
 
-    const int n_micro = n_microstates();
-    dC_dfon.resize(n_micro);
-    d2C_dfon2.resize(n_micro);
-    std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
-    std::fill(d2C_dfon2.begin(), d2C_dfon2.end(), 0.0);
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
 
     const double n_a = pairs_[0].fon_p;
     const double n_d = pairs_[0].fon_q;
@@ -731,11 +708,8 @@ void REKS44Space::compute_weight_derivs_OSS1(
     // For PPS FON optimization (pair_idx = 0 or 1), OSS1 weights are independent.
     // All derivatives w.r.t. n_a and n_b are zero.
 
-    const int n_micro = n_microstates();
-    dC_dfon.resize(n_micro);
-    d2C_dfon2.resize(n_micro);
-    std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
-    std::fill(d2C_dfon2.begin(), d2C_dfon2.end(), 0.0);
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
 void REKS44Space::compute_weight_derivs_OSS2(
@@ -747,11 +721,8 @@ void REKS44Space::compute_weight_derivs_OSS2(
     // For PPS FON optimization (pair_idx = 0 or 1), OSS2 weights are independent.
     // All derivatives w.r.t. n_a and n_b are zero.
 
-    const int n_micro = n_microstates();
-    dC_dfon.resize(n_micro);
-    d2C_dfon2.resize(n_micro);
-    std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
-    std::fill(d2C_dfon2.begin(), d2C_dfon2.end(), 0.0);
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
 void REKS44Space::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int /*pair_j*/,
@@ -770,10 +741,7 @@ void REKS44Space::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int 
     d2C_mixed[3] = 1.0 / 4.0;
 }
 
-
-// ============================================================================
-// Per-config gradient/hessian (used by legacy FON_SOLVER=1,3)
-// ============================================================================
+// --- Section 5: Per-config FON optimization ---
 
 double REKS44Space::compute_gradient_OSS1(const std::vector<double>& E_micro) const {
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
@@ -810,11 +778,8 @@ void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
     // - L=7: (b,c) triplet, constant -0.5
     // - L=8: OSS1 d-doubly, depend on n'_d / 4 = (2 - n'_a) / 4
 
-    const int n_micro = n_microstates();
-    dC_dfon.resize(n_micro);
-    d2C_dfon2.resize(n_micro);
-    std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
-    std::fill(d2C_dfon2.begin(), d2C_dfon2.end(), 0.0);
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
 
     const double na_prime = oss1_fon_a_;
     const double nd_prime = oss1_fon_d_;  // = 2 - na_prime
@@ -833,39 +798,19 @@ void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
     // d2f/d(n'_a)^2 = d2f/dx^2 * (dx/dn'_a)^2 + df/dx * d2x/d(n'_a)^2
     const double d2f_dna2 = d2f_dx2 * dx_dna * dx_dna + df_dx * d2x_dna2;
 
-    // Closed-shell microstates (L=0-3): zero for OSS1
-    dC_dfon[0] = dC_dfon[1] = dC_dfon[2] = dC_dfon[3] = 0.0;
-    d2C_dfon2[0] = d2C_dfon2[1] = d2C_dfon2[2] = d2C_dfon2[3] = 0.0;
-
     // (a,d) coupling microstates (L=4,5), FACT=2.0
-    // C_L[4] = -f(n'_a * n'_d) / 2 (singlet)
     dC_dfon[4] = -df_dna / 2.0;
     d2C_dfon2[4] = -d2f_dna2 / 2.0;
-
-    // C_L[5] = +f(n'_a * n'_d) / 2 (triplet)
     dC_dfon[5] = +df_dna / 2.0;
     d2C_dfon2[5] = +d2f_dna2 / 2.0;
 
-    // (b,c) coupling microstates (L=6,7), FACT=2.0
+    // (b,c) coupling microstates (L=6), FACT=2.0
     // C_L[6] = n'_a / 4 + 0.5 (singlet)
     dC_dfon[6] = 0.25;
-    d2C_dfon2[6] = 0.0;
-
-    // C_L[7] = -0.5 (triplet, constant)
-    dC_dfon[7] = 0.0;
-    d2C_dfon2[7] = 0.0;
 
     // OSS1 additional microstate (L=8), FACT=2.0
     // C_L[8] = n'_d / 4 = (2 - n'_a) / 4
-    // dC/dn'_a = -1/4
     dC_dfon[8] = -0.25;
-    d2C_dfon2[8] = 0.0;
-
-    // OSS2 microstate (L=9): zero for OSS1
-    dC_dfon[9] = 0.0;
-    d2C_dfon2[9] = 0.0;
-
-    // L=10-15: zero for OSS1
 }
 
 void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
@@ -879,11 +824,8 @@ void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
     // - L=6,7: (b,c) coupling weights using f(n'_b * n'_c)
     // - L=9: OSS2 c-doubly, depend on n'_c / 4 = (2 - n'_b) / 4
 
-    const int n_micro = n_microstates();
-    dC_dfon.resize(n_micro);
-    d2C_dfon2.resize(n_micro);
-    std::fill(dC_dfon.begin(), dC_dfon.end(), 0.0);
-    std::fill(d2C_dfon2.begin(), d2C_dfon2.end(), 0.0);
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
 
     const double nb_prime = oss2_fon_b_;
     const double nc_prime = oss2_fon_c_;  // = 2 - nb_prime
@@ -902,51 +844,27 @@ void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
     // d2f/d(n'_b)^2 = d2f/dx^2 * (dx/dn'_b)^2 + df/dx * d2x/d(n'_b)^2
     const double d2f_dnb2 = d2f_dx2 * dx_dnb * dx_dnb + df_dx * d2x_dnb2;
 
-    // Closed-shell microstates (L=0-3): zero for OSS2 (already zeroed by std::fill)
-
-    // (a,d) coupling microstates (L=4,5), FACT=2.0
+    // (a,d) coupling microstate (L=4), FACT=2.0
     // C_L[4] = n'_b / 4 + 0.5 (singlet)
     dC_dfon[4] = 0.25;
-    d2C_dfon2[4] = 0.0;
-
-    // C_L[5] = -0.5 (triplet, constant)
-    dC_dfon[5] = 0.0;
-    d2C_dfon2[5] = 0.0;
 
     // (b,c) coupling microstates (L=6,7), FACT=2.0
-    // C_L[6] = -f(n'_b * n'_c) / 2 (singlet)
     dC_dfon[6] = -df_dnb / 2.0;
     d2C_dfon2[6] = -d2f_dnb2 / 2.0;
-
-    // C_L[7] = +f(n'_b * n'_c) / 2 (triplet)
     dC_dfon[7] = +df_dnb / 2.0;
     d2C_dfon2[7] = +d2f_dnb2 / 2.0;
 
-    // OSS1 microstate (L=8): zero for OSS2
-    dC_dfon[8] = 0.0;
-    d2C_dfon2[8] = 0.0;
-
     // OSS2 additional microstate (L=9), FACT=2.0
     // C_L[9] = n'_c / 4 = (2 - n'_b) / 4
-    // dC/dn'_b = -1/4
     dC_dfon[9] = -0.25;
-    d2C_dfon2[9] = 0.0;
-
-    // L=10-15: zero for OSS2
 }
 
-// ---------------------------------------------------------------------------
-// FON solver dispatch and configuration
-// ---------------------------------------------------------------------------
+// --- Section 6: FON Solver Hooks ---
 
 void REKS44Space::configure_fon_solver(const FONSolverConfig& config) {
     REKSActiveSpace::configure_fon_solver(config);
     coupling_threshold_ = config.coupling_threshold;
 }
-
-// ============================================================================
-// Virtual Hook Overrides for Unified solve_fon
-// ============================================================================
 
 std::vector<bool> REKS44Space::detect_fon_symmetry(
     const std::vector<double>& E_micro) const {
@@ -1013,13 +931,6 @@ void REKS44Space::optimize_config_fons(
     }
 }
 
-
-
-
-// ---------------------------------------------------------------------------
-// Inter-pair FON optimization (post-SCF for 9SI)
-// ---------------------------------------------------------------------------
-
 void REKS44Space::optimize_inter_pair_fons(const std::vector<double>& E_micro,
                                             int debug_level) {
     if (inter_pair_fons_optimized_) return;
@@ -1054,16 +965,4 @@ void REKS44Space::optimize_inter_pair_fons(const std::vector<double>& E_micro,
 }
 
 }  // namespace reks
-
-// ============================================================================
-// REKS SCF Engine: REKS(4,4)-specific methods
-// ============================================================================
-
-namespace scf {
-
-// ---------------------------------------------------------------------------
-// SCF Method Overrides
-// ---------------------------------------------------------------------------
-
-}  // namespace scf
 }  // namespace psi
