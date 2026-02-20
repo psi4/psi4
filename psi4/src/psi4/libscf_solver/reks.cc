@@ -355,7 +355,7 @@ void REKS::reks_common_init() {
         fon_config.energy_tolerance = reks_energy_tolerance_;
         fon_config.report_all_solutions = reks_report_all_solutions_;
         fon_config.enforce_symmetry = reks_enforce_symmetry_;
-        fon_config.freeze_iters = 0;  // no FON freeze (GAMESS behavior)
+        fon_config.freeze_iters = 0;  // no FON freeze
         fon_config.max_delta = fon_max_delta;
         active_space_->configure_fon_solver(fon_config);
     }

@@ -415,8 +415,142 @@ void REKSActiveSpace::configure_fon_solver(const FONSolverConfig& config) {
 // ============================================================================
 
 std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
-    const std::vector<double>& /*E_micro*/, int /*debug_level*/) const {
-    return std::vector<double>(n_pairs(), 1.0);
+    const std::vector<double>& E_micro, int debug_level) const {
+    // GVB-PP CI Hamiltonian diagonalization for FON initial estimate.
+    // For P pairs, builds 2^P x 2^P matrix from CS microstate energies (diagonal)
+    // and OS energy differences (off-diagonal coupling). Diagonalizes to extract
+    // FON from the ground state eigenvector.
+
+    const int P = n_pairs();
+    const int N = 1 << P;  // 2^P CS microstates expected
+
+    // Step 1: Find CS microstates and their pair-occupation binary vectors.
+    // bit[k]=1 means pair k's anti-bonding orbital (q) is occupied.
+    std::vector<int> cs_indices;
+    std::vector<std::vector<int>> cs_bits;
+    cs_indices.reserve(N);
+    cs_bits.reserve(N);
+
+    for (int L = 0; L < n_microstates(); L++) {
+        if (!microstate(L).is_closed_shell()) continue;
+        std::vector<int> bits(P);
+        for (int k = 0; k < P; k++) {
+            bits[k] = (microstate(L).alpha[pair(k).q] == 1) ? 1 : 0;
+        }
+        cs_indices.push_back(L);
+        cs_bits.push_back(std::move(bits));
+    }
+
+    if (static_cast<int>(cs_indices.size()) != N) {
+        outfile->Printf("  [CI-INIT] Expected %d CS microstates, found %zu; returning FON=1.0\n",
+                        N, cs_indices.size());
+        return std::vector<double>(P, 1.0);
+    }
+
+    // Step 2: Find coupling OS microstates per pair.
+    // For pair k: two OS microstates where pair k is open-shell and all other
+    // pairs are in bonding state. Distinguished by Sz: 0 (mixed) vs 1 (parallel).
+    auto matches_coupling_pattern = [&](int L, int k) -> bool {
+        const auto& ms = microstate(L);
+        // Pair k must be open-shell: 1 electron on p, 1 on q
+        if (ms.alpha[pair(k).p] != 1) return false;
+        if (ms.alpha[pair(k).q] + ms.beta[pair(k).q] != 1) return false;
+        // All spectator pairs j!=k must be in bonding state: p doubly occupied, q empty
+        for (int j = 0; j < P; j++) {
+            if (j == k) continue;
+            if (ms.occupation(pair(j).p) != 2) return false;
+            if (ms.occupation(pair(j).q) != 0) return false;
+        }
+        return true;
+    };
+
+    std::vector<double> couplings(P, 0.0);
+    for (int k = 0; k < P; k++) {
+        int Sz0_L = -1, Sz1_L = -1;
+        for (int L = 0; L < n_microstates(); L++) {
+            if (microstate(L).is_closed_shell()) continue;
+            if (!matches_coupling_pattern(L, k)) continue;
+            double sz = microstate(L).Sz();
+            if (std::fabs(sz) < 0.01) Sz0_L = L;
+            if (std::fabs(sz - 1.0) < 0.01) Sz1_L = L;
+        }
+        if (Sz0_L < 0 || Sz1_L < 0) {
+            outfile->Printf("  [CI-INIT] Missing coupling microstates for pair %d\n", k);
+        } else {
+            couplings[k] = E_micro[Sz0_L] - E_micro[Sz1_L];
+        }
+    }
+
+    // Step 3: Coupling threshold check
+    const double coupling_threshold = 1.0e-8;
+    std::vector<bool> fix_pair(P, false);
+    bool all_weak = true;
+    for (int k = 0; k < P; k++) {
+        fix_pair[k] = (std::fabs(couplings[k]) <= coupling_threshold);
+        if (!fix_pair[k]) all_weak = false;
+    }
+    if (all_weak) return std::vector<double>(P, 2.0);
+
+    // Step 4: Build 2^P x 2^P Hamiltonian (column-major for LAPACK)
+    std::vector<double> H(N * N, 0.0);
+    for (int i = 0; i < N; i++) {
+        H[i + N * i] = E_micro[cs_indices[i]];  // diagonal
+        for (int j = i + 1; j < N; j++) {
+            int diff_pair = -1, n_diff = 0;
+            for (int k = 0; k < P; k++) {
+                if (cs_bits[i][k] != cs_bits[j][k]) {
+                    diff_pair = k;
+                    n_diff++;
+                }
+            }
+            if (n_diff == 1) {
+                H[j + N * i] = couplings[diff_pair];
+                H[i + N * j] = couplings[diff_pair];
+            }
+        }
+    }
+
+    // Step 5: Diagonalize
+    std::vector<double> w(N);
+    int lwork = std::max(3 * N - 1, 1);
+    std::vector<double> work(lwork);
+    int info = C_DSYEV('V', 'L', N, H.data(), N, w.data(), work.data(), lwork);
+    if (info != 0) {
+        outfile->Printf("  [CI-INIT] dsyev failed (info=%d), returning FON=1.0\n", info);
+        return std::vector<double>(P, 1.0);
+    }
+
+    // Step 6: Extract FON from ground state eigenvector (column 0)
+    std::vector<double> fon(P);
+    for (int k = 0; k < P; k++) {
+        double sum_sq = 0.0;
+        for (int i = 0; i < N; i++) {
+            if (microstate(cs_indices[i]).alpha[pair(k).p] == 1) {
+                sum_sq += H[i] * H[i];  // ground state eigenvector component
+            }
+        }
+        fon[k] = 2.0 * sum_sq;
+    }
+
+    // Step 7: Apply fixes and clamping
+    const double boundary_eps = 1.0e-9;
+    for (int k = 0; k < P; k++) {
+        if (fix_pair[k]) fon[k] = 2.0;
+        fon[k] = std::clamp(fon[k], boundary_eps, 2.0 - boundary_eps);
+    }
+
+    if (debug_level >= 1) {
+        outfile->Printf("  [CI-INIT] CS energies:");
+        for (int i = 0; i < N; i++) outfile->Printf(" %.6f", E_micro[cs_indices[i]]);
+        outfile->Printf("\n");
+        outfile->Printf("  [CI-INIT] Couplings:");
+        for (int k = 0; k < P; k++) outfile->Printf(" %.6f", couplings[k]);
+        outfile->Printf(" -> FON:");
+        for (int k = 0; k < P; k++) outfile->Printf(" %.6f", fon[k]);
+        outfile->Printf("\n");
+    }
+
+    return fon;
 }
 
 void REKSActiveSpace::apply_pre_optimization_constraints(

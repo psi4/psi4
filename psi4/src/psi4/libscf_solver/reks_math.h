@@ -77,7 +77,7 @@ namespace constants {
     // Oscillation detection threshold for FON optimizer
     constexpr double OSCILLATION_THRESHOLD = 0.02;  ///< Oscillation detection threshold
 
-    // Line search constants (from Filatov's original GAMESS implementation)
+    // Line search constants
     constexpr double GOLDEN_RATIO = 1.6180339887498949;  ///< Golden ratio phi = (1+sqrt(5))/2
     constexpr int LINE_SEARCH_MAX_ITER = 20;             ///< Maximum line search iterations
 

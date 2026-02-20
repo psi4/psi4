@@ -1515,99 +1515,9 @@ void REKS44Space::configure_fon_solver(const FONSolverConfig& config) {
     coupling_threshold_ = config.coupling_threshold;
 }
 
-// ---------------------------------------------------------------------------
-// FON Solver Leaf Functions (migrated from REKS)
-// ---------------------------------------------------------------------------
-
-std::vector<double> REKS44Space::fon_hamiltonian_diag_44(
-    const std::vector<double>& E_micro, int debug_level) const
-{
-    // 4x4 CI Hamiltonian Diagonalization -> FON estimate
-    // Pure function: returns FON vector with no side effects on member state.
-    // Based on GAMESS C-code rexslv4x4() lines 340-361.
-
-    if (E_micro.size() < 8) {
-        outfile->Printf("  [HAM-DIAG] Not enough microstates (need 8), returning all FON=1.0\n");
-        return std::vector<double>(n_pairs(), 1.0);
-    }
-
-    // Diagonal elements: closed-shell microstate energies
-    double eab = E_micro[0];  // |a a' b b'|
-    double eac = E_micro[1];  // |a a' c c'|
-    double ebd = E_micro[2];  // |b b' d d'|
-    double ecd = E_micro[3];  // |c c' d d'|
-
-    // Coupling elements from singlet-triplet splitting
-    double dad = E_micro[4] - E_micro[5];  // (a,d) pair
-    double dbc = E_micro[6] - E_micro[7];  // (b,c) pair
-
-    // Coupling threshold check (from c-code lines 365-366)
-    const double coupling_threshold = 1.0e-8;
-    bool fix_na = (std::fabs(dad) <= coupling_threshold);
-    bool fix_nb = (std::fabs(dbc) <= coupling_threshold);
-
-    if (fix_na && fix_nb) {
-        if (debug_level >= 1) {
-            outfile->Printf("  [HAM-DIAG] Weak coupling (dad=%.2e, dbc=%.2e): n_a=n_b=2.0\n", dad, dbc);
-        }
-        return std::vector<double>(n_pairs(), 2.0);
-    }
-
-    // Build 4x4 Hamiltonian (column-major for LAPACK)
-    std::vector<double> H(16, 0.0);
-    H[0]  = eab;   H[5]  = eac;   H[10] = ebd;   H[15] = ecd;
-    H[1]  = dbc;   H[4]  = dbc;
-    H[2]  = dad;   H[8]  = dad;
-    H[7]  = dad;   H[13] = dad;
-    H[11] = dbc;   H[14] = dbc;
-
-    // Eigenvalue decomposition using LAPACK dsyev
-    int n = 4;
-    std::vector<double> w(4);
-    std::vector<double> work(16);
-    int lwork = 16;
-    int info;
-    info = C_DSYEV('V', 'L', n, H.data(), n, w.data(), work.data(), lwork);
-
-    if (info != 0) {
-        outfile->Printf("  [HAM-DIAG] dsyev failed, info=%d, returning all FON=1.0\n", info);
-        return std::vector<double>(n_pairs(), 1.0);
-    }
-
-    // Extract FONs from ground state eigenvector (column 0)
-    double v0 = H[0], v1 = H[1], v2 = H[2], v3 = H[3];
-    double x1 = v0*v0 + v1*v1;
-    double x2 = v0*v0 + v2*v2;
-    double n_a = 2.0 * x1;
-    double n_b = 2.0 * x2;
-
-    // Apply coupling threshold fixes
-    if (fix_na) n_a = 2.0;
-    if (fix_nb) n_b = 2.0;
-
-    // Boundary protection
-    const double boundary_eps = 1.0e-9;
-    n_a = std::clamp(n_a, boundary_eps, 2.0 - boundary_eps);
-    n_b = std::clamp(n_b, boundary_eps, 2.0 - boundary_eps);
-
-    if (debug_level >= 1) {
-        outfile->Printf("  [HAM-DIAG] E_micro[0-3]: %.6f %.6f %.6f %.6f\n",
-                       eab, eac, ebd, ecd);
-        outfile->Printf("  [HAM-DIAG] dad=%.6f dbc=%.6f -> n_a=%.6f n_b=%.6f\n",
-                       dad, dbc, n_a, n_b);
-    }
-
-    return {n_a, n_b};
-}
-
 // ============================================================================
 // Virtual Hook Overrides for Unified solve_fon
 // ============================================================================
-
-std::vector<double> REKS44Space::initialize_fon_from_ci(
-    const std::vector<double>& E_micro, int debug_level) const {
-    return fon_hamiltonian_diag_44(E_micro, debug_level);
-}
 
 std::vector<bool> REKS44Space::detect_fon_symmetry(
     const std::vector<double>& E_micro) const {

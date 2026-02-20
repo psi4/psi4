@@ -1005,8 +1005,6 @@ public:
     void configure_fon_solver(const FONSolverConfig& config) override;
 
     // Virtual hook overrides for unified solve_fon
-    [[nodiscard]] std::vector<double> initialize_fon_from_ci(
-        const std::vector<double>& E_micro, int debug_level) const override;
     [[nodiscard]] std::vector<bool> detect_fon_symmetry(
         const std::vector<double>& E_micro) const override;
     void apply_pre_optimization_constraints(
@@ -1105,15 +1103,6 @@ private:
     // ========================================================================
 
     bool inter_pair_fons_optimized_ = false;  ///< Flag: OSS3/OSS4 FON optimization done
-
-    // ========================================================================
-    // FON Solver Leaf Functions
-    // ========================================================================
-
-    /// 4x4 CI Hamiltonian diagonalization -> FON estimate
-    /// Returns vector of n_pairs() FON values.
-    std::vector<double> fon_hamiltonian_diag_44(
-        const std::vector<double>& E_micro, int debug_level) const;
 
     // ========================================================================
     // SA-REKS(4,4) Configuration Weight Computation
