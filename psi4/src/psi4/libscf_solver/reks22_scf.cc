@@ -60,11 +60,10 @@ void REKS22Space::init_microstates() {
     //
     // Orbital indices: r=0, s=1
     //
-    // From Filatov 2024, Table 2:
-    //   L=0 (paper L=1): r doubly occupied  -> alpha={1,0}, beta={1,0}
-    //   L=1 (paper L=2): s doubly occupied  -> alpha={0,1}, beta={0,1}
-    //   L=2 (paper L=3): r-alpha, s-beta    -> alpha={1,0}, beta={0,1}
-    //   L=3 (paper L=5): triplet-like       -> alpha={1,1}, beta={0,0}
+    //   L=0: r doubly occupied  -> alpha={1,0}, beta={1,0}
+    //   L=1: s doubly occupied  -> alpha={0,1}, beta={0,1}
+    //   L=2: r-alpha, s-beta   -> alpha={1,0}, beta={0,1}
+    //   L=3: triplet-like      -> alpha={1,1}, beta={0,0}
 
     // L=0: r doubly occupied (closed-shell r)
     microstates_[0] = Microstate({1, 0}, {1, 0});

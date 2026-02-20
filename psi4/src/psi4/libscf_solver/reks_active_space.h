@@ -601,7 +601,7 @@ public:
      * diagonal config energies, epsilon couplings, and Delta integrals.
      * Diagonalizes to get adiabatic state energies and coefficients.
      *
-     * For REKS(4,4): 9x9 matrix (Filatov 2017, Appendix B)
+     * For REKS(4,4): 9x9 matrix
      * For REKS(2,2): not used (3-param overload sufficient)
      *
      * @param E_micro Microstate energies from SCF
@@ -875,7 +875,6 @@ private:
  * Two GVB pairs: (a, d) and (b, c)
  * Constraints: n_a + n_d = 2, n_b + n_c = 2
  *
- * Based on: Filatov et al. J. Chem. Phys. 147, 064104 (2017)
  */
 class REKS44Space final : public REKSActiveSpace {
 public:
@@ -884,9 +883,9 @@ public:
     int n_electrons() const override { return 4; }
     int n_orbitals() const override { return 4; }
     int n_pairs() const override { return 2; }
-    int n_microstates() const override { return 20; }
+    int n_microstates() const override { return 37; }
     int n_si_states() const override { return 9; }
-    int n_sa_microstates() const override { return 10; }
+    int n_sa_microstates() const override { return 18; }
 
     const Microstate& microstate(int L) const override { return microstates_[L]; }
 
@@ -984,7 +983,7 @@ public:
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
 
-    /// Compute full SI Hamiltonian for REKS(4,4) (Filatov 2017, Appendix B)
+    /// Compute full 9x9 SI Hamiltonian for REKS(4,4)
     /// 9x9 Hamiltonian with Delta integrals and all 4 Lagrangians
     [[nodiscard]] SIResult compute_SI_energies(
         const std::vector<double>& E_micro,
@@ -999,7 +998,7 @@ public:
      *
      * REKS(4,4)-specific. These integrals are differences between microstate Fock
      * matrices evaluated at specific orbital pairs. They appear in the full formulas
-     * for off-diagonal SI matrix elements (Filatov 2017, Eq. B38-B49).
+     * for off-diagonal SI matrix elements.
      */
     struct DeltaIntegrals3 {
         double ab_ac = 0, ab_ad = 0, ab_bc = 0, ab_bd = 0, ab_cd = 0;
@@ -1010,7 +1009,6 @@ public:
     };
 
     /// Compute 3-index Delta integrals from microstate Fock matrices
-    /// Reference: Filatov et al. J. Chem. Phys. 147, 064104 (2017), Eq. B38-B49
     [[nodiscard]] DeltaIntegrals3 compute_delta_integrals_3(
         const std::vector<SharedMatrix>& F_alpha_MO,
         const std::vector<SharedMatrix>& F_beta_MO,
@@ -1077,46 +1075,36 @@ private:
     /**
      * @brief Compute OSS1 weights (single excitation in (b,c) pair)
      * Uses n_a, n_d from pair (a,d); fixes n_b=n_c=1 for pair (b,c)
-     * From Filatov 2017 Appendix A, Eq. A1
      */
     void compute_weights_OSS1(std::vector<double>& C_L) const;
 
     /**
      * @brief Compute OSS2 weights (single excitation in (a,d) pair)
      * Uses n_b, n_c from pair (b,c); fixes n_a=n_d=1 for pair (a,d)
-     * From Filatov 2017 Appendix A, Eq. A2
      */
     void compute_weights_OSS2(std::vector<double>& C_L) const;
 
     /**
      * @brief Compute DOSS (Double Open-Shell Singlet) weights
-     * Both pairs in OSS configuration: n'_a=n'_d=n'_b=n'_c=1 (fixed)
-     * From Filatov 2017 Appendix A, Eq. A5
-     * Uses microstates L=8-11 (b,c coupling) and L=16-17 (Ms=+/-1)
+     * Both pairs in OSS configuration: all FONs fixed at 1
      */
     void compute_weights_DOSS(std::vector<double>& C_L) const;
 
     /**
      * @brief Compute DSPS (Double Single-Pair Singlet) weights
-     * Both pairs in DSPS configuration: n'_a=n'_d=n'_b=n'_c=1 (fixed)
-     * From Filatov 2017 Appendix A, Eq. A6
-     * Uses microstates L=8-11 (b,c coupling) and L=18-19 (Ms=+/-2)
+     * Both pairs in triplet coupling: all FONs fixed at 1. Quintet (S=2).
      */
     void compute_weights_DSPS(std::vector<double>& C_L) const;
 
     /**
-     * @brief Compute OSS3 weights (INTER-PAIR: (a,c) OSS, (b,d) GVB)
-     * (a,c) OSS pair (fixed n_a=n_c=1), (b,d) GVB pair with m_b+m_d=2
-     * Uses microstates L=0-3, L=20-27
-     * From Filatov 2017 Appendix A, Eq. A3
+     * @brief Compute OSS3 weights (inter-pair: (a,c) OSS, (b,d) GVB)
+     * (a,c) OSS pair (fixed at 1), (b,d) GVB pair (optimized)
      */
     void compute_weights_OSS3(std::vector<double>& C_L) const;
 
     /**
-     * @brief Compute OSS4 weights (INTER-PAIR: (b,d) OSS, (a,c) GVB)
-     * (b,d) OSS pair (fixed n_b=n_d=1), (a,c) GVB pair with m_a+m_c=2
-     * Uses microstates L=0-3, L=20-27
-     * From Filatov 2017 Appendix A, Eq. A4
+     * @brief Compute OSS4 weights (inter-pair: (b,d) OSS, (a,c) GVB)
+     * (b,d) OSS pair (fixed at 1), (a,c) GVB pair (optimized)
      */
     void compute_weights_OSS4(std::vector<double>& C_L) const;
 
@@ -1124,7 +1112,6 @@ private:
      * @brief Compute DES1 (Doubly Excited Singlet type 1) weights
      * Standard (a,d)/(b,c) pairing with doubly excited character
      * Uses SAME FON values as PPS but with modified weight formulas
-     * From Filatov 2017 Appendix A, Eq. A7
      */
     void compute_weights_DES1(std::vector<double>& C_L) const;
 
@@ -1132,7 +1119,6 @@ private:
      * @brief Compute DES2 (Doubly Excited Singlet type 2) weights
      * Standard (a,d)/(b,c) pairing with doubly excited character
      * Uses SAME FON values as PPS but with modified weight formulas
-     * From Filatov 2017 Appendix A, Eq. A8
      */
     void compute_weights_DES2(std::vector<double>& C_L) const;
 

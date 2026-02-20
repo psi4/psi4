@@ -63,113 +63,76 @@ REKS44Space::REKS44Space(double w_pps) : w_pps_(w_pps) {
 // --- Section 2: Microstates ---
 
 void REKS44Space::init_microstates() {
-    // REKS(4,4): 16 microstates (4 closed-shell L=0-3, 12 open-shell L=4-15)
+    // REKS(4,4): 37 microstates from SSR generator (S=0, Ms=0)
     //
     // Orbital ordering: a=0, b=1, c=2, d=3
     // GVB pairs: (a,d) with n_a + n_d = 2, (b,c) with n_b + n_c = 2
     //
-    // Open-shell microstates (L>=4) have spin partners with identical energies
-    // in restricted REKS (FACT=2 absorbed into config weights).
+    // Index ordering matches generator output directly (gen L = code L).
+    // SA microstates: L=0-17 (18 total, processed during SCF)
+    // SI microstates: L=18-36 (19 total, computed post-SCF)
     //
-    // Reference: Filatov et al. J. Chem. Phys. 147, 064104 (2017), Table IV
+    // Generator: SSR pipeline Step 9 (SA-REKS) + Step 10 (SI-SA-REKS)
 
-    microstates_.resize(20);
-
-    // --- Closed-shell microstates (L=0-3), FACT=1.0 ---
-
-    // L=0: |aabb| - orbitals a,b doubly occupied
-    microstates_[0] = Microstate({1, 1, 0, 0}, {1, 1, 0, 0});
-
-    // L=1: |aacc| - orbitals a,c doubly occupied
-    microstates_[1] = Microstate({1, 0, 1, 0}, {1, 0, 1, 0});
-
-    // L=2: |bbdd| - orbitals b,d doubly occupied
-    microstates_[2] = Microstate({0, 1, 0, 1}, {0, 1, 0, 1});
-
-    // L=3: |ccdd| - orbitals c,d doubly occupied
-    microstates_[3] = Microstate({0, 0, 1, 1}, {0, 0, 1, 1});
-
-    // --- (a,d) pair with b doubly (L=4-5), FACT=2.0 ---
-
-    // L=4: (a,d) singlet, b doublet - |abbd|
-    microstates_[4] = Microstate({1, 1, 0, 0}, {0, 1, 0, 1});
-
-    // L=5: (a,d) triplet, b doublet - |abd|
-    microstates_[5] = Microstate({1, 1, 0, 1}, {0, 1, 0, 0});
-
-    // --- (b,c) pair with a doubly (L=6-7), FACT=2.0 ---
-
-    // L=6: (b,c) singlet, a doublet - |aabc|
-    microstates_[6] = Microstate({1, 1, 0, 0}, {1, 0, 1, 0});
-
-    // L=7: (b,c) triplet, a doublet - |abc|
-    microstates_[7] = Microstate({1, 1, 1, 0}, {1, 0, 0, 0});
-
-    // --- OSS1/OSS2 additional microstates (L=8-9), FACT=2.0 ---
-
-    // L=8: (b,c) singlet, d doublet - |ddbc|
-    microstates_[8] = Microstate({0, 1, 0, 1}, {0, 0, 1, 1});
-
-    // L=9: (a,d) singlet, c doublet - |ccad|
-    microstates_[9] = Microstate({1, 0, 1, 0}, {0, 0, 1, 1});
-
-    // --- DOSS/DSPS microstates (L=10-11), FACT=2.0 ---
-
-    // L=10: Ms=+1 state - |abcd| with three alpha, one beta
-    microstates_[10] = Microstate({1, 1, 1, 0}, {0, 0, 0, 1});
-
-    // L=11: Ms=+2 state - |abcd| all alpha
-    microstates_[11] = Microstate({1, 1, 1, 1}, {0, 0, 0, 0});
-
-    // --- (a,c) inter-pair coupling (L=12-13), FACT=2.0 ---
-
-    // L=12: (a,c) singlet - |ddac|
-    microstates_[12] = Microstate({1, 0, 0, 1}, {0, 0, 1, 1});
-
-    // L=13: (a,c) triplet - |acd_b|
-    microstates_[13] = Microstate({1, 0, 1, 1}, {0, 1, 0, 0});
-
-    // --- (b,d) inter-pair coupling (L=14-15), FACT=2.0 ---
-
-    // L=14: (b,d) singlet - |aabd|
-    microstates_[14] = Microstate({1, 1, 0, 0}, {1, 0, 0, 1});
-
-    // L=15: (b,d) triplet - |abd_a|
-    microstates_[15] = Microstate({1, 1, 0, 1}, {1, 0, 0, 0});
+    microstates_.resize(37);
 
     // ========================================================================
-    // Delta-integral microstates (L=16-19)
+    // SA microstates (L=0-17): participate in SCF via config weights
     // ========================================================================
-    //
-    // These microstates are required for computing 3-index Delta integrals
-    // used in the full off-diagonal SI Hamiltonian formulas.
-    // Reference: Filatov et al. J. Chem. Phys. 147, 064104 (2017), Eq. B38-B49
-    //
-    // These microstates have ZERO weight in all configurations (PPS, OSS1-4,
-    // DOSS, DSPS, DES1, DES2). They are only used post-SCF for computing
-    // Delta integrals via Fock matrix differences.
-    //
-    // Mapping from paper notation to our indices:
-    //   Paper L=21 -> Our L=16: |abb_bc_b> for Delta_ab,bd
-    //   Paper L=25 -> Our L=17: |bc_acd_b> for Delta_bc,cd
-    //   Paper L=29 -> Our L=18: |abc_bd_b> for Delta_ab,ac, Delta_ad,bc
-    //   Paper L=33 -> Our L=19: |ab_bcd_a> for Delta_ac,bd
 
-    // L=16 (Paper L=21): alpha=(a,b), beta=(b,c) -> |abb_bc_b>
-    // Used for: Delta_ab,bd (Eq. B39)
-    microstates_[16] = Microstate({1, 1, 0, 0}, {0, 1, 1, 0});
+    // --- Closed-shell (L=0-3) ---
+    microstates_[0]  = Microstate({1, 1, 0, 0}, {1, 1, 0, 0});  // |a,a_,b,b_|
+    microstates_[1]  = Microstate({1, 0, 1, 0}, {1, 0, 1, 0});  // |a,a_,c,c_|
+    microstates_[2]  = Microstate({0, 1, 0, 1}, {0, 1, 0, 1});  // |b,b_,d,d_|
+    microstates_[3]  = Microstate({0, 0, 1, 1}, {0, 0, 1, 1});  // |c,c_,d,d_|
 
-    // L=17 (Paper L=25): alpha=(b,c), beta=(c,d) -> |bc_acd_b>
-    // Used for: Delta_bc,cd (Eq. B44)
-    microstates_[17] = Microstate({0, 1, 1, 0}, {0, 0, 1, 1});
+    // --- (b,c) pair with spectator a (L=4-5) ---
+    microstates_[4]  = Microstate({1, 1, 0, 0}, {1, 0, 1, 0});  // |a,a_,b,c_|  bc singlet, spec a
+    microstates_[5]  = Microstate({1, 1, 1, 0}, {1, 0, 0, 0});  // |a,a_,b,c|   bc triplet, spec a
 
-    // L=18 (Paper L=29): alpha=(a,b), beta=(c,d) -> |abc_bd_b>
-    // Used for: Delta_ab,ac (Eq. B38), Delta_ad,bc (Eq. B43)
-    microstates_[18] = Microstate({1, 1, 0, 0}, {0, 0, 1, 1});
+    // --- (a,d) pair with spectator b (L=6-7) ---
+    microstates_[6]  = Microstate({1, 1, 0, 0}, {0, 1, 0, 1});  // |a,b,b_,d_|  ad singlet, spec b
+    microstates_[7]  = Microstate({1, 1, 0, 1}, {0, 1, 0, 0});  // |a,b,b_,d|   ad triplet, spec b
 
-    // L=19 (Paper L=33): alpha=(a,d), beta=(b,c) -> |ab_bcd_a>
-    // Used for: Delta_ac,bd (Eq. B46)
-    microstates_[19] = Microstate({1, 0, 0, 1}, {0, 1, 1, 0});
+    // --- Four-open microstates (L=8-13) ---
+    microstates_[8]  = Microstate({1, 1, 1, 0}, {0, 0, 0, 1});  // |a,b,c,d_|   Ms=+1
+    microstates_[9]  = Microstate({1, 1, 0, 0}, {0, 0, 1, 1});  // |a,b,c_,d_|  Ms=0
+    microstates_[10] = Microstate({1, 1, 0, 1}, {0, 0, 1, 0});  // |a,b,c_,d|   Ms=+1
+    microstates_[11] = Microstate({1, 0, 1, 0}, {0, 1, 0, 1});  // |a,b_,c,d_|  Ms=0
+    microstates_[12] = Microstate({1, 0, 1, 1}, {0, 1, 0, 0});  // |a,b_,c,d|   Ms=+1
+    microstates_[13] = Microstate({1, 0, 0, 0}, {0, 1, 1, 1});  // |a,b_,c_,d_| Ms=-1
+
+    // --- (a,d) pair with spectator c (L=14-15), un-FACTed ---
+    microstates_[14] = Microstate({1, 0, 1, 0}, {0, 0, 1, 1});  // |a,c,c_,d_|  ad singlet, spec c
+    microstates_[15] = Microstate({1, 0, 1, 1}, {0, 0, 1, 0});  // |a,c,c_,d|   ad triplet, spec c
+
+    // --- (b,c) pair with spectator d (L=16-17), un-FACTed ---
+    microstates_[16] = Microstate({0, 1, 1, 1}, {0, 0, 0, 1});  // |b,c,d,d_|   bc triplet, spec d
+    microstates_[17] = Microstate({0, 1, 0, 1}, {0, 0, 1, 1});  // |b,c_,d,d_|  bc singlet, spec d
+
+    // ========================================================================
+    // SI microstates (L=18-36): computed post-SCF for SI Hamiltonian
+    // ========================================================================
+
+    microstates_[18] = Microstate({1, 0, 0, 1}, {1, 0, 0, 1});  // |a,a_,d,d_|  CS
+    microstates_[19] = Microstate({0, 1, 1, 0}, {0, 1, 1, 0});  // |b,b_,c,c_|  CS
+    microstates_[20] = Microstate({1, 1, 0, 0}, {1, 0, 0, 1});  // |a,a_,b,d_|  bd singlet
+    microstates_[21] = Microstate({1, 1, 0, 1}, {1, 0, 0, 0});  // |a,a_,b,d|   bd triplet
+    microstates_[22] = Microstate({1, 0, 1, 0}, {1, 0, 0, 1});  // |a,a_,c,d_|  cd singlet
+    microstates_[23] = Microstate({1, 0, 1, 1}, {1, 0, 0, 0});  // |a,a_,c,d|   cd triplet
+    microstates_[24] = Microstate({1, 1, 0, 0}, {0, 1, 1, 0});  // |a,b,b_,c_|  bc singlet, spec b
+    microstates_[25] = Microstate({1, 1, 1, 0}, {0, 1, 0, 0});  // |a,b,b_,c|   bc triplet, spec b
+    microstates_[26] = Microstate({1, 1, 1, 0}, {0, 0, 1, 0});  // |a,b,c,c_|   cross
+    microstates_[27] = Microstate({1, 1, 0, 1}, {0, 0, 0, 1});  // |a,b,d,d_|   cross
+    microstates_[28] = Microstate({1, 0, 1, 0}, {0, 1, 1, 0});  // |a,b_,c,c_|  cross
+    microstates_[29] = Microstate({1, 0, 0, 1}, {0, 1, 1, 0});  // |a,b_,c_,d|  cross
+    microstates_[30] = Microstate({1, 0, 0, 1}, {0, 1, 0, 1});  // |a,b_,d,d_|  cross
+    microstates_[31] = Microstate({1, 0, 1, 1}, {0, 0, 0, 1});  // |a,c,d,d_|   cross
+    microstates_[32] = Microstate({1, 0, 0, 1}, {0, 0, 1, 1});  // |a,c_,d,d_|  ad singlet, spec c
+    microstates_[33] = Microstate({0, 1, 1, 0}, {0, 1, 0, 1});  // |b,b_,c,d_|  cd singlet
+    microstates_[34] = Microstate({0, 1, 1, 1}, {0, 1, 0, 0});  // |b,b_,c,d|   cd triplet
+    microstates_[35] = Microstate({0, 1, 1, 0}, {0, 0, 1, 1});  // |b,c,c_,d_|  cross
+    microstates_[36] = Microstate({0, 1, 1, 1}, {0, 0, 1, 0});  // |b,c,c_,d|   cross
 }
 
 // --- Section 3: Configuration Weights ---
@@ -191,11 +154,9 @@ void REKS44Space::compute_config_weights(int K, std::vector<double>& C_L) const 
 
 void REKS44Space::compute_weights_PPS(std::vector<double>& C_L) const {
     // PPS (Perfectly Paired Singlet) weighting factors.
-    // Uses current FONs (n_a, n_b) with constraints n_d = 2-n_a, n_c = 2-n_b
+    // Exact product-GVB weights: C_4electron = C_pair1 * C_pair2
     //
-    // Reference: Filatov 2017, Eq. 3a-3c
-    //
-    // Weights for 16-microstate scheme (FACT absorbed into OS weights)
+    // Source: SSR generator Step 9, S=0 Ms=0, PPS1 config
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -207,95 +168,91 @@ void REKS44Space::compute_weights_PPS(std::vector<double>& C_L) const {
     const double f_ad = f_interp(n_a * n_d);
     const double f_bc = f_interp(n_b * n_c);
 
-    // Closed-shell weights (Eq. 3a)
-    C_L[0] = n_a * n_b / 4.0;
-    C_L[1] = n_a * n_c / 4.0;
-    C_L[2] = n_b * n_d / 4.0;
-    C_L[3] = n_c * n_d / 4.0;
+    // Closed-shell: (n_p/2) * (n_q/2)
+    C_L[0] = 0.25 * n_a * n_b;
+    C_L[1] = 0.25 * n_a * n_c;
+    C_L[2] = 0.25 * n_b * n_d;
+    C_L[3] = 0.25 * n_c * n_d;
 
-    // (a,d) pair coupling (Eq. 3b)
-    C_L[4] = -f_ad;
-    C_L[5] = +f_ad;
+    // (b,c) pair coupling with spectator a: (-f_bc) * (n_a/2)
+    C_L[4]  = -0.50 * f_bc * n_a;
+    C_L[5]  = +0.50 * f_bc * n_a;
 
-    // (b,c) pair coupling (Eq. 3c)
-    C_L[6] = -f_bc;
-    C_L[7] = +f_bc;
+    // (a,d) pair coupling with spectator b: (-f_ad) * (n_b/2)
+    C_L[6]  = -0.50 * f_ad * n_b;
+    C_L[7]  = +0.50 * f_ad * n_b;
 
-    // PPS does not use microstates L=8-15
+    // (a,d) pair coupling with spectator c: (-f_ad) * (n_c/2)
+    C_L[14] = -0.50 * f_ad * n_c;
+    C_L[15] = +0.50 * f_ad * n_c;
+
+    // (b,c) pair coupling with spectator d: (+f_bc) * (n_d/2)
+    // Note: L16 = bc triplet (positive), L17 = bc singlet (negative)
+    C_L[16] = +0.50 * f_bc * n_d;
+    C_L[17] = -0.50 * f_bc * n_d;
 }
 
 void REKS44Space::compute_weights_OSS1(std::vector<double>& C_L) const {
     // OSS1: Open-Shell Singlet with excitation in (b,c) pair
+    // Un-collapsed: four-open coupling via separate microstates L9-L12
     //
-    // Reference: Filatov 2017, Appendix A, Eq. A1
+    // Source: SSR generator Step 9, S=0 Ms=0, OSS1 config
     //
-    // OSS1 uses its OWN FONs:
-    // - (a,d) pair: n'_a, n'_d (optimized separately)
-    // - (b,c) pair: fixed at n'_b = n'_c = 1.0 (OSS configuration)
+    // FONs: m0_a = na', m0_d = 2-na' (optimized), b,c fixed at OSS
 
     C_L.assign(n_microstates(), 0.0);
 
-    // OSS1 FONs
     const double na_prime = oss1_fon_a_;
     const double nd_prime = oss1_fon_d_;
     const double f_ad_prime = f_interp(na_prime * nd_prime);
 
-    // Closed-shell microstates L=0-3: zero for OSS1
+    // (b,c) singlet/triplet with spectator a
+    C_L[4]  = +1.0 * na_prime;
+    C_L[5]  = -0.5 * na_prime;
 
-    // (a,d) coupling with FON-dependent f function (Eq. A1)
-    C_L[4] = -f_ad_prime;
-    C_L[5] = +f_ad_prime;
+    // Four-open (a,d) coupling
+    C_L[9]  = -0.5 * f_ad_prime;
+    C_L[10] = +0.5 * f_ad_prime;
+    C_L[11] = -0.5 * f_ad_prime;
+    C_L[12] = +0.5 * f_ad_prime;
 
-    // (b,c) coupling: OSS configuration (Eq. A1)
-    C_L[6] = na_prime / 2.0 + 1.0;
-    C_L[7] = -1.0;
-
-    // OSS1 additional microstate (Eq. A1)
-    C_L[8] = nd_prime / 2.0;
-
-    // OSS1 does not use microstates L=9-15
+    // (b,c) triplet/singlet with spectator d
+    C_L[16] = -0.5 * nd_prime;
+    C_L[17] = +1.0 * nd_prime;
 }
 
 void REKS44Space::compute_weights_OSS2(std::vector<double>& C_L) const {
     // OSS2: Open-Shell Singlet with excitation in (a,d) pair
+    // Un-collapsed: four-open coupling via separate microstates L8,L9,L11,L13
     //
-    // Reference: Filatov 2017, Appendix A, Eq. A2
+    // Source: SSR generator Step 9, S=0 Ms=0, OSS2 config
     //
-    // OSS2 uses its OWN FONs:
-    // - (a,d) pair: fixed at n'_a = n'_d = 1.0 (OSS configuration)
-    // - (b,c) pair: n'_b, n'_c (optimized separately)
+    // FONs: m0_b = nb', m0_c = 2-nb' (optimized), a,d fixed at OSS
 
     C_L.assign(n_microstates(), 0.0);
 
-    // OSS2 FONs
     const double nb_prime = oss2_fon_b_;
     const double nc_prime = oss2_fon_c_;
     const double f_bc_prime = f_interp(nb_prime * nc_prime);
 
-    // Closed-shell microstates L=0-3: zero for OSS2
+    // (a,d) singlet/triplet with spectator b
+    C_L[6]  = +1.0 * nb_prime;
+    C_L[7]  = -0.5 * nb_prime;
 
-    // (a,d) coupling: OSS configuration (Eq. A2)
-    C_L[4] = nb_prime / 2.0 + 1.0;
-    C_L[5] = -1.0;
+    // Four-open (b,c) coupling
+    C_L[8]  = +0.5 * f_bc_prime;
+    C_L[9]  = -0.5 * f_bc_prime;
+    C_L[11] = -0.5 * f_bc_prime;
+    C_L[13] = +0.5 * f_bc_prime;
 
-    // (b,c) coupling with FON-dependent f function (Eq. A2)
-    C_L[6] = -f_bc_prime;
-    C_L[7] = +f_bc_prime;
-
-    // OSS2 additional microstate (Eq. A2)
-    C_L[9] = nc_prime / 2.0;
-
-    // OSS2 does not use microstates L=8, L=10-15
+    // (a,d) singlet/triplet with spectator c
+    C_L[14] = +1.0 * nc_prime;
+    C_L[15] = -0.5 * nc_prime;
 }
 
 void REKS44Space::compute_weights_DOSS(std::vector<double>& C_L) const {
     // DOSS: Double Open-Shell Singlet (Configuration K=5)
-    //
-    // Reference: Filatov 2017, Appendix A, Eq. A5
-    //
-    // Both GVB pairs are in OSS configuration:
-    // - (a,d) pair: n'_a = n'_d = 1.0 (fixed)
-    // - (b,c) pair: n'_b = n'_c = 1.0 (fixed)
+    // Both GVB pairs in OSS coupling, all FONs = 1
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -303,55 +260,40 @@ void REKS44Space::compute_weights_DOSS(std::vector<double>& C_L) const {
     const double f_ad = f_interp(1.0);
     const double f_bc = f_interp(1.0);
 
-    // (a,d) coupling
-    C_L[4] = -f_ad / 2.0;
-    C_L[5] = +f_ad / 2.0;
-
     // (b,c) coupling
-    C_L[6] = -f_bc / 2.0;
-    C_L[7] = +f_bc / 2.0;
+    C_L[4] = -f_bc / 2.0;
+    C_L[5] = +f_bc / 2.0;
 
-    // Ms=+1 and Ms=+2: zero for pure singlet (L=10,11 not used)
+    // (a,d) coupling
+    C_L[6] = -f_ad / 2.0;
+    C_L[7] = +f_ad / 2.0;
 }
 
 void REKS44Space::compute_weights_DSPS(std::vector<double>& C_L) const {
     // DSPS: Double Single-Pair Singlet (Configuration K=6)
-    //
-    // Reference: Filatov 2017, Appendix A, Eq. A6
-    //
-    // Both GVB pairs are in DSPS configuration (opposite spin coupling):
-    // - (a,d) pair: n'_a = n'_d = 1.0 (fixed)
-    // - (b,c) pair: n'_b = n'_c = 1.0 (fixed)
-    //
-    // DSPS is a high-spin state (quintet, S=2), using Ms=0, +1, +2
+    // Both GVB pairs in triplet coupling, all FONs = 1. Quintet (S=2).
 
     C_L.assign(n_microstates(), 0.0);
 
-    // For DSPS with all FONs = 1: f(1) = 1
     const double f_ad = f_interp(1.0);
     const double f_bc = f_interp(1.0);
 
-    // (a,d) coupling
-    C_L[4] = +f_ad / 2.0;
-    C_L[5] = -f_ad / 2.0;
-
     // (b,c) coupling
-    C_L[6] = +f_bc / 2.0;
-    C_L[7] = -f_bc / 2.0;
+    C_L[4] = +f_bc / 2.0;
+    C_L[5] = -f_bc / 2.0;
 
-    // Ms=+1 and Ms=+2: quintet Ms components
-    C_L[10] = 0.2;
-    C_L[11] = 0.2;
+    // (a,d) coupling
+    C_L[6] = +f_ad / 2.0;
+    C_L[7] = -f_ad / 2.0;
+
+    // Ms=+1 component
+    C_L[8] = 0.2;
+    // TODO: Ms=+2 component (L11 in gen) not yet in microstate basis
 }
 
 void REKS44Space::compute_weights_OSS3(std::vector<double>& C_L) const {
-    // OSS3: Open-Shell Singlet with INTER-PAIR (a,c)/(b,d) pairing
-    //
-    // Reference: Filatov 2017, Appendix A, Eq. A3
-    //
-    // OSS3 uses INTER-PAIR pairing scheme:
-    // - (a,c) is the OSS pair: n_a = n_c = 1.0 (fixed)
-    // - (b,d) is the GVB pair: m_b + m_d = 2 (optimized)
+    // OSS3: Open-Shell Singlet with inter-pair (a,c)/(b,d) pairing
+    // (a,c) OSS pair (fixed at 1), (b,d) GVB pair (optimized)
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -364,22 +306,17 @@ void REKS44Space::compute_weights_OSS3(std::vector<double>& C_L) const {
     C_L[2] = md / 4.0;
 
     // (a,c) coupling: OSS configuration
-    C_L[12] = mb / 2.0 + 1.0;
-    C_L[13] = -1.0;
+    C_L[32] = mb / 2.0 + 1.0;
+    C_L[12] = -1.0;
 
     // (b,d) coupling: GVB pair
-    C_L[14] = -f_bd;
-    C_L[15] = +f_bd;
+    C_L[20] = -f_bd;
+    C_L[21] = +f_bd;
 }
 
 void REKS44Space::compute_weights_OSS4(std::vector<double>& C_L) const {
-    // OSS4: Open-Shell Singlet with INTER-PAIR (b,d)/(a,c) pairing
-    //
-    // Reference: Filatov 2017, Appendix A, Eq. A4
-    //
-    // OSS4 uses INTER-PAIR pairing scheme:
-    // - (b,d) is the OSS pair: n_b = n_d = 1.0 (fixed)
-    // - (a,c) is the GVB pair: m_a + m_c = 2 (optimized)
+    // OSS4: Open-Shell Singlet with inter-pair (b,d)/(a,c) pairing
+    // (b,d) OSS pair (fixed at 1), (a,c) GVB pair (optimized)
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -392,29 +329,19 @@ void REKS44Space::compute_weights_OSS4(std::vector<double>& C_L) const {
     C_L[1] = mc / 4.0;
 
     // (a,c) coupling: GVB pair
-    C_L[12] = -f_ac;
-    C_L[13] = +f_ac;
+    C_L[32] = -f_ac;
+    C_L[12] = +f_ac;
 
     // (b,d) coupling: OSS configuration
-    C_L[14] = ma / 2.0 + 1.0;
-    C_L[15] = -1.0;
+    C_L[20] = ma / 2.0 + 1.0;
+    C_L[21] = -1.0;
 }
 
 void REKS44Space::compute_weights_DES1(std::vector<double>& C_L) const {
     // DES1: Doubly Excited Singlet type 1
-    //
-    // Reference: Filatov 2017, Appendix A, Eq. A7
-    //
-    // IMPORTANT: DES1 uses the SAME FON values as PPS (n_a, n_b, n_c, n_d)
-    // but with DIFFERENT weight formulas!
-    //
-    // Key differences from PPS (Eq. 3a-c):
-    // 1. Closed-shell weights: indices are swapped
-    // 2. (b,c) coupling: opposite sign (+f_bc instead of -f_bc)
+    // Uses PPS FONs but different weight formulas (swapped CS, flipped bc sign)
 
     C_L.assign(n_microstates(), 0.0);
-
-    // Use PPS FONs
     const double n_a = pairs_[0].fon_p;
     const double n_d = pairs_[0].fon_q;
     const double n_b = pairs_[1].fon_p;
@@ -423,34 +350,24 @@ void REKS44Space::compute_weights_DES1(std::vector<double>& C_L) const {
     const double f_ad = f_interp(n_a * n_d);
     const double f_bc = f_interp(n_b * n_c);
 
-    // Closed-shell weights (Eq. A7a) - note swapped indices vs PPS
+    // Closed-shell weights
     C_L[0] = n_a * n_c / 4.0;
     C_L[1] = n_a * n_b / 4.0;
     C_L[2] = n_c * n_d / 4.0;
     C_L[3] = n_b * n_d / 4.0;
 
-    // (a,d) pair coupling (Eq. A7b) - same sign as PPS
-    C_L[4] = -f_ad;
-    C_L[5] = +f_ad;
+    // (b,c) pair coupling
+    C_L[4] = +f_bc;
+    C_L[5] = -f_bc;
 
-    // (b,c) pair coupling (Eq. A7c) - OPPOSITE sign from PPS
-    C_L[6] = +f_bc;
-    C_L[7] = -f_bc;
-
-    // L=8-15: not used for DES1
+    // (a,d) pair coupling
+    C_L[6] = -f_ad;
+    C_L[7] = +f_ad;
 }
 
 void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
     // DES2: Doubly Excited Singlet type 2
-    //
-    // Reference: Filatov 2017, Appendix A, Eq. A8
-    //
-    // IMPORTANT: DES2 uses the SAME FON values as PPS (n_a, n_b, n_c, n_d)
-    // but with DIFFERENT weight formulas!
-    //
-    // Key differences from PPS (Eq. 3a-c):
-    // 1. Closed-shell weights: different arrangement of indices
-    // 2. (a,d) coupling: opposite sign (+f_ad instead of -f_ad)
+    // Uses PPS FONs but different weight formulas
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -463,21 +380,19 @@ void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
     const double f_ad = f_interp(n_a * n_d);
     const double f_bc = f_interp(n_b * n_c);
 
-    // Closed-shell weights (Eq. A8a) - different arrangement vs PPS
+    // Closed-shell weights
     C_L[0] = n_b * n_d / 4.0;
     C_L[1] = n_c * n_d / 4.0;
     C_L[2] = n_a * n_b / 4.0;
     C_L[3] = n_a * n_c / 4.0;
 
-    // (a,d) pair coupling (Eq. A8b) - OPPOSITE sign from PPS
-    C_L[4] = +f_ad;
-    C_L[5] = -f_ad;
+    // (b,c) pair coupling
+    C_L[4] = -f_bc;
+    C_L[5] = +f_bc;
 
-    // (b,c) pair coupling (Eq. A8c) - same sign as PPS
-    C_L[6] = -f_bc;
-    C_L[7] = +f_bc;
-
-    // L=8-15: not used for DES2
+    // (a,d) pair coupling
+    C_L[6] = +f_ad;
+    C_L[7] = -f_ad;
 }
 
 double REKS44Space::compute_gradient_OSS3(const std::vector<double>& E_micro) const {
@@ -545,25 +460,17 @@ void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
     const double df_dmb = df_dx * dx_dmb;
     const double d2f_dmb2 = d2f_dx2 * dx_dmb * dx_dmb + df_dx * d2x_dmb2;
 
-    // (a,c) coupling microstates L=12: C_L = mb/2 + 1.0 (singlet, FACT absorbed)
-    // dC/dm_b = 1/2
-    dC_dfon[12] = 0.5;
-    d2C_dfon2[12] = 0.0;
-    // L=13: -1.0 (triplet, constant, FACT absorbed)
-    dC_dfon[13] = 0.0;
-    d2C_dfon2[13] = 0.0;
+    // (a,c) coupling: L32 singlet (C = mb/2 + 1), L12 triplet (constant)
+    dC_dfon[32] = 0.5;
 
-    // (b,d) coupling microstates L=14,15: C_L = +/-f(mb*md)
-    // dC/dm_b = +/-df/dm_b
-    dC_dfon[14] = -df_dmb;  // Singlet
-    dC_dfon[15] = +df_dmb;  // Triplet
-    d2C_dfon2[14] = -d2f_dmb2;
-    d2C_dfon2[15] = +d2f_dmb2;
+    // (b,d) coupling
+    dC_dfon[20] = -df_dmb;
+    dC_dfon[21] = +df_dmb;
+    d2C_dfon2[20] = -d2f_dmb2;
+    d2C_dfon2[21] = +d2f_dmb2;
 
     // Closed-shell L=2: C_2 = m_d/4 = (2-m_b)/4
-    // dC_2/dm_b = -1/4
     dC_dfon[2] = -0.25;
-    d2C_dfon2[2] = 0.0;
 }
 
 void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
@@ -589,25 +496,17 @@ void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
     const double df_dma = df_dx * dx_dma;
     const double d2f_dma2 = d2f_dx2 * dx_dma * dx_dma + df_dx * d2x_dma2;
 
-    // (a,c) coupling microstates L=12,13: C_L = +/-f(ma*mc)
-    // dC/dm_a = +/-df/dm_a
-    dC_dfon[12] = -df_dma;  // Singlet
-    dC_dfon[13] = +df_dma;  // Triplet
-    d2C_dfon2[12] = -d2f_dma2;
-    d2C_dfon2[13] = +d2f_dma2;
+    // (a,c) coupling
+    dC_dfon[32] = -df_dma;
+    dC_dfon[12] = +df_dma;
+    d2C_dfon2[32] = -d2f_dma2;
+    d2C_dfon2[12] = +d2f_dma2;
 
-    // (b,d) coupling microstates L=14: C_L = ma/2 + 1.0 (singlet, FACT absorbed)
-    // dC/dm_a = 1/2
-    dC_dfon[14] = 0.5;
-    d2C_dfon2[14] = 0.0;
-    // L=15: -1.0 (triplet, constant, FACT absorbed)
-    dC_dfon[15] = 0.0;
-    d2C_dfon2[15] = 0.0;
+    // (b,d) coupling: L20 singlet (C = ma/2 + 1), L21 triplet (constant)
+    dC_dfon[20] = 0.5;
 
-    // Closed-shell L=1: C_1 = m_c/4 = (2-m_a)/4
-    // dC_1/dm_a = -1/4
+    // Closed-shell L1: C = m_c/4 = (2-m_a)/4
     dC_dfon[1] = -0.25;
-    d2C_dfon2[1] = 0.0;
 }
 
 // --- Section 4: Weight Derivatives (w.r.t. PPS FONs) ---
@@ -630,7 +529,7 @@ void REKS44Space::compute_weight_derivs_PPS(
     std::vector<double>& d2C_dfon2,
     int pair_idx) const {
 
-    // PPS weight derivatives
+    // PPS weight derivatives (exact product-GVB, un-FACTed)
 
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
@@ -643,54 +542,79 @@ void REKS44Space::compute_weight_derivs_PPS(
     const double x_ad = n_a * n_d;
     const double x_bc = n_b * n_c;
 
+    const double f_ad = f_interp(x_ad);
+    const double f_bc = f_interp(x_bc);
     const double df_ad_dx = df_interp(x_ad);
     const double d2f_ad_dx2 = d2f_interp(x_ad);
     const double df_bc_dx = df_interp(x_bc);
     const double d2f_bc_dx2 = d2f_interp(x_bc);
 
     if (pair_idx == 0) {
-        // Derivatives w.r.t. n_a
+        // Derivatives w.r.t. n_a (n_d = 2 - n_a)
         const double dx_ad_dna = n_d - n_a;
         const double d2x_ad_dna2 = -2.0;
         const double df_ad_dna = df_ad_dx * dx_ad_dna;
         const double d2f_ad_dna2 = d2f_ad_dx2 * dx_ad_dna * dx_ad_dna + df_ad_dx * d2x_ad_dna2;
 
-        // Closed-shell
-        dC_dfon[0] = n_b / 4.0;      d2C_dfon2[0] = 0.0;
-        dC_dfon[1] = n_c / 4.0;      d2C_dfon2[1] = 0.0;
-        dC_dfon[2] = -n_b / 4.0;     d2C_dfon2[2] = 0.0;
-        dC_dfon[3] = -n_c / 4.0;     d2C_dfon2[3] = 0.0;
+        // Closed-shell (unchanged)
+        dC_dfon[0] = +n_b / 4.0;
+        dC_dfon[1] = +n_c / 4.0;
+        dC_dfon[2] = -n_b / 4.0;
+        dC_dfon[3] = -n_c / 4.0;
 
-        // (a,d) coupling (FACT absorbed)
-        dC_dfon[4] = -df_ad_dna;
-        dC_dfon[5] = +df_ad_dna;
-        d2C_dfon2[4] = -d2f_ad_dna2;
-        d2C_dfon2[5] = +d2f_ad_dna2;
+        // L4,L5: d/dn_a of (+-0.50 * f_bc * n_a) = +-0.50 * f_bc
+        dC_dfon[4] = -0.50 * f_bc;
+        dC_dfon[5] = +0.50 * f_bc;
 
-        // L=6-15: no dependence on n_a for PPS
+        // L6,L7: d/dn_a of (+-0.50 * f_ad * n_b) = +-0.50 * df_ad/dn_a * n_b
+        dC_dfon[6] = -0.50 * df_ad_dna * n_b;
+        dC_dfon[7] = +0.50 * df_ad_dna * n_b;
+        d2C_dfon2[6] = -0.50 * d2f_ad_dna2 * n_b;
+        d2C_dfon2[7] = +0.50 * d2f_ad_dna2 * n_b;
+
+        // L14,L15: d/dn_a of (+-0.50 * f_ad * n_c) = +-0.50 * df_ad/dn_a * n_c
+        dC_dfon[14] = -0.50 * df_ad_dna * n_c;
+        dC_dfon[15] = +0.50 * df_ad_dna * n_c;
+        d2C_dfon2[14] = -0.50 * d2f_ad_dna2 * n_c;
+        d2C_dfon2[15] = +0.50 * d2f_ad_dna2 * n_c;
+
+        // L16,L17: d/dn_a of (+-0.50 * f_bc * n_d) = +-0.50 * f_bc * (-1)
+        dC_dfon[16] = -0.50 * f_bc;
+        dC_dfon[17] = +0.50 * f_bc;
 
     } else if (pair_idx == 1) {
-        // Derivatives w.r.t. n_b
+        // Derivatives w.r.t. n_b (n_c = 2 - n_b)
         const double dx_bc_dnb = n_c - n_b;
         const double d2x_bc_dnb2 = -2.0;
         const double df_bc_dnb = df_bc_dx * dx_bc_dnb;
         const double d2f_bc_dnb2 = d2f_bc_dx2 * dx_bc_dnb * dx_bc_dnb + df_bc_dx * d2x_bc_dnb2;
 
-        // Closed-shell
-        dC_dfon[0] = n_a / 4.0;      d2C_dfon2[0] = 0.0;
-        dC_dfon[1] = -n_a / 4.0;     d2C_dfon2[1] = 0.0;
-        dC_dfon[2] = n_d / 4.0;      d2C_dfon2[2] = 0.0;
-        dC_dfon[3] = -n_d / 4.0;     d2C_dfon2[3] = 0.0;
+        // Closed-shell (unchanged)
+        dC_dfon[0] = +n_a / 4.0;
+        dC_dfon[1] = -n_a / 4.0;
+        dC_dfon[2] = +n_d / 4.0;
+        dC_dfon[3] = -n_d / 4.0;
 
-        // (b,c) coupling - NEW indices L=6,7 (was L=8-11)
-        dC_dfon[6] = -df_bc_dnb;   // Singlet
-        dC_dfon[7] = +df_bc_dnb;   // Triplet
-        d2C_dfon2[6] = -d2f_bc_dnb2;
-        d2C_dfon2[7] = +d2f_bc_dnb2;
+        // L4,L5: d/dn_b of (+-0.50 * f_bc * n_a) = +-0.50 * df_bc/dn_b * n_a
+        dC_dfon[4] = -0.50 * df_bc_dnb * n_a;
+        dC_dfon[5] = +0.50 * df_bc_dnb * n_a;
+        d2C_dfon2[4] = -0.50 * d2f_bc_dnb2 * n_a;
+        d2C_dfon2[5] = +0.50 * d2f_bc_dnb2 * n_a;
 
-        // L=4-5, L=8-15: no dependence on n_b for PPS
+        // L6,L7: d/dn_b of (+-0.50 * f_ad * n_b) = +-0.50 * f_ad
+        dC_dfon[6] = -0.50 * f_ad;
+        dC_dfon[7] = +0.50 * f_ad;
+
+        // L14,L15: d/dn_b of (+-0.50 * f_ad * (2-n_b)) = +/-0.50 * f_ad
+        dC_dfon[14] = +0.50 * f_ad;
+        dC_dfon[15] = -0.50 * f_ad;
+
+        // L16,L17: d/dn_b of (+-0.50 * f_bc * n_d) = +-0.50 * df_bc/dn_b * n_d
+        dC_dfon[16] = +0.50 * df_bc_dnb * n_d;
+        dC_dfon[17] = -0.50 * df_bc_dnb * n_d;
+        d2C_dfon2[16] = +0.50 * d2f_bc_dnb2 * n_d;
+        d2C_dfon2[17] = -0.50 * d2f_bc_dnb2 * n_d;
     }
-    // else: all zeros (already initialized)
 }
 
 void REKS44Space::compute_weight_derivs_OSS1(
@@ -723,16 +647,36 @@ void REKS44Space::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int 
     std::vector<double>& d2C_mixed) const {
     d2C_mixed.assign(n_microstates(), 0.0);
     if (K != 0) return;  // Only PPS (K=0) has non-zero cross-derivatives
-    // d2C_PPS_L/(dn_a dn_b): closed-shell microstates only
-    // L=0: n_a*n_b/4 -> +1/4
-    // L=1: n_a*(2-n_b)/4 -> -1/4
-    // L=2: (2-n_a)*n_b/4 -> -1/4
-    // L=3: (2-n_a)*(2-n_b)/4 -> +1/4
-    // L=4..17: open-shell (approximated as 0, see plan)
-    d2C_mixed[0] = 1.0 / 4.0;
+
+    const double n_a = pairs_[0].fon_p;
+    const double n_d = pairs_[0].fon_q;
+    const double n_b = pairs_[1].fon_p;
+    const double n_c = pairs_[1].fon_q;
+
+    const double x_ad = n_a * n_d;
+    const double x_bc = n_b * n_c;
+    const double df_ad_dna = df_interp(x_ad) * (n_d - n_a);
+    const double df_bc_dnb = df_interp(x_bc) * (n_c - n_b);
+
+    // CS: d2C/(dn_a dn_b)
+    d2C_mixed[0] = +1.0 / 4.0;
     d2C_mixed[1] = -1.0 / 4.0;
     d2C_mixed[2] = -1.0 / 4.0;
-    d2C_mixed[3] = 1.0 / 4.0;
+    d2C_mixed[3] = +1.0 / 4.0;
+
+    // OS: d2/(dn_a dn_b) of PPS product-GVB weights
+    // L4,L5: d2/(dn_a dn_b) of (+-0.50 * f_bc * n_a) = +-0.50 * df_bc/dn_b
+    d2C_mixed[4] = -0.50 * df_bc_dnb;
+    d2C_mixed[5] = +0.50 * df_bc_dnb;
+    // L6,L7: d2/(dn_a dn_b) of (+-0.50 * f_ad * n_b) = +-0.50 * df_ad/dn_a
+    d2C_mixed[6] = -0.50 * df_ad_dna;
+    d2C_mixed[7] = +0.50 * df_ad_dna;
+    // L14,L15: d2/(dn_a dn_b) of (+-0.50 * f_ad * (2-n_b)) = +/-0.50 * df_ad/dn_a
+    d2C_mixed[14] = +0.50 * df_ad_dna;
+    d2C_mixed[15] = -0.50 * df_ad_dna;
+    // L16,L17: d2/(dn_a dn_b) of (+-0.50 * f_bc * (2-n_a)) = -/+0.50 * df_bc/dn_b
+    d2C_mixed[16] = -0.50 * df_bc_dnb;
+    d2C_mixed[17] = +0.50 * df_bc_dnb;
 }
 
 // --- Section 5: Per-config FON optimization ---
@@ -765,12 +709,8 @@ void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
     // Derivatives of OSS1 weights w.r.t. n'_a (oss1_fon_a_)
-    //
-    // From Eq. A1, OSS1 weights that depend on n'_a:
-    // - L=4,5: (a,d) coupling weights using f(n'_a * n'_d)
-    // - L=6: (b,c) singlet, depend on n'_a / 4 + 0.5
-    // - L=7: (b,c) triplet, constant -0.5
-    // - L=8: OSS1 d-doubly, depend on n'_d / 4 = (2 - n'_a) / 4
+    // OSS1 weights: L4=+na', L5=-0.5*na', L9/L11=-0.5*f_ad', L10/L12=+0.5*f_ad',
+    //               L16=-0.5*nd', L17=+nd'
 
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
@@ -782,41 +722,38 @@ void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
     const double df_dx = df_interp(x);
     const double d2f_dx2 = d2f_interp(x);
 
-    // dx/dn'_a = n'_d - n'_a = (2 - na_prime) - na_prime = 2 - 2*na_prime
     const double dx_dna = nd_prime - na_prime;
-    // d2x/d(n'_a)^2 = -2
     const double d2x_dna2 = -2.0;
-
-    // df/dn'_a = df/dx * dx/dn'_a
     const double df_dna = df_dx * dx_dna;
-    // d2f/d(n'_a)^2 = d2f/dx^2 * (dx/dn'_a)^2 + df/dx * d2x/d(n'_a)^2
     const double d2f_dna2 = d2f_dx2 * dx_dna * dx_dna + df_dx * d2x_dna2;
 
-    // (a,d) coupling microstates (L=4,5)
-    dC_dfon[4] = -df_dna;
-    d2C_dfon2[4] = -d2f_dna2;
-    dC_dfon[5] = +df_dna;
-    d2C_dfon2[5] = +d2f_dna2;
+    // L4: d/dna' of (+1.0 * na') = +1.0
+    dC_dfon[4] = +1.0;
+    // L5: d/dna' of (-0.5 * na') = -0.5
+    dC_dfon[5] = -0.5;
 
-    // (b,c) coupling microstates (L=6)
-    // C_L[6] = n'_a / 2 + 1.0 (singlet, FACT absorbed)
-    dC_dfon[6] = 0.5;
+    // Four-open (a,d) coupling: L9,L10,L11,L12
+    dC_dfon[9]  = -0.5 * df_dna;
+    dC_dfon[10] = +0.5 * df_dna;
+    dC_dfon[11] = -0.5 * df_dna;
+    dC_dfon[12] = +0.5 * df_dna;
+    d2C_dfon2[9]  = -0.5 * d2f_dna2;
+    d2C_dfon2[10] = +0.5 * d2f_dna2;
+    d2C_dfon2[11] = -0.5 * d2f_dna2;
+    d2C_dfon2[12] = +0.5 * d2f_dna2;
 
-    // OSS1 additional microstate (L=8)
-    // C_L[8] = n'_d / 2 = (2 - n'_a) / 2
-    dC_dfon[8] = -0.5;
+    // L16: d/dna' of (-0.5 * (2-na')) = +0.5
+    dC_dfon[16] = +0.5;
+    // L17: d/dna' of (+1.0 * (2-na')) = -1.0
+    dC_dfon[17] = -1.0;
 }
 
 void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
     // Derivatives of OSS2 weights w.r.t. n'_b (oss2_fon_b_)
-    //
-    // From Eq. A2, OSS2 weights that depend on n'_b:
-    // - L=4: (a,d) singlet, depend on n'_b / 4 + 0.5
-    // - L=5: (a,d) triplet, constant -0.5
-    // - L=6,7: (b,c) coupling weights using f(n'_b * n'_c)
-    // - L=9: OSS2 c-doubly, depend on n'_c / 4 = (2 - n'_b) / 4
+    // OSS2 weights: L6=+nb', L7=-0.5*nb', L8/L13=+0.5*f_bc', L9/L11=-0.5*f_bc',
+    //               L14=+nc', L15=-0.5*nc'
 
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
@@ -828,29 +765,30 @@ void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
     const double df_dx = df_interp(x);
     const double d2f_dx2 = d2f_interp(x);
 
-    // dx/dn'_b = n'_c - n'_b = (2 - nb_prime) - nb_prime = 2 - 2*nb_prime
     const double dx_dnb = nc_prime - nb_prime;
-    // d2x/d(n'_b)^2 = -2
     const double d2x_dnb2 = -2.0;
-
-    // df/dn'_b = df/dx * dx/dn'_b
     const double df_dnb = df_dx * dx_dnb;
-    // d2f/d(n'_b)^2 = d2f/dx^2 * (dx/dn'_b)^2 + df/dx * d2x/d(n'_b)^2
     const double d2f_dnb2 = d2f_dx2 * dx_dnb * dx_dnb + df_dx * d2x_dnb2;
 
-    // (a,d) coupling microstate (L=4)
-    // C_L[4] = n'_b / 2 + 1.0 (singlet, FACT absorbed)
-    dC_dfon[4] = 0.5;
+    // L6: d/dnb' of (+1.0 * nb') = +1.0
+    dC_dfon[6] = +1.0;
+    // L7: d/dnb' of (-0.5 * nb') = -0.5
+    dC_dfon[7] = -0.5;
 
-    // (b,c) coupling microstates (L=6,7)
-    dC_dfon[6] = -df_dnb;
-    d2C_dfon2[6] = -d2f_dnb2;
-    dC_dfon[7] = +df_dnb;
-    d2C_dfon2[7] = +d2f_dnb2;
+    // Four-open (b,c) coupling: L8,L9,L11,L13
+    dC_dfon[8]  = +0.5 * df_dnb;
+    dC_dfon[9]  = -0.5 * df_dnb;
+    dC_dfon[11] = -0.5 * df_dnb;
+    dC_dfon[13] = +0.5 * df_dnb;
+    d2C_dfon2[8]  = +0.5 * d2f_dnb2;
+    d2C_dfon2[9]  = -0.5 * d2f_dnb2;
+    d2C_dfon2[11] = -0.5 * d2f_dnb2;
+    d2C_dfon2[13] = +0.5 * d2f_dnb2;
 
-    // OSS2 additional microstate (L=9)
-    // C_L[9] = n'_c / 2 = (2 - n'_b) / 2
-    dC_dfon[9] = -0.5;
+    // L14: d/dnb' of (+1.0 * (2-nb')) = -1.0
+    dC_dfon[14] = -1.0;
+    // L15: d/dnb' of (-0.5 * (2-nb')) = +0.5
+    dC_dfon[15] = +0.5;
 }
 
 // --- Section 6: FON Solver Hooks ---

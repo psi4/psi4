@@ -1,5 +1,5 @@
-#! REKS(4,4)/cc-pVDZ 9-state SI-SA-REKS for linear H4
-#! Tests the full 9x9 SI treatment for REKS(4,4) and FON values
+#\\! REKS(4,4)/cc-pVDZ 9-state SI-SA-REKS for linear H4
+#\\! Tests the full 9x9 SI treatment for REKS(4,4) and FON values
 
 molecule h4 {
 0 1
@@ -24,16 +24,17 @@ set {
 
 E_sa, wfn = energy('scf', return_wfn=True)
 
-# Reference values for 9x9 SI-SA-REKS (Filatov 2017, Appendix B)
-E_SI_S0_ref = -1.8738788066
-E_SI_S1_ref = -1.6758505931
-E_SI_S2_ref = -1.6371844588
+# Reference values (updated for un-FACTed, un-collapsed SA weights)
+# SA-REKS
+n_a_ref = 1.9895208567
+n_d_ref = 0.0104791433
+n_b_ref = 1.6711956285
+n_c_ref = 0.3288043715
 
-# FON reference values (same geometry as reks44-h4)
-n_a_ref = 1.9895208664
-n_d_ref = 0.0104791336
-n_b_ref = 1.6711958694
-n_c_ref = 0.3288041306
+# 9x9 SI-SA-REKS
+E_SI_S0_ref = -1.8738776916
+E_SI_S1_ref = -1.6756504308
+E_SI_S2_ref = -1.6371734106
 
 # Test FON values
 compare_values(n_a_ref, wfn.get_fon_p(0), 7, "FON n_a (pair 0)")  #TEST
@@ -41,7 +42,7 @@ compare_values(n_d_ref, wfn.get_fon_q(0), 7, "FON n_d (pair 0)")  #TEST
 compare_values(n_b_ref, wfn.get_fon_p(1), 7, "FON n_b (pair 1)")  #TEST
 compare_values(n_c_ref, wfn.get_fon_q(1), 7, "FON n_c (pair 1)")  #TEST
 
-# Verify FON normalization
+# FON normalization
 compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization pair 0")  #TEST
 compare_values(2.0, wfn.get_fon_p(1) + wfn.get_fon_q(1), 10, "FON normalization pair 1")  #TEST
 

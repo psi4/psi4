@@ -53,28 +53,14 @@ REKS44Space::DeltaIntegrals3 REKS44Space::compute_delta_integrals_3(
     const std::vector<int>& active_mo_indices) const {
 
     // ========================================================================
-    // Compute 3-index Delta integrals from microstate Fock matrices
-    // Reference: Filatov et al. J. Chem. Phys. 147, 064104 (2017), Eq. B38-B49
+    // 3-index Delta integrals: differences of alpha/beta Fock matrix elements
+    // for specific microstates. Used in off-diagonal SI Hamiltonian elements.
     //
-    // These integrals are differences between alpha and beta Fock matrix
-    // elements for specific microstates. They appear in the full formulas
-    // for off-diagonal SI matrix elements.
+    // Delta_pq,rs = 1/2 * sum_L [ -F^a_L[i,j] + F^b_L[i,j] ]
+    // where L runs over microstates specific to each orbital pair combination,
+    // and (i,j) are the relevant active orbital indices.
     //
-    // Notation in the paper:
-    //   F^a_L[m,n] = alpha Fock matrix element (m,n) for microstate L
-    //   F^b_L[m,n] = beta Fock matrix element (m,n) for microstate L
-    //
-    // Microstate mapping (Paper L -> Our L):
-    //   Paper L=5  -> Our L=4
-    //   Paper L=7  -> Our L=5
-    //   Paper L=9  -> Our L=6
-    //   Paper L=11 -> Our L=7
-    //   Paper L=13 -> Our L=8
-    //   Paper L=17 -> Our L=9
-    //   Paper L=21 -> Our L=16 (new)
-    //   Paper L=25 -> Our L=17 (new)
-    //   Paper L=29 -> Our L=18 (new)
-    //   Paper L=33 -> Our L=19 (new)
+    // Microstate indices follow gen ordering (see init_microstates).
     // ========================================================================
 
     DeltaIntegrals3 delta;
@@ -94,7 +80,7 @@ REKS44Space::DeltaIntegrals3 REKS44Space::compute_delta_integrals_3(
     const int d = active_mo_indices[3];
 
     // Verify we have enough microstates
-    if (F_alpha_MO.size() < 20 || F_beta_MO.size() < 20) {
+    if (F_alpha_MO.size() < 37 || F_beta_MO.size() < 37) {
         // Not enough microstates for Delta integrals, return simplified version
         return delta;
     }
@@ -114,111 +100,75 @@ REKS44Space::DeltaIntegrals3 REKS44Space::compute_delta_integrals_3(
         return F_beta_MO[L]->get(i, j);
     };
 
-    // ========================================================================
-    // Eq. B39: 2*Delta_ab,ad = -F^a_5[b,d] - F^a_7[b,d] + F^b_5[b,d] + F^b_7[b,d]
-    // Paper L=5,7 -> Our L=4,5
-    // ========================================================================
+    // Delta_ab,ad: L6 (ad singlet, spec b) + L7 (ad triplet, spec b), element [b,d]
     delta.ab_ad = 0.5 * (
-        -F_a(4, b, d) - F_a(5, b, d)
-        +F_b(4, b, d) + F_b(5, b, d));
+        -F_a(6, b, d) - F_a(7, b, d)
+        +F_b(6, b, d) + F_b(7, b, d));
 
-    // ========================================================================
-    // Eq. B40: 2*Delta_ab,bc = -F^a_9[a,c] - F^a_11[a,c] + F^b_9[a,c] + F^b_11[a,c]
-    // Paper L=9,11 -> Our L=6,7
-    // ========================================================================
+    // Delta_ab,bc: L4 (bc singlet, spec a) + L5 (bc triplet, spec a), element [a,c]
     delta.ab_bc = 0.5 * (
-        -F_a(6, a, c) - F_a(7, a, c)
-        +F_b(6, a, c) + F_b(7, a, c));
+        -F_a(4, a, c) - F_a(5, a, c)
+        +F_b(4, a, c) + F_b(5, a, c));
 
-    // ========================================================================
-    // Eq. B38: 2*Delta_ab,ac = -F^a_29[b,c] - F^a_33[b,c] + F^b_29[b,c] + F^b_33[b,c]
-    // Paper L=29,33 -> Our L=18,19
-    // ========================================================================
+    // Delta_ab,ac: L9 (|a,b,c_,d_|) + L29 (|a,b_,c_,d|), element [b,c]
     delta.ab_ac = 0.5 * (
-        -F_a(18, b, c) - F_a(19, b, c)
-        +F_b(18, b, c) + F_b(19, b, c));
+        -F_a(9, b, c) - F_a(29, b, c)
+        +F_b(9, b, c) + F_b(29, b, c));
 
-    // ========================================================================
-    // Eq. B41: 2*Delta_ab,bd = -F^a_21[a,c] + F^b_21[a,c] + ...
-    // Paper L=21 -> Our L=16
-    // Full formula involves more terms, simplified here
-    // ========================================================================
+    // Delta_ab,bd: L24 (|a,b,b_,c_|) + L6 (ad singlet, spec b), element [a,c]
     delta.ab_bd = 0.5 * (
-        -F_a(16, a, c) + F_b(16, a, c)
-        -F_a(4, a, c) + F_b(4, a, c));
+        -F_a(24, a, c) + F_b(24, a, c)
+        -F_a(6, a, c) + F_b(6, a, c));
 
-    // ========================================================================
-    // Eq. B42: 2*Delta_ad,bd = -F^a_17[a,c] - F^a_19[a,c] + F^b_17[a,c] + F^b_19[a,c]
-    // Using microstates L=14,15 (our indices for (b,d) pair)
-    // ========================================================================
+    // Delta_ad,bd: L20 (bd singlet) + L21 (bd triplet), element [a,c]
     delta.ad_bd = 0.5 * (
-        -F_a(14, a, c) - F_a(15, a, c)
-        +F_b(14, a, c) + F_b(15, a, c));
+        -F_a(20, a, c) - F_a(21, a, c)
+        +F_b(20, a, c) + F_b(21, a, c));
 
-    // ========================================================================
-    // Eq. B43: 2*Delta_ad,bc = -F^a_29[a,b] - F^a_33[a,b] + F^b_29[a,b] + F^b_33[a,b]
-    // Paper L=29,33 -> Our L=18,19
-    // ========================================================================
+    // Delta_ad,bc: L9 (|a,b,c_,d_|) + L29 (|a,b_,c_,d|), element [a,b]
     delta.ad_bc = 0.5 * (
-        -F_a(18, a, b) - F_a(19, a, b)
-        +F_b(18, a, b) + F_b(19, a, b));
+        -F_a(9, a, b) - F_a(29, a, b)
+        +F_b(9, a, b) + F_b(29, a, b));
 
-    // ========================================================================
-    // Eq. B44: 2*Delta_ad,cd = contributions from L=9 and L=4 analogs
-    // ========================================================================
+    // Delta_ad,cd: L14 (ad singlet, spec c) + L6 (ad singlet, spec b), element [a,b]
     delta.ad_cd = 0.5 * (
-        -F_a(9, a, b) - F_a(4, a, b)
-        +F_b(9, a, b) + F_b(4, a, b));
+        -F_a(14, a, b) - F_a(6, a, b)
+        +F_b(14, a, b) + F_b(6, a, b));
 
-    // ========================================================================
-    // Eq. B45: 2*Delta_ac,ad = -F^a_17[b,d] - F^a_19[b,d] + F^b_17[b,d] + F^b_19[b,d]
-    // Using microstates L=12,13 (our indices for (a,c) pair)
-    // ========================================================================
+    // Delta_ac,ad: L32 (ac singlet) + L12 (ac triplet), element [b,d]
     delta.ac_ad = 0.5 * (
-        -F_a(12, b, d) - F_a(13, b, d)
-        +F_b(12, b, d) + F_b(13, b, d));
+        -F_a(32, b, d) - F_a(12, b, d)
+        +F_b(32, b, d) + F_b(12, b, d));
 
-    // ========================================================================
-    // Eq. B46: 2*Delta_ac,bc = cross-coupling term
-    // ========================================================================
+    // Delta_ac,bc: L4 (bc singlet, spec a) + L17 (bc singlet, spec d), element [b,d]
     delta.ac_bc = 0.5 * (
-        -F_a(6, b, d) - F_a(8, b, d)
-        +F_b(6, b, d) + F_b(8, b, d));
+        -F_a(4, b, d) - F_a(17, b, d)
+        +F_b(4, b, d) + F_b(17, b, d));
 
-    // ========================================================================
-    // Eq. B47: 2*Delta_ac,bd = using L=19 (Paper L=33)
-    // ========================================================================
+    // Delta_ac,bd: L29 (|a,b_,c_,d|) + L9 (|a,b,c_,d_|), element [a,d]
     delta.ac_bd = 0.5 * (
-        -F_a(19, a, d) - F_a(18, a, d)
-        +F_b(19, a, d) + F_b(18, a, d));
+        -F_a(29, a, d) - F_a(9, a, d)
+        +F_b(29, a, d) + F_b(9, a, d));
 
-    // ========================================================================
-    // Eq. B48: 2*Delta_ac,cd = using L=12,13
-    // ========================================================================
+    // Delta_ac,cd: L32 (ac singlet) + L12 (ac triplet), element [a,b]
     delta.ac_cd = 0.5 * (
-        -F_a(12, a, b) - F_a(13, a, b)
-        +F_b(12, a, b) + F_b(13, a, b));
+        -F_a(32, a, b) - F_a(12, a, b)
+        +F_b(32, a, b) + F_b(12, a, b));
 
-    // ========================================================================
-    // Eq. B49: 2*Delta_bc,bd = using L=8,6
-    // ========================================================================
+    // Delta_bc,bd: L17 (bc singlet, spec d) + L4 (bc singlet, spec a), element [a,d]
     delta.bc_bd = 0.5 * (
-        -F_a(8, a, d) - F_a(6, a, d)
-        +F_b(8, a, d) + F_b(6, a, d));
+        -F_a(17, a, d) - F_a(4, a, d)
+        +F_b(17, a, d) + F_b(4, a, d));
 
-    // ========================================================================
-    // Delta_bc,cd = using L=17 (Paper L=25)
-    // ========================================================================
+    // Delta_bc,cd: L35 (|b,c,c_,d_|) + L17 (bc singlet, spec d), element [a,b]
     delta.bc_cd = 0.5 * (
-        -F_a(17, a, b) - F_a(8, a, b)
-        +F_b(17, a, b) + F_b(8, a, b));
+        -F_a(35, a, b) - F_a(17, a, b)
+        +F_b(35, a, b) + F_b(17, a, b));
 
-    // ========================================================================
-    // Delta_bd,cd = using L=14,15
-    // ========================================================================
+    // Delta_bd,cd: L20 (bd singlet) + L21 (bd triplet), element [a,b]
     delta.bd_cd = 0.5 * (
-        -F_a(14, a, b) - F_a(15, a, b)
-        +F_b(14, a, b) + F_b(15, a, b));
+        -F_a(20, a, b) - F_a(21, a, b)
+        +F_b(20, a, b) + F_b(21, a, b));
 
     return delta;
 }
@@ -237,18 +187,8 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     double W_ac = lagrangians.size() > 2 ? lagrangians[2] : 0.0;
     double W_bd = lagrangians.size() > 3 ? lagrangians[3] : 0.0;
 
-    // ========================================================================
-    // Full 9x9 State Interaction Hamiltonian with Delta Integrals
-    // ========================================================================
-    //
-    // This implementation uses the complete off-diagonal formulas from
-    // Filatov 2017, Appendix B (Eq. B5-B37), including the 3-index Delta
-    // integrals computed from microstate Fock matrices.
-    //
-    // The off-diagonal elements use both epsilon terms (Lagrange multipliers)
-    // and 3-index Delta integrals computed from microstate Fock matrices,
-    // which are important for accurate energies at dissociation limits.
-    // ========================================================================
+    // Full 9x9 SI Hamiltonian: off-diagonal elements use Lagrange multipliers
+    // (epsilon terms) and 3-index Delta integrals from microstate Fock matrices.
 
     SIResult result;
     n_si_states = std::min(n_si_states, 9);
@@ -287,7 +227,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     }
 
     // ========================================================================
-    // H[0][1]: PPS-OSS1 coupling (Eq. B5, pure epsilon)
+    // H[0][1]: PPS-OSS1 coupling (pure epsilon)
     // H_01 = 1/2*(sqrt(n_a*n'_a) + sqrt(n_d*n'_d))*(sqrt(n_b) - sqrt(n_c))*eps_bc
     // ========================================================================
     double H01 = 0.5 * (std::sqrt(n_a * na_prime) + std::sqrt(n_d * nd_prime))
@@ -295,7 +235,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[0 * 9 + 1] = H[1 * 9 + 0] = H01;
 
     // ========================================================================
-    // H[0][2]: PPS-OSS2 coupling (Eq. B6, pure epsilon)
+    // H[0][2]: PPS-OSS2 coupling (pure epsilon)
     // H_02 = 1/2*(sqrt(n_b*n'_b) + sqrt(n_c*n'_c))*(sqrt(n_a) - sqrt(n_d))*eps_ad
     // ========================================================================
     double H02 = 0.5 * (std::sqrt(n_b * nb_prime) + std::sqrt(n_c * nc_prime))
@@ -303,7 +243,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[0 * 9 + 2] = H[2 * 9 + 0] = H02;
 
     // ========================================================================
-    // H[0][3]: PPS-OSS3 coupling (Eq. B7, mixed: eps_bd + Delta)
+    // H[0][3]: PPS-OSS3 coupling (mixed: eps_bd + Delta)
     // m'_a = m'_c = 1 (OSS3 pair FONs fixed)
     // ========================================================================
     double H03 = 0.5 * (
@@ -317,7 +257,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[0 * 9 + 3] = H[3 * 9 + 0] = H03;
 
     // ========================================================================
-    // H[0][4]: PPS-OSS4 coupling (Eq. B8, mixed: eps_ac + Delta)
+    // H[0][4]: PPS-OSS4 coupling (mixed: eps_ac + Delta)
     // m'_b = m'_d = 1 (OSS4 pair FONs fixed)
     // ========================================================================
     double H04 = 0.5 * (
@@ -331,7 +271,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[0 * 9 + 4] = H[4 * 9 + 0] = H04;
 
     // ========================================================================
-    // H[0][5]: PPS-DOSS coupling (Eq. B9, exact Delta formula)
+    // H[0][5]: PPS-DOSS coupling (exact Delta formula)
     // H_05 = 1/2*(sqrt(n_a*n_b) + sqrt(n_c*n_d))*(2*Delta_ad,bc - Delta_ac,bd)
     //      - 1/2*(sqrt(n_a*n_c) + sqrt(n_b*n_d))*(2*Delta_ad,bc - Delta_ab,cd)
     // ========================================================================
@@ -342,7 +282,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[0 * 9 + 5] = H[5 * 9 + 0] = H05;
 
     // ========================================================================
-    // H[0][6]: PPS-DSPS coupling (Eq. B10, exact Delta formula)
+    // H[0][6]: PPS-DSPS coupling (exact Delta formula)
     // H_06 = sqrt(3)/2*(sqrt(n_a*n_b) + sqrt(n_c*n_d))*Delta_ac,bd
     //      + sqrt(3)/2*(sqrt(n_a*n_c) + sqrt(n_b*n_d))*Delta_ab,cd
     // ========================================================================
@@ -352,10 +292,10 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[0 * 9 + 6] = H[6 * 9 + 0] = H06;
 
     // ========================================================================
-    // H[1][2]: OSS1-OSS2 coupling (Eq. B11, exact Delta formula)
+    // H[1][2]: OSS1-OSS2 coupling (exact Delta formula)
     // H_12 = 1/2*(sqrt(n'_a*n'_b) + sqrt(n'_d*n'_c))*(2*Delta_ad,bc - Delta_ab,cd)
     //      - 1/2*(sqrt(n'_a*n'_c) + sqrt(n'_d*n'_b))*(2*Delta_ad,bc - Delta_ac,bd)
-    // Note: Delta subscripts swapped vs B9 (verified from PDF)
+    // Note: Delta subscripts swapped vs H[0][5]
     // ========================================================================
     double H12 = 0.5 * (std::sqrt(na_prime * nb_prime) + std::sqrt(nd_prime * nc_prime))
                * (2.0 * delta.ad_bc - delta.ab_cd)
@@ -364,14 +304,14 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[1 * 9 + 2] = H[2 * 9 + 1] = H12;
 
     // ========================================================================
-    // H[1][5]: OSS1-DOSS coupling (Eq. B14, pure epsilon)
+    // H[1][5]: OSS1-DOSS coupling (pure epsilon)
     // H_15 = (sqrt(n'_a) - sqrt(n'_d)) * eps_ad
     // ========================================================================
     double H15 = (std::sqrt(na_prime) - std::sqrt(nd_prime)) * W_ad;
     H[1 * 9 + 5] = H[5 * 9 + 1] = H15;
 
     // ========================================================================
-    // H[1][6]: OSS1-DSPS coupling (Eq. B15, pure Delta)
+    // H[1][6]: OSS1-DSPS coupling (pure Delta)
     // H_16 = 1/sqrt(3)*(sqrt(n'_a) + sqrt(n'_d))*(Delta_ac,cd - Delta_ab,bd)
     // ========================================================================
     double H16 = (1.0 / std::sqrt(3.0))
@@ -380,7 +320,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[1 * 9 + 6] = H[6 * 9 + 1] = H16;
 
     // ========================================================================
-    // H[1][7]: OSS1-DES1 coupling (Eq. B16, pure epsilon)
+    // H[1][7]: OSS1-DES1 coupling (pure epsilon)
     // H_17 = 1/2*(sqrt(n_a*n'_a) + sqrt(n_d*n'_d))*(sqrt(n_b) + sqrt(n_c))*eps_bc
     // ========================================================================
     double H17 = 0.5 * (std::sqrt(n_a * na_prime) + std::sqrt(n_d * nd_prime))
@@ -388,7 +328,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[1 * 9 + 7] = H[7 * 9 + 1] = H17;
 
     // ========================================================================
-    // H[1][8]: OSS1-DES2 coupling (Eq. B17, pure epsilon)
+    // H[1][8]: OSS1-DES2 coupling (pure epsilon)
     // H_18 = 1/2*(sqrt(n_d*n'_a) - sqrt(n_a*n'_d))*(sqrt(n_b) - sqrt(n_c))*eps_bc
     // ========================================================================
     double H18 = 0.5 * (std::sqrt(n_d * na_prime) - std::sqrt(n_a * nd_prime))
@@ -396,14 +336,14 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[1 * 9 + 8] = H[8 * 9 + 1] = H18;
 
     // ========================================================================
-    // H[2][5]: OSS2-DOSS coupling (Eq. B20, pure epsilon)
+    // H[2][5]: OSS2-DOSS coupling (pure epsilon)
     // H_25 = (sqrt(n'_b) - sqrt(n'_c)) * eps_bc
     // ========================================================================
     double H25 = (std::sqrt(nb_prime) - std::sqrt(nc_prime)) * W_bc;
     H[2 * 9 + 5] = H[5 * 9 + 2] = H25;
 
     // ========================================================================
-    // H[2][6]: OSS2-DSPS coupling (Eq. B21, pure Delta)
+    // H[2][6]: OSS2-DSPS coupling (pure Delta)
     // H_26 = 1/sqrt(3)*(sqrt(n'_b) + sqrt(n'_c))*(Delta_bd,cd - Delta_ab,ac)
     // ========================================================================
     double H26 = (1.0 / std::sqrt(3.0))
@@ -412,7 +352,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[2 * 9 + 6] = H[6 * 9 + 2] = H26;
 
     // ========================================================================
-    // H[2][7]: OSS2-DES1 coupling (Eq. B22, pure epsilon)
+    // H[2][7]: OSS2-DES1 coupling (pure epsilon)
     // H_27 = 1/2*(sqrt(n_c*n'_b) - sqrt(n_b*n'_c))*(sqrt(n_a) - sqrt(n_d))*eps_ad
     // ========================================================================
     double H27 = 0.5 * (std::sqrt(n_c * nb_prime) - std::sqrt(n_b * nc_prime))
@@ -420,7 +360,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[2 * 9 + 7] = H[7 * 9 + 2] = H27;
 
     // ========================================================================
-    // H[2][8]: OSS2-DES2 coupling (Eq. B23, pure epsilon)
+    // H[2][8]: OSS2-DES2 coupling (pure epsilon)
     // H_28 = 1/2*(sqrt(n_b*n'_b) + sqrt(n_c*n'_c))*(sqrt(n_a) + sqrt(n_d))*eps_ad
     // ========================================================================
     double H28 = 0.5 * (std::sqrt(n_b * nb_prime) + std::sqrt(n_c * nc_prime))
@@ -428,7 +368,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[2 * 9 + 8] = H[8 * 9 + 2] = H28;
 
     // ========================================================================
-    // H[3][4]: OSS3-OSS4 coupling (Eq. B24, exact Delta formula)
+    // H[3][4]: OSS3-OSS4 coupling (exact Delta formula)
     // Full formula: 1/2*(sqrt(m'_a*m'_b)+sqrt(m'_c*m'_d))*(2*Delta_ac,bd - Delta_ab,cd)
     //            - 1/2*(sqrt(m'_a*m'_d)+sqrt(m'_b*m'_c))*(2*Delta_ac,bd - Delta_ad,bc)
     // With m'_a = m'_b = m'_c = m'_d = 1: simplifies to Delta_ad,bc - Delta_ab,cd
@@ -437,7 +377,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[3 * 9 + 4] = H[4 * 9 + 3] = H34;
 
     // ========================================================================
-    // H[3][5]: OSS3-DOSS coupling (Eq. B25, Delta only)
+    // H[3][5]: OSS3-DOSS coupling (Delta only)
     // Full: -(sqrt(m'_a) - sqrt(m'_c))*eps_ac + (sqrt(m'_a)+sqrt(m'_c))*(Delta_ad,cd - Delta_ab,bc)
     // With m'_a = m'_c = 1: eps term = 0, simplified to 2*(Delta_ad,cd - Delta_ab,bc)
     // ========================================================================
@@ -445,7 +385,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[3 * 9 + 5] = H[5 * 9 + 3] = H35;
 
     // ========================================================================
-    // H[3][6]: OSS3-DSPS coupling (Eq. B26, Delta only)
+    // H[3][6]: OSS3-DSPS coupling (Delta only)
     // Full: sqrt(3)/2*(sqrt(m'_a)-sqrt(m'_c))*eps_ac + 1/sqrt(3)*(sqrt(m'_a)+sqrt(m'_c))*(Delta_ad,cd - Delta_ab,bc)
     // With m'_a = m'_c = 1: eps term = 0, simplified to 2/sqrt(3)*(Delta_ad,cd - Delta_ab,bc)
     // ========================================================================
@@ -453,7 +393,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[3 * 9 + 6] = H[6 * 9 + 3] = H36;
 
     // ========================================================================
-    // H[3][7]: OSS3-DES1 coupling (Eq. B27, mixed: eps_bd + Delta)
+    // H[3][7]: OSS3-DES1 coupling (mixed: eps_bd + Delta)
     // m'_a = m'_c = 1 (OSS3 pair FONs fixed)
     // ========================================================================
     double H37 = 0.5 * (
@@ -467,8 +407,8 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[3 * 9 + 7] = H[7 * 9 + 3] = H37;
 
     // ========================================================================
-    // H[3][8]: OSS3-DES2 coupling (Eq. B28, mixed: eps_bd + Delta)
-    // m'_a = m'_c = 1; B28 = B27 with DES1->DES2 line swap
+    // H[3][8]: OSS3-DES2 coupling (mixed: eps_bd + Delta)
+    // m'_a = m'_c = 1 (same as H[3][7] with swapped line order)
     // ========================================================================
     double H38 = 0.5 * (
         std::sqrt(n_b * n_d) * W_bd
@@ -481,7 +421,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[3 * 9 + 8] = H[8 * 9 + 3] = H38;
 
     // ========================================================================
-    // H[4][5]: OSS4-DOSS coupling (Eq. B29, Delta only)
+    // H[4][5]: OSS4-DOSS coupling (Delta only)
     // Full: -(sqrt(m'_b) - sqrt(m'_d))*eps_bd + (sqrt(m'_b)+sqrt(m'_d))*(Delta_bc,cd - Delta_ab,ad)
     // With m'_b = m'_d = 1: eps term = 0, simplified to 2*(Delta_bc,cd - Delta_ab,ad)
     // ========================================================================
@@ -489,7 +429,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[4 * 9 + 5] = H[5 * 9 + 4] = H45;
 
     // ========================================================================
-    // H[4][6]: OSS4-DSPS coupling (Eq. B30, Delta only)
+    // H[4][6]: OSS4-DSPS coupling (Delta only)
     // Full: sqrt(3)/2*(sqrt(m'_b)-sqrt(m'_d))*eps_bd + 1/sqrt(3)*(sqrt(m'_b)+sqrt(m'_d))*(Delta_bc,cd - Delta_ab,ad)
     // With m'_b = m'_d = 1: eps term = 0, simplified to 2/sqrt(3)*(Delta_bc,cd - Delta_ab,ad)
     // ========================================================================
@@ -497,7 +437,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[4 * 9 + 6] = H[6 * 9 + 4] = H46;
 
     // ========================================================================
-    // H[4][7]: OSS4-DES1 coupling (Eq. B31, mixed: eps_ac + Delta)
+    // H[4][7]: OSS4-DES1 coupling (mixed: eps_ac + Delta)
     // m'_b = m'_d = 1 (OSS4 pair FONs fixed)
     // ========================================================================
     double H47 = 0.5 * (
@@ -511,8 +451,8 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[4 * 9 + 7] = H[7 * 9 + 4] = H47;
 
     // ========================================================================
-    // H[4][8]: OSS4-DES2 coupling (Eq. B32, mixed: eps_ac + Delta)
-    // m'_b = m'_d = 1; B32 = B31 with DES1->DES2 line swap
+    // H[4][8]: OSS4-DES2 coupling (mixed: eps_ac + Delta)
+    // m'_b = m'_d = 1 (same as H[4][7] with swapped line order)
     // ========================================================================
     double H48 = 0.5 * (
         std::sqrt(n_b * n_d) * W_ac
@@ -525,7 +465,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[4 * 9 + 8] = H[8 * 9 + 4] = H48;
 
     // ========================================================================
-    // H[5][6]: DOSS-DSPS coupling (Eq. B33)
+    // H[5][6]: DOSS-DSPS coupling
     // H_56 = sqrt(3)/4*(E_{abca_bar} + E_{abcd_bar} - E_{abc_bar_d} - E_{a_bar_bcd})
     // KNOWN LIMITATION: requires 2 microstate energies (E_{abc_bar_d}, E_{a_bar_bcd})
     // not in current microstate list. Set to 0 until microstates L=20,21 are added.
@@ -533,7 +473,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     // H[5 * 9 + 6] = H[6 * 9 + 5] = 0.0;  // already zero from initialization
 
     // ========================================================================
-    // H[5][7]: DOSS-DES1 coupling (Eq. B34, pure Delta)
+    // H[5][7]: DOSS-DES1 coupling (pure Delta)
     // H_57 = 1/2*(sqrt(n_a*n_c) - sqrt(n_b*n_d))*(2*Delta_ad,bc - Delta_ac,bd)
     //      + 1/2*(sqrt(n_a*n_b) - sqrt(n_c*n_d))*(2*Delta_ad,bc - Delta_ab,cd)
     // ========================================================================
@@ -544,10 +484,10 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[5 * 9 + 7] = H[7 * 9 + 5] = H57;
 
     // ========================================================================
-    // H[5][8]: DOSS-DES2 coupling (Eq. B35, pure Delta)
+    // H[5][8]: DOSS-DES2 coupling (pure Delta)
     // H_58 = -1/2*(sqrt(n_a*n_c) - sqrt(n_b*n_d))*(2*Delta_ad,bc - Delta_ac,bd)
     //      + 1/2*(sqrt(n_a*n_b) - sqrt(n_c*n_d))*(2*Delta_ad,bc - Delta_ab,cd)
-    // Note: vs B34, first term sign flips (+ -> -)
+    // Same as H[5][7] but first term sign flips
     // ========================================================================
     double H58 = -0.5 * (std::sqrt(n_a * n_c) - std::sqrt(n_b * n_d))
                 * (2.0 * delta.ad_bc - delta.ac_bd)
@@ -556,7 +496,7 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[5 * 9 + 8] = H[8 * 9 + 5] = H58;
 
     // ========================================================================
-    // H[6][7]: DSPS-DES1 coupling (Eq. B36, pure Delta)
+    // H[6][7]: DSPS-DES1 coupling (pure Delta)
     // H_67 = sqrt(3)/2*(sqrt(n_a*n_c) - sqrt(n_b*n_d))*Delta_ac,bd
     //      - sqrt(3)/2*(sqrt(n_a*n_b) - sqrt(n_c*n_d))*Delta_ab,cd
     // ========================================================================
@@ -565,10 +505,10 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[6 * 9 + 7] = H[7 * 9 + 6] = H67;
 
     // ========================================================================
-    // H[6][8]: DSPS-DES2 coupling (Eq. B37, pure Delta)
+    // H[6][8]: DSPS-DES2 coupling (pure Delta)
     // H_68 = -sqrt(3)/2*(sqrt(n_a*n_c) - sqrt(n_b*n_d))*Delta_ac,bd
     //      - sqrt(3)/2*(sqrt(n_a*n_b) - sqrt(n_c*n_d))*Delta_ab,cd
-    // Note: vs B36, first term sign flips (+ -> -)
+    // Same as H[6][7] but first term sign flips
     // ========================================================================
     double H68 = -sqrt3_half * (std::sqrt(n_a * n_c) - std::sqrt(n_b * n_d)) * delta.ac_bd
                 - sqrt3_half * (std::sqrt(n_a * n_b) - std::sqrt(n_c * n_d)) * delta.ab_cd;
