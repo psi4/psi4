@@ -230,12 +230,12 @@ public:
      * @brief Compute energy for a single configuration
      * @param K Configuration index (0=PPS, etc.)
      * @param E_micro Microstate energies
-     * @return E_K = sum_L FACT_L * C_K_L * E_L
+     * @return E_K = sum_L C_K_L * E_L (weights include symmetry factors)
      */
     [[nodiscard]] double compute_energy_for_config(int K, const std::vector<double>& E_micro) const {
         std::vector<double> C_K;
         compute_config_weights(K, C_K);
-        return compute_config_energy(C_K, E_micro, get_symmetry_factors());
+        return compute_config_energy(C_K, E_micro);
     }
 
     // ========================================================================
@@ -322,33 +322,6 @@ public:
         for (int i = 0; i < n_orbitals(); ++i)
             idx += m.beta[i] << i;
         return idx;
-    }
-
-    // ========================================================================
-    // Energy Weighting (Symmetry Factors)
-    // ========================================================================
-
-    /**
-     * @brief Get symmetry factor (FACT) for microstate L
-     * @param L Microstate index
-     * @return Multiplier for energy contribution (1.0 or 2.0)
-     *
-     * Closed-shell microstates (alpha == beta) get FACT=1.0.
-     * Open-shell microstates (alpha != beta) get FACT=2.0, accounting
-     * for spin partners with identical energies.
-     */
-    [[nodiscard]] double get_symmetry_factor(int L) const {
-        const auto& m = microstate(L);
-        return (m.alpha == m.beta) ? 1.0 : 2.0;
-    }
-
-    /// Get symmetry factors for all microstates as a vector (convenience for compute_config_energy)
-    [[nodiscard]] std::vector<double> get_symmetry_factors() const {
-        std::vector<double> factors(n_microstates());
-        for (int L = 0; L < n_microstates(); ++L) {
-            factors[L] = get_symmetry_factor(L);
-        }
-        return factors;
     }
 
     // ========================================================================
@@ -497,7 +470,7 @@ public:
      * Internally accumulates Lagrange multipliers.
      *
      * @param L Microstate index
-     * @param Cl_scaled Scaled weight: FACT_L * C_L
+     * @param Cl_scaled Config weight C_L (FACT absorbed)
      * @param Fa_MO Alpha Fock matrix in MO basis (pointer to 2D array)
      * @param Fb_MO Beta Fock matrix in MO basis
      * @param F_reks Output coupling Fock matrix (upper triangle, accumulated)
@@ -535,12 +508,9 @@ public:
      * @return Effective occupation for Fock coupling
      *
      * Exact effective FON from the SA ensemble density matrix:
-     *   f_i = (1/2) * sum_K w_K * sum_L C_L^(K) * FACT_L * (alpha_occ(L,i) + beta_occ(L,i))
+     *   f_i = (1/2) * sum_K w_K * sum_L C_L^(K) * (alpha_occ(L,i) + beta_occ(L,i))
      *
-     * FACT_L = symmetry factor: 1 for closed-shell, 2 for open-shell microstates.
-     *
-     * For REKS(2,2): gives identical results to the old approximate formula.
-     * For REKS(4,4)+: the old formula was wrong (averaged OSS weights, ~36% error).
+     * Weights C_L already include symmetry factors for open-shell microstates.
      */
     [[nodiscard]] double get_effective_fon(int orbital_idx) const {
         double f_eff = 0.0;
@@ -549,8 +519,7 @@ public:
             compute_config_weights(K, C_L);
             double occ_sum = 0.0;
             for (int L = 0; L < n_sa_microstates(); ++L) {
-                double fact_L = get_symmetry_factor(L);
-                occ_sum += C_L[L] * fact_L * (alpha_occ(L, orbital_idx) + beta_occ(L, orbital_idx));
+                occ_sum += C_L[L] * (alpha_occ(L, orbital_idx) + beta_occ(L, orbital_idx));
             }
             f_eff += sa_config_weight(K) * occ_sum;
         }

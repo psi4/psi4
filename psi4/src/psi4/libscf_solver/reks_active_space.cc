@@ -318,7 +318,7 @@ void REKSActiveSpace::compute_weight_mixed_derivs(int pair_i, int pair_j,
 double REKSActiveSpace::compute_target_energy(const std::vector<double>& E_micro) const {
     std::vector<double> C_L;
     compute_weights(C_L);
-    return compute_config_energy(C_L, E_micro, get_symmetry_factors());
+    return compute_config_energy(C_L, E_micro);
 }
 
 std::vector<double> REKSActiveSpace::compute_target_gradient(const std::vector<double>& E_micro) const {
@@ -341,12 +341,11 @@ std::vector<double> REKSActiveSpace::compute_energy_gradient(
     const std::vector<double>& E_micro,
     const std::vector<double>& /*C_L*/) const {
     int np = n_pairs();
-    auto factors = get_symmetry_factors();
     std::vector<double> grad(np);
     for (int p = 0; p < np; ++p) {
         std::vector<double> dC(n_microstates()), d2C(n_microstates());
         compute_weight_derivs(dC, d2C, p);
-        grad[p] = compute_config_energy(dC, E_micro, factors);
+        grad[p] = compute_config_energy(dC, E_micro);
     }
     return grad;
 }
@@ -355,20 +354,19 @@ std::vector<double> REKSActiveSpace::compute_energy_hessian(
     const std::vector<double>& E_micro,
     const std::vector<double>& /*C_L*/) const {
     int np = n_pairs();
-    auto factors = get_symmetry_factors();
     std::vector<double> H(np * np, 0.0);
     // Diagonal: d2E/dn_p^2
     for (int p = 0; p < np; ++p) {
         std::vector<double> dC(n_microstates()), d2C(n_microstates());
         compute_weight_derivs(dC, d2C, p);
-        H[p * np + p] = compute_config_energy(d2C, E_micro, factors);
+        H[p * np + p] = compute_config_energy(d2C, E_micro);
     }
     // Off-diagonal: d2E/(dn_i dn_j)
     for (int i = 0; i < np; ++i) {
         for (int j = i + 1; j < np; ++j) {
             std::vector<double> d2C_mixed(n_microstates());
             compute_weight_mixed_derivs(i, j, d2C_mixed);
-            double H_ij = compute_config_energy(d2C_mixed, E_micro, factors);
+            double H_ij = compute_config_energy(d2C_mixed, E_micro);
             H[i * np + j] = H_ij;
             H[j * np + i] = H_ij;
         }

@@ -55,20 +55,20 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
     double n_s = pairs_[0].fon_q;
 
     // Diagonal energies computed with pure PPS weights (w_PPS=1, w_OSS=0)
-    // C_L^{PPS} = {n_r/2, n_s/2, -f/2, f/2}
+    // C_L^{PPS} = {n_r/2, n_s/2, -f, f} (FACT absorbed into weights)
     double f = f_interp(n_r * n_s);
-    double C_pps[4] = {n_r / 2.0, n_s / 2.0, -f / 2.0, f / 2.0};
+    double C_pps[4] = {n_r / 2.0, n_s / 2.0, -f, f};
 
-    // E_PPS = sum_L C_L^{PPS} * FACT_L * E_L
+    // E_PPS = sum_L C_L^{PPS} * E_L
     double E_PPS =
-        C_pps[0] * E_micro[0] + C_pps[1] * E_micro[1] + 2.0 * C_pps[2] * E_micro[2] + 2.0 * C_pps[3] * E_micro[3];
+        C_pps[0] * E_micro[0] + C_pps[1] * E_micro[1] + C_pps[2] * E_micro[2] + C_pps[3] * E_micro[3];
 
-    // E_OSS = 2*E_L[2] - E_L[3]
+    // E_OSS = 2*E_L[2] - E_L[3] (from OSS weights {0, 0, 2, -1})
     double E_OSS = 2.0 * E_micro[2] - E_micro[3];
 
-    // E_DES: swap n_r/n_s weights and negate open-shell terms
+    // E_DES: swap n_r/n_s CS weights and negate OS terms
     double E_DES =
-        C_pps[1] * E_micro[0] + C_pps[0] * E_micro[1] - 2.0 * C_pps[2] * E_micro[2] - 2.0 * C_pps[3] * E_micro[3];
+        C_pps[1] * E_micro[0] + C_pps[0] * E_micro[1] - C_pps[2] * E_micro[2] - C_pps[3] * E_micro[3];
 
     // Off-diagonal coupling elements
     // H_12 = Wrs * (sqrt(n_r) - sqrt(n_s)) * sqrt(2)

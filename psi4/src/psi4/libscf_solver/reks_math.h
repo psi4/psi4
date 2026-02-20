@@ -351,25 +351,22 @@ struct Microstate {
 // ============================================================================
 
 /**
- * @brief Compute configuration energy: E = sum_L symmetry_factors[L] * weights[L] * E_micro[L]
+ * @brief Compute configuration energy: E = sum_L weights[L] * E_micro[L]
  *
- * This is the universal energy accumulation pattern used by ALL REKS configuration
- * energy methods (PPS, OSS1-4, DOSS, DSPS, DES1, DES2). By extracting it as a free
- * function, we eliminate 12+ identical loops across REKS22Space and REKS44Space.
+ * Simple dot product of weights and microstate energies. Weights include
+ * the FACT symmetry factor for open-shell microstates (absorbed into weights).
  *
  * @param weights Configuration-specific C_L weights (from compute_weights_XXX)
  * @param E_micro Microstate energies
- * @param symmetry_factors FACT_L values (1.0 for closed-shell, 2.0 for open-shell)
  * @return Configuration energy
  */
 inline double compute_config_energy(
     const std::vector<double>& weights,
-    const std::vector<double>& E_micro,
-    const std::vector<double>& symmetry_factors) {
+    const std::vector<double>& E_micro) {
     double E = 0.0;
-    int n = static_cast<int>(std::min({weights.size(), E_micro.size(), symmetry_factors.size()}));
+    int n = static_cast<int>(std::min(weights.size(), E_micro.size()));
     for (int L = 0; L < n; ++L) {
-        E += symmetry_factors[L] * weights[L] * E_micro[L];
+        E += weights[L] * E_micro[L];
     }
     return E;
 }

@@ -68,8 +68,8 @@ void REKS44Space::init_microstates() {
     // Orbital ordering: a=0, b=1, c=2, d=3
     // GVB pairs: (a,d) with n_a + n_d = 2, (b,c) with n_b + n_c = 2
     //
-    // Open-shell microstates (L>=4) use FACT=2.0 symmetry factor because
-    // spin partners have identical energies in restricted REKS.
+    // Open-shell microstates (L>=4) have spin partners with identical energies
+    // in restricted REKS (FACT=2 absorbed into config weights).
     //
     // Reference: Filatov et al. J. Chem. Phys. 147, 064104 (2017), Table IV
 
@@ -195,7 +195,7 @@ void REKS44Space::compute_weights_PPS(std::vector<double>& C_L) const {
     //
     // Reference: Filatov 2017, Eq. 3a-3c
     //
-    // Weights for 16-microstate scheme (L>=4 use FACT=2.0)
+    // Weights for 16-microstate scheme (FACT absorbed into OS weights)
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -207,19 +207,19 @@ void REKS44Space::compute_weights_PPS(std::vector<double>& C_L) const {
     const double f_ad = f_interp(n_a * n_d);
     const double f_bc = f_interp(n_b * n_c);
 
-    // Closed-shell weights (Eq. 3a), FACT=1.0
+    // Closed-shell weights (Eq. 3a)
     C_L[0] = n_a * n_b / 4.0;
     C_L[1] = n_a * n_c / 4.0;
     C_L[2] = n_b * n_d / 4.0;
     C_L[3] = n_c * n_d / 4.0;
 
-    // (a,d) pair coupling (Eq. 3b), FACT=2.0
-    C_L[4] = -f_ad / 2.0;  // Singlet coupling
-    C_L[5] = +f_ad / 2.0;  // Triplet correction
+    // (a,d) pair coupling (Eq. 3b)
+    C_L[4] = -f_ad;
+    C_L[5] = +f_ad;
 
-    // (b,c) pair coupling (Eq. 3c), FACT=2.0
-    C_L[6] = -f_bc / 2.0;  // Singlet coupling
-    C_L[7] = +f_bc / 2.0;  // Triplet correction
+    // (b,c) pair coupling (Eq. 3c)
+    C_L[6] = -f_bc;
+    C_L[7] = +f_bc;
 
     // PPS does not use microstates L=8-15
 }
@@ -242,16 +242,16 @@ void REKS44Space::compute_weights_OSS1(std::vector<double>& C_L) const {
 
     // Closed-shell microstates L=0-3: zero for OSS1
 
-    // (a,d) coupling with FON-dependent f function (Eq. A1), FACT=2
-    C_L[4] = -f_ad_prime / 2.0;  // Singlet coupling
-    C_L[5] = +f_ad_prime / 2.0;  // Triplet correction
+    // (a,d) coupling with FON-dependent f function (Eq. A1)
+    C_L[4] = -f_ad_prime;
+    C_L[5] = +f_ad_prime;
 
-    // (b,c) coupling: OSS configuration (Eq. A1), FACT=2
-    C_L[6] = na_prime / 4.0 + 0.5;
-    C_L[7] = -0.5;
+    // (b,c) coupling: OSS configuration (Eq. A1)
+    C_L[6] = na_prime / 2.0 + 1.0;
+    C_L[7] = -1.0;
 
-    // OSS1 additional microstate (Eq. A1), FACT=2
-    C_L[8] = nd_prime / 4.0;
+    // OSS1 additional microstate (Eq. A1)
+    C_L[8] = nd_prime / 2.0;
 
     // OSS1 does not use microstates L=9-15
 }
@@ -274,16 +274,16 @@ void REKS44Space::compute_weights_OSS2(std::vector<double>& C_L) const {
 
     // Closed-shell microstates L=0-3: zero for OSS2
 
-    // (a,d) coupling: OSS configuration (Eq. A2), FACT=2
-    C_L[4] = nb_prime / 4.0 + 0.5;
-    C_L[5] = -0.5;
+    // (a,d) coupling: OSS configuration (Eq. A2)
+    C_L[4] = nb_prime / 2.0 + 1.0;
+    C_L[5] = -1.0;
 
-    // (b,c) coupling with FON-dependent f function (Eq. A2), FACT=2
-    C_L[6] = -f_bc_prime / 2.0;  // Singlet coupling
-    C_L[7] = +f_bc_prime / 2.0;  // Triplet correction
+    // (b,c) coupling with FON-dependent f function (Eq. A2)
+    C_L[6] = -f_bc_prime;
+    C_L[7] = +f_bc_prime;
 
-    // OSS2 additional microstate (Eq. A2), FACT=2
-    C_L[9] = nc_prime / 4.0;
+    // OSS2 additional microstate (Eq. A2)
+    C_L[9] = nc_prime / 2.0;
 
     // OSS2 does not use microstates L=8, L=10-15
 }
@@ -303,13 +303,13 @@ void REKS44Space::compute_weights_DOSS(std::vector<double>& C_L) const {
     const double f_ad = f_interp(1.0);
     const double f_bc = f_interp(1.0);
 
-    // (a,d) coupling, FACT=2
-    C_L[4] = -f_ad / 4.0;  // Singlet combination
-    C_L[5] = +f_ad / 4.0;  // Triplet exclusion
+    // (a,d) coupling
+    C_L[4] = -f_ad / 2.0;
+    C_L[5] = +f_ad / 2.0;
 
-    // (b,c) coupling, FACT=2
-    C_L[6] = -f_bc / 4.0;  // Singlet combination
-    C_L[7] = +f_bc / 4.0;  // Triplet exclusion
+    // (b,c) coupling
+    C_L[6] = -f_bc / 2.0;
+    C_L[7] = +f_bc / 2.0;
 
     // Ms=+1 and Ms=+2: zero for pure singlet (L=10,11 not used)
 }
@@ -331,17 +331,17 @@ void REKS44Space::compute_weights_DSPS(std::vector<double>& C_L) const {
     const double f_ad = f_interp(1.0);
     const double f_bc = f_interp(1.0);
 
-    // (a,d) coupling, FACT=2 (triplet-like spin alignment, opposite to DOSS)
-    C_L[4] = +f_ad / 4.0;  // Triplet combination
-    C_L[5] = -f_ad / 4.0;  // Singlet exclusion
+    // (a,d) coupling
+    C_L[4] = +f_ad / 2.0;
+    C_L[5] = -f_ad / 2.0;
 
-    // (b,c) coupling, FACT=2
-    C_L[6] = +f_bc / 4.0;  // Triplet combination
-    C_L[7] = -f_bc / 4.0;  // Singlet exclusion
+    // (b,c) coupling
+    C_L[6] = +f_bc / 2.0;
+    C_L[7] = -f_bc / 2.0;
 
-    // Ms=+1 and Ms=+2: quintet Ms components, FACT=2
-    C_L[10] = 0.1;  // Ms = +1
-    C_L[11] = 0.1;  // Ms = +2
+    // Ms=+1 and Ms=+2: quintet Ms components
+    C_L[10] = 0.2;
+    C_L[11] = 0.2;
 }
 
 void REKS44Space::compute_weights_OSS3(std::vector<double>& C_L) const {
@@ -363,13 +363,13 @@ void REKS44Space::compute_weights_OSS3(std::vector<double>& C_L) const {
     // Closed-shell: only L=2 (bb_dd_) compatible with OSS3
     C_L[2] = md / 4.0;
 
-    // (a,c) coupling: OSS configuration, FACT=2
-    C_L[12] = mb / 4.0 + 0.5;  // Singlet
-    C_L[13] = -0.5;            // Triplet correction
+    // (a,c) coupling: OSS configuration
+    C_L[12] = mb / 2.0 + 1.0;
+    C_L[13] = -1.0;
 
-    // (b,d) coupling: GVB pair, FACT=2
-    C_L[14] = -f_bd / 2.0;  // Singlet coupling
-    C_L[15] = +f_bd / 2.0;  // Triplet correction
+    // (b,d) coupling: GVB pair
+    C_L[14] = -f_bd;
+    C_L[15] = +f_bd;
 }
 
 void REKS44Space::compute_weights_OSS4(std::vector<double>& C_L) const {
@@ -391,13 +391,13 @@ void REKS44Space::compute_weights_OSS4(std::vector<double>& C_L) const {
     // Closed-shell: only L=1 (aa_cc_) compatible with OSS4
     C_L[1] = mc / 4.0;
 
-    // (a,c) coupling: GVB pair, FACT=2
-    C_L[12] = -f_ac / 2.0;  // Singlet coupling
-    C_L[13] = +f_ac / 2.0;  // Triplet correction
+    // (a,c) coupling: GVB pair
+    C_L[12] = -f_ac;
+    C_L[13] = +f_ac;
 
-    // (b,d) coupling: OSS configuration, FACT=2
-    C_L[14] = ma / 4.0 + 0.5;  // Singlet
-    C_L[15] = -0.5;            // Triplet correction
+    // (b,d) coupling: OSS configuration
+    C_L[14] = ma / 2.0 + 1.0;
+    C_L[15] = -1.0;
 }
 
 void REKS44Space::compute_weights_DES1(std::vector<double>& C_L) const {
@@ -424,21 +424,18 @@ void REKS44Space::compute_weights_DES1(std::vector<double>& C_L) const {
     const double f_bc = f_interp(n_b * n_c);
 
     // Closed-shell weights (Eq. A7a) - note swapped indices vs PPS
-    // L=0-3: FACT=1.0
-    C_L[0] = n_a * n_c / 4.0;  // PPS has n_a * n_b
-    C_L[1] = n_a * n_b / 4.0;  // PPS has n_a * n_c
-    C_L[2] = n_c * n_d / 4.0;  // PPS has n_b * n_d
-    C_L[3] = n_b * n_d / 4.0;  // PPS has n_c * n_d
+    C_L[0] = n_a * n_c / 4.0;
+    C_L[1] = n_a * n_b / 4.0;
+    C_L[2] = n_c * n_d / 4.0;
+    C_L[3] = n_b * n_d / 4.0;
 
     // (a,d) pair coupling (Eq. A7b) - same sign as PPS
-    // L=4-5: FACT=2.0, so weight is halved to maintain sum
-    C_L[4] = -f_ad / 2.0;  // Singlet, FACT=2.0 gives effective -f_ad
-    C_L[5] = +f_ad / 2.0;  // Triplet, FACT=2.0 gives effective +f_ad
+    C_L[4] = -f_ad;
+    C_L[5] = +f_ad;
 
-    // (b,c) pair coupling (Eq. A7c) - OPPOSITE sign from PPS!
-    // L=6-7: FACT=2.0
-    C_L[6] = +f_bc / 2.0;  // Singlet, FACT=2.0 gives effective +f_bc
-    C_L[7] = -f_bc / 2.0;  // Triplet, FACT=2.0 gives effective -f_bc
+    // (b,c) pair coupling (Eq. A7c) - OPPOSITE sign from PPS
+    C_L[6] = +f_bc;
+    C_L[7] = -f_bc;
 
     // L=8-15: not used for DES1
 }
@@ -467,21 +464,18 @@ void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
     const double f_bc = f_interp(n_b * n_c);
 
     // Closed-shell weights (Eq. A8a) - different arrangement vs PPS
-    // L=0-3: FACT=1.0
-    C_L[0] = n_b * n_d / 4.0;  // PPS has n_a * n_b
-    C_L[1] = n_c * n_d / 4.0;  // PPS has n_a * n_c
-    C_L[2] = n_a * n_b / 4.0;  // PPS has n_b * n_d
-    C_L[3] = n_a * n_c / 4.0;  // PPS has n_c * n_d
+    C_L[0] = n_b * n_d / 4.0;
+    C_L[1] = n_c * n_d / 4.0;
+    C_L[2] = n_a * n_b / 4.0;
+    C_L[3] = n_a * n_c / 4.0;
 
-    // (a,d) pair coupling (Eq. A8b) - OPPOSITE sign from PPS!
-    // L=4-5: FACT=2.0
-    C_L[4] = +f_ad / 2.0;  // Singlet, FACT=2.0 gives effective +f_ad
-    C_L[5] = -f_ad / 2.0;  // Triplet, FACT=2.0 gives effective -f_ad
+    // (a,d) pair coupling (Eq. A8b) - OPPOSITE sign from PPS
+    C_L[4] = +f_ad;
+    C_L[5] = -f_ad;
 
     // (b,c) pair coupling (Eq. A8c) - same sign as PPS
-    // L=6-7: FACT=2.0
-    C_L[6] = -f_bc / 2.0;  // Singlet, FACT=2.0 gives effective -f_bc
-    C_L[7] = +f_bc / 2.0;  // Triplet, FACT=2.0 gives effective +f_bc
+    C_L[6] = -f_bc;
+    C_L[7] = +f_bc;
 
     // L=8-15: not used for DES2
 }
@@ -489,25 +483,25 @@ void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
 double REKS44Space::compute_gradient_OSS3(const std::vector<double>& E_micro) const {
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS3_oss_fon(dC, d2C);
-    return compute_config_energy(dC, E_micro, get_symmetry_factors());
+    return compute_config_energy(dC, E_micro);
 }
 
 double REKS44Space::compute_gradient_OSS4(const std::vector<double>& E_micro) const {
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS4_oss_fon(dC, d2C);
-    return compute_config_energy(dC, E_micro, get_symmetry_factors());
+    return compute_config_energy(dC, E_micro);
 }
 
 double REKS44Space::compute_hessian_OSS3(const std::vector<double>& E_micro) const {
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS3_oss_fon(dC, d2C);
-    return compute_config_energy(d2C, E_micro, get_symmetry_factors());
+    return compute_config_energy(d2C, E_micro);
 }
 
 double REKS44Space::compute_hessian_OSS4(const std::vector<double>& E_micro) const {
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS4_oss_fon(dC, d2C);
-    return compute_config_energy(d2C, E_micro, get_symmetry_factors());
+    return compute_config_energy(d2C, E_micro);
 }
 
 double REKS44Space::optimize_oss3_fon(const std::vector<double>& E_micro) {
@@ -551,20 +545,20 @@ void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
     const double df_dmb = df_dx * dx_dmb;
     const double d2f_dmb2 = d2f_dx2 * dx_dmb * dx_dmb + df_dx * d2x_dmb2;
 
-    // (a,c) coupling microstates L=12: C_L = mb/4 + 0.5 (singlet), FACT=2.0
-    // dC/dm_b = 1/4
-    dC_dfon[12] = 0.25;
+    // (a,c) coupling microstates L=12: C_L = mb/2 + 1.0 (singlet, FACT absorbed)
+    // dC/dm_b = 1/2
+    dC_dfon[12] = 0.5;
     d2C_dfon2[12] = 0.0;
-    // L=13: -0.5 (triplet, constant)
+    // L=13: -1.0 (triplet, constant, FACT absorbed)
     dC_dfon[13] = 0.0;
     d2C_dfon2[13] = 0.0;
 
-    // (b,d) coupling microstates L=14,15: C_L = +/-f(mb*md)/2, FACT=2.0
-    // dC/dm_b = +/-(df/dm_b)/2
-    dC_dfon[14] = -df_dmb / 2.0;  // Singlet
-    dC_dfon[15] = +df_dmb / 2.0;  // Triplet
-    d2C_dfon2[14] = -d2f_dmb2 / 2.0;
-    d2C_dfon2[15] = +d2f_dmb2 / 2.0;
+    // (b,d) coupling microstates L=14,15: C_L = +/-f(mb*md)
+    // dC/dm_b = +/-df/dm_b
+    dC_dfon[14] = -df_dmb;  // Singlet
+    dC_dfon[15] = +df_dmb;  // Triplet
+    d2C_dfon2[14] = -d2f_dmb2;
+    d2C_dfon2[15] = +d2f_dmb2;
 
     // Closed-shell L=2: C_2 = m_d/4 = (2-m_b)/4
     // dC_2/dm_b = -1/4
@@ -595,18 +589,18 @@ void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
     const double df_dma = df_dx * dx_dma;
     const double d2f_dma2 = d2f_dx2 * dx_dma * dx_dma + df_dx * d2x_dma2;
 
-    // (a,c) coupling microstates L=12,13: C_L = +/-f(ma*mc)/2, FACT=2.0
-    // dC/dm_a = +/-(df/dm_a)/2
-    dC_dfon[12] = -df_dma / 2.0;  // Singlet
-    dC_dfon[13] = +df_dma / 2.0;  // Triplet
-    d2C_dfon2[12] = -d2f_dma2 / 2.0;
-    d2C_dfon2[13] = +d2f_dma2 / 2.0;
+    // (a,c) coupling microstates L=12,13: C_L = +/-f(ma*mc)
+    // dC/dm_a = +/-df/dm_a
+    dC_dfon[12] = -df_dma;  // Singlet
+    dC_dfon[13] = +df_dma;  // Triplet
+    d2C_dfon2[12] = -d2f_dma2;
+    d2C_dfon2[13] = +d2f_dma2;
 
-    // (b,d) coupling microstates L=14: C_L = ma/4 + 0.5 (singlet), FACT=2.0
-    // dC/dm_a = 1/4
-    dC_dfon[14] = 0.25;
+    // (b,d) coupling microstates L=14: C_L = ma/2 + 1.0 (singlet, FACT absorbed)
+    // dC/dm_a = 1/2
+    dC_dfon[14] = 0.5;
     d2C_dfon2[14] = 0.0;
-    // L=15: -0.5 (triplet, constant)
+    // L=15: -1.0 (triplet, constant, FACT absorbed)
     dC_dfon[15] = 0.0;
     d2C_dfon2[15] = 0.0;
 
@@ -667,11 +661,11 @@ void REKS44Space::compute_weight_derivs_PPS(
         dC_dfon[2] = -n_b / 4.0;     d2C_dfon2[2] = 0.0;
         dC_dfon[3] = -n_c / 4.0;     d2C_dfon2[3] = 0.0;
 
-        // (a,d) coupling - NEW indices L=4,5 (was L=4-7)
-        dC_dfon[4] = -df_ad_dna / 2.0;   // Singlet
-        dC_dfon[5] = +df_ad_dna / 2.0;   // Triplet
-        d2C_dfon2[4] = -d2f_ad_dna2 / 2.0;
-        d2C_dfon2[5] = +d2f_ad_dna2 / 2.0;
+        // (a,d) coupling (FACT absorbed)
+        dC_dfon[4] = -df_ad_dna;
+        dC_dfon[5] = +df_ad_dna;
+        d2C_dfon2[4] = -d2f_ad_dna2;
+        d2C_dfon2[5] = +d2f_ad_dna2;
 
         // L=6-15: no dependence on n_a for PPS
 
@@ -689,10 +683,10 @@ void REKS44Space::compute_weight_derivs_PPS(
         dC_dfon[3] = -n_d / 4.0;     d2C_dfon2[3] = 0.0;
 
         // (b,c) coupling - NEW indices L=6,7 (was L=8-11)
-        dC_dfon[6] = -df_bc_dnb / 2.0;   // Singlet
-        dC_dfon[7] = +df_bc_dnb / 2.0;   // Triplet
-        d2C_dfon2[6] = -d2f_bc_dnb2 / 2.0;
-        d2C_dfon2[7] = +d2f_bc_dnb2 / 2.0;
+        dC_dfon[6] = -df_bc_dnb;   // Singlet
+        dC_dfon[7] = +df_bc_dnb;   // Triplet
+        d2C_dfon2[6] = -d2f_bc_dnb2;
+        d2C_dfon2[7] = +d2f_bc_dnb2;
 
         // L=4-5, L=8-15: no dependence on n_b for PPS
     }
@@ -746,25 +740,25 @@ void REKS44Space::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int 
 double REKS44Space::compute_gradient_OSS1(const std::vector<double>& E_micro) const {
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS1_oss_fon(dC, d2C);
-    return compute_config_energy(dC, E_micro, get_symmetry_factors());
+    return compute_config_energy(dC, E_micro);
 }
 
 double REKS44Space::compute_gradient_OSS2(const std::vector<double>& E_micro) const {
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS2_oss_fon(dC, d2C);
-    return compute_config_energy(dC, E_micro, get_symmetry_factors());
+    return compute_config_energy(dC, E_micro);
 }
 
 double REKS44Space::compute_hessian_OSS1(const std::vector<double>& E_micro) const {
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS1_oss_fon(dC, d2C);
-    return compute_config_energy(d2C, E_micro, get_symmetry_factors());
+    return compute_config_energy(d2C, E_micro);
 }
 
 double REKS44Space::compute_hessian_OSS2(const std::vector<double>& E_micro) const {
     std::vector<double> dC(n_microstates()), d2C(n_microstates());
     compute_weight_derivs_OSS2_oss_fon(dC, d2C);
-    return compute_config_energy(d2C, E_micro, get_symmetry_factors());
+    return compute_config_energy(d2C, E_micro);
 }
 
 void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
@@ -798,19 +792,19 @@ void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
     // d2f/d(n'_a)^2 = d2f/dx^2 * (dx/dn'_a)^2 + df/dx * d2x/d(n'_a)^2
     const double d2f_dna2 = d2f_dx2 * dx_dna * dx_dna + df_dx * d2x_dna2;
 
-    // (a,d) coupling microstates (L=4,5), FACT=2.0
-    dC_dfon[4] = -df_dna / 2.0;
-    d2C_dfon2[4] = -d2f_dna2 / 2.0;
-    dC_dfon[5] = +df_dna / 2.0;
-    d2C_dfon2[5] = +d2f_dna2 / 2.0;
+    // (a,d) coupling microstates (L=4,5)
+    dC_dfon[4] = -df_dna;
+    d2C_dfon2[4] = -d2f_dna2;
+    dC_dfon[5] = +df_dna;
+    d2C_dfon2[5] = +d2f_dna2;
 
-    // (b,c) coupling microstates (L=6), FACT=2.0
-    // C_L[6] = n'_a / 4 + 0.5 (singlet)
-    dC_dfon[6] = 0.25;
+    // (b,c) coupling microstates (L=6)
+    // C_L[6] = n'_a / 2 + 1.0 (singlet, FACT absorbed)
+    dC_dfon[6] = 0.5;
 
-    // OSS1 additional microstate (L=8), FACT=2.0
-    // C_L[8] = n'_d / 4 = (2 - n'_a) / 4
-    dC_dfon[8] = -0.25;
+    // OSS1 additional microstate (L=8)
+    // C_L[8] = n'_d / 2 = (2 - n'_a) / 2
+    dC_dfon[8] = -0.5;
 }
 
 void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
@@ -844,19 +838,19 @@ void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
     // d2f/d(n'_b)^2 = d2f/dx^2 * (dx/dn'_b)^2 + df/dx * d2x/d(n'_b)^2
     const double d2f_dnb2 = d2f_dx2 * dx_dnb * dx_dnb + df_dx * d2x_dnb2;
 
-    // (a,d) coupling microstate (L=4), FACT=2.0
-    // C_L[4] = n'_b / 4 + 0.5 (singlet)
-    dC_dfon[4] = 0.25;
+    // (a,d) coupling microstate (L=4)
+    // C_L[4] = n'_b / 2 + 1.0 (singlet, FACT absorbed)
+    dC_dfon[4] = 0.5;
 
-    // (b,c) coupling microstates (L=6,7), FACT=2.0
-    dC_dfon[6] = -df_dnb / 2.0;
-    d2C_dfon2[6] = -d2f_dnb2 / 2.0;
-    dC_dfon[7] = +df_dnb / 2.0;
-    d2C_dfon2[7] = +d2f_dnb2 / 2.0;
+    // (b,c) coupling microstates (L=6,7)
+    dC_dfon[6] = -df_dnb;
+    d2C_dfon2[6] = -d2f_dnb2;
+    dC_dfon[7] = +df_dnb;
+    d2C_dfon2[7] = +d2f_dnb2;
 
-    // OSS2 additional microstate (L=9), FACT=2.0
-    // C_L[9] = n'_c / 4 = (2 - n'_b) / 4
-    dC_dfon[9] = -0.25;
+    // OSS2 additional microstate (L=9)
+    // C_L[9] = n'_c / 2 = (2 - n'_b) / 2
+    dC_dfon[9] = -0.5;
 }
 
 // --- Section 6: FON Solver Hooks ---

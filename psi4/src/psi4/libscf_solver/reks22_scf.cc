@@ -88,23 +88,23 @@ void REKS22Space::compute_config_weights(int K, std::vector<double>& C_L) const 
     double n_s = pairs_[0].fon_q;
 
     if (K == 0) {
-        // PPS weights
+        // PPS weights (FACT absorbed into OS weights)
         double f = f_interp(n_r * n_s);
         C_L[0] = n_r / 2.0;
         C_L[1] = n_s / 2.0;
-        C_L[2] = -f / 2.0;
-        C_L[3] = f / 2.0;
+        C_L[2] = -f;
+        C_L[3] = f;
     } else if (K == 1) {
-        // OSS weights (constant, independent of FONs)
-        C_L[2] = 1.0;
-        C_L[3] = -0.5;
+        // OSS weights (constant, independent of FONs; FACT absorbed)
+        C_L[2] = 2.0;
+        C_L[3] = -1.0;
     } else if (K == 2) {
-        // DES weights (PPS with r<->s swapped, f sign flipped)
+        // DES weights (PPS with r<->s swapped, f sign flipped; FACT absorbed)
         double f = f_interp(n_r * n_s);
         C_L[0] = n_s / 2.0;
         C_L[1] = n_r / 2.0;
-        C_L[2] = f / 2.0;
-        C_L[3] = -f / 2.0;
+        C_L[2] = f;
+        C_L[3] = -f;
     }
 }
 
@@ -116,9 +116,9 @@ void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
     dC.assign(4, 0.0);
     d2C.assign(4, 0.0);
 
-    if (K == 1) return;  // OSS weights are constant w.r.t. n_r
+    if (K != 0) return;  // Only PPS (K=0) has FON-dependent weights
 
-    // PPS weight derivatives w.r.t. n_r
+    // PPS weight derivatives w.r.t. n_r (FACT absorbed into OS derivs)
     double n_r = pairs_[0].fon_p;
     double n_s = pairs_[0].fon_q;
     double x = n_r * n_s;
@@ -132,11 +132,11 @@ void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
 
     dC[0] = 0.5;
     dC[1] = -0.5;
-    dC[2] = -0.5 * df_dnr;
-    dC[3] = 0.5 * df_dnr;
+    dC[2] = -df_dnr;
+    dC[3] = df_dnr;
 
-    d2C[2] = -0.5 * d2f_dnr2;
-    d2C[3] = 0.5 * d2f_dnr2;
+    d2C[2] = -d2f_dnr2;
+    d2C[3] = d2f_dnr2;
 }
 
 // --- Section 5: FON Solver Hooks ---

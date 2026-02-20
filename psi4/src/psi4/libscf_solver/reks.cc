@@ -181,9 +181,7 @@ SharedMatrix REKS::build_generalized_fock() const {
 
     // Loop over SA microstates only (SI microstates have C_L=0, no contribution)
     for (int L = 0; L < n_sa_micro; ++L) {
-        // Get weight including symmetry factor for degenerate microstates
-        double fact = active_space_->get_symmetry_factor(L);
-        double C_L = fact * C_micro_[L];
+        double C_L = C_micro_[L];
 
         if (std::abs(C_L) < 1e-14) continue;
 
@@ -1149,7 +1147,7 @@ void REKS::compute_sa_energies() {
 // ---------------------------------------------------------------------------
 
 void REKS::rex_solver() {
-    // Optimize FON variables to minimize E_SA = sum_L FACT_L * C_L(FON) * E_L
+    // Optimize FON variables to minimize E_SA = sum_L C_L(FON) * E_L
     //
     // For REKS(2,2): 1 variable (n_r), constraint n_s = 2 - n_r
     // For REKS(4,4): 2 variables (n_a, n_b), constraints n_d = 2 - n_a, n_c = 2 - n_b
@@ -1344,9 +1342,7 @@ void REKS::form_F() {
         double** Fa_MO = F_MO_alpha_sa_[L]->pointer(0);
         double** Fb_MO = F_MO_beta_sa_[L]->pointer(0);
 
-        // Scale C_L by symmetry factor for degenerate microstates
-        double fact = active_space_->get_symmetry_factor(L);
-        double Cl_scaled = fact * C_micro_[L];
+        double Cl_scaled = C_micro_[L];
 
         active_space_->fock_sa_to_macro(
             L, Cl_scaled, Fa_MO, Fb_MO,
@@ -1579,13 +1575,12 @@ double REKS::compute_E() {
     double kinetic_E = 2.0 * Da_->vector_dot(T_);
     energies_["Kinetic"] = kinetic_E;
 
-    // Compute state-averaged REKS energy: E_SA = sum_L FACT * C_L * E_L
+    // Compute state-averaged REKS energy: E_SA = sum_L C_L * E_L
     // Only SA microstates contribute (C_L=0 for SI-only microstates).
     double E_SA = 0.0;
     int n_sa_micro = n_sa_microstates();
     for (int L = 0; L < n_sa_micro; ++L) {
-        double fact = active_space_->get_symmetry_factor(L);
-        E_SA += fact * C_micro_[L] * E_micro_[L];
+        E_SA += C_micro_[L] * E_micro_[L];
     }
 
     energies_["Total Energy"] = E_SA;
@@ -1722,8 +1717,7 @@ void REKS::print_sa_diagnostics() {
     if (active_space_ && !E_micro_.empty()) {
         double E_SA = 0.0;
         for (int L = 0; L < n_sa; ++L) {
-            double fact = active_space_->get_symmetry_factor(L);
-            E_SA += fact * C_micro_[L] * E_micro_[L];
+            E_SA += C_micro_[L] * E_micro_[L];
         }
 
         outfile->Printf("  --- Adaptive Damping Diagnostics ---\n");
