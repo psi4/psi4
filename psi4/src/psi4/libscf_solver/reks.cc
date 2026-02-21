@@ -286,7 +286,6 @@ void REKS::reks_common_init() {
     }
 
     // Get FON optimizer options
-    reks_coupling_threshold_ = options_.get_double("REKS_COUPLING_THRESHOLD");
     double fon_max_delta = options_.get_double("REKS_FON_MAX_DELTA");
     if (options_["REKS_INITIAL_FON"].has_changed()) {
         int n_fon = options_["REKS_INITIAL_FON"].size();
@@ -316,17 +315,12 @@ void REKS::reks_common_init() {
     Ncore_ = nalpha_ - n_pairs;
 
     // Create active space based on number of pairs
-    double w_PPS = 0.5;  // Default SA weight for PPS
-    double w_OSS = 0.5;  // Default SA weight for OSS
-
     if (n_pairs == 1) {
-        // REKS(2,2): 2 electrons in 2 orbitals
-        active_space_ = reks::REKSActiveSpace::create_2_2(w_PPS, w_OSS);
+        // REKS(2,2): 2 electrons in 2 orbitals, w_PPS = 1/2
+        active_space_ = reks::REKSActiveSpace::create_2_2();
     } else if (n_pairs == 2) {
-        // REKS(4,4): 4 electrons in 4 orbitals
-        // For REKS(4,4) with 3-state averaging: w_PPS = 1/3
-        w_PPS = 1.0 / 3.0;
-        active_space_ = reks::REKSActiveSpace::create_4_4(w_PPS);
+        // REKS(4,4): 4 electrons in 4 orbitals, w_PPS = 1/3
+        active_space_ = reks::REKSActiveSpace::create_4_4();
     } else {
         throw PSIEXCEPTION("REKS: Unsupported REKS_PAIRS value: " + std::to_string(n_pairs)
                           + ". Supported values: 1 (REKS(2,2)), 2 (REKS(4,4))");
@@ -347,13 +341,17 @@ void REKS::reks_common_init() {
     {
         reks::FONSolverConfig fon_config;
         fon_config.solver_level = fon_solver_level_;
-        fon_config.coupling_threshold = reks_coupling_threshold_;
         fon_config.initial_fons = reks_initial_fons_;
         fon_config.branch_criterion = reks_branch_criterion_;
         fon_config.energy_tolerance = reks_energy_tolerance_;
         fon_config.report_all_solutions = reks_report_all_solutions_;
         fon_config.enforce_symmetry = reks_enforce_symmetry_;
         fon_config.freeze_iters = 0;  // no FON freeze
+        if (options_["REKS_FON_INIT_DELAY"].has_changed()) {
+            fon_config.init_delay = options_.get_int("REKS_FON_INIT_DELAY");
+        } else {
+            fon_config.init_delay = (n_pairs >= 2) ? 2 : 0;
+        }
         fon_config.max_delta = fon_max_delta;
         active_space_->configure_fon_solver(fon_config);
     }

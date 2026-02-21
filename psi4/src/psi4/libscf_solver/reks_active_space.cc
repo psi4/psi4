@@ -54,8 +54,8 @@ namespace reks {
 // Factory Methods
 // ============================================================================
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2(double w_pps, double w_oss) {
-    return std::make_unique<REKS22Space>(w_pps, w_oss);
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2(double w_pps) {
+    return std::make_unique<REKS22Space>(w_pps);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4(double w_pps) {
@@ -398,6 +398,7 @@ void REKSActiveSpace::init_fon_solver_state() {
 void REKSActiveSpace::configure_fon_solver(const FONSolverConfig& config) {
     solver_level_ = config.solver_level;
     freeze_iters_ = config.freeze_iters;
+    init_delay_ = config.init_delay;
     max_delta_ = config.max_delta;
     branch_criterion_ = config.branch_criterion;
     energy_tolerance_ = config.energy_tolerance;
@@ -551,9 +552,21 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     return fon;
 }
 
-void REKSActiveSpace::apply_pre_optimization_constraints(
-    const std::vector<double>& /*E_micro*/, std::vector<double>& /*fon*/) {
-    // No-op by default
+std::vector<bool> REKSActiveSpace::detect_fon_symmetry(
+    const std::vector<double>& E_micro) const {
+    const double threshold = 1.0e-3;
+    std::vector<bool> result;
+    for (const auto& pair : pairs_) {
+        double sum_p = 0.0, sum_q = 0.0;
+        for (int L = 0; L < n_sa_microstates(); ++L) {
+            const auto& ms = microstate(L);
+            if (ms.alpha != ms.beta) continue;  // skip open-shell
+            if (ms.alpha[pair.p] == 1 && ms.alpha[pair.q] == 0) sum_p += E_micro[L];
+            if (ms.alpha[pair.q] == 1 && ms.alpha[pair.p] == 0) sum_q += E_micro[L];
+        }
+        result.push_back(std::abs(sum_p - sum_q) < threshold);
+    }
+    return result;
 }
 
 void REKSActiveSpace::optimize_config_fons(
@@ -671,12 +684,6 @@ void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
         }
         return;
     }
-
-    // =========================================================================
-    // Pre-optimization constraints (e.g., coupling threshold)
-    // =========================================================================
-    apply_pre_optimization_constraints(E_micro, fon);
-    set_fon_vector(fon);
 
     // =========================================================================
     // TR Optimization

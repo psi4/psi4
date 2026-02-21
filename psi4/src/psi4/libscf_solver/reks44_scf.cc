@@ -45,7 +45,8 @@ namespace reks {
 
 // --- Section 1: Constructor ---
 
-REKS44Space::REKS44Space(double w_pps) : w_pps_(w_pps) {
+REKS44Space::REKS44Space(double w_pps) {
+    w_pps_ = w_pps;
     // Initialize two GVB pairs
     // Pair 0: (a, d) -> orbitals 0 and 3
     // Pair 1: (b, c) -> orbitals 1 and 2
@@ -53,11 +54,8 @@ REKS44Space::REKS44Space(double w_pps) : w_pps_(w_pps) {
 
     init_microstates();
 
-    // Initialize FON solver state (base class) + REKS44-specific defaults
+    // Initialize FON solver state (base class)
     init_fon_solver_state();
-    init_delay_ = 2;                       // Wait for localization
-    branch_criterion_ = "AUTO";            // REKS44 default
-    energy_tolerance_ = 0.01;              // REKS44 default
 }
 
 // --- Section 2: Microstates ---
@@ -395,120 +393,6 @@ void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
     C_L[7] = -f_ad;
 }
 
-double REKS44Space::compute_gradient_OSS3(const std::vector<double>& E_micro) const {
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-    compute_weight_derivs_OSS3_oss_fon(dC, d2C);
-    return compute_config_energy(dC, E_micro);
-}
-
-double REKS44Space::compute_gradient_OSS4(const std::vector<double>& E_micro) const {
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-    compute_weight_derivs_OSS4_oss_fon(dC, d2C);
-    return compute_config_energy(dC, E_micro);
-}
-
-double REKS44Space::compute_hessian_OSS3(const std::vector<double>& E_micro) const {
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-    compute_weight_derivs_OSS3_oss_fon(dC, d2C);
-    return compute_config_energy(d2C, E_micro);
-}
-
-double REKS44Space::compute_hessian_OSS4(const std::vector<double>& E_micro) const {
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-    compute_weight_derivs_OSS4_oss_fon(dC, d2C);
-    return compute_config_energy(d2C, E_micro);
-}
-
-double REKS44Space::optimize_oss3_fon(const std::vector<double>& E_micro) {
-    return optimize_1d_config_fon(
-        oss3_fon_b_,
-        [this](double f) { set_oss3_fon_b(f); },
-        [this, &E_micro]() { return compute_gradient_OSS3(E_micro); },
-        [this, &E_micro]() { return compute_hessian_OSS3(E_micro); },
-        Config1DNR::post_scf_preset());
-}
-
-double REKS44Space::optimize_oss4_fon(const std::vector<double>& E_micro) {
-    return optimize_1d_config_fon(
-        oss4_fon_a_,
-        [this](double f) { set_oss4_fon_a(f); },
-        [this, &E_micro]() { return compute_gradient_OSS4(E_micro); },
-        [this, &E_micro]() { return compute_hessian_OSS4(E_micro); },
-        Config1DNR::post_scf_preset());
-}
-
-void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
-    std::vector<double>& dC_dfon,
-    std::vector<double>& d2C_dfon2) const {
-    // OSS3 weight derivatives w.r.t. m_b
-    // (a,c) OSS pair (fixed), (b,d) GVB pair (optimized)
-
-    dC_dfon.assign(n_microstates(), 0.0);
-    d2C_dfon2.assign(n_microstates(), 0.0);
-
-    // OSS3 FONs
-    const double mb = oss3_fon_b_;
-    const double md = oss3_fon_d_;
-
-    // x = m_b * m_d, dx/dm_b = m_d - m_b (since m_d = 2 - m_b)
-    const double x = mb * md;
-    const double dx_dmb = md - mb;          // = (2 - m_b) - m_b = 2 - 2*m_b
-    const double d2x_dmb2 = -2.0;
-
-    const double df_dx = df_interp(x);
-    const double d2f_dx2 = d2f_interp(x);
-    const double df_dmb = df_dx * dx_dmb;
-    const double d2f_dmb2 = d2f_dx2 * dx_dmb * dx_dmb + df_dx * d2x_dmb2;
-
-    // (a,c) coupling: L32 singlet (C = mb/2 + 1), L12 triplet (constant)
-    dC_dfon[32] = 0.5;
-
-    // (b,d) coupling
-    dC_dfon[20] = -df_dmb;
-    dC_dfon[21] = +df_dmb;
-    d2C_dfon2[20] = -d2f_dmb2;
-    d2C_dfon2[21] = +d2f_dmb2;
-
-    // Closed-shell L=2: C_2 = m_d/4 = (2-m_b)/4
-    dC_dfon[2] = -0.25;
-}
-
-void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
-    std::vector<double>& dC_dfon,
-    std::vector<double>& d2C_dfon2) const {
-    // OSS4 weight derivatives w.r.t. m_a
-    // (b,d) OSS pair (fixed), (a,c) GVB pair (optimized)
-
-    dC_dfon.assign(n_microstates(), 0.0);
-    d2C_dfon2.assign(n_microstates(), 0.0);
-
-    // OSS4 FONs
-    const double ma = oss4_fon_a_;
-    const double mc = oss4_fon_c_;
-
-    // x = m_a * m_c, dx/dm_a = m_c - m_a (since m_c = 2 - m_a)
-    const double x = ma * mc;
-    const double dx_dma = mc - ma;          // = (2 - m_a) - m_a = 2 - 2*m_a
-    const double d2x_dma2 = -2.0;
-
-    const double df_dx = df_interp(x);
-    const double d2f_dx2 = d2f_interp(x);
-    const double df_dma = df_dx * dx_dma;
-    const double d2f_dma2 = d2f_dx2 * dx_dma * dx_dma + df_dx * d2x_dma2;
-
-    // (a,c) coupling
-    dC_dfon[32] = -df_dma;
-    dC_dfon[12] = +df_dma;
-    d2C_dfon2[32] = -d2f_dma2;
-    d2C_dfon2[12] = +d2f_dma2;
-
-    // (b,d) coupling: L20 singlet (C = ma/2 + 1), L21 triplet (constant)
-    dC_dfon[20] = 0.5;
-
-    // Closed-shell L1: C = m_c/4 = (2-m_a)/4
-    dC_dfon[1] = -0.25;
-}
-
 // --- Section 4: Weight Derivatives (w.r.t. PPS FONs) ---
 
 void REKS44Space::compute_config_weight_derivs(int K, int pair_idx,
@@ -793,40 +677,6 @@ void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
 
 // --- Section 6: FON Solver Hooks ---
 
-void REKS44Space::configure_fon_solver(const FONSolverConfig& config) {
-    REKSActiveSpace::configure_fon_solver(config);
-    coupling_threshold_ = config.coupling_threshold;
-}
-
-std::vector<bool> REKS44Space::detect_fon_symmetry(
-    const std::vector<double>& E_micro) const {
-    const double symmetry_threshold = 1.0e-3;
-    double E_ad_asymmetry = std::abs((E_micro[0] + E_micro[1]) - (E_micro[2] + E_micro[3]));
-    double E_bc_asymmetry = std::abs((E_micro[0] + E_micro[2]) - (E_micro[1] + E_micro[3]));
-    return {E_ad_asymmetry < symmetry_threshold, E_bc_asymmetry < symmetry_threshold};
-}
-
-void REKS44Space::apply_pre_optimization_constraints(
-    const std::vector<double>& E_micro, std::vector<double>& fon) {
-    if (coupling_threshold_ > 0.0 && static_cast<int>(E_micro.size()) >= 8) {
-        double E_closed = (E_micro[0] + E_micro[1] + E_micro[2] + E_micro[3]) / 4.0;
-        double E_coup_ad = (E_micro[4] + E_micro[5]) / 2.0;
-        double E_coup_bc = (E_micro[6] + E_micro[7]) / 2.0;
-
-        double dad = std::abs(E_coup_ad - E_closed);
-        double dbc = std::abs(E_coup_bc - E_closed);
-
-        if (dad < coupling_threshold_) {
-            fon[0] = 2.0;
-            set_pair_fon(0, 2.0);
-        }
-        if (dbc < coupling_threshold_) {
-            fon[1] = 2.0;
-            set_pair_fon(1, 2.0);
-        }
-    }
-}
-
 void REKS44Space::optimize_config_fons(
     const std::vector<double>& E_micro, const FONSolverContext& ctx) {
     // OSS1 FON Optimization
@@ -860,39 +710,6 @@ void REKS44Space::optimize_config_fons(
                         get_oss1_fon_a(), 2.0 - get_oss1_fon_a());
         outfile->Printf("  OSS2 FON: n'_b=%12.8f (n'_c=%12.8f)\n",
                         get_oss2_fon_b(), 2.0 - get_oss2_fon_b());
-    }
-}
-
-void REKS44Space::optimize_inter_pair_fons(const std::vector<double>& E_micro,
-                                            int debug_level) {
-    if (inter_pair_fons_optimized_) return;
-
-    // Save initial FONs for reporting
-    double mb_init = get_oss3_fon_b();
-    double ma_init = get_oss4_fon_a();
-
-    // Optimize OSS3 FON (m_b)
-    double mb_opt = optimize_oss3_fon(E_micro);
-
-    // Optimize OSS4 FON (m_a)
-    double ma_opt = optimize_oss4_fon(E_micro);
-
-    if (debug_level >= 1) {
-        outfile->Printf("\n  OSS3/OSS4 FON Optimization (POST-SCF):\n");
-        outfile->Printf("    OSS3: m_b = %.6f -> %.6f (m_d = %.6f)\n",
-                        mb_init, mb_opt, 2.0 - mb_opt);
-        outfile->Printf("    OSS4: m_a = %.6f -> %.6f (m_c = %.6f)\n",
-                        ma_init, ma_opt, 2.0 - ma_opt);
-
-        outfile->Printf("    E_OSS3 = %.10f Ha\n", compute_energy_for_config(3, E_micro));
-        outfile->Printf("    E_OSS4 = %.10f Ha\n", compute_energy_for_config(4, E_micro));
-    }
-
-    inter_pair_fons_optimized_ = true;
-
-    if (debug_level >= 1) {
-        outfile->Printf("    W_ac = %.10f\n", lagrangians_[2]);
-        outfile->Printf("    W_bd = %.10f\n", lagrangians_[3]);
     }
 }
 

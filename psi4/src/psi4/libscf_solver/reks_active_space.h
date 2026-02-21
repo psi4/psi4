@@ -48,7 +48,6 @@
 #include "reks_fon_solver.h"
 #include <memory>
 #include <vector>
-#include <array>
 #include <set>
 #include <tuple>
 #include <utility>
@@ -148,18 +147,6 @@ public:
     // ========================================================================
 
     /**
-     * @brief Compute C_L weights for all microstates
-     *
-     * The weights depend on current FONs and state-averaging parameters.
-     * For REKS(2,2) with SA weights (w_PPS, w_OSS):
-     *   C_0 = w_PPS * n_r/2
-     *   C_1 = w_PPS * n_s/2
-     *   C_2 = w_OSS - 0.5*w_PPS*f(n_r*n_s)
-     *   C_3 = 0.5*w_PPS*f(n_r*n_s) - 0.5*w_OSS
-     *
-     * @param[out] C_L Vector of weights (resized if needed)
-     */
-    /**
      * @brief Number of SA configurations
      * @return 2 for REKS(2,2) (PPS, OSS), 3 for REKS(4,4) (PPS, OSS1, OSS2)
      */
@@ -168,8 +155,13 @@ public:
     /**
      * @brief SA weight for configuration K
      * @param K Configuration index (0=PPS, 1=OSS/OSS1, 2=OSS2)
+     *
+     * Default: w_pps for K=0, (1-w_pps)/(n_sa_configs-1) for K>0.
+     * Equal weights when w_pps = 1/n_sa_configs.
      */
-    [[nodiscard]] virtual double sa_config_weight(int K) const = 0;
+    [[nodiscard]] virtual double sa_config_weight(int K) const {
+        return (K == 0) ? w_pps_ : (1.0 - w_pps_) / (n_sa_configs() - 1);
+    }
 
     /**
      * @brief Compute C_L weights for a single SA configuration
@@ -424,7 +416,6 @@ public:
      * Derived classes customize behavior through virtual hooks:
      * - initialize_fon_from_ci(): CI Hamiltonian initialization
      * - detect_fon_symmetry(): per-pair symmetry detection
-     * - apply_pre_optimization_constraints(): coupling threshold etc.
      * - optimize_config_fons(): per-config OSS1/OSS2 optimization
      *
      * @param E_micro Vector of SA microstate energies
@@ -437,7 +428,6 @@ public:
      * @brief Configure FON solver options (called once from reks_common_init)
      *
      * Stores common parameters (solver_level, freeze_iters, max_delta, etc.).
-     * Derived classes override to store additional params (e.g., coupling_threshold).
      *
      * @param config Configuration read from Psi4 Options
      */
@@ -644,12 +634,15 @@ public:
     // ========================================================================
 
     /// Create REKS(2,2) active space
-    static std::unique_ptr<REKSActiveSpace> create_2_2(double w_pps = 0.5, double w_oss = 0.5);
+    static std::unique_ptr<REKSActiveSpace> create_2_2(double w_pps = 0.5);
 
     /// Create REKS(4,4) active space
     static std::unique_ptr<REKSActiveSpace> create_4_4(double w_pps = 1.0/3.0);
 
 protected:
+    /// SA weight for PPS configuration (K=0). Default = 1/n_sa_configs (equal weights).
+    double w_pps_ = 0.5;
+
     /// GVB pairs for active orbitals (initialized by derived class constructors)
     std::vector<GVBPair> pairs_;
 
@@ -688,17 +681,10 @@ protected:
     /**
      * @brief Detect per-pair FON symmetry from microstate energies.
      * Returns vector of bools, one per GVB pair (true = symmetric, drive to 1.0).
-     * REKS(2,2): |E[0]-E[1]| check. REKS(4,4): per-pair E_ad/E_bc asymmetry.
+     * Compares sums of closed-shell SA microstate energies for each GVB pair.
      */
     virtual std::vector<bool> detect_fon_symmetry(
-        const std::vector<double>& E_micro) const = 0;
-
-    /**
-     * @brief Apply pre-optimization constraints (e.g., coupling threshold).
-     * Default: no-op. REKS(4,4) overrides to fix FON at boundary.
-     */
-    virtual void apply_pre_optimization_constraints(
-        const std::vector<double>& E_micro, std::vector<double>& fon);
+        const std::vector<double>& E_micro) const;
 
     /**
      * @brief Optimize per-config FON variables (OSS1/OSS2 etc.).
@@ -714,7 +700,7 @@ protected:
     // --- Configuration (set via configure_fon_solver) ---
     int solver_level_ = 1;                  ///< 1=Multi-start TR, 2=Single-start TR
     int freeze_iters_ = 0;                  ///< Phase 1 frozen iterations
-    int init_delay_ = 0;                    ///< Delay init by N iters (0=REKS22, 2=REKS44)
+    int init_delay_ = 0;                    ///< Delay FON init by N iters (from REKS_FON_INIT_DELAY)
     double max_delta_ = 2.0;               ///< Max FON change per SCF iteration
     std::string branch_criterion_ = "ENERGY";   ///< Multi-start selection
     double energy_tolerance_ = 0.0;         ///< Energy tolerance for AUTO branch
@@ -747,23 +733,22 @@ private:
  * @class REKS22Space
  * @brief REKS(2,2) active space: 2 electrons in 2 orbitals
  *
- * Single GVB pair (r, s) with FON constraint: n_r + n_s = 2.
- * 4 unique microstates (using spin symmetry).
+ * Single GVB pair (a, b) with FON constraint: n_a + n_b = 2.
+ * 4 unique microstates.
  *
  * Microstate structure:
- *   L=0: r doubly occupied      alpha={1,0}, beta={1,0}
- *   L=1: s doubly occupied      alpha={0,1}, beta={0,1}
- *   L=2: r-alpha, s-beta        alpha={1,0}, beta={0,1}
- *   L=3: triplet-like           alpha={1,1}, beta={0,0}
+ *   L=0: a doubly occupied      alpha={1,0}, beta={1,0}  |a,a_|
+ *   L=1: b doubly occupied      alpha={0,1}, beta={0,1}  |b,b_|
+ *   L=2: a-alpha, b-beta        alpha={1,0}, beta={0,1}  |a,b_|
+ *   L=3: triplet-like           alpha={1,1}, beta={0,0}  |a,b|
  */
 class REKS22Space final : public REKSActiveSpace {
 public:
     /**
      * @brief Construct REKS(2,2) active space
-     * @param w_pps Weight for PPS state (default: 0.5)
-     * @param w_oss Weight for OSS state (default: 0.5)
+     * @param w_pps Weight for PPS state (default: 1/n_sa_configs = 0.5)
      */
-    explicit REKS22Space(double w_pps = 0.5, double w_oss = 0.5);
+    explicit REKS22Space(double w_pps = 0.5);
 
     // ========================================================================
     // REKSActiveSpace Interface Implementation
@@ -778,9 +763,6 @@ public:
     const Microstate& microstate(int L) const override { return microstates_[L]; }
 
     [[nodiscard]] int n_sa_configs() const override { return 2; }  // PPS, OSS
-    [[nodiscard]] double sa_config_weight(int K) const override {
-        return (K == 0) ? w_pps_ : w_oss_;
-    }
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
@@ -801,14 +783,14 @@ public:
     }
 
     [[nodiscard]] std::vector<int> get_base_density_patterns() const override {
-        // 4 patterns: 0b00=0 (none), 0b01=1 (s only), 0b10=2 (r only), 0b11=3 (r and s)
+        // 4 patterns: 0b00=0 (none), 0b01=1 (b only), 0b10=2 (a only), 0b11=3 (a and b)
         return {0, 1, 2, 3};
     }
 
     [[nodiscard]] int n_base_densities() const override { return 4; }  // 2^2
 
     [[nodiscard]] const std::vector<LagrangianPair>& get_lagrangian_pairs() const override {
-        static const std::vector<LagrangianPair> pairs = {{0, 1}};  // W_rs: orbital r -> orbital s
+        static const std::vector<LagrangianPair> pairs = {{0, 1}};  // W_ab: orbital a -> orbital b
         return pairs;
     }
 
@@ -827,9 +809,6 @@ public:
     // ========================================================================
     // Unified Target Function Interface (uses base class E_SA default)
 
-    [[nodiscard]] std::vector<bool> detect_fon_symmetry(
-        const std::vector<double>& E_micro) const override;
-
     [[nodiscard]] SIResult compute_SI_energies(
         const std::vector<double>& E_micro,
         const std::vector<double>& lagrangians) const override;
@@ -839,29 +818,22 @@ public:
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
 
-    // ========================================================================
-    // REKS(2,2) Specific Accessors
-    // ========================================================================
-
-    /// Get FON for orbital r (same as pairs_[0].fon_p)
-    double n_r() const { return pairs_[0].fon_p; }
-
-    /// Get FON for orbital s (same as pairs_[0].fon_q)
-    double n_s() const { return pairs_[0].fon_q; }
-
-    /// Set FON for orbital r (n_s is automatically 2 - n_r)
-    void set_n_r(double n) { pairs_[0].set_fon(n); }
-
-    /// Get f_interp(n_r * n_s)
-    double f_value() const { return f_interp(pairs_[0].fon_p * pairs_[0].fon_q); }
-
 private:
-    double w_pps_;                       ///< SA weight for PPS
-    double w_oss_;                       ///< SA weight for OSS
-    std::array<Microstate, 4> microstates_;  ///< 4 unique microstates
+    std::vector<Microstate> microstates_;  ///< 4 unique microstates
 
     /// Initialize microstate occupation patterns
     void init_microstates();
+
+    // SA-REKS(2,2) Configuration Weight Computation
+    void compute_weights_PPS(std::vector<double>& C_L) const;
+    void compute_weights_OSS(std::vector<double>& C_L) const;
+    void compute_weights_DES(std::vector<double>& C_L) const;
+
+    // Weight derivatives
+    void compute_weight_derivs_PPS(
+        std::vector<double>& dC_dfon,
+        std::vector<double>& d2C_dfon2,
+        int pair_idx) const;
 };
 
 // ============================================================================
@@ -891,9 +863,6 @@ public:
 
     [[nodiscard]] int n_sa_configs() const override { return 3; }  // PPS, OSS1, OSS2
     [[nodiscard]] int n_configs() const override { return 9; }    // PPS, OSS1-4, DOSS, DSPS, DES1, DES2
-    [[nodiscard]] double sa_config_weight(int K) const override {
-        return (K == 0) ? w_pps_ : (1.0 - w_pps_) / 2.0;
-    }
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
@@ -961,13 +930,7 @@ public:
 
     // Unified Target Function Interface (uses base class E_SA default)
 
-    void configure_fon_solver(const FONSolverConfig& config) override;
-
     // Virtual hook overrides for unified solve_fon
-    [[nodiscard]] std::vector<bool> detect_fon_symmetry(
-        const std::vector<double>& E_micro) const override;
-    void apply_pre_optimization_constraints(
-        const std::vector<double>& E_micro, std::vector<double>& fon) override;
     void optimize_config_fons(
         const std::vector<double>& E_micro, const FONSolverContext& ctx) override;
 
@@ -1029,7 +992,6 @@ public:
 
     // ========================================================================
 private:
-    double w_pps_;
     std::vector<Microstate> microstates_;
 
     // OSS1 FONs: n'_a and n'_d for (a,d) pair; (b,c) fixed at (1,1)
@@ -1049,12 +1011,6 @@ private:
     double oss4_fon_c_{0.0};  ///< m_c for OSS4 (= 2 - m_a)
 
     void init_microstates();
-
-    // ========================================================================
-    // REKS44-specific FON Solver Configuration
-    // ========================================================================
-
-    double coupling_threshold_ = 0.0;   ///< Fix FON at boundary if coupling below this
 
     // ========================================================================
     // Post-SCF State

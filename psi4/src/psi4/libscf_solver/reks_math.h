@@ -563,18 +563,18 @@ inline bool check_fon_convergence(const std::vector<double>& fon,
 /**
  * @brief Configuration for FON solver (read from Options at construction)
  *
- * Passed from REKS::reks_common_init() to REKS44Space::configure_fon_solver().
+ * Passed from REKS::reks_common_init() to REKSActiveSpace::configure_fon_solver().
  * All fields correspond to Psi4 Options.
  */
 struct FONSolverConfig {
     int solver_level = 1;              ///< 1=Multi-start TR (robust), 2=Single-start TR (fast)
-    double coupling_threshold = 0.0;   ///< Fix FON at boundary if coupling below this
     std::vector<double> initial_fons;   ///< Initial FON per pair (empty = auto)
     std::string branch_criterion = "AUTO";  ///< Branch selection: ENERGY/DIABATIC/AUTO
     double energy_tolerance = 0.01;    ///< Energy tolerance for AUTO branch (Ha)
     bool report_all_solutions = false; ///< Print all multi-start solutions
     bool enforce_symmetry = false;     ///< Force n_a = n_b
     int freeze_iters = 0;             ///< Freeze FON for first N iterations
+    int init_delay = 0;               ///< Delay FON init by N iters (for localization)
     double max_delta = 2.0;           ///< Max FON change per SCF iteration
 };
 

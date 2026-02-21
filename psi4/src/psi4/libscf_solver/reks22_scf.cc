@@ -41,109 +41,132 @@ namespace reks {
 
 // --- Section 1: Constructor ---
 
-REKS22Space::REKS22Space(double w_pps, double w_oss) : w_pps_(w_pps), w_oss_(w_oss) {
-    // Initialize GVB pair at symmetric occupation: n_r=1.0, n_s=1.0
+REKS22Space::REKS22Space(double w_pps) {
+    w_pps_ = w_pps;
     pairs_ = {GVBPair(0, 1, 1.0)};
-
-    // Initialize FON solver state (base class)
-    init_fon_solver_state();
-
-    // Initialize microstate occupation patterns
     init_microstates();
+    init_fon_solver_state();
 }
 
 // --- Section 2: Microstates ---
 
 void REKS22Space::init_microstates() {
-    // 4 unique microstates for REKS(2,2)
-    // Using spin symmetry: L=3=L=4, L=5=L=6
+    // REKS(2,2): 4 microstates from SSR generator (S=0, Ms=0)
     //
-    // Orbital indices: r=0, s=1
-    //
-    //   L=0: r doubly occupied  -> alpha={1,0}, beta={1,0}
-    //   L=1: s doubly occupied  -> alpha={0,1}, beta={0,1}
-    //   L=2: r-alpha, s-beta   -> alpha={1,0}, beta={0,1}
-    //   L=3: triplet-like      -> alpha={1,1}, beta={0,0}
+    // Orbital ordering: a=0, b=1
+    // GVB pair: (a,b) with n_a + n_b = 2
 
-    // L=0: r doubly occupied (closed-shell r)
-    microstates_[0] = Microstate({1, 0}, {1, 0});
+    microstates_.resize(4);
 
-    // L=1: s doubly occupied (closed-shell s)
-    microstates_[1] = Microstate({0, 1}, {0, 1});
+    // --- Closed-shell (L=0-1) ---
+    microstates_[0] = Microstate({1, 0}, {1, 0});  // |a,a_|
+    microstates_[1] = Microstate({0, 1}, {0, 1});  // |b,b_|
 
-    // L=2: r-alpha, s-beta (open-shell)
-    microstates_[2] = Microstate({1, 0}, {0, 1});
-
-    // L=3: triplet-like component (alpha on both r and s)
-    microstates_[3] = Microstate({1, 1}, {0, 0});
+    // --- Open-shell (L=2-3) ---
+    microstates_[2] = Microstate({1, 0}, {0, 1});  // |a,b_|
+    microstates_[3] = Microstate({1, 1}, {0, 0});  // |a,b|
 }
 
 // --- Section 3: Configuration Weights ---
 
 void REKS22Space::compute_config_weights(int K, std::vector<double>& C_L) const {
-    C_L.assign(4, 0.0);
-
-    double n_r = pairs_[0].fon_p;
-    double n_s = pairs_[0].fon_q;
-
-    if (K == 0) {
-        // PPS weights (FACT absorbed into OS weights)
-        double f = f_interp(n_r * n_s);
-        C_L[0] = n_r / 2.0;
-        C_L[1] = n_s / 2.0;
-        C_L[2] = -f;
-        C_L[3] = f;
-    } else if (K == 1) {
-        // OSS weights (constant, independent of FONs; FACT absorbed)
-        C_L[2] = 2.0;
-        C_L[3] = -1.0;
-    } else if (K == 2) {
-        // DES weights (PPS with r<->s swapped, f sign flipped; FACT absorbed)
-        double f = f_interp(n_r * n_s);
-        C_L[0] = n_s / 2.0;
-        C_L[1] = n_r / 2.0;
-        C_L[2] = f;
-        C_L[3] = -f;
+    switch (K) {
+        case 0: compute_weights_PPS(C_L); break;
+        case 1: compute_weights_OSS(C_L); break;
+        case 2: compute_weights_DES(C_L); break;
+        default: C_L.assign(n_microstates(), 0.0); break;
     }
 }
 
-// --- Section 4: Weight Derivatives (w.r.t. PPS FONs) ---
+void REKS22Space::compute_weights_PPS(std::vector<double>& C_L) const {
+    // PPS (Perfectly Paired Singlet) weighting factors.
+    // Source: SSR generator Step 9, S=0 Ms=0, PPS config
+
+    C_L.assign(n_microstates(), 0.0);
+
+    const double n_a = pairs_[0].fon_p;
+    const double n_b = pairs_[0].fon_q;
+    const double f_ab = f_interp(n_a * n_b);
+
+    C_L[0] = n_a / 2.0;
+    C_L[1] = n_b / 2.0;
+    C_L[2] = -f_ab;
+    C_L[3] = f_ab;
+}
+
+void REKS22Space::compute_weights_OSS(std::vector<double>& C_L) const {
+    // OSS (Open-Shell Singlet) weighting factors.
+    // Constant weights, independent of FONs.
+    // Source: SSR generator Step 9, S=0 Ms=0, OSS config
+
+    C_L.assign(n_microstates(), 0.0);
+
+    C_L[2] = 2.0;
+    C_L[3] = -1.0;
+}
+
+void REKS22Space::compute_weights_DES(std::vector<double>& C_L) const {
+    // DES (Doubly Excited Singlet) weighting factors.
+    // PPS with a<->b swapped, f sign flipped.
+    // Source: SSR generator Step 9, S=0 Ms=0, DES config
+
+    C_L.assign(n_microstates(), 0.0);
+
+    const double n_a = pairs_[0].fon_p;
+    const double n_b = pairs_[0].fon_q;
+    const double f_ab = f_interp(n_a * n_b);
+
+    C_L[0] = n_b / 2.0;
+    C_L[1] = n_a / 2.0;
+    C_L[2] = f_ab;
+    C_L[3] = -f_ab;
+}
+
+// --- Section 4: Weight Derivatives ---
 
 void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
-
-    dC.assign(4, 0.0);
-    d2C.assign(4, 0.0);
-
-    if (K != 0) return;  // Only PPS (K=0) has FON-dependent weights
-
-    // PPS weight derivatives w.r.t. n_r (FACT absorbed into OS derivs)
-    double n_r = pairs_[0].fon_p;
-    double n_s = pairs_[0].fon_q;
-    double x = n_r * n_s;
-    double df_dx = df_interp(x);
-    double d2f_dx2 = d2f_interp(x);
-
-    // Chain rule: x = n_r*(2-n_r), dx/dn_r = n_s - n_r = 2 - 2*n_r
-    double dx_dnr = n_s - n_r;
-    double df_dnr = df_dx * dx_dnr;
-    double d2f_dnr2 = d2f_dx2 * dx_dnr * dx_dnr - 2.0 * df_dx;
-
-    dC[0] = 0.5;
-    dC[1] = -0.5;
-    dC[2] = -df_dnr;
-    dC[3] = df_dnr;
-
-    d2C[2] = -d2f_dnr2;
-    d2C[3] = d2f_dnr2;
+    switch (K) {
+        case 0: compute_weight_derivs_PPS(dC, d2C, pair_idx); break;
+        default:
+            dC.assign(n_microstates(), 0.0);
+            d2C.assign(n_microstates(), 0.0);
+            break;
+    }
 }
 
-// --- Section 5: FON Solver Hooks ---
+void REKS22Space::compute_weight_derivs_PPS(
+    std::vector<double>& dC_dfon,
+    std::vector<double>& d2C_dfon2,
+    int pair_idx) const {
 
-std::vector<bool> REKS22Space::detect_fon_symmetry(const std::vector<double>& E_micro) const {
-    const double symmetry_threshold = 1.0e-3;
-    double E_asymmetry = std::abs(E_micro[0] - E_micro[1]);
-    return {E_asymmetry < symmetry_threshold};
+    // PPS weight derivatives w.r.t. n_a (n_b = 2 - n_a)
+
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
+
+    const double n_a = pairs_[0].fon_p;
+    const double n_b = pairs_[0].fon_q;
+    const double x_ab = n_a * n_b;
+
+    const double df_ab_dx = df_interp(x_ab);
+    const double d2f_ab_dx2 = d2f_interp(x_ab);
+
+    // Chain rule: x = n_a*(2-n_a), dx/dn_a = n_b - n_a, d2x/dn_a2 = -2
+    const double dx_ab_dna = n_b - n_a;
+    const double d2x_ab_dna2 = -2.0;
+    const double df_ab_dna = df_ab_dx * dx_ab_dna;
+    const double d2f_ab_dna2 = d2f_ab_dx2 * dx_ab_dna * dx_ab_dna + df_ab_dx * d2x_ab_dna2;
+
+    // Closed-shell
+    dC_dfon[0] = 0.5;
+    dC_dfon[1] = -0.5;
+
+    // Open-shell
+    dC_dfon[2] = -df_ab_dna;
+    dC_dfon[3] = df_ab_dna;
+    d2C_dfon2[2] = -d2f_ab_dna2;
+    d2C_dfon2[3] = d2f_ab_dna2;
 }
 
 }  // namespace reks

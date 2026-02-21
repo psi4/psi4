@@ -175,10 +175,6 @@ class REKS : public RHF {
     // FON Optimization Config (read from options, passed to active_space_)
     // ========================================================================
 
-    /// Coupling threshold for REKS(4,4). If coupling element is below this,
-    /// fix corresponding FON at boundary (2.0). Set to 0.0 to disable (default).
-    double reks_coupling_threshold_ = 0.0;
-
     /// Initial FON values per GVB pair. Empty = use HAM-DIAG initialization.
     /// Read from REKS_INITIAL_FON array option. Size must equal n_pairs() if provided.
     std::vector<double> reks_initial_fons_;

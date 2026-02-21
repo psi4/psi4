@@ -1684,6 +1684,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_int("FON_SOLVER", 1);
         /*- Do enforce symmetry in REKS active space. -*/
         options.add_bool("REKS_ENFORCE_SYMMETRY", false);
+        /*- Number of SCF iterations to delay FON initialization (allows localization to stabilize). -*/
+        options.add_int("REKS_FON_INIT_DELAY", 0);
 
         /*- SUBSECTION Fractional Occupation UHF/UKS -*/
 
