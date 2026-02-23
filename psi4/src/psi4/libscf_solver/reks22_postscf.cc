@@ -32,6 +32,7 @@
  */
 
 #include "reks_active_space.h"
+#include "reks_math.h"
 
 #include "psi4/libpsi4util/PsiOutStream.h"
 
@@ -40,6 +41,31 @@
 
 namespace psi {
 namespace reks {
+
+// ============================================================================
+// SI-only Configuration Weights
+// ============================================================================
+
+void REKS22Space::compute_weights_DES(std::vector<double>& C_L) const {
+    // DES (Doubly Excited Singlet) weighting factors.
+    // PPS with a<->b swapped, f sign flipped.
+    // Source: SSR generator Step 10 diagonal, S=0 Ms=0, DES config
+
+    C_L.assign(n_microstates(), 0.0);
+
+    const double n_a = pairs_[0].fon_p;
+    const double n_b = pairs_[0].fon_q;
+    const double f_ab = f_interp(n_a * n_b);
+
+    C_L[0] = n_b / 2.0;
+    C_L[1] = n_a / 2.0;
+    C_L[2] = f_ab;
+    C_L[3] = -f_ab;
+}
+
+// ============================================================================
+// State Interaction Hamiltonian
+// ============================================================================
 
 REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<double>& E_micro,
                                                            const std::vector<double>& lagrangians) const {
@@ -89,9 +115,20 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
     return result;
 }
 
-void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIResult& /*si_result*/) const {
+REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(
+    const std::vector<double>& E_micro,
+    const std::vector<SharedMatrix>& /*F_alpha_MO*/,
+    const std::vector<SharedMatrix>& /*F_beta_MO*/,
+    const std::vector<double>& lagrangians,
+    const std::vector<int>& /*active_mo_indices*/,
+    int /*n_si_states*/) const {
+    // REKS(2,2): no Delta integrals needed, delegate to 3-param version
+    return compute_SI_energies(E_micro, lagrangians);
+}
+
+void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIResult& si_result) const {
     double Wrs = lagrangians_[0];
-    auto si = compute_SI_energies(E_micro, lagrangians_);
+    const auto& si = si_result;
 
     outfile->Printf("\n  ============================================================\n");
     outfile->Printf("                    SI-SA-REKS State Energies\n");

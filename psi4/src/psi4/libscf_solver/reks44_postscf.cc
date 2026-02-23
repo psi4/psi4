@@ -45,6 +45,155 @@ namespace psi {
 namespace reks {
 
 // ============================================================================
+// SI-only Configuration Weights (K=3..8)
+// ============================================================================
+
+void REKS44Space::compute_weights_OSS3(std::vector<double>& C_L) const {
+    // OSS3: Open-Shell Singlet with inter-pair (a,c)/(b,d) pairing
+    // (a,c) OSS pair (fixed at 1), (b,d) GVB pair (optimized)
+
+    C_L.assign(n_microstates(), 0.0);
+
+    // OSS3 FONs: (a,c) fixed at 1, (b,d) optimized
+    const double mb = oss3_fon_b_;
+    const double md = oss3_fon_d_;
+    const double f_bd = f_interp(mb * md);
+
+    // Closed-shell: only L=2 (bb_dd_) compatible with OSS3
+    C_L[2] = md / 4.0;
+
+    // (a,c) coupling: OSS configuration
+    C_L[32] = mb / 2.0 + 1.0;
+    C_L[12] = -1.0;
+
+    // (b,d) coupling: GVB pair
+    C_L[20] = -f_bd;
+    C_L[21] = +f_bd;
+}
+
+void REKS44Space::compute_weights_OSS4(std::vector<double>& C_L) const {
+    // OSS4: Open-Shell Singlet with inter-pair (b,d)/(a,c) pairing
+    // (b,d) OSS pair (fixed at 1), (a,c) GVB pair (optimized)
+
+    C_L.assign(n_microstates(), 0.0);
+
+    // OSS4 FONs: (b,d) fixed at 1, (a,c) optimized
+    const double ma = oss4_fon_a_;
+    const double mc = oss4_fon_c_;
+    const double f_ac = f_interp(ma * mc);
+
+    // Closed-shell: only L=1 (aa_cc_) compatible with OSS4
+    C_L[1] = mc / 4.0;
+
+    // (a,c) coupling: GVB pair
+    C_L[32] = -f_ac;
+    C_L[12] = +f_ac;
+
+    // (b,d) coupling: OSS configuration
+    C_L[20] = ma / 2.0 + 1.0;
+    C_L[21] = -1.0;
+}
+
+void REKS44Space::compute_weights_DOSS(std::vector<double>& C_L) const {
+    // DOSS: Double Open-Shell Singlet (Configuration K=5)
+    // Both GVB pairs in OSS coupling, all FONs = 1
+
+    C_L.assign(n_microstates(), 0.0);
+
+    // For DOSS with all FONs = 1: f(1) = 1
+    const double f_ad = f_interp(1.0);
+    const double f_bc = f_interp(1.0);
+
+    // (b,c) coupling
+    C_L[4] = -f_bc / 2.0;
+    C_L[5] = +f_bc / 2.0;
+
+    // (a,d) coupling
+    C_L[6] = -f_ad / 2.0;
+    C_L[7] = +f_ad / 2.0;
+}
+
+void REKS44Space::compute_weights_DSPS(std::vector<double>& C_L) const {
+    // DSPS: Double Single-Pair Singlet (Configuration K=6)
+    // Both GVB pairs in triplet coupling, all FONs = 1. Quintet (S=2).
+
+    C_L.assign(n_microstates(), 0.0);
+
+    const double f_ad = f_interp(1.0);
+    const double f_bc = f_interp(1.0);
+
+    // (b,c) coupling
+    C_L[4] = +f_bc / 2.0;
+    C_L[5] = -f_bc / 2.0;
+
+    // (a,d) coupling
+    C_L[6] = +f_ad / 2.0;
+    C_L[7] = -f_ad / 2.0;
+
+    // Ms=+1 component
+    C_L[8] = 0.2;
+    // TODO: Ms=+2 component (L11 in gen) not yet in microstate basis
+}
+
+void REKS44Space::compute_weights_DES1(std::vector<double>& C_L) const {
+    // DES1: Doubly Excited Singlet type 1
+    // Uses PPS FONs but different weight formulas (swapped CS, flipped bc sign)
+
+    C_L.assign(n_microstates(), 0.0);
+    const double n_a = pairs_[0].fon_p;
+    const double n_d = pairs_[0].fon_q;
+    const double n_b = pairs_[1].fon_p;
+    const double n_c = pairs_[1].fon_q;
+
+    const double f_ad = f_interp(n_a * n_d);
+    const double f_bc = f_interp(n_b * n_c);
+
+    // Closed-shell weights
+    C_L[0] = n_a * n_c / 4.0;
+    C_L[1] = n_a * n_b / 4.0;
+    C_L[2] = n_c * n_d / 4.0;
+    C_L[3] = n_b * n_d / 4.0;
+
+    // (b,c) pair coupling
+    C_L[4] = +f_bc;
+    C_L[5] = -f_bc;
+
+    // (a,d) pair coupling
+    C_L[6] = -f_ad;
+    C_L[7] = +f_ad;
+}
+
+void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
+    // DES2: Doubly Excited Singlet type 2
+    // Uses PPS FONs but different weight formulas
+
+    C_L.assign(n_microstates(), 0.0);
+
+    // Use PPS FONs
+    const double n_a = pairs_[0].fon_p;
+    const double n_d = pairs_[0].fon_q;
+    const double n_b = pairs_[1].fon_p;
+    const double n_c = pairs_[1].fon_q;
+
+    const double f_ad = f_interp(n_a * n_d);
+    const double f_bc = f_interp(n_b * n_c);
+
+    // Closed-shell weights
+    C_L[0] = n_b * n_d / 4.0;
+    C_L[1] = n_c * n_d / 4.0;
+    C_L[2] = n_a * n_b / 4.0;
+    C_L[3] = n_a * n_c / 4.0;
+
+    // (b,c) pair coupling
+    C_L[4] = -f_bc;
+    C_L[5] = +f_bc;
+
+    // (a,d) pair coupling
+    C_L[6] = +f_ad;
+    C_L[7] = -f_ad;
+}
+
+// ============================================================================
 // Inter-pair FON Optimization (OSS3/OSS4, post-SCF)
 // ============================================================================
 

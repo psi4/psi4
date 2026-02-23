@@ -105,23 +105,6 @@ void REKS22Space::compute_weights_OSS(std::vector<double>& C_L) const {
     C_L[3] = -1.0;
 }
 
-void REKS22Space::compute_weights_DES(std::vector<double>& C_L) const {
-    // DES (Doubly Excited Singlet) weighting factors.
-    // PPS with a<->b swapped, f sign flipped.
-    // Source: SSR generator Step 9, S=0 Ms=0, DES config
-
-    C_L.assign(n_microstates(), 0.0);
-
-    const double n_a = pairs_[0].fon_p;
-    const double n_b = pairs_[0].fon_q;
-    const double f_ab = f_interp(n_a * n_b);
-
-    C_L[0] = n_b / 2.0;
-    C_L[1] = n_a / 2.0;
-    C_L[2] = f_ab;
-    C_L[3] = -f_ab;
-}
-
 // --- Section 4: Weight Derivatives ---
 
 void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
