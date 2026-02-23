@@ -26,8 +26,8 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values (updated for un-FACTed, un-collapsed SA weights)
 E_sa_ref      = -1.6991864507
-E_SI_S0_ref   = -1.8738776916
-E_SI_S1_ref   = -1.6756504308
+E_SI_S0_ref   = -1.8738680991
+E_SI_S1_ref   = -1.6756490785
 
 # FON reference values for REKS(4,4)
 # Pair 0 (a,d): nearly single-reference

@@ -679,18 +679,18 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
 
     // ========================================================================
     // H[3][5]: OSS3-DOSS coupling (Delta only)
-    // Full: -(sqrt(m'_a) - sqrt(m'_c))*eps_ac + (sqrt(m'_a)+sqrt(m'_c))*(Delta_ad,cd - Delta_ab,bc)
-    // With m'_a = m'_c = 1: eps term = 0, simplified to 2*(Delta_ad,cd - Delta_ab,bc)
+    // Full: -0.5*(sqrt(m'_a) - sqrt(m'_c))*eps_ac + 0.5*(sqrt(m'_a)+sqrt(m'_c))*(Delta_ad,cd - Delta_ab,bc)
+    // With m'_a = m'_c = 1: eps term = 0, simplified to (Delta_ad,cd - Delta_ab,bc)
     // ========================================================================
-    double H35 = 2.0 * (delta.ad_cd - delta.ab_bc);
+    double H35 = delta.ad_cd - delta.ab_bc;
     H[3 * 9 + 5] = H[5 * 9 + 3] = H35;
 
     // ========================================================================
     // H[3][6]: OSS3-DSPS coupling (Delta only)
-    // Full: sqrt(3)/2*(sqrt(m'_a)-sqrt(m'_c))*eps_ac + 1/sqrt(3)*(sqrt(m'_a)+sqrt(m'_c))*(Delta_ad,cd - Delta_ab,bc)
-    // With m'_a = m'_c = 1: eps term = 0, simplified to 2/sqrt(3)*(Delta_ad,cd - Delta_ab,bc)
+    // Full: sqrt(3)/2*(sqrt(m'_a)-sqrt(m'_c))*eps_ac + 1/(2*sqrt(3))*(sqrt(m'_a)+sqrt(m'_c))*(Delta_ad,cd - Delta_ab,bc)
+    // With m'_a = m'_c = 1: eps term = 0, simplified to 1/sqrt(3)*(Delta_ad,cd - Delta_ab,bc)
     // ========================================================================
-    double H36 = (2.0 / std::sqrt(3.0)) * (delta.ad_cd - delta.ab_bc);
+    double H36 = (1.0 / std::sqrt(3.0)) * (delta.ad_cd - delta.ab_bc);
     H[3 * 9 + 6] = H[6 * 9 + 3] = H36;
 
     // ========================================================================
@@ -723,18 +723,18 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
 
     // ========================================================================
     // H[4][5]: OSS4-DOSS coupling (Delta only)
-    // Full: -(sqrt(m'_b) - sqrt(m'_d))*eps_bd + (sqrt(m'_b)+sqrt(m'_d))*(Delta_bc,cd - Delta_ab,ad)
-    // With m'_b = m'_d = 1: eps term = 0, simplified to 2*(Delta_bc,cd - Delta_ab,ad)
+    // Full: -0.5*(sqrt(m'_b) - sqrt(m'_d))*eps_bd + 0.5*(sqrt(m'_b)+sqrt(m'_d))*(Delta_bc,cd - Delta_ab,ad)
+    // With m'_b = m'_d = 1: eps term = 0, simplified to (Delta_bc,cd - Delta_ab,ad)
     // ========================================================================
-    double H45 = 2.0 * (delta.bc_cd - delta.ab_ad);
+    double H45 = delta.bc_cd - delta.ab_ad;
     H[4 * 9 + 5] = H[5 * 9 + 4] = H45;
 
     // ========================================================================
     // H[4][6]: OSS4-DSPS coupling (Delta only)
-    // Full: sqrt(3)/2*(sqrt(m'_b)-sqrt(m'_d))*eps_bd + 1/sqrt(3)*(sqrt(m'_b)+sqrt(m'_d))*(Delta_bc,cd - Delta_ab,ad)
-    // With m'_b = m'_d = 1: eps term = 0, simplified to 2/sqrt(3)*(Delta_bc,cd - Delta_ab,ad)
+    // Full: sqrt(3)/2*(sqrt(m'_b)-sqrt(m'_d))*eps_bd + 1/(2*sqrt(3))*(sqrt(m'_b)+sqrt(m'_d))*(Delta_bc,cd - Delta_ab,ad)
+    // With m'_b = m'_d = 1: eps term = 0, simplified to 1/sqrt(3)*(Delta_bc,cd - Delta_ab,ad)
     // ========================================================================
-    double H46 = (2.0 / std::sqrt(3.0)) * (delta.bc_cd - delta.ab_ad);
+    double H46 = (1.0 / std::sqrt(3.0)) * (delta.bc_cd - delta.ab_ad);
     H[4 * 9 + 6] = H[6 * 9 + 4] = H46;
 
     // ========================================================================
@@ -766,12 +766,13 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[4 * 9 + 8] = H[8 * 9 + 4] = H48;
 
     // ========================================================================
-    // H[5][6]: DOSS-DSPS coupling
-    // H_56 = sqrt(3)/4*(E_{abca_bar} + E_{abcd_bar} - E_{abc_bar_d} - E_{a_bar_bcd})
-    // KNOWN LIMITATION: requires 2 microstate energies (E_{abc_bar_d}, E_{a_bar_bcd})
-    // not in current microstate list. Set to 0 until microstates L=20,21 are added.
+    // H[5][6]: DOSS-DSPS coupling (pure E[] microstate energies)
+    // H_56 = sqrt(3)/2 * (E_L11 - E_L9)
+    // where L9 = |a,b,c_,d_| and L11 = |a,b_,c,d_|
+    // Source: ssr44.txt Step 8 Phase 2, line 9761-9763
     // ========================================================================
-    // H[5 * 9 + 6] = H[6 * 9 + 5] = 0.0;  // already zero from initialization
+    double H56 = (std::sqrt(3.0) / 2.0) * (E_micro[11] - E_micro[9]);
+    H[5 * 9 + 6] = H[6 * 9 + 5] = H56;
 
     // ========================================================================
     // H[5][7]: DOSS-DES1 coupling (pure Delta)
