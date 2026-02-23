@@ -113,24 +113,19 @@ void REKS44Space::compute_weights_DOSS(std::vector<double>& C_L) const {
 
 void REKS44Space::compute_weights_DSPS(std::vector<double>& C_L) const {
     // DSPS: Double Single-Pair Singlet (Configuration K=6)
-    // Both GVB pairs in triplet coupling, all FONs = 1. Quintet (S=2).
+    // Reference: ssr44f.txt lines 1811-1818 (DOSS_SPS1_1 diagonal)
+    // Uses fully open-shell microstates L8-L13 plus cross-pair L29.
+    // All coefficients are constants (no FON dependence).
 
     C_L.assign(n_microstates(), 0.0);
 
-    const double f_interp_ad = f_interp(1.0);
-    const double f_interp_bc = f_interp(1.0);
-
-    // (b,c) coupling
-    C_L[4] = +f_interp_bc / 2.0;
-    C_L[5] = -f_interp_bc / 2.0;
-
-    // (a,d) coupling
-    C_L[6] = +f_interp_ad / 2.0;
-    C_L[7] = -f_interp_ad / 2.0;
-
-    // Ms=+1 component
-    C_L[8] = 0.2;
-    // TODO: Ms=+2 component (L11 in gen) not yet in microstate basis
+    C_L[8]  = -0.50;   // |a,b,c,d_|
+    C_L[9]  = +0.50;   // |a,b,c_,d_|
+    C_L[10] = -0.50;   // |a,b,c_,d|
+    C_L[11] = +0.50;   // |a,b_,c,d_|
+    C_L[12] = -0.50;   // |a,b_,c,d|
+    C_L[13] = -0.50;   // |a,b_,c_,d_|
+    C_L[29] = +2.00;   // |a,b_,c_,d|
 }
 
 void REKS44Space::compute_weights_DES1(std::vector<double>& C_L) const {
