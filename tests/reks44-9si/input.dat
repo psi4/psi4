@@ -47,6 +47,6 @@ compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization 
 compare_values(2.0, wfn.get_fon_p(1) + wfn.get_fon_q(1), 10, "FON normalization pair 1")  #TEST
 
 # Test 9x9 SI-SA-REKS state energies
-compare_values(E_SI_S0_ref, wfn.get_SI_energy(0), 7, "9-SI-REKS S0")  #TEST
-compare_values(E_SI_S1_ref, wfn.get_SI_energy(1), 7, "9-SI-REKS S1")  #TEST
-compare_values(E_SI_S2_ref, wfn.get_SI_energy(2), 7, "9-SI-REKS S2")  #TEST
+compare_values(E_SI_S0_ref, wfn.SI_energies().get(0, 0), 7, "9-SI-REKS S0")  #TEST
+compare_values(E_SI_S1_ref, wfn.SI_energies().get(0, 1), 7, "9-SI-REKS S1")  #TEST
+compare_values(E_SI_S2_ref, wfn.SI_energies().get(0, 2), 7, "9-SI-REKS S2")  #TEST

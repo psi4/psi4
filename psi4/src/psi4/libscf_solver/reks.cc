@@ -1792,11 +1792,30 @@ void REKS::print_sa_diagnostics() {
     prev_E_micro_ = E_micro_;
 }
 
-double REKS::get_SI_energy(int state) const {
-    if (state >= 0 && state < static_cast<int>(si_result_.energies.size())) {
-        return si_result_.energies[state];
-    }
-    return 0.0;
+SharedMatrix REKS::SI_hamiltonian() const {
+    int n = si_result_.n_states;
+    auto H = std::make_shared<Matrix>("SI Hamiltonian", n, n);
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
+            H->set(0, i, j, si_result_.hamiltonian[i * n + j]);
+    return H;
+}
+
+SharedVector REKS::SI_energies() const {
+    int n = si_result_.n_states;
+    auto E = std::make_shared<Vector>("SI Energies", n);
+    for (int i = 0; i < n; i++)
+        E->set(0, i, si_result_.energies[i]);
+    return E;
+}
+
+SharedMatrix REKS::SI_coefficients() const {
+    int n = si_result_.n_states;
+    auto C = std::make_shared<Matrix>("SI Coefficients", n, n);
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
+            C->set(0, i, j, si_result_.coeffs[i * n + j]);
+    return C;
 }
 
 void REKS::print_fon_info() const {

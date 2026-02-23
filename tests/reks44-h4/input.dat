@@ -53,8 +53,8 @@ compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization 
 compare_values(2.0, wfn.get_fon_p(1) + wfn.get_fon_q(1), 10, "FON normalization pair 1 (n_b + n_c = 2)")  #TEST
 
 # Test SI-SA-REKS state energies (9x9 SI)
-compare_values(E_SI_S0_ref, wfn.get_SI_energy(0), 7, "SI-SA-REKS(4,4) S0")  #TEST
-compare_values(E_SI_S1_ref, wfn.get_SI_energy(1), 7, "SI-SA-REKS(4,4) S1")  #TEST
+compare_values(E_SI_S0_ref, wfn.SI_energies().get(0, 0), 7, "SI-SA-REKS(4,4) S0")  #TEST
+compare_values(E_SI_S1_ref, wfn.SI_energies().get(0, 1), 7, "SI-SA-REKS(4,4) S1")  #TEST
 
 # Test key microstate energies (new gen ordering, reduced precision)
 compare_values(-1.8466398518, wfn.get_microstate_energy(0), 6, "Microstate E0 |aa_bb_|")  #TEST

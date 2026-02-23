@@ -463,9 +463,10 @@ void export_wavefunction(py::module& m) {
         .def("n_configs", &scf::REKS::n_configs, "Returns number of configurations")
         .def("n_lagrangians", &scf::REKS::n_lagrangians, "Returns number of Lagrangian elements")
         .def("n_si_states", &scf::REKS::n_si_states, "Returns number of SI states")
-        // SI state energy accessors
-        .def("get_SI_energy", &scf::REKS::get_SI_energy,
-             "Returns SI state energy for given state index", "state"_a)
+        // SI accessors
+        .def("SI_hamiltonian", &scf::REKS::SI_hamiltonian, "Returns SI Hamiltonian as Matrix (n x n)")
+        .def("SI_energies", &scf::REKS::SI_energies, "Returns SI eigenvalues as Vector (n)")
+        .def("SI_coefficients", &scf::REKS::SI_coefficients, "Returns SI eigenvectors as Matrix (n x n)")
         .def("mintshelper", &Wavefunction::mintshelper, "The MintsHelper object");
 
     /// EP2 functions

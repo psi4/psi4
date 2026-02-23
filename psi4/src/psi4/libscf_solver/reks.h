@@ -382,10 +382,12 @@ class REKS : public RHF {
         return reks::f_interp(p.fon_p * p.fon_q);
     }
 
-    /// Get SI state energy for state index (0 = ground, 1 = S1, etc.)
-    /// Uses stored SI result from compute_si() (populated for all active spaces)
-    /// @param state State index (0 = S0, 1 = S1, 2 = S2, ...)
-    [[nodiscard]] double get_SI_energy(int state) const;
+    /// Get SI Hamiltonian matrix (pre-diagonalization)
+    [[nodiscard]] SharedMatrix SI_hamiltonian() const;
+    /// Get SI eigenvalues (adiabatic state energies)
+    [[nodiscard]] SharedVector SI_energies() const;
+    /// Get SI eigenvectors (rows = states)
+    [[nodiscard]] SharedMatrix SI_coefficients() const;
 
     // ========================================================================
     // Generic Indexed Accessors (for any REKS(N,N))
