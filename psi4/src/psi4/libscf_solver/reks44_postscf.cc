@@ -157,12 +157,18 @@ void REKS44Space::compute_weights_DES1(std::vector<double>& C_L) const {
     C_L[3] = n0_b * n0_d / 4.0;
 
     // (b,c) pair coupling
-    C_L[4] = +f_interp_bc;
-    C_L[5] = -f_interp_bc;
+    C_L[4] = +0.50 * f_interp_bc * n0_a;
+    C_L[5] = -0.50 * f_interp_bc * n0_a;
 
     // (a,d) pair coupling
-    C_L[6] = -f_interp_ad;
-    C_L[7] = +f_interp_ad;
+    C_L[6] = -0.50 * f_interp_ad * n0_c;
+    C_L[7] = +0.50 * f_interp_ad * n0_c;
+
+    // Cross-pair OS microstates
+    C_L[14] = -0.50 * f_interp_ad * n0_b;
+    C_L[15] = +0.50 * f_interp_ad * n0_b;
+    C_L[16] = -0.50 * f_interp_bc * n0_d;
+    C_L[17] = +0.50 * f_interp_bc * n0_d;
 }
 
 void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
@@ -187,12 +193,18 @@ void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
     C_L[3] = n0_a * n0_c / 4.0;
 
     // (b,c) pair coupling
-    C_L[4] = -f_interp_bc;
-    C_L[5] = +f_interp_bc;
+    C_L[4] = -0.50 * f_interp_bc * n0_d;
+    C_L[5] = +0.50 * f_interp_bc * n0_d;
 
     // (a,d) pair coupling
-    C_L[6] = +f_interp_ad;
-    C_L[7] = -f_interp_ad;
+    C_L[6] = +0.50 * f_interp_ad * n0_b;
+    C_L[7] = -0.50 * f_interp_ad * n0_b;
+
+    // Cross-pair OS microstates
+    C_L[14] = +0.50 * f_interp_ad * n0_c;
+    C_L[15] = -0.50 * f_interp_ad * n0_c;
+    C_L[16] = +0.50 * f_interp_bc * n0_a;
+    C_L[17] = -0.50 * f_interp_bc * n0_a;
 }
 
 // ============================================================================
