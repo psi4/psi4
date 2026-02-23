@@ -136,68 +136,68 @@ void REKS44Space::compute_config_weights(int K, std::vector<double>& C_L) const 
 void REKS44Space::compute_weights_PPS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double n_a = pairs_[0].fon_p;
-    const double n_d = pairs_[0].fon_q;
-    const double n_b = pairs_[1].fon_p;
-    const double n_c = pairs_[1].fon_q;
+    const double n0_a = pairs_[0].fon_p;
+    const double n0_d = pairs_[0].fon_q;
+    const double n0_b = pairs_[1].fon_p;
+    const double n0_c = pairs_[1].fon_q;
 
-    const double f_ad = f_interp(n_a * n_d);
-    const double f_bc = f_interp(n_b * n_c);
+    const double f_interp_ad = f_interp(n0_a * n0_d);
+    const double f_interp_bc = f_interp(n0_b * n0_c);
 
-    C_L[0] = 0.25 * n_a * n_b;
-    C_L[1] = 0.25 * n_a * n_c;
-    C_L[2] = 0.25 * n_b * n_d;
-    C_L[3] = 0.25 * n_c * n_d;
+    C_L[0] = 0.25 * n0_a * n0_b;
+    C_L[1] = 0.25 * n0_a * n0_c;
+    C_L[2] = 0.25 * n0_b * n0_d;
+    C_L[3] = 0.25 * n0_c * n0_d;
 
-    C_L[4]  = -0.50 * f_bc * n_a;
-    C_L[5]  = +0.50 * f_bc * n_a;
+    C_L[4]  = -0.50 * f_interp_bc * n0_a;
+    C_L[5]  = +0.50 * f_interp_bc * n0_a;
 
-    C_L[6]  = -0.50 * f_ad * n_b;
-    C_L[7]  = +0.50 * f_ad * n_b;
+    C_L[6]  = -0.50 * f_interp_ad * n0_b;
+    C_L[7]  = +0.50 * f_interp_ad * n0_b;
 
-    C_L[14] = -0.50 * f_ad * n_c;
-    C_L[15] = +0.50 * f_ad * n_c;
+    C_L[14] = -0.50 * f_interp_ad * n0_c;
+    C_L[15] = +0.50 * f_interp_ad * n0_c;
 
-    C_L[16] = +0.50 * f_bc * n_d;
-    C_L[17] = -0.50 * f_bc * n_d;
+    C_L[16] = +0.50 * f_interp_bc * n0_d;
+    C_L[17] = -0.50 * f_interp_bc * n0_d;
 }
 
 void REKS44Space::compute_weights_OSS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double na_prime = oss1_fon_a_;
-    const double nd_prime = oss1_fon_d_;
-    const double f_ad_prime = f_interp(na_prime * nd_prime);
+    const double m0_a = oss1_fon_a_;
+    const double m0_d = oss1_fon_d_;
+    const double f_interp_ad = f_interp(m0_a * m0_d);
 
-    C_L[4]  = 1.00 * na_prime;
-    C_L[5]  = -0.50 * na_prime;
+    C_L[4]  = 1.00 * m0_a;
+    C_L[5]  = -0.50 * m0_a;
 
-    C_L[9]  = -0.50 * f_ad_prime;
-    C_L[10] = 0.50 * f_ad_prime;
-    C_L[11] = -0.50 * f_ad_prime;
-    C_L[12] = 0.50 * f_ad_prime;
+    C_L[9]  = -0.50 * f_interp_ad;
+    C_L[10] = 0.50 * f_interp_ad;
+    C_L[11] = -0.50 * f_interp_ad;
+    C_L[12] = 0.50 * f_interp_ad;
 
-    C_L[16] = -0.50 * nd_prime;
-    C_L[17] = 1.00 * nd_prime;
+    C_L[16] = -0.50 * m0_d;
+    C_L[17] = 1.00 * m0_d;
 }
 
 void REKS44Space::compute_weights_OSS2(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double nb_prime = oss2_fon_b_;
-    const double nc_prime = oss2_fon_c_;
-    const double f_bc_prime = f_interp(nb_prime * nc_prime);
+    const double m0_b = oss2_fon_b_;
+    const double m0_c = oss2_fon_c_;
+    const double f_interp_bc = f_interp(m0_b * m0_c);
 
-    C_L[6]  = 1.00 * nb_prime;
-    C_L[7]  = -0.50 * nb_prime;
+    C_L[6]  = 1.00 * m0_b;
+    C_L[7]  = -0.50 * m0_b;
 
-    C_L[8]  = 0.50 * f_bc_prime;
-    C_L[9]  = -0.50 * f_bc_prime;
-    C_L[11] = -0.50 * f_bc_prime;
-    C_L[13] = 0.50 * f_bc_prime;
+    C_L[8]  = 0.50 * f_interp_bc;
+    C_L[9]  = -0.50 * f_interp_bc;
+    C_L[11] = -0.50 * f_interp_bc;
+    C_L[13] = 0.50 * f_interp_bc;
 
-    C_L[14] = 1.00 * nc_prime;
-    C_L[15] = -0.50 * nc_prime;
+    C_L[14] = 1.00 * m0_c;
+    C_L[15] = -0.50 * m0_c;
 }
 
 // --- Section 4: Weight Derivatives (w.r.t. PPS FONs) ---
@@ -223,74 +223,74 @@ void REKS44Space::compute_weight_derivs_PPS1(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double n_a = pairs_[0].fon_p;
-    const double n_d = pairs_[0].fon_q;
-    const double n_b = pairs_[1].fon_p;
-    const double n_c = pairs_[1].fon_q;
+    const double n0_a = pairs_[0].fon_p;
+    const double n0_d = pairs_[0].fon_q;
+    const double n0_b = pairs_[1].fon_p;
+    const double n0_c = pairs_[1].fon_q;
 
-    const double x_ad = n_a * n_d;
-    const double x_bc = n_b * n_c;
+    const double fon_prod_ad = n0_a * n0_d;
+    const double fon_prod_bc = n0_b * n0_c;
 
-    const double f_ad = f_interp(x_ad);
-    const double f_bc = f_interp(x_bc);
-    const double df_ad_dx = df_interp(x_ad);
-    const double d2f_ad_dx2 = d2f_interp(x_ad);
-    const double df_bc_dx = df_interp(x_bc);
-    const double d2f_bc_dx2 = d2f_interp(x_bc);
+    const double f_interp_ad = f_interp(fon_prod_ad);
+    const double f_interp_bc = f_interp(fon_prod_bc);
+    const double df_interp_ad = df_interp(fon_prod_ad);
+    const double d2f_interp_ad = d2f_interp(fon_prod_ad);
+    const double df_interp_bc = df_interp(fon_prod_bc);
+    const double d2f_interp_bc = d2f_interp(fon_prod_bc);
 
     if (pair_idx == 0) {
-        const double dx_ad_dna = n_d - n_a;
-        const double d2x_ad_dna2 = -2.0;
-        const double df_ad_dna = df_ad_dx * dx_ad_dna;
-        const double d2f_ad_dna2 = d2f_ad_dx2 * dx_ad_dna * dx_ad_dna + df_ad_dx * d2x_ad_dna2;
+        const double dx_dn_ad = n0_d - n0_a;
+        const double d2x_dn2_ad = -2.0;
+        const double df_dn_ad = df_interp_ad * dx_dn_ad;
+        const double d2f_dn2_ad = d2f_interp_ad * dx_dn_ad * dx_dn_ad + df_interp_ad * d2x_dn2_ad;
 
-        dC_dfon[0] = 0.25 * n_b;
-        dC_dfon[1] = 0.25 * n_c;
-        dC_dfon[2] = -0.25 * n_b;
-        dC_dfon[3] = -0.25 * n_c;
+        dC_dfon[0] = 0.25 * n0_b;
+        dC_dfon[1] = 0.25 * n0_c;
+        dC_dfon[2] = -0.25 * n0_b;
+        dC_dfon[3] = -0.25 * n0_c;
 
-        dC_dfon[4] = -0.50 * f_bc;
-        dC_dfon[5] = +0.50 * f_bc;
+        dC_dfon[4] = -0.50 * f_interp_bc;
+        dC_dfon[5] = +0.50 * f_interp_bc;
 
-        dC_dfon[6] = -0.50 * df_ad_dna * n_b;
-        dC_dfon[7] = +0.50 * df_ad_dna * n_b;
-        d2C_dfon2[6] = -0.50 * d2f_ad_dna2 * n_b;
-        d2C_dfon2[7] = +0.50 * d2f_ad_dna2 * n_b;
+        dC_dfon[6] = -0.50 * df_dn_ad * n0_b;
+        dC_dfon[7] = +0.50 * df_dn_ad * n0_b;
+        d2C_dfon2[6] = -0.50 * d2f_dn2_ad * n0_b;
+        d2C_dfon2[7] = +0.50 * d2f_dn2_ad * n0_b;
 
-        dC_dfon[14] = -0.50 * df_ad_dna * n_c;
-        dC_dfon[15] = +0.50 * df_ad_dna * n_c;
-        d2C_dfon2[14] = -0.50 * d2f_ad_dna2 * n_c;
-        d2C_dfon2[15] = +0.50 * d2f_ad_dna2 * n_c;
+        dC_dfon[14] = -0.50 * df_dn_ad * n0_c;
+        dC_dfon[15] = +0.50 * df_dn_ad * n0_c;
+        d2C_dfon2[14] = -0.50 * d2f_dn2_ad * n0_c;
+        d2C_dfon2[15] = +0.50 * d2f_dn2_ad * n0_c;
 
-        dC_dfon[16] = -0.50 * f_bc;
-        dC_dfon[17] = +0.50 * f_bc;
+        dC_dfon[16] = -0.50 * f_interp_bc;
+        dC_dfon[17] = +0.50 * f_interp_bc;
 
     } else if (pair_idx == 1) {
-        const double dx_bc_dnb = n_c - n_b;
-        const double d2x_bc_dnb2 = -2.0;
-        const double df_bc_dnb = df_bc_dx * dx_bc_dnb;
-        const double d2f_bc_dnb2 = d2f_bc_dx2 * dx_bc_dnb * dx_bc_dnb + df_bc_dx * d2x_bc_dnb2;
+        const double dx_dn_bc = n0_c - n0_b;
+        const double d2x_dn2_bc = -2.0;
+        const double df_dn_bc = df_interp_bc * dx_dn_bc;
+        const double d2f_dn2_bc = d2f_interp_bc * dx_dn_bc * dx_dn_bc + df_interp_bc * d2x_dn2_bc;
 
-        dC_dfon[0] = 0.25 * n_a;
-        dC_dfon[1] = -0.25 * n_a;
-        dC_dfon[2] = 0.25 * n_d;
-        dC_dfon[3] = -0.25 * n_d;
+        dC_dfon[0] = 0.25 * n0_a;
+        dC_dfon[1] = -0.25 * n0_a;
+        dC_dfon[2] = 0.25 * n0_d;
+        dC_dfon[3] = -0.25 * n0_d;
 
-        dC_dfon[4] = -0.50 * df_bc_dnb * n_a;
-        dC_dfon[5] = +0.50 * df_bc_dnb * n_a;
-        d2C_dfon2[4] = -0.50 * d2f_bc_dnb2 * n_a;
-        d2C_dfon2[5] = +0.50 * d2f_bc_dnb2 * n_a;
+        dC_dfon[4] = -0.50 * df_dn_bc * n0_a;
+        dC_dfon[5] = +0.50 * df_dn_bc * n0_a;
+        d2C_dfon2[4] = -0.50 * d2f_dn2_bc * n0_a;
+        d2C_dfon2[5] = +0.50 * d2f_dn2_bc * n0_a;
 
-        dC_dfon[6] = -0.50 * f_ad;
-        dC_dfon[7] = +0.50 * f_ad;
+        dC_dfon[6] = -0.50 * f_interp_ad;
+        dC_dfon[7] = +0.50 * f_interp_ad;
 
-        dC_dfon[14] = +0.50 * f_ad;
-        dC_dfon[15] = -0.50 * f_ad;
+        dC_dfon[14] = +0.50 * f_interp_ad;
+        dC_dfon[15] = -0.50 * f_interp_ad;
 
-        dC_dfon[16] = +0.50 * df_bc_dnb * n_d;
-        dC_dfon[17] = -0.50 * df_bc_dnb * n_d;
-        d2C_dfon2[16] = +0.50 * d2f_bc_dnb2 * n_d;
-        d2C_dfon2[17] = -0.50 * d2f_bc_dnb2 * n_d;
+        dC_dfon[16] = +0.50 * df_dn_bc * n0_d;
+        dC_dfon[17] = -0.50 * df_dn_bc * n0_d;
+        d2C_dfon2[16] = +0.50 * d2f_dn2_bc * n0_d;
+        d2C_dfon2[17] = -0.50 * d2f_dn2_bc * n0_d;
     }
 }
 
@@ -315,29 +315,29 @@ void REKS44Space::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int 
     d2C_mixed.assign(n_microstates(), 0.0);
     if (K != 0) return;
 
-    const double n_a = pairs_[0].fon_p;
-    const double n_d = pairs_[0].fon_q;
-    const double n_b = pairs_[1].fon_p;
-    const double n_c = pairs_[1].fon_q;
+    const double n0_a = pairs_[0].fon_p;
+    const double n0_d = pairs_[0].fon_q;
+    const double n0_b = pairs_[1].fon_p;
+    const double n0_c = pairs_[1].fon_q;
 
-    const double x_ad = n_a * n_d;
-    const double x_bc = n_b * n_c;
-    const double df_ad_dna = df_interp(x_ad) * (n_d - n_a);
-    const double df_bc_dnb = df_interp(x_bc) * (n_c - n_b);
+    const double fon_prod_ad = n0_a * n0_d;
+    const double fon_prod_bc = n0_b * n0_c;
+    const double df_dn_ad = df_interp(fon_prod_ad) * (n0_d - n0_a);
+    const double df_dn_bc = df_interp(fon_prod_bc) * (n0_c - n0_b);
 
     d2C_mixed[0] = 0.25;
     d2C_mixed[1] = -0.25;
     d2C_mixed[2] = -0.25;
     d2C_mixed[3] = 0.25;
 
-    d2C_mixed[4] = -0.50 * df_bc_dnb;
-    d2C_mixed[5] = +0.50 * df_bc_dnb;
-    d2C_mixed[6] = -0.50 * df_ad_dna;
-    d2C_mixed[7] = +0.50 * df_ad_dna;
-    d2C_mixed[14] = +0.50 * df_ad_dna;
-    d2C_mixed[15] = -0.50 * df_ad_dna;
-    d2C_mixed[16] = -0.50 * df_bc_dnb;
-    d2C_mixed[17] = +0.50 * df_bc_dnb;
+    d2C_mixed[4] = -0.50 * df_dn_bc;
+    d2C_mixed[5] = +0.50 * df_dn_bc;
+    d2C_mixed[6] = -0.50 * df_dn_ad;
+    d2C_mixed[7] = +0.50 * df_dn_ad;
+    d2C_mixed[14] = +0.50 * df_dn_ad;
+    d2C_mixed[15] = -0.50 * df_dn_ad;
+    d2C_mixed[16] = -0.50 * df_dn_bc;
+    d2C_mixed[17] = +0.50 * df_dn_bc;
 }
 
 // --- Section 5: Per-config FON optimization ---
@@ -373,29 +373,29 @@ void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double na_prime = oss1_fon_a_;
-    const double nd_prime = oss1_fon_d_;
-    const double x = na_prime * nd_prime;
+    const double m0_a = oss1_fon_a_;
+    const double m0_d = oss1_fon_d_;
+    const double fon_prod_ad = m0_a * m0_d;
 
-    const double df_dx = df_interp(x);
-    const double d2f_dx2 = d2f_interp(x);
+    const double df_interp_ad = df_interp(fon_prod_ad);
+    const double d2f_interp_ad = d2f_interp(fon_prod_ad);
 
-    const double dx_dna = nd_prime - na_prime;
-    const double d2x_dna2 = -2.0;
-    const double df_dna = df_dx * dx_dna;
-    const double d2f_dna2 = d2f_dx2 * dx_dna * dx_dna + df_dx * d2x_dna2;
+    const double dx_dn_ad = m0_d - m0_a;
+    const double d2x_dn2_ad = -2.0;
+    const double df_dn_ad = df_interp_ad * dx_dn_ad;
+    const double d2f_dn2_ad = d2f_interp_ad * dx_dn_ad * dx_dn_ad + df_interp_ad * d2x_dn2_ad;
 
     dC_dfon[4] = 1.00;
     dC_dfon[5] = -0.50;
 
-    dC_dfon[9]  = -0.50 * df_dna;
-    dC_dfon[10] = 0.50 * df_dna;
-    dC_dfon[11] = -0.50 * df_dna;
-    dC_dfon[12] = 0.50 * df_dna;
-    d2C_dfon2[9]  = -0.50 * d2f_dna2;
-    d2C_dfon2[10] = 0.50 * d2f_dna2;
-    d2C_dfon2[11] = -0.50 * d2f_dna2;
-    d2C_dfon2[12] = 0.50 * d2f_dna2;
+    dC_dfon[9]  = -0.50 * df_dn_ad;
+    dC_dfon[10] = 0.50 * df_dn_ad;
+    dC_dfon[11] = -0.50 * df_dn_ad;
+    dC_dfon[12] = 0.50 * df_dn_ad;
+    d2C_dfon2[9]  = -0.50 * d2f_dn2_ad;
+    d2C_dfon2[10] = 0.50 * d2f_dn2_ad;
+    d2C_dfon2[11] = -0.50 * d2f_dn2_ad;
+    d2C_dfon2[12] = 0.50 * d2f_dn2_ad;
 
     dC_dfon[16] = 0.50;
     dC_dfon[17] = -1.00;
@@ -408,29 +408,29 @@ void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double nb_prime = oss2_fon_b_;
-    const double nc_prime = oss2_fon_c_;
-    const double x = nb_prime * nc_prime;
+    const double m0_b = oss2_fon_b_;
+    const double m0_c = oss2_fon_c_;
+    const double fon_prod_bc = m0_b * m0_c;
 
-    const double df_dx = df_interp(x);
-    const double d2f_dx2 = d2f_interp(x);
+    const double df_interp_bc = df_interp(fon_prod_bc);
+    const double d2f_interp_bc = d2f_interp(fon_prod_bc);
 
-    const double dx_dnb = nc_prime - nb_prime;
-    const double d2x_dnb2 = -2.0;
-    const double df_dnb = df_dx * dx_dnb;
-    const double d2f_dnb2 = d2f_dx2 * dx_dnb * dx_dnb + df_dx * d2x_dnb2;
+    const double dx_dn_bc = m0_c - m0_b;
+    const double d2x_dn2_bc = -2.0;
+    const double df_dn_bc = df_interp_bc * dx_dn_bc;
+    const double d2f_dn2_bc = d2f_interp_bc * dx_dn_bc * dx_dn_bc + df_interp_bc * d2x_dn2_bc;
 
     dC_dfon[6] = 1.00;
     dC_dfon[7] = -0.50;
 
-    dC_dfon[8]  = 0.50 * df_dnb;
-    dC_dfon[9]  = -0.50 * df_dnb;
-    dC_dfon[11] = -0.50 * df_dnb;
-    dC_dfon[13] = 0.50 * df_dnb;
-    d2C_dfon2[8]  = 0.50 * d2f_dnb2;
-    d2C_dfon2[9]  = -0.50 * d2f_dnb2;
-    d2C_dfon2[11] = -0.50 * d2f_dnb2;
-    d2C_dfon2[13] = 0.50 * d2f_dnb2;
+    dC_dfon[8]  = 0.50 * df_dn_bc;
+    dC_dfon[9]  = -0.50 * df_dn_bc;
+    dC_dfon[11] = -0.50 * df_dn_bc;
+    dC_dfon[13] = 0.50 * df_dn_bc;
+    d2C_dfon2[8]  = 0.50 * d2f_dn2_bc;
+    d2C_dfon2[9]  = -0.50 * d2f_dn2_bc;
+    d2C_dfon2[11] = -0.50 * d2f_dn2_bc;
+    d2C_dfon2[13] = 0.50 * d2f_dn2_bc;
 
     dC_dfon[14] = -1.00;
     dC_dfon[15] = 0.50;
@@ -442,7 +442,7 @@ void REKS44Space::optimize_config_fons(
     const std::vector<double>& E_micro, const FONSolverContext& ctx) {
     if (ctx.debug_level >= 1) {
         outfile->Printf("\n  === OSS1 FON Optimization ===\n");
-        outfile->Printf("  Initial n'_a=%.6f\n", get_oss1_fon_a());
+        outfile->Printf("  Initial m0_a=%.6f\n", get_oss1_fon_a());
     }
 
     optimize_1d_config_fon(
@@ -454,7 +454,7 @@ void REKS44Space::optimize_config_fons(
 
     if (ctx.debug_level >= 1) {
         outfile->Printf("\n  === OSS2 FON Optimization ===\n");
-        outfile->Printf("  Initial n'_b=%.6f\n", get_oss2_fon_b());
+        outfile->Printf("  Initial m0_b=%.6f\n", get_oss2_fon_b());
     }
 
     optimize_1d_config_fon(
@@ -465,9 +465,9 @@ void REKS44Space::optimize_config_fons(
         Config1DNR::scf_embedded_preset("OSS2", ctx.debug_level));
 
     if (ctx.debug_level >= 1) {
-        outfile->Printf("  OSS1 FON: n'_a=%12.8f (n'_d=%12.8f)\n",
+        outfile->Printf("  OSS1 FON: m0_a=%12.8f (m0_d=%12.8f)\n",
                         get_oss1_fon_a(), 2.0 - get_oss1_fon_a());
-        outfile->Printf("  OSS2 FON: n'_b=%12.8f (n'_c=%12.8f)\n",
+        outfile->Printf("  OSS2 FON: m0_b=%12.8f (m0_c=%12.8f)\n",
                         get_oss2_fon_b(), 2.0 - get_oss2_fon_b());
     }
 }

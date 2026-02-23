@@ -53,14 +53,14 @@ void REKS22Space::compute_weights_DES1(std::vector<double>& C_L) const {
 
     C_L.assign(n_microstates(), 0.0);
 
-    const double n_a = pairs_[0].fon_p;
-    const double n_b = pairs_[0].fon_q;
-    const double f_ab = f_interp(n_a * n_b);
+    const double n0_a = pairs_[0].fon_p;
+    const double n0_b = pairs_[0].fon_q;
+    const double f_interp_ab = f_interp(n0_a * n0_b);
 
-    C_L[0] = n_b / 2.0;
-    C_L[1] = n_a / 2.0;
-    C_L[2] = f_ab;
-    C_L[3] = -f_ab;
+    C_L[0] = n0_b / 2.0;
+    C_L[1] = n0_a / 2.0;
+    C_L[2] = f_interp_ab;
+    C_L[3] = -f_interp_ab;
 }
 
 // ============================================================================
@@ -75,9 +75,9 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
     SIResult result;
     result.n_states = 3;
 
-    double Wrs = lagrangians[0];
-    double n_r = pairs_[0].fon_p;
-    double n_s = pairs_[0].fon_q;
+    double W_ab = lagrangians[0];
+    double n0_a = pairs_[0].fon_p;
+    double n0_b = pairs_[0].fon_q;
 
     // Diagonal energies from canonical weight functions
     double E_PPS = compute_energy_for_config(0, E_micro);
@@ -85,11 +85,11 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
     double E_DES = compute_energy_for_config(2, E_micro);
 
     // Off-diagonal coupling elements (K1-type: FON factors * Lagrange multiplier)
-    // Filatov 2015 eq (29), 2019 eq (6): H_PPS_OSS = (sqrt(n_a) - sqrt(n_b)) * epsilon_ab
-    double H_12 = Wrs * (std::sqrt(n_r) - std::sqrt(n_s));
+    // Filatov 2015 eq (29), 2019 eq (6): H_PPS_OSS = (sqrt(n0_a) - sqrt(n0_b)) * epsilon_ab
+    double H_12 = W_ab * (std::sqrt(n0_a) - std::sqrt(n0_b));
 
-    // H_OSS_DES = (sqrt(n_a) + sqrt(n_b)) * epsilon_ab
-    double H_23 = Wrs * (std::sqrt(n_r) + std::sqrt(n_s));
+    // H_OSS_DES = (sqrt(n0_a) + sqrt(n0_b)) * epsilon_ab
+    double H_23 = W_ab * (std::sqrt(n0_a) + std::sqrt(n0_b));
 
     // 3SI: 3x3 symmetric matrix
     // H = | E_PPS   H_12    0    |
@@ -127,7 +127,7 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(
 }
 
 void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIResult& si_result) const {
-    double Wrs = lagrangians_[0];
+    double W_ab = lagrangians_[0];
     const auto& si = si_result;
 
     outfile->Printf("\n  ============================================================\n");
@@ -142,9 +142,9 @@ void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIR
 
     // Off-diagonal coupling
     outfile->Printf("\n  Off-diagonal Coupling:\n");
-    outfile->Printf("    Wrs (Lagrange multiplier)         = %20.12f Ha\n", Wrs);
-    outfile->Printf("    H_12 = Wrs*(sqrt(n_r)-sqrt(n_s))         = %20.12f Ha\n", si.hamiltonian[1]);
-    outfile->Printf("    H_23 = Wrs*(sqrt(n_r)+sqrt(n_s))         = %20.12f Ha\n", si.hamiltonian[5]);
+    outfile->Printf("    W_ab (Lagrange multiplier)         = %20.12f Ha\n", W_ab);
+    outfile->Printf("    H_12 = W_ab*(sqrt(n0_a)-sqrt(n0_b))         = %20.12f Ha\n", si.hamiltonian[1]);
+    outfile->Printf("    H_23 = W_ab*(sqrt(n0_a)+sqrt(n0_b))         = %20.12f Ha\n", si.hamiltonian[5]);
 
     // 3SI-2SA eigenvalues
     outfile->Printf("\n  3SI-2SA-REKS State Energies:\n");

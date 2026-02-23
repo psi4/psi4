@@ -76,14 +76,14 @@ void REKS22Space::compute_config_weights(int K, std::vector<double>& C_L) const 
 void REKS22Space::compute_weights_PPS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double n_a = pairs_[0].fon_p;
-    const double n_b = pairs_[0].fon_q;
-    const double f_ab = f_interp(n_a * n_b);
+    const double n0_a = pairs_[0].fon_p;
+    const double n0_b = pairs_[0].fon_q;
+    const double f_interp_ab = f_interp(n0_a * n0_b);
 
-    C_L[0] = 0.50 * n_a;
-    C_L[1] = 0.50 * n_b;
-    C_L[2] = -1.00 * f_ab;
-    C_L[3] = 1.00 * f_ab;
+    C_L[0] = 0.50 * n0_a;
+    C_L[1] = 0.50 * n0_b;
+    C_L[2] = -1.00 * f_interp_ab;
+    C_L[3] = 1.00 * f_interp_ab;
 }
 
 void REKS22Space::compute_weights_OSS1(std::vector<double>& C_L) const {
@@ -116,24 +116,24 @@ void REKS22Space::compute_weight_derivs_PPS1(
     d2C_dfon2.assign(n_microstates(), 0.0);
 
     if (pair_idx == 0) {
-        const double n_a = pairs_[0].fon_p;
-        const double n_b = pairs_[0].fon_q;
-        const double x_ab = n_a * n_b;
+        const double n0_a = pairs_[0].fon_p;
+        const double n0_b = pairs_[0].fon_q;
+        const double fon_prod_ab = n0_a * n0_b;
 
-        const double df_ab_dx = df_interp(x_ab);
-        const double d2f_ab_dx2 = d2f_interp(x_ab);
+        const double df_interp_ab = df_interp(fon_prod_ab);
+        const double d2f_interp_ab = d2f_interp(fon_prod_ab);
 
-        const double dx_ab_dna = n_b - n_a;
-        const double d2x_ab_dna2 = -2.0;
-        const double df_ab_dna = df_ab_dx * dx_ab_dna;
-        const double d2f_ab_dna2 = d2f_ab_dx2 * dx_ab_dna * dx_ab_dna + df_ab_dx * d2x_ab_dna2;
+        const double dx_dn_ab = n0_b - n0_a;
+        const double d2x_dn2_ab = -2.0;
+        const double df_dn_ab = df_interp_ab * dx_dn_ab;
+        const double d2f_dn2_ab = d2f_interp_ab * dx_dn_ab * dx_dn_ab + df_interp_ab * d2x_dn2_ab;
 
         dC_dfon[0] = 0.50;
         dC_dfon[1] = -0.50;
-        dC_dfon[2] = -1.00 * df_ab_dna;
-        dC_dfon[3] = 1.00 * df_ab_dna;
-        d2C_dfon2[2] = -1.00 * d2f_ab_dna2;
-        d2C_dfon2[3] = 1.00 * d2f_ab_dna2;
+        dC_dfon[2] = -1.00 * df_dn_ab;
+        dC_dfon[3] = 1.00 * df_dn_ab;
+        d2C_dfon2[2] = -1.00 * d2f_dn2_ab;
+        d2C_dfon2[3] = 1.00 * d2f_dn2_ab;
     }
 }
 
