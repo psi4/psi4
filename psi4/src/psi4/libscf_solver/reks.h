@@ -383,8 +383,7 @@ class REKS : public RHF {
     }
 
     /// Get SI state energy for state index (0 = ground, 1 = S1, etc.)
-    /// For REKS(4,4): uses stored 9SI result from compute_si()
-    /// For REKS(2,2): computes on the fly (3x3 diagonalization)
+    /// Uses stored SI result from compute_si() (populated for all active spaces)
     /// @param state State index (0 = S0, 1 = S1, 2 = S2, ...)
     [[nodiscard]] double get_SI_energy(int state) const;
 

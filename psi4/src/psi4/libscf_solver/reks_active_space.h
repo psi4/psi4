@@ -813,6 +813,13 @@ public:
         const std::vector<double>& E_micro,
         const std::vector<double>& lagrangians) const override;
 
+    [[nodiscard]] SIResult compute_SI_energies(
+        const std::vector<double>& E_micro,
+        const std::vector<SharedMatrix>& F_alpha_MO,
+        const std::vector<SharedMatrix>& F_beta_MO,
+        const std::vector<double>& lagrangians,
+        const std::vector<int>& active_mo_indices,
+        int n_si_states) const override;
 
     void print_si_results(
         const std::vector<double>& E_micro,
