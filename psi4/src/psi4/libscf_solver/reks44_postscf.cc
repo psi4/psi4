@@ -464,6 +464,11 @@ REKS44Space::DeltaIntegrals3 REKS44Space::compute_delta_integrals_3(
         -F_a(29, a, d) - F_a(9, a, d)
         +F_b(29, a, d) + F_b(9, a, d));
 
+    // Delta_ab,cd: L9 (|a,b,c_,d_|) + L29 (|a,b_,c_,d|), element [c,d]
+    delta.ab_cd = 0.5 * (
+        -F_a(9, c, d) - F_a(29, c, d)
+        +F_b(9, c, d) + F_b(29, c, d));
+
     // Delta_ac,cd: L32 (ac singlet) + L12 (ac triplet), element [a,b]
     delta.ac_cd = 0.5 * (
         -F_a(32, a, b) - F_a(12, a, b)
