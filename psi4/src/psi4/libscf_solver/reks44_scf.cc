@@ -322,8 +322,12 @@ void REKS44Space::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int 
 
     const double fon_prod_ad = n0_a * n0_d;
     const double fon_prod_bc = n0_b * n0_c;
-    const double df_dn_ad = df_interp(fon_prod_ad) * (n0_d - n0_a);
-    const double df_dn_bc = df_interp(fon_prod_bc) * (n0_c - n0_b);
+    const double df_interp_ad = df_interp(fon_prod_ad);
+    const double df_interp_bc = df_interp(fon_prod_bc);
+    const double dx_dn_ad = n0_d - n0_a;
+    const double dx_dn_bc = n0_c - n0_b;
+    const double df_dn_ad = df_interp_ad * dx_dn_ad;
+    const double df_dn_bc = df_interp_bc * dx_dn_bc;
 
     d2C_mixed[0] = 0.25;
     d2C_mixed[1] = -0.25;
