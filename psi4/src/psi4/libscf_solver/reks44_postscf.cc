@@ -615,13 +615,21 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[0 * 9 + 5] = H[5 * 9 + 0] = H05;
 
     // ========================================================================
-    // H[0][6]: PPS-DSPS coupling (exact Delta formula)
-    // H_06 = sqrt(3)/2*(sqrt(n0_a*n0_b) + sqrt(n0_c*n0_d))*Delta_ac,bd
-    //      + sqrt(3)/2*(sqrt(n0_a*n0_c) + sqrt(n0_b*n0_d))*Delta_ab,cd
+    // H[0][6]: PPS-DSPS coupling (exact Delta formula from ssr44f.txt lines 456-467)
+    // 6 K2c integrals: 3 normal + 3 cross (cross = 2*normal for same-pair,
+    //   K2c(a,d|b_,c_) is inherently cross with no normal counterpart)
+    // H_06 = 5/(2*sqrt(3)) * (snab+sncd) * delta.ac_bd
+    //       + 1/sqrt(3) * (snab+snac+snbd+sncd) * delta.ad_bc
+    //       + 5/(2*sqrt(3)) * (snac+snbd) * delta.ab_cd
     // ========================================================================
     double sqrt3_half = std::sqrt(3.0) / 2.0;
-    double H06 = sqrt3_half * (std::sqrt(n0_a * n0_b) + std::sqrt(n0_c * n0_d)) * delta.ac_bd
-               + sqrt3_half * (std::sqrt(n0_a * n0_c) + std::sqrt(n0_b * n0_d)) * delta.ab_cd;
+    double c_5_2s3 = 5.0 / (2.0 * std::sqrt(3.0));  // 5/(2*sqrt(3)) = 1.44338
+    double c_1_s3 = 1.0 / std::sqrt(3.0);             // 1/sqrt(3)     = 0.57735
+    double snab = std::sqrt(n0_a * n0_b), sncd = std::sqrt(n0_c * n0_d);
+    double snac = std::sqrt(n0_a * n0_c), snbd = std::sqrt(n0_b * n0_d);
+    double H06 = c_5_2s3 * (snab + sncd) * delta.ac_bd
+               + c_1_s3 * (snab + snac + snbd + sncd) * delta.ad_bc
+               + c_5_2s3 * (snac + snbd) * delta.ab_cd;
     H[0 * 9 + 6] = H[6 * 9 + 0] = H06;
 
     // ========================================================================
@@ -866,22 +874,29 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[5 * 9 + 8] = H[8 * 9 + 5] = H58;
 
     // ========================================================================
-    // H[6][7]: DSPS-DES1 coupling (pure Delta)
-    // H_67 = sqrt(3)/2*(sqrt(n0_a*n0_c) - sqrt(n0_b*n0_d))*Delta_ac,bd
-    //      - sqrt(3)/2*(sqrt(n0_a*n0_b) - sqrt(n0_c*n0_d))*Delta_ab,cd
+    // H[6][7]: DSPS-DES1 coupling (exact Delta formula from ssr44f.txt lines 1190-1201)
+    // H_67 = 5/(2*sqrt(3)) * A * delta.ac_bd
+    //       + 1/sqrt(3) * (A-B) * delta.ad_bc
+    //       - 5/(2*sqrt(3)) * B * delta.ab_cd
+    //   where A = snac-snbd, B = snab-sncd
     // ========================================================================
-    double H67 = sqrt3_half * (std::sqrt(n0_a * n0_c) - std::sqrt(n0_b * n0_d)) * delta.ac_bd
-               - sqrt3_half * (std::sqrt(n0_a * n0_b) - std::sqrt(n0_c * n0_d)) * delta.ab_cd;
+    double A67 = std::sqrt(n0_a * n0_c) - std::sqrt(n0_b * n0_d);  // snac - snbd
+    double B67 = std::sqrt(n0_a * n0_b) - std::sqrt(n0_c * n0_d);  // snab - sncd
+    double H67 = c_5_2s3 * A67 * delta.ac_bd
+               + c_1_s3 * (A67 - B67) * delta.ad_bc
+               - c_5_2s3 * B67 * delta.ab_cd;
     H[6 * 9 + 7] = H[7 * 9 + 6] = H67;
 
     // ========================================================================
-    // H[6][8]: DSPS-DES2 coupling (pure Delta)
-    // H_68 = -sqrt(3)/2*(sqrt(n0_a*n0_c) - sqrt(n0_b*n0_d))*Delta_ac,bd
-    //      - sqrt(3)/2*(sqrt(n0_a*n0_b) - sqrt(n0_c*n0_d))*Delta_ab,cd
-    // Same as H[6][7] but first term sign flips
+    // H[6][8]: DSPS-DES2 coupling (exact Delta formula from ssr44f.txt lines 1330-1341)
+    // H_68 = -5/(2*sqrt(3)) * A * delta.ac_bd
+    //        - 1/sqrt(3) * (A+B) * delta.ad_bc
+    //        - 5/(2*sqrt(3)) * B * delta.ab_cd
+    //   where A = snac-snbd, B = snab-sncd (same as H67)
     // ========================================================================
-    double H68 = -sqrt3_half * (std::sqrt(n0_a * n0_c) - std::sqrt(n0_b * n0_d)) * delta.ac_bd
-                - sqrt3_half * (std::sqrt(n0_a * n0_b) - std::sqrt(n0_c * n0_d)) * delta.ab_cd;
+    double H68 = -c_5_2s3 * A67 * delta.ac_bd
+                - c_1_s3 * (A67 + B67) * delta.ad_bc
+                - c_5_2s3 * B67 * delta.ab_cd;
     H[6 * 9 + 8] = H[8 * 9 + 6] = H68;
 
     // Store full Hamiltonian in result
