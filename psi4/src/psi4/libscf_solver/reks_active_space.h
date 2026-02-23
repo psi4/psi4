@@ -833,7 +833,7 @@ private:
 
     // SA-REKS(2,2) Configuration Weight Computation
     void compute_weights_PPS(std::vector<double>& C_L) const;
-    void compute_weights_OSS(std::vector<double>& C_L) const;
+    void compute_weights_OSS1(std::vector<double>& C_L) const;
     void compute_weights_DES(std::vector<double>& C_L) const;
 
     // Weight derivatives
@@ -841,6 +841,15 @@ private:
         std::vector<double>& dC_dfon,
         std::vector<double>& d2C_dfon2,
         int pair_idx) const;
+
+    void compute_weight_derivs_OSS1(
+        std::vector<double>& dC_dfon,
+        std::vector<double>& d2C_dfon2,
+        int pair_idx) const;
+
+    // Mixed cross-pair derivatives (trivial for single pair)
+    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
+        std::vector<double>& d2C_mixed) const override;
 };
 
 // ============================================================================
