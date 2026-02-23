@@ -832,12 +832,12 @@ private:
     void init_microstates();
 
     // SA-REKS(2,2) Configuration Weight Computation
-    void compute_weights_PPS(std::vector<double>& C_L) const;
+    void compute_weights_PPS1(std::vector<double>& C_L) const;
     void compute_weights_OSS1(std::vector<double>& C_L) const;
-    void compute_weights_DES(std::vector<double>& C_L) const;
+    void compute_weights_DES1(std::vector<double>& C_L) const;
 
     // Weight derivatives
-    void compute_weight_derivs_PPS(
+    void compute_weight_derivs_PPS1(
         std::vector<double>& dC_dfon,
         std::vector<double>& d2C_dfon2,
         int pair_idx) const;
@@ -1042,7 +1042,7 @@ private:
      * @brief Compute PPS (Perfectly Paired Singlet) weights
      * Uses current FONs (n_a, n_b, n_c, n_d)
      */
-    void compute_weights_PPS(std::vector<double>& C_L) const;
+    void compute_weights_PPS1(std::vector<double>& C_L) const;
 
     /**
      * @brief Compute OSS1 weights (single excitation in (b,c) pair)
@@ -1097,7 +1097,7 @@ private:
     /**
      * @brief Compute PPS weight derivatives
      */
-    void compute_weight_derivs_PPS(
+    void compute_weight_derivs_PPS1(
         std::vector<double>& dC_dfon,
         std::vector<double>& d2C_dfon2,
         int pair_idx) const;

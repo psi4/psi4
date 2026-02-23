@@ -46,8 +46,8 @@ namespace reks {
 // SI-only Configuration Weights
 // ============================================================================
 
-void REKS22Space::compute_weights_DES(std::vector<double>& C_L) const {
-    // DES (Doubly Excited Singlet) weighting factors.
+void REKS22Space::compute_weights_DES1(std::vector<double>& C_L) const {
+    // DES1 (Doubly Excited Singlet) weighting factors.
     // PPS with a<->b swapped, f sign flipped.
     // Source: SSR generator Step 10 diagonal, S=0 Ms=0, DES config
 
