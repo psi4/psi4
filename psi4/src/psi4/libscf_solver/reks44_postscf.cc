@@ -500,6 +500,8 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     double W_bc = lagrangians[1];
     double W_ac = lagrangians.size() > 2 ? lagrangians[2] : 0.0;
     double W_bd = lagrangians.size() > 3 ? lagrangians[3] : 0.0;
+    double W_ab = lagrangians.size() > 4 ? lagrangians[4] : 0.0;
+    double W_cd = lagrangians.size() > 5 ? lagrangians[5] : 0.0;
 
     // Full 9x9 SI Hamiltonian: off-diagonal elements use Lagrange multipliers
     // (epsilon terms) and 3-index Delta integrals from microstate Fock matrices.
@@ -628,6 +630,42 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
                - 0.5 * (std::sqrt(m0_a * m0_c) + std::sqrt(m0_d * m0_b))
                * (2.0 * delta.ad_bc - delta.ac_bd);
     H[1 * 9 + 2] = H[2 * 9 + 1] = H12;
+
+    // ========================================================================
+    // H[1][3]: OSS1-OSS3 coupling (epsilon W_cd + K2b deltas)
+    // Microstates L20, L35. Ref: ssr44f.txt lines 650-656.
+    // ========================================================================
+    double H13 = 0.5 * (std::sqrt(m0_a * m1_a) - std::sqrt(m0_d * m1_c)) * W_cd
+               + 0.5 * (std::sqrt(m0_a * m1_a) + std::sqrt(m0_d * m1_c)) * delta.bc_bd
+               + 0.5 * (std::sqrt(m0_a * m1_c) + std::sqrt(m0_d * m1_a)) * delta.ac_ad;
+    H[1 * 9 + 3] = H[3 * 9 + 1] = H13;
+
+    // ========================================================================
+    // H[1][4]: OSS1-OSS4 coupling (epsilon W_ab + K2b deltas)
+    // Microstates L24, L32. Ref: ssr44f.txt lines 657-663.
+    // ========================================================================
+    double H14 = 0.5 * (std::sqrt(m0_d * m1_d) - std::sqrt(m0_a * m1_b)) * W_ab
+               + 0.5 * (std::sqrt(m0_a * m1_d) + std::sqrt(m0_d * m1_b)) * delta.ad_bd
+               + 0.5 * (std::sqrt(m0_a * m1_b) + std::sqrt(m0_d * m1_d)) * delta.ac_bc;
+    H[1 * 9 + 4] = H[4 * 9 + 1] = H14;
+
+    // ========================================================================
+    // H[2][3]: OSS2-OSS3 coupling (epsilon W_ab + K2b deltas)
+    // Microstates L20, L35. Ref: ssr44f.txt lines 759-765.
+    // ========================================================================
+    double H23 = 0.5 * (std::sqrt(m0_c * m1_c) - std::sqrt(m0_b * m1_a)) * W_ab
+               + 0.5 * (std::sqrt(m0_b * m1_a) + std::sqrt(m0_c * m1_c)) * delta.ad_bd
+               + 0.5 * (std::sqrt(m0_b * m1_c) + std::sqrt(m0_c * m1_a)) * delta.ac_bc;
+    H[2 * 9 + 3] = H[3 * 9 + 2] = H23;
+
+    // ========================================================================
+    // H[2][4]: OSS2-OSS4 coupling (epsilon W_cd + K2b deltas)
+    // Microstates L24, L32. Ref: ssr44f.txt lines 766-772.
+    // ========================================================================
+    double H24 = 0.5 * (std::sqrt(m0_b * m1_b) - std::sqrt(m0_c * m1_d)) * W_cd
+               + 0.5 * (std::sqrt(m0_b * m1_d) + std::sqrt(m0_c * m1_b)) * delta.bc_bd
+               + 0.5 * (std::sqrt(m0_b * m1_b) + std::sqrt(m0_c * m1_d)) * delta.ac_ad;
+    H[2 * 9 + 4] = H[4 * 9 + 2] = H24;
 
     // ========================================================================
     // H[1][5]: OSS1-DOSS coupling (pure epsilon)

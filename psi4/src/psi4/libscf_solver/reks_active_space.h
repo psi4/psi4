@@ -927,7 +927,11 @@ public:
 
     [[nodiscard]] const std::vector<LagrangianPair>& get_lagrangian_pairs() const override {
         // [0]=W_ad (a->d), [1]=W_bc (b->c), [2]=W_ac (a->c), [3]=W_bd (b->d)
-        static const std::vector<LagrangianPair> pairs = {{0, 3}, {1, 2}, {0, 2}, {1, 3}};
+        // [4]=W_ab (a->b), [5]=W_cd (c->d) — needed for H13,H14,H23,H24
+        static const std::vector<LagrangianPair> pairs = {
+            {0, 3}, {1, 2}, {0, 2}, {1, 3},
+            {0, 1}, {2, 3}
+        };
         return pairs;
     }
 
