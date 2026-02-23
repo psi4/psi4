@@ -98,21 +98,17 @@ void REKS44Space::compute_weights_OSS4(std::vector<double>& C_L) const {
 
 void REKS44Space::compute_weights_DOSS(std::vector<double>& C_L) const {
     // DOSS: Double Open-Shell Singlet (Configuration K=5)
-    // Both GVB pairs in OSS coupling, all FONs = 1
+    // Fully open-shell microstates, constant weights (all FONs = 1)
+    // Reference: ssr44f.txt lines 1801-1807, C_L^[DOSS_SPS1_0, DOSS_SPS1_0]
 
     C_L.assign(n_microstates(), 0.0);
 
-    // For DOSS with all FONs = 1: f(1) = 1
-    const double f_interp_ad = f_interp(1.0);
-    const double f_interp_bc = f_interp(1.0);
-
-    // (b,c) coupling
-    C_L[4] = -f_interp_bc / 2.0;
-    C_L[5] = +f_interp_bc / 2.0;
-
-    // (a,d) coupling
-    C_L[6] = -f_interp_ad / 2.0;
-    C_L[7] = +f_interp_ad / 2.0;
+    C_L[8]  = -0.50;   // |a,b,c,d_|
+    C_L[9]  = +1.50;   // |a,b,c_,d_|
+    C_L[10] = -0.50;   // |a,b,c_,d|
+    C_L[11] = +1.50;   // |a,b_,c,d_|
+    C_L[12] = -0.50;   // |a,b_,c,d|
+    C_L[13] = -0.50;   // |a,b_,c_,d_|
 }
 
 void REKS44Space::compute_weights_DSPS(std::vector<double>& C_L) const {
