@@ -152,12 +152,13 @@ inline double df_interp(double x) {
 /**
  * @brief Second derivative d2f/dx2 of interpolating function
  *
- * Differentiating df/dx = f * (exponent/x - c*ln(x)):
- *   d2f/dx2 = (df/dx) * (exponent/x - c*ln(x))
- *           + f * (-exponent/x^2 - c/x)
+ * Differentiating df/dx = f * T where T = g/x - c*ln(x):
+ *   f'' = f * (T^2 + T')
+ *   T' = d/dx[g/x] - c/x = (c*delta-1)/x^2 - c/x
  *
- * Let term1 = exponent/x - c*ln(x), then:
- *   d2f/dx2 = f * (term1^2 - exponent/x^2 - c/x)
+ * Equivalently with g = exponent:
+ *   T' = -g/x^2 - 2*c/x
+ *   d2f/dx2 = f * (T^2 - g/x^2 - 2*c/x)
  *
  * @param x Product of FONs: n_p * n_q
  * @return Second derivative d2f/dx2
@@ -173,7 +174,7 @@ inline double d2f_interp(double x) {
     const double log_x = std::log(x);
 
     const double term1 = exponent / x - c * log_x;
-    const double term2 = -exponent / (x * x) - c / x;
+    const double term2 = -exponent / (x * x) - 2.0 * c / x;
 
     return f * (term1 * term1 + term2);
 }

@@ -22,7 +22,7 @@ E_sa, wfn = energy('pbe', return_wfn=True)
 
 # Reference values — must match FON_SOLVER=2 results
 E_sa_ref      = -0.9231842577
-n_a_ref       =  1.6522513996
+n_a_ref       =  1.6522513649
 E_SI_S0_ref   = -1.0165937019
 E_SI_S1_ref   = -0.8297748134
 

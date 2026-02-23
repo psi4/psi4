@@ -34,8 +34,8 @@ E_SI_S1_ref   = -1.7079799933
 n_a_ref = 1.9895208567
 n_d_ref = 0.0104791433
 # Pair 1 (b,c): significant multireference character
-n_b_ref = 1.6711956285
-n_c_ref = 0.3288043715
+n_b_ref = 1.6711955110
+n_c_ref = 0.3288044890
 
 # Test SA-REKS total energy
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy")  #TEST

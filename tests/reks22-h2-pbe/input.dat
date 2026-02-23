@@ -29,8 +29,8 @@ E_SI_S0_ref   = -1.0165937213
 E_SI_S1_ref   = -0.8297747940
 
 # FON reference - PBE shows fractional occupations at this geometry
-n_a_ref = 1.6522467386
-n_d_ref = 0.3477532614
+n_a_ref = 1.6522467757
+n_d_ref = 0.3477532243
 
 # Test SA-REKS total energy
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2)/PBE energy")  #TEST
