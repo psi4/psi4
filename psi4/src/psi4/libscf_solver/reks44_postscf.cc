@@ -49,49 +49,51 @@ namespace reks {
 // ============================================================================
 
 void REKS44Space::compute_weights_OSS3(std::vector<double>& C_L) const {
-    // OSS3: Open-Shell Singlet with inter-pair (a,c)/(b,d) pairing
-    // (a,c) OSS pair (fixed at 1), (b,d) GVB pair (optimized)
+    // OSS3: A[Psi_0(a,c) * Psi_1(b,d)]
+    // (a,c) GVB pair (optimized m'_a), (b,d) OSS pair (fixed at 1)
+    // Source: ssr44f.txt lines 859-867
 
     C_L.assign(n_microstates(), 0.0);
 
-    // OSS3 FONs: (a,c) fixed at 1, (b,d) optimized
-    const double mb = oss3_fon_b_;
-    const double md = oss3_fon_d_;
-    const double f_bd = f_interp(mb * md);
+    const double ma = oss3_fon_a_;
+    const double mc = oss3_fon_c_;
+    const double f = f_interp(ma * mc);
 
-    // Closed-shell: only L=2 (bb_dd_) compatible with OSS3
-    C_L[2] = md / 4.0;
+    // (a,c) GVB pair microstates
+    C_L[20] = +ma;
+    C_L[21] = -ma / 2.0;
+    C_L[35] = +mc;
+    C_L[36] = -mc / 2.0;
 
-    // (a,c) coupling: OSS configuration
-    C_L[32] = mb / 2.0 + 1.0;
-    C_L[12] = -1.0;
-
-    // (b,d) coupling: GVB pair
-    C_L[20] = -f_bd;
-    C_L[21] = +f_bd;
+    // (b,d) OSS coupling microstates (through f_interp)
+    C_L[9]  = -f / 2.0;
+    C_L[8]  = +f / 2.0;
+    C_L[29] = -f / 2.0;
+    C_L[12] = +f / 2.0;
 }
 
 void REKS44Space::compute_weights_OSS4(std::vector<double>& C_L) const {
-    // OSS4: Open-Shell Singlet with inter-pair (b,d)/(a,c) pairing
-    // (b,d) OSS pair (fixed at 1), (a,c) GVB pair (optimized)
+    // OSS4: A[Psi_1(a,c) * Psi_0(b,d)]
+    // (b,d) GVB pair (optimized m'_b), (a,c) OSS pair (fixed at 1)
+    // Source: ssr44f.txt lines 965-973
 
     C_L.assign(n_microstates(), 0.0);
 
-    // OSS4 FONs: (b,d) fixed at 1, (a,c) optimized
-    const double ma = oss4_fon_a_;
-    const double mc = oss4_fon_c_;
-    const double f_ac = f_interp(ma * mc);
+    const double mb = oss4_fon_b_;
+    const double md = oss4_fon_d_;
+    const double f = f_interp(mb * md);
 
-    // Closed-shell: only L=1 (aa_cc_) compatible with OSS4
-    C_L[1] = mc / 4.0;
+    // (b,d) GVB pair microstates
+    C_L[24] = +mb;
+    C_L[25] = -mb / 2.0;
+    C_L[32] = +md;
+    C_L[31] = -md / 2.0;
 
-    // (a,c) coupling: GVB pair
-    C_L[32] = -f_ac;
-    C_L[12] = +f_ac;
-
-    // (b,d) coupling: OSS configuration
-    C_L[20] = ma / 2.0 + 1.0;
-    C_L[21] = -1.0;
+    // (a,c) OSS coupling microstates (through f_interp)
+    C_L[9]  = -f / 2.0;
+    C_L[10] = +f / 2.0;
+    C_L[29] = -f / 2.0;
+    C_L[13] = +f / 2.0;
 }
 
 void REKS44Space::compute_weights_DOSS(std::vector<double>& C_L) const {
@@ -223,8 +225,8 @@ double REKS44Space::compute_hessian_OSS4(const std::vector<double>& E_micro) con
 
 double REKS44Space::optimize_oss3_fon(const std::vector<double>& E_micro) {
     return optimize_1d_config_fon(
-        oss3_fon_b_,
-        [this](double f) { set_oss3_fon_b(f); },
+        oss3_fon_a_,
+        [this](double f) { set_oss3_fon_a(f); },
         [this, &E_micro]() { return compute_gradient_OSS3(E_micro); },
         [this, &E_micro]() { return compute_hessian_OSS3(E_micro); },
         Config1DNR::post_scf_preset());
@@ -232,8 +234,8 @@ double REKS44Space::optimize_oss3_fon(const std::vector<double>& E_micro) {
 
 double REKS44Space::optimize_oss4_fon(const std::vector<double>& E_micro) {
     return optimize_1d_config_fon(
-        oss4_fon_a_,
-        [this](double f) { set_oss4_fon_a(f); },
+        oss4_fon_b_,
+        [this](double f) { set_oss4_fon_b(f); },
         [this, &E_micro]() { return compute_gradient_OSS4(E_micro); },
         [this, &E_micro]() { return compute_hessian_OSS4(E_micro); },
         Config1DNR::post_scf_preset());
@@ -242,73 +244,81 @@ double REKS44Space::optimize_oss4_fon(const std::vector<double>& E_micro) {
 void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
-    // OSS3 weight derivatives w.r.t. m_b
-    // (a,c) OSS pair (fixed), (b,d) GVB pair (optimized)
+    // OSS3 weight derivatives w.r.t. m'_a
+    // (a,c) GVB pair (optimized m'_a), (b,d) OSS pair (fixed)
 
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    // OSS3 FONs
-    const double mb = oss3_fon_b_;
-    const double md = oss3_fon_d_;
+    const double ma = oss3_fon_a_;
+    const double mc = oss3_fon_c_;
 
-    // x = m_b * m_d, dx/dm_b = m_d - m_b (since m_d = 2 - m_b)
-    const double x = mb * md;
-    const double dx_dmb = md - mb;          // = (2 - m_b) - m_b = 2 - 2*m_b
-    const double d2x_dmb2 = -2.0;
+    // x = m'_a * m'_c, dx/dm'_a = m'_c - m'_a (since m'_c = 2 - m'_a)
+    const double x = ma * mc;
+    const double dx = mc - ma;              // = 2 - 2*m'_a
+    const double d2x = -2.0;
 
     const double df_dx = df_interp(x);
     const double d2f_dx2 = d2f_interp(x);
-    const double df_dmb = df_dx * dx_dmb;
-    const double d2f_dmb2 = d2f_dx2 * dx_dmb * dx_dmb + df_dx * d2x_dmb2;
+    const double dF = df_dx * dx;
+    const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    // (a,c) coupling: L32 singlet (C = mb/2 + 1), L12 triplet (constant)
-    dC_dfon[32] = 0.5;
+    // (a,c) GVB pair: L20(+ma), L21(-ma/2), L35(+mc), L36(-mc/2)
+    dC_dfon[20] = +1.0;
+    dC_dfon[21] = -0.5;
+    dC_dfon[35] = -1.0;        // d(mc)/d(ma) = -1
+    dC_dfon[36] = +0.5;        // d(-mc/2)/d(ma) = +0.5
 
-    // (b,d) coupling
-    dC_dfon[20] = -df_dmb;
-    dC_dfon[21] = +df_dmb;
-    d2C_dfon2[20] = -d2f_dmb2;
-    d2C_dfon2[21] = +d2f_dmb2;
+    // (b,d) OSS coupling: L9(-f/2), L8(+f/2), L29(-f/2), L12(+f/2)
+    dC_dfon[9]  = -dF / 2.0;
+    dC_dfon[8]  = +dF / 2.0;
+    dC_dfon[29] = -dF / 2.0;
+    dC_dfon[12] = +dF / 2.0;
 
-    // Closed-shell L=2: C_2 = m_d/4 = (2-m_b)/4
-    dC_dfon[2] = -0.25;
+    d2C_dfon2[9]  = -d2F / 2.0;
+    d2C_dfon2[8]  = +d2F / 2.0;
+    d2C_dfon2[29] = -d2F / 2.0;
+    d2C_dfon2[12] = +d2F / 2.0;
 }
 
 void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
-    // OSS4 weight derivatives w.r.t. m_a
-    // (b,d) OSS pair (fixed), (a,c) GVB pair (optimized)
+    // OSS4 weight derivatives w.r.t. m'_b
+    // (b,d) GVB pair (optimized m'_b), (a,c) OSS pair (fixed)
 
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    // OSS4 FONs
-    const double ma = oss4_fon_a_;
-    const double mc = oss4_fon_c_;
+    const double mb = oss4_fon_b_;
+    const double md = oss4_fon_d_;
 
-    // x = m_a * m_c, dx/dm_a = m_c - m_a (since m_c = 2 - m_a)
-    const double x = ma * mc;
-    const double dx_dma = mc - ma;          // = (2 - m_a) - m_a = 2 - 2*m_a
-    const double d2x_dma2 = -2.0;
+    // x = m'_b * m'_d, dx/dm'_b = m'_d - m'_b (since m'_d = 2 - m'_b)
+    const double x = mb * md;
+    const double dx = md - mb;              // = 2 - 2*m'_b
+    const double d2x = -2.0;
 
     const double df_dx = df_interp(x);
     const double d2f_dx2 = d2f_interp(x);
-    const double df_dma = df_dx * dx_dma;
-    const double d2f_dma2 = d2f_dx2 * dx_dma * dx_dma + df_dx * d2x_dma2;
+    const double dF = df_dx * dx;
+    const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    // (a,c) coupling
-    dC_dfon[32] = -df_dma;
-    dC_dfon[12] = +df_dma;
-    d2C_dfon2[32] = -d2f_dma2;
-    d2C_dfon2[12] = +d2f_dma2;
+    // (b,d) GVB pair: L24(+mb), L25(-mb/2), L32(+md), L31(-md/2)
+    dC_dfon[24] = +1.0;
+    dC_dfon[25] = -0.5;
+    dC_dfon[32] = -1.0;        // d(md)/d(mb) = -1
+    dC_dfon[31] = +0.5;        // d(-md/2)/d(mb) = +0.5
 
-    // (b,d) coupling: L20 singlet (C = ma/2 + 1), L21 triplet (constant)
-    dC_dfon[20] = 0.5;
+    // (a,c) OSS coupling: L9(-f/2), L10(+f/2), L29(-f/2), L13(+f/2)
+    dC_dfon[9]  = -dF / 2.0;
+    dC_dfon[10] = +dF / 2.0;
+    dC_dfon[29] = -dF / 2.0;
+    dC_dfon[13] = +dF / 2.0;
 
-    // Closed-shell L1: C = m_c/4 = (2-m_a)/4
-    dC_dfon[1] = -0.25;
+    d2C_dfon2[9]  = -d2F / 2.0;
+    d2C_dfon2[10] = +d2F / 2.0;
+    d2C_dfon2[29] = -d2F / 2.0;
+    d2C_dfon2[13] = +d2F / 2.0;
 }
 
 void REKS44Space::optimize_inter_pair_fons(const std::vector<double>& E_micro,
@@ -316,21 +326,21 @@ void REKS44Space::optimize_inter_pair_fons(const std::vector<double>& E_micro,
     if (inter_pair_fons_optimized_) return;
 
     // Save initial FONs for reporting
-    double mb_init = get_oss3_fon_b();
-    double ma_init = get_oss4_fon_a();
+    double ma_init = get_oss3_fon_a();
+    double mb_init = get_oss4_fon_b();
 
-    // Optimize OSS3 FON (m_b)
-    double mb_opt = optimize_oss3_fon(E_micro);
+    // Optimize OSS3 FON (m'_a for (a,c) GVB pair)
+    double ma_opt = optimize_oss3_fon(E_micro);
 
-    // Optimize OSS4 FON (m_a)
-    double ma_opt = optimize_oss4_fon(E_micro);
+    // Optimize OSS4 FON (m'_b for (b,d) GVB pair)
+    double mb_opt = optimize_oss4_fon(E_micro);
 
     if (debug_level >= 1) {
         outfile->Printf("\n  OSS3/OSS4 FON Optimization (POST-SCF):\n");
-        outfile->Printf("    OSS3: m_b = %.6f -> %.6f (m_d = %.6f)\n",
-                        mb_init, mb_opt, 2.0 - mb_opt);
-        outfile->Printf("    OSS4: m_a = %.6f -> %.6f (m_c = %.6f)\n",
+        outfile->Printf("    OSS3: m'_a = %.6f -> %.6f (m'_c = %.6f)\n",
                         ma_init, ma_opt, 2.0 - ma_opt);
+        outfile->Printf("    OSS4: m'_b = %.6f -> %.6f (m'_d = %.6f)\n",
+                        mb_init, mb_opt, 2.0 - mb_opt);
 
         outfile->Printf("    E_OSS3 = %.10f Ha\n", compute_energy_for_config(3, E_micro));
         outfile->Printf("    E_OSS4 = %.10f Ha\n", compute_energy_for_config(4, E_micro));

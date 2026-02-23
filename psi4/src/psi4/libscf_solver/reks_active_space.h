@@ -893,10 +893,10 @@ public:
     void set_oss1_fon_a(double fon) { oss1_fon_a_ = fon; oss1_fon_d_ = 2.0 - fon; }
     double get_oss2_fon_b() const { return oss2_fon_b_; }
     void set_oss2_fon_b(double fon) { oss2_fon_b_ = fon; oss2_fon_c_ = 2.0 - fon; }
-    double get_oss3_fon_b() const { return oss3_fon_b_; }
-    void set_oss3_fon_b(double fon) { oss3_fon_b_ = fon; oss3_fon_d_ = 2.0 - fon; }
-    double get_oss4_fon_a() const { return oss4_fon_a_; }
-    void set_oss4_fon_a(double fon) { oss4_fon_a_ = fon; oss4_fon_c_ = 2.0 - fon; }
+    double get_oss3_fon_a() const { return oss3_fon_a_; }
+    void set_oss3_fon_a(double fon) { oss3_fon_a_ = fon; oss3_fon_c_ = 2.0 - fon; }
+    double get_oss4_fon_b() const { return oss4_fon_b_; }
+    void set_oss4_fon_b(double fon) { oss4_fon_b_ = fon; oss4_fon_d_ = 2.0 - fon; }
 
     int alpha_occ(int L, int orbital) const override {
         return microstates_[L].alpha[orbital];
@@ -1018,13 +1018,13 @@ private:
     double oss2_fon_b_{2.0};  ///< n'_b for OSS2 (start at closed-shell limit)
     double oss2_fon_c_{0.0};  ///< n'_c for OSS2 (= 2 - n'_b)
 
-    // OSS3 FONs: (a,c) fixed at (1,1); m_b and m_d for INTER-PAIR (b,d)
-    double oss3_fon_b_{2.0};  ///< m_b for OSS3 (start at closed-shell limit)
-    double oss3_fon_d_{0.0};  ///< m_d for OSS3 (= 2 - m_b)
+    // OSS3 FONs: (b,d) fixed at (1,1); m'_a and m'_c for GVB PAIR (a,c)
+    double oss3_fon_a_{2.0};  ///< m'_a for OSS3 (start at closed-shell limit)
+    double oss3_fon_c_{0.0};  ///< m'_c for OSS3 (= 2 - m'_a)
 
-    // OSS4 FONs: (b,d) fixed at (1,1); m_a and m_c for INTER-PAIR (a,c)
-    double oss4_fon_a_{2.0};  ///< m_a for OSS4 (start at closed-shell limit)
-    double oss4_fon_c_{0.0};  ///< m_c for OSS4 (= 2 - m_a)
+    // OSS4 FONs: (a,c) fixed at (1,1); m'_b and m'_d for GVB PAIR (b,d)
+    double oss4_fon_b_{2.0};  ///< m'_b for OSS4 (start at closed-shell limit)
+    double oss4_fon_d_{0.0};  ///< m'_d for OSS4 (= 2 - m'_b)
 
     void init_microstates();
 
