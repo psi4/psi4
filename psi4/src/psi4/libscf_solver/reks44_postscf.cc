@@ -522,6 +522,18 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     double m0_b = oss2_fon_b_;
     double m0_c = oss2_fon_c_;
 
+    // OSS3 inter-pair FONs (a,c GVB pair)
+    double m1_a = oss3_fon_a_;
+    double m1_c = oss3_fon_c_;
+    double sm1_a = std::sqrt(m1_a);
+    double sm1_c = std::sqrt(m1_c);
+
+    // OSS4 inter-pair FONs (b,d GVB pair)
+    double m1_b = oss4_fon_b_;
+    double m1_d = oss4_fon_d_;
+    double sm1_b = std::sqrt(m1_b);
+    double sm1_d = std::sqrt(m1_d);
+
     // Compute all 9 diagonal energies
     double diag[9];
     for (int K = 0; K < 9; ++K) {
@@ -554,28 +566,28 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[0 * 9 + 2] = H[2 * 9 + 0] = H02;
 
     // ========================================================================
-    // H[0][3]: PPS-OSS3 coupling (mixed: eps_bd + Delta)
-    // m'_a = m'_c = 1 (OSS3 pair FONs fixed)
+    // H[0][3]: PPS-OSS3 coupling (mixed: eps_bd + Delta, full m' dependence)
+    // Group1 *= sm1_a, Group2 *= sm1_c
     // ========================================================================
-    double H03 = 0.5 * (
+    double H03 = 0.5 * sm1_a * (
         std::sqrt(n0_a * n0_b) * W_bd
         - std::sqrt(n0_a * n0_c) * delta.bc_cd
         + std::sqrt(n0_b * n0_d) * delta.ab_ad)
-      - 0.5 * (
+      - 0.5 * sm1_c * (
         std::sqrt(n0_c * n0_d) * W_bd
         - std::sqrt(n0_a * n0_c) * delta.ab_ad
         + std::sqrt(n0_b * n0_d) * delta.bc_cd);
     H[0 * 9 + 3] = H[3 * 9 + 0] = H03;
 
     // ========================================================================
-    // H[0][4]: PPS-OSS4 coupling (mixed: eps_ac + Delta)
-    // m'_b = m'_d = 1 (OSS4 pair FONs fixed)
+    // H[0][4]: PPS-OSS4 coupling (mixed: eps_ac + Delta, full m' dependence)
+    // Group1 *= sm1_b, Group2 *= sm1_d
     // ========================================================================
-    double H04 = 0.5 * (
+    double H04 = 0.5 * sm1_b * (
         std::sqrt(n0_a * n0_b) * W_ac
         + std::sqrt(n0_a * n0_c) * delta.ab_bc
         - std::sqrt(n0_b * n0_d) * delta.ad_cd)
-      - 0.5 * (
+      - 0.5 * sm1_d * (
         std::sqrt(n0_c * n0_d) * W_ac
         + std::sqrt(n0_a * n0_c) * delta.ad_cd
         - std::sqrt(n0_b * n0_d) * delta.ab_bc);
@@ -679,97 +691,97 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[2 * 9 + 8] = H[8 * 9 + 2] = H28;
 
     // ========================================================================
-    // H[3][4]: OSS3-OSS4 coupling (exact Delta formula)
-    // Full formula: 1/2*(sqrt(m'_a*m'_b)+sqrt(m'_c*m'_d))*(2*Delta_ac,bd - Delta_ab,cd)
-    //            - 1/2*(sqrt(m'_a*m'_d)+sqrt(m'_b*m'_c))*(2*Delta_ac,bd - Delta_ad,bc)
-    // With m'_a = m'_b = m'_c = m'_d = 1: simplifies to Delta_ad,bc - Delta_ab,cd
+    // H[3][4]: OSS3-OSS4 coupling (exact Delta formula, full m' dependence)
+    // H_34 = 1/2*(sqrt(m1_a*m1_b)+sqrt(m1_c*m1_d))*(2*Delta_ac,bd - Delta_ab,cd)
+    //      - 1/2*(sqrt(m1_a*m1_d)+sqrt(m1_b*m1_c))*(2*Delta_ac,bd - Delta_ad,bc)
     // ========================================================================
-    double H34 = delta.ad_bc - delta.ab_cd;
+    double H34 = 0.5 * (sm1_a * sm1_b + sm1_c * sm1_d) * (2.0 * delta.ac_bd - delta.ab_cd)
+               - 0.5 * (sm1_a * sm1_d + sm1_b * sm1_c) * (2.0 * delta.ac_bd - delta.ad_bc);
     H[3 * 9 + 4] = H[4 * 9 + 3] = H34;
 
     // ========================================================================
-    // H[3][5]: OSS3-DOSS coupling (Delta only)
-    // Full: -0.5*(sqrt(m'_a) - sqrt(m'_c))*eps_ac + 0.5*(sqrt(m'_a)+sqrt(m'_c))*(Delta_ad,cd - Delta_ab,bc)
-    // With m'_a = m'_c = 1: eps term = 0, simplified to (Delta_ad,cd - Delta_ab,bc)
+    // H[3][5]: OSS3-DOSS coupling (eps_ac + Delta, full m' dependence)
+    // H_35 = -0.5*(sm1_a - sm1_c)*W_ac + 0.5*(sm1_a + sm1_c)*(Delta_ad,cd - Delta_ab,bc)
     // ========================================================================
-    double H35 = delta.ad_cd - delta.ab_bc;
+    double H35 = -0.5 * (sm1_a - sm1_c) * W_ac
+               + 0.5 * (sm1_a + sm1_c) * (delta.ad_cd - delta.ab_bc);
     H[3 * 9 + 5] = H[5 * 9 + 3] = H35;
 
     // ========================================================================
-    // H[3][6]: OSS3-DSPS coupling (Delta only)
-    // Full: sqrt(3)/2*(sqrt(m'_a)-sqrt(m'_c))*eps_ac + 1/(2*sqrt(3))*(sqrt(m'_a)+sqrt(m'_c))*(Delta_ad,cd - Delta_ab,bc)
-    // With m'_a = m'_c = 1: eps term = 0, simplified to 1/sqrt(3)*(Delta_ad,cd - Delta_ab,bc)
+    // H[3][6]: OSS3-DSPS coupling (eps_ac + Delta, full m' dependence)
+    // H_36 = sqrt(3)/2*(sm1_a - sm1_c)*W_ac + 1/(2*sqrt(3))*(sm1_a + sm1_c)*(Delta_ad,cd - Delta_ab,bc)
     // ========================================================================
-    double H36 = (1.0 / std::sqrt(3.0)) * (delta.ad_cd - delta.ab_bc);
+    double H36 = sqrt3_half * (sm1_a - sm1_c) * W_ac
+               + (1.0 / (2.0 * std::sqrt(3.0))) * (sm1_a + sm1_c) * (delta.ad_cd - delta.ab_bc);
     H[3 * 9 + 6] = H[6 * 9 + 3] = H36;
 
     // ========================================================================
-    // H[3][7]: OSS3-DES1 coupling (mixed: eps_bd + Delta)
-    // m'_a = m'_c = 1 (OSS3 pair FONs fixed)
+    // H[3][7]: OSS3-DES1 coupling (mixed: eps_bd + Delta, full m' dependence)
+    // Group1 *= sm1_a, Group2 *= sm1_c
     // ========================================================================
-    double H37 = 0.5 * (
+    double H37 = 0.5 * sm1_a * (
         std::sqrt(n0_a * n0_c) * W_bd
         + std::sqrt(n0_a * n0_b) * delta.bc_cd
         + std::sqrt(n0_c * n0_d) * delta.ab_ad)
-      + 0.5 * (
+      + 0.5 * sm1_c * (
         std::sqrt(n0_b * n0_d) * W_bd
         - std::sqrt(n0_a * n0_b) * delta.ab_ad
         - std::sqrt(n0_c * n0_d) * delta.bc_cd);
     H[3 * 9 + 7] = H[7 * 9 + 3] = H37;
 
     // ========================================================================
-    // H[3][8]: OSS3-DES2 coupling (mixed: eps_bd + Delta)
-    // m'_a = m'_c = 1 (same as H[3][7] with swapped line order)
+    // H[3][8]: OSS3-DES2 coupling (mixed: eps_bd + Delta, full m' dependence)
+    // Group1 *= sm1_a, Group2 *= sm1_c (swapped groups vs H37)
     // ========================================================================
-    double H38 = 0.5 * (
+    double H38 = 0.5 * sm1_a * (
         std::sqrt(n0_b * n0_d) * W_bd
         - std::sqrt(n0_a * n0_b) * delta.ab_ad
         - std::sqrt(n0_c * n0_d) * delta.bc_cd)
-      + 0.5 * (
+      + 0.5 * sm1_c * (
         std::sqrt(n0_a * n0_c) * W_bd
         + std::sqrt(n0_a * n0_b) * delta.bc_cd
         + std::sqrt(n0_c * n0_d) * delta.ab_ad);
     H[3 * 9 + 8] = H[8 * 9 + 3] = H38;
 
     // ========================================================================
-    // H[4][5]: OSS4-DOSS coupling (Delta only)
-    // Full: -0.5*(sqrt(m'_b) - sqrt(m'_d))*eps_bd + 0.5*(sqrt(m'_b)+sqrt(m'_d))*(Delta_bc,cd - Delta_ab,ad)
-    // With m'_b = m'_d = 1: eps term = 0, simplified to (Delta_bc,cd - Delta_ab,ad)
+    // H[4][5]: OSS4-DOSS coupling (eps_bd + Delta, full m' dependence)
+    // H_45 = -0.5*(sm1_b - sm1_d)*W_bd + 0.5*(sm1_b + sm1_d)*(Delta_bc,cd - Delta_ab,ad)
     // ========================================================================
-    double H45 = delta.bc_cd - delta.ab_ad;
+    double H45 = -0.5 * (sm1_b - sm1_d) * W_bd
+               + 0.5 * (sm1_b + sm1_d) * (delta.bc_cd - delta.ab_ad);
     H[4 * 9 + 5] = H[5 * 9 + 4] = H45;
 
     // ========================================================================
-    // H[4][6]: OSS4-DSPS coupling (Delta only)
-    // Full: sqrt(3)/2*(sqrt(m'_b)-sqrt(m'_d))*eps_bd + 1/(2*sqrt(3))*(sqrt(m'_b)+sqrt(m'_d))*(Delta_bc,cd - Delta_ab,ad)
-    // With m'_b = m'_d = 1: eps term = 0, simplified to 1/sqrt(3)*(Delta_bc,cd - Delta_ab,ad)
+    // H[4][6]: OSS4-DSPS coupling (eps_bd + Delta, full m' dependence)
+    // H_46 = sqrt(3)/2*(sm1_b - sm1_d)*W_bd + 1/(2*sqrt(3))*(sm1_b + sm1_d)*(Delta_bc,cd - Delta_ab,ad)
     // ========================================================================
-    double H46 = (1.0 / std::sqrt(3.0)) * (delta.bc_cd - delta.ab_ad);
+    double H46 = sqrt3_half * (sm1_b - sm1_d) * W_bd
+               + (1.0 / (2.0 * std::sqrt(3.0))) * (sm1_b + sm1_d) * (delta.bc_cd - delta.ab_ad);
     H[4 * 9 + 6] = H[6 * 9 + 4] = H46;
 
     // ========================================================================
-    // H[4][7]: OSS4-DES1 coupling (mixed: eps_ac + Delta)
-    // m'_b = m'_d = 1 (OSS4 pair FONs fixed)
+    // H[4][7]: OSS4-DES1 coupling (mixed: eps_ac + Delta, full m' dependence)
+    // Group1 *= sm1_b, Group2 *= sm1_d
     // ========================================================================
-    double H47 = 0.5 * (
+    double H47 = 0.5 * sm1_b * (
         std::sqrt(n0_a * n0_c) * W_ac
         - std::sqrt(n0_a * n0_b) * delta.ab_bc
         - std::sqrt(n0_c * n0_d) * delta.ad_cd)
-      + 0.5 * (
+      + 0.5 * sm1_d * (
         std::sqrt(n0_b * n0_d) * W_ac
         + std::sqrt(n0_a * n0_b) * delta.ad_cd
         + std::sqrt(n0_c * n0_d) * delta.ab_bc);
     H[4 * 9 + 7] = H[7 * 9 + 4] = H47;
 
     // ========================================================================
-    // H[4][8]: OSS4-DES2 coupling (mixed: eps_ac + Delta)
-    // m'_b = m'_d = 1 (same as H[4][7] with swapped line order)
+    // H[4][8]: OSS4-DES2 coupling (mixed: eps_ac + Delta, full m' dependence)
+    // Group1 *= sm1_b, Group2 *= sm1_d (swapped groups vs H47)
     // ========================================================================
-    double H48 = 0.5 * (
+    double H48 = 0.5 * sm1_b * (
         std::sqrt(n0_b * n0_d) * W_ac
         + std::sqrt(n0_a * n0_b) * delta.ad_cd
         + std::sqrt(n0_c * n0_d) * delta.ab_bc)
-      + 0.5 * (
+      + 0.5 * sm1_d * (
         std::sqrt(n0_a * n0_c) * W_ac
         - std::sqrt(n0_a * n0_b) * delta.ab_bc
         - std::sqrt(n0_c * n0_d) * delta.ad_cd);
