@@ -225,6 +225,11 @@ class REKS : public RHF {
     /// Print detailed microstate diagnostics each iteration
     void print_sa_diagnostics();
 
+    /// Print single-line parseable diagnostic summary for each SCF iteration.
+    /// Format: [REKS_DIAG] key=value key=value ... (one line, all data)
+    /// Grep-friendly, parseable by awk/pandas. Emitted at debug >= 1.
+    void print_iteration_diagnostics();
+
     // ========================================================================
     // FON Solver Configuration (read from options, passed to active_space_)
     // ========================================================================

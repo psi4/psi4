@@ -433,6 +433,9 @@ public:
      */
     virtual void configure_fon_solver(const FONSolverConfig& config);
 
+    /// Access FON diagnostics snapshot from the last solve_fon() call.
+    [[nodiscard]] const FONDiagnostics& fon_diagnostics() const { return fon_diagnostics_; }
+
     // ========================================================================
     // Fock Coupling: SA -> Macro Fock Matrix
     // ========================================================================
@@ -715,6 +718,14 @@ protected:
     std::vector<double> prev_prev_pre_swap_fon_;  ///< Pre-swap FON from 2 iterations ago
     int fon_oscillation_count_ = 0;         ///< Consecutive oscillation counter
     bool fon_oscillation_frozen_ = false;   ///< FONs frozen due to oscillation
+
+    // --- Diagnostics snapshot (filled by solve_fon each iteration) ---
+    FONDiagnostics fon_diagnostics_;        ///< Last FON solver diagnostics
+
+    /// Fill diagnostics snapshot at current FON point.
+    void fill_fon_diagnostics(const std::vector<double>& E_micro,
+                              const std::vector<bool>& pair_symmetric,
+                              bool was_limited);
 
     /// Initialize FON solver state vectors (called from derived constructors).
     void init_fon_solver_state();

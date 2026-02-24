@@ -590,6 +590,35 @@ struct FONSolverContext {
     int debug_level = 0;       ///< Debug output level (0=none, 1=energies, 2=matrices)
 };
 
+/**
+ * @brief Diagnostics snapshot from FON solver, filled each SCF iteration.
+ *
+ * Captures gradient, hessian, trust radius, and solver outcome at current FON.
+ * Used by REKS::print_iteration_diagnostics() to emit a single parseable line.
+ *
+ * Max 4 FON variables (REKS(8,8) would need more, but that doesn't exist).
+ */
+struct FONDiagnostics {
+    static constexpr int MAX_PAIRS = 4;
+
+    bool valid = false;                      ///< Whether diagnostics were filled this iteration
+    int fon_solver_iters = 0;                ///< Inner TR iterations used
+    double trust_radius = 0.0;               ///< Trust radius after optimization
+    double E_SA = 0.0;                       ///< State-averaged energy at current FON
+
+    int n_pairs = 0;                         ///< Number of GVB pairs
+    double fon[MAX_PAIRS] = {};              ///< FON values (bonding orbital per pair)
+    double grad[MAX_PAIRS] = {};             ///< dE_SA/df_p at current FON
+    double hess[MAX_PAIRS * MAX_PAIRS] = {}; ///< d2E_SA/(df_p df_q), row-major
+    double grad_norm = 0.0;                  ///< ||gradient||
+
+    bool symmetry_detected[MAX_PAIRS] = {};  ///< Per-pair symmetry detection
+    bool oscillation_frozen = false;         ///< FON frozen due to oscillation
+    bool fon_limited = false;                ///< FON was clamped by max_delta
+
+    void reset() { *this = FONDiagnostics{}; }
+};
+
 }  // namespace reks
 }  // namespace psi
 

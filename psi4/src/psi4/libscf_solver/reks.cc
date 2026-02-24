@@ -1274,6 +1274,11 @@ void REKS::form_G() {
     // 4. Optimize FON using Newton-Raphson (RexSolver)
     rex_solver();
 
+    // 5. Emit single-line diagnostic (debug >= 1)
+    if (reks_debug_ >= 1) {
+        print_iteration_diagnostics();
+    }
+
     // G_ is set inside build_sa_focks() from Da_ JK results
 }
 
@@ -1790,6 +1795,86 @@ void REKS::print_sa_diagnostics() {
 
     // Save current E_micro_ for next iteration comparison
     prev_E_micro_ = E_micro_;
+}
+
+void REKS::print_iteration_diagnostics() {
+    // Single-line parseable diagnostic: [REKS_DIAG] key=value key=value ...
+    // All numbers in scientific notation for uniform parsing.
+    // Grep for [REKS_DIAG], parse with awk/pandas.
+
+    const auto& d = active_space_->fon_diagnostics();
+    int np = active_space_->n_pairs();
+    int n_sa = n_sa_microstates();
+
+    // E_SA and dE
+    double E_SA = 0.0;
+    for (int L = 0; L < n_sa; ++L) {
+        E_SA += C_micro_[L] * E_micro_[L];
+    }
+    double dE = (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10)
+                ? (E_SA - prev_E_total_) : 0.0;
+
+    // Min gap between SA microstate energies
+    double min_gap = 1e10;
+    for (int i = 0; i < n_sa; ++i) {
+        for (int j = i + 1; j < n_sa; ++j) {
+            double g = std::abs(E_micro_[i] - E_micro_[j]);
+            if (g < min_gap) min_gap = g;
+        }
+    }
+
+    // Active-virtual orbital gap
+    double av_gap = 0.0;
+    if (epsilon_a_ && !active_mo_indices_.empty()) {
+        double* eps = epsilon_a_->pointer(0);
+        int nmo = epsilon_a_->dim(0);
+        int last_active = active_mo_indices_.back();
+        int first_virtual = last_active + 1;
+        if (first_virtual < nmo) {
+            av_gap = eps[first_virtual] - eps[last_active];
+        }
+    }
+
+    // Build the line
+    outfile->Printf("  [REKS_DIAG] iter=%d", iteration_);
+    outfile->Printf(" E_SA=%+.14e", E_SA);
+    outfile->Printf(" dE=%+.6e", dE);
+    outfile->Printf(" min_gap=%.6e", min_gap);
+    outfile->Printf(" av_gap=%+.6e", av_gap);
+    outfile->Printf(" flips=%d", microstate_flip_count_);
+    outfile->Printf(" E_osc=%d", energy_oscillation_count_);
+
+    // FON values
+    for (int p = 0; p < np; ++p) {
+        outfile->Printf(" fon%d=%.10e", p, d.valid ? d.fon[p] : active_space_->pair(p).fon_p);
+    }
+
+    if (d.valid) {
+        // Gradient
+        for (int p = 0; p < np; ++p) {
+            outfile->Printf(" g%d=%+.6e", p, d.grad[p]);
+        }
+        outfile->Printf(" gnorm=%.6e", d.grad_norm);
+
+        // Hessian (upper triangle only for compactness)
+        for (int i = 0; i < np; ++i) {
+            for (int j = i; j < np; ++j) {
+                outfile->Printf(" h%d%d=%+.6e", i, j, d.hess[i * np + j]);
+            }
+        }
+
+        // Trust radius
+        outfile->Printf(" TR=%.6e", d.trust_radius);
+
+        // Flags
+        if (d.oscillation_frozen) outfile->Printf(" osc_frozen=1");
+        if (d.fon_limited) outfile->Printf(" fon_limited=1");
+        for (int p = 0; p < np; ++p) {
+            if (d.symmetry_detected[p]) outfile->Printf(" sym%d=1", p);
+        }
+    }
+
+    outfile->Printf("\n");
 }
 
 SharedMatrix REKS::SI_hamiltonian() const {

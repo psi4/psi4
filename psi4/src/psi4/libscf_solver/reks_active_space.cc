@@ -587,6 +587,9 @@ void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
 
     std::vector<double> fon = get_fon_vector();
 
+    // Reset diagnostics for this iteration
+    fon_diagnostics_.reset();
+
     // =========================================================================
     // INIT (once, after init_delay_ iterations)
     // =========================================================================
@@ -682,6 +685,8 @@ void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
             double E_SA = compute_target_energy(E_micro);
             outfile->Printf("  All pairs symmetric, E_SA = %20.12f\n", E_SA);
         }
+        // Fill diagnostics for symmetric path
+        fill_fon_diagnostics(E_micro, pair_symmetric, false);
         return;
     }
 
@@ -817,9 +822,50 @@ void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
         optimize_config_fons(E_micro, ctx);
     }
 
+    // =========================================================================
+    // Fill diagnostics snapshot
+    // =========================================================================
+    fill_fon_diagnostics(E_micro, pair_symmetric, limited);
+
     if (ctx.debug_level >= 1) {
-        double E_SA = compute_target_energy(E_micro);
-        outfile->Printf("\n  === FON Solver Final: E_SA = %20.12f ===\n", E_SA);
+        outfile->Printf("\n  === FON Solver Final: E_SA = %20.12f ===\n", fon_diagnostics_.E_SA);
+    }
+}
+
+// ============================================================================
+// REKSActiveSpace: fill_fon_diagnostics
+// ============================================================================
+
+void REKSActiveSpace::fill_fon_diagnostics(const std::vector<double>& E_micro,
+                                            const std::vector<bool>& pair_symmetric,
+                                            bool was_limited) {
+    int np = n_pairs();
+    fon_diagnostics_.reset();
+    fon_diagnostics_.valid = true;
+    fon_diagnostics_.n_pairs = np;
+    fon_diagnostics_.E_SA = compute_target_energy(E_micro);
+    fon_diagnostics_.trust_radius = trust_radius_;
+    fon_diagnostics_.oscillation_frozen = fon_oscillation_frozen_;
+    fon_diagnostics_.fon_limited = was_limited;
+
+    auto final_fon = get_fon_vector();
+    for (int p = 0; p < np && p < FONDiagnostics::MAX_PAIRS; ++p) {
+        fon_diagnostics_.fon[p] = final_fon[p];
+        fon_diagnostics_.symmetry_detected[p] = (p < static_cast<int>(pair_symmetric.size()))
+                                                  ? pair_symmetric[p] : false;
+    }
+
+    // Compute gradient and hessian at final FON point
+    auto grad = compute_target_gradient(E_micro);
+    auto hess = compute_target_hessian(E_micro);
+    double gnorm = 0.0;
+    for (int p = 0; p < np && p < FONDiagnostics::MAX_PAIRS; ++p) {
+        fon_diagnostics_.grad[p] = grad[p];
+        gnorm += grad[p] * grad[p];
+    }
+    fon_diagnostics_.grad_norm = std::sqrt(gnorm);
+    for (int i = 0; i < np * np && i < FONDiagnostics::MAX_PAIRS * FONDiagnostics::MAX_PAIRS; ++i) {
+        fon_diagnostics_.hess[i] = hess[i];
     }
 }
 
