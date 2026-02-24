@@ -633,6 +633,24 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[0 * 9 + 6] = H[6 * 9 + 0] = H06;
 
     // ========================================================================
+    // H[0][7]: PPS-DES1 coupling (pure epsilon)
+    // H_07 = 1/2*(sqrt(n0_a*m0_d) - sqrt(n0_d*m0_a))*(sqrt(n0_b) - sqrt(n0_c))*eps_bc
+    // Ref: ssr44f.txt lines 395-399 (L4, L17 epsilon terms)
+    // ========================================================================
+    double H07 = 0.5 * (std::sqrt(n0_a * m0_d) - std::sqrt(n0_d * m0_a))
+               * (std::sqrt(n0_b) - std::sqrt(n0_c)) * W_bc;
+    H[0 * 9 + 7] = H[7 * 9 + 0] = H07;
+
+    // ========================================================================
+    // H[0][8]: PPS-DES2 coupling (pure epsilon)
+    // H_08 = 1/2*(sqrt(n0_b*m0_c) - sqrt(n0_c*m0_b))*(sqrt(n0_a) - sqrt(n0_d))*eps_ad
+    // Ref: ssr44f.txt lines 400-404 (L6, L14 epsilon terms)
+    // ========================================================================
+    double H08 = 0.5 * (std::sqrt(n0_b * m0_c) - std::sqrt(n0_c * m0_b))
+               * (std::sqrt(n0_a) - std::sqrt(n0_d)) * W_ad;
+    H[0 * 9 + 8] = H[8 * 9 + 0] = H08;
+
+    // ========================================================================
     // H[1][2]: OSS1-OSS2 coupling (exact Delta formula)
     // H_12 = 1/2*(sqrt(m0_a*m0_b) + sqrt(m0_d*m0_c))*(2*Delta_ad,bc - Delta_ab,cd)
     //      - 1/2*(sqrt(m0_a*m0_c) + sqrt(m0_d*m0_b))*(2*Delta_ad,bc - Delta_ac,bd)
@@ -851,26 +869,19 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[5 * 9 + 6] = H[6 * 9 + 5] = H56;
 
     // ========================================================================
-    // H[5][7]: DOSS-DES1 coupling (pure Delta)
-    // H_57 = 1/2*(sqrt(n0_a*n0_c) - sqrt(n0_b*n0_d))*(2*Delta_ad,bc - Delta_ac,bd)
-    //      + 1/2*(sqrt(n0_a*n0_b) - sqrt(n0_c*n0_d))*(2*Delta_ad,bc - Delta_ab,cd)
+    // H[5][7]: DOSS-DES1 coupling (pure epsilon)
+    // H_57 = (sqrt(m0_a) + sqrt(m0_d)) * eps_ad
+    // Ref: ssr44f.txt lines 1558-1562 (L9+L11 epsilon, all additive)
     // ========================================================================
-    double H57 = 0.5 * (std::sqrt(n0_a * n0_c) - std::sqrt(n0_b * n0_d))
-               * (2.0 * delta.ad_bc - delta.ac_bd)
-               + 0.5 * (std::sqrt(n0_a * n0_b) - std::sqrt(n0_c * n0_d))
-               * (2.0 * delta.ad_bc - delta.ab_cd);
+    double H57 = (std::sqrt(m0_a) + std::sqrt(m0_d)) * W_ad;
     H[5 * 9 + 7] = H[7 * 9 + 5] = H57;
 
     // ========================================================================
-    // H[5][8]: DOSS-DES2 coupling (pure Delta)
-    // H_58 = -1/2*(sqrt(n0_a*n0_c) - sqrt(n0_b*n0_d))*(2*Delta_ad,bc - Delta_ac,bd)
-    //      + 1/2*(sqrt(n0_a*n0_b) - sqrt(n0_c*n0_d))*(2*Delta_ad,bc - Delta_ab,cd)
-    // Same as H[5][7] but first term sign flips
+    // H[5][8]: DOSS-DES2 coupling (pure epsilon)
+    // H_58 = (sqrt(m0_b) + sqrt(m0_c)) * eps_bc
+    // Ref: ssr44f.txt lines 1607-1611 (L9+L11 epsilon, all additive)
     // ========================================================================
-    double H58 = -0.5 * (std::sqrt(n0_a * n0_c) - std::sqrt(n0_b * n0_d))
-                * (2.0 * delta.ad_bc - delta.ac_bd)
-                + 0.5 * (std::sqrt(n0_a * n0_b) - std::sqrt(n0_c * n0_d))
-                * (2.0 * delta.ad_bc - delta.ab_cd);
+    double H58 = (std::sqrt(m0_b) + std::sqrt(m0_c)) * W_bc;
     H[5 * 9 + 8] = H[8 * 9 + 5] = H58;
 
     // ========================================================================
