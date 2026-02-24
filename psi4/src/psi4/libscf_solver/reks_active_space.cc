@@ -700,7 +700,7 @@ void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
         // Single-start TR with persistent trust_radius
         TRSolverConfig config;
         config.gradient_tol = constants::FON_TOL;
-        config.initial_trust_radius = trust_radius_;
+        config.initial_trust_radius = constants::TR_DELTA_INIT;
         config.debug_level = ctx.debug_level;
 
         auto result = solver.optimize(obj, fon, config);

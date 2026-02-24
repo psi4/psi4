@@ -704,7 +704,7 @@ protected:
     int solver_level_ = 1;                  ///< 1=Multi-start TR, 2=Single-start TR
     int freeze_iters_ = 0;                  ///< Phase 1 frozen iterations
     int init_delay_ = 0;                    ///< Delay FON init by N iters (from REKS_FON_INIT_DELAY)
-    double max_delta_ = 2.0;               ///< Max FON change per SCF iteration
+    double max_delta_ = 0.3;               ///< Max FON change per SCF iteration
     std::string branch_criterion_ = "ENERGY";   ///< Multi-start selection
     double energy_tolerance_ = 0.0;         ///< Energy tolerance for AUTO branch
     std::vector<double> initial_fon_;       ///< User-provided initial FON (-1.0 = auto)

@@ -22,11 +22,11 @@ set {
 E_sa, wfn = energy('b3lyp', return_wfn=True)
 
 # Reference values (B3LYP/cc-pVDZ, R=2.0 bohr, SOSCF=true)
-E_sa_ref      = -0.9237933369
-E_SI_S0_ref   = -1.0199446493
-E_SI_S1_ref   = -0.8276420248
-n_a_ref       =  1.6552868500
-n_d_ref       =  0.3447131500
+E_sa_ref      = -0.9237933371
+E_SI_S0_ref   = -1.0199446458
+E_SI_S1_ref   = -0.8276420283
+n_a_ref       =  1.6552883946
+n_d_ref       =  0.3447116054
 
 # Test SA-REKS total energy
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2)/B3LYP energy with SOSCF")  #TEST

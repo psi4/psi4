@@ -86,7 +86,7 @@ namespace constants {
     // Reference: Trust-Region Augmented Hessian (TRAH) method
     // ========================================================================
     constexpr double TR_DELTA_INIT = 0.2;      ///< Initial trust region radius
-    constexpr double TR_DELTA_MIN = 1e-10;     ///< Minimum trust region radius
+    constexpr double TR_DELTA_MIN = 1e-4;      ///< Minimum trust region radius
     constexpr double TR_DELTA_MAX = 1.0;       ///< Maximum trust region radius
     constexpr double TR_ETA_ACCEPT = 0.0;      ///< Threshold for step acceptance (rho > eta_accept)
     constexpr double TR_ETA_GOOD = 0.25;       ///< Threshold for good step (radius unchanged)

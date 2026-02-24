@@ -1477,6 +1477,18 @@ void REKS::form_C(double shift) {
     // Convert Fa_ (possibly DIIS-extrapolated) back to MO basis: F_MO = C^T * Fa_ * C
     auto F_MO_diis = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
 
+    // Apply level shift in MO basis: push core down, virtual up
+    if (shift > 0.0) {
+        double** Fmo = F_MO_diis->pointer(0);
+        for (int c = 0; c < Ncore_; ++c)
+            Fmo[c][c] -= shift;
+        int first_virt = active_mo_indices_.back() + 1;
+        for (int v = first_virt; v < N; ++v)
+            Fmo[v][v] += shift;
+        if (reks_debug_ >= 1)
+            outfile->Printf("  form_C: level shift = %.3f Eh\n", shift);
+    }
+
     // Diagonalize F_MO: F_MO * U = U * eps
     auto U = std::make_shared<Matrix>("Eigenvectors", N, N);
     auto eps = std::make_shared<Vector>("Eigenvalues", N);
@@ -1494,14 +1506,44 @@ void REKS::form_C(double shift) {
         }
     }
 
+    // Orbital intrusion diagnostic: report active MOs with large mixing
+    if (reks_debug_ >= 1) {
+        int first_virt = active_mo_indices_.back() + 1;
+        for (int a : active_mo_indices_) {
+            double max_mix = 0.0;
+            int max_j = -1;
+            for (int j = 0; j < N; ++j) {
+                if (j == a) continue;
+                if (std::abs(Up[a][j]) > max_mix) {
+                    max_mix = std::abs(Up[a][j]);
+                    max_j = j;
+                }
+            }
+            if (max_mix > 0.1) {
+                const char* block = (max_j < Ncore_) ? "core"
+                                  : (max_j >= first_virt) ? "virt" : "active";
+                outfile->Printf("  [ORBITAL-MIX] MO %d: diag=%.3f, mix=%.3f -> MO %d (%s)\n",
+                               a, Up[a][a], max_mix, max_j, block);
+            }
+        }
+    }
+
     // Update orbitals: C_new = C_old * U
     auto C_old = Ca_->clone();
     auto C_new = linalg::doublet(C_old, U, false, false);
     Ca_->copy(C_new);
     Cb_->copy(Ca_);  // RHF: Cb = Ca
 
-    // Store orbital energies (eigenvalues of F_MO)
+    // Restore unshifted eigenvalues before storing
     double* eps_p = eps->pointer();
+    if (shift > 0.0) {
+        for (int c = 0; c < Ncore_; ++c)
+            eps_p[c] += shift;
+        int first_virt = active_mo_indices_.back() + 1;
+        for (int v = first_virt; v < N; ++v)
+            eps_p[v] -= shift;
+    }
+
     double* eps_a = epsilon_a_->pointer(0);
     for (int i = 0; i < N; ++i) {
         eps_a[i] = eps_p[i];

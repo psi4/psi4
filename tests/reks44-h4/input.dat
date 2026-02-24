@@ -26,16 +26,16 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values (updated for un-FACTed, un-collapsed SA weights)
 E_sa_ref      = -1.6991864507
-E_SI_S0_ref   = -1.8819673137
-E_SI_S1_ref   = -1.7079799312
+E_SI_S0_ref   = -1.8819672758
+E_SI_S1_ref   = -1.7079799740
 
 # FON reference values for REKS(4,4)
 # Pair 0 (a,d): nearly single-reference
-n_a_ref = 1.9895208567
-n_d_ref = 0.0104791433
+n_a_ref = 1.9895208636
+n_d_ref = 0.0104791364
 # Pair 1 (b,c): significant multireference character
-n_b_ref = 1.6711955110
-n_c_ref = 0.3288044890
+n_b_ref = 1.6711956141
+n_c_ref = 0.3288043859
 
 # Test SA-REKS total energy
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy")  #TEST
@@ -57,6 +57,6 @@ compare_values(E_SI_S0_ref, wfn.SI_energies().get(0, 0), 7, "SI-SA-REKS(4,4) S0"
 compare_values(E_SI_S1_ref, wfn.SI_energies().get(0, 1), 7, "SI-SA-REKS(4,4) S1")  #TEST
 
 # Test key microstate energies (new gen ordering, reduced precision)
-compare_values(-1.8466398518, wfn.get_microstate_energy(0), 6, "Microstate E0 |aa_bb_|")  #TEST
-compare_values(-1.8321003402, wfn.get_microstate_energy(5), 6, "Microstate E5 |aa_bc|")  #TEST
-compare_values(-1.6519102980, wfn.get_microstate_energy(8), 6, "Microstate E8 |abcd_|")  #TEST
+compare_values(-1.8466398504, wfn.get_microstate_energy(0), 6, "Microstate E0 |aa_bb_|")  #TEST
+compare_values(-1.8321003356, wfn.get_microstate_energy(5), 6, "Microstate E5 |aa_bc|")  #TEST
+compare_values(-1.6519102997, wfn.get_microstate_energy(8), 6, "Microstate E8 |abcd_|")  #TEST
