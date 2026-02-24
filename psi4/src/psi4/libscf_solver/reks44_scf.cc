@@ -55,7 +55,7 @@ REKS44Space::REKS44Space(double w_pps) {
 // --- Section 2: Microstates ---
 
 void REKS44Space::init_microstates() {
-    microstates_.resize(37);
+    microstates_.resize(27);
 
     // ========================================================================
     // SA microstates (L=0-17)
@@ -92,28 +92,18 @@ void REKS44Space::init_microstates() {
     microstates_[17] = Microstate({0, 1, 0, 1}, {0, 0, 1, 1});  // |b,c_,d,d_|
 
     // ========================================================================
-    // SI microstates (L=18-36)
+    // SI microstates (L=18-26)
     // ========================================================================
 
-    microstates_[18] = Microstate({1, 0, 0, 1}, {1, 0, 0, 1});  // |a,a_,d,d_|
-    microstates_[19] = Microstate({0, 1, 1, 0}, {0, 1, 1, 0});  // |b,b_,c,c_|
-    microstates_[20] = Microstate({1, 1, 0, 0}, {1, 0, 0, 1});  // |a,a_,b,d_|
-    microstates_[21] = Microstate({1, 1, 0, 1}, {1, 0, 0, 0});  // |a,a_,b,d|
-    microstates_[22] = Microstate({1, 0, 1, 0}, {1, 0, 0, 1});  // |a,a_,c,d_|
-    microstates_[23] = Microstate({1, 0, 1, 1}, {1, 0, 0, 0});  // |a,a_,c,d|
-    microstates_[24] = Microstate({1, 1, 0, 0}, {0, 1, 1, 0});  // |a,b,b_,c_|
-    microstates_[25] = Microstate({1, 1, 1, 0}, {0, 1, 0, 0});  // |a,b,b_,c|
-    microstates_[26] = Microstate({1, 1, 1, 0}, {0, 0, 1, 0});  // |a,b,c,c_|
-    microstates_[27] = Microstate({1, 1, 0, 1}, {0, 0, 0, 1});  // |a,b,d,d_|
-    microstates_[28] = Microstate({1, 0, 1, 0}, {0, 1, 1, 0});  // |a,b_,c,c_|
-    microstates_[29] = Microstate({1, 0, 0, 1}, {0, 1, 1, 0});  // |a,b_,c_,d|
-    microstates_[30] = Microstate({1, 0, 0, 1}, {0, 1, 0, 1});  // |a,b_,d,d_|
-    microstates_[31] = Microstate({1, 0, 1, 1}, {0, 0, 0, 1});  // |a,c,d,d_|
-    microstates_[32] = Microstate({1, 0, 0, 1}, {0, 0, 1, 1});  // |a,c_,d,d_|
-    microstates_[33] = Microstate({0, 1, 1, 0}, {0, 1, 0, 1});  // |b,b_,c,d_|
-    microstates_[34] = Microstate({0, 1, 1, 1}, {0, 1, 0, 0});  // |b,b_,c,d|
-    microstates_[35] = Microstate({0, 1, 1, 0}, {0, 0, 1, 1});  // |b,c,c_,d_|
-    microstates_[36] = Microstate({0, 1, 1, 1}, {0, 0, 1, 0});  // |b,c,c_,d|
+    microstates_[18] = Microstate({1, 1, 0, 0}, {1, 0, 0, 1});  // |a,a_,b,d_|
+    microstates_[19] = Microstate({1, 1, 0, 1}, {1, 0, 0, 0});  // |a,a_,b,d|
+    microstates_[20] = Microstate({1, 1, 0, 0}, {0, 1, 1, 0});  // |a,b,b_,c_|
+    microstates_[21] = Microstate({1, 1, 1, 0}, {0, 1, 0, 0});  // |a,b,b_,c|
+    microstates_[22] = Microstate({1, 0, 0, 1}, {0, 1, 1, 0});  // |a,b_,c_,d|
+    microstates_[23] = Microstate({1, 0, 1, 1}, {0, 0, 0, 1});  // |a,c,d,d_|
+    microstates_[24] = Microstate({1, 0, 0, 1}, {0, 0, 1, 1});  // |a,c_,d,d_|
+    microstates_[25] = Microstate({0, 1, 1, 0}, {0, 0, 1, 1});  // |b,c,c_,d_|
+    microstates_[26] = Microstate({0, 1, 1, 1}, {0, 0, 1, 0});  // |b,c,c_,d|
 }
 
 // --- Section 3: Configuration Weights ---

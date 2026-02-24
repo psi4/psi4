@@ -882,7 +882,7 @@ public:
     int n_electrons() const override { return 4; }
     int n_orbitals() const override { return 4; }
     int n_pairs() const override { return 2; }
-    int n_microstates() const override { return 37; }
+    int n_microstates() const override { return 27; }
     int n_si_states() const override { return 9; }
     int n_sa_microstates() const override { return 18; }
 

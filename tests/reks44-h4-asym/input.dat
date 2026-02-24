@@ -27,9 +27,9 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values
 E_sa_ref    = -1.7831814734
-E_SI_S0_ref = -1.9587138968
-E_SI_S1_ref = -1.8699194385
-E_SI_S2_ref = -1.7554283790
+E_SI_S0_ref = -1.9586954744
+E_SI_S1_ref = -1.8455567626
+E_SI_S2_ref = -1.7774734980
 
 # FON reference values
 n_a_ref = 1.9999659242
