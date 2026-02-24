@@ -727,11 +727,19 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[1 * 9 + 7] = H[7 * 9 + 1] = H17;
 
     // ========================================================================
-    // H[1][8]: OSS1-DES2 coupling (pure epsilon)
-    // H_18 = 1/2*(sqrt(n0_d*m0_a) - sqrt(n0_a*m0_d))*(sqrt(n0_b) - sqrt(n0_c))*eps_bc
+    // H[1][8]: OSS1-DES2 coupling (K2c delta integrals)
+    // diff1 = S_ac - S_bd, diff2 = S_ab - S_cd (where S_pq = sqrt(m0_p*m0_q))
+    // H_18 = 0.5*diff1*(2*delta.ad_bc - delta.ab_cd)
+    //      + 0.5*diff2*(2*delta.ad_bc - delta.ac_bd)
+    // Ref: ssr44f.txt lines 701-709
     // ========================================================================
-    double H18 = 0.5 * (std::sqrt(n0_d * m0_a) - std::sqrt(n0_a * m0_d))
-               * (std::sqrt(n0_b) - std::sqrt(n0_c)) * W_bc;
+    double S_ac = std::sqrt(m0_a * m0_c), S_bd = std::sqrt(m0_b * m0_d);
+    double S_ab = std::sqrt(m0_a * m0_b), S_cd = std::sqrt(m0_c * m0_d);
+    double diff1 = S_ac - S_bd;
+    double diff2 = S_ab - S_cd;
+    double D1 = 2.0 * delta.ad_bc - delta.ab_cd;
+    double D2 = 2.0 * delta.ad_bc - delta.ac_bd;
+    double H18 = 0.5 * diff1 * D1 + 0.5 * diff2 * D2;
     H[1 * 9 + 8] = H[8 * 9 + 1] = H18;
 
     // ========================================================================
@@ -751,11 +759,11 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[2 * 9 + 6] = H[6 * 9 + 2] = H26;
 
     // ========================================================================
-    // H[2][7]: OSS2-DES1 coupling (pure epsilon)
-    // H_27 = 1/2*(sqrt(n0_c*m0_b) - sqrt(n0_b*m0_c))*(sqrt(n0_a) - sqrt(n0_d))*eps_ad
+    // H[2][7]: OSS2-DES1 coupling (K2c delta integrals)
+    // H_27 = 0.5*(-diff1)*D1 + 0.5*diff2*D2  (diff1, diff2, D1, D2 from H18)
+    // Ref: ssr44f.txt lines 797-805
     // ========================================================================
-    double H27 = 0.5 * (std::sqrt(n0_c * m0_b) - std::sqrt(n0_b * m0_c))
-               * (std::sqrt(n0_a) - std::sqrt(n0_d)) * W_ad;
+    double H27 = 0.5 * (-diff1) * D1 + 0.5 * diff2 * D2;
     H[2 * 9 + 7] = H[7 * 9 + 2] = H27;
 
     // ========================================================================
@@ -771,12 +779,13 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[2 * 9 + 8] = H[8 * 9 + 2] = H28;
 
     // ========================================================================
-    // H[3][4]: OSS3-OSS4 coupling (exact Delta formula, full m' dependence)
-    // H_34 = 1/2*(sqrt(m1_a*m1_b)+sqrt(m1_c*m1_d))*(2*Delta_ac,bd - Delta_ab,cd)
-    //      - 1/2*(sqrt(m1_a*m1_d)+sqrt(m1_b*m1_c))*(2*Delta_ac,bd - Delta_ad,bc)
+    // H[3][4]: OSS3-OSS4 coupling (K2c delta, no delta.ad_bc term)
+    // Ref: ssr44f.txt lines 868-876
     // ========================================================================
-    double H34 = 0.5 * (sm1_a * sm1_b + sm1_c * sm1_d) * (2.0 * delta.ac_bd - delta.ab_cd)
-               - 0.5 * (sm1_a * sm1_d + sm1_b * sm1_c) * (2.0 * delta.ac_bd - delta.ad_bc);
+    double sm1_ab = sm1_a * sm1_b, sm1_cd = sm1_c * sm1_d;
+    double sm1_ad = sm1_a * sm1_d, sm1_bc = sm1_b * sm1_c;
+    double H34 = -0.5 * (sm1_ab + sm1_cd) * delta.ab_cd
+               + ((sm1_ab + sm1_cd) - 1.5 * (sm1_ad + sm1_bc)) * delta.ac_bd;
     H[3 * 9 + 4] = H[4 * 9 + 3] = H34;
 
     // ========================================================================
@@ -796,31 +805,21 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[3 * 9 + 6] = H[6 * 9 + 3] = H36;
 
     // ========================================================================
-    // H[3][7]: OSS3-DES1 coupling (mixed: eps_bd + Delta, full m' dependence)
-    // Group1 *= sm1_a, Group2 *= sm1_c
+    // H[3][7]: OSS3-DES1 coupling (eps_cd + K2b delta)
+    // Ref: ssr44f.txt lines 901-907
     // ========================================================================
-    double H37 = 0.5 * sm1_a * (
-        std::sqrt(n0_a * n0_c) * W_bd
-        + std::sqrt(n0_a * n0_b) * delta.bc_cd
-        + std::sqrt(n0_c * n0_d) * delta.ab_ad)
-      + 0.5 * sm1_c * (
-        std::sqrt(n0_b * n0_d) * W_bd
-        - std::sqrt(n0_a * n0_b) * delta.ab_ad
-        - std::sqrt(n0_c * n0_d) * delta.bc_cd);
+    double H37 = 0.5 * (std::sqrt(m0_d * m1_a) + std::sqrt(m0_a * m1_c)) * W_cd
+               + 0.5 * (std::sqrt(m0_d * m1_a) - std::sqrt(m0_a * m1_c)) * delta.bc_bd
+               + 0.5 * (std::sqrt(m0_d * m1_c) - std::sqrt(m0_a * m1_a)) * delta.ac_ad;
     H[3 * 9 + 7] = H[7 * 9 + 3] = H37;
 
     // ========================================================================
-    // H[3][8]: OSS3-DES2 coupling (mixed: eps_bd + Delta, full m' dependence)
-    // Group1 *= sm1_a, Group2 *= sm1_c (swapped groups vs H37)
+    // H[3][8]: OSS3-DES2 coupling (eps_ab + K2b delta)
+    // Ref: ssr44f.txt lines 908-914
     // ========================================================================
-    double H38 = 0.5 * sm1_a * (
-        std::sqrt(n0_b * n0_d) * W_bd
-        - std::sqrt(n0_a * n0_b) * delta.ab_ad
-        - std::sqrt(n0_c * n0_d) * delta.bc_cd)
-      + 0.5 * sm1_c * (
-        std::sqrt(n0_a * n0_c) * W_bd
-        + std::sqrt(n0_a * n0_b) * delta.bc_cd
-        + std::sqrt(n0_c * n0_d) * delta.ab_ad);
+    double H38 = -0.5 * (std::sqrt(m0_c * m1_a) + std::sqrt(m0_b * m1_c)) * W_ab
+               + 0.5 * (std::sqrt(m0_c * m1_c) - std::sqrt(m0_b * m1_a)) * delta.ac_bc
+               + 0.5 * (std::sqrt(m0_c * m1_a) - std::sqrt(m0_b * m1_c)) * delta.ad_bd;
     H[3 * 9 + 8] = H[8 * 9 + 3] = H38;
 
     // ========================================================================
@@ -840,31 +839,21 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[4 * 9 + 6] = H[6 * 9 + 4] = H46;
 
     // ========================================================================
-    // H[4][7]: OSS4-DES1 coupling (mixed: eps_ac + Delta, full m' dependence)
-    // Group1 *= sm1_b, Group2 *= sm1_d
+    // H[4][7]: OSS4-DES1 coupling (eps_ab + K2b delta)
+    // Ref: ssr44f.txt lines 998-1004
     // ========================================================================
-    double H47 = 0.5 * sm1_b * (
-        std::sqrt(n0_a * n0_c) * W_ac
-        - std::sqrt(n0_a * n0_b) * delta.ab_bc
-        - std::sqrt(n0_c * n0_d) * delta.ad_cd)
-      + 0.5 * sm1_d * (
-        std::sqrt(n0_b * n0_d) * W_ac
-        + std::sqrt(n0_a * n0_b) * delta.ad_cd
-        + std::sqrt(n0_c * n0_d) * delta.ab_bc);
+    double H47 = -0.5 * (std::sqrt(m0_d * m1_b) + std::sqrt(m0_a * m1_d)) * W_ab
+               + 0.5 * (std::sqrt(m0_d * m1_b) - std::sqrt(m0_a * m1_d)) * delta.ac_bc
+               + 0.5 * (std::sqrt(m0_d * m1_d) - std::sqrt(m0_a * m1_b)) * delta.ad_bd;
     H[4 * 9 + 7] = H[7 * 9 + 4] = H47;
 
     // ========================================================================
-    // H[4][8]: OSS4-DES2 coupling (mixed: eps_ac + Delta, full m' dependence)
-    // Group1 *= sm1_b, Group2 *= sm1_d (swapped groups vs H47)
+    // H[4][8]: OSS4-DES2 coupling (eps_cd + K2b delta)
+    // Ref: ssr44f.txt lines 1005-1011
     // ========================================================================
-    double H48 = 0.5 * sm1_b * (
-        std::sqrt(n0_b * n0_d) * W_ac
-        + std::sqrt(n0_a * n0_b) * delta.ad_cd
-        + std::sqrt(n0_c * n0_d) * delta.ab_bc)
-      + 0.5 * sm1_d * (
-        std::sqrt(n0_a * n0_c) * W_ac
-        - std::sqrt(n0_a * n0_b) * delta.ab_bc
-        - std::sqrt(n0_c * n0_d) * delta.ad_cd);
+    double H48 = 0.5 * (std::sqrt(m0_c * m1_b) + std::sqrt(m0_b * m1_d)) * W_cd
+               + 0.5 * (std::sqrt(m0_c * m1_d) - std::sqrt(m0_b * m1_b)) * delta.bc_bd
+               + 0.5 * (std::sqrt(m0_c * m1_b) - std::sqrt(m0_b * m1_d)) * delta.ac_ad;
     H[4 * 9 + 8] = H[8 * 9 + 4] = H48;
 
     // ========================================================================
@@ -893,30 +882,31 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[5 * 9 + 8] = H[8 * 9 + 5] = H58;
 
     // ========================================================================
-    // H[6][7]: DSPS-DES1 coupling (exact Delta formula from ssr44f.txt lines 1190-1201)
-    // H_67 = 5/(2*sqrt(3)) * A * delta.ac_bd
-    //       + 1/sqrt(3) * (A-B) * delta.ad_bc
-    //       - 5/(2*sqrt(3)) * B * delta.ab_cd
-    //   where A = snac-snbd, B = snab-sncd
+    // H[6][7]: DSPS-DES1 coupling (K2b delta, pure m0)
+    // Ref: ssr44f.txt lines 1563-1571
     // ========================================================================
-    double A67 = std::sqrt(n0_a * n0_c) - std::sqrt(n0_b * n0_d);  // snac - snbd
-    double B67 = std::sqrt(n0_a * n0_b) - std::sqrt(n0_c * n0_d);  // snab - sncd
-    double H67 = c_5_2s3 * A67 * delta.ac_bd
-               + c_1_s3 * (A67 - B67) * delta.ad_bc
-               - c_5_2s3 * B67 * delta.ab_cd;
+    double H67 = c_1_s3 * (std::sqrt(m0_a) - std::sqrt(m0_d))
+               * (delta.ab_bd - delta.ac_cd);
     H[6 * 9 + 7] = H[7 * 9 + 6] = H67;
 
     // ========================================================================
-    // H[6][8]: DSPS-DES2 coupling (exact Delta formula from ssr44f.txt lines 1330-1341)
-    // H_68 = -5/(2*sqrt(3)) * A * delta.ac_bd
-    //        - 1/sqrt(3) * (A+B) * delta.ad_bc
-    //        - 5/(2*sqrt(3)) * B * delta.ab_cd
-    //   where A = snac-snbd, B = snab-sncd (same as H67)
+    // H[6][8]: DSPS-DES2 coupling (K2b delta, pure m0)
+    // Ref: ssr44f.txt lines 1612-1620
     // ========================================================================
-    double H68 = -c_5_2s3 * A67 * delta.ac_bd
-                - c_1_s3 * (A67 + B67) * delta.ad_bc
-                - c_5_2s3 * B67 * delta.ab_cd;
+    double H68 = c_1_s3 * (std::sqrt(m0_c) - std::sqrt(m0_b))
+               * (delta.bd_cd - delta.ab_ac);
     H[6 * 9 + 8] = H[8 * 9 + 6] = H68;
+
+    // ========================================================================
+    // H[7][8]: DES1-DES2 coupling (K2c delta integrals)
+    // sum1 = S_ab + S_cd, sum2 = S_ac + S_bd (S_pq from H18)
+    // H_78 = 0.5*sum1*D1 + 0.5*sum2*D2  (D1, D2 from H18)
+    // Ref: ssr44f.txt lines 1523-1531
+    // ========================================================================
+    double sum1 = S_ab + S_cd;
+    double sum2 = S_ac + S_bd;
+    double H78 = 0.5 * sum1 * D1 + 0.5 * sum2 * D2;
+    H[7 * 9 + 8] = H[8 * 9 + 7] = H78;
 
     // Store full Hamiltonian in result
     result.hamiltonian.assign(H, H + 81);
