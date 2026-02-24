@@ -125,10 +125,10 @@ void REKS44Space::compute_config_weights(int K, std::vector<double>& C_L) const 
         case 2: compute_weights_OSS2(C_L); break;
         case 3: compute_weights_OSS3(C_L); break;
         case 4: compute_weights_OSS4(C_L); break;
-        case 5: compute_weights_DOSS(C_L); break;
-        case 6: compute_weights_DSPS(C_L); break;
-        case 7: compute_weights_DES1(C_L); break;
-        case 8: compute_weights_DES2(C_L); break;
+        case 5: compute_weights_DES1(C_L); break;
+        case 6: compute_weights_DES2(C_L); break;
+        case 7: compute_weights_DOSS_SPS1_0(C_L); break;
+        case 8: compute_weights_DOSS_SPS1_1(C_L); break;
         default: C_L.assign(n_microstates(), 0.0); break;
     }
 }

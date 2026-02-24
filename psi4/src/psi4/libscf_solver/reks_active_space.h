@@ -557,7 +557,7 @@ public:
 
     /// Total number of configurations (SA + SI-only).
     /// SA configs: indices 0..n_sa_configs()-1 (PPS, OSS1, OSS2 for REKS(4,4))
-    /// SI-only configs: indices n_sa_configs()..n_configs()-1 (OSS3, OSS4, DOSS, etc.)
+    /// SI-only configs: indices n_sa_configs()..n_configs()-1 (OSS3, OSS4, DES1, etc.)
     [[nodiscard]] virtual int n_configs() const { return n_sa_configs(); }
 
     /// Energy of configuration K (SA or SI-only) from microstate energies.
@@ -878,7 +878,7 @@ public:
     const Microstate& microstate(int L) const override { return microstates_[L]; }
 
     [[nodiscard]] int n_sa_configs() const override { return 3; }  // PPS, OSS1, OSS2
-    [[nodiscard]] int n_configs() const override { return 9; }    // PPS, OSS1-4, DOSS, DSPS, DES1, DES2
+    [[nodiscard]] int n_configs() const override { return 9; }    // PPS, OSS1-4, DES1, DES2, DOSS_SPS1_0, DOSS_SPS1_1
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
@@ -1061,18 +1061,6 @@ private:
     void compute_weights_OSS2(std::vector<double>& C_L) const;
 
     /**
-     * @brief Compute DOSS (Double Open-Shell Singlet) weights
-     * Both pairs in OSS configuration: all FONs fixed at 1
-     */
-    void compute_weights_DOSS(std::vector<double>& C_L) const;
-
-    /**
-     * @brief Compute DSPS (Double Single-Pair Singlet) weights
-     * Both pairs in triplet coupling: all FONs fixed at 1. Quintet (S=2).
-     */
-    void compute_weights_DSPS(std::vector<double>& C_L) const;
-
-    /**
      * @brief Compute OSS3 weights (inter-pair: (a,c) OSS, (b,d) GVB)
      * (a,c) OSS pair (fixed at 1), (b,d) GVB pair (optimized)
      */
@@ -1085,18 +1073,30 @@ private:
     void compute_weights_OSS4(std::vector<double>& C_L) const;
 
     /**
-     * @brief Compute DES1 (Doubly Excited Singlet type 1) weights
+     * @brief Compute DES1 (Doubly Excited Singlet type 1) weights (K=5)
      * Standard (a,d)/(b,c) pairing with doubly excited character
      * Uses SAME FON values as PPS but with modified weight formulas
      */
     void compute_weights_DES1(std::vector<double>& C_L) const;
 
     /**
-     * @brief Compute DES2 (Doubly Excited Singlet type 2) weights
+     * @brief Compute DES2 (Doubly Excited Singlet type 2) weights (K=6)
      * Standard (a,d)/(b,c) pairing with doubly excited character
      * Uses SAME FON values as PPS but with modified weight formulas
      */
     void compute_weights_DES2(std::vector<double>& C_L) const;
+
+    /**
+     * @brief Compute DOSS_SPS1_0 (Double Open-Shell Singlet) weights (K=7)
+     * Both pairs in OSS configuration: all FONs fixed at 1
+     */
+    void compute_weights_DOSS_SPS1_0(std::vector<double>& C_L) const;
+
+    /**
+     * @brief Compute DOSS_SPS1_1 (Double Single-Pair Singlet) weights (K=8)
+     * Both pairs in triplet coupling: all FONs fixed at 1. Quintet (S=2).
+     */
+    void compute_weights_DOSS_SPS1_1(std::vector<double>& C_L) const;
 
     /**
      * @brief Compute PPS weight derivatives
