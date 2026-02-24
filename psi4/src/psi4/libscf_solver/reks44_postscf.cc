@@ -715,11 +715,15 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[1 * 9 + 6] = H[6 * 9 + 1] = H16;
 
     // ========================================================================
-    // H[1][7]: OSS1-DES1 coupling (pure epsilon)
-    // H_17 = 1/2*(sqrt(n0_a*m0_a) + sqrt(n0_d*m0_d))*(sqrt(n0_b) + sqrt(n0_c))*eps_bc
+    // H[1][7]: OSS1-DES1 coupling (pure E_L microstate energies)
+    // H_17 = sqrt(m0_a*m0_d)*(E[4]-E[17]) + 0.5*sqrt(m0_a*m0_d)*(E[16]-E[5])
+    //       + 0.25*(m0_a - m0_d)*(E[9] - E[10] + E[11] - E[12])
+    // Ref: ssr44f.txt lines 688-700 (L4,L5,L9,L10,L11,L12,L16,L17)
     // ========================================================================
-    double H17 = 0.5 * (std::sqrt(n0_a * m0_a) + std::sqrt(n0_d * m0_d))
-               * (std::sqrt(n0_b) + std::sqrt(n0_c)) * W_bc;
+    double sm_ad = std::sqrt(m0_a * m0_d);
+    double H17 = sm_ad * (E_micro[4] - E_micro[17])
+               + 0.5 * sm_ad * (E_micro[16] - E_micro[5])
+               + 0.25 * (m0_a - m0_d) * (E_micro[9] - E_micro[10] + E_micro[11] - E_micro[12]);
     H[1 * 9 + 7] = H[7 * 9 + 1] = H17;
 
     // ========================================================================
@@ -755,11 +759,15 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     H[2 * 9 + 7] = H[7 * 9 + 2] = H27;
 
     // ========================================================================
-    // H[2][8]: OSS2-DES2 coupling (pure epsilon)
-    // H_28 = 1/2*(sqrt(n0_b*m0_b) + sqrt(n0_c*m0_c))*(sqrt(n0_a) + sqrt(n0_d))*eps_ad
+    // H[2][8]: OSS2-DES2 coupling (pure E_L microstate energies)
+    // H_28 = sqrt(m0_b*m0_c)*(E[6]-E[14]) + 0.5*sqrt(m0_b*m0_c)*(E[15]-E[7])
+    //       + 0.25*(m0_b - m0_c)*(E[9] - E[8] + E[11] - E[13])
+    // Ref: ssr44f.txt lines 806-818 (L6,L7,L8,L9,L11,L13,L14,L15)
     // ========================================================================
-    double H28 = 0.5 * (std::sqrt(n0_b * m0_b) + std::sqrt(n0_c * m0_c))
-               * (std::sqrt(n0_a) + std::sqrt(n0_d)) * W_ad;
+    double sm_bc = std::sqrt(m0_b * m0_c);
+    double H28 = sm_bc * (E_micro[6] - E_micro[14])
+               + 0.5 * sm_bc * (E_micro[15] - E_micro[7])
+               + 0.25 * (m0_b - m0_c) * (E_micro[9] - E_micro[8] + E_micro[11] - E_micro[13]);
     H[2 * 9 + 8] = H[8 * 9 + 2] = H28;
 
     // ========================================================================
