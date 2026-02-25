@@ -869,5 +869,27 @@ void REKSActiveSpace::fill_fon_diagnostics(const std::vector<double>& E_micro,
     }
 }
 
+// ============================================================================
+// REKSActiveSpace: diagonalize_hamiltonian (shared SI utility)
+// ============================================================================
+
+REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
+    std::vector<double> H, int n) const {
+    SIResult result;
+    result.n_states = n;
+    result.hamiltonian = H;  // save before jacobi destroys it
+
+    std::vector<double> evals, evecs;
+    jacobi_diagonalize(H.data(), n, evals, evecs);
+
+    result.energies = std::move(evals);
+    result.coeffs.resize(n * n);
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+            result.coeffs[i * n + j] = evecs[j * n + i];
+
+    return result;
+}
+
 }  // namespace reks
 }  // namespace psi

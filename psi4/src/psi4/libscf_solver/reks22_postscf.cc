@@ -72,9 +72,6 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
     // SI-SA-REKS: build and diagonalize 3x3 state interaction Hamiltonian
     // Couples PPS, OSS, and DES states
 
-    SIResult result;
-    result.n_states = 3;
-
     double W_ab = lagrangians[0];
     double n0_a = pairs_[0].fon_p;
     double n0_b = pairs_[0].fon_q;
@@ -95,24 +92,11 @@ REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<dou
     // H = | E_PPS   H_12    0    |
     //     | H_12    E_OSS   H_23 |
     //     |   0     H_23  E_DES  |
-    result.hamiltonian = {E_PPS, H_12,  0.0,
-                          H_12,  E_OSS, H_23,
-                          0.0,   H_23,  E_DES};
+    std::vector<double> H = {E_PPS, H_12,  0.0,
+                             H_12,  E_OSS, H_23,
+                             0.0,   H_23,  E_DES};
 
-    double H_mat[9];
-    std::copy(result.hamiltonian.begin(), result.hamiltonian.end(), H_mat);
-    std::vector<double> evals, evecs;
-    jacobi_diagonalize(H_mat, 3, evals, evecs);
-
-    result.energies = std::move(evals);
-    result.coeffs.resize(9);
-    for (int i = 0; i < 3; ++i) {
-        for (int j = 0; j < 3; ++j) {
-            result.coeffs[i * 3 + j] = evecs[j * 3 + i];
-        }
-    }
-
-    return result;
+    return diagonalize_hamiltonian(std::move(H), 3);
 }
 
 REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(

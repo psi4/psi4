@@ -536,6 +536,10 @@ public:
         std::vector<double> hamiltonian; ///< H matrix, row-major [n_states * n_states]
     };
 
+    /// Diagonalize n x n symmetric Hamiltonian, return sorted eigenvalues + eigenvectors.
+    /// H passed by value (destroyed by Jacobi). Row-major, n x n.
+    SIResult diagonalize_hamiltonian(std::vector<double> H, int n) const;
+
     /**
      * @brief Compute lightweight SI Hamiltonian (no Fock matrices)
      *
