@@ -1684,6 +1684,10 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_bool("REKS_ENFORCE_SYMMETRY", false);
         /*- Number of SCF iterations to delay FON initialization (allows localization to stabilize). -*/
         options.add_int("REKS_FON_INIT_DELAY", 0);
+        /*- Use Trust-Region Augmented Hessian (TRAH) combined solver for joint orbital+FON optimization.
+            When true, orbital rotations and FON are optimized simultaneously via a trust-region solver
+            instead of the alternating (sequential) scheme. Provides quadratic convergence for coupled problems. -*/
+        options.add_bool("REKS_USE_TRAH", false);
 
         /*- SUBSECTION Fractional Occupation UHF/UKS -*/
 

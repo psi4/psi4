@@ -32,6 +32,8 @@
 #include "rhf.h"
 #include "reks_active_space.h"
 #include "reks_convergence.h"
+#include "reks_trah_solver.h"
+#include "reks_gradient_engine.h"
 #include "psi4/libfock/v.h"
 #include <vector>
 #include <memory>
@@ -233,6 +235,16 @@ class REKS : public RHF {
 
     /// OrbitalGuard: auto level shift + intrusion diagnostic in form_C
     reks::OrbitalGuard orbital_guard_;
+
+    // ========================================================================
+    // TRAH Combined Solver (joint orbital+FON optimization)
+    // ========================================================================
+
+    bool use_trah_ = false;                    ///< Use TRAH combined solver
+    reks::TRAHState trah_state_;               ///< Trust region persistent state
+
+    /// TRAH combined FON+orbital step (called from form_C)
+    void combined_step();
 
     // ========================================================================
     // TRAH Auto-Trigger Diagnostics

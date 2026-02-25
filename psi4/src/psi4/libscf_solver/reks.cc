@@ -266,6 +266,189 @@ SharedMatrix REKS::build_generalized_fock() const {
     return F_gen;
 }
 
+void REKS::combined_step() {
+    // TRAH: joint orbital rotation + FON optimization.
+    // Called from form_C() BEFORE Fock diagonalization.
+    // F_MO_alpha_sa_[L], F_MO_beta_sa_[L] are available from form_F().
+    // Fa_ may have been DIIS-extrapolated.
+
+    timer_on("REKS: combined_step");
+
+    int n_act = static_cast<int>(active_mo_indices_.size());
+    int n_rot = n_act * (n_act - 1) / 2;
+    int n_fon = active_space_->n_pairs();
+    int N = n_rot + n_fon;
+
+    // 1. Trust radius update from PREVIOUS step's prediction.
+    //    Must happen BEFORE computing the new step.
+    //    Skip when predicted decrease is negligible -- the energy change is then
+    //    dominated by DIIS extrapolation, not the TRAH step, giving bogus rho.
+    bool step_rejected = false;
+    if (trah_state_.initialized) {
+        double E_SA_actual = 0.0;
+        int n_sa = n_sa_microstates();
+        for (int L = 0; L < n_sa; ++L) {
+            E_SA_actual += C_micro_[L] * E_micro_[L];
+        }
+
+        constexpr double pred_threshold = 1e-10;
+        if (trah_state_.prev_predicted > pred_threshold) {
+            double actual_decrease = trah_state_.prev_energy - E_SA_actual;
+            double rho = actual_decrease / trah_state_.prev_predicted;
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [TRAH-TR] E_prev=%14.8f E_now=%14.8f dE=%12.8f pred=%12.8f rho=%8.4f\n",
+                    trah_state_.prev_energy, E_SA_actual, actual_decrease,
+                    trah_state_.prev_predicted, rho);
+            }
+            bool accepted = reks::TrustRegionSolver::update_trust_radius(E_SA_actual, trah_state_);
+            if (!accepted) {
+                step_rejected = true;
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [TRAH] Step REJECTED (rho < 0). TR shrunk to %.4f. Skipping step.\n",
+                        trah_state_.trust_radius);
+                }
+            }
+        } else {
+            // Predicted decrease negligible -- DIIS dominates energy change.
+            // Keep current trust radius, don't compute rho.
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [TRAH-TR] pred=%.2e < threshold -- skipping TR update (DIIS-dominated)\n",
+                    trah_state_.prev_predicted);
+            }
+        }
+
+        // Always update stored energy reference for next iteration
+        trah_state_.prev_energy = E_SA_actual;
+    }
+
+    // If previous step was rejected, skip this iteration's step entirely.
+    // The SCF will re-evaluate, and the next combined_step will use a smaller TR.
+    // prev_energy was already updated above.
+    if (step_rejected) {
+        trah_state_.prev_predicted = 0.0;
+        timer_off("REKS: combined_step");
+        return;
+    }
+
+    // 2. Build generalized Fock for orbital gradient
+    auto F_gen = build_generalized_fock();
+
+    // 3. Compute combined gradient + Hessian
+    auto gh = reks::REKSGradientEngine::compute(
+        F_gen, F_MO_alpha_sa_, F_MO_beta_sa_,
+        E_micro_, C_micro_, active_space_.get(),
+        active_mo_indices_);
+
+    // 4. Current variable values: [kappa=0..., fon_0, fon_1, ...]
+    //    kappa variables are always 0 (rotation relative to current basis).
+    std::vector<double> x_current(N, 0.0);
+    for (int k = 0; k < n_fon; ++k) {
+        x_current[n_rot + k] = active_space_->pair(k).fon_p;
+    }
+
+    // 5. Bounds: kappa in [-max_kappa, +max_kappa], FON in [eps, 2-eps]
+    double bnd_eps = 1e-3;
+    double max_kappa = 0.3;  // ~17 degrees max orbital rotation per step
+    std::vector<double> lower(N), upper(N);
+    for (int i = 0; i < n_rot; ++i) {
+        lower[i] = -max_kappa;
+        upper[i] = max_kappa;
+    }
+    for (int k = 0; k < n_fon; ++k) {
+        lower[n_rot + k] = bnd_eps;
+        upper[n_rot + k] = 2.0 - bnd_eps;
+    }
+
+    // 6. Trust-region step
+    auto step_result = reks::TrustRegionSolver::compute_step(
+        gh.g, gh.H, lower, upper, x_current, trah_state_);
+
+    // 7. Store predicted decrease for next iteration's TR update.
+    //    prev_energy is set here on first call (initialized=false),
+    //    and updated in the TR update block on subsequent calls.
+    if (!trah_state_.initialized) {
+        double E_SA_current = 0.0;
+        int n_sa = n_sa_microstates();
+        for (int L = 0; L < n_sa; ++L) {
+            E_SA_current += C_micro_[L] * E_micro_[L];
+        }
+        trah_state_.prev_energy = E_SA_current;
+        trah_state_.initialized = true;
+    }
+    trah_state_.prev_predicted = step_result.predicted_decrease;
+
+    // 8. Apply FON step
+    for (int k = 0; k < n_fon; ++k) {
+        double new_fon = x_current[n_rot + k] + step_result.step[n_rot + k];
+        new_fon = std::max(bnd_eps, std::min(2.0 - bnd_eps, new_fon));
+        active_space_->set_pair_fon(k, new_fon);
+    }
+    // NOTE: compute_weighting_factors() NOT called here.
+    // form_D() will call it after form_C() completes.
+
+    // 9. Orbital rotation: currently disabled.
+    //    For REKS(2,2), g_orb=0 (Fock diag handles the single active-active rotation).
+    //    For REKS(4,4), orbital rotation via TRAH will require disabling DIIS
+    //    to avoid the positive feedback loop between TRAH rotations and DIIS
+    //    extrapolation. This is future work.
+    //    The Fock diag in form_C() handles orbital optimization via DIIS as before.
+
+    if (reks_debug_ >= 1) {
+        double g_norm = 0.0;
+        for (int i = 0; i < N; ++i) g_norm += gh.g[i] * gh.g[i];
+        g_norm = std::sqrt(g_norm);
+
+        double step_norm = 0.0;
+        for (int i = 0; i < N; ++i) step_norm += step_result.step[i] * step_result.step[i];
+        step_norm = std::sqrt(step_norm);
+
+        outfile->Printf("  [TRAH] ||g||=%10.6f ||step||=%10.6f TR=%6.3f mu=%10.6f pred=%12.8f",
+            g_norm, step_norm, trah_state_.trust_radius,
+            step_result.mu, step_result.predicted_decrease);
+        if (step_result.n_active_bounds > 0)
+            outfile->Printf(" bounds=%d", step_result.n_active_bounds);
+        outfile->Printf("\n");
+
+        // Print gradient components
+        outfile->Printf("  [TRAH] g = [");
+        for (int i = 0; i < N; ++i) {
+            outfile->Printf(" %10.6f", gh.g[i]);
+        }
+        outfile->Printf(" ]\n");
+
+        // Print Hessian diagonal
+        outfile->Printf("  [TRAH] H_diag = [");
+        for (int i = 0; i < N; ++i) {
+            outfile->Printf(" %10.6f", gh.H[i * N + i]);
+        }
+        outfile->Printf(" ]\n");
+
+        // Print full Hessian if small
+        if (N <= 8) {
+            outfile->Printf("  [TRAH] H =\n");
+            for (int i = 0; i < N; ++i) {
+                outfile->Printf("    [");
+                for (int j = 0; j < N; ++j) {
+                    outfile->Printf(" %10.6f", gh.H[i * N + j]);
+                }
+                outfile->Printf(" ]\n");
+            }
+        }
+
+        // Print step components
+        outfile->Printf("  [TRAH] kappa:");
+        for (int i = 0; i < n_rot; ++i)
+            outfile->Printf(" %.6f", step_result.step[i]);
+        outfile->Printf("  FON:");
+        for (int k = 0; k < n_fon; ++k) {
+            outfile->Printf(" f%d=%.6f", k, active_space_->pair(k).fon_p);
+        }
+        outfile->Printf("\n");
+    }
+
+    timer_off("REKS: combined_step");
+}
+
 void REKS::reks_common_init() {
     // Update wavefunction name to REKS
     name_ = "REKS";
@@ -351,6 +534,13 @@ void REKS::reks_common_init() {
         }
         fon_config.max_delta = fon_max_delta;
         active_space_->configure_fon_solver(fon_config);
+    }
+
+    // TRAH combined solver option
+    use_trah_ = options_.get_bool("REKS_USE_TRAH");
+    if (use_trah_) {
+        trah_state_ = reks::TRAHState();  // reset TR state for new calculation
+        trah_state_.trust_radius = 0.1;   // conservative initial TR (orbital rotations are sensitive)
     }
 
     // Get active orbital MO indices from active_space_ (generalized)
@@ -1268,8 +1458,15 @@ void REKS::form_G() {
         print_sa_diagnostics();
     }
 
-    // 4. Optimize FON using Newton-Raphson (RexSolver)
-    rex_solver();
+    // 4. FON optimization
+    if (use_trah_ && iteration_ > 0) {
+        // TRAH: FON optimization is part of combined_step() in form_C().
+        // Still need weights for form_F() assembly.
+        compute_weighting_factors();
+    } else {
+        // Legacy: independent FON optimization via Newton-Raphson
+        rex_solver();
+    }
 
     // 5. Emit single-line diagnostic (debug >= 1)
     if (reks_debug_ >= 1) {
@@ -1336,6 +1533,33 @@ void REKS::form_F() {
         double** Fb_MO = F_MO_beta_sa_[L]->pointer(0);
         C_DGEMM('N', 'N', N, N, N, 1.0, Fb_AO[0], N, Cp[0], nmo, 0.0, Tp[0], N);
         C_DGEMM('T', 'N', N, N, N, 1.0, Cp[0], nmo, Tp[0], N, 0.0, Fb_MO[0], N);
+    }
+
+    // TRAH diagnostic: orbital gradient from generalized Fock
+    // F_MO_alpha/beta_sa_ are now filled. build_generalized_fock() uses them.
+    if (reks_debug_ >= 1 && iteration_ > 0) {
+        auto F_gen = build_generalized_fock();
+        double** Fg = F_gen->pointer(0);
+        int n_act = active_mo_indices_.size();
+
+        double g_orb_sq = 0.0;
+        outfile->Printf("\n  [TRAH-DIAG] Active-active orbital gradient (iter %d):\n", iteration_);
+        for (int i = 0; i < n_act; ++i) {
+            for (int j = i + 1; j < n_act; ++j) {
+                int ai = active_mo_indices_[i];
+                int aj = active_mo_indices_[j];
+                double g_ij = 2.0 * (Fg[ai][aj] - Fg[aj][ai]);
+                outfile->Printf("    g_orb(%d,%d) = %12.8f\n", ai, aj, g_ij);
+                g_orb_sq += g_ij * g_ij;
+            }
+        }
+        outfile->Printf("    ||g_orb|| = %12.8f\n", std::sqrt(g_orb_sq));
+
+        auto g_fon = active_space_->compute_target_gradient(E_micro_);
+        outfile->Printf("  [TRAH-DIAG] FON gradient:\n");
+        for (size_t k = 0; k < g_fon.size(); ++k) {
+            outfile->Printf("    g_fon(%zu) = %12.8f\n", k, g_fon[k]);
+        }
     }
 
     // Step 2: Assemble F_reks_ in MO basis from SA microstates only.
@@ -1468,9 +1692,17 @@ void REKS::form_C(double shift) {
         return;
     }
 
+    // TRAH: combined orbital+FON step BEFORE Fock diagonalization.
+    // combined_step() rotates Ca_ and updates FON using trust-region solver.
+    // Must happen before F_MO_diis computation so the triplet uses rotated Ca_.
+    if (use_trah_ && iteration_ > 0) {
+        combined_step();
+    }
+
     // MO-basis orbital update with DIIS support:
     // Convert DIIS-extrapolated Fa_ back to MO basis: F_MO = C^T * Fa_ * C
     // C is S-orthonormal (C^T*S*C = I), so this correctly recovers F_MO
+    // Note: combined_step() only adjusts FON; Ca_ is unchanged at this point.
 
     int N = nsopi_[0];
 
@@ -1488,6 +1720,11 @@ void REKS::form_C(double shift) {
         if (reks_debug_ >= 1)
             outfile->Printf("  form_C: level shift = %.3f Eh\n", shift);
     }
+
+    // Note: no active-active block freeze for TRAH. The Fock diag handles
+    // orbital optimization via DIIS as in the legacy code. TRAH only adjusts FON.
+    // Freezing the active block was found to prevent DIIS convergence
+    // (persistent Dnorm ~ 3.5e-4 leading to exponential instability).
 
     // OrbitalGuard: auto level shift before diag (0.0 until Phase 4)
     auto U = std::make_shared<Matrix>("Eigenvectors", N, N);

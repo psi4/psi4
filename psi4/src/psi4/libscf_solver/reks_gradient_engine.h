@@ -1,0 +1,306 @@
+/*
+ * @BEGIN LICENSE
+ *
+ * Psi4: an open-source quantum chemistry software package
+ *
+ * Copyright (c) 2007-2025 The Psi4 Developers.
+ *
+ * The copyrights for code used from other parties are included in
+ * the corresponding files.
+ *
+ * This file is part of Psi4.
+ *
+ * Psi4 is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, version 3.
+ *
+ * Psi4 is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License along
+ * with Psi4; if not, write to the Free Software Foundation, Inc.,
+ * 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * @END LICENSE
+ */
+
+#ifndef REKS_GRADIENT_ENGINE_H
+#define REKS_GRADIENT_ENGINE_H
+
+/**
+ * @file reks_gradient_engine.h
+ * @brief Assemble combined gradient g(N) and Hessian H(NxN) for TRAH solver
+ *
+ * N = n_rot + n_fon, where:
+ *   n_rot = n_act*(n_act-1)/2 = 6 for REKS(4,4), 1 for REKS(2,2)
+ *   n_fon = n_pairs           = 2 for REKS(4,4), 1 for REKS(2,2)
+ *
+ * Combined vector layout: [kappa_01, kappa_02, ..., kappa_{n-1,n}, f_0, f_1, ...]
+ *
+ * Components:
+ *   g = [g_orb; g_fon]                    -- gradient
+ *   H = [H_oo  H_of]                     -- Hessian
+ *       [H_of^T H_ff]
+ *
+ * - g_orb:  orbital gradient from generalized Fock asymmetry
+ * - g_fon:  FON gradient from weight derivatives * microstate energies
+ * - H_oo:   orbital-orbital Hessian (diagonal approximation)
+ * - H_ff:   FON-FON Hessian (exact, from compute_target_hessian)
+ * - H_of:   orbital-FON cross-coupling (the critical piece for quadratic convergence)
+ */
+
+#include <vector>
+#include <cmath>
+
+#include "reks_active_space.h"
+#include "psi4/libmints/matrix.h"
+
+namespace psi {
+namespace reks {
+
+/// Result of combined gradient+Hessian computation
+struct CombinedGradient {
+    int n_rot;                  ///< Number of orbital rotation parameters
+    int n_fon;                  ///< Number of FON parameters
+    std::vector<double> g;      ///< Combined gradient (size n_rot + n_fon)
+    std::vector<double> H;      ///< Combined Hessian (size N*N, row-major)
+};
+
+/// Static methods assembling gradient and Hessian for TRAH from REKS quantities.
+class REKSGradientEngine {
+   public:
+    // ========================================================================
+    // Step 2: Orbital gradient from generalized Fock matrix
+    // ========================================================================
+
+    /// Extract active-active orbital gradient from generalized Fock matrix.
+    ///
+    /// g_orb(i,j) = 2 * (F_gen[ai][aj] - F_gen[aj][ai])
+    ///
+    /// At convergence F_gen is symmetric (generalized Brillouin condition),
+    /// so g_orb -> 0. The asymmetry measures how far orbitals are from optimal.
+    ///
+    /// @param F_gen   Asymmetric generalized Fock matrix [nmo x nmo]
+    /// @param active  Active MO indices (size n_act), absolute indices in F_gen
+    /// @return Orbital gradient vector (size n_act*(n_act-1)/2)
+    static std::vector<double> extract_orbital_gradient(SharedMatrix F_gen,
+                                                        const std::vector<int>& active) {
+        int n_act = static_cast<int>(active.size());
+        int n_rot = n_act * (n_act - 1) / 2;
+        std::vector<double> g_orb(n_rot);
+        double** Fg = F_gen->pointer(0);
+
+        int idx = 0;
+        for (int i = 0; i < n_act; ++i) {
+            for (int j = i + 1; j < n_act; ++j) {
+                int ai = active[i];
+                int aj = active[j];
+                g_orb[idx] = 2.0 * (Fg[ai][aj] - Fg[aj][ai]);
+                ++idx;
+            }
+        }
+        return g_orb;
+    }
+
+    // ========================================================================
+    // Step 3: Orbital-FON cross-Hessian (the critical coupling piece)
+    // ========================================================================
+
+    /// Compute orbital-FON cross-Hessian H_of.
+    ///
+    /// H_{(p,q), k} = 2 * sum_L (dC_L/df_k) * G_L(p,q)
+    ///
+    /// where G_L(p,q) is the per-microstate contribution to orbital gradient:
+    ///   G_L(p,q) = n_alpha_Lp * Fa_L[p][q] + n_beta_Lp * Fb_L[p][q]
+    ///            - n_alpha_Lq * Fa_L[q][p] - n_beta_Lq * Fb_L[q][p]
+    ///
+    /// Without H_of: alternating optimization, linear convergence.
+    /// With H_of: coupled optimization, quadratic convergence.
+    /// Cost: O(n_pairs * n_sa_micro * n_act^2), negligible.
+    ///
+    /// @return H_of as flat vector (n_rot * n_pairs), row-major:
+    ///         H_of[rot_idx * n_pairs + fon_idx]
+    static std::vector<double> compute_cross_hessian(const std::vector<SharedMatrix>& F_MO_alpha_sa,
+                                                     const std::vector<SharedMatrix>& F_MO_beta_sa,
+                                                     const REKSActiveSpace* active_space,
+                                                     const std::vector<int>& active) {
+        int n_act = static_cast<int>(active.size());
+        int n_rot = n_act * (n_act - 1) / 2;
+        int n_pairs = active_space->n_pairs();
+        int n_sa_micro = active_space->n_sa_microstates();
+
+        std::vector<double> H_of(n_rot * n_pairs, 0.0);
+
+        for (int k = 0; k < n_pairs; ++k) {
+            // dC_L/df_k for all microstates
+            std::vector<double> dC(active_space->n_microstates(), 0.0);
+            std::vector<double> d2C(active_space->n_microstates(), 0.0);
+            active_space->compute_weight_derivs(dC, d2C, k);
+
+            for (int L = 0; L < n_sa_micro; ++L) {
+                if (std::abs(dC[L]) < 1e-14) continue;
+
+                double** Fa = F_MO_alpha_sa[L]->pointer(0);
+                double** Fb = F_MO_beta_sa[L]->pointer(0);
+
+                int idx = 0;
+                for (int i = 0; i < n_act; ++i) {
+                    for (int j = i + 1; j < n_act; ++j) {
+                        int ai = active[i];
+                        int aj = active[j];
+                        int na_i = active_space->alpha_occ(L, i);
+                        int nb_i = active_space->beta_occ(L, i);
+                        int na_j = active_space->alpha_occ(L, j);
+                        int nb_j = active_space->beta_occ(L, j);
+
+                        // Per-microstate orbital gradient contribution
+                        double G_L = na_i * Fa[ai][aj] + nb_i * Fb[ai][aj]
+                                   - na_j * Fa[aj][ai] - nb_j * Fb[aj][ai];
+
+                        H_of[idx * n_pairs + k] += 2.0 * dC[L] * G_L;
+                        ++idx;
+                    }
+                }
+            }
+        }
+        return H_of;
+    }
+
+    // ========================================================================
+    // Step 4: Orbital-orbital Hessian (diagonal approximation)
+    // ========================================================================
+
+    /// Compute diagonal approximation to active-active orbital Hessian.
+    ///
+    /// H_oo[(i,j),(i,j)] ~ 2 * sum_L C_L * sum_sigma
+    ///     (n_sigma_Li - n_sigma_Lj) * (F_sigma_L[ai][ai] - F_sigma_L[aj][aj])
+    ///
+    /// This captures the orbital energy difference weighted by occupation difference.
+    /// Can be negative (bonding-antibonding pair). AH handles indefinite H correctly.
+    ///
+    /// @return H_oo diagonal vector (size n_rot)
+    static std::vector<double> compute_orbital_hessian_diag(const std::vector<SharedMatrix>& F_MO_alpha_sa,
+                                                            const std::vector<SharedMatrix>& F_MO_beta_sa,
+                                                            const std::vector<double>& C_micro,
+                                                            const REKSActiveSpace* active_space,
+                                                            const std::vector<int>& active) {
+        int n_act = static_cast<int>(active.size());
+        int n_rot = n_act * (n_act - 1) / 2;
+        int n_sa_micro = active_space->n_sa_microstates();
+
+        std::vector<double> H_diag(n_rot, 0.0);
+
+        for (int L = 0; L < n_sa_micro; ++L) {
+            if (std::abs(C_micro[L]) < 1e-14) continue;
+
+            double** Fa = F_MO_alpha_sa[L]->pointer(0);
+            double** Fb = F_MO_beta_sa[L]->pointer(0);
+
+            int idx = 0;
+            for (int i = 0; i < n_act; ++i) {
+                for (int j = i + 1; j < n_act; ++j) {
+                    int ai = active[i];
+                    int aj = active[j];
+                    int na_i = active_space->alpha_occ(L, i);
+                    int nb_i = active_space->beta_occ(L, i);
+                    int na_j = active_space->alpha_occ(L, j);
+                    int nb_j = active_space->beta_occ(L, j);
+
+                    double d_na = na_i - na_j;
+                    double d_nb = nb_i - nb_j;
+                    double d_ea = Fa[ai][ai] - Fa[aj][aj];
+                    double d_eb = Fb[ai][ai] - Fb[aj][aj];
+
+                    H_diag[idx] += 2.0 * C_micro[L] * (d_na * d_ea + d_nb * d_eb);
+                    ++idx;
+                }
+            }
+        }
+        return H_diag;
+    }
+
+    // ========================================================================
+    // Step 5: Assembly -- combined gradient g(N) and Hessian H(NxN)
+    // ========================================================================
+
+    /// Assemble combined gradient and Hessian for the TRAH solver.
+    ///
+    /// Layout: first n_rot orbital rotations, then n_fon FON parameters.
+    ///
+    /// @param F_gen           Generalized Fock matrix from build_generalized_fock()
+    /// @param F_MO_alpha_sa   Per-microstate alpha MO Fock matrices
+    /// @param F_MO_beta_sa    Per-microstate beta MO Fock matrices
+    /// @param E_micro         Microstate energies
+    /// @param C_micro         Microstate weights
+    /// @param active_space    Active space object (for occupations, derivatives)
+    /// @param active          Active MO indices (absolute, 0-based)
+    static CombinedGradient compute(SharedMatrix F_gen, const std::vector<SharedMatrix>& F_MO_alpha_sa,
+                                    const std::vector<SharedMatrix>& F_MO_beta_sa,
+                                    const std::vector<double>& E_micro, const std::vector<double>& C_micro,
+                                    REKSActiveSpace* active_space, const std::vector<int>& active) {
+        int n_act = static_cast<int>(active.size());
+        int n_rot = n_act * (n_act - 1) / 2;
+        int n_fon = active_space->n_pairs();
+        int N = n_rot + n_fon;
+
+        CombinedGradient result;
+        result.n_rot = n_rot;
+        result.n_fon = n_fon;
+        result.g.resize(N);
+        result.H.assign(N * N, 0.0);
+
+        // --- Gradient ---
+
+        // g_orb: orbital gradient from generalized Fock asymmetry
+        auto g_orb = extract_orbital_gradient(F_gen, active);
+        for (int i = 0; i < n_rot; ++i) {
+            result.g[i] = g_orb[i];
+        }
+
+        // g_fon: FON gradient from weight derivatives * microstate energies
+        auto g_fon = active_space->compute_target_gradient(E_micro);
+        for (int k = 0; k < n_fon; ++k) {
+            result.g[n_rot + k] = g_fon[k];
+        }
+
+        // --- Hessian ---
+
+        // H_oo: orbital-orbital (diagonal approximation)
+        // Note: the diagonal approximation can give negative values for bonding-antibonding
+        // pairs (because (n_i - n_j)(eps_i - eps_j) < 0). The true Hessian should be positive
+        // near the minimum. Regularize: use |H_oo| as a floor with minimum value H_oo_min.
+        // This ensures the TRS gives Newton-like steps instead of boundary steps.
+        auto H_oo_diag = compute_orbital_hessian_diag(F_MO_alpha_sa, F_MO_beta_sa, C_micro, active_space, active);
+        constexpr double H_oo_min = 0.1;  // minimum orbital Hessian magnitude
+        for (int i = 0; i < n_rot; ++i) {
+            double h = H_oo_diag[i];
+            result.H[i * N + i] = std::max(std::abs(h), H_oo_min);
+        }
+
+        // H_ff: FON-FON (exact, already implemented in active_space)
+        auto H_ff = active_space->compute_target_hessian(E_micro);
+        for (int i = 0; i < n_fon; ++i) {
+            for (int j = 0; j < n_fon; ++j) {
+                result.H[(n_rot + i) * N + (n_rot + j)] = H_ff[i * n_fon + j];
+            }
+        }
+
+        // H_of: orbital-FON cross-coupling (symmetric: H_of^T in lower-left)
+        auto H_of = compute_cross_hessian(F_MO_alpha_sa, F_MO_beta_sa, active_space, active);
+        for (int i = 0; i < n_rot; ++i) {
+            for (int k = 0; k < n_fon; ++k) {
+                result.H[i * N + (n_rot + k)] = H_of[i * n_fon + k];
+                result.H[(n_rot + k) * N + i] = H_of[i * n_fon + k];
+            }
+        }
+
+        return result;
+    }
+};
+
+}  // namespace reks
+}  // namespace psi
+
+#endif  // REKS_GRADIENT_ENGINE_H
