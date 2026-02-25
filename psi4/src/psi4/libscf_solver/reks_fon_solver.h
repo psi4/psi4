@@ -682,7 +682,7 @@ private:
         const std::vector<double>& grad,
         double lb, double ub) const {
 
-        const double eps = 1e-10;
+        const double eps = 1e-10;  // numerical tolerance for boundary detection
         std::vector<double> eff(ndim_);
         for (int i = 0; i < ndim_; ++i) {
             eff[i] = grad[i];
@@ -737,7 +737,7 @@ inline std::vector<std::vector<double>> generate_multistart_grid(
     } else {
         // Canonical extremes: all-diradical and all-closed-shell
         starts.push_back(std::vector<double>(ndim, 1.0));  // DIRADICAL
-        starts.push_back(std::vector<double>(ndim, 2.0));  // CLOSED_SHELL
+        starts.push_back(std::vector<double>(ndim, 2.0 - constants::FON_BOUNDARY_EPS));  // NEAR_CLOSED
 
         // HAM-DIAG suggestion (if provided and different from canonical)
         if (static_cast<int>(hamdiag_fon.size()) == ndim) {

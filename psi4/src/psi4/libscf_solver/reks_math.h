@@ -66,34 +66,37 @@ constexpr double DELTA = 0.4;
 
 /// Numerical thresholds for FON optimization and convergence checks.
 namespace constants {
-    constexpr double ENERGY_THRESHOLD = 1e-10;   ///< Energy comparison threshold
-    constexpr double FON_THRESHOLD = 1e-10;      ///< FON value threshold
-    constexpr double HESSIAN_THRESHOLD = 1e-10;  ///< Hessian singularity threshold
-    constexpr double NORM_THRESHOLD = 1e-14;     ///< Eigenvector normalization threshold
-    constexpr int FON_MAX_ITER = 50;             ///< Maximum FON optimization iterations
-    constexpr double FON_TOL = 1e-10;            ///< FON convergence tolerance
-    constexpr double FON_MAX_STEP = 0.2;         ///< Maximum FON update step size
+constexpr double ENERGY_THRESHOLD = 1e-10;   ///< Energy comparison threshold
+constexpr double FON_THRESHOLD = 1e-10;      ///< FON value threshold
+constexpr double HESSIAN_THRESHOLD = 1e-10;  ///< Hessian singularity threshold
+constexpr double NORM_THRESHOLD = 1e-14;     ///< Eigenvector normalization threshold
+constexpr int FON_MAX_ITER = 50;             ///< Maximum FON optimization iterations
+constexpr double FON_TOL = 1e-10;            ///< FON convergence tolerance
+constexpr double FON_MAX_STEP = 0.2;         ///< Maximum FON update step size
 
-    // Oscillation detection threshold for FON optimizer
-    constexpr double OSCILLATION_THRESHOLD = 0.02;  ///< Oscillation detection threshold
+// Oscillation detection threshold for FON optimizer
+constexpr double OSCILLATION_THRESHOLD = 0.02;  ///< Oscillation detection threshold
 
-    // Line search constants
-    constexpr double GOLDEN_RATIO = 1.6180339887498949;  ///< Golden ratio phi = (1+sqrt(5))/2
-    constexpr int LINE_SEARCH_MAX_ITER = 20;             ///< Maximum line search iterations
+// Line search constants
+constexpr double GOLDEN_RATIO = 1.6180339887498949;  ///< Golden ratio phi = (1+sqrt(5))/2
+constexpr int LINE_SEARCH_MAX_ITER = 20;             ///< Maximum line search iterations
 
-    // ========================================================================
-    // Trust-Region constants for FON optimization
-    // Reference: Trust-Region Augmented Hessian (TRAH) method
-    // ========================================================================
-    constexpr double TR_DELTA_INIT = 0.2;      ///< Initial trust region radius
-    constexpr double TR_DELTA_MIN = 1e-4;      ///< Minimum trust region radius
-    constexpr double TR_DELTA_MAX = 1.0;       ///< Maximum trust region radius
-    constexpr double TR_ETA_ACCEPT = 0.0;      ///< Threshold for step acceptance (rho > eta_accept)
-    constexpr double TR_ETA_GOOD = 0.25;       ///< Threshold for good step (radius unchanged)
-    constexpr double TR_ETA_VERY_GOOD = 0.75;  ///< Threshold for very good step (radius increases)
-    constexpr int TR_MAX_SECULAR_ITER = 50;    ///< Max iterations for secular equation solver
-    constexpr double TR_SECULAR_TOL = 1e-12;   ///< Tolerance for secular equation convergence
-}
+// ========================================================================
+// Trust-Region constants for FON optimization
+// Reference: Trust-Region Augmented Hessian (TRAH) method
+// ========================================================================
+constexpr double TR_DELTA_INIT = 0.2;      ///< Initial trust region radius
+constexpr double TR_DELTA_MIN = 1e-4;      ///< Minimum trust region radius
+constexpr double TR_DELTA_MAX = 1.0;       ///< Maximum trust region radius
+constexpr double TR_ETA_ACCEPT = 0.0;      ///< Threshold for step acceptance (rho > eta_accept)
+constexpr double TR_ETA_GOOD = 0.25;       ///< Threshold for good step (radius unchanged)
+constexpr double TR_ETA_VERY_GOOD = 0.75;  ///< Threshold for very good step (radius increases)
+constexpr int TR_MAX_SECULAR_ITER = 50;    ///< Max iterations for secular equation solver
+constexpr double TR_SECULAR_TOL = 1e-12;   ///< Tolerance for secular equation convergence
+
+// FON box constraint: keep strictly interior to [eps, 2-eps]
+constexpr double FON_BOUNDARY_EPS = 5e-1;  ///< Distance from FON boundary (0 or 2)
+}  // namespace constants
 
 // ============================================================================
 // Interpolating Function f(x) and Derivatives
@@ -195,10 +198,10 @@ inline double d2f_interp(double x) {
  *   - n_b + n_c = 2
  */
 struct GVBPair {
-    int p;           ///< First orbital index in active space (0-based)
-    int q;           ///< Second orbital index in active space (0-based)
-    double fon_p;    ///< FON of orbital p
-    double fon_q;    ///< FON of orbital q = 2 - fon_p
+    int p;         ///< First orbital index in active space (0-based)
+    int q;         ///< Second orbital index in active space (0-based)
+    double fon_p;  ///< FON of orbital p
+    double fon_q;  ///< FON of orbital q = 2 - fon_p
 
     /**
      * @brief Construct GVB pair with initial FON
@@ -206,8 +209,7 @@ struct GVBPair {
      * @param q_ Second orbital index
      * @param n_p Initial FON for orbital p (default: 1.0 for equal occupancy)
      */
-    GVBPair(int p_ = 0, int q_ = 1, double n_p = 1.0)
-        : p(p_), q(q_), fon_p(n_p), fon_q(2.0 - n_p) {}
+    GVBPair(int p_ = 0, int q_ = 1, double n_p = 1.0) : p(p_), q(q_), fon_p(n_p), fon_q(2.0 - n_p) {}
 
     /**
      * @brief Set FON for orbital p (automatically updates q)
@@ -222,17 +224,13 @@ struct GVBPair {
      * @brief Get product of FONs (argument for f_interp)
      * @return fon_p * fon_q
      */
-    double product() const {
-        return fon_p * fon_q;
-    }
+    double product() const { return fon_p * fon_q; }
 
     /**
      * @brief Get f_interp value for this pair's FONs
      * @return f_interp(fon_p * fon_q)
      */
-    double f_value() const {
-        return f_interp(fon_p * fon_q);
-    }
+    double f_value() const { return f_interp(fon_p * fon_q); }
 };
 
 // ============================================================================
@@ -265,16 +263,14 @@ struct Microstate {
      * @brief Construct with given size
      * @param n_orbitals Number of active orbitals
      */
-    explicit Microstate(int n_orbitals)
-        : alpha(n_orbitals, 0), beta(n_orbitals, 0) {}
+    explicit Microstate(int n_orbitals) : alpha(n_orbitals, 0), beta(n_orbitals, 0) {}
 
     /**
      * @brief Construct with explicit occupations
      * @param a Alpha occupations
      * @param b Beta occupations
      */
-    Microstate(std::vector<int> a, std::vector<int> b)
-        : alpha(std::move(a)), beta(std::move(b)) {}
+    Microstate(std::vector<int> a, std::vector<int> b) : alpha(std::move(a)), beta(std::move(b)) {}
 
     /**
      * @brief Number of active orbitals
@@ -302,30 +298,22 @@ struct Microstate {
     /**
      * @brief Total electrons in active space
      */
-    int n_electrons() const {
-        return n_alpha() + n_beta();
-    }
+    int n_electrons() const { return n_alpha() + n_beta(); }
 
     /**
      * @brief Spin projection Sz = (n_alpha - n_beta) / 2
      */
-    double Sz() const {
-        return 0.5 * (n_alpha() - n_beta());
-    }
+    double Sz() const { return 0.5 * (n_alpha() - n_beta()); }
 
     /**
      * @brief Check if closed-shell (alpha == beta)
      */
-    bool is_closed_shell() const {
-        return alpha == beta;
-    }
+    bool is_closed_shell() const { return alpha == beta; }
 
     /**
      * @brief Total occupation of orbital i (0, 1, or 2)
      */
-    int occupation(int i) const {
-        return alpha[i] + beta[i];
-    }
+    int occupation(int i) const { return alpha[i] + beta[i]; }
 
     /**
      * @brief String representation for debugging
@@ -361,9 +349,7 @@ struct Microstate {
  * @param E_micro Microstate energies
  * @return Configuration energy
  */
-inline double compute_config_energy(
-    const std::vector<double>& weights,
-    const std::vector<double>& E_micro) {
+inline double compute_config_energy(const std::vector<double>& weights, const std::vector<double>& E_micro) {
     double E = 0.0;
     int n = static_cast<int>(std::min(weights.size(), E_micro.size()));
     for (int L = 0; L < n; ++L) {
@@ -392,9 +378,7 @@ inline double compute_config_energy(
  * @param[in]     tol Convergence threshold for off-diagonal elements (default 1e-14)
  * @param[in]     max_iter Maximum Jacobi sweeps (default 100)
  */
-inline void jacobi_diagonalize(double* H, int n,
-                               std::vector<double>& eigenvalues,
-                               std::vector<double>& eigenvectors,
+inline void jacobi_diagonalize(double* H, int n, std::vector<double>& eigenvalues, std::vector<double>& eigenvectors,
                                double tol = 1e-14, int max_iter = 100) {
     int nn = n * n;
 
@@ -489,9 +473,7 @@ inline void jacobi_diagonalize(double* H, int n,
  * @param prev_fon Previous iteration FON values
  * @param max_delta Maximum allowed change per SCF iteration
  */
-inline void apply_fon_limiting(std::vector<double>& fon,
-                               const std::vector<double>& prev_fon,
-                               double max_delta) {
+inline void apply_fon_limiting(std::vector<double>& fon, const std::vector<double>& prev_fon, double max_delta) {
     if (prev_fon.empty() || fon.size() != prev_fon.size()) {
         return;
     }
@@ -525,29 +507,25 @@ inline void clamp_fon_boundaries(std::vector<double>& fon) {
  * @param tol Convergence tolerance for gradient
  * @return true if converged
  */
-inline bool check_fon_convergence(const std::vector<double>& fon,
-                                  const std::vector<double>& grad,
-                                  double tol) {
-    const double boundary_eps = 1.0e-8;
-
+inline bool check_fon_convergence(const std::vector<double>& fon, const std::vector<double>& grad, double tol) {
     for (size_t i = 0; i < fon.size(); ++i) {
         double n = fon[i];
         double g = grad[i];
 
         // Interior point: gradient must be small
-        if (n > boundary_eps && n < 2.0 - boundary_eps) {
+        if (n > 1e-10 && n < 2.0 - 1e-10) {
             if (std::abs(g) > tol) {
                 return false;
             }
         }
         // At lower boundary (n ~ 0): gradient should be >= 0 (pushing up)
-        else if (n <= boundary_eps) {
+        else if (n <= 1e-10) {
             if (g < -tol) {
                 return false;
             }
         }
         // At upper boundary (n ~ 2): gradient should be <= 0 (pushing down)
-        else if (n >= 2.0 - boundary_eps) {
+        else if (n >= 2.0 - 1e-10) {
             if (g > tol) {
                 return false;
             }
@@ -568,14 +546,14 @@ inline bool check_fon_convergence(const std::vector<double>& fon,
  * All fields correspond to Psi4 Options.
  */
 struct FONSolverConfig {
-    std::vector<double> initial_fons;   ///< Initial FON per pair (empty = auto)
+    std::vector<double> initial_fons;       ///< Initial FON per pair (empty = auto)
     std::string branch_criterion = "AUTO";  ///< Branch selection: ENERGY/DIABATIC/AUTO
-    double energy_tolerance = 0.01;    ///< Energy tolerance for AUTO branch (Ha)
-    bool report_all_solutions = false; ///< Print all multi-start solutions
-    bool enforce_symmetry = false;     ///< Force n_a = n_b
-    int freeze_iters = 0;             ///< Freeze FON for first N iterations
-    int init_delay = 0;               ///< Delay FON init by N iters (for localization)
-    double max_delta = 2.0;           ///< Max FON change per SCF iteration
+    double energy_tolerance = 0.01;         ///< Energy tolerance for AUTO branch (Ha)
+    bool report_all_solutions = false;      ///< Print all multi-start solutions
+    bool enforce_symmetry = false;          ///< Force n_a = n_b
+    int freeze_iters = 0;                   ///< Freeze FON for first N iterations
+    int init_delay = 0;                     ///< Delay FON init by N iters (for localization)
+    double max_delta = 2.0;                 ///< Max FON change per SCF iteration
 };
 
 /**
@@ -588,8 +566,8 @@ struct FONSolverConfig {
 struct ConvergenceState;
 
 struct FONSolverContext {
-    int scf_iteration = 0;     ///< Current SCF iteration number
-    int debug_level = 0;       ///< Debug output level (0=none, 1=energies, 2=matrices)
+    int scf_iteration = 0;                          ///< Current SCF iteration number
+    int debug_level = 0;                            ///< Debug output level (0=none, 1=energies, 2=matrices)
     const ConvergenceState* convergence = nullptr;  ///< Optional convergence snapshot
 };
 
@@ -604,16 +582,16 @@ struct FONSolverContext {
 struct FONDiagnostics {
     static constexpr int MAX_PAIRS = 4;
 
-    bool valid = false;                      ///< Whether diagnostics were filled this iteration
-    int fon_solver_iters = 0;                ///< Inner TR iterations used
-    double trust_radius = 0.0;               ///< Trust radius after optimization
-    double E_SA = 0.0;                       ///< State-averaged energy at current FON
+    bool valid = false;         ///< Whether diagnostics were filled this iteration
+    int fon_solver_iters = 0;   ///< Inner TR iterations used
+    double trust_radius = 0.0;  ///< Trust radius after optimization
+    double E_SA = 0.0;          ///< State-averaged energy at current FON
 
-    int n_pairs = 0;                         ///< Number of GVB pairs
-    double fon[MAX_PAIRS] = {};              ///< FON values (bonding orbital per pair)
-    double grad[MAX_PAIRS] = {};             ///< dE_SA/df_p at current FON
-    double hess[MAX_PAIRS * MAX_PAIRS] = {}; ///< d2E_SA/(df_p df_q), row-major
-    double grad_norm = 0.0;                  ///< ||gradient||
+    int n_pairs = 0;                          ///< Number of GVB pairs
+    double fon[MAX_PAIRS] = {};               ///< FON values (bonding orbital per pair)
+    double grad[MAX_PAIRS] = {};              ///< dE_SA/df_p at current FON
+    double hess[MAX_PAIRS * MAX_PAIRS] = {};  ///< d2E_SA/(df_p df_q), row-major
+    double grad_norm = 0.0;                   ///< ||gradient||
 
     bool symmetry_detected[MAX_PAIRS] = {};  ///< Per-pair symmetry detection
     bool oscillation_frozen = false;         ///< FON frozen due to oscillation

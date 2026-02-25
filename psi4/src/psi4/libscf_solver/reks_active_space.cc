@@ -536,11 +536,10 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         fon[k] = 2.0 * sum_sq;
     }
 
-    // Step 7: Apply fixes and clamping
-    const double boundary_eps = 1.0e-9;
+    // Step 7: Apply fixes and clamping (keep FON strictly interior)
     for (int k = 0; k < P; k++) {
-        if (fix_pair[k]) fon[k] = 2.0;
-        fon[k] = std::clamp(fon[k], boundary_eps, 2.0 - boundary_eps);
+        if (fix_pair[k]) fon[k] = 2.0 - constants::FON_BOUNDARY_EPS;
+        fon[k] = std::clamp(fon[k], constants::FON_BOUNDARY_EPS, 2.0 - constants::FON_BOUNDARY_EPS);
     }
 
     if (debug_level >= 1) {
