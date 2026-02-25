@@ -481,15 +481,14 @@ public:
     /// Reset accumulated Lagrangians before a new Fock coupling loop.
     virtual void reset_lagrangians() {
         lagrangians_.assign(get_lagrangian_pairs().size(), 0.0);
+        inter_pair_fons_optimized_ = false;
     }
 
     /// Get accumulated Lagrange multipliers (indexed by get_lagrangian_pairs()).
     [[nodiscard]] const std::vector<double>& get_lagrangians() const { return lagrangians_; }
 
-    /// Optimize inter-pair FONs and recompute W_ac/W_bd (post-SCF, 9SI).
-    /// Default: no-op (REKS(2,2) has no inter-pair coupling).
-    virtual void optimize_inter_pair_fons(const std::vector<double>& /*E_micro*/,
-                                           int /*debug_level*/ = 0) {}
+    void optimize_inter_pair_fons(const std::vector<double>& E_micro,
+                                   int debug_level = 0);
 
     // ========================================================================
     // Fock Coupling Weights
@@ -676,11 +675,12 @@ protected:
     virtual std::vector<bool> detect_fon_symmetry(
         const std::vector<double>& E_micro) const;
 
-    /**
-     * @brief Optimize per-config FON variables (OSS1/OSS2 etc.).
-     * Default: no-op. REKS(4,4) overrides for embedded OSS1/OSS2 optimization.
-     */
-    virtual void optimize_config_fons(
+    virtual bool compute_config_fon_derivs(int /*K*/,
+        std::vector<double>& dC, std::vector<double>& d2C) const { return false; }
+    virtual double get_config_fon(int /*K*/) const { return -1.0; }
+    virtual void set_config_fon(int /*K*/, double /*fon*/) {}
+
+    void optimize_config_fons(
         const std::vector<double>& E_micro, const FONSolverContext& ctx);
 
     // ========================================================================
@@ -717,7 +717,15 @@ protected:
     /// Initialize FON solver state vectors (called from derived constructors).
     void init_fon_solver_state();
 
+    /// Flag: inter-pair (post-SCF) FONs already optimized this SI cycle.
+    bool inter_pair_fons_optimized_ = false;
+
 private:
+    /// Generic 1D optimization loop for a range of config FON variables.
+    void optimize_config_fon_range(
+        const std::vector<double>& E_micro, int K_begin, int K_end,
+        const Config1DNR& preset, int debug_level);
+
     /// Cached SA JK index map: pattern -> JK batch index (-1 if not in SA batch)
     mutable std::vector<int> sa_jk_map_;
     mutable bool sa_jk_map_initialized_ = false;
@@ -943,19 +951,10 @@ public:
         }
     }
 
-    // Unified Target Function Interface (uses base class E_SA default)
-
-    // Virtual hook overrides for unified solve_fon
-    void optimize_config_fons(
-        const std::vector<double>& E_micro, const FONSolverContext& ctx) override;
-
-    void reset_lagrangians() override {
-        lagrangians_.assign(get_lagrangian_pairs().size(), 0.0);
-        inter_pair_fons_optimized_ = false;
-    }
-
-    void optimize_inter_pair_fons(const std::vector<double>& E_micro,
-                                   int debug_level = 0) override;
+    bool compute_config_fon_derivs(int K,
+        std::vector<double>& dC, std::vector<double>& d2C) const override;
+    double get_config_fon(int K) const override;
+    void set_config_fon(int K, double fon) override;
 
     void print_si_results(
         const std::vector<double>& E_micro,
@@ -991,19 +990,6 @@ public:
         const std::vector<int>& active_mo_indices) const;
 
     // ========================================================================
-    // Configuration-specific methods (internal, no longer in base class)
-    // ========================================================================
-
-
-    [[nodiscard]] double compute_gradient_OSS3(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_gradient_OSS4(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_hessian_OSS3(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_hessian_OSS4(const std::vector<double>& E_micro) const;
-
-    double optimize_oss3_fon(const std::vector<double>& E_micro);
-    double optimize_oss4_fon(const std::vector<double>& E_micro);
-
-    // ========================================================================
 private:
     std::vector<Microstate> microstates_;
 
@@ -1024,12 +1010,6 @@ private:
     double oss4_fon_d_{0.0};  ///< m'_d for OSS4 (= 2 - m'_b)
 
     void init_microstates();
-
-    // ========================================================================
-    // Post-SCF State
-    // ========================================================================
-
-    bool inter_pair_fons_optimized_ = false;  ///< Flag: OSS3/OSS4 FON optimization done
 
     // ========================================================================
     // SA-REKS(4,4) Configuration Weight Computation
@@ -1115,46 +1095,14 @@ private:
         std::vector<double>& d2C_dfon2,
         int pair_idx) const;
 
-    // ========================================================================
-    // Per-config gradient/hessian (used by legacy FON_SOLVER=1,3)
-    // ========================================================================
-
-    [[nodiscard]] double compute_gradient_OSS1(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_gradient_OSS2(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_hessian_OSS1(const std::vector<double>& E_micro) const;
-    [[nodiscard]] double compute_hessian_OSS2(const std::vector<double>& E_micro) const;
-
-    /**
-     * @brief Compute OSS1 weight derivatives w.r.t. n'_a
-     * Used internally by compute_gradient_OSS1 and compute_hessian_OSS1
-     */
     void compute_weight_derivs_OSS1_oss_fon(
-        std::vector<double>& dC_dfon,
-        std::vector<double>& d2C_dfon2) const;
-
-    /**
-     * @brief Compute OSS2 weight derivatives w.r.t. n'_b
-     * Used internally by compute_gradient_OSS2 and compute_hessian_OSS2
-     */
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
     void compute_weight_derivs_OSS2_oss_fon(
-        std::vector<double>& dC_dfon,
-        std::vector<double>& d2C_dfon2) const;
-
-    /**
-     * @brief Compute OSS3 weight derivatives w.r.t. m_b
-     * Used internally by compute_gradient_OSS3 and compute_hessian_OSS3
-     */
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
     void compute_weight_derivs_OSS3_oss_fon(
-        std::vector<double>& dC_dfon,
-        std::vector<double>& d2C_dfon2) const;
-
-    /**
-     * @brief Compute OSS4 weight derivatives w.r.t. m_a
-     * Used internally by compute_gradient_OSS4 and compute_hessian_OSS4
-     */
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
     void compute_weight_derivs_OSS4_oss_fon(
-        std::vector<double>& dC_dfon,
-        std::vector<double>& d2C_dfon2) const;
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
 };
 
 }  // namespace reks

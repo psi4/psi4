@@ -570,8 +570,48 @@ std::vector<bool> REKSActiveSpace::detect_fon_symmetry(
 }
 
 void REKSActiveSpace::optimize_config_fons(
-    const std::vector<double>& /*E_micro*/, const FONSolverContext& /*ctx*/) {
-    // No-op by default
+    const std::vector<double>& E_micro, const FONSolverContext& ctx) {
+    optimize_config_fon_range(E_micro, 0, n_sa_configs(),
+                              Config1DNR::scf_embedded_preset("", ctx.debug_level),
+                              ctx.debug_level);
+}
+
+void REKSActiveSpace::optimize_inter_pair_fons(
+    const std::vector<double>& E_micro, int debug_level) {
+    if (inter_pair_fons_optimized_) return;
+    optimize_config_fon_range(E_micro, n_sa_configs(), n_configs(),
+                              Config1DNR::post_scf_preset(),
+                              debug_level);
+    inter_pair_fons_optimized_ = true;
+}
+
+void REKSActiveSpace::optimize_config_fon_range(
+    const std::vector<double>& E_micro, int K_begin, int K_end,
+    const Config1DNR& preset, int debug_level) {
+    for (int K = K_begin; K < K_end; ++K) {
+        double fon = get_config_fon(K);
+        if (fon < 0.0) continue;
+
+        double fon_opt = optimize_1d_config_fon(
+            fon,
+            [this, K](double f) { set_config_fon(K, f); },
+            [this, K, &E_micro]() {
+                std::vector<double> dC(n_microstates()), d2C(n_microstates());
+                compute_config_fon_derivs(K, dC, d2C);
+                return compute_config_energy(dC, E_micro);
+            },
+            [this, K, &E_micro]() {
+                std::vector<double> dC(n_microstates()), d2C(n_microstates());
+                compute_config_fon_derivs(K, dC, d2C);
+                return compute_config_energy(d2C, E_micro);
+            },
+            preset);
+
+        if (debug_level >= 1) {
+            outfile->Printf("    Config %d: FON %.6f -> %.6f, E = %.10f\n",
+                            K, fon, fon_opt, compute_energy_for_config(K, E_micro));
+        }
+    }
 }
 
 // ============================================================================

@@ -195,49 +195,18 @@ void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
 }
 
 // ============================================================================
-// Inter-pair FON Optimization (OSS3/OSS4, post-SCF)
+// Per-config FON Derivatives Dispatch
 // ============================================================================
 
-double REKS44Space::compute_gradient_OSS3(const std::vector<double>& E_micro) const {
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-    compute_weight_derivs_OSS3_oss_fon(dC, d2C);
-    return compute_config_energy(dC, E_micro);
-}
-
-double REKS44Space::compute_gradient_OSS4(const std::vector<double>& E_micro) const {
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-    compute_weight_derivs_OSS4_oss_fon(dC, d2C);
-    return compute_config_energy(dC, E_micro);
-}
-
-double REKS44Space::compute_hessian_OSS3(const std::vector<double>& E_micro) const {
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-    compute_weight_derivs_OSS3_oss_fon(dC, d2C);
-    return compute_config_energy(d2C, E_micro);
-}
-
-double REKS44Space::compute_hessian_OSS4(const std::vector<double>& E_micro) const {
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-    compute_weight_derivs_OSS4_oss_fon(dC, d2C);
-    return compute_config_energy(d2C, E_micro);
-}
-
-double REKS44Space::optimize_oss3_fon(const std::vector<double>& E_micro) {
-    return optimize_1d_config_fon(
-        oss3_fon_a_,
-        [this](double f) { set_oss3_fon_a(f); },
-        [this, &E_micro]() { return compute_gradient_OSS3(E_micro); },
-        [this, &E_micro]() { return compute_hessian_OSS3(E_micro); },
-        Config1DNR::post_scf_preset());
-}
-
-double REKS44Space::optimize_oss4_fon(const std::vector<double>& E_micro) {
-    return optimize_1d_config_fon(
-        oss4_fon_b_,
-        [this](double f) { set_oss4_fon_b(f); },
-        [this, &E_micro]() { return compute_gradient_OSS4(E_micro); },
-        [this, &E_micro]() { return compute_hessian_OSS4(E_micro); },
-        Config1DNR::post_scf_preset());
+bool REKS44Space::compute_config_fon_derivs(int K,
+    std::vector<double>& dC, std::vector<double>& d2C) const {
+    switch (K) {
+        case 1: compute_weight_derivs_OSS1_oss_fon(dC, d2C); return true;
+        case 2: compute_weight_derivs_OSS2_oss_fon(dC, d2C); return true;
+        case 3: compute_weight_derivs_OSS3_oss_fon(dC, d2C); return true;
+        case 4: compute_weight_derivs_OSS4_oss_fon(dC, d2C); return true;
+        default: return false;
+    }
 }
 
 void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
@@ -314,39 +283,6 @@ void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
     d2C_dfon2[10] = +d2F / 2.0;
     d2C_dfon2[22] = -d2F / 2.0;
     d2C_dfon2[13] = +d2F / 2.0;
-}
-
-void REKS44Space::optimize_inter_pair_fons(const std::vector<double>& E_micro,
-                                            int debug_level) {
-    if (inter_pair_fons_optimized_) return;
-
-    // Save initial FONs for reporting
-    double ma_init = get_oss3_fon_a();
-    double mb_init = get_oss4_fon_b();
-
-    // Optimize OSS3 FON (m'_a for (a,c) GVB pair)
-    double ma_opt = optimize_oss3_fon(E_micro);
-
-    // Optimize OSS4 FON (m'_b for (b,d) GVB pair)
-    double mb_opt = optimize_oss4_fon(E_micro);
-
-    if (debug_level >= 1) {
-        outfile->Printf("\n  OSS3/OSS4 FON Optimization (POST-SCF):\n");
-        outfile->Printf("    OSS3: m'_a = %.6f -> %.6f (m'_c = %.6f)\n",
-                        ma_init, ma_opt, 2.0 - ma_opt);
-        outfile->Printf("    OSS4: m'_b = %.6f -> %.6f (m'_d = %.6f)\n",
-                        mb_init, mb_opt, 2.0 - mb_opt);
-
-        outfile->Printf("    E_OSS3 = %.10f Ha\n", compute_energy_for_config(3, E_micro));
-        outfile->Printf("    E_OSS4 = %.10f Ha\n", compute_energy_for_config(4, E_micro));
-    }
-
-    inter_pair_fons_optimized_ = true;
-
-    if (debug_level >= 1) {
-        outfile->Printf("    W_ac = %.10f\n", lagrangians_[2]);
-        outfile->Printf("    W_bd = %.10f\n", lagrangians_[3]);
-    }
 }
 
 // ============================================================================

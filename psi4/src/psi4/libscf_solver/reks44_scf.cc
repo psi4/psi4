@@ -334,30 +334,26 @@ void REKS44Space::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int 
     d2C_mixed[17] = +0.50 * df_dn_bc;
 }
 
-// --- Section 5: Per-config FON optimization ---
+// --- Section 5: Per-config FON access ---
 
-double REKS44Space::compute_gradient_OSS1(const std::vector<double>& E_micro) const {
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-    compute_weight_derivs_OSS1_oss_fon(dC, d2C);
-    return compute_config_energy(dC, E_micro);
+double REKS44Space::get_config_fon(int K) const {
+    switch (K) {
+        case 1: return oss1_fon_a_;
+        case 2: return oss2_fon_b_;
+        case 3: return oss3_fon_a_;
+        case 4: return oss4_fon_b_;
+        default: return -1.0;
+    }
 }
 
-double REKS44Space::compute_gradient_OSS2(const std::vector<double>& E_micro) const {
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-    compute_weight_derivs_OSS2_oss_fon(dC, d2C);
-    return compute_config_energy(dC, E_micro);
-}
-
-double REKS44Space::compute_hessian_OSS1(const std::vector<double>& E_micro) const {
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-    compute_weight_derivs_OSS1_oss_fon(dC, d2C);
-    return compute_config_energy(d2C, E_micro);
-}
-
-double REKS44Space::compute_hessian_OSS2(const std::vector<double>& E_micro) const {
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-    compute_weight_derivs_OSS2_oss_fon(dC, d2C);
-    return compute_config_energy(d2C, E_micro);
+void REKS44Space::set_config_fon(int K, double fon) {
+    switch (K) {
+        case 1: set_oss1_fon_a(fon); break;
+        case 2: set_oss2_fon_b(fon); break;
+        case 3: set_oss3_fon_a(fon); break;
+        case 4: set_oss4_fon_b(fon); break;
+        default: break;
+    }
 }
 
 void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
@@ -428,42 +424,6 @@ void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
 
     dC_dfon[14] = -1.00;
     dC_dfon[15] = 0.50;
-}
-
-// --- Section 6: FON Solver Hooks ---
-
-void REKS44Space::optimize_config_fons(
-    const std::vector<double>& E_micro, const FONSolverContext& ctx) {
-    if (ctx.debug_level >= 1) {
-        outfile->Printf("\n  === OSS1 FON Optimization ===\n");
-        outfile->Printf("  Initial m0_a=%.6f\n", get_oss1_fon_a());
-    }
-
-    optimize_1d_config_fon(
-        get_oss1_fon_a(),
-        [this](double f) { set_oss1_fon_a(f); },
-        [this, &E_micro]() { return compute_gradient_OSS1(E_micro); },
-        [this, &E_micro]() { return compute_hessian_OSS1(E_micro); },
-        Config1DNR::scf_embedded_preset("OSS1", ctx.debug_level));
-
-    if (ctx.debug_level >= 1) {
-        outfile->Printf("\n  === OSS2 FON Optimization ===\n");
-        outfile->Printf("  Initial m0_b=%.6f\n", get_oss2_fon_b());
-    }
-
-    optimize_1d_config_fon(
-        get_oss2_fon_b(),
-        [this](double f) { set_oss2_fon_b(f); },
-        [this, &E_micro]() { return compute_gradient_OSS2(E_micro); },
-        [this, &E_micro]() { return compute_hessian_OSS2(E_micro); },
-        Config1DNR::scf_embedded_preset("OSS2", ctx.debug_level));
-
-    if (ctx.debug_level >= 1) {
-        outfile->Printf("  OSS1 FON: m0_a=%12.8f (m0_d=%12.8f)\n",
-                        get_oss1_fon_a(), 2.0 - get_oss1_fon_a());
-        outfile->Printf("  OSS2 FON: m0_b=%12.8f (m0_c=%12.8f)\n",
-                        get_oss2_fon_b(), 2.0 - get_oss2_fon_b());
-    }
 }
 
 }  // namespace reks
