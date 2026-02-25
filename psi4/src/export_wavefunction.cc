@@ -461,6 +461,8 @@ void export_wavefunction(py::module& m) {
         .def("get_config_energy", &scf::REKS::get_config_energy, "Returns configuration energy by index K", "K"_a)
         .def("n_pairs", &scf::REKS::n_pairs, "Returns number of GVB pairs")
         .def("n_configs", &scf::REKS::n_configs, "Returns number of configurations")
+        .def("n_microstates", &scf::REKS::n_microstates, "Returns total number of microstates")
+        .def("n_sa_microstates", &scf::REKS::n_sa_microstates, "Returns number of SA microstates")
         .def("n_lagrangians", &scf::REKS::n_lagrangians, "Returns number of Lagrangian elements")
         .def("n_si_states", &scf::REKS::n_si_states, "Returns number of SI states")
         // SI accessors
