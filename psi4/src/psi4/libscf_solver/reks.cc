@@ -1161,7 +1161,7 @@ void REKS::rex_solver() {
     }
 
     // Polymorphic FON optimization: active_space_->solve_fon() handles all (N,M)
-    reks::FONSolverContext ctx{iteration_, reks_debug_};
+    reks::FONSolverContext ctx{iteration_, reks_debug_, &convergence_state_};
 
     // Reset swap flags before FON solving (no-op for REKS(2,2))
     active_space_->reset_swap_flags();
@@ -1278,6 +1278,9 @@ void REKS::form_G() {
     if (reks_debug_ >= 1) {
         print_iteration_diagnostics();
     }
+
+    // 6. Populate convergence state snapshot for form_C and FON stages
+    populate_convergence_state();
 
     // G_ is set inside build_sa_focks() from Da_ JK results
 }
@@ -1489,25 +1492,30 @@ void REKS::form_C(double shift) {
             outfile->Printf("  form_C: level shift = %.3f Eh\n", shift);
     }
 
-    // Diagonalize F_MO: F_MO * U = U * eps
+    // OrbitalGuard: auto level shift before diag (0.0 until Phase 4)
     auto U = std::make_shared<Matrix>("Eigenvectors", N, N);
     auto eps = std::make_shared<Vector>("Eigenvalues", N);
 
+    double** Fmo_guard = F_MO_diis->pointer(0);
+    orbital_guard_.pre_diag(Fmo_guard, N, Ncore_, active_mo_indices_,
+                            convergence_state_, reks_debug_);
+
     F_MO_diis->diagonalize(U, eps);
 
-    // Fix orbital phase: ensure diagonal elements of U are positive
+    // OrbitalGuard: phase fix, intrusion diagnostic, eigenvalue restore
     double** Up = U->pointer(0);
-    for (int j = 0; j < N; ++j) {
-        if (Up[j][j] < 0.0) {
-            // Flip sign of this column
-            for (int i = 0; i < N; ++i) {
-                Up[i][j] = -Up[i][j];
-            }
-        }
-    }
+    double* eps_raw = eps->pointer();
+    auto mixing = orbital_guard_.post_diag(Up, eps_raw, N, Ncore_,
+                                            active_mo_indices_,
+                                            convergence_state_, reks_debug_);
 
-    // Orbital intrusion diagnostic: report active MOs with large mixing
-    if (reks_debug_ >= 1) {
+    // Save mixing diagnostics for populate_convergence_state()
+    last_max_active_mixing_ = mixing.max_active_mixing;
+    last_max_mixing_target_ = mixing.max_mixing_target;
+    last_mixing_is_virtual_ = mixing.mixing_is_virtual;
+
+    // Log intrusion diagnostic (same format as before)
+    if (reks_debug_ >= 1 && mixing.max_active_mixing > 0.1) {
         int first_virt = active_mo_indices_.back() + 1;
         for (int a : active_mo_indices_) {
             double max_mix = 0.0;
@@ -1729,6 +1737,7 @@ void REKS::print_sa_diagnostics() {
 
         if (last_closed >= 0 && first_active < nmo) {
             double closed_active_gap = eps[first_active] - eps[last_closed];
+            last_closed_active_gap_ = closed_active_gap;  // save for convergence state
             outfile->Printf("  Closed-Active gap: eps[%d]-eps[%d] = %+.4f Ha = %+.2f eV\n",
                             first_active, last_closed, closed_active_gap, closed_active_gap * 27.2114);
             if (std::abs(closed_active_gap) < 0.1) {
@@ -1837,6 +1846,72 @@ void REKS::print_sa_diagnostics() {
 
     // Save current E_micro_ for next iteration comparison
     prev_E_micro_ = E_micro_;
+}
+
+// ============================================================================
+// REKS: populate convergence state snapshot
+// ============================================================================
+
+void REKS::populate_convergence_state() {
+    auto& s = convergence_state_;
+    int n_sa = n_sa_microstates();
+
+    s.iteration = iteration_;
+
+    // E_SA = sum_L C_L * E_L (same as print_iteration_diagnostics)
+    s.E_SA = 0.0;
+    for (int L = 0; L < n_sa; ++L) {
+        s.E_SA += C_micro_[L] * E_micro_[L];
+    }
+
+    // dE (same as print_iteration_diagnostics)
+    s.dE = (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10)
+           ? (s.E_SA - prev_E_total_) : 0.0;
+
+    // Min gap between SA microstate energies
+    s.min_microstate_gap = 1e10;
+    for (int i = 0; i < n_sa; ++i) {
+        for (int j = i + 1; j < n_sa; ++j) {
+            double g = std::abs(E_micro_[i] - E_micro_[j]);
+            if (g < s.min_microstate_gap) s.min_microstate_gap = g;
+        }
+    }
+
+    // Active-virtual gap
+    s.active_virtual_gap = 0.0;
+    if (epsilon_a_ && !active_mo_indices_.empty()) {
+        double* eps = epsilon_a_->pointer(0);
+        int nmo = epsilon_a_->dim(0);
+        int last_active = active_mo_indices_.back();
+        int first_virtual = last_active + 1;
+        if (first_virtual < nmo) {
+            s.active_virtual_gap = eps[first_virtual] - eps[last_active];
+        }
+    }
+
+    // Closed-active gap (saved by print_sa_diagnostics)
+    s.closed_active_gap = last_closed_active_gap_;
+
+    // Oscillation and flip counts (member variables updated by print_sa_diagnostics)
+    s.energy_oscillation_count = energy_oscillation_count_;
+    s.microstate_flip_count = microstate_flip_count_;
+
+    // Orbital mixing (saved by form_C)
+    s.max_active_mixing = last_max_active_mixing_;
+    s.max_mixing_target = last_max_mixing_target_;
+    s.mixing_is_virtual = last_mixing_is_virtual_;
+
+    // FON diagnostics
+    const auto& d = active_space_->fon_diagnostics();
+    if (d.valid) {
+        s.fon_grad_norm = d.grad_norm;
+        s.trust_radius = d.trust_radius;
+        s.fon_oscillation_frozen = d.oscillation_frozen;
+    } else {
+        s.fon_grad_norm = 0.0;
+        s.trust_radius = 0.0;
+        s.fon_oscillation_frozen = false;
+    }
 }
 
 void REKS::print_iteration_diagnostics() {

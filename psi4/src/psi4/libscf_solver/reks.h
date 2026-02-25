@@ -31,6 +31,7 @@
 
 #include "rhf.h"
 #include "reks_active_space.h"
+#include "reks_convergence.h"
 #include "psi4/libfock/v.h"
 #include <vector>
 #include <memory>
@@ -211,6 +212,27 @@ class REKS : public RHF {
 
     /// Count of energy direction changes (oscillations)
     int energy_oscillation_count_ = 0;
+
+    // ========================================================================
+    // Convergence State (read-only snapshot, populated each SCF iteration)
+    // ========================================================================
+
+    reks::ConvergenceState convergence_state_;
+
+    /// Populate convergence_state_ from existing diagnostics.
+    /// Called at end of form_G() after print_iteration_diagnostics().
+    void populate_convergence_state();
+
+    /// Saved from form_C OrbitalGuard for next populate_convergence_state() call
+    double last_max_active_mixing_ = 0.0;
+    int last_max_mixing_target_ = -1;
+    bool last_mixing_is_virtual_ = false;
+
+    /// Saved from print_sa_diagnostics for populate_convergence_state()
+    double last_closed_active_gap_ = 0.0;
+
+    /// OrbitalGuard: auto level shift + intrusion diagnostic in form_C
+    reks::OrbitalGuard orbital_guard_;
 
     // ========================================================================
     // TRAH Auto-Trigger Diagnostics

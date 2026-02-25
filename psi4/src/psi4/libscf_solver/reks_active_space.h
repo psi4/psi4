@@ -45,6 +45,7 @@
  */
 
 #include "reks_math.h"
+#include "reks_convergence.h"
 #include "reks_fon_solver.h"
 #include <memory>
 #include <vector>
@@ -628,6 +629,40 @@ public:
     /// Create REKS(4,4) active space
     static std::unique_ptr<REKSActiveSpace> create_4_4(double w_pps = 1.0/3.0);
 
+    // ========================================================================
+    // FON Solver Public API (used by pipeline stages)
+    // ========================================================================
+
+    /// Build FONObjective from polymorphic compute_target_* methods.
+    /// E_micro is captured by reference -- caller must ensure it outlives the result.
+    FONObjective build_fon_objective(const std::vector<double>& E_micro);
+
+    /// Limit per-pair FON change to max_delta. Returns true if any pair was limited.
+    bool apply_fon_limiting(std::vector<double>& fon,
+                            const std::vector<double>& prev_fon,
+                            double max_delta) const;
+
+    /// Apply orbital swaps: if fon[p] < 1-1e-4, flip to 2-fon and set swap flag.
+    void apply_orbital_swaps(std::vector<double>& fon);
+
+    /// Initialize FON from CI Hamiltonian diagonalization.
+    /// Default: GVB-PP CI diag. REKS(4,4) overrides for 4x4 CI.
+    virtual std::vector<double> initialize_fon_from_ci(
+        const std::vector<double>& E_micro, int debug_level) const;
+
+    /// Detect per-pair FON symmetry from microstate energies.
+    virtual std::vector<bool> detect_fon_symmetry(
+        const std::vector<double>& E_micro) const;
+
+    /// Per-config FON optimization (multi-start only).
+    void optimize_config_fons(
+        const std::vector<double>& E_micro, const FONSolverContext& ctx);
+
+    /// Fill diagnostics snapshot at current FON point.
+    void fill_fon_diagnostics(const std::vector<double>& E_micro,
+                              const std::vector<bool>& pair_symmetric,
+                              bool was_limited);
+
 protected:
     /// SA weight for PPS configuration (K=0). Default = 1/n_sa_configs (equal weights).
     double w_pps_ = 0.5;
@@ -643,78 +678,29 @@ protected:
     /// One flag per GVB pair. Sized by reset_swap_flags() before each solve_fon().
     std::vector<bool> needs_orbital_swap_;
 
-    /// Build FONObjective from polymorphic compute_target_* methods.
-    /// E_micro is captured by reference -- caller must ensure it outlives the result.
-    FONObjective build_fon_objective(const std::vector<double>& E_micro);
-
-    /// Limit per-pair FON change to max_delta. Returns true if any pair was limited.
-    bool apply_fon_limiting(std::vector<double>& fon,
-                            const std::vector<double>& prev_fon,
-                            double max_delta) const;
-
-    /// Apply orbital swaps: if fon[p] < 1-1e-4, flip to 2-fon and set swap flag.
-    void apply_orbital_swaps(std::vector<double>& fon);
-
     // ========================================================================
     // FON Solver: Virtual Hooks (override in derived classes)
     // ========================================================================
-
-    /**
-     * @brief Initialize FON from CI Hamiltonian diagonalization.
-     * Default: returns vector of 1.0 (no CI init, used by REKS(2,2)).
-     * REKS(4,4) overrides to do 4x4 CI Hamiltonian diagonalization.
-     */
-    virtual std::vector<double> initialize_fon_from_ci(
-        const std::vector<double>& E_micro, int debug_level) const;
-
-    /**
-     * @brief Detect per-pair FON symmetry from microstate energies.
-     * Returns vector of bools, one per GVB pair (true = symmetric, drive to 1.0).
-     * Compares sums of closed-shell SA microstate energies for each GVB pair.
-     */
-    virtual std::vector<bool> detect_fon_symmetry(
-        const std::vector<double>& E_micro) const;
 
     virtual bool compute_config_fon_derivs(int /*K*/,
         std::vector<double>& dC, std::vector<double>& d2C) const { return false; }
     virtual double get_config_fon(int /*K*/) const { return -1.0; }
     virtual void set_config_fon(int /*K*/, double /*fon*/) {}
 
-    void optimize_config_fons(
-        const std::vector<double>& E_micro, const FONSolverContext& ctx);
-
     // ========================================================================
-    // FON Solver: State (shared across all REKS(N,N))
+    // FON Pipeline (replaces 15 scattered member variables)
     // ========================================================================
 
-    // --- Configuration (set via configure_fon_solver) ---
-    int solver_level_ = 1;                  ///< 1=Multi-start TR, 2=Single-start TR
-    int freeze_iters_ = 0;                  ///< Phase 1 frozen iterations
-    int init_delay_ = 0;                    ///< Delay FON init by N iters (from REKS_FON_INIT_DELAY)
-    double max_delta_ = 0.3;               ///< Max FON change per SCF iteration
-    std::string branch_criterion_ = "ENERGY";   ///< Multi-start selection
-    double energy_tolerance_ = 0.0;         ///< Energy tolerance for AUTO branch
-    std::vector<double> initial_fon_;       ///< User-provided initial FON (-1.0 = auto)
+    FONPipelineContext fon_ctx_;     ///< Persistent pipeline state
+    FONPipeline fon_pipeline_;      ///< Pipeline of stages
 
-    // --- Runtime state (persistent across SCF iterations) ---
-    bool fon_initialized_ = false;          ///< One-shot init flag
-    double trust_radius_ = reks::constants::TR_DELTA_INIT;  ///< Persistent TR radius
-    std::vector<double> prev_fon_;          ///< Previous FON values
-    std::vector<double> prev_prev_fon_;     ///< FON from 2 iterations ago
-    std::vector<double> prev_pre_swap_fon_;       ///< Pre-swap FON from previous iteration
-    std::vector<double> prev_prev_pre_swap_fon_;  ///< Pre-swap FON from 2 iterations ago
-    int fon_oscillation_count_ = 0;         ///< Consecutive oscillation counter
-    bool fon_oscillation_frozen_ = false;   ///< FONs frozen due to oscillation
+    /// Build default pipeline (called from configure_fon_solver).
+    void build_default_pipeline();
 
     // --- Diagnostics snapshot (filled by solve_fon each iteration) ---
     FONDiagnostics fon_diagnostics_;        ///< Last FON solver diagnostics
 
-    /// Fill diagnostics snapshot at current FON point.
-    void fill_fon_diagnostics(const std::vector<double>& E_micro,
-                              const std::vector<bool>& pair_symmetric,
-                              bool was_limited);
-
-    /// Initialize FON solver state vectors (called from derived constructors).
+    /// Initialize FON pipeline context vectors (called from derived constructors).
     void init_fon_solver_state();
 
     /// Flag: inter-pair (post-SCF) FONs already optimized this SI cycle.

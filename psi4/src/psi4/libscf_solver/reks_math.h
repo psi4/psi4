@@ -585,9 +585,13 @@ struct FONSolverConfig {
  * Passed as parameter to solve_fon() each SCF iteration.
  * Contains data that the FON solver needs from the REKS SCF engine.
  */
+// Forward declaration for optional convergence state pointer
+struct ConvergenceState;
+
 struct FONSolverContext {
     int scf_iteration = 0;     ///< Current SCF iteration number
     int debug_level = 0;       ///< Debug output level (0=none, 1=energies, 2=matrices)
+    const ConvergenceState* convergence = nullptr;  ///< Optional convergence snapshot
 };
 
 /**

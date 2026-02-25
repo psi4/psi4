@@ -380,15 +380,15 @@ std::vector<double> REKSActiveSpace::compute_energy_hessian(
 
 void REKSActiveSpace::init_fon_solver_state() {
     int np = n_pairs();
-    initial_fon_.assign(np, -1.0);
-    prev_fon_.assign(np, 1.0);
-    prev_prev_fon_.assign(np, 1.0);
-    prev_pre_swap_fon_.assign(np, 1.0);
-    prev_prev_pre_swap_fon_.assign(np, 1.0);
-    fon_initialized_ = false;
-    fon_oscillation_count_ = 0;
-    fon_oscillation_frozen_ = false;
-    trust_radius_ = constants::TR_DELTA_INIT;
+    fon_ctx_.initial_fon.assign(np, -1.0);
+    fon_ctx_.prev_fon.assign(np, 1.0);
+    fon_ctx_.prev_prev_fon.assign(np, 1.0);
+    fon_ctx_.prev_pre_swap_fon.assign(np, 1.0);
+    fon_ctx_.prev_prev_pre_swap_fon.assign(np, 1.0);
+    fon_ctx_.fon_initialized = false;
+    fon_ctx_.fon_oscillation_count = 0;
+    fon_ctx_.fon_oscillation_frozen = false;
+    fon_ctx_.trust_radius = constants::TR_DELTA_INIT;
 }
 
 // ============================================================================
@@ -396,17 +396,18 @@ void REKSActiveSpace::init_fon_solver_state() {
 // ============================================================================
 
 void REKSActiveSpace::configure_fon_solver(const FONSolverConfig& config) {
-    solver_level_ = config.solver_level;
-    freeze_iters_ = config.freeze_iters;
-    init_delay_ = config.init_delay;
-    max_delta_ = config.max_delta;
-    branch_criterion_ = config.branch_criterion;
-    energy_tolerance_ = config.energy_tolerance;
+    fon_ctx_.solver_level = config.solver_level;
+    fon_ctx_.freeze_iters = config.freeze_iters;
+    fon_ctx_.init_delay = config.init_delay;
+    fon_ctx_.max_delta = config.max_delta;
+    fon_ctx_.branch_criterion = config.branch_criterion;
+    fon_ctx_.energy_tolerance = config.energy_tolerance;
     if (!config.initial_fons.empty()) {
-        initial_fon_ = config.initial_fons;
+        fon_ctx_.initial_fon = config.initial_fons;
     } else {
-        std::fill(initial_fon_.begin(), initial_fon_.end(), -1.0);
+        std::fill(fon_ctx_.initial_fon.begin(), fon_ctx_.initial_fon.end(), -1.0);
     }
+    build_default_pipeline();
 }
 
 // ============================================================================
@@ -618,201 +619,258 @@ void REKSActiveSpace::optimize_config_fon_range(
 // REKSActiveSpace: Unified solve_fon
 // ============================================================================
 
-void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
-                                 const FONSolverContext& ctx) {
-    int np = n_pairs();
+// ============================================================================
+// FON Pipeline Stage Implementations (anonymous namespace -- internal only)
+// ============================================================================
 
-    // --- Lazy init of state vectors ---
-    if (prev_fon_.empty()) init_fon_solver_state();
+namespace {
+using namespace psi::reks;
 
-    std::vector<double> fon = get_fon_vector();
-
-    // Reset diagnostics for this iteration
-    fon_diagnostics_.reset();
-
-    // =========================================================================
-    // INIT (once, after init_delay_ iterations)
-    // =========================================================================
-    if (!fon_initialized_) {
-        if (ctx.scf_iteration < init_delay_) {
-            // Pre-init: keep FON at default=1.0
-            for (int p = 0; p < np; ++p) set_pair_fon(p, 1.0);
-            return;
+// ---------------------------------------------------------------------------
+// Stage 1: INIT -- one-shot FON initialization
+// ---------------------------------------------------------------------------
+class InitStage final : public FONStage {
+public:
+    const char* name() const override { return "INIT"; }
+    FONAction run(std::vector<double>& fon, const std::vector<double>& E_micro,
+                  REKSActiveSpace& space, FONPipelineContext& ctx) override {
+        int np = space.n_pairs();
+        if (!ctx.fon_initialized) {
+            if (ctx.scf_iteration < ctx.init_delay) {
+                for (int p = 0; p < np; ++p) space.set_pair_fon(p, 1.0);
+                return FONAction::SKIP_REST;
+            }
+            bool has_user_initial = true;
+            for (int p = 0; p < np; ++p) {
+                if (ctx.initial_fon[p] < 0.0) { has_user_initial = false; break; }
+            }
+            if (has_user_initial) {
+                space.set_fon_vector(ctx.initial_fon);
+                fon = ctx.initial_fon;
+                if (ctx.debug_level >= 1) {
+                    outfile->Printf("  [FON-INIT] Using user-provided initial FON: (");
+                    for (int p = 0; p < np; ++p)
+                        outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
+                    outfile->Printf(")\n");
+                }
+            } else {
+                auto ci_fon = space.initialize_fon_from_ci(E_micro, ctx.debug_level);
+                space.set_fon_vector(ci_fon);
+                fon = ci_fon;
+                outfile->Printf("\n  [FON-INIT] CI initialization: FON = [");
+                for (size_t p = 0; p < ci_fon.size(); ++p) {
+                    outfile->Printf("%.6f%s", ci_fon[p], p + 1 < ci_fon.size() ? ", " : "");
+                }
+                outfile->Printf("]\n");
+            }
+            ctx.prev_fon = fon;
+            ctx.fon_initialized = true;
         }
+        return FONAction::CONTINUE;
+    }
+};
 
-        // Check for user-provided initial FON
-        bool has_user_initial = true;
-        for (int p = 0; p < np; ++p) {
-            if (initial_fon_[p] < 0.0) { has_user_initial = false; break; }
-        }
-
-        if (has_user_initial) {
-            set_fon_vector(initial_fon_);
-            fon = initial_fon_;
+// ---------------------------------------------------------------------------
+// Stage 2: FREEZE -- skip if SCF iteration < freeze_iters
+// ---------------------------------------------------------------------------
+class FreezeStage final : public FONStage {
+public:
+    const char* name() const override { return "FREEZE"; }
+    FONAction run(std::vector<double>& /*fon*/, const std::vector<double>& /*E_micro*/,
+                  REKSActiveSpace& space, FONPipelineContext& ctx) override {
+        if (ctx.scf_iteration < ctx.freeze_iters) {
             if (ctx.debug_level >= 1) {
-                outfile->Printf("  [FON-INIT] Using user-provided initial FON: (");
+                outfile->Printf("\n  === FON Solver: Phase 1 (FON frozen) ===\n");
+                outfile->Printf("  Iteration %d < %d: keeping FON frozen\n",
+                                ctx.scf_iteration, ctx.freeze_iters);
+            }
+            ctx.prev_fon = space.get_fon_vector();
+            return FONAction::SKIP_REST;
+        }
+        return FONAction::CONTINUE;
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Stage 3: OSC_FREEZE -- skip if oscillation-frozen
+// ---------------------------------------------------------------------------
+class OscFreezeStage final : public FONStage {
+public:
+    const char* name() const override { return "OSC_FREEZE"; }
+    FONAction run(std::vector<double>& /*fon*/, const std::vector<double>& /*E_micro*/,
+                  REKSActiveSpace& /*space*/, FONPipelineContext& ctx) override {
+        if (ctx.fon_oscillation_frozen) {
+            if (ctx.debug_level >= 1) {
+                outfile->Printf("  FON frozen (oscillation), skipping.\n");
+            }
+            return FONAction::SKIP_REST;
+        }
+        return FONAction::CONTINUE;
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Stage 4: SYMMETRY -- per-pair symmetry detection
+// ---------------------------------------------------------------------------
+class SymmetryStage final : public FONStage {
+public:
+    const char* name() const override { return "SYMMETRY"; }
+    FONAction run(std::vector<double>& fon, const std::vector<double>& E_micro,
+                  REKSActiveSpace& space, FONPipelineContext& ctx) override {
+        int np = space.n_pairs();
+        ctx.pair_symmetric = space.detect_fon_symmetry(E_micro);
+
+        bool all_symmetric = true;
+        for (int p = 0; p < np; ++p) {
+            if (ctx.pair_symmetric[p]) {
+                double target = 1.0;
+                double delta = target - ctx.prev_fon[p];
+                if (std::abs(delta) > ctx.max_delta) {
+                    target = ctx.prev_fon[p] + std::copysign(ctx.max_delta, delta);
+                    target = std::clamp(target, 0.0, 2.0);
+                }
+                fon[p] = target;
+                space.set_pair_fon(p, fon[p]);
+                ctx.prev_fon[p] = fon[p];
+                if (ctx.debug_level >= 1) {
+                    outfile->Printf("  [Symmetry] Pair %d symmetric, driving FON -> %.6f\n", p, fon[p]);
+                }
+            } else {
+                all_symmetric = false;
+            }
+        }
+
+        if (all_symmetric) {
+            if (ctx.debug_level >= 1) {
+                double E_SA = space.compute_target_energy(E_micro);
+                outfile->Printf("  All pairs symmetric, E_SA = %20.12f\n", E_SA);
+            }
+            space.fill_fon_diagnostics(E_micro, ctx.pair_symmetric, false);
+            return FONAction::SKIP_REST;
+        }
+        return FONAction::CONTINUE;
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Stage 5: TR_OPTIMIZE -- trust-region FON optimization
+// ---------------------------------------------------------------------------
+class TROptStage final : public FONStage {
+public:
+    const char* name() const override { return "TR_OPTIMIZE"; }
+    FONAction run(std::vector<double>& fon, const std::vector<double>& E_micro,
+                  REKSActiveSpace& space, FONPipelineContext& ctx) override {
+        int np = space.n_pairs();
+        auto obj = space.build_fon_objective(E_micro);
+        TrustRegionFONSolver solver(np);
+
+        if (ctx.solver_level >= 2) {
+            TRSolverConfig config;
+            config.gradient_tol = constants::FON_TOL;
+            config.initial_trust_radius = constants::TR_DELTA_INIT;
+            config.debug_level = ctx.debug_level;
+
+            auto result = solver.optimize(obj, fon, config);
+            fon = result.fon;
+            ctx.trust_radius = solver.trust_radius();
+
+            if (ctx.debug_level >= 1) {
+                outfile->Printf("  [TR] Single-start: FON=(");
+                for (int p = 0; p < np; ++p)
+                    outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
+                outfile->Printf("), E=%.10f, iters=%d, TR=%.4f\n",
+                                result.energy, result.iterations, ctx.trust_radius);
+            }
+        } else {
+            TRSolverConfig config;
+            config.gradient_tol = constants::FON_TOL;
+            config.debug_level = 0;
+
+            auto ci_fon = space.initialize_fon_from_ci(E_micro, 0);
+            auto starts = generate_multistart_grid(np, fon, ci_fon);
+            auto results = solver.optimize_multi_start(obj, starts, config);
+            auto selected = select_best_solution(results, ctx.prev_fon,
+                                                  ctx.branch_criterion, ctx.energy_tolerance);
+            fon = selected.fon;
+
+            if (ctx.debug_level >= 1) {
+                outfile->Printf("  [multi-start] %zu starts -> selected: FON=(", starts.size());
+                for (int p = 0; p < np; ++p)
+                    outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
+                outfile->Printf("), E=%.10f\n", selected.energy);
+            }
+        }
+
+        space.set_fon_vector(fon);
+        return FONAction::CONTINUE;
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Stage 6: LIMITING -- FON change limiting + save pre-swap state
+// ---------------------------------------------------------------------------
+class LimitingStage final : public FONStage {
+public:
+    const char* name() const override { return "LIMITING"; }
+    FONAction run(std::vector<double>& fon, const std::vector<double>& /*E_micro*/,
+                  REKSActiveSpace& space, FONPipelineContext& ctx) override {
+        int np = space.n_pairs();
+        ctx.pre_swap_fon = fon;
+        ctx.saved_prev_fon = ctx.prev_fon;
+
+        ctx.was_limited = space.apply_fon_limiting(fon, ctx.saved_prev_fon, ctx.max_delta);
+        if (ctx.was_limited) {
+            space.set_fon_vector(fon);
+            if (ctx.debug_level >= 1) {
+                outfile->Printf("  [FON-LIMIT] limited to (");
                 for (int p = 0; p < np; ++p)
                     outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
                 outfile->Printf(")\n");
             }
-        } else {
-            auto ci_fon = initialize_fon_from_ci(E_micro, ctx.debug_level);
-            set_fon_vector(ci_fon);
-            fon = ci_fon;
+        }
+        return FONAction::CONTINUE;
+    }
+};
 
-            outfile->Printf("\n  [FON-INIT] CI initialization: FON = [");
-            for (size_t p = 0; p < ci_fon.size(); ++p) {
-                outfile->Printf("%.6f%s", ci_fon[p], p + 1 < ci_fon.size() ? ", " : "");
+// ---------------------------------------------------------------------------
+// Stage 7: ORB_SWAP -- orbital swaps for FON < 1
+// ---------------------------------------------------------------------------
+class OrbSwapStage final : public FONStage {
+public:
+    const char* name() const override { return "ORB_SWAP"; }
+    FONAction run(std::vector<double>& fon, const std::vector<double>& /*E_micro*/,
+                  REKSActiveSpace& space, FONPipelineContext& ctx) override {
+        int np = space.n_pairs();
+        space.apply_orbital_swaps(fon);
+        if (ctx.debug_level >= 1) {
+            auto swaps = space.get_orbital_swaps();
+            for (int p = 0; p < np; ++p) {
+                if (swaps[p])
+                    outfile->Printf("  [Orbital swap] pair %d FON < 1.0, FON -> %.6f\n", p, fon[p]);
             }
-            outfile->Printf("]\n");
         }
-
-        prev_fon_ = fon;
-        fon_initialized_ = true;
+        return FONAction::CONTINUE;
     }
+};
 
-    // =========================================================================
-    // Phase 1: Freeze FON for initial iterations
-    // =========================================================================
-    if (ctx.scf_iteration < freeze_iters_) {
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("\n  === FON Solver: Phase 1 (FON frozen) ===\n");
-            outfile->Printf("  Iteration %d < %d: keeping FON frozen\n",
-                            ctx.scf_iteration, freeze_iters_);
-        }
-        prev_fon_ = get_fon_vector();
-        return;
-    }
+// ---------------------------------------------------------------------------
+// Stage 8: OSC_DETECT -- oscillation detection (multi-start only)
+// ---------------------------------------------------------------------------
+class OscDetectStage final : public FONStage {
+public:
+    const char* name() const override { return "OSC_DETECT"; }
+    FONAction run(std::vector<double>& fon, const std::vector<double>& /*E_micro*/,
+                  REKSActiveSpace& space, FONPipelineContext& ctx) override {
+        if (ctx.solver_level > 1) return FONAction::CONTINUE;
 
-    // =========================================================================
-    // Oscillation frozen: skip optimization
-    // =========================================================================
-    if (fon_oscillation_frozen_) {
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  FON frozen (oscillation), skipping.\n");
-        }
-        return;
-    }
-
-    // =========================================================================
-    // Symmetry Detection (per pair)
-    // =========================================================================
-    auto pair_symmetric = detect_fon_symmetry(E_micro);
-
-    bool all_symmetric = true;
-    for (int p = 0; p < np; ++p) {
-        if (pair_symmetric[p]) {
-            double target = 1.0;
-            double delta = target - prev_fon_[p];
-            if (std::abs(delta) > max_delta_) {
-                target = prev_fon_[p] + std::copysign(max_delta_, delta);
-                target = std::clamp(target, 0.0, 2.0);
-            }
-            fon[p] = target;
-            set_pair_fon(p, fon[p]);
-            prev_fon_[p] = fon[p];
-
-            if (ctx.debug_level >= 1) {
-                outfile->Printf("  [Symmetry] Pair %d symmetric, driving FON -> %.6f\n", p, fon[p]);
-            }
-        } else {
-            all_symmetric = false;
-        }
-    }
-
-    if (all_symmetric) {
-        if (ctx.debug_level >= 1) {
-            double E_SA = compute_target_energy(E_micro);
-            outfile->Printf("  All pairs symmetric, E_SA = %20.12f\n", E_SA);
-        }
-        // Fill diagnostics for symmetric path
-        fill_fon_diagnostics(E_micro, pair_symmetric, false);
-        return;
-    }
-
-    // =========================================================================
-    // TR Optimization
-    // =========================================================================
-    auto obj = build_fon_objective(E_micro);
-    TrustRegionFONSolver solver(np);
-
-    if (solver_level_ >= 2) {
-        // Single-start TR with persistent trust_radius
-        TRSolverConfig config;
-        config.gradient_tol = constants::FON_TOL;
-        config.initial_trust_radius = constants::TR_DELTA_INIT;
-        config.debug_level = ctx.debug_level;
-
-        auto result = solver.optimize(obj, fon, config);
-        fon = result.fon;
-        trust_radius_ = solver.trust_radius();
-
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  [TR] Single-start: FON=(");
-            for (int p = 0; p < np; ++p)
-                outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
-            outfile->Printf("), E=%.10f, iters=%d, TR=%.4f\n",
-                            result.energy, result.iterations, trust_radius_);
-        }
-    } else {
-        // Multi-start TR
-        TRSolverConfig config;
-        config.gradient_tol = constants::FON_TOL;
-        config.debug_level = 0;  // quiet inner solvers
-
-        auto ci_fon = initialize_fon_from_ci(E_micro, 0);
-        auto starts = generate_multistart_grid(np, fon, ci_fon);
-        auto results = solver.optimize_multi_start(obj, starts, config);
-        auto selected = select_best_solution(results, prev_fon_,
-                                              branch_criterion_, energy_tolerance_);
-        fon = selected.fon;
-
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  [multi-start] %zu starts -> selected: FON=(", starts.size());
-            for (int p = 0; p < np; ++p)
-                outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
-            outfile->Printf("), E=%.10f\n", selected.energy);
-        }
-    }
-
-    set_fon_vector(fon);
-
-    // =========================================================================
-    // Post-optimization: limiting + orbital swaps
-    // =========================================================================
-    std::vector<double> pre_swap_fon = fon;
-    std::vector<double> saved_prev_fon = prev_fon_;
-
-    bool limited = apply_fon_limiting(fon, saved_prev_fon, max_delta_);
-    if (limited) {
-        set_fon_vector(fon);
-        if (ctx.debug_level >= 1) {
-            outfile->Printf("  [FON-LIMIT] limited to (");
-            for (int p = 0; p < np; ++p)
-                outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
-            outfile->Printf(")\n");
-        }
-    }
-
-    apply_orbital_swaps(fon);
-    if (ctx.debug_level >= 1) {
-        for (int p = 0; p < np; ++p) {
-            if (needs_orbital_swap_[p])
-                outfile->Printf("  [Orbital swap] pair %d FON < 1.0, FON -> %.6f\n", p, fon[p]);
-        }
-    }
-
-    // =========================================================================
-    // Oscillation Detection (multi-start only)
-    // =========================================================================
-    if (solver_level_ <= 1) {
+        int np = space.n_pairs();
         const double oscillation_threshold = 0.15;
 
-        if (ctx.scf_iteration >= 5 && !fon_oscillation_frozen_) {
+        if (ctx.scf_iteration >= 5 && !ctx.fon_oscillation_frozen) {
             bool oscillation_detected = false;
             for (int p = 0; p < np; ++p) {
-                double diff_2ago = std::abs(pre_swap_fon[p] - prev_prev_pre_swap_fon_[p]);
-                double diff_1ago = std::abs(pre_swap_fon[p] - prev_pre_swap_fon_[p]);
+                double diff_2ago = std::abs(ctx.pre_swap_fon[p] - ctx.prev_prev_pre_swap_fon[p]);
+                double diff_1ago = std::abs(ctx.pre_swap_fon[p] - ctx.prev_pre_swap_fon[p]);
                 if (diff_2ago < oscillation_threshold && diff_1ago > oscillation_threshold * 0.5 &&
                     diff_2ago < diff_1ago * 0.4) {
                     oscillation_detected = true;
@@ -820,19 +878,19 @@ void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
             }
 
             if (oscillation_detected) {
-                fon_oscillation_count_++;
+                ctx.fon_oscillation_count++;
                 if (ctx.debug_level >= 1) {
-                    outfile->Printf("  [oscillation] count=%d\n", fon_oscillation_count_);
+                    outfile->Printf("  [oscillation] count=%d\n", ctx.fon_oscillation_count);
                 }
-
-                if (fon_oscillation_count_ >= 3) {
+                if (ctx.fon_oscillation_count >= 3) {
                     for (int p = 0; p < np; ++p) {
-                        double avg = (pre_swap_fon[p] + prev_pre_swap_fon_[p] + prev_prev_pre_swap_fon_[p]) / 3.0;
+                        double avg = (ctx.pre_swap_fon[p] + ctx.prev_pre_swap_fon[p]
+                                      + ctx.prev_prev_pre_swap_fon[p]) / 3.0;
                         if (avg < 1.0 - 1e-4) avg = 2.0 - avg;
                         fon[p] = avg;
                     }
-                    fon_oscillation_frozen_ = true;
-                    set_fon_vector(fon);
+                    ctx.fon_oscillation_frozen = true;
+                    space.set_fon_vector(fon);
                     if (ctx.debug_level >= 1) {
                         outfile->Printf("  [FON FROZEN] at average: (");
                         for (int p = 0; p < np; ++p)
@@ -841,35 +899,111 @@ void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
                     }
                 }
             } else {
-                fon_oscillation_count_ = 0;
+                ctx.fon_oscillation_count = 0;
             }
         }
+        return FONAction::CONTINUE;
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Stage 9: HISTORY -- update FON history vectors
+// ---------------------------------------------------------------------------
+class HistoryStage final : public FONStage {
+public:
+    const char* name() const override { return "HISTORY"; }
+    FONAction run(std::vector<double>& fon, const std::vector<double>& /*E_micro*/,
+                  REKSActiveSpace& /*space*/, FONPipelineContext& ctx) override {
+        ctx.prev_prev_fon = ctx.saved_prev_fon;
+        ctx.prev_fon = fon;
+        ctx.prev_prev_pre_swap_fon = ctx.prev_pre_swap_fon;
+        ctx.prev_pre_swap_fon = ctx.pre_swap_fon;
+        return FONAction::CONTINUE;
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Stage 10: CONFIG_FON -- per-config FON optimization (multi-start only)
+// ---------------------------------------------------------------------------
+class ConfigFONStage final : public FONStage {
+public:
+    const char* name() const override { return "CONFIG_FON"; }
+    FONAction run(std::vector<double>& /*fon*/, const std::vector<double>& E_micro,
+                  REKSActiveSpace& space, FONPipelineContext& ctx) override {
+        if (ctx.solver_level <= 1) {
+            FONSolverContext solver_ctx{ctx.scf_iteration, ctx.debug_level, ctx.convergence};
+            space.optimize_config_fons(E_micro, solver_ctx);
+        }
+        return FONAction::CONTINUE;
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Stage 11: DIAGNOSTICS -- fill diagnostics snapshot
+// ---------------------------------------------------------------------------
+class DiagnosticsStage final : public FONStage {
+public:
+    const char* name() const override { return "DIAGNOSTICS"; }
+    FONAction run(std::vector<double>& /*fon*/, const std::vector<double>& E_micro,
+                  REKSActiveSpace& space, FONPipelineContext& ctx) override {
+        space.fill_fon_diagnostics(E_micro, ctx.pair_symmetric, ctx.was_limited);
+        if (ctx.debug_level >= 1) {
+            outfile->Printf("\n  === FON Solver Final: E_SA = %20.12f ===\n",
+                            space.fon_diagnostics().E_SA);
+        }
+        return FONAction::DONE;
+    }
+};
+
+}  // anonymous namespace
+
+// ============================================================================
+// REKSActiveSpace: build_default_pipeline
+// ============================================================================
+
+void REKSActiveSpace::build_default_pipeline() {
+    fon_pipeline_ = FONPipeline();  // reset
+    fon_pipeline_.add(std::make_unique<InitStage>());
+    fon_pipeline_.add(std::make_unique<FreezeStage>());
+    fon_pipeline_.add(std::make_unique<OscFreezeStage>());
+    fon_pipeline_.add(std::make_unique<SymmetryStage>());
+    fon_pipeline_.add(std::make_unique<TROptStage>());
+    fon_pipeline_.add(std::make_unique<LimitingStage>());
+    fon_pipeline_.add(std::make_unique<OrbSwapStage>());
+    fon_pipeline_.add(std::make_unique<OscDetectStage>());
+    fon_pipeline_.add(std::make_unique<HistoryStage>());
+    fon_pipeline_.add(std::make_unique<ConfigFONStage>());
+    fon_pipeline_.add(std::make_unique<DiagnosticsStage>());
+}
+
+// ============================================================================
+// REKSActiveSpace: solve_fon (pipeline-based)
+// ============================================================================
+
+void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
+                                 const FONSolverContext& ctx) {
+    // Lazy init of persistent context
+    if (fon_ctx_.prev_fon.empty()) {
+        init_fon_solver_state();
     }
 
-    // =========================================================================
-    // Update history
-    // =========================================================================
-    prev_prev_fon_ = saved_prev_fon;
-    prev_fon_ = fon;
-
-    prev_prev_pre_swap_fon_ = prev_pre_swap_fon_;
-    prev_pre_swap_fon_ = pre_swap_fon;
-
-    // =========================================================================
-    // Per-config FON optimization (multi-start only)
-    // =========================================================================
-    if (solver_level_ <= 1) {
-        optimize_config_fons(E_micro, ctx);
+    // Build default pipeline if not yet configured
+    if (fon_pipeline_.empty()) {
+        build_default_pipeline();
     }
 
-    // =========================================================================
-    // Fill diagnostics snapshot
-    // =========================================================================
-    fill_fon_diagnostics(E_micro, pair_symmetric, limited);
+    // Copy per-iteration context
+    fon_ctx_.scf_iteration = ctx.scf_iteration;
+    fon_ctx_.debug_level = ctx.debug_level;
+    fon_ctx_.convergence = ctx.convergence;
 
-    if (ctx.debug_level >= 1) {
-        outfile->Printf("\n  === FON Solver Final: E_SA = %20.12f ===\n", fon_diagnostics_.E_SA);
-    }
+    // Reset per-iteration scratch
+    fon_ctx_.was_limited = false;
+
+    std::vector<double> fon = get_fon_vector();
+    fon_diagnostics_.reset();
+
+    fon_pipeline_.run(fon, E_micro, *this, fon_ctx_);
 }
 
 // ============================================================================
@@ -884,8 +1018,8 @@ void REKSActiveSpace::fill_fon_diagnostics(const std::vector<double>& E_micro,
     fon_diagnostics_.valid = true;
     fon_diagnostics_.n_pairs = np;
     fon_diagnostics_.E_SA = compute_target_energy(E_micro);
-    fon_diagnostics_.trust_radius = trust_radius_;
-    fon_diagnostics_.oscillation_frozen = fon_oscillation_frozen_;
+    fon_diagnostics_.trust_radius = fon_ctx_.trust_radius;
+    fon_diagnostics_.oscillation_frozen = fon_ctx_.fon_oscillation_frozen;
     fon_diagnostics_.fon_limited = was_limited;
 
     auto final_fon = get_fon_vector();
