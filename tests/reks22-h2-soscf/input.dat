@@ -13,7 +13,6 @@ set {
     basis           cc-pvdz
     scf_type        pk
     reks_pairs      1
-    fon_solver      2
     soscf           true
     e_convergence   10
     d_convergence   8

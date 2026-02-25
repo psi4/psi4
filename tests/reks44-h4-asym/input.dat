@@ -16,7 +16,6 @@ set {
     basis               cc-pvdz
     scf_type            pk
     reks_pairs          2
-    fon_solver          2
     e_convergence       10
     d_convergence       8
     damping_percentage  20
@@ -27,15 +26,15 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values
 E_sa_ref    = -1.7831814734
-E_SI_S0_ref = -1.9586954744
-E_SI_S1_ref = -1.8455567626
-E_SI_S2_ref = -1.7774734980
+E_SI_S0_ref = -1.9586956211
+E_SI_S1_ref = -1.8455582172
+E_SI_S2_ref = -1.7774755156
 
 # FON reference values
 n_a_ref = 1.9999659242
 n_d_ref = 0.0000340758
-n_b_ref = 1.7632619760
-n_c_ref = 0.2367380240
+n_b_ref = 1.7632589655
+n_c_ref = 0.2367410345
 
 # Test SA-REKS energy
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy")  #TEST

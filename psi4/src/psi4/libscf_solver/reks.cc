@@ -299,12 +299,6 @@ void REKS::reks_common_init() {
     reks_report_all_solutions_ = options_.get_bool("REKS_REPORT_ALL_SOLUTIONS");
     reks_enforce_symmetry_ = options_.get_bool("REKS_ENFORCE_SYMMETRY");
 
-    // FON Solver Level: 1=Multi-start TR (robust, default), 2=Single-start TR (fast)
-    fon_solver_level_ = options_.get_int("FON_SOLVER");
-    if (fon_solver_level_ < 1) fon_solver_level_ = 1;
-    if (fon_solver_level_ > 2) fon_solver_level_ = 2;
-
-
     // Get REKS active space type from options (default: 2,2)
     // REKS_PAIRS = 1 -> REKS(2,2), REKS_PAIRS = 2 -> REKS(4,4)
     int n_pairs = options_.get_int("REKS_PAIRS");
@@ -340,7 +334,6 @@ void REKS::reks_common_init() {
     // Configure FON solver in active_space_
     {
         reks::FONSolverConfig fon_config;
-        fon_config.solver_level = fon_solver_level_;
         fon_config.initial_fons = reks_initial_fons_;
         fon_config.branch_criterion = reks_branch_criterion_;
         fon_config.energy_tolerance = reks_energy_tolerance_;
@@ -350,7 +343,11 @@ void REKS::reks_common_init() {
         if (options_["REKS_FON_INIT_DELAY"].has_changed()) {
             fon_config.init_delay = options_.get_int("REKS_FON_INIT_DELAY");
         } else {
-            fon_config.init_delay = (n_pairs >= 2) ? 2 : 0;
+            // Multi-pair REKS needs many FON=1.0 iterations for orbitals
+            // to develop GVB pairing structure before FON optimization.
+            // With init_delay=2, CI-INIT runs too early on closed-shell
+            // orbitals and returns FON near 2.0, trapping the SCF.
+            fon_config.init_delay = (n_pairs >= 2) ? 10 : 0;
         }
         fon_config.max_delta = fon_max_delta;
         active_space_->configure_fon_solver(fon_config);

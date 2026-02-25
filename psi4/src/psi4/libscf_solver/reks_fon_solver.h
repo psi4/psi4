@@ -310,7 +310,7 @@ public:
 
     // ========================================================================
     // TR Subproblem: minimize g.p + 0.5 p.H.p  s.t. ||p|| <= Delta
-    // Public so callers (e.g. FON_SOLVER=4) can use a single TR step.
+    // Public so callers can use a single TR step.
     // ========================================================================
 
     /**

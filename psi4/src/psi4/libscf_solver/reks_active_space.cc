@@ -396,7 +396,6 @@ void REKSActiveSpace::init_fon_solver_state() {
 // ============================================================================
 
 void REKSActiveSpace::configure_fon_solver(const FONSolverConfig& config) {
-    fon_ctx_.solver_level = config.solver_level;
     fon_ctx_.freeze_iters = config.freeze_iters;
     fon_ctx_.init_delay = config.init_delay;
     fon_ctx_.max_delta = config.max_delta;
@@ -489,7 +488,12 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         fix_pair[k] = (std::fabs(couplings[k]) <= coupling_threshold);
         if (!fix_pair[k]) all_weak = false;
     }
-    if (all_weak) return std::vector<double>(P, 2.0);
+    if (all_weak) {
+        if (debug_level >= 1) {
+            outfile->Printf("  [CI-INIT] All couplings below threshold; defaulting to FON=1.0 (diradical)\n");
+        }
+        return std::vector<double>(P, 1.0);
+    }
 
     // Step 4: Build 2^P x 2^P Hamiltonian (column-major for LAPACK)
     std::vector<double> H(N * N, 0.0);
@@ -764,41 +768,22 @@ public:
         auto obj = space.build_fon_objective(E_micro);
         TrustRegionFONSolver solver(np);
 
-        if (ctx.solver_level >= 2) {
-            TRSolverConfig config;
-            config.gradient_tol = constants::FON_TOL;
-            config.initial_trust_radius = constants::TR_DELTA_INIT;
-            config.debug_level = ctx.debug_level;
+        TRSolverConfig config;
+        config.gradient_tol = constants::FON_TOL;
+        config.debug_level = 0;
 
-            auto result = solver.optimize(obj, fon, config);
-            fon = result.fon;
-            ctx.trust_radius = solver.trust_radius();
+        auto ci_fon = space.initialize_fon_from_ci(E_micro, 0);
+        auto starts = generate_multistart_grid(np, fon, ci_fon);
+        auto results = solver.optimize_multi_start(obj, starts, config);
+        auto selected = select_best_solution(results, ctx.prev_fon,
+                                              ctx.branch_criterion, ctx.energy_tolerance);
+        fon = selected.fon;
 
-            if (ctx.debug_level >= 1) {
-                outfile->Printf("  [TR] Single-start: FON=(");
-                for (int p = 0; p < np; ++p)
-                    outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
-                outfile->Printf("), E=%.10f, iters=%d, TR=%.4f\n",
-                                result.energy, result.iterations, ctx.trust_radius);
-            }
-        } else {
-            TRSolverConfig config;
-            config.gradient_tol = constants::FON_TOL;
-            config.debug_level = 0;
-
-            auto ci_fon = space.initialize_fon_from_ci(E_micro, 0);
-            auto starts = generate_multistart_grid(np, fon, ci_fon);
-            auto results = solver.optimize_multi_start(obj, starts, config);
-            auto selected = select_best_solution(results, ctx.prev_fon,
-                                                  ctx.branch_criterion, ctx.energy_tolerance);
-            fon = selected.fon;
-
-            if (ctx.debug_level >= 1) {
-                outfile->Printf("  [multi-start] %zu starts -> selected: FON=(", starts.size());
-                for (int p = 0; p < np; ++p)
-                    outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
-                outfile->Printf("), E=%.10f\n", selected.energy);
-            }
+        if (ctx.debug_level >= 1) {
+            outfile->Printf("  [multi-start] %zu starts -> selected: FON=(", starts.size());
+            for (int p = 0; p < np; ++p)
+                outfile->Printf("%.6f%s", fon[p], p + 1 < np ? ", " : "");
+            outfile->Printf("), E=%.10f\n", selected.energy);
         }
 
         space.set_fon_vector(fon);
@@ -861,8 +846,6 @@ public:
     const char* name() const override { return "OSC_DETECT"; }
     FONAction run(std::vector<double>& fon, const std::vector<double>& /*E_micro*/,
                   REKSActiveSpace& space, FONPipelineContext& ctx) override {
-        if (ctx.solver_level > 1) return FONAction::CONTINUE;
-
         int np = space.n_pairs();
         const double oscillation_threshold = 0.15;
 
@@ -930,10 +913,8 @@ public:
     const char* name() const override { return "CONFIG_FON"; }
     FONAction run(std::vector<double>& /*fon*/, const std::vector<double>& E_micro,
                   REKSActiveSpace& space, FONPipelineContext& ctx) override {
-        if (ctx.solver_level <= 1) {
-            FONSolverContext solver_ctx{ctx.scf_iteration, ctx.debug_level, ctx.convergence};
-            space.optimize_config_fons(E_micro, solver_ctx);
-        }
+        FONSolverContext solver_ctx{ctx.scf_iteration, ctx.debug_level, ctx.convergence};
+        space.optimize_config_fons(E_micro, solver_ctx);
         return FONAction::CONTINUE;
     }
 };

@@ -568,7 +568,6 @@ inline bool check_fon_convergence(const std::vector<double>& fon,
  * All fields correspond to Psi4 Options.
  */
 struct FONSolverConfig {
-    int solver_level = 1;              ///< 1=Multi-start TR (robust), 2=Single-start TR (fast)
     std::vector<double> initial_fons;   ///< Initial FON per pair (empty = auto)
     std::string branch_criterion = "AUTO";  ///< Branch selection: ENERGY/DIABATIC/AUTO
     double energy_tolerance = 0.01;    ///< Energy tolerance for AUTO branch (Ha)

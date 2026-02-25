@@ -15,7 +15,6 @@ set {
     basis               cc-pvdz
     scf_type            pk
     reks_pairs          2
-    fon_solver          2
     e_convergence       10
     d_convergence       8
     damping_percentage  20
@@ -26,14 +25,14 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values (updated for un-FACTed, un-collapsed SA weights)
 # SA-REKS
-n_a_ref = 1.9895208636
-n_d_ref = 0.0104791364
-n_b_ref = 1.6711956141
-n_c_ref = 0.3288043859
+n_a_ref = 1.9895208269
+n_d_ref = 0.0104791731
+n_b_ref = 1.6711957031
+n_c_ref = 0.3288042969
 
 # 9x9 SI-SA-REKS
-E_SI_S0_ref = -1.8819672758
-E_SI_S1_ref = -1.7079799740
+E_SI_S0_ref = -1.8819673351
+E_SI_S1_ref = -1.7079798261
 E_SI_S2_ref = -1.6413372251
 
 # Test FON values

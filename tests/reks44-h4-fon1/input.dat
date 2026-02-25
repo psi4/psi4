@@ -1,7 +1,7 @@
-#! REKS(4,4)/cc-pVDZ linear H4 chain with FON_SOLVER=1
+#! REKS(4,4)/cc-pVDZ linear H4 chain with multi-start TR
 #! Tests multi-start Trust-Region with embedded OSS FON solver
-#! Same geometry as reks44-h4 (R=2.0 Ang), FON_SOLVER=1 (multi-start TR with embedded OSS1/OSS2 optimization)
-#! Reference values from FON_SOLVER=1 run (matches FON_SOLVER=2 to 6 digits)
+#! Same geometry as reks44-h4 (R=2.0 Ang), multi-start TR (multi-start TR with embedded OSS1/OSS2 optimization)
+#! Reference values from multi-start TR run (matches single-start TR to 6 digits)
 
 molecule h4 {
 0 1
@@ -17,7 +17,6 @@ set {
     basis               cc-pvdz
     scf_type            pk
     reks_pairs          2
-    fon_solver          1
     e_convergence       10
     d_convergence       8
     damping_percentage  20
@@ -26,7 +25,7 @@ set {
 
 E_sa, wfn = energy('scf', return_wfn=True)
 
-# Reference values from FON_SOLVER=1
+# Reference values from multi-start TR
 E_sa_ref = -1.6991864507
 
 # FON reference values
@@ -36,13 +35,13 @@ n_b_ref = 1.6711957779
 n_c_ref = 0.3288042221
 
 # Test SA-REKS energy
-compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy [FON_SOLVER=1]")  #TEST
+compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy [multi-start TR]")  #TEST
 
 # Test FON values (6 digits: solvers may differ at 7th digit)
-compare_values(n_a_ref, wfn.get_fon_p(0), 6, "FON n_a [FON_SOLVER=1]")  #TEST
-compare_values(n_d_ref, wfn.get_fon_q(0), 6, "FON n_d [FON_SOLVER=1]")  #TEST
-compare_values(n_b_ref, wfn.get_fon_p(1), 6, "FON n_b [FON_SOLVER=1]")  #TEST
-compare_values(n_c_ref, wfn.get_fon_q(1), 6, "FON n_c [FON_SOLVER=1]")  #TEST
+compare_values(n_a_ref, wfn.get_fon_p(0), 6, "FON n_a [multi-start TR]")  #TEST
+compare_values(n_d_ref, wfn.get_fon_q(0), 6, "FON n_d [multi-start TR]")  #TEST
+compare_values(n_b_ref, wfn.get_fon_p(1), 6, "FON n_b [multi-start TR]")  #TEST
+compare_values(n_c_ref, wfn.get_fon_q(1), 6, "FON n_c [multi-start TR]")  #TEST
 
 # Verify FON normalization
 compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization pair 0")  #TEST

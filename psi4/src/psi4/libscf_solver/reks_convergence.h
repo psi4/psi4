@@ -159,7 +159,6 @@ enum class FONAction {
  */
 struct FONPipelineContext {
     // --- Configuration (set via configure_fon_solver) ---
-    int solver_level = 1;                  ///< 1=Multi-start TR, 2=Single-start TR
     int freeze_iters = 0;                  ///< Phase 1 frozen iterations
     int init_delay = 0;                    ///< Delay FON init by N iters
     double max_delta = 0.3;               ///< Max FON change per SCF iteration

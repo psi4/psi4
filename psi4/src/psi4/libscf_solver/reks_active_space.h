@@ -428,7 +428,7 @@ public:
     /**
      * @brief Configure FON solver options (called once from reks_common_init)
      *
-     * Stores common parameters (solver_level, freeze_iters, max_delta, etc.).
+     * Stores common parameters (freeze_iters, max_delta, etc.).
      *
      * @param config Configuration read from Psi4 Options
      */

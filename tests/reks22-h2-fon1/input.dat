@@ -1,4 +1,4 @@
-#! REKS(2,2)/PBE/cc-pVDZ H2 at stretched geometry with FON_SOLVER=1
+#! REKS(2,2)/PBE/cc-pVDZ H2 at stretched geometry with multi-start TR
 #! Tests Newton-Raphson multi-start FON solver
 
 molecule h2 {
@@ -13,14 +13,13 @@ set {
     basis           cc-pvdz
     scf_type        pk
     reks_pairs      1
-    fon_solver      1
     e_convergence   10
     d_convergence   8
 }
 
 E_sa, wfn = energy('pbe', return_wfn=True)
 
-# Reference values — must match FON_SOLVER=2 results
+# Reference values — must match single-start TR results
 E_sa_ref      = -0.9231842577
 n_a_ref       =  1.6522513649
 E_SI_S0_ref   = -1.0165937019

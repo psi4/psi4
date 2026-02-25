@@ -256,7 +256,6 @@ class REKS : public RHF {
     // FON Solver Configuration (read from options, passed to active_space_)
     // ========================================================================
 
-    int fon_solver_level_ = 1;           ///< 1=Multi-start TR (robust), 2=Single-start TR (fast)
     bool reks_enforce_symmetry_ = false; ///< Enforce n_a = n_b
     std::string reks_branch_criterion_ = "AUTO";
     double reks_energy_tolerance_ = 0.01;
