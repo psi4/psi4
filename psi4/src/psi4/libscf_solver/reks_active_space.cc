@@ -870,6 +870,32 @@ void REKSActiveSpace::fill_fon_diagnostics(const std::vector<double>& E_micro,
 }
 
 // ============================================================================
+// REKSActiveSpace: compute_SI_energies (template method)
+// ============================================================================
+
+REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
+    const std::vector<double>& E_micro,
+    const std::vector<SharedMatrix>& F_alpha_MO,
+    const std::vector<SharedMatrix>& F_beta_MO,
+    const std::vector<double>& lagrangians,
+    const std::vector<int>& active_mo_indices) const {
+
+    const int n = n_si_states();
+    std::vector<double> H(n * n, 0.0);
+
+    // Diagonal: config energies
+    for (int K = 0; K < n; ++K) {
+        H[K * n + K] = compute_energy_for_config(K, E_micro);
+    }
+
+    // Off-diagonal: per-N,N data (epsilon couplings, delta integrals)
+    fill_SI_hamiltonian(H, n, E_micro, F_alpha_MO, F_beta_MO,
+                        lagrangians, active_mo_indices);
+
+    return diagonalize_hamiltonian(std::move(H), n);
+}
+
+// ============================================================================
 // REKSActiveSpace: diagonalize_hamiltonian (shared SI utility)
 // ============================================================================
 

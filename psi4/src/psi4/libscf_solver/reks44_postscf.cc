@@ -484,13 +484,13 @@ REKS44Space::DeltaIntegrals3 REKS44Space::compute_delta_integrals_3(
     return delta;
 }
 
-REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
+void REKS44Space::fill_SI_hamiltonian(
+    std::vector<double>& H, int n,
     const std::vector<double>& E_micro,
     const std::vector<SharedMatrix>& F_alpha_MO,
     const std::vector<SharedMatrix>& F_beta_MO,
     const std::vector<double>& lagrangians,
-    const std::vector<int>& active_mo_indices,
-    int /*n_si_states*/) const {
+    const std::vector<int>& active_mo_indices) const {
 
     // Unpack Lagrangians for readability (indices match get_lagrangian_pairs())
     double W_ad = lagrangians[0];
@@ -499,11 +499,6 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     double W_bd = lagrangians.size() > 3 ? lagrangians[3] : 0.0;
     double W_ab = lagrangians.size() > 4 ? lagrangians[4] : 0.0;
     double W_cd = lagrangians.size() > 5 ? lagrangians[5] : 0.0;
-
-    // Full 9x9 SI Hamiltonian: off-diagonal elements use Lagrange multipliers
-    // (epsilon terms) and 3-index Delta integrals from microstate Fock matrices.
-
-    const int n = 9;
 
     // Compute Delta integrals
     DeltaIntegrals3 delta = compute_delta_integrals_3(F_alpha_MO, F_beta_MO, active_mo_indices);
@@ -533,12 +528,6 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     double m1_d = oss4_fon_d_;
     double sm1_b = std::sqrt(m1_b);
     double sm1_d = std::sqrt(m1_d);
-
-    // Build 9x9 Hamiltonian (row-major), diagonal from config energies
-    std::vector<double> H(n * n, 0.0);
-    for (int K = 0; K < n; ++K) {
-        H[K * n + K] = compute_energy_for_config(K, E_micro);
-    }
 
     // ========================================================================
     // H[0][1]: PPS-OSS1 coupling (pure epsilon)
@@ -821,8 +810,6 @@ REKSActiveSpace::SIResult REKS44Space::compute_SI_energies(
     // ========================================================================
     double H78 = (std::sqrt(3.0) / 2.0) * (E_micro[11] - E_micro[9]);
     H[7 * n +8] = H[8 * n +7] = H78;
-
-    return diagonalize_hamiltonian(std::move(H), n);
 }
 
 void REKS44Space::print_si_results(

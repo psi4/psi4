@@ -1048,7 +1048,7 @@ void REKS::compute_si() {
     const auto& lagr = active_space_->get_lagrangians();
     si_result_ = active_space_->compute_SI_energies(
         E_micro_, F_MO_alpha_full, F_MO_beta_full,
-        lagr, active_mo_indices_, active_space_->n_si_states());
+        lagr, active_mo_indices_);
 
     si_computed_ = true;
 }

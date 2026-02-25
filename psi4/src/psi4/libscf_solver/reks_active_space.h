@@ -540,24 +540,6 @@ public:
     /// H passed by value (destroyed by Jacobi). Row-major, n x n.
     SIResult diagonalize_hamiltonian(std::vector<double> H, int n) const;
 
-    /**
-     * @brief Compute lightweight SI Hamiltonian (no Fock matrices)
-     *
-     * For REKS(2,2): Jacobi 3x3 diagonalization (PPS, OSS, DES).
-     * For REKS(4,4)+: returns empty result (full SI requires 7-param overload).
-     *
-     * @param E_micro Microstate energies from SCF
-     * @param lagrangians Lagrange multipliers from Fock coupling
-     * @return SIResult with eigenvalues and eigenvectors
-     */
-    [[nodiscard]] virtual SIResult compute_SI_energies(
-        const std::vector<double>& E_micro,
-        const std::vector<double>& lagrangians) const {
-        // Default: empty result. Only REKS(2,2) overrides for lightweight on-the-fly SI.
-        SIResult result;
-        return result;
-    }
-
     // ========================================================================
     // Configuration Energy by Index (replaces named compute_energy_CONFIG virtuals)
     // ========================================================================
@@ -592,38 +574,39 @@ public:
     }
 
     /**
-     * @brief Compute full SI Hamiltonian from Fock matrices and Lagrangians
+     * @brief Compute full SI Hamiltonian (template method)
      *
-     * Builds the n_si_states x n_si_states SI Hamiltonian including
-     * diagonal config energies, epsilon couplings, and Delta integrals.
-     * Diagonalizes to get adiabatic state energies and coefficients.
-     *
-     * For REKS(4,4): 9x9 matrix
-     * For REKS(2,2): not used (3-param overload sufficient)
+     * Non-virtual orchestrator: allocates H, fills diagonal from config energies,
+     * calls fill_SI_hamiltonian() for off-diagonal (per-N,N data), then diagonalizes.
      *
      * @param E_micro Microstate energies from SCF
      * @param F_alpha_MO Vector of alpha Fock matrices in MO basis
      * @param F_beta_MO Vector of beta Fock matrices in MO basis
      * @param lagrangians Lagrange multipliers from Fock coupling
      * @param active_mo_indices Active orbital indices in MO basis
-     * @param n_si_states Number of SI states
      * @return SIResult with hamiltonian, eigenvalues, and eigenvectors
      */
-    [[nodiscard]] virtual SIResult compute_SI_energies(
+    [[nodiscard]] SIResult compute_SI_energies(
         const std::vector<double>& E_micro,
-        const std::vector<SharedMatrix>& /*F_alpha_MO*/,
-        const std::vector<SharedMatrix>& /*F_beta_MO*/,
-        const std::vector<double>& /*lagrangians*/,
-        const std::vector<int>& /*active_mo_indices*/,
-        int n_si_states) const {
-        // Default: return empty result (REKS(2,2) doesn't use this overload)
-        SIResult result;
-        result.n_states = n_si_states;
-        result.energies.resize(n_si_states, 0.0);
-        result.coeffs.resize(n_si_states * n_si_states, 0.0);
-        result.hamiltonian.resize(n_si_states * n_si_states, 0.0);
-        return result;
-    }
+        const std::vector<SharedMatrix>& F_alpha_MO,
+        const std::vector<SharedMatrix>& F_beta_MO,
+        const std::vector<double>& lagrangians,
+        const std::vector<int>& active_mo_indices) const;
+
+    /**
+     * @brief Fill off-diagonal elements of SI Hamiltonian (pure data, per-N,N)
+     *
+     * Called by compute_SI_energies() after diagonal is filled.
+     * Implementations contain only: lagrangian unpacking, FON extraction,
+     * delta integrals (if needed), and H[i*n+j] = formula assignments.
+     */
+    virtual void fill_SI_hamiltonian(
+        std::vector<double>& H, int n,
+        const std::vector<double>& E_micro,
+        const std::vector<SharedMatrix>& F_alpha_MO,
+        const std::vector<SharedMatrix>& F_beta_MO,
+        const std::vector<double>& lagrangians,
+        const std::vector<int>& active_mo_indices) const = 0;
 
     // ========================================================================
     // SI Results Printing
@@ -778,6 +761,7 @@ public:
     const Microstate& microstate(int L) const override { return microstates_[L]; }
 
     [[nodiscard]] int n_sa_configs() const override { return 2; }  // PPS, OSS
+    [[nodiscard]] int n_configs() const override { return 3; }    // PPS, OSS, DES
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
@@ -824,17 +808,13 @@ public:
     // ========================================================================
     // Unified Target Function Interface (uses base class E_SA default)
 
-    [[nodiscard]] SIResult compute_SI_energies(
-        const std::vector<double>& E_micro,
-        const std::vector<double>& lagrangians) const override;
-
-    [[nodiscard]] SIResult compute_SI_energies(
+    void fill_SI_hamiltonian(
+        std::vector<double>& H, int n,
         const std::vector<double>& E_micro,
         const std::vector<SharedMatrix>& F_alpha_MO,
         const std::vector<SharedMatrix>& F_beta_MO,
         const std::vector<double>& lagrangians,
-        const std::vector<int>& active_mo_indices,
-        int n_si_states) const override;
+        const std::vector<int>& active_mo_indices) const override;
 
     void print_si_results(
         const std::vector<double>& E_micro,
@@ -981,15 +961,13 @@ public:
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
 
-    /// Compute full 9x9 SI Hamiltonian for REKS(4,4)
-    /// 9x9 Hamiltonian with Delta integrals and all 4 Lagrangians
-    [[nodiscard]] SIResult compute_SI_energies(
+    void fill_SI_hamiltonian(
+        std::vector<double>& H, int n,
         const std::vector<double>& E_micro,
         const std::vector<SharedMatrix>& F_alpha_MO,
         const std::vector<SharedMatrix>& F_beta_MO,
         const std::vector<double>& lagrangians,
-        const std::vector<int>& active_mo_indices,
-        int n_si_states) const override;
+        const std::vector<int>& active_mo_indices) const override;
 
     /**
      * @brief 3-index Delta integrals for full off-diagonal SI Hamiltonian

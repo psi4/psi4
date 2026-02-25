@@ -67,47 +67,25 @@ void REKS22Space::compute_weights_DES1(std::vector<double>& C_L) const {
 // State Interaction Hamiltonian
 // ============================================================================
 
-REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(const std::vector<double>& E_micro,
-                                                           const std::vector<double>& lagrangians) const {
-    // SI-SA-REKS: build and diagonalize 3x3 state interaction Hamiltonian
-    // Couples PPS, OSS, and DES states
+void REKS22Space::fill_SI_hamiltonian(
+    std::vector<double>& H, int n,
+    const std::vector<double>& /*E_micro*/,
+    const std::vector<SharedMatrix>& /*F_alpha_MO*/,
+    const std::vector<SharedMatrix>& /*F_beta_MO*/,
+    const std::vector<double>& lagrangians,
+    const std::vector<int>& /*active_mo_indices*/) const {
 
+    // REKS(2,2) off-diagonal SI: pure epsilon couplings, no Delta integrals
     double W_ab = lagrangians[0];
     double n0_a = pairs_[0].fon_p;
     double n0_b = pairs_[0].fon_q;
 
-    // Diagonal energies from canonical weight functions
-    double E_PPS = compute_energy_for_config(0, E_micro);
-    double E_OSS = compute_energy_for_config(1, E_micro);
-    double E_DES = compute_energy_for_config(2, E_micro);
-
-    // Off-diagonal coupling elements (K1-type: FON factors * Lagrange multiplier)
-    // Filatov 2015 eq (29), 2019 eq (6): H_PPS_OSS = (sqrt(n0_a) - sqrt(n0_b)) * epsilon_ab
+    // Filatov 2015 eq (29), 2019 eq (6)
     double H_12 = W_ab * (std::sqrt(n0_a) - std::sqrt(n0_b));
-
-    // H_OSS_DES = (sqrt(n0_a) + sqrt(n0_b)) * epsilon_ab
     double H_23 = W_ab * (std::sqrt(n0_a) + std::sqrt(n0_b));
 
-    // 3SI: 3x3 symmetric matrix
-    // H = | E_PPS   H_12    0    |
-    //     | H_12    E_OSS   H_23 |
-    //     |   0     H_23  E_DES  |
-    std::vector<double> H = {E_PPS, H_12,  0.0,
-                             H_12,  E_OSS, H_23,
-                             0.0,   H_23,  E_DES};
-
-    return diagonalize_hamiltonian(std::move(H), 3);
-}
-
-REKSActiveSpace::SIResult REKS22Space::compute_SI_energies(
-    const std::vector<double>& E_micro,
-    const std::vector<SharedMatrix>& /*F_alpha_MO*/,
-    const std::vector<SharedMatrix>& /*F_beta_MO*/,
-    const std::vector<double>& lagrangians,
-    const std::vector<int>& /*active_mo_indices*/,
-    int /*n_si_states*/) const {
-    // REKS(2,2): no Delta integrals needed, delegate to 3-param version
-    return compute_SI_energies(E_micro, lagrangians);
+    H[0 * n + 1] = H[1 * n + 0] = H_12;
+    H[1 * n + 2] = H[2 * n + 1] = H_23;
 }
 
 void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIResult& si_result) const {
