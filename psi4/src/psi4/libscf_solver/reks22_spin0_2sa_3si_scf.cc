@@ -27,7 +27,7 @@
  */
 
 /**
- * @file reks22_scf.cc
+ * @file reks22_spin0_2sa_3si_scf.cc
  * @brief REKS(2,2) SCF: microstates, weights, weight derivatives
  */
 
@@ -41,16 +41,19 @@ namespace reks {
 
 // --- Section 1: Constructor ---
 
-REKS22Space::REKS22Space(double w_pps) {
-    w_pps_ = w_pps;
+REKS22_Spin0_2SA_3SI::REKS22_Spin0_2SA_3SI(double w_pps)
+    : REKSGeneratedSpace(/*n_elec=*/2, /*n_orb=*/2, /*n_pairs=*/1,
+                         /*n_micro=*/4, /*n_si=*/3, /*n_sa_micro=*/4,
+                         /*n_sa_cfg=*/2, /*n_cfg=*/3, w_pps) {
     pairs_ = {GVBPair(0, 1, 1.0)};
+    lagrangian_pairs_ = {{0, 1}};
     init_microstates();
     init_fon_solver_state();
 }
 
 // --- Section 2: Microstates ---
 
-void REKS22Space::init_microstates() {
+void REKS22_Spin0_2SA_3SI::init_microstates() {
     microstates_.resize(4);
 
     // --- Closed-shell (L=0-1) ---
@@ -64,7 +67,7 @@ void REKS22Space::init_microstates() {
 
 // --- Section 3: Configuration Weights ---
 
-void REKS22Space::compute_config_weights(int K, std::vector<double>& C_L) const {
+void REKS22_Spin0_2SA_3SI::compute_config_weights(int K, std::vector<double>& C_L) const {
     switch (K) {
         case 0: compute_weights_PPS1(C_L); break;
         case 1: compute_weights_OSS1(C_L); break;
@@ -73,7 +76,7 @@ void REKS22Space::compute_config_weights(int K, std::vector<double>& C_L) const 
     }
 }
 
-void REKS22Space::compute_weights_PPS1(std::vector<double>& C_L) const {
+void REKS22_Spin0_2SA_3SI::compute_weights_PPS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
     const double n0_a = pairs_[0].fon_p;
@@ -86,7 +89,7 @@ void REKS22Space::compute_weights_PPS1(std::vector<double>& C_L) const {
     C_L[3] = 1.00 * f_interp_ab;
 }
 
-void REKS22Space::compute_weights_OSS1(std::vector<double>& C_L) const {
+void REKS22_Spin0_2SA_3SI::compute_weights_OSS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
     C_L[2] = 2.00;
@@ -95,7 +98,7 @@ void REKS22Space::compute_weights_OSS1(std::vector<double>& C_L) const {
 
 // --- Section 4: Weight Derivatives ---
 
-void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
+void REKS22_Spin0_2SA_3SI::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
         case 0: compute_weight_derivs_PPS1(dC, d2C, pair_idx); break;
@@ -107,7 +110,7 @@ void REKS22Space::compute_config_weight_derivs(int K, int pair_idx,
     }
 }
 
-void REKS22Space::compute_weight_derivs_PPS1(
+void REKS22_Spin0_2SA_3SI::compute_weight_derivs_PPS1(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int pair_idx) const {
@@ -137,7 +140,7 @@ void REKS22Space::compute_weight_derivs_PPS1(
     }
 }
 
-void REKS22Space::compute_weight_derivs_OSS1(
+void REKS22_Spin0_2SA_3SI::compute_weight_derivs_OSS1(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int /*pair_idx*/) const {
@@ -145,7 +148,7 @@ void REKS22Space::compute_weight_derivs_OSS1(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-void REKS22Space::compute_config_weight_mixed_derivs(int /*K*/, int /*pair_i*/, int /*pair_j*/,
+void REKS22_Spin0_2SA_3SI::compute_config_weight_mixed_derivs(int /*K*/, int /*pair_i*/, int /*pair_j*/,
     std::vector<double>& d2C_mixed) const {
     d2C_mixed.assign(n_microstates(), 0.0);
 }

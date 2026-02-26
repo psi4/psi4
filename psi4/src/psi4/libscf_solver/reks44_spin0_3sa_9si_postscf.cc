@@ -27,7 +27,7 @@
  */
 
 /**
- * @file reks44_postscf.cc
+ * @file reks44_spin0_3sa_9si_postscf.cc
  * @brief REKS(4,4) post-SCF: inter-pair FON optimization, Delta integrals, SI Hamiltonian, SI output
  */
 
@@ -48,14 +48,14 @@ namespace reks {
 // SI-only Configuration Weights
 // ============================================================================
 
-void REKS44Space::compute_weights_OSS3(std::vector<double>& C_L) const {
+void REKS44_Spin0_3SA_9SI::compute_weights_OSS3(std::vector<double>& C_L) const {
     // OSS3 (Open-Shell Singlet) weighting factors.
     // Uses per-config FON member variables
 
     C_L.assign(n_microstates(), 0.0);
 
-    const double m1_a = oss3_fon_a_;
-    const double m1_c = oss3_fon_c_;
+    const double m1_a = config_fon_p_[3];
+    const double m1_c = config_fon_q_[3];
     const double f_interp_ac = f_interp(m1_a * m1_c);
 
     C_L[8]  = +0.50 * f_interp_ac;
@@ -71,14 +71,14 @@ void REKS44Space::compute_weights_OSS3(std::vector<double>& C_L) const {
     C_L[26] = -0.50 * m1_c;
 }
 
-void REKS44Space::compute_weights_OSS4(std::vector<double>& C_L) const {
+void REKS44_Spin0_3SA_9SI::compute_weights_OSS4(std::vector<double>& C_L) const {
     // OSS4 (Open-Shell Singlet) weighting factors.
     // Uses per-config FON member variables
 
     C_L.assign(n_microstates(), 0.0);
 
-    const double m1_b = oss4_fon_b_;
-    const double m1_d = oss4_fon_d_;
+    const double m1_b = config_fon_p_[4];
+    const double m1_d = config_fon_q_[4];
     const double f_interp_bd = f_interp(m1_b * m1_d);
 
     C_L[9]  = -0.50 * f_interp_bd;
@@ -94,7 +94,7 @@ void REKS44Space::compute_weights_OSS4(std::vector<double>& C_L) const {
     C_L[24] = 1.00 * m1_d;
 }
 
-void REKS44Space::compute_weights_DES1(std::vector<double>& C_L) const {
+void REKS44_Spin0_3SA_9SI::compute_weights_DES1(std::vector<double>& C_L) const {
     // DES1 (Doubly Excited Singlet) weighting factors.
     // PPS with a<->b swapped, f sign flipped.
     // Source: SSR generator Step 10 diagonal, S=0 Ms=0, DES config
@@ -127,7 +127,7 @@ void REKS44Space::compute_weights_DES1(std::vector<double>& C_L) const {
     C_L[17] = +0.50 * f_interp_bc * n0_d;
 }
 
-void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
+void REKS44_Spin0_3SA_9SI::compute_weights_DES2(std::vector<double>& C_L) const {
     // DES2 (Doubly Excited Singlet) weighting factors.
     // PPS with a<->b swapped, f sign flipped.
     // Source: SSR generator Step 10 diagonal, S=0 Ms=0, DES config
@@ -160,7 +160,7 @@ void REKS44Space::compute_weights_DES2(std::vector<double>& C_L) const {
     C_L[17] = -0.50 * f_interp_bc * n0_a;
 }
 
-void REKS44Space::compute_weights_DOSS_SPS1_0(std::vector<double>& C_L) const {
+void REKS44_Spin0_3SA_9SI::compute_weights_DOSS_SPS1_0(std::vector<double>& C_L) const {
     // DOSS_SPS1_0 (Double Open-Shell Singlet) weighting factors.
     // Constant weights (no FON dependence)
 
@@ -173,7 +173,7 @@ void REKS44Space::compute_weights_DOSS_SPS1_0(std::vector<double>& C_L) const {
     C_L[13] = -0.50;
 }
 
-void REKS44Space::compute_weights_DOSS_SPS1_1(std::vector<double>& C_L) const {
+void REKS44_Spin0_3SA_9SI::compute_weights_DOSS_SPS1_1(std::vector<double>& C_L) const {
     // DOSS_SPS1_1 (Double Open-Shell Singlet) weighting factors.
     // Constant weights (no FON dependence)
 
@@ -191,7 +191,7 @@ void REKS44Space::compute_weights_DOSS_SPS1_1(std::vector<double>& C_L) const {
 // Per-config FON Derivatives Dispatch
 // ============================================================================
 
-bool REKS44Space::compute_config_fon_derivs(int K,
+bool REKS44_Spin0_3SA_9SI::compute_config_fon_derivs(int K,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
         case 1: compute_weight_derivs_OSS1_oss_fon(dC, d2C); return true;
@@ -202,7 +202,7 @@ bool REKS44Space::compute_config_fon_derivs(int K,
     }
 }
 
-void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
+void REKS44_Spin0_3SA_9SI::compute_weight_derivs_OSS3_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
     // OSS3 weight derivatives w.r.t. m'_a
@@ -211,8 +211,8 @@ void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m1_a = oss3_fon_a_;
-    const double m1_c = oss3_fon_c_;
+    const double m1_a = config_fon_p_[3];
+    const double m1_c = config_fon_q_[3];
 
     // x = m'_a * m'_c, dx/dm'_a = m'_c - m'_a (since m'_c = 2 - m'_a)
     const double x = m1_a * m1_c;
@@ -243,7 +243,7 @@ void REKS44Space::compute_weight_derivs_OSS3_oss_fon(
     d2C_dfon2[22]  = -d2F / 2.0;
 }
 
-void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
+void REKS44_Spin0_3SA_9SI::compute_weight_derivs_OSS4_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
     // OSS4 weight derivatives w.r.t. m'_b
@@ -252,8 +252,8 @@ void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m1_b = oss4_fon_b_;
-    const double m1_d = oss4_fon_d_;
+    const double m1_b = config_fon_p_[4];
+    const double m1_d = config_fon_q_[4];
 
     // x = m'_b * m'_d, dx/dm'_b = m'_d - m'_b (since m'_d = 2 - m'_b)
     const double x = m1_b * m1_d;
@@ -288,7 +288,7 @@ void REKS44Space::compute_weight_derivs_OSS4_oss_fon(
 // Full 9x9 SI Hamiltonian with Delta Integrals
 // ============================================================================
 
-REKS44Space::DeltaIntegrals3 REKS44Space::compute_delta_integrals_3(
+REKS44_Spin0_3SA_9SI::DeltaIntegrals3 REKS44_Spin0_3SA_9SI::compute_delta_integrals_3(
     const std::vector<SharedMatrix>& F_alpha_MO,
     const std::vector<SharedMatrix>& F_beta_MO,
     const std::vector<int>& active_mo_indices) const {
@@ -418,7 +418,7 @@ REKS44Space::DeltaIntegrals3 REKS44Space::compute_delta_integrals_3(
 
     return delta;
 }
-void REKS44Space::fill_SI_hamiltonian(
+void REKS44_Spin0_3SA_9SI::fill_SI_hamiltonian(
     std::vector<double>& H, int n,
     const std::vector<double>& E_micro,
     const std::vector<SharedMatrix>& F_alpha_MO,
@@ -444,16 +444,16 @@ void REKS44Space::fill_SI_hamiltonian(
     double n0_c = pairs_[1].fon_q;
 
     // Get OSS1 FONs
-    double m0_a = oss1_fon_a_;
-    double m0_b = oss2_fon_b_;
-    double m0_c = oss2_fon_c_;
-    double m0_d = oss1_fon_d_;
+    double m0_a = config_fon_p_[1];
+    double m0_b = config_fon_p_[2];
+    double m0_c = config_fon_q_[2];
+    double m0_d = config_fon_q_[1];
 
     // OSS3 inter-pair FONs
-    double m1_a = oss3_fon_a_;
-    double m1_b = oss4_fon_b_;
-    double m1_c = oss3_fon_c_;
-    double m1_d = oss4_fon_d_;
+    double m1_a = config_fon_p_[3];
+    double m1_b = config_fon_p_[4];
+    double m1_c = config_fon_q_[3];
+    double m1_d = config_fon_q_[4];
     double sm1_a = std::sqrt(m1_a);
     double sm1_b = std::sqrt(m1_b);
     double sm1_c = std::sqrt(m1_c);
@@ -818,7 +818,7 @@ void REKS44Space::fill_SI_hamiltonian(
     H[7 * n + 8] = H[8 * n + 7] = H78;
 }
 
-void REKS44Space::print_si_results(
+void REKS44_Spin0_3SA_9SI::print_si_results(
     const std::vector<double>& E_micro,
     const SIResult& si_result) const {
 

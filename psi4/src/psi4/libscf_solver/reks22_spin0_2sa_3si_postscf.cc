@@ -27,7 +27,7 @@
  */
 
 /**
- * @file reks22_postscf.cc
+ * @file reks22_spin0_2sa_3si_postscf.cc
  * @brief REKS(2,2) post-SCF: State Interaction Hamiltonian and SI output
  */
 
@@ -46,7 +46,7 @@ namespace reks {
 // SI-only Configuration Weights
 // ============================================================================
 
-void REKS22Space::compute_weights_DES1(std::vector<double>& C_L) const {
+void REKS22_Spin0_2SA_3SI::compute_weights_DES1(std::vector<double>& C_L) const {
     // DES1 (Doubly Excited Singlet) weighting factors.
     // PPS with a<->b swapped, f sign flipped.
     // Source: SSR generator Step 10 diagonal, S=0 Ms=0, DES config
@@ -67,7 +67,7 @@ void REKS22Space::compute_weights_DES1(std::vector<double>& C_L) const {
 // State Interaction Hamiltonian
 // ============================================================================
 
-void REKS22Space::fill_SI_hamiltonian(
+void REKS22_Spin0_2SA_3SI::fill_SI_hamiltonian(
     std::vector<double>& H, int n,
     const std::vector<double>& /*E_micro*/,
     const std::vector<SharedMatrix>& /*F_alpha_MO*/,
@@ -88,7 +88,7 @@ void REKS22Space::fill_SI_hamiltonian(
     H[1 * n + 2] = H[2 * n + 1] = H_23;
 }
 
-void REKS22Space::print_si_results(const std::vector<double>& E_micro, const SIResult& si_result) const {
+void REKS22_Spin0_2SA_3SI::print_si_results(const std::vector<double>& E_micro, const SIResult& si_result) const {
     double W_ab = lagrangians_[0];
     const auto& si = si_result;
 

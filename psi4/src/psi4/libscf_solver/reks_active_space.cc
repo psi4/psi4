@@ -35,8 +35,8 @@
  * - REKSActiveSpace base class helpers (SA/SI split)
  *
  * Active space implementations are in separate files:
- * - reks22_scf.cc: REKS22Space (2 electrons in 2 orbitals)
- * - reks44_scf.cc: REKS44Space (4 electrons in 4 orbitals)
+ * - reks22_spin0_2sa_3si_scf.cc: REKS22_Spin0_2SA_3SI (2 electrons in 2 orbitals)
+ * - reks44_spin0_3sa_9si_scf.cc: REKS44_Spin0_3SA_9SI (4 electrons in 4 orbitals)
  */
 
 #include "reks_active_space.h"
@@ -55,11 +55,69 @@ namespace reks {
 // ============================================================================
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2(double w_pps) {
-    return std::make_unique<REKS22Space>(w_pps);
+    return std::make_unique<REKS22_Spin0_2SA_3SI>(w_pps);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4(double w_pps) {
-    return std::make_unique<REKS44Space>(w_pps);
+    return std::make_unique<REKS44_Spin0_3SA_9SI>(w_pps);
+}
+
+// ============================================================================
+// REKSGeneratedSpace: Intermediate class for code-generated variants
+// ============================================================================
+
+REKSGeneratedSpace::REKSGeneratedSpace(int n_elec, int n_orb, int n_pairs,
+                                       int n_micro, int n_si, int n_sa_micro,
+                                       int n_sa_cfg, int n_cfg, double w_pps)
+    : n_electrons_(n_elec), n_orbitals_(n_orb), n_pairs_(n_pairs),
+      n_microstates_(n_micro), n_si_states_(n_si), n_sa_microstates_(n_sa_micro),
+      n_sa_configs_(n_sa_cfg), n_configs_(n_cfg) {
+    w_pps_ = w_pps;
+}
+
+std::vector<int> REKSGeneratedSpace::get_active_mo_indices(int Ncore) const {
+    std::vector<int> indices(n_orbitals_);
+    for (int i = 0; i < n_orbitals_; ++i) {
+        indices[i] = Ncore + i;
+    }
+    return indices;
+}
+
+std::vector<int> REKSGeneratedSpace::get_base_density_patterns() const {
+    int n = 1 << n_orbitals_;
+    std::vector<int> patterns(n);
+    for (int p = 0; p < n; ++p) {
+        patterns[p] = p;
+    }
+    return patterns;
+}
+
+std::vector<double> REKSGeneratedSpace::get_fon_vector() const {
+    std::vector<double> fons(n_pairs_);
+    for (int i = 0; i < n_pairs_; ++i) {
+        fons[i] = pairs_[i].fon_p;
+    }
+    return fons;
+}
+
+void REKSGeneratedSpace::set_fon_vector(const std::vector<double>& fons) {
+    for (int i = 0; i < n_pairs_ && i < static_cast<int>(fons.size()); ++i) {
+        pairs_[i].set_fon(fons[i]);
+    }
+}
+
+double REKSGeneratedSpace::get_config_fon(int K) const {
+    if (K >= 0 && K < static_cast<int>(config_fon_p_.size())) {
+        return config_fon_p_[K];
+    }
+    return -1.0;
+}
+
+void REKSGeneratedSpace::set_config_fon(int K, double fon) {
+    if (K >= 0 && K < static_cast<int>(config_fon_p_.size()) && config_fon_p_[K] >= 0.0) {
+        config_fon_p_[K] = fon;
+        config_fon_q_[K] = 2.0 - fon;
+    }
 }
 
 // ============================================================================

@@ -39,9 +39,9 @@
  * - Microstate occupation patterns
  * - Weight computation (the key abstraction for different REKS variants)
  *
- * Concrete implementations:
- * - REKS22Space: REKS(2,2) - 2 electrons in 2 orbitals
- * - REKS44Space: REKS(4,4) - 4 electrons in 4 orbitals
+ * Concrete implementations (via REKSGeneratedSpace intermediate):
+ * - REKS22_Spin0_2SA_3SI: REKS(2,2) - 2 electrons in 2 orbitals
+ * - REKS44_Spin0_3SA_9SI: REKS(4,4) - 4 electrons in 4 orbitals
  */
 
 #include "reks_math.h"
@@ -718,11 +718,82 @@ private:
 };
 
 // ============================================================================
+// REKSGeneratedSpace: Intermediate class for code-generated variants
+// ============================================================================
+
+/**
+ * @class REKSGeneratedSpace
+ * @brief Intermediate base for generated REKS(N,M) active spaces
+ *
+ * Provides generic storage (vectors) and default implementations for all
+ * structural methods (constants, microstates, FON vectors, base densities).
+ * Concrete variant classes inherit from this and only implement:
+ * - init_microstates() + constructor
+ * - compute_config_weights/derivs (the physics)
+ * - fill_SI_hamiltonian + print_si_results (post-SCF)
+ */
+class REKSGeneratedSpace : public REKSActiveSpace {
+public:
+    REKSGeneratedSpace(int n_elec, int n_orb, int n_pairs,
+                       int n_micro, int n_si, int n_sa_micro,
+                       int n_sa_cfg, int n_cfg, double w_pps);
+
+    // --- Constants (stored, not hardcoded) ---
+    int n_electrons() const override { return n_electrons_; }
+    int n_orbitals() const override { return n_orbitals_; }
+    int n_pairs() const override { return n_pairs_; }
+    int n_microstates() const override { return n_microstates_; }
+    int n_si_states() const override { return n_si_states_; }
+    int n_sa_microstates() const override { return n_sa_microstates_; }
+    [[nodiscard]] int n_sa_configs() const override { return n_sa_configs_; }
+    [[nodiscard]] int n_configs() const override { return n_configs_; }
+
+    // --- Microstate access (generic via vector) ---
+    const Microstate& microstate(int L) const override { return microstates_[L]; }
+    int alpha_occ(int L, int orbital) const override { return microstates_[L].alpha[orbital]; }
+    int beta_occ(int L, int orbital) const override { return microstates_[L].beta[orbital]; }
+
+    // --- Orbital indices (generic: consecutive from Ncore) ---
+    [[nodiscard]] std::vector<int> get_active_mo_indices(int Ncore) const override;
+
+    // --- Base density patterns (generic: 0..2^M-1) ---
+    [[nodiscard]] std::vector<int> get_base_density_patterns() const override;
+    [[nodiscard]] int n_base_densities() const override { return 1 << n_orbitals_; }
+
+    // --- Lagrangian pairs (generic via vector) ---
+    [[nodiscard]] const std::vector<LagrangianPair>& get_lagrangian_pairs() const override {
+        return lagrangian_pairs_;
+    }
+
+    // --- FON vector access (generic: one variable per pair) ---
+    [[nodiscard]] int n_fon_variables() const override { return n_pairs_; }
+    [[nodiscard]] std::vector<double> get_fon_vector() const override;
+    void set_fon_vector(const std::vector<double>& fons) override;
+
+    // --- Per-config FON (generic via vectors) ---
+    double get_config_fon(int K) const override;
+    void set_config_fon(int K, double fon) override;
+
+protected:
+    int n_electrons_, n_orbitals_, n_pairs_;
+    int n_microstates_, n_si_states_, n_sa_microstates_;
+    int n_sa_configs_, n_configs_;
+
+    std::vector<Microstate> microstates_;
+    std::vector<LagrangianPair> lagrangian_pairs_;
+
+    /// Per-config primary FON (indexed by config K). -1.0 means no FON for this config.
+    std::vector<double> config_fon_p_;
+    /// Per-config secondary FON (= 2 - primary). -1.0 means no FON for this config.
+    std::vector<double> config_fon_q_;
+};
+
+// ============================================================================
 // REKS(2,2) Implementation
 // ============================================================================
 
 /**
- * @class REKS22Space
+ * @class REKS22_Spin0_2SA_3SI
  * @brief REKS(2,2) active space: 2 electrons in 2 orbitals
  *
  * Single GVB pair (a, b) with FON constraint: n_a + n_b = 2.
@@ -734,73 +805,15 @@ private:
  *   L=2: a-alpha, b-beta        alpha={1,0}, beta={0,1}  |a,b_|
  *   L=3: triplet-like           alpha={1,1}, beta={0,0}  |a,b|
  */
-class REKS22Space final : public REKSActiveSpace {
+class REKS22_Spin0_2SA_3SI final : public REKSGeneratedSpace {
 public:
-    /**
-     * @brief Construct REKS(2,2) active space
-     * @param w_pps Weight for PPS state (default: 1/n_sa_configs = 0.5)
-     */
-    explicit REKS22Space(double w_pps = 0.5);
+    explicit REKS22_Spin0_2SA_3SI(double w_pps = 0.5);
 
-    // ========================================================================
-    // REKSActiveSpace Interface Implementation
-    // ========================================================================
-
-    int n_electrons() const override { return 2; }
-    int n_orbitals() const override { return 2; }
-    int n_pairs() const override { return 1; }
-    int n_microstates() const override { return 4; }
-    int n_si_states() const override { return 3; }
-
-    const Microstate& microstate(int L) const override { return microstates_[L]; }
-
-    [[nodiscard]] int n_sa_configs() const override { return 2; }  // PPS, OSS
-    [[nodiscard]] int n_configs() const override { return 3; }    // PPS, OSS, DES
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
-
-    int alpha_occ(int L, int orbital) const override {
-        return microstates_[L].alpha[orbital];
-    }
-    int beta_occ(int L, int orbital) const override {
-        return microstates_[L].beta[orbital];
-    }
-
-    // ========================================================================
-    // Interface Methods Implementation
-    // ========================================================================
-
-    [[nodiscard]] std::vector<int> get_active_mo_indices(int Ncore) const override {
-        return {Ncore, Ncore + 1};
-    }
-
-    [[nodiscard]] std::vector<int> get_base_density_patterns() const override {
-        // 4 patterns: 0b00=0 (none), 0b01=1 (b only), 0b10=2 (a only), 0b11=3 (a and b)
-        return {0, 1, 2, 3};
-    }
-
-    [[nodiscard]] int n_base_densities() const override { return 4; }  // 2^2
-
-    [[nodiscard]] const std::vector<LagrangianPair>& get_lagrangian_pairs() const override {
-        static const std::vector<LagrangianPair> pairs = {{0, 1}};  // W_ab: orbital a -> orbital b
-        return pairs;
-    }
-
-    [[nodiscard]] int n_fon_variables() const override { return 1; }
-
-    [[nodiscard]] std::vector<double> get_fon_vector() const override {
-        return {pairs_[0].fon_p};
-    }
-
-    void set_fon_vector(const std::vector<double>& fons) override {
-        if (!fons.empty()) {
-            pairs_[0].set_fon(fons[0]);
-        }
-    }
-
-    // ========================================================================
-    // Unified Target Function Interface (uses base class E_SA default)
+    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
+        std::vector<double>& d2C_mixed) const override;
 
     void fill_SI_hamiltonian(
         std::vector<double>& H, int n,
@@ -815,17 +828,12 @@ public:
         const SIResult& si_result) const override;
 
 private:
-    std::vector<Microstate> microstates_;  ///< 4 unique microstates
-
-    /// Initialize microstate occupation patterns
     void init_microstates();
 
-    // SA-REKS(2,2) Configuration Weight Computation
     void compute_weights_PPS1(std::vector<double>& C_L) const;
     void compute_weights_OSS1(std::vector<double>& C_L) const;
     void compute_weights_DES1(std::vector<double>& C_L) const;
 
-    // Weight derivatives
     void compute_weight_derivs_PPS1(
         std::vector<double>& dC_dfon,
         std::vector<double>& d2C_dfon2,
@@ -835,10 +843,6 @@ private:
         std::vector<double>& dC_dfon,
         std::vector<double>& d2C_dfon2,
         int pair_idx) const;
-
-    // Mixed cross-pair derivatives (trivial for single pair)
-    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
-        std::vector<double>& d2C_mixed) const override;
 };
 
 // ============================================================================
@@ -846,105 +850,24 @@ private:
 // ============================================================================
 
 /**
- * @class REKS44Space
+ * @class REKS44_Spin0_3SA_9SI
  * @brief REKS(4,4) active space: 4 electrons in 4 orbitals
  *
  * Two GVB pairs: (a, d) and (b, c)
  * Constraints: n_a + n_d = 2, n_b + n_c = 2
- *
  */
-class REKS44Space final : public REKSActiveSpace {
+class REKS44_Spin0_3SA_9SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS44Space(double w_pps = 1.0/3.0);
+    explicit REKS44_Spin0_3SA_9SI(double w_pps = 1.0/3.0);
 
-    int n_electrons() const override { return 4; }
-    int n_orbitals() const override { return 4; }
-    int n_pairs() const override { return 2; }
-    int n_microstates() const override { return 27; }
-    int n_si_states() const override { return 9; }
-    int n_sa_microstates() const override { return 18; }
-
-    const Microstate& microstate(int L) const override { return microstates_[L]; }
-
-    [[nodiscard]] int n_sa_configs() const override { return 3; }  // PPS, OSS1, OSS2
-    [[nodiscard]] int n_configs() const override { return 9; }    // PPS, OSS1-4, DES1, DES2, DOSS_SPS1_0, DOSS_SPS1_1
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
     void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
         std::vector<double>& d2C_mixed) const override;
 
-    // ========================================================================
-    // Per-config FON Management (internal to generated code)
-    // ========================================================================
-
-    double get_oss1_fon_a() const { return oss1_fon_a_; }
-    void set_oss1_fon_a(double fon) { oss1_fon_a_ = fon; oss1_fon_d_ = 2.0 - fon; }
-    double get_oss2_fon_b() const { return oss2_fon_b_; }
-    void set_oss2_fon_b(double fon) { oss2_fon_b_ = fon; oss2_fon_c_ = 2.0 - fon; }
-    double get_oss3_fon_a() const { return oss3_fon_a_; }
-    void set_oss3_fon_a(double fon) { oss3_fon_a_ = fon; oss3_fon_c_ = 2.0 - fon; }
-    double get_oss4_fon_b() const { return oss4_fon_b_; }
-    void set_oss4_fon_b(double fon) { oss4_fon_b_ = fon; oss4_fon_d_ = 2.0 - fon; }
-
-    int alpha_occ(int L, int orbital) const override {
-        return microstates_[L].alpha[orbital];
-    }
-    int beta_occ(int L, int orbital) const override {
-        return microstates_[L].beta[orbital];
-    }
-
-    // ========================================================================
-    // Interface Methods Implementation
-    // ========================================================================
-
-    [[nodiscard]] std::vector<int> get_active_mo_indices(int Ncore) const override {
-        return {Ncore, Ncore + 1, Ncore + 2, Ncore + 3};
-    }
-
-    [[nodiscard]] std::vector<int> get_base_density_patterns() const override {
-        // 16 patterns: 0b0000=0 to 0b1111=15
-        std::vector<int> patterns;
-        patterns.reserve(16);
-        for (int p = 0; p < 16; ++p) {
-            patterns.push_back(p);
-        }
-        return patterns;
-    }
-
-    [[nodiscard]] int n_base_densities() const override { return 16; }  // 2^4
-
-    [[nodiscard]] const std::vector<LagrangianPair>& get_lagrangian_pairs() const override {
-        // [0]=W_ad (a->d), [1]=W_bc (b->c), [2]=W_ac (a->c), [3]=W_bd (b->d)
-        // [4]=W_ab (a->b), [5]=W_cd (c->d) — needed for H13,H14,H23,H24
-        static const std::vector<LagrangianPair> pairs = {
-            {0, 3}, {1, 2}, {0, 2}, {1, 3},
-            {0, 1}, {2, 3}
-        };
-        return pairs;
-    }
-
-    [[nodiscard]] int n_fon_variables() const override { return 2; }
-
-    [[nodiscard]] std::vector<double> get_fon_vector() const override {
-        return {pairs_[0].fon_p, pairs_[1].fon_p};
-    }
-
-    void set_fon_vector(const std::vector<double>& fons) override {
-        if (fons.size() >= 2) {
-            pairs_[0].set_fon(fons[0]);
-            pairs_[1].set_fon(fons[1]);
-        }
-    }
-
     bool compute_config_fon_derivs(int K,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
-    double get_config_fon(int K) const override;
-    void set_config_fon(int K, double fon) override;
-
-    void print_si_results(
-        const std::vector<double>& E_micro,
-        const SIResult& si_result) const override;
 
     void fill_SI_hamiltonian(
         std::vector<double>& H, int n,
@@ -954,13 +877,11 @@ public:
         const std::vector<double>& lagrangians,
         const std::vector<int>& active_mo_indices) const override;
 
-    /**
-     * @brief 3-index Delta integrals for full off-diagonal SI Hamiltonian
-     *
-     * REKS(4,4)-specific. These integrals are differences between microstate Fock
-     * matrices evaluated at specific orbital pairs. They appear in the full formulas
-     * for off-diagonal SI matrix elements.
-     */
+    void print_si_results(
+        const std::vector<double>& E_micro,
+        const SIResult& si_result) const override;
+
+    /// 3-index Delta integrals for full off-diagonal SI Hamiltonian (REKS(4,4)-specific)
     struct DeltaIntegrals3 {
         double ab_ac = 0, ab_ad = 0, ab_bc = 0, ab_bd = 0, ab_cd = 0;
         double ac_ad = 0, ac_bc = 0, ac_bd = 0, ac_cd = 0;
@@ -969,117 +890,30 @@ public:
         double bd_cd = 0;
     };
 
-    /// Compute 3-index Delta integrals from microstate Fock matrices
     [[nodiscard]] DeltaIntegrals3 compute_delta_integrals_3(
         const std::vector<SharedMatrix>& F_alpha_MO,
         const std::vector<SharedMatrix>& F_beta_MO,
         const std::vector<int>& active_mo_indices) const;
 
-    // ========================================================================
 private:
-    std::vector<Microstate> microstates_;
-
-    // OSS1 FONs: n'_a and n'_d for (a,d) pair; (b,c) fixed at (1,1)
-    double oss1_fon_a_{2.0};  ///< n'_a for OSS1 (start at closed-shell limit)
-    double oss1_fon_d_{0.0};  ///< n'_d for OSS1 (= 2 - n'_a)
-
-    // OSS2 FONs: (a,d) fixed at (1,1); n'_b and n'_c for (b,c) pair
-    double oss2_fon_b_{2.0};  ///< n'_b for OSS2 (start at closed-shell limit)
-    double oss2_fon_c_{0.0};  ///< n'_c for OSS2 (= 2 - n'_b)
-
-    // OSS3 FONs: (b,d) fixed at (1,1); m'_a and m'_c for GVB PAIR (a,c)
-    double oss3_fon_a_{2.0};  ///< m'_a for OSS3 (start at closed-shell limit)
-    double oss3_fon_c_{0.0};  ///< m'_c for OSS3 (= 2 - m'_a)
-
-    // OSS4 FONs: (a,c) fixed at (1,1); m'_b and m'_d for GVB PAIR (b,d)
-    double oss4_fon_b_{2.0};  ///< m'_b for OSS4 (start at closed-shell limit)
-    double oss4_fon_d_{0.0};  ///< m'_d for OSS4 (= 2 - m'_b)
-
     void init_microstates();
 
-    // ========================================================================
-    // SA-REKS(4,4) Configuration Weight Computation
-    // ========================================================================
-
-    /**
-     * @brief Compute PPS (Perfectly Paired Singlet) weights
-     * Uses current FONs (n_a, n_b, n_c, n_d)
-     */
     void compute_weights_PPS1(std::vector<double>& C_L) const;
-
-    /**
-     * @brief Compute OSS1 weights (single excitation in (b,c) pair)
-     * Uses n_a, n_d from pair (a,d); fixes n_b=n_c=1 for pair (b,c)
-     */
     void compute_weights_OSS1(std::vector<double>& C_L) const;
-
-    /**
-     * @brief Compute OSS2 weights (single excitation in (a,d) pair)
-     * Uses n_b, n_c from pair (b,c); fixes n_a=n_d=1 for pair (a,d)
-     */
     void compute_weights_OSS2(std::vector<double>& C_L) const;
-
-    /**
-     * @brief Compute OSS3 weights (inter-pair: (a,c) OSS, (b,d) GVB)
-     * (a,c) OSS pair (fixed at 1), (b,d) GVB pair (optimized)
-     */
     void compute_weights_OSS3(std::vector<double>& C_L) const;
-
-    /**
-     * @brief Compute OSS4 weights (inter-pair: (b,d) OSS, (a,c) GVB)
-     * (b,d) OSS pair (fixed at 1), (a,c) GVB pair (optimized)
-     */
     void compute_weights_OSS4(std::vector<double>& C_L) const;
-
-    /**
-     * @brief Compute DES1 (Doubly Excited Singlet type 1) weights (K=5)
-     * Standard (a,d)/(b,c) pairing with doubly excited character
-     * Uses SAME FON values as PPS but with modified weight formulas
-     */
     void compute_weights_DES1(std::vector<double>& C_L) const;
-
-    /**
-     * @brief Compute DES2 (Doubly Excited Singlet type 2) weights (K=6)
-     * Standard (a,d)/(b,c) pairing with doubly excited character
-     * Uses SAME FON values as PPS but with modified weight formulas
-     */
     void compute_weights_DES2(std::vector<double>& C_L) const;
-
-    /**
-     * @brief Compute DOSS_SPS1_0 (Double Open-Shell Singlet) weights (K=7)
-     * Both pairs in OSS configuration: all FONs fixed at 1
-     */
     void compute_weights_DOSS_SPS1_0(std::vector<double>& C_L) const;
-
-    /**
-     * @brief Compute DOSS_SPS1_1 (Double Single-Pair Singlet) weights (K=8)
-     * Both pairs in triplet coupling: all FONs fixed at 1. Quintet (S=2).
-     */
     void compute_weights_DOSS_SPS1_1(std::vector<double>& C_L) const;
 
-    /**
-     * @brief Compute PPS weight derivatives
-     */
     void compute_weight_derivs_PPS1(
-        std::vector<double>& dC_dfon,
-        std::vector<double>& d2C_dfon2,
-        int pair_idx) const;
-
-    /**
-     * @brief Compute OSS1 weight derivatives (only w.r.t. n_a)
-     */
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
     void compute_weight_derivs_OSS1(
-        std::vector<double>& dC_dfon,
-        std::vector<double>& d2C_dfon2,
-        int pair_idx) const;
-
-    /**
-     * @brief Compute OSS2 weight derivatives (only w.r.t. n_b)
-     */
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
     void compute_weight_derivs_OSS2(
-        std::vector<double>& dC_dfon,
-        std::vector<double>& d2C_dfon2,
-        int pair_idx) const;
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
 
     void compute_weight_derivs_OSS1_oss_fon(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;

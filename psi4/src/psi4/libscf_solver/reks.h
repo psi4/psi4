@@ -57,7 +57,7 @@ namespace scf {
  * - Level 2: reks_active_space.h - active space interface + implementations
  * - Level 3: reks.h/cc - SCF engine (this class)
  *
- * Implemented: REKS(2,2) via REKS22Space, REKS(4,4) via REKS44Space
+ * Implemented: REKS(2,2) via REKS22_Spin0_2SA_3SI, REKS(4,4) via REKS44_Spin0_3SA_9SI
  *
  * References:
  * - Filatov, M. "Note on SA-REKS, SSR, CP-REKS implementation" (2024)
@@ -70,7 +70,7 @@ class REKS : public RHF {
     // Active Space (polymorphic)
     // ========================================================================
 
-    /// Active space definition (REKS22Space, REKS44Space, etc.)
+    /// Active space definition (REKS22_Spin0_2SA_3SI, REKS44_Spin0_3SA_9SI, etc.)
     std::unique_ptr<reks::REKSActiveSpace> active_space_;
 
     // ========================================================================

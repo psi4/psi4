@@ -27,7 +27,7 @@
  */
 
 /**
- * @file reks44_scf.cc
+ * @file reks44_spin0_3sa_9si_scf.cc
  * @brief REKS(4,4) SCF: microstates, weights, weight derivatives, FON solvers
  */
 
@@ -45,16 +45,26 @@ namespace reks {
 
 // --- Section 1: Constructor ---
 
-REKS44Space::REKS44Space(double w_pps) {
-    w_pps_ = w_pps;
+REKS44_Spin0_3SA_9SI::REKS44_Spin0_3SA_9SI(double w_pps)
+    : REKSGeneratedSpace(/*n_elec=*/4, /*n_orb=*/4, /*n_pairs=*/2,
+                         /*n_micro=*/27, /*n_si=*/9, /*n_sa_micro=*/18,
+                         /*n_sa_cfg=*/3, /*n_cfg=*/9, w_pps) {
     pairs_ = {GVBPair(0, 3, 1.0), GVBPair(1, 2, 1.0)};
+    lagrangian_pairs_ = {{0, 3}, {1, 2}, {0, 2}, {1, 3}, {0, 1}, {2, 3}};
+    // Per-config FON: configs 1-4 (OSS1-4) have one variable each
+    config_fon_p_.assign(9, -1.0);
+    config_fon_q_.assign(9, -1.0);
+    for (int K = 1; K <= 4; ++K) {
+        config_fon_p_[K] = 2.0;  // closed-shell limit
+        config_fon_q_[K] = 0.0;
+    }
     init_microstates();
     init_fon_solver_state();
 }
 
 // --- Section 2: Microstates ---
 
-void REKS44Space::init_microstates() {
+void REKS44_Spin0_3SA_9SI::init_microstates() {
     microstates_.resize(27);
 
     // ========================================================================
@@ -108,7 +118,7 @@ void REKS44Space::init_microstates() {
 
 // --- Section 3: Configuration Weights ---
 
-void REKS44Space::compute_config_weights(int K, std::vector<double>& C_L) const {
+void REKS44_Spin0_3SA_9SI::compute_config_weights(int K, std::vector<double>& C_L) const {
     switch (K) {
         case 0: compute_weights_PPS1(C_L); break;
         case 1: compute_weights_OSS1(C_L); break;
@@ -123,7 +133,7 @@ void REKS44Space::compute_config_weights(int K, std::vector<double>& C_L) const 
     }
 }
 
-void REKS44Space::compute_weights_PPS1(std::vector<double>& C_L) const {
+void REKS44_Spin0_3SA_9SI::compute_weights_PPS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
     const double n0_a = pairs_[0].fon_p;
@@ -152,11 +162,11 @@ void REKS44Space::compute_weights_PPS1(std::vector<double>& C_L) const {
     C_L[17] = -0.50 * f_interp_bc * n0_d;
 }
 
-void REKS44Space::compute_weights_OSS1(std::vector<double>& C_L) const {
+void REKS44_Spin0_3SA_9SI::compute_weights_OSS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double m0_a = oss1_fon_a_;
-    const double m0_d = oss1_fon_d_;
+    const double m0_a = config_fon_p_[1];
+    const double m0_d = config_fon_q_[1];
     const double f_interp_ad = f_interp(m0_a * m0_d);
 
     C_L[4]  = 1.00 * m0_a;
@@ -171,11 +181,11 @@ void REKS44Space::compute_weights_OSS1(std::vector<double>& C_L) const {
     C_L[17] = 1.00 * m0_d;
 }
 
-void REKS44Space::compute_weights_OSS2(std::vector<double>& C_L) const {
+void REKS44_Spin0_3SA_9SI::compute_weights_OSS2(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double m0_b = oss2_fon_b_;
-    const double m0_c = oss2_fon_c_;
+    const double m0_b = config_fon_p_[2];
+    const double m0_c = config_fon_q_[2];
     const double f_interp_bc = f_interp(m0_b * m0_c);
 
     C_L[6]  = 1.00 * m0_b;
@@ -192,7 +202,7 @@ void REKS44Space::compute_weights_OSS2(std::vector<double>& C_L) const {
 
 // --- Section 4: Weight Derivatives (w.r.t. PPS FONs) ---
 
-void REKS44Space::compute_config_weight_derivs(int K, int pair_idx,
+void REKS44_Spin0_3SA_9SI::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
         case 0: compute_weight_derivs_PPS1(dC, d2C, pair_idx); break;
@@ -205,7 +215,7 @@ void REKS44Space::compute_config_weight_derivs(int K, int pair_idx,
     }
 }
 
-void REKS44Space::compute_weight_derivs_PPS1(
+void REKS44_Spin0_3SA_9SI::compute_weight_derivs_PPS1(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int pair_idx) const {
@@ -284,7 +294,7 @@ void REKS44Space::compute_weight_derivs_PPS1(
     }
 }
 
-void REKS44Space::compute_weight_derivs_OSS1(
+void REKS44_Spin0_3SA_9SI::compute_weight_derivs_OSS1(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int /*pair_idx*/) const {
@@ -292,7 +302,7 @@ void REKS44Space::compute_weight_derivs_OSS1(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-void REKS44Space::compute_weight_derivs_OSS2(
+void REKS44_Spin0_3SA_9SI::compute_weight_derivs_OSS2(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int /*pair_idx*/) const {
@@ -300,7 +310,7 @@ void REKS44Space::compute_weight_derivs_OSS2(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-void REKS44Space::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int /*pair_j*/,
+void REKS44_Spin0_3SA_9SI::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int /*pair_j*/,
     std::vector<double>& d2C_mixed) const {
     d2C_mixed.assign(n_microstates(), 0.0);
     if (K != 0) return;
@@ -334,37 +344,17 @@ void REKS44Space::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int 
     d2C_mixed[17] = +0.50 * df_dn_bc;
 }
 
-// --- Section 5: Per-config FON access ---
+// --- Section 5: Per-config FON derivatives ---
 
-double REKS44Space::get_config_fon(int K) const {
-    switch (K) {
-        case 1: return oss1_fon_a_;
-        case 2: return oss2_fon_b_;
-        case 3: return oss3_fon_a_;
-        case 4: return oss4_fon_b_;
-        default: return -1.0;
-    }
-}
-
-void REKS44Space::set_config_fon(int K, double fon) {
-    switch (K) {
-        case 1: set_oss1_fon_a(fon); break;
-        case 2: set_oss2_fon_b(fon); break;
-        case 3: set_oss3_fon_a(fon); break;
-        case 4: set_oss4_fon_b(fon); break;
-        default: break;
-    }
-}
-
-void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
+void REKS44_Spin0_3SA_9SI::compute_weight_derivs_OSS1_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
 
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m0_a = oss1_fon_a_;
-    const double m0_d = oss1_fon_d_;
+    const double m0_a = config_fon_p_[1];
+    const double m0_d = config_fon_q_[1];
     const double fon_prod_ad = m0_a * m0_d;
 
     const double df_interp_ad = df_interp(fon_prod_ad);
@@ -391,15 +381,15 @@ void REKS44Space::compute_weight_derivs_OSS1_oss_fon(
     dC_dfon[17] = -1.00;
 }
 
-void REKS44Space::compute_weight_derivs_OSS2_oss_fon(
+void REKS44_Spin0_3SA_9SI::compute_weight_derivs_OSS2_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
 
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m0_b = oss2_fon_b_;
-    const double m0_c = oss2_fon_c_;
+    const double m0_b = config_fon_p_[2];
+    const double m0_c = config_fon_q_[2];
     const double fon_prod_bc = m0_b * m0_c;
 
     const double df_interp_bc = df_interp(fon_prod_bc);
