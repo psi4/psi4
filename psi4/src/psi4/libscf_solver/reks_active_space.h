@@ -591,7 +591,8 @@ public:
         const std::vector<SharedMatrix>& F_alpha_MO,
         const std::vector<SharedMatrix>& F_beta_MO,
         const std::vector<double>& lagrangians,
-        const std::vector<int>& active_mo_indices) const;
+        const std::vector<int>& active_mo_indices,
+        const std::vector<double>& active_eri) const;
 
     /**
      * @brief Fill off-diagonal elements of SI Hamiltonian (pure data, per-N,N)
@@ -606,7 +607,8 @@ public:
         const std::vector<SharedMatrix>& F_alpha_MO,
         const std::vector<SharedMatrix>& F_beta_MO,
         const std::vector<double>& lagrangians,
-        const std::vector<int>& active_mo_indices) const = 0;
+        const std::vector<int>& active_mo_indices,
+        const std::vector<double>& active_eri) const = 0;
 
     // ========================================================================
     // SI Results Printing
@@ -626,8 +628,11 @@ public:
     /// Create REKS(2,2) active space
     static std::unique_ptr<REKSActiveSpace> create_2_2(double w_pps = 0.5);
 
-    /// Create REKS(4,4) active space
+    /// Create REKS(4,4) active space (9 SI states)
     static std::unique_ptr<REKSActiveSpace> create_4_4(double w_pps = 1.0/3.0);
+
+    /// Create REKS(4,4) active space (18 SI states, full SI space)
+    static std::unique_ptr<REKSActiveSpace> create_4_4_18si(double w_pps = 1.0/3.0);
 
     // ========================================================================
     // FON Solver Public API (used by pipeline stages)
@@ -682,10 +687,11 @@ protected:
     // FON Solver: Virtual Hooks (override in derived classes)
     // ========================================================================
 
-    virtual bool compute_config_fon_derivs(int /*K*/,
+    virtual int n_config_fon_vars(int /*K*/) const { return 0; }
+    virtual bool compute_config_fon_derivs(int /*K*/, int /*j*/,
         std::vector<double>& dC, std::vector<double>& d2C) const { return false; }
-    virtual double get_config_fon(int /*K*/) const { return -1.0; }
-    virtual void set_config_fon(int /*K*/, double /*fon*/) {}
+    virtual double get_config_fon(int /*K*/, int /*j*/ = 0) const { return -1.0; }
+    virtual void set_config_fon(int /*K*/, int /*j*/, double /*fon*/) {}
 
     // ========================================================================
     // FON Pipeline (replaces 15 scattered member variables)
@@ -770,9 +776,10 @@ public:
     [[nodiscard]] std::vector<double> get_fon_vector() const override;
     void set_fon_vector(const std::vector<double>& fons) override;
 
-    // --- Per-config FON (generic via vectors) ---
-    double get_config_fon(int K) const override;
-    void set_config_fon(int K, double fon) override;
+    // --- Per-config FON (generic via 2D vectors) ---
+    int n_config_fon_vars(int K) const override;
+    double get_config_fon(int K, int j = 0) const override;
+    void set_config_fon(int K, int j, double fon) override;
 
 protected:
     int n_electrons_, n_orbitals_, n_pairs_;
@@ -782,10 +789,10 @@ protected:
     std::vector<Microstate> microstates_;
     std::vector<LagrangianPair> lagrangian_pairs_;
 
-    /// Per-config primary FON (indexed by config K). -1.0 means no FON for this config.
-    std::vector<double> config_fon_p_;
-    /// Per-config secondary FON (= 2 - primary). -1.0 means no FON for this config.
-    std::vector<double> config_fon_q_;
+    /// Per-config primary FON (config_fon_p_[K][j]). Empty inner = no FON for config K.
+    std::vector<std::vector<double>> config_fon_p_;
+    /// Per-config secondary FON (= 2 - primary). Empty inner = no FON for config K.
+    std::vector<std::vector<double>> config_fon_q_;
 };
 
 // ============================================================================
@@ -821,7 +828,8 @@ public:
         const std::vector<SharedMatrix>& F_alpha_MO,
         const std::vector<SharedMatrix>& F_beta_MO,
         const std::vector<double>& lagrangians,
-        const std::vector<int>& active_mo_indices) const override;
+        const std::vector<int>& active_mo_indices,
+        const std::vector<double>& active_eri) const override;
 
     void print_si_results(
         const std::vector<double>& E_micro,
@@ -866,7 +874,7 @@ public:
     void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
         std::vector<double>& d2C_mixed) const override;
 
-    bool compute_config_fon_derivs(int K,
+    bool compute_config_fon_derivs(int K, int j,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
 
     void fill_SI_hamiltonian(
@@ -875,25 +883,12 @@ public:
         const std::vector<SharedMatrix>& F_alpha_MO,
         const std::vector<SharedMatrix>& F_beta_MO,
         const std::vector<double>& lagrangians,
-        const std::vector<int>& active_mo_indices) const override;
+        const std::vector<int>& active_mo_indices,
+        const std::vector<double>& active_eri) const override;
 
     void print_si_results(
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
-
-    /// 3-index Delta integrals for full off-diagonal SI Hamiltonian (REKS(4,4)-specific)
-    struct DeltaIntegrals3 {
-        double ab_ac = 0, ab_ad = 0, ab_bc = 0, ab_bd = 0, ab_cd = 0;
-        double ac_ad = 0, ac_bc = 0, ac_bd = 0, ac_cd = 0;
-        double ad_bc = 0, ad_bd = 0, ad_cd = 0;
-        double bc_bd = 0, bc_cd = 0;
-        double bd_cd = 0;
-    };
-
-    [[nodiscard]] DeltaIntegrals3 compute_delta_integrals_3(
-        const std::vector<SharedMatrix>& F_alpha_MO,
-        const std::vector<SharedMatrix>& F_beta_MO,
-        const std::vector<int>& active_mo_indices) const;
 
 private:
     void init_microstates();
@@ -922,6 +917,86 @@ private:
     void compute_weight_derivs_OSS3_oss_fon(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
     void compute_weight_derivs_OSS4_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+};
+
+/**
+ * @class REKS44_Spin0_3SA_18SI
+ * @brief REKS(4,4) active space with 18 SI states
+ *
+ * Two GVB pairs: (a, d) and (b, c)
+ * 18 configs: PPS1-2, OSS1-4, DES1-4, OSS_DES1-4, DDES1-2, DOSS_SPS1
+ */
+class REKS44_Spin0_3SA_18SI final : public REKSGeneratedSpace {
+public:
+    explicit REKS44_Spin0_3SA_18SI(double w_pps = 1.0/3.0);
+
+    void compute_config_weights(int K, std::vector<double>& C_L) const override;
+    void compute_config_weight_derivs(int K, int pair_idx,
+        std::vector<double>& dC, std::vector<double>& d2C) const override;
+    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
+        std::vector<double>& d2C_mixed) const override;
+
+    bool compute_config_fon_derivs(int K, int j,
+        std::vector<double>& dC, std::vector<double>& d2C) const override;
+
+    void fill_SI_hamiltonian(
+        std::vector<double>& H, int n,
+        const std::vector<double>& E_micro,
+        const std::vector<SharedMatrix>& F_alpha_MO,
+        const std::vector<SharedMatrix>& F_beta_MO,
+        const std::vector<double>& lagrangians,
+        const std::vector<int>& active_mo_indices,
+        const std::vector<double>& active_eri) const override;
+
+    void print_si_results(
+        const std::vector<double>& E_micro,
+        const SIResult& si_result) const override;
+
+private:
+    void init_microstates();
+
+    void compute_weights_PPS1(std::vector<double>& C_L) const;
+    void compute_weights_PPS2(std::vector<double>& C_L) const;
+    void compute_weights_OSS1(std::vector<double>& C_L) const;
+    void compute_weights_OSS2(std::vector<double>& C_L) const;
+    void compute_weights_OSS3(std::vector<double>& C_L) const;
+    void compute_weights_OSS4(std::vector<double>& C_L) const;
+    void compute_weights_DES1(std::vector<double>& C_L) const;
+    void compute_weights_DES2(std::vector<double>& C_L) const;
+    void compute_weights_DES3(std::vector<double>& C_L) const;
+    void compute_weights_DES4(std::vector<double>& C_L) const;
+    void compute_weights_OSS_DES1(std::vector<double>& C_L) const;
+    void compute_weights_OSS_DES2(std::vector<double>& C_L) const;
+    void compute_weights_OSS_DES3(std::vector<double>& C_L) const;
+    void compute_weights_OSS_DES4(std::vector<double>& C_L) const;
+    void compute_weights_DDES1(std::vector<double>& C_L) const;
+    void compute_weights_DDES2(std::vector<double>& C_L) const;
+    void compute_weights_DOSS_SPS1_0(std::vector<double>& C_L) const;
+    void compute_weights_DOSS_SPS1_1(std::vector<double>& C_L) const;
+
+    void compute_weight_derivs_PPS1(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+    void compute_weight_derivs_OSS1(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+    void compute_weight_derivs_OSS2(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+
+    void compute_weight_derivs_OSS1_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS2_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS3_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS4_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS_DES1_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS_DES2_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS_DES3_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS_DES4_oss_fon(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
 };
 

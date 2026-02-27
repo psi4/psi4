@@ -1233,11 +1233,57 @@ void REKS::compute_si() {
     // --- Phase 2: Build SI Hamiltonian (always) ---
     active_space_->optimize_inter_pair_fons(E_micro_, reks_debug_);
     const auto& lagr = active_space_->get_lagrangians();
+
+    // Compute active-space MO ERIs for SI Hamiltonian K2c terms
+    auto active_eri = compute_active_mo_eri(active_mo_indices_);
+
     si_result_ = active_space_->compute_SI_energies(
         E_micro_, F_MO_alpha_full, F_MO_beta_full,
-        lagr, active_mo_indices_);
+        lagr, active_mo_indices_, active_eri);
 
     si_computed_ = true;
+}
+
+// ---------------------------------------------------------------------------
+// Compute Active-Space MO ERIs
+// ---------------------------------------------------------------------------
+
+std::vector<double> REKS::compute_active_mo_eri(
+    const std::vector<int>& active_mo_indices) const {
+
+    const int N = static_cast<int>(active_mo_indices.size());
+    const int nso = Ca_->rowspi()[0];
+
+    // Extract active MO coefficients: nso x N submatrix of Ca_
+    auto C_active = std::make_shared<Matrix>("C_active", nso, N);
+    for (int i = 0; i < N; i++) {
+        int mo = active_mo_indices[i];
+        for (int mu = 0; mu < nso; mu++) {
+            C_active->set(mu, i, Ca_->get(mu, mo));
+        }
+    }
+
+    // Compute (pq|rs) for all p,q,r,s in active space
+    auto mints = std::make_shared<MintsHelper>(basisset_);
+    SharedMatrix eri_mat = mints->mo_eri(C_active, C_active, C_active, C_active);
+
+    // Pack into flat vector: result[p*N^3 + q*N^2 + r*N + s] = (pq|rs) Mulliken
+    const int N2 = N * N;
+    const int N3 = N2 * N;
+    std::vector<double> result(N3 * N);
+    for (int p = 0; p < N; p++) {
+        for (int q = 0; q < N; q++) {
+            int pq = p * N + q;
+            for (int r = 0; r < N; r++) {
+                for (int s = 0; s < N; s++) {
+                    int rs = r * N + s;
+                    result[p * N3 + q * N2 + r * N + s] = eri_mat->get(pq, rs);
+                }
+            }
+        }
+    }
+
+    return result;
 }
 
 // ---------------------------------------------------------------------------

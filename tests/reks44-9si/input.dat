@@ -31,9 +31,9 @@ n_b_ref = 1.6711957031
 n_c_ref = 0.3288042969
 
 # 9x9 SI-SA-REKS
-E_SI_S0_ref = -1.8819673351
-E_SI_S1_ref = -1.7079798261
-E_SI_S2_ref = -1.6413372251
+E_SI_S0_ref = -2.0283555882
+E_SI_S1_ref = -1.6984343137
+E_SI_S2_ref = -1.6941327318
 
 # Test FON values
 compare_values(n_a_ref, wfn.get_fon_p(0), 7, "FON n_a (pair 0)")  #TEST

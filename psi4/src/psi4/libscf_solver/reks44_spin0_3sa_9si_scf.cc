@@ -52,11 +52,11 @@ REKS44_Spin0_3SA_9SI::REKS44_Spin0_3SA_9SI(double w_pps)
     pairs_ = {GVBPair(0, 3, 1.0), GVBPair(1, 2, 1.0)};
     lagrangian_pairs_ = {{0, 3}, {1, 2}, {0, 2}, {1, 3}, {0, 1}, {2, 3}};
     // Per-config FON: configs 1-4 (OSS1-4) have one variable each
-    config_fon_p_.assign(9, -1.0);
-    config_fon_q_.assign(9, -1.0);
+    config_fon_p_.resize(9);  // each is empty vector = inactive
+    config_fon_q_.resize(9);
     for (int K = 1; K <= 4; ++K) {
-        config_fon_p_[K] = 2.0;  // closed-shell limit
-        config_fon_q_[K] = 0.0;
+        config_fon_p_[K] = {2.0};   // vector of 1 element
+        config_fon_q_[K] = {0.0};
     }
     init_microstates();
     init_fon_solver_state();
@@ -165,8 +165,8 @@ void REKS44_Spin0_3SA_9SI::compute_weights_PPS1(std::vector<double>& C_L) const 
 void REKS44_Spin0_3SA_9SI::compute_weights_OSS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double m0_a = config_fon_p_[1];
-    const double m0_d = config_fon_q_[1];
+    const double m0_a = config_fon_p_[1][0];
+    const double m0_d = config_fon_q_[1][0];
     const double f_interp_ad = f_interp(m0_a * m0_d);
 
     C_L[4]  = 1.00 * m0_a;
@@ -184,8 +184,8 @@ void REKS44_Spin0_3SA_9SI::compute_weights_OSS1(std::vector<double>& C_L) const 
 void REKS44_Spin0_3SA_9SI::compute_weights_OSS2(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double m0_b = config_fon_p_[2];
-    const double m0_c = config_fon_q_[2];
+    const double m0_b = config_fon_p_[2][0];
+    const double m0_c = config_fon_q_[2][0];
     const double f_interp_bc = f_interp(m0_b * m0_c);
 
     C_L[6]  = 1.00 * m0_b;
@@ -353,8 +353,8 @@ void REKS44_Spin0_3SA_9SI::compute_weight_derivs_OSS1_oss_fon(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m0_a = config_fon_p_[1];
-    const double m0_d = config_fon_q_[1];
+    const double m0_a = config_fon_p_[1][0];
+    const double m0_d = config_fon_q_[1][0];
     const double fon_prod_ad = m0_a * m0_d;
 
     const double df_interp_ad = df_interp(fon_prod_ad);
@@ -388,8 +388,8 @@ void REKS44_Spin0_3SA_9SI::compute_weight_derivs_OSS2_oss_fon(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m0_b = config_fon_p_[2];
-    const double m0_c = config_fon_q_[2];
+    const double m0_b = config_fon_p_[2][0];
+    const double m0_c = config_fon_q_[2][0];
     const double fon_prod_bc = m0_b * m0_c;
 
     const double df_interp_bc = df_interp(fon_prod_bc);

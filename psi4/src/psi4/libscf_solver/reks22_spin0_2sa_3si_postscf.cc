@@ -73,7 +73,8 @@ void REKS22_Spin0_2SA_3SI::fill_SI_hamiltonian(
     const std::vector<SharedMatrix>& /*F_alpha_MO*/,
     const std::vector<SharedMatrix>& /*F_beta_MO*/,
     const std::vector<double>& lagrangians,
-    const std::vector<int>& /*active_mo_indices*/) const {
+    const std::vector<int>& /*active_mo_indices*/,
+    const std::vector<double>& /*active_eri*/) const {
 
     // REKS(2,2) off-diagonal SI: pure epsilon couplings, no Delta integrals
     double W_ab = lagrangians[0];

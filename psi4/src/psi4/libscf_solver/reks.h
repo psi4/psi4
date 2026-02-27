@@ -327,6 +327,12 @@ class REKS : public RHF {
     double compute_E() override;
     void finalize() override;         ///< Clean up UV potential
 
+    /// Compute active-space MO ERI tensor (Mulliken notation)
+    /// Returns vector of size N^4 where N = active_mo_indices.size()
+    /// Index: result[p*N^3 + q*N^2 + r*N + s] = (pq|rs)_MO
+    std::vector<double> compute_active_mo_eri(
+        const std::vector<int>& active_mo_indices) const;
+
     /// Build ASYMMETRIC generalized Fock matrix for orbital gradient
     ///
     /// For MCSCF/REKS, the orbital gradient requires the generalized Fock matrix:

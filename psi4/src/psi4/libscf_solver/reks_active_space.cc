@@ -36,7 +36,8 @@
  *
  * Active space implementations are in separate files:
  * - reks22_spin0_2sa_3si_scf.cc: REKS22_Spin0_2SA_3SI (2 electrons in 2 orbitals)
- * - reks44_spin0_3sa_9si_scf.cc: REKS44_Spin0_3SA_9SI (4 electrons in 4 orbitals)
+ * - reks44_spin0_3sa_9si_scf.cc: REKS44_Spin0_3SA_9SI (4 electrons in 4 orbitals, 9 SI)
+ * - reks44_spin0_3sa_18si_scf.cc: REKS44_Spin0_3SA_18SI (4 electrons in 4 orbitals, 18 SI)
  */
 
 #include "reks_active_space.h"
@@ -60,6 +61,10 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2(double w_pps) {
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4(double w_pps) {
     return std::make_unique<REKS44_Spin0_3SA_9SI>(w_pps);
+}
+
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_18si(double w_pps) {
+    return std::make_unique<REKS44_Spin0_3SA_18SI>(w_pps);
 }
 
 // ============================================================================
@@ -106,17 +111,24 @@ void REKSGeneratedSpace::set_fon_vector(const std::vector<double>& fons) {
     }
 }
 
-double REKSGeneratedSpace::get_config_fon(int K) const {
-    if (K >= 0 && K < static_cast<int>(config_fon_p_.size())) {
-        return config_fon_p_[K];
-    }
+int REKSGeneratedSpace::n_config_fon_vars(int K) const {
+    if (K >= 0 && K < static_cast<int>(config_fon_p_.size()))
+        return static_cast<int>(config_fon_p_[K].size());
+    return 0;
+}
+
+double REKSGeneratedSpace::get_config_fon(int K, int j) const {
+    if (K >= 0 && K < static_cast<int>(config_fon_p_.size()) &&
+        j >= 0 && j < static_cast<int>(config_fon_p_[K].size()))
+        return config_fon_p_[K][j];
     return -1.0;
 }
 
-void REKSGeneratedSpace::set_config_fon(int K, double fon) {
-    if (K >= 0 && K < static_cast<int>(config_fon_p_.size()) && config_fon_p_[K] >= 0.0) {
-        config_fon_p_[K] = fon;
-        config_fon_q_[K] = 2.0 - fon;
+void REKSGeneratedSpace::set_config_fon(int K, int j, double fon) {
+    if (K >= 0 && K < static_cast<int>(config_fon_p_.size()) &&
+        j >= 0 && j < static_cast<int>(config_fon_p_[K].size())) {
+        config_fon_p_[K][j] = fon;
+        config_fon_q_[K][j] = 2.0 - fon;
     }
 }
 
@@ -651,27 +663,31 @@ void REKSActiveSpace::optimize_config_fon_range(
     const std::vector<double>& E_micro, int K_begin, int K_end,
     const Config1DNR& preset, int debug_level) {
     for (int K = K_begin; K < K_end; ++K) {
-        double fon = get_config_fon(K);
-        if (fon < 0.0) continue;
+        int nv = n_config_fon_vars(K);
+        if (nv == 0) continue;
 
-        double fon_opt = optimize_1d_config_fon(
-            fon,
-            [this, K](double f) { set_config_fon(K, f); },
-            [this, K, &E_micro]() {
-                std::vector<double> dC(n_microstates()), d2C(n_microstates());
-                compute_config_fon_derivs(K, dC, d2C);
-                return compute_config_energy(dC, E_micro);
-            },
-            [this, K, &E_micro]() {
-                std::vector<double> dC(n_microstates()), d2C(n_microstates());
-                compute_config_fon_derivs(K, dC, d2C);
-                return compute_config_energy(d2C, E_micro);
-            },
-            preset);
+        for (int j = 0; j < nv; ++j) {
+            double fon = get_config_fon(K, j);
 
-        if (debug_level >= 1) {
-            outfile->Printf("    Config %d: FON %.6f -> %.6f, E = %.10f\n",
-                            K, fon, fon_opt, compute_energy_for_config(K, E_micro));
+            double fon_opt = optimize_1d_config_fon(
+                fon,
+                [this, K, j](double f) { set_config_fon(K, j, f); },
+                [this, K, j, &E_micro]() {
+                    std::vector<double> dC(n_microstates()), d2C(n_microstates());
+                    compute_config_fon_derivs(K, j, dC, d2C);
+                    return compute_config_energy(dC, E_micro);
+                },
+                [this, K, j, &E_micro]() {
+                    std::vector<double> dC(n_microstates()), d2C(n_microstates());
+                    compute_config_fon_derivs(K, j, dC, d2C);
+                    return compute_config_energy(d2C, E_micro);
+                },
+                preset);
+
+            if (debug_level >= 1) {
+                outfile->Printf("    Config %d[%d]: FON %.6f -> %.6f, E = %.10f\n",
+                                K, j, fon, fon_opt, compute_energy_for_config(K, E_micro));
+            }
         }
     }
 }
@@ -1090,7 +1106,8 @@ REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
     const std::vector<SharedMatrix>& F_alpha_MO,
     const std::vector<SharedMatrix>& F_beta_MO,
     const std::vector<double>& lagrangians,
-    const std::vector<int>& active_mo_indices) const {
+    const std::vector<int>& active_mo_indices,
+    const std::vector<double>& active_eri) const {
 
     const int n = n_si_states();
     std::vector<double> H(n * n, 0.0);
@@ -1102,7 +1119,7 @@ REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
 
     // Off-diagonal: per-N,N data (epsilon couplings, delta integrals)
     fill_SI_hamiltonian(H, n, E_micro, F_alpha_MO, F_beta_MO,
-                        lagrangians, active_mo_indices);
+                        lagrangians, active_mo_indices, active_eri);
 
     return diagonalize_hamiltonian(std::move(H), n);
 }
