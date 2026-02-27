@@ -57,10 +57,10 @@ void REKS22_Spin0_2SA_3SI::compute_weights_DES1(std::vector<double>& C_L) const 
     const double n0_b = pairs_[0].fon_q;
     const double f_interp_ab = f_interp(n0_a * n0_b);
 
-    C_L[0] = n0_b / 2.0;
-    C_L[1] = n0_a / 2.0;
-    C_L[2] = f_interp_ab;
-    C_L[3] = -f_interp_ab;
+    C_L[0] = 0.50 * n0_b;
+    C_L[1] = 0.50 * n0_a;
+    C_L[2] = +1.00 * f_interp_ab;
+    C_L[3] = -1.00 * f_interp_ab;
 }
 
 // ============================================================================
@@ -78,18 +78,33 @@ void REKS22_Spin0_2SA_3SI::fill_SI_hamiltonian(
 
     // REKS(2,2) off-diagonal SI: pure epsilon couplings, no Delta integrals
     double W_ab = lagrangians[0];
+
+    // Get PPS FONs (pair-level: orbital determines source)
     double n0_a = pairs_[0].fon_p;
     double n0_b = pairs_[0].fon_q;
 
-    // Filatov 2015 eq (29), 2019 eq (6)
-    double H_12 = W_ab * (std::sqrt(n0_a) - std::sqrt(n0_b));
-    double H_23 = W_ab * (std::sqrt(n0_a) + std::sqrt(n0_b));
+    // ========================================================================
+    // H[0][1]: PPS1-OSS1 coupling
+    // ========================================================================
+    double H0_1 = std::sqrt(n0_a) * W_ab
+                   - std::sqrt(n0_b) * W_ab;
+    H[0 * n + 1] = H[1 * n + 0] = H0_1;
 
-    H[0 * n + 1] = H[1 * n + 0] = H_12;
-    H[1 * n + 2] = H[2 * n + 1] = H_23;
+    // H[0][2]: PPS1-DES1 = 0
+    H[0 * n + 2] = H[2 * n + 0] = 0.0;
+
+    // ========================================================================
+    // H[1][2]: OSS1-DES1 coupling
+    // ========================================================================
+    double H1_2 = std::sqrt(n0_a) * W_ab
+                   + std::sqrt(n0_b) * W_ab;
+    H[1 * n + 2] = H[2 * n + 1] = H1_2;
 }
 
-void REKS22_Spin0_2SA_3SI::print_si_results(const std::vector<double>& E_micro, const SIResult& si_result) const {
+void REKS22_Spin0_2SA_3SI::print_si_results(
+    const std::vector<double>& E_micro,
+    const SIResult& si_result) const {
+
     double W_ab = lagrangians_[0];
     const auto& si = si_result;
 
