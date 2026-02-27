@@ -634,6 +634,13 @@ public:
     /// Create REKS(4,4) active space (18 SI states, full SI space)
     static std::unique_ptr<REKSActiveSpace> create_4_4_18si(double w_pps = 1.0/3.0);
 
+    /// Create REKS(6,6) active space (27 SI states)
+    static std::unique_ptr<REKSActiveSpace> create_6_6(double w_pps = 1.0/4.0);
+
+    /// Create active space variant from specification [N, M, S, K, G].
+    /// Dispatches via internal registry. Throws on unsupported combination.
+    static std::unique_ptr<REKSActiveSpace> create(int N, int M, int S, int K, int G);
+
     // ========================================================================
     // FON Solver Public API (used by pipeline stages)
     // ========================================================================
@@ -997,6 +1004,153 @@ private:
     void compute_weight_derivs_OSS_DES3_oss_fon(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
     void compute_weight_derivs_OSS_DES4_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+};
+
+/**
+ * @class REKS66_Spin0_4SA_27SI
+ * @brief REKS(6,6) active space: 6 electrons in 6 orbitals, 27 SI states
+ *
+ * Three GVB pairs: (a, f), (b, e), (c, d)
+ * 27 configs: PPS1, OSS1-18, DES1-3, TOSS_SPS1_0-4
+ */
+class REKS66_Spin0_4SA_27SI final : public REKSGeneratedSpace {
+public:
+    explicit REKS66_Spin0_4SA_27SI(double w_pps = 1.0/4.0);
+
+    void compute_config_weights(int K, std::vector<double>& C_L) const override;
+    void compute_config_weight_derivs(int K, int pair_idx,
+        std::vector<double>& dC, std::vector<double>& d2C) const override;
+    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
+        std::vector<double>& d2C_mixed) const override;
+
+    bool compute_config_fon_derivs(int K, int j,
+        std::vector<double>& dC, std::vector<double>& d2C) const override;
+
+    void fill_SI_hamiltonian(
+        std::vector<double>& H, int n,
+        const std::vector<double>& E_micro,
+        const std::vector<SharedMatrix>& F_alpha_MO,
+        const std::vector<SharedMatrix>& F_beta_MO,
+        const std::vector<double>& lagrangians,
+        const std::vector<int>& active_mo_indices,
+        const std::vector<double>& active_eri) const override;
+
+    void print_si_results(
+        const std::vector<double>& E_micro,
+        const SIResult& si_result) const override;
+
+private:
+    void init_microstates();
+
+    void compute_weights_PPS1(std::vector<double>& C_L) const;
+    void compute_weights_OSS1(std::vector<double>& C_L) const;
+    void compute_weights_OSS2(std::vector<double>& C_L) const;
+    void compute_weights_OSS3(std::vector<double>& C_L) const;
+    void compute_weights_OSS4(std::vector<double>& C_L) const;
+    void compute_weights_OSS5(std::vector<double>& C_L) const;
+    void compute_weights_OSS6(std::vector<double>& C_L) const;
+    void compute_weights_OSS7(std::vector<double>& C_L) const;
+    void compute_weights_OSS8(std::vector<double>& C_L) const;
+    void compute_weights_OSS9(std::vector<double>& C_L) const;
+    void compute_weights_OSS10(std::vector<double>& C_L) const;
+    void compute_weights_OSS11(std::vector<double>& C_L) const;
+    void compute_weights_OSS12(std::vector<double>& C_L) const;
+    void compute_weights_OSS13(std::vector<double>& C_L) const;
+    void compute_weights_OSS14(std::vector<double>& C_L) const;
+    void compute_weights_OSS15(std::vector<double>& C_L) const;
+    void compute_weights_OSS16(std::vector<double>& C_L) const;
+    void compute_weights_OSS17(std::vector<double>& C_L) const;
+    void compute_weights_OSS18(std::vector<double>& C_L) const;
+    void compute_weights_DES1(std::vector<double>& C_L) const;
+    void compute_weights_DES2(std::vector<double>& C_L) const;
+    void compute_weights_DES3(std::vector<double>& C_L) const;
+    void compute_weights_TOSS_SPS1_0(std::vector<double>& C_L) const;
+    void compute_weights_TOSS_SPS1_1(std::vector<double>& C_L) const;
+    void compute_weights_TOSS_SPS1_2(std::vector<double>& C_L) const;
+    void compute_weights_TOSS_SPS1_3(std::vector<double>& C_L) const;
+    void compute_weights_TOSS_SPS1_4(std::vector<double>& C_L) const;
+
+    void compute_weight_derivs_PPS1(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+    void compute_weight_derivs_OSS1(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+    void compute_weight_derivs_OSS2(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+    void compute_weight_derivs_OSS3(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+
+    void compute_weight_derivs_OSS1_oss_fon_af(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS1_oss_fon_be(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS2_oss_fon_af(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS2_oss_fon_cd(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS3_oss_fon_be(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS3_oss_fon_cd(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS4_oss_fon_af(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS4_oss_fon_bd(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS5_oss_fon_af(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS5_oss_fon_ce(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS6_oss_fon_bd(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS6_oss_fon_ce(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS7_oss_fon_ae(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS7_oss_fon_bf(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS8_oss_fon_ae(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS8_oss_fon_cd(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS9_oss_fon_bf(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS9_oss_fon_cd(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS10_oss_fon_ae(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS10_oss_fon_bd(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS11_oss_fon_ae(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS11_oss_fon_cf(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS12_oss_fon_bd(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS12_oss_fon_cf(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS13_oss_fon_ad(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS13_oss_fon_bf(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS14_oss_fon_ad(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS14_oss_fon_ce(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS15_oss_fon_bf(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS15_oss_fon_ce(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS16_oss_fon_ad(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS16_oss_fon_be(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS17_oss_fon_ad(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS17_oss_fon_cf(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS18_oss_fon_be(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS18_oss_fon_cf(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
 };
 

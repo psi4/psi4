@@ -482,26 +482,29 @@ void REKS::reks_common_init() {
     reks_report_all_solutions_ = options_.get_bool("REKS_REPORT_ALL_SOLUTIONS");
     reks_enforce_symmetry_ = options_.get_bool("REKS_ENFORCE_SYMMETRY");
 
-    // Get REKS active space type from options (default: 2,2)
-    // REKS_PAIRS = 1 -> REKS(2,2), REKS_PAIRS = 2 -> REKS(4,4)
-    int n_pairs = options_.get_int("REKS_PAIRS");
-    if (n_pairs < 1) n_pairs = 1;  // Default to REKS(2,2)
+    // Parse REKS active space specification: [N, M, S, K, G]
+    if (!options_["REKS"].has_changed()) {
+        throw PSIEXCEPTION("REKS: must specify active space via 'set reks [N, M, S, K, G]'.\n"
+            "  N = active electrons, M = active orbitals, S = total spin,\n"
+            "  K = SI states, G = orbitals per GVB pair.\n"
+            "  Example: set reks [4, 4, 0, 9, 2]");
+    }
+    if (options_["REKS"].size() != 5) {
+        throw PSIEXCEPTION("REKS: array must have exactly 5 elements [N, M, S, K, G], got "
+            + std::to_string(options_["REKS"].size()));
+    }
+    int reks_N = (int)options_["REKS"][0].to_double();
+    int reks_M = (int)options_["REKS"][1].to_double();
+    int reks_S = (int)options_["REKS"][2].to_double();
+    int reks_K = (int)options_["REKS"][3].to_double();
+    int reks_G = (int)options_["REKS"][4].to_double();
 
     // Compute number of core (doubly occupied) orbitals
-    // For REKS(N,M): Ncore = nalpha - n_pairs
-    Ncore_ = nalpha_ - n_pairs;
+    Ncore_ = nalpha_ - reks_N / 2;
+    int n_pairs = reks_N / 2;
 
-    // Create active space based on number of pairs
-    if (n_pairs == 1) {
-        // REKS(2,2): 2 electrons in 2 orbitals, w_PPS = 1/2
-        active_space_ = reks::REKSActiveSpace::create_2_2();
-    } else if (n_pairs == 2) {
-        // REKS(4,4): 4 electrons in 4 orbitals, w_PPS = 1/3
-        active_space_ = reks::REKSActiveSpace::create_4_4();
-    } else {
-        throw PSIEXCEPTION("REKS: Unsupported REKS_PAIRS value: " + std::to_string(n_pairs)
-                          + ". Supported values: 1 (REKS(2,2)), 2 (REKS(4,4))");
-    }
+    // Create active space via registry dispatch
+    active_space_ = reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_K, reks_G);
 
     // Validate initial FON array size against active space
     if (!reks_initial_fons_.empty()) {
@@ -566,6 +569,8 @@ void REKS::reks_common_init() {
         outfile->Printf("                REKS(%d,%d) Initialization\n",
                         active_space_->n_electrons(), active_space_->n_orbitals());
         outfile->Printf("  ------------------------------------------------------------\n");
+        outfile->Printf("  Method:   REKS(%d,%d) Spin=%d, %d SI states, GVB(2,%d)\n",
+                        reks_N, reks_M, reks_S, reks_K, reks_G);
         outfile->Printf("  Active space: %d electrons in %d orbitals\n",
                         active_space_->n_electrons(), active_space_->n_orbitals());
         outfile->Printf("  Number of GVB pairs:   %d\n", active_space_->n_pairs());

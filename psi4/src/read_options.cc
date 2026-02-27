@@ -1660,8 +1660,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
 
         /*- SUBSECTION REKS (Restricted Ensemble Kohn-Sham) -*/
 
-        /*- Number of active electron pairs for REKS. 1 for REKS(2,2), 2 for REKS(4,4). -*/
-        options.add_int("REKS_PAIRS", 1);
+        /*- REKS active space: [N_electrons, M_orbitals, S_spin, K_si_states, G_gvb_size].
+            N = active electrons, M = active orbitals, S = total spin (0=singlet),
+            K = SI states, G = orbitals per GVB pair (2=standard, 3=extended).
+            Examples: [2,2,0,3,2] for REKS(2,2), [4,4,0,9,2] for REKS(4,4) compact,
+            [4,4,0,18,2] for REKS(4,4) full SI. -*/
+        options.add("REKS", new ArrayType());
         /*- Orbital localization method for REKS active orbitals. -*/
         options.add_str("REKS_LOCALIZATION", "NONE", "NONE BOYS");
         /*- Iteration number after which to freeze localization. -*/

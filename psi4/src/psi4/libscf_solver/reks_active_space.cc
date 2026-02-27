@@ -47,6 +47,8 @@
 #include <stdexcept>
 #include <cmath>
 #include <algorithm>
+#include <map>
+#include <tuple>
 
 namespace psi {
 namespace reks {
@@ -65,6 +67,40 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4(double w_pps) {
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_18si(double w_pps) {
     return std::make_unique<REKS44_Spin0_3SA_18SI>(w_pps);
+}
+
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_6_6(double w_pps) {
+    return std::make_unique<REKS66_Spin0_4SA_27SI>(w_pps);
+}
+
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, int K, int G) {
+    using Key = std::tuple<int,int,int,int,int>;
+    using FactoryFn = std::unique_ptr<REKSActiveSpace>(*)(double);
+
+    static const std::map<Key, FactoryFn> registry = {
+        {{2,2,0,3,2},   &REKSActiveSpace::create_2_2},
+        {{4,4,0,9,2},   &REKSActiveSpace::create_4_4},
+        {{4,4,0,18,2},  &REKSActiveSpace::create_4_4_18si},
+        {{6,6,0,27,2},  &REKSActiveSpace::create_6_6},
+    };
+
+    auto it = registry.find({N, M, S, K, G});
+    if (it == registry.end()) {
+        std::string msg = "REKS: unsupported [N,M,S,K,G] = ["
+            + std::to_string(N) + "," + std::to_string(M) + ","
+            + std::to_string(S) + "," + std::to_string(K) + ","
+            + std::to_string(G) + "]. Available:";
+        for (const auto& [key, fn] : registry) {
+            auto [n,m,s,k,g] = key;
+            msg += " [" + std::to_string(n) + "," + std::to_string(m) + ","
+                + std::to_string(s) + "," + std::to_string(k) + ","
+                + std::to_string(g) + "]";
+        }
+        throw PSIEXCEPTION(msg);
+    }
+
+    double w_pps = 1.0 / (N / 2 + 1);
+    return it->second(w_pps);
 }
 
 // ============================================================================
