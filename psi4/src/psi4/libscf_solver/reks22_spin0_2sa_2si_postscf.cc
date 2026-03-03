@@ -70,6 +70,26 @@ void REKS22_Spin0_2SA_2SI::fill_SI_hamiltonian(
     H[0 * n + 1] = H[1 * n + 0] = H0_1;
 }
 
+// ============================================================================
+// State Interaction Overlap Matrix
+// ============================================================================
+
+void REKS22_Spin0_2SA_2SI::fill_SI_overlap(
+    std::vector<double>& S, int n) const {
+
+    std::fill(S.begin(), S.end(), 0.0);
+
+    // PPS fractional occupation numbers
+    double n0_a = pairs_[0].fon_p;
+    double n0_b = pairs_[0].fon_q;
+    // S[0][0]: PPS1
+    double diag_0 = 0.5 * n0_a
+                    + 0.5 * n0_b;
+    S[0 * n + 0] = diag_0;
+    // S[1][1]: OSS1
+    S[1 * n + 1] = 1.0;
+}
+
 void REKS22_Spin0_2SA_2SI::print_si_results(
     const std::vector<double>& E_micro,
     const SIResult& si_result) const {

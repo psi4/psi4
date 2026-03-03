@@ -534,11 +534,12 @@ public:
         std::vector<double> energies;    ///< Eigenvalues (adiabatic state energies) [n_states]
         std::vector<double> coeffs;      ///< Eigenvectors, row-major [n_states * n_states]
         std::vector<double> hamiltonian; ///< H matrix, row-major [n_states * n_states]
+        std::vector<double> overlap;     ///< S matrix, row-major [n_states * n_states]
     };
 
-    /// Diagonalize n x n symmetric Hamiltonian, return sorted eigenvalues + eigenvectors.
-    /// H passed by value (destroyed by Jacobi). Row-major, n x n.
-    SIResult diagonalize_hamiltonian(std::vector<double> H, int n) const;
+    /// Diagonalize n x n SI eigenproblem H*c = E*S*c.
+    /// Uses Jacobi when S=I, DSYGV for generalized case. Both destroyed.
+    SIResult diagonalize_hamiltonian(std::vector<double> H, std::vector<double> S, int n) const;
 
     // ========================================================================
     // Configuration Energy by Index (replaces named compute_energy_CONFIG virtuals)
@@ -610,6 +611,14 @@ public:
         const std::vector<int>& active_mo_indices,
         const std::vector<double>& active_eri) const = 0;
 
+    /**
+     * @brief Fill SI overlap matrix (default: identity)
+     *
+     * Override in variants where SI configurations are non-orthogonal (S != I).
+     * Called by compute_SI_energies() before diagonalization.
+     */
+    virtual void fill_SI_overlap(std::vector<double>& S, int n) const;
+
     // ========================================================================
     // SI Results Printing
     // ========================================================================
@@ -630,6 +639,12 @@ public:
 
     /// Create REKS(2,2) active space (3 SI states)
     static std::unique_ptr<REKSActiveSpace> create_2_2_3si(double w_pps = 0.5);
+
+    /// Create REKS(4,4) active space (2 SI states, 1SA)
+    static std::unique_ptr<REKSActiveSpace> create_4_4_2si(double w_pps = 1.0);
+
+    /// Create REKS(4,4) active space (6 SI states)
+    static std::unique_ptr<REKSActiveSpace> create_4_4_6si(double w_pps = 1.0/3.0);
 
     /// Create REKS(4,4) active space (9 SI states)
     static std::unique_ptr<REKSActiveSpace> create_4_4_9si(double w_pps = 1.0/3.0);
@@ -839,6 +854,8 @@ public:
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
 
+    void fill_SI_overlap(std::vector<double>& S, int n) const override;
+
 private:
     void init_microstates();
 
@@ -891,6 +908,8 @@ public:
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
 
+    void fill_SI_overlap(std::vector<double>& S, int n) const override;
+
 private:
     void init_microstates();
 
@@ -912,6 +931,116 @@ private:
 // ============================================================================
 // REKS(4,4) Implementation — 2 SI states
 // ============================================================================
+
+/**
+ * @class REKS44_Spin0_1SA_2SI
+ * @brief REKS(4,4) active space: 4 electrons in 4 orbitals, 2 SI states
+ *
+ * 2 GVB pairs: (a,d), (b,c)
+ * 2 configs: PPS1, PPS2
+ */
+class REKS44_Spin0_1SA_2SI final : public REKSGeneratedSpace {
+public:
+    explicit REKS44_Spin0_1SA_2SI(double w_pps = 1.0/1.0);
+
+    void compute_config_weights(int K, std::vector<double>& C_L) const override;
+    void compute_config_weight_derivs(int K, int pair_idx,
+        std::vector<double>& dC, std::vector<double>& d2C) const override;
+    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
+        std::vector<double>& d2C_mixed) const override;
+
+    [[nodiscard]] double sa_config_weight(int /*K*/) const override { return 1.0; }
+
+    void fill_SI_hamiltonian(
+        std::vector<double>& H, int n,
+        const std::vector<double>& E_micro,
+        const std::vector<SharedMatrix>& F_alpha_MO,
+        const std::vector<SharedMatrix>& F_beta_MO,
+        const std::vector<double>& lagrangians,
+        const std::vector<int>& active_mo_indices,
+        const std::vector<double>& active_eri) const override;
+
+    void print_si_results(
+        const std::vector<double>& E_micro,
+        const SIResult& si_result) const override;
+
+    void fill_SI_overlap(std::vector<double>& S, int n) const override;
+
+private:
+    void init_microstates();
+
+    void compute_weights_PPS1(std::vector<double>& C_L) const;
+    void compute_weights_PPS2(std::vector<double>& C_L) const;
+
+    void compute_weight_derivs_PPS1(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+};
+
+// ============================================================================
+// REKS(4,4) Implementation — 6 SI states
+// ============================================================================
+
+/**
+ * @class REKS44_Spin0_3SA_6SI
+ * @brief REKS(4,4) active space: 4 electrons in 4 orbitals, 6 SI states
+ *
+ * 2 GVB pairs: (a,d), (b,c)
+ * 6 configs: PPS1, OSS1, OSS2, PPS2, OSS3, OSS4
+ */
+class REKS44_Spin0_3SA_6SI final : public REKSGeneratedSpace {
+public:
+    explicit REKS44_Spin0_3SA_6SI(double w_pps = 1.0/3.0);
+
+    void compute_config_weights(int K, std::vector<double>& C_L) const override;
+    void compute_config_weight_derivs(int K, int pair_idx,
+        std::vector<double>& dC, std::vector<double>& d2C) const override;
+    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
+        std::vector<double>& d2C_mixed) const override;
+
+    bool compute_config_fon_derivs(int K, int j,
+        std::vector<double>& dC, std::vector<double>& d2C) const override;
+
+    void fill_SI_hamiltonian(
+        std::vector<double>& H, int n,
+        const std::vector<double>& E_micro,
+        const std::vector<SharedMatrix>& F_alpha_MO,
+        const std::vector<SharedMatrix>& F_beta_MO,
+        const std::vector<double>& lagrangians,
+        const std::vector<int>& active_mo_indices,
+        const std::vector<double>& active_eri) const override;
+
+    void print_si_results(
+        const std::vector<double>& E_micro,
+        const SIResult& si_result) const override;
+
+    void fill_SI_overlap(std::vector<double>& S, int n) const override;
+
+private:
+    void init_microstates();
+
+    void compute_weights_PPS1(std::vector<double>& C_L) const;
+    void compute_weights_OSS1(std::vector<double>& C_L) const;
+    void compute_weights_OSS2(std::vector<double>& C_L) const;
+    void compute_weights_PPS2(std::vector<double>& C_L) const;
+    void compute_weights_OSS3(std::vector<double>& C_L) const;
+    void compute_weights_OSS4(std::vector<double>& C_L) const;
+
+    void compute_weight_derivs_PPS1(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+    void compute_weight_derivs_OSS1(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+    void compute_weight_derivs_OSS2(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+
+    void compute_weight_derivs_OSS1_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS2_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS3_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_OSS4_oss_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+};
 
 // ============================================================================
 // REKS(4,4) Implementation — 9 SI states
@@ -949,6 +1078,8 @@ public:
     void print_si_results(
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
+
+    void fill_SI_overlap(std::vector<double>& S, int n) const override;
 
 private:
     void init_microstates();
@@ -1012,6 +1143,8 @@ public:
     void print_si_results(
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
+
+    void fill_SI_overlap(std::vector<double>& S, int n) const override;
 
 private:
     void init_microstates();
@@ -1092,6 +1225,8 @@ public:
     void print_si_results(
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
+
+    void fill_SI_overlap(std::vector<double>& S, int n) const override;
 
 private:
     void init_microstates();

@@ -453,6 +453,8 @@ class REKS : public RHF {
     [[nodiscard]] SharedVector SI_energies() const;
     /// Get SI eigenvectors (rows = states)
     [[nodiscard]] SharedMatrix SI_coefficients() const;
+    /// Get SI overlap matrix
+    [[nodiscard]] SharedMatrix SI_overlap() const;
 
     // ========================================================================
     // Generic Indexed Accessors (for any REKS(N,N))

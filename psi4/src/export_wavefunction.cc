@@ -469,6 +469,7 @@ void export_wavefunction(py::module& m) {
         .def("SI_hamiltonian", &scf::REKS::SI_hamiltonian, "Returns SI Hamiltonian as Matrix (n x n)")
         .def("SI_energies", &scf::REKS::SI_energies, "Returns SI eigenvalues as Vector (n)")
         .def("SI_coefficients", &scf::REKS::SI_coefficients, "Returns SI eigenvectors as Matrix (n x n)")
+        .def("SI_overlap", &scf::REKS::SI_overlap, "Returns SI overlap matrix as Matrix (n x n)")
         .def("mintshelper", &Wavefunction::mintshelper, "The MintsHelper object");
 
     /// EP2 functions

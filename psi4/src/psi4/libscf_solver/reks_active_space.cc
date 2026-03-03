@@ -65,6 +65,14 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2_3si(double w_pps) {
     return std::make_unique<REKS22_Spin0_2SA_3SI>(w_pps);
 }
 
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_2si(double w_pps) {
+    return std::make_unique<REKS44_Spin0_1SA_2SI>(w_pps);
+}
+
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_6si(double w_pps) {
+    return std::make_unique<REKS44_Spin0_3SA_6SI>(w_pps);
+}
+
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_9si(double w_pps) {
     return std::make_unique<REKS44_Spin0_3SA_9SI>(w_pps);
 }
@@ -80,13 +88,16 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_6_6_27si(double w_pps) 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, int K, int G) {
     using Key = std::tuple<int,int,int,int,int>;
     using FactoryFn = std::unique_ptr<REKSActiveSpace>(*)(double);
+    struct RegistryEntry { FactoryFn factory; double w_pps; };
 
-    static const std::map<Key, FactoryFn> registry = {
-        {{2,2,0,2,2},   &REKSActiveSpace::create_2_2_2si},
-        {{2,2,0,3,2},   &REKSActiveSpace::create_2_2_3si},
-        {{4,4,0,9,2},   &REKSActiveSpace::create_4_4_9si},
-        {{4,4,0,18,2},  &REKSActiveSpace::create_4_4_18si},
-        {{6,6,0,27,2},  &REKSActiveSpace::create_6_6_27si},
+    static const std::map<Key, RegistryEntry> registry = {
+        {{2,2,0,2,2},   {&REKSActiveSpace::create_2_2_2si,   0.5}},
+        {{2,2,0,3,2},   {&REKSActiveSpace::create_2_2_3si,   0.5}},
+        {{4,4,0,2,2},   {&REKSActiveSpace::create_4_4_2si,   1.0}},
+        {{4,4,0,6,2},   {&REKSActiveSpace::create_4_4_6si,   1.0/3.0}},
+        {{4,4,0,9,2},   {&REKSActiveSpace::create_4_4_9si,   1.0/3.0}},
+        {{4,4,0,18,2},  {&REKSActiveSpace::create_4_4_18si,  1.0/3.0}},
+        {{6,6,0,27,2},  {&REKSActiveSpace::create_6_6_27si,  1.0/4.0}},
     };
 
     auto it = registry.find({N, M, S, K, G});
@@ -95,7 +106,7 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
             + std::to_string(N) + "," + std::to_string(M) + ","
             + std::to_string(S) + "," + std::to_string(K) + ","
             + std::to_string(G) + "]. Available:";
-        for (const auto& [key, fn] : registry) {
+        for (const auto& [key, entry] : registry) {
             auto [n,m,s,k,g] = key;
             msg += " [" + std::to_string(n) + "," + std::to_string(m) + ","
                 + std::to_string(s) + "," + std::to_string(k) + ","
@@ -104,8 +115,7 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
         throw PSIEXCEPTION(msg);
     }
 
-    double w_pps = 1.0 / (N / 2 + 1);
-    return it->second(w_pps);
+    return it->second.factory(it->second.w_pps);
 }
 
 // ============================================================================
@@ -1216,7 +1226,11 @@ REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
     fill_SI_hamiltonian(H, n, E_micro, F_alpha_MO, F_beta_MO,
                         lagrangians, active_mo_indices, active_eri);
 
-    return diagonalize_hamiltonian(std::move(H), n);
+    // Overlap matrix (identity for orthogonal SI, non-trivial for S != I)
+    std::vector<double> S(n * n, 0.0);
+    fill_SI_overlap(S, n);
+
+    return diagonalize_hamiltonian(std::move(H), std::move(S), n);
 }
 
 // ============================================================================
@@ -1224,21 +1238,44 @@ REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
 // ============================================================================
 
 REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
-    std::vector<double> H, int n) const {
+    std::vector<double> H, std::vector<double> S, int n) const {
     SIResult result;
     result.n_states = n;
-    result.hamiltonian = H;  // save before jacobi destroys it
+    result.hamiltonian = H;  // save before solver destroys it
+    result.overlap = S;      // save before solver destroys it
+
+    // Detect S = I: check max off-diagonal element
+    double max_offdiag = 0.0;
+    for (int i = 0; i < n; ++i)
+        for (int j = i + 1; j < n; ++j)
+            max_offdiag = std::max(max_offdiag, std::abs(S[i * n + j]));
 
     std::vector<double> evals, evecs;
-    jacobi_diagonalize(H.data(), n, evals, evecs);
+    if (max_offdiag < 1e-12) {
+        // Standard eigenproblem: S = I, use Jacobi
+        jacobi_diagonalize(H.data(), n, evals, evecs);
+    } else {
+        // Generalized eigenproblem: H*c = E*S*c, use DSYGV
+        generalized_diagonalize(H.data(), S.data(), n, evals, evecs);
+    }
 
     result.energies = std::move(evals);
+    // Transpose: evecs has columns = eigenvectors (both solvers), convert to rows
     result.coeffs.resize(n * n);
     for (int i = 0; i < n; ++i)
         for (int j = 0; j < n; ++j)
             result.coeffs[i * n + j] = evecs[j * n + i];
 
     return result;
+}
+
+// ============================================================================
+// REKSActiveSpace: fill_SI_overlap (default: identity)
+// ============================================================================
+
+void REKSActiveSpace::fill_SI_overlap(std::vector<double>& S, int n) const {
+    std::fill(S.begin(), S.end(), 0.0);
+    for (int i = 0; i < n; ++i) S[i * n + i] = 1.0;
 }
 
 }  // namespace reks

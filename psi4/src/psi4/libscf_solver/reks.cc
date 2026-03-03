@@ -2597,6 +2597,15 @@ SharedMatrix REKS::SI_coefficients() const {
     return C;
 }
 
+SharedMatrix REKS::SI_overlap() const {
+    int n = si_result_.n_states;
+    auto S = std::make_shared<Matrix>("SI Overlap", n, n);
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
+            S->set(0, i, j, si_result_.overlap[i * n + j]);
+    return S;
+}
+
 void REKS::print_fon_info() const {
     outfile->Printf("\n  === FON Analysis ===\n");
     for (int p = 0; p < active_space_->n_pairs(); ++p) {

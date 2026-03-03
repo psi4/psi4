@@ -823,6 +823,70 @@ void REKS44_Spin0_3SA_9SI::fill_SI_hamiltonian(
     H[7 * n + 8] = H[8 * n + 7] = H7_8;
 }
 
+// ============================================================================
+// State Interaction Overlap Matrix
+// ============================================================================
+
+void REKS44_Spin0_3SA_9SI::fill_SI_overlap(
+    std::vector<double>& S, int n) const {
+
+    std::fill(S.begin(), S.end(), 0.0);
+
+    // PPS fractional occupation numbers
+    double n0_a = pairs_[0].fon_p;
+    double n0_b = pairs_[1].fon_p;
+    double n0_c = pairs_[1].fon_q;
+    double n0_d = pairs_[0].fon_q;
+
+    // OSS fractional occupation numbers
+    double m0_a = config_fon_p_[1][0];
+    double m0_b = config_fon_p_[2][0];
+    double m0_c = config_fon_q_[2][0];
+    double m0_d = config_fon_q_[1][0];
+    double m1_a = config_fon_p_[3][0];
+    double m1_b = config_fon_p_[4][0];
+    double m1_c = config_fon_q_[3][0];
+    double m1_d = config_fon_q_[4][0];
+    // S[0][0]: PPS1
+    double diag_0 = 0.25 * n0_a * n0_b
+                    + 0.25 * n0_a * n0_c
+                    + 0.25 * n0_b * n0_d
+                    + 0.25 * n0_c * n0_d;
+    S[0 * n + 0] = diag_0;
+    // S[1][1]: OSS1
+    double diag_1 = 0.5 * m0_a
+                    + 0.5 * m0_d;
+    S[1 * n + 1] = diag_1;
+    // S[2][2]: OSS2
+    double diag_2 = 0.5 * m0_b
+                    + 0.5 * m0_c;
+    S[2 * n + 2] = diag_2;
+    // S[3][3]: OSS3
+    double diag_3 = 0.5 * m1_a
+                    + 0.5 * m1_c;
+    S[3 * n + 3] = diag_3;
+    // S[4][4]: OSS4
+    double diag_4 = 0.5 * m1_b
+                    + 0.5 * m1_d;
+    S[4 * n + 4] = diag_4;
+    // S[5][5]: DES1
+    double diag_5 = 0.25 * n0_a * n0_b
+                    + 0.25 * n0_a * n0_c
+                    + 0.25 * n0_b * n0_d
+                    + 0.25 * n0_c * n0_d;
+    S[5 * n + 5] = diag_5;
+    // S[6][6]: DES2
+    double diag_6 = 0.25 * n0_a * n0_b
+                    + 0.25 * n0_a * n0_c
+                    + 0.25 * n0_b * n0_d
+                    + 0.25 * n0_c * n0_d;
+    S[6 * n + 6] = diag_6;
+    // S[7][7]: DOSS_SPS1_0
+    S[7 * n + 7] = 1.0;
+    // S[8][8]: DOSS_SPS1_1
+    S[8 * n + 8] = 1.0;
+}
+
 void REKS44_Spin0_3SA_9SI::print_si_results(
     const std::vector<double>& E_micro,
     const SIResult& si_result) const {
@@ -853,7 +917,7 @@ void REKS44_Spin0_3SA_9SI::print_si_results(
     }
 
     // Excitation energies
-    if (si_result.energies.size() >= 3) {
+    if (si_result.energies.size() >= 2) {
         outfile->Printf("\n  Excitation Energies:\n");
         for (int i = 1; i < n_print && i < 4; ++i) {
             double exc_eV = (si_result.energies[i] - si_result.energies[0]) * 27.211386;

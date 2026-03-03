@@ -51,11 +51,10 @@ REKS44_Spin0_3SA_9SI::REKS44_Spin0_3SA_9SI(double w_pps)
                          /*n_sa_cfg=*/3, /*n_cfg=*/9, w_pps) {
     pairs_ = {GVBPair(0, 3, 1.0), GVBPair(1, 2, 1.0)};
     lagrangian_pairs_ = {{0, 3}, {1, 2}, {0, 2}, {1, 3}, {0, 1}, {2, 3}};
-    // Per-config FON: configs 1-4 (OSS1-4) have one variable each
-    config_fon_p_.resize(9);  // each is empty vector = inactive
+    config_fon_p_.resize(9);
     config_fon_q_.resize(9);
     for (int K = 1; K <= 4; ++K) {
-        config_fon_p_[K] = {2.0};   // vector of 1 element
+        config_fon_p_[K] = {2.0};
         config_fon_q_[K] = {0.0};
     }
     init_microstates();

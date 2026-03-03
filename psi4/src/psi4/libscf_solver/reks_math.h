@@ -48,6 +48,8 @@
 #include <vector>
 #include <cmath>
 #include <string>
+#include <stdexcept>
+#include "psi4/libqt/qt.h"
 #include <sstream>
 #include <algorithm>
 #include <utility>
@@ -373,8 +375,8 @@ inline double compute_config_energy(const std::vector<double>& weights, const st
  * @param[in,out] H Row-major NxN symmetric matrix. Destroyed during computation.
  * @param[in]     n Matrix dimension
  * @param[out]    eigenvalues  Sorted eigenvalues (ascending), resized to n
- * @param[out]    eigenvectors Row-major eigenvector matrix (eigenvectors[i*n+j] =
- *                             j-th component of i-th eigenvector), resized to n*n
+ * @param[out]    eigenvectors Row-major matrix with columns = eigenvectors
+ *                             (eigenvectors[i*n+j] = i-th component of j-th eigenvector), resized to n*n
  * @param[in]     tol Convergence threshold for off-diagonal elements (default 1e-14)
  * @param[in]     max_iter Maximum Jacobi sweeps (default 100)
  */
@@ -456,6 +458,109 @@ inline void jacobi_diagonalize(double* H, int n, std::vector<double>& eigenvalue
                 }
             }
         }
+    }
+}
+
+/**
+ * Solve generalized symmetric eigenproblem H*c = E*S*c via Lowdin
+ * canonical orthogonalization. Handles singular/near-singular S by
+ * discarding the null space of S (eigenvalues < tol_s).
+ *
+ * Algorithm:
+ *   1. Diagonalize S = U * diag(s) * U^T
+ *   2. Keep m components with s_i >= tol_s
+ *   3. Form X = U_m * diag(1/sqrt(s_m))  (n x m)
+ *   4. Transform: H' = X^T * H * X       (m x m)
+ *   5. Diagonalize H' with Jacobi         (m eigenvalues)
+ *   6. Back-transform: c = X * c'         (n x m)
+ *   7. Pad to n eigenvalues (discarded = large positive)
+ *
+ * Output convention: columns = eigenvectors (same as Jacobi).
+ * eigenvalues[i] sorted ascending; discarded states get +1e30.
+ *
+ * @param[in] H_in  Row-major NxN symmetric Hamiltonian. Not destroyed.
+ * @param[in] S_in  Row-major NxN symmetric overlap. Not destroyed.
+ * @param[in] n     Matrix dimension
+ * @param[out] eigenvalues  All n eigenvalues (ascending), resized to n
+ * @param[out] eigenvectors Row-major n*n, columns = eigenvectors, resized to n*n
+ * @param[in] tol_s Threshold for S eigenvalue inclusion (default 1e-10)
+ */
+inline void generalized_diagonalize(double* H_in, double* S_in, int n,
+                                     std::vector<double>& eigenvalues,
+                                     std::vector<double>& eigenvectors,
+                                     double tol_s = 1e-10) {
+    // Step 1: Diagonalize S with Jacobi
+    std::vector<double> S_copy(S_in, S_in + n * n);
+    std::vector<double> s_evals, s_evecs;
+    jacobi_diagonalize(S_copy.data(), n, s_evals, s_evecs);
+    // s_evecs: columns = eigenvectors of S
+
+    // Step 2: Count non-null components
+    int m = 0;
+    for (int i = 0; i < n; ++i) {
+        if (s_evals[i] >= tol_s) ++m;
+    }
+
+    if (m == 0) {
+        throw std::runtime_error("generalized_diagonalize: overlap matrix S is zero");
+    }
+
+    // Step 3: Form X = U_m * diag(1/sqrt(s_m))  [n x m, row-major]
+    // X[i*m + j] = s_evecs[i*n + col_j] / sqrt(s_evals[col_j])
+    // where col_j is the j-th non-null column
+    std::vector<double> X(n * m);
+    int j_kept = 0;
+    for (int col = 0; col < n; ++col) {
+        if (s_evals[col] < tol_s) continue;
+        double inv_sqrt_s = 1.0 / std::sqrt(s_evals[col]);
+        for (int i = 0; i < n; ++i) {
+            X[i * m + j_kept] = s_evecs[i * n + col] * inv_sqrt_s;
+        }
+        ++j_kept;
+    }
+
+    // Step 4: H' = X^T * H * X  [m x m]
+    // First compute tmp = H * X  [n x m]
+    std::vector<double> tmp(n * m, 0.0);
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < m; ++j)
+            for (int k = 0; k < n; ++k)
+                tmp[i * m + j] += H_in[i * n + k] * X[k * m + j];
+
+    // H' = X^T * tmp  [m x m]
+    std::vector<double> Hp(m * m, 0.0);
+    for (int i = 0; i < m; ++i)
+        for (int j = 0; j < m; ++j)
+            for (int k = 0; k < n; ++k)
+                Hp[i * m + j] += X[k * m + i] * tmp[k * m + j];
+
+    // Step 5: Diagonalize H' with Jacobi
+    std::vector<double> hp_evals, hp_evecs;
+    jacobi_diagonalize(Hp.data(), m, hp_evals, hp_evecs);
+    // hp_evecs: columns = eigenvectors in orthogonalized basis
+
+    // Step 6: Back-transform c = X * c'  [n x m, columns = eigenvectors]
+    // result[i*m + j] = sum_k X[i*m + k] * hp_evecs[k*m + j]
+    std::vector<double> c_full(n * m, 0.0);
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < m; ++j)
+            for (int k = 0; k < m; ++k)
+                c_full[i * m + j] += X[i * m + k] * hp_evecs[k * m + j];
+
+    // Step 7: Assemble output (n eigenvalues, n*n eigenvectors)
+    eigenvalues.resize(n);
+    eigenvectors.assign(n * n, 0.0);
+
+    // First m columns: real eigenstates
+    for (int j = 0; j < m; ++j) {
+        eigenvalues[j] = hp_evals[j];
+        for (int i = 0; i < n; ++i) {
+            eigenvectors[i * n + j] = c_full[i * m + j];
+        }
+    }
+    // Remaining n-m columns: null-space states with large energy
+    for (int j = m; j < n; ++j) {
+        eigenvalues[j] = 1.0e30;
     }
 }
 
