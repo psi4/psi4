@@ -1747,10 +1747,12 @@ void REKS::form_D() {
     // 2. Build REKS-specific base densities from current Ca_
     build_base_densities();
 
-    // 3. Compute weighting factors (depend on current FON)
-    compute_weighting_factors();
+    // Note: compute_weighting_factors() is NOT called here.
+    // C_micro_ is set by form_G() (via rex_solver or TRAH path) before
+    // form_F() needs it. Calling it here would be wasted computation
+    // since form_G() overwrites C_micro_ before anything reads it.
 
-    // 5. Monitor active orbitals
+    // 3. Monitor active orbitals
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === Active Orbitals (after form_D) ===\n");
 
