@@ -2066,30 +2066,24 @@ void REKS::form_C(double shift) {
     // Convert Fa_ (possibly DIIS-extrapolated) back to MO basis: F_MO = C^T * Fa_ * C
     auto F_MO_diis = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
 
-    // Apply level shift in MO basis: push core down, virtual up
-    if (shift > 0.0) {
-        double** Fmo = F_MO_diis->pointer(0);
-        for (int c = 0; c < Ncore_; ++c)
-            Fmo[c][c] -= shift;
-        int first_virt = active_mo_indices_.back() + 1;
-        for (int v = first_virt; v < N; ++v)
-            Fmo[v][v] += shift;
-        if (reks_debug_ >= 1)
-            outfile->Printf("  form_C: level shift = %.3f Eh\n", shift);
-    }
-
     // Note: no active-active block freeze for TRAH. The Fock diag handles
     // orbital optimization via DIIS as in the legacy code. TRAH only adjusts FON.
     // Freezing the active block was found to prevent DIIS convergence
     // (persistent Dnorm ~ 3.5e-4 leading to exponential instability).
 
-    // OrbitalGuard: auto level shift before diag (0.0 until Phase 4)
+    // OrbitalGuard: staircase level shift before diag
     auto U = std::make_shared<Matrix>("Eigenvectors", N, N);
     auto eps = std::make_shared<Vector>("Eigenvalues", N);
 
     double** Fmo_guard = F_MO_diis->pointer(0);
-    orbital_guard_.pre_diag(Fmo_guard, N, Ncore_, active_mo_indices_,
-                            convergence_state_, reks_debug_);
+    double applied_shift = orbital_guard_.pre_diag(Fmo_guard, N, Ncore_, active_mo_indices_,
+                                                   convergence_state_, reks_debug_, shift);
+
+    if (reks_debug_ >= 1 && applied_shift > 0.0) {
+        int n_active = static_cast<int>(active_mo_indices_.size());
+        outfile->Printf("  [LEVEL-SHIFT] staircase S=%.3f, n_active=%d, virtual_shift=%.1f\n",
+                        applied_shift, n_active, (n_active + 1) * applied_shift);
+    }
 
     F_MO_diis->diagonalize(U, eps);
 
@@ -2133,16 +2127,8 @@ void REKS::form_C(double shift) {
     Ca_->copy(C_new);
     Cb_->copy(Ca_);  // RHF: Cb = Ca
 
-    // Restore unshifted eigenvalues before storing
+    // Eigenvalues already restored by OrbitalGuard::post_diag (staircase undo)
     double* eps_p = eps->pointer();
-    if (shift > 0.0) {
-        for (int c = 0; c < Ncore_; ++c)
-            eps_p[c] += shift;
-        int first_virt = active_mo_indices_.back() + 1;
-        for (int v = first_virt; v < N; ++v)
-            eps_p[v] -= shift;
-    }
-
     double* eps_a = epsilon_a_->pointer(0);
     for (int i = 0; i < N; ++i) {
         eps_a[i] = eps_p[i];

@@ -333,37 +333,42 @@ public:
     };
 
     /**
-     * @brief Apply auto level shift before diagonalization.
+     * @brief Apply staircase level shift before diagonalization.
      *
-     * Modifies F_MO diagonal: core down by shift, virtual up by shift.
-     * Active orbitals are not shifted.
+     * Creates equal gap S between all adjacent orbital subspaces:
+     *   Core: level 0 (no shift)
+     *   Active_k: level (k+1)*S
+     *   Virtual: level (n_active+1)*S
+     *
+     * Shift S = max(user_shift, adaptive suggestion from convergence state).
      *
      * @param F_MO    Fock matrix pointer (modified in place)
      * @param N       Matrix dimension
      * @param Ncore   Number of core orbitals
-     * @param active_indices  Active MO indices
+     * @param active_indices  Active MO indices (sorted ascending)
      * @param state   Convergence state snapshot
      * @param debug   Debug level
+     * @param user_shift  User-specified shift floor (from LEVEL_SHIFT option)
      * @return Shift applied (0.0 if no shift needed)
      */
     inline double pre_diag(double** F_MO, int N, int Ncore,
                            const std::vector<int>& active_indices,
-                           const ConvergenceState& state, int debug) {
-        double shift = state.suggested_level_shift();
+                           const ConvergenceState& state, int debug,
+                           double user_shift = 0.0) {
+        double shift = std::max(user_shift, state.suggested_level_shift());
         last_shift_ = shift;
         if (shift <= 0.0) return 0.0;
 
+        int n_active = static_cast<int>(active_indices.size());
         int first_virt = active_indices.back() + 1;
 
-        // Shift core down, virtual up (active unchanged)
-        for (int c = 0; c < Ncore; ++c)
-            F_MO[c][c] -= shift;
+        // Staircase: core=0, active_k=+(k+1)*S, virtual=+(n_active+1)*S
+        for (int k = 0; k < n_active; ++k)
+            F_MO[active_indices[k]][active_indices[k]] += (k + 1) * shift;
         for (int v = first_virt; v < N; ++v)
-            F_MO[v][v] += shift;
+            F_MO[v][v] += (n_active + 1) * shift;
 
-        if (debug >= 1) {
-            // Use printf-style for Psi4 compatibility
-        }
+        // Debug logging done by caller (form_C) using returned shift value
         return shift;
     }
 
@@ -407,12 +412,16 @@ public:
             }
         }
 
-        // Restore eigenvalues by undoing pre_diag shift
+        // Restore eigenvalues by undoing staircase shift from pre_diag
         if (last_shift_ > 0.0) {
-            for (int c = 0; c < Ncore; ++c)
-                eps[c] += last_shift_;
+            // Core was at level 0: no restore needed
+            // Active_k was at level (k+1)*S: subtract back
+            int n_active = static_cast<int>(active_indices.size());
+            for (int k = 0; k < n_active; ++k)
+                eps[active_indices[k]] -= (k + 1) * last_shift_;
+            // Virtual was at level (n_active+1)*S: subtract back
             for (int v = first_virt; v < N; ++v)
-                eps[v] -= last_shift_;
+                eps[v] -= (n_active + 1) * last_shift_;
             last_shift_ = 0.0;
         }
 
