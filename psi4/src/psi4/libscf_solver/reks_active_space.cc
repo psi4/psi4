@@ -65,14 +65,6 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2_3si(double w_pps) {
     return std::make_unique<REKS22_Spin0_2SA_3SI>(w_pps);
 }
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_2si(double w_pps) {
-    return std::make_unique<REKS44_Spin0_1SA_2SI>(w_pps);
-}
-
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_6si(double w_pps) {
-    return std::make_unique<REKS44_Spin0_3SA_6SI>(w_pps);
-}
-
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_9si(double w_pps) {
     return std::make_unique<REKS44_Spin0_3SA_9SI>(w_pps);
 }
@@ -92,8 +84,6 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
     static const std::map<Key, FactoryFn> registry = {
         {{2,2,0,2,2},   &REKSActiveSpace::create_2_2_2si},
         {{2,2,0,3,2},   &REKSActiveSpace::create_2_2_3si},
-        {{4,4,0,2,2},   &REKSActiveSpace::create_4_4_2si},
-        {{4,4,0,6,2},   &REKSActiveSpace::create_4_4_6si},
         {{4,4,0,9,2},   &REKSActiveSpace::create_4_4_9si},
         {{4,4,0,18,2},  &REKSActiveSpace::create_4_4_18si},
         {{6,6,0,27,2},  &REKSActiveSpace::create_6_6_27si},
