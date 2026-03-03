@@ -381,6 +381,63 @@ FONObjective REKSActiveSpace::build_fon_objective(const std::vector<double>& E_m
 }
 
 // ============================================================================
+// REKSActiveSpace: build_pps_objective (PPS config-specific FON objective)
+// ============================================================================
+
+FONObjective REKSActiveSpace::build_pps_objective(const std::vector<double>& E_micro) {
+    FONObjective obj;
+    obj.ndim = n_pairs();
+    obj.energy = [this, &E_micro](const std::vector<double>& x) {
+        set_fon_vector(x);
+        return compute_energy_for_config(0, E_micro);
+    };
+    obj.gradient = [this, &E_micro](const std::vector<double>& x) {
+        set_fon_vector(x);
+        int np = n_pairs();
+        std::vector<double> grad(np);
+        for (int p = 0; p < np; ++p) {
+            std::vector<double> dC(n_microstates()), d2C(n_microstates());
+            compute_config_weight_derivs(0, p, dC, d2C);
+            grad[p] = compute_config_energy(dC, E_micro);
+        }
+        return grad;
+    };
+    obj.hessian = [this, &E_micro](const std::vector<double>& x) {
+        set_fon_vector(x);
+        int np = n_pairs();
+        std::vector<double> H(np * np, 0.0);
+        for (int p = 0; p < np; ++p) {
+            std::vector<double> dC(n_microstates()), d2C(n_microstates());
+            compute_config_weight_derivs(0, p, dC, d2C);
+            H[p * np + p] = compute_config_energy(d2C, E_micro);
+            for (int q = p + 1; q < np; ++q) {
+                std::vector<double> d2C_mixed(n_microstates());
+                compute_config_weight_mixed_derivs(0, p, q, d2C_mixed);
+                double h_pq = compute_config_energy(d2C_mixed, E_micro);
+                H[p * np + q] = h_pq;
+                H[q * np + p] = h_pq;
+            }
+        }
+        return H;
+    };
+    return obj;
+}
+
+// ============================================================================
+// REKSActiveSpace: assemble_sa_fon (weighted average of config-specific FONs)
+// ============================================================================
+
+std::vector<double> REKSActiveSpace::assemble_sa_fon(const std::vector<double>& pps_fon) {
+    set_fon_vector(pps_fon);
+    int np = n_pairs();
+    std::vector<double> sa_fon(np);
+    for (int p = 0; p < np; ++p) {
+        sa_fon[p] = 2.0 * get_effective_fon(pairs_[p].p);
+    }
+    return sa_fon;
+}
+
+// ============================================================================
 // REKSActiveSpace: apply_fon_limiting
 // ============================================================================
 
@@ -510,6 +567,8 @@ void REKSActiveSpace::init_fon_solver_state() {
     fon_ctx_.fon_oscillation_count = 0;
     fon_ctx_.fon_oscillation_frozen = false;
     fon_ctx_.trust_radius = constants::TR_DELTA_INIT;
+    fon_ctx_.pps_fon.clear();
+    fon_ctx_.pps_fon_initialized = false;
 }
 
 // ============================================================================
@@ -970,6 +1029,79 @@ public:
 };
 
 // ---------------------------------------------------------------------------
+// Stage 5b: CONFIG_DECOMP -- config-specific FON decomposition
+// Replaces TR_OPTIMIZE + CONFIG_FON for REKS(4,4) with 3+ SA configs.
+// PPS: 2D NR via build_pps_objective + TrustRegionFONSolver
+// OSS: 1D NR via optimize_config_fons (existing)
+// Assembly: SA FON = weighted average via get_effective_fon
+// ---------------------------------------------------------------------------
+class ConfigDecompStage final : public FONStage {
+public:
+    const char* name() const override { return "CONFIG_DECOMP"; }
+    FONAction run(std::vector<double>& fon, const std::vector<double>& E_micro,
+                  REKSActiveSpace& space, FONPipelineContext& ctx) override {
+        int np = space.n_pairs();
+
+        // --- PPS trajectory initialization (first call only) ---
+        if (!ctx.pps_fon_initialized) {
+            ctx.pps_fon = space.initialize_fon_from_ci(E_micro, 0);
+            ctx.pps_fon_initialized = true;
+            if (ctx.debug_level >= 1) {
+                outfile->Printf("  [decomp] PPS init from CI: (");
+                for (int p = 0; p < np; ++p)
+                    outfile->Printf("%.6f%s", ctx.pps_fon[p], p + 1 < np ? ", " : "");
+                outfile->Printf(")\n");
+            }
+        }
+
+        // --- Sync PPS trajectory with orbital swaps from previous iteration ---
+        for (int p = 0; p < np; ++p) {
+            if ((fon[p] > 1.0) != (ctx.pps_fon[p] > 1.0)) {
+                ctx.pps_fon[p] = 2.0 - ctx.pps_fon[p];
+            }
+        }
+
+        // --- Step A: Pair FON optimization ---
+        // Use SA objective (not PPS-only): mathematically equivalent since
+        // dE_SA/d(pair_fon) = w_0 * dE_PPS/d(pair_fon) (OSS weights don't depend
+        // on pair FON), but produces identical trust region behavior to TROptStage.
+        auto obj = space.build_fon_objective(E_micro);
+        TrustRegionFONSolver solver(np);
+        TRSolverConfig config;
+        config.gradient_tol = constants::FON_TOL;
+        config.debug_level = 0;
+
+        auto ci_fon = space.initialize_fon_from_ci(E_micro, 0);
+        auto starts = generate_multistart_grid(np, ctx.pps_fon, ci_fon);
+        auto results = solver.optimize_multi_start(obj, starts, config);
+        auto selected = select_best_solution(results, ctx.pps_fon,
+                                              ctx.branch_criterion, ctx.energy_tolerance);
+        ctx.pps_fon = selected.fon;
+
+        // --- Step B: OSS optimization (existing infrastructure) ---
+        FONSolverContext solver_ctx{ctx.scf_iteration, ctx.debug_level, ctx.convergence};
+        space.optimize_config_fons(E_micro, solver_ctx);
+
+        // --- Step C: Set pair FON to PPS-optimal ---
+        // PPS-optimal pair FON = SA-optimal pair FON because OSS weights
+        // don't depend on pair FON (dE_OSS/d(pair_fon) = 0).
+        // Do NOT use assemble_sa_fon here -- it would compute the SA effective
+        // occupation and store it as pairs_, corrupting PPS weights next iteration.
+        fon = ctx.pps_fon;
+        space.set_fon_vector(fon);
+
+        if (ctx.debug_level >= 1) {
+            double E_PPS = space.compute_energy_for_config(0, E_micro);
+            outfile->Printf("  [decomp] PPS FON=(");
+            for (int p = 0; p < np; ++p)
+                outfile->Printf("%.6f%s", ctx.pps_fon[p], p + 1 < np ? ", " : "");
+            outfile->Printf("), E_PPS=%.10f\n", E_PPS);
+        }
+        return FONAction::CONTINUE;
+    }
+};
+
+// ---------------------------------------------------------------------------
 // Stage 6: LIMITING -- FON change limiting + save pre-swap state
 // ---------------------------------------------------------------------------
 class LimitingStage final : public FONStage {
@@ -1126,12 +1258,25 @@ void REKSActiveSpace::build_default_pipeline() {
     fon_pipeline_.add(std::make_unique<FreezeStage>());
     fon_pipeline_.add(std::make_unique<OscFreezeStage>());
     fon_pipeline_.add(std::make_unique<SymmetryStage>());
-    fon_pipeline_.add(std::make_unique<TROptStage>());
+
+    // Dispatch: config decomposition for multi-pair multi-config, else direct SA opt
+    bool use_decomp = (n_sa_configs() > 1 && n_pairs() > 1);
+    if (use_decomp) {
+        fon_pipeline_.add(std::make_unique<ConfigDecompStage>());
+    } else {
+        fon_pipeline_.add(std::make_unique<TROptStage>());
+    }
+
     fon_pipeline_.add(std::make_unique<LimitingStage>());
     fon_pipeline_.add(std::make_unique<OrbSwapStage>());
     fon_pipeline_.add(std::make_unique<OscDetectStage>());
     fon_pipeline_.add(std::make_unique<HistoryStage>());
-    fon_pipeline_.add(std::make_unique<ConfigFONStage>());
+
+    // ConfigFONStage only for non-decomp path (decomp handles config FON internally)
+    if (!use_decomp) {
+        fon_pipeline_.add(std::make_unique<ConfigFONStage>());
+    }
+
     fon_pipeline_.add(std::make_unique<DiagnosticsStage>());
 }
 

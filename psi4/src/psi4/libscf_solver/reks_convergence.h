@@ -175,6 +175,8 @@ struct FONPipelineContext {
     std::vector<double> prev_prev_pre_swap_fon;  ///< Pre-swap FON from 2 iterations ago
     int fon_oscillation_count = 0;         ///< Consecutive oscillation counter
     bool fon_oscillation_frozen = false;   ///< FONs frozen due to oscillation
+    std::vector<double> pps_fon;           ///< PPS-specific FON trajectory (persistent)
+    bool pps_fon_initialized = false;      ///< PPS FON one-shot init flag
 
     // --- Per-iteration scratch (reset each call) ---
     std::vector<bool> pair_symmetric;      ///< Symmetry detection results

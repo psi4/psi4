@@ -667,6 +667,15 @@ public:
     /// E_micro is captured by reference -- caller must ensure it outlives the result.
     FONObjective build_fon_objective(const std::vector<double>& E_micro);
 
+    /// Build FONObjective for PPS (K=0) config-specific energy.
+    /// Uses compute_energy_for_config(0) instead of compute_target_energy.
+    /// E_micro is captured by reference -- caller must ensure it outlives the result.
+    FONObjective build_pps_objective(const std::vector<double>& E_micro);
+
+    /// Assemble SA pair FON from PPS-optimal FON and current OSS config FON.
+    /// Sets pairs_ to pps_fon, computes weighted average via get_effective_fon.
+    std::vector<double> assemble_sa_fon(const std::vector<double>& pps_fon);
+
     /// Limit per-pair FON change to max_delta. Returns true if any pair was limited.
     bool apply_fon_limiting(std::vector<double>& fon,
                             const std::vector<double>& prev_fon,
