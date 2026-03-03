@@ -546,6 +546,14 @@ void REKS::reks_common_init() {
         trah_state_.trust_radius = 0.1;   // conservative initial TR (orbital rotations are sensitive)
     }
 
+    // Experimental FON solver
+    debug_fon_ = options_.get_bool("REKS_DEBUG_FON");
+    if (debug_fon_ && use_trah_) {
+        outfile->Printf("  WARNING: REKS_DEBUG_FON and REKS_USE_TRAH are mutually exclusive.\n");
+        outfile->Printf("           REKS_DEBUG_FON takes priority. TRAH disabled.\n");
+        use_trah_ = false;
+    }
+
     // Get active orbital MO indices from active_space_ (generalized)
     active_mo_indices_ = active_space_->get_active_mo_indices(Ncore_);
 
@@ -591,6 +599,13 @@ void REKS::reks_common_init() {
         outfile->Printf("\n");
         outfile->Printf("  SA weight w_PPS = %.4f\n", active_space_->sa_config_weight(0));
         outfile->Printf("  Filatov delta parameter: %.4f\n", reks::DELTA);
+        if (debug_fon_) {
+            outfile->Printf("  FON solver: DEBUG (experimental alternative path)\n");
+        } else if (use_trah_) {
+            outfile->Printf("  FON solver: TRAH (combined orbital+FON)\n");
+        } else {
+            outfile->Printf("  FON solver: LEGACY (Newton-Raphson pipeline)\n");
+        }
         outfile->Printf("  ------------------------------------------------------------\n");
         outfile->Printf("  f(0.5) = %.8f  (should be 1.0)\n", reks::f_interp(0.5));
         outfile->Printf("  f(0.25) = %.8f\n", reks::f_interp(0.25));
@@ -1425,6 +1440,115 @@ void REKS::rex_solver() {
 }
 
 
+// ---------------------------------------------------------------------------
+// Debug FON Solver - Experimental Alternative Path
+// ---------------------------------------------------------------------------
+
+void REKS::debug_fon_solver() {
+    // Experimental FON solver activated by REKS_DEBUG_FON=true.
+    // Currently delegates to the standard pipeline with extra diagnostics.
+    // This method is the hook point for alternative optimization strategies.
+
+    timer_on("REKS: debug_fon_solver");
+
+    // Skip if E_micro_ not yet computed
+    if (std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD &&
+        std::abs(E_micro_[1]) < reks::constants::ENERGY_THRESHOLD) {
+        outfile->Printf("\n  [DEBUG_FON] iter %3d: skipping (E_micro not yet computed)\n",
+                        iteration_);
+        timer_off("REKS: debug_fon_solver");
+        return;
+    }
+
+    int n_pairs = active_space_->n_pairs();
+
+    // --- Pre-optimization snapshot ---
+    auto fon_before = active_space_->get_fon_vector();
+    double E_SA_before = active_space_->compute_target_energy(E_micro_);
+    auto grad_before = active_space_->compute_target_gradient(E_micro_);
+    auto hess_before = active_space_->compute_target_hessian(E_micro_);
+
+    outfile->Printf("\n  [DEBUG_FON] === Iteration %d ===\n", iteration_);
+    outfile->Printf("  [DEBUG_FON] E_SA_before = %18.10f\n", E_SA_before);
+    outfile->Printf("  [DEBUG_FON] FON_before  =");
+    for (int p = 0; p < n_pairs; ++p)
+        outfile->Printf(" %.8f", fon_before[p]);
+    outfile->Printf("\n");
+    outfile->Printf("  [DEBUG_FON] grad        =");
+    double gnorm = 0.0;
+    for (int p = 0; p < n_pairs; ++p) {
+        outfile->Printf(" %12.6e", grad_before[p]);
+        gnorm += grad_before[p] * grad_before[p];
+    }
+    outfile->Printf("  |g|=%.6e\n", std::sqrt(gnorm));
+    outfile->Printf("  [DEBUG_FON] Hessian:\n");
+    for (int i = 0; i < n_pairs; ++i) {
+        outfile->Printf("    [");
+        for (int j = 0; j < n_pairs; ++j)
+            outfile->Printf(" %12.6e", hess_before[i * n_pairs + j]);
+        outfile->Printf(" ]\n");
+    }
+
+    // Microstate energies
+    int n_sa = n_sa_microstates();
+    outfile->Printf("  [DEBUG_FON] E_micro     =");
+    for (int L = 0; L < n_sa; ++L)
+        outfile->Printf(" %14.8f", E_micro_[L]);
+    outfile->Printf("\n");
+    outfile->Printf("  [DEBUG_FON] C_micro     =");
+    for (int L = 0; L < n_sa; ++L)
+        outfile->Printf(" %14.8f", C_micro_[L]);
+    outfile->Printf("\n");
+
+    // --- Run standard FON solver ---
+    reks::FONSolverContext ctx{iteration_, reks_debug_, &convergence_state_};
+    active_space_->reset_swap_flags();
+    active_space_->solve_fon(E_micro_, ctx);
+
+    // --- Post-optimization snapshot ---
+    auto fon_after = active_space_->get_fon_vector();
+    double E_SA_after = active_space_->compute_target_energy(E_micro_);
+    auto grad_after = active_space_->compute_target_gradient(E_micro_);
+
+    outfile->Printf("  [DEBUG_FON] E_SA_after  = %18.10f  dE = %12.6e\n",
+                    E_SA_after, E_SA_after - E_SA_before);
+    outfile->Printf("  [DEBUG_FON] FON_after   =");
+    for (int p = 0; p < n_pairs; ++p)
+        outfile->Printf(" %.8f", fon_after[p]);
+    outfile->Printf("\n");
+    outfile->Printf("  [DEBUG_FON] delta_FON   =");
+    for (int p = 0; p < n_pairs; ++p)
+        outfile->Printf(" %12.6e", fon_after[p] - fon_before[p]);
+    outfile->Printf("\n");
+    outfile->Printf("  [DEBUG_FON] grad_after  =");
+    double gnorm_after = 0.0;
+    for (int p = 0; p < n_pairs; ++p) {
+        outfile->Printf(" %12.6e", grad_after[p]);
+        gnorm_after += grad_after[p] * grad_after[p];
+    }
+    outfile->Printf("  |g|=%.6e\n", std::sqrt(gnorm_after));
+
+    // Orbital swaps
+    auto swaps = active_space_->get_orbital_swaps();
+    for (int p = 0; p < static_cast<int>(swaps.size()); ++p) {
+        if (swaps[p]) {
+            outfile->Printf("  [DEBUG_FON] orbital swap pair %d\n", p);
+            const auto& gvb = active_space_->pair(p);
+            int i_idx = active_mo_indices_[gvb.p];
+            int j_idx = active_mo_indices_[gvb.q];
+            for (int row = 0; row < nso_; ++row) {
+                double tmp = Ca_->get(row, i_idx);
+                Ca_->set(row, i_idx, Ca_->get(row, j_idx));
+                Ca_->set(row, j_idx, tmp);
+            }
+        }
+    }
+
+    compute_weighting_factors();
+
+    timer_off("REKS: debug_fon_solver");
+}
+
 
 // ---------------------------------------------------------------------------
 // SCF Method Overrides
@@ -1514,6 +1638,9 @@ void REKS::form_G() {
         // TRAH: FON optimization is part of combined_step() in form_C().
         // Still need weights for form_F() assembly.
         compute_weighting_factors();
+    } else if (debug_fon_) {
+        // Experimental FON solver path (activated by REKS_DEBUG_FON=true)
+        debug_fon_solver();
     } else {
         // Legacy: independent FON optimization via Newton-Raphson
         rex_solver();

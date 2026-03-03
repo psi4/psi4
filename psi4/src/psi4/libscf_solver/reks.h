@@ -247,6 +247,15 @@ class REKS : public RHF {
     void combined_step();
 
     // ========================================================================
+    // Debug FON Solver (experimental alternative path)
+    // ========================================================================
+
+    bool debug_fon_ = false;                   ///< Use experimental FON solver
+
+    /// Experimental FON solver (called from form_G when debug_fon_ = true)
+    void debug_fon_solver();
+
+    // ========================================================================
     // TRAH Auto-Trigger Diagnostics
     // ========================================================================
     //

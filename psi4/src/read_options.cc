@@ -1692,6 +1692,11 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             When true, orbital rotations and FON are optimized simultaneously via a trust-region solver
             instead of the alternating (sequential) scheme. Provides quadratic convergence for coupled problems. -*/
         options.add_bool("REKS_USE_TRAH", false);
+        /*- Activate experimental FON solver path for debugging and development.
+            When true, replaces the default FON optimization in form_G() with
+            debug_fon_solver(), which provides verbose logging and serves as
+            a hook for alternative optimization strategies. -*/
+        options.add_bool("REKS_DEBUG_FON", false);
 
         /*- SUBSECTION Fractional Occupation UHF/UKS -*/
 
