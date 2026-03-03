@@ -1697,6 +1697,16 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             debug_fon_solver(), which provides verbose logging and serves as
             a hook for alternative optimization strategies. -*/
         options.add_bool("REKS_DEBUG_FON", false);
+        /*- Freeze FON at their CI-init guess values. FON are computed once
+            from the CI equation when REKS_FON_INIT_DELAY is reached and
+            then held fixed for all subsequent iterations. Only orbitals
+            optimize. Requires REKS_DEBUG_FON = true. -*/
+        options.add_bool("REKS_FON_FREEZE", false);
+        /*- Number of iterations to keep FON frozen after CI-init.
+            0 = freeze forever (only orbitals optimize).
+            N > 0 = freeze for N iterations, then switch to standard FON solver.
+            Only used when REKS_FON_FREEZE = true. -*/
+        options.add_int("REKS_FON_FREEZE_ITERS", 0);
 
         /*- SUBSECTION Fractional Occupation UHF/UKS -*/
 

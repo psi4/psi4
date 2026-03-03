@@ -625,6 +625,31 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         }
     }
 
+    // Diagnostic: print CI Hamiltonian before diagonalization
+    if (debug_level >= 1) {
+        outfile->Printf("  [CI-INIT] --- CI Hamiltonian diagnostics ---\n");
+        outfile->Printf("  [CI-INIT] P=%d pairs, N=%d CS microstates\n", P, N);
+        outfile->Printf("  [CI-INIT] CS microstate indices and bit patterns:\n");
+        for (int i = 0; i < N; i++) {
+            outfile->Printf("    i=%d  L=%d  bits=[", i, cs_indices[i]);
+            for (int k = 0; k < P; k++) outfile->Printf("%d%s", cs_bits[i][k], k < P-1 ? "," : "");
+            outfile->Printf("]  E_micro=%.10f\n", E_micro[cs_indices[i]]);
+        }
+        outfile->Printf("  [CI-INIT] Couplings per pair:\n");
+        for (int k = 0; k < P; k++) {
+            outfile->Printf("    pair %d: coupling=%.10f  fix=%s\n", k, couplings[k],
+                            fix_pair[k] ? "true" : "false");
+        }
+        outfile->Printf("  [CI-INIT] CI Hamiltonian (%dx%d):\n", N, N);
+        for (int i = 0; i < N; i++) {
+            outfile->Printf("    ");
+            for (int j = 0; j < N; j++) {
+                outfile->Printf("%16.10f ", H[i + N * j]);
+            }
+            outfile->Printf("\n");
+        }
+    }
+
     // Step 5: Diagonalize
     std::vector<double> w(N);
     int lwork = std::max(3 * N - 1, 1);
@@ -635,16 +660,49 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         return std::vector<double>(P, 1.0);
     }
 
+    // Diagnostic: print eigenvalues and eigenvectors
+    if (debug_level >= 1) {
+        outfile->Printf("  [CI-INIT] Eigenvalues:\n");
+        for (int i = 0; i < N; i++) {
+            outfile->Printf("    w[%d] = %.10f\n", i, w[i]);
+        }
+        outfile->Printf("  [CI-INIT] Eigenvectors (columns = states, rows = CS basis):\n");
+        for (int i = 0; i < N; i++) {
+            outfile->Printf("    CS[%d] (L=%d bits=[", i, cs_indices[i]);
+            for (int k = 0; k < P; k++) outfile->Printf("%d%s", cs_bits[i][k], k < P-1 ? "," : "");
+            outfile->Printf("]):");
+            for (int col = 0; col < N; col++) {
+                outfile->Printf(" %10.6f", H[i + N * col]);
+            }
+            outfile->Printf("\n");
+        }
+        outfile->Printf("  [CI-INIT] Ground state eigenvector (column 0):\n");
+        for (int i = 0; i < N; i++) {
+            outfile->Printf("    c[%d] = %.10f  (c^2 = %.10f)\n", i, H[i], H[i] * H[i]);
+        }
+    }
+
     // Step 6: Extract FON from ground state eigenvector (column 0)
     std::vector<double> fon(P);
     for (int k = 0; k < P; k++) {
         double sum_sq = 0.0;
+        if (debug_level >= 1) {
+            outfile->Printf("  [CI-INIT] FON extraction for pair %d (p=%d):\n", k, pair(k).p);
+        }
         for (int i = 0; i < N; i++) {
-            if (microstate(cs_indices[i]).alpha[pair(k).p] == 1) {
+            int occ_p = microstate(cs_indices[i]).alpha[pair(k).p];
+            if (occ_p == 1) {
                 sum_sq += H[i] * H[i];  // ground state eigenvector component
+                if (debug_level >= 1) {
+                    outfile->Printf("    CS[%d] (L=%d): alpha[p]=%d -> c^2=%.10f (sum_sq=%.10f)\n",
+                                    i, cs_indices[i], occ_p, H[i] * H[i], sum_sq);
+                }
             }
         }
         fon[k] = 2.0 * sum_sq;
+        if (debug_level >= 1) {
+            outfile->Printf("    -> fon[%d] = 2 * %.10f = %.10f\n", k, sum_sq, fon[k]);
+        }
     }
 
     // Step 7: Apply fixes and clamping (keep FON strictly interior)
@@ -654,14 +712,10 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     }
 
     if (debug_level >= 1) {
-        outfile->Printf("  [CI-INIT] CS energies:");
-        for (int i = 0; i < N; i++) outfile->Printf(" %.6f", E_micro[cs_indices[i]]);
+        outfile->Printf("  [CI-INIT] Final result: FON =");
+        for (int k = 0; k < P; k++) outfile->Printf(" %.10f", fon[k]);
         outfile->Printf("\n");
-        outfile->Printf("  [CI-INIT] Couplings:");
-        for (int k = 0; k < P; k++) outfile->Printf(" %.6f", couplings[k]);
-        outfile->Printf(" -> FON:");
-        for (int k = 0; k < P; k++) outfile->Printf(" %.6f", fon[k]);
-        outfile->Printf("\n");
+        outfile->Printf("  [CI-INIT] --- end diagnostics ---\n");
     }
 
     return fon;

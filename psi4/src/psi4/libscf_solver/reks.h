@@ -251,6 +251,18 @@ class REKS : public RHF {
     // ========================================================================
 
     bool debug_fon_ = false;                   ///< Use experimental FON solver
+    bool fon_freeze_ = false;                  ///< Freeze FON at CI-init values
+    bool fon_freeze_initialized_ = false;      ///< Whether frozen FON has been set
+    int fon_init_delay_ = 0;                   ///< FON init delay (iterations)
+    int fon_freeze_iters_ = 0;                 ///< Freeze duration (0 = forever)
+    int fon_freeze_start_iter_ = -1;           ///< Iteration when freeze started
+    std::vector<double> frozen_fon_;           ///< Stored frozen FON values
+
+    // Three-phase NR solver state
+    bool debug_fon_ci_done_ = false;           ///< CI-init completed
+    double debug_fon_predicted_dE_ = 0.0;      ///< Predicted dE from previous NR step
+    double debug_fon_prev_E_SA_ = 0.0;         ///< E_SA at start of previous iteration
+    double debug_fon_max_step_ = 0.02;         ///< Adaptive max step (trust-region)
 
     /// Experimental FON solver (called from form_G when debug_fon_ = true)
     void debug_fon_solver();
