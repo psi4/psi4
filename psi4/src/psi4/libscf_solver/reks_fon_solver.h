@@ -961,6 +961,298 @@ inline double optimize_1d_config_fon(
     return fon;
 }
 
+// ============================================================================
+// FON Micro-Solver: NR + Golden-Ratio Line Search (micro-convergence)
+// ============================================================================
+
+/**
+ * @brief Per-iteration record for debugging micro-convergence
+ */
+struct MicroSolverIterInfo {
+    int iter;
+    double energy;
+    double grad_norm;
+    double step_norm;
+    int ls_iterations;
+};
+
+/**
+ * @brief Configuration for the FON micro-convergence solver
+ */
+struct MicroSolverConfig {
+    int max_nr_iter = 50;           // max Newton-Raphson iterations
+    int max_ls_iter = 20;           // max line search iterations per NR step
+    double convergence_tol = 1e-12; // ||dx|| convergence threshold
+    double lower_bound = 0.0;       // domain lower bound per variable
+    double upper_bound = 2.0;       // domain upper bound per variable
+    double min_eigenvalue = 0.01;   // Hessian eigenvalue regularization floor
+    bool two_pass_ls = true;        // try negative direction if positive fails
+    int debug_level = 0;            // 0=silent, >=1 fills history
+};
+
+/**
+ * @brief Result of micro-convergence optimization
+ */
+struct MicroSolverResult {
+    std::vector<double> fon;
+    double energy = 0.0;
+    bool converged = false;
+    int nr_iterations = 0;
+    int total_ls_iterations = 0;
+    std::vector<MicroSolverIterInfo> history;  // populated if debug_level >= 1
+};
+
+/**
+ * @brief N-dimensional Newton-Raphson solver with golden-ratio line search.
+ *
+ * Achieves full micro-convergence within a single call (unlike the trust-region
+ * solver which is designed for one step per SCF iteration). The algorithm:
+ *
+ * 1. Compute gradient and Hessian at current point
+ * 2. Eigendecompose Hessian, regularize small/negative eigenvalues
+ * 3. Newton step: dx = -H_reg^{-1} * g
+ * 4. Golden-ratio backtracking line search: shrink step until energy decreases
+ * 5. Two-pass: if positive direction fails, try negative direction
+ * 6. Clamp to domain bounds after each trial
+ * 7. Converge when ||actual_step|| < tol
+ *
+ * Directly implements Filatov's rexslv4x4/rexgrvb24 algorithm generalized to
+ * N dimensions. Works through FONObjective callbacks, no active-space knowledge.
+ */
+class FONMicroSolver {
+public:
+    explicit FONMicroSolver(int ndim) : ndim_(ndim) {}
+
+    /**
+     * @brief Run NR + line search to micro-convergence
+     *
+     * @param obj  Objective function (energy, gradient, hessian callbacks)
+     * @param start Starting FON vector
+     * @param cfg   Solver configuration
+     * @return Optimization result with final FON and convergence info
+     */
+    MicroSolverResult solve(const FONObjective& obj,
+                            const std::vector<double>& start,
+                            const MicroSolverConfig& cfg) {
+        assert(static_cast<int>(start.size()) == ndim_);
+
+        MicroSolverResult result;
+        result.fon = start;
+        clamp(result.fon, cfg.lower_bound, cfg.upper_bound);
+
+        double E_current = obj.energy(result.fon);
+        result.energy = E_current;
+        int total_ls = 0;
+
+        for (int iter = 0; iter < cfg.max_nr_iter; ++iter) {
+            // Gradient and Hessian at current point
+            auto grad = obj.gradient(result.fon);
+            auto hess = obj.hessian(result.fon);
+
+            double gnorm = vec_norm(grad);
+
+            // Newton step via eigendecomposition + regularization
+            auto dx = compute_newton_step(grad, hess, cfg.min_eigenvalue);
+
+            // Golden-ratio backtracking line search
+            auto ls = line_search(obj, result.fon, dx, E_current, cfg);
+            total_ls += ls.ls_iterations;
+
+            // Record iteration info if debugging
+            if (cfg.debug_level >= 1) {
+                MicroSolverIterInfo info;
+                info.iter = iter;
+                info.energy = ls.energy;
+                info.grad_norm = gnorm;
+                info.step_norm = ls.actual_step_norm;
+                info.ls_iterations = ls.ls_iterations;
+                result.history.push_back(info);
+            }
+
+            // Accept the step
+            result.fon = ls.fon;
+            E_current = ls.energy;
+
+            // Convergence check: actual step norm
+            if (ls.actual_step_norm <= cfg.convergence_tol) {
+                result.energy = E_current;
+                result.converged = true;
+                result.nr_iterations = iter + 1;
+                result.total_ls_iterations = total_ls;
+                return result;
+            }
+        }
+
+        // Max iterations reached
+        result.energy = E_current;
+        result.converged = false;
+        result.nr_iterations = cfg.max_nr_iter;
+        result.total_ls_iterations = total_ls;
+        return result;
+    }
+
+private:
+    int ndim_;
+
+    static constexpr double GOLDEN = 1.6180339887498948482;
+    static constexpr double GOLDEN_SQ = GOLDEN * GOLDEN;
+
+    // Line search result (internal)
+    struct LSResult {
+        std::vector<double> fon;
+        double energy;
+        double actual_step_norm;
+        int ls_iterations;
+    };
+
+    /**
+     * @brief Compute regularized Newton step dx = -H_reg^{-1} * g
+     *
+     * Eigendecomposes H, clamps eigenvalues >= min_eigenvalue, solves
+     * in eigenbasis. For N=1: scalar division (no LAPACK).
+     */
+    std::vector<double> compute_newton_step(
+        const std::vector<double>& grad,
+        const std::vector<double>& hess,
+        double min_eigenvalue) const {
+
+        // N=1: scalar fast path
+        if (ndim_ == 1) {
+            double h = hess[0];
+            if (h < min_eigenvalue) h = min_eigenvalue;
+            return {-grad[0] / h};
+        }
+
+        // N>=2: eigendecomposition via LAPACK dsyev
+        std::vector<double> V(ndim_ * ndim_);
+        for (int i = 0; i < ndim_ * ndim_; ++i) V[i] = hess[i];
+
+        std::vector<double> w(ndim_);
+        int lwork = std::max(3 * ndim_ - 1, 1);
+        std::vector<double> work(lwork);
+        int info = C_DSYEV('V', 'L', ndim_, V.data(), ndim_, w.data(), work.data(), lwork);
+
+        if (info != 0) {
+            // dsyev failed: fall back to steepest descent with small step
+            double gnorm = vec_norm(grad);
+            if (gnorm < 1e-14) return std::vector<double>(ndim_, 0.0);
+            std::vector<double> step(ndim_);
+            double fallback_step = 0.01;
+            for (int i = 0; i < ndim_; ++i) {
+                step[i] = -fallback_step * grad[i] / gnorm;
+            }
+            return step;
+        }
+
+        // Regularize eigenvalues
+        for (int i = 0; i < ndim_; ++i) {
+            if (w[i] < min_eigenvalue) w[i] = min_eigenvalue;
+        }
+
+        // Rotate gradient to eigenbasis: g_e = V^T * grad
+        // V is column-major from dsyev: V[row + col*ndim]
+        std::vector<double> g_e(ndim_, 0.0);
+        for (int i = 0; i < ndim_; ++i) {
+            for (int j = 0; j < ndim_; ++j) {
+                g_e[i] += V[j + i * ndim_] * grad[j];
+            }
+        }
+
+        // Newton step in eigenbasis: dx_e[i] = -g_e[i] / w[i]
+        std::vector<double> dx_e(ndim_);
+        for (int i = 0; i < ndim_; ++i) {
+            dx_e[i] = -g_e[i] / w[i];
+        }
+
+        // Rotate back to original basis: dx = V * dx_e
+        std::vector<double> dx(ndim_, 0.0);
+        for (int i = 0; i < ndim_; ++i) {
+            for (int j = 0; j < ndim_; ++j) {
+                dx[i] += V[i + j * ndim_] * dx_e[j];
+            }
+        }
+
+        return dx;
+    }
+
+    /**
+     * @brief Golden-ratio backtracking line search with optional two-pass
+     *
+     * Pass 1: positive direction (factor starts at 1.0, shrinks by golden^2)
+     * Pass 2 (if enabled and pass 1 fails): negative direction
+     *
+     * Clamping to [lower_bound, upper_bound] applied at each trial.
+     * Accelerated shrink after halfway through max_ls_iter.
+     */
+    LSResult line_search(const FONObjective& obj,
+                         const std::vector<double>& x_current,
+                         const std::vector<double>& dx,
+                         double E_current,
+                         const MicroSolverConfig& cfg) const {
+
+        double dx_norm = vec_norm(dx);
+        int total_ls = 0;
+
+        // Two-pass: pass 0 = positive direction, pass 1 = negative
+        int n_passes = cfg.two_pass_ls ? 2 : 1;
+
+        for (int pass = 0; pass < n_passes; ++pass) {
+            double sign = (pass == 0) ? 1.0 : -1.0;
+            double factor = sign;
+
+            for (int ls = 0; ls < cfg.max_ls_iter; ++ls) {
+                ++total_ls;
+
+                // Trial point
+                std::vector<double> x_trial(ndim_);
+                for (int i = 0; i < ndim_; ++i) {
+                    x_trial[i] = x_current[i] + factor * dx[i];
+                }
+                clamp(x_trial, cfg.lower_bound, cfg.upper_bound);
+
+                double E_trial = obj.energy(x_trial);
+
+                if (E_trial < E_current) {
+                    // Energy decreased: accept
+                    double actual_norm = 0.0;
+                    for (int i = 0; i < ndim_; ++i) {
+                        double d = x_trial[i] - x_current[i];
+                        actual_norm += d * d;
+                    }
+                    return {x_trial, E_trial, std::sqrt(actual_norm), total_ls};
+                }
+
+                // Bailout: step too small
+                if (std::abs(factor) * dx_norm < cfg.convergence_tol) {
+                    break;
+                }
+
+                // Shrink factor (golden ratio backtracking)
+                factor /= GOLDEN_SQ;
+                // Accelerated shrink after halfway
+                if (ls > cfg.max_ls_iter / 2) {
+                    factor /= GOLDEN_SQ;
+                }
+            }
+        }
+
+        // No energy decrease found in either direction: stay at current point
+        return {x_current, E_current, 0.0, total_ls};
+    }
+
+    static void clamp(std::vector<double>& x, double lb, double ub) {
+        for (double& v : x) {
+            v = std::max(lb, std::min(ub, v));
+        }
+    }
+
+    static double vec_norm(const std::vector<double>& v) {
+        double s = 0.0;
+        for (double x : v) s += x * x;
+        return std::sqrt(s);
+    }
+};
+
 }  // namespace reks
 }  // namespace psi
 

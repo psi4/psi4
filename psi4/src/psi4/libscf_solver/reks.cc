@@ -537,7 +537,6 @@ void REKS::reks_common_init() {
         }
         fon_config.max_delta = fon_max_delta;
         active_space_->configure_fon_solver(fon_config);
-        fon_init_delay_ = fon_config.init_delay;
     }
 
     // TRAH combined solver option
@@ -549,12 +548,6 @@ void REKS::reks_common_init() {
 
     // Experimental FON solver
     debug_fon_ = options_.get_bool("REKS_DEBUG_FON");
-    fon_freeze_ = options_.get_bool("REKS_FON_FREEZE");
-    fon_freeze_iters_ = options_.get_int("REKS_FON_FREEZE_ITERS");
-    if (fon_freeze_ && !debug_fon_) {
-        outfile->Printf("  WARNING: REKS_FON_FREEZE requires REKS_DEBUG_FON=true. Enabling it.\n");
-        debug_fon_ = true;
-    }
     if (debug_fon_ && use_trah_) {
         outfile->Printf("  WARNING: REKS_DEBUG_FON and REKS_USE_TRAH are mutually exclusive.\n");
         outfile->Printf("           REKS_DEBUG_FON takes priority. TRAH disabled.\n");
@@ -606,10 +599,8 @@ void REKS::reks_common_init() {
         outfile->Printf("\n");
         outfile->Printf("  SA weight w_PPS = %.4f\n", active_space_->sa_config_weight(0));
         outfile->Printf("  Filatov delta parameter: %.4f\n", reks::DELTA);
-        if (debug_fon_ && fon_freeze_) {
-            outfile->Printf("  FON solver: DEBUG + FON_FREEZE (CI-init frozen, orbitals only)\n");
-        } else if (debug_fon_) {
-            outfile->Printf("  FON solver: DEBUG (experimental alternative path)\n");
+        if (debug_fon_) {
+            outfile->Printf("  FON solver: DEBUG (CI init + NR micro-solver per SCF iter)\n");
         } else if (use_trah_) {
             outfile->Printf("  FON solver: TRAH (combined orbital+FON)\n");
         } else {
@@ -1454,275 +1445,117 @@ void REKS::rex_solver() {
 // ---------------------------------------------------------------------------
 
 void REKS::debug_fon_solver() {
-    // Three-phase FON solver activated by REKS_DEBUG_FON=true.
+    // FON micro-convergence solver activated by REKS_DEBUG_FON=true.
     //
-    // Phase 1 (iter < init_delay): FON = 1.0, DIIS stabilizes orbitals.
-    // Phase 2 (init_delay <= iter < init_delay + FREEZE): CI-init FON with soft
-    //   boundary cap, frozen while orbitals converge.
-    // Phase 3 (iter >= init_delay + FREEZE): NR with adaptive trust-region.
-    //   Tracks actual dE (including orbital relaxation) vs predicted dE at
-    //   fixed orbitals. Shrinks max_step when model quality degrades.
+    // Every SCF iteration:
+    // 1. CI initialization from Hamiltonian diagonalization (fresh starting point)
+    // 2. Newton-Raphson with golden-ratio line search to full convergence
+    // 3. Orbital swap if any FON crossed 1.0
+    //
+    // This replaces the old 3-phase macro-convergence approach (delay + freeze + single NR step).
+    // Based on Filatov's rexslv4x4/rexgrvb24 algorithm, generalized to N dimensions.
 
     timer_on("REKS: debug_fon_solver");
 
     // Skip if E_micro_ not yet computed
     if (std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD &&
         std::abs(E_micro_[1]) < reks::constants::ENERGY_THRESHOLD) {
-        outfile->Printf("\n  [DEBUG_FON] iter %3d: skipping (E_micro not yet computed)\n",
-                        iteration_);
+        if (reks_debug_ >= 1) {
+            outfile->Printf("\n  [FON_MICRO] iter %3d: skipping (E_micro not yet computed)\n",
+                            iteration_);
+        }
         timer_off("REKS: debug_fon_solver");
         return;
     }
 
     int P = active_space_->n_pairs();
 
-    // --- Tunable constants ---
-    const double FON_SOFT_MIN = 0.05;   // soft boundary: minimum FON
-    const double FON_SOFT_MAX = 1.95;   // soft boundary: maximum FON
-    const int FREEZE_ITERS = 20;        // freeze duration after CI-init
-    const double MU_MIN = 0.01;         // minimum Hessian eigenvalue for regularization
-    const double MAX_STEP_CEIL = 0.05;  // absolute max for adaptive step
-    const double MAX_STEP_FLOOR = 0.001; // absolute min for adaptive step
-
     // --- Pre-optimization snapshot ---
     auto fon_before = active_space_->get_fon_vector();
     double E_SA_before = active_space_->compute_target_energy(E_micro_);
-    auto grad = active_space_->compute_target_gradient(E_micro_);
-    auto hess = active_space_->compute_target_hessian(E_micro_);
 
-    double gnorm = 0.0;
-    for (int p = 0; p < P; ++p) gnorm += grad[p] * grad[p];
-    gnorm = std::sqrt(gnorm);
-
-    // --- Always print: header, microstate energies, SA weights ---
-    outfile->Printf("\n  [DEBUG_FON] === Iteration %d ===\n", iteration_);
-    outfile->Printf("  [DEBUG_FON] E_SA = %18.10f  FON =", E_SA_before);
-    for (int p = 0; p < P; ++p) outfile->Printf(" %.8f", fon_before[p]);
-    outfile->Printf("  |g|=%.6e\n", gnorm);
-
-    int n_sa = active_space_->n_sa_microstates();
-    int n_micro = active_space_->n_microstates();
-    outfile->Printf("  [DEBUG_FON] Microstate energies (%d SA):\n", n_sa);
-    for (int L = 0; L < n_sa; ++L) {
-        outfile->Printf("    E_micro[%2d] = %18.10f\n", L, E_micro_[L]);
+    if (reks_debug_ >= 1) {
+        outfile->Printf("\n  [FON_MICRO] === SCF Iteration %d ===\n", iteration_);
+        outfile->Printf("  [FON_MICRO] E_SA_before = %18.10f  FON_before =", E_SA_before);
+        for (int p = 0; p < P; ++p) outfile->Printf(" %.8f", fon_before[p]);
+        outfile->Printf("\n");
     }
 
-    {
-        std::vector<double> C_L;
-        active_space_->compute_weights(C_L);
-        outfile->Printf("  [DEBUG_FON] SA weights C_L:\n");
-        double sum_C = 0.0;
-        for (int L = 0; L < n_sa; ++L) {
-            if (std::fabs(C_L[L]) > 1e-12) {
-                outfile->Printf("    C_L[%2d] = %+14.8f  (C_L*E_L = %+18.10f)\n",
-                                L, C_L[L], C_L[L] * E_micro_[L]);
-            }
-            sum_C += C_L[L];
-        }
-        outfile->Printf("    sum(C_L) = %.10f\n", sum_C);
+    // --- Step 1: CI init starting point (Filatov's approach) ---
+    // Diagonalize CI Hamiltonian every iteration to get FON from ground state
+    // eigenvector. Adapts to orbital rotations between SCF iterations.
+    auto fon_ci = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_);
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("  [FON_MICRO] CI init FON =");
+        for (int p = 0; p < P; ++p) outfile->Printf(" %.8f", fon_ci[p]);
+        outfile->Printf("\n");
     }
 
-    // --- Trust-region update from previous iteration ---
-    if (debug_fon_prev_E_SA_ != 0.0 && std::fabs(debug_fon_predicted_dE_) > 1e-15) {
-        double actual_dE = E_SA_before - debug_fon_prev_E_SA_;
-        double ratio = actual_dE / debug_fon_predicted_dE_;
-        outfile->Printf("  [DEBUG_FON] TR: actual_dE=%+.6e pred_dE=%+.6e ratio=%.4f max_step=%.4f\n",
-                        actual_dE, debug_fon_predicted_dE_, ratio, debug_fon_max_step_);
+    // --- Step 2: NR with golden-ratio line search to full convergence ---
+    auto obj = active_space_->build_fon_objective(E_micro_);
+    reks::FONMicroSolver solver(P);
+    reks::MicroSolverConfig cfg;
+    cfg.max_nr_iter = 50;
+    cfg.max_ls_iter = 20;
+    cfg.convergence_tol = 1e-12;
+    cfg.lower_bound = reks::constants::FON_BOUNDARY_EPS;
+    cfg.upper_bound = 2.0 - reks::constants::FON_BOUNDARY_EPS;
+    cfg.min_eigenvalue = 0.01;
+    cfg.two_pass_ls = true;
+    cfg.debug_level = reks_debug_;
 
-        if (ratio < 0) {
-            // Energy went UP after FON+orbital step -- very bad
-            debug_fon_max_step_ *= 0.25;
-            outfile->Printf("  [DEBUG_FON] TR: energy INCREASED! max_step -> %.4f\n",
-                            debug_fon_max_step_);
-        } else if (ratio < 0.25) {
-            debug_fon_max_step_ *= 0.5;
-            outfile->Printf("  [DEBUG_FON] TR: poor prediction, max_step -> %.4f\n",
-                            debug_fon_max_step_);
-        } else if (ratio > 0.75 && ratio < 2.0) {
-            debug_fon_max_step_ = std::min(debug_fon_max_step_ * 1.5, MAX_STEP_CEIL);
-            outfile->Printf("  [DEBUG_FON] TR: good prediction, max_step -> %.4f\n",
-                            debug_fon_max_step_);
-        }
-        debug_fon_max_step_ = std::clamp(debug_fon_max_step_, MAX_STEP_FLOOR, MAX_STEP_CEIL);
-    }
+    auto result = solver.solve(obj, fon_ci, cfg);
 
-    // Save E_SA for trust-region comparison at next iteration
-    debug_fon_prev_E_SA_ = E_SA_before;
+    // --- Step 3: Apply result ---
+    active_space_->set_fon_vector(result.fon);
 
-    // ======================================================================
-    // PHASE 1: Pre-delay -- FON = 1.0, let DIIS build orbital space
-    // ======================================================================
-    if (iteration_ < fon_init_delay_) {
-        for (int p = 0; p < P; ++p)
-            active_space_->set_pair_fon(p, 1.0);
-        outfile->Printf("  [DEBUG_FON] Phase 1 (pre-delay %d/%d): FON = 1.0\n",
-                        iteration_, fon_init_delay_);
-        debug_fon_predicted_dE_ = 0.0;
-    }
-    // ======================================================================
-    // PHASE 2: CI-init + freeze
-    // ======================================================================
-    else if (!debug_fon_ci_done_) {
-        // First iteration at init_delay: compute CI-init FON
-        auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, 1);
-
-        outfile->Printf("  [DEBUG_FON] Phase 2 (CI-init): raw CI FON =");
-        for (int p = 0; p < P; ++p) outfile->Printf(" %.8f", ci_fon[p]);
+    // --- Step 4: Diagnostics ---
+    if (reks_debug_ >= 1) {
+        outfile->Printf("  [FON_MICRO] Converged=%s  NR_iters=%d  LS_total=%d  E_final=%18.10f\n",
+                        result.converged ? "yes" : "NO",
+                        result.nr_iterations, result.total_ls_iterations, result.energy);
+        outfile->Printf("  [FON_MICRO] FON_final =");
+        for (int p = 0; p < P; ++p) outfile->Printf(" %.8f", result.fon[p]);
         outfile->Printf("\n");
 
-        // Cap to soft boundary to avoid weight singularity
-        for (int p = 0; p < P; ++p) {
-            ci_fon[p] = std::clamp(ci_fon[p], FON_SOFT_MIN, FON_SOFT_MAX);
-        }
-
-        active_space_->set_fon_vector(ci_fon);
-        debug_fon_ci_done_ = true;
-        fon_freeze_start_iter_ = iteration_;
-
-        outfile->Printf("  [DEBUG_FON] Phase 2 (CI-init capped): FON =");
-        for (int p = 0; p < P; ++p) outfile->Printf(" %.8f", ci_fon[p]);
-        outfile->Printf("  (soft boundary [%.2f, %.2f], freeze %d iters)\n",
-                        FON_SOFT_MIN, FON_SOFT_MAX, FREEZE_ITERS);
-        debug_fon_predicted_dE_ = 0.0;
-    }
-    else if (iteration_ < fon_freeze_start_iter_ + FREEZE_ITERS) {
-        // Still in freeze period -- orbitals converge at fixed FON
-        outfile->Printf("  [DEBUG_FON] Phase 2 (frozen %d/%d): FON unchanged\n",
-                        iteration_ - fon_freeze_start_iter_, FREEZE_ITERS);
-        debug_fon_predicted_dE_ = 0.0;
-    }
-    // ======================================================================
-    // PHASE 3: NR with adaptive trust-region and soft boundary
-    // ======================================================================
-    else {
-        // Print gradient and Hessian
-        outfile->Printf("  [DEBUG_FON] Phase 3 (NR): grad =");
-        for (int p = 0; p < P; ++p) outfile->Printf(" %12.6e", grad[p]);
-        outfile->Printf("  max_step=%.4f\n", debug_fon_max_step_);
-
-        outfile->Printf("  [DEBUG_FON] Hessian:\n");
-        for (int i = 0; i < P; ++i) {
-            outfile->Printf("    [");
-            for (int j = 0; j < P; ++j)
-                outfile->Printf(" %12.6e", hess[i * P + j]);
-            outfile->Printf(" ]\n");
-        }
-
-        // Per-pair weight derivative breakdown
-        for (int p = 0; p < P; ++p) {
-            std::vector<double> dC(n_micro), d2C(n_micro);
-            active_space_->compute_weight_derivs(dC, d2C, p);
-            outfile->Printf("  [DEBUG_FON] Pair %d: dE/dn=%+.6e  d2E/dn2=%+.6e\n",
-                            p, grad[p], hess[p * P + p]);
-            for (int L = 0; L < n_sa; ++L) {
-                if (std::fabs(dC[L]) > 1e-8) {
-                    outfile->Printf("    L=%2d: dC=%+12.6e  d2C=%+12.6e  dC*E=%+.6e\n",
-                                    L, dC[L], d2C[L], dC[L] * E_micro_[L]);
-                }
+        if (!result.history.empty()) {
+            outfile->Printf("  [FON_MICRO] NR iteration history:\n");
+            outfile->Printf("  %4s  %18s  %12s  %12s  %4s\n",
+                            "iter", "energy", "|grad|", "|step|", "LS");
+            for (const auto& h : result.history) {
+                outfile->Printf("  %4d  %18.10f  %12.6e  %12.6e  %4d\n",
+                                h.iter, h.energy, h.grad_norm, h.step_norm, h.ls_iterations);
             }
         }
 
-        // Eigendecompose Hessian: H = V * diag(lambda) * V^T
-        std::vector<double> V(P * P);
-        for (int i = 0; i < P * P; ++i) V[i] = hess[i];
-        std::vector<double> lambda(P);
-        int lwork = std::max(3 * P - 1, 1);
-        std::vector<double> work(lwork);
-        int info = C_DSYEV('V', 'L', P, V.data(), P, lambda.data(), work.data(), lwork);
-
-        if (info != 0) {
-            outfile->Printf("  [DEBUG_FON] dsyev failed (info=%d), skipping\n", info);
-            debug_fon_predicted_dE_ = 0.0;
-        } else {
-            outfile->Printf("  [DEBUG_FON] H eigenvalues:");
-            for (int i = 0; i < P; ++i) outfile->Printf(" %.6e", lambda[i]);
-            outfile->Printf("\n");
-
-            // Regularize: ensure positive definite
-            bool regularized = false;
-            for (int i = 0; i < P; ++i) {
-                if (lambda[i] < MU_MIN) {
-                    lambda[i] = MU_MIN;
-                    regularized = true;
-                }
-            }
-            if (regularized) {
-                outfile->Printf("  [DEBUG_FON] Hessian regularized (mu_min=%.2e)\n", MU_MIN);
-            }
-
-            // NR step: delta = -H_reg^{-1} * g
-            std::vector<double> Vtg(P, 0.0);
-            for (int i = 0; i < P; ++i)
-                for (int j = 0; j < P; ++j)
-                    Vtg[i] += V[j + P * i] * grad[j];
-            for (int i = 0; i < P; ++i) Vtg[i] /= lambda[i];
-            std::vector<double> delta(P, 0.0);
-            for (int i = 0; i < P; ++i)
-                for (int j = 0; j < P; ++j)
-                    delta[i] -= V[i + P * j] * Vtg[j];
-
-            // Apply adaptive max step limit
-            double max_delta = 0.0;
-            for (int i = 0; i < P; ++i)
-                max_delta = std::max(max_delta, std::fabs(delta[i]));
-            if (max_delta > debug_fon_max_step_) {
-                double scale = debug_fon_max_step_ / max_delta;
-                for (int i = 0; i < P; ++i) delta[i] *= scale;
-                outfile->Printf("  [DEBUG_FON] Step scaled by %.4f\n", scale);
-            }
-
-            // Apply step and clamp to soft boundary
-            auto new_fon = fon_before;
-            for (int i = 0; i < P; ++i) {
-                new_fon[i] += delta[i];
-                new_fon[i] = std::clamp(new_fon[i], FON_SOFT_MIN, FON_SOFT_MAX);
-            }
-            active_space_->set_fon_vector(new_fon);
-
-            // Predicted dE from quadratic model (for trust-region at next iter)
-            double dE_pred_lin = 0.0, dE_pred_quad = 0.0;
-            for (int i = 0; i < P; ++i) {
-                dE_pred_lin += grad[i] * delta[i];
-                for (int j = 0; j < P; ++j)
-                    dE_pred_quad += 0.5 * delta[i] * hess[i * P + j] * delta[j];
-            }
-            debug_fon_predicted_dE_ = dE_pred_lin + dE_pred_quad;
-
-            // Post-step snapshot (at fixed orbitals)
-            double E_SA_after = active_space_->compute_target_energy(E_micro_);
-            double dE_fixorb = E_SA_after - E_SA_before;
-
-            outfile->Printf("  [DEBUG_FON] NR delta =");
-            for (int p = 0; p < P; ++p) outfile->Printf(" %+.6f", delta[p]);
-            outfile->Printf("\n");
-            outfile->Printf("  [DEBUG_FON] FON_new  =");
-            for (int p = 0; p < P; ++p) outfile->Printf(" %.8f", new_fon[p]);
-            outfile->Printf("\n");
-            outfile->Printf("  [DEBUG_FON] dE_fixorb=%+.6e  dE_pred=%+.6e  ratio_fixorb=%.4f\n",
-                            dE_fixorb, debug_fon_predicted_dE_,
-                            std::fabs(debug_fon_predicted_dE_) > 1e-15 ?
-                            dE_fixorb / debug_fon_predicted_dE_ : 0.0);
-
-            // Orbital swap if FON crossed 1.0
-            for (int p = 0; p < P; ++p) {
-                if ((fon_before[p] > 1.0 && new_fon[p] < 1.0) ||
-                    (fon_before[p] < 1.0 && new_fon[p] > 1.0)) {
-                    outfile->Printf("  [DEBUG_FON] orbital swap pair %d (FON crossed 1.0)\n", p);
-                    const auto& gvb = active_space_->pair(p);
-                    int i_idx = active_mo_indices_[gvb.p];
-                    int j_idx = active_mo_indices_[gvb.q];
-                    for (int row = 0; row < nso_; ++row) {
-                        double tmp = Ca_->get(row, i_idx);
-                        Ca_->set(row, i_idx, Ca_->get(row, j_idx));
-                        Ca_->set(row, j_idx, tmp);
-                    }
-                    new_fon[p] = 2.0 - new_fon[p];
-                }
-            }
-            active_space_->set_fon_vector(new_fon);
-        }
+        double dE = result.energy - E_SA_before;
+        outfile->Printf("  [FON_MICRO] dE(micro) = %+.6e\n", dE);
     }
 
+    // --- Step 5: Orbital swap if FON crossed 1.0 ---
+    auto new_fon = result.fon;
+    for (int p = 0; p < P; ++p) {
+        if ((fon_before[p] > 1.0 && new_fon[p] < 1.0) ||
+            (fon_before[p] < 1.0 && new_fon[p] > 1.0)) {
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [FON_MICRO] orbital swap pair %d (FON crossed 1.0: %.6f -> %.6f)\n",
+                                p, fon_before[p], new_fon[p]);
+            }
+            const auto& gvb = active_space_->pair(p);
+            int i_idx = active_mo_indices_[gvb.p];
+            int j_idx = active_mo_indices_[gvb.q];
+            for (int row = 0; row < nso_; ++row) {
+                double tmp = Ca_->get(row, i_idx);
+                Ca_->set(row, i_idx, Ca_->get(row, j_idx));
+                Ca_->set(row, j_idx, tmp);
+            }
+            new_fon[p] = 2.0 - new_fon[p];
+        }
+    }
+    active_space_->set_fon_vector(new_fon);
+
+    // --- Step 6: Compute weights for Fock build ---
     compute_weighting_factors();
 
     timer_off("REKS: debug_fon_solver");
@@ -2089,7 +1922,7 @@ void REKS::form_C(double shift) {
 
     F_MO_diis->diagonalize(U, eps);
 
-    // OrbitalGuard: phase fix, intrusion diagnostic, eigenvalue restore
+    // OrbitalGuard: phase fix, eigenvector reordering, intrusion diagnostic, eigenvalue restore
     double** Up = U->pointer(0);
     double* eps_raw = eps->pointer();
     auto mixing = orbital_guard_.post_diag(Up, eps_raw, N, Ncore_,
@@ -2101,7 +1934,11 @@ void REKS::form_C(double shift) {
     last_max_mixing_target_ = mixing.max_mixing_target;
     last_mixing_is_virtual_ = mixing.mixing_is_virtual;
 
-    // Log intrusion diagnostic (same format as before)
+    if (reks_debug_ >= 1 && mixing.n_swaps > 0) {
+        outfile->Printf("  [SWAP-ORBS] %d eigenvector reorderings applied\n", mixing.n_swaps);
+    }
+
+    // Log residual mixing after reordering
     if (reks_debug_ >= 1 && mixing.max_active_mixing > 0.1) {
         int first_virt = active_mo_indices_.back() + 1;
         for (int a : active_mo_indices_) {

@@ -97,7 +97,7 @@ constexpr int TR_MAX_SECULAR_ITER = 50;    ///< Max iterations for secular equat
 constexpr double TR_SECULAR_TOL = 1e-12;   ///< Tolerance for secular equation convergence
 
 // FON box constraint: keep strictly interior to [eps, 2-eps]
-constexpr double FON_BOUNDARY_EPS = 5e-1;  ///< Distance from FON boundary (0 or 2)
+constexpr double FON_BOUNDARY_EPS = 1e-6;  ///< Distance from FON boundary (0 or 2)
 }  // namespace constants
 
 // ============================================================================

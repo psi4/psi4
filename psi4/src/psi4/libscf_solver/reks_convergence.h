@@ -332,6 +332,7 @@ public:
         double max_active_mixing = 0.0;  ///< Largest off-diagonal |U[a][j]|
         int max_mixing_target = -1;      ///< MO index of mixing partner
         bool mixing_is_virtual = false;  ///< true if partner is virtual
+        int n_swaps = 0;                 ///< Number of eigenvector reorderings (SwapOrbs)
     };
 
     /**
@@ -375,7 +376,15 @@ public:
     }
 
     /**
-     * @brief Post-diag: phase fix, intrusion diagnostic, eigenvalue restore.
+     * @brief Post-diag: phase fix, eigenvector reordering, intrusion diagnostic, eigenvalue restore.
+     *
+     * Eigenvector reordering (SwapOrbs): After Fock diagonalization, eigenvectors
+     * may be permuted relative to original MO ordering. For each orbital i
+     * (core + active), find which eigenvector column has its max component at
+     * position i, and swap it into column i. This prevents catastrophic orbital
+     * mixing that destroys FON pair assignments.
+     *
+     * Reference: Filatov's SwapOrbs() in reks.cpp:775-803.
      */
     inline MixingResult post_diag(double** U, double* eps, int N, int Ncore,
                                   const std::vector<int>& active_indices,
@@ -389,9 +398,52 @@ public:
             }
         }
 
-        // Extract max active-nonactive mixing
-        int first_virt = active_indices.back() + 1;
+        // Eigenvector reordering (SwapOrbs):
+        // For each orbital i = 0..last_active, find which eigenvector column j
+        // has its max absolute component at row i, meaning eigenvector j most
+        // resembles original MO i. If j != i, swap columns i and j.
+        //
+        // Filatov iterates eigenvectors and finds where each has its max component.
+        // We iterate target positions and find which column belongs there.
+        // Both approaches are greedy; this one directly ensures slot i gets the
+        // right eigenvector.
         MixingResult result;
+        int last_reorder = active_indices.empty() ? Ncore - 1 : active_indices.back();
+        for (int i = 0; i <= last_reorder; ++i) {
+            // Find which column j (>= i) has max |U[i][j]| -- i.e., which
+            // eigenvector has the largest component at position i
+            int best_j = i;
+            double best_val = std::abs(U[i][i]);
+            for (int j = i + 1; j < N; ++j) {
+                double val = std::abs(U[i][j]);
+                if (val > best_val) {
+                    best_val = val;
+                    best_j = j;
+                }
+            }
+            if (best_j != i) {
+                // Swap columns i and best_j of U
+                for (int k = 0; k < N; ++k) {
+                    double tmp = U[k][i];
+                    U[k][i] = U[k][best_j];
+                    U[k][best_j] = tmp;
+                }
+                // Swap eigenvalues
+                double tmp_eps = eps[i];
+                eps[i] = eps[best_j];
+                eps[best_j] = tmp_eps;
+
+                ++result.n_swaps;
+            }
+            // Phase fix after swap: ensure U[i][i] > 0
+            if (U[i][i] < 0.0) {
+                for (int k = 0; k < N; ++k) U[k][i] = -U[k][i];
+            }
+        }
+
+        // Extract max active-nonactive mixing (after reordering)
+        if (active_indices.empty()) return result;
+        int first_virt = active_indices.back() + 1;
         for (int a : active_indices) {
             double max_mix = 0.0;
             int max_j = -1;
