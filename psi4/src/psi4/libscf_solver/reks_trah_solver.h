@@ -92,6 +92,13 @@ struct TRAHState {
 
     static constexpr double TR_MIN = 0.01;  ///< Minimum trust radius
     static constexpr double TR_MAX = 2.0;   ///< Maximum trust radius
+
+    // Cycle detection
+    static constexpr int HISTORY_LEN = 4;
+    std::vector<std::vector<double>> step_history;  ///< Ring buffer of last 4 steps
+    int history_count = 0;       ///< Total steps recorded
+    int cycle_strikes = 0;       ///< Consecutive cycle detections
+    bool skip_tr_update = false; ///< Skip next TR update after averaging
 };
 
 // ============================================================================
@@ -259,6 +266,53 @@ class TrustRegionSolver {
         return accept;
     }
 
+    /// Compute predicted energy decrease for a given step.
+    /// pred = -(g^T s + 0.5 s^T H s).  Positive if step decreases energy.
+    static double predicted_decrease(const double* g, const double* H, const double* step, int N) {
+        double gs = 0.0;
+        double sHs = 0.0;
+        for (int i = 0; i < N; ++i) {
+            gs += g[i] * step[i];
+            for (int j = 0; j < N; ++j) {
+                sHs += step[i] * H[i * N + j] * step[j];
+            }
+        }
+        return -(gs + 0.5 * sHs);
+    }
+
+    /// Detect period-2 limit cycle from step history.
+    /// Returns indices of oscillating kappa components, empty if no cycle.
+    static std::vector<int> detect_cycle(const TRAHState& state, int n_rot) {
+        std::vector<int> oscillating;
+        if (state.history_count < TRAHState::HISTORY_LEN) return oscillating;
+
+        int h = state.history_count;
+        int i0 = (h - 1) % TRAHState::HISTORY_LEN;  // most recent
+        int i1 = (h - 2) % TRAHState::HISTORY_LEN;
+        int i2 = (h - 3) % TRAHState::HISTORY_LEN;
+        int i3 = (h - 4) % TRAHState::HISTORY_LEN;
+
+        for (int k = 0; k < n_rot; ++k) {
+            double s0 = state.step_history[i0][k];
+            double s1 = state.step_history[i1][k];
+            double s2 = state.step_history[i2][k];
+            double s3 = state.step_history[i3][k];
+
+            // Sign alternation: s0~s2 same sign, s0~s1 opposite, s1~s3 same sign
+            bool sign_alt = (s0 * s2 > 0) && (s0 * s1 < 0) && (s1 * s3 > 0);
+            if (!sign_alt) continue;
+
+            // Amplitude stability: |s0| ~ |s2| within 30%
+            double a0 = std::abs(s0), a2 = std::abs(s2);
+            if (a0 < 1e-6) continue;  // negligible
+            double ratio = (a0 > a2) ? a0 / a2 : a2 / a0;
+            if (ratio > 1.3) continue;
+
+            oscillating.push_back(k);
+        }
+        return oscillating;
+    }
+
    private:
     // --------------------------------------------------------------------
     // Internal: level-shift trust-region solver
@@ -389,20 +443,6 @@ class TrustRegionSolver {
                 step[k] += coeff * V[k * N + i];
             }
         }
-    }
-
-    /// Compute predicted energy decrease for a given step.
-    /// pred = -(g^T s + 0.5 s^T H s).  Positive if step decreases energy.
-    static double predicted_decrease(const double* g, const double* H, const double* step, int N) {
-        double gs = 0.0;
-        double sHs = 0.0;
-        for (int i = 0; i < N; ++i) {
-            gs += g[i] * step[i];
-            for (int j = 0; j < N; ++j) {
-                sHs += step[i] * H[i * N + j] * step[j];
-            }
-        }
-        return -(gs + 0.5 * sHs);
     }
 };
 

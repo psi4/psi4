@@ -292,7 +292,13 @@ void REKS::combined_step() {
         }
 
         constexpr double pred_threshold = 1e-10;
-        if (trah_state_.prev_predicted > pred_threshold) {
+        if (trah_state_.skip_tr_update) {
+            // Post-cycle-fix: don't compute rho (modified step has different pred).
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [TRAH-TR] Skipping TR update (post-cycle-fix)\n");
+            }
+            trah_state_.skip_tr_update = false;
+        } else if (trah_state_.prev_predicted > pred_threshold) {
             double actual_decrease = trah_state_.prev_energy - E_SA_actual;
             double rho = actual_decrease / trah_state_.prev_predicted;
             if (reks_debug_ >= 1) {
@@ -326,6 +332,9 @@ void REKS::combined_step() {
     // prev_energy was already updated above.
     if (step_rejected) {
         trah_state_.prev_predicted = 0.0;
+        // Do NOT reset history/strikes here. The rejected step was already recorded
+        // in the previous iteration's cycle detection block. Resetting would prevent
+        // detection of cycles that involve alternating accepted/rejected steps.
         timer_off("REKS: combined_step");
         return;
     }
@@ -393,6 +402,53 @@ void REKS::combined_step() {
     // 6. Trust-region step
     auto step_result = reks::TrustRegionSolver::compute_step(
         gh.g, gh.H, lower, upper, x_current, trah_state_);
+
+    // 6b. Cycle detection: record step, check for period-2 limit cycle
+    {
+        if (trah_state_.step_history.empty()) {
+            trah_state_.step_history.resize(reks::TRAHState::HISTORY_LEN);
+        }
+        int slot = trah_state_.history_count % reks::TRAHState::HISTORY_LEN;
+        trah_state_.step_history[slot] = step_result.step;
+        trah_state_.history_count++;
+
+        auto oscillating = reks::TrustRegionSolver::detect_cycle(trah_state_, n_rot);
+
+        if (!oscillating.empty()) {
+            trah_state_.cycle_strikes++;
+            int prev_slot = (trah_state_.history_count - 2) % reks::TRAHState::HISTORY_LEN;
+
+            if (trah_state_.cycle_strikes >= 2) {
+                // Persistent cycle: zero oscillating kappa, keep FON
+                for (int k : oscillating) {
+                    step_result.step[k] = 0.0;
+                }
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [TRAH-CYCLE] Persistent cycle (strike %d). "
+                        "Zeroed %d kappa components.\n",
+                        trah_state_.cycle_strikes, (int)oscillating.size());
+                }
+            } else {
+                // First detection: average last two steps
+                for (int i = 0; i < N; ++i) {
+                    step_result.step[i] = 0.5 * (step_result.step[i] +
+                        trah_state_.step_history[prev_slot][i]);
+                }
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [TRAH-CYCLE] Period-2 cycle detected. "
+                        "Oscillating kappa:");
+                    for (int k : oscillating) outfile->Printf(" %d", k);
+                    outfile->Printf(". Averaging steps.\n");
+                }
+            }
+
+            // Recompute predicted decrease for modified step
+            step_result.predicted_decrease = reks::TrustRegionSolver::predicted_decrease(
+                gh.g.data(), gh.H.data(), step_result.step.data(), N);
+
+            trah_state_.skip_tr_update = true;
+        }
+    }
 
     // 7. Store predicted decrease for next iteration's TR update.
     //    prev_energy is set here on first call (initialized=false),
