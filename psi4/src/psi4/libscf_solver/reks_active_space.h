@@ -620,6 +620,21 @@ public:
     virtual void fill_SI_overlap(std::vector<double>& S, int n) const;
 
     // ========================================================================
+    // B50 Scaling (DFT/MRCI correction for K2c elements)
+    // ========================================================================
+
+    /// Set HF exchange fraction (from functional->x_alpha())
+    void set_hf_exchange_fraction(double x_alpha) { x_alpha_ = x_alpha; }
+
+    /// Get (i,j) pairs of SI Hamiltonian elements requiring B50 scaling.
+    /// These are off-diagonal elements containing only K2c (bare MO ERI)
+    /// integrals, which lack the XC kernel present in K2b/K1 elements.
+    /// Default: empty (no B50 needed, e.g. REKS(2,2) or HF).
+    [[nodiscard]] virtual std::vector<std::pair<int,int>> get_b50_element_pairs() const {
+        return {};
+    }
+
+    // ========================================================================
     // SI Results Printing
     // ========================================================================
 
@@ -705,6 +720,10 @@ public:
 protected:
     /// SA weight for PPS configuration (K=0). Default = 1/n_sa_configs (equal weights).
     double w_pps_ = 0.5;
+
+    /// HF exchange fraction (0.0 = pure DFT, 0.5 = BHHLYP, 1.0 = HF).
+    /// Used by B50 scaling in compute_SI_energies.
+    double x_alpha_ = 1.0;
 
     /// GVB pairs for active orbitals (initialized by derived class constructors)
     std::vector<GVBPair> pairs_;
@@ -1024,6 +1043,10 @@ public:
 
     void fill_SI_overlap(std::vector<double>& S, int n) const override;
 
+    /// B50-scaled element pairs: K2c-only off-diagonal elements.
+    /// 6SI indices: 0=PPS1, 1=OSS1, 2=OSS2, 3=PPS2, 4=OSS3, 5=OSS4
+    [[nodiscard]] std::vector<std::pair<int,int>> get_b50_element_pairs() const override;
+
 private:
     void init_microstates();
 
@@ -1090,6 +1113,10 @@ public:
 
     void fill_SI_overlap(std::vector<double>& S, int n) const override;
 
+    /// B50-scaled element pairs: K2c-only off-diagonal elements.
+    /// 9SI indices: 0=PPS1, 1=OSS1, 2=OSS2, 3=OSS3, 4=OSS4, 5=DES1, 6=DES2, 7=DOSS0, 8=DOSS1
+    [[nodiscard]] std::vector<std::pair<int,int>> get_b50_element_pairs() const override;
+
 private:
     void init_microstates();
 
@@ -1154,6 +1181,12 @@ public:
         const SIResult& si_result) const override;
 
     void fill_SI_overlap(std::vector<double>& S, int n) const override;
+
+    /// B50-scaled element pairs for 18SI.
+    /// 18SI indices: 0=PPS1,1=OSS1,2=OSS2,3=PPS2,4=OSS3,5=OSS4,
+    ///   6=DES1,7=DES2,8=DES3,9=DES4,10=OSS_DES1,11=OSS_DES2,
+    ///   12=OSS_DES3,13=OSS_DES4,14=DDES1,15=DDES2,16=DOSS0,17=DOSS1
+    [[nodiscard]] std::vector<std::pair<int,int>> get_b50_element_pairs() const override;
 
 private:
     void init_microstates();

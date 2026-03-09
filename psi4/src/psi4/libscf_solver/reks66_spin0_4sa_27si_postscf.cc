@@ -3271,7 +3271,7 @@ DeltaIntegrals compute_deltas(
         -F_b(22, d, e) + F_b(23, d, e));
 
     // K2c: bare MO ERI lookup (4 distinct orbitals)
-    // Framework applies B50 scaling to compensate for missing XC kernel
+    // B50 scaling applied in compute_SI_energies() after fill_SI_hamiltonian()
     const int N = 6;
     const int N2 = 36;
     const int N3 = 216;

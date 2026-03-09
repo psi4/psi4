@@ -572,6 +572,9 @@ void REKS::reks_common_init() {
     // Create active space via registry dispatch
     active_space_ = reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_K, reks_G);
 
+    // Set HF exchange fraction for B50 scaling of K2c SI elements
+    active_space_->set_hf_exchange_fraction(functional_->x_alpha());
+
     // Validate initial FON array size against active space
     if (!reks_initial_fons_.empty()) {
         int expected = active_space_->n_pairs();

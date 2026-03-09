@@ -1373,6 +1373,28 @@ REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
     fill_SI_hamiltonian(H, n, E_micro, F_alpha_MO, F_beta_MO,
                         lagrangians, active_mo_indices, active_eri);
 
+    // B50 scaling for K2c-only off-diagonal elements (DFT/MRCI correction).
+    // For DFT functionals, 4-index ERI replace XC kernel in these elements;
+    // the B50 formula compensates for this approximation.
+    // Eq. B50, Filatov/Martinez/Kim, JCP 147, 064104 (2017):
+    //   H_kl_scaled = p1 * H_kl * exp(-p2 * (E_k - E_l)^4)
+    // Parameters from Grimme & Waletzke, JCP 111, 5645 (1999).
+    // For HF (x_alpha = 1.0): exchange is exact, no scaling needed.
+    if (x_alpha_ < 1.0 - 1e-10) {
+        auto b50_pairs = get_b50_element_pairs();
+        if (!b50_pairs.empty()) {
+            constexpr double p1 = 0.619;
+            constexpr double p2 = 3.27;
+            for (auto [i, j] : b50_pairs) {
+                double dE = H[i * n + i] - H[j * n + j];
+                double dE4 = dE * dE * dE * dE;
+                double scale = p1 * std::exp(-p2 * dE4);
+                H[i * n + j] *= scale;
+                H[j * n + i] *= scale;
+            }
+        }
+    }
+
     // Overlap matrix (identity for orthogonal SI, non-trivial for S != I)
     std::vector<double> S(n * n, 0.0);
     fill_SI_overlap(S, n);

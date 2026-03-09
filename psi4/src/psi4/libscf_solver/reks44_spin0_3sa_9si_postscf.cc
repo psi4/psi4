@@ -406,7 +406,7 @@ DeltaIntegrals compute_deltas(
         -F_b(6, b, c) + F_b(7, b, c));
 
     // K2c: bare MO ERI lookup (4 distinct orbitals)
-    // Framework applies B50 scaling to compensate for missing XC kernel
+    // B50 scaling applied in compute_SI_energies() after fill_SI_hamiltonian()
     const int N = 4;
     const int N2 = 16;
     const int N3 = 64;
@@ -877,6 +877,25 @@ void REKS44_Spin0_3SA_9SI::fill_SI_overlap(
     S[7 * n + 7] = 1.0;
     // S[8][8]: DOSS_SPS1_1
     S[8 * n + 8] = 1.0;
+}
+
+// ============================================================================
+// B50 element pairs: K2c-only off-diagonal SI Hamiltonian elements
+// ============================================================================
+
+std::vector<std::pair<int,int>> REKS44_Spin0_3SA_9SI::get_b50_element_pairs() const {
+    // 9SI indices: 0=PPS1, 1=OSS1, 2=OSS2, 3=OSS3, 4=OSS4,
+    //              5=DES1, 6=DES2, 7=DOSS_SPS1_0, 8=DOSS_SPS1_1
+    //
+    // Elements containing ONLY K2c (bare 4-index MO ERI, no XC kernel):
+    // Verified against ssr44.txt generator output (p1 * H[...] markers).
+    return {
+        {0, 7}, {0, 8},   // PPS1 - DOSS states
+        {1, 2},            // OSS1 - OSS2
+        {3, 4},            // OSS3 - OSS4
+        {5, 7}, {5, 8},   // DES1 - DOSS states
+        {6, 7}, {6, 8},   // DES2 - DOSS states
+    };
 }
 
 void REKS44_Spin0_3SA_9SI::print_si_results(

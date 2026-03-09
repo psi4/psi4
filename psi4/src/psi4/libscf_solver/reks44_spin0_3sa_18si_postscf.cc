@@ -820,7 +820,7 @@ DeltaIntegrals compute_deltas(
         -F_b(6, b, c) + F_b(7, b, c));
 
     // K2c: bare MO ERI lookup (4 distinct orbitals)
-    // Framework applies B50 scaling to compensate for missing XC kernel
+    // B50 scaling applied in compute_SI_energies() after fill_SI_hamiltonian()
     const int N = 4;
     const int N2 = 16;
     const int N3 = 64;
@@ -2967,6 +2967,32 @@ void REKS44_Spin0_3SA_18SI::print_si_results(
     }
 
     outfile->Printf("  ============================================================\n\n");
+}
+
+// B50 element pairs: off-diagonal SI Hamiltonian elements that use bare MO ERI (K2c)
+// and need DFT/MRCI-style scaling. 24 pairs for 18SI.
+// Index mapping: 0=PPS1, 1=OSS1, 2=OSS2, 3=PPS2, 4=OSS3, 5=OSS4,
+//   6=DES1, 7=DES2, 8=DES3, 9=DES4, 10=OSS_DES1, 11=OSS_DES2,
+//   12=OSS_DES3, 13=OSS_DES4, 14=DDES1, 15=DDES2, 16=DOSS0, 17=DOSS1
+std::vector<std::pair<int,int>> REKS44_Spin0_3SA_18SI::get_b50_element_pairs() const {
+    return {
+        {0, 16}, {0, 17},     // PPS1 - DOSS states
+        {3, 16}, {3, 17},     // PPS2 - DOSS states
+        {1, 2},                // OSS1 - OSS2
+        {1, 11},               // OSS1 - OSS_DES2
+        {2, 10},               // OSS2 - OSS_DES1
+        {4, 5},                // OSS3 - OSS4
+        {4, 13},               // OSS3 - OSS_DES4
+        {5, 12},               // OSS4 - OSS_DES3
+        {6, 16}, {6, 17},     // DES1 - DOSS states
+        {7, 16}, {7, 17},     // DES2 - DOSS states
+        {8, 16}, {8, 17},     // DES3 - DOSS states
+        {9, 16}, {9, 17},     // DES4 - DOSS states
+        {10, 11},              // OSS_DES1 - OSS_DES2
+        {12, 13},              // OSS_DES3 - OSS_DES4
+        {14, 16}, {14, 17},   // DDES1 - DOSS states
+        {15, 16}, {15, 17},   // DDES2 - DOSS states
+    };
 }
 
 }  // namespace reks

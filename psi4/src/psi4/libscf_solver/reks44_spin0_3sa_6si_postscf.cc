@@ -343,7 +343,7 @@ DeltaIntegrals compute_deltas(
         -F_b(6, b, c) + F_b(7, b, c));
 
     // K2c: bare MO ERI lookup (4 distinct orbitals)
-    // Framework applies B50 scaling to compensate for missing XC kernel
+    // B50 scaling applied in compute_SI_energies() after fill_SI_hamiltonian()
     const int N = 4;
     const int N2 = 16;
     const int N3 = 64;
@@ -649,6 +649,20 @@ void REKS44_Spin0_3SA_6SI::fill_SI_overlap(
     double diag_5 = 0.5 * m1_b
                     + 0.5 * m1_d;
     S[5 * n + 5] = diag_5;
+}
+
+// ============================================================================
+// B50 element pairs: K2c-only off-diagonal SI Hamiltonian elements
+// ============================================================================
+
+std::vector<std::pair<int,int>> REKS44_Spin0_3SA_6SI::get_b50_element_pairs() const {
+    // 6SI indices: 0=PPS1, 1=OSS1, 2=OSS2, 3=PPS2, 4=OSS3, 5=OSS4
+    //
+    // Elements containing ONLY K2c (bare 4-index MO ERI):
+    return {
+        {1, 2},   // OSS1 - OSS2
+        {4, 5},   // OSS3 - OSS4
+    };
 }
 
 void REKS44_Spin0_3SA_6SI::print_si_results(
