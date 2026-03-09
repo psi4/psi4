@@ -24,15 +24,15 @@ set {
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values
-n_a_ref = 1.9895208431
-n_d_ref = 0.0104791569
-n_b_ref = 1.6711957349
-n_c_ref = 0.3288042651
+n_a_ref = 1.9895208542
+n_d_ref = 0.0104791458
+n_b_ref = 1.6711956696
+n_c_ref = 0.3288043304
 
 # 18x18 SI-SA-REKS (generalized eigenproblem with S != I)
-E_SI_S0_ref = -2.0665379313
-E_SI_S1_ref = -1.9071823450
-E_SI_S2_ref = -1.7881644082
+E_SI_S0_ref = -2.0082840768
+E_SI_S1_ref = -1.9462091409
+E_SI_S2_ref = -1.6933383023
 
 # Test FON values (same as 9SI since SA-REKS SCF is identical)
 compare_values(n_a_ref, wfn.get_fon_p(0), 7, "FON n_a (pair 0)")  #TEST

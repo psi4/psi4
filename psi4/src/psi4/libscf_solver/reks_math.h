@@ -98,6 +98,8 @@ constexpr double TR_SECULAR_TOL = 1e-12;   ///< Tolerance for secular equation c
 
 // FON box constraint: keep strictly interior to [eps, 2-eps]
 constexpr double FON_BOUNDARY_EPS = 1e-6;  ///< Distance from FON boundary (0 or 2)
+
+constexpr double H_FF_EIGENVALUE_FLOOR = 0.01;  ///< Min eigenvalue for H_ff regularization
 }  // namespace constants
 
 // ============================================================================
@@ -459,6 +461,44 @@ inline void jacobi_diagonalize(double* H, int n, std::vector<double>& eigenvalue
             }
         }
     }
+}
+
+/// Clip eigenvalues of symmetric NxN matrix below floor.
+/// Eigendecomposes H, clips lambda_i = max(lambda_i, floor), reconstructs.
+/// Returns number of eigenvalues clipped.
+inline int clip_negative_eigenvalues(double* H, int n, double floor) {
+    if (n <= 0) return 0;
+    if (n == 1) {
+        int clipped = (H[0] < floor) ? 1 : 0;
+        if (clipped) H[0] = floor;
+        return clipped;
+    }
+
+    std::vector<double> H_work(H, H + n * n);
+    std::vector<double> evals, evecs;
+    jacobi_diagonalize(H_work.data(), n, evals, evecs);
+
+    int n_clipped = 0;
+    for (int i = 0; i < n; ++i) {
+        if (evals[i] < floor) {
+            evals[i] = floor;
+            ++n_clipped;
+        }
+    }
+    if (n_clipped == 0) return 0;
+
+    // Reconstruct: H[a][b] = sum_k evecs[a*n+k] * evals[k] * evecs[b*n+k]
+    for (int a = 0; a < n; ++a) {
+        for (int b = 0; b <= a; ++b) {
+            double val = 0.0;
+            for (int k = 0; k < n; ++k) {
+                val += evecs[a * n + k] * evals[k] * evecs[b * n + k];
+            }
+            H[a * n + b] = val;
+            H[b * n + a] = val;
+        }
+    }
+    return n_clipped;
 }
 
 /**

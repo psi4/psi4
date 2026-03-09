@@ -330,6 +330,37 @@ void REKS::combined_step() {
         return;
     }
 
+    // 2a. CI-init: on first call, initialize FON from CI Hamiltonian diag.
+    //     This gives a physically motivated starting point for FON optimization,
+    //     especially important for REKS(6,6) where the landscape has multiple minima.
+    if (!trah_state_.initialized) {
+        auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_);
+
+        // FON escape: CI-init from early-iteration Fock (bad orbitals) can give
+        // near-boundary FON. Once at boundary, TRAH can't escape (H_ff diverges).
+        // Clamp suspicious values to 1.0 (equal occupancy = open-shell default).
+        const double escape_lo = 0.1;
+        const double escape_hi = 1.9;
+        for (int k = 0; k < n_fon; ++k) {
+            if (ci_fon[k] < escape_lo || ci_fon[k] > escape_hi) {
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [TRAH] FON escape: pair %d CI-init=%.6f -> 1.0\n",
+                                    k, ci_fon[k]);
+                }
+                ci_fon[k] = 1.0;
+            }
+        }
+
+        for (int k = 0; k < n_fon; ++k) {
+            active_space_->set_pair_fon(k, ci_fon[k]);
+        }
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [TRAH] CI-init FON:");
+            for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", ci_fon[k]);
+            outfile->Printf("\n");
+        }
+    }
+
     // 2. Build generalized Fock for orbital gradient
     auto F_gen = build_generalized_fock();
 
@@ -386,12 +417,42 @@ void REKS::combined_step() {
     // NOTE: compute_weighting_factors() NOT called here.
     // form_D() will call it after form_C() completes.
 
-    // 9. Orbital rotation: currently disabled.
-    //    For REKS(2,2), g_orb=0 (Fock diag handles the single active-active rotation).
-    //    For REKS(4,4), orbital rotation via TRAH will require disabling DIIS
-    //    to avoid the positive feedback loop between TRAH rotations and DIIS
-    //    extrapolation. This is future work.
-    //    The Fock diag in form_C() handles orbital optimization via DIIS as before.
+    // 9. Apply orbital rotation via exp(K).
+    //    Build antisymmetric K matrix from kappa vector, compute U = exp(K),
+    //    and rotate Ca_ = Ca_ * U. This handles active-active orbital mixing
+    //    that Fock diagonalization cannot do correctly when pair gaps invert.
+    if (n_rot > 0) {
+        int nmo = nsopi_[0];
+        auto K = std::make_shared<Matrix>("K rotation", nmo, nmo);
+        K->zero();
+        double** Kp = K->pointer(0);
+
+        int idx = 0;
+        double max_kappa = 0.0;
+        for (int i = 0; i < n_act; ++i) {
+            for (int j = i + 1; j < n_act; ++j) {
+                int ai = active_mo_indices_[i];
+                int aj = active_mo_indices_[j];
+                double kappa_ij = step_result.step[idx];
+                Kp[ai][aj] = kappa_ij;
+                Kp[aj][ai] = -kappa_ij;
+                if (std::abs(kappa_ij) > max_kappa) max_kappa = std::abs(kappa_ij);
+                ++idx;
+            }
+        }
+
+        // U = exp(K) via Pade approximation (order=4, with scaling)
+        K->expm(4, true);  // K is now U in-place
+
+        // Ca_ = Ca_ * U
+        auto Ca_rotated = linalg::doublet(Ca_, K, false, false);
+        Ca_->copy(Ca_rotated);
+        Cb_->copy(Ca_);
+
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [TRAH] Applied orbital rotation: max|kappa|=%.6f\n", max_kappa);
+        }
+    }
 
     if (reks_debug_ >= 1) {
         double g_norm = 0.0;
@@ -422,6 +483,11 @@ void REKS::combined_step() {
             outfile->Printf(" %10.6f", gh.H[i * N + i]);
         }
         outfile->Printf(" ]\n");
+
+        if (gh.n_hff_clipped > 0) {
+            outfile->Printf("  [TRAH] H_ff: %d eigenvalue(s) clipped to %.4f\n",
+                             gh.n_hff_clipped, reks::constants::H_FF_EIGENVALUE_FLOOR);
+        }
 
         // Print full Hessian if small
         if (N <= 8) {
@@ -1389,6 +1455,14 @@ void REKS::compute_sa_energies() {
 
     if (reks_debug_ >= 1) {
         print_sa_energies();
+
+        // Compact single-line microstate energies for parser
+        int n_sa_local = n_sa_microstates();
+        outfile->Printf("  [EMICRO] iter=%d", iteration_);
+        for (int L = 0; L < n_sa_local; ++L) {
+            outfile->Printf(" E%d=%.10f", L, E_micro_[L]);
+        }
+        outfile->Printf("\n");
     }
 }
 
@@ -1481,31 +1555,30 @@ void REKS::debug_fon_solver() {
         outfile->Printf("\n");
     }
 
-    // --- Step 1: CI init starting point (Filatov's approach) ---
-    // Diagonalize CI Hamiltonian every iteration to get FON from ground state
-    // eigenvector. Adapts to orbital rotations between SCF iterations.
-    auto fon_ci = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_);
-
+    // --- Step 1: CI-init starting point from Hamiltonian diagonalization ---
+    // Reference rexslv4x4 does this EVERY SCF iteration (lines 349-360 of reks_solver.cpp).
+    auto fon_start = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_);
     if (reks_debug_ >= 1) {
-        outfile->Printf("  [FON_MICRO] CI init FON =");
-        for (int p = 0; p < P; ++p) outfile->Printf(" %.8f", fon_ci[p]);
+        outfile->Printf("  [FON_MICRO] CI-init FON =");
+        for (int p = 0; p < P; ++p) outfile->Printf(" %.8f", fon_start[p]);
         outfile->Printf("\n");
     }
 
     // --- Step 2: NR with golden-ratio line search to full convergence ---
+    // Reference uses maxit=20 with cnvlim=1e-12 (reks.cpp line 4313).
     auto obj = active_space_->build_fon_objective(E_micro_);
     reks::FONMicroSolver solver(P);
     reks::MicroSolverConfig cfg;
-    cfg.max_nr_iter = 50;
+    cfg.max_nr_iter = 20;  // Match reference maxit=20
     cfg.max_ls_iter = 20;
     cfg.convergence_tol = 1e-12;
     cfg.lower_bound = reks::constants::FON_BOUNDARY_EPS;
     cfg.upper_bound = 2.0 - reks::constants::FON_BOUNDARY_EPS;
-    cfg.min_eigenvalue = 0.01;
+    cfg.min_eigenvalue = 1e-8;
     cfg.two_pass_ls = true;
     cfg.debug_level = reks_debug_;
 
-    auto result = solver.solve(obj, fon_ci, cfg);
+    auto result = solver.solve(obj, fon_start, cfg);
 
     // --- Step 3: Apply result ---
     active_space_->set_fon_vector(result.fon);
@@ -1740,7 +1813,7 @@ void REKS::form_F() {
             for (int j = i + 1; j < n_act; ++j) {
                 int ai = active_mo_indices_[i];
                 int aj = active_mo_indices_[j];
-                double g_ij = 2.0 * (Fg[ai][aj] - Fg[aj][ai]);
+                double g_ij = -2.0 * (Fg[ai][aj] - Fg[aj][ai]);
                 outfile->Printf("    g_orb(%d,%d) = %12.8f\n", ai, aj, g_ij);
                 g_orb_sq += g_ij * g_ij;
             }
@@ -1833,6 +1906,77 @@ void REKS::form_F() {
     // For RHF: Fb_ = Fa_
     Fb_->copy(Fa_);
 
+    // Single-line F_reks diagnostics (debug >= 1): active-block Fock matrix
+    if (reks_debug_ >= 1) {
+        double** Fmo = F_reks_MO->pointer(0);
+        int n_act = active_mo_indices_.size();
+        // Diagonal: effective orbital energies
+        std::string diag_str = "  [F_REKS] diag:";
+        for (int i = 0; i < n_act; ++i) {
+            int mi = active_mo_indices_[i];
+            char buf[32];
+            snprintf(buf, sizeof(buf), " F(%d)=%.6f", mi, Fmo[mi][mi]);
+            diag_str += buf;
+        }
+        outfile->Printf("%s\n", diag_str.c_str());
+
+        // Off-diagonal: coupling elements (drive orbital rotation)
+        std::string offdiag_str = "  [F_REKS] offdiag:";
+        for (int i = 0; i < n_act; ++i) {
+            for (int j = i + 1; j < n_act; ++j) {
+                int mi = active_mo_indices_[i];
+                int mj = active_mo_indices_[j];
+                char buf[48];
+                snprintf(buf, sizeof(buf), " F(%d,%d)=%.6f", mi, mj, Fmo[mi][mj]);
+                offdiag_str += buf;
+            }
+        }
+        outfile->Printf("%s\n", offdiag_str.c_str());
+
+        // Core-active and active-virtual coupling (off-block mixing)
+        double max_core_active = 0.0, max_active_virt = 0.0;
+        int first_active = active_mo_indices_.front();
+        int last_active = active_mo_indices_.back();
+        for (int a : active_mo_indices_) {
+            for (int c = 0; c < first_active; ++c) {
+                max_core_active = std::max(max_core_active, std::abs(Fmo[c][a]));
+            }
+            for (int v = last_active + 1; v < N; ++v) {
+                max_active_virt = std::max(max_active_virt, std::abs(Fmo[a][v]));
+            }
+        }
+        outfile->Printf("  [F_REKS] max_core_active=%.6f max_active_virt=%.6f\n",
+                        max_core_active, max_active_virt);
+
+        // F_REKS spread, pair gaps, maxOffDiag (audit diagnostics)
+        double F_min = 1e10, F_max = -1e10;
+        for (int i = 0; i < n_act; ++i) {
+            int mi = active_mo_indices_[i];
+            F_min = std::min(F_min, Fmo[mi][mi]);
+            F_max = std::max(F_max, Fmo[mi][mi]);
+        }
+        outfile->Printf("  [F_REKS] spread=%.6f", F_max - F_min);
+
+        // Intra-pair gaps: F(bonding) - F(antibonding) for each pair
+        int np_local = active_space_->n_pairs();
+        for (int p = 0; p < np_local; ++p) {
+            int ip = active_mo_indices_[active_space_->pair(p).p];
+            int iq = active_mo_indices_[active_space_->pair(p).q];
+            outfile->Printf(" pair_gap%d=%.6f", p, Fmo[ip][ip] - Fmo[iq][iq]);
+        }
+
+        // maxOffDiag: max |F(i,j)| for i!=j in active block
+        double maxOff = 0.0;
+        for (int i = 0; i < n_act; ++i) {
+            for (int j = i + 1; j < n_act; ++j) {
+                int mi = active_mo_indices_[i];
+                int mj = active_mo_indices_[j];
+                maxOff = std::max(maxOff, std::abs(Fmo[mi][mj]));
+            }
+        }
+        outfile->Printf(" maxoffdiag=%.6f\n", maxOff);
+    }
+
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === REKS Coupling Fock Matrix ===\n");
         outfile->Printf("  tr(F_reks_AO) = %15.10f\n", F_reks_->trace());
@@ -1891,33 +2035,67 @@ void REKS::form_C(double shift) {
         combined_step();
     }
 
-    // MO-basis orbital update with DIIS support:
-    // Convert DIIS-extrapolated Fa_ back to MO basis: F_MO = C^T * Fa_ * C
-    // C is S-orthonormal (C^T*S*C = I), so this correctly recovers F_MO
-    // Note: combined_step() only adjusts FON; Ca_ is unchanged at this point.
+    // MO-basis orbital update:
+    // Convert Fa_ to MO basis: F_MO = C^T * Fa_ * C
+    // C is S-orthonormal (C^T*S*C = I), so this correctly recovers F_MO.
+    // Note: combined_step() has already rotated Ca_ via exp(K) and updated FON.
 
     int N = nsopi_[0];
 
     // Convert Fa_ (possibly DIIS-extrapolated) back to MO basis: F_MO = C^T * Fa_ * C
     auto F_MO_diis = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
 
-    // Note: no active-active block freeze for TRAH. The Fock diag handles
-    // orbital optimization via DIIS as in the legacy code. TRAH only adjusts FON.
-    // Freezing the active block was found to prevent DIIS convergence
-    // (persistent Dnorm ~ 3.5e-4 leading to exponential instability).
+    // Freeze active-active block: zero off-diagonal elements so that
+    // Fock diagonalization does not undo TRAH kappa rotations.
+    // TRAH handles active-active mixing; Fock diag handles occ-virt.
+    if (use_trah_ && iteration_ > 0) {
+        int n_act = static_cast<int>(active_mo_indices_.size());
+        double** Fmo = F_MO_diis->pointer(0);
+        for (int i = 0; i < n_act; ++i)
+            for (int j = 0; j < n_act; ++j)
+                if (i != j)
+                    Fmo[active_mo_indices_[i]][active_mo_indices_[j]] = 0.0;
+    }
 
     // OrbitalGuard: staircase level shift before diag
     auto U = std::make_shared<Matrix>("Eigenvectors", N, N);
     auto eps = std::make_shared<Vector>("Eigenvalues", N);
 
     double** Fmo_guard = F_MO_diis->pointer(0);
+
+    // [FORM_C] one-line diagnostic: F_REKS diag (active block), off-diag, shift from Python
+    if (reks_debug_ >= 1) {
+        int n_act = static_cast<int>(active_mo_indices_.size());
+        outfile->Printf("  [FORM_C] iter=%d shift_from_python=%.3f F_diag=", iteration_, shift);
+        for (int k = 0; k < n_act; ++k)
+            outfile->Printf(" %.6f", Fmo_guard[active_mo_indices_[k]][active_mo_indices_[k]]);
+        outfile->Printf(" F_offdiag=");
+        for (int i = 0; i < n_act; ++i)
+            for (int j = i + 1; j < n_act; ++j)
+                outfile->Printf(" (%d,%d)=%.6f", i, j, Fmo_guard[active_mo_indices_[i]][active_mo_indices_[j]]);
+        // FON at this point
+        outfile->Printf(" FON=");
+        for (int p = 0; p < active_space_->n_pairs(); ++p)
+            outfile->Printf(" %.6f", active_space_->pair(p).fon_p);
+        outfile->Printf("\n");
+    }
+
+    // Build pair info for pair-aware staircase
+    std::vector<std::pair<int,int>> gvb_pairs;
+    for (int p = 0; p < active_space_->n_pairs(); ++p)
+        gvb_pairs.emplace_back(active_space_->pair(p).p, active_space_->pair(p).q);
     double applied_shift = orbital_guard_.pre_diag(Fmo_guard, N, Ncore_, active_mo_indices_,
-                                                   convergence_state_, reks_debug_, shift);
+                                                   gvb_pairs, convergence_state_, reks_debug_, shift);
 
     if (reks_debug_ >= 1 && applied_shift > 0.0) {
         int n_active = static_cast<int>(active_mo_indices_.size());
         outfile->Printf("  [LEVEL-SHIFT] staircase S=%.3f, n_active=%d, virtual_shift=%.1f\n",
                         applied_shift, n_active, (n_active + 1) * applied_shift);
+        for (const auto& inv : orbital_guard_.inverted_pairs()) {
+            outfile->Printf("  [STAIRCASE] pair (%d,%d) inverted: F(%d)=%.6f > F(%d)=%.6f, swapping shifts\n",
+                            inv.p, inv.q, active_mo_indices_[inv.p], inv.F_p,
+                            active_mo_indices_[inv.q], inv.F_q);
+        }
     }
 
     F_MO_diis->diagonalize(U, eps);
@@ -1934,8 +2112,15 @@ void REKS::form_C(double shift) {
     last_max_mixing_target_ = mixing.max_mixing_target;
     last_mixing_is_virtual_ = mixing.mixing_is_virtual;
 
-    if (reks_debug_ >= 1 && mixing.n_swaps > 0) {
-        outfile->Printf("  [SWAP-ORBS] %d eigenvector reorderings applied\n", mixing.n_swaps);
+    // [FORM_C] post-diag diagnostic: eigenvalues, mixing, swaps
+    if (reks_debug_ >= 1) {
+        int n_act = static_cast<int>(active_mo_indices_.size());
+        outfile->Printf("  [FORM_C] post_diag eps=");
+        for (int k = 0; k < n_act; ++k)
+            outfile->Printf(" %.6f", eps_raw[active_mo_indices_[k]]);
+        outfile->Printf(" max_mix=%.4f mix_target=%d swaps=%d shift_applied=%.3f\n",
+                        mixing.max_active_mixing, mixing.max_mixing_target,
+                        mixing.n_swaps, applied_shift);
     }
 
     // Log residual mixing after reordering
@@ -1973,6 +2158,46 @@ void REKS::form_C(double shift) {
         eps_a[i] = eps_p[i];
     }
     epsilon_b_->copy(*epsilon_a_);
+
+    // Single-line orbital rotation diagnostic (debug >= 1)
+    // U is the rotation matrix: C_new = C_old * U. The off-diagonal elements
+    // of U reveal how much each MO mixes with others.
+    if (reks_debug_ >= 1) {
+        int n_act = active_mo_indices_.size();
+        // Active MO diagonal of U: 1.0 = no change, cos(theta) for rotation
+        std::string u_str = "  [ORB-ROT] U_diag:";
+        for (int i = 0; i < n_act; ++i) {
+            int mi = active_mo_indices_[i];
+            char buf[32];
+            snprintf(buf, sizeof(buf), " U(%d,%d)=%.6f", mi, mi, Up[mi][mi]);
+            u_str += buf;
+        }
+        // Active-active off-diagonal: mixing between active MOs
+        u_str += " | offdiag:";
+        for (int i = 0; i < n_act; ++i) {
+            for (int j = i + 1; j < n_act; ++j) {
+                int mi = active_mo_indices_[i];
+                int mj = active_mo_indices_[j];
+                char buf[32];
+                snprintf(buf, sizeof(buf), " U(%d,%d)=%.6f", mi, mj, Up[mi][mj]);
+                u_str += buf;
+            }
+        }
+        outfile->Printf("%s\n", u_str.c_str());
+
+        // Orbital energies around active space (single line)
+        int first_active = active_mo_indices_.front();
+        int last_active = active_mo_indices_.back();
+        std::string eps_str = "  [ORB-EPS]";
+        for (int i = std::max(0, first_active - 1); i < std::min(N, last_active + 2); ++i) {
+            char buf[32];
+            const char* tag = (i < first_active) ? "core" :
+                              (i > last_active) ? "virt" : "active";
+            snprintf(buf, sizeof(buf), " eps[%d]=%.6f(%s)", i, eps_p[i], tag);
+            eps_str += buf;
+        }
+        outfile->Printf("%s\n", eps_str.c_str());
+    }
 
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === MO-basis Orbital Update ===\n");
@@ -2377,10 +2602,48 @@ void REKS::print_iteration_diagnostics() {
     outfile->Printf(" flips=%d", microstate_flip_count_);
     outfile->Printf(" E_osc=%d", energy_oscillation_count_);
 
+    // Closed-active orbital gap
+    double ca_gap = 0.0;
+    if (epsilon_a_ && !active_mo_indices_.empty()) {
+        double* eps = epsilon_a_->pointer(0);
+        int first_active = active_mo_indices_.front();
+        if (first_active > 0) {
+            ca_gap = eps[first_active] - eps[first_active - 1];
+        }
+    }
+    outfile->Printf(" ca_gap=%+.6e", ca_gap);
+
     // FON values
     for (int p = 0; p < np; ++p) {
-        outfile->Printf(" fon%d=%.10e", p, d.valid ? d.fon[p] : active_space_->pair(p).fon_p);
+        double fp = d.valid ? d.fon[p] : active_space_->pair(p).fon_p;
+        outfile->Printf(" fon%d=%.10e", p, fp);
     }
+
+    // FON delta (change from previous iteration)
+    for (int p = 0; p < np; ++p) {
+        double fp = d.valid ? d.fon[p] : active_space_->pair(p).fon_p;
+        double prev_fp = (p < static_cast<int>(prev_fon_.size())) ? prev_fon_[p] : fp;
+        outfile->Printf(" dfon%d=%+.6e", p, fp - prev_fp);
+    }
+
+    // FON boundary flags (within 0.001 of 0 or 2)
+    int n_boundary = 0;
+    for (int p = 0; p < np; ++p) {
+        double fp = d.valid ? d.fon[p] : active_space_->pair(p).fon_p;
+        if (fp >= 1.999 || fp <= 0.001) n_boundary++;
+    }
+    outfile->Printf(" fon_boundary=%d", n_boundary);
+
+    // Weighting factors C_L (compact: all on one line)
+    int n_micro = n_microstates();
+    int n_neg_CL = 0;
+    outfile->Printf(" CL=");
+    for (int L = 0; L < n_micro; ++L) {
+        outfile->Printf("%.6f", C_micro_[L]);
+        if (L < n_micro - 1) outfile->Printf(",");
+        if (C_micro_[L] < -1e-10) n_neg_CL++;
+    }
+    outfile->Printf(" CL_neg=%d", n_neg_CL);
 
     if (d.valid) {
         // Gradient
@@ -2408,6 +2671,12 @@ void REKS::print_iteration_diagnostics() {
     }
 
     outfile->Printf("\n");
+
+    // Save current FON for delta computation next iteration
+    prev_fon_.resize(np);
+    for (int p = 0; p < np; ++p) {
+        prev_fon_[p] = d.valid ? d.fon[p] : active_space_->pair(p).fon_p;
+    }
 }
 
 SharedMatrix REKS::SI_hamiltonian() const {

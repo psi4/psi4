@@ -610,7 +610,9 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     cs_indices.reserve(N);
     cs_bits.reserve(N);
 
-    for (int L = 0; L < n_microstates(); L++) {
+    // Only iterate SA microstates -- SI-only microstates have E_micro=0 during SCF
+    const int n_sa_micro = n_sa_microstates();
+    for (int L = 0; L < n_sa_micro; L++) {
         if (!microstate(L).is_closed_shell()) continue;
         std::vector<int> bits(P);
         for (int k = 0; k < P; k++) {
@@ -646,7 +648,7 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     std::vector<double> couplings(P, 0.0);
     for (int k = 0; k < P; k++) {
         int Sz0_L = -1, Sz1_L = -1;
-        for (int L = 0; L < n_microstates(); L++) {
+        for (int L = 0; L < n_sa_micro; L++) {
             if (microstate(L).is_closed_shell()) continue;
             if (!matches_coupling_pattern(L, k)) continue;
             double sz = microstate(L).Sz();

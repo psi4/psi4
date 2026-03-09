@@ -48,6 +48,7 @@
 #include <string>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace psi {
 namespace reks {
@@ -328,6 +329,16 @@ private:
  */
 class OrbitalGuard {
 public:
+    struct InvertedPair {
+        int p;          ///< Bonding index in active space
+        int q;          ///< Antibonding index in active space
+        double F_p;     ///< Fock diagonal of bonding orbital
+        double F_q;     ///< Fock diagonal of antibonding orbital
+    };
+
+    /// Pairs that had inverted Fock diagonals in last pre_diag call
+    const std::vector<InvertedPair>& inverted_pairs() const { return last_inverted_pairs_; }
+
     struct MixingResult {
         double max_active_mixing = 0.0;  ///< Largest off-diagonal |U[a][j]|
         int max_mixing_target = -1;      ///< MO index of mixing partner
@@ -336,19 +347,24 @@ public:
     };
 
     /**
-     * @brief Apply staircase level shift before diagonalization.
+     * @brief Apply pair-aware staircase level shift before diagonalization.
      *
      * Creates equal gap S between all adjacent orbital subspaces:
      *   Core: level 0 (no shift)
-     *   Active_k: level (k+1)*S
+     *   Active_k: level (k+1)*S  (default staircase)
      *   Virtual: level (n_active+1)*S
      *
-     * Shift S = max(user_shift, adaptive suggestion from convergence state).
+     * Pair-aware correction: For each GVB pair (p,q), if the Fock diagonal
+     * is inverted (F[p][p] > F[q][q]), swap the staircase levels for that pair.
+     * This prevents the staircase from amplifying eigenvalue inversion at
+     * stretched geometries, which causes catastrophic orbital rotation and
+     * FON collapse to closed-shell.
      *
      * @param F_MO    Fock matrix pointer (modified in place)
      * @param N       Matrix dimension
      * @param Ncore   Number of core orbitals
      * @param active_indices  Active MO indices (sorted ascending)
+     * @param pairs   GVB pairs: (p_idx, q_idx) within active space
      * @param state   Convergence state snapshot
      * @param debug   Debug level
      * @param user_shift  User-specified shift floor (from LEVEL_SHIFT option)
@@ -356,22 +372,52 @@ public:
      */
     inline double pre_diag(double** F_MO, int N, int Ncore,
                            const std::vector<int>& active_indices,
+                           const std::vector<std::pair<int,int>>& pairs,
                            const ConvergenceState& state, int debug,
                            double user_shift = 0.0) {
         double shift = std::max(user_shift, state.suggested_level_shift());
+
+        // Safety staircase DISABLED for audit.
+        // Was: sticky inversion detection forcing S >= 1.0.
+        // Audit Round 2 showed this causes wrong convergence at R=3.0.
+        // TODO: replace with proper fix after audit completes.
+
         last_shift_ = shift;
         if (shift <= 0.0) return 0.0;
 
         int n_active = static_cast<int>(active_indices.size());
         int first_virt = active_indices.back() + 1;
 
-        // Staircase: core=0, active_k=+(k+1)*S, virtual=+(n_active+1)*S
+        // Build per-active staircase levels: default is (k+1)*S
+        last_active_shifts_.resize(n_active);
         for (int k = 0; k < n_active; ++k)
-            F_MO[active_indices[k]][active_indices[k]] += (k + 1) * shift;
-        for (int v = first_virt; v < N; ++v)
-            F_MO[v][v] += (n_active + 1) * shift;
+            last_active_shifts_[k] = (k + 1) * shift;
 
-        // Debug logging done by caller (form_C) using returned shift value
+        // Pair-aware swap: for each pair, if Fock diagonal is inverted
+        // (bonding > antibonding), swap their staircase levels
+        last_inverted_pairs_.clear();
+        for (const auto& pr : pairs) {
+            int p = pr.first;   // bonding index in active space
+            int q = pr.second;  // antibonding index in active space
+            int mo_p = active_indices[p];
+            int mo_q = active_indices[q];
+            double F_p = F_MO[mo_p][mo_p];
+            double F_q = F_MO[mo_q][mo_q];
+            if (F_p > F_q) {
+                // Inversion detected: swap staircase levels
+                std::swap(last_active_shifts_[p], last_active_shifts_[q]);
+                last_inverted_pairs_.push_back({p, q, F_p, F_q});
+            }
+        }
+
+        // Apply per-active shifts
+        for (int k = 0; k < n_active; ++k)
+            F_MO[active_indices[k]][active_indices[k]] += last_active_shifts_[k];
+        // Virtual: same as before
+        last_virtual_shift_ = (n_active + 1) * shift;
+        for (int v = first_virt; v < N; ++v)
+            F_MO[v][v] += last_virtual_shift_;
+
         return shift;
     }
 
@@ -469,13 +515,13 @@ public:
         // Restore eigenvalues by undoing staircase shift from pre_diag
         if (last_shift_ > 0.0) {
             // Core was at level 0: no restore needed
-            // Active_k was at level (k+1)*S: subtract back
+            // Active: subtract per-orbital shifts (may be pair-swapped)
             int n_active = static_cast<int>(active_indices.size());
             for (int k = 0; k < n_active; ++k)
-                eps[active_indices[k]] -= (k + 1) * last_shift_;
-            // Virtual was at level (n_active+1)*S: subtract back
+                eps[active_indices[k]] -= last_active_shifts_[k];
+            // Virtual: subtract virtual shift
             for (int v = first_virt; v < N; ++v)
-                eps[v] -= (n_active + 1) * last_shift_;
+                eps[v] -= last_virtual_shift_;
             last_shift_ = 0.0;
         }
 
@@ -483,7 +529,11 @@ public:
     }
 
 private:
-    double last_shift_ = 0.0;  ///< Shift applied in pre_diag, used for restore
+    double last_shift_ = 0.0;  ///< Shift magnitude applied in pre_diag
+    std::vector<double> last_active_shifts_;  ///< Per-active shifts (pair-aware)
+    double last_virtual_shift_ = 0.0;  ///< Virtual shift applied
+    std::vector<InvertedPair> last_inverted_pairs_;  ///< Pairs with inverted Fock diag
+    bool inversion_ever_detected_ = false;  ///< Sticky: once true, stays true
 };
 
 }  // namespace reks

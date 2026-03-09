@@ -66,6 +66,7 @@ struct CombinedGradient {
     int n_fon;                  ///< Number of FON parameters
     std::vector<double> g;      ///< Combined gradient (size n_rot + n_fon)
     std::vector<double> H;      ///< Combined Hessian (size N*N, row-major)
+    int n_hff_clipped = 0;      ///< Number of H_ff eigenvalues clipped (diagnostics)
 };
 
 /// Static methods assembling gradient and Hessian for TRAH from REKS quantities.
@@ -77,7 +78,12 @@ class REKSGradientEngine {
 
     /// Extract active-active orbital gradient from generalized Fock matrix.
     ///
-    /// g_orb(i,j) = 2 * (F_gen[ai][aj] - F_gen[aj][ai])
+    /// g_orb(i,j) = -2 * (F_gen[ai][aj] - F_gen[aj][ai])
+    ///
+    /// The generalized Fock asymmetry F_gen[i][j] - F_gen[j][i] equals
+    /// -dE/d(kappa_{ij}) for the rotation C_new = C * exp(K) with
+    /// K[i][j] = +kappa, K[j][i] = -kappa. The negative sign converts
+    /// this to the true energy gradient dE/d(kappa_{ij}).
     ///
     /// At convergence F_gen is symmetric (generalized Brillouin condition),
     /// so g_orb -> 0. The asymmetry measures how far orbitals are from optimal.
@@ -97,7 +103,7 @@ class REKSGradientEngine {
             for (int j = i + 1; j < n_act; ++j) {
                 int ai = active[i];
                 int aj = active[j];
-                g_orb[idx] = 2.0 * (Fg[ai][aj] - Fg[aj][ai]);
+                g_orb[idx] = -2.0 * (Fg[ai][aj] - Fg[aj][ai]);
                 ++idx;
             }
         }
@@ -110,11 +116,15 @@ class REKSGradientEngine {
 
     /// Compute orbital-FON cross-Hessian H_of.
     ///
-    /// H_{(p,q), k} = 2 * sum_L (dC_L/df_k) * G_L(p,q)
+    /// H_{(p,q), k} = -2 * sum_L (dC_L/df_k) * G_L(p,q)
     ///
-    /// where G_L(p,q) is the per-microstate contribution to orbital gradient:
+    /// where G_L(p,q) is the per-microstate contribution to Fock asymmetry:
     ///   G_L(p,q) = n_alpha_Lp * Fa_L[p][q] + n_beta_Lp * Fb_L[p][q]
     ///            - n_alpha_Lq * Fa_L[q][p] - n_beta_Lq * Fb_L[q][p]
+    ///
+    /// The negative sign matches the orbital gradient convention:
+    ///   g_orb = -2*(F_gen[i][j] - F_gen[j][i]) = dE/d(kappa)
+    ///   H_of = d(g_orb)/d(f) = -d(G)/d(f)
     ///
     /// Without H_of: alternating optimization, linear convergence.
     /// With H_of: coupled optimization, quadratic convergence.
@@ -159,7 +169,7 @@ class REKSGradientEngine {
                         double G_L = na_i * Fa[ai][aj] + nb_i * Fb[ai][aj]
                                    - na_j * Fa[aj][ai] - nb_j * Fb[aj][ai];
 
-                        H_of[idx * n_pairs + k] += 2.0 * dC[L] * G_L;
+                        H_of[idx * n_pairs + k] += -2.0 * dC[L] * G_L;
                         ++idx;
                     }
                 }
@@ -280,7 +290,10 @@ class REKSGradientEngine {
         }
 
         // H_ff: FON-FON (exact, already implemented in active_space)
+        // Clip negative eigenvalues to prevent AH from following negative curvature
         auto H_ff = active_space->compute_target_hessian(E_micro);
+        result.n_hff_clipped = clip_negative_eigenvalues(
+            H_ff.data(), n_fon, constants::H_FF_EIGENVALUE_FLOOR);
         for (int i = 0; i < n_fon; ++i) {
             for (int j = 0; j < n_fon; ++j) {
                 result.H[(n_rot + i) * N + (n_rot + j)] = H_ff[i * n_fon + j];

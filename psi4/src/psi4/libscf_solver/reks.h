@@ -196,6 +196,9 @@ class REKS : public RHF {
     /// Previous iteration microstate energies (for flip detection)
     std::vector<double> prev_E_micro_;
 
+    /// Previous iteration FON values (for delta tracking in diagnostics)
+    std::vector<double> prev_fon_;
+
     /// Count of microstate flips detected during SCF
     int microstate_flip_count_ = 0;
 
@@ -251,6 +254,7 @@ class REKS : public RHF {
     // ========================================================================
 
     bool debug_fon_ = false;                   ///< Use experimental FON solver
+    bool debug_fon_ci_done_ = false;           ///< CI-init done (first iteration only)
 
     /// FON micro-solver: CI init + NR with golden-ratio line search per SCF iter.
     void debug_fon_solver();

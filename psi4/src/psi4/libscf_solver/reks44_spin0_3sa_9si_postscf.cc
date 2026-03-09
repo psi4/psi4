@@ -340,68 +340,70 @@ DeltaIntegrals compute_deltas(
     };
 
     // K2b: clean microstate Fock differences
-    // delta = 0.5 * sum_L [F_beta(L,p,q) - F_alpha(L,p,q)]
-    // = K_r(p,q) (exchange integral + XC for common orbital r)
+    // When common orbital r is in alpha channel of L_Ms0:
+    //   delta = 0.5 * [(F_b-F_a)(L0) + (F_b-F_a)(L1)] = K_r(p,q)
+    // When r is in beta (partner in alpha), negate L0 term:
+    //   delta = 0.5 * [-(F_b-F_a)(L0) + (F_b-F_a)(L1)] = K_r(p,q)
 
-    // ab_ac: common=a, L6(Ms=0) + L7(Ms=+1), Fock[b,c]
+    // ab_ac: common=a in alpha, L6(Ms=0) + L7(Ms=+1), Fock[b,c]
     delta.ab_ac = 0.5 * (
         -F_a(6, b, c) - F_a(7, b, c)
         +F_b(6, b, c) + F_b(7, b, c));
 
-    // ab_ad: common=a, L6(Ms=0) + L7(Ms=+1), Fock[b,d]
+    // ab_ad: common=a in alpha, L6(Ms=0) + L7(Ms=+1), Fock[b,d]
     delta.ab_ad = 0.5 * (
         -F_a(6, b, d) - F_a(7, b, d)
         +F_b(6, b, d) + F_b(7, b, d));
 
-    // ab_bc: common=b, L4(Ms=0) + L5(Ms=+1), Fock[a,c]
+    // ab_bc: common=b in alpha, L4(Ms=0) + L5(Ms=+1), Fock[a,c]
     delta.ab_bc = 0.5 * (
         -F_a(4, a, c) - F_a(5, a, c)
         +F_b(4, a, c) + F_b(5, a, c));
 
-    // ab_bd: common=b, L4(Ms=0) + L5(Ms=+1), Fock[a,d]
+    // ab_bd: common=b in alpha, L4(Ms=0) + L5(Ms=+1), Fock[a,d]
     delta.ab_bd = 0.5 * (
         -F_a(4, a, d) - F_a(5, a, d)
         +F_b(4, a, d) + F_b(5, a, d));
 
-    // ac_ad: common=a, L6(Ms=0) + L7(Ms=+1), Fock[c,d]
+    // ac_ad: common=a in alpha, L6(Ms=0) + L7(Ms=+1), Fock[c,d]
     delta.ac_ad = 0.5 * (
         -F_a(6, c, d) - F_a(7, c, d)
         +F_b(6, c, d) + F_b(7, c, d));
 
-    // ac_bc: common=c, L4(Ms=0) + L5(Ms=+1), Fock[a,b]
+    // ac_bc: common=c in beta (sign-flipped L0), L4(Ms=0) + L5(Ms=+1), Fock[a,b]
     delta.ac_bc = 0.5 * (
-        -F_a(4, a, b) - F_a(5, a, b)
-        +F_b(4, a, b) + F_b(5, a, b));
+        +F_a(4, a, b) - F_a(5, a, b)
+        -F_b(4, a, b) + F_b(5, a, b));
 
-    // ac_cd: common=c, L4(Ms=0) + L5(Ms=+1), Fock[a,d]
+    // ac_cd: common=c in beta (sign-flipped L0), L4(Ms=0) + L5(Ms=+1), Fock[a,d]
     delta.ac_cd = 0.5 * (
-        -F_a(4, a, d) - F_a(5, a, d)
-        +F_b(4, a, d) + F_b(5, a, d));
+        +F_a(4, a, d) - F_a(5, a, d)
+        -F_b(4, a, d) + F_b(5, a, d));
 
-    // ad_bd: common=d, L6(Ms=0) + L7(Ms=+1), Fock[a,b]
+    // ad_bd: common=d in beta (sign-flipped L0), L6(Ms=0) + L7(Ms=+1), Fock[a,b]
     delta.ad_bd = 0.5 * (
-        -F_a(6, a, b) - F_a(7, a, b)
-        +F_b(6, a, b) + F_b(7, a, b));
+        +F_a(6, a, b) - F_a(7, a, b)
+        -F_b(6, a, b) + F_b(7, a, b));
 
-    // ad_cd: common=d, L6(Ms=0) + L7(Ms=+1), Fock[a,c]
+    // ad_cd: common=d in beta (sign-flipped L0), L6(Ms=0) + L7(Ms=+1), Fock[a,c]
     delta.ad_cd = 0.5 * (
-        -F_a(6, a, c) - F_a(7, a, c)
-        +F_b(6, a, c) + F_b(7, a, c));
+        +F_a(6, a, c) - F_a(7, a, c)
+        -F_b(6, a, c) + F_b(7, a, c));
 
-    // bc_bd: common=b, L4(Ms=0) + L5(Ms=+1), Fock[c,d]
+    // bc_bd: common=b in alpha, L4(Ms=0) + L5(Ms=+1), Fock[c,d]
     delta.bc_bd = 0.5 * (
         -F_a(4, c, d) - F_a(5, c, d)
         +F_b(4, c, d) + F_b(5, c, d));
 
-    // bc_cd: common=c, L4(Ms=0) + L5(Ms=+1), Fock[b,d]
+    // bc_cd: common=c in beta (sign-flipped L0), L4(Ms=0) + L5(Ms=+1), Fock[b,d]
     delta.bc_cd = 0.5 * (
-        -F_a(4, b, d) - F_a(5, b, d)
-        +F_b(4, b, d) + F_b(5, b, d));
+        +F_a(4, b, d) - F_a(5, b, d)
+        -F_b(4, b, d) + F_b(5, b, d));
 
-    // bd_cd: common=d, L6(Ms=0) + L7(Ms=+1), Fock[b,c]
+    // bd_cd: common=d in beta (sign-flipped L0), L6(Ms=0) + L7(Ms=+1), Fock[b,c]
     delta.bd_cd = 0.5 * (
-        -F_a(6, b, c) - F_a(7, b, c)
-        +F_b(6, b, c) + F_b(7, b, c));
+        +F_a(6, b, c) - F_a(7, b, c)
+        -F_b(6, b, c) + F_b(7, b, c));
 
     // K2c: bare MO ERI lookup (4 distinct orbitals)
     // Framework applies B50 scaling to compensate for missing XC kernel
@@ -415,7 +417,7 @@ DeltaIntegrals compute_deltas(
     // ac_bd: ERI (a,c|b,d)
     delta.ac_bd = active_eri[0*N3 + 2*N2 + 1*N + 3];
 
-    // ad_bc: ERI (a,d|b_,c_)
+    // ad_bc: ERI (a,d|b,c)
     delta.ad_bc = active_eri[0*N3 + 3*N2 + 1*N + 2];
 
     return delta;
@@ -517,10 +519,10 @@ void REKS44_Spin0_3SA_9SI::fill_SI_hamiltonian(
                    + 0.5 * std::sqrt(n0_b * n0_d) * delta.ab_cd
                    - 0.5 * std::sqrt(n0_a * n0_b) * delta.ac_bd
                    - 0.5 * std::sqrt(n0_c * n0_d) * delta.ac_bd
-                   + 0.5 * std::sqrt(n0_a * n0_b) * delta.ad_bc
-                   - 0.5 * std::sqrt(n0_a * n0_c) * delta.ad_bc
-                   - 0.5 * std::sqrt(n0_b * n0_d) * delta.ad_bc
-                   + 0.5 * std::sqrt(n0_c * n0_d) * delta.ad_bc;
+                   + std::sqrt(n0_a * n0_b) * delta.ad_bc
+                   - std::sqrt(n0_a * n0_c) * delta.ad_bc
+                   - std::sqrt(n0_b * n0_d) * delta.ad_bc
+                   + std::sqrt(n0_c * n0_d) * delta.ad_bc;
     H[0 * n + 7] = H[7 * n + 0] = H0_7;
 
     // ========================================================================
@@ -529,11 +531,7 @@ void REKS44_Spin0_3SA_9SI::fill_SI_hamiltonian(
     double H0_8 = (std::sqrt(3.0) / 2.0) * std::sqrt(n0_a * n0_c) * delta.ab_cd
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_b * n0_d) * delta.ab_cd
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_a * n0_b) * delta.ac_bd
-                   + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_c * n0_d) * delta.ac_bd
-                   + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(n0_a * n0_b) * delta.ad_bc
-                   + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(n0_a * n0_c) * delta.ad_bc
-                   + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(n0_b * n0_d) * delta.ad_bc
-                   + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(n0_c * n0_d) * delta.ad_bc;
+                   + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_c * n0_d) * delta.ac_bd;
     H[0 * n + 8] = H[8 * n + 0] = H0_8;
 
     // ========================================================================
@@ -543,10 +541,10 @@ void REKS44_Spin0_3SA_9SI::fill_SI_hamiltonian(
                    - 0.5 * std::sqrt(m0_c * m0_d) * delta.ab_cd
                    + 0.5 * std::sqrt(m0_a * m0_c) * delta.ac_bd
                    + 0.5 * std::sqrt(m0_b * m0_d) * delta.ac_bd
-                   + 0.5 * std::sqrt(m0_a * m0_b) * delta.ad_bc
-                   - 0.5 * std::sqrt(m0_a * m0_c) * delta.ad_bc
-                   - 0.5 * std::sqrt(m0_b * m0_d) * delta.ad_bc
-                   + 0.5 * std::sqrt(m0_c * m0_d) * delta.ad_bc;
+                   + std::sqrt(m0_a * m0_b) * delta.ad_bc
+                   - std::sqrt(m0_a * m0_c) * delta.ad_bc
+                   - std::sqrt(m0_b * m0_d) * delta.ad_bc
+                   + std::sqrt(m0_c * m0_d) * delta.ad_bc;
     H[1 * n + 2] = H[2 * n + 1] = H1_2;
 
     // ========================================================================
@@ -666,10 +664,12 @@ void REKS44_Spin0_3SA_9SI::fill_SI_hamiltonian(
     // ========================================================================
     double H3_4 = -0.5 * std::sqrt(m1_a * m1_b) * delta.ab_cd
                    - 0.5 * std::sqrt(m1_c * m1_d) * delta.ab_cd
-                   + 0.5 * std::sqrt(m1_a * m1_b) * delta.ac_bd
+                   + std::sqrt(m1_a * m1_b) * delta.ac_bd
                    - std::sqrt(m1_a * m1_d) * delta.ac_bd
                    - std::sqrt(m1_b * m1_c) * delta.ac_bd
-                   + 0.5 * std::sqrt(m1_c * m1_d) * delta.ac_bd;
+                   + std::sqrt(m1_c * m1_d) * delta.ac_bd
+                   + 0.5 * std::sqrt(m1_a * m1_d) * delta.ad_bc
+                   + 0.5 * std::sqrt(m1_b * m1_c) * delta.ad_bc;
     H[3 * n + 4] = H[4 * n + 3] = H3_4;
 
     // ========================================================================
@@ -770,10 +770,10 @@ void REKS44_Spin0_3SA_9SI::fill_SI_hamiltonian(
                    + 0.5 * std::sqrt(n0_c * n0_d) * delta.ab_cd
                    - 0.5 * std::sqrt(n0_a * n0_c) * delta.ac_bd
                    + 0.5 * std::sqrt(n0_b * n0_d) * delta.ac_bd
-                   + 0.5 * std::sqrt(n0_a * n0_b) * delta.ad_bc
-                   + 0.5 * std::sqrt(n0_a * n0_c) * delta.ad_bc
-                   - 0.5 * std::sqrt(n0_b * n0_d) * delta.ad_bc
-                   - 0.5 * std::sqrt(n0_c * n0_d) * delta.ad_bc;
+                   + std::sqrt(n0_a * n0_b) * delta.ad_bc
+                   + std::sqrt(n0_a * n0_c) * delta.ad_bc
+                   - std::sqrt(n0_b * n0_d) * delta.ad_bc
+                   - std::sqrt(n0_c * n0_d) * delta.ad_bc;
     H[5 * n + 7] = H[7 * n + 5] = H5_7;
 
     // ========================================================================
@@ -782,11 +782,7 @@ void REKS44_Spin0_3SA_9SI::fill_SI_hamiltonian(
     double H5_8 = -(std::sqrt(3.0) / 2.0) * std::sqrt(n0_a * n0_b) * delta.ab_cd
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_c * n0_d) * delta.ab_cd
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_a * n0_c) * delta.ac_bd
-                   - (std::sqrt(3.0) / 2.0) * std::sqrt(n0_b * n0_d) * delta.ac_bd
-                   - (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(n0_a * n0_b) * delta.ad_bc
-                   + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(n0_a * n0_c) * delta.ad_bc
-                   - (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(n0_b * n0_d) * delta.ad_bc
-                   + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(n0_c * n0_d) * delta.ad_bc;
+                   - (std::sqrt(3.0) / 2.0) * std::sqrt(n0_b * n0_d) * delta.ac_bd;
     H[5 * n + 8] = H[8 * n + 5] = H5_8;
 
     // ========================================================================
@@ -796,10 +792,10 @@ void REKS44_Spin0_3SA_9SI::fill_SI_hamiltonian(
                    + 0.5 * std::sqrt(n0_c * n0_d) * delta.ab_cd
                    + 0.5 * std::sqrt(n0_a * n0_c) * delta.ac_bd
                    - 0.5 * std::sqrt(n0_b * n0_d) * delta.ac_bd
-                   + 0.5 * std::sqrt(n0_a * n0_b) * delta.ad_bc
-                   - 0.5 * std::sqrt(n0_a * n0_c) * delta.ad_bc
-                   + 0.5 * std::sqrt(n0_b * n0_d) * delta.ad_bc
-                   - 0.5 * std::sqrt(n0_c * n0_d) * delta.ad_bc;
+                   + std::sqrt(n0_a * n0_b) * delta.ad_bc
+                   - std::sqrt(n0_a * n0_c) * delta.ad_bc
+                   + std::sqrt(n0_b * n0_d) * delta.ad_bc
+                   - std::sqrt(n0_c * n0_d) * delta.ad_bc;
     H[6 * n + 7] = H[7 * n + 6] = H6_7;
 
     // ========================================================================
@@ -808,11 +804,7 @@ void REKS44_Spin0_3SA_9SI::fill_SI_hamiltonian(
     double H6_8 = -(std::sqrt(3.0) / 2.0) * std::sqrt(n0_a * n0_b) * delta.ab_cd
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_c * n0_d) * delta.ab_cd
                    - (std::sqrt(3.0) / 2.0) * std::sqrt(n0_a * n0_c) * delta.ac_bd
-                   + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_b * n0_d) * delta.ac_bd
-                   - (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(n0_a * n0_b) * delta.ad_bc
-                   - (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(n0_a * n0_c) * delta.ad_bc
-                   + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(n0_b * n0_d) * delta.ad_bc
-                   + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(n0_c * n0_d) * delta.ad_bc;
+                   + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_b * n0_d) * delta.ac_bd;
     H[6 * n + 8] = H[8 * n + 6] = H6_8;
 
     // ========================================================================

@@ -3025,248 +3025,250 @@ DeltaIntegrals compute_deltas(
     };
 
     // K2b: clean microstate Fock differences
-    // delta = 0.5 * sum_L [F_beta(L,p,q) - F_alpha(L,p,q)]
-    // = K_r(p,q) (exchange integral + XC for common orbital r)
+    // When common orbital r is in alpha channel of L_Ms0:
+    //   delta = 0.5 * [(F_b-F_a)(L0) + (F_b-F_a)(L1)] = K_r(p,q)
+    // When r is in beta (partner in alpha), negate L0 term:
+    //   delta = 0.5 * [-(F_b-F_a)(L0) + (F_b-F_a)(L1)] = K_r(p,q)
 
-    // ab_ac: common=a, L22(Ms=0) + L23(Ms=+1), Fock[b,c]
+    // ab_ac: common=a in alpha, L22(Ms=0) + L23(Ms=+1), Fock[b,c]
     delta.ab_ac = 0.5 * (
         -F_a(22, b, c) - F_a(23, b, c)
         +F_b(22, b, c) + F_b(23, b, c));
 
-    // ab_ad: common=a, L22(Ms=0) + L23(Ms=+1), Fock[b,d]
+    // ab_ad: common=a in alpha, L22(Ms=0) + L23(Ms=+1), Fock[b,d]
     delta.ab_ad = 0.5 * (
         -F_a(22, b, d) - F_a(23, b, d)
         +F_b(22, b, d) + F_b(23, b, d));
 
-    // ab_af: common=a, L22(Ms=0) + L23(Ms=+1), Fock[b,f]
+    // ab_af: common=a in alpha, L22(Ms=0) + L23(Ms=+1), Fock[b,f]
     delta.ab_af = 0.5 * (
         -F_a(22, b, f) - F_a(23, b, f)
         +F_b(22, b, f) + F_b(23, b, f));
 
-    // ab_bc: common=b, L10(Ms=0) + L11(Ms=+1), Fock[a,c]
+    // ab_bc: common=b in alpha, L10(Ms=0) + L11(Ms=+1), Fock[a,c]
     delta.ab_bc = 0.5 * (
         -F_a(10, a, c) - F_a(11, a, c)
         +F_b(10, a, c) + F_b(11, a, c));
 
-    // ab_bd: common=b, L10(Ms=0) + L11(Ms=+1), Fock[a,d]
+    // ab_bd: common=b in alpha, L10(Ms=0) + L11(Ms=+1), Fock[a,d]
     delta.ab_bd = 0.5 * (
         -F_a(10, a, d) - F_a(11, a, d)
         +F_b(10, a, d) + F_b(11, a, d));
 
-    // ab_be: common=b, L10(Ms=0) + L11(Ms=+1), Fock[a,e]
+    // ab_be: common=b in alpha, L10(Ms=0) + L11(Ms=+1), Fock[a,e]
     delta.ab_be = 0.5 * (
         -F_a(10, a, e) - F_a(11, a, e)
         +F_b(10, a, e) + F_b(11, a, e));
 
-    // ac_ae: common=a, L22(Ms=0) + L23(Ms=+1), Fock[c,e]
+    // ac_ae: common=a in alpha, L22(Ms=0) + L23(Ms=+1), Fock[c,e]
     delta.ac_ae = 0.5 * (
         -F_a(22, c, e) - F_a(23, c, e)
         +F_b(22, c, e) + F_b(23, c, e));
 
-    // ac_af: common=a, L22(Ms=0) + L23(Ms=+1), Fock[c,f]
+    // ac_af: common=a in alpha, L22(Ms=0) + L23(Ms=+1), Fock[c,f]
     delta.ac_af = 0.5 * (
         -F_a(22, c, f) - F_a(23, c, f)
         +F_b(22, c, f) + F_b(23, c, f));
 
-    // ac_bc: common=c, L8(Ms=0) + L9(Ms=+1), Fock[a,b]
+    // ac_bc: common=c in alpha, L8(Ms=0) + L9(Ms=+1), Fock[a,b]
     delta.ac_bc = 0.5 * (
         -F_a(8, a, b) - F_a(9, a, b)
         +F_b(8, a, b) + F_b(9, a, b));
 
-    // ac_cd: common=c, L8(Ms=0) + L9(Ms=+1), Fock[a,d]
+    // ac_cd: common=c in alpha, L8(Ms=0) + L9(Ms=+1), Fock[a,d]
     delta.ac_cd = 0.5 * (
         -F_a(8, a, d) - F_a(9, a, d)
         +F_b(8, a, d) + F_b(9, a, d));
 
-    // ac_ce: common=c, L8(Ms=0) + L9(Ms=+1), Fock[a,e]
+    // ac_ce: common=c in alpha, L8(Ms=0) + L9(Ms=+1), Fock[a,e]
     delta.ac_ce = 0.5 * (
         -F_a(8, a, e) - F_a(9, a, e)
         +F_b(8, a, e) + F_b(9, a, e));
 
-    // ad_ae: common=a, L22(Ms=0) + L23(Ms=+1), Fock[d,e]
+    // ad_ae: common=a in alpha, L22(Ms=0) + L23(Ms=+1), Fock[d,e]
     delta.ad_ae = 0.5 * (
         -F_a(22, d, e) - F_a(23, d, e)
         +F_b(22, d, e) + F_b(23, d, e));
 
-    // ad_af: common=a, L22(Ms=0) + L23(Ms=+1), Fock[d,f]
+    // ad_af: common=a in alpha, L22(Ms=0) + L23(Ms=+1), Fock[d,f]
     delta.ad_af = 0.5 * (
         -F_a(22, d, f) - F_a(23, d, f)
         +F_b(22, d, f) + F_b(23, d, f));
 
-    // ad_bd: common=d, L8(Ms=0) + L9(Ms=+1), Fock[a,b]
+    // ad_bd: common=d in beta (sign-flipped L0), L8(Ms=0) + L9(Ms=+1), Fock[a,b]
     delta.ad_bd = 0.5 * (
-        -F_a(8, a, b) - F_a(9, a, b)
-        +F_b(8, a, b) + F_b(9, a, b));
+        +F_a(8, a, b) - F_a(9, a, b)
+        -F_b(8, a, b) + F_b(9, a, b));
 
-    // ad_cd: common=d, L8(Ms=0) + L9(Ms=+1), Fock[a,c]
+    // ad_cd: common=d in beta (sign-flipped L0), L8(Ms=0) + L9(Ms=+1), Fock[a,c]
     delta.ad_cd = 0.5 * (
-        -F_a(8, a, c) - F_a(9, a, c)
-        +F_b(8, a, c) + F_b(9, a, c));
+        +F_a(8, a, c) - F_a(9, a, c)
+        -F_b(8, a, c) + F_b(9, a, c));
 
-    // ad_de: common=d, L8(Ms=0) + L9(Ms=+1), Fock[a,e]
+    // ad_de: common=d in beta (sign-flipped L0), L8(Ms=0) + L9(Ms=+1), Fock[a,e]
     delta.ad_de = 0.5 * (
-        -F_a(8, a, e) - F_a(9, a, e)
-        +F_b(8, a, e) + F_b(9, a, e));
+        +F_a(8, a, e) - F_a(9, a, e)
+        -F_b(8, a, e) + F_b(9, a, e));
 
-    // ae_af: common=a, L22(Ms=0) + L23(Ms=+1), Fock[e,f]
+    // ae_af: common=a in alpha, L22(Ms=0) + L23(Ms=+1), Fock[e,f]
     delta.ae_af = 0.5 * (
         -F_a(22, e, f) - F_a(23, e, f)
         +F_b(22, e, f) + F_b(23, e, f));
 
-    // ae_be: common=e, L10(Ms=0) + L11(Ms=+1), Fock[a,b]
+    // ae_be: common=e in beta (sign-flipped L0), L10(Ms=0) + L11(Ms=+1), Fock[a,b]
     delta.ae_be = 0.5 * (
-        -F_a(10, a, b) - F_a(11, a, b)
-        +F_b(10, a, b) + F_b(11, a, b));
+        +F_a(10, a, b) - F_a(11, a, b)
+        -F_b(10, a, b) + F_b(11, a, b));
 
-    // ae_ce: common=e, L10(Ms=0) + L11(Ms=+1), Fock[a,c]
+    // ae_ce: common=e in beta (sign-flipped L0), L10(Ms=0) + L11(Ms=+1), Fock[a,c]
     delta.ae_ce = 0.5 * (
-        -F_a(10, a, c) - F_a(11, a, c)
-        +F_b(10, a, c) + F_b(11, a, c));
+        +F_a(10, a, c) - F_a(11, a, c)
+        -F_b(10, a, c) + F_b(11, a, c));
 
-    // ae_de: common=e, L10(Ms=0) + L11(Ms=+1), Fock[a,d]
+    // ae_de: common=e in beta (sign-flipped L0), L10(Ms=0) + L11(Ms=+1), Fock[a,d]
     delta.ae_de = 0.5 * (
-        -F_a(10, a, d) - F_a(11, a, d)
-        +F_b(10, a, d) + F_b(11, a, d));
+        +F_a(10, a, d) - F_a(11, a, d)
+        -F_b(10, a, d) + F_b(11, a, d));
 
-    // af_bf: common=f, L22(Ms=0) + L23(Ms=+1), Fock[a,b]
+    // af_bf: common=f in beta (sign-flipped L0), L22(Ms=0) + L23(Ms=+1), Fock[a,b]
     delta.af_bf = 0.5 * (
-        -F_a(22, a, b) - F_a(23, a, b)
-        +F_b(22, a, b) + F_b(23, a, b));
+        +F_a(22, a, b) - F_a(23, a, b)
+        -F_b(22, a, b) + F_b(23, a, b));
 
-    // af_cf: common=f, L22(Ms=0) + L23(Ms=+1), Fock[a,c]
+    // af_cf: common=f in beta (sign-flipped L0), L22(Ms=0) + L23(Ms=+1), Fock[a,c]
     delta.af_cf = 0.5 * (
-        -F_a(22, a, c) - F_a(23, a, c)
-        +F_b(22, a, c) + F_b(23, a, c));
+        +F_a(22, a, c) - F_a(23, a, c)
+        -F_b(22, a, c) + F_b(23, a, c));
 
-    // af_df: common=f, L22(Ms=0) + L23(Ms=+1), Fock[a,d]
+    // af_df: common=f in beta (sign-flipped L0), L22(Ms=0) + L23(Ms=+1), Fock[a,d]
     delta.af_df = 0.5 * (
-        -F_a(22, a, d) - F_a(23, a, d)
-        +F_b(22, a, d) + F_b(23, a, d));
+        +F_a(22, a, d) - F_a(23, a, d)
+        -F_b(22, a, d) + F_b(23, a, d));
 
-    // af_ef: common=f, L22(Ms=0) + L23(Ms=+1), Fock[a,e]
+    // af_ef: common=f in beta (sign-flipped L0), L22(Ms=0) + L23(Ms=+1), Fock[a,e]
     delta.af_ef = 0.5 * (
-        -F_a(22, a, e) - F_a(23, a, e)
-        +F_b(22, a, e) + F_b(23, a, e));
+        +F_a(22, a, e) - F_a(23, a, e)
+        -F_b(22, a, e) + F_b(23, a, e));
 
-    // bc_be: common=b, L10(Ms=0) + L11(Ms=+1), Fock[c,e]
+    // bc_be: common=b in alpha, L10(Ms=0) + L11(Ms=+1), Fock[c,e]
     delta.bc_be = 0.5 * (
         -F_a(10, c, e) - F_a(11, c, e)
         +F_b(10, c, e) + F_b(11, c, e));
 
-    // bc_bf: common=b, L10(Ms=0) + L11(Ms=+1), Fock[c,f]
+    // bc_bf: common=b in alpha, L10(Ms=0) + L11(Ms=+1), Fock[c,f]
     delta.bc_bf = 0.5 * (
         -F_a(10, c, f) - F_a(11, c, f)
         +F_b(10, c, f) + F_b(11, c, f));
 
-    // bc_cd: common=c, L8(Ms=0) + L9(Ms=+1), Fock[b,d]
+    // bc_cd: common=c in alpha, L8(Ms=0) + L9(Ms=+1), Fock[b,d]
     delta.bc_cd = 0.5 * (
         -F_a(8, b, d) - F_a(9, b, d)
         +F_b(8, b, d) + F_b(9, b, d));
 
-    // bc_cf: common=c, L8(Ms=0) + L9(Ms=+1), Fock[b,f]
+    // bc_cf: common=c in alpha, L8(Ms=0) + L9(Ms=+1), Fock[b,f]
     delta.bc_cf = 0.5 * (
         -F_a(8, b, f) - F_a(9, b, f)
         +F_b(8, b, f) + F_b(9, b, f));
 
-    // bd_be: common=b, L10(Ms=0) + L11(Ms=+1), Fock[d,e]
+    // bd_be: common=b in alpha, L10(Ms=0) + L11(Ms=+1), Fock[d,e]
     delta.bd_be = 0.5 * (
         -F_a(10, d, e) - F_a(11, d, e)
         +F_b(10, d, e) + F_b(11, d, e));
 
-    // bd_bf: common=b, L10(Ms=0) + L11(Ms=+1), Fock[d,f]
+    // bd_bf: common=b in alpha, L10(Ms=0) + L11(Ms=+1), Fock[d,f]
     delta.bd_bf = 0.5 * (
         -F_a(10, d, f) - F_a(11, d, f)
         +F_b(10, d, f) + F_b(11, d, f));
 
-    // bd_cd: common=d, L8(Ms=0) + L9(Ms=+1), Fock[b,c]
+    // bd_cd: common=d in beta (sign-flipped L0), L8(Ms=0) + L9(Ms=+1), Fock[b,c]
     delta.bd_cd = 0.5 * (
-        -F_a(8, b, c) - F_a(9, b, c)
-        +F_b(8, b, c) + F_b(9, b, c));
+        +F_a(8, b, c) - F_a(9, b, c)
+        -F_b(8, b, c) + F_b(9, b, c));
 
-    // bd_df: common=d, L8(Ms=0) + L9(Ms=+1), Fock[b,f]
+    // bd_df: common=d in beta (sign-flipped L0), L8(Ms=0) + L9(Ms=+1), Fock[b,f]
     delta.bd_df = 0.5 * (
-        -F_a(8, b, f) - F_a(9, b, f)
-        +F_b(8, b, f) + F_b(9, b, f));
+        +F_a(8, b, f) - F_a(9, b, f)
+        -F_b(8, b, f) + F_b(9, b, f));
 
-    // be_bf: common=b, L10(Ms=0) + L11(Ms=+1), Fock[e,f]
+    // be_bf: common=b in alpha, L10(Ms=0) + L11(Ms=+1), Fock[e,f]
     delta.be_bf = 0.5 * (
         -F_a(10, e, f) - F_a(11, e, f)
         +F_b(10, e, f) + F_b(11, e, f));
 
-    // be_ce: common=e, L10(Ms=0) + L11(Ms=+1), Fock[b,c]
+    // be_ce: common=e in beta (sign-flipped L0), L10(Ms=0) + L11(Ms=+1), Fock[b,c]
     delta.be_ce = 0.5 * (
-        -F_a(10, b, c) - F_a(11, b, c)
-        +F_b(10, b, c) + F_b(11, b, c));
+        +F_a(10, b, c) - F_a(11, b, c)
+        -F_b(10, b, c) + F_b(11, b, c));
 
-    // be_de: common=e, L10(Ms=0) + L11(Ms=+1), Fock[b,d]
+    // be_de: common=e in beta (sign-flipped L0), L10(Ms=0) + L11(Ms=+1), Fock[b,d]
     delta.be_de = 0.5 * (
-        -F_a(10, b, d) - F_a(11, b, d)
-        +F_b(10, b, d) + F_b(11, b, d));
+        +F_a(10, b, d) - F_a(11, b, d)
+        -F_b(10, b, d) + F_b(11, b, d));
 
-    // be_ef: common=e, L10(Ms=0) + L11(Ms=+1), Fock[b,f]
+    // be_ef: common=e in beta (sign-flipped L0), L10(Ms=0) + L11(Ms=+1), Fock[b,f]
     delta.be_ef = 0.5 * (
-        -F_a(10, b, f) - F_a(11, b, f)
-        +F_b(10, b, f) + F_b(11, b, f));
+        +F_a(10, b, f) - F_a(11, b, f)
+        -F_b(10, b, f) + F_b(11, b, f));
 
-    // bf_cf: common=f, L22(Ms=0) + L23(Ms=+1), Fock[b,c]
+    // bf_cf: common=f in beta (sign-flipped L0), L22(Ms=0) + L23(Ms=+1), Fock[b,c]
     delta.bf_cf = 0.5 * (
-        -F_a(22, b, c) - F_a(23, b, c)
-        +F_b(22, b, c) + F_b(23, b, c));
+        +F_a(22, b, c) - F_a(23, b, c)
+        -F_b(22, b, c) + F_b(23, b, c));
 
-    // bf_df: common=f, L22(Ms=0) + L23(Ms=+1), Fock[b,d]
+    // bf_df: common=f in beta (sign-flipped L0), L22(Ms=0) + L23(Ms=+1), Fock[b,d]
     delta.bf_df = 0.5 * (
-        -F_a(22, b, d) - F_a(23, b, d)
-        +F_b(22, b, d) + F_b(23, b, d));
+        +F_a(22, b, d) - F_a(23, b, d)
+        -F_b(22, b, d) + F_b(23, b, d));
 
-    // cd_ce: common=c, L8(Ms=0) + L9(Ms=+1), Fock[d,e]
+    // cd_ce: common=c in alpha, L8(Ms=0) + L9(Ms=+1), Fock[d,e]
     delta.cd_ce = 0.5 * (
         -F_a(8, d, e) - F_a(9, d, e)
         +F_b(8, d, e) + F_b(9, d, e));
 
-    // cd_cf: common=c, L8(Ms=0) + L9(Ms=+1), Fock[d,f]
+    // cd_cf: common=c in alpha, L8(Ms=0) + L9(Ms=+1), Fock[d,f]
     delta.cd_cf = 0.5 * (
         -F_a(8, d, f) - F_a(9, d, f)
         +F_b(8, d, f) + F_b(9, d, f));
 
-    // cd_de: common=d, L8(Ms=0) + L9(Ms=+1), Fock[c,e]
+    // cd_de: common=d in beta (sign-flipped L0), L8(Ms=0) + L9(Ms=+1), Fock[c,e]
     delta.cd_de = 0.5 * (
-        -F_a(8, c, e) - F_a(9, c, e)
-        +F_b(8, c, e) + F_b(9, c, e));
+        +F_a(8, c, e) - F_a(9, c, e)
+        -F_b(8, c, e) + F_b(9, c, e));
 
-    // cd_df: common=d, L8(Ms=0) + L9(Ms=+1), Fock[c,f]
+    // cd_df: common=d in beta (sign-flipped L0), L8(Ms=0) + L9(Ms=+1), Fock[c,f]
     delta.cd_df = 0.5 * (
-        -F_a(8, c, f) - F_a(9, c, f)
-        +F_b(8, c, f) + F_b(9, c, f));
+        +F_a(8, c, f) - F_a(9, c, f)
+        -F_b(8, c, f) + F_b(9, c, f));
 
-    // ce_cf: common=c, L8(Ms=0) + L9(Ms=+1), Fock[e,f]
+    // ce_cf: common=c in alpha, L8(Ms=0) + L9(Ms=+1), Fock[e,f]
     delta.ce_cf = 0.5 * (
         -F_a(8, e, f) - F_a(9, e, f)
         +F_b(8, e, f) + F_b(9, e, f));
 
-    // ce_ef: common=e, L10(Ms=0) + L11(Ms=+1), Fock[c,f]
+    // ce_ef: common=e in beta (sign-flipped L0), L10(Ms=0) + L11(Ms=+1), Fock[c,f]
     delta.ce_ef = 0.5 * (
-        -F_a(10, c, f) - F_a(11, c, f)
-        +F_b(10, c, f) + F_b(11, c, f));
+        +F_a(10, c, f) - F_a(11, c, f)
+        -F_b(10, c, f) + F_b(11, c, f));
 
-    // cf_ef: common=f, L22(Ms=0) + L23(Ms=+1), Fock[c,e]
+    // cf_ef: common=f in beta (sign-flipped L0), L22(Ms=0) + L23(Ms=+1), Fock[c,e]
     delta.cf_ef = 0.5 * (
-        -F_a(22, c, e) - F_a(23, c, e)
-        +F_b(22, c, e) + F_b(23, c, e));
+        +F_a(22, c, e) - F_a(23, c, e)
+        -F_b(22, c, e) + F_b(23, c, e));
 
-    // de_df: common=d, L8(Ms=0) + L9(Ms=+1), Fock[e,f]
+    // de_df: common=d in beta (sign-flipped L0), L8(Ms=0) + L9(Ms=+1), Fock[e,f]
     delta.de_df = 0.5 * (
-        -F_a(8, e, f) - F_a(9, e, f)
-        +F_b(8, e, f) + F_b(9, e, f));
+        +F_a(8, e, f) - F_a(9, e, f)
+        -F_b(8, e, f) + F_b(9, e, f));
 
-    // de_ef: common=e, L10(Ms=0) + L11(Ms=+1), Fock[d,f]
+    // de_ef: common=e in beta (sign-flipped L0), L10(Ms=0) + L11(Ms=+1), Fock[d,f]
     delta.de_ef = 0.5 * (
-        -F_a(10, d, f) - F_a(11, d, f)
-        +F_b(10, d, f) + F_b(11, d, f));
+        +F_a(10, d, f) - F_a(11, d, f)
+        -F_b(10, d, f) + F_b(11, d, f));
 
-    // df_ef: common=f, L22(Ms=0) + L23(Ms=+1), Fock[d,e]
+    // df_ef: common=f in beta (sign-flipped L0), L22(Ms=0) + L23(Ms=+1), Fock[d,e]
     delta.df_ef = 0.5 * (
-        -F_a(22, d, e) - F_a(23, d, e)
-        +F_b(22, d, e) + F_b(23, d, e));
+        +F_a(22, d, e) - F_a(23, d, e)
+        -F_b(22, d, e) + F_b(23, d, e));
 
     // K2c: bare MO ERI lookup (4 distinct orbitals)
     // Framework applies B50 scaling to compensate for missing XC kernel
