@@ -343,6 +343,11 @@ void REKS::combined_step() {
     //     This gives a physically motivated starting point for FON optimization,
     //     especially important for REKS(6,6) where the landscape has multiple minima.
     if (!trah_state_.initialized) {
+        // Delay DIIS: TRAH controls orbital optimization initially.
+        // Must be set HERE (not in constructor) because Python scf_iterate()
+        // overwrites diis_start_ from options at iterate() entry.
+        // combined_step() runs inside the loop, after that overwrite.
+        diis_start_ = 9999;
         auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_);
 
         // FON escape: CI-init from early-iteration Fock (bad orbitals) can give
@@ -403,8 +408,18 @@ void REKS::combined_step() {
     auto step_result = reks::TrustRegionSolver::compute_step(
         gh.g, gh.H, lower, upper, x_current, trah_state_);
 
-    // 6b. Cycle detection: record step, check for period-2 limit cycle
-    {
+    // 6b. Kappa disabled (DIIS takeover): zero all kappa, skip cycle detection
+    if (trah_kappa_disabled_) {
+        for (int k = 0; k < n_rot; ++k) {
+            step_result.step[k] = 0.0;
+        }
+        // Recompute predicted decrease with zeroed kappa (FON-only)
+        step_result.predicted_decrease = reks::TrustRegionSolver::predicted_decrease(
+            gh.g.data(), gh.H.data(), step_result.step.data(), N);
+    }
+
+    // 6c. Cycle detection: record step, check for period-2 limit cycle
+    if (!trah_kappa_disabled_) {
         if (trah_state_.step_history.empty()) {
             trah_state_.step_history.resize(reks::TRAHState::HISTORY_LEN);
         }
@@ -418,7 +433,22 @@ void REKS::combined_step() {
             trah_state_.cycle_strikes++;
             int prev_slot = (trah_state_.history_count - 2) % reks::TRAHState::HISTORY_LEN;
 
-            if (trah_state_.cycle_strikes >= 2) {
+            if (trah_state_.cycle_strikes >= reks::TRAHState::DIIS_TAKEOVER_STRIKES) {
+                // Persistent cycle: disable kappa, activate DIIS
+                trah_kappa_disabled_ = true;
+                diis_start_ = iteration_ + 1;
+
+                // Zero ALL kappa (not just oscillating)
+                for (int k = 0; k < n_rot; ++k) {
+                    step_result.step[k] = 0.0;
+                }
+
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [TRAH-DIIS] Persistent cycle (strike %d). "
+                        "Kappa disabled, DIIS activated at iter %d.\n",
+                        trah_state_.cycle_strikes, iteration_ + 1);
+                }
+            } else if (trah_state_.cycle_strikes >= 2) {
                 // Persistent cycle: zero oscillating kappa, keep FON
                 for (int k : oscillating) {
                     step_result.step[k] = 0.0;
@@ -2094,6 +2124,13 @@ void REKS::form_C(double shift) {
         combined_step();
     }
 
+    // After DIIS takeover: disable level shift.
+    // Level shift biases F_MO eigenvalues; DIIS extrapolates biased Fock matrices.
+    // This combination stagnates convergence (shift prevents DIIS from finding true minimum).
+    if (trah_kappa_disabled_) {
+        shift = 0.0;
+    }
+
     // MO-basis orbital update:
     // Convert Fa_ to MO basis: F_MO = C^T * Fa_ * C
     // C is S-orthonormal (C^T*S*C = I), so this correctly recovers F_MO.
@@ -2107,7 +2144,8 @@ void REKS::form_C(double shift) {
     // Freeze active-active block: zero off-diagonal elements so that
     // Fock diagonalization does not undo TRAH kappa rotations.
     // TRAH handles active-active mixing; Fock diag handles occ-virt.
-    if (use_trah_ && iteration_ > 0) {
+    // When kappa is disabled (DIIS takeover), Fock diag handles ALL mixing.
+    if (use_trah_ && iteration_ > 0 && !trah_kappa_disabled_) {
         int n_act = static_cast<int>(active_mo_indices_.size());
         double** Fmo = F_MO_diis->pointer(0);
         for (int i = 0; i < n_act; ++i)

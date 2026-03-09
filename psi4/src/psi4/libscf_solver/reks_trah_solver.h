@@ -95,6 +95,7 @@ struct TRAHState {
 
     // Cycle detection
     static constexpr int HISTORY_LEN = 4;
+    static constexpr int DIIS_TAKEOVER_STRIKES = 3;  ///< Cycle strikes before DIIS takeover
     std::vector<std::vector<double>> step_history;  ///< Ring buffer of last 4 steps
     int history_count = 0;       ///< Total steps recorded
     int cycle_strikes = 0;       ///< Consecutive cycle detections

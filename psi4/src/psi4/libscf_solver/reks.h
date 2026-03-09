@@ -245,6 +245,7 @@ class REKS : public RHF {
 
     bool use_trah_ = false;                    ///< Use TRAH combined solver
     reks::TRAHState trah_state_;               ///< Trust region persistent state
+    bool trah_kappa_disabled_ = false;         ///< Kappa rotations disabled after persistent cycle
 
     /// TRAH combined FON+orbital step (called from form_C)
     void combined_step();
