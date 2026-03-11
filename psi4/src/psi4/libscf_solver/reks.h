@@ -233,9 +233,6 @@ class REKS : public RHF {
     int last_max_mixing_target_ = -1;
     bool last_mixing_is_virtual_ = false;
 
-    /// Saved from print_sa_diagnostics for populate_convergence_state()
-    double last_closed_active_gap_ = 0.0;
-
     /// OrbitalGuard: auto level shift + intrusion diagnostic in form_C
     reks::OrbitalGuard orbital_guard_;
 

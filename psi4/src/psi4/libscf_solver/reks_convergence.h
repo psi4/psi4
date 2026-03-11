@@ -82,7 +82,6 @@ struct ConvergenceState {
 
     // --- Orbital gap diagnostics ---
     double active_virtual_gap = 0.0;  ///< eps[first_virtual] - eps[last_active]
-    double closed_active_gap = 0.0;   ///< eps[first_active] - eps[last_closed]
 
     // --- Orbital mixing diagnostics (from form_C) ---
     double max_active_mixing = 0.0;   ///< Largest off-diagonal |U[a][j]| for active a
@@ -113,27 +112,11 @@ struct ConvergenceState {
     /**
      * @brief Suggested level shift for orbital diagonalization.
      *
-     * Heuristic based on convergence diagnostics:
-     * - Returns 0.0 when convergence is healthy
-     * - Returns 0.0 for first 2 iterations (no data yet)
-     * - Increases shift when active-virtual gap is small
-     * - Increases shift when active mixing is large
-     * - Increases shift when energy oscillations are detected
-     * - Capped at 2.0 Eh
+     * DISABLED: heuristic had hardcoded thresholds and magic numbers
+     * that need proper calibration. Only user-specified LEVEL_SHIFT is used.
      */
     double suggested_level_shift() const {
-        if (iteration <= 2) return 0.0;
-        if (active_virtual_gap > 0.3 && max_active_mixing < 0.15
-            && energy_oscillation_count <= 2) return 0.0;
-
-        double shift = 0.0;
-        if (active_virtual_gap < 0.3 && active_virtual_gap > 0.0)
-            shift = std::max(0.0, 0.5 - active_virtual_gap);
-        if (max_active_mixing > 0.2)
-            shift = std::max(shift, 0.3);
-        if (energy_oscillation_count > 3)
-            shift = std::max(shift, 0.5);
-        return std::min(shift, 2.0);
+        return 0.0;
     }
 };
 

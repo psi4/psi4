@@ -1691,6 +1691,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Use Trust-Region Augmented Hessian (TRAH) combined solver for joint orbital+FON optimization.
             When true, orbital rotations and FON are optimized simultaneously via a trust-region solver
             instead of the alternating (sequential) scheme. Provides quadratic convergence for coupled problems. -*/
+        /*- Debug level for REKS output. 0=none, 1=energies/diagnostics per iteration,
+            2=matrices, 3=all. If not set (default -1), falls back to the global DEBUG option. -*/
+        options.add_int("REKS_DEBUG", -1);
         options.add_bool("REKS_USE_TRAH", false);
         /*- Activate experimental FON solver path for debugging and development.
             When true, replaces the default FON optimization in form_G() with

@@ -594,7 +594,7 @@ void REKSActiveSpace::configure_fon_solver(const FONSolverConfig& config) {
 // ============================================================================
 
 std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
-    const std::vector<double>& E_micro, int debug_level) const {
+    const std::vector<double>& E_micro, int debug_level, int iteration) const {
     // GVB-PP CI Hamiltonian diagonalization for FON initial estimate.
     // For P pairs, builds 2^P x 2^P matrix from CS microstate energies (diagonal)
     // and OS energy differences (off-diagonal coupling). Diagonalizes to extract
@@ -623,8 +623,8 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     }
 
     if (static_cast<int>(cs_indices.size()) != N) {
-        outfile->Printf("  [CI-INIT] Expected %d CS microstates, found %zu; returning FON=1.0\n",
-                        N, cs_indices.size());
+        outfile->Printf("  [CI-INIT] iter=%d Expected %d CS microstates, found %zu; returning FON=1.0\n",
+                        iteration, N, cs_indices.size());
         return std::vector<double>(P, 1.0);
     }
 
@@ -656,7 +656,7 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
             if (std::fabs(sz - 1.0) < 0.01) Sz1_L = L;
         }
         if (Sz0_L < 0 || Sz1_L < 0) {
-            outfile->Printf("  [CI-INIT] Missing coupling microstates for pair %d\n", k);
+            outfile->Printf("  [CI-INIT] iter=%d Missing coupling microstates for pair %d\n", iteration, k);
         } else {
             couplings[k] = E_micro[Sz0_L] - E_micro[Sz1_L];
         }
@@ -672,7 +672,7 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     }
     if (all_weak) {
         if (debug_level >= 1) {
-            outfile->Printf("  [CI-INIT] All couplings below threshold; defaulting to FON=1.0 (diradical)\n");
+            outfile->Printf("  [CI-INIT] iter=%d All couplings below threshold; defaulting to FON=1.0 (diradical)\n", iteration);
         }
         return std::vector<double>(P, 1.0);
     }
@@ -698,24 +698,24 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
 
     // Diagnostic: print CI Hamiltonian before diagonalization
     if (debug_level >= 1) {
-        outfile->Printf("  [CI-INIT] --- CI Hamiltonian diagnostics ---\n");
-        outfile->Printf("  [CI-INIT] P=%d pairs, N=%d CS microstates\n", P, N);
-        outfile->Printf("  [CI-INIT] CS microstate indices and bit patterns:\n");
+        outfile->Printf("  [CI-INIT] iter=%d --- CI Hamiltonian diagnostics ---\n", iteration);
+        outfile->Printf("  [CI-INIT] iter=%d P=%d pairs, N=%d CS microstates\n", iteration, P, N);
         for (int i = 0; i < N; i++) {
-            outfile->Printf("    i=%d  L=%d  bits=[", i, cs_indices[i]);
-            for (int k = 0; k < P; k++) outfile->Printf("%d%s", cs_bits[i][k], k < P-1 ? "," : "");
-            outfile->Printf("]  E_micro=%.10f\n", E_micro[cs_indices[i]]);
+            outfile->Printf("  [CI-INIT] iter=%d CS[%d] L=%d occ=[", iteration, i, cs_indices[i]);
+            for (int k = 0; k < P; k++) {
+                int occ_mo = cs_bits[i][k] == 0 ? pair(k).p : pair(k).q;
+                outfile->Printf("%d%s", occ_mo, k < P-1 ? "," : "");
+            }
+            outfile->Printf("] E_micro=%.10f\n", E_micro[cs_indices[i]]);
         }
-        outfile->Printf("  [CI-INIT] Couplings per pair:\n");
         for (int k = 0; k < P; k++) {
-            outfile->Printf("    pair %d: coupling=%.10f  fix=%s\n", k, couplings[k],
-                            fix_pair[k] ? "true" : "false");
+            outfile->Printf("  [CI-INIT] iter=%d GVB(%d,%d) coupling=%.10f (E[Sz0]-E[Sz1]) fix=%s\n",
+                            iteration, pair(k).p, pair(k).q, couplings[k], fix_pair[k] ? "true" : "false");
         }
-        outfile->Printf("  [CI-INIT] CI Hamiltonian (%dx%d):\n", N, N);
         for (int i = 0; i < N; i++) {
-            outfile->Printf("    ");
+            outfile->Printf("  [CI-INIT] iter=%d H[%d]:", iteration, i);
             for (int j = 0; j < N; j++) {
-                outfile->Printf("%16.10f ", H[i + N * j]);
+                outfile->Printf(" %16.10f", H[i + N * j]);
             }
             outfile->Printf("\n");
         }
@@ -727,29 +727,30 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     std::vector<double> work(lwork);
     int info = C_DSYEV('V', 'L', N, H.data(), N, w.data(), work.data(), lwork);
     if (info != 0) {
-        outfile->Printf("  [CI-INIT] dsyev failed (info=%d), returning FON=1.0\n", info);
+        outfile->Printf("  [CI-INIT] iter=%d dsyev failed (info=%d), returning FON=1.0\n", iteration, info);
         return std::vector<double>(P, 1.0);
     }
 
     // Diagnostic: print eigenvalues and eigenvectors
     if (debug_level >= 1) {
-        outfile->Printf("  [CI-INIT] Eigenvalues:\n");
         for (int i = 0; i < N; i++) {
-            outfile->Printf("    w[%d] = %.10f\n", i, w[i]);
+            outfile->Printf("  [CI-INIT] iter=%d w[%d]=%.10f\n", iteration, i, w[i]);
         }
-        outfile->Printf("  [CI-INIT] Eigenvectors (columns = states, rows = CS basis):\n");
         for (int i = 0; i < N; i++) {
-            outfile->Printf("    CS[%d] (L=%d bits=[", i, cs_indices[i]);
-            for (int k = 0; k < P; k++) outfile->Printf("%d%s", cs_bits[i][k], k < P-1 ? "," : "");
-            outfile->Printf("]):");
+            outfile->Printf("  [CI-INIT] iter=%d evec CS[%d] occ=[", iteration, i);
+            for (int k = 0; k < P; k++) {
+                int occ_mo = cs_bits[i][k] == 0 ? pair(k).p : pair(k).q;
+                outfile->Printf("%d%s", occ_mo, k < P-1 ? "," : "");
+            }
+            outfile->Printf("]:");
             for (int col = 0; col < N; col++) {
                 outfile->Printf(" %10.6f", H[i + N * col]);
             }
             outfile->Printf("\n");
         }
-        outfile->Printf("  [CI-INIT] Ground state eigenvector (column 0):\n");
         for (int i = 0; i < N; i++) {
-            outfile->Printf("    c[%d] = %.10f  (c^2 = %.10f)\n", i, H[i], H[i] * H[i]);
+            outfile->Printf("  [CI-INIT] iter=%d c[%d]=%.10f c^2=%.10f\n",
+                            iteration, i, H[i], H[i] * H[i]);
         }
     }
 
@@ -757,22 +758,16 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     std::vector<double> fon(P);
     for (int k = 0; k < P; k++) {
         double sum_sq = 0.0;
-        if (debug_level >= 1) {
-            outfile->Printf("  [CI-INIT] FON extraction for pair %d (p=%d):\n", k, pair(k).p);
-        }
         for (int i = 0; i < N; i++) {
             int occ_p = microstate(cs_indices[i]).alpha[pair(k).p];
             if (occ_p == 1) {
                 sum_sq += H[i] * H[i];  // ground state eigenvector component
-                if (debug_level >= 1) {
-                    outfile->Printf("    CS[%d] (L=%d): alpha[p]=%d -> c^2=%.10f (sum_sq=%.10f)\n",
-                                    i, cs_indices[i], occ_p, H[i] * H[i], sum_sq);
-                }
             }
         }
         fon[k] = 2.0 * sum_sq;
         if (debug_level >= 1) {
-            outfile->Printf("    -> fon[%d] = 2 * %.10f = %.10f\n", k, sum_sq, fon[k]);
+            outfile->Printf("  [CI-INIT] iter=%d FON pair %d (p=%d): sum_sq=%.10f fon=%.10f\n",
+                            iteration, k, pair(k).p, sum_sq, fon[k]);
         }
     }
 
@@ -783,10 +778,9 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     }
 
     if (debug_level >= 1) {
-        outfile->Printf("  [CI-INIT] Final result: FON =");
+        outfile->Printf("  [CI-INIT] iter=%d result: FON =", iteration);
         for (int k = 0; k < P; k++) outfile->Printf(" %.10f", fon[k]);
         outfile->Printf("\n");
-        outfile->Printf("  [CI-INIT] --- end diagnostics ---\n");
     }
 
     return fon;

@@ -702,7 +702,7 @@ public:
     /// Initialize FON from CI Hamiltonian diagonalization.
     /// Default: GVB-PP CI diag. REKS(4,4) overrides for 4x4 CI.
     virtual std::vector<double> initialize_fon_from_ci(
-        const std::vector<double>& E_micro, int debug_level) const;
+        const std::vector<double>& E_micro, int debug_level, int iteration = -1) const;
 
     /// Detect per-pair FON symmetry from microstate energies.
     virtual std::vector<bool> detect_fon_symmetry(
