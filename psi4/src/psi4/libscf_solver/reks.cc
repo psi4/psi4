@@ -59,6 +59,7 @@
 
 #include <cmath>
 #include <algorithm>
+#include <string>
 #include <array>
 #include <numeric>  // for std::iota
 
@@ -277,7 +278,95 @@ void REKS::combined_step() {
     int n_act = static_cast<int>(active_mo_indices_.size());
     int n_rot = n_act * (n_act - 1) / 2;
     int n_fon = active_space_->n_pairs();
+    int n_sa = n_sa_microstates();
     int N = n_rot + n_fon;
+
+    // Basin escape constants (tunable)
+    constexpr int BASIN_ESCAPE_DETECT = 3;     // Iters at boundary before trigger
+    constexpr double BASIN_ESCAPE_GFON = 0.1;  // |g_fon| threshold
+    constexpr int BASIN_ESCAPE_FREEZE = 10;    // Freeze iterations
+    constexpr double BASIN_ESCAPE_FON = 1.0;   // Reset target (equal occupation)
+
+    // ================================================================
+    // Phase 0: Basin escape -- freeze check (BEFORE TR update)
+    // ================================================================
+    // Must be first: during freeze, TRAH takes no steps, so TR update
+    // is meaningless (prev_predicted=0, no rho to compute).
+    if (basin_escape_.active) {
+        if (basin_escape_.freeze_remaining > 0) {
+            basin_escape_.freeze_remaining--;
+
+            if (reks_debug_ >= 1) {
+                double E_SA_now = 0.0;
+                for (int L = 0; L < n_sa; ++L)
+                    E_SA_now += C_micro_[L] * E_micro_[L];
+
+                int freeze_iter = BASIN_ESCAPE_FREEZE - basin_escape_.freeze_remaining;
+                outfile->Printf("  [TRAH] iter=%d Basin escape FREEZE %d/%d, "
+                    "%d remaining\n",
+                    iteration_, freeze_iter, BASIN_ESCAPE_FREEZE,
+                    basin_escape_.freeze_remaining);
+                outfile->Printf("         E_SA=%.10f (delta from pre-escape=%.6f)\n",
+                    E_SA_now, E_SA_now - basin_escape_.pre_escape_energy);
+
+                outfile->Printf("         E_micro:");
+                for (int L = 0; L < n_sa; ++L)
+                    outfile->Printf(" [%d]=%.8f", L, E_micro_[L]);
+                outfile->Printf("\n");
+                if (n_sa >= 2)
+                    outfile->Printf("         gap(E1-E0)=%.6f\n",
+                        E_micro_[1] - E_micro_[0]);
+
+                outfile->Printf("         FON:");
+                for (int k = 0; k < n_fon; ++k)
+                    outfile->Printf(" pair[%d]=%.6f", k,
+                        active_space_->pair(k).fon_p);
+                outfile->Printf("\n");
+
+                outfile->Printf("         C_L:");
+                for (int L = 0; L < n_sa; ++L)
+                    outfile->Printf(" [%d]=%.6f", L, C_micro_[L]);
+                outfile->Printf("\n");
+            }
+
+            timer_off("REKS: combined_step");
+            return;
+        } else {
+            // ---- RELEASE: freeze complete ----
+            basin_escape_.active = false;
+
+            double E_SA_now = 0.0;
+            for (int L = 0; L < n_sa; ++L)
+                E_SA_now += C_micro_[L] * E_micro_[L];
+
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [TRAH] iter=%d Basin escape RELEASE.\n",
+                    iteration_);
+                outfile->Printf("         E_SA: %.10f -> %.10f "
+                    "(delta=%.8f)\n",
+                    basin_escape_.pre_escape_energy, E_SA_now,
+                    E_SA_now - basin_escape_.pre_escape_energy);
+
+                outfile->Printf("         E_micro at release:");
+                for (int L = 0; L < n_sa; ++L)
+                    outfile->Printf(" [%d]=%.8f", L, E_micro_[L]);
+                outfile->Printf("\n");
+                if (n_sa >= 2)
+                    outfile->Printf("         gap(E1-E0)=%.6f "
+                        "(was ~2.14 before escape)\n",
+                        E_micro_[1] - E_micro_[0]);
+
+                outfile->Printf("         Resetting TRAH state, "
+                    "re-enabling kappa, CI-init will run next.\n");
+            }
+
+            // Clean restart: reset all TRAH state
+            trah_state_ = reks::TRAHState();
+            trah_kappa_disabled_ = false;
+            // diis_start_ will be set to 9999 by CI-init below
+            // (trah_state_.initialized is now false -> CI-init block runs)
+        }
+    }
 
     // 1. Trust radius update from PREVIOUS step's prediction.
     //    Must happen BEFORE computing the new step.
@@ -286,7 +375,6 @@ void REKS::combined_step() {
     bool step_rejected = false;
     if (trah_state_.initialized) {
         double E_SA_actual = 0.0;
-        int n_sa = n_sa_microstates();
         for (int L = 0; L < n_sa; ++L) {
             E_SA_actual += C_micro_[L] * E_micro_[L];
         }
@@ -480,12 +568,116 @@ void REKS::combined_step() {
         }
     }
 
+    // 6d. Basin escape detection: check for FON stuck at boundary
+    if (!basin_escape_.escape_attempted) {
+        bool should_escape = false;
+        int trigger_pair = -1;
+
+        for (int k = 0; k < n_fon; ++k) {
+            double fon_k = x_current[n_rot + k];
+            double step_k = step_result.step[n_rot + k];
+            double g_fon_k = gh.g[n_rot + k];
+
+            bool at_lower = (fon_k <= 0.01);
+            bool at_upper = (fon_k >= 1.99);
+            bool at_boundary = at_lower || at_upper;
+
+            bool step_blocked = (at_lower && step_k <= 0.0) ||
+                                (at_upper && step_k >= 0.0);
+
+            if (at_boundary && step_blocked) {
+                basin_escape_.boundary_count[k]++;
+            } else {
+                basin_escape_.boundary_count[k] = 0;
+            }
+
+            if (reks_debug_ >= 2 && at_boundary) {
+                outfile->Printf("  [TRAH] iter=%d Basin escape monitor: "
+                    "pair %d fon=%.6f step=%.6f g_fon=%.6f "
+                    "blocked=%s count=%d/%d\n",
+                    iteration_, k, fon_k, step_k, g_fon_k,
+                    step_blocked ? "Y" : "N",
+                    basin_escape_.boundary_count[k], BASIN_ESCAPE_DETECT);
+            }
+
+            if (basin_escape_.boundary_count[k] >= BASIN_ESCAPE_DETECT
+                && std::abs(g_fon_k) > BASIN_ESCAPE_GFON) {
+                should_escape = true;
+                trigger_pair = k;
+            }
+        }
+
+        if (should_escape) {
+            // ---- TRIGGER: initiate basin escape ----
+            double E_SA_now = 0.0;
+            for (int L = 0; L < n_sa; ++L)
+                E_SA_now += C_micro_[L] * E_micro_[L];
+
+            basin_escape_.pre_escape_energy = E_SA_now;
+            basin_escape_.active = true;
+            basin_escape_.freeze_remaining = BASIN_ESCAPE_FREEZE;
+            basin_escape_.escape_attempted = true;
+
+            // Reset ALL FON pairs to equal occupation
+            for (int k = 0; k < n_fon; ++k) {
+                active_space_->set_pair_fon(k, BASIN_ESCAPE_FON);
+            }
+
+            // Let Fock diag handle ALL orbital mixing (no TRAH kappa)
+            trah_kappa_disabled_ = true;
+
+            // Activate DIIS for orbital convergence
+            diis_start_ = iteration_ + 1;
+
+            // Clear stale DIIS subspace (Basin A error vectors are misleading)
+            if (initialized_diis_manager_) {
+                diis_manager_.attr("delete_diis_file")();
+                diis_manager_ = py::none();
+                initialized_diis_manager_ = false;
+            }
+
+            trah_state_.prev_predicted = 0.0;
+
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [TRAH] iter=%d === BASIN ESCAPE TRIGGERED ===\n",
+                    iteration_);
+                outfile->Printf("         Trigger pair: %d, boundary_count=%d, "
+                    "|g_fon|=%.6f\n",
+                    trigger_pair,
+                    basin_escape_.boundary_count[trigger_pair],
+                    std::abs(gh.g[n_rot + trigger_pair]));
+                outfile->Printf("         E_SA at trigger: %.10f\n", E_SA_now);
+
+                for (int k = 0; k < n_fon; ++k) {
+                    outfile->Printf("         Pair %d: fon=%.6f, g_fon=%.6f, "
+                        "boundary_count=%d\n",
+                        k, x_current[n_rot + k], gh.g[n_rot + k],
+                        basin_escape_.boundary_count[k]);
+                }
+
+                outfile->Printf("         E_micro:");
+                for (int L = 0; L < n_sa; ++L)
+                    outfile->Printf(" [%d]=%.8f", L, E_micro_[L]);
+                outfile->Printf("\n");
+                if (n_sa >= 2)
+                    outfile->Printf("         gap(E1-E0)=%.6f\n",
+                        E_micro_[1] - E_micro_[0]);
+
+                outfile->Printf("         Action: FON -> %.1f, freeze %d iters, "
+                    "DIIS on, kappa off\n",
+                    BASIN_ESCAPE_FON, BASIN_ESCAPE_FREEZE);
+            }
+
+            timer_off("REKS: combined_step");
+            return;
+        }
+    }
+
     // 7. Store predicted decrease for next iteration's TR update.
     //    prev_energy is set here on first call (initialized=false),
     //    and updated in the TR update block on subsequent calls.
     if (!trah_state_.initialized) {
         double E_SA_current = 0.0;
-        int n_sa = n_sa_microstates();
         for (int L = 0; L < n_sa; ++L) {
             E_SA_current += C_micro_[L] * E_micro_[L];
         }
@@ -571,6 +763,29 @@ void REKS::combined_step() {
             outfile->Printf(" bounds=%d", step_result.n_active_bounds);
         outfile->Printf("\n");
 
+        // Build labels for combined vector: k(p,q) for rotations, f(p,q) for FON pairs
+        std::vector<std::string> labels(N);
+        {
+            int idx = 0;
+            for (int i = 0; i < n_act; ++i) {
+                for (int j = i + 1; j < n_act; ++j) {
+                    labels[idx] = "k(" + std::to_string(active_mo_indices_[i])
+                                + "," + std::to_string(active_mo_indices_[j]) + ")";
+                    ++idx;
+                }
+            }
+            for (int k = 0; k < n_fon; ++k) {
+                const auto& pr = active_space_->pair(k);
+                labels[n_rot + k] = "f(" + std::to_string(active_mo_indices_[pr.p])
+                                  + "," + std::to_string(active_mo_indices_[pr.q]) + ")";
+            }
+        }
+
+        // Find max label width for alignment
+        int lw = 0;
+        for (const auto& lb : labels) lw = std::max(lw, static_cast<int>(lb.size()));
+        lw = std::max(lw, 10);
+
         // Gradient components
         outfile->Printf("  [TRAH] iter=%d g = [", it);
         for (int i = 0; i < N; ++i) {
@@ -598,29 +813,35 @@ void REKS::combined_step() {
             outfile->Printf("\n");
         }
 
-        // Full Hessian if small
+        // Full Hessian with labels
         if (N <= 10) {
-            outfile->Printf("  [TRAH] iter=%d H =\n", it);
+            // Header row
+            outfile->Printf("  [TRAH] iter=%d H: %*s", it, lw, "");
+            for (int j = 0; j < N; ++j) {
+                outfile->Printf(" %*s", lw, labels[j].c_str());
+            }
+            outfile->Printf("\n");
+            // Data rows
             for (int i = 0; i < N; ++i) {
-                outfile->Printf("  [TRAH] iter=%d   [", it);
+                outfile->Printf("  [TRAH] iter=%d H: %*s", it, lw, labels[i].c_str());
                 for (int j = 0; j < N; ++j) {
-                    outfile->Printf(" %10.6f", gh.H[i * N + j]);
+                    outfile->Printf(" %*.6f", lw, gh.H[i * N + j]);
                 }
-                outfile->Printf(" ]\n");
+                outfile->Printf("\n");
             }
         }
 
         // Kappa step components
         outfile->Printf("  [TRAH] iter=%d kappa:", it);
         for (int i = 0; i < n_rot; ++i)
-            outfile->Printf(" %+.6f", step_result.step[i]);
+            outfile->Printf(" %s=%+.6f", labels[i].c_str(), step_result.step[i]);
         outfile->Printf("\n");
 
         // FON: pre -> post (with step)
         outfile->Printf("  [TRAH] iter=%d FON:", it);
         for (int k = 0; k < n_fon; ++k) {
-            outfile->Printf(" f%d=%.6f%+.6f->%.6f",
-                k, fon_pre[k], step_result.step[n_rot + k], fon_post[k]);
+            outfile->Printf(" %s=%.6f%+.6f->%.6f",
+                labels[n_rot + k].c_str(), fon_pre[k], step_result.step[n_rot + k], fon_post[k]);
         }
         outfile->Printf("\n");
     }
@@ -727,6 +948,8 @@ void REKS::reks_common_init() {
     if (use_trah_) {
         trah_state_ = reks::TRAHState();  // reset TR state for new calculation
         trah_state_.trust_radius = 0.1;   // conservative initial TR (orbital rotations are sensitive)
+        basin_escape_ = BasinEscapeState();
+        basin_escape_.boundary_count.assign(n_pairs, 0);
     }
 
     // Experimental FON solver

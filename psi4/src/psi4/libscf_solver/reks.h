@@ -244,6 +244,19 @@ class REKS : public RHF {
     reks::TRAHState trah_state_;               ///< Trust region persistent state
     bool trah_kappa_disabled_ = false;         ///< Kappa rotations disabled after persistent cycle
 
+    /// Basin escape: freeze-and-relax for FON boundary traps.
+    /// Detects when FON is stuck at boundary with large |g_fon| (not a stationary point),
+    /// resets FON to 1.0, freezes for N iterations (orbital-only optimization via DIIS),
+    /// then releases for TRAH joint optimization in the correct basin.
+    struct BasinEscapeState {
+        bool active = false;              ///< Currently in freeze phase
+        int freeze_remaining = 0;         ///< Iterations left in freeze
+        std::vector<int> boundary_count;  ///< Per-pair: consecutive iters at boundary
+        double pre_escape_energy = 0.0;   ///< E_SA before escape (for comparison)
+        bool escape_attempted = false;    ///< Already tried once (don't loop)
+    };
+    BasinEscapeState basin_escape_;
+
     /// TRAH combined FON+orbital step (called from form_C)
     void combined_step();
 
