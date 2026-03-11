@@ -2179,6 +2179,7 @@ void REKS::form_C(double shift) {
     double** Fmo_guard = F_MO_diis->pointer(0);
 
     // [FORM_C] pre-diag: F_REKS diagonal (active block), FON, level shift
+    // Print BEFORE pre_diag modifies F_MO diagonals
     if (reks_debug_ >= 1) {
         int n_act = static_cast<int>(active_mo_indices_.size());
         outfile->Printf("  [FORM_C] iter=%d pre_diag: shift=%.3f F_diag=", iteration_, shift);
@@ -2199,6 +2200,10 @@ void REKS::form_C(double shift) {
 
     if (reks_debug_ >= 1 && applied_shift > 0.0) {
         int n_active = static_cast<int>(active_mo_indices_.size());
+        if (std::abs(applied_shift - shift) > 1e-6) {
+            outfile->Printf("  [FORM_C] iter=%d adaptive_shift: %.4f (user=%.3f)\n",
+                            iteration_, applied_shift, shift);
+        }
         outfile->Printf("  [FORM_C] iter=%d staircase: S=%.3f active=[", iteration_, applied_shift);
         for (int k = 0; k < n_active; ++k)
             outfile->Printf("%s%.3f", k ? "," : "", (k + 1) * applied_shift);

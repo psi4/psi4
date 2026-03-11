@@ -358,12 +358,10 @@ public:
                            const std::vector<std::pair<int,int>>& pairs,
                            const ConvergenceState& state, int debug,
                            double user_shift = 0.0) {
-        double shift = std::max(user_shift, state.suggested_level_shift());
-
-        // Safety staircase DISABLED for audit.
-        // Was: sticky inversion detection forcing S >= 1.0.
-        // Audit Round 2 showed this causes wrong convergence at R=3.0.
-        // TODO: replace with proper fix after audit completes.
+        // Adaptive shift: decay the shift when orbitals are stable,
+        // increase if scrambling detected. Uses max_mix and n_swaps
+        // from the PREVIOUS post_diag call as feedback.
+        double shift = compute_adaptive_shift(state.iteration, user_shift);
 
         last_shift_ = shift;
         if (shift <= 0.0) return 0.0;
@@ -505,14 +503,94 @@ public:
             last_shift_ = 0.0;
         }
 
+        // Save diagnostics for adaptive shift feedback in next pre_diag call
+        prev_max_mix_ = result.max_active_mixing;
+        prev_n_swaps_ = result.n_swaps;
+
         return result;
     }
 
+    /// Current adaptive shift value (read-only accessor for diagnostics)
+    double adaptive_shift() const { return adaptive_shift_; }
+
 private:
+    /**
+     * @brief Compute adaptive level shift based on convergence feedback.
+     *
+     * Uses max_mix and n_swaps from the PREVIOUS post_diag as the control signal.
+     * The shift decays when orbitals are stable (max_mix < 0.15, no swaps),
+     * and increases if scrambling is detected (max_mix > 0.3 or swaps > 0).
+     *
+     * Decay rate depends on how suppressed the mixing is:
+     *   max_mix < 0.001 -> factor 0.5 (shift way too large)
+     *   max_mix < 0.01  -> factor 0.7 (still too suppressed)
+     *   max_mix < 0.05  -> factor 0.85 (approaching optimal)
+     *   max_mix < 0.15  -> factor 0.95 (near optimal)
+     *
+     * The feedback loop is self-correcting: if shift drops too fast, max_mix
+     * increases in the next iteration, which slows the decay.
+     *
+     * @param iter       Current SCF iteration
+     * @param user_shift User-specified LEVEL_SHIFT (ceiling for adaptive shift)
+     * @return Effective shift to use for staircase
+     */
+    double compute_adaptive_shift(int iter, double user_shift) {
+        // No shift requested -> no adaptive shift
+        if (user_shift <= 0.0) {
+            adaptive_shift_ = 0.0;
+            return 0.0;
+        }
+
+        // First call or early iterations: use full user shift
+        if (iter <= 3 || !adaptive_initialized_) {
+            adaptive_shift_ = user_shift;
+            adaptive_initialized_ = true;
+            return adaptive_shift_;
+        }
+
+        double prev_shift = adaptive_shift_;
+
+        // Classify stability from previous iteration's post_diag results
+        bool stable = (prev_n_swaps_ == 0) && (prev_max_mix_ < 0.15);
+        bool scrambled = (prev_n_swaps_ > 0) || (prev_max_mix_ > 0.30);
+
+        if (stable) {
+            // Decay: rate depends on how over-suppressed the mixing is
+            double decay;
+            if (prev_max_mix_ < 0.001)
+                decay = 0.5;    // shift way too large, halve it
+            else if (prev_max_mix_ < 0.01)
+                decay = 0.7;    // still too suppressed
+            else if (prev_max_mix_ < 0.05)
+                decay = 0.85;   // approaching optimal range
+            else
+                decay = 0.95;   // near optimal, slow decay
+
+            adaptive_shift_ *= decay;
+        } else if (scrambled) {
+            // Safety increase: revert toward user value
+            adaptive_shift_ = std::min(adaptive_shift_ * 1.5, user_shift);
+        }
+        // else: hold steady (0.15 <= max_mix <= 0.30, no swaps)
+
+        // Bounds: floor prevents numerical issues, ceiling prevents exceeding user value
+        const double shift_floor = 0.01;
+        adaptive_shift_ = std::max(adaptive_shift_, shift_floor);
+        adaptive_shift_ = std::min(adaptive_shift_, user_shift);
+
+        return adaptive_shift_;
+    }
+
     double last_shift_ = 0.0;  ///< Shift magnitude applied in pre_diag
     std::vector<double> last_all_shifts_;  ///< Per-MO shifts (swapped with eigenvectors in post_diag)
     std::vector<InvertedPair> last_inverted_pairs_;  ///< Pairs with inverted Fock diag
     bool inversion_ever_detected_ = false;  ///< Sticky: once true, stays true
+
+    // Adaptive shift state
+    double adaptive_shift_ = 0.0;    ///< Current adaptive shift value
+    bool adaptive_initialized_ = false;  ///< First-call flag
+    double prev_max_mix_ = 1.0;      ///< max_mix from previous post_diag (init=1.0 = conservative)
+    int prev_n_swaps_ = 0;           ///< n_swaps from previous post_diag
 };
 
 }  // namespace reks
