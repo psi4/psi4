@@ -295,31 +295,31 @@ void REKS::combined_step() {
         if (trah_state_.skip_tr_update) {
             // Post-cycle-fix: don't compute rho (modified step has different pred).
             if (reks_debug_ >= 1) {
-                outfile->Printf("  [TRAH-TR] Skipping TR update (post-cycle-fix)\n");
+                outfile->Printf("  [TRAH] iter=%d Skipping TR update (post-cycle-fix)\n", iteration_);
             }
             trah_state_.skip_tr_update = false;
         } else if (trah_state_.prev_predicted > pred_threshold) {
             double actual_decrease = trah_state_.prev_energy - E_SA_actual;
             double rho = actual_decrease / trah_state_.prev_predicted;
             if (reks_debug_ >= 1) {
-                outfile->Printf("  [TRAH-TR] E_prev=%14.8f E_now=%14.8f dE=%12.8f pred=%12.8f rho=%8.4f\n",
-                    trah_state_.prev_energy, E_SA_actual, actual_decrease,
-                    trah_state_.prev_predicted, rho);
+                outfile->Printf("  [TRAH] iter=%d E_prev=%14.8f E_now=%14.8f actual=%12.8f pred=%12.8f rho=%8.4f %s\n",
+                    iteration_, trah_state_.prev_energy, E_SA_actual, actual_decrease,
+                    trah_state_.prev_predicted, rho, (rho < 0.0 ? "REJECT" : "accept"));
             }
             bool accepted = reks::TrustRegionSolver::update_trust_radius(E_SA_actual, trah_state_);
             if (!accepted) {
                 step_rejected = true;
                 if (reks_debug_ >= 1) {
-                    outfile->Printf("  [TRAH] Step REJECTED (rho < 0). TR shrunk to %.4f. Skipping step.\n",
-                        trah_state_.trust_radius);
+                    outfile->Printf("  [TRAH] iter=%d Step REJECTED. TR shrunk to %.4f. Skipping step.\n",
+                        iteration_, trah_state_.trust_radius);
                 }
             }
         } else {
             // Predicted decrease negligible -- DIIS dominates energy change.
             // Keep current trust radius, don't compute rho.
             if (reks_debug_ >= 1) {
-                outfile->Printf("  [TRAH-TR] pred=%.2e < threshold -- skipping TR update (DIIS-dominated)\n",
-                    trah_state_.prev_predicted);
+                outfile->Printf("  [TRAH] iter=%d pred=%.2e < threshold -- skipping TR update (DIIS-dominated)\n",
+                    iteration_, trah_state_.prev_predicted);
             }
         }
 
@@ -358,8 +358,8 @@ void REKS::combined_step() {
         for (int k = 0; k < n_fon; ++k) {
             if (ci_fon[k] < escape_lo || ci_fon[k] > escape_hi) {
                 if (reks_debug_ >= 1) {
-                    outfile->Printf("  [TRAH] FON escape: pair %d CI-init=%.6f -> 1.0\n",
-                                    k, ci_fon[k]);
+                    outfile->Printf("  [TRAH] iter=%d FON escape: pair %d CI-init=%.6f -> 1.0\n",
+                                    iteration_, k, ci_fon[k]);
                 }
                 ci_fon[k] = 1.0;
             }
@@ -369,7 +369,7 @@ void REKS::combined_step() {
             active_space_->set_pair_fon(k, ci_fon[k]);
         }
         if (reks_debug_ >= 1) {
-            outfile->Printf("  [TRAH] CI-init FON:");
+            outfile->Printf("  [TRAH] iter=%d CI-init FON:", iteration_);
             for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", ci_fon[k]);
             outfile->Printf("\n");
         }
@@ -444,9 +444,9 @@ void REKS::combined_step() {
                 }
 
                 if (reks_debug_ >= 1) {
-                    outfile->Printf("  [TRAH-DIIS] Persistent cycle (strike %d). "
+                    outfile->Printf("  [TRAH] iter=%d Persistent cycle (strike %d). "
                         "Kappa disabled, DIIS activated at iter %d.\n",
-                        trah_state_.cycle_strikes, iteration_ + 1);
+                        iteration_, trah_state_.cycle_strikes, iteration_ + 1);
                 }
             } else if (trah_state_.cycle_strikes >= 2) {
                 // Persistent cycle: zero oscillating kappa, keep FON
@@ -454,9 +454,9 @@ void REKS::combined_step() {
                     step_result.step[k] = 0.0;
                 }
                 if (reks_debug_ >= 1) {
-                    outfile->Printf("  [TRAH-CYCLE] Persistent cycle (strike %d). "
+                    outfile->Printf("  [TRAH] iter=%d Persistent cycle (strike %d). "
                         "Zeroed %d kappa components.\n",
-                        trah_state_.cycle_strikes, (int)oscillating.size());
+                        iteration_, trah_state_.cycle_strikes, (int)oscillating.size());
                 }
             } else {
                 // First detection: average last two steps
@@ -465,8 +465,8 @@ void REKS::combined_step() {
                         trah_state_.step_history[prev_slot][i]);
                 }
                 if (reks_debug_ >= 1) {
-                    outfile->Printf("  [TRAH-CYCLE] Period-2 cycle detected. "
-                        "Oscillating kappa:");
+                    outfile->Printf("  [TRAH] iter=%d Period-2 cycle detected. "
+                        "Oscillating kappa:", iteration_);
                     for (int k : oscillating) outfile->Printf(" %d", k);
                     outfile->Printf(". Averaging steps.\n");
                 }
@@ -494,10 +494,13 @@ void REKS::combined_step() {
     }
     trah_state_.prev_predicted = step_result.predicted_decrease;
 
-    // 8. Apply FON step
+    // 8. Apply FON step (save pre-step values for diagnostics)
+    std::vector<double> fon_pre(n_fon), fon_post(n_fon);
     for (int k = 0; k < n_fon; ++k) {
-        double new_fon = x_current[n_rot + k] + step_result.step[n_rot + k];
+        fon_pre[k] = x_current[n_rot + k];
+        double new_fon = fon_pre[k] + step_result.step[n_rot + k];
         new_fon = std::max(bnd_eps, std::min(2.0 - bnd_eps, new_fon));
+        fon_post[k] = new_fon;
         active_space_->set_pair_fon(k, new_fon);
     }
     // NOTE: compute_weighting_factors() NOT called here.
@@ -536,11 +539,23 @@ void REKS::combined_step() {
         Cb_->copy(Ca_);
 
         if (reks_debug_ >= 1) {
-            outfile->Printf("  [TRAH] Applied orbital rotation: max|kappa|=%.6f\n", max_kappa);
+            outfile->Printf("  [TRAH] iter=%d Applied orbital rotation: max|kappa|=%.6f\n",
+                iteration_, max_kappa);
         }
     }
 
     if (reks_debug_ >= 1) {
+        int it = iteration_;
+
+        // DIIS status
+        bool diis_active = (iteration_ >= diis_start_);
+        outfile->Printf("  [TRAH] iter=%d DIIS: %s", it,
+            diis_active ? "active" : "off");
+        if (trah_kappa_disabled_)
+            outfile->Printf(" (kappa disabled)");
+        outfile->Printf("\n");
+
+        // Summary line
         double g_norm = 0.0;
         for (int i = 0; i < N; ++i) g_norm += gh.g[i] * gh.g[i];
         g_norm = std::sqrt(g_norm);
@@ -549,37 +564,45 @@ void REKS::combined_step() {
         for (int i = 0; i < N; ++i) step_norm += step_result.step[i] * step_result.step[i];
         step_norm = std::sqrt(step_norm);
 
-        outfile->Printf("  [TRAH] ||g||=%10.6f ||step||=%10.6f TR=%6.3f mu=%10.6f pred=%12.8f",
-            g_norm, step_norm, trah_state_.trust_radius,
+        outfile->Printf("  [TRAH] iter=%d ||g||=%10.6f ||step||=%10.6f TR=%6.3f mu=%10.6f pred=%12.8f",
+            it, g_norm, step_norm, trah_state_.trust_radius,
             step_result.mu, step_result.predicted_decrease);
         if (step_result.n_active_bounds > 0)
             outfile->Printf(" bounds=%d", step_result.n_active_bounds);
         outfile->Printf("\n");
 
-        // Print gradient components
-        outfile->Printf("  [TRAH] g = [");
+        // Gradient components
+        outfile->Printf("  [TRAH] iter=%d g = [", it);
         for (int i = 0; i < N; ++i) {
             outfile->Printf(" %10.6f", gh.g[i]);
         }
         outfile->Printf(" ]\n");
 
-        // Print Hessian diagonal
-        outfile->Printf("  [TRAH] H_diag = [");
+        // Hessian diagonal
+        outfile->Printf("  [TRAH] iter=%d H_diag = [", it);
         for (int i = 0; i < N; ++i) {
             outfile->Printf(" %10.6f", gh.H[i * N + i]);
         }
         outfile->Printf(" ]\n");
 
-        if (gh.n_hff_clipped > 0) {
-            outfile->Printf("  [TRAH] H_ff: %d eigenvalue(s) clipped to %.4f\n",
-                             gh.n_hff_clipped, reks::constants::H_FF_EIGENVALUE_FLOOR);
+        // H_ff eigenvalues (raw -> clipped)
+        if (!gh.hff_evals_raw.empty()) {
+            outfile->Printf("  [TRAH] iter=%d H_ff evals:", it);
+            for (size_t i = 0; i < gh.hff_evals_raw.size(); ++i) {
+                outfile->Printf(" %.6f", gh.hff_evals_raw[i]);
+            }
+            if (gh.n_hff_clipped > 0) {
+                outfile->Printf(" -> clipped %d to %.4f",
+                    gh.n_hff_clipped, reks::constants::H_FF_EIGENVALUE_FLOOR);
+            }
+            outfile->Printf("\n");
         }
 
-        // Print full Hessian if small
-        if (N <= 8) {
-            outfile->Printf("  [TRAH] H =\n");
+        // Full Hessian if small
+        if (N <= 10) {
+            outfile->Printf("  [TRAH] iter=%d H =\n", it);
             for (int i = 0; i < N; ++i) {
-                outfile->Printf("    [");
+                outfile->Printf("  [TRAH] iter=%d   [", it);
                 for (int j = 0; j < N; ++j) {
                     outfile->Printf(" %10.6f", gh.H[i * N + j]);
                 }
@@ -587,13 +610,17 @@ void REKS::combined_step() {
             }
         }
 
-        // Print step components
-        outfile->Printf("  [TRAH] kappa:");
+        // Kappa step components
+        outfile->Printf("  [TRAH] iter=%d kappa:", it);
         for (int i = 0; i < n_rot; ++i)
-            outfile->Printf(" %.6f", step_result.step[i]);
-        outfile->Printf("  FON:");
+            outfile->Printf(" %+.6f", step_result.step[i]);
+        outfile->Printf("\n");
+
+        // FON: pre -> post (with step)
+        outfile->Printf("  [TRAH] iter=%d FON:", it);
         for (int k = 0; k < n_fon; ++k) {
-            outfile->Printf(" f%d=%.6f", k, active_space_->pair(k).fon_p);
+            outfile->Printf(" f%d=%.6f%+.6f->%.6f",
+                k, fon_pre[k], step_result.step[n_rot + k], fon_post[k]);
         }
         outfile->Printf("\n");
     }
@@ -1913,7 +1940,7 @@ void REKS::form_F() {
 
         auto g_fon = active_space_->compute_target_gradient(E_micro_);
 
-        outfile->Printf("  [GRAD-TRAH] iter=%d ||g_orb||=%.5e", iteration_, std::sqrt(g_orb_sq));
+        outfile->Printf("  [TRAH] iter=%d grad_check ||g_orb||=%.5e", iteration_, std::sqrt(g_orb_sq));
         for (size_t k = 0; k < g_fon.size(); ++k) {
             outfile->Printf(" g_fon%zu=%+.5e", k, g_fon[k]);
         }
@@ -2118,12 +2145,9 @@ void REKS::form_C(double shift) {
         combined_step();
     }
 
-    // After DIIS takeover: disable level shift.
-    // Level shift biases F_MO eigenvalues; DIIS extrapolates biased Fock matrices.
-    // This combination stagnates convergence (shift prevents DIIS from finding true minimum).
-    if (trah_kappa_disabled_) {
-        shift = 0.0;
-    }
+    // Keep level shift even after DIIS takeover (kappa_disabled).
+    // Without level shift, near-degenerate active orbitals scramble during
+    // Fock diagonalization (max_mix ~ 0.59 at R=7.00), preventing convergence.
 
     // MO-basis orbital update:
     // Convert Fa_ to MO basis: F_MO = C^T * Fa_ * C
@@ -2154,17 +2178,12 @@ void REKS::form_C(double shift) {
 
     double** Fmo_guard = F_MO_diis->pointer(0);
 
-    // [FORM_C] one-line diagnostic: F_REKS diag (active block), off-diag, shift from Python
+    // [FORM_C] pre-diag: F_REKS diagonal (active block), FON, level shift
     if (reks_debug_ >= 1) {
         int n_act = static_cast<int>(active_mo_indices_.size());
-        outfile->Printf("  [FORM_C] iter=%d shift_from_python=%.3f F_diag=", iteration_, shift);
+        outfile->Printf("  [FORM_C] iter=%d pre_diag: shift=%.3f F_diag=", iteration_, shift);
         for (int k = 0; k < n_act; ++k)
             outfile->Printf(" %.6f", Fmo_guard[active_mo_indices_[k]][active_mo_indices_[k]]);
-        outfile->Printf(" F_offdiag=");
-        for (int i = 0; i < n_act; ++i)
-            for (int j = i + 1; j < n_act; ++j)
-                outfile->Printf(" (%d,%d)=%.6f", i, j, Fmo_guard[active_mo_indices_[i]][active_mo_indices_[j]]);
-        // FON at this point
         outfile->Printf(" FON=");
         for (int p = 0; p < active_space_->n_pairs(); ++p)
             outfile->Printf(" %.6f", active_space_->pair(p).fon_p);
@@ -2180,11 +2199,13 @@ void REKS::form_C(double shift) {
 
     if (reks_debug_ >= 1 && applied_shift > 0.0) {
         int n_active = static_cast<int>(active_mo_indices_.size());
-        outfile->Printf("  [LEVEL-SHIFT] staircase S=%.3f, n_active=%d, virtual_shift=%.1f\n",
-                        applied_shift, n_active, (n_active + 1) * applied_shift);
+        outfile->Printf("  [FORM_C] iter=%d staircase: S=%.3f active=[", iteration_, applied_shift);
+        for (int k = 0; k < n_active; ++k)
+            outfile->Printf("%s%.3f", k ? "," : "", (k + 1) * applied_shift);
+        outfile->Printf("] virt=%.3f\n", (n_active + 1) * applied_shift);
         for (const auto& inv : orbital_guard_.inverted_pairs()) {
-            outfile->Printf("  [STAIRCASE] pair (%d,%d) inverted: F(%d)=%.6f > F(%d)=%.6f, swapping shifts\n",
-                            inv.p, inv.q, active_mo_indices_[inv.p], inv.F_p,
+            outfile->Printf("  [FORM_C] iter=%d staircase_swap: pair(%d,%d) F(%d)=%.6f > F(%d)=%.6f\n",
+                            iteration_, inv.p, inv.q, active_mo_indices_[inv.p], inv.F_p,
                             active_mo_indices_[inv.q], inv.F_q);
         }
     }
@@ -2206,32 +2227,32 @@ void REKS::form_C(double shift) {
     // [FORM_C] post-diag diagnostic: eigenvalues, mixing, swaps
     if (reks_debug_ >= 1) {
         int n_act = static_cast<int>(active_mo_indices_.size());
-        outfile->Printf("  [FORM_C] post_diag eps=");
+        outfile->Printf("  [FORM_C] iter=%d post_diag: eps=", iteration_);
         for (int k = 0; k < n_act; ++k)
             outfile->Printf(" %.6f", eps_raw[active_mo_indices_[k]]);
-        outfile->Printf(" max_mix=%.4f mix_target=%d swaps=%d shift_applied=%.3f\n",
+        outfile->Printf(" max_mix=%.4f mix_target=%d swaps=%d\n",
                         mixing.max_active_mixing, mixing.max_mixing_target,
-                        mixing.n_swaps, applied_shift);
-    }
+                        mixing.n_swaps);
 
-    // Log residual mixing after reordering
-    if (reks_debug_ >= 1 && mixing.max_active_mixing > 0.1) {
-        int first_virt = active_mo_indices_.back() + 1;
-        for (int a : active_mo_indices_) {
-            double max_mix = 0.0;
-            int max_j = -1;
-            for (int j = 0; j < N; ++j) {
-                if (j == a) continue;
-                if (std::abs(Up[a][j]) > max_mix) {
-                    max_mix = std::abs(Up[a][j]);
-                    max_j = j;
+        // Detail per-MO mixing if significant
+        if (mixing.max_active_mixing > 0.1) {
+            int first_virt = active_mo_indices_.back() + 1;
+            for (int a : active_mo_indices_) {
+                double max_mix = 0.0;
+                int max_j = -1;
+                for (int j = 0; j < N; ++j) {
+                    if (j == a) continue;
+                    if (std::abs(Up[a][j]) > max_mix) {
+                        max_mix = std::abs(Up[a][j]);
+                        max_j = j;
+                    }
                 }
-            }
-            if (max_mix > 0.1) {
-                const char* block = (max_j < Ncore_) ? "core"
-                                  : (max_j >= first_virt) ? "virt" : "active";
-                outfile->Printf("  [ORBITAL-MIX] MO %d: diag=%.3f, mix=%.3f -> MO %d (%s)\n",
-                               a, Up[a][a], max_mix, max_j, block);
+                if (max_mix > 0.1) {
+                    const char* block = (max_j < Ncore_) ? "core"
+                                      : (max_j >= first_virt) ? "virt" : "active";
+                    outfile->Printf("  [FORM_C] iter=%d mixing: MO %d diag=%.3f max_offdiag=%.3f -> MO %d (%s)\n",
+                                   iteration_, a, Up[a][a], max_mix, max_j, block);
+                }
             }
         }
     }
@@ -2250,41 +2271,39 @@ void REKS::form_C(double shift) {
     }
     epsilon_b_->copy(*epsilon_a_);
 
-    // Single-line orbital rotation diagnostic (debug >= 1)
-    // U is the rotation matrix: C_new = C_old * U. The off-diagonal elements
-    // of U reveal how much each MO mixes with others.
+    // U rotation matrix and orbital energy diagnostic
     if (reks_debug_ >= 1) {
         int n_act = active_mo_indices_.size();
-        // Active MO diagonal of U: 1.0 = no change, cos(theta) for rotation
-        std::string u_str = "  [ORB-ROT] U_diag:";
+        // U diagonal: 1.0 = no rotation, cos(theta) for rotation angle theta
+        char buf[48];
+        std::string u_str;
+        snprintf(buf, sizeof(buf), "  [FORM_C] iter=%d U_diag:", iteration_);
+        u_str = buf;
         for (int i = 0; i < n_act; ++i) {
             int mi = active_mo_indices_[i];
-            char buf[32];
             snprintf(buf, sizeof(buf), " U(%d,%d)=%.6f", mi, mi, Up[mi][mi]);
             u_str += buf;
         }
-        // Active-active off-diagonal: mixing between active MOs
         u_str += " | offdiag:";
         for (int i = 0; i < n_act; ++i) {
             for (int j = i + 1; j < n_act; ++j) {
                 int mi = active_mo_indices_[i];
                 int mj = active_mo_indices_[j];
-                char buf[32];
                 snprintf(buf, sizeof(buf), " U(%d,%d)=%.6f", mi, mj, Up[mi][mj]);
                 u_str += buf;
             }
         }
         outfile->Printf("%s\n", u_str.c_str());
 
-        // Orbital energies around active space (single line)
+        // Orbital energies around active space
         int first_active = active_mo_indices_.front();
         int last_active = active_mo_indices_.back();
-        std::string eps_str = "  [ORB-EPS]";
+        snprintf(buf, sizeof(buf), "  [FORM_C] iter=%d eps:", iteration_);
+        std::string eps_str = buf;
         for (int i = std::max(0, first_active - 1); i < std::min(N, last_active + 2); ++i) {
-            char buf[32];
             const char* tag = (i < first_active) ? "core" :
                               (i > last_active) ? "virt" : "active";
-            snprintf(buf, sizeof(buf), " eps[%d]=%.6f(%s)", i, eps_p[i], tag);
+            snprintf(buf, sizeof(buf), " [%d]=%.6f(%s)", i, eps_p[i], tag);
             eps_str += buf;
         }
         outfile->Printf("%s\n", eps_str.c_str());

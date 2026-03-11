@@ -371,10 +371,11 @@ public:
         int n_active = static_cast<int>(active_indices.size());
         int first_virt = active_indices.back() + 1;
 
-        // Build per-active staircase levels: default is (k+1)*S
-        last_active_shifts_.resize(n_active);
+        // Build per-MO shift vector: core=0, active=staircase, virt=virt_shift
+        last_all_shifts_.assign(N, 0.0);
+        // Active staircase: (k+1)*S for k-th active orbital
         for (int k = 0; k < n_active; ++k)
-            last_active_shifts_[k] = (k + 1) * shift;
+            last_all_shifts_[active_indices[k]] = (k + 1) * shift;
 
         // Pair-aware swap: for each pair, if Fock diagonal is inverted
         // (bonding > antibonding), swap their staircase levels
@@ -387,19 +388,19 @@ public:
             double F_p = F_MO[mo_p][mo_p];
             double F_q = F_MO[mo_q][mo_q];
             if (F_p > F_q) {
-                // Inversion detected: swap staircase levels
-                std::swap(last_active_shifts_[p], last_active_shifts_[q]);
+                std::swap(last_all_shifts_[mo_p], last_all_shifts_[mo_q]);
                 last_inverted_pairs_.push_back({p, q, F_p, F_q});
             }
         }
 
-        // Apply per-active shifts
-        for (int k = 0; k < n_active; ++k)
-            F_MO[active_indices[k]][active_indices[k]] += last_active_shifts_[k];
-        // Virtual: same as before
-        last_virtual_shift_ = (n_active + 1) * shift;
+        // Virtual shift
+        double virt_shift = (n_active + 1) * shift;
         for (int v = first_virt; v < N; ++v)
-            F_MO[v][v] += last_virtual_shift_;
+            last_all_shifts_[v] = virt_shift;
+
+        // Apply shifts
+        for (int i = 0; i < N; ++i)
+            F_MO[i][i] += last_all_shifts_[i];
 
         return shift;
     }
@@ -457,10 +458,10 @@ public:
                     U[k][i] = U[k][best_j];
                     U[k][best_j] = tmp;
                 }
-                // Swap eigenvalues
-                double tmp_eps = eps[i];
-                eps[i] = eps[best_j];
-                eps[best_j] = tmp_eps;
+                // Swap eigenvalues and their associated shifts
+                std::swap(eps[i], eps[best_j]);
+                if (!last_all_shifts_.empty())
+                    std::swap(last_all_shifts_[i], last_all_shifts_[best_j]);
 
                 ++result.n_swaps;
             }
@@ -495,16 +496,12 @@ public:
             }
         }
 
-        // Restore eigenvalues by undoing staircase shift from pre_diag
+        // Restore eigenvalues by undoing staircase shift from pre_diag.
+        // last_all_shifts_ tracks swaps from SwapOrbs, so each position
+        // gets the correct undo regardless of eigenvector reordering.
         if (last_shift_ > 0.0) {
-            // Core was at level 0: no restore needed
-            // Active: subtract per-orbital shifts (may be pair-swapped)
-            int n_active = static_cast<int>(active_indices.size());
-            for (int k = 0; k < n_active; ++k)
-                eps[active_indices[k]] -= last_active_shifts_[k];
-            // Virtual: subtract virtual shift
-            for (int v = first_virt; v < N; ++v)
-                eps[v] -= last_virtual_shift_;
+            for (int i = 0; i < N; ++i)
+                eps[i] -= last_all_shifts_[i];
             last_shift_ = 0.0;
         }
 
@@ -513,8 +510,7 @@ public:
 
 private:
     double last_shift_ = 0.0;  ///< Shift magnitude applied in pre_diag
-    std::vector<double> last_active_shifts_;  ///< Per-active shifts (pair-aware)
-    double last_virtual_shift_ = 0.0;  ///< Virtual shift applied
+    std::vector<double> last_all_shifts_;  ///< Per-MO shifts (swapped with eigenvectors in post_diag)
     std::vector<InvertedPair> last_inverted_pairs_;  ///< Pairs with inverted Fock diag
     bool inversion_ever_detected_ = false;  ///< Sticky: once true, stays true
 };
