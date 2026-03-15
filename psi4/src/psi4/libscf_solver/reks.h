@@ -174,6 +174,11 @@ class REKS : public RHF {
     /// Apply Boys localization to active space orbitals
     void localize_active_space();
 
+    /// Rotate active MOs toward localization (symmetry-broken initial guess)
+    void apply_symmetry_broken_guess();
+    bool symbreak_done_ = false;  ///< Symmetry-broken guess already applied
+    std::vector<double> kappa_floor_prev_step_;  ///< Locked kappa signs for oscillation damping
+
     // ========================================================================
     // FON Optimization Config (read from options, passed to active_space_)
     // ========================================================================
@@ -256,6 +261,16 @@ class REKS : public RHF {
         bool escape_attempted = false;    ///< Already tried once (don't loop)
     };
     BasinEscapeState basin_escape_;
+
+    // AHC: Adaptive Hessian Correction (Levenberg-Marquardt from rho feedback)
+    double ahc_rho_smooth_ = 1.0;              ///< EMA of step quality rho
+    double ahc_pred_orb_frac_smooth_ = 0.5;    ///< EMA of orbital fraction of predicted dE
+    static constexpr double AHC_BETA_ = 0.3;   ///< EMA smoothing coefficient
+
+    // PGC: Projected Gradient Convergence (diagnostic only)
+    bool pgc_boundary_stationary_ = false;      ///< All FON at KKT boundary
+    double pgc_gorb_norm_ = 1.0;               ///< ||g_orb|| at boundary
+    int boundary_iter_count_ = 0;              ///< Consecutive iters at KKT boundary
 
     /// TRAH combined FON+orbital step (called from form_C)
     void combined_step();
@@ -347,6 +362,7 @@ class REKS : public RHF {
     void form_G() override;
     void form_V() override;           ///< Use UV for spin-polarized XC
     void form_F() override;
+    SharedMatrix form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) override;  ///< PGC: scale DIIS error (pre-takeover only)
     void form_C(double shift = 0.0) override;
     double compute_E() override;
     void finalize() override;         ///< Clean up UV potential

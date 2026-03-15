@@ -68,6 +68,7 @@ struct CombinedGradient {
     std::vector<double> H;      ///< Combined Hessian (size N*N, row-major)
     int n_hff_clipped = 0;              ///< Number of H_ff eigenvalues clipped (diagnostics)
     std::vector<double> hff_evals_raw;  ///< H_ff eigenvalues before clipping
+    std::vector<double> hff_raw;        ///< Raw H_ff matrix (n_fon x n_fon) before clipping
 };
 
 /// Static methods assembling gradient and Hessian for TRAH from REKS quantities.
@@ -291,17 +292,19 @@ class REKSGradientEngine {
         }
 
         // H_ff: FON-FON (exact, already implemented in active_space)
-        // Clip negative eigenvalues to prevent AH from following negative curvature
         auto H_ff = active_space->compute_target_hessian(E_micro);
-        // Save raw eigenvalues before clipping (diagnostics)
+        // Save raw eigenvalues (diagnostics)
         if (n_fon > 0) {
             std::vector<double> H_work(H_ff.begin(), H_ff.end());
             std::vector<double> evals, evecs;
             jacobi_diagonalize(H_work.data(), n_fon, evals, evecs);
             result.hff_evals_raw = std::move(evals);
+            result.hff_raw = H_ff;  // raw H_ff matrix for printing
         }
-        result.n_hff_clipped = clip_negative_eigenvalues(
-            H_ff.data(), n_fon, constants::H_FF_EIGENVALUE_FLOOR);
+        // Clipping disabled — raw H_ff used directly
+        // result.n_hff_clipped = clip_negative_eigenvalues(
+        //     H_ff.data(), n_fon, constants::H_FF_EIGENVALUE_FLOOR);
+        result.n_hff_clipped = 0;
         for (int i = 0; i < n_fon; ++i) {
             for (int j = 0; j < n_fon; ++j) {
                 result.H[(n_rot + i) * N + (n_rot + j)] = H_ff[i * n_fon + j];

@@ -78,6 +78,9 @@ namespace reks {
 struct TRAHResult {
     std::vector<double> step;   ///< Step vector (size N)
     double predicted_decrease;  ///< Predicted energy decrease (positive = good)
+    double pred_orb = 0.0;     ///< Predicted decrease: orbital subspace contribution
+    double pred_fon = 0.0;     ///< Predicted decrease: FON subspace contribution
+    double pred_cross = 0.0;   ///< Predicted decrease: orbital-FON cross-coupling
     double mu;                  ///< AH eigenvalue (level shift)
     int n_active_bounds;        ///< Number of variables fixed at bounds
     bool step_on_boundary;      ///< Step reached trust region boundary
@@ -88,6 +91,9 @@ struct TRAHState {
     double trust_radius = 0.4;   ///< Current trust radius (Molpro/ORCA default)
     double prev_energy = 0.0;    ///< E_SA from previous macro-iteration
     double prev_predicted = 0.0; ///< Predicted decrease from previous step
+    double prev_pred_orb = 0.0;  ///< Previous pred: orbital contribution
+    double prev_pred_fon = 0.0;  ///< Previous pred: FON contribution
+    double prev_pred_cross = 0.0; ///< Previous pred: cross-coupling
     bool initialized = false;    ///< Has prev_energy been set?
 
     static constexpr double TR_MIN = 0.01;  ///< Minimum trust radius
