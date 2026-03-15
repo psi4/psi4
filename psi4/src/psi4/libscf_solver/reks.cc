@@ -320,8 +320,7 @@ void REKS::combined_step() {
             bool accepted = reks::TrustRegionSolver::update_trust_radius(E_SA_actual, trah_state_);
             // AHC: update smoothed rho and pred decomposition (accepted steps only)
             if (accepted) {
-                double ahc_beta = (rho > ahc_rho_smooth_) ? 0.6 : AHC_BETA_;
-                ahc_rho_smooth_ = (1.0 - ahc_beta) * ahc_rho_smooth_ + ahc_beta * rho;
+                ahc_rho_smooth_ = (1.0 - AHC_BETA_) * ahc_rho_smooth_ + AHC_BETA_ * rho;
                 double pred_total = std::abs(trah_state_.prev_pred_orb)
                                   + std::abs(trah_state_.prev_pred_fon) + 1e-15;
                 double orb_frac = std::abs(trah_state_.prev_pred_orb) / pred_total;
@@ -329,9 +328,9 @@ void REKS::combined_step() {
                                            + AHC_BETA_ * orb_frac;
                 if (reks_debug_ >= 1) {
                     outfile->Printf("  [AUTOPILOT] iter=%d AHC update: rho=%.4f rho_s=%.4f "
-                                    "orb_frac=%.4f orb_frac_s=%.4f beta=%.2f\n",
+                                    "orb_frac=%.4f orb_frac_s=%.4f\n",
                                     iteration_, rho, ahc_rho_smooth_,
-                                    orb_frac, ahc_pred_orb_frac_smooth_, ahc_beta);
+                                    orb_frac, ahc_pred_orb_frac_smooth_);
                 }
             }
             if (!accepted) {
@@ -441,46 +440,21 @@ void REKS::combined_step() {
             if (!at_upper && !at_lower) all_at_boundary = false;
         }
 
-        // ODB: zero H_of coupling at KKT boundary (unconditional)
-        if (all_at_boundary && n_fon > 0) {
-            for (int i = 0; i < n_rot; ++i) {
-                for (int k = 0; k < n_fon; ++k) {
-                    gh.H[i * N + (n_rot + k)] = 0.0;
-                    gh.H[(n_rot + k) * N + i] = 0.0;
-                }
-            }
-        }
-
         if (all_at_boundary && reks_debug_ >= 1) {
             double g_orb_sq = 0.0;
             for (int i = 0; i < n_rot; ++i) g_orb_sq += gh.g[i] * gh.g[i];
             double g_fon_sq = 0.0;
             for (int k = 0; k < n_fon; ++k) g_fon_sq += gh.g[n_rot + k] * gh.g[n_rot + k];
-            // Max |H_of| cross-coupling (after zeroing)
             double max_hof = 0.0;
             for (int i = 0; i < n_rot; ++i)
                 for (int k = 0; k < n_fon; ++k)
                     max_hof = std::max(max_hof, std::abs(gh.H[i * N + (n_rot + k)]));
-            outfile->Printf("  [AUTOPILOT] iter=%d ODB+BOUNDARY: all %d pairs at KKT boundary "
-                            "||g_orb||=%.4e ||g_fon||=%.4e max|H_of|=%.4e (zeroed)\n",
+            outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY: all %d pairs at KKT boundary "
+                            "||g_orb||=%.4e ||g_fon||=%.4e max|H_of|=%.4e\n",
                             iteration_, n_fon, std::sqrt(g_orb_sq),
                             std::sqrt(g_fon_sq), max_hof);
         }
 
-        // Boundary stagnation trigger: after 10 consecutive boundary iters, activate DIIS
-        if (all_at_boundary) {
-            boundary_iter_count_++;
-            if (boundary_iter_count_ >= 10 && !trah_kappa_disabled_) {
-                trah_kappa_disabled_ = true;
-                diis_start_ = iteration_ + 1;
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY-DIIS: %d consecutive boundary iters. "
-                                    "Kappa disabled, DIIS activated.\n", iteration_, boundary_iter_count_);
-                }
-            }
-        } else {
-            boundary_iter_count_ = 0;
-        }
     }
 
     // 5c. AHC: adaptive Hessian correction (Levenberg-Marquardt from rho feedback)
@@ -554,67 +528,10 @@ void REKS::combined_step() {
             reks::TrustRegionSolver::predicted_decrease(gh.g.data(), gh.H.data(), step_result.step.data(), N);
     }
 
-    // 6c. Cycle detection: record step, check for period-2 limit cycle
-    if (!trah_kappa_disabled_) {
-        if (trah_state_.step_history.empty()) {
-            trah_state_.step_history.resize(reks::TRAHState::HISTORY_LEN);
-        }
-        int slot = trah_state_.history_count % reks::TRAHState::HISTORY_LEN;
-        trah_state_.step_history[slot] = step_result.step;
-        trah_state_.history_count++;
-
-        auto oscillating = reks::TrustRegionSolver::detect_cycle(trah_state_, n_rot);
-
-        if (!oscillating.empty()) {
-            trah_state_.cycle_strikes++;
-            int prev_slot = (trah_state_.history_count - 2) % reks::TRAHState::HISTORY_LEN;
-
-            if (trah_state_.cycle_strikes >= reks::TRAHState::DIIS_TAKEOVER_STRIKES) {
-                // Persistent cycle: disable kappa, activate DIIS
-                trah_kappa_disabled_ = true;
-                diis_start_ = iteration_ + 1;
-
-                // Zero ALL kappa (not just oscillating)
-                for (int k = 0; k < n_rot; ++k) {
-                    step_result.step[k] = 0.0;
-                }
-
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("  [TRAH-DIIS] Persistent cycle (strike %d). "
-                        "Kappa disabled, DIIS activated at iter %d.\n",
-                        trah_state_.cycle_strikes, iteration_ + 1);
-                }
-            } else if (trah_state_.cycle_strikes >= 2) {
-                // Persistent cycle: zero oscillating kappa, keep FON
-                for (int k : oscillating) {
-                    step_result.step[k] = 0.0;
-                }
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("  [TRAH-CYCLE] Persistent cycle (strike %d). "
-                        "Zeroed %d kappa components.\n",
-                        trah_state_.cycle_strikes, (int)oscillating.size());
-                }
-            } else {
-                // First detection: average last two steps
-                for (int i = 0; i < N; ++i) {
-                    step_result.step[i] = 0.5 * (step_result.step[i] +
-                        trah_state_.step_history[prev_slot][i]);
-                }
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("  [TRAH-CYCLE] Period-2 cycle detected. "
-                        "Oscillating kappa:");
-                    for (int k : oscillating) outfile->Printf(" %d", k);
-                    outfile->Printf(". Averaging steps.\n");
-                }
-            }
-
-            // Recompute predicted decrease for modified step
-            step_result.predicted_decrease = reks::TrustRegionSolver::predicted_decrease(
-                gh.g.data(), gh.H.data(), step_result.step.data(), N);
-
-            trah_state_.skip_tr_update = true;
-        }
-    }
+    // 6c. Cycle detection -- DISABLED for clean TRAH baseline
+#if 0
+    // ... cycle detection + DIIS takeover logic ...
+#endif
 
     // 6d. Basin escape detection -- DISABLED for clean TRAH baseline
 #if 0
@@ -2418,28 +2335,6 @@ void REKS::form_F() {
     // Note: W_ac and W_bd are accumulated in fock_sa_to_macro() with 3SA weights.
     // The proper 9SI Lagrangians require POST-SCF optimization of OSS3/OSS4 FONs,
     // which is done by calling optimize_inter_pair_fons() after SCF convergence.
-}
-
-SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
-    auto result = HF::form_FDSmSDF(Fso, Dso);
-    if (pgc_boundary_stationary_ && use_trah_ && !trah_kappa_disabled_) {
-        auto g_fon = active_space_->compute_target_gradient(E_micro_);
-        double g_fon_sq = 0.0;
-        for (auto gf : g_fon) g_fon_sq += gf * gf;
-        double g_total = std::sqrt(pgc_gorb_norm_ * pgc_gorb_norm_ + g_fon_sq);
-        if (g_total > 1e-15) {
-            double ratio = pgc_gorb_norm_ / g_total;
-            if (ratio < 0.5 && pgc_gorb_norm_ < 1e-3) {
-                result->scale(ratio);
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("  [AUTOPILOT] PGC: Dnorm scaled by %.4f "
-                                    "(||g_orb||=%.2e, ||g_fon||=%.2e)\n",
-                                    ratio, pgc_gorb_norm_, std::sqrt(g_fon_sq));
-                }
-            }
-        }
-    }
-    return result;
 }
 
 void REKS::form_C(double shift) {

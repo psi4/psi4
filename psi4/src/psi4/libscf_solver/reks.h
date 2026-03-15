@@ -270,7 +270,6 @@ class REKS : public RHF {
     // PGC: Projected Gradient Convergence (diagnostic only)
     bool pgc_boundary_stationary_ = false;      ///< All FON at KKT boundary
     double pgc_gorb_norm_ = 1.0;               ///< ||g_orb|| at boundary
-    int boundary_iter_count_ = 0;              ///< Consecutive iters at KKT boundary
 
     /// TRAH combined FON+orbital step (called from form_C)
     void combined_step();
@@ -362,7 +361,6 @@ class REKS : public RHF {
     void form_G() override;
     void form_V() override;           ///< Use UV for spin-polarized XC
     void form_F() override;
-    SharedMatrix form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) override;  ///< PGC: scale DIIS error (pre-takeover only)
     void form_C(double shift = 0.0) override;
     double compute_E() override;
     void finalize() override;         ///< Clean up UV potential
