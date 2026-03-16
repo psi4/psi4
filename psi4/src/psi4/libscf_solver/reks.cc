@@ -445,6 +445,20 @@ void REKS::combined_step() {
             for (int i = 0; i < n_rot; ++i) g_orb_sq += gh.g[i] * gh.g[i];
             double g_orb_norm = std::sqrt(g_orb_sq);
 
+            // Boundary DIIS: enable DIIS after BOUNDARY_DIIS_DELAY_ consecutive
+            // boundary iterations. At FON boundary with near-degenerate active
+            // orbital eigenvalues, DIIS extrapolation of the AO Fock accelerates
+            // convergence that otherwise stagnates or diverges. TRAH continues
+            // controlling active-active mixing (frozen during Fock diag).
+            boundary_diis_count_++;
+            if (boundary_diis_count_ >= BOUNDARY_DIIS_DELAY_ && diis_start_ > iteration_) {
+                diis_start_ = iteration_;
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY DIIS enabled (after %d boundary iters)\n",
+                                    iteration_, boundary_diis_count_);
+                }
+            }
+
             // Conditional ODB: zero H_of only when coupling destabilizes
             // (g_orb stagnating: < 5% drop per iter). Keep H_of when
             // Schur complement stabilizes (g_orb monotonically decreasing).
@@ -470,12 +484,14 @@ void REKS::combined_step() {
                     for (int k = 0; k < n_fon; ++k)
                         max_hof = std::max(max_hof, std::abs(gh.H[i * N + (n_rot + k)]));
                 outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY: all %d pairs at KKT "
-                                "||g_orb||=%.4e ||g_fon||=%.4e max|H_of|=%.4e%s\n",
+                                "||g_orb||=%.4e ||g_fon||=%.4e max|H_of|=%.4e%s%s\n",
                                 iteration_, n_fon, g_orb_norm,
                                 std::sqrt(g_fon_sq), max_hof,
-                                do_odb ? " ODB" : "");
+                                do_odb ? " ODB" : "",
+                                (diis_start_ <= iteration_) ? " DIIS" : "");
             }
         } else {
+            boundary_diis_count_ = 0;
             prev_gorb_at_boundary_ = -1.0;
         }
     }
@@ -2366,8 +2382,9 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     // Standard Dnorm = ||[F,D]S - S[D,F]|| includes FON gradient (~0.16),
     // which is large but irrelevant at boundary (FON cannot move further).
     // By KKT conditions, only orbital gradient matters for convergence.
-    // Safe: DIIS is never active for REKS (diis_start_ = 9999), so the
-    // error vector content is unused — only its norm matters.
+    // Note: boundary DIIS may be active (diis_start_ set by combined_step).
+    // PGC scaling only activates when pgc_gorb_norm_ < current_rms, which
+    // doesn't happen for SLOW_DRIFT cases (g_orb >> Dnorm there).
     if (pgc_boundary_stationary_ && use_trah_) {
         double current_rms = result->rms();
         if (current_rms > 1e-15 && pgc_gorb_norm_ < current_rms) {
@@ -2678,13 +2695,14 @@ void REKS::print_sa_diagnostics() {
         for (int L = 0; L < n_sa; ++L) {
             E_SA += C_micro_[L] * E_micro_[L];
         }
+        // Compute dE BEFORE updating prev_E_total_ (print_iteration_diagnostics uses it)
+        last_computed_dE_ = (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10) ? (E_SA - prev_E_total_) : 0.0;
         if (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10) {
-            double dE = E_SA - prev_E_total_;
-            if (iteration_ > 2 && std::abs(prev_dE_) > 1e-10 && dE * prev_dE_ < 0) {
+            if (iteration_ > 2 && std::abs(prev_dE_) > 1e-10 && last_computed_dE_ * prev_dE_ < 0) {
                 energy_oscillation_count_++;
                 outfile->Printf("  *** E_SA OSCILLATION (total: %d) ***\n", energy_oscillation_count_);
             }
-            prev_dE_ = dE;
+            prev_dE_ = last_computed_dE_;
         }
         prev_E_total_ = E_SA;
     }
@@ -2709,8 +2727,8 @@ void REKS::populate_convergence_state() {
         s.E_SA += C_micro_[L] * E_micro_[L];
     }
 
-    // dE (same as print_iteration_diagnostics)
-    s.dE = (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10) ? (s.E_SA - prev_E_total_) : 0.0;
+    // dE: use last_computed_dE_ from print_sa_diagnostics() (prev_E_total_ already updated there)
+    s.dE = last_computed_dE_;
 
     // Min gap between SA microstate energies
     s.min_microstate_gap = 1e10;
@@ -2768,7 +2786,8 @@ void REKS::print_iteration_diagnostics() {
     for (int L = 0; L < n_sa; ++L) {
         E_SA += C_micro_[L] * E_micro_[L];
     }
-    double dE = (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10) ? (E_SA - prev_E_total_) : 0.0;
+    // Use last_computed_dE_ from print_sa_diagnostics() (called first, before prev_E_total_ update)
+    double dE = last_computed_dE_;
 
     outfile->Printf("  [REKS] iter=%d E_SA=%.14f dE=%+.6e", iteration_, E_SA, dE);
 

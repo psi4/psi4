@@ -220,6 +220,10 @@ class REKS : public RHF {
     /// Previous energy change (E[n] - E[n-1]) for direction tracking
     double prev_dE_ = 0.0;
 
+    /// dE computed in print_sa_diagnostics() before prev_E_total_ is updated.
+    /// Used by print_iteration_diagnostics() and populate_convergence_state().
+    double last_computed_dE_ = 0.0;
+
     /// Count of energy direction changes (oscillations)
     int energy_oscillation_count_ = 0;
 
@@ -271,6 +275,13 @@ class REKS : public RHF {
     bool pgc_boundary_stationary_ = false;      ///< All FON at KKT boundary
     double pgc_gorb_norm_ = 1.0;               ///< ||g_orb|| at boundary
     double prev_gorb_at_boundary_ = -1.0;      ///< ||g_orb|| at previous boundary iter (-1 = not set)
+
+    // Boundary DIIS: enable DIIS acceleration when all FON at KKT boundary.
+    // Near-degenerate active orbital eigenvalues cause slow/unstable convergence
+    // without DIIS. DIIS extrapolates AO Fock for occ-virt mixing; active-active
+    // block stays frozen during Fock diag (TRAH controls it).
+    int boundary_diis_count_ = 0;                       ///< Consecutive iters with all FON at KKT boundary
+    static constexpr int BOUNDARY_DIIS_DELAY_ = 3;      ///< Boundary iters before enabling DIIS
 
     /// TRAH combined FON+orbital step (called from form_C)
     void combined_step();
