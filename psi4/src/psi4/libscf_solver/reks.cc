@@ -429,7 +429,7 @@ void REKS::combined_step() {
         upper[n_rot + k] = 2.0 - bnd_eps;
     }
 
-    // 5b. Boundary stagnation: detect KKT condition + ODB
+    // 5b. Boundary stagnation: detect KKT condition + conditional ODB
     {
         bool all_at_boundary = (n_fon > 0);
         for (int k = 0; k < n_fon && all_at_boundary; ++k) {
@@ -440,21 +440,44 @@ void REKS::combined_step() {
             if (!at_upper && !at_lower) all_at_boundary = false;
         }
 
-        if (all_at_boundary && reks_debug_ >= 1) {
+        if (all_at_boundary) {
             double g_orb_sq = 0.0;
             for (int i = 0; i < n_rot; ++i) g_orb_sq += gh.g[i] * gh.g[i];
-            double g_fon_sq = 0.0;
-            for (int k = 0; k < n_fon; ++k) g_fon_sq += gh.g[n_rot + k] * gh.g[n_rot + k];
-            double max_hof = 0.0;
-            for (int i = 0; i < n_rot; ++i)
-                for (int k = 0; k < n_fon; ++k)
-                    max_hof = std::max(max_hof, std::abs(gh.H[i * N + (n_rot + k)]));
-            outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY: all %d pairs at KKT boundary "
-                            "||g_orb||=%.4e ||g_fon||=%.4e max|H_of|=%.4e\n",
-                            iteration_, n_fon, std::sqrt(g_orb_sq),
-                            std::sqrt(g_fon_sq), max_hof);
-        }
+            double g_orb_norm = std::sqrt(g_orb_sq);
 
+            // Conditional ODB: zero H_of only when coupling destabilizes
+            // (g_orb stagnating: < 5% drop per iter). Keep H_of when
+            // Schur complement stabilizes (g_orb monotonically decreasing).
+            bool do_odb = false;
+            if (prev_gorb_at_boundary_ > 0.0) {
+                do_odb = (g_orb_norm >= 0.95 * prev_gorb_at_boundary_);
+            }
+            prev_gorb_at_boundary_ = g_orb_norm;
+
+            if (do_odb && n_fon > 0) {
+                for (int i = 0; i < n_rot; ++i)
+                    for (int k = 0; k < n_fon; ++k) {
+                        gh.H[i * N + (n_rot + k)] = 0.0;
+                        gh.H[(n_rot + k) * N + i] = 0.0;
+                    }
+            }
+
+            if (reks_debug_ >= 1) {
+                double g_fon_sq = 0.0;
+                for (int k = 0; k < n_fon; ++k) g_fon_sq += gh.g[n_rot + k] * gh.g[n_rot + k];
+                double max_hof = 0.0;
+                for (int i = 0; i < n_rot; ++i)
+                    for (int k = 0; k < n_fon; ++k)
+                        max_hof = std::max(max_hof, std::abs(gh.H[i * N + (n_rot + k)]));
+                outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY: all %d pairs at KKT "
+                                "||g_orb||=%.4e ||g_fon||=%.4e max|H_of|=%.4e%s\n",
+                                iteration_, n_fon, g_orb_norm,
+                                std::sqrt(g_fon_sq), max_hof,
+                                do_odb ? " ODB" : "");
+            }
+        } else {
+            prev_gorb_at_boundary_ = -1.0;
+        }
     }
 
     // 5c. AHC: adaptive Hessian correction (Levenberg-Marquardt from rho feedback)
