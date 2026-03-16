@@ -361,6 +361,7 @@ class REKS : public RHF {
     void form_G() override;
     void form_V() override;           ///< Use UV for spin-polarized XC
     void form_F() override;
+    SharedMatrix form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) override;  ///< PGC: use ||g_orb|| for convergence at KKT boundary
     void form_C(double shift = 0.0) override;
     double compute_E() override;
     void finalize() override;         ///< Clean up UV potential

@@ -2337,6 +2337,27 @@ void REKS::form_F() {
     // which is done by calling optimize_inter_pair_fons() after SCF convergence.
 }
 
+SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
+    auto result = HF::form_FDSmSDF(Fso, Dso);
+    // PGC convergence test: at KKT boundary, replace Dnorm with ||g_orb||.
+    // Standard Dnorm = ||[F,D]S - S[D,F]|| includes FON gradient (~0.16),
+    // which is large but irrelevant at boundary (FON cannot move further).
+    // By KKT conditions, only orbital gradient matters for convergence.
+    // Safe: DIIS is never active for REKS (diis_start_ = 9999), so the
+    // error vector content is unused — only its norm matters.
+    if (pgc_boundary_stationary_ && use_trah_) {
+        double current_rms = result->rms();
+        if (current_rms > 1e-15 && pgc_gorb_norm_ < current_rms) {
+            result->scale(pgc_gorb_norm_ / current_rms);
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [AUTOPILOT] PGC: Dnorm %.2e -> ||g_orb|| %.2e (KKT boundary)\n",
+                                current_rms, pgc_gorb_norm_);
+            }
+        }
+    }
+    return result;
+}
+
 void REKS::form_C(double shift) {
     // For initial guess (iteration_ <= 0): use standard RHF diagonalization
     // This handles both SAD (iteration_ = -1) and HUCKEL/CORE/GWH (iteration_ = 0) guesses
