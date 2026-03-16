@@ -276,12 +276,22 @@ class REKS : public RHF {
     double pgc_gorb_norm_ = 1.0;               ///< ||g_orb|| at boundary
     double prev_gorb_at_boundary_ = -1.0;      ///< ||g_orb|| at previous boundary iter (-1 = not set)
 
-    // Boundary DIIS: enable DIIS acceleration when all FON at KKT boundary.
-    // Near-degenerate active orbital eigenvalues cause slow/unstable convergence
-    // without DIIS. DIIS extrapolates AO Fock for occ-virt mixing; active-active
-    // block stays frozen during Fock diag (TRAH controls it).
-    int boundary_diis_count_ = 0;                       ///< Consecutive iters with all FON at KKT boundary
-    static constexpr int BOUNDARY_DIIS_DELAY_ = 3;      ///< Boundary iters before enabling DIIS
+    // SR1: quasi-Newton Hessian for inter-pair orbital rotations.
+    // The diagonal Hessian misses Fock-response coupling between inter-pair
+    // rotations (~-50% of H_diag at FON=2.0 boundary). SR1 learns this
+    // coupling from gradient differences, correcting rho from ~2.0 to ~1.0.
+    // Inter-pair = bonding-bonding + antibonding-antibonding rotations.
+    std::vector<double> sr1_B_;             ///< SR1 Hessian approximation (K*K, row-major)
+    std::vector<double> sr1_prev_g_;        ///< Previous inter-pair gradient (K)
+    std::vector<double> sr1_prev_kappa_;    ///< Previous inter-pair kappa step (K)
+    std::vector<int> sr1_indices_;          ///< Indices of inter-pair rotations in kappa vector
+    int sr1_update_count_ = 0;             ///< Number of accumulated SR1 updates
+    int sr1_stagnation_count_ = 0;         ///< Consecutive iters of boundary stagnation (for SR1 trigger)
+    double sr1_prev_kappa_max_ = 1.0;      ///< Previous iteration's max|kappa| (for activation check)
+    static constexpr int SR1_MIN_UPDATES_ = 3;      ///< Minimum updates before applying
+    static constexpr int SR1_STAGNATION_ITERS_ = 5;  ///< Consecutive stagnation iters before applying
+    static constexpr double SR1_SKIP_TOL_ = 1e-8;   ///< Safeguard denominator tolerance
+    static constexpr double SR1_KAPPA_MAX_ = 0.05;  ///< Max kappa for SR1 application regime
 
     /// TRAH combined FON+orbital step (called from form_C)
     void combined_step();

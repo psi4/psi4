@@ -430,8 +430,9 @@ void REKS::combined_step() {
     }
 
     // 5b. Boundary stagnation: detect KKT condition + conditional ODB
+    bool all_at_boundary = (n_fon > 0);
+    bool boundary_stagnating = false;  // g_orb dropped < 5% (used by SR1 in 5d)
     {
-        bool all_at_boundary = (n_fon > 0);
         for (int k = 0; k < n_fon && all_at_boundary; ++k) {
             double fon = active_space_->pair(k).fon_p;
             double g_fon_k = gh.g[n_rot + k];
@@ -445,20 +446,6 @@ void REKS::combined_step() {
             for (int i = 0; i < n_rot; ++i) g_orb_sq += gh.g[i] * gh.g[i];
             double g_orb_norm = std::sqrt(g_orb_sq);
 
-            // Boundary DIIS: enable DIIS after BOUNDARY_DIIS_DELAY_ consecutive
-            // boundary iterations. At FON boundary with near-degenerate active
-            // orbital eigenvalues, DIIS extrapolation of the AO Fock accelerates
-            // convergence that otherwise stagnates or diverges. TRAH continues
-            // controlling active-active mixing (frozen during Fock diag).
-            boundary_diis_count_++;
-            if (boundary_diis_count_ >= BOUNDARY_DIIS_DELAY_ && diis_start_ > iteration_) {
-                diis_start_ = iteration_;
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY DIIS enabled (after %d boundary iters)\n",
-                                    iteration_, boundary_diis_count_);
-                }
-            }
-
             // Conditional ODB: zero H_of only when coupling destabilizes
             // (g_orb stagnating: < 5% drop per iter). Keep H_of when
             // Schur complement stabilizes (g_orb monotonically decreasing).
@@ -466,6 +453,7 @@ void REKS::combined_step() {
             if (prev_gorb_at_boundary_ > 0.0) {
                 do_odb = (g_orb_norm >= 0.95 * prev_gorb_at_boundary_);
             }
+            boundary_stagnating = do_odb;
             prev_gorb_at_boundary_ = g_orb_norm;
 
             if (do_odb && n_fon > 0) {
@@ -484,14 +472,12 @@ void REKS::combined_step() {
                     for (int k = 0; k < n_fon; ++k)
                         max_hof = std::max(max_hof, std::abs(gh.H[i * N + (n_rot + k)]));
                 outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY: all %d pairs at KKT "
-                                "||g_orb||=%.4e ||g_fon||=%.4e max|H_of|=%.4e%s%s\n",
+                                "||g_orb||=%.4e ||g_fon||=%.4e max|H_of|=%.4e%s\n",
                                 iteration_, n_fon, g_orb_norm,
                                 std::sqrt(g_fon_sq), max_hof,
-                                do_odb ? " ODB" : "",
-                                (diis_start_ <= iteration_) ? " DIIS" : "");
+                                do_odb ? " ODB" : "");
             }
         } else {
-            boundary_diis_count_ = 0;
             prev_gorb_at_boundary_ = -1.0;
         }
     }
@@ -525,6 +511,146 @@ void REKS::combined_step() {
                                 ahc_pred_orb_frac_smooth_, lambda_orb, lambda_fon,
                                 h_oo_mean, h_ff_mean);
             }
+        }
+    }
+
+    // 5d. SR1: quasi-Newton Hessian for inter-pair orbital rotations at boundary.
+    //     The diagonal Hessian misses Fock-response coupling between inter-pair
+    //     rotations, causing rho ~ 2.0 (step 2x too conservative). SR1 learns
+    //     this coupling from gradient differences across macro-iterations.
+    //     Inter-pair = bonding-bonding (BB) + antibonding-antibonding (AA) rotations.
+    if (all_at_boundary && n_fon >= 2) {
+        // One-time: identify inter-pair rotation indices
+        if (sr1_indices_.empty()) {
+            int n_pairs = n_fon;
+            // Collect bonding and antibonding MO indices (in active space, 0-based)
+            std::vector<int> bonding(n_pairs), antibonding(n_pairs);
+            for (int k = 0; k < n_pairs; ++k) {
+                bonding[k] = active_space_->pair(k).p;
+                antibonding[k] = active_space_->pair(k).q;
+            }
+            // BB inter-pair: all (bonding[i], bonding[j]) pairs with i < j
+            for (int i = 0; i < n_pairs; ++i) {
+                for (int j = i + 1; j < n_pairs; ++j) {
+                    int a = std::min(bonding[i], bonding[j]);
+                    int b = std::max(bonding[i], bonding[j]);
+                    int idx = a * n_act - a * (a + 1) / 2 + b - a - 1;
+                    sr1_indices_.push_back(idx);
+                }
+            }
+            // AA inter-pair: all (antibonding[i], antibonding[j]) pairs with i < j
+            for (int i = 0; i < n_pairs; ++i) {
+                for (int j = i + 1; j < n_pairs; ++j) {
+                    int a = std::min(antibonding[i], antibonding[j]);
+                    int b = std::max(antibonding[i], antibonding[j]);
+                    int idx = a * n_act - a * (a + 1) / 2 + b - a - 1;
+                    sr1_indices_.push_back(idx);
+                }
+            }
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [SR1] Inter-pair rotation indices (%d):", static_cast<int>(sr1_indices_.size()));
+                for (int idx : sr1_indices_) outfile->Printf(" %d", idx);
+                outfile->Printf("\n");
+            }
+        }
+
+        int K = static_cast<int>(sr1_indices_.size());
+        if (K > 0) {
+            // Extract current inter-pair gradient
+            std::vector<double> g_inter(K);
+            for (int k = 0; k < K; ++k) g_inter[k] = gh.g[sr1_indices_[k]];
+
+            // SR1 update from previous iteration's data
+            // Guard: only update when previous step had MEANINGFUL inter-pair kappa
+            // (skip machine-noise steps that corrupt the SR1 Hessian)
+            if (sr1_update_count_ > 0 && !sr1_prev_kappa_.empty()) {
+                double sNorm2 = 0.0;
+                for (int k = 0; k < K; ++k)
+                    sNorm2 += sr1_prev_kappa_[k] * sr1_prev_kappa_[k];
+
+                if (std::sqrt(sNorm2) > 1e-6) {
+                    // Step is meaningful; compute gradient difference and SR1 update
+                    std::vector<double> y(K), r(K);
+                    for (int k = 0; k < K; ++k) y[k] = g_inter[k] - sr1_prev_g_[k];
+                    // r = y - B*s
+                    for (int i = 0; i < K; ++i) {
+                        r[i] = y[i];
+                        for (int j = 0; j < K; ++j)
+                            r[i] -= sr1_B_[i * K + j] * sr1_prev_kappa_[j];
+                    }
+                    double rTs = 0.0, rNorm2 = 0.0;
+                    for (int k = 0; k < K; ++k) {
+                        rTs += r[k] * sr1_prev_kappa_[k];
+                        rNorm2 += r[k] * r[k];
+                    }
+                    // SR1 safeguard: skip if denominator too small relative to vectors
+                    if (std::abs(rTs) > SR1_SKIP_TOL_ * std::sqrt(sNorm2 * rNorm2)) {
+                        for (int i = 0; i < K; ++i)
+                            for (int j = 0; j < K; ++j)
+                                sr1_B_[i * K + j] += r[i] * r[j] / rTs;
+                        sr1_update_count_++;
+                        if (reks_debug_ >= 1) {
+                            outfile->Printf("  [SR1] iter=%d update #%d: |rTs|=%.2e ||s||=%.2e ||r||=%.2e\n",
+                                            iteration_, sr1_update_count_, std::abs(rTs),
+                                            std::sqrt(sNorm2), std::sqrt(rNorm2));
+                        }
+                    } else if (reks_debug_ >= 1) {
+                        outfile->Printf("  [SR1] iter=%d update SKIPPED (denom): |rTs|=%.2e\n",
+                                        iteration_, std::abs(rTs));
+                    }
+                } else if (reks_debug_ >= 1) {
+                    outfile->Printf("  [SR1] iter=%d update SKIPPED (||s||=%.2e < 1e-6)\n",
+                                    iteration_, std::sqrt(sNorm2));
+                }
+            } else if (sr1_update_count_ == 0) {
+                // Initialize B from current diagonal Hessian
+                sr1_B_.assign(K * K, 0.0);
+                for (int k = 0; k < K; ++k)
+                    sr1_B_[k * K + k] = gh.H[sr1_indices_[k] * N + sr1_indices_[k]];
+                sr1_update_count_ = 1;
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [SR1] iter=%d initialized B from H_diag:", iteration_);
+                    for (int k = 0; k < K; ++k) outfile->Printf(" %.4f", sr1_B_[k * K + k]);
+                    outfile->Printf("\n");
+                }
+            }
+
+            // Store current gradient for next iteration's update
+            sr1_prev_g_ = g_inter;
+
+            // Track persistent stagnation (not single-iteration fluctuations).
+            // boundary_stagnating = true means g_orb dropped < 5% this iteration.
+            // Require SR1_STAGNATION_ITERS_ CONSECUTIVE stagnation iters before applying.
+            if (boundary_stagnating) {
+                sr1_stagnation_count_++;
+            } else {
+                sr1_stagnation_count_ = 0;
+            }
+
+            // Apply SR1 Hessian to inter-pair block ONLY when convergence is
+            // PERSISTENTLY stagnating. Single-iteration fluctuations are ignored.
+            if (sr1_update_count_ >= SR1_MIN_UPDATES_ && sr1_prev_kappa_max_ < SR1_KAPPA_MAX_
+                && sr1_stagnation_count_ >= SR1_STAGNATION_ITERS_) {
+                for (int i = 0; i < K; ++i)
+                    for (int j = 0; j < K; ++j)
+                        gh.H[sr1_indices_[i] * N + sr1_indices_[j]] = sr1_B_[i * K + j];
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [SR1] iter=%d APPLIED (%d updates). B_diag:", iteration_, sr1_update_count_);
+                    for (int k = 0; k < K; ++k) outfile->Printf(" %.4f", sr1_B_[k * K + k]);
+                    outfile->Printf("\n");
+                }
+            }
+        }
+    } else if (!sr1_indices_.empty()) {
+        // Left boundary: reset SR1
+        sr1_B_.clear();
+        sr1_prev_g_.clear();
+        sr1_prev_kappa_.clear();
+        sr1_update_count_ = 0;
+        sr1_stagnation_count_ = 0;
+        sr1_indices_.clear();
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [SR1] iter=%d RESET (left boundary)\n", iteration_);
         }
     }
 
@@ -669,6 +795,15 @@ void REKS::combined_step() {
         auto Ca_rotated = linalg::doublet(Ca_, K, false, false);
         Ca_->copy(Ca_rotated);
         Cb_->copy(Ca_);
+
+        // SR1: store inter-pair kappa step and max|kappa| for next iteration
+        sr1_prev_kappa_max_ = max_kappa;
+        if (!sr1_indices_.empty()) {
+            int K_sr1 = static_cast<int>(sr1_indices_.size());
+            sr1_prev_kappa_.resize(K_sr1);
+            for (int k = 0; k < K_sr1; ++k)
+                sr1_prev_kappa_[k] = step_result.step[sr1_indices_[k]];
+        }
 
         if (reks_debug_ >= 1) {
             outfile->Printf("  [TRAH] iter=%d Applied orbital rotation: max|kappa|=%.6f\n", iteration_, max_kappa);
@@ -2382,9 +2517,8 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     // Standard Dnorm = ||[F,D]S - S[D,F]|| includes FON gradient (~0.16),
     // which is large but irrelevant at boundary (FON cannot move further).
     // By KKT conditions, only orbital gradient matters for convergence.
-    // Note: boundary DIIS may be active (diis_start_ set by combined_step).
-    // PGC scaling only activates when pgc_gorb_norm_ < current_rms, which
-    // doesn't happen for SLOW_DRIFT cases (g_orb >> Dnorm there).
+    // Safe: DIIS is never active for REKS (diis_start_ = 9999), so the
+    // error vector content is unused -- only its norm matters.
     if (pgc_boundary_stationary_ && use_trah_) {
         double current_rms = result->rms();
         if (current_rms > 1e-15 && pgc_gorb_norm_ < current_rms) {
