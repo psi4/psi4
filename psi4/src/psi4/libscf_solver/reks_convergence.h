@@ -573,8 +573,11 @@ private:
         }
         // else: hold steady (0.15 <= max_mix <= 0.30, no swaps)
 
-        // Bounds: floor prevents numerical issues, ceiling prevents exceeding user value
-        const double shift_floor = 0.01;
+        // Bounds: floor prevents numerical issues, ceiling prevents exceeding user value.
+        // Floor of 0.1 ensures the staircase shift always exceeds typical
+        // active-virtual Fock gaps at dissociation (~0.01-0.05), preventing
+        // orbital scrambling from V_xc-amplified density changes.
+        const double shift_floor = 0.1;
         adaptive_shift_ = std::max(adaptive_shift_, shift_floor);
         adaptive_shift_ = std::min(adaptive_shift_, user_shift);
 

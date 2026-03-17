@@ -266,10 +266,16 @@ class REKS : public RHF {
     };
     BasinEscapeState basin_escape_;
 
-    // AHC: Adaptive Hessian Correction (Levenberg-Marquardt from rho feedback)
+    // AHC: Adaptive Hessian Correction (PI-controller from rho feedback).
+    // P-term: proportional correction = max(0, 1/rho_s - 1).
+    // I-term: accumulated integral that grows until rho -> 1.
+    // Without I-term, P-controller settles at rho = sqrt(H_diag/H_true) < 1.
     double ahc_rho_smooth_ = 1.0;              ///< EMA of step quality rho
     double ahc_pred_orb_frac_smooth_ = 0.5;    ///< EMA of orbital fraction of predicted dE
+    double ahc_integral_ = 0.0;                ///< Accumulated I-term for AHC
     static constexpr double AHC_BETA_ = 0.3;   ///< EMA smoothing coefficient
+    static constexpr double AHC_I_RATE_ = 0.15; ///< I-term accumulation rate
+    static constexpr double AHC_I_MAX_ = 20.0;  ///< I-term anti-windup cap
 
     // PGC: Projected Gradient Convergence (diagnostic only)
     bool pgc_boundary_stationary_ = false;      ///< All FON at KKT boundary
@@ -291,7 +297,9 @@ class REKS : public RHF {
     static constexpr int SR1_MIN_UPDATES_ = 3;      ///< Minimum updates before applying
     static constexpr int SR1_STAGNATION_ITERS_ = 5;  ///< Consecutive stagnation iters before applying
     static constexpr double SR1_SKIP_TOL_ = 1e-8;   ///< Safeguard denominator tolerance
-    static constexpr double SR1_KAPPA_MAX_ = 0.05;  ///< Max kappa for SR1 application regime
+    static constexpr double SR1_KAPPA_MAX_ = 0.15;  ///< Max kappa for SR1 application regime
+    double sr1_best_gorb_ = 1e10;                   ///< Best g_orb seen during SR1 accumulation
+    int sr1_no_improve_count_ = 0;                  ///< Iters without g_orb improvement (for stagnation)
 
     /// TRAH combined FON+orbital step (called from form_C)
     void combined_step();

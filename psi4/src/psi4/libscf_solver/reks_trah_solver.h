@@ -96,7 +96,7 @@ struct TRAHState {
     double prev_pred_cross = 0.0; ///< Previous pred: cross-coupling
     bool initialized = false;    ///< Has prev_energy been set?
 
-    static constexpr double TR_MIN = 0.01;  ///< Minimum trust radius
+    static constexpr double TR_MIN = 0.03;  ///< Minimum trust radius (0.03 prevents total TR collapse for DFT)
     static constexpr double TR_MAX = 2.0;   ///< Maximum trust radius
 
     // Cycle detection
@@ -256,7 +256,10 @@ class TrustRegionSolver {
             if (rho > 0.75) {
                 state.trust_radius *= 1.2;
             } else if (rho > 0.25) {
-                // Good enough: trust radius unchanged
+                // Moderate model quality: gentle TR growth.
+                // Without this, DFT with persistent rho ~ 0.3-0.5 gets
+                // TR permanently stuck, forcing steepest-descent steps.
+                state.trust_radius *= 1.05;
             } else if (rho >= 0.0) {
                 state.trust_radius *= 0.7;
             } else {

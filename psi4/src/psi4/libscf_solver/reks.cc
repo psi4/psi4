@@ -318,7 +318,7 @@ void REKS::combined_step() {
                                 trah_state_.prev_pred_cross);
             }
             bool accepted = reks::TrustRegionSolver::update_trust_radius(E_SA_actual, trah_state_);
-            // AHC: update smoothed rho and pred decomposition (accepted steps only)
+            // AHC: update smoothed rho, pred decomposition, and I-term
             if (accepted) {
                 ahc_rho_smooth_ = (1.0 - AHC_BETA_) * ahc_rho_smooth_ + AHC_BETA_ * rho;
                 double pred_total = std::abs(trah_state_.prev_pred_orb)
@@ -326,11 +326,27 @@ void REKS::combined_step() {
                 double orb_frac = std::abs(trah_state_.prev_pred_orb) / pred_total;
                 ahc_pred_orb_frac_smooth_ = (1.0 - AHC_BETA_) * ahc_pred_orb_frac_smooth_
                                            + AHC_BETA_ * orb_frac;
+                // I-term: accumulate only when rho_s is persistently low (< 0.4).
+                // Threshold 0.4 (not 0.9) to avoid false accumulation during HF transients
+                // where rho dips below 0.9 briefly before SR1 kicks in.
+                if (ahc_rho_smooth_ < 0.4) {
+                    ahc_integral_ += AHC_I_RATE_ * (1.0 - ahc_rho_smooth_);
+                    ahc_integral_ = std::min(ahc_integral_, AHC_I_MAX_);
+                } else if (ahc_rho_smooth_ > 0.8) {
+                    // Anti-windup: decay I-term when model quality improves
+                    ahc_integral_ *= 0.7;
+                }
                 if (reks_debug_ >= 1) {
                     outfile->Printf("  [AUTOPILOT] iter=%d AHC update: rho=%.4f rho_s=%.4f "
-                                    "orb_frac=%.4f orb_frac_s=%.4f\n",
+                                    "orb_frac=%.4f orb_frac_s=%.4f I=%.4f\n",
                                     iteration_, rho, ahc_rho_smooth_,
-                                    orb_frac, ahc_pred_orb_frac_smooth_);
+                                    orb_frac, ahc_pred_orb_frac_smooth_, ahc_integral_);
+                }
+            } else {
+                // Rejected step: update I-term only if rho_s is already low (persistent issue)
+                if (rho < 0.0 && ahc_rho_smooth_ < 0.4) {
+                    ahc_integral_ += AHC_I_RATE_ * 0.5;
+                    ahc_integral_ = std::min(ahc_integral_, AHC_I_MAX_);
                 }
             }
             if (!accepted) {
@@ -482,9 +498,13 @@ void REKS::combined_step() {
         }
     }
 
-    // 5c. AHC: adaptive Hessian correction (Levenberg-Marquardt from rho feedback)
+    // 5c. AHC: adaptive Hessian correction (PI-controller from rho feedback).
+    //     P-term: proportional correction = max(0, 1/rho_s - 1).
+    //     I-term: accumulated integral that breaks the sqrt fixed-point.
+    //     Without I-term, P-controller settles at rho = sqrt(H_diag/H_true).
     {
-        double ahc_correction = std::max(0.0, 1.0 / ahc_rho_smooth_ - 1.0);
+        double ahc_p = std::max(0.0, 1.0 / std::max(ahc_rho_smooth_, 0.01) - 1.0);
+        double ahc_correction = ahc_p + ahc_integral_;
         if (ahc_correction > 1e-4) {
             double fon_frac = 1.0 - ahc_pred_orb_frac_smooth_;
 
@@ -505,9 +525,9 @@ void REKS::combined_step() {
                 gh.H[(n_rot + k) * N + (n_rot + k)] += lambda_fon;
 
             if (reks_debug_ >= 1) {
-                outfile->Printf("  [AUTOPILOT] iter=%d AHC: rho_s=%.4f corr=%.4f orb_frac_s=%.4f "
+                outfile->Printf("  [AUTOPILOT] iter=%d AHC: rho_s=%.4f P=%.4f I=%.4f corr=%.4f orb_frac_s=%.4f "
                                 "lam_orb=%.6f lam_fon=%.6f h_oo_m=%.4f h_ff_m=%.4f\n",
-                                iteration_, ahc_rho_smooth_, ahc_correction,
+                                iteration_, ahc_rho_smooth_, ahc_p, ahc_integral_, ahc_correction,
                                 ahc_pred_orb_frac_smooth_, lambda_orb, lambda_fon,
                                 h_oo_mean, h_ff_mean);
             }
@@ -618,19 +638,36 @@ void REKS::combined_step() {
             // Store current gradient for next iteration's update
             sr1_prev_g_ = g_inter;
 
-            // Track persistent stagnation (not single-iteration fluctuations).
-            // boundary_stagnating = true means g_orb dropped < 5% this iteration.
-            // Require SR1_STAGNATION_ITERS_ CONSECUTIVE stagnation iters before applying.
-            if (boundary_stagnating) {
-                sr1_stagnation_count_++;
-            } else {
-                sr1_stagnation_count_ = 0;
+            // Track persistent stagnation using two complementary detectors:
+            // 1. Original: consecutive iters where g_orb dropped < 5%
+            // 2. New: no improvement in best g_orb over last N iterations.
+            //    This catches cyclic oscillation (where g_orb alternates up/down).
+            {
+                double g_orb_sq = 0.0;
+                for (int i = 0; i < n_rot; ++i) g_orb_sq += gh.g[i] * gh.g[i];
+                double g_orb_here = std::sqrt(g_orb_sq);
+
+                if (boundary_stagnating) {
+                    sr1_stagnation_count_++;
+                } else {
+                    sr1_stagnation_count_ = 0;
+                }
+
+                // Track best g_orb -- if no improvement over 10 iters, it's cycling
+                if (g_orb_here < 0.9 * sr1_best_gorb_) {
+                    sr1_best_gorb_ = g_orb_here;
+                    sr1_no_improve_count_ = 0;
+                } else {
+                    sr1_no_improve_count_++;
+                }
             }
 
-            // Apply SR1 Hessian to inter-pair block ONLY when convergence is
-            // PERSISTENTLY stagnating. Single-iteration fluctuations are ignored.
+            // Apply SR1 Hessian to inter-pair block when stagnating.
+            // Either consecutive stagnation OR no-improvement cycling triggers.
+            bool sr1_stagnating = (sr1_stagnation_count_ >= SR1_STAGNATION_ITERS_)
+                                || (sr1_no_improve_count_ >= 10);
             if (sr1_update_count_ >= SR1_MIN_UPDATES_ && sr1_prev_kappa_max_ < SR1_KAPPA_MAX_
-                && sr1_stagnation_count_ >= SR1_STAGNATION_ITERS_) {
+                && sr1_stagnating) {
                 for (int i = 0; i < K; ++i)
                     for (int j = 0; j < K; ++j)
                         gh.H[sr1_indices_[i] * N + sr1_indices_[j]] = sr1_B_[i * K + j];
@@ -648,6 +685,8 @@ void REKS::combined_step() {
         sr1_prev_kappa_.clear();
         sr1_update_count_ = 0;
         sr1_stagnation_count_ = 0;
+        sr1_no_improve_count_ = 0;
+        sr1_best_gorb_ = 1e10;
         sr1_indices_.clear();
         if (reks_debug_ >= 1) {
             outfile->Printf("  [SR1] iter=%d RESET (left boundary)\n", iteration_);
