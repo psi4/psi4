@@ -683,6 +683,34 @@ void REKS::combined_step() {
         }
     }
 
+    // 5e. KKT elimination: remove boundary-locked FON pairs from TRS.
+    //     When pair k is at boundary (f_k = 2.0, g_fon_k < 0): the constraint is active,
+    //     delta_f_k = 0 is forced. But keeping it in the joint system lets g_fon_k
+    //     (which is large and nonzero) leak through H_of cross-coupling into other
+    //     variables' steps. Elimination prevents this phantom contamination.
+    //     Also: H_ff for the locked pair is often ~0 (singular at boundary).
+    for (int k = 0; k < n_fon; ++k) {
+        double fon_k = x_current[n_rot + k];
+        double g_fon_k = gh.g[n_rot + k];
+        bool locked_upper = (fon_k >= 2.0 - 1e-8) && (g_fon_k < 0);
+        bool locked_lower = (fon_k <= 1e-8) && (g_fon_k > 0);
+        if (locked_upper || locked_lower) {
+            int idx = n_rot + k;
+            // Zero gradient
+            gh.g[idx] = 0.0;
+            // Zero row and column in H, set diagonal to 1.0
+            for (int j = 0; j < N; ++j) {
+                gh.H[idx * N + j] = 0.0;
+                gh.H[j * N + idx] = 0.0;
+            }
+            gh.H[idx * N + idx] = 1.0;
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [TRAH] iter=%d KKT-eliminate fon%d (f=%.6f, g=%+.6f)\n",
+                                iteration_, k, fon_k, g_fon_k);
+            }
+        }
+    }
+
     // 6. Trust-region step
     auto step_result = reks::TrustRegionSolver::compute_step(gh.g, gh.H, lower, upper, x_current, trah_state_);
 
@@ -786,35 +814,22 @@ void REKS::combined_step() {
     //    cap at a small margin instead. This gives orbitals one iteration to adapt
     //    before the boundary locks delta_f=0. A subsequent small step (delta < guard)
     //    is allowed through, so genuine closed-shell reaches f=2.0 naturally.
-    constexpr double fon_bnd_margin = 1e-5;   // cap target when guarding (BIG_JUMP only)
+    constexpr double fon_bnd_margin = 1e-5;   // cap target for big-jump guard
     constexpr double fon_bnd_guard = 0.02;    // big-jump threshold
-    constexpr double fon_bnd_g_thr = 0.001;   // small-gradient threshold
     std::vector<double> fon_pre(n_fon), fon_post(n_fon);
     for (int k = 0; k < n_fon; ++k) {
         fon_pre[k] = x_current[n_rot + k];
         double delta_f = step_result.step[n_rot + k];
-        double g_fon_k = gh.g[n_rot + k];
         double new_fon = fon_pre[k] + delta_f;
         new_fon = std::max(0.0, std::min(2.0, new_fon));
 
-        // Guard upper boundary: two triggers, same action (cap at margin)
-        //  (a) Big jump: large delta from far away lands on boundary.
-        //  (b) Small gradient: |g_fon| near zero, step driven by cross-coupling.
-        // Both cap f at 2.0 - margin. Genuine CS reaches 2.0 on next iter
-        // (small delta < guard, |g_fon| > threshold).
-        if (new_fon >= 2.0 - fon_bnd_margin && delta_f > 0) {
-            if (delta_f > fon_bnd_guard ||
-                std::abs(g_fon_k) < fon_bnd_g_thr) {
-                new_fon = 2.0 - fon_bnd_margin;
-            }
+        // Big-jump guard: prevent overshooting from far away to boundary.
+        // Gives orbitals one iteration to adapt near boundary before locking.
+        if (new_fon >= 2.0 - fon_bnd_margin && delta_f > fon_bnd_guard) {
+            new_fon = 2.0 - fon_bnd_margin;
         }
-
-        // Guard lower boundary (symmetric)
-        if (new_fon <= fon_bnd_margin && delta_f < 0) {
-            if (-delta_f > fon_bnd_guard ||
-                std::abs(g_fon_k) < fon_bnd_g_thr) {
-                new_fon = fon_bnd_margin;
-            }
+        if (new_fon <= fon_bnd_margin && -delta_f > fon_bnd_guard) {
+            new_fon = fon_bnd_margin;
         }
 
         fon_post[k] = new_fon;
