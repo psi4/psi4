@@ -46,7 +46,7 @@
  *
  * - g_orb:  orbital gradient from generalized Fock asymmetry
  * - g_fon:  FON gradient from weight derivatives * microstate energies
- * - H_oo:   orbital-orbital Hessian (diagonal approximation)
+ * - H_oo:   orbital-orbital Hessian (diagonal, regularized; full A^{1e} available)
  * - H_ff:   FON-FON Hessian (exact, from compute_target_hessian)
  * - H_of:   orbital-FON cross-coupling (the critical piece for quadratic convergence)
  */
@@ -69,6 +69,8 @@ struct CombinedGradient {
     int n_hff_clipped = 0;              ///< Number of H_ff eigenvalues clipped (diagnostics)
     std::vector<double> hff_evals_raw;  ///< H_ff eigenvalues before clipping
     std::vector<double> hff_raw;        ///< Raw H_ff matrix (n_fon x n_fon) before clipping
+    std::vector<double> hoo_evals_raw;  ///< H_oo eigenvalues (diagnostics)
+    std::vector<double> hoo_full;       ///< Full A^{1e} matrix (n_rot x n_rot, raw, for SR1 init)
 };
 
 /// Static methods assembling gradient and Hessian for TRAH from REKS quantities.
@@ -234,6 +236,89 @@ class REKSGradientEngine {
     }
 
     // ========================================================================
+    // Step 4b: Full orbital-orbital Hessian matrix
+    // ========================================================================
+
+    /// Compute full active-active orbital Hessian matrix.
+    ///
+    /// H_oo[idx_ij, idx_pq] = d(g_orb_ij) / d(kappa_pq)
+    ///   = -2 * sum_L C_L * sum_sigma (n_sigma_iL - n_sigma_jL) *
+    ///     (delta_ip * F_sigma_L[aq][aj] - delta_iq * F_sigma_L[ap][aj]
+    ///     - delta_jq * F_sigma_L[ai][ap] + delta_jp * F_sigma_L[ai][aq])
+    ///
+    /// This is -4 * A_{ij,pq} from Filatov 2024, Eq. 27.
+    /// Weight C_L is a parameter for reuse in CP-REKS gradient (different weights).
+    ///
+    /// @return H_oo as flat vector (n_rot * n_rot), row-major, symmetric
+    static std::vector<double> compute_orbital_hessian_full(
+        const std::vector<SharedMatrix>& F_MO_alpha_sa,
+        const std::vector<SharedMatrix>& F_MO_beta_sa,
+        const std::vector<double>& C_L,
+        const REKSActiveSpace* active_space,
+        const std::vector<int>& active) {
+
+        int n_act = static_cast<int>(active.size());
+        int n_rot = n_act * (n_act - 1) / 2;
+        int n_sa = active_space->n_sa_microstates();
+
+        std::vector<double> H_oo(n_rot * n_rot, 0.0);
+
+        // Build rotation pair table: idx -> (i_loc, j_loc)
+        std::vector<std::pair<int, int>> rot_pairs(n_rot);
+        {
+            int idx = 0;
+            for (int i = 0; i < n_act; ++i)
+                for (int j = i + 1; j < n_act; ++j)
+                    rot_pairs[idx++] = {i, j};
+        }
+
+        for (int L = 0; L < n_sa; ++L) {
+            if (std::abs(C_L[L]) < 1e-14) continue;
+            double CL = C_L[L];
+            double** Fa = F_MO_alpha_sa[L]->pointer(0);
+            double** Fb = F_MO_beta_sa[L]->pointer(0);
+
+            for (int r1 = 0; r1 < n_rot; ++r1) {
+                auto [i, j] = rot_pairs[r1];
+                int ai = active[i], aj = active[j];
+                int dna = active_space->alpha_occ(L, i) - active_space->alpha_occ(L, j);
+                int dnb = active_space->beta_occ(L, i) - active_space->beta_occ(L, j);
+
+                for (int r2 = r1; r2 < n_rot; ++r2) {
+                    auto [p, q] = rot_pairs[r2];
+                    int ap = active[p], aq = active[q];
+
+                    double val = 0.0;
+
+                    if (dna != 0) {
+                        double fa = 0.0;
+                        if (i == p) fa += Fa[aq][aj];
+                        if (i == q) fa -= Fa[ap][aj];
+                        if (j == q) fa -= Fa[ai][ap];
+                        if (j == p) fa += Fa[ai][aq];
+                        val += dna * fa;
+                    }
+
+                    if (dnb != 0) {
+                        double fb = 0.0;
+                        if (i == p) fb += Fb[aq][aj];
+                        if (i == q) fb -= Fb[ap][aj];
+                        if (j == q) fb -= Fb[ai][ap];
+                        if (j == p) fb += Fb[ai][aq];
+                        val += dnb * fb;
+                    }
+
+                    double h = -2.0 * CL * val;
+                    H_oo[r1 * n_rot + r2] += h;
+                    if (r1 != r2) H_oo[r2 * n_rot + r1] += h;
+                }
+            }
+        }
+
+        return H_oo;
+    }
+
+    // ========================================================================
     // Step 5: Assembly -- combined gradient g(N) and Hessian H(NxN)
     // ========================================================================
 
@@ -279,16 +364,34 @@ class REKSGradientEngine {
 
         // --- Hessian ---
 
-        // H_oo: orbital-orbital (diagonal approximation)
-        // Note: the diagonal approximation can give negative values for bonding-antibonding
-        // pairs (because (n_i - n_j)(eps_i - eps_j) < 0). The true Hessian should be positive
-        // near the minimum. Regularize: use |H_oo| as a floor with minimum value H_oo_min.
-        // This ensures the TRS gives Newton-like steps instead of boundary steps.
+        // H_oo: diagonal approximation with regularization.
+        //
+        // The frozen-Fock Hessian A^{1e} is negative definite for bonding-antibonding
+        // pairs because (n_i - n_j)(eps_i - eps_j) < 0. The true Hessian A^{1e} + A^{2e}
+        // is positive definite at the minimum, but A^{2e} (2-electron Fock response)
+        // requires JK builds and is not available here.
+        //
+        // Regularization: use max(|h|, H_oo_min) to flip sign and provide a lower bound.
+        // This overestimates curvature (conservative steps) but gives correct direction.
         auto H_oo_diag = compute_orbital_hessian_diag(F_MO_alpha_sa, F_MO_beta_sa, C_micro, active_space, active);
         constexpr double H_oo_min = 0.1;  // minimum orbital Hessian magnitude
         for (int i = 0; i < n_rot; ++i) {
             double h = H_oo_diag[i];
             result.H[i * N + i] = std::max(std::abs(h), H_oo_min);
+        }
+        // Compute and store full A^{1e} for SR1 initialization and diagnostics
+        if (n_rot > 1) {
+            auto H_oo_full = compute_orbital_hessian_full(
+                F_MO_alpha_sa, F_MO_beta_sa, C_micro, active_space, active);
+            result.hoo_full = std::move(H_oo_full);
+
+            // Eigenvalue diagnostics
+            std::vector<double> H_work(result.hoo_full.begin(), result.hoo_full.end());
+            std::vector<double> evals, evecs;
+            jacobi_diagonalize(H_work.data(), n_rot, evals, evecs);
+            result.hoo_evals_raw = std::move(evals);
+        } else if (n_rot == 1) {
+            result.hoo_evals_raw = {H_oo_diag[0]};
         }
 
         // H_ff: FON-FON (exact, already implemented in active_space)

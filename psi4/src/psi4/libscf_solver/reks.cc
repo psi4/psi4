@@ -313,19 +313,16 @@ void REKS::combined_step() {
                 outfile->Printf("  [TRAH] iter=%d E_prev=%14.8f E_now=%14.8f actual=%12.8f pred=%12.8f rho=%8.4f %s\n",
                                 iteration_, trah_state_.prev_energy, E_SA_actual, actual_decrease,
                                 trah_state_.prev_predicted, rho, (rho < 0.0 ? "REJECT" : "accept"));
-                outfile->Printf("  [TRAH] iter=%d pred_decomp: orb=%+.6f fon=%+.6f cross=%+.6f\n",
-                                iteration_, trah_state_.prev_pred_orb, trah_state_.prev_pred_fon,
-                                trah_state_.prev_pred_cross);
+                outfile->Printf("  [TRAH] iter=%d pred_decomp: orb=%+.6f fon=%+.6f cross=%+.6f\n", iteration_,
+                                trah_state_.prev_pred_orb, trah_state_.prev_pred_fon, trah_state_.prev_pred_cross);
             }
             bool accepted = reks::TrustRegionSolver::update_trust_radius(E_SA_actual, trah_state_);
             // AHC: update smoothed rho, pred decomposition, and I-term
             if (accepted) {
                 ahc_rho_smooth_ = (1.0 - AHC_BETA_) * ahc_rho_smooth_ + AHC_BETA_ * rho;
-                double pred_total = std::abs(trah_state_.prev_pred_orb)
-                                  + std::abs(trah_state_.prev_pred_fon) + 1e-15;
+                double pred_total = std::abs(trah_state_.prev_pred_orb) + std::abs(trah_state_.prev_pred_fon) + 1e-15;
                 double orb_frac = std::abs(trah_state_.prev_pred_orb) / pred_total;
-                ahc_pred_orb_frac_smooth_ = (1.0 - AHC_BETA_) * ahc_pred_orb_frac_smooth_
-                                           + AHC_BETA_ * orb_frac;
+                ahc_pred_orb_frac_smooth_ = (1.0 - AHC_BETA_) * ahc_pred_orb_frac_smooth_ + AHC_BETA_ * orb_frac;
                 // I-term: accumulate only when rho_s is persistently low (< 0.4).
                 // Threshold 0.4 (not 0.9) to avoid false accumulation during HF transients
                 // where rho dips below 0.9 briefly before SR1 kicks in.
@@ -337,10 +334,10 @@ void REKS::combined_step() {
                     ahc_integral_ *= 0.7;
                 }
                 if (reks_debug_ >= 1) {
-                    outfile->Printf("  [AUTOPILOT] iter=%d AHC update: rho=%.4f rho_s=%.4f "
-                                    "orb_frac=%.4f orb_frac_s=%.4f I=%.4f\n",
-                                    iteration_, rho, ahc_rho_smooth_,
-                                    orb_frac, ahc_pred_orb_frac_smooth_, ahc_integral_);
+                    outfile->Printf(
+                        "  [AUTOPILOT] iter=%d AHC update: rho=%.4f rho_s=%.4f "
+                        "orb_frac=%.4f orb_frac_s=%.4f I=%.4f\n",
+                        iteration_, rho, ahc_rho_smooth_, orb_frac, ahc_pred_orb_frac_smooth_, ahc_integral_);
                 }
             } else {
                 // Rejected step: update I-term only if rho_s is already low (persistent issue)
@@ -390,30 +387,18 @@ void REKS::combined_step() {
         // overwrites diis_start_ from options at iterate() entry.
         // combined_step() runs inside the loop, after that overwrite.
         diis_start_ = 9999;
+        // CI-init disabled: always start FON from 1.0 (equal occupancy).
+        // CI-init from early-iteration Fock gives unreliable FON that can trap
+        // the optimizer at boundary (f->2.0). Starting from 1.0 is safe and
+        // lets TRAH find the correct FON from gradient information.
         auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_, iteration_);
-
-        // FON escape: CI-init from early-iteration Fock (bad orbitals) can give
-        // near-boundary FON. Once at boundary, TRAH can't escape (H_ff diverges).
-        // Clamp suspicious values to 1.0 (equal occupancy = open-shell default).
-        const double escape_lo = 0.1;
-        const double escape_hi = 1.9;
         for (int k = 0; k < n_fon; ++k) {
-            if (ci_fon[k] < escape_lo || ci_fon[k] > escape_hi) {
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("  [TRAH] iter=%d FON escape: pair %d CI-init=%.6f -> 1.0\n", iteration_, k,
-                                    ci_fon[k]);
-                }
-                ci_fon[k] = 1.0;
-            }
-        }
-
-        for (int k = 0; k < n_fon; ++k) {
-            active_space_->set_pair_fon(k, ci_fon[k]);
+            active_space_->set_pair_fon(k, 1.0);
         }
         if (reks_debug_ >= 1) {
-            outfile->Printf("  [TRAH] iter=%d CI-init FON:", iteration_);
+            outfile->Printf("  [TRAH] iter=%d CI-init FON (raw):", iteration_);
             for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", ci_fon[k]);
-            outfile->Printf("\n");
+            outfile->Printf(" -> all set to 1.0\n");
             outfile->Printf("  [TRAH] iter=%d symbreak_applied=%s\n", iteration_, symbreak_done_ ? "yes" : "no");
         }
     }
@@ -432,7 +417,7 @@ void REKS::combined_step() {
         x_current[n_rot + k] = active_space_->pair(k).fon_p;
     }
 
-    // 5. Bounds: kappa in [-max_kappa, +max_kappa], FON in [eps, 2-eps]
+    // 5. Bounds: kappa in [-max_kappa, +max_kappa], FON in [0, 2]
     double bnd_eps = 0.0;
     double max_kappa = 0.3;  // ~17 degrees max orbital rotation per step
     std::vector<double> lower(N), upper(N);
@@ -485,13 +470,11 @@ void REKS::combined_step() {
                 for (int k = 0; k < n_fon; ++k) g_fon_sq += gh.g[n_rot + k] * gh.g[n_rot + k];
                 double max_hof = 0.0;
                 for (int i = 0; i < n_rot; ++i)
-                    for (int k = 0; k < n_fon; ++k)
-                        max_hof = std::max(max_hof, std::abs(gh.H[i * N + (n_rot + k)]));
-                outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY: all %d pairs at KKT "
-                                "||g_orb||=%.4e ||g_fon||=%.4e max|H_of|=%.4e%s\n",
-                                iteration_, n_fon, g_orb_norm,
-                                std::sqrt(g_fon_sq), max_hof,
-                                do_odb ? " ODB" : "");
+                    for (int k = 0; k < n_fon; ++k) max_hof = std::max(max_hof, std::abs(gh.H[i * N + (n_rot + k)]));
+                outfile->Printf(
+                    "  [AUTOPILOT] iter=%d BOUNDARY: all %d pairs at KKT "
+                    "||g_orb||=%.4e ||g_fon||=%.4e max|H_of|=%.4e%s\n",
+                    iteration_, n_fon, g_orb_norm, std::sqrt(g_fon_sq), max_hof, do_odb ? " ODB" : "");
             }
         } else {
             prev_gorb_at_boundary_ = -1.0;
@@ -513,23 +496,21 @@ void REKS::combined_step() {
             if (n_rot > 0) h_oo_mean /= n_rot;
 
             double h_ff_mean = 0.0;
-            for (int k = 0; k < n_fon; ++k)
-                h_ff_mean += std::abs(gh.H[(n_rot + k) * N + (n_rot + k)]);
+            for (int k = 0; k < n_fon; ++k) h_ff_mean += std::abs(gh.H[(n_rot + k) * N + (n_rot + k)]);
             if (n_fon > 0) h_ff_mean /= n_fon;
 
             double lambda_orb = h_oo_mean * ahc_correction * ahc_pred_orb_frac_smooth_;
             double lambda_fon = h_ff_mean * ahc_correction * fon_frac;
 
             for (int i = 0; i < n_rot; ++i) gh.H[i * N + i] += lambda_orb;
-            for (int k = 0; k < n_fon; ++k)
-                gh.H[(n_rot + k) * N + (n_rot + k)] += lambda_fon;
+            for (int k = 0; k < n_fon; ++k) gh.H[(n_rot + k) * N + (n_rot + k)] += lambda_fon;
 
             if (reks_debug_ >= 1) {
-                outfile->Printf("  [AUTOPILOT] iter=%d AHC: rho_s=%.4f P=%.4f I=%.4f corr=%.4f orb_frac_s=%.4f "
-                                "lam_orb=%.6f lam_fon=%.6f h_oo_m=%.4f h_ff_m=%.4f\n",
-                                iteration_, ahc_rho_smooth_, ahc_p, ahc_integral_, ahc_correction,
-                                ahc_pred_orb_frac_smooth_, lambda_orb, lambda_fon,
-                                h_oo_mean, h_ff_mean);
+                outfile->Printf(
+                    "  [AUTOPILOT] iter=%d AHC: rho_s=%.4f P=%.4f I=%.4f corr=%.4f orb_frac_s=%.4f "
+                    "lam_orb=%.6f lam_fon=%.6f h_oo_m=%.4f h_ff_m=%.4f\n",
+                    iteration_, ahc_rho_smooth_, ahc_p, ahc_integral_, ahc_correction, ahc_pred_orb_frac_smooth_,
+                    lambda_orb, lambda_fon, h_oo_mean, h_ff_mean);
             }
         }
     }
@@ -585,8 +566,7 @@ void REKS::combined_step() {
             // (skip machine-noise steps that corrupt the SR1 Hessian)
             if (sr1_update_count_ > 0 && !sr1_prev_kappa_.empty()) {
                 double sNorm2 = 0.0;
-                for (int k = 0; k < K; ++k)
-                    sNorm2 += sr1_prev_kappa_[k] * sr1_prev_kappa_[k];
+                for (int k = 0; k < K; ++k) sNorm2 += sr1_prev_kappa_[k] * sr1_prev_kappa_[k];
 
                 if (std::sqrt(sNorm2) > 1e-6) {
                     // Step is meaningful; compute gradient difference and SR1 update
@@ -595,8 +575,7 @@ void REKS::combined_step() {
                     // r = y - B*s
                     for (int i = 0; i < K; ++i) {
                         r[i] = y[i];
-                        for (int j = 0; j < K; ++j)
-                            r[i] -= sr1_B_[i * K + j] * sr1_prev_kappa_[j];
+                        for (int j = 0; j < K; ++j) r[i] -= sr1_B_[i * K + j] * sr1_prev_kappa_[j];
                     }
                     double rTs = 0.0, rNorm2 = 0.0;
                     for (int k = 0; k < K; ++k) {
@@ -606,31 +585,45 @@ void REKS::combined_step() {
                     // SR1 safeguard: skip if denominator too small relative to vectors
                     if (std::abs(rTs) > SR1_SKIP_TOL_ * std::sqrt(sNorm2 * rNorm2)) {
                         for (int i = 0; i < K; ++i)
-                            for (int j = 0; j < K; ++j)
-                                sr1_B_[i * K + j] += r[i] * r[j] / rTs;
+                            for (int j = 0; j < K; ++j) sr1_B_[i * K + j] += r[i] * r[j] / rTs;
                         sr1_update_count_++;
                         if (reks_debug_ >= 1) {
                             outfile->Printf("  [SR1] iter=%d update #%d: |rTs|=%.2e ||s||=%.2e ||r||=%.2e\n",
-                                            iteration_, sr1_update_count_, std::abs(rTs),
-                                            std::sqrt(sNorm2), std::sqrt(rNorm2));
+                                            iteration_, sr1_update_count_, std::abs(rTs), std::sqrt(sNorm2),
+                                            std::sqrt(rNorm2));
                         }
                     } else if (reks_debug_ >= 1) {
-                        outfile->Printf("  [SR1] iter=%d update SKIPPED (denom): |rTs|=%.2e\n",
-                                        iteration_, std::abs(rTs));
+                        outfile->Printf("  [SR1] iter=%d update SKIPPED (denom): |rTs|=%.2e\n", iteration_,
+                                        std::abs(rTs));
                     }
                 } else if (reks_debug_ >= 1) {
-                    outfile->Printf("  [SR1] iter=%d update SKIPPED (||s||=%.2e < 1e-6)\n",
-                                    iteration_, std::sqrt(sNorm2));
+                    outfile->Printf("  [SR1] iter=%d update SKIPPED (||s||=%.2e < 1e-6)\n", iteration_,
+                                    std::sqrt(sNorm2));
                 }
             } else if (sr1_update_count_ == 0) {
-                // Initialize B from current diagonal Hessian
+                // Initialize B from -A^{1e} subblock (full frozen-Fock Hessian, negated).
+                // A^{1e} is negative definite for bonding-antibonding pairs;
+                // -A^{1e} is positive definite and captures inter-pair coupling structure.
+                // SR1 then refines toward the true Hessian from gradient differences.
                 sr1_B_.assign(K * K, 0.0);
-                for (int k = 0; k < K; ++k)
-                    sr1_B_[k * K + k] = gh.H[sr1_indices_[k] * N + sr1_indices_[k]];
+                if (!gh.hoo_full.empty()) {
+                    // Extract inter-pair subblock from full -A^{1e}
+                    for (int i = 0; i < K; ++i)
+                        for (int j = 0; j < K; ++j)
+                            sr1_B_[i * K + j] = -gh.hoo_full[sr1_indices_[i] * n_rot + sr1_indices_[j]];
+                } else {
+                    // Fallback: diagonal
+                    for (int k = 0; k < K; ++k) sr1_B_[k * K + k] = gh.H[sr1_indices_[k] * N + sr1_indices_[k]];
+                }
                 sr1_update_count_ = 1;
                 if (reks_debug_ >= 1) {
-                    outfile->Printf("  [SR1] iter=%d initialized B from H_diag:", iteration_);
+                    outfile->Printf("  [SR1] iter=%d initialized B from -A^{1e}:", iteration_);
                     for (int k = 0; k < K; ++k) outfile->Printf(" %.4f", sr1_B_[k * K + k]);
+                    if (K > 1) {
+                        outfile->Printf(" offdiag:");
+                        for (int i = 0; i < K; ++i)
+                            for (int j = i + 1; j < K; ++j) outfile->Printf(" %.4f", sr1_B_[i * K + j]);
+                    }
                     outfile->Printf("\n");
                 }
             }
@@ -664,13 +657,10 @@ void REKS::combined_step() {
 
             // Apply SR1 Hessian to inter-pair block when stagnating.
             // Either consecutive stagnation OR no-improvement cycling triggers.
-            bool sr1_stagnating = (sr1_stagnation_count_ >= SR1_STAGNATION_ITERS_)
-                                || (sr1_no_improve_count_ >= 10);
-            if (sr1_update_count_ >= SR1_MIN_UPDATES_ && sr1_prev_kappa_max_ < SR1_KAPPA_MAX_
-                && sr1_stagnating) {
+            bool sr1_stagnating = (sr1_stagnation_count_ >= SR1_STAGNATION_ITERS_) || (sr1_no_improve_count_ >= 10);
+            if (sr1_update_count_ >= SR1_MIN_UPDATES_ && sr1_prev_kappa_max_ < SR1_KAPPA_MAX_ && sr1_stagnating) {
                 for (int i = 0; i < K; ++i)
-                    for (int j = 0; j < K; ++j)
-                        gh.H[sr1_indices_[i] * N + sr1_indices_[j]] = sr1_B_[i * K + j];
+                    for (int j = 0; j < K; ++j) gh.H[sr1_indices_[i] * N + sr1_indices_[j]] = sr1_B_[i * K + j];
                 if (reks_debug_ >= 1) {
                     outfile->Printf("  [SR1] iter=%d APPLIED (%d updates). B_diag:", iteration_, sr1_update_count_);
                     for (int k = 0; k < K; ++k) outfile->Printf(" %.4f", sr1_B_[k * K + k]);
@@ -783,7 +773,7 @@ void REKS::combined_step() {
             }
         }
         // Note: pred_orb + pred_fon + pred_cross should equal -predicted_decrease
-        step_result.pred_orb = -pred_orb;    // flip sign: positive = decrease
+        step_result.pred_orb = -pred_orb;  // flip sign: positive = decrease
         step_result.pred_fon = -pred_fon;
         step_result.pred_cross = -pred_cross;
         trah_state_.prev_pred_orb = step_result.pred_orb;
@@ -792,11 +782,41 @@ void REKS::combined_step() {
     }
 
     // 8. Apply FON step (save pre-step values for diagnostics)
+    //    Boundary jump guard: when a large step would land exactly on f=0 or f=2,
+    //    cap at a small margin instead. This gives orbitals one iteration to adapt
+    //    before the boundary locks delta_f=0. A subsequent small step (delta < guard)
+    //    is allowed through, so genuine closed-shell reaches f=2.0 naturally.
+    constexpr double fon_bnd_margin = 1e-5;   // cap target when guarding (BIG_JUMP only)
+    constexpr double fon_bnd_guard = 0.02;    // big-jump threshold
+    constexpr double fon_bnd_g_thr = 0.001;   // small-gradient threshold
     std::vector<double> fon_pre(n_fon), fon_post(n_fon);
     for (int k = 0; k < n_fon; ++k) {
         fon_pre[k] = x_current[n_rot + k];
-        double new_fon = fon_pre[k] + step_result.step[n_rot + k];
-        new_fon = std::max(bnd_eps, std::min(2.0 - bnd_eps, new_fon));
+        double delta_f = step_result.step[n_rot + k];
+        double g_fon_k = gh.g[n_rot + k];
+        double new_fon = fon_pre[k] + delta_f;
+        new_fon = std::max(0.0, std::min(2.0, new_fon));
+
+        // Guard upper boundary: two triggers, same action (cap at margin)
+        //  (a) Big jump: large delta from far away lands on boundary.
+        //  (b) Small gradient: |g_fon| near zero, step driven by cross-coupling.
+        // Both cap f at 2.0 - margin. Genuine CS reaches 2.0 on next iter
+        // (small delta < guard, |g_fon| > threshold).
+        if (new_fon >= 2.0 - fon_bnd_margin && delta_f > 0) {
+            if (delta_f > fon_bnd_guard ||
+                std::abs(g_fon_k) < fon_bnd_g_thr) {
+                new_fon = 2.0 - fon_bnd_margin;
+            }
+        }
+
+        // Guard lower boundary (symmetric)
+        if (new_fon <= fon_bnd_margin && delta_f < 0) {
+            if (-delta_f > fon_bnd_guard ||
+                std::abs(g_fon_k) < fon_bnd_g_thr) {
+                new_fon = fon_bnd_margin;
+            }
+        }
+
         fon_post[k] = new_fon;
         active_space_->set_pair_fon(k, new_fon);
     }
@@ -840,8 +860,7 @@ void REKS::combined_step() {
         if (!sr1_indices_.empty()) {
             int K_sr1 = static_cast<int>(sr1_indices_.size());
             sr1_prev_kappa_.resize(K_sr1);
-            for (int k = 0; k < K_sr1; ++k)
-                sr1_prev_kappa_[k] = step_result.step[sr1_indices_[k]];
+            for (int k = 0; k < K_sr1; ++k) sr1_prev_kappa_[k] = step_result.step[sr1_indices_[k]];
         }
 
         if (reks_debug_ >= 1) {
@@ -867,10 +886,10 @@ void REKS::combined_step() {
         for (int i = 0; i < N; ++i) step_norm += step_result.step[i] * step_result.step[i];
         step_norm = std::sqrt(step_norm);
 
-        double step_over_tr = (trah_state_.trust_radius > 1e-15)
-            ? step_norm / trah_state_.trust_radius : 0.0;
-        outfile->Printf("  [TRAH] iter=%d ||g||=%10.6f ||step||=%10.6f TR=%6.3f step/TR=%.4f mu=%10.6f pred=%12.8f", it, g_norm,
-                        step_norm, trah_state_.trust_radius, step_over_tr, step_result.mu, step_result.predicted_decrease);
+        double step_over_tr = (trah_state_.trust_radius > 1e-15) ? step_norm / trah_state_.trust_radius : 0.0;
+        outfile->Printf("  [TRAH] iter=%d ||g||=%10.6f ||step||=%10.6f TR=%6.3f step/TR=%.4f mu=%10.6f pred=%12.8f", it,
+                        g_norm, step_norm, trah_state_.trust_radius, step_over_tr, step_result.mu,
+                        step_result.predicted_decrease);
         if (step_result.n_active_bounds > 0) outfile->Printf(" bounds=%d", step_result.n_active_bounds);
         outfile->Printf("\n");
 
@@ -966,6 +985,15 @@ void REKS::combined_step() {
             }
             if (gh.n_hff_clipped > 0) {
                 outfile->Printf(" -> clipped %d to %.4f", gh.n_hff_clipped, reks::constants::H_FF_EIGENVALUE_FLOOR);
+            }
+            outfile->Printf("\n");
+        }
+
+        // H_oo eigenvalues
+        if (!gh.hoo_evals_raw.empty()) {
+            outfile->Printf("  [TRAH] iter=%d H_oo evals:", it);
+            for (size_t i = 0; i < gh.hoo_evals_raw.size(); ++i) {
+                outfile->Printf(" %.6f", gh.hoo_evals_raw[i]);
             }
             outfile->Printf("\n");
         }
@@ -2370,8 +2398,8 @@ void REKS::form_F() {
         pgc_gorb_norm_ = std::sqrt(g_orb_sq_pgc);
         pgc_boundary_stationary_ = all_boundary;
         if (all_boundary && reks_debug_ >= 1) {
-            outfile->Printf("  [AUTOPILOT] iter=%d PGC: boundary stationary, ||g_orb||=%.6e\n",
-                            iteration_, pgc_gorb_norm_);
+            outfile->Printf("  [AUTOPILOT] iter=%d PGC: boundary stationary, ||g_orb||=%.6e\n", iteration_,
+                            pgc_gorb_norm_);
         }
     } else {
         pgc_boundary_stationary_ = false;
@@ -2563,8 +2591,8 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
         if (current_rms > 1e-15 && pgc_gorb_norm_ < current_rms) {
             result->scale(pgc_gorb_norm_ / current_rms);
             if (reks_debug_ >= 1) {
-                outfile->Printf("  [AUTOPILOT] PGC: Dnorm %.2e -> ||g_orb|| %.2e (KKT boundary)\n",
-                                current_rms, pgc_gorb_norm_);
+                outfile->Printf("  [AUTOPILOT] PGC: Dnorm %.2e -> ||g_orb|| %.2e (KKT boundary)\n", current_rms,
+                                pgc_gorb_norm_);
             }
         }
     }

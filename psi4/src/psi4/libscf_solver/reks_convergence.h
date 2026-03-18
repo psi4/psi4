@@ -69,29 +69,29 @@ class REKSActiveSpace;
  */
 struct ConvergenceState {
     // --- SCF iteration info ---
-    int iteration = 0;               ///< Current SCF iteration number
+    int iteration = 0;  ///< Current SCF iteration number
 
     // --- Energy diagnostics ---
-    double E_SA = 0.0;               ///< State-averaged energy
-    double dE = 0.0;                 ///< Energy change from previous iteration
-    int energy_oscillation_count = 0; ///< Count of energy direction changes
+    double E_SA = 0.0;                 ///< State-averaged energy
+    double dE = 0.0;                   ///< Energy change from previous iteration
+    int energy_oscillation_count = 0;  ///< Count of energy direction changes
 
     // --- Microstate diagnostics ---
-    double min_microstate_gap = 1e10; ///< Min |E_i - E_j| among SA microstates
-    int microstate_flip_count = 0;    ///< Count of microstate ordering flips
+    double min_microstate_gap = 1e10;  ///< Min |E_i - E_j| among SA microstates
+    int microstate_flip_count = 0;     ///< Count of microstate ordering flips
 
     // --- Orbital gap diagnostics ---
     double active_virtual_gap = 0.0;  ///< eps[first_virtual] - eps[last_active]
 
     // --- Orbital mixing diagnostics (from form_C) ---
-    double max_active_mixing = 0.0;   ///< Largest off-diagonal |U[a][j]| for active a
-    int max_mixing_target = -1;       ///< MO index of the mixing partner
-    bool mixing_is_virtual = false;   ///< true if mixing partner is virtual
+    double max_active_mixing = 0.0;  ///< Largest off-diagonal |U[a][j]| for active a
+    int max_mixing_target = -1;      ///< MO index of the mixing partner
+    bool mixing_is_virtual = false;  ///< true if mixing partner is virtual
 
     // --- FON solver diagnostics ---
-    double fon_grad_norm = 0.0;       ///< FON gradient norm
-    double trust_radius = 0.0;        ///< FON trust region radius
-    bool fon_oscillation_frozen = false; ///< FONs frozen due to oscillation
+    double fon_grad_norm = 0.0;           ///< FON gradient norm
+    double trust_radius = 0.0;            ///< FON trust region radius
+    bool fon_oscillation_frozen = false;  ///< FONs frozen due to oscillation
 
     // --- Convenience methods ---
 
@@ -104,9 +104,8 @@ struct ConvergenceState {
      * - Max active mixing > 0.2
      */
     bool needs_stabilization() const {
-        return energy_oscillation_count > 3
-            || (active_virtual_gap < 0.2 && active_virtual_gap > -1e10)
-            || max_active_mixing > 0.2;
+        return energy_oscillation_count > 3 || (active_virtual_gap < 0.2 && active_virtual_gap > -1e10) ||
+               max_active_mixing > 0.2;
     }
 
     /**
@@ -115,9 +114,7 @@ struct ConvergenceState {
      * DISABLED: heuristic had hardcoded thresholds and magic numbers
      * that need proper calibration. Only user-specified LEVEL_SHIFT is used.
      */
-    double suggested_level_shift() const {
-        return 0.0;
-    }
+    double suggested_level_shift() const { return 0.0; }
 };
 
 // ============================================================================
@@ -126,9 +123,9 @@ struct ConvergenceState {
 
 /// Return code from each FONStage::run()
 enum class FONAction {
-    CONTINUE,    ///< Proceed to next stage
-    SKIP_REST,   ///< Skip remaining stages (early exit, e.g., frozen FON)
-    DONE         ///< Pipeline finished (diagnostics stage)
+    CONTINUE,   ///< Proceed to next stage
+    SKIP_REST,  ///< Skip remaining stages (early exit, e.g., frozen FON)
+    DONE        ///< Pipeline finished (diagnostics stage)
 };
 
 // ============================================================================
@@ -143,37 +140,37 @@ enum class FONAction {
  */
 struct FONPipelineContext {
     // --- Configuration (set via configure_fon_solver) ---
-    int freeze_iters = 0;                  ///< Phase 1 frozen iterations
-    int init_delay = 0;                    ///< Delay FON init by N iters
-    double max_delta = 0.3;               ///< Max FON change per SCF iteration
-    std::string branch_criterion = "ENERGY";   ///< Multi-start selection
-    double energy_tolerance = 0.0;         ///< Energy tolerance for AUTO branch
-    std::vector<double> initial_fon;       ///< User-provided initial FON (-1.0 = auto)
+    int freeze_iters = 0;                     ///< Phase 1 frozen iterations
+    int init_delay = 0;                       ///< Delay FON init by N iters
+    double max_delta = 0.3;                   ///< Max FON change per SCF iteration
+    std::string branch_criterion = "ENERGY";  ///< Multi-start selection
+    double energy_tolerance = 0.0;            ///< Energy tolerance for AUTO branch
+    std::vector<double> initial_fon;          ///< User-provided initial FON (-1.0 = auto)
 
     // --- Runtime state (persistent across SCF iterations) ---
-    bool fon_initialized = false;          ///< One-shot init flag
+    bool fon_initialized = false;                    ///< One-shot init flag
     double trust_radius = constants::TR_DELTA_INIT;  ///< Persistent TR radius
-    std::vector<double> prev_fon;          ///< Previous FON values
-    std::vector<double> prev_prev_fon;     ///< FON from 2 iterations ago
-    std::vector<double> prev_pre_swap_fon;       ///< Pre-swap FON from previous iteration
-    std::vector<double> prev_prev_pre_swap_fon;  ///< Pre-swap FON from 2 iterations ago
-    int fon_oscillation_count = 0;         ///< Consecutive oscillation counter
-    bool fon_oscillation_frozen = false;   ///< FONs frozen due to oscillation
-    std::vector<double> pps_fon;           ///< PPS-specific FON trajectory (persistent)
-    bool pps_fon_initialized = false;      ///< PPS FON one-shot init flag
+    std::vector<double> prev_fon;                    ///< Previous FON values
+    std::vector<double> prev_prev_fon;               ///< FON from 2 iterations ago
+    std::vector<double> prev_pre_swap_fon;           ///< Pre-swap FON from previous iteration
+    std::vector<double> prev_prev_pre_swap_fon;      ///< Pre-swap FON from 2 iterations ago
+    int fon_oscillation_count = 0;                   ///< Consecutive oscillation counter
+    bool fon_oscillation_frozen = false;             ///< FONs frozen due to oscillation
+    std::vector<double> pps_fon;                     ///< PPS-specific FON trajectory (persistent)
+    bool pps_fon_initialized = false;                ///< PPS FON one-shot init flag
 
     // --- Per-iteration scratch (reset each call) ---
-    std::vector<bool> pair_symmetric;      ///< Symmetry detection results
-    std::vector<double> pre_swap_fon;      ///< FON before orbital swaps
-    bool was_limited = false;              ///< FON was limited this iteration
-    std::vector<double> saved_prev_fon;    ///< Copy of prev_fon before update
+    std::vector<bool> pair_symmetric;    ///< Symmetry detection results
+    std::vector<double> pre_swap_fon;    ///< FON before orbital swaps
+    bool was_limited = false;            ///< FON was limited this iteration
+    std::vector<double> saved_prev_fon;  ///< Copy of prev_fon before update
 
     // --- Cross-layer reference ---
     const ConvergenceState* convergence = nullptr;  ///< Optional convergence state
 
     // --- Per-call info (copied from FONSolverContext) ---
-    int scf_iteration = 0;   ///< Current SCF iteration
-    int debug_level = 0;     ///< Debug output level
+    int scf_iteration = 0;  ///< Current SCF iteration
+    int debug_level = 0;    ///< Debug output level
 };
 
 // ============================================================================
@@ -190,7 +187,7 @@ struct FONPipelineContext {
  * Concrete stages live in reks_active_space.cc (anonymous namespace).
  */
 class FONStage {
-public:
+   public:
     virtual ~FONStage() = default;
 
     /// Short name for logging and pipeline manipulation (e.g., "INIT", "TR_OPTIMIZE")
@@ -204,9 +201,7 @@ public:
      * @param ctx       Pipeline context (persistent state)
      * @return FONAction indicating how pipeline should proceed
      */
-    virtual FONAction run(std::vector<double>& fon,
-                          const std::vector<double>& E_micro,
-                          REKSActiveSpace& space,
+    virtual FONAction run(std::vector<double>& fon, const std::vector<double>& E_micro, REKSActiveSpace& space,
                           FONPipelineContext& ctx) = 0;
 };
 
@@ -222,13 +217,11 @@ public:
  * - replace("DIAGNOSTICS", make_unique<MyDiagStage>())
  */
 class FONPipeline {
-public:
+   public:
     FONPipeline() = default;
 
     /// Add a stage to the end of the pipeline.
-    void add(std::unique_ptr<FONStage> stage) {
-        stages_.push_back(std::move(stage));
-    }
+    void add(std::unique_ptr<FONStage> stage) { stages_.push_back(std::move(stage)); }
 
     /// Insert a stage before the named stage. Returns false if name not found.
     bool insert_before(const char* target_name, std::unique_ptr<FONStage> stage) {
@@ -275,9 +268,7 @@ public:
     }
 
     /// Run all stages in order. Stops on SKIP_REST or DONE.
-    void run(std::vector<double>& fon,
-             const std::vector<double>& E_micro,
-             REKSActiveSpace& space,
+    void run(std::vector<double>& fon, const std::vector<double>& E_micro, REKSActiveSpace& space,
              FONPipelineContext& ctx) {
         for (auto& stage : stages_) {
             FONAction action = stage->run(fon, E_micro, space, ctx);
@@ -293,7 +284,7 @@ public:
     /// Check if pipeline is empty
     bool empty() const { return stages_.empty(); }
 
-private:
+   private:
     std::vector<std::unique_ptr<FONStage>> stages_;
 };
 
@@ -311,12 +302,12 @@ private:
  * In Phase 1-3, this returns 0.0 (no behavior change).
  */
 class OrbitalGuard {
-public:
+   public:
     struct InvertedPair {
-        int p;          ///< Bonding index in active space
-        int q;          ///< Antibonding index in active space
-        double F_p;     ///< Fock diagonal of bonding orbital
-        double F_q;     ///< Fock diagonal of antibonding orbital
+        int p;       ///< Bonding index in active space
+        int q;       ///< Antibonding index in active space
+        double F_p;  ///< Fock diagonal of bonding orbital
+        double F_q;  ///< Fock diagonal of antibonding orbital
     };
 
     /// Pairs that had inverted Fock diagonals in last pre_diag call
@@ -353,10 +344,8 @@ public:
      * @param user_shift  User-specified shift floor (from LEVEL_SHIFT option)
      * @return Shift applied (0.0 if no shift needed)
      */
-    inline double pre_diag(double** F_MO, int N, int Ncore,
-                           const std::vector<int>& active_indices,
-                           const std::vector<std::pair<int,int>>& pairs,
-                           const ConvergenceState& state, int debug,
+    inline double pre_diag(double** F_MO, int N, int Ncore, const std::vector<int>& active_indices,
+                           const std::vector<std::pair<int, int>>& pairs, const ConvergenceState& state, int debug,
                            double user_shift = 0.0) {
         // Adaptive shift: decay the shift when orbitals are stable,
         // increase if scrambling detected. Uses max_mix and n_swaps
@@ -372,8 +361,7 @@ public:
         // Build per-MO shift vector: core=0, active=staircase, virt=virt_shift
         last_all_shifts_.assign(N, 0.0);
         // Active staircase: (k+1)*S for k-th active orbital
-        for (int k = 0; k < n_active; ++k)
-            last_all_shifts_[active_indices[k]] = (k + 1) * shift;
+        for (int k = 0; k < n_active; ++k) last_all_shifts_[active_indices[k]] = (k + 1) * shift;
 
         // Pair-aware swap: for each pair, if Fock diagonal is inverted
         // (bonding > antibonding), swap their staircase levels
@@ -393,12 +381,10 @@ public:
 
         // Virtual shift
         double virt_shift = (n_active + 1) * shift;
-        for (int v = first_virt; v < N; ++v)
-            last_all_shifts_[v] = virt_shift;
+        for (int v = first_virt; v < N; ++v) last_all_shifts_[v] = virt_shift;
 
         // Apply shifts
-        for (int i = 0; i < N; ++i)
-            F_MO[i][i] += last_all_shifts_[i];
+        for (int i = 0; i < N; ++i) F_MO[i][i] += last_all_shifts_[i];
 
         return shift;
     }
@@ -414,8 +400,7 @@ public:
      *
      * Reference: Filatov's SwapOrbs() in reks.cpp:775-803.
      */
-    inline MixingResult post_diag(double** U, double* eps, int N, int Ncore,
-                                  const std::vector<int>& active_indices,
+    inline MixingResult post_diag(double** U, double* eps, int N, int Ncore, const std::vector<int>& active_indices,
                                   const ConvergenceState& /*state*/, int debug) {
         // Phase fix: ensure diagonal of U > 0
         for (int j = 0; j < N; ++j) {
@@ -458,8 +443,7 @@ public:
                 }
                 // Swap eigenvalues and their associated shifts
                 std::swap(eps[i], eps[best_j]);
-                if (!last_all_shifts_.empty())
-                    std::swap(last_all_shifts_[i], last_all_shifts_[best_j]);
+                if (!last_all_shifts_.empty()) std::swap(last_all_shifts_[i], last_all_shifts_[best_j]);
 
                 ++result.n_swaps;
             }
@@ -488,8 +472,7 @@ public:
                 result.mixing_is_virtual = (max_j >= first_virt);
             }
             if (debug >= 1 && max_mix > 0.1) {
-                const char* block = (max_j < Ncore) ? "core"
-                                  : (max_j >= first_virt) ? "virt" : "active";
+                const char* block = (max_j < Ncore) ? "core" : (max_j >= first_virt) ? "virt" : "active";
                 (void)block;  // used below
             }
         }
@@ -498,8 +481,7 @@ public:
         // last_all_shifts_ tracks swaps from SwapOrbs, so each position
         // gets the correct undo regardless of eigenvector reordering.
         if (last_shift_ > 0.0) {
-            for (int i = 0; i < N; ++i)
-                eps[i] -= last_all_shifts_[i];
+            for (int i = 0; i < N; ++i) eps[i] -= last_all_shifts_[i];
             last_shift_ = 0.0;
         }
 
@@ -513,7 +495,7 @@ public:
     /// Current adaptive shift value (read-only accessor for diagnostics)
     double adaptive_shift() const { return adaptive_shift_; }
 
-private:
+   private:
     /**
      * @brief Compute adaptive level shift based on convergence feedback.
      *
@@ -558,13 +540,13 @@ private:
             // Decay: rate depends on how over-suppressed the mixing is
             double decay;
             if (prev_max_mix_ < 0.001)
-                decay = 0.5;    // shift way too large, halve it
+                decay = 0.5;  // shift way too large, halve it
             else if (prev_max_mix_ < 0.01)
-                decay = 0.7;    // still too suppressed
+                decay = 0.7;  // still too suppressed
             else if (prev_max_mix_ < 0.05)
-                decay = 0.85;   // approaching optimal range
+                decay = 0.85;  // approaching optimal range
             else
-                decay = 0.95;   // near optimal, slow decay
+                decay = 0.95;  // near optimal, slow decay
 
             adaptive_shift_ *= decay;
         } else if (scrambled) {
@@ -577,23 +559,23 @@ private:
         // Floor of 0.1 ensures the staircase shift always exceeds typical
         // active-virtual Fock gaps at dissociation (~0.01-0.05), preventing
         // orbital scrambling from V_xc-amplified density changes.
-        const double shift_floor = 0.1;
+        const double shift_floor = 0.01;
         adaptive_shift_ = std::max(adaptive_shift_, shift_floor);
         adaptive_shift_ = std::min(adaptive_shift_, user_shift);
 
         return adaptive_shift_;
     }
 
-    double last_shift_ = 0.0;  ///< Shift magnitude applied in pre_diag
-    std::vector<double> last_all_shifts_;  ///< Per-MO shifts (swapped with eigenvectors in post_diag)
+    double last_shift_ = 0.0;                        ///< Shift magnitude applied in pre_diag
+    std::vector<double> last_all_shifts_;            ///< Per-MO shifts (swapped with eigenvectors in post_diag)
     std::vector<InvertedPair> last_inverted_pairs_;  ///< Pairs with inverted Fock diag
-    bool inversion_ever_detected_ = false;  ///< Sticky: once true, stays true
+    bool inversion_ever_detected_ = false;           ///< Sticky: once true, stays true
 
     // Adaptive shift state
-    double adaptive_shift_ = 0.0;    ///< Current adaptive shift value
+    double adaptive_shift_ = 0.0;        ///< Current adaptive shift value
     bool adaptive_initialized_ = false;  ///< First-call flag
-    double prev_max_mix_ = 1.0;      ///< max_mix from previous post_diag (init=1.0 = conservative)
-    int prev_n_swaps_ = 0;           ///< n_swaps from previous post_diag
+    double prev_max_mix_ = 1.0;          ///< max_mix from previous post_diag (init=1.0 = conservative)
+    int prev_n_swaps_ = 0;               ///< n_swaps from previous post_diag
 };
 
 }  // namespace reks

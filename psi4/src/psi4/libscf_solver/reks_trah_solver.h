@@ -78,9 +78,9 @@ namespace reks {
 struct TRAHResult {
     std::vector<double> step;   ///< Step vector (size N)
     double predicted_decrease;  ///< Predicted energy decrease (positive = good)
-    double pred_orb = 0.0;     ///< Predicted decrease: orbital subspace contribution
-    double pred_fon = 0.0;     ///< Predicted decrease: FON subspace contribution
-    double pred_cross = 0.0;   ///< Predicted decrease: orbital-FON cross-coupling
+    double pred_orb = 0.0;      ///< Predicted decrease: orbital subspace contribution
+    double pred_fon = 0.0;      ///< Predicted decrease: FON subspace contribution
+    double pred_cross = 0.0;    ///< Predicted decrease: orbital-FON cross-coupling
     double mu;                  ///< AH eigenvalue (level shift)
     int n_active_bounds;        ///< Number of variables fixed at bounds
     bool step_on_boundary;      ///< Step reached trust region boundary
@@ -88,24 +88,24 @@ struct TRAHResult {
 
 /// Persistent state across macro-iterations for trust-radius management
 struct TRAHState {
-    double trust_radius = 0.4;   ///< Current trust radius (Molpro/ORCA default)
-    double prev_energy = 0.0;    ///< E_SA from previous macro-iteration
-    double prev_predicted = 0.0; ///< Predicted decrease from previous step
-    double prev_pred_orb = 0.0;  ///< Previous pred: orbital contribution
-    double prev_pred_fon = 0.0;  ///< Previous pred: FON contribution
-    double prev_pred_cross = 0.0; ///< Previous pred: cross-coupling
-    bool initialized = false;    ///< Has prev_energy been set?
+    double trust_radius = 0.4;     ///< Current trust radius (Molpro/ORCA default)
+    double prev_energy = 0.0;      ///< E_SA from previous macro-iteration
+    double prev_predicted = 0.0;   ///< Predicted decrease from previous step
+    double prev_pred_orb = 0.0;    ///< Previous pred: orbital contribution
+    double prev_pred_fon = 0.0;    ///< Previous pred: FON contribution
+    double prev_pred_cross = 0.0;  ///< Previous pred: cross-coupling
+    bool initialized = false;      ///< Has prev_energy been set?
 
-    static constexpr double TR_MIN = 0.03;  ///< Minimum trust radius (0.03 prevents total TR collapse for DFT)
+    static constexpr double TR_MIN = 0.01;  ///< Minimum trust radius
     static constexpr double TR_MAX = 2.0;   ///< Maximum trust radius
 
     // Cycle detection
     static constexpr int HISTORY_LEN = 4;
     static constexpr int DIIS_TAKEOVER_STRIKES = 3;  ///< Cycle strikes before DIIS takeover
-    std::vector<std::vector<double>> step_history;  ///< Ring buffer of last 4 steps
-    int history_count = 0;       ///< Total steps recorded
-    int cycle_strikes = 0;       ///< Consecutive cycle detections
-    bool skip_tr_update = false; ///< Skip next TR update after averaging
+    std::vector<std::vector<double>> step_history;   ///< Ring buffer of last 4 steps
+    int history_count = 0;                           ///< Total steps recorded
+    int cycle_strikes = 0;                           ///< Consecutive cycle detections
+    bool skip_tr_update = false;                     ///< Skip next TR update after averaging
 };
 
 // ============================================================================
@@ -402,8 +402,8 @@ class TrustRegionSolver {
         };
 
         // Bisection bounds
-        double mu_hi = lambda_min - 1e-8;     // Just below lambda_min: large step
-        double mu_lo = lambda_min - 10.0;      // Far below: small step
+        double mu_hi = lambda_min - 1e-8;  // Just below lambda_min: large step
+        double mu_lo = lambda_min - 10.0;  // Far below: small step
 
         // Ensure mu_lo gives step norm < h
         for (int i = 0; i < 30 && step_norm_at(mu_lo) > h; ++i) {
@@ -427,9 +427,9 @@ class TrustRegionSolver {
             double sn = step_norm_at(mu_mid);
 
             if (sn > h) {
-                mu_hi = mu_mid;   // Step too large: shift further from lambda_min
+                mu_hi = mu_mid;  // Step too large: shift further from lambda_min
             } else {
-                mu_lo = mu_mid;   // Step too small: shift closer to lambda_min
+                mu_lo = mu_mid;  // Step too small: shift closer to lambda_min
             }
 
             mu = mu_mid;
