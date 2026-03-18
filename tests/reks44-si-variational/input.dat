@@ -21,23 +21,23 @@ set {
 }
 
 # 6 SI states (S != I)
-set reks [4, 4, 0, 6, 2]
+set reks [4, 4, 0, 6, 2, 0.333333, 0]
 E_6si, wfn_6si = energy('scf', return_wfn=True)
-E_S0_6si = wfn_6si.SI_energies().get(0, 0)
+E_S0_6si = wfn_6si.SI_energies().get(0)
 
 clean()
 
 # 9 SI states (S = I)
-set reks [4, 4, 0, 9, 2]
+set reks [4, 4, 0, 9, 2, 0.333333, 0]
 E_9si, wfn_9si = energy('scf', return_wfn=True)
-E_S0_9si = wfn_9si.SI_energies().get(0, 0)
+E_S0_9si = wfn_9si.SI_energies().get(0)
 
 clean()
 
 # 18 SI states (S != I)
-set reks [4, 4, 0, 18, 2]
+set reks [4, 4, 0, 18, 2, 0.333333, 0]
 E_18si, wfn_18si = energy('scf', return_wfn=True)
-E_S0_18si = wfn_18si.SI_energies().get(0, 0)
+E_S0_18si = wfn_18si.SI_energies().get(0)
 
 # Variational bounds: more SI states -> lower S0
 # E_S0(6SI) >= E_S0(9SI) >= E_S0(18SI)

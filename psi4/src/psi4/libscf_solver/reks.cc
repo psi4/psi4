@@ -1101,16 +1101,17 @@ void REKS::reks_common_init() {
     reks_report_all_solutions_ = options_.get_bool("REKS_REPORT_ALL_SOLUTIONS");
     reks_enforce_symmetry_ = options_.get_bool("REKS_ENFORCE_SYMMETRY");
 
-    // Parse REKS active space specification: [N, M, S, K, G]
+    // Parse REKS active space specification: [N, M, S, K, G, w_pps, scheme]
     if (!options_["REKS"].has_changed()) {
         throw PSIEXCEPTION(
-            "REKS: must specify active space via 'set reks [N, M, S, K, G]'.\n"
+            "REKS: must specify active space via 'set reks [N, M, S, K, G, w_pps, scheme]'.\n"
             "  N = active electrons, M = active orbitals, S = total spin,\n"
-            "  K = SI states, G = orbitals per GVB pair.\n"
-            "  Example: set reks [4, 4, 0, 9, 2]");
+            "  K = SI states, G = orbitals per GVB pair,\n"
+            "  w_pps = SA weight for PPS (ground state), scheme = method variant.\n"
+            "  Example: set reks [4, 4, 0, 9, 2, 0.333, 0]");
     }
-    if (options_["REKS"].size() != 5) {
-        throw PSIEXCEPTION("REKS: array must have exactly 5 elements [N, M, S, K, G], got " +
+    if (options_["REKS"].size() != 7) {
+        throw PSIEXCEPTION("REKS: array must have exactly 7 elements [N, M, S, K, G, w_pps, scheme], got " +
                            std::to_string(options_["REKS"].size()));
     }
     int reks_N = (int)options_["REKS"][0].to_double();
@@ -1118,13 +1119,32 @@ void REKS::reks_common_init() {
     int reks_S = (int)options_["REKS"][2].to_double();
     int reks_K = (int)options_["REKS"][3].to_double();
     int reks_G = (int)options_["REKS"][4].to_double();
+    double reks_wpps = options_["REKS"][5].to_double();
+    int reks_scheme = (int)options_["REKS"][6].to_double();
 
     // Compute number of core (doubly occupied) orbitals
     Ncore_ = nalpha_ - reks_N / 2;
     int n_pairs = reks_N / 2;
 
     // Create active space via registry dispatch
-    active_space_ = reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_K, reks_G);
+    active_space_ = reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_K, reks_G,
+                                                  reks_wpps, reks_scheme);
+
+    // Validate w_pps: must satisfy w_pps >= 1/n_sa_configs (GVB/REKS theorem: w0 >= w1 = w2 = ...)
+    {
+        int n_sa = active_space_->n_sa_configs();
+        double w_min = 1.0 / n_sa;
+        if (reks_wpps < w_min - 1.0e-12) {
+            outfile->Printf("  WARNING: w_pps = %.6f is below minimum %.6f (= 1/%d) for %d SA configs.\n",
+                            reks_wpps, w_min, n_sa, n_sa);
+            outfile->Printf("           Correcting to w_pps = %.6f.\n", w_min);
+            reks_wpps = w_min;
+            active_space_->set_w_pps(w_min);
+        }
+        if (reks_wpps > 1.0 + 1.0e-12) {
+            throw PSIEXCEPTION("REKS: w_pps = " + std::to_string(reks_wpps) + " exceeds maximum 1.0");
+        }
+    }
 
     // Set HF exchange fraction for B50 scaling of K2c SI elements
     active_space_->set_hf_exchange_fraction(functional_->x_alpha());
@@ -1222,6 +1242,7 @@ void REKS::reks_common_init() {
         }
         outfile->Printf("\n");
         outfile->Printf("  SA weight w_PPS = %.4f\n", active_space_->sa_config_weight(0));
+        outfile->Printf("  Scheme: %d\n", active_space_->scheme());
         outfile->Printf("  Filatov delta parameter: %.4f\n", reks::DELTA);
         if (debug_fon_) {
             outfile->Printf("  FON solver: DEBUG (CI init + NR micro-solver per SCF iter)\n");

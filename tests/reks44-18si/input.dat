@@ -14,7 +14,7 @@ set {
     reference           reks
     basis               cc-pvdz
     scf_type            pk
-    reks [4, 4, 0, 18, 2]
+    reks [4, 4, 0, 18, 2, 0.333333, 0]
     e_convergence       10
     d_convergence       8
     damping_percentage  20
@@ -30,9 +30,9 @@ n_b_ref = 1.6711956696
 n_c_ref = 0.3288043304
 
 # 18x18 SI-SA-REKS (generalized eigenproblem with S != I)
-E_SI_S0_ref = -2.0084043819
-E_SI_S1_ref = -1.9461099024
-E_SI_S2_ref = -1.6933383122
+E_SI_S0_ref = -1.9947137946
+E_SI_S1_ref = -1.9623127737
+E_SI_S2_ref = -1.6933383147
 
 # Test FON values (same as 9SI since SA-REKS SCF is identical)
 compare_values(n_a_ref, wfn.get_fon_p(0), 7, "FON n_a (pair 0)")  #TEST
@@ -45,6 +45,6 @@ compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization 
 compare_values(2.0, wfn.get_fon_p(1) + wfn.get_fon_q(1), 10, "FON normalization pair 1")  #TEST
 
 # Test 18x18 SI-SA-REKS state energies
-compare_values(E_SI_S0_ref, wfn.SI_energies().get(0, 0), 7, "18-SI-REKS S0")  #TEST
-compare_values(E_SI_S1_ref, wfn.SI_energies().get(0, 1), 7, "18-SI-REKS S1")  #TEST
-compare_values(E_SI_S2_ref, wfn.SI_energies().get(0, 2), 7, "18-SI-REKS S2")  #TEST
+compare_values(E_SI_S0_ref, wfn.SI_energies().get(0), 7, "18-SI-REKS S0")  #TEST
+compare_values(E_SI_S1_ref, wfn.SI_energies().get(1), 7, "18-SI-REKS S1")  #TEST
+compare_values(E_SI_S2_ref, wfn.SI_energies().get(2), 7, "18-SI-REKS S2")  #TEST

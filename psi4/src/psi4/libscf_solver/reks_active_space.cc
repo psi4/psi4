@@ -85,19 +85,19 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_6_6_27si(double w_pps) 
     return std::make_unique<REKS66_Spin0_4SA_27SI>(w_pps);
 }
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, int K, int G) {
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, int K, int G,
+                                                         double w_pps, int scheme) {
     using Key = std::tuple<int,int,int,int,int>;
     using FactoryFn = std::unique_ptr<REKSActiveSpace>(*)(double);
-    struct RegistryEntry { FactoryFn factory; double w_pps; };
 
-    static const std::map<Key, RegistryEntry> registry = {
-        {{2,2,0,2,2},   {&REKSActiveSpace::create_2_2_2si,   0.5}},
-        {{2,2,0,3,2},   {&REKSActiveSpace::create_2_2_3si,   0.5}},
-        {{4,4,0,2,2},   {&REKSActiveSpace::create_4_4_2si,   1.0}},
-        {{4,4,0,6,2},   {&REKSActiveSpace::create_4_4_6si,   1.0/3.0}},
-        {{4,4,0,9,2},   {&REKSActiveSpace::create_4_4_9si,   1.0/3.0}},
-        {{4,4,0,18,2},  {&REKSActiveSpace::create_4_4_18si,  1.0/3.0}},
-        {{6,6,0,27,2},  {&REKSActiveSpace::create_6_6_27si,  1.0/4.0}},
+    static const std::map<Key, FactoryFn> registry = {
+        {{2,2,0,2,2},   &REKSActiveSpace::create_2_2_2si},
+        {{2,2,0,3,2},   &REKSActiveSpace::create_2_2_3si},
+        {{4,4,0,2,2},   &REKSActiveSpace::create_4_4_2si},
+        {{4,4,0,6,2},   &REKSActiveSpace::create_4_4_6si},
+        {{4,4,0,9,2},   &REKSActiveSpace::create_4_4_9si},
+        {{4,4,0,18,2},  &REKSActiveSpace::create_4_4_18si},
+        {{6,6,0,27,2},  &REKSActiveSpace::create_6_6_27si},
     };
 
     auto it = registry.find({N, M, S, K, G});
@@ -106,7 +106,7 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
             + std::to_string(N) + "," + std::to_string(M) + ","
             + std::to_string(S) + "," + std::to_string(K) + ","
             + std::to_string(G) + "]. Available:";
-        for (const auto& [key, entry] : registry) {
+        for (const auto& [key, factory] : registry) {
             auto [n,m,s,k,g] = key;
             msg += " [" + std::to_string(n) + "," + std::to_string(m) + ","
                 + std::to_string(s) + "," + std::to_string(k) + ","
@@ -115,7 +115,9 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
         throw PSIEXCEPTION(msg);
     }
 
-    return it->second.factory(it->second.w_pps);
+    auto space = it->second(w_pps);
+    space->scheme_ = scheme;
+    return space;
 }
 
 // ============================================================================
@@ -124,11 +126,13 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
 
 REKSGeneratedSpace::REKSGeneratedSpace(int n_elec, int n_orb, int n_pairs,
                                        int n_micro, int n_si, int n_sa_micro,
-                                       int n_sa_cfg, int n_cfg, double w_pps)
+                                       int n_sa_cfg, int n_cfg, double w_pps,
+                                       int scheme)
     : n_electrons_(n_elec), n_orbitals_(n_orb), n_pairs_(n_pairs),
       n_microstates_(n_micro), n_si_states_(n_si), n_sa_microstates_(n_sa_micro),
       n_sa_configs_(n_sa_cfg), n_configs_(n_cfg) {
     w_pps_ = w_pps;
+    scheme_ = scheme;
 }
 
 std::vector<int> REKSGeneratedSpace::get_active_mo_indices(int Ncore) const {

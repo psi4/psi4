@@ -16,7 +16,7 @@ set {
     reference           reks
     basis               cc-pvdz
     scf_type            pk
-    reks [4, 4, 0, 9, 2]
+    reks [4, 4, 0, 9, 2, 0.333333, 0]
     e_convergence       10
     d_convergence       8
     damping_percentage  20

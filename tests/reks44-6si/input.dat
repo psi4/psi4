@@ -14,7 +14,7 @@ set {
     reference           reks
     basis               cc-pvdz
     scf_type            pk
-    reks [4, 4, 0, 6, 2]
+    reks [4, 4, 0, 6, 2, 0.333333, 0]
     e_convergence       10
     d_convergence       8
     damping_percentage  20
@@ -30,9 +30,9 @@ n_b_ref = 1.6711957349
 n_c_ref = 0.3288042651
 
 # 6x6 SI-SA-REKS (generalized eigenproblem with S != I)
-E_SI_S0_ref = -1.8938080549
-E_SI_S1_ref = -1.7885192462
-E_SI_S2_ref = -1.6751842714
+E_SI_S0_ref = -1.8944765117
+E_SI_S1_ref = -1.8021309615
+E_SI_S2_ref = -1.6751842783
 
 # Test FON values
 compare_values(n_a_ref, wfn.get_fon_p(0), 7, "FON n_a (pair 0)")  #TEST
@@ -45,6 +45,6 @@ compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization 
 compare_values(2.0, wfn.get_fon_p(1) + wfn.get_fon_q(1), 10, "FON normalization pair 1")  #TEST
 
 # Test 6x6 SI-SA-REKS state energies
-compare_values(E_SI_S0_ref, wfn.SI_energies().get(0, 0), 7, "6-SI-REKS S0")  #TEST
-compare_values(E_SI_S1_ref, wfn.SI_energies().get(0, 1), 7, "6-SI-REKS S1")  #TEST
-compare_values(E_SI_S2_ref, wfn.SI_energies().get(0, 2), 7, "6-SI-REKS S2")  #TEST
+compare_values(E_SI_S0_ref, wfn.SI_energies().get(0), 7, "6-SI-REKS S0")  #TEST
+compare_values(E_SI_S1_ref, wfn.SI_energies().get(1), 7, "6-SI-REKS S1")  #TEST
+compare_values(E_SI_S2_ref, wfn.SI_energies().get(2), 7, "6-SI-REKS S2")  #TEST

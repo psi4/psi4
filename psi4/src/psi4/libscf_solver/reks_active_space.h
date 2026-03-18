@@ -153,6 +153,9 @@ public:
      */
     [[nodiscard]] virtual int n_sa_configs() const = 0;
 
+    /// Scheme selector (0 = default). Set via input, dispatched in derived classes.
+    [[nodiscard]] int scheme() const { return scheme_; }
+
     /**
      * @brief SA weight for configuration K
      * @param K Configuration index (0=PPS, 1=OSS/OSS1, 2=OSS2)
@@ -626,6 +629,9 @@ public:
     /// Set HF exchange fraction (from functional->x_alpha())
     void set_hf_exchange_fraction(double x_alpha) { x_alpha_ = x_alpha; }
 
+    /// Set SA weight for PPS configuration (used for validation correction)
+    void set_w_pps(double w) { w_pps_ = w; }
+
     /// Get (i,j) pairs of SI Hamiltonian elements requiring B50 scaling.
     /// These are off-diagonal elements containing only K2c (bare MO ERI)
     /// integrals, which lack the XC kernel present in K2b/K1 elements.
@@ -650,10 +656,10 @@ public:
     // ========================================================================
 
     /// Create REKS(2,2) active space (2 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_2_2_2si(double w_pps = 0.5);
+    static std::unique_ptr<REKSActiveSpace> create_2_2_2si(double w_pps = 1.0/2.0);
 
     /// Create REKS(2,2) active space (3 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_2_2_3si(double w_pps = 0.5);
+    static std::unique_ptr<REKSActiveSpace> create_2_2_3si(double w_pps = 1.0/2.0);
 
     /// Create REKS(4,4) active space (2 SI states, 1SA)
     static std::unique_ptr<REKSActiveSpace> create_4_4_2si(double w_pps = 1.0);
@@ -670,9 +676,10 @@ public:
     /// Create REKS(6,6) active space (27 SI states)
     static std::unique_ptr<REKSActiveSpace> create_6_6_27si(double w_pps = 1.0/4.0);
 
-    /// Create active space variant from specification [N, M, S, K, G].
+    /// Create active space variant from specification [N, M, S, K, G, w_pps, scheme].
     /// Dispatches via internal registry. Throws on unsupported combination.
-    static std::unique_ptr<REKSActiveSpace> create(int N, int M, int S, int K, int G);
+    static std::unique_ptr<REKSActiveSpace> create(int N, int M, int S, int K, int G,
+                                                   double w_pps, int scheme);
 
     // ========================================================================
     // FON Solver Public API (used by pipeline stages)
@@ -719,7 +726,10 @@ public:
 
 protected:
     /// SA weight for PPS configuration (K=0). Default = 1/n_sa_configs (equal weights).
-    double w_pps_ = 0.5;
+    double w_pps_ = 1.0/2.0;
+
+    /// Scheme selector (0 = default/standard). Stored for dispatch in derived classes.
+    int scheme_ = 0;
 
     /// HF exchange fraction (0.0 = pure DFT, 0.5 = BHHLYP, 1.0 = HF).
     /// Used by B50 scaling in compute_SI_energies.
@@ -795,7 +805,8 @@ class REKSGeneratedSpace : public REKSActiveSpace {
 public:
     REKSGeneratedSpace(int n_elec, int n_orb, int n_pairs,
                        int n_micro, int n_si, int n_sa_micro,
-                       int n_sa_cfg, int n_cfg, double w_pps);
+                       int n_sa_cfg, int n_cfg, double w_pps,
+                       int scheme = 0);
 
     // --- Constants (stored, not hardcoded) ---
     int n_electrons() const override { return n_electrons_; }

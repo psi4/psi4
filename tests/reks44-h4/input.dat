@@ -14,7 +14,7 @@ set {
     reference           reks
     basis               cc-pvdz
     scf_type            pk
-    reks [4, 4, 0, 9, 2]
+    reks [4, 4, 0, 9, 2, 0.333333, 0]
     e_convergence       10
     d_convergence       8
     damping_percentage  20
@@ -25,8 +25,8 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values (updated for un-FACTed, un-collapsed SA weights)
 E_sa_ref      = -1.6991864507
-E_SI_S0_ref   = -1.9846910999
-E_SI_S1_ref   = -1.6887646935
+E_SI_S0_ref   = -1.9813186851
+E_SI_S1_ref   = -1.7161713330
 
 # FON reference values for REKS(4,4)
 # Pair 0 (a,d): nearly single-reference
@@ -52,8 +52,8 @@ compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization 
 compare_values(2.0, wfn.get_fon_p(1) + wfn.get_fon_q(1), 10, "FON normalization pair 1 (n_b + n_c = 2)")  #TEST
 
 # Test SI-SA-REKS state energies (9x9 SI)
-compare_values(E_SI_S0_ref, wfn.SI_energies().get(0, 0), 7, "SI-SA-REKS(4,4) S0")  #TEST
-compare_values(E_SI_S1_ref, wfn.SI_energies().get(0, 1), 7, "SI-SA-REKS(4,4) S1")  #TEST
+compare_values(E_SI_S0_ref, wfn.SI_energies().get(0), 7, "SI-SA-REKS(4,4) S0")  #TEST
+compare_values(E_SI_S1_ref, wfn.SI_energies().get(1), 7, "SI-SA-REKS(4,4) S1")  #TEST
 
 # Test key microstate energies (new gen ordering, reduced precision)
 compare_values(-1.8466398403, wfn.get_microstate_energy(0), 6, "Microstate E0 |aa_bb_|")  #TEST
