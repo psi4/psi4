@@ -1895,12 +1895,16 @@ std::vector<double> REKS::compute_active_mo_eri(const std::vector<int>& active_m
     const int N = static_cast<int>(active_mo_indices.size());
     const int nso = Ca_->rowspi()[0];
 
-    // Extract active MO coefficients: nso x N submatrix of Ca_
+    // Extract active MO coefficients: nso x N submatrix.
+    // MUST use Ca_fock_transform_ (same MOs as F_MO and Lagrangians) for phase consistency.
+    // Ca_ has different phases after form_C() phase-fixing, which would make ERI
+    // inconsistent with Lagrangians in the SI Hamiltonian.
+    auto C_source = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
     auto C_active = std::make_shared<Matrix>("C_active", nso, N);
     for (int i = 0; i < N; i++) {
         int mo = active_mo_indices[i];
         for (int mu = 0; mu < nso; mu++) {
-            C_active->set(mu, i, Ca_->get(mu, mo));
+            C_active->set(mu, i, C_source->get(mu, mo));
         }
     }
 
@@ -3101,6 +3105,133 @@ void REKS::print_SI_energies() const {
     // Skip if energies are not computed yet
     if (E_micro_.empty() || std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD) {
         return;
+    }
+
+    // Print active MO coefficients for phase diagnostics.
+    // Compare Ca_ (after form_C phase-fixing) vs Ca_fock_transform_ (used for F_MO/SI).
+    // If they differ in sign for some MO, form_C changed the phase AFTER F_MO was built.
+    if (reks_debug_ >= 1) {
+        int n_act = static_cast<int>(active_mo_indices_.size());
+        int nao = Ca_->nrow();
+        double** Cp = Ca_->pointer(0);
+        double** Cp_fock = Ca_fock_transform_ ? Ca_fock_transform_->pointer(0) : nullptr;
+        outfile->Printf("\n  Active MO coefficients: Ca_ (after form_C) vs Ca_fock_transform_ (used for F_MO/SI):\n");
+        outfile->Printf("  %6s", "AO\\MO");
+        for (int m = 0; m < n_act; ++m)
+            outfile->Printf("  Ca[%d]  Cfock[%d]", active_mo_indices_[m], active_mo_indices_[m]);
+        outfile->Printf("\n");
+        for (int mu = 0; mu < std::min(nao, 8); ++mu) {
+            outfile->Printf("  %6d", mu);
+            for (int m = 0; m < n_act; ++m) {
+                int mo = active_mo_indices_[m];
+                double ca = Cp[mu][mo];
+                double cf = Cp_fock ? Cp_fock[mu][mo] : 0.0;
+                outfile->Printf("  %+7.4f %+7.4f", ca, cf);
+            }
+            outfile->Printf("\n");
+        }
+        // Check for phase differences
+        if (Cp_fock) {
+            outfile->Printf("  Phase check (dot product Ca.Cfock per MO):");
+            for (int m = 0; m < n_act; ++m) {
+                int mo = active_mo_indices_[m];
+                double dot = 0.0;
+                for (int mu = 0; mu < nao; ++mu)
+                    dot += Cp[mu][mo] * Cp_fock[mu][mo];
+                outfile->Printf(" MO%d=%+.4f", mo, dot);
+            }
+            outfile->Printf("\n");
+        }
+    }
+
+    // Per-microstate Lagrangian decomposition and full SI Hamiltonian
+    if (reks_debug_ >= 1 && !si_result_.hamiltonian.empty()) {
+        int n_act = static_cast<int>(active_mo_indices_.size());
+        int n_sa = active_space_->n_sa_microstates();
+        const auto& lag_pairs = active_space_->get_lagrangian_pairs();
+        int n_lag = static_cast<int>(lag_pairs.size());
+
+        // Recompute Lagrangians per-microstate for diagnostics
+        outfile->Printf("\n  Lagrangian per-microstate decomposition:\n");
+        outfile->Printf("  %4s", "L");
+        for (int p = 0; p < n_lag; ++p)
+            outfile->Printf("  W(%d->%d)=%11s", lag_pairs[p].orb_from, lag_pairs[p].orb_to, "");
+        outfile->Printf("   C_L\n");
+
+        std::vector<double> lag_total(n_lag, 0.0);
+        for (int L = 0; L < n_sa; ++L) {
+            double CL = C_micro_[L];
+            if (std::abs(CL) < 1e-14) continue;
+            double** Fa = F_MO_alpha_sa_[L]->pointer(0);
+            double** Fb = F_MO_beta_sa_[L]->pointer(0);
+
+            outfile->Printf("  %4d", L);
+            for (int p = 0; p < n_lag; ++p) {
+                int ai = active_mo_indices_[lag_pairs[p].orb_from];
+                int aj = active_mo_indices_[lag_pairs[p].orb_to];
+                int na = active_space_->alpha_occ(L, lag_pairs[p].orb_from);
+                int nb = active_space_->beta_occ(L, lag_pairs[p].orb_from);
+                double contrib = CL * (na * Fa[ai][aj] + nb * Fb[ai][aj]);
+                lag_total[p] += contrib;
+                outfile->Printf("  %+14.8f", contrib);
+            }
+            outfile->Printf("  %8.4f\n", CL);
+        }
+        outfile->Printf("  %4s", "SUM");
+        for (int p = 0; p < n_lag; ++p)
+            outfile->Printf("  %+14.8f", lag_total[p]);
+        outfile->Printf("\n");
+
+        // Print full active-block Fock matrix for L=0 (diagnostic for sign flip)
+        if (n_act >= 4 && n_sa > 0) {
+            outfile->Printf("\n  Full active Fock F_alpha[i][j] for L=0:\n");
+            double** Fa0 = F_MO_alpha_sa_[0]->pointer(0);
+            outfile->Printf("  %6s", "i\\j");
+            for (int j = 0; j < n_act; ++j)
+                outfile->Printf(" %12d", active_mo_indices_[j]);
+            outfile->Printf("\n");
+            for (int i = 0; i < n_act; ++i) {
+                int ai = active_mo_indices_[i];
+                outfile->Printf("  %6d", ai);
+                for (int j = 0; j < n_act; ++j) {
+                    int aj = active_mo_indices_[j];
+                    outfile->Printf(" %+12.8f", Fa0[ai][aj]);
+                }
+                outfile->Printf("\n");
+            }
+        }
+
+        // Print Fock off-diagonal elements F[b][d] for each SA microstate
+        if (n_act >= 4) {
+            int b = active_mo_indices_[1], d = active_mo_indices_[3];
+            outfile->Printf("\n  Fock F[b=%d][d=%d] per microstate (raw, not occupation-weighted):\n", b, d);
+            for (int L = 0; L < n_sa; ++L) {
+                double CL = C_micro_[L];
+                if (std::abs(CL) < 1e-14) continue;
+                double** Fa = F_MO_alpha_sa_[L]->pointer(0);
+                double** Fb = F_MO_beta_sa_[L]->pointer(0);
+                outfile->Printf("    L=%2d: Fa[b][d]=%+12.8f Fb[b][d]=%+12.8f"
+                                " na_b=%d nb_b=%d C_L=%+8.4f\n",
+                                L, Fa[b][d], Fb[b][d],
+                                active_space_->alpha_occ(L, 1), active_space_->beta_occ(L, 1), CL);
+            }
+        }
+
+        // Full SI Hamiltonian matrix
+        int nsi = si_result_.n_states;
+        if (nsi > 0 && nsi <= 18) {
+            outfile->Printf("\n  Full SI Hamiltonian (%dx%d):\n", nsi, nsi);
+            outfile->Printf("  %4s", "");
+            for (int j = 0; j < nsi; ++j)
+                outfile->Printf(" %11d", j);
+            outfile->Printf("\n");
+            for (int i = 0; i < nsi; ++i) {
+                outfile->Printf("  %4d", i);
+                for (int j = 0; j < nsi; ++j)
+                    outfile->Printf(" %+11.6f", si_result_.hamiltonian[i * nsi + j]);
+                outfile->Printf("\n");
+            }
+        }
     }
 
     // Polymorphic: each active space knows how to print its own SI results
