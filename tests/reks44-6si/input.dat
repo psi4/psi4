@@ -30,9 +30,9 @@ n_b_ref = 1.6711957349
 n_c_ref = 0.3288042651
 
 # 6x6 SI-SA-REKS (generalized eigenproblem with S != I)
-E_SI_S0_ref = -1.8944765117
-E_SI_S1_ref = -1.8021309615
-E_SI_S2_ref = -1.6751842783
+E_SI_S0_ref = -1.8944758095
+E_SI_S1_ref = -1.8020720440
+E_SI_S2_ref = -1.6751826031
 
 # Test FON values
 compare_values(n_a_ref, wfn.get_fon_p(0), 7, "FON n_a (pair 0)")  #TEST

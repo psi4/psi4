@@ -30,9 +30,9 @@ n_b_ref = 1.6711956696
 n_c_ref = 0.3288043304
 
 # 18x18 SI-SA-REKS (generalized eigenproblem with S != I)
-E_SI_S0_ref = -1.9947137946
-E_SI_S1_ref = -1.9623127737
-E_SI_S2_ref = -1.6933383147
+E_SI_S0_ref = -1.9947126122
+E_SI_S1_ref = -1.9623109511
+E_SI_S2_ref = -1.6933366214
 
 # Test FON values (same as 9SI since SA-REKS SCF is identical)
 compare_values(n_a_ref, wfn.get_fon_p(0), 7, "FON n_a (pair 0)")  #TEST

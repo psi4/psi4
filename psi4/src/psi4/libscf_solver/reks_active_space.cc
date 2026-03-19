@@ -1397,6 +1397,35 @@ REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
     std::vector<double> S(n * n, 0.0);
     fill_SI_overlap(S, n);
 
+    // Print SI Hamiltonian and overlap diagnostics
+    outfile->Printf("\n  ============================================================\n");
+    outfile->Printf("  SI Hamiltonian (%dx%d):\n", n, n);
+    outfile->Printf("  Diagonal (config energies):\n");
+    for (int K = 0; K < n; ++K) {
+        outfile->Printf("    H[%2d,%2d] = %20.12f\n", K, K, H[K * n + K]);
+    }
+    outfile->Printf("  Off-diagonal (non-zero couplings):\n");
+    for (int i = 0; i < n; ++i) {
+        for (int j = i + 1; j < n; ++j) {
+            if (std::abs(H[i * n + j]) > 1e-14) {
+                outfile->Printf("    H[%2d,%2d] = %20.12f\n", i, j, H[i * n + j]);
+            }
+        }
+    }
+    outfile->Printf("  Overlap S diagonal:\n");
+    for (int i = 0; i < n; ++i) {
+        outfile->Printf("    S[%2d,%2d] = %20.12f\n", i, i, S[i * n + i]);
+    }
+    outfile->Printf("  Overlap S off-diagonal (non-zero):\n");
+    for (int i = 0; i < n; ++i) {
+        for (int j = i + 1; j < n; ++j) {
+            if (std::abs(S[i * n + j]) > 1e-14) {
+                outfile->Printf("    S[%2d,%2d] = %20.12f\n", i, j, S[i * n + j]);
+            }
+        }
+    }
+    outfile->Printf("  ============================================================\n");
+
     return diagonalize_hamiltonian(std::move(H), std::move(S), n);
 }
 
@@ -1420,10 +1449,34 @@ REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
     std::vector<double> evals, evecs;
     if (max_offdiag < 1e-12) {
         // Standard eigenproblem: S = I, use Jacobi
+        outfile->Printf("\n  SI Eigenproblem: standard (S = I), dimension %d\n", n);
         jacobi_diagonalize(H.data(), n, evals, evecs);
     } else {
-        // Generalized eigenproblem: H*c = E*S*c, use DSYGV
-        generalized_diagonalize(H.data(), S.data(), n, evals, evecs);
+        // Generalized eigenproblem: H*c = E*S*c with regularized Lowdin
+        // Diagnose overlap matrix before solving
+        std::vector<double> S_diag(S);  // copy for diagnostics
+        std::vector<double> s_evals, s_evecs;
+        jacobi_diagonalize(S_diag.data(), n, s_evals, s_evecs);
+
+        constexpr double sigma = 1e-3;
+        double s_min = *std::min_element(s_evals.begin(), s_evals.end());
+        double s_max = *std::max_element(s_evals.begin(), s_evals.end());
+        int n_near_null = 0;
+        for (int i = 0; i < n; ++i) {
+            if (s_evals[i] < sigma) ++n_near_null;
+        }
+
+        outfile->Printf("\n  SI Eigenproblem: generalized (S != I), dimension %d, sigma = %.0e\n", n, sigma);
+        outfile->Printf("  Overlap S eigenvalues:\n");
+        for (int i = 0; i < n; ++i) {
+            const char* flag = (s_evals[i] < sigma) ? "  [REGULARIZED]" : "";
+            outfile->Printf("    s[%2d] = %14.6e%s\n", i, s_evals[i], flag);
+        }
+        outfile->Printf("  Physical: %d / %d states, regularized: %d (s < sigma)\n",
+                        n - n_near_null, n, n_near_null);
+        outfile->Printf("  s_min = %.6e, s_max = %.6e\n", s_min, s_max);
+
+        generalized_diagonalize(H.data(), S.data(), n, evals, evecs, sigma);
     }
 
     result.energies = std::move(evals);
@@ -1432,6 +1485,13 @@ REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
     for (int i = 0; i < n; ++i)
         for (int j = 0; j < n; ++j)
             result.coeffs[i * n + j] = evecs[j * n + i];
+
+    // Print SI eigenvalues
+    outfile->Printf("  SI eigenvalues:\n");
+    for (int i = 0; i < n; ++i) {
+        const char* flag = (result.energies[i] > 0.0) ? "  [REGULARIZED]" : "";
+        outfile->Printf("    E[%2d] = %20.12f%s\n", i, result.energies[i], flag);
+    }
 
     return result;
 }
