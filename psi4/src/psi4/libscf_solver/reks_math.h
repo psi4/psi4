@@ -502,82 +502,101 @@ inline int clip_negative_eigenvalues(double* H, int n, double floor) {
 }
 
 /**
- * Solve generalized symmetric eigenproblem H*c = E*S*c via regularized
- * Lowdin orthogonalization with smooth sigmoid weighting.
+ * Solve generalized symmetric eigenproblem H*c = E*S*c via Tikhonov
+ * regularization with null-space penalty shift.
  *
- * Weight function: w(s) = s^2 / (s^2 + sigma^2)
- *   - s >> sigma: w -> 1, standard Lowdin (no bias)
- *   - s -> 0:     w -> 0, state smoothly suppressed
- *   - C-infinity smooth, no discontinuities
+ * Solves the regularized problem:
+ *   (H + mu * Q_sigma) c = E (S + sigma * I) c
  *
- * Transformation: X_col = U_col * sqrt(w(s) / s) = U_col * sqrt(s) / sqrt(s^2 + sigma^2)
+ * where Q_sigma = U * diag(sigma/(s_i + sigma)) * U^T is the smooth
+ * null-space projector (resolvent of S).
+ *
+ * Properties (proven in _MATH_REGULARIZED_LOWDIN.md):
+ * - X^T * S_reg * X = I exactly (correct metric, no systematic bias)
+ * - All n eigenvalues exist and are C^infinity smooth in H, S, sigma, mu
+ * - Physical eigenvalue error: O(sigma / s_min) where s_min = smallest
+ *   physical overlap eigenvalue
+ * - Null-space eigenvalues cluster at mu/sigma (controlled, well-separated)
+ * - No hard cutoffs, no dimension changes, no sentinels
  *
  * Algorithm:
  *   1. Diagonalize S = U * diag(s) * U^T
- *   2. Form X = U * diag(sqrt(s) / sqrt(s^2 + sigma^2))  (n x n)
- *   3. Transform: H' = X^T * H * X                  (n x n)
- *   4. Diagonalize H' with Jacobi                    (n eigenvalues)
- *   5. Back-transform: c = X * c'                    (n x n)
- *
- * Physical states (s >> sigma): eigenvalues barely affected (bias ~ sigma^2/s^2).
- * Near-null states (s << sigma): contribution smoothly vanishes.
- * All eigenvalues finite, PES smooth for ML/dynamics.
+ *   2. Build H_reg in overlap eigenbasis: h_ij + mu*sigma*delta_ij/(s_i+sigma)
+ *   3. Lowdin transform with S_reg: X = U * diag(1/sqrt(s+sigma))
+ *      => X^T * S_reg * X = I  (exact)
+ *   4. H'' = X^T * H_reg * X  (standard eigenproblem)
+ *   5. Diagonalize H'' with Jacobi (n eigenvalues)
+ *   6. Back-transform: c = X * c'
  *
  * @param[in] H_in  Row-major NxN symmetric Hamiltonian. Not destroyed.
  * @param[in] S_in  Row-major NxN symmetric overlap. Not destroyed.
  * @param[in] n     Matrix dimension
  * @param[out] eigenvalues  All n eigenvalues (ascending), resized to n
  * @param[out] eigenvectors Row-major n*n, columns = eigenvectors, resized to n*n
- * @param[in] sigma Regularization parameter (default 1e-3)
+ * @param[in] sigma Tikhonov shift for overlap (default 1e-6)
+ * @param[in] mu    Penalty energy for null-space states (default 1e-3 Ha)
  */
 inline void generalized_diagonalize(double* H_in, double* S_in, int n,
                                      std::vector<double>& eigenvalues,
                                      std::vector<double>& eigenvectors,
-                                     double sigma = 1e-3) {
+                                     double sigma = 1e-10,
+                                     double mu = 10.0) {
     // Step 1: Diagonalize S with Jacobi
     std::vector<double> S_copy(S_in, S_in + n * n);
     std::vector<double> s_evals, s_evecs;
     jacobi_diagonalize(S_copy.data(), n, s_evals, s_evecs);
-    // s_evecs: columns = eigenvectors of S
+    // s_evecs: columns = eigenvectors of S (U matrix)
+    // In this basis, S = diag(s_i), H -> h_ij = U^T H U
 
-    // Step 2: Form X = U * diag(sqrt(s) / sqrt(s^2 + sigma^2))  [n x n]
-    // Weight: w(s) = s^2/(s^2+sigma^2), transform factor = sqrt(w(s)/s) = sqrt(s)/sqrt(s^2+sigma^2)
-    //   s >> sigma: factor -> sqrt(s)/s = 1/sqrt(s)  (standard Lowdin)
-    //   s -> 0:     factor -> 0                       (null-space suppressed)
-    double sigma2 = sigma * sigma;
-    std::vector<double> X(n * n);
-    for (int col = 0; col < n; ++col) {
-        double s = std::max(s_evals[col], 0.0);
-        double factor = std::sqrt(s) / std::sqrt(s * s + sigma2);
-        for (int i = 0; i < n; ++i) {
-            X[i * n + col] = s_evecs[i * n + col] * factor;
-        }
-    }
+    // Step 2: Transform H into overlap eigenbasis: h = U^T * H * U
+    // Then add penalty: h_reg_ij = h_ij + mu * sigma * delta_ij / (s_i + sigma)
+    // Then Lowdin with S_reg: H''_ij = h_reg_ij / sqrt((s_i+sigma)(s_j+sigma))
+    //
+    // Combined in one step:
+    // H''_ij = h_ij / sqrt((s_i+sigma)(s_j+sigma)) + mu*sigma*delta_ij / (s_i+sigma)^2
 
-    // Step 3: H' = X^T * H * X  [n x n]
+    // First compute h = U^T * H * U  [n x n]
+    // tmp = H * U
     std::vector<double> tmp(n * n, 0.0);
     for (int i = 0; i < n; ++i)
         for (int j = 0; j < n; ++j)
             for (int k = 0; k < n; ++k)
-                tmp[i * n + j] += H_in[i * n + k] * X[k * n + j];
+                tmp[i * n + j] += H_in[i * n + k] * s_evecs[k * n + j];
 
-    std::vector<double> Hp(n * n, 0.0);
+    // h = U^T * tmp
+    std::vector<double> h(n * n, 0.0);
     for (int i = 0; i < n; ++i)
         for (int j = 0; j < n; ++j)
             for (int k = 0; k < n; ++k)
-                Hp[i * n + j] += X[k * n + i] * tmp[k * n + j];
+                h[i * n + j] += s_evecs[k * n + i] * tmp[k * n + j];
 
-    // Step 4: Diagonalize H' with Jacobi
+    // Step 3: Build H'' = Lowdin-transformed (H + mu*Q_sigma) with S_reg
+    // H''_ij = h_ij / sqrt((s_i+sigma)(s_j+sigma)) + mu*sigma*delta_ij/(s_i+sigma)^2
+    std::vector<double> Hp(n * n);
+    for (int i = 0; i < n; ++i) {
+        double si_reg = std::max(s_evals[i], 0.0) + sigma;
+        for (int j = 0; j < n; ++j) {
+            double sj_reg = std::max(s_evals[j], 0.0) + sigma;
+            Hp[i * n + j] = h[i * n + j] / std::sqrt(si_reg * sj_reg);
+        }
+        // Add penalty on diagonal
+        Hp[i * n + i] += mu * sigma / (si_reg * si_reg);
+    }
+
+    // Step 4: Diagonalize H'' with Jacobi (standard eigenproblem, metric = I)
     std::vector<double> hp_evals, hp_evecs;
     jacobi_diagonalize(Hp.data(), n, hp_evals, hp_evecs);
 
-    // Step 5: Back-transform c = X * c'
+    // Step 5: Back-transform c = X * c' where X = U * diag(1/sqrt(s+sigma))
+    // eigenvectors[i*n+j] = sum_k U[i,k] * (1/sqrt(s_k+sigma)) * hp_evecs[k*n+j]
     eigenvalues = std::move(hp_evals);
     eigenvectors.assign(n * n, 0.0);
     for (int i = 0; i < n; ++i)
         for (int j = 0; j < n; ++j)
-            for (int k = 0; k < n; ++k)
-                eigenvectors[i * n + j] += X[i * n + k] * hp_evecs[k * n + j];
+            for (int k = 0; k < n; ++k) {
+                double x_ik = s_evecs[i * n + k] / std::sqrt(std::max(s_evals[k], 0.0) + sigma);
+                eigenvectors[i * n + j] += x_ik * hp_evecs[k * n + j];
+            }
 }
 
 // ============================================================================

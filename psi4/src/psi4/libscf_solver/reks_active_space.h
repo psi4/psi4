@@ -48,6 +48,7 @@
 #include "reks_convergence.h"
 #include "reks_fon_solver.h"
 #include <memory>
+#include <string>
 #include <vector>
 #include <set>
 #include <tuple>
@@ -622,6 +623,14 @@ public:
      */
     virtual void fill_SI_overlap(std::vector<double>& S, int n) const;
 
+    /// Human-readable names for SI configuration indices.
+    /// Override in each variant with correct labels.
+    virtual std::vector<std::string> get_si_config_names() const {
+        std::vector<std::string> names(n_si_states());
+        for (int i = 0; i < n_si_states(); ++i) names[i] = "cfg" + std::to_string(i);
+        return names;
+    }
+
     // ========================================================================
     // B50 Scaling (DFT/MRCI correction for K2c elements)
     // ========================================================================
@@ -894,6 +903,9 @@ public:
         const SIResult& si_result) const override;
 
     void fill_SI_overlap(std::vector<double>& S, int n) const override;
+    std::vector<std::string> get_si_config_names() const override {
+        return {"PPS", "OSS"};
+    }
 
 private:
     void init_microstates();
@@ -948,6 +960,9 @@ public:
         const SIResult& si_result) const override;
 
     void fill_SI_overlap(std::vector<double>& S, int n) const override;
+    std::vector<std::string> get_si_config_names() const override {
+        return {"PPS", "OSS", "DES"};
+    }
 
 private:
     void init_microstates();
@@ -1004,6 +1019,9 @@ public:
         const SIResult& si_result) const override;
 
     void fill_SI_overlap(std::vector<double>& S, int n) const override;
+    std::vector<std::string> get_si_config_names() const override {
+        return {"PPS", "OSS"};
+    }
 
 private:
     void init_microstates();
@@ -1053,6 +1071,9 @@ public:
         const SIResult& si_result) const override;
 
     void fill_SI_overlap(std::vector<double>& S, int n) const override;
+    std::vector<std::string> get_si_config_names() const override {
+        return {"PPS1", "OSS1", "OSS2", "PPS2", "OSS3", "OSS4"};
+    }
 
     /// B50-scaled element pairs: K2c-only off-diagonal elements.
     /// 6SI indices: 0=PPS1, 1=OSS1, 2=OSS2, 3=PPS2, 4=OSS3, 5=OSS4
@@ -1123,6 +1144,9 @@ public:
         const SIResult& si_result) const override;
 
     void fill_SI_overlap(std::vector<double>& S, int n) const override;
+    std::vector<std::string> get_si_config_names() const override {
+        return {"PPS1", "OSS1", "OSS2", "OSS3", "OSS4", "DES1", "DES2", "DOSS0", "DOSS1"};
+    }
 
     /// B50-scaled element pairs: K2c-only off-diagonal elements.
     /// 9SI indices: 0=PPS1, 1=OSS1, 2=OSS2, 3=OSS3, 4=OSS4, 5=DES1, 6=DES2, 7=DOSS0, 8=DOSS1
@@ -1192,6 +1216,9 @@ public:
         const SIResult& si_result) const override;
 
     void fill_SI_overlap(std::vector<double>& S, int n) const override;
+    std::vector<std::string> get_si_config_names() const override {
+        return {"PPS1", "OSS1", "OSS2", "PPS2", "OSS3", "OSS4", "DES1", "DES2", "DES3", "DES4", "OD1", "OD2", "OD3", "OD4", "DDES1", "DDES2", "DOSS0", "DOSS1"};
+    }
 
     /// B50-scaled element pairs for 18SI.
     /// 18SI indices: 0=PPS1,1=OSS1,2=OSS2,3=PPS2,4=OSS3,5=OSS4,
@@ -1280,6 +1307,9 @@ public:
         const SIResult& si_result) const override;
 
     void fill_SI_overlap(std::vector<double>& S, int n) const override;
+    std::vector<std::string> get_si_config_names() const override {
+        return {"PPS1", "OSS1", "OSS2", "OSS3", "PPS2", "PPS3", "OSS4", "OSS5", "OSS6", "DES1", "DES2", "DES3", "OD1", "OD2", "OD3", "OD4", "OD5", "OD6", "OD7", "OD8", "OD9", "DDES1", "DDES2", "DDES3", "TOSS0", "TOSS1", "TOSS2"};
+    }
 
 private:
     void init_microstates();

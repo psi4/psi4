@@ -1458,7 +1458,8 @@ REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
         std::vector<double> s_evals, s_evecs;
         jacobi_diagonalize(S_diag.data(), n, s_evals, s_evecs);
 
-        constexpr double sigma = 1e-3;
+        constexpr double sigma = 1e-10;
+        constexpr double mu = 10.0;
         double s_min = *std::min_element(s_evals.begin(), s_evals.end());
         double s_max = *std::max_element(s_evals.begin(), s_evals.end());
         int n_near_null = 0;
@@ -1466,17 +1467,19 @@ REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
             if (s_evals[i] < sigma) ++n_near_null;
         }
 
-        outfile->Printf("\n  SI Eigenproblem: generalized (S != I), dimension %d, sigma = %.0e\n", n, sigma);
+        outfile->Printf("\n  SI Eigenproblem: generalized (S != I), dimension %d\n", n);
+        outfile->Printf("  Regularization: Tikhonov + penalty (sigma = %.0e, mu = %.0e, E_penalty = %.0f)\n",
+                        sigma, mu, mu / sigma);
         outfile->Printf("  Overlap S eigenvalues:\n");
         for (int i = 0; i < n; ++i) {
-            const char* flag = (s_evals[i] < sigma) ? "  [REGULARIZED]" : "";
+            const char* flag = (s_evals[i] < sigma) ? "  [NULL-SPACE]" : "";
             outfile->Printf("    s[%2d] = %14.6e%s\n", i, s_evals[i], flag);
         }
-        outfile->Printf("  Physical: %d / %d states, regularized: %d (s < sigma)\n",
+        outfile->Printf("  Physical: %d / %d states, null-space: %d (s < sigma)\n",
                         n - n_near_null, n, n_near_null);
         outfile->Printf("  s_min = %.6e, s_max = %.6e\n", s_min, s_max);
 
-        generalized_diagonalize(H.data(), S.data(), n, evals, evecs, sigma);
+        generalized_diagonalize(H.data(), S.data(), n, evals, evecs, sigma, mu);
     }
 
     result.energies = std::move(evals);
@@ -1486,11 +1489,26 @@ REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
         for (int j = 0; j < n; ++j)
             result.coeffs[i * n + j] = evecs[j * n + i];
 
-    // Print SI eigenvalues
-    outfile->Printf("  SI eigenvalues:\n");
+    // Print SI eigenvalues with dominant configuration composition
+    auto names = get_si_config_names();
+    outfile->Printf("  SI eigenvalues and composition (|coeff|^2 > 5%%):\n");
     for (int i = 0; i < n; ++i) {
-        const char* flag = (result.energies[i] > 0.0) ? "  [REGULARIZED]" : "";
-        outfile->Printf("    E[%2d] = %20.12f%s\n", i, result.energies[i], flag);
+        const char* flag = (result.energies[i] > 100.0) ? "  [PENALTY]" :
+                           (result.energies[i] > 0.0)   ? "  [UNPHYSICAL]" : "";
+        outfile->Printf("    E[%2d] = %20.12f%s  ", i, result.energies[i], flag);
+        // Collect and sort dominant configs by |coeff|^2 descending
+        std::vector<std::pair<double, int>> contribs;
+        for (int j = 0; j < n; ++j) {
+            double c2 = result.coeffs[i * n + j] * result.coeffs[i * n + j];
+            if (c2 > 0.05) contribs.push_back({c2, j});
+        }
+        std::sort(contribs.begin(), contribs.end(),
+                  [](const auto& a, const auto& b) { return a.first > b.first; });
+        for (const auto& [c2, j] : contribs) {
+            const char* name = (j < static_cast<int>(names.size())) ? names[j].c_str() : "?";
+            outfile->Printf(" %s(%2.0f%%)", name, c2 * 100.0);
+        }
+        outfile->Printf("\n");
     }
 
     return result;
