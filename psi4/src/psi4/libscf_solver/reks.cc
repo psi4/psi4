@@ -54,6 +54,8 @@
 #include "psi4/libfock/v.h"  // For VBase (XC potential)
 #include "psi4/libfunctional/superfunctional.h"
 #include "psi4/libqt/qt.h"              // For C_DGEMM, C_DGER (BLAS)
+#include "psi4/libmints/basisset.h"     // For BasisSet (delocalization penalty)
+#include "psi4/libmints/molecule.h"     // For Molecule::natom() (delocalization penalty)
 #include "psi4/libmints/local.h"        // For Boys localization
 #include "psi4/libmints/mintshelper.h"  // For dipole integrals
 
@@ -409,6 +411,31 @@ void REKS::combined_step() {
     // 3. Compute combined gradient + Hessian
     auto gh = reks::REKSGradientEngine::compute(F_gen, F_MO_alpha_sa_, F_MO_beta_sa_, E_micro_, C_micro_,
                                                 active_space_.get(), active_mo_indices_);
+
+    // 3b. Delocalization penalty: Pair Population Overlap (PPO)
+    //     DISABLED: Population-based penalties cannot reliably distinguish
+    //     basis-set noise from real localization. The root cause of reks66
+    //     localization is the REKS(2,2) warmup corrupting the initial guess,
+    //     not a deficiency in the TRAH optimizer. Fix the initial guess instead.
+    //
+    //     Code retained for future experiments. To re-enable:
+    //     uncomment the block below and set deloc_alpha_ > 0.
+#if 0
+    constexpr int DELOC_START_ITER = 4;
+    constexpr double DELOC_DEADZONE = 0.01;
+    if (deloc_alpha_ > 0.0 && iteration_ >= DELOC_START_ITER) {
+        double PPO = 0.0;
+        auto g_deloc_raw = compute_delocalization_gradient(1.0, PPO);
+        double g_raw_norm = 0.0;
+        for (int i = 0; i < n_rot; ++i) g_raw_norm += g_deloc_raw[i] * g_deloc_raw[i];
+        g_raw_norm = std::sqrt(g_raw_norm);
+        if (g_raw_norm > DELOC_DEADZONE) {
+            for (int i = 0; i < n_rot; ++i) {
+                gh.g[i] += deloc_alpha_ * g_deloc_raw[i];
+            }
+        }
+    }
+#endif
 
     // 4. Current variable values: [kappa=0..., fon_0, fon_1, ...]
     //    kappa variables are always 0 (rotation relative to current basis).
@@ -1078,6 +1105,13 @@ void REKS::reks_common_init() {
     // Get localization type for active space orbitals
     localization_type_ = options_.get_str("REKS_LOCALIZATION");
     localization_done_ = false;
+
+    // Delocalization penalty: Pair Population Overlap (PPO)
+    // PPO gradient is mathematically zero for ideal Huckel MOs but nonzero
+    // for real SCF MOs due to basis set effects. A dead zone threshold
+    // suppresses the penalty when |g_deloc| is small (basis noise),
+    // and activates it only for genuine localization (|g_deloc| >> threshold).
+    deloc_alpha_ = 0.01;
 
     // Reset post-SCF flags for new SCF run (e.g., geometry optimization)
     si_computed_ = false;
@@ -3370,6 +3404,253 @@ void REKS::apply_symmetry_broken_guess() {
         Cb_->copy(Ca_);
         outfile->Printf("  [SYMBREAK] Applied symmetry-broken initial guess (%d pairs)\n", n_pairs);
     }
+}
+
+// ============================================================================
+// Delocalization Penalty (Anti-Pipek-Mezey)
+// ============================================================================
+//
+// Continuous, self-regulating penalty: E_total = E_SA + alpha * L_PM
+// L_PM = sum_i sum_A (Q_A^i)^2   (Lowdin population concentration)
+// g_PM[p,q] = 4 * alpha * sum_A (Q_A^p + Q_A^q) * T_A[p][q]
+//
+// Self-regulating: g_PM = 0 exactly when all active MOs have uniform
+// population across atoms (proof: sum_A T_A[p][q] = delta_pq for p != q).
+// ============================================================================
+
+void REKS::init_delocalization_data() {
+    if (deloc_initialized_) return;
+
+    int nso = basisset_->nbf();
+    int natom = basisset_->molecule()->natom();
+
+    // 1. Eigendecompose overlap matrix: S = V * diag(s) * V^T
+    //    S_ is in SO basis. For C1 symmetry (which REKS assumes), this is [nso x nso].
+    //    Use matching Dimension to ensure diagonalize() works correctly.
+    auto S_copy = S_->clone();
+    S_evecs_ = std::make_shared<Matrix>("S eigenvectors", S_->rowspi(), S_->colspi());
+    auto evals = std::make_shared<Vector>("S eigenvalues", S_->rowspi());
+    S_copy->diagonalize(S_evecs_, evals);
+
+    S_evals_sqrt_ = std::make_shared<Vector>("sqrt(S eigenvalues)", nso);
+    double* sp = evals->pointer(0);
+    double* sqp = S_evals_sqrt_->pointer();
+    for (int i = 0; i < nso; i++) {
+        sqp[i] = (sp[i] > 1e-10) ? std::sqrt(sp[i]) : 0.0;
+    }
+
+    // 2. Build atom-to-basis-function map
+    atom_func_start_.resize(natom);
+    atom_func_count_.resize(natom, 0);
+
+    // Count functions per atom
+    for (int mu = 0; mu < nso; mu++) {
+        int center = basisset_->function_to_center(mu);
+        atom_func_count_[center]++;
+    }
+
+    // Compute start indices (functions are contiguous per atom in Psi4)
+    atom_func_start_[0] = 0;
+    for (int A = 1; A < natom; A++) {
+        atom_func_start_[A] = atom_func_start_[A - 1] + atom_func_count_[A - 1];
+    }
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("\n  === Delocalization Penalty Initialized ===\n");
+        outfile->Printf("  alpha = %.6f\n", deloc_alpha_);
+        outfile->Printf("  nso = %d, natom = %d\n", nso, natom);
+        outfile->Printf("  Atom function counts:");
+        for (int A = 0; A < natom; A++) {
+            outfile->Printf(" %d(%d)", A, atom_func_count_[A]);
+        }
+        outfile->Printf("\n");
+    }
+
+    deloc_initialized_ = true;
+}
+
+std::vector<double> REKS::compute_delocalization_gradient(double alpha, double& L_PM_out) {
+    int n_act = static_cast<int>(active_mo_indices_.size());
+    int n_rot = n_act * (n_act - 1) / 2;
+    int nso = basisset_->nbf();
+    int natom = basisset_->molecule()->natom();
+
+    std::vector<double> g_deloc(n_rot, 0.0);
+    L_PM_out = 0.0;
+
+    if (alpha < 1e-15) return g_deloc;
+
+    // Ensure initialization
+    if (!deloc_initialized_) init_delocalization_data();
+
+    // 1. Extract C_active [nso x n_act] from Ca_
+    auto C_active = std::make_shared<Matrix>("C_active", nso, n_act);
+    double** Cp = Ca_->pointer();
+    double** Cap = C_active->pointer();
+    for (int i = 0; i < n_act; i++) {
+        int mo_idx = active_mo_indices_[i];
+        for (int mu = 0; mu < nso; mu++) {
+            Cap[mu][i] = Cp[mu][mo_idx];
+        }
+    }
+
+    // 2. Compute C_low = S^{1/2} * C_active
+    //    = V * diag(sqrt(s)) * V^T * C_active
+    //    Step a: tmp = V^T * C_active  [nso x n_act]
+    //    Step b: scale rows: tmp[i][:] *= sqrt(s[i])
+    //    Step c: C_low = V * tmp  [nso x n_act]
+    double** Vp = S_evecs_->pointer(0);
+    double* sqp = S_evals_sqrt_->pointer();
+
+    auto tmp = std::make_shared<Matrix>("VT_C", nso, n_act);
+    double** tp = tmp->pointer();
+
+    // Step a: tmp = V^T * C_active
+    for (int i = 0; i < nso; i++) {
+        for (int j = 0; j < n_act; j++) {
+            double sum = 0.0;
+            for (int mu = 0; mu < nso; mu++) {
+                sum += Vp[mu][i] * Cap[mu][j];
+            }
+            tp[i][j] = sum;
+        }
+    }
+
+    // Step b: scale by sqrt(s)
+    for (int i = 0; i < nso; i++) {
+        for (int j = 0; j < n_act; j++) {
+            tp[i][j] *= sqp[i];
+        }
+    }
+
+    // Step c: C_low = V * tmp
+    auto C_low = std::make_shared<Matrix>("C_lowdin", nso, n_act);
+    double** Clp = C_low->pointer();
+    for (int mu = 0; mu < nso; mu++) {
+        for (int j = 0; j < n_act; j++) {
+            double sum = 0.0;
+            for (int i = 0; i < nso; i++) {
+                sum += Vp[mu][i] * tp[i][j];
+            }
+            Clp[mu][j] = sum;
+        }
+    }
+
+    // 3. Compute Lowdin populations Q_A[i] and atom-projected overlaps T_A[p][q]
+    //    Q_A[i] = sum_{mu in A} C_low[mu][i]^2
+    //    T_A[p][q] = sum_{mu in A} C_low[mu][p] * C_low[mu][q]
+
+    // Q_A: [natom x n_act]
+    std::vector<std::vector<double>> Q_A(natom, std::vector<double>(n_act, 0.0));
+    for (int A = 0; A < natom; A++) {
+        int start = atom_func_start_[A];
+        int count = atom_func_count_[A];
+        for (int i = 0; i < n_act; i++) {
+            double sum = 0.0;
+            for (int mu = start; mu < start + count; mu++) {
+                sum += Clp[mu][i] * Clp[mu][i];
+            }
+            Q_A[A][i] = sum;
+        }
+    }
+
+    // PPO = sum_k sum_A Q_A^{p_k} * Q_A^{q_k} (pair population overlap)
+    // Large = delocalized (bonding/antibonding share atoms), small = localized
+    int n_pairs = active_space_->n_pairs();
+    for (int k = 0; k < n_pairs; k++) {
+        int pp = active_space_->pair(k).p;
+        int qq = active_space_->pair(k).q;
+        for (int A = 0; A < natom; A++) {
+            L_PM_out += Q_A[A][pp] * Q_A[A][qq];
+        }
+    }
+
+    // 4. Compute gradient -- ONLY for within-pair rotations
+    //
+    // For within-pair (bonding_i, antibonding_i): g_PM = 0 when delocalized, != 0 when localized.
+    // For inter-pair rotations: g_PM is nonzero even for correctly delocalized orbitals
+    // (different pairs have different population distributions). Penalizing these
+    // distorts orbitals from their natural shape.
+    //
+    // Build set of within-pair rotation indices
+    std::vector<bool> is_pair_rotation(n_rot, false);
+    for (int k = 0; k < n_pairs; k++) {
+        int pp = active_space_->pair(k).p;  // bonding orbital index in active space
+        int qq = active_space_->pair(k).q;  // antibonding orbital index in active space
+        // Find kappa index for this (pp, qq) pair
+        // kappa indexing: idx = sum_{p<q} with p in [0..n_act), q in [p+1..n_act)
+        int lo = std::min(pp, qq);
+        int hi = std::max(pp, qq);
+        int pair_idx = 0;
+        for (int p = 0; p < n_act; p++) {
+            for (int q = p + 1; q < n_act; q++) {
+                if (p == lo && q == hi) {
+                    is_pair_rotation[pair_idx] = true;
+                }
+                pair_idx++;
+            }
+        }
+    }
+
+    // Pair Population Overlap (PPO) gradient:
+    // dP/d(kappa) = +2 * alpha * sum_A (Q_A^p - Q_A^q) * T_A[p][q]
+    //
+    // P = -alpha * O_k,  O_k = sum_A Q_A^p * Q_A^q  (pair population overlap)
+    //
+    // Key property: gradient = 0 when Q_A^p = Q_A^q for all A (delocalized pair).
+    // This is the fundamental improvement over Anti-PM which uses (Q_A^p + Q_A^q)
+    // and has nonzero gradient for non-uniform but delocalized MOs.
+    int idx = 0;
+    for (int p = 0; p < n_act; p++) {
+        for (int q = p + 1; q < n_act; q++) {
+            if (is_pair_rotation[idx]) {
+                double g = 0.0;
+                for (int A = 0; A < natom; A++) {
+                    double T_pq = 0.0;
+                    int start = atom_func_start_[A];
+                    int count = atom_func_count_[A];
+                    for (int mu = start; mu < start + count; mu++) {
+                        T_pq += Clp[mu][p] * Clp[mu][q];
+                    }
+                    g += (Q_A[A][p] - Q_A[A][q]) * T_pq;
+                }
+                g_deloc[idx] = 2.0 * alpha * g;
+            }
+            // else: g_deloc[idx] remains 0 (inter-pair rotation, no penalty)
+            idx++;
+        }
+    }
+
+    // Debug output
+    if (reks_debug_ >= 1) {
+        double g_norm = 0.0;
+        int n_penalized = 0;
+        for (int i = 0; i < n_rot; i++) {
+            g_norm += g_deloc[i] * g_deloc[i];
+            if (is_pair_rotation[i]) n_penalized++;
+        }
+        g_norm = std::sqrt(g_norm);
+        outfile->Printf("  [DELOC] iter=%d alpha=%.4f PPO=%.6f |g_deloc|=%.6f penalized=%d/%d\n",
+                        iteration_, alpha, L_PM_out, g_norm, n_penalized, n_rot);
+    }
+
+    if (reks_debug_ >= 2) {
+        outfile->Printf("  [DELOC] Lowdin populations Q_A[MO]:\n");
+        for (int A = 0; A < natom; A++) {
+            outfile->Printf("    Atom %d:", A);
+            for (int i = 0; i < n_act; i++) {
+                outfile->Printf(" %.4f", Q_A[A][i]);
+            }
+            outfile->Printf("\n");
+        }
+        outfile->Printf("  [DELOC] g_deloc:");
+        for (int i = 0; i < n_rot; i++) {
+            outfile->Printf(" %.6f", g_deloc[i]);
+        }
+        outfile->Printf("\n");
+    }
+
+    return g_deloc;
 }
 
 // ============================================================================

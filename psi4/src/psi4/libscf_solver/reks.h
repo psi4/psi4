@@ -180,6 +180,39 @@ class REKS : public RHF {
     std::vector<double> kappa_floor_prev_step_;  ///< Locked kappa signs for oscillation damping
 
     // ========================================================================
+    // Delocalization Penalty (Anti-Pipek-Mezey)
+    // ========================================================================
+    //
+    // Continuous, self-regulating penalty that pushes active MOs toward equal
+    // Lowdin population distribution across atoms.
+    //
+    // E_total = E_SA + alpha * L_PM,  L_PM = sum_i sum_A (Q_A^i)^2
+    // g_PM[p,q] = 4 * alpha * sum_A (Q_A^p + Q_A^q) * T_A[p][q]
+    //
+    // Self-regulating: g_PM = 0 exactly when orbitals are uniformly delocalized.
+    // Energy error vs pure E_SA: O(alpha^2).
+
+    double deloc_alpha_ = 0.0;        ///< Penalty strength (0 = disabled)
+    bool deloc_initialized_ = false;  ///< S eigendecomposition cached
+
+    /// S = V * diag(s_i) * V^T cached from overlap matrix (computed once)
+    SharedMatrix S_evecs_;             ///< Eigenvectors of overlap matrix [nso x nso]
+    SharedVector S_evals_sqrt_;        ///< sqrt(eigenvalues) of overlap matrix [nso]
+
+    /// atom_func_start_[A] = index of first basis function on atom A
+    /// atom_func_count_[A] = number of basis functions on atom A
+    std::vector<int> atom_func_start_;
+    std::vector<int> atom_func_count_;
+
+    /// One-time initialization: eigendecompose S, build atom-to-function map
+    void init_delocalization_data();
+
+    /// Compute delocalization penalty gradient for active-active orbital rotations.
+    /// Returns g_PM vector of size n_rot = n_act*(n_act-1)/2.
+    /// Also returns L_PM value (the penalty functional) via out parameter.
+    std::vector<double> compute_delocalization_gradient(double alpha, double& L_PM_out);
+
+    // ========================================================================
     // FON Optimization Config (read from options, passed to active_space_)
     // ========================================================================
 
