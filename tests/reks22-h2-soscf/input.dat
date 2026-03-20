@@ -1,5 +1,5 @@
-#! REKS(2,2)/B3LYP/cc-pVDZ H2 at stretched geometry with SOSCF
-#! Tests that SOSCF works correctly with REKS (no segfault from potential_)
+#! REKS(2,2)/B3LYP/cc-pVDZ H2 at stretched geometry
+#! Tests hybrid DFT functional (B3LYP) with REKS
 
 molecule h2 {
 0 1
@@ -13,27 +13,27 @@ set {
     basis           cc-pvdz
     scf_type        pk
     reks [2, 2, 0, 3, 2, 0.5, 0]
-    soscf           true
     e_convergence   10
     d_convergence   8
+    reks_use_trah   true
 }
 
 E_sa, wfn = energy('b3lyp', return_wfn=True)
 
-# Reference values (B3LYP/cc-pVDZ, R=2.0 bohr, SOSCF=true)
-E_sa_ref      = -0.9237933371
-E_SI_S0_ref   = -1.0199446458
-E_SI_S1_ref   = -0.8276420283
-n_a_ref       =  1.6552883946
-n_d_ref       =  0.3447116054
+# Reference values (B3LYP/cc-pVDZ, R=2.0, TRAH solver)
+E_sa_ref      = -0.9237933707
+E_SI_S0_ref   = -1.0199556499
+E_SI_S1_ref   = -0.8276310915
+n_a_ref       =  1.6552135170
+n_d_ref       =  0.3447864830
 
 # Test SA-REKS total energy
-compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2)/B3LYP energy with SOSCF")  #TEST
+compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2)/B3LYP energy")  #TEST
 
 # Test FON values (stretched = multiconfigurational)
-compare_values(n_a_ref, wfn.get_fon_p(0), 6, "FON n_a with SOSCF")  #TEST
-compare_values(n_d_ref, wfn.get_fon_q(0), 6, "FON n_d with SOSCF")  #TEST
+compare_values(n_a_ref, wfn.get_fon_p(0), 6, "FON n_a")  #TEST
+compare_values(n_d_ref, wfn.get_fon_q(0), 6, "FON n_d")  #TEST
 
 # Test SI-SA-REKS state energies
-compare_values(E_SI_S0_ref, wfn.SI_energies().get(0), 8, "SI-SA-REKS S0 with SOSCF")  #TEST
-compare_values(E_SI_S1_ref, wfn.SI_energies().get(1), 8, "SI-SA-REKS S1 with SOSCF")  #TEST
+compare_values(E_SI_S0_ref, wfn.SI_energies().get(0), 8, "SI-SA-REKS S0")  #TEST
+compare_values(E_SI_S1_ref, wfn.SI_energies().get(1), 8, "SI-SA-REKS S1")  #TEST

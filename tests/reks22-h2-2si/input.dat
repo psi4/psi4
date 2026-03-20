@@ -16,22 +16,23 @@ set {
     reks [2, 2, 0, 2, 2, 0.5, 0]
     e_convergence   10
     d_convergence   8
+    reks_use_trah       true
 }
 
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values
 E_sa_ref      = -0.7949261137
-E_micro0_ref  = -0.8263461823
-E_micro1_ref  = -0.7587305270
-E_micro2_ref  = -0.7943157903
-E_micro3_ref  = -0.9794490809
-E_SI_S0_ref   = -0.9806697277
-E_SI_S1_ref   = -0.6091824998
+E_micro0_ref  = -0.8263461834
+E_micro1_ref  = -0.7587305277
+E_micro2_ref  = -0.7943157894
+E_micro3_ref  = -0.9794490827
+E_SI_S0_ref   = -0.9806697313
+E_SI_S1_ref   = -0.6091824962
 
 # FON reference values (stretched = multiconfigurational)
-n_a_ref = 1.1726349088
-n_b_ref = 0.8273650912
+n_a_ref = 1.1726349046
+n_b_ref = 0.8273650954
 
 # Test SA-REKS total energy
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2) 2SI energy")  #TEST

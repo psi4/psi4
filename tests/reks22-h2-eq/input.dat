@@ -15,18 +15,19 @@ set {
     reks [2, 2, 0, 3, 2, 0.5, 0]
     e_convergence   10
     d_convergence   8
+    reks_use_trah       true
 }
 
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values
 E_sa_ref      = -0.8754443959
-E_micro0_ref  = -1.1212528868
-E_micro1_ref  =  0.0230702162
-E_micro2_ref  = -0.6801717259
-E_micro3_ref  = -0.7307075467
-E_SI_S0_ref   = -1.1212528868
-E_SI_S1_ref   = -0.6296359051
+E_micro0_ref  = -1.1212529903
+E_micro1_ref  =  0.0230689553
+E_micro2_ref  = -0.6801719026
+E_micro3_ref  = -0.7307080038
+E_SI_S0_ref   = -1.1212529903
+E_SI_S1_ref   = -0.6296358015
 
 # FON reference values (equilibrium = single-reference limit)
 n_a_ref = 2.0000000000

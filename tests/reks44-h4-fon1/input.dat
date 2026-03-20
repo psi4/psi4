@@ -19,6 +19,7 @@ set {
     reks [4, 4, 0, 9, 2, 0.333333, 0]
     e_convergence       10
     d_convergence       8
+    reks_use_trah       true
     damping_percentage  20
     maxiter             200
 }
@@ -29,10 +30,10 @@ E_sa, wfn = energy('scf', return_wfn=True)
 E_sa_ref = -1.6991864507
 
 # FON reference values
-n_a_ref = 1.9895208030
-n_d_ref = 0.0104791970
-n_b_ref = 1.6711957779
-n_c_ref = 0.3288042221
+n_a_ref = 1.9895208912
+n_d_ref = 0.0104791088
+n_b_ref = 1.6711956430
+n_c_ref = 0.3288043570
 
 # Test SA-REKS energy
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy [multi-start TR]")  #TEST

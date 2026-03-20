@@ -15,15 +15,16 @@ set {
     reks [2, 2, 0, 3, 2, 0.5, 0]
     e_convergence   10
     d_convergence   8
+    reks_use_trah       true
 }
 
 E_sa, wfn = energy('pbe', return_wfn=True)
 
 # Reference values — must match single-start TR results
 E_sa_ref      = -0.9231842577
-n_a_ref       =  1.6522513649
-E_SI_S0_ref   = -1.0165937019
-E_SI_S1_ref   = -0.8297748134
+n_a_ref       =  1.6522514213
+E_SI_S0_ref   = -1.0165936924
+E_SI_S1_ref   = -0.8297748229
 
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2)/PBE energy")                  #TEST
 compare_values(n_a_ref, wfn.get_fon_p(0), 8, "FON n_a")                          #TEST

@@ -17,6 +17,7 @@ set {
     reks [4, 4, 0, 9, 2, 0.333333, 0]
     e_convergence       10
     d_convergence       8
+    reks_use_trah       true
     damping_percentage  20
     maxiter             200
 }
@@ -25,15 +26,15 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values (updated for un-FACTed, un-collapsed SA weights)
 # SA-REKS
-n_a_ref = 1.9895208269
-n_d_ref = 0.0104791731
-n_b_ref = 1.6711957031
-n_c_ref = 0.3288042969
+n_a_ref = 1.9895208912
+n_d_ref = 0.0104791088
+n_b_ref = 1.6711956430
+n_c_ref = 0.3288043570
 
 # 9x9 SI-SA-REKS
-E_SI_S0_ref = -1.9813186851
-E_SI_S1_ref = -1.7161713330
-E_SI_S2_ref = -1.6751842783
+E_SI_S0_ref = -1.9813185634
+E_SI_S1_ref = -1.7161713627
+E_SI_S2_ref = -1.6751842506
 
 # Test FON values
 compare_values(n_a_ref, wfn.get_fon_p(0), 7, "FON n_a (pair 0)")  #TEST
