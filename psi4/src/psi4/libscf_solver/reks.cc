@@ -68,13 +68,14 @@
 namespace psi {
 namespace scf {
 
-REKS::REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> func) : RHF(ref_wfn, func) {
+REKS::REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> func)
+    : HF(ref_wfn, func, Process::environment.options, PSIO::shared_object()) {
     reks_common_init();
 }
 
 REKS::REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> func, Options& options,
            std::shared_ptr<PSIO> psio)
-    : RHF(ref_wfn, func, options, psio) {
+    : HF(ref_wfn, func, options, psio) {
     reks_common_init();
 }
 
@@ -93,9 +94,6 @@ void REKS::setup_potential() {
     // REKS uses UV (UKS) potential for spin-polarized XC computation.
     // This properly handles open-shell microstates where D_alpha != D_beta.
     // For closed-shell cases (D_alpha = D_beta), UV gives V_alpha = V_beta.
-    //
-    // We do NOT call RHF::setup_potential() since we don't need RV.
-    // The inherited potential_ remains nullptr.
 
     if (functional_->needs_xc()) {
         // Create polarized version of functional for spin-polarized computation
@@ -114,11 +112,18 @@ void REKS::setup_potential() {
     }
 }
 
+void REKS::save_density_and_energy() { Dold_->copy(Da_); }
+
+double REKS::compute_initial_E() { return nuclearrep_ + Da_->vector_dot(H_); }
+
+void REKS::damping_update(double damp) {
+    Da_->scale(1.0 - damp);
+    Da_->axpy(damp, Dold_);
+}
+
 void REKS::form_V() {
-    // Form XC potential for SAD guess and RHF-compatible operations.
+    // Form XC potential for SAD guess.
     // Uses UV with D_alpha = D_beta (closed-shell) -> V_alpha = V_beta.
-    //
-    // This is called by RHF::form_G() during SAD guess phase.
     // For actual REKS microstates, XC is computed in build_sa_focks().
 
     if (!uv_potential_) return;
@@ -141,8 +146,28 @@ void REKS::finalize() {
     if (uv_potential_) {
         uv_potential_->finalize();
     }
-    // Call parent finalize
-    RHF::finalize();
+
+    // Build Lagrangian (replaces RHF::finalize Lagrangian computation)
+    for (int h = 0; h < nirrep_; ++h) {
+        for (int m = 0; m < Lagrangian_->rowdim(h); ++m) {
+            for (int n = 0; n < Lagrangian_->coldim(h); ++n) {
+                double sum = 0.0;
+                for (int i = 0; i < nalphapi_[h]; ++i) {
+                    sum += epsilon_a_->get(h, i) * Ca_->get(h, m, i) * Ca_->get(h, n, i);
+                }
+                Lagrangian_->set(h, m, n, sum);
+            }
+        }
+    }
+
+    // Release scratch matrices
+    Dold_.reset();
+    G_.reset();
+    J_.reset();
+    K_.reset();
+    wK_.reset();
+
+    HF::finalize();
 }
 
 SharedMatrix REKS::build_generalized_fock() const {
@@ -1095,6 +1120,32 @@ void REKS::combined_step() {
 }
 
 void REKS::reks_common_init() {
+    // --- Matrix allocations (replaces RHF::common_init) ---
+    Fa_ = SharedMatrix(factory_->create_matrix("F"));
+    Ca_ = SharedMatrix(factory_->create_matrix("MO coefficients (C)"));
+    Da_ = SharedMatrix(factory_->create_matrix("SCF density"));
+    epsilon_a_ = SharedVector(factory_->create_vector());
+    epsilon_a_->set_name("orbital energies");
+    Lagrangian_ = SharedMatrix(factory_->create_matrix("X"));
+    Va_ = SharedMatrix(factory_->create_matrix("V"));
+
+    // Beta = alpha (REKS is restricted even for S!=0)
+    Fb_ = Fa_;  Cb_ = Ca_;  Db_ = Da_;
+    epsilon_b_ = epsilon_a_;  Vb_ = Va_;
+
+    // REKS storage (previously from RHF)
+    Dold_ = SharedMatrix(factory_->create_matrix("D old"));
+    G_ = SharedMatrix(factory_->create_matrix("G"));
+    J_ = SharedMatrix(factory_->create_matrix("J"));
+    K_ = SharedMatrix(factory_->create_matrix("K"));
+    wK_ = SharedMatrix(factory_->create_matrix("wK"));
+
+    same_a_b_orbs_ = true;
+    same_a_b_dens_ = true;
+
+    // Trigger DFT potential setup (was called by RHF::common_init -> subclass_init)
+    subclass_init();
+
     // Update wavefunction name to REKS
     name_ = "REKS";
 
@@ -1157,7 +1208,7 @@ void REKS::reks_common_init() {
     int reks_scheme = (int)options_["REKS"][6].to_double();
 
     // Compute number of core (doubly occupied) orbitals
-    Ncore_ = nalpha_ - reks_N / 2;
+    Ncore_ = (nelectron_ - reks_N) / 2;
     int n_pairs = reks_N / 2;
 
     // Create active space via registry dispatch
@@ -1244,8 +1295,7 @@ void REKS::reks_common_init() {
     // Allocate REKS-specific matrices
     allocate_reks_matrices();
 
-    // IMPORTANT: RHF makes Vb_ = Va_ (pointer copy), but UV requires separate matrices.
-    // We need to allocate Vb_ separately for spin-polarized XC computation.
+    // UV requires separate Vb_ for spin-polarized XC computation.
     if (functional_->needs_xc()) {
         Vb_ = SharedMatrix(factory_->create_matrix("V beta"));
     }
@@ -1298,14 +1348,8 @@ void REKS::reks_common_init() {
     // Actual orbitals come from guess() in compute_energy().
     // Debug output for densities will appear in SCF iterations.
 
-    // IMPORTANT: RHF constructor calls setup_potential() which creates RV (closed-shell potential).
-    // Since virtual calls from base constructors resolve to base class, we need to explicitly
-    // call REKS::setup_potential() here to create UV (open-shell) potential for spin-polarized XC.
-    //
-    // We keep the RV potential (potential_) created by RHF - it's needed for SOSCF.
-    // SOSCF calls twoel_Hx_full() -> potential_->compute_Vx_full() for XC response.
-    // REKS creates UV (uv_potential_) for spin-polarized microstate XC in setup_potential().
-    setup_potential();
+    // NOTE: subclass_init() already called setup_potential() via the call at
+    // the top of reks_common_init(). No need to call it again here.
 }
 
 void REKS::allocate_reks_matrices() {
@@ -2245,8 +2289,9 @@ void REKS::debug_fon_solver() {
 // ---------------------------------------------------------------------------
 
 void REKS::form_D() {
-    // 1. Build standard RHF density Da_ (needed for DIIS, convergence checks)
-    RHF::form_D();
+    // 1. Build standard density Da_ = C_occ * C_occ^T (needed for DIIS, convergence checks)
+    auto C_occ = Ca_subset("SO", "OCC");
+    Da_->gemm(false, true, 1.0, C_occ, C_occ, 0.0);
 
     // 1.5. Apply orbital localization (once only)
     //      Localize on first iteration to establish GVB pair structure.
@@ -2303,11 +2348,28 @@ void REKS::form_D() {
 }
 
 void REKS::form_G() {
-    // For SAD guess iteration (iteration_ <= 0): delegate to RHF::form_G()
-    // This ensures proper XC initialization (form_V() gets called)
-    // Note: sad_ remains true after SAD completes, so we check iteration_ too
+    // For SAD guess iteration (iteration_ <= 0): inline JK build
     if (sad_ && iteration_ <= 0) {
-        RHF::form_G();
+        auto C_occ_sad = Ca_subset("SO", "OCC");
+        jk_->C_left().clear();
+        jk_->C_left().push_back(C_occ_sad);
+        jk_->compute();
+        J_->copy(jk_->J()[0]);
+        G_->copy(J_);
+        G_->scale(2.0);
+        if (functional_->is_x_hybrid()) {
+            K_->copy(jk_->K()[0]);
+            G_->axpy(-functional_->x_alpha(), K_);
+        }
+        if (functional_->is_x_lrc()) {
+            wK_->copy(jk_->wK()[0]);
+            G_->axpy(jk_->get_wcombine() ? -1.0 : -functional_->x_beta(), wK_);
+        }
+        if (functional_->needs_xc() && uv_potential_) {
+            uv_potential_->set_D({Da_, Da_});
+            uv_potential_->compute_V({Va_, Vb_});
+            G_->add(Va_);
+        }
         return;
     }
 
@@ -2316,23 +2378,15 @@ void REKS::form_G() {
     // 1. Build microstate Fock matrices (single JK batch for D00, D10, D01, D11, Da_)
     build_sa_focks();
 
-    // 2. Sync RV potential density for SOSCF (if DFT and SOSCF might be used)
-    //    SOSCF calls twoel_Hx_full() -> potential_->compute_Vx_full() which needs
-    //    the current density to compute XC response. This is a cheap operation -
-    //    just stores a reference to the density matrix.
-    if (potential_) {
-        potential_->set_D({Da_});
-    }
-
-    // 3. Compute microstate energies E_L
+    // 2. Compute microstate energies E_L
     compute_sa_energies();
 
-    // 3.5 Print microstate flip diagnostics (debug level >= 1)
+    // 2.5. Print microstate flip diagnostics (debug level >= 1)
     if (reks_debug_ >= 1) {
         print_sa_diagnostics();
     }
 
-    // 4. FON optimization
+    // 3. FON optimization
     if (use_trah_ && iteration_ > 0) {
         // TRAH: FON optimization is part of combined_step() in form_C().
         // Still need weights for form_F() assembly.
@@ -2345,24 +2399,25 @@ void REKS::form_G() {
         rex_solver();
     }
 
-    // 5. Emit single-line diagnostic (debug >= 1)
+    // 4. Emit single-line diagnostic (debug >= 1)
     if (reks_debug_ >= 1) {
         print_iteration_diagnostics();
     }
 
-    // 6. Populate convergence state snapshot for form_C and FON stages
+    // 5. Populate convergence state snapshot for form_C and FON stages
     populate_convergence_state();
 
     // G_ is set inside build_sa_focks() from Da_ JK results
 }
 
 void REKS::form_F() {
-    // For SAD guess iteration: use standard RHF Fock matrix
+    // For SAD guess iteration: F = H + G
     if (sad_ && iteration_ <= 0) {
         if (reks_debug_ >= 1) {
-            outfile->Printf("\n  form_F: SAD iteration, delegating to RHF\n");
+            outfile->Printf("\n  form_F: SAD iteration\n");
         }
-        RHF::form_F();
+        Fa_->copy(H_);
+        Fa_->add(G_);
         return;
     }
 
@@ -2674,11 +2729,11 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
 }
 
 void REKS::form_C(double shift) {
-    // For initial guess (iteration_ <= 0): use standard RHF diagonalization
+    // For initial guess (iteration_ <= 0): diagonalize Fock matrix
     // This handles both SAD (iteration_ = -1) and HUCKEL/CORE/GWH (iteration_ = 0) guesses
-    // where Ca_ is either not yet set or needs to be built from Fa_ via AO-basis diagonalization
     if (iteration_ <= 0) {
-        RHF::form_C(shift);
+        diagonalize_F(Fa_, Ca_, epsilon_a_);
+        find_occupation();
         return;
     }
 
@@ -2859,8 +2914,7 @@ void REKS::form_C(double shift) {
 }
 
 double REKS::compute_E() {
-    // For SAD guess iteration: compute energy without RHF::compute_E()
-    // because we don't have RHF's RV potential_ (we use UV instead)
+    // For SAD guess iteration: compute energy from components
     if (sad_ && iteration_ <= 0) {
         // One-electron energy (closed-shell: 2*tr(D*H))
         double one_electron_E = 2.0 * Da_->vector_dot(H_);

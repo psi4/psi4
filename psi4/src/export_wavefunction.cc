@@ -444,7 +444,7 @@ void export_wavefunction(py::module& m) {
              "basis"_a)
         .def("mintshelper", &Wavefunction::mintshelper, "The MintsHelper object");
 
-    py::class_<scf::REKS, std::shared_ptr<scf::REKS>, scf::RHF>(m, "REKS",
+    py::class_<scf::REKS, std::shared_ptr<scf::REKS>, scf::HF>(m, "REKS",
              "Restricted Ensemble Kohn-Sham wavefunction for multi-configurational DFT")
         .def(py::init<std::shared_ptr<Wavefunction>, std::shared_ptr<SuperFunctional>>())
         .def("c1_deep_copy", &scf::REKS::c1_deep_copy,

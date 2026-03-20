@@ -29,7 +29,7 @@
 #ifndef REKS_H
 #define REKS_H
 
-#include "rhf.h"
+#include "hf.h"
 #include "reks_active_space.h"
 #include "reks_convergence.h"
 #include "reks_trah_solver.h"
@@ -64,8 +64,18 @@ namespace scf {
  * - Filatov, M.; Shaik, S. Chem. Phys. Lett. 1999, 304, 429-437
  * - Filatov, M. et al. J. Chem. Phys. 147, 064104 (2017)
  */
-class REKS : public RHF {
+class REKS : public HF {
    protected:
+    // ========================================================================
+    // Storage (previously inherited from RHF)
+    // ========================================================================
+
+    SharedMatrix Dold_;
+    SharedMatrix G_;
+    SharedMatrix J_;
+    SharedMatrix K_;
+    SharedMatrix wK_;
+
     // ========================================================================
     // Active Space (polymorphic)
     // ========================================================================
@@ -420,6 +430,9 @@ class REKS : public RHF {
     // ========================================================================
 
     void setup_potential() override;  ///< Create UV potential instead of RV
+    void save_density_and_energy() override;
+    double compute_initial_E() override;
+    void damping_update(double damp) override;
     void form_D() override;
     void form_G() override;
     void form_V() override;           ///< Use UV for spin-polarized XC
@@ -489,7 +502,6 @@ class REKS : public RHF {
     std::shared_ptr<REKS> c1_deep_copy(std::shared_ptr<BasisSet> basis);
 
     /// Return UV potential for Python finalize (quadrature_values)
-    /// REKS uses UV for spin-polarized XC; RV (potential_) is kept for SOSCF only.
     std::shared_ptr<VBase> V_potential() const override { return uv_potential_; }
 
     // ========================================================================
