@@ -50,6 +50,7 @@ REKS44_Spin0_3SA_6SI::REKS44_Spin0_3SA_6SI(double w_pps)
                          /*n_micro=*/37, /*n_si=*/6, /*n_sa_micro=*/18,
                          /*n_sa_cfg=*/3, /*n_cfg=*/6, w_pps) {
     pairs_ = {GVBPair(0, 3, 1.0), GVBPair(1, 2, 1.0)};
+    units_ = {{2, {0, 3}, 0, 1}, {2, {1, 2}, 1, 1}};
     lagrangian_pairs_ = {{0, 3}, {1, 2}, {0, 2}, {1, 3}, {0, 1}, {2, 3}};
     config_fon_p_.resize(6);
     config_fon_q_.resize(6);

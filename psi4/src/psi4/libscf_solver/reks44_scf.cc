@@ -48,6 +48,7 @@ namespace reks {
 REKS44Space::REKS44Space(double w_pps) {
     w_pps_ = w_pps;
     pairs_ = {GVBPair(0, 3, 1.0), GVBPair(1, 2, 1.0)};
+    units_ = {{2, {0, 3}, 0, 1}, {2, {1, 2}, 1, 1}};
     init_microstates();
     init_fon_solver_state();
 }

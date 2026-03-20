@@ -138,6 +138,33 @@ public:
     void set_pair_fon(int i, double fon_p) { pairs_[i].set_fon(fon_p); }
 
     // ========================================================================
+    // GVB Unit Access (generalized pair groups)
+    // ========================================================================
+
+    /// Number of GVB units (= n_pairs for current GVB(2,2) variants)
+    int n_units() const { return static_cast<int>(units_.size()); }
+
+    /// Get GVB unit by index (0-based)
+    const GVBUnit& unit(int i) const { return units_[i]; }
+
+    /// Any unit with more than 1 independent FON DoF? (future GVB(2,K>2))
+    bool has_multi_orbital_units() const {
+        for (const auto& u : units_)
+            if (u.n_dof > 1) return true;
+        return false;
+    }
+
+    // ========================================================================
+    // Flat FON Wrappers
+    // ========================================================================
+
+    /// Get independent FON value at flat index k (= pairs_[k].fon_p)
+    double get_fon(int k) const { return pairs_[k].fon_p; }
+
+    /// Set independent FON value at flat index k (updates constraint via GVBPair)
+    void set_fon(int k, double val) { pairs_[k].set_fon(val); }
+
+    // ========================================================================
     // Microstate Access
     // ========================================================================
 
@@ -746,6 +773,10 @@ protected:
 
     /// GVB pairs for active orbitals (initialized by derived class constructors)
     std::vector<GVBPair> pairs_;
+
+    /// GVB units: metadata grouping pairs into logical orbital groups.
+    /// Populated by derived class constructors alongside pairs_.
+    std::vector<GVBUnit> units_;
 
     /// Accumulated Lagrange multipliers (set by fock_sa_to_macro, read by SI code).
     /// Indexed by get_lagrangian_pairs(): [0]=W_ad/W_rs, [1]=W_bc, [2]=W_ac, [3]=W_bd

@@ -46,6 +46,7 @@ REKS44_Spin0_1SA_2SI::REKS44_Spin0_1SA_2SI(double w_pps)
                          /*n_micro=*/30, /*n_si=*/2, /*n_sa_micro=*/12,
                          /*n_sa_cfg=*/1, /*n_cfg=*/2, w_pps) {
     pairs_ = {GVBPair(0, 3, 1.0), GVBPair(1, 2, 1.0)};
+    units_ = {{2, {0, 3}, 0, 1}, {2, {1, 2}, 1, 1}};
     lagrangian_pairs_ = {{0, 3}, {1, 2}, {0, 2}, {1, 3}, {0, 1}, {2, 3}};
     init_microstates();
     init_fon_solver_state();
