@@ -142,12 +142,12 @@ class REKSGradientEngine {
                                                      const std::vector<int>& active) {
         int n_act = static_cast<int>(active.size());
         int n_rot = n_act * (n_act - 1) / 2;
-        int n_pairs = active_space->n_pairs();
+        int n_fon = active_space->n_fon_variables();
         int n_sa_micro = active_space->n_sa_microstates();
 
-        std::vector<double> H_of(n_rot * n_pairs, 0.0);
+        std::vector<double> H_of(n_rot * n_fon, 0.0);
 
-        for (int k = 0; k < n_pairs; ++k) {
+        for (int k = 0; k < n_fon; ++k) {
             // dC_L/df_k for all microstates
             std::vector<double> dC(active_space->n_microstates(), 0.0);
             std::vector<double> d2C(active_space->n_microstates(), 0.0);
@@ -173,7 +173,7 @@ class REKSGradientEngine {
                         double G_L = na_i * Fa[ai][aj] + nb_i * Fb[ai][aj]
                                    - na_j * Fa[aj][ai] - nb_j * Fb[aj][ai];
 
-                        H_of[idx * n_pairs + k] += -2.0 * dC[L] * G_L;
+                        H_of[idx * n_fon + k] += -2.0 * dC[L] * G_L;
                         ++idx;
                     }
                 }
@@ -339,7 +339,7 @@ class REKSGradientEngine {
                                     REKSActiveSpace* active_space, const std::vector<int>& active) {
         int n_act = static_cast<int>(active.size());
         int n_rot = n_act * (n_act - 1) / 2;
-        int n_fon = active_space->n_pairs();
+        int n_fon = active_space->n_fon_variables();
         int N = n_rot + n_fon;
 
         CombinedGradient result;
