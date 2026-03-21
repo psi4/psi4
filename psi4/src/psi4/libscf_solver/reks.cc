@@ -573,29 +573,34 @@ void REKS::combined_step() {
     //     this coupling from gradient differences across macro-iterations.
     //     Inter-pair = bonding-bonding (BB) + antibonding-antibonding (AA) rotations.
     if (all_at_boundary && n_fon >= 2) {
-        // One-time: identify inter-pair rotation indices
+        // One-time: identify inter-unit rotation indices
         if (sr1_indices_.empty()) {
-            int n_pairs = n_fon;
-            // Collect bonding and antibonding MO indices (in active space, 0-based)
-            std::vector<int> bonding(n_pairs), antibonding(n_pairs);
-            for (int k = 0; k < n_pairs; ++k) {
-                bonding[k] = active_space_->pair(k).p;
-                antibonding[k] = active_space_->pair(k).q;
+            int n_units = active_space_->n_units();
+            // Collect primary (highest FON) and secondary orbital indices per unit
+            std::vector<int> primary, secondary;
+            for (int u = 0; u < n_units; ++u) {
+                const auto& uu = active_space_->unit(u);
+                if (uu.is_somo()) continue;
+                // For GVB(2,K): primary = first orbital, secondary = rest
+                primary.push_back(uu.orbitals[0]);
+                for (int j = 1; j < uu.n_orbitals(); ++j) {
+                    secondary.push_back(uu.orbitals[j]);
+                }
             }
-            // BB inter-pair: all (bonding[i], bonding[j]) pairs with i < j
-            for (int i = 0; i < n_pairs; ++i) {
-                for (int j = i + 1; j < n_pairs; ++j) {
-                    int a = std::min(bonding[i], bonding[j]);
-                    int b = std::max(bonding[i], bonding[j]);
+            // PP inter-unit: all (primary[i], primary[j]) pairs with i < j
+            for (int i = 0; i < static_cast<int>(primary.size()); ++i) {
+                for (int j = i + 1; j < static_cast<int>(primary.size()); ++j) {
+                    int a = std::min(primary[i], primary[j]);
+                    int b = std::max(primary[i], primary[j]);
                     int idx = a * n_act - a * (a + 1) / 2 + b - a - 1;
                     sr1_indices_.push_back(idx);
                 }
             }
-            // AA inter-pair: all (antibonding[i], antibonding[j]) pairs with i < j
-            for (int i = 0; i < n_pairs; ++i) {
-                for (int j = i + 1; j < n_pairs; ++j) {
-                    int a = std::min(antibonding[i], antibonding[j]);
-                    int b = std::max(antibonding[i], antibonding[j]);
+            // SS inter-unit: all (secondary[i], secondary[j]) pairs with i < j
+            for (int i = 0; i < static_cast<int>(secondary.size()); ++i) {
+                for (int j = i + 1; j < static_cast<int>(secondary.size()); ++j) {
+                    int a = std::min(secondary[i], secondary[j]);
+                    int b = std::max(secondary[i], secondary[j]);
                     int idx = a * n_act - a * (a + 1) / 2 + b - a - 1;
                     sr1_indices_.push_back(idx);
                 }
@@ -763,6 +768,63 @@ void REKS::combined_step() {
         }
     }
 
+    // 5c-simplex. KKT for multi-orbital unit simplex constraints.
+    // For GVB(2,K>2): when constraint orbital FON = 0, project gradient/Hessian
+    // onto the constraint hyperplane (sum of independent FONs = n_electrons).
+    // No-op for current GVB(2,2) units (n_dof=1 handled above individually).
+    for (int ui = 0; ui < active_space_->n_units(); ++ui) {
+        const auto& uu = active_space_->unit(ui);
+        if (uu.n_dof <= 1) continue;
+
+        // Compute constraint orbital FON = n_elec - sum(independent)
+        double constraint_fon = uu.n_electrons;
+        for (int j = 0; j < uu.n_dof; ++j)
+            constraint_fon -= x_current[n_rot + uu.fon_offset + j];
+
+        if (constraint_fon > 1e-8) continue;  // not at simplex boundary
+
+        // Gradient component along constraint normal (1,1,...,1)
+        double g_normal = 0;
+        for (int j = 0; j < uu.n_dof; ++j)
+            g_normal += gh.g[n_rot + uu.fon_offset + j];
+
+        if (g_normal <= 0) continue;  // gradient respects constraint
+
+        // Project gradient: remove normal component
+        double g_proj = g_normal / uu.n_dof;
+        for (int j = 0; j < uu.n_dof; ++j)
+            gh.g[n_rot + uu.fon_offset + j] -= g_proj;
+
+        // Project Hessian: P*H*P + regularize null direction
+        int K = uu.n_dof;
+        std::vector<double> H_ones(K, 0.0);
+        for (int j1 = 0; j1 < K; ++j1) {
+            for (int j2 = 0; j2 < K; ++j2) {
+                H_ones[j1] += gh.H[(n_rot + uu.fon_offset + j1) * N +
+                                    (n_rot + uu.fon_offset + j2)];
+            }
+        }
+        double ones_H_ones = 0;
+        for (int j = 0; j < K; ++j) ones_H_ones += H_ones[j];
+
+        for (int j1 = 0; j1 < K; ++j1) {
+            int i1 = n_rot + uu.fon_offset + j1;
+            for (int j2 = 0; j2 < K; ++j2) {
+                int i2 = n_rot + uu.fon_offset + j2;
+                gh.H[i1 * N + i2] += -H_ones[j1] / K
+                                      -H_ones[j2] / K
+                                      +ones_H_ones / (K * K)
+                                      +1.0 / K;
+            }
+        }
+
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [TRAH] iter=%d KKT-simplex unit%d "
+                            "(constraint_fon=%.6f, g_normal=%+.6f)\n",
+                            iteration_, ui, constraint_fon, g_normal);
+        }
+    }
+
     // 6. Trust-region step
     auto step_result = reks::TrustRegionSolver::compute_step(gh.g, gh.H, lower, upper, x_current, trah_state_);
 
@@ -887,6 +949,24 @@ void REKS::combined_step() {
         fon_post[k] = new_fon;
         active_space_->set_fon(k, new_fon);
     }
+
+    // 8b. Simplex projection for multi-orbital units (no-op for GVB(2,2)).
+    // After individual clipping, ensure sum of independent FONs <= n_electrons per unit.
+    for (int ui = 0; ui < active_space_->n_units(); ++ui) {
+        const auto& uu = active_space_->unit(ui);
+        if (uu.n_dof <= 1) continue;
+        double sum = 0;
+        for (int j = 0; j < uu.n_dof; ++j)
+            sum += fon_post[uu.fon_offset + j];
+        if (sum > uu.n_electrons) {
+            double scale = static_cast<double>(uu.n_electrons) / sum;
+            for (int j = 0; j < uu.n_dof; ++j) {
+                fon_post[uu.fon_offset + j] *= scale;
+                active_space_->set_fon(uu.fon_offset + j, fon_post[uu.fon_offset + j]);
+            }
+        }
+    }
+
     // NOTE: compute_weighting_factors() NOT called here.
     // form_D() will call it after form_C() completes.
 
@@ -2510,6 +2590,20 @@ void REKS::form_F() {
             bool at_upper = (fon >= 2.0 - 1e-8) && (g_fon_pgc[k] < 0);
             bool at_lower = (fon <= 1e-8) && (g_fon_pgc[k] > 0);
             if (!at_upper && !at_lower) all_boundary = false;
+        }
+        // Simplex boundary check for multi-orbital units (no-op for GVB(2,2))
+        for (int ui = 0; ui < active_space_->n_units() && !all_boundary; ++ui) {
+            const auto& uu = active_space_->unit(ui);
+            if (uu.n_dof <= 1) continue;
+            double constraint_fon = uu.n_electrons;
+            for (int j = 0; j < uu.n_dof; ++j)
+                constraint_fon -= active_space_->get_fon(uu.fon_offset + j);
+            if (constraint_fon <= 1e-8) {
+                double g_sum = 0;
+                for (int j = 0; j < uu.n_dof; ++j)
+                    g_sum += g_fon_pgc[uu.fon_offset + j];
+                if (g_sum > 0) all_boundary = true;
+            }
         }
         double g_orb_sq_pgc = 0.0;
         {

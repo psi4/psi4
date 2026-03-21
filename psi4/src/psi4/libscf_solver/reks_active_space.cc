@@ -600,15 +600,18 @@ void REKSActiveSpace::configure_fon_solver(const FONSolverConfig& config) {
 std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     const std::vector<double>& E_micro, int debug_level, int iteration) const {
     // GVB-PP CI Hamiltonian diagonalization for FON initial estimate.
-    // For P pairs, builds 2^P x 2^P matrix from CS microstate energies (diagonal)
+    // For U units, builds N_CS x N_CS matrix from CS microstate energies (diagonal)
     // and OS energy differences (off-diagonal coupling). Diagonalizes to extract
     // FON from the ground state eigenvector.
+    // For GVB(2,2) units: binary encoding (2^U CS states).
+    // For future GVB(2,K): multi-radix encoding (product of K_u CS states).
 
-    const int P = n_pairs();
-    const int N = 1 << P;  // 2^P CS microstates expected
+    const int U = n_units();
+    const int N = 1 << U;  // 2^U CS microstates for GVB(2,2) units
 
-    // Step 1: Find CS microstates and their pair-occupation binary vectors.
-    // bit[k]=1 means pair k's anti-bonding orbital (q) is occupied.
+    // Step 1: Find CS microstates and their per-unit occupation index.
+    // occ_idx[u]=j means unit u has orbital j doubly occupied.
+    // For GVB(2,2): j=0 (bonding) or j=1 (antibonding).
     std::vector<int> cs_indices;
     std::vector<std::vector<int>> cs_bits;
     cs_indices.reserve(N);
@@ -618,9 +621,17 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     const int n_sa_micro = n_sa_microstates();
     for (int L = 0; L < n_sa_micro; L++) {
         if (!microstate(L).is_closed_shell()) continue;
-        std::vector<int> bits(P);
-        for (int k = 0; k < P; k++) {
-            bits[k] = (microstate(L).alpha[pair(k).q] == 1) ? 1 : 0;
+        std::vector<int> bits(U);
+        for (int u = 0; u < U; u++) {
+            const auto& uu = unit(u);
+            // Find which orbital in this unit is doubly occupied
+            bits[u] = 0;
+            for (int j = 0; j < uu.n_orbitals(); j++) {
+                if (microstate(L).occupation(uu.orbitals[j]) == 2) {
+                    bits[u] = j;
+                    break;
+                }
+            }
         }
         cs_indices.push_back(L);
         cs_bits.push_back(std::move(bits));
@@ -629,28 +640,32 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     if (static_cast<int>(cs_indices.size()) != N) {
         outfile->Printf("  [CI-INIT] iter=%d Expected %d CS microstates, found %zu; returning FON=1.0\n",
                         iteration, N, cs_indices.size());
-        return std::vector<double>(P, 1.0);
+        return std::vector<double>(U, 1.0);
     }
 
-    // Step 2: Find coupling OS microstates per pair.
-    // For pair k: two OS microstates where pair k is open-shell and all other
-    // pairs are in bonding state. Distinguished by Sz: 0 (mixed) vs 1 (parallel).
-    auto matches_coupling_pattern = [&](int L, int k) -> bool {
+    // Step 2: Find coupling OS microstates per unit.
+    // For unit u: two OS microstates where unit u is open-shell and all other
+    // units are in bonding state. Distinguished by Sz: 0 (mixed) vs 1 (parallel).
+    auto matches_coupling_pattern = [&](int L, int u) -> bool {
         const auto& ms = microstate(L);
-        // Pair k must be open-shell: 1 electron on p, 1 on q
-        if (ms.alpha[pair(k).p] != 1) return false;
-        if (ms.alpha[pair(k).q] + ms.beta[pair(k).q] != 1) return false;
-        // All spectator pairs j!=k must be in bonding state: p doubly occupied, q empty
-        for (int j = 0; j < P; j++) {
-            if (j == k) continue;
-            if (ms.occupation(pair(j).p) != 2) return false;
-            if (ms.occupation(pair(j).q) != 0) return false;
+        const auto& uu = unit(u);
+        // Unit u must be open-shell: 1 electron on primary orbital, 1 on secondary
+        if (ms.alpha[uu.orbitals[0]] != 1) return false;
+        if (ms.alpha[uu.orbitals[1]] + ms.beta[uu.orbitals[1]] != 1) return false;
+        // All spectator units j!=u must be in bonding state: primary doubly occupied, rest empty
+        for (int j = 0; j < U; j++) {
+            if (j == u) continue;
+            const auto& uj = unit(j);
+            if (ms.occupation(uj.orbitals[0]) != 2) return false;
+            for (int m = 1; m < uj.n_orbitals(); m++) {
+                if (ms.occupation(uj.orbitals[m]) != 0) return false;
+            }
         }
         return true;
     };
 
-    std::vector<double> couplings(P, 0.0);
-    for (int k = 0; k < P; k++) {
+    std::vector<double> couplings(U, 0.0);
+    for (int k = 0; k < U; k++) {
         int Sz0_L = -1, Sz1_L = -1;
         for (int L = 0; L < n_sa_micro; L++) {
             if (microstate(L).is_closed_shell()) continue;
@@ -668,34 +683,34 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
 
     // Step 3: Coupling threshold check
     const double coupling_threshold = 1.0e-8;
-    std::vector<bool> fix_pair(P, false);
+    std::vector<bool> fix_unit(U, false);
     bool all_weak = true;
-    for (int k = 0; k < P; k++) {
-        fix_pair[k] = (std::fabs(couplings[k]) <= coupling_threshold);
-        if (!fix_pair[k]) all_weak = false;
+    for (int k = 0; k < U; k++) {
+        fix_unit[k] = (std::fabs(couplings[k]) <= coupling_threshold);
+        if (!fix_unit[k]) all_weak = false;
     }
     if (all_weak) {
         if (debug_level >= 1) {
             outfile->Printf("  [CI-INIT] iter=%d All couplings below threshold; defaulting to FON=1.0 (diradical)\n", iteration);
         }
-        return std::vector<double>(P, 1.0);
+        return std::vector<double>(U, 1.0);
     }
 
-    // Step 4: Build 2^P x 2^P Hamiltonian (column-major for LAPACK)
+    // Step 4: Build N x N Hamiltonian (column-major for LAPACK)
     std::vector<double> H(N * N, 0.0);
     for (int i = 0; i < N; i++) {
         H[i + N * i] = E_micro[cs_indices[i]];  // diagonal
         for (int j = i + 1; j < N; j++) {
-            int diff_pair = -1, n_diff = 0;
-            for (int k = 0; k < P; k++) {
+            int diff_unit = -1, n_diff = 0;
+            for (int k = 0; k < U; k++) {
                 if (cs_bits[i][k] != cs_bits[j][k]) {
-                    diff_pair = k;
+                    diff_unit = k;
                     n_diff++;
                 }
             }
             if (n_diff == 1) {
-                H[j + N * i] = couplings[diff_pair];
-                H[i + N * j] = couplings[diff_pair];
+                H[j + N * i] = couplings[diff_unit];
+                H[i + N * j] = couplings[diff_unit];
             }
         }
     }
@@ -703,18 +718,19 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     // Diagnostic: print CI Hamiltonian before diagonalization
     if (debug_level >= 1) {
         outfile->Printf("  [CI-INIT] iter=%d --- CI Hamiltonian diagnostics ---\n", iteration);
-        outfile->Printf("  [CI-INIT] iter=%d P=%d pairs, N=%d CS microstates\n", iteration, P, N);
+        outfile->Printf("  [CI-INIT] iter=%d U=%d units, N=%d CS microstates\n", iteration, U, N);
         for (int i = 0; i < N; i++) {
             outfile->Printf("  [CI-INIT] iter=%d CS[%d] L=%d occ=[", iteration, i, cs_indices[i]);
-            for (int k = 0; k < P; k++) {
-                int occ_mo = cs_bits[i][k] == 0 ? pair(k).p : pair(k).q;
-                outfile->Printf("%d%s", occ_mo, k < P-1 ? "," : "");
+            for (int k = 0; k < U; k++) {
+                int occ_mo = unit(k).orbitals[cs_bits[i][k]];
+                outfile->Printf("%d%s", occ_mo, k < U-1 ? "," : "");
             }
             outfile->Printf("] E_micro=%.10f\n", E_micro[cs_indices[i]]);
         }
-        for (int k = 0; k < P; k++) {
-            outfile->Printf("  [CI-INIT] iter=%d GVB(%d,%d) coupling=%.10f (E[Sz0]-E[Sz1]) fix=%s\n",
-                            iteration, pair(k).p, pair(k).q, couplings[k], fix_pair[k] ? "true" : "false");
+        for (int k = 0; k < U; k++) {
+            outfile->Printf("  [CI-INIT] iter=%d unit(%d,%d) coupling=%.10f (E[Sz0]-E[Sz1]) fix=%s\n",
+                            iteration, unit(k).orbitals[0], unit(k).orbitals[1],
+                            couplings[k], fix_unit[k] ? "true" : "false");
         }
         for (int i = 0; i < N; i++) {
             outfile->Printf("  [CI-INIT] iter=%d H[%d]:", iteration, i);
@@ -732,7 +748,7 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     int info = C_DSYEV('V', 'L', N, H.data(), N, w.data(), work.data(), lwork);
     if (info != 0) {
         outfile->Printf("  [CI-INIT] iter=%d dsyev failed (info=%d), returning FON=1.0\n", iteration, info);
-        return std::vector<double>(P, 1.0);
+        return std::vector<double>(U, 1.0);
     }
 
     // Diagnostic: print eigenvalues and eigenvectors
@@ -742,9 +758,9 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         }
         for (int i = 0; i < N; i++) {
             outfile->Printf("  [CI-INIT] iter=%d evec CS[%d] occ=[", iteration, i);
-            for (int k = 0; k < P; k++) {
-                int occ_mo = cs_bits[i][k] == 0 ? pair(k).p : pair(k).q;
-                outfile->Printf("%d%s", occ_mo, k < P-1 ? "," : "");
+            for (int k = 0; k < U; k++) {
+                int occ_mo = unit(k).orbitals[cs_bits[i][k]];
+                outfile->Printf("%d%s", occ_mo, k < U-1 ? "," : "");
             }
             outfile->Printf("]:");
             for (int col = 0; col < N; col++) {
@@ -759,31 +775,32 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     }
 
     // Step 6: Extract FON from ground state eigenvector (column 0)
-    std::vector<double> fon(P);
-    for (int k = 0; k < P; k++) {
+    std::vector<double> fon(U);
+    for (int k = 0; k < U; k++) {
+        const auto& uu = unit(k);
         double sum_sq = 0.0;
         for (int i = 0; i < N; i++) {
-            int occ_p = microstate(cs_indices[i]).alpha[pair(k).p];
-            if (occ_p == 1) {
+            // Check if primary orbital of unit k is doubly occupied in this CS microstate
+            if (microstate(cs_indices[i]).alpha[uu.orbitals[0]] == 1) {
                 sum_sq += H[i] * H[i];  // ground state eigenvector component
             }
         }
         fon[k] = 2.0 * sum_sq;
         if (debug_level >= 1) {
-            outfile->Printf("  [CI-INIT] iter=%d FON pair %d (p=%d): sum_sq=%.10f fon=%.10f\n",
-                            iteration, k, pair(k).p, sum_sq, fon[k]);
+            outfile->Printf("  [CI-INIT] iter=%d FON unit %d (orb=%d): sum_sq=%.10f fon=%.10f\n",
+                            iteration, k, uu.orbitals[0], sum_sq, fon[k]);
         }
     }
 
     // Step 7: Apply fixes and clamping (keep FON strictly interior)
-    for (int k = 0; k < P; k++) {
-        if (fix_pair[k]) fon[k] = 2.0 - constants::FON_BOUNDARY_EPS;
+    for (int k = 0; k < U; k++) {
+        if (fix_unit[k]) fon[k] = 2.0 - constants::FON_BOUNDARY_EPS;
         fon[k] = std::clamp(fon[k], constants::FON_BOUNDARY_EPS, 2.0 - constants::FON_BOUNDARY_EPS);
     }
 
     if (debug_level >= 1) {
         outfile->Printf("  [CI-INIT] iter=%d result: FON =", iteration);
-        for (int k = 0; k < P; k++) outfile->Printf(" %.10f", fon[k]);
+        for (int k = 0; k < U; k++) outfile->Printf(" %.10f", fon[k]);
         outfile->Printf("\n");
     }
 
