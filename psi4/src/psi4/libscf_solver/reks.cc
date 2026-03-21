@@ -1076,9 +1076,9 @@ void REKS::combined_step() {
                 }
             }
             for (int k = 0; k < n_fon; ++k) {
-                const auto& pr = active_space_->pair(k);
-                labels[n_rot + k] = "f(" + std::to_string(active_mo_indices_[pr.p]) + "," +
-                                    std::to_string(active_mo_indices_[pr.q]) + ")";
+                const auto& uu = active_space_->unit(k);
+                labels[n_rot + k] = "f(" + std::to_string(active_mo_indices_[uu.orbitals[0]]) + "," +
+                                    std::to_string(active_mo_indices_[uu.orbitals[1]]) + ")";
             }
         }
 
@@ -1101,13 +1101,13 @@ void REKS::combined_step() {
         }
         outfile->Printf(" ]\n");
 
-        // Intra-pair H_oo diagonal (bonding-antibonding orbital Hessian element per pair)
+        // Intra-unit H_oo diagonal (primary-secondary orbital Hessian element per unit)
         outfile->Printf("  [TRAH] iter=%d h_oo_intra:", it);
         for (int k = 0; k < n_fon; ++k) {
-            const auto& pr = active_space_->pair(k);
-            int p = pr.p, q = pr.q;
+            const auto& uu = active_space_->unit(k);
+            int p = uu.orbitals[0], q = uu.orbitals[1];
             int idx = p * (2 * n_act - p - 1) / 2 + (q - p - 1);
-            outfile->Printf(" pair%d=%.6f", k, gh.H[idx * N + idx]);
+            outfile->Printf(" unit%d=%.6f", k, gh.H[idx * N + idx]);
         }
         outfile->Printf("\n");
 
@@ -1388,7 +1388,7 @@ void REKS::reks_common_init() {
                         reks_G);
         outfile->Printf("  Active space: %d electrons in %d orbitals\n", active_space_->n_electrons(),
                         active_space_->n_orbitals());
-        outfile->Printf("  Number of GVB pairs:   %d\n", active_space_->n_pairs());
+        outfile->Printf("  Number of GVB units:   %d\n", active_space_->n_units());
         outfile->Printf("  Number of microstates: %d\n", n_micro);
         outfile->Printf("  Number of base densities: %d\n", active_space_->n_base_densities());
         outfile->Printf("  Core orbitals (Ncore): %3d\n", Ncore_);
@@ -1399,9 +1399,10 @@ void REKS::reks_common_init() {
         outfile->Printf("\n");
         outfile->Printf("  ------------------------------------------------------------\n");
         outfile->Printf("  Initial FONs:");
-        for (int p = 0; p < active_space_->n_pairs(); ++p) {
-            auto& pair = active_space_->pair(p);
-            outfile->Printf("  pair %d: (%.6f, %.6f)", p, pair.fon_p, pair.fon_q);
+        for (int u = 0; u < active_space_->n_units(); ++u) {
+            const auto& uu = active_space_->unit(u);
+            double f0 = active_space_->get_fon(uu.fon_offset);
+            outfile->Printf("  unit %d: (%.6f, %.6f)", u, f0, uu.n_electrons - f0);
         }
         outfile->Printf("\n");
         outfile->Printf("  SA weight w_PPS = %.4f\n", active_space_->sa_config_weight(0));
@@ -1565,10 +1566,12 @@ void REKS::compute_weighting_factors() {
 
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === REKS Weighting Factors C_L ===\n");
-        for (int p = 0; p < active_space_->n_pairs(); ++p) {
-            const auto& gvb = active_space_->pair(p);
-            outfile->Printf("  pair %d: fon_p = %.6f, fon_q = %.6f, f = %.6f\n", p, gvb.fon_p, gvb.fon_q,
-                            reks::f_interp(gvb.fon_p * gvb.fon_q));
+        for (int u = 0; u < active_space_->n_units(); ++u) {
+            const auto& uu = active_space_->unit(u);
+            double f0 = active_space_->get_fon(uu.fon_offset);
+            double f1 = uu.n_electrons - f0;
+            outfile->Printf("  unit %d: fon_p = %.6f, fon_q = %.6f, f = %.6f\n", u, f0, f1,
+                            reks::f_interp(f0 * f1));
         }
         outfile->Printf("  SA config weights:");
         for (int K = 0; K < active_space_->n_sa_configs(); ++K) {
@@ -2344,9 +2347,9 @@ void REKS::debug_fon_solver() {
                 outfile->Printf("  [FON_MICRO] orbital swap pair %d (FON crossed 1.0: %.6f -> %.6f)\n", p,
                                 fon_before[p], new_fon[p]);
             }
-            const auto& gvb = active_space_->pair(p);
-            int i_idx = active_mo_indices_[gvb.p];
-            int j_idx = active_mo_indices_[gvb.q];
+            const auto& uu = active_space_->unit(p);
+            int i_idx = active_mo_indices_[uu.orbitals[0]];
+            int j_idx = active_mo_indices_[uu.orbitals[1]];
             for (int row = 0; row < nso_; ++row) {
                 double tmp = Ca_->get(row, i_idx);
                 Ca_->set(row, i_idx, Ca_->get(row, j_idx));
@@ -2726,11 +2729,12 @@ void REKS::form_F() {
         // Analysis: pair gaps (F_pp - F_qq for each bonding/antibonding pair),
         // max off-diagonal coupling in active block,
         // max core-active and active-virtual Fock coupling (orbital rotation drive)
-        int np_local = active_space_->n_pairs();
+        int np_local = active_space_->n_units();
         outfile->Printf("  [F_REKS] iter=%d", iteration_);
         for (int p = 0; p < np_local; ++p) {
-            int pp = active_space_->pair(p).p;  // active-space index of bonding orbital
-            int qq = active_space_->pair(p).q;  // active-space index of antibonding orbital
+            const auto& uu = active_space_->unit(p);
+            int pp = uu.orbitals[0];  // active-space index of primary orbital
+            int qq = uu.orbitals[1];  // active-space index of secondary orbital
             int ip = active_mo_indices_[pp];    // absolute MO index
             int iq = active_mo_indices_[qq];
             outfile->Printf(" GVB(%d,%d)[%d,%d]=%.6f", pp, qq, ip, iq, Fmo[ip][ip] - Fmo[iq][iq]);
@@ -2877,7 +2881,7 @@ void REKS::form_C(double shift) {
         for (int k = 0; k < n_act; ++k)
             outfile->Printf(" %.6f", Fmo_guard[active_mo_indices_[k]][active_mo_indices_[k]]);
         outfile->Printf(" FON=");
-        for (int p = 0; p < active_space_->n_pairs(); ++p) outfile->Printf(" %.6f", active_space_->pair(p).fon_p);
+        for (int p = 0; p < active_space_->n_fon_variables(); ++p) outfile->Printf(" %.6f", active_space_->get_fon(p));
         outfile->Printf("\n");
     }
 
@@ -3203,7 +3207,7 @@ void REKS::print_iteration_diagnostics() {
     // Grep for [REKS], parse with awk/pandas.
 
     const auto& d = active_space_->fon_diagnostics();
-    int np = active_space_->n_pairs();
+    int np = active_space_->n_fon_variables();
     int n_sa = n_sa_microstates();
 
     // E_SA
@@ -3223,13 +3227,13 @@ void REKS::print_iteration_diagnostics() {
         outfile->Printf(" f%d=%.8f df%d=%+.4e", p, fp, p, fp - prev_fp);
     }
 
-    // Per-pair Fock eigenvalue gap
+    // Per-unit Fock eigenvalue gap
     {
         double* eps = epsilon_a_->pointer(0);
         for (int p = 0; p < np; ++p) {
-            const auto& pr = active_space_->pair(p);
-            int mo_p = active_mo_indices_[pr.p];
-            int mo_q = active_mo_indices_[pr.q];
+            const auto& uu = active_space_->unit(p);
+            int mo_p = active_mo_indices_[uu.orbitals[0]];
+            int mo_q = active_mo_indices_[uu.orbitals[1]];
             double gap = eps[mo_q] - eps[mo_p];
             outfile->Printf(" fgap%d=%+.6f", p, gap);
         }
@@ -3290,10 +3294,12 @@ SharedMatrix REKS::SI_overlap() const {
 
 void REKS::print_fon_info() const {
     outfile->Printf("\n  === FON Analysis ===\n");
-    for (int p = 0; p < active_space_->n_pairs(); ++p) {
-        const auto& gvb = active_space_->pair(p);
-        outfile->Printf("  pair %d: fon_p = %12.8f, fon_q = %12.8f, sum = %12.8f, f = %12.8f\n", p, gvb.fon_p,
-                        gvb.fon_q, gvb.fon_p + gvb.fon_q, reks::f_interp(gvb.fon_p * gvb.fon_q));
+    for (int u = 0; u < active_space_->n_units(); ++u) {
+        const auto& uu = active_space_->unit(u);
+        double f0 = active_space_->get_fon(uu.fon_offset);
+        double f1 = uu.n_electrons - f0;
+        outfile->Printf("  unit %d: fon_p = %12.8f, fon_q = %12.8f, sum = %12.8f, f = %12.8f\n",
+                        u, f0, f1, f0 + f1, reks::f_interp(f0 * f1));
     }
 }
 
