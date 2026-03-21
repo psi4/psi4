@@ -2232,9 +2232,9 @@ void REKS::rex_solver() {
     auto swaps = active_space_->get_orbital_swaps();
     for (int p = 0; p < static_cast<int>(swaps.size()); ++p) {
         if (swaps[p]) {
-            const auto& gvb = active_space_->pair(p);
-            int i_idx = active_mo_indices_[gvb.p];  // bonding orbital
-            int j_idx = active_mo_indices_[gvb.q];  // antibonding orbital
+            const auto& uu = active_space_->unit(p);
+            int i_idx = active_mo_indices_[uu.orbitals[0]];  // primary orbital
+            int j_idx = active_mo_indices_[uu.orbitals[1]];  // secondary orbital
             for (int row = 0; row < nso_; ++row) {
                 double tmp = Ca_->get(row, i_idx);
                 Ca_->set(row, i_idx, Ca_->get(row, j_idx));
@@ -2881,10 +2881,13 @@ void REKS::form_C(double shift) {
         outfile->Printf("\n");
     }
 
-    // Build pair info for pair-aware staircase
+    // Build pair info for pair-aware staircase (from unit orbital groups)
     std::vector<std::pair<int, int>> gvb_pairs;
-    for (int p = 0; p < active_space_->n_pairs(); ++p)
-        gvb_pairs.emplace_back(active_space_->pair(p).p, active_space_->pair(p).q);
+    for (int u = 0; u < active_space_->n_units(); ++u) {
+        const auto& uu = active_space_->unit(u);
+        if (uu.n_orbitals() >= 2)
+            gvb_pairs.emplace_back(uu.orbitals[0], uu.orbitals[1]);
+    }
     double applied_shift = orbital_guard_.pre_diag(Fmo_guard, N, Ncore_, active_mo_indices_, gvb_pairs,
                                                    convergence_state_, reks_debug_, shift);
 
@@ -3504,52 +3507,57 @@ void REKS::apply_symmetry_broken_guess() {
     constexpr double beta = 0.01;
     constexpr double pi_over_4 = M_PI / 4.0;
 
-    int n_pairs = active_space_->n_pairs();
+    int n_units = active_space_->n_units();
     int nso = Ca_->rowspi()[0];
     double** Cp = Ca_->pointer(0);
     double* eps = epsilon_a_->pointer(0);
 
     bool any_rotation = false;
 
-    for (int k = 0; k < n_pairs; ++k) {
-        const auto& pair = active_space_->pair(k);
-        int mo_p = active_mo_indices_[pair.p];
-        int mo_q = active_mo_indices_[pair.q];
+    for (int u = 0; u < n_units; ++u) {
+        const auto& uu = active_space_->unit(u);
+        if (uu.is_somo()) continue;
 
-        double eps_p = eps[mo_p];
-        double eps_q = eps[mo_q];
-        double eps_gap = std::abs(eps_q - eps_p);
+        // Rotate primary orbital toward each secondary within the unit
+        int mo_p = active_mo_indices_[uu.orbitals[0]];
+        for (int j = 1; j < uu.n_orbitals(); ++j) {
+            int mo_q = active_mo_indices_[uu.orbitals[j]];
 
-        double theta = std::min(pi_over_4, alpha / (eps_gap + beta));
+            double eps_p = eps[mo_p];
+            double eps_q = eps[mo_q];
+            double eps_gap = std::abs(eps_q - eps_p);
 
-        if (theta < 0.01) {
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  [SYMBREAK] pair %d: eps_gap=%.4f theta=%.1f deg -- SKIP\n", k, eps_gap,
-                                theta * 180.0 / M_PI);
+            double theta = std::min(pi_over_4, alpha / (eps_gap + beta));
+
+            if (theta < 0.01) {
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [SYMBREAK] unit %d: eps_gap=%.4f theta=%.1f deg -- SKIP\n", u, eps_gap,
+                                    theta * 180.0 / M_PI);
+                }
+                continue;
             }
-            continue;
-        }
 
-        double c = std::cos(theta);
-        double s = std::sin(theta);
+            double c = std::cos(theta);
+            double s = std::sin(theta);
 
-        for (int mu = 0; mu < nso; ++mu) {
-            double old_p = Cp[mu][mo_p];
-            double old_q = Cp[mu][mo_q];
-            Cp[mu][mo_p] = c * old_p + s * old_q;
-            Cp[mu][mo_q] = c * old_q - s * old_p;
-        }
-        any_rotation = true;
+            for (int mu = 0; mu < nso; ++mu) {
+                double old_p = Cp[mu][mo_p];
+                double old_q = Cp[mu][mo_q];
+                Cp[mu][mo_p] = c * old_p + s * old_q;
+                Cp[mu][mo_q] = c * old_q - s * old_p;
+            }
+            any_rotation = true;
 
-        if (reks_debug_ >= 1) {
-            outfile->Printf("  [SYMBREAK] pair %d: orb(%d,%d) eps=(%.4f,%.4f) gap=%.4f theta=%.1f deg\n", k, mo_p, mo_q,
-                            eps_p, eps_q, eps_gap, theta * 180.0 / M_PI);
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [SYMBREAK] unit %d: orb(%d,%d) eps=(%.4f,%.4f) gap=%.4f theta=%.1f deg\n",
+                                u, mo_p, mo_q, eps_p, eps_q, eps_gap, theta * 180.0 / M_PI);
+            }
         }
     }
 
     if (any_rotation) {
         Cb_->copy(Ca_);
-        outfile->Printf("  [SYMBREAK] Applied symmetry-broken initial guess (%d pairs)\n", n_pairs);
+        outfile->Printf("  [SYMBREAK] Applied symmetry-broken initial guess (%d units)\n", n_units);
     }
 }
 
@@ -3701,40 +3709,47 @@ std::vector<double> REKS::compute_delocalization_gradient(double alpha, double& 
         }
     }
 
-    // PPO = sum_k sum_A Q_A^{p_k} * Q_A^{q_k} (pair population overlap)
-    // Large = delocalized (bonding/antibonding share atoms), small = localized
-    int n_pairs = active_space_->n_pairs();
-    for (int k = 0; k < n_pairs; k++) {
-        int pp = active_space_->pair(k).p;
-        int qq = active_space_->pair(k).q;
-        for (int A = 0; A < natom; A++) {
-            L_PM_out += Q_A[A][pp] * Q_A[A][qq];
+    // PPO = sum per unit, sum_A Q_A^{orb_j1} * Q_A^{orb_j2} (population overlap)
+    // Large = delocalized (orbitals share atoms), small = localized
+    int n_units = active_space_->n_units();
+    for (int u = 0; u < n_units; u++) {
+        const auto& uu = active_space_->unit(u);
+        for (int j1 = 0; j1 < uu.n_orbitals(); ++j1) {
+            for (int j2 = j1 + 1; j2 < uu.n_orbitals(); ++j2) {
+                for (int A = 0; A < natom; A++) {
+                    L_PM_out += Q_A[A][uu.orbitals[j1]] * Q_A[A][uu.orbitals[j2]];
+                }
+            }
         }
     }
 
-    // 4. Compute gradient -- ONLY for within-pair rotations
+    // 4. Compute gradient -- ONLY for within-unit rotations
     //
-    // For within-pair (bonding_i, antibonding_i): g_PM = 0 when delocalized, != 0 when localized.
-    // For inter-pair rotations: g_PM is nonzero even for correctly delocalized orbitals
-    // (different pairs have different population distributions). Penalizing these
+    // For within-unit orbital pairs: g_PM = 0 when delocalized, != 0 when localized.
+    // For inter-unit rotations: g_PM is nonzero even for correctly delocalized orbitals
+    // (different units have different population distributions). Penalizing these
     // distorts orbitals from their natural shape.
     //
-    // Build set of within-pair rotation indices
+    // Build set of within-unit rotation indices
     std::vector<bool> is_pair_rotation(n_rot, false);
-    for (int k = 0; k < n_pairs; k++) {
-        int pp = active_space_->pair(k).p;  // bonding orbital index in active space
-        int qq = active_space_->pair(k).q;  // antibonding orbital index in active space
-        // Find kappa index for this (pp, qq) pair
-        // kappa indexing: idx = sum_{p<q} with p in [0..n_act), q in [p+1..n_act)
-        int lo = std::min(pp, qq);
-        int hi = std::max(pp, qq);
-        int pair_idx = 0;
-        for (int p = 0; p < n_act; p++) {
-            for (int q = p + 1; q < n_act; q++) {
-                if (p == lo && q == hi) {
-                    is_pair_rotation[pair_idx] = true;
+    for (int u = 0; u < n_units; u++) {
+        const auto& uu = active_space_->unit(u);
+        for (int j1 = 0; j1 < uu.n_orbitals(); ++j1) {
+            for (int j2 = j1 + 1; j2 < uu.n_orbitals(); ++j2) {
+                int pp = uu.orbitals[j1];
+                int qq = uu.orbitals[j2];
+                // Find kappa index for this (pp, qq) orbital pair
+                int lo = std::min(pp, qq);
+                int hi = std::max(pp, qq);
+                int pair_idx = 0;
+                for (int p = 0; p < n_act; p++) {
+                    for (int q = p + 1; q < n_act; q++) {
+                        if (p == lo && q == hi) {
+                            is_pair_rotation[pair_idx] = true;
+                        }
+                        pair_idx++;
+                    }
                 }
-                pair_idx++;
             }
         }
     }
@@ -3807,8 +3822,8 @@ std::vector<double> REKS::compute_delocalization_gradient(double alpha, double& 
 void REKS::localize_active_space() {
     if (localization_type_ == "NONE") return;
 
-    // Single GVB pair has no pair-assignment ambiguity -- localization is meaningless
-    if (active_space_->n_pairs() < 2) return;
+    // Single GVB unit has no pair-assignment ambiguity -- localization is meaningless
+    if (active_space_->n_units() < 2) return;
 
     int n_active = active_space_->n_orbitals();
     int nso = Ca_->rowspi()[0];
@@ -3836,23 +3851,23 @@ void REKS::localize_active_space() {
         }
     }
 
-    int n_pairs = active_space_->n_pairs();
+    int n_units_loc = active_space_->n_units();
 
-    if (n_pairs >= 2) {
-        // For n_pairs >= 2: localize occupied and virtual SEPARATELY,
+    if (n_units_loc >= 2) {
+        // For n_units >= 2: localize occupied and virtual SEPARATELY,
         // then pair by spatial proximity to get bond orbitals.
-        // active_mo_indices_: first n_pairs are occupied, last n_pairs are virtual.
+        // active_mo_indices_: first n_units are occupied, last n_units are virtual.
 
         // Extract occupied and virtual blocks
-        auto C_occ = std::make_shared<Matrix>("C_occ", nso, n_pairs);
-        auto C_vir = std::make_shared<Matrix>("C_vir", nso, n_pairs);
+        auto C_occ = std::make_shared<Matrix>("C_occ", nso, n_units_loc);
+        auto C_vir = std::make_shared<Matrix>("C_vir", nso, n_units_loc);
         double** Cocc = C_occ->pointer();
         double** Cvir = C_vir->pointer();
 
         for (int mu = 0; mu < nso; mu++) {
-            for (int i = 0; i < n_pairs; i++) {
+            for (int i = 0; i < n_units_loc; i++) {
                 Cocc[mu][i] = Cap[mu][i];
-                Cvir[mu][i] = Cap[mu][n_pairs + i];
+                Cvir[mu][i] = Cap[mu][n_units_loc + i];
             }
         }
 
@@ -3878,9 +3893,9 @@ void REKS::localize_active_space() {
         auto mints = std::make_shared<MintsHelper>(basisset_);
         std::vector<SharedMatrix> dipole = mints->ao_dipole();
 
-        std::vector<std::array<double, 3>> occ_cents(n_pairs, {0.0, 0.0, 0.0});
-        std::vector<std::array<double, 3>> vir_cents(n_pairs, {0.0, 0.0, 0.0});
-        for (int i = 0; i < n_pairs; i++) {
+        std::vector<std::array<double, 3>> occ_cents(n_units_loc, {0.0, 0.0, 0.0});
+        std::vector<std::array<double, 3>> vir_cents(n_units_loc, {0.0, 0.0, 0.0});
+        for (int i = 0; i < n_units_loc; i++) {
             for (int mu = 0; mu < nso; mu++) {
                 for (int nu = 0; nu < nso; nu++) {
                     for (int axis = 0; axis < 3; axis++) {
@@ -3898,7 +3913,7 @@ void REKS::localize_active_space() {
         for (int axis = 0; axis < 3; axis++) {
             double occ_min = occ_cents[0][axis], occ_max = occ_cents[0][axis];
             double vir_min = vir_cents[0][axis], vir_max = vir_cents[0][axis];
-            for (int i = 1; i < n_pairs; i++) {
+            for (int i = 1; i < n_units_loc; i++) {
                 occ_min = std::min(occ_min, occ_cents[i][axis]);
                 occ_max = std::max(occ_max, occ_cents[i][axis]);
                 vir_min = std::min(vir_min, vir_cents[i][axis]);
@@ -3925,10 +3940,10 @@ void REKS::localize_active_space() {
         auto vir_order = argsort(vir_cents, sort_axis);
 
         // Reorder L_occ columns and centroids according to sort order
-        auto L_occ_sorted = std::make_shared<Matrix>("L_occ_sorted", nso, n_pairs);
+        auto L_occ_sorted = std::make_shared<Matrix>("L_occ_sorted", nso, n_units_loc);
         double** Locc_s = L_occ_sorted->pointer();
-        std::vector<std::array<double, 3>> occ_cents_sorted(n_pairs);
-        for (int i = 0; i < n_pairs; i++) {
+        std::vector<std::array<double, 3>> occ_cents_sorted(n_units_loc);
+        for (int i = 0; i < n_units_loc; i++) {
             occ_cents_sorted[i] = occ_cents[occ_order[i]];
             for (int mu = 0; mu < nso; mu++) {
                 Locc_s[mu][i] = Locc[mu][occ_order[i]];
@@ -3936,10 +3951,10 @@ void REKS::localize_active_space() {
         }
 
         // Reorder L_vir columns and centroids
-        auto L_vir_sorted = std::make_shared<Matrix>("L_vir_sorted", nso, n_pairs);
+        auto L_vir_sorted = std::make_shared<Matrix>("L_vir_sorted", nso, n_units_loc);
         double** Lvir_s = L_vir_sorted->pointer();
-        std::vector<std::array<double, 3>> vir_cents_sorted(n_pairs);
-        for (int i = 0; i < n_pairs; i++) {
+        std::vector<std::array<double, 3>> vir_cents_sorted(n_units_loc);
+        for (int i = 0; i < n_units_loc; i++) {
             vir_cents_sorted[i] = vir_cents[vir_order[i]];
             for (int mu = 0; mu < nso; mu++) {
                 Lvir_s[mu][i] = Lvir[mu][vir_order[i]];
@@ -3948,20 +3963,20 @@ void REKS::localize_active_space() {
 
         if (reks_debug_ >= 2) {
             outfile->Printf("  Localization centroids (sorted, axis=%d):\n", sort_axis);
-            for (int i = 0; i < n_pairs; i++) {
+            for (int i = 0; i < n_units_loc; i++) {
                 outfile->Printf("    Occ %d: (%.4f, %.4f, %.4f)\n", i, occ_cents_sorted[i][0], occ_cents_sorted[i][1],
                                 occ_cents_sorted[i][2]);
             }
-            for (int i = 0; i < n_pairs; i++) {
+            for (int i = 0; i < n_units_loc; i++) {
                 outfile->Printf("    Vir %d: (%.4f, %.4f, %.4f)\n", i, vir_cents_sorted[i][0], vir_cents_sorted[i][1],
                                 vir_cents_sorted[i][2]);
             }
         }
 
-        // Compute n_pairs x n_pairs distance matrix (occ -> vir)
-        std::vector<std::vector<double>> dist(n_pairs, std::vector<double>(n_pairs));
-        for (int i = 0; i < n_pairs; i++) {
-            for (int j = 0; j < n_pairs; j++) {
+        // Compute n_units_loc x n_units_loc distance matrix (occ -> vir)
+        std::vector<std::vector<double>> dist(n_units_loc, std::vector<double>(n_units_loc));
+        for (int i = 0; i < n_units_loc; i++) {
+            for (int j = 0; j < n_units_loc; j++) {
                 double d2 = 0.0;
                 for (int k = 0; k < 3; k++) {
                     double diff = occ_cents_sorted[i][k] - vir_cents_sorted[j][k];
@@ -3973,9 +3988,9 @@ void REKS::localize_active_space() {
 
         if (reks_debug_ >= 2) {
             outfile->Printf("  Distance matrix (occ->vir):\n");
-            for (int i = 0; i < n_pairs; i++) {
+            for (int i = 0; i < n_units_loc; i++) {
                 outfile->Printf("   ");
-                for (int j = 0; j < n_pairs; j++) {
+                for (int j = 0; j < n_units_loc; j++) {
                     outfile->Printf(" occ%d->vir%d: %.4f", i, j, dist[i][j]);
                 }
                 outfile->Printf("\n");
@@ -3983,16 +3998,16 @@ void REKS::localize_active_space() {
         }
 
         // Brute-force optimal assignment: minimize total distance
-        // Try all n_pairs! permutations
-        std::vector<int> matching(n_pairs);
+        // Try all n_units_loc! permutations
+        std::vector<int> matching(n_units_loc);
         std::iota(matching.begin(), matching.end(), 0);
         std::vector<int> best_matching = matching;
         double best_total = 0.0;
-        for (int i = 0; i < n_pairs; i++) best_total += dist[i][i];
+        for (int i = 0; i < n_units_loc; i++) best_total += dist[i][i];
 
         do {
             double total = 0.0;
-            for (int i = 0; i < n_pairs; i++) total += dist[i][matching[i]];
+            for (int i = 0; i < n_units_loc; i++) total += dist[i][matching[i]];
             if (total < best_total) {
                 best_total = total;
                 best_matching = matching;
@@ -4001,23 +4016,24 @@ void REKS::localize_active_space() {
 
         if (reks_debug_ >= 2) {
             outfile->Printf("  Optimal pairing (total dist=%.4f):", best_total);
-            for (int i = 0; i < n_pairs; i++) {
+            for (int i = 0; i < n_units_loc; i++) {
                 outfile->Printf(" (occ%d,vir%d)", i, best_matching[i]);
             }
             outfile->Printf("\n");
         }
 
-        // Insert into Ca_: pair i gets sorted occ[i] as bonding, sorted vir[match[i]] as antibonding
-        for (int i = 0; i < n_pairs; i++) {
-            int mo_p = active_mo_indices_[active_space_->pair(i).p];
-            int mo_q = active_mo_indices_[active_space_->pair(i).q];
+        // Insert into Ca_: unit i gets sorted occ[i] as primary, sorted vir[match[i]] as secondary
+        for (int i = 0; i < n_units_loc; i++) {
+            const auto& uu = active_space_->unit(i);
+            int mo_p = active_mo_indices_[uu.orbitals[0]];
+            int mo_q = active_mo_indices_[uu.orbitals[1]];
             for (int mu = 0; mu < nso; mu++) {
                 Cp[mu][mo_p] = Locc_s[mu][i];
                 Cp[mu][mo_q] = Lvir_s[mu][best_matching[i]];
             }
         }
     } else {
-        // For n_pairs == 1: localize all active orbitals together, insert directly
+        // For n_units_loc == 1: localize all active orbitals together, insert directly
         auto localizer = Localizer::build(localization_type_, basisset_, C_active);
         localizer->set_convergence(1e-8);
         localizer->set_maxiter(50);
