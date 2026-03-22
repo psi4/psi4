@@ -600,100 +600,135 @@ void REKSActiveSpace::configure_fon_solver(const FONSolverConfig& config) {
 std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     const std::vector<double>& E_micro, int debug_level, int iteration) const {
     // GVB-PP CI Hamiltonian diagonalization for FON initial estimate.
-    // For U units, builds N_CS x N_CS matrix from CS microstate energies (diagonal)
+    // Builds N_CS x N_CS matrix from CS microstate energies (diagonal)
     // and OS energy differences (off-diagonal coupling). Diagonalizes to extract
     // FON from the ground state eigenvector.
-    // For GVB(2,2) units: binary encoding (2^U CS states).
-    // For future GVB(2,K): multi-radix encoding (product of K_u CS states).
+    //
+    // SOMO filtering: only GVB units participate in the CI Hamiltonian.
+    // SOMO units are spectators that must be singly occupied in every microstate.
+    // For odd-electron variants (SSR(3,3), SSR(5,5)): all microstates are OS
+    // w.r.t. SOMO -> no CS microstates found -> returns FON=1.0 (diradical).
 
-    const int U = n_units();
-    const int N = 1 << U;  // 2^U CS microstates for GVB(2,2) units
+    // Build GVB-only unit map: gvb_idx -> global unit index
+    std::vector<int> gvb_map;
+    int N = 1;
+    for (int u = 0; u < n_units(); ++u) {
+        if (unit(u).is_somo()) continue;
+        gvb_map.push_back(u);
+        N *= unit(u).n_orbitals();  // GVB(2,2): 2, GVB(2,3): 3
+    }
+    const int U_gvb = static_cast<int>(gvb_map.size());
 
-    // Step 1: Find CS microstates and their per-unit occupation index.
-    // occ_idx[u]=j means unit u has orbital j doubly occupied.
-    // For GVB(2,2): j=0 (bonding) or j=1 (antibonding).
+    // All units are SOMOs -> no FON variables -> return empty (all singly occupied)
+    if (U_gvb == 0) {
+        return std::vector<double>(n_fon_variables(), 1.0);
+    }
+
+    // Step 1: Find CS microstates and their per-GVB-unit occupation index.
+    // A microstate is "GVB-CS" if every GVB unit has exactly one orbital doubly
+    // occupied (rest empty) and every SOMO is singly occupied.
+    // occ_idx[g]=j means GVB unit g has orbital j doubly occupied.
     std::vector<int> cs_indices;
     std::vector<std::vector<int>> cs_bits;
     cs_indices.reserve(N);
     cs_bits.reserve(N);
 
-    // Only iterate SA microstates -- SI-only microstates have E_micro=0 during SCF
     const int n_sa_micro = n_sa_microstates();
     for (int L = 0; L < n_sa_micro; L++) {
-        if (!microstate(L).is_closed_shell()) continue;
-        std::vector<int> bits(U);
-        for (int u = 0; u < U; u++) {
-            const auto& uu = unit(u);
-            // Find which orbital in this unit is doubly occupied
-            bits[u] = 0;
+        const auto& ms = microstate(L);
+        // Check SOMO units: must be singly occupied
+        bool somo_ok = true;
+        for (int u = 0; u < n_units(); ++u) {
+            if (!unit(u).is_somo()) continue;
+            if (ms.occupation(unit(u).orbitals[0]) != 1) { somo_ok = false; break; }
+        }
+        if (!somo_ok) continue;
+        // Check GVB units: exactly one orbital doubly occupied
+        bool gvb_cs = true;
+        std::vector<int> bits(U_gvb);
+        for (int g = 0; g < U_gvb; g++) {
+            const auto& uu = unit(gvb_map[g]);
+            int n_doubly = 0;
+            bits[g] = 0;
             for (int j = 0; j < uu.n_orbitals(); j++) {
-                if (microstate(L).occupation(uu.orbitals[j]) == 2) {
-                    bits[u] = j;
-                    break;
+                if (ms.occupation(uu.orbitals[j]) == 2) {
+                    bits[g] = j;
+                    n_doubly++;
+                } else if (ms.occupation(uu.orbitals[j]) != 0) {
+                    gvb_cs = false; break;  // partially occupied -> not CS for this unit
                 }
             }
+            if (!gvb_cs || n_doubly != 1) { gvb_cs = false; break; }
         }
+        if (!gvb_cs) continue;
         cs_indices.push_back(L);
         cs_bits.push_back(std::move(bits));
     }
 
     if (static_cast<int>(cs_indices.size()) != N) {
-        outfile->Printf("  [CI-INIT] iter=%d Expected %d CS microstates, found %zu; returning FON=1.0\n",
-                        iteration, N, cs_indices.size());
-        return std::vector<double>(U, 1.0);
+        outfile->Printf("  [CI-INIT] iter=%d Expected %d CS microstates (U_gvb=%d), found %zu; returning FON=1.0\n",
+                        iteration, N, U_gvb, cs_indices.size());
+        return std::vector<double>(n_fon_variables(), 1.0);
     }
 
-    // Step 2: Find coupling OS microstates per unit.
-    // For unit u: two OS microstates where unit u is open-shell and all other
-    // units are in bonding state. Distinguished by Sz: 0 (mixed) vs 1 (parallel).
-    auto matches_coupling_pattern = [&](int L, int u) -> bool {
+    // Step 2: Find coupling OS microstates per GVB unit.
+    // For GVB unit g: two OS microstates where unit g is open-shell, all other
+    // GVB units in bonding state, all SOMOs singly occupied.
+    // Distinguished by Sz: 0 (mixed) vs 1 (parallel).
+    auto matches_coupling_pattern = [&](int L, int g) -> bool {
         const auto& ms = microstate(L);
-        const auto& uu = unit(u);
-        // Unit u must be open-shell: 1 electron on primary orbital, 1 on secondary
+        const auto& uu = unit(gvb_map[g]);
+        // Target GVB unit must be open-shell: 1 electron on primary, 1 on secondary
         if (ms.alpha[uu.orbitals[0]] != 1) return false;
         if (ms.alpha[uu.orbitals[1]] + ms.beta[uu.orbitals[1]] != 1) return false;
-        // All spectator units j!=u must be in bonding state: primary doubly occupied, rest empty
-        for (int j = 0; j < U; j++) {
-            if (j == u) continue;
-            const auto& uj = unit(j);
+        // Spectator GVB units must be in bonding state
+        for (int g2 = 0; g2 < U_gvb; g2++) {
+            if (g2 == g) continue;
+            const auto& uj = unit(gvb_map[g2]);
             if (ms.occupation(uj.orbitals[0]) != 2) return false;
             for (int m = 1; m < uj.n_orbitals(); m++) {
                 if (ms.occupation(uj.orbitals[m]) != 0) return false;
             }
         }
+        // SOMO units must be singly occupied
+        for (int u = 0; u < n_units(); ++u) {
+            if (!unit(u).is_somo()) continue;
+            if (ms.occupation(unit(u).orbitals[0]) != 1) return false;
+        }
         return true;
     };
 
-    std::vector<double> couplings(U, 0.0);
-    for (int k = 0; k < U; k++) {
+    std::vector<double> couplings(U_gvb, 0.0);
+    for (int g = 0; g < U_gvb; g++) {
         int Sz0_L = -1, Sz1_L = -1;
         for (int L = 0; L < n_sa_micro; L++) {
             if (microstate(L).is_closed_shell()) continue;
-            if (!matches_coupling_pattern(L, k)) continue;
+            if (!matches_coupling_pattern(L, g)) continue;
             double sz = microstate(L).Sz();
             if (std::fabs(sz) < 0.01) Sz0_L = L;
             if (std::fabs(sz - 1.0) < 0.01) Sz1_L = L;
         }
         if (Sz0_L < 0 || Sz1_L < 0) {
-            outfile->Printf("  [CI-INIT] iter=%d Missing coupling microstates for pair %d\n", iteration, k);
+            outfile->Printf("  [CI-INIT] iter=%d Missing coupling microstates for GVB unit %d (global %d)\n",
+                            iteration, g, gvb_map[g]);
         } else {
-            couplings[k] = E_micro[Sz0_L] - E_micro[Sz1_L];
+            couplings[g] = E_micro[Sz0_L] - E_micro[Sz1_L];
         }
     }
 
     // Step 3: Coupling threshold check
     const double coupling_threshold = 1.0e-8;
-    std::vector<bool> fix_unit(U, false);
+    std::vector<bool> fix_unit(U_gvb, false);
     bool all_weak = true;
-    for (int k = 0; k < U; k++) {
-        fix_unit[k] = (std::fabs(couplings[k]) <= coupling_threshold);
-        if (!fix_unit[k]) all_weak = false;
+    for (int g = 0; g < U_gvb; g++) {
+        fix_unit[g] = (std::fabs(couplings[g]) <= coupling_threshold);
+        if (!fix_unit[g]) all_weak = false;
     }
     if (all_weak) {
         if (debug_level >= 1) {
             outfile->Printf("  [CI-INIT] iter=%d All couplings below threshold; defaulting to FON=1.0 (diradical)\n", iteration);
         }
-        return std::vector<double>(U, 1.0);
+        return std::vector<double>(n_fon_variables(), 1.0);
     }
 
     // Step 4: Build N x N Hamiltonian (column-major for LAPACK)
@@ -702,9 +737,9 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         H[i + N * i] = E_micro[cs_indices[i]];  // diagonal
         for (int j = i + 1; j < N; j++) {
             int diff_unit = -1, n_diff = 0;
-            for (int k = 0; k < U; k++) {
-                if (cs_bits[i][k] != cs_bits[j][k]) {
-                    diff_unit = k;
+            for (int g = 0; g < U_gvb; g++) {
+                if (cs_bits[i][g] != cs_bits[j][g]) {
+                    diff_unit = g;
                     n_diff++;
                 }
             }
@@ -718,19 +753,21 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     // Diagnostic: print CI Hamiltonian before diagonalization
     if (debug_level >= 1) {
         outfile->Printf("  [CI-INIT] iter=%d --- CI Hamiltonian diagnostics ---\n", iteration);
-        outfile->Printf("  [CI-INIT] iter=%d U=%d units, N=%d CS microstates\n", iteration, U, N);
+        outfile->Printf("  [CI-INIT] iter=%d U_gvb=%d (of %d units), N=%d CS microstates\n",
+                        iteration, U_gvb, n_units(), N);
         for (int i = 0; i < N; i++) {
             outfile->Printf("  [CI-INIT] iter=%d CS[%d] L=%d occ=[", iteration, i, cs_indices[i]);
-            for (int k = 0; k < U; k++) {
-                int occ_mo = unit(k).orbitals[cs_bits[i][k]];
-                outfile->Printf("%d%s", occ_mo, k < U-1 ? "," : "");
+            for (int g = 0; g < U_gvb; g++) {
+                int occ_mo = unit(gvb_map[g]).orbitals[cs_bits[i][g]];
+                outfile->Printf("%d%s", occ_mo, g < U_gvb-1 ? "," : "");
             }
             outfile->Printf("] E_micro=%.10f\n", E_micro[cs_indices[i]]);
         }
-        for (int k = 0; k < U; k++) {
-            outfile->Printf("  [CI-INIT] iter=%d unit(%d,%d) coupling=%.10f (E[Sz0]-E[Sz1]) fix=%s\n",
-                            iteration, unit(k).orbitals[0], unit(k).orbitals[1],
-                            couplings[k], fix_unit[k] ? "true" : "false");
+        for (int g = 0; g < U_gvb; g++) {
+            const auto& uu = unit(gvb_map[g]);
+            outfile->Printf("  [CI-INIT] iter=%d gvb[%d] unit(%d,%d) coupling=%.10f (E[Sz0]-E[Sz1]) fix=%s\n",
+                            iteration, g, uu.orbitals[0], uu.orbitals[1],
+                            couplings[g], fix_unit[g] ? "true" : "false");
         }
         for (int i = 0; i < N; i++) {
             outfile->Printf("  [CI-INIT] iter=%d H[%d]:", iteration, i);
@@ -748,7 +785,7 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     int info = C_DSYEV('V', 'L', N, H.data(), N, w.data(), work.data(), lwork);
     if (info != 0) {
         outfile->Printf("  [CI-INIT] iter=%d dsyev failed (info=%d), returning FON=1.0\n", iteration, info);
-        return std::vector<double>(U, 1.0);
+        return std::vector<double>(n_fon_variables(), 1.0);
     }
 
     // Diagnostic: print eigenvalues and eigenvectors
@@ -758,9 +795,9 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         }
         for (int i = 0; i < N; i++) {
             outfile->Printf("  [CI-INIT] iter=%d evec CS[%d] occ=[", iteration, i);
-            for (int k = 0; k < U; k++) {
-                int occ_mo = unit(k).orbitals[cs_bits[i][k]];
-                outfile->Printf("%d%s", occ_mo, k < U-1 ? "," : "");
+            for (int g = 0; g < U_gvb; g++) {
+                int occ_mo = unit(gvb_map[g]).orbitals[cs_bits[i][g]];
+                outfile->Printf("%d%s", occ_mo, g < U_gvb-1 ? "," : "");
             }
             outfile->Printf("]:");
             for (int col = 0; col < N; col++) {
@@ -774,33 +811,34 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         }
     }
 
-    // Step 6: Extract FON from ground state eigenvector (column 0)
-    std::vector<double> fon(U);
-    for (int k = 0; k < U; k++) {
-        const auto& uu = unit(k);
+    // Step 6: Extract FON from ground state eigenvector (column 0).
+    // One FON per GVB unit (bonding orbital occupation).
+    std::vector<double> fon(U_gvb);
+    for (int g = 0; g < U_gvb; g++) {
+        const auto& uu = unit(gvb_map[g]);
         double sum_sq = 0.0;
         for (int i = 0; i < N; i++) {
-            // Check if primary orbital of unit k is doubly occupied in this CS microstate
-            if (microstate(cs_indices[i]).alpha[uu.orbitals[0]] == 1) {
+            // Check if primary orbital of GVB unit g is doubly occupied in this CS
+            if (microstate(cs_indices[i]).occupation(uu.orbitals[0]) == 2) {
                 sum_sq += H[i] * H[i];  // ground state eigenvector component
             }
         }
-        fon[k] = 2.0 * sum_sq;
+        fon[g] = 2.0 * sum_sq;
         if (debug_level >= 1) {
-            outfile->Printf("  [CI-INIT] iter=%d FON unit %d (orb=%d): sum_sq=%.10f fon=%.10f\n",
-                            iteration, k, uu.orbitals[0], sum_sq, fon[k]);
+            outfile->Printf("  [CI-INIT] iter=%d FON gvb[%d] (orb=%d): sum_sq=%.10f fon=%.10f\n",
+                            iteration, g, uu.orbitals[0], sum_sq, fon[g]);
         }
     }
 
     // Step 7: Apply fixes and clamping (keep FON strictly interior)
-    for (int k = 0; k < U; k++) {
-        if (fix_unit[k]) fon[k] = 2.0 - constants::FON_BOUNDARY_EPS;
-        fon[k] = std::clamp(fon[k], constants::FON_BOUNDARY_EPS, 2.0 - constants::FON_BOUNDARY_EPS);
+    for (int g = 0; g < U_gvb; g++) {
+        if (fix_unit[g]) fon[g] = 2.0 - constants::FON_BOUNDARY_EPS;
+        fon[g] = std::clamp(fon[g], constants::FON_BOUNDARY_EPS, 2.0 - constants::FON_BOUNDARY_EPS);
     }
 
     if (debug_level >= 1) {
         outfile->Printf("  [CI-INIT] iter=%d result: FON =", iteration);
-        for (int k = 0; k < U; k++) outfile->Printf(" %.10f", fon[k]);
+        for (int g = 0; g < U_gvb; g++) outfile->Printf(" %.10f", fon[g]);
         outfile->Printf("\n");
     }
 
