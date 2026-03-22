@@ -1287,12 +1287,33 @@ void REKS::reks_common_init() {
     double reks_wpps = options_["REKS"][5].to_double();
     int reks_scheme = (int)options_["REKS"][6].to_double();
 
+    // Validate multiplicity consistency: molecule multiplicity must match REKS 2S+1
+    if (reks_S + 1 != multiplicity_) {
+        throw PSIEXCEPTION("REKS: molecule multiplicity (" + std::to_string(multiplicity_) +
+            ") must match 2S+1 (" + std::to_string(reks_S + 1) +
+            ") from REKS parameter 2S=" + std::to_string(reks_S));
+    }
+
     // Compute number of core (doubly occupied) orbitals
     Ncore_ = (nelectron_ - reks_N) / 2;
 
     // Create active space via registry dispatch
     active_space_ = reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_K, reks_G,
                                                   reks_wpps, reks_scheme);
+
+    // For S!=0: override nalphapi/nbetapi so all active orbitals appear occupied
+    // in the proxy density used by DIIS. HF sets nalphapi from multiplicity,
+    // giving asymmetric alpha/beta counts. REKS needs a symmetric proxy where
+    // all active MOs are "occupied" for the DIIS commutator to work correctly.
+    // TRAH handles active-active rotations via exp(K), so Da_ being blind to
+    // active-active rotation errors is acceptable.
+    if (reks_S > 0) {
+        int n_occ_proxy = Ncore_ + active_space_->n_orbitals();
+        for (int h = 0; h < nirrep_; ++h) {
+            nalphapi_[h] = (h == 0) ? n_occ_proxy : 0;
+            nbetapi_[h] = nalphapi_[h];
+        }
+    }
 
     // Validate w_pps: must satisfy w_pps >= 1/n_sa_configs (GVB/REKS theorem: w0 >= w1 = w2 = ...)
     {
