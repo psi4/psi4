@@ -672,15 +672,23 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     }
 
     // Step 2: Find coupling OS microstates per GVB unit.
-    // For GVB unit g: two OS microstates where unit g is open-shell, all other
-    // GVB units in bonding state, all SOMOs singly occupied.
-    // Distinguished by Sz: 0 (mixed) vs 1 (parallel).
-    auto matches_coupling_pattern = [&](int L, int g) -> bool {
+    // For each GVB unit g with K_g orbitals, find K_g*(K_g-1)/2 coupling values.
+    // For orbital pair (j1,j2) within unit g: find OS microstates where orbitals j1,j2
+    // are singly occupied, rest empty, spectator GVB units in bonding state, SOMOs singly occ.
+    // Coupling = E[Sz=0] - E[Sz=1].
+    // For GVB(2,2) K=2: 1 coupling per unit (identical to previous code).
+    // For GVB(2,3) K=3: 3 couplings per unit (0-1, 0-2, 1-2).
+    auto matches_coupling_pattern = [&](int L, int g, int j1, int j2) -> bool {
         const auto& ms = microstate(L);
         const auto& uu = unit(gvb_map[g]);
-        // Target GVB unit must be open-shell: 1 electron on primary, 1 on secondary
-        if (ms.alpha[uu.orbitals[0]] != 1) return false;
-        if (ms.alpha[uu.orbitals[1]] + ms.beta[uu.orbitals[1]] != 1) return false;
+        // Orbitals j1 and j2 of unit g must be singly occupied
+        if (ms.alpha[uu.orbitals[j1]] != 1) return false;
+        if (ms.alpha[uu.orbitals[j2]] + ms.beta[uu.orbitals[j2]] != 1) return false;
+        // All other orbitals of this unit must be empty
+        for (int m = 0; m < uu.n_orbitals(); m++) {
+            if (m == j1 || m == j2) continue;
+            if (ms.occupation(uu.orbitals[m]) != 0) return false;
+        }
         // Spectator GVB units must be in bonding state
         for (int g2 = 0; g2 < U_gvb; g2++) {
             if (g2 == g) continue;
@@ -698,30 +706,45 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         return true;
     };
 
-    std::vector<double> couplings(U_gvb, 0.0);
+    // Per-unit coupling matrices: coupling_mat[g] has size K_g * K_g (symmetric).
+    // coupling_mat[g][j1 * K_g + j2] = E[Sz=0] - E[Sz=1] for orbital pair (j1, j2).
+    std::vector<std::vector<double>> coupling_mat(U_gvb);
     for (int g = 0; g < U_gvb; g++) {
-        int Sz0_L = -1, Sz1_L = -1;
-        for (int L = 0; L < n_sa_micro; L++) {
-            if (microstate(L).is_closed_shell()) continue;
-            if (!matches_coupling_pattern(L, g)) continue;
-            double sz = microstate(L).Sz();
-            if (std::fabs(sz) < 0.01) Sz0_L = L;
-            if (std::fabs(sz - 1.0) < 0.01) Sz1_L = L;
-        }
-        if (Sz0_L < 0 || Sz1_L < 0) {
-            outfile->Printf("  [CI-INIT] iter=%d Missing coupling microstates for GVB unit %d (global %d)\n",
-                            iteration, g, gvb_map[g]);
-        } else {
-            couplings[g] = E_micro[Sz0_L] - E_micro[Sz1_L];
+        int K_g = unit(gvb_map[g]).n_orbitals();
+        coupling_mat[g].assign(K_g * K_g, 0.0);
+        for (int j1 = 0; j1 < K_g; j1++) {
+            for (int j2 = j1 + 1; j2 < K_g; j2++) {
+                int Sz0_L = -1, Sz1_L = -1;
+                for (int L = 0; L < n_sa_micro; L++) {
+                    if (microstate(L).is_closed_shell()) continue;
+                    if (!matches_coupling_pattern(L, g, j1, j2)) continue;
+                    double sz = microstate(L).Sz();
+                    if (std::fabs(sz) < 0.01) Sz0_L = L;
+                    if (std::fabs(sz - 1.0) < 0.01) Sz1_L = L;
+                }
+                if (Sz0_L >= 0 && Sz1_L >= 0) {
+                    double c = E_micro[Sz0_L] - E_micro[Sz1_L];
+                    coupling_mat[g][j1 * K_g + j2] = c;
+                    coupling_mat[g][j2 * K_g + j1] = c;
+                } else {
+                    outfile->Printf("  [CI-INIT] iter=%d Missing coupling for GVB[%d] pair (%d,%d)\n",
+                                    iteration, g, j1, j2);
+                }
+            }
         }
     }
 
-    // Step 3: Coupling threshold check
+    // Step 3: Coupling threshold check — use max coupling per unit
     const double coupling_threshold = 1.0e-8;
     std::vector<bool> fix_unit(U_gvb, false);
     bool all_weak = true;
     for (int g = 0; g < U_gvb; g++) {
-        fix_unit[g] = (std::fabs(couplings[g]) <= coupling_threshold);
+        int K_g = unit(gvb_map[g]).n_orbitals();
+        double max_coupling = 0.0;
+        for (int j1 = 0; j1 < K_g; j1++)
+            for (int j2 = j1 + 1; j2 < K_g; j2++)
+                max_coupling = std::max(max_coupling, std::fabs(coupling_mat[g][j1 * K_g + j2]));
+        fix_unit[g] = (max_coupling <= coupling_threshold);
         if (!fix_unit[g]) all_weak = false;
     }
     if (all_weak) {
@@ -732,6 +755,8 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     }
 
     // Step 4: Build N x N Hamiltonian (column-major for LAPACK)
+    // Off-diagonal: when CS states i,j differ in exactly one GVB unit g at orbital
+    // positions cs_bits[i][g] vs cs_bits[j][g], use the coupling for that pair.
     std::vector<double> H(N * N, 0.0);
     for (int i = 0; i < N; i++) {
         H[i + N * i] = E_micro[cs_indices[i]];  // diagonal
@@ -744,8 +769,10 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
                 }
             }
             if (n_diff == 1) {
-                H[j + N * i] = couplings[diff_unit];
-                H[i + N * j] = couplings[diff_unit];
+                int K_g = unit(gvb_map[diff_unit]).n_orbitals();
+                double c = coupling_mat[diff_unit][cs_bits[i][diff_unit] * K_g + cs_bits[j][diff_unit]];
+                H[j + N * i] = c;
+                H[i + N * j] = c;
             }
         }
     }
@@ -765,9 +792,14 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         }
         for (int g = 0; g < U_gvb; g++) {
             const auto& uu = unit(gvb_map[g]);
-            outfile->Printf("  [CI-INIT] iter=%d gvb[%d] unit(%d,%d) coupling=%.10f (E[Sz0]-E[Sz1]) fix=%s\n",
-                            iteration, g, uu.orbitals[0], uu.orbitals[1],
-                            couplings[g], fix_unit[g] ? "true" : "false");
+            int K_g = uu.n_orbitals();
+            for (int j1 = 0; j1 < K_g; j1++) {
+                for (int j2 = j1 + 1; j2 < K_g; j2++) {
+                    outfile->Printf("  [CI-INIT] iter=%d gvb[%d] coupling(%d,%d)=%.10f fix=%s\n",
+                                    iteration, g, uu.orbitals[j1], uu.orbitals[j2],
+                                    coupling_mat[g][j1 * K_g + j2], fix_unit[g] ? "true" : "false");
+                }
+            }
         }
         for (int i = 0; i < N; i++) {
             outfile->Printf("  [CI-INIT] iter=%d H[%d]:", iteration, i);
@@ -812,33 +844,49 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     }
 
     // Step 6: Extract FON from ground state eigenvector (column 0).
-    // One FON per GVB unit (bonding orbital occupation).
-    std::vector<double> fon(U_gvb);
+    // For each GVB unit g with K orbitals and n_dof independent DOFs,
+    // compute FON of the first n_dof orbitals from the eigenvector.
+    // FON of orbital j = 2 * sum(c_i^2 where cs_bits[i][g] == j).
+    // The constraint orbital (j == n_dof) is derived: n_elec - sum(independent).
+    std::vector<double> fon(n_fon_variables());
     for (int g = 0; g < U_gvb; g++) {
         const auto& uu = unit(gvb_map[g]);
-        double sum_sq = 0.0;
-        for (int i = 0; i < N; i++) {
-            // Check if primary orbital of GVB unit g is doubly occupied in this CS
-            if (microstate(cs_indices[i]).occupation(uu.orbitals[0]) == 2) {
-                sum_sq += H[i] * H[i];  // ground state eigenvector component
+        for (int j = 0; j < uu.n_dof; j++) {
+            double sum_sq = 0.0;
+            for (int i = 0; i < N; i++) {
+                if (cs_bits[i][g] == j) {
+                    sum_sq += H[i] * H[i];  // ground state eigenvector component
+                }
             }
-        }
-        fon[g] = 2.0 * sum_sq;
-        if (debug_level >= 1) {
-            outfile->Printf("  [CI-INIT] iter=%d FON gvb[%d] (orb=%d): sum_sq=%.10f fon=%.10f\n",
-                            iteration, g, uu.orbitals[0], sum_sq, fon[g]);
+            fon[uu.fon_offset + j] = 2.0 * sum_sq;
+            if (debug_level >= 1) {
+                outfile->Printf("  [CI-INIT] iter=%d FON gvb[%d] dof=%d (orb=%d): sum_sq=%.10f fon=%.10f\n",
+                                iteration, g, j, uu.orbitals[j], sum_sq, fon[uu.fon_offset + j]);
+            }
         }
     }
 
     // Step 7: Apply fixes and clamping (keep FON strictly interior)
     for (int g = 0; g < U_gvb; g++) {
-        if (fix_unit[g]) fon[g] = 2.0 - constants::FON_BOUNDARY_EPS;
-        fon[g] = std::clamp(fon[g], constants::FON_BOUNDARY_EPS, 2.0 - constants::FON_BOUNDARY_EPS);
+        const auto& uu = unit(gvb_map[g]);
+        if (fix_unit[g]) {
+            // Weak coupling: bonding orbital nearly fully occupied, rest near empty
+            fon[uu.fon_offset] = 2.0 - constants::FON_BOUNDARY_EPS;
+            for (int j = 1; j < uu.n_dof; j++)
+                fon[uu.fon_offset + j] = constants::FON_BOUNDARY_EPS;
+        }
+        for (int j = 0; j < uu.n_dof; j++)
+            fon[uu.fon_offset + j] = std::clamp(fon[uu.fon_offset + j],
+                constants::FON_BOUNDARY_EPS, 2.0 - constants::FON_BOUNDARY_EPS);
     }
 
     if (debug_level >= 1) {
         outfile->Printf("  [CI-INIT] iter=%d result: FON =", iteration);
-        for (int g = 0; g < U_gvb; g++) outfile->Printf(" %.10f", fon[g]);
+        for (int g = 0; g < U_gvb; g++) {
+            const auto& uu = unit(gvb_map[g]);
+            for (int j = 0; j < uu.n_dof; j++)
+                outfile->Printf(" %.10f", fon[uu.fon_offset + j]);
+        }
         outfile->Printf("\n");
     }
 
