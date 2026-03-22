@@ -768,7 +768,7 @@ struct FONDiagnostics {
     double trust_radius = 0.0;  ///< Trust radius after optimization
     double E_SA = 0.0;          ///< State-averaged energy at current FON
 
-    int n_pairs = 0;                          ///< Number of GVB pairs
+    int n_fon = 0;                            ///< Number of FON variables
     double fon[MAX_PAIRS] = {};               ///< FON values (bonding orbital per pair)
     double grad[MAX_PAIRS] = {};              ///< dE_SA/df_p at current FON
     double hess[MAX_PAIRS * MAX_PAIRS] = {};  ///< d2E_SA/(df_p df_q), row-major

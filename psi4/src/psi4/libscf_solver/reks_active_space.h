@@ -147,6 +147,13 @@ public:
     /// Get GVB unit by index (0-based)
     const GVBUnit& unit(int i) const { return units_[i]; }
 
+    /// Any unit is a singly-occupied molecular orbital?
+    bool has_somo() const {
+        for (const auto& u : units_)
+            if (u.is_somo()) return true;
+        return false;
+    }
+
     /// Any unit with more than 1 independent FON DoF? (future GVB(2,K>2))
     bool has_multi_orbital_units() const {
         for (const auto& u : units_)

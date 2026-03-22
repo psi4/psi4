@@ -368,7 +368,7 @@ void REKSActiveSpace::fock_sa_to_macro(
 
 FONObjective REKSActiveSpace::build_fon_objective(const std::vector<double>& E_micro) {
     FONObjective obj;
-    obj.ndim = n_pairs();
+    obj.ndim = n_fon_variables();
     obj.energy = [this, &E_micro](const std::vector<double>& fon) {
         set_fon_vector(fon);
         return compute_target_energy(E_micro);
@@ -390,14 +390,14 @@ FONObjective REKSActiveSpace::build_fon_objective(const std::vector<double>& E_m
 
 FONObjective REKSActiveSpace::build_pps_objective(const std::vector<double>& E_micro) {
     FONObjective obj;
-    obj.ndim = n_pairs();
+    obj.ndim = n_fon_variables();
     obj.energy = [this, &E_micro](const std::vector<double>& x) {
         set_fon_vector(x);
         return compute_energy_for_config(0, E_micro);
     };
     obj.gradient = [this, &E_micro](const std::vector<double>& x) {
         set_fon_vector(x);
-        int np = n_pairs();
+        int np = n_fon_variables();
         std::vector<double> grad(np);
         for (int p = 0; p < np; ++p) {
             std::vector<double> dC(n_microstates()), d2C(n_microstates());
@@ -408,7 +408,7 @@ FONObjective REKSActiveSpace::build_pps_objective(const std::vector<double>& E_m
     };
     obj.hessian = [this, &E_micro](const std::vector<double>& x) {
         set_fon_vector(x);
-        int np = n_pairs();
+        int np = n_fon_variables();
         std::vector<double> H(np * np, 0.0);
         for (int p = 0; p < np; ++p) {
             std::vector<double> dC(n_microstates()), d2C(n_microstates());
@@ -433,7 +433,7 @@ FONObjective REKSActiveSpace::build_pps_objective(const std::vector<double>& E_m
 
 std::vector<double> REKSActiveSpace::assemble_sa_fon(const std::vector<double>& pps_fon) {
     set_fon_vector(pps_fon);
-    int np = n_pairs();
+    int np = n_fon_variables();
     std::vector<double> sa_fon(np);
     for (int p = 0; p < np; ++p) {
         sa_fon[p] = 2.0 * get_effective_fon(pairs_[p].p);
@@ -449,7 +449,7 @@ bool REKSActiveSpace::apply_fon_limiting(std::vector<double>& fon,
                                           const std::vector<double>& prev_fon,
                                           double max_delta) const {
     bool limited = false;
-    for (int p = 0; p < n_pairs(); ++p) {
+    for (int p = 0; p < n_fon_variables(); ++p) {
         double delta = fon[p] - prev_fon[p];
         if (std::abs(delta) > max_delta) {
             fon[p] = prev_fon[p] + std::copysign(max_delta, delta);
@@ -466,7 +466,7 @@ bool REKSActiveSpace::apply_fon_limiting(std::vector<double>& fon,
 
 void REKSActiveSpace::apply_orbital_swaps(std::vector<double>& fon) {
     const double swap_tol = 1.0 - 1e-4;
-    for (int p = 0; p < n_pairs(); ++p) {
+    for (int p = 0; p < n_fon_variables(); ++p) {
         if (fon[p] < swap_tol) {
             fon[p] = 2.0 - fon[p];
             set_pair_fon(p, fon[p]);
@@ -522,7 +522,7 @@ std::vector<double> REKSActiveSpace::compute_target_hessian(const std::vector<do
 std::vector<double> REKSActiveSpace::compute_energy_gradient(
     const std::vector<double>& E_micro,
     const std::vector<double>& /*C_L*/) const {
-    int np = n_pairs();
+    int np = n_fon_variables();
     std::vector<double> grad(np);
     for (int p = 0; p < np; ++p) {
         std::vector<double> dC(n_microstates()), d2C(n_microstates());
@@ -535,7 +535,7 @@ std::vector<double> REKSActiveSpace::compute_energy_gradient(
 std::vector<double> REKSActiveSpace::compute_energy_hessian(
     const std::vector<double>& E_micro,
     const std::vector<double>& /*C_L*/) const {
-    int np = n_pairs();
+    int np = n_fon_variables();
     std::vector<double> H(np * np, 0.0);
     // Diagonal: d2E/dn_p^2
     for (int p = 0; p < np; ++p) {
@@ -561,7 +561,7 @@ std::vector<double> REKSActiveSpace::compute_energy_hessian(
 // ============================================================================
 
 void REKSActiveSpace::init_fon_solver_state() {
-    int np = n_pairs();
+    int np = n_fon_variables();
     fon_ctx_.initial_fon.assign(np, -1.0);
     fon_ctx_.prev_fon.assign(np, 1.0);
     fon_ctx_.prev_prev_fon.assign(np, 1.0);
@@ -847,6 +847,11 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
 
 std::vector<bool> REKSActiveSpace::detect_fon_symmetry(
     const std::vector<double>& E_micro) const {
+    // Guard: symmetry detection uses pair.p/q which assumes GVB(2,2) structure.
+    // For SOMO or multi-orbital units, disable symmetry detection (return all false).
+    if (has_somo() || has_multi_orbital_units())
+        return std::vector<bool>(n_fon_variables(), false);
+
     const double threshold = 1.0e-3;
     std::vector<bool> result;
     for (const auto& pair : pairs_) {
@@ -930,7 +935,7 @@ public:
     const char* name() const override { return "INIT"; }
     FONAction run(std::vector<double>& fon, const std::vector<double>& E_micro,
                   REKSActiveSpace& space, FONPipelineContext& ctx) override {
-        int np = space.n_pairs();
+        int np = space.n_fon_variables();
         if (!ctx.fon_initialized) {
             if (ctx.scf_iteration < ctx.init_delay) {
                 for (int p = 0; p < np; ++p) space.set_pair_fon(p, 1.0);
@@ -1013,7 +1018,7 @@ public:
     const char* name() const override { return "SYMMETRY"; }
     FONAction run(std::vector<double>& fon, const std::vector<double>& E_micro,
                   REKSActiveSpace& space, FONPipelineContext& ctx) override {
-        int np = space.n_pairs();
+        int np = space.n_fon_variables();
         ctx.pair_symmetric = space.detect_fon_symmetry(E_micro);
 
         bool all_symmetric = true;
@@ -1056,7 +1061,7 @@ public:
     const char* name() const override { return "TR_OPTIMIZE"; }
     FONAction run(std::vector<double>& fon, const std::vector<double>& E_micro,
                   REKSActiveSpace& space, FONPipelineContext& ctx) override {
-        int np = space.n_pairs();
+        int np = space.n_fon_variables();
         auto obj = space.build_fon_objective(E_micro);
         TrustRegionFONSolver solver(np);
 
@@ -1095,7 +1100,7 @@ public:
     const char* name() const override { return "CONFIG_DECOMP"; }
     FONAction run(std::vector<double>& fon, const std::vector<double>& E_micro,
                   REKSActiveSpace& space, FONPipelineContext& ctx) override {
-        int np = space.n_pairs();
+        int np = space.n_fon_variables();
 
         // --- PPS trajectory initialization (first call only) ---
         if (!ctx.pps_fon_initialized) {
@@ -1164,7 +1169,7 @@ public:
     const char* name() const override { return "LIMITING"; }
     FONAction run(std::vector<double>& fon, const std::vector<double>& /*E_micro*/,
                   REKSActiveSpace& space, FONPipelineContext& ctx) override {
-        int np = space.n_pairs();
+        int np = space.n_fon_variables();
         ctx.pre_swap_fon = fon;
         ctx.saved_prev_fon = ctx.prev_fon;
 
@@ -1190,7 +1195,7 @@ public:
     const char* name() const override { return "ORB_SWAP"; }
     FONAction run(std::vector<double>& fon, const std::vector<double>& /*E_micro*/,
                   REKSActiveSpace& space, FONPipelineContext& ctx) override {
-        int np = space.n_pairs();
+        int np = space.n_fon_variables();
         space.apply_orbital_swaps(fon);
         if (ctx.debug_level >= 1) {
             auto swaps = space.get_orbital_swaps();
@@ -1211,7 +1216,7 @@ public:
     const char* name() const override { return "OSC_DETECT"; }
     FONAction run(std::vector<double>& fon, const std::vector<double>& /*E_micro*/,
                   REKSActiveSpace& space, FONPipelineContext& ctx) override {
-        int np = space.n_pairs();
+        int np = space.n_fon_variables();
         const double oscillation_threshold = 0.15;
 
         if (ctx.scf_iteration >= 5 && !ctx.fon_oscillation_frozen) {
@@ -1315,7 +1320,7 @@ void REKSActiveSpace::build_default_pipeline() {
     fon_pipeline_.add(std::make_unique<SymmetryStage>());
 
     // Dispatch: config decomposition for multi-pair multi-config, else direct SA opt
-    bool use_decomp = (n_sa_configs() > 1 && n_pairs() > 1);
+    bool use_decomp = (n_sa_configs() > 1 && n_fon_variables() > 1);
     if (use_decomp) {
         fon_pipeline_.add(std::make_unique<ConfigDecompStage>());
     } else {
@@ -1372,10 +1377,10 @@ void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
 void REKSActiveSpace::fill_fon_diagnostics(const std::vector<double>& E_micro,
                                             const std::vector<bool>& pair_symmetric,
                                             bool was_limited) {
-    int np = n_pairs();
+    int np = n_fon_variables();
     fon_diagnostics_.reset();
     fon_diagnostics_.valid = true;
-    fon_diagnostics_.n_pairs = np;
+    fon_diagnostics_.n_fon = np;
     fon_diagnostics_.E_SA = compute_target_energy(E_micro);
     fon_diagnostics_.trust_radius = fon_ctx_.trust_radius;
     fon_diagnostics_.oscillation_frozen = fon_ctx_.fon_oscillation_frozen;
