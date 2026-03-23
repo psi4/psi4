@@ -62,9 +62,9 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS4(std::vector<double>& C_
     const double f_interp_bd = f_interp(m1_b * m1_d);
     const double f_interp_ce = f_interp(m1_c * m1_e);
 
-    C_L[22]  = 0.50 * m1_b * m1_c;
+    C_L[22]  = 0.5 * m1_b * m1_c;
     C_L[23]  = -0.25 * m1_b * m1_c;
-    C_L[52]  = 0.50 * m1_d * m1_e;
+    C_L[52]  = 0.5 * m1_d * m1_e;
     C_L[53]  = -0.25 * m1_d * m1_e;
 
     C_L[132] = +0.25 * f_interp_ce * m1_b;
@@ -72,7 +72,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS4(std::vector<double>& C_
     C_L[140] = -0.25 * f_interp_ce * m1_b;
     C_L[142] = +0.25 * f_interp_ce * m1_b;
 
-    C_L[157] = 0.50 * m1_b * m1_e;
+    C_L[157] = 0.5 * m1_b * m1_e;
     C_L[158] = -0.25 * m1_b * m1_e;
 
     C_L[162] = +0.25 * f_interp_bd * m1_c;
@@ -87,7 +87,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS4(std::vector<double>& C_
     C_L[250] = -0.25 * f_interp_bd * m1_e;
     C_L[254] = +0.25 * f_interp_bd * m1_e;
 
-    C_L[260] = 0.50 * m1_c * m1_d;
+    C_L[260] = 0.5 * m1_c * m1_d;
     C_L[261] = -0.25 * m1_c * m1_d;
 
     C_L[275] = +0.25 * f_interp_ce * m1_d;
@@ -118,13 +118,13 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS5(std::vector<double>& C_
     C_L[60]  = -0.25 * f_interp_ce * m1_f;
     C_L[63]  = +0.25 * f_interp_ce * m1_f;
 
-    C_L[72]  = 0.50 * m1_a * m1_c;
+    C_L[72]  = 0.5 * m1_a * m1_c;
     C_L[73]  = -0.25 * m1_a * m1_c;
 
     C_L[84]  = -0.25 * f_interp_ce * m1_a;
 
     C_L[93]  = -0.25 * m1_a * m1_e;
-    C_L[98]  = 0.50 * m1_a * m1_e;
+    C_L[98]  = 0.5 * m1_a * m1_e;
 
     C_L[165] = -0.25 * f_interp_af * m1_c;
     C_L[166] = +0.25 * f_interp_af * m1_c;
@@ -139,12 +139,12 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS5(std::vector<double>& C_
     C_L[251] = +0.25 * f_interp_af * m1_e;
 
     C_L[319] = -0.25 * m1_c * m1_f;
-    C_L[325] = 0.50 * m1_c * m1_f;
+    C_L[325] = 0.5 * m1_c * m1_f;
 
     C_L[342] = -0.25 * f_interp_ce * m1_f;
 
     C_L[345] = -0.25 * m1_e * m1_f;
-    C_L[346] = 0.50 * m1_e * m1_f;
+    C_L[346] = 0.5 * m1_e * m1_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS6(std::vector<double>& C_L) const {
@@ -169,12 +169,12 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS6(std::vector<double>& C_
     C_L[60]  = -0.25 * f_interp_bd * m1_f;
     C_L[61]  = +0.25 * f_interp_bd * m1_f;
 
-    C_L[68]  = 0.50 * m1_a * m1_b;
+    C_L[68]  = 0.5 * m1_a * m1_b;
     C_L[69]  = -0.25 * m1_a * m1_b;
 
     C_L[84]  = -0.25 * f_interp_bd * m1_a;
 
-    C_L[108] = 0.50 * m1_a * m1_d;
+    C_L[108] = 0.5 * m1_a * m1_d;
     C_L[109] = -0.25 * m1_a * m1_d;
 
     C_L[133] = -0.25 * f_interp_af * m1_b;
@@ -188,12 +188,12 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS6(std::vector<double>& C_
     C_L[282] = +0.25 * f_interp_af * m1_d;
 
     C_L[309] = -0.25 * m1_b * m1_f;
-    C_L[310] = 0.50 * m1_b * m1_f;
+    C_L[310] = 0.5 * m1_b * m1_f;
 
     C_L[342] = -0.25 * f_interp_bd * m1_f;
 
     C_L[349] = -0.25 * m1_d * m1_f;
-    C_L[350] = 0.50 * m1_d * m1_f;
+    C_L[350] = 0.5 * m1_d * m1_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS7(std::vector<double>& C_L) const {
@@ -220,7 +220,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS7(std::vector<double>& C_
 
     C_L[43]  = +0.25 * f_interp_bf * m2_d;
 
-    C_L[127] = 0.50 * m2_b * m2_c;
+    C_L[127] = 0.5 * m2_b * m2_c;
     C_L[128] = -0.25 * m2_b * m2_c;
 
     C_L[129] = +0.25 * f_interp_cd * m2_b;
@@ -228,7 +228,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS7(std::vector<double>& C_
     C_L[135] = -0.25 * f_interp_cd * m2_b;
     C_L[137] = +0.25 * f_interp_cd * m2_b;
 
-    C_L[144] = 0.50 * m2_b * m2_d;
+    C_L[144] = 0.5 * m2_b * m2_d;
     C_L[145] = -0.25 * m2_b * m2_d;
 
     C_L[210] = -0.25 * f_interp_bf * m2_c;
@@ -236,7 +236,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS7(std::vector<double>& C_
     C_L[249] = -0.25 * f_interp_bf * m2_d;
 
     C_L[273] = -0.25 * m2_c * m2_f;
-    C_L[274] = 0.50 * m2_c * m2_f;
+    C_L[274] = 0.5 * m2_c * m2_f;
 
     C_L[278] = +0.25 * f_interp_cd * m2_f;
     C_L[280] = -0.25 * f_interp_cd * m2_f;
@@ -244,7 +244,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS7(std::vector<double>& C_
     C_L[289] = +0.25 * f_interp_cd * m2_f;
 
     C_L[290] = -0.25 * m2_d * m2_f;
-    C_L[291] = 0.50 * m2_d * m2_f;
+    C_L[291] = 0.5 * m2_d * m2_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS8(std::vector<double>& C_L) const {
@@ -271,7 +271,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS8(std::vector<double>& C_
 
     C_L[42]  = +0.25 * f_interp_ae * m2_d;
 
-    C_L[74]  = 0.50 * m2_a * m2_c;
+    C_L[74]  = 0.5 * m2_a * m2_c;
     C_L[75]  = -0.25 * m2_a * m2_c;
 
     C_L[76]  = +0.25 * f_interp_cd * m2_a;
@@ -279,14 +279,14 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS8(std::vector<double>& C_
     C_L[82]  = -0.25 * f_interp_cd * m2_a;
     C_L[85]  = +0.25 * f_interp_cd * m2_a;
 
-    C_L[91]  = 0.50 * m2_a * m2_d;
+    C_L[91]  = 0.5 * m2_a * m2_d;
     C_L[92]  = -0.25 * m2_a * m2_d;
 
     C_L[210] = -0.25 * f_interp_ae * m2_c;
 
     C_L[249] = -0.25 * f_interp_ae * m2_d;
 
-    C_L[326] = 0.50 * m2_c * m2_e;
+    C_L[326] = 0.5 * m2_c * m2_e;
     C_L[327] = -0.25 * m2_c * m2_e;
 
     C_L[331] = +0.25 * f_interp_cd * m2_e;
@@ -294,7 +294,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS8(std::vector<double>& C_
     C_L[338] = -0.25 * f_interp_cd * m2_e;
     C_L[340] = +0.25 * f_interp_cd * m2_e;
 
-    C_L[343] = 0.50 * m2_d * m2_e;
+    C_L[343] = 0.5 * m2_d * m2_e;
     C_L[344] = -0.25 * m2_d * m2_e;
 }
 
@@ -312,10 +312,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS9(std::vector<double>& C_
     const double f_interp_ae = f_interp(m2_a * m2_e);
     const double f_interp_bf = f_interp(m2_b * m2_f);
 
-    C_L[8]   = 0.50 * m2_a * m2_b;
+    C_L[8]   = 0.5 * m2_a * m2_b;
     C_L[9]   = -0.25 * m2_a * m2_b;
     C_L[66]  = -0.25 * m2_e * m2_f;
-    C_L[67]  = 0.50 * m2_e * m2_f;
+    C_L[67]  = 0.5 * m2_e * m2_f;
 
     C_L[77]  = -0.25 * f_interp_bf * m2_a;
     C_L[78]  = +0.25 * f_interp_bf * m2_a;
@@ -323,7 +323,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS9(std::vector<double>& C_
     C_L[83]  = +0.25 * f_interp_bf * m2_a;
 
     C_L[115] = -0.25 * m2_a * m2_f;
-    C_L[120] = 0.50 * m2_a * m2_f;
+    C_L[120] = 0.5 * m2_a * m2_f;
 
     C_L[130] = -0.25 * f_interp_ae * m2_b;
     C_L[131] = +0.25 * f_interp_ae * m2_b;
@@ -336,7 +336,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS9(std::vector<double>& C_
     C_L[286] = -0.25 * f_interp_ae * m2_f;
 
     C_L[298] = -0.25 * m2_b * m2_e;
-    C_L[302] = 0.50 * m2_b * m2_e;
+    C_L[302] = 0.5 * m2_b * m2_e;
 
     C_L[332] = -0.25 * f_interp_bf * m2_e;
     C_L[333] = +0.25 * f_interp_bf * m2_e;
@@ -358,7 +358,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS10(std::vector<double>& C
     const double f_interp_bd = f_interp(m3_b * m3_d);
     const double f_interp_cf = f_interp(m3_c * m3_f);
 
-    C_L[127] = 0.50 * m3_b * m3_c;
+    C_L[127] = 0.5 * m3_b * m3_c;
     C_L[128] = -0.25 * m3_b * m3_c;
 
     C_L[133] = -0.25 * f_interp_cf * m3_b;
@@ -367,7 +367,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS10(std::vector<double>& C
     C_L[143] = -0.25 * f_interp_cf * m3_b;
 
     C_L[159] = -0.25 * m3_b * m3_f;
-    C_L[160] = 0.50 * m3_b * m3_f;
+    C_L[160] = 0.5 * m3_b * m3_f;
 
     C_L[161] = +0.25 * f_interp_bd * m3_c;
     C_L[163] = -0.25 * f_interp_bd * m3_c;
@@ -381,7 +381,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS10(std::vector<double>& C
     C_L[253] = -0.25 * f_interp_bd * m3_f;
     C_L[257] = +0.25 * f_interp_bd * m3_f;
 
-    C_L[258] = 0.50 * m3_c * m3_d;
+    C_L[258] = 0.5 * m3_c * m3_d;
     C_L[259] = -0.25 * m3_c * m3_d;
 
     C_L[276] = -0.25 * f_interp_cf * m3_d;
@@ -390,7 +390,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS10(std::vector<double>& C
     C_L[284] = -0.25 * f_interp_cf * m3_d;
 
     C_L[290] = -0.25 * m3_d * m3_f;
-    C_L[291] = 0.50 * m3_d * m3_f;
+    C_L[291] = 0.5 * m3_d * m3_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS11(std::vector<double>& C_L) const {
@@ -407,7 +407,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS11(std::vector<double>& C
     const double f_interp_ae = f_interp(m3_a * m3_e);
     const double f_interp_cf = f_interp(m3_c * m3_f);
 
-    C_L[72]  = 0.50 * m3_a * m3_c;
+    C_L[72]  = 0.5 * m3_a * m3_c;
     C_L[73]  = -0.25 * m3_a * m3_c;
 
     C_L[77]  = -0.25 * f_interp_cf * m3_a;
@@ -416,7 +416,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS11(std::vector<double>& C
     C_L[86]  = -0.25 * f_interp_cf * m3_a;
 
     C_L[97]  = -0.25 * m3_a * m3_f;
-    C_L[103] = 0.50 * m3_a * m3_f;
+    C_L[103] = 0.5 * m3_a * m3_f;
 
     C_L[163] = -0.25 * f_interp_ae * m3_c;
     C_L[164] = +0.25 * f_interp_ae * m3_c;
@@ -431,7 +431,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS11(std::vector<double>& C
     C_L[253] = -0.25 * f_interp_ae * m3_f;
 
     C_L[315] = -0.25 * m3_c * m3_e;
-    C_L[320] = 0.50 * m3_c * m3_e;
+    C_L[320] = 0.5 * m3_c * m3_e;
 
     C_L[332] = -0.25 * f_interp_cf * m3_e;
     C_L[333] = +0.25 * f_interp_cf * m3_e;
@@ -439,7 +439,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS11(std::vector<double>& C
     C_L[341] = -0.25 * f_interp_cf * m3_e;
 
     C_L[345] = -0.25 * m3_e * m3_f;
-    C_L[346] = 0.50 * m3_e * m3_f;
+    C_L[346] = 0.5 * m3_e * m3_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS12(std::vector<double>& C_L) const {
@@ -456,7 +456,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS12(std::vector<double>& C
     const double f_interp_ae = f_interp(m3_a * m3_e);
     const double f_interp_bd = f_interp(m3_b * m3_d);
 
-    C_L[70]  = 0.50 * m3_a * m3_b;
+    C_L[70]  = 0.5 * m3_a * m3_b;
     C_L[71]  = -0.25 * m3_a * m3_b;
 
     C_L[76]  = +0.25 * f_interp_bd * m3_a;
@@ -464,7 +464,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS12(std::vector<double>& C
     C_L[83]  = +0.25 * f_interp_bd * m3_a;
     C_L[86]  = -0.25 * f_interp_bd * m3_a;
 
-    C_L[110] = 0.50 * m3_a * m3_d;
+    C_L[110] = 0.5 * m3_a * m3_d;
     C_L[111] = -0.25 * m3_a * m3_d;
 
     C_L[132] = +0.25 * f_interp_ae * m3_b;
@@ -477,7 +477,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS12(std::vector<double>& C
     C_L[282] = +0.25 * f_interp_ae * m3_d;
     C_L[284] = -0.25 * f_interp_ae * m3_d;
 
-    C_L[307] = 0.50 * m3_b * m3_e;
+    C_L[307] = 0.5 * m3_b * m3_e;
     C_L[308] = -0.25 * m3_b * m3_e;
 
     C_L[331] = +0.25 * f_interp_bd * m3_e;
@@ -485,7 +485,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS12(std::vector<double>& C
     C_L[339] = +0.25 * f_interp_bd * m3_e;
     C_L[341] = -0.25 * f_interp_bd * m3_e;
 
-    C_L[347] = 0.50 * m3_d * m3_e;
+    C_L[347] = 0.5 * m3_d * m3_e;
     C_L[348] = -0.25 * m3_d * m3_e;
 }
 
@@ -503,7 +503,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS13(std::vector<double>& C
     const double f_interp_bf = f_interp(m4_b * m4_f);
     const double f_interp_ce = f_interp(m4_c * m4_e);
 
-    C_L[125] = 0.50 * m4_b * m4_c;
+    C_L[125] = 0.5 * m4_b * m4_c;
     C_L[126] = -0.25 * m4_b * m4_c;
 
     C_L[130] = -0.25 * f_interp_ce * m4_b;
@@ -512,7 +512,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS13(std::vector<double>& C
     C_L[138] = -0.25 * f_interp_ce * m4_b;
 
     C_L[146] = -0.25 * m4_b * m4_e;
-    C_L[151] = 0.50 * m4_b * m4_e;
+    C_L[151] = 0.5 * m4_b * m4_e;
 
     C_L[165] = -0.25 * f_interp_bf * m4_c;
     C_L[166] = +0.25 * f_interp_bf * m4_c;
@@ -527,7 +527,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS13(std::vector<double>& C
     C_L[255] = -0.25 * f_interp_bf * m4_e;
 
     C_L[266] = -0.25 * m4_c * m4_f;
-    C_L[272] = 0.50 * m4_c * m4_f;
+    C_L[272] = 0.5 * m4_c * m4_f;
 
     C_L[279] = +0.25 * f_interp_ce * m4_f;
     C_L[280] = -0.25 * f_interp_ce * m4_f;
@@ -535,7 +535,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS13(std::vector<double>& C
     C_L[289] = +0.25 * f_interp_ce * m4_f;
 
     C_L[292] = -0.25 * m4_e * m4_f;
-    C_L[293] = 0.50 * m4_e * m4_f;
+    C_L[293] = 0.5 * m4_e * m4_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS14(std::vector<double>& C_L) const {
@@ -552,7 +552,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS14(std::vector<double>& C
     const double f_interp_ad = f_interp(m4_a * m4_d);
     const double f_interp_ce = f_interp(m4_c * m4_e);
 
-    C_L[74]  = 0.50 * m4_a * m4_c;
+    C_L[74]  = 0.5 * m4_a * m4_c;
     C_L[75]  = -0.25 * m4_a * m4_c;
 
     C_L[79]  = +0.25 * f_interp_ce * m4_a;
@@ -560,7 +560,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS14(std::vector<double>& C
     C_L[87]  = -0.25 * f_interp_ce * m4_a;
     C_L[89]  = +0.25 * f_interp_ce * m4_a;
 
-    C_L[104] = 0.50 * m4_a * m4_e;
+    C_L[104] = 0.5 * m4_a * m4_e;
     C_L[105] = -0.25 * m4_a * m4_e;
 
     C_L[162] = +0.25 * f_interp_ad * m4_c;
@@ -575,7 +575,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS14(std::vector<double>& C
     C_L[251] = +0.25 * f_interp_ad * m4_e;
     C_L[255] = -0.25 * f_interp_ad * m4_e;
 
-    C_L[313] = 0.50 * m4_c * m4_d;
+    C_L[313] = 0.5 * m4_c * m4_d;
     C_L[314] = -0.25 * m4_c * m4_d;
 
     C_L[328] = +0.25 * f_interp_ce * m4_d;
@@ -583,7 +583,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS14(std::vector<double>& C
     C_L[334] = -0.25 * f_interp_ce * m4_d;
     C_L[336] = +0.25 * f_interp_ce * m4_d;
 
-    C_L[343] = 0.50 * m4_d * m4_e;
+    C_L[343] = 0.5 * m4_d * m4_e;
     C_L[344] = -0.25 * m4_d * m4_e;
 }
 
@@ -601,7 +601,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS15(std::vector<double>& C
     const double f_interp_ad = f_interp(m4_a * m4_d);
     const double f_interp_bf = f_interp(m4_b * m4_f);
 
-    C_L[68]  = 0.50 * m4_a * m4_b;
+    C_L[68]  = 0.5 * m4_a * m4_b;
     C_L[69]  = -0.25 * m4_a * m4_b;
 
     C_L[80]  = -0.25 * f_interp_bf * m4_a;
@@ -610,7 +610,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS15(std::vector<double>& C
     C_L[88]  = +0.25 * f_interp_bf * m4_a;
 
     C_L[123] = -0.25 * m4_a * m4_f;
-    C_L[124] = 0.50 * m4_a * m4_f;
+    C_L[124] = 0.5 * m4_a * m4_f;
 
     C_L[129] = +0.25 * f_interp_ad * m4_b;
     C_L[130] = -0.25 * f_interp_ad * m4_b;
@@ -622,7 +622,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS15(std::vector<double>& C
     C_L[285] = +0.25 * f_interp_ad * m4_f;
     C_L[288] = -0.25 * f_interp_ad * m4_f;
 
-    C_L[294] = 0.50 * m4_b * m4_d;
+    C_L[294] = 0.5 * m4_b * m4_d;
     C_L[295] = -0.25 * m4_b * m4_d;
 
     C_L[329] = -0.25 * f_interp_bf * m4_d;
@@ -631,7 +631,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS15(std::vector<double>& C
     C_L[335] = +0.25 * f_interp_bf * m4_d;
 
     C_L[349] = -0.25 * m4_d * m4_f;
-    C_L[350] = 0.50 * m4_d * m4_f;
+    C_L[350] = 0.5 * m4_d * m4_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS16(std::vector<double>& C_L) const {
@@ -656,13 +656,13 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS16(std::vector<double>& C
     C_L[48]  = +0.25 * f_interp_cf * m5_e;
     C_L[51]  = +0.25 * f_interp_cf * m5_e;
 
-    C_L[125] = 0.50 * m5_b * m5_c;
+    C_L[125] = 0.5 * m5_b * m5_c;
     C_L[126] = -0.25 * m5_b * m5_c;
 
     C_L[139] = -0.25 * f_interp_cf * m5_b;
 
     C_L[150] = -0.25 * m5_b * m5_f;
-    C_L[156] = 0.50 * m5_b * m5_f;
+    C_L[156] = 0.5 * m5_b * m5_f;
 
     C_L[163] = -0.25 * f_interp_be * m5_c;
     C_L[164] = +0.25 * f_interp_be * m5_c;
@@ -677,12 +677,12 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS16(std::vector<double>& C
     C_L[257] = +0.25 * f_interp_be * m5_f;
 
     C_L[262] = -0.25 * m5_c * m5_e;
-    C_L[267] = 0.50 * m5_c * m5_e;
+    C_L[267] = 0.5 * m5_c * m5_e;
 
     C_L[287] = -0.25 * f_interp_cf * m5_e;
 
     C_L[292] = -0.25 * m5_e * m5_f;
-    C_L[293] = 0.50 * m5_e * m5_f;
+    C_L[293] = 0.5 * m5_e * m5_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS17(std::vector<double>& C_L) const {
@@ -699,10 +699,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS17(std::vector<double>& C
     const double f_interp_ad = f_interp(m5_a * m5_d);
     const double f_interp_cf = f_interp(m5_c * m5_f);
 
-    C_L[10]  = 0.50 * m5_a * m5_c;
+    C_L[10]  = 0.5 * m5_a * m5_c;
     C_L[11]  = -0.25 * m5_a * m5_c;
     C_L[64]  = -0.25 * m5_d * m5_f;
-    C_L[65]  = 0.50 * m5_d * m5_f;
+    C_L[65]  = 0.5 * m5_d * m5_f;
 
     C_L[80]  = -0.25 * f_interp_cf * m5_a;
     C_L[81]  = +0.25 * f_interp_cf * m5_a;
@@ -710,7 +710,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS17(std::vector<double>& C
     C_L[90]  = -0.25 * f_interp_cf * m5_a;
 
     C_L[106] = -0.25 * m5_a * m5_f;
-    C_L[107] = 0.50 * m5_a * m5_f;
+    C_L[107] = 0.5 * m5_a * m5_f;
 
     C_L[161] = +0.25 * f_interp_ad * m5_c;
     C_L[163] = -0.25 * f_interp_ad * m5_c;
@@ -724,7 +724,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS17(std::vector<double>& C
     C_L[252] = +0.25 * f_interp_ad * m5_f;
     C_L[256] = -0.25 * f_interp_ad * m5_f;
 
-    C_L[311] = 0.50 * m5_c * m5_d;
+    C_L[311] = 0.5 * m5_c * m5_d;
     C_L[312] = -0.25 * m5_c * m5_d;
 
     C_L[329] = -0.25 * f_interp_cf * m5_d;
@@ -755,7 +755,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS18(std::vector<double>& C
     C_L[47]  = -0.25 * f_interp_ad * m5_e;
     C_L[50]  = +0.25 * f_interp_ad * m5_e;
 
-    C_L[70]  = 0.50 * m5_a * m5_b;
+    C_L[70]  = 0.5 * m5_a * m5_b;
     C_L[71]  = -0.25 * m5_a * m5_b;
 
     C_L[79]  = +0.25 * f_interp_be * m5_a;
@@ -763,14 +763,14 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS18(std::vector<double>& C
     C_L[88]  = +0.25 * f_interp_be * m5_a;
     C_L[90]  = -0.25 * f_interp_be * m5_a;
 
-    C_L[121] = 0.50 * m5_a * m5_e;
+    C_L[121] = 0.5 * m5_a * m5_e;
     C_L[122] = -0.25 * m5_a * m5_e;
 
     C_L[139] = -0.25 * f_interp_ad * m5_b;
 
     C_L[287] = -0.25 * f_interp_ad * m5_e;
 
-    C_L[296] = 0.50 * m5_b * m5_d;
+    C_L[296] = 0.5 * m5_b * m5_d;
     C_L[297] = -0.25 * m5_b * m5_d;
 
     C_L[328] = +0.25 * f_interp_be * m5_d;
@@ -778,7 +778,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS18(std::vector<double>& C
     C_L[335] = +0.25 * f_interp_be * m5_d;
     C_L[337] = -0.25 * f_interp_be * m5_d;
 
-    C_L[347] = 0.50 * m5_d * m5_e;
+    C_L[347] = 0.5 * m5_d * m5_e;
     C_L[348] = -0.25 * m5_d * m5_e;
 }
 
@@ -798,14 +798,14 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_DES1(std::vector<double>& C_
     const double f_interp_be = f_interp(n0_b * n0_e);
     const double f_interp_cd = f_interp(n0_c * n0_d);
 
-    C_L[0]  = 0.12 * n0_b * n0_c * n0_f;
-    C_L[1]  = 0.12 * n0_b * n0_d * n0_f;
-    C_L[2]  = 0.12 * n0_c * n0_e * n0_f;
-    C_L[3]  = 0.12 * n0_d * n0_e * n0_f;
-    C_L[4]  = 0.12 * n0_a * n0_b * n0_c;
-    C_L[5]  = 0.12 * n0_a * n0_b * n0_d;
-    C_L[6]  = 0.12 * n0_a * n0_c * n0_e;
-    C_L[7]  = 0.12 * n0_a * n0_d * n0_e;
+    C_L[0]  = 0.125 * n0_b * n0_c * n0_f;
+    C_L[1]  = 0.125 * n0_b * n0_d * n0_f;
+    C_L[2]  = 0.125 * n0_c * n0_e * n0_f;
+    C_L[3]  = 0.125 * n0_d * n0_e * n0_f;
+    C_L[4]  = 0.125 * n0_a * n0_b * n0_c;
+    C_L[5]  = 0.125 * n0_a * n0_b * n0_d;
+    C_L[6]  = 0.125 * n0_a * n0_c * n0_e;
+    C_L[7]  = 0.125 * n0_a * n0_d * n0_e;
 
     C_L[8]  = -0.25 * f_interp_cd * n0_b * n0_f;
     C_L[9]  = +0.25 * f_interp_cd * n0_b * n0_f;
@@ -860,14 +860,14 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_DES2(std::vector<double>& C_
     const double f_interp_be = f_interp(n0_b * n0_e);
     const double f_interp_cd = f_interp(n0_c * n0_d);
 
-    C_L[0]  = 0.12 * n0_a * n0_c * n0_e;
-    C_L[1]  = 0.12 * n0_a * n0_d * n0_e;
-    C_L[2]  = 0.12 * n0_a * n0_b * n0_c;
-    C_L[3]  = 0.12 * n0_a * n0_b * n0_d;
-    C_L[4]  = 0.12 * n0_c * n0_e * n0_f;
-    C_L[5]  = 0.12 * n0_d * n0_e * n0_f;
-    C_L[6]  = 0.12 * n0_b * n0_c * n0_f;
-    C_L[7]  = 0.12 * n0_b * n0_d * n0_f;
+    C_L[0]  = 0.125 * n0_a * n0_c * n0_e;
+    C_L[1]  = 0.125 * n0_a * n0_d * n0_e;
+    C_L[2]  = 0.125 * n0_a * n0_b * n0_c;
+    C_L[3]  = 0.125 * n0_a * n0_b * n0_d;
+    C_L[4]  = 0.125 * n0_c * n0_e * n0_f;
+    C_L[5]  = 0.125 * n0_d * n0_e * n0_f;
+    C_L[6]  = 0.125 * n0_b * n0_c * n0_f;
+    C_L[7]  = 0.125 * n0_b * n0_d * n0_f;
 
     C_L[8]  = -0.25 * f_interp_cd * n0_a * n0_e;
     C_L[9]  = +0.25 * f_interp_cd * n0_a * n0_e;
@@ -922,14 +922,14 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_DES3(std::vector<double>& C_
     const double f_interp_be = f_interp(n0_b * n0_e);
     const double f_interp_cd = f_interp(n0_c * n0_d);
 
-    C_L[0]  = 0.12 * n0_a * n0_b * n0_d;
-    C_L[1]  = 0.12 * n0_a * n0_b * n0_c;
-    C_L[2]  = 0.12 * n0_a * n0_d * n0_e;
-    C_L[3]  = 0.12 * n0_a * n0_c * n0_e;
-    C_L[4]  = 0.12 * n0_b * n0_d * n0_f;
-    C_L[5]  = 0.12 * n0_b * n0_c * n0_f;
-    C_L[6]  = 0.12 * n0_d * n0_e * n0_f;
-    C_L[7]  = 0.12 * n0_c * n0_e * n0_f;
+    C_L[0]  = 0.125 * n0_a * n0_b * n0_d;
+    C_L[1]  = 0.125 * n0_a * n0_b * n0_c;
+    C_L[2]  = 0.125 * n0_a * n0_d * n0_e;
+    C_L[3]  = 0.125 * n0_a * n0_c * n0_e;
+    C_L[4]  = 0.125 * n0_b * n0_d * n0_f;
+    C_L[5]  = 0.125 * n0_b * n0_c * n0_f;
+    C_L[6]  = 0.125 * n0_d * n0_e * n0_f;
+    C_L[7]  = 0.125 * n0_c * n0_e * n0_f;
 
     C_L[8]  = +0.25 * f_interp_cd * n0_a * n0_b;
     C_L[9]  = -0.25 * f_interp_cd * n0_a * n0_b;
@@ -975,17 +975,17 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_0(std::vector<doub
     C_L.assign(n_microstates(), 0.0);
     C_L[169] = -0.25;
     C_L[171] = -0.25;
-    C_L[172] = 1.00;
+    C_L[172] = 1.0;
     C_L[173] = -0.25;
     C_L[182] = -0.25;
-    C_L[183] = 1.00;
+    C_L[183] = 1.0;
     C_L[184] = -0.25;
     C_L[189] = -0.25;
     C_L[216] = -0.25;
-    C_L[221] = 1.00;
+    C_L[221] = 1.0;
     C_L[222] = -0.25;
     C_L[223] = -0.25;
-    C_L[235] = 1.00;
+    C_L[235] = 1.0;
     C_L[236] = -0.25;
     C_L[237] = -0.25;
     C_L[241] = -0.25;
@@ -998,22 +998,22 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_1(std::vector<doub
     C_L.assign(n_microstates(), 0.0);
     C_L[169] = -0.25;
     C_L[171] = -0.25;
-    C_L[172] = 0.33;
-    C_L[173] = -0.08;
+    C_L[172] = 0.333333333333333;
+    C_L[173] = -0.083333333333333;
     C_L[182] = -0.25;
-    C_L[183] = 0.33;
-    C_L[184] = -0.08;
-    C_L[187] = 1.33;
-    C_L[188] = -0.33;
+    C_L[183] = 0.333333333333333;
+    C_L[184] = -0.083333333333333;
+    C_L[187] = 1.333333333333332;
+    C_L[188] = -0.333333333333333;
     C_L[189] = -0.25;
     C_L[216] = -0.25;
-    C_L[217] = 1.33;
-    C_L[218] = -0.33;
-    C_L[221] = 0.33;
-    C_L[222] = -0.08;
+    C_L[217] = 1.333333333333332;
+    C_L[218] = -0.333333333333333;
+    C_L[221] = 0.333333333333333;
+    C_L[222] = -0.083333333333333;
     C_L[223] = -0.25;
-    C_L[235] = 0.33;
-    C_L[236] = -0.08;
+    C_L[235] = 0.333333333333333;
+    C_L[236] = -0.083333333333333;
     C_L[237] = -0.25;
     C_L[241] = -0.25;
 }
@@ -1023,26 +1023,26 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_2(std::vector<doub
     // Constant weights (no FON dependence)
 
     C_L.assign(n_microstates(), 0.0);
-    C_L[169] = -0.08;
+    C_L[169] = -0.083333333333333;
     C_L[171] = -0.25;
-    C_L[172] = 0.33;
+    C_L[172] = 0.333333333333333;
     C_L[173] = -0.25;
     C_L[182] = -0.25;
-    C_L[183] = 0.33;
+    C_L[183] = 0.333333333333333;
     C_L[184] = -0.25;
-    C_L[189] = -0.08;
-    C_L[216] = -0.08;
-    C_L[218] = -0.33;
-    C_L[221] = 0.33;
+    C_L[189] = -0.083333333333333;
+    C_L[216] = -0.083333333333333;
+    C_L[218] = -0.333333333333333;
+    C_L[221] = 0.333333333333333;
     C_L[222] = -0.25;
     C_L[223] = -0.25;
-    C_L[224] = 1.33;
-    C_L[235] = 0.33;
+    C_L[224] = 1.333333333333332;
+    C_L[235] = 0.333333333333333;
     C_L[236] = -0.25;
     C_L[237] = -0.25;
-    C_L[238] = 1.33;
-    C_L[241] = -0.08;
-    C_L[243] = -0.33;
+    C_L[238] = 1.333333333333332;
+    C_L[241] = -0.083333333333333;
+    C_L[243] = -0.333333333333333;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_3(std::vector<double>& C_L) const {
@@ -1050,30 +1050,30 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_3(std::vector<doub
     // Constant weights (no FON dependence)
 
     C_L.assign(n_microstates(), 0.0);
-    C_L[169] = -0.08;
-    C_L[171] = -0.14;
-    C_L[172] = 0.11;
-    C_L[173] = -0.31;
-    C_L[182] = -0.14;
-    C_L[183] = 0.11;
-    C_L[184] = -0.31;
-    C_L[187] = 0.44;
-    C_L[188] = -0.33;
-    C_L[189] = -0.31;
-    C_L[190] = 1.78;
-    C_L[216] = -0.31;
-    C_L[217] = 0.44;
-    C_L[218] = -0.22;
-    C_L[221] = 0.11;
-    C_L[222] = -0.08;
-    C_L[223] = -0.14;
-    C_L[224] = 0.44;
-    C_L[235] = 0.11;
-    C_L[236] = -0.08;
-    C_L[237] = -0.14;
-    C_L[238] = 0.44;
-    C_L[241] = -0.08;
-    C_L[243] = -0.33;
+    C_L[169] = -0.083333333333333;
+    C_L[171] = -0.138888888888889;
+    C_L[172] = 0.111111111111111;
+    C_L[173] = -0.305555555555555;
+    C_L[182] = -0.138888888888889;
+    C_L[183] = 0.111111111111111;
+    C_L[184] = -0.305555555555555;
+    C_L[187] = 0.444444444444443;
+    C_L[188] = -0.333333333333333;
+    C_L[189] = -0.305555555555555;
+    C_L[190] = 1.777777777777775;
+    C_L[216] = -0.305555555555555;
+    C_L[217] = 0.444444444444445;
+    C_L[218] = -0.222222222222222;
+    C_L[221] = 0.11111111111111;
+    C_L[222] = -0.083333333333333;
+    C_L[223] = -0.138888888888889;
+    C_L[224] = 0.444444444444443;
+    C_L[235] = 0.111111111111111;
+    C_L[236] = -0.083333333333333;
+    C_L[237] = -0.138888888888889;
+    C_L[238] = 0.444444444444445;
+    C_L[241] = -0.083333333333333;
+    C_L[243] = -0.333333333333333;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_4(std::vector<double>& C_L) const {
@@ -1081,31 +1081,31 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_4(std::vector<doub
     // Constant weights (no FON dependence)
 
     C_L.assign(n_microstates(), 0.0);
-    C_L[169] = -0.33;
-    C_L[171] = -0.11;
-    C_L[172] = 0.22;
-    C_L[173] = -0.11;
-    C_L[182] = -0.11;
-    C_L[183] = 0.22;
-    C_L[184] = -0.11;
-    C_L[187] = 0.22;
-    C_L[188] = -0.33;
-    C_L[189] = -0.11;
-    C_L[190] = 0.22;
-    C_L[216] = -0.11;
-    C_L[217] = 0.22;
-    C_L[218] = -0.11;
-    C_L[221] = 0.22;
-    C_L[222] = -0.33;
-    C_L[223] = -0.11;
-    C_L[224] = 0.22;
-    C_L[235] = 0.22;
-    C_L[236] = -0.33;
-    C_L[237] = -0.11;
-    C_L[238] = 0.22;
-    C_L[241] = -0.33;
-    C_L[242] = 2.00;
-    C_L[243] = -0.33;
+    C_L[169] = -0.333333333333333;
+    C_L[171] = -0.111111111111111;
+    C_L[172] = 0.222222222222222;
+    C_L[173] = -0.111111111111111;
+    C_L[182] = -0.111111111111111;
+    C_L[183] = 0.222222222222222;
+    C_L[184] = -0.111111111111111;
+    C_L[187] = 0.222222222222223;
+    C_L[188] = -0.333333333333333;
+    C_L[189] = -0.111111111111111;
+    C_L[190] = 0.22222222222222;
+    C_L[216] = -0.11111111111111;
+    C_L[217] = 0.222222222222222;
+    C_L[218] = -0.111111111111111;
+    C_L[221] = 0.22222222222222;
+    C_L[222] = -0.333333333333333;
+    C_L[223] = -0.111111111111111;
+    C_L[224] = 0.222222222222223;
+    C_L[235] = 0.222222222222221;
+    C_L[236] = -0.333333333333333;
+    C_L[237] = -0.111111111111111;
+    C_L[238] = 0.222222222222222;
+    C_L[241] = -0.333333333333333;
+    C_L[242] = 1.999999999999996;
+    C_L[243] = -0.333333333333333;
 }
 
 // ============================================================================
@@ -2951,15 +2951,15 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS4_oss_fon_mixed_bd_
     const double dx_dn_ce = m1_e - m1_c;
     const double df_dn_ce = df_interp_ce * dx_dn_ce;
 
-    d2C_mixed[22] = 0.50;
+    d2C_mixed[22] = 0.5;
     d2C_mixed[23] = -0.25;
-    d2C_mixed[52] = 0.50;
+    d2C_mixed[52] = 0.5;
     d2C_mixed[53] = -0.25;
     d2C_mixed[132] = 0.25 * df_dn_ce;
     d2C_mixed[133] = -0.25 * df_dn_ce;
     d2C_mixed[140] = -0.25 * df_dn_ce;
     d2C_mixed[142] = 0.25 * df_dn_ce;
-    d2C_mixed[157] = -0.50;
+    d2C_mixed[157] = -0.5;
     d2C_mixed[158] = 0.25;
     d2C_mixed[162] = 0.25 * df_dn_bd;
     d2C_mixed[165] = -0.25 * df_dn_bd;
@@ -2969,7 +2969,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS4_oss_fon_mixed_bd_
     d2C_mixed[208] = 0.25 * df_dn_bd;
     d2C_mixed[250] = 0.25 * df_dn_bd;
     d2C_mixed[254] = -0.25 * df_dn_bd;
-    d2C_mixed[260] = -0.50;
+    d2C_mixed[260] = -0.5;
     d2C_mixed[261] = 0.25;
     d2C_mixed[275] = -0.25 * df_dn_ce;
     d2C_mixed[276] = 0.25 * df_dn_ce;
@@ -3004,11 +3004,11 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS5_oss_fon_mixed_af_
     d2C_mixed[59] = -0.25 * df_dn_ce;
     d2C_mixed[60] = 0.25 * df_dn_ce;
     d2C_mixed[63] = -0.25 * df_dn_ce;
-    d2C_mixed[72] = 0.50;
+    d2C_mixed[72] = 0.5;
     d2C_mixed[73] = -0.25;
     d2C_mixed[84] = -0.25 * df_dn_ce;
     d2C_mixed[93] = 0.25;
-    d2C_mixed[98] = -0.50;
+    d2C_mixed[98] = -0.5;
     d2C_mixed[165] = -0.25 * df_dn_af;
     d2C_mixed[166] = 0.25 * df_dn_af;
     d2C_mixed[198] = 0.25 * df_dn_af;
@@ -3018,10 +3018,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS5_oss_fon_mixed_af_
     d2C_mixed[250] = 0.25 * df_dn_af;
     d2C_mixed[251] = -0.25 * df_dn_af;
     d2C_mixed[319] = 0.25;
-    d2C_mixed[325] = -0.50;
+    d2C_mixed[325] = -0.5;
     d2C_mixed[342] = 0.25 * df_dn_ce;
     d2C_mixed[345] = -0.25;
-    d2C_mixed[346] = 0.50;
+    d2C_mixed[346] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS6_oss_fon_mixed_af_bd(
@@ -3051,10 +3051,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS6_oss_fon_mixed_af_
     d2C_mixed[58] = -0.25 * df_dn_bd;
     d2C_mixed[60] = 0.25 * df_dn_bd;
     d2C_mixed[61] = -0.25 * df_dn_bd;
-    d2C_mixed[68] = 0.50;
+    d2C_mixed[68] = 0.5;
     d2C_mixed[69] = -0.25;
     d2C_mixed[84] = -0.25 * df_dn_bd;
-    d2C_mixed[108] = -0.50;
+    d2C_mixed[108] = -0.5;
     d2C_mixed[109] = 0.25;
     d2C_mixed[133] = -0.25 * df_dn_af;
     d2C_mixed[134] = 0.25 * df_dn_af;
@@ -3065,10 +3065,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS6_oss_fon_mixed_af_
     d2C_mixed[281] = 0.25 * df_dn_af;
     d2C_mixed[282] = -0.25 * df_dn_af;
     d2C_mixed[309] = 0.25;
-    d2C_mixed[310] = -0.50;
+    d2C_mixed[310] = -0.5;
     d2C_mixed[342] = 0.25 * df_dn_bd;
     d2C_mixed[349] = -0.25;
-    d2C_mixed[350] = 0.50;
+    d2C_mixed[350] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS7_oss_fon_mixed_bf_cd(
@@ -3098,24 +3098,24 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS7_oss_fon_mixed_bf_
     d2C_mixed[37] = -0.25 * df_dn_bf;
     d2C_mixed[40] = 0.25 * df_dn_bf;
     d2C_mixed[43] = -0.25 * df_dn_bf;
-    d2C_mixed[127] = 0.50;
+    d2C_mixed[127] = 0.5;
     d2C_mixed[128] = -0.25;
     d2C_mixed[129] = 0.25 * df_dn_cd;
     d2C_mixed[130] = -0.25 * df_dn_cd;
     d2C_mixed[135] = -0.25 * df_dn_cd;
     d2C_mixed[137] = 0.25 * df_dn_cd;
-    d2C_mixed[144] = -0.50;
+    d2C_mixed[144] = -0.5;
     d2C_mixed[145] = 0.25;
     d2C_mixed[210] = -0.25 * df_dn_bf;
     d2C_mixed[249] = 0.25 * df_dn_bf;
     d2C_mixed[273] = 0.25;
-    d2C_mixed[274] = -0.50;
+    d2C_mixed[274] = -0.5;
     d2C_mixed[278] = -0.25 * df_dn_cd;
     d2C_mixed[280] = 0.25 * df_dn_cd;
     d2C_mixed[286] = 0.25 * df_dn_cd;
     d2C_mixed[289] = -0.25 * df_dn_cd;
     d2C_mixed[290] = -0.25;
-    d2C_mixed[291] = 0.50;
+    d2C_mixed[291] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS8_oss_fon_mixed_ae_cd(
@@ -3145,23 +3145,23 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS8_oss_fon_mixed_ae_
     d2C_mixed[36] = 0.25 * df_dn_ae;
     d2C_mixed[39] = 0.25 * df_dn_ae;
     d2C_mixed[42] = -0.25 * df_dn_ae;
-    d2C_mixed[74] = 0.50;
+    d2C_mixed[74] = 0.5;
     d2C_mixed[75] = -0.25;
     d2C_mixed[76] = 0.25 * df_dn_cd;
     d2C_mixed[77] = -0.25 * df_dn_cd;
     d2C_mixed[82] = -0.25 * df_dn_cd;
     d2C_mixed[85] = 0.25 * df_dn_cd;
-    d2C_mixed[91] = -0.50;
+    d2C_mixed[91] = -0.5;
     d2C_mixed[92] = 0.25;
     d2C_mixed[210] = -0.25 * df_dn_ae;
     d2C_mixed[249] = 0.25 * df_dn_ae;
-    d2C_mixed[326] = -0.50;
+    d2C_mixed[326] = -0.5;
     d2C_mixed[327] = 0.25;
     d2C_mixed[331] = -0.25 * df_dn_cd;
     d2C_mixed[332] = 0.25 * df_dn_cd;
     d2C_mixed[338] = 0.25 * df_dn_cd;
     d2C_mixed[340] = -0.25 * df_dn_cd;
-    d2C_mixed[343] = 0.50;
+    d2C_mixed[343] = 0.5;
     d2C_mixed[344] = -0.25;
 }
 
@@ -3186,16 +3186,16 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS9_oss_fon_mixed_ae_
     const double dx_dn_bf = m2_f - m2_b;
     const double df_dn_bf = df_interp_bf * dx_dn_bf;
 
-    d2C_mixed[8] = 0.50;
+    d2C_mixed[8] = 0.5;
     d2C_mixed[9] = -0.25;
     d2C_mixed[66] = -0.25;
-    d2C_mixed[67] = 0.50;
+    d2C_mixed[67] = 0.5;
     d2C_mixed[77] = -0.25 * df_dn_bf;
     d2C_mixed[78] = 0.25 * df_dn_bf;
     d2C_mixed[82] = -0.25 * df_dn_bf;
     d2C_mixed[83] = 0.25 * df_dn_bf;
     d2C_mixed[115] = 0.25;
-    d2C_mixed[120] = -0.50;
+    d2C_mixed[120] = -0.5;
     d2C_mixed[130] = -0.25 * df_dn_ae;
     d2C_mixed[131] = 0.25 * df_dn_ae;
     d2C_mixed[135] = -0.25 * df_dn_ae;
@@ -3205,7 +3205,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS9_oss_fon_mixed_ae_
     d2C_mixed[285] = -0.25 * df_dn_ae;
     d2C_mixed[286] = 0.25 * df_dn_ae;
     d2C_mixed[298] = 0.25;
-    d2C_mixed[302] = -0.50;
+    d2C_mixed[302] = -0.5;
     d2C_mixed[332] = 0.25 * df_dn_bf;
     d2C_mixed[333] = -0.25 * df_dn_bf;
     d2C_mixed[338] = 0.25 * df_dn_bf;
@@ -3233,14 +3233,14 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS10_oss_fon_mixed_bd
     const double dx_dn_cf = m3_f - m3_c;
     const double df_dn_cf = df_interp_cf * dx_dn_cf;
 
-    d2C_mixed[127] = 0.50;
+    d2C_mixed[127] = 0.5;
     d2C_mixed[128] = -0.25;
     d2C_mixed[133] = -0.25 * df_dn_cf;
     d2C_mixed[134] = 0.25 * df_dn_cf;
     d2C_mixed[142] = 0.25 * df_dn_cf;
     d2C_mixed[143] = -0.25 * df_dn_cf;
     d2C_mixed[159] = 0.25;
-    d2C_mixed[160] = -0.50;
+    d2C_mixed[160] = -0.5;
     d2C_mixed[161] = 0.25 * df_dn_bd;
     d2C_mixed[163] = -0.25 * df_dn_bd;
     d2C_mixed[197] = -0.25 * df_dn_bd;
@@ -3249,14 +3249,14 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS10_oss_fon_mixed_bd
     d2C_mixed[206] = 0.25 * df_dn_bd;
     d2C_mixed[253] = 0.25 * df_dn_bd;
     d2C_mixed[257] = -0.25 * df_dn_bd;
-    d2C_mixed[258] = -0.50;
+    d2C_mixed[258] = -0.5;
     d2C_mixed[259] = 0.25;
     d2C_mixed[276] = 0.25 * df_dn_cf;
     d2C_mixed[277] = -0.25 * df_dn_cf;
     d2C_mixed[283] = -0.25 * df_dn_cf;
     d2C_mixed[284] = 0.25 * df_dn_cf;
     d2C_mixed[290] = -0.25;
-    d2C_mixed[291] = 0.50;
+    d2C_mixed[291] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS11_oss_fon_mixed_ae_cf(
@@ -3280,14 +3280,14 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS11_oss_fon_mixed_ae
     const double dx_dn_cf = m3_f - m3_c;
     const double df_dn_cf = df_interp_cf * dx_dn_cf;
 
-    d2C_mixed[72] = 0.50;
+    d2C_mixed[72] = 0.5;
     d2C_mixed[73] = -0.25;
     d2C_mixed[77] = -0.25 * df_dn_cf;
     d2C_mixed[78] = 0.25 * df_dn_cf;
     d2C_mixed[85] = 0.25 * df_dn_cf;
     d2C_mixed[86] = -0.25 * df_dn_cf;
     d2C_mixed[97] = 0.25;
-    d2C_mixed[103] = -0.50;
+    d2C_mixed[103] = -0.5;
     d2C_mixed[163] = -0.25 * df_dn_ae;
     d2C_mixed[164] = 0.25 * df_dn_ae;
     d2C_mixed[200] = -0.25 * df_dn_ae;
@@ -3297,13 +3297,13 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS11_oss_fon_mixed_ae
     d2C_mixed[252] = -0.25 * df_dn_ae;
     d2C_mixed[253] = 0.25 * df_dn_ae;
     d2C_mixed[315] = 0.25;
-    d2C_mixed[320] = -0.50;
+    d2C_mixed[320] = -0.5;
     d2C_mixed[332] = 0.25 * df_dn_cf;
     d2C_mixed[333] = -0.25 * df_dn_cf;
     d2C_mixed[340] = -0.25 * df_dn_cf;
     d2C_mixed[341] = 0.25 * df_dn_cf;
     d2C_mixed[345] = -0.25;
-    d2C_mixed[346] = 0.50;
+    d2C_mixed[346] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS12_oss_fon_mixed_ae_bd(
@@ -3327,13 +3327,13 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS12_oss_fon_mixed_ae
     const double dx_dn_bd = m3_d - m3_b;
     const double df_dn_bd = df_interp_bd * dx_dn_bd;
 
-    d2C_mixed[70] = 0.50;
+    d2C_mixed[70] = 0.5;
     d2C_mixed[71] = -0.25;
     d2C_mixed[76] = 0.25 * df_dn_bd;
     d2C_mixed[77] = -0.25 * df_dn_bd;
     d2C_mixed[83] = 0.25 * df_dn_bd;
     d2C_mixed[86] = -0.25 * df_dn_bd;
-    d2C_mixed[110] = -0.50;
+    d2C_mixed[110] = -0.5;
     d2C_mixed[111] = 0.25;
     d2C_mixed[132] = 0.25 * df_dn_ae;
     d2C_mixed[133] = -0.25 * df_dn_ae;
@@ -3343,13 +3343,13 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS12_oss_fon_mixed_ae
     d2C_mixed[276] = 0.25 * df_dn_ae;
     d2C_mixed[282] = -0.25 * df_dn_ae;
     d2C_mixed[284] = 0.25 * df_dn_ae;
-    d2C_mixed[307] = -0.50;
+    d2C_mixed[307] = -0.5;
     d2C_mixed[308] = 0.25;
     d2C_mixed[331] = -0.25 * df_dn_bd;
     d2C_mixed[332] = 0.25 * df_dn_bd;
     d2C_mixed[339] = -0.25 * df_dn_bd;
     d2C_mixed[341] = 0.25 * df_dn_bd;
-    d2C_mixed[347] = 0.50;
+    d2C_mixed[347] = 0.5;
     d2C_mixed[348] = -0.25;
 }
 
@@ -3374,14 +3374,14 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS13_oss_fon_mixed_bf
     const double dx_dn_ce = m4_e - m4_c;
     const double df_dn_ce = df_interp_ce * dx_dn_ce;
 
-    d2C_mixed[125] = 0.50;
+    d2C_mixed[125] = 0.5;
     d2C_mixed[126] = -0.25;
     d2C_mixed[130] = -0.25 * df_dn_ce;
     d2C_mixed[131] = 0.25 * df_dn_ce;
     d2C_mixed[137] = 0.25 * df_dn_ce;
     d2C_mixed[138] = -0.25 * df_dn_ce;
     d2C_mixed[146] = 0.25;
-    d2C_mixed[151] = -0.50;
+    d2C_mixed[151] = -0.5;
     d2C_mixed[165] = -0.25 * df_dn_bf;
     d2C_mixed[166] = 0.25 * df_dn_bf;
     d2C_mixed[198] = 0.25 * df_dn_bf;
@@ -3391,13 +3391,13 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS13_oss_fon_mixed_bf
     d2C_mixed[254] = -0.25 * df_dn_bf;
     d2C_mixed[255] = 0.25 * df_dn_bf;
     d2C_mixed[266] = 0.25;
-    d2C_mixed[272] = -0.50;
+    d2C_mixed[272] = -0.5;
     d2C_mixed[279] = -0.25 * df_dn_ce;
     d2C_mixed[280] = 0.25 * df_dn_ce;
     d2C_mixed[288] = 0.25 * df_dn_ce;
     d2C_mixed[289] = -0.25 * df_dn_ce;
     d2C_mixed[292] = -0.25;
-    d2C_mixed[293] = 0.50;
+    d2C_mixed[293] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS14_oss_fon_mixed_ad_ce(
@@ -3421,13 +3421,13 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS14_oss_fon_mixed_ad
     const double dx_dn_ce = m4_e - m4_c;
     const double df_dn_ce = df_interp_ce * dx_dn_ce;
 
-    d2C_mixed[74] = 0.50;
+    d2C_mixed[74] = 0.5;
     d2C_mixed[75] = -0.25;
     d2C_mixed[79] = 0.25 * df_dn_ce;
     d2C_mixed[80] = -0.25 * df_dn_ce;
     d2C_mixed[87] = -0.25 * df_dn_ce;
     d2C_mixed[89] = 0.25 * df_dn_ce;
-    d2C_mixed[104] = -0.50;
+    d2C_mixed[104] = -0.5;
     d2C_mixed[105] = 0.25;
     d2C_mixed[162] = 0.25 * df_dn_ad;
     d2C_mixed[165] = -0.25 * df_dn_ad;
@@ -3437,13 +3437,13 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS14_oss_fon_mixed_ad
     d2C_mixed[209] = -0.25 * df_dn_ad;
     d2C_mixed[251] = -0.25 * df_dn_ad;
     d2C_mixed[255] = 0.25 * df_dn_ad;
-    d2C_mixed[313] = -0.50;
+    d2C_mixed[313] = -0.5;
     d2C_mixed[314] = 0.25;
     d2C_mixed[328] = -0.25 * df_dn_ce;
     d2C_mixed[329] = 0.25 * df_dn_ce;
     d2C_mixed[334] = 0.25 * df_dn_ce;
     d2C_mixed[336] = -0.25 * df_dn_ce;
-    d2C_mixed[343] = 0.50;
+    d2C_mixed[343] = 0.5;
     d2C_mixed[344] = -0.25;
 }
 
@@ -3468,14 +3468,14 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS15_oss_fon_mixed_ad
     const double dx_dn_bf = m4_f - m4_b;
     const double df_dn_bf = df_interp_bf * dx_dn_bf;
 
-    d2C_mixed[68] = 0.50;
+    d2C_mixed[68] = 0.5;
     d2C_mixed[69] = -0.25;
     d2C_mixed[80] = -0.25 * df_dn_bf;
     d2C_mixed[81] = 0.25 * df_dn_bf;
     d2C_mixed[87] = -0.25 * df_dn_bf;
     d2C_mixed[88] = 0.25 * df_dn_bf;
     d2C_mixed[123] = 0.25;
-    d2C_mixed[124] = -0.50;
+    d2C_mixed[124] = -0.5;
     d2C_mixed[129] = 0.25 * df_dn_ad;
     d2C_mixed[130] = -0.25 * df_dn_ad;
     d2C_mixed[136] = 0.25 * df_dn_ad;
@@ -3484,14 +3484,14 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS15_oss_fon_mixed_ad
     d2C_mixed[280] = 0.25 * df_dn_ad;
     d2C_mixed[285] = -0.25 * df_dn_ad;
     d2C_mixed[288] = 0.25 * df_dn_ad;
-    d2C_mixed[294] = -0.50;
+    d2C_mixed[294] = -0.5;
     d2C_mixed[295] = 0.25;
     d2C_mixed[329] = 0.25 * df_dn_bf;
     d2C_mixed[330] = -0.25 * df_dn_bf;
     d2C_mixed[334] = 0.25 * df_dn_bf;
     d2C_mixed[335] = -0.25 * df_dn_bf;
     d2C_mixed[349] = -0.25;
-    d2C_mixed[350] = 0.50;
+    d2C_mixed[350] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS16_oss_fon_mixed_be_cf(
@@ -3521,11 +3521,11 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS16_oss_fon_mixed_be
     d2C_mixed[47] = 0.25 * df_dn_cf;
     d2C_mixed[48] = -0.25 * df_dn_cf;
     d2C_mixed[51] = -0.25 * df_dn_cf;
-    d2C_mixed[125] = 0.50;
+    d2C_mixed[125] = 0.5;
     d2C_mixed[126] = -0.25;
     d2C_mixed[139] = -0.25 * df_dn_cf;
     d2C_mixed[150] = 0.25;
-    d2C_mixed[156] = -0.50;
+    d2C_mixed[156] = -0.5;
     d2C_mixed[163] = -0.25 * df_dn_be;
     d2C_mixed[164] = 0.25 * df_dn_be;
     d2C_mixed[200] = -0.25 * df_dn_be;
@@ -3535,10 +3535,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS16_oss_fon_mixed_be
     d2C_mixed[256] = 0.25 * df_dn_be;
     d2C_mixed[257] = -0.25 * df_dn_be;
     d2C_mixed[262] = 0.25;
-    d2C_mixed[267] = -0.50;
+    d2C_mixed[267] = -0.5;
     d2C_mixed[287] = 0.25 * df_dn_cf;
     d2C_mixed[292] = -0.25;
-    d2C_mixed[293] = 0.50;
+    d2C_mixed[293] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS17_oss_fon_mixed_ad_cf(
@@ -3562,16 +3562,16 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS17_oss_fon_mixed_ad
     const double dx_dn_cf = m5_f - m5_c;
     const double df_dn_cf = df_interp_cf * dx_dn_cf;
 
-    d2C_mixed[10] = 0.50;
+    d2C_mixed[10] = 0.5;
     d2C_mixed[11] = -0.25;
     d2C_mixed[64] = -0.25;
-    d2C_mixed[65] = 0.50;
+    d2C_mixed[65] = 0.5;
     d2C_mixed[80] = -0.25 * df_dn_cf;
     d2C_mixed[81] = 0.25 * df_dn_cf;
     d2C_mixed[89] = 0.25 * df_dn_cf;
     d2C_mixed[90] = -0.25 * df_dn_cf;
     d2C_mixed[106] = 0.25;
-    d2C_mixed[107] = -0.50;
+    d2C_mixed[107] = -0.5;
     d2C_mixed[161] = 0.25 * df_dn_ad;
     d2C_mixed[163] = -0.25 * df_dn_ad;
     d2C_mixed[197] = -0.25 * df_dn_ad;
@@ -3580,7 +3580,7 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS17_oss_fon_mixed_ad
     d2C_mixed[207] = -0.25 * df_dn_ad;
     d2C_mixed[252] = -0.25 * df_dn_ad;
     d2C_mixed[256] = 0.25 * df_dn_ad;
-    d2C_mixed[311] = -0.50;
+    d2C_mixed[311] = -0.5;
     d2C_mixed[312] = 0.25;
     d2C_mixed[329] = 0.25 * df_dn_cf;
     d2C_mixed[330] = -0.25 * df_dn_cf;
@@ -3615,23 +3615,23 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS18_oss_fon_mixed_ad
     d2C_mixed[46] = -0.25 * df_dn_ad;
     d2C_mixed[47] = 0.25 * df_dn_ad;
     d2C_mixed[50] = -0.25 * df_dn_ad;
-    d2C_mixed[70] = 0.50;
+    d2C_mixed[70] = 0.5;
     d2C_mixed[71] = -0.25;
     d2C_mixed[79] = 0.25 * df_dn_be;
     d2C_mixed[80] = -0.25 * df_dn_be;
     d2C_mixed[88] = 0.25 * df_dn_be;
     d2C_mixed[90] = -0.25 * df_dn_be;
-    d2C_mixed[121] = -0.50;
+    d2C_mixed[121] = -0.5;
     d2C_mixed[122] = 0.25;
     d2C_mixed[139] = -0.25 * df_dn_ad;
     d2C_mixed[287] = 0.25 * df_dn_ad;
-    d2C_mixed[296] = -0.50;
+    d2C_mixed[296] = -0.5;
     d2C_mixed[297] = 0.25;
     d2C_mixed[328] = -0.25 * df_dn_be;
     d2C_mixed[329] = 0.25 * df_dn_be;
     d2C_mixed[335] = -0.25 * df_dn_be;
     d2C_mixed[337] = 0.25 * df_dn_be;
-    d2C_mixed[347] = 0.50;
+    d2C_mixed[347] = 0.5;
     d2C_mixed[348] = -0.25;
 }
 
@@ -3723,8 +3723,7 @@ DeltaIntegrals compute_deltas(
     const std::vector<SharedMatrix>& /*F_alpha_MO*/,
     const std::vector<SharedMatrix>& /*F_beta_MO*/,
     const std::vector<int>& /*active_mo_indices*/,
-    const std::vector<double>& active_eri)
-{
+    const std::vector<double>& active_eri) {
 
     DeltaIntegrals delta;
 
@@ -4928,10 +4927,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[2][26]: OSS2-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H2_26 = -0.707107 * std::sqrt(m0_a * m0_d) * delta.ac_df
-                   - 0.707107 * std::sqrt(m0_c * m0_f) * delta.ac_df
-                   - 0.707107 * std::sqrt(m0_a * m0_c) * delta.ad_cf
-                   - 0.707107 * std::sqrt(m0_d * m0_f) * delta.ad_cf;
+    double H2_26 = -0.707106781186546 * std::sqrt(m0_a * m0_d) * delta.ac_df
+                   - 0.707106781186546 * std::sqrt(m0_c * m0_f) * delta.ac_df
+                   - 0.707106781186546 * std::sqrt(m0_a * m0_c) * delta.ad_cf
+                   - 0.707106781186546 * std::sqrt(m0_d * m0_f) * delta.ad_cf;
     H[2 * n + 26] = H[26 * n + 2] = H2_26;
 
     // ========================================================================
@@ -5850,10 +5849,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[5][23]: OSS5-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H5_23 = 0.433013 * std::sqrt(m1_a * m1_e) * delta.ac_ef
-                   + 0.433013 * std::sqrt(m1_c * m1_f) * delta.ac_ef
-                   - 0.433013 * std::sqrt(m1_a * m1_c) * delta.ae_cf
-                   - 0.433013 * std::sqrt(m1_e * m1_f) * delta.ae_cf
+    double H5_23 = 0.433012701892219 * std::sqrt(m1_a * m1_e) * delta.ac_ef
+                   + 0.433012701892219 * std::sqrt(m1_c * m1_f) * delta.ac_ef
+                   - 0.433012701892219 * std::sqrt(m1_a * m1_c) * delta.ae_cf
+                   - 0.433012701892219 * std::sqrt(m1_e * m1_f) * delta.ae_cf
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(m1_a * m1_c) * delta.af_ce
                    - (std::sqrt(3.0) / 2.0) * std::sqrt(m1_a * m1_e) * delta.af_ce
                    - (std::sqrt(3.0) / 2.0) * std::sqrt(m1_c * m1_f) * delta.af_ce
@@ -5863,17 +5862,17 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[5][24]: OSS5-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H5_24 = -0.433013 * std::sqrt(m1_a * m1_e) * delta.ac_ef
-                   - 0.433013 * std::sqrt(m1_c * m1_f) * delta.ac_ef
-                   - 0.433013 * std::sqrt(m1_a * m1_c) * delta.ae_cf
-                   - 0.433013 * std::sqrt(m1_e * m1_f) * delta.ae_cf;
+    double H5_24 = -0.433012701892219 * std::sqrt(m1_a * m1_e) * delta.ac_ef
+                   - 0.433012701892219 * std::sqrt(m1_c * m1_f) * delta.ac_ef
+                   - 0.433012701892219 * std::sqrt(m1_a * m1_c) * delta.ae_cf
+                   - 0.433012701892219 * std::sqrt(m1_e * m1_f) * delta.ae_cf;
     H[5 * n + 24] = H[24 * n + 5] = H5_24;
 
     // ========================================================================
     // H[5][25]: OSS5-TOSS_SPS1_3 coupling
     // ========================================================================
-    double H5_25 = 0.75 * std::sqrt(m1_a * m1_e) * delta.ac_ef
-                   + 0.75 * std::sqrt(m1_c * m1_f) * delta.ac_ef
+    double H5_25 = 0.749999999999999 * std::sqrt(m1_a * m1_e) * delta.ac_ef
+                   + 0.749999999999999 * std::sqrt(m1_c * m1_f) * delta.ac_ef
                    + 0.75 * std::sqrt(m1_a * m1_c) * delta.ae_cf
                    + 0.75 * std::sqrt(m1_e * m1_f) * delta.ae_cf;
     H[5 * n + 25] = H[25 * n + 5] = H5_25;
@@ -6164,10 +6163,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[6][23]: OSS6-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H6_23 = 0.433013 * std::sqrt(m1_a * m1_d) * delta.ab_df
-                   + 0.433013 * std::sqrt(m1_b * m1_f) * delta.ab_df
-                   - 0.433013 * std::sqrt(m1_a * m1_b) * delta.ad_bf
-                   - 0.433013 * std::sqrt(m1_d * m1_f) * delta.ad_bf
+    double H6_23 = 0.433012701892219 * std::sqrt(m1_a * m1_d) * delta.ab_df
+                   + 0.433012701892219 * std::sqrt(m1_b * m1_f) * delta.ab_df
+                   - 0.433012701892219 * std::sqrt(m1_a * m1_b) * delta.ad_bf
+                   - 0.433012701892219 * std::sqrt(m1_d * m1_f) * delta.ad_bf
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(m1_a * m1_b) * delta.af_bd
                    - (std::sqrt(3.0) / 2.0) * std::sqrt(m1_a * m1_d) * delta.af_bd
                    - (std::sqrt(3.0) / 2.0) * std::sqrt(m1_b * m1_f) * delta.af_bd
@@ -6177,10 +6176,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[6][24]: OSS6-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H6_24 = -0.433013 * std::sqrt(m1_a * m1_d) * delta.ab_df
-                   - 0.433013 * std::sqrt(m1_b * m1_f) * delta.ab_df
-                   - 0.433013 * std::sqrt(m1_a * m1_b) * delta.ad_bf
-                   - 0.433013 * std::sqrt(m1_d * m1_f) * delta.ad_bf;
+    double H6_24 = -0.433012701892219 * std::sqrt(m1_a * m1_d) * delta.ab_df
+                   - 0.433012701892219 * std::sqrt(m1_b * m1_f) * delta.ab_df
+                   - 0.433012701892219 * std::sqrt(m1_a * m1_b) * delta.ad_bf
+                   - 0.433012701892219 * std::sqrt(m1_d * m1_f) * delta.ad_bf;
     H[6 * n + 24] = H[24 * n + 6] = H6_24;
 
     // ========================================================================
@@ -6188,17 +6187,17 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     double H6_25 = -0.25 * std::sqrt(m1_a * m1_d) * delta.ab_df
                    - 0.25 * std::sqrt(m1_b * m1_f) * delta.ab_df
-                   - 0.25 * std::sqrt(m1_a * m1_b) * delta.ad_bf
-                   - 0.25 * std::sqrt(m1_d * m1_f) * delta.ad_bf;
+                   - 0.249999999999999 * std::sqrt(m1_a * m1_b) * delta.ad_bf
+                   - 0.249999999999999 * std::sqrt(m1_d * m1_f) * delta.ad_bf;
     H[6 * n + 25] = H[25 * n + 6] = H6_25;
 
     // ========================================================================
     // H[6][26]: OSS6-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H6_26 = 0.707107 * std::sqrt(m1_a * m1_d) * delta.ab_df
-                   + 0.707107 * std::sqrt(m1_b * m1_f) * delta.ab_df
-                   + 0.707107 * std::sqrt(m1_a * m1_b) * delta.ad_bf
-                   + 0.707107 * std::sqrt(m1_d * m1_f) * delta.ad_bf;
+    double H6_26 = 0.707106781186547 * std::sqrt(m1_a * m1_d) * delta.ab_df
+                   + 0.707106781186547 * std::sqrt(m1_b * m1_f) * delta.ab_df
+                   + 0.707106781186547 * std::sqrt(m1_a * m1_b) * delta.ad_bf
+                   + 0.707106781186547 * std::sqrt(m1_d * m1_f) * delta.ad_bf;
     H[6 * n + 26] = H[26 * n + 6] = H6_26;
 
     // ========================================================================
@@ -6483,19 +6482,19 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[7][23]: OSS7-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H7_23 = -0.433013 * std::sqrt(m2_b * m2_d) * delta.bc_df
-                   - 0.433013 * std::sqrt(m2_c * m2_f) * delta.bc_df
-                   - 0.433013 * std::sqrt(m2_b * m2_c) * delta.bd_cf
-                   - 0.433013 * std::sqrt(m2_d * m2_f) * delta.bd_cf;
+    double H7_23 = -0.433012701892219 * std::sqrt(m2_b * m2_d) * delta.bc_df
+                   - 0.433012701892219 * std::sqrt(m2_c * m2_f) * delta.bc_df
+                   - 0.433012701892219 * std::sqrt(m2_b * m2_c) * delta.bd_cf
+                   - 0.433012701892219 * std::sqrt(m2_d * m2_f) * delta.bd_cf;
     H[7 * n + 23] = H[23 * n + 7] = H7_23;
 
     // ========================================================================
     // H[7][24]: OSS7-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H7_24 = 0.433013 * std::sqrt(m2_b * m2_d) * delta.bc_df
-                   + 0.433013 * std::sqrt(m2_c * m2_f) * delta.bc_df
-                   - 0.433013 * std::sqrt(m2_b * m2_c) * delta.bd_cf
-                   - 0.433013 * std::sqrt(m2_d * m2_f) * delta.bd_cf
+    double H7_24 = 0.433012701892219 * std::sqrt(m2_b * m2_d) * delta.bc_df
+                   + 0.433012701892219 * std::sqrt(m2_c * m2_f) * delta.bc_df
+                   - 0.433012701892219 * std::sqrt(m2_b * m2_c) * delta.bd_cf
+                   - 0.433012701892219 * std::sqrt(m2_d * m2_f) * delta.bd_cf
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(m2_b * m2_c) * delta.bf_cd
                    - (std::sqrt(3.0) / 2.0) * std::sqrt(m2_b * m2_d) * delta.bf_cd
                    - (std::sqrt(3.0) / 2.0) * std::sqrt(m2_c * m2_f) * delta.bf_cd
@@ -6505,8 +6504,8 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[7][25]: OSS7-TOSS_SPS1_3 coupling
     // ========================================================================
-    double H7_25 = 0.75 * std::sqrt(m2_b * m2_d) * delta.bc_df
-                   + 0.75 * std::sqrt(m2_c * m2_f) * delta.bc_df
+    double H7_25 = 0.749999999999999 * std::sqrt(m2_b * m2_d) * delta.bc_df
+                   + 0.749999999999999 * std::sqrt(m2_c * m2_f) * delta.bc_df
                    + 0.75 * std::sqrt(m2_b * m2_c) * delta.bd_cf
                    + 0.75 * std::sqrt(m2_d * m2_f) * delta.bd_cf;
     H[7 * n + 25] = H[25 * n + 7] = H7_25;
@@ -6775,19 +6774,19 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[8][23]: OSS8-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H8_23 = -0.433013 * std::sqrt(m2_a * m2_d) * delta.ac_de
-                   - 0.433013 * std::sqrt(m2_c * m2_e) * delta.ac_de
-                   - 0.433013 * std::sqrt(m2_a * m2_c) * delta.ad_ce
-                   - 0.433013 * std::sqrt(m2_d * m2_e) * delta.ad_ce;
+    double H8_23 = -0.433012701892219 * std::sqrt(m2_a * m2_d) * delta.ac_de
+                   - 0.433012701892219 * std::sqrt(m2_c * m2_e) * delta.ac_de
+                   - 0.433012701892219 * std::sqrt(m2_a * m2_c) * delta.ad_ce
+                   - 0.433012701892219 * std::sqrt(m2_d * m2_e) * delta.ad_ce;
     H[8 * n + 23] = H[23 * n + 8] = H8_23;
 
     // ========================================================================
     // H[8][24]: OSS8-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H8_24 = 0.433013 * std::sqrt(m2_a * m2_d) * delta.ac_de
-                   + 0.433013 * std::sqrt(m2_c * m2_e) * delta.ac_de
-                   - 0.433013 * std::sqrt(m2_a * m2_c) * delta.ad_ce
-                   - 0.433013 * std::sqrt(m2_d * m2_e) * delta.ad_ce
+    double H8_24 = 0.433012701892219 * std::sqrt(m2_a * m2_d) * delta.ac_de
+                   + 0.433012701892219 * std::sqrt(m2_c * m2_e) * delta.ac_de
+                   - 0.433012701892219 * std::sqrt(m2_a * m2_c) * delta.ad_ce
+                   - 0.433012701892219 * std::sqrt(m2_d * m2_e) * delta.ad_ce
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(m2_a * m2_c) * delta.ae_cd
                    - (std::sqrt(3.0) / 2.0) * std::sqrt(m2_a * m2_d) * delta.ae_cd
                    - (std::sqrt(3.0) / 2.0) * std::sqrt(m2_c * m2_e) * delta.ae_cd
@@ -6799,17 +6798,17 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     double H8_25 = -0.25 * std::sqrt(m2_a * m2_d) * delta.ac_de
                    - 0.25 * std::sqrt(m2_c * m2_e) * delta.ac_de
-                   - 0.25 * std::sqrt(m2_a * m2_c) * delta.ad_ce
-                   - 0.25 * std::sqrt(m2_d * m2_e) * delta.ad_ce;
+                   - 0.249999999999999 * std::sqrt(m2_a * m2_c) * delta.ad_ce
+                   - 0.249999999999999 * std::sqrt(m2_d * m2_e) * delta.ad_ce;
     H[8 * n + 25] = H[25 * n + 8] = H8_25;
 
     // ========================================================================
     // H[8][26]: OSS8-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H8_26 = 0.707107 * std::sqrt(m2_a * m2_d) * delta.ac_de
-                   + 0.707107 * std::sqrt(m2_c * m2_e) * delta.ac_de
-                   + 0.707107 * std::sqrt(m2_a * m2_c) * delta.ad_ce
-                   + 0.707107 * std::sqrt(m2_d * m2_e) * delta.ad_ce;
+    double H8_26 = 0.707106781186547 * std::sqrt(m2_a * m2_d) * delta.ac_de
+                   + 0.707106781186547 * std::sqrt(m2_c * m2_e) * delta.ac_de
+                   + 0.707106781186547 * std::sqrt(m2_a * m2_c) * delta.ad_ce
+                   + 0.707106781186547 * std::sqrt(m2_d * m2_e) * delta.ad_ce;
     H[8 * n + 26] = H[26 * n + 8] = H8_26;
 
     // ========================================================================
@@ -7202,23 +7201,23 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[10][23]: OSS10-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H10_23 = -0.433013 * std::sqrt(m3_b * m3_f) * delta.bc_df
-                   - 0.433013 * std::sqrt(m3_c * m3_d) * delta.bc_df
-                   - 0.433013 * std::sqrt(m3_b * m3_c) * delta.bd_cf
-                   + 0.433013 * std::sqrt(m3_b * m3_f) * delta.bd_cf
-                   + 0.433013 * std::sqrt(m3_c * m3_d) * delta.bd_cf
-                   - 0.433013 * std::sqrt(m3_d * m3_f) * delta.bd_cf;
+    double H10_23 = -0.433012701892219 * std::sqrt(m3_b * m3_f) * delta.bc_df
+                   - 0.433012701892219 * std::sqrt(m3_c * m3_d) * delta.bc_df
+                   - 0.433012701892219 * std::sqrt(m3_b * m3_c) * delta.bd_cf
+                   + 0.433012701892219 * std::sqrt(m3_b * m3_f) * delta.bd_cf
+                   + 0.433012701892219 * std::sqrt(m3_c * m3_d) * delta.bd_cf
+                   - 0.433012701892219 * std::sqrt(m3_d * m3_f) * delta.bd_cf;
     H[10 * n + 23] = H[23 * n + 10] = H10_23;
 
     // ========================================================================
     // H[10][24]: OSS10-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H10_24 = 0.433013 * std::sqrt(m3_b * m3_f) * delta.bc_df
-                   + 0.433013 * std::sqrt(m3_c * m3_d) * delta.bc_df
-                   - 0.433013 * std::sqrt(m3_b * m3_c) * delta.bd_cf
-                   + 0.433013 * std::sqrt(m3_b * m3_f) * delta.bd_cf
-                   + 0.433013 * std::sqrt(m3_c * m3_d) * delta.bd_cf
-                   - 0.433013 * std::sqrt(m3_d * m3_f) * delta.bd_cf
+    double H10_24 = 0.433012701892219 * std::sqrt(m3_b * m3_f) * delta.bc_df
+                   + 0.433012701892219 * std::sqrt(m3_c * m3_d) * delta.bc_df
+                   - 0.433012701892219 * std::sqrt(m3_b * m3_c) * delta.bd_cf
+                   + 0.433012701892219 * std::sqrt(m3_b * m3_f) * delta.bd_cf
+                   + 0.433012701892219 * std::sqrt(m3_c * m3_d) * delta.bd_cf
+                   - 0.433012701892219 * std::sqrt(m3_d * m3_f) * delta.bd_cf
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(m3_b * m3_c) * delta.bf_cd
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(m3_d * m3_f) * delta.bf_cd;
     H[10 * n + 24] = H[24 * n + 10] = H10_24;
@@ -7226,8 +7225,8 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[10][25]: OSS10-TOSS_SPS1_3 coupling
     // ========================================================================
-    double H10_25 = 0.75 * std::sqrt(m3_b * m3_f) * delta.bc_df
-                   + 0.75 * std::sqrt(m3_c * m3_d) * delta.bc_df
+    double H10_25 = 0.749999999999999 * std::sqrt(m3_b * m3_f) * delta.bc_df
+                   + 0.749999999999999 * std::sqrt(m3_c * m3_d) * delta.bc_df
                    + 0.75 * std::sqrt(m3_b * m3_c) * delta.bd_cf
                    - 0.75 * std::sqrt(m3_b * m3_f) * delta.bd_cf
                    - 0.75 * std::sqrt(m3_c * m3_d) * delta.bd_cf
@@ -7409,12 +7408,12 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[11][23]: OSS11-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H11_23 = 0.433013 * std::sqrt(m3_a * m3_f) * delta.ac_ef
-                   + 0.433013 * std::sqrt(m3_c * m3_e) * delta.ac_ef
-                   - 0.433013 * std::sqrt(m3_a * m3_c) * delta.ae_cf
-                   + 0.433013 * std::sqrt(m3_a * m3_f) * delta.ae_cf
-                   + 0.433013 * std::sqrt(m3_c * m3_e) * delta.ae_cf
-                   - 0.433013 * std::sqrt(m3_e * m3_f) * delta.ae_cf
+    double H11_23 = 0.433012701892219 * std::sqrt(m3_a * m3_f) * delta.ac_ef
+                   + 0.433012701892219 * std::sqrt(m3_c * m3_e) * delta.ac_ef
+                   - 0.433012701892219 * std::sqrt(m3_a * m3_c) * delta.ae_cf
+                   + 0.433012701892219 * std::sqrt(m3_a * m3_f) * delta.ae_cf
+                   + 0.433012701892219 * std::sqrt(m3_c * m3_e) * delta.ae_cf
+                   - 0.433012701892219 * std::sqrt(m3_e * m3_f) * delta.ae_cf
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(m3_a * m3_c) * delta.af_ce
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(m3_e * m3_f) * delta.af_ce;
     H[11 * n + 23] = H[23 * n + 11] = H11_23;
@@ -7422,19 +7421,19 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[11][24]: OSS11-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H11_24 = -0.433013 * std::sqrt(m3_a * m3_f) * delta.ac_ef
-                   - 0.433013 * std::sqrt(m3_c * m3_e) * delta.ac_ef
-                   - 0.433013 * std::sqrt(m3_a * m3_c) * delta.ae_cf
-                   + 0.433013 * std::sqrt(m3_a * m3_f) * delta.ae_cf
-                   + 0.433013 * std::sqrt(m3_c * m3_e) * delta.ae_cf
-                   - 0.433013 * std::sqrt(m3_e * m3_f) * delta.ae_cf;
+    double H11_24 = -0.433012701892219 * std::sqrt(m3_a * m3_f) * delta.ac_ef
+                   - 0.433012701892219 * std::sqrt(m3_c * m3_e) * delta.ac_ef
+                   - 0.433012701892219 * std::sqrt(m3_a * m3_c) * delta.ae_cf
+                   + 0.433012701892219 * std::sqrt(m3_a * m3_f) * delta.ae_cf
+                   + 0.433012701892219 * std::sqrt(m3_c * m3_e) * delta.ae_cf
+                   - 0.433012701892219 * std::sqrt(m3_e * m3_f) * delta.ae_cf;
     H[11 * n + 24] = H[24 * n + 11] = H11_24;
 
     // ========================================================================
     // H[11][25]: OSS11-TOSS_SPS1_3 coupling
     // ========================================================================
-    double H11_25 = 0.75 * std::sqrt(m3_a * m3_f) * delta.ac_ef
-                   + 0.75 * std::sqrt(m3_c * m3_e) * delta.ac_ef
+    double H11_25 = 0.749999999999999 * std::sqrt(m3_a * m3_f) * delta.ac_ef
+                   + 0.749999999999999 * std::sqrt(m3_c * m3_e) * delta.ac_ef
                    + 0.75 * std::sqrt(m3_a * m3_c) * delta.ae_cf
                    - 0.75 * std::sqrt(m3_a * m3_f) * delta.ae_cf
                    - 0.75 * std::sqrt(m3_c * m3_e) * delta.ae_cf
@@ -7631,23 +7630,23 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[12][23]: OSS12-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H12_23 = -0.433013 * std::sqrt(m3_a * m3_d) * delta.ab_de
-                   - 0.433013 * std::sqrt(m3_b * m3_e) * delta.ab_de
-                   - 0.433013 * std::sqrt(m3_a * m3_b) * delta.ae_bd
-                   + 0.433013 * std::sqrt(m3_a * m3_d) * delta.ae_bd
-                   + 0.433013 * std::sqrt(m3_b * m3_e) * delta.ae_bd
-                   - 0.433013 * std::sqrt(m3_d * m3_e) * delta.ae_bd;
+    double H12_23 = -0.433012701892219 * std::sqrt(m3_a * m3_d) * delta.ab_de
+                   - 0.433012701892219 * std::sqrt(m3_b * m3_e) * delta.ab_de
+                   - 0.433012701892219 * std::sqrt(m3_a * m3_b) * delta.ae_bd
+                   + 0.433012701892219 * std::sqrt(m3_a * m3_d) * delta.ae_bd
+                   + 0.433012701892219 * std::sqrt(m3_b * m3_e) * delta.ae_bd
+                   - 0.433012701892219 * std::sqrt(m3_d * m3_e) * delta.ae_bd;
     H[12 * n + 23] = H[23 * n + 12] = H12_23;
 
     // ========================================================================
     // H[12][24]: OSS12-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H12_24 = -0.433013 * std::sqrt(m3_a * m3_d) * delta.ab_de
-                   - 0.433013 * std::sqrt(m3_b * m3_e) * delta.ab_de
-                   - 0.433013 * std::sqrt(m3_a * m3_b) * delta.ae_bd
-                   + 0.433013 * std::sqrt(m3_a * m3_d) * delta.ae_bd
-                   + 0.433013 * std::sqrt(m3_b * m3_e) * delta.ae_bd
-                   - 0.433013 * std::sqrt(m3_d * m3_e) * delta.ae_bd;
+    double H12_24 = -0.433012701892219 * std::sqrt(m3_a * m3_d) * delta.ab_de
+                   - 0.433012701892219 * std::sqrt(m3_b * m3_e) * delta.ab_de
+                   - 0.433012701892219 * std::sqrt(m3_a * m3_b) * delta.ae_bd
+                   + 0.433012701892219 * std::sqrt(m3_a * m3_d) * delta.ae_bd
+                   + 0.433012701892219 * std::sqrt(m3_b * m3_e) * delta.ae_bd
+                   - 0.433012701892219 * std::sqrt(m3_d * m3_e) * delta.ae_bd;
     H[12 * n + 24] = H[24 * n + 12] = H12_24;
 
     // ========================================================================
@@ -7666,10 +7665,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[12][26]: OSS12-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H12_26 = -0.707107 * std::sqrt(m3_a * m3_d) * delta.ab_de
-                   - 0.707107 * std::sqrt(m3_b * m3_e) * delta.ab_de
-                   - 0.707107 * std::sqrt(m3_a * m3_b) * delta.ad_be
-                   - 0.707107 * std::sqrt(m3_d * m3_e) * delta.ad_be;
+    double H12_26 = -0.707106781186546 * std::sqrt(m3_a * m3_d) * delta.ab_de
+                   - 0.707106781186546 * std::sqrt(m3_b * m3_e) * delta.ab_de
+                   - 0.707106781186546 * std::sqrt(m3_a * m3_b) * delta.ad_be
+                   - 0.707106781186546 * std::sqrt(m3_d * m3_e) * delta.ad_be;
     H[12 * n + 26] = H[26 * n + 12] = H12_26;
 
     // ========================================================================
@@ -7858,47 +7857,47 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[13][23]: OSS13-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H13_23 = -0.433013 * std::sqrt(m4_b * m4_e) * delta.bc_ef
-                   - 0.433013 * std::sqrt(m4_c * m4_f) * delta.bc_ef
-                   - 0.433013 * std::sqrt(m4_b * m4_c) * delta.bf_ce
-                   + 0.433013 * std::sqrt(m4_b * m4_e) * delta.bf_ce
-                   + 0.433013 * std::sqrt(m4_c * m4_f) * delta.bf_ce
-                   - 0.433013 * std::sqrt(m4_e * m4_f) * delta.bf_ce;
+    double H13_23 = -0.433012701892219 * std::sqrt(m4_b * m4_e) * delta.bc_ef
+                   - 0.433012701892219 * std::sqrt(m4_c * m4_f) * delta.bc_ef
+                   - 0.433012701892219 * std::sqrt(m4_b * m4_c) * delta.bf_ce
+                   + 0.433012701892219 * std::sqrt(m4_b * m4_e) * delta.bf_ce
+                   + 0.433012701892219 * std::sqrt(m4_c * m4_f) * delta.bf_ce
+                   - 0.433012701892219 * std::sqrt(m4_e * m4_f) * delta.bf_ce;
     H[13 * n + 23] = H[23 * n + 13] = H13_23;
 
     // ========================================================================
     // H[13][24]: OSS13-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H13_24 = -0.433013 * std::sqrt(m4_b * m4_e) * delta.bc_ef
-                   - 0.433013 * std::sqrt(m4_c * m4_f) * delta.bc_ef
-                   - 0.433013 * std::sqrt(m4_b * m4_c) * delta.bf_ce
-                   + 0.433013 * std::sqrt(m4_b * m4_e) * delta.bf_ce
-                   + 0.433013 * std::sqrt(m4_c * m4_f) * delta.bf_ce
-                   - 0.433013 * std::sqrt(m4_e * m4_f) * delta.bf_ce;
+    double H13_24 = -0.433012701892219 * std::sqrt(m4_b * m4_e) * delta.bc_ef
+                   - 0.433012701892219 * std::sqrt(m4_c * m4_f) * delta.bc_ef
+                   - 0.433012701892219 * std::sqrt(m4_b * m4_c) * delta.bf_ce
+                   + 0.433012701892219 * std::sqrt(m4_b * m4_e) * delta.bf_ce
+                   + 0.433012701892219 * std::sqrt(m4_c * m4_f) * delta.bf_ce
+                   - 0.433012701892219 * std::sqrt(m4_e * m4_f) * delta.bf_ce;
     H[13 * n + 24] = H[24 * n + 13] = H13_24;
 
     // ========================================================================
     // H[13][25]: OSS13-TOSS_SPS1_3 coupling
     // ========================================================================
-    double H13_25 = -0.75 * std::sqrt(m4_b * m4_e) * delta.bc_ef
-                   - 0.75 * std::sqrt(m4_c * m4_f) * delta.bc_ef
+    double H13_25 = -0.749999999999999 * std::sqrt(m4_b * m4_e) * delta.bc_ef
+                   - 0.749999999999999 * std::sqrt(m4_c * m4_f) * delta.bc_ef
                    - 0.5 * std::sqrt(m4_b * m4_c) * delta.be_cf
                    - 0.5 * std::sqrt(m4_e * m4_f) * delta.be_cf
-                   - 0.25 * std::sqrt(m4_b * m4_c) * delta.bf_ce
-                   + 0.25 * std::sqrt(m4_b * m4_e) * delta.bf_ce
-                   + 0.25 * std::sqrt(m4_c * m4_f) * delta.bf_ce
-                   - 0.25 * std::sqrt(m4_e * m4_f) * delta.bf_ce;
+                   - 0.249999999999999 * std::sqrt(m4_b * m4_c) * delta.bf_ce
+                   + 0.249999999999999 * std::sqrt(m4_b * m4_e) * delta.bf_ce
+                   + 0.249999999999999 * std::sqrt(m4_c * m4_f) * delta.bf_ce
+                   - 0.249999999999999 * std::sqrt(m4_e * m4_f) * delta.bf_ce;
     H[13 * n + 25] = H[25 * n + 13] = H13_25;
 
     // ========================================================================
     // H[13][26]: OSS13-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H13_26 = -0.707107 * std::sqrt(m4_b * m4_c) * delta.be_cf
-                   - 0.707107 * std::sqrt(m4_e * m4_f) * delta.be_cf
-                   + 0.707107 * std::sqrt(m4_b * m4_c) * delta.bf_ce
-                   - 0.707107 * std::sqrt(m4_b * m4_e) * delta.bf_ce
-                   - 0.707107 * std::sqrt(m4_c * m4_f) * delta.bf_ce
-                   + 0.707107 * std::sqrt(m4_e * m4_f) * delta.bf_ce;
+    double H13_26 = -0.707106781186546 * std::sqrt(m4_b * m4_c) * delta.be_cf
+                   - 0.707106781186546 * std::sqrt(m4_e * m4_f) * delta.be_cf
+                   + 0.707106781186547 * std::sqrt(m4_b * m4_c) * delta.bf_ce
+                   - 0.707106781186547 * std::sqrt(m4_b * m4_e) * delta.bf_ce
+                   - 0.707106781186547 * std::sqrt(m4_c * m4_f) * delta.bf_ce
+                   + 0.707106781186547 * std::sqrt(m4_e * m4_f) * delta.bf_ce;
     H[13 * n + 26] = H[26 * n + 13] = H13_26;
 
     // ========================================================================
@@ -8030,23 +8029,23 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[14][23]: OSS14-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H14_23 = -0.433013 * std::sqrt(m4_a * m4_e) * delta.ac_de
-                   - 0.433013 * std::sqrt(m4_c * m4_d) * delta.ac_de
-                   - 0.433013 * std::sqrt(m4_a * m4_c) * delta.ad_ce
-                   + 0.433013 * std::sqrt(m4_a * m4_e) * delta.ad_ce
-                   + 0.433013 * std::sqrt(m4_c * m4_d) * delta.ad_ce
-                   - 0.433013 * std::sqrt(m4_d * m4_e) * delta.ad_ce;
+    double H14_23 = -0.433012701892219 * std::sqrt(m4_a * m4_e) * delta.ac_de
+                   - 0.433012701892219 * std::sqrt(m4_c * m4_d) * delta.ac_de
+                   - 0.433012701892219 * std::sqrt(m4_a * m4_c) * delta.ad_ce
+                   + 0.433012701892219 * std::sqrt(m4_a * m4_e) * delta.ad_ce
+                   + 0.433012701892219 * std::sqrt(m4_c * m4_d) * delta.ad_ce
+                   - 0.433012701892219 * std::sqrt(m4_d * m4_e) * delta.ad_ce;
     H[14 * n + 23] = H[23 * n + 14] = H14_23;
 
     // ========================================================================
     // H[14][24]: OSS14-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H14_24 = 0.433013 * std::sqrt(m4_a * m4_e) * delta.ac_de
-                   + 0.433013 * std::sqrt(m4_c * m4_d) * delta.ac_de
-                   - 0.433013 * std::sqrt(m4_a * m4_c) * delta.ad_ce
-                   + 0.433013 * std::sqrt(m4_a * m4_e) * delta.ad_ce
-                   + 0.433013 * std::sqrt(m4_c * m4_d) * delta.ad_ce
-                   - 0.433013 * std::sqrt(m4_d * m4_e) * delta.ad_ce
+    double H14_24 = 0.433012701892219 * std::sqrt(m4_a * m4_e) * delta.ac_de
+                   + 0.433012701892219 * std::sqrt(m4_c * m4_d) * delta.ac_de
+                   - 0.433012701892219 * std::sqrt(m4_a * m4_c) * delta.ad_ce
+                   + 0.433012701892219 * std::sqrt(m4_a * m4_e) * delta.ad_ce
+                   + 0.433012701892219 * std::sqrt(m4_c * m4_d) * delta.ad_ce
+                   - 0.433012701892219 * std::sqrt(m4_d * m4_e) * delta.ad_ce
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(m4_a * m4_c) * delta.ae_cd
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(m4_d * m4_e) * delta.ae_cd;
     H[14 * n + 24] = H[24 * n + 14] = H14_24;
@@ -8056,21 +8055,21 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     double H14_25 = -0.25 * std::sqrt(m4_a * m4_e) * delta.ac_de
                    - 0.25 * std::sqrt(m4_c * m4_d) * delta.ac_de
-                   - 0.25 * std::sqrt(m4_a * m4_c) * delta.ad_ce
-                   + 0.25 * std::sqrt(m4_a * m4_e) * delta.ad_ce
-                   + 0.25 * std::sqrt(m4_c * m4_d) * delta.ad_ce
-                   - 0.25 * std::sqrt(m4_d * m4_e) * delta.ad_ce;
+                   - 0.249999999999999 * std::sqrt(m4_a * m4_c) * delta.ad_ce
+                   + 0.249999999999999 * std::sqrt(m4_a * m4_e) * delta.ad_ce
+                   + 0.249999999999999 * std::sqrt(m4_c * m4_d) * delta.ad_ce
+                   - 0.249999999999999 * std::sqrt(m4_d * m4_e) * delta.ad_ce;
     H[14 * n + 25] = H[25 * n + 14] = H14_25;
 
     // ========================================================================
     // H[14][26]: OSS14-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H14_26 = 0.707107 * std::sqrt(m4_a * m4_e) * delta.ac_de
-                   + 0.707107 * std::sqrt(m4_c * m4_d) * delta.ac_de
-                   + 0.707107 * std::sqrt(m4_a * m4_c) * delta.ad_ce
-                   - 0.707107 * std::sqrt(m4_a * m4_e) * delta.ad_ce
-                   - 0.707107 * std::sqrt(m4_c * m4_d) * delta.ad_ce
-                   + 0.707107 * std::sqrt(m4_d * m4_e) * delta.ad_ce;
+    double H14_26 = 0.707106781186547 * std::sqrt(m4_a * m4_e) * delta.ac_de
+                   + 0.707106781186547 * std::sqrt(m4_c * m4_d) * delta.ac_de
+                   + 0.707106781186547 * std::sqrt(m4_a * m4_c) * delta.ad_ce
+                   - 0.707106781186547 * std::sqrt(m4_a * m4_e) * delta.ad_ce
+                   - 0.707106781186547 * std::sqrt(m4_c * m4_d) * delta.ad_ce
+                   + 0.707106781186547 * std::sqrt(m4_d * m4_e) * delta.ad_ce;
     H[14 * n + 26] = H[26 * n + 14] = H14_26;
 
     // ========================================================================
@@ -8181,12 +8180,12 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[15][23]: OSS15-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H15_23 = 0.433013 * std::sqrt(m4_a * m4_f) * delta.ab_df
-                   + 0.433013 * std::sqrt(m4_b * m4_d) * delta.ab_df
-                   - 0.433013 * std::sqrt(m4_a * m4_b) * delta.ad_bf
-                   + 0.433013 * std::sqrt(m4_a * m4_f) * delta.ad_bf
-                   + 0.433013 * std::sqrt(m4_b * m4_d) * delta.ad_bf
-                   - 0.433013 * std::sqrt(m4_d * m4_f) * delta.ad_bf
+    double H15_23 = 0.433012701892219 * std::sqrt(m4_a * m4_f) * delta.ab_df
+                   + 0.433012701892219 * std::sqrt(m4_b * m4_d) * delta.ab_df
+                   - 0.433012701892219 * std::sqrt(m4_a * m4_b) * delta.ad_bf
+                   + 0.433012701892219 * std::sqrt(m4_a * m4_f) * delta.ad_bf
+                   + 0.433012701892219 * std::sqrt(m4_b * m4_d) * delta.ad_bf
+                   - 0.433012701892219 * std::sqrt(m4_d * m4_f) * delta.ad_bf
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(m4_a * m4_b) * delta.af_bd
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(m4_d * m4_f) * delta.af_bd;
     H[15 * n + 23] = H[23 * n + 15] = H15_23;
@@ -8194,12 +8193,12 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[15][24]: OSS15-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H15_24 = -0.433013 * std::sqrt(m4_a * m4_f) * delta.ab_df
-                   - 0.433013 * std::sqrt(m4_b * m4_d) * delta.ab_df
-                   - 0.433013 * std::sqrt(m4_a * m4_b) * delta.ad_bf
-                   + 0.433013 * std::sqrt(m4_a * m4_f) * delta.ad_bf
-                   + 0.433013 * std::sqrt(m4_b * m4_d) * delta.ad_bf
-                   - 0.433013 * std::sqrt(m4_d * m4_f) * delta.ad_bf;
+    double H15_24 = -0.433012701892219 * std::sqrt(m4_a * m4_f) * delta.ab_df
+                   - 0.433012701892219 * std::sqrt(m4_b * m4_d) * delta.ab_df
+                   - 0.433012701892219 * std::sqrt(m4_a * m4_b) * delta.ad_bf
+                   + 0.433012701892219 * std::sqrt(m4_a * m4_f) * delta.ad_bf
+                   + 0.433012701892219 * std::sqrt(m4_b * m4_d) * delta.ad_bf
+                   - 0.433012701892219 * std::sqrt(m4_d * m4_f) * delta.ad_bf;
     H[15 * n + 24] = H[24 * n + 15] = H15_24;
 
     // ========================================================================
@@ -8207,21 +8206,21 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     double H15_25 = -0.25 * std::sqrt(m4_a * m4_f) * delta.ab_df
                    - 0.25 * std::sqrt(m4_b * m4_d) * delta.ab_df
-                   - 0.25 * std::sqrt(m4_a * m4_b) * delta.ad_bf
-                   + 0.25 * std::sqrt(m4_a * m4_f) * delta.ad_bf
-                   + 0.25 * std::sqrt(m4_b * m4_d) * delta.ad_bf
-                   - 0.25 * std::sqrt(m4_d * m4_f) * delta.ad_bf;
+                   - 0.249999999999999 * std::sqrt(m4_a * m4_b) * delta.ad_bf
+                   + 0.249999999999999 * std::sqrt(m4_a * m4_f) * delta.ad_bf
+                   + 0.249999999999999 * std::sqrt(m4_b * m4_d) * delta.ad_bf
+                   - 0.249999999999999 * std::sqrt(m4_d * m4_f) * delta.ad_bf;
     H[15 * n + 25] = H[25 * n + 15] = H15_25;
 
     // ========================================================================
     // H[15][26]: OSS15-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H15_26 = 0.707107 * std::sqrt(m4_a * m4_f) * delta.ab_df
-                   + 0.707107 * std::sqrt(m4_b * m4_d) * delta.ab_df
-                   + 0.707107 * std::sqrt(m4_a * m4_b) * delta.ad_bf
-                   - 0.707107 * std::sqrt(m4_a * m4_f) * delta.ad_bf
-                   - 0.707107 * std::sqrt(m4_b * m4_d) * delta.ad_bf
-                   + 0.707107 * std::sqrt(m4_d * m4_f) * delta.ad_bf;
+    double H15_26 = 0.707106781186547 * std::sqrt(m4_a * m4_f) * delta.ab_df
+                   + 0.707106781186547 * std::sqrt(m4_b * m4_d) * delta.ab_df
+                   + 0.707106781186547 * std::sqrt(m4_a * m4_b) * delta.ad_bf
+                   - 0.707106781186547 * std::sqrt(m4_a * m4_f) * delta.ad_bf
+                   - 0.707106781186547 * std::sqrt(m4_b * m4_d) * delta.ad_bf
+                   + 0.707106781186547 * std::sqrt(m4_d * m4_f) * delta.ad_bf;
     H[15 * n + 26] = H[26 * n + 15] = H15_26;
 
     // ========================================================================
@@ -8333,43 +8332,43 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[16][23]: OSS16-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H16_23 = -0.433013 * std::sqrt(m5_b * m5_f) * delta.bc_ef
-                   - 0.433013 * std::sqrt(m5_c * m5_e) * delta.bc_ef
-                   - 0.433013 * std::sqrt(m5_b * m5_c) * delta.bf_ce
-                   - 0.433013 * std::sqrt(m5_e * m5_f) * delta.bf_ce;
+    double H16_23 = -0.433012701892219 * std::sqrt(m5_b * m5_f) * delta.bc_ef
+                   - 0.433012701892219 * std::sqrt(m5_c * m5_e) * delta.bc_ef
+                   - 0.433012701892219 * std::sqrt(m5_b * m5_c) * delta.bf_ce
+                   - 0.433012701892219 * std::sqrt(m5_e * m5_f) * delta.bf_ce;
     H[16 * n + 23] = H[23 * n + 16] = H16_23;
 
     // ========================================================================
     // H[16][24]: OSS16-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H16_24 = -0.433013 * std::sqrt(m5_b * m5_f) * delta.bc_ef
-                   - 0.433013 * std::sqrt(m5_c * m5_e) * delta.bc_ef
-                   - 0.433013 * std::sqrt(m5_b * m5_c) * delta.bf_ce
-                   - 0.433013 * std::sqrt(m5_e * m5_f) * delta.bf_ce;
+    double H16_24 = -0.433012701892219 * std::sqrt(m5_b * m5_f) * delta.bc_ef
+                   - 0.433012701892219 * std::sqrt(m5_c * m5_e) * delta.bc_ef
+                   - 0.433012701892219 * std::sqrt(m5_b * m5_c) * delta.bf_ce
+                   - 0.433012701892219 * std::sqrt(m5_e * m5_f) * delta.bf_ce;
     H[16 * n + 24] = H[24 * n + 16] = H16_24;
 
     // ========================================================================
     // H[16][25]: OSS16-TOSS_SPS1_3 coupling
     // ========================================================================
-    double H16_25 = -0.75 * std::sqrt(m5_b * m5_f) * delta.bc_ef
-                   - 0.75 * std::sqrt(m5_c * m5_e) * delta.bc_ef
+    double H16_25 = -0.749999999999999 * std::sqrt(m5_b * m5_f) * delta.bc_ef
+                   - 0.749999999999999 * std::sqrt(m5_c * m5_e) * delta.bc_ef
                    - 0.5 * std::sqrt(m5_b * m5_c) * delta.be_cf
                    + 0.5 * std::sqrt(m5_b * m5_f) * delta.be_cf
                    + 0.5 * std::sqrt(m5_c * m5_e) * delta.be_cf
                    - 0.5 * std::sqrt(m5_e * m5_f) * delta.be_cf
-                   - 0.25 * std::sqrt(m5_b * m5_c) * delta.bf_ce
-                   - 0.25 * std::sqrt(m5_e * m5_f) * delta.bf_ce;
+                   - 0.249999999999999 * std::sqrt(m5_b * m5_c) * delta.bf_ce
+                   - 0.249999999999999 * std::sqrt(m5_e * m5_f) * delta.bf_ce;
     H[16 * n + 25] = H[25 * n + 16] = H16_25;
 
     // ========================================================================
     // H[16][26]: OSS16-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H16_26 = -0.707107 * std::sqrt(m5_b * m5_c) * delta.be_cf
-                   + 0.707107 * std::sqrt(m5_b * m5_f) * delta.be_cf
-                   + 0.707107 * std::sqrt(m5_c * m5_e) * delta.be_cf
-                   - 0.707107 * std::sqrt(m5_e * m5_f) * delta.be_cf
-                   + 0.707107 * std::sqrt(m5_b * m5_c) * delta.bf_ce
-                   + 0.707107 * std::sqrt(m5_e * m5_f) * delta.bf_ce;
+    double H16_26 = -0.707106781186546 * std::sqrt(m5_b * m5_c) * delta.be_cf
+                   + 0.707106781186546 * std::sqrt(m5_b * m5_f) * delta.be_cf
+                   + 0.707106781186546 * std::sqrt(m5_c * m5_e) * delta.be_cf
+                   - 0.707106781186546 * std::sqrt(m5_e * m5_f) * delta.be_cf
+                   + 0.707106781186547 * std::sqrt(m5_b * m5_c) * delta.bf_ce
+                   + 0.707106781186547 * std::sqrt(m5_e * m5_f) * delta.bf_ce;
     H[16 * n + 26] = H[26 * n + 16] = H16_26;
 
     // ========================================================================
@@ -8453,12 +8452,12 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[17][26]: OSS17-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H17_26 = -0.707107 * std::sqrt(m5_a * m5_f) * delta.ac_df
-                   - 0.707107 * std::sqrt(m5_c * m5_d) * delta.ac_df
-                   - 0.707107 * std::sqrt(m5_a * m5_c) * delta.ad_cf
-                   + 0.707107 * std::sqrt(m5_a * m5_f) * delta.ad_cf
-                   + 0.707107 * std::sqrt(m5_c * m5_d) * delta.ad_cf
-                   - 0.707107 * std::sqrt(m5_d * m5_f) * delta.ad_cf;
+    double H17_26 = -0.707106781186546 * std::sqrt(m5_a * m5_f) * delta.ac_df
+                   - 0.707106781186546 * std::sqrt(m5_c * m5_d) * delta.ac_df
+                   - 0.707106781186546 * std::sqrt(m5_a * m5_c) * delta.ad_cf
+                   + 0.707106781186546 * std::sqrt(m5_a * m5_f) * delta.ad_cf
+                   + 0.707106781186546 * std::sqrt(m5_c * m5_d) * delta.ad_cf
+                   - 0.707106781186546 * std::sqrt(m5_d * m5_f) * delta.ad_cf;
     H[17 * n + 26] = H[26 * n + 17] = H17_26;
 
     // ========================================================================
@@ -8528,19 +8527,19 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[18][23]: OSS18-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H18_23 = -0.433013 * std::sqrt(m5_a * m5_e) * delta.ab_de
-                   - 0.433013 * std::sqrt(m5_b * m5_d) * delta.ab_de
-                   - 0.433013 * std::sqrt(m5_a * m5_b) * delta.ae_bd
-                   - 0.433013 * std::sqrt(m5_d * m5_e) * delta.ae_bd;
+    double H18_23 = -0.433012701892219 * std::sqrt(m5_a * m5_e) * delta.ab_de
+                   - 0.433012701892219 * std::sqrt(m5_b * m5_d) * delta.ab_de
+                   - 0.433012701892219 * std::sqrt(m5_a * m5_b) * delta.ae_bd
+                   - 0.433012701892219 * std::sqrt(m5_d * m5_e) * delta.ae_bd;
     H[18 * n + 23] = H[23 * n + 18] = H18_23;
 
     // ========================================================================
     // H[18][24]: OSS18-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H18_24 = -0.433013 * std::sqrt(m5_a * m5_e) * delta.ab_de
-                   - 0.433013 * std::sqrt(m5_b * m5_d) * delta.ab_de
-                   - 0.433013 * std::sqrt(m5_a * m5_b) * delta.ae_bd
-                   - 0.433013 * std::sqrt(m5_d * m5_e) * delta.ae_bd;
+    double H18_24 = -0.433012701892219 * std::sqrt(m5_a * m5_e) * delta.ab_de
+                   - 0.433012701892219 * std::sqrt(m5_b * m5_d) * delta.ab_de
+                   - 0.433012701892219 * std::sqrt(m5_a * m5_b) * delta.ae_bd
+                   - 0.433012701892219 * std::sqrt(m5_d * m5_e) * delta.ae_bd;
     H[18 * n + 24] = H[24 * n + 18] = H18_24;
 
     // ========================================================================
@@ -8559,12 +8558,12 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[18][26]: OSS18-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H18_26 = -0.707107 * std::sqrt(m5_a * m5_e) * delta.ab_de
-                   - 0.707107 * std::sqrt(m5_b * m5_d) * delta.ab_de
-                   - 0.707107 * std::sqrt(m5_a * m5_b) * delta.ad_be
-                   + 0.707107 * std::sqrt(m5_a * m5_e) * delta.ad_be
-                   + 0.707107 * std::sqrt(m5_b * m5_d) * delta.ad_be
-                   - 0.707107 * std::sqrt(m5_d * m5_e) * delta.ad_be;
+    double H18_26 = -0.707106781186546 * std::sqrt(m5_a * m5_e) * delta.ab_de
+                   - 0.707106781186546 * std::sqrt(m5_b * m5_d) * delta.ab_de
+                   - 0.707106781186546 * std::sqrt(m5_a * m5_b) * delta.ad_be
+                   + 0.707106781186546 * std::sqrt(m5_a * m5_e) * delta.ad_be
+                   + 0.707106781186546 * std::sqrt(m5_b * m5_d) * delta.ad_be
+                   - 0.707106781186546 * std::sqrt(m5_d * m5_e) * delta.ad_be;
     H[18 * n + 26] = H[26 * n + 18] = H18_26;
 
     // H[19][20]: DES1-DES2 = 0
@@ -8604,160 +8603,160 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // H[22][23]: TOSS_SPS1_0-TOSS_SPS1_1 coupling
     // ========================================================================
     double H22_23 = -(1.0 / std::sqrt(3.0)) * E_micro[172]
-                   + 0.144338 * E_micro[173]
+                   + 0.144337567297406 * E_micro[173]
                    + (1.0 / std::sqrt(3.0)) * E_micro[183]
-                   - 0.144338 * E_micro[184]
+                   - 0.144337567297406 * E_micro[184]
                    + (1.0 / std::sqrt(3.0)) * E_micro[221]
-                   - 0.144338 * E_micro[222]
+                   - 0.144337567297406 * E_micro[222]
                    - (1.0 / std::sqrt(3.0)) * E_micro[235]
-                   + 0.144338 * E_micro[236];
+                   + 0.144337567297406 * E_micro[236];
     H[22 * n + 23] = H[23 * n + 22] = H22_23;
 
     // ========================================================================
     // H[22][24]: TOSS_SPS1_0-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H22_24 = 0.144338 * E_micro[169]
+    double H22_24 = 0.144337567297406 * E_micro[169]
                    - (1.0 / std::sqrt(3.0)) * E_micro[172]
                    - (1.0 / std::sqrt(3.0)) * E_micro[183]
-                   + 0.144338 * E_micro[189]
-                   - 0.144338 * E_micro[216]
+                   + 0.144337567297406 * E_micro[189]
+                   - 0.144337567297406 * E_micro[216]
                    + (1.0 / std::sqrt(3.0)) * E_micro[221]
                    + (1.0 / std::sqrt(3.0)) * E_micro[235]
-                   - 0.144338 * E_micro[241];
+                   - 0.144337567297406 * E_micro[241];
     H[22 * n + 24] = H[24 * n + 22] = H22_24;
 
     // ========================================================================
     // H[22][25]: TOSS_SPS1_0-TOSS_SPS1_3 coupling
     // ========================================================================
-    double H22_25 = -0.083333 * E_micro[171]
-                   + 0.333333 * E_micro[172]
-                   + 0.083333 * E_micro[182]
-                   - 0.333333 * E_micro[183]
-                   + 0.333333 * E_micro[221]
-                   - 0.083333 * E_micro[223]
-                   - 0.333333 * E_micro[235]
-                   + 0.083333 * E_micro[237];
+    double H22_25 = -0.083333333333333 * E_micro[171]
+                   + 0.333333333333333 * E_micro[172]
+                   + 0.083333333333333 * E_micro[182]
+                   - 0.333333333333333 * E_micro[183]
+                   + 0.333333333333332 * E_micro[221]
+                   - 0.083333333333333 * E_micro[223]
+                   - 0.333333333333333 * E_micro[235]
+                   + 0.083333333333333 * E_micro[237];
     H[22 * n + 25] = H[25 * n + 22] = H22_25;
 
     // ========================================================================
     // H[22][26]: TOSS_SPS1_0-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H22_26 = -0.117851 * E_micro[171]
-                   + 0.471405 * E_micro[172]
-                   + 0.117851 * E_micro[182]
-                   - 0.471405 * E_micro[183]
-                   + 0.471405 * E_micro[221]
-                   - 0.117851 * E_micro[223]
-                   - 0.471405 * E_micro[235]
-                   + 0.117851 * E_micro[237];
+    double H22_26 = -0.117851130197758 * E_micro[171]
+                   + 0.471404520791031 * E_micro[172]
+                   + 0.117851130197758 * E_micro[182]
+                   - 0.471404520791031 * E_micro[183]
+                   + 0.47140452079103 * E_micro[221]
+                   - 0.117851130197758 * E_micro[223]
+                   - 0.471404520791031 * E_micro[235]
+                   + 0.117851130197758 * E_micro[237];
     H[22 * n + 26] = H[26 * n + 22] = H22_26;
 
     // ========================================================================
     // H[23][24]: TOSS_SPS1_1-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H23_24 = -0.083333 * E_micro[171]
-                   + 0.333333 * E_micro[172]
-                   + 0.083333 * E_micro[182]
-                   - 0.333333 * E_micro[183]
-                   + 0.333333 * E_micro[221]
-                   - 0.083333 * E_micro[223]
-                   - 0.333333 * E_micro[235]
-                   + 0.083333 * E_micro[237];
+    double H23_24 = -0.083333333333333 * E_micro[171]
+                   + 0.333333333333333 * E_micro[172]
+                   + 0.083333333333333 * E_micro[182]
+                   - 0.333333333333333 * E_micro[183]
+                   + 0.333333333333333 * E_micro[221]
+                   - 0.083333333333333 * E_micro[223]
+                   - 0.333333333333333 * E_micro[235]
+                   + 0.083333333333333 * E_micro[237];
     H[23 * n + 24] = H[24 * n + 23] = H23_24;
 
     // ========================================================================
     // H[23][25]: TOSS_SPS1_1-TOSS_SPS1_3 coupling
     // ========================================================================
-    double H23_25 = 0.144338 * E_micro[169]
-                   - 0.096225 * E_micro[171]
-                   - 0.19245 * E_micro[172]
-                   - 0.096225 * E_micro[182]
-                   - 0.19245 * E_micro[183]
-                   + 0.7698 * E_micro[187]
-                   - 0.048113 * E_micro[189]
-                   + 0.048113 * E_micro[216]
-                   - 0.7698 * E_micro[217]
-                   + 0.19245 * E_micro[221]
-                   + 0.096225 * E_micro[223]
-                   + 0.19245 * E_micro[235]
-                   + 0.096225 * E_micro[237]
-                   - 0.144338 * E_micro[241];
+    double H23_25 = 0.144337567297406 * E_micro[169]
+                   - 0.096225044864937 * E_micro[171]
+                   - 0.192450089729875 * E_micro[172]
+                   - 0.096225044864937 * E_micro[182]
+                   - 0.192450089729875 * E_micro[183]
+                   + 0.769800358919499 * E_micro[187]
+                   - 0.048112522432469 * E_micro[189]
+                   + 0.048112522432469 * E_micro[216]
+                   - 0.769800358919501 * E_micro[217]
+                   + 0.192450089729875 * E_micro[221]
+                   + 0.096225044864938 * E_micro[223]
+                   + 0.192450089729875 * E_micro[235]
+                   + 0.096225044864938 * E_micro[237]
+                   - 0.144337567297406 * E_micro[241];
     H[23 * n + 25] = H[25 * n + 23] = H23_25;
 
     // ========================================================================
     // H[23][26]: TOSS_SPS1_1-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H23_26 = 0.068041 * E_micro[171]
-                   - 0.272166 * E_micro[172]
-                   + 0.068041 * E_micro[182]
-                   - 0.272166 * E_micro[183]
-                   - 0.544331 * E_micro[187]
-                   + 0.136083 * E_micro[189]
-                   - 0.136083 * E_micro[216]
-                   + 0.544331 * E_micro[217]
-                   + 0.272166 * E_micro[221]
-                   - 0.068041 * E_micro[223]
-                   + 0.272166 * E_micro[235]
-                   - 0.068041 * E_micro[237];
+    double H23_26 = 0.068041381743977 * E_micro[171]
+                   - 0.272165526975908 * E_micro[172]
+                   + 0.068041381743977 * E_micro[182]
+                   - 0.272165526975908 * E_micro[183]
+                   - 0.544331053951818 * E_micro[187]
+                   + 0.136082763487954 * E_micro[189]
+                   - 0.136082763487954 * E_micro[216]
+                   + 0.544331053951816 * E_micro[217]
+                   + 0.272165526975907 * E_micro[221]
+                   - 0.068041381743977 * E_micro[223]
+                   + 0.272165526975908 * E_micro[235]
+                   - 0.068041381743977 * E_micro[237];
     H[23 * n + 26] = H[26 * n + 23] = H23_26;
 
     // ========================================================================
     // H[24][25]: TOSS_SPS1_2-TOSS_SPS1_3 coupling
     // ========================================================================
-    double H24_25 = 0.096225 * E_micro[171]
-                   - 0.19245 * E_micro[172]
-                   - 0.048113 * E_micro[173]
-                   - 0.096225 * E_micro[182]
-                   + 0.19245 * E_micro[183]
-                   + 0.048113 * E_micro[184]
-                   + 0.19245 * E_micro[221]
-                   - 0.144338 * E_micro[222]
-                   - 0.096225 * E_micro[223]
-                   + 0.7698 * E_micro[224]
-                   - 0.19245 * E_micro[235]
-                   + 0.144338 * E_micro[236]
-                   + 0.096225 * E_micro[237]
-                   - 0.7698 * E_micro[238];
+    double H24_25 = 0.096225044864938 * E_micro[171]
+                   - 0.192450089729875 * E_micro[172]
+                   - 0.048112522432469 * E_micro[173]
+                   - 0.096225044864937 * E_micro[182]
+                   + 0.192450089729875 * E_micro[183]
+                   + 0.048112522432469 * E_micro[184]
+                   + 0.192450089729874 * E_micro[221]
+                   - 0.144337567297406 * E_micro[222]
+                   - 0.096225044864937 * E_micro[223]
+                   + 0.7698003589195 * E_micro[224]
+                   - 0.192450089729875 * E_micro[235]
+                   + 0.144337567297406 * E_micro[236]
+                   + 0.096225044864938 * E_micro[237]
+                   - 0.769800358919501 * E_micro[238];
     H[24 * n + 25] = H[25 * n + 24] = H24_25;
 
     // ========================================================================
     // H[24][26]: TOSS_SPS1_2-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H24_26 = -0.068041 * E_micro[171]
-                   - 0.272166 * E_micro[172]
-                   + 0.136083 * E_micro[173]
-                   + 0.068041 * E_micro[182]
-                   + 0.272166 * E_micro[183]
-                   - 0.136083 * E_micro[184]
-                   + 0.272166 * E_micro[221]
-                   + 0.068041 * E_micro[223]
-                   - 0.544331 * E_micro[224]
-                   - 0.272166 * E_micro[235]
-                   - 0.068041 * E_micro[237]
-                   + 0.544331 * E_micro[238];
+    double H24_26 = -0.068041381743977 * E_micro[171]
+                   - 0.272165526975908 * E_micro[172]
+                   + 0.136082763487954 * E_micro[173]
+                   + 0.068041381743977 * E_micro[182]
+                   + 0.272165526975908 * E_micro[183]
+                   - 0.136082763487954 * E_micro[184]
+                   + 0.272165526975907 * E_micro[221]
+                   + 0.068041381743977 * E_micro[223]
+                   - 0.544331053951818 * E_micro[224]
+                   - 0.272165526975908 * E_micro[235]
+                   - 0.068041381743977 * E_micro[237]
+                   + 0.544331053951817 * E_micro[238];
     H[24 * n + 26] = H[26 * n + 24] = H24_26;
 
     // ========================================================================
     // H[25][26]: TOSS_SPS1_3-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H25_26 = 0.039284 * E_micro[171]
-                   + 0.157135 * E_micro[172]
-                   - 0.078567 * E_micro[173]
-                   + 0.039284 * E_micro[182]
-                   + 0.157135 * E_micro[183]
-                   - 0.078567 * E_micro[184]
-                   - 0.31427 * E_micro[187]
-                   - 0.078567 * E_micro[189]
-                   + 0.628539 * E_micro[190]
-                   - 0.078567 * E_micro[216]
-                   - 0.31427 * E_micro[217]
-                   + 0.157135 * E_micro[218]
-                   + 0.157135 * E_micro[221]
-                   + 0.039284 * E_micro[223]
-                   - 0.31427 * E_micro[224]
-                   + 0.157135 * E_micro[235]
-                   + 0.039284 * E_micro[237]
-                   - 0.31427 * E_micro[238];
+    double H25_26 = 0.039283710065919 * E_micro[171]
+                   + 0.157134840263677 * E_micro[172]
+                   - 0.078567420131838 * E_micro[173]
+                   + 0.039283710065919 * E_micro[182]
+                   + 0.157134840263677 * E_micro[183]
+                   - 0.078567420131838 * E_micro[184]
+                   - 0.314269680527355 * E_micro[187]
+                   - 0.078567420131838 * E_micro[189]
+                   + 0.628539361054706 * E_micro[190]
+                   - 0.078567420131838 * E_micro[216]
+                   - 0.314269680527354 * E_micro[217]
+                   + 0.157134840263677 * E_micro[218]
+                   + 0.157134840263676 * E_micro[221]
+                   + 0.039283710065919 * E_micro[223]
+                   - 0.314269680527355 * E_micro[224]
+                   + 0.157134840263677 * E_micro[235]
+                   + 0.039283710065919 * E_micro[237]
+                   - 0.314269680527354 * E_micro[238];
     H[25 * n + 26] = H[26 * n + 25] = H25_26;
 }
 

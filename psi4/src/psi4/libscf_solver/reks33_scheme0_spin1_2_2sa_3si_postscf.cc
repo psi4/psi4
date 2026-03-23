@@ -27,11 +27,8 @@
  */
 
 /**
- * @file reks33_scheme0_spin1_2sa_3si_postscf.cc
+ * @file reks33_scheme0_spin1_2_2sa_3si_postscf.cc
  * @brief REKS(3,3) post-SCF: State Interaction Hamiltonian and SI output
- *
- * GVB(2,2) pair (a,c) + SOMO (b), doublet (S=1/2).
- * Source: ssr33-ref.txt Step 10
  */
 
 #include "reks_active_space.h"
@@ -49,10 +46,8 @@ namespace reks {
 // SI-only Configuration Weights
 // ============================================================================
 
-void REKS33_Scheme0_Spin1_2SA_3SI::compute_weights_DES1(std::vector<double>& C_L) const {
+void REKS33_Scheme0_Spin1_2_2SA_3SI::compute_weights_DES1(std::vector<double>& C_L) const {
     // DES1 (Doubly Excited Singlet) weighting factors.
-    // PPS with a<->c swapped, f sign flipped.
-    // Source: ssr33-ref.txt Step 10, C_L^[DES1,DES1]
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -60,19 +55,19 @@ void REKS33_Scheme0_Spin1_2SA_3SI::compute_weights_DES1(std::vector<double>& C_L
     const double n0_c = pairs_[0].fon_q;
     const double f_interp_ac = f_interp(n0_a * n0_c);
 
-    C_L[0] = 0.50 * n0_c;
-    C_L[1] = 0.50 * f_interp_ac;
-    C_L[2] = -0.50 * f_interp_ac;
-    C_L[3] = 0.50 * f_interp_ac;
-    C_L[4] = -0.50 * f_interp_ac;
-    C_L[5] = 0.50 * n0_a;
+    C_L[0] = 0.5 * n0_c;
+    C_L[1] = +0.5 * f_interp_ac;
+    C_L[2] = -0.5 * f_interp_ac;
+    C_L[3] = +0.5 * f_interp_ac;
+    C_L[4] = -0.5 * f_interp_ac;
+    C_L[5] = 0.5 * n0_a;
 }
 
 // ============================================================================
 // State Interaction Hamiltonian
 // ============================================================================
 
-void REKS33_Scheme0_Spin1_2SA_3SI::fill_SI_hamiltonian(
+void REKS33_Scheme0_Spin1_2_2SA_3SI::fill_SI_hamiltonian(
     std::vector<double>& H, int n,
     const std::vector<double>& /*E_micro*/,
     const std::vector<SharedMatrix>& /*F_alpha_MO*/,
@@ -82,9 +77,9 @@ void REKS33_Scheme0_Spin1_2SA_3SI::fill_SI_hamiltonian(
     const std::vector<double>& /*active_eri*/) const {
 
     // REKS(3,3) off-diagonal SI: pure epsilon couplings, no Delta integrals
-    // Source: ssr33-ref.txt Step 10, C_L^[PPS1,OSS1] and C_L^[OSS1,DES1]
     double W_ac = lagrangians[0];
 
+    // Get PPS FONs (pair-level: orbital determines source)
     double n0_a = pairs_[0].fon_p;
     double n0_c = pairs_[0].fon_q;
 
@@ -110,57 +105,63 @@ void REKS33_Scheme0_Spin1_2SA_3SI::fill_SI_hamiltonian(
 // State Interaction Overlap Matrix
 // ============================================================================
 
-void REKS33_Scheme0_Spin1_2SA_3SI::fill_SI_overlap(
+void REKS33_Scheme0_Spin1_2_2SA_3SI::fill_SI_overlap(
     std::vector<double>& S, int n) const {
 
     std::fill(S.begin(), S.end(), 0.0);
 
+    // PPS fractional occupation numbers
     double n0_a = pairs_[0].fon_p;
     double n0_c = pairs_[0].fon_q;
-
     // S[0][0]: PPS1
-    S[0 * n + 0] = 0.5 * n0_a + 0.5 * n0_c;
+    double diag_0 = 0.5 * n0_a
+                    + 0.5 * n0_c;
+    S[0 * n + 0] = diag_0;
     // S[1][1]: OSS1
     S[1 * n + 1] = 1.0;
     // S[2][2]: DES1
-    S[2 * n + 2] = 0.5 * n0_a + 0.5 * n0_c;
+    double diag_2 = 0.5 * n0_a
+                    + 0.5 * n0_c;
+    S[2 * n + 2] = diag_2;
 }
 
-void REKS33_Scheme0_Spin1_2SA_3SI::print_si_results(
+void REKS33_Scheme0_Spin1_2_2SA_3SI::print_si_results(
     const std::vector<double>& E_micro,
     const SIResult& si_result) const {
 
     double W_ac = lagrangians_[0];
+    double W_b = lagrangians_[1];
     const auto& si = si_result;
 
     outfile->Printf("\n  ============================================================\n");
-    outfile->Printf("                    SI-SA-REKS(3,3) State Energies\n");
+    outfile->Printf("                    SI-SA-REKS State Energies\n");
     outfile->Printf("  ------------------------------------------------------------\n");
 
     // Diagonal elements (from Hamiltonian diagonal)
     outfile->Printf("\n  Diagonal State Energies:\n");
-    outfile->Printf("    E_PPS (Perfectly Paired Doublet)  = %20.12f Ha\n", si.hamiltonian[0]);
-    outfile->Printf("    E_OSS (Open-Shell Doublet)        = %20.12f Ha\n", si.hamiltonian[4]);
-    outfile->Printf("    E_DES (Doubly Excited Doublet)    = %20.12f Ha\n", si.hamiltonian[8]);
+    outfile->Printf("    E_PPS (Perfectly Paired Singlet)  = %20.12f Ha\n", si.hamiltonian[0]);
+    outfile->Printf("    E_OSS (Open-Shell Singlet)        = %20.12f Ha\n", si.hamiltonian[4]);
+    outfile->Printf("    E_DES (Doubly Excited Singlet)    = %20.12f Ha\n", si.hamiltonian[8]);
 
     // Off-diagonal coupling
     outfile->Printf("\n  Off-diagonal Coupling:\n");
     outfile->Printf("    W_ac (Lagrange multiplier)         = %20.12f Ha\n", W_ac);
-    outfile->Printf("    H_12 = W_ac*(sqrt(n0_a)-sqrt(n0_c))         = %20.12f Ha\n", si.hamiltonian[1]);
-    outfile->Printf("    H_23 = W_ac*(sqrt(n0_a)+sqrt(n0_c))         = %20.12f Ha\n", si.hamiltonian[5]);
+    outfile->Printf("    W_b (Lagrange multiplier)         = %20.12f Ha\n", W_b);
+    outfile->Printf("    H_12 = W_ac*(+0.50*sqrt(n0_a)+0.50*sqrt(n0_a)-0.50*sqrt(n0_c)-0.50*sqrt(n0_c))         = %20.12f Ha\n", si.hamiltonian[1]);
+    outfile->Printf("    H_23 = W_ac*(+0.50*sqrt(n0_a)+0.50*sqrt(n0_a)+0.50*sqrt(n0_c)+0.50*sqrt(n0_c))         = %20.12f Ha\n", si.hamiltonian[5]);
 
     // 3SI-2SA eigenvalues
-    outfile->Printf("\n  3SI-2SA-REKS(3,3) State Energies:\n");
+    outfile->Printf("\n  3SI-2SA-REKS State Energies:\n");
     outfile->Printf("    %-20s %22s %14s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS", "C_DES");
     outfile->Printf("    %s\n", std::string(84, '-').c_str());
     for (int i = 0; i < 3; ++i) {
-        outfile->Printf("    SSR State D%d         %22.12f %14.8f %14.8f %14.8f\n", i, si.energies[i],
+        outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f %14.8f\n", i, si.energies[i],
                         si.coeffs[i * 3 + 0], si.coeffs[i * 3 + 1], si.coeffs[i * 3 + 2]);
     }
 
     // Excitation energy
     double excitation_eV = (si.energies[1] - si.energies[0]) * 27.211386;
-    outfile->Printf("\n  D0 -> D1 Excitation Energy:\n");
+    outfile->Printf("\n  S0 -> S1 Excitation Energy:\n");
     outfile->Printf("    Delta E = %20.12f Ha = %12.6f eV\n", si.energies[1] - si.energies[0], excitation_eV);
 
     outfile->Printf("  ============================================================\n\n");

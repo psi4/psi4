@@ -6,7 +6,7 @@
  * @brief REKS(6,6) active space: 6 electrons in 6 orbitals, 27 SI states
  *
  * 3 GVB pairs: (a,f), (b,e), (c,d)
- * 27 configs: PPS1, OSS1-OSS18, DES1-DES3, TOSS_SPS1_0-TOSS_SPS1_4
+ * 27 configs: PPS1, OSS1, OSS2, OSS3, OSS4, OSS5, OSS6, OSS7, OSS8, OSS9, OSS10, OSS11, OSS12, OSS13, OSS14, OSS15, OSS16, OSS17, OSS18, DES1, DES2, DES3, TOSS_SPS1_0, TOSS_SPS1_1, TOSS_SPS1_2, TOSS_SPS1_3, TOSS_SPS1_4
  */
 class REKS66_Scheme0_Spin0_4SA_27SI final : public REKSGeneratedSpace {
 public:
@@ -43,7 +43,7 @@ public:
     [[nodiscard]] std::vector<std::pair<int,int>> get_b50_element_pairs() const override;
 
     std::vector<std::string> get_si_config_names() const override {
-        return {"PPS1", "OSS1", "OSS2", "OSS3", "PPS2", "PPS3", "OSS4", "OSS5", "OSS6", "DES1", "DES2", "DES3", "OD1", "OD2", "OD3", "OD4", "OD5", "OD6", "OD7", "OD8", "OD9", "DDES1", "DDES2", "DDES3", "TOSS0", "TOSS1", "TOSS2"};
+        return {"PPS1", "OSS1", "OSS2", "OSS3", "OSS4", "OSS5", "OSS6", "OSS7", "OSS8", "OSS9", "OSS10", "OSS11", "OSS12", "OSS13", "OSS14", "OSS15", "OSS16", "OSS17", "OSS18", "DES1", "DES2", "DES3", "TOSS_SPS1_0", "TOSS_SPS1_1", "TOSS_SPS1_2", "TOSS_SPS1_3", "TOSS_SPS1_4"};
     }
 
 private:
@@ -199,4 +199,5 @@ private:
         std::vector<double>& d2C_mixed) const;
     void compute_weight_derivs_OSS18_oss_fon_mixed_ad_be(
         std::vector<double>& d2C_mixed) const;
+
 };

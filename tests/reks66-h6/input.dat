@@ -1,0 +1,64 @@
+#! REKS(6,6)/sto-3g H6 ring
+#! Tests 27-state SI-SA-REKS with 3 GVB pairs and config FON mixed derivatives
+
+molecule h6 {
+0 1
+H   1.0   0.0         0.0
+H   0.5   0.8660254   0.0
+H  -0.5   0.8660254   0.0
+H  -1.0   0.0         0.0
+H  -0.5  -0.8660254   0.0
+H   0.5  -0.8660254   0.0
+symmetry c1
+}
+
+set {
+    reference           reks
+    basis               sto-3g
+    scf_type            pk
+    reks [6, 6, 0, 27, 2, 0.25, 0]
+    e_convergence       10
+    d_convergence       8
+    reks_use_trah       true
+    damping_percentage  20
+    maxiter             300
+}
+
+E_sa, wfn = energy('scf', return_wfn=True)
+
+# Reference values
+E_sa_ref     = -2.4640654478
+E_SI_S0_ref  = -3.1586540378
+E_SI_S1_ref  = -2.6135765726
+E_SI_S2_ref  = -2.5675211992
+E_SI_S3_ref  = -2.4238002679
+
+# FON reference values for 3 GVB pairs
+n_p0_ref = 2.0000000000
+n_q0_ref = 0.0000000000
+n_p1_ref = 1.9997237735
+n_q1_ref = 0.0002762265
+n_p2_ref = 1.9995094195
+n_q2_ref = 0.0004905805
+
+# Test SA-REKS energy
+compare_values(E_sa_ref, E_sa, 7, "SA-REKS(6,6) energy")  #TEST
+
+# Test FON values
+compare_values(n_p0_ref, wfn.get_fon_p(0), 7, "FON n_p pair 0")  #TEST
+compare_values(n_q0_ref, wfn.get_fon_q(0), 7, "FON n_q pair 0")  #TEST
+compare_values(n_p1_ref, wfn.get_fon_p(1), 7, "FON n_p pair 1")  #TEST
+compare_values(n_q1_ref, wfn.get_fon_q(1), 7, "FON n_q pair 1")  #TEST
+compare_values(n_p2_ref, wfn.get_fon_p(2), 7, "FON n_p pair 2")  #TEST
+compare_values(n_q2_ref, wfn.get_fon_q(2), 7, "FON n_q pair 2")  #TEST
+
+# FON normalization
+compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization pair 0")  #TEST
+compare_values(2.0, wfn.get_fon_p(1) + wfn.get_fon_q(1), 10, "FON normalization pair 1")  #TEST
+compare_values(2.0, wfn.get_fon_p(2) + wfn.get_fon_q(2), 10, "FON normalization pair 2")  #TEST
+
+# Test 27-SI state energies (first 4 states)
+compare_values(E_SI_S0_ref, wfn.SI_energies().get(0), 7, "27-SI-REKS S0")  #TEST
+compare_values(E_SI_S1_ref, wfn.SI_energies().get(1), 7, "27-SI-REKS S1")  #TEST
+compare_values(E_SI_S2_ref, wfn.SI_energies().get(2), 7, "27-SI-REKS S2")  #TEST
+compare_values(E_SI_S3_ref, wfn.SI_energies().get(3), 7, "27-SI-REKS S3")  #TEST
