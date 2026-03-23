@@ -40,9 +40,9 @@
  * - Weight computation (the key abstraction for different REKS variants)
  *
  * Concrete implementations (via REKSGeneratedSpace intermediate):
- * - REKS22_Spin0_2SA_3SI: REKS(2,2) - 2 electrons in 2 orbitals
- * - REKS33_Spin1_2SA_3SI: REKS(3,3) - 3 electrons in 3 orbitals, doublet
- * - REKS44_Spin0_3SA_9SI: REKS(4,4) - 4 electrons in 4 orbitals
+ * - REKS22_Scheme0_Spin0_2SA_3SI: REKS(2,2) - 2 electrons in 2 orbitals
+ * - REKS33_Scheme0_Spin1_2SA_3SI: REKS(3,3) - 3 electrons in 3 orbitals, doublet
+ * - REKS44_Scheme0_Spin0_3SA_9SI: REKS(4,4) - 4 electrons in 4 orbitals
  */
 
 #include "reks_math.h"
@@ -741,6 +741,12 @@ public:
     /// E_micro is captured by reference -- caller must ensure it outlives the result.
     FONObjective build_pps_objective(const std::vector<double>& E_micro);
 
+    /// Build FONObjective for config K's config FON optimization (nv variables).
+    /// Uses compute_config_fon_derivs for diagonal, compute_config_fon_mixed_derivs
+    /// for off-diagonal Hessian. E_micro captured by reference.
+    FONObjective build_config_fon_objective(int K, int nv,
+                                            const std::vector<double>& E_micro);
+
     /// Assemble SA pair FON from PPS-optimal FON and current OSS config FON.
     /// Sets pairs_ to pps_fon, computes weighted average via get_effective_fon.
     std::vector<double> assemble_sa_fon(const std::vector<double>& pps_fon);
@@ -804,8 +810,20 @@ protected:
     virtual int n_config_fon_vars(int /*K*/) const { return 0; }
     virtual bool compute_config_fon_derivs(int /*K*/, int /*j*/,
         std::vector<double>& dC, std::vector<double>& d2C) const { return false; }
+    virtual bool compute_config_fon_mixed_derivs(int /*K*/, int /*j1*/, int /*j2*/,
+        std::vector<double>& /*d2C_mixed*/) const { return false; }
     virtual double get_config_fon(int /*K*/, int /*j*/ = 0) const { return -1.0; }
     virtual void set_config_fon(int /*K*/, int /*j*/, double /*fon*/) {}
+
+    /// Get/set config FON as vector (delegates to virtual get/set_config_fon)
+    std::vector<double> get_config_fon_vector(int K, int nv) const {
+        std::vector<double> v(nv);
+        for (int j = 0; j < nv; ++j) v[j] = get_config_fon(K, j);
+        return v;
+    }
+    void set_config_fon_vector(int K, const std::vector<double>& v) {
+        for (int j = 0; j < static_cast<int>(v.size()); ++j) set_config_fon(K, j, v[j]);
+    }
 
     // ========================================================================
     // FON Pipeline (replaces 15 scattered member variables)
@@ -914,59 +932,14 @@ protected:
 // REKS(2,2) Implementation — 2 SI states
 // ============================================================================
 
-/**
- * @class REKS22_Spin0_2SA_2SI
- * @brief REKS(2,2) active space: 2 electrons in 2 orbitals, 2 SI states
- *
- * 1 GVB pair: (a,b)
- * 2 configs: PPS1, OSS1
- */
-class REKS22_Spin0_2SA_2SI final : public REKSGeneratedSpace {
-public:
-    explicit REKS22_Spin0_2SA_2SI(double w_pps = 1.0/2.0);
-
-    void compute_config_weights(int K, std::vector<double>& C_L) const override;
-    void compute_config_weight_derivs(int K, int pair_idx,
-        std::vector<double>& dC, std::vector<double>& d2C) const override;
-    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
-        std::vector<double>& d2C_mixed) const override;
-
-    void fill_SI_hamiltonian(
-        std::vector<double>& H, int n,
-        const std::vector<double>& E_micro,
-        const std::vector<SharedMatrix>& F_alpha_MO,
-        const std::vector<SharedMatrix>& F_beta_MO,
-        const std::vector<double>& lagrangians,
-        const std::vector<int>& active_mo_indices,
-        const std::vector<double>& active_eri) const override;
-
-    void print_si_results(
-        const std::vector<double>& E_micro,
-        const SIResult& si_result) const override;
-
-    void fill_SI_overlap(std::vector<double>& S, int n) const override;
-    std::vector<std::string> get_si_config_names() const override {
-        return {"PPS", "OSS"};
-    }
-
-private:
-    void init_microstates();
-
-    void compute_weights_PPS1(std::vector<double>& C_L) const;
-    void compute_weights_OSS1(std::vector<double>& C_L) const;
-
-    void compute_weight_derivs_PPS1(
-        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
-    void compute_weight_derivs_OSS1(
-        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
-};
+#include "reks22_scheme0_spin0_2sa_2si.h"
 
 // ============================================================================
 // REKS(2,2) Implementation — 3 SI states
 // ============================================================================
 
 /**
- * @class REKS22_Spin0_2SA_3SI
+ * @class REKS22_Scheme0_Spin0_2SA_3SI
  * @brief REKS(2,2) active space: 2 electrons in 2 orbitals
  *
  * Single GVB pair (a, b) with FON constraint: n_a + n_b = 2.
@@ -978,9 +951,9 @@ private:
  *   L=2: a-alpha, b-beta        alpha={1,0}, beta={0,1}  |a,b_|
  *   L=3: triplet-like           alpha={1,1}, beta={0,0}  |a,b|
  */
-class REKS22_Spin0_2SA_3SI final : public REKSGeneratedSpace {
+class REKS22_Scheme0_Spin0_2SA_3SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS22_Spin0_2SA_3SI(double w_pps = 0.5);
+    explicit REKS22_Scheme0_Spin0_2SA_3SI(double w_pps = 0.5);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -1029,7 +1002,7 @@ private:
 // ============================================================================
 
 /**
- * @class REKS33_Spin1_2SA_3SI
+ * @class REKS33_Scheme0_Spin1_2SA_3SI
  * @brief REKS(3,3) active space: 3 electrons in 3 orbitals, doublet
  *
  * GVB(2,2) pair (a, c) with SOMO (b): n_a + n_c = 2, n_b = 1.
@@ -1043,9 +1016,9 @@ private:
  *   L=4: |a,b_,c|   alpha={1,0,1}, beta={0,1,0}
  *   L=5: |b,c,c_|   alpha={0,1,1}, beta={0,0,1}
  */
-class REKS33_Spin1_2SA_3SI final : public REKSGeneratedSpace {
+class REKS33_Scheme0_Spin1_2SA_3SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS33_Spin1_2SA_3SI(double w_pps = 0.5);
+    explicit REKS33_Scheme0_Spin1_2SA_3SI(double w_pps = 0.5);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -1094,15 +1067,15 @@ private:
 // ============================================================================
 
 /**
- * @class REKS44_Spin0_1SA_2SI
+ * @class REKS44_Scheme0_Spin0_1SA_2SI
  * @brief REKS(4,4) active space: 4 electrons in 4 orbitals, 2 SI states
  *
  * 2 GVB pairs: (a,d), (b,c)
  * 2 configs: PPS1, PPS2
  */
-class REKS44_Spin0_1SA_2SI final : public REKSGeneratedSpace {
+class REKS44_Scheme0_Spin0_1SA_2SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS44_Spin0_1SA_2SI(double w_pps = 1.0/1.0);
+    explicit REKS44_Scheme0_Spin0_1SA_2SI(double w_pps = 1.0/1.0);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -1145,15 +1118,15 @@ private:
 // ============================================================================
 
 /**
- * @class REKS44_Spin0_3SA_6SI
+ * @class REKS44_Scheme0_Spin0_3SA_6SI
  * @brief REKS(4,4) active space: 4 electrons in 4 orbitals, 6 SI states
  *
  * 2 GVB pairs: (a,d), (b,c)
  * 6 configs: PPS1, OSS1, OSS2, PPS2, OSS3, OSS4
  */
-class REKS44_Spin0_3SA_6SI final : public REKSGeneratedSpace {
+class REKS44_Scheme0_Spin0_3SA_6SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS44_Spin0_3SA_6SI(double w_pps = 1.0/3.0);
+    explicit REKS44_Scheme0_Spin0_3SA_6SI(double w_pps = 1.0/3.0);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -1218,15 +1191,15 @@ private:
 // ============================================================================
 
 /**
- * @class REKS44_Spin0_3SA_9SI
+ * @class REKS44_Scheme0_Spin0_3SA_9SI
  * @brief REKS(4,4) active space: 4 electrons in 4 orbitals
  *
  * Two GVB pairs: (a, d) and (b, c)
  * Constraints: n_a + n_d = 2, n_b + n_c = 2
  */
-class REKS44_Spin0_3SA_9SI final : public REKSGeneratedSpace {
+class REKS44_Scheme0_Spin0_3SA_9SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS44_Spin0_3SA_9SI(double w_pps = 1.0/3.0);
+    explicit REKS44_Scheme0_Spin0_3SA_9SI(double w_pps = 1.0/3.0);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -1290,15 +1263,15 @@ private:
 };
 
 /**
- * @class REKS44_Spin0_3SA_18SI
+ * @class REKS44_Scheme0_Spin0_3SA_18SI
  * @brief REKS(4,4) active space with 18 SI states
  *
  * Two GVB pairs: (a, d) and (b, c)
  * 18 configs: PPS1-2, OSS1-4, DES1-4, OSS_DES1-4, DDES1-2, DOSS_SPS1
  */
-class REKS44_Spin0_3SA_18SI final : public REKSGeneratedSpace {
+class REKS44_Scheme0_Spin0_3SA_18SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS44_Spin0_3SA_18SI(double w_pps = 1.0/3.0);
+    explicit REKS44_Scheme0_Spin0_3SA_18SI(double w_pps = 1.0/3.0);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -1380,16 +1353,24 @@ private:
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
 };
 
+// ============================================================================
+// REKS(6,6) Implementation -- 27 SI states (generated)
+// ============================================================================
+
+#include "reks66_scheme0_spin0_4sa_27si.h"
+
+// REPLACED: class definition now in reks66_scheme0_spin0_4sa_27si.h
+// Original class block removed.
+#if 0
 /**
- * @class REKS66_Spin0_4SA_27SI
- * @brief REKS(6,6) active space: 6 electrons in 6 orbitals, 27 SI states
+ * @class REKS66_Scheme0_Spin0_4SA_27SI_REMOVED
  *
  * Three GVB pairs: (a, f), (b, e), (c, d)
  * 27 configs: PPS1, OSS1-18, DES1-3, TOSS_SPS1_0-4
  */
-class REKS66_Spin0_4SA_27SI final : public REKSGeneratedSpace {
+class REKS66_Scheme0_Spin0_4SA_27SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS66_Spin0_4SA_27SI(double w_pps = 1.0/4.0);
+    explicit REKS66_Scheme0_Spin0_4SA_27SI(double w_pps = 1.0/4.0);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -1531,6 +1512,7 @@ private:
     void compute_weight_derivs_OSS18_oss_fon_cf(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
 };
+#endif  // #if 0 (old REKS66 class definition removed)
 
 }  // namespace reks
 }  // namespace psi

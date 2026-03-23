@@ -981,13 +981,27 @@ struct MicroSolverIterInfo {
  */
 struct MicroSolverConfig {
     int max_nr_iter = 50;           // max Newton-Raphson iterations
-    int max_ls_iter = 20;           // max line search iterations per NR step
-    double convergence_tol = 1e-12; // ||dx|| convergence threshold
     double lower_bound = 0.0;       // domain lower bound per variable
     double upper_bound = 2.0;       // domain upper bound per variable
-    double min_eigenvalue = 0.01;   // Hessian eigenvalue regularization floor
-    bool two_pass_ls = true;        // try negative direction if positive fails
     int debug_level = 0;            // 0=silent, >=1 fills history
+
+    // Convergence criteria (0 = disabled; at least one should be > 0)
+    double gradient_tol = 0.0;      // ||grad|| convergence (primary)
+    double convergence_tol = 1e-12; // ||dx|| convergence (secondary)
+
+    // Step computation: 1D-compatible fallback logic (generalized to N-dim)
+    double hess_threshold = 1e-10;      // |eigenvalue| below this -> fallback step
+    bool reject_positive_hess = false;  // all eigenvalues > 0 -> fallback step
+    bool proportional_fallback = false; // fallback: true = -fraction*grad, false = fixed-size
+    double fallback_fraction = 0.5;     // fraction for fallback step
+    double max_step = 0.0;             // max ||dx|| (0 = unlimited)
+    bool boundary_masking = false;      // zero grad[i] at active boundaries for convergence
+
+    // Line search (when enabled, overrides raw NR step application)
+    bool use_line_search = true;        // true = golden-ratio LS, false = raw NR + clamp
+    int max_ls_iter = 20;               // max line search iterations per NR step
+    double min_eigenvalue = 0.01;       // eigenvalue regularization floor (LS mode only)
+    bool two_pass_ls = true;            // try negative direction if positive fails
 };
 
 /**
@@ -1045,36 +1059,88 @@ public:
         int total_ls = 0;
 
         for (int iter = 0; iter < cfg.max_nr_iter; ++iter) {
-            // Gradient and Hessian at current point
             auto grad = obj.gradient(result.fon);
             auto hess = obj.hessian(result.fon);
 
-            double gnorm = vec_norm(grad);
+            // --- Boundary masking: convergence check only ---
+            // Newton step uses unmasked gradient; clamping handles boundaries.
+            double gnorm;
+            if (cfg.boundary_masking) {
+                double masked_sq = 0.0;
+                for (int i = 0; i < ndim_; ++i) {
+                    double g = grad[i];
+                    if (result.fon[i] >= cfg.upper_bound - 1e-10 && g < 0.0) g = 0.0;
+                    if (result.fon[i] <= cfg.lower_bound + 1e-10 && g > 0.0) g = 0.0;
+                    masked_sq += g * g;
+                }
+                gnorm = std::sqrt(masked_sq);
+            } else {
+                gnorm = vec_norm(grad);
+            }
 
-            // Newton step via eigendecomposition + regularization
-            auto dx = compute_newton_step(grad, hess, cfg.min_eigenvalue);
+            // --- Gradient convergence ---
+            if (cfg.gradient_tol > 0.0 && gnorm < cfg.gradient_tol) {
+                result.energy = E_current;
+                result.converged = true;
+                result.nr_iterations = iter;
+                result.total_ls_iterations = total_ls;
+                return result;
+            }
 
-            // Golden-ratio backtracking line search
-            auto ls = line_search(obj, result.fon, dx, E_current, cfg);
-            total_ls += ls.ls_iterations;
+            // --- Compute step ---
+            std::vector<double> dx;
+            if (cfg.use_line_search) {
+                // LS mode: eigenvalue regularization (for PPS pair FON)
+                dx = compute_newton_step(grad, hess, cfg.min_eigenvalue);
+            } else {
+                // Raw NR mode: 1D-compatible fallback logic (for config FON)
+                dx = compute_raw_nr_step(grad, hess, cfg);
+            }
 
-            // Record iteration info if debugging
+            // --- Step limiting ---
+            if (cfg.max_step > 0.0) {
+                double dx_norm = vec_norm(dx);
+                if (dx_norm > cfg.max_step) {
+                    double scale = cfg.max_step / dx_norm;
+                    for (int i = 0; i < ndim_; ++i) dx[i] *= scale;
+                }
+            }
+
+            // --- Apply step ---
+            double actual_step_norm;
+            if (cfg.use_line_search) {
+                auto ls = line_search(obj, result.fon, dx, E_current, cfg);
+                total_ls += ls.ls_iterations;
+                result.fon = ls.fon;
+                E_current = ls.energy;
+                actual_step_norm = ls.actual_step_norm;
+            } else {
+                // Raw NR: apply directly + clamp (like 1D solver)
+                std::vector<double> x_prev = result.fon;
+                for (int i = 0; i < ndim_; ++i) result.fon[i] += dx[i];
+                clamp(result.fon, cfg.lower_bound, cfg.upper_bound);
+                double sq = 0.0;
+                for (int i = 0; i < ndim_; ++i) {
+                    double d = result.fon[i] - x_prev[i];
+                    sq += d * d;
+                }
+                actual_step_norm = std::sqrt(sq);
+                E_current = obj.energy(result.fon);
+            }
+
+            // --- Debug ---
             if (cfg.debug_level >= 1) {
                 MicroSolverIterInfo info;
                 info.iter = iter;
-                info.energy = ls.energy;
+                info.energy = E_current;
                 info.grad_norm = gnorm;
-                info.step_norm = ls.actual_step_norm;
-                info.ls_iterations = ls.ls_iterations;
+                info.step_norm = actual_step_norm;
+                info.ls_iterations = cfg.use_line_search ? total_ls : 0;
                 result.history.push_back(info);
             }
 
-            // Accept the step
-            result.fon = ls.fon;
-            E_current = ls.energy;
-
-            // Convergence check: actual step norm
-            if (ls.actual_step_norm <= cfg.convergence_tol) {
+            // --- Step-norm convergence ---
+            if (cfg.convergence_tol > 0.0 && actual_step_norm <= cfg.convergence_tol) {
                 result.energy = E_current;
                 result.converged = true;
                 result.nr_iterations = iter + 1;
@@ -1083,7 +1149,6 @@ public:
             }
         }
 
-        // Max iterations reached
         result.energy = E_current;
         result.converged = false;
         result.nr_iterations = cfg.max_nr_iter;
@@ -1176,6 +1241,94 @@ private:
     }
 
     /**
+     * @brief Compute raw NR step with 1D-compatible fallback logic.
+     *
+     * Generalizes optimize_1d_config_fon step computation to N dimensions:
+     * 1. Eigendecompose H -> eigenvalues
+     * 2. If any |eigenvalue| < hess_threshold -> fallback (singular)
+     * 3. If reject_positive_hess and all eigenvalues > 0 -> fallback (convex)
+     * 4. Fallback: proportional (-fraction*grad) or fixed-size steepest descent
+     * 5. Otherwise: raw Newton dx = -H^{-1} * grad (no regularization)
+     *
+     * For N=1 this reproduces optimize_1d_config_fon exactly.
+     */
+    std::vector<double> compute_raw_nr_step(
+        const std::vector<double>& grad,
+        const std::vector<double>& hess,
+        const MicroSolverConfig& cfg) const {
+
+        // Eigendecompose H. For N=1: dsyev on 1x1 matrix gives eigenvalue = hess[0].
+        std::vector<double> V(ndim_ * ndim_);
+        for (int i = 0; i < ndim_ * ndim_; ++i) V[i] = hess[i];
+
+        std::vector<double> w(ndim_);
+        int lwork = std::max(3 * ndim_ - 1, 1);
+        std::vector<double> work(lwork);
+        int info = C_DSYEV('V', 'L', ndim_, V.data(), ndim_, w.data(), work.data(), lwork);
+
+        if (info != 0) {
+            // dsyev failed: gradient fallback
+            return compute_fallback_step(grad, cfg);
+        }
+
+        // Check fallback conditions (generalized from 1D):
+        // - any |eigenvalue| < hess_threshold -> singular Hessian
+        // - reject_positive_hess and all eigenvalues > 0 -> convex (boundary minimum expected)
+        bool use_fallback = false;
+        bool all_positive = true;
+        for (int i = 0; i < ndim_; ++i) {
+            if (std::abs(w[i]) < cfg.hess_threshold) use_fallback = true;
+            if (w[i] <= 0.0) all_positive = false;
+        }
+        if (cfg.reject_positive_hess && all_positive) use_fallback = true;
+
+        if (use_fallback) {
+            return compute_fallback_step(grad, cfg);
+        }
+
+        // Raw Newton: dx = -H^{-1} * grad via eigendecomposition (no regularization)
+        std::vector<double> g_e(ndim_, 0.0);
+        for (int i = 0; i < ndim_; ++i)
+            for (int j = 0; j < ndim_; ++j)
+                g_e[i] += V[j + i * ndim_] * grad[j];
+
+        std::vector<double> dx_e(ndim_);
+        for (int i = 0; i < ndim_; ++i)
+            dx_e[i] = -g_e[i] / w[i];
+
+        std::vector<double> dx(ndim_, 0.0);
+        for (int i = 0; i < ndim_; ++i)
+            for (int j = 0; j < ndim_; ++j)
+                dx[i] += V[i + j * ndim_] * dx_e[j];
+
+        return dx;
+    }
+
+    /**
+     * @brief Gradient-based fallback step (proportional or fixed-size steepest descent).
+     *
+     * For N=1: proportional gives -fraction*grad, fixed gives -copysign(max_step*fraction, grad).
+     * For N>1: proportional gives -fraction*grad, fixed gives -(max_step*fraction)*grad/||grad||.
+     * These are identical for N=1 since grad/||grad|| = sign(grad).
+     */
+    std::vector<double> compute_fallback_step(
+        const std::vector<double>& grad,
+        const MicroSolverConfig& cfg) const {
+
+        if (cfg.proportional_fallback) {
+            std::vector<double> dx(ndim_);
+            for (int i = 0; i < ndim_; ++i) dx[i] = -cfg.fallback_fraction * grad[i];
+            return dx;
+        }
+        double gnorm = vec_norm(grad);
+        if (gnorm < 1e-10) return std::vector<double>(ndim_, 0.0);
+        std::vector<double> dx(ndim_);
+        double step = cfg.max_step * cfg.fallback_fraction;
+        for (int i = 0; i < ndim_; ++i) dx[i] = -step * grad[i] / gnorm;
+        return dx;
+    }
+
+    /**
      * @brief Golden-ratio backtracking line search with optional two-pass
      *
      * Pass 1: positive direction (factor starts at 1.0, shrinks by golden^2)
@@ -1223,7 +1376,8 @@ private:
                 }
 
                 // Bailout: step too small
-                if (std::abs(factor) * dx_norm < cfg.convergence_tol) {
+                double ls_bailout = (cfg.convergence_tol > 0.0) ? cfg.convergence_tol : 1e-14;
+                if (std::abs(factor) * dx_norm < ls_bailout) {
                     break;
                 }
 

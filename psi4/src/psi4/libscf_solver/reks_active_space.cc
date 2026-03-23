@@ -35,9 +35,9 @@
  * - REKSActiveSpace base class helpers (SA/SI split)
  *
  * Active space implementations are in separate files:
- * - reks22_spin0_2sa_3si_scf.cc: REKS22_Spin0_2SA_3SI (2 electrons in 2 orbitals)
- * - reks44_spin0_3sa_9si_scf.cc: REKS44_Spin0_3SA_9SI (4 electrons in 4 orbitals, 9 SI)
- * - reks44_spin0_3sa_18si_scf.cc: REKS44_Spin0_3SA_18SI (4 electrons in 4 orbitals, 18 SI)
+ * - reks22_scheme0_spin0_2sa_3si_scf.cc: REKS22_Scheme0_Spin0_2SA_3SI (2 electrons in 2 orbitals)
+ * - reks44_scheme0_spin0_3sa_9si_scf.cc: REKS44_Scheme0_Spin0_3SA_9SI (4 electrons in 4 orbitals, 9 SI)
+ * - reks44_scheme0_spin0_3sa_18si_scf.cc: REKS44_Scheme0_Spin0_3SA_18SI (4 electrons in 4 orbitals, 18 SI)
  */
 
 #include "reks_active_space.h"
@@ -58,64 +58,65 @@ namespace reks {
 // ============================================================================
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2_2si(double w_pps) {
-    return std::make_unique<REKS22_Spin0_2SA_2SI>(w_pps);
+    return std::make_unique<REKS22_Scheme0_Spin0_2SA_2SI>(w_pps);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2_3si(double w_pps) {
-    return std::make_unique<REKS22_Spin0_2SA_3SI>(w_pps);
+    return std::make_unique<REKS22_Scheme0_Spin0_2SA_3SI>(w_pps);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_3_3_3si(double w_pps) {
-    return std::make_unique<REKS33_Spin1_2SA_3SI>(w_pps);
+    return std::make_unique<REKS33_Scheme0_Spin1_2SA_3SI>(w_pps);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_2si(double w_pps) {
-    return std::make_unique<REKS44_Spin0_1SA_2SI>(w_pps);
+    return std::make_unique<REKS44_Scheme0_Spin0_1SA_2SI>(w_pps);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_6si(double w_pps) {
-    return std::make_unique<REKS44_Spin0_3SA_6SI>(w_pps);
+    return std::make_unique<REKS44_Scheme0_Spin0_3SA_6SI>(w_pps);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_9si(double w_pps) {
-    return std::make_unique<REKS44_Spin0_3SA_9SI>(w_pps);
+    return std::make_unique<REKS44_Scheme0_Spin0_3SA_9SI>(w_pps);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_18si(double w_pps) {
-    return std::make_unique<REKS44_Spin0_3SA_18SI>(w_pps);
+    return std::make_unique<REKS44_Scheme0_Spin0_3SA_18SI>(w_pps);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_6_6_27si(double w_pps) {
-    return std::make_unique<REKS66_Spin0_4SA_27SI>(w_pps);
+    return std::make_unique<REKS66_Scheme0_Spin0_4SA_27SI>(w_pps);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, int K, int G,
                                                          double w_pps, int scheme) {
-    using Key = std::tuple<int,int,int,int,int>;
+    using Key = std::tuple<int,int,int,int,int,int>;
     using FactoryFn = std::unique_ptr<REKSActiveSpace>(*)(double);
 
     static const std::map<Key, FactoryFn> registry = {
-        {{2,2,0,2,2},   &REKSActiveSpace::create_2_2_2si},
-        {{2,2,0,3,2},   &REKSActiveSpace::create_2_2_3si},
-        {{3,3,1,3,2},   &REKSActiveSpace::create_3_3_3si},
-        {{4,4,0,2,2},   &REKSActiveSpace::create_4_4_2si},
-        {{4,4,0,6,2},   &REKSActiveSpace::create_4_4_6si},
-        {{4,4,0,9,2},   &REKSActiveSpace::create_4_4_9si},
-        {{4,4,0,18,2},  &REKSActiveSpace::create_4_4_18si},
-        {{6,6,0,27,2},  &REKSActiveSpace::create_6_6_27si},
+        // scheme 0 (standard)
+        {{2,2,0,2,2,0},   &REKSActiveSpace::create_2_2_2si},
+        {{2,2,0,3,2,0},   &REKSActiveSpace::create_2_2_3si},
+        {{3,3,1,3,2,0},   &REKSActiveSpace::create_3_3_3si},
+        {{4,4,0,2,2,0},   &REKSActiveSpace::create_4_4_2si},
+        {{4,4,0,6,2,0},   &REKSActiveSpace::create_4_4_6si},
+        {{4,4,0,9,2,0},   &REKSActiveSpace::create_4_4_9si},
+        {{4,4,0,18,2,0},  &REKSActiveSpace::create_4_4_18si},
+        {{6,6,0,27,2,0},  &REKSActiveSpace::create_6_6_27si},
     };
 
-    auto it = registry.find({N, M, S, K, G});
+    auto it = registry.find({N, M, S, K, G, scheme});
     if (it == registry.end()) {
-        std::string msg = "REKS: unsupported [N,M,S,K,G] = ["
+        std::string msg = "REKS: unsupported [N,M,S,K,G,scheme] = ["
             + std::to_string(N) + "," + std::to_string(M) + ","
             + std::to_string(S) + "," + std::to_string(K) + ","
-            + std::to_string(G) + "]. Available:";
+            + std::to_string(G) + "," + std::to_string(scheme) + "]. Available:";
         for (const auto& [key, factory] : registry) {
-            auto [n,m,s,k,g] = key;
+            auto [n,m,s,k,g,sc] = key;
             msg += " [" + std::to_string(n) + "," + std::to_string(m) + ","
                 + std::to_string(s) + "," + std::to_string(k) + ","
-                + std::to_string(g) + "]";
+                + std::to_string(g) + "," + std::to_string(sc) + "]";
         }
         throw PSIEXCEPTION(msg);
     }
@@ -425,6 +426,57 @@ FONObjective REKSActiveSpace::build_pps_objective(const std::vector<double>& E_m
                 double h_pq = compute_config_energy(d2C_mixed, E_micro);
                 H[p * np + q] = h_pq;
                 H[q * np + p] = h_pq;
+            }
+        }
+        return H;
+    };
+    return obj;
+}
+
+// ============================================================================
+// REKSActiveSpace: build_config_fon_objective (config-specific FON objective)
+// ============================================================================
+
+FONObjective REKSActiveSpace::build_config_fon_objective(
+    int K, int nv, const std::vector<double>& E_micro) {
+    FONObjective obj;
+    obj.ndim = nv;
+
+    obj.energy = [this, K, &E_micro](const std::vector<double>& x) {
+        for (int j = 0; j < static_cast<int>(x.size()); ++j)
+            set_config_fon(K, j, x[j]);
+        return compute_energy_for_config(K, E_micro);
+    };
+
+    obj.gradient = [this, K, nv, &E_micro](const std::vector<double>& x) {
+        for (int j = 0; j < nv; ++j) set_config_fon(K, j, x[j]);
+        std::vector<double> grad(nv);
+        for (int j = 0; j < nv; ++j) {
+            std::vector<double> dC(n_microstates()), d2C(n_microstates());
+            compute_config_fon_derivs(K, j, dC, d2C);
+            grad[j] = compute_config_energy(dC, E_micro);
+        }
+        return grad;
+    };
+
+    obj.hessian = [this, K, nv, &E_micro](const std::vector<double>& x) {
+        for (int j = 0; j < nv; ++j) set_config_fon(K, j, x[j]);
+        std::vector<double> H(nv * nv, 0.0);
+        // Diagonal: d2E/dm_j^2
+        for (int j = 0; j < nv; ++j) {
+            std::vector<double> dC(n_microstates()), d2C(n_microstates());
+            compute_config_fon_derivs(K, j, dC, d2C);
+            H[j * nv + j] = compute_config_energy(d2C, E_micro);
+        }
+        // Off-diagonal: d2E/(dm_j dm_k)
+        for (int j = 0; j < nv; ++j) {
+            for (int k = j + 1; k < nv; ++k) {
+                std::vector<double> d2C_mixed(n_microstates());
+                if (compute_config_fon_mixed_derivs(K, j, k, d2C_mixed)) {
+                    double h_jk = compute_config_energy(d2C_mixed, E_micro);
+                    H[j * nv + k] = h_jk;
+                    H[k * nv + j] = h_jk;
+                }
             }
         }
         return H;
@@ -939,32 +991,39 @@ void REKSActiveSpace::optimize_inter_pair_fons(
 void REKSActiveSpace::optimize_config_fon_range(
     const std::vector<double>& E_micro, int K_begin, int K_end,
     const Config1DNR& preset, int debug_level) {
+
+    // Direct mapping: Config1DNR -> MicroSolverConfig (same fields, same logic)
+    MicroSolverConfig mcfg;
+    mcfg.max_nr_iter          = preset.max_iter;
+    mcfg.gradient_tol         = preset.grad_tol;
+    mcfg.convergence_tol      = preset.check_step_convergence ? preset.step_tol : 0.0;
+    mcfg.max_step             = preset.max_step;
+    mcfg.lower_bound          = preset.lower_bound;
+    mcfg.upper_bound          = preset.upper_bound;
+    mcfg.boundary_masking     = preset.boundary_masking;
+    mcfg.hess_threshold       = preset.hess_threshold;
+    mcfg.reject_positive_hess = preset.reject_positive_hess;
+    mcfg.proportional_fallback = preset.proportional_fallback;
+    mcfg.fallback_fraction    = preset.fallback_fraction;
+    mcfg.use_line_search      = false;  // raw NR, same as optimize_1d_config_fon
+    mcfg.debug_level          = debug_level;
+
     for (int K = K_begin; K < K_end; ++K) {
         int nv = n_config_fon_vars(K);
         if (nv == 0) continue;
 
-        for (int j = 0; j < nv; ++j) {
-            double fon = get_config_fon(K, j);
+        auto start = get_config_fon_vector(K, nv);
+        auto obj = build_config_fon_objective(K, nv, E_micro);
 
-            double fon_opt = optimize_1d_config_fon(
-                fon,
-                [this, K, j](double f) { set_config_fon(K, j, f); },
-                [this, K, j, &E_micro]() {
-                    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-                    compute_config_fon_derivs(K, j, dC, d2C);
-                    return compute_config_energy(dC, E_micro);
-                },
-                [this, K, j, &E_micro]() {
-                    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-                    compute_config_fon_derivs(K, j, dC, d2C);
-                    return compute_config_energy(d2C, E_micro);
-                },
-                preset);
+        FONMicroSolver solver(nv);
+        auto result = solver.solve(obj, start, mcfg);
+        set_config_fon_vector(K, result.fon);
 
-            if (debug_level >= 1) {
-                outfile->Printf("    Config %d[%d]: FON %.6f -> %.6f, E = %.10f\n",
-                                K, j, fon, fon_opt, compute_energy_for_config(K, E_micro));
-            }
+        if (debug_level >= 1) {
+            outfile->Printf("    Config %d: nv=%d, %d NR iters, conv=%s, E = %.10f\n",
+                            K, nv, result.nr_iterations,
+                            result.converged ? "yes" : "no",
+                            compute_energy_for_config(K, E_micro));
         }
     }
 }
