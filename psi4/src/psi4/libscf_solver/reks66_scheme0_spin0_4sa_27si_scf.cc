@@ -50,6 +50,7 @@ REKS66_Scheme0_Spin0_4SA_27SI::REKS66_Scheme0_Spin0_4SA_27SI(double w_pps)
                          /*n_micro=*/351, /*n_si=*/27, /*n_sa_micro=*/68,
                          /*n_sa_cfg=*/4, /*n_cfg=*/27, w_pps) {
     pairs_ = {GVBPair(0, 5, 1.0), GVBPair(1, 4, 1.0), GVBPair(2, 3, 1.0)};
+    units_ = {{2, {0, 5}, 0, 1}, {2, {1, 4}, 1, 1}, {2, {2, 3}, 2, 1}};
     lagrangian_pairs_ = {{0, 5}, {1, 4}, {2, 3}, {0, 4}, {1, 5}, {0, 1}, {4, 5}, {0, 3}, {2, 5}, {0, 2}, {3, 5}, {1, 3}, {2, 4}, {1, 2}, {3, 4}};
     config_fon_p_.resize(27);
     config_fon_q_.resize(27);
