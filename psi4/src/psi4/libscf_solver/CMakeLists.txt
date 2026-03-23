@@ -8,6 +8,8 @@ list(APPEND sources
   reks22_spin0_2sa_2si_scf.cc
   reks22_spin0_2sa_3si_postscf.cc
   reks22_spin0_2sa_3si_scf.cc
+  reks33_spin1_2sa_3si_postscf.cc
+  reks33_spin1_2sa_3si_scf.cc
   reks44_spin0_1sa_2si_postscf.cc
   reks44_spin0_1sa_2si_scf.cc
   reks44_spin0_3sa_6si_postscf.cc

@@ -1422,6 +1422,10 @@ void REKS::reks_common_init() {
         outfile->Printf("  Initial FONs:");
         for (int u = 0; u < active_space_->n_units(); ++u) {
             const auto& uu = active_space_->unit(u);
+            if (uu.is_somo()) {
+                outfile->Printf("  unit %d: SOMO (1.0)", u);
+                continue;
+            }
             double f0 = active_space_->get_fon(uu.fon_offset);
             outfile->Printf("  unit %d: (%.6f, %.6f)", u, f0, uu.n_electrons - f0);
         }
@@ -1589,6 +1593,10 @@ void REKS::compute_weighting_factors() {
         outfile->Printf("\n  === REKS Weighting Factors C_L ===\n");
         for (int u = 0; u < active_space_->n_units(); ++u) {
             const auto& uu = active_space_->unit(u);
+            if (uu.is_somo()) {
+                outfile->Printf("  unit %d: SOMO fon = 1.0\n", u);
+                continue;
+            }
             double f0 = active_space_->get_fon(uu.fon_offset);
             double f1 = uu.n_electrons - f0;
             outfile->Printf("  unit %d: fon_p = %.6f, fon_q = %.6f, f = %.6f\n", u, f0, f1,
@@ -3317,6 +3325,10 @@ void REKS::print_fon_info() const {
     outfile->Printf("\n  === FON Analysis ===\n");
     for (int u = 0; u < active_space_->n_units(); ++u) {
         const auto& uu = active_space_->unit(u);
+        if (uu.is_somo()) {
+            outfile->Printf("  unit %d: SOMO fon = 1.00000000\n", u);
+            continue;
+        }
         double f0 = active_space_->get_fon(uu.fon_offset);
         double f1 = uu.n_electrons - f0;
         outfile->Printf("  unit %d: fon_p = %12.8f, fon_q = %12.8f, sum = %12.8f, f = %12.8f\n",

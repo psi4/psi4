@@ -41,6 +41,7 @@
  *
  * Concrete implementations (via REKSGeneratedSpace intermediate):
  * - REKS22_Spin0_2SA_3SI: REKS(2,2) - 2 electrons in 2 orbitals
+ * - REKS33_Spin1_2SA_3SI: REKS(3,3) - 3 electrons in 3 orbitals, doublet
  * - REKS44_Spin0_3SA_9SI: REKS(4,4) - 4 electrons in 4 orbitals
  */
 
@@ -704,6 +705,9 @@ public:
     /// Create REKS(2,2) active space (3 SI states)
     static std::unique_ptr<REKSActiveSpace> create_2_2_3si(double w_pps = 1.0/2.0);
 
+    /// Create REKS(3,3) active space (3 SI states, doublet)
+    static std::unique_ptr<REKSActiveSpace> create_3_3_3si(double w_pps = 1.0/2.0);
+
     /// Create REKS(4,4) active space (2 SI states, 1SA)
     static std::unique_ptr<REKSActiveSpace> create_4_4_2si(double w_pps = 1.0);
 
@@ -977,6 +981,71 @@ private:
 class REKS22_Spin0_2SA_3SI final : public REKSGeneratedSpace {
 public:
     explicit REKS22_Spin0_2SA_3SI(double w_pps = 0.5);
+
+    void compute_config_weights(int K, std::vector<double>& C_L) const override;
+    void compute_config_weight_derivs(int K, int pair_idx,
+        std::vector<double>& dC, std::vector<double>& d2C) const override;
+    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
+        std::vector<double>& d2C_mixed) const override;
+
+    void fill_SI_hamiltonian(
+        std::vector<double>& H, int n,
+        const std::vector<double>& E_micro,
+        const std::vector<SharedMatrix>& F_alpha_MO,
+        const std::vector<SharedMatrix>& F_beta_MO,
+        const std::vector<double>& lagrangians,
+        const std::vector<int>& active_mo_indices,
+        const std::vector<double>& active_eri) const override;
+
+    void print_si_results(
+        const std::vector<double>& E_micro,
+        const SIResult& si_result) const override;
+
+    void fill_SI_overlap(std::vector<double>& S, int n) const override;
+    std::vector<std::string> get_si_config_names() const override {
+        return {"PPS", "OSS", "DES"};
+    }
+
+private:
+    void init_microstates();
+
+    void compute_weights_PPS1(std::vector<double>& C_L) const;
+    void compute_weights_OSS1(std::vector<double>& C_L) const;
+    void compute_weights_DES1(std::vector<double>& C_L) const;
+
+    void compute_weight_derivs_PPS1(
+        std::vector<double>& dC_dfon,
+        std::vector<double>& d2C_dfon2,
+        int pair_idx) const;
+
+    void compute_weight_derivs_OSS1(
+        std::vector<double>& dC_dfon,
+        std::vector<double>& d2C_dfon2,
+        int pair_idx) const;
+};
+
+// ============================================================================
+// REKS(3,3) Implementation — 3 SI states, doublet (S=1/2)
+// ============================================================================
+
+/**
+ * @class REKS33_Spin1_2SA_3SI
+ * @brief REKS(3,3) active space: 3 electrons in 3 orbitals, doublet
+ *
+ * GVB(2,2) pair (a, c) with SOMO (b): n_a + n_c = 2, n_b = 1.
+ * 6 unique microstates (all open-shell due to SOMO).
+ *
+ * Microstate structure (orbital order: a=0, b=1, c=2):
+ *   L=0: |a,a_,b|   alpha={1,1,0}, beta={1,0,0}
+ *   L=1: |a,b,c_|   alpha={1,1,0}, beta={0,0,1}
+ *   L=2: |a,b,c|    alpha={1,1,1}, beta={0,0,0}
+ *   L=3: |a,b_,c_|  alpha={1,0,0}, beta={0,1,1}
+ *   L=4: |a,b_,c|   alpha={1,0,1}, beta={0,1,0}
+ *   L=5: |b,c,c_|   alpha={0,1,1}, beta={0,0,1}
+ */
+class REKS33_Spin1_2SA_3SI final : public REKSGeneratedSpace {
+public:
+    explicit REKS33_Spin1_2SA_3SI(double w_pps = 0.5);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
