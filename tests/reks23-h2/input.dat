@@ -1,0 +1,34 @@
+#! REKS(2,3)/cc-pVDZ H2 stretched
+#! Tests REKS(2,3) — 2 electrons in 3 orbitals, 6 SI states
+
+molecule h2 {
+0 1
+H  0.0  0.0  0.0
+H  0.0  0.0  2.0
+symmetry c1
+}
+
+set {
+    reference           reks
+    basis               cc-pvdz
+    scf_type            pk
+    reks [2, 3, 0, 6, 2, 0.25, 0]
+    e_convergence       10
+    d_convergence       8
+    reks_use_trah       true
+    damping_percentage  20
+    maxiter             300
+}
+
+E_sa, wfn = energy('scf', return_wfn=True)
+
+# Reference values
+E_sa_ref     = -0.7868737015
+E_SI_S0_ref  = -2.3528047769
+E_SI_S1_ref  = -0.6746956307
+E_SI_S2_ref  = -0.1238973254
+
+compare_values(E_sa_ref, E_sa, 7, "SA-REKS(2,3) energy")  #TEST
+compare_values(E_SI_S0_ref, wfn.SI_energies().get(0), 7, "6-SI S0")  #TEST
+compare_values(E_SI_S1_ref, wfn.SI_energies().get(1), 7, "6-SI S1")  #TEST
+compare_values(E_SI_S2_ref, wfn.SI_energies().get(2), 7, "6-SI S2")  #TEST

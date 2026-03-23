@@ -65,6 +65,10 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2_3si(double w_pps) {
     return std::make_unique<REKS22_Scheme0_Spin0_2SA_3SI>(w_pps);
 }
 
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_3_6si(double w_pps) {
+    return std::make_unique<REKS23_Scheme0_Spin0_4SA_6SI>(w_pps);
+}
+
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_3_3_3si(double w_pps) {
     return std::make_unique<REKS33_Scheme0_Spin1_2_2SA_3SI>(w_pps);
 }
@@ -98,6 +102,7 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
         // scheme 0 (standard)
         {{2,2,0,2,2,0},   &REKSActiveSpace::create_2_2_2si},
         {{2,2,0,3,2,0},   &REKSActiveSpace::create_2_2_3si},
+        {{2,3,0,6,2,0},   &REKSActiveSpace::create_2_3_6si},
         {{3,3,1,3,2,0},   &REKSActiveSpace::create_3_3_3si},
         {{4,4,0,9,2,0},   &REKSActiveSpace::create_4_4_9si},
         {{4,4,0,18,2,0},  &REKSActiveSpace::create_4_4_18si},

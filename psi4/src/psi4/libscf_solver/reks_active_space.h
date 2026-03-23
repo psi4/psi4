@@ -706,6 +706,9 @@ public:
     static std::unique_ptr<REKSActiveSpace> create_2_2_3si(double w_pps = 1.0/2.0);
 
     /// Create REKS(3,3) active space (3 SI states, doublet)
+    /// Create REKS(2,3) active space (6 SI states)
+    static std::unique_ptr<REKSActiveSpace> create_2_3_6si(double w_pps = 1.0/4.0);
+
     static std::unique_ptr<REKSActiveSpace> create_3_3_3si(double w_pps = 1.0/2.0);
 
     /// Create REKS(4,4) active space (9 SI states)
@@ -935,6 +938,7 @@ protected:
 #include "reks22_scheme0_spin0_2sa_2si.h"
 
 #include "reks22_scheme0_spin0_2sa_3si.h"
+#include "reks23_scheme0_spin0_4sa_6si.h"
 
 #include "reks33_scheme0_spin1_2_2sa_3si.h"
 
