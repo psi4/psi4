@@ -27,7 +27,7 @@
  */
 
 /**
- * @file reks33_spin1_2sa_3si_postscf.cc
+ * @file reks33_scheme0_spin1_2sa_3si_postscf.cc
  * @brief REKS(3,3) post-SCF: State Interaction Hamiltonian and SI output
  *
  * GVB(2,2) pair (a,c) + SOMO (b), doublet (S=1/2).
@@ -49,7 +49,7 @@ namespace reks {
 // SI-only Configuration Weights
 // ============================================================================
 
-void REKS33_Spin1_2SA_3SI::compute_weights_DES1(std::vector<double>& C_L) const {
+void REKS33_Scheme0_Spin1_2SA_3SI::compute_weights_DES1(std::vector<double>& C_L) const {
     // DES1 (Doubly Excited Singlet) weighting factors.
     // PPS with a<->c swapped, f sign flipped.
     // Source: ssr33-ref.txt Step 10, C_L^[DES1,DES1]
@@ -72,7 +72,7 @@ void REKS33_Spin1_2SA_3SI::compute_weights_DES1(std::vector<double>& C_L) const 
 // State Interaction Hamiltonian
 // ============================================================================
 
-void REKS33_Spin1_2SA_3SI::fill_SI_hamiltonian(
+void REKS33_Scheme0_Spin1_2SA_3SI::fill_SI_hamiltonian(
     std::vector<double>& H, int n,
     const std::vector<double>& /*E_micro*/,
     const std::vector<SharedMatrix>& /*F_alpha_MO*/,
@@ -110,7 +110,7 @@ void REKS33_Spin1_2SA_3SI::fill_SI_hamiltonian(
 // State Interaction Overlap Matrix
 // ============================================================================
 
-void REKS33_Spin1_2SA_3SI::fill_SI_overlap(
+void REKS33_Scheme0_Spin1_2SA_3SI::fill_SI_overlap(
     std::vector<double>& S, int n) const {
 
     std::fill(S.begin(), S.end(), 0.0);
@@ -126,7 +126,7 @@ void REKS33_Spin1_2SA_3SI::fill_SI_overlap(
     S[2 * n + 2] = 0.5 * n0_a + 0.5 * n0_c;
 }
 
-void REKS33_Spin1_2SA_3SI::print_si_results(
+void REKS33_Scheme0_Spin1_2SA_3SI::print_si_results(
     const std::vector<double>& E_micro,
     const SIResult& si_result) const {
 

@@ -6,15 +6,15 @@
 // ======================================================================
 
 /**
- * @class REKS66_Spin0_4SA_27SI
+ * @class REKS66_Scheme0_Spin0_4SA_27SI
  * @brief REKS(6,6) active space: 6 electrons in 6 orbitals, 27 SI states
  *
  * 3 GVB pairs: (a,f), (b,e), (c,d)
  * 27 configs: PPS1, OSS1, OSS2, OSS3, OSS4, OSS5, OSS6, OSS7, OSS8, OSS9, OSS10, OSS11, OSS12, OSS13, OSS14, OSS15, OSS16, OSS17, OSS18, DES1, DES2, DES3, TOSS_SPS1_0, TOSS_SPS1_1, TOSS_SPS1_2, TOSS_SPS1_3, TOSS_SPS1_4
  */
-class REKS66_Spin0_4SA_27SI final : public REKSGeneratedSpace {
+class REKS66_Scheme0_Spin0_4SA_27SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS66_Spin0_4SA_27SI(double w_pps = 1.0/4.0);
+    explicit REKS66_Scheme0_Spin0_4SA_27SI(double w_pps = 1.0/4.0);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -216,7 +216,7 @@ private:
 // ======================================================================
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_6_6_27si(double w_pps) {
-    return std::make_unique<REKS66_Spin0_4SA_27SI>(w_pps);
+    return std::make_unique<REKS66_Scheme0_Spin0_4SA_27SI>(w_pps);
 }
 
 // ======================================================================
@@ -225,7 +225,7 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_6_6_27si(double w_pps) 
 // Location: inside "static const std::map<Key, FactoryFn> registry = {"
 // ======================================================================
 
-        {{6,6,0,27,2},  &REKSActiveSpace::create_6_6_27si},
+        {{6,6,0,27,2,0},  &REKSActiveSpace::create_6_6_27si},
 
 // ======================================================================
 // SECTION 5: CMAKE
@@ -233,5 +233,5 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_6_6_27si(double w_pps) 
 // Location: in list(APPEND sources ...), alphabetically among reks* entries
 // ======================================================================
 
-  reks66_spin0_4sa_27si_postscf.cc
-  reks66_spin0_4sa_27si_scf.cc
+  reks66_scheme0_spin0_4sa_27si_postscf.cc
+  reks66_scheme0_spin0_4sa_27si_scf.cc

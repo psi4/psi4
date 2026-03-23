@@ -27,7 +27,7 @@
  */
 
 /**
- * @file reks44_spin0_1sa_2si_postscf.cc
+ * @file reks44_scheme0_spin0_1sa_2si_postscf.cc
  * @brief REKS(4,4) post-SCF: inter-pair FON optimization, Delta integrals, SI Hamiltonian, SI output
  */
 
@@ -48,7 +48,7 @@ namespace reks {
 // SI-only Configuration Weights
 // ============================================================================
 
-void REKS44_Spin0_1SA_2SI::compute_weights_PPS2(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_1SA_2SI::compute_weights_PPS2(std::vector<double>& C_L) const {
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -77,7 +77,7 @@ void REKS44_Spin0_1SA_2SI::compute_weights_PPS2(std::vector<double>& C_L) const 
     C_L[28] = -0.50 * f_interp_bc * n0_d;
     C_L[29] = +0.50 * f_interp_bc * n0_d;
 }
-void REKS44_Spin0_1SA_2SI::fill_SI_hamiltonian(
+void REKS44_Scheme0_Spin0_1SA_2SI::fill_SI_hamiltonian(
     std::vector<double>& H, int n,
     const std::vector<double>& E_micro,
     const std::vector<SharedMatrix>& /*F_alpha_MO*/,
@@ -134,7 +134,7 @@ void REKS44_Spin0_1SA_2SI::fill_SI_hamiltonian(
 // State Interaction Overlap Matrix
 // ============================================================================
 
-void REKS44_Spin0_1SA_2SI::fill_SI_overlap(
+void REKS44_Scheme0_Spin0_1SA_2SI::fill_SI_overlap(
     std::vector<double>& S, int n) const {
 
     std::fill(S.begin(), S.end(), 0.0);
@@ -166,7 +166,7 @@ void REKS44_Spin0_1SA_2SI::fill_SI_overlap(
     S[1 * n + 1] = diag_1;
 }
 
-void REKS44_Spin0_1SA_2SI::print_si_results(
+void REKS44_Scheme0_Spin0_1SA_2SI::print_si_results(
     const std::vector<double>& E_micro,
     const SIResult& si_result) const {
 

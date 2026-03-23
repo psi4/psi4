@@ -27,7 +27,7 @@
  */
 
 /**
- * @file reks44_spin0_1sa_2si_scf.cc
+ * @file reks44_scheme0_spin0_1sa_2si_scf.cc
  * @brief REKS(4,4) SCF: microstates, weights, weight derivatives
  */
 
@@ -41,7 +41,7 @@ namespace reks {
 
 // --- Section 1: Constructor ---
 
-REKS44_Spin0_1SA_2SI::REKS44_Spin0_1SA_2SI(double w_pps)
+REKS44_Scheme0_Spin0_1SA_2SI::REKS44_Scheme0_Spin0_1SA_2SI(double w_pps)
     : REKSGeneratedSpace(/*n_elec=*/4, /*n_orb=*/4, /*n_pairs=*/2,
                          /*n_micro=*/30, /*n_si=*/2, /*n_sa_micro=*/12,
                          /*n_sa_cfg=*/1, /*n_cfg=*/2, w_pps) {
@@ -54,7 +54,7 @@ REKS44_Spin0_1SA_2SI::REKS44_Spin0_1SA_2SI(double w_pps)
 
 // --- Section 2: Microstates ---
 
-void REKS44_Spin0_1SA_2SI::init_microstates() {
+void REKS44_Scheme0_Spin0_1SA_2SI::init_microstates() {
     microstates_.resize(30);
 
     // ========================================================================
@@ -109,7 +109,7 @@ void REKS44_Spin0_1SA_2SI::init_microstates() {
 
 // --- Section 3: Configuration Weights ---
 
-void REKS44_Spin0_1SA_2SI::compute_config_weights(int K, std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_1SA_2SI::compute_config_weights(int K, std::vector<double>& C_L) const {
     switch (K) {
         case 0: compute_weights_PPS1(C_L); break;
         case 1: compute_weights_PPS2(C_L); break;
@@ -117,7 +117,7 @@ void REKS44_Spin0_1SA_2SI::compute_config_weights(int K, std::vector<double>& C_
     }
 }
 
-void REKS44_Spin0_1SA_2SI::compute_weights_PPS1(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_1SA_2SI::compute_weights_PPS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
     const double n0_a = pairs_[0].fon_p;
@@ -144,7 +144,7 @@ void REKS44_Spin0_1SA_2SI::compute_weights_PPS1(std::vector<double>& C_L) const 
 
 // --- Section 4: Weight Derivatives (w.r.t. PPS FONs) ---
 
-void REKS44_Spin0_1SA_2SI::compute_config_weight_derivs(int K, int pair_idx,
+void REKS44_Scheme0_Spin0_1SA_2SI::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
         case 0: compute_weight_derivs_PPS1(dC, d2C, pair_idx); break;
@@ -155,7 +155,7 @@ void REKS44_Spin0_1SA_2SI::compute_config_weight_derivs(int K, int pair_idx,
     }
 }
 
-void REKS44_Spin0_1SA_2SI::compute_weight_derivs_PPS1(
+void REKS44_Scheme0_Spin0_1SA_2SI::compute_weight_derivs_PPS1(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int pair_idx) const {
@@ -226,7 +226,7 @@ void REKS44_Spin0_1SA_2SI::compute_weight_derivs_PPS1(
     }
 }
 
-void REKS44_Spin0_1SA_2SI::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int /*pair_j*/,
+void REKS44_Scheme0_Spin0_1SA_2SI::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int /*pair_j*/,
     std::vector<double>& d2C_mixed) const {
     d2C_mixed.assign(n_microstates(), 0.0);
     if (K != 0) return;

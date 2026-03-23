@@ -2,15 +2,15 @@
 // Included from reks_active_space.h inside namespace psi::reks.
 
 /**
- * @class REKS22_Spin0_2SA_2SI
+ * @class REKS22_Scheme0_Spin0_2SA_2SI
  * @brief REKS(2,2) active space: 2 electrons in 2 orbitals, 2 SI states
  *
  * 1 GVB pair: (a,b)
  * 2 configs: PPS1, OSS1
  */
-class REKS22_Spin0_2SA_2SI final : public REKSGeneratedSpace {
+class REKS22_Scheme0_Spin0_2SA_2SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS22_Spin0_2SA_2SI(double w_pps = 1.0/2.0);
+    explicit REKS22_Scheme0_Spin0_2SA_2SI(double w_pps = 1.0/2.0);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,

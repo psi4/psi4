@@ -27,7 +27,7 @@
  */
 
 /**
- * @file reks66_spin0_4sa_27si_scf.cc
+ * @file reks66_scheme0_spin0_4sa_27si_scf.cc
  * @brief REKS(6,6) SCF: microstates, weights, weight derivatives, FON solvers
  */
 
@@ -45,7 +45,7 @@ namespace reks {
 
 // --- Section 1: Constructor ---
 
-REKS66_Spin0_4SA_27SI::REKS66_Spin0_4SA_27SI(double w_pps)
+REKS66_Scheme0_Spin0_4SA_27SI::REKS66_Scheme0_Spin0_4SA_27SI(double w_pps)
     : REKSGeneratedSpace(/*n_elec=*/6, /*n_orb=*/6, /*n_pairs=*/3,
                          /*n_micro=*/351, /*n_si=*/27, /*n_sa_micro=*/68,
                          /*n_sa_cfg=*/4, /*n_cfg=*/27, w_pps) {
@@ -63,7 +63,7 @@ REKS66_Spin0_4SA_27SI::REKS66_Spin0_4SA_27SI(double w_pps)
 
 // --- Section 2: Microstates ---
 
-void REKS66_Spin0_4SA_27SI::init_microstates() {
+void REKS66_Scheme0_Spin0_4SA_27SI::init_microstates() {
     microstates_.resize(351);
 
     // ========================================================================
@@ -471,7 +471,7 @@ void REKS66_Spin0_4SA_27SI::init_microstates() {
 
 // --- Section 3: Configuration Weights ---
 
-void REKS66_Spin0_4SA_27SI::compute_config_weights(int K, std::vector<double>& C_L) const {
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_config_weights(int K, std::vector<double>& C_L) const {
     switch (K) {
         case 0: compute_weights_PPS1(C_L); break;
         case 1: compute_weights_OSS1(C_L); break;
@@ -504,7 +504,7 @@ void REKS66_Spin0_4SA_27SI::compute_config_weights(int K, std::vector<double>& C
     }
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weights_PPS1(std::vector<double>& C_L) const {
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_PPS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
     const double n0_a = pairs_[0].fon_p;
@@ -564,7 +564,7 @@ void REKS66_Spin0_4SA_27SI::compute_weights_PPS1(std::vector<double>& C_L) const
     C_L[67] = -0.25 * f_interp_cd * n0_e * n0_f;
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weights_OSS1(std::vector<double>& C_L) const {
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
     const double m0_b = config_fon_p_[1][0];
@@ -610,7 +610,7 @@ void REKS66_Spin0_4SA_27SI::compute_weights_OSS1(std::vector<double>& C_L) const
     C_L[53] = -0.25 * m0_d * m0_e;
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weights_OSS2(std::vector<double>& C_L) const {
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS2(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
     const double m0_a = config_fon_p_[2][0];
@@ -656,7 +656,7 @@ void REKS66_Spin0_4SA_27SI::compute_weights_OSS2(std::vector<double>& C_L) const
     C_L[65] = 0.50 * m0_d * m0_f;
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weights_OSS3(std::vector<double>& C_L) const {
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS3(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
     const double m0_a = config_fon_p_[3][0];
@@ -702,7 +702,7 @@ void REKS66_Spin0_4SA_27SI::compute_weights_OSS3(std::vector<double>& C_L) const
 
 // --- Section 4: Weight Derivatives (w.r.t. PPS FONs) ---
 
-void REKS66_Spin0_4SA_27SI::compute_config_weight_derivs(int K, int pair_idx,
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
         case 0: compute_weight_derivs_PPS1(dC, d2C, pair_idx); break;
@@ -716,7 +716,7 @@ void REKS66_Spin0_4SA_27SI::compute_config_weight_derivs(int K, int pair_idx,
     }
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_PPS1(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_PPS1(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int pair_idx) const {
@@ -924,7 +924,7 @@ void REKS66_Spin0_4SA_27SI::compute_weight_derivs_PPS1(
     }
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS1(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS1(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int /*pair_idx*/) const {
@@ -932,7 +932,7 @@ void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS1(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS2(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS2(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int /*pair_idx*/) const {
@@ -940,7 +940,7 @@ void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS2(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS3(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS3(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int /*pair_idx*/) const {
@@ -948,7 +948,7 @@ void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS3(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-void REKS66_Spin0_4SA_27SI::compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
     std::vector<double>& d2C_mixed) const {
     d2C_mixed.assign(n_microstates(), 0.0);
     if (K != 0) return;
@@ -1100,7 +1100,7 @@ void REKS66_Spin0_4SA_27SI::compute_config_weight_mixed_derivs(int K, int pair_i
 
 // --- Section 5: Per-config FON derivatives ---
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS1_oss_fon_be(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS1_oss_fon_be(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
 
@@ -1169,7 +1169,7 @@ void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS1_oss_fon_be(
     dC_dfon[53] = 0.25 * m0_d;
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS1_oss_fon_cd(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS1_oss_fon_cd(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
 
@@ -1238,7 +1238,7 @@ void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS1_oss_fon_cd(
     dC_dfon[53] = 0.25 * m0_e;
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS2_oss_fon_af(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS2_oss_fon_af(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
 
@@ -1307,7 +1307,7 @@ void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS2_oss_fon_af(
     dC_dfon[65] = -0.50 * m0_d;
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS2_oss_fon_cd(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS2_oss_fon_cd(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
 
@@ -1376,7 +1376,7 @@ void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS2_oss_fon_cd(
     dC_dfon[65] = -0.50 * m0_f;
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS3_oss_fon_af(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS3_oss_fon_af(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
 
@@ -1443,7 +1443,7 @@ void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS3_oss_fon_af(
     dC_dfon[67] = -0.50 * m0_e;
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS3_oss_fon_be(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS3_oss_fon_be(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
 
@@ -1512,7 +1512,7 @@ void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS3_oss_fon_be(
 
 // --- Section 5b: Per-config FON mixed derivatives (SA) ---
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS1_oss_fon_mixed_be_cd(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS1_oss_fon_mixed_be_cd(
     std::vector<double>& d2C_mixed) const {
     // OSS1 mixed derivative: d2C/(dm'_b * dm'_c)
 
@@ -1559,7 +1559,7 @@ void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS1_oss_fon_mixed_be_cd(
     d2C_mixed[53] = -0.25;
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS2_oss_fon_mixed_af_cd(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS2_oss_fon_mixed_af_cd(
     std::vector<double>& d2C_mixed) const {
     // OSS2 mixed derivative: d2C/(dm'_a * dm'_c)
 
@@ -1606,7 +1606,7 @@ void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS2_oss_fon_mixed_af_cd(
     d2C_mixed[65] = 0.50;
 }
 
-void REKS66_Spin0_4SA_27SI::compute_weight_derivs_OSS3_oss_fon_mixed_af_be(
+void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS3_oss_fon_mixed_af_be(
     std::vector<double>& d2C_mixed) const {
     // OSS3 mixed derivative: d2C/(dm'_a * dm'_b)
 

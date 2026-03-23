@@ -27,7 +27,7 @@
  */
 
 /**
- * @file reks22_spin0_2sa_2si_postscf.cc
+ * @file reks22_scheme0_spin0_2sa_2si_postscf.cc
  * @brief REKS(2,2) post-SCF: State Interaction Hamiltonian and SI output
  */
 
@@ -46,7 +46,7 @@ namespace reks {
 // State Interaction Hamiltonian
 // ============================================================================
 
-void REKS22_Spin0_2SA_2SI::fill_SI_hamiltonian(
+void REKS22_Scheme0_Spin0_2SA_2SI::fill_SI_hamiltonian(
     std::vector<double>& H, int n,
     const std::vector<double>& /*E_micro*/,
     const std::vector<SharedMatrix>& /*F_alpha_MO*/,
@@ -74,7 +74,7 @@ void REKS22_Spin0_2SA_2SI::fill_SI_hamiltonian(
 // State Interaction Overlap Matrix
 // ============================================================================
 
-void REKS22_Spin0_2SA_2SI::fill_SI_overlap(
+void REKS22_Scheme0_Spin0_2SA_2SI::fill_SI_overlap(
     std::vector<double>& S, int n) const {
 
     std::fill(S.begin(), S.end(), 0.0);
@@ -90,7 +90,7 @@ void REKS22_Spin0_2SA_2SI::fill_SI_overlap(
     S[1 * n + 1] = 1.0;
 }
 
-void REKS22_Spin0_2SA_2SI::print_si_results(
+void REKS22_Scheme0_Spin0_2SA_2SI::print_si_results(
     const std::vector<double>& E_micro,
     const SIResult& si_result) const {
 

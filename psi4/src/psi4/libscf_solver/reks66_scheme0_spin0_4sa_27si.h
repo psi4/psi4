@@ -2,15 +2,15 @@
 // Included from reks_active_space.h inside namespace psi::reks.
 
 /**
- * @class REKS66_Spin0_4SA_27SI
+ * @class REKS66_Scheme0_Spin0_4SA_27SI
  * @brief REKS(6,6) active space: 6 electrons in 6 orbitals, 27 SI states
  *
  * 3 GVB pairs: (a,f), (b,e), (c,d)
  * 27 configs: PPS1, OSS1-OSS18, DES1-DES3, TOSS_SPS1_0-TOSS_SPS1_4
  */
-class REKS66_Spin0_4SA_27SI final : public REKSGeneratedSpace {
+class REKS66_Scheme0_Spin0_4SA_27SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS66_Spin0_4SA_27SI(double w_pps = 1.0/4.0);
+    explicit REKS66_Scheme0_Spin0_4SA_27SI(double w_pps = 1.0/4.0);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -39,6 +39,8 @@ public:
 
     void fill_SI_overlap(
         std::vector<double>& S, int n) const override;
+
+    [[nodiscard]] std::vector<std::pair<int,int>> get_b50_element_pairs() const override;
 
     std::vector<std::string> get_si_config_names() const override {
         return {"PPS1", "OSS1", "OSS2", "OSS3", "PPS2", "PPS3", "OSS4", "OSS5", "OSS6", "DES1", "DES2", "DES3", "OD1", "OD2", "OD3", "OD4", "OD5", "OD6", "OD7", "OD8", "OD9", "DDES1", "DDES2", "DDES3", "TOSS0", "TOSS1", "TOSS2"};

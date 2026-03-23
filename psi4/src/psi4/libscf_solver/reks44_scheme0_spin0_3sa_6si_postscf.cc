@@ -27,7 +27,7 @@
  */
 
 /**
- * @file reks44_spin0_3sa_6si_postscf.cc
+ * @file reks44_scheme0_spin0_3sa_6si_postscf.cc
  * @brief REKS(4,4) post-SCF: inter-pair FON optimization, Delta integrals, SI Hamiltonian, SI output
  */
 
@@ -48,7 +48,7 @@ namespace reks {
 // SI-only Configuration Weights
 // ============================================================================
 
-void REKS44_Spin0_3SA_6SI::compute_weights_PPS2(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_6SI::compute_weights_PPS2(std::vector<double>& C_L) const {
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -78,7 +78,7 @@ void REKS44_Spin0_3SA_6SI::compute_weights_PPS2(std::vector<double>& C_L) const 
     C_L[36] = +0.50 * f_interp_bc * n0_d;
 }
 
-void REKS44_Spin0_3SA_6SI::compute_weights_OSS3(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_6SI::compute_weights_OSS3(std::vector<double>& C_L) const {
     // OSS3 (Open-Shell Singlet) weighting factors.
     // Uses per-config FON member variables
 
@@ -101,7 +101,7 @@ void REKS44_Spin0_3SA_6SI::compute_weights_OSS3(std::vector<double>& C_L) const 
     C_L[36] = -0.50 * m1_c;
 }
 
-void REKS44_Spin0_3SA_6SI::compute_weights_OSS4(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_6SI::compute_weights_OSS4(std::vector<double>& C_L) const {
     // OSS4 (Open-Shell Singlet) weighting factors.
     // Uses per-config FON member variables
 
@@ -128,7 +128,7 @@ void REKS44_Spin0_3SA_6SI::compute_weights_OSS4(std::vector<double>& C_L) const 
 // Per-config FON Derivatives Dispatch
 // ============================================================================
 
-bool REKS44_Spin0_3SA_6SI::compute_config_fon_derivs(int K, int j,
+bool REKS44_Scheme0_Spin0_3SA_6SI::compute_config_fon_derivs(int K, int j,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
         case 1: compute_weight_derivs_OSS1_oss_fon(dC, d2C); return true;
@@ -139,7 +139,7 @@ bool REKS44_Spin0_3SA_6SI::compute_config_fon_derivs(int K, int j,
     }
 }
 
-void REKS44_Spin0_3SA_6SI::compute_weight_derivs_OSS3_oss_fon(
+void REKS44_Scheme0_Spin0_3SA_6SI::compute_weight_derivs_OSS3_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
     // OSS3 weight derivatives w.r.t. m'_a
@@ -180,7 +180,7 @@ void REKS44_Spin0_3SA_6SI::compute_weight_derivs_OSS3_oss_fon(
     d2C_dfon2[29]  = -d2F / 2.0;
 }
 
-void REKS44_Spin0_3SA_6SI::compute_weight_derivs_OSS4_oss_fon(
+void REKS44_Scheme0_Spin0_3SA_6SI::compute_weight_derivs_OSS4_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
     // OSS4 weight derivatives w.r.t. m'_b
@@ -361,7 +361,7 @@ DeltaIntegrals compute_deltas(
 }
 
 }  // anonymous namespace
-void REKS44_Spin0_3SA_6SI::fill_SI_hamiltonian(
+void REKS44_Scheme0_Spin0_3SA_6SI::fill_SI_hamiltonian(
     std::vector<double>& H, int n,
     const std::vector<double>& E_micro,
     const std::vector<SharedMatrix>& F_alpha_MO,
@@ -593,7 +593,7 @@ void REKS44_Spin0_3SA_6SI::fill_SI_hamiltonian(
 // State Interaction Overlap Matrix
 // ============================================================================
 
-void REKS44_Spin0_3SA_6SI::fill_SI_overlap(
+void REKS44_Scheme0_Spin0_3SA_6SI::fill_SI_overlap(
     std::vector<double>& S, int n) const {
 
     std::fill(S.begin(), S.end(), 0.0);
@@ -655,7 +655,7 @@ void REKS44_Spin0_3SA_6SI::fill_SI_overlap(
 // B50 element pairs: K2c-only off-diagonal SI Hamiltonian elements
 // ============================================================================
 
-std::vector<std::pair<int,int>> REKS44_Spin0_3SA_6SI::get_b50_element_pairs() const {
+std::vector<std::pair<int,int>> REKS44_Scheme0_Spin0_3SA_6SI::get_b50_element_pairs() const {
     // 6SI indices: 0=PPS1, 1=OSS1, 2=OSS2, 3=PPS2, 4=OSS3, 5=OSS4
     //
     // Elements containing ONLY K2c (bare 4-index MO ERI):
@@ -665,7 +665,7 @@ std::vector<std::pair<int,int>> REKS44_Spin0_3SA_6SI::get_b50_element_pairs() co
     };
 }
 
-void REKS44_Spin0_3SA_6SI::print_si_results(
+void REKS44_Scheme0_Spin0_3SA_6SI::print_si_results(
     const std::vector<double>& E_micro,
     const SIResult& si_result) const {
 

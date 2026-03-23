@@ -27,7 +27,7 @@
  */
 
 /**
- * @file reks44_spin0_3sa_18si_postscf.cc
+ * @file reks44_scheme0_spin0_3sa_18si_postscf.cc
  * @brief REKS(4,4) post-SCF: inter-pair FON optimization, Delta integrals, SI Hamiltonian, SI output
  */
 
@@ -48,7 +48,7 @@ namespace reks {
 // SI-only Configuration Weights
 // ============================================================================
 
-void REKS44_Spin0_3SA_18SI::compute_weights_PPS2(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_PPS2(std::vector<double>& C_L) const {
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -78,7 +78,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_PPS2(std::vector<double>& C_L) const
     C_L[36] = +0.50 * f_interp_bc * n0_d;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_OSS3(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_OSS3(std::vector<double>& C_L) const {
     // OSS3 (Open-Shell Singlet) weighting factors.
     // Uses per-config FON member variables
 
@@ -101,7 +101,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_OSS3(std::vector<double>& C_L) const
     C_L[36] = -0.50 * m1_c;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_OSS4(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_OSS4(std::vector<double>& C_L) const {
     // OSS4 (Open-Shell Singlet) weighting factors.
     // Uses per-config FON member variables
 
@@ -124,7 +124,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_OSS4(std::vector<double>& C_L) const
     C_L[32] = 1.00 * m1_d;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_DES1(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_DES1(std::vector<double>& C_L) const {
     // DES1 (Doubly Excited Singlet) weighting factors.
     // PPS with a<->b swapped, f sign flipped.
     // Source: SSR generator Step 10 diagonal, S=0 Ms=0, DES config
@@ -157,7 +157,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_DES1(std::vector<double>& C_L) const
     C_L[17] = +0.50 * f_interp_bc * n0_d;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_DES2(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_DES2(std::vector<double>& C_L) const {
     // DES2 (Doubly Excited Singlet) weighting factors.
     // PPS with a<->b swapped, f sign flipped.
     // Source: SSR generator Step 10 diagonal, S=0 Ms=0, DES config
@@ -190,7 +190,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_DES2(std::vector<double>& C_L) const
     C_L[17] = -0.50 * f_interp_bc * n0_a;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_DES3(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_DES3(std::vector<double>& C_L) const {
     // DES3 (Doubly Excited Singlet) weighting factors.
     // PPS with a<->b swapped, f sign flipped.
     // Source: SSR generator Step 10 diagonal, S=0 Ms=0, DES config
@@ -223,7 +223,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_DES3(std::vector<double>& C_L) const
     C_L[36] = -0.50 * f_interp_bc * n0_d;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_DES4(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_DES4(std::vector<double>& C_L) const {
     // DES4 (Doubly Excited Singlet) weighting factors.
     // PPS with a<->b swapped, f sign flipped.
     // Source: SSR generator Step 10 diagonal, S=0 Ms=0, DES config
@@ -256,7 +256,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_DES4(std::vector<double>& C_L) const
     C_L[36] = +0.50 * f_interp_bc * n0_a;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_OSS_DES1(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_OSS_DES1(std::vector<double>& C_L) const {
     // OSS_DES1 (Open-Shell Singlet) weighting factors.
     // Uses per-config FON member variables
 
@@ -278,7 +278,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_OSS_DES1(std::vector<double>& C_L) c
     C_L[17] = 1.00 * m0_a;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_OSS_DES2(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_OSS_DES2(std::vector<double>& C_L) const {
     // OSS_DES2 (Open-Shell Singlet) weighting factors.
     // Uses per-config FON member variables
 
@@ -300,7 +300,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_OSS_DES2(std::vector<double>& C_L) c
     C_L[15] = -0.50 * m0_b;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_OSS_DES3(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_OSS_DES3(std::vector<double>& C_L) const {
     // OSS_DES3 (Open-Shell Singlet) weighting factors.
     // Uses per-config FON member variables
 
@@ -323,7 +323,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_OSS_DES3(std::vector<double>& C_L) c
     C_L[36] = -0.50 * m1_a;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_OSS_DES4(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_OSS_DES4(std::vector<double>& C_L) const {
     // OSS_DES4 (Open-Shell Singlet) weighting factors.
     // Uses per-config FON member variables
 
@@ -346,7 +346,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_OSS_DES4(std::vector<double>& C_L) c
     C_L[32] = 1.00 * m1_b;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_DDES1(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_DDES1(std::vector<double>& C_L) const {
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -376,7 +376,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_DDES1(std::vector<double>& C_L) cons
     C_L[17] = +0.50 * f_interp_bc * n0_a;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_DDES2(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_DDES2(std::vector<double>& C_L) const {
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -406,7 +406,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_DDES2(std::vector<double>& C_L) cons
     C_L[36] = -0.50 * f_interp_bc * n0_a;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_DOSS_SPS1_0(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_DOSS_SPS1_0(std::vector<double>& C_L) const {
     // DOSS_SPS1_0 (Double Open-Shell Singlet) weighting factors.
     // Constant weights (no FON dependence)
 
@@ -419,7 +419,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_DOSS_SPS1_0(std::vector<double>& C_L
     C_L[13] = -0.50;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weights_DOSS_SPS1_1(std::vector<double>& C_L) const {
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weights_DOSS_SPS1_1(std::vector<double>& C_L) const {
     // DOSS_SPS1_1 (Double Open-Shell Singlet) weighting factors.
     // Constant weights (no FON dependence)
 
@@ -437,7 +437,7 @@ void REKS44_Spin0_3SA_18SI::compute_weights_DOSS_SPS1_1(std::vector<double>& C_L
 // Per-config FON Derivatives Dispatch
 // ============================================================================
 
-bool REKS44_Spin0_3SA_18SI::compute_config_fon_derivs(int K, int j,
+bool REKS44_Scheme0_Spin0_3SA_18SI::compute_config_fon_derivs(int K, int j,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
         case 1: compute_weight_derivs_OSS1_oss_fon(dC, d2C); return true;
@@ -452,7 +452,7 @@ bool REKS44_Spin0_3SA_18SI::compute_config_fon_derivs(int K, int j,
     }
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weight_derivs_OSS3_oss_fon(
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weight_derivs_OSS3_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
     // OSS3 weight derivatives w.r.t. m'_a
@@ -493,7 +493,7 @@ void REKS44_Spin0_3SA_18SI::compute_weight_derivs_OSS3_oss_fon(
     d2C_dfon2[29]  = -d2F / 2.0;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weight_derivs_OSS4_oss_fon(
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weight_derivs_OSS4_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
     // OSS4 weight derivatives w.r.t. m'_b
@@ -534,7 +534,7 @@ void REKS44_Spin0_3SA_18SI::compute_weight_derivs_OSS4_oss_fon(
     d2C_dfon2[29]  = -d2F / 2.0;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES1_oss_fon(
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES1_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
     // OSS_DES1 weight derivatives w.r.t. m'_a
@@ -575,7 +575,7 @@ void REKS44_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES1_oss_fon(
     d2C_dfon2[12]  = -d2F / 2.0;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES2_oss_fon(
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES2_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
     // OSS_DES2 weight derivatives w.r.t. m'_b
@@ -616,7 +616,7 @@ void REKS44_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES2_oss_fon(
     d2C_dfon2[13]  = -d2F / 2.0;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES3_oss_fon(
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES3_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
     // OSS_DES3 weight derivatives w.r.t. m'_a
@@ -657,7 +657,7 @@ void REKS44_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES3_oss_fon(
     d2C_dfon2[29]  = +d2F / 2.0;
 }
 
-void REKS44_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES4_oss_fon(
+void REKS44_Scheme0_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES4_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
     // OSS_DES4 weight derivatives w.r.t. m'_b
@@ -838,7 +838,7 @@ DeltaIntegrals compute_deltas(
 }
 
 }  // anonymous namespace
-void REKS44_Spin0_3SA_18SI::fill_SI_hamiltonian(
+void REKS44_Scheme0_Spin0_3SA_18SI::fill_SI_hamiltonian(
     std::vector<double>& H, int n,
     const std::vector<double>& E_micro,
     const std::vector<SharedMatrix>& F_alpha_MO,
@@ -2752,7 +2752,7 @@ void REKS44_Spin0_3SA_18SI::fill_SI_hamiltonian(
 // State Interaction Overlap Matrix
 // ============================================================================
 
-void REKS44_Spin0_3SA_18SI::fill_SI_overlap(
+void REKS44_Scheme0_Spin0_3SA_18SI::fill_SI_overlap(
     std::vector<double>& S, int n) const {
 
     std::fill(S.begin(), S.end(), 0.0);
@@ -2926,7 +2926,7 @@ void REKS44_Spin0_3SA_18SI::fill_SI_overlap(
     S[17 * n + 17] = 1.0;
 }
 
-void REKS44_Spin0_3SA_18SI::print_si_results(
+void REKS44_Scheme0_Spin0_3SA_18SI::print_si_results(
     const std::vector<double>& E_micro,
     const SIResult& si_result) const {
 
@@ -2974,7 +2974,7 @@ void REKS44_Spin0_3SA_18SI::print_si_results(
 // Index mapping: 0=PPS1, 1=OSS1, 2=OSS2, 3=PPS2, 4=OSS3, 5=OSS4,
 //   6=DES1, 7=DES2, 8=DES3, 9=DES4, 10=OSS_DES1, 11=OSS_DES2,
 //   12=OSS_DES3, 13=OSS_DES4, 14=DDES1, 15=DDES2, 16=DOSS0, 17=DOSS1
-std::vector<std::pair<int,int>> REKS44_Spin0_3SA_18SI::get_b50_element_pairs() const {
+std::vector<std::pair<int,int>> REKS44_Scheme0_Spin0_3SA_18SI::get_b50_element_pairs() const {
     return {
         {0, 16}, {0, 17},     // PPS1 - DOSS states
         {3, 16}, {3, 17},     // PPS2 - DOSS states
