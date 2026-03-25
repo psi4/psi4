@@ -39,6 +39,11 @@
 #include "psi4/libpsi4util/exception.h"
 
 #include <array>
+
+#ifdef USING_cuEST
+#include <cuest.h>
+#endif
+
 #include <map>
 //#include <numbers> // stdlib invln2. 
 #include <vector>
@@ -92,7 +97,10 @@ class MolecularGrid {
     double* w_;
 
     // ==> Clean Grid Specification <== //
-
+#if USING_cuEST
+    cuestMolecularGrid_t cuest_molecular_grid_ = nullptr;
+    cuestWorkspace_t *cuest_molecular_grid_ws_ptr_ = nullptr;
+#endif
     /// Orientation matrix
     std::shared_ptr<Matrix> orientation_;
     /// Radial grids, per atom
@@ -149,7 +157,7 @@ class MolecularGrid {
     std::shared_ptr<Molecule> molecule() const { return molecule_; }
 
     /// Build the grid
-    void buildGridFromOptions(MolecularGridOptions const& opt);
+    void buildGridFromOptions(MolecularGridOptions const& opt, bool is_cuest = false);
 
     /// Print information about the grid
     void print(std::string out_fname = "outfile", int print = 2) const;
@@ -162,6 +170,9 @@ class MolecularGrid {
     /// Spherical grids, per atom and radial point
     const std::vector<std::vector<std::shared_ptr<SphericalGrid>>>& spherical_grids() const { return spherical_grids_; }
 
+#if USING_cuEST
+    cuestMolecularGrid_t cuest_grid() const { return cuest_molecular_grid_; }
+#endif
     /// Number of grid points
     int npoints() const { return npoints_; }
     /// Maximum number of grid points in a block
@@ -591,11 +602,25 @@ class StandardGridMgr {
     static int WhichGrid(const char *name);
     static const std::vector<MassPoint>& GetSG0grid(int Z);
     static const std::vector<MassPoint>& GetSG1grid(int Z);
+    // Per-shell radial nodes, radial weights and angular counts of the SG-0/SG-1 grids,
+    // innermost shell first, for handing to cuEST, which builds the grid on the device.
+    static const std::vector<double> &GetSG0rparams(int Z);
+    static const std::vector<double> &GetSG0wparams(int Z);
+    static const std::vector<uint64_t> &GetSG0npoints(int Z);
+    static const std::vector<double> &GetSG1rparams(int Z);
+    static const std::vector<double> &GetSG1wparams(int Z);
+    static const std::vector<uint64_t> &GetSG1npoints(int Z);
 
    private:
     static inline std::array<std::vector<MassPoint>, 18> SG0_grids_;
+    static inline std::array<std::vector<uint64_t>, 18> SG0_npoints_;
+    static inline std::array<std::vector<double>, 18> SG0_rparams_;
+    static inline std::array<std::vector<double>, 18> SG0_wparams_;
 
     static inline std::array<std::vector<MassPoint>, 19> SG1_grids_;
+    static inline std::array<std::vector<uint64_t>, 19> SG1_npoints_;
+    static inline std::array<std::vector<double>, 19> SG1_rparams_;
+    static inline std::array<std::vector<double>, 19> SG1_wparams_;
 
     static void makeCubatureGridFromPruneSpec(PruneSpec const &spec, const std::string &radscheme, std::vector<MassPoint>& grid_out);
     static void Initialize_SG0();
