@@ -426,7 +426,6 @@ void REKS::combined_step() {
             outfile->Printf("  [TRAH] iter=%d CI-init FON (raw):", iteration_);
             for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", ci_fon[k]);
             outfile->Printf(" -> all set to 1.0\n");
-            outfile->Printf("  [TRAH] iter=%d symbreak_applied=%s\n", iteration_, symbreak_done_ ? "yes" : "no");
         }
     }
 
@@ -436,31 +435,6 @@ void REKS::combined_step() {
     // 3. Compute combined gradient + Hessian
     auto gh = reks::REKSGradientEngine::compute(F_gen, F_MO_alpha_sa_, F_MO_beta_sa_, E_micro_, C_micro_,
                                                 active_space_.get(), active_mo_indices_);
-
-    // 3b. Delocalization penalty: Pair Population Overlap (PPO)
-    //     DISABLED: Population-based penalties cannot reliably distinguish
-    //     basis-set noise from real localization. The root cause of reks66
-    //     localization is the REKS(2,2) warmup corrupting the initial guess,
-    //     not a deficiency in the TRAH optimizer. Fix the initial guess instead.
-    //
-    //     Code retained for future experiments. To re-enable:
-    //     uncomment the block below and set deloc_alpha_ > 0.
-#if 0
-    constexpr int DELOC_START_ITER = 4;
-    constexpr double DELOC_DEADZONE = 0.01;
-    if (deloc_alpha_ > 0.0 && iteration_ >= DELOC_START_ITER) {
-        double PPO = 0.0;
-        auto g_deloc_raw = compute_delocalization_gradient(1.0, PPO);
-        double g_raw_norm = 0.0;
-        for (int i = 0; i < n_rot; ++i) g_raw_norm += g_deloc_raw[i] * g_deloc_raw[i];
-        g_raw_norm = std::sqrt(g_raw_norm);
-        if (g_raw_norm > DELOC_DEADZONE) {
-            for (int i = 0; i < n_rot; ++i) {
-                gh.g[i] += deloc_alpha_ * g_deloc_raw[i];
-            }
-        }
-    }
-#endif
 
     // 4. Current variable values: [kappa=0..., fon_0, fon_1, ...]
     //    kappa variables are always 0 (rotation relative to current basis).
@@ -864,12 +838,69 @@ void REKS::combined_step() {
             reks::TrustRegionSolver::predicted_decrease(gh.g.data(), gh.H.data(), step_result.step.data(), N);
     }
 
-    // 6c. Cycle detection -- DISABLED for clean TRAH baseline
+    // 6c. Intra-pair kappa damping for near-degenerate GVB pairs.
+    //     When the orbital energy gap within a pair approaches zero, the energy surface
+    //     is flat in the intra-pair rotation direction. Any kappa step there is noise-driven
+    //     and accumulates over iterations, causing spontaneous orbital localization.
+    //     Damping factor: gap / GAP_THRESHOLD -> 0 at degeneracy, 1 at threshold.
+    {
+        constexpr double GAP_THRESHOLD = 0.1;  // orbital gap (Ha) below which damping activates
+        double* eps = epsilon_a_->pointer(0);
+        bool any_damped = false;
+
+        int idx = 0;
+        for (int i = 0; i < n_act; ++i) {
+            for (int j = i + 1; j < n_act; ++j) {
+                // Check if (i, j) belong to the same GVB unit (intra-pair rotation)
+                bool is_intra_unit = false;
+                for (int u = 0; u < active_space_->n_units() && !is_intra_unit; ++u) {
+                    const auto& uu = active_space_->unit(u);
+                    if (uu.is_somo()) continue;
+                    bool has_i = false, has_j = false;
+                    for (int k = 0; k < uu.n_orbitals(); ++k) {
+                        if (uu.orbitals[k] == i) has_i = true;
+                        if (uu.orbitals[k] == j) has_j = true;
+                    }
+                    is_intra_unit = has_i && has_j;
+                }
+
+                if (is_intra_unit) {
+                    int mo_i = active_mo_indices_[i];
+                    int mo_j = active_mo_indices_[j];
+                    double gap = std::abs(eps[mo_i] - eps[mo_j]);
+
+                    if (gap < GAP_THRESHOLD) {
+                        double damp = gap / GAP_THRESHOLD;
+                        double kappa_before = step_result.step[idx];
+                        step_result.step[idx] *= damp;
+                        any_damped = true;
+
+                        if (reks_debug_ >= 1) {
+                            outfile->Printf(
+                                "  [DELOC] iter=%d damp pair(%d,%d) gap=%.6f damp=%.4f "
+                                "kappa=%.6f->%.6f\n",
+                                iteration_, mo_i, mo_j, gap, damp,
+                                kappa_before, step_result.step[idx]);
+                        }
+                    }
+                }
+                ++idx;
+            }
+        }
+
+        // Recompute predicted decrease with damped step to keep TR management consistent
+        if (any_damped) {
+            step_result.predicted_decrease =
+                reks::TrustRegionSolver::predicted_decrease(gh.g.data(), gh.H.data(), step_result.step.data(), N);
+        }
+    }
+
+    // 6d. Cycle detection -- DISABLED for clean TRAH baseline
 #if 0
     // ... cycle detection + DIIS takeover logic ...
 #endif
 
-    // 6d. Basin escape detection -- DISABLED for clean TRAH baseline
+    // 6e. Basin escape detection -- DISABLED for clean TRAH baseline
 #if 0
     // ... basin escape detection + trigger logic ...
 #endif
@@ -1236,13 +1267,6 @@ void REKS::reks_common_init() {
     // Get localization type for active space orbitals
     localization_type_ = options_.get_str("REKS_LOCALIZATION");
     localization_done_ = false;
-
-    // Delocalization penalty: Pair Population Overlap (PPO)
-    // PPO gradient is mathematically zero for ideal Huckel MOs but nonzero
-    // for real SCF MOs due to basis set effects. A dead zone threshold
-    // suppresses the penalty when |g_deloc| is small (basis noise),
-    // and activates it only for genuine localization (|g_deloc| >> threshold).
-    deloc_alpha_ = 0.01;
 
     // Reset post-SCF flags for new SCF run (e.g., geometry optimization)
     si_computed_ = false;
@@ -2411,13 +2435,6 @@ void REKS::form_D() {
         localize_active_space();
     }
 
-    // 1.6. Symmetry-broken guess: rotate active MOs toward localization
-    //      on first REKS iteration. Must be before build_base_densities()
-    //      so that densities use quasi-localized orbitals.
-    // if (use_trah_ && iteration_ == 1 && !symbreak_done_) {
-    //    apply_symmetry_broken_guess();
-    //}
-
     // 2. Build REKS-specific base densities from current Ca_
     build_base_densities();
 
@@ -3521,337 +3538,72 @@ std::shared_ptr<REKS> REKS::c1_deep_copy(std::shared_ptr<BasisSet> basis) {
 }
 
 // ============================================================================
-// Symmetry-Broken Initial Guess
+// Pair Delocalization
 // ============================================================================
 //
-// At dissociation, the RHF guess gives delocalized (sigma/sigma*) active MOs.
-// These produce catastrophic E_micro gap and drive FON to boundary f=2.0.
-// Pre-rotating each GVB pair toward localization (atom-centered MOs) eliminates
-// the gradient toward f=2.0 by starting in the correct energy basin.
+// Enforce canonical (delocalized) active MOs by maximizing the pair overlap
+// metric ff = sum_{mu,nu} C_mu^p^2 * S_{mu,nu}^2 * C_nu^q^2 for each
+// intra-unit orbital pair via Givens rotation.
 //
-// Rotation angle per pair: theta = min(pi/4, alpha / (eps_gap + beta))
-// - At equilibrium (eps_gap ~ 1.5): theta ~ 4 deg (negligible)
-// - At dissociation (eps_gap ~ 0.1): theta ~ 45 deg (full localization)
-//
-// The rotation is a Givens rotation preserving orthonormality.
-// Active-active block is frozen in form_C() when TRAH is active,
-// so Fock diagonalization cannot undo the rotation.
+// Called every SCF iteration after orbital rotation (exp(K) in TRAH path,
+// or Fock diag in non-TRAH path). Self-limiting: no-op when MOs are already
+// canonical (|f'| < 1e-8 at phi=0).
 // ============================================================================
 
-void REKS::apply_symmetry_broken_guess() {
-    if (symbreak_done_) return;
-    symbreak_done_ = true;
-
-    constexpr double alpha = 0.1;
-    constexpr double beta = 0.01;
-    constexpr double pi_over_4 = M_PI / 4.0;
-
-    int n_units = active_space_->n_units();
-    int nso = Ca_->rowspi()[0];
+void REKS::delocalize_active_pairs() {
+    int nso = nsopi_[0];
+    double** Sp = S_->pointer(0);
     double** Cp = Ca_->pointer(0);
-    double* eps = epsilon_a_->pointer(0);
 
-    bool any_rotation = false;
+    int n_rotated = 0;
+    double max_phi = 0.0;
 
-    for (int u = 0; u < n_units; ++u) {
+    for (int u = 0; u < active_space_->n_units(); ++u) {
         const auto& uu = active_space_->unit(u);
         if (uu.is_somo()) continue;
 
-        // Rotate primary orbital toward each secondary within the unit
-        int mo_p = active_mo_indices_[uu.orbitals[0]];
-        for (int j = 1; j < uu.n_orbitals(); ++j) {
-            int mo_q = active_mo_indices_[uu.orbitals[j]];
+        // Pairwise delocalization within this unit (Jacobi sweep)
+        for (int j1 = 0; j1 < uu.n_orbitals(); ++j1) {
+            for (int j2 = j1 + 1; j2 < uu.n_orbitals(); ++j2) {
+                int mo_p = active_mo_indices_[uu.orbitals[j1]];
+                int mo_q = active_mo_indices_[uu.orbitals[j2]];
 
-            double eps_p = eps[mo_p];
-            double eps_q = eps[mo_q];
-            double eps_gap = std::abs(eps_q - eps_p);
-
-            double theta = std::min(pi_over_4, alpha / (eps_gap + beta));
-
-            if (theta < 0.01) {
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("  [SYMBREAK] unit %d: eps_gap=%.4f theta=%.1f deg -- SKIP\n", u, eps_gap,
-                                    theta * 180.0 / M_PI);
+                // Extract MO coefficient columns into contiguous vectors
+                std::vector<double> v1(nso), v2(nso);
+                for (int mu = 0; mu < nso; ++mu) {
+                    v1[mu] = Cp[mu][mo_p];
+                    v2[mu] = Cp[mu][mo_q];
                 }
-                continue;
-            }
 
-            double c = std::cos(theta);
-            double s = std::sin(theta);
+                auto result = reks::PairDelocalizer::delocalize(Sp, v1.data(), v2.data(), nso);
 
-            for (int mu = 0; mu < nso; ++mu) {
-                double old_p = Cp[mu][mo_p];
-                double old_q = Cp[mu][mo_q];
-                Cp[mu][mo_p] = c * old_p + s * old_q;
-                Cp[mu][mo_q] = c * old_q - s * old_p;
-            }
-            any_rotation = true;
+                if (std::abs(result.phi) > 1e-6) {
+                    // Write back rotated vectors to Ca_
+                    for (int mu = 0; mu < nso; ++mu) {
+                        Cp[mu][mo_p] = v1[mu];
+                        Cp[mu][mo_q] = v2[mu];
+                    }
+                    n_rotated++;
+                    if (std::abs(result.phi) > max_phi) max_phi = std::abs(result.phi);
+                }
 
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  [SYMBREAK] unit %d: orb(%d,%d) eps=(%.4f,%.4f) gap=%.4f theta=%.1f deg\n",
-                                u, mo_p, mo_q, eps_p, eps_q, eps_gap, theta * 180.0 / M_PI);
+                if (reks_debug_ >= 2) {
+                    outfile->Printf(
+                        "  [DELOC] iter=%d unit=%d pair(%d,%d) ff=%.8f->%.8f phi=%.6f(%.1fdeg) NR=%d %s\n",
+                        iteration_, u, mo_p, mo_q, result.ff_before, result.ff_after,
+                        result.phi, result.phi * 180.0 / M_PI, result.nr_iters,
+                        result.converged ? "ok" : "FAIL");
+                }
             }
         }
-    }
-
-    if (any_rotation) {
-        Cb_->copy(Ca_);
-        outfile->Printf("  [SYMBREAK] Applied symmetry-broken initial guess (%d units)\n", n_units);
-    }
-}
-
-// ============================================================================
-// Delocalization Penalty (Anti-Pipek-Mezey)
-// ============================================================================
-//
-// Continuous, self-regulating penalty: E_total = E_SA + alpha * L_PM
-// L_PM = sum_i sum_A (Q_A^i)^2   (Lowdin population concentration)
-// g_PM[p,q] = 4 * alpha * sum_A (Q_A^p + Q_A^q) * T_A[p][q]
-//
-// Self-regulating: g_PM = 0 exactly when all active MOs have uniform
-// population across atoms (proof: sum_A T_A[p][q] = delta_pq for p != q).
-// ============================================================================
-
-void REKS::init_delocalization_data() {
-    if (deloc_initialized_) return;
-
-    int nso = basisset_->nbf();
-    int natom = basisset_->molecule()->natom();
-
-    // 1. Eigendecompose overlap matrix: S = V * diag(s) * V^T
-    //    S_ is in SO basis. For C1 symmetry (which REKS assumes), this is [nso x nso].
-    //    Use matching Dimension to ensure diagonalize() works correctly.
-    auto S_copy = S_->clone();
-    S_evecs_ = std::make_shared<Matrix>("S eigenvectors", S_->rowspi(), S_->colspi());
-    auto evals = std::make_shared<Vector>("S eigenvalues", S_->rowspi());
-    S_copy->diagonalize(S_evecs_, evals);
-
-    S_evals_sqrt_ = std::make_shared<Vector>("sqrt(S eigenvalues)", nso);
-    double* sp = evals->pointer(0);
-    double* sqp = S_evals_sqrt_->pointer();
-    for (int i = 0; i < nso; i++) {
-        sqp[i] = (sp[i] > 1e-10) ? std::sqrt(sp[i]) : 0.0;
-    }
-
-    // 2. Build atom-to-basis-function map
-    atom_func_start_.resize(natom);
-    atom_func_count_.resize(natom, 0);
-
-    // Count functions per atom
-    for (int mu = 0; mu < nso; mu++) {
-        int center = basisset_->function_to_center(mu);
-        atom_func_count_[center]++;
-    }
-
-    // Compute start indices (functions are contiguous per atom in Psi4)
-    atom_func_start_[0] = 0;
-    for (int A = 1; A < natom; A++) {
-        atom_func_start_[A] = atom_func_start_[A - 1] + atom_func_count_[A - 1];
     }
 
     if (reks_debug_ >= 1) {
-        outfile->Printf("\n  === Delocalization Penalty Initialized ===\n");
-        outfile->Printf("  alpha = %.6f\n", deloc_alpha_);
-        outfile->Printf("  nso = %d, natom = %d\n", nso, natom);
-        outfile->Printf("  Atom function counts:");
-        for (int A = 0; A < natom; A++) {
-            outfile->Printf(" %d(%d)", A, atom_func_count_[A]);
-        }
-        outfile->Printf("\n");
+        outfile->Printf("  [DELOC] iter=%d rotated=%d max_phi=%.6f(%.1fdeg)\n",
+                        iteration_, n_rotated, max_phi, max_phi * 180.0 / M_PI);
     }
 
-    deloc_initialized_ = true;
-}
-
-std::vector<double> REKS::compute_delocalization_gradient(double alpha, double& L_PM_out) {
-    int n_act = static_cast<int>(active_mo_indices_.size());
-    int n_rot = n_act * (n_act - 1) / 2;
-    int nso = basisset_->nbf();
-    int natom = basisset_->molecule()->natom();
-
-    std::vector<double> g_deloc(n_rot, 0.0);
-    L_PM_out = 0.0;
-
-    if (alpha < 1e-15) return g_deloc;
-
-    // Ensure initialization
-    if (!deloc_initialized_) init_delocalization_data();
-
-    // 1. Extract C_active [nso x n_act] from Ca_
-    auto C_active = std::make_shared<Matrix>("C_active", nso, n_act);
-    double** Cp = Ca_->pointer();
-    double** Cap = C_active->pointer();
-    for (int i = 0; i < n_act; i++) {
-        int mo_idx = active_mo_indices_[i];
-        for (int mu = 0; mu < nso; mu++) {
-            Cap[mu][i] = Cp[mu][mo_idx];
-        }
-    }
-
-    // 2. Compute C_low = S^{1/2} * C_active
-    //    = V * diag(sqrt(s)) * V^T * C_active
-    //    Step a: tmp = V^T * C_active  [nso x n_act]
-    //    Step b: scale rows: tmp[i][:] *= sqrt(s[i])
-    //    Step c: C_low = V * tmp  [nso x n_act]
-    double** Vp = S_evecs_->pointer(0);
-    double* sqp = S_evals_sqrt_->pointer();
-
-    auto tmp = std::make_shared<Matrix>("VT_C", nso, n_act);
-    double** tp = tmp->pointer();
-
-    // Step a: tmp = V^T * C_active
-    for (int i = 0; i < nso; i++) {
-        for (int j = 0; j < n_act; j++) {
-            double sum = 0.0;
-            for (int mu = 0; mu < nso; mu++) {
-                sum += Vp[mu][i] * Cap[mu][j];
-            }
-            tp[i][j] = sum;
-        }
-    }
-
-    // Step b: scale by sqrt(s)
-    for (int i = 0; i < nso; i++) {
-        for (int j = 0; j < n_act; j++) {
-            tp[i][j] *= sqp[i];
-        }
-    }
-
-    // Step c: C_low = V * tmp
-    auto C_low = std::make_shared<Matrix>("C_lowdin", nso, n_act);
-    double** Clp = C_low->pointer();
-    for (int mu = 0; mu < nso; mu++) {
-        for (int j = 0; j < n_act; j++) {
-            double sum = 0.0;
-            for (int i = 0; i < nso; i++) {
-                sum += Vp[mu][i] * tp[i][j];
-            }
-            Clp[mu][j] = sum;
-        }
-    }
-
-    // 3. Compute Lowdin populations Q_A[i] and atom-projected overlaps T_A[p][q]
-    //    Q_A[i] = sum_{mu in A} C_low[mu][i]^2
-    //    T_A[p][q] = sum_{mu in A} C_low[mu][p] * C_low[mu][q]
-
-    // Q_A: [natom x n_act]
-    std::vector<std::vector<double>> Q_A(natom, std::vector<double>(n_act, 0.0));
-    for (int A = 0; A < natom; A++) {
-        int start = atom_func_start_[A];
-        int count = atom_func_count_[A];
-        for (int i = 0; i < n_act; i++) {
-            double sum = 0.0;
-            for (int mu = start; mu < start + count; mu++) {
-                sum += Clp[mu][i] * Clp[mu][i];
-            }
-            Q_A[A][i] = sum;
-        }
-    }
-
-    // PPO = sum per unit, sum_A Q_A^{orb_j1} * Q_A^{orb_j2} (population overlap)
-    // Large = delocalized (orbitals share atoms), small = localized
-    int n_units = active_space_->n_units();
-    for (int u = 0; u < n_units; u++) {
-        const auto& uu = active_space_->unit(u);
-        for (int j1 = 0; j1 < uu.n_orbitals(); ++j1) {
-            for (int j2 = j1 + 1; j2 < uu.n_orbitals(); ++j2) {
-                for (int A = 0; A < natom; A++) {
-                    L_PM_out += Q_A[A][uu.orbitals[j1]] * Q_A[A][uu.orbitals[j2]];
-                }
-            }
-        }
-    }
-
-    // 4. Compute gradient -- ONLY for within-unit rotations
-    //
-    // For within-unit orbital pairs: g_PM = 0 when delocalized, != 0 when localized.
-    // For inter-unit rotations: g_PM is nonzero even for correctly delocalized orbitals
-    // (different units have different population distributions). Penalizing these
-    // distorts orbitals from their natural shape.
-    //
-    // Build set of within-unit rotation indices
-    std::vector<bool> is_pair_rotation(n_rot, false);
-    for (int u = 0; u < n_units; u++) {
-        const auto& uu = active_space_->unit(u);
-        for (int j1 = 0; j1 < uu.n_orbitals(); ++j1) {
-            for (int j2 = j1 + 1; j2 < uu.n_orbitals(); ++j2) {
-                int pp = uu.orbitals[j1];
-                int qq = uu.orbitals[j2];
-                // Find kappa index for this (pp, qq) orbital pair
-                int lo = std::min(pp, qq);
-                int hi = std::max(pp, qq);
-                int pair_idx = 0;
-                for (int p = 0; p < n_act; p++) {
-                    for (int q = p + 1; q < n_act; q++) {
-                        if (p == lo && q == hi) {
-                            is_pair_rotation[pair_idx] = true;
-                        }
-                        pair_idx++;
-                    }
-                }
-            }
-        }
-    }
-
-    // Pair Population Overlap (PPO) gradient:
-    // dP/d(kappa) = +2 * alpha * sum_A (Q_A^p - Q_A^q) * T_A[p][q]
-    //
-    // P = -alpha * O_k,  O_k = sum_A Q_A^p * Q_A^q  (pair population overlap)
-    //
-    // Key property: gradient = 0 when Q_A^p = Q_A^q for all A (delocalized pair).
-    // This is the fundamental improvement over Anti-PM which uses (Q_A^p + Q_A^q)
-    // and has nonzero gradient for non-uniform but delocalized MOs.
-    int idx = 0;
-    for (int p = 0; p < n_act; p++) {
-        for (int q = p + 1; q < n_act; q++) {
-            if (is_pair_rotation[idx]) {
-                double g = 0.0;
-                for (int A = 0; A < natom; A++) {
-                    double T_pq = 0.0;
-                    int start = atom_func_start_[A];
-                    int count = atom_func_count_[A];
-                    for (int mu = start; mu < start + count; mu++) {
-                        T_pq += Clp[mu][p] * Clp[mu][q];
-                    }
-                    g += (Q_A[A][p] - Q_A[A][q]) * T_pq;
-                }
-                g_deloc[idx] = 2.0 * alpha * g;
-            }
-            // else: g_deloc[idx] remains 0 (inter-pair rotation, no penalty)
-            idx++;
-        }
-    }
-
-    // Debug output
-    if (reks_debug_ >= 1) {
-        double g_norm = 0.0;
-        int n_penalized = 0;
-        for (int i = 0; i < n_rot; i++) {
-            g_norm += g_deloc[i] * g_deloc[i];
-            if (is_pair_rotation[i]) n_penalized++;
-        }
-        g_norm = std::sqrt(g_norm);
-        outfile->Printf("  [DELOC] iter=%d alpha=%.4f PPO=%.6f |g_deloc|=%.6f penalized=%d/%d\n",
-                        iteration_, alpha, L_PM_out, g_norm, n_penalized, n_rot);
-    }
-
-    if (reks_debug_ >= 2) {
-        outfile->Printf("  [DELOC] Lowdin populations Q_A[MO]:\n");
-        for (int A = 0; A < natom; A++) {
-            outfile->Printf("    Atom %d:", A);
-            for (int i = 0; i < n_act; i++) {
-                outfile->Printf(" %.4f", Q_A[A][i]);
-            }
-            outfile->Printf("\n");
-        }
-        outfile->Printf("  [DELOC] g_deloc:");
-        for (int i = 0; i < n_rot; i++) {
-            outfile->Printf(" %.6f", g_deloc[i]);
-        }
-        outfile->Printf("\n");
-    }
-
-    return g_deloc;
+    Cb_->copy(Ca_);
 }
 
 // ============================================================================

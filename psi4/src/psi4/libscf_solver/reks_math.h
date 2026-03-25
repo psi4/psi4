@@ -781,6 +781,180 @@ struct FONDiagnostics {
     void reset() { *this = FONDiagnostics{}; }
 };
 
+// ============================================================================
+// Pair Delocalization
+// ============================================================================
+
+/// Result of pair delocalization optimization
+struct DelocResult {
+    double phi = 0.0;       ///< Rotation angle applied (radians)
+    double ff_before = 0.0; ///< Overlap metric before rotation
+    double ff_after = 0.0;  ///< Overlap metric after rotation
+    int nr_iters = 0;       ///< Total Newton-Raphson iterations
+    bool converged = true;  ///< False if Phase 1 failed to find maximum region
+};
+
+/**
+ * @class PairDelocalizer
+ * @brief Maximize pair overlap metric by Givens rotation of two MO vectors
+ *
+ * The overlap metric for MOs p, q is:
+ *   ff = sum_{mu,nu} C_mu^p^2 * S_{mu,nu}^2 * C_nu^q^2
+ *
+ * This measures how much two MOs share the same spatial region.
+ * Delocalized (canonical) MOs have ff at maximum; localized MOs have ff at minimum.
+ *
+ * The optimization finds the Givens rotation angle phi that maximizes ff:
+ *   v1' =  v1*cos(phi) + v2*sin(phi)
+ *   v2' = -v1*sin(phi) + v2*cos(phi)
+ *
+ * Algorithm:
+ *   Phase 1: bisection search for phi where f'' < -0.1 (maximum region)
+ *   Phase 2: Newton-Raphson refinement
+ *
+ * Self-limiting: when MOs are already canonical, |f'| < ulim at phi=0
+ * and the function returns immediately with zero rotation.
+ */
+class PairDelocalizer {
+   public:
+    /**
+     * @brief Maximize pair overlap by Givens rotation (in-place)
+     *
+     * @param S    AO overlap matrix pointer [nso x nso], row-major (S[mu][nu] = Sp[mu][nu])
+     * @param v1   MO coefficients of first orbital [nso], modified in-place
+     * @param v2   MO coefficients of second orbital [nso], modified in-place
+     * @param nso  Number of basis functions
+     * @return     DelocResult with rotation angle and diagnostics
+     */
+    static DelocResult delocalize(double** S, double* v1, double* v2, int nso) {
+        constexpr double ulim = 1.0e-8;
+        constexpr double pi_over_4 = M_PI / 4.0;
+        constexpr int maxit = 20;
+
+        DelocResult result;
+        result.converged = true;
+
+        // Save original vectors
+        std::vector<double> v1_old(nso), v2_old(nso);
+        std::copy(v1, v1 + nso, v1_old.begin());
+        std::copy(v2, v2 + nso, v2_old.begin());
+
+        // Compute ff, f1, f2 at current orientation (phi=0)
+        double ff = 0.0, f1 = 0.0, f2 = 0.0;
+        compute_ff_derivatives(S, v1, v2, nso, ff, f1, f2);
+        result.ff_before = ff;
+
+        // Already at optimum?
+        if (std::abs(f1) <= ulim) {
+            result.ff_after = ff;
+            return result;
+        }
+
+        // Phase 1: find phi where f2 < -0.1 (maximum region)
+        double phi = 0.0;
+        if (f2 >= -0.1) {
+            double step = pi_over_4;
+            double sig = 0.5;
+            int itr = 0;
+
+            for (itr = 0; itr <= maxit; ++itr) {
+                phi += sig * step;
+                double cs = std::cos(phi);
+                double ss = std::sin(phi);
+
+                for (int mu = 0; mu < nso; ++mu) {
+                    v1[mu] = v1_old[mu] * cs + v2_old[mu] * ss;
+                    v2[mu] = -v1_old[mu] * ss + v2_old[mu] * cs;
+                }
+
+                compute_ff_derivatives(S, v1, v2, nso, ff, f1, f2);
+
+                if (f1 < 0.0 && sig > 0.0) sig = -sig;
+                step *= 0.5;
+
+                if (f2 < -0.1) break;
+            }
+
+            if (f2 >= 0.0 && itr > maxit) {
+                // Failed to find maximum region: revert
+                std::copy(v1_old.begin(), v1_old.end(), v1);
+                std::copy(v2_old.begin(), v2_old.end(), v2);
+                result.ff_after = result.ff_before;
+                result.converged = false;
+                return result;
+            }
+        }
+
+        // Phase 2: Newton-Raphson from current phi
+        double phi_new = phi;
+        int nr_count = 0;
+        for (int itr = 0; itr <= maxit; ++itr) {
+            phi = phi_new;
+            double cs = std::cos(phi);
+            double ss = std::sin(phi);
+
+            for (int mu = 0; mu < nso; ++mu) {
+                v1[mu] = v1_old[mu] * cs + v2_old[mu] * ss;
+                v2[mu] = -v1_old[mu] * ss + v2_old[mu] * cs;
+            }
+
+            compute_ff_derivatives(S, v1, v2, nso, ff, f1, f2);
+
+            phi_new = phi - f1 / f2;
+            nr_count++;
+
+            if (std::abs(f1) <= ulim) break;
+        }
+
+        result.phi = phi;
+        result.ff_after = ff;
+        result.nr_iters = nr_count;
+        return result;
+    }
+
+   private:
+    /**
+     * @brief Compute overlap metric ff and its first/second derivatives w.r.t. rotation angle
+     *
+     * ff  = sum_{mu,nu} v1[mu]^2 * S[mu][nu]^2 * v2[nu]^2
+     * f1  = 2 * sum_{mu,nu} (v2[mu]^2 - v1[mu]^2) * S[mu][nu]^2 * v1[nu]*v2[nu]
+     * f2  = 2 * sum_{mu,nu} (v1[mu]^2*S^2*v1[nu]^2 + v2[mu]^2*S^2*v2[nu]^2)
+     *      - 8 * sum_{mu,nu} v1[mu]*v2[mu] * S^2 * v1[nu]*v2[nu] - 4*ff
+     */
+    static void compute_ff_derivatives(double** S, const double* v1, const double* v2,
+                                       int nso, double& ff, double& f1, double& f2) {
+        ff = 0.0;
+        f1 = 0.0;
+        f2 = 0.0;
+
+        for (int nu = 0; nu < nso; ++nu) {
+            double temp0 = 0.0;  // sum_mu v1[mu]^2 * S[mu][nu]^2
+            double temp1 = 0.0;  // sum_mu (v2[mu]^2 - v1[mu]^2) * S[mu][nu]^2
+            double temp2 = 0.0;  // sum_mu v1[mu]*v2[mu] * S[mu][nu]^2
+            double tmp22 = 0.0;  // sum_mu v2[mu]^2 * S[mu][nu]^2
+
+            for (int mu = 0; mu < nso; ++mu) {
+                double s2 = S[mu][nu] * S[mu][nu];
+                double v1sq = v1[mu] * v1[mu];
+                double v2sq = v2[mu] * v2[mu];
+                temp0 += v1sq * s2;
+                temp1 += (v2sq - v1sq) * s2;
+                temp2 += v1[mu] * v2[mu] * s2;
+                tmp22 += v2sq * s2;
+            }
+
+            double v1nu = v1[nu];
+            double v2nu = v2[nu];
+            double v1v2 = v1nu * v2nu;
+
+            ff += temp0 * v2nu * v2nu;
+            f1 += temp1 * v1v2;
+            f2 += 2.0 * temp0 * v1nu * v1nu + 2.0 * tmp22 * v2nu * v2nu - 8.0 * temp2 * v1v2;
+        }
+        f2 -= 4.0 * ff;
+    }
+};
+
 }  // namespace reks
 }  // namespace psi
 

@@ -27,15 +27,15 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values
 E_sa_ref    = -1.7831814734
-E_SI_S0_ref = -2.0106546572
-E_SI_S1_ref = -1.8370860498
-E_SI_S2_ref = -1.7914100904
+E_SI_S0_ref = -2.0106544462
+E_SI_S1_ref = -1.8370861760
+E_SI_S2_ref = -1.7914100657
 
 # FON reference values
-n_a_ref = 1.9999659242
-n_d_ref = 0.0000340758
-n_b_ref = 1.7632602031
-n_c_ref = 0.2367397969
+n_a_ref = 1.9999659243
+n_d_ref = 0.0000340757
+n_b_ref = 1.7632611408
+n_c_ref = 0.2367388592
 
 # Test SA-REKS energy
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy")  #TEST
