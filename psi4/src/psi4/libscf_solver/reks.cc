@@ -892,7 +892,7 @@ void REKS::combined_step() {
     //    before the boundary locks delta_f=0. A subsequent small step (delta < guard)
     //    is allowed through, so genuine closed-shell reaches f=2.0 naturally.
     constexpr double fon_bnd_margin = 1e-5;   // cap target for big-jump guard
-    constexpr double fon_bnd_guard = 0.02;    // big-jump threshold
+    constexpr double fon_bnd_guard = 0.015;   // big-jump threshold
     std::vector<double> fon_pre(n_fon), fon_post(n_fon);
     for (int k = 0; k < n_fon; ++k) {
         fon_pre[k] = x_current[n_rot + k];
