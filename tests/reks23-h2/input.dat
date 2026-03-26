@@ -12,7 +12,7 @@ set {
     reference           reks
     basis               cc-pvdz
     scf_type            pk
-    reks [2, 3, 0, 6, 2, 0.25, 0]
+    reks [2, 3, 0, 4, 6, 2, 0.25, 0]
     e_convergence       10
     d_convergence       8
     reks_use_trah       true

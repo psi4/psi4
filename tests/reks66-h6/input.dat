@@ -16,7 +16,7 @@ set {
     reference           reks
     basis               sto-3g
     scf_type            pk
-    reks [6, 6, 0, 27, 2, 0.25, 0]
+    reks [6, 6, 0, 4, 27, 2, 0.25, 0]
     e_convergence       10
     d_convergence       8
     reks_use_trah       true

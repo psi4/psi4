@@ -57,72 +57,85 @@ namespace reks {
 // Factory Methods
 // ============================================================================
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2_2si(double w_pps) {
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2_2sa_2si(double w_pps) {
     return std::make_unique<REKS22_Scheme0_Spin0_2SA_2SI>(w_pps);
 }
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2_3si(double w_pps) {
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_2_2sa_3si(double w_pps) {
     return std::make_unique<REKS22_Scheme0_Spin0_2SA_3SI>(w_pps);
 }
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_3_6si(double w_pps) {
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_2_3_4sa_6si(double w_pps) {
     return std::make_unique<REKS23_Scheme0_Spin0_4SA_6SI>(w_pps);
 }
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_3_3_3si(double w_pps) {
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_3_3_2sa_3si(double w_pps) {
     return std::make_unique<REKS33_Scheme0_Spin1_2_2SA_3SI>(w_pps);
 }
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_9si(double w_pps) {
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_3sa_9si(double w_pps) {
     return std::make_unique<REKS44_Scheme0_Spin0_3SA_9SI>(w_pps);
 }
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_18si(double w_pps) {
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_3sa_18si(double w_pps) {
     return std::make_unique<REKS44_Scheme0_Spin0_3SA_18SI>(w_pps);
 }
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_9si_s1(double w_pps) {
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_4sa_18si(double w_pps) {
+    return std::make_unique<REKS44_Scheme0_Spin0_4SA_18SI>(w_pps);
+}
+
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_3sa_9si_s1(double w_pps) {
     return std::make_unique<REKS44_Scheme1_Spin0_3SA_9SI>(w_pps);
 }
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_18si_s1(double w_pps) {
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_3sa_18si_s1(double w_pps) {
     return std::make_unique<REKS44_Scheme1_Spin0_3SA_18SI>(w_pps);
 }
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_6_6_27si(double w_pps) {
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_6_6_4sa_27si(double w_pps) {
     return std::make_unique<REKS66_Scheme0_Spin0_4SA_27SI>(w_pps);
 }
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, int K, int G,
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_6_6_5sa_27si(double w_pps) {
+    return std::make_unique<REKS66_Scheme0_Spin0_5SA_27SI>(w_pps);
+}
+
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, int L, int K, int G,
                                                          double w_pps, int scheme) {
-    using Key = std::tuple<int,int,int,int,int,int>;
+    using Key = std::tuple<int,int,int,int,int,int,int>;
     using FactoryFn = std::unique_ptr<REKSActiveSpace>(*)(double);
 
     static const std::map<Key, FactoryFn> registry = {
         // scheme 0 (standard)
-        {{2,2,0,2,2,0},   &REKSActiveSpace::create_2_2_2si},
-        {{2,2,0,3,2,0},   &REKSActiveSpace::create_2_2_3si},
-        {{2,3,0,6,2,0},   &REKSActiveSpace::create_2_3_6si},
-        {{3,3,1,3,2,0},   &REKSActiveSpace::create_3_3_3si},
-        {{4,4,0,9,2,0},   &REKSActiveSpace::create_4_4_9si},
-        {{4,4,0,18,2,0},  &REKSActiveSpace::create_4_4_18si},
-        {{6,6,0,27,2,0},  &REKSActiveSpace::create_6_6_27si},
+        //              N,M,S, L, K, G, scheme
+        {{2,2,0, 2, 2,2,0},   &REKSActiveSpace::create_2_2_2sa_2si},
+        {{2,2,0, 2, 3,2,0},   &REKSActiveSpace::create_2_2_2sa_3si},
+        {{2,3,0, 4, 6,2,0},   &REKSActiveSpace::create_2_3_4sa_6si},
+        {{3,3,1, 2, 3,2,0},   &REKSActiveSpace::create_3_3_2sa_3si},
+        {{4,4,0, 3, 9,2,0},   &REKSActiveSpace::create_4_4_3sa_9si},
+        {{4,4,0, 3,18,2,0},   &REKSActiveSpace::create_4_4_3sa_18si},
+        {{4,4,0, 4,18,2,0},   &REKSActiveSpace::create_4_4_4sa_18si},
+        {{6,6,0, 4,27,2,0},   &REKSActiveSpace::create_6_6_4sa_27si},
+        {{6,6,0, 5,27,2,0},   &REKSActiveSpace::create_6_6_5sa_27si},
         // scheme 1
-        {{4,4,0,9,2,1},   &REKSActiveSpace::create_4_4_9si_s1},
-        {{4,4,0,18,2,1},  &REKSActiveSpace::create_4_4_18si_s1},
+        {{4,4,0, 3, 9,2,1},   &REKSActiveSpace::create_4_4_3sa_9si_s1},
+        {{4,4,0, 3,18,2,1},   &REKSActiveSpace::create_4_4_3sa_18si_s1},
     };
 
-    auto it = registry.find({N, M, S, K, G, scheme});
+    auto it = registry.find({N, M, S, L, K, G, scheme});
     if (it == registry.end()) {
-        std::string msg = "REKS: unsupported [N,M,S,K,G,scheme] = ["
+        std::string msg = "REKS: unsupported [N,M,S,L,K,G,scheme] = ["
             + std::to_string(N) + "," + std::to_string(M) + ","
-            + std::to_string(S) + "," + std::to_string(K) + ","
-            + std::to_string(G) + "," + std::to_string(scheme) + "]. Available:";
+            + std::to_string(S) + "," + std::to_string(L) + ","
+            + std::to_string(K) + "," + std::to_string(G) + ","
+            + std::to_string(scheme) + "]. Available:";
         for (const auto& [key, factory] : registry) {
-            auto [n,m,s,k,g,sc] = key;
+            auto [n,m,s,l,k,g,sc] = key;
             msg += " [" + std::to_string(n) + "," + std::to_string(m) + ","
-                + std::to_string(s) + "," + std::to_string(k) + ","
-                + std::to_string(g) + "," + std::to_string(sc) + "]";
+                + std::to_string(s) + "," + std::to_string(l) + ","
+                + std::to_string(k) + "," + std::to_string(g) + ","
+                + std::to_string(sc) + "]";
         }
         throw PSIEXCEPTION(msg);
     }

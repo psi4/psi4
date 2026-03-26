@@ -699,36 +699,42 @@ public:
     // Factory Methods
     // ========================================================================
 
-    /// Create REKS(2,2) active space (2 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_2_2_2si(double w_pps = 1.0/2.0);
+    /// Create REKS(2,2) 2SA active space (2 SI states)
+    static std::unique_ptr<REKSActiveSpace> create_2_2_2sa_2si(double w_pps = 1.0/2.0);
 
-    /// Create REKS(2,2) active space (3 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_2_2_3si(double w_pps = 1.0/2.0);
+    /// Create REKS(2,2) 2SA active space (3 SI states)
+    static std::unique_ptr<REKSActiveSpace> create_2_2_2sa_3si(double w_pps = 1.0/2.0);
 
-    /// Create REKS(3,3) active space (3 SI states, doublet)
-    /// Create REKS(2,3) active space (6 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_2_3_6si(double w_pps = 1.0/4.0);
+    /// Create REKS(2,3) 4SA active space (6 SI states)
+    static std::unique_ptr<REKSActiveSpace> create_2_3_4sa_6si(double w_pps = 1.0/4.0);
 
-    static std::unique_ptr<REKSActiveSpace> create_3_3_3si(double w_pps = 1.0/2.0);
+    /// Create REKS(3,3) 2SA active space (3 SI states, doublet)
+    static std::unique_ptr<REKSActiveSpace> create_3_3_2sa_3si(double w_pps = 1.0/2.0);
 
-    /// Create REKS(4,4) active space (9 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_4_4_9si(double w_pps = 1.0/3.0);
+    /// Create REKS(4,4) 3SA active space (9 SI states)
+    static std::unique_ptr<REKSActiveSpace> create_4_4_3sa_9si(double w_pps = 1.0/3.0);
 
-    /// Create REKS(4,4) active space (18 SI states, full SI space)
-    static std::unique_ptr<REKSActiveSpace> create_4_4_18si(double w_pps = 1.0/3.0);
+    /// Create REKS(4,4) 3SA active space (18 SI states, full SI space)
+    static std::unique_ptr<REKSActiveSpace> create_4_4_3sa_18si(double w_pps = 1.0/3.0);
 
-    /// Create REKS(4,4) scheme1 active space (9 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_4_4_9si_s1(double w_pps = 1.0/3.0);
+    /// Create REKS(4,4) 4SA active space (18 SI states, with HS)
+    static std::unique_ptr<REKSActiveSpace> create_4_4_4sa_18si(double w_pps = 1.0/4.0);
 
-    /// Create REKS(4,4) scheme1 active space (18 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_4_4_18si_s1(double w_pps = 1.0/3.0);
+    /// Create REKS(4,4) 3SA scheme1 active space (9 SI states)
+    static std::unique_ptr<REKSActiveSpace> create_4_4_3sa_9si_s1(double w_pps = 1.0/3.0);
 
-    /// Create REKS(6,6) active space (27 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_6_6_27si(double w_pps = 1.0/4.0);
+    /// Create REKS(4,4) 3SA scheme1 active space (18 SI states)
+    static std::unique_ptr<REKSActiveSpace> create_4_4_3sa_18si_s1(double w_pps = 1.0/3.0);
 
-    /// Create active space variant from specification [N, M, S, K, G, w_pps, scheme].
-    /// Dispatches via internal registry. Throws on unsupported combination.
-    static std::unique_ptr<REKSActiveSpace> create(int N, int M, int S, int K, int G,
+    /// Create REKS(6,6) 4SA active space (27 SI states)
+    static std::unique_ptr<REKSActiveSpace> create_6_6_4sa_27si(double w_pps = 1.0/4.0);
+
+    /// Create REKS(6,6) 5SA active space (27 SI states, with HS)
+    static std::unique_ptr<REKSActiveSpace> create_6_6_5sa_27si(double w_pps = 1.0/5.0);
+
+    /// Create active space variant from specification [N, M, S, L, K, G, w_pps, scheme].
+    /// L = SA configs, K = SI states. Dispatches via internal registry.
+    static std::unique_ptr<REKSActiveSpace> create(int N, int M, int S, int L, int K, int G,
                                                    double w_pps, int scheme);
 
     // ========================================================================
@@ -945,10 +951,12 @@ protected:
 #include "reks44_scheme0_spin0_3sa_9si.h"
 
 #include "reks44_scheme0_spin0_3sa_18si.h"
+#include "reks44_scheme0_spin0_4sa_18si.h"
 #include "reks44_scheme1_spin0_3sa_9si.h"
 #include "reks44_scheme1_spin0_3sa_18si.h"
 
 #include "reks66_scheme0_spin0_4sa_27si.h"
+#include "reks66_scheme0_spin0_5sa_27si.h"
 
 }  // namespace reks
 }  // namespace psi

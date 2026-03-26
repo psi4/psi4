@@ -1225,26 +1225,27 @@ void REKS::reks_common_init() {
     reks_report_all_solutions_ = options_.get_bool("REKS_REPORT_ALL_SOLUTIONS");
     reks_enforce_symmetry_ = options_.get_bool("REKS_ENFORCE_SYMMETRY");
 
-    // Parse REKS active space specification: [N, M, S, K, G, w_pps, scheme]
+    // Parse REKS active space specification: [N, M, S, L, K, G, w_pps, scheme]
     if (!options_["REKS"].has_changed()) {
         throw PSIEXCEPTION(
-            "REKS: must specify active space via 'set reks [N, M, S, K, G, w_pps, scheme]'.\n"
+            "REKS: must specify active space via 'set reks [N, M, S, L, K, G, w_pps, scheme]'.\n"
             "  N = active electrons, M = active orbitals, S = total spin,\n"
-            "  K = SI states, G = orbitals per GVB pair,\n"
+            "  L = SA configurations, K = SI states, G = orbitals per GVB pair,\n"
             "  w_pps = SA weight for PPS (ground state), scheme = method variant.\n"
-            "  Example: set reks [4, 4, 0, 9, 2, 0.333, 0]");
+            "  Example: set reks [4, 4, 0, 3, 9, 2, 0.333, 0]");
     }
-    if (options_["REKS"].size() != 7) {
-        throw PSIEXCEPTION("REKS: array must have exactly 7 elements [N, M, S, K, G, w_pps, scheme], got " +
+    if (options_["REKS"].size() != 8) {
+        throw PSIEXCEPTION("REKS: array must have exactly 8 elements [N, M, S, L, K, G, w_pps, scheme], got " +
                            std::to_string(options_["REKS"].size()));
     }
     int reks_N = (int)options_["REKS"][0].to_double();
     int reks_M = (int)options_["REKS"][1].to_double();
     int reks_S = (int)options_["REKS"][2].to_double();
-    int reks_K = (int)options_["REKS"][3].to_double();
-    int reks_G = (int)options_["REKS"][4].to_double();
-    double reks_wpps = options_["REKS"][5].to_double();
-    int reks_scheme = (int)options_["REKS"][6].to_double();
+    int reks_L = (int)options_["REKS"][3].to_double();
+    int reks_K = (int)options_["REKS"][4].to_double();
+    int reks_G = (int)options_["REKS"][5].to_double();
+    double reks_wpps = options_["REKS"][6].to_double();
+    int reks_scheme = (int)options_["REKS"][7].to_double();
 
     // Validate multiplicity consistency: molecule multiplicity must match REKS 2S+1
     if (reks_S + 1 != multiplicity_) {
@@ -1257,7 +1258,7 @@ void REKS::reks_common_init() {
     Ncore_ = (nelectron_ - reks_N) / 2;
 
     // Create active space via registry dispatch
-    active_space_ = reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_K, reks_G,
+    active_space_ = reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_L, reks_K, reks_G,
                                                   reks_wpps, reks_scheme);
 
     // For S!=0: override nalphapi/nbetapi so all active orbitals appear occupied
