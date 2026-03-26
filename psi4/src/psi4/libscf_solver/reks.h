@@ -389,6 +389,8 @@ class REKS : public HF {
     void print_fon_info() const;
     /// Print SI-SA state energies (called after SCF convergence)
     void print_SI_energies() const;
+    /// Compute transition/permanent dipoles and oscillator strengths (post-SCF)
+    void compute_state_properties();
 
     // ========================================================================
     // SCF Method Overrides

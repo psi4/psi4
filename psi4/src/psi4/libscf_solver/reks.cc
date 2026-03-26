@@ -58,6 +58,7 @@
 #include "psi4/libmints/molecule.h"     // For Molecule::natom() (delocalization penalty)
 #include "psi4/libmints/local.h"        // For Boys localization
 #include "psi4/libmints/mintshelper.h"  // For dipole integrals
+#include "psi4/physconst.h"             // For pc_dipmom_au2debye, pc_hartree2ev
 
 #include <cmath>
 #include <algorithm>
@@ -138,6 +139,11 @@ void REKS::finalize() {
     // Compute SI microstates and build SI Hamiltonian BEFORE cleaning up UV potential.
     // compute_si() needs uv_potential_ for XC computation.
     compute_si();
+
+    // Compute transition/permanent dipoles and oscillator strengths.
+    // Must run after compute_si() (needs si_result_) and before cleanup
+    // (needs base_densities_, Ca_fock_transform_).
+    compute_state_properties();
 
     // Print SI energies after all microstates are available
     print_SI_energies();
@@ -3279,6 +3285,253 @@ void REKS::print_fon_info() const {
         double f1 = uu.n_electrons - f0;
         outfile->Printf("  unit %d: fon_p = %12.8f, fon_q = %12.8f, sum = %12.8f, f = %12.8f\n",
                         u, f0, f1, f0 + f1, reks::f_interp(f0 * f1));
+    }
+}
+
+// ============================================================================
+// Post-SCF State Properties: dipoles, oscillator strengths
+// ============================================================================
+
+void REKS::compute_state_properties() {
+    // Guard: need converged SI
+    if (si_result_.n_states < 1 || si_result_.coeffs.empty()) return;
+
+    int n_si = si_result_.n_states;
+    int n_micro = active_space_->n_microstates();
+    int n_active = active_space_->n_orbitals();
+
+    // --- Step 1: AO dipole integrals + nuclear dipole ---
+    auto mints = std::make_shared<MintsHelper>(basisset_);
+    std::vector<SharedMatrix> ao_dip = mints->ao_dipole();  // [0]=x, [1]=y, [2]=z
+
+    std::array<double, 3> mu_nuc = {0.0, 0.0, 0.0};
+    for (int A = 0; A < molecule_->natom(); A++) {
+        double Z = molecule_->Z(A);
+        mu_nuc[0] += Z * molecule_->x(A);
+        mu_nuc[1] += Z * molecule_->y(A);
+        mu_nuc[2] += Z * molecule_->z(A);
+    }
+
+    // --- Step 2: AO -> MO transform of dipole integrals ---
+    // MUST use Ca_fock_transform_ -- same MOs as F_MO in compute_si().
+    auto C = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
+    int nso = C->rowspi()[0];
+    int nmo = C->colspi()[0];
+    double** Cp = C->pointer(0);
+
+    std::vector<SharedMatrix> mo_dip(3);
+    auto temp = std::make_shared<Matrix>("temp", nso, nmo);
+    for (int axis = 0; axis < 3; axis++) {
+        mo_dip[axis] = std::make_shared<Matrix>("MO dipole", nmo, nmo);
+        // temp = d_AO * C
+        temp->gemm(false, false, 1.0, ao_dip[axis], C, 0.0);
+        // mo_dip = C^T * temp
+        mo_dip[axis]->gemm(true, false, 1.0, C, temp, 0.0);
+    }
+
+    // --- Step 3: Zero matrices for K2 suppression ---
+    auto zero_mat = std::make_shared<Matrix>("zero", nmo, nmo);
+    std::vector<SharedMatrix> zero_fock(n_micro, zero_mat);
+    std::vector<double> zero_eri(n_active * n_active * n_active * n_active, 0.0);
+
+    // --- Step 4: Build SI dipole matrix and contract (per axis) ---
+    const double* C_si = si_result_.coeffs.data();  // row-major [n_si x n_si]
+    const auto& lag_pairs = active_space_->get_lagrangian_pairs();
+
+    // Result arrays
+    std::vector<std::array<double, 3>> perm_dipole(n_si, {0.0, 0.0, 0.0});
+    int n_pairs = n_si * (n_si - 1) / 2;
+    std::vector<std::array<double, 3>> trans_dipole(n_pairs, {0.0, 0.0, 0.0});
+
+    for (int axis = 0; axis < 3; axis++) {
+        // 4a: mu_micro[L] = Tr[(D^alpha_L + D^beta_L) * d_AO]
+        std::vector<double> mu_micro(n_micro);
+        for (int L = 0; L < n_micro; L++) {
+            int ai = active_space_->get_alpha_base_idx(L);
+            int bi = active_space_->get_beta_base_idx(L);
+            mu_micro[L] = base_densities_[ai]->vector_dot(ao_dip[axis])
+                        + base_densities_[bi]->vector_dot(ao_dip[axis]);
+        }
+
+        // 4b: dipole_lagrangians[i] = d^MO_{orb_from, orb_to}
+        std::vector<double> dip_lag(lag_pairs.size());
+        for (size_t i = 0; i < lag_pairs.size(); i++) {
+            int p = active_mo_indices_[lag_pairs[i].orb_from];
+            int q = active_mo_indices_[lag_pairs[i].orb_to];
+            dip_lag[i] = mo_dip[axis]->get(p, q);
+        }
+
+        // 4c: Build SI dipole matrix M
+        std::vector<double> M(n_si * n_si, 0.0);
+
+        // Diagonal: config "dipole energies"
+        for (int K = 0; K < n_si; K++) {
+            M[K * n_si + K] = active_space_->compute_energy_for_config(K, mu_micro);
+        }
+
+        // Off-diagonal: fill_SI_hamiltonian with substituted args
+        // K1 terms get dip_lag (d_pq), K2b=0 (zero Fock), K2c=0 (zero ERI)
+        active_space_->fill_SI_hamiltonian(
+            M, n_si, mu_micro, zero_fock, zero_fock,
+            dip_lag, active_mo_indices_, zero_eri);
+
+        // Debug: print SI dipole matrix
+        if (reks_debug_ >= 1) {
+            const char* axis_name[] = {"x", "y", "z"};
+            outfile->Printf("\n  [PROP] SI dipole matrix M (%s-axis):\n", axis_name[axis]);
+            for (int i = 0; i < n_si; i++) {
+                outfile->Printf("  [PROP]  ");
+                for (int j = 0; j < n_si; j++)
+                    outfile->Printf(" %+12.6f", M[i * n_si + j]);
+                outfile->Printf("\n");
+            }
+            outfile->Printf("  [PROP] mu_micro (%s): ", axis_name[axis]);
+            for (int L = 0; L < n_micro; L++)
+                outfile->Printf(" %.6f", mu_micro[L]);
+            outfile->Printf("\n");
+            outfile->Printf("  [PROP] dip_lag (%s):", axis_name[axis]);
+            for (size_t i = 0; i < dip_lag.size(); i++)
+                outfile->Printf(" %.6f", dip_lag[i]);
+            outfile->Printf("\n");
+        }
+
+        // 4d: Contract M with SI coefficients
+        // mu_{IJ}[axis] = sum_{KL} C_{IK} * C_{JL} * M_{KL}
+        for (int I = 0; I < n_si; I++) {
+            for (int J = I; J < n_si; J++) {
+                double val = 0.0;
+                for (int K = 0; K < n_si; K++)
+                    for (int L = 0; L < n_si; L++)
+                        val += C_si[I * n_si + K] * C_si[J * n_si + L] * M[K * n_si + L];
+                if (I == J) {
+                    perm_dipole[I][axis] = mu_nuc[axis] + val;
+                } else {
+                    int idx = I * n_si - I * (I + 1) / 2 + J - I - 1;
+                    trans_dipole[idx][axis] = val;
+                }
+            }
+        }
+    }  // end axis loop
+
+    // --- Step 5: Oscillator strengths ---
+    std::vector<double> osc_str(n_pairs, 0.0);
+    int idx = 0;
+    for (int I = 0; I < n_si; I++) {
+        for (int J = I + 1; J < n_si; J++) {
+            double dE = si_result_.energies[J] - si_result_.energies[I];
+            double mu2 = trans_dipole[idx][0] * trans_dipole[idx][0]
+                       + trans_dipole[idx][1] * trans_dipole[idx][1]
+                       + trans_dipole[idx][2] * trans_dipole[idx][2];
+            osc_str[idx] = (2.0 / 3.0) * dE * mu2;
+            idx++;
+        }
+    }
+
+    // --- Step 6: Print ---
+    outfile->Printf("\n  ============================================================\n");
+    outfile->Printf("                SI-SA-REKS State Properties\n");
+    outfile->Printf("  ------------------------------------------------------------\n");
+
+    // Permanent dipoles (Debye)
+    outfile->Printf("\n  Permanent Dipole Moments (Debye):\n");
+    outfile->Printf("  %20s %12s %12s %12s %12s\n", "", "mu_x", "mu_y", "mu_z", "|mu|");
+    for (int I = 0; I < n_si; I++) {
+        double mx = perm_dipole[I][0] * pc_dipmom_au2debye;
+        double my = perm_dipole[I][1] * pc_dipmom_au2debye;
+        double mz = perm_dipole[I][2] * pc_dipmom_au2debye;
+        double mag = std::sqrt(mx * mx + my * my + mz * mz);
+        outfile->Printf("  %14s S%d: %12.4f %12.4f %12.4f %12.4f\n",
+                        "SSR State", I, mx, my, mz, mag);
+    }
+    outfile->Printf("  (Level 1: unrelaxed. Full accuracy requires CP-REKS.)\n");
+
+    // Transition dipoles (a.u.) -- skip if only 1 state
+    if (n_pairs > 0) {
+        outfile->Printf("\n  Transition Dipole Moments (a.u.):\n");
+        outfile->Printf("  %20s %12s %12s %12s %12s\n", "", "mu_x", "mu_y", "mu_z", "|mu|");
+        idx = 0;
+        for (int I = 0; I < n_si; I++) {
+            for (int J = I + 1; J < n_si; J++) {
+                double mx = trans_dipole[idx][0];
+                double my = trans_dipole[idx][1];
+                double mz = trans_dipole[idx][2];
+                double mag = std::sqrt(mx * mx + my * my + mz * mz);
+                outfile->Printf("  %10s S%d -> S%d: %12.6f %12.6f %12.6f %12.6f\n",
+                                "", I, J, mx, my, mz, mag);
+                idx++;
+            }
+        }
+
+        // Oscillator strengths
+        outfile->Printf("\n  Oscillator Strengths:\n");
+        idx = 0;
+        for (int I = 0; I < n_si; I++) {
+            for (int J = I + 1; J < n_si; J++) {
+                double dE = si_result_.energies[J] - si_result_.energies[I];
+                outfile->Printf("  %10s S%d -> S%d:    f = %.5f    dE = %.4f eV\n",
+                                "", I, J, osc_str[idx], dE * pc_hartree2ev);
+                idx++;
+            }
+        }
+    }
+
+    // Difference dipole moments (Debye): Delta_mu = mu(S_I) - mu(S_0)
+    if (n_si > 1) {
+        outfile->Printf("\n  Difference Dipole Moments Delta_mu = mu(S_I) - mu(S_0) (Debye):\n");
+        outfile->Printf("  %20s %12s %12s %12s %12s\n", "", "Delta_x", "Delta_y", "Delta_z", "|Delta_mu|");
+        for (int I = 1; I < n_si; I++) {
+            double dx = (perm_dipole[I][0] - perm_dipole[0][0]) * pc_dipmom_au2debye;
+            double dy = (perm_dipole[I][1] - perm_dipole[0][1]) * pc_dipmom_au2debye;
+            double dz = (perm_dipole[I][2] - perm_dipole[0][2]) * pc_dipmom_au2debye;
+            double mag = std::sqrt(dx * dx + dy * dy + dz * dz);
+            outfile->Printf("  %10s S0 -> S%d: %12.4f %12.4f %12.4f %12.4f\n",
+                            "", I, dx, dy, dz, mag);
+        }
+    }
+
+    outfile->Printf("\n  ============================================================\n");
+
+    // --- Step 7: Store in wavefunction variables ---
+    // NOTE: variable names must NOT end with "DIPOLE" (Psi4 driver reshapes
+    // those to (3,) in _qcvar_reshape_get). Use "DIPOLES" to avoid this.
+    if (n_pairs > 0) {
+        auto tdm_mat = std::make_shared<Matrix>("SSR TRANSITION DIPOLES", n_pairs, 3);
+        idx = 0;
+        for (int I = 0; I < n_si; I++)
+            for (int J = I + 1; J < n_si; J++) {
+                for (int a = 0; a < 3; a++)
+                    tdm_mat->set(0, idx, a, trans_dipole[idx][a]);
+                idx++;
+            }
+        set_array_variable("SSR TRANSITION DIPOLES", tdm_mat);
+
+        // Oscillator strengths: n_si x n_si symmetric matrix (upper triangle)
+        auto osc_mat = std::make_shared<Matrix>("SSR OSCILLATOR STRENGTHS", n_si, n_si);
+        idx = 0;
+        for (int I = 0; I < n_si; I++)
+            for (int J = I + 1; J < n_si; J++) {
+                osc_mat->set(0, I, J, osc_str[idx]);
+                osc_mat->set(0, J, I, osc_str[idx]);
+                idx++;
+            }
+        set_array_variable("SSR OSCILLATOR STRENGTHS", osc_mat);
+    }
+
+    // Permanent dipoles as matrix variable (Debye)
+    auto pdm_mat = std::make_shared<Matrix>("SSR PERMANENT DIPOLES", n_si, 3);
+    for (int I = 0; I < n_si; I++)
+        for (int a = 0; a < 3; a++)
+            pdm_mat->set(0, I, a, perm_dipole[I][a] * pc_dipmom_au2debye);
+    set_array_variable("SSR PERMANENT DIPOLES", pdm_mat);
+
+    // Difference dipoles Delta_mu = mu(S_I) - mu(S_0) (Debye)
+    if (n_si > 1) {
+        auto ddm_mat = std::make_shared<Matrix>("SSR DIFFERENCE DIPOLES", n_si - 1, 3);
+        for (int I = 1; I < n_si; I++)
+            for (int a = 0; a < 3; a++)
+                ddm_mat->set(0, I - 1, a,
+                    (perm_dipole[I][a] - perm_dipole[0][a]) * pc_dipmom_au2debye);
+        set_array_variable("SSR DIFFERENCE DIPOLES", ddm_mat);
     }
 }
 
