@@ -350,24 +350,13 @@ void REKS::combined_step() {
                 double pred_total = std::abs(trah_state_.prev_pred_orb) + std::abs(trah_state_.prev_pred_fon) + 1e-15;
                 double orb_frac = std::abs(trah_state_.prev_pred_orb) / pred_total;
                 ahc_pred_orb_frac_smooth_ = (1.0 - AHC_BETA_) * ahc_pred_orb_frac_smooth_ + AHC_BETA_ * orb_frac;
-                // I-term: accumulate only when rho_s is persistently low (< 0.4).
-                // Threshold 0.4 (not 0.9) to avoid false accumulation during HF transients
-                // where rho dips below 0.9 briefly before SR1 kicks in.
                 if (ahc_rho_smooth_ < 0.4) {
                     ahc_integral_ += AHC_I_RATE_ * (1.0 - ahc_rho_smooth_);
                     ahc_integral_ = std::min(ahc_integral_, AHC_I_MAX_);
                 } else if (ahc_rho_smooth_ > 0.8) {
-                    // Anti-windup: decay I-term when model quality improves
                     ahc_integral_ *= 0.7;
                 }
-                if (reks_debug_ >= 1) {
-                    outfile->Printf(
-                        "  [AUTOPILOT] iter=%d AHC update: rho=%.4f rho_s=%.4f "
-                        "orb_frac=%.4f orb_frac_s=%.4f I=%.4f\n",
-                        iteration_, rho, ahc_rho_smooth_, orb_frac, ahc_pred_orb_frac_smooth_, ahc_integral_);
-                }
             } else {
-                // Rejected step: update I-term only if rho_s is already low (persistent issue)
                 if (rho < 0.0 && ahc_rho_smooth_ < 0.4) {
                     ahc_integral_ += AHC_I_RATE_ * 0.5;
                     ahc_integral_ = std::min(ahc_integral_, AHC_I_MAX_);
@@ -456,9 +445,9 @@ void REKS::combined_step() {
         upper[n_rot + k] = 2.0 - bnd_eps;
     }
 
-    // 5b. Boundary stagnation: detect KKT condition + conditional ODB
+    // 5b. Boundary stagnation detection (for ODB, applied after BFGS in 5d)
     bool all_at_boundary = (n_fon > 0);
-    bool boundary_stagnating = false;  // g_orb dropped < 5% (used by SR1 in 5d)
+    bool do_odb = false;
     {
         for (int k = 0; k < n_fon && all_at_boundary; ++k) {
             double fon = active_space_->get_fon(k);
@@ -473,44 +462,19 @@ void REKS::combined_step() {
             for (int i = 0; i < n_rot; ++i) g_orb_sq += gh.g[i] * gh.g[i];
             double g_orb_norm = std::sqrt(g_orb_sq);
 
-            // Conditional ODB: zero H_of only when coupling destabilizes
-            // (g_orb stagnating: < 5% drop per iter). Keep H_of when
-            // Schur complement stabilizes (g_orb monotonically decreasing).
-            bool do_odb = false;
             if (prev_gorb_at_boundary_ > 0.0) {
                 do_odb = (g_orb_norm >= 0.95 * prev_gorb_at_boundary_);
             }
-            boundary_stagnating = do_odb;
             prev_gorb_at_boundary_ = g_orb_norm;
-
-            if (do_odb && n_fon > 0) {
-                for (int i = 0; i < n_rot; ++i)
-                    for (int k = 0; k < n_fon; ++k) {
-                        gh.H[i * N + (n_rot + k)] = 0.0;
-                        gh.H[(n_rot + k) * N + i] = 0.0;
-                    }
-            }
-
-            if (reks_debug_ >= 1) {
-                double g_fon_sq = 0.0;
-                for (int k = 0; k < n_fon; ++k) g_fon_sq += gh.g[n_rot + k] * gh.g[n_rot + k];
-                double max_hof = 0.0;
-                for (int i = 0; i < n_rot; ++i)
-                    for (int k = 0; k < n_fon; ++k) max_hof = std::max(max_hof, std::abs(gh.H[i * N + (n_rot + k)]));
-                outfile->Printf(
-                    "  [AUTOPILOT] iter=%d BOUNDARY: all %d pairs at KKT "
-                    "||g_orb||=%.4e ||g_fon||=%.4e max|H_of|=%.4e%s\n",
-                    iteration_, n_fon, g_orb_norm, std::sqrt(g_fon_sq), max_hof, do_odb ? " ODB" : "");
-            }
         } else {
             prev_gorb_at_boundary_ = -1.0;
         }
     }
 
     // 5c. AHC: adaptive Hessian correction (PI-controller from rho feedback).
-    //     P-term: proportional correction = max(0, 1/rho_s - 1).
-    //     I-term: accumulated integral that breaks the sqrt fixed-point.
-    //     Without I-term, P-controller settles at rho = sqrt(H_diag/H_true).
+    //     Adds diagonal shift to H_oo and H_ff when step quality is low.
+    //     Complements BFGS: AHC handles boundary regime (kappa~0, BFGS inert),
+    //     BFGS handles post-boundary (kappa significant, learns off-diagonal coupling).
     {
         double ahc_p = std::max(0.0, 1.0 / std::max(ahc_rho_smooth_, 0.01) - 1.0);
         double ahc_correction = ahc_p + ahc_integral_;
@@ -533,188 +497,150 @@ void REKS::combined_step() {
 
             if (reks_debug_ >= 1) {
                 outfile->Printf(
-                    "  [AUTOPILOT] iter=%d AHC: rho_s=%.4f P=%.4f I=%.4f corr=%.4f orb_frac_s=%.4f "
-                    "lam_orb=%.6f lam_fon=%.6f h_oo_m=%.4f h_ff_m=%.4f\n",
-                    iteration_, ahc_rho_smooth_, ahc_p, ahc_integral_, ahc_correction, ahc_pred_orb_frac_smooth_,
-                    lambda_orb, lambda_fon, h_oo_mean, h_ff_mean);
+                    "  [AHC] iter=%d rho_s=%.4f P=%.4f I=%.4f corr=%.4f "
+                    "lam_orb=%.6f lam_fon=%.6f\n",
+                    iteration_, ahc_rho_smooth_, ahc_p, ahc_integral_, ahc_correction,
+                    lambda_orb, lambda_fon);
             }
         }
     }
 
-    // 5d. SR1: quasi-Newton Hessian for inter-pair orbital rotations at boundary.
-    //     The diagonal Hessian misses Fock-response coupling between inter-pair
-    //     rotations, causing rho ~ 2.0 (step 2x too conservative). SR1 learns
-    //     this coupling from gradient differences across macro-iterations.
-    //     Inter-pair = bonding-bonding (BB) + antibonding-antibonding (AA) rotations.
-    if (all_at_boundary && n_fon >= 2) {
-        // One-time: identify inter-unit rotation indices
-        if (sr1_indices_.empty()) {
-            int n_units = active_space_->n_units();
-            // Collect primary (highest FON) and secondary orbital indices per unit
-            std::vector<int> primary, secondary;
-            for (int u = 0; u < n_units; ++u) {
-                const auto& uu = active_space_->unit(u);
-                if (uu.is_somo()) continue;
-                // For GVB(2,K): primary = first orbital, secondary = rest
-                primary.push_back(uu.orbitals[0]);
-                for (int j = 1; j < uu.n_orbitals(); ++j) {
-                    secondary.push_back(uu.orbitals[j]);
-                }
-            }
-            // PP inter-unit: all (primary[i], primary[j]) pairs with i < j
-            for (int i = 0; i < static_cast<int>(primary.size()); ++i) {
-                for (int j = i + 1; j < static_cast<int>(primary.size()); ++j) {
-                    int a = std::min(primary[i], primary[j]);
-                    int b = std::max(primary[i], primary[j]);
-                    int idx = a * n_act - a * (a + 1) / 2 + b - a - 1;
-                    sr1_indices_.push_back(idx);
-                }
-            }
-            // SS inter-unit: all (secondary[i], secondary[j]) pairs with i < j
-            for (int i = 0; i < static_cast<int>(secondary.size()); ++i) {
-                for (int j = i + 1; j < static_cast<int>(secondary.size()); ++j) {
-                    int a = std::min(secondary[i], secondary[j]);
-                    int b = std::max(secondary[i], secondary[j]);
-                    int idx = a * n_act - a * (a + 1) / 2 + b - a - 1;
-                    sr1_indices_.push_back(idx);
-                }
-            }
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  [SR1] Inter-pair rotation indices (%d):", static_cast<int>(sr1_indices_.size()));
-                for (int idx : sr1_indices_) outfile->Printf(" %d", idx);
-                outfile->Printf("\n");
-            }
+    // 5d. BFGS: quasi-Newton Hessian for the H_oo (orbital-orbital) block.
+    //     The diagonal H_oo misses off-diagonal coupling (core-active, active-virtual
+    //     Fock terms). BFGS learns actual H_oo from gradient history via rank-2
+    //     updates with Powell damping (guarantees positive definiteness).
+    //     H_ff and H_of are recomputed exactly each iteration by GradientEngine —
+    //     BFGS only improves the orbital Hessian, not the FON Hessian.
+    //     Activation: only after max|g_orb| < 0.25 (Chaban 1997, Fig 1).
+    //     Early iterations are non-quadratic; BFGS pairs would be poisonous.
+    //     References: Fischer-Almlof 1992, Chaban-Schmidt-Gordon 1997 (GAMESS SOSCF).
+    {
+        double g_orb_max = 0.0;
+        for (int i = 0; i < n_rot; ++i) g_orb_max = std::max(g_orb_max, std::abs(gh.g[i]));
+        constexpr double BFGS_ACTIVATION_THRESHOLD = 0.25;  // Chaban 1997 default
+        if (g_orb_max >= BFGS_ACTIVATION_THRESHOLD) {
+            // Too early: gradient too large for quasi-Newton. Reset BFGS state.
+            bfgs_initialized_ = false;
+            bfgs_update_count_ = 0;
+            bfgs_B_.clear();
         }
+    }
+    if (n_rot > 0) {
+        if (bfgs_initialized_ && !bfgs_prev_step_.empty()) {
+            // Build orbital secant pair from previous iteration
+            // s_orb = applied kappa step, y_orb = orbital gradient difference
+            std::vector<double> s_orb(n_rot), y_orb(n_rot);
+            for (int i = 0; i < n_rot; ++i) {
+                s_orb[i] = bfgs_prev_step_[i];
+                y_orb[i] = gh.g[i] - bfgs_prev_g_[i];
+            }
 
-        int K = static_cast<int>(sr1_indices_.size());
-        if (K > 0) {
-            // Extract current inter-pair gradient
-            std::vector<double> g_inter(K);
-            for (int k = 0; k < K; ++k) g_inter[k] = gh.g[sr1_indices_[k]];
+            // Step norm guard: skip update for machine-noise steps
+            double s_norm2 = 0.0;
+            for (int i = 0; i < n_rot; ++i) s_norm2 += s_orb[i] * s_orb[i];
 
-            // SR1 update from previous iteration's data
-            // Guard: only update when previous step had MEANINGFUL inter-pair kappa
-            // (skip machine-noise steps that corrupt the SR1 Hessian)
-            if (sr1_update_count_ > 0 && !sr1_prev_kappa_.empty()) {
-                double sNorm2 = 0.0;
-                for (int k = 0; k < K; ++k) sNorm2 += sr1_prev_kappa_[k] * sr1_prev_kappa_[k];
+            if (std::sqrt(s_norm2) > 1e-8) {
+                // B_oo * s_orb product
+                std::vector<double> Bs(n_rot, 0.0);
+                for (int i = 0; i < n_rot; ++i)
+                    for (int j = 0; j < n_rot; ++j)
+                        Bs[i] += bfgs_B_[i * n_rot + j] * s_orb[j];
 
-                if (std::sqrt(sNorm2) > 1e-6) {
-                    // Step is meaningful; compute gradient difference and SR1 update
-                    std::vector<double> y(K), r(K);
-                    for (int k = 0; k < K; ++k) y[k] = g_inter[k] - sr1_prev_g_[k];
-                    // r = y - B*s
-                    for (int i = 0; i < K; ++i) {
-                        r[i] = y[i];
-                        for (int j = 0; j < K; ++j) r[i] -= sr1_B_[i * K + j] * sr1_prev_kappa_[j];
+                double sTBs = 0.0, yTs = 0.0;
+                for (int i = 0; i < n_rot; ++i) {
+                    sTBs += s_orb[i] * Bs[i];
+                    yTs += y_orb[i] * s_orb[i];
+                }
+
+                // Powell damping: when curvature condition y^T s < 0.2 * s^T B s,
+                // replace y with y_damped = theta*y + (1-theta)*B*s to ensure PD.
+                double theta = 1.0;
+                if (sTBs > 1e-15 && yTs < 0.2 * sTBs) {
+                    theta = 0.8 * sTBs / (sTBs - yTs);
+                    for (int i = 0; i < n_rot; ++i)
+                        y_orb[i] = theta * y_orb[i] + (1.0 - theta) * Bs[i];
+                    yTs = 0.0;
+                    for (int i = 0; i < n_rot; ++i) yTs += y_orb[i] * s_orb[i];
+                    if (reks_debug_ >= 1) {
+                        outfile->Printf("  [BFGS] iter=%d Powell damping: theta=%.4f yTs_new=%.6f\n",
+                                        iteration_, theta, yTs);
                     }
-                    double rTs = 0.0, rNorm2 = 0.0;
-                    for (int k = 0; k < K; ++k) {
-                        rTs += r[k] * sr1_prev_kappa_[k];
-                        rNorm2 += r[k] * r[k];
-                    }
-                    // SR1 safeguard: skip if denominator too small relative to vectors
-                    if (std::abs(rTs) > SR1_SKIP_TOL_ * std::sqrt(sNorm2 * rNorm2)) {
-                        for (int i = 0; i < K; ++i)
-                            for (int j = 0; j < K; ++j) sr1_B_[i * K + j] += r[i] * r[j] / rTs;
-                        sr1_update_count_++;
-                        if (reks_debug_ >= 1) {
-                            outfile->Printf("  [SR1] iter=%d update #%d: |rTs|=%.2e ||s||=%.2e ||r||=%.2e\n",
-                                            iteration_, sr1_update_count_, std::abs(rTs), std::sqrt(sNorm2),
-                                            std::sqrt(rNorm2));
-                        }
-                    } else if (reks_debug_ >= 1) {
-                        outfile->Printf("  [SR1] iter=%d update SKIPPED (denom): |rTs|=%.2e\n", iteration_,
-                                        std::abs(rTs));
+                }
+
+                // Rank-2 BFGS update: B = B - (Bs)(Bs)^T/(s^TBs) + (y)(y)^T/(y^Ts)
+                if (sTBs > 1e-15 && yTs > 1e-15) {
+                    for (int i = 0; i < n_rot; ++i)
+                        for (int j = 0; j < n_rot; ++j)
+                            bfgs_B_[i * n_rot + j] += -Bs[i] * Bs[j] / sTBs + y_orb[i] * y_orb[j] / yTs;
+                    bfgs_update_count_++;
+
+                    if (reks_debug_ >= 1) {
+                        outfile->Printf("  [BFGS] iter=%d update #%d: sTBs=%.6f yTs=%.6f theta=%.4f B_oo_diag=[",
+                                        iteration_, bfgs_update_count_, sTBs, yTs, theta);
+                        for (int i = 0; i < n_rot; ++i) outfile->Printf(" %.4f", bfgs_B_[i * n_rot + i]);
+                        outfile->Printf(" ]\n");
                     }
                 } else if (reks_debug_ >= 1) {
-                    outfile->Printf("  [SR1] iter=%d update SKIPPED (||s||=%.2e < 1e-6)\n", iteration_,
-                                    std::sqrt(sNorm2));
+                    outfile->Printf("  [BFGS] iter=%d update SKIPPED: sTBs=%.2e yTs=%.2e\n",
+                                    iteration_, sTBs, yTs);
                 }
-            } else if (sr1_update_count_ == 0) {
-                // Initialize B from -A^{1e} subblock (full frozen-Fock Hessian, negated).
-                // A^{1e} is negative definite for bonding-antibonding pairs;
-                // -A^{1e} is positive definite and captures inter-pair coupling structure.
-                // SR1 then refines toward the true Hessian from gradient differences.
-                sr1_B_.assign(K * K, 0.0);
-                if (!gh.hoo_full.empty()) {
-                    // Extract inter-pair subblock from full -A^{1e}
-                    for (int i = 0; i < K; ++i)
-                        for (int j = 0; j < K; ++j)
-                            sr1_B_[i * K + j] = -gh.hoo_full[sr1_indices_[i] * n_rot + sr1_indices_[j]];
-                } else {
-                    // Fallback: diagonal
-                    for (int k = 0; k < K; ++k) sr1_B_[k * K + k] = gh.H[sr1_indices_[k] * N + sr1_indices_[k]];
-                }
-                sr1_update_count_ = 1;
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("  [SR1] iter=%d initialized B from -A^{1e}:", iteration_);
-                    for (int k = 0; k < K; ++k) outfile->Printf(" %.4f", sr1_B_[k * K + k]);
-                    if (K > 1) {
-                        outfile->Printf(" offdiag:");
-                        for (int i = 0; i < K; ++i)
-                            for (int j = i + 1; j < K; ++j) outfile->Printf(" %.4f", sr1_B_[i * K + j]);
-                    }
-                    outfile->Printf("\n");
-                }
+            } else if (reks_debug_ >= 1) {
+                outfile->Printf("  [BFGS] iter=%d update SKIPPED: ||s_orb||=%.2e < 1e-8\n",
+                                iteration_, std::sqrt(s_norm2));
             }
 
-            // Store current gradient for next iteration's update
-            sr1_prev_g_ = g_inter;
-
-            // Track persistent stagnation using two complementary detectors:
-            // 1. Original: consecutive iters where g_orb dropped < 5%
-            // 2. New: no improvement in best g_orb over last N iterations.
-            //    This catches cyclic oscillation (where g_orb alternates up/down).
-            {
-                double g_orb_sq = 0.0;
-                for (int i = 0; i < n_rot; ++i) g_orb_sq += gh.g[i] * gh.g[i];
-                double g_orb_here = std::sqrt(g_orb_sq);
-
-                if (boundary_stagnating) {
-                    sr1_stagnation_count_++;
-                } else {
-                    sr1_stagnation_count_ = 0;
-                }
-
-                // Track best g_orb -- if no improvement over 10 iters, it's cycling
-                if (g_orb_here < 0.9 * sr1_best_gorb_) {
-                    sr1_best_gorb_ = g_orb_here;
-                    sr1_no_improve_count_ = 0;
-                } else {
-                    sr1_no_improve_count_++;
-                }
+            // Overwrite H_oo in gh.H only after at least one successful BFGS update.
+            // Before that, the fresh diagonal H_oo from GradientEngine is better than
+            // a frozen B_0 (which may be initialized at a degenerate point).
+            // Also re-initialize B_oo from current GradientEngine diagonal each iteration
+            // until the first successful update -- keeps B_0 fresh.
+            if (bfgs_update_count_ > 0) {
+                for (int i = 0; i < n_rot; ++i)
+                    for (int j = 0; j < n_rot; ++j)
+                        gh.H[i * N + j] = bfgs_B_[i * n_rot + j];
+            } else {
+                // Re-sync B_oo with current GradientEngine diagonal (it changes each iter)
+                for (int i = 0; i < n_rot; ++i)
+                    for (int j = 0; j < n_rot; ++j)
+                        bfgs_B_[i * n_rot + j] = gh.H[i * N + j];
             }
-
-            // Apply SR1 Hessian to inter-pair block when stagnating.
-            // Either consecutive stagnation OR no-improvement cycling triggers.
-            bool sr1_stagnating = (sr1_stagnation_count_ >= SR1_STAGNATION_ITERS_) || (sr1_no_improve_count_ >= 10);
-            if (sr1_update_count_ >= SR1_MIN_UPDATES_ && sr1_prev_kappa_max_ < SR1_KAPPA_MAX_ && sr1_stagnating) {
-                for (int i = 0; i < K; ++i)
-                    for (int j = 0; j < K; ++j) gh.H[sr1_indices_[i] * N + sr1_indices_[j]] = sr1_B_[i * K + j];
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("  [SR1] iter=%d APPLIED (%d updates). B_diag:", iteration_, sr1_update_count_);
-                    for (int k = 0; k < K; ++k) outfile->Printf(" %.4f", sr1_B_[k * K + k]);
-                    outfile->Printf("\n");
-                }
+        } else if (!bfgs_initialized_) {
+            // Initialize B_oo from current H_oo block (diagonal, regularized)
+            bfgs_B_.resize(n_rot * n_rot);
+            for (int i = 0; i < n_rot; ++i)
+                for (int j = 0; j < n_rot; ++j)
+                    bfgs_B_[i * n_rot + j] = gh.H[i * N + j];
+            bfgs_initialized_ = true;
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [BFGS] iter=%d initialized B_oo(%dx%d) from diagonal Hessian\n",
+                                iteration_, n_rot, n_rot);
             }
-        }
-    } else if (!sr1_indices_.empty()) {
-        // Left boundary: reset SR1
-        sr1_B_.clear();
-        sr1_prev_g_.clear();
-        sr1_prev_kappa_.clear();
-        sr1_update_count_ = 0;
-        sr1_stagnation_count_ = 0;
-        sr1_no_improve_count_ = 0;
-        sr1_best_gorb_ = 1e10;
-        sr1_indices_.clear();
-        if (reks_debug_ >= 1) {
-            outfile->Printf("  [SR1] iter=%d RESET (left boundary)\n", iteration_);
         }
     }
 
-    // 5e. KKT elimination: remove boundary-locked FON pairs from TRS.
+    // Store current gradient BEFORE KKT elimination modifies gh.g
+    bfgs_prev_g_.assign(gh.g.begin(), gh.g.end());
+
+    // 5e. Conditional ODB: zero H_of cross-coupling when boundary stagnation detected.
+    //     Applied AFTER BFGS overwrites gh.H, so ODB operates on the BFGS Hessian.
+    //     This prevents the learned cross-coupling from destabilizing kappa-only optimization.
+    if (do_odb && all_at_boundary && n_fon > 0) {
+        for (int i = 0; i < n_rot; ++i)
+            for (int k = 0; k < n_fon; ++k) {
+                gh.H[i * N + (n_rot + k)] = 0.0;
+                gh.H[(n_rot + k) * N + i] = 0.0;
+            }
+        if (reks_debug_ >= 1) {
+            double g_orb_sq = 0.0;
+            for (int i = 0; i < n_rot; ++i) g_orb_sq += gh.g[i] * gh.g[i];
+            double g_fon_sq = 0.0;
+            for (int k = 0; k < n_fon; ++k) g_fon_sq += gh.g[n_rot + k] * gh.g[n_rot + k];
+            outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY ODB: ||g_orb||=%.4e ||g_fon||=%.4e\n",
+                            iteration_, std::sqrt(g_orb_sq), std::sqrt(g_fon_sq));
+        }
+    }
+
+    // 5f. KKT elimination: remove boundary-locked FON pairs from TRS.
     //     When pair k is at boundary (f_k = 2.0, g_fon_k < 0): the constraint is active,
     //     delta_f_k = 0 is forced. But keeping it in the joint system lets g_fon_k
     //     (which is large and nonzero) leak through H_of cross-coupling into other
@@ -1033,17 +959,20 @@ void REKS::combined_step() {
         Ca_->copy(Ca_rotated);
         Cb_->copy(Ca_);
 
-        // SR1: store inter-pair kappa step and max|kappa| for next iteration
-        sr1_prev_kappa_max_ = max_kappa;
-        if (!sr1_indices_.empty()) {
-            int K_sr1 = static_cast<int>(sr1_indices_.size());
-            sr1_prev_kappa_.resize(K_sr1);
-            for (int k = 0; k < K_sr1; ++k) sr1_prev_kappa_[k] = step_result.step[sr1_indices_[k]];
-        }
-
         if (reks_debug_ >= 1) {
             outfile->Printf("  [TRAH] iter=%d Applied orbital rotation: max|kappa|=%.6f\n", iteration_, max_kappa);
         }
+    }
+
+    // BFGS: store applied step for next iteration's secant pair.
+    // Kappa: use step_result.step (after intra-pair damping in 6c).
+    // FON: use actual delta (after boundary clamping), not raw TRS step.
+    {
+        bfgs_prev_step_.resize(N);
+        for (int i = 0; i < n_rot; ++i)
+            bfgs_prev_step_[i] = step_result.step[i];
+        for (int k = 0; k < n_fon; ++k)
+            bfgs_prev_step_[n_rot + k] = fon_post[k] - fon_pre[k];
     }
 
     if (reks_debug_ >= 1) {

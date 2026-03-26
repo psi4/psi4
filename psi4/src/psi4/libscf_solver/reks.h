@@ -284,9 +284,8 @@ class REKS : public HF {
     BasinEscapeState basin_escape_;
 
     // AHC: Adaptive Hessian Correction (PI-controller from rho feedback).
-    // P-term: proportional correction = max(0, 1/rho_s - 1).
-    // I-term: accumulated integral that grows until rho -> 1.
-    // Without I-term, P-controller settles at rho = sqrt(H_diag/H_true) < 1.
+    // Adds diagonal shift to H_oo and H_ff when step quality rho is low.
+    // Complements BFGS: AHC handles boundary regime (kappa~0), BFGS handles post-boundary.
     double ahc_rho_smooth_ = 1.0;              ///< EMA of step quality rho
     double ahc_pred_orb_frac_smooth_ = 0.5;    ///< EMA of orbital fraction of predicted dE
     double ahc_integral_ = 0.0;                ///< Accumulated I-term for AHC
@@ -299,24 +298,16 @@ class REKS : public HF {
     double pgc_gorb_norm_ = 1.0;               ///< ||g_orb|| at boundary
     double prev_gorb_at_boundary_ = -1.0;      ///< ||g_orb|| at previous boundary iter (-1 = not set)
 
-    // SR1: quasi-Newton Hessian for inter-pair orbital rotations.
-    // The diagonal Hessian misses Fock-response coupling between inter-pair
-    // rotations (~-50% of H_diag at FON=2.0 boundary). SR1 learns this
-    // coupling from gradient differences, correcting rho from ~2.0 to ~1.0.
-    // Inter-pair = bonding-bonding + antibonding-antibonding rotations.
-    std::vector<double> sr1_B_;             ///< SR1 Hessian approximation (K*K, row-major)
-    std::vector<double> sr1_prev_g_;        ///< Previous inter-pair gradient (K)
-    std::vector<double> sr1_prev_kappa_;    ///< Previous inter-pair kappa step (K)
-    std::vector<int> sr1_indices_;          ///< Indices of inter-pair rotations in kappa vector
-    int sr1_update_count_ = 0;             ///< Number of accumulated SR1 updates
-    int sr1_stagnation_count_ = 0;         ///< Consecutive iters of boundary stagnation (for SR1 trigger)
-    double sr1_prev_kappa_max_ = 1.0;      ///< Previous iteration's max|kappa| (for activation check)
-    static constexpr int SR1_MIN_UPDATES_ = 3;      ///< Minimum updates before applying
-    static constexpr int SR1_STAGNATION_ITERS_ = 5;  ///< Consecutive stagnation iters before applying
-    static constexpr double SR1_SKIP_TOL_ = 1e-8;   ///< Safeguard denominator tolerance
-    static constexpr double SR1_KAPPA_MAX_ = 0.15;  ///< Max kappa for SR1 application regime
-    double sr1_best_gorb_ = 1e10;                   ///< Best g_orb seen during SR1 accumulation
-    int sr1_no_improve_count_ = 0;                  ///< Iters without g_orb improvement (for stagnation)
+    // BFGS: quasi-Newton Hessian for H_oo block.
+    // Replaces diagonal H_oo with full Hessian learned from gradient history.
+    // Rank-2 BFGS update with Powell damping guarantees positive definiteness.
+    // Initialized from REKSGradientEngine diagonal H (same starting point).
+    // Works for all variants: REKS(2,2) N=2 through REKS(6,6) N=18.
+    std::vector<double> bfgs_B_;           ///< H_oo Hessian approximation (n_rot*n_rot, row-major)
+    std::vector<double> bfgs_prev_g_;      ///< Previous combined gradient (N)
+    std::vector<double> bfgs_prev_step_;   ///< Previous applied step (N)
+    bool bfgs_initialized_ = false;        ///< Has B been initialized?
+    int bfgs_update_count_ = 0;            ///< Number of successful BFGS updates
 
     /// TRAH combined FON+orbital step (called from form_C)
     void combined_step();

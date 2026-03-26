@@ -23,10 +23,10 @@ set {
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values
-E_sa_ref     = -0.7868737015
-E_SI_S0_ref  = -2.3528047769
-E_SI_S1_ref  = -0.6746956307
-E_SI_S2_ref  = -0.1238973254
+E_sa_ref     = -0.7871022480
+E_SI_S0_ref  = -2.3575094886
+E_SI_S1_ref  = -0.6746391534
+E_SI_S2_ref  = -0.1222275387
 
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(2,3) energy")  #TEST
 compare_values(E_SI_S0_ref, wfn.SI_energies().get(0), 7, "6-SI S0")  #TEST

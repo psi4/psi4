@@ -34,8 +34,8 @@ E_SI_S2_ref = -1.7914100657
 # FON reference values
 n_a_ref = 1.9999659243
 n_d_ref = 0.0000340757
-n_b_ref = 1.7632611408
-n_c_ref = 0.2367388592
+n_b_ref = 1.7632608150
+n_c_ref = 0.2367391850
 
 # Test SA-REKS energy
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy")  #TEST

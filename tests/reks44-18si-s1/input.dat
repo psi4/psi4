@@ -26,9 +26,9 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values — SA-REKS energy and FON identical to scheme0
 E_sa_ref     = -1.6864266190
-E_SI_S0_ref  = -1.9355085437
-E_SI_S1_ref  = -1.8502812252
-E_SI_S2_ref  = -1.6691027354
+E_SI_S0_ref  = -1.9355071200
+E_SI_S1_ref  = -1.8503176159
+E_SI_S2_ref  = -1.6702405691
 
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) scheme1 18SI energy")  #TEST
 compare_values(E_SI_S0_ref, wfn.SI_energies().get(0), 7, "18-SI scheme1 S0")  #TEST

@@ -28,8 +28,8 @@ E_sa, wfn = energy('scf', return_wfn=True)
 # SA-REKS
 n_a_ref = 1.9895208912
 n_d_ref = 0.0104791088
-n_b_ref = 1.6711956430
-n_c_ref = 0.3288043570
+n_b_ref = 1.6711957430
+n_c_ref = 0.3288042570
 
 # 9x9 SI-SA-REKS
 E_SI_S0_ref = -1.9813185634

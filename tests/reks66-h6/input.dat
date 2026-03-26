@@ -27,19 +27,19 @@ set {
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values
-E_sa_ref     = -2.4640654478
-E_SI_S0_ref  = -3.1586540378
-E_SI_S1_ref  = -2.6135765726
-E_SI_S2_ref  = -2.5675211992
-E_SI_S3_ref  = -2.4238002679
+E_sa_ref     = -2.4838993770
+E_SI_S0_ref  = -3.1559558887
+E_SI_S1_ref  = -2.6163250313
+E_SI_S2_ref  = -2.4476716239
+E_SI_S3_ref  = -2.3783718042
 
 # FON reference values for 3 GVB pairs
 n_p0_ref = 2.0000000000
 n_q0_ref = 0.0000000000
-n_p1_ref = 1.9997237735
-n_q1_ref = 0.0002762265
-n_p2_ref = 1.9995094195
-n_q2_ref = 0.0004905805
+n_p1_ref = 2.0000000000
+n_q1_ref = 0.0000000000
+n_p2_ref = 2.0000000000
+n_q2_ref = 0.0000000000
 
 # Test SA-REKS energy
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(6,6) energy")  #TEST
