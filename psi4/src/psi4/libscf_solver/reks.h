@@ -308,6 +308,22 @@ class REKS : public HF {
     std::vector<double> bfgs_prev_step_;   ///< Previous applied step (N)
     bool bfgs_initialized_ = false;        ///< Has B been initialized?
     int bfgs_update_count_ = 0;            ///< Number of successful BFGS updates
+    int consecutive_bad_rho_ = 0;          ///< Consecutive rho < 0 events (triggers BFGS reset at 2)
+
+    // kDIIS: DIIS acceleration on orbital gradients at boundary stagnation.
+    // When FON is locked at KKT boundary and kappa converges slowly (x0.9/iter),
+    // kDIIS interpolates gradient history to extrapolate optimal kappa direction.
+    // Reference: Fischer-Almlof 1992 SO/DIIS, simplified for kappa-reset basis.
+    std::vector<std::vector<double>> kdiis_g_history_;  ///< Ring buffer of orbital gradients (each n_rot)
+    int kdiis_count_ = 0;              ///< Stored gradients in ring buffer (up to KDIIS_MAX_VEC)
+    int kdiis_oldest_ = 0;             ///< Index of oldest entry in ring buffer
+    bool kdiis_active_ = false;        ///< Currently using kDIIS override
+    int kdiis_stag_count_ = 0;         ///< Consecutive boundary stagnation iterations
+    int kdiis_energy_fail_ = 0;        ///< Consecutive energy increases while kDIIS active
+    bool kdiis_used_prev_ = false;     ///< kDIIS was used in previous iteration
+    static constexpr int KDIIS_MAX_VEC = 6;    ///< Max gradient vectors in ring buffer
+    static constexpr int KDIIS_MIN_VEC = 3;    ///< Min vectors before extrapolation
+    static constexpr int KDIIS_TRIGGER = 3;    ///< Stagnation iterations before kDIIS activates
 
     /// TRAH combined FON+orbital step (called from form_C)
     void combined_step();

@@ -345,13 +345,17 @@ void REKS::combined_step() {
             if (reks_debug_ >= 1) {
                 outfile->Printf("  [TRAH] iter=%d E_prev=%14.8f E_now=%14.8f actual=%12.8f pred=%12.8f rho=%8.4f %s\n",
                                 iteration_, trah_state_.prev_energy, E_SA_actual, actual_decrease,
-                                trah_state_.prev_predicted, rho, (rho < 0.0 ? "REJECT" : "accept"));
+                                trah_state_.prev_predicted, rho, (rho < 0.0 ? "E_UP" : "accept"));
                 outfile->Printf("  [TRAH] iter=%d pred_decomp: orb=%+.6f fon=%+.6f cross=%+.6f\n", iteration_,
                                 trah_state_.prev_pred_orb, trah_state_.prev_pred_fon, trah_state_.prev_pred_cross);
             }
-            bool accepted = reks::TrustRegionSolver::update_trust_radius(E_SA_actual, trah_state_);
-            // AHC: update smoothed rho, pred decomposition, and I-term
-            if (accepted) {
+            // TR management: shrink/grow trust radius based on step quality.
+            // Note: update_trust_radius never rejects (accept always true).
+            // Energy-increasing steps are accepted with aggressive TR shrink (0.5x).
+            reks::TrustRegionSolver::update_trust_radius(E_SA_actual, trah_state_);
+
+            if (actual_decrease >= 0) {
+                // Good step: update AHC with rho feedback
                 ahc_rho_smooth_ = (1.0 - AHC_BETA_) * ahc_rho_smooth_ + AHC_BETA_ * rho;
                 double pred_total = std::abs(trah_state_.prev_pred_orb) + std::abs(trah_state_.prev_pred_fon) + 1e-15;
                 double orb_frac = std::abs(trah_state_.prev_pred_orb) / pred_total;
@@ -362,17 +366,41 @@ void REKS::combined_step() {
                 } else if (ahc_rho_smooth_ > 0.8) {
                     ahc_integral_ *= 0.7;
                 }
+                consecutive_bad_rho_ = 0;
             } else {
-                if (rho < 0.0 && ahc_rho_smooth_ < 0.4) {
-                    ahc_integral_ += AHC_I_RATE_ * 0.5;
-                    ahc_integral_ = std::min(ahc_integral_, AHC_I_MAX_);
+                // Energy increased: don't update AHC (rho < 0 is outside its
+                // operating range and would corrupt ahc_rho_smooth_).
+                // Track for BFGS reset: 2 consecutive bad steps = broken Hessian.
+                consecutive_bad_rho_++;
+                if (consecutive_bad_rho_ >= 2 && bfgs_update_count_ > 0) {
+                    bfgs_initialized_ = false;
+                    bfgs_update_count_ = 0;
+                    bfgs_B_.clear();
+                    bfgs_prev_step_.clear();
+                    consecutive_bad_rho_ = 0;
+                    if (reks_debug_ >= 1) {
+                        outfile->Printf("  [BFGS] iter=%d RESET: 2 consecutive energy increases -> diagonal H_oo\n",
+                                        iteration_);
+                    }
                 }
             }
-            if (!accepted) {
-                step_rejected = true;
-                if (reks_debug_ >= 1) {
-                    outfile->Printf("  [TRAH] iter=%d Step REJECTED. TR shrunk to %.4f. Skipping step.\n", iteration_,
-                                    trah_state_.trust_radius);
+            // kDIIS energy failure tracking: if previous step used kDIIS and
+            // energy increased, count consecutive failures. Reset kDIIS after 2.
+            if (kdiis_used_prev_) {
+                if (actual_decrease < 0) {
+                    kdiis_energy_fail_++;
+                    if (kdiis_energy_fail_ >= 2) {
+                        kdiis_active_ = false;
+                        kdiis_count_ = 0;
+                        kdiis_oldest_ = 0;
+                        kdiis_stag_count_ = 0;
+                        kdiis_energy_fail_ = 0;
+                        if (reks_debug_ >= 1) {
+                            outfile->Printf("  [kDIIS] iter=%d RESET: 2 consecutive energy increases\n", iteration_);
+                        }
+                    }
+                } else {
+                    kdiis_energy_fail_ = 0;
                 }
             }
         } else {
@@ -393,6 +421,7 @@ void REKS::combined_step() {
     // prev_energy was already updated above.
     if (step_rejected) {
         trah_state_.prev_predicted = 0.0;
+        kdiis_used_prev_ = false;  // rejected step: kDIIS not applied
         // Do NOT reset history/strikes here. The rejected step was already recorded
         // in the previous iteration's cycle detection block. Resetting would prevent
         // detection of cycles that involve alternating accepted/rejected steps.
@@ -475,6 +504,39 @@ void REKS::combined_step() {
         } else {
             prev_gorb_at_boundary_ = -1.0;
         }
+    }
+
+    // kDIIS stagnation tracking: count consecutive boundary stagnation iterations
+    if (do_odb && all_at_boundary) {
+        kdiis_stag_count_++;
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [kDIIS] iter=%d stag=%d/%d buf=%d/%d\n",
+                            iteration_, kdiis_stag_count_, KDIIS_TRIGGER,
+                            kdiis_count_, KDIIS_MAX_VEC);
+        }
+    } else if (!all_at_boundary) {
+        // Left boundary entirely: reset kDIIS state
+        if (kdiis_stag_count_ > 0 && reks_debug_ >= 1) {
+            outfile->Printf("  [kDIIS] iter=%d stag RESET: left boundary (was %d)\n",
+                            iteration_, kdiis_stag_count_);
+        }
+        kdiis_stag_count_ = 0;
+        if (kdiis_active_) {
+            kdiis_active_ = false;
+            kdiis_count_ = 0;
+            kdiis_oldest_ = 0;
+            kdiis_energy_fail_ = 0;
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [kDIIS] iter=%d deactivated: left boundary\n", iteration_);
+            }
+        }
+    } else {
+        // At boundary but not stagnating (g_orb dropped > 5%): reset stag counter only
+        if (kdiis_stag_count_ > 0 && reks_debug_ >= 1) {
+            outfile->Printf("  [kDIIS] iter=%d stag RESET: g_orb improved (was %d)\n",
+                            iteration_, kdiis_stag_count_);
+        }
+        kdiis_stag_count_ = 0;
     }
 
     // 5c. AHC: adaptive Hessian correction (PI-controller from rho feedback).
@@ -627,6 +689,28 @@ void REKS::combined_step() {
     // Store current gradient BEFORE KKT elimination modifies gh.g
     bfgs_prev_g_.assign(gh.g.begin(), gh.g.end());
 
+    // kDIIS: store orbital gradient into ring buffer (orbital components unmodified by KKT)
+    if (all_at_boundary && n_rot > 0) {
+        if (static_cast<int>(kdiis_g_history_.size()) < KDIIS_MAX_VEC) {
+            kdiis_g_history_.resize(KDIIS_MAX_VEC);
+        }
+        int write_idx;
+        if (kdiis_count_ < KDIIS_MAX_VEC) {
+            write_idx = kdiis_count_;
+            kdiis_count_++;
+        } else {
+            write_idx = kdiis_oldest_;
+            kdiis_oldest_ = (kdiis_oldest_ + 1) % KDIIS_MAX_VEC;
+        }
+        kdiis_g_history_[write_idx].assign(gh.g.begin(), gh.g.begin() + n_rot);
+        if (reks_debug_ >= 2) {
+            double gn = 0;
+            for (int r = 0; r < n_rot; ++r) gn += gh.g[r] * gh.g[r];
+            outfile->Printf("  [kDIIS] iter=%d stored g_orb ||g||=%.6e buf=%d/%d\n",
+                            iteration_, std::sqrt(gn), kdiis_count_, KDIIS_MAX_VEC);
+        }
+    }
+
     // 5e. Conditional ODB: zero H_of cross-coupling when boundary stagnation detected.
     //     Applied AFTER BFGS overwrites gh.H, so ODB operates on the BFGS Hessian.
     //     This prevents the learned cross-coupling from destabilizing kappa-only optimization.
@@ -755,10 +839,197 @@ void REKS::combined_step() {
         outfile->Printf(" orb_frac=%.4f\n", s_total > 1e-15 ? std::sqrt(s_orb_sq) / s_total : 0.0);
     }
 
-    // 6a. Kappa floor -- DISABLED for clean TRAH baseline
+    // 6a-old. Kappa floor -- DISABLED for clean TRAH baseline
 #if 0
     // ... kappa floor + sign lock logic ...
 #endif
+
+    // 6a. kDIIS: DIIS acceleration on orbital gradients at boundary stagnation.
+    //     When FON is locked at boundary and kappa convergence stagnates (x0.9/iter),
+    //     interpolate gradient history to extrapolate optimal kappa direction.
+    //     Only affects kappa component; FON stays from TRS.
+    //     Reference: Fischer-Almlof 1992 SO/DIIS, simplified for kappa-reset basis.
+    bool kdiis_used = false;
+    if (kdiis_stag_count_ >= KDIIS_TRIGGER && kdiis_count_ >= KDIIS_MIN_VEC
+        && n_rot > 0 && !trah_kappa_disabled_) {
+        kdiis_active_ = true;
+        int m = kdiis_count_;
+
+        // Build DIIS matrix B_ij = g_i^T * g_j (m x m)
+        std::vector<double> B_diis(m * m, 0.0);
+        for (int i = 0; i < m; ++i) {
+            int ii = (kdiis_oldest_ + i) % KDIIS_MAX_VEC;
+            for (int j = i; j < m; ++j) {
+                int jj = (kdiis_oldest_ + j) % KDIIS_MAX_VEC;
+                double dot = 0.0;
+                for (int r = 0; r < n_rot; ++r) {
+                    dot += kdiis_g_history_[ii][r] * kdiis_g_history_[jj][r];
+                }
+                B_diis[i * m + j] = dot;
+                B_diis[j * m + i] = dot;
+            }
+        }
+
+        // Solve Pulay equations: [B 1; 1^T 0] [c; lam] = [0; 1]
+        int mp1 = m + 1;
+        std::vector<double> A_pulay(mp1 * mp1, 0.0);
+        std::vector<double> rhs(mp1, 0.0);
+        for (int i = 0; i < m; ++i) {
+            for (int j = 0; j < m; ++j) {
+                A_pulay[i * mp1 + j] = B_diis[i * m + j];
+            }
+            A_pulay[i * mp1 + m] = 1.0;
+            A_pulay[m * mp1 + i] = 1.0;
+        }
+        rhs[m] = 1.0;
+
+        // Gaussian elimination with partial pivoting
+        bool solve_ok = true;
+        for (int col = 0; col < mp1 && solve_ok; ++col) {
+            int pivot = col;
+            double max_val = std::abs(A_pulay[col * mp1 + col]);
+            for (int row = col + 1; row < mp1; ++row) {
+                if (std::abs(A_pulay[row * mp1 + col]) > max_val) {
+                    max_val = std::abs(A_pulay[row * mp1 + col]);
+                    pivot = row;
+                }
+            }
+            if (max_val < 1e-14) { solve_ok = false; break; }
+            if (pivot != col) {
+                for (int j = 0; j < mp1; ++j) std::swap(A_pulay[col * mp1 + j], A_pulay[pivot * mp1 + j]);
+                std::swap(rhs[col], rhs[pivot]);
+            }
+            for (int row = col + 1; row < mp1; ++row) {
+                double factor = A_pulay[row * mp1 + col] / A_pulay[col * mp1 + col];
+                for (int j = col; j < mp1; ++j) A_pulay[row * mp1 + j] -= factor * A_pulay[col * mp1 + j];
+                rhs[row] -= factor * rhs[col];
+            }
+        }
+        std::vector<double> diis_c(mp1, 0.0);
+        if (solve_ok) {
+            for (int i = mp1 - 1; i >= 0; --i) {
+                double s = rhs[i];
+                for (int j = i + 1; j < mp1; ++j) s -= A_pulay[i * mp1 + j] * diis_c[j];
+                if (std::abs(A_pulay[i * mp1 + i]) < 1e-14) { solve_ok = false; break; }
+                diis_c[i] = s / A_pulay[i * mp1 + i];
+            }
+        }
+
+        // Validate: reject if any |c_i| > 10 (ill-conditioned extrapolation)
+        if (solve_ok) {
+            for (int i = 0; i < m; ++i) {
+                if (std::abs(diis_c[i]) > 10.0) { solve_ok = false; break; }
+            }
+        }
+
+        if (solve_ok) {
+            // Interpolated gradient: g_interp = sum_i c_i * g_orb^(i)
+            std::vector<double> g_interp(n_rot, 0.0);
+            for (int i = 0; i < m; ++i) {
+                int ii = (kdiis_oldest_ + i) % KDIIS_MAX_VEC;
+                for (int r = 0; r < n_rot; ++r) {
+                    g_interp[r] += diis_c[i] * kdiis_g_history_[ii][r];
+                }
+            }
+
+            // Solve H_oo * kappa = -g_interp using BFGS Hessian or diagonal fallback
+            std::vector<double> kappa_diis(n_rot, 0.0);
+            if (bfgs_update_count_ > 0) {
+                // Full H_oo solve via Cholesky (BFGS+Powell guarantees PD)
+                std::vector<double> L_chol(n_rot * n_rot, 0.0);
+                bool chol_ok = true;
+                for (int i = 0; i < n_rot; ++i) {
+                    for (int j = 0; j <= i; ++j) {
+                        double sum = gh.H[i * N + j];
+                        for (int k = 0; k < j; ++k) sum -= L_chol[i * n_rot + k] * L_chol[j * n_rot + k];
+                        if (i == j) {
+                            if (sum <= 0.0) { chol_ok = false; break; }
+                            L_chol[i * n_rot + j] = std::sqrt(sum);
+                        } else {
+                            L_chol[i * n_rot + j] = sum / L_chol[j * n_rot + j];
+                        }
+                    }
+                    if (!chol_ok) break;
+                }
+                if (chol_ok) {
+                    // Forward: L * z = -g_interp
+                    std::vector<double> z(n_rot);
+                    for (int i = 0; i < n_rot; ++i) {
+                        double s = -g_interp[i];
+                        for (int j = 0; j < i; ++j) s -= L_chol[i * n_rot + j] * z[j];
+                        z[i] = s / L_chol[i * n_rot + i];
+                    }
+                    // Backward: L^T * kappa = z
+                    for (int i = n_rot - 1; i >= 0; --i) {
+                        double s = z[i];
+                        for (int j = i + 1; j < n_rot; ++j) s -= L_chol[j * n_rot + i] * kappa_diis[j];
+                        kappa_diis[i] = s / L_chol[i * n_rot + i];
+                    }
+                } else {
+                    // Cholesky failed: fall back to diagonal
+                    for (int i = 0; i < n_rot; ++i) {
+                        double h_ii = gh.H[i * N + i];
+                        kappa_diis[i] = (std::abs(h_ii) > 1e-10) ? -g_interp[i] / h_ii : 0.0;
+                    }
+                }
+            } else {
+                // No BFGS updates yet: use diagonal H_oo
+                for (int i = 0; i < n_rot; ++i) {
+                    double h_ii = gh.H[i * N + i];
+                    kappa_diis[i] = (std::abs(h_ii) > 1e-10) ? -g_interp[i] / h_ii : 0.0;
+                }
+            }
+
+            // Clamp |kappa_i| <= max_kappa (no trust radius in kDIIS mode)
+            for (int i = 0; i < n_rot; ++i) {
+                kappa_diis[i] = std::max(-max_kappa, std::min(max_kappa, kappa_diis[i]));
+            }
+
+            // Save TRS kappa norm before override (for diagnostics)
+            double trs_kappa_norm = 0.0;
+            for (int i = 0; i < n_rot; ++i) trs_kappa_norm += step_result.step[i] * step_result.step[i];
+            trs_kappa_norm = std::sqrt(trs_kappa_norm);
+            double trs_pred = step_result.predicted_decrease;
+
+            // Override kappa component of TRS step
+            for (int i = 0; i < n_rot; ++i) {
+                step_result.step[i] = kappa_diis[i];
+            }
+
+            // Recompute predicted decrease with kDIIS kappa
+            step_result.predicted_decrease =
+                reks::TrustRegionSolver::predicted_decrease(gh.g.data(), gh.H.data(), step_result.step.data(), N);
+
+            kdiis_used = true;
+
+            if (reks_debug_ >= 1) {
+                double kdiis_norm = 0.0;
+                for (int i = 0; i < n_rot; ++i) kdiis_norm += kappa_diis[i] * kappa_diis[i];
+                kdiis_norm = std::sqrt(kdiis_norm);
+                double g_interp_norm = 0.0, g_orb_norm = 0.0;
+                for (int i = 0; i < n_rot; ++i) {
+                    g_interp_norm += g_interp[i] * g_interp[i];
+                    g_orb_norm += gh.g[i] * gh.g[i];
+                }
+                g_interp_norm = std::sqrt(g_interp_norm);
+                g_orb_norm = std::sqrt(g_orb_norm);
+                outfile->Printf("  [kDIIS] iter=%d active: m=%d c=[", iteration_, m);
+                for (int i = 0; i < m; ++i) outfile->Printf(" %.3f", diis_c[i]);
+                outfile->Printf(" ]\n");
+                outfile->Printf("  [kDIIS] iter=%d ||g_interp||=%.6e ||g_orb||=%.6e ratio=%.4f\n",
+                                iteration_, g_interp_norm, g_orb_norm,
+                                g_orb_norm > 1e-15 ? g_interp_norm / g_orb_norm : 0.0);
+                outfile->Printf("  [kDIIS] iter=%d ||kappa_diis||=%.6f ||kappa_trs||=%.6f "
+                                "pred_diis=%.8f pred_trs=%.8f\n",
+                                iteration_, kdiis_norm, trs_kappa_norm,
+                                step_result.predicted_decrease, trs_pred);
+            }
+        } else {
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [kDIIS] iter=%d solve FAILED (m=%d) -- using TRS step\n", iteration_, m);
+            }
+        }
+    }
 
     // 6b. Kappa disabled (DIIS takeover): zero all kappa, skip cycle detection
     if (trah_kappa_disabled_) {
@@ -981,6 +1252,9 @@ void REKS::combined_step() {
             bfgs_prev_step_[n_rot + k] = fon_post[k] - fon_pre[k];
     }
 
+    // kDIIS: record whether this iteration used kDIIS (for energy check next iter)
+    kdiis_used_prev_ = kdiis_used;
+
     if (reks_debug_ >= 1) {
         int it = iteration_;
 
@@ -988,6 +1262,8 @@ void REKS::combined_step() {
         bool diis_active = (iteration_ >= diis_start_);
         outfile->Printf("  [TRAH] iter=%d DIIS: %s", it, diis_active ? "active" : "off");
         if (trah_kappa_disabled_) outfile->Printf(" (kappa disabled)");
+        if (kdiis_used) outfile->Printf(" kDIIS=ON(stag=%d,buf=%d)", kdiis_stag_count_, kdiis_count_);
+        else if (kdiis_stag_count_ > 0) outfile->Printf(" kDIIS=arming(%d/%d)", kdiis_stag_count_, KDIIS_TRIGGER);
         outfile->Printf("\n");
 
         // Summary line
@@ -2045,14 +2321,19 @@ void REKS::compute_si() {
     }  // end Phase 1 (n_si > 0)
 
     // --- Phase 2: Build SI Hamiltonian (always) ---
+    outfile->Printf("  Phase 2: optimize_inter_pair_fons...\n"); outfile->Flush();
     active_space_->optimize_inter_pair_fons(E_micro_, reks_debug_);
+    outfile->Printf("  Phase 2: get_lagrangians...\n"); outfile->Flush();
     const auto& lagr = active_space_->get_lagrangians();
 
     // Compute active-space MO ERIs for SI Hamiltonian K2c terms
+    outfile->Printf("  Phase 2: compute_active_mo_eri...\n"); outfile->Flush();
     auto active_eri = compute_active_mo_eri(active_mo_indices_);
 
+    outfile->Printf("  Phase 2: compute_SI_energies...\n"); outfile->Flush();
     si_result_ = active_space_->compute_SI_energies(E_micro_, F_MO_alpha_full, F_MO_beta_full, lagr, active_mo_indices_,
                                                     active_eri);
+    outfile->Printf("  Phase 2: done.\n"); outfile->Flush();
 
     si_computed_ = true;
 }
