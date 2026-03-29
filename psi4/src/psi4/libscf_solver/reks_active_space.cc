@@ -81,6 +81,10 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_3sa_18si(double w_p
     return std::make_unique<REKS44_Scheme0_Spin0_3SA_18SI>(w_pps);
 }
 
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_4sa_9si(double w_pps) {
+    return std::make_unique<REKS44_Scheme0_Spin0_4SA_9SI>(w_pps);
+}
+
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_4sa_18si(double w_pps) {
     return std::make_unique<REKS44_Scheme0_Spin0_4SA_18SI>(w_pps);
 }
@@ -91,6 +95,14 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_3sa_9si_s1(double w
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_3sa_18si_s1(double w_pps) {
     return std::make_unique<REKS44_Scheme1_Spin0_3SA_18SI>(w_pps);
+}
+
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_4sa_9si_s1(double w_pps) {
+    return std::make_unique<REKS44_Scheme1_Spin0_4SA_9SI>(w_pps);
+}
+
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_4_4_4sa_18si_s1(double w_pps) {
+    return std::make_unique<REKS44_Scheme1_Spin0_4SA_18SI>(w_pps);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_6_6_4sa_27si(double w_pps) {
@@ -115,12 +127,15 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
         {{3,3,1, 2, 3,2,0},   &REKSActiveSpace::create_3_3_2sa_3si},
         {{4,4,0, 3, 9,2,0},   &REKSActiveSpace::create_4_4_3sa_9si},
         {{4,4,0, 3,18,2,0},   &REKSActiveSpace::create_4_4_3sa_18si},
+        {{4,4,0, 4, 9,2,0},   &REKSActiveSpace::create_4_4_4sa_9si},
         {{4,4,0, 4,18,2,0},   &REKSActiveSpace::create_4_4_4sa_18si},
         {{6,6,0, 4,27,2,0},   &REKSActiveSpace::create_6_6_4sa_27si},
         {{6,6,0, 5,27,2,0},   &REKSActiveSpace::create_6_6_5sa_27si},
         // scheme 1
         {{4,4,0, 3, 9,2,1},   &REKSActiveSpace::create_4_4_3sa_9si_s1},
         {{4,4,0, 3,18,2,1},   &REKSActiveSpace::create_4_4_3sa_18si_s1},
+        {{4,4,0, 4, 9,2,1},   &REKSActiveSpace::create_4_4_4sa_9si_s1},
+        {{4,4,0, 4,18,2,1},   &REKSActiveSpace::create_4_4_4sa_18si_s1},
     };
 
     auto it = registry.find({N, M, S, L, K, G, scheme});
@@ -256,6 +271,13 @@ void REKSActiveSpace::compute_weights(std::vector<double>& C_L) const {
         double w_K = sa_config_weight(K);
         for (int L = 0; L < n_micro; ++L) {
             C_L[L] += w_K * C_K[L];
+        }
+    }
+    if (has_hs()) {
+        compute_config_weights(hs_config_index(), C_K);
+        double w = hs_weight();
+        for (int L = 0; L < n_micro; ++L) {
+            C_L[L] += w * C_K[L];
         }
     }
 }

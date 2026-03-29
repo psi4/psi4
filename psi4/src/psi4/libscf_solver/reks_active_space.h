@@ -203,6 +203,16 @@ public:
         return (K == 0) ? w_pps_ : (1.0 - w_pps_) / (n_sa_configs() - 1);
     }
 
+    /// Whether this space includes a High-Spin (HS) configuration.
+    /// HS is an all-alpha determinant added to SA averaging but excluded from SI.
+    [[nodiscard]] virtual bool has_hs() const { return false; }
+
+    /// Switch case index for the HS configuration weight function.
+    [[nodiscard]] virtual int hs_config_index() const { return -1; }
+
+    /// SA weight for the HS configuration.
+    [[nodiscard]] virtual double hs_weight() const { return 0.0; }
+
     /**
      * @brief Compute C_L weights for a single SA configuration
      * @param K Configuration index
@@ -555,6 +565,15 @@ public:
             }
             f_eff += sa_config_weight(K) * occ_sum;
         }
+        if (has_hs()) {
+            std::vector<double> C_L;
+            compute_config_weights(hs_config_index(), C_L);
+            double occ_sum = 0.0;
+            for (int L = 0; L < n_sa_microstates(); ++L) {
+                occ_sum += C_L[L] * (alpha_occ(L, orbital_idx) + beta_occ(L, orbital_idx));
+            }
+            f_eff += hs_weight() * occ_sum;
+        }
         return f_eff / 2.0;
     }
 
@@ -717,6 +736,9 @@ public:
     /// Create REKS(4,4) 3SA active space (18 SI states, full SI space)
     static std::unique_ptr<REKSActiveSpace> create_4_4_3sa_18si(double w_pps = 1.0/3.0);
 
+    /// Create REKS(4,4) 4SA active space (9 SI states, with HS)
+    static std::unique_ptr<REKSActiveSpace> create_4_4_4sa_9si(double w_pps = 1.0/4.0);
+
     /// Create REKS(4,4) 4SA active space (18 SI states, with HS)
     static std::unique_ptr<REKSActiveSpace> create_4_4_4sa_18si(double w_pps = 1.0/4.0);
 
@@ -725,6 +747,12 @@ public:
 
     /// Create REKS(4,4) 3SA scheme1 active space (18 SI states)
     static std::unique_ptr<REKSActiveSpace> create_4_4_3sa_18si_s1(double w_pps = 1.0/3.0);
+
+    /// Create REKS(4,4) 4SA scheme1 active space (9 SI states, with HS)
+    static std::unique_ptr<REKSActiveSpace> create_4_4_4sa_9si_s1(double w_pps = 1.0/4.0);
+
+    /// Create REKS(4,4) 4SA scheme1 active space (18 SI states, with HS)
+    static std::unique_ptr<REKSActiveSpace> create_4_4_4sa_18si_s1(double w_pps = 1.0/4.0);
 
     /// Create REKS(6,6) 4SA active space (27 SI states)
     static std::unique_ptr<REKSActiveSpace> create_6_6_4sa_27si(double w_pps = 1.0/4.0);
@@ -951,9 +979,12 @@ protected:
 #include "reks44_scheme0_spin0_3sa_9si.h"
 
 #include "reks44_scheme0_spin0_3sa_18si.h"
+#include "reks44_scheme0_spin0_4sa_9si.h"
 #include "reks44_scheme0_spin0_4sa_18si.h"
 #include "reks44_scheme1_spin0_3sa_9si.h"
 #include "reks44_scheme1_spin0_3sa_18si.h"
+#include "reks44_scheme1_spin0_4sa_9si.h"
+#include "reks44_scheme1_spin0_4sa_18si.h"
 
 #include "reks66_scheme0_spin0_4sa_27si.h"
 #include "reks66_scheme0_spin0_5sa_27si.h"
