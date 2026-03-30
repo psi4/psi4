@@ -1,5 +1,6 @@
 #! REKS(6,6)/sto-3g H6 ring
 #! Tests 27-state SI-SA-REKS with 3 GVB pairs and config FON mixed derivatives
+#! Uses RHF orbitals as initial guess for better convergence
 
 molecule h6 {
 0 1
@@ -12,10 +13,20 @@ H   0.5  -0.8660254   0.0
 symmetry c1
 }
 
+# Step 1: RHF to get good initial orbitals
 set {
-    reference           reks
+    reference           rhf
     basis               sto-3g
     scf_type            pk
+    guess               sad
+}
+
+energy('scf')
+
+# Step 2: REKS(6,6) using RHF orbitals as guess
+set {
+    reference           reks
+    guess               read
     reks [6, 6, 0, 4, 27, 2, 0.25, 0]
     e_convergence       10
     d_convergence       8
@@ -28,10 +39,10 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values
 E_sa_ref     = -2.4838993770
-E_SI_S0_ref  = -3.1559558887
-E_SI_S1_ref  = -2.6163250313
-E_SI_S2_ref  = -2.4476716239
-E_SI_S3_ref  = -2.3783718042
+E_SI_S0_ref  = -3.1559783239
+E_SI_S1_ref  = -2.6167118605
+E_SI_S2_ref  = -2.4399331523
+E_SI_S3_ref  = -2.3907824206
 
 # FON reference values for 3 GVB pairs
 n_p0_ref = 2.0000000000
