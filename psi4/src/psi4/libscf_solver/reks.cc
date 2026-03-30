@@ -1551,9 +1551,10 @@ void REKS::reks_common_init() {
         }
     }
 
-    // Validate w_pps: must satisfy w_pps >= 1/n_sa_configs (GVB/REKS theorem: w0 >= w1 = w2 = ...)
+    // Validate w_pps: must satisfy w_pps >= 1/n_total_sa where n_total_sa includes HS if present
     {
         int n_sa = active_space_->n_sa_configs();
+        if (active_space_->has_hs()) n_sa += 1;
         double w_min = 1.0 / n_sa;
         if (reks_wpps < w_min - 1.0e-12) {
             outfile->Printf("  WARNING: w_pps = %.6f is below minimum %.6f (= 1/%d) for %d SA configs.\n",

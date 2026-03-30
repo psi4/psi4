@@ -48,12 +48,12 @@ namespace reks {
 REKS44_Scheme0_Spin0_4SA_18SI::REKS44_Scheme0_Spin0_4SA_18SI(double w_pps)
     : REKSGeneratedSpace(/*n_elec=*/4, /*n_orb=*/4, /*n_pairs=*/2,
                          /*n_micro=*/38, /*n_si=*/18, /*n_sa_micro=*/19,
-                         /*n_sa_cfg=*/4, /*n_cfg=*/18, w_pps) {
+                         /*n_sa_cfg=*/3, /*n_cfg=*/19, w_pps) {
     pairs_ = {GVBPair(0, 3, 1.0), GVBPair(1, 2, 1.0)};
     units_ = {{2, {0, 3}, 0, 1}, {2, {1, 2}, 1, 1}};
     lagrangian_pairs_ = {{0, 3}, {1, 2}, {0, 2}, {1, 3}, {0, 1}, {2, 3}};
-    config_fon_p_.resize(18);
-    config_fon_q_.resize(18);
+    config_fon_p_.resize(19);
+    config_fon_q_.resize(19);
     config_fon_p_[1] = {2.0};
     config_fon_q_[1] = {0.0};
     config_fon_p_[2] = {2.0};

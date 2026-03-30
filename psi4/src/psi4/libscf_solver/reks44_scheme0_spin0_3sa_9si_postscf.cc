@@ -54,21 +54,21 @@ void REKS44_Scheme0_Spin0_3SA_9SI::compute_weights_OSS3(std::vector<double>& C_L
 
     C_L.assign(n_microstates(), 0.0);
 
-    const double m1_a = config_fon_p_[3][0];
-    const double m1_c = config_fon_q_[3][0];
-    const double f_interp_ac = f_interp(m1_a * m1_c);
+    const double m1_b = config_fon_p_[3][0];
+    const double m1_d = config_fon_q_[3][0];
+    const double f_interp_bd = f_interp(m1_b * m1_d);
 
-    C_L[8]  = +0.50 * f_interp_ac;
-    C_L[9]  = -0.50 * f_interp_ac;
-    C_L[12] = +0.50 * f_interp_ac;
+    C_L[9]  = -0.5 * f_interp_bd;
+    C_L[10] = +0.5 * f_interp_bd;
+    C_L[13] = +0.5 * f_interp_bd;
 
-    C_L[18] = 1.00 * m1_a;
-    C_L[19] = -0.50 * m1_a;
+    C_L[20] = 1.0 * m1_b;
+    C_L[21] = -0.5 * m1_b;
 
-    C_L[22] = -0.50 * f_interp_ac;
+    C_L[22] = -0.5 * f_interp_bd;
 
-    C_L[25] = 1.00 * m1_c;
-    C_L[26] = -0.50 * m1_c;
+    C_L[23] = -0.5 * m1_d;
+    C_L[24] = 1.0 * m1_d;
 }
 
 void REKS44_Scheme0_Spin0_3SA_9SI::compute_weights_OSS4(std::vector<double>& C_L) const {
@@ -77,60 +77,25 @@ void REKS44_Scheme0_Spin0_3SA_9SI::compute_weights_OSS4(std::vector<double>& C_L
 
     C_L.assign(n_microstates(), 0.0);
 
-    const double m1_b = config_fon_p_[4][0];
-    const double m1_d = config_fon_q_[4][0];
-    const double f_interp_bd = f_interp(m1_b * m1_d);
+    const double m1_a = config_fon_p_[4][0];
+    const double m1_c = config_fon_q_[4][0];
+    const double f_interp_ac = f_interp(m1_a * m1_c);
 
-    C_L[9]  = -0.50 * f_interp_bd;
-    C_L[10] = +0.50 * f_interp_bd;
-    C_L[13] = +0.50 * f_interp_bd;
+    C_L[8]  = +0.5 * f_interp_ac;
+    C_L[9]  = -0.5 * f_interp_ac;
+    C_L[12] = +0.5 * f_interp_ac;
 
-    C_L[20] = 1.00 * m1_b;
-    C_L[21] = -0.50 * m1_b;
+    C_L[18] = 1.0 * m1_a;
+    C_L[19] = -0.5 * m1_a;
 
-    C_L[22] = -0.50 * f_interp_bd;
+    C_L[22] = -0.5 * f_interp_ac;
 
-    C_L[23] = -0.50 * m1_d;
-    C_L[24] = 1.00 * m1_d;
+    C_L[25] = 1.0 * m1_c;
+    C_L[26] = -0.5 * m1_c;
 }
 
 void REKS44_Scheme0_Spin0_3SA_9SI::compute_weights_DES1(std::vector<double>& C_L) const {
     // DES1 (Doubly Excited Singlet) weighting factors.
-    // PPS with a<->b swapped, f sign flipped.
-    // Source: SSR generator Step 10 diagonal, S=0 Ms=0, DES config
-
-    C_L.assign(n_microstates(), 0.0);
-
-    const double n0_a = pairs_[0].fon_p;
-    const double n0_d = pairs_[0].fon_q;
-    const double n0_b = pairs_[1].fon_p;
-    const double n0_c = pairs_[1].fon_q;
-
-    const double f_interp_ad = f_interp(n0_a * n0_d);
-    const double f_interp_bc = f_interp(n0_b * n0_c);
-
-    C_L[0]  = 0.25 * n0_a * n0_c;
-    C_L[1]  = 0.25 * n0_a * n0_b;
-    C_L[2]  = 0.25 * n0_c * n0_d;
-    C_L[3]  = 0.25 * n0_b * n0_d;
-
-    C_L[4]  = +0.50 * f_interp_bc * n0_a;
-    C_L[5]  = -0.50 * f_interp_bc * n0_a;
-
-    C_L[6]  = -0.50 * f_interp_ad * n0_c;
-    C_L[7]  = +0.50 * f_interp_ad * n0_c;
-
-    C_L[14] = -0.50 * f_interp_ad * n0_b;
-    C_L[15] = +0.50 * f_interp_ad * n0_b;
-
-    C_L[16] = -0.50 * f_interp_bc * n0_d;
-    C_L[17] = +0.50 * f_interp_bc * n0_d;
-}
-
-void REKS44_Scheme0_Spin0_3SA_9SI::compute_weights_DES2(std::vector<double>& C_L) const {
-    // DES2 (Doubly Excited Singlet) weighting factors.
-    // PPS with a<->b swapped, f sign flipped.
-    // Source: SSR generator Step 10 diagonal, S=0 Ms=0, DES config
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -147,17 +112,48 @@ void REKS44_Scheme0_Spin0_3SA_9SI::compute_weights_DES2(std::vector<double>& C_L
     C_L[2]  = 0.25 * n0_a * n0_b;
     C_L[3]  = 0.25 * n0_a * n0_c;
 
-    C_L[4]  = -0.50 * f_interp_bc * n0_d;
-    C_L[5]  = +0.50 * f_interp_bc * n0_d;
+    C_L[4]  = -0.5 * f_interp_bc * n0_d;
+    C_L[5]  = +0.5 * f_interp_bc * n0_d;
 
-    C_L[6]  = +0.50 * f_interp_ad * n0_b;
-    C_L[7]  = -0.50 * f_interp_ad * n0_b;
+    C_L[6]  = +0.5 * f_interp_ad * n0_b;
+    C_L[7]  = -0.5 * f_interp_ad * n0_b;
 
-    C_L[14] = +0.50 * f_interp_ad * n0_c;
-    C_L[15] = -0.50 * f_interp_ad * n0_c;
+    C_L[14] = +0.5 * f_interp_ad * n0_c;
+    C_L[15] = -0.5 * f_interp_ad * n0_c;
 
-    C_L[16] = +0.50 * f_interp_bc * n0_a;
-    C_L[17] = -0.50 * f_interp_bc * n0_a;
+    C_L[16] = +0.5 * f_interp_bc * n0_a;
+    C_L[17] = -0.5 * f_interp_bc * n0_a;
+}
+
+void REKS44_Scheme0_Spin0_3SA_9SI::compute_weights_DES2(std::vector<double>& C_L) const {
+    // DES2 (Doubly Excited Singlet) weighting factors.
+
+    C_L.assign(n_microstates(), 0.0);
+
+    const double n0_a = pairs_[0].fon_p;
+    const double n0_d = pairs_[0].fon_q;
+    const double n0_b = pairs_[1].fon_p;
+    const double n0_c = pairs_[1].fon_q;
+
+    const double f_interp_ad = f_interp(n0_a * n0_d);
+    const double f_interp_bc = f_interp(n0_b * n0_c);
+
+    C_L[0]  = 0.25 * n0_a * n0_c;
+    C_L[1]  = 0.25 * n0_a * n0_b;
+    C_L[2]  = 0.25 * n0_c * n0_d;
+    C_L[3]  = 0.25 * n0_b * n0_d;
+
+    C_L[4]  = +0.5 * f_interp_bc * n0_a;
+    C_L[5]  = -0.5 * f_interp_bc * n0_a;
+
+    C_L[6]  = -0.5 * f_interp_ad * n0_c;
+    C_L[7]  = +0.5 * f_interp_ad * n0_c;
+
+    C_L[14] = -0.5 * f_interp_ad * n0_b;
+    C_L[15] = +0.5 * f_interp_ad * n0_b;
+
+    C_L[16] = -0.5 * f_interp_bc * n0_d;
+    C_L[17] = +0.5 * f_interp_bc * n0_d;
 }
 
 void REKS44_Scheme0_Spin0_3SA_9SI::compute_weights_DOSS_SPS1_0(std::vector<double>& C_L) const {
@@ -165,12 +161,12 @@ void REKS44_Scheme0_Spin0_3SA_9SI::compute_weights_DOSS_SPS1_0(std::vector<doubl
     // Constant weights (no FON dependence)
 
     C_L.assign(n_microstates(), 0.0);
-    C_L[8]  = -0.50;
-    C_L[9]  = 1.50;
-    C_L[10] = -0.50;
-    C_L[11] = 1.50;
-    C_L[12] = -0.50;
-    C_L[13] = -0.50;
+    C_L[8]  = -0.5;
+    C_L[9]  = 1.5;
+    C_L[10] = -0.5;
+    C_L[11] = 1.5;
+    C_L[12] = -0.5;
+    C_L[13] = -0.5;
 }
 
 void REKS44_Scheme0_Spin0_3SA_9SI::compute_weights_DOSS_SPS1_1(std::vector<double>& C_L) const {
@@ -178,13 +174,13 @@ void REKS44_Scheme0_Spin0_3SA_9SI::compute_weights_DOSS_SPS1_1(std::vector<doubl
     // Constant weights (no FON dependence)
 
     C_L.assign(n_microstates(), 0.0);
-    C_L[8]  = -0.50;
-    C_L[9]  = 0.50;
-    C_L[10] = -0.50;
-    C_L[11] = 0.50;
-    C_L[12] = -0.50;
-    C_L[13] = -0.50;
-    C_L[22] = 2.00;
+    C_L[8]  = -0.5;
+    C_L[9]  = 0.5;
+    C_L[10] = -0.5;
+    C_L[11] = 0.499999999999999;
+    C_L[12] = -0.5;
+    C_L[13] = -0.5;
+    C_L[22] = 1.999999999999998;
 }
 
 // ============================================================================
@@ -205,55 +201,14 @@ bool REKS44_Scheme0_Spin0_3SA_9SI::compute_config_fon_derivs(int K, int j,
 void REKS44_Scheme0_Spin0_3SA_9SI::compute_weight_derivs_OSS3_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
-    // OSS3 weight derivatives w.r.t. m'_a
-    // (a,c) GVB pair (optimized m'_a)
-
-    dC_dfon.assign(n_microstates(), 0.0);
-    d2C_dfon2.assign(n_microstates(), 0.0);
-
-    const double m1_a = config_fon_p_[3][0];
-    const double m1_c = config_fon_q_[3][0];
-
-    // x = m'_a * m'_c, dx/dm'_a = m'_c - m'_a (since m'_c = 2 - m'_a)
-    const double x = m1_a * m1_c;
-    const double dx = m1_c - m1_a;              // = 2 - 2*m'_a
-    const double d2x = -2.0;
-
-    const double df_dx = df_interp(x);
-    const double d2f_dx2 = d2f_interp(x);
-    const double dF = df_dx * dx;
-    const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
-
-    dC_dfon[18] = +1.0;
-    dC_dfon[19] = -0.5;
-    dC_dfon[25] = -1.0;
-    dC_dfon[26] = +0.5;
-
-    dC_dfon[8]  = +dF / 2.0;
-
-    d2C_dfon2[8]  = +d2F / 2.0;
-    dC_dfon[9]  = -dF / 2.0;
-
-    d2C_dfon2[9]  = -d2F / 2.0;
-    dC_dfon[12]  = +dF / 2.0;
-
-    d2C_dfon2[12]  = +d2F / 2.0;
-    dC_dfon[22]  = -dF / 2.0;
-
-    d2C_dfon2[22]  = -d2F / 2.0;
-}
-
-void REKS44_Scheme0_Spin0_3SA_9SI::compute_weight_derivs_OSS4_oss_fon(
-    std::vector<double>& dC_dfon,
-    std::vector<double>& d2C_dfon2) const {
-    // OSS4 weight derivatives w.r.t. m'_b
+    // OSS3 weight derivatives w.r.t. m'_b
     // (b,d) GVB pair (optimized m'_b)
 
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m1_b = config_fon_p_[4][0];
-    const double m1_d = config_fon_q_[4][0];
+    const double m1_b = config_fon_p_[3][0];
+    const double m1_d = config_fon_q_[3][0];
 
     // x = m'_b * m'_d, dx/dm'_b = m'_d - m'_b (since m'_d = 2 - m'_b)
     const double x = m1_b * m1_d;
@@ -284,6 +239,47 @@ void REKS44_Scheme0_Spin0_3SA_9SI::compute_weight_derivs_OSS4_oss_fon(
     d2C_dfon2[22]  = -d2F / 2.0;
 }
 
+void REKS44_Scheme0_Spin0_3SA_9SI::compute_weight_derivs_OSS4_oss_fon(
+    std::vector<double>& dC_dfon,
+    std::vector<double>& d2C_dfon2) const {
+    // OSS4 weight derivatives w.r.t. m'_a
+    // (a,c) GVB pair (optimized m'_a)
+
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
+
+    const double m1_a = config_fon_p_[4][0];
+    const double m1_c = config_fon_q_[4][0];
+
+    // x = m'_a * m'_c, dx/dm'_a = m'_c - m'_a (since m'_c = 2 - m'_a)
+    const double x = m1_a * m1_c;
+    const double dx = m1_c - m1_a;              // = 2 - 2*m'_a
+    const double d2x = -2.0;
+
+    const double df_dx = df_interp(x);
+    const double d2f_dx2 = d2f_interp(x);
+    const double dF = df_dx * dx;
+    const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
+
+    dC_dfon[18] = +1.0;
+    dC_dfon[19] = -0.5;
+    dC_dfon[25] = -1.0;
+    dC_dfon[26] = +0.5;
+
+    dC_dfon[8]  = +dF / 2.0;
+
+    d2C_dfon2[8]  = +d2F / 2.0;
+    dC_dfon[9]  = -dF / 2.0;
+
+    d2C_dfon2[9]  = -d2F / 2.0;
+    dC_dfon[12]  = +dF / 2.0;
+
+    d2C_dfon2[12]  = +d2F / 2.0;
+    dC_dfon[22]  = -dF / 2.0;
+
+    d2C_dfon2[22]  = -d2F / 2.0;
+}
+
 // ============================================================================
 // Full 9x9 SI Hamiltonian with Delta Integrals
 // ============================================================================
@@ -309,116 +305,31 @@ struct DeltaIntegrals {
 };
 
 DeltaIntegrals compute_deltas(
-    const std::vector<SharedMatrix>& F_alpha_MO,
-    const std::vector<SharedMatrix>& F_beta_MO,
-    const std::vector<int>& active_mo_indices,
-    const std::vector<double>& active_eri
-) {
+    const std::vector<SharedMatrix>& /*F_alpha_MO*/,
+    const std::vector<SharedMatrix>& /*F_beta_MO*/,
+    const std::vector<int>& /*active_mo_indices*/,
+    const std::vector<double>& active_eri) {
 
     DeltaIntegrals delta;
 
-    if (active_mo_indices.size() < 4u) {
-        return delta;
-    }
-
-    const int a = active_mo_indices[0];
-    const int b = active_mo_indices[1];
-    const int c = active_mo_indices[2];
-    const int d = active_mo_indices[3];
-
-    // Verify enough microstates for K2b Fock differences
-    if (F_alpha_MO.size() <= 7u || F_beta_MO.size() <= 7u) {
-        return delta;
-    }
-
-    // Fock access helpers
-    auto F_a = [&](int L, int i, int j) -> double {
-        return F_alpha_MO[L]->get(i, j);
-    };
-    auto F_b = [&](int L, int i, int j) -> double {
-        return F_beta_MO[L]->get(i, j);
-    };
-
-    // K2b: clean microstate Fock differences
-    // When common orbital r is in alpha channel of L_Ms0:
-    //   delta = 0.5 * [(F_b-F_a)(L0) + (F_b-F_a)(L1)] = K_r(p,q)
-    // When r is in beta (partner in alpha), negate L0 term:
-    //   delta = 0.5 * [-(F_b-F_a)(L0) + (F_b-F_a)(L1)] = K_r(p,q)
-
-    // ab_ac: common=a in alpha, L6(Ms=0) + L7(Ms=+1), Fock[b,c]
-    delta.ab_ac = 0.5 * (
-        -F_a(6, b, c) - F_a(7, b, c)
-        +F_b(6, b, c) + F_b(7, b, c));
-
-    // ab_ad: common=a in alpha, L6(Ms=0) + L7(Ms=+1), Fock[b,d]
-    delta.ab_ad = 0.5 * (
-        -F_a(6, b, d) - F_a(7, b, d)
-        +F_b(6, b, d) + F_b(7, b, d));
-
-    // ab_bc: common=b in alpha, L4(Ms=0) + L5(Ms=+1), Fock[a,c]
-    delta.ab_bc = 0.5 * (
-        -F_a(4, a, c) - F_a(5, a, c)
-        +F_b(4, a, c) + F_b(5, a, c));
-
-    // ab_bd: common=b in alpha, L4(Ms=0) + L5(Ms=+1), Fock[a,d]
-    delta.ab_bd = 0.5 * (
-        -F_a(4, a, d) - F_a(5, a, d)
-        +F_b(4, a, d) + F_b(5, a, d));
-
-    // ac_ad: common=a in alpha, L6(Ms=0) + L7(Ms=+1), Fock[c,d]
-    delta.ac_ad = 0.5 * (
-        -F_a(6, c, d) - F_a(7, c, d)
-        +F_b(6, c, d) + F_b(7, c, d));
-
-    // ac_bc: common=c in beta (sign-flipped L0), L4(Ms=0) + L5(Ms=+1), Fock[a,b]
-    delta.ac_bc = 0.5 * (
-        +F_a(4, a, b) - F_a(5, a, b)
-        -F_b(4, a, b) + F_b(5, a, b));
-
-    // ac_cd: common=c in beta (sign-flipped L0), L4(Ms=0) + L5(Ms=+1), Fock[a,d]
-    delta.ac_cd = 0.5 * (
-        +F_a(4, a, d) - F_a(5, a, d)
-        -F_b(4, a, d) + F_b(5, a, d));
-
-    // ad_bd: common=d in beta (sign-flipped L0), L6(Ms=0) + L7(Ms=+1), Fock[a,b]
-    delta.ad_bd = 0.5 * (
-        +F_a(6, a, b) - F_a(7, a, b)
-        -F_b(6, a, b) + F_b(7, a, b));
-
-    // ad_cd: common=d in beta (sign-flipped L0), L6(Ms=0) + L7(Ms=+1), Fock[a,c]
-    delta.ad_cd = 0.5 * (
-        +F_a(6, a, c) - F_a(7, a, c)
-        -F_b(6, a, c) + F_b(7, a, c));
-
-    // bc_bd: common=b in alpha, L4(Ms=0) + L5(Ms=+1), Fock[c,d]
-    delta.bc_bd = 0.5 * (
-        -F_a(4, c, d) - F_a(5, c, d)
-        +F_b(4, c, d) + F_b(5, c, d));
-
-    // bc_cd: common=c in beta (sign-flipped L0), L4(Ms=0) + L5(Ms=+1), Fock[b,d]
-    delta.bc_cd = 0.5 * (
-        +F_a(4, b, d) - F_a(5, b, d)
-        -F_b(4, b, d) + F_b(5, b, d));
-
-    // bd_cd: common=d in beta (sign-flipped L0), L6(Ms=0) + L7(Ms=+1), Fock[b,c]
-    delta.bd_cd = 0.5 * (
-        +F_a(6, b, c) - F_a(7, b, c)
-        -F_b(6, b, c) + F_b(7, b, c));
-
-    // K2c: bare MO ERI lookup (4 distinct orbitals)
-    // B50 scaling applied in compute_SI_energies() after fill_SI_hamiltonian()
     const int N = 4;
     const int N2 = 16;
     const int N3 = 64;
-
-    // ab_cd: ERI (a,b|c,d)
-    delta.ab_cd = active_eri[0*N3 + 1*N2 + 2*N + 3];
-
-    // ac_bd: ERI (a,c|b,d)
-    delta.ac_bd = active_eri[0*N3 + 2*N2 + 1*N + 3];
-
-    // ad_bc: ERI (a,d|b,c)
-    delta.ad_bc = active_eri[0*N3 + 3*N2 + 1*N + 2];
+    delta.ab_ac = active_eri[1*N3 + 0*N2 + 2*N + 0];  // (b,a|c,a)
+    delta.ab_ad = active_eri[1*N3 + 0*N2 + 3*N + 0];  // (b,a|d,a)
+    delta.ab_bc = active_eri[0*N3 + 1*N2 + 2*N + 1];  // (a,b|c,b)
+    delta.ab_bd = active_eri[0*N3 + 1*N2 + 3*N + 1];  // (a,b|d,b)
+    delta.ab_cd = active_eri[0*N3 + 1*N2 + 2*N + 3];  // (a,b|c,d)
+    delta.ac_ad = active_eri[2*N3 + 0*N2 + 3*N + 0];  // (c,a|d,a)
+    delta.ac_bc = active_eri[0*N3 + 2*N2 + 1*N + 2];  // (a,c|b,c)
+    delta.ac_bd = active_eri[0*N3 + 2*N2 + 1*N + 3];  // (a,c|b,d)
+    delta.ac_cd = active_eri[0*N3 + 2*N2 + 3*N + 2];  // (a,c|d,c)
+    delta.ad_bc = active_eri[0*N3 + 3*N2 + 1*N + 2];  // (a,d|b,c)
+    delta.ad_bd = active_eri[0*N3 + 3*N2 + 1*N + 3];  // (a,d|b,d)
+    delta.ad_cd = active_eri[0*N3 + 3*N2 + 2*N + 3];  // (a,d|c,d)
+    delta.bc_bd = active_eri[2*N3 + 1*N2 + 3*N + 1];  // (c,b|d,b)
+    delta.bc_cd = active_eri[1*N3 + 2*N2 + 3*N + 2];  // (b,c|d,c)
+    delta.bd_cd = active_eri[1*N3 + 3*N2 + 2*N + 3];  // (b,d|c,d)
 
     return delta;
 }
@@ -450,17 +361,17 @@ void REKS44_Scheme0_Spin0_3SA_9SI::fill_SI_hamiltonian(
     double n0_c = pairs_[1].fon_q;
     double n0_d = pairs_[0].fon_q;
 
-    // Get OSS1 FONs
-    double m0_a = config_fon_p_[1][0];
-    double m0_b = config_fon_p_[2][0];
-    double m0_c = config_fon_q_[2][0];
-    double m0_d = config_fon_q_[1][0];
+    // Get OSS2 FONs
+    double m0_a = config_fon_p_[2][0];
+    double m0_b = config_fon_p_[1][0];
+    double m0_c = config_fon_q_[1][0];
+    double m0_d = config_fon_q_[2][0];
 
-    // OSS3 inter-pair FONs
-    double m1_a = config_fon_p_[3][0];
-    double m1_b = config_fon_p_[4][0];
-    double m1_c = config_fon_q_[3][0];
-    double m1_d = config_fon_q_[4][0];
+    // OSS4 inter-pair FONs
+    double m1_a = config_fon_p_[4][0];
+    double m1_b = config_fon_p_[3][0];
+    double m1_c = config_fon_q_[4][0];
+    double m1_d = config_fon_q_[3][0];
     double sm1_a = std::sqrt(m1_a);
     double sm1_b = std::sqrt(m1_b);
     double sm1_c = std::sqrt(m1_c);
@@ -469,41 +380,41 @@ void REKS44_Scheme0_Spin0_3SA_9SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[0][1]: PPS1-OSS1 coupling
     // ========================================================================
-    double H0_1 = 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_b) * W_bc
-                   - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_c) * W_bc
-                   + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_b * n0_d) * W_bc
-                   - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d) * W_bc;
+    double H0_1 = 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) * W_ad
+                   - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_d) * W_ad
+                   + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_c) * W_ad
+                   - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_c * n0_d) * W_ad;
     H[0 * n + 1] = H[1 * n + 0] = H0_1;
 
     // ========================================================================
     // H[0][2]: PPS1-OSS2 coupling
     // ========================================================================
-    double H0_2 = 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) * W_ad
-                   - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_d) * W_ad
-                   + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_c) * W_ad
-                   - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_c * n0_d) * W_ad;
+    double H0_2 = 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_b) * W_bc
+                   - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_c) * W_bc
+                   + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_b * n0_d) * W_bc
+                   - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d) * W_bc;
     H[0 * n + 2] = H[2 * n + 0] = H0_2;
 
     // ========================================================================
     // H[0][3]: PPS1-OSS3 coupling
     // ========================================================================
-    double H0_3 = 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) * W_bd
-                   - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d) * W_bd
-                   + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b * n0_d) * delta.ab_ad
-                   + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_c) * delta.ab_ad
-                   - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_c) * delta.bc_cd
-                   - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b * n0_d) * delta.bc_cd;
-    H[0 * n + 3] = H[3 * n + 0] = H0_3;
-
-    // ========================================================================
-    // H[0][4]: PPS1-OSS4 coupling
-    // ========================================================================
-    double H0_4 = 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) * W_ac
+    double H0_3 = 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) * W_ac
                    - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c * n0_d) * W_ac
                    + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_c) * delta.ab_bc
                    + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b * n0_d) * delta.ab_bc
                    - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b * n0_d) * delta.ad_cd
                    - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_c) * delta.ad_cd;
+    H[0 * n + 3] = H[3 * n + 0] = H0_3;
+
+    // ========================================================================
+    // H[0][4]: PPS1-OSS4 coupling
+    // ========================================================================
+    double H0_4 = 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) * W_bd
+                   - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d) * W_bd
+                   + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b * n0_d) * delta.ab_ad
+                   + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_c) * delta.ab_ad
+                   - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_c) * delta.bc_cd
+                   - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b * n0_d) * delta.bc_cd;
     H[0 * n + 4] = H[4 * n + 0] = H0_4;
 
     // H[0][5]: PPS1-DES1 = 0
@@ -550,113 +461,113 @@ void REKS44_Scheme0_Spin0_3SA_9SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[1][3]: OSS1-OSS3 coupling
     // ========================================================================
-    double H1_3 = 0.5 * std::sqrt(m0_a) * std::sqrt(m1_a) * W_cd
-                   - 0.5 * std::sqrt(m0_d) * std::sqrt(m1_c) * W_cd
-                   + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_c) * delta.ac_ad
-                   + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_a) * delta.ac_ad
-                   + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_a) * delta.bc_bd
-                   + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_c) * delta.bc_bd;
-    H[1 * n + 3] = H[3 * n + 1] = H1_3;
-
-    // ========================================================================
-    // H[1][4]: OSS1-OSS4 coupling
-    // ========================================================================
-    double H1_4 = -0.5 * std::sqrt(m0_a) * std::sqrt(m1_b) * W_ab
-                   + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_d) * W_ab
-                   + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_b) * delta.ac_bc
-                   + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_d) * delta.ac_bc
-                   + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_d) * delta.ad_bd
-                   + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_b) * delta.ad_bd;
-    H[1 * n + 4] = H[4 * n + 1] = H1_4;
-
-    // ========================================================================
-    // H[1][5]: OSS1-DES1 coupling
-    // ========================================================================
-    double H1_5 = 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_b) * W_bc
-                   + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_c) * W_bc
-                   + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_b * n0_d) * W_bc
-                   + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d) * W_bc;
-    H[1 * n + 5] = H[5 * n + 1] = H1_5;
-
-    // ========================================================================
-    // H[1][6]: OSS1-DES2 coupling
-    // ========================================================================
-    double H1_6 = 0.5 * std::sqrt(m0_a) * std::sqrt(n0_b * n0_d) * W_bc
-                   - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_c * n0_d) * W_bc
-                   - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_b) * W_bc
-                   + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_c) * W_bc;
-    H[1 * n + 6] = H[6 * n + 1] = H1_6;
-
-    // ========================================================================
-    // H[1][7]: OSS1-DOSS_SPS1_0 coupling
-    // ========================================================================
-    double H1_7 = std::sqrt(m0_a) * W_ad
-                   - std::sqrt(m0_d) * W_ad;
-    H[1 * n + 7] = H[7 * n + 1] = H1_7;
-
-    // ========================================================================
-    // H[1][8]: OSS1-DOSS_SPS1_1 coupling
-    // ========================================================================
-    double H1_8 = -(1.0 / std::sqrt(3.0)) * std::sqrt(m0_a) * delta.ab_bd
-                   - (1.0 / std::sqrt(3.0)) * std::sqrt(m0_d) * delta.ab_bd
-                   + (1.0 / std::sqrt(3.0)) * std::sqrt(m0_a) * delta.ac_cd
-                   + (1.0 / std::sqrt(3.0)) * std::sqrt(m0_d) * delta.ac_cd;
-    H[1 * n + 8] = H[8 * n + 1] = H1_8;
-
-    // ========================================================================
-    // H[2][3]: OSS2-OSS3 coupling
-    // ========================================================================
-    double H2_3 = -0.5 * std::sqrt(m0_b) * std::sqrt(m1_a) * W_ab
-                   + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_c) * W_ab
-                   + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_c) * delta.ac_bc
-                   + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_a) * delta.ac_bc
-                   + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_a) * delta.ad_bd
-                   + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_c) * delta.ad_bd;
-    H[2 * n + 3] = H[3 * n + 2] = H2_3;
-
-    // ========================================================================
-    // H[2][4]: OSS2-OSS4 coupling
-    // ========================================================================
-    double H2_4 = 0.5 * std::sqrt(m0_b) * std::sqrt(m1_b) * W_cd
+    double H1_3 = 0.5 * std::sqrt(m0_b) * std::sqrt(m1_b) * W_cd
                    - 0.5 * std::sqrt(m0_c) * std::sqrt(m1_d) * W_cd
                    + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_b) * delta.ac_ad
                    + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_d) * delta.ac_ad
                    + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_d) * delta.bc_bd
                    + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_b) * delta.bc_bd;
+    H[1 * n + 3] = H[3 * n + 1] = H1_3;
+
+    // ========================================================================
+    // H[1][4]: OSS1-OSS4 coupling
+    // ========================================================================
+    double H1_4 = -0.5 * std::sqrt(m0_b) * std::sqrt(m1_a) * W_ab
+                   + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_c) * W_ab
+                   + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_c) * delta.ac_bc
+                   + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_a) * delta.ac_bc
+                   + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_a) * delta.ad_bd
+                   + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_c) * delta.ad_bd;
+    H[1 * n + 4] = H[4 * n + 1] = H1_4;
+
+    // ========================================================================
+    // H[1][5]: OSS1-DES1 coupling
+    // ========================================================================
+    double H1_5 = 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) * W_ad
+                   + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_d) * W_ad
+                   + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_c) * W_ad
+                   + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_c * n0_d) * W_ad;
+    H[1 * n + 5] = H[5 * n + 1] = H1_5;
+
+    // ========================================================================
+    // H[1][6]: OSS1-DES2 coupling
+    // ========================================================================
+    double H1_6 = 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_c) * W_ad
+                   - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_c * n0_d) * W_ad
+                   - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_b) * W_ad
+                   + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_b * n0_d) * W_ad;
+    H[1 * n + 6] = H[6 * n + 1] = H1_6;
+
+    // ========================================================================
+    // H[1][7]: OSS1-DOSS_SPS1_0 coupling
+    // ========================================================================
+    double H1_7 = std::sqrt(m0_b) * W_bc
+                   - std::sqrt(m0_c) * W_bc;
+    H[1 * n + 7] = H[7 * n + 1] = H1_7;
+
+    // ========================================================================
+    // H[1][8]: OSS1-DOSS_SPS1_1 coupling
+    // ========================================================================
+    double H1_8 = -(1.0 / std::sqrt(3.0)) * std::sqrt(m0_b) * delta.ab_ac
+                   - (1.0 / std::sqrt(3.0)) * std::sqrt(m0_c) * delta.ab_ac
+                   + (1.0 / std::sqrt(3.0)) * std::sqrt(m0_b) * delta.bd_cd
+                   + (1.0 / std::sqrt(3.0)) * std::sqrt(m0_c) * delta.bd_cd;
+    H[1 * n + 8] = H[8 * n + 1] = H1_8;
+
+    // ========================================================================
+    // H[2][3]: OSS2-OSS3 coupling
+    // ========================================================================
+    double H2_3 = -0.5 * std::sqrt(m0_a) * std::sqrt(m1_b) * W_ab
+                   + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_d) * W_ab
+                   + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_b) * delta.ac_bc
+                   + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_d) * delta.ac_bc
+                   + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_d) * delta.ad_bd
+                   + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_b) * delta.ad_bd;
+    H[2 * n + 3] = H[3 * n + 2] = H2_3;
+
+    // ========================================================================
+    // H[2][4]: OSS2-OSS4 coupling
+    // ========================================================================
+    double H2_4 = 0.5 * std::sqrt(m0_a) * std::sqrt(m1_a) * W_cd
+                   - 0.5 * std::sqrt(m0_d) * std::sqrt(m1_c) * W_cd
+                   + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_c) * delta.ac_ad
+                   + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_a) * delta.ac_ad
+                   + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_a) * delta.bc_bd
+                   + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_c) * delta.bc_bd;
     H[2 * n + 4] = H[4 * n + 2] = H2_4;
 
     // ========================================================================
     // H[2][5]: OSS2-DES1 coupling
     // ========================================================================
-    double H2_5 = 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_c) * W_ad
-                   - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_c * n0_d) * W_ad
-                   - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_b) * W_ad
-                   + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_b * n0_d) * W_ad;
+    double H2_5 = 0.5 * std::sqrt(m0_a) * std::sqrt(n0_b * n0_d) * W_bc
+                   - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_c * n0_d) * W_bc
+                   - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_b) * W_bc
+                   + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_c) * W_bc;
     H[2 * n + 5] = H[5 * n + 2] = H2_5;
 
     // ========================================================================
     // H[2][6]: OSS2-DES2 coupling
     // ========================================================================
-    double H2_6 = 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) * W_ad
-                   + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_d) * W_ad
-                   + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_c) * W_ad
-                   + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_c * n0_d) * W_ad;
+    double H2_6 = 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_b) * W_bc
+                   + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_c) * W_bc
+                   + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_b * n0_d) * W_bc
+                   + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d) * W_bc;
     H[2 * n + 6] = H[6 * n + 2] = H2_6;
 
     // ========================================================================
     // H[2][7]: OSS2-DOSS_SPS1_0 coupling
     // ========================================================================
-    double H2_7 = std::sqrt(m0_b) * W_bc
-                   - std::sqrt(m0_c) * W_bc;
+    double H2_7 = std::sqrt(m0_a) * W_ad
+                   - std::sqrt(m0_d) * W_ad;
     H[2 * n + 7] = H[7 * n + 2] = H2_7;
 
     // ========================================================================
     // H[2][8]: OSS2-DOSS_SPS1_1 coupling
     // ========================================================================
-    double H2_8 = -(1.0 / std::sqrt(3.0)) * std::sqrt(m0_b) * delta.ab_ac
-                   - (1.0 / std::sqrt(3.0)) * std::sqrt(m0_c) * delta.ab_ac
-                   + (1.0 / std::sqrt(3.0)) * std::sqrt(m0_b) * delta.bd_cd
-                   + (1.0 / std::sqrt(3.0)) * std::sqrt(m0_c) * delta.bd_cd;
+    double H2_8 = -(1.0 / std::sqrt(3.0)) * std::sqrt(m0_a) * delta.ab_bd
+                   - (1.0 / std::sqrt(3.0)) * std::sqrt(m0_d) * delta.ab_bd
+                   + (1.0 / std::sqrt(3.0)) * std::sqrt(m0_a) * delta.ac_cd
+                   + (1.0 / std::sqrt(3.0)) * std::sqrt(m0_d) * delta.ac_cd;
     H[2 * n + 8] = H[8 * n + 2] = H2_8;
 
     // ========================================================================
@@ -675,89 +586,89 @@ void REKS44_Scheme0_Spin0_3SA_9SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[3][5]: OSS3-DES1 coupling
     // ========================================================================
-    double H3_5 = 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_c) * W_bd
-                   + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b * n0_d) * W_bd
-                   + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c * n0_d) * delta.ab_ad
-                   - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_b) * delta.ab_ad
-                   + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) * delta.bc_cd
-                   - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d) * delta.bc_cd;
-    H[3 * n + 5] = H[5 * n + 3] = H3_5;
-
-    // ========================================================================
-    // H[3][6]: OSS3-DES2 coupling
-    // ========================================================================
-    double H3_6 = 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b * n0_d) * W_bd
-                   + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_c) * W_bd
-                   - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) * delta.ab_ad
-                   + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d) * delta.ab_ad
-                   - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c * n0_d) * delta.bc_cd
-                   + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_b) * delta.bc_cd;
-    H[3 * n + 6] = H[6 * n + 3] = H3_6;
-
-    // ========================================================================
-    // H[3][7]: OSS3-DOSS_SPS1_0 coupling
-    // ========================================================================
-    double H3_7 = -0.5 * std::sqrt(m1_a) * W_ac
-                   + 0.5 * std::sqrt(m1_c) * W_ac
-                   - 0.5 * std::sqrt(m1_a) * delta.ab_bc
-                   - 0.5 * std::sqrt(m1_c) * delta.ab_bc
-                   + 0.5 * std::sqrt(m1_a) * delta.ad_cd
-                   + 0.5 * std::sqrt(m1_c) * delta.ad_cd;
-    H[3 * n + 7] = H[7 * n + 3] = H3_7;
-
-    // ========================================================================
-    // H[3][8]: OSS3-DOSS_SPS1_1 coupling
-    // ========================================================================
-    double H3_8 = (std::sqrt(3.0) / 2.0) * std::sqrt(m1_a) * W_ac
-                   - (std::sqrt(3.0) / 2.0) * std::sqrt(m1_c) * W_ac
-                   - (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(m1_a) * delta.ab_bc
-                   - (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(m1_c) * delta.ab_bc
-                   + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(m1_a) * delta.ad_cd
-                   + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(m1_c) * delta.ad_cd;
-    H[3 * n + 8] = H[8 * n + 3] = H3_8;
-
-    // ========================================================================
-    // H[4][5]: OSS4-DES1 coupling
-    // ========================================================================
-    double H4_5 = 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_c) * W_ac
-                   + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b * n0_d) * W_ac
-                   - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) * delta.ab_bc
-                   + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c * n0_d) * delta.ab_bc
-                   - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c * n0_d) * delta.ad_cd
-                   + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_b) * delta.ad_cd;
-    H[4 * n + 5] = H[5 * n + 4] = H4_5;
-
-    // ========================================================================
-    // H[4][6]: OSS4-DES2 coupling
-    // ========================================================================
-    double H4_6 = 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b * n0_d) * W_ac
+    double H3_5 = 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b * n0_d) * W_ac
                    + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_c) * W_ac
                    + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c * n0_d) * delta.ab_bc
                    - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_b) * delta.ab_bc
                    + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) * delta.ad_cd
                    - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c * n0_d) * delta.ad_cd;
-    H[4 * n + 6] = H[6 * n + 4] = H4_6;
+    H[3 * n + 5] = H[5 * n + 3] = H3_5;
 
     // ========================================================================
-    // H[4][7]: OSS4-DOSS_SPS1_0 coupling
+    // H[3][6]: OSS3-DES2 coupling
     // ========================================================================
-    double H4_7 = -0.5 * std::sqrt(m1_b) * W_bd
+    double H3_6 = 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_c) * W_ac
+                   + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b * n0_d) * W_ac
+                   - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) * delta.ab_bc
+                   + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c * n0_d) * delta.ab_bc
+                   - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c * n0_d) * delta.ad_cd
+                   + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_b) * delta.ad_cd;
+    H[3 * n + 6] = H[6 * n + 3] = H3_6;
+
+    // ========================================================================
+    // H[3][7]: OSS3-DOSS_SPS1_0 coupling
+    // ========================================================================
+    double H3_7 = -0.5 * std::sqrt(m1_b) * W_bd
                    + 0.5 * std::sqrt(m1_d) * W_bd
                    - 0.5 * std::sqrt(m1_b) * delta.ab_ad
                    - 0.5 * std::sqrt(m1_d) * delta.ab_ad
                    + 0.5 * std::sqrt(m1_b) * delta.bc_cd
                    + 0.5 * std::sqrt(m1_d) * delta.bc_cd;
-    H[4 * n + 7] = H[7 * n + 4] = H4_7;
+    H[3 * n + 7] = H[7 * n + 3] = H3_7;
 
     // ========================================================================
-    // H[4][8]: OSS4-DOSS_SPS1_1 coupling
+    // H[3][8]: OSS3-DOSS_SPS1_1 coupling
     // ========================================================================
-    double H4_8 = (std::sqrt(3.0) / 2.0) * std::sqrt(m1_b) * W_bd
+    double H3_8 = (std::sqrt(3.0) / 2.0) * std::sqrt(m1_b) * W_bd
                    - (std::sqrt(3.0) / 2.0) * std::sqrt(m1_d) * W_bd
                    - (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(m1_b) * delta.ab_ad
                    - (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(m1_d) * delta.ab_ad
                    + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(m1_b) * delta.bc_cd
                    + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(m1_d) * delta.bc_cd;
+    H[3 * n + 8] = H[8 * n + 3] = H3_8;
+
+    // ========================================================================
+    // H[4][5]: OSS4-DES1 coupling
+    // ========================================================================
+    double H4_5 = 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b * n0_d) * W_bd
+                   + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_c) * W_bd
+                   - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) * delta.ab_ad
+                   + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d) * delta.ab_ad
+                   - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c * n0_d) * delta.bc_cd
+                   + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_b) * delta.bc_cd;
+    H[4 * n + 5] = H[5 * n + 4] = H4_5;
+
+    // ========================================================================
+    // H[4][6]: OSS4-DES2 coupling
+    // ========================================================================
+    double H4_6 = 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_c) * W_bd
+                   + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b * n0_d) * W_bd
+                   + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c * n0_d) * delta.ab_ad
+                   - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_b) * delta.ab_ad
+                   + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) * delta.bc_cd
+                   - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d) * delta.bc_cd;
+    H[4 * n + 6] = H[6 * n + 4] = H4_6;
+
+    // ========================================================================
+    // H[4][7]: OSS4-DOSS_SPS1_0 coupling
+    // ========================================================================
+    double H4_7 = -0.5 * std::sqrt(m1_a) * W_ac
+                   + 0.5 * std::sqrt(m1_c) * W_ac
+                   - 0.5 * std::sqrt(m1_a) * delta.ab_bc
+                   - 0.5 * std::sqrt(m1_c) * delta.ab_bc
+                   + 0.5 * std::sqrt(m1_a) * delta.ad_cd
+                   + 0.5 * std::sqrt(m1_c) * delta.ad_cd;
+    H[4 * n + 7] = H[7 * n + 4] = H4_7;
+
+    // ========================================================================
+    // H[4][8]: OSS4-DOSS_SPS1_1 coupling
+    // ========================================================================
+    double H4_8 = (std::sqrt(3.0) / 2.0) * std::sqrt(m1_a) * W_ac
+                   - (std::sqrt(3.0) / 2.0) * std::sqrt(m1_c) * W_ac
+                   - (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(m1_a) * delta.ab_bc
+                   - (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(m1_c) * delta.ab_bc
+                   + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(m1_a) * delta.ad_cd
+                   + (1.0 / (2.0 * std::sqrt(3.0))) * std::sqrt(m1_c) * delta.ad_cd;
     H[4 * n + 8] = H[8 * n + 4] = H4_8;
 
     // H[5][6]: DES1-DES2 = 0
@@ -768,11 +679,11 @@ void REKS44_Scheme0_Spin0_3SA_9SI::fill_SI_hamiltonian(
     // ========================================================================
     double H5_7 = -0.5 * std::sqrt(n0_a * n0_b) * delta.ab_cd
                    + 0.5 * std::sqrt(n0_c * n0_d) * delta.ab_cd
-                   - 0.5 * std::sqrt(n0_a * n0_c) * delta.ac_bd
-                   + 0.5 * std::sqrt(n0_b * n0_d) * delta.ac_bd
+                   + 0.5 * std::sqrt(n0_a * n0_c) * delta.ac_bd
+                   - 0.5 * std::sqrt(n0_b * n0_d) * delta.ac_bd
                    + std::sqrt(n0_a * n0_b) * delta.ad_bc
-                   + std::sqrt(n0_a * n0_c) * delta.ad_bc
-                   - std::sqrt(n0_b * n0_d) * delta.ad_bc
+                   - std::sqrt(n0_a * n0_c) * delta.ad_bc
+                   + std::sqrt(n0_b * n0_d) * delta.ad_bc
                    - std::sqrt(n0_c * n0_d) * delta.ad_bc;
     H[5 * n + 7] = H[7 * n + 5] = H5_7;
 
@@ -781,8 +692,8 @@ void REKS44_Scheme0_Spin0_3SA_9SI::fill_SI_hamiltonian(
     // ========================================================================
     double H5_8 = -(std::sqrt(3.0) / 2.0) * std::sqrt(n0_a * n0_b) * delta.ab_cd
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_c * n0_d) * delta.ab_cd
-                   + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_a * n0_c) * delta.ac_bd
-                   - (std::sqrt(3.0) / 2.0) * std::sqrt(n0_b * n0_d) * delta.ac_bd;
+                   - (std::sqrt(3.0) / 2.0) * std::sqrt(n0_a * n0_c) * delta.ac_bd
+                   + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_b * n0_d) * delta.ac_bd;
     H[5 * n + 8] = H[8 * n + 5] = H5_8;
 
     // ========================================================================
@@ -790,11 +701,11 @@ void REKS44_Scheme0_Spin0_3SA_9SI::fill_SI_hamiltonian(
     // ========================================================================
     double H6_7 = -0.5 * std::sqrt(n0_a * n0_b) * delta.ab_cd
                    + 0.5 * std::sqrt(n0_c * n0_d) * delta.ab_cd
-                   + 0.5 * std::sqrt(n0_a * n0_c) * delta.ac_bd
-                   - 0.5 * std::sqrt(n0_b * n0_d) * delta.ac_bd
+                   - 0.5 * std::sqrt(n0_a * n0_c) * delta.ac_bd
+                   + 0.5 * std::sqrt(n0_b * n0_d) * delta.ac_bd
                    + std::sqrt(n0_a * n0_b) * delta.ad_bc
-                   - std::sqrt(n0_a * n0_c) * delta.ad_bc
-                   + std::sqrt(n0_b * n0_d) * delta.ad_bc
+                   + std::sqrt(n0_a * n0_c) * delta.ad_bc
+                   - std::sqrt(n0_b * n0_d) * delta.ad_bc
                    - std::sqrt(n0_c * n0_d) * delta.ad_bc;
     H[6 * n + 7] = H[7 * n + 6] = H6_7;
 
@@ -803,8 +714,8 @@ void REKS44_Scheme0_Spin0_3SA_9SI::fill_SI_hamiltonian(
     // ========================================================================
     double H6_8 = -(std::sqrt(3.0) / 2.0) * std::sqrt(n0_a * n0_b) * delta.ab_cd
                    + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_c * n0_d) * delta.ab_cd
-                   - (std::sqrt(3.0) / 2.0) * std::sqrt(n0_a * n0_c) * delta.ac_bd
-                   + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_b * n0_d) * delta.ac_bd;
+                   + (std::sqrt(3.0) / 2.0) * std::sqrt(n0_a * n0_c) * delta.ac_bd
+                   - (std::sqrt(3.0) / 2.0) * std::sqrt(n0_b * n0_d) * delta.ac_bd;
     H[6 * n + 8] = H[8 * n + 6] = H6_8;
 
     // ========================================================================
@@ -813,6 +724,24 @@ void REKS44_Scheme0_Spin0_3SA_9SI::fill_SI_hamiltonian(
     double H7_8 = (std::sqrt(3.0) / 2.0) * E_micro[11]
                    - (std::sqrt(3.0) / 2.0) * E_micro[9];
     H[7 * n + 8] = H[8 * n + 7] = H7_8;
+}
+
+// ============================================================================
+// H_kl^scaled = p1 * H_kl^bare * exp(-p2*(Ek-El)^4)
+// ============================================================================
+
+std::vector<std::pair<int,int>> REKS44_Scheme0_Spin0_3SA_9SI::get_b50_element_pairs() const {
+    // 9SI indices: 0=PPS1, 1=OSS1, 2=OSS2, 3=OSS3, 4=OSS4, 5=DES1, 6=DES2
+    //              7=DOSS_SPS1_0, 8=DOSS_SPS1_1
+    //
+    // These H[i,j] use 4-index ERIs instead of 3-index XC kernel integrals:
+    return {
+        {0, 7}, {0, 8},   // PPS1 - DOSS_SPS1_0, DOSS_SPS1_1
+        {1, 2},   // OSS1 - OSS2
+        {3, 4},   // OSS3 - OSS4
+        {5, 7}, {5, 8},   // DES1 - DOSS_SPS1_0, DOSS_SPS1_1
+        {6, 7}, {6, 8}   // DES2 - DOSS_SPS1_0, DOSS_SPS1_1
+    };
 }
 
 // ============================================================================
@@ -831,14 +760,14 @@ void REKS44_Scheme0_Spin0_3SA_9SI::fill_SI_overlap(
     double n0_d = pairs_[0].fon_q;
 
     // OSS fractional occupation numbers
-    double m0_a = config_fon_p_[1][0];
-    double m0_b = config_fon_p_[2][0];
-    double m0_c = config_fon_q_[2][0];
-    double m0_d = config_fon_q_[1][0];
-    double m1_a = config_fon_p_[3][0];
-    double m1_b = config_fon_p_[4][0];
-    double m1_c = config_fon_q_[3][0];
-    double m1_d = config_fon_q_[4][0];
+    double m0_a = config_fon_p_[2][0];
+    double m0_b = config_fon_p_[1][0];
+    double m0_c = config_fon_q_[1][0];
+    double m0_d = config_fon_q_[2][0];
+    double m1_a = config_fon_p_[4][0];
+    double m1_b = config_fon_p_[3][0];
+    double m1_c = config_fon_q_[4][0];
+    double m1_d = config_fon_q_[3][0];
     // S[0][0]: PPS1
     double diag_0 = 0.25 * n0_a * n0_b
                     + 0.25 * n0_a * n0_c
@@ -846,20 +775,20 @@ void REKS44_Scheme0_Spin0_3SA_9SI::fill_SI_overlap(
                     + 0.25 * n0_c * n0_d;
     S[0 * n + 0] = diag_0;
     // S[1][1]: OSS1
-    double diag_1 = 0.5 * m0_a
-                    + 0.5 * m0_d;
+    double diag_1 = 0.5 * m0_b
+                    + 0.5 * m0_c;
     S[1 * n + 1] = diag_1;
     // S[2][2]: OSS2
-    double diag_2 = 0.5 * m0_b
-                    + 0.5 * m0_c;
+    double diag_2 = 0.5 * m0_a
+                    + 0.5 * m0_d;
     S[2 * n + 2] = diag_2;
     // S[3][3]: OSS3
-    double diag_3 = 0.5 * m1_a
-                    + 0.5 * m1_c;
+    double diag_3 = 0.5 * m1_b
+                    + 0.5 * m1_d;
     S[3 * n + 3] = diag_3;
     // S[4][4]: OSS4
-    double diag_4 = 0.5 * m1_b
-                    + 0.5 * m1_d;
+    double diag_4 = 0.5 * m1_a
+                    + 0.5 * m1_c;
     S[4 * n + 4] = diag_4;
     // S[5][5]: DES1
     double diag_5 = 0.25 * n0_a * n0_b
@@ -879,25 +808,6 @@ void REKS44_Scheme0_Spin0_3SA_9SI::fill_SI_overlap(
     S[8 * n + 8] = 1.0;
 }
 
-// ============================================================================
-// B50 element pairs: K2c-only off-diagonal SI Hamiltonian elements
-// ============================================================================
-
-std::vector<std::pair<int,int>> REKS44_Scheme0_Spin0_3SA_9SI::get_b50_element_pairs() const {
-    // 9SI indices: 0=PPS1, 1=OSS1, 2=OSS2, 3=OSS3, 4=OSS4,
-    //              5=DES1, 6=DES2, 7=DOSS_SPS1_0, 8=DOSS_SPS1_1
-    //
-    // Elements containing ONLY K2c (bare 4-index MO ERI, no XC kernel):
-    // Verified against ssr44.txt generator output (p1 * H[...] markers).
-    return {
-        {0, 7}, {0, 8},   // PPS1 - DOSS states
-        {1, 2},            // OSS1 - OSS2
-        {3, 4},            // OSS3 - OSS4
-        {5, 7}, {5, 8},   // DES1 - DOSS states
-        {6, 7}, {6, 8},   // DES2 - DOSS states
-    };
-}
-
 void REKS44_Scheme0_Spin0_3SA_9SI::print_si_results(
     const std::vector<double>& E_micro,
     const SIResult& si_result) const {
@@ -911,7 +821,7 @@ void REKS44_Scheme0_Spin0_3SA_9SI::print_si_results(
     outfile->Printf("\n  Diagonal Configuration Energies:\n");
     outfile->Printf("    E_PPS 1 (Perfectly Paired Singlet 1)= %20.12f Ha\n", si_result.hamiltonian[0 * n + 0]);
     outfile->Printf("    E_OSS 1 (Open-Shell Singlet 1)    = %20.12f Ha\n", si_result.hamiltonian[1 * n + 1]);
-    outfile->Printf("    E_DES 1 (Doubly Excited Singlet 1)= %20.12f Ha\n", si_result.hamiltonian[5 * n + 5]);
+    outfile->Printf("    E_OSS 2 (Open-Shell Singlet 2)    = %20.12f Ha\n", si_result.hamiltonian[2 * n + 2]);
 
     // Lagrangian couplings
     outfile->Printf("\n  Response Lagrangians:\n");

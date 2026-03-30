@@ -21,7 +21,10 @@ public:
     bool compute_config_fon_derivs(int K, int j,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
 
-    [[nodiscard]] double sa_config_weight(int /*K*/) const override { return 1.0 / 4.0; }
+    [[nodiscard]] double sa_config_weight(int K) const override { return (K == 0) ? w_pps_ : (1.0 - w_pps_) / 3.0; }
+    [[nodiscard]] bool has_hs() const override { return true; }
+    [[nodiscard]] int hs_config_index() const override { return 18; }
+    [[nodiscard]] double hs_weight() const override { return (1.0 - w_pps_) / 3.0; }
 
     void fill_SI_hamiltonian(
         std::vector<double>& H, int n,
@@ -42,7 +45,7 @@ public:
     [[nodiscard]] std::vector<std::pair<int,int>> get_b50_element_pairs() const override;
 
     std::vector<std::string> get_si_config_names() const override {
-        return {"PPS1", "OSS1", "OSS2", "PPS2", "OSS3", "OSS4", "DES1", "DES2", "DES3", "DES4", "OSS_DES1", "OSS_DES2", "OSS_DES3", "OSS_DES4", "DDES1", "DDES2", "DOSS_SPS1_0", "DOSS_SPS1_1", "HS"};
+        return {"PPS1", "OSS1", "OSS2", "PPS2", "OSS3", "OSS4", "DES1", "DES2", "DES3", "DES4", "OSS_DES1", "OSS_DES2", "OSS_DES3", "OSS_DES4", "DDES1", "DDES2", "DOSS_SPS1_0", "DOSS_SPS1_1"};
     }
 
 private:

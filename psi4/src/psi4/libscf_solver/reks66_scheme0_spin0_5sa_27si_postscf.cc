@@ -9050,7 +9050,7 @@ void REKS66_Scheme0_Spin0_5SA_27SI::print_si_results(
     const SIResult& si_result) const {
 
     outfile->Printf("\n  ============================================================\n");
-    outfile->Printf("                 27SI-5SA-REKS(6,6) State Energies\n");
+    outfile->Printf("                 27SI-4SA-REKS(6,6) State Energies\n");
     outfile->Printf("  ------------------------------------------------------------\n");
 
     // Diagonal configuration energies (from Hamiltonian diagonal)
@@ -9070,7 +9070,7 @@ void REKS66_Scheme0_Spin0_5SA_27SI::print_si_results(
 
     // 27SI eigenvalues
     int n_print = std::min(27, static_cast<int>(si_result.energies.size()));
-    outfile->Printf("\n  27SI-5SA-REKS(6,6) Adiabatic State Energies:\n");
+    outfile->Printf("\n  27SI-4SA-REKS(6,6) Adiabatic State Energies:\n");
     for (int i = 0; i < n_print; ++i) {
         outfile->Printf("    SSR State S%d  %22.12f Ha\n", i, si_result.energies[i]);
     }

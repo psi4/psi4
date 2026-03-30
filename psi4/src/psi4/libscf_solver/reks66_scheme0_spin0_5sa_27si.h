@@ -6,7 +6,7 @@
  * @brief REKS(6,6) active space: 6 electrons in 6 orbitals, 27 SI states
  *
  * 3 GVB pairs: (a,f), (b,e), (c,d)
- * 27 configs: PPS1, OSS1, OSS2, OSS3, HS, OSS4, OSS5, OSS6, OSS7, OSS8, OSS9, OSS10, OSS11, OSS12, OSS13, OSS14, OSS15, OSS16, OSS17, OSS18, DES1, DES2, DES3, TOSS_SPS1_0, TOSS_SPS1_1, TOSS_SPS1_2, TOSS_SPS1_3, TOSS_SPS1_4
+ * 27 configs: PPS1, OSS1, OSS2, OSS3, OSS4, OSS5, OSS6, OSS7, OSS8, OSS9, OSS10, OSS11, OSS12, OSS13, OSS14, OSS15, OSS16, OSS17, OSS18, DES1, DES2, DES3, TOSS_SPS1_0, TOSS_SPS1_1, TOSS_SPS1_2, TOSS_SPS1_3, TOSS_SPS1_4, HS
  */
 class REKS66_Scheme0_Spin0_5SA_27SI final : public REKSGeneratedSpace {
 public:
@@ -24,7 +24,10 @@ public:
     bool compute_config_fon_mixed_derivs(int K, int j1, int j2,
         std::vector<double>& d2C_mixed) const override;
 
-    [[nodiscard]] double sa_config_weight(int /*K*/) const override { return 1.0 / 5.0; }
+    [[nodiscard]] double sa_config_weight(int K) const override { return (K == 0) ? w_pps_ : (1.0 - w_pps_) / 4.0; }
+    [[nodiscard]] bool has_hs() const override { return true; }
+    [[nodiscard]] int hs_config_index() const override { return 27; }
+    [[nodiscard]] double hs_weight() const override { return (1.0 - w_pps_) / 4.0; }
 
     void fill_SI_hamiltonian(
         std::vector<double>& H, int n,
@@ -45,7 +48,7 @@ public:
     [[nodiscard]] std::vector<std::pair<int,int>> get_b50_element_pairs() const override;
 
     std::vector<std::string> get_si_config_names() const override {
-        return {"PPS1", "OSS1", "OSS2", "OSS3", "HS", "OSS4", "OSS5", "OSS6", "OSS7", "OSS8", "OSS9", "OSS10", "OSS11", "OSS12", "OSS13", "OSS14", "OSS15", "OSS16", "OSS17", "OSS18", "DES1", "DES2", "DES3", "TOSS_SPS1_0", "TOSS_SPS1_1", "TOSS_SPS1_2", "TOSS_SPS1_3", "TOSS_SPS1_4"};
+        return {"PPS1", "OSS1", "OSS2", "OSS3", "OSS4", "OSS5", "OSS6", "OSS7", "OSS8", "OSS9", "OSS10", "OSS11", "OSS12", "OSS13", "OSS14", "OSS15", "OSS16", "OSS17", "OSS18", "DES1", "DES2", "DES3", "TOSS_SPS1_0", "TOSS_SPS1_1", "TOSS_SPS1_2", "TOSS_SPS1_3", "TOSS_SPS1_4"};
     }
 
 private:
@@ -56,7 +59,6 @@ private:
     void compute_weights_OSS1(std::vector<double>& C_L) const;
     void compute_weights_OSS2(std::vector<double>& C_L) const;
     void compute_weights_OSS3(std::vector<double>& C_L) const;
-    void compute_weights_HS(std::vector<double>& C_L) const;
     void compute_weights_OSS4(std::vector<double>& C_L) const;
     void compute_weights_OSS5(std::vector<double>& C_L) const;
     void compute_weights_OSS6(std::vector<double>& C_L) const;
@@ -80,6 +82,7 @@ private:
     void compute_weights_TOSS_SPS1_2(std::vector<double>& C_L) const;
     void compute_weights_TOSS_SPS1_3(std::vector<double>& C_L) const;
     void compute_weights_TOSS_SPS1_4(std::vector<double>& C_L) const;
+    void compute_weights_HS(std::vector<double>& C_L) const;
 
     // SA weight derivative functions
     void compute_weight_derivs_PPS1(

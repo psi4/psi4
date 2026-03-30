@@ -48,48 +48,16 @@ namespace reks {
 REKS66_Scheme0_Spin0_5SA_27SI::REKS66_Scheme0_Spin0_5SA_27SI(double w_pps)
     : REKSGeneratedSpace(/*n_elec=*/6, /*n_orb=*/6, /*n_pairs=*/3,
                          /*n_micro=*/352, /*n_si=*/27, /*n_sa_micro=*/69,
-                         /*n_sa_cfg=*/5, /*n_cfg=*/27, w_pps) {
+                         /*n_sa_cfg=*/4, /*n_cfg=*/28, w_pps) {
     pairs_ = {GVBPair(0, 5, 1.0), GVBPair(1, 4, 1.0), GVBPair(2, 3, 1.0)};
     units_ = {{2, {0, 5}, 0, 1}, {2, {1, 4}, 1, 1}, {2, {2, 3}, 2, 1}};
     lagrangian_pairs_ = {{0, 5}, {1, 4}, {2, 3}, {0, 4}, {1, 5}, {0, 1}, {4, 5}, {0, 3}, {2, 5}, {0, 2}, {3, 5}, {1, 3}, {2, 4}, {1, 2}, {3, 4}};
-    config_fon_p_.resize(27);
-    config_fon_q_.resize(27);
-    config_fon_p_[1] = {2.0, 2.0};
-    config_fon_q_[1] = {0.0, 0.0};
-    config_fon_p_[2] = {2.0, 2.0};
-    config_fon_q_[2] = {0.0, 0.0};
-    config_fon_p_[3] = {2.0, 2.0};
-    config_fon_q_[3] = {0.0, 0.0};
-    config_fon_p_[5] = {2.0, 2.0};
-    config_fon_q_[5] = {0.0, 0.0};
-    config_fon_p_[6] = {2.0, 2.0};
-    config_fon_q_[6] = {0.0, 0.0};
-    config_fon_p_[7] = {2.0, 2.0};
-    config_fon_q_[7] = {0.0, 0.0};
-    config_fon_p_[8] = {2.0, 2.0};
-    config_fon_q_[8] = {0.0, 0.0};
-    config_fon_p_[9] = {2.0, 2.0};
-    config_fon_q_[9] = {0.0, 0.0};
-    config_fon_p_[10] = {2.0, 2.0};
-    config_fon_q_[10] = {0.0, 0.0};
-    config_fon_p_[11] = {2.0, 2.0};
-    config_fon_q_[11] = {0.0, 0.0};
-    config_fon_p_[12] = {2.0, 2.0};
-    config_fon_q_[12] = {0.0, 0.0};
-    config_fon_p_[13] = {2.0, 2.0};
-    config_fon_q_[13] = {0.0, 0.0};
-    config_fon_p_[14] = {2.0, 2.0};
-    config_fon_q_[14] = {0.0, 0.0};
-    config_fon_p_[15] = {2.0, 2.0};
-    config_fon_q_[15] = {0.0, 0.0};
-    config_fon_p_[16] = {2.0, 2.0};
-    config_fon_q_[16] = {0.0, 0.0};
-    config_fon_p_[17] = {2.0, 2.0};
-    config_fon_q_[17] = {0.0, 0.0};
-    config_fon_p_[18] = {2.0, 2.0};
-    config_fon_q_[18] = {0.0, 0.0};
-    config_fon_p_[19] = {2.0, 2.0};
-    config_fon_q_[19] = {0.0, 0.0};
+    config_fon_p_.resize(28);
+    config_fon_q_.resize(28);
+    for (int K = 1; K <= 18; ++K) {
+        config_fon_p_[K] = {2.0, 2.0};
+        config_fon_q_[K] = {0.0, 0.0};
+    }
     init_microstates();
     init_fon_solver_state();
 }
@@ -513,30 +481,30 @@ void REKS66_Scheme0_Spin0_5SA_27SI::compute_config_weights(int K, std::vector<do
         case 1: compute_weights_OSS1(C_L); break;
         case 2: compute_weights_OSS2(C_L); break;
         case 3: compute_weights_OSS3(C_L); break;
-        case 4: compute_weights_HS(C_L); break;
-        case 5: compute_weights_OSS4(C_L); break;
-        case 6: compute_weights_OSS5(C_L); break;
-        case 7: compute_weights_OSS6(C_L); break;
-        case 8: compute_weights_OSS7(C_L); break;
-        case 9: compute_weights_OSS8(C_L); break;
-        case 10: compute_weights_OSS9(C_L); break;
-        case 11: compute_weights_OSS10(C_L); break;
-        case 12: compute_weights_OSS11(C_L); break;
-        case 13: compute_weights_OSS12(C_L); break;
-        case 14: compute_weights_OSS13(C_L); break;
-        case 15: compute_weights_OSS14(C_L); break;
-        case 16: compute_weights_OSS15(C_L); break;
-        case 17: compute_weights_OSS16(C_L); break;
-        case 18: compute_weights_OSS17(C_L); break;
-        case 19: compute_weights_OSS18(C_L); break;
-        case 20: compute_weights_DES1(C_L); break;
-        case 21: compute_weights_DES2(C_L); break;
-        case 22: compute_weights_DES3(C_L); break;
-        case 23: compute_weights_TOSS_SPS1_0(C_L); break;
-        case 24: compute_weights_TOSS_SPS1_1(C_L); break;
-        case 25: compute_weights_TOSS_SPS1_2(C_L); break;
-        case 26: compute_weights_TOSS_SPS1_3(C_L); break;
-        case 27: compute_weights_TOSS_SPS1_4(C_L); break;
+        case 4: compute_weights_OSS4(C_L); break;
+        case 5: compute_weights_OSS5(C_L); break;
+        case 6: compute_weights_OSS6(C_L); break;
+        case 7: compute_weights_OSS7(C_L); break;
+        case 8: compute_weights_OSS8(C_L); break;
+        case 9: compute_weights_OSS9(C_L); break;
+        case 10: compute_weights_OSS10(C_L); break;
+        case 11: compute_weights_OSS11(C_L); break;
+        case 12: compute_weights_OSS12(C_L); break;
+        case 13: compute_weights_OSS13(C_L); break;
+        case 14: compute_weights_OSS14(C_L); break;
+        case 15: compute_weights_OSS15(C_L); break;
+        case 16: compute_weights_OSS16(C_L); break;
+        case 17: compute_weights_OSS17(C_L); break;
+        case 18: compute_weights_OSS18(C_L); break;
+        case 19: compute_weights_DES1(C_L); break;
+        case 20: compute_weights_DES2(C_L); break;
+        case 21: compute_weights_DES3(C_L); break;
+        case 22: compute_weights_TOSS_SPS1_0(C_L); break;
+        case 23: compute_weights_TOSS_SPS1_1(C_L); break;
+        case 24: compute_weights_TOSS_SPS1_2(C_L); break;
+        case 25: compute_weights_TOSS_SPS1_3(C_L); break;
+        case 26: compute_weights_TOSS_SPS1_4(C_L); break;
+        case 27: compute_weights_HS(C_L); break;
         default: C_L.assign(n_microstates(), 0.0); break;
     }
 }

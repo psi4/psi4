@@ -2870,7 +2870,7 @@ void REKS44_Scheme0_Spin0_4SA_18SI::print_si_results(
     const SIResult& si_result) const {
 
     outfile->Printf("\n  ============================================================\n");
-    outfile->Printf("                 18SI-4SA-REKS(4,4) State Energies\n");
+    outfile->Printf("                 18SI-3SA-REKS(4,4) State Energies\n");
     outfile->Printf("  ------------------------------------------------------------\n");
 
     // Diagonal configuration energies (from Hamiltonian diagonal)
@@ -2889,7 +2889,7 @@ void REKS44_Scheme0_Spin0_4SA_18SI::print_si_results(
 
     // 18SI eigenvalues
     int n_print = std::min(18, static_cast<int>(si_result.energies.size()));
-    outfile->Printf("\n  18SI-4SA-REKS(4,4) Adiabatic State Energies:\n");
+    outfile->Printf("\n  18SI-3SA-REKS(4,4) Adiabatic State Energies:\n");
     for (int i = 0; i < n_print; ++i) {
         outfile->Printf("    SSR State S%d  %22.12f Ha\n", i, si_result.energies[i]);
     }
