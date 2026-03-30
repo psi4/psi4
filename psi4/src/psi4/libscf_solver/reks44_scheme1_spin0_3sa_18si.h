@@ -10,7 +10,7 @@
  */
 class REKS44_Scheme1_Spin0_3SA_18SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS44_Scheme1_Spin0_3SA_18SI(double w_pps = 1.0/3.0);
+    explicit REKS44_Scheme1_Spin0_3SA_18SI(double w_pps = 1.0/3.0, bool include_hs = false);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,

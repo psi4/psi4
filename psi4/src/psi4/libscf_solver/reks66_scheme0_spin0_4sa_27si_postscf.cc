@@ -67,33 +67,33 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS4(std::vector<double>& C_
     C_L[52]  = 0.5 * m1_d * m1_e;
     C_L[53]  = -0.25 * m1_d * m1_e;
 
-    C_L[132] = +0.25 * f_interp_ce * m1_b;
-    C_L[133] = -0.25 * f_interp_ce * m1_b;
-    C_L[140] = -0.25 * f_interp_ce * m1_b;
-    C_L[142] = +0.25 * f_interp_ce * m1_b;
+    C_L[si_base_ + 64] = +0.25 * f_interp_ce * m1_b;
+    C_L[si_base_ + 65] = -0.25 * f_interp_ce * m1_b;
+    C_L[si_base_ + 72] = -0.25 * f_interp_ce * m1_b;
+    C_L[si_base_ + 74] = +0.25 * f_interp_ce * m1_b;
 
-    C_L[157] = 0.5 * m1_b * m1_e;
-    C_L[158] = -0.25 * m1_b * m1_e;
+    C_L[si_base_ + 89] = 0.5 * m1_b * m1_e;
+    C_L[si_base_ + 90] = -0.25 * m1_b * m1_e;
 
-    C_L[162] = +0.25 * f_interp_bd * m1_c;
-    C_L[165] = -0.25 * f_interp_bd * m1_c;
+    C_L[si_base_ + 94] = +0.25 * f_interp_bd * m1_c;
+    C_L[si_base_ + 97] = -0.25 * f_interp_bd * m1_c;
 
-    C_L[196] = +0.25 * f_interp_bd * m1_e;
-    C_L[198] = -0.25 * f_interp_bd * m1_e;
+    C_L[si_base_ + 128] = +0.25 * f_interp_bd * m1_e;
+    C_L[si_base_ + 130] = -0.25 * f_interp_bd * m1_e;
 
-    C_L[204] = -0.25 * f_interp_bd * m1_c;
-    C_L[208] = +0.25 * f_interp_bd * m1_c;
+    C_L[si_base_ + 136] = -0.25 * f_interp_bd * m1_c;
+    C_L[si_base_ + 140] = +0.25 * f_interp_bd * m1_c;
 
-    C_L[250] = -0.25 * f_interp_bd * m1_e;
-    C_L[254] = +0.25 * f_interp_bd * m1_e;
+    C_L[si_base_ + 182] = -0.25 * f_interp_bd * m1_e;
+    C_L[si_base_ + 186] = +0.25 * f_interp_bd * m1_e;
 
-    C_L[260] = 0.5 * m1_c * m1_d;
-    C_L[261] = -0.25 * m1_c * m1_d;
+    C_L[si_base_ + 192] = 0.5 * m1_c * m1_d;
+    C_L[si_base_ + 193] = -0.25 * m1_c * m1_d;
 
-    C_L[275] = +0.25 * f_interp_ce * m1_d;
-    C_L[276] = -0.25 * f_interp_ce * m1_d;
-    C_L[281] = -0.25 * f_interp_ce * m1_d;
-    C_L[283] = +0.25 * f_interp_ce * m1_d;
+    C_L[si_base_ + 207] = +0.25 * f_interp_ce * m1_d;
+    C_L[si_base_ + 208] = -0.25 * f_interp_ce * m1_d;
+    C_L[si_base_ + 213] = -0.25 * f_interp_ce * m1_d;
+    C_L[si_base_ + 215] = +0.25 * f_interp_ce * m1_d;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS5(std::vector<double>& C_L) const {
@@ -118,33 +118,33 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS5(std::vector<double>& C_
     C_L[60]  = -0.25 * f_interp_ce * m1_f;
     C_L[63]  = +0.25 * f_interp_ce * m1_f;
 
-    C_L[72]  = 0.5 * m1_a * m1_c;
-    C_L[73]  = -0.25 * m1_a * m1_c;
+    C_L[si_base_ + 4] = 0.5 * m1_a * m1_c;
+    C_L[si_base_ + 5] = -0.25 * m1_a * m1_c;
 
-    C_L[84]  = -0.25 * f_interp_ce * m1_a;
+    C_L[si_base_ + 16] = -0.25 * f_interp_ce * m1_a;
 
-    C_L[93]  = -0.25 * m1_a * m1_e;
-    C_L[98]  = 0.5 * m1_a * m1_e;
+    C_L[si_base_ + 25] = -0.25 * m1_a * m1_e;
+    C_L[si_base_ + 30] = 0.5 * m1_a * m1_e;
 
-    C_L[165] = -0.25 * f_interp_af * m1_c;
-    C_L[166] = +0.25 * f_interp_af * m1_c;
+    C_L[si_base_ + 97] = -0.25 * f_interp_af * m1_c;
+    C_L[si_base_ + 98] = +0.25 * f_interp_af * m1_c;
 
-    C_L[198] = -0.25 * f_interp_af * m1_e;
-    C_L[199] = +0.25 * f_interp_af * m1_e;
+    C_L[si_base_ + 130] = -0.25 * f_interp_af * m1_e;
+    C_L[si_base_ + 131] = +0.25 * f_interp_af * m1_e;
 
-    C_L[204] = -0.25 * f_interp_af * m1_c;
-    C_L[205] = +0.25 * f_interp_af * m1_c;
+    C_L[si_base_ + 136] = -0.25 * f_interp_af * m1_c;
+    C_L[si_base_ + 137] = +0.25 * f_interp_af * m1_c;
 
-    C_L[250] = -0.25 * f_interp_af * m1_e;
-    C_L[251] = +0.25 * f_interp_af * m1_e;
+    C_L[si_base_ + 182] = -0.25 * f_interp_af * m1_e;
+    C_L[si_base_ + 183] = +0.25 * f_interp_af * m1_e;
 
-    C_L[319] = -0.25 * m1_c * m1_f;
-    C_L[325] = 0.5 * m1_c * m1_f;
+    C_L[si_base_ + 251] = -0.25 * m1_c * m1_f;
+    C_L[si_base_ + 257] = 0.5 * m1_c * m1_f;
 
-    C_L[342] = -0.25 * f_interp_ce * m1_f;
+    C_L[si_base_ + 274] = -0.25 * f_interp_ce * m1_f;
 
-    C_L[345] = -0.25 * m1_e * m1_f;
-    C_L[346] = 0.5 * m1_e * m1_f;
+    C_L[si_base_ + 277] = -0.25 * m1_e * m1_f;
+    C_L[si_base_ + 278] = 0.5 * m1_e * m1_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS6(std::vector<double>& C_L) const {
@@ -169,31 +169,31 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS6(std::vector<double>& C_
     C_L[60]  = -0.25 * f_interp_bd * m1_f;
     C_L[61]  = +0.25 * f_interp_bd * m1_f;
 
-    C_L[68]  = 0.5 * m1_a * m1_b;
-    C_L[69]  = -0.25 * m1_a * m1_b;
+    C_L[si_base_] = 0.5 * m1_a * m1_b;
+    C_L[si_base_ + 1] = -0.25 * m1_a * m1_b;
 
-    C_L[84]  = -0.25 * f_interp_bd * m1_a;
+    C_L[si_base_ + 16] = -0.25 * f_interp_bd * m1_a;
 
-    C_L[108] = 0.5 * m1_a * m1_d;
-    C_L[109] = -0.25 * m1_a * m1_d;
+    C_L[si_base_ + 40] = 0.5 * m1_a * m1_d;
+    C_L[si_base_ + 41] = -0.25 * m1_a * m1_d;
 
-    C_L[133] = -0.25 * f_interp_af * m1_b;
-    C_L[134] = +0.25 * f_interp_af * m1_b;
-    C_L[140] = -0.25 * f_interp_af * m1_b;
-    C_L[141] = +0.25 * f_interp_af * m1_b;
+    C_L[si_base_ + 65] = -0.25 * f_interp_af * m1_b;
+    C_L[si_base_ + 66] = +0.25 * f_interp_af * m1_b;
+    C_L[si_base_ + 72] = -0.25 * f_interp_af * m1_b;
+    C_L[si_base_ + 73] = +0.25 * f_interp_af * m1_b;
 
-    C_L[276] = -0.25 * f_interp_af * m1_d;
-    C_L[277] = +0.25 * f_interp_af * m1_d;
-    C_L[281] = -0.25 * f_interp_af * m1_d;
-    C_L[282] = +0.25 * f_interp_af * m1_d;
+    C_L[si_base_ + 208] = -0.25 * f_interp_af * m1_d;
+    C_L[si_base_ + 209] = +0.25 * f_interp_af * m1_d;
+    C_L[si_base_ + 213] = -0.25 * f_interp_af * m1_d;
+    C_L[si_base_ + 214] = +0.25 * f_interp_af * m1_d;
 
-    C_L[309] = -0.25 * m1_b * m1_f;
-    C_L[310] = 0.5 * m1_b * m1_f;
+    C_L[si_base_ + 241] = -0.25 * m1_b * m1_f;
+    C_L[si_base_ + 242] = 0.5 * m1_b * m1_f;
 
-    C_L[342] = -0.25 * f_interp_bd * m1_f;
+    C_L[si_base_ + 274] = -0.25 * f_interp_bd * m1_f;
 
-    C_L[349] = -0.25 * m1_d * m1_f;
-    C_L[350] = 0.5 * m1_d * m1_f;
+    C_L[si_base_ + 281] = -0.25 * m1_d * m1_f;
+    C_L[si_base_ + 282] = 0.5 * m1_d * m1_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS7(std::vector<double>& C_L) const {
@@ -220,31 +220,31 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS7(std::vector<double>& C_
 
     C_L[43]  = +0.25 * f_interp_bf * m2_d;
 
-    C_L[127] = 0.5 * m2_b * m2_c;
-    C_L[128] = -0.25 * m2_b * m2_c;
+    C_L[si_base_ + 59] = 0.5 * m2_b * m2_c;
+    C_L[si_base_ + 60] = -0.25 * m2_b * m2_c;
 
-    C_L[129] = +0.25 * f_interp_cd * m2_b;
-    C_L[130] = -0.25 * f_interp_cd * m2_b;
-    C_L[135] = -0.25 * f_interp_cd * m2_b;
-    C_L[137] = +0.25 * f_interp_cd * m2_b;
+    C_L[si_base_ + 61] = +0.25 * f_interp_cd * m2_b;
+    C_L[si_base_ + 62] = -0.25 * f_interp_cd * m2_b;
+    C_L[si_base_ + 67] = -0.25 * f_interp_cd * m2_b;
+    C_L[si_base_ + 69] = +0.25 * f_interp_cd * m2_b;
 
-    C_L[144] = 0.5 * m2_b * m2_d;
-    C_L[145] = -0.25 * m2_b * m2_d;
+    C_L[si_base_ + 76] = 0.5 * m2_b * m2_d;
+    C_L[si_base_ + 77] = -0.25 * m2_b * m2_d;
 
-    C_L[210] = -0.25 * f_interp_bf * m2_c;
+    C_L[si_base_ + 142] = -0.25 * f_interp_bf * m2_c;
 
-    C_L[249] = -0.25 * f_interp_bf * m2_d;
+    C_L[si_base_ + 181] = -0.25 * f_interp_bf * m2_d;
 
-    C_L[273] = -0.25 * m2_c * m2_f;
-    C_L[274] = 0.5 * m2_c * m2_f;
+    C_L[si_base_ + 205] = -0.25 * m2_c * m2_f;
+    C_L[si_base_ + 206] = 0.5 * m2_c * m2_f;
 
-    C_L[278] = +0.25 * f_interp_cd * m2_f;
-    C_L[280] = -0.25 * f_interp_cd * m2_f;
-    C_L[286] = -0.25 * f_interp_cd * m2_f;
-    C_L[289] = +0.25 * f_interp_cd * m2_f;
+    C_L[si_base_ + 210] = +0.25 * f_interp_cd * m2_f;
+    C_L[si_base_ + 212] = -0.25 * f_interp_cd * m2_f;
+    C_L[si_base_ + 218] = -0.25 * f_interp_cd * m2_f;
+    C_L[si_base_ + 221] = +0.25 * f_interp_cd * m2_f;
 
-    C_L[290] = -0.25 * m2_d * m2_f;
-    C_L[291] = 0.5 * m2_d * m2_f;
+    C_L[si_base_ + 222] = -0.25 * m2_d * m2_f;
+    C_L[si_base_ + 223] = 0.5 * m2_d * m2_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS8(std::vector<double>& C_L) const {
@@ -271,31 +271,31 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS8(std::vector<double>& C_
 
     C_L[42]  = +0.25 * f_interp_ae * m2_d;
 
-    C_L[74]  = 0.5 * m2_a * m2_c;
-    C_L[75]  = -0.25 * m2_a * m2_c;
+    C_L[si_base_ + 6] = 0.5 * m2_a * m2_c;
+    C_L[si_base_ + 7] = -0.25 * m2_a * m2_c;
 
-    C_L[76]  = +0.25 * f_interp_cd * m2_a;
-    C_L[77]  = -0.25 * f_interp_cd * m2_a;
-    C_L[82]  = -0.25 * f_interp_cd * m2_a;
-    C_L[85]  = +0.25 * f_interp_cd * m2_a;
+    C_L[si_base_ + 8] = +0.25 * f_interp_cd * m2_a;
+    C_L[si_base_ + 9] = -0.25 * f_interp_cd * m2_a;
+    C_L[si_base_ + 14] = -0.25 * f_interp_cd * m2_a;
+    C_L[si_base_ + 17] = +0.25 * f_interp_cd * m2_a;
 
-    C_L[91]  = 0.5 * m2_a * m2_d;
-    C_L[92]  = -0.25 * m2_a * m2_d;
+    C_L[si_base_ + 23] = 0.5 * m2_a * m2_d;
+    C_L[si_base_ + 24] = -0.25 * m2_a * m2_d;
 
-    C_L[210] = -0.25 * f_interp_ae * m2_c;
+    C_L[si_base_ + 142] = -0.25 * f_interp_ae * m2_c;
 
-    C_L[249] = -0.25 * f_interp_ae * m2_d;
+    C_L[si_base_ + 181] = -0.25 * f_interp_ae * m2_d;
 
-    C_L[326] = 0.5 * m2_c * m2_e;
-    C_L[327] = -0.25 * m2_c * m2_e;
+    C_L[si_base_ + 258] = 0.5 * m2_c * m2_e;
+    C_L[si_base_ + 259] = -0.25 * m2_c * m2_e;
 
-    C_L[331] = +0.25 * f_interp_cd * m2_e;
-    C_L[332] = -0.25 * f_interp_cd * m2_e;
-    C_L[338] = -0.25 * f_interp_cd * m2_e;
-    C_L[340] = +0.25 * f_interp_cd * m2_e;
+    C_L[si_base_ + 263] = +0.25 * f_interp_cd * m2_e;
+    C_L[si_base_ + 264] = -0.25 * f_interp_cd * m2_e;
+    C_L[si_base_ + 270] = -0.25 * f_interp_cd * m2_e;
+    C_L[si_base_ + 272] = +0.25 * f_interp_cd * m2_e;
 
-    C_L[343] = 0.5 * m2_d * m2_e;
-    C_L[344] = -0.25 * m2_d * m2_e;
+    C_L[si_base_ + 275] = 0.5 * m2_d * m2_e;
+    C_L[si_base_ + 276] = -0.25 * m2_d * m2_e;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS9(std::vector<double>& C_L) const {
@@ -317,31 +317,31 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS9(std::vector<double>& C_
     C_L[66]  = -0.25 * m2_e * m2_f;
     C_L[67]  = 0.5 * m2_e * m2_f;
 
-    C_L[77]  = -0.25 * f_interp_bf * m2_a;
-    C_L[78]  = +0.25 * f_interp_bf * m2_a;
-    C_L[82]  = -0.25 * f_interp_bf * m2_a;
-    C_L[83]  = +0.25 * f_interp_bf * m2_a;
+    C_L[si_base_ + 9] = -0.25 * f_interp_bf * m2_a;
+    C_L[si_base_ + 10] = +0.25 * f_interp_bf * m2_a;
+    C_L[si_base_ + 14] = -0.25 * f_interp_bf * m2_a;
+    C_L[si_base_ + 15] = +0.25 * f_interp_bf * m2_a;
 
-    C_L[115] = -0.25 * m2_a * m2_f;
-    C_L[120] = 0.5 * m2_a * m2_f;
+    C_L[si_base_ + 47] = -0.25 * m2_a * m2_f;
+    C_L[si_base_ + 52] = 0.5 * m2_a * m2_f;
 
-    C_L[130] = -0.25 * f_interp_ae * m2_b;
-    C_L[131] = +0.25 * f_interp_ae * m2_b;
-    C_L[135] = -0.25 * f_interp_ae * m2_b;
-    C_L[136] = +0.25 * f_interp_ae * m2_b;
+    C_L[si_base_ + 62] = -0.25 * f_interp_ae * m2_b;
+    C_L[si_base_ + 63] = +0.25 * f_interp_ae * m2_b;
+    C_L[si_base_ + 67] = -0.25 * f_interp_ae * m2_b;
+    C_L[si_base_ + 68] = +0.25 * f_interp_ae * m2_b;
 
-    C_L[279] = +0.25 * f_interp_ae * m2_f;
-    C_L[280] = -0.25 * f_interp_ae * m2_f;
-    C_L[285] = +0.25 * f_interp_ae * m2_f;
-    C_L[286] = -0.25 * f_interp_ae * m2_f;
+    C_L[si_base_ + 211] = +0.25 * f_interp_ae * m2_f;
+    C_L[si_base_ + 212] = -0.25 * f_interp_ae * m2_f;
+    C_L[si_base_ + 217] = +0.25 * f_interp_ae * m2_f;
+    C_L[si_base_ + 218] = -0.25 * f_interp_ae * m2_f;
 
-    C_L[298] = -0.25 * m2_b * m2_e;
-    C_L[302] = 0.5 * m2_b * m2_e;
+    C_L[si_base_ + 230] = -0.25 * m2_b * m2_e;
+    C_L[si_base_ + 234] = 0.5 * m2_b * m2_e;
 
-    C_L[332] = -0.25 * f_interp_bf * m2_e;
-    C_L[333] = +0.25 * f_interp_bf * m2_e;
-    C_L[338] = -0.25 * f_interp_bf * m2_e;
-    C_L[339] = +0.25 * f_interp_bf * m2_e;
+    C_L[si_base_ + 264] = -0.25 * f_interp_bf * m2_e;
+    C_L[si_base_ + 265] = +0.25 * f_interp_bf * m2_e;
+    C_L[si_base_ + 270] = -0.25 * f_interp_bf * m2_e;
+    C_L[si_base_ + 271] = +0.25 * f_interp_bf * m2_e;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS10(std::vector<double>& C_L) const {
@@ -358,39 +358,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS10(std::vector<double>& C
     const double f_interp_bd = f_interp(m3_b * m3_d);
     const double f_interp_cf = f_interp(m3_c * m3_f);
 
-    C_L[127] = 0.5 * m3_b * m3_c;
-    C_L[128] = -0.25 * m3_b * m3_c;
+    C_L[si_base_ + 59] = 0.5 * m3_b * m3_c;
+    C_L[si_base_ + 60] = -0.25 * m3_b * m3_c;
 
-    C_L[133] = -0.25 * f_interp_cf * m3_b;
-    C_L[134] = +0.25 * f_interp_cf * m3_b;
-    C_L[142] = +0.25 * f_interp_cf * m3_b;
-    C_L[143] = -0.25 * f_interp_cf * m3_b;
+    C_L[si_base_ + 65] = -0.25 * f_interp_cf * m3_b;
+    C_L[si_base_ + 66] = +0.25 * f_interp_cf * m3_b;
+    C_L[si_base_ + 74] = +0.25 * f_interp_cf * m3_b;
+    C_L[si_base_ + 75] = -0.25 * f_interp_cf * m3_b;
 
-    C_L[159] = -0.25 * m3_b * m3_f;
-    C_L[160] = 0.5 * m3_b * m3_f;
+    C_L[si_base_ + 91] = -0.25 * m3_b * m3_f;
+    C_L[si_base_ + 92] = 0.5 * m3_b * m3_f;
 
-    C_L[161] = +0.25 * f_interp_bd * m3_c;
-    C_L[163] = -0.25 * f_interp_bd * m3_c;
+    C_L[si_base_ + 93] = +0.25 * f_interp_bd * m3_c;
+    C_L[si_base_ + 95] = -0.25 * f_interp_bd * m3_c;
 
-    C_L[197] = +0.25 * f_interp_bd * m3_f;
-    C_L[201] = -0.25 * f_interp_bd * m3_f;
+    C_L[si_base_ + 129] = +0.25 * f_interp_bd * m3_f;
+    C_L[si_base_ + 133] = -0.25 * f_interp_bd * m3_f;
 
-    C_L[202] = -0.25 * f_interp_bd * m3_c;
-    C_L[206] = +0.25 * f_interp_bd * m3_c;
+    C_L[si_base_ + 134] = -0.25 * f_interp_bd * m3_c;
+    C_L[si_base_ + 138] = +0.25 * f_interp_bd * m3_c;
 
-    C_L[253] = -0.25 * f_interp_bd * m3_f;
-    C_L[257] = +0.25 * f_interp_bd * m3_f;
+    C_L[si_base_ + 185] = -0.25 * f_interp_bd * m3_f;
+    C_L[si_base_ + 189] = +0.25 * f_interp_bd * m3_f;
 
-    C_L[258] = 0.5 * m3_c * m3_d;
-    C_L[259] = -0.25 * m3_c * m3_d;
+    C_L[si_base_ + 190] = 0.5 * m3_c * m3_d;
+    C_L[si_base_ + 191] = -0.25 * m3_c * m3_d;
 
-    C_L[276] = -0.25 * f_interp_cf * m3_d;
-    C_L[277] = +0.25 * f_interp_cf * m3_d;
-    C_L[283] = +0.25 * f_interp_cf * m3_d;
-    C_L[284] = -0.25 * f_interp_cf * m3_d;
+    C_L[si_base_ + 208] = -0.25 * f_interp_cf * m3_d;
+    C_L[si_base_ + 209] = +0.25 * f_interp_cf * m3_d;
+    C_L[si_base_ + 215] = +0.25 * f_interp_cf * m3_d;
+    C_L[si_base_ + 216] = -0.25 * f_interp_cf * m3_d;
 
-    C_L[290] = -0.25 * m3_d * m3_f;
-    C_L[291] = 0.5 * m3_d * m3_f;
+    C_L[si_base_ + 222] = -0.25 * m3_d * m3_f;
+    C_L[si_base_ + 223] = 0.5 * m3_d * m3_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS11(std::vector<double>& C_L) const {
@@ -407,39 +407,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS11(std::vector<double>& C
     const double f_interp_ae = f_interp(m3_a * m3_e);
     const double f_interp_cf = f_interp(m3_c * m3_f);
 
-    C_L[72]  = 0.5 * m3_a * m3_c;
-    C_L[73]  = -0.25 * m3_a * m3_c;
+    C_L[si_base_ + 4] = 0.5 * m3_a * m3_c;
+    C_L[si_base_ + 5] = -0.25 * m3_a * m3_c;
 
-    C_L[77]  = -0.25 * f_interp_cf * m3_a;
-    C_L[78]  = +0.25 * f_interp_cf * m3_a;
-    C_L[85]  = +0.25 * f_interp_cf * m3_a;
-    C_L[86]  = -0.25 * f_interp_cf * m3_a;
+    C_L[si_base_ + 9] = -0.25 * f_interp_cf * m3_a;
+    C_L[si_base_ + 10] = +0.25 * f_interp_cf * m3_a;
+    C_L[si_base_ + 17] = +0.25 * f_interp_cf * m3_a;
+    C_L[si_base_ + 18] = -0.25 * f_interp_cf * m3_a;
 
-    C_L[97]  = -0.25 * m3_a * m3_f;
-    C_L[103] = 0.5 * m3_a * m3_f;
+    C_L[si_base_ + 29] = -0.25 * m3_a * m3_f;
+    C_L[si_base_ + 35] = 0.5 * m3_a * m3_f;
 
-    C_L[163] = -0.25 * f_interp_ae * m3_c;
-    C_L[164] = +0.25 * f_interp_ae * m3_c;
+    C_L[si_base_ + 95] = -0.25 * f_interp_ae * m3_c;
+    C_L[si_base_ + 96] = +0.25 * f_interp_ae * m3_c;
 
-    C_L[200] = +0.25 * f_interp_ae * m3_f;
-    C_L[201] = -0.25 * f_interp_ae * m3_f;
+    C_L[si_base_ + 132] = +0.25 * f_interp_ae * m3_f;
+    C_L[si_base_ + 133] = -0.25 * f_interp_ae * m3_f;
 
-    C_L[202] = -0.25 * f_interp_ae * m3_c;
-    C_L[203] = +0.25 * f_interp_ae * m3_c;
+    C_L[si_base_ + 134] = -0.25 * f_interp_ae * m3_c;
+    C_L[si_base_ + 135] = +0.25 * f_interp_ae * m3_c;
 
-    C_L[252] = +0.25 * f_interp_ae * m3_f;
-    C_L[253] = -0.25 * f_interp_ae * m3_f;
+    C_L[si_base_ + 184] = +0.25 * f_interp_ae * m3_f;
+    C_L[si_base_ + 185] = -0.25 * f_interp_ae * m3_f;
 
-    C_L[315] = -0.25 * m3_c * m3_e;
-    C_L[320] = 0.5 * m3_c * m3_e;
+    C_L[si_base_ + 247] = -0.25 * m3_c * m3_e;
+    C_L[si_base_ + 252] = 0.5 * m3_c * m3_e;
 
-    C_L[332] = -0.25 * f_interp_cf * m3_e;
-    C_L[333] = +0.25 * f_interp_cf * m3_e;
-    C_L[340] = +0.25 * f_interp_cf * m3_e;
-    C_L[341] = -0.25 * f_interp_cf * m3_e;
+    C_L[si_base_ + 264] = -0.25 * f_interp_cf * m3_e;
+    C_L[si_base_ + 265] = +0.25 * f_interp_cf * m3_e;
+    C_L[si_base_ + 272] = +0.25 * f_interp_cf * m3_e;
+    C_L[si_base_ + 273] = -0.25 * f_interp_cf * m3_e;
 
-    C_L[345] = -0.25 * m3_e * m3_f;
-    C_L[346] = 0.5 * m3_e * m3_f;
+    C_L[si_base_ + 277] = -0.25 * m3_e * m3_f;
+    C_L[si_base_ + 278] = 0.5 * m3_e * m3_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS12(std::vector<double>& C_L) const {
@@ -456,37 +456,37 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS12(std::vector<double>& C
     const double f_interp_ae = f_interp(m3_a * m3_e);
     const double f_interp_bd = f_interp(m3_b * m3_d);
 
-    C_L[70]  = 0.5 * m3_a * m3_b;
-    C_L[71]  = -0.25 * m3_a * m3_b;
+    C_L[si_base_ + 2] = 0.5 * m3_a * m3_b;
+    C_L[si_base_ + 3] = -0.25 * m3_a * m3_b;
 
-    C_L[76]  = +0.25 * f_interp_bd * m3_a;
-    C_L[77]  = -0.25 * f_interp_bd * m3_a;
-    C_L[83]  = +0.25 * f_interp_bd * m3_a;
-    C_L[86]  = -0.25 * f_interp_bd * m3_a;
+    C_L[si_base_ + 8] = +0.25 * f_interp_bd * m3_a;
+    C_L[si_base_ + 9] = -0.25 * f_interp_bd * m3_a;
+    C_L[si_base_ + 15] = +0.25 * f_interp_bd * m3_a;
+    C_L[si_base_ + 18] = -0.25 * f_interp_bd * m3_a;
 
-    C_L[110] = 0.5 * m3_a * m3_d;
-    C_L[111] = -0.25 * m3_a * m3_d;
+    C_L[si_base_ + 42] = 0.5 * m3_a * m3_d;
+    C_L[si_base_ + 43] = -0.25 * m3_a * m3_d;
 
-    C_L[132] = +0.25 * f_interp_ae * m3_b;
-    C_L[133] = -0.25 * f_interp_ae * m3_b;
-    C_L[141] = +0.25 * f_interp_ae * m3_b;
-    C_L[143] = -0.25 * f_interp_ae * m3_b;
+    C_L[si_base_ + 64] = +0.25 * f_interp_ae * m3_b;
+    C_L[si_base_ + 65] = -0.25 * f_interp_ae * m3_b;
+    C_L[si_base_ + 73] = +0.25 * f_interp_ae * m3_b;
+    C_L[si_base_ + 75] = -0.25 * f_interp_ae * m3_b;
 
-    C_L[275] = +0.25 * f_interp_ae * m3_d;
-    C_L[276] = -0.25 * f_interp_ae * m3_d;
-    C_L[282] = +0.25 * f_interp_ae * m3_d;
-    C_L[284] = -0.25 * f_interp_ae * m3_d;
+    C_L[si_base_ + 207] = +0.25 * f_interp_ae * m3_d;
+    C_L[si_base_ + 208] = -0.25 * f_interp_ae * m3_d;
+    C_L[si_base_ + 214] = +0.25 * f_interp_ae * m3_d;
+    C_L[si_base_ + 216] = -0.25 * f_interp_ae * m3_d;
 
-    C_L[307] = 0.5 * m3_b * m3_e;
-    C_L[308] = -0.25 * m3_b * m3_e;
+    C_L[si_base_ + 239] = 0.5 * m3_b * m3_e;
+    C_L[si_base_ + 240] = -0.25 * m3_b * m3_e;
 
-    C_L[331] = +0.25 * f_interp_bd * m3_e;
-    C_L[332] = -0.25 * f_interp_bd * m3_e;
-    C_L[339] = +0.25 * f_interp_bd * m3_e;
-    C_L[341] = -0.25 * f_interp_bd * m3_e;
+    C_L[si_base_ + 263] = +0.25 * f_interp_bd * m3_e;
+    C_L[si_base_ + 264] = -0.25 * f_interp_bd * m3_e;
+    C_L[si_base_ + 271] = +0.25 * f_interp_bd * m3_e;
+    C_L[si_base_ + 273] = -0.25 * f_interp_bd * m3_e;
 
-    C_L[347] = 0.5 * m3_d * m3_e;
-    C_L[348] = -0.25 * m3_d * m3_e;
+    C_L[si_base_ + 279] = 0.5 * m3_d * m3_e;
+    C_L[si_base_ + 280] = -0.25 * m3_d * m3_e;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS13(std::vector<double>& C_L) const {
@@ -503,39 +503,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS13(std::vector<double>& C
     const double f_interp_bf = f_interp(m4_b * m4_f);
     const double f_interp_ce = f_interp(m4_c * m4_e);
 
-    C_L[125] = 0.5 * m4_b * m4_c;
-    C_L[126] = -0.25 * m4_b * m4_c;
+    C_L[si_base_ + 57] = 0.5 * m4_b * m4_c;
+    C_L[si_base_ + 58] = -0.25 * m4_b * m4_c;
 
-    C_L[130] = -0.25 * f_interp_ce * m4_b;
-    C_L[131] = +0.25 * f_interp_ce * m4_b;
-    C_L[137] = +0.25 * f_interp_ce * m4_b;
-    C_L[138] = -0.25 * f_interp_ce * m4_b;
+    C_L[si_base_ + 62] = -0.25 * f_interp_ce * m4_b;
+    C_L[si_base_ + 63] = +0.25 * f_interp_ce * m4_b;
+    C_L[si_base_ + 69] = +0.25 * f_interp_ce * m4_b;
+    C_L[si_base_ + 70] = -0.25 * f_interp_ce * m4_b;
 
-    C_L[146] = -0.25 * m4_b * m4_e;
-    C_L[151] = 0.5 * m4_b * m4_e;
+    C_L[si_base_ + 78] = -0.25 * m4_b * m4_e;
+    C_L[si_base_ + 83] = 0.5 * m4_b * m4_e;
 
-    C_L[165] = -0.25 * f_interp_bf * m4_c;
-    C_L[166] = +0.25 * f_interp_bf * m4_c;
+    C_L[si_base_ + 97] = -0.25 * f_interp_bf * m4_c;
+    C_L[si_base_ + 98] = +0.25 * f_interp_bf * m4_c;
 
-    C_L[198] = -0.25 * f_interp_bf * m4_e;
-    C_L[199] = +0.25 * f_interp_bf * m4_e;
+    C_L[si_base_ + 130] = -0.25 * f_interp_bf * m4_e;
+    C_L[si_base_ + 131] = +0.25 * f_interp_bf * m4_e;
 
-    C_L[208] = +0.25 * f_interp_bf * m4_c;
-    C_L[209] = -0.25 * f_interp_bf * m4_c;
+    C_L[si_base_ + 140] = +0.25 * f_interp_bf * m4_c;
+    C_L[si_base_ + 141] = -0.25 * f_interp_bf * m4_c;
 
-    C_L[254] = +0.25 * f_interp_bf * m4_e;
-    C_L[255] = -0.25 * f_interp_bf * m4_e;
+    C_L[si_base_ + 186] = +0.25 * f_interp_bf * m4_e;
+    C_L[si_base_ + 187] = -0.25 * f_interp_bf * m4_e;
 
-    C_L[266] = -0.25 * m4_c * m4_f;
-    C_L[272] = 0.5 * m4_c * m4_f;
+    C_L[si_base_ + 198] = -0.25 * m4_c * m4_f;
+    C_L[si_base_ + 204] = 0.5 * m4_c * m4_f;
 
-    C_L[279] = +0.25 * f_interp_ce * m4_f;
-    C_L[280] = -0.25 * f_interp_ce * m4_f;
-    C_L[288] = -0.25 * f_interp_ce * m4_f;
-    C_L[289] = +0.25 * f_interp_ce * m4_f;
+    C_L[si_base_ + 211] = +0.25 * f_interp_ce * m4_f;
+    C_L[si_base_ + 212] = -0.25 * f_interp_ce * m4_f;
+    C_L[si_base_ + 220] = -0.25 * f_interp_ce * m4_f;
+    C_L[si_base_ + 221] = +0.25 * f_interp_ce * m4_f;
 
-    C_L[292] = -0.25 * m4_e * m4_f;
-    C_L[293] = 0.5 * m4_e * m4_f;
+    C_L[si_base_ + 224] = -0.25 * m4_e * m4_f;
+    C_L[si_base_ + 225] = 0.5 * m4_e * m4_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS14(std::vector<double>& C_L) const {
@@ -552,39 +552,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS14(std::vector<double>& C
     const double f_interp_ad = f_interp(m4_a * m4_d);
     const double f_interp_ce = f_interp(m4_c * m4_e);
 
-    C_L[74]  = 0.5 * m4_a * m4_c;
-    C_L[75]  = -0.25 * m4_a * m4_c;
+    C_L[si_base_ + 6] = 0.5 * m4_a * m4_c;
+    C_L[si_base_ + 7] = -0.25 * m4_a * m4_c;
 
-    C_L[79]  = +0.25 * f_interp_ce * m4_a;
-    C_L[80]  = -0.25 * f_interp_ce * m4_a;
-    C_L[87]  = -0.25 * f_interp_ce * m4_a;
-    C_L[89]  = +0.25 * f_interp_ce * m4_a;
+    C_L[si_base_ + 11] = +0.25 * f_interp_ce * m4_a;
+    C_L[si_base_ + 12] = -0.25 * f_interp_ce * m4_a;
+    C_L[si_base_ + 19] = -0.25 * f_interp_ce * m4_a;
+    C_L[si_base_ + 21] = +0.25 * f_interp_ce * m4_a;
 
-    C_L[104] = 0.5 * m4_a * m4_e;
-    C_L[105] = -0.25 * m4_a * m4_e;
+    C_L[si_base_ + 36] = 0.5 * m4_a * m4_e;
+    C_L[si_base_ + 37] = -0.25 * m4_a * m4_e;
 
-    C_L[162] = +0.25 * f_interp_ad * m4_c;
-    C_L[165] = -0.25 * f_interp_ad * m4_c;
+    C_L[si_base_ + 94] = +0.25 * f_interp_ad * m4_c;
+    C_L[si_base_ + 97] = -0.25 * f_interp_ad * m4_c;
 
-    C_L[196] = +0.25 * f_interp_ad * m4_e;
-    C_L[198] = -0.25 * f_interp_ad * m4_e;
+    C_L[si_base_ + 128] = +0.25 * f_interp_ad * m4_e;
+    C_L[si_base_ + 130] = -0.25 * f_interp_ad * m4_e;
 
-    C_L[205] = +0.25 * f_interp_ad * m4_c;
-    C_L[209] = -0.25 * f_interp_ad * m4_c;
+    C_L[si_base_ + 137] = +0.25 * f_interp_ad * m4_c;
+    C_L[si_base_ + 141] = -0.25 * f_interp_ad * m4_c;
 
-    C_L[251] = +0.25 * f_interp_ad * m4_e;
-    C_L[255] = -0.25 * f_interp_ad * m4_e;
+    C_L[si_base_ + 183] = +0.25 * f_interp_ad * m4_e;
+    C_L[si_base_ + 187] = -0.25 * f_interp_ad * m4_e;
 
-    C_L[313] = 0.5 * m4_c * m4_d;
-    C_L[314] = -0.25 * m4_c * m4_d;
+    C_L[si_base_ + 245] = 0.5 * m4_c * m4_d;
+    C_L[si_base_ + 246] = -0.25 * m4_c * m4_d;
 
-    C_L[328] = +0.25 * f_interp_ce * m4_d;
-    C_L[329] = -0.25 * f_interp_ce * m4_d;
-    C_L[334] = -0.25 * f_interp_ce * m4_d;
-    C_L[336] = +0.25 * f_interp_ce * m4_d;
+    C_L[si_base_ + 260] = +0.25 * f_interp_ce * m4_d;
+    C_L[si_base_ + 261] = -0.25 * f_interp_ce * m4_d;
+    C_L[si_base_ + 266] = -0.25 * f_interp_ce * m4_d;
+    C_L[si_base_ + 268] = +0.25 * f_interp_ce * m4_d;
 
-    C_L[343] = 0.5 * m4_d * m4_e;
-    C_L[344] = -0.25 * m4_d * m4_e;
+    C_L[si_base_ + 275] = 0.5 * m4_d * m4_e;
+    C_L[si_base_ + 276] = -0.25 * m4_d * m4_e;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS15(std::vector<double>& C_L) const {
@@ -601,37 +601,37 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS15(std::vector<double>& C
     const double f_interp_ad = f_interp(m4_a * m4_d);
     const double f_interp_bf = f_interp(m4_b * m4_f);
 
-    C_L[68]  = 0.5 * m4_a * m4_b;
-    C_L[69]  = -0.25 * m4_a * m4_b;
+    C_L[si_base_] = 0.5 * m4_a * m4_b;
+    C_L[si_base_ + 1] = -0.25 * m4_a * m4_b;
 
-    C_L[80]  = -0.25 * f_interp_bf * m4_a;
-    C_L[81]  = +0.25 * f_interp_bf * m4_a;
-    C_L[87]  = -0.25 * f_interp_bf * m4_a;
-    C_L[88]  = +0.25 * f_interp_bf * m4_a;
+    C_L[si_base_ + 12] = -0.25 * f_interp_bf * m4_a;
+    C_L[si_base_ + 13] = +0.25 * f_interp_bf * m4_a;
+    C_L[si_base_ + 19] = -0.25 * f_interp_bf * m4_a;
+    C_L[si_base_ + 20] = +0.25 * f_interp_bf * m4_a;
 
-    C_L[123] = -0.25 * m4_a * m4_f;
-    C_L[124] = 0.5 * m4_a * m4_f;
+    C_L[si_base_ + 55] = -0.25 * m4_a * m4_f;
+    C_L[si_base_ + 56] = 0.5 * m4_a * m4_f;
 
-    C_L[129] = +0.25 * f_interp_ad * m4_b;
-    C_L[130] = -0.25 * f_interp_ad * m4_b;
-    C_L[136] = +0.25 * f_interp_ad * m4_b;
-    C_L[138] = -0.25 * f_interp_ad * m4_b;
+    C_L[si_base_ + 61] = +0.25 * f_interp_ad * m4_b;
+    C_L[si_base_ + 62] = -0.25 * f_interp_ad * m4_b;
+    C_L[si_base_ + 68] = +0.25 * f_interp_ad * m4_b;
+    C_L[si_base_ + 70] = -0.25 * f_interp_ad * m4_b;
 
-    C_L[278] = +0.25 * f_interp_ad * m4_f;
-    C_L[280] = -0.25 * f_interp_ad * m4_f;
-    C_L[285] = +0.25 * f_interp_ad * m4_f;
-    C_L[288] = -0.25 * f_interp_ad * m4_f;
+    C_L[si_base_ + 210] = +0.25 * f_interp_ad * m4_f;
+    C_L[si_base_ + 212] = -0.25 * f_interp_ad * m4_f;
+    C_L[si_base_ + 217] = +0.25 * f_interp_ad * m4_f;
+    C_L[si_base_ + 220] = -0.25 * f_interp_ad * m4_f;
 
-    C_L[294] = 0.5 * m4_b * m4_d;
-    C_L[295] = -0.25 * m4_b * m4_d;
+    C_L[si_base_ + 226] = 0.5 * m4_b * m4_d;
+    C_L[si_base_ + 227] = -0.25 * m4_b * m4_d;
 
-    C_L[329] = -0.25 * f_interp_bf * m4_d;
-    C_L[330] = +0.25 * f_interp_bf * m4_d;
-    C_L[334] = -0.25 * f_interp_bf * m4_d;
-    C_L[335] = +0.25 * f_interp_bf * m4_d;
+    C_L[si_base_ + 261] = -0.25 * f_interp_bf * m4_d;
+    C_L[si_base_ + 262] = +0.25 * f_interp_bf * m4_d;
+    C_L[si_base_ + 266] = -0.25 * f_interp_bf * m4_d;
+    C_L[si_base_ + 267] = +0.25 * f_interp_bf * m4_d;
 
-    C_L[349] = -0.25 * m4_d * m4_f;
-    C_L[350] = 0.5 * m4_d * m4_f;
+    C_L[si_base_ + 281] = -0.25 * m4_d * m4_f;
+    C_L[si_base_ + 282] = 0.5 * m4_d * m4_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS16(std::vector<double>& C_L) const {
@@ -656,33 +656,33 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS16(std::vector<double>& C
     C_L[48]  = +0.25 * f_interp_cf * m5_e;
     C_L[51]  = +0.25 * f_interp_cf * m5_e;
 
-    C_L[125] = 0.5 * m5_b * m5_c;
-    C_L[126] = -0.25 * m5_b * m5_c;
+    C_L[si_base_ + 57] = 0.5 * m5_b * m5_c;
+    C_L[si_base_ + 58] = -0.25 * m5_b * m5_c;
 
-    C_L[139] = -0.25 * f_interp_cf * m5_b;
+    C_L[si_base_ + 71] = -0.25 * f_interp_cf * m5_b;
 
-    C_L[150] = -0.25 * m5_b * m5_f;
-    C_L[156] = 0.5 * m5_b * m5_f;
+    C_L[si_base_ + 82] = -0.25 * m5_b * m5_f;
+    C_L[si_base_ + 88] = 0.5 * m5_b * m5_f;
 
-    C_L[163] = -0.25 * f_interp_be * m5_c;
-    C_L[164] = +0.25 * f_interp_be * m5_c;
+    C_L[si_base_ + 95] = -0.25 * f_interp_be * m5_c;
+    C_L[si_base_ + 96] = +0.25 * f_interp_be * m5_c;
 
-    C_L[200] = +0.25 * f_interp_be * m5_f;
-    C_L[201] = -0.25 * f_interp_be * m5_f;
+    C_L[si_base_ + 132] = +0.25 * f_interp_be * m5_f;
+    C_L[si_base_ + 133] = -0.25 * f_interp_be * m5_f;
 
-    C_L[206] = +0.25 * f_interp_be * m5_c;
-    C_L[207] = -0.25 * f_interp_be * m5_c;
+    C_L[si_base_ + 138] = +0.25 * f_interp_be * m5_c;
+    C_L[si_base_ + 139] = -0.25 * f_interp_be * m5_c;
 
-    C_L[256] = -0.25 * f_interp_be * m5_f;
-    C_L[257] = +0.25 * f_interp_be * m5_f;
+    C_L[si_base_ + 188] = -0.25 * f_interp_be * m5_f;
+    C_L[si_base_ + 189] = +0.25 * f_interp_be * m5_f;
 
-    C_L[262] = -0.25 * m5_c * m5_e;
-    C_L[267] = 0.5 * m5_c * m5_e;
+    C_L[si_base_ + 194] = -0.25 * m5_c * m5_e;
+    C_L[si_base_ + 199] = 0.5 * m5_c * m5_e;
 
-    C_L[287] = -0.25 * f_interp_cf * m5_e;
+    C_L[si_base_ + 219] = -0.25 * f_interp_cf * m5_e;
 
-    C_L[292] = -0.25 * m5_e * m5_f;
-    C_L[293] = 0.5 * m5_e * m5_f;
+    C_L[si_base_ + 224] = -0.25 * m5_e * m5_f;
+    C_L[si_base_ + 225] = 0.5 * m5_e * m5_f;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS17(std::vector<double>& C_L) const {
@@ -704,33 +704,33 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS17(std::vector<double>& C
     C_L[64]  = -0.25 * m5_d * m5_f;
     C_L[65]  = 0.5 * m5_d * m5_f;
 
-    C_L[80]  = -0.25 * f_interp_cf * m5_a;
-    C_L[81]  = +0.25 * f_interp_cf * m5_a;
-    C_L[89]  = +0.25 * f_interp_cf * m5_a;
-    C_L[90]  = -0.25 * f_interp_cf * m5_a;
+    C_L[si_base_ + 12] = -0.25 * f_interp_cf * m5_a;
+    C_L[si_base_ + 13] = +0.25 * f_interp_cf * m5_a;
+    C_L[si_base_ + 21] = +0.25 * f_interp_cf * m5_a;
+    C_L[si_base_ + 22] = -0.25 * f_interp_cf * m5_a;
 
-    C_L[106] = -0.25 * m5_a * m5_f;
-    C_L[107] = 0.5 * m5_a * m5_f;
+    C_L[si_base_ + 38] = -0.25 * m5_a * m5_f;
+    C_L[si_base_ + 39] = 0.5 * m5_a * m5_f;
 
-    C_L[161] = +0.25 * f_interp_ad * m5_c;
-    C_L[163] = -0.25 * f_interp_ad * m5_c;
+    C_L[si_base_ + 93] = +0.25 * f_interp_ad * m5_c;
+    C_L[si_base_ + 95] = -0.25 * f_interp_ad * m5_c;
 
-    C_L[197] = +0.25 * f_interp_ad * m5_f;
-    C_L[201] = -0.25 * f_interp_ad * m5_f;
+    C_L[si_base_ + 129] = +0.25 * f_interp_ad * m5_f;
+    C_L[si_base_ + 133] = -0.25 * f_interp_ad * m5_f;
 
-    C_L[203] = +0.25 * f_interp_ad * m5_c;
-    C_L[207] = -0.25 * f_interp_ad * m5_c;
+    C_L[si_base_ + 135] = +0.25 * f_interp_ad * m5_c;
+    C_L[si_base_ + 139] = -0.25 * f_interp_ad * m5_c;
 
-    C_L[252] = +0.25 * f_interp_ad * m5_f;
-    C_L[256] = -0.25 * f_interp_ad * m5_f;
+    C_L[si_base_ + 184] = +0.25 * f_interp_ad * m5_f;
+    C_L[si_base_ + 188] = -0.25 * f_interp_ad * m5_f;
 
-    C_L[311] = 0.5 * m5_c * m5_d;
-    C_L[312] = -0.25 * m5_c * m5_d;
+    C_L[si_base_ + 243] = 0.5 * m5_c * m5_d;
+    C_L[si_base_ + 244] = -0.25 * m5_c * m5_d;
 
-    C_L[329] = -0.25 * f_interp_cf * m5_d;
-    C_L[330] = +0.25 * f_interp_cf * m5_d;
-    C_L[336] = +0.25 * f_interp_cf * m5_d;
-    C_L[337] = -0.25 * f_interp_cf * m5_d;
+    C_L[si_base_ + 261] = -0.25 * f_interp_cf * m5_d;
+    C_L[si_base_ + 262] = +0.25 * f_interp_cf * m5_d;
+    C_L[si_base_ + 268] = +0.25 * f_interp_cf * m5_d;
+    C_L[si_base_ + 269] = -0.25 * f_interp_cf * m5_d;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS18(std::vector<double>& C_L) const {
@@ -755,31 +755,31 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_OSS18(std::vector<double>& C
     C_L[47]  = -0.25 * f_interp_ad * m5_e;
     C_L[50]  = +0.25 * f_interp_ad * m5_e;
 
-    C_L[70]  = 0.5 * m5_a * m5_b;
-    C_L[71]  = -0.25 * m5_a * m5_b;
+    C_L[si_base_ + 2] = 0.5 * m5_a * m5_b;
+    C_L[si_base_ + 3] = -0.25 * m5_a * m5_b;
 
-    C_L[79]  = +0.25 * f_interp_be * m5_a;
-    C_L[80]  = -0.25 * f_interp_be * m5_a;
-    C_L[88]  = +0.25 * f_interp_be * m5_a;
-    C_L[90]  = -0.25 * f_interp_be * m5_a;
+    C_L[si_base_ + 11] = +0.25 * f_interp_be * m5_a;
+    C_L[si_base_ + 12] = -0.25 * f_interp_be * m5_a;
+    C_L[si_base_ + 20] = +0.25 * f_interp_be * m5_a;
+    C_L[si_base_ + 22] = -0.25 * f_interp_be * m5_a;
 
-    C_L[121] = 0.5 * m5_a * m5_e;
-    C_L[122] = -0.25 * m5_a * m5_e;
+    C_L[si_base_ + 53] = 0.5 * m5_a * m5_e;
+    C_L[si_base_ + 54] = -0.25 * m5_a * m5_e;
 
-    C_L[139] = -0.25 * f_interp_ad * m5_b;
+    C_L[si_base_ + 71] = -0.25 * f_interp_ad * m5_b;
 
-    C_L[287] = -0.25 * f_interp_ad * m5_e;
+    C_L[si_base_ + 219] = -0.25 * f_interp_ad * m5_e;
 
-    C_L[296] = 0.5 * m5_b * m5_d;
-    C_L[297] = -0.25 * m5_b * m5_d;
+    C_L[si_base_ + 228] = 0.5 * m5_b * m5_d;
+    C_L[si_base_ + 229] = -0.25 * m5_b * m5_d;
 
-    C_L[328] = +0.25 * f_interp_be * m5_d;
-    C_L[329] = -0.25 * f_interp_be * m5_d;
-    C_L[335] = +0.25 * f_interp_be * m5_d;
-    C_L[337] = -0.25 * f_interp_be * m5_d;
+    C_L[si_base_ + 260] = +0.25 * f_interp_be * m5_d;
+    C_L[si_base_ + 261] = -0.25 * f_interp_be * m5_d;
+    C_L[si_base_ + 267] = +0.25 * f_interp_be * m5_d;
+    C_L[si_base_ + 269] = -0.25 * f_interp_be * m5_d;
 
-    C_L[347] = 0.5 * m5_d * m5_e;
-    C_L[348] = -0.25 * m5_d * m5_e;
+    C_L[si_base_ + 279] = 0.5 * m5_d * m5_e;
+    C_L[si_base_ + 280] = -0.25 * m5_d * m5_e;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_DES1(std::vector<double>& C_L) const {
@@ -973,22 +973,22 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_0(std::vector<doub
     // Constant weights (no FON dependence)
 
     C_L.assign(n_microstates(), 0.0);
-    C_L[169] = -0.25;
-    C_L[171] = -0.25;
-    C_L[172] = 1.0;
-    C_L[173] = -0.25;
-    C_L[182] = -0.25;
-    C_L[183] = 1.0;
-    C_L[184] = -0.25;
-    C_L[189] = -0.25;
-    C_L[216] = -0.25;
-    C_L[221] = 1.0;
-    C_L[222] = -0.25;
-    C_L[223] = -0.25;
-    C_L[235] = 1.0;
-    C_L[236] = -0.25;
-    C_L[237] = -0.25;
-    C_L[241] = -0.25;
+    C_L[si_base_ + 101] = -0.25;
+    C_L[si_base_ + 103] = -0.25;
+    C_L[si_base_ + 104] = 1.0;
+    C_L[si_base_ + 105] = -0.25;
+    C_L[si_base_ + 114] = -0.25;
+    C_L[si_base_ + 115] = 1.0;
+    C_L[si_base_ + 116] = -0.25;
+    C_L[si_base_ + 121] = -0.25;
+    C_L[si_base_ + 148] = -0.25;
+    C_L[si_base_ + 153] = 1.0;
+    C_L[si_base_ + 154] = -0.25;
+    C_L[si_base_ + 155] = -0.25;
+    C_L[si_base_ + 167] = 1.0;
+    C_L[si_base_ + 168] = -0.25;
+    C_L[si_base_ + 169] = -0.25;
+    C_L[si_base_ + 173] = -0.25;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_1(std::vector<double>& C_L) const {
@@ -996,26 +996,26 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_1(std::vector<doub
     // Constant weights (no FON dependence)
 
     C_L.assign(n_microstates(), 0.0);
-    C_L[169] = -0.25;
-    C_L[171] = -0.25;
-    C_L[172] = 0.333333333333333;
-    C_L[173] = -0.083333333333333;
-    C_L[182] = -0.25;
-    C_L[183] = 0.333333333333333;
-    C_L[184] = -0.083333333333333;
-    C_L[187] = 1.333333333333332;
-    C_L[188] = -0.333333333333333;
-    C_L[189] = -0.25;
-    C_L[216] = -0.25;
-    C_L[217] = 1.333333333333332;
-    C_L[218] = -0.333333333333333;
-    C_L[221] = 0.333333333333333;
-    C_L[222] = -0.083333333333333;
-    C_L[223] = -0.25;
-    C_L[235] = 0.333333333333333;
-    C_L[236] = -0.083333333333333;
-    C_L[237] = -0.25;
-    C_L[241] = -0.25;
+    C_L[si_base_ + 101] = -0.25;
+    C_L[si_base_ + 103] = -0.25;
+    C_L[si_base_ + 104] = 0.333333333333333;
+    C_L[si_base_ + 105] = -0.083333333333333;
+    C_L[si_base_ + 114] = -0.25;
+    C_L[si_base_ + 115] = 0.333333333333333;
+    C_L[si_base_ + 116] = -0.083333333333333;
+    C_L[si_base_ + 119] = 1.333333333333332;
+    C_L[si_base_ + 120] = -0.333333333333333;
+    C_L[si_base_ + 121] = -0.25;
+    C_L[si_base_ + 148] = -0.25;
+    C_L[si_base_ + 149] = 1.333333333333332;
+    C_L[si_base_ + 150] = -0.333333333333333;
+    C_L[si_base_ + 153] = 0.333333333333333;
+    C_L[si_base_ + 154] = -0.083333333333333;
+    C_L[si_base_ + 155] = -0.25;
+    C_L[si_base_ + 167] = 0.333333333333333;
+    C_L[si_base_ + 168] = -0.083333333333333;
+    C_L[si_base_ + 169] = -0.25;
+    C_L[si_base_ + 173] = -0.25;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_2(std::vector<double>& C_L) const {
@@ -1023,26 +1023,26 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_2(std::vector<doub
     // Constant weights (no FON dependence)
 
     C_L.assign(n_microstates(), 0.0);
-    C_L[169] = -0.083333333333333;
-    C_L[171] = -0.25;
-    C_L[172] = 0.333333333333333;
-    C_L[173] = -0.25;
-    C_L[182] = -0.25;
-    C_L[183] = 0.333333333333333;
-    C_L[184] = -0.25;
-    C_L[189] = -0.083333333333333;
-    C_L[216] = -0.083333333333333;
-    C_L[218] = -0.333333333333333;
-    C_L[221] = 0.333333333333333;
-    C_L[222] = -0.25;
-    C_L[223] = -0.25;
-    C_L[224] = 1.333333333333332;
-    C_L[235] = 0.333333333333333;
-    C_L[236] = -0.25;
-    C_L[237] = -0.25;
-    C_L[238] = 1.333333333333332;
-    C_L[241] = -0.083333333333333;
-    C_L[243] = -0.333333333333333;
+    C_L[si_base_ + 101] = -0.083333333333333;
+    C_L[si_base_ + 103] = -0.25;
+    C_L[si_base_ + 104] = 0.333333333333333;
+    C_L[si_base_ + 105] = -0.25;
+    C_L[si_base_ + 114] = -0.25;
+    C_L[si_base_ + 115] = 0.333333333333333;
+    C_L[si_base_ + 116] = -0.25;
+    C_L[si_base_ + 121] = -0.083333333333333;
+    C_L[si_base_ + 148] = -0.083333333333333;
+    C_L[si_base_ + 150] = -0.333333333333333;
+    C_L[si_base_ + 153] = 0.333333333333333;
+    C_L[si_base_ + 154] = -0.25;
+    C_L[si_base_ + 155] = -0.25;
+    C_L[si_base_ + 156] = 1.333333333333332;
+    C_L[si_base_ + 167] = 0.333333333333333;
+    C_L[si_base_ + 168] = -0.25;
+    C_L[si_base_ + 169] = -0.25;
+    C_L[si_base_ + 170] = 1.333333333333332;
+    C_L[si_base_ + 173] = -0.083333333333333;
+    C_L[si_base_ + 175] = -0.333333333333333;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_3(std::vector<double>& C_L) const {
@@ -1050,30 +1050,30 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_3(std::vector<doub
     // Constant weights (no FON dependence)
 
     C_L.assign(n_microstates(), 0.0);
-    C_L[169] = -0.083333333333333;
-    C_L[171] = -0.138888888888889;
-    C_L[172] = 0.111111111111111;
-    C_L[173] = -0.305555555555555;
-    C_L[182] = -0.138888888888889;
-    C_L[183] = 0.111111111111111;
-    C_L[184] = -0.305555555555555;
-    C_L[187] = 0.444444444444443;
-    C_L[188] = -0.333333333333333;
-    C_L[189] = -0.305555555555555;
-    C_L[190] = 1.777777777777775;
-    C_L[216] = -0.305555555555555;
-    C_L[217] = 0.444444444444445;
-    C_L[218] = -0.222222222222222;
-    C_L[221] = 0.11111111111111;
-    C_L[222] = -0.083333333333333;
-    C_L[223] = -0.138888888888889;
-    C_L[224] = 0.444444444444443;
-    C_L[235] = 0.111111111111111;
-    C_L[236] = -0.083333333333333;
-    C_L[237] = -0.138888888888889;
-    C_L[238] = 0.444444444444445;
-    C_L[241] = -0.083333333333333;
-    C_L[243] = -0.333333333333333;
+    C_L[si_base_ + 101] = -0.083333333333333;
+    C_L[si_base_ + 103] = -0.138888888888889;
+    C_L[si_base_ + 104] = 0.111111111111111;
+    C_L[si_base_ + 105] = -0.305555555555555;
+    C_L[si_base_ + 114] = -0.138888888888889;
+    C_L[si_base_ + 115] = 0.111111111111111;
+    C_L[si_base_ + 116] = -0.305555555555555;
+    C_L[si_base_ + 119] = 0.444444444444443;
+    C_L[si_base_ + 120] = -0.333333333333333;
+    C_L[si_base_ + 121] = -0.305555555555555;
+    C_L[si_base_ + 122] = 1.777777777777775;
+    C_L[si_base_ + 148] = -0.305555555555555;
+    C_L[si_base_ + 149] = 0.444444444444445;
+    C_L[si_base_ + 150] = -0.222222222222222;
+    C_L[si_base_ + 153] = 0.11111111111111;
+    C_L[si_base_ + 154] = -0.083333333333333;
+    C_L[si_base_ + 155] = -0.138888888888889;
+    C_L[si_base_ + 156] = 0.444444444444443;
+    C_L[si_base_ + 167] = 0.111111111111111;
+    C_L[si_base_ + 168] = -0.083333333333333;
+    C_L[si_base_ + 169] = -0.138888888888889;
+    C_L[si_base_ + 170] = 0.444444444444445;
+    C_L[si_base_ + 173] = -0.083333333333333;
+    C_L[si_base_ + 175] = -0.333333333333333;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_4(std::vector<double>& C_L) const {
@@ -1081,31 +1081,31 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weights_TOSS_SPS1_4(std::vector<doub
     // Constant weights (no FON dependence)
 
     C_L.assign(n_microstates(), 0.0);
-    C_L[169] = -0.333333333333333;
-    C_L[171] = -0.111111111111111;
-    C_L[172] = 0.222222222222222;
-    C_L[173] = -0.111111111111111;
-    C_L[182] = -0.111111111111111;
-    C_L[183] = 0.222222222222222;
-    C_L[184] = -0.111111111111111;
-    C_L[187] = 0.222222222222223;
-    C_L[188] = -0.333333333333333;
-    C_L[189] = -0.111111111111111;
-    C_L[190] = 0.22222222222222;
-    C_L[216] = -0.11111111111111;
-    C_L[217] = 0.222222222222222;
-    C_L[218] = -0.111111111111111;
-    C_L[221] = 0.22222222222222;
-    C_L[222] = -0.333333333333333;
-    C_L[223] = -0.111111111111111;
-    C_L[224] = 0.222222222222223;
-    C_L[235] = 0.222222222222221;
-    C_L[236] = -0.333333333333333;
-    C_L[237] = -0.111111111111111;
-    C_L[238] = 0.222222222222222;
-    C_L[241] = -0.333333333333333;
-    C_L[242] = 1.999999999999996;
-    C_L[243] = -0.333333333333333;
+    C_L[si_base_ + 101] = -0.333333333333333;
+    C_L[si_base_ + 103] = -0.111111111111111;
+    C_L[si_base_ + 104] = 0.222222222222222;
+    C_L[si_base_ + 105] = -0.111111111111111;
+    C_L[si_base_ + 114] = -0.111111111111111;
+    C_L[si_base_ + 115] = 0.222222222222222;
+    C_L[si_base_ + 116] = -0.111111111111111;
+    C_L[si_base_ + 119] = 0.222222222222223;
+    C_L[si_base_ + 120] = -0.333333333333333;
+    C_L[si_base_ + 121] = -0.111111111111111;
+    C_L[si_base_ + 122] = 0.22222222222222;
+    C_L[si_base_ + 148] = -0.11111111111111;
+    C_L[si_base_ + 149] = 0.222222222222222;
+    C_L[si_base_ + 150] = -0.111111111111111;
+    C_L[si_base_ + 153] = 0.22222222222222;
+    C_L[si_base_ + 154] = -0.333333333333333;
+    C_L[si_base_ + 155] = -0.111111111111111;
+    C_L[si_base_ + 156] = 0.222222222222223;
+    C_L[si_base_ + 167] = 0.222222222222221;
+    C_L[si_base_ + 168] = -0.333333333333333;
+    C_L[si_base_ + 169] = -0.111111111111111;
+    C_L[si_base_ + 170] = 0.222222222222222;
+    C_L[si_base_ + 173] = -0.333333333333333;
+    C_L[si_base_ + 174] = 1.999999999999996;
+    C_L[si_base_ + 175] = -0.333333333333333;
 }
 
 // ============================================================================
@@ -1217,35 +1217,35 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS4_oss_fon_bd(
     dC_dfon[23] = -0.250000;
     dC_dfon[52] = -0.5;
     dC_dfon[53] = +0.250000;
-    dC_dfon[132] = +0.250000;
-    dC_dfon[133] = -0.250000;
-    dC_dfon[140] = -0.250000;
-    dC_dfon[142] = +0.250000;
-    dC_dfon[157] = +0.5;
-    dC_dfon[158] = -0.250000;
-    dC_dfon[260] = -0.5;
-    dC_dfon[261] = +0.250000;
-    dC_dfon[275] = -0.250000;
-    dC_dfon[276] = +0.250000;
-    dC_dfon[281] = +0.250000;
-    dC_dfon[283] = -0.250000;
+    dC_dfon[si_base_ + 64] = +0.250000;
+    dC_dfon[si_base_ + 65] = -0.250000;
+    dC_dfon[si_base_ + 72] = -0.250000;
+    dC_dfon[si_base_ + 74] = +0.250000;
+    dC_dfon[si_base_ + 89] = +0.5;
+    dC_dfon[si_base_ + 90] = -0.250000;
+    dC_dfon[si_base_ + 192] = -0.5;
+    dC_dfon[si_base_ + 193] = +0.250000;
+    dC_dfon[si_base_ + 207] = -0.250000;
+    dC_dfon[si_base_ + 208] = +0.250000;
+    dC_dfon[si_base_ + 213] = +0.250000;
+    dC_dfon[si_base_ + 215] = -0.250000;
 
-    dC_dfon[162]  = +0.250000 * dF;
-    d2C_dfon2[162]  = +0.250000 * d2F;
-    dC_dfon[165]  = -0.250000 * dF;
-    d2C_dfon2[165]  = -0.250000 * d2F;
-    dC_dfon[196]  = +0.250000 * dF;
-    d2C_dfon2[196]  = +0.250000 * d2F;
-    dC_dfon[198]  = -0.250000 * dF;
-    d2C_dfon2[198]  = -0.250000 * d2F;
-    dC_dfon[204]  = -0.250000 * dF;
-    d2C_dfon2[204]  = -0.250000 * d2F;
-    dC_dfon[208]  = +0.250000 * dF;
-    d2C_dfon2[208]  = +0.250000 * d2F;
-    dC_dfon[250]  = -0.250000 * dF;
-    d2C_dfon2[250]  = -0.250000 * d2F;
-    dC_dfon[254]  = +0.250000 * dF;
-    d2C_dfon2[254]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 94]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 94]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 97]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 97]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 128]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 128]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 130]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 130]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 136]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 136]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 140]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 140]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 182]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 182]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 186]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 186]  = +0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS4_oss_fon_ce(
@@ -1274,35 +1274,35 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS4_oss_fon_ce(
     dC_dfon[23] = -0.250000;
     dC_dfon[52] = -0.5;
     dC_dfon[53] = +0.250000;
-    dC_dfon[157] = -0.5;
-    dC_dfon[158] = +0.250000;
-    dC_dfon[162] = +0.250000;
-    dC_dfon[165] = -0.250000;
-    dC_dfon[196] = -0.250000;
-    dC_dfon[198] = +0.250000;
-    dC_dfon[204] = -0.250000;
-    dC_dfon[208] = +0.250000;
-    dC_dfon[250] = +0.250000;
-    dC_dfon[254] = -0.250000;
-    dC_dfon[260] = +0.5;
-    dC_dfon[261] = -0.250000;
+    dC_dfon[si_base_ + 89] = -0.5;
+    dC_dfon[si_base_ + 90] = +0.250000;
+    dC_dfon[si_base_ + 94] = +0.250000;
+    dC_dfon[si_base_ + 97] = -0.250000;
+    dC_dfon[si_base_ + 128] = -0.250000;
+    dC_dfon[si_base_ + 130] = +0.250000;
+    dC_dfon[si_base_ + 136] = -0.250000;
+    dC_dfon[si_base_ + 140] = +0.250000;
+    dC_dfon[si_base_ + 182] = +0.250000;
+    dC_dfon[si_base_ + 186] = -0.250000;
+    dC_dfon[si_base_ + 192] = +0.5;
+    dC_dfon[si_base_ + 193] = -0.250000;
 
-    dC_dfon[132]  = +0.250000 * dF;
-    d2C_dfon2[132]  = +0.250000 * d2F;
-    dC_dfon[133]  = -0.250000 * dF;
-    d2C_dfon2[133]  = -0.250000 * d2F;
-    dC_dfon[140]  = -0.250000 * dF;
-    d2C_dfon2[140]  = -0.250000 * d2F;
-    dC_dfon[142]  = +0.250000 * dF;
-    d2C_dfon2[142]  = +0.250000 * d2F;
-    dC_dfon[275]  = +0.250000 * dF;
-    d2C_dfon2[275]  = +0.250000 * d2F;
-    dC_dfon[276]  = -0.250000 * dF;
-    d2C_dfon2[276]  = -0.250000 * d2F;
-    dC_dfon[281]  = -0.250000 * dF;
-    d2C_dfon2[281]  = -0.250000 * d2F;
-    dC_dfon[283]  = +0.250000 * dF;
-    d2C_dfon2[283]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 64]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 64]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 65]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 65]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 72]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 72]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 74]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 74]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 207]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 207]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 208]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 208]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 213]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 213]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 215]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 215]  = +0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS5_oss_fon_af(
@@ -1333,33 +1333,33 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS5_oss_fon_af(
     dC_dfon[59] = -0.250000;
     dC_dfon[60] = +0.250000;
     dC_dfon[63] = -0.250000;
-    dC_dfon[72] = +0.5;
-    dC_dfon[73] = -0.250000;
-    dC_dfon[84] = -0.250000;
-    dC_dfon[93] = -0.250000;
-    dC_dfon[98] = +0.5;
-    dC_dfon[319] = +0.250000;
-    dC_dfon[325] = -0.5;
-    dC_dfon[342] = +0.250000;
-    dC_dfon[345] = +0.250000;
-    dC_dfon[346] = -0.5;
+    dC_dfon[si_base_ + 4] = +0.5;
+    dC_dfon[si_base_ + 5] = -0.250000;
+    dC_dfon[si_base_ + 16] = -0.250000;
+    dC_dfon[si_base_ + 25] = -0.250000;
+    dC_dfon[si_base_ + 30] = +0.5;
+    dC_dfon[si_base_ + 251] = +0.250000;
+    dC_dfon[si_base_ + 257] = -0.5;
+    dC_dfon[si_base_ + 274] = +0.250000;
+    dC_dfon[si_base_ + 277] = +0.250000;
+    dC_dfon[si_base_ + 278] = -0.5;
 
-    dC_dfon[165]  = -0.250000 * dF;
-    d2C_dfon2[165]  = -0.250000 * d2F;
-    dC_dfon[166]  = +0.250000 * dF;
-    d2C_dfon2[166]  = +0.250000 * d2F;
-    dC_dfon[198]  = -0.250000 * dF;
-    d2C_dfon2[198]  = -0.250000 * d2F;
-    dC_dfon[199]  = +0.250000 * dF;
-    d2C_dfon2[199]  = +0.250000 * d2F;
-    dC_dfon[204]  = -0.250000 * dF;
-    d2C_dfon2[204]  = -0.250000 * d2F;
-    dC_dfon[205]  = +0.250000 * dF;
-    d2C_dfon2[205]  = +0.250000 * d2F;
-    dC_dfon[250]  = -0.250000 * dF;
-    d2C_dfon2[250]  = -0.250000 * d2F;
-    dC_dfon[251]  = +0.250000 * dF;
-    d2C_dfon2[251]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 97]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 97]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 98]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 98]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 130]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 130]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 131]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 131]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 136]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 136]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 137]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 137]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 182]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 182]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 183]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 183]  = +0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS5_oss_fon_ce(
@@ -1384,22 +1384,22 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS5_oss_fon_ce(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[72] = +0.5;
-    dC_dfon[73] = -0.250000;
-    dC_dfon[93] = +0.250000;
-    dC_dfon[98] = -0.5;
-    dC_dfon[165] = -0.250000;
-    dC_dfon[166] = +0.250000;
-    dC_dfon[198] = +0.250000;
-    dC_dfon[199] = -0.250000;
-    dC_dfon[204] = -0.250000;
-    dC_dfon[205] = +0.250000;
-    dC_dfon[250] = +0.250000;
-    dC_dfon[251] = -0.250000;
-    dC_dfon[319] = -0.250000;
-    dC_dfon[325] = +0.5;
-    dC_dfon[345] = +0.250000;
-    dC_dfon[346] = -0.5;
+    dC_dfon[si_base_ + 4] = +0.5;
+    dC_dfon[si_base_ + 5] = -0.250000;
+    dC_dfon[si_base_ + 25] = +0.250000;
+    dC_dfon[si_base_ + 30] = -0.5;
+    dC_dfon[si_base_ + 97] = -0.250000;
+    dC_dfon[si_base_ + 98] = +0.250000;
+    dC_dfon[si_base_ + 130] = +0.250000;
+    dC_dfon[si_base_ + 131] = -0.250000;
+    dC_dfon[si_base_ + 136] = -0.250000;
+    dC_dfon[si_base_ + 137] = +0.250000;
+    dC_dfon[si_base_ + 182] = +0.250000;
+    dC_dfon[si_base_ + 183] = -0.250000;
+    dC_dfon[si_base_ + 251] = -0.250000;
+    dC_dfon[si_base_ + 257] = +0.5;
+    dC_dfon[si_base_ + 277] = +0.250000;
+    dC_dfon[si_base_ + 278] = -0.5;
 
     dC_dfon[13]  = -0.250000 * dF;
     d2C_dfon2[13]  = -0.250000 * d2F;
@@ -1413,10 +1413,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS5_oss_fon_ce(
     d2C_dfon2[60]  = -0.250000 * d2F;
     dC_dfon[63]  = +0.250000 * dF;
     d2C_dfon2[63]  = +0.250000 * d2F;
-    dC_dfon[84]  = -0.250000 * dF;
-    d2C_dfon2[84]  = -0.250000 * d2F;
-    dC_dfon[342]  = -0.250000 * dF;
-    d2C_dfon2[342]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 16]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 16]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 274]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 274]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS6_oss_fon_af(
@@ -1447,33 +1447,33 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS6_oss_fon_af(
     dC_dfon[58] = -0.250000;
     dC_dfon[60] = +0.250000;
     dC_dfon[61] = -0.250000;
-    dC_dfon[68] = +0.5;
-    dC_dfon[69] = -0.250000;
-    dC_dfon[84] = -0.250000;
-    dC_dfon[108] = +0.5;
-    dC_dfon[109] = -0.250000;
-    dC_dfon[309] = +0.250000;
-    dC_dfon[310] = -0.5;
-    dC_dfon[342] = +0.250000;
-    dC_dfon[349] = +0.250000;
-    dC_dfon[350] = -0.5;
+    dC_dfon[si_base_] = +0.5;
+    dC_dfon[si_base_ + 1] = -0.250000;
+    dC_dfon[si_base_ + 16] = -0.250000;
+    dC_dfon[si_base_ + 40] = +0.5;
+    dC_dfon[si_base_ + 41] = -0.250000;
+    dC_dfon[si_base_ + 241] = +0.250000;
+    dC_dfon[si_base_ + 242] = -0.5;
+    dC_dfon[si_base_ + 274] = +0.250000;
+    dC_dfon[si_base_ + 281] = +0.250000;
+    dC_dfon[si_base_ + 282] = -0.5;
 
-    dC_dfon[133]  = -0.250000 * dF;
-    d2C_dfon2[133]  = -0.250000 * d2F;
-    dC_dfon[134]  = +0.250000 * dF;
-    d2C_dfon2[134]  = +0.250000 * d2F;
-    dC_dfon[140]  = -0.250000 * dF;
-    d2C_dfon2[140]  = -0.250000 * d2F;
-    dC_dfon[141]  = +0.250000 * dF;
-    d2C_dfon2[141]  = +0.250000 * d2F;
-    dC_dfon[276]  = -0.250000 * dF;
-    d2C_dfon2[276]  = -0.250000 * d2F;
-    dC_dfon[277]  = +0.250000 * dF;
-    d2C_dfon2[277]  = +0.250000 * d2F;
-    dC_dfon[281]  = -0.250000 * dF;
-    d2C_dfon2[281]  = -0.250000 * d2F;
-    dC_dfon[282]  = +0.250000 * dF;
-    d2C_dfon2[282]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 65]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 65]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 66]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 66]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 72]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 72]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 73]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 73]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 208]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 208]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 209]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 209]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 213]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 213]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 214]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 214]  = +0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS6_oss_fon_bd(
@@ -1498,22 +1498,22 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS6_oss_fon_bd(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[68] = +0.5;
-    dC_dfon[69] = -0.250000;
-    dC_dfon[108] = -0.5;
-    dC_dfon[109] = +0.250000;
-    dC_dfon[133] = -0.250000;
-    dC_dfon[134] = +0.250000;
-    dC_dfon[140] = -0.250000;
-    dC_dfon[141] = +0.250000;
-    dC_dfon[276] = +0.250000;
-    dC_dfon[277] = -0.250000;
-    dC_dfon[281] = +0.250000;
-    dC_dfon[282] = -0.250000;
-    dC_dfon[309] = -0.250000;
-    dC_dfon[310] = +0.5;
-    dC_dfon[349] = +0.250000;
-    dC_dfon[350] = -0.5;
+    dC_dfon[si_base_] = +0.5;
+    dC_dfon[si_base_ + 1] = -0.250000;
+    dC_dfon[si_base_ + 40] = -0.5;
+    dC_dfon[si_base_ + 41] = +0.250000;
+    dC_dfon[si_base_ + 65] = -0.250000;
+    dC_dfon[si_base_ + 66] = +0.250000;
+    dC_dfon[si_base_ + 72] = -0.250000;
+    dC_dfon[si_base_ + 73] = +0.250000;
+    dC_dfon[si_base_ + 208] = +0.250000;
+    dC_dfon[si_base_ + 209] = -0.250000;
+    dC_dfon[si_base_ + 213] = +0.250000;
+    dC_dfon[si_base_ + 214] = -0.250000;
+    dC_dfon[si_base_ + 241] = -0.250000;
+    dC_dfon[si_base_ + 242] = +0.5;
+    dC_dfon[si_base_ + 281] = +0.250000;
+    dC_dfon[si_base_ + 282] = -0.5;
 
     dC_dfon[12]  = +0.250000 * dF;
     d2C_dfon2[12]  = +0.250000 * d2F;
@@ -1527,10 +1527,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS6_oss_fon_bd(
     d2C_dfon2[60]  = -0.250000 * d2F;
     dC_dfon[61]  = +0.250000 * dF;
     d2C_dfon2[61]  = +0.250000 * d2F;
-    dC_dfon[84]  = -0.250000 * dF;
-    d2C_dfon2[84]  = -0.250000 * d2F;
-    dC_dfon[342]  = -0.250000 * dF;
-    d2C_dfon2[342]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 16]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 16]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 274]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 274]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS7_oss_fon_bf(
@@ -1555,22 +1555,22 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS7_oss_fon_bf(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[127] = +0.5;
-    dC_dfon[128] = -0.250000;
-    dC_dfon[129] = +0.250000;
-    dC_dfon[130] = -0.250000;
-    dC_dfon[135] = -0.250000;
-    dC_dfon[137] = +0.250000;
-    dC_dfon[144] = +0.5;
-    dC_dfon[145] = -0.250000;
-    dC_dfon[273] = +0.250000;
-    dC_dfon[274] = -0.5;
-    dC_dfon[278] = -0.250000;
-    dC_dfon[280] = +0.250000;
-    dC_dfon[286] = +0.250000;
-    dC_dfon[289] = -0.250000;
-    dC_dfon[290] = +0.250000;
-    dC_dfon[291] = -0.5;
+    dC_dfon[si_base_ + 59] = +0.5;
+    dC_dfon[si_base_ + 60] = -0.250000;
+    dC_dfon[si_base_ + 61] = +0.250000;
+    dC_dfon[si_base_ + 62] = -0.250000;
+    dC_dfon[si_base_ + 67] = -0.250000;
+    dC_dfon[si_base_ + 69] = +0.250000;
+    dC_dfon[si_base_ + 76] = +0.5;
+    dC_dfon[si_base_ + 77] = -0.250000;
+    dC_dfon[si_base_ + 205] = +0.250000;
+    dC_dfon[si_base_ + 206] = -0.5;
+    dC_dfon[si_base_ + 210] = -0.250000;
+    dC_dfon[si_base_ + 212] = +0.250000;
+    dC_dfon[si_base_ + 218] = +0.250000;
+    dC_dfon[si_base_ + 221] = -0.250000;
+    dC_dfon[si_base_ + 222] = +0.250000;
+    dC_dfon[si_base_ + 223] = -0.5;
 
     dC_dfon[33]  = -0.250000 * dF;
     d2C_dfon2[33]  = -0.250000 * d2F;
@@ -1584,10 +1584,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS7_oss_fon_bf(
     d2C_dfon2[40]  = +0.250000 * d2F;
     dC_dfon[43]  = +0.250000 * dF;
     d2C_dfon2[43]  = +0.250000 * d2F;
-    dC_dfon[210]  = -0.250000 * dF;
-    d2C_dfon2[210]  = -0.250000 * d2F;
-    dC_dfon[249]  = -0.250000 * dF;
-    d2C_dfon2[249]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 142]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 142]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 181]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 181]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS7_oss_fon_cd(
@@ -1618,33 +1618,33 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS7_oss_fon_cd(
     dC_dfon[37] = -0.250000;
     dC_dfon[40] = +0.250000;
     dC_dfon[43] = -0.250000;
-    dC_dfon[127] = +0.5;
-    dC_dfon[128] = -0.250000;
-    dC_dfon[144] = -0.5;
-    dC_dfon[145] = +0.250000;
-    dC_dfon[210] = -0.250000;
-    dC_dfon[249] = +0.250000;
-    dC_dfon[273] = -0.250000;
-    dC_dfon[274] = +0.5;
-    dC_dfon[290] = +0.250000;
-    dC_dfon[291] = -0.5;
+    dC_dfon[si_base_ + 59] = +0.5;
+    dC_dfon[si_base_ + 60] = -0.250000;
+    dC_dfon[si_base_ + 76] = -0.5;
+    dC_dfon[si_base_ + 77] = +0.250000;
+    dC_dfon[si_base_ + 142] = -0.250000;
+    dC_dfon[si_base_ + 181] = +0.250000;
+    dC_dfon[si_base_ + 205] = -0.250000;
+    dC_dfon[si_base_ + 206] = +0.5;
+    dC_dfon[si_base_ + 222] = +0.250000;
+    dC_dfon[si_base_ + 223] = -0.5;
 
-    dC_dfon[129]  = +0.250000 * dF;
-    d2C_dfon2[129]  = +0.250000 * d2F;
-    dC_dfon[130]  = -0.250000 * dF;
-    d2C_dfon2[130]  = -0.250000 * d2F;
-    dC_dfon[135]  = -0.250000 * dF;
-    d2C_dfon2[135]  = -0.250000 * d2F;
-    dC_dfon[137]  = +0.250000 * dF;
-    d2C_dfon2[137]  = +0.250000 * d2F;
-    dC_dfon[278]  = +0.250000 * dF;
-    d2C_dfon2[278]  = +0.250000 * d2F;
-    dC_dfon[280]  = -0.250000 * dF;
-    d2C_dfon2[280]  = -0.250000 * d2F;
-    dC_dfon[286]  = -0.250000 * dF;
-    d2C_dfon2[286]  = -0.250000 * d2F;
-    dC_dfon[289]  = +0.250000 * dF;
-    d2C_dfon2[289]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 61]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 61]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 62]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 62]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 67]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 67]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 69]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 69]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 210]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 210]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 212]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 212]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 218]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 218]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 221]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 221]  = +0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS8_oss_fon_ae(
@@ -1669,22 +1669,22 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS8_oss_fon_ae(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[74] = +0.5;
-    dC_dfon[75] = -0.250000;
-    dC_dfon[76] = +0.250000;
-    dC_dfon[77] = -0.250000;
-    dC_dfon[82] = -0.250000;
-    dC_dfon[85] = +0.250000;
-    dC_dfon[91] = +0.5;
-    dC_dfon[92] = -0.250000;
-    dC_dfon[326] = -0.5;
-    dC_dfon[327] = +0.250000;
-    dC_dfon[331] = -0.250000;
-    dC_dfon[332] = +0.250000;
-    dC_dfon[338] = +0.250000;
-    dC_dfon[340] = -0.250000;
-    dC_dfon[343] = -0.5;
-    dC_dfon[344] = +0.250000;
+    dC_dfon[si_base_ + 6] = +0.5;
+    dC_dfon[si_base_ + 7] = -0.250000;
+    dC_dfon[si_base_ + 8] = +0.250000;
+    dC_dfon[si_base_ + 9] = -0.250000;
+    dC_dfon[si_base_ + 14] = -0.250000;
+    dC_dfon[si_base_ + 17] = +0.250000;
+    dC_dfon[si_base_ + 23] = +0.5;
+    dC_dfon[si_base_ + 24] = -0.250000;
+    dC_dfon[si_base_ + 258] = -0.5;
+    dC_dfon[si_base_ + 259] = +0.250000;
+    dC_dfon[si_base_ + 263] = -0.250000;
+    dC_dfon[si_base_ + 264] = +0.250000;
+    dC_dfon[si_base_ + 270] = +0.250000;
+    dC_dfon[si_base_ + 272] = -0.250000;
+    dC_dfon[si_base_ + 275] = -0.5;
+    dC_dfon[si_base_ + 276] = +0.250000;
 
     dC_dfon[32]  = +0.250000 * dF;
     d2C_dfon2[32]  = +0.250000 * d2F;
@@ -1698,10 +1698,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS8_oss_fon_ae(
     d2C_dfon2[39]  = +0.250000 * d2F;
     dC_dfon[42]  = +0.250000 * dF;
     d2C_dfon2[42]  = +0.250000 * d2F;
-    dC_dfon[210]  = -0.250000 * dF;
-    d2C_dfon2[210]  = -0.250000 * d2F;
-    dC_dfon[249]  = -0.250000 * dF;
-    d2C_dfon2[249]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 142]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 142]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 181]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 181]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS8_oss_fon_cd(
@@ -1732,33 +1732,33 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS8_oss_fon_cd(
     dC_dfon[36] = +0.250000;
     dC_dfon[39] = +0.250000;
     dC_dfon[42] = -0.250000;
-    dC_dfon[74] = +0.5;
-    dC_dfon[75] = -0.250000;
-    dC_dfon[91] = -0.5;
-    dC_dfon[92] = +0.250000;
-    dC_dfon[210] = -0.250000;
-    dC_dfon[249] = +0.250000;
-    dC_dfon[326] = +0.5;
-    dC_dfon[327] = -0.250000;
-    dC_dfon[343] = -0.5;
-    dC_dfon[344] = +0.250000;
+    dC_dfon[si_base_ + 6] = +0.5;
+    dC_dfon[si_base_ + 7] = -0.250000;
+    dC_dfon[si_base_ + 23] = -0.5;
+    dC_dfon[si_base_ + 24] = +0.250000;
+    dC_dfon[si_base_ + 142] = -0.250000;
+    dC_dfon[si_base_ + 181] = +0.250000;
+    dC_dfon[si_base_ + 258] = +0.5;
+    dC_dfon[si_base_ + 259] = -0.250000;
+    dC_dfon[si_base_ + 275] = -0.5;
+    dC_dfon[si_base_ + 276] = +0.250000;
 
-    dC_dfon[76]  = +0.250000 * dF;
-    d2C_dfon2[76]  = +0.250000 * d2F;
-    dC_dfon[77]  = -0.250000 * dF;
-    d2C_dfon2[77]  = -0.250000 * d2F;
-    dC_dfon[82]  = -0.250000 * dF;
-    d2C_dfon2[82]  = -0.250000 * d2F;
-    dC_dfon[85]  = +0.250000 * dF;
-    d2C_dfon2[85]  = +0.250000 * d2F;
-    dC_dfon[331]  = +0.250000 * dF;
-    d2C_dfon2[331]  = +0.250000 * d2F;
-    dC_dfon[332]  = -0.250000 * dF;
-    d2C_dfon2[332]  = -0.250000 * d2F;
-    dC_dfon[338]  = -0.250000 * dF;
-    d2C_dfon2[338]  = -0.250000 * d2F;
-    dC_dfon[340]  = +0.250000 * dF;
-    d2C_dfon2[340]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 8]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 8]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 9]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 9]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 14]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 14]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 17]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 17]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 263]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 263]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 264]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 264]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 270]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 270]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 272]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 272]  = +0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS9_oss_fon_ae(
@@ -1787,35 +1787,35 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS9_oss_fon_ae(
     dC_dfon[9] = -0.250000;
     dC_dfon[66] = +0.250000;
     dC_dfon[67] = -0.5;
-    dC_dfon[77] = -0.250000;
-    dC_dfon[78] = +0.250000;
-    dC_dfon[82] = -0.250000;
-    dC_dfon[83] = +0.250000;
-    dC_dfon[115] = -0.250000;
-    dC_dfon[120] = +0.5;
-    dC_dfon[298] = +0.250000;
-    dC_dfon[302] = -0.5;
-    dC_dfon[332] = +0.250000;
-    dC_dfon[333] = -0.250000;
-    dC_dfon[338] = +0.250000;
-    dC_dfon[339] = -0.250000;
+    dC_dfon[si_base_ + 9] = -0.250000;
+    dC_dfon[si_base_ + 10] = +0.250000;
+    dC_dfon[si_base_ + 14] = -0.250000;
+    dC_dfon[si_base_ + 15] = +0.250000;
+    dC_dfon[si_base_ + 47] = -0.250000;
+    dC_dfon[si_base_ + 52] = +0.5;
+    dC_dfon[si_base_ + 230] = +0.250000;
+    dC_dfon[si_base_ + 234] = -0.5;
+    dC_dfon[si_base_ + 264] = +0.250000;
+    dC_dfon[si_base_ + 265] = -0.250000;
+    dC_dfon[si_base_ + 270] = +0.250000;
+    dC_dfon[si_base_ + 271] = -0.250000;
 
-    dC_dfon[130]  = -0.250000 * dF;
-    d2C_dfon2[130]  = -0.250000 * d2F;
-    dC_dfon[131]  = +0.250000 * dF;
-    d2C_dfon2[131]  = +0.250000 * d2F;
-    dC_dfon[135]  = -0.250000 * dF;
-    d2C_dfon2[135]  = -0.250000 * d2F;
-    dC_dfon[136]  = +0.250000 * dF;
-    d2C_dfon2[136]  = +0.250000 * d2F;
-    dC_dfon[279]  = +0.250000 * dF;
-    d2C_dfon2[279]  = +0.250000 * d2F;
-    dC_dfon[280]  = -0.250000 * dF;
-    d2C_dfon2[280]  = -0.250000 * d2F;
-    dC_dfon[285]  = +0.250000 * dF;
-    d2C_dfon2[285]  = +0.250000 * d2F;
-    dC_dfon[286]  = -0.250000 * dF;
-    d2C_dfon2[286]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 62]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 62]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 63]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 63]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 67]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 67]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 68]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 68]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 211]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 211]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 212]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 212]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 217]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 217]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 218]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 218]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS9_oss_fon_bf(
@@ -1844,35 +1844,35 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS9_oss_fon_bf(
     dC_dfon[9] = -0.250000;
     dC_dfon[66] = +0.250000;
     dC_dfon[67] = -0.5;
-    dC_dfon[115] = +0.250000;
-    dC_dfon[120] = -0.5;
-    dC_dfon[130] = -0.250000;
-    dC_dfon[131] = +0.250000;
-    dC_dfon[135] = -0.250000;
-    dC_dfon[136] = +0.250000;
-    dC_dfon[279] = -0.250000;
-    dC_dfon[280] = +0.250000;
-    dC_dfon[285] = -0.250000;
-    dC_dfon[286] = +0.250000;
-    dC_dfon[298] = -0.250000;
-    dC_dfon[302] = +0.5;
+    dC_dfon[si_base_ + 47] = +0.250000;
+    dC_dfon[si_base_ + 52] = -0.5;
+    dC_dfon[si_base_ + 62] = -0.250000;
+    dC_dfon[si_base_ + 63] = +0.250000;
+    dC_dfon[si_base_ + 67] = -0.250000;
+    dC_dfon[si_base_ + 68] = +0.250000;
+    dC_dfon[si_base_ + 211] = -0.250000;
+    dC_dfon[si_base_ + 212] = +0.250000;
+    dC_dfon[si_base_ + 217] = -0.250000;
+    dC_dfon[si_base_ + 218] = +0.250000;
+    dC_dfon[si_base_ + 230] = -0.250000;
+    dC_dfon[si_base_ + 234] = +0.5;
 
-    dC_dfon[77]  = -0.250000 * dF;
-    d2C_dfon2[77]  = -0.250000 * d2F;
-    dC_dfon[78]  = +0.250000 * dF;
-    d2C_dfon2[78]  = +0.250000 * d2F;
-    dC_dfon[82]  = -0.250000 * dF;
-    d2C_dfon2[82]  = -0.250000 * d2F;
-    dC_dfon[83]  = +0.250000 * dF;
-    d2C_dfon2[83]  = +0.250000 * d2F;
-    dC_dfon[332]  = -0.250000 * dF;
-    d2C_dfon2[332]  = -0.250000 * d2F;
-    dC_dfon[333]  = +0.250000 * dF;
-    d2C_dfon2[333]  = +0.250000 * d2F;
-    dC_dfon[338]  = -0.250000 * dF;
-    d2C_dfon2[338]  = -0.250000 * d2F;
-    dC_dfon[339]  = +0.250000 * dF;
-    d2C_dfon2[339]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 9]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 9]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 10]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 10]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 14]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 14]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 15]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 15]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 264]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 264]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 265]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 265]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 270]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 270]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 271]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 271]  = +0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS10_oss_fon_bd(
@@ -1897,39 +1897,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS10_oss_fon_bd(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[127] = +0.5;
-    dC_dfon[128] = -0.250000;
-    dC_dfon[133] = -0.250000;
-    dC_dfon[134] = +0.250000;
-    dC_dfon[142] = +0.250000;
-    dC_dfon[143] = -0.250000;
-    dC_dfon[159] = -0.250000;
-    dC_dfon[160] = +0.5;
-    dC_dfon[258] = -0.5;
-    dC_dfon[259] = +0.250000;
-    dC_dfon[276] = +0.250000;
-    dC_dfon[277] = -0.250000;
-    dC_dfon[283] = -0.250000;
-    dC_dfon[284] = +0.250000;
-    dC_dfon[290] = +0.250000;
-    dC_dfon[291] = -0.5;
+    dC_dfon[si_base_ + 59] = +0.5;
+    dC_dfon[si_base_ + 60] = -0.250000;
+    dC_dfon[si_base_ + 65] = -0.250000;
+    dC_dfon[si_base_ + 66] = +0.250000;
+    dC_dfon[si_base_ + 74] = +0.250000;
+    dC_dfon[si_base_ + 75] = -0.250000;
+    dC_dfon[si_base_ + 91] = -0.250000;
+    dC_dfon[si_base_ + 92] = +0.5;
+    dC_dfon[si_base_ + 190] = -0.5;
+    dC_dfon[si_base_ + 191] = +0.250000;
+    dC_dfon[si_base_ + 208] = +0.250000;
+    dC_dfon[si_base_ + 209] = -0.250000;
+    dC_dfon[si_base_ + 215] = -0.250000;
+    dC_dfon[si_base_ + 216] = +0.250000;
+    dC_dfon[si_base_ + 222] = +0.250000;
+    dC_dfon[si_base_ + 223] = -0.5;
 
-    dC_dfon[161]  = +0.250000 * dF;
-    d2C_dfon2[161]  = +0.250000 * d2F;
-    dC_dfon[163]  = -0.250000 * dF;
-    d2C_dfon2[163]  = -0.250000 * d2F;
-    dC_dfon[197]  = +0.250000 * dF;
-    d2C_dfon2[197]  = +0.250000 * d2F;
-    dC_dfon[201]  = -0.250000 * dF;
-    d2C_dfon2[201]  = -0.250000 * d2F;
-    dC_dfon[202]  = -0.250000 * dF;
-    d2C_dfon2[202]  = -0.250000 * d2F;
-    dC_dfon[206]  = +0.250000 * dF;
-    d2C_dfon2[206]  = +0.250000 * d2F;
-    dC_dfon[253]  = -0.250000 * dF;
-    d2C_dfon2[253]  = -0.250000 * d2F;
-    dC_dfon[257]  = +0.250000 * dF;
-    d2C_dfon2[257]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 93]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 93]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 95]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 95]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 129]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 129]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 133]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 133]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 134]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 134]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 138]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 138]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 185]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 185]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 189]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 189]  = +0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS10_oss_fon_cf(
@@ -1954,39 +1954,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS10_oss_fon_cf(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[127] = +0.5;
-    dC_dfon[128] = -0.250000;
-    dC_dfon[159] = +0.250000;
-    dC_dfon[160] = -0.5;
-    dC_dfon[161] = +0.250000;
-    dC_dfon[163] = -0.250000;
-    dC_dfon[197] = -0.250000;
-    dC_dfon[201] = +0.250000;
-    dC_dfon[202] = -0.250000;
-    dC_dfon[206] = +0.250000;
-    dC_dfon[253] = +0.250000;
-    dC_dfon[257] = -0.250000;
-    dC_dfon[258] = +0.5;
-    dC_dfon[259] = -0.250000;
-    dC_dfon[290] = +0.250000;
-    dC_dfon[291] = -0.5;
+    dC_dfon[si_base_ + 59] = +0.5;
+    dC_dfon[si_base_ + 60] = -0.250000;
+    dC_dfon[si_base_ + 91] = +0.250000;
+    dC_dfon[si_base_ + 92] = -0.5;
+    dC_dfon[si_base_ + 93] = +0.250000;
+    dC_dfon[si_base_ + 95] = -0.250000;
+    dC_dfon[si_base_ + 129] = -0.250000;
+    dC_dfon[si_base_ + 133] = +0.250000;
+    dC_dfon[si_base_ + 134] = -0.250000;
+    dC_dfon[si_base_ + 138] = +0.250000;
+    dC_dfon[si_base_ + 185] = +0.250000;
+    dC_dfon[si_base_ + 189] = -0.250000;
+    dC_dfon[si_base_ + 190] = +0.5;
+    dC_dfon[si_base_ + 191] = -0.250000;
+    dC_dfon[si_base_ + 222] = +0.250000;
+    dC_dfon[si_base_ + 223] = -0.5;
 
-    dC_dfon[133]  = -0.250000 * dF;
-    d2C_dfon2[133]  = -0.250000 * d2F;
-    dC_dfon[134]  = +0.250000 * dF;
-    d2C_dfon2[134]  = +0.250000 * d2F;
-    dC_dfon[142]  = +0.250000 * dF;
-    d2C_dfon2[142]  = +0.250000 * d2F;
-    dC_dfon[143]  = -0.250000 * dF;
-    d2C_dfon2[143]  = -0.250000 * d2F;
-    dC_dfon[276]  = -0.250000 * dF;
-    d2C_dfon2[276]  = -0.250000 * d2F;
-    dC_dfon[277]  = +0.250000 * dF;
-    d2C_dfon2[277]  = +0.250000 * d2F;
-    dC_dfon[283]  = +0.250000 * dF;
-    d2C_dfon2[283]  = +0.250000 * d2F;
-    dC_dfon[284]  = -0.250000 * dF;
-    d2C_dfon2[284]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 65]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 65]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 66]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 66]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 74]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 74]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 75]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 75]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 208]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 208]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 209]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 209]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 215]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 215]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 216]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 216]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS11_oss_fon_ae(
@@ -2011,39 +2011,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS11_oss_fon_ae(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[72] = +0.5;
-    dC_dfon[73] = -0.250000;
-    dC_dfon[77] = -0.250000;
-    dC_dfon[78] = +0.250000;
-    dC_dfon[85] = +0.250000;
-    dC_dfon[86] = -0.250000;
-    dC_dfon[97] = -0.250000;
-    dC_dfon[103] = +0.5;
-    dC_dfon[315] = +0.250000;
-    dC_dfon[320] = -0.5;
-    dC_dfon[332] = +0.250000;
-    dC_dfon[333] = -0.250000;
-    dC_dfon[340] = -0.250000;
-    dC_dfon[341] = +0.250000;
-    dC_dfon[345] = +0.250000;
-    dC_dfon[346] = -0.5;
+    dC_dfon[si_base_ + 4] = +0.5;
+    dC_dfon[si_base_ + 5] = -0.250000;
+    dC_dfon[si_base_ + 9] = -0.250000;
+    dC_dfon[si_base_ + 10] = +0.250000;
+    dC_dfon[si_base_ + 17] = +0.250000;
+    dC_dfon[si_base_ + 18] = -0.250000;
+    dC_dfon[si_base_ + 29] = -0.250000;
+    dC_dfon[si_base_ + 35] = +0.5;
+    dC_dfon[si_base_ + 247] = +0.250000;
+    dC_dfon[si_base_ + 252] = -0.5;
+    dC_dfon[si_base_ + 264] = +0.250000;
+    dC_dfon[si_base_ + 265] = -0.250000;
+    dC_dfon[si_base_ + 272] = -0.250000;
+    dC_dfon[si_base_ + 273] = +0.250000;
+    dC_dfon[si_base_ + 277] = +0.250000;
+    dC_dfon[si_base_ + 278] = -0.5;
 
-    dC_dfon[163]  = -0.250000 * dF;
-    d2C_dfon2[163]  = -0.250000 * d2F;
-    dC_dfon[164]  = +0.250000 * dF;
-    d2C_dfon2[164]  = +0.250000 * d2F;
-    dC_dfon[200]  = +0.250000 * dF;
-    d2C_dfon2[200]  = +0.250000 * d2F;
-    dC_dfon[201]  = -0.250000 * dF;
-    d2C_dfon2[201]  = -0.250000 * d2F;
-    dC_dfon[202]  = -0.250000 * dF;
-    d2C_dfon2[202]  = -0.250000 * d2F;
-    dC_dfon[203]  = +0.250000 * dF;
-    d2C_dfon2[203]  = +0.250000 * d2F;
-    dC_dfon[252]  = +0.250000 * dF;
-    d2C_dfon2[252]  = +0.250000 * d2F;
-    dC_dfon[253]  = -0.250000 * dF;
-    d2C_dfon2[253]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 95]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 95]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 96]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 96]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 132]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 132]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 133]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 133]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 134]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 134]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 135]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 135]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 184]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 184]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 185]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 185]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS11_oss_fon_cf(
@@ -2068,39 +2068,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS11_oss_fon_cf(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[72] = +0.5;
-    dC_dfon[73] = -0.250000;
-    dC_dfon[97] = +0.250000;
-    dC_dfon[103] = -0.5;
-    dC_dfon[163] = -0.250000;
-    dC_dfon[164] = +0.250000;
-    dC_dfon[200] = -0.250000;
-    dC_dfon[201] = +0.250000;
-    dC_dfon[202] = -0.250000;
-    dC_dfon[203] = +0.250000;
-    dC_dfon[252] = -0.250000;
-    dC_dfon[253] = +0.250000;
-    dC_dfon[315] = -0.250000;
-    dC_dfon[320] = +0.5;
-    dC_dfon[345] = +0.250000;
-    dC_dfon[346] = -0.5;
+    dC_dfon[si_base_ + 4] = +0.5;
+    dC_dfon[si_base_ + 5] = -0.250000;
+    dC_dfon[si_base_ + 29] = +0.250000;
+    dC_dfon[si_base_ + 35] = -0.5;
+    dC_dfon[si_base_ + 95] = -0.250000;
+    dC_dfon[si_base_ + 96] = +0.250000;
+    dC_dfon[si_base_ + 132] = -0.250000;
+    dC_dfon[si_base_ + 133] = +0.250000;
+    dC_dfon[si_base_ + 134] = -0.250000;
+    dC_dfon[si_base_ + 135] = +0.250000;
+    dC_dfon[si_base_ + 184] = -0.250000;
+    dC_dfon[si_base_ + 185] = +0.250000;
+    dC_dfon[si_base_ + 247] = -0.250000;
+    dC_dfon[si_base_ + 252] = +0.5;
+    dC_dfon[si_base_ + 277] = +0.250000;
+    dC_dfon[si_base_ + 278] = -0.5;
 
-    dC_dfon[77]  = -0.250000 * dF;
-    d2C_dfon2[77]  = -0.250000 * d2F;
-    dC_dfon[78]  = +0.250000 * dF;
-    d2C_dfon2[78]  = +0.250000 * d2F;
-    dC_dfon[85]  = +0.250000 * dF;
-    d2C_dfon2[85]  = +0.250000 * d2F;
-    dC_dfon[86]  = -0.250000 * dF;
-    d2C_dfon2[86]  = -0.250000 * d2F;
-    dC_dfon[332]  = -0.250000 * dF;
-    d2C_dfon2[332]  = -0.250000 * d2F;
-    dC_dfon[333]  = +0.250000 * dF;
-    d2C_dfon2[333]  = +0.250000 * d2F;
-    dC_dfon[340]  = +0.250000 * dF;
-    d2C_dfon2[340]  = +0.250000 * d2F;
-    dC_dfon[341]  = -0.250000 * dF;
-    d2C_dfon2[341]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 9]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 9]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 10]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 10]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 17]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 17]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 18]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 18]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 264]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 264]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 265]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 265]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 272]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 272]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 273]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 273]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS12_oss_fon_ae(
@@ -2125,39 +2125,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS12_oss_fon_ae(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[70] = +0.5;
-    dC_dfon[71] = -0.250000;
-    dC_dfon[76] = +0.250000;
-    dC_dfon[77] = -0.250000;
-    dC_dfon[83] = +0.250000;
-    dC_dfon[86] = -0.250000;
-    dC_dfon[110] = +0.5;
-    dC_dfon[111] = -0.250000;
-    dC_dfon[307] = -0.5;
-    dC_dfon[308] = +0.250000;
-    dC_dfon[331] = -0.250000;
-    dC_dfon[332] = +0.250000;
-    dC_dfon[339] = -0.250000;
-    dC_dfon[341] = +0.250000;
-    dC_dfon[347] = -0.5;
-    dC_dfon[348] = +0.250000;
+    dC_dfon[si_base_ + 2] = +0.5;
+    dC_dfon[si_base_ + 3] = -0.250000;
+    dC_dfon[si_base_ + 8] = +0.250000;
+    dC_dfon[si_base_ + 9] = -0.250000;
+    dC_dfon[si_base_ + 15] = +0.250000;
+    dC_dfon[si_base_ + 18] = -0.250000;
+    dC_dfon[si_base_ + 42] = +0.5;
+    dC_dfon[si_base_ + 43] = -0.250000;
+    dC_dfon[si_base_ + 239] = -0.5;
+    dC_dfon[si_base_ + 240] = +0.250000;
+    dC_dfon[si_base_ + 263] = -0.250000;
+    dC_dfon[si_base_ + 264] = +0.250000;
+    dC_dfon[si_base_ + 271] = -0.250000;
+    dC_dfon[si_base_ + 273] = +0.250000;
+    dC_dfon[si_base_ + 279] = -0.5;
+    dC_dfon[si_base_ + 280] = +0.250000;
 
-    dC_dfon[132]  = +0.250000 * dF;
-    d2C_dfon2[132]  = +0.250000 * d2F;
-    dC_dfon[133]  = -0.250000 * dF;
-    d2C_dfon2[133]  = -0.250000 * d2F;
-    dC_dfon[141]  = +0.250000 * dF;
-    d2C_dfon2[141]  = +0.250000 * d2F;
-    dC_dfon[143]  = -0.250000 * dF;
-    d2C_dfon2[143]  = -0.250000 * d2F;
-    dC_dfon[275]  = +0.250000 * dF;
-    d2C_dfon2[275]  = +0.250000 * d2F;
-    dC_dfon[276]  = -0.250000 * dF;
-    d2C_dfon2[276]  = -0.250000 * d2F;
-    dC_dfon[282]  = +0.250000 * dF;
-    d2C_dfon2[282]  = +0.250000 * d2F;
-    dC_dfon[284]  = -0.250000 * dF;
-    d2C_dfon2[284]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 64]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 64]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 65]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 65]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 73]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 73]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 75]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 75]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 207]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 207]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 208]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 208]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 214]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 214]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 216]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 216]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS12_oss_fon_bd(
@@ -2182,39 +2182,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS12_oss_fon_bd(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[70] = +0.5;
-    dC_dfon[71] = -0.250000;
-    dC_dfon[110] = -0.5;
-    dC_dfon[111] = +0.250000;
-    dC_dfon[132] = +0.250000;
-    dC_dfon[133] = -0.250000;
-    dC_dfon[141] = +0.250000;
-    dC_dfon[143] = -0.250000;
-    dC_dfon[275] = -0.250000;
-    dC_dfon[276] = +0.250000;
-    dC_dfon[282] = -0.250000;
-    dC_dfon[284] = +0.250000;
-    dC_dfon[307] = +0.5;
-    dC_dfon[308] = -0.250000;
-    dC_dfon[347] = -0.5;
-    dC_dfon[348] = +0.250000;
+    dC_dfon[si_base_ + 2] = +0.5;
+    dC_dfon[si_base_ + 3] = -0.250000;
+    dC_dfon[si_base_ + 42] = -0.5;
+    dC_dfon[si_base_ + 43] = +0.250000;
+    dC_dfon[si_base_ + 64] = +0.250000;
+    dC_dfon[si_base_ + 65] = -0.250000;
+    dC_dfon[si_base_ + 73] = +0.250000;
+    dC_dfon[si_base_ + 75] = -0.250000;
+    dC_dfon[si_base_ + 207] = -0.250000;
+    dC_dfon[si_base_ + 208] = +0.250000;
+    dC_dfon[si_base_ + 214] = -0.250000;
+    dC_dfon[si_base_ + 216] = +0.250000;
+    dC_dfon[si_base_ + 239] = +0.5;
+    dC_dfon[si_base_ + 240] = -0.250000;
+    dC_dfon[si_base_ + 279] = -0.5;
+    dC_dfon[si_base_ + 280] = +0.250000;
 
-    dC_dfon[76]  = +0.250000 * dF;
-    d2C_dfon2[76]  = +0.250000 * d2F;
-    dC_dfon[77]  = -0.250000 * dF;
-    d2C_dfon2[77]  = -0.250000 * d2F;
-    dC_dfon[83]  = +0.250000 * dF;
-    d2C_dfon2[83]  = +0.250000 * d2F;
-    dC_dfon[86]  = -0.250000 * dF;
-    d2C_dfon2[86]  = -0.250000 * d2F;
-    dC_dfon[331]  = +0.250000 * dF;
-    d2C_dfon2[331]  = +0.250000 * d2F;
-    dC_dfon[332]  = -0.250000 * dF;
-    d2C_dfon2[332]  = -0.250000 * d2F;
-    dC_dfon[339]  = +0.250000 * dF;
-    d2C_dfon2[339]  = +0.250000 * d2F;
-    dC_dfon[341]  = -0.250000 * dF;
-    d2C_dfon2[341]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 8]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 8]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 9]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 9]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 15]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 15]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 18]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 18]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 263]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 263]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 264]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 264]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 271]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 271]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 273]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 273]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS13_oss_fon_bf(
@@ -2239,39 +2239,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS13_oss_fon_bf(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[125] = +0.5;
-    dC_dfon[126] = -0.250000;
-    dC_dfon[130] = -0.250000;
-    dC_dfon[131] = +0.250000;
-    dC_dfon[137] = +0.250000;
-    dC_dfon[138] = -0.250000;
-    dC_dfon[146] = -0.250000;
-    dC_dfon[151] = +0.5;
-    dC_dfon[266] = +0.250000;
-    dC_dfon[272] = -0.5;
-    dC_dfon[279] = -0.250000;
-    dC_dfon[280] = +0.250000;
-    dC_dfon[288] = +0.250000;
-    dC_dfon[289] = -0.250000;
-    dC_dfon[292] = +0.250000;
-    dC_dfon[293] = -0.5;
+    dC_dfon[si_base_ + 57] = +0.5;
+    dC_dfon[si_base_ + 58] = -0.250000;
+    dC_dfon[si_base_ + 62] = -0.250000;
+    dC_dfon[si_base_ + 63] = +0.250000;
+    dC_dfon[si_base_ + 69] = +0.250000;
+    dC_dfon[si_base_ + 70] = -0.250000;
+    dC_dfon[si_base_ + 78] = -0.250000;
+    dC_dfon[si_base_ + 83] = +0.5;
+    dC_dfon[si_base_ + 198] = +0.250000;
+    dC_dfon[si_base_ + 204] = -0.5;
+    dC_dfon[si_base_ + 211] = -0.250000;
+    dC_dfon[si_base_ + 212] = +0.250000;
+    dC_dfon[si_base_ + 220] = +0.250000;
+    dC_dfon[si_base_ + 221] = -0.250000;
+    dC_dfon[si_base_ + 224] = +0.250000;
+    dC_dfon[si_base_ + 225] = -0.5;
 
-    dC_dfon[165]  = -0.250000 * dF;
-    d2C_dfon2[165]  = -0.250000 * d2F;
-    dC_dfon[166]  = +0.250000 * dF;
-    d2C_dfon2[166]  = +0.250000 * d2F;
-    dC_dfon[198]  = -0.250000 * dF;
-    d2C_dfon2[198]  = -0.250000 * d2F;
-    dC_dfon[199]  = +0.250000 * dF;
-    d2C_dfon2[199]  = +0.250000 * d2F;
-    dC_dfon[208]  = +0.250000 * dF;
-    d2C_dfon2[208]  = +0.250000 * d2F;
-    dC_dfon[209]  = -0.250000 * dF;
-    d2C_dfon2[209]  = -0.250000 * d2F;
-    dC_dfon[254]  = +0.250000 * dF;
-    d2C_dfon2[254]  = +0.250000 * d2F;
-    dC_dfon[255]  = -0.250000 * dF;
-    d2C_dfon2[255]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 97]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 97]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 98]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 98]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 130]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 130]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 131]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 131]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 140]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 140]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 141]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 141]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 186]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 186]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 187]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 187]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS13_oss_fon_ce(
@@ -2296,39 +2296,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS13_oss_fon_ce(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[125] = +0.5;
-    dC_dfon[126] = -0.250000;
-    dC_dfon[146] = +0.250000;
-    dC_dfon[151] = -0.5;
-    dC_dfon[165] = -0.250000;
-    dC_dfon[166] = +0.250000;
-    dC_dfon[198] = +0.250000;
-    dC_dfon[199] = -0.250000;
-    dC_dfon[208] = +0.250000;
-    dC_dfon[209] = -0.250000;
-    dC_dfon[254] = -0.250000;
-    dC_dfon[255] = +0.250000;
-    dC_dfon[266] = -0.250000;
-    dC_dfon[272] = +0.5;
-    dC_dfon[292] = +0.250000;
-    dC_dfon[293] = -0.5;
+    dC_dfon[si_base_ + 57] = +0.5;
+    dC_dfon[si_base_ + 58] = -0.250000;
+    dC_dfon[si_base_ + 78] = +0.250000;
+    dC_dfon[si_base_ + 83] = -0.5;
+    dC_dfon[si_base_ + 97] = -0.250000;
+    dC_dfon[si_base_ + 98] = +0.250000;
+    dC_dfon[si_base_ + 130] = +0.250000;
+    dC_dfon[si_base_ + 131] = -0.250000;
+    dC_dfon[si_base_ + 140] = +0.250000;
+    dC_dfon[si_base_ + 141] = -0.250000;
+    dC_dfon[si_base_ + 186] = -0.250000;
+    dC_dfon[si_base_ + 187] = +0.250000;
+    dC_dfon[si_base_ + 198] = -0.250000;
+    dC_dfon[si_base_ + 204] = +0.5;
+    dC_dfon[si_base_ + 224] = +0.250000;
+    dC_dfon[si_base_ + 225] = -0.5;
 
-    dC_dfon[130]  = -0.250000 * dF;
-    d2C_dfon2[130]  = -0.250000 * d2F;
-    dC_dfon[131]  = +0.250000 * dF;
-    d2C_dfon2[131]  = +0.250000 * d2F;
-    dC_dfon[137]  = +0.250000 * dF;
-    d2C_dfon2[137]  = +0.250000 * d2F;
-    dC_dfon[138]  = -0.250000 * dF;
-    d2C_dfon2[138]  = -0.250000 * d2F;
-    dC_dfon[279]  = +0.250000 * dF;
-    d2C_dfon2[279]  = +0.250000 * d2F;
-    dC_dfon[280]  = -0.250000 * dF;
-    d2C_dfon2[280]  = -0.250000 * d2F;
-    dC_dfon[288]  = -0.250000 * dF;
-    d2C_dfon2[288]  = -0.250000 * d2F;
-    dC_dfon[289]  = +0.250000 * dF;
-    d2C_dfon2[289]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 62]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 62]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 63]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 63]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 69]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 69]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 70]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 70]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 211]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 211]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 212]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 212]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 220]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 220]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 221]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 221]  = +0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS14_oss_fon_ad(
@@ -2353,39 +2353,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS14_oss_fon_ad(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[74] = +0.5;
-    dC_dfon[75] = -0.250000;
-    dC_dfon[79] = +0.250000;
-    dC_dfon[80] = -0.250000;
-    dC_dfon[87] = -0.250000;
-    dC_dfon[89] = +0.250000;
-    dC_dfon[104] = +0.5;
-    dC_dfon[105] = -0.250000;
-    dC_dfon[313] = -0.5;
-    dC_dfon[314] = +0.250000;
-    dC_dfon[328] = -0.250000;
-    dC_dfon[329] = +0.250000;
-    dC_dfon[334] = +0.250000;
-    dC_dfon[336] = -0.250000;
-    dC_dfon[343] = -0.5;
-    dC_dfon[344] = +0.250000;
+    dC_dfon[si_base_ + 6] = +0.5;
+    dC_dfon[si_base_ + 7] = -0.250000;
+    dC_dfon[si_base_ + 11] = +0.250000;
+    dC_dfon[si_base_ + 12] = -0.250000;
+    dC_dfon[si_base_ + 19] = -0.250000;
+    dC_dfon[si_base_ + 21] = +0.250000;
+    dC_dfon[si_base_ + 36] = +0.5;
+    dC_dfon[si_base_ + 37] = -0.250000;
+    dC_dfon[si_base_ + 245] = -0.5;
+    dC_dfon[si_base_ + 246] = +0.250000;
+    dC_dfon[si_base_ + 260] = -0.250000;
+    dC_dfon[si_base_ + 261] = +0.250000;
+    dC_dfon[si_base_ + 266] = +0.250000;
+    dC_dfon[si_base_ + 268] = -0.250000;
+    dC_dfon[si_base_ + 275] = -0.5;
+    dC_dfon[si_base_ + 276] = +0.250000;
 
-    dC_dfon[162]  = +0.250000 * dF;
-    d2C_dfon2[162]  = +0.250000 * d2F;
-    dC_dfon[165]  = -0.250000 * dF;
-    d2C_dfon2[165]  = -0.250000 * d2F;
-    dC_dfon[196]  = +0.250000 * dF;
-    d2C_dfon2[196]  = +0.250000 * d2F;
-    dC_dfon[198]  = -0.250000 * dF;
-    d2C_dfon2[198]  = -0.250000 * d2F;
-    dC_dfon[205]  = +0.250000 * dF;
-    d2C_dfon2[205]  = +0.250000 * d2F;
-    dC_dfon[209]  = -0.250000 * dF;
-    d2C_dfon2[209]  = -0.250000 * d2F;
-    dC_dfon[251]  = +0.250000 * dF;
-    d2C_dfon2[251]  = +0.250000 * d2F;
-    dC_dfon[255]  = -0.250000 * dF;
-    d2C_dfon2[255]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 94]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 94]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 97]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 97]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 128]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 128]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 130]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 130]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 137]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 137]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 141]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 141]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 183]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 183]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 187]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 187]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS14_oss_fon_ce(
@@ -2410,39 +2410,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS14_oss_fon_ce(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[74] = +0.5;
-    dC_dfon[75] = -0.250000;
-    dC_dfon[104] = -0.5;
-    dC_dfon[105] = +0.250000;
-    dC_dfon[162] = +0.250000;
-    dC_dfon[165] = -0.250000;
-    dC_dfon[196] = -0.250000;
-    dC_dfon[198] = +0.250000;
-    dC_dfon[205] = +0.250000;
-    dC_dfon[209] = -0.250000;
-    dC_dfon[251] = -0.250000;
-    dC_dfon[255] = +0.250000;
-    dC_dfon[313] = +0.5;
-    dC_dfon[314] = -0.250000;
-    dC_dfon[343] = -0.5;
-    dC_dfon[344] = +0.250000;
+    dC_dfon[si_base_ + 6] = +0.5;
+    dC_dfon[si_base_ + 7] = -0.250000;
+    dC_dfon[si_base_ + 36] = -0.5;
+    dC_dfon[si_base_ + 37] = +0.250000;
+    dC_dfon[si_base_ + 94] = +0.250000;
+    dC_dfon[si_base_ + 97] = -0.250000;
+    dC_dfon[si_base_ + 128] = -0.250000;
+    dC_dfon[si_base_ + 130] = +0.250000;
+    dC_dfon[si_base_ + 137] = +0.250000;
+    dC_dfon[si_base_ + 141] = -0.250000;
+    dC_dfon[si_base_ + 183] = -0.250000;
+    dC_dfon[si_base_ + 187] = +0.250000;
+    dC_dfon[si_base_ + 245] = +0.5;
+    dC_dfon[si_base_ + 246] = -0.250000;
+    dC_dfon[si_base_ + 275] = -0.5;
+    dC_dfon[si_base_ + 276] = +0.250000;
 
-    dC_dfon[79]  = +0.250000 * dF;
-    d2C_dfon2[79]  = +0.250000 * d2F;
-    dC_dfon[80]  = -0.250000 * dF;
-    d2C_dfon2[80]  = -0.250000 * d2F;
-    dC_dfon[87]  = -0.250000 * dF;
-    d2C_dfon2[87]  = -0.250000 * d2F;
-    dC_dfon[89]  = +0.250000 * dF;
-    d2C_dfon2[89]  = +0.250000 * d2F;
-    dC_dfon[328]  = +0.250000 * dF;
-    d2C_dfon2[328]  = +0.250000 * d2F;
-    dC_dfon[329]  = -0.250000 * dF;
-    d2C_dfon2[329]  = -0.250000 * d2F;
-    dC_dfon[334]  = -0.250000 * dF;
-    d2C_dfon2[334]  = -0.250000 * d2F;
-    dC_dfon[336]  = +0.250000 * dF;
-    d2C_dfon2[336]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 11]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 11]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 12]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 12]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 19]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 19]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 21]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 21]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 260]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 260]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 261]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 261]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 266]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 266]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 268]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 268]  = +0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS15_oss_fon_ad(
@@ -2467,39 +2467,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS15_oss_fon_ad(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[68] = +0.5;
-    dC_dfon[69] = -0.250000;
-    dC_dfon[80] = -0.250000;
-    dC_dfon[81] = +0.250000;
-    dC_dfon[87] = -0.250000;
-    dC_dfon[88] = +0.250000;
-    dC_dfon[123] = -0.250000;
-    dC_dfon[124] = +0.5;
-    dC_dfon[294] = -0.5;
-    dC_dfon[295] = +0.250000;
-    dC_dfon[329] = +0.250000;
-    dC_dfon[330] = -0.250000;
-    dC_dfon[334] = +0.250000;
-    dC_dfon[335] = -0.250000;
-    dC_dfon[349] = +0.250000;
-    dC_dfon[350] = -0.5;
+    dC_dfon[si_base_] = +0.5;
+    dC_dfon[si_base_ + 1] = -0.250000;
+    dC_dfon[si_base_ + 12] = -0.250000;
+    dC_dfon[si_base_ + 13] = +0.250000;
+    dC_dfon[si_base_ + 19] = -0.250000;
+    dC_dfon[si_base_ + 20] = +0.250000;
+    dC_dfon[si_base_ + 55] = -0.250000;
+    dC_dfon[si_base_ + 56] = +0.5;
+    dC_dfon[si_base_ + 226] = -0.5;
+    dC_dfon[si_base_ + 227] = +0.250000;
+    dC_dfon[si_base_ + 261] = +0.250000;
+    dC_dfon[si_base_ + 262] = -0.250000;
+    dC_dfon[si_base_ + 266] = +0.250000;
+    dC_dfon[si_base_ + 267] = -0.250000;
+    dC_dfon[si_base_ + 281] = +0.250000;
+    dC_dfon[si_base_ + 282] = -0.5;
 
-    dC_dfon[129]  = +0.250000 * dF;
-    d2C_dfon2[129]  = +0.250000 * d2F;
-    dC_dfon[130]  = -0.250000 * dF;
-    d2C_dfon2[130]  = -0.250000 * d2F;
-    dC_dfon[136]  = +0.250000 * dF;
-    d2C_dfon2[136]  = +0.250000 * d2F;
-    dC_dfon[138]  = -0.250000 * dF;
-    d2C_dfon2[138]  = -0.250000 * d2F;
-    dC_dfon[278]  = +0.250000 * dF;
-    d2C_dfon2[278]  = +0.250000 * d2F;
-    dC_dfon[280]  = -0.250000 * dF;
-    d2C_dfon2[280]  = -0.250000 * d2F;
-    dC_dfon[285]  = +0.250000 * dF;
-    d2C_dfon2[285]  = +0.250000 * d2F;
-    dC_dfon[288]  = -0.250000 * dF;
-    d2C_dfon2[288]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 61]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 61]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 62]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 62]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 68]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 68]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 70]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 70]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 210]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 210]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 212]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 212]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 217]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 217]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 220]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 220]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS15_oss_fon_bf(
@@ -2524,39 +2524,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS15_oss_fon_bf(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[68] = +0.5;
-    dC_dfon[69] = -0.250000;
-    dC_dfon[123] = +0.250000;
-    dC_dfon[124] = -0.5;
-    dC_dfon[129] = +0.250000;
-    dC_dfon[130] = -0.250000;
-    dC_dfon[136] = +0.250000;
-    dC_dfon[138] = -0.250000;
-    dC_dfon[278] = -0.250000;
-    dC_dfon[280] = +0.250000;
-    dC_dfon[285] = -0.250000;
-    dC_dfon[288] = +0.250000;
-    dC_dfon[294] = +0.5;
-    dC_dfon[295] = -0.250000;
-    dC_dfon[349] = +0.250000;
-    dC_dfon[350] = -0.5;
+    dC_dfon[si_base_] = +0.5;
+    dC_dfon[si_base_ + 1] = -0.250000;
+    dC_dfon[si_base_ + 55] = +0.250000;
+    dC_dfon[si_base_ + 56] = -0.5;
+    dC_dfon[si_base_ + 61] = +0.250000;
+    dC_dfon[si_base_ + 62] = -0.250000;
+    dC_dfon[si_base_ + 68] = +0.250000;
+    dC_dfon[si_base_ + 70] = -0.250000;
+    dC_dfon[si_base_ + 210] = -0.250000;
+    dC_dfon[si_base_ + 212] = +0.250000;
+    dC_dfon[si_base_ + 217] = -0.250000;
+    dC_dfon[si_base_ + 220] = +0.250000;
+    dC_dfon[si_base_ + 226] = +0.5;
+    dC_dfon[si_base_ + 227] = -0.250000;
+    dC_dfon[si_base_ + 281] = +0.250000;
+    dC_dfon[si_base_ + 282] = -0.5;
 
-    dC_dfon[80]  = -0.250000 * dF;
-    d2C_dfon2[80]  = -0.250000 * d2F;
-    dC_dfon[81]  = +0.250000 * dF;
-    d2C_dfon2[81]  = +0.250000 * d2F;
-    dC_dfon[87]  = -0.250000 * dF;
-    d2C_dfon2[87]  = -0.250000 * d2F;
-    dC_dfon[88]  = +0.250000 * dF;
-    d2C_dfon2[88]  = +0.250000 * d2F;
-    dC_dfon[329]  = -0.250000 * dF;
-    d2C_dfon2[329]  = -0.250000 * d2F;
-    dC_dfon[330]  = +0.250000 * dF;
-    d2C_dfon2[330]  = +0.250000 * d2F;
-    dC_dfon[334]  = -0.250000 * dF;
-    d2C_dfon2[334]  = -0.250000 * d2F;
-    dC_dfon[335]  = +0.250000 * dF;
-    d2C_dfon2[335]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 12]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 12]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 13]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 13]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 19]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 19]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 20]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 20]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 261]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 261]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 262]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 262]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 266]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 266]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 267]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 267]  = +0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS16_oss_fon_be(
@@ -2587,33 +2587,33 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS16_oss_fon_be(
     dC_dfon[47] = +0.250000;
     dC_dfon[48] = -0.250000;
     dC_dfon[51] = -0.250000;
-    dC_dfon[125] = +0.5;
-    dC_dfon[126] = -0.250000;
-    dC_dfon[139] = -0.250000;
-    dC_dfon[150] = -0.250000;
-    dC_dfon[156] = +0.5;
-    dC_dfon[262] = +0.250000;
-    dC_dfon[267] = -0.5;
-    dC_dfon[287] = +0.250000;
-    dC_dfon[292] = +0.250000;
-    dC_dfon[293] = -0.5;
+    dC_dfon[si_base_ + 57] = +0.5;
+    dC_dfon[si_base_ + 58] = -0.250000;
+    dC_dfon[si_base_ + 71] = -0.250000;
+    dC_dfon[si_base_ + 82] = -0.250000;
+    dC_dfon[si_base_ + 88] = +0.5;
+    dC_dfon[si_base_ + 194] = +0.250000;
+    dC_dfon[si_base_ + 199] = -0.5;
+    dC_dfon[si_base_ + 219] = +0.250000;
+    dC_dfon[si_base_ + 224] = +0.250000;
+    dC_dfon[si_base_ + 225] = -0.5;
 
-    dC_dfon[163]  = -0.250000 * dF;
-    d2C_dfon2[163]  = -0.250000 * d2F;
-    dC_dfon[164]  = +0.250000 * dF;
-    d2C_dfon2[164]  = +0.250000 * d2F;
-    dC_dfon[200]  = +0.250000 * dF;
-    d2C_dfon2[200]  = +0.250000 * d2F;
-    dC_dfon[201]  = -0.250000 * dF;
-    d2C_dfon2[201]  = -0.250000 * d2F;
-    dC_dfon[206]  = +0.250000 * dF;
-    d2C_dfon2[206]  = +0.250000 * d2F;
-    dC_dfon[207]  = -0.250000 * dF;
-    d2C_dfon2[207]  = -0.250000 * d2F;
-    dC_dfon[256]  = -0.250000 * dF;
-    d2C_dfon2[256]  = -0.250000 * d2F;
-    dC_dfon[257]  = +0.250000 * dF;
-    d2C_dfon2[257]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 95]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 95]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 96]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 96]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 132]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 132]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 133]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 133]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 138]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 138]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 139]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 139]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 188]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 188]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 189]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 189]  = +0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS16_oss_fon_cf(
@@ -2638,22 +2638,22 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS16_oss_fon_cf(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[125] = +0.5;
-    dC_dfon[126] = -0.250000;
-    dC_dfon[150] = +0.250000;
-    dC_dfon[156] = -0.5;
-    dC_dfon[163] = -0.250000;
-    dC_dfon[164] = +0.250000;
-    dC_dfon[200] = -0.250000;
-    dC_dfon[201] = +0.250000;
-    dC_dfon[206] = +0.250000;
-    dC_dfon[207] = -0.250000;
-    dC_dfon[256] = +0.250000;
-    dC_dfon[257] = -0.250000;
-    dC_dfon[262] = -0.250000;
-    dC_dfon[267] = +0.5;
-    dC_dfon[292] = +0.250000;
-    dC_dfon[293] = -0.5;
+    dC_dfon[si_base_ + 57] = +0.5;
+    dC_dfon[si_base_ + 58] = -0.250000;
+    dC_dfon[si_base_ + 82] = +0.250000;
+    dC_dfon[si_base_ + 88] = -0.5;
+    dC_dfon[si_base_ + 95] = -0.250000;
+    dC_dfon[si_base_ + 96] = +0.250000;
+    dC_dfon[si_base_ + 132] = -0.250000;
+    dC_dfon[si_base_ + 133] = +0.250000;
+    dC_dfon[si_base_ + 138] = +0.250000;
+    dC_dfon[si_base_ + 139] = -0.250000;
+    dC_dfon[si_base_ + 188] = +0.250000;
+    dC_dfon[si_base_ + 189] = -0.250000;
+    dC_dfon[si_base_ + 194] = -0.250000;
+    dC_dfon[si_base_ + 199] = +0.5;
+    dC_dfon[si_base_ + 224] = +0.250000;
+    dC_dfon[si_base_ + 225] = -0.5;
 
     dC_dfon[25]  = -0.250000 * dF;
     d2C_dfon2[25]  = -0.250000 * d2F;
@@ -2667,10 +2667,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS16_oss_fon_cf(
     d2C_dfon2[48]  = +0.250000 * d2F;
     dC_dfon[51]  = +0.250000 * dF;
     d2C_dfon2[51]  = +0.250000 * d2F;
-    dC_dfon[139]  = -0.250000 * dF;
-    d2C_dfon2[139]  = -0.250000 * d2F;
-    dC_dfon[287]  = -0.250000 * dF;
-    d2C_dfon2[287]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 71]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 71]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 219]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 219]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS17_oss_fon_ad(
@@ -2699,35 +2699,35 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS17_oss_fon_ad(
     dC_dfon[11] = -0.250000;
     dC_dfon[64] = +0.250000;
     dC_dfon[65] = -0.5;
-    dC_dfon[80] = -0.250000;
-    dC_dfon[81] = +0.250000;
-    dC_dfon[89] = +0.250000;
-    dC_dfon[90] = -0.250000;
-    dC_dfon[106] = -0.250000;
-    dC_dfon[107] = +0.5;
-    dC_dfon[311] = -0.5;
-    dC_dfon[312] = +0.250000;
-    dC_dfon[329] = +0.250000;
-    dC_dfon[330] = -0.250000;
-    dC_dfon[336] = -0.250000;
-    dC_dfon[337] = +0.250000;
+    dC_dfon[si_base_ + 12] = -0.250000;
+    dC_dfon[si_base_ + 13] = +0.250000;
+    dC_dfon[si_base_ + 21] = +0.250000;
+    dC_dfon[si_base_ + 22] = -0.250000;
+    dC_dfon[si_base_ + 38] = -0.250000;
+    dC_dfon[si_base_ + 39] = +0.5;
+    dC_dfon[si_base_ + 243] = -0.5;
+    dC_dfon[si_base_ + 244] = +0.250000;
+    dC_dfon[si_base_ + 261] = +0.250000;
+    dC_dfon[si_base_ + 262] = -0.250000;
+    dC_dfon[si_base_ + 268] = -0.250000;
+    dC_dfon[si_base_ + 269] = +0.250000;
 
-    dC_dfon[161]  = +0.250000 * dF;
-    d2C_dfon2[161]  = +0.250000 * d2F;
-    dC_dfon[163]  = -0.250000 * dF;
-    d2C_dfon2[163]  = -0.250000 * d2F;
-    dC_dfon[197]  = +0.250000 * dF;
-    d2C_dfon2[197]  = +0.250000 * d2F;
-    dC_dfon[201]  = -0.250000 * dF;
-    d2C_dfon2[201]  = -0.250000 * d2F;
-    dC_dfon[203]  = +0.250000 * dF;
-    d2C_dfon2[203]  = +0.250000 * d2F;
-    dC_dfon[207]  = -0.250000 * dF;
-    d2C_dfon2[207]  = -0.250000 * d2F;
-    dC_dfon[252]  = +0.250000 * dF;
-    d2C_dfon2[252]  = +0.250000 * d2F;
-    dC_dfon[256]  = -0.250000 * dF;
-    d2C_dfon2[256]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 93]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 93]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 95]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 95]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 129]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 129]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 133]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 133]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 135]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 135]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 139]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 139]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 184]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 184]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 188]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 188]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS17_oss_fon_cf(
@@ -2756,35 +2756,35 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS17_oss_fon_cf(
     dC_dfon[11] = -0.250000;
     dC_dfon[64] = +0.250000;
     dC_dfon[65] = -0.5;
-    dC_dfon[106] = +0.250000;
-    dC_dfon[107] = -0.5;
-    dC_dfon[161] = +0.250000;
-    dC_dfon[163] = -0.250000;
-    dC_dfon[197] = -0.250000;
-    dC_dfon[201] = +0.250000;
-    dC_dfon[203] = +0.250000;
-    dC_dfon[207] = -0.250000;
-    dC_dfon[252] = -0.250000;
-    dC_dfon[256] = +0.250000;
-    dC_dfon[311] = +0.5;
-    dC_dfon[312] = -0.250000;
+    dC_dfon[si_base_ + 38] = +0.250000;
+    dC_dfon[si_base_ + 39] = -0.5;
+    dC_dfon[si_base_ + 93] = +0.250000;
+    dC_dfon[si_base_ + 95] = -0.250000;
+    dC_dfon[si_base_ + 129] = -0.250000;
+    dC_dfon[si_base_ + 133] = +0.250000;
+    dC_dfon[si_base_ + 135] = +0.250000;
+    dC_dfon[si_base_ + 139] = -0.250000;
+    dC_dfon[si_base_ + 184] = -0.250000;
+    dC_dfon[si_base_ + 188] = +0.250000;
+    dC_dfon[si_base_ + 243] = +0.5;
+    dC_dfon[si_base_ + 244] = -0.250000;
 
-    dC_dfon[80]  = -0.250000 * dF;
-    d2C_dfon2[80]  = -0.250000 * d2F;
-    dC_dfon[81]  = +0.250000 * dF;
-    d2C_dfon2[81]  = +0.250000 * d2F;
-    dC_dfon[89]  = +0.250000 * dF;
-    d2C_dfon2[89]  = +0.250000 * d2F;
-    dC_dfon[90]  = -0.250000 * dF;
-    d2C_dfon2[90]  = -0.250000 * d2F;
-    dC_dfon[329]  = -0.250000 * dF;
-    d2C_dfon2[329]  = -0.250000 * d2F;
-    dC_dfon[330]  = +0.250000 * dF;
-    d2C_dfon2[330]  = +0.250000 * d2F;
-    dC_dfon[336]  = +0.250000 * dF;
-    d2C_dfon2[336]  = +0.250000 * d2F;
-    dC_dfon[337]  = -0.250000 * dF;
-    d2C_dfon2[337]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 12]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 12]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 13]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 13]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 21]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 21]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 22]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 22]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 261]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 261]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 262]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 262]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 268]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 268]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 269]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 269]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS18_oss_fon_ad(
@@ -2809,22 +2809,22 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS18_oss_fon_ad(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[70] = +0.5;
-    dC_dfon[71] = -0.250000;
-    dC_dfon[79] = +0.250000;
-    dC_dfon[80] = -0.250000;
-    dC_dfon[88] = +0.250000;
-    dC_dfon[90] = -0.250000;
-    dC_dfon[121] = +0.5;
-    dC_dfon[122] = -0.250000;
-    dC_dfon[296] = -0.5;
-    dC_dfon[297] = +0.250000;
-    dC_dfon[328] = -0.250000;
-    dC_dfon[329] = +0.250000;
-    dC_dfon[335] = -0.250000;
-    dC_dfon[337] = +0.250000;
-    dC_dfon[347] = -0.5;
-    dC_dfon[348] = +0.250000;
+    dC_dfon[si_base_ + 2] = +0.5;
+    dC_dfon[si_base_ + 3] = -0.250000;
+    dC_dfon[si_base_ + 11] = +0.250000;
+    dC_dfon[si_base_ + 12] = -0.250000;
+    dC_dfon[si_base_ + 20] = +0.250000;
+    dC_dfon[si_base_ + 22] = -0.250000;
+    dC_dfon[si_base_ + 53] = +0.5;
+    dC_dfon[si_base_ + 54] = -0.250000;
+    dC_dfon[si_base_ + 228] = -0.5;
+    dC_dfon[si_base_ + 229] = +0.250000;
+    dC_dfon[si_base_ + 260] = -0.250000;
+    dC_dfon[si_base_ + 261] = +0.250000;
+    dC_dfon[si_base_ + 267] = -0.250000;
+    dC_dfon[si_base_ + 269] = +0.250000;
+    dC_dfon[si_base_ + 279] = -0.5;
+    dC_dfon[si_base_ + 280] = +0.250000;
 
     dC_dfon[24]  = +0.250000 * dF;
     d2C_dfon2[24]  = +0.250000 * d2F;
@@ -2838,10 +2838,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS18_oss_fon_ad(
     d2C_dfon2[47]  = -0.250000 * d2F;
     dC_dfon[50]  = +0.250000 * dF;
     d2C_dfon2[50]  = +0.250000 * d2F;
-    dC_dfon[139]  = -0.250000 * dF;
-    d2C_dfon2[139]  = -0.250000 * d2F;
-    dC_dfon[287]  = -0.250000 * dF;
-    d2C_dfon2[287]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 71]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 71]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 219]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 219]  = -0.250000 * d2F;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS18_oss_fon_be(
@@ -2872,33 +2872,33 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS18_oss_fon_be(
     dC_dfon[46] = -0.250000;
     dC_dfon[47] = +0.250000;
     dC_dfon[50] = -0.250000;
-    dC_dfon[70] = +0.5;
-    dC_dfon[71] = -0.250000;
-    dC_dfon[121] = -0.5;
-    dC_dfon[122] = +0.250000;
-    dC_dfon[139] = -0.250000;
-    dC_dfon[287] = +0.250000;
-    dC_dfon[296] = +0.5;
-    dC_dfon[297] = -0.250000;
-    dC_dfon[347] = -0.5;
-    dC_dfon[348] = +0.250000;
+    dC_dfon[si_base_ + 2] = +0.5;
+    dC_dfon[si_base_ + 3] = -0.250000;
+    dC_dfon[si_base_ + 53] = -0.5;
+    dC_dfon[si_base_ + 54] = +0.250000;
+    dC_dfon[si_base_ + 71] = -0.250000;
+    dC_dfon[si_base_ + 219] = +0.250000;
+    dC_dfon[si_base_ + 228] = +0.5;
+    dC_dfon[si_base_ + 229] = -0.250000;
+    dC_dfon[si_base_ + 279] = -0.5;
+    dC_dfon[si_base_ + 280] = +0.250000;
 
-    dC_dfon[79]  = +0.250000 * dF;
-    d2C_dfon2[79]  = +0.250000 * d2F;
-    dC_dfon[80]  = -0.250000 * dF;
-    d2C_dfon2[80]  = -0.250000 * d2F;
-    dC_dfon[88]  = +0.250000 * dF;
-    d2C_dfon2[88]  = +0.250000 * d2F;
-    dC_dfon[90]  = -0.250000 * dF;
-    d2C_dfon2[90]  = -0.250000 * d2F;
-    dC_dfon[328]  = +0.250000 * dF;
-    d2C_dfon2[328]  = +0.250000 * d2F;
-    dC_dfon[329]  = -0.250000 * dF;
-    d2C_dfon2[329]  = -0.250000 * d2F;
-    dC_dfon[335]  = +0.250000 * dF;
-    d2C_dfon2[335]  = +0.250000 * d2F;
-    dC_dfon[337]  = -0.250000 * dF;
-    d2C_dfon2[337]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 11]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 11]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 12]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 12]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 20]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 20]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 22]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 22]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 260]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 260]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 261]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 261]  = -0.250000 * d2F;
+    dC_dfon[si_base_ + 267]  = +0.250000 * dF;
+    d2C_dfon2[si_base_ + 267]  = +0.250000 * d2F;
+    dC_dfon[si_base_ + 269]  = -0.250000 * dF;
+    d2C_dfon2[si_base_ + 269]  = -0.250000 * d2F;
 }
 
 // ============================================================================
@@ -2955,26 +2955,26 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS4_oss_fon_mixed_bd_
     d2C_mixed[23] = -0.25;
     d2C_mixed[52] = 0.5;
     d2C_mixed[53] = -0.25;
-    d2C_mixed[132] = 0.25 * df_dn_ce;
-    d2C_mixed[133] = -0.25 * df_dn_ce;
-    d2C_mixed[140] = -0.25 * df_dn_ce;
-    d2C_mixed[142] = 0.25 * df_dn_ce;
-    d2C_mixed[157] = -0.5;
-    d2C_mixed[158] = 0.25;
-    d2C_mixed[162] = 0.25 * df_dn_bd;
-    d2C_mixed[165] = -0.25 * df_dn_bd;
-    d2C_mixed[196] = -0.25 * df_dn_bd;
-    d2C_mixed[198] = 0.25 * df_dn_bd;
-    d2C_mixed[204] = -0.25 * df_dn_bd;
-    d2C_mixed[208] = 0.25 * df_dn_bd;
-    d2C_mixed[250] = 0.25 * df_dn_bd;
-    d2C_mixed[254] = -0.25 * df_dn_bd;
-    d2C_mixed[260] = -0.5;
-    d2C_mixed[261] = 0.25;
-    d2C_mixed[275] = -0.25 * df_dn_ce;
-    d2C_mixed[276] = 0.25 * df_dn_ce;
-    d2C_mixed[281] = 0.25 * df_dn_ce;
-    d2C_mixed[283] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 64] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 65] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 72] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 74] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 89] = -0.5;
+    d2C_mixed[si_base_ + 90] = 0.25;
+    d2C_mixed[si_base_ + 94] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 97] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 128] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 130] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 136] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 140] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 182] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 186] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 192] = -0.5;
+    d2C_mixed[si_base_ + 193] = 0.25;
+    d2C_mixed[si_base_ + 207] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 208] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 213] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 215] = -0.25 * df_dn_ce;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS5_oss_fon_mixed_af_ce(
@@ -3004,24 +3004,24 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS5_oss_fon_mixed_af_
     d2C_mixed[59] = -0.25 * df_dn_ce;
     d2C_mixed[60] = 0.25 * df_dn_ce;
     d2C_mixed[63] = -0.25 * df_dn_ce;
-    d2C_mixed[72] = 0.5;
-    d2C_mixed[73] = -0.25;
-    d2C_mixed[84] = -0.25 * df_dn_ce;
-    d2C_mixed[93] = 0.25;
-    d2C_mixed[98] = -0.5;
-    d2C_mixed[165] = -0.25 * df_dn_af;
-    d2C_mixed[166] = 0.25 * df_dn_af;
-    d2C_mixed[198] = 0.25 * df_dn_af;
-    d2C_mixed[199] = -0.25 * df_dn_af;
-    d2C_mixed[204] = -0.25 * df_dn_af;
-    d2C_mixed[205] = 0.25 * df_dn_af;
-    d2C_mixed[250] = 0.25 * df_dn_af;
-    d2C_mixed[251] = -0.25 * df_dn_af;
-    d2C_mixed[319] = 0.25;
-    d2C_mixed[325] = -0.5;
-    d2C_mixed[342] = 0.25 * df_dn_ce;
-    d2C_mixed[345] = -0.25;
-    d2C_mixed[346] = 0.5;
+    d2C_mixed[si_base_ + 4] = 0.5;
+    d2C_mixed[si_base_ + 5] = -0.25;
+    d2C_mixed[si_base_ + 16] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 25] = 0.25;
+    d2C_mixed[si_base_ + 30] = -0.5;
+    d2C_mixed[si_base_ + 97] = -0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 98] = 0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 130] = 0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 131] = -0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 136] = -0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 137] = 0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 182] = 0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 183] = -0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 251] = 0.25;
+    d2C_mixed[si_base_ + 257] = -0.5;
+    d2C_mixed[si_base_ + 274] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 277] = -0.25;
+    d2C_mixed[si_base_ + 278] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS6_oss_fon_mixed_af_bd(
@@ -3051,24 +3051,24 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS6_oss_fon_mixed_af_
     d2C_mixed[58] = -0.25 * df_dn_bd;
     d2C_mixed[60] = 0.25 * df_dn_bd;
     d2C_mixed[61] = -0.25 * df_dn_bd;
-    d2C_mixed[68] = 0.5;
-    d2C_mixed[69] = -0.25;
-    d2C_mixed[84] = -0.25 * df_dn_bd;
-    d2C_mixed[108] = -0.5;
-    d2C_mixed[109] = 0.25;
-    d2C_mixed[133] = -0.25 * df_dn_af;
-    d2C_mixed[134] = 0.25 * df_dn_af;
-    d2C_mixed[140] = -0.25 * df_dn_af;
-    d2C_mixed[141] = 0.25 * df_dn_af;
-    d2C_mixed[276] = 0.25 * df_dn_af;
-    d2C_mixed[277] = -0.25 * df_dn_af;
-    d2C_mixed[281] = 0.25 * df_dn_af;
-    d2C_mixed[282] = -0.25 * df_dn_af;
-    d2C_mixed[309] = 0.25;
-    d2C_mixed[310] = -0.5;
-    d2C_mixed[342] = 0.25 * df_dn_bd;
-    d2C_mixed[349] = -0.25;
-    d2C_mixed[350] = 0.5;
+    d2C_mixed[si_base_] = 0.5;
+    d2C_mixed[si_base_ + 1] = -0.25;
+    d2C_mixed[si_base_ + 16] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 40] = -0.5;
+    d2C_mixed[si_base_ + 41] = 0.25;
+    d2C_mixed[si_base_ + 65] = -0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 66] = 0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 72] = -0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 73] = 0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 208] = 0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 209] = -0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 213] = 0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 214] = -0.25 * df_dn_af;
+    d2C_mixed[si_base_ + 241] = 0.25;
+    d2C_mixed[si_base_ + 242] = -0.5;
+    d2C_mixed[si_base_ + 274] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 281] = -0.25;
+    d2C_mixed[si_base_ + 282] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS7_oss_fon_mixed_bf_cd(
@@ -3098,24 +3098,24 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS7_oss_fon_mixed_bf_
     d2C_mixed[37] = -0.25 * df_dn_bf;
     d2C_mixed[40] = 0.25 * df_dn_bf;
     d2C_mixed[43] = -0.25 * df_dn_bf;
-    d2C_mixed[127] = 0.5;
-    d2C_mixed[128] = -0.25;
-    d2C_mixed[129] = 0.25 * df_dn_cd;
-    d2C_mixed[130] = -0.25 * df_dn_cd;
-    d2C_mixed[135] = -0.25 * df_dn_cd;
-    d2C_mixed[137] = 0.25 * df_dn_cd;
-    d2C_mixed[144] = -0.5;
-    d2C_mixed[145] = 0.25;
-    d2C_mixed[210] = -0.25 * df_dn_bf;
-    d2C_mixed[249] = 0.25 * df_dn_bf;
-    d2C_mixed[273] = 0.25;
-    d2C_mixed[274] = -0.5;
-    d2C_mixed[278] = -0.25 * df_dn_cd;
-    d2C_mixed[280] = 0.25 * df_dn_cd;
-    d2C_mixed[286] = 0.25 * df_dn_cd;
-    d2C_mixed[289] = -0.25 * df_dn_cd;
-    d2C_mixed[290] = -0.25;
-    d2C_mixed[291] = 0.5;
+    d2C_mixed[si_base_ + 59] = 0.5;
+    d2C_mixed[si_base_ + 60] = -0.25;
+    d2C_mixed[si_base_ + 61] = 0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 62] = -0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 67] = -0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 69] = 0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 76] = -0.5;
+    d2C_mixed[si_base_ + 77] = 0.25;
+    d2C_mixed[si_base_ + 142] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 181] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 205] = 0.25;
+    d2C_mixed[si_base_ + 206] = -0.5;
+    d2C_mixed[si_base_ + 210] = -0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 212] = 0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 218] = 0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 221] = -0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 222] = -0.25;
+    d2C_mixed[si_base_ + 223] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS8_oss_fon_mixed_ae_cd(
@@ -3145,24 +3145,24 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS8_oss_fon_mixed_ae_
     d2C_mixed[36] = 0.25 * df_dn_ae;
     d2C_mixed[39] = 0.25 * df_dn_ae;
     d2C_mixed[42] = -0.25 * df_dn_ae;
-    d2C_mixed[74] = 0.5;
-    d2C_mixed[75] = -0.25;
-    d2C_mixed[76] = 0.25 * df_dn_cd;
-    d2C_mixed[77] = -0.25 * df_dn_cd;
-    d2C_mixed[82] = -0.25 * df_dn_cd;
-    d2C_mixed[85] = 0.25 * df_dn_cd;
-    d2C_mixed[91] = -0.5;
-    d2C_mixed[92] = 0.25;
-    d2C_mixed[210] = -0.25 * df_dn_ae;
-    d2C_mixed[249] = 0.25 * df_dn_ae;
-    d2C_mixed[326] = -0.5;
-    d2C_mixed[327] = 0.25;
-    d2C_mixed[331] = -0.25 * df_dn_cd;
-    d2C_mixed[332] = 0.25 * df_dn_cd;
-    d2C_mixed[338] = 0.25 * df_dn_cd;
-    d2C_mixed[340] = -0.25 * df_dn_cd;
-    d2C_mixed[343] = 0.5;
-    d2C_mixed[344] = -0.25;
+    d2C_mixed[si_base_ + 6] = 0.5;
+    d2C_mixed[si_base_ + 7] = -0.25;
+    d2C_mixed[si_base_ + 8] = 0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 9] = -0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 14] = -0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 17] = 0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 23] = -0.5;
+    d2C_mixed[si_base_ + 24] = 0.25;
+    d2C_mixed[si_base_ + 142] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 181] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 258] = -0.5;
+    d2C_mixed[si_base_ + 259] = 0.25;
+    d2C_mixed[si_base_ + 263] = -0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 264] = 0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 270] = 0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 272] = -0.25 * df_dn_cd;
+    d2C_mixed[si_base_ + 275] = 0.5;
+    d2C_mixed[si_base_ + 276] = -0.25;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS9_oss_fon_mixed_ae_bf(
@@ -3190,26 +3190,26 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS9_oss_fon_mixed_ae_
     d2C_mixed[9] = -0.25;
     d2C_mixed[66] = -0.25;
     d2C_mixed[67] = 0.5;
-    d2C_mixed[77] = -0.25 * df_dn_bf;
-    d2C_mixed[78] = 0.25 * df_dn_bf;
-    d2C_mixed[82] = -0.25 * df_dn_bf;
-    d2C_mixed[83] = 0.25 * df_dn_bf;
-    d2C_mixed[115] = 0.25;
-    d2C_mixed[120] = -0.5;
-    d2C_mixed[130] = -0.25 * df_dn_ae;
-    d2C_mixed[131] = 0.25 * df_dn_ae;
-    d2C_mixed[135] = -0.25 * df_dn_ae;
-    d2C_mixed[136] = 0.25 * df_dn_ae;
-    d2C_mixed[279] = -0.25 * df_dn_ae;
-    d2C_mixed[280] = 0.25 * df_dn_ae;
-    d2C_mixed[285] = -0.25 * df_dn_ae;
-    d2C_mixed[286] = 0.25 * df_dn_ae;
-    d2C_mixed[298] = 0.25;
-    d2C_mixed[302] = -0.5;
-    d2C_mixed[332] = 0.25 * df_dn_bf;
-    d2C_mixed[333] = -0.25 * df_dn_bf;
-    d2C_mixed[338] = 0.25 * df_dn_bf;
-    d2C_mixed[339] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 9] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 10] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 14] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 15] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 47] = 0.25;
+    d2C_mixed[si_base_ + 52] = -0.5;
+    d2C_mixed[si_base_ + 62] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 63] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 67] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 68] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 211] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 212] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 217] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 218] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 230] = 0.25;
+    d2C_mixed[si_base_ + 234] = -0.5;
+    d2C_mixed[si_base_ + 264] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 265] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 270] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 271] = -0.25 * df_dn_bf;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS10_oss_fon_mixed_bd_cf(
@@ -3233,30 +3233,30 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS10_oss_fon_mixed_bd
     const double dx_dn_cf = m3_f - m3_c;
     const double df_dn_cf = df_interp_cf * dx_dn_cf;
 
-    d2C_mixed[127] = 0.5;
-    d2C_mixed[128] = -0.25;
-    d2C_mixed[133] = -0.25 * df_dn_cf;
-    d2C_mixed[134] = 0.25 * df_dn_cf;
-    d2C_mixed[142] = 0.25 * df_dn_cf;
-    d2C_mixed[143] = -0.25 * df_dn_cf;
-    d2C_mixed[159] = 0.25;
-    d2C_mixed[160] = -0.5;
-    d2C_mixed[161] = 0.25 * df_dn_bd;
-    d2C_mixed[163] = -0.25 * df_dn_bd;
-    d2C_mixed[197] = -0.25 * df_dn_bd;
-    d2C_mixed[201] = 0.25 * df_dn_bd;
-    d2C_mixed[202] = -0.25 * df_dn_bd;
-    d2C_mixed[206] = 0.25 * df_dn_bd;
-    d2C_mixed[253] = 0.25 * df_dn_bd;
-    d2C_mixed[257] = -0.25 * df_dn_bd;
-    d2C_mixed[258] = -0.5;
-    d2C_mixed[259] = 0.25;
-    d2C_mixed[276] = 0.25 * df_dn_cf;
-    d2C_mixed[277] = -0.25 * df_dn_cf;
-    d2C_mixed[283] = -0.25 * df_dn_cf;
-    d2C_mixed[284] = 0.25 * df_dn_cf;
-    d2C_mixed[290] = -0.25;
-    d2C_mixed[291] = 0.5;
+    d2C_mixed[si_base_ + 59] = 0.5;
+    d2C_mixed[si_base_ + 60] = -0.25;
+    d2C_mixed[si_base_ + 65] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 66] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 74] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 75] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 91] = 0.25;
+    d2C_mixed[si_base_ + 92] = -0.5;
+    d2C_mixed[si_base_ + 93] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 95] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 129] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 133] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 134] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 138] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 185] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 189] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 190] = -0.5;
+    d2C_mixed[si_base_ + 191] = 0.25;
+    d2C_mixed[si_base_ + 208] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 209] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 215] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 216] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 222] = -0.25;
+    d2C_mixed[si_base_ + 223] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS11_oss_fon_mixed_ae_cf(
@@ -3280,30 +3280,30 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS11_oss_fon_mixed_ae
     const double dx_dn_cf = m3_f - m3_c;
     const double df_dn_cf = df_interp_cf * dx_dn_cf;
 
-    d2C_mixed[72] = 0.5;
-    d2C_mixed[73] = -0.25;
-    d2C_mixed[77] = -0.25 * df_dn_cf;
-    d2C_mixed[78] = 0.25 * df_dn_cf;
-    d2C_mixed[85] = 0.25 * df_dn_cf;
-    d2C_mixed[86] = -0.25 * df_dn_cf;
-    d2C_mixed[97] = 0.25;
-    d2C_mixed[103] = -0.5;
-    d2C_mixed[163] = -0.25 * df_dn_ae;
-    d2C_mixed[164] = 0.25 * df_dn_ae;
-    d2C_mixed[200] = -0.25 * df_dn_ae;
-    d2C_mixed[201] = 0.25 * df_dn_ae;
-    d2C_mixed[202] = -0.25 * df_dn_ae;
-    d2C_mixed[203] = 0.25 * df_dn_ae;
-    d2C_mixed[252] = -0.25 * df_dn_ae;
-    d2C_mixed[253] = 0.25 * df_dn_ae;
-    d2C_mixed[315] = 0.25;
-    d2C_mixed[320] = -0.5;
-    d2C_mixed[332] = 0.25 * df_dn_cf;
-    d2C_mixed[333] = -0.25 * df_dn_cf;
-    d2C_mixed[340] = -0.25 * df_dn_cf;
-    d2C_mixed[341] = 0.25 * df_dn_cf;
-    d2C_mixed[345] = -0.25;
-    d2C_mixed[346] = 0.5;
+    d2C_mixed[si_base_ + 4] = 0.5;
+    d2C_mixed[si_base_ + 5] = -0.25;
+    d2C_mixed[si_base_ + 9] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 10] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 17] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 18] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 29] = 0.25;
+    d2C_mixed[si_base_ + 35] = -0.5;
+    d2C_mixed[si_base_ + 95] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 96] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 132] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 133] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 134] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 135] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 184] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 185] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 247] = 0.25;
+    d2C_mixed[si_base_ + 252] = -0.5;
+    d2C_mixed[si_base_ + 264] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 265] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 272] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 273] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 277] = -0.25;
+    d2C_mixed[si_base_ + 278] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS12_oss_fon_mixed_ae_bd(
@@ -3327,30 +3327,30 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS12_oss_fon_mixed_ae
     const double dx_dn_bd = m3_d - m3_b;
     const double df_dn_bd = df_interp_bd * dx_dn_bd;
 
-    d2C_mixed[70] = 0.5;
-    d2C_mixed[71] = -0.25;
-    d2C_mixed[76] = 0.25 * df_dn_bd;
-    d2C_mixed[77] = -0.25 * df_dn_bd;
-    d2C_mixed[83] = 0.25 * df_dn_bd;
-    d2C_mixed[86] = -0.25 * df_dn_bd;
-    d2C_mixed[110] = -0.5;
-    d2C_mixed[111] = 0.25;
-    d2C_mixed[132] = 0.25 * df_dn_ae;
-    d2C_mixed[133] = -0.25 * df_dn_ae;
-    d2C_mixed[141] = 0.25 * df_dn_ae;
-    d2C_mixed[143] = -0.25 * df_dn_ae;
-    d2C_mixed[275] = -0.25 * df_dn_ae;
-    d2C_mixed[276] = 0.25 * df_dn_ae;
-    d2C_mixed[282] = -0.25 * df_dn_ae;
-    d2C_mixed[284] = 0.25 * df_dn_ae;
-    d2C_mixed[307] = -0.5;
-    d2C_mixed[308] = 0.25;
-    d2C_mixed[331] = -0.25 * df_dn_bd;
-    d2C_mixed[332] = 0.25 * df_dn_bd;
-    d2C_mixed[339] = -0.25 * df_dn_bd;
-    d2C_mixed[341] = 0.25 * df_dn_bd;
-    d2C_mixed[347] = 0.5;
-    d2C_mixed[348] = -0.25;
+    d2C_mixed[si_base_ + 2] = 0.5;
+    d2C_mixed[si_base_ + 3] = -0.25;
+    d2C_mixed[si_base_ + 8] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 9] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 15] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 18] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 42] = -0.5;
+    d2C_mixed[si_base_ + 43] = 0.25;
+    d2C_mixed[si_base_ + 64] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 65] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 73] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 75] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 207] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 208] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 214] = -0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 216] = 0.25 * df_dn_ae;
+    d2C_mixed[si_base_ + 239] = -0.5;
+    d2C_mixed[si_base_ + 240] = 0.25;
+    d2C_mixed[si_base_ + 263] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 264] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 271] = -0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 273] = 0.25 * df_dn_bd;
+    d2C_mixed[si_base_ + 279] = 0.5;
+    d2C_mixed[si_base_ + 280] = -0.25;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS13_oss_fon_mixed_bf_ce(
@@ -3374,30 +3374,30 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS13_oss_fon_mixed_bf
     const double dx_dn_ce = m4_e - m4_c;
     const double df_dn_ce = df_interp_ce * dx_dn_ce;
 
-    d2C_mixed[125] = 0.5;
-    d2C_mixed[126] = -0.25;
-    d2C_mixed[130] = -0.25 * df_dn_ce;
-    d2C_mixed[131] = 0.25 * df_dn_ce;
-    d2C_mixed[137] = 0.25 * df_dn_ce;
-    d2C_mixed[138] = -0.25 * df_dn_ce;
-    d2C_mixed[146] = 0.25;
-    d2C_mixed[151] = -0.5;
-    d2C_mixed[165] = -0.25 * df_dn_bf;
-    d2C_mixed[166] = 0.25 * df_dn_bf;
-    d2C_mixed[198] = 0.25 * df_dn_bf;
-    d2C_mixed[199] = -0.25 * df_dn_bf;
-    d2C_mixed[208] = 0.25 * df_dn_bf;
-    d2C_mixed[209] = -0.25 * df_dn_bf;
-    d2C_mixed[254] = -0.25 * df_dn_bf;
-    d2C_mixed[255] = 0.25 * df_dn_bf;
-    d2C_mixed[266] = 0.25;
-    d2C_mixed[272] = -0.5;
-    d2C_mixed[279] = -0.25 * df_dn_ce;
-    d2C_mixed[280] = 0.25 * df_dn_ce;
-    d2C_mixed[288] = 0.25 * df_dn_ce;
-    d2C_mixed[289] = -0.25 * df_dn_ce;
-    d2C_mixed[292] = -0.25;
-    d2C_mixed[293] = 0.5;
+    d2C_mixed[si_base_ + 57] = 0.5;
+    d2C_mixed[si_base_ + 58] = -0.25;
+    d2C_mixed[si_base_ + 62] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 63] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 69] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 70] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 78] = 0.25;
+    d2C_mixed[si_base_ + 83] = -0.5;
+    d2C_mixed[si_base_ + 97] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 98] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 130] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 131] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 140] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 141] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 186] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 187] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 198] = 0.25;
+    d2C_mixed[si_base_ + 204] = -0.5;
+    d2C_mixed[si_base_ + 211] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 212] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 220] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 221] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 224] = -0.25;
+    d2C_mixed[si_base_ + 225] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS14_oss_fon_mixed_ad_ce(
@@ -3421,30 +3421,30 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS14_oss_fon_mixed_ad
     const double dx_dn_ce = m4_e - m4_c;
     const double df_dn_ce = df_interp_ce * dx_dn_ce;
 
-    d2C_mixed[74] = 0.5;
-    d2C_mixed[75] = -0.25;
-    d2C_mixed[79] = 0.25 * df_dn_ce;
-    d2C_mixed[80] = -0.25 * df_dn_ce;
-    d2C_mixed[87] = -0.25 * df_dn_ce;
-    d2C_mixed[89] = 0.25 * df_dn_ce;
-    d2C_mixed[104] = -0.5;
-    d2C_mixed[105] = 0.25;
-    d2C_mixed[162] = 0.25 * df_dn_ad;
-    d2C_mixed[165] = -0.25 * df_dn_ad;
-    d2C_mixed[196] = -0.25 * df_dn_ad;
-    d2C_mixed[198] = 0.25 * df_dn_ad;
-    d2C_mixed[205] = 0.25 * df_dn_ad;
-    d2C_mixed[209] = -0.25 * df_dn_ad;
-    d2C_mixed[251] = -0.25 * df_dn_ad;
-    d2C_mixed[255] = 0.25 * df_dn_ad;
-    d2C_mixed[313] = -0.5;
-    d2C_mixed[314] = 0.25;
-    d2C_mixed[328] = -0.25 * df_dn_ce;
-    d2C_mixed[329] = 0.25 * df_dn_ce;
-    d2C_mixed[334] = 0.25 * df_dn_ce;
-    d2C_mixed[336] = -0.25 * df_dn_ce;
-    d2C_mixed[343] = 0.5;
-    d2C_mixed[344] = -0.25;
+    d2C_mixed[si_base_ + 6] = 0.5;
+    d2C_mixed[si_base_ + 7] = -0.25;
+    d2C_mixed[si_base_ + 11] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 12] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 19] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 21] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 36] = -0.5;
+    d2C_mixed[si_base_ + 37] = 0.25;
+    d2C_mixed[si_base_ + 94] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 97] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 128] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 130] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 137] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 141] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 183] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 187] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 245] = -0.5;
+    d2C_mixed[si_base_ + 246] = 0.25;
+    d2C_mixed[si_base_ + 260] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 261] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 266] = 0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 268] = -0.25 * df_dn_ce;
+    d2C_mixed[si_base_ + 275] = 0.5;
+    d2C_mixed[si_base_ + 276] = -0.25;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS15_oss_fon_mixed_ad_bf(
@@ -3468,30 +3468,30 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS15_oss_fon_mixed_ad
     const double dx_dn_bf = m4_f - m4_b;
     const double df_dn_bf = df_interp_bf * dx_dn_bf;
 
-    d2C_mixed[68] = 0.5;
-    d2C_mixed[69] = -0.25;
-    d2C_mixed[80] = -0.25 * df_dn_bf;
-    d2C_mixed[81] = 0.25 * df_dn_bf;
-    d2C_mixed[87] = -0.25 * df_dn_bf;
-    d2C_mixed[88] = 0.25 * df_dn_bf;
-    d2C_mixed[123] = 0.25;
-    d2C_mixed[124] = -0.5;
-    d2C_mixed[129] = 0.25 * df_dn_ad;
-    d2C_mixed[130] = -0.25 * df_dn_ad;
-    d2C_mixed[136] = 0.25 * df_dn_ad;
-    d2C_mixed[138] = -0.25 * df_dn_ad;
-    d2C_mixed[278] = -0.25 * df_dn_ad;
-    d2C_mixed[280] = 0.25 * df_dn_ad;
-    d2C_mixed[285] = -0.25 * df_dn_ad;
-    d2C_mixed[288] = 0.25 * df_dn_ad;
-    d2C_mixed[294] = -0.5;
-    d2C_mixed[295] = 0.25;
-    d2C_mixed[329] = 0.25 * df_dn_bf;
-    d2C_mixed[330] = -0.25 * df_dn_bf;
-    d2C_mixed[334] = 0.25 * df_dn_bf;
-    d2C_mixed[335] = -0.25 * df_dn_bf;
-    d2C_mixed[349] = -0.25;
-    d2C_mixed[350] = 0.5;
+    d2C_mixed[si_base_] = 0.5;
+    d2C_mixed[si_base_ + 1] = -0.25;
+    d2C_mixed[si_base_ + 12] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 13] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 19] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 20] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 55] = 0.25;
+    d2C_mixed[si_base_ + 56] = -0.5;
+    d2C_mixed[si_base_ + 61] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 62] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 68] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 70] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 210] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 212] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 217] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 220] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 226] = -0.5;
+    d2C_mixed[si_base_ + 227] = 0.25;
+    d2C_mixed[si_base_ + 261] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 262] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 266] = 0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 267] = -0.25 * df_dn_bf;
+    d2C_mixed[si_base_ + 281] = -0.25;
+    d2C_mixed[si_base_ + 282] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS16_oss_fon_mixed_be_cf(
@@ -3521,24 +3521,24 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS16_oss_fon_mixed_be
     d2C_mixed[47] = 0.25 * df_dn_cf;
     d2C_mixed[48] = -0.25 * df_dn_cf;
     d2C_mixed[51] = -0.25 * df_dn_cf;
-    d2C_mixed[125] = 0.5;
-    d2C_mixed[126] = -0.25;
-    d2C_mixed[139] = -0.25 * df_dn_cf;
-    d2C_mixed[150] = 0.25;
-    d2C_mixed[156] = -0.5;
-    d2C_mixed[163] = -0.25 * df_dn_be;
-    d2C_mixed[164] = 0.25 * df_dn_be;
-    d2C_mixed[200] = -0.25 * df_dn_be;
-    d2C_mixed[201] = 0.25 * df_dn_be;
-    d2C_mixed[206] = 0.25 * df_dn_be;
-    d2C_mixed[207] = -0.25 * df_dn_be;
-    d2C_mixed[256] = 0.25 * df_dn_be;
-    d2C_mixed[257] = -0.25 * df_dn_be;
-    d2C_mixed[262] = 0.25;
-    d2C_mixed[267] = -0.5;
-    d2C_mixed[287] = 0.25 * df_dn_cf;
-    d2C_mixed[292] = -0.25;
-    d2C_mixed[293] = 0.5;
+    d2C_mixed[si_base_ + 57] = 0.5;
+    d2C_mixed[si_base_ + 58] = -0.25;
+    d2C_mixed[si_base_ + 71] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 82] = 0.25;
+    d2C_mixed[si_base_ + 88] = -0.5;
+    d2C_mixed[si_base_ + 95] = -0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 96] = 0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 132] = -0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 133] = 0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 138] = 0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 139] = -0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 188] = 0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 189] = -0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 194] = 0.25;
+    d2C_mixed[si_base_ + 199] = -0.5;
+    d2C_mixed[si_base_ + 219] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 224] = -0.25;
+    d2C_mixed[si_base_ + 225] = 0.5;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS17_oss_fon_mixed_ad_cf(
@@ -3566,26 +3566,26 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS17_oss_fon_mixed_ad
     d2C_mixed[11] = -0.25;
     d2C_mixed[64] = -0.25;
     d2C_mixed[65] = 0.5;
-    d2C_mixed[80] = -0.25 * df_dn_cf;
-    d2C_mixed[81] = 0.25 * df_dn_cf;
-    d2C_mixed[89] = 0.25 * df_dn_cf;
-    d2C_mixed[90] = -0.25 * df_dn_cf;
-    d2C_mixed[106] = 0.25;
-    d2C_mixed[107] = -0.5;
-    d2C_mixed[161] = 0.25 * df_dn_ad;
-    d2C_mixed[163] = -0.25 * df_dn_ad;
-    d2C_mixed[197] = -0.25 * df_dn_ad;
-    d2C_mixed[201] = 0.25 * df_dn_ad;
-    d2C_mixed[203] = 0.25 * df_dn_ad;
-    d2C_mixed[207] = -0.25 * df_dn_ad;
-    d2C_mixed[252] = -0.25 * df_dn_ad;
-    d2C_mixed[256] = 0.25 * df_dn_ad;
-    d2C_mixed[311] = -0.5;
-    d2C_mixed[312] = 0.25;
-    d2C_mixed[329] = 0.25 * df_dn_cf;
-    d2C_mixed[330] = -0.25 * df_dn_cf;
-    d2C_mixed[336] = -0.25 * df_dn_cf;
-    d2C_mixed[337] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 12] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 13] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 21] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 22] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 38] = 0.25;
+    d2C_mixed[si_base_ + 39] = -0.5;
+    d2C_mixed[si_base_ + 93] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 95] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 129] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 133] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 135] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 139] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 184] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 188] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 243] = -0.5;
+    d2C_mixed[si_base_ + 244] = 0.25;
+    d2C_mixed[si_base_ + 261] = 0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 262] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 268] = -0.25 * df_dn_cf;
+    d2C_mixed[si_base_ + 269] = 0.25 * df_dn_cf;
 }
 
 void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS18_oss_fon_mixed_ad_be(
@@ -3615,24 +3615,24 @@ void REKS66_Scheme0_Spin0_4SA_27SI::compute_weight_derivs_OSS18_oss_fon_mixed_ad
     d2C_mixed[46] = -0.25 * df_dn_ad;
     d2C_mixed[47] = 0.25 * df_dn_ad;
     d2C_mixed[50] = -0.25 * df_dn_ad;
-    d2C_mixed[70] = 0.5;
-    d2C_mixed[71] = -0.25;
-    d2C_mixed[79] = 0.25 * df_dn_be;
-    d2C_mixed[80] = -0.25 * df_dn_be;
-    d2C_mixed[88] = 0.25 * df_dn_be;
-    d2C_mixed[90] = -0.25 * df_dn_be;
-    d2C_mixed[121] = -0.5;
-    d2C_mixed[122] = 0.25;
-    d2C_mixed[139] = -0.25 * df_dn_ad;
-    d2C_mixed[287] = 0.25 * df_dn_ad;
-    d2C_mixed[296] = -0.5;
-    d2C_mixed[297] = 0.25;
-    d2C_mixed[328] = -0.25 * df_dn_be;
-    d2C_mixed[329] = 0.25 * df_dn_be;
-    d2C_mixed[335] = -0.25 * df_dn_be;
-    d2C_mixed[337] = 0.25 * df_dn_be;
-    d2C_mixed[347] = 0.5;
-    d2C_mixed[348] = -0.25;
+    d2C_mixed[si_base_ + 2] = 0.5;
+    d2C_mixed[si_base_ + 3] = -0.25;
+    d2C_mixed[si_base_ + 11] = 0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 12] = -0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 20] = 0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 22] = -0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 53] = -0.5;
+    d2C_mixed[si_base_ + 54] = 0.25;
+    d2C_mixed[si_base_ + 71] = -0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 219] = 0.25 * df_dn_ad;
+    d2C_mixed[si_base_ + 228] = -0.5;
+    d2C_mixed[si_base_ + 229] = 0.25;
+    d2C_mixed[si_base_ + 260] = -0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 261] = 0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 267] = -0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 269] = 0.25 * df_dn_be;
+    d2C_mixed[si_base_ + 279] = 0.5;
+    d2C_mixed[si_base_ + 280] = -0.25;
 }
 
 // ============================================================================
@@ -3862,12 +3862,6 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     double m1_d = config_fon_q_[4][0];
     double m1_e = config_fon_q_[4][1];
     double m1_f = config_fon_q_[5][0];
-    double sm1_a = std::sqrt(m1_a);
-    double sm1_b = std::sqrt(m1_b);
-    double sm1_c = std::sqrt(m1_c);
-    double sm1_d = std::sqrt(m1_d);
-    double sm1_e = std::sqrt(m1_e);
-    double sm1_f = std::sqrt(m1_f);
 
     // OSS8 inter-pair FONs
     double m2_a = config_fon_p_[8][0];
@@ -3876,12 +3870,6 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     double m2_d = config_fon_q_[7][1];
     double m2_e = config_fon_q_[8][0];
     double m2_f = config_fon_q_[7][0];
-    double sm2_a = std::sqrt(m2_a);
-    double sm2_b = std::sqrt(m2_b);
-    double sm2_c = std::sqrt(m2_c);
-    double sm2_d = std::sqrt(m2_d);
-    double sm2_e = std::sqrt(m2_e);
-    double sm2_f = std::sqrt(m2_f);
 
     // OSS11 inter-pair FONs
     double m3_a = config_fon_p_[11][0];
@@ -3890,12 +3878,6 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     double m3_d = config_fon_q_[10][0];
     double m3_e = config_fon_q_[11][0];
     double m3_f = config_fon_q_[10][1];
-    double sm3_a = std::sqrt(m3_a);
-    double sm3_b = std::sqrt(m3_b);
-    double sm3_c = std::sqrt(m3_c);
-    double sm3_d = std::sqrt(m3_d);
-    double sm3_e = std::sqrt(m3_e);
-    double sm3_f = std::sqrt(m3_f);
 
     // OSS14 inter-pair FONs
     double m4_a = config_fon_p_[14][0];
@@ -3904,12 +3886,6 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     double m4_d = config_fon_q_[14][0];
     double m4_e = config_fon_q_[13][1];
     double m4_f = config_fon_q_[13][0];
-    double sm4_a = std::sqrt(m4_a);
-    double sm4_b = std::sqrt(m4_b);
-    double sm4_c = std::sqrt(m4_c);
-    double sm4_d = std::sqrt(m4_d);
-    double sm4_e = std::sqrt(m4_e);
-    double sm4_f = std::sqrt(m4_f);
 
     // OSS17 inter-pair FONs
     double m5_a = config_fon_p_[17][0];
@@ -3918,12 +3894,6 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     double m5_d = config_fon_q_[17][0];
     double m5_e = config_fon_q_[16][0];
     double m5_f = config_fon_q_[16][1];
-    double sm5_a = std::sqrt(m5_a);
-    double sm5_b = std::sqrt(m5_b);
-    double sm5_c = std::sqrt(m5_c);
-    double sm5_d = std::sqrt(m5_d);
-    double sm5_e = std::sqrt(m5_e);
-    double sm5_f = std::sqrt(m5_f);
 
     // ========================================================================
     // H[0][1]: PPS1-OSS1 coupling
@@ -4243,43 +4213,11 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[1][4]: OSS1-OSS4 coupling
     // ========================================================================
-    double H1_4 = 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_e) * E_micro[132]
-                   - 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_e) * E_micro[133]
-                   - 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_e) * E_micro[140]
-                   + 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_e) * E_micro[142]
-                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_b * m1_e) * E_micro[147]
-                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_b * m1_e) * E_micro[148]
-                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_b * m1_e) * E_micro[152]
-                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_b * m1_e) * E_micro[154]
-                   + 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_c * m1_d) * E_micro[162]
-                   - 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_c * m1_d) * E_micro[165]
-                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_c * m1_d) * E_micro[168]
-                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[175]
-                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_c * m1_d) * E_micro[179]
-                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[192]
-                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[196]
-                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[198]
-                   - 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_c * m1_d) * E_micro[204]
-                   + 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_c * m1_d) * E_micro[208]
-                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_c * m1_d) * E_micro[213]
-                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[226]
-                   + 0.5 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_c) * E_micro[22]
-                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_c * m1_d) * E_micro[232]
+    double H1_4 = 0.5 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_c) * E_micro[22]
                    - 0.25 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_c) * E_micro[23]
-                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[245]
                    + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_b * m1_c) * E_micro[24]
-                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[250]
-                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[254]
                    - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_b * m1_c) * E_micro[25]
-                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[263]
-                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[264]
-                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[268]
-                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[270]
-                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[275]
-                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[276]
                    - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_b * m1_c) * E_micro[27]
-                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[281]
-                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[283]
                    + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_b * m1_c) * E_micro[29]
                    + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_b * m1_c) * E_micro[32]
                    - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_b * m1_c) * E_micro[33]
@@ -4294,7 +4232,39 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
                    - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_d * m1_e) * E_micro[49]
                    + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_d * m1_e) * E_micro[51]
                    + 0.5 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_d * m1_e) * E_micro[52]
-                   - 0.25 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_d * m1_e) * E_micro[53];
+                   - 0.25 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_d * m1_e) * E_micro[53]
+                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 100]
+                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 107]
+                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 111]
+                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 124]
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 128]
+                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 130]
+                   - 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 136]
+                   + 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 140]
+                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 145]
+                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 158]
+                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 164]
+                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 177]
+                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 182]
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 186]
+                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 195]
+                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 196]
+                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 200]
+                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 202]
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 207]
+                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 208]
+                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 213]
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 215]
+                   + 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 64]
+                   - 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 65]
+                   - 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 72]
+                   + 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 74]
+                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 79]
+                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 80]
+                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 84]
+                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m1_b * m1_e) * E_micro[si_base_ + 86]
+                   + 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 94]
+                   - 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_c * m1_d) * E_micro[si_base_ + 97];
     H[1 * n + 4] = H[4 * n + 1] = H1_4;
 
     // ========================================================================
@@ -4790,38 +4760,12 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[2][17]: OSS2-OSS17 coupling
     // ========================================================================
-    double H2_17 = -0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_a * m5_f) * E_micro[101]
-                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_a * m5_f) * E_micro[102]
-                   + 0.5 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_c) * E_micro[10]
+    double H2_17 = 0.5 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_c) * E_micro[10]
                    - 0.25 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_c) * E_micro[11]
                    + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_a * m5_c) * E_micro[12]
                    - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_a * m5_c) * E_micro[13]
                    - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_a * m5_c) * E_micro[15]
-                   + 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_c * m5_d) * E_micro[161]
-                   - 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_c * m5_d) * E_micro[163]
-                   - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_c * m5_d) * E_micro[167]
-                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[176]
-                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_c * m5_d) * E_micro[177]
                    + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_a * m5_c) * E_micro[17]
-                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[195]
-                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[197]
-                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[201]
-                   + 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_c * m5_d) * E_micro[203]
-                   - 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_c * m5_d) * E_micro[207]
-                   - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_c * m5_d) * E_micro[212]
-                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[228]
-                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_c * m5_d) * E_micro[231]
-                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[247]
-                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[252]
-                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[256]
-                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[317]
-                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[318]
-                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[323]
-                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[324]
-                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[329]
-                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[330]
-                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[336]
-                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[337]
                    - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_a * m5_c) * E_micro[33]
                    + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_a * m5_c) * E_micro[34]
                    - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_d * m5_f) * E_micro[36]
@@ -4836,12 +4780,38 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
                    + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_d * m5_f) * E_micro[63]
                    - 0.25 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_d * m5_f) * E_micro[64]
                    + 0.5 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_d * m5_f) * E_micro[65]
-                   - 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_f) * E_micro[80]
-                   + 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_f) * E_micro[81]
-                   + 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_f) * E_micro[89]
-                   - 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_f) * E_micro[90]
-                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_a * m5_f) * E_micro[95]
-                   - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_a * m5_f) * E_micro[96];
+                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 108]
+                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 109]
+                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 127]
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 129]
+                   - 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 12]
+                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 133]
+                   + 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 135]
+                   - 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 139]
+                   + 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 13]
+                   - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 144]
+                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 160]
+                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 163]
+                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 179]
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 184]
+                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 188]
+                   + 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 21]
+                   - 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 22]
+                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 249]
+                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 250]
+                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 255]
+                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 256]
+                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 261]
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 262]
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 268]
+                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 269]
+                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 27]
+                   - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 28]
+                   - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 33]
+                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_a * m5_f) * E_micro[si_base_ + 34]
+                   + 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 93]
+                   - 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 95]
+                   - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m5_c * m5_d) * E_micro[si_base_ + 99];
     H[2 * n + 17] = H[17 * n + 2] = H2_17;
 
     // ========================================================================
@@ -5009,42 +4979,14 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[3][9]: OSS3-OSS9 coupling
     // ========================================================================
-    double H3_9 = 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_f) * E_micro[116]
-                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_f) * E_micro[117]
-                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_f) * E_micro[118]
-                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_f) * E_micro[119]
-                   - 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_b * m2_e) * E_micro[130]
-                   + 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_b * m2_e) * E_micro[131]
-                   - 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_b * m2_e) * E_micro[135]
-                   + 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_b * m2_e) * E_micro[136]
-                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_b) * E_micro[13]
+    double H3_9 = -0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_b) * E_micro[13]
                    + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_b) * E_micro[14]
                    - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_b) * E_micro[15]
                    + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_b) * E_micro[16]
-                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_b * m2_e) * E_micro[170]
-                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[174]
-                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_b * m2_e) * E_micro[181]
-                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[185]
-                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_b * m2_e) * E_micro[220]
-                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[225]
-                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_b * m2_e) * E_micro[234]
-                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[239]
                    - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_a * m2_b) * E_micro[25]
                    + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_a * m2_b) * E_micro[26]
-                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[279]
                    - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_a * m2_b) * E_micro[27]
-                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[280]
-                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[285]
-                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[286]
                    + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_a * m2_b) * E_micro[28]
-                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[303]
-                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[304]
-                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[305]
-                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[306]
-                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[332]
-                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[333]
-                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[338]
-                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[339]
                    - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_e * m2_f) * E_micro[47]
                    + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_e * m2_f) * E_micro[48]
                    - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_e * m2_f) * E_micro[49]
@@ -5055,12 +4997,40 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
                    - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_e * m2_f) * E_micro[62]
                    - 0.25 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_e * m2_f) * E_micro[66]
                    + 0.5 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_e * m2_f) * E_micro[67]
-                   - 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_f) * E_micro[77]
-                   + 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_f) * E_micro[78]
-                   - 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_f) * E_micro[82]
-                   + 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_f) * E_micro[83]
                    + 0.5 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_b) * E_micro[8]
-                   - 0.25 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_b) * E_micro[9];
+                   - 0.25 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_b) * E_micro[9]
+                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 102]
+                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 106]
+                   + 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 10]
+                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 113]
+                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 117]
+                   - 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 14]
+                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 152]
+                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 157]
+                   + 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 15]
+                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 166]
+                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 171]
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 211]
+                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 212]
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 217]
+                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 218]
+                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 235]
+                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 236]
+                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 237]
+                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 238]
+                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 264]
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 265]
+                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 270]
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 271]
+                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 48]
+                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 49]
+                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 50]
+                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 51]
+                   - 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 62]
+                   + 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 63]
+                   - 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 67]
+                   + 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_b * m2_e) * E_micro[si_base_ + 68]
+                   - 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_f) * E_micro[si_base_ + 9];
     H[3 * n + 9] = H[9 * n + 3] = H3_9;
 
     // ========================================================================
@@ -5625,58 +5595,58 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[5][11]: OSS5-OSS11 coupling
     // ========================================================================
-    double H5_11 = -0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_f) * E_micro[100]
-                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_f) * E_micro[101]
-                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_f) * E_micro[102]
-                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_c) * E_micro[13]
+    double H5_11 = -0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_c) * E_micro[13]
                    + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_c) * E_micro[14]
-                   - 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_c * m3_e) * E_micro[163]
-                   + 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_c * m3_e) * E_micro[164]
-                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_c) * E_micro[165]
-                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_c) * E_micro[166]
-                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_c * m3_e) * E_micro[170]
-                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[174]
                    + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_c) * E_micro[17]
-                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_c * m3_e) * E_micro[186]
-                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[191]
-                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_e * m3_f) * E_micro[198]
-                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_e * m3_f) * E_micro[199]
-                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[200]
-                   - 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[201]
-                   - 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_c * m3_e) * E_micro[202]
-                   + 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_c * m3_e) * E_micro[203]
-                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_c) * E_micro[204]
-                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_c) * E_micro[205]
-                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_c * m3_e) * E_micro[215]
-                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[219]
-                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_c * m3_e) * E_micro[234]
-                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[239]
-                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_e * m3_f) * E_micro[250]
-                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_e * m3_f) * E_micro[251]
-                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[252]
-                   - 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[253]
-                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[321]
-                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[322]
-                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[323]
-                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[324]
-                   - 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[332]
-                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[333]
-                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[340]
-                   - 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[341]
-                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_e * m3_f) * E_micro[342]
-                   - 0.25 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_e * m3_f) * E_micro[345]
-                   + 0.5 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_e * m3_f) * E_micro[346]
                    + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_e * m3_f) * E_micro[59]
                    - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_e * m3_f) * E_micro[60]
                    + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_e * m3_f) * E_micro[63]
-                   + 0.5 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_c) * E_micro[72]
-                   - 0.25 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_c) * E_micro[73]
-                   - 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_f) * E_micro[77]
-                   + 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_f) * E_micro[78]
-                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_c) * E_micro[84]
-                   + 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_f) * E_micro[85]
-                   - 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_f) * E_micro[86]
-                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_f) * E_micro[99];
+                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 102]
+                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 106]
+                   + 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 10]
+                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 118]
+                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 123]
+                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_e * m3_f) * E_micro[si_base_ + 130]
+                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_e * m3_f) * E_micro[si_base_ + 131]
+                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 132]
+                   - 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 133]
+                   - 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 134]
+                   + 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 135]
+                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_c) * E_micro[si_base_ + 136]
+                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_c) * E_micro[si_base_ + 137]
+                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 147]
+                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 151]
+                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 166]
+                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_c) * E_micro[si_base_ + 16]
+                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 171]
+                   + 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 17]
+                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_e * m3_f) * E_micro[si_base_ + 182]
+                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_e * m3_f) * E_micro[si_base_ + 183]
+                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 184]
+                   - 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 185]
+                   - 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 18]
+                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 253]
+                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 254]
+                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 255]
+                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 256]
+                   - 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 264]
+                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 265]
+                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 272]
+                   - 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 273]
+                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_e * m3_f) * E_micro[si_base_ + 274]
+                   - 0.25 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_e * m3_f) * E_micro[si_base_ + 277]
+                   + 0.5 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_e * m3_f) * E_micro[si_base_ + 278]
+                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 31]
+                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 32]
+                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 33]
+                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 34]
+                   + 0.5 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_c) * E_micro[si_base_ + 4]
+                   - 0.25 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_c) * E_micro[si_base_ + 5]
+                   - 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 95]
+                   + 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_c * m3_e) * E_micro[si_base_ + 96]
+                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_c) * E_micro[si_base_ + 97]
+                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m3_a * m3_c) * E_micro[si_base_ + 98]
+                   - 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_f) * E_micro[si_base_ + 9];
     H[5 * n + 11] = H[11 * n + 5] = H5_11;
 
     // ========================================================================
@@ -5999,58 +5969,58 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[6][15]: OSS6-OSS15 coupling
     // ========================================================================
-    double H6_15 = 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_f) * E_micro[113]
-                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_f) * E_micro[114]
-                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_f) * E_micro[118]
-                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_f) * E_micro[119]
-                   + 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_b * m4_d) * E_micro[129]
-                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_b) * E_micro[12]
-                   - 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_b * m4_d) * E_micro[130]
-                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_b) * E_micro[133]
-                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_b) * E_micro[134]
-                   + 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_b * m4_d) * E_micro[136]
-                   - 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_b * m4_d) * E_micro[138]
+    double H6_15 = 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_b) * E_micro[12]
                    - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_b) * E_micro[13]
-                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_b) * E_micro[140]
-                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_b) * E_micro[141]
-                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_b * m4_d) * E_micro[167]
                    + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_b) * E_micro[16]
-                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[176]
-                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_b * m4_d) * E_micro[178]
-                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[194]
-                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_b * m4_d) * E_micro[211]
-                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[229]
-                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_b * m4_d) * E_micro[231]
-                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[247]
-                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_d * m4_f) * E_micro[276]
-                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_d * m4_f) * E_micro[277]
-                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[278]
-                   - 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[280]
-                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_d * m4_f) * E_micro[281]
-                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_d * m4_f) * E_micro[282]
-                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[285]
-                   - 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[288]
-                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[300]
-                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[301]
-                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[305]
-                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[306]
-                   - 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[329]
-                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[330]
-                   - 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[334]
-                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[335]
-                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_d * m4_f) * E_micro[342]
-                   - 0.25 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_d * m4_f) * E_micro[349]
-                   + 0.5 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_d * m4_f) * E_micro[350]
                    + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_d * m4_f) * E_micro[58]
                    - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_d * m4_f) * E_micro[60]
                    + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_d * m4_f) * E_micro[61]
-                   + 0.5 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_b) * E_micro[68]
-                   - 0.25 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_b) * E_micro[69]
-                   - 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_f) * E_micro[80]
-                   + 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_f) * E_micro[81]
-                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_b) * E_micro[84]
-                   - 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_f) * E_micro[87]
-                   + 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_f) * E_micro[88];
+                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 108]
+                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 110]
+                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 126]
+                   - 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 12]
+                   + 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 13]
+                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 143]
+                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 161]
+                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 163]
+                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_b) * E_micro[si_base_ + 16]
+                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 179]
+                   - 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 19]
+                   - 0.25 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_b) * E_micro[si_base_ + 1]
+                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_d * m4_f) * E_micro[si_base_ + 208]
+                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_d * m4_f) * E_micro[si_base_ + 209]
+                   + 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 20]
+                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 210]
+                   - 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 212]
+                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_d * m4_f) * E_micro[si_base_ + 213]
+                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_d * m4_f) * E_micro[si_base_ + 214]
+                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 217]
+                   - 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 220]
+                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 232]
+                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 233]
+                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 237]
+                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 238]
+                   - 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 261]
+                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 262]
+                   - 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 266]
+                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 267]
+                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_d * m4_f) * E_micro[si_base_ + 274]
+                   - 0.25 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_d * m4_f) * E_micro[si_base_ + 281]
+                   + 0.5 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_d * m4_f) * E_micro[si_base_ + 282]
+                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 45]
+                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 46]
+                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 50]
+                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_a * m4_f) * E_micro[si_base_ + 51]
+                   + 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 61]
+                   - 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 62]
+                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_b) * E_micro[si_base_ + 65]
+                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_b) * E_micro[si_base_ + 66]
+                   + 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 68]
+                   - 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 70]
+                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_b) * E_micro[si_base_ + 72]
+                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m4_a * m4_b) * E_micro[si_base_ + 73]
+                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m4_b * m4_d) * E_micro[si_base_ + 99]
+                   + 0.5 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_b) * E_micro[si_base_];
     H[6 * n + 15] = H[15 * n + 6] = H6_15;
 
     // ========================================================================
@@ -6245,58 +6215,58 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[7][10]: OSS7-OSS10 coupling
     // ========================================================================
-    double H7_10 = 0.5 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_c) * E_micro[127]
-                   - 0.25 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_c) * E_micro[128]
-                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_c) * E_micro[129]
-                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_c) * E_micro[130]
-                   - 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_f) * E_micro[133]
-                   + 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_f) * E_micro[134]
-                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_c) * E_micro[135]
-                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_c) * E_micro[137]
-                   + 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_f) * E_micro[142]
-                   - 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_f) * E_micro[143]
-                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_f) * E_micro[148]
-                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_f) * E_micro[149]
-                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_f) * E_micro[154]
-                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_f) * E_micro[155]
-                   + 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_c * m3_d) * E_micro[161]
-                   - 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_c * m3_d) * E_micro[163]
-                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_c * m3_d) * E_micro[167]
-                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[176]
-                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_c * m3_d) * E_micro[177]
-                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[195]
-                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[197]
-                   - 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[201]
-                   - 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_c * m3_d) * E_micro[202]
-                   + 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_c * m3_d) * E_micro[206]
-                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_c) * E_micro[210]
-                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_c * m3_d) * E_micro[211]
-                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[229]
-                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_c * m3_d) * E_micro[230]
-                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[248]
-                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_d * m3_f) * E_micro[249]
-                   - 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[253]
-                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[257]
-                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[264]
-                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[265]
-                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[270]
-                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[271]
-                   - 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[276]
-                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[277]
-                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_d * m3_f) * E_micro[278]
-                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_d * m3_f) * E_micro[280]
-                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[283]
-                   - 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[284]
-                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_d * m3_f) * E_micro[286]
-                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_d * m3_f) * E_micro[289]
-                   - 0.25 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_d * m3_f) * E_micro[290]
-                   + 0.5 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_d * m3_f) * E_micro[291]
-                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_c) * E_micro[33]
+    double H7_10 = -0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_c) * E_micro[33]
                    + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_c) * E_micro[34]
                    - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_d * m3_f) * E_micro[36]
                    + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_d * m3_f) * E_micro[37]
                    + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_c) * E_micro[40]
-                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_d * m3_f) * E_micro[43];
+                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_d * m3_f) * E_micro[43]
+                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 108]
+                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 109]
+                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 127]
+                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 129]
+                   - 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 133]
+                   - 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 134]
+                   + 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 138]
+                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_c) * E_micro[si_base_ + 142]
+                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 143]
+                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 161]
+                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 162]
+                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 180]
+                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_d * m3_f) * E_micro[si_base_ + 181]
+                   - 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 185]
+                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 189]
+                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 196]
+                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 197]
+                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 202]
+                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 203]
+                   - 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 208]
+                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 209]
+                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_d * m3_f) * E_micro[si_base_ + 210]
+                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_d * m3_f) * E_micro[si_base_ + 212]
+                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 215]
+                   - 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 216]
+                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_d * m3_f) * E_micro[si_base_ + 218]
+                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m3_d * m3_f) * E_micro[si_base_ + 221]
+                   - 0.25 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_d * m3_f) * E_micro[si_base_ + 222]
+                   + 0.5 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_d * m3_f) * E_micro[si_base_ + 223]
+                   + 0.5 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_c) * E_micro[si_base_ + 59]
+                   - 0.25 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_c) * E_micro[si_base_ + 60]
+                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_c) * E_micro[si_base_ + 61]
+                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_c) * E_micro[si_base_ + 62]
+                   - 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 65]
+                   + 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 66]
+                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_c) * E_micro[si_base_ + 67]
+                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_c) * E_micro[si_base_ + 69]
+                   + 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 74]
+                   - 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 75]
+                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 80]
+                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 81]
+                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 86]
+                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_b * m3_f) * E_micro[si_base_ + 87]
+                   + 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 93]
+                   - 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 95]
+                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m3_c * m3_d) * E_micro[si_base_ + 99];
     H[7 * n + 10] = H[10 * n + 7] = H7_10;
 
     // ========================================================================
@@ -6597,58 +6567,58 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[8][14]: OSS8-OSS14 coupling
     // ========================================================================
-    double H8_14 = -0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_e) * E_micro[101]
-                   + 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_c * m4_d) * E_micro[162]
-                   - 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_c * m4_d) * E_micro[165]
-                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_c * m4_d) * E_micro[168]
-                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[175]
-                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_c * m4_d) * E_micro[179]
-                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[192]
-                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[196]
-                   - 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[198]
-                   + 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_c * m4_d) * E_micro[205]
-                   - 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_c * m4_d) * E_micro[209]
-                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_c) * E_micro[210]
-                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_c * m4_d) * E_micro[214]
-                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[227]
-                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_c * m4_d) * E_micro[233]
-                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[246]
-                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_d * m4_e) * E_micro[249]
-                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[251]
-                   - 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[255]
-                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[316]
-                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[317]
-                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[321]
-                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[323]
-                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[328]
-                   - 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[329]
-                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_c) * E_micro[32]
-                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_d * m4_e) * E_micro[331]
-                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_d * m4_e) * E_micro[332]
-                   - 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[334]
-                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[336]
-                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_d * m4_e) * E_micro[338]
+    double H8_14 = 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_c) * E_micro[32]
                    - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_c) * E_micro[33]
-                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_d * m4_e) * E_micro[340]
-                   + 0.5 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_d * m4_e) * E_micro[343]
-                   - 0.25 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_d * m4_e) * E_micro[344]
                    + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_d * m4_e) * E_micro[35]
                    - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_d * m4_e) * E_micro[36]
                    + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_c) * E_micro[39]
                    + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_d * m4_e) * E_micro[42]
-                   + 0.5 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_c) * E_micro[74]
-                   - 0.25 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_c) * E_micro[75]
-                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_c) * E_micro[76]
-                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_c) * E_micro[77]
-                   + 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_e) * E_micro[79]
-                   - 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_e) * E_micro[80]
-                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_c) * E_micro[82]
-                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_c) * E_micro[85]
-                   - 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_e) * E_micro[87]
-                   + 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_e) * E_micro[89]
-                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_e) * E_micro[94]
-                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_e) * E_micro[95]
-                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_e) * E_micro[99];
+                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 100]
+                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 107]
+                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 111]
+                   + 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 11]
+                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 124]
+                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 128]
+                   - 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 12]
+                   - 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 130]
+                   + 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 137]
+                   - 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 141]
+                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_c) * E_micro[si_base_ + 142]
+                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 146]
+                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_c) * E_micro[si_base_ + 14]
+                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 159]
+                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 165]
+                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 178]
+                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_c) * E_micro[si_base_ + 17]
+                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_d * m4_e) * E_micro[si_base_ + 181]
+                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 183]
+                   - 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 187]
+                   - 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 19]
+                   + 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 21]
+                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 248]
+                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 249]
+                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 253]
+                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 255]
+                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 260]
+                   - 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 261]
+                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_d * m4_e) * E_micro[si_base_ + 263]
+                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_d * m4_e) * E_micro[si_base_ + 264]
+                   - 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 266]
+                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 268]
+                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 26]
+                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_d * m4_e) * E_micro[si_base_ + 270]
+                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m4_d * m4_e) * E_micro[si_base_ + 272]
+                   + 0.5 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_d * m4_e) * E_micro[si_base_ + 275]
+                   - 0.25 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_d * m4_e) * E_micro[si_base_ + 276]
+                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 27]
+                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 31]
+                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_e) * E_micro[si_base_ + 33]
+                   + 0.5 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_c) * E_micro[si_base_ + 6]
+                   - 0.25 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_c) * E_micro[si_base_ + 7]
+                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_c) * E_micro[si_base_ + 8]
+                   + 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 94]
+                   - 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_c * m4_d) * E_micro[si_base_ + 97]
+                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m4_a * m4_c) * E_micro[si_base_ + 9];
     H[8 * n + 14] = H[14 * n + 8] = H8_14;
 
     // ========================================================================
@@ -7515,58 +7485,58 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[12][18]: OSS12-OSS18 coupling
     // ========================================================================
-    double H12_18 = -0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_e) * E_micro[112]
-                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_e) * E_micro[113]
-                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_e) * E_micro[116]
-                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_e) * E_micro[118]
-                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_b) * E_micro[132]
-                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_b) * E_micro[133]
-                   - 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_b * m5_d) * E_micro[139]
-                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_b) * E_micro[141]
-                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_b) * E_micro[143]
-                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_b * m5_d) * E_micro[168]
-                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[175]
-                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_b * m5_d) * E_micro[180]
-                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[193]
-                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_b * m5_d) * E_micro[213]
-                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[226]
-                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_b * m5_d) * E_micro[233]
-                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[246]
-                   + 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_b * m5_d) * E_micro[24]
+    double H12_18 = 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_b * m5_d) * E_micro[24]
                    - 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_b * m5_d) * E_micro[25]
-                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_d * m5_e) * E_micro[275]
-                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_d * m5_e) * E_micro[276]
-                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_d * m5_e) * E_micro[282]
-                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_d * m5_e) * E_micro[284]
-                   - 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[287]
                    + 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_b * m5_d) * E_micro[28]
-                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[299]
-                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[300]
-                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[303]
-                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[305]
-                   + 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[328]
-                   - 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[329]
-                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_d * m5_e) * E_micro[331]
-                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_d * m5_e) * E_micro[332]
-                   + 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[335]
-                   - 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[337]
-                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_d * m5_e) * E_micro[339]
-                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_d * m5_e) * E_micro[341]
-                   + 0.5 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_d * m5_e) * E_micro[347]
-                   - 0.25 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_d * m5_e) * E_micro[348]
                    + 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[46]
                    - 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[47]
                    + 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[50]
-                   + 0.5 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_b) * E_micro[70]
-                   - 0.25 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_b) * E_micro[71]
-                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_b) * E_micro[76]
-                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_b) * E_micro[77]
-                   + 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_e) * E_micro[79]
-                   - 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_e) * E_micro[80]
-                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_b) * E_micro[83]
-                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_b) * E_micro[86]
-                   + 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_e) * E_micro[88]
-                   - 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_e) * E_micro[90];
+                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 100]
+                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 107]
+                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 112]
+                   + 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 11]
+                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 125]
+                   - 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 12]
+                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 145]
+                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 158]
+                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_b) * E_micro[si_base_ + 15]
+                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 165]
+                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 178]
+                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_b) * E_micro[si_base_ + 18]
+                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_d * m5_e) * E_micro[si_base_ + 207]
+                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_d * m5_e) * E_micro[si_base_ + 208]
+                   + 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 20]
+                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_d * m5_e) * E_micro[si_base_ + 214]
+                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_d * m5_e) * E_micro[si_base_ + 216]
+                   - 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 219]
+                   - 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 22]
+                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 231]
+                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 232]
+                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 235]
+                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 237]
+                   + 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 260]
+                   - 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 261]
+                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_d * m5_e) * E_micro[si_base_ + 263]
+                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_d * m5_e) * E_micro[si_base_ + 264]
+                   + 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 267]
+                   - 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 269]
+                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_d * m5_e) * E_micro[si_base_ + 271]
+                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_d * m5_e) * E_micro[si_base_ + 273]
+                   + 0.5 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_d * m5_e) * E_micro[si_base_ + 279]
+                   - 0.25 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_d * m5_e) * E_micro[si_base_ + 280]
+                   + 0.5 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_b) * E_micro[si_base_ + 2]
+                   - 0.25 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_b) * E_micro[si_base_ + 3]
+                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 44]
+                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 45]
+                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 48]
+                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_e) * E_micro[si_base_ + 50]
+                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_b) * E_micro[si_base_ + 64]
+                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_b) * E_micro[si_base_ + 65]
+                   - 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_b * m5_d) * E_micro[si_base_ + 71]
+                   + 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_b) * E_micro[si_base_ + 73]
+                   - 0.125 * std::sqrt(m3_b * m3_e) * std::sqrt(m5_a * m5_b) * E_micro[si_base_ + 75]
+                   + 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_b) * E_micro[si_base_ + 8]
+                   - 0.125 * std::sqrt(m3_a * m3_d) * std::sqrt(m5_a * m5_b) * E_micro[si_base_ + 9];
     H[12 * n + 18] = H[18 * n + 12] = H12_18;
 
     // ========================================================================
@@ -7716,58 +7686,58 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[13][16]: OSS13-OSS16 coupling
     // ========================================================================
-    double H13_16 = 0.5 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_c) * E_micro[125]
-                   - 0.25 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_c) * E_micro[126]
-                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_c) * E_micro[130]
-                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_c) * E_micro[131]
-                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_c) * E_micro[137]
-                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_c) * E_micro[138]
-                   - 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_f) * E_micro[139]
-                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_f) * E_micro[152]
-                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_f) * E_micro[153]
-                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_f) * E_micro[154]
-                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_f) * E_micro[155]
-                   - 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_c * m5_e) * E_micro[163]
-                   + 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_c * m5_e) * E_micro[164]
-                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_c) * E_micro[165]
-                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_c) * E_micro[166]
-                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_c * m5_e) * E_micro[170]
-                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[174]
-                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_c * m5_e) * E_micro[186]
-                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[191]
-                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_e * m5_f) * E_micro[198]
-                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_e * m5_f) * E_micro[199]
-                   + 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[200]
-                   - 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[201]
-                   + 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_c * m5_e) * E_micro[206]
-                   - 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_c * m5_e) * E_micro[207]
-                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_c) * E_micro[208]
-                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_c) * E_micro[209]
-                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_c * m5_e) * E_micro[220]
-                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[225]
-                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_c * m5_e) * E_micro[240]
-                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[244]
-                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_e * m5_f) * E_micro[254]
-                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_e * m5_f) * E_micro[255]
-                   - 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[256]
-                   + 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[257]
-                   - 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_f) * E_micro[25]
-                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[268]
-                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[269]
+    double H13_16 = -0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_f) * E_micro[25]
                    + 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_f) * E_micro[26]
-                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[270]
-                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[271]
-                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_e * m5_f) * E_micro[279]
-                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_e * m5_f) * E_micro[280]
-                   - 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[287]
-                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_e * m5_f) * E_micro[288]
-                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_e * m5_f) * E_micro[289]
-                   - 0.25 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_e * m5_f) * E_micro[292]
-                   + 0.5 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_e * m5_f) * E_micro[293]
                    + 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_f) * E_micro[29]
                    - 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[47]
                    + 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[48]
-                   + 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[51];
+                   + 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[51]
+                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 102]
+                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 106]
+                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 118]
+                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 123]
+                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_e * m5_f) * E_micro[si_base_ + 130]
+                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_e * m5_f) * E_micro[si_base_ + 131]
+                   + 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 132]
+                   - 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 133]
+                   + 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 138]
+                   - 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 139]
+                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_c) * E_micro[si_base_ + 140]
+                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_c) * E_micro[si_base_ + 141]
+                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 152]
+                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 157]
+                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 172]
+                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 176]
+                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_e * m5_f) * E_micro[si_base_ + 186]
+                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_e * m5_f) * E_micro[si_base_ + 187]
+                   - 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 188]
+                   + 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 189]
+                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 200]
+                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 201]
+                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 202]
+                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 203]
+                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_e * m5_f) * E_micro[si_base_ + 211]
+                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_e * m5_f) * E_micro[si_base_ + 212]
+                   - 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 219]
+                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_e * m5_f) * E_micro[si_base_ + 220]
+                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_e * m5_f) * E_micro[si_base_ + 221]
+                   - 0.25 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_e * m5_f) * E_micro[si_base_ + 224]
+                   + 0.5 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_e * m5_f) * E_micro[si_base_ + 225]
+                   + 0.5 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_c) * E_micro[si_base_ + 57]
+                   - 0.25 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_c) * E_micro[si_base_ + 58]
+                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_c) * E_micro[si_base_ + 62]
+                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_c) * E_micro[si_base_ + 63]
+                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_c) * E_micro[si_base_ + 69]
+                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_c) * E_micro[si_base_ + 70]
+                   - 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 71]
+                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 84]
+                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 85]
+                   - 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 86]
+                   + 0.125 * std::sqrt(m4_b * m4_e) * std::sqrt(m5_b * m5_f) * E_micro[si_base_ + 87]
+                   - 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 95]
+                   + 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_c * m5_e) * E_micro[si_base_ + 96]
+                   - 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_c) * E_micro[si_base_ + 97]
+                   + 0.125 * std::sqrt(m4_c * m4_f) * std::sqrt(m5_b * m5_c) * E_micro[si_base_ + 98];
     H[13 * n + 16] = H[16 * n + 13] = H13_16;
 
     // ========================================================================
@@ -8602,161 +8572,161 @@ void REKS66_Scheme0_Spin0_4SA_27SI::fill_SI_hamiltonian(
     // ========================================================================
     // H[22][23]: TOSS_SPS1_0-TOSS_SPS1_1 coupling
     // ========================================================================
-    double H22_23 = -(1.0 / std::sqrt(3.0)) * E_micro[172]
-                   + 0.144337567297406 * E_micro[173]
-                   + (1.0 / std::sqrt(3.0)) * E_micro[183]
-                   - 0.144337567297406 * E_micro[184]
-                   + (1.0 / std::sqrt(3.0)) * E_micro[221]
-                   - 0.144337567297406 * E_micro[222]
-                   - (1.0 / std::sqrt(3.0)) * E_micro[235]
-                   + 0.144337567297406 * E_micro[236];
+    double H22_23 = -(1.0 / std::sqrt(3.0)) * E_micro[si_base_ + 104]
+                   + 0.144337567297406 * E_micro[si_base_ + 105]
+                   + (1.0 / std::sqrt(3.0)) * E_micro[si_base_ + 115]
+                   - 0.144337567297406 * E_micro[si_base_ + 116]
+                   + (1.0 / std::sqrt(3.0)) * E_micro[si_base_ + 153]
+                   - 0.144337567297406 * E_micro[si_base_ + 154]
+                   - (1.0 / std::sqrt(3.0)) * E_micro[si_base_ + 167]
+                   + 0.144337567297406 * E_micro[si_base_ + 168];
     H[22 * n + 23] = H[23 * n + 22] = H22_23;
 
     // ========================================================================
     // H[22][24]: TOSS_SPS1_0-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H22_24 = 0.144337567297406 * E_micro[169]
-                   - (1.0 / std::sqrt(3.0)) * E_micro[172]
-                   - (1.0 / std::sqrt(3.0)) * E_micro[183]
-                   + 0.144337567297406 * E_micro[189]
-                   - 0.144337567297406 * E_micro[216]
-                   + (1.0 / std::sqrt(3.0)) * E_micro[221]
-                   + (1.0 / std::sqrt(3.0)) * E_micro[235]
-                   - 0.144337567297406 * E_micro[241];
+    double H22_24 = 0.144337567297406 * E_micro[si_base_ + 101]
+                   - (1.0 / std::sqrt(3.0)) * E_micro[si_base_ + 104]
+                   - (1.0 / std::sqrt(3.0)) * E_micro[si_base_ + 115]
+                   + 0.144337567297406 * E_micro[si_base_ + 121]
+                   - 0.144337567297406 * E_micro[si_base_ + 148]
+                   + (1.0 / std::sqrt(3.0)) * E_micro[si_base_ + 153]
+                   + (1.0 / std::sqrt(3.0)) * E_micro[si_base_ + 167]
+                   - 0.144337567297406 * E_micro[si_base_ + 173];
     H[22 * n + 24] = H[24 * n + 22] = H22_24;
 
     // ========================================================================
     // H[22][25]: TOSS_SPS1_0-TOSS_SPS1_3 coupling
     // ========================================================================
-    double H22_25 = -0.083333333333333 * E_micro[171]
-                   + 0.333333333333333 * E_micro[172]
-                   + 0.083333333333333 * E_micro[182]
-                   - 0.333333333333333 * E_micro[183]
-                   + 0.333333333333332 * E_micro[221]
-                   - 0.083333333333333 * E_micro[223]
-                   - 0.333333333333333 * E_micro[235]
-                   + 0.083333333333333 * E_micro[237];
+    double H22_25 = -0.083333333333333 * E_micro[si_base_ + 103]
+                   + 0.333333333333333 * E_micro[si_base_ + 104]
+                   + 0.083333333333333 * E_micro[si_base_ + 114]
+                   - 0.333333333333333 * E_micro[si_base_ + 115]
+                   + 0.333333333333332 * E_micro[si_base_ + 153]
+                   - 0.083333333333333 * E_micro[si_base_ + 155]
+                   - 0.333333333333333 * E_micro[si_base_ + 167]
+                   + 0.083333333333333 * E_micro[si_base_ + 169];
     H[22 * n + 25] = H[25 * n + 22] = H22_25;
 
     // ========================================================================
     // H[22][26]: TOSS_SPS1_0-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H22_26 = -0.117851130197758 * E_micro[171]
-                   + 0.471404520791031 * E_micro[172]
-                   + 0.117851130197758 * E_micro[182]
-                   - 0.471404520791031 * E_micro[183]
-                   + 0.47140452079103 * E_micro[221]
-                   - 0.117851130197758 * E_micro[223]
-                   - 0.471404520791031 * E_micro[235]
-                   + 0.117851130197758 * E_micro[237];
+    double H22_26 = -0.117851130197758 * E_micro[si_base_ + 103]
+                   + 0.471404520791031 * E_micro[si_base_ + 104]
+                   + 0.117851130197758 * E_micro[si_base_ + 114]
+                   - 0.471404520791031 * E_micro[si_base_ + 115]
+                   + 0.47140452079103 * E_micro[si_base_ + 153]
+                   - 0.117851130197758 * E_micro[si_base_ + 155]
+                   - 0.471404520791031 * E_micro[si_base_ + 167]
+                   + 0.117851130197758 * E_micro[si_base_ + 169];
     H[22 * n + 26] = H[26 * n + 22] = H22_26;
 
     // ========================================================================
     // H[23][24]: TOSS_SPS1_1-TOSS_SPS1_2 coupling
     // ========================================================================
-    double H23_24 = -0.083333333333333 * E_micro[171]
-                   + 0.333333333333333 * E_micro[172]
-                   + 0.083333333333333 * E_micro[182]
-                   - 0.333333333333333 * E_micro[183]
-                   + 0.333333333333333 * E_micro[221]
-                   - 0.083333333333333 * E_micro[223]
-                   - 0.333333333333333 * E_micro[235]
-                   + 0.083333333333333 * E_micro[237];
+    double H23_24 = -0.083333333333333 * E_micro[si_base_ + 103]
+                   + 0.333333333333333 * E_micro[si_base_ + 104]
+                   + 0.083333333333333 * E_micro[si_base_ + 114]
+                   - 0.333333333333333 * E_micro[si_base_ + 115]
+                   + 0.333333333333333 * E_micro[si_base_ + 153]
+                   - 0.083333333333333 * E_micro[si_base_ + 155]
+                   - 0.333333333333333 * E_micro[si_base_ + 167]
+                   + 0.083333333333333 * E_micro[si_base_ + 169];
     H[23 * n + 24] = H[24 * n + 23] = H23_24;
 
     // ========================================================================
     // H[23][25]: TOSS_SPS1_1-TOSS_SPS1_3 coupling
     // ========================================================================
-    double H23_25 = 0.144337567297406 * E_micro[169]
-                   - 0.096225044864937 * E_micro[171]
-                   - 0.192450089729875 * E_micro[172]
-                   - 0.096225044864937 * E_micro[182]
-                   - 0.192450089729875 * E_micro[183]
-                   + 0.769800358919499 * E_micro[187]
-                   - 0.048112522432469 * E_micro[189]
-                   + 0.048112522432469 * E_micro[216]
-                   - 0.769800358919501 * E_micro[217]
-                   + 0.192450089729875 * E_micro[221]
-                   + 0.096225044864938 * E_micro[223]
-                   + 0.192450089729875 * E_micro[235]
-                   + 0.096225044864938 * E_micro[237]
-                   - 0.144337567297406 * E_micro[241];
+    double H23_25 = 0.144337567297406 * E_micro[si_base_ + 101]
+                   - 0.096225044864937 * E_micro[si_base_ + 103]
+                   - 0.192450089729875 * E_micro[si_base_ + 104]
+                   - 0.096225044864937 * E_micro[si_base_ + 114]
+                   - 0.192450089729875 * E_micro[si_base_ + 115]
+                   + 0.769800358919499 * E_micro[si_base_ + 119]
+                   - 0.048112522432469 * E_micro[si_base_ + 121]
+                   + 0.048112522432469 * E_micro[si_base_ + 148]
+                   - 0.769800358919501 * E_micro[si_base_ + 149]
+                   + 0.192450089729875 * E_micro[si_base_ + 153]
+                   + 0.096225044864938 * E_micro[si_base_ + 155]
+                   + 0.192450089729875 * E_micro[si_base_ + 167]
+                   + 0.096225044864938 * E_micro[si_base_ + 169]
+                   - 0.144337567297406 * E_micro[si_base_ + 173];
     H[23 * n + 25] = H[25 * n + 23] = H23_25;
 
     // ========================================================================
     // H[23][26]: TOSS_SPS1_1-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H23_26 = 0.068041381743977 * E_micro[171]
-                   - 0.272165526975908 * E_micro[172]
-                   + 0.068041381743977 * E_micro[182]
-                   - 0.272165526975908 * E_micro[183]
-                   - 0.544331053951818 * E_micro[187]
-                   + 0.136082763487954 * E_micro[189]
-                   - 0.136082763487954 * E_micro[216]
-                   + 0.544331053951816 * E_micro[217]
-                   + 0.272165526975907 * E_micro[221]
-                   - 0.068041381743977 * E_micro[223]
-                   + 0.272165526975908 * E_micro[235]
-                   - 0.068041381743977 * E_micro[237];
+    double H23_26 = 0.068041381743977 * E_micro[si_base_ + 103]
+                   - 0.272165526975908 * E_micro[si_base_ + 104]
+                   + 0.068041381743977 * E_micro[si_base_ + 114]
+                   - 0.272165526975908 * E_micro[si_base_ + 115]
+                   - 0.544331053951818 * E_micro[si_base_ + 119]
+                   + 0.136082763487954 * E_micro[si_base_ + 121]
+                   - 0.136082763487954 * E_micro[si_base_ + 148]
+                   + 0.544331053951816 * E_micro[si_base_ + 149]
+                   + 0.272165526975907 * E_micro[si_base_ + 153]
+                   - 0.068041381743977 * E_micro[si_base_ + 155]
+                   + 0.272165526975908 * E_micro[si_base_ + 167]
+                   - 0.068041381743977 * E_micro[si_base_ + 169];
     H[23 * n + 26] = H[26 * n + 23] = H23_26;
 
     // ========================================================================
     // H[24][25]: TOSS_SPS1_2-TOSS_SPS1_3 coupling
     // ========================================================================
-    double H24_25 = 0.096225044864938 * E_micro[171]
-                   - 0.192450089729875 * E_micro[172]
-                   - 0.048112522432469 * E_micro[173]
-                   - 0.096225044864937 * E_micro[182]
-                   + 0.192450089729875 * E_micro[183]
-                   + 0.048112522432469 * E_micro[184]
-                   + 0.192450089729874 * E_micro[221]
-                   - 0.144337567297406 * E_micro[222]
-                   - 0.096225044864937 * E_micro[223]
-                   + 0.7698003589195 * E_micro[224]
-                   - 0.192450089729875 * E_micro[235]
-                   + 0.144337567297406 * E_micro[236]
-                   + 0.096225044864938 * E_micro[237]
-                   - 0.769800358919501 * E_micro[238];
+    double H24_25 = 0.096225044864938 * E_micro[si_base_ + 103]
+                   - 0.192450089729875 * E_micro[si_base_ + 104]
+                   - 0.048112522432469 * E_micro[si_base_ + 105]
+                   - 0.096225044864937 * E_micro[si_base_ + 114]
+                   + 0.192450089729875 * E_micro[si_base_ + 115]
+                   + 0.048112522432469 * E_micro[si_base_ + 116]
+                   + 0.192450089729874 * E_micro[si_base_ + 153]
+                   - 0.144337567297406 * E_micro[si_base_ + 154]
+                   - 0.096225044864937 * E_micro[si_base_ + 155]
+                   + 0.7698003589195 * E_micro[si_base_ + 156]
+                   - 0.192450089729875 * E_micro[si_base_ + 167]
+                   + 0.144337567297406 * E_micro[si_base_ + 168]
+                   + 0.096225044864938 * E_micro[si_base_ + 169]
+                   - 0.769800358919501 * E_micro[si_base_ + 170];
     H[24 * n + 25] = H[25 * n + 24] = H24_25;
 
     // ========================================================================
     // H[24][26]: TOSS_SPS1_2-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H24_26 = -0.068041381743977 * E_micro[171]
-                   - 0.272165526975908 * E_micro[172]
-                   + 0.136082763487954 * E_micro[173]
-                   + 0.068041381743977 * E_micro[182]
-                   + 0.272165526975908 * E_micro[183]
-                   - 0.136082763487954 * E_micro[184]
-                   + 0.272165526975907 * E_micro[221]
-                   + 0.068041381743977 * E_micro[223]
-                   - 0.544331053951818 * E_micro[224]
-                   - 0.272165526975908 * E_micro[235]
-                   - 0.068041381743977 * E_micro[237]
-                   + 0.544331053951817 * E_micro[238];
+    double H24_26 = -0.068041381743977 * E_micro[si_base_ + 103]
+                   - 0.272165526975908 * E_micro[si_base_ + 104]
+                   + 0.136082763487954 * E_micro[si_base_ + 105]
+                   + 0.068041381743977 * E_micro[si_base_ + 114]
+                   + 0.272165526975908 * E_micro[si_base_ + 115]
+                   - 0.136082763487954 * E_micro[si_base_ + 116]
+                   + 0.272165526975907 * E_micro[si_base_ + 153]
+                   + 0.068041381743977 * E_micro[si_base_ + 155]
+                   - 0.544331053951818 * E_micro[si_base_ + 156]
+                   - 0.272165526975908 * E_micro[si_base_ + 167]
+                   - 0.068041381743977 * E_micro[si_base_ + 169]
+                   + 0.544331053951817 * E_micro[si_base_ + 170];
     H[24 * n + 26] = H[26 * n + 24] = H24_26;
 
     // ========================================================================
     // H[25][26]: TOSS_SPS1_3-TOSS_SPS1_4 coupling
     // ========================================================================
-    double H25_26 = 0.039283710065919 * E_micro[171]
-                   + 0.157134840263677 * E_micro[172]
-                   - 0.078567420131838 * E_micro[173]
-                   + 0.039283710065919 * E_micro[182]
-                   + 0.157134840263677 * E_micro[183]
-                   - 0.078567420131838 * E_micro[184]
-                   - 0.314269680527355 * E_micro[187]
-                   - 0.078567420131838 * E_micro[189]
-                   + 0.628539361054706 * E_micro[190]
-                   - 0.078567420131838 * E_micro[216]
-                   - 0.314269680527354 * E_micro[217]
-                   + 0.157134840263677 * E_micro[218]
-                   + 0.157134840263676 * E_micro[221]
-                   + 0.039283710065919 * E_micro[223]
-                   - 0.314269680527355 * E_micro[224]
-                   + 0.157134840263677 * E_micro[235]
-                   + 0.039283710065919 * E_micro[237]
-                   - 0.314269680527354 * E_micro[238];
+    double H25_26 = 0.039283710065919 * E_micro[si_base_ + 103]
+                   + 0.157134840263677 * E_micro[si_base_ + 104]
+                   - 0.078567420131838 * E_micro[si_base_ + 105]
+                   + 0.039283710065919 * E_micro[si_base_ + 114]
+                   + 0.157134840263677 * E_micro[si_base_ + 115]
+                   - 0.078567420131838 * E_micro[si_base_ + 116]
+                   - 0.314269680527355 * E_micro[si_base_ + 119]
+                   - 0.078567420131838 * E_micro[si_base_ + 121]
+                   + 0.628539361054706 * E_micro[si_base_ + 122]
+                   - 0.078567420131838 * E_micro[si_base_ + 148]
+                   - 0.314269680527354 * E_micro[si_base_ + 149]
+                   + 0.157134840263677 * E_micro[si_base_ + 150]
+                   + 0.157134840263676 * E_micro[si_base_ + 153]
+                   + 0.039283710065919 * E_micro[si_base_ + 155]
+                   - 0.314269680527355 * E_micro[si_base_ + 156]
+                   + 0.157134840263677 * E_micro[si_base_ + 167]
+                   + 0.039283710065919 * E_micro[si_base_ + 169]
+                   - 0.314269680527354 * E_micro[si_base_ + 170];
     H[25 * n + 26] = H[26 * n + 25] = H25_26;
 }
 
@@ -9056,10 +9026,10 @@ void REKS66_Scheme0_Spin0_4SA_27SI::print_si_results(
     // Diagonal configuration energies (from Hamiltonian diagonal)
     int n = si_result.n_states;
     outfile->Printf("\n  Diagonal Configuration Energies:\n");
-    outfile->Printf("    E_PPS 1 (Perfectly Paired Singlet 1)= %20.12f Ha\n", si_result.hamiltonian[0 * n + 0]);
-    outfile->Printf("    E_OSS 1 (Open-Shell Singlet 1)    = %20.12f Ha\n", si_result.hamiltonian[1 * n + 1]);
-    outfile->Printf("    E_OSS 2 (Open-Shell Singlet 2)    = %20.12f Ha\n", si_result.hamiltonian[2 * n + 2]);
-    outfile->Printf("    E_OSS 3 (Open-Shell Singlet 3)    = %20.12f Ha\n", si_result.hamiltonian[3 * n + 3]);
+    outfile->Printf("    E_PPS1 (Perfectly Paired Singlet) = %20.12f Ha\n", si_result.hamiltonian[0 * n + 0]);
+    outfile->Printf("    E_OSS1 (Open-Shell Singlet)       = %20.12f Ha\n", si_result.hamiltonian[1 * n + 1]);
+    outfile->Printf("    E_OSS2 (Open-Shell Singlet)       = %20.12f Ha\n", si_result.hamiltonian[2 * n + 2]);
+    outfile->Printf("    E_OSS3 (Open-Shell Singlet)       = %20.12f Ha\n", si_result.hamiltonian[3 * n + 3]);
 
     // Lagrangian couplings
     outfile->Printf("\n  Response Lagrangians:\n");

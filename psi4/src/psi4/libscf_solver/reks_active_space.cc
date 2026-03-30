@@ -65,7 +65,7 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa_3si(d
     return std::make_unique<REKS22_Scheme0_Spin0_2SA_3SI>(w_pps);
 }
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_3sa_3si(double w_pps) {
-    return std::make_unique<REKS22_Scheme0_Spin0_3SA_3SI>(w_pps);
+    return std::make_unique<REKS22_Scheme0_Spin0_2SA_3SI>(w_pps, /*include_hs=*/true);
 }
 
 // REKS(2,3) scheme 0
@@ -86,10 +86,10 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_3sa_18si(
     return std::make_unique<REKS44_Scheme0_Spin0_3SA_18SI>(w_pps);
 }
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_4sa_9si(double w_pps) {
-    return std::make_unique<REKS44_Scheme0_Spin0_4SA_9SI>(w_pps);
+    return std::make_unique<REKS44_Scheme0_Spin0_3SA_9SI>(w_pps, /*include_hs=*/true);
 }
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_4sa_18si(double w_pps) {
-    return std::make_unique<REKS44_Scheme0_Spin0_4SA_18SI>(w_pps);
+    return std::make_unique<REKS44_Scheme0_Spin0_3SA_18SI>(w_pps, /*include_hs=*/true);
 }
 
 // REKS(4,4) scheme 1
@@ -100,10 +100,10 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_3sa_18si(
     return std::make_unique<REKS44_Scheme1_Spin0_3SA_18SI>(w_pps);
 }
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_4sa_9si(double w_pps) {
-    return std::make_unique<REKS44_Scheme1_Spin0_4SA_9SI>(w_pps);
+    return std::make_unique<REKS44_Scheme1_Spin0_3SA_9SI>(w_pps, /*include_hs=*/true);
 }
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_4sa_18si(double w_pps) {
-    return std::make_unique<REKS44_Scheme1_Spin0_4SA_18SI>(w_pps);
+    return std::make_unique<REKS44_Scheme1_Spin0_3SA_18SI>(w_pps, /*include_hs=*/true);
 }
 
 // REKS(6,6) scheme 0
@@ -111,7 +111,7 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_4sa_27si(
     return std::make_unique<REKS66_Scheme0_Spin0_4SA_27SI>(w_pps);
 }
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_5sa_27si(double w_pps) {
-    return std::make_unique<REKS66_Scheme0_Spin0_5SA_27SI>(w_pps);
+    return std::make_unique<REKS66_Scheme0_Spin0_4SA_27SI>(w_pps, /*include_hs=*/true);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, int L, int K, int G,
@@ -173,13 +173,25 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
 REKSGeneratedSpace::REKSGeneratedSpace(int n_elec, int n_orb, int n_pairs,
                                        int n_micro, int n_si, int n_sa_micro,
                                        int n_sa_cfg, int n_cfg, double w_pps,
-                                       int scheme)
+                                       int scheme, bool include_hs)
     : n_electrons_(n_elec), n_orbitals_(n_orb), n_pairs_(n_pairs),
       n_microstates_(n_micro), n_si_states_(n_si), n_sa_microstates_(n_sa_micro),
       n_sa_configs_(n_sa_cfg), n_configs_(n_cfg),
-      si_base_(n_sa_micro) {
+      si_base_(n_sa_micro), include_hs_(include_hs) {
     w_pps_ = w_pps;
     scheme_ = scheme;
+
+    if (include_hs) {
+        // HS adds one config (the HS weight function)
+        n_configs_ += 1;
+        // For variants with SI-only microstates (REKS(4,4)+), HS adds one microstate
+        // For REKS(2,2), HS microstate already exists in the SA set
+        if (n_micro != n_sa_micro) {
+            n_microstates_ += 1;
+            n_sa_microstates_ += 1;
+            si_base_ = n_sa_micro + 1;
+        }
+    }
 }
 
 std::vector<int> REKSGeneratedSpace::get_active_mo_indices(int Ncore) const {
@@ -232,6 +244,32 @@ void REKSGeneratedSpace::set_config_fon(int K, int j, double fon) {
         config_fon_p_[K][j] = fon;
         config_fon_q_[K][j] = 2.0 - fon;
     }
+}
+
+void REKSGeneratedSpace::finalize_hs() {
+    if (!include_hs_) return;
+    // For REKS(2,2): all microstates are SA (n_microstates_ == n_sa_microstates_),
+    // HS microstate already exists in the generated set. Nothing to insert.
+    // For REKS(4,4)+: there are SI-only microstates (n_microstates_ > n_sa_microstates_),
+    // and the HS all-alpha determinant was not in the generated set.
+    // Insert it at index si_base_ - 1 (right before SI microstates).
+    if (n_microstates_ > n_sa_microstates_) {
+        int hs_idx = si_base_ - 1;
+        std::vector<int> alpha(n_orbitals_, 1);
+        std::vector<int> beta(n_orbitals_, 0);
+        microstates_[hs_idx] = Microstate(alpha, beta);
+    }
+}
+
+void REKSGeneratedSpace::compute_weights_HS(std::vector<double>& C_L) const {
+    C_L.assign(n_microstates(), 0.0);
+    C_L[si_base_ - 1] = 1.0;
+}
+
+void REKSGeneratedSpace::compute_weight_derivs_HS(
+    std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int /*pair_idx*/) const {
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
 // ============================================================================

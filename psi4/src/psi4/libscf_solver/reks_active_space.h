@@ -898,7 +898,7 @@ public:
     REKSGeneratedSpace(int n_elec, int n_orb, int n_pairs,
                        int n_micro, int n_si, int n_sa_micro,
                        int n_sa_cfg, int n_cfg, double w_pps,
-                       int scheme = 0);
+                       int scheme = 0, bool include_hs = false);
 
     // --- Constants (stored, not hardcoded) ---
     int n_electrons() const override { return n_electrons_; }
@@ -937,13 +937,29 @@ public:
     double get_config_fon(int K, int j = 0) const override;
     void set_config_fon(int K, int j, double fon) override;
 
+    // --- HS configuration (generic for all generated spaces) ---
+    [[nodiscard]] bool has_hs() const override { return include_hs_; }
+    [[nodiscard]] int hs_config_index() const override { return include_hs_ ? n_configs_ - 1 : -1; }
+
 protected:
+    /// HS weight function: all-alpha determinant at si_base_ - 1, weight = 1.0.
+    void compute_weights_HS(std::vector<double>& C_L) const;
+    /// HS weight derivatives: all-alpha determinant has no FON dependence.
+    void compute_weight_derivs_HS(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+
+    /// Insert HS microstate after init_microstates(). Call from derived constructor.
+    void finalize_hs();
+
     int n_electrons_, n_orbitals_, n_pairs_;
     int n_microstates_, n_si_states_, n_sa_microstates_;
     int n_sa_configs_, n_configs_;
 
     /// Base index for SI microstates: n_sa_micro (no HS) or n_sa_micro + 1 (HS).
     int si_base_;
+
+    /// Whether this space includes a High-Spin configuration at runtime.
+    bool include_hs_;
 
     std::vector<Microstate> microstates_;
     std::vector<LagrangianPair> lagrangian_pairs_;
@@ -961,7 +977,6 @@ protected:
 #include "reks22_scheme0_spin0_2sa_2si.h"
 
 #include "reks22_scheme0_spin0_2sa_3si.h"
-#include "reks22_scheme0_spin0_3sa_3si.h"
 #include "reks23_scheme0_spin0_4sa_6si.h"
 
 #include "reks33_scheme0_spin1_2_2sa_3si.h"
@@ -969,15 +984,10 @@ protected:
 #include "reks44_scheme0_spin0_3sa_9si.h"
 
 #include "reks44_scheme0_spin0_3sa_18si.h"
-#include "reks44_scheme0_spin0_4sa_9si.h"
-#include "reks44_scheme0_spin0_4sa_18si.h"
 #include "reks44_scheme1_spin0_3sa_9si.h"
 #include "reks44_scheme1_spin0_3sa_18si.h"
-#include "reks44_scheme1_spin0_4sa_9si.h"
-#include "reks44_scheme1_spin0_4sa_18si.h"
 
 #include "reks66_scheme0_spin0_4sa_27si.h"
-#include "reks66_scheme0_spin0_5sa_27si.h"
 
 }  // namespace reks
 }  // namespace psi

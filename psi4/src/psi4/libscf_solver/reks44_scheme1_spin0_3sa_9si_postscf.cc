@@ -62,13 +62,13 @@ void REKS44_Scheme1_Spin0_3SA_9SI::compute_weights_OSS3(std::vector<double>& C_L
     C_L[9]  = -0.5 * f_interp_bc;
     C_L[12] = +0.5 * f_interp_bc;
 
-    C_L[20] = 1.0 * m1_b;
-    C_L[21] = -0.5 * m1_b;
+    C_L[si_base_ + 2] = 1.0 * m1_b;
+    C_L[si_base_ + 3] = -0.5 * m1_b;
 
-    C_L[22] = -0.5 * f_interp_bc;
+    C_L[si_base_ + 4] = -0.5 * f_interp_bc;
 
-    C_L[23] = 1.0 * m1_c;
-    C_L[24] = -0.5 * m1_c;
+    C_L[si_base_ + 5] = 1.0 * m1_c;
+    C_L[si_base_ + 6] = -0.5 * m1_c;
 }
 
 void REKS44_Scheme1_Spin0_3SA_9SI::compute_weights_OSS4(std::vector<double>& C_L) const {
@@ -85,13 +85,13 @@ void REKS44_Scheme1_Spin0_3SA_9SI::compute_weights_OSS4(std::vector<double>& C_L
     C_L[10] = +0.5 * f_interp_ad;
     C_L[11] = +0.5 * f_interp_ad;
 
-    C_L[18] = 1.0 * m1_a;
-    C_L[19] = -0.5 * m1_a;
+    C_L[si_base_] = 1.0 * m1_a;
+    C_L[si_base_ + 1] = -0.5 * m1_a;
 
-    C_L[22] = -0.5 * f_interp_ad;
+    C_L[si_base_ + 4] = -0.5 * f_interp_ad;
 
-    C_L[25] = -0.5 * m1_d;
-    C_L[26] = 1.0 * m1_d;
+    C_L[si_base_ + 7] = -0.5 * m1_d;
+    C_L[si_base_ + 8] = 1.0 * m1_d;
 }
 
 void REKS44_Scheme1_Spin0_3SA_9SI::compute_weights_DES1(std::vector<double>& C_L) const {
@@ -180,7 +180,7 @@ void REKS44_Scheme1_Spin0_3SA_9SI::compute_weights_DOSS_SPS1_1(std::vector<doubl
     C_L[11] = -0.5;
     C_L[12] = -0.5;
     C_L[13] = 0.499999999999999;
-    C_L[22] = 1.999999999999998;
+    C_L[si_base_ + 4] = 1.999999999999998;
 }
 
 // ============================================================================
@@ -220,10 +220,10 @@ void REKS44_Scheme1_Spin0_3SA_9SI::compute_weight_derivs_OSS3_oss_fon(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[20] = +1.0;
-    dC_dfon[21] = -0.5;
-    dC_dfon[23] = -1.0;
-    dC_dfon[24] = +0.5;
+    dC_dfon[si_base_ + 2] = +1.0;
+    dC_dfon[si_base_ + 3] = -0.5;
+    dC_dfon[si_base_ + 5] = -1.0;
+    dC_dfon[si_base_ + 6] = +0.5;
 
     dC_dfon[8]  = +dF / 2.0;
 
@@ -234,9 +234,9 @@ void REKS44_Scheme1_Spin0_3SA_9SI::compute_weight_derivs_OSS3_oss_fon(
     dC_dfon[12]  = +dF / 2.0;
 
     d2C_dfon2[12]  = +d2F / 2.0;
-    dC_dfon[22]  = -dF / 2.0;
+    dC_dfon[si_base_ + 4]  = -dF / 2.0;
 
-    d2C_dfon2[22]  = -d2F / 2.0;
+    d2C_dfon2[si_base_ + 4]  = -d2F / 2.0;
 }
 
 void REKS44_Scheme1_Spin0_3SA_9SI::compute_weight_derivs_OSS4_oss_fon(
@@ -261,10 +261,10 @@ void REKS44_Scheme1_Spin0_3SA_9SI::compute_weight_derivs_OSS4_oss_fon(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[18] = +1.0;
-    dC_dfon[19] = -0.5;
-    dC_dfon[25] = +0.5;
-    dC_dfon[26] = -1.0;
+    dC_dfon[si_base_] = +1.0;
+    dC_dfon[si_base_ + 1] = -0.5;
+    dC_dfon[si_base_ + 7] = +0.5;
+    dC_dfon[si_base_ + 8] = -1.0;
 
     dC_dfon[9]  = -dF / 2.0;
 
@@ -275,9 +275,9 @@ void REKS44_Scheme1_Spin0_3SA_9SI::compute_weight_derivs_OSS4_oss_fon(
     dC_dfon[11]  = +dF / 2.0;
 
     d2C_dfon2[11]  = +d2F / 2.0;
-    dC_dfon[22]  = -dF / 2.0;
+    dC_dfon[si_base_ + 4]  = -dF / 2.0;
 
-    d2C_dfon2[22]  = -d2F / 2.0;
+    d2C_dfon2[si_base_ + 4]  = -d2F / 2.0;
 }
 
 // ============================================================================
@@ -372,10 +372,6 @@ void REKS44_Scheme1_Spin0_3SA_9SI::fill_SI_hamiltonian(
     double m1_b = config_fon_p_[3][0];
     double m1_c = config_fon_q_[3][0];
     double m1_d = config_fon_q_[4][0];
-    double sm1_a = std::sqrt(m1_a);
-    double sm1_b = std::sqrt(m1_b);
-    double sm1_c = std::sqrt(m1_c);
-    double sm1_d = std::sqrt(m1_d);
 
     // ========================================================================
     // H[0][1]: PPS1-OSS1 coupling
@@ -819,9 +815,9 @@ void REKS44_Scheme1_Spin0_3SA_9SI::print_si_results(
     // Diagonal configuration energies (from Hamiltonian diagonal)
     int n = si_result.n_states;
     outfile->Printf("\n  Diagonal Configuration Energies:\n");
-    outfile->Printf("    E_PPS 1 (Perfectly Paired Singlet 1)= %20.12f Ha\n", si_result.hamiltonian[0 * n + 0]);
-    outfile->Printf("    E_OSS 1 (Open-Shell Singlet 1)    = %20.12f Ha\n", si_result.hamiltonian[1 * n + 1]);
-    outfile->Printf("    E_OSS 2 (Open-Shell Singlet 2)    = %20.12f Ha\n", si_result.hamiltonian[2 * n + 2]);
+    outfile->Printf("    E_PPS1 (Perfectly Paired Singlet) = %20.12f Ha\n", si_result.hamiltonian[0 * n + 0]);
+    outfile->Printf("    E_OSS1 (Open-Shell Singlet)       = %20.12f Ha\n", si_result.hamiltonian[1 * n + 1]);
+    outfile->Printf("    E_OSS2 (Open-Shell Singlet)       = %20.12f Ha\n", si_result.hamiltonian[2 * n + 2]);
 
     // Lagrangian couplings
     outfile->Printf("\n  Response Lagrangians:\n");

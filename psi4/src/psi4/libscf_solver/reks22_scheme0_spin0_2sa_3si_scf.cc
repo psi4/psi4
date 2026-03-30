@@ -41,21 +41,22 @@ namespace reks {
 
 // --- Section 1: Constructor ---
 
-REKS22_Scheme0_Spin0_2SA_3SI::REKS22_Scheme0_Spin0_2SA_3SI(double w_pps)
+REKS22_Scheme0_Spin0_2SA_3SI::REKS22_Scheme0_Spin0_2SA_3SI(double w_pps, bool include_hs)
     : REKSGeneratedSpace(/*n_elec=*/2, /*n_orb=*/2, /*n_pairs=*/1,
                          /*n_micro=*/4, /*n_si=*/3, /*n_sa_micro=*/4,
-                         /*n_sa_cfg=*/2, /*n_cfg=*/3, w_pps) {
+                         /*n_sa_cfg=*/2, /*n_cfg=*/3, w_pps, /*scheme=*/0, include_hs) {
     pairs_ = {GVBPair(0, 1, 1.0)};
     units_ = {{2, {0, 1}, 0, 1}};
     lagrangian_pairs_ = {{0, 1}};
     init_microstates();
+    finalize_hs();
     init_fon_solver_state();
 }
 
 // --- Section 2: Microstates ---
 
 void REKS22_Scheme0_Spin0_2SA_3SI::init_microstates() {
-    microstates_.resize(4);
+    microstates_.resize(n_microstates());
 
     // --- Closed-shell (L=0-1) ---
     microstates_[0] = Microstate({1, 0}, {1, 0});  // |a,a_|
@@ -73,6 +74,7 @@ void REKS22_Scheme0_Spin0_2SA_3SI::compute_config_weights(int K, std::vector<dou
         case 0: compute_weights_PPS1(C_L); break;
         case 1: compute_weights_OSS1(C_L); break;
         case 2: compute_weights_DES1(C_L); break;
+        case 3: compute_weights_HS(C_L); break;
         default: C_L.assign(n_microstates(), 0.0); break;
     }
 }
@@ -104,6 +106,7 @@ void REKS22_Scheme0_Spin0_2SA_3SI::compute_config_weight_derivs(int K, int pair_
     switch (K) {
         case 0: compute_weight_derivs_PPS1(dC, d2C, pair_idx); break;
         case 1: compute_weight_derivs_OSS1(dC, d2C, pair_idx); break;
+        case 3: compute_weight_derivs_HS(dC, d2C, pair_idx); break;
         default:
             dC.assign(n_microstates(), 0.0);
             d2C.assign(n_microstates(), 0.0);

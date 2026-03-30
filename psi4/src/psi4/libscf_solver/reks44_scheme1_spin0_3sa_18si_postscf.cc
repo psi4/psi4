@@ -63,20 +63,20 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_PPS2(std::vector<double>& C_
 
     C_L[0]  = 0.25 * n0_a * n0_b;
     C_L[3]  = 0.25 * n0_c * n0_d;
-    C_L[18] = 0.25 * n0_a * n0_d;
-    C_L[19] = 0.25 * n0_b * n0_c;
+    C_L[si_base_] = 0.25 * n0_a * n0_d;
+    C_L[si_base_ + 1] = 0.25 * n0_b * n0_c;
 
-    C_L[20] = -0.5 * f_interp_bd * n0_a;
-    C_L[21] = +0.5 * f_interp_bd * n0_a;
+    C_L[si_base_ + 2] = -0.5 * f_interp_bd * n0_a;
+    C_L[si_base_ + 3] = +0.5 * f_interp_bd * n0_a;
 
-    C_L[24] = -0.5 * f_interp_ac * n0_b;
-    C_L[25] = +0.5 * f_interp_ac * n0_b;
+    C_L[si_base_ + 6] = -0.5 * f_interp_ac * n0_b;
+    C_L[si_base_ + 7] = +0.5 * f_interp_ac * n0_b;
 
-    C_L[31] = -0.5 * f_interp_ac * n0_d;
-    C_L[32] = +0.5 * f_interp_ac * n0_d;
+    C_L[si_base_ + 13] = -0.5 * f_interp_ac * n0_d;
+    C_L[si_base_ + 14] = +0.5 * f_interp_ac * n0_d;
 
-    C_L[35] = +0.5 * f_interp_bd * n0_c;
-    C_L[36] = -0.5 * f_interp_bd * n0_c;
+    C_L[si_base_ + 17] = +0.5 * f_interp_bd * n0_c;
+    C_L[si_base_ + 18] = -0.5 * f_interp_bd * n0_c;
 }
 
 void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_OSS3(std::vector<double>& C_L) const {
@@ -93,13 +93,13 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_OSS3(std::vector<double>& C_
     C_L[9]  = -0.5 * f_interp_bc;
     C_L[12] = +0.5 * f_interp_bc;
 
-    C_L[24] = 1.0 * m1_b;
-    C_L[25] = -0.5 * m1_b;
+    C_L[si_base_ + 6] = 1.0 * m1_b;
+    C_L[si_base_ + 7] = -0.5 * m1_b;
 
-    C_L[29] = -0.5 * f_interp_bc;
+    C_L[si_base_ + 11] = -0.5 * f_interp_bc;
 
-    C_L[31] = 1.0 * m1_c;
-    C_L[32] = -0.5 * m1_c;
+    C_L[si_base_ + 13] = 1.0 * m1_c;
+    C_L[si_base_ + 14] = -0.5 * m1_c;
 }
 
 void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_OSS4(std::vector<double>& C_L) const {
@@ -116,13 +116,13 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_OSS4(std::vector<double>& C_
     C_L[10] = +0.5 * f_interp_ad;
     C_L[11] = +0.5 * f_interp_ad;
 
-    C_L[20] = 1.0 * m1_a;
-    C_L[21] = -0.5 * m1_a;
+    C_L[si_base_ + 2] = 1.0 * m1_a;
+    C_L[si_base_ + 3] = -0.5 * m1_a;
 
-    C_L[29] = -0.5 * f_interp_ad;
+    C_L[si_base_ + 11] = -0.5 * f_interp_ad;
 
-    C_L[35] = -0.5 * m1_d;
-    C_L[36] = 1.0 * m1_d;
+    C_L[si_base_ + 17] = -0.5 * m1_d;
+    C_L[si_base_ + 18] = 1.0 * m1_d;
 }
 
 void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_DES1(std::vector<double>& C_L) const {
@@ -202,20 +202,20 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_DES3(std::vector<double>& C_
 
     C_L[0]  = 0.25 * n0_b * n0_c;
     C_L[3]  = 0.25 * n0_a * n0_d;
-    C_L[18] = 0.25 * n0_c * n0_d;
-    C_L[19] = 0.25 * n0_a * n0_b;
+    C_L[si_base_] = 0.25 * n0_c * n0_d;
+    C_L[si_base_ + 1] = 0.25 * n0_a * n0_b;
 
-    C_L[20] = -0.5 * f_interp_bd * n0_c;
-    C_L[21] = +0.5 * f_interp_bd * n0_c;
+    C_L[si_base_ + 2] = -0.5 * f_interp_bd * n0_c;
+    C_L[si_base_ + 3] = +0.5 * f_interp_bd * n0_c;
 
-    C_L[24] = +0.5 * f_interp_ac * n0_b;
-    C_L[25] = -0.5 * f_interp_ac * n0_b;
+    C_L[si_base_ + 6] = +0.5 * f_interp_ac * n0_b;
+    C_L[si_base_ + 7] = -0.5 * f_interp_ac * n0_b;
 
-    C_L[31] = +0.5 * f_interp_ac * n0_d;
-    C_L[32] = -0.5 * f_interp_ac * n0_d;
+    C_L[si_base_ + 13] = +0.5 * f_interp_ac * n0_d;
+    C_L[si_base_ + 14] = -0.5 * f_interp_ac * n0_d;
 
-    C_L[35] = +0.5 * f_interp_bd * n0_a;
-    C_L[36] = -0.5 * f_interp_bd * n0_a;
+    C_L[si_base_ + 17] = +0.5 * f_interp_bd * n0_a;
+    C_L[si_base_ + 18] = -0.5 * f_interp_bd * n0_a;
 }
 
 void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_DES4(std::vector<double>& C_L) const {
@@ -233,20 +233,20 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_DES4(std::vector<double>& C_
 
     C_L[0]  = 0.25 * n0_a * n0_d;
     C_L[3]  = 0.25 * n0_b * n0_c;
-    C_L[18] = 0.25 * n0_a * n0_b;
-    C_L[19] = 0.25 * n0_c * n0_d;
+    C_L[si_base_] = 0.25 * n0_a * n0_b;
+    C_L[si_base_ + 1] = 0.25 * n0_c * n0_d;
 
-    C_L[20] = +0.5 * f_interp_bd * n0_a;
-    C_L[21] = -0.5 * f_interp_bd * n0_a;
+    C_L[si_base_ + 2] = +0.5 * f_interp_bd * n0_a;
+    C_L[si_base_ + 3] = -0.5 * f_interp_bd * n0_a;
 
-    C_L[24] = -0.5 * f_interp_ac * n0_d;
-    C_L[25] = +0.5 * f_interp_ac * n0_d;
+    C_L[si_base_ + 6] = -0.5 * f_interp_ac * n0_d;
+    C_L[si_base_ + 7] = +0.5 * f_interp_ac * n0_d;
 
-    C_L[31] = -0.5 * f_interp_ac * n0_b;
-    C_L[32] = +0.5 * f_interp_ac * n0_b;
+    C_L[si_base_ + 13] = -0.5 * f_interp_ac * n0_b;
+    C_L[si_base_ + 14] = +0.5 * f_interp_ac * n0_b;
 
-    C_L[35] = -0.5 * f_interp_bd * n0_c;
-    C_L[36] = +0.5 * f_interp_bd * n0_c;
+    C_L[si_base_ + 17] = -0.5 * f_interp_bd * n0_c;
+    C_L[si_base_ + 18] = +0.5 * f_interp_bd * n0_c;
 }
 
 void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_OSS_DES1(std::vector<double>& C_L) const {
@@ -307,13 +307,13 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_OSS_DES3(std::vector<double>
     C_L[10] = -0.5 * f_interp_ad;
     C_L[11] = -0.5 * f_interp_ad;
 
-    C_L[20] = 1.0 * m1_d;
-    C_L[21] = -0.5 * m1_d;
+    C_L[si_base_ + 2] = 1.0 * m1_d;
+    C_L[si_base_ + 3] = -0.5 * m1_d;
 
-    C_L[29] = +0.5 * f_interp_ad;
+    C_L[si_base_ + 11] = +0.5 * f_interp_ad;
 
-    C_L[35] = -0.5 * m1_a;
-    C_L[36] = 1.0 * m1_a;
+    C_L[si_base_ + 17] = -0.5 * m1_a;
+    C_L[si_base_ + 18] = 1.0 * m1_a;
 }
 
 void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_OSS_DES4(std::vector<double>& C_L) const {
@@ -330,13 +330,13 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_OSS_DES4(std::vector<double>
     C_L[9]  = +0.5 * f_interp_bc;
     C_L[12] = -0.5 * f_interp_bc;
 
-    C_L[24] = 1.0 * m1_c;
-    C_L[25] = -0.5 * m1_c;
+    C_L[si_base_ + 6] = 1.0 * m1_c;
+    C_L[si_base_ + 7] = -0.5 * m1_c;
 
-    C_L[29] = +0.5 * f_interp_bc;
+    C_L[si_base_ + 11] = +0.5 * f_interp_bc;
 
-    C_L[31] = 1.0 * m1_b;
-    C_L[32] = -0.5 * m1_b;
+    C_L[si_base_ + 13] = 1.0 * m1_b;
+    C_L[si_base_ + 14] = -0.5 * m1_b;
 }
 
 void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_DDES1(std::vector<double>& C_L) const {
@@ -385,20 +385,20 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_DDES2(std::vector<double>& C
 
     C_L[0]  = 0.25 * n0_c * n0_d;
     C_L[3]  = 0.25 * n0_a * n0_b;
-    C_L[18] = 0.25 * n0_b * n0_c;
-    C_L[19] = 0.25 * n0_a * n0_d;
+    C_L[si_base_] = 0.25 * n0_b * n0_c;
+    C_L[si_base_ + 1] = 0.25 * n0_a * n0_d;
 
-    C_L[20] = +0.5 * f_interp_bd * n0_c;
-    C_L[21] = -0.5 * f_interp_bd * n0_c;
+    C_L[si_base_ + 2] = +0.5 * f_interp_bd * n0_c;
+    C_L[si_base_ + 3] = -0.5 * f_interp_bd * n0_c;
 
-    C_L[24] = +0.5 * f_interp_ac * n0_d;
-    C_L[25] = -0.5 * f_interp_ac * n0_d;
+    C_L[si_base_ + 6] = +0.5 * f_interp_ac * n0_d;
+    C_L[si_base_ + 7] = -0.5 * f_interp_ac * n0_d;
 
-    C_L[31] = +0.5 * f_interp_ac * n0_b;
-    C_L[32] = -0.5 * f_interp_ac * n0_b;
+    C_L[si_base_ + 13] = +0.5 * f_interp_ac * n0_b;
+    C_L[si_base_ + 14] = -0.5 * f_interp_ac * n0_b;
 
-    C_L[35] = -0.5 * f_interp_bd * n0_a;
-    C_L[36] = +0.5 * f_interp_bd * n0_a;
+    C_L[si_base_ + 17] = -0.5 * f_interp_bd * n0_a;
+    C_L[si_base_ + 18] = +0.5 * f_interp_bd * n0_a;
 }
 
 void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_DOSS_SPS1_0(std::vector<double>& C_L) const {
@@ -425,7 +425,7 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_DOSS_SPS1_1(std::vector<doub
     C_L[11] = -0.5;
     C_L[12] = -0.5;
     C_L[13] = 0.499999999999999;
-    C_L[29] = 1.999999999999998;
+    C_L[si_base_ + 11] = 1.999999999999998;
 }
 
 // ============================================================================
@@ -469,10 +469,10 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS3_oss_fon(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[24] = +1.0;
-    dC_dfon[25] = -0.5;
-    dC_dfon[31] = -1.0;
-    dC_dfon[32] = +0.5;
+    dC_dfon[si_base_ + 6] = +1.0;
+    dC_dfon[si_base_ + 7] = -0.5;
+    dC_dfon[si_base_ + 13] = -1.0;
+    dC_dfon[si_base_ + 14] = +0.5;
 
     dC_dfon[8]  = +dF / 2.0;
 
@@ -483,9 +483,9 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS3_oss_fon(
     dC_dfon[12]  = +dF / 2.0;
 
     d2C_dfon2[12]  = +d2F / 2.0;
-    dC_dfon[29]  = -dF / 2.0;
+    dC_dfon[si_base_ + 11]  = -dF / 2.0;
 
-    d2C_dfon2[29]  = -d2F / 2.0;
+    d2C_dfon2[si_base_ + 11]  = -d2F / 2.0;
 }
 
 void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS4_oss_fon(
@@ -510,10 +510,10 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS4_oss_fon(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[20] = +1.0;
-    dC_dfon[21] = -0.5;
-    dC_dfon[35] = +0.5;
-    dC_dfon[36] = -1.0;
+    dC_dfon[si_base_ + 2] = +1.0;
+    dC_dfon[si_base_ + 3] = -0.5;
+    dC_dfon[si_base_ + 17] = +0.5;
+    dC_dfon[si_base_ + 18] = -1.0;
 
     dC_dfon[9]  = -dF / 2.0;
 
@@ -524,9 +524,9 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS4_oss_fon(
     dC_dfon[11]  = +dF / 2.0;
 
     d2C_dfon2[11]  = +d2F / 2.0;
-    dC_dfon[29]  = -dF / 2.0;
+    dC_dfon[si_base_ + 11]  = -dF / 2.0;
 
-    d2C_dfon2[29]  = -d2F / 2.0;
+    d2C_dfon2[si_base_ + 11]  = -d2F / 2.0;
 }
 
 void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES1_oss_fon(
@@ -633,10 +633,10 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES3_oss_fon(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[20] = -1.0;
-    dC_dfon[21] = +0.5;
-    dC_dfon[35] = -0.5;
-    dC_dfon[36] = +1.0;
+    dC_dfon[si_base_ + 2] = -1.0;
+    dC_dfon[si_base_ + 3] = +0.5;
+    dC_dfon[si_base_ + 17] = -0.5;
+    dC_dfon[si_base_ + 18] = +1.0;
 
     dC_dfon[9]  = +dF / 2.0;
 
@@ -647,9 +647,9 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES3_oss_fon(
     dC_dfon[11]  = -dF / 2.0;
 
     d2C_dfon2[11]  = -d2F / 2.0;
-    dC_dfon[29]  = +dF / 2.0;
+    dC_dfon[si_base_ + 11]  = +dF / 2.0;
 
-    d2C_dfon2[29]  = +d2F / 2.0;
+    d2C_dfon2[si_base_ + 11]  = +d2F / 2.0;
 }
 
 void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES4_oss_fon(
@@ -674,10 +674,10 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES4_oss_fon(
     const double dF = df_dx * dx;
     const double d2F = d2f_dx2 * dx * dx + df_dx * d2x;
 
-    dC_dfon[24] = -1.0;
-    dC_dfon[25] = +0.5;
-    dC_dfon[31] = +1.0;
-    dC_dfon[32] = -0.5;
+    dC_dfon[si_base_ + 6] = -1.0;
+    dC_dfon[si_base_ + 7] = +0.5;
+    dC_dfon[si_base_ + 13] = +1.0;
+    dC_dfon[si_base_ + 14] = -0.5;
 
     dC_dfon[8]  = -dF / 2.0;
 
@@ -688,9 +688,9 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS_DES4_oss_fon(
     dC_dfon[12]  = -dF / 2.0;
 
     d2C_dfon2[12]  = -d2F / 2.0;
-    dC_dfon[29]  = +dF / 2.0;
+    dC_dfon[si_base_ + 11]  = +dF / 2.0;
 
-    d2C_dfon2[29]  = +d2F / 2.0;
+    d2C_dfon2[si_base_ + 11]  = +d2F / 2.0;
 }
 
 // ============================================================================
@@ -789,10 +789,6 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
     double m1_b = config_fon_p_[4][0];
     double m1_c = config_fon_q_[4][0];
     double m1_d = config_fon_q_[5][0];
-    double sm1_a = std::sqrt(m1_a);
-    double sm1_b = std::sqrt(m1_b);
-    double sm1_c = std::sqrt(m1_c);
-    double sm1_d = std::sqrt(m1_d);
 
     // ========================================================================
     // H[0][1]: PPS1-OSS1 coupling
@@ -820,27 +816,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[15]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[16]
                    + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[17]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[20]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[21]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[22]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[23]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[24]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[25]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[26]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[27]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[28]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[30]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[31]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[32]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[33]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[34]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[35]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[36]
                    + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[3]
                    - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[4]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[5]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[6]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[7];
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[7]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 10]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 12]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 13]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 14]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 15]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 16]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 17]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 18]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 2]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 3]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 4]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 5]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 6]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 7]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 8]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 9];
     H[0 * n + 3] = H[3 * n + 0] = H0_3;
 
     // ========================================================================
@@ -879,27 +875,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[15]
                    + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[16]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[17]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[20]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[21]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[22]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[23]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[24]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[25]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[26]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[27]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[28]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[30]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[31]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[32]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[33]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[34]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[35]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[36]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[3]
                    - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[4]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[5]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[6]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[7];
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[7]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 10]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 12]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 13]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 14]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 15]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 16]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 17]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 18]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 2]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 3]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 4]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 5]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 6]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 7]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 8]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 9];
     H[0 * n + 8] = H[8 * n + 0] = H0_8;
 
     // ========================================================================
@@ -910,27 +906,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[15]
                    + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[16]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[17]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[20]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[21]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[22]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[23]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[24]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[25]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[26]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[27]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[28]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[30]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[31]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[32]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[33]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[34]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[35]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[36]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[3]
                    - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[4]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[5]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[6]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[7];
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[7]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 10]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 12]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 13]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 14]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 15]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 16]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 17]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 18]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 2]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 3]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 4]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 5]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 6]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 7]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 8]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 9];
     H[0 * n + 9] = H[9 * n + 0] = H0_9;
 
     // ========================================================================
@@ -984,27 +980,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[15]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[16]
                    + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[17]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[20]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[21]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[22]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[23]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[24]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[25]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[26]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[27]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[28]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[30]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[31]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[32]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[33]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[34]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[35]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[36]
                    + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[3]
                    - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[4]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[5]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[6]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[7];
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[7]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 10]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 12]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 13]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 14]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 15]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 16]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 17]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 18]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 2]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 3]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 4]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 5]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 6]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 7]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 8]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 9];
     H[0 * n + 15] = H[15 * n + 0] = H0_15;
 
     // ========================================================================
@@ -1390,27 +1386,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[15]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[16]
                    - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[17]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[20]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[21]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[22]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[23]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[24]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[25]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[26]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[27]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[28]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[30]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[31]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[32]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[33]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[34]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[35]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[36]
                    - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[3]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[4]
                    + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[5]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[6]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[7];
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[7]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 10]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 12]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 13]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 14]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 15]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 16]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 17]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 18]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 2]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 3]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 4]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 5]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 6]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 7]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 8]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 9];
     H[3 * n + 6] = H[6 * n + 3] = H3_6;
 
     // ========================================================================
@@ -1421,27 +1417,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[15]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[16]
                    + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[17]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[20]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[21]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[22]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[23]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[24]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[25]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[26]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[27]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[28]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[30]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[31]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[32]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[33]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[34]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[35]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[36]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[3]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[4]
                    - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[5]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[6]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[7];
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[7]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 10]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 12]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 13]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 14]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 15]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 16]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 17]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 18]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 2]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 3]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 4]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 5]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 6]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 7]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 8]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 9];
     H[3 * n + 7] = H[7 * n + 3] = H3_7;
 
     // H[3][8]: PPS2-DES3 = 0
@@ -1498,27 +1494,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[15]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[16]
                    - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[17]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[20]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[21]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[22]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[23]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[24]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[25]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[26]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[27]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[28]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[30]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[31]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[32]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[33]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[34]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[35]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[36]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[3]
                    + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[4]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[5]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[6]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[7];
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[7]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 10]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 12]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 13]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 14]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 15]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 16]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 17]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 18]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 2]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 3]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 4]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 5]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 6]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 7]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 8]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 9];
     H[3 * n + 14] = H[14 * n + 3] = H3_14;
 
     // H[3][15]: PPS2-DDES2 = 0
@@ -1641,16 +1637,16 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
     // ========================================================================
     double H4_13 = -0.25 * std::sqrt(m1_b * m1_b) * E_micro[12]
                    + 0.25 * std::sqrt(m1_c * m1_c) * E_micro[12]
-                   + std::sqrt(m1_b * m1_c) * E_micro[24]
-                   - 0.5 * std::sqrt(m1_b * m1_c) * E_micro[25]
-                   + 0.25 * std::sqrt(m1_b * m1_b) * E_micro[29]
-                   - 0.25 * std::sqrt(m1_c * m1_c) * E_micro[29]
-                   - std::sqrt(m1_b * m1_c) * E_micro[31]
-                   + 0.5 * std::sqrt(m1_b * m1_c) * E_micro[32]
                    - 0.25 * std::sqrt(m1_b * m1_b) * E_micro[8]
                    + 0.25 * std::sqrt(m1_c * m1_c) * E_micro[8]
                    + 0.25 * std::sqrt(m1_b * m1_b) * E_micro[9]
-                   - 0.25 * std::sqrt(m1_c * m1_c) * E_micro[9];
+                   - 0.25 * std::sqrt(m1_c * m1_c) * E_micro[9]
+                   + 0.25 * std::sqrt(m1_b * m1_b) * E_micro[si_base_ + 11]
+                   - 0.25 * std::sqrt(m1_c * m1_c) * E_micro[si_base_ + 11]
+                   - std::sqrt(m1_b * m1_c) * E_micro[si_base_ + 13]
+                   + 0.5 * std::sqrt(m1_b * m1_c) * E_micro[si_base_ + 14]
+                   + std::sqrt(m1_b * m1_c) * E_micro[si_base_ + 6]
+                   - 0.5 * std::sqrt(m1_b * m1_c) * E_micro[si_base_ + 7];
     H[4 * n + 13] = H[13 * n + 4] = H4_13;
 
     // ========================================================================
@@ -1764,14 +1760,14 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    + 0.25 * std::sqrt(m1_d * m1_d) * E_micro[10]
                    - 0.25 * std::sqrt(m1_a * m1_a) * E_micro[11]
                    + 0.25 * std::sqrt(m1_d * m1_d) * E_micro[11]
-                   + std::sqrt(m1_a * m1_d) * E_micro[20]
-                   - 0.5 * std::sqrt(m1_a * m1_d) * E_micro[21]
-                   + 0.25 * std::sqrt(m1_a * m1_a) * E_micro[29]
-                   - 0.25 * std::sqrt(m1_d * m1_d) * E_micro[29]
-                   + 0.5 * std::sqrt(m1_a * m1_d) * E_micro[35]
-                   - std::sqrt(m1_a * m1_d) * E_micro[36]
                    + 0.25 * std::sqrt(m1_a * m1_a) * E_micro[9]
-                   - 0.25 * std::sqrt(m1_d * m1_d) * E_micro[9];
+                   - 0.25 * std::sqrt(m1_d * m1_d) * E_micro[9]
+                   + 0.25 * std::sqrt(m1_a * m1_a) * E_micro[si_base_ + 11]
+                   - 0.25 * std::sqrt(m1_d * m1_d) * E_micro[si_base_ + 11]
+                   + 0.5 * std::sqrt(m1_a * m1_d) * E_micro[si_base_ + 17]
+                   - std::sqrt(m1_a * m1_d) * E_micro[si_base_ + 18]
+                   + std::sqrt(m1_a * m1_d) * E_micro[si_base_ + 2]
+                   - 0.5 * std::sqrt(m1_a * m1_d) * E_micro[si_base_ + 3];
     H[5 * n + 12] = H[12 * n + 5] = H5_12;
 
     // ========================================================================
@@ -1840,27 +1836,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[15]
                    - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[16]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[17]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[20]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[21]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[22]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[23]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[24]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[25]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[26]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[27]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[28]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[30]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[31]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[32]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[33]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[34]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[35]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[36]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[3]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[4]
                    + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[5]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[6]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[7];
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[7]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 10]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 12]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 13]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 14]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 15]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 16]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 17]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 18]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 2]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 3]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 4]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 5]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 6]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 7]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 8]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 9];
     H[6 * n + 8] = H[8 * n + 6] = H6_8;
 
     // ========================================================================
@@ -1871,27 +1867,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[15]
                    - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[16]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[17]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[20]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[21]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[22]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[23]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[24]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[25]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[26]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[27]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[28]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[30]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[31]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[32]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[33]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[34]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[35]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[36]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[3]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[4]
                    + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[5]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[6]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[7];
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[7]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 10]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 12]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 13]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 14]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 15]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 16]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 17]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 18]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 2]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 3]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 4]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 5]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 6]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 7]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 8]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 9];
     H[6 * n + 9] = H[9 * n + 6] = H6_9;
 
     // ========================================================================
@@ -1945,27 +1941,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[15]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[16]
                    - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[17]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[20]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[21]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[22]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[23]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[24]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[25]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[26]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[27]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[28]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[30]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[31]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[32]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[33]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[34]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[35]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[36]
                    - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[3]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[4]
                    + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[5]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[6]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[7];
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[7]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 10]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 12]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 13]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 14]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 15]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 16]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 17]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 18]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 2]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 3]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 4]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 5]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 6]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 7]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 8]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 9];
     H[6 * n + 15] = H[15 * n + 6] = H6_15;
 
     // ========================================================================
@@ -1998,27 +1994,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[15]
                    + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[16]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[17]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[20]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[21]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[22]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[23]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[24]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[25]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[26]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[27]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[28]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[30]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[31]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[32]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[33]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[34]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[35]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[36]
                    + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[3]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[4]
                    - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[5]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[6]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[7];
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[7]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 10]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 12]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 13]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 14]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 15]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 16]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 17]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 18]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 2]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 3]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 4]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 5]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 6]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 7]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 8]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 9];
     H[7 * n + 8] = H[8 * n + 7] = H7_8;
 
     // ========================================================================
@@ -2029,27 +2025,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[15]
                    + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[16]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[17]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[20]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[21]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[22]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[23]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[24]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[25]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[26]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[27]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[28]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[30]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[31]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[32]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[33]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[34]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[35]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[36]
                    + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[3]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[4]
                    - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[5]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[6]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[7];
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[7]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 10]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 12]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 13]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 14]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 15]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 16]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 17]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 18]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 2]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 3]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 4]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 5]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 6]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 7]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 8]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 9];
     H[7 * n + 9] = H[9 * n + 7] = H7_9;
 
     // ========================================================================
@@ -2103,27 +2099,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[15]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[16]
                    + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[17]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[20]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[21]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[22]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[23]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[24]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[25]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[26]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[27]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[28]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[30]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[31]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[32]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[33]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[34]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[35]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[36]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[3]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[4]
                    - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[5]
                    - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[6]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[7];
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[7]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 10]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 12]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 13]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 14]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 15]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 16]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 17]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 18]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 2]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 3]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 4]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 5]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 6]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 7]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 8]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 9];
     H[7 * n + 15] = H[15 * n + 7] = H7_15;
 
     // ========================================================================
@@ -2199,27 +2195,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[15]
                    - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[16]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[17]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[20]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[21]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[22]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[23]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[24]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[25]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[26]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[27]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[28]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[30]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[31]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[32]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[33]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[34]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[35]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[36]
                    - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[3]
                    + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[4]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[5]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[6]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[7];
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[7]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 10]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 12]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 13]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 14]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 15]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 16]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 17]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 18]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 2]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 3]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 4]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 5]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 6]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 7]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 8]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 9];
     H[8 * n + 14] = H[14 * n + 8] = H8_14;
 
     // H[8][15]: DES3-DDES2 = 0
@@ -2297,27 +2293,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[15]
                    - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[16]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[17]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[20]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[21]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[22]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[23]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[24]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[25]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[26]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[27]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[28]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[30]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[31]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[32]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[33]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[34]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[35]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[36]
                    - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[3]
                    + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[4]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[5]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[6]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[7];
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[7]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 10]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 12]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 13]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 14]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 15]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 16]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 17]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 18]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 2]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 3]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 4]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 5]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 6]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 7]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[si_base_ + 8]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[si_base_ + 9];
     H[9 * n + 14] = H[14 * n + 9] = H9_14;
 
     // H[9][15]: DES4-DDES2 = 0
@@ -2581,27 +2577,27 @@ void REKS44_Scheme1_Spin0_3SA_18SI::fill_SI_hamiltonian(
                    + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[15]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[16]
                    - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[17]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[20]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[21]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[22]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[23]
-                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[24]
-                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[25]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[26]
-                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[27]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[28]
-                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[30]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[31]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[32]
-                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[33]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[34]
-                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[35]
-                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[36]
                    + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[3]
                    + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[4]
                    - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[5]
                    + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[6]
-                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[7];
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[7]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 10]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 12]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 13]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 14]
+                   + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 15]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 16]
+                   - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 17]
+                   + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 18]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 2]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 3]
+                   + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 4]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 5]
+                   + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 6]
+                   - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 7]
+                   - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[si_base_ + 8]
+                   - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[si_base_ + 9];
     H[14 * n + 15] = H[15 * n + 14] = H14_15;
 
     // ========================================================================
@@ -2876,9 +2872,9 @@ void REKS44_Scheme1_Spin0_3SA_18SI::print_si_results(
     // Diagonal configuration energies (from Hamiltonian diagonal)
     int n = si_result.n_states;
     outfile->Printf("\n  Diagonal Configuration Energies:\n");
-    outfile->Printf("    E_PPS 1 (Perfectly Paired Singlet 1)= %20.12f Ha\n", si_result.hamiltonian[0 * n + 0]);
-    outfile->Printf("    E_OSS 1 (Open-Shell Singlet 1)    = %20.12f Ha\n", si_result.hamiltonian[1 * n + 1]);
-    outfile->Printf("    E_OSS 2 (Open-Shell Singlet 2)    = %20.12f Ha\n", si_result.hamiltonian[2 * n + 2]);
+    outfile->Printf("    E_PPS1 (Perfectly Paired Singlet) = %20.12f Ha\n", si_result.hamiltonian[0 * n + 0]);
+    outfile->Printf("    E_OSS1 (Open-Shell Singlet)       = %20.12f Ha\n", si_result.hamiltonian[1 * n + 1]);
+    outfile->Printf("    E_OSS2 (Open-Shell Singlet)       = %20.12f Ha\n", si_result.hamiltonian[2 * n + 2]);
 
     // Lagrangian couplings
     outfile->Printf("\n  Response Lagrangians:\n");

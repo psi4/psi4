@@ -136,9 +136,9 @@ void REKS22_Scheme0_Spin0_2SA_3SI::print_si_results(
 
     // Diagonal elements (from Hamiltonian diagonal)
     outfile->Printf("\n  Diagonal State Energies:\n");
-    outfile->Printf("    E_PPS (Perfectly Paired Singlet)  = %20.12f Ha\n", si.hamiltonian[0]);
-    outfile->Printf("    E_OSS (Open-Shell Singlet)        = %20.12f Ha\n", si.hamiltonian[4]);
-    outfile->Printf("    E_DES (Doubly Excited Singlet)    = %20.12f Ha\n", si.hamiltonian[8]);
+    outfile->Printf("    E_PPS1 (Perfectly Paired Singlet) = %20.12f Ha\n", si.hamiltonian[0]);
+    outfile->Printf("    E_OSS1 (Open-Shell Singlet)       = %20.12f Ha\n", si.hamiltonian[4]);
+    outfile->Printf("    E_DES1 (Doubly Excited Singlet)   = %20.12f Ha\n", si.hamiltonian[8]);
 
     // Off-diagonal coupling
     outfile->Printf("\n  Off-diagonal Coupling:\n");
@@ -148,7 +148,7 @@ void REKS22_Scheme0_Spin0_2SA_3SI::print_si_results(
 
     // 3SI-2SA eigenvalues
     outfile->Printf("\n  3SI-2SA-REKS State Energies:\n");
-    outfile->Printf("    %-20s %22s %14s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS", "C_DES");
+    outfile->Printf("    %-20s %22s %14s %14s %14s\n", "", "E (Ha)", "C_PPS1", "C_OSS1", "C_DES1");
     outfile->Printf("    %s\n", std::string(84, '-').c_str());
     for (int i = 0; i < 3; ++i) {
         outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f %14.8f\n", i, si.energies[i],

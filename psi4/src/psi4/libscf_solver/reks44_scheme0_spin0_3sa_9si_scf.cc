@@ -45,10 +45,10 @@ namespace reks {
 
 // --- Section 1: Constructor ---
 
-REKS44_Scheme0_Spin0_3SA_9SI::REKS44_Scheme0_Spin0_3SA_9SI(double w_pps)
+REKS44_Scheme0_Spin0_3SA_9SI::REKS44_Scheme0_Spin0_3SA_9SI(double w_pps, bool include_hs)
     : REKSGeneratedSpace(/*n_elec=*/4, /*n_orb=*/4, /*n_pairs=*/2,
                          /*n_micro=*/27, /*n_si=*/9, /*n_sa_micro=*/18,
-                         /*n_sa_cfg=*/3, /*n_cfg=*/9, w_pps) {
+                         /*n_sa_cfg=*/3, /*n_cfg=*/9, w_pps, /*scheme=*/0, include_hs) {
     pairs_ = {GVBPair(0, 3, 1.0), GVBPair(1, 2, 1.0)};
     units_ = {{2, {0, 3}, 0, 1}, {2, {1, 2}, 1, 1}};
     lagrangian_pairs_ = {{0, 3}, {1, 2}, {0, 2}, {1, 3}, {0, 1}, {2, 3}};
@@ -59,13 +59,14 @@ REKS44_Scheme0_Spin0_3SA_9SI::REKS44_Scheme0_Spin0_3SA_9SI(double w_pps)
         config_fon_q_[K] = {0.0};
     }
     init_microstates();
+    finalize_hs();
     init_fon_solver_state();
 }
 
 // --- Section 2: Microstates ---
 
 void REKS44_Scheme0_Spin0_3SA_9SI::init_microstates() {
-    microstates_.resize(27);
+    microstates_.resize(n_microstates());
 
     // ========================================================================
     // SA microstates (L=0-17)
@@ -102,18 +103,18 @@ void REKS44_Scheme0_Spin0_3SA_9SI::init_microstates() {
     microstates_[17] = Microstate({0, 1, 0, 1}, {0, 0, 1, 1});  // |b,c_,d,d_|
 
     // ========================================================================
-    // SI microstates (L=18-26)
+    // SI microstates (si_base_ + 0..8)
     // ========================================================================
 
-    microstates_[18] = Microstate({1, 1, 0, 0}, {1, 0, 0, 1});  // |a,a_,b,d_|
-    microstates_[19] = Microstate({1, 1, 0, 1}, {1, 0, 0, 0});  // |a,a_,b,d|
-    microstates_[20] = Microstate({1, 1, 0, 0}, {0, 1, 1, 0});  // |a,b,b_,c_|
-    microstates_[21] = Microstate({1, 1, 1, 0}, {0, 1, 0, 0});  // |a,b,b_,c|
-    microstates_[22] = Microstate({1, 0, 0, 1}, {0, 1, 1, 0});  // |a,b_,c_,d|
-    microstates_[23] = Microstate({1, 0, 1, 1}, {0, 0, 0, 1});  // |a,c,d,d_|
-    microstates_[24] = Microstate({1, 0, 0, 1}, {0, 0, 1, 1});  // |a,c_,d,d_|
-    microstates_[25] = Microstate({0, 1, 1, 0}, {0, 0, 1, 1});  // |b,c,c_,d_|
-    microstates_[26] = Microstate({0, 1, 1, 1}, {0, 0, 1, 0});  // |b,c,c_,d|
+    microstates_[si_base_] = Microstate({1, 1, 0, 0}, {1, 0, 0, 1});  // |a,a_,b,d_|
+    microstates_[si_base_ + 1] = Microstate({1, 1, 0, 1}, {1, 0, 0, 0});  // |a,a_,b,d|
+    microstates_[si_base_ + 2] = Microstate({1, 1, 0, 0}, {0, 1, 1, 0});  // |a,b,b_,c_|
+    microstates_[si_base_ + 3] = Microstate({1, 1, 1, 0}, {0, 1, 0, 0});  // |a,b,b_,c|
+    microstates_[si_base_ + 4] = Microstate({1, 0, 0, 1}, {0, 1, 1, 0});  // |a,b_,c_,d|
+    microstates_[si_base_ + 5] = Microstate({1, 0, 1, 1}, {0, 0, 0, 1});  // |a,c,d,d_|
+    microstates_[si_base_ + 6] = Microstate({1, 0, 0, 1}, {0, 0, 1, 1});  // |a,c_,d,d_|
+    microstates_[si_base_ + 7] = Microstate({0, 1, 1, 0}, {0, 0, 1, 1});  // |b,c,c_,d_|
+    microstates_[si_base_ + 8] = Microstate({0, 1, 1, 1}, {0, 0, 1, 0});  // |b,c,c_,d|
 }
 
 // --- Section 3: Configuration Weights ---
@@ -129,6 +130,7 @@ void REKS44_Scheme0_Spin0_3SA_9SI::compute_config_weights(int K, std::vector<dou
         case 6: compute_weights_DES2(C_L); break;
         case 7: compute_weights_DOSS_SPS1_0(C_L); break;
         case 8: compute_weights_DOSS_SPS1_1(C_L); break;
+        case 9: compute_weights_HS(C_L); break;
         default: C_L.assign(n_microstates(), 0.0); break;
     }
 }
@@ -208,6 +210,7 @@ void REKS44_Scheme0_Spin0_3SA_9SI::compute_config_weight_derivs(int K, int pair_
         case 0: compute_weight_derivs_PPS1(dC, d2C, pair_idx); break;
         case 1: compute_weight_derivs_OSS1(dC, d2C, pair_idx); break;
         case 2: compute_weight_derivs_OSS2(dC, d2C, pair_idx); break;
+        case 9: compute_weight_derivs_HS(dC, d2C, pair_idx); break;
         default:
             dC.assign(n_microstates(), 0.0);
             d2C.assign(n_microstates(), 0.0);
