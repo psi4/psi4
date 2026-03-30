@@ -196,11 +196,13 @@ public:
      * @brief SA weight for configuration K
      * @param K Configuration index (0=PPS, 1=OSS/OSS1, 2=OSS2)
      *
-     * Default: w_pps for K=0, (1-w_pps)/(n_sa_configs-1) for K>0.
-     * Equal weights when w_pps = 1/n_sa_configs.
+     * Default: w_pps for K=0, (1-w_pps)/(n_non_pps) for K>0,
+     * where n_non_pps = n_sa_configs-1 + (has_hs ? 1 : 0).
+     * Equal weights when w_pps = 1/(n_sa_configs + has_hs).
      */
     [[nodiscard]] virtual double sa_config_weight(int K) const {
-        return (K == 0) ? w_pps_ : (1.0 - w_pps_) / (n_sa_configs() - 1);
+        int n_non_pps = n_sa_configs() - 1 + (has_hs() ? 1 : 0);
+        return (K == 0) ? w_pps_ : (1.0 - w_pps_) / n_non_pps;
     }
 
     /// Whether this space includes a High-Spin (HS) configuration.
@@ -210,8 +212,12 @@ public:
     /// Switch case index for the HS configuration weight function.
     [[nodiscard]] virtual int hs_config_index() const { return -1; }
 
-    /// SA weight for the HS configuration.
-    [[nodiscard]] virtual double hs_weight() const { return 0.0; }
+    /// SA weight for the HS configuration: same as OSS weights.
+    [[nodiscard]] virtual double hs_weight() const {
+        if (!has_hs()) return 0.0;
+        int n_non_pps = n_sa_configs() - 1 + 1;
+        return (1.0 - w_pps_) / n_non_pps;
+    }
 
     /**
      * @brief Compute C_L weights for a single SA configuration
@@ -718,47 +724,27 @@ public:
     // Factory Methods
     // ========================================================================
 
-    /// Create REKS(2,2) 2SA active space (2 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_2_2_2sa_2si(double w_pps = 1.0/2.0);
-
-    /// Create REKS(2,2) 2SA active space (3 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_2_2_2sa_3si(double w_pps = 1.0/2.0);
-
-    /// Create REKS(2,3) 4SA active space (6 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_2_3_4sa_6si(double w_pps = 1.0/4.0);
-
-    /// Create REKS(3,3) 2SA active space (3 SI states, doublet)
-    static std::unique_ptr<REKSActiveSpace> create_3_3_2sa_3si(double w_pps = 1.0/2.0);
-
-    /// Create REKS(4,4) 3SA active space (9 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_4_4_3sa_9si(double w_pps = 1.0/3.0);
-
-    /// Create REKS(4,4) 3SA active space (18 SI states, full SI space)
-    static std::unique_ptr<REKSActiveSpace> create_4_4_3sa_18si(double w_pps = 1.0/3.0);
-
-    /// Create REKS(4,4) 4SA active space (9 SI states, with HS)
-    static std::unique_ptr<REKSActiveSpace> create_4_4_4sa_9si(double w_pps = 1.0/4.0);
-
-    /// Create REKS(4,4) 4SA active space (18 SI states, with HS)
-    static std::unique_ptr<REKSActiveSpace> create_4_4_4sa_18si(double w_pps = 1.0/4.0);
-
-    /// Create REKS(4,4) 3SA scheme1 active space (9 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_4_4_3sa_9si_s1(double w_pps = 1.0/3.0);
-
-    /// Create REKS(4,4) 3SA scheme1 active space (18 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_4_4_3sa_18si_s1(double w_pps = 1.0/3.0);
-
-    /// Create REKS(4,4) 4SA scheme1 active space (9 SI states, with HS)
-    static std::unique_ptr<REKSActiveSpace> create_4_4_4sa_9si_s1(double w_pps = 1.0/4.0);
-
-    /// Create REKS(4,4) 4SA scheme1 active space (18 SI states, with HS)
-    static std::unique_ptr<REKSActiveSpace> create_4_4_4sa_18si_s1(double w_pps = 1.0/4.0);
-
-    /// Create REKS(6,6) 4SA active space (27 SI states)
-    static std::unique_ptr<REKSActiveSpace> create_6_6_4sa_27si(double w_pps = 1.0/4.0);
-
-    /// Create REKS(6,6) 5SA active space (27 SI states, with HS)
-    static std::unique_ptr<REKSActiveSpace> create_6_6_5sa_27si(double w_pps = 1.0/5.0);
+    // REKS(2,2)
+    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa_2si(double w_pps = 1.0/2.0);
+    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa_3si(double w_pps = 1.0/2.0);
+    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_3sa_3si(double w_pps = 1.0/3.0);
+    // REKS(2,3)
+    static std::unique_ptr<REKSActiveSpace> reks23_scheme0_spin0_4sa_6si(double w_pps = 1.0/4.0);
+    // REKS(3,3)
+    static std::unique_ptr<REKSActiveSpace> reks33_scheme0_spin1_2_2sa_3si(double w_pps = 1.0/2.0);
+    // REKS(4,4) scheme 0
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_3sa_9si(double w_pps = 1.0/3.0);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_3sa_18si(double w_pps = 1.0/3.0);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_4sa_9si(double w_pps = 1.0/4.0);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_4sa_18si(double w_pps = 1.0/4.0);
+    // REKS(4,4) scheme 1
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_3sa_9si(double w_pps = 1.0/3.0);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_3sa_18si(double w_pps = 1.0/3.0);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_4sa_9si(double w_pps = 1.0/4.0);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_4sa_18si(double w_pps = 1.0/4.0);
+    // REKS(6,6)
+    static std::unique_ptr<REKSActiveSpace> reks66_scheme0_spin0_4sa_27si(double w_pps = 1.0/4.0);
+    static std::unique_ptr<REKSActiveSpace> reks66_scheme0_spin0_5sa_27si(double w_pps = 1.0/5.0);
 
     /// Create active space variant from specification [N, M, S, L, K, G, w_pps, scheme].
     /// L = SA configs, K = SI states. Dispatches via internal registry.
@@ -956,6 +942,9 @@ protected:
     int n_microstates_, n_si_states_, n_sa_microstates_;
     int n_sa_configs_, n_configs_;
 
+    /// Base index for SI microstates: n_sa_micro (no HS) or n_sa_micro + 1 (HS).
+    int si_base_;
+
     std::vector<Microstate> microstates_;
     std::vector<LagrangianPair> lagrangian_pairs_;
 
@@ -972,6 +961,7 @@ protected:
 #include "reks22_scheme0_spin0_2sa_2si.h"
 
 #include "reks22_scheme0_spin0_2sa_3si.h"
+#include "reks22_scheme0_spin0_3sa_3si.h"
 #include "reks23_scheme0_spin0_4sa_6si.h"
 
 #include "reks33_scheme0_spin1_2_2sa_3si.h"

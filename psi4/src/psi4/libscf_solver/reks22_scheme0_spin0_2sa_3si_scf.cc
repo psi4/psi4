@@ -84,17 +84,17 @@ void REKS22_Scheme0_Spin0_2SA_3SI::compute_weights_PPS1(std::vector<double>& C_L
     const double n0_b = pairs_[0].fon_q;
     const double f_interp_ab = f_interp(n0_a * n0_b);
 
-    C_L[0] = 0.50 * n0_a;
-    C_L[1] = 0.50 * n0_b;
-    C_L[2] = -1.00 * f_interp_ab;
-    C_L[3] = 1.00 * f_interp_ab;
+    C_L[0] = 0.5 * n0_a;
+    C_L[1] = 0.5 * n0_b;
+    C_L[2] = -1.0 * f_interp_ab;
+    C_L[3] = 1.0 * f_interp_ab;
 }
 
 void REKS22_Scheme0_Spin0_2SA_3SI::compute_weights_OSS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    C_L[2] = 2.00;
-    C_L[3] = -1.00;
+    C_L[2] = 2.0;
+    C_L[3] = -1.0;
 }
 
 // --- Section 4: Weight Derivatives ---
@@ -132,12 +132,12 @@ void REKS22_Scheme0_Spin0_2SA_3SI::compute_weight_derivs_PPS1(
         const double df_dn_ab = df_interp_ab * dx_dn_ab;
         const double d2f_dn2_ab = d2f_interp_ab * dx_dn_ab * dx_dn_ab + df_interp_ab * d2x_dn2_ab;
 
-        dC_dfon[0] = 0.50;
-        dC_dfon[1] = -0.50;
-        dC_dfon[2] = -1.00 * df_dn_ab;
-        dC_dfon[3] = 1.00 * df_dn_ab;
-        d2C_dfon2[2] = -1.00 * d2f_dn2_ab;
-        d2C_dfon2[3] = 1.00 * d2f_dn2_ab;
+        dC_dfon[0] = 0.5;
+        dC_dfon[1] = -0.5;
+        dC_dfon[2] = -1.0 * df_dn_ab;
+        dC_dfon[3] = 1.0 * df_dn_ab;
+        d2C_dfon2[2] = -1.0 * d2f_dn2_ab;
+        d2C_dfon2[3] = 1.0 * d2f_dn2_ab;
     }
 }
 

@@ -48,8 +48,6 @@ namespace reks {
 
 void REKS22_Scheme0_Spin0_2SA_3SI::compute_weights_DES1(std::vector<double>& C_L) const {
     // DES1 (Doubly Excited Singlet) weighting factors.
-    // PPS with a<->b swapped, f sign flipped.
-    // Source: SSR generator Step 10 diagonal, S=0 Ms=0, DES config
 
     C_L.assign(n_microstates(), 0.0);
 
@@ -57,10 +55,10 @@ void REKS22_Scheme0_Spin0_2SA_3SI::compute_weights_DES1(std::vector<double>& C_L
     const double n0_b = pairs_[0].fon_q;
     const double f_interp_ab = f_interp(n0_a * n0_b);
 
-    C_L[0] = 0.50 * n0_b;
-    C_L[1] = 0.50 * n0_a;
-    C_L[2] = +1.00 * f_interp_ab;
-    C_L[3] = -1.00 * f_interp_ab;
+    C_L[0] = 0.5 * n0_b;
+    C_L[1] = 0.5 * n0_a;
+    C_L[2] = +1.0 * f_interp_ab;
+    C_L[3] = -1.0 * f_interp_ab;
 }
 
 // ============================================================================

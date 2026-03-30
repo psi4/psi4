@@ -8,6 +8,8 @@ list(APPEND sources
   reks22_scheme0_spin0_2sa_2si_scf.cc
   reks22_scheme0_spin0_2sa_3si_postscf.cc
   reks22_scheme0_spin0_2sa_3si_scf.cc
+  reks22_scheme0_spin0_3sa_3si_postscf.cc
+  reks22_scheme0_spin0_3sa_3si_scf.cc
   reks23_scheme0_spin0_4sa_6si_postscf.cc
   reks23_scheme0_spin0_4sa_6si_scf.cc
   reks33_scheme0_spin1_2_2sa_3si_postscf.cc
