@@ -764,9 +764,9 @@ public:
     // REKS(2,2) SA module (SCF only)
     static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa(double w_pps = 1.0/2.0);
     // REKS(2,2) SI modules
-    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa_2si(double w_pps = 1.0/2.0);
-    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa_3si(double w_pps = 1.0/2.0);
-    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_3sa_3si(double w_pps = 1.0/3.0);
+    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2si(double w_pps = 1.0/2.0);
+    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_3si(double w_pps = 1.0/2.0);
+    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_3si_3sa(double w_pps = 1.0/3.0);
     // REKS(2,3)
     static std::unique_ptr<REKSActiveSpace> reks23_scheme0_spin0_4sa_6si(double w_pps = 1.0/4.0);
     // REKS(3,3)
@@ -1024,9 +1024,9 @@ protected:
 // REKS(2,2) Implementation — SI modules (2 and 3 SI states)
 // ============================================================================
 
-#include "reks22_scheme0_spin0_2sa_2si.h"
+#include "reks22_scheme0_spin0_2si.h"
 
-#include "reks22_scheme0_spin0_2sa_3si.h"
+#include "reks22_scheme0_spin0_3si.h"
 #include "reks23_scheme0_spin0_4sa_6si.h"
 
 #include "reks33_scheme0_spin1_2_2sa_3si.h"

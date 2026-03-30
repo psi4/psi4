@@ -2,15 +2,15 @@
 // Included from reks_active_space.h inside namespace psi::reks.
 
 /**
- * @class REKS22_Scheme0_Spin0_2SA_2SI
- * @brief REKS(2,2) active space: 2 electrons in 2 orbitals, 2 SI states
+ * @class REKS22_Scheme0_Spin0_3SI
+ * @brief REKS(2,2) active space: 2 electrons in 2 orbitals, 3 SI states
  *
- * 1 GVB pair: (a,b)
- * 2 configs: PPS1, OSS1
+ * 1 GVB pairs: (a,b)
+ * 3 configs: PPS1, OSS1, DES1
  */
-class REKS22_Scheme0_Spin0_2SA_2SI final : public REKSGeneratedSpace {
+class REKS22_Scheme0_Spin0_3SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS22_Scheme0_Spin0_2SA_2SI(double w_pps = 1.0/2.0);
+    explicit REKS22_Scheme0_Spin0_3SI(double w_pps = 1.0/2.0, bool include_hs = false);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -31,9 +31,11 @@ public:
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
 
-    void fill_SI_overlap(std::vector<double>& S, int n) const override;
+    void fill_SI_overlap(
+        std::vector<double>& S, int n) const override;
+
     std::vector<std::string> get_si_config_names() const override {
-        return {"PPS", "OSS"};
+        return {"PPS1", "OSS1", "DES1"};
     }
 
     /// Import converged SA state (FONs + Lagrangians) from SA module
@@ -42,11 +44,15 @@ public:
 private:
     void init_microstates();
 
+    // Config weight functions
     void compute_weights_PPS1(std::vector<double>& C_L) const;
     void compute_weights_OSS1(std::vector<double>& C_L) const;
+    void compute_weights_DES1(std::vector<double>& C_L) const;
 
+    // SA weight derivative functions
     void compute_weight_derivs_PPS1(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
     void compute_weight_derivs_OSS1(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+
 };

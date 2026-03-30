@@ -5,8 +5,8 @@
 // Location: after existing "static ... create_*" declarations
 // ======================================================================
 
-    /// Create REKS(2,2) active space (3 SI states)
-    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa_3si(double w_pps = 1.0/2.0);
+    /// Create REKS(2,2) SI module (3 SI states)
+    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_3si(double w_pps = 1.0/2.0);
 
 // ======================================================================
 // SECTION 3: FACTORY IMPLEMENTATION
@@ -14,8 +14,8 @@
 // Location: after existing "REKSActiveSpace::create_*" implementations
 // ======================================================================
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa_3si(double w_pps) {
-    return std::make_unique<REKS22_Scheme0_Spin0_2SA_3SI>(w_pps);
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_3si(double w_pps) {
+    return std::make_unique<REKS22_Scheme0_Spin0_3SI>(w_pps);
 }
 
 // ======================================================================
@@ -24,7 +24,7 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa_3si(d
 // Location: inside "static const std::map<Key, FactoryFn> registry = {"
 // ======================================================================
 
-        {{2,2,0, 2,3,2,0},  &REKSActiveSpace::reks22_scheme0_spin0_2sa_3si},
+        {{2,2,0, 2,3,2,0},  &REKSActiveSpace::reks22_scheme0_spin0_3si},
 
 // ======================================================================
 // SECTION 5: CMAKE
@@ -32,5 +32,4 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa_3si(d
 // Location: in list(APPEND sources ...), alphabetically among reks* entries
 // ======================================================================
 
-  reks22_scheme0_spin0_2sa_3si_postscf.cc
-  reks22_scheme0_spin0_2sa_3si_scf.cc
+  reks22_scheme0_spin0_3si_postscf.cc

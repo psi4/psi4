@@ -4,9 +4,9 @@ list(APPEND sources
   hf.cc
   mom.cc
   reks.cc
-  reks22_scheme0_spin0_2sa_2si_postscf.cc
-  reks22_scheme0_spin0_2sa_3si_postscf.cc
   reks22_scheme0_spin0_2sa_scf.cc
+  reks22_scheme0_spin0_2si_postscf.cc
+  reks22_scheme0_spin0_3si_postscf.cc
   reks23_scheme0_spin0_4sa_6si_postscf.cc
   reks23_scheme0_spin0_4sa_6si_scf.cc
   reks33_scheme0_spin1_2_2sa_3si_postscf.cc

@@ -62,14 +62,14 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa(doubl
     return std::make_unique<REKS22_Scheme0_Spin0_2SA>(w_pps);
 }
 // REKS(2,2) SI modules
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa_2si(double w_pps) {
-    return std::make_unique<REKS22_Scheme0_Spin0_2SA_2SI>(w_pps);
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2si(double w_pps) {
+    return std::make_unique<REKS22_Scheme0_Spin0_2SI>(w_pps);
 }
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa_3si(double w_pps) {
-    return std::make_unique<REKS22_Scheme0_Spin0_2SA_3SI>(w_pps);
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_3si(double w_pps) {
+    return std::make_unique<REKS22_Scheme0_Spin0_3SI>(w_pps);
 }
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_3sa_3si(double w_pps) {
-    return std::make_unique<REKS22_Scheme0_Spin0_2SA_3SI>(w_pps, /*include_hs=*/true);
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_3si_3sa(double w_pps) {
+    return std::make_unique<REKS22_Scheme0_Spin0_3SI>(w_pps, /*include_hs=*/true);
 }
 
 // REKS(2,3) scheme 0
@@ -126,9 +126,9 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
     static const std::map<Key, FactoryFn> registry = {
         //              N,M,S, L, K, G, scheme
         // REKS(2,2)
-        {{2,2,0, 2, 2,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_2sa_2si},
-        {{2,2,0, 2, 3,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_2sa_3si},
-        {{2,2,0, 3, 3,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_3sa_3si},
+        {{2,2,0, 2, 2,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_2si},
+        {{2,2,0, 2, 3,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_3si},
+        {{2,2,0, 3, 3,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_3si_3sa},
         // REKS(2,3)
         {{2,3,0, 4, 6,2,0},   &REKSActiveSpace::reks23_scheme0_spin0_4sa_6si},
         // REKS(3,3)
