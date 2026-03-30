@@ -36,6 +36,9 @@ public:
         return {"PPS", "OSS"};
     }
 
+    /// Import converged SA state (FONs + Lagrangians) from SA module
+    void import_sa_state(const REKSActiveSpace& sa);
+
 private:
     void init_microstates();
 

@@ -1712,6 +1712,11 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             N > 0 = freeze for N iterations, then switch to standard FON solver.
             Only used when REKS_FON_FREEZE = true. -*/
         options.add_int("REKS_FON_FREEZE_ITERS", 0);
+        /*- Multi-SI: list of SI state counts for post-SCF.
+            One SA-REKS SCF, then each K variant computes its own SI Hamiltonian.
+            Example: set reks_multi_si [2, 3]
+            Default: empty (K from REKS array used as single SI variant). -*/
+        options.add("REKS_MULTI_SI", new ArrayType());
 
         /*- SUBSECTION Fractional Occupation UHF/UKS -*/
 

@@ -117,7 +117,11 @@ class REKS : public HF {
     bool si_computed_ = false;  ///< Flag: compute_si() has run (post-SCF)
 
     /// Stored SI Hamiltonian result from compute_si() (for getters).
+    /// In multi-SI mode, this is the primary (first) SI result.
     reks::REKSActiveSpace::SIResult si_result_;
+
+    std::vector<std::unique_ptr<reks::REKSActiveSpace>> si_modules_;
+    std::vector<reks::REKSActiveSpace::SIResult> si_results_;
 
     /// Saved JK results from the last SCF iteration of build_sa_focks().
     /// Reused by compute_si() so that SA and SI Fock matrices come

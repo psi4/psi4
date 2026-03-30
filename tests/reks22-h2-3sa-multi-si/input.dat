@@ -1,0 +1,42 @@
+#! 3SA-REKS(2,2)/cc-pVDZ H2 at stretched geometry with multi-SI [3]
+#! Tests SA-REKS SCF with HS config producing 3SI result
+
+molecule h2 {
+0 1
+H  0.0  0.0  0.0
+H  0.0  0.0  3.0
+symmetry c1
+}
+
+set {
+    reference       reks
+    basis           cc-pvdz
+    scf_type        pk
+    reks [2, 2, 0, 3, 0, 2, 0.333333333, 0]
+    reks_multi_si [3]
+    e_convergence   10
+    d_convergence   8
+    reks_use_trah       true
+}
+
+E_sa, wfn = energy('scf', return_wfn=True)
+
+# Reference values
+E_sa_ref      = -0.8582752619
+n_a_ref       =  1.1649176973
+n_d_ref       =  0.8350823027
+E_SI_S0_ref   = -0.9903211746
+E_SI_S1_ref   = -0.5956431315
+E_SI_S2_ref   = -0.5913323423
+
+# Test SA-REKS total energy
+compare_values(E_sa_ref, E_sa, 8, "3SA-REKS(2,2) energy")  #TEST
+
+# Test FON values
+compare_values(n_a_ref, wfn.get_fon_p(0), 8, "FON n_a")  #TEST
+compare_values(n_d_ref, wfn.get_fon_q(0), 8, "FON n_d")  #TEST
+
+# Test 3SI state energies
+compare_values(E_SI_S0_ref, wfn.SI_energies().get(0), 8, "3SI S0 energy")  #TEST
+compare_values(E_SI_S1_ref, wfn.SI_energies().get(1), 8, "3SI S1 energy")  #TEST
+compare_values(E_SI_S2_ref, wfn.SI_energies().get(2), 8, "3SI S2 energy")  #TEST

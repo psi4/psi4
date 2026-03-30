@@ -136,19 +136,31 @@ void REKS::form_V() {
 }
 
 void REKS::finalize() {
-    // Compute SI microstates and build SI Hamiltonian BEFORE cleaning up UV potential.
-    // compute_si() needs uv_potential_ for XC computation.
-    compute_si();
+    si_results_.clear();
 
-    // Compute transition/permanent dipoles and oscillator strengths.
-    // Must run after compute_si() (needs si_result_) and before cleanup
-    // (needs base_densities_, Ca_fock_transform_).
-    compute_state_properties();
+    if (!si_modules_.empty()) {
+        auto sa_module = std::move(active_space_);
 
-    // Print SI energies after all microstates are available
-    print_SI_energies();
+        for (size_t i = 0; i < si_modules_.size(); ++i) {
+            si_modules_[i]->import_sa_state(*sa_module);
+            si_modules_[i]->set_hf_exchange_fraction(functional_->x_alpha());
 
-    // Clean up UV potential
+            active_space_ = std::move(si_modules_[i]);
+            si_computed_ = false;
+
+            compute_si();
+            compute_state_properties();
+            print_SI_energies();
+
+            si_results_.push_back(si_result_);
+            si_modules_[i] = std::move(active_space_);
+        }
+
+        active_space_ = std::move(si_modules_[0]);
+        si_result_ = si_results_[0];
+    }
+
+    // Clean up UV potential (must happen after compute_si uses it)
     if (uv_potential_) {
         uv_potential_->finalize();
     }
@@ -1533,9 +1545,22 @@ void REKS::reks_common_init() {
     // Compute number of core (doubly occupied) orbitals
     Ncore_ = (nelectron_ - reks_N) / 2;
 
-    // Create active space via registry dispatch
-    active_space_ = reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_L, reks_K, reks_G,
-                                                  reks_wpps, reks_scheme);
+    // Create SA module for SCF
+    bool include_hs = (reks_L > reks_M / 2 + 1);
+    active_space_ = reks::REKSActiveSpace::create_sa(reks_N, reks_M, reks_S, reks_L,
+                                                     reks_wpps, reks_scheme, include_hs);
+
+    // Create SI modules for post-SCF
+    if (options_["REKS_MULTI_SI"].size() > 0) {
+        for (int i = 0; i < (int)options_["REKS_MULTI_SI"].size(); ++i) {
+            int K_i = (int)options_["REKS_MULTI_SI"][i].to_double();
+            si_modules_.push_back(reks::REKSActiveSpace::create(
+                reks_N, reks_M, reks_S, reks_L, K_i, reks_G, reks_wpps, reks_scheme));
+        }
+    } else if (reks_K > 0) {
+        si_modules_.push_back(reks::REKSActiveSpace::create(
+            reks_N, reks_M, reks_S, reks_L, reks_K, reks_G, reks_wpps, reks_scheme));
+    }
 
     // For S!=0: override nalphapi/nbetapi so all active orbitals appear occupied
     // in the proxy density used by DIIS. HF sets nalphapi from multiplicity,

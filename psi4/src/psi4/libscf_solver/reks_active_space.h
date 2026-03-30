@@ -179,6 +179,37 @@ public:
     /// Get microstate by index (0-based)
     virtual const Microstate& microstate(int L) const = 0;
 
+    /// Orbital labels for active space (e.g. {"a","b"} for REKS(2,2))
+    virtual std::vector<std::string> get_orbital_labels() const {
+        std::vector<std::string> labels(n_orbitals());
+        for (int i = 0; i < n_orbitals(); ++i) labels[i] = std::string(1, 'a' + i);
+        return labels;
+    }
+
+    /// Format microstate L as determinant string, e.g. "|a,a_|"
+    std::string microstate_label(int L) const {
+        const auto& ms = microstate(L);
+        auto labels = get_orbital_labels();
+        std::string s = "|";
+        bool first = true;
+        for (int i = 0; i < n_orbitals(); ++i) {
+            if (ms.alpha[i]) {
+                if (!first) s += ",";
+                s += labels[i];
+                first = false;
+            }
+        }
+        for (int i = 0; i < n_orbitals(); ++i) {
+            if (ms.beta[i]) {
+                if (!first) s += ",";
+                s += labels[i] + "_";
+                first = false;
+            }
+        }
+        s += "|";
+        return s;
+    }
+
     // ========================================================================
     // Weight Computation (THE KEY ABSTRACTION!)
     // ========================================================================
@@ -698,6 +729,9 @@ public:
     /// Set HF exchange fraction (from functional->x_alpha())
     void set_hf_exchange_fraction(double x_alpha) { x_alpha_ = x_alpha; }
 
+    /// Import converged SA state (FONs + Lagrangians) from SA module.
+    virtual void import_sa_state(const REKSActiveSpace& sa);
+
     /// Set SA weight for PPS configuration (used for validation correction)
     void set_w_pps(double w) { w_pps_ = w; }
 
@@ -713,6 +747,9 @@ public:
     // SI Results Printing
     // ========================================================================
 
+    /// Print microstate energies with determinant labels
+    void print_microstate_energies(const std::vector<double>& E_micro) const;
+
     /// Print SI-SA-REKS state energies (polymorphic)
     /// @param E_micro Microstate energies
     /// @param si_result Stored SIResult (may be empty for REKS(2,2))
@@ -724,7 +761,9 @@ public:
     // Factory Methods
     // ========================================================================
 
-    // REKS(2,2)
+    // REKS(2,2) SA module (SCF only)
+    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa(double w_pps = 1.0/2.0);
+    // REKS(2,2) SI modules
     static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa_2si(double w_pps = 1.0/2.0);
     static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa_3si(double w_pps = 1.0/2.0);
     static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_3sa_3si(double w_pps = 1.0/3.0);
@@ -750,6 +789,11 @@ public:
     /// L = SA configs, K = SI states. Dispatches via internal registry.
     static std::unique_ptr<REKSActiveSpace> create(int N, int M, int S, int L, int K, int G,
                                                    double w_pps, int scheme);
+
+    /// Create SA-only module for SCF phase (no SI states).
+    static std::unique_ptr<REKSActiveSpace> create_sa(int N, int M, int S, int L,
+                                                      double w_pps, int scheme,
+                                                      bool include_hs = false);
 
     // ========================================================================
     // FON Solver Public API (used by pipeline stages)
@@ -971,7 +1015,13 @@ protected:
 };
 
 // ============================================================================
-// REKS(2,2) Implementation — 2 SI states
+// REKS(2,2) Implementation — SA module (SCF only)
+// ============================================================================
+
+#include "reks22_scheme0_spin0_2sa.h"
+
+// ============================================================================
+// REKS(2,2) Implementation — SI modules (2 and 3 SI states)
 // ============================================================================
 
 #include "reks22_scheme0_spin0_2sa_2si.h"

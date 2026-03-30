@@ -57,7 +57,11 @@ namespace reks {
 // Factory Methods
 // ============================================================================
 
-// REKS(2,2) scheme 0
+// REKS(2,2) SA module (SCF only)
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa(double w_pps) {
+    return std::make_unique<REKS22_Scheme0_Spin0_2SA>(w_pps);
+}
+// REKS(2,2) SI modules
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa_2si(double w_pps) {
     return std::make_unique<REKS22_Scheme0_Spin0_2SA_2SI>(w_pps);
 }
@@ -164,6 +168,31 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
     auto space = it->second(w_pps);
     space->scheme_ = scheme;
     return space;
+}
+
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_sa(int N, int M, int S, int L,
+                                                            double w_pps, int scheme,
+                                                            bool include_hs) {
+    if (N == 2 && M == 2 && S == 0 && scheme == 0) {
+        return std::make_unique<REKS22_Scheme0_Spin0_2SA>(w_pps, include_hs);
+    }
+    throw PSIEXCEPTION("REKS: SA module not available for N=" + std::to_string(N)
+        + " M=" + std::to_string(M) + " S=" + std::to_string(S)
+        + " scheme=" + std::to_string(scheme));
+}
+
+void REKSActiveSpace::import_sa_state(const REKSActiveSpace&) {
+    throw PSIEXCEPTION("import_sa_state not implemented for this active space variant");
+}
+
+void REKSActiveSpace::print_microstate_energies(const std::vector<double>& E_micro) const {
+    int n = n_microstates();
+    if (n == 0 || (int)E_micro.size() < n) return;
+
+    outfile->Printf("\n  Microstate Energies:\n");
+    for (int L = 0; L < n; ++L) {
+        outfile->Printf("    E[%s] = %20.12f Ha\n", microstate_label(L).c_str(), E_micro[L]);
+    }
 }
 
 // ============================================================================
