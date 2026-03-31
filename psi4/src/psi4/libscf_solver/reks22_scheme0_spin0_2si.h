@@ -5,7 +5,7 @@
  * @class REKS22_Scheme0_Spin0_2SI
  * @brief REKS(2,2) active space: 2 electrons in 2 orbitals, 2 SI states
  *
- * 1 GVB pair: (a,b)
+ * 1 GVB pairs: (a,b)
  * 2 configs: PPS1, OSS1
  */
 class REKS22_Scheme0_Spin0_2SI final : public REKSGeneratedSpace {
@@ -31,22 +31,27 @@ public:
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
 
-    void fill_SI_overlap(std::vector<double>& S, int n) const override;
-    std::vector<std::string> get_si_config_names() const override {
-        return {"PPS", "OSS"};
-    }
+    void fill_SI_overlap(
+        std::vector<double>& S, int n) const override;
 
     /// Import converged SA state (FONs + Lagrangians) from SA module
     void import_sa_state(const REKSActiveSpace& sa);
 
+    std::vector<std::string> get_si_config_names() const override {
+        return {"PPS1", "OSS1"};
+    }
+
 private:
     void init_microstates();
 
+    // Config weight functions
     void compute_weights_PPS1(std::vector<double>& C_L) const;
     void compute_weights_OSS1(std::vector<double>& C_L) const;
 
+    // SA weight derivative functions
     void compute_weight_derivs_PPS1(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
     void compute_weight_derivs_OSS1(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+
 };

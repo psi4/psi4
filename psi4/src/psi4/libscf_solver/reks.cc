@@ -2185,6 +2185,12 @@ void REKS::compute_si() {
     int n_total = active_space_->n_microstates();
     int n_si = n_total - n_sa;
 
+    // SI module may have more microstates than SA module (SA-only + SI-only).
+    // E_micro_ was sized by SA module; resize if SI module has more.
+    if (n_total > static_cast<int>(E_micro_.size())) {
+        E_micro_.resize(n_total, 0.0);
+    }
+
     // --- Phase 1: Compute SI-only microstate energies (if any) ---
     std::vector<SharedMatrix> F_MO_alpha_full, F_MO_beta_full;
 

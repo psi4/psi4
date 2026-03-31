@@ -34,12 +34,12 @@ public:
     void fill_SI_overlap(
         std::vector<double>& S, int n) const override;
 
+    /// Import converged SA state (FONs + Lagrangians) from SA module
+    void import_sa_state(const REKSActiveSpace& sa);
+
     std::vector<std::string> get_si_config_names() const override {
         return {"PPS1", "OSS1", "DES1"};
     }
-
-    /// Import converged SA state (FONs + Lagrangians) from SA module
-    void import_sa_state(const REKSActiveSpace& sa);
 
 private:
     void init_microstates();

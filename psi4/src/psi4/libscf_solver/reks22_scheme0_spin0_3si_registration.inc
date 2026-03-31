@@ -5,7 +5,7 @@
 // Location: after existing "static ... create_*" declarations
 // ======================================================================
 
-    /// Create REKS(2,2) SI module (3 SI states)
+    /// Create REKS(2,2) active space (3 SI states)
     static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_3si(double w_pps = 1.0/2.0);
 
 // ======================================================================
@@ -25,6 +25,14 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_3si(doubl
 // ======================================================================
 
         {{2,2,0, 2,3,2,0},  &REKSActiveSpace::reks22_scheme0_spin0_3si},
+
+// ======================================================================
+// SECTION 4: HEADER INCLUDE
+// File: psi4/src/psi4/libscf_solver/reks_active_space.h
+// Location: in the generated includes block
+// ======================================================================
+
+#include "reks22_scheme0_spin0_3si.h"
 
 // ======================================================================
 // SECTION 5: CMAKE

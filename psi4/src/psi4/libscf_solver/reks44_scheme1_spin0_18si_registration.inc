@@ -5,8 +5,8 @@
 // Location: after existing "static ... create_*" declarations
 // ======================================================================
 
-    /// Create REKS(4,4) active space (9 SI states)
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_3sa_9si(double w_pps = 1.0/3.0);
+    /// Create REKS(4,4) active space (18 SI states)
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_18si(double w_pps = 1.0/3.0);
 
 // ======================================================================
 // SECTION 3: FACTORY IMPLEMENTATION
@@ -14,8 +14,8 @@
 // Location: after existing "REKSActiveSpace::create_*" implementations
 // ======================================================================
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_3sa_9si(double w_pps) {
-    return std::make_unique<REKS44_Scheme0_Spin0_3SA_9SI>(w_pps);
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_18si(double w_pps) {
+    return std::make_unique<REKS44_Scheme1_Spin0_18SI>(w_pps);
 }
 
 // ======================================================================
@@ -24,7 +24,15 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_3sa_9si(d
 // Location: inside "static const std::map<Key, FactoryFn> registry = {"
 // ======================================================================
 
-        {{4,4,0, 3,9,2,0},  &REKSActiveSpace::reks44_scheme0_spin0_3sa_9si},
+        {{4,4,0, 3,18,2,1},  &REKSActiveSpace::reks44_scheme1_spin0_18si},
+
+// ======================================================================
+// SECTION 4: HEADER INCLUDE
+// File: psi4/src/psi4/libscf_solver/reks_active_space.h
+// Location: in the generated includes block
+// ======================================================================
+
+#include "reks44_scheme1_spin0_18si.h"
 
 // ======================================================================
 // SECTION 5: CMAKE
@@ -32,5 +40,4 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_3sa_9si(d
 // Location: in list(APPEND sources ...), alphabetically among reks* entries
 // ======================================================================
 
-  reks44_scheme0_spin0_3sa_9si_postscf.cc
-  reks44_scheme0_spin0_3sa_9si_scf.cc
+  reks44_scheme1_spin0_18si_postscf.cc

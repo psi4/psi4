@@ -41,9 +41,7 @@
 namespace psi {
 namespace reks {
 
-// ============================================================================
-// Constructor
-// ============================================================================
+// --- Section 1: Constructor ---
 
 REKS22_Scheme0_Spin0_2SA::REKS22_Scheme0_Spin0_2SA(double w_pps, bool include_hs)
     : REKSGeneratedSpace(/*n_elec=*/2, /*n_orb=*/2, /*n_pairs=*/1,
@@ -57,9 +55,7 @@ REKS22_Scheme0_Spin0_2SA::REKS22_Scheme0_Spin0_2SA(double w_pps, bool include_hs
     init_fon_solver_state();
 }
 
-// ============================================================================
-// Microstates
-// ============================================================================
+// --- Section 2: Microstates ---
 
 void REKS22_Scheme0_Spin0_2SA::init_microstates() {
     microstates_.resize(n_microstates());
@@ -73,9 +69,7 @@ void REKS22_Scheme0_Spin0_2SA::init_microstates() {
     microstates_[3] = Microstate({1, 1}, {0, 0});  // |a,b|
 }
 
-// ============================================================================
-// Configuration Weights
-// ============================================================================
+// --- Section 3: Configuration Weights ---
 
 void REKS22_Scheme0_Spin0_2SA::compute_config_weights(int K, std::vector<double>& C_L) const {
     switch (K) {
@@ -106,9 +100,7 @@ void REKS22_Scheme0_Spin0_2SA::compute_weights_OSS1(std::vector<double>& C_L) co
     C_L[3] = -1.0;
 }
 
-// ============================================================================
-// Weight Derivatives
-// ============================================================================
+// --- Section 4: Weight Derivatives ---
 
 void REKS22_Scheme0_Spin0_2SA::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {

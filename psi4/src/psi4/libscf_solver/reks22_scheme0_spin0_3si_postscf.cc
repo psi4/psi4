@@ -42,9 +42,7 @@
 namespace psi {
 namespace reks {
 
-// ============================================================================
-// Constructor (for standalone SI module usage)
-// ============================================================================
+// --- Section 1: Constructor ---
 
 REKS22_Scheme0_Spin0_3SI::REKS22_Scheme0_Spin0_3SI(double w_pps, bool include_hs)
     : REKSGeneratedSpace(/*n_elec=*/2, /*n_orb=*/2, /*n_pairs=*/1,
@@ -58,9 +56,7 @@ REKS22_Scheme0_Spin0_3SI::REKS22_Scheme0_Spin0_3SI(double w_pps, bool include_hs
     init_fon_solver_state();
 }
 
-// ============================================================================
-// Microstates
-// ============================================================================
+// --- Section 2: Microstates ---
 
 void REKS22_Scheme0_Spin0_3SI::init_microstates() {
     microstates_.resize(n_microstates());
@@ -74,9 +70,7 @@ void REKS22_Scheme0_Spin0_3SI::init_microstates() {
     microstates_[3] = Microstate({1, 1}, {0, 0});  // |a,b|
 }
 
-// ============================================================================
-// SA Configuration Weights
-// ============================================================================
+// --- Section 3: Configuration Weights ---
 
 void REKS22_Scheme0_Spin0_3SI::compute_config_weights(int K, std::vector<double>& C_L) const {
     switch (K) {
@@ -108,9 +102,7 @@ void REKS22_Scheme0_Spin0_3SI::compute_weights_OSS1(std::vector<double>& C_L) co
     C_L[3] = -1.0;
 }
 
-// ============================================================================
-// SA Weight Derivatives
-// ============================================================================
+// --- Section 4: Weight Derivatives ---
 
 void REKS22_Scheme0_Spin0_3SI::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
@@ -269,7 +261,6 @@ void REKS22_Scheme0_Spin0_3SI::print_si_results(
     outfile->Printf("\n  ============================================================\n");
     outfile->Printf("                    SI-SA-REKS State Energies\n");
     outfile->Printf("  ------------------------------------------------------------\n");
-
     print_microstate_energies(E_micro);
 
     // Diagonal elements (from Hamiltonian diagonal)

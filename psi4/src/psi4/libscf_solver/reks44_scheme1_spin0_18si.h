@@ -2,15 +2,15 @@
 // Included from reks_active_space.h inside namespace psi::reks.
 
 /**
- * @class REKS44_Scheme1_Spin0_3SA_18SI
+ * @class REKS44_Scheme1_Spin0_18SI
  * @brief REKS(4,4) active space: 4 electrons in 4 orbitals, 18 SI states
  *
  * 2 GVB pairs: (a,c), (b,d)
  * 18 configs: PPS1, OSS1, OSS2, PPS2, OSS3, OSS4, DES1, DES2, DES3, DES4, OSS_DES1, OSS_DES2, OSS_DES3, OSS_DES4, DDES1, DDES2, DOSS_SPS1_0, DOSS_SPS1_1
  */
-class REKS44_Scheme1_Spin0_3SA_18SI final : public REKSGeneratedSpace {
+class REKS44_Scheme1_Spin0_18SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS44_Scheme1_Spin0_3SA_18SI(double w_pps = 1.0/3.0, bool include_hs = false);
+    explicit REKS44_Scheme1_Spin0_18SI(double w_pps = 1.0/3.0, bool include_hs = false);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -36,6 +36,9 @@ public:
 
     void fill_SI_overlap(
         std::vector<double>& S, int n) const override;
+
+    /// Import converged SA state (FONs + Lagrangians) from SA module
+    void import_sa_state(const REKSActiveSpace& sa);
 
     [[nodiscard]] std::vector<std::pair<int,int>> get_b50_element_pairs() const override;
 

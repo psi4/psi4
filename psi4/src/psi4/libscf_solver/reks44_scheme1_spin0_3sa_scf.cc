@@ -27,49 +27,35 @@
  */
 
 /**
- * @file reks44_scheme1_spin0_3sa_18si_scf.cc
- * @brief REKS(4,4) SCF: microstates, weights, weight derivatives, FON solvers
+ * @file reks44_scheme1_spin0_3sa_scf.cc
+ * @brief REKS(4,4) SA module: microstates, weights, weight derivatives (SCF only)
  */
 
 #include "reks_active_space.h"
-#include "reks_fon_solver.h"
 #include "reks_math.h"
 
-#include "psi4/libpsi4util/PsiOutStream.h"
+#include "psi4/libpsi4util/exception.h"
 
 #include <cmath>
-#include <algorithm>
 
 namespace psi {
 namespace reks {
 
 // --- Section 1: Constructor ---
 
-REKS44_Scheme1_Spin0_3SA_18SI::REKS44_Scheme1_Spin0_3SA_18SI(double w_pps, bool include_hs)
+REKS44_Scheme1_Spin0_3SA::REKS44_Scheme1_Spin0_3SA(double w_pps, bool include_hs)
     : REKSGeneratedSpace(/*n_elec=*/4, /*n_orb=*/4, /*n_pairs=*/2,
-                         /*n_micro=*/37, /*n_si=*/18, /*n_sa_micro=*/18,
-                         /*n_sa_cfg=*/3, /*n_cfg=*/18, w_pps, /*scheme=*/0, include_hs) {
+                         /*n_micro=*/18, /*n_si=*/0, /*n_sa_micro=*/18,
+                         /*n_sa_cfg=*/3, /*n_cfg=*/3, w_pps, /*scheme=*/0, include_hs) {
     pairs_ = {GVBPair(0, 2, 1.0), GVBPair(1, 3, 1.0)};
     units_ = {{2, {0, 2}, 0, 1}, {2, {1, 3}, 1, 1}};
     lagrangian_pairs_ = {{0, 2}, {1, 3}, {0, 3}, {1, 2}, {0, 1}, {2, 3}};
-    config_fon_p_.resize(18);
-    config_fon_q_.resize(18);
-    config_fon_p_[1] = {2.0};
-    config_fon_q_[1] = {0.0};
-    config_fon_p_[2] = {2.0};
-    config_fon_q_[2] = {0.0};
-    config_fon_p_[4] = {2.0};
-    config_fon_q_[4] = {0.0};
-    config_fon_p_[5] = {2.0};
-    config_fon_q_[5] = {0.0};
-    config_fon_p_[10] = {2.0};
-    config_fon_q_[10] = {0.0};
-    config_fon_p_[11] = {2.0};
-    config_fon_q_[11] = {0.0};
-    config_fon_p_[12] = {2.0};
-    config_fon_q_[12] = {0.0};
-    config_fon_p_[13] = {2.0};
-    config_fon_q_[13] = {0.0};
+    config_fon_p_.resize(3);
+    config_fon_q_.resize(3);
+    for (int K = 1; K <= 2; ++K) {
+        config_fon_p_[K] = {2.0};
+        config_fon_q_[K] = {0.0};
+    }
     init_microstates();
     finalize_hs();
     init_fon_solver_state();
@@ -77,12 +63,8 @@ REKS44_Scheme1_Spin0_3SA_18SI::REKS44_Scheme1_Spin0_3SA_18SI(double w_pps, bool 
 
 // --- Section 2: Microstates ---
 
-void REKS44_Scheme1_Spin0_3SA_18SI::init_microstates() {
+void REKS44_Scheme1_Spin0_3SA::init_microstates() {
     microstates_.resize(n_microstates());
-
-    // ========================================================================
-    // SA microstates (L=0-17)
-    // ========================================================================
 
     // --- Closed-shell (L=0-3) ---
     microstates_[0]  = Microstate({1, 1, 0, 0}, {1, 1, 0, 0});  // |a,a_,b,b_|
@@ -113,60 +95,21 @@ void REKS44_Scheme1_Spin0_3SA_18SI::init_microstates() {
     // --- (L=16-17) ---
     microstates_[16] = Microstate({0, 1, 1, 0}, {0, 0, 1, 1});  // |b,c,c_,d_|
     microstates_[17] = Microstate({0, 1, 1, 1}, {0, 0, 1, 0});  // |b,c,c_,d|
-
-    // ========================================================================
-    // SI microstates (si_base_ + 0..18)
-    // ========================================================================
-
-    microstates_[si_base_] = Microstate({1, 0, 1, 0}, {1, 0, 1, 0});  // |a,a_,c,c_|
-    microstates_[si_base_ + 1] = Microstate({0, 1, 0, 1}, {0, 1, 0, 1});  // |b,b_,d,d_|
-    microstates_[si_base_ + 2] = Microstate({1, 1, 0, 0}, {1, 0, 1, 0});  // |a,a_,b,c_|
-    microstates_[si_base_ + 3] = Microstate({1, 1, 1, 0}, {1, 0, 0, 0});  // |a,a_,b,c|
-    microstates_[si_base_ + 4] = Microstate({1, 0, 1, 0}, {1, 0, 0, 1});  // |a,a_,c,d_|
-    microstates_[si_base_ + 5] = Microstate({1, 0, 1, 1}, {1, 0, 0, 0});  // |a,a_,c,d|
-    microstates_[si_base_ + 6] = Microstate({1, 1, 0, 0}, {0, 1, 0, 1});  // |a,b,b_,d_|
-    microstates_[si_base_ + 7] = Microstate({1, 1, 0, 1}, {0, 1, 0, 0});  // |a,b,b_,d|
-    microstates_[si_base_ + 8] = Microstate({1, 1, 1, 0}, {0, 0, 1, 0});  // |a,b,c,c_|
-    microstates_[si_base_ + 9] = Microstate({1, 1, 0, 1}, {0, 0, 0, 1});  // |a,b,d,d_|
-    microstates_[si_base_ + 10] = Microstate({1, 0, 1, 0}, {0, 1, 1, 0});  // |a,b_,c,c_|
-    microstates_[si_base_ + 11] = Microstate({1, 0, 1, 0}, {0, 1, 0, 1});  // |a,b_,c,d_|
-    microstates_[si_base_ + 12] = Microstate({1, 0, 0, 1}, {0, 1, 0, 1});  // |a,b_,d,d_|
-    microstates_[si_base_ + 13] = Microstate({1, 0, 1, 0}, {0, 0, 1, 1});  // |a,c,c_,d_|
-    microstates_[si_base_ + 14] = Microstate({1, 0, 1, 1}, {0, 0, 1, 0});  // |a,c,c_,d|
-    microstates_[si_base_ + 15] = Microstate({0, 1, 1, 0}, {0, 1, 0, 1});  // |b,b_,c,d_|
-    microstates_[si_base_ + 16] = Microstate({0, 1, 1, 1}, {0, 1, 0, 0});  // |b,b_,c,d|
-    microstates_[si_base_ + 17] = Microstate({0, 1, 1, 1}, {0, 0, 0, 1});  // |b,c,d,d_|
-    microstates_[si_base_ + 18] = Microstate({0, 1, 0, 1}, {0, 0, 1, 1});  // |b,c_,d,d_|
 }
 
 // --- Section 3: Configuration Weights ---
 
-void REKS44_Scheme1_Spin0_3SA_18SI::compute_config_weights(int K, std::vector<double>& C_L) const {
+void REKS44_Scheme1_Spin0_3SA::compute_config_weights(int K, std::vector<double>& C_L) const {
     switch (K) {
         case 0: compute_weights_PPS1(C_L); break;
         case 1: compute_weights_OSS1(C_L); break;
         case 2: compute_weights_OSS2(C_L); break;
-        case 3: compute_weights_PPS2(C_L); break;
-        case 4: compute_weights_OSS3(C_L); break;
-        case 5: compute_weights_OSS4(C_L); break;
-        case 6: compute_weights_DES1(C_L); break;
-        case 7: compute_weights_DES2(C_L); break;
-        case 8: compute_weights_DES3(C_L); break;
-        case 9: compute_weights_DES4(C_L); break;
-        case 10: compute_weights_OSS_DES1(C_L); break;
-        case 11: compute_weights_OSS_DES2(C_L); break;
-        case 12: compute_weights_OSS_DES3(C_L); break;
-        case 13: compute_weights_OSS_DES4(C_L); break;
-        case 14: compute_weights_DDES1(C_L); break;
-        case 15: compute_weights_DDES2(C_L); break;
-        case 16: compute_weights_DOSS_SPS1_0(C_L); break;
-        case 17: compute_weights_DOSS_SPS1_1(C_L); break;
-        case 18: compute_weights_HS(C_L); break;
+        case 3: compute_weights_HS(C_L); break;
         default: C_L.assign(n_microstates(), 0.0); break;
     }
 }
 
-void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_PPS1(std::vector<double>& C_L) const {
+void REKS44_Scheme1_Spin0_3SA::compute_weights_PPS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
     const double n0_a = pairs_[0].fon_p;
@@ -195,7 +138,7 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_PPS1(std::vector<double>& C_
     C_L[17] = +0.5 * f_interp_bd * n0_c;
 }
 
-void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_OSS1(std::vector<double>& C_L) const {
+void REKS44_Scheme1_Spin0_3SA::compute_weights_OSS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
     const double m0_b = config_fon_p_[1][0];
@@ -214,7 +157,7 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_OSS1(std::vector<double>& C_
     C_L[15] = 1.0 * m0_d;
 }
 
-void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_OSS2(std::vector<double>& C_L) const {
+void REKS44_Scheme1_Spin0_3SA::compute_weights_OSS2(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
     const double m0_a = config_fon_p_[2][0];
@@ -235,13 +178,13 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weights_OSS2(std::vector<double>& C_
 
 // --- Section 4: Weight Derivatives (w.r.t. PPS FONs) ---
 
-void REKS44_Scheme1_Spin0_3SA_18SI::compute_config_weight_derivs(int K, int pair_idx,
+void REKS44_Scheme1_Spin0_3SA::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
         case 0: compute_weight_derivs_PPS1(dC, d2C, pair_idx); break;
         case 1: compute_weight_derivs_OSS1(dC, d2C, pair_idx); break;
         case 2: compute_weight_derivs_OSS2(dC, d2C, pair_idx); break;
-        case 18: compute_weight_derivs_HS(dC, d2C, pair_idx); break;
+        case 3: compute_weight_derivs_HS(dC, d2C, pair_idx); break;
         default:
             dC.assign(n_microstates(), 0.0);
             d2C.assign(n_microstates(), 0.0);
@@ -249,7 +192,7 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_config_weight_derivs(int K, int pair
     }
 }
 
-void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_PPS1(
+void REKS44_Scheme1_Spin0_3SA::compute_weight_derivs_PPS1(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int pair_idx) const {
@@ -328,7 +271,7 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_PPS1(
     }
 }
 
-void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS1(
+void REKS44_Scheme1_Spin0_3SA::compute_weight_derivs_OSS1(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int /*pair_idx*/) const {
@@ -336,7 +279,7 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS1(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS2(
+void REKS44_Scheme1_Spin0_3SA::compute_weight_derivs_OSS2(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int /*pair_idx*/) const {
@@ -344,7 +287,7 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS2(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-void REKS44_Scheme1_Spin0_3SA_18SI::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int /*pair_j*/,
+void REKS44_Scheme1_Spin0_3SA::compute_config_weight_mixed_derivs(int K, int /*pair_i*/, int /*pair_j*/,
     std::vector<double>& d2C_mixed) const {
     d2C_mixed.assign(n_microstates(), 0.0);
     if (K != 0) return;
@@ -380,7 +323,7 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_config_weight_mixed_derivs(int K, in
 
 // --- Section 5: Per-config FON derivatives ---
 
-void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS1_oss_fon(
+void REKS44_Scheme1_Spin0_3SA::compute_weight_derivs_OSS1_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
 
@@ -415,7 +358,7 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS1_oss_fon(
     dC_dfon[15] = -1.0;
 }
 
-void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS2_oss_fon(
+void REKS44_Scheme1_Spin0_3SA::compute_weight_derivs_OSS2_oss_fon(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2) const {
 
@@ -448,6 +391,45 @@ void REKS44_Scheme1_Spin0_3SA_18SI::compute_weight_derivs_OSS2_oss_fon(
 
     dC_dfon[16] = -1.0;
     dC_dfon[17] = 0.5;
+}
+
+// ============================================================================
+// Per-config FON Derivatives Dispatch
+// ============================================================================
+
+bool REKS44_Scheme1_Spin0_3SA::compute_config_fon_derivs(int K, int j,
+    std::vector<double>& dC, std::vector<double>& d2C) const {
+    switch (K) {
+        case 1: compute_weight_derivs_OSS1_oss_fon(dC, d2C); return true;
+        case 2: compute_weight_derivs_OSS2_oss_fon(dC, d2C); return true;
+        default: return false;
+    }
+}
+
+// ============================================================================
+// SI methods (SA module has no SI -- throw on call)
+// ============================================================================
+
+void REKS44_Scheme1_Spin0_3SA::fill_SI_hamiltonian(
+    std::vector<double>& /*H*/, int /*n*/,
+    const std::vector<double>& /*E_micro*/,
+    const std::vector<SharedMatrix>& /*F_alpha_MO*/,
+    const std::vector<SharedMatrix>& /*F_beta_MO*/,
+    const std::vector<double>& /*lagrangians*/,
+    const std::vector<int>& /*active_mo_indices*/,
+    const std::vector<double>& /*active_eri*/) const {
+    throw PSIEXCEPTION("REKS44_Scheme1_Spin0_3SA: SA module has no SI Hamiltonian");
+}
+
+void REKS44_Scheme1_Spin0_3SA::print_si_results(
+    const std::vector<double>& /*E_micro*/,
+    const SIResult& /*si_result*/) const {
+    throw PSIEXCEPTION("REKS44_Scheme1_Spin0_3SA: SA module has no SI results");
+}
+
+void REKS44_Scheme1_Spin0_3SA::fill_SI_overlap(
+    std::vector<double>& /*S*/, int /*n*/) const {
+    throw PSIEXCEPTION("REKS44_Scheme1_Spin0_3SA: SA module has no SI overlap");
 }
 
 }  // namespace reks

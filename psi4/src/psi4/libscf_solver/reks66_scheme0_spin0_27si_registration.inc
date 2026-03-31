@@ -6,7 +6,7 @@
 // ======================================================================
 
     /// Create REKS(6,6) active space (27 SI states)
-    static std::unique_ptr<REKSActiveSpace> reks66_scheme0_spin0_4sa_27si(double w_pps = 1.0/4.0);
+    static std::unique_ptr<REKSActiveSpace> reks66_scheme0_spin0_27si(double w_pps = 1.0/4.0);
 
 // ======================================================================
 // SECTION 3: FACTORY IMPLEMENTATION
@@ -14,8 +14,8 @@
 // Location: after existing "REKSActiveSpace::create_*" implementations
 // ======================================================================
 
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_4sa_27si(double w_pps) {
-    return std::make_unique<REKS66_Scheme0_Spin0_4SA_27SI>(w_pps);
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_27si(double w_pps) {
+    return std::make_unique<REKS66_Scheme0_Spin0_27SI>(w_pps);
 }
 
 // ======================================================================
@@ -24,7 +24,15 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_4sa_27si(
 // Location: inside "static const std::map<Key, FactoryFn> registry = {"
 // ======================================================================
 
-        {{6,6,0, 4,27,2,0},  &REKSActiveSpace::reks66_scheme0_spin0_4sa_27si},
+        {{6,6,0, 4,27,2,0},  &REKSActiveSpace::reks66_scheme0_spin0_27si},
+
+// ======================================================================
+// SECTION 4: HEADER INCLUDE
+// File: psi4/src/psi4/libscf_solver/reks_active_space.h
+// Location: in the generated includes block
+// ======================================================================
+
+#include "reks66_scheme0_spin0_27si.h"
 
 // ======================================================================
 // SECTION 5: CMAKE
@@ -32,5 +40,4 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_4sa_27si(
 // Location: in list(APPEND sources ...), alphabetically among reks* entries
 // ======================================================================
 
-  reks66_scheme0_spin0_4sa_27si_postscf.cc
-  reks66_scheme0_spin0_4sa_27si_scf.cc
+  reks66_scheme0_spin0_27si_postscf.cc

@@ -2,15 +2,15 @@
 // Included from reks_active_space.h inside namespace psi::reks.
 
 /**
- * @class REKS66_Scheme0_Spin0_4SA_27SI
+ * @class REKS66_Scheme0_Spin0_27SI
  * @brief REKS(6,6) active space: 6 electrons in 6 orbitals, 27 SI states
  *
  * 3 GVB pairs: (a,f), (b,e), (c,d)
  * 27 configs: PPS1, OSS1, OSS2, OSS3, OSS4, OSS5, OSS6, OSS7, OSS8, OSS9, OSS10, OSS11, OSS12, OSS13, OSS14, OSS15, OSS16, OSS17, OSS18, DES1, DES2, DES3, TOSS_SPS1_0, TOSS_SPS1_1, TOSS_SPS1_2, TOSS_SPS1_3, TOSS_SPS1_4
  */
-class REKS66_Scheme0_Spin0_4SA_27SI final : public REKSGeneratedSpace {
+class REKS66_Scheme0_Spin0_27SI final : public REKSGeneratedSpace {
 public:
-    explicit REKS66_Scheme0_Spin0_4SA_27SI(double w_pps = 1.0/4.0, bool include_hs = false);
+    explicit REKS66_Scheme0_Spin0_27SI(double w_pps = 1.0/4.0, bool include_hs = false);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -39,6 +39,9 @@ public:
 
     void fill_SI_overlap(
         std::vector<double>& S, int n) const override;
+
+    /// Import converged SA state (FONs + Lagrangians) from SA module
+    void import_sa_state(const REKSActiveSpace& sa);
 
     [[nodiscard]] std::vector<std::pair<int,int>> get_b50_element_pairs() const override;
 

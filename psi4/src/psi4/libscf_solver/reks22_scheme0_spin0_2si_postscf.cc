@@ -42,9 +42,7 @@
 namespace psi {
 namespace reks {
 
-// ============================================================================
-// Constructor (for standalone SI module usage)
-// ============================================================================
+// --- Section 1: Constructor ---
 
 REKS22_Scheme0_Spin0_2SI::REKS22_Scheme0_Spin0_2SI(double w_pps)
     : REKSGeneratedSpace(/*n_elec=*/2, /*n_orb=*/2, /*n_pairs=*/1,
@@ -57,12 +55,10 @@ REKS22_Scheme0_Spin0_2SI::REKS22_Scheme0_Spin0_2SI(double w_pps)
     init_fon_solver_state();
 }
 
-// ============================================================================
-// Microstates
-// ============================================================================
+// --- Section 2: Microstates ---
 
 void REKS22_Scheme0_Spin0_2SI::init_microstates() {
-    microstates_.resize(4);
+    microstates_.resize(n_microstates());
 
     // --- Closed-shell (L=0-1) ---
     microstates_[0] = Microstate({1, 0}, {1, 0});  // |a,a_|
@@ -73,9 +69,7 @@ void REKS22_Scheme0_Spin0_2SI::init_microstates() {
     microstates_[3] = Microstate({1, 1}, {0, 0});  // |a,b|
 }
 
-// ============================================================================
-// Configuration Weights
-// ============================================================================
+// --- Section 3: Configuration Weights ---
 
 void REKS22_Scheme0_Spin0_2SI::compute_config_weights(int K, std::vector<double>& C_L) const {
     switch (K) {
@@ -105,9 +99,7 @@ void REKS22_Scheme0_Spin0_2SI::compute_weights_OSS1(std::vector<double>& C_L) co
     C_L[3] = -1.0;
 }
 
-// ============================================================================
-// Weight Derivatives
-// ============================================================================
+// --- Section 4: Weight Derivatives ---
 
 void REKS22_Scheme0_Spin0_2SI::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
@@ -232,13 +224,12 @@ void REKS22_Scheme0_Spin0_2SI::print_si_results(
     outfile->Printf("\n  ============================================================\n");
     outfile->Printf("                    SI-SA-REKS State Energies\n");
     outfile->Printf("  ------------------------------------------------------------\n");
-
     print_microstate_energies(E_micro);
 
     // Diagonal elements (from Hamiltonian diagonal)
     outfile->Printf("\n  Diagonal State Energies:\n");
-    outfile->Printf("    E_PPS (Perfectly Paired Singlet)  = %20.12f Ha\n", si.hamiltonian[0]);
-    outfile->Printf("    E_OSS (Open-Shell Singlet)        = %20.12f Ha\n", si.hamiltonian[3]);
+    outfile->Printf("    E_PPS1 (Perfectly Paired Singlet) = %20.12f Ha\n", si.hamiltonian[0]);
+    outfile->Printf("    E_OSS1 (Open-Shell Singlet)       = %20.12f Ha\n", si.hamiltonian[3]);
 
     // Off-diagonal coupling
     outfile->Printf("\n  Off-diagonal Coupling:\n");
@@ -247,7 +238,7 @@ void REKS22_Scheme0_Spin0_2SI::print_si_results(
 
     // 2SI-2SA eigenvalues
     outfile->Printf("\n  2SI-2SA-REKS State Energies:\n");
-    outfile->Printf("    %-20s %22s %14s %14s\n", "", "E (Ha)", "C_PPS", "C_OSS");
+    outfile->Printf("    %-20s %22s %14s %14s\n", "", "E (Ha)", "C_PPS1", "C_OSS1");
     outfile->Printf("    %s\n", std::string(70, '-').c_str());
     for (int i = 0; i < 2; ++i) {
         outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f\n", i, si.energies[i],

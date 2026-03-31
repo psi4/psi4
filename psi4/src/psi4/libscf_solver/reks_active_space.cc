@@ -34,10 +34,9 @@
  * - REKSActiveSpace factory methods
  * - REKSActiveSpace base class helpers (SA/SI split)
  *
- * Active space implementations are in separate files:
- * - reks22_scheme0_spin0_2sa_scf.cc: REKS22_Scheme0_Spin0_2SA (SA module, SCF only)
- * - reks44_scheme0_spin0_3sa_9si_scf.cc: REKS44_Scheme0_Spin0_3SA_9SI (4 electrons in 4 orbitals, 9 SI)
- * - reks44_scheme0_spin0_3sa_18si_scf.cc: REKS44_Scheme0_Spin0_3SA_18SI (4 electrons in 4 orbitals, 18 SI)
+ * Active space implementations are in modular SA/SI files:
+ * - reksNN_*_Xsa_scf.cc: SA modules (SCF phase only)
+ * - reksNN_*_Ysi_postscf.cc: SI modules (post-SCF phase)
  */
 
 #include "reks_active_space.h"
@@ -57,7 +56,7 @@ namespace reks {
 // Factory Methods
 // ============================================================================
 
-// REKS(2,2) SA module (SCF only)
+// REKS(2,2) SA module
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa(double w_pps) {
     return std::make_unique<REKS22_Scheme0_Spin0_2SA>(w_pps);
 }
@@ -68,54 +67,33 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2si(doubl
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_3si(double w_pps) {
     return std::make_unique<REKS22_Scheme0_Spin0_3SI>(w_pps);
 }
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_3si_3sa(double w_pps) {
-    return std::make_unique<REKS22_Scheme0_Spin0_3SI>(w_pps, /*include_hs=*/true);
+// REKS(4,4) SA modules
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_3sa(double w_pps) {
+    return std::make_unique<REKS44_Scheme0_Spin0_3SA>(w_pps);
 }
-
-// REKS(2,3) scheme 0
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks23_scheme0_spin0_4sa_6si(double w_pps) {
-    return std::make_unique<REKS23_Scheme0_Spin0_4SA_6SI>(w_pps);
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_3sa(double w_pps) {
+    return std::make_unique<REKS44_Scheme1_Spin0_3SA>(w_pps);
 }
-
-// REKS(3,3) scheme 0
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks33_scheme0_spin1_2_2sa_3si(double w_pps) {
-    return std::make_unique<REKS33_Scheme0_Spin1_2_2SA_3SI>(w_pps);
+// REKS(4,4) SI modules
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_9si(double w_pps) {
+    return std::make_unique<REKS44_Scheme0_Spin0_9SI>(w_pps);
 }
-
-// REKS(4,4) scheme 0
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_3sa_9si(double w_pps) {
-    return std::make_unique<REKS44_Scheme0_Spin0_3SA_9SI>(w_pps);
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_18si(double w_pps) {
+    return std::make_unique<REKS44_Scheme0_Spin0_18SI>(w_pps);
 }
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_3sa_18si(double w_pps) {
-    return std::make_unique<REKS44_Scheme0_Spin0_3SA_18SI>(w_pps);
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_9si(double w_pps) {
+    return std::make_unique<REKS44_Scheme1_Spin0_9SI>(w_pps);
 }
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_4sa_9si(double w_pps) {
-    return std::make_unique<REKS44_Scheme0_Spin0_3SA_9SI>(w_pps, /*include_hs=*/true);
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_18si(double w_pps) {
+    return std::make_unique<REKS44_Scheme1_Spin0_18SI>(w_pps);
 }
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_4sa_18si(double w_pps) {
-    return std::make_unique<REKS44_Scheme0_Spin0_3SA_18SI>(w_pps, /*include_hs=*/true);
+// REKS(6,6) SA module
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_4sa(double w_pps) {
+    return std::make_unique<REKS66_Scheme0_Spin0_4SA>(w_pps);
 }
-
-// REKS(4,4) scheme 1
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_3sa_9si(double w_pps) {
-    return std::make_unique<REKS44_Scheme1_Spin0_3SA_9SI>(w_pps);
-}
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_3sa_18si(double w_pps) {
-    return std::make_unique<REKS44_Scheme1_Spin0_3SA_18SI>(w_pps);
-}
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_4sa_9si(double w_pps) {
-    return std::make_unique<REKS44_Scheme1_Spin0_3SA_9SI>(w_pps, /*include_hs=*/true);
-}
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_4sa_18si(double w_pps) {
-    return std::make_unique<REKS44_Scheme1_Spin0_3SA_18SI>(w_pps, /*include_hs=*/true);
-}
-
-// REKS(6,6) scheme 0
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_4sa_27si(double w_pps) {
-    return std::make_unique<REKS66_Scheme0_Spin0_4SA_27SI>(w_pps);
-}
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_5sa_27si(double w_pps) {
-    return std::make_unique<REKS66_Scheme0_Spin0_4SA_27SI>(w_pps, /*include_hs=*/true);
+// REKS(6,6) SI modules
+std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_27si(double w_pps) {
+    return std::make_unique<REKS66_Scheme0_Spin0_27SI>(w_pps);
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, int L, int K, int G,
@@ -128,24 +106,20 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
         // REKS(2,2)
         {{2,2,0, 2, 2,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_2si},
         {{2,2,0, 2, 3,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_3si},
-        {{2,2,0, 3, 3,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_3si_3sa},
-        // REKS(2,3)
-        {{2,3,0, 4, 6,2,0},   &REKSActiveSpace::reks23_scheme0_spin0_4sa_6si},
-        // REKS(3,3)
-        {{3,3,1, 2, 3,2,0},   &REKSActiveSpace::reks33_scheme0_spin1_2_2sa_3si},
+        {{2,2,0, 3, 3,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_3si},
         // REKS(4,4) scheme 0
-        {{4,4,0, 3, 9,2,0},   &REKSActiveSpace::reks44_scheme0_spin0_3sa_9si},
-        {{4,4,0, 3,18,2,0},   &REKSActiveSpace::reks44_scheme0_spin0_3sa_18si},
-        {{4,4,0, 4, 9,2,0},   &REKSActiveSpace::reks44_scheme0_spin0_4sa_9si},
-        {{4,4,0, 4,18,2,0},   &REKSActiveSpace::reks44_scheme0_spin0_4sa_18si},
+        {{4,4,0, 3, 9,2,0},   &REKSActiveSpace::reks44_scheme0_spin0_9si},
+        {{4,4,0, 3,18,2,0},   &REKSActiveSpace::reks44_scheme0_spin0_18si},
+        {{4,4,0, 4, 9,2,0},   &REKSActiveSpace::reks44_scheme0_spin0_9si},
+        {{4,4,0, 4,18,2,0},   &REKSActiveSpace::reks44_scheme0_spin0_18si},
         // REKS(4,4) scheme 1
-        {{4,4,0, 3, 9,2,1},   &REKSActiveSpace::reks44_scheme1_spin0_3sa_9si},
-        {{4,4,0, 3,18,2,1},   &REKSActiveSpace::reks44_scheme1_spin0_3sa_18si},
-        {{4,4,0, 4, 9,2,1},   &REKSActiveSpace::reks44_scheme1_spin0_4sa_9si},
-        {{4,4,0, 4,18,2,1},   &REKSActiveSpace::reks44_scheme1_spin0_4sa_18si},
+        {{4,4,0, 3, 9,2,1},   &REKSActiveSpace::reks44_scheme1_spin0_9si},
+        {{4,4,0, 3,18,2,1},   &REKSActiveSpace::reks44_scheme1_spin0_18si},
+        {{4,4,0, 4, 9,2,1},   &REKSActiveSpace::reks44_scheme1_spin0_9si},
+        {{4,4,0, 4,18,2,1},   &REKSActiveSpace::reks44_scheme1_spin0_18si},
         // REKS(6,6)
-        {{6,6,0, 4,27,2,0},   &REKSActiveSpace::reks66_scheme0_spin0_4sa_27si},
-        {{6,6,0, 5,27,2,0},   &REKSActiveSpace::reks66_scheme0_spin0_5sa_27si},
+        {{6,6,0, 4,27,2,0},   &REKSActiveSpace::reks66_scheme0_spin0_27si},
+        {{6,6,0, 5,27,2,0},   &REKSActiveSpace::reks66_scheme0_spin0_27si},
     };
 
     auto it = registry.find({N, M, S, L, K, G, scheme});
@@ -175,6 +149,15 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_sa(int N, int M, int S,
                                                             bool include_hs) {
     if (N == 2 && M == 2 && S == 0 && scheme == 0) {
         return std::make_unique<REKS22_Scheme0_Spin0_2SA>(w_pps, include_hs);
+    }
+    if (N == 4 && M == 4 && S == 0 && scheme == 0) {
+        return std::make_unique<REKS44_Scheme0_Spin0_3SA>(w_pps, include_hs);
+    }
+    if (N == 4 && M == 4 && S == 0 && scheme == 1) {
+        return std::make_unique<REKS44_Scheme1_Spin0_3SA>(w_pps, include_hs);
+    }
+    if (N == 6 && M == 6 && S == 0 && scheme == 0) {
+        return std::make_unique<REKS66_Scheme0_Spin0_4SA>(w_pps, include_hs);
     }
     throw PSIEXCEPTION("REKS: SA module not available for N=" + std::to_string(N)
         + " M=" + std::to_string(M) + " S=" + std::to_string(S)

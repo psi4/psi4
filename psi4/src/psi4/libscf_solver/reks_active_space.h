@@ -732,6 +732,9 @@ public:
     /// Import converged SA state (FONs + Lagrangians) from SA module.
     virtual void import_sa_state(const REKSActiveSpace& sa);
 
+    /// Public read access to per-config FON (for SA->SI transfer via import_sa_state).
+    [[nodiscard]] double config_fon(int K, int j = 0) const { return get_config_fon(K, j); }
+
     /// Set SA weight for PPS configuration (used for validation correction)
     void set_w_pps(double w) { w_pps_ = w; }
 
@@ -761,29 +764,23 @@ public:
     // Factory Methods
     // ========================================================================
 
-    // REKS(2,2) SA module (SCF only)
+    // REKS(2,2) SA module
     static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa(double w_pps = 1.0/2.0);
     // REKS(2,2) SI modules
     static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2si(double w_pps = 1.0/2.0);
     static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_3si(double w_pps = 1.0/2.0);
-    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_3si_3sa(double w_pps = 1.0/3.0);
-    // REKS(2,3)
-    static std::unique_ptr<REKSActiveSpace> reks23_scheme0_spin0_4sa_6si(double w_pps = 1.0/4.0);
-    // REKS(3,3)
-    static std::unique_ptr<REKSActiveSpace> reks33_scheme0_spin1_2_2sa_3si(double w_pps = 1.0/2.0);
-    // REKS(4,4) scheme 0
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_3sa_9si(double w_pps = 1.0/3.0);
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_3sa_18si(double w_pps = 1.0/3.0);
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_4sa_9si(double w_pps = 1.0/4.0);
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_4sa_18si(double w_pps = 1.0/4.0);
-    // REKS(4,4) scheme 1
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_3sa_9si(double w_pps = 1.0/3.0);
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_3sa_18si(double w_pps = 1.0/3.0);
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_4sa_9si(double w_pps = 1.0/4.0);
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_4sa_18si(double w_pps = 1.0/4.0);
-    // REKS(6,6)
-    static std::unique_ptr<REKSActiveSpace> reks66_scheme0_spin0_4sa_27si(double w_pps = 1.0/4.0);
-    static std::unique_ptr<REKSActiveSpace> reks66_scheme0_spin0_5sa_27si(double w_pps = 1.0/5.0);
+    // REKS(4,4) SA modules
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_3sa(double w_pps = 1.0/3.0);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_3sa(double w_pps = 1.0/3.0);
+    // REKS(4,4) SI modules
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_9si(double w_pps = 1.0/3.0);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_18si(double w_pps = 1.0/3.0);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_9si(double w_pps = 1.0/3.0);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_18si(double w_pps = 1.0/3.0);
+    // REKS(6,6) SA module
+    static std::unique_ptr<REKSActiveSpace> reks66_scheme0_spin0_4sa(double w_pps = 1.0/4.0);
+    // REKS(6,6) SI modules
+    static std::unique_ptr<REKSActiveSpace> reks66_scheme0_spin0_27si(double w_pps = 1.0/4.0);
 
     /// Create active space variant from specification [N, M, S, L, K, G, w_pps, scheme].
     /// L = SA configs, K = SI states. Dispatches via internal registry.
@@ -1015,29 +1012,45 @@ protected:
 };
 
 // ============================================================================
-// REKS(2,2) Implementation — SA module (SCF only)
+// REKS(2,2) — SA module
 // ============================================================================
 
 #include "reks22_scheme0_spin0_2sa.h"
 
 // ============================================================================
-// REKS(2,2) Implementation — SI modules (2 and 3 SI states)
+// REKS(2,2) — SI modules
 // ============================================================================
 
 #include "reks22_scheme0_spin0_2si.h"
-
 #include "reks22_scheme0_spin0_3si.h"
-#include "reks23_scheme0_spin0_4sa_6si.h"
 
-#include "reks33_scheme0_spin1_2_2sa_3si.h"
+// ============================================================================
+// REKS(4,4) — SA modules
+// ============================================================================
 
-#include "reks44_scheme0_spin0_3sa_9si.h"
+#include "reks44_scheme0_spin0_3sa.h"
+#include "reks44_scheme1_spin0_3sa.h"
 
-#include "reks44_scheme0_spin0_3sa_18si.h"
-#include "reks44_scheme1_spin0_3sa_9si.h"
-#include "reks44_scheme1_spin0_3sa_18si.h"
+// ============================================================================
+// REKS(4,4) — SI modules
+// ============================================================================
 
-#include "reks66_scheme0_spin0_4sa_27si.h"
+#include "reks44_scheme0_spin0_9si.h"
+#include "reks44_scheme0_spin0_18si.h"
+#include "reks44_scheme1_spin0_9si.h"
+#include "reks44_scheme1_spin0_18si.h"
+
+// ============================================================================
+// REKS(6,6) — SA modules
+// ============================================================================
+
+#include "reks66_scheme0_spin0_4sa.h"
+
+// ============================================================================
+// REKS(6,6) — SI modules
+// ============================================================================
+
+#include "reks66_scheme0_spin0_27si.h"
 
 }  // namespace reks
 }  // namespace psi

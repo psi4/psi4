@@ -3,12 +3,11 @@
 
 /**
  * @class REKS22_Scheme0_Spin0_2SA
- * @brief REKS(2,2) SA module: 2 electrons in 2 orbitals, SCF phase only
+ * @brief REKS(2,2) active space: 2 electrons in 2 orbitals, 0 SI states
  *
- * 1 GVB pair: (a,b)
- * 2 SA configs: PPS1, OSS1
- * No SI states -- this module is used for SCF energy optimization only.
- * SI is performed by separate SI modules (2SI, 3SI) via import_sa_state().
+ * 1 GVB pairs: (a,b)
+ * 0 configs: PPS1, OSS1
+ * SA module: SCF phase only, no SI states
  */
 class REKS22_Scheme0_Spin0_2SA final : public REKSGeneratedSpace {
 public:
@@ -33,20 +32,20 @@ public:
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
 
-    void fill_SI_overlap(std::vector<double>& S, int n) const override;
-
-    std::vector<std::string> get_si_config_names() const override {
-        return {};
-    }
+    void fill_SI_overlap(
+        std::vector<double>& S, int n) const override;
 
 private:
     void init_microstates();
 
+    // Config weight functions
     void compute_weights_PPS1(std::vector<double>& C_L) const;
     void compute_weights_OSS1(std::vector<double>& C_L) const;
 
+    // SA weight derivative functions
     void compute_weight_derivs_PPS1(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
     void compute_weight_derivs_OSS1(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+
 };

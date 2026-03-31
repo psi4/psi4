@@ -2,15 +2,16 @@
 // Included from reks_active_space.h inside namespace psi::reks.
 
 /**
- * @class REKS44_Scheme1_Spin0_3SA_9SI
- * @brief REKS(4,4) active space: 4 electrons in 4 orbitals, 9 SI states
+ * @class REKS44_Scheme1_Spin0_3SA
+ * @brief REKS(4,4) active space: 4 electrons in 4 orbitals, 0 SI states
  *
  * 2 GVB pairs: (a,c), (b,d)
- * 9 configs: PPS1, OSS1, OSS2, OSS3, OSS4, DES1, DES2, DOSS_SPS1_0, DOSS_SPS1_1
+ * 0 configs: PPS1, OSS1, OSS2
+ * SA module: SCF phase only, no SI states
  */
-class REKS44_Scheme1_Spin0_3SA_9SI final : public REKSGeneratedSpace {
+class REKS44_Scheme1_Spin0_3SA final : public REKSGeneratedSpace {
 public:
-    explicit REKS44_Scheme1_Spin0_3SA_9SI(double w_pps = 1.0/3.0, bool include_hs = false);
+    explicit REKS44_Scheme1_Spin0_3SA(double w_pps = 1.0/3.0, bool include_hs = false);
 
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
@@ -37,12 +38,6 @@ public:
     void fill_SI_overlap(
         std::vector<double>& S, int n) const override;
 
-    [[nodiscard]] std::vector<std::pair<int,int>> get_b50_element_pairs() const override;
-
-    std::vector<std::string> get_si_config_names() const override {
-        return {"PPS1", "OSS1", "OSS2", "OSS3", "OSS4", "DES1", "DES2", "DOSS_SPS1_0", "DOSS_SPS1_1"};
-    }
-
 private:
     void init_microstates();
 
@@ -50,12 +45,6 @@ private:
     void compute_weights_PPS1(std::vector<double>& C_L) const;
     void compute_weights_OSS1(std::vector<double>& C_L) const;
     void compute_weights_OSS2(std::vector<double>& C_L) const;
-    void compute_weights_OSS3(std::vector<double>& C_L) const;
-    void compute_weights_OSS4(std::vector<double>& C_L) const;
-    void compute_weights_DES1(std::vector<double>& C_L) const;
-    void compute_weights_DES2(std::vector<double>& C_L) const;
-    void compute_weights_DOSS_SPS1_0(std::vector<double>& C_L) const;
-    void compute_weights_DOSS_SPS1_1(std::vector<double>& C_L) const;
 
     // SA weight derivative functions
     void compute_weight_derivs_PPS1(
@@ -69,10 +58,6 @@ private:
     void compute_weight_derivs_OSS1_oss_fon(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
     void compute_weight_derivs_OSS2_oss_fon(
-        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
-    void compute_weight_derivs_OSS3_oss_fon(
-        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
-    void compute_weight_derivs_OSS4_oss_fon(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
 
 };

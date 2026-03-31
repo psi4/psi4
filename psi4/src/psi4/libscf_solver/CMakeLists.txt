@@ -7,20 +7,14 @@ list(APPEND sources
   reks22_scheme0_spin0_2sa_scf.cc
   reks22_scheme0_spin0_2si_postscf.cc
   reks22_scheme0_spin0_3si_postscf.cc
-  reks23_scheme0_spin0_4sa_6si_postscf.cc
-  reks23_scheme0_spin0_4sa_6si_scf.cc
-  reks33_scheme0_spin1_2_2sa_3si_postscf.cc
-  reks33_scheme0_spin1_2_2sa_3si_scf.cc
-  reks44_scheme0_spin0_3sa_9si_postscf.cc
-  reks44_scheme0_spin0_3sa_9si_scf.cc
-  reks44_scheme0_spin0_3sa_18si_postscf.cc
-  reks44_scheme0_spin0_3sa_18si_scf.cc
-  reks44_scheme1_spin0_3sa_9si_postscf.cc
-  reks44_scheme1_spin0_3sa_9si_scf.cc
-  reks44_scheme1_spin0_3sa_18si_postscf.cc
-  reks44_scheme1_spin0_3sa_18si_scf.cc
-  reks66_scheme0_spin0_4sa_27si_postscf.cc
-  reks66_scheme0_spin0_4sa_27si_scf.cc
+  reks44_scheme0_spin0_3sa_scf.cc
+  reks44_scheme0_spin0_9si_postscf.cc
+  reks44_scheme0_spin0_18si_postscf.cc
+  reks44_scheme1_spin0_3sa_scf.cc
+  reks44_scheme1_spin0_9si_postscf.cc
+  reks44_scheme1_spin0_18si_postscf.cc
+  reks66_scheme0_spin0_4sa_scf.cc
+  reks66_scheme0_spin0_27si_postscf.cc
   reks_active_space.cc
   rhf.cc
   rohf.cc
