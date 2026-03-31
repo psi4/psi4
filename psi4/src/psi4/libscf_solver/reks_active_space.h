@@ -40,7 +40,7 @@
  * - Weight computation (the key abstraction for different REKS variants)
  *
  * Concrete implementations (via REKSGeneratedSpace intermediate):
- * - REKS22_Scheme0_Spin0_2SA_3SI: REKS(2,2) - 2 electrons in 2 orbitals
+ * - REKS22_Scheme0_Spin0_2SA + 2SI/3SI: REKS(2,2) - 2 electrons in 2 orbitals (modular SA+SI)
  * - REKS33_Scheme0_Spin1_2_2SA_3SI: REKS(3,3) - 3 electrons in 3 orbitals, doublet (S=1/2)
  * - REKS44_Scheme0_Spin0_3SA_9SI: REKS(4,4) - 4 electrons in 4 orbitals
  */

@@ -35,7 +35,7 @@
  * - REKSActiveSpace base class helpers (SA/SI split)
  *
  * Active space implementations are in separate files:
- * - reks22_scheme0_spin0_2sa_3si_scf.cc: REKS22_Scheme0_Spin0_2SA_3SI (2 electrons in 2 orbitals)
+ * - reks22_scheme0_spin0_2sa_scf.cc: REKS22_Scheme0_Spin0_2SA (SA module, SCF only)
  * - reks44_scheme0_spin0_3sa_9si_scf.cc: REKS44_Scheme0_Spin0_3SA_9SI (4 electrons in 4 orbitals, 9 SI)
  * - reks44_scheme0_spin0_3sa_18si_scf.cc: REKS44_Scheme0_Spin0_3SA_18SI (4 electrons in 4 orbitals, 18 SI)
  */

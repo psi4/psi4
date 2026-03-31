@@ -27,7 +27,7 @@
  */
 
 /**
- * @file reks22_scheme0_spin0_2sa_2si_postscf.cc
+ * @file reks22_scheme0_spin0_2si_postscf.cc
  * @brief REKS(2,2) post-SCF: State Interaction Hamiltonian and SI output
  */
 
