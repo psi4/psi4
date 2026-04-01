@@ -44,10 +44,10 @@ namespace reks {
 
 // --- Section 1: Constructor ---
 
-REKS22_Scheme0_Spin0_2SI::REKS22_Scheme0_Spin0_2SI(double w_pps)
+REKS22_Scheme0_Spin0_2SI::REKS22_Scheme0_Spin0_2SI(double w_pps, bool include_hs)
     : REKSGeneratedSpace(/*n_elec=*/2, /*n_orb=*/2, /*n_pairs=*/1,
                          /*n_micro=*/4, /*n_si=*/2, /*n_sa_micro=*/4,
-                         /*n_sa_cfg=*/2, /*n_cfg=*/2, w_pps) {
+                         /*n_sa_cfg=*/2, /*n_cfg=*/2, w_pps, /*scheme=*/0, include_hs) {
     pairs_ = {GVBPair(0, 1, 1.0)};
     units_ = {{2, {0, 1}, 0, 1}};
     lagrangian_pairs_ = {{0, 1}};

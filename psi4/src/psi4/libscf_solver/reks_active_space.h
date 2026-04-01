@@ -767,20 +767,20 @@ public:
     // REKS(2,2) SA module
     static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa(double w_pps = 1.0/2.0);
     // REKS(2,2) SI modules
-    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2si(double w_pps = 1.0/2.0);
-    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_3si(double w_pps = 1.0/2.0);
+    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2si(double w_pps = 1.0/2.0, bool include_hs = false);
+    static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_3si(double w_pps = 1.0/2.0, bool include_hs = false);
     // REKS(4,4) SA modules
     static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_3sa(double w_pps = 1.0/3.0);
     static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_3sa(double w_pps = 1.0/3.0);
     // REKS(4,4) SI modules
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_9si(double w_pps = 1.0/3.0);
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_18si(double w_pps = 1.0/3.0);
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_9si(double w_pps = 1.0/3.0);
-    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_18si(double w_pps = 1.0/3.0);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_9si(double w_pps = 1.0/3.0, bool include_hs = false);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme0_spin0_18si(double w_pps = 1.0/3.0, bool include_hs = false);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_9si(double w_pps = 1.0/3.0, bool include_hs = false);
+    static std::unique_ptr<REKSActiveSpace> reks44_scheme1_spin0_18si(double w_pps = 1.0/3.0, bool include_hs = false);
     // REKS(6,6) SA module
     static std::unique_ptr<REKSActiveSpace> reks66_scheme0_spin0_4sa(double w_pps = 1.0/4.0);
     // REKS(6,6) SI modules
-    static std::unique_ptr<REKSActiveSpace> reks66_scheme0_spin0_27si(double w_pps = 1.0/4.0);
+    static std::unique_ptr<REKSActiveSpace> reks66_scheme0_spin0_27si(double w_pps = 1.0/4.0, bool include_hs = false);
 
     /// Create active space variant from specification [N, M, S, L, K, G, w_pps, scheme].
     /// L = SA configs, K = SI states. Dispatches via internal registry.
