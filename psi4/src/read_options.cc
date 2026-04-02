@@ -1697,6 +1697,10 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             2=matrices, 3=all. If not set (default -1), falls back to the global DEBUG option. -*/
         options.add_int("REKS_DEBUG", -1);
         options.add_bool("REKS_USE_TRAH", false);
+        /*- Use GVB-DIIS convergence accelerator (Muller et al. JCP 100, 1226, 1994)
+            instead of TRAH for orbital optimization. Builds a multishell Fock
+            operator F^g with artificial diagonal and extrapolates via Pulay DIIS. -*/
+        options.add_bool("REKS_GVB_DIIS", false);
         /*- Activate experimental FON solver path for debugging and development.
             When true, replaces the default FON optimization in form_G() with
             debug_fon_solver(), which provides verbose logging and serves as

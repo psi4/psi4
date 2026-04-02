@@ -1,0 +1,404 @@
+/*
+ * @BEGIN LICENSE
+ *
+ * Psi4: an open-source quantum chemistry software package
+ *
+ * Copyright (c) 2007-2025 The Psi4 Developers.
+ *
+ * The copyrights for code used from other parties are included in
+ * the corresponding files.
+ *
+ * This file is part of Psi4.
+ *
+ * Psi4 is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, version 3.
+ *
+ * Psi4 is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License along
+ * with Psi4; if not, write to the Free Software Foundation, Inc.,
+ * 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * @END LICENSE
+ */
+
+#ifndef REKS_GVB_DIIS_H
+#define REKS_GVB_DIIS_H
+
+#include "reks_active_space.h"
+#include "psi4/libmints/matrix.h"
+
+#include <vector>
+#include <memory>
+#include <cmath>
+#include <algorithm>
+#include <numeric>
+
+// Forward-declare LAPACK wrapper (defined in libqt/lapack_intfc.h, cannot include
+// because it contains non-inline function definitions that cause ODR violations).
+namespace psi {
+int C_DGESV(int n, int nrhs, double* a, int lda, int* ipiv, double* b, int ldb);
+}
+
+namespace psi {
+namespace reks {
+
+/**
+ * @class GVBDIISEngine
+ * @brief GVB-DIIS convergence accelerator for REKS SCF.
+ *
+ * Implements the multishell Fock operator F^g and DIIS extrapolation
+ * from Muller et al., J. Chem. Phys. 100, 1226 (1994).
+ *
+ * Each active orbital is its own shell. Core = 1 shell, virtual = 1 shell.
+ * The artificial diagonal F^D_ii = i ensures well-conditioned denominators
+ * (all orbital pairs have gap >= 1.0).
+ *
+ * Phase A: one-electron Hessian only (gamma = 0).
+ * Phase B: full Hessian with two-electron gamma correction.
+ */
+class GVBDIISEngine {
+   public:
+    struct Config {
+        int max_vectors = 10;    ///< Ring buffer capacity
+        double e_max = 1e10;     ///< Skip DIIS if max|error| > e_max (effectively disabled)
+        double B_floor = 0.1;    ///< Min |B_ij,ij| to prevent divergence
+    };
+
+    GVBDIISEngine() = default;
+    explicit GVBDIISEngine(Config cfg) : config_(cfg) {}
+
+    // ====================================================================
+    // F^g construction (Eq 3.15a-c)
+    // ====================================================================
+
+    /// Build multishell Fock F^g in MO basis.
+    ///
+    /// Diagonal: F^g[i][i] = i (artificial, 0-based MO index).
+    /// Same-shell off-diag: 0.
+    /// Different occupied shells: Eq 3.15b' with A/B scaling.
+    /// Occupied-virtual: Eq 3.15c with F_reks ratio.
+    ///
+    /// @param F_gen           Asymmetric generalized Fock (nmo x nmo)
+    /// @param F_reks_MO       Symmetrized coupling Fock in MO basis
+    /// @param F_MO_alpha_sa   Per-microstate alpha Fock in MO basis
+    /// @param F_MO_beta_sa    Per-microstate beta Fock in MO basis
+    /// @param C_micro         SA microstate weights
+    /// @param active_space    Active space definition
+    /// @param active_mo_indices Active orbital MO indices
+    /// @param Ncore           Number of core orbitals
+    /// @param nmo             Total MO count
+    /// @param gamma_aa        Two-electron gamma for active-active pairs (Phase B)
+    /// @param gamma_ca        Two-electron gamma for core-active pairs (Phase B)
+    /// @return F^g in MO basis (nmo x nmo, symmetric)
+    SharedMatrix build_multishell_fock(
+        SharedMatrix F_gen,
+        SharedMatrix F_reks_MO,
+        const std::vector<SharedMatrix>& F_MO_alpha_sa,
+        const std::vector<SharedMatrix>& F_MO_beta_sa,
+        const std::vector<double>& C_micro,
+        const REKSActiveSpace* active_space,
+        const std::vector<int>& active_mo_indices,
+        int Ncore, int nmo,
+        const std::vector<double>& gamma_aa = {},
+        const std::vector<double>& gamma_ca = {}) const {
+
+        auto F_g = std::make_shared<Matrix>("F^g MO", nmo, nmo);
+        F_g->zero();
+        double** Fg = F_g->pointer(0);
+        double** Fgen = F_gen->pointer(0);
+        double** Freks = F_reks_MO->pointer(0);
+
+        int n_act = static_cast<int>(active_mo_indices.size());
+        int n_sa_micro = active_space->n_sa_microstates();
+
+        // ---- Diagonal: F^g[i][i] = i (artificial F^D) ----
+        for (int i = 0; i < nmo; ++i) {
+            Fg[i][i] = static_cast<double>(i);
+        }
+
+        // ---- Compute active-active orbital Hessian diagonal (B^{1e}) ----
+        // H_diag[idx] = 2*sum_L C_L*[(na_i-na_j)*(Fa[ai][ai]-Fa[aj][aj])
+        //                            +(nb_i-nb_j)*(Fb[ai][ai]-Fb[aj][aj])]
+        // B^{1e} = -H_diag/2
+        int n_rot_aa = n_act * (n_act - 1) / 2;
+        std::vector<double> H_diag_aa(n_rot_aa, 0.0);
+
+        for (int L = 0; L < n_sa_micro; ++L) {
+            if (std::abs(C_micro[L]) < 1e-14) continue;
+            double** Fa = F_MO_alpha_sa[L]->pointer(0);
+            double** Fb = F_MO_beta_sa[L]->pointer(0);
+
+            int idx = 0;
+            for (int i = 0; i < n_act; ++i) {
+                for (int j = i + 1; j < n_act; ++j) {
+                    int ai = active_mo_indices[i];
+                    int aj = active_mo_indices[j];
+                    int na_i = active_space->alpha_occ(L, i);
+                    int nb_i = active_space->beta_occ(L, i);
+                    int na_j = active_space->alpha_occ(L, j);
+                    int nb_j = active_space->beta_occ(L, j);
+
+                    double d_na = na_i - na_j;
+                    double d_nb = nb_i - nb_j;
+                    double d_ea = Fa[ai][ai] - Fa[aj][aj];
+                    double d_eb = Fb[ai][ai] - Fb[aj][aj];
+
+                    H_diag_aa[idx] += 2.0 * C_micro[L] * (d_na * d_ea + d_nb * d_eb);
+                    ++idx;
+                }
+            }
+        }
+
+        // ---- Active-active off-diag (Eq 3.15b') ----
+        {
+            int idx = 0;
+            for (int i = 0; i < n_act; ++i) {
+                for (int j = i + 1; j < n_act; ++j) {
+                    int ai = active_mo_indices[i];
+                    int aj = active_mo_indices[j];
+
+                    // A_ij = F_gen[aj][ai] - F_gen[ai][aj]
+                    double A = Fgen[aj][ai] - Fgen[ai][aj];
+
+                    // B = B^{1e} + gamma
+                    double B_1e = -H_diag_aa[idx] / 2.0;
+                    double gamma = (!gamma_aa.empty() && idx < static_cast<int>(gamma_aa.size()))
+                                       ? gamma_aa[idx] : 0.0;
+                    double B = B_1e + gamma;
+
+                    // denom = -|B| (correct Newton direction for both signs)
+                    double denom = -std::abs(B);
+                    if (std::abs(denom) < config_.B_floor) {
+                        denom = -config_.B_floor;
+                    }
+
+                    // F^g[ai][aj] = (A / denom) * (aj - ai)
+                    double gap = static_cast<double>(aj - ai);
+                    Fg[ai][aj] = (A / denom) * gap;
+                    Fg[aj][ai] = Fg[ai][aj];  // symmetric
+
+                    ++idx;
+                }
+            }
+        }
+
+        // ---- Core-active off-diag (Eq 3.15b') ----
+        for (int c = 0; c < Ncore; ++c) {
+            for (int k = 0; k < n_act; ++k) {
+                int a = active_mo_indices[k];
+
+                // A_ca = F_gen[a][c] - F_gen[c][a]
+                double A = Fgen[a][c] - Fgen[c][a];
+
+                // B^{1e}_{ca}: compute from microstate Fock diagonals
+                // H^{ca}_diag = 2*sum_L C_L*[(1-na_L[k])*(Fa_L[c][c]-Fa_L[a][a])
+                //                           +(1-nb_L[k])*(Fb_L[c][c]-Fb_L[a][a])]
+                double H_ca = 0.0;
+                for (int L = 0; L < n_sa_micro; ++L) {
+                    if (std::abs(C_micro[L]) < 1e-14) continue;
+                    double** Fa = F_MO_alpha_sa[L]->pointer(0);
+                    double** Fb = F_MO_beta_sa[L]->pointer(0);
+                    int na_k = active_space->alpha_occ(L, k);
+                    int nb_k = active_space->beta_occ(L, k);
+                    double d_na = 1 - na_k;  // core occ (1) - active occ
+                    double d_nb = 1 - nb_k;
+                    double d_ea = Fa[c][c] - Fa[a][a];
+                    double d_eb = Fb[c][c] - Fb[a][a];
+                    H_ca += 2.0 * C_micro[L] * (d_na * d_ea + d_nb * d_eb);
+                }
+
+                double B_1e = -H_ca / 2.0;
+                double gamma = (!gamma_ca.empty()) ? gamma_ca[c * n_act + k] : 0.0;
+                double B = B_1e + gamma;
+
+                double denom = -std::abs(B);
+                if (std::abs(denom) < config_.B_floor) {
+                    denom = -config_.B_floor;
+                }
+
+                double gap = static_cast<double>(a - c);
+                Fg[c][a] = (A / denom) * gap;
+                Fg[a][c] = Fg[c][a];  // symmetric
+            }
+        }
+
+        // ---- Core-virtual off-diag (Eq 3.15c) ----
+        // F^g[c][v] = F^c(c,v) * (v - c) / F^c(c,c)
+        // F^c(c,v) = F_gen[c][v], F^c(c,c) = F_gen[c][c]
+        int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
+        for (int c = 0; c < Ncore; ++c) {
+            double Fcc = Fgen[c][c];
+            if (std::abs(Fcc) < 1e-10) continue;
+            for (int v = first_virt; v < nmo; ++v) {
+                double gap = static_cast<double>(v - c);
+                Fg[c][v] = Fgen[c][v] * gap / Fcc;
+                Fg[v][c] = Fg[c][v];
+            }
+        }
+
+        // ---- Active-virtual off-diag (Eq 3.15c) ----
+        // F^g[a][v] = F^a(a,v) * (v - a) / F^a(a,a)
+        // F^a(a,v) = F_gen[a][v], F^a(a,a) = F_gen[a][a]
+        for (int k = 0; k < n_act; ++k) {
+            int a = active_mo_indices[k];
+            double Faa = Fgen[a][a];
+            if (std::abs(Faa) < 1e-10) continue;
+            for (int v = first_virt; v < nmo; ++v) {
+                double gap = static_cast<double>(v - a);
+                Fg[a][v] = Fgen[a][v] * gap / Faa;
+                Fg[v][a] = Fg[a][v];
+            }
+        }
+
+        return F_g;
+    }
+
+    // ====================================================================
+    // Error vector and DIIS storage
+    // ====================================================================
+
+    /// Flatten STRICT upper triangle (i < j, NO diagonal) of symmetric matrix.
+    /// Size: nmo*(nmo-1)/2.
+    static std::vector<double> flatten_upper_triangle(SharedMatrix M, int nmo) {
+        int size = nmo * (nmo - 1) / 2;
+        std::vector<double> v(size);
+        double** Mp = M->pointer(0);
+        int idx = 0;
+        for (int i = 0; i < nmo; ++i) {
+            for (int j = i + 1; j < nmo; ++j) {
+                v[idx++] = Mp[i][j];
+            }
+        }
+        return v;
+    }
+
+    /// Store F^g (AO) and error vector. Computes last_max_error_.
+    void store(SharedMatrix F_g_AO, const std::vector<double>& error_AO) {
+        // Compute max absolute error
+        last_max_error_ = 0.0;
+        for (double e : error_AO) {
+            double ae = std::abs(e);
+            if (ae > last_max_error_) last_max_error_ = ae;
+        }
+
+        Entry entry;
+        entry.F_AO = F_g_AO->clone();
+        entry.error = error_AO;
+        entry.q = 0.0;
+
+        if (count_ < config_.max_vectors) {
+            history_.push_back(std::move(entry));
+        } else {
+            // Overwrite entry with smallest |q| from previous DIIS solve
+            int min_idx = 0;
+            double min_q = std::abs(history_[0].q);
+            for (int i = 1; i < static_cast<int>(history_.size()); ++i) {
+                double qi = std::abs(history_[i].q);
+                if (qi < min_q) {
+                    min_q = qi;
+                    min_idx = i;
+                }
+            }
+            history_[min_idx] = std::move(entry);
+        }
+        ++count_;
+    }
+
+    // ====================================================================
+    // DIIS extrapolation (Pulay B-matrix)
+    // ====================================================================
+
+    /// DIIS extrapolation. Returns nullptr if < 2 vectors or max error > e_max.
+    SharedMatrix extrapolate() {
+        int n = static_cast<int>(history_.size());
+
+        // Need at least 2 vectors for meaningful extrapolation
+        if (n < 2) return nullptr;
+
+        // Skip DIIS if error is too large (outside convergence radius)
+        if (last_max_error_ > config_.e_max) return nullptr;
+
+        // Build bordered B-matrix (Pulay equations)
+        // Size (n+1) x (n+1):
+        //   B[0][0] = 0,    B[0][i] = B[i][0] = -1  for i=1..n
+        //   B[i][j] = dot(error_i, error_j)          for i,j=1..n
+        int dim = n + 1;
+        std::vector<double> B(dim * dim, 0.0);
+        std::vector<double> rhs(dim, 0.0);
+        std::vector<int> ipiv(dim);
+
+        // Bordered row/col
+        for (int i = 1; i <= n; ++i) {
+            B[0 * dim + i] = -1.0;
+            B[i * dim + 0] = -1.0;
+        }
+        rhs[0] = -1.0;
+
+        // Error dot products
+        int err_size = static_cast<int>(history_[0].error.size());
+        for (int i = 0; i < n; ++i) {
+            for (int j = i; j < n; ++j) {
+                double dot = 0.0;
+                for (int k = 0; k < err_size; ++k) {
+                    dot += history_[i].error[k] * history_[j].error[k];
+                }
+                B[(i + 1) * dim + (j + 1)] = dot;
+                B[(j + 1) * dim + (i + 1)] = dot;
+            }
+        }
+
+        // Solve B * q = rhs
+        int info = C_DGESV(dim, 1, B.data(), dim, ipiv.data(), rhs.data(), dim);
+        if (info != 0) {
+            // Singular matrix: fall back to non-extrapolated
+            return nullptr;
+        }
+
+        // rhs[1..n] = DIIS coefficients q_i
+        // Store q values for ring buffer replacement policy
+        for (int i = 0; i < n; ++i) {
+            history_[i].q = rhs[i + 1];
+        }
+
+        // F^opt = sum q_i * F^g_AO_i
+        auto F_opt = history_[0].F_AO->clone();
+        F_opt->zero();
+        for (int i = 0; i < n; ++i) {
+            F_opt->axpy(rhs[i + 1], history_[i].F_AO);
+        }
+
+        return F_opt;
+    }
+
+    /// Reset DIIS history (call at start of each SCF run).
+    void reset() {
+        history_.clear();
+        count_ = 0;
+        last_max_error_ = 0.0;
+    }
+
+    int count() const { return count_; }
+    double last_max_error() const { return last_max_error_; }
+
+   private:
+    struct Entry {
+        SharedMatrix F_AO;
+        std::vector<double> error;
+        double q = 0.0;
+    };
+
+    Config config_;
+    std::vector<Entry> history_;
+    int count_ = 0;
+    double last_max_error_ = 0.0;
+};
+
+}  // namespace reks
+}  // namespace psi
+
+#endif  // REKS_GVB_DIIS_H

@@ -309,6 +309,41 @@ SharedMatrix REKS::build_generalized_fock() const {
     return F_gen;
 }
 
+double REKS::compute_full_gradient_norm(SharedMatrix F_gen) const {
+    double** Fg = F_gen->pointer(0);
+    int nmo = nsopi_[0];
+    int n_act = static_cast<int>(active_mo_indices_.size());
+    int first_virt = active_mo_indices_.back() + 1;
+    double norm_sq = 0.0;
+
+    // Active-active
+    for (int i = 0; i < n_act; ++i)
+        for (int j = i + 1; j < n_act; ++j) {
+            int ai = active_mo_indices_[i], aj = active_mo_indices_[j];
+            double g = -2.0 * (Fg[ai][aj] - Fg[aj][ai]);
+            norm_sq += g * g;
+        }
+    // Core-active
+    for (int c = 0; c < Ncore_; ++c)
+        for (int ai : active_mo_indices_) {
+            double g = -2.0 * (Fg[c][ai] - Fg[ai][c]);
+            norm_sq += g * g;
+        }
+    // Core-virtual (F_gen virtual rows are zero, so Fg[v][c] = 0)
+    for (int c = 0; c < Ncore_; ++c)
+        for (int v = first_virt; v < nmo; ++v) {
+            double g = -2.0 * Fg[c][v];
+            norm_sq += g * g;
+        }
+    // Active-virtual (F_gen virtual rows are zero)
+    for (int ai : active_mo_indices_)
+        for (int v = first_virt; v < nmo; ++v) {
+            double g = -2.0 * Fg[ai][v];
+            norm_sq += g * g;
+        }
+    return std::sqrt(norm_sq);
+}
+
 void REKS::combined_step() {
     // TRAH: joint orbital rotation + FON optimization.
     // Called from form_C() BEFORE Fock diagonalization.
@@ -1636,12 +1671,30 @@ void REKS::reks_common_init() {
         basin_escape_.boundary_count.assign(active_space_->n_fon_variables(), 0);
     }
 
+    // GVB-DIIS convergence accelerator (Muller et al. JCP 100, 1226, 1994)
+    use_gvb_diis_ = options_.get_bool("REKS_GVB_DIIS");
+    if (use_gvb_diis_) {
+        if (use_trah_) {
+            outfile->Printf("  GVB-DIIS: disabling TRAH (GVB-DIIS replaces TRAH for orbital optimization).\n");
+            use_trah_ = false;
+        }
+        // Disable HF DIIS (keep existing behavior where diis_start_ = 9999)
+        diis_start_ = 9999;
+        gvb_diis_ = reks::GVBDIISEngine(reks::GVBDIISEngine::Config{});
+        gvb_diis_.reset();
+    }
+
     // Experimental FON solver
     debug_fon_ = options_.get_bool("REKS_DEBUG_FON");
     if (debug_fon_ && use_trah_) {
         outfile->Printf("  WARNING: REKS_DEBUG_FON and REKS_USE_TRAH are mutually exclusive.\n");
         outfile->Printf("           REKS_DEBUG_FON takes priority. TRAH disabled.\n");
         use_trah_ = false;
+    }
+    if (debug_fon_ && use_gvb_diis_) {
+        outfile->Printf("  WARNING: REKS_DEBUG_FON and REKS_GVB_DIIS are mutually exclusive.\n");
+        outfile->Printf("           REKS_DEBUG_FON takes priority. GVB-DIIS disabled.\n");
+        use_gvb_diis_ = false;
     }
 
     // Get active orbital MO indices from active_space_ (generalized)
@@ -2985,19 +3038,79 @@ void REKS::form_F() {
     F_reks_MO_ = F_reks_->clone();
     F_reks_MO_->set_name("F_REKS_MO");
 
-    // Step 4: Transform F_reks from MO back to AO basis for DIIS
-    // F_AO = S * C * F_MO * C^T * S
-    // This ensures [F,P] = F*D*S - S*D*F -> 0 at convergence
-    auto SC = linalg::doublet(S_, Ca_, false, false);                       // S * C
-    auto F_reks_AO = linalg::triplet(SC, F_reks_, SC, false, false, true);  // SC * F_MO * SC^T
+    // Step 4: Transform to AO and set Fa_
+    auto SC = linalg::doublet(S_, Ca_, false, false);  // S * C
 
-    F_reks_->copy(F_reks_AO);
+    if (use_gvb_diis_ && iteration_ >= gvb_diis_start_) {
+        // Reset DIIS history if orbital swaps occurred in previous form_C.
+        // Swaps change MO ordering, making stored AO Fock/error vectors inconsistent.
+        if (gvb_diis_had_swaps_) {
+            gvb_diis_.reset();
+            gvb_diis_had_swaps_ = false;
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [GVB-DIIS] iter=%d RESET: orbital swap detected\n", iteration_);
+            }
+        }
 
-    // Set Fa_ = F_reks_ (now in AO basis)
-    Fa_->copy(F_reks_);
+        // GVB-DIIS: build F^g, error, store, extrapolate
+        F_gen_ = build_generalized_fock();
+        int nmo = Ca_->colspi()[0];
 
-    // For RHF: Fb_ = Fa_
-    Fb_->copy(Fa_);
+        // 1. Build multishell Fock F^g in MO basis
+        auto F_g_MO = gvb_diis_.build_multishell_fock(
+            F_gen_, F_reks_MO_,
+            F_MO_alpha_sa_, F_MO_beta_sa_, C_micro_,
+            active_space_.get(), active_mo_indices_, Ncore_, nmo);
+
+        // 2. Build error matrix E_MO (off-diag of occupied rows, diagonal zeroed)
+        auto E_MO = std::make_shared<Matrix>("Error MO", nmo, nmo);
+        E_MO->zero();
+        double** Eg = E_MO->pointer(0);
+        double** Fg = F_g_MO->pointer(0);
+        // Core rows
+        for (int i = 0; i < Ncore_; ++i)
+            for (int j = i + 1; j < nmo; ++j) {
+                Eg[i][j] = Fg[i][j];
+                Eg[j][i] = Fg[i][j];
+            }
+        // Active rows
+        for (int ai : active_mo_indices_)
+            for (int j = ai + 1; j < nmo; ++j) {
+                Eg[ai][j] = Fg[ai][j];
+                Eg[j][ai] = Fg[ai][j];
+            }
+
+        // 3. Transform error and F^g to AO basis
+        auto E_AO = linalg::triplet(SC, E_MO, SC, false, false, true);
+        auto error = reks::GVBDIISEngine::flatten_upper_triangle(E_AO, nmo);
+        auto F_g_AO = linalg::triplet(SC, F_g_MO, SC, false, false, true);
+
+        // 4. Store and compute gradient norm
+        gvb_diis_.store(F_g_AO, error);
+        gvb_diis_gorb_norm_ = compute_full_gradient_norm(F_gen_);
+
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [GVB-DIIS] iter=%d count=%d max_err=%.3e gorb=%.3e\n",
+                            iteration_, gvb_diis_.count(), gvb_diis_.last_max_error(),
+                            gvb_diis_gorb_norm_);
+        }
+
+        // 5. Extrapolate or use non-extrapolated F^g
+        auto F_opt = gvb_diis_.extrapolate();
+        Fa_->copy(F_opt ? F_opt : F_g_AO);
+        Fb_->copy(Fa_);
+
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [GVB-DIIS] iter=%d extrapolated=%s\n",
+                            iteration_, F_opt ? "yes" : "no");
+        }
+    } else {
+        // Standard path: transform F_reks to AO
+        auto F_reks_AO = linalg::triplet(SC, F_reks_, SC, false, false, true);
+        F_reks_->copy(F_reks_AO);
+        Fa_->copy(F_reks_);
+        Fb_->copy(Fa_);
+    }
 
     // F_REKS active block matrix + analysis (debug >= 1)
     if (reks_debug_ >= 1) {
@@ -3100,6 +3213,18 @@ void REKS::form_F() {
 
 SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     auto result = HF::form_FDSmSDF(Fso, Dso);
+
+    // GVB-DIIS: scale commutator norm to full orbital gradient norm.
+    // The commutator [F^g, D]*S is dominated by the artificial diagonal F^D=i,
+    // not the physical gradient. Rescale so that the Python SCF loop sees
+    // the actual orbital gradient for convergence testing.
+    if (use_gvb_diis_ && iteration_ >= gvb_diis_start_ && gvb_diis_gorb_norm_ > 0.0) {
+        double current_rms = result->rms();
+        if (current_rms > 1e-15) {
+            result->scale(gvb_diis_gorb_norm_ / current_rms);
+        }
+    }
+
     // PGC convergence test: at KKT boundary, replace Dnorm with ||g_orb||.
     // Standard Dnorm = ||[F,D]S - S[D,F]|| includes FON gradient (~0.16),
     // which is large but irrelevant at boundary (FON cannot move further).
@@ -3214,6 +3339,11 @@ void REKS::form_C(double shift) {
     last_max_active_mixing_ = mixing.max_active_mixing;
     last_max_mixing_target_ = mixing.max_mixing_target;
     last_mixing_is_virtual_ = mixing.mixing_is_virtual;
+
+    // GVB-DIIS: track orbital swaps for DIIS history reset
+    if (use_gvb_diis_ && mixing.n_swaps > 0) {
+        gvb_diis_had_swaps_ = true;
+    }
 
     // [FORM_C] post-diag diagnostic: eigenvalues, mixing, swaps
     if (reks_debug_ >= 1) {

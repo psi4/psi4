@@ -34,6 +34,7 @@
 #include "reks_convergence.h"
 #include "reks_trah_solver.h"
 #include "reks_gradient_engine.h"
+#include "reks_gvb_diis.h"
 #include "psi4/libfock/v.h"
 #include <vector>
 #include <memory>
@@ -330,6 +331,21 @@ class REKS : public HF {
 
     /// TRAH combined FON+orbital step (called from form_C)
     void combined_step();
+
+    // ========================================================================
+    // GVB-DIIS (Muller et al. JCP 100, 1226, 1994)
+    // ========================================================================
+
+    bool use_gvb_diis_ = false;                ///< Use GVB-DIIS convergence accelerator
+    reks::GVBDIISEngine gvb_diis_;             ///< DIIS engine (F^g storage + extrapolation)
+    SharedMatrix F_gen_;                        ///< Generalized Fock, set in form_F() for reuse
+    double gvb_diis_gorb_norm_ = 0.0;          ///< Full orbital gradient norm for convergence
+    bool gvb_diis_had_swaps_ = false;          ///< Orbital swaps in previous form_C (reset DIIS)
+    int gvb_diis_start_ = 5;                   ///< First iteration to use F^g (burn-in with F_reks)
+
+    /// Compute full orbital gradient norm from generalized Fock matrix.
+    /// Includes all rotation pairs: active-active, core-active, core-virtual, active-virtual.
+    double compute_full_gradient_norm(SharedMatrix F_gen) const;
 
     // ========================================================================
     // Debug FON Solver (experimental alternative path)
