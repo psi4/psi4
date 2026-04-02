@@ -1701,6 +1701,11 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             instead of TRAH for orbital optimization. Builds a multishell Fock
             operator F^g with artificial diagonal and extrapolates via Pulay DIIS. -*/
         options.add_bool("REKS_GVB_DIIS", false);
+        /*- Level shift (gap between adjacent shells) for GVB-DIIS F^D diagonal.
+            Default 1.0. Smaller values (e.g., 0.6) reduce step damping. -*/
+        options.add_double("REKS_GVB_LEVEL_SHIFT", 1.0);
+        /*- Iteration to start GVB-DIIS. Before this, standard F_reks is used (burn-in). -*/
+        options.add_int("REKS_GVB_DIIS_START", 5);
         /*- Activate experimental FON solver path for debugging and development.
             When true, replaces the default FON optimization in form_G() with
             debug_fon_solver(), which provides verbose logging and serves as

@@ -67,6 +67,7 @@ class GVBDIISEngine {
         int max_vectors = 10;    ///< Ring buffer capacity
         double e_max = 1e10;     ///< Skip DIIS if max|error| > e_max (effectively disabled)
         double B_floor = 0.1;    ///< Min |B_ij,ij| to prevent divergence
+        double level_shift = 1.0; ///< Gap between adjacent shells in F^D diagonal
     };
 
     GVBDIISEngine() = default;
@@ -116,9 +117,10 @@ class GVBDIISEngine {
         int n_act = static_cast<int>(active_mo_indices.size());
         int n_sa_micro = active_space->n_sa_microstates();
 
-        // ---- Diagonal: F^g[i][i] = i (artificial F^D) ----
+        // ---- Diagonal: F^g[i][i] = i * level_shift (artificial F^D) ----
+        double ls = config_.level_shift;
         for (int i = 0; i < nmo; ++i) {
-            Fg[i][i] = static_cast<double>(i);
+            Fg[i][i] = static_cast<double>(i) * ls;
         }
 
         // ---- Compute active-active orbital Hessian diagonal (B^{1e}) ----
@@ -177,8 +179,8 @@ class GVBDIISEngine {
                         denom = -config_.B_floor;
                     }
 
-                    // F^g[ai][aj] = (A / denom) * (aj - ai)
-                    double gap = static_cast<double>(aj - ai);
+                    // F^g[ai][aj] = (A / denom) * gap
+                    double gap = static_cast<double>(aj - ai) * ls;
                     Fg[ai][aj] = (A / denom) * gap;
                     Fg[aj][ai] = Fg[ai][aj];  // symmetric
 
@@ -221,7 +223,7 @@ class GVBDIISEngine {
                     denom = -config_.B_floor;
                 }
 
-                double gap = static_cast<double>(a - c);
+                double gap = static_cast<double>(a - c) * ls;
                 Fg[c][a] = (A / denom) * gap;
                 Fg[a][c] = Fg[c][a];  // symmetric
             }
@@ -235,7 +237,7 @@ class GVBDIISEngine {
             double Fcc = Fgen[c][c];
             if (std::abs(Fcc) < 1e-10) continue;
             for (int v = first_virt; v < nmo; ++v) {
-                double gap = static_cast<double>(v - c);
+                double gap = static_cast<double>(v - c) * ls;
                 Fg[c][v] = Fgen[c][v] * gap / Fcc;
                 Fg[v][c] = Fg[c][v];
             }
@@ -249,7 +251,7 @@ class GVBDIISEngine {
             double Faa = Fgen[a][a];
             if (std::abs(Faa) < 1e-10) continue;
             for (int v = first_virt; v < nmo; ++v) {
-                double gap = static_cast<double>(v - a);
+                double gap = static_cast<double>(v - a) * ls;
                 Fg[a][v] = Fgen[a][v] * gap / Faa;
                 Fg[v][a] = Fg[a][v];
             }

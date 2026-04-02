@@ -340,6 +340,8 @@ class REKS : public HF {
     reks::GVBDIISEngine gvb_diis_;             ///< DIIS engine (F^g storage + extrapolation)
     SharedMatrix F_gen_;                        ///< Generalized Fock, set in form_F() for reuse
     double gvb_diis_gorb_norm_ = 0.0;          ///< Full orbital gradient norm for convergence
+    double gvb_diis_gorb_prev_ = 0.0;          ///< Previous gorb for stall detection
+    int gvb_diis_stall_count_ = 0;             ///< Consecutive iterations without gorb improvement
     bool gvb_diis_had_swaps_ = false;          ///< Orbital swaps in previous form_C (reset DIIS)
     int gvb_diis_start_ = 5;                   ///< First iteration to use F^g (burn-in with F_reks)
 
@@ -449,6 +451,18 @@ class REKS : public HF {
     /// Index: result[p*N^3 + q*N^2 + r*N + s] = (pq|rs)_MO
     std::vector<double> compute_active_mo_eri(
         const std::vector<int>& active_mo_indices) const;
+
+    /// Compute extended MO ERI for core+active orbitals (GVB-DIIS Phase B).
+    /// Returns flat vector of size M^4, M = Ncore + n_act.
+    /// Index ordering: core orbitals 0..Ncore-1, then active orbitals.
+    std::vector<double> compute_extended_mo_eri() const;
+
+    /// Compute two-electron Hessian corrections gamma_aa and gamma_ca
+    /// for GVB-DIIS (Phase B, Eq 2.19 in Muller 1994).
+    void compute_gamma_vectors(
+        const std::vector<double>& eri_ext, int M,
+        std::vector<double>& gamma_aa,
+        std::vector<double>& gamma_ca) const;
 
     /// Build ASYMMETRIC generalized Fock matrix for orbital gradient
     ///

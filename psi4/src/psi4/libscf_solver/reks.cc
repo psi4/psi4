@@ -1680,8 +1680,11 @@ void REKS::reks_common_init() {
         }
         // Disable HF DIIS (keep existing behavior where diis_start_ = 9999)
         diis_start_ = 9999;
-        gvb_diis_ = reks::GVBDIISEngine(reks::GVBDIISEngine::Config{});
+        reks::GVBDIISEngine::Config cfg;
+        cfg.level_shift = options_.get_double("REKS_GVB_LEVEL_SHIFT");
+        gvb_diis_ = reks::GVBDIISEngine(cfg);
         gvb_diis_.reset();
+        gvb_diis_start_ = options_.get_int("REKS_GVB_DIIS_START");
     }
 
     // Experimental FON solver
@@ -2466,6 +2469,134 @@ std::vector<double> REKS::compute_active_mo_eri(const std::vector<int>& active_m
     return result;
 }
 
+std::vector<double> REKS::compute_extended_mo_eri() const {
+    int n_act = static_cast<int>(active_mo_indices_.size());
+    int M = Ncore_ + n_act;
+    int nso = Ca_->rowspi()[0];
+
+    // Build C_ext = [C_core | C_active], nso x M
+    auto C_source = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
+    auto C_ext = std::make_shared<Matrix>("C_ext", nso, M);
+    // Core columns: MO indices 0..Ncore-1
+    for (int c = 0; c < Ncore_; ++c) {
+        for (int mu = 0; mu < nso; ++mu) {
+            C_ext->set(mu, c, C_source->get(mu, c));
+        }
+    }
+    // Active columns: MO indices from active_mo_indices_
+    for (int k = 0; k < n_act; ++k) {
+        int mo = active_mo_indices_[k];
+        for (int mu = 0; mu < nso; ++mu) {
+            C_ext->set(mu, Ncore_ + k, C_source->get(mu, mo));
+        }
+    }
+
+    // Compute 4-index MO integrals (pq|rs) Mulliken
+    auto mints = std::make_shared<MintsHelper>(basisset_);
+    SharedMatrix eri_mat = mints->mo_eri(C_ext, C_ext, C_ext, C_ext);
+
+    // Pack into flat vector: result[p*M^3 + q*M^2 + r*M + s] = (pq|rs)
+    const int M2 = M * M;
+    const int M3 = M2 * M;
+    std::vector<double> result(M3 * M);
+    for (int p = 0; p < M; ++p) {
+        for (int q = 0; q < M; ++q) {
+            int pq = p * M + q;
+            for (int r = 0; r < M; ++r) {
+                for (int s = 0; s < M; ++s) {
+                    int rs = r * M + s;
+                    result[p * M3 + q * M2 + r * M + s] = eri_mat->get(pq, rs);
+                }
+            }
+        }
+    }
+
+    return result;
+}
+
+void REKS::compute_gamma_vectors(
+    const std::vector<double>& eri_ext, int M,
+    std::vector<double>& gamma_aa,
+    std::vector<double>& gamma_ca) const {
+
+    int n_act = static_cast<int>(active_mo_indices_.size());
+    int n_sa = n_sa_microstates();
+    const int M2 = M * M;
+    const int M3 = M2 * M;
+
+    // Helper: get (n_alpha, n_beta) for extended-set index
+    // loc < Ncore -> core (1,1); loc >= Ncore -> active
+    auto get_occ = [&](int L, int loc) -> std::pair<int,int> {
+        if (loc < Ncore_) return {1, 1};
+        int act = loc - Ncore_;
+        return {active_space_->alpha_occ(L, act),
+                active_space_->beta_occ(L, act)};
+    };
+
+    // Compute gamma for a pair (i_loc, j_loc) in extended index space
+    auto compute_gamma = [&](int i_loc, int j_loc) -> double {
+        // J_ij = (ii|jj), K_ij = (ij|ij)
+        double J_ij = eri_ext[i_loc*M3 + i_loc*M2 + j_loc*M + j_loc];
+        double K_ij = eri_ext[i_loc*M3 + j_loc*M2 + i_loc*M + j_loc];
+
+        double a_ii = 0, a_jj = 0, a_ij = 0;
+        double b_ii = 0, b_jj = 0, b_ij = 0;
+
+        for (int L = 0; L < n_sa; ++L) {
+            double CL = C_micro_[L];
+            if (std::abs(CL) < 1e-14) continue;
+
+            auto [na_i, nb_i] = get_occ(L, i_loc);
+            auto [na_j, nb_j] = get_occ(L, j_loc);
+            double fi = na_i + nb_i;
+            double fj = na_j + nb_j;
+
+            a_ij += CL * 0.5 * fi * fj;
+            a_ii += CL * 0.5 * fi * (fi - 1);
+            a_jj += CL * 0.5 * fj * (fj - 1);
+            b_ij += CL * (-0.5) * (na_i * na_j + nb_i * nb_j);
+            b_ii += CL * (-0.5) * (na_i * (na_i - 1) + nb_i * (nb_i - 1));
+            b_jj += CL * (-0.5) * (na_j * (na_j - 1) + nb_j * (nb_j - 1));
+        }
+
+        return 2.0 * (a_ii + a_jj - 2.0 * a_ij) * K_ij
+             + (b_ii + b_jj - 2.0 * b_ij) * (J_ij + K_ij);
+    };
+
+    // Active-active pairs: upper triangle, same indexing as H_diag_aa
+    int n_rot_aa = n_act * (n_act - 1) / 2;
+    gamma_aa.resize(n_rot_aa);
+    {
+        int idx = 0;
+        for (int i = 0; i < n_act; ++i) {
+            for (int j = i + 1; j < n_act; ++j) {
+                // Extended indices: active orbitals start at Ncore_
+                gamma_aa[idx++] = compute_gamma(Ncore_ + i, Ncore_ + j);
+            }
+        }
+    }
+
+    // Core-active pairs: gamma_ca[c * n_act + k]
+    gamma_ca.resize(Ncore_ * n_act);
+    for (int c = 0; c < Ncore_; ++c) {
+        for (int k = 0; k < n_act; ++k) {
+            gamma_ca[c * n_act + k] = compute_gamma(c, Ncore_ + k);
+        }
+    }
+
+    if (reks_debug_ >= 2) {
+        outfile->Printf("  [GVB-DIIS] iter=%d gamma_aa (%d pairs):", iteration_, n_rot_aa);
+        for (int i = 0; i < n_rot_aa; ++i) outfile->Printf(" %.6f", gamma_aa[i]);
+        outfile->Printf("\n");
+        if (Ncore_ > 0) {
+            outfile->Printf("  [GVB-DIIS] iter=%d gamma_ca (%d pairs): min=%.6f max=%.6f\n",
+                            iteration_, Ncore_ * n_act,
+                            *std::min_element(gamma_ca.begin(), gamma_ca.end()),
+                            *std::max_element(gamma_ca.begin(), gamma_ca.end()));
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Compute Microstate Energies
 // ---------------------------------------------------------------------------
@@ -3056,11 +3187,18 @@ void REKS::form_F() {
         F_gen_ = build_generalized_fock();
         int nmo = Ca_->colspi()[0];
 
-        // 1. Build multishell Fock F^g in MO basis
+        // Phase B: compute two-electron Hessian corrections
+        auto eri_ext = compute_extended_mo_eri();
+        int M = Ncore_ + static_cast<int>(active_mo_indices_.size());
+        std::vector<double> gamma_aa, gamma_ca;
+        compute_gamma_vectors(eri_ext, M, gamma_aa, gamma_ca);
+
+        // 1. Build multishell Fock F^g in MO basis (with gamma corrections)
         auto F_g_MO = gvb_diis_.build_multishell_fock(
             F_gen_, F_reks_MO_,
             F_MO_alpha_sa_, F_MO_beta_sa_, C_micro_,
-            active_space_.get(), active_mo_indices_, Ncore_, nmo);
+            active_space_.get(), active_mo_indices_, Ncore_, nmo,
+            gamma_aa, gamma_ca);
 
         // 2. Build error matrix E_MO (off-diag of occupied rows, diagonal zeroed)
         auto E_MO = std::make_shared<Matrix>("Error MO", nmo, nmo);
@@ -3089,10 +3227,62 @@ void REKS::form_F() {
         gvb_diis_.store(F_g_AO, error);
         gvb_diis_gorb_norm_ = compute_full_gradient_norm(F_gen_);
 
+        // Gradient breakdown by component type
+        if (reks_debug_ >= 2) {
+            double** Fgp = F_gen_->pointer(0);
+            int first_virt = active_mo_indices_.back() + 1;
+            int n_act_loc = static_cast<int>(active_mo_indices_.size());
+            double aa_sq = 0, ca_sq = 0, cv_sq = 0, av_sq = 0;
+            for (int i = 0; i < n_act_loc; ++i)
+                for (int j = i + 1; j < n_act_loc; ++j) {
+                    int ai = active_mo_indices_[i], aj = active_mo_indices_[j];
+                    double g = -2.0 * (Fgp[ai][aj] - Fgp[aj][ai]);
+                    aa_sq += g * g;
+                }
+            for (int c = 0; c < Ncore_; ++c)
+                for (int ai : active_mo_indices_) {
+                    double g = -2.0 * (Fgp[c][ai] - Fgp[ai][c]);
+                    ca_sq += g * g;
+                }
+            for (int c = 0; c < Ncore_; ++c)
+                for (int v = first_virt; v < nmo; ++v) {
+                    double g = -2.0 * Fgp[c][v];
+                    cv_sq += g * g;
+                }
+            for (int ai : active_mo_indices_)
+                for (int v = first_virt; v < nmo; ++v) {
+                    double g = -2.0 * Fgp[ai][v];
+                    av_sq += g * g;
+                }
+            outfile->Printf("  [GVB-DIIS] iter=%d gorb_components: aa=%.3e ca=%.3e cv=%.3e av=%.3e\n",
+                            iteration_, std::sqrt(aa_sq), std::sqrt(ca_sq), std::sqrt(cv_sq), std::sqrt(av_sq));
+        }
+
+        // Stall detection: reset DIIS if gorb doesn't improve for 5 consecutive iterations
+        double gorb_ratio = (gvb_diis_gorb_prev_ > 1e-15) ?
+            gvb_diis_gorb_norm_ / gvb_diis_gorb_prev_ : 0.0;
+        if (gorb_ratio > 0.95 && gvb_diis_.count() >= 3) {
+            ++gvb_diis_stall_count_;
+        } else {
+            gvb_diis_stall_count_ = 0;
+        }
+        gvb_diis_gorb_prev_ = gvb_diis_gorb_norm_;
+
+        if (gvb_diis_stall_count_ >= 5) {
+            gvb_diis_.reset();
+            gvb_diis_stall_count_ = 0;
+            // After stall reset, use standard F_reks for a few iterations (mini burn-in)
+            gvb_diis_start_ = iteration_ + 3;
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [GVB-DIIS] iter=%d RESET: stall detected, burn-in until iter=%d\n",
+                                iteration_, gvb_diis_start_);
+            }
+        }
+
         if (reks_debug_ >= 1) {
-            outfile->Printf("  [GVB-DIIS] iter=%d count=%d max_err=%.3e gorb=%.3e\n",
+            outfile->Printf("  [GVB-DIIS] iter=%d count=%d max_err=%.3e gorb=%.3e stall=%d\n",
                             iteration_, gvb_diis_.count(), gvb_diis_.last_max_error(),
-                            gvb_diis_gorb_norm_);
+                            gvb_diis_gorb_norm_, gvb_diis_stall_count_);
         }
 
         // 5. Extrapolate or use non-extrapolated F^g
