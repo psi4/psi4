@@ -337,6 +337,7 @@ class REKS : public HF {
     // ========================================================================
 
     bool use_gvb_diis_ = false;                ///< Use GVB-DIIS convergence accelerator
+    bool gvb_diis_active_ = false;             ///< GVB-DIIS currently active (vs TRAH warmup)
     reks::GVBDIISEngine gvb_diis_;             ///< DIIS engine (F^g storage + extrapolation)
     SharedMatrix F_gen_;                        ///< Generalized Fock, set in form_F() for reuse
     double gvb_diis_gorb_norm_ = 0.0;          ///< Full orbital gradient norm for convergence

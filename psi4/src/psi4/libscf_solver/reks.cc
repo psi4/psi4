@@ -1674,9 +1674,15 @@ void REKS::reks_common_init() {
     // GVB-DIIS convergence accelerator (Muller et al. JCP 100, 1226, 1994)
     use_gvb_diis_ = options_.get_bool("REKS_GVB_DIIS");
     if (use_gvb_diis_) {
+        // Hybrid mode: if TRAH is enabled, keep it for warmup iterations.
+        // GVB-DIIS activates at gvb_diis_start_. Without TRAH: pure GVB-DIIS.
         if (use_trah_) {
-            outfile->Printf("  GVB-DIIS: disabling TRAH (GVB-DIIS replaces TRAH for orbital optimization).\n");
-            use_trah_ = false;
+            outfile->Printf("  GVB-DIIS hybrid: TRAH warmup, switching to GVB-DIIS at iteration %d.\n",
+                            options_.get_int("REKS_GVB_DIIS_START"));
+            gvb_diis_active_ = false;
+        } else {
+            outfile->Printf("  GVB-DIIS: pure mode (no TRAH warmup).\n");
+            gvb_diis_active_ = false;  // activates at gvb_diis_start_
         }
         // Disable HF DIIS (keep existing behavior where diis_start_ = 9999)
         diis_start_ = 9999;
@@ -2947,7 +2953,7 @@ void REKS::form_G() {
     }
 
     // 3. FON optimization
-    if (use_trah_ && iteration_ > 0) {
+    if (use_trah_ && iteration_ > 0 && !gvb_diis_active_) {
         // TRAH: FON optimization is part of combined_step() in form_C().
         // Still need weights for form_F() assembly.
         compute_weighting_factors();
@@ -3172,7 +3178,40 @@ void REKS::form_F() {
     // Step 4: Transform to AO and set Fa_
     auto SC = linalg::doublet(S_, Ca_, false, false);  // S * C
 
-    if (use_gvb_diis_ && iteration_ >= gvb_diis_start_) {
+    // Hybrid TRAH+GVB-DIIS: deactivate if gvb_diis_start_ was pushed past current
+    // iteration (stall-reset). This lets TRAH or standard F_reks handle burn-in.
+    if (gvb_diis_active_ && iteration_ < gvb_diis_start_) {
+        gvb_diis_active_ = false;
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [GVB-DIIS] iter=%d DEACTIVATE: %s burn-in until iter=%d\n",
+                            iteration_, use_trah_ ? "TRAH" : "F_reks", gvb_diis_start_);
+        }
+    }
+
+    // Hybrid TRAH+GVB-DIIS: switch when iteration >= gvb_diis_start_ AND gorb is small enough.
+    // Computing gorb during TRAH warmup ensures we don't switch prematurely.
+    if (use_gvb_diis_ && !gvb_diis_active_ && iteration_ >= gvb_diis_start_) {
+        // Compute gorb to check if TRAH has converged enough for GVB-DIIS
+        auto F_gen_check = build_generalized_fock();
+        double gorb_check = compute_full_gradient_norm(F_gen_check);
+        double gorb_thresh = 1e-3;  // DIIS convergence radius
+
+        if (gorb_check < gorb_thresh || !use_trah_) {
+            gvb_diis_active_ = true;
+            gvb_diis_.reset();
+            gvb_diis_gorb_prev_ = 0.0;
+            gvb_diis_stall_count_ = 0;
+            if (reks_debug_ >= 0) {
+                outfile->Printf("  [GVB-DIIS] iter=%d SWITCH: %s -> GVB-DIIS (gorb=%.3e)\n",
+                                iteration_, use_trah_ ? "TRAH" : "burn-in", gorb_check);
+            }
+        } else if (reks_debug_ >= 1) {
+            outfile->Printf("  [GVB-DIIS] iter=%d WAITING: gorb=%.3e > thresh=%.3e\n",
+                            iteration_, gorb_check, gorb_thresh);
+        }
+    }
+
+    if (gvb_diis_active_) {
         // Reset DIIS history if orbital swaps occurred in previous form_C.
         // Swaps change MO ordering, making stored AO Fock/error vectors inconsistent.
         if (gvb_diis_had_swaps_) {
@@ -3271,7 +3310,9 @@ void REKS::form_F() {
         if (gvb_diis_stall_count_ >= 5) {
             gvb_diis_.reset();
             gvb_diis_stall_count_ = 0;
-            // After stall reset, use standard F_reks for a few iterations (mini burn-in)
+            // Push gvb_diis_start_ forward for burn-in. On the NEXT iteration,
+            // the deactivation check at the top of form_F will set gvb_diis_active_=false,
+            // letting TRAH (or standard F_reks) handle burn-in iterations.
             gvb_diis_start_ = iteration_ + 3;
             if (reks_debug_ >= 1) {
                 outfile->Printf("  [GVB-DIIS] iter=%d RESET: stall detected, burn-in until iter=%d\n",
@@ -3408,7 +3449,7 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     // The commutator [F^g, D]*S is dominated by the artificial diagonal F^D=i,
     // not the physical gradient. Rescale so that the Python SCF loop sees
     // the actual orbital gradient for convergence testing.
-    if (use_gvb_diis_ && iteration_ >= gvb_diis_start_ && gvb_diis_gorb_norm_ > 0.0) {
+    if (gvb_diis_active_ && gvb_diis_gorb_norm_ > 0.0) {
         double current_rms = result->rms();
         if (current_rms > 1e-15) {
             result->scale(gvb_diis_gorb_norm_ / current_rms);
@@ -3446,7 +3487,8 @@ void REKS::form_C(double shift) {
     // TRAH: combined orbital+FON step BEFORE Fock diagonalization.
     // combined_step() rotates Ca_ and updates FON using trust-region solver.
     // Must happen before F_MO_diis computation so the triplet uses rotated Ca_.
-    if (use_trah_ && iteration_ > 0) {
+    // Skipped when GVB-DIIS is active (F^g drives orbitals, rex_solver handles FON).
+    if (use_trah_ && iteration_ > 0 && !gvb_diis_active_) {
         combined_step();
     }
 
@@ -3468,7 +3510,7 @@ void REKS::form_C(double shift) {
     // Fock diagonalization does not undo TRAH kappa rotations.
     // TRAH handles active-active mixing; Fock diag handles occ-virt.
     // When kappa is disabled (DIIS takeover), Fock diag handles ALL mixing.
-    if (use_trah_ && iteration_ > 0 && !trah_kappa_disabled_) {
+    if (use_trah_ && iteration_ > 0 && !trah_kappa_disabled_ && !gvb_diis_active_) {
         int n_act = static_cast<int>(active_mo_indices_.size());
         double** Fmo = F_MO_diis->pointer(0);
         for (int i = 0; i < n_act; ++i)
