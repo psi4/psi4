@@ -94,6 +94,7 @@ struct TRAHState {
     double prev_pred_orb = 0.0;    ///< Previous pred: orbital contribution
     double prev_pred_fon = 0.0;    ///< Previous pred: FON contribution
     double prev_pred_cross = 0.0;  ///< Previous pred: cross-coupling
+    double prev_rho = 1.0;        ///< Previous step quality ratio (for BFGS gating)
     bool initialized = false;      ///< Has prev_energy been set?
 
     static constexpr double TR_MIN = 0.01;  ///< Minimum trust radius

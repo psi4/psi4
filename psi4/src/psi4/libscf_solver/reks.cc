@@ -388,6 +388,7 @@ void REKS::combined_step() {
         if (trah_state_.prev_predicted > pred_threshold) {
             double actual_decrease = trah_state_.prev_energy - E_SA_actual;
             double rho = actual_decrease / trah_state_.prev_predicted;
+            trah_state_.prev_rho = rho;
             if (reks_debug_ >= 1) {
                 outfile->Printf("  [TRAH] iter=%d E_prev=%14.8f E_now=%14.8f actual=%12.8f pred=%12.8f rho=%8.4f %s\n",
                                 iteration_, trah_state_.prev_energy, E_SA_actual, actual_decrease,
@@ -556,15 +557,13 @@ void REKS::combined_step() {
     if (do_odb && all_at_boundary) {
         kdiis_stag_count_++;
         if (reks_debug_ >= 1) {
-            outfile->Printf("  [kDIIS] iter=%d stag=%d/%d buf=%d/%d\n",
-                            iteration_, kdiis_stag_count_, KDIIS_TRIGGER,
+            outfile->Printf("  [kDIIS] iter=%d stag=%d/%d buf=%d/%d\n", iteration_, kdiis_stag_count_, KDIIS_TRIGGER,
                             kdiis_count_, KDIIS_MAX_VEC);
         }
     } else if (!all_at_boundary) {
         // Left boundary entirely: reset kDIIS state
         if (kdiis_stag_count_ > 0 && reks_debug_ >= 1) {
-            outfile->Printf("  [kDIIS] iter=%d stag RESET: left boundary (was %d)\n",
-                            iteration_, kdiis_stag_count_);
+            outfile->Printf("  [kDIIS] iter=%d stag RESET: left boundary (was %d)\n", iteration_, kdiis_stag_count_);
         }
         kdiis_stag_count_ = 0;
         if (kdiis_active_) {
@@ -579,8 +578,7 @@ void REKS::combined_step() {
     } else {
         // At boundary but not stagnating (g_orb dropped > 5%): reset stag counter only
         if (kdiis_stag_count_ > 0 && reks_debug_ >= 1) {
-            outfile->Printf("  [kDIIS] iter=%d stag RESET: g_orb improved (was %d)\n",
-                            iteration_, kdiis_stag_count_);
+            outfile->Printf("  [kDIIS] iter=%d stag RESET: g_orb improved (was %d)\n", iteration_, kdiis_stag_count_);
         }
         kdiis_stag_count_ = 0;
     }
@@ -613,8 +611,7 @@ void REKS::combined_step() {
                 outfile->Printf(
                     "  [AHC] iter=%d rho_s=%.4f P=%.4f I=%.4f corr=%.4f "
                     "lam_orb=%.6f lam_fon=%.6f\n",
-                    iteration_, ahc_rho_smooth_, ahc_p, ahc_integral_, ahc_correction,
-                    lambda_orb, lambda_fon);
+                    iteration_, ahc_rho_smooth_, ahc_p, ahc_integral_, ahc_correction, lambda_orb, lambda_fon);
             }
         }
     }
@@ -657,8 +654,7 @@ void REKS::combined_step() {
                 // B_oo * s_orb product
                 std::vector<double> Bs(n_rot, 0.0);
                 for (int i = 0; i < n_rot; ++i)
-                    for (int j = 0; j < n_rot; ++j)
-                        Bs[i] += bfgs_B_[i * n_rot + j] * s_orb[j];
+                    for (int j = 0; j < n_rot; ++j) Bs[i] += bfgs_B_[i * n_rot + j] * s_orb[j];
 
                 double sTBs = 0.0, yTs = 0.0;
                 for (int i = 0; i < n_rot; ++i) {
@@ -671,63 +667,66 @@ void REKS::combined_step() {
                 double theta = 1.0;
                 if (sTBs > 1e-15 && yTs < 0.2 * sTBs) {
                     theta = 0.8 * sTBs / (sTBs - yTs);
-                    for (int i = 0; i < n_rot; ++i)
-                        y_orb[i] = theta * y_orb[i] + (1.0 - theta) * Bs[i];
+                    for (int i = 0; i < n_rot; ++i) y_orb[i] = theta * y_orb[i] + (1.0 - theta) * Bs[i];
                     yTs = 0.0;
                     for (int i = 0; i < n_rot; ++i) yTs += y_orb[i] * s_orb[i];
                     if (reks_debug_ >= 1) {
-                        outfile->Printf("  [BFGS] iter=%d Powell damping: theta=%.4f yTs_new=%.6f\n",
-                                        iteration_, theta, yTs);
+                        outfile->Printf("  [BFGS] iter=%d Powell damping: theta=%.4f yTs_new=%.6f\n", iteration_, theta,
+                                        yTs);
                     }
                 }
 
                 // Rank-2 BFGS update: B = B - (Bs)(Bs)^T/(s^TBs) + (y)(y)^T/(y^Ts)
-                if (sTBs > 1e-15 && yTs > 1e-15) {
+                // Gate by rho: skip when model quality is poor (rho >> 1 at boundary,
+                // rho < 0 handled separately by consecutive_bad_rho_ reset).
+                // This prevents poisoning B_oo with secant pairs from non-quadratic landscape.
+                constexpr double BFGS_RHO_MAX = 5.0;
+                bool rho_ok = (trah_state_.prev_rho > 0.0 && trah_state_.prev_rho <= BFGS_RHO_MAX);
+                if (sTBs > 1e-15 && yTs > 1e-15 && rho_ok) {
                     for (int i = 0; i < n_rot; ++i)
                         for (int j = 0; j < n_rot; ++j)
                             bfgs_B_[i * n_rot + j] += -Bs[i] * Bs[j] / sTBs + y_orb[i] * y_orb[j] / yTs;
                     bfgs_update_count_++;
 
                     if (reks_debug_ >= 1) {
-                        outfile->Printf("  [BFGS] iter=%d update #%d: sTBs=%.6f yTs=%.6f theta=%.4f B_oo_diag=[",
-                                        iteration_, bfgs_update_count_, sTBs, yTs, theta);
+                        outfile->Printf("  [BFGS] iter=%d update #%d: sTBs=%.6f yTs=%.6f theta=%.4f rho=%.2f B_oo_diag=[",
+                                        iteration_, bfgs_update_count_, sTBs, yTs, theta, trah_state_.prev_rho);
                         for (int i = 0; i < n_rot; ++i) outfile->Printf(" %.4f", bfgs_B_[i * n_rot + i]);
                         outfile->Printf(" ]\n");
                     }
                 } else if (reks_debug_ >= 1) {
-                    outfile->Printf("  [BFGS] iter=%d update SKIPPED: sTBs=%.2e yTs=%.2e\n",
-                                    iteration_, sTBs, yTs);
+                    if (!rho_ok) {
+                        outfile->Printf("  [BFGS] iter=%d update SKIPPED: rho=%.2f (max=%.1f)\n",
+                                        iteration_, trah_state_.prev_rho, BFGS_RHO_MAX);
+                    } else {
+                        outfile->Printf("  [BFGS] iter=%d update SKIPPED: sTBs=%.2e yTs=%.2e\n", iteration_, sTBs, yTs);
+                    }
                 }
             } else if (reks_debug_ >= 1) {
-                outfile->Printf("  [BFGS] iter=%d update SKIPPED: ||s_orb||=%.2e < 1e-8\n",
-                                iteration_, std::sqrt(s_norm2));
+                outfile->Printf("  [BFGS] iter=%d update SKIPPED: ||s_orb||=%.2e < 1e-8\n", iteration_,
+                                std::sqrt(s_norm2));
             }
 
             // Overwrite H_oo in gh.H only after at least one successful BFGS update.
             // Before that, the fresh diagonal H_oo from GradientEngine is better than
             // a frozen B_0 (which may be initialized at a degenerate point).
-            // Also re-initialize B_oo from current GradientEngine diagonal each iteration
-            // until the first successful update -- keeps B_0 fresh.
             if (bfgs_update_count_ > 0) {
                 for (int i = 0; i < n_rot; ++i)
-                    for (int j = 0; j < n_rot; ++j)
-                        gh.H[i * N + j] = bfgs_B_[i * n_rot + j];
+                    for (int j = 0; j < n_rot; ++j) gh.H[i * N + j] = bfgs_B_[i * n_rot + j];
             } else {
                 // Re-sync B_oo with current GradientEngine diagonal (it changes each iter)
                 for (int i = 0; i < n_rot; ++i)
-                    for (int j = 0; j < n_rot; ++j)
-                        bfgs_B_[i * n_rot + j] = gh.H[i * N + j];
+                    for (int j = 0; j < n_rot; ++j) bfgs_B_[i * n_rot + j] = gh.H[i * N + j];
             }
         } else if (!bfgs_initialized_) {
             // Initialize B_oo from current H_oo block (diagonal, regularized)
             bfgs_B_.resize(n_rot * n_rot);
             for (int i = 0; i < n_rot; ++i)
-                for (int j = 0; j < n_rot; ++j)
-                    bfgs_B_[i * n_rot + j] = gh.H[i * N + j];
+                for (int j = 0; j < n_rot; ++j) bfgs_B_[i * n_rot + j] = gh.H[i * N + j];
             bfgs_initialized_ = true;
             if (reks_debug_ >= 1) {
-                outfile->Printf("  [BFGS] iter=%d initialized B_oo(%dx%d) from diagonal Hessian\n",
-                                iteration_, n_rot, n_rot);
+                outfile->Printf("  [BFGS] iter=%d initialized B_oo(%dx%d) from diagonal Hessian\n", iteration_, n_rot,
+                                n_rot);
             }
         }
     }
@@ -752,8 +751,8 @@ void REKS::combined_step() {
         if (reks_debug_ >= 2) {
             double gn = 0;
             for (int r = 0; r < n_rot; ++r) gn += gh.g[r] * gh.g[r];
-            outfile->Printf("  [kDIIS] iter=%d stored g_orb ||g||=%.6e buf=%d/%d\n",
-                            iteration_, std::sqrt(gn), kdiis_count_, KDIIS_MAX_VEC);
+            outfile->Printf("  [kDIIS] iter=%d stored g_orb ||g||=%.6e buf=%d/%d\n", iteration_, std::sqrt(gn),
+                            kdiis_count_, KDIIS_MAX_VEC);
         }
     }
 
@@ -771,8 +770,8 @@ void REKS::combined_step() {
             for (int i = 0; i < n_rot; ++i) g_orb_sq += gh.g[i] * gh.g[i];
             double g_fon_sq = 0.0;
             for (int k = 0; k < n_fon; ++k) g_fon_sq += gh.g[n_rot + k] * gh.g[n_rot + k];
-            outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY ODB: ||g_orb||=%.4e ||g_fon||=%.4e\n",
-                            iteration_, std::sqrt(g_orb_sq), std::sqrt(g_fon_sq));
+            outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY ODB: ||g_orb||=%.4e ||g_fon||=%.4e\n", iteration_,
+                            std::sqrt(g_orb_sq), std::sqrt(g_fon_sq));
         }
     }
 
@@ -798,8 +797,8 @@ void REKS::combined_step() {
             }
             gh.H[idx * N + idx] = 1.0;
             if (reks_debug_ >= 1) {
-                outfile->Printf("  [TRAH] iter=%d KKT-eliminate fon%d (f=%.6f, g=%+.6f)\n",
-                                iteration_, k, fon_k, g_fon_k);
+                outfile->Printf("  [TRAH] iter=%d KKT-eliminate fon%d (f=%.6f, g=%+.6f)\n", iteration_, k, fon_k,
+                                g_fon_k);
             }
         }
     }
@@ -814,30 +813,26 @@ void REKS::combined_step() {
 
         // Compute constraint orbital FON = n_elec - sum(independent)
         double constraint_fon = uu.n_electrons;
-        for (int j = 0; j < uu.n_dof; ++j)
-            constraint_fon -= x_current[n_rot + uu.fon_offset + j];
+        for (int j = 0; j < uu.n_dof; ++j) constraint_fon -= x_current[n_rot + uu.fon_offset + j];
 
         if (constraint_fon > 1e-8) continue;  // not at simplex boundary
 
         // Gradient component along constraint normal (1,1,...,1)
         double g_normal = 0;
-        for (int j = 0; j < uu.n_dof; ++j)
-            g_normal += gh.g[n_rot + uu.fon_offset + j];
+        for (int j = 0; j < uu.n_dof; ++j) g_normal += gh.g[n_rot + uu.fon_offset + j];
 
         if (g_normal <= 0) continue;  // gradient respects constraint
 
         // Project gradient: remove normal component
         double g_proj = g_normal / uu.n_dof;
-        for (int j = 0; j < uu.n_dof; ++j)
-            gh.g[n_rot + uu.fon_offset + j] -= g_proj;
+        for (int j = 0; j < uu.n_dof; ++j) gh.g[n_rot + uu.fon_offset + j] -= g_proj;
 
         // Project Hessian: P*H*P + regularize null direction
         int K = uu.n_dof;
         std::vector<double> H_ones(K, 0.0);
         for (int j1 = 0; j1 < K; ++j1) {
             for (int j2 = 0; j2 < K; ++j2) {
-                H_ones[j1] += gh.H[(n_rot + uu.fon_offset + j1) * N +
-                                    (n_rot + uu.fon_offset + j2)];
+                H_ones[j1] += gh.H[(n_rot + uu.fon_offset + j1) * N + (n_rot + uu.fon_offset + j2)];
             }
         }
         double ones_H_ones = 0;
@@ -847,17 +842,15 @@ void REKS::combined_step() {
             int i1 = n_rot + uu.fon_offset + j1;
             for (int j2 = 0; j2 < K; ++j2) {
                 int i2 = n_rot + uu.fon_offset + j2;
-                gh.H[i1 * N + i2] += -H_ones[j1] / K
-                                      -H_ones[j2] / K
-                                      +ones_H_ones / (K * K)
-                                      +1.0 / K;
+                gh.H[i1 * N + i2] += -H_ones[j1] / K - H_ones[j2] / K + ones_H_ones / (K * K) + 1.0 / K;
             }
         }
 
         if (reks_debug_ >= 1) {
-            outfile->Printf("  [TRAH] iter=%d KKT-simplex unit%d "
-                            "(constraint_fon=%.6f, g_normal=%+.6f)\n",
-                            iteration_, ui, constraint_fon, g_normal);
+            outfile->Printf(
+                "  [TRAH] iter=%d KKT-simplex unit%d "
+                "(constraint_fon=%.6f, g_normal=%+.6f)\n",
+                iteration_, ui, constraint_fon, g_normal);
         }
     }
 
@@ -896,8 +889,7 @@ void REKS::combined_step() {
     //     Only affects kappa component; FON stays from TRS.
     //     Reference: Fischer-Almlof 1992 SO/DIIS, simplified for kappa-reset basis.
     bool kdiis_used = false;
-    if (kdiis_stag_count_ >= KDIIS_TRIGGER && kdiis_count_ >= KDIIS_MIN_VEC
-        && n_rot > 0 && !trah_kappa_disabled_) {
+    if (kdiis_stag_count_ >= KDIIS_TRIGGER && kdiis_count_ >= KDIIS_MIN_VEC && n_rot > 0 && !trah_kappa_disabled_) {
         kdiis_active_ = true;
         int m = kdiis_count_;
 
@@ -940,7 +932,10 @@ void REKS::combined_step() {
                     pivot = row;
                 }
             }
-            if (max_val < 1e-14) { solve_ok = false; break; }
+            if (max_val < 1e-14) {
+                solve_ok = false;
+                break;
+            }
             if (pivot != col) {
                 for (int j = 0; j < mp1; ++j) std::swap(A_pulay[col * mp1 + j], A_pulay[pivot * mp1 + j]);
                 std::swap(rhs[col], rhs[pivot]);
@@ -956,7 +951,10 @@ void REKS::combined_step() {
             for (int i = mp1 - 1; i >= 0; --i) {
                 double s = rhs[i];
                 for (int j = i + 1; j < mp1; ++j) s -= A_pulay[i * mp1 + j] * diis_c[j];
-                if (std::abs(A_pulay[i * mp1 + i]) < 1e-14) { solve_ok = false; break; }
+                if (std::abs(A_pulay[i * mp1 + i]) < 1e-14) {
+                    solve_ok = false;
+                    break;
+                }
                 diis_c[i] = s / A_pulay[i * mp1 + i];
             }
         }
@@ -964,7 +962,10 @@ void REKS::combined_step() {
         // Validate: reject if any |c_i| > 10 (ill-conditioned extrapolation)
         if (solve_ok) {
             for (int i = 0; i < m; ++i) {
-                if (std::abs(diis_c[i]) > 10.0) { solve_ok = false; break; }
+                if (std::abs(diis_c[i]) > 10.0) {
+                    solve_ok = false;
+                    break;
+                }
             }
         }
 
@@ -989,7 +990,10 @@ void REKS::combined_step() {
                         double sum = gh.H[i * N + j];
                         for (int k = 0; k < j; ++k) sum -= L_chol[i * n_rot + k] * L_chol[j * n_rot + k];
                         if (i == j) {
-                            if (sum <= 0.0) { chol_ok = false; break; }
+                            if (sum <= 0.0) {
+                                chol_ok = false;
+                                break;
+                            }
                             L_chol[i * n_rot + j] = std::sqrt(sum);
                         } else {
                             L_chol[i * n_rot + j] = sum / L_chol[j * n_rot + j];
@@ -1062,13 +1066,12 @@ void REKS::combined_step() {
                 outfile->Printf("  [kDIIS] iter=%d active: m=%d c=[", iteration_, m);
                 for (int i = 0; i < m; ++i) outfile->Printf(" %.3f", diis_c[i]);
                 outfile->Printf(" ]\n");
-                outfile->Printf("  [kDIIS] iter=%d ||g_interp||=%.6e ||g_orb||=%.6e ratio=%.4f\n",
-                                iteration_, g_interp_norm, g_orb_norm,
-                                g_orb_norm > 1e-15 ? g_interp_norm / g_orb_norm : 0.0);
-                outfile->Printf("  [kDIIS] iter=%d ||kappa_diis||=%.6f ||kappa_trs||=%.6f "
-                                "pred_diis=%.8f pred_trs=%.8f\n",
-                                iteration_, kdiis_norm, trs_kappa_norm,
-                                step_result.predicted_decrease, trs_pred);
+                outfile->Printf("  [kDIIS] iter=%d ||g_interp||=%.6e ||g_orb||=%.6e ratio=%.4f\n", iteration_,
+                                g_interp_norm, g_orb_norm, g_orb_norm > 1e-15 ? g_interp_norm / g_orb_norm : 0.0);
+                outfile->Printf(
+                    "  [kDIIS] iter=%d ||kappa_diis||=%.6f ||kappa_trs||=%.6f "
+                    "pred_diis=%.8f pred_trs=%.8f\n",
+                    iteration_, kdiis_norm, trs_kappa_norm, step_result.predicted_decrease, trs_pred);
             }
         } else {
             if (reks_debug_ >= 1) {
@@ -1087,20 +1090,20 @@ void REKS::combined_step() {
             reks::TrustRegionSolver::predicted_decrease(gh.g.data(), gh.H.data(), step_result.step.data(), N);
     }
 
-    // 6c. Intra-pair kappa damping for near-degenerate GVB pairs.
-    //     When the orbital energy gap within a pair approaches zero, the energy surface
-    //     is flat in the intra-pair rotation direction. Any kappa step there is noise-driven
-    //     and accumulates over iterations, causing spontaneous orbital localization.
-    //     Damping factor: gap / GAP_THRESHOLD -> 0 at degeneracy, 1 at threshold.
+    // 6c. Intra-pair kappa damping -- DISABLED.
+    //     Was crushing convergence at dissociation limits where active orbital
+    //     gaps are physically small (e.g. H2 R=4.5: gap=0.0016, damp=0.016,
+    //     kappa reduced 65x). BFGS step was correct (rho=1.0) but damping
+    //     killed it. See _NOTES_DIIS_CONDITIONS.md for analysis.
+#if 0
     {
-        constexpr double GAP_THRESHOLD = 0.1;  // orbital gap (Ha) below which damping activates
+        constexpr double GAP_THRESHOLD = 0.1;
         double* eps = epsilon_a_->pointer(0);
         bool any_damped = false;
 
         int idx = 0;
         for (int i = 0; i < n_act; ++i) {
             for (int j = i + 1; j < n_act; ++j) {
-                // Check if (i, j) belong to the same GVB unit (intra-pair rotation)
                 bool is_intra_unit = false;
                 for (int u = 0; u < active_space_->n_units() && !is_intra_unit; ++u) {
                     const auto& uu = active_space_->unit(u);
@@ -1137,12 +1140,12 @@ void REKS::combined_step() {
             }
         }
 
-        // Recompute predicted decrease with damped step to keep TR management consistent
         if (any_damped) {
             step_result.predicted_decrease =
                 reks::TrustRegionSolver::predicted_decrease(gh.g.data(), gh.H.data(), step_result.step.data(), N);
         }
     }
+#endif
 
     // 6d. Cycle detection -- DISABLED for clean TRAH baseline
 #if 0
@@ -1205,11 +1208,10 @@ void REKS::combined_step() {
 
     // 8. Apply FON step (save pre-step values for diagnostics)
     //    Boundary jump guard: when a large step would land exactly on f=0 or f=2,
-    //    cap at a small margin instead. This gives orbitals one iteration to adapt
-    //    before the boundary locks delta_f=0. A subsequent small step (delta < guard)
-    //    is allowed through, so genuine closed-shell reaches f=2.0 naturally.
-    constexpr double fon_bnd_margin = 1e-5;   // cap target for big-jump guard
-    constexpr double fon_bnd_guard = 0.015;   // big-jump threshold
+    //    cap at margin instead. This gives orbitals one iteration to adapt
+    //    near the boundary. Once inside the margin zone, small steps are allowed
+    //    through, so genuine closed-shell reaches f=2.0 naturally.
+    constexpr double fon_bnd_margin = 1e-6;  // cap target for big-jump guard
     std::vector<double> fon_pre(n_fon), fon_post(n_fon);
     for (int k = 0; k < n_fon; ++k) {
         fon_pre[k] = x_current[n_rot + k];
@@ -1217,12 +1219,15 @@ void REKS::combined_step() {
         double new_fon = fon_pre[k] + delta_f;
         new_fon = std::max(0.0, std::min(2.0, new_fon));
 
-        // Big-jump guard: prevent overshooting from far away to boundary.
-        // Gives orbitals one iteration to adapt near boundary before locking.
-        if (new_fon >= 2.0 - fon_bnd_margin && delta_f > fon_bnd_guard) {
+        // Big-jump guard: cap FON at margin when first entering boundary zone.
+        // Old check (delta_f > guard) was bypassed by two-step approach:
+        // step1 lands at 1.993, step2 (+0.007 < 0.015) reaches 2.0.
+        // New: check if we're crossing INTO margin zone, regardless of step size.
+        // Once inside margin (fon_pre >= 2.0-margin), allow small steps through.
+        if (new_fon >= 2.0 - fon_bnd_margin && fon_pre[k] < 2.0 - fon_bnd_margin) {
             new_fon = 2.0 - fon_bnd_margin;
         }
-        if (new_fon <= fon_bnd_margin && -delta_f > fon_bnd_guard) {
+        if (new_fon <= fon_bnd_margin && fon_pre[k] > fon_bnd_margin) {
             new_fon = fon_bnd_margin;
         }
 
@@ -1236,8 +1241,7 @@ void REKS::combined_step() {
         const auto& uu = active_space_->unit(ui);
         if (uu.n_dof <= 1) continue;
         double sum = 0;
-        for (int j = 0; j < uu.n_dof; ++j)
-            sum += fon_post[uu.fon_offset + j];
+        for (int j = 0; j < uu.n_dof; ++j) sum += fon_post[uu.fon_offset + j];
         if (sum > uu.n_electrons) {
             double scale = static_cast<double>(uu.n_electrons) / sum;
             for (int j = 0; j < uu.n_dof; ++j) {
@@ -1292,10 +1296,8 @@ void REKS::combined_step() {
     // FON: use actual delta (after boundary clamping), not raw TRS step.
     {
         bfgs_prev_step_.resize(N);
-        for (int i = 0; i < n_rot; ++i)
-            bfgs_prev_step_[i] = step_result.step[i];
-        for (int k = 0; k < n_fon; ++k)
-            bfgs_prev_step_[n_rot + k] = fon_post[k] - fon_pre[k];
+        for (int i = 0; i < n_rot; ++i) bfgs_prev_step_[i] = step_result.step[i];
+        for (int k = 0; k < n_fon; ++k) bfgs_prev_step_[n_rot + k] = fon_post[k] - fon_pre[k];
     }
 
     // kDIIS: record whether this iteration used kDIIS (for energy check next iter)
@@ -1308,8 +1310,10 @@ void REKS::combined_step() {
         bool diis_active = (iteration_ >= diis_start_);
         outfile->Printf("  [TRAH] iter=%d DIIS: %s", it, diis_active ? "active" : "off");
         if (trah_kappa_disabled_) outfile->Printf(" (kappa disabled)");
-        if (kdiis_used) outfile->Printf(" kDIIS=ON(stag=%d,buf=%d)", kdiis_stag_count_, kdiis_count_);
-        else if (kdiis_stag_count_ > 0) outfile->Printf(" kDIIS=arming(%d/%d)", kdiis_stag_count_, KDIIS_TRIGGER);
+        if (kdiis_used)
+            outfile->Printf(" kDIIS=ON(stag=%d,buf=%d)", kdiis_stag_count_, kdiis_count_);
+        else if (kdiis_stag_count_ > 0)
+            outfile->Printf(" kDIIS=arming(%d/%d)", kdiis_stag_count_, KDIIS_TRIGGER);
         outfile->Printf("\n");
 
         // Summary line
@@ -1498,8 +1502,11 @@ void REKS::reks_common_init() {
     Va_ = SharedMatrix(factory_->create_matrix("V"));
 
     // Beta = alpha (REKS is restricted even for S!=0)
-    Fb_ = Fa_;  Cb_ = Ca_;  Db_ = Da_;
-    epsilon_b_ = epsilon_a_;  Vb_ = Va_;
+    Fb_ = Fa_;
+    Cb_ = Ca_;
+    Db_ = Da_;
+    epsilon_b_ = epsilon_a_;
+    Vb_ = Va_;
 
     // REKS storage (previously from RHF)
     Dold_ = SharedMatrix(factory_->create_matrix("D old"));
@@ -1571,9 +1578,8 @@ void REKS::reks_common_init() {
 
     // Validate multiplicity consistency: molecule multiplicity must match REKS 2S+1
     if (reks_S + 1 != multiplicity_) {
-        throw PSIEXCEPTION("REKS: molecule multiplicity (" + std::to_string(multiplicity_) +
-            ") must match 2S+1 (" + std::to_string(reks_S + 1) +
-            ") from REKS parameter 2S=" + std::to_string(reks_S));
+        throw PSIEXCEPTION("REKS: molecule multiplicity (" + std::to_string(multiplicity_) + ") must match 2S+1 (" +
+                           std::to_string(reks_S + 1) + ") from REKS parameter 2S=" + std::to_string(reks_S));
     }
 
     // Compute number of core (doubly occupied) orbitals
@@ -1581,19 +1587,19 @@ void REKS::reks_common_init() {
 
     // Create SA module for SCF
     bool include_hs = (reks_L > reks_M / 2 + 1);
-    active_space_ = reks::REKSActiveSpace::create_sa(reks_N, reks_M, reks_S, reks_L,
-                                                     reks_wpps, reks_scheme, include_hs);
+    active_space_ =
+        reks::REKSActiveSpace::create_sa(reks_N, reks_M, reks_S, reks_L, reks_wpps, reks_scheme, include_hs);
 
     // Create SI modules for post-SCF
     if (options_["REKS_MULTI_SI"].size() > 0) {
         for (int i = 0; i < (int)options_["REKS_MULTI_SI"].size(); ++i) {
             int K_i = (int)options_["REKS_MULTI_SI"][i].to_double();
-            si_modules_.push_back(reks::REKSActiveSpace::create(
-                reks_N, reks_M, reks_S, reks_L, K_i, reks_G, reks_wpps, reks_scheme));
+            si_modules_.push_back(
+                reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_L, K_i, reks_G, reks_wpps, reks_scheme));
         }
     } else if (reks_K > 0) {
-        si_modules_.push_back(reks::REKSActiveSpace::create(
-            reks_N, reks_M, reks_S, reks_L, reks_K, reks_G, reks_wpps, reks_scheme));
+        si_modules_.push_back(
+            reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_L, reks_K, reks_G, reks_wpps, reks_scheme));
     }
 
     // For S!=0: override nalphapi/nbetapi so all active orbitals appear occupied
@@ -1616,8 +1622,8 @@ void REKS::reks_common_init() {
         if (active_space_->has_hs()) n_sa += 1;
         double w_min = 1.0 / n_sa;
         if (reks_wpps < w_min - 1.0e-12) {
-            outfile->Printf("  WARNING: w_pps = %.6f is below minimum %.6f (= 1/%d) for %d SA configs.\n",
-                            reks_wpps, w_min, n_sa, n_sa);
+            outfile->Printf("  WARNING: w_pps = %.6f is below minimum %.6f (= 1/%d) for %d SA configs.\n", reks_wpps,
+                            w_min, n_sa, n_sa);
             outfile->Printf("           Correcting to w_pps = %.6f.\n", w_min);
             reks_wpps = w_min;
             active_space_->set_w_pps(w_min);
@@ -1922,8 +1928,7 @@ void REKS::compute_weighting_factors() {
             }
             double f0 = active_space_->get_fon(uu.fon_offset);
             double f1 = uu.n_electrons - f0;
-            outfile->Printf("  unit %d: fon_p = %.6f, fon_q = %.6f, f = %.6f\n", u, f0, f1,
-                            reks::f_interp(f0 * f1));
+            outfile->Printf("  unit %d: fon_p = %.6f, fon_q = %.6f, f = %.6f\n", u, f0, f1, reks::f_interp(f0 * f1));
         }
         outfile->Printf("  SA config weights:");
         for (int K = 0; K < active_space_->n_sa_configs(); ++K) {
@@ -2414,19 +2419,24 @@ void REKS::compute_si() {
     }  // end Phase 1 (n_si > 0)
 
     // --- Phase 2: Build SI Hamiltonian (always) ---
-    outfile->Printf("  Phase 2: optimize_inter_pair_fons...\n"); outfile->Flush();
+    outfile->Printf("  Phase 2: optimize_inter_pair_fons...\n");
+    outfile->Flush();
     active_space_->optimize_inter_pair_fons(E_micro_, reks_debug_);
-    outfile->Printf("  Phase 2: get_lagrangians...\n"); outfile->Flush();
+    outfile->Printf("  Phase 2: get_lagrangians...\n");
+    outfile->Flush();
     const auto& lagr = active_space_->get_lagrangians();
 
     // Compute active-space MO ERIs for SI Hamiltonian K2c terms
-    outfile->Printf("  Phase 2: compute_active_mo_eri...\n"); outfile->Flush();
+    outfile->Printf("  Phase 2: compute_active_mo_eri...\n");
+    outfile->Flush();
     auto active_eri = compute_active_mo_eri(active_mo_indices_);
 
-    outfile->Printf("  Phase 2: compute_SI_energies...\n"); outfile->Flush();
+    outfile->Printf("  Phase 2: compute_SI_energies...\n");
+    outfile->Flush();
     si_result_ = active_space_->compute_SI_energies(E_micro_, F_MO_alpha_full, F_MO_beta_full, lagr, active_mo_indices_,
                                                     active_eri);
-    outfile->Printf("  Phase 2: done.\n"); outfile->Flush();
+    outfile->Printf("  Phase 2: done.\n");
+    outfile->Flush();
 
     si_computed_ = true;
 }
@@ -2520,11 +2530,8 @@ std::vector<double> REKS::compute_extended_mo_eri() const {
     return result;
 }
 
-void REKS::compute_gamma_vectors(
-    const std::vector<double>& eri_ext, int M,
-    std::vector<double>& gamma_aa,
-    std::vector<double>& gamma_ca) const {
-
+void REKS::compute_gamma_vectors(const std::vector<double>& eri_ext, int M, std::vector<double>& gamma_aa,
+                                 std::vector<double>& gamma_ca) const {
     int n_act = static_cast<int>(active_mo_indices_.size());
     int n_sa = n_sa_microstates();
     const int M2 = M * M;
@@ -2532,18 +2539,17 @@ void REKS::compute_gamma_vectors(
 
     // Helper: get (n_alpha, n_beta) for extended-set index
     // loc < Ncore -> core (1,1); loc >= Ncore -> active
-    auto get_occ = [&](int L, int loc) -> std::pair<int,int> {
+    auto get_occ = [&](int L, int loc) -> std::pair<int, int> {
         if (loc < Ncore_) return {1, 1};
         int act = loc - Ncore_;
-        return {active_space_->alpha_occ(L, act),
-                active_space_->beta_occ(L, act)};
+        return {active_space_->alpha_occ(L, act), active_space_->beta_occ(L, act)};
     };
 
     // Compute gamma for a pair (i_loc, j_loc) in extended index space
     auto compute_gamma = [&](int i_loc, int j_loc) -> double {
         // J_ij = (ii|jj), K_ij = (ij|ij)
-        double J_ij = eri_ext[i_loc*M3 + i_loc*M2 + j_loc*M + j_loc];
-        double K_ij = eri_ext[i_loc*M3 + j_loc*M2 + i_loc*M + j_loc];
+        double J_ij = eri_ext[i_loc * M3 + i_loc * M2 + j_loc * M + j_loc];
+        double K_ij = eri_ext[i_loc * M3 + j_loc * M2 + i_loc * M + j_loc];
 
         double a_ii = 0, a_jj = 0, a_ij = 0;
         double b_ii = 0, b_jj = 0, b_ij = 0;
@@ -2565,8 +2571,7 @@ void REKS::compute_gamma_vectors(
             b_jj += CL * (-0.5) * (na_j * (na_j - 1) + nb_j * (nb_j - 1));
         }
 
-        return 2.0 * (a_ii + a_jj - 2.0 * a_ij) * K_ij
-             + (b_ii + b_jj - 2.0 * b_ij) * (J_ij + K_ij);
+        return 2.0 * (a_ii + a_jj - 2.0 * a_ij) * K_ij + (b_ii + b_jj - 2.0 * b_ij) * (J_ij + K_ij);
     };
 
     // Active-active pairs: upper triangle, same indexing as H_diag_aa
@@ -2595,8 +2600,7 @@ void REKS::compute_gamma_vectors(
         for (int i = 0; i < n_rot_aa; ++i) outfile->Printf(" %.6f", gamma_aa[i]);
         outfile->Printf("\n");
         if (Ncore_ > 0) {
-            outfile->Printf("  [GVB-DIIS] iter=%d gamma_ca (%d pairs): min=%.6f max=%.6f\n",
-                            iteration_, Ncore_ * n_act,
+            outfile->Printf("  [GVB-DIIS] iter=%d gamma_ca (%d pairs): min=%.6f max=%.6f\n", iteration_, Ncore_ * n_act,
                             *std::min_element(gamma_ca.begin(), gamma_ca.end()),
                             *std::max_element(gamma_ca.begin(), gamma_ca.end()));
         }
@@ -3083,12 +3087,10 @@ void REKS::form_F() {
             const auto& uu = active_space_->unit(ui);
             if (uu.n_dof <= 1) continue;
             double constraint_fon = uu.n_electrons;
-            for (int j = 0; j < uu.n_dof; ++j)
-                constraint_fon -= active_space_->get_fon(uu.fon_offset + j);
+            for (int j = 0; j < uu.n_dof; ++j) constraint_fon -= active_space_->get_fon(uu.fon_offset + j);
             if (constraint_fon <= 1e-8) {
                 double g_sum = 0;
-                for (int j = 0; j < uu.n_dof; ++j)
-                    g_sum += g_fon_pgc[uu.fon_offset + j];
+                for (int j = 0; j < uu.n_dof; ++j) g_sum += g_fon_pgc[uu.fon_offset + j];
                 if (g_sum > 0) all_boundary = true;
             }
         }
@@ -3183,8 +3185,8 @@ void REKS::form_F() {
     if (gvb_diis_active_ && iteration_ < gvb_diis_start_) {
         gvb_diis_active_ = false;
         if (reks_debug_ >= 1) {
-            outfile->Printf("  [GVB-DIIS] iter=%d DEACTIVATE: %s burn-in until iter=%d\n",
-                            iteration_, use_trah_ ? "TRAH" : "F_reks", gvb_diis_start_);
+            outfile->Printf("  [GVB-DIIS] iter=%d DEACTIVATE: %s burn-in until iter=%d\n", iteration_,
+                            use_trah_ ? "TRAH" : "F_reks", gvb_diis_start_);
         }
     }
 
@@ -3202,12 +3204,12 @@ void REKS::form_F() {
             gvb_diis_gorb_prev_ = 0.0;
             gvb_diis_stall_count_ = 0;
             if (reks_debug_ >= 0) {
-                outfile->Printf("  [GVB-DIIS] iter=%d SWITCH: %s -> GVB-DIIS (gorb=%.3e)\n",
-                                iteration_, use_trah_ ? "TRAH" : "burn-in", gorb_check);
+                outfile->Printf("  [GVB-DIIS] iter=%d SWITCH: %s -> GVB-DIIS (gorb=%.3e)\n", iteration_,
+                                use_trah_ ? "TRAH" : "burn-in", gorb_check);
             }
         } else if (reks_debug_ >= 1) {
-            outfile->Printf("  [GVB-DIIS] iter=%d WAITING: gorb=%.3e > thresh=%.3e\n",
-                            iteration_, gorb_check, gorb_thresh);
+            outfile->Printf("  [GVB-DIIS] iter=%d WAITING: gorb=%.3e > thresh=%.3e\n", iteration_, gorb_check,
+                            gorb_thresh);
         }
     }
 
@@ -3233,11 +3235,9 @@ void REKS::form_F() {
         compute_gamma_vectors(eri_ext, M, gamma_aa, gamma_ca);
 
         // 1. Build multishell Fock F^g in MO basis (with gamma corrections)
-        auto F_g_MO = gvb_diis_.build_multishell_fock(
-            F_gen_, F_reks_MO_,
-            F_MO_alpha_sa_, F_MO_beta_sa_, C_micro_,
-            active_space_.get(), active_mo_indices_, Ncore_, nmo,
-            gamma_aa, gamma_ca);
+        auto F_g_MO =
+            gvb_diis_.build_multishell_fock(F_gen_, F_reks_MO_, F_MO_alpha_sa_, F_MO_beta_sa_, C_micro_,
+                                            active_space_.get(), active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca);
 
         // 2. Build error matrix E_MO (off-diag of occupied rows, diagonal zeroed)
         auto E_MO = std::make_shared<Matrix>("Error MO", nmo, nmo);
@@ -3293,13 +3293,12 @@ void REKS::form_F() {
                     double g = -2.0 * Fgp[ai][v];
                     av_sq += g * g;
                 }
-            outfile->Printf("  [GVB-DIIS] iter=%d gorb_components: aa=%.3e ca=%.3e cv=%.3e av=%.3e\n",
-                            iteration_, std::sqrt(aa_sq), std::sqrt(ca_sq), std::sqrt(cv_sq), std::sqrt(av_sq));
+            outfile->Printf("  [GVB-DIIS] iter=%d gorb_components: aa=%.3e ca=%.3e cv=%.3e av=%.3e\n", iteration_,
+                            std::sqrt(aa_sq), std::sqrt(ca_sq), std::sqrt(cv_sq), std::sqrt(av_sq));
         }
 
         // Stall detection: reset DIIS if gorb doesn't improve for 5 consecutive iterations
-        double gorb_ratio = (gvb_diis_gorb_prev_ > 1e-15) ?
-            gvb_diis_gorb_norm_ / gvb_diis_gorb_prev_ : 0.0;
+        double gorb_ratio = (gvb_diis_gorb_prev_ > 1e-15) ? gvb_diis_gorb_norm_ / gvb_diis_gorb_prev_ : 0.0;
         if (gorb_ratio > 0.95 && gvb_diis_.count() >= 3) {
             ++gvb_diis_stall_count_;
         } else {
@@ -3315,15 +3314,14 @@ void REKS::form_F() {
             // letting TRAH (or standard F_reks) handle burn-in iterations.
             gvb_diis_start_ = iteration_ + 3;
             if (reks_debug_ >= 1) {
-                outfile->Printf("  [GVB-DIIS] iter=%d RESET: stall detected, burn-in until iter=%d\n",
-                                iteration_, gvb_diis_start_);
+                outfile->Printf("  [GVB-DIIS] iter=%d RESET: stall detected, burn-in until iter=%d\n", iteration_,
+                                gvb_diis_start_);
             }
         }
 
         if (reks_debug_ >= 1) {
-            outfile->Printf("  [GVB-DIIS] iter=%d count=%d max_err=%.3e gorb=%.3e stall=%d\n",
-                            iteration_, gvb_diis_.count(), gvb_diis_.last_max_error(),
-                            gvb_diis_gorb_norm_, gvb_diis_stall_count_);
+            outfile->Printf("  [GVB-DIIS] iter=%d count=%d max_err=%.3e gorb=%.3e stall=%d\n", iteration_,
+                            gvb_diis_.count(), gvb_diis_.last_max_error(), gvb_diis_gorb_norm_, gvb_diis_stall_count_);
         }
 
         // 5. Extrapolate or use non-extrapolated F^g
@@ -3332,8 +3330,7 @@ void REKS::form_F() {
         Fb_->copy(Fa_);
 
         if (reks_debug_ >= 1) {
-            outfile->Printf("  [GVB-DIIS] iter=%d extrapolated=%s\n",
-                            iteration_, F_opt ? "yes" : "no");
+            outfile->Printf("  [GVB-DIIS] iter=%d extrapolated=%s\n", iteration_, F_opt ? "yes" : "no");
         }
     } else {
         // Standard path: transform F_reks to AO
@@ -3371,9 +3368,9 @@ void REKS::form_F() {
         outfile->Printf("  [F_REKS] iter=%d", iteration_);
         for (int p = 0; p < np_local; ++p) {
             const auto& uu = active_space_->unit(p);
-            int pp = uu.orbitals[0];  // active-space index of primary orbital
-            int qq = uu.orbitals[1];  // active-space index of secondary orbital
-            int ip = active_mo_indices_[pp];    // absolute MO index
+            int pp = uu.orbitals[0];          // active-space index of primary orbital
+            int qq = uu.orbitals[1];          // active-space index of secondary orbital
+            int ip = active_mo_indices_[pp];  // absolute MO index
             int iq = active_mo_indices_[qq];
             outfile->Printf(" GVB(%d,%d)[%d,%d]=%.6f", pp, qq, ip, iq, Fmo[ip][ip] - Fmo[iq][iq]);
         }
@@ -3540,8 +3537,7 @@ void REKS::form_C(double shift) {
     std::vector<std::pair<int, int>> gvb_pairs;
     for (int u = 0; u < active_space_->n_units(); ++u) {
         const auto& uu = active_space_->unit(u);
-        if (uu.n_orbitals() >= 2)
-            gvb_pairs.emplace_back(uu.orbitals[0], uu.orbitals[1]);
+        if (uu.n_orbitals() >= 2) gvb_pairs.emplace_back(uu.orbitals[0], uu.orbitals[1]);
     }
     double applied_shift = orbital_guard_.pre_diag(Fmo_guard, N, Ncore_, active_mo_indices_, gvb_pairs,
                                                    convergence_state_, reks_debug_, shift);
@@ -3958,8 +3954,8 @@ void REKS::print_fon_info() const {
         }
         double f0 = active_space_->get_fon(uu.fon_offset);
         double f1 = uu.n_electrons - f0;
-        outfile->Printf("  unit %d: fon_p = %12.8f, fon_q = %12.8f, sum = %12.8f, f = %12.8f\n",
-                        u, f0, f1, f0 + f1, reks::f_interp(f0 * f1));
+        outfile->Printf("  unit %d: fon_p = %12.8f, fon_q = %12.8f, sum = %12.8f, f = %12.8f\n", u, f0, f1, f0 + f1,
+                        reks::f_interp(f0 * f1));
     }
 }
 
@@ -4024,8 +4020,7 @@ void REKS::compute_state_properties() {
         for (int L = 0; L < n_micro; L++) {
             int ai = active_space_->get_alpha_base_idx(L);
             int bi = active_space_->get_beta_base_idx(L);
-            mu_micro[L] = base_densities_[ai]->vector_dot(ao_dip[axis])
-                        + base_densities_[bi]->vector_dot(ao_dip[axis]);
+            mu_micro[L] = base_densities_[ai]->vector_dot(ao_dip[axis]) + base_densities_[bi]->vector_dot(ao_dip[axis]);
         }
 
         // 4b: dipole_lagrangians[i] = d^MO_{orb_from, orb_to}
@@ -4046,9 +4041,8 @@ void REKS::compute_state_properties() {
 
         // Off-diagonal: fill_SI_hamiltonian with substituted args
         // K1 terms get dip_lag (d_pq), K2b=0 (zero Fock), K2c=0 (zero ERI)
-        active_space_->fill_SI_hamiltonian(
-            M, n_si, mu_micro, zero_fock, zero_fock,
-            dip_lag, active_mo_indices_, zero_eri);
+        active_space_->fill_SI_hamiltonian(M, n_si, mu_micro, zero_fock, zero_fock, dip_lag, active_mo_indices_,
+                                           zero_eri);
 
         // Debug: print SI dipole matrix
         if (reks_debug_ >= 1) {
@@ -4056,17 +4050,14 @@ void REKS::compute_state_properties() {
             outfile->Printf("\n  [PROP] SI dipole matrix M (%s-axis):\n", axis_name[axis]);
             for (int i = 0; i < n_si; i++) {
                 outfile->Printf("  [PROP]  ");
-                for (int j = 0; j < n_si; j++)
-                    outfile->Printf(" %+12.6f", M[i * n_si + j]);
+                for (int j = 0; j < n_si; j++) outfile->Printf(" %+12.6f", M[i * n_si + j]);
                 outfile->Printf("\n");
             }
             outfile->Printf("  [PROP] mu_micro (%s): ", axis_name[axis]);
-            for (int L = 0; L < n_micro; L++)
-                outfile->Printf(" %.6f", mu_micro[L]);
+            for (int L = 0; L < n_micro; L++) outfile->Printf(" %.6f", mu_micro[L]);
             outfile->Printf("\n");
             outfile->Printf("  [PROP] dip_lag (%s):", axis_name[axis]);
-            for (size_t i = 0; i < dip_lag.size(); i++)
-                outfile->Printf(" %.6f", dip_lag[i]);
+            for (size_t i = 0; i < dip_lag.size(); i++) outfile->Printf(" %.6f", dip_lag[i]);
             outfile->Printf("\n");
         }
 
@@ -4076,8 +4067,7 @@ void REKS::compute_state_properties() {
             for (int J = I; J < n_si; J++) {
                 double val = 0.0;
                 for (int K = 0; K < n_si; K++)
-                    for (int L = 0; L < n_si; L++)
-                        val += C_si[I * n_si + K] * C_si[J * n_si + L] * M[K * n_si + L];
+                    for (int L = 0; L < n_si; L++) val += C_si[I * n_si + K] * C_si[J * n_si + L] * M[K * n_si + L];
                 if (I == J) {
                     perm_dipole[I][axis] = mu_nuc[axis] + val;
                 } else {
@@ -4094,9 +4084,8 @@ void REKS::compute_state_properties() {
     for (int I = 0; I < n_si; I++) {
         for (int J = I + 1; J < n_si; J++) {
             double dE = si_result_.energies[J] - si_result_.energies[I];
-            double mu2 = trans_dipole[idx][0] * trans_dipole[idx][0]
-                       + trans_dipole[idx][1] * trans_dipole[idx][1]
-                       + trans_dipole[idx][2] * trans_dipole[idx][2];
+            double mu2 = trans_dipole[idx][0] * trans_dipole[idx][0] + trans_dipole[idx][1] * trans_dipole[idx][1] +
+                         trans_dipole[idx][2] * trans_dipole[idx][2];
             osc_str[idx] = (2.0 / 3.0) * dE * mu2;
             idx++;
         }
@@ -4115,8 +4104,7 @@ void REKS::compute_state_properties() {
         double my = perm_dipole[I][1] * pc_dipmom_au2debye;
         double mz = perm_dipole[I][2] * pc_dipmom_au2debye;
         double mag = std::sqrt(mx * mx + my * my + mz * mz);
-        outfile->Printf("  %14s S%d: %12.4f %12.4f %12.4f %12.4f\n",
-                        "SSR State", I, mx, my, mz, mag);
+        outfile->Printf("  %14s S%d: %12.4f %12.4f %12.4f %12.4f\n", "SSR State", I, mx, my, mz, mag);
     }
     outfile->Printf("  (Level 1: unrelaxed. Full accuracy requires CP-REKS.)\n");
 
@@ -4131,8 +4119,7 @@ void REKS::compute_state_properties() {
                 double my = trans_dipole[idx][1];
                 double mz = trans_dipole[idx][2];
                 double mag = std::sqrt(mx * mx + my * my + mz * mz);
-                outfile->Printf("  %10s S%d -> S%d: %12.6f %12.6f %12.6f %12.6f\n",
-                                "", I, J, mx, my, mz, mag);
+                outfile->Printf("  %10s S%d -> S%d: %12.6f %12.6f %12.6f %12.6f\n", "", I, J, mx, my, mz, mag);
                 idx++;
             }
         }
@@ -4143,8 +4130,8 @@ void REKS::compute_state_properties() {
         for (int I = 0; I < n_si; I++) {
             for (int J = I + 1; J < n_si; J++) {
                 double dE = si_result_.energies[J] - si_result_.energies[I];
-                outfile->Printf("  %10s S%d -> S%d:    f = %.5f    dE = %.4f eV\n",
-                                "", I, J, osc_str[idx], dE * pc_hartree2ev);
+                outfile->Printf("  %10s S%d -> S%d:    f = %.5f    dE = %.4f eV\n", "", I, J, osc_str[idx],
+                                dE * pc_hartree2ev);
                 idx++;
             }
         }
@@ -4159,8 +4146,7 @@ void REKS::compute_state_properties() {
             double dy = (perm_dipole[I][1] - perm_dipole[0][1]) * pc_dipmom_au2debye;
             double dz = (perm_dipole[I][2] - perm_dipole[0][2]) * pc_dipmom_au2debye;
             double mag = std::sqrt(dx * dx + dy * dy + dz * dz);
-            outfile->Printf("  %10s S0 -> S%d: %12.4f %12.4f %12.4f %12.4f\n",
-                            "", I, dx, dy, dz, mag);
+            outfile->Printf("  %10s S0 -> S%d: %12.4f %12.4f %12.4f %12.4f\n", "", I, dx, dy, dz, mag);
         }
     }
 
@@ -4174,8 +4160,7 @@ void REKS::compute_state_properties() {
         idx = 0;
         for (int I = 0; I < n_si; I++)
             for (int J = I + 1; J < n_si; J++) {
-                for (int a = 0; a < 3; a++)
-                    tdm_mat->set(0, idx, a, trans_dipole[idx][a]);
+                for (int a = 0; a < 3; a++) tdm_mat->set(0, idx, a, trans_dipole[idx][a]);
                 idx++;
             }
         set_array_variable("SSR TRANSITION DIPOLES", tdm_mat);
@@ -4195,8 +4180,7 @@ void REKS::compute_state_properties() {
     // Permanent dipoles as matrix variable (Debye)
     auto pdm_mat = std::make_shared<Matrix>("SSR PERMANENT DIPOLES", n_si, 3);
     for (int I = 0; I < n_si; I++)
-        for (int a = 0; a < 3; a++)
-            pdm_mat->set(0, I, a, perm_dipole[I][a] * pc_dipmom_au2debye);
+        for (int a = 0; a < 3; a++) pdm_mat->set(0, I, a, perm_dipole[I][a] * pc_dipmom_au2debye);
     set_array_variable("SSR PERMANENT DIPOLES", pdm_mat);
 
     // Difference dipoles Delta_mu = mu(S_I) - mu(S_0) (Debye)
@@ -4204,8 +4188,7 @@ void REKS::compute_state_properties() {
         auto ddm_mat = std::make_shared<Matrix>("SSR DIFFERENCE DIPOLES", n_si - 1, 3);
         for (int I = 1; I < n_si; I++)
             for (int a = 0; a < 3; a++)
-                ddm_mat->set(0, I - 1, a,
-                    (perm_dipole[I][a] - perm_dipole[0][a]) * pc_dipmom_au2debye);
+                ddm_mat->set(0, I - 1, a, (perm_dipole[I][a] - perm_dipole[0][a]) * pc_dipmom_au2debye);
         set_array_variable("SSR DIFFERENCE DIPOLES", ddm_mat);
     }
 }
@@ -4254,8 +4237,7 @@ void REKS::print_SI_energies() const {
             for (int m = 0; m < n_act; ++m) {
                 int mo = active_mo_indices_[m];
                 double dot = 0.0;
-                for (int mu = 0; mu < nao; ++mu)
-                    dot += Cp[mu][mo] * Cp_fock[mu][mo];
+                for (int mu = 0; mu < nao; ++mu) dot += Cp[mu][mo] * Cp_fock[mu][mo];
                 outfile->Printf(" MO%d=%+.4f", mo, dot);
             }
             outfile->Printf("\n");
@@ -4296,8 +4278,7 @@ void REKS::print_SI_energies() const {
             outfile->Printf("  %8.4f\n", CL);
         }
         outfile->Printf("  %4s", "SUM");
-        for (int p = 0; p < n_lag; ++p)
-            outfile->Printf("  %+14.8f", lag_total[p]);
+        for (int p = 0; p < n_lag; ++p) outfile->Printf("  %+14.8f", lag_total[p]);
         outfile->Printf("\n");
 
         // Print full active-block Fock matrix for L=0 (diagnostic for sign flip)
@@ -4305,8 +4286,7 @@ void REKS::print_SI_energies() const {
             outfile->Printf("\n  Full active Fock F_alpha[i][j] for L=0:\n");
             double** Fa0 = F_MO_alpha_sa_[0]->pointer(0);
             outfile->Printf("  %6s", "i\\j");
-            for (int j = 0; j < n_act; ++j)
-                outfile->Printf(" %12d", active_mo_indices_[j]);
+            for (int j = 0; j < n_act; ++j) outfile->Printf(" %12d", active_mo_indices_[j]);
             outfile->Printf("\n");
             for (int i = 0; i < n_act; ++i) {
                 int ai = active_mo_indices_[i];
@@ -4328,10 +4308,10 @@ void REKS::print_SI_energies() const {
                 if (std::abs(CL) < 1e-14) continue;
                 double** Fa = F_MO_alpha_sa_[L]->pointer(0);
                 double** Fb = F_MO_beta_sa_[L]->pointer(0);
-                outfile->Printf("    L=%2d: Fa[b][d]=%+12.8f Fb[b][d]=%+12.8f"
-                                " na_b=%d nb_b=%d C_L=%+8.4f\n",
-                                L, Fa[b][d], Fb[b][d],
-                                active_space_->alpha_occ(L, 1), active_space_->beta_occ(L, 1), CL);
+                outfile->Printf(
+                    "    L=%2d: Fa[b][d]=%+12.8f Fb[b][d]=%+12.8f"
+                    " na_b=%d nb_b=%d C_L=%+8.4f\n",
+                    L, Fa[b][d], Fb[b][d], active_space_->alpha_occ(L, 1), active_space_->beta_occ(L, 1), CL);
             }
         }
 
@@ -4340,13 +4320,11 @@ void REKS::print_SI_energies() const {
         if (nsi > 0 && nsi <= 18) {
             outfile->Printf("\n  Full SI Hamiltonian (%dx%d):\n", nsi, nsi);
             outfile->Printf("  %4s", "");
-            for (int j = 0; j < nsi; ++j)
-                outfile->Printf(" %11d", j);
+            for (int j = 0; j < nsi; ++j) outfile->Printf(" %11d", j);
             outfile->Printf("\n");
             for (int i = 0; i < nsi; ++i) {
                 outfile->Printf("  %4d", i);
-                for (int j = 0; j < nsi; ++j)
-                    outfile->Printf(" %+11.6f", si_result_.hamiltonian[i * nsi + j]);
+                for (int j = 0; j < nsi; ++j) outfile->Printf(" %+11.6f", si_result_.hamiltonian[i * nsi + j]);
                 outfile->Printf("\n");
             }
         }
@@ -4445,19 +4423,17 @@ void REKS::delocalize_active_pairs() {
                 }
 
                 if (reks_debug_ >= 2) {
-                    outfile->Printf(
-                        "  [DELOC] iter=%d unit=%d pair(%d,%d) ff=%.8f->%.8f phi=%.6f(%.1fdeg) NR=%d %s\n",
-                        iteration_, u, mo_p, mo_q, result.ff_before, result.ff_after,
-                        result.phi, result.phi * 180.0 / M_PI, result.nr_iters,
-                        result.converged ? "ok" : "FAIL");
+                    outfile->Printf("  [DELOC] iter=%d unit=%d pair(%d,%d) ff=%.8f->%.8f phi=%.6f(%.1fdeg) NR=%d %s\n",
+                                    iteration_, u, mo_p, mo_q, result.ff_before, result.ff_after, result.phi,
+                                    result.phi * 180.0 / M_PI, result.nr_iters, result.converged ? "ok" : "FAIL");
                 }
             }
         }
     }
 
     if (reks_debug_ >= 1) {
-        outfile->Printf("  [DELOC] iter=%d rotated=%d max_phi=%.6f(%.1fdeg)\n",
-                        iteration_, n_rotated, max_phi, max_phi * 180.0 / M_PI);
+        outfile->Printf("  [DELOC] iter=%d rotated=%d max_phi=%.6f(%.1fdeg)\n", iteration_, n_rotated, max_phi,
+                        max_phi * 180.0 / M_PI);
     }
 
     Cb_->copy(Ca_);
