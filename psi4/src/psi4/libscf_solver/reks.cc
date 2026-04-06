@@ -1854,6 +1854,7 @@ void REKS::allocate_reks_matrices() {
 // ---------------------------------------------------------------------------
 
 void REKS::build_base_densities() {
+    timer_on("REKS: build_base_densities");
     // Builds base density matrices for all occupation patterns from current orbitals Ca_
     // For REKS(2,2): patterns 0-3 (D00, D01, D10, D11)
     // For REKS(4,4): patterns 0-15
@@ -1912,6 +1913,7 @@ void REKS::build_base_densities() {
             outfile->Printf("  Pattern %d (n_occ=%d): tr(D*S) = %8.4f\n", p, n_occ, base_densities_[p]->vector_dot(S_));
         }
     }
+    timer_off("REKS: build_base_densities");
 }
 
 void REKS::compute_weighting_factors() {
@@ -1951,6 +1953,7 @@ void REKS::compute_weighting_factors() {
 // ---------------------------------------------------------------------------
 
 void REKS::build_sa_focks() {
+    timer_on("REKS: build_sa_focks");
     // Build UHF-like Fock matrices for SA microstates only (L=0..n_sa-1).
     // SI-only microstates (L=n_sa..n_total-1) have C_L=0 during SCF and are
     // computed post-SCF by compute_si().
@@ -2239,6 +2242,7 @@ void REKS::build_sa_focks() {
                             alpha_idx, beta_idx, tr_alpha, tr_beta);
         }
     }
+    timer_off("REKS: build_sa_focks");
 }
 
 // ---------------------------------------------------------------------------
@@ -2981,6 +2985,7 @@ void REKS::form_G() {
 }
 
 void REKS::form_F() {
+    timer_on("REKS: form_F");
     // For SAD guess iteration: F = H + G
     if (sad_ && iteration_ <= 0) {
         if (reks_debug_ >= 1) {
@@ -2988,6 +2993,7 @@ void REKS::form_F() {
         }
         Fa_->copy(H_);
         Fa_->add(G_);
+        timer_off("REKS: form_F");
         return;
     }
 
@@ -3437,6 +3443,7 @@ void REKS::form_F() {
     // Note: W_ac and W_bd are accumulated in fock_sa_to_macro() with 3SA weights.
     // The proper 9SI Lagrangians require POST-SCF optimization of OSS3/OSS4 FONs,
     // which is done by calling optimize_inter_pair_fons() after SCF convergence.
+    timer_off("REKS: form_F");
 }
 
 SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
