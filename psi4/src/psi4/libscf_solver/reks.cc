@@ -388,7 +388,6 @@ void REKS::combined_step() {
         if (trah_state_.prev_predicted > pred_threshold) {
             double actual_decrease = trah_state_.prev_energy - E_SA_actual;
             double rho = actual_decrease / trah_state_.prev_predicted;
-            trah_state_.prev_rho = rho;
             if (reks_debug_ >= 1) {
                 outfile->Printf("  [TRAH] iter=%d E_prev=%14.8f E_now=%14.8f actual=%12.8f pred=%12.8f rho=%8.4f %s\n",
                                 iteration_, trah_state_.prev_energy, E_SA_actual, actual_decrease,
@@ -677,30 +676,20 @@ void REKS::combined_step() {
                 }
 
                 // Rank-2 BFGS update: B = B - (Bs)(Bs)^T/(s^TBs) + (y)(y)^T/(y^Ts)
-                // Gate by rho: skip when model quality is poor (rho >> 1 at boundary,
-                // rho < 0 handled separately by consecutive_bad_rho_ reset).
-                // This prevents poisoning B_oo with secant pairs from non-quadratic landscape.
-                constexpr double BFGS_RHO_MAX = 5.0;
-                bool rho_ok = (trah_state_.prev_rho > 0.0 && trah_state_.prev_rho <= BFGS_RHO_MAX);
-                if (sTBs > 1e-15 && yTs > 1e-15 && rho_ok) {
+                if (sTBs > 1e-15 && yTs > 1e-15) {
                     for (int i = 0; i < n_rot; ++i)
                         for (int j = 0; j < n_rot; ++j)
                             bfgs_B_[i * n_rot + j] += -Bs[i] * Bs[j] / sTBs + y_orb[i] * y_orb[j] / yTs;
                     bfgs_update_count_++;
 
                     if (reks_debug_ >= 1) {
-                        outfile->Printf("  [BFGS] iter=%d update #%d: sTBs=%.6f yTs=%.6f theta=%.4f rho=%.2f B_oo_diag=[",
-                                        iteration_, bfgs_update_count_, sTBs, yTs, theta, trah_state_.prev_rho);
+                        outfile->Printf("  [BFGS] iter=%d update #%d: sTBs=%.6f yTs=%.6f theta=%.4f B_oo_diag=[",
+                                        iteration_, bfgs_update_count_, sTBs, yTs, theta);
                         for (int i = 0; i < n_rot; ++i) outfile->Printf(" %.4f", bfgs_B_[i * n_rot + i]);
                         outfile->Printf(" ]\n");
                     }
                 } else if (reks_debug_ >= 1) {
-                    if (!rho_ok) {
-                        outfile->Printf("  [BFGS] iter=%d update SKIPPED: rho=%.2f (max=%.1f)\n",
-                                        iteration_, trah_state_.prev_rho, BFGS_RHO_MAX);
-                    } else {
-                        outfile->Printf("  [BFGS] iter=%d update SKIPPED: sTBs=%.2e yTs=%.2e\n", iteration_, sTBs, yTs);
-                    }
+                    outfile->Printf("  [BFGS] iter=%d update SKIPPED: sTBs=%.2e yTs=%.2e\n", iteration_, sTBs, yTs);
                 }
             } else if (reks_debug_ >= 1) {
                 outfile->Printf("  [BFGS] iter=%d update SKIPPED: ||s_orb||=%.2e < 1e-8\n", iteration_,
@@ -1090,20 +1079,20 @@ void REKS::combined_step() {
             reks::TrustRegionSolver::predicted_decrease(gh.g.data(), gh.H.data(), step_result.step.data(), N);
     }
 
-    // 6c. Intra-pair kappa damping -- DISABLED.
-    //     Was crushing convergence at dissociation limits where active orbital
-    //     gaps are physically small (e.g. H2 R=4.5: gap=0.0016, damp=0.016,
-    //     kappa reduced 65x). BFGS step was correct (rho=1.0) but damping
-    //     killed it. See _NOTES_DIIS_CONDITIONS.md for analysis.
-#if 0
+    // 6c. Intra-pair kappa damping for near-degenerate GVB pairs.
+    //     When the orbital energy gap within a pair approaches zero, the energy surface
+    //     is flat in the intra-pair rotation direction. Any kappa step there is noise-driven
+    //     and accumulates over iterations, causing spontaneous orbital localization.
+    //     Damping factor: gap / GAP_THRESHOLD -> 0 at degeneracy, 1 at threshold.
     {
-        constexpr double GAP_THRESHOLD = 0.1;
+        constexpr double GAP_THRESHOLD = 0.1;  // orbital gap (Ha) below which damping activates
         double* eps = epsilon_a_->pointer(0);
         bool any_damped = false;
 
         int idx = 0;
         for (int i = 0; i < n_act; ++i) {
             for (int j = i + 1; j < n_act; ++j) {
+                // Check if (i, j) belong to the same GVB unit (intra-pair rotation)
                 bool is_intra_unit = false;
                 for (int u = 0; u < active_space_->n_units() && !is_intra_unit; ++u) {
                     const auto& uu = active_space_->unit(u);
@@ -1140,12 +1129,12 @@ void REKS::combined_step() {
             }
         }
 
+        // Recompute predicted decrease with damped step to keep TR management consistent
         if (any_damped) {
             step_result.predicted_decrease =
                 reks::TrustRegionSolver::predicted_decrease(gh.g.data(), gh.H.data(), step_result.step.data(), N);
         }
     }
-#endif
 
     // 6d. Cycle detection -- DISABLED for clean TRAH baseline
 #if 0
