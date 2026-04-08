@@ -1774,7 +1774,27 @@ def scf_helper(name, post_scf=True, **kwargs):
     # we can use os.path.isfile to query whether the file exists before attempting to read
     read_filename = scf_wfn.get_scratch_filename(180) + '.npy'
     if ((core.get_option('SCF', 'GUESS') == 'READ') and os.path.isfile(read_filename)):
+        # [READ_DBG] LOAD trace
+        core.print_out(f"  [READ_DBG] LOAD: <- {read_filename}\n")
+        core.print_out(f"  [READ_DBG]   target reference={core.get_option('SCF','REFERENCE')}  scf_type={core.get_option('SCF','SCF_TYPE')}\n")
+        core.print_out(f"  [READ_DBG]   target nalphapi={list(scf_wfn.nalphapi())} nbetapi={list(scf_wfn.nbetapi())} nmopi={list(scf_wfn.nmopi())}\n")
+
         old_wfn = core.Wavefunction.from_file(read_filename)
+
+        # [READ_DBG] inspect what came out of from_file BEFORE we trim to OCC
+        try:
+            _old_ca_all = old_wfn.Ca_subset("SO", "ALL")
+            _old_ca_occ = old_wfn.Ca_subset("SO", "OCC")
+            core.print_out(f"  [READ_DBG]   old_wfn.Ca_subset(SO,ALL).colspi={list(_old_ca_all.colspi())}  (full save)\n")
+            core.print_out(f"  [READ_DBG]   old_wfn.Ca_subset(SO,OCC).colspi={list(_old_ca_occ.colspi())}  (this is what we will pass)\n")
+            core.print_out(f"  [READ_DBG]   old_wfn.nalphapi={list(old_wfn.nalphapi())} nbetapi={list(old_wfn.nbetapi())}\n")
+            try:
+                core.print_out(f"  [READ_DBG]   old_wfn.molecule={old_wfn.molecule().name()} basisset={old_wfn.basisset().name()}\n")
+            except Exception:
+                pass
+            core.print_out(f"  [READ_DBG]   --> proc.py picks 'OCC' subset; for REKS singlet that DROPS active virtual MOs (Bug A)\n")
+        except Exception as _e:
+            core.print_out(f"  [READ_DBG] LOAD inspect failed: {_e}\n")
 
         Ca_occ = old_wfn.Ca_subset("SO", "OCC")
         Cb_occ = old_wfn.Cb_subset("SO", "OCC")
@@ -1929,10 +1949,37 @@ def scf_helper(name, post_scf=True, **kwargs):
     # Write checkpoint file (orbitals and basis); Can be disabled, e.g., for findif displacements
     if write_checkpoint_file and isinstance(_chkfile, str):
         filename = kwargs['write_orbitals']
+        # [READ_DBG] save trace
+        try:
+            _ca = scf_wfn.Ca()
+            _na = scf_wfn.nalphapi()
+            core.print_out(f"  [READ_DBG] SAVE (chk-file): -> {filename}\n")
+            core.print_out(f"  [READ_DBG]   reference={core.get_option('SCF','REFERENCE')}  scf_type={core.get_option('SCF','SCF_TYPE')}\n")
+            core.print_out(f"  [READ_DBG]   Ca shape: nirrep={_ca.nirrep()} rowspi={list(_ca.rowspi())} colspi={list(_ca.colspi())}\n")
+            core.print_out(f"  [READ_DBG]   nalphapi={list(_na)} nbetapi={list(scf_wfn.nbetapi())} nso={list(scf_wfn.nsopi())} nmo={list(scf_wfn.nmopi())}\n")
+            core.print_out(f"  [READ_DBG]   to_file() saves the FULL Ca_ (all nmopi cols) + epsilon + nalphapi metadata\n")
+        except Exception as _e:
+            core.print_out(f"  [READ_DBG] SAVE chk-file dbg failed: {_e}\n")
         scf_wfn.to_file(filename)
         # core.set_local_option("SCF", "ORBITALS_WRITE", filename)
     elif write_checkpoint_file:
         filename = scf_wfn.get_scratch_filename(180)
+        # [READ_DBG] save trace
+        try:
+            _ca = scf_wfn.Ca()
+            _na = scf_wfn.nalphapi()
+            core.print_out(f"  [READ_DBG] SAVE (scratch 180): -> {filename}.npy\n")
+            core.print_out(f"  [READ_DBG]   reference={core.get_option('SCF','REFERENCE')}  scf_type={core.get_option('SCF','SCF_TYPE')}\n")
+            core.print_out(f"  [READ_DBG]   Ca shape: nirrep={_ca.nirrep()} rowspi={list(_ca.rowspi())} colspi={list(_ca.colspi())}\n")
+            core.print_out(f"  [READ_DBG]   nalphapi={list(_na)} nbetapi={list(scf_wfn.nbetapi())} nso={list(scf_wfn.nsopi())} nmo={list(scf_wfn.nmopi())}\n")
+            core.print_out(f"  [READ_DBG]   to_file() persists the FULL Ca_ but proc.py LOAD path uses Ca_subset(\"SO\",\"OCC\") which will keep only nalphapi cols\n")
+            # cross-check by extracting OCC subset right now
+            _ca_occ = scf_wfn.Ca_subset("SO", "OCC")
+            core.print_out(f"  [READ_DBG]   pre-save sanity: Ca_subset(SO,OCC).colspi={list(_ca_occ.colspi())} (this is what LOAD will resurrect)\n")
+            _ca_all = scf_wfn.Ca_subset("SO", "ALL")
+            core.print_out(f"  [READ_DBG]   pre-save sanity: Ca_subset(SO,ALL).colspi={list(_ca_all.colspi())}\n")
+        except Exception as _e:
+            core.print_out(f"  [READ_DBG] SAVE scratch dbg failed: {_e}\n")
         scf_wfn.to_file(filename)
         extras.register_numpy_file(filename) # retain with -m (messy) option
 

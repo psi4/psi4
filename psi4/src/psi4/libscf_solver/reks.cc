@@ -358,6 +358,26 @@ void REKS::combined_step() {
     int n_sa = n_sa_microstates();
     int N = n_rot + n_fon;
 
+    // [READ_DBG] full state dump on entry to combined_step (early iters only)
+    if (reks_debug_ >= 1 && iteration_ <= 2) {
+        outfile->Printf("  [READ_DBG] combined_step entry iter=%d  n_act=%d n_rot=%d n_fon=%d n_sa=%d N=%d\n",
+                        iteration_, n_act, n_rot, n_fon, n_sa, N);
+        outfile->Printf("  [READ_DBG]   trah_state_.initialized=%d trust_radius=%.6f bfgs_update_count=%d\n",
+                        trah_state_.initialized ? 1 : 0, trah_state_.trust_radius, bfgs_update_count_);
+        outfile->Printf("  [READ_DBG]   guess_Ca_=%s  diis_start_=%d kappa_disabled=%d gvb_diis_active=%d\n",
+                        guess_Ca_ ? "SET" : "nullptr", diis_start_,
+                        trah_kappa_disabled_ ? 1 : 0, gvb_diis_active_ ? 1 : 0);
+        outfile->Printf("  [READ_DBG]   FON entering combined_step:");
+        for (int k = 0; k < n_fon; ++k) outfile->Printf(" f%d=%.6f", k, active_space_->get_fon(k));
+        outfile->Printf("\n");
+        outfile->Printf("  [READ_DBG]   E_micro_[0..%d]:", std::min(n_sa, 8) - 1);
+        for (int L = 0; L < n_sa && L < 8; ++L) outfile->Printf(" L%d=%.6f", L, E_micro_[L]);
+        outfile->Printf("\n");
+        outfile->Printf("  [READ_DBG]   C_micro_[0..%d]:", std::min(n_sa, 8) - 1);
+        for (int L = 0; L < n_sa && L < 8; ++L) outfile->Printf(" L%d=%.6f", L, C_micro_[L]);
+        outfile->Printf("\n");
+    }
+
     // Basin escape constants (tunable)
     constexpr int BASIN_ESCAPE_DETECT = 3;     // Iters at boundary before trigger
     constexpr double BASIN_ESCAPE_GFON = 0.1;  // |g_fon| threshold
@@ -488,6 +508,14 @@ void REKS::combined_step() {
         // CI-init from early-iteration Fock gives unreliable FON that can trap
         // the optimizer at boundary (f->2.0). Starting from 1.0 is safe and
         // lets TRAH find the correct FON from gradient information.
+        // [READ_DBG] trace whether we're discarding a perfectly good FON from
+        // propagated orbitals on a read-guess restart
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [READ_DBG] combined_step TRAH init: guess_Ca_=%s  FON before reset:",
+                            guess_Ca_ ? "SET (READ)" : "nullptr");
+            for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", active_space_->get_fon(k));
+            outfile->Printf("\n");
+        }
         auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_, iteration_);
         for (int k = 0; k < n_fon; ++k) {
             active_space_->set_fon(k, 1.0);
@@ -495,7 +523,8 @@ void REKS::combined_step() {
         if (reks_debug_ >= 1) {
             outfile->Printf("  [TRAH] iter=%d CI-init FON (raw):", iteration_);
             for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", ci_fon[k]);
-            outfile->Printf(" -> all set to 1.0\n");
+            outfile->Printf(" -> all set to 1.0%s\n",
+                            guess_Ca_ ? "  [READ_DBG: CI-init FON DISCARDED on read-guess restart]" : "");
         }
     }
 
@@ -1597,12 +1626,36 @@ void REKS::reks_common_init() {
     // all active MOs are "occupied" for the DIIS commutator to work correctly.
     // TRAH handles active-active rotations via exp(K), so Da_ being blind to
     // active-active rotation errors is acceptable.
+    outfile->Printf("  [READ_DBG] ===== reks_common_init =====\n");
+    outfile->Printf("  [READ_DBG]   reks_N=%d reks_M=%d reks_S=%d reks_L=%d reks_K=%d reks_G=%d reks_wpps=%.6f reks_scheme=%d\n",
+                    reks_N, reks_M, reks_S, reks_L, reks_K, reks_G, reks_wpps, reks_scheme);
+    outfile->Printf("  [READ_DBG]   Ncore_=%d n_active=%d n_base_densities=%d n_micro=%d n_units=%d\n",
+                    Ncore_, active_space_->n_orbitals(), active_space_->n_base_densities(),
+                    n_microstates(), active_space_->n_units());
+    outfile->Printf("  [READ_DBG]   active_mo_indices=[");
+    for (size_t i = 0; i < active_mo_indices_.size(); ++i) outfile->Printf("%s%d", i ? "," : "", active_mo_indices_[i]);
+    outfile->Printf("]\n");
+    outfile->Printf("  [READ_DBG]   nelectron_=%d multiplicity_=%d charge_=%d\n",
+                    nelectron_, multiplicity_, charge_);
+    outfile->Printf("  [READ_DBG]   nalpha_=%d nbeta_=%d nalphapi_[0]=%d nbetapi_[0]=%d  (BEFORE REKS override)\n",
+                    nalpha_, nbeta_, nalphapi_[0], nbetapi_[0]);
+    outfile->Printf("  [READ_DBG]   original_nalpha_=%d original_nbeta_=%d original_nalphapi_[0]=%d original_nbetapi_[0]=%d\n",
+                    original_nalpha_, original_nbeta_, original_nalphapi_[0], original_nbetapi_[0]);
+    outfile->Printf("  [READ_DBG]   nso[0]=%d nmo[0]=%d nirrep_=%d\n", nsopi_[0], nmopi_[0], nirrep_);
+    outfile->Printf("  [READ_DBG]   reks_use_trah=%d reks_debug=%d gvb_diis=%d\n",
+                    use_trah_ ? 1 : 0, reks_debug_, use_gvb_diis_ ? 1 : 0);
     if (reks_S > 0) {
         int n_occ_proxy = Ncore_ + active_space_->n_orbitals();
         for (int h = 0; h < nirrep_; ++h) {
             nalphapi_[h] = (h == 0) ? n_occ_proxy : 0;
             nbetapi_[h] = nalphapi_[h];
         }
+        outfile->Printf("  [READ_DBG]   S>0: nalphapi_[0] OVERRIDDEN to %d (Ncore + n_active)\n", nalphapi_[0]);
+    } else {
+        outfile->Printf("  [READ_DBG]   S==0: NO override -- nalphapi_[0] stays %d (HF default = nelectron/2)\n", nalphapi_[0]);
+        outfile->Printf("  [READ_DBG]   --> Ca_subset(SO,OCC) on this wfn will yield %d cols; %d active virt MOs are NOT in OCC subset\n",
+                        nalphapi_[0], active_space_->n_orbitals() - (nalphapi_[0] - Ncore_));
+        outfile->Printf("  [READ_DBG]   --> proc.py SAVE path uses OCC subset -> active virt cols are LOST in .npy snapshot\n");
     }
 
     // Validate w_pps: must satisfy w_pps >= 1/n_total_sa where n_total_sa includes HS if present
@@ -2861,6 +2914,22 @@ void REKS::debug_fon_solver() {
 void REKS::form_D() {
     // 1. Build standard density Da_ = C_occ * C_occ^T (needed for DIIS, convergence checks)
     auto C_occ = Ca_subset("SO", "OCC");
+    // [READ_DBG] trace OCC subset size vs. expected active space
+    if (iteration_ <= 1) {
+        outfile->Printf("  [READ_DBG] form_D iter=%d: C_occ cols=%d  nalphapi_[0]=%d  Ncore+n_active=%d\n",
+                        iteration_, C_occ->colspi()[0], nalphapi_[0],
+                        Ncore_ + active_space_->n_orbitals());
+        int nso = Ca_->rowspi()[0];
+        int ncol = std::min(nmopi_[0], 8);
+        outfile->Printf("  [READ_DBG]   Ca_ col norms at form_D iter=%d:", iteration_);
+        double** Cp = Ca_->pointer(0);
+        for (int i = 0; i < ncol; ++i) {
+            double nn = 0.0;
+            for (int mu = 0; mu < nso; ++mu) nn += Cp[mu][i] * Cp[mu][i];
+            outfile->Printf(" c%d=%.4f", i, std::sqrt(nn));
+        }
+        outfile->Printf("\n");
+    }
     Da_->gemm(false, true, 1.0, C_occ, C_occ, 0.0);
 
     // 1.5. Apply orbital localization (once only)
@@ -2911,6 +2980,12 @@ void REKS::form_D() {
 }
 
 void REKS::form_G() {
+    // [READ_DBG] form_G entry trace (only first iters)
+    if (reks_debug_ >= 1 && iteration_ <= 2) {
+        outfile->Printf("  [READ_DBG] form_G entry: iter=%d sad_=%d  Ca_subset(OCC).colspi=%d  nalphapi_[0]=%d\n",
+                        iteration_, sad_ ? 1 : 0,
+                        Ca_subset("SO", "OCC")->colspi()[0], nalphapi_[0]);
+    }
     // For SAD guess iteration (iteration_ <= 0): inline JK build
     if (sad_ && iteration_ <= 0) {
         auto C_occ_sad = Ca_subset("SO", "OCC");
@@ -2975,6 +3050,33 @@ void REKS::form_G() {
 
 void REKS::form_F() {
     timer_on("REKS: form_F");
+    // [READ_DBG] dump REKS state at the top of form_F (every iteration <= 2 only,
+    // to avoid log explosion). Captures FON, microstate energies, Ca active norms.
+    if (reks_debug_ >= 1 && iteration_ <= 2) {
+        int n_act = static_cast<int>(active_mo_indices_.size());
+        int n_fon = active_space_->n_fon_variables();
+        outfile->Printf("  [READ_DBG] form_F entry: iter=%d sad_=%d guess_Ca_=%s\n",
+                        iteration_, sad_ ? 1 : 0, guess_Ca_ ? "SET" : "nullptr");
+        outfile->Printf("  [READ_DBG]   FON:");
+        for (int k = 0; k < n_fon; ++k) outfile->Printf(" f%d=%.6f", k, active_space_->get_fon(k));
+        outfile->Printf("\n");
+        outfile->Printf("  [READ_DBG]   nalphapi_[0]=%d nbetapi_[0]=%d\n", nalphapi_[0], nbetapi_[0]);
+        outfile->Printf("  [READ_DBG]   E_micro_(size=%zu):", E_micro_.size());
+        for (size_t i = 0; i < E_micro_.size() && i < 8; ++i) outfile->Printf(" E%zu=%.6f", i, E_micro_[i]);
+        if (E_micro_.size() > 8) outfile->Printf(" ...");
+        outfile->Printf("\n");
+        // Ca_ active block norms
+        int nso = Ca_->rowspi()[0];
+        double** Cp = Ca_->pointer(0);
+        outfile->Printf("  [READ_DBG]   Ca_ active block col norms:");
+        for (int k = 0; k < n_act; ++k) {
+            int a = active_mo_indices_[k];
+            double nn = 0.0;
+            for (int mu = 0; mu < nso; ++mu) nn += Cp[mu][a] * Cp[mu][a];
+            outfile->Printf(" MO%d=%.4f", a, std::sqrt(nn));
+        }
+        outfile->Printf("\n");
+    }
     // For SAD guess iteration: F = H + G
     if (sad_ && iteration_ <= 0) {
         if (reks_debug_ >= 1) {
@@ -3472,8 +3574,38 @@ void REKS::form_C(double shift) {
     // For initial guess (iteration_ <= 0): diagonalize Fock matrix
     // This handles both SAD (iteration_ = -1) and HUCKEL/CORE/GWH (iteration_ = 0) guesses
     if (iteration_ <= 0) {
+        // [READ_DBG] capture Ca_ active-block BEFORE and AFTER the blind diagonalize
+        // so we can see whether the read orbitals survive or get rotated away.
+        int nso = Ca_->rowspi()[0];
+        int n_act = static_cast<int>(active_mo_indices_.size());
+        auto dump_active = [&](const char* tag) {
+            outfile->Printf("  [READ_DBG] form_C iter=%d %s: active block col norms:", iteration_, tag);
+            double** Cp = Ca_->pointer(0);
+            for (int k = 0; k < n_act; ++k) {
+                int a = active_mo_indices_[k];
+                double nn = 0.0;
+                for (int mu = 0; mu < nso; ++mu) nn += Cp[mu][a] * Cp[mu][a];
+                outfile->Printf(" MO%d=%.4f", a, std::sqrt(nn));
+            }
+            outfile->Printf("\n");
+        };
+        // Fa_ active-diag snapshot: tells us if F is informative or mostly zero
+        {
+            auto F_MO_tmp = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
+            double** Fmo = F_MO_tmp->pointer(0);
+            outfile->Printf("  [READ_DBG] form_C iter=%d Fa_-in-current-MO diag on active:", iteration_);
+            for (int k = 0; k < n_act; ++k) {
+                int a = active_mo_indices_[k];
+                outfile->Printf(" F[%d]=%.6f", a, Fmo[a][a]);
+            }
+            outfile->Printf("\n");
+        }
+        outfile->Printf("  [READ_DBG] form_C iter=%d guess_Ca_=%s -- taking BLIND-DIAG branch (no active-active freeze, no TRAH)\n",
+                        iteration_, guess_Ca_ ? "SET (READ)" : "nullptr");
+        dump_active("BEFORE diagonalize_F");
         diagonalize_F(Fa_, Ca_, epsilon_a_);
         find_occupation();
+        dump_active("AFTER  diagonalize_F");
         return;
     }
 
