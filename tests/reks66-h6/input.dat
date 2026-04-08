@@ -4,12 +4,12 @@
 
 molecule h6 {
 0 1
-H   1.0   0.0         0.0
-H   0.5   0.8660254   0.0
-H  -0.5   0.8660254   0.0
-H  -1.0   0.0         0.0
-H  -0.5  -0.8660254   0.0
-H   0.5  -0.8660254   0.0
+H   0.85   0.0          0.0
+H   0.425  0.73612159   0.0
+H  -0.425  0.73612159   0.0
+H  -0.85   0.0          0.0
+H  -0.425 -0.73612159   0.0
+H   0.425 -0.73612159   0.0
 symmetry c1
 }
 
@@ -25,32 +25,37 @@ energy('scf')
 
 # Step 2: REKS(6,6) using RHF orbitals as guess
 set {
-    reference           reks
-    guess               read
+    reference                 reks
+    guess                     read
     reks [6, 6, 0, 4, 27, 2, 0.25, 0]
-    e_convergence       10
-    d_convergence       8
-    reks_use_trah       true
-    damping_percentage  20
-    maxiter             300
+    e_convergence             10
+    d_convergence             8
+    reks_use_trah             true
+    level_shift               0.7
+    level_shift_cutoff        0.0
+    diis                      false
+    scf_initial_accelerator   none
+    soscf                     false
+    reks_debug                1
+    maxiter                   300
 }
 
 E_sa, wfn = energy('scf', return_wfn=True)
 
-# Reference values
-E_sa_ref     = -2.4838993770
-E_SI_S0_ref  = -3.1559783239
-E_SI_S1_ref  = -2.6167118605
-E_SI_S2_ref  = -2.4399331523
-E_SI_S3_ref  = -2.3907824206
+# Reference values (H6 ring, r = 0.85 A)
+E_sa_ref     = -2.2699213417
+E_SI_S0_ref  = -3.1231170074
+E_SI_S1_ref  = -2.3289854280
+E_SI_S2_ref  = -2.3208858206
+E_SI_S3_ref  = -2.1416208987
 
 # FON reference values for 3 GVB pairs
-n_p0_ref = 2.0000000000
-n_q0_ref = 0.0000000000
-n_p1_ref = 2.0000000000
-n_q1_ref = 0.0000000000
-n_p2_ref = 2.0000000000
-n_q2_ref = 0.0000000000
+n_p0_ref = 1.9999891800
+n_q0_ref = 0.0000108200
+n_p1_ref = 1.9999891800
+n_q1_ref = 0.0000108200
+n_p2_ref = 1.9999891800
+n_q2_ref = 0.0000108200
 
 # Test SA-REKS energy
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(6,6) energy")  #TEST

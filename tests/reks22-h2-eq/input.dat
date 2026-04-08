@@ -21,17 +21,17 @@ set {
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values
-E_sa_ref      = -0.8754443959
-E_micro0_ref  = -1.1212529903
-E_micro1_ref  =  0.0230689553
-E_micro2_ref  = -0.6801719026
-E_micro3_ref  = -0.7307080038
-E_SI_S0_ref   = -1.1212529903
-E_SI_S1_ref   = -0.6296358015
+E_sa_ref      = -0.8754444394
+E_micro0_ref  = -1.1212529352
+E_micro1_ref  =  0.0230691962
+E_micro2_ref  = -0.6801719053
+E_micro3_ref  = -0.7307079539
+E_SI_S0_ref   = -1.1212530222
+E_SI_S1_ref   = -0.6296358567
 
 # FON reference values (equilibrium = single-reference limit)
-n_a_ref = 2.0000000000
-n_d_ref = 0.0000000000
+n_a_ref = 1.9999990876
+n_d_ref = 0.0000009124
 
 # Test SA-REKS total energy
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2) energy")  #TEST

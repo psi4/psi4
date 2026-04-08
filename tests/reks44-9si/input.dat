@@ -26,15 +26,15 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values (updated for un-FACTed, un-collapsed SA weights)
 # SA-REKS
-n_a_ref = 1.9895208912
-n_d_ref = 0.0104791088
-n_b_ref = 1.6711957430
-n_c_ref = 0.3288042570
+n_a_ref = 1.9895209247
+n_d_ref = 0.0104790753
+n_b_ref = 1.6711955900
+n_c_ref = 0.3288044100
 
 # 9x9 SI-SA-REKS
-E_SI_S0_ref = -1.9813185634
-E_SI_S1_ref = -1.7161713627
-E_SI_S2_ref = -1.6751842506
+E_SI_S0_ref = -1.9813186139
+E_SI_S1_ref = -1.7161714406
+E_SI_S2_ref = -1.6751842760
 
 # Test FON values
 compare_values(n_a_ref, wfn.get_fon_p(0), 7, "FON n_a (pair 0)")  #TEST

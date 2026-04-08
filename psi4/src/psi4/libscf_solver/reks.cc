@@ -1200,7 +1200,7 @@ void REKS::combined_step() {
     //    cap at margin instead. This gives orbitals one iteration to adapt
     //    near the boundary. Once inside the margin zone, small steps are allowed
     //    through, so genuine closed-shell reaches f=2.0 naturally.
-    constexpr double fon_bnd_margin = 1e-6;  // cap target for big-jump guard
+    constexpr double fon_bnd_margin = 1e-8;  // cap target for big-jump guard
     std::vector<double> fon_pre(n_fon), fon_post(n_fon);
     for (int k = 0; k < n_fon; ++k) {
         fon_pre[k] = x_current[n_rot + k];
