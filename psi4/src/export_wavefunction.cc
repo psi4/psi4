@@ -451,6 +451,12 @@ void export_wavefunction(py::module& m) {
              "Returns a new wavefunction with internal data converted to C_1 symmetry, using pre-c1-constructed "
              "BasisSet *basis*",
              "basis"_a)
+        .def("guess_fon",
+             py::overload_cast<SharedMatrix>(&scf::REKS::guess_fon),
+             "Seed the REKS FON vector from a saved wavefunction for the READ guess path. "
+             "Matrix must have n_fon_variables entries in (1, n_fon) or (n_fon, 1) layout. "
+             "Values within 1e-8 of 0.0 or 2.0 are clamped away from the boundary.",
+             "fon"_a)
         .def("get_microstate_energy", &scf::REKS::get_microstate_energy,
              "Returns the microstate energy for index L", "L"_a)
         .def("get_f_value", &scf::REKS::get_f_value, "Returns f_interp value for GVB pair", "pair"_a = 0)

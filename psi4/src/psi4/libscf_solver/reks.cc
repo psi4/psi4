@@ -121,6 +121,164 @@ void REKS::damping_update(double damp) {
     Da_->axpy(damp, Dold_);
 }
 
+// ---------------------------------------------------------------------------
+// REKS::guess() override
+// ---------------------------------------------------------------------------
+//
+// Plan X-pure (see _REPORT_READGUESS_VERIFIED.md §3.1). REKS owns its READ
+// semantics so that HF::guess's READ branch (hf.cc:1118-1125) never fires
+// for REKS and never overwrites nalphapi_/nalpha_ from guess_Ca_->colspi().
+//
+// Rationale: for singlet REKS, nalphapi_ stays at the HF default
+// (nelectron/2) and does NOT include the active virtuals. proc.py now
+// passes a full nmopi-column guess_Ca_ (subset "ALL"), which would trigger
+// HF::guess to set nalphapi_=nmopi -- wrong for REKS. We copy guess_Ca_
+// columns into Ca_ but intentionally leave nalphapi_/nalpha_ alone;
+// reks_common_init already set them correctly (S=0: HF default; S>0:
+// Ncore + n_active). All non-READ guess paths (SAD, CORE, GWH, HUCKEL,
+// SAPGAU) delegate to HF::guess unchanged.
+//
+void REKS::guess() {
+    std::string guess_type = options_.get_str("GUESS");
+
+    // Only intercept READ with a valid guess_Ca_. Everything else
+    // (SAD, CORE, GWH, HUCKEL, SAPGAU, READ fallback with no file)
+    // goes through HF::guess unchanged.
+    if (guess_type != "READ" || !guess_Ca_) {
+        HF::guess();
+        return;
+    }
+
+    if (print_) {
+        outfile->Printf(
+            "  SCF Guess: REKS orbitals restored from previous computation "
+            "(REKS::guess override).\n\n");
+    }
+
+    // --- Dimension sanity (mirrors HF::guess READ branch) ---
+    std::string reference = options_.get_str("REFERENCE");
+    bool single_orb = (reference == "RHF");
+
+    if (single_orb) {
+        guess_Cb_ = guess_Ca_;
+    } else if (!guess_Cb_) {
+        throw PSIEXCEPTION("REKS::guess READ: guess_Ca was set but guess_Cb is missing.");
+    }
+
+    if (guess_Ca_->nirrep() != nirrep_ || guess_Cb_->nirrep() != nirrep_) {
+        throw PSIEXCEPTION("REKS::guess READ: irrep count of guess orbitals does not match wavefunction.");
+    }
+    if (guess_Ca_->rowspi() != nsopi_ || guess_Cb_->rowspi() != nsopi_) {
+        throw PSIEXCEPTION("REKS::guess READ: nsopi of guess orbitals does not match wavefunction.");
+    }
+
+    // --- Copy ALL guess columns into Ca_/Cb_ (up to nmopi_) ---
+    //
+    // Unlike HF::guess, we do NOT clamp to nalphapi_. The proc.py edit now
+    // passes nmopi-column Ca/Cb for REKS (subset "ALL"); this loop copies
+    // every column so that active virtuals are preserved in Ca_.
+    for (int h = 0; h < nirrep_; ++h) {
+        int ncols = std::min(guess_Ca_->colspi()[h], nmopi_[h]);
+        for (int i = 0; i < ncols; ++i) {
+            C_DCOPY(nsopi_[h],
+                    &guess_Ca_->pointer(h)[0][i], guess_Ca_->colspi()[h],
+                    &Ca_->pointer(h)[0][i],      nmopi_[h]);
+        }
+    }
+
+    if (single_orb) {
+        Cb_ = Ca_;
+    } else {
+        for (int h = 0; h < nirrep_; ++h) {
+            int ncols = std::min(guess_Cb_->colspi()[h], nmopi_[h]);
+            for (int i = 0; i < ncols; ++i) {
+                C_DCOPY(nsopi_[h],
+                        &guess_Cb_->pointer(h)[0][i], guess_Cb_->colspi()[h],
+                        &Cb_->pointer(h)[0][i],      nmopi_[h]);
+            }
+        }
+    }
+
+    // --- Intentionally DO NOT overwrite nalphapi_/nbetapi_/nalpha_/nbeta_ ---
+    //
+    // reks_common_init() has already set them:
+    //   S == 0: nalphapi_ = HF default (nelectron/2). Correct for the
+    //           2-electron proxy Da_ used by form_D via Ca_subset(SO,OCC).
+    //   S  > 0: nalphapi_ = Ncore + n_active. Correct for the all-active
+    //           proxy used by DIIS in high-spin branches.
+    //
+    // HF::guess's generic READ branch at hf.cc:1118-1125 would overwrite
+    // both to guess_Ca_->colspi() = nmopi, which is wrong for REKS. By
+    // handling READ here, we bypass that overwrite entirely.
+
+    // --- Restore FON from guess_fon_ (if set by proc.py READ path) ---
+    //
+    // guess_fon_ is populated by proc.py when the saved wavefunction is a
+    // REKS wfn with a matching active space. Shape is (1, n_fon) or
+    // (n_fon, 1) -- we accept either.
+    //
+    // Boundary clamping: the FON solver's big-jump guard can trap values
+    // that are exactly at 0.0 or 2.0 (saturation). A converged FON near
+    // the boundary (e.g. 1.99999999) is fine; but a user-supplied exact
+    // 2.0 or 0.0 would freeze progress. We push such values inside by
+    // fon_bnd_margin = 1e-8, the same constant used elsewhere in the
+    // TRAH solver for boundary logic.
+    if (guess_fon_ && active_space_) {
+        const int n_fon = active_space_->n_fon_variables();
+        const int rows = guess_fon_->nrow();
+        const int cols = guess_fon_->ncol();
+        const int got = rows * cols;
+        if (got == n_fon) {
+            constexpr double fon_bnd_margin = 1e-8;
+            double** Gp = guess_fon_->pointer(0);
+            outfile->Printf("  REKS READ: restoring FON from saved wavefunction:\n");
+            for (int k = 0; k < n_fon; ++k) {
+                // Accept both row-major (1, n_fon) and column (n_fon, 1) layouts
+                double f_raw = (rows == 1) ? Gp[0][k] : Gp[k][0];
+                double f = f_raw;
+                bool clamped = false;
+                if (f >= 2.0 - fon_bnd_margin) {
+                    f = 2.0 - fon_bnd_margin;
+                    clamped = true;
+                }
+                if (f <= 0.0 + fon_bnd_margin) {
+                    f = 0.0 + fon_bnd_margin;
+                    clamped = true;
+                }
+                active_space_->set_fon(k, f);
+                if (clamped) {
+                    outfile->Printf("    f[%d] = %.12f  (clamped from %.12f)\n", k, f, f_raw);
+                } else {
+                    outfile->Printf("    f[%d] = %.12f\n", k, f);
+                }
+            }
+        } else {
+            outfile->Printf(
+                "  REKS READ: WARNING -- guess_fon_ size %d does not match n_fon_variables %d; "
+                "using default FON=1.0 (active-active freeze in form_C will be DISABLED).\n",
+                got, n_fon);
+            // Drop the invalid vector so downstream gates fall back to cold path.
+            guess_fon_.reset();
+        }
+    }
+
+    if (reks_debug_ >= 1) {
+        const int n_fon = active_space_ ? active_space_->n_fon_variables() : 0;
+        outfile->Printf("  [READ_DBG] REKS::guess() post-restore FON:");
+        for (int k = 0; k < n_fon; ++k) {
+            outfile->Printf(" f%d=%.10f", k, active_space_->get_fon(k));
+        }
+        outfile->Printf(" (guess_fon_=%s)\n", guess_fon_ ? "SET" : "nullptr");
+    }
+
+    // --- Finalization (mirrors HF::guess READ tail) ---
+    format_guess();
+    form_D();
+    iteration_ = -1;
+    double guess_E = compute_initial_E();
+    (void)guess_E;  // diagnostic only; SCF loop recomputes E on iter 0
+}
+
 void REKS::form_V() {
     // Form XC potential for SAD guess.
     // Uses UV with D_alpha = D_beta (closed-shell) -> V_alpha = V_beta.
@@ -135,6 +293,36 @@ void REKS::form_V() {
 }
 
 void REKS::finalize() {
+    // Persist FON and active-space metadata on the wavefunction so that a
+    // subsequent READ guess (proc.py) can restore the state via guess_fon_.
+    //
+    // We route through set_array_variable / set_scalar_variable because the
+    // generic Wavefunction::to_file serializes those maps into matrixarr /
+    // floatvar slots of the .180.npy dict -- no binary format changes
+    // required.
+    //
+    // The three scalar metadata entries let the LOAD side validate that the
+    // saved active space matches the new REKS specification before applying
+    // the FON vector, so a REKS(2,2)->REKS(4,4) restart fails gracefully.
+    if (active_space_) {
+        const int n_fon = active_space_->n_fon_variables();
+        auto fon_mat = std::make_shared<Matrix>("REKS FON", 1, n_fon);
+        for (int k = 0; k < n_fon; ++k) {
+            fon_mat->set(0, k, active_space_->get_fon(k));
+        }
+        set_array_variable("REKS FON", fon_mat);
+        set_scalar_variable("REKS N ACTIVE ELECTRONS",
+                            static_cast<double>(active_space_->n_electrons()));
+        set_scalar_variable("REKS N ACTIVE ORBITALS",
+                            static_cast<double>(active_space_->n_orbitals()));
+        set_scalar_variable("REKS SCHEME",
+                            static_cast<double>(active_space_->scheme()));
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  REKS SAVE: persisted FON vector (n=%d) and active-space metadata\n",
+                            n_fon);
+        }
+    }
+
     si_results_.clear();
 
     if (!si_modules_.empty()) {
@@ -504,27 +692,36 @@ void REKS::combined_step() {
         // overwrites diis_start_ from options at iterate() entry.
         // combined_step() runs inside the loop, after that overwrite.
         diis_start_ = 9999;
-        // CI-init disabled: always start FON from 1.0 (equal occupancy).
-        // CI-init from early-iteration Fock gives unreliable FON that can trap
-        // the optimizer at boundary (f->2.0). Starting from 1.0 is safe and
-        // lets TRAH find the correct FON from gradient information.
-        // [READ_DBG] trace whether we're discarding a perfectly good FON from
-        // propagated orbitals on a read-guess restart
-        if (reks_debug_ >= 1) {
-            outfile->Printf("  [READ_DBG] combined_step TRAH init: guess_Ca_=%s  FON before reset:",
-                            guess_Ca_ ? "SET (READ)" : "nullptr");
-            for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", active_space_->get_fon(k));
-            outfile->Printf("\n");
-        }
-        auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_, iteration_);
-        for (int k = 0; k < n_fon; ++k) {
-            active_space_->set_fon(k, 1.0);
-        }
-        if (reks_debug_ >= 1) {
-            outfile->Printf("  [TRAH] iter=%d CI-init FON (raw):", iteration_);
-            for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", ci_fon[k]);
-            outfile->Printf(" -> all set to 1.0%s\n",
-                            guess_Ca_ ? "  [READ_DBG: CI-init FON DISCARDED on read-guess restart]" : "");
+
+        if (guess_Ca_ && guess_fon_) {
+            // READ-guess gate: FON* was already restored by REKS::guess() and
+            // is known to satisfy the stationarity of the saved solution. Do
+            // NOT run CI-init and do NOT reset to 1.0 -- that would discard
+            // the propagated state (this was the root cause of the selfread
+            // 19-iter regression, see _NOTES_HOTGUESS.md).
+            if (reks_debug_ >= 1) {
+                outfile->Printf(
+                    "  [TRAH] iter=%d CI-init SKIPPED: FON restored from READ guess, keeping",
+                    iteration_);
+                for (int k = 0; k < n_fon; ++k) {
+                    outfile->Printf(" %.10f", active_space_->get_fon(k));
+                }
+                outfile->Printf("\n");
+            }
+        } else {
+            // Cold path: CI-init from Hamiltonian diag is unreliable at the
+            // first iteration because early microstate energies are noisy;
+            // reset FON to 1.0 (equal occupancy) so TRAH can find the correct
+            // FON from gradient information over subsequent iterations.
+            auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_, iteration_);
+            for (int k = 0; k < n_fon; ++k) {
+                active_space_->set_fon(k, 1.0);
+            }
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [TRAH] iter=%d CI-init FON (raw):", iteration_);
+                for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", ci_fon[k]);
+                outfile->Printf(" -> all set to 1.0 (cold path)\n");
+            }
         }
     }
 
@@ -3025,10 +3222,28 @@ void REKS::form_G() {
     }
 
     // 3. FON optimization
-    if (use_trah_ && iteration_ > 0 && !gvb_diis_active_) {
+    //
+    // READ-guess gate: at iter==0 on a REKS->REKS restart (guess_Ca_ && guess_fon_),
+    // the FON vector was already restored to FON* by REKS::guess() and must be
+    // preserved verbatim for form_F to build Fa_ := F_reks(FON*, Ca*). Running
+    // rex_solver here would start from FON* -- since the converged FON* has a
+    // zero gradient, rex_solver is in principle a no-op, but its internal state
+    // machinery (damping, branching) is not guaranteed for boundary-clamped
+    // values like 2.0 - 1e-8. compute_weighting_factors() reads the current
+    // FON and assembles C_micro_ without touching it, which is exactly what
+    // we want.
+    const bool read_fon_iter0 =
+        (iteration_ == 0 && guess_Ca_ && guess_fon_);
+    if ((use_trah_ && iteration_ > 0 && !gvb_diis_active_) || read_fon_iter0) {
         // TRAH: FON optimization is part of combined_step() in form_C().
+        // READ iter=0: FON already restored, just compute weights.
         // Still need weights for form_F() assembly.
         compute_weighting_factors();
+        if (read_fon_iter0 && reks_debug_ >= 1) {
+            outfile->Printf(
+                "  [FORM_G] iter=%d READ-guess: skipping rex_solver, FON preserved\n",
+                iteration_);
+        }
     } else if (debug_fon_) {
         // Experimental FON solver path (activated by REKS_DEBUG_FON=true)
         debug_fon_solver();
@@ -3050,6 +3265,56 @@ void REKS::form_G() {
 
 void REKS::form_F() {
     timer_on("REKS: form_F");
+    // [READ_DBG] At iter <= 0: snapshot the INCOMING Fa_ (which is the LOADED
+    // .180.npy Fock on READ guess, or SAD's H+G on cold start) BEFORE form_F
+    // rebuilds it from microstate Focks + current FON. If the saved orbitals
+    // are genuinely converged for a particular FON*, then Ca_ should be a
+    // near-diagonal basis of this incoming Fa_. After form_F, the NEW Fa_ is
+    // built from the CURRENT FON (which is NOT the saved FON*), so Ca_ will
+    // no longer be an eigenbasis of the NEW Fa_ -- the difference captured
+    // here is exactly the "corruption".
+    if (reks_debug_ >= 1 && iteration_ <= 0 && Fa_) {
+        int nso = Ca_->rowspi()[0];
+        int nmo = Ca_->colspi()[0];
+        int n_act = static_cast<int>(active_mo_indices_.size());
+        outfile->Printf("  [READ_DBG] ===== form_F iter=%d: INCOMING Fa_ snapshot =====\n",
+                        iteration_);
+        outfile->Printf("  [READ_DBG]   sad_=%d guess_Ca_=%s\n",
+                        sad_ ? 1 : 0, guess_Ca_ ? "SET (READ)" : "nullptr");
+        if (n_act > 0 && nmo >= n_act) {
+            auto F_MO_in = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
+            double** Fmo = F_MO_in->pointer(0);
+            outfile->Printf("  [READ_DBG]   INCOMING Fa_ in MO basis, active block (if diagonal => Ca_ is eigenbasis):\n");
+            for (int i = 0; i < n_act; ++i) {
+                int mi = active_mo_indices_[i];
+                outfile->Printf("  [READ_DBG]    row%d", mi);
+                for (int j = 0; j < n_act; ++j) {
+                    int mj = active_mo_indices_[j];
+                    outfile->Printf(" %+10.6f", Fmo[mi][mj]);
+                }
+                outfile->Printf("\n");
+            }
+            double max_off_aa = 0.0;
+            for (int i = 0; i < n_act; ++i) {
+                for (int j = i + 1; j < n_act; ++j) {
+                    max_off_aa = std::max(max_off_aa,
+                                          std::abs(Fmo[active_mo_indices_[i]][active_mo_indices_[j]]));
+                }
+            }
+            double max_av_in = 0.0;
+            int last_active = active_mo_indices_.back();
+            for (int ai : active_mo_indices_) {
+                for (int v = last_active + 1; v < nmo; ++v) {
+                    max_av_in = std::max(max_av_in, std::abs(Fmo[ai][v]));
+                }
+            }
+            outfile->Printf("  [READ_DBG]   INCOMING Fa_  max_off_aa=%.6e  max_av=%.6e\n",
+                            max_off_aa, max_av_in);
+            outfile->Printf("  [READ_DBG]   (if both ~0 then Ca_ IS the eigenbasis of incoming Fa_)\n");
+        }
+        outfile->Printf("  [READ_DBG] ===== end INCOMING =====\n");
+    }
+
     // [READ_DBG] dump REKS state at the top of form_F (every iteration <= 2 only,
     // to avoid log explosion). Captures FON, microstate energies, Ca active norms.
     if (reks_debug_ >= 1 && iteration_ <= 2) {
@@ -3571,41 +3836,33 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
 }
 
 void REKS::form_C(double shift) {
-    // For initial guess (iteration_ <= 0): diagonalize Fock matrix
-    // This handles both SAD (iteration_ = -1) and HUCKEL/CORE/GWH (iteration_ = 0) guesses
+    // For initial guess (iteration_ <= 0): dispatch between READ-guess and
+    // cold-start paths.
+    //
+    // READ-guess path (guess_Ca_ && guess_fon_): trust the loaded active
+    // basis + restored FON, run the MO-basis Fock update with the active
+    // block frozen, letting only core-virtual rotations clean up.
+    //
+    // Cold-start path (SAD, CORE, GWH, HUCKEL, or cross-reference READ
+    // where guess_fon_ is null): unchanged behavior -- blind-diagonalize
+    // Fa_ to build a fresh orbital set.
     if (iteration_ <= 0) {
-        // [READ_DBG] capture Ca_ active-block BEFORE and AFTER the blind diagonalize
-        // so we can see whether the read orbitals survive or get rotated away.
-        int nso = Ca_->rowspi()[0];
-        int n_act = static_cast<int>(active_mo_indices_.size());
-        auto dump_active = [&](const char* tag) {
-            outfile->Printf("  [READ_DBG] form_C iter=%d %s: active block col norms:", iteration_, tag);
-            double** Cp = Ca_->pointer(0);
-            for (int k = 0; k < n_act; ++k) {
-                int a = active_mo_indices_[k];
-                double nn = 0.0;
-                for (int mu = 0; mu < nso; ++mu) nn += Cp[mu][a] * Cp[mu][a];
-                outfile->Printf(" MO%d=%.4f", a, std::sqrt(nn));
+        if (guess_Ca_ && guess_fon_) {
+            if (reks_debug_ >= 1) {
+                outfile->Printf(
+                    "  [FORM_C] iter=%d READ-guess path: MO-basis update with frozen active block\n",
+                    iteration_);
             }
-            outfile->Printf("\n");
-        };
-        // Fa_ active-diag snapshot: tells us if F is informative or mostly zero
-        {
-            auto F_MO_tmp = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
-            double** Fmo = F_MO_tmp->pointer(0);
-            outfile->Printf("  [READ_DBG] form_C iter=%d Fa_-in-current-MO diag on active:", iteration_);
-            for (int k = 0; k < n_act; ++k) {
-                int a = active_mo_indices_[k];
-                outfile->Printf(" F[%d]=%.6f", a, Fmo[a][a]);
-            }
-            outfile->Printf("\n");
+            form_C_read_guess_update();
+            return;
         }
-        outfile->Printf("  [READ_DBG] form_C iter=%d guess_Ca_=%s -- taking BLIND-DIAG branch (no active-active freeze, no TRAH)\n",
-                        iteration_, guess_Ca_ ? "SET (READ)" : "nullptr");
-        dump_active("BEFORE diagonalize_F");
+
+        // Cold start: unchanged blind-diag
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [FORM_C] iter=%d cold path: blind-diag of Fa_\n", iteration_);
+        }
         diagonalize_F(Fa_, Ca_, epsilon_a_);
         find_occupation();
-        dump_active("AFTER  diagonalize_F");
         return;
     }
 
@@ -3790,6 +4047,102 @@ void REKS::form_C(double shift) {
         for (int i = std::max(0, first_active - 2); i < std::min(N, last_active + 3); ++i) {
             outfile->Printf("    eps(%d) = %10.6f\n", i, eps_p[i]);
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// REKS::form_C_read_guess_update
+// ---------------------------------------------------------------------------
+//
+// MO-basis Fock update used at iter<=0 when a trusted REKS->REKS READ guess
+// is in play (guess_Ca_ && guess_fon_ both set).
+//
+// Semantics mirror the iter>0 TRAH code path: transform Fa_ to the current
+// MO basis, zero the active-active off-diagonal block (freeze), diagonalize,
+// then apply the unitary rotation to Ca_. No OrbitalGuard staircase, no
+// swap detection, no phase fix -- the loaded orbitals are already correctly
+// ordered and phased by the preceding run.
+//
+// The correctness argument:
+//   - guess_fon_ restored FON* in active_space_ during REKS::guess()
+//   - form_G just ran build_sa_focks() using this FON and the loaded Ca_
+//   - form_F just assembled Fa_ := F_reks(FON*, Ca*), which IS the Fock
+//     for which Ca* is an eigenbasis up to tiny numerical residuals
+//   - Therefore F_MO = Ca^T * Fa_ * Ca has the active block near-diagonal
+//     and the active-virtual block near-zero
+//   - Zeroing active-active off-diagonals protects against any 1e-5 noise
+//     that could otherwise rotate within the active manifold
+//   - Diagonalizing the rest (core-core, active-virt, virt-virt) cleans up
+//     any residual coupling without touching the active identity
+//
+// When the Ca and FON are a bit stale (e.g. neighboring geometry in an
+// optimization), the active block is not diagonal but close; freezing it
+// still prevents catastrophic rotation, and iter>=1 TRAH combined_step()
+// can deliver the true refinement via exp(K).
+void REKS::form_C_read_guess_update() {
+    const int N = nsopi_[0];
+    const int n_act = static_cast<int>(active_mo_indices_.size());
+
+    // Step 1: F_MO = Ca^T * Fa_ * Ca
+    auto F_MO = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
+
+    // Step 2: Freeze active-active off-diagonals
+    double** Fmo = F_MO->pointer(0);
+    double max_off_aa = 0.0;
+    double max_off_av = 0.0;
+    int last_active = (n_act > 0) ? active_mo_indices_.back() : -1;
+    for (int i = 0; i < n_act; ++i) {
+        int mi = active_mo_indices_[i];
+        for (int j = 0; j < n_act; ++j) {
+            int mj = active_mo_indices_[j];
+            if (i != j) {
+                max_off_aa = std::max(max_off_aa, std::abs(Fmo[mi][mj]));
+                Fmo[mi][mj] = 0.0;
+            }
+        }
+        for (int v = last_active + 1; v < N; ++v) {
+            max_off_av = std::max(max_off_av, std::abs(Fmo[mi][v]));
+        }
+    }
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf(
+            "  [FORM_C] iter=%d read_guess_update: pre-diag F_MO max_off_aa=%.3e (zeroed) "
+            "max_off_av=%.3e\n",
+            iteration_, max_off_aa, max_off_av);
+    }
+
+    // Step 3: Diagonalize the frozen-active F_MO
+    auto U = std::make_shared<Matrix>("U (read-guess)", N, N);
+    auto eps = std::make_shared<Vector>("eps (read-guess)", N);
+    F_MO->diagonalize(U, eps);
+
+    // Step 4: Ca_ = Ca_ * U (in place)
+    auto Ca_new = linalg::doublet(Ca_, U, false, false);
+    Ca_->copy(Ca_new);
+    Cb_->copy(Ca_);
+
+    // Step 5: Copy eigenvalues
+    double* eps_in = eps->pointer();
+    double* eps_a = epsilon_a_->pointer(0);
+    for (int i = 0; i < N; ++i) {
+        eps_a[i] = eps_in[i];
+    }
+    epsilon_b_->copy(*epsilon_a_);
+
+    find_occupation();
+
+    if (reks_debug_ >= 1) {
+        // Report how much the active columns actually moved by checking the
+        // diagonal of U on active rows. If freeze was effective, these are ~1.
+        double** Up = U->pointer(0);
+        outfile->Printf("  [FORM_C] iter=%d read_guess_update: U active diag =",
+                        iteration_);
+        for (int i = 0; i < n_act; ++i) {
+            int mi = active_mo_indices_[i];
+            outfile->Printf(" %+.6f", Up[mi][mi]);
+        }
+        outfile->Printf("\n");
     }
 }
 

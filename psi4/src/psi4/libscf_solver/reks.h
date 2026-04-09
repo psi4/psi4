@@ -388,11 +388,48 @@ class REKS : public HF {
     bool reks_report_all_solutions_ = false;
 
     // ========================================================================
+    // READ-guess FON channel
+    // ========================================================================
+    //
+    // FON is state that lives inside active_space_ and is lost across SCF
+    // invocations because active_space_ is rebuilt in reks_common_init with
+    // default FON=1.0. For REKS->REKS READ restarts we route the saved FON
+    // vector through this member (set by proc.py via the guess_fon() setter)
+    // and apply it in REKS::guess() before the first form_F.
+    //
+    // Presence of guess_fon_ (together with guess_Ca_) also signals to
+    // form_C, form_G, and combined_step that the loaded active-space basis
+    // is trusted: active-active block is frozen in form_C iter=0, rex_solver
+    // is skipped in form_G iter=0, and the CI-init FON reset in
+    // combined_step's first call is bypassed.
+    SharedMatrix guess_fon_;
+
+    // ========================================================================
     // Protected Methods
     // ========================================================================
 
     /// REKS-specific initialization
     void reks_common_init();
+
+    /// MO-basis Fock update for iter<=0 on a trusted READ guess.
+    ///
+    /// Analogue of the iter>0 TRAH path's F_MO-diagonalize-rotate sequence,
+    /// stripped down: no OrbitalGuard staircase, no swap detection, no
+    /// phase-fix post processing. We trust that the loaded orbitals are
+    /// already correctly ordered and phased, and that FON has been
+    /// restored via guess_fon_ so the active-active block of F_MO is
+    /// essentially diagonal.
+    ///
+    /// Steps:
+    ///   1. F_MO = Ca^T * Fa_ * Ca
+    ///   2. Zero active-active off-diagonals (freeze active block)
+    ///   3. Diagonalize F_MO -> U, eps
+    ///   4. Ca_ = Ca_ * U (in place), epsilon_a_ = eps
+    ///   5. find_occupation()
+    ///
+    /// Called only from form_C() when iteration_ <= 0 and guess_Ca_ and
+    /// guess_fon_ are both set.
+    void form_C_read_guess_update();
 
     /// Allocate all REKS-specific matrices
     void allocate_reks_matrices();
@@ -438,6 +475,12 @@ class REKS : public HF {
     void save_density_and_energy() override;
     double compute_initial_E() override;
     void damping_update(double damp) override;
+    /// REKS-specific guess handling. For READ guess, propagates the full Ca
+    /// matrix (active virtuals included) without overwriting nalphapi_ /
+    /// nalpha_, which are already correct from reks_common_init. For all
+    /// other guess types (SAD, CORE, GWH, HUCKEL, SAPGAU), delegates to
+    /// HF::guess().
+    void guess() override;
     void form_D() override;
     void form_G() override;
     void form_V() override;           ///< Use UV for spin-polarized XC
@@ -520,6 +563,23 @@ class REKS : public HF {
 
     /// Return UV potential for Python finalize (quadrature_values)
     std::shared_ptr<VBase> V_potential() const override { return uv_potential_; }
+
+    /// Seed the active-space FON vector from a saved wavefunction.
+    ///
+    /// Called by proc.py during the READ-guess path before compute_energy().
+    /// The matrix must have exactly n_fon_variables() entries (row-major,
+    /// shape (1, n_fon) or (n_fon, 1)). Values are applied in REKS::guess()
+    /// after guess_Ca_ has been copied into Ca_, with boundary clamping:
+    /// values within fon_bnd_margin (1e-8) of 0.0 or 2.0 are pushed inside
+    /// to avoid trapping the FON solver at the boundary.
+    ///
+    /// For cross-reference reads (e.g. RHF -> REKS) or when the saved
+    /// wavefunction has no FON slot, this is never called and guess_fon_
+    /// stays null -- form_C iter=0 then falls back to blind-diag.
+    void guess_fon(SharedMatrix fon) { guess_fon_ = fon; }
+
+    /// Read-only access to the READ-guess FON vector (nullptr if not set).
+    SharedMatrix guess_fon() const { return guess_fon_; }
 
     // ========================================================================
     // Accessors for Testing & Analysis

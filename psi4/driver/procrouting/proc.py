@@ -1796,26 +1796,93 @@ def scf_helper(name, post_scf=True, **kwargs):
         except Exception as _e:
             core.print_out(f"  [READ_DBG] LOAD inspect failed: {_e}\n")
 
-        Ca_occ = old_wfn.Ca_subset("SO", "OCC")
-        Cb_occ = old_wfn.Cb_subset("SO", "OCC")
+        # REKS active virtuals carry fractional occupation and are physically
+        # significant. For singlet REKS, nalphapi_ remains at the HF default
+        # (nelectron/2), so Ca_subset("SO","OCC") would silently drop the
+        # active virtuals on load. Pass the full Ca instead; REKS::guess()
+        # will handle the nalphapi_ semantics correctly (no overwrite).
+        #
+        # IMPORTANT: only do this when BOTH sides are REKS. Cross-reference
+        # reads such as RHF -> REKS(N,M) (tests/reks66-h6) need the original
+        # "OCC" path: the RHF virtual MOs are not the REKS active virtuals,
+        # and passing them in full seeds REKS with the wrong active-space
+        # starting structure, selecting a different FON basin (observed:
+        # reks66-h6 diverges by 23 mHa when given all RHF cols). For non-REKS
+        # sources, blind-diag of F_reks at form_C iter 0 rebuilds the active
+        # virtuals from scratch, which is the behavior expected by the test.
+        reks_guess = isinstance(scf_wfn, core.REKS)
+        old_is_reks = (old_wfn.name() == "REKS")
+        reks_to_reks = reks_guess and old_is_reks
+        subset_label = "ALL" if reks_to_reks else "OCC"
+
+        Ca_in = old_wfn.Ca_subset("SO", subset_label)
+        Cb_in = old_wfn.Cb_subset("SO", subset_label)
 
         if old_wfn.molecule().schoenflies_symbol() != scf_molecule.schoenflies_symbol():
             raise ValidationError("Cannot compute projection of different symmetries.")
 
         if old_wfn.basisset().name() == scf_wfn.basisset().name():
             core.print_out(f"  Reading orbitals from file {read_filename}, no projection.\n\n")
-            scf_wfn.guess_Ca(Ca_occ)
-            scf_wfn.guess_Cb(Cb_occ)
+            scf_wfn.guess_Ca(Ca_in)
+            scf_wfn.guess_Cb(Cb_in)
         else:
             core.print_out(f"  Reading orbitals from file {read_filename}, projecting to new basis.\n\n")
             core.print_out("  Computing basis projection from %s to %s\n\n" % (old_wfn.basisset().name(), scf_wfn.basisset().name()))
 
-            pCa = scf_wfn.basis_projection(Ca_occ, old_wfn.nalphapi(), old_wfn.basisset(), scf_wfn.basisset())
-            pCb = scf_wfn.basis_projection(Cb_occ, old_wfn.nbetapi(), old_wfn.basisset(), scf_wfn.basisset())
+            noccpi_a = old_wfn.nmopi() if reks_to_reks else old_wfn.nalphapi()
+            noccpi_b = old_wfn.nmopi() if reks_to_reks else old_wfn.nbetapi()
+            pCa = scf_wfn.basis_projection(Ca_in, noccpi_a, old_wfn.basisset(), scf_wfn.basisset())
+            pCb = scf_wfn.basis_projection(Cb_in, noccpi_b, old_wfn.basisset(), scf_wfn.basisset())
             scf_wfn.guess_Ca(pCa)
             scf_wfn.guess_Cb(pCb)
 
-        # Strip off headers to only get R, RO, U, CU
+        # REKS -> REKS hot restart: transport the FON vector from the saved
+        # active space into the new scf_wfn via the guess_fon_ channel.
+        # proc.py owns compatibility validation -- guess_fon() in C++ trusts
+        # that the vector matches the target n_fon.
+        #
+        # We guard on reks_to_reks to skip the whole block for cross-reference
+        # reads. Missing variables (e.g. RHF .npy, older REKS .npy before the
+        # save hook existed) fall through to the default FON=1.0 path, which
+        # then disables the active-block freeze in form_C iter=0 -- mirroring
+        # cold-start behavior.
+        if reks_to_reks:
+            try:
+                old_fon_mat = old_wfn.array_variable("REKS FON")
+            except Exception:
+                old_fon_mat = None
+            if old_fon_mat is not None:
+                try:
+                    old_n_e = int(round(old_wfn.scalar_variable("REKS N ACTIVE ELECTRONS")))
+                    old_n_o = int(round(old_wfn.scalar_variable("REKS N ACTIVE ORBITALS")))
+                    new_reks_spec = core.get_option("SCF", "REKS")
+                    new_n_e = int(round(new_reks_spec[0]))
+                    new_n_o = int(round(new_reks_spec[1]))
+                    if (old_n_e, old_n_o) == (new_n_e, new_n_o):
+                        scf_wfn.guess_fon(old_fon_mat)
+                        fon_flat = old_fon_mat.to_array().flatten().tolist()
+                        core.print_out(
+                            f"  REKS READ: transporting FON {fon_flat} from saved wavefunction\n")
+                    else:
+                        core.print_out(
+                            f"  REKS READ: active space mismatch "
+                            f"({old_n_e},{old_n_o}) -> ({new_n_e},{new_n_o}); "
+                            f"FON not restored, falling back to default\n")
+                except Exception as _fon_err:
+                    core.print_out(
+                        f"  REKS READ: FON metadata missing ({_fon_err}); "
+                        f"falling back to default\n")
+            else:
+                core.print_out(
+                    "  REKS READ: saved wavefunction has no FON slot; "
+                    "falling back to default (cold-start convergence expected)\n")
+
+        # Strip off headers to only get R, RO, U, CU.
+        # For non-REKS -> REKS reads (OCC path), we still need reset_occ_=True
+        # because HF::guess will overwrite nalphapi_ from the OCC column count
+        # (which equals old_wfn.nalpha, not the REKS target). For REKS -> REKS
+        # reads, REKS::guess handles the copy without overwriting nalphapi_
+        # and no restoration is needed.
         old_ref = old_wfn.name().replace("KS", "").replace("HF", "")
         new_ref = scf_wfn.name().replace("KS", "").replace("HF", "")
         if old_ref != new_ref:
