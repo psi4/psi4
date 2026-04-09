@@ -266,9 +266,47 @@ void REKS::guess() {
         const int n_fon = active_space_ ? active_space_->n_fon_variables() : 0;
         outfile->Printf("  [READ_DBG] REKS::guess() post-restore FON:");
         for (int k = 0; k < n_fon; ++k) {
-            outfile->Printf(" f%d=%.10f", k, active_space_->get_fon(k));
+            outfile->Printf(" f%d=%.15f", k, active_space_->get_fon(k));
         }
         outfile->Printf(" (guess_fon_=%s)\n", guess_fon_ ? "SET" : "nullptr");
+    }
+
+    // Defensive orthonormality check on the loaded guess. In the MO metric
+    // of the current AO basis, Ca should satisfy C^T S C = I. A non-trivial
+    // deviation here means either (a) proc.py did not project between a
+    // different-geometry source and this target, or (b) the saved Ca was
+    // itself non-orthonormal. Either case corrupts downstream form_D /
+    // form_F / form_C and drives SCF into the wrong basin. We print a one-
+    // line summary so regressions are visible without dumping matrices.
+    if (S_) {
+        const int nso = Ca_->rowspi()[0];
+        const int nmo = Ca_->colspi()[0];
+        double** Cp = Ca_->pointer(0);
+        double** Sp = S_->pointer(0);
+        double max_diag_err = 0.0, max_offdiag = 0.0;
+        for (int i = 0; i < nmo; ++i) {
+            for (int j = 0; j < nmo; ++j) {
+                double s = 0.0;
+                for (int mu = 0; mu < nso; ++mu)
+                    for (int nu = 0; nu < nso; ++nu)
+                        s += Cp[mu][i] * Sp[mu][nu] * Cp[nu][j];
+                if (i == j) max_diag_err = std::max(max_diag_err, std::abs(s - 1.0));
+                else max_offdiag = std::max(max_offdiag, std::abs(s));
+            }
+        }
+        constexpr double ORTHO_TOL = 1e-8;
+        if (max_diag_err > ORTHO_TOL || max_offdiag > ORTHO_TOL) {
+            outfile->Printf("  REKS READ: WARNING -- loaded Ca is NOT orthonormal "
+                            "in current AO metric:\n");
+            outfile->Printf("    max|diag(C^T S C) - 1| = %.3e\n", max_diag_err);
+            outfile->Printf("    max|offdiag(C^T S C)|  = %.3e\n", max_offdiag);
+            outfile->Printf("    This indicates a guess loaded from a different geometry\n"
+                            "    without basis_projection. Convergence may be degraded.\n");
+        } else if (reks_debug_ >= 1) {
+            outfile->Printf("  [READ_DBG] REKS::guess() orthonormality check: "
+                            "max|diag-1|=%.2e  max|off|=%.2e (OK)\n",
+                            max_diag_err, max_offdiag);
+        }
     }
 
     // --- Finalization (mirrors HF::guess READ tail) ---
@@ -4054,93 +4092,107 @@ void REKS::form_C(double shift) {
 // REKS::form_C_read_guess_update
 // ---------------------------------------------------------------------------
 //
-// MO-basis Fock update used at iter<=0 when a trusted REKS->REKS READ guess
-// is in play (guess_Ca_ && guess_fon_ both set).
+// Orbital update at iter<=0 when a REKS->REKS READ guess is in play
+// (guess_Ca_ && guess_fon_ both set).
 //
-// Semantics mirror the iter>0 TRAH code path: transform Fa_ to the current
-// MO basis, zero the active-active off-diagonal block (freeze), diagonalize,
-// then apply the unitary rotation to Ca_. No OrbitalGuard staircase, no
-// swap detection, no phase fix -- the loaded orbitals are already correctly
-// ordered and phased by the preceding run.
+// IMPLEMENTATION: NO-OP by design.
 //
-// The correctness argument:
-//   - guess_fon_ restored FON* in active_space_ during REKS::guess()
-//   - form_G just ran build_sa_focks() using this FON and the loaded Ca_
-//   - form_F just assembled Fa_ := F_reks(FON*, Ca*), which IS the Fock
-//     for which Ca* is an eigenbasis up to tiny numerical residuals
-//   - Therefore F_MO = Ca^T * Fa_ * Ca has the active block near-diagonal
-//     and the active-virtual block near-zero
-//   - Zeroing active-active off-diagonals protects against any 1e-5 noise
-//     that could otherwise rotate within the active manifold
-//   - Diagonalizing the rest (core-core, active-virt, virt-virt) cleans up
-//     any residual coupling without touching the active identity
+// Rationale (learned the hard way from two test cases):
 //
-// When the Ca and FON are a bit stale (e.g. neighboring geometry in an
-// optimization), the active block is not diagonal but close; freezing it
-// still prevents catastrophic rotation, and iter>=1 TRAH combined_step()
-// can deliver the true refinement via exp(K).
+// test_reks44_h4_selfread (identical geometry):
+//   Loaded (Ca*, FON*) is the exact stationary point.
+//   form_F builds Fa* = F_reks(FON*, Ca*), for which Ca* IS the eigenbasis
+//   (up to numerical noise ~1e-6). Any form_C at iter=0 is either a no-op or
+//   a noise-driven rotation; the no-op variant is cleaner.
+//
+// test_reks44_h4_readguess (0.01 A geometry shift):
+//   Loaded (Ca*_0.85, FON*_0.85) is near but NOT stationary at 0.86 geometry.
+//   form_F builds Fa_ = F_reks(FON*_0.85, Ca*_0.85) applied to 0.86 system.
+//   F_MO has active-active off-diagonals ~1e-2 and active-virtual ~4e-2.
+//
+//   An earlier version of this function zeroed active-active ("freeze") and
+//   diagonalized. Converged to wrong basin (-1.76183 vs correct -1.74603),
+//   150 iters, 16 mHa error.
+//
+//   A second version removed the freeze and did blind MO-basis diagonalization.
+//   Also converged to wrong basin. Root cause: at FON = (2.0, ~2.0), the
+//   orbital Hessian is effectively singular in cross-pair directions
+//   (H_oo evals: -4.1, -2.6, -2.6, -2.6, -0.4, -0.3 -- all NEGATIVE). Any
+//   Fa_-based orbital diagonalization without joint FON control descends
+//   along a negative-curvature direction that MIXES the GVB pairs. Over
+//   many iterations the pair structure merges (GVB(0,3) ~ GVB(1,2) ~ -0.65)
+//   and SCF finds a symmetry-broken state 16 mHa below the true 0.86
+//   minimum.
+//
+//   The ONLY way to do a correct joint orbital+FON step near FON saturation
+//   is the TRAH combined_step() trust-region solver, which handles both
+//   variables together with proper Hessian shifting and step control.
+//   combined_step runs at iter>=1 in form_C -- but at iter=0, form_C is
+//   called before combined_step has been initialized, and we must not
+//   perturb Ca_ via an unstable Fa_ diagonalization.
+//
+// THE FIX: at iter=0 on READ, leave Ca_ untouched. Copy loaded epsilons from
+// F_MO diagonal (so convergence bookkeeping has eigenvalue estimates) and
+// return. Iter 1 form_C calls combined_step, which sees (Ca*, FON*) and
+// takes a proper TRAH step jointly in both variables.
+//
+// For selfread, combined_step at iter=1 sees zero gradient -> zero step ->
+// convergence.
+//
+// For near-geometry READ, combined_step at iter=1 sees small gradient (few
+// percent) -> small trust-region step in joint (kappa, FON) space ->
+// descent toward the 0.86 stationary point without basin hop.
 void REKS::form_C_read_guess_update() {
     const int N = nsopi_[0];
     const int n_act = static_cast<int>(active_mo_indices_.size());
 
-    // Step 1: F_MO = Ca^T * Fa_ * Ca
+    // Compute F_MO purely for diagnostics AND for eigenvalue estimates that
+    // the SCF convergence monitor expects in epsilon_a_. We do NOT mutate Ca_.
     auto F_MO = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
-
-    // Step 2: Freeze active-active off-diagonals
     double** Fmo = F_MO->pointer(0);
+
+    // Diagnostic: active-active and active-virtual off-diagonal magnitudes
     double max_off_aa = 0.0;
     double max_off_av = 0.0;
     int last_active = (n_act > 0) ? active_mo_indices_.back() : -1;
     for (int i = 0; i < n_act; ++i) {
         int mi = active_mo_indices_[i];
         for (int j = 0; j < n_act; ++j) {
+            if (i == j) continue;
             int mj = active_mo_indices_[j];
-            if (i != j) {
-                max_off_aa = std::max(max_off_aa, std::abs(Fmo[mi][mj]));
-                Fmo[mi][mj] = 0.0;
-            }
+            max_off_aa = std::max(max_off_aa, std::abs(Fmo[mi][mj]));
         }
         for (int v = last_active + 1; v < N; ++v) {
             max_off_av = std::max(max_off_av, std::abs(Fmo[mi][v]));
         }
     }
 
-    if (reks_debug_ >= 1) {
-        outfile->Printf(
-            "  [FORM_C] iter=%d read_guess_update: pre-diag F_MO max_off_aa=%.3e (zeroed) "
-            "max_off_av=%.3e\n",
-            iteration_, max_off_aa, max_off_av);
-    }
-
-    // Step 3: Diagonalize the frozen-active F_MO
-    auto U = std::make_shared<Matrix>("U (read-guess)", N, N);
-    auto eps = std::make_shared<Vector>("eps (read-guess)", N);
-    F_MO->diagonalize(U, eps);
-
-    // Step 4: Ca_ = Ca_ * U (in place)
-    auto Ca_new = linalg::doublet(Ca_, U, false, false);
-    Ca_->copy(Ca_new);
-    Cb_->copy(Ca_);
-
-    // Step 5: Copy eigenvalues
-    double* eps_in = eps->pointer();
+    // Copy F_MO diagonal into epsilon_a_ as an eigenvalue estimate. This is
+    // exact when F_MO is diagonal (selfread), and a first-order approximation
+    // otherwise (near-geometry). Iter 1 overwrites these anyway.
     double* eps_a = epsilon_a_->pointer(0);
     for (int i = 0; i < N; ++i) {
-        eps_a[i] = eps_in[i];
+        eps_a[i] = Fmo[i][i];
     }
     epsilon_b_->copy(*epsilon_a_);
 
+    // Occupation bookkeeping (Ca_ unchanged -- this only updates internal
+    // nalphapi_/nbetapi_ state if needed)
     find_occupation();
 
     if (reks_debug_ >= 1) {
-        // Report how much the active columns actually moved by checking the
-        // diagonal of U on active rows. If freeze was effective, these are ~1.
-        double** Up = U->pointer(0);
-        outfile->Printf("  [FORM_C] iter=%d read_guess_update: U active diag =",
+        outfile->Printf(
+            "  [FORM_C] iter=%d read_guess_update: NO-OP on Ca_ (joint kappa+FON "
+            "delegated to combined_step iter>=1)\n",
+            iteration_);
+        outfile->Printf(
+            "  [FORM_C] iter=%d read_guess_update: F_MO max_off_aa=%.3e max_off_av=%.3e\n",
+            iteration_, max_off_aa, max_off_av);
+        outfile->Printf("  [FORM_C] iter=%d read_guess_update: F_MO active diag =",
                         iteration_);
         for (int i = 0; i < n_act; ++i) {
             int mi = active_mo_indices_[i];
-            outfile->Printf(" %+.6f", Up[mi][mi]);
+            outfile->Printf(" %+.6f", Fmo[mi][mi]);
         }
         outfile->Printf("\n");
     }

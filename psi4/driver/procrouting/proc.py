@@ -1821,13 +1821,45 @@ def scf_helper(name, post_scf=True, **kwargs):
         if old_wfn.molecule().schoenflies_symbol() != scf_molecule.schoenflies_symbol():
             raise ValidationError("Cannot compute projection of different symmetries.")
 
-        if old_wfn.basisset().name() == scf_wfn.basisset().name():
+        # Decide whether the stored orbitals can be copied directly or need to
+        # be reprojected into the current AO metric. Both conditions must hold
+        # for a direct copy:
+        #   1. Same basis set name (AO functions of the same type).
+        #   2. Same atomic positions (AO functions live on the same centers).
+        # The MO coefficients are orthonormal in the AO metric of the point at
+        # which they were computed, and that metric is built from both the
+        # basis functions AND the atom positions. A PES scan changes (2)
+        # without changing (1); in that case the loaded C is not orthonormal
+        # in the new S, and copying it verbatim corrupts the guess (C^T S C
+        # drifts ~4% per 0.01 A for H4/6-31g(d)). basis_projection (Werner,
+        # Mol. Phys. 102 (2004) 2311) handles basis shift, geometry shift,
+        # and any combination uniformly: it builds the cross-basis overlap
+        # S_AB, projects C_A -> S_BB^-1 S_AB^T C_A, then Lowdin-orthogonalizes
+        # through T^-1/2. It is the correct operator for every non-trivial
+        # case. Only the "identical basis AND identical geometry" fast path
+        # may skip it.
+        same_basis_name = (old_wfn.basisset().name() == scf_wfn.basisset().name())
+        old_geom = np.asarray(old_wfn.molecule().geometry())
+        new_geom = np.asarray(scf_molecule.geometry())
+        same_geometry = (old_geom.shape == new_geom.shape
+                         and np.allclose(old_geom, new_geom, atol=1e-12, rtol=0.0))
+
+        if same_basis_name and same_geometry:
             core.print_out(f"  Reading orbitals from file {read_filename}, no projection.\n\n")
             scf_wfn.guess_Ca(Ca_in)
             scf_wfn.guess_Cb(Cb_in)
         else:
-            core.print_out(f"  Reading orbitals from file {read_filename}, projecting to new basis.\n\n")
-            core.print_out("  Computing basis projection from %s to %s\n\n" % (old_wfn.basisset().name(), scf_wfn.basisset().name()))
+            if not same_basis_name:
+                core.print_out(
+                    f"  Reading orbitals from file {read_filename}, projecting to new basis.\n")
+                core.print_out("  Computing basis projection from %s to %s\n\n" % (
+                    old_wfn.basisset().name(), scf_wfn.basisset().name()))
+            else:
+                core.print_out(
+                    f"  Reading orbitals from file {read_filename}, projecting to new geometry.\n")
+                core.print_out(
+                    "  Same basis name but atoms moved; cross-geometry basis_projection required to\n"
+                    "  preserve orthonormality in the new AO metric (Werner, Mol. Phys. 102, 2311).\n\n")
 
             noccpi_a = old_wfn.nmopi() if reks_to_reks else old_wfn.nalphapi()
             noccpi_b = old_wfn.nmopi() if reks_to_reks else old_wfn.nbetapi()
