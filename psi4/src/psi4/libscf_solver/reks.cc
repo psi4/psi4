@@ -1413,33 +1413,38 @@ void REKS::combined_step() {
             reks::TrustRegionSolver::predicted_decrease(gh.g.data(), gh.H.data(), step_result.step.data(), N);
     }
 
-    // 6c. Intra-pair kappa damping for near-degenerate GVB pairs.
-    //     When the orbital energy gap within a pair approaches zero, the energy surface
-    //     is flat in the intra-pair rotation direction. Any kappa step there is noise-driven
-    //     and accumulates over iterations, causing spontaneous orbital localization.
+    // 6c. Orbital rotation damping for near-degenerate active MO pairs.
+    //     When the orbital energy gap between two active MOs is small, the
+    //     energy surface is flat in that rotation direction. Undamped steps
+    //     are noise-driven and accumulate, causing:
+    //     - Intra-pair: spontaneous orbital localization (cold + READ)
+    //     - Inter-pair (READ only): FON symmetrization via BFGS cascade.
+    //       The damped kappa feeds into bfgs_prev_step_, so the BFGS outer
+    //       product s*s^T has small inter-pair components, preventing the
+    //       coupling buildup that amplifies inter-pair steps by 4-30x.
+    //       Cold starts are immune (zero inter-pair gradient by symmetry).
     //     Damping factor: gap / GAP_THRESHOLD -> 0 at degeneracy, 1 at threshold.
     {
         constexpr double GAP_THRESHOLD = 0.1;  // orbital gap (Ha) below which damping activates
         double* eps = epsilon_a_->pointer(0);
         bool any_damped = false;
+        bool is_read = (guess_Ca_ && guess_fon_);
+
+        // Build unit membership for intra-pair detection
+        std::vector<int> mo_to_unit(n_act, -1);
+        for (int u = 0; u < active_space_->n_units(); ++u) {
+            const auto& uu = active_space_->unit(u);
+            for (int orb : uu.orbitals) mo_to_unit[orb] = u;
+        }
 
         int idx = 0;
         for (int i = 0; i < n_act; ++i) {
             for (int j = i + 1; j < n_act; ++j) {
-                // Check if (i, j) belong to the same GVB unit (intra-pair rotation)
-                bool is_intra_unit = false;
-                for (int u = 0; u < active_space_->n_units() && !is_intra_unit; ++u) {
-                    const auto& uu = active_space_->unit(u);
-                    if (uu.is_somo()) continue;
-                    bool has_i = false, has_j = false;
-                    for (int k = 0; k < uu.n_orbitals(); ++k) {
-                        if (uu.orbitals[k] == i) has_i = true;
-                        if (uu.orbitals[k] == j) has_j = true;
-                    }
-                    is_intra_unit = has_i && has_j;
-                }
+                bool is_intra = (mo_to_unit[i] >= 0 && mo_to_unit[i] == mo_to_unit[j]);
+                // Damp intra-pair always; damp inter-pair only for READ guess
+                bool should_damp = is_intra || is_read;
 
-                if (is_intra_unit) {
+                if (should_damp) {
                     int mo_i = active_mo_indices_[i];
                     int mo_j = active_mo_indices_[j];
                     double gap = std::abs(eps[mo_i] - eps[mo_j]);
