@@ -1766,6 +1766,33 @@ void REKS::combined_step() {
         }
         outfile->Printf("\n");
 
+        // BFGS off-diagonal analysis: show max off-diag per row
+        // and decompose step into diagonal-only vs full contributions
+        if (bfgs_initialized_ && n_rot > 1) {
+            outfile->Printf("  [BFGS_DIAG] iter=%d B_oo off-diag per row:", it);
+            for (int i = 0; i < n_rot; ++i) {
+                double max_off = 0.0;
+                for (int j = 0; j < n_rot; ++j)
+                    if (i != j) max_off = std::max(max_off, std::abs(bfgs_B_[i * n_rot + j]));
+                outfile->Printf(" r%d=%.4f", i, max_off);
+            }
+            outfile->Printf("\n");
+
+            // Diagonal-only step: h_diag_i = -g_i / H_ii
+            outfile->Printf("  [BFGS_DIAG] iter=%d step_diag_only = [", it);
+            for (int i = 0; i < n_rot; ++i) {
+                double hii = gh.H[i * N + i];
+                double s_diag = (std::abs(hii) > 1e-15) ? -gh.g[i] / hii : 0.0;
+                outfile->Printf(" %+.6f", s_diag);
+            }
+            outfile->Printf(" ]\n");
+            outfile->Printf("  [BFGS_DIAG] iter=%d step_actual   = [", it);
+            for (int i = 0; i < n_rot; ++i) {
+                outfile->Printf(" %+.6f", step_result.step[i]);
+            }
+            outfile->Printf(" ]\n");
+        }
+
         // Max orbital-FON cross-coupling per FON parameter
         outfile->Printf("  [TRAH] iter=%d h_of_cross:", it);
         for (int k = 0; k < n_fon; ++k) {

@@ -30,10 +30,12 @@ psi4.set_memory("2 GB")
 # ---------------------------------------------------------------------------
 
 BASIS = "6-31g(d)"
-R_VALUES = [0.85, 0.86, 0.87]
+R_VALUES = [1.95, 2.00, 2.05]
+R_VALUES = [round(2.0 + i * 0.05, 2) for i in range(int((4.5 - 2.5) / 0.05) + 1)]
 
-OUTPUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                          "out_reks44_h4_readguess")
+OUTPUT_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "out_reks44_h4_readguess"
+)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 COMMON_OPTS = {
@@ -88,6 +90,7 @@ def h4_chain_molecule(R):
 # ---------------------------------------------------------------------------
 # Single-point driver
 # ---------------------------------------------------------------------------
+
 
 def run_point(R, mode, prev_backup):
     """Run one REKS(4,4)/H4 point.
@@ -151,6 +154,7 @@ def run_point(R, mode, prev_backup):
 # Scan driver
 # ---------------------------------------------------------------------------
 
+
 def run_scan(mode):
     print(f"\n{'=' * 72}")
     print(f"REKS(4,4)/H4 scan -- mode = {mode!r}")
@@ -187,6 +191,7 @@ def run_scan(mode):
 # Main
 # ---------------------------------------------------------------------------
 
+
 def main():
     cold = run_scan("cold")
     read = run_scan("read")
@@ -194,8 +199,10 @@ def main():
     print(f"\n{'=' * 72}")
     print("Comparison: cold SAD guess vs read orbital guess")
     print(f"{'=' * 72}")
-    hdr = (f"{'R(A)':>8} {'E_cold':>20} {'it_c':>6}"
-           f" {'E_read':>20} {'it_r':>6} {'dE(r-c)':>14}")
+    hdr = (
+        f"{'R(A)':>8} {'E_cold':>20} {'it_c':>6}"
+        f" {'E_read':>20} {'it_r':>6} {'dE(r-c)':>14}"
+    )
     print(hdr)
     print("-" * len(hdr))
     for (R, Ec, ic, okc), (_, Er, ir, okr) in zip(cold, read):
@@ -205,8 +212,10 @@ def main():
         dE = Er - Ec
         tag_c = "" if okc else "*"
         tag_r = "" if okr else "*"
-        print(f"{R:>8.2f} {Ec:>20.12f} {ic:>4d}{tag_c:1s} "
-              f"{Er:>20.12f} {ir:>4d}{tag_r:1s} {dE:>14.2e}")
+        print(
+            f"{R:>8.2f} {Ec:>20.12f} {ic:>4d}{tag_c:1s} "
+            f"{Er:>20.12f} {ir:>4d}{tag_r:1s} {dE:>14.2e}"
+        )
 
     def total(results):
         return sum(r[2] for r in results if r[2] is not None)
@@ -217,8 +226,10 @@ def main():
         print("WARNING: orbital-read guess did NOT reduce iteration count.")
         print("         This is consistent with the suspected read-guess bug.")
     else:
-        print(f"OK: read guess saved {tc - tr} iterations "
-              f"({100.0 * (tc - tr) / tc:.1f}%).")
+        print(
+            f"OK: read guess saved {tc - tr} iterations "
+            f"({100.0 * (tc - tr) / tc:.1f}%)."
+        )
 
     print(f"\nPer-point logs: {OUTPUT_DIR}/reks44_h4_<mode>_<R>.out")
 
