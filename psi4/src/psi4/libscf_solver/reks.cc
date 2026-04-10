@@ -1462,8 +1462,21 @@ void REKS::combined_step() {
                     int mo_j = active_mo_indices_[j];
                     double gap = std::abs(eps[mo_i] - eps[mo_j]);
 
-                    if (gap < GAP_THRESHOLD) {
-                        double damp = gap / GAP_THRESHOLD;
+                    // Same-role inter-pair for READ: zero unconditionally.
+                    // These rotations swap pair identity and must be suppressed
+                    // regardless of orbital energy gap. The gap check fails at
+                    // short R where orbital energies are well-separated, but
+                    // the BFGS cascade still amplifies these rotations by
+                    // 100-1000x from the off-diagonal coupling buildup.
+                    // Intra-pair: use gap-dependent damping as before.
+                    double damp = 1.0;
+                    if (is_read && is_same_role_inter) {
+                        damp = 0.0;
+                    } else if (gap < GAP_THRESHOLD) {
+                        damp = gap / GAP_THRESHOLD;
+                    }
+
+                    if (damp < 1.0) {
                         double kappa_before = step_result.step[idx];
                         step_result.step[idx] *= damp;
                         any_damped = true;
