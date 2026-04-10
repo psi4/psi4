@@ -1430,19 +1430,32 @@ void REKS::combined_step() {
         bool any_damped = false;
         bool is_read = (guess_Ca_ && guess_fon_);
 
-        // Build unit membership for intra-pair detection
+        // Build unit membership and role-within-unit for each active orbital.
+        // role = local index within the unit: 0 = bonding, 1 = antibonding.
         std::vector<int> mo_to_unit(n_act, -1);
+        std::vector<int> mo_to_role(n_act, -1);
         for (int u = 0; u < active_space_->n_units(); ++u) {
             const auto& uu = active_space_->unit(u);
-            for (int orb : uu.orbitals) mo_to_unit[orb] = u;
+            for (int r = 0; r < static_cast<int>(uu.orbitals.size()); ++r) {
+                mo_to_unit[uu.orbitals[r]] = u;
+                mo_to_role[uu.orbitals[r]] = r;
+            }
         }
 
         int idx = 0;
         for (int i = 0; i < n_act; ++i) {
             for (int j = i + 1; j < n_act; ++j) {
                 bool is_intra = (mo_to_unit[i] >= 0 && mo_to_unit[i] == mo_to_unit[j]);
-                // Damp intra-pair always; damp inter-pair only for READ guess
-                bool should_damp = is_intra || is_read;
+                // Same-role inter-pair: both bonding or both antibonding
+                // across different pairs. These rotations swap pair identity
+                // and drive the BFGS cascade toward the unphysical symmetric
+                // FON minimum. Damp for READ only (cold is immune by symmetry).
+                // Cross-role inter-pair rotations (bonding<->antibonding) have
+                // real energy gradients and must NOT be damped.
+                bool is_same_role_inter = !is_intra
+                    && mo_to_unit[i] >= 0 && mo_to_unit[j] >= 0
+                    && mo_to_role[i] == mo_to_role[j];
+                bool should_damp = is_intra || (is_read && is_same_role_inter);
 
                 if (should_damp) {
                     int mo_i = active_mo_indices_[i];
