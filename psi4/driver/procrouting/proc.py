@@ -1423,6 +1423,133 @@ def build_functional_and_disp(name, restricted, save_pairwise_disp=False, **kwar
     else:
         return superfunc, None
 
+def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
+    """Block-diagonal Werner projection preserving REKS orbital pair structure.
+
+    Standard basis_projection (Werner, Mol. Phys. 102, 2311) applies a global
+    Lowdin T^{-1/2} orthogonalization across ALL MOs simultaneously. For REKS,
+    this mixes active MOs from different GVB pairs, destroying the pair structure
+    that the FON solver depends on. At dissociation geometries, the resulting
+    inter-pair orbital gradients cascade through the BFGS Hessian and drive the
+    system into a wrong (delocalized) FON basin.
+
+    This function projects each orbital block separately:
+      core | pair_0 | pair_1 | ... | pair_{K-1} | virtual
+    so the Lowdin T^{-1/2} within each block cannot mix orbitals from different
+    blocks. A sequential Gram-Schmidt step restores inter-block orthogonality
+    with only within-block Lowdin re-normalization.
+
+    GVB pair layout (G=2): pair_k = (active_MO_k, active_MO_{M-1-k})
+      REKS(2,2): pair 0 = (0, 1)
+      REKS(4,4): pair 0 = (0, 3), pair 1 = (1, 2)
+      REKS(6,6): pair 0 = (0, 5), pair 1 = (1, 4), pair 2 = (2, 3)
+
+    Works for any REKS(N,M) active space with G=2 in C1 symmetry.
+    """
+    reks_spec = core.get_option("SCF", "REKS")
+    N_act_e   = int(round(reks_spec[0]))
+    n_act     = int(round(reks_spec[1]))
+    G         = int(round(reks_spec[5]))
+    nelectron = old_wfn.nalpha() + old_wfn.nbeta()
+    Ncore     = (nelectron - N_act_e) // 2
+    nmo       = old_wfn.nmopi()[0]
+    n_virt    = nmo - Ncore - n_act
+    n_pairs   = n_act // G
+
+    old_basis = old_wfn.basisset()
+    new_basis = scf_wfn.basisset()
+    nso_old   = Ca_in.rows()
+    nso_new   = new_basis.nbf()
+
+    Ca_np = np.asarray(Ca_in)
+    active_cols = list(range(Ncore, Ncore + n_act))
+
+    core.print_out(
+        f"  REKS block projection: Ncore={Ncore} n_active={n_act} n_pairs={n_pairs} "
+        f"n_virtual={n_virt}\n")
+
+    # ---- Phase 1: Block-diagonal projection (core / active / virtual) ----
+    # Removes virtual contamination of the active block by projecting each
+    # block through its own Lowdin T^{-1/2}.
+    blocks = []
+    if Ncore > 0:
+        blocks.append(list(range(0, Ncore)))
+    blocks.append(active_cols)
+    if n_virt > 0:
+        blocks.append(list(range(Ncore + n_act, nmo)))
+
+    C_proj = np.zeros((nso_new, nmo))
+    for cols in blocks:
+        ncol = len(cols)
+        block_mat = core.Matrix.from_array(Ca_np[:, cols].copy())
+        dim_col = core.Dimension([ncol])
+        pblock = scf_wfn.basis_projection(block_mat, dim_col, old_basis, new_basis)
+        C_proj[:, cols] = np.asarray(pblock)
+
+    # ---- Phase 2: Gram-Schmidt virtual against (core + active) ----
+    # Blocks are internally orthonormal but have O(dR^2) cross-block overlap.
+    # Only virtual needs correction (active must stay untouched).
+    mints = core.MintsHelper(new_basis)
+    S_new = np.asarray(mints.ao_overlap())
+    if n_virt > 0:
+        occ_act_cols = list(range(0, Ncore + n_act))
+        virt_cols = list(range(Ncore + n_act, nmo))
+        C_oa = C_proj[:, occ_act_cols]
+        overlap = C_oa.T @ S_new @ C_proj[:, virt_cols]
+        C_proj[:, virt_cols] -= C_oa @ overlap
+        # Re-Lowdin within virtual
+        C_blk = C_proj[:, virt_cols].copy()
+        T_blk = C_blk.T @ S_new @ C_blk
+        eigvals, eigvecs = np.linalg.eigh(T_blk)
+        eigvals = np.maximum(eigvals, 1e-10)
+        T_mhalf = eigvecs @ np.diag(1.0 / np.sqrt(eigvals)) @ eigvecs.T
+        C_proj[:, virt_cols] = C_blk @ T_mhalf
+
+    # Gram-Schmidt active against core (if Ncore > 0)
+    if Ncore > 0:
+        core_cols = list(range(0, Ncore))
+        C_core = C_proj[:, core_cols]
+        overlap = C_core.T @ S_new @ C_proj[:, active_cols]
+        C_proj[:, active_cols] -= C_core @ overlap
+        C_blk = C_proj[:, active_cols].copy()
+        T_blk = C_blk.T @ S_new @ C_blk
+        eigvals, eigvecs = np.linalg.eigh(T_blk)
+        eigvals = np.maximum(eigvals, 1e-10)
+        T_mhalf = eigvecs @ np.diag(1.0 / np.sqrt(eigvals)) @ eigvecs.T
+        C_proj[:, active_cols] = C_blk @ T_mhalf
+
+    # ---- Phase 3: Procrustes within active block ----
+    # The n_act x n_act Lowdin in Phase 1 still introduces inter-pair mixing.
+    # Per-pair projections (2x2 Lowdin each) preserve pair character.
+    # Procrustes finds the unitary rotation that maps the Phase 1 active block
+    # to best match the per-pair reference — undoing inter-pair mixing while
+    # keeping orthonormality exact.
+    C_ref_act = np.zeros((nso_new, n_act))
+    for p in range(n_pairs):
+        i_bond = Ncore + p
+        i_anti = Ncore + (n_act - 1 - p)
+        cols = [i_bond] if i_bond == i_anti else [i_bond, i_anti]
+        block_mat = core.Matrix.from_array(Ca_np[:, cols].copy())
+        dim_col = core.Dimension([len(cols)])
+        pblock = np.asarray(scf_wfn.basis_projection(block_mat, dim_col, old_basis, new_basis))
+        for k, c in enumerate(cols):
+            C_ref_act[:, c - Ncore] = pblock[:, k]
+
+    C_g_act = C_proj[:, active_cols]
+    M = C_g_act.T @ S_new @ C_ref_act
+    U_svd, sigma, Vt_svd = np.linalg.svd(M)
+    R_procrustes = Vt_svd.T @ U_svd.T
+    C_proj[:, active_cols] = C_g_act @ R_procrustes
+
+    if core.get_option("SCF", "REKS_DEBUG") >= 1:
+        max_offdiag = np.max(np.abs(R_procrustes - np.diag(np.diag(R_procrustes))))
+        core.print_out(
+            f"  REKS Procrustes: max|R_offdiag| = {max_offdiag:.6e} "
+            f"sigma = [{' '.join(f'{s:.8f}' for s in sigma)}]\n")
+
+    return core.Matrix.from_array(C_proj)
+
+
 def scf_wavefunction_factory(name, ref_wfn, reference, **kwargs):
     """Builds the correct (R/U/RO/CU HF/KS) wavefunction from the
     provided information, sets relevant auxiliary basis sets on it,
@@ -1861,10 +1988,14 @@ def scf_helper(name, post_scf=True, **kwargs):
                     "  Same basis name but atoms moved; cross-geometry basis_projection required to\n"
                     "  preserve orthonormality in the new AO metric (Werner, Mol. Phys. 102, 2311).\n\n")
 
-            noccpi_a = old_wfn.nmopi() if reks_to_reks else old_wfn.nalphapi()
-            noccpi_b = old_wfn.nmopi() if reks_to_reks else old_wfn.nbetapi()
-            pCa = scf_wfn.basis_projection(Ca_in, noccpi_a, old_wfn.basisset(), scf_wfn.basisset())
-            pCb = scf_wfn.basis_projection(Cb_in, noccpi_b, old_wfn.basisset(), scf_wfn.basisset())
+            if reks_to_reks:
+                pCa = _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn)
+                pCb = pCa
+            else:
+                noccpi_a = old_wfn.nalphapi()
+                noccpi_b = old_wfn.nbetapi()
+                pCa = scf_wfn.basis_projection(Ca_in, noccpi_a, old_wfn.basisset(), scf_wfn.basisset())
+                pCb = scf_wfn.basis_projection(Cb_in, noccpi_b, old_wfn.basisset(), scf_wfn.basisset())
             scf_wfn.guess_Ca(pCa)
             scf_wfn.guess_Cb(pCb)
 

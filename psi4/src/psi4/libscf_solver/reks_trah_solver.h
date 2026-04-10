@@ -95,6 +95,7 @@ struct TRAHState {
     double prev_pred_fon = 0.0;    ///< Previous pred: FON contribution
     double prev_pred_cross = 0.0;  ///< Previous pred: cross-coupling
     bool initialized = false;      ///< Has prev_energy been set?
+    double prev_rho = 1.0;         ///< rho from previous step (actual/predicted)
 
     static constexpr double TR_MIN = 0.01;  ///< Minimum trust radius
     static constexpr double TR_MAX = 2.0;   ///< Maximum trust radius

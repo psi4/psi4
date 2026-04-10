@@ -634,6 +634,7 @@ void REKS::combined_step() {
         if (trah_state_.prev_predicted > pred_threshold) {
             double actual_decrease = trah_state_.prev_energy - E_SA_actual;
             double rho = actual_decrease / trah_state_.prev_predicted;
+            trah_state_.prev_rho = rho;
             if (reks_debug_ >= 1) {
                 outfile->Printf("  [TRAH] iter=%d E_prev=%14.8f E_now=%14.8f actual=%12.8f pred=%12.8f rho=%8.4f %s\n",
                                 iteration_, trah_state_.prev_energy, E_SA_actual, actual_decrease,
@@ -731,12 +732,12 @@ void REKS::combined_step() {
         // combined_step() runs inside the loop, after that overwrite.
         diis_start_ = 9999;
 
-        if (guess_Ca_ && guess_fon_) {
-            // READ-guess gate: FON* was already restored by REKS::guess() and
-            // is known to satisfy the stationarity of the saved solution. Do
-            // NOT run CI-init and do NOT reset to 1.0 -- that would discard
-            // the propagated state (this was the root cause of the selfread
-            // 19-iter regression, see _NOTES_HOTGUESS.md).
+        if (guess_Ca_ && guess_fon_ && !read_boundary_trap_) {
+            // READ-guess gate: FON was restored by REKS::guess().
+            // Keep FON as-is on the first TRAH call. If this leads to a
+            // zero-step at the boundary (all FON KKT-eliminated + g_orb=0),
+            // the trap detection below will set read_boundary_trap_ and
+            // CI-init will run on the NEXT call to escape the wrong basin.
             if (reks_debug_ >= 1) {
                 outfile->Printf(
                     "  [TRAH] iter=%d CI-init SKIPPED: FON restored from READ guess, keeping",
@@ -745,6 +746,27 @@ void REKS::combined_step() {
                     outfile->Printf(" %.10f", active_space_->get_fon(k));
                 }
                 outfile->Printf("\n");
+            }
+        } else if (guess_Ca_ && guess_fon_ && read_boundary_trap_) {
+            // READ boundary trap escape: previous TRAH step was zero because
+            // all FON were KKT-eliminated at boundary with g_orb=0.
+            // The loaded orbitals are stationary but may be in the wrong basin.
+            // Reset FON to 1.0 (same as cold path) so TRAH traverses the full
+            // multiconfigurational landscape, jointly optimizing orbitals+FON.
+            // This only triggers when ALL FON hit the boundary simultaneously
+            // (rare: requires all GVB pairs to be closed-shell-like), so the
+            // cost is limited to a handful of extra iterations.
+            auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_, iteration_);
+            for (int k = 0; k < n_fon; ++k) {
+                active_space_->set_fon(k, 1.0);
+            }
+            // Clear the trap flag and allow re-initialization of TRAH state
+            read_boundary_trap_ = false;
+            guess_fon_ = nullptr;
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [TRAH] iter=%d BOUNDARY TRAP ESCAPE: CI-init FON (raw):", iteration_);
+                for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", ci_fon[k]);
+                outfile->Printf(" -> all set to 1.0 (reset to explore full landscape)\n");
             }
         } else {
             // Cold path: CI-init from Hamiltonian diag is unreliable at the
@@ -913,6 +935,23 @@ void REKS::combined_step() {
             double s_norm2 = 0.0;
             for (int i = 0; i < n_rot; ++i) s_norm2 += s_orb[i] * s_orb[i];
 
+            // READ curvature correction: before the FIRST BFGS rank-2 update,
+            // scale B_oo diagonal by the actual/predicted ratio (rho). The
+            // frozen-Fock Hessian H^{1e} underestimates curvature near
+            // convergence; scaling brings it in line with the real energy
+            // surface so the secant update builds on correct curvature.
+            if (bfgs_update_count_ == 0 && guess_Ca_ && guess_fon_) {
+                double scale = std::max(trah_state_.prev_rho, 1.0);
+                if (scale > 1.5) {
+                    for (int i = 0; i < n_rot; ++i)
+                        bfgs_B_[i * n_rot + i] *= scale;
+                    if (reks_debug_ >= 1) {
+                        outfile->Printf("  [BFGS] iter=%d pre-update H_oo scaled by rho=%.2f (READ curvature correction)\n",
+                                        iteration_, scale);
+                    }
+                }
+            }
+
             if (std::sqrt(s_norm2) > 1e-8) {
                 // B_oo * s_orb product
                 std::vector<double> Bs(n_rot, 0.0);
@@ -970,17 +1009,48 @@ void REKS::combined_step() {
                 // Re-sync B_oo with current GradientEngine diagonal (it changes each iter)
                 for (int i = 0; i < n_rot; ++i)
                     for (int j = 0; j < n_rot; ++j) bfgs_B_[i * n_rot + j] = gh.H[i * N + j];
+                // READ curvature correction: scale diagonal before first BFGS update
+                constexpr double RHO_SCALE_THRESHOLD_SYNC = 2.0;
+                if (guess_Ca_ && guess_fon_ && trah_state_.prev_rho > RHO_SCALE_THRESHOLD_SYNC) {
+                    double scale = trah_state_.prev_rho;
+                    for (int i = 0; i < n_rot; ++i) {
+                        bfgs_B_[i * n_rot + i] *= scale;
+                        gh.H[i * N + i] *= scale;
+                    }
+                    if (reks_debug_ >= 1) {
+                        outfile->Printf("  [BFGS] iter=%d re-sync H_oo scaled by rho=%.2f (READ curvature correction)\n",
+                                        iteration_, scale);
+                    }
+                }
             }
         } else if (!bfgs_initialized_) {
-            // Initialize B_oo from current H_oo block (diagonal, regularized)
+            // Initialize B_oo from current H_oo block (diagonal, regularized).
+            // For READ guess: the frozen-Fock Hessian H^{1e} underestimates
+            // curvature by O(rho) near convergence (where 2-electron response
+            // A^{2e} dominates). Scale the diagonal by prev_rho to correct
+            // the curvature level BEFORE any BFGS rank-2 updates run. This
+            // ensures the first secant update builds on accurate curvature,
+            // preventing off-diagonal cascade from high-rho data.
             bfgs_B_.resize(n_rot * n_rot);
             for (int i = 0; i < n_rot; ++i)
                 for (int j = 0; j < n_rot; ++j) bfgs_B_[i * n_rot + j] = gh.H[i * N + j];
-            bfgs_initialized_ = true;
-            if (reks_debug_ >= 1) {
+
+            constexpr double RHO_SCALE_THRESHOLD = 2.0;
+            if (guess_Ca_ && guess_fon_ && trah_state_.prev_rho > RHO_SCALE_THRESHOLD) {
+                double scale = trah_state_.prev_rho;
+                for (int i = 0; i < n_rot; ++i) {
+                    bfgs_B_[i * n_rot + i] *= scale;
+                    gh.H[i * N + i] *= scale;
+                }
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [BFGS] iter=%d initialized B_oo(%dx%d), H_oo scaled by rho=%.2f (READ curvature correction)\n",
+                                    iteration_, n_rot, n_rot, scale);
+                }
+            } else if (reks_debug_ >= 1) {
                 outfile->Printf("  [BFGS] iter=%d initialized B_oo(%dx%d) from diagonal Hessian\n", iteration_, n_rot,
                                 n_rot);
             }
+            bfgs_initialized_ = true;
         }
     }
 
@@ -1409,6 +1479,41 @@ void REKS::combined_step() {
 #if 0
     // ... basin escape detection + trigger logic ...
 #endif
+
+    // 6f. READ boundary trap detection.
+    //     After the first TRAH step with READ guess, check if the optimizer
+    //     produced a zero step because all FON were KKT-eliminated at boundary
+    //     and g_orb was zero. This means the READ orbitals are (locally)
+    //     stationary but may be in the wrong basin of the E_SA surface.
+    //     Set flag so the NEXT call to combined_step re-initializes FON via
+    //     CI-init, breaking the boundary stationarity.
+    if (guess_Ca_ && guess_fon_ && !trah_state_.initialized) {
+        double step_norm_trap = 0.0;
+        for (int i = 0; i < N; ++i) step_norm_trap += step_result.step[i] * step_result.step[i];
+        step_norm_trap = std::sqrt(step_norm_trap);
+        if (step_norm_trap < 1e-10) {
+            read_boundary_trap_ = true;
+            // Prevent trah_state_ from being marked initialized so that
+            // the CI-init gate runs again on the next call.
+            // (initialized is set to true below in section 7 -- we skip it
+            // by handling it here and returning early after recording state.)
+            double E_SA_current = 0.0;
+            int n_sa = n_sa_microstates();
+            for (int L = 0; L < n_sa; ++L) {
+                E_SA_current += C_micro_[L] * E_micro_[L];
+            }
+            trah_state_.prev_energy = E_SA_current;
+            // Do NOT set trah_state_.initialized = true, so CI-init runs next iter
+            if (reks_debug_ >= 1) {
+                outfile->Printf(
+                    "  [TRAH] iter=%d BOUNDARY TRAP DETECTED: ||step||=%.2e, "
+                    "will restart FON via CI-init on next iteration\n",
+                    iteration_, step_norm_trap);
+            }
+            timer_off("REKS: combined_step");
+            return;
+        }
+    }
 
     // 7. Store predicted decrease for next iteration's TR update.
     //    prev_energy is set here on first call (initialized=false),
@@ -3507,10 +3612,24 @@ void REKS::form_F() {
                 }
         }
         pgc_gorb_norm_ = std::sqrt(g_orb_sq_pgc);
-        pgc_boundary_stationary_ = all_boundary;
-        if (all_boundary && reks_debug_ >= 1) {
-            outfile->Printf("  [AUTOPILOT] iter=%d PGC: boundary stationary, ||g_orb||=%.6e\n", iteration_,
-                            pgc_gorb_norm_);
+        // Suppress PGC boundary convergence when READ guess hasn't been
+        // validated by at least one real TRAH step.  Without this, a zero-step
+        // at the KKT boundary (g_orb=0, all FON eliminated) replaces
+        // Dnorm=0.01 with ||g_orb||=1e-15, causing false convergence before
+        // the boundary trap escape can fire in combined_step().
+        if (all_boundary && guess_Ca_ && guess_fon_ && !trah_state_.initialized) {
+            pgc_boundary_stationary_ = false;
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [AUTOPILOT] iter=%d PGC: boundary detected but SUPPRESSED "
+                                "(READ guess, TRAH not yet initialized, ||g_orb||=%.6e)\n",
+                                iteration_, pgc_gorb_norm_);
+            }
+        } else {
+            pgc_boundary_stationary_ = all_boundary;
+            if (all_boundary && reks_debug_ >= 1) {
+                outfile->Printf("  [AUTOPILOT] iter=%d PGC: boundary stationary, ||g_orb||=%.6e\n", iteration_,
+                                pgc_gorb_norm_);
+            }
         }
     } else {
         pgc_boundary_stationary_ = false;

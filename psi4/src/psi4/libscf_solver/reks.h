@@ -302,6 +302,11 @@ class REKS : public HF {
     double pgc_gorb_norm_ = 1.0;               ///< ||g_orb|| at boundary
     double prev_gorb_at_boundary_ = -1.0;      ///< ||g_orb|| at previous boundary iter (-1 = not set)
 
+    // READ boundary trap detection: READ guess with all FON on boundary
+    // can produce zero TRAH step (KKT-satisfied but wrong basin).
+    // When detected, CI-init restarts FON to escape the trap.
+    bool read_boundary_trap_ = false;           ///< Zero-step at boundary after READ detected
+
     // BFGS: quasi-Newton Hessian for H_oo block.
     // Replaces diagonal H_oo with full Hessian learned from gradient history.
     // Rank-2 BFGS update with Powell damping guarantees positive definiteness.
