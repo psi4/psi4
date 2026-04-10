@@ -792,6 +792,43 @@ void REKS::combined_step() {
     auto gh = reks::REKSGradientEngine::compute(F_gen, F_MO_alpha_sa_, F_MO_beta_sa_, E_micro_, C_micro_,
                                                 active_space_.get(), active_mo_indices_);
 
+    // 3b. READ pair-identity constraint: zero same-role inter-pair gradient.
+    //     Basis projection from a neighboring geometry introduces inter-pair
+    //     Fock coupling F(i,j) ~ 1e-4 between orbitals that play the same role
+    //     (both bonding or both antibonding) in different GVB pairs. This
+    //     coupling creates a gradient pointing toward the unphysical symmetric-
+    //     FON minimum. The gradient is an artifact of the non-self-consistent
+    //     projection, not a feature of the converged PES.
+    //
+    //     Zeroing it here, at the gradient level, is the correct fix because:
+    //     - The BFGS never sees curvature in these directions (s=0 since g=0),
+    //       so no off-diagonal coupling builds (prevents cascade).
+    //     - The trust-region solver produces zero step in these directions
+    //       (prevents drift toward the symmetric minimum).
+    //     - Convergence is checked on the constrained gradient, consistent
+    //       with maintaining the pair assignment from the previous geometry.
+    if (guess_Ca_ && guess_fon_ && active_space_ && n_rot > 0) {
+        std::vector<int> pr_unit(n_act, -1), pr_role(n_act, -1);
+        for (int u = 0; u < active_space_->n_units(); ++u) {
+            const auto& uu = active_space_->unit(u);
+            for (int r = 0; r < static_cast<int>(uu.orbitals.size()); ++r) {
+                pr_unit[uu.orbitals[r]] = u;
+                pr_role[uu.orbitals[r]] = r;
+            }
+        }
+        int idx = 0;
+        for (int i = 0; i < n_act; ++i) {
+            for (int j = i + 1; j < n_act; ++j) {
+                if (pr_unit[i] >= 0 && pr_unit[j] >= 0
+                    && pr_unit[i] != pr_unit[j]
+                    && pr_role[i] == pr_role[j]) {
+                    gh.g[idx] = 0.0;
+                }
+                ++idx;
+            }
+        }
+    }
+
     // 4. Current variable values: [kappa=0..., fon_0, fon_1, ...]
     //    kappa variables are always 0 (rotation relative to current basis).
     std::vector<double> x_current(N, 0.0);
@@ -1430,53 +1467,29 @@ void REKS::combined_step() {
         bool any_damped = false;
         bool is_read = (guess_Ca_ && guess_fon_);
 
-        // Build unit membership and role-within-unit for each active orbital.
-        // role = local index within the unit: 0 = bonding, 1 = antibonding.
+        // Build unit membership for intra-pair detection
         std::vector<int> mo_to_unit(n_act, -1);
-        std::vector<int> mo_to_role(n_act, -1);
         for (int u = 0; u < active_space_->n_units(); ++u) {
             const auto& uu = active_space_->unit(u);
-            for (int r = 0; r < static_cast<int>(uu.orbitals.size()); ++r) {
-                mo_to_unit[uu.orbitals[r]] = u;
-                mo_to_role[uu.orbitals[r]] = r;
-            }
+            for (int orb : uu.orbitals) mo_to_unit[orb] = u;
         }
 
         int idx = 0;
         for (int i = 0; i < n_act; ++i) {
             for (int j = i + 1; j < n_act; ++j) {
                 bool is_intra = (mo_to_unit[i] >= 0 && mo_to_unit[i] == mo_to_unit[j]);
-                // Same-role inter-pair: both bonding or both antibonding
-                // across different pairs. These rotations swap pair identity
-                // and drive the BFGS cascade toward the unphysical symmetric
-                // FON minimum. Damp for READ only (cold is immune by symmetry).
-                // Cross-role inter-pair rotations (bonding<->antibonding) have
-                // real energy gradients and must NOT be damped.
-                bool is_same_role_inter = !is_intra
-                    && mo_to_unit[i] >= 0 && mo_to_unit[j] >= 0
-                    && mo_to_role[i] == mo_to_role[j];
-                bool should_damp = is_intra || (is_read && is_same_role_inter);
+                // Damp intra-pair rotations only (near-degenerate bonding/antibonding
+                // within a GVB unit). Same-role inter-pair is handled at the gradient
+                // level in step 3b: the biased gradient from basis projection is zeroed
+                // before anything sees it, so no cascade or drift can occur.
 
-                if (should_damp) {
+                if (is_intra) {
                     int mo_i = active_mo_indices_[i];
                     int mo_j = active_mo_indices_[j];
                     double gap = std::abs(eps[mo_i] - eps[mo_j]);
 
-                    // Same-role inter-pair for READ: zero unconditionally.
-                    // These rotations swap pair identity and must be suppressed
-                    // regardless of orbital energy gap. The gap check fails at
-                    // short R where orbital energies are well-separated, but
-                    // the BFGS cascade still amplifies these rotations by
-                    // 100-1000x from the off-diagonal coupling buildup.
-                    // Intra-pair: use gap-dependent damping as before.
-                    double damp = 1.0;
-                    if (is_read && is_same_role_inter) {
-                        damp = 0.0;
-                    } else if (gap < GAP_THRESHOLD) {
-                        damp = gap / GAP_THRESHOLD;
-                    }
-
-                    if (damp < 1.0) {
+                    if (gap < GAP_THRESHOLD) {
+                        double damp = gap / GAP_THRESHOLD;
                         double kappa_before = step_result.step[idx];
                         step_result.step[idx] *= damp;
                         any_damped = true;

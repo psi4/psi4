@@ -30,8 +30,8 @@ psi4.set_memory("2 GB")
 # ---------------------------------------------------------------------------
 
 BASIS = "6-31g(d)"
-R_VALUES = [1.95, 2.00, 2.05]
-R_VALUES = [round(2.0 + i * 0.05, 2) for i in range(int((4.5 - 2.5) / 0.05) + 1)]
+R_VALUES = [0.55, 2.00, 2.05]
+R_VALUES = [round(0.5 + i * 0.05, 2) for i in range(int((1.5 - 0.5) / 0.05) + 1)]
 
 OUTPUT_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "out_reks44_h4_readguess"
@@ -101,7 +101,8 @@ def run_point(R, mode, prev_backup):
                    Psi4 will read as file 180 for the current run, and set
                    guess = read.
 
-    Returns (E, n_iter, converged, new_backup_path_or_None).
+    Returns (E, n_iter, converged, fon_list, new_backup_path_or_None).
+    fon_list is the converged FON values (one per pair).
     new_backup is a saved copy of this run's .180.npy, so the next call can
     reuse it after psi4.core.clean() wipes scratch.
     """
@@ -129,15 +130,24 @@ def run_point(R, mode, prev_backup):
     psi4.set_options(opts)
 
     try:
-        E, wfn = psi4.energy("scf", return_wfn=True)
+        E, wfn = psi4.energy("bhhlyp", return_wfn=True)
     except Exception as e:
         msg = str(e).splitlines()[0][:80]
         print(f"    FAIL: {msg}")
-        return None, None, False, None
+        return None, None, False, None, None
 
     n_iter = wfn.iteration_
     maxiter = opts["maxiter"]
     converged = n_iter < maxiter
+
+    # Extract FON values
+    fon_list = []
+    try:
+        fon_mat = wfn.array_variable("REKS FON")
+        for k in range(fon_mat.shape[1]):
+            fon_list.append(fon_mat.np[0, k])
+    except Exception:
+        pass
 
     # Persist this run's .180.npy outside the scratch dir BEFORE core.clean()
     # runs, otherwise the next iteration would have nothing to copy from.
@@ -147,7 +157,7 @@ def run_point(R, mode, prev_backup):
         backup = os.path.join(OUTPUT_DIR, f"backup_{mode}_R{R:.2f}.180.npy")
         shutil.copy2(src_npy, backup)
 
-    return E, n_iter, converged, backup
+    return E, n_iter, converged, fon_list, backup
 
 
 # ---------------------------------------------------------------------------
@@ -167,15 +177,16 @@ def run_scan(mode):
     results = []
     prev_backup = None
     for R in R_VALUES:
-        E, n_iter, converged, backup = run_point(R, mode, prev_backup)
+        E, n_iter, converged, fon_list, backup = run_point(R, mode, prev_backup)
 
         if E is None:
             status = "CRASH"
-            results.append((R, None, None, False))
+            results.append((R, None, None, False, []))
         else:
             status = "OK" if converged else "NOT CONV"
-            print(f"{R:>8.2f} {E:>22.12f} {n_iter:>6d} {status:>14}")
-            results.append((R, E, n_iter, converged))
+            fon_str = "  ".join(f"{f:.6f}" for f in fon_list) if fon_list else "N/A"
+            print(f"{R:>8.2f} {E:>22.12f} {n_iter:>6d} {status:>14}  FON: {fon_str}")
+            results.append((R, E, n_iter, converged, fon_list))
 
         # Only propagate the backup if the point converged; otherwise reading
         # a half-baked wavefunction would only muddy the diagnosis.
@@ -196,29 +207,45 @@ def main():
     cold = run_scan("cold")
     read = run_scan("read")
 
+    # Determine number of FON values from first successful result
+    n_fon = 0
+    for r in cold:
+        if r[4]:
+            n_fon = len(r[4])
+            break
+
     print(f"\n{'=' * 72}")
     print("Comparison: cold SAD guess vs read orbital guess")
     print(f"{'=' * 72}")
+
+    # Build header with FON columns
+    fon_hdr_c = "".join(f" {'f' + str(k+1) + '_c':>8}" for k in range(n_fon))
+    fon_hdr_r = "".join(f" {'f' + str(k+1) + '_r':>8}" for k in range(n_fon))
     hdr = (
-        f"{'R(A)':>8} {'E_cold':>20} {'it_c':>6}"
-        f" {'E_read':>20} {'it_r':>6} {'dE(r-c)':>14}"
+        f"{'R(A)':>8} {'E_cold':>20} {'it_c':>5}{fon_hdr_c}"
+        f"  {'E_read':>20} {'it_r':>5}{fon_hdr_r} {'dE(r-c)':>12}"
     )
     print(hdr)
     print("-" * len(hdr))
-    for (R, Ec, ic, okc), (_, Er, ir, okr) in zip(cold, read):
+
+    for rc, rr in zip(cold, read):
+        R, Ec, ic, okc, fonc = rc
+        _, Er, ir, okr, fonr = rr
         if Ec is None or Er is None:
             print(f"{R:>8.2f}  one of the runs crashed")
             continue
         dE = Er - Ec
         tag_c = "" if okc else "*"
         tag_r = "" if okr else "*"
+        fon_c_str = "".join(f" {f:>8.6f}" for f in fonc) if fonc else ""
+        fon_r_str = "".join(f" {f:>8.6f}" for f in fonr) if fonr else ""
         print(
-            f"{R:>8.2f} {Ec:>20.12f} {ic:>4d}{tag_c:1s} "
-            f"{Er:>20.12f} {ir:>4d}{tag_r:1s} {dE:>14.2e}"
+            f"{R:>8.2f} {Ec:>20.12f} {ic:>4d}{tag_c:1s}{fon_c_str}"
+            f"  {Er:>20.12f} {ir:>4d}{tag_r:1s}{fon_r_str} {dE:>12.2e}"
         )
 
     def total(results):
-        return sum(r[2] for r in results if r[2] is not None)
+        return sum(r[2] for r in results if r[2] is not None and r[3])
 
     tc, tr = total(cold), total(read)
     print(f"\nTotal iterations: cold = {tc}   read = {tr}")
