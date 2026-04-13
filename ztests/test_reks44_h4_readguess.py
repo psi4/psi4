@@ -31,7 +31,7 @@ psi4.set_memory("2 GB")
 
 BASIS = "6-31g(d)"
 R_VALUES = [0.55, 2.00, 2.05]
-R_VALUES = [round(0.5 + i * 0.05, 2) for i in range(int((1.5 - 0.5) / 0.05) + 1)]
+R_VALUES = [round(0.5 + i * 0.05, 2) for i in range(int((5.0 - 0.5) / 0.05) + 1)]
 
 OUTPUT_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "out_reks44_h4_readguess"
@@ -219,8 +219,8 @@ def main():
     print(f"{'=' * 72}")
 
     # Build header with FON columns
-    fon_hdr_c = "".join(f" {'f' + str(k+1) + '_c':>8}" for k in range(n_fon))
-    fon_hdr_r = "".join(f" {'f' + str(k+1) + '_r':>8}" for k in range(n_fon))
+    fon_hdr_c = "".join(f" {'f' + str(k + 1) + '_c':>8}" for k in range(n_fon))
+    fon_hdr_r = "".join(f" {'f' + str(k + 1) + '_r':>8}" for k in range(n_fon))
     hdr = (
         f"{'R(A)':>8} {'E_cold':>20} {'it_c':>5}{fon_hdr_c}"
         f"  {'E_read':>20} {'it_r':>5}{fon_hdr_r} {'dE(r-c)':>12}"

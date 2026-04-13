@@ -2026,6 +2026,21 @@ def scf_helper(name, post_scf=True, **kwargs):
                         fon_flat = old_fon_mat.to_array().flatten().tolist()
                         core.print_out(
                             f"  REKS READ: transporting FON {fon_flat} from saved wavefunction\n")
+                        # Transport converged Fa for projection drift correction.
+                        # The Jacobi rotation in REKS::guess() uses Fa to align
+                        # active MOs with the GVB pair structure. Unlike H_core,
+                        # Fa distinguishes mirror-equivalent pairs through e-e
+                        # interaction (splitting ~0.05 Eh vs ~0 for H_core).
+                        # Transport orbital energies for Jacobi degeneracy criterion.
+                        try:
+                            old_eps = old_wfn.epsilon_a()
+                            if old_eps is not None:
+                                scf_wfn.guess_epsilon(old_eps)
+                                core.print_out(
+                                    f"  REKS READ: transporting epsilon_a for Jacobi drift correction\n")
+                        except Exception as _eps_err:
+                            core.print_out(
+                                f"  REKS READ: epsilon_a transport failed: {_eps_err}\n")
                     else:
                         core.print_out(
                             f"  REKS READ: active space mismatch "

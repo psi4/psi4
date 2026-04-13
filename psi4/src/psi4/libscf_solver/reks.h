@@ -38,6 +38,7 @@
 #include "psi4/libfock/v.h"
 #include <vector>
 #include <memory>
+#include <set>
 #include <tuple>
 #include <utility>
 
@@ -307,6 +308,13 @@ class REKS : public HF {
     // When detected, CI-init restarts FON to escape the trap.
     bool read_boundary_trap_ = false;           ///< Zero-step at boundary after READ detected
 
+    // Degenerate same-role pair mask from Jacobi drift correction in guess().
+    // Entry (i,j) is true if active orbital pair (i,j) was skipped by Jacobi
+    // due to near-degenerate H_core eigenvalues. These directions are excluded
+    // from the gradient zeroing in combined_step() because Jacobi cannot
+    // correct their drift, so zeroing would only accumulate it.
+    std::set<std::pair<int,int>> degenerate_pair_mask_;
+
     // BFGS: quasi-Newton Hessian for H_oo block.
     // Replaces diagonal H_oo with full Hessian learned from gradient history.
     // Rank-2 BFGS update with Powell damping guarantees positive definiteness.
@@ -408,6 +416,18 @@ class REKS : public HF {
     // is skipped in form_G iter=0, and the CI-init FON reset in
     // combined_step's first call is bypassed.
     SharedMatrix guess_fon_;
+
+    /// Converged Fa from the previous REKS calculation (AO basis of previous geometry).
+    /// Used by the Jacobi projection drift correction in REKS::guess().
+    /// Set by proc.py via guess_Fa() setter during READ-guess path.
+    SharedMatrix guess_Fa_;
+
+    /// Converged orbital energies (epsilon_a) from the previous REKS calculation.
+    /// These are Fa eigenvalues = diagonal of Fa_MO. Used by the Jacobi rotation
+    /// in REKS::guess() to determine the degeneracy criterion: unlike H_core
+    /// eigenvalues, Fa eigenvalues distinguish mirror-equivalent GVB pairs
+    /// through electron-electron interaction (splitting ~0.05 Eh for H6 p0/p2).
+    std::shared_ptr<Vector> guess_epsilon_;
 
     // ========================================================================
     // Protected Methods
@@ -585,6 +605,18 @@ class REKS : public HF {
 
     /// Read-only access to the READ-guess FON vector (nullptr if not set).
     SharedMatrix guess_fon() const { return guess_fon_; }
+
+    /// Seed the Fock matrix from a saved wavefunction for projection drift correction.
+    /// The matrix is the converged Fa from the previous REKS calculation, used by
+    /// the Jacobi rotation in REKS::guess() to align active MOs with the GVB pair
+    /// structure. Unlike H_core, Fa distinguishes mirror-equivalent pairs through
+    /// electron-electron interaction.
+    void guess_Fa(SharedMatrix Fa) { guess_Fa_ = Fa; }
+    SharedMatrix guess_Fa() const { return guess_Fa_; }
+
+    /// Seed the orbital energies from a saved wavefunction for projection drift correction.
+    void guess_epsilon(std::shared_ptr<Vector> eps) { guess_epsilon_ = eps; }
+    std::shared_ptr<Vector> guess_epsilon() const { return guess_epsilon_; }
 
     // ========================================================================
     // Accessors for Testing & Analysis

@@ -457,6 +457,16 @@ void export_wavefunction(py::module& m) {
              "Matrix must have n_fon_variables entries in (1, n_fon) or (n_fon, 1) layout. "
              "Values within 1e-8 of 0.0 or 2.0 are clamped away from the boundary.",
              "fon"_a)
+        .def("guess_Fa",
+             py::overload_cast<SharedMatrix>(&scf::REKS::guess_Fa),
+             "Seed the converged Fock matrix from a saved wavefunction for projection drift "
+             "correction.",
+             "Fa"_a)
+        .def("guess_epsilon",
+             py::overload_cast<std::shared_ptr<Vector>>(&scf::REKS::guess_epsilon),
+             "Seed the converged orbital energies from a saved wavefunction for projection "
+             "drift correction. Used by the Jacobi degeneracy criterion in REKS::guess().",
+             "eps"_a)
         .def("get_microstate_energy", &scf::REKS::get_microstate_energy,
              "Returns the microstate energy for index L", "L"_a)
         .def("get_f_value", &scf::REKS::get_f_value, "Returns f_interp value for GVB pair", "pair"_a = 0)
