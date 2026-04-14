@@ -257,31 +257,115 @@ class GVBDIISEngine {
             }
         }
 
-        // ---- Core-virtual off-diag (Eq 3.15c) ----
-        // F^g[c][v] = F^c(c,v) * (v - c) / F^c(c,c)
-        // F^c(c,v) = F_gen[c][v], F^c(c,c) = F_gen[c][c]
+        // ---- Compute occupied-virtual orbital Hessian diagonals (B^{1e}) ----
+        // Same approach as active-active: use microstate Fock diagonals.
+        // Replaces the HF-specific Eq 3.15c (F_gen ratio) which assumes
+        // F_gen[i][i] = orbital energy -- invalid for REKS generalized Fock.
         int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
-        for (int c = 0; c < Ncore; ++c) {
-            double Fcc = Fgen[c][c];
-            if (std::abs(Fcc) < 1e-10) continue;
-            for (int v = first_virt; v < nmo; ++v) {
-                double gap = static_cast<double>(v - c) * ls;
-                Fg[c][v] = Fgen[c][v] * gap / Fcc;
-                Fg[v][c] = Fg[c][v];
+        int n_virt = nmo - first_virt;
+
+        // Core-virtual Hessian: core occupation = (1,1) in all microstates
+        int n_rot_cv = Ncore * n_virt;
+        std::vector<double> H_diag_cv(n_rot_cv, 0.0);
+        // Active-virtual Hessian
+        int n_rot_av = n_act * n_virt;
+        std::vector<double> H_diag_av(n_rot_av, 0.0);
+
+        for (int L = 0; L < n_sa_micro; ++L) {
+            if (std::abs(C_micro[L]) < 1e-14) continue;
+            double** Fa = F_MO_alpha_sa[L]->pointer(0);
+            double** Fb = F_MO_beta_sa[L]->pointer(0);
+
+            // Core-virtual: d_na = 1, d_nb = 1 (core occ 1, virt occ 0)
+            int idx_cv = 0;
+            for (int c = 0; c < Ncore; ++c) {
+                for (int v = first_virt; v < nmo; ++v) {
+                    double d_ea = Fa[c][c] - Fa[v][v];
+                    double d_eb = Fb[c][c] - Fb[v][v];
+                    H_diag_cv[idx_cv] += 2.0 * C_micro[L] * (d_ea + d_eb);
+                    ++idx_cv;
+                }
+            }
+
+            // Active-virtual: d_na = na_L[k], d_nb = nb_L[k] (virt occ 0)
+            int idx_av = 0;
+            for (int k = 0; k < n_act; ++k) {
+                int a = active_mo_indices[k];
+                int na_k = active_space->alpha_occ(L, k);
+                int nb_k = active_space->beta_occ(L, k);
+                for (int v = first_virt; v < nmo; ++v) {
+                    double d_ea = Fa[a][a] - Fa[v][v];
+                    double d_eb = Fb[a][a] - Fb[v][v];
+                    H_diag_av[idx_av] += 2.0 * C_micro[L] * (na_k * d_ea + nb_k * d_eb);
+                    ++idx_av;
+                }
             }
         }
 
-        // ---- Active-virtual off-diag (Eq 3.15c) ----
-        // F^g[a][v] = F^a(a,v) * (v - a) / F^a(a,a)
-        // F^a(a,v) = F_gen[a][v], F^a(a,a) = F_gen[a][a]
-        for (int k = 0; k < n_act; ++k) {
-            int a = active_mo_indices[k];
-            double Faa = Fgen[a][a];
-            if (std::abs(Faa) < 1e-10) continue;
-            for (int v = first_virt; v < nmo; ++v) {
-                double gap = static_cast<double>(v - a) * ls;
-                Fg[a][v] = Fgen[a][v] * gap / Faa;
-                Fg[v][a] = Fg[a][v];
+        // ---- Core-virtual off-diag (Eq 3.15b', Hessian-based) ----
+        {
+            if (debug_level >= 2) {
+                outfile->Printf("  [Fg-DBG] iter=%d core-virtual rotations:\n", iteration);
+            }
+            int idx = 0;
+            for (int c = 0; c < Ncore; ++c) {
+                for (int v = first_virt; v < nmo; ++v) {
+                    // A_cv = F_gen[v][c] - F_gen[c][v]; F_gen[v][c] = 0 for virtual rows
+                    double A = -Fgen[c][v];
+
+                    double B_1e = -H_diag_cv[idx] / 2.0;
+                    double B = B_1e;
+
+                    double denom = -std::abs(B);
+                    bool clamped = (std::abs(denom) < config_.B_floor);
+                    if (clamped) {
+                        denom = -config_.B_floor;
+                    }
+
+                    double gap = static_cast<double>(v - c) * ls;
+                    Fg[c][v] = (A / denom) * gap;
+                    Fg[v][c] = Fg[c][v];
+
+                    if (debug_level >= 2) {
+                        outfile->Printf("    c=%d v=%d: A=%.6e B_1e=%.6e denom=%.6e Fg=%.6e %s\n",
+                                        c, v, A, B_1e, denom, Fg[c][v], clamped ? "CLAMPED" : "");
+                    }
+                    ++idx;
+                }
+            }
+        }
+
+        // ---- Active-virtual off-diag (Eq 3.15b', Hessian-based) ----
+        {
+            if (debug_level >= 2) {
+                outfile->Printf("  [Fg-DBG] iter=%d active-virtual rotations:\n", iteration);
+            }
+            int idx = 0;
+            for (int k = 0; k < n_act; ++k) {
+                int a = active_mo_indices[k];
+                for (int v = first_virt; v < nmo; ++v) {
+                    // A_av = F_gen[v][a] - F_gen[a][v]; F_gen[v][a] = 0 for virtual rows
+                    double A = -Fgen[a][v];
+
+                    double B_1e = -H_diag_av[idx] / 2.0;
+                    double B = B_1e;
+
+                    double denom = -std::abs(B);
+                    bool clamped = (std::abs(denom) < config_.B_floor);
+                    if (clamped) {
+                        denom = -config_.B_floor;
+                    }
+
+                    double gap = static_cast<double>(v - a) * ls;
+                    Fg[a][v] = (A / denom) * gap;
+                    Fg[v][a] = Fg[a][v];
+
+                    if (debug_level >= 2) {
+                        outfile->Printf("    a=%d v=%d: A=%.6e B_1e=%.6e denom=%.6e Fg=%.6e %s\n",
+                                        a, v, A, B_1e, denom, Fg[a][v], clamped ? "CLAMPED" : "");
+                    }
+                    ++idx;
+                }
             }
         }
 
