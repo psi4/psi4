@@ -31,6 +31,7 @@
 
 #include "reks_active_space.h"
 #include "psi4/libmints/matrix.h"
+#include "psi4/libpsi4util/PsiOutStream.h"
 
 #include <vector>
 #include <memory>
@@ -95,6 +96,8 @@ class GVBDIISEngine {
     /// @param nmo             Total MO count
     /// @param gamma_aa        Two-electron gamma for active-active pairs (Phase B)
     /// @param gamma_ca        Two-electron gamma for core-active pairs (Phase B)
+    /// @param debug_level     Print diagnostic info (0=none, 1=summary, 2=detailed)
+    /// @param iteration       SCF iteration number for tagging output
     /// @return F^g in MO basis (nmo x nmo, symmetric)
     SharedMatrix build_multishell_fock(
         SharedMatrix F_gen,
@@ -106,7 +109,9 @@ class GVBDIISEngine {
         const std::vector<int>& active_mo_indices,
         int Ncore, int nmo,
         const std::vector<double>& gamma_aa = {},
-        const std::vector<double>& gamma_ca = {}) const {
+        const std::vector<double>& gamma_ca = {},
+        int debug_level = 0,
+        int iteration = -1) const {
 
         auto F_g = std::make_shared<Matrix>("F^g MO", nmo, nmo);
         F_g->zero();
@@ -158,6 +163,12 @@ class GVBDIISEngine {
 
         // ---- Active-active off-diag (Eq 3.15b') ----
         {
+            if (debug_level >= 1) {
+                outfile->Printf("  [Fg-DBG] iter=%d active-active rotations:\n", iteration);
+                outfile->Printf("  %4s %4s  %12s  %12s  %12s  %12s  %12s  %12s  %12s  %s\n",
+                                "i", "j", "F_gen[j,i]", "F_gen[i,j]", "A_ij",
+                                "B_1e", "gamma", "B_total", "denom", "clamped?");
+            }
             int idx = 0;
             for (int i = 0; i < n_act; ++i) {
                 for (int j = i + 1; j < n_act; ++j) {
@@ -175,7 +186,8 @@ class GVBDIISEngine {
 
                     // denom = -|B| (correct Newton direction for both signs)
                     double denom = -std::abs(B);
-                    if (std::abs(denom) < config_.B_floor) {
+                    bool clamped = (std::abs(denom) < config_.B_floor);
+                    if (clamped) {
                         denom = -config_.B_floor;
                     }
 
@@ -184,12 +196,22 @@ class GVBDIISEngine {
                     Fg[ai][aj] = (A / denom) * gap;
                     Fg[aj][ai] = Fg[ai][aj];  // symmetric
 
+                    if (debug_level >= 1) {
+                        outfile->Printf("  %4d %4d  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %s\n",
+                                        ai, aj, Fgen[aj][ai], Fgen[ai][aj], A,
+                                        B_1e, gamma, B, denom, clamped ? "YES" : "no");
+                        outfile->Printf("           gap=%.4f  Fg[%d,%d]=%.6e\n", gap, ai, aj, Fg[ai][aj]);
+                    }
+
                     ++idx;
                 }
             }
         }
 
         // ---- Core-active off-diag (Eq 3.15b') ----
+        if (debug_level >= 2) {
+            outfile->Printf("  [Fg-DBG] iter=%d core-active rotations:\n", iteration);
+        }
         for (int c = 0; c < Ncore; ++c) {
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
@@ -219,13 +241,19 @@ class GVBDIISEngine {
                 double B = B_1e + gamma;
 
                 double denom = -std::abs(B);
-                if (std::abs(denom) < config_.B_floor) {
+                bool clamped = (std::abs(denom) < config_.B_floor);
+                if (clamped) {
                     denom = -config_.B_floor;
                 }
 
                 double gap = static_cast<double>(a - c) * ls;
                 Fg[c][a] = (A / denom) * gap;
                 Fg[a][c] = Fg[c][a];  // symmetric
+
+                if (debug_level >= 2) {
+                    outfile->Printf("    c=%d a=%d: A=%.6e B_1e=%.6e gamma=%.6e B=%.6e denom=%.6e Fg=%.6e %s\n",
+                                    c, a, A, B_1e, gamma, B, denom, Fg[c][a], clamped ? "CLAMPED" : "");
+                }
             }
         }
 
@@ -255,6 +283,51 @@ class GVBDIISEngine {
                 Fg[a][v] = Fgen[a][v] * gap / Faa;
                 Fg[v][a] = Fg[a][v];
             }
+        }
+
+        // ---- Debug: print F^g active block and F_gen active block ----
+        if (debug_level >= 1) {
+            outfile->Printf("  [Fg-DBG] iter=%d F_gen active block (asymmetric):\n", iteration);
+            for (int i = 0; i < n_act; ++i) {
+                int ai = active_mo_indices[i];
+                outfile->Printf("    row %d:", ai);
+                for (int j = 0; j < n_act; ++j) {
+                    int aj = active_mo_indices[j];
+                    outfile->Printf(" %12.6e", Fgen[ai][aj]);
+                }
+                outfile->Printf("\n");
+            }
+
+            outfile->Printf("  [Fg-DBG] iter=%d F^g active block (symmetric):\n", iteration);
+            for (int i = 0; i < n_act; ++i) {
+                int ai = active_mo_indices[i];
+                outfile->Printf("    row %d:", ai);
+                for (int j = 0; j < n_act; ++j) {
+                    int aj = active_mo_indices[j];
+                    outfile->Printf(" %12.6e", Fg[ai][aj]);
+                }
+                outfile->Printf("\n");
+            }
+
+            // Print F^g norms by block type
+            double fg_core_act = 0, fg_act_virt = 0, fg_core_virt = 0;
+            for (int c = 0; c < Ncore; ++c)
+                for (int k = 0; k < n_act; ++k) {
+                    double v = Fg[c][active_mo_indices[k]];
+                    fg_core_act += v * v;
+                }
+            for (int k = 0; k < n_act; ++k)
+                for (int v = first_virt; v < nmo; ++v) {
+                    double val = Fg[active_mo_indices[k]][v];
+                    fg_act_virt += val * val;
+                }
+            for (int c = 0; c < Ncore; ++c)
+                for (int v = first_virt; v < nmo; ++v) {
+                    double val = Fg[c][v];
+                    fg_core_virt += val * val;
+                }
+            outfile->Printf("  [Fg-DBG] iter=%d ||Fg|| by block: core-act=%.3e act-virt=%.3e core-virt=%.3e\n",
+                            iteration, std::sqrt(fg_core_act), std::sqrt(fg_act_virt), std::sqrt(fg_core_virt));
         }
 
         return F_g;
@@ -386,6 +459,14 @@ class GVBDIISEngine {
 
     int count() const { return count_; }
     double last_max_error() const { return last_max_error_; }
+
+    /// Get DIIS coefficients from last extrapolation (for debug output)
+    std::vector<double> last_coefficients() const {
+        std::vector<double> q;
+        q.reserve(history_.size());
+        for (const auto& e : history_) q.push_back(e.q);
+        return q;
+    }
 
    private:
     struct Entry {

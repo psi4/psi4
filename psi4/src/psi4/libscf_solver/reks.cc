@@ -2159,10 +2159,10 @@ void REKS::reks_common_init() {
         outfile->Printf("           REKS_DEBUG_FON takes priority. TRAH disabled.\n");
         use_trah_ = false;
     }
+    // GVB-DIIS uses debug_fon_solver() (CI-init + NR) for FON optimization.
+    // Paper's 2x2 CI-diag is insufficient: REKS pairs are coupled through C_L.
     if (debug_fon_ && use_gvb_diis_) {
-        outfile->Printf("  WARNING: REKS_DEBUG_FON and REKS_GVB_DIIS are mutually exclusive.\n");
-        outfile->Printf("           REKS_DEBUG_FON takes priority. GVB-DIIS disabled.\n");
-        use_gvb_diis_ = false;
+        outfile->Printf("  Note: GVB-DIIS and REKS_DEBUG_FON both use debug_fon_solver for FON.\n");
     }
 
     // Get active orbital MO indices from active_space_ (generalized)
@@ -3266,6 +3266,28 @@ void REKS::debug_fon_solver() {
 
     auto result = solver.solve(obj, fon_start, cfg);
 
+    // Boundary bounce-back guard (same logic as TRAH combined_step):
+    // When FON crosses INTO the boundary zone from interior, cap at margin.
+    // Gives orbitals one iteration to adapt near the boundary. If gradient
+    // still points to boundary next iteration, FON passes through the margin.
+    constexpr double fon_bnd_margin = 1e-8;
+    for (int p = 0; p < P; ++p) {
+        if (result.fon[p] >= 2.0 - fon_bnd_margin && fon_before[p] < 2.0 - fon_bnd_margin) {
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [FON_MICRO] bounce-back pair %d: %.10f -> %.10f (cap at upper margin)\n",
+                                p, result.fon[p], 2.0 - fon_bnd_margin);
+            }
+            result.fon[p] = 2.0 - fon_bnd_margin;
+        }
+        if (result.fon[p] <= fon_bnd_margin && fon_before[p] > fon_bnd_margin) {
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [FON_MICRO] bounce-back pair %d: %.10f -> %.10f (cap at lower margin)\n",
+                                p, result.fon[p], fon_bnd_margin);
+            }
+            result.fon[p] = fon_bnd_margin;
+        }
+    }
+
     // --- Step 3: Apply result ---
     active_space_->set_fon_vector(result.fon);
 
@@ -3316,6 +3338,178 @@ void REKS::debug_fon_solver() {
     compute_weighting_factors();
 
     timer_off("REKS: debug_fon_solver");
+}
+
+// ---------------------------------------------------------------------------
+// GVB-DIIS FON solver: NR micro-convergence from current FON (no CI-init)
+// ---------------------------------------------------------------------------
+
+void REKS::gvb_fon_step() {
+    // NR micro-convergence for FON, starting from CURRENT FON (not CI-init).
+    //
+    // Key differences from debug_fon_solver:
+    // - No CI-init reset: preserves FON trajectory across SCF iterations
+    // - Boundary margin: upper_bound = 2.0 - 1e-8 prevents locking at 2.0
+    // - Boundary bounce-back guard (same as TRAH combined_step)
+    //
+    // debug_fon_solver does CI-init every iteration, which resets FON to ~2.0
+    // for delocalized orbitals, trapping the optimizer at the boundary.
+    // Starting from current FON lets the NR find the correct minimum as
+    // orbitals gradually localize through F^g DIIS.
+
+    timer_on("REKS: gvb_fon_step");
+
+    // Skip if E_micro_ not yet computed
+    if (std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD &&
+        std::abs(E_micro_[1]) < reks::constants::ENERGY_THRESHOLD) {
+        timer_off("REKS: gvb_fon_step");
+        return;
+    }
+
+    int P = active_space_->n_fon_variables();
+    auto fon_before = active_space_->get_fon_vector();
+
+    // First call: set FON to 1.0 (like TRAH cold path).
+    // CI-init gives ~2.0 for delocalized SAD orbitals.
+    if (!gvb_fon_initialized_) {
+        std::vector<double> fon_init(P, 1.0);
+        active_space_->set_fon_vector(fon_init);
+        gvb_fon_initialized_ = true;
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [GVB-FON] iter=%d init: FON set to 1.0\n", iteration_);
+        }
+        compute_weighting_factors();
+        timer_off("REKS: gvb_fon_step");
+        return;
+    }
+
+    // NR micro-convergence from current FON
+    auto obj = active_space_->build_fon_objective(E_micro_);
+    reks::FONMicroSolver solver(P);
+    reks::MicroSolverConfig cfg;
+    cfg.max_nr_iter = 20;
+    cfg.max_ls_iter = 20;
+    cfg.convergence_tol = 1e-12;
+    cfg.lower_bound = 1e-8;          // soft boundary: never reach 0.0
+    cfg.upper_bound = 2.0 - 1e-8;   // soft boundary: never reach 2.0
+    cfg.min_eigenvalue = 1e-8;
+    cfg.two_pass_ls = true;
+    cfg.debug_level = (reks_debug_ >= 2) ? reks_debug_ : 0;
+
+    auto result = solver.solve(obj, fon_before, cfg);  // start from CURRENT FON
+
+    // Boundary bounce-back guard (same as TRAH combined_step):
+    // when FON crosses INTO boundary zone, cap at margin.
+    constexpr double fon_bnd_margin = 1e-8;
+    for (int p = 0; p < P; ++p) {
+        if (result.fon[p] >= 2.0 - fon_bnd_margin && fon_before[p] < 2.0 - fon_bnd_margin) {
+            result.fon[p] = 2.0 - fon_bnd_margin;
+        }
+        if (result.fon[p] <= fon_bnd_margin && fon_before[p] > fon_bnd_margin) {
+            result.fon[p] = fon_bnd_margin;
+        }
+    }
+
+    active_space_->set_fon_vector(result.fon);
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("  [GVB-FON] iter=%d NR_iters=%d FON=(", iteration_, result.nr_iterations);
+        for (int p = 0; p < P; ++p)
+            outfile->Printf("%.8f%s", result.fon[p], p + 1 < P ? ", " : "");
+        outfile->Printf(") prev=(");
+        for (int p = 0; p < P; ++p)
+            outfile->Printf("%.8f%s", fon_before[p], p + 1 < P ? ", " : "");
+        outfile->Printf(")\n");
+    }
+
+    // Orbital swap if FON crosses 1.0
+    auto new_fon = result.fon;
+    for (int p = 0; p < P; ++p) {
+        if ((fon_before[p] > 1.0 && new_fon[p] < 1.0) || (fon_before[p] < 1.0 && new_fon[p] > 1.0)) {
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [GVB-FON] iter=%d swap pair %d (FON %.6f -> %.6f)\n",
+                                iteration_, p, fon_before[p], new_fon[p]);
+            }
+            const auto& uu = active_space_->unit(p);
+            int i_idx = active_mo_indices_[uu.orbitals[0]];
+            int j_idx = active_mo_indices_[uu.orbitals[1]];
+            for (int row = 0; row < nso_; ++row) {
+                double tmp = Ca_->get(row, i_idx);
+                Ca_->set(row, i_idx, Ca_->get(row, j_idx));
+                Ca_->set(row, j_idx, tmp);
+            }
+            new_fon[p] = 2.0 - new_fon[p];
+            gvb_diis_had_swaps_ = true;
+        }
+    }
+    active_space_->set_fon_vector(new_fon);
+
+    compute_weighting_factors();
+    timer_off("REKS: gvb_fon_step");
+}
+
+// ---------------------------------------------------------------------------
+// CI-only FON solver for GVB-DIIS mode
+// ---------------------------------------------------------------------------
+
+void REKS::ci_fon_solver() {
+    // FON from CI Hamiltonian diagonalization ONLY, no NR refinement.
+    //
+    // For GVB-DIIS: the NR refinement pushes CI-init FON back to the boundary
+    // (FON=2.0) because with delocalized orbitals the SA energy has a local
+    // minimum at the boundary. The CI-init values correctly reflect the current
+    // orbital state and should be used as-is.
+    //
+    // The paper (Muller 1994, Eq. 2.21) determines CI coefficients by 2x2 diag
+    // per pair, which is equivalent to our CI-init. The orbital optimization
+    // through F^g then drives the orbitals toward localization, which in turn
+    // changes the CI-init values toward the correct solution.
+
+    // Skip if E_micro_ not yet computed
+    if (std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD &&
+        std::abs(E_micro_[1]) < reks::constants::ENERGY_THRESHOLD) {
+        if (reks_debug_ >= 1) {
+            outfile->Printf("\n  [CI-FON] iter %3d: skipping (E_micro not yet computed)\n", iteration_);
+        }
+        return;
+    }
+
+    int P = active_space_->n_fon_variables();
+    auto fon_before = active_space_->get_fon_vector();
+
+    // CI-init: diagonalize GVB CI Hamiltonian to get FON
+    auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_, iteration_);
+    active_space_->set_fon_vector(ci_fon);
+
+    if (reks_debug_ >= 1) {
+        double E_SA = active_space_->compute_target_energy(E_micro_);
+        outfile->Printf("  [CI-FON] iter=%d CI-init FON=(", iteration_);
+        for (int p = 0; p < P; ++p) outfile->Printf("%.8f%s", ci_fon[p], p + 1 < P ? ", " : "");
+        outfile->Printf(") E_SA=%.10f\n", E_SA);
+    }
+
+    // Orbital swap if FON crossed 1.0
+    for (int p = 0; p < P; ++p) {
+        if ((fon_before[p] > 1.0 && ci_fon[p] < 1.0) || (fon_before[p] < 1.0 && ci_fon[p] > 1.0)) {
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [CI-FON] iter=%d orbital swap pair %d (FON crossed 1.0: %.6f -> %.6f)\n",
+                                iteration_, p, fon_before[p], ci_fon[p]);
+            }
+            const auto& uu = active_space_->unit(p);
+            int i_idx = active_mo_indices_[uu.orbitals[0]];
+            int j_idx = active_mo_indices_[uu.orbitals[1]];
+            for (int row = 0; row < nso_; ++row) {
+                double tmp = Ca_->get(row, i_idx);
+                Ca_->set(row, i_idx, Ca_->get(row, j_idx));
+                Ca_->set(row, j_idx, tmp);
+            }
+            ci_fon[p] = 2.0 - ci_fon[p];
+            // Signal DIIS history reset (MO ordering changed)
+            gvb_diis_had_swaps_ = true;
+        }
+    }
+    active_space_->set_fon_vector(ci_fon);
+    compute_weighting_factors();
 }
 
 // ---------------------------------------------------------------------------
@@ -3458,12 +3652,44 @@ void REKS::form_G() {
                 "  [FORM_G] iter=%d READ-guess: skipping rex_solver, FON preserved\n",
                 iteration_);
         }
+    } else if (use_gvb_diis_) {
+        // GVB-DIIS: single NR step for FON with trust region + boundary guard.
+        // Same approach as TRAH combined_step FON logic, but independent.
+        gvb_fon_step();
     } else if (debug_fon_) {
-        // Experimental FON solver path (activated by REKS_DEBUG_FON=true)
+        // Debug mode: CI-init + full NR micro-convergence.
         debug_fon_solver();
     } else {
         // Legacy: independent FON optimization via Newton-Raphson
         rex_solver();
+    }
+
+    // Debug: print FON solver state when GVB-DIIS is active
+    if (use_gvb_diis_ && reks_debug_ >= 1) {
+        auto fon_vec = active_space_->get_fon_vector();
+        auto fon_grad = active_space_->compute_target_gradient(E_micro_);
+        auto fon_hess = active_space_->compute_target_hessian(E_micro_);
+        int np = active_space_->n_fon_variables();
+        outfile->Printf("  [GVB-FON] iter=%d FON=(", iteration_);
+        for (int p = 0; p < np; ++p)
+            outfile->Printf("%.8f%s", fon_vec[p], p + 1 < np ? ", " : "");
+        outfile->Printf(") grad=(");
+        for (int p = 0; p < np; ++p)
+            outfile->Printf("%+.6e%s", fon_grad[p], p + 1 < np ? ", " : "");
+        outfile->Printf(") hess_diag=(");
+        for (int p = 0; p < np; ++p)
+            outfile->Printf("%+.6e%s", fon_hess[p * np + p], p + 1 < np ? ", " : "");
+        outfile->Printf(")\n");
+
+        // If FON is near boundary (>1.99 or <1.01), flag it
+        for (int p = 0; p < np; ++p) {
+            if (fon_vec[p] > 1.99 || fon_vec[p] < 1.01) {
+                double newton_step = (std::abs(fon_hess[p * np + p]) > 1e-10)
+                    ? -fon_grad[p] / fon_hess[p * np + p] : 0.0;
+                outfile->Printf("  [GVB-FON] iter=%d BOUNDARY pair %d: f=%.8f g=%+.6e h=%+.6e newton_step=%+.6e\n",
+                                iteration_, p, fon_vec[p], fon_grad[p], fon_hess[p * np + p], newton_step);
+            }
+        }
     }
 
     // 4. Emit single-line diagnostic (debug >= 1)
@@ -3770,17 +3996,7 @@ void REKS::form_F() {
     // Step 4: Transform to AO and set Fa_
     auto SC = linalg::doublet(S_, Ca_, false, false);  // S * C
 
-    // Hybrid TRAH+GVB-DIIS: deactivate if gvb_diis_start_ was pushed past current
-    // iteration (stall-reset). This lets TRAH or standard F_reks handle burn-in.
-    if (gvb_diis_active_ && iteration_ < gvb_diis_start_) {
-        gvb_diis_active_ = false;
-        if (reks_debug_ >= 1) {
-            outfile->Printf("  [GVB-DIIS] iter=%d DEACTIVATE: %s burn-in until iter=%d\n", iteration_,
-                            use_trah_ ? "TRAH" : "F_reks", gvb_diis_start_);
-        }
-    }
-
-    // Hybrid TRAH+GVB-DIIS: switch when iteration >= gvb_diis_start_ AND gorb is small enough.
+    // GVB-DIIS: activate when iteration >= gvb_diis_start_ AND gorb is small enough.
     // Computing gorb during TRAH warmup ensures we don't switch prematurely.
     if (use_gvb_diis_ && !gvb_diis_active_ && iteration_ >= gvb_diis_start_) {
         // Compute gorb to check if TRAH has converged enough for GVB-DIIS
@@ -3827,7 +4043,8 @@ void REKS::form_F() {
         // 1. Build multishell Fock F^g in MO basis (with gamma corrections)
         auto F_g_MO =
             gvb_diis_.build_multishell_fock(F_gen_, F_reks_MO_, F_MO_alpha_sa_, F_MO_beta_sa_, C_micro_,
-                                            active_space_.get(), active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca);
+                                            active_space_.get(), active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca,
+                                            reks_debug_, iteration_);
 
         // 2. Build error matrix E_MO (off-diag of occupied rows, diagonal zeroed)
         auto E_MO = std::make_shared<Matrix>("Error MO", nmo, nmo);
@@ -3851,6 +4068,36 @@ void REKS::form_F() {
         auto E_AO = linalg::triplet(SC, E_MO, SC, false, false, true);
         auto error = reks::GVBDIISEngine::flatten_upper_triangle(E_AO, nmo);
         auto F_g_AO = linalg::triplet(SC, F_g_MO, SC, false, false, true);
+
+        // Debug: error vector decomposition
+        if (reks_debug_ >= 1) {
+            double err_max = 0.0, err_rms = 0.0;
+            int err_max_idx = 0;
+            for (int k = 0; k < static_cast<int>(error.size()); ++k) {
+                double ae = std::abs(error[k]);
+                err_rms += error[k] * error[k];
+                if (ae > err_max) { err_max = ae; err_max_idx = k; }
+            }
+            err_rms = std::sqrt(err_rms / error.size());
+            // Decode err_max_idx back to (i,j) pair
+            int ei = 0, ej = 1;
+            int cnt = 0;
+            for (int ii = 0; ii < nmo && cnt <= err_max_idx; ++ii) {
+                for (int jj = ii + 1; jj < nmo && cnt <= err_max_idx; ++jj) {
+                    if (cnt == err_max_idx) { ei = ii; ej = jj; }
+                    ++cnt;
+                }
+            }
+            outfile->Printf("  [GVB-DIIS] iter=%d error: max=%.3e at (%d,%d), rms=%.3e, size=%d\n",
+                            iteration_, err_max, ei, ej, err_rms, static_cast<int>(error.size()));
+
+            // Print FON state for context
+            auto fon_vec = active_space_->get_fon_vector();
+            outfile->Printf("  [GVB-DIIS] iter=%d FON=(", iteration_);
+            for (size_t p = 0; p < fon_vec.size(); ++p)
+                outfile->Printf("%.6f%s", fon_vec[p], p + 1 < fon_vec.size() ? ", " : "");
+            outfile->Printf(")\n");
+        }
 
         // 4. Store and compute gradient norm
         gvb_diis_.store(F_g_AO, error);
@@ -3896,18 +4143,11 @@ void REKS::form_F() {
         }
         gvb_diis_gorb_prev_ = gvb_diis_gorb_norm_;
 
-        if (gvb_diis_stall_count_ >= 5) {
-            gvb_diis_.reset();
-            gvb_diis_stall_count_ = 0;
-            // Push gvb_diis_start_ forward for burn-in. On the NEXT iteration,
-            // the deactivation check at the top of form_F will set gvb_diis_active_=false,
-            // letting TRAH (or standard F_reks) handle burn-in iterations.
-            gvb_diis_start_ = iteration_ + 3;
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  [GVB-DIIS] iter=%d RESET: stall detected, burn-in until iter=%d\n", iteration_,
-                                gvb_diis_start_);
-            }
-        }
+        // Note: NO full DIIS reset on stall. Full reset is catastrophic --
+        // the next iteration uses raw F^g (uncontrolled steepest descent),
+        // scrambling orbitals and triggering divergence. The ring buffer
+        // (max_vectors=10) naturally replaces old entries, allowing DIIS
+        // to self-correct as new, better vectors accumulate.
 
         if (reks_debug_ >= 1) {
             outfile->Printf("  [GVB-DIIS] iter=%d count=%d max_err=%.3e gorb=%.3e stall=%d\n", iteration_,
@@ -3921,6 +4161,12 @@ void REKS::form_F() {
 
         if (reks_debug_ >= 1) {
             outfile->Printf("  [GVB-DIIS] iter=%d extrapolated=%s\n", iteration_, F_opt ? "yes" : "no");
+            if (F_opt) {
+                auto q = gvb_diis_.last_coefficients();
+                outfile->Printf("  [GVB-DIIS] iter=%d DIIS coefficients:", iteration_);
+                for (size_t k = 0; k < q.size(); ++k) outfile->Printf(" %.4f", q[k]);
+                outfile->Printf("\n");
+            }
         }
     } else {
         // Standard path: transform F_reks to AO

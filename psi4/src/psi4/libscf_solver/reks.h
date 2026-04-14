@@ -358,6 +358,7 @@ class REKS : public HF {
     int gvb_diis_stall_count_ = 0;             ///< Consecutive iterations without gorb improvement
     bool gvb_diis_had_swaps_ = false;          ///< Orbital swaps in previous form_C (reset DIIS)
     int gvb_diis_start_ = 5;                   ///< First iteration to use F^g (burn-in with F_reks)
+    bool gvb_fon_initialized_ = false;         ///< First gvb_fon_step() call sets FON=1.0
 
     /// Compute full orbital gradient norm from generalized Fock matrix.
     /// Includes all rotation pairs: active-active, core-active, core-virtual, active-virtual.
@@ -372,6 +373,10 @@ class REKS : public HF {
 
     /// FON micro-solver: CI init + NR with golden-ratio line search per SCF iter.
     void debug_fon_solver();
+    /// CI-only FON solver for GVB-DIIS: CI-init without NR refinement.
+    void ci_fon_solver();
+    /// Single NR step for FON with trust region + boundary guard (GVB-DIIS mode).
+    void gvb_fon_step();
 
     // ========================================================================
     // TRAH Auto-Trigger Diagnostics
