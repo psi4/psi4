@@ -3385,6 +3385,84 @@ void REKS::gvb_fon_step() {
 
     // NR micro-convergence from current FON
     auto obj = active_space_->build_fon_objective(E_micro_);
+
+    // -----------------------------------------------------------------------
+    // Landscape diagnostic (scalable to any P): dump E_SA(f) for grid scan.
+    // Enabled via env var REKS_LANDSCAPE_DUMP_ITER (comma-separated iter list).
+    // Output: REKS_LANDSCAPE_FILE or default "reks_landscape_iter{N}.dat"
+    // Format: 1D per-pair scan + (P>=2) 2D slice of pairs 0,1 with others fixed.
+    // -----------------------------------------------------------------------
+    const char* ls_iter_env = std::getenv("REKS_LANDSCAPE_DUMP_ITER");
+    if (ls_iter_env) {
+        bool do_dump = false;
+        std::string iters_str(ls_iter_env);
+        std::string tok;
+        for (char c : iters_str) {
+            if (c == ',') { if (!tok.empty() && std::stoi(tok) == iteration_) do_dump = true; tok.clear(); }
+            else tok.push_back(c);
+        }
+        if (!tok.empty() && std::stoi(tok) == iteration_) do_dump = true;
+
+        if (do_dump) {
+            const char* fn_env = std::getenv("REKS_LANDSCAPE_FILE");
+            std::string fn = fn_env ? std::string(fn_env)
+                                    : "reks_landscape_iter" + std::to_string(iteration_) + ".dat";
+            FILE* fp = std::fopen(fn.c_str(), "w");
+            if (fp) {
+                std::fprintf(fp, "# REKS FON landscape dump iter=%d P=%d\n", iteration_, P);
+                std::fprintf(fp, "# Current FON: ");
+                for (int p = 0; p < P; ++p) std::fprintf(fp, "%.8f ", fon_before[p]);
+                std::fprintf(fp, "\n# E_micro:");
+                for (size_t L = 0; L < E_micro_.size(); ++L) std::fprintf(fp, " E%zu=%.10f", L, E_micro_[L]);
+                std::fprintf(fp, "\n");
+
+                // 1D scans per pair (fix others at current value)
+                const int N1 = 101;
+                for (int p = 0; p < P; ++p) {
+                    std::fprintf(fp, "# --- 1D scan pair %d (other pairs fixed at current) ---\n", p);
+                    std::fprintf(fp, "# f_p  E_SA  grad_p  hess_diag_p\n");
+                    for (int i = 0; i < N1; ++i) {
+                        double fp_val = 1e-6 + (2.0 - 2e-6) * double(i) / double(N1 - 1);
+                        std::vector<double> ftry = fon_before;
+                        ftry[p] = fp_val;
+                        double E = obj.energy(ftry);
+                        auto g = obj.gradient(ftry);
+                        auto H = obj.hessian(ftry);
+                        std::fprintf(fp, "%10.6f %20.12f %16.8e %16.8e\n",
+                                     fp_val, E, g[p], H[p * P + p]);
+                    }
+                }
+
+                // 2D slice of pairs 0,1 (if P>=2), others fixed at current
+                if (P >= 2) {
+                    std::fprintf(fp, "# --- 2D slice f0-f1 (other pairs fixed) ---\n");
+                    std::fprintf(fp, "# f0  f1  E_SA  g0  g1  h00  h01  h11\n");
+                    const int N2 = 51;
+                    for (int i = 0; i < N2; ++i) {
+                        double f0 = 1e-6 + (2.0 - 2e-6) * double(i) / double(N2 - 1);
+                        for (int j = 0; j < N2; ++j) {
+                            double f1 = 1e-6 + (2.0 - 2e-6) * double(j) / double(N2 - 1);
+                            std::vector<double> ftry = fon_before;
+                            ftry[0] = f0; ftry[1] = f1;
+                            double E = obj.energy(ftry);
+                            auto g = obj.gradient(ftry);
+                            auto H = obj.hessian(ftry);
+                            std::fprintf(fp, "%8.4f %8.4f %20.12f %12.4e %12.4e %12.4e %12.4e %12.4e\n",
+                                         f0, f1, E, g[0], g[1], H[0], H[1], H[P + 1]);
+                        }
+                    }
+                }
+                std::fclose(fp);
+                outfile->Printf("  [LANDSCAPE] iter=%d dumped to %s\n", iteration_, fn.c_str());
+
+                // Restore FON to fon_before so subsequent NR uses original starting point
+                active_space_->set_fon_vector(fon_before);
+            } else {
+                outfile->Printf("  [LANDSCAPE] iter=%d WARNING: could not open %s\n", iteration_, fn.c_str());
+            }
+        }
+    }
+
     reks::FONMicroSolver solver(P);
     reks::MicroSolverConfig cfg;
     cfg.max_nr_iter = 20;
