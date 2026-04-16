@@ -189,6 +189,8 @@ public:
     /// Format microstate L as determinant string, e.g. "|a,a_|"
     std::string microstate_label(int L) const {
         const auto& ms = microstate(L);
+        if (!ms.label.empty()) return ms.label;
+        // Fallback: compute dynamically (for microstates without stored label)
         auto labels = get_orbital_labels();
         std::string s = "|";
         bool first = true;

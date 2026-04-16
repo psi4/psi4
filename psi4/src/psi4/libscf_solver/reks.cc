@@ -597,10 +597,12 @@ void REKS::combined_step() {
         for (int k = 0; k < n_fon; ++k) outfile->Printf(" f%d=%.6f", k, active_space_->get_fon(k));
         outfile->Printf("\n");
         outfile->Printf("  [READ_DBG]   E_micro_[0..%d]:", std::min(n_sa, 8) - 1);
-        for (int L = 0; L < n_sa && L < 8; ++L) outfile->Printf(" L%d=%.6f", L, E_micro_[L]);
+        for (int L = 0; L < n_sa && L < 8; ++L)
+            outfile->Printf(" E[%s]=%.6f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
         outfile->Printf("\n");
         outfile->Printf("  [READ_DBG]   C_micro_[0..%d]:", std::min(n_sa, 8) - 1);
-        for (int L = 0; L < n_sa && L < 8; ++L) outfile->Printf(" L%d=%.6f", L, C_micro_[L]);
+        for (int L = 0; L < n_sa && L < 8; ++L)
+            outfile->Printf(" C[%s]=%.6f", active_space_->microstate_label(L).c_str(), C_micro_[L]);
         outfile->Printf("\n");
     }
 
@@ -2834,7 +2836,8 @@ void REKS::compute_si() {
             }
 
             if (reks_debug_ >= 1) {
-                outfile->Printf("    SI E_micro[%d] = %20.12f\n", L, E_micro_[L]);
+                outfile->Printf("    SI E[%s] = %20.12f\n",
+                                active_space_->microstate_label(L).c_str(), E_micro_[L]);
             }
         }
 
@@ -3139,7 +3142,7 @@ void REKS::compute_sa_energies() {
     if (reks_debug_ >= 2) {
         outfile->Printf("  Microstate energies:");
         for (int L = 0; L < n_micro; ++L) {
-            outfile->Printf(" E[%d]=%.10f", L, E_micro_[L]);
+            outfile->Printf(" E[%s]=%.10f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
         }
         outfile->Printf("\n");
     }
@@ -3148,7 +3151,7 @@ void REKS::compute_sa_energies() {
         int n_sa_local = n_sa_microstates();
         outfile->Printf("  [EMICRO] iter=%d", iteration_);
         for (int L = 0; L < n_sa_local; ++L) {
-            outfile->Printf(" E%d=%.10f", L, E_micro_[L]);
+            outfile->Printf(" E[%s]=%.10f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
         }
         outfile->Printf("\n");
     }
@@ -3413,7 +3416,8 @@ void REKS::gvb_fon_step() {
                 std::fprintf(fp, "# Current FON: ");
                 for (int p = 0; p < P; ++p) std::fprintf(fp, "%.8f ", fon_before[p]);
                 std::fprintf(fp, "\n# E_micro:");
-                for (size_t L = 0; L < E_micro_.size(); ++L) std::fprintf(fp, " E%zu=%.10f", L, E_micro_[L]);
+                for (size_t L = 0; L < E_micro_.size(); ++L)
+                    std::fprintf(fp, " E[%s]=%.10f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
                 std::fprintf(fp, "\n");
 
                 // 1D scans per pair (fix others at current value)
@@ -3845,7 +3849,8 @@ void REKS::form_F() {
         outfile->Printf("\n");
         outfile->Printf("  [READ_DBG]   nalphapi_[0]=%d nbetapi_[0]=%d\n", nalphapi_[0], nbetapi_[0]);
         outfile->Printf("  [READ_DBG]   E_micro_(size=%zu):", E_micro_.size());
-        for (size_t i = 0; i < E_micro_.size() && i < 8; ++i) outfile->Printf(" E%zu=%.6f", i, E_micro_[i]);
+        for (size_t i = 0; i < E_micro_.size() && i < 8; ++i)
+            outfile->Printf(" E[%s]=%.6f", active_space_->microstate_label(i).c_str(), E_micro_[i]);
         if (E_micro_.size() > 8) outfile->Printf(" ...");
         outfile->Printf("\n");
         // Ca_ active block norms
@@ -4791,14 +4796,6 @@ double REKS::compute_E() {
 // Debug Output Functions
 // ---------------------------------------------------------------------------
 
-void REKS::print_sa_energies() const {
-    outfile->Printf("\n  === REKS Microstate Energies ===\n");
-    int n_sa = n_sa_microstates();
-    for (int L = 0; L < n_sa; ++L) {
-        outfile->Printf("  E_sa[%2d] = %20.12f\n", L, E_micro_[L]);
-    }
-}
-
 void REKS::print_sa_diagnostics() {
     int n_sa = n_sa_microstates();
     if (n_sa < 2) return;
@@ -4811,7 +4808,10 @@ void REKS::print_sa_diagnostics() {
                 double prev_gap = prev_E_micro_[i] - prev_E_micro_[j];
                 if (gap * prev_gap < 0 && std::abs(gap) > 1e-10 && std::abs(prev_gap) > 1e-10) {
                     microstate_flip_count_++;
-                    outfile->Printf("  *** FLIP: E[%d] <-> E[%d] (total: %d) ***\n", i, j, microstate_flip_count_);
+                    outfile->Printf("  *** FLIP: E[%s] <-> E[%s] (total: %d) ***\n",
+                                    active_space_->microstate_label(i).c_str(),
+                                    active_space_->microstate_label(j).c_str(),
+                                    microstate_flip_count_);
                 }
             }
         }

@@ -74,48 +74,48 @@ void REKS44_Scheme0_Spin0_9SI::init_microstates() {
     // ========================================================================
 
     // --- Closed-shell (L=0-3) ---
-    microstates_[0]  = Microstate({1, 1, 0, 0}, {1, 1, 0, 0});  // |a,a_,b,b_|
-    microstates_[1]  = Microstate({1, 0, 1, 0}, {1, 0, 1, 0});  // |a,a_,c,c_|
-    microstates_[2]  = Microstate({0, 1, 0, 1}, {0, 1, 0, 1});  // |b,b_,d,d_|
-    microstates_[3]  = Microstate({0, 0, 1, 1}, {0, 0, 1, 1});  // |c,c_,d,d_|
+    microstates_[0]  = Microstate({1, 1, 0, 0}, {1, 1, 0, 0}, "|a,a_,b,b_|");
+    microstates_[1]  = Microstate({1, 0, 1, 0}, {1, 0, 1, 0}, "|a,a_,c,c_|");
+    microstates_[2]  = Microstate({0, 1, 0, 1}, {0, 1, 0, 1}, "|b,b_,d,d_|");
+    microstates_[3]  = Microstate({0, 0, 1, 1}, {0, 0, 1, 1}, "|c,c_,d,d_|");
 
     // --- (L=4-5) ---
-    microstates_[4]  = Microstate({1, 1, 0, 0}, {1, 0, 1, 0});  // |a,a_,b,c_|
-    microstates_[5]  = Microstate({1, 1, 1, 0}, {1, 0, 0, 0});  // |a,a_,b,c|
+    microstates_[4]  = Microstate({1, 1, 0, 0}, {1, 0, 1, 0}, "|a,a_,b,c_|");
+    microstates_[5]  = Microstate({1, 1, 1, 0}, {1, 0, 0, 0}, "|a,a_,b,c|");
 
     // --- (L=6-7) ---
-    microstates_[6]  = Microstate({1, 1, 0, 0}, {0, 1, 0, 1});  // |a,b,b_,d_|
-    microstates_[7]  = Microstate({1, 1, 0, 1}, {0, 1, 0, 0});  // |a,b,b_,d|
+    microstates_[6]  = Microstate({1, 1, 0, 0}, {0, 1, 0, 1}, "|a,b,b_,d_|");
+    microstates_[7]  = Microstate({1, 1, 0, 1}, {0, 1, 0, 0}, "|a,b,b_,d|");
 
     // --- (L=8-13) ---
-    microstates_[8]  = Microstate({1, 1, 1, 0}, {0, 0, 0, 1});  // |a,b,c,d_|
-    microstates_[9]  = Microstate({1, 1, 0, 0}, {0, 0, 1, 1});  // |a,b,c_,d_|
-    microstates_[10] = Microstate({1, 1, 0, 1}, {0, 0, 1, 0});  // |a,b,c_,d|
-    microstates_[11] = Microstate({1, 0, 1, 0}, {0, 1, 0, 1});  // |a,b_,c,d_|
-    microstates_[12] = Microstate({1, 0, 1, 1}, {0, 1, 0, 0});  // |a,b_,c,d|
-    microstates_[13] = Microstate({1, 0, 0, 0}, {0, 1, 1, 1});  // |a,b_,c_,d_|
+    microstates_[8]  = Microstate({1, 1, 1, 0}, {0, 0, 0, 1}, "|a,b,c,d_|");
+    microstates_[9]  = Microstate({1, 1, 0, 0}, {0, 0, 1, 1}, "|a,b,c_,d_|");
+    microstates_[10] = Microstate({1, 1, 0, 1}, {0, 0, 1, 0}, "|a,b,c_,d|");
+    microstates_[11] = Microstate({1, 0, 1, 0}, {0, 1, 0, 1}, "|a,b_,c,d_|");
+    microstates_[12] = Microstate({1, 0, 1, 1}, {0, 1, 0, 0}, "|a,b_,c,d|");
+    microstates_[13] = Microstate({1, 0, 0, 0}, {0, 1, 1, 1}, "|a,b_,c_,d_|");
 
     // --- (L=14-15) ---
-    microstates_[14] = Microstate({1, 0, 1, 0}, {0, 0, 1, 1});  // |a,c,c_,d_|
-    microstates_[15] = Microstate({1, 0, 1, 1}, {0, 0, 1, 0});  // |a,c,c_,d|
+    microstates_[14] = Microstate({1, 0, 1, 0}, {0, 0, 1, 1}, "|a,c,c_,d_|");
+    microstates_[15] = Microstate({1, 0, 1, 1}, {0, 0, 1, 0}, "|a,c,c_,d|");
 
     // --- (L=16-17) ---
-    microstates_[16] = Microstate({0, 1, 1, 1}, {0, 0, 0, 1});  // |b,c,d,d_|
-    microstates_[17] = Microstate({0, 1, 0, 1}, {0, 0, 1, 1});  // |b,c_,d,d_|
+    microstates_[16] = Microstate({0, 1, 1, 1}, {0, 0, 0, 1}, "|b,c,d,d_|");
+    microstates_[17] = Microstate({0, 1, 0, 1}, {0, 0, 1, 1}, "|b,c_,d,d_|");
 
     // ========================================================================
     // SI microstates (si_base_ + 0..8)
     // ========================================================================
 
-    microstates_[si_base_] = Microstate({1, 1, 0, 0}, {1, 0, 0, 1});  // |a,a_,b,d_|
-    microstates_[si_base_ + 1] = Microstate({1, 1, 0, 1}, {1, 0, 0, 0});  // |a,a_,b,d|
-    microstates_[si_base_ + 2] = Microstate({1, 1, 0, 0}, {0, 1, 1, 0});  // |a,b,b_,c_|
-    microstates_[si_base_ + 3] = Microstate({1, 1, 1, 0}, {0, 1, 0, 0});  // |a,b,b_,c|
-    microstates_[si_base_ + 4] = Microstate({1, 0, 0, 1}, {0, 1, 1, 0});  // |a,b_,c_,d|
-    microstates_[si_base_ + 5] = Microstate({1, 0, 1, 1}, {0, 0, 0, 1});  // |a,c,d,d_|
-    microstates_[si_base_ + 6] = Microstate({1, 0, 0, 1}, {0, 0, 1, 1});  // |a,c_,d,d_|
-    microstates_[si_base_ + 7] = Microstate({0, 1, 1, 0}, {0, 0, 1, 1});  // |b,c,c_,d_|
-    microstates_[si_base_ + 8] = Microstate({0, 1, 1, 1}, {0, 0, 1, 0});  // |b,c,c_,d|
+    microstates_[si_base_] = Microstate({1, 1, 0, 0}, {1, 0, 0, 1}, "|a,a_,b,d_|");
+    microstates_[si_base_ + 1] = Microstate({1, 1, 0, 1}, {1, 0, 0, 0}, "|a,a_,b,d|");
+    microstates_[si_base_ + 2] = Microstate({1, 1, 0, 0}, {0, 1, 1, 0}, "|a,b,b_,c_|");
+    microstates_[si_base_ + 3] = Microstate({1, 1, 1, 0}, {0, 1, 0, 0}, "|a,b,b_,c|");
+    microstates_[si_base_ + 4] = Microstate({1, 0, 0, 1}, {0, 1, 1, 0}, "|a,b_,c_,d|");
+    microstates_[si_base_ + 5] = Microstate({1, 0, 1, 1}, {0, 0, 0, 1}, "|a,c,d,d_|");
+    microstates_[si_base_ + 6] = Microstate({1, 0, 0, 1}, {0, 0, 1, 1}, "|a,c_,d,d_|");
+    microstates_[si_base_ + 7] = Microstate({0, 1, 1, 0}, {0, 0, 1, 1}, "|b,c,c_,d_|");
+    microstates_[si_base_ + 8] = Microstate({0, 1, 1, 1}, {0, 0, 1, 0}, "|b,c,c_,d|");
 }
 
 // --- Section 3: Configuration Weights ---

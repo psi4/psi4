@@ -488,8 +488,6 @@ class REKS : public HF {
     void print_reks_header() const;
     /// Debug output: iteration info
     void print_reks_iteration(int iter, double E_tot, double dE, double dD) const;
-    /// Debug output: microstate energies
-    void print_sa_energies() const;
     /// Debug output: FON info
     void print_fon_info() const;
     /// Print SI-SA state energies (called after SCF convergence)

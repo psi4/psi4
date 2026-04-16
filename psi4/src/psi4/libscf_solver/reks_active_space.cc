@@ -269,7 +269,14 @@ void REKSGeneratedSpace::finalize_hs() {
         int hs_idx = si_base_ - 1;
         std::vector<int> alpha(n_orbitals_, 1);
         std::vector<int> beta(n_orbitals_, 0);
-        microstates_[hs_idx] = Microstate(alpha, beta);
+        // Build HS label: "|a,b,c,d|" (all-alpha, no beta)
+        std::string lbl = "|";
+        for (int i = 0; i < n_orbitals_; ++i) {
+            if (i > 0) lbl += ",";
+            lbl += std::string(1, 'a' + i);
+        }
+        lbl += "|";
+        microstates_[hs_idx] = Microstate(std::move(alpha), std::move(beta), std::move(lbl));
     }
 }
 

@@ -298,24 +298,16 @@ struct GVBUnit {
 struct Microstate {
     std::vector<int> alpha;  ///< Alpha spin occupations (0 or 1) per active orbital
     std::vector<int> beta;   ///< Beta spin occupations (0 or 1) per active orbital
+    std::string label;       ///< Determinant string, e.g. "|a,a_,b,b_|". Empty if not set.
 
-    /**
-     * @brief Default constructor
-     */
     Microstate() = default;
 
-    /**
-     * @brief Construct with given size
-     * @param n_orbitals Number of active orbitals
-     */
-    explicit Microstate(int n_orbitals) : alpha(n_orbitals, 0), beta(n_orbitals, 0) {}
-
-    /**
-     * @brief Construct with explicit occupations
-     * @param a Alpha occupations
-     * @param b Beta occupations
-     */
+    /// Construct with explicit occupations (label defaults to empty)
     Microstate(std::vector<int> a, std::vector<int> b) : alpha(std::move(a)), beta(std::move(b)) {}
+
+    /// Construct with explicit occupations and label
+    Microstate(std::vector<int> a, std::vector<int> b, std::string lbl)
+        : alpha(std::move(a)), beta(std::move(b)), label(std::move(lbl)) {}
 
     /**
      * @brief Number of active orbitals

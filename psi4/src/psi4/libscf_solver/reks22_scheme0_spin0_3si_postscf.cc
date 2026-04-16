@@ -62,12 +62,12 @@ void REKS22_Scheme0_Spin0_3SI::init_microstates() {
     microstates_.resize(n_microstates());
 
     // --- Closed-shell (L=0-1) ---
-    microstates_[0] = Microstate({1, 0}, {1, 0});  // |a,a_|
-    microstates_[1] = Microstate({0, 1}, {0, 1});  // |b,b_|
+    microstates_[0] = Microstate({1, 0}, {1, 0}, "|a,a_|");
+    microstates_[1] = Microstate({0, 1}, {0, 1}, "|b,b_|");
 
     // --- Open-shell (L=2-3) ---
-    microstates_[2] = Microstate({1, 0}, {0, 1});  // |a,b_|
-    microstates_[3] = Microstate({1, 1}, {0, 0});  // |a,b|
+    microstates_[2] = Microstate({1, 0}, {0, 1}, "|a,b_|");
+    microstates_[3] = Microstate({1, 1}, {0, 0}, "|a,b|");
 }
 
 // --- Section 3: Configuration Weights ---
