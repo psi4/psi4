@@ -737,6 +737,9 @@ public:
     /// Public read access to per-config FON (for SA->SI transfer via import_sa_state).
     [[nodiscard]] double config_fon(int K, int j = 0) const { return get_config_fon(K, j); }
 
+    /// Number of independent FON variables for SI config K (0 = no config FON).
+    [[nodiscard]] virtual int n_config_fon_vars(int /*K*/) const { return 0; }
+
     /// Set SA weight for PPS configuration (used for validation correction)
     void set_w_pps(double w) { w_pps_ = w; }
 
@@ -873,7 +876,6 @@ protected:
     // FON Solver: Virtual Hooks (override in derived classes)
     // ========================================================================
 
-    virtual int n_config_fon_vars(int /*K*/) const { return 0; }
     virtual bool compute_config_fon_derivs(int /*K*/, int /*j*/,
         std::vector<double>& dC, std::vector<double>& d2C) const { return false; }
     virtual bool compute_config_fon_mixed_derivs(int /*K*/, int /*j1*/, int /*j2*/,

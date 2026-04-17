@@ -877,7 +877,7 @@ struct Config1DNR {
         c.grad_tol = 1e-10;
         c.hess_threshold = 1e-12;
         c.reject_positive_hess = false;
-        c.boundary_masking = false;
+        c.boundary_masking = true;
         c.max_step = 0.5;
         c.max_iter = 50;
         c.check_step_convergence = false;
@@ -974,6 +974,10 @@ struct MicroSolverIterInfo {
     double grad_norm;
     double step_norm;
     int ls_iterations;
+    std::vector<double> fon;      // FON at this iteration (after step)
+    std::vector<double> grad;     // gradient vector
+    std::vector<double> hess;     // hessian (row-major NxN)
+    std::vector<double> dx;       // Newton step before clamping
 };
 
 /**
@@ -1136,6 +1140,10 @@ public:
                 info.grad_norm = gnorm;
                 info.step_norm = actual_step_norm;
                 info.ls_iterations = cfg.use_line_search ? total_ls : 0;
+                info.fon = result.fon;
+                info.grad = grad;
+                info.hess = hess;
+                info.dx = dx;
                 result.history.push_back(info);
             }
 

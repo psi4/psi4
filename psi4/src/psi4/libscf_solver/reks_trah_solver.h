@@ -55,8 +55,9 @@
  *
  * References:
  *   Nocedal & Wright, Numerical Optimization, 2nd ed., Ch. 4 (trust region)
- *   More & Sorensen, Computing 36, 83 (1983) (level shift for TRS)
- *   Bofill & Anglada, Int. J. Quantum Chem. 101, 172 (2005) (AH for MCSCF)
+ *   More & Sorensen, SIAM J. Sci. Stat. Comput. 4, 553 (1983) (level shift for TRS)
+ *   Helmich-Paris, J. Chem. Phys. 154, 164104 (2021) (TRAH-SCF for HF/KS)
+ *   Helmich-Paris, J. Chem. Phys. 156, 204104 (2022) (TRAH for SS/SA-CASSCF)
  */
 
 #include <vector>

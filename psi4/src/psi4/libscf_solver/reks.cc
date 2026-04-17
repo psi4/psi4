@@ -2882,6 +2882,36 @@ void REKS::compute_si() {
     outfile->Printf("  Phase 2: optimize_inter_pair_fons...\n");
     outfile->Flush();
     active_space_->optimize_inter_pair_fons(E_micro_, reks_debug_);
+
+    // Debug: print all FON values used in SI Hamiltonian
+    if (reks_debug_ >= 1) {
+        outfile->Printf("\n  --- SI FON Summary ---\n");
+        // Pair FON (n_a/n_d, n_b/n_c, ...)
+        int np = active_space_->n_pairs();
+        for (int i = 0; i < np; ++i) {
+            const auto& pr = active_space_->pair(i);
+            outfile->Printf("    Pair %d: orb(%d,%d)  n_p = %.10f  n_q = %.10f\n",
+                            i, pr.p, pr.q, pr.fon_p, pr.fon_q);
+        }
+        // Per-config FON (OSS m-values)
+        int nc = active_space_->n_configs();
+        auto names = active_space_->get_si_config_names();
+        for (int K = 0; K < nc; ++K) {
+            int nv = active_space_->n_config_fon_vars(K);
+            if (nv > 0) {
+                const char* name = (K < static_cast<int>(names.size())) ? names[K].c_str() : "?";
+                outfile->Printf("    Config %d (%s): nv=%d ", K, name, nv);
+                for (int j = 0; j < nv; ++j) {
+                    double fp = active_space_->config_fon(K, j);
+                    double fq = 2.0 - fp;
+                    outfile->Printf(" m_%d_p=%.10f m_%d_q=%.10f", j, fp, j, fq);
+                }
+                outfile->Printf("\n");
+            }
+        }
+        outfile->Printf("  ---\n\n");
+    }
+
     outfile->Printf("  Phase 2: get_lagrangians...\n");
     outfile->Flush();
     const auto& lagr = active_space_->get_lagrangians();

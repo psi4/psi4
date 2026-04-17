@@ -1087,9 +1087,71 @@ void REKSActiveSpace::optimize_config_fons(
 void REKSActiveSpace::optimize_inter_pair_fons(
     const std::vector<double>& E_micro, int debug_level) {
     if (inter_pair_fons_optimized_) return;
-    optimize_config_fon_range(E_micro, n_sa_configs(), n_configs(),
-                              Config1DNR::post_scf_preset(),
-                              debug_level);
+
+    auto preset = Config1DNR::post_scf_preset();
+
+    // Multi-start optimization: try both boundaries, keep the lower energy.
+    // The energy landscape E(m') can have the minimum at either boundary
+    // or in the interior. A single start at 2.0 or 1.0 misses the other side
+    // because boundary_masking declares convergence at outward-gradient boundaries.
+    for (int K = n_sa_configs(); K < n_configs(); ++K) {
+        int nv = n_config_fon_vars(K);
+        if (nv == 0) continue;
+
+        auto obj = build_config_fon_objective(K, nv, E_micro);
+
+        double best_E = 1e30;
+        std::vector<double> best_fon(nv, 1.0);
+        MicroSolverResult best_result;
+
+        // Try starts at lower_bound and upper_bound
+        for (double start_val : {preset.lower_bound, preset.upper_bound}) {
+            std::vector<double> start(nv, start_val);
+            for (int j = 0; j < nv; ++j) set_config_fon(K, j, start_val);
+
+            MicroSolverConfig mcfg;
+            mcfg.max_nr_iter          = preset.max_iter;
+            mcfg.gradient_tol         = preset.grad_tol;
+            mcfg.convergence_tol      = preset.check_step_convergence ? preset.step_tol : 0.0;
+            mcfg.max_step             = preset.max_step;
+            mcfg.lower_bound          = preset.lower_bound;
+            mcfg.upper_bound          = preset.upper_bound;
+            mcfg.boundary_masking     = preset.boundary_masking;
+            mcfg.hess_threshold       = preset.hess_threshold;
+            mcfg.reject_positive_hess = preset.reject_positive_hess;
+            mcfg.proportional_fallback = preset.proportional_fallback;
+            mcfg.fallback_fraction    = preset.fallback_fraction;
+            mcfg.use_line_search      = false;
+            mcfg.debug_level          = debug_level;
+
+            FONMicroSolver solver(nv);
+            auto result = solver.solve(obj, start, mcfg);
+
+            double E = obj.energy(result.fon);
+            if (E < best_E) {
+                best_E = E;
+                best_fon = result.fon;
+                best_result = result;
+            }
+
+            if (debug_level >= 1) {
+                outfile->Printf("    Config %d: start=%.1f, %d iters, conv=%s, E=%.10f%s\n",
+                                K, start_val, result.nr_iterations,
+                                result.converged ? "yes" : "no", E,
+                                (E <= best_E) ? " <-- best" : "");
+            }
+        }
+
+        set_config_fon_vector(K, best_fon);
+
+        if (debug_level >= 1) {
+            outfile->Printf("    Config %d: SELECTED fon=[", K);
+            for (int j = 0; j < nv; ++j)
+                outfile->Printf("%.10f%s", best_fon[j], j+1<nv?",":"");
+            outfile->Printf("], E=%.10f\n", best_E);
+        }
+    }
+
     inter_pair_fons_optimized_ = true;
 }
 
@@ -1113,6 +1175,26 @@ void REKSActiveSpace::optimize_config_fon_range(
     mcfg.use_line_search      = false;  // raw NR, same as optimize_1d_config_fon
     mcfg.debug_level          = debug_level;
 
+    // --- DEBUG: dump E_micro and preset ---
+    if (debug_level >= 1) {
+        outfile->Printf("\n  [CONFIG_FON_DBG] optimize_config_fon_range K=[%d,%d)\n", K_begin, K_end);
+        outfile->Printf("  [CONFIG_FON_DBG] preset: bounds=[%.1f,%.1f] grad_tol=%.1e hess_thr=%.1e\n",
+                        preset.lower_bound, preset.upper_bound, preset.grad_tol, preset.hess_threshold);
+        outfile->Printf("  [CONFIG_FON_DBG]   boundary_masking=%d reject_pos_hess=%d prop_fallback=%d frac=%.2f\n",
+                        preset.boundary_masking, preset.reject_positive_hess,
+                        preset.proportional_fallback, preset.fallback_fraction);
+        int nm = static_cast<int>(E_micro.size());
+        outfile->Printf("  [CONFIG_FON_DBG] E_micro (n=%d):\n", nm);
+        for (int L = 0; L < nm; ++L) {
+            outfile->Printf("    E_micro[%2d] = %18.12f\n", L, E_micro[L]);
+        }
+        outfile->Printf("  [CONFIG_FON_DBG] Pair FON:");
+        for (int p = 0; p < n_pairs(); ++p) {
+            outfile->Printf("  pair%d: n_p=%.10f n_q=%.10f", p, pair(p).fon_p, pair(p).fon_q);
+        }
+        outfile->Printf("\n");
+    }
+
     for (int K = K_begin; K < K_end; ++K) {
         int nv = n_config_fon_vars(K);
         if (nv == 0) continue;
@@ -1120,15 +1202,72 @@ void REKSActiveSpace::optimize_config_fon_range(
         auto start = get_config_fon_vector(K, nv);
         auto obj = build_config_fon_objective(K, nv, E_micro);
 
+        // --- DEBUG: Energy landscape scan for 1D configs ---
+        if (debug_level >= 1 && nv == 1) {
+            outfile->Printf("\n  [CONFIG_FON_DBG] Config %d: LANDSCAPE SCAN m' in [%.1f, %.1f]\n",
+                            K, preset.lower_bound, preset.upper_bound);
+            int n_scan = 21;
+            for (int s = 0; s <= n_scan; ++s) {
+                double m = preset.lower_bound + s * (preset.upper_bound - preset.lower_bound) / n_scan;
+                std::vector<double> x = {m};
+                double E = obj.energy(x);
+                auto g = obj.gradient(x);
+                auto H = obj.hessian(x);
+
+                // Also dump weights at key points
+                if (s == 0 || s == n_scan / 2 || s == n_scan) {
+                    set_config_fon(K, 0, m);
+                    std::vector<double> C_L;
+                    compute_config_weights(K, C_L);
+                    outfile->Printf("    m=%.4f  E=%18.12f  g=%+12.6e  H=%+12.6e  <== WEIGHTS:\n", m, E, g[0], H[0]);
+                    for (int L = 0; L < static_cast<int>(C_L.size()); ++L) {
+                        if (std::abs(C_L[L]) > 1e-14) {
+                            outfile->Printf("      C[%2d]=%+12.8f * E[%2d]=%18.12f  contrib=%+18.12f\n",
+                                            L, C_L[L], L, E_micro[L], C_L[L] * E_micro[L]);
+                        }
+                    }
+                } else {
+                    outfile->Printf("    m=%.4f  E=%18.12f  g=%+12.6e  H=%+12.6e\n", m, E, g[0], H[0]);
+                }
+            }
+            // Restore start
+            set_config_fon(K, 0, start[0]);
+        }
+
         FONMicroSolver solver(nv);
         auto result = solver.solve(obj, start, mcfg);
         set_config_fon_vector(K, result.fon);
 
         if (debug_level >= 1) {
-            outfile->Printf("    Config %d: nv=%d, %d NR iters, conv=%s, E = %.10f\n",
-                            K, nv, result.nr_iterations,
+            outfile->Printf("    Config %d: nv=%d, start=[", K, nv);
+            for (int j = 0; j < nv; ++j) outfile->Printf("%.10f%s", start[j], j+1<nv?",":"");
+            outfile->Printf("], %d NR iters, conv=%s, E = %.10f\n",
+                            result.nr_iterations,
                             result.converged ? "yes" : "no",
                             compute_energy_for_config(K, E_micro));
+            // Print every NR iteration (limit to 10)
+            int n_print = std::min(static_cast<int>(result.history.size()), 10);
+            for (int hi = 0; hi < n_print; ++hi) {
+                const auto& h = result.history[hi];
+                outfile->Printf("      it%3d: E=%.10f |g|=%.6e |dx|=%.6e fon=[",
+                                h.iter, h.energy, h.grad_norm, h.step_norm);
+                for (size_t j = 0; j < h.fon.size(); ++j)
+                    outfile->Printf("%.10f%s", h.fon[j], j+1<h.fon.size()?",":"");
+                outfile->Printf("] g=[");
+                for (size_t j = 0; j < h.grad.size(); ++j)
+                    outfile->Printf("%+.6e%s", h.grad[j], j+1<h.grad.size()?",":"");
+                outfile->Printf("] H=[");
+                for (size_t j = 0; j < h.hess.size(); ++j)
+                    outfile->Printf("%+.6e%s", h.hess[j], j+1<h.hess.size()?",":"");
+                outfile->Printf("] dx=[");
+                for (size_t j = 0; j < h.dx.size(); ++j)
+                    outfile->Printf("%+.6e%s", h.dx[j], j+1<h.dx.size()?",":"");
+                outfile->Printf("]\n");
+            }
+            if (static_cast<int>(result.history.size()) > n_print) {
+                outfile->Printf("      ... (%d more iterations omitted)\n",
+                                static_cast<int>(result.history.size()) - n_print);
+            }
         }
     }
 }
