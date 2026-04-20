@@ -41,6 +41,7 @@
 #include <set>
 #include <tuple>
 #include <utility>
+#include <array>
 
 namespace psi {
 namespace scf {
@@ -123,6 +124,15 @@ class REKS : public HF {
 
     std::vector<std::unique_ptr<reks::REKSActiveSpace>> si_modules_;
     std::vector<reks::REKSActiveSpace::SIResult> si_results_;
+
+    /// Parallel to si_modules_: user-supplied K_i from REKS_MULTI_SI[i] (or
+    /// single reks_K if REKS_MULTI_SI is empty). Used to key per-K wavefunction
+    /// variables: "SSR ENERGIES K=<K>", "SSR HAMILTONIAN K=<K>", etc.
+    std::vector<int> si_module_ids_;
+
+    /// Number of orbitals per GVB pair (reks[5]). Saved in reks_common_init
+    /// for persistence of "REKS G" scalar variable in finalize().
+    int reks_g_ = 0;
 
     /// Saved JK results from the last SCF iteration of build_sa_focks().
     /// Reused by compute_si() so that SA and SI Fock matrices come
@@ -492,8 +502,34 @@ class REKS : public HF {
     void print_fon_info() const;
     /// Print SI-SA state energies (called after SCF convergence)
     void print_SI_energies() const;
-    /// Compute transition/permanent dipoles and oscillator strengths (post-SCF)
-    void compute_state_properties();
+
+    /// Pure result of state-property computation: no side effects, no printing,
+    /// no wavefunction-variable registration. Separated for SRP: compute,
+    /// print, and serialize are three different responsibilities.
+    struct SIProperties {
+        std::vector<std::array<double, 3>> perm_dipole;   ///< [n_si], atomic units
+        std::vector<std::array<double, 3>> trans_dipole;  ///< [n_pairs], atomic units
+        std::vector<double> osc_str;                      ///< [n_pairs]
+    };
+
+    /// Compute transition/permanent dipoles and oscillator strengths (pure).
+    /// Reads si_result_, active_space_, Ca_fock_transform_, base_densities_.
+    /// Returns computed properties without touching outfile or wfn variables.
+    SIProperties compute_state_properties() const;
+
+    /// Print state properties to outfile. K is included in the header so
+    /// multi-SI output is readable.
+    void print_state_properties(const SIProperties& props, int K) const;
+
+    /// Register all SI-module data as wavefunction variables under per-K names
+    /// ("<BASE> K=<K>"). When primary_alias is true, additionally registers
+    /// under base names (no suffix) using the same shared_ptr. Single source
+    /// of serialization — the only place set_array_variable is called for
+    /// SI data. Called once per SI module from finalize().
+    void register_si_wfn_variables(int K,
+                                   const reks::REKSActiveSpace::SIResult& sir,
+                                   const SIProperties& props,
+                                   bool primary_alias);
 
     // ========================================================================
     // SCF Method Overrides

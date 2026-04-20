@@ -423,6 +423,53 @@ def _core_wavefunction_to_file(wfn: core.Wavefunction, filename: str = None) -> 
 
 core.Wavefunction.to_file = _core_wavefunction_to_file
 
+
+# ============================================================================
+# REKS multi-SI helpers
+# ============================================================================
+#
+# REKS wavefunctions produced with REKS_MULTI_SI run one SA-REKS SCF followed
+# by several independent SI post-SCF computations, one per K-value in the
+# input list. Each SI module persists its eigensystem and state properties
+# under keys "<BASE> K=<K>" in wfn.array_variables(). The primary alias
+# (first module in the list, typically the smallest K) is also exposed under
+# the base names without a suffix for backward compatibility.
+#
+# After wfn.to_file()/from_file(), the wavefunction is no longer a REKS
+# object, so the C++ methods wfn.SI_energies()/SI_hamiltonian()/... are
+# unavailable. These Python helpers give uniform access via array_variables.
+
+def _wfn_si_list(wfn: core.Wavefunction) -> list:
+    """Return the ordered list of SI K-values available in this wavefunction.
+
+    Returns an empty list if no SI post-SCF was performed (SA-only or
+    non-REKS wavefunction). Reads the 'SSR SI LIST' array variable.
+    """
+    if not wfn.has_array_variable("SSR SI LIST"):
+        return []
+    arr = wfn.array_variable("SSR SI LIST").to_array().flatten()
+    return [int(round(x)) for x in arr]
+
+
+def _wfn_si(wfn: core.Wavefunction, base: str, K: Optional[int] = None) -> core.Matrix:
+    """Fetch a REKS multi-SI array variable.
+
+    Parameters
+    ----------
+    base : str
+        Base name, e.g. "SSR ENERGIES", "SSR HAMILTONIAN", "SSR PERMANENT DIPOLES".
+    K : int, optional
+        Specific SI module K-value. When None, returns the primary alias
+        (first module from REKS_MULTI_SI).
+    """
+    key = base if K is None else f"{base} K={K}"
+    return wfn.array_variable(key)
+
+
+core.Wavefunction.si_list = _wfn_si_list
+core.Wavefunction.si = _wfn_si
+
+
 ## Python JK helps
 
 

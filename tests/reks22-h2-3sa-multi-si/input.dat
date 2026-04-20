@@ -1,5 +1,9 @@
 #! 3SA-REKS(2,2)/cc-pVDZ H2 at stretched geometry with multi-SI [3]
-#! Tests SA-REKS SCF with HS config producing 3SI result
+#! Tests SA-REKS SCF with HS config producing 3SI result.
+#! Single-module case (reks_multi_si=[3]): validates the unified per-K
+#! persistence path also works when there is exactly one SI module.
+
+import numpy as np
 
 molecule h2 {
 0 1
@@ -40,3 +44,30 @@ compare_values(n_d_ref, wfn.get_fon_q(0), 8, "FON n_d")  #TEST
 compare_values(E_SI_S0_ref, wfn.SI_energies().get(0), 8, "3SI S0 energy")  #TEST
 compare_values(E_SI_S1_ref, wfn.SI_energies().get(1), 8, "3SI S1 energy")  #TEST
 compare_values(E_SI_S2_ref, wfn.SI_energies().get(2), 8, "3SI S2 energy")  #TEST
+
+# === Single-module through unified multi-SI path: primary alias == K=3 ===
+assert wfn.si_list() == [3], f"SI LIST wrong: {wfn.si_list()}"
+
+E_K3      = wfn.array_variable("SSR ENERGIES K=3").to_array().flatten()
+E_primary = wfn.array_variable("SSR ENERGIES").to_array().flatten()
+compare_values(0.0, float(np.max(np.abs(E_K3 - E_primary))), 12,
+               "primary alias == K=3 (single module)")  #TEST
+
+# C++ getter agrees with the array variable
+E_cpp = np.array([wfn.SI_energies().get(i) for i in range(3)])
+compare_values(0.0, float(np.max(np.abs(E_K3 - E_cpp))), 12,
+               "C++ SI_energies() == K=3 array var")  #TEST
+
+# Round-trip persists single-module data
+data = wfn.to_file()
+loaded = core.Wavefunction.from_file(data)
+assert loaded.si_list() == [3]
+E_loaded = loaded.array_variable("SSR ENERGIES K=3").to_array().flatten()
+compare_values(0.0, float(np.max(np.abs(E_K3 - E_loaded))), 12,
+               "K=3 round-trip (single module)")  #TEST
+
+# Reconstructable active-space spec: N, M, G, w_pps all survive
+compare_values(2.0,      loaded.scalar_variable("REKS N ACTIVE ELECTRONS"), 12, "N_elec")  #TEST
+compare_values(2.0,      loaded.scalar_variable("REKS N ACTIVE ORBITALS"), 12, "N_orb")   #TEST
+compare_values(2.0,      loaded.scalar_variable("REKS G"), 12, "G")                       #TEST
+compare_values(0.333333, loaded.scalar_variable("REKS W_PPS"), 5, "w_pps")                #TEST

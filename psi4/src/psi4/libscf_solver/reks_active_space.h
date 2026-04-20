@@ -743,6 +743,9 @@ public:
     /// Set SA weight for PPS configuration (used for validation correction)
     void set_w_pps(double w) { w_pps_ = w; }
 
+    /// Get SA weight for PPS configuration
+    [[nodiscard]] double w_pps() const { return w_pps_; }
+
     /// Get (i,j) pairs of SI Hamiltonian elements requiring B50 scaling.
     /// These are off-diagonal elements containing only K2c (bare MO ERI)
     /// integrals, which lack the XC kernel present in K2b/K1 elements.

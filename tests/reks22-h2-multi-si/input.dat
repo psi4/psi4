@@ -1,5 +1,8 @@
 #! 2SA-REKS(2,2)/cc-pVDZ H2 at stretched geometry with multi-SI [2, 3]
-#! Tests one SA-REKS SCF producing both 2SI and 3SI results
+#! Tests one SA-REKS SCF producing both 2SI and 3SI results.
+#! Also exercises per-K wavefunction persistence (variables keyed by K).
+
+import numpy as np
 
 molecule h2 {
 0 1
@@ -40,3 +43,29 @@ compare_values(n_d_ref, wfn.get_fon_q(0), 8, "FON n_d")  #TEST
 # Test SI-SA-REKS state energies (primary = 2SI)
 compare_values(E_SI_S0_ref, wfn.SI_energies().get(0), 8, "2SI S0 energy")  #TEST
 compare_values(E_SI_S1_ref, wfn.SI_energies().get(1), 8, "2SI S1 energy")  #TEST
+
+# === per-K wfn variables (multi-SI persistence) ===
+assert wfn.si_list() == [2, 3], f"SI LIST wrong: {wfn.si_list()}"
+
+# K=2 matches references (also matches C++ SI_energies)
+E2 = wfn.array_variable("SSR ENERGIES K=2").to_array().flatten()
+compare_values(E_SI_S0_ref, E2[0], 8, "K=2 S0 via array_variable")  #TEST
+compare_values(E_SI_S1_ref, E2[1], 8, "K=2 S1 via array_variable")  #TEST
+
+# K=3 has the right shape and survives round-trip bit-exact (reference-free)
+E3 = wfn.array_variable("SSR ENERGIES K=3").to_array().flatten()
+assert len(E3) == 3, f"K=3 expected 3 states, got {len(E3)}"
+
+# Primary alias equals first module (K=2), NOT the last (K=3)
+E_primary = wfn.array_variable("SSR ENERGIES").to_array().flatten()
+compare_values(0.0, float(np.max(np.abs(E2 - E_primary))), 12,
+               "primary alias == K=2 (first module)")  #TEST
+
+# Round-trip via to_file/from_file preserves all per-K data bit-exact
+data = wfn.to_file()
+loaded = core.Wavefunction.from_file(data)
+assert loaded.si_list() == [2, 3]
+E2_loaded = loaded.array_variable("SSR ENERGIES K=2").to_array().flatten()
+E3_loaded = loaded.array_variable("SSR ENERGIES K=3").to_array().flatten()
+compare_values(0.0, float(np.max(np.abs(E2 - E2_loaded))), 12, "K=2 round-trip")  #TEST
+compare_values(0.0, float(np.max(np.abs(E3 - E3_loaded))), 12, "K=3 round-trip")  #TEST

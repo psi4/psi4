@@ -64,6 +64,7 @@
 #include <string>
 #include <array>
 #include <numeric>  // for std::iota
+#include <set>      // for duplicate-K detection in REKS_MULTI_SI
 
 namespace psi {
 namespace scf {
@@ -355,6 +356,13 @@ void REKS::finalize() {
                             static_cast<double>(active_space_->n_orbitals()));
         set_scalar_variable("REKS SCHEME",
                             static_cast<double>(active_space_->scheme()));
+        // Full active-space specification needed to reconstruct
+        // REKSActiveSpace::create(N, M, S, L, K, G, w_pps, scheme) from a
+        // loaded wavefunction. N and M are already above; L is implicit in
+        // n_sa_configs(); S is implicit in multiplicity; K varies per SI
+        // module (see "SSR SI LIST"). G and w_pps are shared across modules.
+        set_scalar_variable("REKS G", static_cast<double>(reks_g_));
+        set_scalar_variable("REKS W_PPS", active_space_->w_pps());
         if (reks_debug_ >= 1) {
             outfile->Printf("  REKS SAVE: persisted FON vector (n=%d) and active-space metadata\n",
                             n_fon);
@@ -366,6 +374,19 @@ void REKS::finalize() {
     if (!si_modules_.empty()) {
         auto sa_module = std::move(active_space_);
 
+        // Registry: the ordered list of K-values corresponding to SI modules.
+        // Stored as 1 x N Matrix of int-as-double (safe for |K| < 2^53).
+        // This is the only way for a reloaded wavefunction (post from_file)
+        // to discover which per-K variables are available.
+        {
+            const int N = static_cast<int>(si_modules_.size());
+            auto list = std::make_shared<Matrix>("SSR SI LIST", 1, N);
+            for (int i = 0; i < N; ++i) {
+                list->set(0, 0, i, static_cast<double>(si_module_ids_[i]));
+            }
+            set_array_variable("SSR SI LIST", list);
+        }
+
         for (size_t i = 0; i < si_modules_.size(); ++i) {
             si_modules_[i]->import_sa_state(*sa_module);
             si_modules_[i]->set_hf_exchange_fraction(functional_->x_alpha());
@@ -373,9 +394,13 @@ void REKS::finalize() {
             active_space_ = std::move(si_modules_[i]);
             si_computed_ = false;
 
-            compute_si();
-            compute_state_properties();
+            compute_si();                                     // fills si_result_
+            SIProperties props = compute_state_properties();  // pure
+            print_state_properties(props, si_module_ids_[i]);
             print_SI_energies();
+
+            register_si_wfn_variables(si_module_ids_[i], si_result_, props,
+                                      /*primary_alias=*/ i == 0);
 
             si_results_.push_back(si_result_);
             si_modules_[i] = std::move(active_space_);
@@ -2021,16 +2046,35 @@ void REKS::reks_common_init() {
     active_space_ =
         reks::REKSActiveSpace::create_sa(reks_N, reks_M, reks_S, reks_L, reks_wpps, reks_scheme, include_hs);
 
-    // Create SI modules for post-SCF
+    // Save G for persistence as "REKS G" in finalize() (needed to reconstruct
+    // the active-space specification [N, M, S, L, K, G, w_pps, scheme] from
+    // a loaded wavefunction).
+    reks_g_ = reks_G;
+
+    // Create SI modules for post-SCF.
+    // K=0 (with no REKS_MULTI_SI) => SA-only mode: SCF runs, SI post-SCF is skipped.
+    //
+    // REKS_MULTI_SI: list of K-values. Each K_i defines an independent SI
+    // module run post-SCF using the shared SA state. Duplicates are rejected:
+    // wavefunction variables are keyed by K (e.g. "SSR ENERGIES K=9"), so a
+    // repeated K would non-deterministically overwrite earlier data.
     if (options_["REKS_MULTI_SI"].size() > 0) {
+        std::set<int> seen;
         for (int i = 0; i < (int)options_["REKS_MULTI_SI"].size(); ++i) {
             int K_i = (int)options_["REKS_MULTI_SI"][i].to_double();
+            if (!seen.insert(K_i).second) {
+                throw PSIEXCEPTION(
+                    "REKS_MULTI_SI: duplicate K=" + std::to_string(K_i) +
+                    ". Each K must be unique (wfn variables are keyed by K).");
+            }
             si_modules_.push_back(
                 reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_L, K_i, reks_G, reks_wpps, reks_scheme));
+            si_module_ids_.push_back(K_i);
         }
     } else if (reks_K > 0) {
         si_modules_.push_back(
             reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_L, reks_K, reks_G, reks_wpps, reks_scheme));
+        si_module_ids_.push_back(reks_K);
     }
 
     // For S!=0: override nalphapi/nbetapi so all active orbitals appear occupied
@@ -5039,14 +5083,28 @@ void REKS::print_fon_info() const {
 // ============================================================================
 // Post-SCF State Properties: dipoles, oscillator strengths
 // ============================================================================
+//
+// Three responsibilities split across three methods (Single Responsibility):
+//   compute_state_properties()  -- pure computation, returns SIProperties
+//   print_state_properties()    -- formatted text output to outfile
+//   register_si_wfn_variables() -- serialization into wfn array_variables
+//
+// In finalize(), for each SI module:
+//   SIProperties props = compute_state_properties();
+//   print_state_properties(props, K);
+//   register_si_wfn_variables(K, si_result_, props, /*primary_alias=*/ i == 0);
+// ============================================================================
 
-void REKS::compute_state_properties() {
+REKS::SIProperties REKS::compute_state_properties() const {
+    SIProperties out;
+
     // Guard: need converged SI
-    if (si_result_.n_states < 1 || si_result_.coeffs.empty()) return;
+    if (si_result_.n_states < 1 || si_result_.coeffs.empty()) return out;
 
-    int n_si = si_result_.n_states;
-    int n_micro = active_space_->n_microstates();
-    int n_active = active_space_->n_orbitals();
+    const int n_si = si_result_.n_states;
+    const int n_micro = active_space_->n_microstates();
+    const int n_active = active_space_->n_orbitals();
+    const int n_pairs = n_si * (n_si - 1) / 2;
 
     // --- Step 1: AO dipole integrals + nuclear dipole ---
     auto mints = std::make_shared<MintsHelper>(basisset_);
@@ -5065,15 +5123,12 @@ void REKS::compute_state_properties() {
     auto C = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
     int nso = C->rowspi()[0];
     int nmo = C->colspi()[0];
-    double** Cp = C->pointer(0);
 
     std::vector<SharedMatrix> mo_dip(3);
     auto temp = std::make_shared<Matrix>("temp", nso, nmo);
     for (int axis = 0; axis < 3; axis++) {
         mo_dip[axis] = std::make_shared<Matrix>("MO dipole", nmo, nmo);
-        // temp = d_AO * C
         temp->gemm(false, false, 1.0, ao_dip[axis], C, 0.0);
-        // mo_dip = C^T * temp
         mo_dip[axis]->gemm(true, false, 1.0, C, temp, 0.0);
     }
 
@@ -5086,10 +5141,8 @@ void REKS::compute_state_properties() {
     const double* C_si = si_result_.coeffs.data();  // row-major [n_si x n_si]
     const auto& lag_pairs = active_space_->get_lagrangian_pairs();
 
-    // Result arrays
-    std::vector<std::array<double, 3>> perm_dipole(n_si, {0.0, 0.0, 0.0});
-    int n_pairs = n_si * (n_si - 1) / 2;
-    std::vector<std::array<double, 3>> trans_dipole(n_pairs, {0.0, 0.0, 0.0});
+    out.perm_dipole.assign(n_si, {0.0, 0.0, 0.0});
+    out.trans_dipole.assign(n_pairs, {0.0, 0.0, 0.0});
 
     for (int axis = 0; axis < 3; axis++) {
         // 4a: mu_micro[L] = Tr[(D^alpha_L + D^beta_L) * d_AO]
@@ -5108,106 +5161,91 @@ void REKS::compute_state_properties() {
             dip_lag[i] = mo_dip[axis]->get(p, q);
         }
 
-        // 4c: Build SI dipole matrix M
+        // 4c: Build SI dipole matrix M (diagonal + off-diagonal)
         std::vector<double> M(n_si * n_si, 0.0);
-
-        // Diagonal: config "dipole energies"
         for (int K = 0; K < n_si; K++) {
             M[K * n_si + K] = active_space_->compute_energy_for_config(K, mu_micro);
         }
-
-        // Off-diagonal: fill_SI_hamiltonian with substituted args
-        // K1 terms get dip_lag (d_pq), K2b=0 (zero Fock), K2c=0 (zero ERI)
         active_space_->fill_SI_hamiltonian(M, n_si, mu_micro, zero_fock, zero_fock, dip_lag, active_mo_indices_,
                                            zero_eri);
 
-        // Debug: print SI dipole matrix
-        if (reks_debug_ >= 1) {
-            const char* axis_name[] = {"x", "y", "z"};
-            outfile->Printf("\n  [PROP] SI dipole matrix M (%s-axis):\n", axis_name[axis]);
-            for (int i = 0; i < n_si; i++) {
-                outfile->Printf("  [PROP]  ");
-                for (int j = 0; j < n_si; j++) outfile->Printf(" %+12.6f", M[i * n_si + j]);
-                outfile->Printf("\n");
-            }
-            outfile->Printf("  [PROP] mu_micro (%s): ", axis_name[axis]);
-            for (int L = 0; L < n_micro; L++) outfile->Printf(" %.6f", mu_micro[L]);
-            outfile->Printf("\n");
-            outfile->Printf("  [PROP] dip_lag (%s):", axis_name[axis]);
-            for (size_t i = 0; i < dip_lag.size(); i++) outfile->Printf(" %.6f", dip_lag[i]);
-            outfile->Printf("\n");
-        }
-
         // 4d: Contract M with SI coefficients
-        // mu_{IJ}[axis] = sum_{KL} C_{IK} * C_{JL} * M_{KL}
         for (int I = 0; I < n_si; I++) {
             for (int J = I; J < n_si; J++) {
                 double val = 0.0;
                 for (int K = 0; K < n_si; K++)
                     for (int L = 0; L < n_si; L++) val += C_si[I * n_si + K] * C_si[J * n_si + L] * M[K * n_si + L];
                 if (I == J) {
-                    perm_dipole[I][axis] = mu_nuc[axis] + val;
+                    out.perm_dipole[I][axis] = mu_nuc[axis] + val;
                 } else {
                     int idx = I * n_si - I * (I + 1) / 2 + J - I - 1;
-                    trans_dipole[idx][axis] = val;
+                    out.trans_dipole[idx][axis] = val;
                 }
             }
         }
     }  // end axis loop
 
     // --- Step 5: Oscillator strengths ---
-    std::vector<double> osc_str(n_pairs, 0.0);
-    int idx = 0;
-    for (int I = 0; I < n_si; I++) {
-        for (int J = I + 1; J < n_si; J++) {
-            double dE = si_result_.energies[J] - si_result_.energies[I];
-            double mu2 = trans_dipole[idx][0] * trans_dipole[idx][0] + trans_dipole[idx][1] * trans_dipole[idx][1] +
-                         trans_dipole[idx][2] * trans_dipole[idx][2];
-            osc_str[idx] = (2.0 / 3.0) * dE * mu2;
-            idx++;
+    out.osc_str.assign(n_pairs, 0.0);
+    {
+        int idx = 0;
+        for (int I = 0; I < n_si; I++) {
+            for (int J = I + 1; J < n_si; J++) {
+                double dE = si_result_.energies[J] - si_result_.energies[I];
+                double mu2 = out.trans_dipole[idx][0] * out.trans_dipole[idx][0] +
+                             out.trans_dipole[idx][1] * out.trans_dipole[idx][1] +
+                             out.trans_dipole[idx][2] * out.trans_dipole[idx][2];
+                out.osc_str[idx] = (2.0 / 3.0) * dE * mu2;
+                idx++;
+            }
         }
     }
 
-    // --- Step 6: Print ---
+    return out;
+}
+
+void REKS::print_state_properties(const SIProperties& props, int K) const {
+    const int n_si = static_cast<int>(props.perm_dipole.size());
+    if (n_si < 1) return;
+    const int n_pairs = n_si * (n_si - 1) / 2;
+
     outfile->Printf("\n  ============================================================\n");
-    outfile->Printf("                SI-SA-REKS State Properties\n");
+    outfile->Printf("              SI-SA-REKS State Properties (K=%d)\n", K);
     outfile->Printf("  ------------------------------------------------------------\n");
 
     // Permanent dipoles (Debye)
     outfile->Printf("\n  Permanent Dipole Moments (Debye):\n");
     outfile->Printf("  %20s %12s %12s %12s %12s\n", "", "mu_x", "mu_y", "mu_z", "|mu|");
     for (int I = 0; I < n_si; I++) {
-        double mx = perm_dipole[I][0] * pc_dipmom_au2debye;
-        double my = perm_dipole[I][1] * pc_dipmom_au2debye;
-        double mz = perm_dipole[I][2] * pc_dipmom_au2debye;
+        double mx = props.perm_dipole[I][0] * pc_dipmom_au2debye;
+        double my = props.perm_dipole[I][1] * pc_dipmom_au2debye;
+        double mz = props.perm_dipole[I][2] * pc_dipmom_au2debye;
         double mag = std::sqrt(mx * mx + my * my + mz * mz);
         outfile->Printf("  %14s S%d: %12.4f %12.4f %12.4f %12.4f\n", "SSR State", I, mx, my, mz, mag);
     }
     outfile->Printf("  (Level 1: unrelaxed. Full accuracy requires CP-REKS.)\n");
 
-    // Transition dipoles (a.u.) -- skip if only 1 state
     if (n_pairs > 0) {
         outfile->Printf("\n  Transition Dipole Moments (a.u.):\n");
         outfile->Printf("  %20s %12s %12s %12s %12s\n", "", "mu_x", "mu_y", "mu_z", "|mu|");
-        idx = 0;
+        int idx = 0;
         for (int I = 0; I < n_si; I++) {
             for (int J = I + 1; J < n_si; J++) {
-                double mx = trans_dipole[idx][0];
-                double my = trans_dipole[idx][1];
-                double mz = trans_dipole[idx][2];
+                double mx = props.trans_dipole[idx][0];
+                double my = props.trans_dipole[idx][1];
+                double mz = props.trans_dipole[idx][2];
                 double mag = std::sqrt(mx * mx + my * my + mz * mz);
                 outfile->Printf("  %10s S%d -> S%d: %12.6f %12.6f %12.6f %12.6f\n", "", I, J, mx, my, mz, mag);
                 idx++;
             }
         }
 
-        // Oscillator strengths
         outfile->Printf("\n  Oscillator Strengths:\n");
         idx = 0;
         for (int I = 0; I < n_si; I++) {
             for (int J = I + 1; J < n_si; J++) {
                 double dE = si_result_.energies[J] - si_result_.energies[I];
-                outfile->Printf("  %10s S%d -> S%d:    f = %.5f    dE = %.4f eV\n", "", I, J, osc_str[idx],
+                outfile->Printf("  %10s S%d -> S%d:    f = %.5f    dE = %.4f eV\n", "", I, J, props.osc_str[idx],
                                 dE * pc_hartree2ev);
                 idx++;
             }
@@ -5219,55 +5257,87 @@ void REKS::compute_state_properties() {
         outfile->Printf("\n  Difference Dipole Moments Delta_mu = mu(S_I) - mu(S_0) (Debye):\n");
         outfile->Printf("  %20s %12s %12s %12s %12s\n", "", "Delta_x", "Delta_y", "Delta_z", "|Delta_mu|");
         for (int I = 1; I < n_si; I++) {
-            double dx = (perm_dipole[I][0] - perm_dipole[0][0]) * pc_dipmom_au2debye;
-            double dy = (perm_dipole[I][1] - perm_dipole[0][1]) * pc_dipmom_au2debye;
-            double dz = (perm_dipole[I][2] - perm_dipole[0][2]) * pc_dipmom_au2debye;
+            double dx = (props.perm_dipole[I][0] - props.perm_dipole[0][0]) * pc_dipmom_au2debye;
+            double dy = (props.perm_dipole[I][1] - props.perm_dipole[0][1]) * pc_dipmom_au2debye;
+            double dz = (props.perm_dipole[I][2] - props.perm_dipole[0][2]) * pc_dipmom_au2debye;
             double mag = std::sqrt(dx * dx + dy * dy + dz * dz);
             outfile->Printf("  %10s S0 -> S%d: %12.4f %12.4f %12.4f %12.4f\n", "", I, dx, dy, dz, mag);
         }
     }
 
     outfile->Printf("\n  ============================================================\n");
+}
 
-    // --- Step 7: Store in wavefunction variables ---
-    // NOTE: variable names must NOT end with "DIPOLE" (Psi4 driver reshapes
-    // those to (3,) in _qcvar_reshape_get). Use "DIPOLES" to avoid this.
+void REKS::register_si_wfn_variables(int K,
+                                     const reks::REKSActiveSpace::SIResult& sir,
+                                     const SIProperties& props,
+                                     bool primary_alias) {
+    // Naming convention: "<BASE> K=<K>" for the per-module key. When
+    // primary_alias is true, also register under the base name (no suffix)
+    // using the same shared_ptr so no data duplication occurs in memory.
+    //
+    // Variable names must NOT end with "DIPOLE" (Psi4 driver reshapes those
+    // to (3,) in _qcvar_reshape_get); use "DIPOLES".
+    const std::string suf = " K=" + std::to_string(K);
+    const int n = sir.n_states;
+    if (n < 1) return;
+
+    auto record = [&](const std::string& base, SharedMatrix M) {
+        set_array_variable(base + suf, M);
+        if (primary_alias) set_array_variable(base, M);
+    };
+
+    // --- SI eigensystem ---
+    auto E = std::make_shared<Matrix>("SSR ENERGIES" + suf, 1, n);
+    for (int i = 0; i < n; ++i) E->set(0, 0, i, sir.energies[i]);
+    record("SSR ENERGIES", E);
+
+    auto make_sq = [&](const std::string& name, const std::vector<double>& flat) {
+        auto M = std::make_shared<Matrix>(name + suf, n, n);
+        for (int i = 0; i < n; ++i)
+            for (int j = 0; j < n; ++j) M->set(0, i, j, flat[i * n + j]);
+        return M;
+    };
+    record("SSR COEFFICIENTS", make_sq("SSR COEFFICIENTS", sir.coeffs));
+    record("SSR HAMILTONIAN", make_sq("SSR HAMILTONIAN", sir.hamiltonian));  // pre-diagonalization
+    record("SSR OVERLAP", make_sq("SSR OVERLAP", sir.overlap));              // pre-diagonalization
+
+    // --- State properties ---
+    {
+        auto pdm = std::make_shared<Matrix>("SSR PERMANENT DIPOLES" + suf, n, 3);
+        for (int I = 0; I < n; ++I)
+            for (int a = 0; a < 3; ++a)
+                pdm->set(0, I, a, props.perm_dipole[I][a] * pc_dipmom_au2debye);
+        record("SSR PERMANENT DIPOLES", pdm);
+    }
+
+    const int n_pairs = n * (n - 1) / 2;
     if (n_pairs > 0) {
-        auto tdm_mat = std::make_shared<Matrix>("SSR TRANSITION DIPOLES", n_pairs, 3);
-        idx = 0;
-        for (int I = 0; I < n_si; I++)
-            for (int J = I + 1; J < n_si; J++) {
-                for (int a = 0; a < 3; a++) tdm_mat->set(0, idx, a, trans_dipole[idx][a]);
-                idx++;
-            }
-        set_array_variable("SSR TRANSITION DIPOLES", tdm_mat);
+        auto tdm = std::make_shared<Matrix>("SSR TRANSITION DIPOLES" + suf, n_pairs, 3);
+        for (int idx = 0; idx < n_pairs; ++idx)
+            for (int a = 0; a < 3; ++a) tdm->set(0, idx, a, props.trans_dipole[idx][a]);
+        record("SSR TRANSITION DIPOLES", tdm);
 
-        // Oscillator strengths: n_si x n_si symmetric matrix (upper triangle)
-        auto osc_mat = std::make_shared<Matrix>("SSR OSCILLATOR STRENGTHS", n_si, n_si);
-        idx = 0;
-        for (int I = 0; I < n_si; I++)
-            for (int J = I + 1; J < n_si; J++) {
-                osc_mat->set(0, I, J, osc_str[idx]);
-                osc_mat->set(0, J, I, osc_str[idx]);
-                idx++;
+        auto osc = std::make_shared<Matrix>("SSR OSCILLATOR STRENGTHS" + suf, n, n);
+        int idx = 0;
+        for (int I = 0; I < n; ++I)
+            for (int J = I + 1; J < n; ++J) {
+                osc->set(0, I, J, props.osc_str[idx]);
+                osc->set(0, J, I, props.osc_str[idx]);
+                ++idx;
             }
-        set_array_variable("SSR OSCILLATOR STRENGTHS", osc_mat);
+        record("SSR OSCILLATOR STRENGTHS", osc);
     }
 
-    // Permanent dipoles as matrix variable (Debye)
-    auto pdm_mat = std::make_shared<Matrix>("SSR PERMANENT DIPOLES", n_si, 3);
-    for (int I = 0; I < n_si; I++)
-        for (int a = 0; a < 3; a++) pdm_mat->set(0, I, a, perm_dipole[I][a] * pc_dipmom_au2debye);
-    set_array_variable("SSR PERMANENT DIPOLES", pdm_mat);
-
-    // Difference dipoles Delta_mu = mu(S_I) - mu(S_0) (Debye)
-    if (n_si > 1) {
-        auto ddm_mat = std::make_shared<Matrix>("SSR DIFFERENCE DIPOLES", n_si - 1, 3);
-        for (int I = 1; I < n_si; I++)
-            for (int a = 0; a < 3; a++)
-                ddm_mat->set(0, I - 1, a, (perm_dipole[I][a] - perm_dipole[0][a]) * pc_dipmom_au2debye);
-        set_array_variable("SSR DIFFERENCE DIPOLES", ddm_mat);
+    if (n > 1) {
+        auto ddm = std::make_shared<Matrix>("SSR DIFFERENCE DIPOLES" + suf, n - 1, 3);
+        for (int I = 1; I < n; ++I)
+            for (int a = 0; a < 3; ++a)
+                ddm->set(0, I - 1, a,
+                        (props.perm_dipole[I][a] - props.perm_dipole[0][a]) * pc_dipmom_au2debye);
+        record("SSR DIFFERENCE DIPOLES", ddm);
     }
+
 }
 
 void REKS::print_SI_energies() const {
