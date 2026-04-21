@@ -169,6 +169,33 @@ void REKSActiveSpace::import_sa_state(const REKSActiveSpace&) {
     throw PSIEXCEPTION("import_sa_state not implemented for this active space variant");
 }
 
+void REKSActiveSpace::set_sa_weights(const std::vector<double>& w) {
+    if (w.empty()) {
+        sa_weights_.clear();
+        return;
+    }
+    const int expected = n_sa_configs() + (has_hs() ? 1 : 0);
+    if (static_cast<int>(w.size()) != expected) {
+        throw PSIEXCEPTION("REKS_SA_WEIGHTS: expected " + std::to_string(expected) +
+                           " values (n_sa_configs=" + std::to_string(n_sa_configs()) +
+                           (has_hs() ? " + HS" : "") + "), got " +
+                           std::to_string(w.size()));
+    }
+    double sum = 0.0;
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] < 0.0) {
+            throw PSIEXCEPTION("REKS_SA_WEIGHTS: negative value " +
+                               std::to_string(w[i]) + " at index " + std::to_string(i));
+        }
+        sum += w[i];
+    }
+    if (std::abs(sum - 1.0) > 1.0e-8) {
+        throw PSIEXCEPTION("REKS_SA_WEIGHTS: sum = " + std::to_string(sum) +
+                           " must equal 1.0 (tolerance 1e-8)");
+    }
+    sa_weights_ = w;
+}
+
 void REKSActiveSpace::print_microstate_energies(const std::vector<double>& E_micro) const {
     int n = n_microstates();
     if (n == 0 || (int)E_micro.size() < n) return;

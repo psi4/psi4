@@ -363,6 +363,17 @@ void REKS::finalize() {
         // module (see "SSR SI LIST"). G and w_pps are shared across modules.
         set_scalar_variable("REKS G", static_cast<double>(reks_g_));
         set_scalar_variable("REKS W_PPS", active_space_->w_pps());
+        // Persist explicit SA weights when user overrode the default formula.
+        // Stored as 1xN Matrix; absent when default (equal) distribution is used.
+        if (!active_space_->sa_weights().empty()) {
+            const auto& saw = active_space_->sa_weights();
+            auto saw_mat = std::make_shared<Matrix>("REKS SA_WEIGHTS", 1,
+                                                    static_cast<int>(saw.size()));
+            for (size_t i = 0; i < saw.size(); ++i) {
+                saw_mat->set(0, static_cast<int>(i), saw[i]);
+            }
+            set_array_variable("REKS SA_WEIGHTS", saw_mat);
+        }
         if (reks_debug_ >= 1) {
             outfile->Printf("  REKS SAVE: persisted FON vector (n=%d) and active-space metadata\n",
                             n_fon);
@@ -2115,8 +2126,9 @@ void REKS::reks_common_init() {
         outfile->Printf("  [READ_DBG]   --> proc.py SAVE path uses OCC subset -> active virt cols are LOST in .npy snapshot\n");
     }
 
-    // Validate w_pps: must satisfy w_pps >= 1/n_total_sa where n_total_sa includes HS if present
-    {
+    // Validate w_pps: must satisfy w_pps >= 1/n_total_sa where n_total_sa includes HS if present.
+    // Skipped entirely when REKS_SA_WEIGHTS is set (user owns the weight vector).
+    if (!options_["REKS_SA_WEIGHTS"].has_changed()) {
         int n_sa = active_space_->n_sa_configs();
         if (active_space_->has_hs()) n_sa += 1;
         double w_min = 1.0 / n_sa;
@@ -2129,6 +2141,39 @@ void REKS::reks_common_init() {
         }
         if (reks_wpps > 1.0 + 1.0e-12) {
             throw PSIEXCEPTION("REKS: w_pps = " + std::to_string(reks_wpps) + " exceeds maximum 1.0");
+        }
+    }
+
+    // Parse explicit per-config SA weights (REKS_SA_WEIGHTS). When set, this
+    // fully overrides the REKS[6]=w_pps distribution for both the SA module
+    // (SCF target) and every SI module (for consistency of get_effective_fon
+    // should it ever be invoked on an SI module).
+    if (options_["REKS_SA_WEIGHTS"].has_changed()) {
+        int n_sa_total = active_space_->n_sa_configs() +
+                         (active_space_->has_hs() ? 1 : 0);
+        int n_given = options_["REKS_SA_WEIGHTS"].size();
+        if (n_given != n_sa_total) {
+            throw PSIEXCEPTION("REKS_SA_WEIGHTS: expected " + std::to_string(n_sa_total) +
+                               " values (n_sa_configs=" + std::to_string(active_space_->n_sa_configs()) +
+                               (active_space_->has_hs() ? " + HS" : "") + "), got " +
+                               std::to_string(n_given));
+        }
+        std::vector<double> w(n_sa_total);
+        for (int i = 0; i < n_sa_total; ++i) {
+            w[i] = options_["REKS_SA_WEIGHTS"][i].to_double();
+        }
+        active_space_->set_sa_weights(w);  // validates sum and non-negativity
+        for (auto& m : si_modules_) m->set_sa_weights(w);
+
+        outfile->Printf("  REKS_SA_WEIGHTS override: [");
+        for (int i = 0; i < n_sa_total; ++i) {
+            outfile->Printf("%s%.6f", i ? ", " : "", w[i]);
+        }
+        outfile->Printf("]\n");
+        for (int i = 0; i < n_sa_total; ++i) {
+            if (w[i] == 0.0) {
+                outfile->Printf("  WARNING: REKS_SA_WEIGHTS[%d] = 0.0 (config excluded from SCF target)\n", i);
+            }
         }
     }
 

@@ -1668,6 +1668,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             [4,4,0,3,9,2,0.333,0] for REKS(4,4) compact,
             [4,4,0,4,18,2,0.25,0] for REKS(4,4) with HS. -*/
         options.add("REKS", new ArrayType());
+        /*- Explicit per-SA-config weights.
+            Length = n_sa_configs + (1 if include_hs); order: [PPS, OSS1, ..., OSS_n, HS].
+            Values must be non-negative and sum to 1.0 (tolerance 1e-8).
+            If unset, equal distribution derived from REKS[6] = w_pps.
+            Example REKS(4,4) 4SA with HS: set reks_sa_weights [0.2, 0.2, 0.2, 0.4] -*/
+        options.add("REKS_SA_WEIGHTS", new ArrayType());
         /*- Orbital localization method for REKS active orbitals. -*/
         options.add_str("REKS_LOCALIZATION", "NONE", "NONE BOYS");
         /*- Iteration number after which to freeze localization. -*/

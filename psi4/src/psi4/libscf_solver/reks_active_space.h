@@ -227,13 +227,18 @@ public:
 
     /**
      * @brief SA weight for configuration K
-     * @param K Configuration index (0=PPS, 1=OSS/OSS1, 2=OSS2)
+     * @param K Configuration index (0=PPS, 1=OSS/OSS1, 2=OSS2, ..., n_configs-1=HS if present)
      *
-     * Default: w_pps for K=0, (1-w_pps)/(n_non_pps) for K>0,
-     * where n_non_pps = n_sa_configs-1 + (has_hs ? 1 : 0).
-     * Equal weights when w_pps = 1/(n_sa_configs + has_hs).
+     * If sa_weights_ is non-empty (user override via REKS_SA_WEIGHTS), returns
+     * sa_weights_[K] directly. Otherwise falls back to default formula using w_pps_:
+     * w_pps for K=0, (1-w_pps)/n_non_pps for K>0, where
+     * n_non_pps = n_sa_configs-1 + (has_hs ? 1 : 0).
+     *
+     * NOTE: Derived overrides MUST respect sa_weights_ to keep the override
+     * path functional.
      */
     [[nodiscard]] virtual double sa_config_weight(int K) const {
+        if (!sa_weights_.empty()) return sa_weights_[K];
         int n_non_pps = n_sa_configs() - 1 + (has_hs() ? 1 : 0);
         return (K == 0) ? w_pps_ : (1.0 - w_pps_) / n_non_pps;
     }
@@ -245,9 +250,12 @@ public:
     /// Switch case index for the HS configuration weight function.
     [[nodiscard]] virtual int hs_config_index() const { return -1; }
 
-    /// SA weight for the HS configuration: same as OSS weights.
+    /// SA weight for the HS configuration.
+    /// If sa_weights_ is non-empty, returns sa_weights_[hs_config_index()].
+    /// Otherwise falls back to default formula (= OSS weights).
     [[nodiscard]] virtual double hs_weight() const {
         if (!has_hs()) return 0.0;
+        if (!sa_weights_.empty()) return sa_weights_[hs_config_index()];
         int n_non_pps = n_sa_configs() - 1 + 1;
         return (1.0 - w_pps_) / n_non_pps;
     }
@@ -740,11 +748,26 @@ public:
     /// Number of independent FON variables for SI config K (0 = no config FON).
     [[nodiscard]] virtual int n_config_fon_vars(int /*K*/) const { return 0; }
 
-    /// Set SA weight for PPS configuration (used for validation correction)
+    /// Set SA weight for PPS configuration (used for validation correction).
+    /// Does NOT touch sa_weights_; if sa_weights_ is set, it continues to win.
     void set_w_pps(double w) { w_pps_ = w; }
 
-    /// Get SA weight for PPS configuration
-    [[nodiscard]] double w_pps() const { return w_pps_; }
+    /// Get SA weight for PPS configuration.
+    /// If sa_weights_ is set (user override), returns sa_weights_[0];
+    /// otherwise returns the raw scalar w_pps_.
+    [[nodiscard]] double w_pps() const {
+        return sa_weights_.empty() ? w_pps_ : sa_weights_[0];
+    }
+
+    /// Set explicit per-config SA weights (user override via REKS_SA_WEIGHTS).
+    /// Length must equal n_sa_configs() + (has_hs() ? 1 : 0); all values must
+    /// be non-negative and sum to 1.0 (tolerance 1e-8). Throws PSIEXCEPTION on
+    /// violation. Passing an empty vector clears the override (reverts to the
+    /// w_pps_ formula).
+    void set_sa_weights(const std::vector<double>& w);
+
+    /// Read-only access to explicit SA weights. Empty vector = default formula.
+    [[nodiscard]] const std::vector<double>& sa_weights() const { return sa_weights_; }
 
     /// Get (i,j) pairs of SI Hamiltonian elements requiring B50 scaling.
     /// These are off-diagonal elements containing only K2c (bare MO ERI)
@@ -852,6 +875,11 @@ public:
 protected:
     /// SA weight for PPS configuration (K=0). Default = 1/n_sa_configs (equal weights).
     double w_pps_ = 1.0/2.0;
+
+    /// Explicit per-config SA weights (user override via REKS_SA_WEIGHTS).
+    /// Empty: use w_pps_ formula. Non-empty: direct lookup per K.
+    /// Length when set: n_sa_configs() + (has_hs() ? 1 : 0).
+    std::vector<double> sa_weights_;
 
     /// Scheme selector (0 = default/standard). Stored for dispatch in derived classes.
     int scheme_ = 0;
