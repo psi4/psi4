@@ -47,7 +47,7 @@ namespace reks {
 // --- Section 1: Constructor ---
 
 REKS44_Scheme0_Spin0_9SI::REKS44_Scheme0_Spin0_9SI(double w_pps, bool include_hs)
-    : REKSGeneratedSpace(/*n_elec=*/4, /*n_orb=*/4, /*n_pairs=*/4,
+    : REKSGeneratedSpace(/*n_elec=*/4, /*n_orb=*/4,
                          /*n_micro=*/27, /*n_si=*/9, /*n_sa_micro=*/18,
                          /*n_sa_cfg=*/3, /*n_cfg=*/9, w_pps, /*scheme=*/0, include_hs) {
     n_geminals_ = {

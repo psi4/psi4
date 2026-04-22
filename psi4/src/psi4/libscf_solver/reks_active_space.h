@@ -35,7 +35,7 @@
  *
  * Defines the REKSActiveSpace abstract class that encapsulates:
  * - Active space parameters (N electrons, M orbitals)
- * - GVB pair structure and FON management
+ * - n-geminal / GVB-unit structure and FON management
  * - Microstate occupation patterns
  * - Weight computation (the key abstraction for different REKS variants)
  *
@@ -94,9 +94,6 @@ public:
     /// Number of active orbitals (M in REKS(N,M))
     virtual int n_orbitals() const = 0;
 
-    /// Number of GVB pairs (typically N/2)
-    virtual int n_pairs() const = 0;
-
     /// Number of unique microstates
     virtual int n_microstates() const = 0;
 
@@ -151,23 +148,10 @@ public:
     void set_m_fon(int g, double v) { m_geminals_[g].set(v); }
 
     // ========================================================================
-    // GVB pair accessor -- returns a value constructed from n_geminals_[i].
-    // ========================================================================
-
-    /// Get GVB pair by index (0-based).
-    GVBPair pair(int i) const {
-        return GVBPair(n_geminals_[i].orbitals[0], n_geminals_[i].orbitals[1],
-                       n_geminals_[i].fon_p);
-    }
-
-    /// Set FON for pair i (fon_p; fon_q is automatically 2-fon_p)
-    void set_pair_fon(int i, double fon_p) { n_geminals_[i].set(fon_p); }
-
-    // ========================================================================
     // GVB Unit Access (generalized pair groups)
     // ========================================================================
 
-    /// Number of GVB units (= n_pairs for current GVB(2,2) variants)
+    /// Number of GVB units (one per active-orbital grouping).
     int n_units() const { return static_cast<int>(units_.size()); }
 
     /// Get GVB unit by index (0-based)
@@ -186,16 +170,6 @@ public:
             if (u.n_dof > 1) return true;
         return false;
     }
-
-    // ========================================================================
-    // Flat FON Wrappers
-    // ========================================================================
-
-    /// Get independent FON value at flat index k (= n_geminals_[k].fon_p).
-    double get_fon(int k) const { return n_geminals_[k].fon_p; }
-
-    /// Set independent FON value at flat index k (updates fon_q via n_geminals_[k].set()).
-    void set_fon(int k, double val) { n_geminals_[k].set(val); }
 
     // ========================================================================
     // Microstate Access
@@ -295,23 +269,23 @@ public:
     /**
      * @brief Compute dC_L/d(fon) for a single SA configuration
      * @param K Configuration index
-     * @param pair_idx GVB pair index (which FON variable)
+     * @param g n-geminal index (which FON variable, = index into n_geminals_)
      * @param[out] dC First derivatives
      * @param[out] d2C Second derivatives
      */
-    virtual void compute_config_weight_derivs(int K, int pair_idx,
+    virtual void compute_config_weight_derivs(int K, int g,
         std::vector<double>& dC, std::vector<double>& d2C) const = 0;
 
     /**
      * @brief Compute d2C_L/(d fon_i d fon_j) for a single SA configuration
      * @param K Configuration index
-     * @param pair_i First GVB pair index
-     * @param pair_j Second GVB pair index (pair_j > pair_i)
+     * @param g_i First n-geminal index
+     * @param g_j Second n-geminal index (g_j > g_i)
      * @param[out] d2C_mixed Cross-derivatives (resized to n_microstates, zeroed)
      *
-     * Default returns zeros -- correct for configs depending on only one pair's FON.
+     * Default returns zeros -- correct for configs depending on only one n-geminal FON.
      */
-    virtual void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
+    virtual void compute_config_weight_mixed_derivs(int K, int g_i, int g_j,
         std::vector<double>& d2C_mixed) const {
         d2C_mixed.assign(n_microstates(), 0.0);
     }
@@ -363,12 +337,12 @@ public:
     void compute_weight_derivs(
         std::vector<double>& dC_dfon,
         std::vector<double>& d2C_dfon2,
-        int pair_idx = 0) const;
+        int g = 0) const;
 
     /**
      * @brief Compute combined SA-REKS cross-derivatives d2C_L/(d fon_i d fon_j)
      */
-    void compute_weight_mixed_derivs(int pair_i, int pair_j,
+    void compute_weight_mixed_derivs(int g_i, int g_j,
         std::vector<double>& d2C_mixed) const;
 
     /**
@@ -474,28 +448,22 @@ public:
     // ========================================================================
 
     /**
-     * @brief Number of independent FON variables
-     * @return Number of GVB pairs (1 for REKS(2,2), 2 for REKS(4,4), etc.)
+     * @brief Get all n-FON values as vector
+     * @return Vector of fon_p values for each n-geminal (size n_n_geminals())
      */
-    [[nodiscard]] virtual int n_fon_variables() const = 0;
+    [[nodiscard]] virtual std::vector<double> get_n_fon_vector() const = 0;
 
     /**
-     * @brief Get all FON values as vector
-     * @return Vector of fon_p values for each pair
+     * @brief Set n-FON values from vector
+     * @param fons Vector of fon_p values (one per n-geminal, size n_n_geminals())
      */
-    [[nodiscard]] virtual std::vector<double> get_fon_vector() const = 0;
-
-    /**
-     * @brief Set FON values from vector
-     * @param fons Vector of fon_p values (one per pair)
-     */
-    virtual void set_fon_vector(const std::vector<double>& fons) = 0;
+    virtual void set_n_fon_vector(const std::vector<double>& fons) = 0;
 
     /**
      * @brief Compute gradient of E_SA w.r.t. FON variables
      * @param E_micro Vector of microstate energies
      * @param C_L Vector of current weights
-     * @return Gradient vector of length n_fon_variables()
+     * @return Gradient vector of length n_n_geminals()
      *
      * For REKS(2,2): returns {dE/dn_r}
      * For REKS(4,4): returns {dE/dn_a, dE/dn_b}
@@ -508,7 +476,7 @@ public:
      * @brief Compute Hessian of E_SA w.r.t. FON variables
      * @param E_micro Vector of microstate energies
      * @param C_L Vector of current weights
-     * @return Hessian matrix (row-major, n_fon_variables x n_fon_variables)
+     * @return Hessian matrix (row-major, n_n_geminals x n_n_geminals)
      *
      * For REKS(2,2): returns {d^2E/dn_r^2}
      * For REKS(4,4): returns {d^2E/dn_a^2, d^2E/dn_a dn_b, d^2E/dn_b dn_a, d^2E/dn_b^2}
@@ -534,23 +502,23 @@ public:
         const std::vector<double>& E_micro) const;
 
     /**
-     * @brief Compute gradient of target energy w.r.t. FON variables
+     * @brief Compute gradient of target energy w.r.t. n-FON variables
      *
-     * Returns {dE_SA/dn_pair} for each GVB pair.
+     * Returns {dE_SA/dn_g} for each n-geminal.
      *
      * @param E_micro Vector of microstate energies
-     * @return Gradient vector of length n_pairs()
+     * @return Gradient vector of length n_n_geminals()
      */
     [[nodiscard]] virtual std::vector<double> compute_target_gradient(
         const std::vector<double>& E_micro) const;
 
     /**
-     * @brief Compute Hessian of target energy w.r.t. FON variables
+     * @brief Compute Hessian of target energy w.r.t. n-FON variables
      *
-     * Returns d2E_SA/(dn_i dn_j) (row-major, n_pairs x n_pairs).
+     * Returns d2E_SA/(dn_i dn_j) (row-major, n_n_geminals x n_n_geminals).
      *
      * @param E_micro Vector of microstate energies
-     * @return Hessian matrix (row-major, n_pairs x n_pairs)
+     * @return Hessian matrix (row-major, n_n_geminals x n_n_geminals)
      */
     [[nodiscard]] virtual std::vector<double> compute_target_hessian(
         const std::vector<double>& E_micro) const;
@@ -733,16 +701,16 @@ public:
     // Orbital Swap Management (used by FON solver)
     // ========================================================================
 
-    /// Reset orbital swap flags before FON solving.
-    /// Sizes the vector to n_pairs() and sets all to false.
+    /// Reset n-FON swap flags before FON solving.
+    /// Sizes the vector to n_n_geminals() and sets all to false.
     void reset_swap_flags() {
-        needs_orbital_swap_.assign(n_pairs(), false);
+        needs_n_fon_swap_.assign(n_n_geminals(), false);
     }
 
-    /// Get orbital swap flags set during FON solving.
-    /// Returns one bool per GVB pair.
+    /// Get n-FON swap flags set during FON solving.
+    /// Returns one bool per n-geminal.
     [[nodiscard]] const std::vector<bool>& get_orbital_swaps() const {
-        return needs_orbital_swap_;
+        return needs_n_fon_swap_;
     }
 
     /**
@@ -958,17 +926,19 @@ protected:
     /// compute_m_geminal_energy_derivs() override.
     std::vector<Geminal> m_geminals_;
 
-    /// GVB units: metadata grouping orbitals into logical groups.
+    /// GVB units: metadata grouping active orbitals into logical groups for SCF.
     /// Populated by derived class constructors alongside n_geminals_.
+    /// For a non-SOMO unit u with n_dof==1, units_[u].fon_offset indexes
+    /// the n_geminals_ slot whose FON drives the unit's active-block density.
     std::vector<GVBUnit> units_;
 
     /// Accumulated Lagrange multipliers (set by fock_sa_to_macro, read by SI code).
     /// Indexed by get_lagrangian_pairs(): [0]=W_ad/W_rs, [1]=W_bc, [2]=W_ac, [3]=W_bd
     std::vector<double> lagrangians_;
 
-    /// Orbital swap flags: set by solve_fon() when FON < 1 (n -> 2-n swap).
-    /// One flag per GVB pair. Sized by reset_swap_flags() before each solve_fon().
-    std::vector<bool> needs_orbital_swap_;
+    /// n-FON swap flags: set by solve_fon() when FON < 1 (n -> 2-n swap).
+    /// One flag per n-geminal. Sized by reset_swap_flags() before each solve_fon().
+    std::vector<bool> needs_n_fon_swap_;
 
     // ========================================================================
     // FON Pipeline
@@ -1012,7 +982,7 @@ private:
  */
 class REKSGeneratedSpace : public REKSActiveSpace {
 public:
-    REKSGeneratedSpace(int n_elec, int n_orb, int n_pairs,
+    REKSGeneratedSpace(int n_elec, int n_orb,
                        int n_micro, int n_si, int n_sa_micro,
                        int n_sa_cfg, int n_cfg, double w_pps,
                        int scheme = 0, bool include_hs = false);
@@ -1020,7 +990,6 @@ public:
     // --- Constants (stored, not hardcoded) ---
     int n_electrons() const override { return n_electrons_; }
     int n_orbitals() const override { return n_orbitals_; }
-    int n_pairs() const override { return static_cast<int>(n_geminals_.size()); }
     int n_microstates() const override { return n_microstates_; }
     int n_si_states() const override { return n_si_states_; }
     int n_sa_microstates() const override { return n_sa_microstates_; }
@@ -1044,12 +1013,9 @@ public:
         return lagrangian_pairs_;
     }
 
-    // --- FON vector access (one variable per n-geminal) ---
-    [[nodiscard]] int n_fon_variables() const override {
-        return static_cast<int>(n_geminals_.size());
-    }
-    [[nodiscard]] std::vector<double> get_fon_vector() const override;
-    void set_fon_vector(const std::vector<double>& fons) override;
+    // --- n-FON vector access (one variable per n-geminal) ---
+    [[nodiscard]] std::vector<double> get_n_fon_vector() const override;
+    void set_n_fon_vector(const std::vector<double>& fons) override;
 
     // --- HS configuration (generic for all generated spaces) ---
     [[nodiscard]] bool has_hs() const override { return include_hs_; }
@@ -1060,7 +1026,7 @@ protected:
     void compute_weights_HS(std::vector<double>& C_L) const;
     /// HS weight derivatives: all-alpha determinant has no FON dependence.
     void compute_weight_derivs_HS(
-        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int g) const;
 
     /// Insert HS microstate after init_microstates(). Call from derived constructor.
     void finalize_hs();

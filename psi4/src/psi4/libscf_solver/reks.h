@@ -215,8 +215,9 @@ class REKS : public HF {
     // FON Optimization Config (read from options, passed to active_space_)
     // ========================================================================
 
-    /// Initial FON values per GVB pair. Empty = use HAM-DIAG initialization.
-    /// Read from REKS_INITIAL_FON array option. Size must equal n_pairs() if provided.
+    /// Initial FON values per n-geminal. Empty = use HAM-DIAG initialization.
+    /// Read from REKS_INITIAL_FON array option. Size must equal REKS::n_pairs()
+    /// (number of n-geminals in the SA active space) if provided.
     std::vector<double> reks_initial_fons_;
 
 
@@ -631,7 +632,7 @@ class REKS : public HF {
     /// Seed the active-space FON vector from a saved wavefunction.
     ///
     /// Called by proc.py during the READ-guess path before compute_energy().
-    /// The matrix must have exactly n_fon_variables() entries (row-major,
+    /// The matrix must have exactly n_n_geminals() entries (row-major,
     /// shape (1, n_fon) or (n_fon, 1)). Values are applied in REKS::guess()
     /// after guess_Ca_ has been copied into Ca_, with boundary clamping:
     /// values within fon_bnd_margin (1e-8) of 0.0 or 2.0 are pushed inside
@@ -686,11 +687,11 @@ class REKS : public HF {
         return C_micro_[L];
     }
 
-    /// Get f_interp value for GVB pair (default: pair 0)
+    /// Get f_interp value for n-geminal (default: geminal 0)
     [[nodiscard]] double get_f_value(int pair = 0) const {
-        if (pair < 0 || pair >= active_space_->n_pairs()) return 0.0;
-        const auto& p = active_space_->pair(pair);
-        return reks::f_interp(p.fon_p * p.fon_q);
+        if (pair < 0 || pair >= active_space_->n_n_geminals()) return 0.0;
+        const auto& g = active_space_->n_geminal(pair);
+        return reks::f_interp(g.fon_p * g.fon_q);
     }
 
     /// Get SI Hamiltonian matrix (pre-diagonalization)
@@ -706,16 +707,16 @@ class REKS : public HF {
     // Generic Indexed Accessors (for any REKS(N,N))
     // ========================================================================
 
-    /// Get FON for bonding orbital of GVB pair i
+    /// Get FON for bonding orbital of n-geminal i
     [[nodiscard]] double get_fon_p(int pair) const {
-        return (pair >= 0 && pair < active_space_->n_pairs())
-            ? active_space_->pair(pair).fon_p : 0.0;
+        return (pair >= 0 && pair < active_space_->n_n_geminals())
+            ? active_space_->n_geminal(pair).fon_p : 0.0;
     }
 
-    /// Get FON for antibonding orbital of GVB pair i
+    /// Get FON for antibonding orbital of n-geminal i
     [[nodiscard]] double get_fon_q(int pair) const {
-        return (pair >= 0 && pair < active_space_->n_pairs())
-            ? active_space_->pair(pair).fon_q : 0.0;
+        return (pair >= 0 && pair < active_space_->n_n_geminals())
+            ? active_space_->n_geminal(pair).fon_q : 0.0;
     }
 
     /// Get Lagrangian element by index
@@ -729,8 +730,8 @@ class REKS : public HF {
         return active_space_->config_energy(K, E_micro_);
     }
 
-    /// Number of GVB pairs
-    [[nodiscard]] int n_pairs() const { return active_space_->n_pairs(); }
+    /// Number of n-geminals.
+    [[nodiscard]] int n_pairs() const { return active_space_->n_n_geminals(); }
 
     /// Number of configurations (SA + SI-only)
     [[nodiscard]] int n_configs() const { return active_space_->n_configs(); }

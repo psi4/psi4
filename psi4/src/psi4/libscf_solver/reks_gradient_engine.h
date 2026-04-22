@@ -35,7 +35,7 @@
  *
  * N = n_rot + n_fon, where:
  *   n_rot = n_act*(n_act-1)/2 = 6 for REKS(4,4), 1 for REKS(2,2)
- *   n_fon = n_pairs           = 2 for REKS(4,4), 1 for REKS(2,2)
+ *   n_fon = n_n_geminals     = 2 for REKS(4,4), 1 for REKS(2,2)
  *
  * Combined vector layout: [kappa_01, kappa_02, ..., kappa_{n-1,n}, f_0, f_1, ...]
  *
@@ -132,17 +132,17 @@ class REKSGradientEngine {
     ///
     /// Without H_of: alternating optimization, linear convergence.
     /// With H_of: coupled optimization, quadratic convergence.
-    /// Cost: O(n_pairs * n_sa_micro * n_act^2), negligible.
+    /// Cost: O(n_n_geminals * n_sa_micro * n_act^2), negligible.
     ///
-    /// @return H_of as flat vector (n_rot * n_pairs), row-major:
-    ///         H_of[rot_idx * n_pairs + fon_idx]
+    /// @return H_of as flat vector (n_rot * n_n_geminals), row-major:
+    ///         H_of[rot_idx * n_n_geminals + fon_idx]
     static std::vector<double> compute_cross_hessian(const std::vector<SharedMatrix>& F_MO_alpha_sa,
                                                      const std::vector<SharedMatrix>& F_MO_beta_sa,
                                                      const REKSActiveSpace* active_space,
                                                      const std::vector<int>& active) {
         int n_act = static_cast<int>(active.size());
         int n_rot = n_act * (n_act - 1) / 2;
-        int n_fon = active_space->n_fon_variables();
+        int n_fon = active_space->n_n_geminals();
         int n_sa_micro = active_space->n_sa_microstates();
 
         std::vector<double> H_of(n_rot * n_fon, 0.0);
@@ -339,7 +339,7 @@ class REKSGradientEngine {
                                     REKSActiveSpace* active_space, const std::vector<int>& active) {
         int n_act = static_cast<int>(active.size());
         int n_rot = n_act * (n_act - 1) / 2;
-        int n_fon = active_space->n_fon_variables();
+        int n_fon = active_space->n_n_geminals();
         int N = n_rot + n_fon;
 
         CombinedGradient result;

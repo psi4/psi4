@@ -35,7 +35,7 @@
  *
  * This header-only file contains:
  * - Filatov interpolating function f(x) and derivatives (universal for all REKS)
- * - GVBPair struct for orbital pair with FON constraint
+ * - GVBUnit struct for a grouped set of active orbitals with electron constraint
  * - Microstate struct for Slater determinant occupation pattern
  *
  * All functions are inline for maximum performance (no virtual calls).
@@ -187,75 +187,24 @@ inline double d2f_interp(double x) {
 }
 
 // ============================================================================
-// GVB Pair Structure
+// GVB Unit Structure
 // ============================================================================
 
 /**
- * @brief GVB orbital pair with FON constraint
- *
- * Represents a pair of orbitals (p, q) in the active space with
- * fractional occupation numbers satisfying: fon_p + fon_q = 2.0
- *
- * For REKS(2,2): Single pair (r, s) with n_r + n_s = 2
- * For REKS(4,4): Two pairs (a, d) and (b, c):
- *   - n_a + n_d = 2
- *   - n_b + n_c = 2
- */
-struct GVBPair {
-    int p;         ///< First orbital index in active space (0-based)
-    int q;         ///< Second orbital index in active space (0-based)
-    double fon_p;  ///< FON of orbital p
-    double fon_q;  ///< FON of orbital q = 2 - fon_p
-
-    /**
-     * @brief Construct GVB pair with initial FON
-     * @param p_ First orbital index
-     * @param q_ Second orbital index
-     * @param n_p Initial FON for orbital p (default: 1.0 for equal occupancy)
-     */
-    GVBPair(int p_ = 0, int q_ = 1, double n_p = 1.0) : p(p_), q(q_), fon_p(n_p), fon_q(2.0 - n_p) {}
-
-    /**
-     * @brief Set FON for orbital p (automatically updates q)
-     * @param n_p New FON for orbital p
-     */
-    void set_fon(double n_p) {
-        fon_p = n_p;
-        fon_q = 2.0 - n_p;
-    }
-
-    /**
-     * @brief Get product of FONs (argument for f_interp)
-     * @return fon_p * fon_q
-     */
-    double product() const { return fon_p * fon_q; }
-
-    /**
-     * @brief Get f_interp value for this pair's FONs
-     * @return f_interp(fon_p * fon_q)
-     */
-    double f_value() const { return f_interp(fon_p * fon_q); }
-};
-
-// ============================================================================
-// GVB Unit Structure (generalized pair)
-// ============================================================================
-
-/**
- * @brief GVB unit: generalized orbital group with electron constraint
+ * @brief GVB unit: orbital group with electron constraint
  *
  * Metadata layer describing how orbitals are grouped into units; each unit
- * contributes n_dof independent FON variables. For current GVB(2,2) pairs:
+ * contributes n_dof independent FON variables. For current GVB(2,2) groups:
  * n_electrons=2, orbitals={p,q}, n_dof=1. Future: GVB(2,K) has K orbitals and
  * K-1 DoF; SOMO(1,1) has 1 orbital, 0 DoF.
  *
- * fon_offset is the starting index into the flat n-FON vector used by the
- * owning active-space object.
+ * fon_offset is the index into n_geminals_ of the owning active-space object,
+ * restricted to the scheme-0 block (see reks_active_space.h units_ invariant).
  */
 struct GVBUnit {
     int n_electrons;             ///< Electrons in this unit (2 for GVB, 1 for SOMO)
     std::vector<int> orbitals;   ///< Active orbital indices (0-based in active space)
-    int fon_offset;              ///< Start index into the owning active space's flat FON vector
+    int fon_offset;              ///< Index into n_geminals_ of the owning active space (scheme-0 block)
     int n_dof;                   ///< Independent FON variables (K-1 for GVB(2,K), 0 for SOMO)
 
     /// Number of orbitals in this unit

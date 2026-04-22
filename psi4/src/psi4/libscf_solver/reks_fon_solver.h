@@ -38,7 +38,7 @@
  *
  * The solver operates through std::function callbacks, decoupling it
  * from the active space class hierarchy. Each callback must internally
- * call set_fon_vector() before evaluating energy/gradient/hessian.
+ * call set_n_fon_vector() before evaluating energy/gradient/hessian.
  */
 
 #include "reks_math.h"
@@ -62,7 +62,7 @@ namespace reks {
  * @brief Defines the objective function for FON optimization
  *
  * Each callback receives a trial FON vector and returns the corresponding
- * quantity. IMPORTANT: each callback MUST call set_fon_vector(fon) internally
+ * quantity. IMPORTANT: each callback MUST call set_n_fon_vector(fon) internally
  * before computing energy/gradient/hessian. The solver does NOT manage FON
  * state -- it just passes trial points.
  */

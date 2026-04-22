@@ -44,16 +44,16 @@ namespace reks {
 // --- Section 1: Constructor ---
 
 REKS44_Scheme1_Spin0_3SA::REKS44_Scheme1_Spin0_3SA(double w_pps, bool include_hs)
-    : REKSGeneratedSpace(/*n_elec=*/4, /*n_orb=*/4, /*n_pairs=*/2,
+    : REKSGeneratedSpace(/*n_elec=*/4, /*n_orb=*/4,
                          /*n_micro=*/18, /*n_si=*/0, /*n_sa_micro=*/18,
                          /*n_sa_cfg=*/3, /*n_cfg=*/3, w_pps, /*scheme=*/0, include_hs) {
     n_geminals_ = {
-        Geminal{/*scheme=*/1, /*orbitals=*/{0, 2}, /*fon_p=*/1.0, /*fon_q=*/1.0},
-        Geminal{/*scheme=*/1, /*orbitals=*/{1, 3}, /*fon_p=*/1.0, /*fon_q=*/1.0}
+        Geminal{/*scheme=*/0, /*orbitals=*/{0, 2}, /*fon_p=*/1.0, /*fon_q=*/1.0},
+        Geminal{/*scheme=*/0, /*orbitals=*/{1, 3}, /*fon_p=*/1.0, /*fon_q=*/1.0}
     };
     m_geminals_ = {
-        Geminal{/*scheme=*/1, /*orbitals=*/{0, 2}, /*fon_p=*/1.0, /*fon_q=*/1.0},
-        Geminal{/*scheme=*/1, /*orbitals=*/{1, 3}, /*fon_p=*/1.0, /*fon_q=*/1.0}
+        Geminal{/*scheme=*/0, /*orbitals=*/{0, 2}, /*fon_p=*/1.0, /*fon_q=*/1.0},
+        Geminal{/*scheme=*/0, /*orbitals=*/{1, 3}, /*fon_p=*/1.0, /*fon_q=*/1.0}
     };
     units_ = {{2, {0, 2}, 0, 1}, {2, {1, 3}, 1, 1}};
     lagrangian_pairs_ = {{0, 2}, {1, 3}, {0, 3}, {1, 2}, {0, 1}, {2, 3}};
@@ -113,68 +113,68 @@ void REKS44_Scheme1_Spin0_3SA::compute_config_weights(int K, std::vector<double>
 void REKS44_Scheme1_Spin0_3SA::compute_weights_PPS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double n1_a = n_geminals_[0].fon_p;
-    const double n1_c = n_geminals_[0].fon_q;
-    const double n1_b = n_geminals_[1].fon_p;
-    const double n1_d = n_geminals_[1].fon_q;
+    const double n0_a = n_geminals_[0].fon_p;
+    const double n0_c = n_geminals_[0].fon_q;
+    const double n0_b = n_geminals_[1].fon_p;
+    const double n0_d = n_geminals_[1].fon_q;
 
-    const double f_interp_ac = f_interp(n1_a * n1_c);
-    const double f_interp_bd = f_interp(n1_b * n1_d);
+    const double f_interp_ac = f_interp(n0_a * n0_c);
+    const double f_interp_bd = f_interp(n0_b * n0_d);
 
-    C_L[0] = 0.25 * n1_a * n1_b;
-    C_L[1] = 0.25 * n1_a * n1_d;
-    C_L[2] = 0.25 * n1_b * n1_c;
-    C_L[3] = 0.25 * n1_c * n1_d;
+    C_L[0] = 0.25 * n0_a * n0_b;
+    C_L[1] = 0.25 * n0_a * n0_d;
+    C_L[2] = 0.25 * n0_b * n0_c;
+    C_L[3] = 0.25 * n0_c * n0_d;
 
-    C_L[4]  = -0.5 * f_interp_bd * n1_a;
-    C_L[5]  = +0.5 * f_interp_bd * n1_a;
+    C_L[4]  = -0.5 * f_interp_bd * n0_a;
+    C_L[5]  = +0.5 * f_interp_bd * n0_a;
 
-    C_L[6]  = -0.5 * f_interp_ac * n1_b;
-    C_L[7]  = +0.5 * f_interp_ac * n1_b;
+    C_L[6]  = -0.5 * f_interp_ac * n0_b;
+    C_L[7]  = +0.5 * f_interp_ac * n0_b;
 
-    C_L[14] = +0.5 * f_interp_ac * n1_d;
-    C_L[15] = -0.5 * f_interp_ac * n1_d;
+    C_L[14] = +0.5 * f_interp_ac * n0_d;
+    C_L[15] = -0.5 * f_interp_ac * n0_d;
 
-    C_L[16] = -0.5 * f_interp_bd * n1_c;
-    C_L[17] = +0.5 * f_interp_bd * n1_c;
+    C_L[16] = -0.5 * f_interp_bd * n0_c;
+    C_L[17] = +0.5 * f_interp_bd * n0_c;
 }
 
 void REKS44_Scheme1_Spin0_3SA::compute_weights_OSS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double m1_b = m_geminals_[1].fon_p;
-    const double m1_d = m_geminals_[1].fon_q;
-    const double f_interp_bd = f_interp(m1_b * m1_d);
+    const double m0_b = m_geminals_[1].fon_p;
+    const double m0_d = m_geminals_[1].fon_q;
+    const double f_interp_bd = f_interp(m0_b * m0_d);
 
-    C_L[6]  = 1.0 * m1_b;
-    C_L[7]  = -0.5 * m1_b;
+    C_L[6]  = 1.0 * m0_b;
+    C_L[7]  = -0.5 * m0_b;
 
     C_L[9]  = -0.5 * f_interp_bd;
     C_L[10] = 0.5 * f_interp_bd;
     C_L[12] = 0.5 * f_interp_bd;
     C_L[13] = -0.5 * f_interp_bd;
 
-    C_L[14] = -0.5 * m1_d;
-    C_L[15] = 1.0 * m1_d;
+    C_L[14] = -0.5 * m0_d;
+    C_L[15] = 1.0 * m0_d;
 }
 
 void REKS44_Scheme1_Spin0_3SA::compute_weights_OSS2(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double m1_a = m_geminals_[0].fon_p;
-    const double m1_c = m_geminals_[0].fon_q;
-    const double f_interp_ac = f_interp(m1_a * m1_c);
+    const double m0_a = m_geminals_[0].fon_p;
+    const double m0_c = m_geminals_[0].fon_q;
+    const double f_interp_ac = f_interp(m0_a * m0_c);
 
-    C_L[4]  = 1.0 * m1_a;
-    C_L[5]  = -0.5 * m1_a;
+    C_L[4]  = 1.0 * m0_a;
+    C_L[5]  = -0.5 * m0_a;
 
     C_L[8]  = 0.5 * f_interp_ac;
     C_L[9]  = -0.5 * f_interp_ac;
     C_L[11] = 0.5 * f_interp_ac;
     C_L[13] = -0.5 * f_interp_ac;
 
-    C_L[16] = 1.0 * m1_c;
-    C_L[17] = -0.5 * m1_c;
+    C_L[16] = 1.0 * m0_c;
+    C_L[17] = -0.5 * m0_c;
 }
 
 // --- Section 4: Weight Derivatives w.r.t. n-layer FONs (PPS only; OSS stubs are zero) ---
@@ -203,13 +203,13 @@ void REKS44_Scheme1_Spin0_3SA::compute_weight_derivs_PPS1(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double n1_a = n_geminals_[0].fon_p;
-    const double n1_c = n_geminals_[0].fon_q;
-    const double n1_b = n_geminals_[1].fon_p;
-    const double n1_d = n_geminals_[1].fon_q;
+    const double n0_a = n_geminals_[0].fon_p;
+    const double n0_c = n_geminals_[0].fon_q;
+    const double n0_b = n_geminals_[1].fon_p;
+    const double n0_d = n_geminals_[1].fon_q;
 
-    const double fon_prod_ac = n1_a * n1_c;
-    const double fon_prod_bd = n1_b * n1_d;
+    const double fon_prod_ac = n0_a * n0_c;
+    const double fon_prod_bd = n0_b * n0_d;
 
     const double f_interp_ac = f_interp(fon_prod_ac);
     const double f_interp_bd = f_interp(fon_prod_bd);
@@ -219,47 +219,47 @@ void REKS44_Scheme1_Spin0_3SA::compute_weight_derivs_PPS1(
     const double d2f_interp_bd = d2f_interp(fon_prod_bd);
 
     if (pair_idx == 0) {
-        const double dx_dn_ac = n1_c - n1_a;
+        const double dx_dn_ac = n0_c - n0_a;
         const double d2x_dn2_ac = -2.0;
         const double df_dn_ac = df_interp_ac * dx_dn_ac;
         const double d2f_dn2_ac = d2f_interp_ac * dx_dn_ac * dx_dn_ac + df_interp_ac * d2x_dn2_ac;
 
-        dC_dfon[0] = 0.25 * n1_b;
-        dC_dfon[1] = 0.25 * n1_d;
-        dC_dfon[2] = -0.25 * n1_b;
-        dC_dfon[3] = -0.25 * n1_d;
+        dC_dfon[0] = 0.25 * n0_b;
+        dC_dfon[1] = 0.25 * n0_d;
+        dC_dfon[2] = -0.25 * n0_b;
+        dC_dfon[3] = -0.25 * n0_d;
 
         dC_dfon[4] = -0.5 * f_interp_bd;
         dC_dfon[5] = +0.5 * f_interp_bd;
 
-        dC_dfon[6] = -0.5 * df_dn_ac * n1_b;
-        dC_dfon[7] = +0.5 * df_dn_ac * n1_b;
-        d2C_dfon2[6] = -0.5 * d2f_dn2_ac * n1_b;
-        d2C_dfon2[7] = +0.5 * d2f_dn2_ac * n1_b;
+        dC_dfon[6] = -0.5 * df_dn_ac * n0_b;
+        dC_dfon[7] = +0.5 * df_dn_ac * n0_b;
+        d2C_dfon2[6] = -0.5 * d2f_dn2_ac * n0_b;
+        d2C_dfon2[7] = +0.5 * d2f_dn2_ac * n0_b;
 
-        dC_dfon[14] = +0.5 * df_dn_ac * n1_d;
-        dC_dfon[15] = -0.5 * df_dn_ac * n1_d;
-        d2C_dfon2[14] = +0.5 * d2f_dn2_ac * n1_d;
-        d2C_dfon2[15] = -0.5 * d2f_dn2_ac * n1_d;
+        dC_dfon[14] = +0.5 * df_dn_ac * n0_d;
+        dC_dfon[15] = -0.5 * df_dn_ac * n0_d;
+        d2C_dfon2[14] = +0.5 * d2f_dn2_ac * n0_d;
+        d2C_dfon2[15] = -0.5 * d2f_dn2_ac * n0_d;
 
         dC_dfon[16] = +0.5 * f_interp_bd;
         dC_dfon[17] = -0.5 * f_interp_bd;
 
     } else if (pair_idx == 1) {
-        const double dx_dn_bd = n1_d - n1_b;
+        const double dx_dn_bd = n0_d - n0_b;
         const double d2x_dn2_bd = -2.0;
         const double df_dn_bd = df_interp_bd * dx_dn_bd;
         const double d2f_dn2_bd = d2f_interp_bd * dx_dn_bd * dx_dn_bd + df_interp_bd * d2x_dn2_bd;
 
-        dC_dfon[0] = 0.25 * n1_a;
-        dC_dfon[1] = -0.25 * n1_a;
-        dC_dfon[2] = 0.25 * n1_c;
-        dC_dfon[3] = -0.25 * n1_c;
+        dC_dfon[0] = 0.25 * n0_a;
+        dC_dfon[1] = -0.25 * n0_a;
+        dC_dfon[2] = 0.25 * n0_c;
+        dC_dfon[3] = -0.25 * n0_c;
 
-        dC_dfon[4] = -0.5 * df_dn_bd * n1_a;
-        dC_dfon[5] = +0.5 * df_dn_bd * n1_a;
-        d2C_dfon2[4] = -0.5 * d2f_dn2_bd * n1_a;
-        d2C_dfon2[5] = +0.5 * d2f_dn2_bd * n1_a;
+        dC_dfon[4] = -0.5 * df_dn_bd * n0_a;
+        dC_dfon[5] = +0.5 * df_dn_bd * n0_a;
+        d2C_dfon2[4] = -0.5 * d2f_dn2_bd * n0_a;
+        d2C_dfon2[5] = +0.5 * d2f_dn2_bd * n0_a;
 
         dC_dfon[6] = -0.5 * f_interp_ac;
         dC_dfon[7] = +0.5 * f_interp_ac;
@@ -267,10 +267,10 @@ void REKS44_Scheme1_Spin0_3SA::compute_weight_derivs_PPS1(
         dC_dfon[14] = -0.5 * f_interp_ac;
         dC_dfon[15] = +0.5 * f_interp_ac;
 
-        dC_dfon[16] = -0.5 * df_dn_bd * n1_c;
-        dC_dfon[17] = +0.5 * df_dn_bd * n1_c;
-        d2C_dfon2[16] = -0.5 * d2f_dn2_bd * n1_c;
-        d2C_dfon2[17] = +0.5 * d2f_dn2_bd * n1_c;
+        dC_dfon[16] = -0.5 * df_dn_bd * n0_c;
+        dC_dfon[17] = +0.5 * df_dn_bd * n0_c;
+        d2C_dfon2[16] = -0.5 * d2f_dn2_bd * n0_c;
+        d2C_dfon2[17] = +0.5 * d2f_dn2_bd * n0_c;
     }
 }
 
@@ -301,14 +301,14 @@ void REKS44_Scheme1_Spin0_3SA::compute_weight_derivs_OSS1_oss_fon(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m1_b = m_geminals_[1].fon_p;
-    const double m1_d = m_geminals_[1].fon_q;
-    const double fon_prod_bd = m1_b * m1_d;
+    const double m0_b = m_geminals_[1].fon_p;
+    const double m0_d = m_geminals_[1].fon_q;
+    const double fon_prod_bd = m0_b * m0_d;
 
     const double df_interp_bd = df_interp(fon_prod_bd);
     const double d2f_interp_bd = d2f_interp(fon_prod_bd);
 
-    const double dx_dn_bd = m1_d - m1_b;
+    const double dx_dn_bd = m0_d - m0_b;
     const double d2x_dn2_bd = -2.0;
     const double df_dn_bd = df_interp_bd * dx_dn_bd;
     const double d2f_dn2_bd = d2f_interp_bd * dx_dn_bd * dx_dn_bd + df_interp_bd * d2x_dn2_bd;
@@ -336,14 +336,14 @@ void REKS44_Scheme1_Spin0_3SA::compute_weight_derivs_OSS2_oss_fon(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m1_a = m_geminals_[0].fon_p;
-    const double m1_c = m_geminals_[0].fon_q;
-    const double fon_prod_ac = m1_a * m1_c;
+    const double m0_a = m_geminals_[0].fon_p;
+    const double m0_c = m_geminals_[0].fon_q;
+    const double fon_prod_ac = m0_a * m0_c;
 
     const double df_interp_ac = df_interp(fon_prod_ac);
     const double d2f_interp_ac = d2f_interp(fon_prod_ac);
 
-    const double dx_dn_ac = m1_c - m1_a;
+    const double dx_dn_ac = m0_c - m0_a;
     const double d2x_dn2_ac = -2.0;
     const double df_dn_ac = df_interp_ac * dx_dn_ac;
     const double d2f_dn2_ac = d2f_interp_ac * dx_dn_ac * dx_dn_ac + df_interp_ac * d2x_dn2_ac;

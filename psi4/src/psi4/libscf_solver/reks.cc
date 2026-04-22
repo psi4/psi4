@@ -33,7 +33,7 @@
  * Level 3: SCF Engine using pluggable REKSActiveSpace.
  *
  * Architecture:
- * - Level 1: reks_math.h - pure math functions (f_interp, GVBPair, Microstate)
+ * - Level 1: reks_math.h - pure math functions (f_interp, GVBUnit, Microstate)
  * - Level 2: reks_active_space.h/cc - abstract interface + SA/SI modules (REKS22_2SA + 2SI/3SI, REKS44_3SA + 9SI/18SI)
  * - Level 3: reks.h/cc - SCF engine (this file)
  *
@@ -225,7 +225,7 @@ void REKS::guess() {
     // fon_bnd_margin = 1e-8, the same constant used elsewhere in the
     // TRAH solver for boundary logic.
     if (guess_fon_ && active_space_) {
-        const int n_fon = active_space_->n_fon_variables();
+        const int n_fon = active_space_->n_n_geminals();
         const int rows = guess_fon_->nrow();
         const int cols = guess_fon_->ncol();
         const int got = rows * cols;
@@ -246,7 +246,7 @@ void REKS::guess() {
                     f = 0.0 + fon_bnd_margin;
                     clamped = true;
                 }
-                active_space_->set_fon(k, f);
+                active_space_->set_n_fon(k, f);
                 if (clamped) {
                     outfile->Printf("    f[%d] = %.12f  (clamped from %.12f)\n", k, f, f_raw);
                 } else {
@@ -255,7 +255,7 @@ void REKS::guess() {
             }
         } else {
             outfile->Printf(
-                "  REKS READ: WARNING -- guess_fon_ size %d does not match n_fon_variables %d; "
+                "  REKS READ: WARNING -- guess_fon_ size %d does not match n_n_geminals %d; "
                 "using default FON=1.0 (active-active freeze in form_C will be DISABLED).\n",
                 got, n_fon);
             // Drop the invalid vector so downstream gates fall back to cold path.
@@ -264,10 +264,10 @@ void REKS::guess() {
     }
 
     if (reks_debug_ >= 1) {
-        const int n_fon = active_space_ ? active_space_->n_fon_variables() : 0;
+        const int n_fon = active_space_ ? active_space_->n_n_geminals() : 0;
         outfile->Printf("  [READ_DBG] REKS::guess() post-restore FON:");
         for (int k = 0; k < n_fon; ++k) {
-            outfile->Printf(" f%d=%.15f", k, active_space_->get_fon(k));
+            outfile->Printf(" f%d=%.15f", k, active_space_->n_geminal(k).fon_p);
         }
         outfile->Printf(" (guess_fon_=%s)\n", guess_fon_ ? "SET" : "nullptr");
     }
@@ -344,10 +344,10 @@ void REKS::finalize() {
     // saved active space matches the new REKS specification before applying
     // the FON vector, so a REKS(2,2)->REKS(4,4) restart fails gracefully.
     if (active_space_) {
-        const int n_fon = active_space_->n_fon_variables();
+        const int n_fon = active_space_->n_n_geminals();
         auto fon_mat = std::make_shared<Matrix>("REKS FON", 1, n_fon);
         for (int k = 0; k < n_fon; ++k) {
-            fon_mat->set(0, k, active_space_->get_fon(k));
+            fon_mat->set(0, k, active_space_->n_geminal(k).fon_p);
         }
         set_array_variable("REKS FON", fon_mat);
         set_scalar_variable("REKS N ACTIVE ELECTRONS",
@@ -616,7 +616,7 @@ void REKS::combined_step() {
 
     int n_act = static_cast<int>(active_mo_indices_.size());
     int n_rot = n_act * (n_act - 1) / 2;
-    int n_fon = active_space_->n_fon_variables();
+    int n_fon = active_space_->n_n_geminals();
     int n_sa = n_sa_microstates();
     int N = n_rot + n_fon;
 
@@ -630,7 +630,7 @@ void REKS::combined_step() {
                         guess_Ca_ ? "SET" : "nullptr", diis_start_,
                         trah_kappa_disabled_ ? 1 : 0, gvb_diis_active_ ? 1 : 0);
         outfile->Printf("  [READ_DBG]   FON entering combined_step:");
-        for (int k = 0; k < n_fon; ++k) outfile->Printf(" f%d=%.6f", k, active_space_->get_fon(k));
+        for (int k = 0; k < n_fon; ++k) outfile->Printf(" f%d=%.6f", k, active_space_->n_geminal(k).fon_p);
         outfile->Printf("\n");
         outfile->Printf("  [READ_DBG]   E_micro_[0..%d]:", std::min(n_sa, 8) - 1);
         for (int L = 0; L < n_sa && L < 8; ++L)
@@ -781,7 +781,7 @@ void REKS::combined_step() {
                     "  [TRAH] iter=%d CI-init SKIPPED: FON restored from READ guess, keeping",
                     iteration_);
                 for (int k = 0; k < n_fon; ++k) {
-                    outfile->Printf(" %.10f", active_space_->get_fon(k));
+                    outfile->Printf(" %.10f", active_space_->n_geminal(k).fon_p);
                 }
                 outfile->Printf("\n");
             }
@@ -796,7 +796,7 @@ void REKS::combined_step() {
             // cost is limited to a handful of extra iterations.
             auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_, iteration_);
             for (int k = 0; k < n_fon; ++k) {
-                active_space_->set_fon(k, 1.0);
+                active_space_->set_n_fon(k, 1.0);
             }
             // Clear the trap flag and allow re-initialization of TRAH state
             read_boundary_trap_ = false;
@@ -813,7 +813,7 @@ void REKS::combined_step() {
             // FON from gradient information over subsequent iterations.
             auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_, iteration_);
             for (int k = 0; k < n_fon; ++k) {
-                active_space_->set_fon(k, 1.0);
+                active_space_->set_n_fon(k, 1.0);
             }
             if (reks_debug_ >= 1) {
                 outfile->Printf("  [TRAH] iter=%d CI-init FON (raw):", iteration_);
@@ -871,7 +871,7 @@ void REKS::combined_step() {
     //    kappa variables are always 0 (rotation relative to current basis).
     std::vector<double> x_current(N, 0.0);
     for (int k = 0; k < n_fon; ++k) {
-        x_current[n_rot + k] = active_space_->get_fon(k);
+        x_current[n_rot + k] = active_space_->n_geminal(k).fon_p;
     }
 
     // 5. Bounds: kappa in [-max_kappa, +max_kappa], FON in [0, 2]
@@ -892,7 +892,7 @@ void REKS::combined_step() {
     bool do_odb = false;
     {
         for (int k = 0; k < n_fon && all_at_boundary; ++k) {
-            double fon = active_space_->get_fon(k);
+            double fon = active_space_->n_geminal(k).fon_p;
             double g_fon_k = gh.g[n_rot + k];
             bool at_upper = (fon >= 2.0 - 1e-8) && (g_fon_k < 0);
             bool at_lower = (fon <= 1e-8) && (g_fon_k > 0);
@@ -1672,7 +1672,7 @@ void REKS::combined_step() {
         }
 
         fon_post[k] = new_fon;
-        active_space_->set_fon(k, new_fon);
+        active_space_->set_n_fon(k, new_fon);
     }
 
     // 8b. Simplex projection for multi-orbital units (no-op for GVB(2,2)).
@@ -1686,7 +1686,7 @@ void REKS::combined_step() {
             double scale = static_cast<double>(uu.n_electrons) / sum;
             for (int j = 0; j < uu.n_dof; ++j) {
                 fon_post[uu.fon_offset + j] *= scale;
-                active_space_->set_fon(uu.fon_offset + j, fon_post[uu.fon_offset + j]);
+                active_space_->set_n_fon(uu.fon_offset + j, fon_post[uu.fon_offset + j]);
             }
         }
     }
@@ -2181,7 +2181,7 @@ void REKS::reks_common_init() {
 
     // Validate initial FON array size against active space
     if (!reks_initial_fons_.empty()) {
-        int expected = active_space_->n_fon_variables();
+        int expected = active_space_->n_n_geminals();
         if (static_cast<int>(reks_initial_fons_.size()) != expected) {
             throw PSIEXCEPTION("REKS_INITIAL_FON: expected " + std::to_string(expected) + " values for REKS(" +
                                std::to_string(2 * expected) + "," + std::to_string(2 * expected) + "), got " +
@@ -2205,7 +2205,7 @@ void REKS::reks_common_init() {
             // to develop GVB pairing structure before FON optimization.
             // With init_delay=2, CI-INIT runs too early on closed-shell
             // orbitals and returns FON near 2.0, trapping the SCF.
-            fon_config.init_delay = (active_space_->n_fon_variables() >= 2) ? 10 : 0;
+            fon_config.init_delay = (active_space_->n_n_geminals() >= 2) ? 10 : 0;
         }
         fon_config.max_delta = fon_max_delta;
         active_space_->configure_fon_solver(fon_config);
@@ -2217,7 +2217,7 @@ void REKS::reks_common_init() {
         trah_state_ = reks::TRAHState();  // reset TR state for new calculation
         trah_state_.trust_radius = 0.1;   // conservative initial TR (orbital rotations are sensitive)
         basin_escape_ = BasinEscapeState();
-        basin_escape_.boundary_count.assign(active_space_->n_fon_variables(), 0);
+        basin_escape_.boundary_count.assign(active_space_->n_n_geminals(), 0);
     }
 
     // GVB-DIIS convergence accelerator (Muller et al. JCP 100, 1226, 1994)
@@ -2298,7 +2298,7 @@ void REKS::reks_common_init() {
                 outfile->Printf("  unit %d: SOMO (1.0)", u);
                 continue;
             }
-            double f0 = active_space_->get_fon(uu.fon_offset);
+            double f0 = active_space_->n_geminal(uu.fon_offset).fon_p;
             outfile->Printf("  unit %d: (%.6f, %.6f)", u, f0, uu.n_electrons - f0);
         }
         outfile->Printf("\n");
@@ -2471,7 +2471,7 @@ void REKS::compute_weighting_factors() {
                 outfile->Printf("  unit %d: SOMO fon = 1.0\n", u);
                 continue;
             }
-            double f0 = active_space_->get_fon(uu.fon_offset);
+            double f0 = active_space_->n_geminal(uu.fon_offset).fon_p;
             double f1 = uu.n_electrons - f0;
             outfile->Printf("  unit %d: fon_p = %.6f, fon_q = %.6f, f = %.6f\n", u, f0, f1, reks::f_interp(f0 * f1));
         }
@@ -3367,10 +3367,10 @@ void REKS::debug_fon_solver() {
         return;
     }
 
-    int P = active_space_->n_fon_variables();
+    int P = active_space_->n_n_geminals();
 
     // --- Pre-optimization snapshot ---
-    auto fon_before = active_space_->get_fon_vector();
+    auto fon_before = active_space_->get_n_fon_vector();
     double E_SA_before = active_space_->compute_target_energy(E_micro_);
 
     if (reks_debug_ >= 1) {
@@ -3428,7 +3428,7 @@ void REKS::debug_fon_solver() {
     }
 
     // --- Step 3: Apply result ---
-    active_space_->set_fon_vector(result.fon);
+    active_space_->set_n_fon_vector(result.fon);
 
     // --- Step 4: Diagnostics ---
     if (reks_debug_ >= 1) {
@@ -3471,7 +3471,7 @@ void REKS::debug_fon_solver() {
             new_fon[p] = 2.0 - new_fon[p];
         }
     }
-    active_space_->set_fon_vector(new_fon);
+    active_space_->set_n_fon_vector(new_fon);
 
     // --- Step 6: Compute weights for Fock build ---
     compute_weighting_factors();
@@ -3505,14 +3505,14 @@ void REKS::gvb_fon_step() {
         return;
     }
 
-    int P = active_space_->n_fon_variables();
-    auto fon_before = active_space_->get_fon_vector();
+    int P = active_space_->n_n_geminals();
+    auto fon_before = active_space_->get_n_fon_vector();
 
     // First call: set FON to 1.0 (like TRAH cold path).
     // CI-init gives ~2.0 for delocalized SAD orbitals.
     if (!gvb_fon_initialized_) {
         std::vector<double> fon_init(P, 1.0);
-        active_space_->set_fon_vector(fon_init);
+        active_space_->set_n_fon_vector(fon_init);
         gvb_fon_initialized_ = true;
         if (reks_debug_ >= 1) {
             outfile->Printf("  [GVB-FON] iter=%d init: FON set to 1.0\n", iteration_);
@@ -3596,7 +3596,7 @@ void REKS::gvb_fon_step() {
                 outfile->Printf("  [LANDSCAPE] iter=%d dumped to %s\n", iteration_, fn.c_str());
 
                 // Restore FON to fon_before so subsequent NR uses original starting point
-                active_space_->set_fon_vector(fon_before);
+                active_space_->set_n_fon_vector(fon_before);
             } else {
                 outfile->Printf("  [LANDSCAPE] iter=%d WARNING: could not open %s\n", iteration_, fn.c_str());
             }
@@ -3628,7 +3628,7 @@ void REKS::gvb_fon_step() {
         }
     }
 
-    active_space_->set_fon_vector(result.fon);
+    active_space_->set_n_fon_vector(result.fon);
 
     if (reks_debug_ >= 1) {
         outfile->Printf("  [GVB-FON] iter=%d NR_iters=%d FON=(", iteration_, result.nr_iterations);
@@ -3660,7 +3660,7 @@ void REKS::gvb_fon_step() {
             gvb_diis_had_swaps_ = true;
         }
     }
-    active_space_->set_fon_vector(new_fon);
+    active_space_->set_n_fon_vector(new_fon);
 
     compute_weighting_factors();
     timer_off("REKS: gvb_fon_step");
@@ -3692,12 +3692,12 @@ void REKS::ci_fon_solver() {
         return;
     }
 
-    int P = active_space_->n_fon_variables();
-    auto fon_before = active_space_->get_fon_vector();
+    int P = active_space_->n_n_geminals();
+    auto fon_before = active_space_->get_n_fon_vector();
 
     // CI-init: diagonalize GVB CI Hamiltonian to get FON
     auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_, iteration_);
-    active_space_->set_fon_vector(ci_fon);
+    active_space_->set_n_fon_vector(ci_fon);
 
     if (reks_debug_ >= 1) {
         double E_SA = active_space_->compute_target_energy(E_micro_);
@@ -3726,7 +3726,7 @@ void REKS::ci_fon_solver() {
             gvb_diis_had_swaps_ = true;
         }
     }
-    active_space_->set_fon_vector(ci_fon);
+    active_space_->set_n_fon_vector(ci_fon);
     compute_weighting_factors();
 }
 
@@ -3884,10 +3884,10 @@ void REKS::form_G() {
 
     // Debug: print FON solver state when GVB-DIIS is active
     if (use_gvb_diis_ && reks_debug_ >= 1) {
-        auto fon_vec = active_space_->get_fon_vector();
+        auto fon_vec = active_space_->get_n_fon_vector();
         auto fon_grad = active_space_->compute_target_gradient(E_micro_);
         auto fon_hess = active_space_->compute_target_hessian(E_micro_);
-        int np = active_space_->n_fon_variables();
+        int np = active_space_->n_n_geminals();
         outfile->Printf("  [GVB-FON] iter=%d FON=(", iteration_);
         for (int p = 0; p < np; ++p)
             outfile->Printf("%.8f%s", fon_vec[p], p + 1 < np ? ", " : "");
@@ -3977,11 +3977,11 @@ void REKS::form_F() {
     // to avoid log explosion). Captures FON, microstate energies, Ca active norms.
     if (reks_debug_ >= 1 && iteration_ <= 2) {
         int n_act = static_cast<int>(active_mo_indices_.size());
-        int n_fon = active_space_->n_fon_variables();
+        int n_fon = active_space_->n_n_geminals();
         outfile->Printf("  [READ_DBG] form_F entry: iter=%d sad_=%d guess_Ca_=%s\n",
                         iteration_, sad_ ? 1 : 0, guess_Ca_ ? "SET" : "nullptr");
         outfile->Printf("  [READ_DBG]   FON:");
-        for (int k = 0; k < n_fon; ++k) outfile->Printf(" f%d=%.6f", k, active_space_->get_fon(k));
+        for (int k = 0; k < n_fon; ++k) outfile->Printf(" f%d=%.6f", k, active_space_->n_geminal(k).fon_p);
         outfile->Printf("\n");
         outfile->Printf("  [READ_DBG]   nalphapi_[0]=%d nbetapi_[0]=%d\n", nalphapi_[0], nbetapi_[0]);
         outfile->Printf("  [READ_DBG]   E_micro_(size=%zu):", E_micro_.size());
@@ -4094,11 +4094,11 @@ void REKS::form_F() {
 
     // PGC: detect KKT boundary stationarity (before form_FDSmSDF is called)
     if (use_trah_ && iteration_ > 0) {
-        int n_fon_pgc = active_space_->n_fon_variables();
+        int n_fon_pgc = active_space_->n_n_geminals();
         auto g_fon_pgc = active_space_->compute_target_gradient(E_micro_);
         bool all_boundary = (n_fon_pgc > 0);
         for (int k = 0; k < n_fon_pgc && all_boundary; ++k) {
-            double fon = active_space_->get_fon(k);
+            double fon = active_space_->n_geminal(k).fon_p;
             bool at_upper = (fon >= 2.0 - 1e-8) && (g_fon_pgc[k] < 0);
             bool at_lower = (fon <= 1e-8) && (g_fon_pgc[k] > 0);
             if (!at_upper && !at_lower) all_boundary = false;
@@ -4108,7 +4108,7 @@ void REKS::form_F() {
             const auto& uu = active_space_->unit(ui);
             if (uu.n_dof <= 1) continue;
             double constraint_fon = uu.n_electrons;
-            for (int j = 0; j < uu.n_dof; ++j) constraint_fon -= active_space_->get_fon(uu.fon_offset + j);
+            for (int j = 0; j < uu.n_dof; ++j) constraint_fon -= active_space_->n_geminal(uu.fon_offset + j).fon_p;
             if (constraint_fon <= 1e-8) {
                 double g_sum = 0;
                 for (int j = 0; j < uu.n_dof; ++j) g_sum += g_fon_pgc[uu.fon_offset + j];
@@ -4311,7 +4311,7 @@ void REKS::form_F() {
                             iteration_, err_max, ei, ej, err_rms, static_cast<int>(error.size()));
 
             // Print FON state for context
-            auto fon_vec = active_space_->get_fon_vector();
+            auto fon_vec = active_space_->get_n_fon_vector();
             outfile->Printf("  [GVB-DIIS] iter=%d FON=(", iteration_);
             for (size_t p = 0; p < fon_vec.size(); ++p)
                 outfile->Printf("%.6f%s", fon_vec[p], p + 1 < fon_vec.size() ? ", " : "");
@@ -4607,7 +4607,7 @@ void REKS::form_C(double shift) {
         for (int k = 0; k < n_act; ++k)
             outfile->Printf(" %.6f", Fmo_guard[active_mo_indices_[k]][active_mo_indices_[k]]);
         outfile->Printf(" FON=");
-        for (int p = 0; p < active_space_->n_fon_variables(); ++p) outfile->Printf(" %.6f", active_space_->get_fon(p));
+        for (int p = 0; p < active_space_->n_n_geminals(); ++p) outfile->Printf(" %.6f", active_space_->n_geminal(p).fon_p);
         outfile->Printf("\n");
     }
 
@@ -5042,7 +5042,7 @@ void REKS::print_iteration_diagnostics() {
     // Grep for [REKS], parse with awk/pandas.
 
     const auto& d = active_space_->fon_diagnostics();
-    int np = active_space_->n_fon_variables();
+    int np = active_space_->n_n_geminals();
     int n_sa = n_sa_microstates();
 
     // E_SA
@@ -5057,7 +5057,7 @@ void REKS::print_iteration_diagnostics() {
 
     // FON values and deltas
     for (int p = 0; p < np; ++p) {
-        double fp = d.valid ? d.fon[p] : active_space_->get_fon(p);
+        double fp = d.valid ? d.fon[p] : active_space_->n_geminal(p).fon_p;
         double prev_fp = (p < static_cast<int>(prev_fon_.size())) ? prev_fon_[p] : fp;
         outfile->Printf(" f%d=%.8f df%d=%+.4e", p, fp, p, fp - prev_fp);
     }
@@ -5092,7 +5092,7 @@ void REKS::print_iteration_diagnostics() {
     // Save current FON for delta computation next iteration
     prev_fon_.resize(np);
     for (int p = 0; p < np; ++p) {
-        prev_fon_[p] = d.valid ? d.fon[p] : active_space_->get_fon(p);
+        prev_fon_[p] = d.valid ? d.fon[p] : active_space_->n_geminal(p).fon_p;
     }
 }
 
@@ -5135,7 +5135,7 @@ void REKS::print_fon_info() const {
             outfile->Printf("  unit %d: SOMO fon = 1.00000000\n", u);
             continue;
         }
-        double f0 = active_space_->get_fon(uu.fon_offset);
+        double f0 = active_space_->n_geminal(uu.fon_offset).fon_p;
         double f1 = uu.n_electrons - f0;
         outfile->Printf("  unit %d: fon_p = %12.8f, fon_q = %12.8f, sum = %12.8f, f = %12.8f\n", u, f0, f1, f0 + f1,
                         reks::f_interp(f0 * f1));
