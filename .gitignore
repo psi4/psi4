@@ -83,6 +83,7 @@ tests/*/grid_esp.dat
 tests/*/grid_field.dat
 tests/*/fsapt/*
 tests/*/plot/*
+ztests/
 
 # Automatically generated files
 share/python/pcm_placeholder.py
