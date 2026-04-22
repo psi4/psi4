@@ -2026,6 +2026,19 @@ def scf_helper(name, post_scf=True, **kwargs):
                         fon_flat = old_fon_mat.to_array().flatten().tolist()
                         core.print_out(
                             f"  REKS READ: transporting FON {fon_flat} from saved wavefunction\n")
+                        # Transport m-FON (inter-pair coupling) alongside n-FON.
+                        # Guarded on presence: older .npy files predate m-FON
+                        # persistence, and variants with n_m_geminals()==0
+                        # (no inter-pair DoFs) never write the slot.
+                        try:
+                            old_m_fon_mat = old_wfn.array_variable("REKS M_FON")
+                        except Exception:
+                            old_m_fon_mat = None
+                        if old_m_fon_mat is not None:
+                            scf_wfn.guess_m_fon(old_m_fon_mat)
+                            m_fon_flat = old_m_fon_mat.to_array().flatten().tolist()
+                            core.print_out(
+                                f"  REKS READ: transporting m-FON {m_fon_flat} from saved wavefunction\n")
                         # Transport converged Fa for projection drift correction.
                         # The Jacobi rotation in REKS::guess() uses Fa to align
                         # active MOs with the GVB pair structure. Unlike H_core,

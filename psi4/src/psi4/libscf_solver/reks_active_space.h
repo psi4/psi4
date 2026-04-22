@@ -460,6 +460,18 @@ public:
     virtual void set_n_fon_vector(const std::vector<double>& fons) = 0;
 
     /**
+     * @brief Get all m-FON values as vector
+     * @return Vector of fon_p values for each m-geminal (size n_m_geminals())
+     */
+    [[nodiscard]] virtual std::vector<double> get_m_fon_vector() const = 0;
+
+    /**
+     * @brief Set m-FON values from vector
+     * @param fons Vector of fon_p values (one per m-geminal, size n_m_geminals())
+     */
+    virtual void set_m_fon_vector(const std::vector<double>& fons) = 0;
+
+    /**
      * @brief Compute gradient of E_SA w.r.t. FON variables
      * @param E_micro Vector of microstate energies
      * @param C_L Vector of current weights
@@ -1016,6 +1028,10 @@ public:
     // --- n-FON vector access (one variable per n-geminal) ---
     [[nodiscard]] std::vector<double> get_n_fon_vector() const override;
     void set_n_fon_vector(const std::vector<double>& fons) override;
+
+    // --- m-FON vector access (one variable per m-geminal) ---
+    [[nodiscard]] std::vector<double> get_m_fon_vector() const override;
+    void set_m_fon_vector(const std::vector<double>& fons) override;
 
     // --- HS configuration (generic for all generated spaces) ---
     [[nodiscard]] bool has_hs() const override { return include_hs_; }

@@ -220,6 +220,11 @@ class REKS : public HF {
     /// (number of n-geminals in the SA active space) if provided.
     std::vector<double> reks_initial_fons_;
 
+    /// Initial m-FON (inter-pair coupling) values per m-geminal. Empty =
+    /// leave constructor defaults (1.0). Read from REKS_INITIAL_M_FON array
+    /// option. Size must equal active_space_->n_m_geminals() if provided.
+    std::vector<double> reks_initial_m_fons_;
+
 
     // ========================================================================
     // Microstate Flip Diagnostics
@@ -432,6 +437,14 @@ class REKS : public HF {
     // is skipped in form_G iter=0, and the CI-init FON reset in
     // combined_step's first call is bypassed.
     SharedMatrix guess_fon_;
+
+    /// READ-guess vector for m-FON (inter-pair coupling).
+    /// Parallel to guess_fon_ but for m_geminals_. Set by proc.py when the
+    /// saved wavefunction carries a "REKS M_FON" array variable. Applied in
+    /// REKS::guess() with the same boundary-clamping logic as guess_fon_.
+    /// Absent when the saved .npy predates m-FON persistence or when
+    /// n_m_geminals() == 0 (no m-FON degrees of freedom).
+    SharedMatrix guess_m_fon_;
 
     /// Converged Fa from the previous REKS calculation (AO basis of previous geometry).
     /// Used by the Jacobi projection drift correction in REKS::guess().
@@ -646,6 +659,14 @@ class REKS : public HF {
     /// Read-only access to the READ-guess FON vector (nullptr if not set).
     SharedMatrix guess_fon() const { return guess_fon_; }
 
+    /// Seed the active-space m-FON vector from a saved wavefunction.
+    /// Parallel to guess_fon(); applied alongside n-FON in REKS::guess().
+    /// Size must equal active_space_->n_m_geminals() (row or column layout).
+    void guess_m_fon(SharedMatrix m_fon) { guess_m_fon_ = m_fon; }
+
+    /// Read-only access to the READ-guess m-FON vector (nullptr if not set).
+    SharedMatrix guess_m_fon() const { return guess_m_fon_; }
+
     /// Seed the Fock matrix from a saved wavefunction for projection drift correction.
     /// The matrix is the converged Fa from the previous REKS calculation, used by
     /// the Jacobi rotation in REKS::guess() to align active MOs with the GVB pair
@@ -732,6 +753,21 @@ class REKS : public HF {
 
     /// Number of n-geminals.
     [[nodiscard]] int n_pairs() const { return active_space_->n_n_geminals(); }
+
+    /// Get FON for bonding orbital of m-geminal g
+    [[nodiscard]] double get_m_fon_p(int g) const {
+        return (g >= 0 && g < active_space_->n_m_geminals())
+            ? active_space_->m_geminal(g).fon_p : 0.0;
+    }
+
+    /// Get FON for antibonding orbital of m-geminal g
+    [[nodiscard]] double get_m_fon_q(int g) const {
+        return (g >= 0 && g < active_space_->n_m_geminals())
+            ? active_space_->m_geminal(g).fon_q : 0.0;
+    }
+
+    /// Number of m-geminals.
+    [[nodiscard]] int n_m_pairs() const { return active_space_->n_m_geminals(); }
 
     /// Number of configurations (SA + SI-only)
     [[nodiscard]] int n_configs() const { return active_space_->n_configs(); }

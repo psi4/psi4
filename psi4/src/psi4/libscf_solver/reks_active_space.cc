@@ -269,6 +269,21 @@ void REKSGeneratedSpace::set_n_fon_vector(const std::vector<double>& fons) {
     }
 }
 
+std::vector<double> REKSGeneratedSpace::get_m_fon_vector() const {
+    std::vector<double> fons(m_geminals_.size());
+    for (size_t i = 0; i < m_geminals_.size(); ++i) {
+        fons[i] = m_geminals_[i].fon_p;
+    }
+    return fons;
+}
+
+void REKSGeneratedSpace::set_m_fon_vector(const std::vector<double>& fons) {
+    const size_t n = std::min(m_geminals_.size(), fons.size());
+    for (size_t i = 0; i < n; ++i) {
+        m_geminals_[i].set(fons[i]);
+    }
+}
+
 void REKSGeneratedSpace::finalize_hs() {
     if (!include_hs_) return;
     // For REKS(2,2): HS |a,b| is already microstate 3 -- nothing to insert.

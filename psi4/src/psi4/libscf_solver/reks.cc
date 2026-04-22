@@ -272,6 +272,56 @@ void REKS::guess() {
         outfile->Printf(" (guess_fon_=%s)\n", guess_fon_ ? "SET" : "nullptr");
     }
 
+    // --- Restore m-FON from guess_m_fon_ (if set by proc.py READ path) ---
+    // Mirror of the guess_fon_ block above. Same layout/clamping rules.
+    if (guess_m_fon_ && active_space_) {
+        const int n_mfon = active_space_->n_m_geminals();
+        const int rows = guess_m_fon_->nrow();
+        const int cols = guess_m_fon_->ncol();
+        const int got = rows * cols;
+        if (got == n_mfon) {
+            constexpr double fon_bnd_margin = 1e-8;
+            double** Gp = guess_m_fon_->pointer(0);
+            outfile->Printf("  REKS READ: restoring m-FON from saved wavefunction:\n");
+            for (int g = 0; g < n_mfon; ++g) {
+                double f_raw = (rows == 1) ? Gp[0][g] : Gp[g][0];
+                double f = f_raw;
+                bool clamped = false;
+                if (f >= 2.0 - fon_bnd_margin) {
+                    f = 2.0 - fon_bnd_margin;
+                    clamped = true;
+                }
+                if (f <= 0.0 + fon_bnd_margin) {
+                    f = 0.0 + fon_bnd_margin;
+                    clamped = true;
+                }
+                active_space_->set_m_fon(g, f);
+                if (clamped) {
+                    outfile->Printf("    m[%d] = %.12f  (clamped from %.12f)\n", g, f, f_raw);
+                } else {
+                    outfile->Printf("    m[%d] = %.12f\n", g, f);
+                }
+            }
+        } else {
+            outfile->Printf(
+                "  REKS READ: WARNING -- guess_m_fon_ size %d does not match n_m_geminals %d; "
+                "falling back to default m-FON=1.0.\n",
+                got, n_mfon);
+            guess_m_fon_.reset();
+        }
+    }
+
+    if (reks_debug_ >= 1 && active_space_) {
+        const int n_mfon = active_space_->n_m_geminals();
+        if (n_mfon > 0) {
+            outfile->Printf("  [READ_DBG] REKS::guess() post-restore m-FON:");
+            for (int g = 0; g < n_mfon; ++g) {
+                outfile->Printf(" m%d=%.15f", g, active_space_->m_geminal(g).fon_p);
+            }
+            outfile->Printf(" (guess_m_fon_=%s)\n", guess_m_fon_ ? "SET" : "nullptr");
+        }
+    }
+
     // Defensive orthonormality check on the loaded guess. In the MO metric
     // of the current AO basis, Ca should satisfy C^T S C = I. A non-trivial
     // deviation here means either (a) proc.py did not project between a
@@ -350,6 +400,18 @@ void REKS::finalize() {
             fon_mat->set(0, k, active_space_->n_geminal(k).fon_p);
         }
         set_array_variable("REKS FON", fon_mat);
+
+        // Persist m-FON (inter-pair coupling) so a subsequent READ-guess
+        // restart can transport them alongside n-FON. Absent when
+        // n_m_geminals() == 0 (future variants with no inter-pair DoFs).
+        const int n_mfon = active_space_->n_m_geminals();
+        if (n_mfon > 0) {
+            auto m_fon_mat = std::make_shared<Matrix>("REKS M_FON", 1, n_mfon);
+            for (int g = 0; g < n_mfon; ++g) {
+                m_fon_mat->set(0, g, active_space_->m_geminal(g).fon_p);
+            }
+            set_array_variable("REKS M_FON", m_fon_mat);
+        }
         set_scalar_variable("REKS N ACTIVE ELECTRONS",
                             static_cast<double>(active_space_->n_electrons()));
         set_scalar_variable("REKS N ACTIVE ORBITALS",
@@ -375,8 +437,8 @@ void REKS::finalize() {
             set_array_variable("REKS SA_WEIGHTS", saw_mat);
         }
         if (reks_debug_ >= 1) {
-            outfile->Printf("  REKS SAVE: persisted FON vector (n=%d) and active-space metadata\n",
-                            n_fon);
+            outfile->Printf("  REKS SAVE: persisted FON vector (n=%d, m=%d) and active-space metadata\n",
+                            n_fon, n_mfon);
         }
     }
 
@@ -2015,6 +2077,13 @@ void REKS::reks_common_init() {
             reks_initial_fons_[i] = options_["REKS_INITIAL_FON"][i].to_double();
         }
     }
+    if (options_["REKS_INITIAL_M_FON"].has_changed()) {
+        int n_mfon = options_["REKS_INITIAL_M_FON"].size();
+        reks_initial_m_fons_.resize(n_mfon);
+        for (int i = 0; i < n_mfon; ++i) {
+            reks_initial_m_fons_[i] = options_["REKS_INITIAL_M_FON"][i].to_double();
+        }
+    }
     reks_branch_criterion_ = options_.get_str("REKS_BRANCH_CRITERION");
     reks_energy_tolerance_ = options_.get_double("REKS_ENERGY_TOLERANCE");
     reks_report_all_solutions_ = options_.get_bool("REKS_REPORT_ALL_SOLUTIONS");
@@ -2187,6 +2256,21 @@ void REKS::reks_common_init() {
                                std::to_string(2 * expected) + "," + std::to_string(2 * expected) + "), got " +
                                std::to_string(reks_initial_fons_.size()));
         }
+    }
+    // Validate and apply initial m-FON values (parallel to REKS_INITIAL_FON).
+    // REKS_INITIAL_FON flows through FONSolverConfig::initial_fons; m-FON has
+    // no per-solver config, so apply directly to the active_space state.
+    if (!reks_initial_m_fons_.empty()) {
+        int expected_m = active_space_->n_m_geminals();
+        if (static_cast<int>(reks_initial_m_fons_.size()) != expected_m) {
+            throw PSIEXCEPTION("REKS_INITIAL_M_FON: expected " + std::to_string(expected_m) +
+                               " values (n_m_geminals), got " +
+                               std::to_string(reks_initial_m_fons_.size()));
+        }
+        active_space_->set_m_fon_vector(reks_initial_m_fons_);
+        outfile->Printf("  REKS: seeded m-FON from REKS_INITIAL_M_FON =");
+        for (double v : reks_initial_m_fons_) outfile->Printf(" %.6f", v);
+        outfile->Printf("\n");
     }
 
     // Configure FON solver in active_space_
@@ -3640,7 +3724,76 @@ void REKS::gvb_fon_step() {
         outfile->Printf(")\n");
     }
 
-    // Orbital swap if FON crosses 1.0
+    // --- m-FON: per-geminal 1D NR mirroring the n-FON block above ---
+    //
+    // Same MicroSolverConfig, same boundary margins, same bounce-back guard.
+    // We do NOT route through REKSActiveSpace::optimize_m_geminals because
+    // that helper uses scf_embedded_preset (use_line_search=false, hard
+    // [0,2] bounds) -- not parallel to what the n-FON block does here.
+    //
+    // CI-init is intentionally absent: the n-FON block above also starts NR
+    // from the current FON value (see function header comment, "no CI-init").
+    const int Pm = active_space_->n_m_geminals();
+    std::vector<double> m_before(Pm), m_after(Pm);
+    if (Pm > 0) {
+        // Snapshot SA config weights (+ HS if present) for the m-FON objective.
+        // w_configs does not depend on FON, so the snapshot order (before vs
+        // after the n-FON step) does not change the numerical result.
+        std::vector<double> w_configs(active_space_->n_configs(), 0.0);
+        for (int K = 0; K < active_space_->n_sa_configs(); ++K)
+            w_configs[K] = active_space_->sa_config_weight(K);
+        if (active_space_->has_hs())
+            w_configs[active_space_->hs_config_index()] = active_space_->hs_weight();
+
+        // Same cfg as the n-FON NR step above (reused variable).
+        reks::MicroSolverConfig mcfg;
+        mcfg.max_nr_iter = 20;
+        mcfg.max_ls_iter = 20;
+        mcfg.convergence_tol = 1e-12;
+        mcfg.lower_bound = 1e-8;
+        mcfg.upper_bound = 2.0 - 1e-8;
+        mcfg.min_eigenvalue = 1e-8;
+        mcfg.two_pass_ls = true;
+        mcfg.debug_level = (reks_debug_ >= 2) ? reks_debug_ : 0;
+
+        m_before = active_space_->get_m_fon_vector();
+        std::vector<double> m_next(Pm);
+        int m_nr_iters_total = 0;
+        for (int g = 0; g < Pm; ++g) {
+            auto m_obj = active_space_->build_m_geminal_objective(g, E_micro_, w_configs);
+            reks::FONMicroSolver m_solver(1);
+            std::vector<double> m_start{ m_before[g] };
+            auto m_res = m_solver.solve(m_obj, m_start, mcfg);
+
+            // Bounce-back guard identical to the n-FON loop above.
+            double new_m = m_res.fon[0];
+            if (new_m >= 2.0 - fon_bnd_margin && m_before[g] < 2.0 - fon_bnd_margin)
+                new_m = 2.0 - fon_bnd_margin;
+            if (new_m <= fon_bnd_margin && m_before[g] > fon_bnd_margin)
+                new_m = fon_bnd_margin;
+            m_next[g] = new_m;
+            m_nr_iters_total += m_res.nr_iterations;
+
+            // build_m_geminal_objective mutates m_geminals_[g].fon_p inside
+            // energy/gradient/hessian evaluations; restore to NR result so the
+            // state is consistent before the next g (and before orbital-swap).
+            active_space_->set_m_fon(g, new_m);
+        }
+        active_space_->set_m_fon_vector(m_next);
+        m_after = m_next;
+
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [GVB-FON] iter=%d m-NR_iters=%d m-FON=(", iteration_, m_nr_iters_total);
+            for (int g = 0; g < Pm; ++g)
+                outfile->Printf("%.8f%s", m_after[g], g + 1 < Pm ? ", " : "");
+            outfile->Printf(") m-prev=(");
+            for (int g = 0; g < Pm; ++g)
+                outfile->Printf("%.8f%s", m_before[g], g + 1 < Pm ? ", " : "");
+            outfile->Printf(")\n");
+        }
+    }
+
+    // Orbital swap if n-FON crosses 1.0; sync m-FON on shared orbital pair.
     auto new_fon = result.fon;
     for (int p = 0; p < P; ++p) {
         if ((fon_before[p] > 1.0 && new_fon[p] < 1.0) || (fon_before[p] < 1.0 && new_fon[p] > 1.0)) {
@@ -3658,6 +3811,27 @@ void REKS::gvb_fon_step() {
             }
             new_fon[p] = 2.0 - new_fon[p];
             gvb_diis_had_swaps_ = true;
+
+            // Sync m-FON on any m-geminal sharing this pair's orbitals.
+            // OSS weight expressions treat m0_a/m0_b asymmetrically; flipping
+            // orbital labels without flipping m invalidates C_L for configs
+            // that depend on m_geminals_[g].fon_p. Safe no-op for REKS(2,2)
+            // where m stays at 1.0 (2 - 1.0 == 1.0).
+            const int n_mg = active_space_->n_m_geminals();
+            for (int g = 0; g < n_mg; ++g) {
+                const auto& mg = active_space_->m_geminal(g);
+                const int o0 = mg.orbitals[0];
+                const int o1 = mg.orbitals[1];
+                if ((o0 == uu.orbitals[0] && o1 == uu.orbitals[1]) ||
+                    (o0 == uu.orbitals[1] && o1 == uu.orbitals[0])) {
+                    const double m_new = 2.0 - mg.fon_p;
+                    active_space_->set_m_fon(g, m_new);
+                    if (reks_debug_ >= 1) {
+                        outfile->Printf("  [GVB-FON] iter=%d m-geminal %d synced (m -> %.6f) with pair %d swap\n",
+                                        iteration_, g, m_new, p);
+                    }
+                }
+            }
         }
     }
     active_space_->set_n_fon_vector(new_fon);

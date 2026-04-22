@@ -1686,6 +1686,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             Set -1 for automatic HAM-DIAG initialization (default).
             Example for REKS(4,4): set reks_initial_fon [1.8, 1.6] -*/
         options.add("REKS_INITIAL_FON", new ArrayType());
+        /*- Initial m-FON (inter-pair coupling) values per m-geminal.
+            Parallel to REKS_INITIAL_FON but seeds m_geminals_ before SCF.
+            Leave empty (default) to use the constructor default (1.0 for
+            every m-geminal).
+            Example for REKS(4,4): set reks_initial_m_fon [0.9, 0.9] -*/
+        options.add("REKS_INITIAL_M_FON", new ArrayType());
         /*- Criterion for selecting between branches in multi-start. -*/
         options.add_str("REKS_BRANCH_CRITERION", "AUTO", "AUTO ENERGY DIABATIC");
         /*- Energy tolerance for considering branches equivalent. -*/

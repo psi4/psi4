@@ -457,6 +457,12 @@ void export_wavefunction(py::module& m) {
              "Matrix must have n_fon_variables entries in (1, n_fon) or (n_fon, 1) layout. "
              "Values within 1e-8 of 0.0 or 2.0 are clamped away from the boundary.",
              "fon"_a)
+        .def("guess_m_fon",
+             py::overload_cast<SharedMatrix>(&scf::REKS::guess_m_fon),
+             "Seed the REKS m-FON (inter-pair coupling) vector from a saved wavefunction. "
+             "Parallel to guess_fon; matrix must have n_m_geminals entries. "
+             "Boundary clamping identical to guess_fon.",
+             "m_fon"_a)
         .def("guess_Fa",
              py::overload_cast<SharedMatrix>(&scf::REKS::guess_Fa),
              "Seed the converged Fock matrix from a saved wavefunction for projection drift "
@@ -473,6 +479,9 @@ void export_wavefunction(py::module& m) {
         // Generic indexed accessors (for any REKS(N,N))
         .def("get_fon_p", &scf::REKS::get_fon_p, "Returns FON for bonding orbital of n-geminal i", "pair"_a)
         .def("get_fon_q", &scf::REKS::get_fon_q, "Returns FON for antibonding orbital of n-geminal i", "pair"_a)
+        .def("get_m_fon_p", &scf::REKS::get_m_fon_p, "Returns m-FON for bonding orbital of m-geminal g", "g"_a)
+        .def("get_m_fon_q", &scf::REKS::get_m_fon_q, "Returns m-FON for antibonding orbital of m-geminal g", "g"_a)
+        .def("n_m_pairs", &scf::REKS::n_m_pairs, "Returns number of m-geminals")
         .def("get_lagrangian", &scf::REKS::get_lagrangian, "Returns Lagrangian element by index", "idx"_a)
         .def("get_config_energy", &scf::REKS::get_config_energy, "Returns configuration energy by index K", "K"_a)
         .def("n_pairs", &scf::REKS::n_pairs, "Returns number of n-geminals")
