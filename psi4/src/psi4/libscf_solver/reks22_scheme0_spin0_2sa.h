@@ -16,8 +16,6 @@ public:
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
-    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
-        std::vector<double>& d2C_mixed) const override;
 
     void fill_SI_hamiltonian(
         std::vector<double>& H, int n,
@@ -31,9 +29,6 @@ public:
     void print_si_results(
         const std::vector<double>& E_micro,
         const SIResult& si_result) const override;
-
-    void fill_SI_overlap(
-        std::vector<double>& S, int n) const override;
 
 private:
     void init_microstates();

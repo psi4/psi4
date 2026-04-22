@@ -47,15 +47,18 @@ REKS66_Scheme0_Spin0_4SA::REKS66_Scheme0_Spin0_4SA(double w_pps, bool include_hs
     : REKSGeneratedSpace(/*n_elec=*/6, /*n_orb=*/6, /*n_pairs=*/3,
                          /*n_micro=*/68, /*n_si=*/0, /*n_sa_micro=*/68,
                          /*n_sa_cfg=*/4, /*n_cfg=*/4, w_pps, /*scheme=*/0, include_hs) {
-    pairs_ = {GVBPair(0, 5, 1.0), GVBPair(1, 4, 1.0), GVBPair(2, 3, 1.0)};
+    n_geminals_ = {
+        Geminal{/*scheme=*/0, /*orbitals=*/{0, 5}, /*fon_p=*/1.0, /*fon_q=*/1.0},
+        Geminal{/*scheme=*/0, /*orbitals=*/{1, 4}, /*fon_p=*/1.0, /*fon_q=*/1.0},
+        Geminal{/*scheme=*/0, /*orbitals=*/{2, 3}, /*fon_p=*/1.0, /*fon_q=*/1.0}
+    };
+    m_geminals_ = {
+        Geminal{/*scheme=*/0, /*orbitals=*/{0, 5}, /*fon_p=*/1.0, /*fon_q=*/1.0},
+        Geminal{/*scheme=*/0, /*orbitals=*/{1, 4}, /*fon_p=*/1.0, /*fon_q=*/1.0},
+        Geminal{/*scheme=*/0, /*orbitals=*/{2, 3}, /*fon_p=*/1.0, /*fon_q=*/1.0}
+    };
     units_ = {{2, {0, 5}, 0, 1}, {2, {1, 4}, 1, 1}, {2, {2, 3}, 2, 1}};
     lagrangian_pairs_ = {{0, 5}, {1, 4}, {2, 3}, {0, 4}, {1, 5}, {0, 1}, {4, 5}, {0, 3}, {2, 5}, {0, 2}, {3, 5}, {1, 3}, {2, 4}, {1, 2}, {3, 4}};
-    config_fon_p_.resize(4);
-    config_fon_q_.resize(4);
-    for (int K = 1; K <= 3; ++K) {
-        config_fon_p_[K] = {2.0, 2.0};
-        config_fon_q_[K] = {0.0, 0.0};
-    }
     init_microstates();
     finalize_hs();
     init_fon_solver_state();
@@ -193,12 +196,12 @@ void REKS66_Scheme0_Spin0_4SA::compute_config_weights(int K, std::vector<double>
 void REKS66_Scheme0_Spin0_4SA::compute_weights_PPS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double n0_a = pairs_[0].fon_p;
-    const double n0_f = pairs_[0].fon_q;
-    const double n0_b = pairs_[1].fon_p;
-    const double n0_e = pairs_[1].fon_q;
-    const double n0_c = pairs_[2].fon_p;
-    const double n0_d = pairs_[2].fon_q;
+    const double n0_a = n_geminals_[0].fon_p;
+    const double n0_f = n_geminals_[0].fon_q;
+    const double n0_b = n_geminals_[1].fon_p;
+    const double n0_e = n_geminals_[1].fon_q;
+    const double n0_c = n_geminals_[2].fon_p;
+    const double n0_d = n_geminals_[2].fon_q;
 
     const double f_interp_af = f_interp(n0_a * n0_f);
     const double f_interp_be = f_interp(n0_b * n0_e);
@@ -253,10 +256,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weights_PPS1(std::vector<double>& C_L) co
 void REKS66_Scheme0_Spin0_4SA::compute_weights_OSS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double m0_b = config_fon_p_[1][0];
-    const double m0_e = config_fon_q_[1][0];
-    const double m0_c = config_fon_p_[1][1];
-    const double m0_d = config_fon_q_[1][1];
+    const double m0_b = m_geminals_[1].fon_p;
+    const double m0_e = m_geminals_[1].fon_q;
+    const double m0_c = m_geminals_[2].fon_p;
+    const double m0_d = m_geminals_[2].fon_q;
 
     const double f_interp_be = f_interp(m0_b * m0_e);
     const double f_interp_cd = f_interp(m0_c * m0_d);
@@ -299,10 +302,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weights_OSS1(std::vector<double>& C_L) co
 void REKS66_Scheme0_Spin0_4SA::compute_weights_OSS2(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double m0_a = config_fon_p_[2][0];
-    const double m0_f = config_fon_q_[2][0];
-    const double m0_c = config_fon_p_[2][1];
-    const double m0_d = config_fon_q_[2][1];
+    const double m0_a = m_geminals_[0].fon_p;
+    const double m0_f = m_geminals_[0].fon_q;
+    const double m0_c = m_geminals_[2].fon_p;
+    const double m0_d = m_geminals_[2].fon_q;
 
     const double f_interp_af = f_interp(m0_a * m0_f);
     const double f_interp_cd = f_interp(m0_c * m0_d);
@@ -345,10 +348,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weights_OSS2(std::vector<double>& C_L) co
 void REKS66_Scheme0_Spin0_4SA::compute_weights_OSS3(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double m0_a = config_fon_p_[3][0];
-    const double m0_f = config_fon_q_[3][0];
-    const double m0_b = config_fon_p_[3][1];
-    const double m0_e = config_fon_q_[3][1];
+    const double m0_a = m_geminals_[0].fon_p;
+    const double m0_f = m_geminals_[0].fon_q;
+    const double m0_b = m_geminals_[1].fon_p;
+    const double m0_e = m_geminals_[1].fon_q;
 
     const double f_interp_af = f_interp(m0_a * m0_f);
     const double f_interp_be = f_interp(m0_b * m0_e);
@@ -386,8 +389,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weights_OSS3(std::vector<double>& C_L) co
     C_L[67] = 0.5 * m0_e * m0_f;
 }
 
-// --- Section 4: Weight Derivatives (w.r.t. PPS FONs) ---
+// --- Section 4: Weight Derivatives w.r.t. n-layer FONs (PPS only; OSS stubs are zero) ---
 
+// pair_idx: local pair index within main_scheme (range [0, pairs_per_scheme)).
+// Corresponding geminal slot is n_geminals_[main_scheme * pairs_per_scheme + pair_idx].
 void REKS66_Scheme0_Spin0_4SA::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
@@ -411,12 +416,12 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_PPS1(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double n0_a = pairs_[0].fon_p;
-    const double n0_f = pairs_[0].fon_q;
-    const double n0_b = pairs_[1].fon_p;
-    const double n0_e = pairs_[1].fon_q;
-    const double n0_c = pairs_[2].fon_p;
-    const double n0_d = pairs_[2].fon_q;
+    const double n0_a = n_geminals_[0].fon_p;
+    const double n0_f = n_geminals_[0].fon_q;
+    const double n0_b = n_geminals_[1].fon_p;
+    const double n0_e = n_geminals_[1].fon_q;
+    const double n0_c = n_geminals_[2].fon_p;
+    const double n0_d = n_geminals_[2].fon_q;
 
     const double fon_prod_af = n0_a * n0_f;
     const double fon_prod_be = n0_b * n0_e;
@@ -611,6 +616,7 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_PPS1(
     }
 }
 
+// OSS1: n-layer derivative is zero; m-layer derivative in OSS1_oss_fon().
 void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS1(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
@@ -619,6 +625,7 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS1(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
+// OSS2: n-layer derivative is zero; m-layer derivative in OSS2_oss_fon().
 void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS2(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
@@ -627,162 +634,13 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS2(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
+// OSS3: n-layer derivative is zero; m-layer derivative in OSS3_oss_fon().
 void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS3(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
     int /*pair_idx*/) const {
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
-}
-
-void REKS66_Scheme0_Spin0_4SA::compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
-    std::vector<double>& d2C_mixed) const {
-    d2C_mixed.assign(n_microstates(), 0.0);
-    if (K != 0) return;
-
-    const double n0_a = pairs_[0].fon_p;
-    const double n0_f = pairs_[0].fon_q;
-    const double n0_b = pairs_[1].fon_p;
-    const double n0_e = pairs_[1].fon_q;
-    const double n0_c = pairs_[2].fon_p;
-    const double n0_d = pairs_[2].fon_q;
-
-    const double fon_prod_af = n0_a * n0_f;
-    const double fon_prod_be = n0_b * n0_e;
-    const double fon_prod_cd = n0_c * n0_d;
-
-    const double f_interp_af = f_interp(fon_prod_af);
-    const double f_interp_be = f_interp(fon_prod_be);
-    const double f_interp_cd = f_interp(fon_prod_cd);
-    const double df_interp_af = df_interp(fon_prod_af);
-    const double df_interp_be = df_interp(fon_prod_be);
-    const double df_interp_cd = df_interp(fon_prod_cd);
-    const double dx_dn_af = n0_f - n0_a;
-    const double dx_dn_be = n0_e - n0_b;
-    const double dx_dn_cd = n0_d - n0_c;
-    const double df_dn_af = df_interp_af * dx_dn_af;
-    const double df_dn_be = df_interp_be * dx_dn_be;
-    const double df_dn_cd = df_interp_cd * dx_dn_cd;
-
-    if (pair_i == 0 && pair_j == 1) {
-
-        d2C_mixed[0] = 0.125 * n0_c;
-        d2C_mixed[1] = 0.125 * n0_d;
-        d2C_mixed[2] = -0.125 * n0_c;
-        d2C_mixed[3] = -0.125 * n0_d;
-        d2C_mixed[4] = -0.125 * n0_c;
-        d2C_mixed[5] = -0.125 * n0_d;
-        d2C_mixed[6] = 0.125 * n0_c;
-        d2C_mixed[7] = 0.125 * n0_d;
-        d2C_mixed[8] = -0.25 * f_interp_cd;
-        d2C_mixed[9] = 0.25 * f_interp_cd;
-
-        d2C_mixed[10] = -0.25 * df_dn_be * n0_c;
-        d2C_mixed[11] = +0.25 * df_dn_be * n0_c;
-        d2C_mixed[18] = -0.25 * df_dn_be * n0_d;
-        d2C_mixed[19] = +0.25 * df_dn_be * n0_d;
-
-        d2C_mixed[20] = -0.25 * f_interp_cd;
-        d2C_mixed[21] = 0.25 * f_interp_cd;
-
-        d2C_mixed[22] = -0.25 * df_dn_af * n0_c;
-        d2C_mixed[23] = +0.25 * df_dn_af * n0_c;
-        d2C_mixed[30] = -0.25 * df_dn_af * n0_d;
-        d2C_mixed[31] = +0.25 * df_dn_af * n0_d;
-        d2C_mixed[44] = +0.25 * df_dn_af * n0_c;
-        d2C_mixed[45] = -0.25 * df_dn_af * n0_c;
-        d2C_mixed[52] = +0.25 * df_dn_af * n0_d;
-        d2C_mixed[53] = -0.25 * df_dn_af * n0_d;
-
-        d2C_mixed[54] = -0.25 * f_interp_cd;
-        d2C_mixed[55] = 0.25 * f_interp_cd;
-
-        d2C_mixed[56] = -0.25 * df_dn_be * n0_c;
-        d2C_mixed[57] = +0.25 * df_dn_be * n0_c;
-        d2C_mixed[64] = -0.25 * df_dn_be * n0_d;
-        d2C_mixed[65] = +0.25 * df_dn_be * n0_d;
-
-        d2C_mixed[66] = 0.25 * f_interp_cd;
-        d2C_mixed[67] = -0.25 * f_interp_cd;
-
-    } else if (pair_i == 0 && pair_j == 2) {
-
-        d2C_mixed[0] = 0.125 * n0_b;
-        d2C_mixed[1] = -0.125 * n0_b;
-        d2C_mixed[2] = 0.125 * n0_e;
-        d2C_mixed[3] = -0.125 * n0_e;
-        d2C_mixed[4] = -0.125 * n0_b;
-        d2C_mixed[5] = 0.125 * n0_b;
-        d2C_mixed[6] = -0.125 * n0_e;
-        d2C_mixed[7] = 0.125 * n0_e;
-
-        d2C_mixed[8] = -0.25 * df_dn_cd * n0_b;
-        d2C_mixed[9] = +0.25 * df_dn_cd * n0_b;
-
-        d2C_mixed[10] = -0.25 * f_interp_be;
-        d2C_mixed[11] = 0.25 * f_interp_be;
-        d2C_mixed[18] = 0.25 * f_interp_be;
-        d2C_mixed[19] = -0.25 * f_interp_be;
-
-        d2C_mixed[20] = +0.25 * df_dn_cd * n0_e;
-        d2C_mixed[21] = -0.25 * df_dn_cd * n0_e;
-        d2C_mixed[22] = -0.25 * df_dn_af * n0_b;
-        d2C_mixed[23] = +0.25 * df_dn_af * n0_b;
-        d2C_mixed[30] = +0.25 * df_dn_af * n0_b;
-        d2C_mixed[31] = -0.25 * df_dn_af * n0_b;
-        d2C_mixed[44] = -0.25 * df_dn_af * n0_e;
-        d2C_mixed[45] = +0.25 * df_dn_af * n0_e;
-        d2C_mixed[52] = +0.25 * df_dn_af * n0_e;
-        d2C_mixed[53] = -0.25 * df_dn_af * n0_e;
-        d2C_mixed[54] = -0.25 * df_dn_cd * n0_b;
-        d2C_mixed[55] = +0.25 * df_dn_cd * n0_b;
-
-        d2C_mixed[56] = -0.25 * f_interp_be;
-        d2C_mixed[57] = 0.25 * f_interp_be;
-        d2C_mixed[64] = 0.25 * f_interp_be;
-        d2C_mixed[65] = -0.25 * f_interp_be;
-
-        d2C_mixed[66] = -0.25 * df_dn_cd * n0_e;
-        d2C_mixed[67] = +0.25 * df_dn_cd * n0_e;
-
-    } else if (pair_i == 1 && pair_j == 2) {
-
-        d2C_mixed[0] = 0.125 * n0_a;
-        d2C_mixed[1] = -0.125 * n0_a;
-        d2C_mixed[2] = -0.125 * n0_a;
-        d2C_mixed[3] = 0.125 * n0_a;
-        d2C_mixed[4] = 0.125 * n0_f;
-        d2C_mixed[5] = -0.125 * n0_f;
-        d2C_mixed[6] = -0.125 * n0_f;
-        d2C_mixed[7] = 0.125 * n0_f;
-
-        d2C_mixed[8]  = -0.25 * df_dn_cd * n0_a;
-        d2C_mixed[9]  = +0.25 * df_dn_cd * n0_a;
-        d2C_mixed[10] = -0.25 * df_dn_be * n0_a;
-        d2C_mixed[11] = +0.25 * df_dn_be * n0_a;
-        d2C_mixed[18] = +0.25 * df_dn_be * n0_a;
-        d2C_mixed[19] = -0.25 * df_dn_be * n0_a;
-        d2C_mixed[20] = -0.25 * df_dn_cd * n0_a;
-        d2C_mixed[21] = +0.25 * df_dn_cd * n0_a;
-
-        d2C_mixed[22] = -0.25 * f_interp_af;
-        d2C_mixed[23] = 0.25 * f_interp_af;
-        d2C_mixed[30] = 0.25 * f_interp_af;
-        d2C_mixed[31] = -0.25 * f_interp_af;
-        d2C_mixed[44] = 0.25 * f_interp_af;
-        d2C_mixed[45] = -0.25 * f_interp_af;
-        d2C_mixed[52] = -0.25 * f_interp_af;
-        d2C_mixed[53] = 0.25 * f_interp_af;
-
-        d2C_mixed[54] = +0.25 * df_dn_cd * n0_f;
-        d2C_mixed[55] = -0.25 * df_dn_cd * n0_f;
-        d2C_mixed[56] = +0.25 * df_dn_be * n0_f;
-        d2C_mixed[57] = -0.25 * df_dn_be * n0_f;
-        d2C_mixed[64] = -0.25 * df_dn_be * n0_f;
-        d2C_mixed[65] = +0.25 * df_dn_be * n0_f;
-        d2C_mixed[66] = -0.25 * df_dn_cd * n0_f;
-        d2C_mixed[67] = +0.25 * df_dn_cd * n0_f;
-    }
 }
 
 // --- Section 5: Per-config FON derivatives ---
@@ -794,10 +652,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS1_oss_fon_be(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m0_b = config_fon_p_[1][0];
-    const double m0_e = config_fon_q_[1][0];
-    const double m0_c = config_fon_p_[1][1];
-    const double m0_d = config_fon_q_[1][1];
+    const double m0_b = m_geminals_[1].fon_p;
+    const double m0_e = m_geminals_[1].fon_q;
+    const double m0_c = m_geminals_[2].fon_p;
+    const double m0_d = m_geminals_[2].fon_q;
     const double fon_prod_be = m0_b * m0_e;
     const double fon_prod_cd = m0_c * m0_d;
 
@@ -863,10 +721,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS1_oss_fon_cd(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m0_b = config_fon_p_[1][0];
-    const double m0_e = config_fon_q_[1][0];
-    const double m0_c = config_fon_p_[1][1];
-    const double m0_d = config_fon_q_[1][1];
+    const double m0_b = m_geminals_[1].fon_p;
+    const double m0_e = m_geminals_[1].fon_q;
+    const double m0_c = m_geminals_[2].fon_p;
+    const double m0_d = m_geminals_[2].fon_q;
     const double fon_prod_be = m0_b * m0_e;
     const double fon_prod_cd = m0_c * m0_d;
 
@@ -932,10 +790,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS2_oss_fon_af(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m0_a = config_fon_p_[2][0];
-    const double m0_f = config_fon_q_[2][0];
-    const double m0_c = config_fon_p_[2][1];
-    const double m0_d = config_fon_q_[2][1];
+    const double m0_a = m_geminals_[0].fon_p;
+    const double m0_f = m_geminals_[0].fon_q;
+    const double m0_c = m_geminals_[2].fon_p;
+    const double m0_d = m_geminals_[2].fon_q;
     const double fon_prod_af = m0_a * m0_f;
     const double fon_prod_cd = m0_c * m0_d;
 
@@ -1001,10 +859,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS2_oss_fon_cd(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m0_a = config_fon_p_[2][0];
-    const double m0_f = config_fon_q_[2][0];
-    const double m0_c = config_fon_p_[2][1];
-    const double m0_d = config_fon_q_[2][1];
+    const double m0_a = m_geminals_[0].fon_p;
+    const double m0_f = m_geminals_[0].fon_q;
+    const double m0_c = m_geminals_[2].fon_p;
+    const double m0_d = m_geminals_[2].fon_q;
     const double fon_prod_af = m0_a * m0_f;
     const double fon_prod_cd = m0_c * m0_d;
 
@@ -1070,10 +928,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS3_oss_fon_af(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m0_a = config_fon_p_[3][0];
-    const double m0_f = config_fon_q_[3][0];
-    const double m0_b = config_fon_p_[3][1];
-    const double m0_e = config_fon_q_[3][1];
+    const double m0_a = m_geminals_[0].fon_p;
+    const double m0_f = m_geminals_[0].fon_q;
+    const double m0_b = m_geminals_[1].fon_p;
+    const double m0_e = m_geminals_[1].fon_q;
     const double fon_prod_af = m0_a * m0_f;
     const double fon_prod_be = m0_b * m0_e;
 
@@ -1137,10 +995,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS3_oss_fon_be(
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
 
-    const double m0_a = config_fon_p_[3][0];
-    const double m0_f = config_fon_q_[3][0];
-    const double m0_b = config_fon_p_[3][1];
-    const double m0_e = config_fon_q_[3][1];
+    const double m0_a = m_geminals_[0].fon_p;
+    const double m0_f = m_geminals_[0].fon_q;
+    const double m0_b = m_geminals_[1].fon_p;
+    const double m0_e = m_geminals_[1].fon_q;
     const double fon_prod_af = m0_a * m0_f;
     const double fon_prod_be = m0_b * m0_e;
 
@@ -1205,10 +1063,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS1_oss_fon_mixed_be_cd(
 
     d2C_mixed.assign(n_microstates(), 0.0);
 
-    const double m0_b = config_fon_p_[1][0];
-    const double m0_e = config_fon_q_[1][0];
-    const double m0_c = config_fon_p_[1][1];
-    const double m0_d = config_fon_q_[1][1];
+    const double m0_b = m_geminals_[1].fon_p;
+    const double m0_e = m_geminals_[1].fon_q;
+    const double m0_c = m_geminals_[2].fon_p;
+    const double m0_d = m_geminals_[2].fon_q;
     const double fon_prod_be = m0_b * m0_e;
     const double fon_prod_cd = m0_c * m0_d;
     const double df_interp_be = df_interp(fon_prod_be);
@@ -1252,10 +1110,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS2_oss_fon_mixed_af_cd(
 
     d2C_mixed.assign(n_microstates(), 0.0);
 
-    const double m0_a = config_fon_p_[2][0];
-    const double m0_f = config_fon_q_[2][0];
-    const double m0_c = config_fon_p_[2][1];
-    const double m0_d = config_fon_q_[2][1];
+    const double m0_a = m_geminals_[0].fon_p;
+    const double m0_f = m_geminals_[0].fon_q;
+    const double m0_c = m_geminals_[2].fon_p;
+    const double m0_d = m_geminals_[2].fon_q;
     const double fon_prod_af = m0_a * m0_f;
     const double fon_prod_cd = m0_c * m0_d;
     const double df_interp_af = df_interp(fon_prod_af);
@@ -1299,10 +1157,10 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS3_oss_fon_mixed_af_be(
 
     d2C_mixed.assign(n_microstates(), 0.0);
 
-    const double m0_a = config_fon_p_[3][0];
-    const double m0_f = config_fon_q_[3][0];
-    const double m0_b = config_fon_p_[3][1];
-    const double m0_e = config_fon_q_[3][1];
+    const double m0_a = m_geminals_[0].fon_p;
+    const double m0_f = m_geminals_[0].fon_q;
+    const double m0_b = m_geminals_[1].fon_p;
+    const double m0_e = m_geminals_[1].fon_q;
     const double fon_prod_af = m0_a * m0_f;
     const double fon_prod_be = m0_b * m0_e;
     const double df_interp_af = df_interp(fon_prod_af);
@@ -1340,45 +1198,74 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS3_oss_fon_mixed_af_be(
     d2C_mixed[67] = 0.5;
 }
 
-// ============================================================================
-// Per-config FON Derivatives Dispatch
-// ============================================================================
+// --- Per-geminal m-FON energy derivatives (g-dispatch) ---
 
-bool REKS66_Scheme0_Spin0_4SA::compute_config_fon_derivs(int K, int j,
-    std::vector<double>& dC, std::vector<double>& d2C) const {
-    switch (K) {
-        case 1:
-            if (j == 0) { compute_weight_derivs_OSS1_oss_fon_be(dC, d2C); return true; }
-            if (j == 1) { compute_weight_derivs_OSS1_oss_fon_cd(dC, d2C); return true; }
-            return false;
-        case 2:
-            if (j == 0) { compute_weight_derivs_OSS2_oss_fon_af(dC, d2C); return true; }
-            if (j == 1) { compute_weight_derivs_OSS2_oss_fon_cd(dC, d2C); return true; }
-            return false;
-        case 3:
-            if (j == 0) { compute_weight_derivs_OSS3_oss_fon_af(dC, d2C); return true; }
-            if (j == 1) { compute_weight_derivs_OSS3_oss_fon_be(dC, d2C); return true; }
-            return false;
-        default: return false;
+void REKS66_Scheme0_Spin0_4SA::compute_m_geminal_energy_derivs(
+    int g,
+    const std::vector<double>& w_configs,
+    const std::vector<double>& E_micro,
+    double& dE_dfon,
+    double& d2E_dfon2) const {
+
+    dE_dfon   = 0.0;
+    d2E_dfon2 = 0.0;
+
+    std::vector<double> dC(n_microstates()), d2C(n_microstates());
+
+    switch (g) {
+        case 0: {
+            compute_weight_derivs_OSS2_oss_fon_af(dC, d2C);
+            { const double w = w_configs[2];
+              for (int L = 0; L < n_microstates(); ++L) {
+                  dE_dfon   += w * dC[L]  * E_micro[L];
+                  d2E_dfon2 += w * d2C[L] * E_micro[L];
+              } }
+            compute_weight_derivs_OSS3_oss_fon_af(dC, d2C);
+            { const double w = w_configs[3];
+              for (int L = 0; L < n_microstates(); ++L) {
+                  dE_dfon   += w * dC[L]  * E_micro[L];
+                  d2E_dfon2 += w * d2C[L] * E_micro[L];
+              } }
+            return;
+        }
+        case 1: {
+            compute_weight_derivs_OSS1_oss_fon_be(dC, d2C);
+            { const double w = w_configs[1];
+              for (int L = 0; L < n_microstates(); ++L) {
+                  dE_dfon   += w * dC[L]  * E_micro[L];
+                  d2E_dfon2 += w * d2C[L] * E_micro[L];
+              } }
+            compute_weight_derivs_OSS3_oss_fon_be(dC, d2C);
+            { const double w = w_configs[3];
+              for (int L = 0; L < n_microstates(); ++L) {
+                  dE_dfon   += w * dC[L]  * E_micro[L];
+                  d2E_dfon2 += w * d2C[L] * E_micro[L];
+              } }
+            return;
+        }
+        case 2: {
+            compute_weight_derivs_OSS1_oss_fon_cd(dC, d2C);
+            { const double w = w_configs[1];
+              for (int L = 0; L < n_microstates(); ++L) {
+                  dE_dfon   += w * dC[L]  * E_micro[L];
+                  d2E_dfon2 += w * d2C[L] * E_micro[L];
+              } }
+            compute_weight_derivs_OSS2_oss_fon_cd(dC, d2C);
+            { const double w = w_configs[2];
+              for (int L = 0; L < n_microstates(); ++L) {
+                  dE_dfon   += w * dC[L]  * E_micro[L];
+                  d2E_dfon2 += w * d2C[L] * E_micro[L];
+              } }
+            return;
+        }
+        default:
+            throw PSIEXCEPTION("REKS66_Scheme0_Spin0_4SA::compute_m_geminal_energy_derivs: invalid m-geminal index");
     }
 }
 
 // ============================================================================
-// Config FON Mixed Derivatives Dispatch
-// ============================================================================
-
-bool REKS66_Scheme0_Spin0_4SA::compute_config_fon_mixed_derivs(int K, int j1, int j2,
-    std::vector<double>& d2C_mixed) const {
-    switch (K) {
-        case 1: compute_weight_derivs_OSS1_oss_fon_mixed_be_cd(d2C_mixed); return true;
-        case 2: compute_weight_derivs_OSS2_oss_fon_mixed_af_cd(d2C_mixed); return true;
-        case 3: compute_weight_derivs_OSS3_oss_fon_mixed_af_be(d2C_mixed); return true;
-        default: return false;
-    }
-}
-
-// ============================================================================
-// SI methods (SA module has no SI -- throw on call)
+// Pure-virtual SI methods inherited from REKSActiveSpace
+// (SA module never executes the SI path; throw to fail loudly if called)
 // ============================================================================
 
 void REKS66_Scheme0_Spin0_4SA::fill_SI_hamiltonian(
@@ -1396,11 +1283,6 @@ void REKS66_Scheme0_Spin0_4SA::print_si_results(
     const std::vector<double>& /*E_micro*/,
     const SIResult& /*si_result*/) const {
     throw PSIEXCEPTION("REKS66_Scheme0_Spin0_4SA: SA module has no SI results");
-}
-
-void REKS66_Scheme0_Spin0_4SA::fill_SI_overlap(
-    std::vector<double>& /*S*/, int /*n*/) const {
-    throw PSIEXCEPTION("REKS66_Scheme0_Spin0_4SA: SA module has no SI overlap");
 }
 
 }  // namespace reks

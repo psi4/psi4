@@ -426,7 +426,7 @@ void REKS::finalize() {
         uv_potential_->finalize();
     }
 
-    // Build Lagrangian (replaces RHF::finalize Lagrangian computation)
+    // Build Lagrangian L_mn = sum_i C_mi * F_ia * C_na over occupied orbitals.
     for (int h = 0; h < nirrep_; ++h) {
         for (int m = 0; m < Lagrangian_->rowdim(h); ++m) {
             for (int n = 0; n < Lagrangian_->coldim(h); ++n) {
@@ -1959,7 +1959,7 @@ void REKS::combined_step() {
 }
 
 void REKS::reks_common_init() {
-    // --- Matrix allocations (replaces RHF::common_init) ---
+    // --- Matrix allocations ---
     Fa_ = SharedMatrix(factory_->create_matrix("F"));
     Ca_ = SharedMatrix(factory_->create_matrix("MO coefficients (C)"));
     Da_ = SharedMatrix(factory_->create_matrix("SCF density"));
@@ -1975,7 +1975,6 @@ void REKS::reks_common_init() {
     epsilon_b_ = epsilon_a_;
     Vb_ = Va_;
 
-    // REKS storage (previously from RHF)
     Dold_ = SharedMatrix(factory_->create_matrix("D old"));
     G_ = SharedMatrix(factory_->create_matrix("G"));
     J_ = SharedMatrix(factory_->create_matrix("J"));
@@ -1985,7 +1984,7 @@ void REKS::reks_common_init() {
     same_a_b_orbs_ = true;
     same_a_b_dens_ = true;
 
-    // Trigger DFT potential setup (was called by RHF::common_init -> subclass_init)
+    // Trigger DFT potential setup.
     subclass_init();
 
     // Update wavefunction name to REKS
@@ -2967,50 +2966,69 @@ void REKS::compute_si() {
         }
     }  // end Phase 1 (n_si > 0)
 
-    // --- Phase 2: Build SI Hamiltonian (always) ---
-    outfile->Printf("  Phase 2: optimize_inter_pair_fons...\n");
-    outfile->Flush();
-    active_space_->optimize_inter_pair_fons(E_micro_, reks_debug_);
-
-    // Debug: print all FON values used in SI Hamiltonian
-    if (reks_debug_ >= 1) {
-        outfile->Printf("\n  --- SI FON Summary ---\n");
-        // Pair FON (n_a/n_d, n_b/n_c, ...)
-        int np = active_space_->n_pairs();
-        for (int i = 0; i < np; ++i) {
-            const auto& pr = active_space_->pair(i);
-            outfile->Printf("    Pair %d: orb(%d,%d)  n_p = %.10f  n_q = %.10f\n",
-                            i, pr.p, pr.q, pr.fon_p, pr.fon_q);
-        }
-        // Per-config FON (OSS m-values)
-        int nc = active_space_->n_configs();
-        auto names = active_space_->get_si_config_names();
-        for (int K = 0; K < nc; ++K) {
-            int nv = active_space_->n_config_fon_vars(K);
-            if (nv > 0) {
-                const char* name = (K < static_cast<int>(names.size())) ? names[K].c_str() : "?";
-                outfile->Printf("    Config %d (%s): nv=%d ", K, name, nv);
-                for (int j = 0; j < nv; ++j) {
-                    double fp = active_space_->config_fon(K, j);
-                    double fq = 2.0 - fp;
-                    outfile->Printf(" m_%d_p=%.10f m_%d_q=%.10f", j, fp, j, fq);
-                }
-                outfile->Printf("\n");
-            }
-        }
-        outfile->Printf("  ---\n\n");
-    }
-
+    // --- Phase 2: Build SI Hamiltonian + post-SCF m-geminal optimization ---
+    //
+    // The w_configs snapshot required by optimize_m_geminals_post_scf must use
+    // squared ground-state SI eigenvector amplitudes. Because those amplitudes
+    // depend on the current m-FONs (which the optimizer is about to update),
+    // the SI Hamiltonian is diagonalized twice:
+    //   1. with the current m-FONs, to obtain the ground-state eigenvector
+    //      that provides w_configs for the optimizer;
+    //   2. after m-FON optimization, to yield the final adiabatic energies.
+    // Lagrangians and active-space ERIs do not depend on m-FONs and are
+    // reused across both diagonalizations.
     outfile->Printf("  Phase 2: get_lagrangians...\n");
     outfile->Flush();
     const auto& lagr = active_space_->get_lagrangians();
 
-    // Compute active-space MO ERIs for SI Hamiltonian K2c terms
     outfile->Printf("  Phase 2: compute_active_mo_eri...\n");
     outfile->Flush();
     auto active_eri = compute_active_mo_eri(active_mo_indices_);
 
-    outfile->Printf("  Phase 2: compute_SI_energies...\n");
+    outfile->Printf("  Phase 2: compute_SI_energies (pre-opt)...\n");
+    outfile->Flush();
+    si_result_ = active_space_->compute_SI_energies(E_micro_, F_MO_alpha_full, F_MO_beta_full, lagr, active_mo_indices_,
+                                                    active_eri);
+
+    std::vector<double> w_configs_post(active_space_->n_configs(), 0.0);
+    {
+        const int ns = si_result_.n_states;
+        const int nc = active_space_->n_configs();
+        const int nK = std::min(ns, nc);
+        for (int K = 0; K < nK; ++K) {
+            const double c = si_result_.coeffs[0 * ns + K];
+            w_configs_post[K] = c * c;
+        }
+    }
+
+    outfile->Printf("  Phase 2: optimize_m_geminals_post_scf...\n");
+    outfile->Flush();
+    active_space_->optimize_m_geminals_post_scf(E_micro_, w_configs_post, reks_debug_);
+
+    // Debug: print all FON values used in the final SI Hamiltonian
+    if (reks_debug_ >= 1) {
+        outfile->Printf("\n  --- SI FON Summary ---\n");
+        const int n_ng = active_space_->n_n_geminals();
+        for (int i = 0; i < n_ng; ++i) {
+            const auto& gm = active_space_->n_geminal(i);
+            outfile->Printf("    n-geminal %d (sch=%d, orb=[%d,%d])  n_p = %.10f  n_q = %.10f\n",
+                            i, gm.scheme, gm.orbitals[0], gm.orbitals[1],
+                            gm.fon_p, gm.fon_q);
+        }
+        const int n_mg = active_space_->n_m_geminals();
+        for (int g = 0; g < n_mg; ++g) {
+            const auto& gm = active_space_->m_geminal(g);
+            outfile->Printf("    m-geminal %d (sch=%d, orb=[%d,%d])  m_p = %.10f  m_q = %.10f\n",
+                            g, gm.scheme, gm.orbitals[0], gm.orbitals[1],
+                            gm.fon_p, gm.fon_q);
+        }
+        outfile->Printf("    w_configs (ground eigvec^2):");
+        for (int K = 0; K < active_space_->n_configs(); ++K)
+            outfile->Printf(" %.6f", w_configs_post[K]);
+        outfile->Printf("\n  ---\n\n");
+    }
+
+    outfile->Printf("  Phase 2: compute_SI_energies (final)...\n");
     outfile->Flush();
     si_result_ = active_space_->compute_SI_energies(E_micro_, F_MO_alpha_full, F_MO_beta_full, lagr, active_mo_indices_,
                                                     active_eri);
@@ -3335,7 +3353,6 @@ void REKS::debug_fon_solver() {
     // 2. Newton-Raphson with golden-ratio line search to full convergence
     // 3. Orbital swap if any FON crossed 1.0
     //
-    // This replaces the old 3-phase macro-convergence approach (delay + freeze + single NR step).
     // Based on Filatov's rexslv4x4/rexgrvb24 algorithm, generalized to N dimensions.
 
     timer_on("REKS: debug_fon_solver");
@@ -4473,8 +4490,8 @@ void REKS::form_F() {
     }
 
     // Note: W_ac and W_bd are accumulated in fock_sa_to_macro() with 3SA weights.
-    // The proper 9SI Lagrangians require POST-SCF optimization of OSS3/OSS4 FONs,
-    // which is done by calling optimize_inter_pair_fons() after SCF convergence.
+    // The proper 9SI Lagrangians require POST-SCF optimization of OSS3/OSS4 m-FONs,
+    // which is done by optimize_m_geminals_post_scf() after SCF convergence.
     timer_off("REKS: form_F");
 }
 

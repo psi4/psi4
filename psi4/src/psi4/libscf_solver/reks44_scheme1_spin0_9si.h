@@ -15,11 +15,13 @@ public:
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
-    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
-        std::vector<double>& d2C_mixed) const override;
 
-    bool compute_config_fon_derivs(int K, int j,
-        std::vector<double>& dC, std::vector<double>& d2C) const override;
+    void compute_m_geminal_energy_derivs(
+        int g,
+        const std::vector<double>& w_configs,
+        const std::vector<double>& E_micro,
+        double& dE_dfon,
+        double& d2E_dfon2) const override;
 
     void fill_SI_hamiltonian(
         std::vector<double>& H, int n,

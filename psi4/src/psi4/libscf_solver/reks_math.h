@@ -244,16 +244,18 @@ struct GVBPair {
 /**
  * @brief GVB unit: generalized orbital group with electron constraint
  *
- * Metadata layer over the flat FON vector (pairs_[]).
- * For current GVB(2,2) pairs: n_electrons=2, orbitals={p,q}, n_dof=1.
- * Future: GVB(2,K) has K orbitals and K-1 DoF; SOMO(1,1) has 1 orbital, 0 DoF.
+ * Metadata layer describing how orbitals are grouped into units; each unit
+ * contributes n_dof independent FON variables. For current GVB(2,2) pairs:
+ * n_electrons=2, orbitals={p,q}, n_dof=1. Future: GVB(2,K) has K orbitals and
+ * K-1 DoF; SOMO(1,1) has 1 orbital, 0 DoF.
  *
- * fon_offset maps this unit to its slice: pairs_[fon_offset .. fon_offset+n_dof-1].
+ * fon_offset is the starting index into the flat n-FON vector used by the
+ * owning active-space object.
  */
 struct GVBUnit {
     int n_electrons;             ///< Electrons in this unit (2 for GVB, 1 for SOMO)
     std::vector<int> orbitals;   ///< Active orbital indices (0-based in active space)
-    int fon_offset;              ///< Start index into flat pairs_[] / FON vector
+    int fon_offset;              ///< Start index into the owning active space's flat FON vector
     int n_dof;                   ///< Independent FON variables (K-1 for GVB(2,K), 0 for SOMO)
 
     /// Number of orbitals in this unit
@@ -261,21 +263,6 @@ struct GVBUnit {
 
     /// Is this a singly-occupied molecular orbital?
     bool is_somo() const { return n_electrons == 1; }
-
-    /**
-     * @brief Get FON for orbital at local index j within this unit
-     *
-     * For j < n_dof: reads directly from pairs_[fon_offset + j].fon_p
-     * For j == n_dof (constraint orbital): n_electrons - sum(independent FONs)
-     */
-    double get_orbital_fon(int j, const std::vector<GVBPair>& pairs) const {
-        if (j < n_dof)
-            return pairs[fon_offset + j].fon_p;
-        // Constraint orbital: n_elec - sum(independent)
-        double sum = 0.0;
-        for (int i = 0; i < n_dof; ++i) sum += pairs[fon_offset + i].fon_p;
-        return n_electrons - sum;
-    }
 };
 
 // ============================================================================

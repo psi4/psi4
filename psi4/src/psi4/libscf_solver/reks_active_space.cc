@@ -46,6 +46,7 @@
 #include <stdexcept>
 #include <cmath>
 #include <algorithm>
+#include <limits>
 #include <map>
 #include <tuple>
 
@@ -210,11 +211,11 @@ void REKSActiveSpace::print_microstate_energies(const std::vector<double>& E_mic
 // REKSGeneratedSpace: Intermediate class for code-generated variants
 // ============================================================================
 
-REKSGeneratedSpace::REKSGeneratedSpace(int n_elec, int n_orb, int n_pairs,
+REKSGeneratedSpace::REKSGeneratedSpace(int n_elec, int n_orb, int /*n_pairs*/,
                                        int n_micro, int n_si, int n_sa_micro,
                                        int n_sa_cfg, int n_cfg, double w_pps,
                                        int scheme, bool include_hs)
-    : n_electrons_(n_elec), n_orbitals_(n_orb), n_pairs_(n_pairs),
+    : n_electrons_(n_elec), n_orbitals_(n_orb),
       n_microstates_(n_micro), n_si_states_(n_si), n_sa_microstates_(n_sa_micro),
       n_sa_configs_(n_sa_cfg), n_configs_(n_cfg),
       si_base_(n_sa_micro), include_hs_(include_hs) {
@@ -254,37 +255,17 @@ std::vector<int> REKSGeneratedSpace::get_base_density_patterns() const {
 }
 
 std::vector<double> REKSGeneratedSpace::get_fon_vector() const {
-    std::vector<double> fons(n_pairs_);
-    for (int i = 0; i < n_pairs_; ++i) {
-        fons[i] = pairs_[i].fon_p;
+    std::vector<double> fons(n_geminals_.size());
+    for (size_t i = 0; i < n_geminals_.size(); ++i) {
+        fons[i] = n_geminals_[i].fon_p;
     }
     return fons;
 }
 
 void REKSGeneratedSpace::set_fon_vector(const std::vector<double>& fons) {
-    for (int i = 0; i < n_pairs_ && i < static_cast<int>(fons.size()); ++i) {
-        pairs_[i].set_fon(fons[i]);
-    }
-}
-
-int REKSGeneratedSpace::n_config_fon_vars(int K) const {
-    if (K >= 0 && K < static_cast<int>(config_fon_p_.size()))
-        return static_cast<int>(config_fon_p_[K].size());
-    return 0;
-}
-
-double REKSGeneratedSpace::get_config_fon(int K, int j) const {
-    if (K >= 0 && K < static_cast<int>(config_fon_p_.size()) &&
-        j >= 0 && j < static_cast<int>(config_fon_p_[K].size()))
-        return config_fon_p_[K][j];
-    return -1.0;
-}
-
-void REKSGeneratedSpace::set_config_fon(int K, int j, double fon) {
-    if (K >= 0 && K < static_cast<int>(config_fon_p_.size()) &&
-        j >= 0 && j < static_cast<int>(config_fon_p_[K].size())) {
-        config_fon_p_[K][j] = fon;
-        config_fon_q_[K][j] = 2.0 - fon;
+    const size_t n = std::min(n_geminals_.size(), fons.size());
+    for (size_t i = 0; i < n; ++i) {
+        n_geminals_[i].set(fons[i]);
     }
 }
 
@@ -566,53 +547,52 @@ FONObjective REKSActiveSpace::build_pps_objective(const std::vector<double>& E_m
 }
 
 // ============================================================================
-// REKSActiveSpace: build_config_fon_objective (config-specific FON objective)
+// REKSActiveSpace: build_m_geminal_objective (1D per-geminal m-FON objective)
 // ============================================================================
+//
+// Objective produced here minimises
+//     E(x) = sum_K w_configs[K] * sum_L C_L^K(x) * E_micro[L]
+// over the scalar x = m_geminals_[g].fon_p, with all other geminals frozen.
+// Gradient / Hessian are evaluated by dispatching to the derived class via
+// compute_m_geminal_energy_derivs(g, w_configs, E_micro, dE, d2E); that
+// callback already sums over every configuration whose Psi_1 operator reads
+// m_geminals_[g]. Caller owns refresh of w_configs between Newton steps.
 
-FONObjective REKSActiveSpace::build_config_fon_objective(
-    int K, int nv, const std::vector<double>& E_micro) {
+FONObjective REKSActiveSpace::build_m_geminal_objective(
+    int g, const std::vector<double>& E_micro, const std::vector<double>& w_configs) {
     FONObjective obj;
-    obj.ndim = nv;
+    obj.ndim = 1;
 
-    obj.energy = [this, K, &E_micro](const std::vector<double>& x) {
-        for (int j = 0; j < static_cast<int>(x.size()); ++j)
-            set_config_fon(K, j, x[j]);
-        return compute_energy_for_config(K, E_micro);
+    obj.energy = [this, g, &E_micro, &w_configs](const std::vector<double>& x) {
+        set_m_fon(g, x[0]);
+        double E = 0.0;
+        std::vector<double> C_L;
+        const int nK = n_configs();
+        for (int K = 0; K < nK; ++K) {
+            if (w_configs[K] == 0.0) continue;
+            compute_config_weights(K, C_L);
+            double E_K = 0.0;
+            for (int L = 0; L < n_microstates(); ++L)
+                E_K += C_L[L] * E_micro[L];
+            E += w_configs[K] * E_K;
+        }
+        return E;
     };
 
-    obj.gradient = [this, K, nv, &E_micro](const std::vector<double>& x) {
-        for (int j = 0; j < nv; ++j) set_config_fon(K, j, x[j]);
-        std::vector<double> grad(nv);
-        for (int j = 0; j < nv; ++j) {
-            std::vector<double> dC(n_microstates()), d2C(n_microstates());
-            compute_config_fon_derivs(K, j, dC, d2C);
-            grad[j] = compute_config_energy(dC, E_micro);
-        }
-        return grad;
+    obj.gradient = [this, g, &E_micro, &w_configs](const std::vector<double>& x) {
+        set_m_fon(g, x[0]);
+        double dE = 0.0, d2E = 0.0;
+        compute_m_geminal_energy_derivs(g, w_configs, E_micro, dE, d2E);
+        return std::vector<double>{dE};
     };
 
-    obj.hessian = [this, K, nv, &E_micro](const std::vector<double>& x) {
-        for (int j = 0; j < nv; ++j) set_config_fon(K, j, x[j]);
-        std::vector<double> H(nv * nv, 0.0);
-        // Diagonal: d2E/dm_j^2
-        for (int j = 0; j < nv; ++j) {
-            std::vector<double> dC(n_microstates()), d2C(n_microstates());
-            compute_config_fon_derivs(K, j, dC, d2C);
-            H[j * nv + j] = compute_config_energy(d2C, E_micro);
-        }
-        // Off-diagonal: d2E/(dm_j dm_k)
-        for (int j = 0; j < nv; ++j) {
-            for (int k = j + 1; k < nv; ++k) {
-                std::vector<double> d2C_mixed(n_microstates());
-                if (compute_config_fon_mixed_derivs(K, j, k, d2C_mixed)) {
-                    double h_jk = compute_config_energy(d2C_mixed, E_micro);
-                    H[j * nv + k] = h_jk;
-                    H[k * nv + j] = h_jk;
-                }
-            }
-        }
-        return H;
+    obj.hessian = [this, g, &E_micro, &w_configs](const std::vector<double>& x) {
+        set_m_fon(g, x[0]);
+        double dE = 0.0, d2E = 0.0;
+        compute_m_geminal_energy_derivs(g, w_configs, E_micro, dE, d2E);
+        return std::vector<double>{d2E};
     };
+
     return obj;
 }
 
@@ -625,7 +605,7 @@ std::vector<double> REKSActiveSpace::assemble_sa_fon(const std::vector<double>& 
     int np = n_fon_variables();
     std::vector<double> sa_fon(np);
     for (int p = 0; p < np; ++p) {
-        sa_fon[p] = 2.0 * get_effective_fon(pairs_[p].p);
+        sa_fon[p] = 2.0 * get_effective_fon(n_geminals_[p].orbitals[0]);
     }
     return sa_fon;
 }
@@ -1091,212 +1071,132 @@ std::vector<bool> REKSActiveSpace::detect_fon_symmetry(
 
     const double threshold = 1.0e-3;
     std::vector<bool> result;
-    for (const auto& pair : pairs_) {
+    for (const auto& g : n_geminals_) {
         double sum_p = 0.0, sum_q = 0.0;
         for (int L = 0; L < n_sa_microstates(); ++L) {
             const auto& ms = microstate(L);
             if (ms.alpha != ms.beta) continue;  // skip open-shell
-            if (ms.alpha[pair.p] == 1 && ms.alpha[pair.q] == 0) sum_p += E_micro[L];
-            if (ms.alpha[pair.q] == 1 && ms.alpha[pair.p] == 0) sum_q += E_micro[L];
+            if (ms.alpha[g.orbitals[0]] == 1 && ms.alpha[g.orbitals[1]] == 0) sum_p += E_micro[L];
+            if (ms.alpha[g.orbitals[1]] == 1 && ms.alpha[g.orbitals[0]] == 0) sum_q += E_micro[L];
         }
         result.push_back(std::abs(sum_p - sum_q) < threshold);
     }
     return result;
 }
 
-void REKSActiveSpace::optimize_config_fons(
-    const std::vector<double>& E_micro, const FONSolverContext& ctx) {
-    optimize_config_fon_range(E_micro, 0, n_sa_configs(),
-                              Config1DNR::scf_embedded_preset("", ctx.debug_level),
-                              ctx.debug_level);
+// ============================================================================
+// REKSActiveSpace: optimize_m_geminals (per-geminal 1D Newton-Raphson)
+// ============================================================================
+//
+// Each m-geminal is optimised independently with the SCF-embedded preset.
+// The supplied w_configs snapshot fixes configuration weights for the duration
+// of every NR step; callers must refresh it between SCF iterations.
+
+namespace {
+
+MicroSolverConfig make_microsolver_config(const Config1DNR& preset, int debug_level) {
+    MicroSolverConfig mcfg;
+    mcfg.max_nr_iter           = preset.max_iter;
+    mcfg.gradient_tol          = preset.grad_tol;
+    mcfg.convergence_tol       = preset.check_step_convergence ? preset.step_tol : 0.0;
+    mcfg.max_step              = preset.max_step;
+    mcfg.lower_bound           = preset.lower_bound;
+    mcfg.upper_bound           = preset.upper_bound;
+    mcfg.boundary_masking      = preset.boundary_masking;
+    mcfg.hess_threshold        = preset.hess_threshold;
+    mcfg.reject_positive_hess  = preset.reject_positive_hess;
+    mcfg.proportional_fallback = preset.proportional_fallback;
+    mcfg.fallback_fraction     = preset.fallback_fraction;
+    mcfg.use_line_search       = false;
+    mcfg.debug_level           = debug_level;
+    return mcfg;
 }
 
-void REKSActiveSpace::optimize_inter_pair_fons(
-    const std::vector<double>& E_micro, int debug_level) {
+}  // namespace
+
+void REKSActiveSpace::optimize_m_geminals(
+    const std::vector<double>& E_micro,
+    const std::vector<double>& w_configs,
+    const FONSolverContext& ctx) {
+    auto preset = Config1DNR::scf_embedded_preset("", ctx.debug_level);
+    auto mcfg = make_microsolver_config(preset, ctx.debug_level);
+
+    const int n_mg = n_m_geminals();
+    for (int g = 0; g < n_mg; ++g) {
+        auto obj = build_m_geminal_objective(g, E_micro, w_configs);
+        std::vector<double> start{ m_geminals_[g].fon_p };
+
+        FONMicroSolver solver(1);
+        auto result = solver.solve(obj, start, mcfg);
+        set_m_fon(g, result.fon[0]);
+
+        if (ctx.debug_level >= 1) {
+            outfile->Printf("    m-geminal %d (sch=%d, orb=[%d,%d]): %d iters, "
+                            "conv=%s, m=%.10f\n",
+                            g, m_geminals_[g].scheme,
+                            m_geminals_[g].orbitals[0], m_geminals_[g].orbitals[1],
+                            result.nr_iterations,
+                            result.converged ? "yes" : "no",
+                            result.fon[0]);
+        }
+    }
+}
+
+// ============================================================================
+// REKSActiveSpace: optimize_m_geminals_post_scf (multi-start per m-geminal)
+// ============================================================================
+//
+// Post-SCF invocation. w_configs must hold squared SI eigenvector amplitudes
+// for the target state, so the energy functional corresponds to that state's
+// expectation on the SI eigenvector basis. Each m-geminal is optimised with
+// starts at the lower and upper bound; the lower-energy result is kept.
+// Guarded by inter_pair_fons_optimized_: runs at most once per SI cycle.
+
+void REKSActiveSpace::optimize_m_geminals_post_scf(
+    const std::vector<double>& E_micro,
+    const std::vector<double>& w_configs,
+    int debug_level) {
     if (inter_pair_fons_optimized_) return;
 
     auto preset = Config1DNR::post_scf_preset();
+    auto mcfg = make_microsolver_config(preset, debug_level);
 
-    // Multi-start optimization: try both boundaries, keep the lower energy.
-    // The energy landscape E(m') can have the minimum at either boundary
-    // or in the interior. A single start at 2.0 or 1.0 misses the other side
-    // because boundary_masking declares convergence at outward-gradient boundaries.
-    for (int K = n_sa_configs(); K < n_configs(); ++K) {
-        int nv = n_config_fon_vars(K);
-        if (nv == 0) continue;
+    const int n_mg = n_m_geminals();
+    for (int g = 0; g < n_mg; ++g) {
+        auto obj = build_m_geminal_objective(g, E_micro, w_configs);
 
-        auto obj = build_config_fon_objective(K, nv, E_micro);
+        double best_E = std::numeric_limits<double>::infinity();
+        double best_fon = m_geminals_[g].fon_p;
 
-        double best_E = 1e30;
-        std::vector<double> best_fon(nv, 1.0);
-        MicroSolverResult best_result;
+        for (double start_val : { preset.lower_bound, preset.upper_bound }) {
+            set_m_fon(g, start_val);
+            std::vector<double> start{ start_val };
 
-        // Try starts at lower_bound and upper_bound
-        for (double start_val : {preset.lower_bound, preset.upper_bound}) {
-            std::vector<double> start(nv, start_val);
-            for (int j = 0; j < nv; ++j) set_config_fon(K, j, start_val);
-
-            MicroSolverConfig mcfg;
-            mcfg.max_nr_iter          = preset.max_iter;
-            mcfg.gradient_tol         = preset.grad_tol;
-            mcfg.convergence_tol      = preset.check_step_convergence ? preset.step_tol : 0.0;
-            mcfg.max_step             = preset.max_step;
-            mcfg.lower_bound          = preset.lower_bound;
-            mcfg.upper_bound          = preset.upper_bound;
-            mcfg.boundary_masking     = preset.boundary_masking;
-            mcfg.hess_threshold       = preset.hess_threshold;
-            mcfg.reject_positive_hess = preset.reject_positive_hess;
-            mcfg.proportional_fallback = preset.proportional_fallback;
-            mcfg.fallback_fraction    = preset.fallback_fraction;
-            mcfg.use_line_search      = false;
-            mcfg.debug_level          = debug_level;
-
-            FONMicroSolver solver(nv);
+            FONMicroSolver solver(1);
             auto result = solver.solve(obj, start, mcfg);
 
             double E = obj.energy(result.fon);
             if (E < best_E) {
                 best_E = E;
-                best_fon = result.fon;
-                best_result = result;
+                best_fon = result.fon[0];
             }
 
             if (debug_level >= 1) {
-                outfile->Printf("    Config %d: start=%.1f, %d iters, conv=%s, E=%.10f%s\n",
-                                K, start_val, result.nr_iterations,
-                                result.converged ? "yes" : "no", E,
-                                (E <= best_E) ? " <-- best" : "");
+                outfile->Printf("    m-geminal %d: start=%.1f, %d iters, conv=%s, E=%.10f\n",
+                                g, start_val, result.nr_iterations,
+                                result.converged ? "yes" : "no", E);
             }
         }
 
-        set_config_fon_vector(K, best_fon);
+        set_m_fon(g, best_fon);
 
         if (debug_level >= 1) {
-            outfile->Printf("    Config %d: SELECTED fon=[", K);
-            for (int j = 0; j < nv; ++j)
-                outfile->Printf("%.10f%s", best_fon[j], j+1<nv?",":"");
-            outfile->Printf("], E=%.10f\n", best_E);
+            outfile->Printf("    m-geminal %d: SELECTED m=%.10f, E=%.10f\n",
+                            g, best_fon, best_E);
         }
     }
 
     inter_pair_fons_optimized_ = true;
-}
-
-void REKSActiveSpace::optimize_config_fon_range(
-    const std::vector<double>& E_micro, int K_begin, int K_end,
-    const Config1DNR& preset, int debug_level) {
-
-    // Direct mapping: Config1DNR -> MicroSolverConfig (same fields, same logic)
-    MicroSolverConfig mcfg;
-    mcfg.max_nr_iter          = preset.max_iter;
-    mcfg.gradient_tol         = preset.grad_tol;
-    mcfg.convergence_tol      = preset.check_step_convergence ? preset.step_tol : 0.0;
-    mcfg.max_step             = preset.max_step;
-    mcfg.lower_bound          = preset.lower_bound;
-    mcfg.upper_bound          = preset.upper_bound;
-    mcfg.boundary_masking     = preset.boundary_masking;
-    mcfg.hess_threshold       = preset.hess_threshold;
-    mcfg.reject_positive_hess = preset.reject_positive_hess;
-    mcfg.proportional_fallback = preset.proportional_fallback;
-    mcfg.fallback_fraction    = preset.fallback_fraction;
-    mcfg.use_line_search      = false;  // raw NR, same as optimize_1d_config_fon
-    mcfg.debug_level          = debug_level;
-
-    // --- DEBUG: dump E_micro and preset ---
-    if (debug_level >= 1) {
-        outfile->Printf("\n  [CONFIG_FON_DBG] optimize_config_fon_range K=[%d,%d)\n", K_begin, K_end);
-        outfile->Printf("  [CONFIG_FON_DBG] preset: bounds=[%.1f,%.1f] grad_tol=%.1e hess_thr=%.1e\n",
-                        preset.lower_bound, preset.upper_bound, preset.grad_tol, preset.hess_threshold);
-        outfile->Printf("  [CONFIG_FON_DBG]   boundary_masking=%d reject_pos_hess=%d prop_fallback=%d frac=%.2f\n",
-                        preset.boundary_masking, preset.reject_positive_hess,
-                        preset.proportional_fallback, preset.fallback_fraction);
-        int nm = static_cast<int>(E_micro.size());
-        outfile->Printf("  [CONFIG_FON_DBG] E_micro (n=%d):\n", nm);
-        for (int L = 0; L < nm; ++L) {
-            outfile->Printf("    E_micro[%2d] = %18.12f\n", L, E_micro[L]);
-        }
-        outfile->Printf("  [CONFIG_FON_DBG] Pair FON:");
-        for (int p = 0; p < n_pairs(); ++p) {
-            outfile->Printf("  pair%d: n_p=%.10f n_q=%.10f", p, pair(p).fon_p, pair(p).fon_q);
-        }
-        outfile->Printf("\n");
-    }
-
-    for (int K = K_begin; K < K_end; ++K) {
-        int nv = n_config_fon_vars(K);
-        if (nv == 0) continue;
-
-        auto start = get_config_fon_vector(K, nv);
-        auto obj = build_config_fon_objective(K, nv, E_micro);
-
-        // --- DEBUG: Energy landscape scan for 1D configs ---
-        if (debug_level >= 1 && nv == 1) {
-            outfile->Printf("\n  [CONFIG_FON_DBG] Config %d: LANDSCAPE SCAN m' in [%.1f, %.1f]\n",
-                            K, preset.lower_bound, preset.upper_bound);
-            int n_scan = 21;
-            for (int s = 0; s <= n_scan; ++s) {
-                double m = preset.lower_bound + s * (preset.upper_bound - preset.lower_bound) / n_scan;
-                std::vector<double> x = {m};
-                double E = obj.energy(x);
-                auto g = obj.gradient(x);
-                auto H = obj.hessian(x);
-
-                // Also dump weights at key points
-                if (s == 0 || s == n_scan / 2 || s == n_scan) {
-                    set_config_fon(K, 0, m);
-                    std::vector<double> C_L;
-                    compute_config_weights(K, C_L);
-                    outfile->Printf("    m=%.4f  E=%18.12f  g=%+12.6e  H=%+12.6e  <== WEIGHTS:\n", m, E, g[0], H[0]);
-                    for (int L = 0; L < static_cast<int>(C_L.size()); ++L) {
-                        if (std::abs(C_L[L]) > 1e-14) {
-                            outfile->Printf("      C[%2d]=%+12.8f * E[%2d]=%18.12f  contrib=%+18.12f\n",
-                                            L, C_L[L], L, E_micro[L], C_L[L] * E_micro[L]);
-                        }
-                    }
-                } else {
-                    outfile->Printf("    m=%.4f  E=%18.12f  g=%+12.6e  H=%+12.6e\n", m, E, g[0], H[0]);
-                }
-            }
-            // Restore start
-            set_config_fon(K, 0, start[0]);
-        }
-
-        FONMicroSolver solver(nv);
-        auto result = solver.solve(obj, start, mcfg);
-        set_config_fon_vector(K, result.fon);
-
-        if (debug_level >= 1) {
-            outfile->Printf("    Config %d: nv=%d, start=[", K, nv);
-            for (int j = 0; j < nv; ++j) outfile->Printf("%.10f%s", start[j], j+1<nv?",":"");
-            outfile->Printf("], %d NR iters, conv=%s, E = %.10f\n",
-                            result.nr_iterations,
-                            result.converged ? "yes" : "no",
-                            compute_energy_for_config(K, E_micro));
-            // Print every NR iteration (limit to 10)
-            int n_print = std::min(static_cast<int>(result.history.size()), 10);
-            for (int hi = 0; hi < n_print; ++hi) {
-                const auto& h = result.history[hi];
-                outfile->Printf("      it%3d: E=%.10f |g|=%.6e |dx|=%.6e fon=[",
-                                h.iter, h.energy, h.grad_norm, h.step_norm);
-                for (size_t j = 0; j < h.fon.size(); ++j)
-                    outfile->Printf("%.10f%s", h.fon[j], j+1<h.fon.size()?",":"");
-                outfile->Printf("] g=[");
-                for (size_t j = 0; j < h.grad.size(); ++j)
-                    outfile->Printf("%+.6e%s", h.grad[j], j+1<h.grad.size()?",":"");
-                outfile->Printf("] H=[");
-                for (size_t j = 0; j < h.hess.size(); ++j)
-                    outfile->Printf("%+.6e%s", h.hess[j], j+1<h.hess.size()?",":"");
-                outfile->Printf("] dx=[");
-                for (size_t j = 0; j < h.dx.size(); ++j)
-                    outfile->Printf("%+.6e%s", h.dx[j], j+1<h.dx.size()?",":"");
-                outfile->Printf("]\n");
-            }
-            if (static_cast<int>(result.history.size()) > n_print) {
-                outfile->Printf("      ... (%d more iterations omitted)\n",
-                                static_cast<int>(result.history.size()) - n_print);
-            }
-        }
-    }
 }
 
 // ============================================================================
@@ -1473,9 +1373,8 @@ public:
 
 // ---------------------------------------------------------------------------
 // Stage 5b: CONFIG_DECOMP -- config-specific FON decomposition
-// Replaces TR_OPTIMIZE + CONFIG_FON for REKS(4,4) with 3+ SA configs.
 // PPS: 2D NR via build_pps_objective + TrustRegionFONSolver
-// OSS: 1D NR via optimize_config_fons (existing)
+// m-FONs: per-geminal 1D NR via optimize_m_geminals (SA weights snapshot)
 // Assembly: SA FON = weighted average via get_effective_fon
 // ---------------------------------------------------------------------------
 class ConfigDecompStage final : public FONStage {
@@ -1521,15 +1420,20 @@ public:
                                               ctx.branch_criterion, ctx.energy_tolerance);
         ctx.pps_fon = selected.fon;
 
-        // --- Step B: OSS optimization (existing infrastructure) ---
+        // --- Step B: m-FON optimization (per-geminal, SA weights snapshot) ---
         FONSolverContext solver_ctx{ctx.scf_iteration, ctx.debug_level, ctx.convergence};
-        space.optimize_config_fons(E_micro, solver_ctx);
+        std::vector<double> w_configs(space.n_configs(), 0.0);
+        for (int K = 0; K < space.n_sa_configs(); ++K)
+            w_configs[K] = space.sa_config_weight(K);
+        if (space.has_hs())
+            w_configs[space.hs_config_index()] = space.hs_weight();
+        space.optimize_m_geminals(E_micro, w_configs, solver_ctx);
 
         // --- Step C: Set pair FON to PPS-optimal ---
         // PPS-optimal pair FON = SA-optimal pair FON because OSS weights
-        // don't depend on pair FON (dE_OSS/d(pair_fon) = 0).
-        // Do NOT use assemble_sa_fon here -- it would compute the SA effective
-        // occupation and store it as pairs_, corrupting PPS weights next iteration.
+        // do not depend on pair FON (dE_OSS / d pair_fon = 0). assemble_sa_fon
+        // would overwrite n_geminals_ with the SA effective occupation, which
+        // corrupts PPS weights in the next iteration.
         fon = ctx.pps_fon;
         space.set_fon_vector(fon);
 
@@ -1659,7 +1563,7 @@ public:
 };
 
 // ---------------------------------------------------------------------------
-// Stage 10: CONFIG_FON -- per-config FON optimization (multi-start only)
+// Stage 10: CONFIG_FON -- per m-geminal m-FON optimization (1D NR per geminal)
 // ---------------------------------------------------------------------------
 class ConfigFONStage final : public FONStage {
 public:
@@ -1667,7 +1571,12 @@ public:
     FONAction run(std::vector<double>& /*fon*/, const std::vector<double>& E_micro,
                   REKSActiveSpace& space, FONPipelineContext& ctx) override {
         FONSolverContext solver_ctx{ctx.scf_iteration, ctx.debug_level, ctx.convergence};
-        space.optimize_config_fons(E_micro, solver_ctx);
+        std::vector<double> w_configs(space.n_configs(), 0.0);
+        for (int K = 0; K < space.n_sa_configs(); ++K)
+            w_configs[K] = space.sa_config_weight(K);
+        if (space.has_hs())
+            w_configs[space.hs_config_index()] = space.hs_weight();
+        space.optimize_m_geminals(E_micro, w_configs, solver_ctx);
         return FONAction::CONTINUE;
     }
 };

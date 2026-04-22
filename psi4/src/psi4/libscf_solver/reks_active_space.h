@@ -48,6 +48,7 @@
 #include "reks_math.h"
 #include "reks_convergence.h"
 #include "reks_fon_solver.h"
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
@@ -129,14 +130,38 @@ public:
     [[nodiscard]] int sa_pattern_to_jk(int pattern) const;
 
     // ========================================================================
-    // GVB Pair Management
+    // Geminal storage (n_geminals_ for n-FONs of Psi_0, m_geminals_ for m-FONs
+    // of Psi_1 configurations). Each geminal owns (orbitals[0], orbitals[1])
+    // plus fon_p / fon_q = 2 - fon_p.
     // ========================================================================
 
-    /// Get GVB pair by index (0-based)
-    const GVBPair& pair(int i) const { return pairs_[i]; }
+    struct Geminal {
+        int scheme;
+        std::array<int, 2> orbitals;
+        double fon_p;
+        double fon_q;
+        void set(double n_p) { fon_p = n_p; fon_q = 2.0 - n_p; }
+    };
+
+    int n_n_geminals() const { return static_cast<int>(n_geminals_.size()); }
+    int n_m_geminals() const { return static_cast<int>(m_geminals_.size()); }
+    const Geminal& n_geminal(int g) const { return n_geminals_[g]; }
+    const Geminal& m_geminal(int g) const { return m_geminals_[g]; }
+    void set_n_fon(int g, double v) { n_geminals_[g].set(v); }
+    void set_m_fon(int g, double v) { m_geminals_[g].set(v); }
+
+    // ========================================================================
+    // GVB pair accessor -- returns a value constructed from n_geminals_[i].
+    // ========================================================================
+
+    /// Get GVB pair by index (0-based).
+    GVBPair pair(int i) const {
+        return GVBPair(n_geminals_[i].orbitals[0], n_geminals_[i].orbitals[1],
+                       n_geminals_[i].fon_p);
+    }
 
     /// Set FON for pair i (fon_p; fon_q is automatically 2-fon_p)
-    void set_pair_fon(int i, double fon_p) { pairs_[i].set_fon(fon_p); }
+    void set_pair_fon(int i, double fon_p) { n_geminals_[i].set(fon_p); }
 
     // ========================================================================
     // GVB Unit Access (generalized pair groups)
@@ -166,11 +191,11 @@ public:
     // Flat FON Wrappers
     // ========================================================================
 
-    /// Get independent FON value at flat index k (= pairs_[k].fon_p)
-    double get_fon(int k) const { return pairs_[k].fon_p; }
+    /// Get independent FON value at flat index k (= n_geminals_[k].fon_p).
+    double get_fon(int k) const { return n_geminals_[k].fon_p; }
 
-    /// Set independent FON value at flat index k (updates constraint via GVBPair)
-    void set_fon(int k, double val) { pairs_[k].set_fon(val); }
+    /// Set independent FON value at flat index k (updates fon_q via n_geminals_[k].set()).
+    void set_fon(int k, double val) { n_geminals_[k].set(val); }
 
     // ========================================================================
     // Microstate Access
@@ -289,6 +314,37 @@ public:
     virtual void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
         std::vector<double>& d2C_mixed) const {
         d2C_mixed.assign(n_microstates(), 0.0);
+    }
+
+    /**
+     * @brief Per-geminal m-FON energy derivative (1D in fon_p of m_geminals_[g]).
+     *
+     * Aggregates contributions from every configuration whose Psi_1 operator
+     * reads ``m_geminals_[g]``:
+     *     dE_dfon   = sum_K w_configs[K] * sum_L dC_L^K  * E_micro[L]
+     *     d2E_dfon2 = sum_K w_configs[K] * sum_L d2C_L^K * E_micro[L]
+     *
+     * Caller supplies @p w_configs as a snapshot (SA: user-fixed config
+     * weights; SI: squared eigenvector components). The caller is responsible
+     * for refreshing @p w_configs between Newton steps.
+     *
+     * Default implementation returns zeros -- correct for variants whose
+     * derived classes do not override (i.e., no m-FON-dependent configs).
+     *
+     * @param g         m-geminal slot index in ``m_geminals_``.
+     * @param w_configs Configuration weights, size = n_configs().
+     * @param E_micro   Microstate energies, size = n_microstates().
+     * @param[out] dE_dfon    dE / d fon_p of m_geminals_[g].
+     * @param[out] d2E_dfon2  d^2 E / d fon_p^2 of m_geminals_[g].
+     */
+    virtual void compute_m_geminal_energy_derivs(
+        int /*g*/,
+        const std::vector<double>& /*w_configs*/,
+        const std::vector<double>& /*E_micro*/,
+        double& dE_dfon,
+        double& d2E_dfon2) const {
+        dE_dfon = 0.0;
+        d2E_dfon2 = 0.0;
     }
 
     /**
@@ -513,7 +569,7 @@ public:
      * Derived classes customize behavior through virtual hooks:
      * - initialize_fon_from_ci(): CI Hamiltonian initialization
      * - detect_fon_symmetry(): per-pair symmetry detection
-     * - optimize_config_fons(): per-config OSS1/OSS2 optimization
+     * - optimize_m_geminals(): per-geminal m-FON optimization
      *
      * @param E_micro Vector of SA microstate energies
      * @param ctx Per-iteration context (SCF iteration, debug level)
@@ -584,8 +640,18 @@ public:
     /// Get accumulated Lagrange multipliers (indexed by get_lagrangian_pairs()).
     [[nodiscard]] const std::vector<double>& get_lagrangians() const { return lagrangians_; }
 
-    void optimize_inter_pair_fons(const std::vector<double>& E_micro,
-                                   int debug_level = 0);
+    /// Per-geminal m-FON optimization (1D Newton-Raphson per m-geminal).
+    /// w_configs is a caller-provided snapshot of configuration weights.
+    void optimize_m_geminals(const std::vector<double>& E_micro,
+                             const std::vector<double>& w_configs,
+                             const FONSolverContext& ctx);
+
+    /// Post-SCF per-geminal m-FON optimization (multi-start, keep best).
+    /// w_configs must hold squared SI eigenvector amplitudes for the target state.
+    /// Runs at most once per SI cycle (guarded by inter_pair_fons_optimized_).
+    void optimize_m_geminals_post_scf(const std::vector<double>& E_micro,
+                                       const std::vector<double>& w_configs,
+                                       int debug_level = 0);
 
     // ========================================================================
     // Fock Coupling Weights
@@ -647,7 +713,7 @@ public:
     SIResult diagonalize_hamiltonian(std::vector<double> H, std::vector<double> S, int n) const;
 
     // ========================================================================
-    // Configuration Energy by Index (replaces named compute_energy_CONFIG virtuals)
+    // Configuration Energy by Index
     // ========================================================================
 
     /// Total number of configurations (SA + SI-only).
@@ -742,12 +808,6 @@ public:
     /// Import converged SA state (FONs + Lagrangians) from SA module.
     virtual void import_sa_state(const REKSActiveSpace& sa);
 
-    /// Public read access to per-config FON (for SA->SI transfer via import_sa_state).
-    [[nodiscard]] double config_fon(int K, int j = 0) const { return get_config_fon(K, j); }
-
-    /// Number of independent FON variables for SI config K (0 = no config FON).
-    [[nodiscard]] virtual int n_config_fon_vars(int /*K*/) const { return 0; }
-
     /// Set SA weight for PPS configuration (used for validation correction).
     /// Does NOT touch sa_weights_; if sa_weights_ is set, it continues to win.
     void set_w_pps(double w) { w_pps_ = w; }
@@ -836,14 +896,16 @@ public:
     /// E_micro is captured by reference -- caller must ensure it outlives the result.
     FONObjective build_pps_objective(const std::vector<double>& E_micro);
 
-    /// Build FONObjective for config K's config FON optimization (nv variables).
-    /// Uses compute_config_fon_derivs for diagonal, compute_config_fon_mixed_derivs
-    /// for off-diagonal Hessian. E_micro captured by reference.
-    FONObjective build_config_fon_objective(int K, int nv,
-                                            const std::vector<double>& E_micro);
+    /// Build 1D FONObjective for m-geminal g. The objective uses
+    /// compute_m_geminal_energy_derivs(g, w_configs, E_micro, dE, d2E) internally.
+    /// E_micro and w_configs are captured by reference; callers must keep them
+    /// alive for the lifetime of the returned objective.
+    FONObjective build_m_geminal_objective(int g,
+                                           const std::vector<double>& E_micro,
+                                           const std::vector<double>& w_configs);
 
     /// Assemble SA pair FON from PPS-optimal FON and current OSS config FON.
-    /// Sets pairs_ to pps_fon, computes weighted average via get_effective_fon.
+    /// Applies pps_fon to n_geminals_ and returns the weighted-average occupation.
     std::vector<double> assemble_sa_fon(const std::vector<double>& pps_fon);
 
     /// Limit per-pair FON change to max_delta. Returns true if any pair was limited.
@@ -862,10 +924,6 @@ public:
     /// Detect per-pair FON symmetry from microstate energies.
     virtual std::vector<bool> detect_fon_symmetry(
         const std::vector<double>& E_micro) const;
-
-    /// Per-config FON optimization (multi-start only).
-    void optimize_config_fons(
-        const std::vector<double>& E_micro, const FONSolverContext& ctx);
 
     /// Fill diagnostics snapshot at current FON point.
     void fill_fon_diagnostics(const std::vector<double>& E_micro,
@@ -888,11 +946,20 @@ protected:
     /// Used by B50 scaling in compute_SI_energies.
     double x_alpha_ = 1.0;
 
-    /// GVB pairs for active orbitals (initialized by derived class constructors)
-    std::vector<GVBPair> pairs_;
+    /// n-FON storage: one Geminal per independent n-DoF of the Psi_0 (PPS)
+    /// configuration. Single-scheme variants populate a single block of slots.
+    /// Multi-scheme SI variants (REKS(4,4) 18SI) concatenate scheme-0 slots
+    /// first, then scheme-1 slots. Populated by derived-class constructors.
+    std::vector<Geminal> n_geminals_;
 
-    /// GVB units: metadata grouping pairs into logical orbital groups.
-    /// Populated by derived class constructors alongside pairs_.
+    /// m-FON storage: one Geminal per independent m-DoF of the Psi_1 (OSS,
+    /// OSS_DES, DOSS, ...) configurations. Populated by derived-class
+    /// constructors. Each entry is referenced by the derived class's
+    /// compute_m_geminal_energy_derivs() override.
+    std::vector<Geminal> m_geminals_;
+
+    /// GVB units: metadata grouping orbitals into logical groups.
+    /// Populated by derived class constructors alongside n_geminals_.
     std::vector<GVBUnit> units_;
 
     /// Accumulated Lagrange multipliers (set by fock_sa_to_macro, read by SI code).
@@ -904,28 +971,7 @@ protected:
     std::vector<bool> needs_orbital_swap_;
 
     // ========================================================================
-    // FON Solver: Virtual Hooks (override in derived classes)
-    // ========================================================================
-
-    virtual bool compute_config_fon_derivs(int /*K*/, int /*j*/,
-        std::vector<double>& dC, std::vector<double>& d2C) const { return false; }
-    virtual bool compute_config_fon_mixed_derivs(int /*K*/, int /*j1*/, int /*j2*/,
-        std::vector<double>& /*d2C_mixed*/) const { return false; }
-    virtual double get_config_fon(int /*K*/, int /*j*/ = 0) const { return -1.0; }
-    virtual void set_config_fon(int /*K*/, int /*j*/, double /*fon*/) {}
-
-    /// Get/set config FON as vector (delegates to virtual get/set_config_fon)
-    std::vector<double> get_config_fon_vector(int K, int nv) const {
-        std::vector<double> v(nv);
-        for (int j = 0; j < nv; ++j) v[j] = get_config_fon(K, j);
-        return v;
-    }
-    void set_config_fon_vector(int K, const std::vector<double>& v) {
-        for (int j = 0; j < static_cast<int>(v.size()); ++j) set_config_fon(K, j, v[j]);
-    }
-
-    // ========================================================================
-    // FON Pipeline (replaces 15 scattered member variables)
+    // FON Pipeline
     // ========================================================================
 
     FONPipelineContext fon_ctx_;     ///< Persistent pipeline state
@@ -944,11 +990,6 @@ protected:
     bool inter_pair_fons_optimized_ = false;
 
 private:
-    /// Generic 1D optimization loop for a range of config FON variables.
-    void optimize_config_fon_range(
-        const std::vector<double>& E_micro, int K_begin, int K_end,
-        const Config1DNR& preset, int debug_level);
-
     /// Cached SA JK index map: pattern -> JK batch index (-1 if not in SA batch)
     mutable std::vector<int> sa_jk_map_;
     mutable bool sa_jk_map_initialized_ = false;
@@ -979,7 +1020,7 @@ public:
     // --- Constants (stored, not hardcoded) ---
     int n_electrons() const override { return n_electrons_; }
     int n_orbitals() const override { return n_orbitals_; }
-    int n_pairs() const override { return n_pairs_; }
+    int n_pairs() const override { return static_cast<int>(n_geminals_.size()); }
     int n_microstates() const override { return n_microstates_; }
     int n_si_states() const override { return n_si_states_; }
     int n_sa_microstates() const override { return n_sa_microstates_; }
@@ -1003,15 +1044,12 @@ public:
         return lagrangian_pairs_;
     }
 
-    // --- FON vector access (generic: one variable per pair) ---
-    [[nodiscard]] int n_fon_variables() const override { return n_pairs_; }
+    // --- FON vector access (one variable per n-geminal) ---
+    [[nodiscard]] int n_fon_variables() const override {
+        return static_cast<int>(n_geminals_.size());
+    }
     [[nodiscard]] std::vector<double> get_fon_vector() const override;
     void set_fon_vector(const std::vector<double>& fons) override;
-
-    // --- Per-config FON (generic via 2D vectors) ---
-    int n_config_fon_vars(int K) const override;
-    double get_config_fon(int K, int j = 0) const override;
-    void set_config_fon(int K, int j, double fon) override;
 
     // --- HS configuration (generic for all generated spaces) ---
     [[nodiscard]] bool has_hs() const override { return include_hs_; }
@@ -1027,7 +1065,7 @@ protected:
     /// Insert HS microstate after init_microstates(). Call from derived constructor.
     void finalize_hs();
 
-    int n_electrons_, n_orbitals_, n_pairs_;
+    int n_electrons_, n_orbitals_;
     int n_microstates_, n_si_states_, n_sa_microstates_;
     int n_sa_configs_, n_configs_;
 
@@ -1039,11 +1077,6 @@ protected:
 
     std::vector<Microstate> microstates_;
     std::vector<LagrangianPair> lagrangian_pairs_;
-
-    /// Per-config primary FON (config_fon_p_[K][j]). Empty inner = no FON for config K.
-    std::vector<std::vector<double>> config_fon_p_;
-    /// Per-config secondary FON (= 2 - primary). Empty inner = no FON for config K.
-    std::vector<std::vector<double>> config_fon_q_;
 };
 
 // ============================================================================

@@ -15,8 +15,6 @@ public:
     void compute_config_weights(int K, std::vector<double>& C_L) const override;
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
-    void compute_config_weight_mixed_derivs(int K, int pair_i, int pair_j,
-        std::vector<double>& d2C_mixed) const override;
 
     void fill_SI_hamiltonian(
         std::vector<double>& H, int n,

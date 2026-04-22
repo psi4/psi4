@@ -47,7 +47,12 @@ REKS22_Scheme0_Spin0_2SA::REKS22_Scheme0_Spin0_2SA(double w_pps, bool include_hs
     : REKSGeneratedSpace(/*n_elec=*/2, /*n_orb=*/2, /*n_pairs=*/1,
                          /*n_micro=*/4, /*n_si=*/0, /*n_sa_micro=*/4,
                          /*n_sa_cfg=*/2, /*n_cfg=*/2, w_pps, /*scheme=*/0, include_hs) {
-    pairs_ = {GVBPair(0, 1, 1.0)};
+    n_geminals_ = {
+        Geminal{/*scheme=*/0, /*orbitals=*/{0, 1}, /*fon_p=*/1.0, /*fon_q=*/1.0}
+    };
+    m_geminals_ = {
+        Geminal{/*scheme=*/0, /*orbitals=*/{0, 1}, /*fon_p=*/1.0, /*fon_q=*/1.0}
+    };
     units_ = {{2, {0, 1}, 0, 1}};
     lagrangian_pairs_ = {{0, 1}};
     init_microstates();
@@ -83,8 +88,8 @@ void REKS22_Scheme0_Spin0_2SA::compute_config_weights(int K, std::vector<double>
 void REKS22_Scheme0_Spin0_2SA::compute_weights_PPS1(std::vector<double>& C_L) const {
     C_L.assign(n_microstates(), 0.0);
 
-    const double n0_a = pairs_[0].fon_p;
-    const double n0_b = pairs_[0].fon_q;
+    const double n0_a = n_geminals_[0].fon_p;
+    const double n0_b = n_geminals_[0].fon_q;
     const double f_interp_ab = f_interp(n0_a * n0_b);
 
     C_L[0] = 0.5 * n0_a;
@@ -100,8 +105,10 @@ void REKS22_Scheme0_Spin0_2SA::compute_weights_OSS1(std::vector<double>& C_L) co
     C_L[3] = -1.0;
 }
 
-// --- Section 4: Weight Derivatives ---
+// --- Section 4: Weight Derivatives w.r.t. n-layer FONs ---
 
+// pair_idx: local pair index within main_scheme (range [0, pairs_per_scheme)).
+// Corresponding geminal slot is n_geminals_[main_scheme * pairs_per_scheme + pair_idx].
 void REKS22_Scheme0_Spin0_2SA::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
@@ -124,8 +131,8 @@ void REKS22_Scheme0_Spin0_2SA::compute_weight_derivs_PPS1(
     d2C_dfon2.assign(n_microstates(), 0.0);
 
     if (pair_idx == 0) {
-        const double n0_a = pairs_[0].fon_p;
-        const double n0_b = pairs_[0].fon_q;
+        const double n0_a = n_geminals_[0].fon_p;
+        const double n0_b = n_geminals_[0].fon_q;
         const double fon_prod_ab = n0_a * n0_b;
 
         const double df_interp_ab = df_interp(fon_prod_ab);
@@ -145,6 +152,7 @@ void REKS22_Scheme0_Spin0_2SA::compute_weight_derivs_PPS1(
     }
 }
 
+// OSS1: n-layer derivative is zero; m-layer derivative in OSS1_oss_fon().
 void REKS22_Scheme0_Spin0_2SA::compute_weight_derivs_OSS1(
     std::vector<double>& dC_dfon,
     std::vector<double>& d2C_dfon2,
@@ -153,13 +161,9 @@ void REKS22_Scheme0_Spin0_2SA::compute_weight_derivs_OSS1(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-void REKS22_Scheme0_Spin0_2SA::compute_config_weight_mixed_derivs(int /*K*/, int /*pair_i*/, int /*pair_j*/,
-    std::vector<double>& d2C_mixed) const {
-    d2C_mixed.assign(n_microstates(), 0.0);
-}
-
 // ============================================================================
-// SI methods (SA module has no SI -- throw on call)
+// Pure-virtual SI methods inherited from REKSActiveSpace
+// (SA module never executes the SI path; throw to fail loudly if called)
 // ============================================================================
 
 void REKS22_Scheme0_Spin0_2SA::fill_SI_hamiltonian(
@@ -177,11 +181,6 @@ void REKS22_Scheme0_Spin0_2SA::print_si_results(
     const std::vector<double>& /*E_micro*/,
     const SIResult& /*si_result*/) const {
     throw PSIEXCEPTION("REKS22_Scheme0_Spin0_2SA: SA module has no SI results");
-}
-
-void REKS22_Scheme0_Spin0_2SA::fill_SI_overlap(
-    std::vector<double>& /*S*/, int /*n*/) const {
-    throw PSIEXCEPTION("REKS22_Scheme0_Spin0_2SA: SA module has no SI overlap");
 }
 
 }  // namespace reks
