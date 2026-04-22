@@ -366,6 +366,29 @@ void REKS44_Scheme0_Spin0_3SA::compute_weight_derivs_OSS2_oss_fon(
 
 // --- Per-geminal m-FON energy derivatives (g-dispatch) ---
 
+std::vector<REKSActiveSpace::MWeightContribution>
+REKS44_Scheme0_Spin0_3SA::compute_m_weight_derivs(int g) const {
+    std::vector<MWeightContribution> contribs;
+    switch (g) {
+        case 0: {
+            MWeightContribution c;
+            c.config_K = 2;  // OSS2
+            compute_weight_derivs_OSS2_oss_fon(c.dC, c.d2C);
+            contribs.push_back(std::move(c));
+            return contribs;
+        }
+        case 1: {
+            MWeightContribution c;
+            c.config_K = 1;  // OSS1
+            compute_weight_derivs_OSS1_oss_fon(c.dC, c.d2C);
+            contribs.push_back(std::move(c));
+            return contribs;
+        }
+        default:
+            throw PSIEXCEPTION("REKS44_Scheme0_Spin0_3SA::compute_m_weight_derivs: invalid m-geminal index");
+    }
+}
+
 void REKS44_Scheme0_Spin0_3SA::compute_m_geminal_energy_derivs(
     int g,
     const std::vector<double>& w_configs,
@@ -376,29 +399,12 @@ void REKS44_Scheme0_Spin0_3SA::compute_m_geminal_energy_derivs(
     dE_dfon   = 0.0;
     d2E_dfon2 = 0.0;
 
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-
-    switch (g) {
-        case 0: {
-            compute_weight_derivs_OSS2_oss_fon(dC, d2C);
-            { const double w = w_configs[2];
-              for (int L = 0; L < n_microstates(); ++L) {
-                  dE_dfon   += w * dC[L]  * E_micro[L];
-                  d2E_dfon2 += w * d2C[L] * E_micro[L];
-              } }
-            return;
+    for (const auto& c : compute_m_weight_derivs(g)) {
+        const double w = w_configs[c.config_K];
+        for (int L = 0; L < n_microstates(); ++L) {
+            dE_dfon   += w * c.dC[L]  * E_micro[L];
+            d2E_dfon2 += w * c.d2C[L] * E_micro[L];
         }
-        case 1: {
-            compute_weight_derivs_OSS1_oss_fon(dC, d2C);
-            { const double w = w_configs[1];
-              for (int L = 0; L < n_microstates(); ++L) {
-                  dE_dfon   += w * dC[L]  * E_micro[L];
-                  d2E_dfon2 += w * d2C[L] * E_micro[L];
-              } }
-            return;
-        }
-        default:
-            throw PSIEXCEPTION("REKS44_Scheme0_Spin0_3SA::compute_m_geminal_energy_derivs: invalid m-geminal index");
     }
 }
 

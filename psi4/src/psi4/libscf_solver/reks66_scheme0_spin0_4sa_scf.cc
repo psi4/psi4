@@ -1200,6 +1200,82 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS3_oss_fon_mixed_af_be(
 
 // --- Per-geminal m-FON energy derivatives (g-dispatch) ---
 
+std::vector<REKSActiveSpace::MWeightContribution>
+REKS66_Scheme0_Spin0_4SA::compute_m_weight_derivs(int g) const {
+    // REKS(6,6) 4SA: each m-geminal drives TWO configs with distinct SA
+    // weights. The multi-contribution vector is required because g=0 sums
+    // OSS2 (K=2, weight w_configs[2]) AND OSS3 (K=3, weight w_configs[3])
+    // and a singular-K API would silently drop ~half of H_om.
+    std::vector<MWeightContribution> contribs;
+    contribs.reserve(2);
+    switch (g) {
+        case 0: {  // (a,f) drives OSS2 and OSS3
+            MWeightContribution c1;
+            c1.config_K = 2;  // OSS2
+            compute_weight_derivs_OSS2_oss_fon_af(c1.dC, c1.d2C);
+            contribs.push_back(std::move(c1));
+            MWeightContribution c2;
+            c2.config_K = 3;  // OSS3
+            compute_weight_derivs_OSS3_oss_fon_af(c2.dC, c2.d2C);
+            contribs.push_back(std::move(c2));
+            return contribs;
+        }
+        case 1: {  // (b,e) drives OSS1 and OSS3
+            MWeightContribution c1;
+            c1.config_K = 1;  // OSS1
+            compute_weight_derivs_OSS1_oss_fon_be(c1.dC, c1.d2C);
+            contribs.push_back(std::move(c1));
+            MWeightContribution c2;
+            c2.config_K = 3;  // OSS3
+            compute_weight_derivs_OSS3_oss_fon_be(c2.dC, c2.d2C);
+            contribs.push_back(std::move(c2));
+            return contribs;
+        }
+        case 2: {  // (c,d) drives OSS1 and OSS2
+            MWeightContribution c1;
+            c1.config_K = 1;  // OSS1
+            compute_weight_derivs_OSS1_oss_fon_cd(c1.dC, c1.d2C);
+            contribs.push_back(std::move(c1));
+            MWeightContribution c2;
+            c2.config_K = 2;  // OSS2
+            compute_weight_derivs_OSS2_oss_fon_cd(c2.dC, c2.d2C);
+            contribs.push_back(std::move(c2));
+            return contribs;
+        }
+        default:
+            throw PSIEXCEPTION("REKS66_Scheme0_Spin0_4SA::compute_m_weight_derivs: invalid m-geminal index");
+    }
+}
+
+std::vector<REKSActiveSpace::MMixedContribution>
+REKS66_Scheme0_Spin0_4SA::compute_m_mixed_weight_derivs(int g_i, int g_j) const {
+    // Unordered-pair dispatch to the existing mixed helpers. These helpers
+    // carry unconditional non-zero constants at d2C_mixed[{8,9,20,21,54,55,66,67}]
+    // that do not depend on any df_dn_* factor, so off-diagonal H_mm is
+    // structurally non-zero at the initialized m=1 state.
+    int a = std::min(g_i, g_j);
+    int b = std::max(g_i, g_j);
+    if (a == b) return {};
+    std::vector<MMixedContribution> contribs;
+    MMixedContribution c;
+    if (a == 0 && b == 1) {          // (a,f) x (b,e) -> OSS3
+        c.config_K = 3;
+        compute_weight_derivs_OSS3_oss_fon_mixed_af_be(c.d2C_mixed);
+        contribs.push_back(std::move(c));
+    } else if (a == 0 && b == 2) {   // (a,f) x (c,d) -> OSS2
+        c.config_K = 2;
+        compute_weight_derivs_OSS2_oss_fon_mixed_af_cd(c.d2C_mixed);
+        contribs.push_back(std::move(c));
+    } else if (a == 1 && b == 2) {   // (b,e) x (c,d) -> OSS1
+        c.config_K = 1;
+        compute_weight_derivs_OSS1_oss_fon_mixed_be_cd(c.d2C_mixed);
+        contribs.push_back(std::move(c));
+    } else {
+        throw PSIEXCEPTION("REKS66_Scheme0_Spin0_4SA::compute_m_mixed_weight_derivs: invalid m-geminal pair");
+    }
+    return contribs;
+}
+
 void REKS66_Scheme0_Spin0_4SA::compute_m_geminal_energy_derivs(
     int g,
     const std::vector<double>& w_configs,
@@ -1210,56 +1286,12 @@ void REKS66_Scheme0_Spin0_4SA::compute_m_geminal_energy_derivs(
     dE_dfon   = 0.0;
     d2E_dfon2 = 0.0;
 
-    std::vector<double> dC(n_microstates()), d2C(n_microstates());
-
-    switch (g) {
-        case 0: {
-            compute_weight_derivs_OSS2_oss_fon_af(dC, d2C);
-            { const double w = w_configs[2];
-              for (int L = 0; L < n_microstates(); ++L) {
-                  dE_dfon   += w * dC[L]  * E_micro[L];
-                  d2E_dfon2 += w * d2C[L] * E_micro[L];
-              } }
-            compute_weight_derivs_OSS3_oss_fon_af(dC, d2C);
-            { const double w = w_configs[3];
-              for (int L = 0; L < n_microstates(); ++L) {
-                  dE_dfon   += w * dC[L]  * E_micro[L];
-                  d2E_dfon2 += w * d2C[L] * E_micro[L];
-              } }
-            return;
+    for (const auto& c : compute_m_weight_derivs(g)) {
+        const double w = w_configs[c.config_K];
+        for (int L = 0; L < n_microstates(); ++L) {
+            dE_dfon   += w * c.dC[L]  * E_micro[L];
+            d2E_dfon2 += w * c.d2C[L] * E_micro[L];
         }
-        case 1: {
-            compute_weight_derivs_OSS1_oss_fon_be(dC, d2C);
-            { const double w = w_configs[1];
-              for (int L = 0; L < n_microstates(); ++L) {
-                  dE_dfon   += w * dC[L]  * E_micro[L];
-                  d2E_dfon2 += w * d2C[L] * E_micro[L];
-              } }
-            compute_weight_derivs_OSS3_oss_fon_be(dC, d2C);
-            { const double w = w_configs[3];
-              for (int L = 0; L < n_microstates(); ++L) {
-                  dE_dfon   += w * dC[L]  * E_micro[L];
-                  d2E_dfon2 += w * d2C[L] * E_micro[L];
-              } }
-            return;
-        }
-        case 2: {
-            compute_weight_derivs_OSS1_oss_fon_cd(dC, d2C);
-            { const double w = w_configs[1];
-              for (int L = 0; L < n_microstates(); ++L) {
-                  dE_dfon   += w * dC[L]  * E_micro[L];
-                  d2E_dfon2 += w * d2C[L] * E_micro[L];
-              } }
-            compute_weight_derivs_OSS2_oss_fon_cd(dC, d2C);
-            { const double w = w_configs[2];
-              for (int L = 0; L < n_microstates(); ++L) {
-                  dE_dfon   += w * dC[L]  * E_micro[L];
-                  d2E_dfon2 += w * d2C[L] * E_micro[L];
-              } }
-            return;
-        }
-        default:
-            throw PSIEXCEPTION("REKS66_Scheme0_Spin0_4SA::compute_m_geminal_energy_derivs: invalid m-geminal index");
     }
 }
 

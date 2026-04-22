@@ -24,6 +24,12 @@ public:
         double& dE_dfon,
         double& d2E_dfon2) const override;
 
+    std::vector<MWeightContribution>
+    compute_m_weight_derivs(int g) const override;
+
+    std::vector<MMixedContribution>
+    compute_m_mixed_weight_derivs(int g_i, int g_j) const override;
+
     void fill_SI_hamiltonian(
         std::vector<double>& H, int n,
         const std::vector<double>& E_micro,

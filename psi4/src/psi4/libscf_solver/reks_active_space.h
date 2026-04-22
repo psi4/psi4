@@ -322,6 +322,47 @@ public:
     }
 
     /**
+     * @brief Raw per-config dC/dm_g, d2C/dm_g^2 for m-geminal g.
+     *
+     * Each entry represents one (config_K, dC, d2C) contribution to the
+     * m-FON derivative. Engines (TRAH, GVB-DIIS) multiply by
+     * w_configs[config_K] and sum over microstates to get the scalar
+     * derivatives, or use the raw vectors directly for H_om assembly.
+     *
+     * Default: empty vector = no contribution. Overridden per variant for
+     * REKS(4,4) (one contribution per g) and REKS(6,6) (two contributions
+     * per g; see reks66_scheme0_spin0_4sa_scf.cc:1215 for the two-weight
+     * dispatch that motivates the vector return type).
+     */
+    struct MWeightContribution {
+        int config_K;              ///< SA config index whose weight this applies with.
+        std::vector<double> dC;    ///< dC_L^{config_K} / dm_g, size = n_microstates().
+        std::vector<double> d2C;   ///< d2C_L^{config_K} / dm_g^2, size = n_microstates().
+    };
+    virtual std::vector<MWeightContribution>
+    compute_m_weight_derivs(int /*g*/) const { return {}; }
+
+    /**
+     * @brief Raw per-config d2C/(dm_{g_i} dm_{g_j}) for distinct m-geminal pair.
+     *
+     * Each entry represents one (config_K, d2C_mixed) contribution to the
+     * m-FON cross-Hessian element H_mm[g_i, g_j]. Caller multiplies by
+     * w_configs[config_K] and sums over microstates.
+     *
+     * Default: empty (off-diagonal H_mm = 0). Overridden only in
+     * REKS(6,6) 4SA, where the existing helpers
+     * compute_weight_derivs_OSS{1,2,3}_oss_fon_mixed_* carry unconditional
+     * non-zero constants (independent of df_dn_*) that make H_mm
+     * structurally non-diagonal even at the initialized m=1 state.
+     */
+    struct MMixedContribution {
+        int config_K;                     ///< SA config index (weight lookup).
+        std::vector<double> d2C_mixed;    ///< d2C_L^{config_K} / (dm_i dm_j), size = n_microstates().
+    };
+    virtual std::vector<MMixedContribution>
+    compute_m_mixed_weight_derivs(int /*g_i*/, int /*g_j*/) const { return {}; }
+
+    /**
      * @brief Compute combined SA-REKS weights: C_L = sum_K w_K * C_K_L
      *
      * Default implementation uses n_sa_configs(), sa_config_weight(K),
