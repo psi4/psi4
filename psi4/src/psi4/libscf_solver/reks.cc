@@ -680,12 +680,29 @@ void REKS::combined_step() {
     int n_rot = n_act * (n_act - 1) / 2;
     int n_fon = active_space_->n_n_geminals();
     int n_sa = n_sa_microstates();
-    int N = n_rot + n_fon;
+
+    // n_mfon_effective: include m-FON in N only when at least one m-geminal
+    // produces non-empty compute_m_weight_derivs(). For REKS(2,2) the base
+    // class default returns {} so n_mfon_effective = 0 and N degenerates to
+    // the n-FON-only size, so a zero m-FON row/col does not perturb the
+    // Jacobi eigendecomposition at the 1e-15 level.
+    int n_mfon_effective = 0;
+    {
+        int n_mg_phys = active_space_->n_m_geminals();
+        for (int g = 0; g < n_mg_phys; ++g) {
+            if (!active_space_->compute_m_weight_derivs(g).empty()) {
+                n_mfon_effective = n_mg_phys;  // any active -> include all
+                break;
+            }
+        }
+    }
+    const int n_mfon = n_mfon_effective;
+    const int N = n_rot + n_fon + n_mfon;
 
     // [READ_DBG] full state dump on entry to combined_step (early iters only)
     if (reks_debug_ >= 1 && iteration_ <= 2) {
-        outfile->Printf("  [READ_DBG] combined_step entry iter=%d  n_act=%d n_rot=%d n_fon=%d n_sa=%d N=%d\n",
-                        iteration_, n_act, n_rot, n_fon, n_sa, N);
+        outfile->Printf("  [READ_DBG] combined_step entry iter=%d  n_act=%d n_rot=%d n_fon=%d n_mfon=%d n_sa=%d N=%d\n",
+                        iteration_, n_act, n_rot, n_fon, n_mfon, n_sa, N);
         outfile->Printf("  [READ_DBG]   trah_state_.initialized=%d trust_radius=%.6f bfgs_update_count=%d\n",
                         trah_state_.initialized ? 1 : 0, trah_state_.trust_radius, bfgs_update_count_);
         outfile->Printf("  [READ_DBG]   guess_Ca_=%s  diis_start_=%d kappa_disabled=%d gvb_diis_active=%d\n",
@@ -693,6 +710,7 @@ void REKS::combined_step() {
                         trah_kappa_disabled_ ? 1 : 0, gvb_diis_active_ ? 1 : 0);
         outfile->Printf("  [READ_DBG]   FON entering combined_step:");
         for (int k = 0; k < n_fon; ++k) outfile->Printf(" f%d=%.6f", k, active_space_->n_geminal(k).fon_p);
+        for (int g = 0; g < n_mfon; ++g) outfile->Printf(" m%d=%.6f", g, active_space_->m_geminal(g).fon_p);
         outfile->Printf("\n");
         outfile->Printf("  [READ_DBG]   E_micro_[0..%d]:", std::min(n_sa, 8) - 1);
         for (int L = 0; L < n_sa && L < 8; ++L)
@@ -739,8 +757,11 @@ void REKS::combined_step() {
                 outfile->Printf("  [TRAH] iter=%d E_prev=%14.8f E_now=%14.8f actual=%12.8f pred=%12.8f rho=%8.4f %s\n",
                                 iteration_, trah_state_.prev_energy, E_SA_actual, actual_decrease,
                                 trah_state_.prev_predicted, rho, (rho < 0.0 ? "E_UP" : "accept"));
-                outfile->Printf("  [TRAH] iter=%d pred_decomp: orb=%+.6f fon=%+.6f cross=%+.6f\n", iteration_,
-                                trah_state_.prev_pred_orb, trah_state_.prev_pred_fon, trah_state_.prev_pred_cross);
+                outfile->Printf("  [TRAH] iter=%d pred_decomp: orb=%+.6f nfon=%+.6f mfon=%+.6f cross_on=%+.6f cross_om=%+.6f\n",
+                                iteration_,
+                                trah_state_.prev_pred_orb, trah_state_.prev_pred_nfon,
+                                trah_state_.prev_pred_mfon, trah_state_.prev_pred_cross_on,
+                                trah_state_.prev_pred_cross_om);
             }
             // TR management: shrink/grow trust radius based on step quality.
             // Note: update_trust_radius never rejects (accept always true).
@@ -750,9 +771,15 @@ void REKS::combined_step() {
             if (actual_decrease >= 0) {
                 // Good step: update AHC with rho feedback
                 ahc_rho_smooth_ = (1.0 - AHC_BETA_) * ahc_rho_smooth_ + AHC_BETA_ * rho;
-                double pred_total = std::abs(trah_state_.prev_pred_orb) + std::abs(trah_state_.prev_pred_fon) + 1e-15;
-                double orb_frac = std::abs(trah_state_.prev_pred_orb) / pred_total;
-                ahc_pred_orb_frac_smooth_ = (1.0 - AHC_BETA_) * ahc_pred_orb_frac_smooth_ + AHC_BETA_ * orb_frac;
+                double pred_total = std::abs(trah_state_.prev_pred_orb)
+                                  + std::abs(trah_state_.prev_pred_nfon)
+                                  + std::abs(trah_state_.prev_pred_mfon) + 1e-15;
+                double orb_frac  = std::abs(trah_state_.prev_pred_orb)  / pred_total;
+                double nfon_frac = std::abs(trah_state_.prev_pred_nfon) / pred_total;
+                double mfon_frac = std::abs(trah_state_.prev_pred_mfon) / pred_total;
+                ahc_pred_orb_frac_smooth_  = (1.0 - AHC_BETA_) * ahc_pred_orb_frac_smooth_  + AHC_BETA_ * orb_frac;
+                ahc_pred_nfon_frac_smooth_ = (1.0 - AHC_BETA_) * ahc_pred_nfon_frac_smooth_ + AHC_BETA_ * nfon_frac;
+                ahc_pred_mfon_frac_smooth_ = (1.0 - AHC_BETA_) * ahc_pred_mfon_frac_smooth_ + AHC_BETA_ * mfon_frac;
                 if (ahc_rho_smooth_ < 0.4) {
                     ahc_integral_ += AHC_I_RATE_ * (1.0 - ahc_rho_smooth_);
                     ahc_integral_ = std::min(ahc_integral_, AHC_I_MAX_);
@@ -888,9 +915,11 @@ void REKS::combined_step() {
     // 2. Build generalized Fock for orbital gradient
     auto F_gen = build_generalized_fock();
 
-    // 3. Compute combined gradient + Hessian
+    // 3. Compute combined gradient + Hessian.
+    //    Pass n_mfon explicitly: 0 skips m-FON entirely (REKS(2,2)); physical
+    //    count enables the joint block (REKS(4,4), REKS(6,6)).
     auto gh = reks::REKSGradientEngine::compute(F_gen, F_MO_alpha_sa_, F_MO_beta_sa_, E_micro_, C_micro_,
-                                                active_space_.get(), active_mo_indices_);
+                                                active_space_.get(), active_mo_indices_, n_mfon);
 
     // 3b. READ pair-identity constraint: zero same-role inter-pair gradient.
     //     Basis projection from a neighboring geometry introduces inter-pair
@@ -929,14 +958,19 @@ void REKS::combined_step() {
         }
     }
 
-    // 4. Current variable values: [kappa=0..., fon_0, fon_1, ...]
+    // 4. Current variable values: [kappa=0..., n-FON ..., m-FON ...].
     //    kappa variables are always 0 (rotation relative to current basis).
     std::vector<double> x_current(N, 0.0);
     for (int k = 0; k < n_fon; ++k) {
         x_current[n_rot + k] = active_space_->n_geminal(k).fon_p;
     }
+    for (int g = 0; g < n_mfon; ++g) {
+        x_current[n_rot + n_fon + g] = active_space_->m_geminal(g).fon_p;
+    }
 
-    // 5. Bounds: kappa in [-max_kappa, +max_kappa], FON in [0, 2]
+    // 5. Bounds: kappa in [-max_kappa, +max_kappa], n-FON and m-FON in [0, 2].
+    //    Margin clamping for big jumps happens in the step-apply block below,
+    //    not in the bounds themselves.
     double bnd_eps = 0.0;
     double max_kappa = 0.3;  // ~17 degrees max orbital rotation per step
     std::vector<double> lower(N), upper(N);
@@ -948,8 +982,16 @@ void REKS::combined_step() {
         lower[n_rot + k] = bnd_eps;
         upper[n_rot + k] = 2.0 - bnd_eps;
     }
+    for (int g = 0; g < n_mfon; ++g) {
+        lower[n_rot + n_fon + g] = bnd_eps;
+        upper[n_rot + n_fon + g] = 2.0 - bnd_eps;
+    }
 
-    // 5b. Boundary stagnation detection (for ODB, applied after BFGS in 5d)
+    // 5b. Boundary stagnation detection (for ODB, applied after BFGS in 5d).
+    //     Requires BOTH n-FON and m-FON (when active) to be at boundary with
+    //     gradient pushing further out — a partial boundary state does not
+    //     indicate stagnation since an interior variable can still make
+    //     progress.
     bool all_at_boundary = (n_fon > 0);
     bool do_odb = false;
     {
@@ -958,6 +1000,13 @@ void REKS::combined_step() {
             double g_fon_k = gh.g[n_rot + k];
             bool at_upper = (fon >= 2.0 - 1e-8) && (g_fon_k < 0);
             bool at_lower = (fon <= 1e-8) && (g_fon_k > 0);
+            if (!at_upper && !at_lower) all_at_boundary = false;
+        }
+        for (int g = 0; g < n_mfon && all_at_boundary; ++g) {
+            double mfon = active_space_->m_geminal(g).fon_p;
+            double g_m = gh.g[n_rot + n_fon + g];
+            bool at_upper = (mfon >= 2.0 - 1e-8) && (g_m < 0);
+            bool at_lower = (mfon <= 1e-8) && (g_m > 0);
             if (!at_upper && !at_lower) all_at_boundary = false;
         }
 
@@ -1006,34 +1055,45 @@ void REKS::combined_step() {
     }
 
     // 5c. AHC: adaptive Hessian correction (PI-controller from rho feedback).
-    //     Adds diagonal shift to H_oo and H_ff when step quality is low.
+    //     Adds diagonal shift to H_oo, H_ff (n-FON), H_mm (m-FON) when step
+    //     quality is low. Three separate lambdas because the diagonal scales
+    //     of the three blocks differ near the boundary: n-FON and m-FON
+    //     diagonals differ by ~O(10) at m approaching 2, so a single lumped
+    //     mean over-shifts whichever block is smaller and under-shifts the other.
     //     Complements BFGS: AHC handles boundary regime (kappa~0, BFGS inert),
     //     BFGS handles post-boundary (kappa significant, learns off-diagonal coupling).
     {
         double ahc_p = std::max(0.0, 1.0 / std::max(ahc_rho_smooth_, 0.01) - 1.0);
         double ahc_correction = ahc_p + ahc_integral_;
         if (ahc_correction > 1e-4) {
-            double fon_frac = 1.0 - ahc_pred_orb_frac_smooth_;
-
             double h_oo_mean = 0.0;
             for (int i = 0; i < n_rot; ++i) h_oo_mean += gh.H[i * N + i];
             if (n_rot > 0) h_oo_mean /= n_rot;
 
-            double h_ff_mean = 0.0;
-            for (int k = 0; k < n_fon; ++k) h_ff_mean += std::abs(gh.H[(n_rot + k) * N + (n_rot + k)]);
-            if (n_fon > 0) h_ff_mean /= n_fon;
+            double h_nfon_mean = 0.0;
+            for (int k = 0; k < n_fon; ++k) h_nfon_mean += std::abs(gh.H[(n_rot + k) * N + (n_rot + k)]);
+            if (n_fon > 0) h_nfon_mean /= n_fon;
 
-            double lambda_orb = h_oo_mean * ahc_correction * ahc_pred_orb_frac_smooth_;
-            double lambda_fon = h_ff_mean * ahc_correction * fon_frac;
+            double h_mfon_mean = 0.0;
+            for (int g = 0; g < n_mfon; ++g)
+                h_mfon_mean += std::abs(gh.H[(n_rot + n_fon + g) * N + (n_rot + n_fon + g)]);
+            if (n_mfon > 0) h_mfon_mean /= n_mfon;
+
+            double lambda_orb  = h_oo_mean   * ahc_correction * ahc_pred_orb_frac_smooth_;
+            double lambda_nfon = h_nfon_mean * ahc_correction * ahc_pred_nfon_frac_smooth_;
+            double lambda_mfon = h_mfon_mean * ahc_correction * ahc_pred_mfon_frac_smooth_;
 
             for (int i = 0; i < n_rot; ++i) gh.H[i * N + i] += lambda_orb;
-            for (int k = 0; k < n_fon; ++k) gh.H[(n_rot + k) * N + (n_rot + k)] += lambda_fon;
+            for (int k = 0; k < n_fon; ++k) gh.H[(n_rot + k) * N + (n_rot + k)] += lambda_nfon;
+            for (int g = 0; g < n_mfon; ++g)
+                gh.H[(n_rot + n_fon + g) * N + (n_rot + n_fon + g)] += lambda_mfon;
 
             if (reks_debug_ >= 1) {
                 outfile->Printf(
                     "  [AHC] iter=%d rho_s=%.4f P=%.4f I=%.4f corr=%.4f "
-                    "lam_orb=%.6f lam_fon=%.6f\n",
-                    iteration_, ahc_rho_smooth_, ahc_p, ahc_integral_, ahc_correction, lambda_orb, lambda_fon);
+                    "lam_orb=%.6f lam_nfon=%.6f lam_mfon=%.6f\n",
+                    iteration_, ahc_rho_smooth_, ahc_p, ahc_integral_, ahc_correction,
+                    lambda_orb, lambda_nfon, lambda_mfon);
             }
         }
     }
@@ -1216,22 +1276,33 @@ void REKS::combined_step() {
         }
     }
 
-    // 5e. Conditional ODB: zero H_of cross-coupling when boundary stagnation detected.
-    //     Applied AFTER BFGS overwrites gh.H, so ODB operates on the BFGS Hessian.
-    //     This prevents the learned cross-coupling from destabilizing kappa-only optimization.
-    if (do_odb && all_at_boundary && n_fon > 0) {
-        for (int i = 0; i < n_rot; ++i)
+    // 5e. Conditional ODB: zero H_of AND H_om cross-coupling when boundary
+    //     stagnation detected. Applied AFTER BFGS overwrites gh.H, so ODB
+    //     operates on the BFGS Hessian. This prevents the learned cross-
+    //     coupling (both orb-nFON and orb-mFON) from destabilizing kappa-only
+    //     optimization.
+    if (do_odb && all_at_boundary && (n_fon > 0 || n_mfon > 0)) {
+        for (int i = 0; i < n_rot; ++i) {
             for (int k = 0; k < n_fon; ++k) {
                 gh.H[i * N + (n_rot + k)] = 0.0;
                 gh.H[(n_rot + k) * N + i] = 0.0;
             }
+            for (int g = 0; g < n_mfon; ++g) {
+                gh.H[i * N + (n_rot + n_fon + g)] = 0.0;
+                gh.H[(n_rot + n_fon + g) * N + i] = 0.0;
+            }
+        }
         if (reks_debug_ >= 1) {
             double g_orb_sq = 0.0;
             for (int i = 0; i < n_rot; ++i) g_orb_sq += gh.g[i] * gh.g[i];
             double g_fon_sq = 0.0;
             for (int k = 0; k < n_fon; ++k) g_fon_sq += gh.g[n_rot + k] * gh.g[n_rot + k];
-            outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY ODB: ||g_orb||=%.4e ||g_fon||=%.4e\n", iteration_,
-                            std::sqrt(g_orb_sq), std::sqrt(g_fon_sq));
+            double g_mfon_sq = 0.0;
+            for (int g = 0; g < n_mfon; ++g) g_mfon_sq += gh.g[n_rot + n_fon + g] * gh.g[n_rot + n_fon + g];
+            outfile->Printf("  [AUTOPILOT] iter=%d BOUNDARY ODB: ||g_orb||=%.4e ||g_fon||=%.4e ||g_mfon||=%.4e"
+                            " (zeroed H_of%s)\n",
+                            iteration_, std::sqrt(g_orb_sq), std::sqrt(g_fon_sq), std::sqrt(g_mfon_sq),
+                            n_mfon > 0 ? " + H_om" : "");
         }
     }
 
@@ -1248,9 +1319,7 @@ void REKS::combined_step() {
         bool locked_lower = (fon_k <= 1e-8) && (g_fon_k > 0);
         if (locked_upper || locked_lower) {
             int idx = n_rot + k;
-            // Zero gradient
             gh.g[idx] = 0.0;
-            // Zero row and column in H, set diagonal to 1.0
             for (int j = 0; j < N; ++j) {
                 gh.H[idx * N + j] = 0.0;
                 gh.H[j * N + idx] = 0.0;
@@ -1259,6 +1328,28 @@ void REKS::combined_step() {
             if (reks_debug_ >= 1) {
                 outfile->Printf("  [TRAH] iter=%d KKT-eliminate fon%d (f=%.6f, g=%+.6f)\n", iteration_, k, fon_k,
                                 g_fon_k);
+            }
+        }
+    }
+    // KKT elimination for m-FON, symmetric to n-FON. Initial m=1.0 puts all
+    // m-geminals interior, so this only fires if the joint step walks an
+    // m-FON into [0, 1e-8] or [2-1e-8, 2].
+    for (int g = 0; g < n_mfon; ++g) {
+        double mfon_g = x_current[n_rot + n_fon + g];
+        double g_m_g = gh.g[n_rot + n_fon + g];
+        bool locked_upper = (mfon_g >= 2.0 - 1e-8) && (g_m_g < 0);
+        bool locked_lower = (mfon_g <= 1e-8) && (g_m_g > 0);
+        if (locked_upper || locked_lower) {
+            int idx = n_rot + n_fon + g;
+            gh.g[idx] = 0.0;
+            for (int j = 0; j < N; ++j) {
+                gh.H[idx * N + j] = 0.0;
+                gh.H[j * N + idx] = 0.0;
+            }
+            gh.H[idx * N + idx] = 1.0;
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [TRAH] iter=%d KKT-eliminate mfon%d (m=%.6f, g=%+.6f)\n",
+                                iteration_, g, mfon_g, g_m_g);
             }
         }
     }
@@ -1330,11 +1421,23 @@ void REKS::combined_step() {
                 outfile->Printf(" fon%d=%.4f->%.4f(delta=%+.6f)", k, fon, fon_new, s_fon);
             }
         }
+        for (int g = 0; g < n_mfon; ++g) {
+            double mfon = x_current[n_rot + n_fon + g];
+            double s_mfon = step_result.step[n_rot + n_fon + g];
+            double mfon_new = mfon + s_mfon;
+            if (std::abs(s_mfon) < 1e-12 && (mfon >= 2.0 - 1e-8 || mfon <= 1e-8)) {
+                outfile->Printf(" mfon%d=%.4f(clamped,delta=0)", g, mfon);
+            } else {
+                outfile->Printf(" mfon%d=%.4f->%.4f(delta=%+.6f)", g, mfon, mfon_new, s_mfon);
+            }
+        }
         // Orbital step fraction
-        double s_orb_sq = 0.0, s_fon_sq = 0.0;
+        double s_orb_sq = 0.0, s_fon_sq = 0.0, s_mfon_sq = 0.0;
         for (int i = 0; i < n_rot; ++i) s_orb_sq += step_result.step[i] * step_result.step[i];
         for (int k = 0; k < n_fon; ++k) s_fon_sq += step_result.step[n_rot + k] * step_result.step[n_rot + k];
-        double s_total = std::sqrt(s_orb_sq + s_fon_sq);
+        for (int g = 0; g < n_mfon; ++g)
+            s_mfon_sq += step_result.step[n_rot + n_fon + g] * step_result.step[n_rot + n_fon + g];
+        double s_total = std::sqrt(s_orb_sq + s_fon_sq + s_mfon_sq);
         outfile->Printf(" orb_frac=%.4f\n", s_total > 1e-15 ? std::sqrt(s_orb_sq) / s_total : 0.0);
     }
 
@@ -1672,40 +1775,70 @@ void REKS::combined_step() {
     }
     trah_state_.prev_predicted = step_result.predicted_decrease;
 
-    // Decompose predicted decrease into orb/fon/cross contributions
-    // dE = g^T s + 0.5 s^T H s, split by subspace blocks
+    // Decompose predicted decrease into (orb, n-FON, m-FON, cross_on, cross_om)
+    // contributions. dE = g^T s + 0.5 s^T H s, split by subspace blocks.
+    //
+    // H_nm is identically zero because every SA microstate separates into
+    // pure-n (PPS) or pure-m (OSSx) factors, giving d2C^K / (dn dm) = 0
+    // per config. pred_cross_nm is therefore omitted rather than computed;
+    // the invariant is enforced at build time by the CMake separability
+    // validator, not by a runtime assert (which would crash on float noise).
     {
-        double pred_orb = 0.0, pred_fon = 0.0, pred_cross = 0.0;
+        const int nf_begin = n_rot;
+        const int nf_end   = n_rot + n_fon;
+        const int mf_begin = n_rot + n_fon;
+        const int mf_end   = N;
+
+        double pred_orb = 0.0, pred_nfon = 0.0, pred_mfon = 0.0;
+        double pred_cross_on = 0.0, pred_cross_om = 0.0;
         const auto& s = step_result.step;
         const auto& g = gh.g;
         const auto& H = gh.H;
-        // Orbital: g_orb^T s_orb + 0.5 s_orb^T H_oo s_orb
+
+        // Orbital block: g_orb^T s_orb + 0.5 s_orb^T H_oo s_orb
         for (int i = 0; i < n_rot; ++i) {
             pred_orb += g[i] * s[i];
             for (int j = 0; j < n_rot; ++j) {
                 pred_orb += 0.5 * s[i] * H[i * N + j] * s[j];
             }
         }
-        // FON: g_fon^T s_fon + 0.5 s_fon^T H_ff s_fon
-        for (int i = n_rot; i < N; ++i) {
-            pred_fon += g[i] * s[i];
-            for (int j = n_rot; j < N; ++j) {
-                pred_fon += 0.5 * s[i] * H[i * N + j] * s[j];
+        // n-FON block
+        for (int i = nf_begin; i < nf_end; ++i) {
+            pred_nfon += g[i] * s[i];
+            for (int j = nf_begin; j < nf_end; ++j) {
+                pred_nfon += 0.5 * s[i] * H[i * N + j] * s[j];
             }
         }
-        // Cross: s_orb^T H_of s_fon (both off-diagonal blocks)
+        // m-FON block
+        for (int i = mf_begin; i < mf_end; ++i) {
+            pred_mfon += g[i] * s[i];
+            for (int j = mf_begin; j < mf_end; ++j) {
+                pred_mfon += 0.5 * s[i] * H[i * N + j] * s[j];
+            }
+        }
+        // Cross_on: 2 * s_orb^T H_of s_nfon (sum both off-diagonal halves)
         for (int i = 0; i < n_rot; ++i) {
-            for (int j = n_rot; j < N; ++j) {
-                pred_cross += s[i] * H[i * N + j] * s[j];
+            for (int j = nf_begin; j < nf_end; ++j) {
+                pred_cross_on += s[i] * H[i * N + j] * s[j];
             }
         }
-        // Note: pred_orb + pred_fon + pred_cross should equal -predicted_decrease
-        step_result.pred_orb = -pred_orb;  // flip sign: positive = decrease
-        step_result.pred_fon = -pred_fon;
-        step_result.pred_cross = -pred_cross;
-        trah_state_.prev_pred_orb = step_result.pred_orb;
-        trah_state_.prev_pred_fon = step_result.pred_fon;
-        trah_state_.prev_pred_cross = step_result.pred_cross;
+        // Cross_om: 2 * s_orb^T H_om s_mfon
+        for (int i = 0; i < n_rot; ++i) {
+            for (int j = mf_begin; j < mf_end; ++j) {
+                pred_cross_om += s[i] * H[i * N + j] * s[j];
+            }
+        }
+
+        step_result.pred_orb       = -pred_orb;       // flip sign: positive = decrease
+        step_result.pred_nfon      = -pred_nfon;
+        step_result.pred_mfon      = -pred_mfon;
+        step_result.pred_cross_on  = -pred_cross_on;
+        step_result.pred_cross_om  = -pred_cross_om;
+        trah_state_.prev_pred_orb      = step_result.pred_orb;
+        trah_state_.prev_pred_nfon     = step_result.pred_nfon;
+        trah_state_.prev_pred_mfon     = step_result.pred_mfon;
+        trah_state_.prev_pred_cross_on = step_result.pred_cross_on;
+        trah_state_.prev_pred_cross_om = step_result.pred_cross_om;
     }
 
     // 8. Apply FON step (save pre-step values for diagnostics)
@@ -1735,6 +1868,23 @@ void REKS::combined_step() {
 
         fon_post[k] = new_fon;
         active_space_->set_n_fon(k, new_fon);
+    }
+
+    // Apply m-FON step with the same margin/clamp policy as n-FON.
+    std::vector<double> mfon_pre(n_mfon), mfon_post(n_mfon);
+    for (int g = 0; g < n_mfon; ++g) {
+        mfon_pre[g] = x_current[n_rot + n_fon + g];
+        double delta_m = step_result.step[n_rot + n_fon + g];
+        double new_mfon = mfon_pre[g] + delta_m;
+        new_mfon = std::max(0.0, std::min(2.0, new_mfon));
+        if (new_mfon >= 2.0 - fon_bnd_margin && mfon_pre[g] < 2.0 - fon_bnd_margin) {
+            new_mfon = 2.0 - fon_bnd_margin;
+        }
+        if (new_mfon <= fon_bnd_margin && mfon_pre[g] > fon_bnd_margin) {
+            new_mfon = fon_bnd_margin;
+        }
+        mfon_post[g] = new_mfon;
+        active_space_->set_m_fon(g, new_mfon);
     }
 
     // 8b. Simplex projection for multi-orbital units (no-op for GVB(2,2)).
@@ -1796,10 +1946,15 @@ void REKS::combined_step() {
     // BFGS: store applied step for next iteration's secant pair.
     // Kappa: use step_result.step (after intra-pair damping in 6c).
     // FON: use actual delta (after boundary clamping), not raw TRS step.
+    // BFGS itself is scoped to n_rot x n_rot (see section 5d); the extended
+    // slots for n-FON and m-FON are carried through only for size consistency
+    // with g and are not consumed by the rank-2 update.
     {
         bfgs_prev_step_.resize(N);
         for (int i = 0; i < n_rot; ++i) bfgs_prev_step_[i] = step_result.step[i];
         for (int k = 0; k < n_fon; ++k) bfgs_prev_step_[n_rot + k] = fon_post[k] - fon_pre[k];
+        for (int g = 0; g < n_mfon; ++g)
+            bfgs_prev_step_[n_rot + n_fon + g] = mfon_post[g] - mfon_pre[g];
     }
 
     // kDIIS: record whether this iteration used kDIIS (for energy check next iter)
@@ -1836,29 +1991,39 @@ void REKS::combined_step() {
 
         // Step-gradient alignment (cos = -1 means steepest descent, ~0 means TR fighting Newton)
         {
-            double dot_total = 0.0, dot_orb = 0.0, dot_fon = 0.0;
-            double sn_orb = 0.0, gn_orb = 0.0, sn_fon = 0.0, gn_fon = 0.0;
+            double dot_orb = 0.0, dot_nfon = 0.0, dot_mfon = 0.0;
+            double sn_orb = 0.0, gn_orb = 0.0;
+            double sn_nfon = 0.0, gn_nfon = 0.0;
+            double sn_mfon = 0.0, gn_mfon = 0.0;
             for (int i = 0; i < n_rot; ++i) {
                 dot_orb += step_result.step[i] * gh.g[i];
-                sn_orb += step_result.step[i] * step_result.step[i];
-                gn_orb += gh.g[i] * gh.g[i];
+                sn_orb  += step_result.step[i] * step_result.step[i];
+                gn_orb  += gh.g[i] * gh.g[i];
             }
-            for (int i = n_rot; i < N; ++i) {
-                dot_fon += step_result.step[i] * gh.g[i];
-                sn_fon += step_result.step[i] * step_result.step[i];
-                gn_fon += gh.g[i] * gh.g[i];
+            for (int i = n_rot; i < n_rot + n_fon; ++i) {
+                dot_nfon += step_result.step[i] * gh.g[i];
+                sn_nfon  += step_result.step[i] * step_result.step[i];
+                gn_nfon  += gh.g[i] * gh.g[i];
             }
-            dot_total = dot_orb + dot_fon;
+            for (int i = n_rot + n_fon; i < N; ++i) {
+                dot_mfon += step_result.step[i] * gh.g[i];
+                sn_mfon  += step_result.step[i] * step_result.step[i];
+                gn_mfon  += gh.g[i] * gh.g[i];
+            }
+            double dot_total  = dot_orb + dot_nfon + dot_mfon;
             double denom_total = step_norm * g_norm;
-            double denom_orb = std::sqrt(sn_orb) * std::sqrt(gn_orb);
-            double denom_fon = std::sqrt(sn_fon) * std::sqrt(gn_fon);
-            outfile->Printf("  [TRAH] iter=%d cos(step,g): total=%+.4f orb=%+.4f fon=%+.4f\n", it,
-                            denom_total > 1e-15 ? dot_total / denom_total : 0.0,
-                            denom_orb > 1e-15 ? dot_orb / denom_orb : 0.0,
-                            denom_fon > 1e-15 ? dot_fon / denom_fon : 0.0);
+            double denom_orb  = std::sqrt(sn_orb)  * std::sqrt(gn_orb);
+            double denom_nfon = std::sqrt(sn_nfon) * std::sqrt(gn_nfon);
+            double denom_mfon = std::sqrt(sn_mfon) * std::sqrt(gn_mfon);
+            outfile->Printf("  [TRAH] iter=%d cos(step,g): total=%+.4f orb=%+.4f nfon=%+.4f mfon=%+.4f\n", it,
+                            denom_total > 1e-15 ? dot_total  / denom_total  : 0.0,
+                            denom_orb   > 1e-15 ? dot_orb    / denom_orb    : 0.0,
+                            denom_nfon  > 1e-15 ? dot_nfon   / denom_nfon   : 0.0,
+                            denom_mfon  > 1e-15 ? dot_mfon   / denom_mfon   : 0.0);
         }
 
-        // Build labels for combined vector: k(p,q) for rotations, f(p,q) for FON pairs
+        // Build labels for combined vector: k(p,q) for rotations, f(p,q) for
+        // n-FON pairs, m(p,q) for m-FON geminals.
         std::vector<std::string> labels(N);
         {
             int idx = 0;
@@ -1873,6 +2038,12 @@ void REKS::combined_step() {
                 const auto& uu = active_space_->unit(k);
                 labels[n_rot + k] = "f(" + std::to_string(active_mo_indices_[uu.orbitals[0]]) + "," +
                                     std::to_string(active_mo_indices_[uu.orbitals[1]]) + ")";
+            }
+            for (int g = 0; g < n_mfon; ++g) {
+                const auto& mg = active_space_->m_geminal(g);
+                labels[n_rot + n_fon + g] = "m(" +
+                    std::to_string(active_mo_indices_[mg.orbitals[0]]) + "," +
+                    std::to_string(active_mo_indices_[mg.orbitals[1]]) + ")";
             }
         }
 
@@ -1932,7 +2103,7 @@ void REKS::combined_step() {
             outfile->Printf(" ]\n");
         }
 
-        // Max orbital-FON cross-coupling per FON parameter
+        // Max orbital-FON cross-coupling per n-FON parameter
         outfile->Printf("  [TRAH] iter=%d h_of_cross:", it);
         for (int k = 0; k < n_fon; ++k) {
             int fon_idx = n_rot + k;
@@ -1944,6 +2115,21 @@ void REKS::combined_step() {
             outfile->Printf(" fon%d_max=%.6f", k, max_cross);
         }
         outfile->Printf("\n");
+
+        // Max orbital-m-FON cross-coupling per m-FON parameter
+        if (n_mfon > 0) {
+            outfile->Printf("  [TRAH] iter=%d h_om_cross:", it);
+            for (int g = 0; g < n_mfon; ++g) {
+                int mfon_idx = n_rot + n_fon + g;
+                double max_cross = 0.0;
+                for (int r = 0; r < n_rot; ++r) {
+                    double v = std::abs(gh.H[r * N + mfon_idx]);
+                    if (v > max_cross) max_cross = v;
+                }
+                outfile->Printf(" mfon%d_max=%.6f", g, max_cross);
+            }
+            outfile->Printf("\n");
+        }
 
         // H_ff eigenvalues (raw -> clipped)
         if (!gh.hff_evals_raw.empty()) {
@@ -1985,8 +2171,25 @@ void REKS::combined_step() {
             }
         }
 
-        // Full Hessian with labels
-        if (N <= 20) {
+        // H_mm matrix (n_mfon x n_mfon); shows off-diagonal (non-zero for REKS(6,6)).
+        if (!gh.hmm_full.empty()) {
+            int nm = gh.n_mfon;
+            outfile->Printf("  [TRAH] iter=%d H_mm: %*s", it, lw, "");
+            for (int j = 0; j < nm; ++j) {
+                outfile->Printf(" %*s", lw, labels[n_rot + n_fon + j].c_str());
+            }
+            outfile->Printf("\n");
+            for (int i = 0; i < nm; ++i) {
+                outfile->Printf("  [TRAH] iter=%d H_mm: %*s", it, lw, labels[n_rot + n_fon + i].c_str());
+                for (int j = 0; j < nm; ++j) {
+                    outfile->Printf(" %*.6f", lw, gh.hmm_full[i * nm + j]);
+                }
+                outfile->Printf("\n");
+            }
+        }
+
+        // Full Hessian with labels (raised cutoff to cover REKS(6,6) N=21)
+        if (N <= 25) {
             // Header row
             outfile->Printf("  [TRAH] iter=%d H: %*s", it, lw, "");
             for (int j = 0; j < N; ++j) {
@@ -2015,6 +2218,20 @@ void REKS::combined_step() {
                             fon_post[k]);
         }
         outfile->Printf("\n");
+
+        // m-FON trajectory: pre -> post with delta. Needed because per-iter
+        // m-FON drift can be ~1e-3 while energy convergence is 1e-7, so
+        // without this line m-FON movement is invisible in logs.
+        if (n_mfon > 0) {
+            outfile->Printf("  [TRAH] iter=%d mFON:", it);
+            for (int g = 0; g < n_mfon; ++g) {
+                outfile->Printf(" %s=%.6f%+.6f->%.6f(delta=%+.6f)",
+                                labels[n_rot + n_fon + g].c_str(),
+                                mfon_pre[g], step_result.step[n_rot + n_fon + g],
+                                mfon_post[g], mfon_post[g] - mfon_pre[g]);
+            }
+            outfile->Printf("\n");
+        }
     }
 
     timer_off("REKS: combined_step");
@@ -2302,6 +2519,7 @@ void REKS::reks_common_init() {
         trah_state_.trust_radius = 0.1;   // conservative initial TR (orbital rotations are sensitive)
         basin_escape_ = BasinEscapeState();
         basin_escape_.boundary_count.assign(active_space_->n_n_geminals(), 0);
+        basin_escape_.boundary_count_m.assign(active_space_->n_m_geminals(), 0);
     }
 
     // GVB-DIIS convergence accelerator (Muller et al. JCP 100, 1226, 1994)

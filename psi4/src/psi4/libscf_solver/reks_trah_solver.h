@@ -75,16 +75,23 @@ namespace reks {
 // Data structures
 // ============================================================================
 
-/// Result of a single TRAH step computation
+/// Result of a single TRAH step computation.
+///
+/// Predicted decrease is decomposed into five independent pieces that sum to
+/// predicted_decrease (H_nm = 0 by the separability theorem, so there is no
+/// pred_cross_nm term). The split lets the AHC controller respond to the
+/// actual block scales instead of lumping n-FON and m-FON into one mean.
 struct TRAHResult {
-    std::vector<double> step;   ///< Step vector (size N)
-    double predicted_decrease;  ///< Predicted energy decrease (positive = good)
-    double pred_orb = 0.0;      ///< Predicted decrease: orbital subspace contribution
-    double pred_fon = 0.0;      ///< Predicted decrease: FON subspace contribution
-    double pred_cross = 0.0;    ///< Predicted decrease: orbital-FON cross-coupling
-    double mu;                  ///< AH eigenvalue (level shift)
-    int n_active_bounds;        ///< Number of variables fixed at bounds
-    bool step_on_boundary;      ///< Step reached trust region boundary
+    std::vector<double> step;       ///< Step vector (size N)
+    double predicted_decrease;      ///< Predicted energy decrease (positive = good)
+    double pred_orb = 0.0;          ///< Decomp: orbital subspace contribution
+    double pred_nfon = 0.0;         ///< Decomp: n-FON subspace contribution
+    double pred_mfon = 0.0;         ///< Decomp: m-FON subspace contribution
+    double pred_cross_on = 0.0;     ///< Decomp: orbital x n-FON cross-coupling
+    double pred_cross_om = 0.0;     ///< Decomp: orbital x m-FON cross-coupling
+    double mu;                      ///< AH eigenvalue (level shift)
+    int n_active_bounds;            ///< Number of variables fixed at bounds
+    bool step_on_boundary;          ///< Step reached trust region boundary
 };
 
 /// Persistent state across macro-iterations for trust-radius management
@@ -92,9 +99,11 @@ struct TRAHState {
     double trust_radius = 0.4;     ///< Current trust radius (Molpro/ORCA default)
     double prev_energy = 0.0;      ///< E_SA from previous macro-iteration
     double prev_predicted = 0.0;   ///< Predicted decrease from previous step
-    double prev_pred_orb = 0.0;    ///< Previous pred: orbital contribution
-    double prev_pred_fon = 0.0;    ///< Previous pred: FON contribution
-    double prev_pred_cross = 0.0;  ///< Previous pred: cross-coupling
+    double prev_pred_orb = 0.0;        ///< Previous pred: orbital contribution
+    double prev_pred_nfon = 0.0;       ///< Previous pred: n-FON contribution
+    double prev_pred_mfon = 0.0;       ///< Previous pred: m-FON contribution
+    double prev_pred_cross_on = 0.0;   ///< Previous pred: orbital x n-FON cross
+    double prev_pred_cross_om = 0.0;   ///< Previous pred: orbital x m-FON cross
     bool initialized = false;      ///< Has prev_energy been set?
     double prev_rho = 1.0;         ///< rho from previous step (actual/predicted)
 

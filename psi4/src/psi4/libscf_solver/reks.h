@@ -296,23 +296,28 @@ class REKS : public HF {
     /// resets FON to 1.0, freezes for N iterations (orbital-only optimization via DIIS),
     /// then releases for TRAH joint optimization in the correct basin.
     struct BasinEscapeState {
-        bool active = false;              ///< Currently in freeze phase
-        int freeze_remaining = 0;         ///< Iterations left in freeze
-        std::vector<int> boundary_count;  ///< Per-pair: consecutive iters at boundary
-        double pre_escape_energy = 0.0;   ///< E_SA before escape (for comparison)
-        bool escape_attempted = false;    ///< Already tried once (don't loop)
+        bool active = false;                ///< Currently in freeze phase
+        int freeze_remaining = 0;           ///< Iterations left in freeze
+        std::vector<int> boundary_count;    ///< Per-n-geminal: consecutive iters at boundary
+        std::vector<int> boundary_count_m;  ///< Per-m-geminal: consecutive iters at boundary
+        double pre_escape_energy = 0.0;     ///< E_SA before escape (for comparison)
+        bool escape_attempted = false;      ///< Already tried once (don't loop)
     };
     BasinEscapeState basin_escape_;
 
     // AHC: Adaptive Hessian Correction (PI-controller from rho feedback).
-    // Adds diagonal shift to H_oo and H_ff when step quality rho is low.
-    // Complements BFGS: AHC handles boundary regime (kappa~0), BFGS handles post-boundary.
-    double ahc_rho_smooth_ = 1.0;              ///< EMA of step quality rho
-    double ahc_pred_orb_frac_smooth_ = 0.5;    ///< EMA of orbital fraction of predicted dE
-    double ahc_integral_ = 0.0;                ///< Accumulated I-term for AHC
-    static constexpr double AHC_BETA_ = 0.3;   ///< EMA smoothing coefficient
-    static constexpr double AHC_I_RATE_ = 0.15; ///< I-term accumulation rate
-    static constexpr double AHC_I_MAX_ = 20.0;  ///< I-term anti-windup cap
+    // Adds diagonal shift to H_oo, H_ff (n-FON), H_mm (m-FON) when step quality
+    // rho is low. Three separate EMA fractions (summing to 1) drive three
+    // separate lambdas, because H_ff and H_mm differ by ~O(10) near the
+    // boundary and a lumped mean biases one block.
+    double ahc_rho_smooth_ = 1.0;                 ///< EMA of step quality rho
+    double ahc_pred_orb_frac_smooth_ = 0.5;       ///< EMA orbital fraction of pred dE
+    double ahc_pred_nfon_frac_smooth_ = 0.5;      ///< EMA n-FON fraction of pred dE
+    double ahc_pred_mfon_frac_smooth_ = 0.0;      ///< EMA m-FON fraction of pred dE (0 when inactive)
+    double ahc_integral_ = 0.0;                   ///< Accumulated I-term for AHC
+    static constexpr double AHC_BETA_ = 0.3;      ///< EMA smoothing coefficient
+    static constexpr double AHC_I_RATE_ = 0.15;   ///< I-term accumulation rate
+    static constexpr double AHC_I_MAX_ = 20.0;    ///< I-term anti-windup cap
 
     // PGC: Projected Gradient Convergence (diagnostic only)
     bool pgc_boundary_stationary_ = false;      ///< All FON at KKT boundary

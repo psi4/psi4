@@ -60,17 +60,32 @@
 namespace psi {
 namespace reks {
 
-/// Result of combined gradient+Hessian computation
+/// Result of combined gradient+Hessian computation.
+///
+/// Layout of g (size N = n_rot + n_fon + n_mfon):
+///   [0 .. n_rot)                          kappa orbital rotations
+///   [n_rot .. n_rot + n_fon)              n-FON (Psi_0 occupations)
+///   [n_rot + n_fon .. N)                  m-FON (Psi_1 occupations)
+///
+/// Same layout for H as a row-major NxN block matrix. The H_nm block (n-FON
+/// x m-FON) is identically zero because every SA microstate separates into
+/// pure-n (PPS) or pure-m (OSSx) factors, giving d2C^K / (dn dm) = 0 per
+/// config. The invariant is re-checked at build time by
+/// cmake/scripts/validate_reks_separability.py.
 struct CombinedGradient {
     int n_rot;                  ///< Number of orbital rotation parameters
-    int n_fon;                  ///< Number of FON parameters
-    std::vector<double> g;      ///< Combined gradient (size n_rot + n_fon)
+    int n_fon;                  ///< Number of n-FON parameters
+    int n_mfon = 0;             ///< Number of m-FON parameters (0 when inactive)
+    std::vector<double> g;      ///< Combined gradient (size n_rot + n_fon + n_mfon)
     std::vector<double> H;      ///< Combined Hessian (size N*N, row-major)
     int n_hff_clipped = 0;              ///< Number of H_ff eigenvalues clipped (diagnostics)
     std::vector<double> hff_evals_raw;  ///< H_ff eigenvalues before clipping
     std::vector<double> hff_raw;        ///< Raw H_ff matrix (n_fon x n_fon) before clipping
     std::vector<double> hoo_evals_raw;  ///< H_oo eigenvalues (diagnostics)
     std::vector<double> hoo_full;       ///< Full A^{1e} matrix (n_rot x n_rot, raw, for SR1 init)
+    std::vector<double> hmm_diag;       ///< H_mm diagonal (size n_mfon) (diagnostics)
+    std::vector<double> hmm_full;       ///< Full H_mm (size n_mfon*n_mfon) incl off-diag
+    std::vector<double> hom_raw;        ///< Raw H_om (size n_rot*n_mfon) cross block
 };
 
 /// Static methods assembling gradient and Hessian for TRAH from REKS quantities.
@@ -319,34 +334,121 @@ class REKSGradientEngine {
     }
 
     // ========================================================================
+    // Step 4c: Orbital-m-FON cross-Hessian
+    // ========================================================================
+
+    /// Compute orbital-m-FON cross-Hessian H_om (parallel to compute_cross_hessian).
+    ///
+    /// H_{(p,q), g} = -2 * sum_K w_K * sum_L (dC_L^K / dm_g) * G_L(p,q)
+    ///
+    /// where the outer sum runs over every MWeightContribution {K, dC, d2C}
+    /// produced by active_space->compute_m_weight_derivs(g). REKS(4,4)
+    /// returns one contribution per g; REKS(6,6) returns two per g because
+    /// each m-geminal drives two distinct configs with distinct SA weights,
+    /// so a singular-K API would silently drop ~half of H_om.
+    ///
+    /// Weight snapshot w_configs_sa is built by the caller in the same form
+    /// used by REKSActiveSpace::optimize_m_geminals (reks_active_space.cc:1438-1445).
+    ///
+    /// @return H_om as flat vector (n_rot * n_mfon), row-major:
+    ///         H_om[rot_idx * n_mfon + g]
+    static std::vector<double> compute_m_cross_hessian(
+        const std::vector<SharedMatrix>& F_MO_alpha_sa,
+        const std::vector<SharedMatrix>& F_MO_beta_sa,
+        REKSActiveSpace* active_space,
+        const std::vector<double>& w_configs_sa,
+        const std::vector<int>& active) {
+
+        int n_act = static_cast<int>(active.size());
+        int n_rot = n_act * (n_act - 1) / 2;
+        int n_mfon = active_space->n_m_geminals();
+        int n_sa_micro = active_space->n_sa_microstates();
+
+        std::vector<double> H_om(n_rot * n_mfon, 0.0);
+
+        for (int g = 0; g < n_mfon; ++g) {
+            auto contribs = active_space->compute_m_weight_derivs(g);
+            for (const auto& c : contribs) {
+                const double wK = w_configs_sa[c.config_K];
+
+                for (int L = 0; L < n_sa_micro; ++L) {
+                    if (std::abs(c.dC[L]) < 1e-14) continue;
+
+                    double** Fa = F_MO_alpha_sa[L]->pointer(0);
+                    double** Fb = F_MO_beta_sa[L]->pointer(0);
+
+                    int idx = 0;
+                    for (int i = 0; i < n_act; ++i) {
+                        for (int j = i + 1; j < n_act; ++j) {
+                            int ai = active[i];
+                            int aj = active[j];
+                            int na_i = active_space->alpha_occ(L, i);
+                            int nb_i = active_space->beta_occ(L, i);
+                            int na_j = active_space->alpha_occ(L, j);
+                            int nb_j = active_space->beta_occ(L, j);
+
+                            double G_L = na_i * Fa[ai][aj] + nb_i * Fb[ai][aj]
+                                       - na_j * Fa[aj][ai] - nb_j * Fb[aj][ai];
+
+                            H_om[idx * n_mfon + g] += -2.0 * wK * c.dC[L] * G_L;
+                            ++idx;
+                        }
+                    }
+                }
+            }
+        }
+        return H_om;
+    }
+
+    // ========================================================================
     // Step 5: Assembly -- combined gradient g(N) and Hessian H(NxN)
     // ========================================================================
 
     /// Assemble combined gradient and Hessian for the TRAH solver.
     ///
-    /// Layout: first n_rot orbital rotations, then n_fon FON parameters.
+    /// Layout: first n_rot orbital rotations, then n_fon n-FON, then n_mfon m-FON.
     ///
-    /// @param F_gen           Generalized Fock matrix from build_generalized_fock()
-    /// @param F_MO_alpha_sa   Per-microstate alpha MO Fock matrices
-    /// @param F_MO_beta_sa    Per-microstate beta MO Fock matrices
-    /// @param E_micro         Microstate energies
-    /// @param C_micro         Microstate weights
-    /// @param active_space    Active space object (for occupations, derivatives)
-    /// @param active          Active MO indices (absolute, 0-based)
+    /// @param F_gen             Generalized Fock matrix from build_generalized_fock()
+    /// @param F_MO_alpha_sa     Per-microstate alpha MO Fock matrices
+    /// @param F_MO_beta_sa      Per-microstate beta MO Fock matrices
+    /// @param E_micro           Microstate energies
+    /// @param C_micro           Microstate weights
+    /// @param active_space      Active space object (for occupations, derivatives)
+    /// @param active            Active MO indices (absolute, 0-based)
+    /// @param n_mfon_effective  Number of m-FON variables to include. Negative:
+    ///                          use active_space->n_m_geminals() (physical).
+    ///                          Zero: skip m-FON entirely (REKS(2,2) path that
+    ///                          preserves pre-m-FON baseline bitwise).
     static CombinedGradient compute(SharedMatrix F_gen, const std::vector<SharedMatrix>& F_MO_alpha_sa,
                                     const std::vector<SharedMatrix>& F_MO_beta_sa,
                                     const std::vector<double>& E_micro, const std::vector<double>& C_micro,
-                                    REKSActiveSpace* active_space, const std::vector<int>& active) {
+                                    REKSActiveSpace* active_space, const std::vector<int>& active,
+                                    int n_mfon_effective = -1) {
         int n_act = static_cast<int>(active.size());
         int n_rot = n_act * (n_act - 1) / 2;
         int n_fon = active_space->n_n_geminals();
-        int N = n_rot + n_fon;
+        int n_mfon = (n_mfon_effective < 0) ? active_space->n_m_geminals()
+                                            : n_mfon_effective;
+        int N = n_rot + n_fon + n_mfon;
 
         CombinedGradient result;
         result.n_rot = n_rot;
         result.n_fon = n_fon;
+        result.n_mfon = n_mfon;
         result.g.resize(N);
         result.H.assign(N * N, 0.0);
+
+        // SA-phase config weight snapshot (parallel to reks_active_space.cc:1438-1445
+        // optimize_m_geminals call site). Caller-built because the engine runs in SCF
+        // phase: sa_config_weight + hs_weight.
+        std::vector<double> w_configs_sa;
+        if (n_mfon > 0) {
+            w_configs_sa.assign(active_space->n_configs(), 0.0);
+            for (int K = 0; K < active_space->n_sa_configs(); ++K)
+                w_configs_sa[K] = active_space->sa_config_weight(K);
+            if (active_space->has_hs())
+                w_configs_sa[active_space->hs_config_index()] = active_space->hs_weight();
+        }
 
         // --- Gradient ---
 
@@ -414,13 +516,77 @@ class REKSGradientEngine {
             }
         }
 
-        // H_of: orbital-FON cross-coupling (symmetric: H_of^T in lower-left)
+        // H_of: orbital-n-FON cross-coupling (symmetric: H_of^T in lower-left)
         auto H_of = compute_cross_hessian(F_MO_alpha_sa, F_MO_beta_sa, active_space, active);
         for (int i = 0; i < n_rot; ++i) {
             for (int k = 0; k < n_fon; ++k) {
                 result.H[i * N + (n_rot + k)] = H_of[i * n_fon + k];
                 result.H[(n_rot + k) * N + i] = H_of[i * n_fon + k];
             }
+        }
+
+        // --- m-FON blocks (g_mfon, H_mm, H_om) ---
+        // Skipped entirely when n_mfon == 0 (REKS(2,2) path or variants whose
+        // compute_m_weight_derivs returns empty for every geminal).
+        if (n_mfon > 0) {
+            // g_mfon and H_mm diagonal via existing per-geminal energy derivs
+            // (internally sums across multi-contribution per g for REKS(6,6)).
+            result.hmm_diag.assign(n_mfon, 0.0);
+            result.hmm_full.assign(n_mfon * n_mfon, 0.0);
+            for (int g = 0; g < n_mfon; ++g) {
+                double dE = 0.0, d2E = 0.0;
+                active_space->compute_m_geminal_energy_derivs(
+                    g, w_configs_sa, E_micro, dE, d2E);
+                result.g[n_rot + n_fon + g] = dE;
+                result.hmm_diag[g] = d2E;
+                result.hmm_full[g * n_mfon + g] = d2E;
+            }
+
+            // H_mm off-diagonal: REKS(6,6) mixed helpers carry unconditional
+            // non-zero constants that do not vanish at m=1, so H_mm is
+            // structurally non-diagonal there. Other variants return empty
+            // (diagonal H_mm).
+            int n_sa_micro = active_space->n_sa_microstates();
+            for (int gi = 0; gi < n_mfon; ++gi) {
+                for (int gj = gi + 1; gj < n_mfon; ++gj) {
+                    double Hmm_ij = 0.0;
+                    for (const auto& c : active_space->compute_m_mixed_weight_derivs(gi, gj)) {
+                        const double wK = w_configs_sa[c.config_K];
+                        for (int L = 0; L < n_sa_micro; ++L) {
+                            Hmm_ij += wK * c.d2C_mixed[L] * E_micro[L];
+                        }
+                    }
+                    result.hmm_full[gi * n_mfon + gj] = Hmm_ij;
+                    result.hmm_full[gj * n_mfon + gi] = Hmm_ij;
+                }
+            }
+
+            // Assemble H_mm block into N-layout.
+            for (int gi = 0; gi < n_mfon; ++gi) {
+                for (int gj = 0; gj < n_mfon; ++gj) {
+                    result.H[(n_rot + n_fon + gi) * N + (n_rot + n_fon + gj)]
+                        = result.hmm_full[gi * n_mfon + gj];
+                }
+            }
+
+            // H_om: orbital x m-FON cross-coupling.
+            auto H_om = compute_m_cross_hessian(
+                F_MO_alpha_sa, F_MO_beta_sa, active_space, w_configs_sa, active);
+            result.hom_raw = H_om;
+            for (int i = 0; i < n_rot; ++i) {
+                for (int g = 0; g < n_mfon; ++g) {
+                    result.H[i * N + (n_rot + n_fon + g)] = H_om[i * n_mfon + g];
+                    result.H[(n_rot + n_fon + g) * N + i] = H_om[i * n_mfon + g];
+                }
+            }
+
+            // H_nm = 0 identically across all current SA variants: every SA
+            // config is separable into pure-n (PPS) or pure-m (OSSx) dependency,
+            // so d2C/(dn dm) = 0 for each config -> H_nm = 0. The invariant
+            // is re-checked at build time by
+            // cmake/scripts/validate_reks_separability.py. The
+            // (n_rot..n_rot+n_fon) x (n_rot+n_fon..N) block stays at the zero
+            // initialisation above.
         }
 
         return result;
