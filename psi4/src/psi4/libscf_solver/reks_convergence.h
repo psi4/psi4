@@ -495,6 +495,11 @@ class OrbitalGuard {
     /// Current adaptive shift value (read-only accessor for diagnostics)
     double adaptive_shift() const { return adaptive_shift_; }
 
+    /// Enable/disable adaptive decay of the staircase shift.
+    /// When false, compute_adaptive_shift() returns user_shift unchanged
+    /// (fixed staircase driven by the LEVEL_SHIFT input option).
+    void set_adaptive(bool enabled) { adaptive_enabled_ = enabled; }
+
    private:
     /**
      * @brief Compute adaptive level shift based on convergence feedback.
@@ -521,6 +526,14 @@ class OrbitalGuard {
         if (user_shift <= 0.0) {
             adaptive_shift_ = 0.0;
             return 0.0;
+        }
+
+        // Adaptive decay disabled (LEVEL_SHIFT_ADAPT=false):
+        // hold the staircase at the user-specified value for every iteration.
+        if (!adaptive_enabled_) {
+            adaptive_shift_ = user_shift;
+            adaptive_initialized_ = true;
+            return user_shift;
         }
 
         // First call or early iterations: use full user shift
@@ -574,6 +587,7 @@ class OrbitalGuard {
     // Adaptive shift state
     double adaptive_shift_ = 0.0;        ///< Current adaptive shift value
     bool adaptive_initialized_ = false;  ///< First-call flag
+    bool adaptive_enabled_ = true;       ///< LEVEL_SHIFT_ADAPT: when false, staircase is fixed at user_shift
     double prev_max_mix_ = 1.0;          ///< max_mix from previous post_diag (init=1.0 = conservative)
     int prev_n_swaps_ = 0;               ///< n_swaps from previous post_diag
 };

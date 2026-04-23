@@ -2306,6 +2306,10 @@ void REKS::reks_common_init() {
     reks_report_all_solutions_ = options_.get_bool("REKS_REPORT_ALL_SOLUTIONS");
     reks_enforce_symmetry_ = options_.get_bool("REKS_ENFORCE_SYMMETRY");
 
+    // LEVEL_SHIFT_ADAPT: when false, OrbitalGuard holds the staircase fixed
+    // at the user LEVEL_SHIFT for every SCF iteration (no decay, no floor).
+    orbital_guard_.set_adaptive(options_.get_bool("LEVEL_SHIFT_ADAPT"));
+
     // Parse REKS active space specification: [N, M, S, L, K, G, w_pps, scheme]
     if (!options_["REKS"].has_changed()) {
         throw PSIEXCEPTION(

@@ -1716,6 +1716,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Level shift (gap between adjacent shells) for GVB-DIIS F^D diagonal.
             Default 1.0. Smaller values (e.g., 0.6) reduce step damping. -*/
         options.add_double("REKS_GVB_LEVEL_SHIFT", 1.0);
+        /*- Adaptive REKS staircase level shift. When true (default), the shift
+            used in form_C's pair-aware staircase decays toward a floor when
+            orbital mixing is small and grows back toward the user LEVEL_SHIFT
+            when scrambling is detected. When false, the staircase is held
+            fixed at the user LEVEL_SHIFT for every SCF iteration. -*/
+        options.add_bool("LEVEL_SHIFT_ADAPT", true);
         /*- Iteration to start GVB-DIIS. Before this, standard F_reks is used (burn-in). -*/
         options.add_int("REKS_GVB_DIIS_START", 5);
         /*- Activate experimental FON solver path for debugging and development.
