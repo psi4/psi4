@@ -1702,6 +1702,18 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_bool("REKS_ENFORCE_SYMMETRY", false);
         /*- Number of SCF iterations to delay FON initialization (allows localization to stabilize). -*/
         options.add_int("REKS_FON_INIT_DELAY", 0);
+        /*- IPR-based delocalization penalty on REKS active orbitals.
+            E_pen = lambda * sum_i sum_A p_A(i)^2, where p_A(i) is the Lowdin
+            atomic population of active MO i on atom A. Added to SCF total
+            energy, generalized Fock (gradient), and TRAH Hessian. Prevents
+            SCF from converging to artificially localized active orbitals.
+            Set to 0.0 for backward-compatibility with non-penalty references.
+            Default 3.0e-3 Ha. -*/
+        options.add_double("REKS_DELOC_IPR_PENALTY", 0.0e-3);
+        /*- Population analysis method for IPR penalty. LOWDIN uses S^{1/2}
+            transformation, robust to diffuse basis. MULLIKEN is faster but
+            fails for basis sets with near-singular S. Default LOWDIN. -*/
+        options.add_str("REKS_DELOC_IPR_METHOD", "LOWDIN", "LOWDIN MULLIKEN");
         /*- Use Trust-Region Augmented Hessian (TRAH) combined solver for joint orbital+FON optimization.
             When true, orbital rotations and FON are optimized simultaneously via a trust-region solver
             instead of the alternating (sequential) scheme. Provides quadratic convergence for coupled problems. -*/

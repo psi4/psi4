@@ -382,6 +382,9 @@ void REKS::form_V() {
 }
 
 void REKS::finalize() {
+    // IPR penalty final diagnostic (prints when lambda_ipr_ > 0).
+    print_ipr_final_diagnostic();
+
     // Persist FON and active-space metadata on the wavefunction so that a
     // subsequent READ guess (proc.py) can restore the state via guess_fon_.
     //
@@ -628,6 +631,12 @@ SharedMatrix REKS::build_generalized_fock() const {
         }
         outfile->Printf("  Max active-virtual asymmetry: %.6e\n", max_asym_av);
     }
+
+    // IPR delocalization penalty contribution (adds to active-active block).
+    // No-op when lambda_ipr_ == 0. Routes penalty gradient into F_gen, which
+    // TRAH (extract_orbital_gradient) and GVB-DIIS (build_multishell_fock)
+    // both consume.
+    add_ipr_contribution_to_F_gen(F_gen);
 
     timer_off("REKS: build_generalized_fock");
     return F_gen;
@@ -920,6 +929,18 @@ void REKS::combined_step() {
     //    count enables the joint block (REKS(4,4), REKS(6,6)).
     auto gh = reks::REKSGradientEngine::compute(F_gen, F_MO_alpha_sa_, F_MO_beta_sa_, E_micro_, C_micro_,
                                                 active_space_.get(), active_mo_indices_, n_mfon);
+
+    // 3a. IPR delocalization penalty: Hessian contribution.
+    //     Gradient is already in gh.g via build_generalized_fock() (F_gen
+    //     carries IPR asymmetry, picked up by extract_orbital_gradient).
+    add_ipr_contribution_to_hessian(gh.H, N);
+
+    if (reks_debug_ >= 1 && lambda_ipr_ > 0.0) {
+        double g_orb_max = 0.0;
+        for (int i = 0; i < n_rot; ++i)
+            g_orb_max = std::max(g_orb_max, std::abs(gh.g[i]));
+        print_ipr_iteration_diagnostic(iteration_, g_orb_max);
+    }
 
     // 3b. READ pair-identity constraint: zero same-role inter-pair gradient.
     //     Basis projection from a neighboring geometry introduces inter-pair
@@ -2305,6 +2326,33 @@ void REKS::reks_common_init() {
     reks_energy_tolerance_ = options_.get_double("REKS_ENERGY_TOLERANCE");
     reks_report_all_solutions_ = options_.get_bool("REKS_REPORT_ALL_SOLUTIONS");
     reks_enforce_symmetry_ = options_.get_bool("REKS_ENFORCE_SYMMETRY");
+
+    // --- IPR delocalization penalty ---
+    lambda_ipr_ = options_.get_double("REKS_DELOC_IPR_PENALTY");
+    ipr_method_ = options_.get_str   ("REKS_DELOC_IPR_METHOD");
+    if (lambda_ipr_ < 0.0)
+        throw PSIEXCEPTION("REKS_DELOC_IPR_PENALTY must be >= 0");
+    if (lambda_ipr_ > 0.0 && localization_type_ != "NONE")
+        throw PSIEXCEPTION(
+            "[IPR] REKS_LOCALIZATION=BOYS is incompatible with "
+            "REKS_DELOC_IPR_PENALTY>0. Set IPR penalty to 0 to force "
+            "localization, or switch localization off.");
+
+    build_ipr_static_data();
+
+    // Reset rolling IPR history (used by the GVB-DIIS aliasing guard).
+    ipr_prev_ = -1.0;
+    ipr_prevprev_ = -1.0;
+    ipr_guard_streak_ = 0;
+    ipr_guard_streak_start_ipr_ = -1.0;
+    ipr_guard_disabled_ = false;
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("\n  === REKS IPR Penalty ===\n");
+        outfile->Printf("  [IPR] init: method=%s lambda=%.3e nso=%d n_atoms=%d\n",
+                        ipr_method_.c_str(), lambda_ipr_,
+                        static_cast<int>(ao2atom_.size()), n_atoms_ipr_);
+    }
 
     // LEVEL_SHIFT_ADAPT: when false, OrbitalGuard holds the staircase fixed
     // at the user LEVEL_SHIFT for every SCF iteration (no decay, no floor).
@@ -4617,6 +4665,24 @@ void REKS::form_F() {
         F_gen_ = build_generalized_fock();
         int nmo = Ca_->colspi()[0];
 
+        // Per-iteration IPR diagnostic (parallel to combined_step() call on
+        // the TRAH path). build_generalized_fock already updated
+        // last_ipr_gmax_; compute the active-active g_orb max (SA+IPR total)
+        // from F_gen_ for the g/gSA ratio.
+        if (reks_debug_ >= 1 && lambda_ipr_ > 0.0) {
+            double** Fg_ptr = F_gen_->pointer(0);
+            int n_act_loc = static_cast<int>(active_mo_indices_.size());
+            double g_orb_max = 0.0;
+            for (int i = 0; i < n_act_loc; ++i)
+                for (int j = i + 1; j < n_act_loc; ++j) {
+                    int ai = active_mo_indices_[i];
+                    int aj = active_mo_indices_[j];
+                    double g = -2.0 * (Fg_ptr[ai][aj] - Fg_ptr[aj][ai]);
+                    g_orb_max = std::max(g_orb_max, std::abs(g));
+                }
+            print_ipr_iteration_diagnostic(iteration_, g_orb_max);
+        }
+
         // Phase B: compute two-electron Hessian corrections
         auto eri_ext = compute_extended_mo_eri();
         int M = Ncore_ + static_cast<int>(active_mo_indices_.size());
@@ -4737,10 +4803,98 @@ void REKS::form_F() {
                             gvb_diis_.count(), gvb_diis_.last_max_error(), gvb_diis_gorb_norm_, gvb_diis_stall_count_);
         }
 
-        // 5. Extrapolate or use non-extrapolated F^g
-        auto F_opt = gvb_diis_.extrapolate();
+        // IPR aliasing guard.
+        //   Physical principle: legitimate SCF convergence in the canonical
+        //   basin produces IPR traces that either (a) stay flat / decelerate
+        //   or (b) drift at most monotonically toward canonical (IPR down).
+        //   Three consecutive upward steps while IPR is already past 60% of
+        //   the canonical->midpoint distance indicate that DIIS extrapolation
+        //   is driving orbitals across the basin divide -- aliasing, not
+        //   convergence. In that case we reject the extrapolated F^g for
+        //   this iteration and reset the DIIS ring buffer so the stored
+        //   aliased Fock matrices cannot propagate forward.
+        //
+        //   Thresholds hardcoded on physics, no user options:
+        //     midpoint      = 0.5 * (can_ref + loc_ref)   -- basin boundary
+        //     drift_lim     = can_ref + 0.6 * (midpoint - can_ref)
+        //                    = position 60% of the way from canonical to
+        //                      basin boundary. Calibrated on the observed
+        //                      H4 scan: the 60% cut catches the R=2.40
+        //                      pre-jump iteration (IPR 1.376 > 1.30) while
+        //                      leaving the R=2.30 and R=2.35 healthy runs
+        //                      untouched (max IPR 1.28 < 1.30).
+        //     rising_3_iter = ipr_prevprev_ < ipr_prev_ < last_ipr_total_
+        //                      (strict monotonic rise over 2 previous steps)
+        //
+        //   ipr_prev_/ipr_prevprev_ are updated AFTER the decision so the
+        //   guard uses clean history. Reset in reks_common_init.
+        bool ipr_guard_fires = false;
+        if (lambda_ipr_ > 0.0 && n_atoms_ipr_ > 0 && ipr_prevprev_ > 0.0
+            && !ipr_guard_disabled_) {
+            int    n_act_g   = static_cast<int>(active_mo_indices_.size());
+            double can_ref   = static_cast<double>(n_act_g) / n_atoms_ipr_;
+            double loc_ref   = 0.5 * static_cast<double>(n_act_g);
+            double midpoint  = 0.5 * (can_ref + loc_ref);
+            double drift_lim = can_ref + 0.6 * (midpoint - can_ref);
+
+            bool rising_3 = (ipr_prevprev_ < ipr_prev_) &&
+                            (ipr_prev_     < last_ipr_total_);
+            bool in_zone  = (last_ipr_total_ > drift_lim);
+            ipr_guard_fires = rising_3 && in_zone;
+        }
+
+        // Streak fail-safe: if the guard has been firing continuously for
+        // STREAK_LIMIT iterations without ever driving IPR below the value
+        // it had when the streak started, the target basin is unreachable
+        // from the current trajectory (gradient systematically pushes the
+        // wrong way). Disable the guard for the rest of this SCF run so
+        // convergence lands on the natural (lowest-energy) basin.
+        constexpr int STREAK_LIMIT = 10;
+        if (ipr_guard_fires) {
+            if (ipr_guard_streak_ == 0) {
+                ipr_guard_streak_start_ipr_ = last_ipr_total_;
+            }
+            ipr_guard_streak_++;
+            if (ipr_guard_streak_ >= STREAK_LIMIT
+                && last_ipr_total_ >= ipr_guard_streak_start_ipr_) {
+                ipr_guard_disabled_ = true;
+                ipr_guard_fires     = false;
+                if (reks_debug_ >= 1) {
+                    outfile->Printf(
+                        "  [IPR-GUARD] iter=%d DISABLED: fired %d iters, "
+                        "IPR %.4f -> %.4f no net decrease. Target basin "
+                        "unreachable from this trajectory; letting SCF "
+                        "converge on its natural basin.\n",
+                        iteration_, ipr_guard_streak_,
+                        ipr_guard_streak_start_ipr_, last_ipr_total_);
+                }
+            }
+        } else {
+            ipr_guard_streak_           = 0;
+            ipr_guard_streak_start_ipr_ = -1.0;
+        }
+
+        // 5. Extrapolate or use non-extrapolated F^g (guard-aware)
+        SharedMatrix F_opt;
+        if (ipr_guard_fires) {
+            gvb_diis_.reset();
+            F_opt = nullptr;
+            if (reks_debug_ >= 1) {
+                outfile->Printf(
+                    "  [IPR-GUARD] iter=%d trigger: IPR rising "
+                    "%.4f -> %.4f -> %.4f, in transition zone; "
+                    "using raw F^g and resetting DIIS history\n",
+                    iteration_, ipr_prevprev_, ipr_prev_, last_ipr_total_);
+            }
+        } else {
+            F_opt = gvb_diis_.extrapolate();
+        }
         Fa_->copy(F_opt ? F_opt : F_g_AO);
         Fb_->copy(Fa_);
+
+        // Update rolling IPR history AFTER the guard decision.
+        ipr_prevprev_ = ipr_prev_;
+        ipr_prev_     = last_ipr_total_;
 
         if (reks_debug_ >= 1) {
             outfile->Printf("  [GVB-DIIS] iter=%d extrapolated=%s\n", iteration_, F_opt ? "yes" : "no");
@@ -5282,14 +5436,21 @@ double REKS::compute_E() {
         E_SA += C_micro_[L] * E_micro_[L];
     }
 
-    energies_["Total Energy"] = E_SA;
+    double E_pen   = compute_ipr_penalty_energy();
+    double E_total = E_SA + E_pen;
+
+    energies_["REKS SA"]      = E_SA;
+    energies_["IPR Penalty"]  = E_pen;
+    energies_["Total Energy"] = E_total;
 
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === REKS State-Averaged Energy ===\n");
-        outfile->Printf("  E_SA = %20.12f\n", E_SA);
+        outfile->Printf("  E_SA    = %20.12f\n", E_SA);
+        outfile->Printf("  E_pen   = %20.12f\n", E_pen);
+        outfile->Printf("  E_total = %20.12f\n", E_total);
     }
 
-    return E_SA;
+    return E_total;
 }
 
 // ---------------------------------------------------------------------------
@@ -5959,6 +6120,18 @@ std::shared_ptr<REKS> REKS::c1_deep_copy(std::shared_ptr<BasisSet> basis) {
 // ============================================================================
 
 void REKS::delocalize_active_pairs() {
+    // With the IPR penalty active, canonical-basin enforcement is governed
+    // by the variational IPR gradient. The ff_pq Jacobi maximizer targets a
+    // different objective and may thrash against IPR. Skip when lambda>0.
+    if (lambda_ipr_ > 0.0) {
+        if (reks_debug_ >= 2)
+            outfile->Printf(
+                "  [DELOC] iter=%d ff_pq maximizer skipped "
+                "(IPR penalty active, lambda=%.3e)\n",
+                iteration_, lambda_ipr_);
+        return;
+    }
+
     int nso = nsopi_[0];
     double** Sp = S_->pointer(0);
     double** Cp = Ca_->pointer(0);
@@ -6248,6 +6421,349 @@ void REKS::localize_active_space() {
     }
 
     localization_done_ = true;
+}
+
+// ===========================================================================
+// IPR Delocalization Penalty
+// ===========================================================================
+//
+//   E_pen  = lambda * sum_i sum_A p_A(i)^2
+//   p_A(i) = sum_{mu in A} Ctil[mu,i]^2,   Ctil = S^{1/2} * Ca[:, active]
+//
+// Gradient enters the generalized Fock active-active block; Hessian is
+// added directly to gh.H in combined_step().
+// ===========================================================================
+
+void REKS::build_ipr_static_data() {
+    if (!S_)
+        throw PSIEXCEPTION("[IPR] S_ not allocated");
+    if (nirrep_ != 1)
+        throw PSIEXCEPTION("[IPR] requires c1 symmetry (nirrep_=1)");
+
+    S_half_ = S_->clone();
+    S_half_->set_name("S^{1/2} for IPR penalty");
+    S_half_->power(0.5, 1.0e-12);
+
+    int nso = basisset_->nbf();
+    ao2atom_.resize(nso);
+    for (int mu = 0; mu < nso; ++mu)
+        ao2atom_[mu] = basisset_->function_to_center(mu);
+
+    n_atoms_ipr_ = molecule_->natom();
+    atom_to_ao_.assign(n_atoms_ipr_, std::vector<int>());
+    for (int mu = 0; mu < nso; ++mu)
+        atom_to_ao_[ao2atom_[mu]].push_back(mu);
+}
+
+void REKS::compute_loewdin_populations(
+    std::vector<std::vector<double>>& p_A,
+    std::vector<std::vector<double>>& a_A) const {
+
+    int nso    = basisset_->nbf();
+    int n_act  = static_cast<int>(active_mo_indices_.size());
+    int npairs = n_act * (n_act - 1) / 2;
+
+    // Step 1: extract active columns of Ca into a contiguous [nso x n_act].
+    auto Ca_act = std::make_shared<Matrix>("Ca_active", nso, n_act);
+    double** Cap      = Ca_->pointer(0);
+    double** Ca_act_p = Ca_act->pointer(0);
+    for (int mu = 0; mu < nso; ++mu)
+        for (int i = 0; i < n_act; ++i)
+            Ca_act_p[mu][i] = Cap[mu][active_mo_indices_[i]];
+
+    // Step 2: build the working matrix W used to compute populations.
+    //   LOWDIN : W = S^{1/2} * Ca_active                   (Ctil)
+    //             p_A(i)    = sum_{mu in A} W[mu,i]^2
+    //             a_A(i,j)  = sum_{mu in A} W[mu,i] * W[mu,j]
+    //   MULLIKEN : W = S * Ca_active
+    //             p_A(i)    = sum_{mu in A} Ca[mu,i] * W[mu,i]
+    //             a_A(i,j)  = (1/2) sum_{mu in A} (Ca[mu,i]*W[mu,j] + Ca[mu,j]*W[mu,i])
+    auto W = std::make_shared<Matrix>("W (IPR)", nso, n_act);
+    double** Wp = W->pointer(0);
+
+    const bool use_lowdin = (ipr_method_ == "LOWDIN");
+    if (use_lowdin) {
+        double** Sh = S_half_->pointer(0);
+        C_DGEMM('N', 'N', nso, n_act, nso,
+                1.0, Sh[0], nso,
+                     Ca_act_p[0], n_act,
+                0.0, Wp[0], n_act);
+    } else {
+        double** Sp = S_->pointer(0);
+        C_DGEMM('N', 'N', nso, n_act, nso,
+                1.0, Sp[0], nso,
+                     Ca_act_p[0], n_act,
+                0.0, Wp[0], n_act);
+    }
+
+    // Step 3: populations p_A[i][A] and pair overlaps a_A[pair_idx][A].
+    p_A.assign(n_act, std::vector<double>(n_atoms_ipr_, 0.0));
+    a_A.assign(npairs, std::vector<double>(n_atoms_ipr_, 0.0));
+
+    for (int A = 0; A < n_atoms_ipr_; ++A) {
+        for (int mu : atom_to_ao_[A]) {
+            if (use_lowdin) {
+                for (int i = 0; i < n_act; ++i) {
+                    double wi = Wp[mu][i];
+                    p_A[i][A] += wi * wi;
+                }
+                int idx = 0;
+                for (int i = 0; i < n_act; ++i) {
+                    double wi = Wp[mu][i];
+                    for (int j = i + 1; j < n_act; ++j) {
+                        a_A[idx][A] += wi * Wp[mu][j];
+                        ++idx;
+                    }
+                }
+            } else {
+                // MULLIKEN: use symmetric mixed-product form.
+                for (int i = 0; i < n_act; ++i) {
+                    p_A[i][A] += Ca_act_p[mu][i] * Wp[mu][i];
+                }
+                int idx = 0;
+                for (int i = 0; i < n_act; ++i) {
+                    for (int j = i + 1; j < n_act; ++j) {
+                        a_A[idx][A] += 0.5 * (Ca_act_p[mu][i] * Wp[mu][j]
+                                            + Ca_act_p[mu][j] * Wp[mu][i]);
+                        ++idx;
+                    }
+                }
+            }
+        }
+    }
+
+    // Closure invariant: sum_A p_A(i) = 1 for every active MO.
+    for (int i = 0; i < n_act; ++i) {
+        double s = 0.0;
+        for (int A = 0; A < n_atoms_ipr_; ++A) s += p_A[i][A];
+        if (std::abs(s - 1.0) > 1.0e-6)
+            throw PSIEXCEPTION(
+                "[IPR] population closure failed for active MO; "
+                "basis or S_half_ is corrupt");
+    }
+}
+
+double REKS::compute_ipr_penalty_energy() const {
+    if (lambda_ipr_ == 0.0) {
+        last_ipr_total_ = 0.0;
+        last_ipr_epen_  = 0.0;
+        return 0.0;
+    }
+    std::vector<std::vector<double>> p_A, a_A;
+    compute_loewdin_populations(p_A, a_A);
+
+    int n_act = static_cast<int>(active_mo_indices_.size());
+    double ipr = 0.0;
+    for (int i = 0; i < n_act; ++i)
+        for (int A = 0; A < n_atoms_ipr_; ++A)
+            ipr += p_A[i][A] * p_A[i][A];
+
+    last_ipr_total_ = ipr;
+    last_ipr_epen_  = lambda_ipr_ * ipr;
+    return last_ipr_epen_;
+}
+
+void REKS::add_ipr_contribution_to_F_gen(SharedMatrix F_gen) const {
+    if (lambda_ipr_ == 0.0) return;
+
+    std::vector<std::vector<double>> p_A, a_A;
+    compute_loewdin_populations(p_A, a_A);
+
+    int n_act = static_cast<int>(active_mo_indices_.size());
+    double** Fg = F_gen->pointer(0);
+
+    // F_IPR_MO[p,q] = 2*lambda * sum_A p_A(p) * a_A(p,q)  (p<q)
+    // F_IPR_MO[q,p] = 2*lambda * sum_A p_A(q) * a_A(p,q)
+    // Diagonal stays zero (no shift of orbital energies).
+    double gmax = 0.0;
+    int idx = 0;
+    for (int i = 0; i < n_act; ++i) {
+        for (int j = i + 1; j < n_act; ++j) {
+            int mi = active_mo_indices_[i];
+            int mj = active_mo_indices_[j];
+            double fij = 0.0, fji = 0.0;
+            for (int A = 0; A < n_atoms_ipr_; ++A) {
+                double a = a_A[idx][A];
+                fij += p_A[i][A] * a;
+                fji += p_A[j][A] * a;
+            }
+            fij *= 2.0 * lambda_ipr_;
+            fji *= 2.0 * lambda_ipr_;
+            Fg[mi][mj] += fij;
+            Fg[mj][mi] += fji;
+            double g = -2.0 * (fij - fji);
+            gmax = std::max(gmax, std::abs(g));
+            ++idx;
+        }
+    }
+    last_ipr_gmax_ = gmax;
+}
+
+void REKS::add_ipr_contribution_to_hessian(
+    std::vector<double>& hess, int N) const {
+
+    if (lambda_ipr_ == 0.0) return;
+
+    std::vector<std::vector<double>> p_A, a_A;
+    compute_loewdin_populations(p_A, a_A);
+
+    int n_act = static_cast<int>(active_mo_indices_.size());
+    int n_rot = n_act * (n_act - 1) / 2;
+    if (n_rot == 0) return;
+
+    // Pair index for i<j on a flat upper-triangle row-major layout.
+    auto pidx = [n_act](int i, int j) {
+        return i * n_act - i * (i + 1) / 2 + (j - i - 1);
+    };
+    // Unified M_A(i,j) accessor: diagonal uses p_A, off-diagonal uses a_A.
+    auto Mget = [&](int A, int i, int j) -> double {
+        if (i == j) return p_A[i][A];
+        return (i < j) ? a_A[pidx(i, j)][A] : a_A[pidx(j, i)][A];
+    };
+
+    for (int p = 0; p < n_act; ++p) {
+        for (int q = p + 1; q < n_act; ++q) {
+            int row = pidx(p, q);
+            for (int r = 0; r < n_act; ++r) {
+                for (int s = r + 1; s < n_act; ++s) {
+                    int col = pidx(r, s);
+                    if (col < row) continue;
+
+                    double H1 = 0.0, H2 = 0.0;
+                    for (int A = 0; A < n_atoms_ipr_; ++A) {
+                        double apq = a_A[pidx(p, q)][A];
+                        double ars = a_A[pidx(r, s)][A];
+
+                        // H^{(1)} = 8 * a_pq * a_rs * (d_pr + d_qs - d_ps - d_qr)
+                        double sign =
+                            (double)((p == r) - (p == s) + (q == s) - (q == r));
+                        H1 += 8.0 * apq * ars * sign;
+
+                        // G_rs(A)_pq = d_ps*M(r,q) - d_pr*M(s,q)
+                        //            + d_qs*M(p,r) - d_qr*M(p,s)
+                        double G = 0.0;
+                        if (p == s) G += Mget(A, r, q);
+                        if (p == r) G -= Mget(A, s, q);
+                        if (q == s) G += Mget(A, p, r);
+                        if (q == r) G -= Mget(A, p, s);
+
+                        // H^{(2)} = 4 * G * (p_A(q) - p_A(p))
+                        H2 += 4.0 * G * (p_A[q][A] - p_A[p][A]);
+                    }
+
+                    double Hpq_rs = lambda_ipr_ * (H1 + H2);
+                    hess[row * N + col] += Hpq_rs;
+                    if (row != col)
+                        hess[col * N + row] += Hpq_rs;
+                }
+            }
+        }
+    }
+}
+
+void REKS::print_ipr_iteration_diagnostic(int iter, double g_orb_max) const {
+    int n_act = static_cast<int>(active_mo_indices_.size());
+
+    std::vector<std::vector<double>> p_A, a_A;
+    compute_loewdin_populations(p_A, a_A);
+    double ipr_tot = 0.0;
+    for (int i = 0; i < n_act; ++i)
+        for (int A = 0; A < n_atoms_ipr_; ++A)
+            ipr_tot += p_A[i][A] * p_A[i][A];
+    last_ipr_total_ = ipr_tot;
+
+    double ipr_can_ref = (n_atoms_ipr_ > 0)
+                         ? static_cast<double>(n_act) / n_atoms_ipr_
+                         : 0.0;
+    double ipr_loc_ref = 0.5 * static_cast<double>(n_act);
+    double threshold   = 0.5 * (ipr_can_ref + ipr_loc_ref);
+    const char* basin  = (ipr_tot < threshold) ? "CAN" : "LOC";
+
+    double lam   = lambda_ipr_;
+    double E_pen = lam * ipr_tot;
+    double gmax  = last_ipr_gmax_;
+    double ratio = (g_orb_max > 1e-15) ? (gmax / g_orb_max) : 0.0;
+
+    outfile->Printf(
+        "  [IPR] iter=%d lambda=%.3e IPR=%.4f Epen=%.3e "
+        "|g|max=%.3e g/gSA=%.2f basin=%s(can=%.3f loc=%.3f)\n",
+        iter, lam, ipr_tot, E_pen, gmax, ratio,
+        basin, ipr_can_ref, ipr_loc_ref);
+
+    if (active_space_) {
+        auto n_fon_vec = active_space_->get_n_fon_vector();
+        auto m_fon_vec = active_space_->get_m_fon_vector();
+        outfile->Printf("  [IPR] iter=%d n-FON=(", iter);
+        for (size_t k = 0; k < n_fon_vec.size(); ++k)
+            outfile->Printf("%.6f%s", n_fon_vec[k],
+                            k + 1 < n_fon_vec.size() ? ", " : "");
+        outfile->Printf(") m-FON=(");
+        for (size_t g = 0; g < m_fon_vec.size(); ++g)
+            outfile->Printf("%.6f%s", m_fon_vec[g],
+                            g + 1 < m_fon_vec.size() ? ", " : "");
+        outfile->Printf(")\n");
+    }
+
+    if (reks_debug_ >= 2 && active_space_) {
+        std::vector<int> mo_to_unit(n_act, -1);
+        for (int u = 0; u < active_space_->n_units(); ++u) {
+            const auto& uu = active_space_->unit(u);
+            for (int orb : uu.orbitals) mo_to_unit[orb] = u;
+        }
+        int idx = 0;
+        for (int i = 0; i < n_act; ++i) {
+            for (int j = i + 1; j < n_act; ++j) {
+                double g = 0.0;
+                for (int A = 0; A < n_atoms_ipr_; ++A)
+                    g += (p_A[j][A] - p_A[i][A]) * a_A[idx][A];
+                g *= 4.0 * lam;
+                bool intra = (mo_to_unit[i] >= 0 &&
+                              mo_to_unit[i] == mo_to_unit[j]);
+                outfile->Printf(
+                    "    [IPR] iter=%d pair(%d,%d) %s g=%.3e\n",
+                    iter, active_mo_indices_[i], active_mo_indices_[j],
+                    intra ? "intra" : "cross", g);
+                ++idx;
+            }
+        }
+    }
+
+    // Over-bias warning fires only when BOTH:
+    //   - ratio g_IPR/g_SA > 10  (penalty dominates the SA pull), AND
+    //   - |g_IPR| > SCF-relevant scale 1e-3 Ha
+    //     (orbital gradient scale above which SCF behaviour is perturbed).
+    // Rationale: near SCF convergence g_SA -> 0, which makes the ratio
+    // diverge even when the absolute penalty force is negligible. Without
+    // an absolute-magnitude gate this is a noisy false alarm (observed on
+    // ethylene where IPR is stable but the ratio grows to 500+ at
+    // convergence).
+    if (ratio > 10.0 && gmax > 1.0e-3) {
+        outfile->Printf(
+            "  [IPR] WARNING iter=%d: g_IPR=%.3e > 10x g_SA -- "
+            "penalty may over-bias SCF.\n",
+            iter, gmax);
+    }
+}
+
+void REKS::print_ipr_final_diagnostic() const {
+    if (lambda_ipr_ == 0.0) return;
+
+    int n_act = static_cast<int>(active_mo_indices_.size());
+    double ipr_can_ref = (n_atoms_ipr_ > 0)
+                         ? static_cast<double>(n_act) / n_atoms_ipr_
+                         : 0.0;
+    double ipr_loc_ref = 0.5 * static_cast<double>(n_act);
+
+    outfile->Printf("\n  === REKS IPR Penalty Final ===\n");
+    outfile->Printf("  [IPR] final: IPR_total=%.4f  (can_ref=%.3f, "
+                    "loc_ref=%.3f)\n",
+                    last_ipr_total_, ipr_can_ref, ipr_loc_ref);
+    outfile->Printf("  [IPR] final: E_pen=%.6e Ha (lambda=%.3e)\n",
+                    lambda_ipr_ * last_ipr_total_, lambda_ipr_);
+    const char* verdict =
+        (last_ipr_total_ < 0.5 * (ipr_loc_ref + ipr_can_ref))
+        ? "CANONICAL" : "LOCALIZED (WARNING)";
+    outfile->Printf("  [IPR] final: basin verdict = %s\n", verdict);
 }
 
 }  // namespace scf

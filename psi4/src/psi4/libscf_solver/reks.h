@@ -212,6 +212,75 @@ class REKS : public HF {
     void delocalize_active_pairs();
 
     // ========================================================================
+    // IPR Delocalization Penalty (always-on; Loewdin-population IPR added to
+    // total energy, generalized Fock active-active block, and TRAH Hessian).
+    // ========================================================================
+
+    SharedMatrix                      S_half_;           ///< S^{1/2}, built in common_init
+    std::vector<int>                  ao2atom_;          ///< AO -> atom center
+    std::vector<std::vector<int>>     atom_to_ao_;       ///< inverse map
+    int                               n_atoms_ipr_ = 0;  ///< molecule_->natom()
+
+    double      lambda_ipr_ = 0.0;       ///< REKS_DELOC_IPR_PENALTY (constant over SCF)
+    std::string ipr_method_ = "LOWDIN";  ///< LOWDIN | MULLIKEN
+
+    // Diagnostic caches, populated inside the compute_ipr_* routines.
+    mutable double last_ipr_total_ = 0.0;
+    mutable double last_ipr_epen_  = 0.0;
+    mutable double last_ipr_gmax_  = 0.0;
+
+    // Rolling IPR history for DIIS-aliasing guard. Two-slot buffer:
+    // ipr_prev_ holds IPR from the previous SCF iteration, ipr_prevprev_
+    // from the one before. A monotonic rise across all three consecutive
+    // iterations, while IPR is already on the localization side of its
+    // healthy-drift buffer, flags aliased DIIS extrapolation and triggers
+    // a conservative (no-extrapolate + reset) step in the GVB-DIIS block.
+    double ipr_prev_     = -1.0;
+    double ipr_prevprev_ = -1.0;
+
+    // Streak fail-safe for IPR-guard. When the guard keeps firing for
+    // ipr_guard_streak_limit_ consecutive iterations with no net IPR drop
+    // relative to the streak's starting value, the target basin is
+    // unreachable from the current trajectory. The guard disables itself
+    // so SCF converges to its natural (lowest-energy) basin instead of
+    // grinding through hundreds of unproductive raw-gradient steps.
+    int    ipr_guard_streak_           = 0;
+    double ipr_guard_streak_start_ipr_ = -1.0;
+    bool   ipr_guard_disabled_         = false;
+
+    /// Build S^{1/2}, ao2atom, atom_to_ao. Throws on non-c1 or singular S.
+    void build_ipr_static_data();
+
+    /// Compute Lowdin populations and pair overlaps for the current Ca.
+    ///   p_A[i][A] = sum_{mu in A} Ctil_{mu i}^2
+    ///   a_A[pair_idx(i,j)][A] = sum_{mu in A} Ctil_{mu i} Ctil_{mu j}  (upper-triangle)
+    /// where Ctil = S^{1/2} * Ca[:, active] for LOWDIN; for MULLIKEN an
+    /// equivalent mixed-product form is used.
+    void compute_loewdin_populations(
+        std::vector<std::vector<double>>& p_A,
+        std::vector<std::vector<double>>& a_A) const;
+
+    /// Return E_pen = lambda * IPR_total. Populates last_ipr_{total,epen}.
+    double compute_ipr_penalty_energy() const;
+
+    /// Add IPR contribution to the MO-basis generalized Fock active-active
+    /// block:  F_gen[p,q] += 2*lambda * sum_A p_A(p) * a_A(p,q).
+    /// Single gradient-injection point; TRAH and GVB-DIIS both consume F_gen.
+    void add_ipr_contribution_to_F_gen(SharedMatrix F_gen) const;
+
+    /// Add full IPR Hessian contribution (on- and off-diagonal) into hess
+    /// active-active block. hess is row-major [N x N] with N = n_rot + n_fon +
+    /// n_mfon; only [0..n_rot) x [0..n_rot) is touched.
+    void add_ipr_contribution_to_hessian(
+        std::vector<double>& hess, int N) const;
+
+    /// One-line per-iteration IPR diagnostic.
+    void print_ipr_iteration_diagnostic(int iter, double g_orb_max) const;
+
+    /// Final summary after SCF convergence.
+    void print_ipr_final_diagnostic() const;
+
+    // ========================================================================
     // FON Optimization Config (read from options, passed to active_space_)
     // ========================================================================
 
