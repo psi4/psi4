@@ -1003,8 +1003,9 @@ void REKS::combined_step() {
         lower[n_rot + k] = bnd_eps;
         upper[n_rot + k] = 2.0 - bnd_eps;
     }
+    double m_fon_lo = (reks_m_fon_lower_ >= 0.0) ? reks_m_fon_lower_ : bnd_eps;
     for (int g = 0; g < n_mfon; ++g) {
-        lower[n_rot + n_fon + g] = bnd_eps;
+        lower[n_rot + n_fon + g] = m_fon_lo;
         upper[n_rot + n_fon + g] = 2.0 - bnd_eps;
     }
 
@@ -1017,17 +1018,19 @@ void REKS::combined_step() {
     bool do_odb = false;
     {
         for (int k = 0; k < n_fon && all_at_boundary; ++k) {
+            int idx = n_rot + k;
             double fon = active_space_->n_geminal(k).fon_p;
-            double g_fon_k = gh.g[n_rot + k];
-            bool at_upper = (fon >= 2.0 - 1e-8) && (g_fon_k < 0);
-            bool at_lower = (fon <= 1e-8) && (g_fon_k > 0);
+            double g_fon_k = gh.g[idx];
+            bool at_upper = (fon >= upper[idx] - 1e-8) && (g_fon_k < 0);
+            bool at_lower = (fon <= lower[idx] + 1e-8) && (g_fon_k > 0);
             if (!at_upper && !at_lower) all_at_boundary = false;
         }
         for (int g = 0; g < n_mfon && all_at_boundary; ++g) {
+            int idx = n_rot + n_fon + g;
             double mfon = active_space_->m_geminal(g).fon_p;
-            double g_m = gh.g[n_rot + n_fon + g];
-            bool at_upper = (mfon >= 2.0 - 1e-8) && (g_m < 0);
-            bool at_lower = (mfon <= 1e-8) && (g_m > 0);
+            double g_m = gh.g[idx];
+            bool at_upper = (mfon >= upper[idx] - 1e-8) && (g_m < 0);
+            bool at_lower = (mfon <= lower[idx] + 1e-8) && (g_m > 0);
             if (!at_upper && !at_lower) all_at_boundary = false;
         }
 
@@ -1334,12 +1337,12 @@ void REKS::combined_step() {
     //     variables' steps. Elimination prevents this phantom contamination.
     //     Also: H_ff for the locked pair is often ~0 (singular at boundary).
     for (int k = 0; k < n_fon; ++k) {
-        double fon_k = x_current[n_rot + k];
-        double g_fon_k = gh.g[n_rot + k];
-        bool locked_upper = (fon_k >= 2.0 - 1e-8) && (g_fon_k < 0);
-        bool locked_lower = (fon_k <= 1e-8) && (g_fon_k > 0);
+        int idx = n_rot + k;
+        double fon_k = x_current[idx];
+        double g_fon_k = gh.g[idx];
+        bool locked_upper = (fon_k >= upper[idx] - 1e-8) && (g_fon_k < 0);
+        bool locked_lower = (fon_k <= lower[idx] + 1e-8) && (g_fon_k > 0);
         if (locked_upper || locked_lower) {
-            int idx = n_rot + k;
             gh.g[idx] = 0.0;
             for (int j = 0; j < N; ++j) {
                 gh.H[idx * N + j] = 0.0;
@@ -1352,16 +1355,15 @@ void REKS::combined_step() {
             }
         }
     }
-    // KKT elimination for m-FON, symmetric to n-FON. Initial m=1.0 puts all
-    // m-geminals interior, so this only fires if the joint step walks an
-    // m-FON into [0, 1e-8] or [2-1e-8, 2].
+    // KKT elimination for m-FON, symmetric to n-FON. Uses current lower[idx]
+    // so a user-supplied floor (REKS_M_FON) correctly triggers elimination.
     for (int g = 0; g < n_mfon; ++g) {
-        double mfon_g = x_current[n_rot + n_fon + g];
-        double g_m_g = gh.g[n_rot + n_fon + g];
-        bool locked_upper = (mfon_g >= 2.0 - 1e-8) && (g_m_g < 0);
-        bool locked_lower = (mfon_g <= 1e-8) && (g_m_g > 0);
+        int idx = n_rot + n_fon + g;
+        double mfon_g = x_current[idx];
+        double g_m_g = gh.g[idx];
+        bool locked_upper = (mfon_g >= upper[idx] - 1e-8) && (g_m_g < 0);
+        bool locked_lower = (mfon_g <= lower[idx] + 1e-8) && (g_m_g > 0);
         if (locked_upper || locked_lower) {
-            int idx = n_rot + n_fon + g;
             gh.g[idx] = 0.0;
             for (int j = 0; j < N; ++j) {
                 gh.H[idx * N + j] = 0.0;
@@ -2321,6 +2323,21 @@ void REKS::reks_common_init() {
         for (int i = 0; i < n_mfon; ++i) {
             reks_initial_m_fons_[i] = options_["REKS_INITIAL_M_FON"][i].to_double();
         }
+    }
+    reks_m_fon_lower_ = options_.get_double("REKS_M_FON");
+    // Tightest m-FON upper bound across SCF paths (GVB-DIIS uses 2.0 - 1e-8).
+    // A floor above this would produce an empty admissible range; clamp the
+    // request to this value instead of throwing.
+    constexpr double m_fon_floor_max = 2.0 - 1e-8;
+    if (reks_m_fon_lower_ > m_fon_floor_max) {
+        outfile->Printf("  [REKS] WARNING: REKS_M_FON=%.8f exceeds maximum valid floor "
+                        "%.8f; clamped (m-FON frozen at upper boundary).\n",
+                        reks_m_fon_lower_, m_fon_floor_max);
+        reks_m_fon_lower_ = m_fon_floor_max;
+    }
+    if (reks_m_fon_lower_ >= 0.0 && reks_debug_ >= 1) {
+        outfile->Printf("  [REKS] m-FON lower bound = %.8f (experimental limiter active)\n",
+                        reks_m_fon_lower_);
     }
     reks_branch_criterion_ = options_.get_str("REKS_BRANCH_CRITERION");
     reks_energy_tolerance_ = options_.get_double("REKS_ENERGY_TOLERANCE");
@@ -3974,6 +3991,22 @@ void REKS::gvb_fon_step() {
     const int Pm = active_space_->n_m_geminals();
     std::vector<double> m_before(Pm), m_after(Pm);
     if (Pm > 0) {
+        // Gate the user-supplied m-FON floor on whether m-geminals actually
+        // contribute to the energy. For REKS(2,2) compute_m_weight_derivs
+        // returns {} for every g, and the NR runs against a zero-gradient
+        // objective -- clamping m=1.0 up to a user floor (e.g. 1.5) would
+        // corrupt a value the solver cannot move. Matches the n_mfon_effective
+        // gate used in combined_step (TRAH).
+        bool m_fon_effective_gvb = false;
+        for (int g = 0; g < Pm; ++g) {
+            if (!active_space_->compute_m_weight_derivs(g).empty()) {
+                m_fon_effective_gvb = true;
+                break;
+            }
+        }
+        const double m_fon_lo_gvb =
+            (reks_m_fon_lower_ >= 0.0 && m_fon_effective_gvb) ? reks_m_fon_lower_ : 1e-8;
+
         // Snapshot SA config weights (+ HS if present) for the m-FON objective.
         // w_configs does not depend on FON, so the snapshot order (before vs
         // after the n-FON step) does not change the numerical result.
@@ -3988,7 +4021,7 @@ void REKS::gvb_fon_step() {
         mcfg.max_nr_iter = 20;
         mcfg.max_ls_iter = 20;
         mcfg.convergence_tol = 1e-12;
-        mcfg.lower_bound = 1e-8;
+        mcfg.lower_bound = m_fon_lo_gvb;
         mcfg.upper_bound = 2.0 - 1e-8;
         mcfg.min_eigenvalue = 1e-8;
         mcfg.two_pass_ls = true;
@@ -4000,15 +4033,20 @@ void REKS::gvb_fon_step() {
         for (int g = 0; g < Pm; ++g) {
             auto m_obj = active_space_->build_m_geminal_objective(g, E_micro_, w_configs);
             reks::FONMicroSolver m_solver(1);
-            std::vector<double> m_start{ m_before[g] };
+            // Clamp starting point into [lower, upper] so a mirrored value
+            // from a preceding orbital swap (or initial m=1.0 below a user
+            // floor) does not violate the box. NR resumes from the bound.
+            std::vector<double> m_start{
+                std::clamp(m_before[g], mcfg.lower_bound, mcfg.upper_bound) };
             auto m_res = m_solver.solve(m_obj, m_start, mcfg);
 
-            // Bounce-back guard identical to the n-FON loop above.
+            // Bounce-back guard identical to the n-FON loop above, but with
+            // the lower threshold tracking the (possibly user-raised) floor.
             double new_m = m_res.fon[0];
             if (new_m >= 2.0 - fon_bnd_margin && m_before[g] < 2.0 - fon_bnd_margin)
                 new_m = 2.0 - fon_bnd_margin;
-            if (new_m <= fon_bnd_margin && m_before[g] > fon_bnd_margin)
-                new_m = fon_bnd_margin;
+            if (new_m <= m_fon_lo_gvb && m_before[g] > m_fon_lo_gvb)
+                new_m = m_fon_lo_gvb;
             m_next[g] = new_m;
             m_nr_iters_total += m_res.nr_iterations;
 

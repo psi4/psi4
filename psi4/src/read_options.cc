@@ -1692,6 +1692,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             every m-geminal).
             Example for REKS(4,4): set reks_initial_m_fon [0.9, 0.9] -*/
         options.add("REKS_INITIAL_M_FON", new ArrayType());
+        /*- Experimental lower bound for m-FON in SA-REKS SCF. When >= 0,
+            constrains every effective m-geminal FON to [REKS_M_FON, 2.0].
+            "Effective" = geminals where compute_m_weight_derivs is non-empty
+            (REKS(4,4), REKS(6,6)); silent no-op for REKS(2,2).
+            Applies to TRAH and GVB-DIIS paths. Default -1.0 (disabled). -*/
+        options.add_double("REKS_M_FON", -1.0);
         /*- Criterion for selecting between branches in multi-start. -*/
         options.add_str("REKS_BRANCH_CRITERION", "AUTO", "AUTO ENERGY DIABATIC");
         /*- Energy tolerance for considering branches equivalent. -*/

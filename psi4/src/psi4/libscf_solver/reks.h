@@ -294,6 +294,13 @@ class REKS : public HF {
     /// option. Size must equal active_space_->n_m_geminals() if provided.
     std::vector<double> reks_initial_m_fons_;
 
+    /// Experimental m-FON lower bound. < 0 = disabled.
+    /// When >= 0, constrains every effective m-geminal FON to
+    /// [reks_m_fon_lower_, 2.0] in TRAH and GVB-DIIS SCF paths.
+    /// "Effective" = geminals with non-empty compute_m_weight_derivs.
+    /// Read from REKS_M_FON option.
+    double reks_m_fon_lower_ = -1.0;
+
 
     // ========================================================================
     // Microstate Flip Diagnostics
