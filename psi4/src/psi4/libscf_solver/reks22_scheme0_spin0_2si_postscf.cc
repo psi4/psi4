@@ -218,7 +218,7 @@ REKS22_Scheme0_Spin0_2SI::compute_n_weight_derivs(int g) const {
             return contribs;
         }
         default:
-            throw PSIEXCEPTION("REKS22_Scheme0_Spin0_2SI::compute_n_weight_derivs: invalid n-geminal index");
+            return {};  // no derivative for this geminal in this SI set
     }
 }
 

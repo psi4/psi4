@@ -715,18 +715,19 @@ public:
                              const std::vector<double>& w_configs,
                              const FONSolverContext& ctx);
 
-    /// Post-SCF per-geminal m-FON optimization (multi-start, keep best).
-    /// w_configs must hold squared SI eigenvector amplitudes for the target state.
+    /// Post-SCF per-geminal m-FON optimization for non-SA geminals only.
+    /// Skips scheme==0 (already optimized in SCF). For each scheme>0 m-geminal,
+    /// reads owner configs from compute_m_weight_derivs(g) and optimizes against
+    /// sum_{K in owners} E_K (indicator weights). Empty contribs -> skip.
+    /// Outer loop iterates per-geminal NR sweeps until ||delta|| < tol or MAX_OUTER.
     /// Runs at most once per SI cycle (guarded by m_post_scf_optimized_).
     void optimize_m_geminals_post_scf(const std::vector<double>& E_micro,
-                                       const std::vector<double>& w_configs,
                                        int debug_level = 0);
 
-    /// Post-SCF per-geminal n-FON optimization (multi-start, keep best).
-    /// w_configs must hold squared SI eigenvector amplitudes for the target state.
+    /// Post-SCF per-geminal n-FON optimization for non-SA geminals only.
+    /// Same semantics as optimize_m_geminals_post_scf but for n-FONs.
     /// Runs at most once per SI cycle (guarded by n_post_scf_optimized_).
     void optimize_n_geminals_post_scf(const std::vector<double>& E_micro,
-                                       const std::vector<double>& w_configs,
                                        int debug_level = 0);
 
     // ========================================================================

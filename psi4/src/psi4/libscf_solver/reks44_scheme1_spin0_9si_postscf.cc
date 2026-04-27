@@ -1069,7 +1069,7 @@ REKS44_Scheme1_Spin0_9SI::compute_m_weight_derivs(int g) const {
             return contribs;
         }
         default:
-            throw PSIEXCEPTION("REKS44_Scheme1_Spin0_9SI::compute_m_weight_derivs: invalid m-geminal index");
+            return {};  // no derivative for this geminal in this SI set
     }
 }
 
@@ -1141,7 +1141,7 @@ REKS44_Scheme1_Spin0_9SI::compute_n_weight_derivs(int g) const {
             return contribs;
         }
         default:
-            throw PSIEXCEPTION("REKS44_Scheme1_Spin0_9SI::compute_n_weight_derivs: invalid n-geminal index");
+            return {};  // no derivative for this geminal in this SI set
     }
 }
 
@@ -1171,9 +1171,7 @@ REKS44_Scheme1_Spin0_9SI::compute_n_mixed_weight_derivs(int g_i, int g_j) const 
             contribs.push_back(std::move(c));
         }
     }
-    else {
-        throw PSIEXCEPTION("REKS44_Scheme1_Spin0_9SI::compute_n_mixed_weight_derivs: invalid n-geminal pair");
-    }
+    // else: no mixed derivative for this geminal pair in this SI set
     return contribs;
 }
 
