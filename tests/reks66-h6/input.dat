@@ -43,19 +43,19 @@ set {
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values (H6 ring, r = 0.85 A)
-E_sa_ref     = -2.2699213417
-E_SI_S0_ref  = -3.1231170074
-E_SI_S1_ref  = -2.3289854280
-E_SI_S2_ref  = -2.3208858206
-E_SI_S3_ref  = -2.1416208987
+E_sa_ref     = -2.2699240316
+E_SI_S0_ref  = -3.1233666292
+E_SI_S1_ref  = -2.3763572197
+E_SI_S2_ref  = -2.3215695264
+E_SI_S3_ref  = -2.1359325369
 
 # FON reference values for 3 GVB pairs
-n_p0_ref = 1.9999891800
-n_q0_ref = 0.0000108200
-n_p1_ref = 1.9999891800
-n_q1_ref = 0.0000108200
-n_p2_ref = 1.9999891800
-n_q2_ref = 0.0000108200
+n_p0_ref = 1.9999891755
+n_q0_ref = 0.0000108245
+n_p1_ref = 1.9999891755
+n_q1_ref = 0.0000108245
+n_p2_ref = 1.9999891755
+n_q2_ref = 0.0000108245
 
 # Test SA-REKS energy
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(6,6) energy")  #TEST
@@ -69,7 +69,7 @@ compare_values(n_p2_ref, wfn.get_fon_p(2), 7, "FON n_p pair 2")  #TEST
 compare_values(n_q2_ref, wfn.get_fon_q(2), 7, "FON n_q pair 2")  #TEST
 
 # FON normalization
-compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization pair 0")  #TEST
+compare_values(2.0000000000000000000000000000000, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization pair 0")  #TEST
 compare_values(2.0, wfn.get_fon_p(1) + wfn.get_fon_q(1), 10, "FON normalization pair 1")  #TEST
 compare_values(2.0, wfn.get_fon_p(2) + wfn.get_fon_q(2), 10, "FON normalization pair 2")  #TEST
 

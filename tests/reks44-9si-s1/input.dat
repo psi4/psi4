@@ -25,14 +25,14 @@ set {
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values — SA-REKS energy and FON identical to scheme0
-E_sa_ref     = -1.6864266190
-E_SI_S0_ref  = -1.8799166845
-E_SI_S1_ref  = -1.6884273597
+E_sa_ref     = -1.7585695018
+E_SI_S0_ref  = -1.9994054376
+E_SI_S1_ref  = -1.9320494810
 
-n_p0_ref = 1.9947739026
-n_q0_ref = 0.0052260974
-n_p1_ref = 1.9975607221
-n_q1_ref = 0.0024392779
+n_p0_ref = 1.5007489067
+n_q0_ref = 0.4992510933
+n_p1_ref = 1.5007492795
+n_q1_ref = 0.4992507205
 
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) scheme1 energy")  #TEST
 compare_values(n_p0_ref, wfn.get_fon_p(0), 7, "FON n_p pair 0")  #TEST

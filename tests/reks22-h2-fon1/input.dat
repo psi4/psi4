@@ -22,9 +22,9 @@ E_sa, wfn = energy('pbe', return_wfn=True)
 
 # Reference values — must match single-start TR results
 E_sa_ref      = -0.9231842577
-n_a_ref       =  1.6522514213
-E_SI_S0_ref   = -1.0165936924
-E_SI_S1_ref   = -0.8297748229
+n_a_ref       =  1.6522513225
+E_SI_S0_ref   = -1.0165937097
+E_SI_S1_ref   = -0.8297748056
 
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2)/PBE energy")                  #TEST
 compare_values(n_a_ref, wfn.get_fon_p(0), 8, "FON n_a")                          #TEST

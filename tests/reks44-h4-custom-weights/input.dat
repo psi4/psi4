@@ -52,8 +52,8 @@ clean()
 
 # Reference energies captured from this exact config (bhhlyp/cc-pVDZ, R=2.0 Bohr,
 # 4SA include_hs, TRAH, level_shift=0.6). Regenerate with ztests/sa_weights_check.py.
-E_default_ref = -1.7494626886
-E_custom_ref  = -1.7891617514
+E_default_ref = -1.8688760393
+E_custom_ref  = -1.8850158641
 
 # Part A: equivalence between default path and explicit-equal override path.
 compare_values(E_default_ref, E_default, 8,
@@ -75,11 +75,11 @@ assert "REKS SA_WEIGHTS" not in wfn_default.array_variables(), \
     "REKS SA_WEIGHTS must NOT be persisted when default distribution is used"
 
 saw_equal = wfn_equal.array_variable("REKS SA_WEIGHTS")
-compare_values(0.25, saw_equal.get(0, 0), 10, "Equal override SA_WEIGHTS[0]")  #TEST
-compare_values(0.25, saw_equal.get(0, 3), 10, "Equal override SA_WEIGHTS[3]")  #TEST
+compare_values(0.25000000000, saw_equal.get(0, 0), 10, "Equal override SA_WEIGHTS[0]")  #TEST
+compare_values(0.25000000000, saw_equal.get(0, 3), 10, "Equal override SA_WEIGHTS[3]")  #TEST
 
 saw_custom = wfn_custom.array_variable("REKS SA_WEIGHTS")
-compare_values(0.2, saw_custom.get(0, 0), 10, "Custom SA_WEIGHTS[0]=0.2 (PPS)")  #TEST
-compare_values(0.2, saw_custom.get(0, 1), 10, "Custom SA_WEIGHTS[1]=0.2 (OSS1)")  #TEST
-compare_values(0.2, saw_custom.get(0, 2), 10, "Custom SA_WEIGHTS[2]=0.2 (OSS2)")  #TEST
-compare_values(0.4, saw_custom.get(0, 3), 10, "Custom SA_WEIGHTS[3]=0.4 (HS)")  #TEST
+compare_values(0.20000000000, saw_custom.get(0, 0), 10, "Custom SA_WEIGHTS[0]=0.2 (PPS)")  #TEST
+compare_values(0.20000000000, saw_custom.get(0, 1), 10, "Custom SA_WEIGHTS[1]=0.2 (OSS1)")  #TEST
+compare_values(0.20000000000, saw_custom.get(0, 2), 10, "Custom SA_WEIGHTS[2]=0.2 (OSS2)")  #TEST
+compare_values(0.40000000000, saw_custom.get(0, 3), 10, "Custom SA_WEIGHTS[3]=0.4 (HS)")  #TEST

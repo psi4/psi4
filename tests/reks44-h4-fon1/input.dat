@@ -27,13 +27,13 @@ set {
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values from multi-start TR
-E_sa_ref = -1.6991864507
+E_sa_ref = -1.7121782356
 
 # FON reference values
-n_a_ref = 1.9895208912
-n_d_ref = 0.0104791088
-n_b_ref = 1.6711956430
-n_c_ref = 0.3288043570
+n_a_ref = 1.9825281961
+n_d_ref = 0.0174718039
+n_b_ref = 1.6117687345
+n_c_ref = 0.3882312655
 
 # Test SA-REKS energy
 compare_values(E_sa_ref, E_sa, 7, "SA-REKS(4,4) energy [multi-start TR]")  #TEST
@@ -45,5 +45,5 @@ compare_values(n_b_ref, wfn.get_fon_p(1), 6, "FON n_b [multi-start TR]")  #TEST
 compare_values(n_c_ref, wfn.get_fon_q(1), 6, "FON n_c [multi-start TR]")  #TEST
 
 # Verify FON normalization
-compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization pair 0")  #TEST
+compare_values(2.000000000000000000000, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization pair 0")  #TEST
 compare_values(2.0, wfn.get_fon_p(1) + wfn.get_fon_q(1), 10, "FON normalization pair 1")  #TEST

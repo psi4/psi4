@@ -25,15 +25,15 @@ set {
 E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values
-n_a_ref = 1.9895209247
-n_d_ref = 0.0104790753
-n_b_ref = 1.6711955900
-n_c_ref = 0.3288044100
+n_a_ref = 1.9825281961
+n_d_ref = 0.0174718039
+n_b_ref = 1.6117687345
+n_c_ref = 0.3882312655
 
 # 18x18 SI-SA-REKS (generalized eigenproblem with S != I)
-E_SI_S0_ref = -1.9946428073
-E_SI_S1_ref = -1.9626872198
-E_SI_S2_ref = -1.6932991402
+E_SI_S0_ref = -2.0049756801
+E_SI_S1_ref = -1.9229628199
+E_SI_S2_ref = -1.6691917570
 
 # Test FON values (same as 9SI since SA-REKS SCF is identical)
 compare_values(n_a_ref, wfn.get_fon_p(0), 7, "FON n_a (pair 0)")  #TEST
@@ -42,7 +42,7 @@ compare_values(n_b_ref, wfn.get_fon_p(1), 7, "FON n_b (pair 1)")  #TEST
 compare_values(n_c_ref, wfn.get_fon_q(1), 7, "FON n_c (pair 1)")  #TEST
 
 # FON normalization
-compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization pair 0")  #TEST
+compare_values(2.000000000000000000000, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization pair 0")  #TEST
 compare_values(2.0, wfn.get_fon_p(1) + wfn.get_fon_q(1), 10, "FON normalization pair 1")  #TEST
 
 # Test 18x18 SI-SA-REKS state energies

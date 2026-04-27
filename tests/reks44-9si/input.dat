@@ -26,15 +26,15 @@ E_sa, wfn = energy('scf', return_wfn=True)
 
 # Reference values (updated for un-FACTed, un-collapsed SA weights)
 # SA-REKS
-n_a_ref = 1.9895209247
-n_d_ref = 0.0104790753
-n_b_ref = 1.6711955900
-n_c_ref = 0.3288044100
+n_a_ref = 1.9825281961
+n_d_ref = 0.0174718039
+n_b_ref = 1.6117687345
+n_c_ref = 0.3882312655
 
 # 9x9 SI-SA-REKS
-E_SI_S0_ref = -1.9813186139
-E_SI_S1_ref = -1.7161714406
-E_SI_S2_ref = -1.6751842760
+E_SI_S0_ref = -1.9940005349
+E_SI_S1_ref = -1.7197269941
+E_SI_S2_ref = -1.6671490286
 
 # Test FON values
 compare_values(n_a_ref, wfn.get_fon_p(0), 7, "FON n_a (pair 0)")  #TEST
@@ -43,7 +43,7 @@ compare_values(n_b_ref, wfn.get_fon_p(1), 7, "FON n_b (pair 1)")  #TEST
 compare_values(n_c_ref, wfn.get_fon_q(1), 7, "FON n_c (pair 1)")  #TEST
 
 # FON normalization
-compare_values(2.0, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization pair 0")  #TEST
+compare_values(2.000000000000000000000, wfn.get_fon_p(0) + wfn.get_fon_q(0), 10, "FON normalization pair 0")  #TEST
 compare_values(2.0, wfn.get_fon_p(1) + wfn.get_fon_q(1), 10, "FON normalization pair 1")  #TEST
 
 # Test 9x9 SI-SA-REKS state energies

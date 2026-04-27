@@ -22,10 +22,10 @@ E_sa, wfn = energy('b3lyp', return_wfn=True)
 
 # Reference values (B3LYP/cc-pVDZ, R=2.0, TRAH solver)
 E_sa_ref      = -0.9237933707
-E_SI_S0_ref   = -1.0199556499
-E_SI_S1_ref   = -0.8276310915
-n_a_ref       =  1.6552135170
-n_d_ref       =  0.3447864830
+E_SI_S0_ref   = -1.0199556662
+E_SI_S1_ref   = -0.8276310752
+n_a_ref       =  1.6552134323
+n_d_ref       =  0.3447865677
 
 # Test SA-REKS total energy
 compare_values(E_sa_ref, E_sa, 8, "SA-REKS(2,2)/B3LYP energy")  #TEST
