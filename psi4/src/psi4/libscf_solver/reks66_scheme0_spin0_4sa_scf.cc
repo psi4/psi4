@@ -643,7 +643,7 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS3(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-// --- Section 5: Per-config FON derivatives ---
+// --- Section 5: Per-config FON derivatives (m-FON (OSS-style)) ---
 
 void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS1_oss_fon_be(
     std::vector<double>& dC_dfon,
@@ -1055,7 +1055,267 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS3_oss_fon_be(
     dC_dfon[67] = -0.5 * m0_f;
 }
 
-// --- Section 5b: Per-config FON mixed derivatives (SA) ---
+// --- Section 5: Per-config FON derivatives (n-FON (PPS-style)) ---
+
+void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_PPS1_pps_fon_af(
+    std::vector<double>& dC_dfon,
+    std::vector<double>& d2C_dfon2) const {
+
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
+
+    const double n0_a = n_geminals_[0].fon_p;
+    const double n0_f = n_geminals_[0].fon_q;
+    const double n0_b = n_geminals_[1].fon_p;
+    const double n0_e = n_geminals_[1].fon_q;
+    const double n0_c = n_geminals_[2].fon_p;
+    const double n0_d = n_geminals_[2].fon_q;
+    const double fon_prod_af = n0_a * n0_f;
+    const double fon_prod_be = n0_b * n0_e;
+    const double fon_prod_cd = n0_c * n0_d;
+
+    const double f_interp_af = f_interp(fon_prod_af);
+    const double f_interp_be = f_interp(fon_prod_be);
+    const double f_interp_cd = f_interp(fon_prod_cd);
+    const double df_interp_af = df_interp(fon_prod_af);
+    const double d2f_interp_af = d2f_interp(fon_prod_af);
+    const double df_interp_be = df_interp(fon_prod_be);
+    const double d2f_interp_be = d2f_interp(fon_prod_be);
+    const double df_interp_cd = df_interp(fon_prod_cd);
+    const double d2f_interp_cd = d2f_interp(fon_prod_cd);
+
+    const double dx_dn_af = n0_f - n0_a;
+    const double d2x_dn2_af = -2.0;
+    const double df_dn_af = df_interp_af * dx_dn_af;
+    const double d2f_dn2_af = d2f_interp_af * dx_dn_af * dx_dn_af + df_interp_af * d2x_dn2_af;
+
+    dC_dfon[0] = 0.125 * n0_b * n0_c;
+    dC_dfon[1] = 0.125 * n0_b * n0_d;
+    dC_dfon[2] = 0.125 * n0_c * n0_e;
+    dC_dfon[3] = 0.125 * n0_d * n0_e;
+    dC_dfon[4] = -0.125 * n0_b * n0_c;
+    dC_dfon[5] = -0.125 * n0_b * n0_d;
+    dC_dfon[6] = -0.125 * n0_c * n0_e;
+    dC_dfon[7] = -0.125 * n0_d * n0_e;
+
+    dC_dfon[8] = -0.25 * f_interp_cd * n0_b;
+    dC_dfon[9] = 0.25 * f_interp_cd * n0_b;
+
+    dC_dfon[10] = -0.25 * f_interp_be * n0_c;
+    dC_dfon[11] = 0.25 * f_interp_be * n0_c;
+
+    dC_dfon[18] = -0.25 * f_interp_be * n0_d;
+    dC_dfon[19] = 0.25 * f_interp_be * n0_d;
+
+    dC_dfon[20] = 0.25 * f_interp_cd * n0_e;
+    dC_dfon[21] = -0.25 * f_interp_cd * n0_e;
+
+    dC_dfon[22] = -0.25 * df_dn_af * n0_b * n0_c;
+    dC_dfon[23] = 0.25 * df_dn_af * n0_b * n0_c;
+    d2C_dfon2[22] = -0.25 * d2f_dn2_af * n0_b * n0_c;
+    d2C_dfon2[23] = 0.25 * d2f_dn2_af * n0_b * n0_c;
+
+    dC_dfon[30] = -0.25 * df_dn_af * n0_b * n0_d;
+    dC_dfon[31] = 0.25 * df_dn_af * n0_b * n0_d;
+    d2C_dfon2[30] = -0.25 * d2f_dn2_af * n0_b * n0_d;
+    d2C_dfon2[31] = 0.25 * d2f_dn2_af * n0_b * n0_d;
+
+    dC_dfon[44] = -0.25 * df_dn_af * n0_c * n0_e;
+    dC_dfon[45] = 0.25 * df_dn_af * n0_c * n0_e;
+    d2C_dfon2[44] = -0.25 * d2f_dn2_af * n0_c * n0_e;
+    d2C_dfon2[45] = 0.25 * d2f_dn2_af * n0_c * n0_e;
+
+    dC_dfon[52] = -0.25 * df_dn_af * n0_d * n0_e;
+    dC_dfon[53] = 0.25 * df_dn_af * n0_d * n0_e;
+    d2C_dfon2[52] = -0.25 * d2f_dn2_af * n0_d * n0_e;
+    d2C_dfon2[53] = 0.25 * d2f_dn2_af * n0_d * n0_e;
+
+    dC_dfon[54] = -0.25 * f_interp_cd * n0_b;
+    dC_dfon[55] = 0.25 * f_interp_cd * n0_b;
+
+    dC_dfon[56] = -0.25 * f_interp_be * n0_c;
+    dC_dfon[57] = 0.25 * f_interp_be * n0_c;
+
+    dC_dfon[64] = -0.25 * f_interp_be * n0_d;
+    dC_dfon[65] = 0.25 * f_interp_be * n0_d;
+
+    dC_dfon[66] = -0.25 * f_interp_cd * n0_e;
+    dC_dfon[67] = 0.25 * f_interp_cd * n0_e;
+}
+
+void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_PPS1_pps_fon_be(
+    std::vector<double>& dC_dfon,
+    std::vector<double>& d2C_dfon2) const {
+
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
+
+    const double n0_a = n_geminals_[0].fon_p;
+    const double n0_f = n_geminals_[0].fon_q;
+    const double n0_b = n_geminals_[1].fon_p;
+    const double n0_e = n_geminals_[1].fon_q;
+    const double n0_c = n_geminals_[2].fon_p;
+    const double n0_d = n_geminals_[2].fon_q;
+    const double fon_prod_af = n0_a * n0_f;
+    const double fon_prod_be = n0_b * n0_e;
+    const double fon_prod_cd = n0_c * n0_d;
+
+    const double f_interp_af = f_interp(fon_prod_af);
+    const double f_interp_be = f_interp(fon_prod_be);
+    const double f_interp_cd = f_interp(fon_prod_cd);
+    const double df_interp_af = df_interp(fon_prod_af);
+    const double d2f_interp_af = d2f_interp(fon_prod_af);
+    const double df_interp_be = df_interp(fon_prod_be);
+    const double d2f_interp_be = d2f_interp(fon_prod_be);
+    const double df_interp_cd = df_interp(fon_prod_cd);
+    const double d2f_interp_cd = d2f_interp(fon_prod_cd);
+
+    const double dx_dn_be = n0_e - n0_b;
+    const double d2x_dn2_be = -2.0;
+    const double df_dn_be = df_interp_be * dx_dn_be;
+    const double d2f_dn2_be = d2f_interp_be * dx_dn_be * dx_dn_be + df_interp_be * d2x_dn2_be;
+
+    dC_dfon[0] = 0.125 * n0_a * n0_c;
+    dC_dfon[1] = 0.125 * n0_a * n0_d;
+    dC_dfon[2] = -0.125 * n0_a * n0_c;
+    dC_dfon[3] = -0.125 * n0_a * n0_d;
+    dC_dfon[4] = 0.125 * n0_c * n0_f;
+    dC_dfon[5] = 0.125 * n0_d * n0_f;
+    dC_dfon[6] = -0.125 * n0_c * n0_f;
+    dC_dfon[7] = -0.125 * n0_d * n0_f;
+
+    dC_dfon[8] = -0.25 * f_interp_cd * n0_a;
+    dC_dfon[9] = 0.25 * f_interp_cd * n0_a;
+
+    dC_dfon[10] = -0.25 * df_dn_be * n0_a * n0_c;
+    dC_dfon[11] = 0.25 * df_dn_be * n0_a * n0_c;
+    d2C_dfon2[10] = -0.25 * d2f_dn2_be * n0_a * n0_c;
+    d2C_dfon2[11] = 0.25 * d2f_dn2_be * n0_a * n0_c;
+
+    dC_dfon[18] = -0.25 * df_dn_be * n0_a * n0_d;
+    dC_dfon[19] = 0.25 * df_dn_be * n0_a * n0_d;
+    d2C_dfon2[18] = -0.25 * d2f_dn2_be * n0_a * n0_d;
+    d2C_dfon2[19] = 0.25 * d2f_dn2_be * n0_a * n0_d;
+
+    dC_dfon[20] = -0.25 * f_interp_cd * n0_a;
+    dC_dfon[21] = 0.25 * f_interp_cd * n0_a;
+
+    dC_dfon[22] = -0.25 * f_interp_af * n0_c;
+    dC_dfon[23] = 0.25 * f_interp_af * n0_c;
+
+    dC_dfon[30] = -0.25 * f_interp_af * n0_d;
+    dC_dfon[31] = 0.25 * f_interp_af * n0_d;
+
+    dC_dfon[44] = 0.25 * f_interp_af * n0_c;
+    dC_dfon[45] = -0.25 * f_interp_af * n0_c;
+
+    dC_dfon[52] = 0.25 * f_interp_af * n0_d;
+    dC_dfon[53] = -0.25 * f_interp_af * n0_d;
+
+    dC_dfon[54] = 0.25 * f_interp_cd * n0_f;
+    dC_dfon[55] = -0.25 * f_interp_cd * n0_f;
+
+    dC_dfon[56] = 0.25 * df_dn_be * n0_c * n0_f;
+    dC_dfon[57] = -0.25 * df_dn_be * n0_c * n0_f;
+    d2C_dfon2[56] = 0.25 * d2f_dn2_be * n0_c * n0_f;
+    d2C_dfon2[57] = -0.25 * d2f_dn2_be * n0_c * n0_f;
+
+    dC_dfon[64] = 0.25 * df_dn_be * n0_d * n0_f;
+    dC_dfon[65] = -0.25 * df_dn_be * n0_d * n0_f;
+    d2C_dfon2[64] = 0.25 * d2f_dn2_be * n0_d * n0_f;
+    d2C_dfon2[65] = -0.25 * d2f_dn2_be * n0_d * n0_f;
+
+    dC_dfon[66] = -0.25 * f_interp_cd * n0_f;
+    dC_dfon[67] = 0.25 * f_interp_cd * n0_f;
+}
+
+void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_PPS1_pps_fon_cd(
+    std::vector<double>& dC_dfon,
+    std::vector<double>& d2C_dfon2) const {
+
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
+
+    const double n0_a = n_geminals_[0].fon_p;
+    const double n0_f = n_geminals_[0].fon_q;
+    const double n0_b = n_geminals_[1].fon_p;
+    const double n0_e = n_geminals_[1].fon_q;
+    const double n0_c = n_geminals_[2].fon_p;
+    const double n0_d = n_geminals_[2].fon_q;
+    const double fon_prod_af = n0_a * n0_f;
+    const double fon_prod_be = n0_b * n0_e;
+    const double fon_prod_cd = n0_c * n0_d;
+
+    const double f_interp_af = f_interp(fon_prod_af);
+    const double f_interp_be = f_interp(fon_prod_be);
+    const double f_interp_cd = f_interp(fon_prod_cd);
+    const double df_interp_af = df_interp(fon_prod_af);
+    const double d2f_interp_af = d2f_interp(fon_prod_af);
+    const double df_interp_be = df_interp(fon_prod_be);
+    const double d2f_interp_be = d2f_interp(fon_prod_be);
+    const double df_interp_cd = df_interp(fon_prod_cd);
+    const double d2f_interp_cd = d2f_interp(fon_prod_cd);
+
+    const double dx_dn_cd = n0_d - n0_c;
+    const double d2x_dn2_cd = -2.0;
+    const double df_dn_cd = df_interp_cd * dx_dn_cd;
+    const double d2f_dn2_cd = d2f_interp_cd * dx_dn_cd * dx_dn_cd + df_interp_cd * d2x_dn2_cd;
+
+    dC_dfon[0] = 0.125 * n0_a * n0_b;
+    dC_dfon[1] = -0.125 * n0_a * n0_b;
+    dC_dfon[2] = 0.125 * n0_a * n0_e;
+    dC_dfon[3] = -0.125 * n0_a * n0_e;
+    dC_dfon[4] = 0.125 * n0_b * n0_f;
+    dC_dfon[5] = -0.125 * n0_b * n0_f;
+    dC_dfon[6] = 0.125 * n0_e * n0_f;
+    dC_dfon[7] = -0.125 * n0_e * n0_f;
+
+    dC_dfon[8] = -0.25 * df_dn_cd * n0_a * n0_b;
+    dC_dfon[9] = 0.25 * df_dn_cd * n0_a * n0_b;
+    d2C_dfon2[8] = -0.25 * d2f_dn2_cd * n0_a * n0_b;
+    d2C_dfon2[9] = 0.25 * d2f_dn2_cd * n0_a * n0_b;
+
+    dC_dfon[10] = -0.25 * f_interp_be * n0_a;
+    dC_dfon[11] = 0.25 * f_interp_be * n0_a;
+
+    dC_dfon[18] = 0.25 * f_interp_be * n0_a;
+    dC_dfon[19] = -0.25 * f_interp_be * n0_a;
+
+    dC_dfon[20] = 0.25 * df_dn_cd * n0_a * n0_e;
+    dC_dfon[21] = -0.25 * df_dn_cd * n0_a * n0_e;
+    d2C_dfon2[20] = 0.25 * d2f_dn2_cd * n0_a * n0_e;
+    d2C_dfon2[21] = -0.25 * d2f_dn2_cd * n0_a * n0_e;
+
+    dC_dfon[22] = -0.25 * f_interp_af * n0_b;
+    dC_dfon[23] = 0.25 * f_interp_af * n0_b;
+
+    dC_dfon[30] = 0.25 * f_interp_af * n0_b;
+    dC_dfon[31] = -0.25 * f_interp_af * n0_b;
+
+    dC_dfon[44] = -0.25 * f_interp_af * n0_e;
+    dC_dfon[45] = 0.25 * f_interp_af * n0_e;
+
+    dC_dfon[52] = 0.25 * f_interp_af * n0_e;
+    dC_dfon[53] = -0.25 * f_interp_af * n0_e;
+
+    dC_dfon[54] = 0.25 * df_dn_cd * n0_b * n0_f;
+    dC_dfon[55] = -0.25 * df_dn_cd * n0_b * n0_f;
+    d2C_dfon2[54] = 0.25 * d2f_dn2_cd * n0_b * n0_f;
+    d2C_dfon2[55] = -0.25 * d2f_dn2_cd * n0_b * n0_f;
+
+    dC_dfon[56] = 0.25 * f_interp_be * n0_f;
+    dC_dfon[57] = -0.25 * f_interp_be * n0_f;
+
+    dC_dfon[64] = -0.25 * f_interp_be * n0_f;
+    dC_dfon[65] = 0.25 * f_interp_be * n0_f;
+
+    dC_dfon[66] = 0.25 * df_dn_cd * n0_e * n0_f;
+    dC_dfon[67] = -0.25 * df_dn_cd * n0_e * n0_f;
+    d2C_dfon2[66] = 0.25 * d2f_dn2_cd * n0_e * n0_f;
+    d2C_dfon2[67] = -0.25 * d2f_dn2_cd * n0_e * n0_f;
+}
+
+// --- Section 5b: Per-config FON mixed derivatives (m-FON) ---
 
 void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS1_oss_fon_mixed_be_cd(
     std::vector<double>& d2C_mixed) const {
@@ -1198,48 +1458,255 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS3_oss_fon_mixed_af_be(
     d2C_mixed[67] = 0.5;
 }
 
+// --- Section 5b: Per-config FON mixed derivatives (n-FON) ---
+
+void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_PPS1_pps_fon_mixed_af_be(
+    std::vector<double>& d2C_mixed) const {
+    // PPS1 mixed derivative: d2C/(dn'_a * dn'_b)
+
+    d2C_mixed.assign(n_microstates(), 0.0);
+
+    const double n0_a = n_geminals_[0].fon_p;
+    const double n0_f = n_geminals_[0].fon_q;
+    const double n0_b = n_geminals_[1].fon_p;
+    const double n0_e = n_geminals_[1].fon_q;
+    const double n0_c = n_geminals_[2].fon_p;
+    const double n0_d = n_geminals_[2].fon_q;
+    const double fon_prod_af = n0_a * n0_f;
+    const double fon_prod_be = n0_b * n0_e;
+    const double fon_prod_cd = n0_c * n0_d;
+
+    const double f_interp_af = f_interp(fon_prod_af);
+    const double f_interp_be = f_interp(fon_prod_be);
+    const double f_interp_cd = f_interp(fon_prod_cd);
+    const double df_interp_af = df_interp(fon_prod_af);
+    const double df_interp_be = df_interp(fon_prod_be);
+    const double df_interp_cd = df_interp(fon_prod_cd);
+
+    const double dx_dn_af = n0_f - n0_a;
+    const double df_dn_af = df_interp_af * dx_dn_af;
+
+    const double dx_dn_be = n0_e - n0_b;
+    const double df_dn_be = df_interp_be * dx_dn_be;
+
+    const double dx_dn_cd = n0_d - n0_c;
+    const double df_dn_cd = df_interp_cd * dx_dn_cd;
+
+    d2C_mixed[0] = 0.125 * n0_c;
+    d2C_mixed[1] = 0.125 * n0_d;
+    d2C_mixed[2] = -0.125 * n0_c;
+    d2C_mixed[3] = -0.125 * n0_d;
+    d2C_mixed[4] = -0.125 * n0_c;
+    d2C_mixed[5] = -0.125 * n0_d;
+    d2C_mixed[6] = 0.125 * n0_c;
+    d2C_mixed[7] = 0.125 * n0_d;
+    d2C_mixed[8] = -0.25 * f_interp_cd;
+    d2C_mixed[9] = 0.25 * f_interp_cd;
+    d2C_mixed[10] = -0.25 * df_dn_be * n0_c;
+    d2C_mixed[11] = 0.25 * df_dn_be * n0_c;
+    d2C_mixed[18] = -0.25 * df_dn_be * n0_d;
+    d2C_mixed[19] = 0.25 * df_dn_be * n0_d;
+    d2C_mixed[20] = -0.25 * f_interp_cd;
+    d2C_mixed[21] = 0.25 * f_interp_cd;
+    d2C_mixed[22] = -0.25 * df_dn_af * n0_c;
+    d2C_mixed[23] = 0.25 * df_dn_af * n0_c;
+    d2C_mixed[30] = -0.25 * df_dn_af * n0_d;
+    d2C_mixed[31] = 0.25 * df_dn_af * n0_d;
+    d2C_mixed[44] = 0.25 * df_dn_af * n0_c;
+    d2C_mixed[45] = -0.25 * df_dn_af * n0_c;
+    d2C_mixed[52] = 0.25 * df_dn_af * n0_d;
+    d2C_mixed[53] = -0.25 * df_dn_af * n0_d;
+    d2C_mixed[54] = -0.25 * f_interp_cd;
+    d2C_mixed[55] = 0.25 * f_interp_cd;
+    d2C_mixed[56] = -0.25 * df_dn_be * n0_c;
+    d2C_mixed[57] = 0.25 * df_dn_be * n0_c;
+    d2C_mixed[64] = -0.25 * df_dn_be * n0_d;
+    d2C_mixed[65] = 0.25 * df_dn_be * n0_d;
+    d2C_mixed[66] = 0.25 * f_interp_cd;
+    d2C_mixed[67] = -0.25 * f_interp_cd;
+}
+
+void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_PPS1_pps_fon_mixed_af_cd(
+    std::vector<double>& d2C_mixed) const {
+    // PPS1 mixed derivative: d2C/(dn'_a * dn'_c)
+
+    d2C_mixed.assign(n_microstates(), 0.0);
+
+    const double n0_a = n_geminals_[0].fon_p;
+    const double n0_f = n_geminals_[0].fon_q;
+    const double n0_b = n_geminals_[1].fon_p;
+    const double n0_e = n_geminals_[1].fon_q;
+    const double n0_c = n_geminals_[2].fon_p;
+    const double n0_d = n_geminals_[2].fon_q;
+    const double fon_prod_af = n0_a * n0_f;
+    const double fon_prod_be = n0_b * n0_e;
+    const double fon_prod_cd = n0_c * n0_d;
+
+    const double f_interp_af = f_interp(fon_prod_af);
+    const double f_interp_be = f_interp(fon_prod_be);
+    const double f_interp_cd = f_interp(fon_prod_cd);
+    const double df_interp_af = df_interp(fon_prod_af);
+    const double df_interp_be = df_interp(fon_prod_be);
+    const double df_interp_cd = df_interp(fon_prod_cd);
+
+    const double dx_dn_af = n0_f - n0_a;
+    const double df_dn_af = df_interp_af * dx_dn_af;
+
+    const double dx_dn_be = n0_e - n0_b;
+    const double df_dn_be = df_interp_be * dx_dn_be;
+
+    const double dx_dn_cd = n0_d - n0_c;
+    const double df_dn_cd = df_interp_cd * dx_dn_cd;
+
+    d2C_mixed[0] = 0.125 * n0_b;
+    d2C_mixed[1] = -0.125 * n0_b;
+    d2C_mixed[2] = 0.125 * n0_e;
+    d2C_mixed[3] = -0.125 * n0_e;
+    d2C_mixed[4] = -0.125 * n0_b;
+    d2C_mixed[5] = 0.125 * n0_b;
+    d2C_mixed[6] = -0.125 * n0_e;
+    d2C_mixed[7] = 0.125 * n0_e;
+    d2C_mixed[8] = -0.25 * df_dn_cd * n0_b;
+    d2C_mixed[9] = 0.25 * df_dn_cd * n0_b;
+    d2C_mixed[10] = -0.25 * f_interp_be;
+    d2C_mixed[11] = 0.25 * f_interp_be;
+    d2C_mixed[18] = 0.25 * f_interp_be;
+    d2C_mixed[19] = -0.25 * f_interp_be;
+    d2C_mixed[20] = 0.25 * df_dn_cd * n0_e;
+    d2C_mixed[21] = -0.25 * df_dn_cd * n0_e;
+    d2C_mixed[22] = -0.25 * df_dn_af * n0_b;
+    d2C_mixed[23] = 0.25 * df_dn_af * n0_b;
+    d2C_mixed[30] = 0.25 * df_dn_af * n0_b;
+    d2C_mixed[31] = -0.25 * df_dn_af * n0_b;
+    d2C_mixed[44] = -0.25 * df_dn_af * n0_e;
+    d2C_mixed[45] = 0.25 * df_dn_af * n0_e;
+    d2C_mixed[52] = 0.25 * df_dn_af * n0_e;
+    d2C_mixed[53] = -0.25 * df_dn_af * n0_e;
+    d2C_mixed[54] = -0.25 * df_dn_cd * n0_b;
+    d2C_mixed[55] = 0.25 * df_dn_cd * n0_b;
+    d2C_mixed[56] = -0.25 * f_interp_be;
+    d2C_mixed[57] = 0.25 * f_interp_be;
+    d2C_mixed[64] = 0.25 * f_interp_be;
+    d2C_mixed[65] = -0.25 * f_interp_be;
+    d2C_mixed[66] = -0.25 * df_dn_cd * n0_e;
+    d2C_mixed[67] = 0.25 * df_dn_cd * n0_e;
+}
+
+void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_PPS1_pps_fon_mixed_be_cd(
+    std::vector<double>& d2C_mixed) const {
+    // PPS1 mixed derivative: d2C/(dn'_b * dn'_c)
+
+    d2C_mixed.assign(n_microstates(), 0.0);
+
+    const double n0_a = n_geminals_[0].fon_p;
+    const double n0_f = n_geminals_[0].fon_q;
+    const double n0_b = n_geminals_[1].fon_p;
+    const double n0_e = n_geminals_[1].fon_q;
+    const double n0_c = n_geminals_[2].fon_p;
+    const double n0_d = n_geminals_[2].fon_q;
+    const double fon_prod_af = n0_a * n0_f;
+    const double fon_prod_be = n0_b * n0_e;
+    const double fon_prod_cd = n0_c * n0_d;
+
+    const double f_interp_af = f_interp(fon_prod_af);
+    const double f_interp_be = f_interp(fon_prod_be);
+    const double f_interp_cd = f_interp(fon_prod_cd);
+    const double df_interp_af = df_interp(fon_prod_af);
+    const double df_interp_be = df_interp(fon_prod_be);
+    const double df_interp_cd = df_interp(fon_prod_cd);
+
+    const double dx_dn_af = n0_f - n0_a;
+    const double df_dn_af = df_interp_af * dx_dn_af;
+
+    const double dx_dn_be = n0_e - n0_b;
+    const double df_dn_be = df_interp_be * dx_dn_be;
+
+    const double dx_dn_cd = n0_d - n0_c;
+    const double df_dn_cd = df_interp_cd * dx_dn_cd;
+
+    d2C_mixed[0] = 0.125 * n0_a;
+    d2C_mixed[1] = -0.125 * n0_a;
+    d2C_mixed[2] = -0.125 * n0_a;
+    d2C_mixed[3] = 0.125 * n0_a;
+    d2C_mixed[4] = 0.125 * n0_f;
+    d2C_mixed[5] = -0.125 * n0_f;
+    d2C_mixed[6] = -0.125 * n0_f;
+    d2C_mixed[7] = 0.125 * n0_f;
+    d2C_mixed[8] = -0.25 * df_dn_cd * n0_a;
+    d2C_mixed[9] = 0.25 * df_dn_cd * n0_a;
+    d2C_mixed[10] = -0.25 * df_dn_be * n0_a;
+    d2C_mixed[11] = 0.25 * df_dn_be * n0_a;
+    d2C_mixed[18] = 0.25 * df_dn_be * n0_a;
+    d2C_mixed[19] = -0.25 * df_dn_be * n0_a;
+    d2C_mixed[20] = -0.25 * df_dn_cd * n0_a;
+    d2C_mixed[21] = 0.25 * df_dn_cd * n0_a;
+    d2C_mixed[22] = -0.25 * f_interp_af;
+    d2C_mixed[23] = 0.25 * f_interp_af;
+    d2C_mixed[30] = 0.25 * f_interp_af;
+    d2C_mixed[31] = -0.25 * f_interp_af;
+    d2C_mixed[44] = 0.25 * f_interp_af;
+    d2C_mixed[45] = -0.25 * f_interp_af;
+    d2C_mixed[52] = -0.25 * f_interp_af;
+    d2C_mixed[53] = 0.25 * f_interp_af;
+    d2C_mixed[54] = 0.25 * df_dn_cd * n0_f;
+    d2C_mixed[55] = -0.25 * df_dn_cd * n0_f;
+    d2C_mixed[56] = 0.25 * df_dn_be * n0_f;
+    d2C_mixed[57] = -0.25 * df_dn_be * n0_f;
+    d2C_mixed[64] = -0.25 * df_dn_be * n0_f;
+    d2C_mixed[65] = 0.25 * df_dn_be * n0_f;
+    d2C_mixed[66] = -0.25 * df_dn_cd * n0_f;
+    d2C_mixed[67] = 0.25 * df_dn_cd * n0_f;
+}
+
 // --- Per-geminal m-FON energy derivatives (g-dispatch) ---
 
 std::vector<REKSActiveSpace::MWeightContribution>
 REKS66_Scheme0_Spin0_4SA::compute_m_weight_derivs(int g) const {
-    // REKS(6,6) 4SA: each m-geminal drives TWO configs with distinct SA
-    // weights. The multi-contribution vector is required because g=0 sums
-    // OSS2 (K=2, weight w_configs[2]) AND OSS3 (K=3, weight w_configs[3])
-    // and a singular-K API would silently drop ~half of H_om.
     std::vector<MWeightContribution> contribs;
-    contribs.reserve(2);
     switch (g) {
-        case 0: {  // (a,f) drives OSS2 and OSS3
-            MWeightContribution c1;
-            c1.config_K = 2;  // OSS2
-            compute_weight_derivs_OSS2_oss_fon_af(c1.dC, c1.d2C);
-            contribs.push_back(std::move(c1));
-            MWeightContribution c2;
-            c2.config_K = 3;  // OSS3
-            compute_weight_derivs_OSS3_oss_fon_af(c2.dC, c2.d2C);
-            contribs.push_back(std::move(c2));
+        case 0: {
+            {
+                MWeightContribution c;
+                c.config_K = 2;
+                compute_weight_derivs_OSS2_oss_fon_af(c.dC, c.d2C);
+                contribs.push_back(std::move(c));
+            }
+            {
+                MWeightContribution c;
+                c.config_K = 3;
+                compute_weight_derivs_OSS3_oss_fon_af(c.dC, c.d2C);
+                contribs.push_back(std::move(c));
+            }
             return contribs;
         }
-        case 1: {  // (b,e) drives OSS1 and OSS3
-            MWeightContribution c1;
-            c1.config_K = 1;  // OSS1
-            compute_weight_derivs_OSS1_oss_fon_be(c1.dC, c1.d2C);
-            contribs.push_back(std::move(c1));
-            MWeightContribution c2;
-            c2.config_K = 3;  // OSS3
-            compute_weight_derivs_OSS3_oss_fon_be(c2.dC, c2.d2C);
-            contribs.push_back(std::move(c2));
+        case 1: {
+            {
+                MWeightContribution c;
+                c.config_K = 1;
+                compute_weight_derivs_OSS1_oss_fon_be(c.dC, c.d2C);
+                contribs.push_back(std::move(c));
+            }
+            {
+                MWeightContribution c;
+                c.config_K = 3;
+                compute_weight_derivs_OSS3_oss_fon_be(c.dC, c.d2C);
+                contribs.push_back(std::move(c));
+            }
             return contribs;
         }
-        case 2: {  // (c,d) drives OSS1 and OSS2
-            MWeightContribution c1;
-            c1.config_K = 1;  // OSS1
-            compute_weight_derivs_OSS1_oss_fon_cd(c1.dC, c1.d2C);
-            contribs.push_back(std::move(c1));
-            MWeightContribution c2;
-            c2.config_K = 2;  // OSS2
-            compute_weight_derivs_OSS2_oss_fon_cd(c2.dC, c2.d2C);
-            contribs.push_back(std::move(c2));
+        case 2: {
+            {
+                MWeightContribution c;
+                c.config_K = 1;
+                compute_weight_derivs_OSS1_oss_fon_cd(c.dC, c.d2C);
+                contribs.push_back(std::move(c));
+            }
+            {
+                MWeightContribution c;
+                c.config_K = 2;
+                compute_weight_derivs_OSS2_oss_fon_cd(c.dC, c.d2C);
+                contribs.push_back(std::move(c));
+            }
             return contribs;
         }
         default:
@@ -1249,28 +1716,35 @@ REKS66_Scheme0_Spin0_4SA::compute_m_weight_derivs(int g) const {
 
 std::vector<REKSActiveSpace::MMixedContribution>
 REKS66_Scheme0_Spin0_4SA::compute_m_mixed_weight_derivs(int g_i, int g_j) const {
-    // Unordered-pair dispatch to the existing mixed helpers. These helpers
-    // carry unconditional non-zero constants at d2C_mixed[{8,9,20,21,54,55,66,67}]
-    // that do not depend on any df_dn_* factor, so off-diagonal H_mm is
-    // structurally non-zero at the initialized m=1 state.
-    int a = std::min(g_i, g_j);
-    int b = std::max(g_i, g_j);
+    const int a = std::min(g_i, g_j);
+    const int b = std::max(g_i, g_j);
     if (a == b) return {};
     std::vector<MMixedContribution> contribs;
-    MMixedContribution c;
-    if (a == 0 && b == 1) {          // (a,f) x (b,e) -> OSS3
-        c.config_K = 3;
-        compute_weight_derivs_OSS3_oss_fon_mixed_af_be(c.d2C_mixed);
-        contribs.push_back(std::move(c));
-    } else if (a == 0 && b == 2) {   // (a,f) x (c,d) -> OSS2
-        c.config_K = 2;
-        compute_weight_derivs_OSS2_oss_fon_mixed_af_cd(c.d2C_mixed);
-        contribs.push_back(std::move(c));
-    } else if (a == 1 && b == 2) {   // (b,e) x (c,d) -> OSS1
-        c.config_K = 1;
-        compute_weight_derivs_OSS1_oss_fon_mixed_be_cd(c.d2C_mixed);
-        contribs.push_back(std::move(c));
-    } else {
+    if (a == 0 && b == 1) {
+        {
+            MMixedContribution c;
+            c.config_K = 3;
+            compute_weight_derivs_OSS3_oss_fon_mixed_af_be(c.d2C_mixed);
+            contribs.push_back(std::move(c));
+        }
+    }
+    else if (a == 0 && b == 2) {
+        {
+            MMixedContribution c;
+            c.config_K = 2;
+            compute_weight_derivs_OSS2_oss_fon_mixed_af_cd(c.d2C_mixed);
+            contribs.push_back(std::move(c));
+        }
+    }
+    else if (a == 1 && b == 2) {
+        {
+            MMixedContribution c;
+            c.config_K = 1;
+            compute_weight_derivs_OSS1_oss_fon_mixed_be_cd(c.d2C_mixed);
+            contribs.push_back(std::move(c));
+        }
+    }
+    else {
         throw PSIEXCEPTION("REKS66_Scheme0_Spin0_4SA::compute_m_mixed_weight_derivs: invalid m-geminal pair");
     }
     return contribs;
@@ -1287,6 +1761,99 @@ void REKS66_Scheme0_Spin0_4SA::compute_m_geminal_energy_derivs(
     d2E_dfon2 = 0.0;
 
     for (const auto& c : compute_m_weight_derivs(g)) {
+        const double w = w_configs[c.config_K];
+        for (int L = 0; L < n_microstates(); ++L) {
+            dE_dfon   += w * c.dC[L]  * E_micro[L];
+            d2E_dfon2 += w * c.d2C[L] * E_micro[L];
+        }
+    }
+}
+
+// --- Per-geminal n-FON energy derivatives (g-dispatch) ---
+
+std::vector<REKSActiveSpace::NWeightContribution>
+REKS66_Scheme0_Spin0_4SA::compute_n_weight_derivs(int g) const {
+    std::vector<NWeightContribution> contribs;
+    switch (g) {
+        case 0: {
+            {
+                NWeightContribution c;
+                c.config_K = 0;
+                compute_weight_derivs_PPS1_pps_fon_af(c.dC, c.d2C);
+                contribs.push_back(std::move(c));
+            }
+            return contribs;
+        }
+        case 1: {
+            {
+                NWeightContribution c;
+                c.config_K = 0;
+                compute_weight_derivs_PPS1_pps_fon_be(c.dC, c.d2C);
+                contribs.push_back(std::move(c));
+            }
+            return contribs;
+        }
+        case 2: {
+            {
+                NWeightContribution c;
+                c.config_K = 0;
+                compute_weight_derivs_PPS1_pps_fon_cd(c.dC, c.d2C);
+                contribs.push_back(std::move(c));
+            }
+            return contribs;
+        }
+        default:
+            throw PSIEXCEPTION("REKS66_Scheme0_Spin0_4SA::compute_n_weight_derivs: invalid n-geminal index");
+    }
+}
+
+std::vector<REKSActiveSpace::NMixedContribution>
+REKS66_Scheme0_Spin0_4SA::compute_n_mixed_weight_derivs(int g_i, int g_j) const {
+    const int a = std::min(g_i, g_j);
+    const int b = std::max(g_i, g_j);
+    if (a == b) return {};
+    std::vector<NMixedContribution> contribs;
+    if (a == 0 && b == 1) {
+        {
+            NMixedContribution c;
+            c.config_K = 0;
+            compute_weight_derivs_PPS1_pps_fon_mixed_af_be(c.d2C_mixed);
+            contribs.push_back(std::move(c));
+        }
+    }
+    else if (a == 0 && b == 2) {
+        {
+            NMixedContribution c;
+            c.config_K = 0;
+            compute_weight_derivs_PPS1_pps_fon_mixed_af_cd(c.d2C_mixed);
+            contribs.push_back(std::move(c));
+        }
+    }
+    else if (a == 1 && b == 2) {
+        {
+            NMixedContribution c;
+            c.config_K = 0;
+            compute_weight_derivs_PPS1_pps_fon_mixed_be_cd(c.d2C_mixed);
+            contribs.push_back(std::move(c));
+        }
+    }
+    else {
+        throw PSIEXCEPTION("REKS66_Scheme0_Spin0_4SA::compute_n_mixed_weight_derivs: invalid n-geminal pair");
+    }
+    return contribs;
+}
+
+void REKS66_Scheme0_Spin0_4SA::compute_n_geminal_energy_derivs(
+    int g,
+    const std::vector<double>& w_configs,
+    const std::vector<double>& E_micro,
+    double& dE_dfon,
+    double& d2E_dfon2) const {
+
+    dE_dfon   = 0.0;
+    d2E_dfon2 = 0.0;
+
+    for (const auto& c : compute_n_weight_derivs(g)) {
         const double w = w_configs[c.config_K];
         for (int L = 0; L < n_microstates(); ++L) {
             dE_dfon   += w * c.dC[L]  * E_micro[L];

@@ -17,6 +17,16 @@ public:
     void compute_config_weight_derivs(int K, int pair_idx,
         std::vector<double>& dC, std::vector<double>& d2C) const override;
 
+    void compute_n_geminal_energy_derivs(
+        int g,
+        const std::vector<double>& w_configs,
+        const std::vector<double>& E_micro,
+        double& dE_dfon,
+        double& d2E_dfon2) const override;
+
+    std::vector<NWeightContribution>
+    compute_n_weight_derivs(int g) const override;
+
     void fill_SI_hamiltonian(
         std::vector<double>& H, int n,
         const std::vector<double>& E_micro,
@@ -42,5 +52,9 @@ private:
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
     void compute_weight_derivs_OSS1(
         std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2, int pair_idx) const;
+
+    // Per-config n-FON derivative functions
+    void compute_weight_derivs_PPS1_pps_fon(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
 
 };

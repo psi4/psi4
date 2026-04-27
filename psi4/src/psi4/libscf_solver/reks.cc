@@ -2303,7 +2303,8 @@ void REKS::reks_common_init() {
     // Reset post-SCF flags for new SCF run (e.g., geometry optimization)
     si_computed_ = false;
     // Note: active_space_ may be null on first call (constructor), but exists on subsequent
-    // calls (geometry optimization). reset_lagrangians() also resets inter_pair_fons_optimized_.
+    // calls (geometry optimization). reset_lagrangians() also resets m_post_scf_optimized_
+    // and n_post_scf_optimized_.
     if (active_space_) {
         active_space_->reset_lagrangians();
     }
@@ -3337,15 +3338,16 @@ void REKS::compute_si() {
         }
     }  // end Phase 1 (n_si > 0)
 
-    // --- Phase 2: Build SI Hamiltonian ---
+    // --- Phase 2: Build SI Hamiltonian + post-SCF n/m-geminal optimization ---
     //
-    // The w_configs snapshot required by optimize_m_geminals_post_scf must use
-    // squared ground-state SI eigenvector amplitudes. Because those amplitudes
-    // depend on the current m-FONs (which the optimizer is about to update),
-    // the SI Hamiltonian is diagonalized twice:
-    //   1. with the current m-FONs, to obtain the ground-state eigenvector
+    // The w_configs snapshot required by optimize_{n,m}_geminals_post_scf must
+    // use squared ground-state SI eigenvector amplitudes. Because those
+    // amplitudes depend on the current n/m-FONs (which the optimizer is about
+    // to update), the SI Hamiltonian is diagonalized twice:
+    //   1. with the current n/m-FONs, to obtain the ground-state eigenvector
     //      that provides w_configs for the optimizer;
-    // Lagrangians and active-space ERIs do not depend on m-FONs and are
+    //   2. after FON optimization, to yield the final adiabatic energies.
+    // Lagrangians and active-space ERIs do not depend on n/m-FONs and are
     // reused across both diagonalizations.
     outfile->Printf("  Phase 2: get_lagrangians...\n");
     outfile->Flush();
@@ -3370,6 +3372,41 @@ void REKS::compute_si() {
             w_configs_post[K] = c * c;
         }
     }
+
+    outfile->Printf("  Phase 2: optimize_n_geminals_post_scf...\n");
+    outfile->Flush();
+    active_space_->optimize_n_geminals_post_scf(E_micro_, w_configs_post, reks_debug_);
+
+    outfile->Printf("  Phase 2: optimize_m_geminals_post_scf...\n");
+    outfile->Flush();
+    active_space_->optimize_m_geminals_post_scf(E_micro_, w_configs_post, reks_debug_);
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("\n  --- SI FON Summary ---\n");
+        const int n_ng = active_space_->n_n_geminals();
+        for (int i = 0; i < n_ng; ++i) {
+            const auto& gm = active_space_->n_geminal(i);
+            outfile->Printf("    n-geminal %d (sch=%d, orb=[%d,%d])  n_p = %.10f  n_q = %.10f\n",
+                            i, gm.scheme, gm.orbitals[0], gm.orbitals[1],
+                            gm.fon_p, gm.fon_q);
+        }
+        const int n_mg = active_space_->n_m_geminals();
+        for (int g = 0; g < n_mg; ++g) {
+            const auto& gm = active_space_->m_geminal(g);
+            outfile->Printf("    m-geminal %d (sch=%d, orb=[%d,%d])  m_p = %.10f  m_q = %.10f\n",
+                            g, gm.scheme, gm.orbitals[0], gm.orbitals[1],
+                            gm.fon_p, gm.fon_q);
+        }
+        outfile->Printf("    w_configs (ground eigvec^2):");
+        for (int K = 0; K < active_space_->n_configs(); ++K)
+            outfile->Printf(" %.6f", w_configs_post[K]);
+        outfile->Printf("\n  ---\n\n");
+    }
+
+    outfile->Printf("  Phase 2: compute_SI_energies (final)...\n");
+    outfile->Flush();
+    si_result_ = active_space_->compute_SI_energies(E_micro_, F_MO_alpha_full, F_MO_beta_full,
+                                                    lagr, active_mo_indices_, active_eri);
 
     outfile->Printf("  Phase 2: done.\n");
     outfile->Flush();

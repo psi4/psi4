@@ -30,6 +30,19 @@ public:
     std::vector<MMixedContribution>
     compute_m_mixed_weight_derivs(int g_i, int g_j) const override;
 
+    void compute_n_geminal_energy_derivs(
+        int g,
+        const std::vector<double>& w_configs,
+        const std::vector<double>& E_micro,
+        double& dE_dfon,
+        double& d2E_dfon2) const override;
+
+    std::vector<NWeightContribution>
+    compute_n_weight_derivs(int g) const override;
+
+    std::vector<NMixedContribution>
+    compute_n_mixed_weight_derivs(int g_i, int g_j) const override;
+
     void fill_SI_hamiltonian(
         std::vector<double>& H, int n,
         const std::vector<double>& E_micro,
@@ -82,6 +95,22 @@ private:
     void compute_weight_derivs_OSS2_oss_fon_mixed_af_cd(
         std::vector<double>& d2C_mixed) const;
     void compute_weight_derivs_OSS3_oss_fon_mixed_af_be(
+        std::vector<double>& d2C_mixed) const;
+
+    // Per-config n-FON derivative functions
+    void compute_weight_derivs_PPS1_pps_fon_af(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_PPS1_pps_fon_be(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+    void compute_weight_derivs_PPS1_pps_fon_cd(
+        std::vector<double>& dC_dfon, std::vector<double>& d2C_dfon2) const;
+
+    // Per-config n-FON mixed derivative functions
+    void compute_weight_derivs_PPS1_pps_fon_mixed_af_be(
+        std::vector<double>& d2C_mixed) const;
+    void compute_weight_derivs_PPS1_pps_fon_mixed_af_cd(
+        std::vector<double>& d2C_mixed) const;
+    void compute_weight_derivs_PPS1_pps_fon_mixed_be_cd(
         std::vector<double>& d2C_mixed) const;
 
 };

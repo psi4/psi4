@@ -35,6 +35,7 @@
 #include "reks_math.h"
 
 #include "psi4/libpsi4util/PsiOutStream.h"
+#include "psi4/libpsi4util/exception.h"
 
 #include <cmath>
 #include <string>
@@ -159,6 +160,35 @@ void REKS22_Scheme0_Spin0_2SI::compute_weight_derivs_OSS1(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
+// --- Section 5: Per-config FON derivatives (n-FON (PPS-style)) ---
+
+void REKS22_Scheme0_Spin0_2SI::compute_weight_derivs_PPS1_pps_fon(
+    std::vector<double>& dC_dfon,
+    std::vector<double>& d2C_dfon2) const {
+
+    dC_dfon.assign(n_microstates(), 0.0);
+    d2C_dfon2.assign(n_microstates(), 0.0);
+
+    const double n0_a = n_geminals_[0].fon_p;
+    const double n0_b = n_geminals_[0].fon_q;
+    const double fon_prod_ab = n0_a * n0_b;
+
+    const double df_interp_ab = df_interp(fon_prod_ab);
+    const double d2f_interp_ab = d2f_interp(fon_prod_ab);
+
+    const double dx_dn_ab = n0_b - n0_a;
+    const double d2x_dn2_ab = -2.0;
+    const double df_dn_ab = df_interp_ab * dx_dn_ab;
+    const double d2f_dn2_ab = d2f_interp_ab * dx_dn_ab * dx_dn_ab + df_interp_ab * d2x_dn2_ab;
+
+    dC_dfon[0] = 0.5;
+    dC_dfon[1] = -0.5;
+    dC_dfon[2] = -1.0 * df_dn_ab;
+    dC_dfon[3] = 1.0 * df_dn_ab;
+    d2C_dfon2[2] = -1.0 * d2f_dn2_ab;
+    d2C_dfon2[3] = 1.0 * d2f_dn2_ab;
+}
+
 // ============================================================================
 // Import SA state from SA module
 // ============================================================================
@@ -170,6 +200,45 @@ void REKS22_Scheme0_Spin0_2SI::import_sa_state(const REKSActiveSpace& sa) {
         m_geminals_[0 + p] = sa.m_geminal(p);
     }
     lagrangians_ = sa.get_lagrangians();
+}
+
+// --- Per-geminal n-FON energy derivatives (g-dispatch) ---
+
+std::vector<REKSActiveSpace::NWeightContribution>
+REKS22_Scheme0_Spin0_2SI::compute_n_weight_derivs(int g) const {
+    std::vector<NWeightContribution> contribs;
+    switch (g) {
+        case 0: {
+            {
+                NWeightContribution c;
+                c.config_K = 0;
+                compute_weight_derivs_PPS1_pps_fon(c.dC, c.d2C);
+                contribs.push_back(std::move(c));
+            }
+            return contribs;
+        }
+        default:
+            throw PSIEXCEPTION("REKS22_Scheme0_Spin0_2SI::compute_n_weight_derivs: invalid n-geminal index");
+    }
+}
+
+void REKS22_Scheme0_Spin0_2SI::compute_n_geminal_energy_derivs(
+    int g,
+    const std::vector<double>& w_configs,
+    const std::vector<double>& E_micro,
+    double& dE_dfon,
+    double& d2E_dfon2) const {
+
+    dE_dfon   = 0.0;
+    d2E_dfon2 = 0.0;
+
+    for (const auto& c : compute_n_weight_derivs(g)) {
+        const double w = w_configs[c.config_K];
+        for (int L = 0; L < n_microstates(); ++L) {
+            dE_dfon   += w * c.dC[L]  * E_micro[L];
+            d2E_dfon2 += w * c.d2C[L] * E_micro[L];
+        }
+    }
 }
 
 // ============================================================================

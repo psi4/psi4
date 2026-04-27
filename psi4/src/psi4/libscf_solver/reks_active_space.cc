@@ -612,6 +612,53 @@ FONObjective REKSActiveSpace::build_m_geminal_objective(
 }
 
 // ============================================================================
+// REKSActiveSpace: build_n_geminal_objective (1D per-geminal n-FON objective)
+// ============================================================================
+//
+// Mirror of build_m_geminal_objective. Minimises
+//     E(x) = sum_K w_configs[K] * sum_L C_L^K(x) * E_micro[L]
+// over the scalar x = n_geminals_[g].fon_p, with all other geminals frozen.
+// Gradient and Hessian dispatched via compute_n_geminal_energy_derivs(g, ...).
+
+FONObjective REKSActiveSpace::build_n_geminal_objective(
+    int g, const std::vector<double>& E_micro, const std::vector<double>& w_configs) {
+    FONObjective obj;
+    obj.ndim = 1;
+
+    obj.energy = [this, g, &E_micro, &w_configs](const std::vector<double>& x) {
+        set_n_fon(g, x[0]);
+        double E = 0.0;
+        std::vector<double> C_L;
+        const int nK = n_configs();
+        for (int K = 0; K < nK; ++K) {
+            if (w_configs[K] == 0.0) continue;
+            compute_config_weights(K, C_L);
+            double E_K = 0.0;
+            for (int L = 0; L < n_microstates(); ++L)
+                E_K += C_L[L] * E_micro[L];
+            E += w_configs[K] * E_K;
+        }
+        return E;
+    };
+
+    obj.gradient = [this, g, &E_micro, &w_configs](const std::vector<double>& x) {
+        set_n_fon(g, x[0]);
+        double dE = 0.0, d2E = 0.0;
+        compute_n_geminal_energy_derivs(g, w_configs, E_micro, dE, d2E);
+        return std::vector<double>{dE};
+    };
+
+    obj.hessian = [this, g, &E_micro, &w_configs](const std::vector<double>& x) {
+        set_n_fon(g, x[0]);
+        double dE = 0.0, d2E = 0.0;
+        compute_n_geminal_energy_derivs(g, w_configs, E_micro, dE, d2E);
+        return std::vector<double>{d2E};
+    };
+
+    return obj;
+}
+
+// ============================================================================
 // REKSActiveSpace: assemble_sa_fon (weighted average of config-specific FONs)
 // ============================================================================
 
@@ -1165,13 +1212,13 @@ void REKSActiveSpace::optimize_m_geminals(
 // for the target state, so the energy functional corresponds to that state's
 // expectation on the SI eigenvector basis. Each m-geminal is optimised with
 // starts at the lower and upper bound; the lower-energy result is kept.
-// Guarded by inter_pair_fons_optimized_: runs at most once per SI cycle.
+// Guarded by m_post_scf_optimized_: runs at most once per SI cycle.
 
 void REKSActiveSpace::optimize_m_geminals_post_scf(
     const std::vector<double>& E_micro,
     const std::vector<double>& w_configs,
     int debug_level) {
-    if (inter_pair_fons_optimized_) return;
+    if (m_post_scf_optimized_) return;
 
     auto preset = Config1DNR::post_scf_preset();
     auto mcfg = make_microsolver_config(preset, debug_level);
@@ -1211,7 +1258,63 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
         }
     }
 
-    inter_pair_fons_optimized_ = true;
+    m_post_scf_optimized_ = true;
+}
+
+// ============================================================================
+// REKSActiveSpace: optimize_n_geminals_post_scf (multi-start per n-geminal)
+// ============================================================================
+//
+// Post-SCF invocation. w_configs must hold squared SI eigenvector amplitudes
+// for the target state. Each n-geminal is optimised with starts at the lower
+// and upper bound; the lower-energy result is kept. Guarded by
+// n_post_scf_optimized_: runs at most once per SI cycle.
+
+void REKSActiveSpace::optimize_n_geminals_post_scf(
+    const std::vector<double>& E_micro,
+    const std::vector<double>& w_configs,
+    int debug_level) {
+    if (n_post_scf_optimized_) return;
+
+    auto preset = Config1DNR::post_scf_preset();
+    auto mcfg = make_microsolver_config(preset, debug_level);
+
+    const int n_ng = n_n_geminals();
+    for (int g = 0; g < n_ng; ++g) {
+        auto obj = build_n_geminal_objective(g, E_micro, w_configs);
+
+        double best_E = std::numeric_limits<double>::infinity();
+        double best_fon = n_geminals_[g].fon_p;
+
+        for (double start_val : { preset.lower_bound, preset.upper_bound }) {
+            set_n_fon(g, start_val);
+            std::vector<double> start{ start_val };
+
+            FONMicroSolver solver(1);
+            auto result = solver.solve(obj, start, mcfg);
+
+            double E = obj.energy(result.fon);
+            if (E < best_E) {
+                best_E = E;
+                best_fon = result.fon[0];
+            }
+
+            if (debug_level >= 1) {
+                outfile->Printf("    n-geminal %d: start=%.1f, %d iters, conv=%s, E=%.10f\n",
+                                g, start_val, result.nr_iterations,
+                                result.converged ? "yes" : "no", E);
+            }
+        }
+
+        set_n_fon(g, best_fon);
+
+        if (debug_level >= 1) {
+            outfile->Printf("    n-geminal %d: SELECTED n=%.10f, E=%.10f\n",
+                            g, best_fon, best_E);
+        }
+    }
+
+    n_post_scf_optimized_ = true;
 }
 
 // ============================================================================

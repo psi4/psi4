@@ -322,6 +322,23 @@ public:
     }
 
     /**
+     * @brief Scalar energy derivatives w.r.t. n-geminal g (1D).
+     *
+     * Mirror of compute_m_geminal_energy_derivs. Default returns zeros; the
+     * generator overrides this in any class whose configs read the n-layer
+     * (PPS, DES, DDES, TDES). Caller supplies @p w_configs as a snapshot.
+     */
+    virtual void compute_n_geminal_energy_derivs(
+        int /*g*/,
+        const std::vector<double>& /*w_configs*/,
+        const std::vector<double>& /*E_micro*/,
+        double& dE_dfon,
+        double& d2E_dfon2) const {
+        dE_dfon = 0.0;
+        d2E_dfon2 = 0.0;
+    }
+
+    /**
      * @brief Raw per-config dC/dm_g, d2C/dm_g^2 for m-geminal g.
      *
      * Each entry represents one (config_K, dC, d2C) contribution to the
@@ -361,6 +378,36 @@ public:
     };
     virtual std::vector<MMixedContribution>
     compute_m_mixed_weight_derivs(int /*g_i*/, int /*g_j*/) const { return {}; }
+
+    /**
+     * @brief Raw per-config dC/dn_g, d2C/dn_g^2 for n-geminal g.
+     *
+     * Each entry represents one (config_K, dC, d2C) contribution to the
+     * n-FON derivative. Mirrors MWeightContribution but for the n-layer
+     * (PPS / DES / DDES / TDES configs). Default empty -- overridden per
+     * variant by the generated classes.
+     */
+    struct NWeightContribution {
+        int config_K;
+        std::vector<double> dC;
+        std::vector<double> d2C;
+    };
+    virtual std::vector<NWeightContribution>
+    compute_n_weight_derivs(int /*g*/) const { return {}; }
+
+    /**
+     * @brief Raw per-config d2C/(dn_{g_i} dn_{g_j}) for distinct n-geminal pair.
+     *
+     * Mirror of MMixedContribution. Required only by full multi-D solvers
+     * (TRAH, GVB-DIIS); the per-geminal 1D NR sweep does not call it.
+     * Default empty.
+     */
+    struct NMixedContribution {
+        int config_K;
+        std::vector<double> d2C_mixed;
+    };
+    virtual std::vector<NMixedContribution>
+    compute_n_mixed_weight_derivs(int /*g_i*/, int /*g_j*/) const { return {}; }
 
     /**
      * @brief Compute combined SA-REKS weights: C_L = sum_K w_K * C_K_L
@@ -655,7 +702,8 @@ public:
     /// Reset accumulated Lagrangians before a new Fock coupling loop.
     virtual void reset_lagrangians() {
         lagrangians_.assign(get_lagrangian_pairs().size(), 0.0);
-        inter_pair_fons_optimized_ = false;
+        m_post_scf_optimized_ = false;
+        n_post_scf_optimized_ = false;
     }
 
     /// Get accumulated Lagrange multipliers (indexed by get_lagrangian_pairs()).
@@ -669,8 +717,15 @@ public:
 
     /// Post-SCF per-geminal m-FON optimization (multi-start, keep best).
     /// w_configs must hold squared SI eigenvector amplitudes for the target state.
-    /// Runs at most once per SI cycle (guarded by inter_pair_fons_optimized_).
+    /// Runs at most once per SI cycle (guarded by m_post_scf_optimized_).
     void optimize_m_geminals_post_scf(const std::vector<double>& E_micro,
+                                       const std::vector<double>& w_configs,
+                                       int debug_level = 0);
+
+    /// Post-SCF per-geminal n-FON optimization (multi-start, keep best).
+    /// w_configs must hold squared SI eigenvector amplitudes for the target state.
+    /// Runs at most once per SI cycle (guarded by n_post_scf_optimized_).
+    void optimize_n_geminals_post_scf(const std::vector<double>& E_micro,
                                        const std::vector<double>& w_configs,
                                        int debug_level = 0);
 
@@ -925,6 +980,14 @@ public:
                                            const std::vector<double>& E_micro,
                                            const std::vector<double>& w_configs);
 
+    /// Build 1D FONObjective for n-geminal g. The objective uses
+    /// compute_n_geminal_energy_derivs(g, w_configs, E_micro, dE, d2E) internally.
+    /// E_micro and w_configs are captured by reference; callers must keep them
+    /// alive for the lifetime of the returned objective.
+    FONObjective build_n_geminal_objective(int g,
+                                           const std::vector<double>& E_micro,
+                                           const std::vector<double>& w_configs);
+
     /// Assemble SA pair FON from PPS-optimal FON and current OSS config FON.
     /// Applies pps_fon to n_geminals_ and returns the weighted-average occupation.
     std::vector<double> assemble_sa_fon(const std::vector<double>& pps_fon);
@@ -1009,8 +1072,11 @@ protected:
     /// Initialize FON pipeline context vectors (called from derived constructors).
     void init_fon_solver_state();
 
-    /// Flag: inter-pair (post-SCF) FONs already optimized this SI cycle.
-    bool inter_pair_fons_optimized_ = false;
+    /// Guards against re-running per-geminal post-SCF optimization within one
+    /// SI cycle. Reset by reset_lagrangians(). Split per layer: m and n
+    /// optimizations may both run once per cycle independently.
+    bool m_post_scf_optimized_ = false;
+    bool n_post_scf_optimized_ = false;
 
 private:
     /// Cached SA JK index map: pattern -> JK batch index (-1 if not in SA batch)
