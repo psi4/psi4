@@ -106,6 +106,7 @@ struct TRAHState {
     double prev_pred_cross_om = 0.0;   ///< Previous pred: orbital x m-FON cross
     bool initialized = false;      ///< Has prev_energy been set?
     double prev_rho = 1.0;         ///< rho from previous step (actual/predicted)
+    bool prev_step_on_boundary = false;  ///< Whether previous step hit TR boundary
 
     static constexpr double TR_MIN = 0.01;  ///< Minimum trust radius
     static constexpr double TR_MAX = 2.0;   ///< Maximum trust radius
@@ -241,11 +242,12 @@ class TrustRegionSolver {
 
     /// Update trust radius after observing actual energy.
     ///
-    /// Uses Fletcher's conservative update ratios (Nocedal-Wright):
-    ///   rho > 0.75 :  TR *= 1.2  (good model, expand cautiously)
-    ///   0.25 < rho <= 0.75 :  TR unchanged
-    ///   0 <= rho <= 0.25 :  TR *= 0.7  (poor model, shrink)
-    ///   rho < 0 :  TR *= 0.7, step REJECTED (energy increased)
+    /// Schedule (Nocedal-Wright with boundary-aware expansion):
+    ///   rho > 0.75 AND step on boundary :  TR *= 2.0  (model accurate, TR was binding)
+    ///   rho > 0.75 AND step interior     :  TR *= 1.2  (model accurate, TR not binding)
+    ///   0.25 < rho <= 0.75               :  TR *= 1.05 (gentle growth)
+    ///   0 <= rho <= 0.25                 :  TR *= 0.7  (poor model, shrink)
+    ///   rho < 0                          :  TR *= 0.5, step accepted via no-reject policy
     ///
     /// @param actual_energy  Current E_SA = sum(C_L * E_L)
     /// @param state          Modified: trust_radius updated, prev_energy stored
@@ -265,7 +267,11 @@ class TrustRegionSolver {
             double rho = actual_decrease / state.prev_predicted;
 
             if (rho > 0.75) {
-                state.trust_radius *= 1.2;
+                // Boundary-aware: expand aggressively only when previous step was
+                // binding on the TR boundary. Interior steps mean Newton was
+                // already free, so growing TR doesn't help and risks overshoot
+                // when entering the quadratic regime.
+                state.trust_radius *= state.prev_step_on_boundary ? 2.0 : 1.2;
             } else if (rho > 0.25) {
                 // Moderate model quality: gentle TR growth.
                 // Without this, DFT with persistent rho ~ 0.3-0.5 gets

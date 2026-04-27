@@ -1862,6 +1862,7 @@ void REKS::combined_step() {
         trah_state_.prev_pred_mfon     = step_result.pred_mfon;
         trah_state_.prev_pred_cross_on = step_result.pred_cross_on;
         trah_state_.prev_pred_cross_om = step_result.pred_cross_om;
+        trah_state_.prev_step_on_boundary = step_result.step_on_boundary;
     }
 
     // 8. Apply FON step (save pre-step values for diagnostics)
@@ -3838,8 +3839,7 @@ void REKS::gvb_fon_step() {
     //
     // Key differences from debug_fon_solver:
     // - No CI-init reset: preserves FON trajectory across SCF iterations
-    // - Boundary margin: upper_bound = 2.0 - 1e-8 prevents locking at 2.0
-    // - Boundary bounce-back guard (same as TRAH combined_step)
+    // - Hard cap upper_bound = 2.0 - 1e-8 (C_K singular at 2.0)
     //
     // debug_fon_solver does CI-init every iteration, which resets FON to ~2.0
     // for delocalized orbitals, trapping the optimizer at the boundary.
@@ -3958,8 +3958,8 @@ void REKS::gvb_fon_step() {
     cfg.max_nr_iter = 20;
     cfg.max_ls_iter = 20;
     cfg.convergence_tol = 1e-12;
-    cfg.lower_bound = 1e-8;          // soft boundary: never reach 0.0
-    cfg.upper_bound = 2.0 - 1e-8;   // soft boundary: never reach 2.0
+    cfg.lower_bound = 1e-8;         // hard cap: C_K singular at 0.0
+    cfg.upper_bound = 2.0 - 1e-8;   // hard cap: C_K singular at 2.0
     cfg.min_eigenvalue = 1e-8;
     cfg.two_pass_ls = true;
     cfg.debug_level = (reks_debug_ >= 2) ? reks_debug_ : 0;
@@ -4033,7 +4033,7 @@ void REKS::gvb_fon_step() {
         mcfg.max_ls_iter = 20;
         mcfg.convergence_tol = 1e-12;
         mcfg.lower_bound = m_fon_lo_gvb;
-        mcfg.upper_bound = 2.0 - 1e-8;
+        mcfg.upper_bound = 2.0 - 1e-8;   // hard cap: C_K singular at 2.0
         mcfg.min_eigenvalue = 1e-8;
         mcfg.two_pass_ls = true;
         mcfg.debug_level = (reks_debug_ >= 2) ? reks_debug_ : 0;
