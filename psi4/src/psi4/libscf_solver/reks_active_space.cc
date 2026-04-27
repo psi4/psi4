@@ -1223,10 +1223,10 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
 
     constexpr int MAX_OUTER = 5;
     constexpr double TOL = 1e-7;
-    constexpr double FON_BND_MARGIN = 1e-8;
 
     auto preset = Config1DNR::post_scf_preset();
     auto mcfg = make_microsolver_config(preset, debug_level);
+    mcfg.upper_bound = 2.0 - 1e-8;  // hard cap: C_K singular at 2.0
 
     const int n_mg = n_m_geminals();
     const int nc = n_configs();
@@ -1273,9 +1273,6 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
                     auto result = solver.solve(obj, start, mcfg);
                     double E = obj.energy(result.fon);
                     if (E < best_E) { best_E = E; best_fon = result.fon[0]; }
-                }
-                if (best_fon >= 2.0 - FON_BND_MARGIN && old_fon < 2.0 - FON_BND_MARGIN) {
-                    best_fon = 2.0 - FON_BND_MARGIN;
                 }
                 set_m_fon(g, best_fon);
                 max_delta = std::max(max_delta, std::abs(best_fon - old_fon));
@@ -1346,12 +1343,6 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
                     double E = obj.energy(result.fon);
                     if (E < best_E) { best_E = E; best_i = result.fon[0]; best_j = result.fon[1]; }
                 }
-                if (best_i >= 2.0 - FON_BND_MARGIN && old_i < 2.0 - FON_BND_MARGIN) {
-                    best_i = 2.0 - FON_BND_MARGIN;
-                }
-                if (best_j >= 2.0 - FON_BND_MARGIN && old_j < 2.0 - FON_BND_MARGIN) {
-                    best_j = 2.0 - FON_BND_MARGIN;
-                }
                 set_m_fon(g_i, best_i); set_m_fon(g_j, best_j);
                 max_delta = std::max(max_delta,
                                      std::max(std::abs(best_i - old_i),
@@ -1392,10 +1383,10 @@ void REKSActiveSpace::optimize_n_geminals_post_scf(
 
     constexpr int MAX_OUTER = 5;
     constexpr double TOL = 1e-7;
-    constexpr double FON_BND_MARGIN = 1e-8;
 
     auto preset = Config1DNR::post_scf_preset();
     auto mcfg = make_microsolver_config(preset, debug_level);
+    mcfg.upper_bound = 2.0 - 1e-8;  // hard cap: C_K singular at 2.0
 
     const int n_ng = n_n_geminals();
     const int nc = n_configs();
@@ -1438,9 +1429,6 @@ void REKSActiveSpace::optimize_n_geminals_post_scf(
                     auto result = solver.solve(obj, start, mcfg);
                     double E = obj.energy(result.fon);
                     if (E < best_E) { best_E = E; best_fon = result.fon[0]; }
-                }
-                if (best_fon >= 2.0 - FON_BND_MARGIN && old_fon < 2.0 - FON_BND_MARGIN) {
-                    best_fon = 2.0 - FON_BND_MARGIN;
                 }
                 set_n_fon(g, best_fon);
                 max_delta = std::max(max_delta, std::abs(best_fon - old_fon));
@@ -1507,12 +1495,6 @@ void REKSActiveSpace::optimize_n_geminals_post_scf(
                     auto result = solver.solve(obj, start, mcfg2);
                     double E = obj.energy(result.fon);
                     if (E < best_E) { best_E = E; best_i = result.fon[0]; best_j = result.fon[1]; }
-                }
-                if (best_i >= 2.0 - FON_BND_MARGIN && old_i < 2.0 - FON_BND_MARGIN) {
-                    best_i = 2.0 - FON_BND_MARGIN;
-                }
-                if (best_j >= 2.0 - FON_BND_MARGIN && old_j < 2.0 - FON_BND_MARGIN) {
-                    best_j = 2.0 - FON_BND_MARGIN;
                 }
                 set_n_fon(g_i, best_i); set_n_fon(g_j, best_j);
                 max_delta = std::max(max_delta,
@@ -2181,24 +2163,50 @@ REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
         for (int j = 0; j < n; ++j)
             result.coeffs[i * n + j] = evecs[j * n + i];
 
-    // Print SI eigenvalues with dominant configuration composition
+    // Print SI eigenvalues with dominant configuration composition.
+    // Weights are Mulliken-like populations w_j = c_j * (S c)_j in the
+    // (in general) non-orthogonal SI basis. They satisfy sum_j w_j = c^T S c,
+    // which equals 1 for physical eigenvectors of the generalized problem
+    // and ~0 for null-space artifacts of Tikhonov regularization.
+    // For S = I this reduces to w_j = |c_j|^2 (backward compatible).
+    // Diagnosis is driven by c^T S c, not by the sign of the eigenvalue:
+    //   |c^T S c| ~ 1  -> physical eigenvector (composition meaningful)
+    //   |c^T S c| ~ 0  -> Tikhonov-regularized null-space artifact
+    // A positive eigenvalue is not by itself unphysical — it is a real
+    // high-lying SI state (e.g. unbound at the current geometry).
     auto names = get_si_config_names();
-    outfile->Printf("  SI eigenvalues and composition (|coeff|^2 > 5%%):\n");
+    outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
+    std::vector<double> Sc(n);
     for (int i = 0; i < n; ++i) {
-        const char* flag = (result.energies[i] > 100.0) ? "  [PENALTY]" :
-                           (result.energies[i] > 0.0)   ? "  [UNPHYSICAL]" : "";
+        std::fill(Sc.begin(), Sc.end(), 0.0);
+        double cSc = 0.0;
+        for (int j = 0; j < n; ++j) {
+            for (int k = 0; k < n; ++k) {
+                Sc[j] += result.overlap[j * n + k] * result.coeffs[i * n + k];
+            }
+            cSc += result.coeffs[i * n + j] * Sc[j];
+        }
+
+        const char* flag = (std::abs(cSc) < 0.5) ? "  [null-space]" : "";
         outfile->Printf("    E[%2d] = %20.12f%s  ", i, result.energies[i], flag);
-        // Collect and sort dominant configs by |coeff|^2 descending
+
+        if (std::abs(cSc) < 0.5) {
+            outfile->Printf("[c^T S c = %.2e]\n", cSc);
+            continue;
+        }
+
         std::vector<std::pair<double, int>> contribs;
         for (int j = 0; j < n; ++j) {
-            double c2 = result.coeffs[i * n + j] * result.coeffs[i * n + j];
-            if (c2 > 0.05) contribs.push_back({c2, j});
+            double w = result.coeffs[i * n + j] * Sc[j];
+            if (std::abs(w) > 0.05) contribs.push_back({w, j});
         }
         std::sort(contribs.begin(), contribs.end(),
-                  [](const auto& a, const auto& b) { return a.first > b.first; });
-        for (const auto& [c2, j] : contribs) {
+                  [](const auto& a, const auto& b) {
+                      return std::abs(a.first) > std::abs(b.first);
+                  });
+        for (const auto& [w, j] : contribs) {
             const char* name = (j < static_cast<int>(names.size())) ? names[j].c_str() : "?";
-            outfile->Printf(" %s(%2.0f%%)", name, c2 * 100.0);
+            outfile->Printf(" %s(%+3.0f%%)", name, w * 100.0);
         }
         outfile->Printf("\n");
     }
