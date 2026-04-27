@@ -1223,10 +1223,10 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
 
     constexpr int MAX_OUTER = 5;
     constexpr double TOL = 1e-7;
+    constexpr double FON_BND_MARGIN = 1e-8;
 
     auto preset = Config1DNR::post_scf_preset();
     auto mcfg = make_microsolver_config(preset, debug_level);
-    mcfg.upper_bound = 2.0 - 1e-8;  // soft boundary: never reach 2.0
 
     const int n_mg = n_m_geminals();
     const int nc = n_configs();
@@ -1273,6 +1273,9 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
                     auto result = solver.solve(obj, start, mcfg);
                     double E = obj.energy(result.fon);
                     if (E < best_E) { best_E = E; best_fon = result.fon[0]; }
+                }
+                if (best_fon >= 2.0 - FON_BND_MARGIN && old_fon < 2.0 - FON_BND_MARGIN) {
+                    best_fon = 2.0 - FON_BND_MARGIN;
                 }
                 set_m_fon(g, best_fon);
                 max_delta = std::max(max_delta, std::abs(best_fon - old_fon));
@@ -1343,6 +1346,12 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
                     double E = obj.energy(result.fon);
                     if (E < best_E) { best_E = E; best_i = result.fon[0]; best_j = result.fon[1]; }
                 }
+                if (best_i >= 2.0 - FON_BND_MARGIN && old_i < 2.0 - FON_BND_MARGIN) {
+                    best_i = 2.0 - FON_BND_MARGIN;
+                }
+                if (best_j >= 2.0 - FON_BND_MARGIN && old_j < 2.0 - FON_BND_MARGIN) {
+                    best_j = 2.0 - FON_BND_MARGIN;
+                }
                 set_m_fon(g_i, best_i); set_m_fon(g_j, best_j);
                 max_delta = std::max(max_delta,
                                      std::max(std::abs(best_i - old_i),
@@ -1383,10 +1392,10 @@ void REKSActiveSpace::optimize_n_geminals_post_scf(
 
     constexpr int MAX_OUTER = 5;
     constexpr double TOL = 1e-7;
+    constexpr double FON_BND_MARGIN = 1e-8;
 
     auto preset = Config1DNR::post_scf_preset();
     auto mcfg = make_microsolver_config(preset, debug_level);
-    mcfg.upper_bound = 2.0 - 1e-8;  // soft boundary: never reach 2.0
 
     const int n_ng = n_n_geminals();
     const int nc = n_configs();
@@ -1429,6 +1438,9 @@ void REKSActiveSpace::optimize_n_geminals_post_scf(
                     auto result = solver.solve(obj, start, mcfg);
                     double E = obj.energy(result.fon);
                     if (E < best_E) { best_E = E; best_fon = result.fon[0]; }
+                }
+                if (best_fon >= 2.0 - FON_BND_MARGIN && old_fon < 2.0 - FON_BND_MARGIN) {
+                    best_fon = 2.0 - FON_BND_MARGIN;
                 }
                 set_n_fon(g, best_fon);
                 max_delta = std::max(max_delta, std::abs(best_fon - old_fon));
@@ -1495,6 +1507,12 @@ void REKSActiveSpace::optimize_n_geminals_post_scf(
                     auto result = solver.solve(obj, start, mcfg2);
                     double E = obj.energy(result.fon);
                     if (E < best_E) { best_E = E; best_i = result.fon[0]; best_j = result.fon[1]; }
+                }
+                if (best_i >= 2.0 - FON_BND_MARGIN && old_i < 2.0 - FON_BND_MARGIN) {
+                    best_i = 2.0 - FON_BND_MARGIN;
+                }
+                if (best_j >= 2.0 - FON_BND_MARGIN && old_j < 2.0 - FON_BND_MARGIN) {
+                    best_j = 2.0 - FON_BND_MARGIN;
                 }
                 set_n_fon(g_i, best_i); set_n_fon(g_j, best_j);
                 max_delta = std::max(max_delta,
