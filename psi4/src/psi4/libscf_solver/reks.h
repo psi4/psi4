@@ -626,6 +626,35 @@ class REKS : public HF {
                                    const SIProperties& props,
                                    bool primary_alias);
 
+    // ------------------------------------------------------------------------
+    // State-resolved natural orbitals / 1-RDM
+    // ------------------------------------------------------------------------
+    //
+    // Pipeline parallel to compute/print/register_state_properties:
+    //   compute -> pure (delegates to active_space_->compute_state_natural_orbitals)
+    //   print   -> outfile only (Tables A and B + integrity diagnostics)
+    //   register-> WFN variables, including AO projection of NOs
+
+    /// Pure delegate. Returns empty struct when SI data missing or when
+    /// active_space_ does not provide fill_diabatic_RDM yet.
+    reks::REKSActiveSpace::StateNaturalOrbitals compute_state_natural() const;
+
+    /// Print Table A (full SI eigenvector composition, K x K) and Table B
+    /// (per-state FONs and natural orbitals expanded in active SCF MOs),
+    /// followed by an integrity block (trace, max asymmetry, occ range).
+    /// No-op when nos.n_states < 1.
+    void print_state_natural(const reks::REKSActiveSpace::StateNaturalOrbitals& nos,
+                             int K) const;
+
+    /// Register natural-orbital data as wavefunction variables. Names follow
+    /// the SI convention with two suffixes: " K=<K>" per SI module, plus
+    /// " STATE=<k>" for per-state matrices. When primary_alias is true,
+    /// additionally registers without the K-suffix.
+    void register_natural_wfn_variables(
+        int K,
+        const reks::REKSActiveSpace::StateNaturalOrbitals& nos,
+        bool primary_alias);
+
     // ========================================================================
     // SCF Method Overrides
     // ========================================================================

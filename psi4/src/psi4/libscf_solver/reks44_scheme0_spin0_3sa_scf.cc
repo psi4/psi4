@@ -527,7 +527,7 @@ REKS44_Scheme0_Spin0_3SA::compute_m_weight_derivs(int g) const {
             return contribs;
         }
         default:
-            throw PSIEXCEPTION("REKS44_Scheme0_Spin0_3SA::compute_m_weight_derivs: invalid m-geminal index");
+            return {};
     }
 }
 
@@ -575,7 +575,7 @@ REKS44_Scheme0_Spin0_3SA::compute_n_weight_derivs(int g) const {
             return contribs;
         }
         default:
-            throw PSIEXCEPTION("REKS44_Scheme0_Spin0_3SA::compute_n_weight_derivs: invalid n-geminal index");
+            return {};
     }
 }
 
@@ -592,9 +592,6 @@ REKS44_Scheme0_Spin0_3SA::compute_n_mixed_weight_derivs(int g_i, int g_j) const 
             compute_weight_derivs_PPS1_pps_fon_mixed_ad_bc(c.d2C_mixed);
             contribs.push_back(std::move(c));
         }
-    }
-    else {
-        throw PSIEXCEPTION("REKS44_Scheme0_Spin0_3SA::compute_n_mixed_weight_derivs: invalid n-geminal pair");
     }
     return contribs;
 }

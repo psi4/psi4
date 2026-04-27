@@ -7502,7 +7502,7 @@ REKS66_Scheme0_Spin0_27SI::compute_m_weight_derivs(int g) const {
             return contribs;
         }
         default:
-            return {};  // no derivative for this geminal in this SI set
+            return {};
     }
 }
 
@@ -7656,9 +7656,6 @@ REKS66_Scheme0_Spin0_27SI::compute_m_mixed_weight_derivs(int g_i, int g_j) const
             contribs.push_back(std::move(c));
         }
     }
-    else {
-        throw PSIEXCEPTION("REKS66_Scheme0_Spin0_27SI::compute_m_mixed_weight_derivs: invalid m-geminal pair");
-    }
     return contribs;
 }
 
@@ -7769,7 +7766,7 @@ REKS66_Scheme0_Spin0_27SI::compute_n_weight_derivs(int g) const {
             return contribs;
         }
         default:
-            return {};  // no derivative for this geminal in this SI set
+            return {};
     }
 }
 
@@ -7857,7 +7854,6 @@ REKS66_Scheme0_Spin0_27SI::compute_n_mixed_weight_derivs(int g_i, int g_j) const
             contribs.push_back(std::move(c));
         }
     }
-    // else: no mixed derivative for this geminal pair in this SI set
     return contribs;
 }
 
@@ -13008,6 +13004,2339 @@ std::vector<std::pair<int,int>> REKS66_Scheme0_Spin0_27SI::get_b50_element_pairs
         {17, 18}, {17, 22}, {17, 25}, {17, 26},   // OSS17 - OSS18, TOSS_SPS1_0, TOSS_SPS1_3, TOSS_SPS1_4
         {18, 22}, {18, 23}, {18, 24}, {18, 25}, {18, 26}   // OSS18 - TOSS_SPS1_0, TOSS_SPS1_1, TOSS_SPS1_2, TOSS_SPS1_3, TOSS_SPS1_4
     };
+}
+
+// ============================================================================
+// Diabatic 1-RDM (off-diagonal blocks)
+// ============================================================================
+
+void REKS66_Scheme0_Spin0_27SI::fill_diabatic_RDM(
+    std::vector<double>& rho, int n_si, int n_active) const {
+
+    // PPS-layer FONs (n_geminals_)
+    double n0_a = n_geminals_[0].fon_p;
+    double n0_b = n_geminals_[1].fon_p;
+    double n0_c = n_geminals_[2].fon_p;
+    double n0_d = n_geminals_[2].fon_q;
+    double n0_e = n_geminals_[1].fon_q;
+    double n0_f = n_geminals_[0].fon_q;
+
+    // OSS-layer FONs, scheme 0 (main)
+    double m0_a = m_geminals_[0].fon_p;
+    double m0_b = m_geminals_[1].fon_p;
+    double m0_c = m_geminals_[2].fon_p;
+    double m0_d = m_geminals_[2].fon_q;
+    double m0_e = m_geminals_[1].fon_q;
+    double m0_f = m_geminals_[0].fon_q;
+
+    // OSS-layer FONs, scheme 1 (inter-pair)
+    double m1_a = m_geminals_[3].fon_p;
+    double m1_b = m_geminals_[4].fon_p;
+    double m1_c = m_geminals_[5].fon_p;
+    double m1_d = m_geminals_[4].fon_q;
+    double m1_e = m_geminals_[5].fon_q;
+    double m1_f = m_geminals_[3].fon_q;
+
+    // OSS-layer FONs, scheme 2 (inter-pair)
+    double m2_a = m_geminals_[6].fon_p;
+    double m2_b = m_geminals_[7].fon_p;
+    double m2_c = m_geminals_[8].fon_p;
+    double m2_d = m_geminals_[8].fon_q;
+    double m2_e = m_geminals_[6].fon_q;
+    double m2_f = m_geminals_[7].fon_q;
+
+    // OSS-layer FONs, scheme 3 (inter-pair)
+    double m3_a = m_geminals_[9].fon_p;
+    double m3_b = m_geminals_[10].fon_p;
+    double m3_c = m_geminals_[11].fon_p;
+    double m3_d = m_geminals_[10].fon_q;
+    double m3_e = m_geminals_[9].fon_q;
+    double m3_f = m_geminals_[11].fon_q;
+
+    // OSS-layer FONs, scheme 4 (inter-pair)
+    double m4_a = m_geminals_[12].fon_p;
+    double m4_b = m_geminals_[13].fon_p;
+    double m4_c = m_geminals_[14].fon_p;
+    double m4_d = m_geminals_[12].fon_q;
+    double m4_e = m_geminals_[14].fon_q;
+    double m4_f = m_geminals_[13].fon_q;
+
+    // OSS-layer FONs, scheme 5 (inter-pair)
+    double m5_a = m_geminals_[15].fon_p;
+    double m5_b = m_geminals_[16].fon_p;
+    double m5_c = m_geminals_[17].fon_p;
+    double m5_d = m_geminals_[15].fon_q;
+    double m5_e = m_geminals_[16].fon_q;
+    double m5_f = m_geminals_[17].fon_q;
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS1] block
+    // ------------------------------------------------------------------
+    {   // (a, f)
+        double t = 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(n0_a * n0_b * n0_d)
+                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(n0_b * n0_d * n0_f)
+                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(n0_a * n0_c * n0_e)
+                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(n0_c * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(n0_a * n0_d * n0_e)
+                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 1) * n_active + 0) * n_active + 5] += t;
+        rho[((1 * n_si + 0) * n_active + 0) * n_active + 5] += t;
+        rho[((0 * n_si + 1) * n_active + 5) * n_active + 0] += t;
+        rho[((1 * n_si + 0) * n_active + 5) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS2] block
+    // ------------------------------------------------------------------
+    {   // (b, e)
+        double t = 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(n0_a * n0_b * n0_d)
+                   - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(n0_a * n0_d * n0_e)
+                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(n0_b * n0_c * n0_f)
+                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(n0_c * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(n0_b * n0_d * n0_f)
+                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 2) * n_active + 1) * n_active + 4] += t;
+        rho[((2 * n_si + 0) * n_active + 1) * n_active + 4] += t;
+        rho[((0 * n_si + 2) * n_active + 4) * n_active + 1] += t;
+        rho[((2 * n_si + 0) * n_active + 4) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS3] block
+    // ------------------------------------------------------------------
+    {   // (c, d)
+        double t = 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(n0_a * n0_c * n0_e)
+                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(n0_a * n0_d * n0_e)
+                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(n0_b * n0_c * n0_f)
+                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(n0_b * n0_d * n0_f)
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(n0_c * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 3) * n_active + 2) * n_active + 3] += t;
+        rho[((3 * n_si + 0) * n_active + 2) * n_active + 3] += t;
+        rho[((0 * n_si + 3) * n_active + 3) * n_active + 2] += t;
+        rho[((3 * n_si + 0) * n_active + 3) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS4] block
+    // ------------------------------------------------------------------
+    {   // (a, f)
+        double t = 0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(n0_a * n0_d * n0_e)
+                   - 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 4) * n_active + 0) * n_active + 5] += t;
+        rho[((4 * n_si + 0) * n_active + 0) * n_active + 5] += t;
+        rho[((0 * n_si + 4) * n_active + 5) * n_active + 0] += t;
+        rho[((4 * n_si + 0) * n_active + 5) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS5] block
+    // ------------------------------------------------------------------
+    {   // (b, d)
+        double t = 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(n0_a * n0_d * n0_e)
+                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(n0_b * n0_c * n0_f)
+                   - 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 5) * n_active + 1) * n_active + 3] += t;
+        rho[((5 * n_si + 0) * n_active + 1) * n_active + 3] += t;
+        rho[((0 * n_si + 5) * n_active + 3) * n_active + 1] += t;
+        rho[((5 * n_si + 0) * n_active + 3) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS6] block
+    // ------------------------------------------------------------------
+    {   // (c, e)
+        double t = 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(n0_a * n0_d * n0_e)
+                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(n0_b * n0_c * n0_f)
+                   - 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 6) * n_active + 2) * n_active + 4] += t;
+        rho[((6 * n_si + 0) * n_active + 2) * n_active + 4] += t;
+        rho[((0 * n_si + 6) * n_active + 4) * n_active + 2] += t;
+        rho[((6 * n_si + 0) * n_active + 4) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS7] block
+    // ------------------------------------------------------------------
+    {   // (a, e)
+        double t = 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(n0_a * n0_b * n0_d)
+                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(n0_c * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 7) * n_active + 0) * n_active + 4] += t;
+        rho[((7 * n_si + 0) * n_active + 0) * n_active + 4] += t;
+        rho[((0 * n_si + 7) * n_active + 4) * n_active + 0] += t;
+        rho[((7 * n_si + 0) * n_active + 4) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS8] block
+    // ------------------------------------------------------------------
+    {   // (b, f)
+        double t = 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(n0_a * n0_b * n0_d)
+                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(n0_c * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 8) * n_active + 1) * n_active + 5] += t;
+        rho[((8 * n_si + 0) * n_active + 1) * n_active + 5] += t;
+        rho[((0 * n_si + 8) * n_active + 5) * n_active + 1] += t;
+        rho[((8 * n_si + 0) * n_active + 5) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS9] block
+    // ------------------------------------------------------------------
+    {   // (c, d)
+        double t = 0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(n0_c * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 9) * n_active + 2) * n_active + 3] += t;
+        rho[((9 * n_si + 0) * n_active + 2) * n_active + 3] += t;
+        rho[((0 * n_si + 9) * n_active + 3) * n_active + 2] += t;
+        rho[((9 * n_si + 0) * n_active + 3) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS10] block
+    // ------------------------------------------------------------------
+    {   // (a, e)
+        double t = 0.125 * std::sqrt(m3_b * m3_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m3_d * m3_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 10) * n_active + 0) * n_active + 4] += t;
+        rho[((10 * n_si + 0) * n_active + 0) * n_active + 4] += t;
+        rho[((0 * n_si + 10) * n_active + 4) * n_active + 0] += t;
+        rho[((10 * n_si + 0) * n_active + 4) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS11] block
+    // ------------------------------------------------------------------
+    {   // (b, d)
+        double t = 0.125 * std::sqrt(m3_a * m3_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m3_e * m3_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 11) * n_active + 1) * n_active + 3] += t;
+        rho[((11 * n_si + 0) * n_active + 1) * n_active + 3] += t;
+        rho[((0 * n_si + 11) * n_active + 3) * n_active + 1] += t;
+        rho[((11 * n_si + 0) * n_active + 3) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS12] block
+    // ------------------------------------------------------------------
+    {   // (c, f)
+        double t = 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 12) * n_active + 2) * n_active + 5] += t;
+        rho[((12 * n_si + 0) * n_active + 2) * n_active + 5] += t;
+        rho[((0 * n_si + 12) * n_active + 5) * n_active + 2] += t;
+        rho[((12 * n_si + 0) * n_active + 5) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS13] block
+    // ------------------------------------------------------------------
+    {   // (a, d)
+        double t = 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 13) * n_active + 0) * n_active + 3] += t;
+        rho[((13 * n_si + 0) * n_active + 0) * n_active + 3] += t;
+        rho[((0 * n_si + 13) * n_active + 3) * n_active + 0] += t;
+        rho[((13 * n_si + 0) * n_active + 3) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS14] block
+    // ------------------------------------------------------------------
+    {   // (b, f)
+        double t = 0.125 * std::sqrt(m4_a * m4_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m4_d * m4_e) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 14) * n_active + 1) * n_active + 5] += t;
+        rho[((14 * n_si + 0) * n_active + 1) * n_active + 5] += t;
+        rho[((0 * n_si + 14) * n_active + 5) * n_active + 1] += t;
+        rho[((14 * n_si + 0) * n_active + 5) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS15] block
+    // ------------------------------------------------------------------
+    {   // (c, e)
+        double t = 0.125 * std::sqrt(m4_a * m4_b) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m4_d * m4_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 15) * n_active + 2) * n_active + 4] += t;
+        rho[((15 * n_si + 0) * n_active + 2) * n_active + 4] += t;
+        rho[((0 * n_si + 15) * n_active + 4) * n_active + 2] += t;
+        rho[((15 * n_si + 0) * n_active + 4) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS16] block
+    // ------------------------------------------------------------------
+    {   // (a, d)
+        double t = 0.125 * std::sqrt(m5_b * m5_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m5_b * m5_f) * std::sqrt(n0_b * n0_d * n0_f)
+                   + 0.125 * std::sqrt(m5_c * m5_e) * std::sqrt(n0_a * n0_c * n0_e)
+                   - 0.125 * std::sqrt(m5_e * m5_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 16) * n_active + 0) * n_active + 3] += t;
+        rho[((16 * n_si + 0) * n_active + 0) * n_active + 3] += t;
+        rho[((0 * n_si + 16) * n_active + 3) * n_active + 0] += t;
+        rho[((16 * n_si + 0) * n_active + 3) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS17] block
+    // ------------------------------------------------------------------
+    {   // (b, e)
+        double t = 0.125 * std::sqrt(m5_a * m5_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m5_a * m5_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m5_d * m5_f) * std::sqrt(n0_b * n0_d * n0_f)
+                   - 0.125 * std::sqrt(m5_d * m5_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 17) * n_active + 1) * n_active + 4] += t;
+        rho[((17 * n_si + 0) * n_active + 1) * n_active + 4] += t;
+        rho[((0 * n_si + 17) * n_active + 4) * n_active + 1] += t;
+        rho[((17 * n_si + 0) * n_active + 4) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS18] block
+    // ------------------------------------------------------------------
+    {   // (c, f)
+        double t = 0.125 * std::sqrt(m5_a * m5_b) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m5_a * m5_e) * std::sqrt(n0_a * n0_c * n0_e)
+                   - 0.125 * std::sqrt(m5_b * m5_d) * std::sqrt(n0_b * n0_d * n0_f)
+                   - 0.125 * std::sqrt(m5_d * m5_e) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((0 * n_si + 18) * n_active + 2) * n_active + 5] += t;
+        rho[((18 * n_si + 0) * n_active + 2) * n_active + 5] += t;
+        rho[((0 * n_si + 18) * n_active + 5) * n_active + 2] += t;
+        rho[((18 * n_si + 0) * n_active + 5) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS1, OSS4] block
+    // ------------------------------------------------------------------
+    {   // (a, a)
+        double t = 0.25 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_c)
+                   + 0.25 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_d * m1_e);
+        rho[((1 * n_si + 4) * n_active + 0) * n_active + 0] += t;
+        rho[((4 * n_si + 1) * n_active + 0) * n_active + 0] += t;
+    }
+    {   // (b, b)
+        double t = 0.5 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_c);
+        rho[((1 * n_si + 4) * n_active + 1) * n_active + 1] += t;
+        rho[((4 * n_si + 1) * n_active + 1) * n_active + 1] += t;
+    }
+    {   // (c, c)
+        double t = 0.5 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_c);
+        rho[((1 * n_si + 4) * n_active + 2) * n_active + 2] += t;
+        rho[((4 * n_si + 1) * n_active + 2) * n_active + 2] += t;
+    }
+    {   // (d, d)
+        double t = 0.5 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_d * m1_e);
+        rho[((1 * n_si + 4) * n_active + 3) * n_active + 3] += t;
+        rho[((4 * n_si + 1) * n_active + 3) * n_active + 3] += t;
+    }
+    {   // (e, e)
+        double t = 0.5 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_d * m1_e);
+        rho[((1 * n_si + 4) * n_active + 4) * n_active + 4] += t;
+        rho[((4 * n_si + 1) * n_active + 4) * n_active + 4] += t;
+    }
+    {   // (f, f)
+        double t = 0.25 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_c)
+                   + 0.25 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_d * m1_e);
+        rho[((1 * n_si + 4) * n_active + 5) * n_active + 5] += t;
+        rho[((4 * n_si + 1) * n_active + 5) * n_active + 5] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS1, OSS7] block
+    // ------------------------------------------------------------------
+    {   // (e, f)
+        double t = 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m2_b * m2_c)
+                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m2_b * m2_d)
+                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m2_c * m2_f)
+                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m2_d * m2_f);
+        rho[((1 * n_si + 7) * n_active + 4) * n_active + 5] += t;
+        rho[((7 * n_si + 1) * n_active + 4) * n_active + 5] += t;
+        rho[((1 * n_si + 7) * n_active + 5) * n_active + 4] += t;
+        rho[((7 * n_si + 1) * n_active + 5) * n_active + 4] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS1, OSS8] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = -0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m2_a * m2_c)
+                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m2_a * m2_d)
+                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m2_c * m2_e)
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m2_d * m2_e);
+        rho[((1 * n_si + 8) * n_active + 0) * n_active + 1] += t;
+        rho[((8 * n_si + 1) * n_active + 0) * n_active + 1] += t;
+        rho[((1 * n_si + 8) * n_active + 1) * n_active + 0] += t;
+        rho[((8 * n_si + 1) * n_active + 1) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS1, OSS10] block
+    // ------------------------------------------------------------------
+    {   // (e, f)
+        double t = 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m3_b * m3_c)
+                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m3_d * m3_f);
+        rho[((1 * n_si + 10) * n_active + 4) * n_active + 5] += t;
+        rho[((10 * n_si + 1) * n_active + 4) * n_active + 5] += t;
+        rho[((1 * n_si + 10) * n_active + 5) * n_active + 4] += t;
+        rho[((10 * n_si + 1) * n_active + 5) * n_active + 4] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS1, OSS12] block
+    // ------------------------------------------------------------------
+    {   // (a, c)
+        double t = -0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m3_a * m3_b)
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m3_d * m3_e);
+        rho[((1 * n_si + 12) * n_active + 0) * n_active + 2] += t;
+        rho[((12 * n_si + 1) * n_active + 0) * n_active + 2] += t;
+        rho[((1 * n_si + 12) * n_active + 2) * n_active + 0] += t;
+        rho[((12 * n_si + 1) * n_active + 2) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS1, OSS13] block
+    // ------------------------------------------------------------------
+    {   // (d, f)
+        double t = 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m4_b * m4_c)
+                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m4_e * m4_f);
+        rho[((1 * n_si + 13) * n_active + 3) * n_active + 5] += t;
+        rho[((13 * n_si + 1) * n_active + 3) * n_active + 5] += t;
+        rho[((1 * n_si + 13) * n_active + 5) * n_active + 3] += t;
+        rho[((13 * n_si + 1) * n_active + 5) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS1, OSS14] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = -0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m4_a * m4_c)
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m4_d * m4_e);
+        rho[((1 * n_si + 14) * n_active + 0) * n_active + 1] += t;
+        rho[((14 * n_si + 1) * n_active + 0) * n_active + 1] += t;
+        rho[((1 * n_si + 14) * n_active + 1) * n_active + 0] += t;
+        rho[((14 * n_si + 1) * n_active + 1) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS1, OSS16] block
+    // ------------------------------------------------------------------
+    {   // (d, f)
+        double t = 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m5_b * m5_c)
+                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m5_b * m5_f)
+                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m5_c * m5_e)
+                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m5_e * m5_f);
+        rho[((1 * n_si + 16) * n_active + 3) * n_active + 5] += t;
+        rho[((16 * n_si + 1) * n_active + 3) * n_active + 5] += t;
+        rho[((1 * n_si + 16) * n_active + 5) * n_active + 3] += t;
+        rho[((16 * n_si + 1) * n_active + 5) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS1, OSS18] block
+    // ------------------------------------------------------------------
+    {   // (a, c)
+        double t = -0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(m5_a * m5_b)
+                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(m5_b * m5_d)
+                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(m5_a * m5_e)
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(m5_d * m5_e);
+        rho[((1 * n_si + 18) * n_active + 0) * n_active + 2] += t;
+        rho[((18 * n_si + 1) * n_active + 0) * n_active + 2] += t;
+        rho[((1 * n_si + 18) * n_active + 2) * n_active + 0] += t;
+        rho[((18 * n_si + 1) * n_active + 2) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS1, DES1] block
+    // ------------------------------------------------------------------
+    {   // (a, f)
+        double t = 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(n0_b * n0_d * n0_f)
+                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(n0_c * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(n0_a * n0_d * n0_e)
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((1 * n_si + 19) * n_active + 0) * n_active + 5] += t;
+        rho[((19 * n_si + 1) * n_active + 0) * n_active + 5] += t;
+        rho[((1 * n_si + 19) * n_active + 5) * n_active + 0] += t;
+        rho[((19 * n_si + 1) * n_active + 5) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS1, DES2] block
+    // ------------------------------------------------------------------
+    {   // (a, f)
+        double t = 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   - 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(n0_c * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(n0_a * n0_d * n0_e)
+                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(n0_d * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(n0_b * n0_c * n0_f)
+                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((1 * n_si + 20) * n_active + 0) * n_active + 5] += t;
+        rho[((20 * n_si + 1) * n_active + 0) * n_active + 5] += t;
+        rho[((1 * n_si + 20) * n_active + 5) * n_active + 0] += t;
+        rho[((20 * n_si + 1) * n_active + 5) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS1, DES3] block
+    // ------------------------------------------------------------------
+    {   // (a, f)
+        double t = 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(n0_a * n0_b * n0_d)
+                   - 0.125 * std::sqrt(m0_b * m0_c) * std::sqrt(n0_b * n0_d * n0_f)
+                   - 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m0_b * m0_d) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(n0_a * n0_d * n0_e)
+                   - 0.125 * std::sqrt(m0_c * m0_e) * std::sqrt(n0_d * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m0_d * m0_e) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((1 * n_si + 21) * n_active + 0) * n_active + 5] += t;
+        rho[((21 * n_si + 1) * n_active + 0) * n_active + 5] += t;
+        rho[((1 * n_si + 21) * n_active + 5) * n_active + 0] += t;
+        rho[((21 * n_si + 1) * n_active + 5) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS2, OSS5] block
+    // ------------------------------------------------------------------
+    {   // (d, e)
+        double t = 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m1_a * m1_c)
+                   - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m1_a * m1_e)
+                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m1_c * m1_f)
+                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m1_e * m1_f);
+        rho[((2 * n_si + 5) * n_active + 3) * n_active + 4] += t;
+        rho[((5 * n_si + 2) * n_active + 3) * n_active + 4] += t;
+        rho[((2 * n_si + 5) * n_active + 4) * n_active + 3] += t;
+        rho[((5 * n_si + 2) * n_active + 4) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS2, OSS6] block
+    // ------------------------------------------------------------------
+    {   // (b, c)
+        double t = -0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m1_a * m1_b)
+                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m1_a * m1_d)
+                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m1_b * m1_f)
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m1_d * m1_f);
+        rho[((2 * n_si + 6) * n_active + 1) * n_active + 2] += t;
+        rho[((6 * n_si + 2) * n_active + 1) * n_active + 2] += t;
+        rho[((2 * n_si + 6) * n_active + 2) * n_active + 1] += t;
+        rho[((6 * n_si + 2) * n_active + 2) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS2, OSS7] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = -0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m2_b * m2_c)
+                   - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m2_b * m2_d)
+                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m2_c * m2_f)
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m2_d * m2_f);
+        rho[((2 * n_si + 7) * n_active + 0) * n_active + 1] += t;
+        rho[((7 * n_si + 2) * n_active + 0) * n_active + 1] += t;
+        rho[((2 * n_si + 7) * n_active + 1) * n_active + 0] += t;
+        rho[((7 * n_si + 2) * n_active + 1) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS2, OSS8] block
+    // ------------------------------------------------------------------
+    {   // (e, f)
+        double t = 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m2_a * m2_c)
+                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(m2_a * m2_d)
+                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(m2_c * m2_e)
+                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m2_d * m2_e);
+        rho[((2 * n_si + 8) * n_active + 4) * n_active + 5] += t;
+        rho[((8 * n_si + 2) * n_active + 4) * n_active + 5] += t;
+        rho[((2 * n_si + 8) * n_active + 5) * n_active + 4] += t;
+        rho[((8 * n_si + 2) * n_active + 5) * n_active + 4] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS2, OSS10] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = -0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m3_b * m3_c)
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m3_d * m3_f);
+        rho[((2 * n_si + 10) * n_active + 0) * n_active + 1] += t;
+        rho[((10 * n_si + 2) * n_active + 0) * n_active + 1] += t;
+        rho[((2 * n_si + 10) * n_active + 1) * n_active + 0] += t;
+        rho[((10 * n_si + 2) * n_active + 1) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS2, OSS11] block
+    // ------------------------------------------------------------------
+    {   // (d, e)
+        double t = 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m3_a * m3_c)
+                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m3_e * m3_f);
+        rho[((2 * n_si + 11) * n_active + 3) * n_active + 4] += t;
+        rho[((11 * n_si + 2) * n_active + 3) * n_active + 4] += t;
+        rho[((2 * n_si + 11) * n_active + 4) * n_active + 3] += t;
+        rho[((11 * n_si + 2) * n_active + 4) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS2, OSS14] block
+    // ------------------------------------------------------------------
+    {   // (e, f)
+        double t = 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m4_a * m4_c)
+                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m4_d * m4_e);
+        rho[((2 * n_si + 14) * n_active + 4) * n_active + 5] += t;
+        rho[((14 * n_si + 2) * n_active + 4) * n_active + 5] += t;
+        rho[((2 * n_si + 14) * n_active + 5) * n_active + 4] += t;
+        rho[((14 * n_si + 2) * n_active + 5) * n_active + 4] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS2, OSS15] block
+    // ------------------------------------------------------------------
+    {   // (b, c)
+        double t = -0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(m4_a * m4_b)
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(m4_d * m4_f);
+        rho[((2 * n_si + 15) * n_active + 1) * n_active + 2] += t;
+        rho[((15 * n_si + 2) * n_active + 1) * n_active + 2] += t;
+        rho[((2 * n_si + 15) * n_active + 2) * n_active + 1] += t;
+        rho[((15 * n_si + 2) * n_active + 2) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS2, OSS17] block
+    // ------------------------------------------------------------------
+    {   // (a, a)
+        double t = 0.5 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_c);
+        rho[((2 * n_si + 17) * n_active + 0) * n_active + 0] += t;
+        rho[((17 * n_si + 2) * n_active + 0) * n_active + 0] += t;
+    }
+    {   // (b, b)
+        double t = 0.25 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_c)
+                   + 0.25 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_d * m5_f);
+        rho[((2 * n_si + 17) * n_active + 1) * n_active + 1] += t;
+        rho[((17 * n_si + 2) * n_active + 1) * n_active + 1] += t;
+    }
+    {   // (c, c)
+        double t = 0.5 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_c);
+        rho[((2 * n_si + 17) * n_active + 2) * n_active + 2] += t;
+        rho[((17 * n_si + 2) * n_active + 2) * n_active + 2] += t;
+    }
+    {   // (d, d)
+        double t = 0.5 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_d * m5_f);
+        rho[((2 * n_si + 17) * n_active + 3) * n_active + 3] += t;
+        rho[((17 * n_si + 2) * n_active + 3) * n_active + 3] += t;
+    }
+    {   // (e, e)
+        double t = 0.25 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_c)
+                   + 0.25 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_d * m5_f);
+        rho[((2 * n_si + 17) * n_active + 4) * n_active + 4] += t;
+        rho[((17 * n_si + 2) * n_active + 4) * n_active + 4] += t;
+    }
+    {   // (f, f)
+        double t = 0.5 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_d * m5_f);
+        rho[((2 * n_si + 17) * n_active + 5) * n_active + 5] += t;
+        rho[((17 * n_si + 2) * n_active + 5) * n_active + 5] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS2, DES1] block
+    // ------------------------------------------------------------------
+    {   // (b, e)
+        double t = 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   - 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(n0_c * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(n0_b * n0_d * n0_f)
+                   - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(n0_d * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(n0_a * n0_c * n0_e)
+                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((2 * n_si + 19) * n_active + 1) * n_active + 4] += t;
+        rho[((19 * n_si + 2) * n_active + 1) * n_active + 4] += t;
+        rho[((2 * n_si + 19) * n_active + 4) * n_active + 1] += t;
+        rho[((19 * n_si + 2) * n_active + 4) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS2, DES2] block
+    // ------------------------------------------------------------------
+    {   // (b, e)
+        double t = 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(n0_a * n0_d * n0_e)
+                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(n0_c * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(n0_b * n0_d * n0_f)
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((2 * n_si + 20) * n_active + 1) * n_active + 4] += t;
+        rho[((20 * n_si + 2) * n_active + 1) * n_active + 4] += t;
+        rho[((2 * n_si + 20) * n_active + 4) * n_active + 1] += t;
+        rho[((20 * n_si + 2) * n_active + 4) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS2, DES3] block
+    // ------------------------------------------------------------------
+    {   // (b, e)
+        double t = 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(n0_a * n0_b * n0_d)
+                   - 0.125 * std::sqrt(m0_a * m0_c) * std::sqrt(n0_a * n0_d * n0_e)
+                   - 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m0_a * m0_d) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(n0_b * n0_d * n0_f)
+                   - 0.125 * std::sqrt(m0_c * m0_f) * std::sqrt(n0_d * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m0_d * m0_f) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((2 * n_si + 21) * n_active + 1) * n_active + 4] += t;
+        rho[((21 * n_si + 2) * n_active + 1) * n_active + 4] += t;
+        rho[((2 * n_si + 21) * n_active + 4) * n_active + 1] += t;
+        rho[((21 * n_si + 2) * n_active + 4) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS3, OSS5] block
+    // ------------------------------------------------------------------
+    {   // (b, c)
+        double t = -0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m1_a * m1_c)
+                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m1_a * m1_e)
+                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m1_c * m1_f)
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m1_e * m1_f);
+        rho[((3 * n_si + 5) * n_active + 1) * n_active + 2] += t;
+        rho[((5 * n_si + 3) * n_active + 1) * n_active + 2] += t;
+        rho[((3 * n_si + 5) * n_active + 2) * n_active + 1] += t;
+        rho[((5 * n_si + 3) * n_active + 2) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS3, OSS6] block
+    // ------------------------------------------------------------------
+    {   // (d, e)
+        double t = 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m1_a * m1_b)
+                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m1_a * m1_d)
+                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m1_b * m1_f)
+                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m1_d * m1_f);
+        rho[((3 * n_si + 6) * n_active + 3) * n_active + 4] += t;
+        rho[((6 * n_si + 3) * n_active + 3) * n_active + 4] += t;
+        rho[((3 * n_si + 6) * n_active + 4) * n_active + 3] += t;
+        rho[((6 * n_si + 3) * n_active + 4) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS3, OSS9] block
+    // ------------------------------------------------------------------
+    {   // (a, a)
+        double t = 0.5 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_b);
+        rho[((3 * n_si + 9) * n_active + 0) * n_active + 0] += t;
+        rho[((9 * n_si + 3) * n_active + 0) * n_active + 0] += t;
+    }
+    {   // (b, b)
+        double t = 0.5 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_b);
+        rho[((3 * n_si + 9) * n_active + 1) * n_active + 1] += t;
+        rho[((9 * n_si + 3) * n_active + 1) * n_active + 1] += t;
+    }
+    {   // (c, c)
+        double t = 0.25 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_b)
+                   + 0.25 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_e * m2_f);
+        rho[((3 * n_si + 9) * n_active + 2) * n_active + 2] += t;
+        rho[((9 * n_si + 3) * n_active + 2) * n_active + 2] += t;
+    }
+    {   // (d, d)
+        double t = 0.25 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_b)
+                   + 0.25 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_e * m2_f);
+        rho[((3 * n_si + 9) * n_active + 3) * n_active + 3] += t;
+        rho[((9 * n_si + 3) * n_active + 3) * n_active + 3] += t;
+    }
+    {   // (e, e)
+        double t = 0.5 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_e * m2_f);
+        rho[((3 * n_si + 9) * n_active + 4) * n_active + 4] += t;
+        rho[((9 * n_si + 3) * n_active + 4) * n_active + 4] += t;
+    }
+    {   // (f, f)
+        double t = 0.5 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_e * m2_f);
+        rho[((3 * n_si + 9) * n_active + 5) * n_active + 5] += t;
+        rho[((9 * n_si + 3) * n_active + 5) * n_active + 5] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS3, OSS11] block
+    // ------------------------------------------------------------------
+    {   // (b, c)
+        double t = -0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m3_a * m3_c)
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m3_e * m3_f);
+        rho[((3 * n_si + 11) * n_active + 1) * n_active + 2] += t;
+        rho[((11 * n_si + 3) * n_active + 1) * n_active + 2] += t;
+        rho[((3 * n_si + 11) * n_active + 2) * n_active + 1] += t;
+        rho[((11 * n_si + 3) * n_active + 2) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS3, OSS12] block
+    // ------------------------------------------------------------------
+    {   // (d, f)
+        double t = 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m3_a * m3_b)
+                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m3_d * m3_e);
+        rho[((3 * n_si + 12) * n_active + 3) * n_active + 5] += t;
+        rho[((12 * n_si + 3) * n_active + 3) * n_active + 5] += t;
+        rho[((3 * n_si + 12) * n_active + 5) * n_active + 3] += t;
+        rho[((12 * n_si + 3) * n_active + 5) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS3, OSS13] block
+    // ------------------------------------------------------------------
+    {   // (a, c)
+        double t = -0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m4_b * m4_c)
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m4_e * m4_f);
+        rho[((3 * n_si + 13) * n_active + 0) * n_active + 2] += t;
+        rho[((13 * n_si + 3) * n_active + 0) * n_active + 2] += t;
+        rho[((3 * n_si + 13) * n_active + 2) * n_active + 0] += t;
+        rho[((13 * n_si + 3) * n_active + 2) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS3, OSS15] block
+    // ------------------------------------------------------------------
+    {   // (d, e)
+        double t = 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m4_a * m4_b)
+                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m4_d * m4_f);
+        rho[((3 * n_si + 15) * n_active + 3) * n_active + 4] += t;
+        rho[((15 * n_si + 3) * n_active + 3) * n_active + 4] += t;
+        rho[((3 * n_si + 15) * n_active + 4) * n_active + 3] += t;
+        rho[((15 * n_si + 3) * n_active + 4) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS3, OSS16] block
+    // ------------------------------------------------------------------
+    {   // (a, c)
+        double t = -0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m5_b * m5_c)
+                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m5_c * m5_e)
+                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m5_b * m5_f)
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m5_e * m5_f);
+        rho[((3 * n_si + 16) * n_active + 0) * n_active + 2] += t;
+        rho[((16 * n_si + 3) * n_active + 0) * n_active + 2] += t;
+        rho[((3 * n_si + 16) * n_active + 2) * n_active + 0] += t;
+        rho[((16 * n_si + 3) * n_active + 2) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS3, OSS18] block
+    // ------------------------------------------------------------------
+    {   // (d, f)
+        double t = 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(m5_a * m5_b)
+                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(m5_a * m5_e)
+                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(m5_b * m5_d)
+                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(m5_d * m5_e);
+        rho[((3 * n_si + 18) * n_active + 3) * n_active + 5] += t;
+        rho[((18 * n_si + 3) * n_active + 3) * n_active + 5] += t;
+        rho[((3 * n_si + 18) * n_active + 5) * n_active + 3] += t;
+        rho[((18 * n_si + 3) * n_active + 5) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS3, DES1] block
+    // ------------------------------------------------------------------
+    {   // (c, d)
+        double t = 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(n0_b * n0_c * n0_f)
+                   - 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(n0_b * n0_d * n0_f)
+                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(n0_c * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(n0_d * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(n0_a * n0_b * n0_d)
+                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((3 * n_si + 19) * n_active + 2) * n_active + 3] += t;
+        rho[((19 * n_si + 3) * n_active + 2) * n_active + 3] += t;
+        rho[((3 * n_si + 19) * n_active + 3) * n_active + 2] += t;
+        rho[((19 * n_si + 3) * n_active + 3) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS3, DES2] block
+    // ------------------------------------------------------------------
+    {   // (c, d)
+        double t = 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(n0_a * n0_c * n0_e)
+                   - 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(n0_a * n0_d * n0_e)
+                   - 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(n0_c * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(n0_d * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((3 * n_si + 20) * n_active + 2) * n_active + 3] += t;
+        rho[((20 * n_si + 3) * n_active + 2) * n_active + 3] += t;
+        rho[((3 * n_si + 20) * n_active + 3) * n_active + 2] += t;
+        rho[((20 * n_si + 3) * n_active + 3) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS3, DES3] block
+    // ------------------------------------------------------------------
+    {   // (c, d)
+        double t = 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m0_a * m0_b) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m0_a * m0_e) * std::sqrt(n0_a * n0_d * n0_e)
+                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m0_b * m0_f) * std::sqrt(n0_b * n0_d * n0_f)
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(n0_c * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m0_e * m0_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((3 * n_si + 21) * n_active + 2) * n_active + 3] += t;
+        rho[((21 * n_si + 3) * n_active + 2) * n_active + 3] += t;
+        rho[((3 * n_si + 21) * n_active + 3) * n_active + 2] += t;
+        rho[((21 * n_si + 3) * n_active + 3) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS4, OSS7] block
+    // ------------------------------------------------------------------
+    {   // (e, f)
+        double t = 0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(m2_b * m2_c)
+                   - 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(m2_d * m2_f);
+        rho[((4 * n_si + 7) * n_active + 4) * n_active + 5] += t;
+        rho[((7 * n_si + 4) * n_active + 4) * n_active + 5] += t;
+        rho[((4 * n_si + 7) * n_active + 5) * n_active + 4] += t;
+        rho[((7 * n_si + 4) * n_active + 5) * n_active + 4] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS4, OSS8] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = -0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(m2_a * m2_c)
+                   + 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(m2_d * m2_e);
+        rho[((4 * n_si + 8) * n_active + 0) * n_active + 1] += t;
+        rho[((8 * n_si + 4) * n_active + 0) * n_active + 1] += t;
+        rho[((4 * n_si + 8) * n_active + 1) * n_active + 0] += t;
+        rho[((8 * n_si + 4) * n_active + 1) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS4, OSS10] block
+    // ------------------------------------------------------------------
+    {   // (e, f)
+        double t = 0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(m3_b * m3_c)
+                   - 0.125 * std::sqrt(m1_b * m1_e) * std::sqrt(m3_b * m3_f)
+                   + 0.125 * std::sqrt(m1_c * m1_d) * std::sqrt(m3_c * m3_d)
+                   - 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(m3_d * m3_f);
+        rho[((4 * n_si + 10) * n_active + 4) * n_active + 5] += t;
+        rho[((10 * n_si + 4) * n_active + 4) * n_active + 5] += t;
+        rho[((4 * n_si + 10) * n_active + 5) * n_active + 4] += t;
+        rho[((10 * n_si + 4) * n_active + 5) * n_active + 4] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS4, OSS12] block
+    // ------------------------------------------------------------------
+    {   // (a, c)
+        double t = -0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(m3_a * m3_b)
+                   + 0.125 * std::sqrt(m1_b * m1_e) * std::sqrt(m3_b * m3_e)
+                   - 0.125 * std::sqrt(m1_c * m1_d) * std::sqrt(m3_a * m3_d)
+                   + 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(m3_d * m3_e);
+        rho[((4 * n_si + 12) * n_active + 0) * n_active + 2] += t;
+        rho[((12 * n_si + 4) * n_active + 0) * n_active + 2] += t;
+        rho[((4 * n_si + 12) * n_active + 2) * n_active + 0] += t;
+        rho[((12 * n_si + 4) * n_active + 2) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS4, OSS13] block
+    // ------------------------------------------------------------------
+    {   // (d, f)
+        double t = 0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(m4_b * m4_c)
+                   + 0.125 * std::sqrt(m1_b * m1_e) * std::sqrt(m4_b * m4_e)
+                   - 0.125 * std::sqrt(m1_c * m1_d) * std::sqrt(m4_c * m4_f)
+                   - 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(m4_e * m4_f);
+        rho[((4 * n_si + 13) * n_active + 3) * n_active + 5] += t;
+        rho[((13 * n_si + 4) * n_active + 3) * n_active + 5] += t;
+        rho[((4 * n_si + 13) * n_active + 5) * n_active + 3] += t;
+        rho[((13 * n_si + 4) * n_active + 5) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS4, OSS14] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = -0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(m4_a * m4_c)
+                   - 0.125 * std::sqrt(m1_b * m1_e) * std::sqrt(m4_a * m4_e)
+                   + 0.125 * std::sqrt(m1_c * m1_d) * std::sqrt(m4_c * m4_d)
+                   + 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(m4_d * m4_e);
+        rho[((4 * n_si + 14) * n_active + 0) * n_active + 1] += t;
+        rho[((14 * n_si + 4) * n_active + 0) * n_active + 1] += t;
+        rho[((4 * n_si + 14) * n_active + 1) * n_active + 0] += t;
+        rho[((14 * n_si + 4) * n_active + 1) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS4, OSS16] block
+    // ------------------------------------------------------------------
+    {   // (d, f)
+        double t = 0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(m5_b * m5_c)
+                   - 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(m5_e * m5_f);
+        rho[((4 * n_si + 16) * n_active + 3) * n_active + 5] += t;
+        rho[((16 * n_si + 4) * n_active + 3) * n_active + 5] += t;
+        rho[((4 * n_si + 16) * n_active + 5) * n_active + 3] += t;
+        rho[((16 * n_si + 4) * n_active + 5) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS4, OSS18] block
+    // ------------------------------------------------------------------
+    {   // (a, c)
+        double t = -0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(m5_a * m5_b)
+                   + 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(m5_d * m5_e);
+        rho[((4 * n_si + 18) * n_active + 0) * n_active + 2] += t;
+        rho[((18 * n_si + 4) * n_active + 0) * n_active + 2] += t;
+        rho[((4 * n_si + 18) * n_active + 2) * n_active + 0] += t;
+        rho[((18 * n_si + 4) * n_active + 2) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS4, DES1] block
+    // ------------------------------------------------------------------
+    {   // (a, f)
+        double t = 0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(n0_a * n0_d * n0_e)
+                   + 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((4 * n_si + 19) * n_active + 0) * n_active + 5] += t;
+        rho[((19 * n_si + 4) * n_active + 0) * n_active + 5] += t;
+        rho[((4 * n_si + 19) * n_active + 5) * n_active + 0] += t;
+        rho[((19 * n_si + 4) * n_active + 5) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS4, DES2] block
+    // ------------------------------------------------------------------
+    {   // (a, f)
+        double t = 0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   - 0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(n0_c * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((4 * n_si + 20) * n_active + 0) * n_active + 5] += t;
+        rho[((20 * n_si + 4) * n_active + 0) * n_active + 5] += t;
+        rho[((4 * n_si + 20) * n_active + 5) * n_active + 0] += t;
+        rho[((20 * n_si + 4) * n_active + 5) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS4, DES3] block
+    // ------------------------------------------------------------------
+    {   // (a, f)
+        double t = 0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(n0_a * n0_b * n0_d)
+                   - 0.125 * std::sqrt(m1_b * m1_c) * std::sqrt(n0_b * n0_d * n0_f)
+                   - 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m1_d * m1_e) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((4 * n_si + 21) * n_active + 0) * n_active + 5] += t;
+        rho[((21 * n_si + 4) * n_active + 0) * n_active + 5] += t;
+        rho[((4 * n_si + 21) * n_active + 5) * n_active + 0] += t;
+        rho[((21 * n_si + 4) * n_active + 5) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS5, OSS8] block
+    // ------------------------------------------------------------------
+    {   // (d, f)
+        double t = 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m2_a * m2_c)
+                   - 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m2_d * m2_e);
+        rho[((5 * n_si + 8) * n_active + 3) * n_active + 5] += t;
+        rho[((8 * n_si + 5) * n_active + 3) * n_active + 5] += t;
+        rho[((5 * n_si + 8) * n_active + 5) * n_active + 3] += t;
+        rho[((8 * n_si + 5) * n_active + 5) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS5, OSS9] block
+    // ------------------------------------------------------------------
+    {   // (b, c)
+        double t = -0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m2_a * m2_b)
+                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m2_e * m2_f);
+        rho[((5 * n_si + 9) * n_active + 1) * n_active + 2] += t;
+        rho[((9 * n_si + 5) * n_active + 1) * n_active + 2] += t;
+        rho[((5 * n_si + 9) * n_active + 2) * n_active + 1] += t;
+        rho[((9 * n_si + 5) * n_active + 2) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS5, OSS11] block
+    // ------------------------------------------------------------------
+    {   // (a, a)
+        double t = 0.5 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_c);
+        rho[((5 * n_si + 11) * n_active + 0) * n_active + 0] += t;
+        rho[((11 * n_si + 5) * n_active + 0) * n_active + 0] += t;
+    }
+    {   // (b, b)
+        double t = 0.25 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_c)
+                   + 0.25 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_e * m3_f);
+        rho[((5 * n_si + 11) * n_active + 1) * n_active + 1] += t;
+        rho[((11 * n_si + 5) * n_active + 1) * n_active + 1] += t;
+    }
+    {   // (c, c)
+        double t = 0.5 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_c);
+        rho[((5 * n_si + 11) * n_active + 2) * n_active + 2] += t;
+        rho[((11 * n_si + 5) * n_active + 2) * n_active + 2] += t;
+    }
+    {   // (d, d)
+        double t = 0.25 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_c)
+                   + 0.25 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_e * m3_f);
+        rho[((5 * n_si + 11) * n_active + 3) * n_active + 3] += t;
+        rho[((11 * n_si + 5) * n_active + 3) * n_active + 3] += t;
+    }
+    {   // (e, e)
+        double t = 0.5 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_e * m3_f);
+        rho[((5 * n_si + 11) * n_active + 4) * n_active + 4] += t;
+        rho[((11 * n_si + 5) * n_active + 4) * n_active + 4] += t;
+    }
+    {   // (f, f)
+        double t = 0.5 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_e * m3_f);
+        rho[((5 * n_si + 11) * n_active + 5) * n_active + 5] += t;
+        rho[((11 * n_si + 5) * n_active + 5) * n_active + 5] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS5, OSS13] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = -0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m4_b * m4_c)
+                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m4_b * m4_e)
+                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m4_c * m4_f)
+                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m4_e * m4_f);
+        rho[((5 * n_si + 13) * n_active + 0) * n_active + 1] += t;
+        rho[((13 * n_si + 5) * n_active + 0) * n_active + 1] += t;
+        rho[((5 * n_si + 13) * n_active + 1) * n_active + 0] += t;
+        rho[((13 * n_si + 5) * n_active + 1) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS5, OSS14] block
+    // ------------------------------------------------------------------
+    {   // (d, f)
+        double t = 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m4_a * m4_c)
+                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(m4_a * m4_e)
+                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(m4_c * m4_d)
+                   - 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m4_d * m4_e);
+        rho[((5 * n_si + 14) * n_active + 3) * n_active + 5] += t;
+        rho[((14 * n_si + 5) * n_active + 3) * n_active + 5] += t;
+        rho[((5 * n_si + 14) * n_active + 5) * n_active + 3] += t;
+        rho[((14 * n_si + 5) * n_active + 5) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS5, OSS16] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = -0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m5_b * m5_c)
+                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m5_e * m5_f);
+        rho[((5 * n_si + 16) * n_active + 0) * n_active + 1] += t;
+        rho[((16 * n_si + 5) * n_active + 0) * n_active + 1] += t;
+        rho[((5 * n_si + 16) * n_active + 1) * n_active + 0] += t;
+        rho[((16 * n_si + 5) * n_active + 1) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS5, OSS17] block
+    // ------------------------------------------------------------------
+    {   // (d, e)
+        double t = 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(m5_a * m5_c)
+                   - 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(m5_d * m5_f);
+        rho[((5 * n_si + 17) * n_active + 3) * n_active + 4] += t;
+        rho[((17 * n_si + 5) * n_active + 3) * n_active + 4] += t;
+        rho[((5 * n_si + 17) * n_active + 4) * n_active + 3] += t;
+        rho[((17 * n_si + 5) * n_active + 4) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS5, DES1] block
+    // ------------------------------------------------------------------
+    {   // (b, d)
+        double t = 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   - 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(n0_d * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((5 * n_si + 19) * n_active + 1) * n_active + 3] += t;
+        rho[((19 * n_si + 5) * n_active + 1) * n_active + 3] += t;
+        rho[((5 * n_si + 19) * n_active + 3) * n_active + 1] += t;
+        rho[((19 * n_si + 5) * n_active + 3) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS5, DES2] block
+    // ------------------------------------------------------------------
+    {   // (b, d)
+        double t = 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(n0_c * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((5 * n_si + 20) * n_active + 1) * n_active + 3] += t;
+        rho[((20 * n_si + 5) * n_active + 1) * n_active + 3] += t;
+        rho[((5 * n_si + 20) * n_active + 3) * n_active + 1] += t;
+        rho[((20 * n_si + 5) * n_active + 3) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS5, DES3] block
+    // ------------------------------------------------------------------
+    {   // (b, d)
+        double t = 0.125 * std::sqrt(m1_a * m1_c) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m1_a * m1_e) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m1_c * m1_f) * std::sqrt(n0_b * n0_d * n0_f)
+                   + 0.125 * std::sqrt(m1_e * m1_f) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((5 * n_si + 21) * n_active + 1) * n_active + 3] += t;
+        rho[((21 * n_si + 5) * n_active + 1) * n_active + 3] += t;
+        rho[((5 * n_si + 21) * n_active + 3) * n_active + 1] += t;
+        rho[((21 * n_si + 5) * n_active + 3) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS6, OSS7] block
+    // ------------------------------------------------------------------
+    {   // (a, c)
+        double t = -0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m2_b * m2_c)
+                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m2_d * m2_f);
+        rho[((6 * n_si + 7) * n_active + 0) * n_active + 2] += t;
+        rho[((7 * n_si + 6) * n_active + 0) * n_active + 2] += t;
+        rho[((6 * n_si + 7) * n_active + 2) * n_active + 0] += t;
+        rho[((7 * n_si + 6) * n_active + 2) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS6, OSS9] block
+    // ------------------------------------------------------------------
+    {   // (d, e)
+        double t = 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m2_a * m2_b)
+                   - 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m2_e * m2_f);
+        rho[((6 * n_si + 9) * n_active + 3) * n_active + 4] += t;
+        rho[((9 * n_si + 6) * n_active + 3) * n_active + 4] += t;
+        rho[((6 * n_si + 9) * n_active + 4) * n_active + 3] += t;
+        rho[((9 * n_si + 6) * n_active + 4) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS6, OSS10] block
+    // ------------------------------------------------------------------
+    {   // (a, c)
+        double t = -0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m3_b * m3_c)
+                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m3_c * m3_d)
+                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m3_b * m3_f)
+                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m3_d * m3_f);
+        rho[((6 * n_si + 10) * n_active + 0) * n_active + 2] += t;
+        rho[((10 * n_si + 6) * n_active + 0) * n_active + 2] += t;
+        rho[((6 * n_si + 10) * n_active + 2) * n_active + 0] += t;
+        rho[((10 * n_si + 6) * n_active + 2) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS6, OSS12] block
+    // ------------------------------------------------------------------
+    {   // (e, f)
+        double t = 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m3_a * m3_b)
+                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(m3_a * m3_d)
+                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(m3_b * m3_e)
+                   - 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m3_d * m3_e);
+        rho[((6 * n_si + 12) * n_active + 4) * n_active + 5] += t;
+        rho[((12 * n_si + 6) * n_active + 4) * n_active + 5] += t;
+        rho[((6 * n_si + 12) * n_active + 5) * n_active + 4] += t;
+        rho[((12 * n_si + 6) * n_active + 5) * n_active + 4] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS6, OSS15] block
+    // ------------------------------------------------------------------
+    {   // (a, a)
+        double t = 0.5 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_b);
+        rho[((6 * n_si + 15) * n_active + 0) * n_active + 0] += t;
+        rho[((15 * n_si + 6) * n_active + 0) * n_active + 0] += t;
+    }
+    {   // (b, b)
+        double t = 0.5 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_b);
+        rho[((6 * n_si + 15) * n_active + 1) * n_active + 1] += t;
+        rho[((15 * n_si + 6) * n_active + 1) * n_active + 1] += t;
+    }
+    {   // (c, c)
+        double t = 0.25 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_b)
+                   + 0.25 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_d * m4_f);
+        rho[((6 * n_si + 15) * n_active + 2) * n_active + 2] += t;
+        rho[((15 * n_si + 6) * n_active + 2) * n_active + 2] += t;
+    }
+    {   // (d, d)
+        double t = 0.5 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_d * m4_f);
+        rho[((6 * n_si + 15) * n_active + 3) * n_active + 3] += t;
+        rho[((15 * n_si + 6) * n_active + 3) * n_active + 3] += t;
+    }
+    {   // (e, e)
+        double t = 0.25 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_b)
+                   + 0.25 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_d * m4_f);
+        rho[((6 * n_si + 15) * n_active + 4) * n_active + 4] += t;
+        rho[((15 * n_si + 6) * n_active + 4) * n_active + 4] += t;
+    }
+    {   // (f, f)
+        double t = 0.5 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_d * m4_f);
+        rho[((6 * n_si + 15) * n_active + 5) * n_active + 5] += t;
+        rho[((15 * n_si + 6) * n_active + 5) * n_active + 5] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS6, OSS17] block
+    // ------------------------------------------------------------------
+    {   // (b, c)
+        double t = -0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m5_a * m5_c)
+                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m5_d * m5_f);
+        rho[((6 * n_si + 17) * n_active + 1) * n_active + 2] += t;
+        rho[((17 * n_si + 6) * n_active + 1) * n_active + 2] += t;
+        rho[((6 * n_si + 17) * n_active + 2) * n_active + 1] += t;
+        rho[((17 * n_si + 6) * n_active + 2) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS6, OSS18] block
+    // ------------------------------------------------------------------
+    {   // (e, f)
+        double t = 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(m5_a * m5_b)
+                   - 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(m5_d * m5_e);
+        rho[((6 * n_si + 18) * n_active + 4) * n_active + 5] += t;
+        rho[((18 * n_si + 6) * n_active + 4) * n_active + 5] += t;
+        rho[((6 * n_si + 18) * n_active + 5) * n_active + 4] += t;
+        rho[((18 * n_si + 6) * n_active + 5) * n_active + 4] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS6, DES1] block
+    // ------------------------------------------------------------------
+    {   // (c, e)
+        double t = 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(n0_b * n0_c * n0_f)
+                   - 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(n0_d * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((6 * n_si + 19) * n_active + 2) * n_active + 4] += t;
+        rho[((19 * n_si + 6) * n_active + 2) * n_active + 4] += t;
+        rho[((6 * n_si + 19) * n_active + 4) * n_active + 2] += t;
+        rho[((19 * n_si + 6) * n_active + 4) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS6, DES2] block
+    // ------------------------------------------------------------------
+    {   // (c, e)
+        double t = 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(n0_c * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((6 * n_si + 20) * n_active + 2) * n_active + 4] += t;
+        rho[((20 * n_si + 6) * n_active + 2) * n_active + 4] += t;
+        rho[((6 * n_si + 20) * n_active + 4) * n_active + 2] += t;
+        rho[((20 * n_si + 6) * n_active + 4) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS6, DES3] block
+    // ------------------------------------------------------------------
+    {   // (c, e)
+        double t = 0.125 * std::sqrt(m1_a * m1_b) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m1_a * m1_d) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m1_b * m1_f) * std::sqrt(n0_b * n0_d * n0_f)
+                   + 0.125 * std::sqrt(m1_d * m1_f) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((6 * n_si + 21) * n_active + 2) * n_active + 4] += t;
+        rho[((21 * n_si + 6) * n_active + 2) * n_active + 4] += t;
+        rho[((6 * n_si + 21) * n_active + 4) * n_active + 2] += t;
+        rho[((21 * n_si + 6) * n_active + 4) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS7, OSS10] block
+    // ------------------------------------------------------------------
+    {   // (a, a)
+        double t = 0.25 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_c)
+                   + 0.25 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_d * m3_f);
+        rho[((7 * n_si + 10) * n_active + 0) * n_active + 0] += t;
+        rho[((10 * n_si + 7) * n_active + 0) * n_active + 0] += t;
+    }
+    {   // (b, b)
+        double t = 0.5 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_c);
+        rho[((7 * n_si + 10) * n_active + 1) * n_active + 1] += t;
+        rho[((10 * n_si + 7) * n_active + 1) * n_active + 1] += t;
+    }
+    {   // (c, c)
+        double t = 0.5 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_c);
+        rho[((7 * n_si + 10) * n_active + 2) * n_active + 2] += t;
+        rho[((10 * n_si + 7) * n_active + 2) * n_active + 2] += t;
+    }
+    {   // (d, d)
+        double t = 0.5 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_d * m3_f);
+        rho[((7 * n_si + 10) * n_active + 3) * n_active + 3] += t;
+        rho[((10 * n_si + 7) * n_active + 3) * n_active + 3] += t;
+    }
+    {   // (e, e)
+        double t = 0.25 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_c)
+                   + 0.25 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_d * m3_f);
+        rho[((7 * n_si + 10) * n_active + 4) * n_active + 4] += t;
+        rho[((10 * n_si + 7) * n_active + 4) * n_active + 4] += t;
+    }
+    {   // (f, f)
+        double t = 0.5 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_d * m3_f);
+        rho[((7 * n_si + 10) * n_active + 5) * n_active + 5] += t;
+        rho[((10 * n_si + 7) * n_active + 5) * n_active + 5] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS7, OSS13] block
+    // ------------------------------------------------------------------
+    {   // (d, e)
+        double t = 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m4_b * m4_c)
+                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m4_b * m4_e)
+                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m4_c * m4_f)
+                   - 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m4_e * m4_f);
+        rho[((7 * n_si + 13) * n_active + 3) * n_active + 4] += t;
+        rho[((13 * n_si + 7) * n_active + 3) * n_active + 4] += t;
+        rho[((7 * n_si + 13) * n_active + 4) * n_active + 3] += t;
+        rho[((13 * n_si + 7) * n_active + 4) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS7, OSS15] block
+    // ------------------------------------------------------------------
+    {   // (a, c)
+        double t = -0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m4_a * m4_b)
+                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(m4_b * m4_d)
+                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(m4_a * m4_f)
+                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m4_d * m4_f);
+        rho[((7 * n_si + 15) * n_active + 0) * n_active + 2] += t;
+        rho[((15 * n_si + 7) * n_active + 0) * n_active + 2] += t;
+        rho[((7 * n_si + 15) * n_active + 2) * n_active + 0] += t;
+        rho[((15 * n_si + 7) * n_active + 2) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS7, OSS16] block
+    // ------------------------------------------------------------------
+    {   // (d, e)
+        double t = 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m5_b * m5_c)
+                   - 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m5_e * m5_f);
+        rho[((7 * n_si + 16) * n_active + 3) * n_active + 4] += t;
+        rho[((16 * n_si + 7) * n_active + 3) * n_active + 4] += t;
+        rho[((7 * n_si + 16) * n_active + 4) * n_active + 3] += t;
+        rho[((16 * n_si + 7) * n_active + 4) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS7, OSS17] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = -0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(m5_a * m5_c)
+                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(m5_d * m5_f);
+        rho[((7 * n_si + 17) * n_active + 0) * n_active + 1] += t;
+        rho[((17 * n_si + 7) * n_active + 0) * n_active + 1] += t;
+        rho[((7 * n_si + 17) * n_active + 1) * n_active + 0] += t;
+        rho[((17 * n_si + 7) * n_active + 1) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS7, DES1] block
+    // ------------------------------------------------------------------
+    {   // (a, e)
+        double t = 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(n0_b * n0_d * n0_f)
+                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((7 * n_si + 19) * n_active + 0) * n_active + 4] += t;
+        rho[((19 * n_si + 7) * n_active + 0) * n_active + 4] += t;
+        rho[((7 * n_si + 19) * n_active + 4) * n_active + 0] += t;
+        rho[((19 * n_si + 7) * n_active + 4) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS7, DES2] block
+    // ------------------------------------------------------------------
+    {   // (a, e)
+        double t = 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(n0_a * n0_d * n0_e)
+                   + 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((7 * n_si + 20) * n_active + 0) * n_active + 4] += t;
+        rho[((20 * n_si + 7) * n_active + 0) * n_active + 4] += t;
+        rho[((7 * n_si + 20) * n_active + 4) * n_active + 0] += t;
+        rho[((20 * n_si + 7) * n_active + 4) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS7, DES3] block
+    // ------------------------------------------------------------------
+    {   // (a, e)
+        double t = 0.125 * std::sqrt(m2_b * m2_c) * std::sqrt(n0_a * n0_b * n0_d)
+                   - 0.125 * std::sqrt(m2_b * m2_d) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m2_c * m2_f) * std::sqrt(n0_d * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m2_d * m2_f) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((7 * n_si + 21) * n_active + 0) * n_active + 4] += t;
+        rho[((21 * n_si + 7) * n_active + 0) * n_active + 4] += t;
+        rho[((7 * n_si + 21) * n_active + 4) * n_active + 0] += t;
+        rho[((21 * n_si + 7) * n_active + 4) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS8, OSS11] block
+    // ------------------------------------------------------------------
+    {   // (d, f)
+        double t = 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m3_a * m3_c)
+                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m3_a * m3_f)
+                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m3_c * m3_e)
+                   - 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m3_e * m3_f);
+        rho[((8 * n_si + 11) * n_active + 3) * n_active + 5] += t;
+        rho[((11 * n_si + 8) * n_active + 3) * n_active + 5] += t;
+        rho[((8 * n_si + 11) * n_active + 5) * n_active + 3] += t;
+        rho[((11 * n_si + 8) * n_active + 5) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS8, OSS12] block
+    // ------------------------------------------------------------------
+    {   // (b, c)
+        double t = -0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m3_a * m3_b)
+                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(m3_a * m3_d)
+                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(m3_b * m3_e)
+                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m3_d * m3_e);
+        rho[((8 * n_si + 12) * n_active + 1) * n_active + 2] += t;
+        rho[((12 * n_si + 8) * n_active + 1) * n_active + 2] += t;
+        rho[((8 * n_si + 12) * n_active + 2) * n_active + 1] += t;
+        rho[((12 * n_si + 8) * n_active + 2) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS8, OSS14] block
+    // ------------------------------------------------------------------
+    {   // (a, a)
+        double t = 0.5 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_c);
+        rho[((8 * n_si + 14) * n_active + 0) * n_active + 0] += t;
+        rho[((14 * n_si + 8) * n_active + 0) * n_active + 0] += t;
+    }
+    {   // (b, b)
+        double t = 0.25 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_c)
+                   + 0.25 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_d * m4_e);
+        rho[((8 * n_si + 14) * n_active + 1) * n_active + 1] += t;
+        rho[((14 * n_si + 8) * n_active + 1) * n_active + 1] += t;
+    }
+    {   // (c, c)
+        double t = 0.5 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_c);
+        rho[((8 * n_si + 14) * n_active + 2) * n_active + 2] += t;
+        rho[((14 * n_si + 8) * n_active + 2) * n_active + 2] += t;
+    }
+    {   // (d, d)
+        double t = 0.5 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_d * m4_e);
+        rho[((8 * n_si + 14) * n_active + 3) * n_active + 3] += t;
+        rho[((14 * n_si + 8) * n_active + 3) * n_active + 3] += t;
+    }
+    {   // (e, e)
+        double t = 0.5 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_d * m4_e);
+        rho[((8 * n_si + 14) * n_active + 4) * n_active + 4] += t;
+        rho[((14 * n_si + 8) * n_active + 4) * n_active + 4] += t;
+    }
+    {   // (f, f)
+        double t = 0.25 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_c)
+                   + 0.25 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_d * m4_e);
+        rho[((8 * n_si + 14) * n_active + 5) * n_active + 5] += t;
+        rho[((14 * n_si + 8) * n_active + 5) * n_active + 5] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS8, OSS17] block
+    // ------------------------------------------------------------------
+    {   // (e, f)
+        double t = 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m5_a * m5_c)
+                   - 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m5_d * m5_f);
+        rho[((8 * n_si + 17) * n_active + 4) * n_active + 5] += t;
+        rho[((17 * n_si + 8) * n_active + 4) * n_active + 5] += t;
+        rho[((8 * n_si + 17) * n_active + 5) * n_active + 4] += t;
+        rho[((17 * n_si + 8) * n_active + 5) * n_active + 4] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS8, OSS18] block
+    // ------------------------------------------------------------------
+    {   // (b, c)
+        double t = -0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(m5_a * m5_b)
+                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(m5_d * m5_e);
+        rho[((8 * n_si + 18) * n_active + 1) * n_active + 2] += t;
+        rho[((18 * n_si + 8) * n_active + 1) * n_active + 2] += t;
+        rho[((8 * n_si + 18) * n_active + 2) * n_active + 1] += t;
+        rho[((18 * n_si + 8) * n_active + 2) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS8, DES1] block
+    // ------------------------------------------------------------------
+    {   // (b, f)
+        double t = 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(n0_b * n0_d * n0_f)
+                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((8 * n_si + 19) * n_active + 1) * n_active + 5] += t;
+        rho[((19 * n_si + 8) * n_active + 1) * n_active + 5] += t;
+        rho[((8 * n_si + 19) * n_active + 5) * n_active + 1] += t;
+        rho[((19 * n_si + 8) * n_active + 5) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS8, DES2] block
+    // ------------------------------------------------------------------
+    {   // (b, f)
+        double t = 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(n0_a * n0_d * n0_e)
+                   + 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((8 * n_si + 20) * n_active + 1) * n_active + 5] += t;
+        rho[((20 * n_si + 8) * n_active + 1) * n_active + 5] += t;
+        rho[((8 * n_si + 20) * n_active + 5) * n_active + 1] += t;
+        rho[((20 * n_si + 8) * n_active + 5) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS8, DES3] block
+    // ------------------------------------------------------------------
+    {   // (b, f)
+        double t = 0.125 * std::sqrt(m2_a * m2_c) * std::sqrt(n0_a * n0_b * n0_d)
+                   - 0.125 * std::sqrt(m2_a * m2_d) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m2_c * m2_e) * std::sqrt(n0_d * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m2_d * m2_e) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((8 * n_si + 21) * n_active + 1) * n_active + 5] += t;
+        rho[((21 * n_si + 8) * n_active + 1) * n_active + 5] += t;
+        rho[((8 * n_si + 21) * n_active + 5) * n_active + 1] += t;
+        rho[((21 * n_si + 8) * n_active + 5) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS9, OSS11] block
+    // ------------------------------------------------------------------
+    {   // (b, c)
+        double t = -0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(m3_a * m3_c)
+                   + 0.125 * std::sqrt(m2_a * m2_f) * std::sqrt(m3_a * m3_f)
+                   - 0.125 * std::sqrt(m2_b * m2_e) * std::sqrt(m3_c * m3_e)
+                   + 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(m3_e * m3_f);
+        rho[((9 * n_si + 11) * n_active + 1) * n_active + 2] += t;
+        rho[((11 * n_si + 9) * n_active + 1) * n_active + 2] += t;
+        rho[((9 * n_si + 11) * n_active + 2) * n_active + 1] += t;
+        rho[((11 * n_si + 9) * n_active + 2) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS9, OSS12] block
+    // ------------------------------------------------------------------
+    {   // (d, f)
+        double t = 0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(m3_a * m3_b)
+                   - 0.125 * std::sqrt(m2_a * m2_f) * std::sqrt(m3_a * m3_d)
+                   + 0.125 * std::sqrt(m2_b * m2_e) * std::sqrt(m3_b * m3_e)
+                   - 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(m3_d * m3_e);
+        rho[((9 * n_si + 12) * n_active + 3) * n_active + 5] += t;
+        rho[((12 * n_si + 9) * n_active + 3) * n_active + 5] += t;
+        rho[((9 * n_si + 12) * n_active + 5) * n_active + 3] += t;
+        rho[((12 * n_si + 9) * n_active + 5) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS9, OSS13] block
+    // ------------------------------------------------------------------
+    {   // (a, c)
+        double t = -0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(m4_b * m4_c)
+                   - 0.125 * std::sqrt(m2_a * m2_f) * std::sqrt(m4_c * m4_f)
+                   + 0.125 * std::sqrt(m2_b * m2_e) * std::sqrt(m4_b * m4_e)
+                   + 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(m4_e * m4_f);
+        rho[((9 * n_si + 13) * n_active + 0) * n_active + 2] += t;
+        rho[((13 * n_si + 9) * n_active + 0) * n_active + 2] += t;
+        rho[((9 * n_si + 13) * n_active + 2) * n_active + 0] += t;
+        rho[((13 * n_si + 9) * n_active + 2) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS9, OSS15] block
+    // ------------------------------------------------------------------
+    {   // (d, e)
+        double t = 0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(m4_a * m4_b)
+                   + 0.125 * std::sqrt(m2_a * m2_f) * std::sqrt(m4_a * m4_f)
+                   - 0.125 * std::sqrt(m2_b * m2_e) * std::sqrt(m4_b * m4_d)
+                   - 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(m4_d * m4_f);
+        rho[((9 * n_si + 15) * n_active + 3) * n_active + 4] += t;
+        rho[((15 * n_si + 9) * n_active + 3) * n_active + 4] += t;
+        rho[((9 * n_si + 15) * n_active + 4) * n_active + 3] += t;
+        rho[((15 * n_si + 9) * n_active + 4) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS9, OSS16] block
+    // ------------------------------------------------------------------
+    {   // (a, c)
+        double t = -0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(m5_b * m5_c)
+                   + 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(m5_e * m5_f);
+        rho[((9 * n_si + 16) * n_active + 0) * n_active + 2] += t;
+        rho[((16 * n_si + 9) * n_active + 0) * n_active + 2] += t;
+        rho[((9 * n_si + 16) * n_active + 2) * n_active + 0] += t;
+        rho[((16 * n_si + 9) * n_active + 2) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS9, OSS18] block
+    // ------------------------------------------------------------------
+    {   // (d, f)
+        double t = 0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(m5_a * m5_b)
+                   - 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(m5_d * m5_e);
+        rho[((9 * n_si + 18) * n_active + 3) * n_active + 5] += t;
+        rho[((18 * n_si + 9) * n_active + 3) * n_active + 5] += t;
+        rho[((9 * n_si + 18) * n_active + 5) * n_active + 3] += t;
+        rho[((18 * n_si + 9) * n_active + 5) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS9, DES1] block
+    // ------------------------------------------------------------------
+    {   // (c, d)
+        double t = 0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(n0_b * n0_c * n0_f)
+                   - 0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(n0_b * n0_d * n0_f)
+                   - 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((9 * n_si + 19) * n_active + 2) * n_active + 3] += t;
+        rho[((19 * n_si + 9) * n_active + 2) * n_active + 3] += t;
+        rho[((9 * n_si + 19) * n_active + 3) * n_active + 2] += t;
+        rho[((19 * n_si + 9) * n_active + 3) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS9, DES2] block
+    // ------------------------------------------------------------------
+    {   // (c, d)
+        double t = 0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(n0_a * n0_c * n0_e)
+                   - 0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(n0_a * n0_d * n0_e)
+                   - 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((9 * n_si + 20) * n_active + 2) * n_active + 3] += t;
+        rho[((20 * n_si + 9) * n_active + 2) * n_active + 3] += t;
+        rho[((9 * n_si + 20) * n_active + 3) * n_active + 2] += t;
+        rho[((20 * n_si + 9) * n_active + 3) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS9, DES3] block
+    // ------------------------------------------------------------------
+    {   // (c, d)
+        double t = 0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m2_a * m2_b) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(n0_c * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m2_e * m2_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((9 * n_si + 21) * n_active + 2) * n_active + 3] += t;
+        rho[((21 * n_si + 9) * n_active + 2) * n_active + 3] += t;
+        rho[((9 * n_si + 21) * n_active + 3) * n_active + 2] += t;
+        rho[((21 * n_si + 9) * n_active + 3) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS10, OSS13] block
+    // ------------------------------------------------------------------
+    {   // (d, e)
+        double t = 0.125 * std::sqrt(m3_b * m3_c) * std::sqrt(m4_b * m4_c)
+                   - 0.125 * std::sqrt(m3_d * m3_f) * std::sqrt(m4_e * m4_f);
+        rho[((10 * n_si + 13) * n_active + 3) * n_active + 4] += t;
+        rho[((13 * n_si + 10) * n_active + 3) * n_active + 4] += t;
+        rho[((10 * n_si + 13) * n_active + 4) * n_active + 3] += t;
+        rho[((13 * n_si + 10) * n_active + 4) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS10, OSS15] block
+    // ------------------------------------------------------------------
+    {   // (a, c)
+        double t = -0.125 * std::sqrt(m3_b * m3_c) * std::sqrt(m4_a * m4_b)
+                   + 0.125 * std::sqrt(m3_d * m3_f) * std::sqrt(m4_d * m4_f);
+        rho[((10 * n_si + 15) * n_active + 0) * n_active + 2] += t;
+        rho[((15 * n_si + 10) * n_active + 0) * n_active + 2] += t;
+        rho[((10 * n_si + 15) * n_active + 2) * n_active + 0] += t;
+        rho[((15 * n_si + 10) * n_active + 2) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS10, OSS16] block
+    // ------------------------------------------------------------------
+    {   // (d, e)
+        double t = 0.125 * std::sqrt(m3_b * m3_c) * std::sqrt(m5_b * m5_c)
+                   + 0.125 * std::sqrt(m3_b * m3_f) * std::sqrt(m5_b * m5_f)
+                   - 0.125 * std::sqrt(m3_c * m3_d) * std::sqrt(m5_c * m5_e)
+                   - 0.125 * std::sqrt(m3_d * m3_f) * std::sqrt(m5_e * m5_f);
+        rho[((10 * n_si + 16) * n_active + 3) * n_active + 4] += t;
+        rho[((16 * n_si + 10) * n_active + 3) * n_active + 4] += t;
+        rho[((10 * n_si + 16) * n_active + 4) * n_active + 3] += t;
+        rho[((16 * n_si + 10) * n_active + 4) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS10, OSS17] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = -0.125 * std::sqrt(m3_b * m3_c) * std::sqrt(m5_a * m5_c)
+                   - 0.125 * std::sqrt(m3_b * m3_f) * std::sqrt(m5_a * m5_f)
+                   + 0.125 * std::sqrt(m3_c * m3_d) * std::sqrt(m5_c * m5_d)
+                   + 0.125 * std::sqrt(m3_d * m3_f) * std::sqrt(m5_d * m5_f);
+        rho[((10 * n_si + 17) * n_active + 0) * n_active + 1] += t;
+        rho[((17 * n_si + 10) * n_active + 0) * n_active + 1] += t;
+        rho[((10 * n_si + 17) * n_active + 1) * n_active + 0] += t;
+        rho[((17 * n_si + 10) * n_active + 1) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS10, DES1] block
+    // ------------------------------------------------------------------
+    {   // (a, e)
+        double t = 0.125 * std::sqrt(m3_b * m3_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m3_d * m3_f) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((10 * n_si + 19) * n_active + 0) * n_active + 4] += t;
+        rho[((19 * n_si + 10) * n_active + 0) * n_active + 4] += t;
+        rho[((10 * n_si + 19) * n_active + 4) * n_active + 0] += t;
+        rho[((19 * n_si + 10) * n_active + 4) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS10, DES2] block
+    // ------------------------------------------------------------------
+    {   // (a, e)
+        double t = 0.125 * std::sqrt(m3_b * m3_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m3_d * m3_f) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((10 * n_si + 20) * n_active + 0) * n_active + 4] += t;
+        rho[((20 * n_si + 10) * n_active + 0) * n_active + 4] += t;
+        rho[((10 * n_si + 20) * n_active + 4) * n_active + 0] += t;
+        rho[((20 * n_si + 10) * n_active + 4) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS10, DES3] block
+    // ------------------------------------------------------------------
+    {   // (a, e)
+        double t = 0.125 * std::sqrt(m3_b * m3_c) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m3_d * m3_f) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((10 * n_si + 21) * n_active + 0) * n_active + 4] += t;
+        rho[((21 * n_si + 10) * n_active + 0) * n_active + 4] += t;
+        rho[((10 * n_si + 21) * n_active + 4) * n_active + 0] += t;
+        rho[((21 * n_si + 10) * n_active + 4) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS11, OSS13] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = -0.125 * std::sqrt(m3_a * m3_c) * std::sqrt(m4_b * m4_c)
+                   + 0.125 * std::sqrt(m3_e * m3_f) * std::sqrt(m4_e * m4_f);
+        rho[((11 * n_si + 13) * n_active + 0) * n_active + 1] += t;
+        rho[((13 * n_si + 11) * n_active + 0) * n_active + 1] += t;
+        rho[((11 * n_si + 13) * n_active + 1) * n_active + 0] += t;
+        rho[((13 * n_si + 11) * n_active + 1) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS11, OSS14] block
+    // ------------------------------------------------------------------
+    {   // (d, f)
+        double t = 0.125 * std::sqrt(m3_a * m3_c) * std::sqrt(m4_a * m4_c)
+                   - 0.125 * std::sqrt(m3_e * m3_f) * std::sqrt(m4_d * m4_e);
+        rho[((11 * n_si + 14) * n_active + 3) * n_active + 5] += t;
+        rho[((14 * n_si + 11) * n_active + 3) * n_active + 5] += t;
+        rho[((11 * n_si + 14) * n_active + 5) * n_active + 3] += t;
+        rho[((14 * n_si + 11) * n_active + 5) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS11, OSS16] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = -0.125 * std::sqrt(m3_a * m3_c) * std::sqrt(m5_b * m5_c)
+                   - 0.125 * std::sqrt(m3_a * m3_f) * std::sqrt(m5_b * m5_f)
+                   + 0.125 * std::sqrt(m3_c * m3_e) * std::sqrt(m5_c * m5_e)
+                   + 0.125 * std::sqrt(m3_e * m3_f) * std::sqrt(m5_e * m5_f);
+        rho[((11 * n_si + 16) * n_active + 0) * n_active + 1] += t;
+        rho[((16 * n_si + 11) * n_active + 0) * n_active + 1] += t;
+        rho[((11 * n_si + 16) * n_active + 1) * n_active + 0] += t;
+        rho[((16 * n_si + 11) * n_active + 1) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS11, OSS17] block
+    // ------------------------------------------------------------------
+    {   // (d, e)
+        double t = 0.125 * std::sqrt(m3_a * m3_c) * std::sqrt(m5_a * m5_c)
+                   + 0.125 * std::sqrt(m3_a * m3_f) * std::sqrt(m5_a * m5_f)
+                   - 0.125 * std::sqrt(m3_c * m3_e) * std::sqrt(m5_c * m5_d)
+                   - 0.125 * std::sqrt(m3_e * m3_f) * std::sqrt(m5_d * m5_f);
+        rho[((11 * n_si + 17) * n_active + 3) * n_active + 4] += t;
+        rho[((17 * n_si + 11) * n_active + 3) * n_active + 4] += t;
+        rho[((11 * n_si + 17) * n_active + 4) * n_active + 3] += t;
+        rho[((17 * n_si + 11) * n_active + 4) * n_active + 3] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS11, DES1] block
+    // ------------------------------------------------------------------
+    {   // (b, d)
+        double t = 0.125 * std::sqrt(m3_a * m3_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m3_e * m3_f) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((11 * n_si + 19) * n_active + 1) * n_active + 3] += t;
+        rho[((19 * n_si + 11) * n_active + 1) * n_active + 3] += t;
+        rho[((11 * n_si + 19) * n_active + 3) * n_active + 1] += t;
+        rho[((19 * n_si + 11) * n_active + 3) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS11, DES2] block
+    // ------------------------------------------------------------------
+    {   // (b, d)
+        double t = 0.125 * std::sqrt(m3_a * m3_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m3_e * m3_f) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((11 * n_si + 20) * n_active + 1) * n_active + 3] += t;
+        rho[((20 * n_si + 11) * n_active + 1) * n_active + 3] += t;
+        rho[((11 * n_si + 20) * n_active + 3) * n_active + 1] += t;
+        rho[((20 * n_si + 11) * n_active + 3) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS11, DES3] block
+    // ------------------------------------------------------------------
+    {   // (b, d)
+        double t = 0.125 * std::sqrt(m3_a * m3_c) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m3_e * m3_f) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((11 * n_si + 21) * n_active + 1) * n_active + 3] += t;
+        rho[((21 * n_si + 11) * n_active + 1) * n_active + 3] += t;
+        rho[((11 * n_si + 21) * n_active + 3) * n_active + 1] += t;
+        rho[((21 * n_si + 11) * n_active + 3) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS12, OSS14] block
+    // ------------------------------------------------------------------
+    {   // (b, c)
+        double t = -0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m4_a * m4_c)
+                   + 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m4_d * m4_e);
+        rho[((12 * n_si + 14) * n_active + 1) * n_active + 2] += t;
+        rho[((14 * n_si + 12) * n_active + 1) * n_active + 2] += t;
+        rho[((12 * n_si + 14) * n_active + 2) * n_active + 1] += t;
+        rho[((14 * n_si + 12) * n_active + 2) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS12, OSS15] block
+    // ------------------------------------------------------------------
+    {   // (e, f)
+        double t = 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(m4_a * m4_b)
+                   - 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(m4_d * m4_f);
+        rho[((12 * n_si + 15) * n_active + 4) * n_active + 5] += t;
+        rho[((15 * n_si + 12) * n_active + 4) * n_active + 5] += t;
+        rho[((12 * n_si + 15) * n_active + 5) * n_active + 4] += t;
+        rho[((15 * n_si + 12) * n_active + 5) * n_active + 4] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS12, OSS18] block
+    // ------------------------------------------------------------------
+    {   // (a, a)
+        double t = 0.5 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_b);
+        rho[((12 * n_si + 18) * n_active + 0) * n_active + 0] += t;
+        rho[((18 * n_si + 12) * n_active + 0) * n_active + 0] += t;
+    }
+    {   // (b, b)
+        double t = 0.5 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_b);
+        rho[((12 * n_si + 18) * n_active + 1) * n_active + 1] += t;
+        rho[((18 * n_si + 12) * n_active + 1) * n_active + 1] += t;
+    }
+    {   // (c, c)
+        double t = 0.25 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_b)
+                   + 0.25 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_d * m5_e);
+        rho[((12 * n_si + 18) * n_active + 2) * n_active + 2] += t;
+        rho[((18 * n_si + 12) * n_active + 2) * n_active + 2] += t;
+    }
+    {   // (d, d)
+        double t = 0.5 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_d * m5_e);
+        rho[((12 * n_si + 18) * n_active + 3) * n_active + 3] += t;
+        rho[((18 * n_si + 12) * n_active + 3) * n_active + 3] += t;
+    }
+    {   // (e, e)
+        double t = 0.5 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_d * m5_e);
+        rho[((12 * n_si + 18) * n_active + 4) * n_active + 4] += t;
+        rho[((18 * n_si + 12) * n_active + 4) * n_active + 4] += t;
+    }
+    {   // (f, f)
+        double t = 0.25 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_b)
+                   + 0.25 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_d * m5_e);
+        rho[((12 * n_si + 18) * n_active + 5) * n_active + 5] += t;
+        rho[((18 * n_si + 12) * n_active + 5) * n_active + 5] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS12, DES1] block
+    // ------------------------------------------------------------------
+    {   // (c, f)
+        double t = 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((12 * n_si + 19) * n_active + 2) * n_active + 5] += t;
+        rho[((19 * n_si + 12) * n_active + 2) * n_active + 5] += t;
+        rho[((12 * n_si + 19) * n_active + 5) * n_active + 2] += t;
+        rho[((19 * n_si + 12) * n_active + 5) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS12, DES2] block
+    // ------------------------------------------------------------------
+    {   // (c, f)
+        double t = 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((12 * n_si + 20) * n_active + 2) * n_active + 5] += t;
+        rho[((20 * n_si + 12) * n_active + 2) * n_active + 5] += t;
+        rho[((12 * n_si + 20) * n_active + 5) * n_active + 2] += t;
+        rho[((20 * n_si + 12) * n_active + 5) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS12, DES3] block
+    // ------------------------------------------------------------------
+    {   // (c, f)
+        double t = 0.125 * std::sqrt(m3_a * m3_b) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m3_d * m3_e) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((12 * n_si + 21) * n_active + 2) * n_active + 5] += t;
+        rho[((21 * n_si + 12) * n_active + 2) * n_active + 5] += t;
+        rho[((12 * n_si + 21) * n_active + 5) * n_active + 2] += t;
+        rho[((21 * n_si + 12) * n_active + 5) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS13, OSS16] block
+    // ------------------------------------------------------------------
+    {   // (a, a)
+        double t = 0.25 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_c)
+                   + 0.25 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_e * m5_f);
+        rho[((13 * n_si + 16) * n_active + 0) * n_active + 0] += t;
+        rho[((16 * n_si + 13) * n_active + 0) * n_active + 0] += t;
+    }
+    {   // (b, b)
+        double t = 0.5 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_c);
+        rho[((13 * n_si + 16) * n_active + 1) * n_active + 1] += t;
+        rho[((16 * n_si + 13) * n_active + 1) * n_active + 1] += t;
+    }
+    {   // (c, c)
+        double t = 0.5 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_c);
+        rho[((13 * n_si + 16) * n_active + 2) * n_active + 2] += t;
+        rho[((16 * n_si + 13) * n_active + 2) * n_active + 2] += t;
+    }
+    {   // (d, d)
+        double t = 0.25 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_c)
+                   + 0.25 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_e * m5_f);
+        rho[((13 * n_si + 16) * n_active + 3) * n_active + 3] += t;
+        rho[((16 * n_si + 13) * n_active + 3) * n_active + 3] += t;
+    }
+    {   // (e, e)
+        double t = 0.5 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_e * m5_f);
+        rho[((13 * n_si + 16) * n_active + 4) * n_active + 4] += t;
+        rho[((16 * n_si + 13) * n_active + 4) * n_active + 4] += t;
+    }
+    {   // (f, f)
+        double t = 0.5 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_e * m5_f);
+        rho[((13 * n_si + 16) * n_active + 5) * n_active + 5] += t;
+        rho[((16 * n_si + 13) * n_active + 5) * n_active + 5] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS13, DES1] block
+    // ------------------------------------------------------------------
+    {   // (a, d)
+        double t = 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((13 * n_si + 19) * n_active + 0) * n_active + 3] += t;
+        rho[((19 * n_si + 13) * n_active + 0) * n_active + 3] += t;
+        rho[((13 * n_si + 19) * n_active + 3) * n_active + 0] += t;
+        rho[((19 * n_si + 13) * n_active + 3) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS13, DES2] block
+    // ------------------------------------------------------------------
+    {   // (a, d)
+        double t = 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((13 * n_si + 20) * n_active + 0) * n_active + 3] += t;
+        rho[((20 * n_si + 13) * n_active + 0) * n_active + 3] += t;
+        rho[((13 * n_si + 20) * n_active + 3) * n_active + 0] += t;
+        rho[((20 * n_si + 13) * n_active + 3) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS13, DES3] block
+    // ------------------------------------------------------------------
+    {   // (a, d)
+        double t = 0.125 * std::sqrt(m4_b * m4_c) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m4_e * m4_f) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((13 * n_si + 21) * n_active + 0) * n_active + 3] += t;
+        rho[((21 * n_si + 13) * n_active + 0) * n_active + 3] += t;
+        rho[((13 * n_si + 21) * n_active + 3) * n_active + 0] += t;
+        rho[((21 * n_si + 13) * n_active + 3) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS14, OSS17] block
+    // ------------------------------------------------------------------
+    {   // (e, f)
+        double t = 0.125 * std::sqrt(m4_a * m4_c) * std::sqrt(m5_a * m5_c)
+                   - 0.125 * std::sqrt(m4_a * m4_e) * std::sqrt(m5_a * m5_f)
+                   + 0.125 * std::sqrt(m4_c * m4_d) * std::sqrt(m5_c * m5_d)
+                   - 0.125 * std::sqrt(m4_d * m4_e) * std::sqrt(m5_d * m5_f);
+        rho[((14 * n_si + 17) * n_active + 4) * n_active + 5] += t;
+        rho[((17 * n_si + 14) * n_active + 4) * n_active + 5] += t;
+        rho[((14 * n_si + 17) * n_active + 5) * n_active + 4] += t;
+        rho[((17 * n_si + 14) * n_active + 5) * n_active + 4] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS14, OSS18] block
+    // ------------------------------------------------------------------
+    {   // (b, c)
+        double t = -0.125 * std::sqrt(m4_a * m4_c) * std::sqrt(m5_a * m5_b)
+                   + 0.125 * std::sqrt(m4_a * m4_e) * std::sqrt(m5_a * m5_e)
+                   - 0.125 * std::sqrt(m4_c * m4_d) * std::sqrt(m5_b * m5_d)
+                   + 0.125 * std::sqrt(m4_d * m4_e) * std::sqrt(m5_d * m5_e);
+        rho[((14 * n_si + 18) * n_active + 1) * n_active + 2] += t;
+        rho[((18 * n_si + 14) * n_active + 1) * n_active + 2] += t;
+        rho[((14 * n_si + 18) * n_active + 2) * n_active + 1] += t;
+        rho[((18 * n_si + 14) * n_active + 2) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS14, DES1] block
+    // ------------------------------------------------------------------
+    {   // (b, f)
+        double t = 0.125 * std::sqrt(m4_a * m4_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m4_d * m4_e) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((14 * n_si + 19) * n_active + 1) * n_active + 5] += t;
+        rho[((19 * n_si + 14) * n_active + 1) * n_active + 5] += t;
+        rho[((14 * n_si + 19) * n_active + 5) * n_active + 1] += t;
+        rho[((19 * n_si + 14) * n_active + 5) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS14, DES2] block
+    // ------------------------------------------------------------------
+    {   // (b, f)
+        double t = 0.125 * std::sqrt(m4_a * m4_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m4_d * m4_e) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((14 * n_si + 20) * n_active + 1) * n_active + 5] += t;
+        rho[((20 * n_si + 14) * n_active + 1) * n_active + 5] += t;
+        rho[((14 * n_si + 20) * n_active + 5) * n_active + 1] += t;
+        rho[((20 * n_si + 14) * n_active + 5) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS14, DES3] block
+    // ------------------------------------------------------------------
+    {   // (b, f)
+        double t = 0.125 * std::sqrt(m4_a * m4_c) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m4_d * m4_e) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((14 * n_si + 21) * n_active + 1) * n_active + 5] += t;
+        rho[((21 * n_si + 14) * n_active + 1) * n_active + 5] += t;
+        rho[((14 * n_si + 21) * n_active + 5) * n_active + 1] += t;
+        rho[((21 * n_si + 14) * n_active + 5) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS15, OSS17] block
+    // ------------------------------------------------------------------
+    {   // (b, c)
+        double t = -0.125 * std::sqrt(m4_a * m4_b) * std::sqrt(m5_a * m5_c)
+                   + 0.125 * std::sqrt(m4_a * m4_f) * std::sqrt(m5_a * m5_f)
+                   - 0.125 * std::sqrt(m4_b * m4_d) * std::sqrt(m5_c * m5_d)
+                   + 0.125 * std::sqrt(m4_d * m4_f) * std::sqrt(m5_d * m5_f);
+        rho[((15 * n_si + 17) * n_active + 1) * n_active + 2] += t;
+        rho[((17 * n_si + 15) * n_active + 1) * n_active + 2] += t;
+        rho[((15 * n_si + 17) * n_active + 2) * n_active + 1] += t;
+        rho[((17 * n_si + 15) * n_active + 2) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS15, OSS18] block
+    // ------------------------------------------------------------------
+    {   // (e, f)
+        double t = 0.125 * std::sqrt(m4_a * m4_b) * std::sqrt(m5_a * m5_b)
+                   - 0.125 * std::sqrt(m4_a * m4_f) * std::sqrt(m5_a * m5_e)
+                   + 0.125 * std::sqrt(m4_b * m4_d) * std::sqrt(m5_b * m5_d)
+                   - 0.125 * std::sqrt(m4_d * m4_f) * std::sqrt(m5_d * m5_e);
+        rho[((15 * n_si + 18) * n_active + 4) * n_active + 5] += t;
+        rho[((18 * n_si + 15) * n_active + 4) * n_active + 5] += t;
+        rho[((15 * n_si + 18) * n_active + 5) * n_active + 4] += t;
+        rho[((18 * n_si + 15) * n_active + 5) * n_active + 4] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS15, DES1] block
+    // ------------------------------------------------------------------
+    {   // (c, e)
+        double t = 0.125 * std::sqrt(m4_a * m4_b) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m4_d * m4_f) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((15 * n_si + 19) * n_active + 2) * n_active + 4] += t;
+        rho[((19 * n_si + 15) * n_active + 2) * n_active + 4] += t;
+        rho[((15 * n_si + 19) * n_active + 4) * n_active + 2] += t;
+        rho[((19 * n_si + 15) * n_active + 4) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS15, DES2] block
+    // ------------------------------------------------------------------
+    {   // (c, e)
+        double t = 0.125 * std::sqrt(m4_a * m4_b) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m4_d * m4_f) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((15 * n_si + 20) * n_active + 2) * n_active + 4] += t;
+        rho[((20 * n_si + 15) * n_active + 2) * n_active + 4] += t;
+        rho[((15 * n_si + 20) * n_active + 4) * n_active + 2] += t;
+        rho[((20 * n_si + 15) * n_active + 4) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS15, DES3] block
+    // ------------------------------------------------------------------
+    {   // (c, e)
+        double t = 0.125 * std::sqrt(m4_a * m4_b) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m4_d * m4_f) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((15 * n_si + 21) * n_active + 2) * n_active + 4] += t;
+        rho[((21 * n_si + 15) * n_active + 2) * n_active + 4] += t;
+        rho[((15 * n_si + 21) * n_active + 4) * n_active + 2] += t;
+        rho[((21 * n_si + 15) * n_active + 4) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS16, DES1] block
+    // ------------------------------------------------------------------
+    {   // (a, d)
+        double t = 0.125 * std::sqrt(m5_b * m5_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m5_b * m5_f) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m5_c * m5_e) * std::sqrt(n0_c * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m5_e * m5_f) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((16 * n_si + 19) * n_active + 0) * n_active + 3] += t;
+        rho[((19 * n_si + 16) * n_active + 0) * n_active + 3] += t;
+        rho[((16 * n_si + 19) * n_active + 3) * n_active + 0] += t;
+        rho[((19 * n_si + 16) * n_active + 3) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS16, DES2] block
+    // ------------------------------------------------------------------
+    {   // (a, d)
+        double t = 0.125 * std::sqrt(m5_b * m5_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   - 0.125 * std::sqrt(m5_b * m5_f) * std::sqrt(n0_d * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m5_c * m5_e) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m5_e * m5_f) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((16 * n_si + 20) * n_active + 0) * n_active + 3] += t;
+        rho[((20 * n_si + 16) * n_active + 0) * n_active + 3] += t;
+        rho[((16 * n_si + 20) * n_active + 3) * n_active + 0] += t;
+        rho[((20 * n_si + 16) * n_active + 3) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS16, DES3] block
+    // ------------------------------------------------------------------
+    {   // (a, d)
+        double t = 0.125 * std::sqrt(m5_b * m5_c) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m5_b * m5_f) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m5_c * m5_e) * std::sqrt(n0_a * n0_d * n0_e)
+                   + 0.125 * std::sqrt(m5_e * m5_f) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((16 * n_si + 21) * n_active + 0) * n_active + 3] += t;
+        rho[((21 * n_si + 16) * n_active + 0) * n_active + 3] += t;
+        rho[((16 * n_si + 21) * n_active + 3) * n_active + 0] += t;
+        rho[((21 * n_si + 16) * n_active + 3) * n_active + 0] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS17, DES1] block
+    // ------------------------------------------------------------------
+    {   // (b, e)
+        double t = 0.125 * std::sqrt(m5_a * m5_c) * std::sqrt(n0_b * n0_c * n0_f)
+                   - 0.125 * std::sqrt(m5_a * m5_c) * std::sqrt(n0_c * n0_e * n0_f)
+                   - 0.125 * std::sqrt(m5_d * m5_f) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m5_d * m5_f) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((17 * n_si + 19) * n_active + 1) * n_active + 4] += t;
+        rho[((19 * n_si + 17) * n_active + 1) * n_active + 4] += t;
+        rho[((17 * n_si + 19) * n_active + 4) * n_active + 1] += t;
+        rho[((19 * n_si + 17) * n_active + 4) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS17, DES2] block
+    // ------------------------------------------------------------------
+    {   // (b, e)
+        double t = 0.125 * std::sqrt(m5_a * m5_c) * std::sqrt(n0_a * n0_b * n0_c)
+                   + 0.125 * std::sqrt(m5_a * m5_c) * std::sqrt(n0_a * n0_c * n0_e)
+                   + 0.125 * std::sqrt(m5_d * m5_f) * std::sqrt(n0_b * n0_d * n0_f)
+                   + 0.125 * std::sqrt(m5_d * m5_f) * std::sqrt(n0_d * n0_e * n0_f);
+        rho[((17 * n_si + 20) * n_active + 1) * n_active + 4] += t;
+        rho[((20 * n_si + 17) * n_active + 1) * n_active + 4] += t;
+        rho[((17 * n_si + 20) * n_active + 4) * n_active + 1] += t;
+        rho[((20 * n_si + 17) * n_active + 4) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS17, DES3] block
+    // ------------------------------------------------------------------
+    {   // (b, e)
+        double t = 0.125 * std::sqrt(m5_a * m5_c) * std::sqrt(n0_a * n0_b * n0_d)
+                   - 0.125 * std::sqrt(m5_a * m5_c) * std::sqrt(n0_a * n0_d * n0_e)
+                   - 0.125 * std::sqrt(m5_d * m5_f) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m5_d * m5_f) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((17 * n_si + 21) * n_active + 1) * n_active + 4] += t;
+        rho[((21 * n_si + 17) * n_active + 1) * n_active + 4] += t;
+        rho[((17 * n_si + 21) * n_active + 4) * n_active + 1] += t;
+        rho[((21 * n_si + 17) * n_active + 4) * n_active + 1] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS18, DES1] block
+    // ------------------------------------------------------------------
+    {   // (c, f)
+        double t = 0.125 * std::sqrt(m5_a * m5_b) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m5_a * m5_e) * std::sqrt(n0_c * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m5_b * m5_d) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m5_d * m5_e) * std::sqrt(n0_a * n0_d * n0_e);
+        rho[((18 * n_si + 19) * n_active + 2) * n_active + 5] += t;
+        rho[((19 * n_si + 18) * n_active + 2) * n_active + 5] += t;
+        rho[((18 * n_si + 19) * n_active + 5) * n_active + 2] += t;
+        rho[((19 * n_si + 18) * n_active + 5) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS18, DES2] block
+    // ------------------------------------------------------------------
+    {   // (c, f)
+        double t = 0.125 * std::sqrt(m5_a * m5_b) * std::sqrt(n0_a * n0_c * n0_e)
+                   - 0.125 * std::sqrt(m5_a * m5_e) * std::sqrt(n0_a * n0_b * n0_c)
+                   - 0.125 * std::sqrt(m5_b * m5_d) * std::sqrt(n0_d * n0_e * n0_f)
+                   + 0.125 * std::sqrt(m5_d * m5_e) * std::sqrt(n0_b * n0_d * n0_f);
+        rho[((18 * n_si + 20) * n_active + 2) * n_active + 5] += t;
+        rho[((20 * n_si + 18) * n_active + 2) * n_active + 5] += t;
+        rho[((18 * n_si + 20) * n_active + 5) * n_active + 2] += t;
+        rho[((20 * n_si + 18) * n_active + 5) * n_active + 2] += t;
+    }
+
+    // ------------------------------------------------------------------
+    // rho^[OSS18, DES3] block
+    // ------------------------------------------------------------------
+    {   // (c, f)
+        double t = 0.125 * std::sqrt(m5_a * m5_b) * std::sqrt(n0_a * n0_b * n0_d)
+                   + 0.125 * std::sqrt(m5_a * m5_e) * std::sqrt(n0_a * n0_d * n0_e)
+                   + 0.125 * std::sqrt(m5_b * m5_d) * std::sqrt(n0_b * n0_c * n0_f)
+                   + 0.125 * std::sqrt(m5_d * m5_e) * std::sqrt(n0_c * n0_e * n0_f);
+        rho[((18 * n_si + 21) * n_active + 2) * n_active + 5] += t;
+        rho[((21 * n_si + 18) * n_active + 2) * n_active + 5] += t;
+        rho[((18 * n_si + 21) * n_active + 5) * n_active + 2] += t;
+        rho[((21 * n_si + 18) * n_active + 5) * n_active + 2] += t;
+    }
+
 }
 
 // ============================================================================

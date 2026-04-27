@@ -218,7 +218,7 @@ REKS22_Scheme0_Spin0_2SI::compute_n_weight_derivs(int g) const {
             return contribs;
         }
         default:
-            return {};  // no derivative for this geminal in this SI set
+            return {};
     }
 }
 
@@ -267,6 +267,31 @@ void REKS22_Scheme0_Spin0_2SI::fill_SI_hamiltonian(
     double H0_1 = std::sqrt(n0_a) * W_ab
                    - std::sqrt(n0_b) * W_ab;
     H[0 * n + 1] = H[1 * n + 0] = H0_1;
+}
+
+// ============================================================================
+// Diabatic 1-RDM (off-diagonal blocks)
+// ============================================================================
+
+void REKS22_Scheme0_Spin0_2SI::fill_diabatic_RDM(
+    std::vector<double>& rho, int n_si, int n_active) const {
+
+    // PPS-layer FONs (n_geminals_)
+    double n0_a = n_geminals_[0].fon_p;
+    double n0_b = n_geminals_[0].fon_q;
+
+    // ------------------------------------------------------------------
+    // rho^[PPS1, OSS1] block
+    // ------------------------------------------------------------------
+    {   // (a, b)
+        double t = 0.5 * std::sqrt(n0_a)
+                   - 0.5 * std::sqrt(n0_b);
+        rho[((0 * n_si + 1) * n_active + 0) * n_active + 1] += t;
+        rho[((1 * n_si + 0) * n_active + 0) * n_active + 1] += t;
+        rho[((0 * n_si + 1) * n_active + 1) * n_active + 0] += t;
+        rho[((1 * n_si + 0) * n_active + 1) * n_active + 0] += t;
+    }
+
 }
 
 // ============================================================================

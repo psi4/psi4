@@ -45,6 +45,7 @@
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include <stdexcept>
 #include <cmath>
+#include <cstring>
 #include <algorithm>
 #include <limits>
 #include <map>
@@ -2221,6 +2222,109 @@ REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
 void REKSActiveSpace::fill_SI_overlap(std::vector<double>& S, int n) const {
     std::fill(S.begin(), S.end(), 0.0);
     for (int i = 0; i < n; ++i) S[i * n + i] = 1.0;
+}
+
+// ============================================================================
+// REKSActiveSpace: fill_diabatic_RDM (default: throw)
+// ============================================================================
+//
+// SA-only variants inherit this default (no SI -> no 1-RDM). SI variants
+// whose codegen has emitted an override flip has_diabatic_rdm() to true,
+// so the orchestrator never reaches this throw path for them.
+
+void REKSActiveSpace::fill_diabatic_RDM(
+    std::vector<double>& /*rho*/, int /*n_si*/, int /*n_active*/) const {
+    throw PSIEXCEPTION(
+        "REKSActiveSpace::fill_diabatic_RDM: not implemented for this variant. "
+        "Either codegen has not emitted an override yet, or this is an "
+        "SA-only module called incorrectly.");
+}
+
+// ============================================================================
+// REKSActiveSpace: compute_state_natural_orbitals (template method)
+// ============================================================================
+//
+// Builds rho^(IJ) tensor (codegen fills off-diagonal, base fills diagonal),
+// contracts with SI eigenvectors to obtain rho^(k), and diagonalizes each
+// state-resolved 1-RDM into natural occupations + orbitals (active basis).
+
+REKSActiveSpace::StateNaturalOrbitals
+REKSActiveSpace::compute_state_natural_orbitals(const SIResult& sir) const {
+    StateNaturalOrbitals out;
+    if (sir.n_states < 1) return out;
+
+    const int n_si  = sir.n_states;
+    const int N     = n_orbitals();
+    const int n_mic = n_microstates();
+    const int N2    = N * N;
+
+    out.n_states = n_si;
+    out.n_active = N;
+    out.occupations.assign(static_cast<size_t>(n_si) * N,  0.0);
+    out.orbitals   .assign(static_cast<size_t>(n_si) * N2, 0.0);
+    out.rdm        .assign(static_cast<size_t>(n_si) * N2, 0.0);
+
+    // ---- Step 1. Build full rho^(IJ) tensor ----
+    //
+    // Layout: rho_IJ[((I*n_si + J)*N + p)*N + q]
+    // 1a. Codegen fills off-diagonal (I != J) FIRST. Order matters: any
+    //     spurious codegen write into an I=J slab is overwritten by 1b's
+    //     hard assignment, and the trace diagnostic will flag it loudly.
+    // 1b. Base fills diagonal (I = J): rho^(II)_{pp} = n_p^(I), with
+    //     n_p^(I) = sum_L C_L^(I) * (alpha_occ(L,p) + beta_occ(L,p)).
+    std::vector<double> rho_IJ(static_cast<size_t>(n_si) * n_si * N2, 0.0);
+
+    fill_diabatic_RDM(rho_IJ, n_si, N);
+
+    std::vector<double> C_L(n_mic);
+    for (int I = 0; I < n_si; ++I) {
+        compute_config_weights(I, C_L);
+        double* block = &rho_IJ[(static_cast<size_t>(I) * n_si + I) * N2];
+        for (int p = 0; p < N; ++p) {
+            double n_p = 0.0;
+            for (int L = 0; L < n_mic; ++L) {
+                n_p += C_L[L] * (alpha_occ(L, p) + beta_occ(L, p));
+            }
+            block[p * N + p] = n_p;
+        }
+    }
+
+    // ---- Step 2. Contract c_I^(k) c_J^(k) rho^(IJ) -> rho^(k) ----
+    //
+    // sir.coeffs is row-major [k*n_si + I] = c_I^(k).
+    for (int k = 0; k < n_si; ++k) {
+        const double* c = &sir.coeffs[static_cast<size_t>(k) * n_si];
+        double* rho_k = &out.rdm[static_cast<size_t>(k) * N2];
+        for (int I = 0; I < n_si; ++I) {
+            for (int J = 0; J < n_si; ++J) {
+                const double w = c[I] * c[J];
+                if (w == 0.0) continue;
+                const double* blk = &rho_IJ[(static_cast<size_t>(I) * n_si + J) * N2];
+                for (int pq = 0; pq < N2; ++pq) rho_k[pq] += w * blk[pq];
+            }
+        }
+    }
+
+    // ---- Step 3. Diagonalize each rho^(k) ----
+    //
+    // jacobi_diagonalize sorts ascending; FON convention is descending.
+    std::vector<double> work(N2);
+    std::vector<double> evals, evecs;
+    for (int k = 0; k < n_si; ++k) {
+        std::memcpy(work.data(), &out.rdm[static_cast<size_t>(k) * N2],
+                    N2 * sizeof(double));
+        jacobi_diagonalize(work.data(), N, evals, evecs);
+        for (int alpha = 0; alpha < N; ++alpha) {
+            const int src = N - 1 - alpha;
+            out.occupations[static_cast<size_t>(k) * N + alpha] = evals[src];
+            for (int p = 0; p < N; ++p) {
+                out.orbitals[static_cast<size_t>(k) * N2 + p * N + alpha]
+                    = evecs[p * N + src];
+            }
+        }
+    }
+
+    return out;
 }
 
 }  // namespace reks

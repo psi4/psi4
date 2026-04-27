@@ -58,6 +58,11 @@ public:
     void fill_SI_overlap(
         std::vector<double>& S, int n) const override;
 
+    void fill_diabatic_RDM(
+        std::vector<double>& rho, int n_si, int n_active) const override;
+
+    [[nodiscard]] bool has_diabatic_rdm() const override { return true; }
+
     /// Import converged SA state (FONs + Lagrangians) from SA module
     void import_sa_state(const REKSActiveSpace& sa);
 

@@ -478,6 +478,14 @@ void REKS::finalize() {
             register_si_wfn_variables(si_module_ids_[i], si_result_, props,
                                       /*primary_alias=*/ i == 0);
 
+            // State-resolved natural orbitals / 1-RDM. Returns empty
+            // struct until codegen emits fill_diabatic_RDM; in that case
+            // print/register early-out cleanly.
+            auto nos = compute_state_natural();
+            print_state_natural(nos, si_module_ids_[i]);
+            register_natural_wfn_variables(si_module_ids_[i], nos,
+                                           /*primary_alias=*/ i == 0);
+
             si_results_.push_back(si_result_);
             si_modules_[i] = std::move(active_space_);
         }
@@ -5974,6 +5982,185 @@ void REKS::register_si_wfn_variables(int K,
         record("SSR DIFFERENCE DIPOLES", ddm);
     }
 
+}
+
+// ============================================================================
+// State-resolved natural orbitals / 1-RDM pipeline
+//   compute -> print -> register
+// Mirrors the SIProperties pipeline above.
+// ============================================================================
+
+reks::REKSActiveSpace::StateNaturalOrbitals
+REKS::compute_state_natural() const {
+    if (si_result_.n_states < 1 || !active_space_) return {};
+    if (!active_space_->has_diabatic_rdm()) return {};
+    return active_space_->compute_state_natural_orbitals(si_result_);
+}
+
+void REKS::print_state_natural(
+    const reks::REKSActiveSpace::StateNaturalOrbitals& nos, int K) const {
+    const int n_si = nos.n_states;
+    const int N    = nos.n_active;
+    if (n_si < 1 || N < 1) return;
+
+    auto labels = active_space_->get_orbital_labels();
+    auto names  = active_space_->get_si_config_names();
+
+    outfile->Printf("\n  ============================================================\n");
+    outfile->Printf("       SSR Natural Occupations / Orbitals (unrelaxed, K=%d)\n", K);
+    outfile->Printf("  ------------------------------------------------------------\n");
+
+    // ---- Table A: SI eigenvector composition (full row, no truncation) ----
+    //
+    // Row k = c_J^(k) for J=0..n_si-1; column header = config name. Companion
+    // to the dominant-only (>5%) summary already printed by
+    // diagonalize_hamiltonian -- this block is the full audit trail.
+    if (!si_result_.coeffs.empty() &&
+        static_cast<int>(si_result_.coeffs.size()) == n_si * n_si) {
+        outfile->Printf("\n  Table A: SI eigenvector composition (full)\n");
+        outfile->Printf("    %-3s  %-20s", "k", "E_k (Ha)");
+        for (int J = 0; J < n_si; ++J) {
+            const std::string nm =
+                (J < static_cast<int>(names.size())) ? names[J] : "cfg" + std::to_string(J);
+            outfile->Printf("  %12s", nm.c_str());
+        }
+        outfile->Printf("\n");
+        for (int k = 0; k < n_si; ++k) {
+            const double E_k =
+                (k < static_cast<int>(si_result_.energies.size())) ? si_result_.energies[k] : 0.0;
+            outfile->Printf("    %-3d  %+20.12f", k, E_k);
+            for (int J = 0; J < n_si; ++J) {
+                outfile->Printf("  %+12.6f",
+                                si_result_.coeffs[k * n_si + J]);
+            }
+            outfile->Printf("\n");
+        }
+    }
+
+    // ---- Table B: per-state FONs and natural orbitals ----
+    outfile->Printf("\n  Table B: per-state FONs and natural orbitals\n");
+    outfile->Printf("    (u_alpha rows = expansion of NO alpha in active SCF MOs)\n");
+    for (int k = 0; k < n_si; ++k) {
+        outfile->Printf("\n    SSR state %d:\n", k);
+
+        outfile->Printf("      n_alpha:    ");
+        for (int alpha = 0; alpha < N; ++alpha) {
+            outfile->Printf("  %10.6f", nos.occupations[k * N + alpha]);
+        }
+        outfile->Printf("\n");
+
+        for (int alpha = 0; alpha < N; ++alpha) {
+            outfile->Printf("      u_alpha[%d]:", alpha);
+            for (int p = 0; p < N; ++p) {
+                const double cpa = nos.orbitals[k * N * N + p * N + alpha];
+                const std::string lab =
+                    (p < static_cast<int>(labels.size())) ? labels[p] : "?";
+                outfile->Printf("  %+8.4f %-2s", cpa, lab.c_str());
+            }
+            outfile->Printf("\n");
+        }
+    }
+
+    // ---- Integrity diagnostics (separate from main tables) ----
+    //
+    // trace(rho^(k)) must equal n_active_electrons. Asymmetry must be ~ 1e-14.
+    // Occupations must lie in [0, 2]. Any deviation flags a codegen contract
+    // violation -- print loudly, do not silently correct.
+    outfile->Printf("\n  Integrity check:\n");
+    const double n_act_e = static_cast<double>(active_space_->n_electrons());
+    for (int k = 0; k < n_si; ++k) {
+        double trace = 0.0;
+        for (int p = 0; p < N; ++p) trace += nos.rdm[k * N * N + p * N + p];
+
+        double max_asym = 0.0;
+        for (int p = 0; p < N; ++p) {
+            for (int q = p + 1; q < N; ++q) {
+                const double a = nos.rdm[k * N * N + p * N + q];
+                const double b = nos.rdm[k * N * N + q * N + p];
+                max_asym = std::max(max_asym, std::abs(a - b));
+            }
+        }
+
+        double n_min = +2.0, n_max = -1.0;
+        for (int alpha = 0; alpha < N; ++alpha) {
+            n_min = std::min(n_min, nos.occupations[k * N + alpha]);
+            n_max = std::max(n_max, nos.occupations[k * N + alpha]);
+        }
+
+        outfile->Printf("    state %2d: trace=%.10f (expect %.1f)  asym=%.2e  "
+                        "n in [%+0.4f, %+0.4f]\n",
+                        k, trace, n_act_e, max_asym, n_min, n_max);
+    }
+    outfile->Printf("  ============================================================\n");
+}
+
+void REKS::register_natural_wfn_variables(
+    int K,
+    const reks::REKSActiveSpace::StateNaturalOrbitals& nos,
+    bool primary_alias) {
+    const int n_si = nos.n_states;
+    const int N    = nos.n_active;
+    if (n_si < 1 || N < 1) return;
+
+    const std::string suf_K = " K=" + std::to_string(K);
+
+    auto record = [&](const std::string& base_with_state, SharedMatrix M) {
+        // Per-K key always; bare key only for the primary SI module.
+        set_array_variable(base_with_state + suf_K, M);
+        if (primary_alias) set_array_variable(base_with_state, M);
+    };
+
+    // ---- Aggregate occupations table ----
+    {
+        auto occ = std::make_shared<Matrix>("SSR NATURAL OCCUPATIONS" + suf_K,
+                                            n_si, N);
+        for (int k = 0; k < n_si; ++k)
+            for (int alpha = 0; alpha < N; ++alpha)
+                occ->set(0, k, alpha, nos.occupations[k * N + alpha]);
+        record("SSR NATURAL OCCUPATIONS", occ);
+    }
+
+    // ---- Per-state matrices: rho (active), U (active), C * U (AO) ----
+    auto C_full = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
+    const int nso = C_full->rowspi()[0];
+
+    // Build C_active once (nso x N), columns = active SCF MOs in AO basis.
+    auto C_active = std::make_shared<Matrix>("C_active", nso, N);
+    {
+        double** Cp = C_full->pointer(0);
+        for (int p = 0; p < N; ++p) {
+            const int mo = active_mo_indices_[p];
+            for (int mu = 0; mu < nso; ++mu) {
+                C_active->set(0, mu, p, Cp[mu][mo]);
+            }
+        }
+    }
+
+    for (int k = 0; k < n_si; ++k) {
+        const std::string suf_S = " STATE=" + std::to_string(k);
+
+        // rho^(k) (active basis, pre-diagonalization, symmetric)
+        auto rho_k = std::make_shared<Matrix>(
+            "SSR ONE-RDM ACTIVE" + suf_K + suf_S, N, N);
+        for (int p = 0; p < N; ++p)
+            for (int q = 0; q < N; ++q)
+                rho_k->set(0, p, q, nos.rdm[k * N * N + p * N + q]);
+        record("SSR ONE-RDM ACTIVE" + suf_S, rho_k);
+
+        // U^(k) (active basis, columns = natural orbitals in active MO basis)
+        auto Uk = std::make_shared<Matrix>(
+            "SSR NATURAL ORBITALS ACTIVE" + suf_K + suf_S, N, N);
+        for (int p = 0; p < N; ++p)
+            for (int alpha = 0; alpha < N; ++alpha)
+                Uk->set(0, p, alpha, nos.orbitals[k * N * N + p * N + alpha]);
+        record("SSR NATURAL ORBITALS ACTIVE" + suf_S, Uk);
+
+        // C * U^(k) (AO basis, columns = natural orbitals expanded in AO)
+        auto C_NO_k = std::make_shared<Matrix>(
+            "SSR NATURAL ORBITALS AO" + suf_K + suf_S, nso, N);
+        C_NO_k->gemm(false, false, 1.0, C_active, Uk, 0.0);
+        record("SSR NATURAL ORBITALS AO" + suf_S, C_NO_k);
+    }
 }
 
 void REKS::print_SI_energies() const {

@@ -790,6 +790,74 @@ public:
     SIResult diagonalize_hamiltonian(std::vector<double> H, std::vector<double> S, int n) const;
 
     // ========================================================================
+    // State-resolved 1-RDM and natural orbitals
+    // ========================================================================
+
+    /**
+     * @brief Per-state natural occupations and orbitals in the active subspace.
+     *
+     * Built by ``compute_state_natural_orbitals`` from the diabatic 1-RDM tensor
+     * rho^(IJ) and the SI eigenvectors c^(k). Layout is flat row-major:
+     *   occupations[k*N + alpha]            -- descending eigenvalue alpha
+     *   orbitals   [k*N*N + p*N + alpha]    -- U^(k)[p, alpha], col alpha = u_alpha
+     *   rdm        [k*N*N + p*N + q]        -- pre-diagonalization rho^(k)
+     */
+    struct StateNaturalOrbitals {
+        int n_states = 0;
+        int n_active = 0;
+        std::vector<double> occupations;
+        std::vector<double> orbitals;
+        std::vector<double> rdm;
+    };
+
+    /**
+     * @brief Build adiabatic 1-RDM and natural orbitals for every SI state.
+     *
+     * Template method. Allocates rho^(IJ) tensor, calls ``fill_diabatic_RDM``
+     * (codegen-emitted) for off-diagonal blocks, fills diagonal rho^(II)_{pp}
+     * = n_p^(I) using ``compute_config_weights`` and ``alpha_occ/beta_occ``,
+     * contracts with SI eigenvectors, diagonalizes each rho^(k) with
+     * ``jacobi_diagonalize``. Output occupations are descending.
+     *
+     * @param sir  Converged SIResult from ``compute_SI_energies``.
+     * @return     StateNaturalOrbitals; empty struct if sir.n_states < 1.
+     */
+    [[nodiscard]] StateNaturalOrbitals compute_state_natural_orbitals(
+        const SIResult& sir) const;
+
+    /**
+     * @brief Fill diabatic 1-RDM tensor in active-orbital basis (codegen).
+     *
+     * Layout: ``rho[((I*n_si + J)*n_active + p)*n_active + q]``.
+     *
+     * Codegen writes ONLY off-diagonal blocks (I != J). Each non-zero
+     * matrix-element formula emits four ``+=`` writes (orbital mirror p<->q
+     * times state mirror (I,J)<->(J,I)). The diagonal blocks rho^(II) are
+     * filled by ``compute_state_natural_orbitals`` from FONs and microstate
+     * occupations -- codegen MUST NOT touch them.
+     *
+     * Buffer is pre-zeroed by the caller; size = ``n_si * n_si * n_active * n_active``.
+     *
+     * Non-pure-virtual default throws PSIEXCEPTION so that:
+     *   (a) SA-only variants (no SI -> no 1-RDM) inherit the throw without
+     *       any per-class boilerplate;
+     *   (b) the ``has_diabatic_rdm`` gate guarantees this default is never
+     *       reached for SI variants whose codegen has not yet emitted an
+     *       override -- the orchestrator early-outs first.
+     */
+    virtual void fill_diabatic_RDM(
+        std::vector<double>& /*rho*/,
+        int /*n_si*/,
+        int /*n_active*/) const;
+
+    /// Whether this variant provides a working ``fill_diabatic_RDM`` (codegen
+    /// has emitted the off-diagonal writes). Default false; SI variants
+    /// override to true once codegen lands. Gates the entire natural-orbital
+    /// pipeline in REKS::finalize() so that builds whose codegen is still
+    /// pending stay test-green without try/catch around the throw stub.
+    [[nodiscard]] virtual bool has_diabatic_rdm() const { return false; }
+
+    // ========================================================================
     // Configuration Energy by Index
     // ========================================================================
 
