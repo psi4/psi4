@@ -864,6 +864,12 @@ class REKS : public HF {
     /// Number of n-geminals.
     [[nodiscard]] int n_pairs() const { return active_space_->n_n_geminals(); }
 
+    /// Scheme tag of n-geminal g (0 = SCF-optimized, >0 = post-SCF).
+    [[nodiscard]] int get_n_scheme(int g) const {
+        return (g >= 0 && g < active_space_->n_n_geminals())
+            ? active_space_->n_geminal(g).scheme : -1;
+    }
+
     /// Get FON for bonding orbital of m-geminal g
     [[nodiscard]] double get_m_fon_p(int g) const {
         return (g >= 0 && g < active_space_->n_m_geminals())
@@ -878,6 +884,12 @@ class REKS : public HF {
 
     /// Number of m-geminals.
     [[nodiscard]] int n_m_pairs() const { return active_space_->n_m_geminals(); }
+
+    /// Scheme tag of m-geminal g (0 = SCF-optimized, >0 = post-SCF).
+    [[nodiscard]] int get_m_scheme(int g) const {
+        return (g >= 0 && g < active_space_->n_m_geminals())
+            ? active_space_->m_geminal(g).scheme : -1;
+    }
 
     /// Number of configurations (SA + SI-only)
     [[nodiscard]] int n_configs() const { return active_space_->n_configs(); }
