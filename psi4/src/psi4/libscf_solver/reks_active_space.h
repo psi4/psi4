@@ -826,6 +826,40 @@ public:
         const SIResult& sir) const;
 
     /**
+     * @brief Build full diabatic 1-RDM tensor rho^(KL) in active basis.
+     *
+     * Layout: out[((K*n_si + L)*N + p)*N + q]. Off-diagonal (K != L) blocks
+     * are filled by ``fill_diabatic_RDM`` (codegen). Diagonal (K == L) blocks
+     * are populated as rho^(KK)_{pp} = sum_M C_M^(K) * (alpha_occ(M,p) +
+     * beta_occ(M,p)), with off-diagonal (p != q) entries identically zero.
+     *
+     * Shared helper: callers are ``compute_state_natural_orbitals`` and
+     * ``compute_cross_state_RDM``; both need the same diabatic tensor.
+     */
+    [[nodiscard]] std::vector<double> build_diabatic_RDM_tensor(
+        int n_si) const;
+
+    /**
+     * @brief Adiabatic cross-state 1-RDM tensor in active basis.
+     *
+     * Layout: out[((I*n_si + J)*N + p)*N + q] = <I_adiab| a^dag_p a_q |J_adiab>
+     * with I, J running over SI eigenstates. Built as
+     *   rho_adiab[I][J] = sum_KL c_I^K c_J^L rho_diab[K][L]
+     * where ``sir.coeffs[I*n_si + K] = c_I^K`` (row I = eigenvector I).
+     *
+     * Used by ``REKS::compute_state_properties`` to evaluate permanent and
+     * transition dipoles via Tr[rho^(IJ) d_active]. Diagonal blocks I == J
+     * are the per-state active-block 1-RDM rho^(I).
+     *
+     * Cost: O(n_si^4 * N^2). Negligible for all current variants.
+     *
+     * @param sir  Converged SIResult.
+     * @return     Flat tensor; empty if sir.n_states < 1.
+     */
+    [[nodiscard]] std::vector<double> compute_cross_state_RDM(
+        const SIResult& sir) const;
+
+    /**
      * @brief Fill diabatic 1-RDM tensor in active-orbital basis (codegen).
      *
      * Layout: ``rho[((I*n_si + J)*n_active + p)*n_active + q]``.

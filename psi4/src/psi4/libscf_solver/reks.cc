@@ -63,6 +63,7 @@
 #include <algorithm>
 #include <string>
 #include <array>
+#include <limits>   // for std::numeric_limits<double>::quiet_NaN()
 #include <numeric>  // for std::iota
 #include <set>      // for duplicate-K detection in REKS_MULTI_SI
 
@@ -5742,106 +5743,127 @@ void REKS::print_fon_info() const {
 REKS::SIProperties REKS::compute_state_properties() const {
     SIProperties out;
 
-    // Guard: need converged SI
+    // Guard: need converged SI with diabatic-RDM support (codegen emitted
+    // fill_diabatic_RDM). Without it the RDM-based path cannot run.
     if (si_result_.n_states < 1 || si_result_.coeffs.empty()) return out;
+    if (!active_space_->has_diabatic_rdm()) return out;
 
-    const int n_si = si_result_.n_states;
-    const int n_micro = active_space_->n_microstates();
-    const int n_active = active_space_->n_orbitals();
+    const int n_si    = si_result_.n_states;
+    const int N_act   = active_space_->n_orbitals();
     const int n_pairs = n_si * (n_si - 1) / 2;
+    const size_t N2   = static_cast<size_t>(N_act) * N_act;
 
-    // --- Step 1: AO dipole integrals + nuclear dipole ---
+    // --- AO dipole integrals + nuclear dipole ---
     auto mints = std::make_shared<MintsHelper>(basisset_);
     std::vector<SharedMatrix> ao_dip = mints->ao_dipole();  // [0]=x, [1]=y, [2]=z
 
     std::array<double, 3> mu_nuc = {0.0, 0.0, 0.0};
-    for (int A = 0; A < molecule_->natom(); A++) {
+    for (int A = 0; A < molecule_->natom(); ++A) {
         double Z = molecule_->Z(A);
         mu_nuc[0] += Z * molecule_->x(A);
         mu_nuc[1] += Z * molecule_->y(A);
         mu_nuc[2] += Z * molecule_->z(A);
     }
 
-    // --- Step 2: AO -> MO transform of dipole integrals ---
-    // MUST use Ca_fock_transform_ -- same MOs as F_MO in compute_si().
+    // --- AO -> MO transform of dipole integrals ---
+    // MUST use Ca_fock_transform_ -- same MOs as F_MO in compute_si() and
+    // as the active-orbital indexing in active_mo_indices_.
     auto C = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
     int nso = C->rowspi()[0];
     int nmo = C->colspi()[0];
 
     std::vector<SharedMatrix> mo_dip(3);
     auto temp = std::make_shared<Matrix>("temp", nso, nmo);
-    for (int axis = 0; axis < 3; axis++) {
+    for (int axis = 0; axis < 3; ++axis) {
         mo_dip[axis] = std::make_shared<Matrix>("MO dipole", nmo, nmo);
         temp->gemm(false, false, 1.0, ao_dip[axis], C, 0.0);
         mo_dip[axis]->gemm(true, false, 1.0, C, temp, 0.0);
     }
 
-    // --- Step 3: Zero matrices for K2 suppression ---
-    auto zero_mat = std::make_shared<Matrix>("zero", nmo, nmo);
-    std::vector<SharedMatrix> zero_fock(n_micro, zero_mat);
-    std::vector<double> zero_eri(n_active * n_active * n_active * n_active, 0.0);
+    // --- Closed-shell core dipole per axis: 2 * sum_{p < Ncore_} d_pp ---
+    // Factor 2 = alpha + beta (each core MO doubly occupied). Active-space
+    // electrons are accounted for separately via Tr[rho^(II) d_active].
+    std::array<double, 3> mu_core = {0.0, 0.0, 0.0};
+    for (int axis = 0; axis < 3; ++axis)
+        for (int p = 0; p < Ncore_; ++p)
+            mu_core[axis] += 2.0 * mo_dip[axis]->get(p, p);
 
-    // --- Step 4: Build SI dipole matrix and contract (per axis) ---
-    const double* C_si = si_result_.coeffs.data();  // row-major [n_si x n_si]
-    const auto& lag_pairs = active_space_->get_lagrangian_pairs();
+    // --- Adiabatic cross-state RDM rho^(IJ) (active-block) ---
+    std::vector<double> rho_adiab =
+        active_space_->compute_cross_state_RDM(si_result_);
 
+    // --- Active-block MO dipole: d_act[axis][p*N + q] = mo_dip[axis](MO_p, MO_q) ---
+    std::array<std::vector<double>, 3> d_act;
+    for (int axis = 0; axis < 3; ++axis) {
+        d_act[axis].resize(N2);
+        for (int p = 0; p < N_act; ++p)
+            for (int q = 0; q < N_act; ++q)
+                d_act[axis][p * N_act + q] =
+                    mo_dip[axis]->get(active_mo_indices_[p],
+                                      active_mo_indices_[q]);
+    }
+
+    // --- c^T S c per state for null-space gating (Tikhonov-regularized
+    //     SI eigenvectors leave artifacts with c^T S c ~ 0 vs ~ 1 for physical
+    //     states). Mirrors the diagnostic in REKSActiveSpace::compute_SI_energies.
+    std::vector<double> cTSc(n_si, 0.0);
+    {
+        const auto& S = si_result_.overlap;
+        const auto& c = si_result_.coeffs;
+        std::vector<double> Sc(n_si);
+        for (int I = 0; I < n_si; ++I) {
+            std::fill(Sc.begin(), Sc.end(), 0.0);
+            for (int K = 0; K < n_si; ++K)
+                for (int L = 0; L < n_si; ++L)
+                    Sc[K] += S[K * n_si + L] * c[I * n_si + L];
+            for (int K = 0; K < n_si; ++K)
+                cTSc[I] += c[I * n_si + K] * Sc[K];
+        }
+    }
+
+    // --- Output buffers ---
     out.perm_dipole.assign(n_si, {0.0, 0.0, 0.0});
     out.trans_dipole.assign(n_pairs, {0.0, 0.0, 0.0});
-
-    for (int axis = 0; axis < 3; axis++) {
-        // 4a: mu_micro[L] = Tr[(D^alpha_L + D^beta_L) * d_AO]
-        std::vector<double> mu_micro(n_micro);
-        for (int L = 0; L < n_micro; L++) {
-            int ai = active_space_->get_alpha_base_idx(L);
-            int bi = active_space_->get_beta_base_idx(L);
-            mu_micro[L] = base_densities_[ai]->vector_dot(ao_dip[axis]) + base_densities_[bi]->vector_dot(ao_dip[axis]);
-        }
-
-        // 4b: dipole_lagrangians[i] = d^MO_{orb_from, orb_to}
-        std::vector<double> dip_lag(lag_pairs.size());
-        for (size_t i = 0; i < lag_pairs.size(); i++) {
-            int p = active_mo_indices_[lag_pairs[i].orb_from];
-            int q = active_mo_indices_[lag_pairs[i].orb_to];
-            dip_lag[i] = mo_dip[axis]->get(p, q);
-        }
-
-        // 4c: Build SI dipole matrix M (diagonal + off-diagonal)
-        std::vector<double> M(n_si * n_si, 0.0);
-        for (int K = 0; K < n_si; K++) {
-            M[K * n_si + K] = active_space_->compute_energy_for_config(K, mu_micro);
-        }
-        active_space_->fill_SI_hamiltonian(M, n_si, mu_micro, zero_fock, zero_fock, dip_lag, active_mo_indices_,
-                                           zero_eri);
-
-        // 4d: Contract M with SI coefficients
-        for (int I = 0; I < n_si; I++) {
-            for (int J = I; J < n_si; J++) {
-                double val = 0.0;
-                for (int K = 0; K < n_si; K++)
-                    for (int L = 0; L < n_si; L++) val += C_si[I * n_si + K] * C_si[J * n_si + L] * M[K * n_si + L];
-                if (I == J) {
-                    out.perm_dipole[I][axis] = mu_nuc[axis] + val;
-                } else {
-                    int idx = I * n_si - I * (I + 1) / 2 + J - I - 1;
-                    out.trans_dipole[idx][axis] = val;
-                }
-            }
-        }
-    }  // end axis loop
-
-    // --- Step 5: Oscillator strengths ---
     out.osc_str.assign(n_pairs, 0.0);
-    {
-        int idx = 0;
-        for (int I = 0; I < n_si; I++) {
-            for (int J = I + 1; J < n_si; J++) {
-                double dE = si_result_.energies[J] - si_result_.energies[I];
-                double mu2 = out.trans_dipole[idx][0] * out.trans_dipole[idx][0] +
-                             out.trans_dipole[idx][1] * out.trans_dipole[idx][1] +
-                             out.trans_dipole[idx][2] * out.trans_dipole[idx][2];
+
+    auto contract_axis = [&](int I, int J, int axis) -> double {
+        const double* blk = &rho_adiab[(static_cast<size_t>(I) * n_si + J) * N2];
+        double s = 0.0;
+        for (size_t pq = 0; pq < N2; ++pq) s += blk[pq] * d_act[axis][pq];
+        return s;
+    };
+
+    constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
+
+    // Permanent dipoles: mu_nuc + mu_core + Tr[rho^(II) d_active].
+    // Null-space rows -> NaN (propagates through printf, Matrix::set, Python).
+    for (int I = 0; I < n_si; ++I) {
+        if (std::abs(cTSc[I]) < 0.5) {
+            out.perm_dipole[I] = {NaN, NaN, NaN};
+            continue;
+        }
+        for (int axis = 0; axis < 3; ++axis)
+            out.perm_dipole[I][axis] =
+                mu_nuc[axis] + mu_core[axis] + contract_axis(I, I, axis);
+    }
+
+    // Transition dipoles + oscillator strengths.
+    int idx = 0;
+    for (int I = 0; I < n_si; ++I) {
+        for (int J = I + 1; J < n_si; ++J) {
+            if (std::abs(cTSc[I]) < 0.5 || std::abs(cTSc[J]) < 0.5) {
+                out.trans_dipole[idx] = {NaN, NaN, NaN};
+                out.osc_str[idx]      = NaN;
+            } else {
+                for (int axis = 0; axis < 3; ++axis)
+                    out.trans_dipole[idx][axis] = contract_axis(I, J, axis);
+                double dE  = si_result_.energies[J] - si_result_.energies[I];
+                double mu2 = 0.0;
+                for (int a = 0; a < 3; ++a)
+                    mu2 += out.trans_dipole[idx][a] * out.trans_dipole[idx][a];
                 out.osc_str[idx] = (2.0 / 3.0) * dE * mu2;
-                idx++;
             }
+            ++idx;
         }
     }
 
@@ -5982,6 +6004,36 @@ void REKS::register_si_wfn_variables(int K,
         record("SSR DIFFERENCE DIPOLES", ddm);
     }
 
+    // --- Cross-state diabatic 1-RDM rho^(KL) in active basis ---
+    // Layout: (n_si*n_si, N_act*N_act). Row index = K*n_si + L, column = p*N_act + q.
+    // Off-diagonal (K != L) blocks come from codegen via fill_diabatic_RDM;
+    // diagonal (K == L) blocks are built from microstate occupations.
+    if (active_space_->has_diabatic_rdm()) {
+        const int N_act = active_space_->n_orbitals();
+        std::vector<double> rho_diab =
+            active_space_->build_diabatic_RDM_tensor(n);
+        const size_t N2 = static_cast<size_t>(N_act) * N_act;
+        auto rho_mat = std::make_shared<Matrix>(
+            "SSR ONE-RDM DIABATIC" + suf, n * n, N_act * N_act);
+        for (int KL = 0; KL < n * n; ++KL)
+            for (size_t pq = 0; pq < N2; ++pq)
+                rho_mat->set(0, KL, static_cast<int>(pq),
+                             rho_diab[static_cast<size_t>(KL) * N2 + pq]);
+        record("SSR ONE-RDM DIABATIC", rho_mat);
+    }
+
+    // --- MO coefficients used by Path B (Ca_fock_transform_), plus Ncore ---
+    // Phase-fixing in form_C can leave Ca_ != Ca_fock_transform_; Path B and
+    // the cross-state RDM live in Ca_fock_transform_'s active block. Expose
+    // these so external Python re-implementations can recompute dipoles
+    // bit-for-bit against the C++ implementation.
+    {
+        auto C_path_b = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
+        record("REKS C PATH B", C_path_b);
+        auto ncore_mat = std::make_shared<Matrix>("REKS NCORE" + suf, 1, 1);
+        ncore_mat->set(0, 0, 0, static_cast<double>(Ncore_));
+        record("REKS NCORE", ncore_mat);
+    }
 }
 
 // ============================================================================

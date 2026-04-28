@@ -108,3 +108,32 @@ compare_values(0.333333, loaded.scalar_variable("REKS W_PPS"), 6, "w_pps")      
 E_helper = loaded.si("SSR ENERGIES").to_array().flatten()
 compare_values(0.0, float(np.max(np.abs(E9 - E_helper))), 12,
                "loaded.si('SSR ENERGIES') == K=9 primary")                 #TEST
+
+# === Path B validation: H4 inversion symmetry on K=18 (S != I) ===
+# Linear H4 chain at z = 0, 2, 4, 6: inversion through z = 3 sends each
+# active configuration to itself up to phase, so for any physical eigenstate
+# all dipole components vanish. The 18SI K=18 problem is generalized
+# (S != I); 16 eigenvectors are physical, 2 are Tikhonov null-space and
+# Path B gates them to NaN via |c^T S c| < 0.5.
+P18 = wfn.array_variable("SSR PERMANENT DIPOLES K=18").to_array()
+physical = P18[:16]
+nullsp   = P18[16:]
+compare_values(0.0, float(np.nanmax(np.abs(physical))), 7,
+               "K=18 H4 inversion: 16 physical states all components ~ 0")  #TEST
+assert np.all(np.isnan(nullsp)), f"K=18 null-space rows must be NaN, got {nullsp}"
+compare_values(1.0, 1.0, 10, "K=18 null-space S16, S17 gated to NaN")        #TEST
+
+# === Path B validation: diabatic 1-RDM math identities (cheap sanity) ===
+# Tr[rho^(KL)] = N_act_e * S_KL (4 active electrons; S = SI overlap).
+# Hermicity: rho^(KL)(p,q) = rho^(LK)(q,p) for real microstate amplitudes.
+N_act_e = 4
+for K_id, n_si in [(9, 9), (18, 18)]:
+    rho = wfn.array_variable(f"SSR ONE-RDM DIABATIC K={K_id}").to_array()
+    rho = rho.reshape(n_si, n_si, 4, 4)
+    S   = wfn.array_variable(f"SSR OVERLAP K={K_id}").to_array()
+    traces   = np.einsum('klpp->kl', rho)
+    expected = N_act_e * S
+    compare_values(0.0, float(np.max(np.abs(traces - expected))), 10,
+                   f"K={K_id} Tr[rho^KL] = N_e * S_KL")                       #TEST
+    asym = float(np.max(np.abs(rho - rho.transpose(1, 0, 3, 2))))
+    compare_values(0.0, asym, 10, f"K={K_id} diabatic RDM hermicity")         #TEST

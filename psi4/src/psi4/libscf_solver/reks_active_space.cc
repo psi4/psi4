@@ -2248,6 +2248,72 @@ void REKSActiveSpace::fill_diabatic_RDM(
 // contracts with SI eigenvectors to obtain rho^(k), and diagonalizes each
 // state-resolved 1-RDM into natural occupations + orbitals (active basis).
 
+std::vector<double>
+REKSActiveSpace::build_diabatic_RDM_tensor(int n_si) const {
+    const int N     = n_orbitals();
+    const int n_mic = n_microstates();
+    const size_t N2 = static_cast<size_t>(N) * N;
+
+    // Layout: rho[((K*n_si + L)*N + p)*N + q]
+    // Order matters: codegen writes off-diagonal (K != L) FIRST. Any
+    // spurious write into a K=L slab is overwritten by the hard diagonal
+    // assignment below.
+    std::vector<double> rho(static_cast<size_t>(n_si) * n_si * N2, 0.0);
+
+    fill_diabatic_RDM(rho, n_si, N);
+
+    // Diagonal (K = L): rho^(KK)_{pp} = sum_M C_M^(K) * (alpha_occ(M,p) +
+    // beta_occ(M,p)). Off-diagonal entries (p != q) within each diagonal
+    // block are identically zero in REKS (real microstate occupations).
+    std::vector<double> C_M(n_mic);
+    for (int K = 0; K < n_si; ++K) {
+        compute_config_weights(K, C_M);
+        double* block = &rho[(static_cast<size_t>(K) * n_si + K) * N2];
+        for (int p = 0; p < N; ++p) {
+            double n_p = 0.0;
+            for (int M = 0; M < n_mic; ++M) {
+                n_p += C_M[M] * (alpha_occ(M, p) + beta_occ(M, p));
+            }
+            block[p * N + p] = n_p;
+        }
+    }
+    return rho;
+}
+
+std::vector<double>
+REKSActiveSpace::compute_cross_state_RDM(const SIResult& sir) const {
+    if (sir.n_states < 1) return {};
+
+    const int n_si = sir.n_states;
+    const int N    = n_orbitals();
+    const size_t N2 = static_cast<size_t>(N) * N;
+
+    // Step 1. Diabatic tensor rho^(KL).
+    std::vector<double> rho_diab = build_diabatic_RDM_tensor(n_si);
+
+    // Step 2. Adiabatic contraction: rho_adiab[I][J] = sum_KL c_I^K c_J^L rho_diab[K][L].
+    // sir.coeffs is row-major [I*n_si + K] = c_I^K (row I = eigenvector I).
+    std::vector<double> rho_adiab(static_cast<size_t>(n_si) * n_si * N2, 0.0);
+    for (int I = 0; I < n_si; ++I) {
+        for (int J = 0; J < n_si; ++J) {
+            double* out_blk = &rho_adiab[(static_cast<size_t>(I) * n_si + J) * N2];
+            for (int K = 0; K < n_si; ++K) {
+                const double cI_K = sir.coeffs[static_cast<size_t>(I) * n_si + K];
+                if (cI_K == 0.0) continue;
+                for (int L = 0; L < n_si; ++L) {
+                    const double w = cI_K * sir.coeffs[static_cast<size_t>(J) * n_si + L];
+                    if (w == 0.0) continue;
+                    const double* in_blk =
+                        &rho_diab[(static_cast<size_t>(K) * n_si + L) * N2];
+                    for (size_t pq = 0; pq < N2; ++pq)
+                        out_blk[pq] += w * in_blk[pq];
+                }
+            }
+        }
+    }
+    return rho_adiab;
+}
+
 REKSActiveSpace::StateNaturalOrbitals
 REKSActiveSpace::compute_state_natural_orbitals(const SIResult& sir) const {
     StateNaturalOrbitals out;
@@ -2255,7 +2321,6 @@ REKSActiveSpace::compute_state_natural_orbitals(const SIResult& sir) const {
 
     const int n_si  = sir.n_states;
     const int N     = n_orbitals();
-    const int n_mic = n_microstates();
     const int N2    = N * N;
 
     out.n_states = n_si;
@@ -2264,30 +2329,8 @@ REKSActiveSpace::compute_state_natural_orbitals(const SIResult& sir) const {
     out.orbitals   .assign(static_cast<size_t>(n_si) * N2, 0.0);
     out.rdm        .assign(static_cast<size_t>(n_si) * N2, 0.0);
 
-    // ---- Step 1. Build full rho^(IJ) tensor ----
-    //
-    // Layout: rho_IJ[((I*n_si + J)*N + p)*N + q]
-    // 1a. Codegen fills off-diagonal (I != J) FIRST. Order matters: any
-    //     spurious codegen write into an I=J slab is overwritten by 1b's
-    //     hard assignment, and the trace diagnostic will flag it loudly.
-    // 1b. Base fills diagonal (I = J): rho^(II)_{pp} = n_p^(I), with
-    //     n_p^(I) = sum_L C_L^(I) * (alpha_occ(L,p) + beta_occ(L,p)).
-    std::vector<double> rho_IJ(static_cast<size_t>(n_si) * n_si * N2, 0.0);
-
-    fill_diabatic_RDM(rho_IJ, n_si, N);
-
-    std::vector<double> C_L(n_mic);
-    for (int I = 0; I < n_si; ++I) {
-        compute_config_weights(I, C_L);
-        double* block = &rho_IJ[(static_cast<size_t>(I) * n_si + I) * N2];
-        for (int p = 0; p < N; ++p) {
-            double n_p = 0.0;
-            for (int L = 0; L < n_mic; ++L) {
-                n_p += C_L[L] * (alpha_occ(L, p) + beta_occ(L, p));
-            }
-            block[p * N + p] = n_p;
-        }
-    }
+    // ---- Step 1. Diabatic rho^(IJ) tensor (off-diagonal codegen + diagonal FON). ----
+    std::vector<double> rho_IJ = build_diabatic_RDM_tensor(n_si);
 
     // ---- Step 2. Contract c_I^(k) c_J^(k) rho^(IJ) -> rho^(k) ----
     //
