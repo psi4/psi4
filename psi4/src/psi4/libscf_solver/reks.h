@@ -902,6 +902,19 @@ class REKS : public HF {
     /// Number of SI states
     [[nodiscard]] int n_si_states() const { return active_space_->n_si_states(); }
 
+    /// Number of doubly-occupied core orbitals (MOs below the active space).
+    [[nodiscard]] int get_Ncore() const { return Ncore_; }
+
+    /// Number of active orbitals (size of active_mo_indices_).
+    [[nodiscard]] int n_active_orbitals() const {
+        return static_cast<int>(active_mo_indices_.size());
+    }
+
+    /// MO indices of active orbitals (length n_active_orbitals).
+    [[nodiscard]] std::vector<int> get_active_mo_indices() const {
+        return active_mo_indices_;
+    }
+
 };
 
 }  // namespace scf

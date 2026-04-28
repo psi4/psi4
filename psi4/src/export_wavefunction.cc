@@ -494,6 +494,12 @@ void export_wavefunction(py::module& m) {
         .def("n_sa_microstates", &scf::REKS::n_sa_microstates, "Returns number of SA microstates")
         .def("n_lagrangians", &scf::REKS::n_lagrangians, "Returns number of Lagrangian elements")
         .def("n_si_states", &scf::REKS::n_si_states, "Returns number of SI states")
+        .def("get_Ncore", &scf::REKS::get_Ncore,
+             "Returns number of doubly-occupied core orbitals (MOs below the active space)")
+        .def("n_active_orbitals", &scf::REKS::n_active_orbitals,
+             "Returns number of active orbitals")
+        .def("get_active_mo_indices", &scf::REKS::get_active_mo_indices,
+             "Returns MO indices of active orbitals (length n_active_orbitals)")
         // SI accessors
         .def("SI_hamiltonian", &scf::REKS::SI_hamiltonian, "Returns SI Hamiltonian as Matrix (n x n)")
         .def("SI_energies", &scf::REKS::SI_energies, "Returns SI eigenvalues as Vector (n)")
