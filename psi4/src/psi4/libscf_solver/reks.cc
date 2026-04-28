@@ -6113,6 +6113,55 @@ void REKS::print_state_natural(
         }
     }
 
+    // ---- Pre-diagonalization rho^(k) and diabatic rho^(IJ) (REKS_DEBUG>=2) ----
+    //
+    // Used for direct comparison against Filatov c-code/reks.cpp:4828 ("rhossr"
+    // before Diagd) and per-microstate-pair "rholk[ij]" entries. Filatov stores
+    // both (r,s) and (s,r) with single "doubled" prefactor and sums j>=i; we
+    // store both (I,J) and (J,I) blocks with single (un-doubled) prefactor and
+    // sum over all (I,J). Net result must be identical -- this dump verifies it.
+    if (reks_debug_ >= 2) {
+        outfile->Printf("\n  [DEBUG rho^(k) before diag, K=%d]\n", K);
+        for (int k = 0; k < n_si; ++k) {
+            outfile->Printf("    state %2d:\n", k);
+            for (int p = 0; p < N; ++p) {
+                outfile->Printf("     ");
+                for (int q = 0; q < N; ++q) {
+                    outfile->Printf(" %+12.8f",
+                                    nos.rdm[k * N * N + p * N + q]);
+                }
+                outfile->Printf("\n");
+            }
+        }
+
+        outfile->Printf("\n  [DEBUG diabatic rho^(IJ), nonzero blocks, K=%d]\n", K);
+        std::vector<double> rho_diab =
+            active_space_->build_diabatic_RDM_tensor(n_si);
+        const size_t N2 = static_cast<size_t>(N) * N;
+        for (int I = 0; I < n_si; ++I) {
+            for (int J = 0; J < n_si; ++J) {
+                const double* blk =
+                    &rho_diab[(static_cast<size_t>(I) * n_si + J) * N2];
+                double bmax = 0.0;
+                for (size_t pq = 0; pq < N2; ++pq)
+                    bmax = std::max(bmax, std::abs(blk[pq]));
+                if (bmax < 1.0e-14) continue;
+                const std::string nI =
+                    (I < static_cast<int>(names.size())) ? names[I] : "cfg" + std::to_string(I);
+                const std::string nJ =
+                    (J < static_cast<int>(names.size())) ? names[J] : "cfg" + std::to_string(J);
+                outfile->Printf("    rho^[%s,%s]:\n", nI.c_str(), nJ.c_str());
+                for (int p = 0; p < N; ++p) {
+                    outfile->Printf("     ");
+                    for (int q = 0; q < N; ++q) {
+                        outfile->Printf(" %+12.8f", blk[p * N + q]);
+                    }
+                    outfile->Printf("\n");
+                }
+            }
+        }
+    }
+
     // ---- Integrity diagnostics (separate from main tables) ----
     //
     // trace(rho^(k)) must equal n_active_electrons. Asymmetry must be ~ 1e-14.
