@@ -109,36 +109,36 @@ foreach(test_name aediis-1
                   linK-1 linK-2 linK-3
                   cbs-xtpl-energy-conv ddd-deriv nbody-he-4b ddd-function-kwargs dfmp2f12-1
                   # === ZVALIDE BEGIN ===
-                  reks-zv-h2_g0_2sa_3si
-                  reks-zv-h2_g0_3sa_3si
-                  reks-zv-h2_g1_2sa_3si
-                  reks-zv-h2_g1_3sa_3si
-                  reks-zv-h2_g2_2sa_3si
-                  reks-zv-h2_g2_3sa_3si
-                  reks-zv-h4_g0_3sa_18si
-                  reks-zv-h4_g0_3sa_9si
-                  reks-zv-h4_g0_4sa_18si
-                  reks-zv-h4_g0_4sa_9si
-                  reks-zv-h4_g1_3sa_18si
-                  reks-zv-h4_g1_3sa_9si
-                  reks-zv-h4_g1_4sa_18si
-                  reks-zv-h4_g1_4sa_9si
-                  reks-zv-h4_g2_3sa_18si
-                  reks-zv-h4_g2_3sa_9si
-                  reks-zv-h4_g2_4sa_18si
-                  reks-zv-h4_g2_4sa_9si
-                  reks-zv-h4_g3_3sa_18si
-                  reks-zv-h4_g3_3sa_9si
-                  reks-zv-h4_g3_4sa_18si
-                  reks-zv-h4_g3_4sa_9si
-                  reks-zv-h4_g4_3sa_18si
-                  reks-zv-h4_g4_3sa_9si
-                  reks-zv-h4_g4_4sa_18si
-                  reks-zv-h4_g4_4sa_9si
-                  reks-zv-h6_g0_4sa_27si
-                  reks-zv-h6_g0_5sa_27si
-                  reks-zv-h6_g1_4sa_27si
-                  reks-zv-h6_g1_5sa_27si
+                  reks-h2_g0_2sa_3si
+                  reks-h2_g0_3sa_3si
+                  reks-h2_g1_2sa_3si
+                  reks-h2_g1_3sa_3si
+                  reks-h2_g2_2sa_3si
+                  reks-h2_g2_3sa_3si
+                  reks-h4_g0_3sa_18si
+                  reks-h4_g0_3sa_9si
+                  reks-h4_g0_4sa_18si
+                  reks-h4_g0_4sa_9si
+                  reks-h4_g1_3sa_18si
+                  reks-h4_g1_3sa_9si
+                  reks-h4_g1_4sa_18si
+                  reks-h4_g1_4sa_9si
+                  reks-h4_g2_3sa_18si
+                  reks-h4_g2_3sa_9si
+                  reks-h4_g2_4sa_18si
+                  reks-h4_g2_4sa_9si
+                  reks-h4_g3_3sa_18si
+                  reks-h4_g3_3sa_9si
+                  reks-h4_g3_4sa_18si
+                  reks-h4_g3_4sa_9si
+                  reks-h4_g4_3sa_18si
+                  reks-h4_g4_3sa_9si
+                  reks-h4_g4_4sa_18si
+                  reks-h4_g4_4sa_9si
+                  reks-h6_g0_4sa_27si
+                  reks-h6_g0_5sa_27si
+                  reks-h6_g1_4sa_27si
+                  reks-h6_g1_5sa_27si
                   # === ZVALIDE END ===
                   )
     add_subdirectory(${test_name})
