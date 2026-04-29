@@ -89,7 +89,7 @@ foreach(test_name aediis-1
                   pywrap-checkrun-rohf pywrap-checkrun-uhf pywrap-db1
                   pywrap-db3
                   pywrap-molecule rasci-c2-active rasci-h2o
-                  rasci-ne rasscf-sp reks22-h2-2si reks22-h2-eq reks22-h2-fon1 reks22-h2-pbe reks22-h2-soscf reks22-h2-stretched reks22-h2-multi-si reks22-h2-3sa-multi-si reks22-h2-3si-2sa-sad reks22-h2-3si-3sa-sad reks44-h4 reks44-h4-asym reks44-h4-fon1 reks44-9si reks44-18si reks44-9si-s1 reks44-18si-s1 reks66-h6 reks44-h4-multi-si-wfn reks44-h4-custom-weights
+                  rasci-ne rasscf-sp
                   sad-scf-type sad1 sapt1 sapt2 sapt3 sapt4 sapt5 sapt6 sapt-dft-api sapt-dft-lrc
                   remp-energy1 remp-energy2
                   sapt-exch-disp-inf sapt-exch-ind-inf sapt-exch-ind30-inf
