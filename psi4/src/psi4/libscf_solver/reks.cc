@@ -400,10 +400,19 @@ void REKS::finalize() {
     if (active_space_) {
         const int n_fon = active_space_->n_n_geminals();
         auto fon_mat = std::make_shared<Matrix>("REKS FON", 1, n_fon);
+        // Metadata mirror: row[0]=scheme, row[1]=orb_p, row[2]=orb_q. Lets
+        // external readers build keys like "n{scheme}_{p}_{q}" without
+        // re-deriving geminal -> orbital assignments from the variant config.
+        auto fon_meta = std::make_shared<Matrix>("REKS FON META", 3, n_fon);
         for (int k = 0; k < n_fon; ++k) {
-            fon_mat->set(0, k, active_space_->n_geminal(k).fon_p);
+            const auto& gem = active_space_->n_geminal(k);
+            fon_mat->set(0, k, gem.fon_p);
+            fon_meta->set(0, 0, k, static_cast<double>(gem.scheme));
+            fon_meta->set(0, 1, k, static_cast<double>(gem.orbitals[0]));
+            fon_meta->set(0, 2, k, static_cast<double>(gem.orbitals[1]));
         }
         set_array_variable("REKS FON", fon_mat);
+        set_array_variable("REKS FON META", fon_meta);
 
         // Persist m-FON (inter-pair coupling) so a subsequent READ-guess
         // restart can transport them alongside n-FON. Absent when
@@ -411,10 +420,16 @@ void REKS::finalize() {
         const int n_mfon = active_space_->n_m_geminals();
         if (n_mfon > 0) {
             auto m_fon_mat = std::make_shared<Matrix>("REKS M_FON", 1, n_mfon);
+            auto m_fon_meta = std::make_shared<Matrix>("REKS M_FON META", 3, n_mfon);
             for (int g = 0; g < n_mfon; ++g) {
-                m_fon_mat->set(0, g, active_space_->m_geminal(g).fon_p);
+                const auto& gem = active_space_->m_geminal(g);
+                m_fon_mat->set(0, g, gem.fon_p);
+                m_fon_meta->set(0, 0, g, static_cast<double>(gem.scheme));
+                m_fon_meta->set(0, 1, g, static_cast<double>(gem.orbitals[0]));
+                m_fon_meta->set(0, 2, g, static_cast<double>(gem.orbitals[1]));
             }
             set_array_variable("REKS M_FON", m_fon_mat);
+            set_array_variable("REKS M_FON META", m_fon_meta);
         }
         set_scalar_variable("REKS N ACTIVE ELECTRONS",
                             static_cast<double>(active_space_->n_electrons()));
@@ -6033,6 +6048,43 @@ void REKS::register_si_wfn_variables(int K,
         auto ncore_mat = std::make_shared<Matrix>("REKS NCORE" + suf, 1, 1);
         ncore_mat->set(0, 0, 0, static_cast<double>(Ncore_));
         record("REKS NCORE", ncore_mat);
+    }
+
+    // --- PostSCF n-FON / m-FON for this SI module (scheme > 0) ---
+    // The bare names "REKS FON" / "REKS M_FON" are reserved for the SA
+    // scheme=0 vector written before the SI loop in finalize(). Per-K
+    // suffixes carry the optimized PostSCF FONs of each SI module, plus
+    // META mirrors (scheme / orb_p / orb_q rows) so external readers can
+    // build keys like "n{scheme}_{p}_{q}".
+    if (active_space_) {
+        const int n_fon = active_space_->n_n_geminals();
+        if (n_fon > 0) {
+            auto fon_si = std::make_shared<Matrix>("REKS FON" + suf, 1, n_fon);
+            auto fon_si_meta = std::make_shared<Matrix>("REKS FON META" + suf, 3, n_fon);
+            for (int g = 0; g < n_fon; ++g) {
+                const auto& gem = active_space_->n_geminal(g);
+                fon_si->set(0, 0, g, gem.fon_p);
+                fon_si_meta->set(0, 0, g, static_cast<double>(gem.scheme));
+                fon_si_meta->set(0, 1, g, static_cast<double>(gem.orbitals[0]));
+                fon_si_meta->set(0, 2, g, static_cast<double>(gem.orbitals[1]));
+            }
+            set_array_variable("REKS FON" + suf, fon_si);
+            set_array_variable("REKS FON META" + suf, fon_si_meta);
+        }
+        const int n_mfon = active_space_->n_m_geminals();
+        if (n_mfon > 0) {
+            auto m_fon_si = std::make_shared<Matrix>("REKS M_FON" + suf, 1, n_mfon);
+            auto m_fon_si_meta = std::make_shared<Matrix>("REKS M_FON META" + suf, 3, n_mfon);
+            for (int g = 0; g < n_mfon; ++g) {
+                const auto& gem = active_space_->m_geminal(g);
+                m_fon_si->set(0, 0, g, gem.fon_p);
+                m_fon_si_meta->set(0, 0, g, static_cast<double>(gem.scheme));
+                m_fon_si_meta->set(0, 1, g, static_cast<double>(gem.orbitals[0]));
+                m_fon_si_meta->set(0, 2, g, static_cast<double>(gem.orbitals[1]));
+            }
+            set_array_variable("REKS M_FON" + suf, m_fon_si);
+            set_array_variable("REKS M_FON META" + suf, m_fon_si_meta);
+        }
     }
 }
 
