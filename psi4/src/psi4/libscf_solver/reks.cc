@@ -3457,57 +3457,98 @@ std::vector<double> REKS::compute_active_mo_eri(const std::vector<int>& active_m
     return result;
 }
 
-std::vector<double> REKS::compute_extended_mo_eri() const {
+std::vector<double> REKS::compute_pair_eris() const {
     int n_act = static_cast<int>(active_mo_indices_.size());
     int M = Ncore_ + n_act;
     int nso = Ca_->rowspi()[0];
 
-    // Build C_ext = [C_core | C_active], nso x M
+    // Build C_ext = [C_core | C_active], nso x M  (same as compute_extended_mo_eri)
     auto C_source = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
     auto C_ext = std::make_shared<Matrix>("C_ext", nso, M);
-    // Core columns: MO indices 0..Ncore-1
     for (int c = 0; c < Ncore_; ++c) {
         for (int mu = 0; mu < nso; ++mu) {
             C_ext->set(mu, c, C_source->get(mu, c));
         }
     }
-    // Active columns: MO indices from active_mo_indices_
     for (int k = 0; k < n_act; ++k) {
         int mo = active_mo_indices_[k];
         for (int mu = 0; mu < nso; ++mu) {
             C_ext->set(mu, Ncore_ + k, C_source->get(mu, mo));
         }
     }
+    double** Cext_p = C_ext->pointer();
 
-    // Compute 4-index MO integrals (pq|rs) Mulliken
-    auto mints = std::make_shared<MintsHelper>(basisset_);
-    SharedMatrix eri_mat = mints->mo_eri(C_ext, C_ext, C_ext, C_ext);
-
-    // Pack into flat vector: result[p*M^3 + q*M^2 + r*M + s] = (pq|rs)
-    const int M2 = M * M;
-    const int M3 = M2 * M;
-    std::vector<double> result(M3 * M);
+    // Per-orbital single-column matrices c_p so that JK builds D_p = c_p c_p^T.
+    std::vector<SharedMatrix> col_p(M);
     for (int p = 0; p < M; ++p) {
+        auto col = std::make_shared<Matrix>("c_p", nso, 1);
+        for (int mu = 0; mu < nso; ++mu) col->set(mu, 0, Cext_p[mu][p]);
+        col_p[p] = col;
+    }
+
+    // Drive jk_ with [c_0..c_{M-1}] on both sides; force K on for the call,
+    // restore the SCF-driven K-flag on exit.
+    bool prev_do_K = functional_->is_x_hybrid() || functional_->is_x_lrc();
+
+    auto& C_left = jk_->C_left();
+    auto& C_right = jk_->C_right();
+    C_left.clear();
+    C_right.clear();
+    for (int p = 0; p < M; ++p) {
+        C_left.push_back(col_p[p]);
+        C_right.push_back(col_p[p]);
+    }
+
+    jk_->set_do_J(true);
+    jk_->set_do_K(true);
+    jk_->compute();
+
+    const std::vector<SharedMatrix>& Jvec = jk_->J();
+    const std::vector<SharedMatrix>& Kvec = jk_->K();
+
+    // Project AO J/K to MO pair entries:
+    //   J[p,q] = c_q^T J(D_p) c_q = (qq|pp) = (pp|qq)
+    //   K[p,q] = c_q^T K(D_p) c_q = (qp|qp) = (pq|pq)
+    std::vector<double> result(static_cast<size_t>(2) * M * M);
+    double* Jout = result.data();
+    double* Kout = result.data() + static_cast<size_t>(M) * M;
+
+    for (int p = 0; p < M; ++p) {
+        double** Jp = Jvec[p]->pointer();
+        double** Kp = Kvec[p]->pointer();
         for (int q = 0; q < M; ++q) {
-            int pq = p * M + q;
-            for (int r = 0; r < M; ++r) {
-                for (int s = 0; s < M; ++s) {
-                    int rs = r * M + s;
-                    result[p * M3 + q * M2 + r * M + s] = eri_mat->get(pq, rs);
+            double j_pq = 0.0;
+            double k_pq = 0.0;
+            for (int mu = 0; mu < nso; ++mu) {
+                double cmuq = Cext_p[mu][q];
+                double j_row = 0.0;
+                double k_row = 0.0;
+                for (int nu = 0; nu < nso; ++nu) {
+                    double cnuq = Cext_p[nu][q];
+                    j_row += Jp[mu][nu] * cnuq;
+                    k_row += Kp[mu][nu] * cnuq;
                 }
+                j_pq += cmuq * j_row;
+                k_pq += cmuq * k_row;
             }
+            Jout[p * M + q] = j_pq;
+            Kout[p * M + q] = k_pq;
         }
     }
+
+    // Leave jk_ in a clean state and restore K-flag to the SCF-driven default.
+    C_left.clear();
+    C_right.clear();
+    jk_->set_do_K(prev_do_K);
 
     return result;
 }
 
-void REKS::compute_gamma_vectors(const std::vector<double>& eri_ext, int M, std::vector<double>& gamma_aa,
+void REKS::compute_gamma_vectors(const std::vector<double>& pair_eris, int M, std::vector<double>& gamma_aa,
                                  std::vector<double>& gamma_ca) const {
     int n_act = static_cast<int>(active_mo_indices_.size());
     int n_sa = n_sa_microstates();
     const int M2 = M * M;
-    const int M3 = M2 * M;
 
     // Helper: get (n_alpha, n_beta) for extended-set index
     // loc < Ncore -> core (1,1); loc >= Ncore -> active
@@ -3519,9 +3560,9 @@ void REKS::compute_gamma_vectors(const std::vector<double>& eri_ext, int M, std:
 
     // Compute gamma for a pair (i_loc, j_loc) in extended index space
     auto compute_gamma = [&](int i_loc, int j_loc) -> double {
-        // J_ij = (ii|jj), K_ij = (ij|ij)
-        double J_ij = eri_ext[i_loc * M3 + i_loc * M2 + j_loc * M + j_loc];
-        double K_ij = eri_ext[i_loc * M3 + j_loc * M2 + i_loc * M + j_loc];
+        // pair_eris layout: [J(M*M) | K(M*M)], J=(pp|qq), K=(pq|pq)
+        double J_ij = pair_eris[i_loc * M + j_loc];
+        double K_ij = pair_eris[M2 + i_loc * M + j_loc];
 
         double a_ii = 0, a_jj = 0, a_ij = 0;
         double b_ii = 0, b_jj = 0, b_ij = 0;
@@ -4757,10 +4798,10 @@ void REKS::form_F() {
         }
 
         // Phase B: compute two-electron Hessian corrections
-        auto eri_ext = compute_extended_mo_eri();
         int M = Ncore_ + static_cast<int>(active_mo_indices_.size());
+        auto pair_eris = compute_pair_eris();
         std::vector<double> gamma_aa, gamma_ca;
-        compute_gamma_vectors(eri_ext, M, gamma_aa, gamma_ca);
+        compute_gamma_vectors(pair_eris, M, gamma_aa, gamma_ca);
 
         // 1. Build multishell Fock F^g in MO basis (with gamma corrections)
         auto F_g_MO =

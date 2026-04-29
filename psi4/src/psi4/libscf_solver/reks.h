@@ -684,15 +684,19 @@ class REKS : public HF {
     std::vector<double> compute_active_mo_eri(
         const std::vector<int>& active_mo_indices) const;
 
-    /// Compute extended MO ERI for core+active orbitals (GVB-DIIS Phase B).
-    /// Returns flat vector of size M^4, M = Ncore + n_act.
-    /// Index ordering: core orbitals 0..Ncore-1, then active orbitals.
-    std::vector<double> compute_extended_mo_eri() const;
+    /// Compute pair-only ERI tensors needed by GVB-DIIS Phase B.
+    /// Returns flat vector of size 2*M*M, M = Ncore + n_act, layout [J | K]:
+    ///   result[p*M + q]         = J[p,q] = (pp|qq) Mulliken
+    ///   result[M*M + p*M + q]   = K[p,q] = (pq|pq) Mulliken
+    /// Implementation routes through jk_ with rank-1 densities D_p = c_p c_p^T,
+    /// so it inherits scf_type (PK/DF/MEM_DF/...) of the SCF driver.
+    std::vector<double> compute_pair_eris() const;
 
     /// Compute two-electron Hessian corrections gamma_aa and gamma_ca
     /// for GVB-DIIS (Phase B, Eq 2.19 in Muller 1994).
+    /// pair_eris layout: see compute_pair_eris() (size 2*M*M).
     void compute_gamma_vectors(
-        const std::vector<double>& eri_ext, int M,
+        const std::vector<double>& pair_eris, int M,
         std::vector<double>& gamma_aa,
         std::vector<double>& gamma_ca) const;
 
