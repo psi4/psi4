@@ -43,6 +43,16 @@
 
 namespace psi {
 
+void PointFunctions::prepare_basis_only(std::shared_ptr<BlockOPoints> block, bool force_compute) {
+    block_index_ = block->index();
+    if (!force_compute && cache_map_ && (cache_map_->find(block->index()) != cache_map_->end())) {
+        current_basis_map_ = &(*cache_map_)[block->index()];
+    } else {
+        current_basis_map_ = &basis_values_;
+        BasisFunctions::compute_functions(block);
+    }
+}
+
 SAPFunctions::SAPFunctions(std::shared_ptr<BasisSet> primary, int max_points, int max_functions)
     : PointFunctions(primary, max_points, max_functions) {
     current_basis_map_ = &basis_values_;

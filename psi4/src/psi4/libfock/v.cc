@@ -3014,11 +3014,10 @@ void UV::compute_V_microstates(SharedMatrix C_subset,
             const auto& function_map = block->functions_local_to_global();
             const int nlocal = static_cast<int>(function_map.size());
 
-            // Populate basis values (cache-aware via pworker's compute_points).
-            // Side effect: pworker also rebuilds rho/grad/tau for whatever D was last set;
-            // we overwrite those slots per-microstate below.
+            // Populate basis values only (cache-aware). rho/grad/tau slots are filled
+            // per-microstate from the chi tensor below.
             parallel_timer_on("Properties", rank);
-            pworker->compute_points(block, false);
+            pworker->prepare_basis_only(block, false);
             parallel_timer_off("Properties", rank);
 
             // ==> Build local C_subset by AO row map <==
