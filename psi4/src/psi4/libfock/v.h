@@ -209,6 +209,38 @@ class UV : public VBase {
     SharedMatrix compute_gradient() override;
     SharedMatrix compute_hessian() override;
 
+    /// Compute V_xc and E_xc for K microstate densities sharing one MO basis.
+    ///
+    /// Each microstate L has spin density rho^L^sigma(r) = sum_p occ^L_sigma[p] |chi_p(r)|^2,
+    /// where chi_p = sum_mu C_subset[mu, p] phi_mu. By precomputing chi_p on the grid once
+    /// and rebuilding rho per L from occupations, the per-microstate rho-build cost drops
+    /// from O(N_grid * nlocal^2) (one `phi @ D` DGEMM per block) to O(N_grid * n_p)
+    /// (a pointwise sum). The libxc evaluation and back-projection are unchanged per L.
+    ///
+    /// Mathematically equivalent to invoking compute_V() once per L with
+    /// D^L^sigma_munu = sum_p occ^L_sigma[p] C_subset[mu, p] C_subset[nu, p],
+    /// up to BLAS-reassociation drift (~1e-13 in double).
+    ///
+    /// Inputs:
+    ///   C_subset    [nbf x n_p]      MO coefficient columns participating in densities
+    ///                                (e.g. core ∪ active). Order must match occupation vectors.
+    ///   occ_alpha   [n_micro][n_p]   per-microstate alpha occupations (1.0 for core).
+    ///   occ_beta    [n_micro][n_p]   per-microstate beta occupations  (1.0 for core).
+    ///
+    /// Outputs (overwritten):
+    ///   V_alpha[L]  [nbf x nbf]      alpha V_xc in AO basis for microstate L.
+    ///   V_beta[L]   [nbf x nbf]      beta V_xc in AO basis for microstate L.
+    ///   E_xc[L]                      integrated XC energy for microstate L.
+    ///
+    /// Side effects: does NOT touch quad_values_, D_AO_, or VV10 state. Callers that
+    /// rely on quadrature_values()["FUNCTIONAL"] should read it before invoking this method.
+    void compute_V_microstates(SharedMatrix C_subset,
+                               const std::vector<std::vector<double>>& occ_alpha,
+                               const std::vector<std::vector<double>>& occ_beta,
+                               std::vector<SharedMatrix>& V_alpha,
+                               std::vector<SharedMatrix>& V_beta,
+                               std::vector<double>& E_xc);
+
     void print_header() const override;
 };
 }

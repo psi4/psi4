@@ -3090,27 +3090,112 @@ void REKS::build_sa_focks() {
         // Va_ = Vb_ here since we passed identical alpha/beta densities
         G_->add(Va_);
 
-        // Compute spin-polarized XC for SA microstates only
-        for (int L = 0; L < n_sa_micro; ++L) {
-            int alpha_idx = active_space_->get_alpha_base_idx(L);
-            int beta_idx = active_space_->get_beta_base_idx(L);
+        // Per-microstate V_xc via shared-grid evaluator (G1):
+        //   D^L^sigma = sum_p occ_p^L^sigma |phi_p><phi_p|
+        // is rebuilt from precomputed chi_p(r) instead of doing one
+        // phi @ D AO DGEMM per microstate. Bit-equivalent up to BLAS
+        // reassociation drift.
+        const int n_active = active_space_->n_orbitals();
+        const int n_p = Ncore_ + n_active;
+        auto C_subset = std::make_shared<Matrix>("C subset (core+active)", nsopi_[0], n_p);
+        {
+            double** Cp = Ca_->pointer(0);
+            double** Csp = C_subset->pointer(0);
+            const int nso = nsopi_[0];
+            for (int mu = 0; mu < nso; ++mu) {
+                for (int i = 0; i < Ncore_; ++i) {
+                    Csp[mu][i] = Cp[mu][i];
+                }
+                for (int i = 0; i < n_active; ++i) {
+                    const int mo_idx = active_mo_indices_[i];
+                    Csp[mu][Ncore_ + i] = Cp[mu][mo_idx];
+                }
+            }
+        }
 
-            // Zero V_xc matrices before computing
+        std::vector<std::vector<double>> occ_alpha(n_sa_micro, std::vector<double>(n_p, 0.0));
+        std::vector<std::vector<double>> occ_beta(n_sa_micro, std::vector<double>(n_p, 0.0));
+        for (int L = 0; L < n_sa_micro; ++L) {
+            const int alpha_idx = active_space_->get_alpha_base_idx(L);
+            const int beta_idx = active_space_->get_beta_base_idx(L);
+            for (int i = 0; i < Ncore_; ++i) {
+                occ_alpha[L][i] = 1.0;
+                occ_beta[L][i] = 1.0;
+            }
+            for (int i = 0; i < n_active; ++i) {
+                occ_alpha[L][Ncore_ + i] = ((alpha_idx >> i) & 1) ? 1.0 : 0.0;
+                occ_beta[L][Ncore_ + i] = ((beta_idx >> i) & 1) ? 1.0 : 0.0;
+            }
+        }
+
+        for (int L = 0; L < n_sa_micro; ++L) {
             V_xc_alpha_sa_[L]->zero();
             V_xc_beta_sa_[L]->zero();
+        }
 
-            // Spin-polarized XC: pass separate alpha and beta densities
-            // UV handles the spin-polarized functional correctly
-            uv_potential_->set_D({base_densities_[alpha_idx], base_densities_[beta_idx]});
-            uv_potential_->compute_V({V_xc_alpha_sa_[L], V_xc_beta_sa_[L]});
+        uv_potential_->compute_V_microstates(C_subset, occ_alpha, occ_beta, V_xc_alpha_sa_, V_xc_beta_sa_, E_xc_sa_);
 
-            // Get XC energy from quadrature
-            E_xc_sa_[L] = uv_potential_->quadrature_values()["FUNCTIONAL"];
-
-            if (reks_debug_ >= 2) {
+        if (reks_debug_ >= 2) {
+            for (int L = 0; L < n_sa_micro; ++L) {
+                const int alpha_idx = active_space_->get_alpha_base_idx(L);
+                const int beta_idx = active_space_->get_beta_base_idx(L);
                 outfile->Printf("    L=%d: tr(D_alpha)=%.6f, tr(D_beta)=%.6f, E_xc=%.10f\n", L,
                                 base_densities_[alpha_idx]->trace(), base_densities_[beta_idx]->trace(), E_xc_sa_[L]);
             }
+        }
+
+        // [Form G D1 verify] env-gated: re-run stock per-L set_D + compute_V and
+        // print max|V_xc_helper - V_xc_stock| per (L, sigma) and |dE_xc[L]|.
+        // Diagnostic only; remove once the bug-vs-noise question is settled.
+        const char* form_g_verify = std::getenv("REKS_FORM_G_VERIFY");
+        if (form_g_verify && form_g_verify[0] == '1') {
+            const char* use_stock = std::getenv("REKS_FORM_G_USE_STOCK");
+            const bool overwrite_with_stock = (use_stock && use_stock[0] == '1');
+            // Save FUNCTIONAL before perturbing UV state.
+            const double saved_functional = uv_potential_->quadrature_values()["FUNCTIONAL"];
+            outfile->Printf("\n  [Form G D1] stock-vs-helper V_xc verification (n_sa_micro=%d, "
+                            "use_stock=%d):\n", n_sa_micro, overwrite_with_stock ? 1 : 0);
+            for (int L = 0; L < n_sa_micro; ++L) {
+                const int alpha_idx = active_space_->get_alpha_base_idx(L);
+                const int beta_idx = active_space_->get_beta_base_idx(L);
+                auto Va_stk = std::make_shared<Matrix>("Va stock verify", nsopi_, nsopi_);
+                auto Vb_stk = std::make_shared<Matrix>("Vb stock verify", nsopi_, nsopi_);
+                uv_potential_->set_D({base_densities_[alpha_idx], base_densities_[beta_idx]});
+                uv_potential_->compute_V({Va_stk, Vb_stk});
+                const double E_xc_stk = uv_potential_->quadrature_values()["FUNCTIONAL"];
+
+                double max_dva = 0.0, max_dvb = 0.0;
+                const int n_irrep = nsopi_.n();
+                for (int h = 0; h < n_irrep; ++h) {
+                    const int n = nsopi_[h];
+                    if (n == 0) continue;
+                    double** ah = V_xc_alpha_sa_[L]->pointer(h);
+                    double** as = Va_stk->pointer(h);
+                    double** bh = V_xc_beta_sa_[L]->pointer(h);
+                    double** bs = Vb_stk->pointer(h);
+                    for (int i = 0; i < n; ++i) {
+                        for (int j = 0; j < n; ++j) {
+                            const double da = std::abs(ah[i][j] - as[i][j]);
+                            const double db = std::abs(bh[i][j] - bs[i][j]);
+                            if (da > max_dva) max_dva = da;
+                            if (db > max_dvb) max_dvb = db;
+                        }
+                    }
+                }
+                outfile->Printf("    L=%d: max|dVa|=%.3e  max|dVb|=%.3e  |dE_xc|=%.3e  "
+                                "(E_xc_helper=%.10f, E_xc_stock=%.10f)\n",
+                                L, max_dva, max_dvb, std::abs(E_xc_sa_[L] - E_xc_stk),
+                                E_xc_sa_[L], E_xc_stk);
+                if (overwrite_with_stock) {
+                    V_xc_alpha_sa_[L]->copy(Va_stk);
+                    V_xc_beta_sa_[L]->copy(Vb_stk);
+                    E_xc_sa_[L] = E_xc_stk;
+                }
+            }
+            // Restore SA-average D and FUNCTIONAL so downstream code sees the same
+            // UV state as without the verify branch.
+            uv_potential_->set_D({Da_, Da_});
+            uv_potential_->quadrature_values()["FUNCTIONAL"] = saved_functional;
         }
     }
 
