@@ -518,6 +518,19 @@ class GVBDIISEngine {
             return nullptr;
         }
 
+        // Hu-Yang 2010 (JCP 132, 054109) ill-conditioning guard:
+        // when error vectors collapse to integral/quadrature noise, B-matrix
+        // becomes near-rank-deficient, DGESV passes but pseudo-inverse
+        // amplifies noise into giant cancelling coefficients. Reject when
+        // sum c_i^2 exceeds the literature threshold of 100. Caller is
+        // responsible for resetting history if this fires.
+        double c_norm_sq = 0.0;
+        for (int i = 0; i < n; ++i) c_norm_sq += rhs[i + 1] * rhs[i + 1];
+        last_c_norm_sq_ = c_norm_sq;
+        if (c_norm_sq > 100.0) {
+            return nullptr;
+        }
+
         // rhs[1..n] = DIIS coefficients q_i
         // Store q values for ring buffer replacement policy
         for (int i = 0; i < n; ++i) {
@@ -543,6 +556,7 @@ class GVBDIISEngine {
 
     int count() const { return count_; }
     double last_max_error() const { return last_max_error_; }
+    double last_c_norm_sq() const { return last_c_norm_sq_; }
 
     /// Get DIIS coefficients from last extrapolation (for debug output)
     std::vector<double> last_coefficients() const {
@@ -563,6 +577,7 @@ class GVBDIISEngine {
     std::vector<Entry> history_;
     int count_ = 0;
     double last_max_error_ = 0.0;
+    double last_c_norm_sq_ = 0.0;
 };
 
 }  // namespace reks

@@ -4011,11 +4011,148 @@ void REKS::gvb_fon_step() {
     // First call: set FON to 1.0 (like TRAH cold path).
     // CI-init gives ~2.0 for delocalized SAD orbitals.
     if (!gvb_fon_initialized_) {
-        std::vector<double> fon_init(P, 1.0);
-        active_space_->set_n_fon_vector(fon_init);
+        // fgap pre-condition: if any pair has its bonding/antibonding orbitals
+        // inverted (eps[mo_q] - eps[mo_p] < 0), swap them in Ca_ before the
+        // first NR step. This happens when a READ guess crosses a state-
+        // character boundary -- the inherited orbitals satisfy the OLD state's
+        // ordering but not the new geometry's. Without this swap the FON
+        // solver finds a wrong-basin local minimum at the FON boundary
+        // (Failure B, observed in c2h4_dimer Rx>=1.40 READ scan).
+        //
+        // Healthy SAD/READ runs have fgap > 0 for every pair -> no-op.
+        // REKS(2,2): single pair, swap is fine. REKS(4,4)/REKS(6,6):
+        // per-pair check, independent swaps. Generalizes by construction
+        // since loop runs over n_n_geminals().
+        bool any_swap = false;
+        if (epsilon_a_) {
+            double* eps = epsilon_a_->pointer(0);
+            for (int p = 0; p < P; ++p) {
+                const auto& uu = active_space_->unit(p);
+                int i_idx = active_mo_indices_[uu.orbitals[0]];
+                int j_idx = active_mo_indices_[uu.orbitals[1]];
+                double gap = eps[j_idx] - eps[i_idx];
+                if (gap < 0.0) {
+                    if (reks_debug_ >= 0) {
+                        outfile->Printf(
+                            "  [GVB-FON] iter=%d INV-SWAP pair %d (fgap=%+.6f -> swap MO %d <-> %d)\n",
+                            iteration_, p, gap, i_idx, j_idx);
+                    }
+                    for (int row = 0; row < nso_; ++row) {
+                        double tmp = Ca_->get(row, i_idx);
+                        Ca_->set(row, i_idx, Ca_->get(row, j_idx));
+                        Ca_->set(row, j_idx, tmp);
+                    }
+                    double e_tmp = eps[i_idx];
+                    eps[i_idx] = eps[j_idx];
+                    eps[j_idx] = e_tmp;
+                    gvb_diis_had_swaps_ = true;
+                    any_swap = true;
+                }
+            }
+        }
+
+        // Multi-start FON micro-solve with boundary-rejection. Tries
+        // {(1,1,...), CI-init} starting points, runs the same NR config as
+        // the regular gvb_fon_step solver, then picks the lowest-E_SA
+        // *interior* candidate. Boundary FON solutions (any pair within
+        // bnd_skin of 0.0 or 2.0) are rejected when an interior alternative
+        // exists, since at iter=1 the orbitals haven't adapted yet and a
+        // boundary FON is typically a wrong-character trap.
+        //
+        // Rationale (literature): Marie & Burton 2023 (JPCA 127, 4538)
+        // document up to 25 stationary points for CASSCF(2,2)/H2 -- single
+        // (1,1,...) start cannot guarantee finding the global basin at
+        // stretched/twisted geometries. Vaucher & Reiher 2017 (JCTC 13, 1219)
+        // recommend perturbation-based restarts; multi-start FON at iter=1
+        // is the cheapest variant.
+        //
+        // Empirically (v4 c2h4_dimer SAD Rx=1.40 regression): pure
+        // E_SA-after-NR selection without the boundary-rejection criterion
+        // can pick a wrong-character boundary basin that's locally lower in
+        // E_SA but does not match the SCF-converged answer for those
+        // orbitals. The boundary-rejection guards against this.
+        //
+        // Cost scales as O(2 * P) NR steps at first-call only -- negligible.
+        // Generalizes to REKS(2,2)/(4,4)/(6,6): loop runs over n_n_geminals().
+        auto obj_init = active_space_->build_fon_objective(E_micro_);
+        reks::FONMicroSolver init_solver(P);
+        reks::MicroSolverConfig init_cfg;
+        init_cfg.max_nr_iter = 20;
+        init_cfg.max_ls_iter = 20;
+        init_cfg.convergence_tol = 1e-12;
+        init_cfg.lower_bound = 1e-8;
+        init_cfg.upper_bound = 2.0 - 1e-8;
+        init_cfg.min_eigenvalue = 1e-8;
+        init_cfg.two_pass_ls = true;
+        init_cfg.debug_level = 0;
+
+        std::vector<std::vector<double>> starts;
+        starts.push_back(std::vector<double>(P, 1.0));
+        try {
+            auto fon_ci = active_space_->initialize_fon_from_ci(E_micro_, 0, iteration_);
+            if (static_cast<int>(fon_ci.size()) == P) {
+                bool different = false;
+                for (int p = 0; p < P; ++p)
+                    if (std::abs(fon_ci[p] - 1.0) > 1e-6) { different = true; break; }
+                if (different) starts.push_back(fon_ci);
+            }
+        } catch (...) {
+        }
+
+        constexpr double bnd_skin = 0.05;
+        auto is_boundary = [&](const std::vector<double>& f) {
+            for (int p = 0; p < P; ++p) {
+                double d = std::min(f[p], 2.0 - f[p]);
+                if (d <= bnd_skin) return true;
+            }
+            return false;
+        };
+
+        std::vector<double> best_interior_fon;
+        double best_interior_E = std::numeric_limits<double>::infinity();
+        std::vector<double> best_any_fon = starts[0];
+        double best_any_E = std::numeric_limits<double>::infinity();
+        int best_idx_any = -1, best_idx_int = -1;
+        for (size_t s = 0; s < starts.size(); ++s) {
+            auto res = init_solver.solve(obj_init, starts[s], init_cfg);
+            double E_try = obj_init.energy(res.fon);
+            bool boundary = is_boundary(res.fon);
+            if (reks_debug_ >= 0) {
+                outfile->Printf("  [GVB-FON] iter=%d multi-start %zu: start=(", iteration_, s);
+                for (int p = 0; p < P; ++p)
+                    outfile->Printf("%.4f%s", starts[s][p], p + 1 < P ? "," : "");
+                outfile->Printf(") -> FON=(");
+                for (int p = 0; p < P; ++p)
+                    outfile->Printf("%.6f%s", res.fon[p], p + 1 < P ? "," : "");
+                outfile->Printf(") E=%.10f%s\n", E_try, boundary ? " [boundary]" : "");
+            }
+            if (E_try < best_any_E) {
+                best_any_E = E_try;
+                best_any_fon = res.fon;
+                best_idx_any = static_cast<int>(s);
+            }
+            if (!boundary && E_try < best_interior_E) {
+                best_interior_E = E_try;
+                best_interior_fon = res.fon;
+                best_idx_int = static_cast<int>(s);
+            }
+        }
+        std::vector<double> best_fon = best_interior_fon.empty() ? best_any_fon : best_interior_fon;
+        double best_E = best_interior_fon.empty() ? best_any_E : best_interior_E;
+        int best_idx = best_interior_fon.empty() ? best_idx_any : best_idx_int;
+        if (reks_debug_ >= 0 && starts.size() > 1) {
+            outfile->Printf("  [GVB-FON] iter=%d multi-start picked branch %d (E=%.10f, %s)\n",
+                            iteration_, best_idx, best_E,
+                            best_interior_fon.empty() ? "no interior found, using best E" : "interior preferred");
+        }
+
+        active_space_->set_n_fon_vector(best_fon);
         gvb_fon_initialized_ = true;
         if (reks_debug_ >= 1) {
-            outfile->Printf("  [GVB-FON] iter=%d init: FON set to 1.0\n", iteration_);
+            outfile->Printf("  [GVB-FON] iter=%d init: FON=(", iteration_);
+            for (int p = 0; p < P; ++p)
+                outfile->Printf("%.6f%s", best_fon[p], p + 1 < P ? "," : "");
+            outfile->Printf(")%s\n", any_swap ? " (after fgap inv-swap)" : "");
         }
         compute_weighting_factors();
         timer_off("REKS: gvb_fon_step");
@@ -5087,6 +5224,22 @@ void REKS::form_F() {
             }
         } else {
             F_opt = gvb_diis_.extrapolate();
+            // Subspace ill-conditioning guard (Hu-Yang 2010 / Q-Chem manual
+            // practice): extrapolate() returns nullptr when sum c_i^2 > 100,
+            // which signals that error vectors collapsed to noise and DIIS
+            // is amplifying it. At a fixed point (max_err < 1e-3) raw F^g
+            // is safe to apply, so flush history -- next iter rebuilds a
+            // well-conditioned subspace from fresh vectors.
+            if (F_opt == nullptr && gvb_diis_.last_max_error() < 1e-3
+                && gvb_diis_.count() > 5) {
+                if (reks_debug_ >= 0) {
+                    outfile->Printf(
+                        "  [GVB-DIIS] iter=%d RESET: ill-conditioned subspace "
+                        "(|c|^2=%.2e, max_err=%.3e)\n",
+                        iteration_, gvb_diis_.last_c_norm_sq(), gvb_diis_.last_max_error());
+                }
+                gvb_diis_.reset();
+            }
         }
         Fa_->copy(F_opt ? F_opt : F_g_AO);
         Fb_->copy(Fa_);
