@@ -109,17 +109,31 @@ foreach(test_name aediis-1
                   linK-1 linK-2 linK-3
                   cbs-xtpl-energy-conv ddd-deriv nbody-he-4b ddd-function-kwargs dfmp2f12-1
                   # === ZVALIDE BEGIN ===
+                  reks-h2-debug_g0_2sa_3si
                   reks-h2_g0_2sa_3si
                   reks-h2_g0_3sa_3si
                   reks-h2_g1_2sa_3si
+                  reks-h2_g1_2sa_3si_gvbdiis
+                  reks-h2_g1_2sa_3si_scfcd
+                  reks-h2_g1_2sa_3si_scfdf
+                  reks-h2_g1_2sa_3si_scfdirect
+                  reks-h2_g1_2sa_3si_scfmemdf
+                  reks-h2_g1_2sa_3si_scfooc
                   reks-h2_g1_3sa_3si
                   reks-h2_g2_2sa_3si
                   reks-h2_g2_3sa_3si
+                  reks-h4-debug_g0_3sa_18si
                   reks-h4_g0_3sa_18si
                   reks-h4_g0_3sa_9si
                   reks-h4_g0_4sa_18si
                   reks-h4_g0_4sa_9si
                   reks-h4_g1_3sa_18si
+                  reks-h4_g1_3sa_18si_gvbdiis
+                  reks-h4_g1_3sa_18si_scfcd
+                  reks-h4_g1_3sa_18si_scfdf
+                  reks-h4_g1_3sa_18si_scfdirect
+                  reks-h4_g1_3sa_18si_scfmemdf
+                  reks-h4_g1_3sa_18si_scfooc
                   reks-h4_g1_3sa_9si
                   reks-h4_g1_4sa_18si
                   reks-h4_g1_4sa_9si
@@ -135,11 +149,14 @@ foreach(test_name aediis-1
                   reks-h4_g4_3sa_9si
                   reks-h4_g4_4sa_18si
                   reks-h4_g4_4sa_9si
+                  reks-h6-debug_g0_4sa_27si
                   reks-h6_g0_4sa_27si
                   reks-h6_g0_5sa_27si
                   reks-h6_g1_4sa_27si
                   reks-h6_g1_5sa_27si
                   # === ZVALIDE END ===
+                  reks-h2_g0_2sa_3si_blyp
+                  reks-h2_g0_2sa_3si_m06l
                   )
     add_subdirectory(${test_name})
 endforeach()
