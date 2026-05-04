@@ -77,18 +77,23 @@ namespace {
 
 // RAII wall-time accumulator for [TIME] log output.
 // nullptr bucket -> no-op (zero overhead when reks_debug_ < 1).
+//
+// Methods that log_*_summary_() themselves must call release() before the log
+// call so the accumulator is flushed before reading. Idempotent: subsequent
+// destructor / release() calls are no-ops.
 class ScopedStage {
    public:
     ScopedStage(std::map<std::string, double>* bucket, const char* key)
         : bucket_(bucket), key_(key) {
         if (bucket_) start_ = std::chrono::steady_clock::now();
     }
-    ~ScopedStage() {
+    ~ScopedStage() { release(); }
+    void release() {
         if (bucket_) {
-            auto dt = std::chrono::duration<double>(
-                          std::chrono::steady_clock::now() - start_)
-                          .count();
-            (*bucket_)[key_] += dt;
+            (*bucket_)[key_] += std::chrono::duration<double>(
+                                    std::chrono::steady_clock::now() - start_)
+                                    .count();
+            bucket_ = nullptr;
         }
     }
     ScopedStage(const ScopedStage&) = delete;
@@ -3322,9 +3327,7 @@ void REKS::compute_si() {
         scf_summary_printed_ = true;
         post_scf_times_.clear();
     }
-    auto _csi_t0 = (reks_debug_ >= 1)
-        ? std::chrono::steady_clock::now()
-        : std::chrono::steady_clock::time_point{};
+    ScopedStage _ss_csi(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "compute_si");
 
     int n_sa = active_space_->n_sa_microstates();
     int n_total = active_space_->n_microstates();
@@ -3555,11 +3558,8 @@ void REKS::compute_si() {
 
     si_computed_ = true;
     timer_off("REKS: compute_si");
-    if (reks_debug_ >= 1) {
-        post_scf_times_["compute_si"] += std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - _csi_t0).count();
-        log_post_scf_summary_("compute_si");
-    }
+    _ss_csi.release();
+    if (reks_debug_ >= 1) log_post_scf_summary_("compute_si");
 }
 
 // ---------------------------------------------------------------------------
@@ -4647,9 +4647,7 @@ void REKS::ci_fon_solver() {
 
 void REKS::form_D() {
     timer_on("REKS: form_D");
-    auto _form_D_t0 = (reks_debug_ >= 1)
-        ? std::chrono::steady_clock::now()
-        : std::chrono::steady_clock::time_point{};
+    ScopedStage _ss_form_D(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_D");
     // 1. Build standard density Da_ = C_occ * C_occ^T (needed for DIIS, convergence checks)
     auto C_occ = Ca_subset("SO", "OCC");
     // [READ_DBG] trace OCC subset size vs. expected active space
@@ -4715,17 +4713,14 @@ void REKS::form_D() {
         }
         outfile->Printf("  <r|r> = %12.8f, <s|s> = %12.8f (should be 1.0)\n", norm_r, norm_s);
     }
-    if (reks_debug_ >= 1) {
-        scf_iter_times_["form_D"] += std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - _form_D_t0).count();
-        if (iteration_ > 0 && iteration_ != last_logged_iter_) {
-            double iter_total = std::chrono::duration<double>(
-                std::chrono::steady_clock::now() - iter_start_time_).count();
-            log_iter_timings_(iteration_, iter_total);
-            for (const auto& kv : scf_iter_times_) scf_total_times_[kv.first] += kv.second;
-            ++n_iters_logged_;
-            last_logged_iter_ = iteration_;
-        }
+    _ss_form_D.release();
+    if (reks_debug_ >= 1 && iteration_ > 0 && iteration_ != last_logged_iter_) {
+        double iter_total = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - iter_start_time_).count();
+        log_iter_timings_(iteration_, iter_total);
+        for (const auto& kv : scf_iter_times_) scf_total_times_[kv.first] += kv.second;
+        ++n_iters_logged_;
+        last_logged_iter_ = iteration_;
     }
     timer_off("REKS: form_D");
 }
@@ -6237,9 +6232,7 @@ void REKS::print_fon_info() const {
 
 REKS::SIProperties REKS::compute_state_properties() const {
     timer_on("REKS: compute_state_properties");
-    auto _csp_t0 = (reks_debug_ >= 1)
-        ? std::chrono::steady_clock::now()
-        : std::chrono::steady_clock::time_point{};
+    ScopedStage _ss_csp(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "state_properties");
     SIProperties out;
 
     // Guard: need converged SI with diabatic-RDM support (codegen emitted
@@ -6373,11 +6366,8 @@ REKS::SIProperties REKS::compute_state_properties() const {
     }
 
     timer_off("REKS: compute_state_properties");
-    if (reks_debug_ >= 1) {
-        post_scf_times_["state_properties"] += std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - _csp_t0).count();
-        log_post_scf_summary_("state_properties");
-    }
+    _ss_csp.release();
+    if (reks_debug_ >= 1) log_post_scf_summary_("state_properties");
     return out;
 }
 
@@ -6594,9 +6584,7 @@ void REKS::register_si_wfn_variables(int K,
 reks::REKSActiveSpace::StateNaturalOrbitals
 REKS::compute_state_natural() const {
     timer_on("REKS: compute_state_natural");
-    auto _csn_t0 = (reks_debug_ >= 1)
-        ? std::chrono::steady_clock::now()
-        : std::chrono::steady_clock::time_point{};
+    ScopedStage _ss_csn(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "state_natural");
     if (si_result_.n_states < 1 || !active_space_) {
         timer_off("REKS: compute_state_natural");
         return {};
@@ -6607,11 +6595,8 @@ REKS::compute_state_natural() const {
     }
     auto result = active_space_->compute_state_natural_orbitals(si_result_);
     timer_off("REKS: compute_state_natural");
-    if (reks_debug_ >= 1) {
-        post_scf_times_["state_natural"] += std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - _csn_t0).count();
-        log_post_scf_summary_("state_natural");
-    }
+    _ss_csn.release();
+    if (reks_debug_ >= 1) log_post_scf_summary_("state_natural");
     return result;
 }
 
