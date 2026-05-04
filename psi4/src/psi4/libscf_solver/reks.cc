@@ -57,6 +57,8 @@
 #include "psi4/libmints/molecule.h"     // For Molecule::natom() (delocalization penalty)
 #include "psi4/libmints/local.h"        // For Boys localization
 #include "psi4/libmints/mintshelper.h"  // For dipole integrals
+#include "psi4/libmints/integral.h"     // For IntegralFactory (active MO ERI shell driver)
+#include "psi4/libmints/twobody.h"      // For TwoBodyAOInt (active MO ERI shell driver)
 #include "psi4/physconst.h"             // For pc_dipmom_au2debye, pc_hartree2ev
 
 #include <cmath>
@@ -3499,45 +3501,135 @@ void REKS::compute_si() {
 }
 
 // ---------------------------------------------------------------------------
-// Compute Active-Space MO ERIs
+// compute_active_mo_eri
+//
+// Build the active-space (ij|kl) MO ERI tensor by routing through
+// jk_->compute() with N^2 symmetric rank-1 densities. The active-MO 4-index
+// tensor is recovered from the resulting J matrices via a +/- decomposition
+// of the symmetrized rank-2 density D_kl_sym = 1/2 (c_k c_l^T + c_l c_k^T):
+//
+//   u_+ = (c_k + c_l) / sqrt(2),  u_- = (c_k - c_l) / sqrt(2)
+//   D_kl_sym = 1/2 (u_+ u_+^T - u_- u_-^T)
+//   J(D_kl_sym) = 1/2 (J(u_+ u_+^T) - J(u_- u_-^T))
+//   (ij|kl) = c_i^T J(D_kl_sym) c_j   (uses (ij|kl) = (ij|lk))
+//
+// Numerical consistency with SCF: PK/DIRECT/OUT_OF_CORE -> exact;
+// DF/MEM_DF -> DF-approximated; CD -> CD-approximated. Mirrors the JK-driver
+// pattern of compute_pair_eris.
 // ---------------------------------------------------------------------------
 
-std::vector<double> REKS::compute_active_mo_eri(const std::vector<int>& active_mo_indices) const {
+std::vector<double> REKS::compute_active_mo_eri(const std::vector<int>& active_mo_indices) {
     const int N = static_cast<int>(active_mo_indices.size());
+    if (N == 0) return {};
+
     const int nso = Ca_->rowspi()[0];
 
-    // Extract active MO coefficients: nso x N submatrix.
-    // MUST use Ca_fock_transform_ (same MOs as F_MO and Lagrangians) for phase consistency.
-    // Ca_ has different phases after form_C() phase-fixing, which would make ERI
-    // inconsistent with Lagrangians in the SI Hamiltonian.
+    // Phase consistency: same MOs that built F_MO and Lagrangians.
     auto C_source = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
     auto C_active = std::make_shared<Matrix>("C_active", nso, N);
-    for (int i = 0; i < N; i++) {
-        int mo = active_mo_indices[i];
-        for (int mu = 0; mu < nso; mu++) {
+    for (int i = 0; i < N; ++i) {
+        const int mo = active_mo_indices[i];
+        for (int mu = 0; mu < nso; ++mu) {
             C_active->set(mu, i, C_source->get(mu, mo));
         }
     }
+    double** Ca = C_active->pointer();
 
-    // Compute (pq|rs) for all p,q,r,s in active space
-    auto mints = std::make_shared<MintsHelper>(basisset_);
-    SharedMatrix eri_mat = mints->mo_eri(C_active, C_active, C_active, C_active);
+    // Build N^2 rank-1 column matrices.
+    // Slot alpha = k*N + l:
+    //   k == l   -> column = c_k                     (D = c_k c_k^T)
+    //   k <  l   -> column = (c_k + c_l) / sqrt(2)   (u_+ for pair (k,l))
+    //   k >  l   -> column = (c_l - c_k) / sqrt(2)   (u_- for pair (l,k))
+    std::vector<SharedMatrix> col_alpha(static_cast<size_t>(N) * N);
+    const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
+    for (int k = 0; k < N; ++k) {
+        for (int l = 0; l < N; ++l) {
+            auto col = std::make_shared<Matrix>("u_alpha", nso, 1);
+            double* up = col->pointer()[0];
+            if (k == l) {
+                for (int mu = 0; mu < nso; ++mu) up[mu] = Ca[mu][k];
+            } else if (k < l) {
+                for (int mu = 0; mu < nso; ++mu) up[mu] = inv_sqrt2 * (Ca[mu][k] + Ca[mu][l]);
+            } else {
+                for (int mu = 0; mu < nso; ++mu) up[mu] = inv_sqrt2 * (Ca[mu][l] - Ca[mu][k]);
+            }
+            col_alpha[static_cast<size_t>(k) * N + l] = col;
+        }
+    }
 
-    // Pack into flat vector: result[p*N^3 + q*N^2 + r*N + s] = (pq|rs) Mulliken
-    const int N2 = N * N;
-    const int N3 = N2 * N;
-    std::vector<double> result(N3 * N);
-    for (int p = 0; p < N; p++) {
-        for (int q = 0; q < N; q++) {
-            int pq = p * N + q;
-            for (int r = 0; r < N; r++) {
-                for (int s = 0; s < N; s++) {
-                    int rs = r * N + s;
-                    result[p * N3 + q * N2 + r * N + s] = eri_mat->get(pq, rs);
+    // Drive jk_ with N^2 symmetric densities (push only to C_left -> lr_symmetric_=true).
+    bool prev_do_K = functional_->is_x_hybrid() || functional_->is_x_lrc();
+
+    auto& C_left  = jk_->C_left();
+    auto& C_right = jk_->C_right();
+    C_left.clear();
+    C_right.clear();
+    for (size_t alpha = 0; alpha < col_alpha.size(); ++alpha) {
+        C_left.push_back(col_alpha[alpha]);
+    }
+
+    jk_->set_do_J(true);
+    jk_->set_do_K(false);
+    jk_->compute();
+
+    const std::vector<SharedMatrix>& Jvec = jk_->J();
+
+    // Project AO J to active-MO entries.
+    const size_t N2 = static_cast<size_t>(N) * N;
+    const size_t N3 = N2 * N;
+    std::vector<double> result(N3 * N, 0.0);
+
+    auto Tmp = std::make_shared<Matrix>("Tmp", nso, N);
+    auto Tij = std::make_shared<Matrix>("Tij", N,   N);
+
+    auto compute_T_alpha = [&](size_t alpha, double** Rij) {
+        Tmp->gemm(false, false, 1.0, Jvec[alpha], C_active, 0.0);
+        Tij->gemm(true,  false, 1.0, C_active,    Tmp,      0.0);
+        for (int i = 0; i < N; ++i)
+            for (int j = 0; j < N; ++j)
+                Rij[i][j] = Tij->get(i, j);
+    };
+
+    auto Rij_buf1 = std::make_shared<Matrix>("Rij+", N, N);
+    auto Rij_buf2 = std::make_shared<Matrix>("Rij-", N, N);
+    double** R1 = Rij_buf1->pointer();
+    double** R2 = Rij_buf2->pointer();
+
+    for (int k = 0; k < N; ++k) {
+        // diagonal (k, k)
+        compute_T_alpha(static_cast<size_t>(k) * N + k, R1);
+        for (int i = 0; i < N; ++i) {
+            for (int j = 0; j < N; ++j) {
+                result[static_cast<size_t>(i) * N3
+                     + static_cast<size_t>(j) * N2
+                     + static_cast<size_t>(k) * N + k] = R1[i][j];
+            }
+        }
+
+        // off-diagonal (k, l) with k < l, plus mirror to (l, k)
+        for (int l = k + 1; l < N; ++l) {
+            const size_t a_plus  = static_cast<size_t>(k) * N + l;
+            const size_t a_minus = static_cast<size_t>(l) * N + k;
+            compute_T_alpha(a_plus,  R1);
+            compute_T_alpha(a_minus, R2);
+            for (int i = 0; i < N; ++i) {
+                for (int j = 0; j < N; ++j) {
+                    const double val = 0.5 * (R1[i][j] - R2[i][j]);
+                    result[static_cast<size_t>(i) * N3
+                         + static_cast<size_t>(j) * N2
+                         + static_cast<size_t>(k) * N + l] = val;
+                    result[static_cast<size_t>(i) * N3
+                         + static_cast<size_t>(j) * N2
+                         + static_cast<size_t>(l) * N + k] = val;
                 }
             }
         }
     }
+
+    // Restore jk_ to canonical state (mirrors compute_pair_eris cleanup).
+    C_left.clear();
+    C_right.clear();
+    jk_->set_do_K(prev_do_K);
 
     return result;
 }

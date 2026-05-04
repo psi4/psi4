@@ -678,11 +678,22 @@ class REKS : public HF {
     double compute_E() override;
     void finalize() override;         ///< Clean up UV potential
 
-    /// Compute active-space MO ERI tensor (Mulliken notation)
-    /// Returns vector of size N^4 where N = active_mo_indices.size()
-    /// Index: result[p*N^3 + q*N^2 + r*N + s] = (pq|rs)_MO
+    /// Compute active-space MO ERI tensor (Mulliken notation).
+    /// Returns vector of size N^4 where N = active_mo_indices.size().
+    /// Index: result[p*N^3 + q*N^2 + r*N + s] = (pq|rs)_MO.
+    ///
+    /// Implementation: routes through jk_->compute() with N^2 symmetric rank-1
+    /// densities (one batched call). Off-diagonal pairs (k,l), k != l, are
+    /// recovered via a +/- decomposition of D_kl_sym = 1/2 (c_k c_l^T + c_l c_k^T):
+    ///   u_+ = (c_k+c_l)/sqrt(2),  u_- = (c_k-c_l)/sqrt(2)
+    ///   J(D_kl_sym) = 1/2 (J(u_+ u_+^T) - J(u_- u_-^T))
+    /// Diagonal pairs (k==l) use D_kk = c_k c_k^T directly.
+    ///
+    /// Numerical consistency with SCF: exact for PK/DIRECT/OUT_OF_CORE;
+    /// DF-approximated for DF/MEM_DF; CD-approximated for CD.
+    /// Non-const: jk_->C_left()/C_right() / set_do_K modify member state.
     std::vector<double> compute_active_mo_eri(
-        const std::vector<int>& active_mo_indices) const;
+        const std::vector<int>& active_mo_indices);
 
     /// Compute pair-only ERI tensors needed by GVB-DIIS Phase B.
     /// Returns flat vector of size 2*M*M, M = Ncore + n_act, layout [J | K]:
