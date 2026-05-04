@@ -2859,6 +2859,7 @@ void REKS::build_base_densities() {
 }
 
 void REKS::compute_weighting_factors() {
+    timer_on("REKS: compute_weighting_factors");
     // Compute microstate weights from active space
     active_space_->compute_weights(C_micro_);
 
@@ -2888,6 +2889,7 @@ void REKS::compute_weighting_factors() {
         }
         outfile->Printf("  Sum C_L = %12.8f (should be ~1.0)\n", sum);
     }
+    timer_off("REKS: compute_weighting_factors");
 }
 
 // ---------------------------------------------------------------------------
@@ -3278,6 +3280,7 @@ void REKS::build_sa_focks() {
 
 void REKS::compute_si() {
     if (si_computed_) return;
+    timer_on("REKS: compute_si");
 
     int n_sa = active_space_->n_sa_microstates();
     int n_total = active_space_->n_microstates();
@@ -3498,6 +3501,7 @@ void REKS::compute_si() {
     outfile->Flush();
 
     si_computed_ = true;
+    timer_off("REKS: compute_si");
 }
 
 // ---------------------------------------------------------------------------
@@ -3802,6 +3806,7 @@ void REKS::compute_gamma_vectors(const std::vector<double>& pair_eris, int M, st
 // ---------------------------------------------------------------------------
 
 void REKS::compute_sa_energies() {
+    timer_on("REKS: compute_sa_energies");
     // E_L = tr(D^alpha_L * H) + tr(D^beta_L * H)
     //     + 0.5 * [tr(D^alpha_L * G^alpha_L) + tr(D^beta_L * G^beta_L)]
     //     + E_nuc + E_xc_correction
@@ -3885,6 +3890,7 @@ void REKS::compute_sa_energies() {
         }
         outfile->Printf("\n");
     }
+    timer_off("REKS: compute_sa_energies");
 }
 
 // ---------------------------------------------------------------------------
@@ -4511,6 +4517,7 @@ void REKS::gvb_fon_step() {
 // ---------------------------------------------------------------------------
 
 void REKS::ci_fon_solver() {
+    timer_on("REKS: ci_fon_solver");
     // FON from CI Hamiltonian diagonalization ONLY, no NR refinement.
     //
     // For GVB-DIIS: the NR refinement pushes CI-init FON back to the boundary
@@ -4529,6 +4536,7 @@ void REKS::ci_fon_solver() {
         if (reks_debug_ >= 1) {
             outfile->Printf("\n  [CI-FON] iter %3d: skipping (E_micro not yet computed)\n", iteration_);
         }
+        timer_off("REKS: ci_fon_solver");
         return;
     }
 
@@ -4568,6 +4576,7 @@ void REKS::ci_fon_solver() {
     }
     active_space_->set_n_fon_vector(ci_fon);
     compute_weighting_factors();
+    timer_off("REKS: ci_fon_solver");
 }
 
 // ---------------------------------------------------------------------------
@@ -4575,6 +4584,7 @@ void REKS::ci_fon_solver() {
 // ---------------------------------------------------------------------------
 
 void REKS::form_D() {
+    timer_on("REKS: form_D");
     // 1. Build standard density Da_ = C_occ * C_occ^T (needed for DIIS, convergence checks)
     auto C_occ = Ca_subset("SO", "OCC");
     // [READ_DBG] trace OCC subset size vs. expected active space
@@ -4640,9 +4650,11 @@ void REKS::form_D() {
         }
         outfile->Printf("  <r|r> = %12.8f, <s|s> = %12.8f (should be 1.0)\n", norm_r, norm_s);
     }
+    timer_off("REKS: form_D");
 }
 
 void REKS::form_G() {
+    timer_on("REKS: form_G");
     // [READ_DBG] form_G entry trace (only first iters)
     if (reks_debug_ >= 1 && iteration_ <= 2) {
         outfile->Printf("  [READ_DBG] form_G entry: iter=%d sad_=%d  Ca_subset(OCC).colspi=%d  nalphapi_[0]=%d\n",
@@ -4671,6 +4683,7 @@ void REKS::form_G() {
             uv_potential_->compute_V({Va_, Vb_});
             G_->add(Va_);
         }
+        timer_off("REKS: form_G");
         return;
     }
 
@@ -4759,6 +4772,7 @@ void REKS::form_G() {
     populate_convergence_state();
 
     // G_ is set inside build_sa_focks() from Da_ JK results
+    timer_off("REKS: form_G");
 }
 
 void REKS::form_F() {
@@ -5491,6 +5505,7 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
 }
 
 void REKS::form_C(double shift) {
+    timer_on("REKS: form_C");
     // For initial guess (iteration_ <= 0): dispatch between READ-guess and
     // cold-start paths.
     //
@@ -5509,6 +5524,7 @@ void REKS::form_C(double shift) {
                     iteration_);
             }
             form_C_read_guess_update();
+            timer_off("REKS: form_C");
             return;
         }
 
@@ -5518,6 +5534,7 @@ void REKS::form_C(double shift) {
         }
         diagonalize_F(Fa_, Ca_, epsilon_a_);
         find_occupation();
+        timer_off("REKS: form_C");
         return;
     }
 
@@ -5703,6 +5720,7 @@ void REKS::form_C(double shift) {
             outfile->Printf("    eps(%d) = %10.6f\n", i, eps_p[i]);
         }
     }
+    timer_off("REKS: form_C");
 }
 
 // ---------------------------------------------------------------------------
@@ -5760,6 +5778,7 @@ void REKS::form_C(double shift) {
 // percent) -> small trust-region step in joint (kappa, FON) space ->
 // descent toward the 0.86 stationary point without basin hop.
 void REKS::form_C_read_guess_update() {
+    timer_on("REKS: form_C_read_guess_update");
     const int N = nsopi_[0];
     const int n_act = static_cast<int>(active_mo_indices_.size());
 
@@ -5813,6 +5832,7 @@ void REKS::form_C_read_guess_update() {
         }
         outfile->Printf("\n");
     }
+    timer_off("REKS: form_C_read_guess_update");
 }
 
 double REKS::compute_E() {
@@ -6127,12 +6147,19 @@ void REKS::print_fon_info() const {
 // ============================================================================
 
 REKS::SIProperties REKS::compute_state_properties() const {
+    timer_on("REKS: compute_state_properties");
     SIProperties out;
 
     // Guard: need converged SI with diabatic-RDM support (codegen emitted
     // fill_diabatic_RDM). Without it the RDM-based path cannot run.
-    if (si_result_.n_states < 1 || si_result_.coeffs.empty()) return out;
-    if (!active_space_->has_diabatic_rdm()) return out;
+    if (si_result_.n_states < 1 || si_result_.coeffs.empty()) {
+        timer_off("REKS: compute_state_properties");
+        return out;
+    }
+    if (!active_space_->has_diabatic_rdm()) {
+        timer_off("REKS: compute_state_properties");
+        return out;
+    }
 
     const int n_si    = si_result_.n_states;
     const int N_act   = active_space_->n_orbitals();
@@ -6253,6 +6280,7 @@ REKS::SIProperties REKS::compute_state_properties() const {
         }
     }
 
+    timer_off("REKS: compute_state_properties");
     return out;
 }
 
@@ -6467,9 +6495,18 @@ void REKS::register_si_wfn_variables(int K,
 
 reks::REKSActiveSpace::StateNaturalOrbitals
 REKS::compute_state_natural() const {
-    if (si_result_.n_states < 1 || !active_space_) return {};
-    if (!active_space_->has_diabatic_rdm()) return {};
-    return active_space_->compute_state_natural_orbitals(si_result_);
+    timer_on("REKS: compute_state_natural");
+    if (si_result_.n_states < 1 || !active_space_) {
+        timer_off("REKS: compute_state_natural");
+        return {};
+    }
+    if (!active_space_->has_diabatic_rdm()) {
+        timer_off("REKS: compute_state_natural");
+        return {};
+    }
+    auto result = active_space_->compute_state_natural_orbitals(si_result_);
+    timer_off("REKS: compute_state_natural");
+    return result;
 }
 
 void REKS::print_state_natural(

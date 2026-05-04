@@ -43,6 +43,7 @@
 #include "reks_fon_solver.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
+#include "psi4/libqt/qt.h"
 #include <stdexcept>
 #include <cmath>
 #include <cstring>
@@ -1221,6 +1222,7 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
     const std::vector<double>& E_micro,
     int debug_level) {
     if (m_post_scf_optimized_) return;
+    timer_on("REKS: optimize_m_geminals_post_scf");
 
     constexpr int MAX_OUTER = 5;
     constexpr double TOL = 1e-7;
@@ -1246,6 +1248,7 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
 
     if (groups.empty()) {
         m_post_scf_optimized_ = true;
+        timer_off("REKS: optimize_m_geminals_post_scf");
         return;
     }
 
@@ -1367,6 +1370,7 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
     }
 
     m_post_scf_optimized_ = true;
+    timer_off("REKS: optimize_m_geminals_post_scf");
 }
 
 // ============================================================================
@@ -1381,6 +1385,7 @@ void REKSActiveSpace::optimize_n_geminals_post_scf(
     const std::vector<double>& E_micro,
     int debug_level) {
     if (n_post_scf_optimized_) return;
+    timer_on("REKS: optimize_n_geminals_post_scf");
 
     constexpr int MAX_OUTER = 5;
     constexpr double TOL = 1e-7;
@@ -1403,6 +1408,7 @@ void REKSActiveSpace::optimize_n_geminals_post_scf(
 
     if (groups.empty()) {
         n_post_scf_optimized_ = true;
+        timer_off("REKS: optimize_n_geminals_post_scf");
         return;
     }
 
@@ -1520,6 +1526,7 @@ void REKSActiveSpace::optimize_n_geminals_post_scf(
     }
 
     n_post_scf_optimized_ = true;
+    timer_off("REKS: optimize_n_geminals_post_scf");
 }
 
 // ============================================================================
@@ -1961,6 +1968,7 @@ void REKSActiveSpace::build_default_pipeline() {
 
 void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
                                  const FONSolverContext& ctx) {
+    timer_on("REKS: solve_fon");
     // Lazy init of persistent context
     if (fon_ctx_.prev_fon.empty()) {
         init_fon_solver_state();
@@ -1983,6 +1991,7 @@ void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
     fon_diagnostics_.reset();
 
     fon_pipeline_.run(fon, E_micro, *this, fon_ctx_);
+    timer_off("REKS: solve_fon");
 }
 
 // ============================================================================
@@ -2250,6 +2259,7 @@ void REKSActiveSpace::fill_diabatic_RDM(
 
 std::vector<double>
 REKSActiveSpace::build_diabatic_RDM_tensor(int n_si) const {
+    timer_on("REKS: build_diabatic_RDM_tensor");
     const int N     = n_orbitals();
     const int n_mic = n_microstates();
     const size_t N2 = static_cast<size_t>(N) * N;
@@ -2277,6 +2287,7 @@ REKSActiveSpace::build_diabatic_RDM_tensor(int n_si) const {
             block[p * N + p] = n_p;
         }
     }
+    timer_off("REKS: build_diabatic_RDM_tensor");
     return rho;
 }
 
