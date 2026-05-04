@@ -42,6 +42,9 @@
 #include <tuple>
 #include <utility>
 #include <array>
+#include <chrono>
+#include <map>
+#include <string>
 
 namespace psi {
 namespace scf {
@@ -188,6 +191,23 @@ class REKS : public HF {
     // ========================================================================
 
     int reks_debug_ = 0;           ///< 0=none, 1=energies, 2=matrices, 3=all
+
+    // ========================================================================
+    // Stage timing (chrono-based, parallel to timer_on/off; gated by reks_debug_>=1)
+    // ========================================================================
+
+    mutable std::map<std::string, double> scf_iter_times_;   ///< current SCF iteration accumulator
+    mutable std::map<std::string, double> scf_total_times_;  ///< sum over all SCF iterations
+    mutable std::map<std::string, double> post_scf_times_;   ///< post-SCF accumulator (compute_si etc.)
+    mutable std::chrono::steady_clock::time_point iter_start_time_;
+    mutable std::chrono::steady_clock::time_point scf_start_time_;
+    mutable int last_logged_iter_ = -1;
+    mutable int n_iters_logged_ = 0;
+    mutable bool scf_summary_printed_ = false;
+
+    void log_iter_timings_(int iter, double iter_total_seconds) const;
+    void log_scf_summary_() const;
+    void log_post_scf_summary_(const char* phase_label) const;
 
     // ========================================================================
     // Orbital Localization for Active Space

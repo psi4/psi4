@@ -68,9 +68,39 @@
 #include <limits>   // for std::numeric_limits<double>::quiet_NaN()
 #include <numeric>  // for std::iota
 #include <set>      // for duplicate-K detection in REKS_MULTI_SI
+#include <chrono>
 
 namespace psi {
 namespace scf {
+
+namespace {
+
+// RAII wall-time accumulator for [TIME] log output.
+// nullptr bucket -> no-op (zero overhead when reks_debug_ < 1).
+class ScopedStage {
+   public:
+    ScopedStage(std::map<std::string, double>* bucket, const char* key)
+        : bucket_(bucket), key_(key) {
+        if (bucket_) start_ = std::chrono::steady_clock::now();
+    }
+    ~ScopedStage() {
+        if (bucket_) {
+            auto dt = std::chrono::duration<double>(
+                          std::chrono::steady_clock::now() - start_)
+                          .count();
+            (*bucket_)[key_] += dt;
+        }
+    }
+    ScopedStage(const ScopedStage&) = delete;
+    ScopedStage& operator=(const ScopedStage&) = delete;
+
+   private:
+    std::map<std::string, double>* bucket_;
+    const char* key_;
+    std::chrono::steady_clock::time_point start_;
+};
+
+}  // anonymous namespace
 
 REKS::REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> func)
     : HF(ref_wfn, func, Process::environment.options, PSIO::shared_object()) {
@@ -541,6 +571,7 @@ void REKS::finalize() {
 }
 
 SharedMatrix REKS::build_generalized_fock() const {
+    ScopedStage _ss_bgf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "build_generalized_fock");
     // Build ASYMMETRIC generalized Fock matrix for orbital gradient
     //
     // For MCSCF/REKS, the generalized Fock matrix is defined as:
@@ -710,6 +741,7 @@ void REKS::combined_step() {
     // Fa_ may have been DIIS-extrapolated.
 
     timer_on("REKS: combined_step");
+    ScopedStage _ss_cs(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "combined_step");
 
     int n_act = static_cast<int>(active_mo_indices_.size());
     int n_rot = n_act * (n_act - 1) / 2;
@@ -2797,6 +2829,7 @@ void REKS::allocate_reks_matrices() {
 
 void REKS::build_base_densities() {
     timer_on("REKS: build_base_densities");
+    ScopedStage _ss_bbd(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "build_base_densities");
     // Builds base density matrices for all occupation patterns from current orbitals Ca_
     // For REKS(2,2): patterns 0-3 (D00, D01, D10, D11)
     // For REKS(4,4): patterns 0-15
@@ -2860,6 +2893,7 @@ void REKS::build_base_densities() {
 
 void REKS::compute_weighting_factors() {
     timer_on("REKS: compute_weighting_factors");
+    ScopedStage _ss_cwf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "compute_weighting_factors");
     // Compute microstate weights from active space
     active_space_->compute_weights(C_micro_);
 
@@ -2898,6 +2932,7 @@ void REKS::compute_weighting_factors() {
 
 void REKS::build_sa_focks() {
     timer_on("REKS: build_sa_focks");
+    ScopedStage _ss_bsf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "build_sa_focks");
     // Build UHF-like Fock matrices for SA microstates only (L=0..n_sa-1).
     // SI-only microstates (L=n_sa..n_total-1) have C_L=0 during SCF and are
     // computed post-SCF by compute_si().
@@ -3281,6 +3316,15 @@ void REKS::build_sa_focks() {
 void REKS::compute_si() {
     if (si_computed_) return;
     timer_on("REKS: compute_si");
+    // [TIME] SCF SUMMARY trigger: SCF is finished by the time we reach compute_si.
+    if (reks_debug_ >= 1 && !scf_summary_printed_) {
+        log_scf_summary_();
+        scf_summary_printed_ = true;
+        post_scf_times_.clear();
+    }
+    auto _csi_t0 = (reks_debug_ >= 1)
+        ? std::chrono::steady_clock::now()
+        : std::chrono::steady_clock::time_point{};
 
     int n_sa = active_space_->n_sa_microstates();
     int n_total = active_space_->n_microstates();
@@ -3458,11 +3502,17 @@ void REKS::compute_si() {
     // sum_{K in owners} E_K via per-geminal NR with outer Gauss-Seidel sweep.
     outfile->Printf("  Stage II: optimize_n_geminals_post_scf (non-SA only)...\n");
     outfile->Flush();
-    active_space_->optimize_n_geminals_post_scf(E_micro_, reks_debug_);
+    {
+        ScopedStage _ss_onp(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "optimize_n_post");
+        active_space_->optimize_n_geminals_post_scf(E_micro_, reks_debug_);
+    }
 
     outfile->Printf("  Stage II: optimize_m_geminals_post_scf (non-SA only)...\n");
     outfile->Flush();
-    active_space_->optimize_m_geminals_post_scf(E_micro_, reks_debug_);
+    {
+        ScopedStage _ss_omp(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "optimize_m_post");
+        active_space_->optimize_m_geminals_post_scf(E_micro_, reks_debug_);
+    }
 
     if (reks_debug_ >= 1) {
         outfile->Printf("\n  --- Stage II FON Summary ---\n");
@@ -3494,14 +3544,22 @@ void REKS::compute_si() {
 
     outfile->Printf("  Stage IV: compute_SI_energies (final)...\n");
     outfile->Flush();
-    si_result_ = active_space_->compute_SI_energies(E_micro_, F_MO_alpha_full, F_MO_beta_full,
-                                                    lagr, active_mo_indices_, active_eri);
+    {
+        ScopedStage _ss_cse(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "compute_SI_energies");
+        si_result_ = active_space_->compute_SI_energies(E_micro_, F_MO_alpha_full, F_MO_beta_full,
+                                                        lagr, active_mo_indices_, active_eri);
+    }
 
     outfile->Printf("  Stage IV: done.\n");
     outfile->Flush();
 
     si_computed_ = true;
     timer_off("REKS: compute_si");
+    if (reks_debug_ >= 1) {
+        post_scf_times_["compute_si"] += std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - _csi_t0).count();
+        log_post_scf_summary_("compute_si");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -3807,6 +3865,7 @@ void REKS::compute_gamma_vectors(const std::vector<double>& pair_eris, int M, st
 
 void REKS::compute_sa_energies() {
     timer_on("REKS: compute_sa_energies");
+    ScopedStage _ss_csae(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "compute_sa_energies");
     // E_L = tr(D^alpha_L * H) + tr(D^beta_L * H)
     //     + 0.5 * [tr(D^alpha_L * G^alpha_L) + tr(D^beta_L * G^beta_L)]
     //     + E_nuc + E_xc_correction
@@ -3955,6 +4014,7 @@ void REKS::debug_fon_solver() {
     // Based on Filatov's rexslv4x4/rexgrvb24 algorithm, generalized to N dimensions.
 
     timer_on("REKS: debug_fon_solver");
+    ScopedStage _ss_dfs(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "debug_fon_solver");
 
     // Skip if E_micro_ not yet computed
     if (std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD &&
@@ -4095,6 +4155,7 @@ void REKS::gvb_fon_step() {
     // orbitals gradually localize through F^g DIIS.
 
     timer_on("REKS: gvb_fon_step");
+    ScopedStage _ss_gfs(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "gvb_fon_step");
 
     // Skip if E_micro_ not yet computed
     if (std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD &&
@@ -4518,6 +4579,7 @@ void REKS::gvb_fon_step() {
 
 void REKS::ci_fon_solver() {
     timer_on("REKS: ci_fon_solver");
+    ScopedStage _ss_cfs(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "ci_fon_solver");
     // FON from CI Hamiltonian diagonalization ONLY, no NR refinement.
     //
     // For GVB-DIIS: the NR refinement pushes CI-init FON back to the boundary
@@ -4585,6 +4647,9 @@ void REKS::ci_fon_solver() {
 
 void REKS::form_D() {
     timer_on("REKS: form_D");
+    auto _form_D_t0 = (reks_debug_ >= 1)
+        ? std::chrono::steady_clock::now()
+        : std::chrono::steady_clock::time_point{};
     // 1. Build standard density Da_ = C_occ * C_occ^T (needed for DIIS, convergence checks)
     auto C_occ = Ca_subset("SO", "OCC");
     // [READ_DBG] trace OCC subset size vs. expected active space
@@ -4650,11 +4715,32 @@ void REKS::form_D() {
         }
         outfile->Printf("  <r|r> = %12.8f, <s|s> = %12.8f (should be 1.0)\n", norm_r, norm_s);
     }
+    if (reks_debug_ >= 1) {
+        scf_iter_times_["form_D"] += std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - _form_D_t0).count();
+        if (iteration_ > 0 && iteration_ != last_logged_iter_) {
+            double iter_total = std::chrono::duration<double>(
+                std::chrono::steady_clock::now() - iter_start_time_).count();
+            log_iter_timings_(iteration_, iter_total);
+            for (const auto& kv : scf_iter_times_) scf_total_times_[kv.first] += kv.second;
+            ++n_iters_logged_;
+            last_logged_iter_ = iteration_;
+        }
+    }
     timer_off("REKS: form_D");
 }
 
 void REKS::form_G() {
     timer_on("REKS: form_G");
+    // [TIME] iteration boundary: reset per-iter accumulator on first form_G of a real SCF iter.
+    if (reks_debug_ >= 1 && iteration_ > 0 && iteration_ != last_logged_iter_) {
+        if (n_iters_logged_ == 0) {
+            scf_start_time_ = std::chrono::steady_clock::now();
+        }
+        scf_iter_times_.clear();
+        iter_start_time_ = std::chrono::steady_clock::now();
+    }
+    ScopedStage _ss_form_G(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_G");
     // [READ_DBG] form_G entry trace (only first iters)
     if (reks_debug_ >= 1 && iteration_ <= 2) {
         outfile->Printf("  [READ_DBG] form_G entry: iter=%d sad_=%d  Ca_subset(OCC).colspi=%d  nalphapi_[0]=%d\n",
@@ -4777,6 +4863,7 @@ void REKS::form_G() {
 
 void REKS::form_F() {
     timer_on("REKS: form_F");
+    ScopedStage _ss_form_F(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_F");
     // [READ_DBG] At iter <= 0: snapshot the INCOMING Fa_ (which is the LOADED
     // .180.npy Fock on READ guess, or SAD's H+G on cold start) BEFORE form_F
     // rebuilds it from microstate Focks + current FON. If the saved orbitals
@@ -5506,6 +5593,7 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
 
 void REKS::form_C(double shift) {
     timer_on("REKS: form_C");
+    ScopedStage _ss_form_C(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_C");
     // For initial guess (iteration_ <= 0): dispatch between READ-guess and
     // cold-start paths.
     //
@@ -5779,6 +5867,7 @@ void REKS::form_C(double shift) {
 // descent toward the 0.86 stationary point without basin hop.
 void REKS::form_C_read_guess_update() {
     timer_on("REKS: form_C_read_guess_update");
+    ScopedStage _ss_fcrgu(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_C_read_guess_update");
     const int N = nsopi_[0];
     const int n_act = static_cast<int>(active_mo_indices_.size());
 
@@ -6148,6 +6237,9 @@ void REKS::print_fon_info() const {
 
 REKS::SIProperties REKS::compute_state_properties() const {
     timer_on("REKS: compute_state_properties");
+    auto _csp_t0 = (reks_debug_ >= 1)
+        ? std::chrono::steady_clock::now()
+        : std::chrono::steady_clock::time_point{};
     SIProperties out;
 
     // Guard: need converged SI with diabatic-RDM support (codegen emitted
@@ -6281,6 +6373,11 @@ REKS::SIProperties REKS::compute_state_properties() const {
     }
 
     timer_off("REKS: compute_state_properties");
+    if (reks_debug_ >= 1) {
+        post_scf_times_["state_properties"] += std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - _csp_t0).count();
+        log_post_scf_summary_("state_properties");
+    }
     return out;
 }
 
@@ -6424,6 +6521,7 @@ void REKS::register_si_wfn_variables(int K,
     // diagonal (K == L) blocks are built from microstate occupations.
     if (active_space_->has_diabatic_rdm()) {
         const int N_act = active_space_->n_orbitals();
+        ScopedStage _ss_bdr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "build_diabatic_rdm");
         std::vector<double> rho_diab =
             active_space_->build_diabatic_RDM_tensor(n);
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
@@ -6496,6 +6594,9 @@ void REKS::register_si_wfn_variables(int K,
 reks::REKSActiveSpace::StateNaturalOrbitals
 REKS::compute_state_natural() const {
     timer_on("REKS: compute_state_natural");
+    auto _csn_t0 = (reks_debug_ >= 1)
+        ? std::chrono::steady_clock::now()
+        : std::chrono::steady_clock::time_point{};
     if (si_result_.n_states < 1 || !active_space_) {
         timer_off("REKS: compute_state_natural");
         return {};
@@ -6506,6 +6607,11 @@ REKS::compute_state_natural() const {
     }
     auto result = active_space_->compute_state_natural_orbitals(si_result_);
     timer_off("REKS: compute_state_natural");
+    if (reks_debug_ >= 1) {
+        post_scf_times_["state_natural"] += std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - _csn_t0).count();
+        log_post_scf_summary_("state_natural");
+    }
     return result;
 }
 
@@ -7561,6 +7667,74 @@ void REKS::print_ipr_final_diagnostic() const {
         (last_ipr_total_ < 0.5 * (ipr_loc_ref + ipr_can_ref))
         ? "CANONICAL" : "LOCALIZED (WARNING)";
     outfile->Printf("  [IPR] final: basin verdict = %s\n", verdict);
+}
+
+// ============================================================================
+// [TIME] logging helpers (chrono-based; gated by reks_debug_ >= 1).
+// Sub-stages are nested inside top-level stages, so the printed breakdown
+// is NOT a disjoint partition. The leading "total" is wall time of the
+// enclosing scope; sub-stages are per-method self+children measurements.
+// ============================================================================
+
+namespace {
+
+// Fixed key order for SCF-iter and SCF-summary output.
+const char* const kScfStageOrder[] = {
+    "form_G",       "build_sa_focks",        "compute_sa_energies",
+    "compute_weighting_factors",
+    "form_F",       "build_generalized_fock",
+    "form_C",       "combined_step",         "form_C_read_guess_update",
+    "form_D",       "build_base_densities",
+    "ci_fon_solver","gvb_fon_step",          "debug_fon_solver",
+};
+
+// Fixed key order for post-SCF output.
+const char* const kPostScfStageOrder[] = {
+    "compute_si",        "compute_SI_energies",
+    "optimize_m_post",   "optimize_n_post",
+    "state_properties",  "state_natural",     "build_diabatic_rdm",
+};
+
+void print_breakdown(const std::map<std::string, double>& bucket,
+                     const char* const* keys, std::size_t n) {
+    for (std::size_t i = 0; i < n; ++i) {
+        auto it = bucket.find(keys[i]);
+        if (it == bucket.end() || it->second <= 0.0) continue;
+        outfile->Printf("  %s=%.3fms", keys[i], it->second * 1000.0);
+    }
+}
+
+}  // anonymous namespace
+
+void REKS::log_iter_timings_(int iter, double iter_total_seconds) const {
+    outfile->Printf("[TIME] iter=%d  total=%.3fms", iter, iter_total_seconds * 1000.0);
+    print_breakdown(scf_iter_times_,
+                    kScfStageOrder,
+                    sizeof(kScfStageOrder) / sizeof(kScfStageOrder[0]));
+    outfile->Printf("\n");
+}
+
+void REKS::log_scf_summary_() const {
+    double scf_total = std::chrono::duration<double>(
+                           std::chrono::steady_clock::now() - scf_start_time_)
+                           .count();
+    outfile->Printf("[TIME] SCF SUMMARY  iters=%d  total=%.3fs", n_iters_logged_, scf_total);
+    for (auto key : kScfStageOrder) {
+        auto it = scf_total_times_.find(key);
+        if (it == scf_total_times_.end() || it->second <= 0.0) continue;
+        outfile->Printf("  %s=%.3fs", key, it->second);
+    }
+    outfile->Printf("\n");
+}
+
+void REKS::log_post_scf_summary_(const char* phase_label) const {
+    double total = 0.0;
+    for (const auto& kv : post_scf_times_) total += kv.second;
+    outfile->Printf("[TIME] POST-SCF (%s done)  total=%.3fms", phase_label, total * 1000.0);
+    print_breakdown(post_scf_times_,
+                    kPostScfStageOrder,
+                    sizeof(kPostScfStageOrder) / sizeof(kPostScfStageOrder[0]));
+    outfile->Printf("\n");
 }
 
 }  // namespace scf
