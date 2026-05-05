@@ -35,6 +35,7 @@
 #include "reks_trah_solver.h"
 #include "reks_gradient_engine.h"
 #include "reks_gvb_diis.h"
+#include "reks_orbital_diis.h"
 #include "psi4/libfock/v.h"
 #include <vector>
 #include <memory>
@@ -476,6 +477,16 @@ class REKS : public HF {
     bool gvb_diis_had_swaps_ = false;          ///< Orbital swaps in previous form_C (reset DIIS)
     int gvb_diis_start_ = 5;                   ///< First iteration to use F^g (burn-in with F_reks)
     bool gvb_fon_initialized_ = false;         ///< First gvb_fon_step() call sets FON=1.0
+
+    // ----- Orbital-rotation DIIS path (Sano 1995 / Brorsen 2024) -----
+    // Co-exists with the CFM (Muller 1994) path. Selected at runtime via
+    // REKS_DIIS_FORMULATION = CFM (default) or ORBITAL.
+    enum class DIISFormulation { CFM, ORBITAL };
+    DIISFormulation diis_formulation_ = DIISFormulation::CFM;
+    reks::OrbitalDIISEngine orbital_diis_;       ///< Orbital-rotation DIIS engine
+    SharedMatrix Ca_ref_;                          ///< Frozen baseline for cumulative kappa
+    std::vector<double> orbital_diis_cum_kappa_;   ///< Current cumulative kappa (size n_nonred)
+    int orbital_diis_cap_streak_ = 0;              ///< Consecutive iters where step cap fired
 
     /// Compute full orbital gradient norm from generalized Fock matrix.
     /// Includes all rotation pairs: active-active, core-active, core-virtual, active-virtual.

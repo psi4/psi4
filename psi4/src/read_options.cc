@@ -1742,6 +1742,11 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_bool("LEVEL_SHIFT_ADAPT", true);
         /*- Iteration to start GVB-DIIS. Before this, standard F_reks is used (burn-in). -*/
         options.add_int("REKS_GVB_DIIS_START", 5);
+        /*- DIIS formulation for REKS_GVB_DIIS. CFM = Muller 1994 multishell-Fock
+            (default, backwards compatible). ORBITAL = Sano 1995 / Ionova-Carter
+            orbital-rotation DIIS: extrapolates skew-symmetric kappa generators
+            in MO basis, bypasses Fock diagonalization for the orbital update. -*/
+        options.add_str("REKS_DIIS_FORMULATION", "CFM", "CFM ORBITAL");
         /*- Activate experimental FON solver path for debugging and development.
             When true, replaces the default FON optimization in form_G() with
             debug_fon_solver(), which provides verbose logging and serves as

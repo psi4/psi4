@@ -2676,6 +2676,21 @@ void REKS::reks_common_init() {
         gvb_diis_ = reks::GVBDIISEngine(cfg);
         gvb_diis_.reset();
         gvb_diis_start_ = options_.get_int("REKS_GVB_DIIS_START");
+
+        // DIIS formulation: CFM (Muller, default) or ORBITAL (Sano 1995 / Brorsen 2024)
+        std::string diis_form = options_.get_str("REKS_DIIS_FORMULATION");
+        diis_formulation_ = (diis_form == "ORBITAL") ? DIISFormulation::ORBITAL
+                                                     : DIISFormulation::CFM;
+        if (diis_formulation_ == DIISFormulation::ORBITAL) {
+            outfile->Printf("  GVB-DIIS formulation: ORBITAL (Sano 1995 / Brorsen 2024)\n");
+            reks::OrbitalDIISEngine::Config ocfg;
+            ocfg.max_vectors = options_.get_int("DIIS_MAX_VECS");
+            orbital_diis_ = reks::OrbitalDIISEngine(ocfg);
+            orbital_diis_.reset();
+            orbital_diis_cum_kappa_.clear();
+            orbital_diis_cap_streak_ = 0;
+            Ca_ref_.reset();
+        }
     }
 
     // Experimental FON solver
@@ -5151,34 +5166,76 @@ void REKS::form_F() {
     // Step 4: Transform to AO and set Fa_
     auto SC = linalg::doublet(S_, Ca_, false, false);  // S * C
 
-    // GVB-DIIS: activate when iteration >= gvb_diis_start_ AND gorb is small enough.
-    // Computing gorb during TRAH warmup ensures we don't switch prematurely.
+    // GVB-DIIS: activate when iteration >= gvb_diis_start_.
+    // CFM mode requires gorb < 1e-3 (CFM is unstable outside its convergence radius).
+    // ORBITAL mode (Sano 1995) activates immediately: it works regardless of guess
+    // quality -- gating it on gorb would defeat its purpose (Plan §8.2).
     if (use_gvb_diis_ && !gvb_diis_active_ && iteration_ >= gvb_diis_start_) {
-        // Compute gorb to check if TRAH has converged enough for GVB-DIIS
-        auto F_gen_check = build_generalized_fock();
-        double gorb_check = compute_full_gradient_norm(F_gen_check);
-        double gorb_thresh = 1e-3;  // DIIS convergence radius
+        bool gate_passes = false;
+        double gorb_check = 0.0;
+        if (diis_formulation_ == DIISFormulation::ORBITAL) {
+            gate_passes = true;
+        } else {
+            auto F_gen_check = build_generalized_fock();
+            gorb_check = compute_full_gradient_norm(F_gen_check);
+            const double gorb_thresh = 1e-3;
+            gate_passes = (gorb_check < gorb_thresh || !use_trah_);
+            if (!gate_passes && reks_debug_ >= 1) {
+                outfile->Printf("  [GVB-DIIS] iter=%d WAITING: gorb=%.3e > thresh=%.3e\n",
+                                iteration_, gorb_check, gorb_thresh);
+            }
+        }
 
-        if (gorb_check < gorb_thresh || !use_trah_) {
+        if (gate_passes) {
             gvb_diis_active_ = true;
             gvb_diis_.reset();
             gvb_diis_gorb_prev_ = 0.0;
             gvb_diis_stall_count_ = 0;
-            if (reks_debug_ >= 0) {
-                outfile->Printf("  [GVB-DIIS] iter=%d SWITCH: %s -> GVB-DIIS (gorb=%.3e)\n", iteration_,
-                                use_trah_ ? "TRAH" : "burn-in", gorb_check);
+
+            if (diis_formulation_ == DIISFormulation::ORBITAL) {
+                int nmo_act = Ca_->colspi()[0];
+                int n_act = static_cast<int>(active_mo_indices_.size());
+                int first_virt = (n_act > 0) ? active_mo_indices_.back() + 1 : Ncore_;
+                int n_virt = nmo_act - first_virt;
+                Ca_ref_ = Ca_->clone();
+                Ca_ref_->set_name("Ca_ref (orbital DIIS)");
+                orbital_diis_.reset();
+                orbital_diis_cum_kappa_.assign(
+                    reks::OrbitalDIISEngine::n_nonred(Ncore_, n_act, n_virt), 0.0);
+                orbital_diis_cap_streak_ = 0;
+                if (reks_debug_ >= 0) {
+                    outfile->Printf(
+                        "  [GVB-DIIS] iter=%d SWITCH: %s -> ORBITAL-DIIS (n_kappa=%d)\n",
+                        iteration_, use_trah_ ? "TRAH" : "burn-in",
+                        static_cast<int>(orbital_diis_cum_kappa_.size()));
+                }
+            } else if (reks_debug_ >= 0) {
+                outfile->Printf("  [GVB-DIIS] iter=%d SWITCH: %s -> GVB-DIIS (gorb=%.3e)\n",
+                                iteration_, use_trah_ ? "TRAH" : "burn-in", gorb_check);
             }
-        } else if (reks_debug_ >= 1) {
-            outfile->Printf("  [GVB-DIIS] iter=%d WAITING: gorb=%.3e > thresh=%.3e\n", iteration_, gorb_check,
-                            gorb_thresh);
         }
     }
 
     if (gvb_diis_active_) {
         // Reset DIIS history if orbital swaps occurred in previous form_C.
-        // Swaps change MO ordering, making stored AO Fock/error vectors inconsistent.
+        // Swaps change MO ordering: stored AO/MO error vectors AND cumulative
+        // kappa interpretation become inconsistent. ORBITAL mode also re-baselines
+        // Ca_ref_ to current Ca_ (otherwise cumulative kappa is interpreted in
+        // a stale frame).
         if (gvb_diis_had_swaps_) {
             gvb_diis_.reset();
+            if (diis_formulation_ == DIISFormulation::ORBITAL) {
+                int nmo_loc = Ca_->colspi()[0];
+                int n_act_loc = static_cast<int>(active_mo_indices_.size());
+                int first_virt_loc = (n_act_loc > 0) ? active_mo_indices_.back() + 1 : Ncore_;
+                int n_virt_loc = nmo_loc - first_virt_loc;
+                Ca_ref_ = Ca_->clone();
+                Ca_ref_->set_name("Ca_ref (orbital DIIS)");
+                orbital_diis_.reset();
+                orbital_diis_cum_kappa_.assign(
+                    reks::OrbitalDIISEngine::n_nonred(Ncore_, n_act_loc, n_virt_loc), 0.0);
+                orbital_diis_cap_streak_ = 0;
+            }
             gvb_diis_had_swaps_ = false;
             if (reks_debug_ >= 1) {
                 outfile->Printf("  [GVB-DIIS] iter=%d RESET: orbital swap detected\n", iteration_);
@@ -5207,6 +5264,91 @@ void REKS::form_F() {
             print_ipr_iteration_diagnostic(iteration_, g_orb_max);
         }
 
+        // ----------------------------------------------------------------
+        // ORBITAL-DIIS path (Sano 1995 / Brorsen 2024). Bypasses the entire
+        // Fock-diag pipeline: extrapolated cumulative kappa drives Ca_ in
+        // form_C via expm(K) * Ca_ref_.
+        // ----------------------------------------------------------------
+        if (diis_formulation_ == DIISFormulation::ORBITAL) {
+            // Phase B: compute two-electron Hessian corrections (active-active
+            // and core-active only; active-virt and core-virt are pure 1e).
+            int M = Ncore_ + static_cast<int>(active_mo_indices_.size());
+            auto pair_eris = compute_pair_eris();
+            std::vector<double> gamma_aa, gamma_ca;
+            compute_gamma_vectors(pair_eris, M, gamma_aa, gamma_ca);
+
+            // 1. Compute per-iter Newton step (un-extrapolated kappa).
+            auto error = orbital_diis_.compute_newton_rotation(
+                F_gen_, F_MO_alpha_sa_, F_MO_beta_sa_, C_micro_, active_space_.get(),
+                active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca, reks_debug_, iteration_);
+
+            // 2. Build trial cumulative kappa = previous + Newton step (Brorsen Eq. 5).
+            std::vector<double> cum_trial = orbital_diis_cum_kappa_;
+            const int n_kappa = static_cast<int>(error.size());
+            if (static_cast<int>(cum_trial.size()) != n_kappa) {
+                // Shouldn't happen unless active space changed; resize defensively.
+                cum_trial.assign(n_kappa, 0.0);
+            }
+            for (int k = 0; k < n_kappa; ++k) cum_trial[k] += error[k];
+
+            // 3. Store and extrapolate.
+            orbital_diis_.store(cum_trial, error);
+            std::vector<double> kappa_opt = orbital_diis_.extrapolate();
+            bool extrap_ok = !kappa_opt.empty();
+            if (!extrap_ok) {
+                kappa_opt = cum_trial;  // fall back to raw Newton step
+            }
+
+            // 4. Step cap (Plan §8.3): scale down if any |entry| > max_step_kappa.
+            bool capped = orbital_diis_.apply_step_cap(kappa_opt);
+            if (capped) {
+                ++orbital_diis_cap_streak_;
+                if (reks_debug_ >= 0) {
+                    double max_abs = 0.0;
+                    for (double v : kappa_opt) max_abs = std::max(max_abs, std::abs(v));
+                    outfile->Printf("  [ORB-DIIS] iter=%d step cap fired (max=%.4f, streak=%d)\n",
+                                    iteration_, max_abs, orbital_diis_cap_streak_);
+                }
+                if (orbital_diis_cap_streak_ >= 3) {
+                    orbital_diis_.reset();
+                    orbital_diis_cap_streak_ = 0;
+                    if (reks_debug_ >= 0) {
+                        outfile->Printf(
+                            "  [ORB-DIIS] iter=%d streak threshold reached: reset history\n",
+                            iteration_);
+                    }
+                }
+            } else {
+                orbital_diis_cap_streak_ = 0;
+            }
+
+            // 5. Adopt extrapolated cumulative kappa as new state (consumed in form_C).
+            orbital_diis_cum_kappa_ = kappa_opt;
+
+            // 6. Gradient norm + diagnostics.
+            gvb_diis_gorb_norm_ = compute_full_gradient_norm(F_gen_);
+            if (reks_debug_ >= 1) {
+                double err_max = 0.0;
+                for (double e : error) err_max = std::max(err_max, std::abs(e));
+                outfile->Printf(
+                    "  [ORB-DIIS] iter=%d count=%d err_max=%.3e gorb=%.3e extrap=%s |c|^2=%.3e\n",
+                    iteration_, orbital_diis_.count(), err_max, gvb_diis_gorb_norm_,
+                    extrap_ok ? "yes" : "no", orbital_diis_.last_c_norm_sq());
+                if (extrap_ok) {
+                    auto q = orbital_diis_.last_coefficients();
+                    outfile->Printf("  [ORB-DIIS] iter=%d coeffs:", iteration_);
+                    for (size_t k = 0; k < q.size(); ++k) outfile->Printf(" %.4f", q[k]);
+                    outfile->Printf("\n");
+                }
+            }
+
+            // 7. Build placeholder Fa_ for SCF monitor / epsilon_a (orbital update
+            // does NOT use it; form_C(ORBITAL) overrides Ca_ via expm).
+            auto F_reks_AO = linalg::triplet(SC, F_reks_, SC, false, false, true);
+            F_reks_->copy(F_reks_AO);
+            Fa_->copy(F_reks_);
+            Fb_->copy(Fa_);
+        } else {
         // Phase B: compute two-electron Hessian corrections
         int M = Ncore_ + static_cast<int>(active_mo_indices_.size());
         auto pair_eris = compute_pair_eris();
@@ -5445,6 +5587,7 @@ void REKS::form_F() {
                 outfile->Printf("\n");
             }
         }
+        }  // end CFM else-branch (diis_formulation_ == CFM)
     } else {
         // Standard path: transform F_reks to AO
         auto F_reks_AO = linalg::triplet(SC, F_reks_, SC, false, false, true);
@@ -5617,6 +5760,35 @@ void REKS::form_C(double shift) {
         }
         diagonalize_F(Fa_, Ca_, epsilon_a_);
         find_occupation();
+        timer_off("REKS: form_C");
+        return;
+    }
+
+    // ORBITAL-DIIS path: extrapolated cumulative kappa drives Ca_ directly.
+    // Bypasses Fock-diag pipeline (staircase, OrbitalGuard, swap tracking) --
+    // Sano-style DIIS does its own step control via cap + history reset.
+    if (gvb_diis_active_ && diis_formulation_ == DIISFormulation::ORBITAL) {
+        const int N_orb = Ca_->colspi()[0];
+        auto Ca_new = orbital_diis_.apply_rotation(
+            Ca_ref_, orbital_diis_cum_kappa_, active_mo_indices_, Ncore_, N_orb);
+        Ca_->copy(Ca_new);
+        Cb_->copy(Ca_);
+
+        // Eigenvalue placeholder: F_MO diagonal of (now-rotated) Fa_.
+        // Mirrors form_C_read_guess_update().
+        auto F_MO_orb = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
+        double** Fmo_orb = F_MO_orb->pointer(0);
+        double* eps_a_orb = epsilon_a_->pointer(0);
+        for (int i = 0; i < N_orb; ++i) eps_a_orb[i] = Fmo_orb[i][i];
+        epsilon_b_->copy(*epsilon_a_);
+
+        find_occupation();
+        if (reks_debug_ >= 1) {
+            double max_kappa = 0.0;
+            for (double v : orbital_diis_cum_kappa_) max_kappa = std::max(max_kappa, std::abs(v));
+            outfile->Printf("  [ORB-DIIS] iter=%d form_C: applied expm(K), max|kappa_cum|=%.4f\n",
+                            iteration_, max_kappa);
+        }
         timer_off("REKS: form_C");
         return;
     }
