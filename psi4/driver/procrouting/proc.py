@@ -1486,26 +1486,18 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
         pblock = scf_wfn.basis_projection(block_mat, dim_col, old_basis, new_basis)
         C_proj[:, cols] = np.asarray(pblock)
 
-    # ---- Phase 2: Gram-Schmidt virtual against (core + active) ----
-    # Blocks are internally orthonormal but have O(dR^2) cross-block overlap.
-    # Only virtual needs correction (active must stay untouched).
+    # ---- Phase 2: hierarchical Gram-Schmidt + within-block Lowdin ----
+    # Werner-Knowles 1985, J. Chem. Phys. 82, 5053, Sec. II.B: successive
+    # symmetric orthogonalization within ordered subspaces with priority
+    # core > active > virtual. Order matters: active must be reortho'd
+    # against core BEFORE virtual is reortho'd against [core, active],
+    # because the anchor [core, act_phase1] is not yet jointly orthonormal
+    # after Phase 1 (which only enforces in-block ortho). The reverse order
+    # leaves an O(||cross-overlap||^2) residue ~ 6e-5 in C^T S C off-diag.
     mints = core.MintsHelper(new_basis)
     S_new = np.asarray(mints.ao_overlap())
-    if n_virt > 0:
-        occ_act_cols = list(range(0, Ncore + n_act))
-        virt_cols = list(range(Ncore + n_act, nmo))
-        C_oa = C_proj[:, occ_act_cols]
-        overlap = C_oa.T @ S_new @ C_proj[:, virt_cols]
-        C_proj[:, virt_cols] -= C_oa @ overlap
-        # Re-Lowdin within virtual
-        C_blk = C_proj[:, virt_cols].copy()
-        T_blk = C_blk.T @ S_new @ C_blk
-        eigvals, eigvecs = np.linalg.eigh(T_blk)
-        eigvals = np.maximum(eigvals, 1e-10)
-        T_mhalf = eigvecs @ np.diag(1.0 / np.sqrt(eigvals)) @ eigvecs.T
-        C_proj[:, virt_cols] = C_blk @ T_mhalf
 
-    # Gram-Schmidt active against core (if Ncore > 0)
+    # 2a. Active <- project out core, then in-block Lowdin.
     if Ncore > 0:
         core_cols = list(range(0, Ncore))
         C_core = C_proj[:, core_cols]
@@ -1517,6 +1509,20 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
         eigvals = np.maximum(eigvals, 1e-10)
         T_mhalf = eigvecs @ np.diag(1.0 / np.sqrt(eigvals)) @ eigvecs.T
         C_proj[:, active_cols] = C_blk @ T_mhalf
+
+    # 2b. Virtual <- project out (core + active_new), then in-block Lowdin.
+    if n_virt > 0:
+        occ_act_cols = list(range(0, Ncore + n_act))
+        virt_cols = list(range(Ncore + n_act, nmo))
+        C_oa = C_proj[:, occ_act_cols]
+        overlap = C_oa.T @ S_new @ C_proj[:, virt_cols]
+        C_proj[:, virt_cols] -= C_oa @ overlap
+        C_blk = C_proj[:, virt_cols].copy()
+        T_blk = C_blk.T @ S_new @ C_blk
+        eigvals, eigvecs = np.linalg.eigh(T_blk)
+        eigvals = np.maximum(eigvals, 1e-10)
+        T_mhalf = eigvecs @ np.diag(1.0 / np.sqrt(eigvals)) @ eigvecs.T
+        C_proj[:, virt_cols] = C_blk @ T_mhalf
 
     # ---- Phase 3: Procrustes within active block ----
     # The n_act x n_act Lowdin in Phase 1 still introduces inter-pair mixing.
