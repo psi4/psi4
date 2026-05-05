@@ -2686,6 +2686,7 @@ void REKS::reks_common_init() {
         orbital_last_gorb_ = -1.0;
         orbital_stall_count_ = 0;
         orbital_pending_switch_to_cfm_ = false;
+        orbital_cap_fired_this_iter_ = false;
         n_fon_ref_.clear();
         m_fon_ref_.clear();
         if (diis_formulation_ == DIISFormulation::ORBITAL) {
@@ -5219,6 +5220,7 @@ void REKS::form_F() {
                 orbital_last_gorb_ = -1.0;
                 orbital_stall_count_ = 0;
                 orbital_pending_switch_to_cfm_ = false;
+                orbital_cap_fired_this_iter_ = false;
                 if (reks_debug_ >= 0) {
                     outfile->Printf(
                         "  [GVB-DIIS] iter=%d SWITCH: %s -> ORBITAL-DIIS (n_kappa=%d)\n",
@@ -5350,6 +5352,14 @@ void REKS::form_F() {
 
             // 4. Step cap (Plan §8.3): scale down if any |entry| > max_step_kappa.
             bool capped = orbital_diis_.apply_step_cap(kappa_opt);
+            // Two cap signals tracked separately:
+            //   orbital_diis_cap_streak_: consecutive cap firings; reset to 0
+            //     after streak >= 3 to clear DIIS history (this is the engine's
+            //     own self-defense against persistent saturation).
+            //   orbital_cap_fired_this_iter_: per-iter boolean used by the
+            //     limit-cycle detector below. NOT touched by the streak-reset
+            //     logic, so the detector retains a clean signal.
+            orbital_cap_fired_this_iter_ = capped;
             if (capped) {
                 ++orbital_diis_cap_streak_;
                 if (reks_debug_ >= 0) {
@@ -5394,13 +5404,17 @@ void REKS::form_F() {
             // 6a. Limit-cycle detector. The cap-saturated update map T(K) =
             // K + cap(local_newton(expm(K) * Ca_ref)) can have fixed points
             // outside the convergence basin where err_max and gorb stay
-            // constant across iterations. Sano 1995 / Brorsen 2024 assume
-            // near-convergence, so this regime is unaddressed by the engine.
-            // Detect it via err_max + gorb constancy (cap_streak is NOT
-            // checked here -- the existing reset-every-3 logic above would
-            // mask the signal) and fall back to CFM (which has implicit
-            // Fock-diag globalization).
-            if (orbital_last_err_max_ >= 0.0
+            // constant across iterations while the cap fires every iter.
+            // Sano 1995 / Brorsen 2024 assume near-convergence and don't
+            // address this regime. Detect via three coincident signals:
+            //   (a) cap fired this iter (orbital_cap_fired_this_iter_),
+            //   (b) err_max unchanged within orbital_stall_tol_,
+            //   (c) gorb unchanged within orbital_stall_tol_.
+            // Need orbital_stall_max_ consecutive iters of (a) AND (b) AND (c)
+            // to trigger fall-back. The cap signal here is the per-iter
+            // boolean, NOT the cap_streak counter (which the engine resets to
+            // 0 every 3 iters for its own DIIS-history-reset logic).
+            if (orbital_cap_fired_this_iter_ && orbital_last_err_max_ >= 0.0
                 && std::abs(err_max_now - orbital_last_err_max_) < orbital_stall_tol_
                 && std::abs(gvb_diis_gorb_norm_ - orbital_last_gorb_) < orbital_stall_tol_) {
                 ++orbital_stall_count_;
@@ -5409,7 +5423,7 @@ void REKS::form_F() {
                     if (reks_debug_ >= 0) {
                         outfile->Printf(
                             "  [ORB-DIIS] iter=%d LIMIT-CYCLE detected (err_max=%.3e gorb=%.3e "
-                            "stalled %d iters): scheduling fall-back to CFM next iter\n",
+                            "stalled %d iters with cap firing): scheduling fall-back to CFM next iter\n",
                             iteration_, err_max_now, gvb_diis_gorb_norm_, orbital_stall_count_);
                     }
                 }

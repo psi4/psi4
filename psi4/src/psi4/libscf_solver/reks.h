@@ -501,6 +501,12 @@ class REKS : public HF {
     double orbital_last_gorb_ = -1.0;
     int orbital_stall_count_ = 0;
     bool orbital_pending_switch_to_cfm_ = false;
+    /// Per-iter boolean: true if step cap fired during this form_F's ORBITAL
+    /// branch. Independent of orbital_diis_cap_streak_ (which the engine
+    /// zeroes every 3 saturating iters for its own DIIS-history-reset logic);
+    /// the limit-cycle detector reads this signal so the engine's reset does
+    /// not mask the cap-firing observation.
+    bool orbital_cap_fired_this_iter_ = false;
     /// Tolerance for considering err_max / gorb "unchanged" iter-to-iter.
     double orbital_stall_tol_ = 1e-7;
     /// Number of consecutive stalled iters before switching to CFM.
