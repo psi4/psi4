@@ -2681,8 +2681,16 @@ void REKS::reks_common_init() {
         std::string diis_form = options_.get_str("REKS_DIIS_FORMULATION");
         diis_formulation_ = (diis_form == "ORBITAL") ? DIISFormulation::ORBITAL
                                                      : DIISFormulation::CFM;
+        orbital_runtime_active_ = false;
+        orbital_last_err_max_ = -1.0;
+        orbital_last_gorb_ = -1.0;
+        orbital_stall_count_ = 0;
+        orbital_pending_switch_to_cfm_ = false;
+        n_fon_ref_.clear();
+        m_fon_ref_.clear();
         if (diis_formulation_ == DIISFormulation::ORBITAL) {
-            outfile->Printf("  GVB-DIIS formulation: ORBITAL (Sano 1995 / Brorsen 2024)\n");
+            outfile->Printf("  GVB-DIIS formulation: ORBITAL (Sano 1995 / Brorsen 2024) "
+                            "with limit-cycle fall-back to CFM\n");
             reks::OrbitalDIISEngine::Config ocfg;
             ocfg.max_vectors = options_.get_int("DIIS_MAX_VECS");
             orbital_diis_ = reks::OrbitalDIISEngine(ocfg);
@@ -5167,9 +5175,10 @@ void REKS::form_F() {
     auto SC = linalg::doublet(S_, Ca_, false, false);  // S * C
 
     // GVB-DIIS: activate when iteration >= gvb_diis_start_.
-    // CFM mode requires gorb < 1e-3 (CFM is unstable outside its convergence radius).
-    // ORBITAL mode (Sano 1995) activates immediately: it works regardless of guess
-    // quality -- gating it on gorb would defeat its purpose (Plan §8.2).
+    // CFM mode requires gorb < 1e-3 when TRAH is on (CFM is unstable outside its
+    // convergence radius). With TRAH off, CFM activates immediately at start.
+    // ORBITAL mode (Sano 1995) also activates immediately: pure-ORBITAL by
+    // default, with limit-cycle detector + fall-back to CFM if needed.
     if (use_gvb_diis_ && !gvb_diis_active_ && iteration_ >= gvb_diis_start_) {
         bool gate_passes = false;
         double gorb_check = 0.0;
@@ -5199,10 +5208,17 @@ void REKS::form_F() {
                 int n_virt = nmo_act - first_virt;
                 Ca_ref_ = Ca_->clone();
                 Ca_ref_->set_name("Ca_ref (orbital DIIS)");
+                n_fon_ref_ = active_space_->get_n_fon_vector();
+                m_fon_ref_ = active_space_->get_m_fon_vector();
                 orbital_diis_.reset();
                 orbital_diis_cum_kappa_.assign(
                     reks::OrbitalDIISEngine::n_nonred(Ncore_, n_act, n_virt), 0.0);
                 orbital_diis_cap_streak_ = 0;
+                orbital_runtime_active_ = true;
+                orbital_last_err_max_ = -1.0;
+                orbital_last_gorb_ = -1.0;
+                orbital_stall_count_ = 0;
+                orbital_pending_switch_to_cfm_ = false;
                 if (reks_debug_ >= 0) {
                     outfile->Printf(
                         "  [GVB-DIIS] iter=%d SWITCH: %s -> ORBITAL-DIIS (n_kappa=%d)\n",
@@ -5224,7 +5240,7 @@ void REKS::form_F() {
         // a stale frame).
         if (gvb_diis_had_swaps_) {
             gvb_diis_.reset();
-            if (diis_formulation_ == DIISFormulation::ORBITAL) {
+            if (orbital_runtime_active_) {
                 int nmo_loc = Ca_->colspi()[0];
                 int n_act_loc = static_cast<int>(active_mo_indices_.size());
                 int first_virt_loc = (n_act_loc > 0) ? active_mo_indices_.back() + 1 : Ncore_;
@@ -5239,6 +5255,38 @@ void REKS::form_F() {
             gvb_diis_had_swaps_ = false;
             if (reks_debug_ >= 1) {
                 outfile->Printf("  [GVB-DIIS] iter=%d RESET: orbital swap detected\n", iteration_);
+            }
+        }
+
+        // Pending switch ORBITAL -> CFM (set by limit-cycle detector at the
+        // end of the previous iter's ORBITAL form_F branch). Honored at the
+        // top of this iter so the rest of form_F runs in CFM mode with a
+        // clean DIIS engine. Also rewinds Ca_ to Ca_ref_ (the orbital frame
+        // at ORBITAL activation), so CFM resumes from the same starting
+        // point pure-CFM would have used at this iter -- otherwise CFM
+        // would inherit the cap-saturated rotated state and converge to a
+        // different basin.
+        if (orbital_pending_switch_to_cfm_) {
+            orbital_runtime_active_ = false;
+            orbital_pending_switch_to_cfm_ = false;
+            gvb_diis_.reset();
+            gvb_diis_gorb_prev_ = 0.0;
+            gvb_diis_stall_count_ = 0;
+            if (Ca_ref_) {
+                Ca_->copy(Ca_ref_);
+                Cb_->copy(Ca_ref_);
+            }
+            if (!n_fon_ref_.empty()) {
+                active_space_->set_n_fon_vector(n_fon_ref_);
+            }
+            if (!m_fon_ref_.empty()) {
+                active_space_->set_m_fon_vector(m_fon_ref_);
+            }
+            if (reks_debug_ >= 0) {
+                outfile->Printf(
+                    "  [ORB-DIIS] iter=%d limit-cycle fall-back: switching to CFM "
+                    "(Ca_ + FON rewound to activation snapshot)\n",
+                    iteration_);
             }
         }
 
@@ -5267,9 +5315,10 @@ void REKS::form_F() {
         // ----------------------------------------------------------------
         // ORBITAL-DIIS path (Sano 1995 / Brorsen 2024). Bypasses the entire
         // Fock-diag pipeline: extrapolated cumulative kappa drives Ca_ in
-        // form_C via expm(K) * Ca_ref_.
+        // form_C via expm(K) * Ca_ref_. Active by default for ORBITAL mode;
+        // limit-cycle detector below schedules a fall-back to CFM if needed.
         // ----------------------------------------------------------------
-        if (diis_formulation_ == DIISFormulation::ORBITAL) {
+        if (orbital_runtime_active_) {
             // Phase B: compute two-electron Hessian corrections (active-active
             // and core-active only; active-virt and core-virt are pure 1e).
             int M = Ncore_ + static_cast<int>(active_mo_indices_.size());
@@ -5327,12 +5376,12 @@ void REKS::form_F() {
 
             // 6. Gradient norm + diagnostics.
             gvb_diis_gorb_norm_ = compute_full_gradient_norm(F_gen_);
+            double err_max_now = 0.0;
+            for (double e : error) err_max_now = std::max(err_max_now, std::abs(e));
             if (reks_debug_ >= 1) {
-                double err_max = 0.0;
-                for (double e : error) err_max = std::max(err_max, std::abs(e));
                 outfile->Printf(
                     "  [ORB-DIIS] iter=%d count=%d err_max=%.3e gorb=%.3e extrap=%s |c|^2=%.3e\n",
-                    iteration_, orbital_diis_.count(), err_max, gvb_diis_gorb_norm_,
+                    iteration_, orbital_diis_.count(), err_max_now, gvb_diis_gorb_norm_,
                     extrap_ok ? "yes" : "no", orbital_diis_.last_c_norm_sq());
                 if (extrap_ok) {
                     auto q = orbital_diis_.last_coefficients();
@@ -5341,6 +5390,34 @@ void REKS::form_F() {
                     outfile->Printf("\n");
                 }
             }
+
+            // 6a. Limit-cycle detector. The cap-saturated update map T(K) =
+            // K + cap(local_newton(expm(K) * Ca_ref)) can have fixed points
+            // outside the convergence basin where err_max and gorb stay
+            // constant across iterations. Sano 1995 / Brorsen 2024 assume
+            // near-convergence, so this regime is unaddressed by the engine.
+            // Detect it via err_max + gorb constancy (cap_streak is NOT
+            // checked here -- the existing reset-every-3 logic above would
+            // mask the signal) and fall back to CFM (which has implicit
+            // Fock-diag globalization).
+            if (orbital_last_err_max_ >= 0.0
+                && std::abs(err_max_now - orbital_last_err_max_) < orbital_stall_tol_
+                && std::abs(gvb_diis_gorb_norm_ - orbital_last_gorb_) < orbital_stall_tol_) {
+                ++orbital_stall_count_;
+                if (orbital_stall_count_ >= orbital_stall_max_) {
+                    orbital_pending_switch_to_cfm_ = true;
+                    if (reks_debug_ >= 0) {
+                        outfile->Printf(
+                            "  [ORB-DIIS] iter=%d LIMIT-CYCLE detected (err_max=%.3e gorb=%.3e "
+                            "stalled %d iters): scheduling fall-back to CFM next iter\n",
+                            iteration_, err_max_now, gvb_diis_gorb_norm_, orbital_stall_count_);
+                    }
+                }
+            } else {
+                orbital_stall_count_ = 0;
+            }
+            orbital_last_err_max_ = err_max_now;
+            orbital_last_gorb_ = gvb_diis_gorb_norm_;
 
             // 7. Build placeholder Fa_ for SCF monitor / epsilon_a (orbital update
             // does NOT use it; form_C(ORBITAL) overrides Ca_ via expm).
@@ -5767,7 +5844,8 @@ void REKS::form_C(double shift) {
     // ORBITAL-DIIS path: extrapolated cumulative kappa drives Ca_ directly.
     // Bypasses Fock-diag pipeline (staircase, OrbitalGuard, swap tracking) --
     // Sano-style DIIS does its own step control via cap + history reset.
-    if (gvb_diis_active_ && diis_formulation_ == DIISFormulation::ORBITAL) {
+    // Gated by orbital_runtime_active_ (set by hybrid CFM->ORBITAL switch in form_F).
+    if (gvb_diis_active_ && orbital_runtime_active_) {
         const int N_orb = Ca_->colspi()[0];
         auto Ca_new = orbital_diis_.apply_rotation(
             Ca_ref_, orbital_diis_cum_kappa_, active_mo_indices_, Ncore_, N_orb);

@@ -487,6 +487,31 @@ class REKS : public HF {
     SharedMatrix Ca_ref_;                          ///< Frozen baseline for cumulative kappa
     std::vector<double> orbital_diis_cum_kappa_;   ///< Current cumulative kappa (size n_nonred)
     int orbital_diis_cap_streak_ = 0;              ///< Consecutive iters where step cap fired
+    /// Pure-ORBITAL by default + fall-back-to-CFM on detected limit cycle.
+    /// `orbital_runtime_active_` starts true at activation (matches Sano 1995
+    /// defaults). The detector below tracks `err_max` and `gorb` constancy
+    /// across ORBITAL iterations: if both stay within `orbital_stall_tol_`
+    /// for `orbital_stall_max_` consecutive iters while the step cap is
+    /// firing, that is a cap-saturated limit cycle outside the convergence
+    /// basin (observed: REKS44 c2h4_dimer SAD, identical block norms at
+    /// iter 50/100/149). The pending-switch flag triggers a one-iter-delayed
+    /// rollback to CFM at the start of the next form_F call.
+    bool orbital_runtime_active_ = false;
+    double orbital_last_err_max_ = -1.0;
+    double orbital_last_gorb_ = -1.0;
+    int orbital_stall_count_ = 0;
+    bool orbital_pending_switch_to_cfm_ = false;
+    /// Tolerance for considering err_max / gorb "unchanged" iter-to-iter.
+    double orbital_stall_tol_ = 1e-7;
+    /// Number of consecutive stalled iters before switching to CFM.
+    int orbital_stall_max_ = 5;
+    /// FON snapshot at ORBITAL activation. Restored on limit-cycle fall-back so
+    /// CFM-after-fallback resumes from the same (Ca, FON) starting point that
+    /// CFM-from-SAD would have at the activation iter -- otherwise the
+    /// boundary-FON inherited from the limit cycle steers CFM into a different
+    /// basin than CFM-only converges to.
+    std::vector<double> n_fon_ref_;
+    std::vector<double> m_fon_ref_;
 
     /// Compute full orbital gradient norm from generalized Fock matrix.
     /// Includes all rotation pairs: active-active, core-active, core-virtual, active-virtual.
