@@ -33,7 +33,7 @@ public:
         const std::vector<SharedMatrix>& F_beta_MO,
         const std::vector<double>& lagrangians,
         const std::vector<int>& active_mo_indices,
-        const std::vector<double>& active_eri) const override;
+        const ActiveEriTiles& active_eri) const override;
 
     void print_si_results(
         const std::vector<double>& E_micro,

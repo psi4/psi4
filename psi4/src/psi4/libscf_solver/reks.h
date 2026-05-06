@@ -533,12 +533,14 @@ class REKS : public HF {
     double compute_E() override;
     void finalize() override;         ///< Clean up UV potential
 
-    /// Active-space MO ERI tensor (Mulliken). Layout: result[p*N^3+q*N^2+r*N+s]=(pq|rs).
-    /// Routed through jk_ via N^2 rank-1 densities; off-diag pairs use the +/- trick
-    /// u_+/- = (c_k +/- c_l)/sqrt(2), J(D_kl_sym) = 1/2 (J(u_+ u_+^T) - J(u_- u_-^T)).
-    /// Inherits SCF scf_type (PK/DF/MEM_DF/CD); mutates jk_ member state.
-    std::vector<double> compute_active_mo_eri(
-        const std::vector<int>& active_mo_indices);
+    /// Pair-driven active-space MO ERI build. Builds (ij|kl) tiles only for the
+    /// canonical pairs (k<=l) listed in rank1_pairs. Each off-diagonal pair triggers
+    /// 2 rank-1 J-builds via the +/- trick u_+/- = (c_k +/- c_l)/sqrt(2);
+    /// diagonal (k==l) triggers 1. Universal across JK backends (Disk/Direct/DF/CD/MemDF)
+    /// via jk_->compute().
+    [[nodiscard]] reks::ActiveEriTiles compute_active_mo_eri(
+        const std::vector<int>& active_mo_indices,
+        const std::vector<std::pair<int,int>>& rank1_pairs);
 
     /// Pair-only ERIs for GVB-DIIS Phase B. Layout [J | K], size 2*M*M
     /// (M = Ncore + n_act):

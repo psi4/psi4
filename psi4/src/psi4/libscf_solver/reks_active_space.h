@@ -51,14 +51,14 @@
 
 namespace psi {
 
-// Forward declaration for Psi4 Matrix type (used in compute_SI_energies)
 class Matrix;
 using SharedMatrix = std::shared_ptr<Matrix>;
 
-// Forward declaration for REKS SCF class (friend access during Phase 1 migration)
 namespace scf { class REKS; }
 
 namespace reks {
+
+class ActiveEriTiles;
 
 /**
  * @class REKSActiveSpace
@@ -128,7 +128,7 @@ public:
         return false;
     }
 
-    /// Any unit with more than 1 independent FON DoF? (future GVB(2,K>2))
+    /// Any unit with more than 1 independent FON DoF?
     bool has_multi_orbital_units() const {
         for (const auto& u : units_)
             if (u.n_dof > 1) return true;
@@ -289,7 +289,7 @@ public:
     virtual std::vector<NWeightContribution>
     compute_n_weight_derivs(int /*g*/) const { return {}; }
 
-    /// Per-config d2C/(dn_{g_i} dn_{g_j}); used by multi-D solvers (TRAH/GVB-DIIS).
+    /// Per-config d2C/(dn_{g_i} dn_{g_j}); needed for joint second-order FON solves.
     struct NMixedContribution {
         int config_K;
         std::vector<double> d2C_mixed;
@@ -401,7 +401,7 @@ public:
     virtual void solve_fon(const std::vector<double>& E_micro,
                            const FONSolverContext& ctx);
 
-    /// Configure FON-solver params (called once from reks_common_init).
+    /// Configure FON-solver params.
     virtual void configure_fon_solver(const FONSolverConfig& config);
 
     /// Access FON diagnostics snapshot from the last solve_fon() call.
@@ -502,23 +502,13 @@ public:
         std::vector<double> rdm;
     };
 
-    /// Build adiabatic 1-RDM + natural orbitals: fill rho^(IJ) (codegen off-diag,
-    /// FON diag), contract with SI eigenvectors, diagonalize per-state rho^(k);
+    /// Build adiabatic 1-RDM + natural orbitals: fill rho^(IJ),
+    /// contract with SI eigenvectors, diagonalize per-state rho^(k);
     /// returns empty struct when sir.n_states < 1.
     [[nodiscard]] StateNaturalOrbitals compute_state_natural_orbitals(
         const SIResult& sir) const;
 
-    /**
-     * @brief Build full diabatic 1-RDM tensor rho^(KL) in active basis.
-     *
-     * Layout: out[((K*n_si + L)*N + p)*N + q]. Off-diagonal (K != L) blocks
-     * are filled by ``fill_diabatic_RDM`` (codegen). Diagonal (K == L) blocks
-     * are populated as rho^(KK)_{pp} = sum_M C_M^(K) * (alpha_occ(M,p) +
-     * beta_occ(M,p)), with off-diagonal (p != q) entries identically zero.
-     *
-     * Shared helper: callers are ``compute_state_natural_orbitals`` and
-     * ``compute_cross_state_RDM``; both need the same diabatic tensor.
-     */
+    /// Build full diabatic 1-RDM tensor rho^(KL) in active basis.
     [[nodiscard]] std::vector<double> build_diabatic_RDM_tensor(
         int n_si) const;
 
@@ -529,80 +519,46 @@ public:
      * with I, J running over SI eigenstates. Built as
      *   rho_adiab[I][J] = sum_KL c_I^K c_J^L rho_diab[K][L]
      * where ``sir.coeffs[I*n_si + K] = c_I^K`` (row I = eigenvector I).
-     *
-     * Used by ``REKS::compute_state_properties`` to evaluate permanent and
-     * transition dipoles via Tr[rho^(IJ) d_active]. Diagonal blocks I == J
-     * are the per-state active-block 1-RDM rho^(I).
-     *
-     * Cost: O(n_si^4 * N^2). Negligible for all current variants.
-     *
-     * @param sir  Converged SIResult.
-     * @return     Flat tensor; empty if sir.n_states < 1.
+     * Diagonal blocks I == J are the per-state active-block 1-RDM rho^(I).
+     * Returns empty vector if sir.n_states < 1.
      */
     [[nodiscard]] std::vector<double> compute_cross_state_RDM(
         const SIResult& sir) const;
 
     /**
-     * @brief Fill diabatic 1-RDM tensor in active-orbital basis (codegen).
+     * @brief Fill diabatic 1-RDM tensor in active-orbital basis.
      *
      * Layout: ``rho[((I*n_si + J)*n_active + p)*n_active + q]``.
      *
-     * Codegen writes ONLY off-diagonal blocks (I != J). Each non-zero
-     * matrix-element formula emits four ``+=`` writes (orbital mirror p<->q
-     * times state mirror (I,J)<->(J,I)). The diagonal blocks rho^(II) are
-     * filled by ``compute_state_natural_orbitals`` from FONs and microstate
-     * occupations -- codegen MUST NOT touch them.
-     *
      * Buffer is pre-zeroed by the caller; size = ``n_si * n_si * n_active * n_active``.
-     *
-     * Non-pure-virtual default throws PSIEXCEPTION so that:
-     *   (a) SA-only variants (no SI -> no 1-RDM) inherit the throw without
-     *       any per-class boilerplate;
-     *   (b) the ``has_diabatic_rdm`` gate guarantees this default is never
-     *       reached for SI variants whose codegen has not yet emitted an
-     *       override -- the orchestrator early-outs first.
      */
     virtual void fill_diabatic_RDM(
         std::vector<double>& /*rho*/,
         int /*n_si*/,
         int /*n_active*/) const;
 
-    /// Whether this variant provides a working ``fill_diabatic_RDM`` (codegen
-    /// has emitted the off-diagonal writes). Default false; SI variants
-    /// override to true once codegen lands. Gates the entire natural-orbital
-    /// pipeline in REKS::finalize() so that builds whose codegen is still
-    /// pending stay test-green without try/catch around the throw stub.
+    /// True iff ``fill_diabatic_RDM`` is implemented for this variant.
+    /// Gates the natural-orbital pipeline; default false.
     [[nodiscard]] virtual bool has_diabatic_rdm() const { return false; }
 
-    // ========================================================================
-    // Configuration Energy by Index
-    // ========================================================================
-
     /// Total number of configurations (SA + SI-only).
-    /// SA configs: indices 0..n_sa_configs()-1 (PPS, OSS1, OSS2 for REKS(4,4))
-    /// SI-only configs: indices n_sa_configs()..n_configs()-1 (OSS3, OSS4, DES1, etc.)
+    /// SA configs: 0..n_sa_configs()-1 (PPS, OSS1, OSS2 for REKS(4,4)).
+    /// SI-only configs: n_sa_configs()..n_configs()-1 (OSS3, OSS4, DES1, ...).
     [[nodiscard]] virtual int n_configs() const { return n_sa_configs(); }
 
     /// Energy of configuration K (SA or SI-only) from microstate energies.
-    /// Delegates to compute_energy_for_config(K) which uses compute_config_weights(K).
-    /// Works for all K: unknown configs get zero weights, returning zero energy.
+    /// Unknown configs return zero (zero-weight fallback).
     [[nodiscard]] virtual double config_energy(int K,
         const std::vector<double>& E_micro) const {
         return compute_energy_for_config(K, E_micro);
     }
 
-    // ========================================================================
-    // Orbital Swap Management (used by FON solver)
-    // ========================================================================
-
     /// Reset n-FON swap flags before FON solving.
-    /// Sizes the vector to n_n_geminals() and sets all to false.
     void reset_swap_flags() {
         needs_n_fon_swap_.assign(n_n_geminals(), false);
     }
 
-    /// Get n-FON swap flags set during FON solving.
-    /// Returns one bool per n-geminal.
+    /// n-FON swap flags set during the last FON solve.
     [[nodiscard]] const std::vector<bool>& get_orbital_swaps() const {
         return needs_n_fon_swap_;
     }
@@ -615,7 +571,7 @@ public:
         const std::vector<SharedMatrix>& F_beta_MO,
         const std::vector<double>& lagrangians,
         const std::vector<int>& active_mo_indices,
-        const std::vector<double>& active_eri) const;
+        const ActiveEriTiles& active_eri) const;
 
     /// Fill off-diagonal SI Hamiltonian entries; pure data (lagrangian unpacking,
     /// FON extraction, delta integrals, formula assignments).
@@ -626,7 +582,7 @@ public:
         const std::vector<SharedMatrix>& F_beta_MO,
         const std::vector<double>& lagrangians,
         const std::vector<int>& active_mo_indices,
-        const std::vector<double>& active_eri) const = 0;
+        const ActiveEriTiles& active_eri) const = 0;
 
     /// Fill SI overlap; default = identity. Override for non-orthogonal SI bases.
     virtual void fill_SI_overlap(std::vector<double>& S, int n) const;
@@ -644,13 +600,12 @@ public:
     /// Import converged SA state (FONs + Lagrangians) from SA module.
     virtual void import_sa_state(const REKSActiveSpace& sa);
 
-    /// Set SA weight for PPS configuration (used for validation correction).
-    /// Does NOT touch sa_weights_; if sa_weights_ is set, it continues to win.
+    /// Set SA weight for PPS configuration. Does NOT touch sa_weights_:
+    /// if the override is set, it continues to win.
     void set_w_pps(double w) { w_pps_ = w; }
 
-    /// Get SA weight for PPS configuration.
-    /// If sa_weights_ is set (user override), returns sa_weights_[0];
-    /// otherwise returns the raw scalar w_pps_.
+    /// SA weight for PPS configuration. Returns sa_weights_[0] if the
+    /// override is set, else the raw scalar w_pps_.
     [[nodiscard]] double w_pps() const {
         return sa_weights_.empty() ? w_pps_ : sa_weights_[0];
     }
@@ -666,6 +621,13 @@ public:
     /// Off-diagonal SI elements that need B50 (K2c-only, no XC kernel); empty
     /// for HF / variants that don't apply the correction.
     [[nodiscard]] virtual std::vector<std::pair<int,int>> get_b50_element_pairs() const {
+        return {};
+    }
+
+    /// Active-orbital pairs (k<=l) for which an (ij|kl) tile is required.
+    /// Empty default: variants whose SI Hamiltonian does not read the
+    /// (ij|kl) tensor (REKS(2,2) 2si/3si, all SA modules).
+    [[nodiscard]] virtual std::vector<std::pair<int,int>> get_active_eri_pairs() const {
         return {};
     }
 
@@ -705,9 +667,8 @@ public:
                                                       double w_pps, int scheme,
                                                       bool include_hs = false);
 
-    // FON solver public API (used by pipeline stages).
-    // Inputs captured by reference -- caller must keep them alive for the
-    // returned objective.
+    // FON solver public API. Inputs are captured by reference -- caller must
+    // keep them alive for the lifetime of the returned objective.
 
     /// FONObjective wrapping compute_target_* methods.
     FONObjective build_fon_objective(const std::vector<double>& E_micro);
@@ -757,7 +718,7 @@ protected:
     std::vector<double> sa_weights_;
 
     int scheme_ = 0;        ///< Scheme selector (0 = default).
-    double x_alpha_ = 1.0;  ///< HF exchange fraction (used by B50 scaling).
+    double x_alpha_ = 1.0;  ///< HF exchange fraction.
 
     /// n-FON storage: one Geminal per independent n-DoF of Psi_0 (PPS).
     /// REKS(4,4) 18SI concatenates scheme-0 then scheme-1 blocks.
@@ -809,7 +770,6 @@ public:
                        int n_sa_cfg, int n_cfg, double w_pps,
                        int scheme = 0, bool include_hs = false);
 
-    // --- Constants (stored, not hardcoded) ---
     int n_electrons() const override { return n_electrons_; }
     int n_orbitals() const override { return n_orbitals_; }
     int n_microstates() const override { return n_microstates_; }
@@ -818,32 +778,25 @@ public:
     [[nodiscard]] int n_sa_configs() const override { return n_sa_configs_; }
     [[nodiscard]] int n_configs() const override { return n_configs_; }
 
-    // --- Microstate access (generic via vector) ---
     const Microstate& microstate(int L) const override { return microstates_[L]; }
     int alpha_occ(int L, int orbital) const override { return microstates_[L].alpha[orbital]; }
     int beta_occ(int L, int orbital) const override { return microstates_[L].beta[orbital]; }
 
-    // --- Orbital indices (generic: consecutive from Ncore) ---
     [[nodiscard]] std::vector<int> get_active_mo_indices(int Ncore) const override;
 
-    // --- Base density patterns (generic: 0..2^M-1) ---
     [[nodiscard]] std::vector<int> get_base_density_patterns() const override;
     [[nodiscard]] int n_base_densities() const override { return 1 << n_orbitals_; }
 
-    // --- Lagrangian pairs (generic via vector) ---
     [[nodiscard]] const std::vector<LagrangianPair>& get_lagrangian_pairs() const override {
         return lagrangian_pairs_;
     }
 
-    // --- n-FON vector access (one variable per n-geminal) ---
     [[nodiscard]] std::vector<double> get_n_fon_vector() const override;
     void set_n_fon_vector(const std::vector<double>& fons) override;
 
-    // --- m-FON vector access (one variable per m-geminal) ---
     [[nodiscard]] std::vector<double> get_m_fon_vector() const override;
     void set_m_fon_vector(const std::vector<double>& fons) override;
 
-    // --- HS configuration (generic for all generated spaces) ---
     [[nodiscard]] bool has_hs() const override { return include_hs_; }
     [[nodiscard]] int hs_config_index() const override { return include_hs_ ? n_configs_ - 1 : -1; }
 
@@ -869,6 +822,41 @@ protected:
 
     std::vector<Microstate> microstates_;
     std::vector<LagrangianPair> lagrangian_pairs_;
+};
+
+/**
+ * @class ActiveEriTiles
+ * @brief Sparse-by-pair, dense-within-tile storage for active-space (ij|kl)
+ * tiles. Each canonical pair (k <= l) owns one contiguous N*N row-major tile;
+ * at(i,j,k,l) normalizes (k,l) -> (min,max) and binary-searches keys_.
+ * Default-constructed instance is empty (n_pairs()==0).
+ */
+class ActiveEriTiles {
+    int N_ = 0;
+    /// Canonical (k<=l) keys, lexicographically sorted; parallel to tiles_.
+    std::vector<std::pair<int,int>> keys_;
+    /// tiles_[p][i*N + j] == (ij|kl) for keys_[p]; size N*N row-major.
+    std::vector<std::vector<double>> tiles_;
+
+public:
+    ActiveEriTiles() = default;
+    ActiveEriTiles(int N, std::vector<std::pair<int,int>> canonical_keys);
+
+    bool empty() const { return tiles_.empty(); }
+    int n_active() const { return N_; }
+    int n_pairs() const { return static_cast<int>(keys_.size()); }
+    const std::vector<std::pair<int,int>>& keys() const { return keys_; }
+
+    /// Read (ij|kl). Accepts either canonical or non-canonical (k,l); internally
+    /// normalizes to (min,max). Throws std::out_of_range if pair not registered.
+    [[nodiscard]] double at(int i, int j, int k, int l) const;
+
+    /// Whether canonical or non-canonical (k,l) is registered.
+    [[nodiscard]] bool has_pair(int k, int l) const;
+
+    /// Mutable tile pointer of size N*N row-major (tiles_[p][0]).
+    /// Throws std::out_of_range if pair not registered.
+    double* tile_data(int k, int l);
 };
 
 // REKS(2,2)

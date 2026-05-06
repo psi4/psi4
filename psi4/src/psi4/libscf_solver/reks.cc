@@ -3080,7 +3080,11 @@ void REKS::compute_si() {
 
     outfile->Printf("  Stage III: compute_active_mo_eri...\n");
     outfile->Flush();
-    auto active_eri = compute_active_mo_eri(active_mo_indices_);
+    auto eri_pairs = active_space_->get_active_eri_pairs();
+    reks::ActiveEriTiles active_eri;
+    if (!eri_pairs.empty()) {
+        active_eri = compute_active_mo_eri(active_mo_indices_, eri_pairs);
+    }
 
     outfile->Printf("  Stage IV: compute_SI_energies (final)...\n");
     outfile->Flush();
@@ -3099,12 +3103,36 @@ void REKS::compute_si() {
     if (reks_debug_ >= 1) log_post_scf_summary_("compute_si");
 }
 
-// Active-space (ij|kl) MO ERI tensor via JK-driver with N^2 rank-1 densities.
-// Symmetrized D_kl is recovered from D_(k+l)+/D_(k-l)+: each pair needs only
-// J(u_+) - J(u_-) (one J each). Mirrors compute_pair_eris.
-std::vector<double> REKS::compute_active_mo_eri(const std::vector<int>& active_mo_indices) {
+// Pair-driven active-space (ij|kl) MO ERI build. For each canonical pair (k<=l)
+// in rank1_pairs only:
+//   k == l : 1 density (c_k)
+//   k <  l : 2 densities, u_+ = (c_k+c_l)/sqrt(2) and u_- = (c_l-c_k)/sqrt(2)
+// D_kl_sym contraction gives (J(u_+) - J(u_-))/2.
+// Universal across JK backends through jk_->compute().
+reks::ActiveEriTiles REKS::compute_active_mo_eri(
+    const std::vector<int>& active_mo_indices,
+    const std::vector<std::pair<int,int>>& rank1_pairs) {
     const int N = static_cast<int>(active_mo_indices.size());
-    if (N == 0) return {};
+    if (N == 0 || rank1_pairs.empty()) {
+        return reks::ActiveEriTiles(N, {});
+    }
+
+    // Validate canonical sorted unique input (codegen invariant).
+    for (size_t p = 0; p < rank1_pairs.size(); ++p) {
+        const auto& kv = rank1_pairs[p];
+        if (kv.first < 0 || kv.second < kv.first || kv.second >= N) {
+            throw PSIEXCEPTION(
+                "compute_active_mo_eri: pair (" + std::to_string(kv.first) + "," +
+                std::to_string(kv.second) + ") out of range for N=" + std::to_string(N));
+        }
+        if (p > 0 && !(rank1_pairs[p - 1] < kv)) {
+            throw PSIEXCEPTION(
+                "compute_active_mo_eri: pairs must be canonical (k<=l) and "
+                "lexicographically strictly sorted; got duplicate or unsorted entry");
+        }
+    }
+
+    reks::ActiveEriTiles result(N, rank1_pairs);
 
     const int nso = Ca_->rowspi()[0];
 
@@ -3119,47 +3147,56 @@ std::vector<double> REKS::compute_active_mo_eri(const std::vector<int>& active_m
     }
     double** Ca = C_active->pointer();
 
-    // Slot alpha = k*N + l:
-    //   k == l -> c_k
-    //   k <  l -> (c_k + c_l)/sqrt(2)  (u_+)
-    //   k >  l -> (c_l - c_k)/sqrt(2)  (u_-)
-    std::vector<SharedMatrix> col_alpha(static_cast<size_t>(N) * N);
+    // Build only the requested rank-1 densities. For off-diagonal pair we need
+    // both u_+ and u_-; record their index in slot_meta to recover R+/R- post-J.
+    enum SlotKind { Diag, Plus, Minus };
+    struct SlotMeta { SlotKind kind; int k, l; };
+
+    std::vector<SharedMatrix> col_alpha;
+    col_alpha.reserve(rank1_pairs.size() * 2);
+    std::vector<SlotMeta> slot_meta;
+    slot_meta.reserve(rank1_pairs.size() * 2);
+
     const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
-    for (int k = 0; k < N; ++k) {
-        for (int l = 0; l < N; ++l) {
-            auto col = std::make_shared<Matrix>("u_alpha", nso, 1);
+    for (const auto& kv : rank1_pairs) {
+        const int k = kv.first;
+        const int l = kv.second;
+        if (k == l) {
+            auto col = std::make_shared<Matrix>("u_diag", nso, 1);
             double* up = col->pointer()[0];
-            if (k == l) {
-                for (int mu = 0; mu < nso; ++mu) up[mu] = Ca[mu][k];
-            } else if (k < l) {
-                for (int mu = 0; mu < nso; ++mu) up[mu] = inv_sqrt2 * (Ca[mu][k] + Ca[mu][l]);
-            } else {
-                for (int mu = 0; mu < nso; ++mu) up[mu] = inv_sqrt2 * (Ca[mu][l] - Ca[mu][k]);
+            for (int mu = 0; mu < nso; ++mu) up[mu] = Ca[mu][k];
+            col_alpha.push_back(col);
+            slot_meta.push_back({Diag, k, l});
+        } else {
+            auto cp = std::make_shared<Matrix>("u_plus",  nso, 1);
+            auto cm = std::make_shared<Matrix>("u_minus", nso, 1);
+            double* p_plus  = cp->pointer()[0];
+            double* p_minus = cm->pointer()[0];
+            for (int mu = 0; mu < nso; ++mu) {
+                p_plus [mu] = inv_sqrt2 * (Ca[mu][k] + Ca[mu][l]);
+                p_minus[mu] = inv_sqrt2 * (Ca[mu][l] - Ca[mu][k]);
             }
-            col_alpha[static_cast<size_t>(k) * N + l] = col;
+            col_alpha.push_back(cp);
+            slot_meta.push_back({Plus,  k, l});
+            col_alpha.push_back(cm);
+            slot_meta.push_back({Minus, k, l});
         }
     }
 
-    // Push only to C_left -> JK runs lr_symmetric_=true.
+    // Push to C_left only -> JK runs lr_symmetric_=true (same as legacy).
     bool prev_do_K = functional_->is_x_hybrid() || functional_->is_x_lrc();
 
     auto& C_left  = jk_->C_left();
     auto& C_right = jk_->C_right();
     C_left.clear();
     C_right.clear();
-    for (size_t alpha = 0; alpha < col_alpha.size(); ++alpha) {
-        C_left.push_back(col_alpha[alpha]);
-    }
+    for (const auto& cm : col_alpha) C_left.push_back(cm);
 
     jk_->set_do_J(true);
     jk_->set_do_K(false);
     jk_->compute();
 
     const std::vector<SharedMatrix>& Jvec = jk_->J();
-
-    const size_t N2 = static_cast<size_t>(N) * N;
-    const size_t N3 = N2 * N;
-    std::vector<double> result(N3 * N, 0.0);
 
     auto Tmp = std::make_shared<Matrix>("Tmp", nso, N);
     auto Tij = std::make_shared<Matrix>("Tij", N,   N);
@@ -3172,37 +3209,29 @@ std::vector<double> REKS::compute_active_mo_eri(const std::vector<int>& active_m
                 Rij[i][j] = Tij->get(i, j);
     };
 
-    auto Rij_buf1 = std::make_shared<Matrix>("Rij+", N, N);
-    auto Rij_buf2 = std::make_shared<Matrix>("Rij-", N, N);
-    double** R1 = Rij_buf1->pointer();
-    double** R2 = Rij_buf2->pointer();
+    auto Rplus_buf  = std::make_shared<Matrix>("Rij+", N, N);
+    auto Rminus_buf = std::make_shared<Matrix>("Rij-", N, N);
+    double** Rp = Rplus_buf->pointer();
+    double** Rm = Rminus_buf->pointer();
 
-    for (int k = 0; k < N; ++k) {
-        compute_T_alpha(static_cast<size_t>(k) * N + k, R1);
-        for (int i = 0; i < N; ++i) {
-            for (int j = 0; j < N; ++j) {
-                result[static_cast<size_t>(i) * N3
-                     + static_cast<size_t>(j) * N2
-                     + static_cast<size_t>(k) * N + k] = R1[i][j];
-            }
-        }
-
-        for (int l = k + 1; l < N; ++l) {
-            const size_t a_plus  = static_cast<size_t>(k) * N + l;
-            const size_t a_minus = static_cast<size_t>(l) * N + k;
-            compute_T_alpha(a_plus,  R1);
-            compute_T_alpha(a_minus, R2);
-            for (int i = 0; i < N; ++i) {
-                for (int j = 0; j < N; ++j) {
-                    const double val = 0.5 * (R1[i][j] - R2[i][j]);
-                    result[static_cast<size_t>(i) * N3
-                         + static_cast<size_t>(j) * N2
-                         + static_cast<size_t>(k) * N + l] = val;
-                    result[static_cast<size_t>(i) * N3
-                         + static_cast<size_t>(j) * N2
-                         + static_cast<size_t>(l) * N + k] = val;
-                }
-            }
+    // slot_meta order: each off-diag pair emits Plus then Minus contiguously.
+    for (size_t alpha = 0; alpha < slot_meta.size(); ++alpha) {
+        const SlotMeta& sm = slot_meta[alpha];
+        if (sm.kind == Diag) {
+            compute_T_alpha(alpha, Rp);
+            double* tile = result.tile_data(sm.k, sm.l);
+            for (int i = 0; i < N; ++i)
+                for (int j = 0; j < N; ++j)
+                    tile[static_cast<size_t>(i) * N + j] = Rp[i][j];
+        } else if (sm.kind == Plus) {
+            compute_T_alpha(alpha, Rp);
+            // Defer write until paired Minus is available (next slot).
+        } else {  // Minus
+            compute_T_alpha(alpha, Rm);
+            double* tile = result.tile_data(sm.k, sm.l);
+            for (int i = 0; i < N; ++i)
+                for (int j = 0; j < N; ++j)
+                    tile[static_cast<size_t>(i) * N + j] = 0.5 * (Rp[i][j] - Rm[i][j]);
         }
     }
 

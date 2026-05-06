@@ -391,8 +391,6 @@ void REKS66_Scheme0_Spin0_4SA::compute_weights_OSS3(std::vector<double>& C_L) co
 
 // --- Section 4: Weight Derivatives w.r.t. n-layer FONs (PPS only; OSS stubs are zero) ---
 
-// pair_idx: local pair index within main_scheme (range [0, pairs_per_scheme)).
-// Corresponding geminal slot is n_geminals_[main_scheme * pairs_per_scheme + pair_idx].
 void REKS66_Scheme0_Spin0_4SA::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
@@ -643,7 +641,7 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS3(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-// --- Section 5: Per-config FON derivatives (m-FON (OSS-style)) ---
+// --- Section 5: Per-config FON derivatives (m-FON) ---
 
 void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS1_oss_fon_be(
     std::vector<double>& dC_dfon,
@@ -1055,7 +1053,7 @@ void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_OSS3_oss_fon_be(
     dC_dfon[67] = -0.5 * m0_f;
 }
 
-// --- Section 5: Per-config FON derivatives (n-FON (PPS-style)) ---
+// --- Section 5: Per-config FON derivatives (n-FON) ---
 
 void REKS66_Scheme0_Spin0_4SA::compute_weight_derivs_PPS1_pps_fon_af(
     std::vector<double>& dC_dfon,
@@ -1868,7 +1866,7 @@ void REKS66_Scheme0_Spin0_4SA::fill_SI_hamiltonian(
     const std::vector<SharedMatrix>& /*F_beta_MO*/,
     const std::vector<double>& /*lagrangians*/,
     const std::vector<int>& /*active_mo_indices*/,
-    const std::vector<double>& /*active_eri*/) const {
+    const ActiveEriTiles& /*active_eri*/) const {
     throw PSIEXCEPTION("REKS66_Scheme0_Spin0_4SA: SA module has no SI Hamiltonian");
 }
 

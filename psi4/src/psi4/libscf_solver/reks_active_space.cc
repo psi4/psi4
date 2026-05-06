@@ -1850,7 +1850,7 @@ REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
     const std::vector<SharedMatrix>& F_beta_MO,
     const std::vector<double>& lagrangians,
     const std::vector<int>& active_mo_indices,
-    const std::vector<double>& active_eri) const {
+    const ActiveEriTiles& active_eri) const {
 
     const int n = n_si_states();
     std::vector<double> H(n * n, 0.0);
@@ -2137,6 +2137,64 @@ REKSActiveSpace::compute_state_natural_orbitals(const SIResult& sir) const {
     }
 
     return out;
+}
+
+// =====================================================================
+// ActiveEriTiles
+// =====================================================================
+
+ActiveEriTiles::ActiveEriTiles(int N, std::vector<std::pair<int,int>> canonical_keys)
+    : N_(N), keys_(std::move(canonical_keys)) {
+    if (N_ < 0) {
+        throw std::invalid_argument("ActiveEriTiles: N must be non-negative");
+    }
+    for (size_t p = 0; p < keys_.size(); ++p) {
+        const auto& kv = keys_[p];
+        if (kv.first < 0 || kv.second < kv.first || kv.second >= N_) {
+            throw std::invalid_argument(
+                "ActiveEriTiles: invalid pair (" + std::to_string(kv.first) + "," +
+                std::to_string(kv.second) + ") for N=" + std::to_string(N_) +
+                "; expected 0 <= k <= l < N");
+        }
+        if (p > 0 && !(keys_[p - 1] < kv)) {
+            throw std::invalid_argument(
+                "ActiveEriTiles: keys must be lexicographically strictly sorted "
+                "(no duplicates)");
+        }
+    }
+    tiles_.assign(keys_.size(), std::vector<double>(static_cast<size_t>(N_) * N_, 0.0));
+}
+
+double ActiveEriTiles::at(int i, int j, int k, int l) const {
+    if (i < 0 || j < 0 || i >= N_ || j >= N_) {
+        throw std::out_of_range("ActiveEriTiles::at: (i,j) out of [0,N)");
+    }
+    const std::pair<int,int> key = (k <= l) ? std::make_pair(k, l) : std::make_pair(l, k);
+    auto it = std::lower_bound(keys_.begin(), keys_.end(), key);
+    if (it == keys_.end() || *it != key) {
+        throw std::out_of_range(
+            "ActiveEriTiles::at: pair (" + std::to_string(key.first) + "," +
+            std::to_string(key.second) + ") not registered (codegen-bug guard)");
+    }
+    const size_t p = static_cast<size_t>(it - keys_.begin());
+    return tiles_[p][static_cast<size_t>(i) * N_ + j];
+}
+
+bool ActiveEriTiles::has_pair(int k, int l) const {
+    const std::pair<int,int> key = (k <= l) ? std::make_pair(k, l) : std::make_pair(l, k);
+    return std::binary_search(keys_.begin(), keys_.end(), key);
+}
+
+double* ActiveEriTiles::tile_data(int k, int l) {
+    const std::pair<int,int> key = (k <= l) ? std::make_pair(k, l) : std::make_pair(l, k);
+    auto it = std::lower_bound(keys_.begin(), keys_.end(), key);
+    if (it == keys_.end() || *it != key) {
+        throw std::out_of_range(
+            "ActiveEriTiles::tile_data: pair (" + std::to_string(key.first) + "," +
+            std::to_string(key.second) + ") not registered");
+    }
+    const size_t p = static_cast<size_t>(it - keys_.begin());
+    return tiles_[p].data();
 }
 
 }  // namespace reks

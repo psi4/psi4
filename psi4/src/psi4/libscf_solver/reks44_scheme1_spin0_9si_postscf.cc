@@ -211,8 +211,6 @@ void REKS44_Scheme1_Spin0_9SI::compute_weights_OSS2(std::vector<double>& C_L) co
 
 // --- Section 4: Weight Derivatives w.r.t. n-layer FONs (PPS only; OSS stubs are zero) ---
 
-// pair_idx: local pair index within main_scheme (range [0, pairs_per_scheme)).
-// Corresponding geminal slot is n_geminals_[main_scheme * pairs_per_scheme + pair_idx].
 void REKS44_Scheme1_Spin0_9SI::compute_config_weight_derivs(int K, int pair_idx,
     std::vector<double>& dC, std::vector<double>& d2C) const {
     switch (K) {
@@ -324,7 +322,7 @@ void REKS44_Scheme1_Spin0_9SI::compute_weight_derivs_OSS2(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-// --- Section 5: Per-config FON derivatives (m-FON (OSS-style)) ---
+// --- Section 5: Per-config FON derivatives (m-FON) ---
 
 void REKS44_Scheme1_Spin0_9SI::compute_weight_derivs_OSS1_oss_fon(
     std::vector<double>& dC_dfon,
@@ -468,7 +466,7 @@ void REKS44_Scheme1_Spin0_9SI::compute_weight_derivs_OSS4_oss_fon(
     dC_dfon[si_base_ + 8] = -1.0;
 }
 
-// --- Section 5: Per-config FON derivatives (n-FON (PPS-style)) ---
+// --- Section 5: Per-config FON derivatives (n-FON) ---
 
 void REKS44_Scheme1_Spin0_9SI::compute_weight_derivs_PPS1_pps_fon_ac(
     std::vector<double>& dC_dfon,
@@ -1218,31 +1216,88 @@ struct DeltaIntegrals {
 };
 
 DeltaIntegrals compute_deltas(
-    const std::vector<SharedMatrix>& /*F_alpha_MO*/,
-    const std::vector<SharedMatrix>& /*F_beta_MO*/,
-    const std::vector<int>& /*active_mo_indices*/,
-    const std::vector<double>& active_eri) {
+    const std::vector<SharedMatrix>& F_alpha_MO,
+    const std::vector<SharedMatrix>& F_beta_MO,
+    const std::vector<int>& active_mo_indices,
+    const ActiveEriTiles& active_eri) {
 
     DeltaIntegrals delta;
 
-    const int N = 4;
-    const int N2 = 16;
-    const int N3 = 64;
-    delta.ab_ac = active_eri[1*N3 + 0*N2 + 2*N + 0];  // (b,a|c,a)
-    delta.ab_ad = active_eri[1*N3 + 0*N2 + 3*N + 0];  // (b,a|d,a)
-    delta.ab_bc = active_eri[0*N3 + 1*N2 + 2*N + 1];  // (a,b|c,b)
-    delta.ab_bd = active_eri[0*N3 + 1*N2 + 3*N + 1];  // (a,b|d,b)
-    delta.ab_cd = active_eri[0*N3 + 1*N2 + 2*N + 3];  // (a,b|c,d)
-    delta.ac_ad = active_eri[2*N3 + 0*N2 + 3*N + 0];  // (c,a|d,a)
-    delta.ac_bc = active_eri[0*N3 + 2*N2 + 1*N + 2];  // (a,c|b,c)
-    delta.ac_bd = active_eri[0*N3 + 2*N2 + 1*N + 3];  // (a,c|b,d)
-    delta.ac_cd = active_eri[0*N3 + 2*N2 + 3*N + 2];  // (a,c|d,c)
-    delta.ad_bc = active_eri[0*N3 + 3*N2 + 1*N + 2];  // (a,d|b,c)
-    delta.ad_bd = active_eri[0*N3 + 3*N2 + 1*N + 3];  // (a,d|b,d)
-    delta.ad_cd = active_eri[0*N3 + 3*N2 + 2*N + 3];  // (a,d|c,d)
-    delta.bc_bd = active_eri[2*N3 + 1*N2 + 3*N + 1];  // (c,b|d,b)
-    delta.bc_cd = active_eri[1*N3 + 2*N2 + 3*N + 2];  // (b,c|d,c)
-    delta.bd_cd = active_eri[1*N3 + 3*N2 + 2*N + 3];  // (b,d|c,d)
+    delta.ab_ac = 0.5 * (
+        + ((*F_beta_MO[6])(active_mo_indices[1], active_mo_indices[2])
+           - (*F_alpha_MO[6])(active_mo_indices[1], active_mo_indices[2]))
+        + ((*F_beta_MO[7])(active_mo_indices[1], active_mo_indices[2])
+           - (*F_alpha_MO[7])(active_mo_indices[1], active_mo_indices[2])));
+    // (b,a|c,a), L1=6, L2=7, common 'a' in alpha
+    delta.ab_ad = 0.5 * (
+        + ((*F_beta_MO[6])(active_mo_indices[1], active_mo_indices[3])
+           - (*F_alpha_MO[6])(active_mo_indices[1], active_mo_indices[3]))
+        + ((*F_beta_MO[7])(active_mo_indices[1], active_mo_indices[3])
+           - (*F_alpha_MO[7])(active_mo_indices[1], active_mo_indices[3])));
+    // (b,a|d,a), L1=6, L2=7, common 'a' in alpha
+    delta.ab_bc = 0.5 * (
+        + ((*F_beta_MO[4])(active_mo_indices[0], active_mo_indices[2])
+           - (*F_alpha_MO[4])(active_mo_indices[0], active_mo_indices[2]))
+        + ((*F_beta_MO[5])(active_mo_indices[0], active_mo_indices[2])
+           - (*F_alpha_MO[5])(active_mo_indices[0], active_mo_indices[2])));
+    // (a,b|c,b), L1=4, L2=5, common 'b' in alpha
+    delta.ab_bd = 0.5 * (
+        + ((*F_beta_MO[4])(active_mo_indices[0], active_mo_indices[3])
+           - (*F_alpha_MO[4])(active_mo_indices[0], active_mo_indices[3]))
+        + ((*F_beta_MO[5])(active_mo_indices[0], active_mo_indices[3])
+           - (*F_alpha_MO[5])(active_mo_indices[0], active_mo_indices[3])));
+    // (a,b|d,b), L1=4, L2=5, common 'b' in alpha
+    delta.ab_cd = active_eri.at(0, 1, 2, 3);  // (a,b|c,d)
+    delta.ac_ad = 0.5 * (
+        + ((*F_beta_MO[6])(active_mo_indices[2], active_mo_indices[3])
+           - (*F_alpha_MO[6])(active_mo_indices[2], active_mo_indices[3]))
+        + ((*F_beta_MO[7])(active_mo_indices[2], active_mo_indices[3])
+           - (*F_alpha_MO[7])(active_mo_indices[2], active_mo_indices[3])));
+    // (c,a|d,a), L1=6, L2=7, common 'a' in alpha
+    delta.ac_bc = 0.5 * (
+        - ((*F_beta_MO[6])(active_mo_indices[0], active_mo_indices[1])
+           - (*F_alpha_MO[6])(active_mo_indices[0], active_mo_indices[1]))
+        + ((*F_beta_MO[7])(active_mo_indices[0], active_mo_indices[1])
+           - (*F_alpha_MO[7])(active_mo_indices[0], active_mo_indices[1])));
+    // (a,c|b,c), L1=6, L2=7, common 'c' in beta
+    delta.ac_bd = active_eri.at(0, 2, 1, 3);  // (a,c|b,d)
+    delta.ac_cd = 0.5 * (
+        - ((*F_beta_MO[6])(active_mo_indices[0], active_mo_indices[3])
+           - (*F_alpha_MO[6])(active_mo_indices[0], active_mo_indices[3]))
+        + ((*F_beta_MO[7])(active_mo_indices[0], active_mo_indices[3])
+           - (*F_alpha_MO[7])(active_mo_indices[0], active_mo_indices[3])));
+    // (a,c|d,c), L1=6, L2=7, common 'c' in beta
+    delta.ad_bc = active_eri.at(0, 3, 1, 2);  // (a,d|b,c)
+    delta.ad_bd = 0.5 * (
+        - ((*F_beta_MO[4])(active_mo_indices[0], active_mo_indices[1])
+           - (*F_alpha_MO[4])(active_mo_indices[0], active_mo_indices[1]))
+        + ((*F_beta_MO[5])(active_mo_indices[0], active_mo_indices[1])
+           - (*F_alpha_MO[5])(active_mo_indices[0], active_mo_indices[1])));
+    // (a,d|b,d), L1=4, L2=5, common 'd' in beta
+    delta.ad_cd = 0.5 * (
+        - ((*F_beta_MO[4])(active_mo_indices[0], active_mo_indices[2])
+           - (*F_alpha_MO[4])(active_mo_indices[0], active_mo_indices[2]))
+        + ((*F_beta_MO[5])(active_mo_indices[0], active_mo_indices[2])
+           - (*F_alpha_MO[5])(active_mo_indices[0], active_mo_indices[2])));
+    // (a,d|c,d), L1=4, L2=5, common 'd' in beta
+    delta.bc_bd = 0.5 * (
+        + ((*F_beta_MO[4])(active_mo_indices[2], active_mo_indices[3])
+           - (*F_alpha_MO[4])(active_mo_indices[2], active_mo_indices[3]))
+        + ((*F_beta_MO[5])(active_mo_indices[2], active_mo_indices[3])
+           - (*F_alpha_MO[5])(active_mo_indices[2], active_mo_indices[3])));
+    // (c,b|d,b), L1=4, L2=5, common 'b' in alpha
+    delta.bc_cd = 0.5 * (
+        - ((*F_beta_MO[6])(active_mo_indices[1], active_mo_indices[3])
+           - (*F_alpha_MO[6])(active_mo_indices[1], active_mo_indices[3]))
+        + ((*F_beta_MO[7])(active_mo_indices[1], active_mo_indices[3])
+           - (*F_alpha_MO[7])(active_mo_indices[1], active_mo_indices[3])));
+    // (b,c|d,c), L1=6, L2=7, common 'c' in beta
+    delta.bd_cd = 0.5 * (
+        - ((*F_beta_MO[4])(active_mo_indices[1], active_mo_indices[2])
+           - (*F_alpha_MO[4])(active_mo_indices[1], active_mo_indices[2]))
+        + ((*F_beta_MO[5])(active_mo_indices[1], active_mo_indices[2])
+           - (*F_alpha_MO[5])(active_mo_indices[1], active_mo_indices[2])));
+    // (b,d|c,d), L1=4, L2=5, common 'd' in beta
 
     return delta;
 }
@@ -1255,7 +1310,7 @@ void REKS44_Scheme1_Spin0_9SI::fill_SI_hamiltonian(
     const std::vector<SharedMatrix>& F_beta_MO,
     const std::vector<double>& lagrangians,
     const std::vector<int>& active_mo_indices,
-    const std::vector<double>& active_eri) const {
+    const ActiveEriTiles& active_eri) const {
 
     // Unpack Lagrangians for readability (indices match get_lagrangian_pairs())
     double W_ac = lagrangians[0];
@@ -1643,7 +1698,7 @@ std::vector<std::pair<int,int>> REKS44_Scheme1_Spin0_9SI::get_b50_element_pairs(
     // 9SI indices: 0=PPS1, 1=OSS1, 2=OSS2, 3=OSS3, 4=OSS4, 5=DES1, 6=DES2
     //              7=DOSS_SPS1_0, 8=DOSS_SPS1_1
     //
-    // These H[i,j] use 4-index ERIs instead of 3-index XC kernel integrals:
+    // These H[i,j] use 4-index ERIs instead of elements of XC kernel:
     return {
         {0, 7}, {0, 8},   // PPS1 - DOSS_SPS1_0, DOSS_SPS1_1
         {1, 2},   // OSS1 - OSS2
@@ -1651,6 +1706,16 @@ std::vector<std::pair<int,int>> REKS44_Scheme1_Spin0_9SI::get_b50_element_pairs(
         {5, 7}, {5, 8},   // DES1 - DOSS_SPS1_0, DOSS_SPS1_1
         {6, 7}, {6, 8}   // DES2 - DOSS_SPS1_0, DOSS_SPS1_1
     };
+}
+
+// ============================================================================
+// Active orbital pairs (k,l) for which compute_active_mo_eri must build
+// a rank-1 J slot. Read by REKS::compute_si() prior to compute_deltas.
+// ============================================================================
+
+std::vector<std::pair<int,int>> REKS44_Scheme1_Spin0_9SI::get_active_eri_pairs() const {
+    // pairs: b-c, b-d, c-d
+    return {{1, 2}, {1, 3}, {2, 3}};
 }
 
 // ============================================================================
@@ -1971,7 +2036,7 @@ void REKS44_Scheme1_Spin0_9SI::fill_SI_overlap(
     double n0_c = n_geminals_[0].fon_q;
     double n0_d = n_geminals_[1].fon_q;
 
-    // OSS fractional occupation numbers
+    // ''OSS'' fractional occupation numbers
     double m0_a = m_geminals_[0].fon_p;
     double m0_b = m_geminals_[1].fon_p;
     double m0_c = m_geminals_[0].fon_q;
@@ -2054,7 +2119,7 @@ void REKS44_Scheme1_Spin0_9SI::print_si_results(
     if (si_result.energies.size() >= 2) {
         outfile->Printf("\n  Excitation Energies:\n");
         for (int i = 1; i < n_print && i < 4; ++i) {
-            double exc_eV = (si_result.energies[i] - si_result.energies[0]) * 27.211386;
+            double exc_eV = (si_result.energies[i] - si_result.energies[0]) * 27.21138624598;
             outfile->Printf("    S0 -> S%d: Delta E = %12.6f Ha = %12.6f eV\n",
                             i, si_result.energies[i] - si_result.energies[0], exc_eV);
         }
