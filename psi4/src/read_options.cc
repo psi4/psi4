@@ -1515,6 +1515,11 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         (if set), or else by the name of the output file plus the name of
         the current molecule. -*/
         options.add_bool("MOLDEN_WRITE", false);
+        /*- Write a MOLDEN snapshot every N SCF iterations (0 = disabled). Filename:
+        ``<prefix>.iter_<NNN>.molden``. Uses |scf__molden_with_virtual|. Independent of
+        |scf__molden_write|. Incompatible with ``ORBITAL_OPTIMIZER_PACKAGE=OOO`` -- the
+        OOO C++ loop has no Python-visible per-iteration hook. -*/
+        options.add_int("MOLDEN_WRITE_INTERVAL", 0);
         /*- If true, then repeat the specified guess procedure for the orbitals every time -
         even during a geometry optimization. -*/
         options.add_bool("GUESS_PERSIST", false);

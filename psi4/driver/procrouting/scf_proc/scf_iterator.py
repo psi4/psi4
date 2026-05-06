@@ -277,6 +277,24 @@ def scf_iterate(self, e_conv=None, d_conv=None):
     efp_enabled = hasattr(self.molecule(), 'EFP')
     cosx_enabled = "COSX" in core.get_option('SCF', 'SCF_TYPE')
     ooo_scf = core.get_option("SCF", "ORBITAL_OPTIMIZER_PACKAGE") in ["OOO", "OPENORBITALOPTIMIZER"]
+    molden_interval = core.get_option("SCF", "MOLDEN_WRITE_INTERVAL")
+    if molden_interval > 0 and ooo_scf:
+        ooo_falls_back_to_internal = (
+            reference in ["ROHF", "CUHF"] or soscf_enabled or self.MOM_excited_
+            or frac_enabled or efp_enabled
+            or core.get_option('SCF', 'PCM') or core.get_option('SCF', 'DDX')
+            or core.get_option('SCF', 'PE')
+            or core.get_option("SCF", "LEVEL_SHIFT") != 0.0
+            or core.get_option("SAPT", "SAPT_DFT_GRAC_COMPUTE") != "NONE"
+            or core.get_option("SCF", "GUESS_MIX")
+        )
+        if not ooo_falls_back_to_internal:
+            raise ValidationError(
+                f"MOLDEN_WRITE_INTERVAL>0 is incompatible with ORBITAL_OPTIMIZER_PACKAGE="
+                f"{core.get_option('SCF', 'ORBITAL_OPTIMIZER_PACKAGE')}: "
+                "OpenOrbitalOptimizer runs an internal C++ SCF loop with no Python-visible "
+                "per-iteration hook. Either set MOLDEN_WRITE_INTERVAL=0, or set "
+                "ORBITAL_OPTIMIZER_PACKAGE=INTERNAL.")
     if ooo_scf:
         pcm_enabled = core.get_option('SCF', 'PCM')
         ddx_enabled = core.get_option('SCF', 'DDX')
@@ -545,6 +563,12 @@ def scf_iterate(self, e_conv=None, d_conv=None):
             damping_percentage = core.get_option('SCF', "DAMPING_PERCENTAGE")
             self.damping_update(damping_percentage * 0.01)
             status.append("DAMP={}%".format(round(damping_percentage)))
+
+        # Per-iteration MOLDEN snapshot (mirror of post-SCF MOLDEN_WRITE in proc.py)
+        if molden_interval > 0 and self.iteration_ > 0 and self.iteration_ % molden_interval == 0:
+            molden_prefix = core.get_writer_file_prefix(self.molecule().name())
+            molden_dovirt = bool(core.get_option("SCF", "MOLDEN_WITH_VIRTUAL"))
+            self.write_molden(f"{molden_prefix}.iter_{self.iteration_:03d}.molden", molden_dovirt, False)
 
         if core.has_option_changed("SCF", "ORBITALS_WRITE"):
             filename = core.get_option("SCF", "ORBITALS_WRITE")
