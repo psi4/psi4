@@ -84,6 +84,7 @@ tests/*/grid_field.dat
 tests/*/fsapt/*
 tests/*/plot/*
 ztests/
+check-reks/
 
 # Automatically generated files
 share/python/pcm_placeholder.py

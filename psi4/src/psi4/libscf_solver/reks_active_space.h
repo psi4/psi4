@@ -394,19 +394,6 @@ public:
     [[nodiscard]] virtual std::vector<double> compute_target_hessian(
         const std::vector<double>& E_micro) const;
 
-    // FON solver pipeline:
-    //   init -> freeze -> osc-check -> symmetry -> {TR or config-decomp} ->
-    //   limit -> swaps -> osc-detect -> history -> config-FON -> diagnostics.
-    // Variant hooks: initialize_fon_from_ci, detect_fon_symmetry, optimize_m_geminals.
-    virtual void solve_fon(const std::vector<double>& E_micro,
-                           const FONSolverContext& ctx);
-
-    /// Configure FON-solver params.
-    virtual void configure_fon_solver(const FONSolverConfig& config);
-
-    /// Access FON diagnostics snapshot from the last solve_fon() call.
-    [[nodiscard]] const FONDiagnostics& fon_diagnostics() const { return fon_diagnostics_; }
-
     // SA -> macro Fock coupling.
 
     /// Orbital pair for Lagrangian accumulation. fock_sa_to_macro adds
@@ -437,11 +424,6 @@ public:
 
     /// Get accumulated Lagrange multipliers (indexed by get_lagrangian_pairs()).
     [[nodiscard]] const std::vector<double>& get_lagrangians() const { return lagrangians_; }
-
-    /// Per-m-geminal 1D NR; w_configs is a caller-provided weight snapshot.
-    void optimize_m_geminals(const std::vector<double>& E_micro,
-                             const std::vector<double>& w_configs,
-                             const FONSolverContext& ctx);
 
     /// Post-SCF Stage II m-FON for scheme>0 geminals: per primary K-group
     /// 1D/2D NR with multistart, outer Gauss-Seidel, single-shot per SI cycle.
@@ -551,16 +533,6 @@ public:
     [[nodiscard]] virtual double config_energy(int K,
         const std::vector<double>& E_micro) const {
         return compute_energy_for_config(K, E_micro);
-    }
-
-    /// Reset n-FON swap flags before FON solving.
-    void reset_swap_flags() {
-        needs_n_fon_swap_.assign(n_n_geminals(), false);
-    }
-
-    /// n-FON swap flags set during the last FON solve.
-    [[nodiscard]] const std::vector<bool>& get_orbital_swaps() const {
-        return needs_n_fon_swap_;
     }
 
     /// Template-method orchestrator: H diagonal from config energies, off-diagonal
@@ -686,29 +658,9 @@ public:
                                            const std::vector<double>& E_micro,
                                            const std::vector<double>& w_configs);
 
-    /// Apply pps_fon to n_geminals_ and return weighted-average SA pair FON.
-    std::vector<double> assemble_sa_fon(const std::vector<double>& pps_fon);
-
-    /// Cap per-pair FON change to max_delta; returns true if any pair was limited.
-    bool apply_fon_limiting(std::vector<double>& fon,
-                            const std::vector<double>& prev_fon,
-                            double max_delta) const;
-
-    /// Orbital swaps: flip fon[p] -> 2-fon when fon[p] < 1-1e-4 and set swap flag.
-    void apply_orbital_swaps(std::vector<double>& fon);
-
     /// FON init via CI Hamiltonian diag (GVB-PP default; REKS(4,4) override for 4x4).
     virtual std::vector<double> initialize_fon_from_ci(
         const std::vector<double>& E_micro, int debug_level, int iteration = -1) const;
-
-    /// Detect per-pair FON symmetry from microstate energies.
-    virtual std::vector<bool> detect_fon_symmetry(
-        const std::vector<double>& E_micro) const;
-
-    /// Fill diagnostics snapshot at current FON point.
-    void fill_fon_diagnostics(const std::vector<double>& E_micro,
-                              const std::vector<bool>& pair_symmetric,
-                              bool was_limited);
 
 protected:
     /// SA weight for PPS configuration (K=0); default 1/n_sa_configs.
@@ -733,18 +685,6 @@ protected:
 
     /// Accumulated Lagrangians indexed by get_lagrangian_pairs().
     std::vector<double> lagrangians_;
-
-    /// solve_fon swap flags (n -> 2-n when FON < 1), one per n-geminal.
-    std::vector<bool> needs_n_fon_swap_;
-
-    FONPipelineContext fon_ctx_;
-    FONPipeline fon_pipeline_;
-
-    void build_default_pipeline();
-
-    FONDiagnostics fon_diagnostics_;
-
-    void init_fon_solver_state();
 
     /// Single-shot guards for per-geminal post-SCF optimization (reset by
     /// reset_lagrangians()); m and n run independently.

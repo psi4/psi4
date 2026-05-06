@@ -95,7 +95,6 @@ REKS66_Scheme0_Spin0_27SI::REKS66_Scheme0_Spin0_27SI(double w_pps, bool include_
     lagrangian_pairs_ = {{0, 5}, {1, 4}, {2, 3}, {0, 4}, {1, 5}, {0, 1}, {4, 5}, {0, 3}, {2, 5}, {0, 2}, {3, 5}, {1, 3}, {2, 4}, {1, 2}, {3, 4}};
     init_microstates();
     finalize_hs();
-    init_fon_solver_state();
 }
 
 // --- Section 2: Microstates ---

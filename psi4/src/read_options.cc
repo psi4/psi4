@@ -1680,16 +1680,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_int("REKS_LOCALIZATION_FREEZE", 0);
         /*- Threshold for coupling (Wrs) to be considered significant. -*/
         options.add_double("REKS_COUPLING_THRESHOLD", 0.0);
-        /*- Maximum allowed change in FON per iteration. -*/
-        options.add_double("REKS_FON_MAX_DELTA", 2.0);
-        /*- Initial FON values per GVB pair. One value per pair in order.
-            Set -1 for automatic HAM-DIAG initialization (default).
-            Example for REKS(4,4): set reks_initial_fon [1.8, 1.6] -*/
-        options.add("REKS_INITIAL_FON", new ArrayType());
         /*- Initial m-FON (inter-pair coupling) values per m-geminal.
-            Parallel to REKS_INITIAL_FON but seeds m_geminals_ before SCF.
-            Leave empty (default) to use the constructor default (1.0 for
-            every m-geminal).
+            Seeds m_geminals_ before SCF. Leave empty (default) to use the
+            constructor default (1.0 for every m-geminal).
             Example for REKS(4,4): set reks_initial_m_fon [0.9, 0.9] -*/
         options.add("REKS_INITIAL_M_FON", new ArrayType());
         /*- Experimental lower bound for m-FON in SA-REKS SCF. When >= 0,
@@ -1698,16 +1691,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             (REKS(4,4), REKS(6,6)); silent no-op for REKS(2,2).
             Applies to TRAH and GVB-DIIS paths. Default -1.0 (disabled). -*/
         options.add_double("REKS_M_FON", -1.0);
-        /*- Criterion for selecting between branches in multi-start. -*/
-        options.add_str("REKS_BRANCH_CRITERION", "AUTO", "AUTO ENERGY DIABATIC");
-        /*- Energy tolerance for considering branches equivalent. -*/
-        options.add_double("REKS_ENERGY_TOLERANCE", 0.01);
-        /*- Do report all found solutions in multi-start. -*/
-        options.add_bool("REKS_REPORT_ALL_SOLUTIONS", false);
-        /*- Do enforce symmetry in REKS active space. -*/
-        options.add_bool("REKS_ENFORCE_SYMMETRY", false);
-        /*- Number of SCF iterations to delay FON initialization (allows localization to stabilize). -*/
-        options.add_int("REKS_FON_INIT_DELAY", 0);
         /*- IPR-based delocalization penalty on REKS active orbitals.
             E_pen = lambda * sum_i sum_A p_A(i)^2, where p_A(i) is the Lowdin
             atomic population of active MO i on atom A. Added to SCF total
@@ -1720,13 +1703,14 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             transformation, robust to diffuse basis. MULLIKEN is faster but
             fails for basis sets with near-singular S. Default LOWDIN. -*/
         options.add_str("REKS_DELOC_IPR_METHOD", "LOWDIN", "LOWDIN MULLIKEN");
-        /*- Use Trust-Region Augmented Hessian (TRAH) combined solver for joint orbital+FON optimization.
-            When true, orbital rotations and FON are optimized simultaneously via a trust-region solver
-            instead of the alternating (sequential) scheme. Provides quadratic convergence for coupled problems. -*/
         /*- Debug level for REKS output. 0=none, 1=energies/diagnostics per iteration,
             2=matrices, 3=all. If not set (default -1), falls back to the global DEBUG option. -*/
         options.add_int("REKS_DEBUG", -1);
-        options.add_bool("REKS_USE_TRAH", false);
+        /*- Trust-Region Augmented Hessian (TRAH) combined solver: orbital
+            rotations and FON optimized jointly via a trust-region step.
+            Default true. Set false only when REKS_GVB_DIIS=true is used as
+            the primary FON solver (no TRAH warmup). -*/
+        options.add_bool("REKS_USE_TRAH", true);
         /*- Use GVB-DIIS convergence accelerator (Muller et al. JCP 100, 1226, 1994)
             instead of TRAH for orbital optimization. Builds a multishell Fock
             operator F^g with artificial diagonal and extrapolates via Pulay DIIS. -*/
@@ -1747,21 +1731,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             orbital-rotation DIIS: extrapolates skew-symmetric kappa generators
             in MO basis, bypasses Fock diagonalization for the orbital update. -*/
         options.add_str("REKS_DIIS_FORMULATION", "CFM", "CFM ORBITAL");
-        /*- Activate experimental FON solver path for debugging and development.
-            When true, replaces the default FON optimization in form_G() with
-            debug_fon_solver(), which provides verbose logging and serves as
-            a hook for alternative optimization strategies. -*/
-        options.add_bool("REKS_DEBUG_FON", false);
-        /*- Freeze FON at their CI-init guess values. FON are computed once
-            from the CI equation when REKS_FON_INIT_DELAY is reached and
-            then held fixed for all subsequent iterations. Only orbitals
-            optimize. Requires REKS_DEBUG_FON = true. -*/
-        options.add_bool("REKS_FON_FREEZE", false);
-        /*- Number of iterations to keep FON frozen after CI-init.
-            0 = freeze forever (only orbitals optimize).
-            N > 0 = freeze for N iterations, then switch to standard FON solver.
-            Only used when REKS_FON_FREEZE = true. -*/
-        options.add_int("REKS_FON_FREEZE_ITERS", 0);
         /*- Multi-SI: list of SI state counts for post-SCF.
             One SA-REKS SCF, then each K variant computes its own SI Hamiltonian.
             Example: set reks_multi_si [2, 3]

@@ -59,7 +59,6 @@ REKS22_Scheme0_Spin0_3SI::REKS22_Scheme0_Spin0_3SI(double w_pps, bool include_hs
     lagrangian_pairs_ = {{0, 1}};
     init_microstates();
     finalize_hs();
-    init_fon_solver_state();
 }
 
 // --- Section 2: Microstates ---

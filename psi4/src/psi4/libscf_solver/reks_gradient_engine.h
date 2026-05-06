@@ -78,14 +78,10 @@ struct CombinedGradient {
     int n_mfon = 0;             ///< Number of m-FON parameters (0 when inactive)
     std::vector<double> g;      ///< Combined gradient (size n_rot + n_fon + n_mfon)
     std::vector<double> H;      ///< Combined Hessian (size N*N, row-major)
-    int n_hff_clipped = 0;              ///< Number of H_ff eigenvalues clipped (diagnostics)
-    std::vector<double> hff_evals_raw;  ///< H_ff eigenvalues before clipping
-    std::vector<double> hff_raw;        ///< Raw H_ff matrix (n_fon x n_fon) before clipping
+    std::vector<double> hff_evals_raw;  ///< H_ff eigenvalues (diagnostics)
+    std::vector<double> hff_raw;        ///< Raw H_ff matrix (n_fon x n_fon)
     std::vector<double> hoo_evals_raw;  ///< H_oo eigenvalues (diagnostics)
-    std::vector<double> hoo_full;       ///< Full A^{1e} matrix (n_rot x n_rot, raw, for SR1 init)
-    std::vector<double> hmm_diag;       ///< H_mm diagonal (size n_mfon) (diagnostics)
     std::vector<double> hmm_full;       ///< Full H_mm (size n_mfon*n_mfon) incl off-diag
-    std::vector<double> hom_raw;        ///< Raw H_om (size n_rot*n_mfon) cross block
 };
 
 /// Static methods assembling gradient and Hessian for TRAH from REKS quantities.
@@ -261,7 +257,6 @@ class REKSGradientEngine {
     ///     (delta_ip * F_sigma_L[aq][aj] - delta_iq * F_sigma_L[ap][aj]
     ///     - delta_jq * F_sigma_L[ai][ap] + delta_jp * F_sigma_L[ai][aq])
     ///
-    /// This is -4 * A_{ij,pq} from Filatov 2024, Eq. 27.
     /// Weight C_L is a parameter for reuse in CP-REKS gradient (different weights).
     ///
     /// @return H_oo as flat vector (n_rot * n_rot), row-major, symmetric
@@ -347,8 +342,8 @@ class REKSGradientEngine {
     /// each m-geminal drives two distinct configs with distinct SA weights,
     /// so a singular-K API would silently drop ~half of H_om.
     ///
-    /// Weight snapshot w_configs_sa is built by the caller in the same form
-    /// used by REKSActiveSpace::optimize_m_geminals (reks_active_space.cc:1438-1445).
+    /// Weight snapshot w_configs_sa is built by the caller (sa_config_weight()
+    /// per K, plus hs_weight() at hs_config_index() if has_hs() is true).
     ///
     /// @return H_om as flat vector (n_rot * n_mfon), row-major:
     ///         H_om[rot_idx * n_mfon + g]
@@ -438,9 +433,8 @@ class REKSGradientEngine {
         result.g.resize(N);
         result.H.assign(N * N, 0.0);
 
-        // SA-phase config weight snapshot (parallel to reks_active_space.cc:1438-1445
-        // optimize_m_geminals call site). Caller-built because the engine runs in SCF
-        // phase: sa_config_weight + hs_weight.
+        // SA-phase config weight snapshot: sa_config_weight per K plus
+        // hs_weight at hs_config_index() when has_hs().
         std::vector<double> w_configs_sa;
         if (n_mfon > 0) {
             w_configs_sa.assign(active_space->n_configs(), 0.0);
@@ -481,16 +475,12 @@ class REKSGradientEngine {
             double h = H_oo_diag[i];
             result.H[i * N + i] = std::max(std::abs(h), H_oo_min);
         }
-        // Compute and store full A^{1e} for SR1 initialization and diagnostics
+        // Eigenvalue diagnostics from full A^{1e} (regularized diag goes into result.H above).
         if (n_rot > 1) {
             auto H_oo_full = compute_orbital_hessian_full(
                 F_MO_alpha_sa, F_MO_beta_sa, C_micro, active_space, active);
-            result.hoo_full = std::move(H_oo_full);
-
-            // Eigenvalue diagnostics
-            std::vector<double> H_work(result.hoo_full.begin(), result.hoo_full.end());
             std::vector<double> evals, evecs;
-            jacobi_diagonalize(H_work.data(), n_rot, evals, evecs);
+            jacobi_diagonalize(H_oo_full.data(), n_rot, evals, evecs);
             result.hoo_evals_raw = std::move(evals);
         } else if (n_rot == 1) {
             result.hoo_evals_raw = {H_oo_diag[0]};
@@ -506,10 +496,6 @@ class REKSGradientEngine {
             result.hff_evals_raw = std::move(evals);
             result.hff_raw = H_ff;  // raw H_ff matrix for printing
         }
-        // Clipping disabled — raw H_ff used directly
-        // result.n_hff_clipped = clip_negative_eigenvalues(
-        //     H_ff.data(), n_fon, constants::H_FF_EIGENVALUE_FLOOR);
-        result.n_hff_clipped = 0;
         for (int i = 0; i < n_fon; ++i) {
             for (int j = 0; j < n_fon; ++j) {
                 result.H[(n_rot + i) * N + (n_rot + j)] = H_ff[i * n_fon + j];
@@ -531,14 +517,12 @@ class REKSGradientEngine {
         if (n_mfon > 0) {
             // g_mfon and H_mm diagonal via existing per-geminal energy derivs
             // (internally sums across multi-contribution per g for REKS(6,6)).
-            result.hmm_diag.assign(n_mfon, 0.0);
             result.hmm_full.assign(n_mfon * n_mfon, 0.0);
             for (int g = 0; g < n_mfon; ++g) {
                 double dE = 0.0, d2E = 0.0;
                 active_space->compute_m_geminal_energy_derivs(
                     g, w_configs_sa, E_micro, dE, d2E);
                 result.g[n_rot + n_fon + g] = dE;
-                result.hmm_diag[g] = d2E;
                 result.hmm_full[g * n_mfon + g] = d2E;
             }
 
@@ -572,7 +556,6 @@ class REKSGradientEngine {
             // H_om: orbital x m-FON cross-coupling.
             auto H_om = compute_m_cross_hessian(
                 F_MO_alpha_sa, F_MO_beta_sa, active_space, w_configs_sa, active);
-            result.hom_raw = H_om;
             for (int i = 0; i < n_rot; ++i) {
                 for (int g = 0; g < n_mfon; ++g) {
                     result.H[i * N + (n_rot + n_fon + g)] = H_om[i * n_mfon + g];

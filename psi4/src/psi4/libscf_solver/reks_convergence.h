@@ -29,10 +29,7 @@
 #ifndef REKS_CONVERGENCE_H
 #define REKS_CONVERGENCE_H
 
-#include "reks_math.h"
 #include <vector>
-#include <memory>
-#include <string>
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -40,10 +37,7 @@
 namespace psi {
 namespace reks {
 
-class REKSActiveSpace;
-
-/// Read-only SCF convergence snapshot, populated once per SCF iteration by
-/// REKS::populate_convergence_state() and consumed by FON stages / OrbitalGuard.
+/// Read-only SCF iteration snapshot consumed by OrbitalGuard.
 struct ConvergenceState {
     int iteration = 0;
 
@@ -59,133 +53,6 @@ struct ConvergenceState {
     double max_active_mixing = 0.0;  ///< Largest off-diagonal |U[a][j]| for active a
     int max_mixing_target = -1;
     bool mixing_is_virtual = false;
-
-    double fon_grad_norm = 0.0;
-    double trust_radius = 0.0;
-    bool fon_oscillation_frozen = false;
-
-    bool needs_stabilization() const {
-        return energy_oscillation_count > 3 || (active_virtual_gap < 0.2 && active_virtual_gap > -1e10) ||
-               max_active_mixing > 0.2;
-    }
-
-    /// Disabled: previous heuristic had uncalibrated magic thresholds.
-    double suggested_level_shift() const { return 0.0; }
-};
-
-enum class FONAction {
-    CONTINUE,
-    SKIP_REST,  ///< Skip remaining stages (e.g. frozen FON)
-    DONE        ///< Pipeline finished (diagnostics stage)
-};
-
-/// Persistent FON-pipeline state owned by REKSActiveSpace.
-struct FONPipelineContext {
-    int freeze_iters = 0;                     ///< Phase-1 frozen iterations
-    int init_delay = 0;
-    double max_delta = 0.3;                   ///< Max FON change per SCF iter
-    std::string branch_criterion = "ENERGY";
-    double energy_tolerance = 0.0;
-    std::vector<double> initial_fon;          ///< -1.0 entries = auto
-
-    bool fon_initialized = false;
-    double trust_radius = constants::TR_DELTA_INIT;
-    std::vector<double> prev_fon;
-    std::vector<double> prev_prev_fon;
-    std::vector<double> prev_pre_swap_fon;
-    std::vector<double> prev_prev_pre_swap_fon;
-    int fon_oscillation_count = 0;
-    bool fon_oscillation_frozen = false;
-    std::vector<double> pps_fon;
-    bool pps_fon_initialized = false;
-
-    std::vector<bool> pair_symmetric;
-    std::vector<double> pre_swap_fon;
-    bool was_limited = false;
-    std::vector<double> saved_prev_fon;
-
-    const ConvergenceState* convergence = nullptr;
-
-    int scf_iteration = 0;
-    int debug_level = 0;
-};
-
-/// One stage of the FON pipeline. Concrete stages live in reks_active_space.cc.
-class FONStage {
-   public:
-    virtual ~FONStage() = default;
-
-    /// Stage name for logging / pipeline editing (e.g. "INIT", "TR_OPTIMIZE").
-    virtual const char* name() const = 0;
-
-    virtual FONAction run(std::vector<double>& fon, const std::vector<double>& E_micro, REKSActiveSpace& space,
-                          FONPipelineContext& ctx) = 0;
-};
-
-/// Ordered FONStage sequence implementing solve_fon().
-/// Supports name-based insert_before / insert_after / replace / remove.
-class FONPipeline {
-   public:
-    FONPipeline() = default;
-
-    void add(std::unique_ptr<FONStage> stage) { stages_.push_back(std::move(stage)); }
-
-    bool insert_before(const char* target_name, std::unique_ptr<FONStage> stage) {
-        for (auto it = stages_.begin(); it != stages_.end(); ++it) {
-            if (std::string((*it)->name()) == target_name) {
-                stages_.insert(it, std::move(stage));
-                return true;
-            }
-        }
-        return false;
-    }
-
-    bool insert_after(const char* target_name, std::unique_ptr<FONStage> stage) {
-        for (auto it = stages_.begin(); it != stages_.end(); ++it) {
-            if (std::string((*it)->name()) == target_name) {
-                stages_.insert(it + 1, std::move(stage));
-                return true;
-            }
-        }
-        return false;
-    }
-
-    bool replace(const char* target_name, std::unique_ptr<FONStage> stage) {
-        for (auto& s : stages_) {
-            if (std::string(s->name()) == target_name) {
-                s = std::move(stage);
-                return true;
-            }
-        }
-        return false;
-    }
-
-    bool remove(const char* target_name) {
-        for (auto it = stages_.begin(); it != stages_.end(); ++it) {
-            if (std::string((*it)->name()) == target_name) {
-                stages_.erase(it);
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// Run stages in order; stops on SKIP_REST or DONE.
-    void run(std::vector<double>& fon, const std::vector<double>& E_micro, REKSActiveSpace& space,
-             FONPipelineContext& ctx) {
-        for (auto& stage : stages_) {
-            FONAction action = stage->run(fon, E_micro, space, ctx);
-            if (action == FONAction::SKIP_REST || action == FONAction::DONE) {
-                break;
-            }
-        }
-    }
-
-    int size() const { return static_cast<int>(stages_.size()); }
-    bool empty() const { return stages_.empty(); }
-
-   private:
-    std::vector<std::unique_ptr<FONStage>> stages_;
 };
 
 /// form_C orbital guard: pair-aware staircase level shift (pre_diag) plus

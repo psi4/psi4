@@ -56,8 +56,8 @@
  * References:
  *   Nocedal & Wright, Numerical Optimization, 2nd ed., Ch. 4 (trust region)
  *   More & Sorensen, SIAM J. Sci. Stat. Comput. 4, 553 (1983) (level shift for TRS)
- *   Helmich-Paris, J. Chem. Phys. 154, 164104 (2021) (TRAH-SCF for HF/KS)
- *   Helmich-Paris, J. Chem. Phys. 156, 204104 (2022) (TRAH for SS/SA-CASSCF)
+ *   Helmich-Paris, J. Chem. Phys. 154, 164104 (2021)
+ *   Helmich-Paris, J. Chem. Phys. 156, 204104 (2022)
  */
 
 #include <vector>
@@ -96,7 +96,7 @@ struct TRAHResult {
 
 /// Persistent state across macro-iterations for trust-radius management
 struct TRAHState {
-    double trust_radius = 0.4;     ///< Current trust radius (Molpro/ORCA default)
+    double trust_radius = 0.4;     ///< Current trust radius
     double prev_energy = 0.0;      ///< E_SA from previous macro-iteration
     double prev_predicted = 0.0;   ///< Predicted decrease from previous step
     double prev_pred_orb = 0.0;        ///< Previous pred: orbital contribution
@@ -110,14 +110,6 @@ struct TRAHState {
 
     static constexpr double TR_MIN = 0.01;  ///< Minimum trust radius
     static constexpr double TR_MAX = 2.0;   ///< Maximum trust radius
-
-    // Cycle detection
-    static constexpr int HISTORY_LEN = 4;
-    static constexpr int DIIS_TAKEOVER_STRIKES = 3;  ///< Cycle strikes before DIIS takeover
-    std::vector<std::vector<double>> step_history;   ///< Ring buffer of last 4 steps
-    int history_count = 0;                           ///< Total steps recorded
-    int cycle_strikes = 0;                           ///< Consecutive cycle detections
-    bool skip_tr_update = false;                     ///< Skip next TR update after averaging
 };
 
 // ============================================================================
@@ -247,21 +239,23 @@ class TrustRegionSolver {
     ///   rho > 0.75 AND step interior     :  TR *= 1.2  (model accurate, TR not binding)
     ///   0.25 < rho <= 0.75               :  TR *= 1.05 (gentle growth)
     ///   0 <= rho <= 0.25                 :  TR *= 0.7  (poor model, shrink)
-    ///   rho < 0                          :  TR *= 0.5, step accepted via no-reject policy
+    ///   rho < 0                          :  TR *= 0.5, step always accepted (no-reject policy)
+    ///
+    /// No-reject rationale: rejection wastes a full SCF iteration; observed energy
+    /// increases are tiny (median 0.048 mHa) and TR shrinkage alone is sufficient
+    /// safety. Accepting lets BFGS learn from the secant pair.
     ///
     /// @param actual_energy  Current E_SA = sum(C_L * E_L)
     /// @param state          Modified: trust_radius updated, prev_energy stored
-    /// @return true if step is accepted (energy did not increase)
-    static bool update_trust_radius(double actual_energy, TRAHState& state) {
+    static void update_trust_radius(double actual_energy, TRAHState& state) {
         if (!state.initialized) {
             // First call: just store the energy, no comparison possible
             state.prev_energy = actual_energy;
             state.initialized = true;
-            return true;
+            return;
         }
 
         double actual_decrease = state.prev_energy - actual_energy;
-        bool accept = true;
 
         if (state.prev_predicted > 1e-14) {
             double rho = actual_decrease / state.prev_predicted;
@@ -280,11 +274,6 @@ class TrustRegionSolver {
             } else if (rho >= 0.0) {
                 state.trust_radius *= 0.7;
             } else {
-                // Energy increased: shrink TR aggressively but accept step.
-                // Rejection (accept=false) wastes a full SCF iteration for no benefit:
-                // data shows all energy increases are tiny (median 0.048 mHa) and
-                // TR shrinkage alone is sufficient safety. Accepting lets BFGS learn
-                // from the secant pair, preventing rejection cascades.
                 state.trust_radius *= 0.5;
             }
         }
@@ -292,8 +281,6 @@ class TrustRegionSolver {
 
         state.trust_radius = std::clamp(state.trust_radius, TRAHState::TR_MIN, TRAHState::TR_MAX);
         state.prev_energy = actual_energy;
-
-        return accept;
     }
 
     /// Compute predicted energy decrease for a given step.
@@ -308,39 +295,6 @@ class TrustRegionSolver {
             }
         }
         return -(gs + 0.5 * sHs);
-    }
-
-    /// Detect period-2 limit cycle from step history.
-    /// Returns indices of oscillating kappa components, empty if no cycle.
-    static std::vector<int> detect_cycle(const TRAHState& state, int n_rot) {
-        std::vector<int> oscillating;
-        if (state.history_count < TRAHState::HISTORY_LEN) return oscillating;
-
-        int h = state.history_count;
-        int i0 = (h - 1) % TRAHState::HISTORY_LEN;  // most recent
-        int i1 = (h - 2) % TRAHState::HISTORY_LEN;
-        int i2 = (h - 3) % TRAHState::HISTORY_LEN;
-        int i3 = (h - 4) % TRAHState::HISTORY_LEN;
-
-        for (int k = 0; k < n_rot; ++k) {
-            double s0 = state.step_history[i0][k];
-            double s1 = state.step_history[i1][k];
-            double s2 = state.step_history[i2][k];
-            double s3 = state.step_history[i3][k];
-
-            // Sign alternation: s0~s2 same sign, s0~s1 opposite, s1~s3 same sign
-            bool sign_alt = (s0 * s2 > 0) && (s0 * s1 < 0) && (s1 * s3 > 0);
-            if (!sign_alt) continue;
-
-            // Amplitude stability: |s0| ~ |s2| within 30%
-            double a0 = std::abs(s0), a2 = std::abs(s2);
-            if (a0 < 1e-6) continue;  // negligible
-            double ratio = (a0 > a2) ? a0 / a2 : a2 / a0;
-            if (ratio > 1.3) continue;
-
-            oscillating.push_back(k);
-        }
-        return oscillating;
     }
 
    private:

@@ -42,8 +42,6 @@
 #include "psi4/libmints/molecule.h"
 #include "psi4/libmints/local.h"
 #include "psi4/libmints/mintshelper.h"
-#include "psi4/libmints/integral.h"
-#include "psi4/libmints/twobody.h"
 #include "psi4/physconst.h"
 
 #include <cmath>
@@ -688,14 +686,8 @@ void REKS::combined_step() {
         outfile->Printf("\n");
     }
 
-    constexpr int BASIN_ESCAPE_DETECT = 3;
-    constexpr double BASIN_ESCAPE_GFON = 0.1;
-    constexpr int BASIN_ESCAPE_FREEZE = 10;
-    constexpr double BASIN_ESCAPE_FON = 1.0;
-
     // 1. TR update from PREVIOUS step's prediction. Skip when predicted
     //    decrease is negligible (DIIS dominates energy change -> bogus rho).
-    bool step_rejected = false;
     if (trah_state_.initialized) {
         double E_SA_actual = 0.0;
         for (int L = 0; L < n_sa; ++L) {
@@ -779,13 +771,6 @@ void REKS::combined_step() {
         }
 
         trah_state_.prev_energy = E_SA_actual;
-    }
-
-    if (step_rejected) {
-        trah_state_.prev_predicted = 0.0;
-        kdiis_used_prev_ = false;
-        timer_off("REKS: combined_step");
-        return;
     }
 
     // 2a. CI-init: first-call FON seed from CI Hamiltonian diag.
@@ -1901,9 +1886,6 @@ void REKS::combined_step() {
             for (size_t i = 0; i < gh.hff_evals_raw.size(); ++i) {
                 outfile->Printf(" %.6f", gh.hff_evals_raw[i]);
             }
-            if (gh.n_hff_clipped > 0) {
-                outfile->Printf(" -> clipped %d to %.4f", gh.n_hff_clipped, reks::constants::H_FF_EIGENVALUE_FLOOR);
-            }
             outfile->Printf("\n");
         }
 
@@ -2029,14 +2011,6 @@ void REKS::reks_common_init() {
         active_space_->reset_lagrangians();
     }
 
-    double fon_max_delta = options_.get_double("REKS_FON_MAX_DELTA");
-    if (options_["REKS_INITIAL_FON"].has_changed()) {
-        int n_fon = options_["REKS_INITIAL_FON"].size();
-        reks_initial_fons_.resize(n_fon);
-        for (int i = 0; i < n_fon; ++i) {
-            reks_initial_fons_[i] = options_["REKS_INITIAL_FON"][i].to_double();
-        }
-    }
     if (options_["REKS_INITIAL_M_FON"].has_changed()) {
         int n_mfon = options_["REKS_INITIAL_M_FON"].size();
         reks_initial_m_fons_.resize(n_mfon);
@@ -2057,11 +2031,6 @@ void REKS::reks_common_init() {
         outfile->Printf("  [REKS] m-FON lower bound = %.8f (experimental limiter active)\n",
                         reks_m_fon_lower_);
     }
-    reks_branch_criterion_ = options_.get_str("REKS_BRANCH_CRITERION");
-    reks_energy_tolerance_ = options_.get_double("REKS_ENERGY_TOLERANCE");
-    reks_report_all_solutions_ = options_.get_bool("REKS_REPORT_ALL_SOLUTIONS");
-    reks_enforce_symmetry_ = options_.get_bool("REKS_ENFORCE_SYMMETRY");
-
     // IPR delocalization penalty.
     lambda_ipr_ = options_.get_double("REKS_DELOC_IPR_PENALTY");
     ipr_method_ = options_.get_str   ("REKS_DELOC_IPR_METHOD");
@@ -2226,15 +2195,6 @@ void REKS::reks_common_init() {
 
     active_space_->set_hf_exchange_fraction(functional_->x_alpha());
 
-    if (!reks_initial_fons_.empty()) {
-        int expected = active_space_->n_n_geminals();
-        if (static_cast<int>(reks_initial_fons_.size()) != expected) {
-            throw PSIEXCEPTION("REKS_INITIAL_FON: expected " + std::to_string(expected) + " values for REKS(" +
-                               std::to_string(2 * expected) + "," + std::to_string(2 * expected) + "), got " +
-                               std::to_string(reks_initial_fons_.size()));
-        }
-    }
-    // m-FON has no per-solver config; applied directly to active_space.
     if (!reks_initial_m_fons_.empty()) {
         int expected_m = active_space_->n_m_geminals();
         if (static_cast<int>(reks_initial_m_fons_.size()) != expected_m) {
@@ -2248,36 +2208,19 @@ void REKS::reks_common_init() {
         outfile->Printf("\n");
     }
 
-    {
-        reks::FONSolverConfig fon_config;
-        fon_config.initial_fons = reks_initial_fons_;
-        fon_config.branch_criterion = reks_branch_criterion_;
-        fon_config.energy_tolerance = reks_energy_tolerance_;
-        fon_config.report_all_solutions = reks_report_all_solutions_;
-        fon_config.enforce_symmetry = reks_enforce_symmetry_;
-        fon_config.freeze_iters = 0;
-        if (options_["REKS_FON_INIT_DELAY"].has_changed()) {
-            fon_config.init_delay = options_.get_int("REKS_FON_INIT_DELAY");
-        } else {
-            // Multi-pair REKS needs FON=1.0 warmup so GVB pairing develops
-            // before CI-INIT runs (otherwise it returns ~2.0 and traps SCF).
-            fon_config.init_delay = (active_space_->n_n_geminals() >= 2) ? 10 : 0;
-        }
-        fon_config.max_delta = fon_max_delta;
-        active_space_->configure_fon_solver(fon_config);
-    }
-
     use_trah_ = options_.get_bool("REKS_USE_TRAH");
     if (use_trah_) {
         trah_state_ = reks::TRAHState();
         trah_state_.trust_radius = 0.1;
-        basin_escape_ = BasinEscapeState();
-        basin_escape_.boundary_count.assign(active_space_->n_n_geminals(), 0);
-        basin_escape_.boundary_count_m.assign(active_space_->n_m_geminals(), 0);
     }
 
     // GVB-DIIS (Muller et al., JCP 100, 1226, 1994).
     use_gvb_diis_ = options_.get_bool("REKS_GVB_DIIS");
+    if (!use_trah_ && !use_gvb_diis_) {
+        throw PSIEXCEPTION(
+            "REKS: no FON solver selected. Set REKS_USE_TRAH=true (default) "
+            "or REKS_GVB_DIIS=true.");
+    }
     if (use_gvb_diis_) {
         if (use_trah_) {
             outfile->Printf("  GVB-DIIS hybrid: TRAH warmup, switching to GVB-DIIS at iteration %d.\n",
@@ -2317,17 +2260,6 @@ void REKS::reks_common_init() {
             orbital_diis_cap_streak_ = 0;
             Ca_ref_.reset();
         }
-    }
-
-    debug_fon_ = options_.get_bool("REKS_DEBUG_FON");
-    if (debug_fon_ && use_trah_) {
-        outfile->Printf("  WARNING: REKS_DEBUG_FON and REKS_USE_TRAH are mutually exclusive.\n");
-        outfile->Printf("           REKS_DEBUG_FON takes priority. TRAH disabled.\n");
-        use_trah_ = false;
-    }
-    // GVB-DIIS uses debug_fon_solver() (CI-init + NR) for FON optimization.
-    if (debug_fon_ && use_gvb_diis_) {
-        outfile->Printf("  Note: GVB-DIIS and REKS_DEBUG_FON both use debug_fon_solver for FON.\n");
     }
 
     active_mo_indices_ = active_space_->get_active_mo_indices(Ncore_);
@@ -2376,12 +2308,12 @@ void REKS::reks_common_init() {
         outfile->Printf("  SA weight w_PPS = %.4f\n", active_space_->sa_config_weight(0));
         outfile->Printf("  Scheme: %d\n", active_space_->scheme());
         outfile->Printf("  Interpolation delta parameter: %.4f\n", reks::DELTA);
-        if (debug_fon_) {
-            outfile->Printf("  FON solver: DEBUG (CI init + NR micro-solver per SCF iter)\n");
-        } else if (use_trah_) {
-            outfile->Printf("  FON solver: TRAH (combined orbital+FON)\n");
+        if (use_gvb_diis_ && !use_trah_) {
+            outfile->Printf("  FON solver: GVB-DIIS (no TRAH warmup)\n");
+        } else if (use_gvb_diis_) {
+            outfile->Printf("  FON solver: TRAH warmup + GVB-DIIS\n");
         } else {
-            outfile->Printf("  FON solver: LEGACY (Newton-Raphson pipeline)\n");
+            outfile->Printf("  FON solver: TRAH (combined orbital+FON)\n");
         }
         if (reks_debug_ > 0) {
             outfile->Printf("  Debug level: %d\n", reks_debug_);
@@ -3183,7 +3115,7 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
         }
     }
 
-    // Push to C_left only -> JK runs lr_symmetric_=true (same as legacy).
+    // Push to C_left only -> JK runs lr_symmetric_=true.
     bool prev_do_K = functional_->is_x_hybrid() || functional_->is_x_lrc();
 
     auto& C_left  = jk_->C_left();
@@ -3464,158 +3396,8 @@ void REKS::compute_sa_energies() {
     timer_off("REKS: compute_sa_energies");
 }
 
-void REKS::rex_solver() {
-    // Skip if E_micro_ not populated yet (e.g. SAD guess on first iter).
-    if (std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD &&
-        std::abs(E_micro_[1]) < reks::constants::ENERGY_THRESHOLD) {
-        if (reks_debug_ >= 1) {
-            outfile->Printf("\n  RexSolver: skipping (E_micro not yet computed)\n");
-        }
-        return;
-    }
-
-    reks::FONSolverContext ctx{iteration_, reks_debug_, &convergence_state_};
-
-    active_space_->reset_swap_flags();
-
-    active_space_->solve_fon(E_micro_, ctx);
-
-    auto swaps = active_space_->get_orbital_swaps();
-    for (int p = 0; p < static_cast<int>(swaps.size()); ++p) {
-        if (swaps[p]) {
-            const auto& uu = active_space_->unit(p);
-            int i_idx = active_mo_indices_[uu.orbitals[0]];
-            int j_idx = active_mo_indices_[uu.orbitals[1]];
-            for (int row = 0; row < nso_; ++row) {
-                double tmp = Ca_->get(row, i_idx);
-                Ca_->set(row, i_idx, Ca_->get(row, j_idx));
-                Ca_->set(row, j_idx, tmp);
-            }
-        }
-    }
-
-    compute_weighting_factors();
-}
-
-// REKS_DEBUG_FON solver: per-iter CI init + NR with golden-section LS.
-void REKS::debug_fon_solver() {
-    timer_on("REKS: debug_fon_solver");
-    ScopedStage _ss_dfs(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "debug_fon_solver");
-
-    if (std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD &&
-        std::abs(E_micro_[1]) < reks::constants::ENERGY_THRESHOLD) {
-        if (reks_debug_ >= 1) {
-            outfile->Printf("\n  [FON_MICRO] iter %3d: skipping (E_micro not yet computed)\n", iteration_);
-        }
-        timer_off("REKS: debug_fon_solver");
-        return;
-    }
-
-    int P = active_space_->n_n_geminals();
-
-    auto fon_before = active_space_->get_n_fon_vector();
-    double E_SA_before = active_space_->compute_target_energy(E_micro_);
-
-    if (reks_debug_ >= 1) {
-        outfile->Printf("\n  [FON_MICRO] === SCF Iteration %d ===\n", iteration_);
-        outfile->Printf("  [FON_MICRO] E_SA_before = %18.10f  FON_before =", E_SA_before);
-        for (int p = 0; p < P; ++p) outfile->Printf(" %.8f", fon_before[p]);
-        outfile->Printf("\n");
-    }
-
-    // Step 1: CI-init seed (matches rexslv4x4: every SCF iter).
-    auto fon_start = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_, iteration_);
-    if (reks_debug_ >= 1) {
-        outfile->Printf("  [FON_MICRO] CI-init FON =");
-        for (int p = 0; p < P; ++p) outfile->Printf(" %.8f", fon_start[p]);
-        outfile->Printf("\n");
-    }
-
-    // Step 2: NR with golden-section LS.
-    auto obj = active_space_->build_fon_objective(E_micro_);
-    reks::FONMicroSolver solver(P);
-    reks::MicroSolverConfig cfg;
-    cfg.max_nr_iter = 20;
-    cfg.max_ls_iter = 20;
-    cfg.convergence_tol = 1e-12;
-    cfg.lower_bound = reks::constants::FON_BOUNDARY_EPS;
-    cfg.upper_bound = 2.0 - reks::constants::FON_BOUNDARY_EPS;
-    cfg.min_eigenvalue = 1e-8;
-    cfg.two_pass_ls = true;
-    cfg.debug_level = reks_debug_;
-
-    auto result = solver.solve(obj, fon_start, cfg);
-
-    // Boundary bounce-back: cap on first crossing into margin zone.
-    constexpr double fon_bnd_margin = 1e-8;
-    for (int p = 0; p < P; ++p) {
-        if (result.fon[p] >= 2.0 - fon_bnd_margin && fon_before[p] < 2.0 - fon_bnd_margin) {
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  [FON_MICRO] bounce-back pair %d: %.10f -> %.10f (cap at upper margin)\n",
-                                p, result.fon[p], 2.0 - fon_bnd_margin);
-            }
-            result.fon[p] = 2.0 - fon_bnd_margin;
-        }
-        if (result.fon[p] <= fon_bnd_margin && fon_before[p] > fon_bnd_margin) {
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  [FON_MICRO] bounce-back pair %d: %.10f -> %.10f (cap at lower margin)\n",
-                                p, result.fon[p], fon_bnd_margin);
-            }
-            result.fon[p] = fon_bnd_margin;
-        }
-    }
-
-    active_space_->set_n_fon_vector(result.fon);
-
-    if (reks_debug_ >= 1) {
-        outfile->Printf("  [FON_MICRO] Converged=%s  NR_iters=%d  LS_total=%d  E_final=%18.10f\n",
-                        result.converged ? "yes" : "NO", result.nr_iterations, result.total_ls_iterations,
-                        result.energy);
-        outfile->Printf("  [FON_MICRO] FON_final =");
-        for (int p = 0; p < P; ++p) outfile->Printf(" %.8f", result.fon[p]);
-        outfile->Printf("\n");
-
-        if (!result.history.empty()) {
-            outfile->Printf("  [FON_MICRO] NR iteration history:\n");
-            outfile->Printf("  %4s  %18s  %12s  %12s  %4s\n", "iter", "energy", "|grad|", "|step|", "LS");
-            for (const auto& h : result.history) {
-                outfile->Printf("  %4d  %18.10f  %12.6e  %12.6e  %4d\n", h.iter, h.energy, h.grad_norm, h.step_norm,
-                                h.ls_iterations);
-            }
-        }
-
-        double dE = result.energy - E_SA_before;
-        outfile->Printf("  [FON_MICRO] dE(micro) = %+.6e\n", dE);
-    }
-
-    // Swap orbitals when FON crosses 1.0.
-    auto new_fon = result.fon;
-    for (int p = 0; p < P; ++p) {
-        if ((fon_before[p] > 1.0 && new_fon[p] < 1.0) || (fon_before[p] < 1.0 && new_fon[p] > 1.0)) {
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  [FON_MICRO] orbital swap pair %d (FON crossed 1.0: %.6f -> %.6f)\n", p,
-                                fon_before[p], new_fon[p]);
-            }
-            const auto& uu = active_space_->unit(p);
-            int i_idx = active_mo_indices_[uu.orbitals[0]];
-            int j_idx = active_mo_indices_[uu.orbitals[1]];
-            for (int row = 0; row < nso_; ++row) {
-                double tmp = Ca_->get(row, i_idx);
-                Ca_->set(row, i_idx, Ca_->get(row, j_idx));
-                Ca_->set(row, j_idx, tmp);
-            }
-            new_fon[p] = 2.0 - new_fon[p];
-        }
-    }
-    active_space_->set_n_fon_vector(new_fon);
-
-    compute_weighting_factors();
-
-    timer_off("REKS: debug_fon_solver");
-}
-
-// GVB-DIIS FON: NR from current FON (no per-iter CI reset like debug_fon_solver).
-// CI-init would push delocalized orbitals to FON~2.0 boundary trap.
+// GVB-DIIS FON: NR from the current FON (no CI re-seed). CI-init would push
+// delocalized orbitals to the FON~2.0 boundary trap.
 void REKS::gvb_fon_step() {
     timer_on("REKS: gvb_fon_step");
     ScopedStage _ss_gfs(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "gvb_fon_step");
@@ -3966,56 +3748,6 @@ void REKS::gvb_fon_step() {
     timer_off("REKS: gvb_fon_step");
 }
 
-// CI-init FON for GVB-DIIS, no NR refinement (Muller 1994 Eq. 2.21).
-void REKS::ci_fon_solver() {
-    timer_on("REKS: ci_fon_solver");
-    ScopedStage _ss_cfs(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "ci_fon_solver");
-
-    if (std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD &&
-        std::abs(E_micro_[1]) < reks::constants::ENERGY_THRESHOLD) {
-        if (reks_debug_ >= 1) {
-            outfile->Printf("\n  [CI-FON] iter %3d: skipping (E_micro not yet computed)\n", iteration_);
-        }
-        timer_off("REKS: ci_fon_solver");
-        return;
-    }
-
-    int P = active_space_->n_n_geminals();
-    auto fon_before = active_space_->get_n_fon_vector();
-
-    auto ci_fon = active_space_->initialize_fon_from_ci(E_micro_, reks_debug_, iteration_);
-    active_space_->set_n_fon_vector(ci_fon);
-
-    if (reks_debug_ >= 1) {
-        double E_SA = active_space_->compute_target_energy(E_micro_);
-        outfile->Printf("  [CI-FON] iter=%d CI-init FON=(", iteration_);
-        for (int p = 0; p < P; ++p) outfile->Printf("%.8f%s", ci_fon[p], p + 1 < P ? ", " : "");
-        outfile->Printf(") E_SA=%.10f\n", E_SA);
-    }
-
-    for (int p = 0; p < P; ++p) {
-        if ((fon_before[p] > 1.0 && ci_fon[p] < 1.0) || (fon_before[p] < 1.0 && ci_fon[p] > 1.0)) {
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  [CI-FON] iter=%d orbital swap pair %d (FON crossed 1.0: %.6f -> %.6f)\n",
-                                iteration_, p, fon_before[p], ci_fon[p]);
-            }
-            const auto& uu = active_space_->unit(p);
-            int i_idx = active_mo_indices_[uu.orbitals[0]];
-            int j_idx = active_mo_indices_[uu.orbitals[1]];
-            for (int row = 0; row < nso_; ++row) {
-                double tmp = Ca_->get(row, i_idx);
-                Ca_->set(row, i_idx, Ca_->get(row, j_idx));
-                Ca_->set(row, j_idx, tmp);
-            }
-            ci_fon[p] = 2.0 - ci_fon[p];
-            gvb_diis_had_swaps_ = true;
-        }
-    }
-    active_space_->set_n_fon_vector(ci_fon);
-    compute_weighting_factors();
-    timer_off("REKS: ci_fon_solver");
-}
-
 void REKS::form_D() {
     timer_on("REKS: form_D");
     ScopedStage _ss_form_D(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_D");
@@ -4049,10 +3781,8 @@ void REKS::form_D() {
     // 2. Build REKS-specific base densities from current Ca_
     build_base_densities();
 
-    // Note: compute_weighting_factors() is NOT called here.
-    // C_micro_ is set by form_G() (via rex_solver or TRAH path) before
-    // form_F() needs it. Calling it here would be wasted computation
-    // since form_G() overwrites C_micro_ before anything reads it.
+    // form_G() owns the FON dispatch and refreshes C_micro_ each iteration
+    // before form_F() reads it; computing weights here would be redundant.
 
     // 3. Monitor active orbitals
     if (reks_debug_ >= 2) {
@@ -4149,23 +3879,14 @@ void REKS::form_G() {
     }
 
     // 3. FON dispatch.
-    // iter=0 with READ guess: FON already restored, only compute weights.
-    const bool read_fon_iter0 =
-        (iteration_ == 0 && guess_Ca_ && guess_fon_);
-    if ((use_trah_ && iteration_ > 0 && !gvb_diis_active_) || read_fon_iter0) {
-        // TRAH path: FON optimised inside combined_step() in form_C().
-        compute_weighting_factors();
-        if (read_fon_iter0 && reks_debug_ >= 1) {
-            outfile->Printf(
-                "  [FORM_G] iter=%d READ-guess: skipping rex_solver, FON preserved\n",
-                iteration_);
-        }
-    } else if (use_gvb_diis_) {
+    // GVB-DIIS owns the FON when it has activated, or when configured without
+    // a TRAH warmup. Otherwise TRAH optimises FON inside combined_step()
+    // (form_C); here we only refresh microstate weights from the current FON.
+    const bool gvb_diis_step = use_gvb_diis_ && (gvb_diis_active_ || !use_trah_);
+    if (gvb_diis_step) {
         gvb_fon_step();
-    } else if (debug_fon_) {
-        debug_fon_solver();
     } else {
-        rex_solver();
+        compute_weighting_factors();
     }
 
     if (use_gvb_diis_ && reks_debug_ >= 1) {
@@ -5423,25 +5144,12 @@ void REKS::populate_convergence_state() {
     s.max_active_mixing = last_max_active_mixing_;
     s.max_mixing_target = last_max_mixing_target_;
     s.mixing_is_virtual = last_mixing_is_virtual_;
-
-    // FON diagnostics
-    const auto& d = active_space_->fon_diagnostics();
-    if (d.valid) {
-        s.fon_grad_norm = d.grad_norm;
-        s.trust_radius = d.trust_radius;
-        s.fon_oscillation_frozen = d.oscillation_frozen;
-    } else {
-        s.fon_grad_norm = 0.0;
-        s.trust_radius = 0.0;
-        s.fon_oscillation_frozen = false;
-    }
 }
 
 void REKS::print_iteration_diagnostics() {
     // Single-line parseable diagnostic.
     // Grep for [REKS], parse with awk/pandas.
 
-    const auto& d = active_space_->fon_diagnostics();
     int np = active_space_->n_n_geminals();
     int n_sa = n_sa_microstates();
 
@@ -5457,7 +5165,7 @@ void REKS::print_iteration_diagnostics() {
 
     // FON values and deltas
     for (int p = 0; p < np; ++p) {
-        double fp = d.valid ? d.fon[p] : active_space_->n_geminal(p).fon_p;
+        double fp = active_space_->n_geminal(p).fon_p;
         double prev_fp = (p < static_cast<int>(prev_fon_.size())) ? prev_fon_[p] : fp;
         outfile->Printf(" f%d=%.8f df%d=%+.4e", p, fp, p, fp - prev_fp);
     }
@@ -5474,24 +5182,15 @@ void REKS::print_iteration_diagnostics() {
         }
     }
 
-    // FON gradient and trust radius (if TRAH active)
-    if (d.valid) {
-        for (int p = 0; p < np; ++p) {
-            outfile->Printf(" g%d=%+.4e", p, d.grad[p]);
-        }
-        outfile->Printf(" TR=%.4e", d.trust_radius);
-    }
-
     // Flags (only when something noteworthy)
     if (microstate_flip_count_ > 0) outfile->Printf(" flips=%d", microstate_flip_count_);
     if (energy_oscillation_count_ > 0) outfile->Printf(" osc=%d", energy_oscillation_count_);
-    if (d.valid && d.oscillation_frozen) outfile->Printf(" fon_frozen=1");
 
     outfile->Printf("\n");
 
     prev_fon_.resize(np);
     for (int p = 0; p < np; ++p) {
-        prev_fon_[p] = d.valid ? d.fon[p] : active_space_->n_geminal(p).fon_p;
+        prev_fon_[p] = active_space_->n_geminal(p).fon_p;
     }
 }
 
@@ -5524,21 +5223,6 @@ SharedMatrix REKS::SI_overlap() const {
     for (int i = 0; i < n; i++)
         for (int j = 0; j < n; j++) S->set(0, i, j, si_result_.overlap[i * n + j]);
     return S;
-}
-
-void REKS::print_fon_info() const {
-    outfile->Printf("\n  === FON Analysis ===\n");
-    for (int u = 0; u < active_space_->n_units(); ++u) {
-        const auto& uu = active_space_->unit(u);
-        if (uu.is_somo()) {
-            outfile->Printf("  unit %d: SOMO fon = 1.00000000\n", u);
-            continue;
-        }
-        double f0 = active_space_->n_geminal(uu.fon_offset).fon_p;
-        double f1 = uu.n_electrons - f0;
-        outfile->Printf("  unit %d: fon_p = %12.8f, fon_q = %12.8f, sum = %12.8f, f = %12.8f\n", u, f0, f1, f0 + f1,
-                        reks::f_interp(f0 * f1));
-    }
 }
 
 // Post-SCF state properties: compute -> print -> register pipeline.
@@ -6238,72 +5922,6 @@ std::shared_ptr<REKS> REKS::c1_deep_copy(std::shared_ptr<BasisSet> basis) {
     return reks_wfn;
 }
 
-// Pair delocalization: maximize ff = sum_{mu,nu} (C_mu^p)^2 S_{mu,nu}^2 (C_nu^q)^2
-// via Jacobi rotation per intra-unit pair. No-op when already canonical (|f'|<1e-8).
-
-void REKS::delocalize_active_pairs() {
-    // Skip when IPR penalty is active -- IPR gradient owns canonical-basin enforcement
-    // and ff_pq optimizes a different objective.
-    if (lambda_ipr_ > 0.0) {
-        if (reks_debug_ >= 2)
-            outfile->Printf(
-                "  [DELOC] iter=%d ff_pq maximizer skipped "
-                "(IPR penalty active, lambda=%.3e)\n",
-                iteration_, lambda_ipr_);
-        return;
-    }
-
-    int nso = nsopi_[0];
-    double** Sp = S_->pointer(0);
-    double** Cp = Ca_->pointer(0);
-
-    int n_rotated = 0;
-    double max_phi = 0.0;
-
-    for (int u = 0; u < active_space_->n_units(); ++u) {
-        const auto& uu = active_space_->unit(u);
-        if (uu.is_somo()) continue;
-
-        // Pairwise delocalization within this unit (Jacobi sweep)
-        for (int j1 = 0; j1 < uu.n_orbitals(); ++j1) {
-            for (int j2 = j1 + 1; j2 < uu.n_orbitals(); ++j2) {
-                int mo_p = active_mo_indices_[uu.orbitals[j1]];
-                int mo_q = active_mo_indices_[uu.orbitals[j2]];
-
-                std::vector<double> v1(nso), v2(nso);
-                for (int mu = 0; mu < nso; ++mu) {
-                    v1[mu] = Cp[mu][mo_p];
-                    v2[mu] = Cp[mu][mo_q];
-                }
-
-                auto result = reks::PairDelocalizer::delocalize(Sp, v1.data(), v2.data(), nso);
-
-                if (std::abs(result.phi) > 1e-6) {
-                    for (int mu = 0; mu < nso; ++mu) {
-                        Cp[mu][mo_p] = v1[mu];
-                        Cp[mu][mo_q] = v2[mu];
-                    }
-                    n_rotated++;
-                    if (std::abs(result.phi) > max_phi) max_phi = std::abs(result.phi);
-                }
-
-                if (reks_debug_ >= 2) {
-                    outfile->Printf("  [DELOC] iter=%d unit=%d pair(%d,%d) ff=%.8f->%.8f phi=%.6f(%.1fdeg) NR=%d %s\n",
-                                    iteration_, u, mo_p, mo_q, result.ff_before, result.ff_after, result.phi,
-                                    result.phi * 180.0 / M_PI, result.nr_iters, result.converged ? "ok" : "FAIL");
-                }
-            }
-        }
-    }
-
-    if (reks_debug_ >= 1) {
-        outfile->Printf("  [DELOC] iter=%d rotated=%d max_phi=%.6f(%.1fdeg)\n", iteration_, n_rotated, max_phi,
-                        max_phi * 180.0 / M_PI);
-    }
-
-    Cb_->copy(Ca_);
-}
-
 void REKS::localize_active_space() {
     if (localization_type_ == "NONE") return;
 
@@ -6867,7 +6485,7 @@ const char* const kScfStageOrder[] = {
     "form_F",       "build_generalized_fock",
     "form_C",       "combined_step",         "form_C_read_guess_update",
     "form_D",       "build_base_densities",
-    "ci_fon_solver","gvb_fon_step",          "debug_fon_solver",
+    "gvb_fon_step",
 };
 
 // Fixed key order for post-SCF output.

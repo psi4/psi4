@@ -60,7 +60,6 @@ namespace scf {
  */
 class REKS : public HF {
    protected:
-    // Storage previously inherited from RHF.
     SharedMatrix Dold_;
     SharedMatrix G_;
     SharedMatrix J_;
@@ -151,10 +150,6 @@ class REKS : public HF {
     bool localization_header_printed_ = false;
     void localize_active_space();
 
-    /// Pair-overlap maximizer (ff = |C^p|^2 * S^2 * |C^q|^2) per GVB unit; no-op
-    /// when MOs are canonical.
-    void delocalize_active_pairs();
-
     // IPR delocalization penalty (always-on; adds Loewdin IPR to E_tot, F_gen
     // active block, and TRAH Hessian).
 
@@ -215,11 +210,6 @@ class REKS : public HF {
     // FON Optimization Config (read from options, passed to active_space_)
     // ========================================================================
 
-    /// Initial FON values per n-geminal. Empty = use HAM-DIAG initialization.
-    /// Read from REKS_INITIAL_FON array option. Size must equal REKS::n_pairs()
-    /// (number of n-geminals in the SA active space) if provided.
-    std::vector<double> reks_initial_fons_;
-
     /// Initial m-FON (inter-pair coupling) values per m-geminal. Empty =
     /// leave constructor defaults (1.0). Read from REKS_INITIAL_M_FON array
     /// option. Size must equal active_space_->n_m_geminals() if provided.
@@ -237,8 +227,8 @@ class REKS : public HF {
     // Microstate Flip Diagnostics
     // ========================================================================
     //
-    // Track microstate energy ordering to detect "root flipping" - a known
-    // convergence problem in MCSCF when two states are nearly degenerate.
+    // Track microstate energy ordering to detect "root flipping" -- a SCF
+    // convergence problem that arises when two states are nearly degenerate.
     //
     // At avoided crossings, E_micro_[0] and E_micro_[1] can swap ordering,
     // causing SCF to oscillate between different electronic configurations.
@@ -292,18 +282,6 @@ class REKS : public HF {
     reks::TRAHState trah_state_;               ///< Trust region persistent state
     bool trah_kappa_disabled_ = false;         ///< Kappa rotations disabled after persistent cycle
 
-    /// Basin escape for FON boundary traps: detect non-stationary boundary,
-    /// reset FON to 1.0, freeze N iters, then release into TRAH joint mode.
-    struct BasinEscapeState {
-        bool active = false;                ///< Currently in freeze phase
-        int freeze_remaining = 0;           ///< Iterations left in freeze
-        std::vector<int> boundary_count;    ///< Per-n-geminal: consecutive iters at boundary
-        std::vector<int> boundary_count_m;  ///< Per-m-geminal: consecutive iters at boundary
-        double pre_escape_energy = 0.0;     ///< E_SA before escape (for comparison)
-        bool escape_attempted = false;      ///< Already tried once (don't loop)
-    };
-    BasinEscapeState basin_escape_;
-
     // AHC (Adaptive Hessian Correction): PI-controller from rho feedback adds
     // per-block diagonal shifts to H_oo / H_ff / H_mm; three EMA fractions
     // separate the blocks because their scales differ by ~O(10) at boundary.
@@ -325,11 +303,6 @@ class REKS : public HF {
     // wrong basin). On detection, CI-init restarts FON to escape the trap.
     bool read_boundary_trap_ = false;
 
-    // Same-role pair mask from Jacobi drift correction in guess(): pairs where
-    // H_core was near-degenerate are excluded from gradient zeroing in
-    // combined_step() because Jacobi cannot correct their drift.
-    std::set<std::pair<int,int>> degenerate_pair_mask_;
-
     // BFGS H_oo: rank-2 quasi-Newton update with Powell damping (PD-preserving),
     // initialized from REKSGradientEngine diagonal. Active for all variants.
     std::vector<double> bfgs_B_;           ///< H_oo Hessian approximation (n_rot*n_rot, row-major)
@@ -344,7 +317,7 @@ class REKS : public HF {
     std::vector<std::vector<double>> kdiis_g_history_;  ///< Ring buffer of orbital gradients (each n_rot)
     int kdiis_count_ = 0;              ///< Stored gradients in ring buffer (up to KDIIS_MAX_VEC)
     int kdiis_oldest_ = 0;             ///< Index of oldest entry in ring buffer
-    bool kdiis_active_ = false;        ///< Currently using kDIIS override
+    bool kdiis_active_ = false;        ///< kDIIS override engaged
     int kdiis_stag_count_ = 0;         ///< Consecutive boundary stagnation iterations
     int kdiis_energy_fail_ = 0;        ///< Consecutive energy increases while kDIIS active
     bool kdiis_used_prev_ = false;     ///< kDIIS was used in previous iteration
@@ -357,7 +330,7 @@ class REKS : public HF {
 
     // GVB-DIIS (Muller et al., JCP 100, 1226, 1994).
     bool use_gvb_diis_ = false;                ///< Use GVB-DIIS convergence accelerator
-    bool gvb_diis_active_ = false;             ///< GVB-DIIS currently active (vs TRAH warmup)
+    bool gvb_diis_active_ = false;             ///< GVB-DIIS active (vs TRAH warmup)
     reks::GVBDIISEngine gvb_diis_;             ///< DIIS engine (F^g storage + extrapolation)
     SharedMatrix F_gen_;                       ///< Generalized Fock, set in form_F() for reuse
     double gvb_diis_gorb_norm_ = 0.0;          ///< Full orbital gradient norm for convergence
@@ -395,31 +368,14 @@ class REKS : public HF {
     /// Full orbital-gradient norm over all rotation pairs (aa, ca, cv, av).
     double compute_full_gradient_norm(SharedMatrix F_gen) const;
 
-    // Experimental FON solvers.
-    bool debug_fon_ = false;
-    bool debug_fon_ci_done_ = false;
-
-    /// FON micro-solver: CI init + NR with golden-ratio line search per SCF iter.
-    void debug_fon_solver();
-    /// CI-only FON solver for GVB-DIIS: CI-init without NR refinement.
-    void ci_fon_solver();
     /// Single NR step for FON with trust region + boundary guard (GVB-DIIS mode).
     void gvb_fon_step();
-
-    // TRAH auto-trigger: log-slope of dD history (a la ORCA).
-    std::vector<double> dD_history_;
 
     /// Print detailed microstate diagnostics each iteration
     void print_sa_diagnostics();
 
     /// One-line per-iter diagnostic: "[REKS_DIAG] key=value ..." (grep/awk-friendly).
     void print_iteration_diagnostics();
-
-    // FON-solver options (read from Psi4 options, passed to active_space_).
-    bool reks_enforce_symmetry_ = false; ///< Enforce n_a = n_b
-    std::string reks_branch_criterion_ = "AUTO";
-    double reks_energy_tolerance_ = 0.01;
-    bool reks_report_all_solutions_ = false;
 
     // READ-guess FON channel: active_space_ is rebuilt with FON=1.0 each
     // common_init, so saved FON is shuttled through guess_fon_ (set by proc.py)
@@ -434,7 +390,7 @@ class REKS : public HF {
     SharedMatrix guess_Fa_;
 
     /// Previous epsilon_a (= diag(Fa_MO)); Fa eigenvalues split mirror GVB pairs
-    /// (~0.05 Eh for H6 p0/p2) where H_core eigenvalues are degenerate.
+    /// where H_core eigenvalues are degenerate.
     std::shared_ptr<Vector> guess_epsilon_;
 
     /// REKS-specific initialization
@@ -456,9 +412,6 @@ class REKS : public HF {
     /// Compute microstate energies E_L
     void compute_sa_energies();
 
-    /// Newton-Raphson FON optimization (dispatcher)
-    void rex_solver();
-
     /// Compute weighting factors C_L (delegates to active_space_)
     void compute_weighting_factors();
 
@@ -467,12 +420,6 @@ class REKS : public HF {
     /// Stores results in si_result_ and fills E_micro_[n_sa..n_total-1].
     void compute_si();
 
-    /// Debug output: header
-    void print_reks_header() const;
-    /// Debug output: iteration info
-    void print_reks_iteration(int iter, double E_tot, double dE, double dD) const;
-    /// Debug output: FON info
-    void print_fon_info() const;
     /// Print SI-SA state energies (called after SCF convergence)
     void print_SI_energies() const;
 
@@ -559,7 +506,6 @@ class REKS : public HF {
     ///   F_gen[p,q] = sum_L C_L * (n_alpha_L[p] * Fa_L[p,q] + n_beta_L[p] * Fb_L[p,q]).
     /// Asymmetric because row occupation weights differ across core/active/virt;
     /// distinct from the symmetrized F_reks_MO_ used for diagonalization.
-    /// Ref: Q-Chem manual Sec. 7.9.5 (CASSCF orbital gradient).
     SharedMatrix build_generalized_fock() const;
 
    public:

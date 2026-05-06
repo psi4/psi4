@@ -59,7 +59,6 @@ REKS44_Scheme1_Spin0_3SA::REKS44_Scheme1_Spin0_3SA(double w_pps, bool include_hs
     lagrangian_pairs_ = {{0, 2}, {1, 3}, {0, 3}, {1, 2}, {0, 1}, {2, 3}};
     init_microstates();
     finalize_hs();
-    init_fon_solver_state();
 }
 
 // --- Section 2: Microstates ---
