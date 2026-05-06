@@ -31,18 +31,8 @@
 
 /**
  * @file reks_math.h
- * @brief Level 1: Pure mathematical functions for REKS(N,M)
- *
- * This header-only file contains:
- * - Filatov interpolating function f(x) and derivatives (universal for all REKS)
- * - GVBUnit struct for a grouped set of active orbitals with electron constraint
- * - Microstate struct for Slater determinant occupation pattern
- *
- * All functions are inline for maximum performance (no virtual calls).
- *
- * References:
- * - Filatov, M. et al. J. Chem. Phys. 147, 064104 (2017) - Eq. 5
- * - Filatov, M.; Shaik, S. Chem. Phys. Lett. 1999, 304, 429-437
+ * @brief Pure math primitives for REKS(N,M): f(x) interpolant +
+ * derivatives, GVBUnit, Microstate. All functions inline.
  */
 
 #include <vector>
@@ -58,12 +48,7 @@
 namespace psi {
 namespace reks {
 
-// ============================================================================
-// Constants
-// ============================================================================
-
-/// Filatov interpolation parameter delta for all REKS variants.
-/// Reference: Filatov et al. J. Chem. Phys. 147, 064104 (2017), Eq. 5
+/// Interpolation parameter,
 constexpr double DELTA = 0.4;
 
 /// Numerical thresholds for FON optimization and convergence checks.
@@ -76,17 +61,12 @@ constexpr int FON_MAX_ITER = 50;             ///< Maximum FON optimization itera
 constexpr double FON_TOL = 1e-10;            ///< FON convergence tolerance
 constexpr double FON_MAX_STEP = 0.2;         ///< Maximum FON update step size
 
-// Oscillation detection threshold for FON optimizer
 constexpr double OSCILLATION_THRESHOLD = 0.02;  ///< Oscillation detection threshold
 
-// Line search constants
-constexpr double GOLDEN_RATIO = 1.6180339887498949;  ///< Golden ratio phi = (1+sqrt(5))/2
-constexpr int LINE_SEARCH_MAX_ITER = 20;             ///< Maximum line search iterations
+constexpr double GOLDEN_RATIO = 1.6180339887498949;
+constexpr int LINE_SEARCH_MAX_ITER = 20;
 
-// ========================================================================
-// Trust-Region constants for FON optimization
-// Reference: Trust-Region Augmented Hessian (TRAH) method
-// ========================================================================
+// Trust-region constants (TRAH method).
 constexpr double TR_DELTA_INIT = 0.2;      ///< Initial trust region radius
 constexpr double TR_DELTA_MIN = 1e-4;      ///< Minimum trust region radius
 constexpr double TR_DELTA_MAX = 1.0;       ///< Maximum trust region radius
@@ -96,82 +76,38 @@ constexpr double TR_ETA_VERY_GOOD = 0.75;  ///< Threshold for very good step (ra
 constexpr int TR_MAX_SECULAR_ITER = 50;    ///< Max iterations for secular equation solver
 constexpr double TR_SECULAR_TOL = 1e-12;   ///< Tolerance for secular equation convergence
 
-// FON box constraint: keep strictly interior to [eps, 2-eps]
-constexpr double FON_BOUNDARY_EPS = 0.0;  ///< Distance from FON boundary (0 or 2)
+/// FON box-constraint slack: keep strictly inside [eps, 2-eps].
+constexpr double FON_BOUNDARY_EPS = 0.0;
 
 constexpr double H_FF_EIGENVALUE_FLOOR = 0.01;  ///< Min eigenvalue for H_ff regularization
 }  // namespace constants
 
-// ============================================================================
-// Interpolating Function f(x) and Derivatives
-// ============================================================================
-
-/**
- * @brief Filatov interpolating function f(x)
- *
- * From Eq. 5 of Filatov et al. J. Chem. Phys. 147, 064104 (2017):
- *   f(x) = x^(1 - (x + delta) / (2 * (1 + delta)))
- *
- * where x = n_p * n_q is the product of FONs for a GVB pair.
- *
- * This function smoothly interpolates between:
- * - Strongly correlated limit (x -> 1): f(1) = 1
- * - Weakly correlated limit (x -> 0): f(0) = 0
- *
- * @param x Product of FONs: n_p * n_q (range: 0 to 1)
- * @return Interpolated value (range: 0 to 1)
- */
+/// Interpolant f(x) = x^(1 - (x+delta)/(2(1+delta))), x = n_p*n_q in [0,1].
 inline double f_interp(double x) {
     if (x <= 0.0) return 0.0;
     if (x >= 1.0) return 1.0;
 
-    // exponent = 1 - (x + delta) / (2 * (1 + delta))
-    const double c = 0.5 / (1.0 + DELTA);  // = 1 / (2 * (1 + delta))
+    const double c = 0.5 / (1.0 + DELTA);
     const double exponent = 1.0 - c * (x + DELTA);
 
     return std::pow(x, exponent);
 }
 
-/**
- * @brief First derivative df/dx of interpolating function
- *
- * Using chain rule on f(x) = x^g(x) where g(x) = 1 - c*(x + delta):
- *   df/dx = f(x) * (g(x)/x - c*ln(x))
- *         = f(x) * (exponent/x - c*ln(x))
- *
- * @param x Product of FONs: n_p * n_q
- * @return First derivative df/dx
- */
+/// df/dx = f * (exponent/x - c*ln(x)) for x in (0,1); zero at boundaries.
 inline double df_interp(double x) {
-    // Handle boundary cases
-    if (x <= 1e-14) return 0.0;  // Avoid log(0) and division by zero
-    if (x >= 1.0) return 0.0;    // Derivative is zero at saturation
+    if (x <= 1e-14) return 0.0;
+    if (x >= 1.0) return 0.0;
 
     const double c = 0.5 / (1.0 + DELTA);
     const double exponent = 1.0 - c * (x + DELTA);
     const double f = std::pow(x, exponent);
     const double log_x = std::log(x);
 
-    // df/dx = f * (exponent/x - c*log(x))
     return f * (exponent / x - c * log_x);
 }
 
-/**
- * @brief Second derivative d2f/dx2 of interpolating function
- *
- * Differentiating df/dx = f * T where T = g/x - c*ln(x):
- *   f'' = f * (T^2 + T')
- *   T' = d/dx[g/x] - c/x = (c*delta-1)/x^2 - c/x
- *
- * Equivalently with g = exponent:
- *   T' = -g/x^2 - 2*c/x
- *   d2f/dx2 = f * (T^2 - g/x^2 - 2*c/x)
- *
- * @param x Product of FONs: n_p * n_q
- * @return Second derivative d2f/dx2
- */
+/// d2f/dx2 = f * ((exp/x - c*ln x)^2 - exp/x^2 - 2c/x); zero at boundaries.
 inline double d2f_interp(double x) {
-    // Handle boundary cases
     if (x <= 1e-14) return 0.0;
     if (x >= 1.0) return 0.0;
 
@@ -186,21 +122,10 @@ inline double d2f_interp(double x) {
     return f * (term1 * term1 + term2);
 }
 
-// ============================================================================
-// GVB Unit Structure
-// ============================================================================
-
-/**
- * @brief GVB unit: orbital group with electron constraint
- *
- * Metadata layer describing how orbitals are grouped into units; each unit
- * contributes n_dof independent FON variables. For current GVB(2,2) groups:
- * n_electrons=2, orbitals={p,q}, n_dof=1. Future: GVB(2,K) has K orbitals and
- * K-1 DoF; SOMO(1,1) has 1 orbital, 0 DoF.
- *
- * fon_offset is the index into n_geminals_ of the owning active-space object,
- * restricted to the scheme-0 block (see reks_active_space.h units_ invariant).
- */
+/// GVB unit (orbital group + electron-count constraint). Each unit contributes
+/// n_dof independent FON variables. GVB(2,2): n_e=2, orbitals={p,q}, n_dof=1.
+/// SOMO(1,1): 1 orbital, n_dof=0. fon_offset indexes the scheme-0 block of
+/// n_geminals_ on the owning active-space object.
 struct GVBUnit {
     int n_electrons;             ///< Electrons in this unit (2 for GVB, 1 for SOMO)
     std::vector<int> orbitals;   ///< Active orbital indices (0-based in active space)
@@ -214,23 +139,9 @@ struct GVBUnit {
     bool is_somo() const { return n_electrons == 1; }
 };
 
-// ============================================================================
-// Microstate Structure
-// ============================================================================
-
-/**
- * @brief Single Slater determinant occupation pattern
- *
- * Represents integer occupations (0 or 1) for alpha and beta electrons
- * in each active orbital. The full density is built from core orbitals
- * (always doubly occupied) plus this active space pattern.
- *
- * For REKS(2,2), 4 unique microstates (using symmetry):
- *   L=0: alpha={1,0}, beta={1,0}  (r doubly occupied)
- *   L=1: alpha={0,1}, beta={0,1}  (s doubly occupied)
- *   L=2: alpha={1,0}, beta={0,1}  (r-alpha, s-beta)
- *   L=3: alpha={1,1}, beta={0,0}  (triplet-like component)
- */
+/// Slater determinant occupation pattern in the active space (alpha/beta in {0,1}).
+/// Orbital labels are 'a','b','c','d' (alpha) and 'a_','b_','c_','d_' (beta);
+/// REKS(2,2) microstates: |a,a_|, |b,b_|, |a,b_|, |a,b| (triplet component).
 struct Microstate {
     std::vector<int> alpha;  ///< Alpha spin occupations (0 or 1) per active orbital
     std::vector<int> beta;   ///< Beta spin occupations (0 or 1) per active orbital
@@ -308,20 +219,8 @@ struct Microstate {
     }
 };
 
-// ============================================================================
-// Configuration Energy Accumulation
-// ============================================================================
-
-/**
- * @brief Compute configuration energy: E = sum_L weights[L] * E_micro[L]
- *
- * Simple dot product of weights and microstate energies. Weights include
- * the FACT symmetry factor for open-shell microstates (absorbed into weights).
- *
- * @param weights Configuration-specific C_L weights (from compute_weights_XXX)
- * @param E_micro Microstate energies
- * @return Configuration energy
- */
+/// Configuration energy E = sum_L weights[L] * E_micro[L].
+/// Weights already absorb the FACT open-shell symmetry factor.
 inline double compute_config_energy(const std::vector<double>& weights, const std::vector<double>& E_micro) {
     double E = 0.0;
     int n = static_cast<int>(std::min(weights.size(), E_micro.size()));
@@ -331,39 +230,18 @@ inline double compute_config_energy(const std::vector<double>& weights, const st
     return E;
 }
 
-// ============================================================================
-// Jacobi Diagonalization of Symmetric Matrix
-// ============================================================================
-
-/**
- * @brief Jacobi diagonalization of NxN symmetric matrix.
- *
- * Finds all eigenvalues and eigenvectors of a real symmetric matrix using
- * cyclic Jacobi rotations with largest-off-diagonal pivot selection.
- * Uses the tangent formula (t = 1/(theta + sqrt(1+theta^2))) which avoids
- * catastrophic cancellation when diagonal elements are nearly equal.
- *
- * @param[in,out] H Row-major NxN symmetric matrix. Destroyed during computation.
- * @param[in]     n Matrix dimension
- * @param[out]    eigenvalues  Sorted eigenvalues (ascending), resized to n
- * @param[out]    eigenvectors Row-major matrix with columns = eigenvectors
- *                             (eigenvectors[i*n+j] = i-th component of j-th eigenvector), resized to n*n
- * @param[in]     tol Convergence threshold for off-diagonal elements (default 1e-14)
- * @param[in]     max_iter Maximum Jacobi sweeps (default 100)
- */
+/// Jacobi eigensolver for real symmetric NxN. H is destroyed; eigenvalues
+/// returned ascending; eigenvectors[i*n+j] = i-th component of j-th eigenvector.
 inline void jacobi_diagonalize(double* H, int n, std::vector<double>& eigenvalues, std::vector<double>& eigenvectors,
                                double tol = 1e-14, int max_iter = 100) {
     int nn = n * n;
 
-    // Initialize eigenvectors to identity
     eigenvectors.assign(nn, 0.0);
     for (int i = 0; i < n; ++i) {
         eigenvectors[i * n + i] = 1.0;
     }
 
-    // Jacobi iteration
     for (int iter = 0; iter < max_iter; ++iter) {
-        // Find largest off-diagonal element
         double max_off = 0.0;
         int p = 0, q = 1;
         for (int i = 0; i < n; ++i) {
@@ -379,7 +257,6 @@ inline void jacobi_diagonalize(double* H, int n, std::vector<double>& eigenvalue
 
         if (max_off < tol) break;
 
-        // Compute Jacobi rotation using tangent formula (numerically stable)
         double app = H[p * n + p];
         double aqq = H[q * n + q];
         double apq = H[p * n + q];
@@ -390,7 +267,6 @@ inline void jacobi_diagonalize(double* H, int n, std::vector<double>& eigenvalue
         double c = 1.0 / std::sqrt(1.0 + t * t);
         double s = t * c;
 
-        // Apply rotation to H
         H[p * n + p] = c * c * app - 2.0 * s * c * apq + s * s * aqq;
         H[q * n + q] = s * s * app + 2.0 * s * c * apq + c * c * aqq;
         H[p * n + q] = H[q * n + p] = 0.0;
@@ -404,7 +280,6 @@ inline void jacobi_diagonalize(double* H, int n, std::vector<double>& eigenvalue
             }
         }
 
-        // Apply rotation to eigenvectors
         for (int k = 0; k < n; ++k) {
             double vkp = eigenvectors[k * n + p];
             double vkq = eigenvectors[k * n + q];
@@ -413,13 +288,11 @@ inline void jacobi_diagonalize(double* H, int n, std::vector<double>& eigenvalue
         }
     }
 
-    // Extract eigenvalues
     eigenvalues.resize(n);
     for (int i = 0; i < n; ++i) {
         eigenvalues[i] = H[i * n + i];
     }
 
-    // Sort eigenvalues ascending with corresponding eigenvector columns
     for (int i = 0; i < n - 1; ++i) {
         for (int j = i + 1; j < n; ++j) {
             if (eigenvalues[j] < eigenvalues[i]) {
@@ -456,7 +329,6 @@ inline int clip_negative_eigenvalues(double* H, int n, double floor) {
     }
     if (n_clipped == 0) return 0;
 
-    // Reconstruct: H[a][b] = sum_k evecs[a*n+k] * evals[k] * evecs[b*n+k]
     for (int a = 0; a < n; ++a) {
         for (int b = 0; b <= a; ++b) {
             double val = 0.0;
@@ -471,75 +343,32 @@ inline int clip_negative_eigenvalues(double* H, int n, double floor) {
 }
 
 /**
- * Solve generalized symmetric eigenproblem H*c = E*S*c via Tikhonov
- * regularization with null-space penalty shift.
- *
- * Solves the regularized problem:
- *   (H + mu * Q_sigma) c = E (S + sigma * I) c
- *
- * where Q_sigma = U * diag(sigma/(s_i + sigma)) * U^T is the smooth
- * null-space projector (resolvent of S).
- *
- * Properties (proven in _MATH_REGULARIZED_LOWDIN.md):
- * - X^T * S_reg * X = I exactly (correct metric, no systematic bias)
- * - All n eigenvalues exist and are C^infinity smooth in H, S, sigma, mu
- * - Physical eigenvalue error: O(sigma / s_min) where s_min = smallest
- *   physical overlap eigenvalue
- * - Null-space eigenvalues cluster at mu/sigma (controlled, well-separated)
- * - No hard cutoffs, no dimension changes, no sentinels
- *
- * Algorithm:
- *   1. Diagonalize S = U * diag(s) * U^T
- *   2. Build H_reg in overlap eigenbasis: h_ij + mu*sigma*delta_ij/(s_i+sigma)
- *   3. Lowdin transform with S_reg: X = U * diag(1/sqrt(s+sigma))
- *      => X^T * S_reg * X = I  (exact)
- *   4. H'' = X^T * H_reg * X  (standard eigenproblem)
- *   5. Diagonalize H'' with Jacobi (n eigenvalues)
- *   6. Back-transform: c = X * c'
- *
- * @param[in] H_in  Row-major NxN symmetric Hamiltonian. Not destroyed.
- * @param[in] S_in  Row-major NxN symmetric overlap. Not destroyed.
- * @param[in] n     Matrix dimension
- * @param[out] eigenvalues  All n eigenvalues (ascending), resized to n
- * @param[out] eigenvectors Row-major n*n, columns = eigenvectors, resized to n*n
- * @param[in] sigma Tikhonov shift for overlap (default 1e-6)
- * @param[in] mu    Penalty energy for null-space states (default 1e-3 Ha)
+ * Solve H*c = E*S*c via Tikhonov-regularized Lowdin.
+ * Returns all n eigenvalues; null-space states cluster at mu/sigma.
+ * H_in, S_in: row-major n*n symmetric (not destroyed). Outputs sized to n / n*n.
  */
 inline void generalized_diagonalize(double* H_in, double* S_in, int n,
                                      std::vector<double>& eigenvalues,
                                      std::vector<double>& eigenvectors,
                                      double sigma = 1e-10,
                                      double mu = 10.0) {
-    // Step 1: Diagonalize S with Jacobi
     std::vector<double> S_copy(S_in, S_in + n * n);
     std::vector<double> s_evals, s_evecs;
     jacobi_diagonalize(S_copy.data(), n, s_evals, s_evecs);
-    // s_evecs: columns = eigenvectors of S (U matrix)
-    // In this basis, S = diag(s_i), H -> h_ij = U^T H U
 
-    // Step 2: Transform H into overlap eigenbasis: h = U^T * H * U
-    // Then add penalty: h_reg_ij = h_ij + mu * sigma * delta_ij / (s_i + sigma)
-    // Then Lowdin with S_reg: H''_ij = h_reg_ij / sqrt((s_i+sigma)(s_j+sigma))
-    //
-    // Combined in one step:
-    // H''_ij = h_ij / sqrt((s_i+sigma)(s_j+sigma)) + mu*sigma*delta_ij / (s_i+sigma)^2
-
-    // First compute h = U^T * H * U  [n x n]
-    // tmp = H * U
+    // h = U^T * H * U
     std::vector<double> tmp(n * n, 0.0);
     for (int i = 0; i < n; ++i)
         for (int j = 0; j < n; ++j)
             for (int k = 0; k < n; ++k)
                 tmp[i * n + j] += H_in[i * n + k] * s_evecs[k * n + j];
 
-    // h = U^T * tmp
     std::vector<double> h(n * n, 0.0);
     for (int i = 0; i < n; ++i)
         for (int j = 0; j < n; ++j)
             for (int k = 0; k < n; ++k)
                 h[i * n + j] += s_evecs[k * n + i] * tmp[k * n + j];
 
-    // Step 3: Build H'' = Lowdin-transformed (H + mu*Q_sigma) with S_reg
     // H''_ij = h_ij / sqrt((s_i+sigma)(s_j+sigma)) + mu*sigma*delta_ij/(s_i+sigma)^2
     std::vector<double> Hp(n * n);
     for (int i = 0; i < n; ++i) {
@@ -548,16 +377,13 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
             double sj_reg = std::max(s_evals[j], 0.0) + sigma;
             Hp[i * n + j] = h[i * n + j] / std::sqrt(si_reg * sj_reg);
         }
-        // Add penalty on diagonal
         Hp[i * n + i] += mu * sigma / (si_reg * si_reg);
     }
 
-    // Step 4: Diagonalize H'' with Jacobi (standard eigenproblem, metric = I)
     std::vector<double> hp_evals, hp_evecs;
     jacobi_diagonalize(Hp.data(), n, hp_evals, hp_evecs);
 
-    // Step 5: Back-transform c = X * c' where X = U * diag(1/sqrt(s+sigma))
-    // eigenvectors[i*n+j] = sum_k U[i,k] * (1/sqrt(s_k+sigma)) * hp_evecs[k*n+j]
+    // Back-transform c = X * c' with X = U * diag(1/sqrt(s+sigma))
     eigenvalues = std::move(hp_evals);
     eigenvectors.assign(n * n, 0.0);
     for (int i = 0; i < n; ++i)
@@ -568,20 +394,7 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
             }
 }
 
-// ============================================================================
-// Multi-Start FON Optimization Support
-// ============================================================================
-
-// ============================================================================
-// FON Solver Helper Functions (stateless, shared between REKS22 and REKS44)
-// ============================================================================
-
-/**
- * @brief Apply FON limiting based on change from previous SCF iteration
- * @param fon Current FON values (modified in place)
- * @param prev_fon Previous iteration FON values
- * @param max_delta Maximum allowed change per SCF iteration
- */
+/// Limit FON change vs prev_fon to max_delta per element (in-place).
 inline void apply_fon_limiting(std::vector<double>& fon, const std::vector<double>& prev_fon, double max_delta) {
     if (prev_fon.empty() || fon.size() != prev_fon.size()) {
         return;
@@ -595,46 +408,28 @@ inline void apply_fon_limiting(std::vector<double>& fon, const std::vector<doubl
     }
 }
 
-/**
- * @brief Clamp FON values to physically valid range [0, 2]
- * @param fon FON values (modified in place)
- */
+/// Clamp FONs to [0, 2] (in-place).
 inline void clamp_fon_boundaries(std::vector<double>& fon) {
     for (double& n : fon) {
         n = std::clamp(n, 0.0, 2.0);
     }
 }
 
-/**
- * @brief Check FON convergence with boundary awareness
- *
- * At boundaries (n=0 or n=2), gradient may be non-zero but pointing
- * out of the feasible region - this is still a valid minimum.
- *
- * @param fon Current FON values
- * @param grad Gradient values
- * @param tol Convergence tolerance for gradient
- * @return true if converged
- */
+/// KKT-style convergence: |g|<tol in interior, g>=-tol at n=0, g<=tol at n=2.
 inline bool check_fon_convergence(const std::vector<double>& fon, const std::vector<double>& grad, double tol) {
     for (size_t i = 0; i < fon.size(); ++i) {
         double n = fon[i];
         double g = grad[i];
 
-        // Interior point: gradient must be small
         if (n > 1e-10 && n < 2.0 - 1e-10) {
             if (std::abs(g) > tol) {
                 return false;
             }
-        }
-        // At lower boundary (n ~ 0): gradient should be >= 0 (pushing up)
-        else if (n <= 1e-10) {
+        } else if (n <= 1e-10) {
             if (g < -tol) {
                 return false;
             }
-        }
-        // At upper boundary (n ~ 2): gradient should be <= 0 (pushing down)
-        else if (n >= 2.0 - 1e-10) {
+        } else if (n >= 2.0 - 1e-10) {
             if (g > tol) {
                 return false;
             }
@@ -644,50 +439,28 @@ inline bool check_fon_convergence(const std::vector<double>& fon, const std::vec
     return true;
 }
 
-// ============================================================================
-// FON Solver Configuration and Context
-// ============================================================================
-
-/**
- * @brief Configuration for FON solver (read from Options at construction)
- *
- * Passed from REKS::reks_common_init() to REKSActiveSpace::configure_fon_solver().
- * All fields correspond to Psi4 Options.
- */
+/// FON solver options (Psi4 Options mirror).
 struct FONSolverConfig {
-    std::vector<double> initial_fons;       ///< Initial FON per pair (empty = auto)
-    std::string branch_criterion = "AUTO";  ///< Branch selection: ENERGY/DIABATIC/AUTO
-    double energy_tolerance = 0.01;         ///< Energy tolerance for AUTO branch (Ha)
-    bool report_all_solutions = false;      ///< Print all multi-start solutions
+    std::vector<double> initial_fons;
+    std::string branch_criterion = "AUTO";  ///< ENERGY / DIABATIC / AUTO
+    double energy_tolerance = 0.01;         ///< AUTO branch energy tol [Ha]
+    bool report_all_solutions = false;
     bool enforce_symmetry = false;          ///< Force n_a = n_b
-    int freeze_iters = 0;                   ///< Freeze FON for first N iterations
-    int init_delay = 0;                     ///< Delay FON init by N iters (for localization)
-    double max_delta = 2.0;                 ///< Max FON change per SCF iteration
+    int freeze_iters = 0;
+    int init_delay = 0;
+    double max_delta = 2.0;                 ///< Max FON change per SCF iter
 };
 
-/**
- * @brief Per-call context for solve_fon() (from SCF engine)
- *
- * Passed as parameter to solve_fon() each SCF iteration.
- * Contains data that the FON solver needs from the REKS SCF engine.
- */
-// Forward declaration for optional convergence state pointer
 struct ConvergenceState;
 
+/// Per-iteration context handed to solve_fon().
 struct FONSolverContext {
-    int scf_iteration = 0;                          ///< Current SCF iteration number
-    int debug_level = 0;                            ///< Debug output level (0=none, 1=energies, 2=matrices)
-    const ConvergenceState* convergence = nullptr;  ///< Optional convergence snapshot
+    int scf_iteration = 0;
+    int debug_level = 0;
+    const ConvergenceState* convergence = nullptr;
 };
 
-/**
- * @brief Diagnostics snapshot from FON solver, filled each SCF iteration.
- *
- * Captures gradient, hessian, trust radius, and solver outcome at current FON.
- * Used by REKS::print_iteration_diagnostics() to emit a single parseable line.
- *
- * Max 4 FON variables (REKS(8,8) would need more, but that doesn't exist).
- */
+/// FON solver snapshot for one SCF iteration (consumed by diagnostics line).
 struct FONDiagnostics {
     static constexpr int MAX_PAIRS = 4;
 
@@ -709,51 +482,18 @@ struct FONDiagnostics {
     void reset() { *this = FONDiagnostics{}; }
 };
 
-// ============================================================================
-// Pair Delocalization
-// ============================================================================
-
-/// Result of pair delocalization optimization
 struct DelocResult {
-    double phi = 0.0;       ///< Rotation angle applied (radians)
-    double ff_before = 0.0; ///< Overlap metric before rotation
-    double ff_after = 0.0;  ///< Overlap metric after rotation
-    int nr_iters = 0;       ///< Total Newton-Raphson iterations
-    bool converged = true;  ///< False if Phase 1 failed to find maximum region
+    double phi = 0.0;       ///< Rotation applied (rad)
+    double ff_before = 0.0;
+    double ff_after = 0.0;
+    int nr_iters = 0;
+    bool converged = true;  ///< False if Phase 1 failed to bracket the maximum
 };
 
-/**
- * @class PairDelocalizer
- * @brief Maximize pair overlap metric by Givens rotation of two MO vectors
- *
- * The overlap metric for MOs p, q is:
- *   ff = sum_{mu,nu} C_mu^p^2 * S_{mu,nu}^2 * C_nu^q^2
- *
- * This measures how much two MOs share the same spatial region.
- * Delocalized (canonical) MOs have ff at maximum; localized MOs have ff at minimum.
- *
- * The optimization finds the Givens rotation angle phi that maximizes ff:
- *   v1' =  v1*cos(phi) + v2*sin(phi)
- *   v2' = -v1*sin(phi) + v2*cos(phi)
- *
- * Algorithm:
- *   Phase 1: bisection search for phi where f'' < -0.1 (maximum region)
- *   Phase 2: Newton-Raphson refinement
- *
- * Self-limiting: when MOs are already canonical, |f'| < ulim at phi=0
- * and the function returns immediately with zero rotation.
- */
+/// Givens-rotate (v1, v2) to maximize ff = sum_{mu,nu} v1[mu]^2 S^2 v2[nu]^2.
+/// Phase 1: bisection until f'' < -0.1; Phase 2: Newton-Raphson on f' = 0.
 class PairDelocalizer {
    public:
-    /**
-     * @brief Maximize pair overlap by Givens rotation (in-place)
-     *
-     * @param S    AO overlap matrix pointer [nso x nso], row-major (S[mu][nu] = Sp[mu][nu])
-     * @param v1   MO coefficients of first orbital [nso], modified in-place
-     * @param v2   MO coefficients of second orbital [nso], modified in-place
-     * @param nso  Number of basis functions
-     * @return     DelocResult with rotation angle and diagnostics
-     */
     static DelocResult delocalize(double** S, double* v1, double* v2, int nso) {
         constexpr double ulim = 1.0e-8;
         constexpr double pi_over_4 = M_PI / 4.0;
@@ -762,23 +502,19 @@ class PairDelocalizer {
         DelocResult result;
         result.converged = true;
 
-        // Save original vectors
         std::vector<double> v1_old(nso), v2_old(nso);
         std::copy(v1, v1 + nso, v1_old.begin());
         std::copy(v2, v2 + nso, v2_old.begin());
 
-        // Compute ff, f1, f2 at current orientation (phi=0)
         double ff = 0.0, f1 = 0.0, f2 = 0.0;
         compute_ff_derivatives(S, v1, v2, nso, ff, f1, f2);
         result.ff_before = ff;
 
-        // Already at optimum?
         if (std::abs(f1) <= ulim) {
             result.ff_after = ff;
             return result;
         }
 
-        // Phase 1: find phi where f2 < -0.1 (maximum region)
         double phi = 0.0;
         if (f2 >= -0.1) {
             double step = pi_over_4;
@@ -804,7 +540,6 @@ class PairDelocalizer {
             }
 
             if (f2 >= 0.0 && itr > maxit) {
-                // Failed to find maximum region: revert
                 std::copy(v1_old.begin(), v1_old.end(), v1);
                 std::copy(v2_old.begin(), v2_old.end(), v2);
                 result.ff_after = result.ff_before;
@@ -813,7 +548,6 @@ class PairDelocalizer {
             }
         }
 
-        // Phase 2: Newton-Raphson from current phi
         double phi_new = phi;
         int nr_count = 0;
         for (int itr = 0; itr <= maxit; ++itr) {
@@ -841,14 +575,7 @@ class PairDelocalizer {
     }
 
    private:
-    /**
-     * @brief Compute overlap metric ff and its first/second derivatives w.r.t. rotation angle
-     *
-     * ff  = sum_{mu,nu} v1[mu]^2 * S[mu][nu]^2 * v2[nu]^2
-     * f1  = 2 * sum_{mu,nu} (v2[mu]^2 - v1[mu]^2) * S[mu][nu]^2 * v1[nu]*v2[nu]
-     * f2  = 2 * sum_{mu,nu} (v1[mu]^2*S^2*v1[nu]^2 + v2[mu]^2*S^2*v2[nu]^2)
-     *      - 8 * sum_{mu,nu} v1[mu]*v2[mu] * S^2 * v1[nu]*v2[nu] - 4*ff
-     */
+    /// ff and its first/second derivatives w.r.t. rotation angle phi at phi=0.
     static void compute_ff_derivatives(double** S, const double* v1, const double* v2,
                                        int nso, double& ff, double& f1, double& f2) {
         ff = 0.0;
@@ -856,10 +583,10 @@ class PairDelocalizer {
         f2 = 0.0;
 
         for (int nu = 0; nu < nso; ++nu) {
-            double temp0 = 0.0;  // sum_mu v1[mu]^2 * S[mu][nu]^2
-            double temp1 = 0.0;  // sum_mu (v2[mu]^2 - v1[mu]^2) * S[mu][nu]^2
-            double temp2 = 0.0;  // sum_mu v1[mu]*v2[mu] * S[mu][nu]^2
-            double tmp22 = 0.0;  // sum_mu v2[mu]^2 * S[mu][nu]^2
+            double temp0 = 0.0;
+            double temp1 = 0.0;
+            double temp2 = 0.0;
+            double tmp22 = 0.0;
 
             for (int mu = 0; mu < nso; ++mu) {
                 double s2 = S[mu][nu] * S[mu][nu];

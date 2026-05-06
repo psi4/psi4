@@ -55,10 +55,6 @@
 namespace psi {
 namespace reks {
 
-// ============================================================================
-// Factory Methods
-// ============================================================================
-
 // REKS(2,2) SA module
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa(double w_pps) {
     return std::make_unique<REKS22_Scheme0_Spin0_2SA>(w_pps);
@@ -209,9 +205,7 @@ void REKSActiveSpace::print_microstate_energies(const std::vector<double>& E_mic
     }
 }
 
-// ============================================================================
-// REKSGeneratedSpace: Intermediate class for code-generated variants
-// ============================================================================
+// REKSGeneratedSpace: intermediate class for code-generated variants.
 
 REKSGeneratedSpace::REKSGeneratedSpace(int n_elec, int n_orb,
                                        int n_micro, int n_si, int n_sa_micro,
@@ -225,12 +219,9 @@ REKSGeneratedSpace::REKSGeneratedSpace(int n_elec, int n_orb,
     scheme_ = scheme;
 
     if (include_hs) {
-        // HS adds one config (the HS weight function)
+        // HS adds one config; for REKS(2,2) the all-alpha det |a,b| is already
+        // microstate 3, so insertion is needed only for n_orb > 2.
         n_configs_ += 1;
-        // For REKS(2,2) (n_orb=2), the all-alpha HS determinant |a,b| is already
-        // microstate 3 in the generated set -- no insertion needed.
-        // For REKS(4,4)+ (n_orb>2), the all-alpha determinant is a high-spin state
-        // NOT in the generated singlet/triplet set -- must be inserted.
         if (n_orb > 2) {
             n_microstates_ += 1;
             n_sa_microstates_ += 1;
@@ -294,7 +285,6 @@ void REKSGeneratedSpace::finalize_hs() {
         int hs_idx = si_base_ - 1;
         std::vector<int> alpha(n_orbitals_, 1);
         std::vector<int> beta(n_orbitals_, 0);
-        // Build HS label: "|a,b,c,d|" (all-alpha, no beta)
         std::string lbl = "|";
         for (int i = 0; i < n_orbitals_; ++i) {
             if (i > 0) lbl += ",";
@@ -316,13 +306,8 @@ void REKSGeneratedSpace::compute_weight_derivs_HS(
     d2C_dfon2.assign(n_microstates(), 0.0);
 }
 
-// ============================================================================
-// REKSActiveSpace Base Class: SA/SI Split
-// ============================================================================
-
 std::vector<int> REKSActiveSpace::sa_base_patterns() const {
-    // Collect unique base density patterns used by SA microstates (L=0..n_sa-1).
-    // Uses std::set for automatic sorting and deduplication.
+    // Unique base-density patterns used by SA microstates (L = 0..n_sa-1).
     std::set<int> patterns;
     int n_sa = n_sa_microstates();
     for (int L = 0; L < n_sa; ++L) {
@@ -345,10 +330,6 @@ int REKSActiveSpace::sa_pattern_to_jk(int pattern) const {
     return sa_jk_map_[pattern];
 }
 
-
-// ============================================================================
-// REKSActiveSpace: compute_weights / compute_weight_derivs (generic SA combination)
-// ============================================================================
 
 void REKSActiveSpace::compute_weights(std::vector<double>& C_L) const {
     const int n_micro = n_microstates();
@@ -391,10 +372,6 @@ void REKSActiveSpace::compute_weight_derivs(
     }
 }
 
-// ============================================================================
-// REKSActiveSpace: fock_sa_to_macro (generic for any n_orbitals)
-// ============================================================================
-
 void REKSActiveSpace::fock_sa_to_macro(
     int L, double Cl,
     double** Fa, double** Fb,
@@ -405,7 +382,6 @@ void REKSActiveSpace::fock_sa_to_macro(
     const int n_active = n_orbitals();
     const auto& micro = microstate(L);
 
-    // Build per-orbital data
     std::vector<int> act(n_active);
     std::vector<int> n_alpha(n_active), n_beta(n_active);
     std::vector<double> f_eff(n_active), W_diag_a(n_active), W_diag_b(n_active);
@@ -476,7 +452,7 @@ void REKSActiveSpace::fock_sa_to_macro(
         }
     }
 
-    // Active-active coupling for all pairs (i,j) with i < j
+    // Active-active coupling, all pairs i<j.
     for (int i = 0; i < n_active; ++i) {
         for (int j = i + 1; j < n_active; ++j) {
             int ai = act[i];
@@ -520,10 +496,6 @@ FONObjective REKSActiveSpace::build_fon_objective(const std::vector<double>& E_m
     return obj;
 }
 
-// ============================================================================
-// REKSActiveSpace: build_pps_objective (PPS config-specific FON objective)
-// ============================================================================
-
 FONObjective REKSActiveSpace::build_pps_objective(const std::vector<double>& E_micro) {
     FONObjective obj;
     obj.ndim = n_n_geminals();
@@ -563,18 +535,10 @@ FONObjective REKSActiveSpace::build_pps_objective(const std::vector<double>& E_m
     return obj;
 }
 
-// ============================================================================
-// REKSActiveSpace: build_m_geminal_objective (1D per-geminal m-FON objective)
-// ============================================================================
-//
-// Objective produced here minimises
-//     E(x) = sum_K w_configs[K] * sum_L C_L^K(x) * E_micro[L]
-// over the scalar x = m_geminals_[g].fon_p, with all other geminals frozen.
-// Gradient / Hessian are evaluated by dispatching to the derived class via
-// compute_m_geminal_energy_derivs(g, w_configs, E_micro, dE, d2E); that
-// callback already sums over every configuration whose Psi_1 operator reads
-// m_geminals_[g]. Caller owns refresh of w_configs between Newton steps.
-
+// 1D per-m-geminal objective: minimise
+//   E(x) = sum_K w_configs[K] * sum_L C_L^K(x) * E_micro[L]
+// over x = m_geminals_[g].fon_p with other geminals frozen.
+// Caller refreshes w_configs between Newton steps.
 FONObjective REKSActiveSpace::build_m_geminal_objective(
     int g, const std::vector<double>& E_micro, const std::vector<double>& w_configs) {
     FONObjective obj;
@@ -613,15 +577,7 @@ FONObjective REKSActiveSpace::build_m_geminal_objective(
     return obj;
 }
 
-// ============================================================================
-// REKSActiveSpace: build_n_geminal_objective (1D per-geminal n-FON objective)
-// ============================================================================
-//
-// Mirror of build_m_geminal_objective. Minimises
-//     E(x) = sum_K w_configs[K] * sum_L C_L^K(x) * E_micro[L]
-// over the scalar x = n_geminals_[g].fon_p, with all other geminals frozen.
-// Gradient and Hessian dispatched via compute_n_geminal_energy_derivs(g, ...).
-
+// 1D per-n-geminal objective; mirror of build_m_geminal_objective on n_geminals_[g].
 FONObjective REKSActiveSpace::build_n_geminal_objective(
     int g, const std::vector<double>& E_micro, const std::vector<double>& w_configs) {
     FONObjective obj;
@@ -660,10 +616,6 @@ FONObjective REKSActiveSpace::build_n_geminal_objective(
     return obj;
 }
 
-// ============================================================================
-// REKSActiveSpace: assemble_sa_fon (weighted average of config-specific FONs)
-// ============================================================================
-
 std::vector<double> REKSActiveSpace::assemble_sa_fon(const std::vector<double>& pps_fon) {
     set_n_fon_vector(pps_fon);
     int np = n_n_geminals();
@@ -673,10 +625,6 @@ std::vector<double> REKSActiveSpace::assemble_sa_fon(const std::vector<double>& 
     }
     return sa_fon;
 }
-
-// ============================================================================
-// REKSActiveSpace: apply_fon_limiting
-// ============================================================================
 
 bool REKSActiveSpace::apply_fon_limiting(std::vector<double>& fon,
                                           const std::vector<double>& prev_fon,
@@ -693,10 +641,6 @@ bool REKSActiveSpace::apply_fon_limiting(std::vector<double>& fon,
     return limited;
 }
 
-// ============================================================================
-// REKSActiveSpace: apply_orbital_swaps
-// ============================================================================
-
 void REKSActiveSpace::apply_orbital_swaps(std::vector<double>& fon) {
     const double swap_tol = 1.0 - 1e-4;
     for (int p = 0; p < n_n_geminals(); ++p) {
@@ -707,10 +651,6 @@ void REKSActiveSpace::apply_orbital_swaps(std::vector<double>& fon) {
         }
     }
 }
-
-// ============================================================================
-// REKSActiveSpace: compute_weight_mixed_derivs (generic SA combination)
-// ============================================================================
 
 void REKSActiveSpace::compute_weight_mixed_derivs(int pair_i, int pair_j,
     std::vector<double>& d2C_mixed) const {
@@ -725,10 +665,6 @@ void REKSActiveSpace::compute_weight_mixed_derivs(int pair_i, int pair_j,
         }
     }
 }
-
-// ============================================================================
-// REKSActiveSpace: compute_target_* (E_SA target for all REKS(N,N))
-// ============================================================================
 
 double REKSActiveSpace::compute_target_energy(const std::vector<double>& E_micro) const {
     std::vector<double> C_L;
@@ -748,10 +684,6 @@ std::vector<double> REKSActiveSpace::compute_target_hessian(const std::vector<do
     return compute_energy_hessian(E_micro, C_L);
 }
 
-// ============================================================================
-// REKSActiveSpace: compute_energy_gradient / compute_energy_hessian (defaults)
-// ============================================================================
-
 std::vector<double> REKSActiveSpace::compute_energy_gradient(
     const std::vector<double>& E_micro,
     const std::vector<double>& /*C_L*/) const {
@@ -770,13 +702,11 @@ std::vector<double> REKSActiveSpace::compute_energy_hessian(
     const std::vector<double>& /*C_L*/) const {
     int np = n_n_geminals();
     std::vector<double> H(np * np, 0.0);
-    // Diagonal: d2E/dn_p^2
     for (int p = 0; p < np; ++p) {
         std::vector<double> dC(n_microstates()), d2C(n_microstates());
         compute_weight_derivs(dC, d2C, p);
         H[p * np + p] = compute_config_energy(d2C, E_micro);
     }
-    // Off-diagonal: d2E/(dn_i dn_j)
     for (int i = 0; i < np; ++i) {
         for (int j = i + 1; j < np; ++j) {
             std::vector<double> d2C_mixed(n_microstates());
@@ -788,10 +718,6 @@ std::vector<double> REKSActiveSpace::compute_energy_hessian(
     }
     return H;
 }
-
-// ============================================================================
-// REKSActiveSpace: FON Solver State Initialization
-// ============================================================================
 
 void REKSActiveSpace::init_fon_solver_state() {
     int np = n_n_geminals();
@@ -808,10 +734,6 @@ void REKSActiveSpace::init_fon_solver_state() {
     fon_ctx_.pps_fon_initialized = false;
 }
 
-// ============================================================================
-// REKSActiveSpace: configure_fon_solver (common params)
-// ============================================================================
-
 void REKSActiveSpace::configure_fon_solver(const FONSolverConfig& config) {
     fon_ctx_.freeze_iters = config.freeze_iters;
     fon_ctx_.init_delay = config.init_delay;
@@ -826,23 +748,13 @@ void REKSActiveSpace::configure_fon_solver(const FONSolverConfig& config) {
     build_default_pipeline();
 }
 
-// ============================================================================
-// REKSActiveSpace: Default virtual hook implementations
-// ============================================================================
-
 std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     const std::vector<double>& E_micro, int debug_level, int iteration) const {
-    // GVB-PP CI Hamiltonian diagonalization for FON initial estimate.
-    // Builds N_CS x N_CS matrix from CS microstate energies (diagonal)
-    // and OS energy differences (off-diagonal coupling). Diagonalizes to extract
-    // FON from the ground state eigenvector.
-    //
-    // SOMO filtering: only GVB units participate in the CI Hamiltonian.
-    // SOMO units are spectators that must be singly occupied in every microstate.
-    // For odd-electron variants (SSR(3,3), SSR(5,5)): all microstates are OS
-    // w.r.t. SOMO -> no CS microstates found -> returns FON=1.0 (diradical).
+    // GVB-PP CI Hamiltonian: CS microstates on diagonal, OS energy diffs as
+    // off-diag couplings. Returns FON from the ground-state eigenvector.
+    // SOMO units are spectators (must be singly occupied) and don't enter the CI;
+    // odd-electron variants where every microstate is OS vs SOMO get FON=1.0.
 
-    // Build GVB-only unit map: gvb_idx -> global unit index
     std::vector<int> gvb_map;
     int N = 1;
     for (int u = 0; u < n_units(); ++u) {
@@ -852,15 +764,14 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     }
     const int U_gvb = static_cast<int>(gvb_map.size());
 
-    // All units are SOMOs -> no FON variables -> return empty (all singly occupied)
+    // All units are SOMOs -> no FON degrees of freedom.
     if (U_gvb == 0) {
         return std::vector<double>(n_n_geminals(), 1.0);
     }
 
-    // Step 1: Find CS microstates and their per-GVB-unit occupation index.
-    // A microstate is "GVB-CS" if every GVB unit has exactly one orbital doubly
-    // occupied (rest empty) and every SOMO is singly occupied.
-    // occ_idx[g]=j means GVB unit g has orbital j doubly occupied.
+    // Step 1: collect GVB-CS microstates (each GVB unit has exactly one orbital
+    // doubly occupied, every SOMO singly occupied). cs_bits[i][g] = orbital
+    // doubly occupied in GVB unit g of microstate i.
     std::vector<int> cs_indices;
     std::vector<std::vector<int>> cs_bits;
     cs_indices.reserve(N);
@@ -869,14 +780,12 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     const int n_sa_micro = n_sa_microstates();
     for (int L = 0; L < n_sa_micro; L++) {
         const auto& ms = microstate(L);
-        // Check SOMO units: must be singly occupied
         bool somo_ok = true;
         for (int u = 0; u < n_units(); ++u) {
             if (!unit(u).is_somo()) continue;
             if (ms.occupation(unit(u).orbitals[0]) != 1) { somo_ok = false; break; }
         }
         if (!somo_ok) continue;
-        // Check GVB units: exactly one orbital doubly occupied
         bool gvb_cs = true;
         std::vector<int> bits(U_gvb);
         for (int g = 0; g < U_gvb; g++) {
@@ -888,7 +797,7 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
                     bits[g] = j;
                     n_doubly++;
                 } else if (ms.occupation(uu.orbitals[j]) != 0) {
-                    gvb_cs = false; break;  // partially occupied -> not CS for this unit
+                    gvb_cs = false; break;
                 }
             }
             if (!gvb_cs || n_doubly != 1) { gvb_cs = false; break; }
@@ -904,25 +813,18 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         return std::vector<double>(n_n_geminals(), 1.0);
     }
 
-    // Step 2: Find coupling OS microstates per GVB unit.
-    // For each GVB unit g with K_g orbitals, find K_g*(K_g-1)/2 coupling values.
-    // For orbital pair (j1,j2) within unit g: find OS microstates where orbitals j1,j2
-    // are singly occupied, rest empty, spectator GVB units in bonding state, SOMOs singly occ.
-    // Coupling = E[Sz=0] - E[Sz=1].
-    // For GVB(2,2) K=2: 1 coupling per unit (identical to previous code).
-    // For GVB(2,3) K=3: 3 couplings per unit (0-1, 0-2, 1-2).
+    // Step 2: per-pair coupling = E[Sz=0] - E[Sz=1] over OS microstates that
+    // single-occupy orbitals (j1,j2) of unit g while spectator GVB units stay
+    // bonding and SOMOs stay singly occupied.
     auto matches_coupling_pattern = [&](int L, int g, int j1, int j2) -> bool {
         const auto& ms = microstate(L);
         const auto& uu = unit(gvb_map[g]);
-        // Orbitals j1 and j2 of unit g must be singly occupied
         if (ms.alpha[uu.orbitals[j1]] != 1) return false;
         if (ms.alpha[uu.orbitals[j2]] + ms.beta[uu.orbitals[j2]] != 1) return false;
-        // All other orbitals of this unit must be empty
         for (int m = 0; m < uu.n_orbitals(); m++) {
             if (m == j1 || m == j2) continue;
             if (ms.occupation(uu.orbitals[m]) != 0) return false;
         }
-        // Spectator GVB units must be in bonding state
         for (int g2 = 0; g2 < U_gvb; g2++) {
             if (g2 == g) continue;
             const auto& uj = unit(gvb_map[g2]);
@@ -931,7 +833,6 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
                 if (ms.occupation(uj.orbitals[m]) != 0) return false;
             }
         }
-        // SOMO units must be singly occupied
         for (int u = 0; u < n_units(); ++u) {
             if (!unit(u).is_somo()) continue;
             if (ms.occupation(unit(u).orbitals[0]) != 1) return false;
@@ -939,8 +840,7 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         return true;
     };
 
-    // Per-unit coupling matrices: coupling_mat[g] has size K_g * K_g (symmetric).
-    // coupling_mat[g][j1 * K_g + j2] = E[Sz=0] - E[Sz=1] for orbital pair (j1, j2).
+    // coupling_mat[g][j1*K_g + j2] symmetric, size K_g*K_g per unit.
     std::vector<std::vector<double>> coupling_mat(U_gvb);
     for (int g = 0; g < U_gvb; g++) {
         int K_g = unit(gvb_map[g]).n_orbitals();
@@ -967,7 +867,7 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         }
     }
 
-    // Step 3: Coupling threshold check — use max coupling per unit
+    // Step 3: weak-coupling check (max coupling per unit vs threshold).
     const double coupling_threshold = 1.0e-8;
     std::vector<bool> fix_unit(U_gvb, false);
     bool all_weak = true;
@@ -987,12 +887,11 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         return std::vector<double>(n_n_geminals(), 1.0);
     }
 
-    // Step 4: Build N x N Hamiltonian (column-major for LAPACK)
-    // Off-diagonal: when CS states i,j differ in exactly one GVB unit g at orbital
-    // positions cs_bits[i][g] vs cs_bits[j][g], use the coupling for that pair.
+    // Step 4: build N x N CI Hamiltonian (column-major). Off-diag couplings
+    // populated only when two CS states differ in exactly one GVB unit.
     std::vector<double> H(N * N, 0.0);
     for (int i = 0; i < N; i++) {
-        H[i + N * i] = E_micro[cs_indices[i]];  // diagonal
+        H[i + N * i] = E_micro[cs_indices[i]];
         for (int j = i + 1; j < N; j++) {
             int diff_unit = -1, n_diff = 0;
             for (int g = 0; g < U_gvb; g++) {
@@ -1076,11 +975,8 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         }
     }
 
-    // Step 6: Extract FON from ground state eigenvector (column 0).
-    // For each GVB unit g with K orbitals and n_dof independent DOFs,
-    // compute FON of the first n_dof orbitals from the eigenvector.
-    // FON of orbital j = 2 * sum(c_i^2 where cs_bits[i][g] == j).
-    // The constraint orbital (j == n_dof) is derived: n_elec - sum(independent).
+    // Step 6: per-orbital FON_j = 2 * sum_{i: cs_bits[i][g]==j} c_i^2 from
+    // the ground-state eigenvector; constraint orbital follows from n_elec.
     std::vector<double> fon(n_n_geminals());
     for (int g = 0; g < U_gvb; g++) {
         const auto& uu = unit(gvb_map[g]);
@@ -1099,11 +995,10 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
         }
     }
 
-    // Step 7: Apply fixes and clamping (keep FON strictly interior)
+    // Step 7: weak-coupling override + interior clamping.
     for (int g = 0; g < U_gvb; g++) {
         const auto& uu = unit(gvb_map[g]);
         if (fix_unit[g]) {
-            // Weak coupling: bonding orbital nearly fully occupied, rest near empty
             fon[uu.fon_offset] = 2.0 - constants::FON_BOUNDARY_EPS;
             for (int j = 1; j < uu.n_dof; j++)
                 fon[uu.fon_offset + j] = constants::FON_BOUNDARY_EPS;
@@ -1128,8 +1023,7 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
 
 std::vector<bool> REKSActiveSpace::detect_fon_symmetry(
     const std::vector<double>& E_micro) const {
-    // Guard: symmetry detection uses pair.p/q which assumes GVB(2,2) structure.
-    // For SOMO or multi-orbital units, disable symmetry detection (return all false).
+    // GVB(2,2)-only: the loop below assumes each geminal has exactly two orbitals.
     if (has_somo() || has_multi_orbital_units())
         return std::vector<bool>(n_n_geminals(), false);
 
@@ -1139,7 +1033,7 @@ std::vector<bool> REKSActiveSpace::detect_fon_symmetry(
         double sum_p = 0.0, sum_q = 0.0;
         for (int L = 0; L < n_sa_microstates(); ++L) {
             const auto& ms = microstate(L);
-            if (ms.alpha != ms.beta) continue;  // skip open-shell
+            if (ms.alpha != ms.beta) continue;
             if (ms.alpha[g.orbitals[0]] == 1 && ms.alpha[g.orbitals[1]] == 0) sum_p += E_micro[L];
             if (ms.alpha[g.orbitals[1]] == 1 && ms.alpha[g.orbitals[0]] == 0) sum_q += E_micro[L];
         }
@@ -1148,13 +1042,8 @@ std::vector<bool> REKSActiveSpace::detect_fon_symmetry(
     return result;
 }
 
-// ============================================================================
-// REKSActiveSpace: optimize_m_geminals (per-geminal 1D Newton-Raphson)
-// ============================================================================
-//
-// Each m-geminal is optimised independently with the SCF-embedded preset.
-// The supplied w_configs snapshot fixes configuration weights for the duration
-// of every NR step; callers must refresh it between SCF iterations.
+// Each m-geminal: independent 1D NR with the SCF-embedded preset on a fixed
+// w_configs snapshot; caller refreshes w_configs between SCF iterations.
 
 namespace {
 
@@ -1206,18 +1095,10 @@ void REKSActiveSpace::optimize_m_geminals(
     }
 }
 
-// ============================================================================
-// REKSActiveSpace: optimize_m_geminals_post_scf (non-SA geminals only)
-// ============================================================================
-//
-// Post-SCF Stage II FON optimization. Skips scheme==0 m-geminals (already
-// optimized in SCF). For each scheme>0 m-geminal, builds indicator weights
-// from compute_m_weight_derivs(g): w[K] = 1.0 for K in owner-configs, 0 else,
-// then minimizes sum_{K in owners} E_K via 1D multistart NR (lower / upper
-// bound starts, keep best). Empty contribs -> skip. Outer Gauss-Seidel sweep
-// continues until ||delta|| < TOL or MAX_OUTER reached. Guarded by
-// m_post_scf_optimized_: runs at most once per SI cycle.
-
+// Post-SCF Stage II m-FON optimization (scheme>0 geminals). Per primary K-group:
+// 1D multistart NR (lower/upper-bound seeds, keep best) for size 1, 2D joint NR
+// with golden-LS for size 2. Outer Gauss-Seidel until max_delta < TOL.
+// Single-shot per SI cycle (m_post_scf_optimized_).
 void REKSActiveSpace::optimize_m_geminals_post_scf(
     const std::vector<double>& E_micro,
     int debug_level) {
@@ -1229,15 +1110,13 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
 
     auto preset = Config1DNR::post_scf_preset();
     auto mcfg = make_microsolver_config(preset, debug_level);
-    mcfg.upper_bound = 2.0 - 1e-8;  // hard cap: C_K singular at 2.0
+    mcfg.upper_bound = 2.0 - 1e-8;  // C_K singular at 2.0
 
     const int n_mg = n_m_geminals();
     const int nc = n_configs();
 
-    // Group sch>0 m-geminals by primary K = contribs[0].config_K.
-    // Filatov-style: each non-SA "primary" config gets its own NR optimization
-    // (1D if 1 geminal in group, 2D joint if 2). DES/DOSS/DSPS-like configs are
-    // not primary anywhere and reuse the optimized FONs via shared storage.
+    // Group scheme>0 m-geminals by primary K = contribs[0].config_K
+    // (each non-SA primary config -> own NR; DES/DOSS/DSPS reuse via shared storage).
     std::map<int, std::vector<int>> groups;
     for (int g = 0; g < n_mg; ++g) {
         if (m_geminals_[g].scheme == 0) continue;
@@ -1260,7 +1139,6 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
             const auto& g_list = kv.second;
 
             if (g_list.size() == 1) {
-                // 1D NR on single geminal w.r.t. E_K(x).
                 const int g = g_list[0];
                 std::vector<double> w_g(nc, 0.0);
                 w_g[K] = 1.0;
@@ -1287,8 +1165,7 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
                                     std::abs(best_fon - old_fon));
                 }
             } else if (g_list.size() == 2) {
-                // 2D joint NR on (m_g[g_i], m_g[g_j]) w.r.t. E_K(x_i, x_j).
-                // Cross-term Hessian via compute_m_mixed_weight_derivs(g_i, g_j).
+                // 2D joint NR; cross-term Hessian via compute_m_mixed_weight_derivs.
                 const int g_i = g_list[0];
                 const int g_j = g_list[1];
 
@@ -1322,7 +1199,6 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
                         for (int L = 0; L < n_microstates(); ++L)
                             d2E_ij += c.d2C_mixed[L] * E_micro[L];
                     }
-                    // row-major 2x2 [[ii, ij],[ij, jj]]
                     return std::vector<double>{d2E_ii, d2E_ij, d2E_ij, d2E_jj};
                 };
 
@@ -1330,7 +1206,7 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
                 const double old_j = m_geminals_[g_j].fon_p;
 
                 MicroSolverConfig mcfg2 = mcfg;
-                mcfg2.use_line_search = true;  // 2D NR robustness via golden-LS
+                mcfg2.use_line_search = true;
 
                 double best_E = std::numeric_limits<double>::infinity();
                 double best_i = old_i, best_j = old_j;
@@ -1373,14 +1249,7 @@ void REKSActiveSpace::optimize_m_geminals_post_scf(
     timer_off("REKS: optimize_m_geminals_post_scf");
 }
 
-// ============================================================================
-// REKSActiveSpace: optimize_n_geminals_post_scf (non-SA geminals only)
-// ============================================================================
-//
-// Mirror of optimize_m_geminals_post_scf for n-FONs. Skip scheme==0; build
-// indicator weights from compute_n_weight_derivs(g); empty contribs -> skip;
-// outer Gauss-Seidel until convergence.
-
+// Mirror of optimize_m_geminals_post_scf for n-FON.
 void REKSActiveSpace::optimize_n_geminals_post_scf(
     const std::vector<double>& E_micro,
     int debug_level) {
@@ -1392,12 +1261,11 @@ void REKSActiveSpace::optimize_n_geminals_post_scf(
 
     auto preset = Config1DNR::post_scf_preset();
     auto mcfg = make_microsolver_config(preset, debug_level);
-    mcfg.upper_bound = 2.0 - 1e-8;  // hard cap: C_K singular at 2.0
+    mcfg.upper_bound = 2.0 - 1e-8;  // C_K singular at 2.0
 
     const int n_ng = n_n_geminals();
     const int nc = n_configs();
 
-    // Mirror of m-side: group sch>0 n-geminals by primary K = contribs[0].config_K.
     std::map<int, std::vector<int>> groups;
     for (int g = 0; g < n_ng; ++g) {
         if (n_geminals_[g].scheme == 0) continue;
@@ -1529,20 +1397,12 @@ void REKSActiveSpace::optimize_n_geminals_post_scf(
     timer_off("REKS: optimize_n_geminals_post_scf");
 }
 
-// ============================================================================
-// REKSActiveSpace: Unified solve_fon
-// ============================================================================
-
-// ============================================================================
-// FON Pipeline Stage Implementations (anonymous namespace -- internal only)
-// ============================================================================
+// FON pipeline stages (internal).
 
 namespace {
 using namespace psi::reks;
 
-// ---------------------------------------------------------------------------
-// Stage 1: INIT -- one-shot FON initialization
-// ---------------------------------------------------------------------------
+// Stage 1: INIT -- one-shot FON initialization.
 class InitStage final : public FONStage {
 public:
     const char* name() const override { return "INIT"; }
@@ -1584,9 +1444,7 @@ public:
     }
 };
 
-// ---------------------------------------------------------------------------
-// Stage 2: FREEZE -- skip if SCF iteration < freeze_iters
-// ---------------------------------------------------------------------------
+// Stage 2: FREEZE -- skip if SCF iteration < freeze_iters.
 class FreezeStage final : public FONStage {
 public:
     const char* name() const override { return "FREEZE"; }
@@ -1605,9 +1463,7 @@ public:
     }
 };
 
-// ---------------------------------------------------------------------------
-// Stage 3: OSC_FREEZE -- skip if oscillation-frozen
-// ---------------------------------------------------------------------------
+// Stage 3: OSC_FREEZE -- skip if oscillation-frozen.
 class OscFreezeStage final : public FONStage {
 public:
     const char* name() const override { return "OSC_FREEZE"; }
@@ -1623,9 +1479,7 @@ public:
     }
 };
 
-// ---------------------------------------------------------------------------
-// Stage 4: SYMMETRY -- per-pair symmetry detection
-// ---------------------------------------------------------------------------
+// Stage 4: SYMMETRY -- per-pair symmetry detection.
 class SymmetryStage final : public FONStage {
 public:
     const char* name() const override { return "SYMMETRY"; }
@@ -1666,9 +1520,7 @@ public:
     }
 };
 
-// ---------------------------------------------------------------------------
-// Stage 5: TR_OPTIMIZE -- trust-region FON optimization
-// ---------------------------------------------------------------------------
+// Stage 5: TR_OPTIMIZE -- trust-region FON optimization.
 class TROptStage final : public FONStage {
 public:
     const char* name() const override { return "TR_OPTIMIZE"; }
@@ -1701,12 +1553,8 @@ public:
     }
 };
 
-// ---------------------------------------------------------------------------
-// Stage 5b: CONFIG_DECOMP -- config-specific FON decomposition
-// PPS: 2D NR via build_pps_objective + TrustRegionFONSolver
-// m-FONs: per-geminal 1D NR via optimize_m_geminals (SA weights snapshot)
-// Assembly: SA FON = weighted average via get_effective_fon
-// ---------------------------------------------------------------------------
+// Stage 5b: CONFIG_DECOMP -- pair FON via SA TR-NR, m-FON via 1D NR per geminal,
+// assemble SA FON as weighted average through get_effective_fon.
 class ConfigDecompStage final : public FONStage {
 public:
     const char* name() const override { return "CONFIG_DECOMP"; }
@@ -1714,7 +1562,6 @@ public:
                   REKSActiveSpace& space, FONPipelineContext& ctx) override {
         int np = space.n_n_geminals();
 
-        // --- PPS trajectory initialization (first call only) ---
         if (!ctx.pps_fon_initialized) {
             ctx.pps_fon = space.initialize_fon_from_ci(E_micro, 0);
             ctx.pps_fon_initialized = true;
@@ -1726,17 +1573,15 @@ public:
             }
         }
 
-        // --- Sync PPS trajectory with orbital swaps from previous iteration ---
+        // Sync PPS trajectory with prior-iter orbital swaps.
         for (int p = 0; p < np; ++p) {
             if ((fon[p] > 1.0) != (ctx.pps_fon[p] > 1.0)) {
                 ctx.pps_fon[p] = 2.0 - ctx.pps_fon[p];
             }
         }
 
-        // --- Step A: Pair FON optimization ---
-        // Use SA objective (not PPS-only): mathematically equivalent since
-        // dE_SA/d(pair_fon) = w_0 * dE_PPS/d(pair_fon) (OSS weights don't depend
-        // on pair FON), but produces identical trust region behavior to TROptStage.
+        // Step A: pair FON via SA objective (equivalent to PPS-only: OSS weights
+        // are independent of pair FON, so dE_SA = w_0 * dE_PPS at pair coords).
         auto obj = space.build_fon_objective(E_micro);
         TrustRegionFONSolver solver(np);
         TRSolverConfig config;
@@ -1750,7 +1595,7 @@ public:
                                               ctx.branch_criterion, ctx.energy_tolerance);
         ctx.pps_fon = selected.fon;
 
-        // --- Step B: m-FON optimization (per-geminal, SA weights snapshot) ---
+        // Step B: per-m-geminal NR with SA weights snapshot.
         FONSolverContext solver_ctx{ctx.scf_iteration, ctx.debug_level, ctx.convergence};
         std::vector<double> w_configs(space.n_configs(), 0.0);
         for (int K = 0; K < space.n_sa_configs(); ++K)
@@ -1759,11 +1604,8 @@ public:
             w_configs[space.hs_config_index()] = space.hs_weight();
         space.optimize_m_geminals(E_micro, w_configs, solver_ctx);
 
-        // --- Step C: Set pair FON to PPS-optimal ---
-        // PPS-optimal pair FON = SA-optimal pair FON because OSS weights
-        // do not depend on pair FON (dE_OSS / d pair_fon = 0). assemble_sa_fon
-        // would overwrite n_geminals_ with the SA effective occupation, which
-        // corrupts PPS weights in the next iteration.
+        // Step C: write PPS-optimal pair FON. assemble_sa_fon would overwrite
+        // n_geminals_ with the SA effective occupation and corrupt next-iter PPS.
         fon = ctx.pps_fon;
         space.set_n_fon_vector(fon);
 
@@ -1778,9 +1620,7 @@ public:
     }
 };
 
-// ---------------------------------------------------------------------------
-// Stage 6: LIMITING -- FON change limiting + save pre-swap state
-// ---------------------------------------------------------------------------
+// Stage 6: LIMITING -- FON change limiting + pre-swap snapshot.
 class LimitingStage final : public FONStage {
 public:
     const char* name() const override { return "LIMITING"; }
@@ -1804,9 +1644,7 @@ public:
     }
 };
 
-// ---------------------------------------------------------------------------
-// Stage 7: ORB_SWAP -- orbital swaps for FON < 1
-// ---------------------------------------------------------------------------
+// Stage 7: ORB_SWAP -- orbital swaps for FON < 1.
 class OrbSwapStage final : public FONStage {
 public:
     const char* name() const override { return "ORB_SWAP"; }
@@ -1825,9 +1663,7 @@ public:
     }
 };
 
-// ---------------------------------------------------------------------------
-// Stage 8: OSC_DETECT -- oscillation detection (multi-start only)
-// ---------------------------------------------------------------------------
+// Stage 8: OSC_DETECT -- oscillation detection (multi-start only).
 class OscDetectStage final : public FONStage {
 public:
     const char* name() const override { return "OSC_DETECT"; }
@@ -1876,9 +1712,7 @@ public:
     }
 };
 
-// ---------------------------------------------------------------------------
-// Stage 9: HISTORY -- update FON history vectors
-// ---------------------------------------------------------------------------
+// Stage 9: HISTORY -- update FON history vectors.
 class HistoryStage final : public FONStage {
 public:
     const char* name() const override { return "HISTORY"; }
@@ -1892,9 +1726,7 @@ public:
     }
 };
 
-// ---------------------------------------------------------------------------
-// Stage 10: CONFIG_FON -- per m-geminal m-FON optimization (1D NR per geminal)
-// ---------------------------------------------------------------------------
+// Stage 10: CONFIG_FON -- per-m-geminal 1D NR.
 class ConfigFONStage final : public FONStage {
 public:
     const char* name() const override { return "CONFIG_FON"; }
@@ -1911,9 +1743,7 @@ public:
     }
 };
 
-// ---------------------------------------------------------------------------
-// Stage 11: DIAGNOSTICS -- fill diagnostics snapshot
-// ---------------------------------------------------------------------------
+// Stage 11: DIAGNOSTICS -- fill diagnostics snapshot.
 class DiagnosticsStage final : public FONStage {
 public:
     const char* name() const override { return "DIAGNOSTICS"; }
@@ -1930,18 +1760,14 @@ public:
 
 }  // anonymous namespace
 
-// ============================================================================
-// REKSActiveSpace: build_default_pipeline
-// ============================================================================
-
 void REKSActiveSpace::build_default_pipeline() {
-    fon_pipeline_ = FONPipeline();  // reset
+    fon_pipeline_ = FONPipeline();
     fon_pipeline_.add(std::make_unique<InitStage>());
     fon_pipeline_.add(std::make_unique<FreezeStage>());
     fon_pipeline_.add(std::make_unique<OscFreezeStage>());
     fon_pipeline_.add(std::make_unique<SymmetryStage>());
 
-    // Dispatch: config decomposition for multi-pair multi-config, else direct SA opt
+    // Multi-pair multi-config -> CONFIG_DECOMP, else direct SA TR.
     bool use_decomp = (n_sa_configs() > 1 && n_n_geminals() > 1);
     if (use_decomp) {
         fon_pipeline_.add(std::make_unique<ConfigDecompStage>());
@@ -1954,7 +1780,7 @@ void REKSActiveSpace::build_default_pipeline() {
     fon_pipeline_.add(std::make_unique<OscDetectStage>());
     fon_pipeline_.add(std::make_unique<HistoryStage>());
 
-    // ConfigFONStage only for non-decomp path (decomp handles config FON internally)
+    // CONFIG_DECOMP already runs config-FON internally.
     if (!use_decomp) {
         fon_pipeline_.add(std::make_unique<ConfigFONStage>());
     }
@@ -1962,29 +1788,21 @@ void REKSActiveSpace::build_default_pipeline() {
     fon_pipeline_.add(std::make_unique<DiagnosticsStage>());
 }
 
-// ============================================================================
-// REKSActiveSpace: solve_fon (pipeline-based)
-// ============================================================================
-
 void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
                                  const FONSolverContext& ctx) {
     timer_on("REKS: solve_fon");
-    // Lazy init of persistent context
     if (fon_ctx_.prev_fon.empty()) {
         init_fon_solver_state();
     }
 
-    // Build default pipeline if not yet configured
     if (fon_pipeline_.empty()) {
         build_default_pipeline();
     }
 
-    // Copy per-iteration context
     fon_ctx_.scf_iteration = ctx.scf_iteration;
     fon_ctx_.debug_level = ctx.debug_level;
     fon_ctx_.convergence = ctx.convergence;
 
-    // Reset per-iteration scratch
     fon_ctx_.was_limited = false;
 
     std::vector<double> fon = get_n_fon_vector();
@@ -1993,10 +1811,6 @@ void REKSActiveSpace::solve_fon(const std::vector<double>& E_micro,
     fon_pipeline_.run(fon, E_micro, *this, fon_ctx_);
     timer_off("REKS: solve_fon");
 }
-
-// ============================================================================
-// REKSActiveSpace: fill_fon_diagnostics
-// ============================================================================
 
 void REKSActiveSpace::fill_fon_diagnostics(const std::vector<double>& E_micro,
                                             const std::vector<bool>& pair_symmetric,
@@ -2017,7 +1831,6 @@ void REKSActiveSpace::fill_fon_diagnostics(const std::vector<double>& E_micro,
                                                   ? pair_symmetric[p] : false;
     }
 
-    // Compute gradient and hessian at final FON point
     auto grad = compute_target_gradient(E_micro);
     auto hess = compute_target_hessian(E_micro);
     double gnorm = 0.0;
@@ -2031,10 +1844,6 @@ void REKSActiveSpace::fill_fon_diagnostics(const std::vector<double>& E_micro,
     }
 }
 
-// ============================================================================
-// REKSActiveSpace: compute_SI_energies (template method)
-// ============================================================================
-
 REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
     const std::vector<double>& E_micro,
     const std::vector<SharedMatrix>& F_alpha_MO,
@@ -2046,22 +1855,14 @@ REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
     const int n = n_si_states();
     std::vector<double> H(n * n, 0.0);
 
-    // Diagonal: config energies
     for (int K = 0; K < n; ++K) {
         H[K * n + K] = compute_energy_for_config(K, E_micro);
     }
 
-    // Off-diagonal: per-N,N data (epsilon couplings, delta integrals)
     fill_SI_hamiltonian(H, n, E_micro, F_alpha_MO, F_beta_MO,
                         lagrangians, active_mo_indices, active_eri);
 
-    // B50 scaling for K2c-only off-diagonal elements (DFT/MRCI correction).
-    // For DFT functionals, 4-index ERI replace XC kernel in these elements;
-    // the B50 formula compensates for this approximation.
-    // Eq. B50, Filatov/Martinez/Kim, JCP 147, 064104 (2017):
-    //   H_kl_scaled = p1 * H_kl * exp(-p2 * (E_k - E_l)^4)
-    // Parameters from Grimme & Waletzke, JCP 111, 5645 (1999).
-    // For HF (x_alpha = 1.0): exchange is exact, no scaling needed.
+    // Skipped for HF (x_alpha=1, exchange exact).
     if (x_alpha_ < 1.0 - 1e-10) {
         auto b50_pairs = get_b50_element_pairs();
         if (!b50_pairs.empty()) {
@@ -2077,11 +1878,9 @@ REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
         }
     }
 
-    // Overlap matrix (identity for orthogonal SI, non-trivial for S != I)
     std::vector<double> S(n * n, 0.0);
     fill_SI_overlap(S, n);
 
-    // Print SI Hamiltonian and overlap diagnostics
     outfile->Printf("\n  ============================================================\n");
     outfile->Printf("  SI Hamiltonian (%dx%d):\n", n, n);
     outfile->Printf("  Diagonal (config energies):\n");
@@ -2113,18 +1912,13 @@ REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
     return diagonalize_hamiltonian(std::move(H), std::move(S), n);
 }
 
-// ============================================================================
-// REKSActiveSpace: diagonalize_hamiltonian (shared SI utility)
-// ============================================================================
-
 REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
     std::vector<double> H, std::vector<double> S, int n) const {
     SIResult result;
     result.n_states = n;
-    result.hamiltonian = H;  // save before solver destroys it
-    result.overlap = S;      // save before solver destroys it
+    result.hamiltonian = H;
+    result.overlap = S;
 
-    // Detect S = I: check max off-diagonal element
     double max_offdiag = 0.0;
     for (int i = 0; i < n; ++i)
         for (int j = i + 1; j < n; ++j)
@@ -2132,13 +1926,11 @@ REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
 
     std::vector<double> evals, evecs;
     if (max_offdiag < 1e-12) {
-        // Standard eigenproblem: S = I, use Jacobi
         outfile->Printf("\n  SI Eigenproblem: standard (S = I), dimension %d\n", n);
         jacobi_diagonalize(H.data(), n, evals, evecs);
     } else {
-        // Generalized eigenproblem: H*c = E*S*c with regularized Lowdin
-        // Diagnose overlap matrix before solving
-        std::vector<double> S_diag(S);  // copy for diagnostics
+        // H c = E S c with regularized Lowdin; diagnose S spectrum first.
+        std::vector<double> S_diag(S);
         std::vector<double> s_evals, s_evecs;
         jacobi_diagonalize(S_diag.data(), n, s_evals, s_evecs);
 
@@ -2167,23 +1959,14 @@ REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
     }
 
     result.energies = std::move(evals);
-    // Transpose: evecs has columns = eigenvectors (both solvers), convert to rows
+    // Transpose evecs (columns = eigenvectors) to row-major rows.
     result.coeffs.resize(n * n);
     for (int i = 0; i < n; ++i)
         for (int j = 0; j < n; ++j)
             result.coeffs[i * n + j] = evecs[j * n + i];
 
-    // Print SI eigenvalues with dominant configuration composition.
-    // Weights are Mulliken-like populations w_j = c_j * (S c)_j in the
-    // (in general) non-orthogonal SI basis. They satisfy sum_j w_j = c^T S c,
-    // which equals 1 for physical eigenvectors of the generalized problem
-    // and ~0 for null-space artifacts of Tikhonov regularization.
-    // For S = I this reduces to w_j = |c_j|^2 (backward compatible).
-    // Diagnosis is driven by c^T S c, not by the sign of the eigenvalue:
-    //   |c^T S c| ~ 1  -> physical eigenvector (composition meaningful)
-    //   |c^T S c| ~ 0  -> Tikhonov-regularized null-space artifact
-    // A positive eigenvalue is not by itself unphysical — it is a real
-    // high-lying SI state (e.g. unbound at the current geometry).
+    // SI composition with Mulliken weights w_j = c_j*(Sc)_j; |c^T S c|~1 = physical
+    // eigenvector, ~0 = Tikhonov null-space artifact (positive E is OK on its own).
     auto names = get_si_config_names();
     outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
     std::vector<double> Sc(n);
@@ -2224,23 +2007,13 @@ REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
     return result;
 }
 
-// ============================================================================
-// REKSActiveSpace: fill_SI_overlap (default: identity)
-// ============================================================================
-
 void REKSActiveSpace::fill_SI_overlap(std::vector<double>& S, int n) const {
     std::fill(S.begin(), S.end(), 0.0);
     for (int i = 0; i < n; ++i) S[i * n + i] = 1.0;
 }
 
-// ============================================================================
-// REKSActiveSpace: fill_diabatic_RDM (default: throw)
-// ============================================================================
-//
-// SA-only variants inherit this default (no SI -> no 1-RDM). SI variants
-// whose codegen has emitted an override flip has_diabatic_rdm() to true,
-// so the orchestrator never reaches this throw path for them.
-
+// SA-only variants inherit this throw; SI variants with codegen-emitted override
+// flip has_diabatic_rdm() to true so the orchestrator never reaches this path.
 void REKSActiveSpace::fill_diabatic_RDM(
     std::vector<double>& /*rho*/, int /*n_si*/, int /*n_active*/) const {
     throw PSIEXCEPTION(
@@ -2249,13 +2022,8 @@ void REKSActiveSpace::fill_diabatic_RDM(
         "SA-only module called incorrectly.");
 }
 
-// ============================================================================
-// REKSActiveSpace: compute_state_natural_orbitals (template method)
-// ============================================================================
-//
-// Builds rho^(IJ) tensor (codegen fills off-diagonal, base fills diagonal),
-// contracts with SI eigenvectors to obtain rho^(k), and diagonalizes each
-// state-resolved 1-RDM into natural occupations + orbitals (active basis).
+// State natural orbitals: build rho^(IJ) (codegen off-diag + FON diag), contract
+// with SI eigenvectors -> rho^(k), diagonalize per state.
 
 std::vector<double>
 REKSActiveSpace::build_diabatic_RDM_tensor(int n_si) const {
@@ -2264,17 +2032,14 @@ REKSActiveSpace::build_diabatic_RDM_tensor(int n_si) const {
     const int n_mic = n_microstates();
     const size_t N2 = static_cast<size_t>(N) * N;
 
-    // Layout: rho[((K*n_si + L)*N + p)*N + q]
-    // Order matters: codegen writes off-diagonal (K != L) FIRST. Any
-    // spurious write into a K=L slab is overwritten by the hard diagonal
-    // assignment below.
+    // Layout rho[((K*n_si+L)*N+p)*N+q]. fill_diabatic_RDM writes off-diag (K!=L)
+    // first; the diagonal assignment below overwrites any K=L stray writes.
     std::vector<double> rho(static_cast<size_t>(n_si) * n_si * N2, 0.0);
 
     fill_diabatic_RDM(rho, n_si, N);
 
-    // Diagonal (K = L): rho^(KK)_{pp} = sum_M C_M^(K) * (alpha_occ(M,p) +
-    // beta_occ(M,p)). Off-diagonal entries (p != q) within each diagonal
-    // block are identically zero in REKS (real microstate occupations).
+    // Diagonal: rho^(KK)_{pp} = sum_M C_M^(K) * (alpha_occ + beta_occ);
+    // off-diagonal p!=q entries inside K=L are identically zero in REKS.
     std::vector<double> C_M(n_mic);
     for (int K = 0; K < n_si; ++K) {
         compute_config_weights(K, C_M);
@@ -2299,11 +2064,9 @@ REKSActiveSpace::compute_cross_state_RDM(const SIResult& sir) const {
     const int N    = n_orbitals();
     const size_t N2 = static_cast<size_t>(N) * N;
 
-    // Step 1. Diabatic tensor rho^(KL).
     std::vector<double> rho_diab = build_diabatic_RDM_tensor(n_si);
 
-    // Step 2. Adiabatic contraction: rho_adiab[I][J] = sum_KL c_I^K c_J^L rho_diab[K][L].
-    // sir.coeffs is row-major [I*n_si + K] = c_I^K (row I = eigenvector I).
+    // rho_adiab[I,J] = sum_{K,L} c_I^K c_J^L rho_diab[K,L]; sir.coeffs row-major c_I^K.
     std::vector<double> rho_adiab(static_cast<size_t>(n_si) * n_si * N2, 0.0);
     for (int I = 0; I < n_si; ++I) {
         for (int J = 0; J < n_si; ++J) {
@@ -2340,12 +2103,9 @@ REKSActiveSpace::compute_state_natural_orbitals(const SIResult& sir) const {
     out.orbitals   .assign(static_cast<size_t>(n_si) * N2, 0.0);
     out.rdm        .assign(static_cast<size_t>(n_si) * N2, 0.0);
 
-    // ---- Step 1. Diabatic rho^(IJ) tensor (off-diagonal codegen + diagonal FON). ----
     std::vector<double> rho_IJ = build_diabatic_RDM_tensor(n_si);
 
-    // ---- Step 2. Contract c_I^(k) c_J^(k) rho^(IJ) -> rho^(k) ----
-    //
-    // sir.coeffs is row-major [k*n_si + I] = c_I^(k).
+    // rho^(k) = c_I^(k) c_J^(k) rho^(IJ); sir.coeffs row-major c_I^(k).
     for (int k = 0; k < n_si; ++k) {
         const double* c = &sir.coeffs[static_cast<size_t>(k) * n_si];
         double* rho_k = &out.rdm[static_cast<size_t>(k) * N2];
@@ -2359,9 +2119,7 @@ REKSActiveSpace::compute_state_natural_orbitals(const SIResult& sir) const {
         }
     }
 
-    // ---- Step 3. Diagonalize each rho^(k) ----
-    //
-    // jacobi_diagonalize sorts ascending; FON convention is descending.
+    // jacobi_diagonalize sorts ascending; reverse to FON descending.
     std::vector<double> work(N2);
     std::vector<double> evals, evecs;
     for (int k = 0; k < n_si; ++k) {

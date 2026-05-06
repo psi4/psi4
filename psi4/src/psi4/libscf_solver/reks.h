@@ -53,70 +53,34 @@ namespace scf {
 
 /**
  * @class REKS
- * @brief Restricted Ensemble Kohn-Sham (REKS) SCF engine
+ * @brief Restricted Ensemble Kohn-Sham (REKS) SCF engine.
  *
- * This class implements the REKS SCF procedure using a pluggable
- * active space definition (REKSActiveSpace). The SCF algorithm is
- * the same for all REKS variants (2,2), (4,4), etc.
- *
- * Architecture:
- * - Level 1: reks_math.h - pure math functions (f_interp, etc.)
- * - Level 2: reks_active_space.h - active space interface + implementations
- * - Level 3: reks.h/cc - SCF engine (this class)
- *
- *
- * References:
- * - Filatov, M. "Note on SA-REKS, SSR, CP-REKS implementation" (2024)
- * - Filatov, M.; Shaik, S. Chem. Phys. Lett. 1999, 304, 429-437
- * - Filatov, M. et al. J. Chem. Phys. 147, 064104 (2017)
+ * SCF over a polymorphic active space (REKSActiveSpace); the SCF flow is
+ * the same for REKS(2,2), (4,4), etc.
  */
 class REKS : public HF {
    protected:
-    // ========================================================================
-    // Storage (previously inherited from RHF)
-    // ========================================================================
-
+    // Storage previously inherited from RHF.
     SharedMatrix Dold_;
     SharedMatrix G_;
     SharedMatrix J_;
     SharedMatrix K_;
     SharedMatrix wK_;
 
-    // ========================================================================
-    // Active Space (polymorphic)
-    // ========================================================================
-
-    /// Active space (SA module for SCF, SI modules for post-SCF)
+    /// Active space (SA module for SCF, SI modules for post-SCF).
     std::unique_ptr<reks::REKSActiveSpace> active_space_;
 
-    // ========================================================================
-    // Core Orbital Information
-    // ========================================================================
-
     int Ncore_ = -1;                       ///< Number of core (doubly occupied) orbitals
-    std::vector<int> active_mo_indices_;   ///< Active orbital MO indices (generalized from active_r_, active_s_)
+    std::vector<int> active_mo_indices_;   ///< Active orbital MO indices
 
-    // ========================================================================
-    // Base Density Matrices (generalized for REKS(N,M))
-    // ========================================================================
-
-    /// Base densities indexed by occupation bitmask
-    /// For REKS(2,2): 4 densities (patterns 0-3)
-    /// For REKS(4,4): 16 densities (patterns 0-15)
+    /// Base densities indexed by occupation bitmask (4 for (2,2), 16 for (4,4)).
     std::vector<SharedMatrix> base_densities_;
 
-    // ========================================================================
-    // Microstate Data (dynamically sized: SA microstates during SCF, all after compute_si)
-    // ========================================================================
-
-    std::vector<SharedMatrix> F_alpha_micro_;  ///< Alpha Fock for each microstate
-    std::vector<SharedMatrix> F_beta_micro_;   ///< Beta Fock for each microstate
-    std::vector<double> E_micro_;              ///< Energy for each microstate
-    std::vector<double> C_micro_;              ///< Weighting factors for each microstate
-
-    // ========================================================================
-    // Coupling Fock Matrix
-    // ========================================================================
+    // Microstate data: SA-only during SCF, full set after compute_si.
+    std::vector<SharedMatrix> F_alpha_micro_;
+    std::vector<SharedMatrix> F_beta_micro_;
+    std::vector<double> E_micro_;
+    std::vector<double> C_micro_;
 
     SharedMatrix F_reks_;          ///< Assembled coupling Fock matrix (AO basis)
     SharedMatrix F_reks_MO_;       ///< F_reks in MO basis
@@ -129,75 +93,47 @@ class REKS : public HF {
     std::vector<std::unique_ptr<reks::REKSActiveSpace>> si_modules_;
     std::vector<reks::REKSActiveSpace::SIResult> si_results_;
 
-    /// Parallel to si_modules_: user-supplied K_i from REKS_MULTI_SI[i] (or
-    /// single reks_K if REKS_MULTI_SI is empty). Used to key per-K wavefunction
-    /// variables: "SSR ENERGIES K=<K>", "SSR HAMILTONIAN K=<K>", etc.
+    /// Parallel to si_modules_: user K_i from REKS_MULTI_SI[i] (or reks_K if empty).
+    /// Keys per-K wfn variables ("SSR ENERGIES K=<K>", etc.).
     std::vector<int> si_module_ids_;
 
-    /// Number of orbitals per GVB pair (reks[5]). Saved in reks_common_init
-    /// for persistence of "REKS G" scalar variable in finalize().
+    /// Orbitals per GVB pair (reks[5]); persisted as "REKS G" scalar in finalize().
     int reks_g_ = 0;
 
-    /// Saved JK results from the last SCF iteration of build_sa_focks().
-    /// Reused by compute_si() so that SA and SI Fock matrices come
-    /// from the same JK computation. PK integrals are theoretically
-    /// deterministic per-density, but batch-level screening can introduce
-    /// sub-uHa differences that amplify to ~7 mHa in the SI Hamiltonian
-    /// via Delta integrals.
+    /// JK results from the last build_sa_focks SCF iter, reused by compute_si() so
+    /// SA and SI Fock matrices come from the same JK (batch-screening differences
+    /// can amplify to ~7 mHa in the SI Hamiltonian via Delta integrals).
     std::vector<SharedMatrix> J_saved_;
     std::vector<SharedMatrix> K_saved_;
     std::vector<SharedMatrix> wK_saved_;
 
-    /// MO coefficient matrix saved at the point of AO->MO Fock transform.
-    /// After SCF convergence, form_C() modifies Ca_ (phase-fixing from
-    /// diagonalization) and form_D() modifies it further (localization).
-    /// compute_si() must use the SAME Ca_ that form_F() used for the
-    /// AO->MO transform, not the post-convergence Ca_.
+    /// Ca_ snapshot at the AO->MO Fock transform. compute_si() must use this
+    /// (not post-convergence Ca_, which form_C/form_D mutate via phase-fix /
+    /// localization).
     SharedMatrix Ca_fock_transform_;
 
-    // ========================================================================
-    // Pre-allocated Work Matrices (for HPC efficiency)
-    // ========================================================================
+    // Pre-allocated work matrices.
+    std::vector<SharedMatrix> C_base_;
+    SharedMatrix J_work_;
+    SharedMatrix Temp_work_;
+    std::vector<SharedMatrix> F_MO_alpha_sa_;
+    std::vector<SharedMatrix> F_MO_beta_sa_;
 
-    /// Work matrices for C columns for each base density pattern
-    std::vector<SharedMatrix> C_base_;     ///< Generalized from C_D00_, C_D10_, etc.
-    SharedMatrix J_work_;                   ///< Work matrix: temporary for J_total
-    SharedMatrix Temp_work_;                ///< Work matrix: temporary for AO-to-MO transforms
-    std::vector<SharedMatrix> F_MO_alpha_sa_;  ///< Pre-allocated MO-basis alpha Fock
-    std::vector<SharedMatrix> F_MO_beta_sa_;   ///< Pre-allocated MO-basis beta Fock
-
-    // ========================================================================
-    // XC (Exchange-Correlation) Support - Spin-Polarized via UV
-    // ========================================================================
-    //
-    // REKS uses UV (UKS) potential for spin-polarized XC computation.
-    // This allows proper treatment of open-shell microstates (L=2, L=3)
-    // where alpha and beta densities differ.
-    //
-    // For closed-shell microstates (D_alpha = D_beta), UV gives V_alpha = V_beta
-    // automatically, so this approach is universal.
-
-    /// UV potential for spin-polarized XC (replaces RV from RHF)
+    // Spin-polarized XC via UV (UKS) so open-shell microstates with D_alpha != D_beta
+    // are handled correctly; closed-shell case collapses to V_alpha = V_beta.
     std::shared_ptr<psi::UV> uv_potential_;
 
     /// Polarized version of functional (from build_polarized())
     std::shared_ptr<SuperFunctional> polarized_functional_;
 
-    std::vector<SharedMatrix> V_xc_alpha_sa_;  ///< Alpha XC potential for each SA microstate
-    std::vector<SharedMatrix> V_xc_beta_sa_;   ///< Beta XC potential for each microstate
-    std::vector<double> E_xc_sa_;              ///< XC energy for each microstate
-
-    // ========================================================================
-    // Debug Level
-    // ========================================================================
+    std::vector<SharedMatrix> V_xc_alpha_sa_;
+    std::vector<SharedMatrix> V_xc_beta_sa_;
+    std::vector<double> E_xc_sa_;
 
     int reks_debug_ = 0;           ///< 0=none, 1=energies, 2=matrices, 3=all
 
-    // ========================================================================
-    // Stage timing (chrono-based, parallel to timer_on/off; gated by reks_debug_>=1)
-    // ========================================================================
-
-    mutable std::map<std::string, double> scf_iter_times_;   ///< current SCF iteration accumulator
+    // Stage timing (parallel to timer_on/off; gated by reks_debug_>=1).
+    mutable std::map<std::string, double> scf_iter_times_;
     mutable std::map<std::string, double> scf_total_times_;  ///< sum over all SCF iterations
     mutable std::map<std::string, double> post_scf_times_;   ///< post-SCF accumulator (compute_si etc.)
     mutable std::chrono::steady_clock::time_point iter_start_time_;
@@ -210,32 +146,17 @@ class REKS : public HF {
     void log_scf_summary_() const;
     void log_post_scf_summary_(const char* phase_label) const;
 
-    // ========================================================================
-    // Orbital Localization for Active Space
-    // ========================================================================
-
     std::string localization_type_;    ///< "NONE" or "BOYS"
-    bool localization_done_ = false;   ///< Track if localization has been applied
-    bool localization_header_printed_ = false;  ///< Print header only once (not static for thread safety)
-    /// Apply Boys localization to active space orbitals
+    bool localization_done_ = false;
+    bool localization_header_printed_ = false;
     void localize_active_space();
 
-    // ========================================================================
-    // Pair Delocalization
-    // ========================================================================
-    //
-    // Enforce canonical (delocalized) active MOs by maximizing the pair
-    // overlap metric ff = |C^p|^2 * S^2 * |C^q|^2 for each GVB pair.
-    // Called every SCF iteration after orbital rotation (exp(K) or Fock diag).
-    // No parameters: self-limiting (no-op when MOs are already canonical).
-
-    /// Delocalize active MO pairs via Givens rotation (pair overlap maximization)
+    /// Pair-overlap maximizer (ff = |C^p|^2 * S^2 * |C^q|^2) per GVB unit; no-op
+    /// when MOs are canonical.
     void delocalize_active_pairs();
 
-    // ========================================================================
-    // IPR Delocalization Penalty (always-on; Loewdin-population IPR added to
-    // total energy, generalized Fock active-active block, and TRAH Hessian).
-    // ========================================================================
+    // IPR delocalization penalty (always-on; adds Loewdin IPR to E_tot, F_gen
+    // active block, and TRAH Hessian).
 
     SharedMatrix                      S_half_;           ///< S^{1/2}, built in common_init
     std::vector<int>                  ao2atom_;          ///< AO -> atom center
@@ -250,21 +171,11 @@ class REKS : public HF {
     mutable double last_ipr_epen_  = 0.0;
     mutable double last_ipr_gmax_  = 0.0;
 
-    // Rolling IPR history for DIIS-aliasing guard. Two-slot buffer:
-    // ipr_prev_ holds IPR from the previous SCF iteration, ipr_prevprev_
-    // from the one before. A monotonic rise across all three consecutive
-    // iterations, while IPR is already on the localization side of its
-    // healthy-drift buffer, flags aliased DIIS extrapolation and triggers
-    // a conservative (no-extrapolate + reset) step in the GVB-DIIS block.
+    // Rolling IPR history (2-slot) for the DIIS-aliasing guard in form_F.
     double ipr_prev_     = -1.0;
     double ipr_prevprev_ = -1.0;
 
-    // Streak fail-safe for IPR-guard. When the guard keeps firing for
-    // ipr_guard_streak_limit_ consecutive iterations with no net IPR drop
-    // relative to the streak's starting value, the target basin is
-    // unreachable from the current trajectory. The guard disables itself
-    // so SCF converges to its natural (lowest-energy) basin instead of
-    // grinding through hundreds of unproductive raw-gradient steps.
+    // Streak fail-safe: guard disables itself when target basin is unreachable.
     int    ipr_guard_streak_           = 0;
     double ipr_guard_streak_start_ipr_ = -1.0;
     bool   ipr_guard_disabled_         = false;
@@ -272,11 +183,10 @@ class REKS : public HF {
     /// Build S^{1/2}, ao2atom, atom_to_ao. Throws on non-c1 or singular S.
     void build_ipr_static_data();
 
-    /// Compute Lowdin populations and pair overlaps for the current Ca.
+    /// Loewdin populations + pair overlaps for current Ca.
     ///   p_A[i][A] = sum_{mu in A} Ctil_{mu i}^2
     ///   a_A[pair_idx(i,j)][A] = sum_{mu in A} Ctil_{mu i} Ctil_{mu j}  (upper-triangle)
-    /// where Ctil = S^{1/2} * Ca[:, active] for LOWDIN; for MULLIKEN an
-    /// equivalent mixed-product form is used.
+    /// LOWDIN uses Ctil = S^{1/2} * Ca; MULLIKEN uses the symmetric mixed-product form.
     void compute_loewdin_populations(
         std::vector<std::vector<double>>& p_A,
         std::vector<std::vector<double>>& a_A) const;
@@ -362,10 +272,7 @@ class REKS : public HF {
     /// Count of energy direction changes (oscillations)
     int energy_oscillation_count_ = 0;
 
-    // ========================================================================
-    // Convergence State (read-only snapshot, populated each SCF iteration)
-    // ========================================================================
-
+    // Read-only convergence snapshot, refreshed each SCF iteration.
     reks::ConvergenceState convergence_state_;
 
     /// Populate convergence_state_ from existing diagnostics.
@@ -380,18 +287,13 @@ class REKS : public HF {
     /// OrbitalGuard: auto level shift + intrusion diagnostic in form_C
     reks::OrbitalGuard orbital_guard_;
 
-    // ========================================================================
-    // TRAH Combined Solver (joint orbital+FON optimization)
-    // ========================================================================
-
+    // TRAH combined solver (joint orbital+FON).
     bool use_trah_ = false;                    ///< Use TRAH combined solver
     reks::TRAHState trah_state_;               ///< Trust region persistent state
     bool trah_kappa_disabled_ = false;         ///< Kappa rotations disabled after persistent cycle
 
-    /// Basin escape: freeze-and-relax for FON boundary traps.
-    /// Detects when FON is stuck at boundary with large |g_fon| (not a stationary point),
-    /// resets FON to 1.0, freezes for N iterations (orbital-only optimization via DIIS),
-    /// then releases for TRAH joint optimization in the correct basin.
+    /// Basin escape for FON boundary traps: detect non-stationary boundary,
+    /// reset FON to 1.0, freeze N iters, then release into TRAH joint mode.
     struct BasinEscapeState {
         bool active = false;                ///< Currently in freeze phase
         int freeze_remaining = 0;           ///< Iterations left in freeze
@@ -402,11 +304,9 @@ class REKS : public HF {
     };
     BasinEscapeState basin_escape_;
 
-    // AHC: Adaptive Hessian Correction (PI-controller from rho feedback).
-    // Adds diagonal shift to H_oo, H_ff (n-FON), H_mm (m-FON) when step quality
-    // rho is low. Three separate EMA fractions (summing to 1) drive three
-    // separate lambdas, because H_ff and H_mm differ by ~O(10) near the
-    // boundary and a lumped mean biases one block.
+    // AHC (Adaptive Hessian Correction): PI-controller from rho feedback adds
+    // per-block diagonal shifts to H_oo / H_ff / H_mm; three EMA fractions
+    // separate the blocks because their scales differ by ~O(10) at boundary.
     double ahc_rho_smooth_ = 1.0;                 ///< EMA of step quality rho
     double ahc_pred_orb_frac_smooth_ = 0.5;       ///< EMA orbital fraction of pred dE
     double ahc_pred_nfon_frac_smooth_ = 0.5;      ///< EMA n-FON fraction of pred dE
@@ -421,23 +321,17 @@ class REKS : public HF {
     double pgc_gorb_norm_ = 1.0;               ///< ||g_orb|| at boundary
     double prev_gorb_at_boundary_ = -1.0;      ///< ||g_orb|| at previous boundary iter (-1 = not set)
 
-    // READ boundary trap detection: READ guess with all FON on boundary
-    // can produce zero TRAH step (KKT-satisfied but wrong basin).
-    // When detected, CI-init restarts FON to escape the trap.
-    bool read_boundary_trap_ = false;           ///< Zero-step at boundary after READ detected
+    // READ guess with all FON pinned at boundary -> zero TRAH step (KKT-OK but
+    // wrong basin). On detection, CI-init restarts FON to escape the trap.
+    bool read_boundary_trap_ = false;
 
-    // Degenerate same-role pair mask from Jacobi drift correction in guess().
-    // Entry (i,j) is true if active orbital pair (i,j) was skipped by Jacobi
-    // due to near-degenerate H_core eigenvalues. These directions are excluded
-    // from the gradient zeroing in combined_step() because Jacobi cannot
-    // correct their drift, so zeroing would only accumulate it.
+    // Same-role pair mask from Jacobi drift correction in guess(): pairs where
+    // H_core was near-degenerate are excluded from gradient zeroing in
+    // combined_step() because Jacobi cannot correct their drift.
     std::set<std::pair<int,int>> degenerate_pair_mask_;
 
-    // BFGS: quasi-Newton Hessian for H_oo block.
-    // Replaces diagonal H_oo with full Hessian learned from gradient history.
-    // Rank-2 BFGS update with Powell damping guarantees positive definiteness.
-    // Initialized from REKSGradientEngine diagonal H (same starting point).
-    // Works for all variants: REKS(2,2) N=2 through REKS(6,6) N=18.
+    // BFGS H_oo: rank-2 quasi-Newton update with Powell damping (PD-preserving),
+    // initialized from REKSGradientEngine diagonal. Active for all variants.
     std::vector<double> bfgs_B_;           ///< H_oo Hessian approximation (n_rot*n_rot, row-major)
     std::vector<double> bfgs_prev_g_;      ///< Previous combined gradient (N)
     std::vector<double> bfgs_prev_step_;   ///< Previous applied step (N)
@@ -445,10 +339,8 @@ class REKS : public HF {
     int bfgs_update_count_ = 0;            ///< Number of successful BFGS updates
     int consecutive_bad_rho_ = 0;          ///< Consecutive rho < 0 events (triggers BFGS reset at 2)
 
-    // kDIIS: DIIS acceleration on orbital gradients at boundary stagnation.
-    // When FON is locked at KKT boundary and kappa converges slowly (x0.9/iter),
-    // kDIIS interpolates gradient history to extrapolate optimal kappa direction.
-    // Reference: Fischer-Almlof 1992 SO/DIIS, simplified for kappa-reset basis.
+    // kDIIS: orbital-gradient DIIS at boundary stagnation (FON locked, kappa
+    // converging slowly). Ref: Fischer-Almlof 1992 SO/DIIS, kappa-reset variant.
     std::vector<std::vector<double>> kdiis_g_history_;  ///< Ring buffer of orbital gradients (each n_rot)
     int kdiis_count_ = 0;              ///< Stored gradients in ring buffer (up to KDIIS_MAX_VEC)
     int kdiis_oldest_ = 0;             ///< Index of oldest entry in ring buffer
@@ -463,14 +355,11 @@ class REKS : public HF {
     /// TRAH combined FON+orbital step (called from form_C)
     void combined_step();
 
-    // ========================================================================
-    // GVB-DIIS (Muller et al. JCP 100, 1226, 1994)
-    // ========================================================================
-
+    // GVB-DIIS (Muller et al., JCP 100, 1226, 1994).
     bool use_gvb_diis_ = false;                ///< Use GVB-DIIS convergence accelerator
     bool gvb_diis_active_ = false;             ///< GVB-DIIS currently active (vs TRAH warmup)
     reks::GVBDIISEngine gvb_diis_;             ///< DIIS engine (F^g storage + extrapolation)
-    SharedMatrix F_gen_;                        ///< Generalized Fock, set in form_F() for reuse
+    SharedMatrix F_gen_;                       ///< Generalized Fock, set in form_F() for reuse
     double gvb_diis_gorb_norm_ = 0.0;          ///< Full orbital gradient norm for convergence
     double gvb_diis_gorb_prev_ = 0.0;          ///< Previous gorb for stall detection
     int gvb_diis_stall_count_ = 0;             ///< Consecutive iterations without gorb improvement
@@ -478,57 +367,37 @@ class REKS : public HF {
     int gvb_diis_start_ = 5;                   ///< First iteration to use F^g (burn-in with F_reks)
     bool gvb_fon_initialized_ = false;         ///< First gvb_fon_step() call sets FON=1.0
 
-    // ----- Orbital-rotation DIIS path (Sano 1995 / Brorsen 2024) -----
-    // Co-exists with the CFM (Muller 1994) path. Selected at runtime via
-    // REKS_DIIS_FORMULATION = CFM (default) or ORBITAL.
+    // Orbital-rotation DIIS (Sano 1995 / Brorsen 2024); coexists with CFM,
+    // selected by REKS_DIIS_FORMULATION = CFM (default) or ORBITAL.
     enum class DIISFormulation { CFM, ORBITAL };
     DIISFormulation diis_formulation_ = DIISFormulation::CFM;
-    reks::OrbitalDIISEngine orbital_diis_;       ///< Orbital-rotation DIIS engine
+    reks::OrbitalDIISEngine orbital_diis_;         ///< Orbital-rotation DIIS engine
     SharedMatrix Ca_ref_;                          ///< Frozen baseline for cumulative kappa
     std::vector<double> orbital_diis_cum_kappa_;   ///< Current cumulative kappa (size n_nonred)
     int orbital_diis_cap_streak_ = 0;              ///< Consecutive iters where step cap fired
-    /// Pure-ORBITAL by default + fall-back-to-CFM on detected limit cycle.
-    /// `orbital_runtime_active_` starts true at activation (matches Sano 1995
-    /// defaults). The detector below tracks `err_max` and `gorb` constancy
-    /// across ORBITAL iterations: if both stay within `orbital_stall_tol_`
-    /// for `orbital_stall_max_` consecutive iters while the step cap is
-    /// firing, that is a cap-saturated limit cycle outside the convergence
-    /// basin (observed: REKS44 c2h4_dimer SAD, identical block norms at
-    /// iter 50/100/149). The pending-switch flag triggers a one-iter-delayed
-    /// rollback to CFM at the start of the next form_F call.
+    // ORBITAL active flag + limit-cycle detector (cap-saturated stall in
+    // err_max/gorb -> one-iter-delayed rollback to CFM).
     bool orbital_runtime_active_ = false;
     double orbital_last_err_max_ = -1.0;
     double orbital_last_gorb_ = -1.0;
     int orbital_stall_count_ = 0;
     bool orbital_pending_switch_to_cfm_ = false;
-    /// Per-iter boolean: true if step cap fired during this form_F's ORBITAL
-    /// branch. Independent of orbital_diis_cap_streak_ (which the engine
-    /// zeroes every 3 saturating iters for its own DIIS-history-reset logic);
-    /// the limit-cycle detector reads this signal so the engine's reset does
-    /// not mask the cap-firing observation.
+    /// Step cap fired in this form_F's ORBITAL branch (separate signal from
+    /// orbital_diis_cap_streak_ so engine self-reset cannot mask detection).
     bool orbital_cap_fired_this_iter_ = false;
-    /// Tolerance for considering err_max / gorb "unchanged" iter-to-iter.
     double orbital_stall_tol_ = 1e-7;
-    /// Number of consecutive stalled iters before switching to CFM.
     int orbital_stall_max_ = 5;
-    /// FON snapshot at ORBITAL activation. Restored on limit-cycle fall-back so
-    /// CFM-after-fallback resumes from the same (Ca, FON) starting point that
-    /// CFM-from-SAD would have at the activation iter -- otherwise the
-    /// boundary-FON inherited from the limit cycle steers CFM into a different
-    /// basin than CFM-only converges to.
+    /// FON snapshot at ORBITAL activation; restored on limit-cycle fall-back
+    /// so CFM resumes from the activation (Ca, FON) instead of the trapped one.
     std::vector<double> n_fon_ref_;
     std::vector<double> m_fon_ref_;
 
-    /// Compute full orbital gradient norm from generalized Fock matrix.
-    /// Includes all rotation pairs: active-active, core-active, core-virtual, active-virtual.
+    /// Full orbital-gradient norm over all rotation pairs (aa, ca, cv, av).
     double compute_full_gradient_norm(SharedMatrix F_gen) const;
 
-    // ========================================================================
-    // Debug FON Solver (experimental alternative path)
-    // ========================================================================
-
-    bool debug_fon_ = false;                   ///< Use experimental FON solver
-    bool debug_fon_ci_done_ = false;           ///< CI-init done (first iteration only)
+    // Experimental FON solvers.
+    bool debug_fon_ = false;
+    bool debug_fon_ci_done_ = false;
 
     /// FON micro-solver: CI init + NR with golden-ratio line search per SCF iter.
     void debug_fon_solver();
@@ -537,95 +406,42 @@ class REKS : public HF {
     /// Single NR step for FON with trust region + boundary guard (GVB-DIIS mode).
     void gvb_fon_step();
 
-    // ========================================================================
-    // TRAH Auto-Trigger Diagnostics
-    // ========================================================================
-    //
-    // Track convergence rate to detect when TRAH-style optimization might help.
-    // ORCA monitors log-slope of gradient; if slope is too shallow, TRAH triggers.
-
-    /// History of density changes (dD) for log-slope calculation (last 5 values)
+    // TRAH auto-trigger: log-slope of dD history (a la ORCA).
     std::vector<double> dD_history_;
 
     /// Print detailed microstate diagnostics each iteration
     void print_sa_diagnostics();
 
-    /// Print single-line parseable diagnostic summary for each SCF iteration.
-    /// Format: [REKS_DIAG] key=value key=value ... (one line, all data)
-    /// Grep-friendly, parseable by awk/pandas. Emitted at debug >= 1.
+    /// One-line per-iter diagnostic: "[REKS_DIAG] key=value ..." (grep/awk-friendly).
     void print_iteration_diagnostics();
 
-    // ========================================================================
-    // FON Solver Configuration (read from options, passed to active_space_)
-    // ========================================================================
-
+    // FON-solver options (read from Psi4 options, passed to active_space_).
     bool reks_enforce_symmetry_ = false; ///< Enforce n_a = n_b
     std::string reks_branch_criterion_ = "AUTO";
     double reks_energy_tolerance_ = 0.01;
     bool reks_report_all_solutions_ = false;
 
-    // ========================================================================
-    // READ-guess FON channel
-    // ========================================================================
-    //
-    // FON is state that lives inside active_space_ and is lost across SCF
-    // invocations because active_space_ is rebuilt in reks_common_init with
-    // default FON=1.0. For REKS->REKS READ restarts we route the saved FON
-    // vector through this member (set by proc.py via the guess_fon() setter)
-    // and apply it in REKS::guess() before the first form_F.
-    //
-    // Presence of guess_fon_ (together with guess_Ca_) also signals to
-    // form_C, form_G, and combined_step that the loaded active-space basis
-    // is trusted: active-active block is frozen in form_C iter=0, rex_solver
-    // is skipped in form_G iter=0, and the CI-init FON reset in
-    // combined_step's first call is bypassed.
+    // READ-guess FON channel: active_space_ is rebuilt with FON=1.0 each
+    // common_init, so saved FON is shuttled through guess_fon_ (set by proc.py)
+    // and applied in REKS::guess(). Presence of guess_fon_ + guess_Ca_ marks
+    // the loaded basis as trusted (form_C/form_G/combined_step skip resets).
     SharedMatrix guess_fon_;
 
-    /// READ-guess vector for m-FON (inter-pair coupling).
-    /// Parallel to guess_fon_ but for m_geminals_. Set by proc.py when the
-    /// saved wavefunction carries a "REKS M_FON" array variable. Applied in
-    /// REKS::guess() with the same boundary-clamping logic as guess_fon_.
-    /// Absent when the saved .npy predates m-FON persistence or when
-    /// n_m_geminals() == 0 (no m-FON degrees of freedom).
+    /// m-FON twin of guess_fon_; absent for old .npy or n_m_geminals()==0.
     SharedMatrix guess_m_fon_;
 
-    /// Converged Fa from the previous REKS calculation (AO basis of previous geometry).
-    /// Used by the Jacobi projection drift correction in REKS::guess().
-    /// Set by proc.py via guess_Fa() setter during READ-guess path.
+    /// Previous REKS Fa (AO); feeds Jacobi projection drift correction in guess().
     SharedMatrix guess_Fa_;
 
-    /// Converged orbital energies (epsilon_a) from the previous REKS calculation.
-    /// These are Fa eigenvalues = diagonal of Fa_MO. Used by the Jacobi rotation
-    /// in REKS::guess() to determine the degeneracy criterion: unlike H_core
-    /// eigenvalues, Fa eigenvalues distinguish mirror-equivalent GVB pairs
-    /// through electron-electron interaction (splitting ~0.05 Eh for H6 p0/p2).
+    /// Previous epsilon_a (= diag(Fa_MO)); Fa eigenvalues split mirror GVB pairs
+    /// (~0.05 Eh for H6 p0/p2) where H_core eigenvalues are degenerate.
     std::shared_ptr<Vector> guess_epsilon_;
-
-    // ========================================================================
-    // Protected Methods
-    // ========================================================================
 
     /// REKS-specific initialization
     void reks_common_init();
 
-    /// MO-basis Fock update for iter<=0 on a trusted READ guess.
-    ///
-    /// Analogue of the iter>0 TRAH path's F_MO-diagonalize-rotate sequence,
-    /// stripped down: no OrbitalGuard staircase, no swap detection, no
-    /// phase-fix post processing. We trust that the loaded orbitals are
-    /// already correctly ordered and phased, and that FON has been
-    /// restored via guess_fon_ so the active-active block of F_MO is
-    /// essentially diagonal.
-    ///
-    /// Steps:
-    ///   1. F_MO = Ca^T * Fa_ * Ca
-    ///   2. Zero active-active off-diagonals (freeze active block)
-    ///   3. Diagonalize F_MO -> U, eps
-    ///   4. Ca_ = Ca_ * U (in place), epsilon_a_ = eps
-    ///   5. find_occupation()
-    ///
-    /// Called only from form_C() when iteration_ <= 0 and guess_Ca_ and
-    /// guess_fon_ are both set.
+    /// iter<=0 form_C on a trusted READ guess: no-op on Ca_, copies F_MO diagonal
+    /// into epsilon_a_. Joint kappa+FON correction is left to combined_step at iter>=1.
     void form_C_read_guess_update();
 
     /// Allocate all REKS-specific matrices
@@ -660,77 +476,54 @@ class REKS : public HF {
     /// Print SI-SA state energies (called after SCF convergence)
     void print_SI_energies() const;
 
-    /// Pure result of state-property computation: no side effects, no printing,
-    /// no wavefunction-variable registration. Separated for SRP: compute,
-    /// print, and serialize are three different responsibilities.
+    /// Pure result of state-property computation; print + register live elsewhere.
     struct SIProperties {
         std::vector<std::array<double, 3>> perm_dipole;   ///< [n_si], atomic units
         std::vector<std::array<double, 3>> trans_dipole;  ///< [n_pairs], atomic units
         std::vector<double> osc_str;                      ///< [n_pairs]
     };
 
-    /// Compute transition/permanent dipoles and oscillator strengths (pure).
-    /// Reads si_result_, active_space_, Ca_fock_transform_, base_densities_.
-    /// Returns computed properties without touching outfile or wfn variables.
+    /// Pure: permanent + transition dipoles + oscillator strengths from si_result_.
     SIProperties compute_state_properties() const;
 
-    /// Print state properties to outfile. K is included in the header so
-    /// multi-SI output is readable.
+    /// Print state properties to outfile (K labels module).
     void print_state_properties(const SIProperties& props, int K) const;
 
-    /// Register all SI-module data as wavefunction variables under per-K names
-    /// ("<BASE> K=<K>"). When primary_alias is true, additionally registers
-    /// under base names (no suffix) using the same shared_ptr. Single source
-    /// of serialization — the only place set_array_variable is called for
-    /// SI data. Called once per SI module from finalize().
+    /// Register SI-module data as wfn variables under "<BASE> K=<K>" (and bare
+    /// base when primary_alias). Sole call site of set_array_variable for SI data.
     void register_si_wfn_variables(int K,
                                    const reks::REKSActiveSpace::SIResult& sir,
                                    const SIProperties& props,
                                    bool primary_alias);
 
-    // ------------------------------------------------------------------------
-    // State-resolved natural orbitals / 1-RDM
-    // ------------------------------------------------------------------------
-    //
-    // Pipeline parallel to compute/print/register_state_properties:
-    //   compute -> pure (delegates to active_space_->compute_state_natural_orbitals)
-    //   print   -> outfile only (Tables A and B + integrity diagnostics)
-    //   register-> WFN variables, including AO projection of NOs
+    // State-resolved natural orbitals / 1-RDM (compute/print/register, mirrors SI).
 
-    /// Pure delegate. Returns empty struct when SI data missing or when
-    /// active_space_ does not provide fill_diabatic_RDM yet.
+    /// Pure delegate; empty when SI data is missing or fill_diabatic_RDM unavailable.
     reks::REKSActiveSpace::StateNaturalOrbitals compute_state_natural() const;
 
-    /// Print Table A (full SI eigenvector composition, K x K) and Table B
-    /// (per-state FONs and natural orbitals expanded in active SCF MOs),
-    /// followed by an integrity block (trace, max asymmetry, occ range).
-    /// No-op when nos.n_states < 1.
+    /// Tables A (full SI eigenvector) + B (per-state FONs / NOs) + integrity block.
     void print_state_natural(const reks::REKSActiveSpace::StateNaturalOrbitals& nos,
                              int K) const;
 
-    /// Register natural-orbital data as wavefunction variables. Names follow
-    /// the SI convention with two suffixes: " K=<K>" per SI module, plus
-    /// " STATE=<k>" for per-state matrices. When primary_alias is true,
-    /// additionally registers without the K-suffix.
+    /// Register NO data as wfn variables: " K=<K>" per module, " STATE=<k>" per state;
+    /// also bare aliases when primary_alias.
     void register_natural_wfn_variables(
         int K,
         const reks::REKSActiveSpace::StateNaturalOrbitals& nos,
         bool primary_alias);
 
-    // ========================================================================
-    // SCF Method Overrides
-    // ========================================================================
-
     void setup_potential() override;  ///< Create UV potential instead of RV
     void save_density_and_energy() override;
     double compute_initial_E() override;
     void damping_update(double damp) override;
-    /// REKS-specific guess handling. For READ guess, propagates the full Ca
-    /// matrix (active virtuals included) without overwriting nalphapi_ /
-    /// nalpha_, which are already correct from reks_common_init. For all
-    /// other guess types (SAD, CORE, GWH, HUCKEL, SAPGAU), delegates to
-    /// HF::guess().
+    /// REKS-specific guess: READ propagates full Ca (incl. active virtuals)
+    /// without touching nalphapi_/nalpha_; all other types delegate to HF::guess().
     void guess() override;
+    /// Schmidt-extend C to a full S-orthonormal basis on irrep h, keeping cols
+    /// 0..n_loaded-1 fixed and seeding the rest from X. Repairs half-empty Ca_
+    /// from non-REKS sources (active virtuals zero in proc.py output).
+    static void complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
+                                       int n_loaded, int h);
     void form_D() override;
     void form_G() override;
     void form_V() override;           ///< Use UV for spin-polarized XC
@@ -740,29 +533,16 @@ class REKS : public HF {
     double compute_E() override;
     void finalize() override;         ///< Clean up UV potential
 
-    /// Compute active-space MO ERI tensor (Mulliken notation).
-    /// Returns vector of size N^4 where N = active_mo_indices.size().
-    /// Index: result[p*N^3 + q*N^2 + r*N + s] = (pq|rs)_MO.
-    ///
-    /// Implementation: routes through jk_->compute() with N^2 symmetric rank-1
-    /// densities (one batched call). Off-diagonal pairs (k,l), k != l, are
-    /// recovered via a +/- decomposition of D_kl_sym = 1/2 (c_k c_l^T + c_l c_k^T):
-    ///   u_+ = (c_k+c_l)/sqrt(2),  u_- = (c_k-c_l)/sqrt(2)
-    ///   J(D_kl_sym) = 1/2 (J(u_+ u_+^T) - J(u_- u_-^T))
-    /// Diagonal pairs (k==l) use D_kk = c_k c_k^T directly.
-    ///
-    /// Numerical consistency with SCF: exact for PK/DIRECT/OUT_OF_CORE;
-    /// DF-approximated for DF/MEM_DF; CD-approximated for CD.
-    /// Non-const: jk_->C_left()/C_right() / set_do_K modify member state.
+    /// Active-space MO ERI tensor (Mulliken). Layout: result[p*N^3+q*N^2+r*N+s]=(pq|rs).
+    /// Routed through jk_ via N^2 rank-1 densities; off-diag pairs use the +/- trick
+    /// u_+/- = (c_k +/- c_l)/sqrt(2), J(D_kl_sym) = 1/2 (J(u_+ u_+^T) - J(u_- u_-^T)).
+    /// Inherits SCF scf_type (PK/DF/MEM_DF/CD); mutates jk_ member state.
     std::vector<double> compute_active_mo_eri(
         const std::vector<int>& active_mo_indices);
 
-    /// Compute pair-only ERI tensors needed by GVB-DIIS Phase B.
-    /// Returns flat vector of size 2*M*M, M = Ncore + n_act, layout [J | K]:
-    ///   result[p*M + q]         = J[p,q] = (pp|qq) Mulliken
-    ///   result[M*M + p*M + q]   = K[p,q] = (pq|pq) Mulliken
-    /// Implementation routes through jk_ with rank-1 densities D_p = c_p c_p^T,
-    /// so it inherits scf_type (PK/DF/MEM_DF/...) of the SCF driver.
+    /// Pair-only ERIs for GVB-DIIS Phase B. Layout [J | K], size 2*M*M
+    /// (M = Ncore + n_act):
+    ///   J[p,q] = (pp|qq),  K[p,q] = (pq|pq)  (Mulliken).
     std::vector<double> compute_pair_eris() const;
 
     /// Compute two-electron Hessian corrections gamma_aa and gamma_ca
@@ -773,55 +553,18 @@ class REKS : public HF {
         std::vector<double>& gamma_aa,
         std::vector<double>& gamma_ca) const;
 
-    /// Build ASYMMETRIC generalized Fock matrix for orbital gradient
-    ///
-    /// For MCSCF/REKS, the orbital gradient requires the generalized Fock matrix:
-    ///   G[i][a] = 2 * (F_gen[i][a] - F_gen[a][i])
-    ///
-    /// where F_gen is defined as:
-    ///   F_gen[p][q] = sum_L C_L * (n_alpha_L[p] * Fa_L[p][q] + n_beta_L[p] * Fb_L[p][q])
-    ///
-    /// This matrix is ASYMMETRIC because different rows have different occupation weights:
-    /// - Core row i: n_alpha = n_beta = 1 for all microstates
-    /// - Active row a: n_alpha, n_beta depend on microstate L
-    /// - Virtual row v: n_alpha = n_beta = 0 for all microstates
-    ///
-    /// NOTE: This is different from F_reks_MO_ which is SYMMETRIZED for diagonalization.
-    /// F_reks_MO_ cannot be used for gradient because the symmetrization destroys the
-    /// asymmetry that encodes the orbital gradient information.
-    ///
-    /// Reference: Q-Chem manual Sec. 7.9.5 (CASSCF orbital gradient)
-    /// @return Asymmetric generalized Fock matrix [nmo x nmo]
+    /// Asymmetric generalized Fock for orbital gradient G[i,a] = 2*(F_gen[i,a]-F_gen[a,i]):
+    ///   F_gen[p,q] = sum_L C_L * (n_alpha_L[p] * Fa_L[p,q] + n_beta_L[p] * Fb_L[p,q]).
+    /// Asymmetric because row occupation weights differ across core/active/virt;
+    /// distinct from the symmetrized F_reks_MO_ used for diagonalization.
+    /// Ref: Q-Chem manual Sec. 7.9.5 (CASSCF orbital gradient).
     SharedMatrix build_generalized_fock() const;
 
    public:
-    // ========================================================================
-    // Constructors
-    // ========================================================================
-
-    /**
-     * @brief Construct REKS SCF engine
-     * @param ref_wfn Reference wavefunction
-     * @param functional DFT functional (or HF if nullptr)
-     */
     REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> functional);
-
-    /**
-     * @brief Construct REKS with explicit options and PSIO
-     * @param ref_wfn Reference wavefunction
-     * @param functional DFT functional
-     * @param options Psi4 options object
-     * @param psio PSIO object for file I/O
-     */
     REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> functional,
          Options& options, std::shared_ptr<PSIO> psio);
-
-    /// Destructor
     ~REKS() override;
-
-    // ========================================================================
-    // Public Interface
-    // ========================================================================
 
     /// Create C1 symmetry deep copy
     std::shared_ptr<REKS> c1_deep_copy(std::shared_ptr<BasisSet> basis);
@@ -829,18 +572,10 @@ class REKS : public HF {
     /// Return UV potential for Python finalize (quadrature_values)
     std::shared_ptr<VBase> V_potential() const override { return uv_potential_; }
 
-    /// Seed the active-space FON vector from a saved wavefunction.
-    ///
-    /// Called by proc.py during the READ-guess path before compute_energy().
-    /// The matrix must have exactly n_n_geminals() entries (row-major,
-    /// shape (1, n_fon) or (n_fon, 1)). Values are applied in REKS::guess()
-    /// after guess_Ca_ has been copied into Ca_, with boundary clamping:
-    /// values within fon_bnd_margin (1e-8) of 0.0 or 2.0 are pushed inside
-    /// to avoid trapping the FON solver at the boundary.
-    ///
-    /// For cross-reference reads (e.g. RHF -> REKS) or when the saved
-    /// wavefunction has no FON slot, this is never called and guess_fon_
-    /// stays null -- form_C iter=0 then falls back to blind-diag.
+    /// Seed active-space FON from a saved wavefunction (READ-guess path).
+    /// Matrix must have n_n_geminals() entries; values within 1e-8 of {0,2}
+    /// are clamped inside to avoid boundary traps. When unset (e.g. RHF->REKS
+    /// cross-read or pre-FON .npy), form_C iter=0 falls back to blind-diag.
     void guess_fon(SharedMatrix fon) { guess_fon_ = fon; }
 
     /// Read-only access to the READ-guess FON vector (nullptr if not set).
@@ -854,21 +589,14 @@ class REKS : public HF {
     /// Read-only access to the READ-guess m-FON vector (nullptr if not set).
     SharedMatrix guess_m_fon() const { return guess_m_fon_; }
 
-    /// Seed the Fock matrix from a saved wavefunction for projection drift correction.
-    /// The matrix is the converged Fa from the previous REKS calculation, used by
-    /// the Jacobi rotation in REKS::guess() to align active MOs with the GVB pair
-    /// structure. Unlike H_core, Fa distinguishes mirror-equivalent pairs through
-    /// electron-electron interaction.
+    /// Seed previous REKS Fa for the Jacobi projection drift correction in guess().
+    /// Fa eigenvalues split mirror-equivalent GVB pairs (H_core does not).
     void guess_Fa(SharedMatrix Fa) { guess_Fa_ = Fa; }
     SharedMatrix guess_Fa() const { return guess_Fa_; }
 
-    /// Seed the orbital energies from a saved wavefunction for projection drift correction.
+    /// Seed orbital energies for the Jacobi projection drift correction.
     void guess_epsilon(std::shared_ptr<Vector> eps) { guess_epsilon_ = eps; }
     std::shared_ptr<Vector> guess_epsilon() const { return guess_epsilon_; }
-
-    // ========================================================================
-    // Accessors for Testing & Analysis
-    // ========================================================================
 
     /// Get active space definition
     [[nodiscard]] const reks::REKSActiveSpace& active_space() const {
@@ -910,10 +638,6 @@ class REKS : public HF {
     [[nodiscard]] SharedMatrix SI_coefficients() const;
     /// Get SI overlap matrix
     [[nodiscard]] SharedMatrix SI_overlap() const;
-
-    // ========================================================================
-    // Generic Indexed Accessors (for any REKS(N,N))
-    // ========================================================================
 
     /// Get FON for bonding orbital of n-geminal i
     [[nodiscard]] double get_fon_p(int pair) const {
