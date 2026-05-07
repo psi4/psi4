@@ -2537,11 +2537,7 @@ void REKS::build_sa_focks() {
 
     double** Cp = Ca_->pointer(0);
 
-    // Per-orbital JK basis: 1 core build (rank Ncore_) + N_active rank-1 builds.
-    // J(D_p) for any pattern p is reconstructed by linearity:
-    //   J(D_p) = J_core_ + sum_{i: bit_i(p)} J_act_[i]
-    // Ncore_=0 path: skip C_core push; J_core_/K_core_/wK_core_ stay null and
-    // assemble_*_pattern() helpers zero the output.
+    // Ncore_=0: skip C_core push; J_core_/K_core_/wK_core_ stay null.
     SharedMatrix C_core;
     if (Ncore_ > 0) {
         C_core = std::make_shared<Matrix>("C_core", nso, Ncore_);
@@ -2631,40 +2627,33 @@ void REKS::build_sa_focks() {
         wK_act_.clear();
     }
 
-    // HF exchange fraction: 0.0 for pure DFT, 0.5 for BHHLYP, 1.0 for HF
     double alpha = functional_->x_alpha();
 
-    // Build RHF J_, K_, G_ for DIIS and compute_E() compatibility (C_occ slot).
-    // RHF convention: G_ = 2*J - alpha*K + V_xc (if DFT)
+    // RHF J_, K_, G_ for DIIS and compute_E() (C_occ slot).
     J_ = J_ref[c_occ_slot];
     if (needs_K) {
         const std::vector<SharedMatrix>& K_ref = jk_->K();
         K_ = K_ref[c_occ_slot];
     }
 
-    // G_ for DIIS: G_ = 2*J - alpha*K + V_xc; V_xc is added below.
     G_->zero();
     G_->axpy(2.0, J_);
 
-    // wcombine: alpha*K is merged into wK below, skip the separate K term.
+    // wcombine: alpha*K is merged into wK; skip the separate K term.
     if (functional_->is_x_hybrid() && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
         G_->axpy(-alpha, K_);
     }
 
-    // Long-range exchange contribution for range-separated functionals
     if (functional_->is_x_lrc()) {
         const std::vector<SharedMatrix>& wK_ref = jk_->wK();
         double beta = functional_->x_beta();
         if (jk_->get_wcombine()) {
-            // wK contains combined alpha*K + beta*wK
             G_->axpy(-1.0, wK_ref[c_occ_slot]);
         } else {
-            // Add LR exchange separately
             G_->axpy(-beta, wK_ref[c_occ_slot]);
         }
     }
 
-    // F^sigma_L = H + J_total_L - alpha*K^sigma_L + V_xc_L
     bool needs_xc = functional_->needs_xc();
 
     if (needs_xc && rv_potential_) {
@@ -2686,10 +2675,8 @@ void REKS::build_sa_focks() {
                          ? rv_potential_->quadrature_values()["VV10"]
                          : 0.0;
 
-        // G_ = 2J - alpha*K + V_xc for DIIS.
         G_->add(Va_);
 
-        // Per-microstate V_xc via shared-grid chi_p(r) helper (avoids per-L AO DGEMM).
         const int n_active = active_space_->n_orbitals();
         const int n_p = Ncore_ + n_active;
         auto C_subset = std::make_shared<Matrix>("C subset (core+active)", nsopi_[0], n_p);
@@ -2794,9 +2781,6 @@ void REKS::build_sa_focks() {
         }
     }
 
-    // Lazy assembly per microstate L:
-    //   J_total = J(D_alpha) + J(D_beta) = 2 J_core + sum_{i in alpha_idx OR beta_idx} J_act_[i]
-    //   K_alpha = K_core + sum_{i in alpha_idx} K_act_[i]; K_beta analogous (spin-resolved)
     auto K_tmp_alpha = std::make_shared<Matrix>("K_alpha tmp", nsopi_, nsopi_);
     auto K_tmp_beta  = std::make_shared<Matrix>("K_beta tmp",  nsopi_, nsopi_);
     for (int L = 0; L < n_sa_micro; ++L) {
@@ -2922,34 +2906,59 @@ void REKS::compute_si() {
             V_xc_beta_si[i] = std::make_shared<Matrix>("V_xc_beta" + suffix, nsopi_, nsopi_);
         }
 
-        // Step 1: XC per SI microstate.
         if (needs_xc && uv_potential_) {
-            timer_on("REKS: xc_compute (compute_si)");
-            ScopedStage _ss_xsi(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "xc_compute_si");
+            const int n_p = Ncore_ + n_active;
+            auto C_subset = std::make_shared<Matrix>("C subset (core+active) SI", nsopi_[0], n_p);
+            {
+                double** Cp = Ca_->pointer(0);
+                double** Csp = C_subset->pointer(0);
+                for (int mu = 0; mu < nso; ++mu) {
+                    for (int i = 0; i < Ncore_; ++i) {
+                        Csp[mu][i] = Cp[mu][i];
+                    }
+                    for (int i = 0; i < n_active; ++i) {
+                        const int mo_idx = active_mo_indices_[i];
+                        Csp[mu][Ncore_ + i] = Cp[mu][mo_idx];
+                    }
+                }
+            }
+
+            std::vector<std::vector<double>> occ_alpha_si(n_si, std::vector<double>(n_p, 0.0));
+            std::vector<std::vector<double>> occ_beta_si(n_si, std::vector<double>(n_p, 0.0));
             for (int i = 0; i < n_si; ++i) {
-                int L = n_sa + i;
-                int alpha_idx = active_space_->get_alpha_base_idx(L);
-                int beta_idx = active_space_->get_beta_base_idx(L);
+                const int L = n_sa + i;
+                const int alpha_idx = active_space_->get_alpha_base_idx(L);
+                const int beta_idx = active_space_->get_beta_base_idx(L);
+                for (int p = 0; p < Ncore_; ++p) {
+                    occ_alpha_si[i][p] = 1.0;
+                    occ_beta_si[i][p] = 1.0;
+                }
+                for (int p = 0; p < n_active; ++p) {
+                    occ_alpha_si[i][Ncore_ + p] = ((alpha_idx >> p) & 1) ? 1.0 : 0.0;
+                    occ_beta_si[i][Ncore_ + p] = ((beta_idx >> p) & 1) ? 1.0 : 0.0;
+                }
+            }
 
-                V_xc_alpha_si[i]->zero();
-                V_xc_beta_si[i]->zero();
+            {
+                timer_on("REKS: xc_compute (compute_si)");
+                ScopedStage _ss_xsi(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "xc_compute_si");
+                uv_potential_->compute_V_microstates(C_subset, occ_alpha_si, occ_beta_si,
+                                                     V_xc_alpha_si, V_xc_beta_si, E_xc_si);
+                timer_off("REKS: xc_compute (compute_si)");
+            }
 
-                uv_potential_->set_D({base_densities_[alpha_idx], base_densities_[beta_idx]});
-                uv_potential_->compute_V({V_xc_alpha_si[i], V_xc_beta_si[i]});
-                E_xc_si[i] = uv_potential_->quadrature_values()["FUNCTIONAL"];
-
-                if (reks_debug_ >= 2) {
+            if (reks_debug_ >= 2) {
+                for (int i = 0; i < n_si; ++i) {
+                    const int L = n_sa + i;
+                    const int alpha_idx = active_space_->get_alpha_base_idx(L);
+                    const int beta_idx = active_space_->get_beta_base_idx(L);
                     outfile->Printf("    SI L=%d: tr(D_alpha)=%.6f, tr(D_beta)=%.6f, E_xc=%.10f\n", L,
                                     base_densities_[alpha_idx]->trace(), base_densities_[beta_idx]->trace(),
                                     E_xc_si[i]);
                 }
             }
-            timer_off("REKS: xc_compute (compute_si)");
         }
 
-        // Step 2: Fock matrices via lazy assembly from per-orbital JK cache.
-        // J_total = 2 J_core + sum_{i in alpha_idx OR beta_idx} J_act_[i]
-        // K_alpha = K_core + sum_{i in alpha_idx} K_act_[i]; K_beta analogous.
         auto K_tmp_alpha = std::make_shared<Matrix>("K_alpha tmp (SI)", nsopi_, nsopi_);
         auto K_tmp_beta  = std::make_shared<Matrix>("K_beta tmp (SI)",  nsopi_, nsopi_);
         for (int i = 0; i < n_si; ++i) {
@@ -2997,7 +3006,6 @@ void REKS::compute_si() {
             }
         }
 
-        // Step 3: SI microstate energies -> E_micro_[n_sa..n_total-1].
         double E_nuc = nuclearrep_;
         for (int i = 0; i < n_si; ++i) {
             int L = n_sa + i;
@@ -3024,7 +3032,6 @@ void REKS::compute_si() {
             }
         }
 
-        // Step 4: AO->MO transforms using Ca_fock_transform_.
         if (!Ca_fock_transform_) {
             throw PSIEXCEPTION(
                 "compute_si: Ca_fock_transform_ not set. "
@@ -3048,7 +3055,6 @@ void REKS::compute_si() {
 
         outfile->Printf("  SI microstates computed: %d microstates, using saved JK\n", n_si);
 
-        // Step 5: Combined F_MO arrays for SI Hamiltonian.
         F_MO_alpha_full.resize(n_total);
         F_MO_beta_full.resize(n_total);
         for (int L = 0; L < n_sa; ++L) {
@@ -6650,7 +6656,6 @@ void REKS::log_post_scf_summary_(const char* phase_label) const {
     log_jk_xc_summary_(phase_label, post_scf_times_, total);
 }
 
-// Fractions for Amdahl: S_overall = 1 / (f_jk/S_jk + f_xc/S_xc + f_other).
 void REKS::log_jk_xc_summary_(const char* phase_label,
                               const std::map<std::string, double>& bucket,
                               double phase_total_seconds) const {

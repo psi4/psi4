@@ -99,9 +99,7 @@ class REKS : public HF {
     /// Orbitals per GVB pair (reks[5]); persisted as "REKS G" scalar in finalize().
     int reks_g_ = 0;
 
-    /// Per-orbital JK cache (factored core + active rank-1 builds). J(D_p) for any
-    /// pattern p is reconstructed by linearity: J(D_p) = J_core_ + sum_{i: bit_i(p)} J_act_[i].
-    /// Built once per build_sa_focks() call; reused by both SA and SI Fock assembly.
+    /// Per-orbital JK cache: built once in build_sa_focks(), used by SA and SI Fock assembly.
     SharedMatrix J_core_;
     SharedMatrix K_core_;
     SharedMatrix wK_core_;
@@ -109,8 +107,6 @@ class REKS : public HF {
     std::vector<SharedMatrix> K_act_;
     std::vector<SharedMatrix> wK_act_;
 
-    /// Lazy assembly of pattern-density Coulomb/exchange from per-orbital cache.
-    /// out = J_core_ (if Ncore_>0) + sum_{i: bit_i(p)} J_act_[i]. Same for K, wK.
     void assemble_J_pattern(int p, SharedMatrix out) const;
     void assemble_K_pattern(int p, SharedMatrix out) const;
     void assemble_wK_pattern(int p, SharedMatrix out) const;
