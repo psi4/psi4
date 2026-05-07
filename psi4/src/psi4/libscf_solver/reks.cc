@@ -362,6 +362,27 @@ void REKS::guess() {
         }
     }
 
+    // Seed Fa_ from the saved wavefunction; skip on shape mismatch.
+    if (guess_Fa_) {
+        if (guess_Fa_->nirrep() == nirrep_ && guess_Fa_->rowspi() == nsopi_
+                && guess_Fa_->colspi() == nsopi_) {
+            Fa_->copy(guess_Fa_);
+            if (!single_orb && Fb_ && Fb_.get() != Fa_.get()) {
+                Fb_->copy(guess_Fa_);
+            }
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  [READ_DBG] REKS::guess() seeded Fa_ from guess_Fa_, "
+                                "||Fa||_F=%.4e trace=%.6e\n",
+                                Fa_->rms() * Fa_->nrow(), Fa_->trace());
+            }
+        } else {
+            outfile->Printf(
+                "  REKS READ: WARNING -- guess_Fa_ shape (%dx%d) does not "
+                "match Fa_; Fa transport skipped.\n",
+                guess_Fa_->nrow(), guess_Fa_->ncol());
+        }
+    }
+
     if (S_) {
         const int nso = Ca_->rowspi()[0];
         const int nmo = Ca_->colspi()[0];
@@ -785,7 +806,7 @@ void REKS::combined_step() {
         trah_state_.prev_energy = E_SA_actual;
     }
 
-    // 2a. CI-init: first-call FON seed from CI Hamiltonian diag.
+    // CI-init: first-call FON seed from CI Hamiltonian diag.
     if (!trah_state_.initialized) {
         // TRAH controls orbital opt initially; Python iterate() overwrites
         // diis_start_ from options on entry, so we must set it inside the loop.
@@ -848,10 +869,8 @@ void REKS::combined_step() {
         print_ipr_iteration_diagnostic(iteration_, g_orb_max);
     }
 
-    // 3b. READ pair-identity constraint: zero same-role inter-pair orbital
-    //     gradient. Basis-projection coupling between bonding/antibonding pairs
-    //     pulls FON toward the symmetric-FON spurious minimum; killing the
-    //     gradient here keeps BFGS, TR, and convergence all consistent.
+    // READ pair-identity constraint: zero same-role inter-pair orbital
+    // gradient (basis-projection coupling pulls FON to symmetric spurious min).
     if (guess_Ca_ && guess_fon_ && active_space_ && n_rot > 0) {
         std::vector<int> pr_unit(n_act, -1), pr_role(n_act, -1);
         for (int u = 0; u < active_space_->n_units(); ++u) {
@@ -874,7 +893,7 @@ void REKS::combined_step() {
         }
     }
 
-    // 4. x_current = [kappa=0..., n-FON..., m-FON...].
+    // x_current = [kappa=0..., n-FON..., m-FON...].
     std::vector<double> x_current(N, 0.0);
     for (int k = 0; k < n_fon; ++k) {
         x_current[n_rot + k] = active_space_->n_geminal(k).fon_p;
@@ -1512,7 +1531,6 @@ void REKS::combined_step() {
         for (int i = 0; i < n_act; ++i) {
             for (int j = i + 1; j < n_act; ++j) {
                 bool is_intra = (mo_to_unit[i] >= 0 && mo_to_unit[i] == mo_to_unit[j]);
-                // Inter-pair same-role coupling is handled at the gradient level in 3b.
                 if (is_intra) {
                     int mo_i = active_mo_indices_[i];
                     int mo_j = active_mo_indices_[j];
@@ -1543,8 +1561,8 @@ void REKS::combined_step() {
         }
     }
 
-    // 6f. READ boundary trap: zero step + all-FON KKT-locked => stationary
-    //     in wrong basin. Set flag so next call re-runs CI-init.
+    // READ boundary trap: zero step + all-FON KKT-locked = wrong basin.
+    // Flag triggers CI-init reset on next call.
     if (guess_Ca_ && guess_fon_ && !trah_state_.initialized) {
         double step_norm_trap = 0.0;
         for (int i = 0; i < N; ++i) step_norm_trap += step_result.step[i] * step_result.step[i];
@@ -1569,7 +1587,7 @@ void REKS::combined_step() {
         }
     }
 
-    // 7. Snapshot predicted decrease + initial energy for next-iter TR update.
+    // Snapshot predicted decrease + initial energy for next-iter TR update.
     if (!trah_state_.initialized) {
         double E_SA_current = 0.0;
         for (int L = 0; L < n_sa; ++L) {
@@ -2127,36 +2145,21 @@ void REKS::reks_common_init() {
 
     // S!=0: override nalphapi/nbetapi so all active MOs appear occupied in
     // the DIIS proxy density (HF would give asymmetric a/b counts).
-    outfile->Printf("  [READ_DBG] ===== reks_common_init =====\n");
-    outfile->Printf("  [READ_DBG]   reks_N=%d reks_M=%d reks_S=%d reks_L=%d reks_K=%d reks_G=%d reks_wpps=%.6f reks_scheme=%d\n",
-                    reks_N, reks_M, reks_S, reks_L, reks_K, reks_G, reks_wpps, reks_scheme);
-    outfile->Printf("  [READ_DBG]   Ncore_=%d n_active=%d n_base_densities=%d n_micro=%d n_units=%d\n",
-                    Ncore_, active_space_->n_orbitals(), active_space_->n_base_densities(),
-                    n_microstates(), active_space_->n_units());
-    outfile->Printf("  [READ_DBG]   active_mo_indices=[");
-    for (size_t i = 0; i < active_mo_indices_.size(); ++i) outfile->Printf("%s%d", i ? "," : "", active_mo_indices_[i]);
-    outfile->Printf("]\n");
-    outfile->Printf("  [READ_DBG]   nelectron_=%d multiplicity_=%d charge_=%d\n",
-                    nelectron_, multiplicity_, charge_);
-    outfile->Printf("  [READ_DBG]   nalpha_=%d nbeta_=%d nalphapi_[0]=%d nbetapi_[0]=%d  (BEFORE REKS override)\n",
-                    nalpha_, nbeta_, nalphapi_[0], nbetapi_[0]);
-    outfile->Printf("  [READ_DBG]   original_nalpha_=%d original_nbeta_=%d original_nalphapi_[0]=%d original_nbetapi_[0]=%d\n",
-                    original_nalpha_, original_nbeta_, original_nalphapi_[0], original_nbetapi_[0]);
-    outfile->Printf("  [READ_DBG]   nso[0]=%d nmo[0]=%d nirrep_=%d\n", nsopi_[0], nmopi_[0], nirrep_);
-    outfile->Printf("  [READ_DBG]   reks_use_trah=%d reks_debug=%d gvb_diis=%d\n",
-                    use_trah_ ? 1 : 0, reks_debug_, use_gvb_diis_ ? 1 : 0);
+    outfile->Printf(
+        "  [READ_DBG] reks_common_init: N=%d M=%d S=%d L=%d K=%d G=%d "
+        "wpps=%.4f scheme=%d Ncore=%d n_act=%d n_micro=%d nso=%d nmo=%d "
+        "nelec=%d nalphapi[0]=%d trah=%d gvb_diis=%d\n",
+        reks_N, reks_M, reks_S, reks_L, reks_K, reks_G, reks_wpps, reks_scheme,
+        Ncore_, active_space_->n_orbitals(), n_microstates(),
+        nsopi_[0], nmopi_[0], nelectron_, nalphapi_[0],
+        use_trah_ ? 1 : 0, use_gvb_diis_ ? 1 : 0);
     if (reks_S > 0) {
         int n_occ_proxy = Ncore_ + active_space_->n_orbitals();
         for (int h = 0; h < nirrep_; ++h) {
             nalphapi_[h] = (h == 0) ? n_occ_proxy : 0;
             nbetapi_[h] = nalphapi_[h];
         }
-        outfile->Printf("  [READ_DBG]   S>0: nalphapi_[0] OVERRIDDEN to %d (Ncore + n_active)\n", nalphapi_[0]);
-    } else {
-        outfile->Printf("  [READ_DBG]   S==0: NO override -- nalphapi_[0] stays %d (HF default = nelectron/2)\n", nalphapi_[0]);
-        outfile->Printf("  [READ_DBG]   --> Ca_subset(SO,OCC) on this wfn will yield %d cols; %d active virt MOs are NOT in OCC subset\n",
-                        nalphapi_[0], active_space_->n_orbitals() - (nalphapi_[0] - Ncore_));
-        outfile->Printf("  [READ_DBG]   --> proc.py SAVE path uses OCC subset -> active virt cols are LOST in .npy snapshot\n");
+        outfile->Printf("  [READ_DBG]   S>0 override: nalphapi_[0]=%d\n", nalphapi_[0]);
     }
 
     // w_pps >= 1/n_sa (skipped when REKS_SA_WEIGHTS is set).
@@ -3943,29 +3946,13 @@ void REKS::form_G() {
 void REKS::form_F() {
     timer_on("REKS: form_F");
     ScopedStage _ss_form_F(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_F");
-    // Snapshot INCOMING Fa_ on iter<=0 (READ-loaded Fock or SAD H+G), before
-    // form_F overwrites it from microstate Focks at the CURRENT FON.
+    // Snapshot INCOMING Fa_ on iter<=0 before form_F overwrites it.
     if (reks_debug_ >= 1 && iteration_ <= 0 && Fa_) {
-        int nso = Ca_->rowspi()[0];
         int nmo = Ca_->colspi()[0];
         int n_act = static_cast<int>(active_mo_indices_.size());
-        outfile->Printf("  [READ_DBG] ===== form_F iter=%d: INCOMING Fa_ snapshot =====\n",
-                        iteration_);
-        outfile->Printf("  [READ_DBG]   sad_=%d guess_Ca_=%s\n",
-                        sad_ ? 1 : 0, guess_Ca_ ? "SET (READ)" : "nullptr");
         if (n_act > 0 && nmo >= n_act) {
             auto F_MO_in = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
             double** Fmo = F_MO_in->pointer(0);
-            outfile->Printf("  [READ_DBG]   INCOMING Fa_ in MO basis, active block (if diagonal => Ca_ is eigenbasis):\n");
-            for (int i = 0; i < n_act; ++i) {
-                int mi = active_mo_indices_[i];
-                outfile->Printf("  [READ_DBG]    row%d", mi);
-                for (int j = 0; j < n_act; ++j) {
-                    int mj = active_mo_indices_[j];
-                    outfile->Printf(" %+10.6f", Fmo[mi][mj]);
-                }
-                outfile->Printf("\n");
-            }
             double max_off_aa = 0.0;
             for (int i = 0; i < n_act; ++i) {
                 for (int j = i + 1; j < n_act; ++j) {
@@ -3980,11 +3967,11 @@ void REKS::form_F() {
                     max_av_in = std::max(max_av_in, std::abs(Fmo[ai][v]));
                 }
             }
-            outfile->Printf("  [READ_DBG]   INCOMING Fa_  max_off_aa=%.6e  max_av=%.6e\n",
-                            max_off_aa, max_av_in);
-            outfile->Printf("  [READ_DBG]   (if both ~0 then Ca_ IS the eigenbasis of incoming Fa_)\n");
+            outfile->Printf("  [READ_DBG] form_F iter=%d INCOMING Fa_ in MO: "
+                            "max_off_aa=%.3e max_av=%.3e (sad=%d guess_Ca=%s)\n",
+                            iteration_, max_off_aa, max_av_in,
+                            sad_ ? 1 : 0, guess_Ca_ ? "SET" : "null");
         }
-        outfile->Printf("  [READ_DBG] ===== end INCOMING =====\n");
     }
 
     if (reks_debug_ >= 1 && iteration_ <= 2) {

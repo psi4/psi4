@@ -391,9 +391,6 @@ class REKS : public HF {
     /// m-FON twin of guess_fon_; absent for old .npy or n_m_geminals()==0.
     SharedMatrix guess_m_fon_;
 
-    /// Previous REKS Fa (AO); feeds Jacobi projection drift correction in guess().
-    SharedMatrix guess_Fa_;
-
     /// Previous epsilon_a (= diag(Fa_MO)); Fa eigenvalues split mirror GVB pairs
     /// where H_core eigenvalues are degenerate.
     std::shared_ptr<Vector> guess_epsilon_;
@@ -540,11 +537,6 @@ class REKS : public HF {
 
     /// Read-only access to the READ-guess m-FON vector (nullptr if not set).
     SharedMatrix guess_m_fon() const { return guess_m_fon_; }
-
-    /// Seed previous REKS Fa for the Jacobi projection drift correction in guess().
-    /// Fa eigenvalues split mirror-equivalent GVB pairs (H_core does not).
-    void guess_Fa(SharedMatrix Fa) { guess_Fa_ = Fa; }
-    SharedMatrix guess_Fa() const { return guess_Fa_; }
 
     /// Seed orbital energies for the Jacobi projection drift correction.
     void guess_epsilon(std::shared_ptr<Vector> eps) { guess_epsilon_ = eps; }

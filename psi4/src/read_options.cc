@@ -1523,6 +1523,14 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- If true, then repeat the specified guess procedure for the orbitals every time -
         even during a geometry optimization. -*/
         options.add_bool("GUESS_PERSIST", false);
+        /*- Reorder MOs in the READ guess before SCF. Format: comma-separated list of
+        swap pairs; each pair is two whitespace-separated tokens. Tokens may be
+        integer 0-based MO indices, or symbolic ``HOMO`` / ``LUMO`` / ``HOMO-k`` /
+        ``LUMO+k`` resolved against the loaded wavefunction's alpha occupation.
+        Empty disables. ``nirrep=1`` only. Applied to alpha and beta C matrices
+        identically (single set of swap pairs). Example:
+        ``"HOMO-1 HOMO, LUMO+2 LUMO+3"``. -*/
+        options.add_str("GUESS_MO_SWAPS", "");
         /*- File name (case sensitive) to which to serialize Wavefunction orbital data. -*/
         options.add_str_i("ORBITALS_WRITE", "");
 

@@ -1023,60 +1023,6 @@ void HF::guess() {
     if (guess_Ca_) {
         if (print_) outfile->Printf("  SCF Guess: Orbitals guess was supplied from a previous computation.\n\n");
 
-        // [READ_DBG] show what we actually received vs. what we have room for
-        outfile->Printf("  [READ_DBG] ===== HF::guess READ branch entered =====\n");
-        outfile->Printf("  [READ_DBG]   guess_Ca_: nirrep=%d rowspi=%d colspi=%d  (cols copied from .npy)\n",
-                        guess_Ca_->nirrep(), guess_Ca_->rowspi()[0], guess_Ca_->colspi()[0]);
-        outfile->Printf("  [READ_DBG]   guess_Cb_: %s\n",
-                        guess_Cb_ ? "set" : "nullptr");
-        if (guess_Cb_) {
-            outfile->Printf("  [READ_DBG]   guess_Cb_: nirrep=%d rowspi=%d colspi=%d\n",
-                            guess_Cb_->nirrep(), guess_Cb_->rowspi()[0], guess_Cb_->colspi()[0]);
-        }
-        outfile->Printf("  [READ_DBG]   destination Ca_: nirrep=%d rowspi=%d colspi=%d (nmopi)\n",
-                        Ca_->nirrep(), Ca_->rowspi()[0], nmopi_[0]);
-        outfile->Printf("  [READ_DBG]   reference='%s'  multiplicity=%d  charge=%d  nelectron=%d\n",
-                        options_.get_str("REFERENCE").c_str(), multiplicity_, charge_, nelectron_);
-        outfile->Printf("  [READ_DBG]   nalpha_=%d nbeta_=%d  nalphapi_[0]=%d nbetapi_[0]=%d (state BEFORE READ overwrite)\n",
-                        nalpha_, nbeta_, nalphapi_[0], nbetapi_[0]);
-        outfile->Printf("  [READ_DBG]   original_nalpha_=%d original_nbeta_=%d  original_nalphapi_[0]=%d  original_nbetapi_[0]=%d\n",
-                        original_nalpha_, original_nbeta_, original_nalphapi_[0], original_nbetapi_[0]);
-        outfile->Printf("  [READ_DBG]   nso[0]=%d nmo[0]=%d nirrep=%d\n",
-                        nsopi_[0], nmopi_[0], nirrep_);
-        outfile->Printf("  [READ_DBG]   sad_=%d frac_performed_=%d MOM_performed_=%d input_docc_=%d input_socc_=%d\n",
-                        sad_ ? 1 : 0, frac_performed_ ? 1 : 0, MOM_performed_ ? 1 : 0,
-                        input_docc_ ? 1 : 0, input_socc_ ? 1 : 0);
-        // print column norms of guess_Ca_ AS RECEIVED (before copy into Ca_)
-        {
-            int nso_g = guess_Ca_->rowspi()[0];
-            int nc_g = guess_Ca_->colspi()[0];
-            outfile->Printf("  [READ_DBG]   guess_Ca_ col norms (sqrt<c|c>):");
-            double** Gp = guess_Ca_->pointer(0);
-            for (int i = 0; i < nc_g; ++i) {
-                double nn = 0.0;
-                for (int mu = 0; mu < nso_g; ++mu) nn += Gp[mu][i] * Gp[mu][i];
-                outfile->Printf(" g%d=%.4f", i, std::sqrt(nn));
-            }
-            outfile->Printf("\n");
-        }
-        // current Ca_ (destination) before the overwrite — should be stale/zeros
-        {
-            int nso_d = Ca_->rowspi()[0];
-            int nc_d = std::min(nmopi_[0], 8);
-            outfile->Printf("  [READ_DBG]   Ca_ col norms BEFORE copy (destination):");
-            double** Cp = Ca_->pointer(0);
-            for (int i = 0; i < nc_d; ++i) {
-                double nn = 0.0;
-                for (int mu = 0; mu < nso_d; ++mu) nn += Cp[mu][i] * Cp[mu][i];
-                outfile->Printf(" c%d=%.4f", i, std::sqrt(nn));
-            }
-            outfile->Printf("\n");
-        }
-        if (guess_Ca_->colspi()[0] < nmopi_[0]) {
-            outfile->Printf("  [READ_DBG]   *** WARNING: guess has %d cols but destination has %d -> %d cols will remain UNINITIALIZED ***\n",
-                            guess_Ca_->colspi()[0], nmopi_[0], nmopi_[0] - guess_Ca_->colspi()[0]);
-        }
-
         std::string reference = options_.get_str("REFERENCE");
         bool single_orb = (reference == "RHF");
 
@@ -1116,61 +1062,40 @@ void HF::guess() {
 
         // Figure out occupations from given input
         if (!(input_socc_ || input_docc_)) {
-            outfile->Printf("  [READ_DBG]   OVERWRITING nalphapi_ from %d to guess_Ca_->colspi()=%d\n",
-                            nalphapi_[0], guess_Ca_->colspi()[0]);
             nalphapi_ = guess_Ca_->colspi();
             nbetapi_ = guess_Cb_->colspi();
             nalpha_ = nalphapi_.sum();
             nbeta_ = nbetapi_.sum();
         }
 
-        // [READ_DBG] Ca_ column norms after the copy — shows which columns are real vs zero
-        {
-            int nso = Ca_->rowspi()[0];
-            int ncol = std::min(nmopi_[0], 8);
-            outfile->Printf("  [READ_DBG]   Ca_ col norms AFTER copy:");
-            double** Cp = Ca_->pointer(0);
-            for (int i = 0; i < ncol; ++i) {
-                double norm = 0.0;
-                for (int mu = 0; mu < nso; ++mu) norm += Cp[mu][i] * Cp[mu][i];
-                outfile->Printf(" c%d=%.4f", i, std::sqrt(norm));
+        // Seed Fa_ / Fb_ from the saved wavefunction; skip on shape mismatch.
+        if (guess_Fa_ && Fa_
+            && guess_Fa_->nirrep() == nirrep_
+            && guess_Fa_->rowspi() == nsopi_
+            && guess_Fa_->colspi() == nsopi_) {
+            Fa_->copy(guess_Fa_);
+            if (single_orb) {
+                Fb_ = Fa_;
+            } else if (Fb_) {
+                if (guess_Fb_
+                    && guess_Fb_->nirrep() == nirrep_
+                    && guess_Fb_->rowspi() == nsopi_
+                    && guess_Fb_->colspi() == nsopi_) {
+                    Fb_->copy(guess_Fb_);
+                } else {
+                    Fb_->copy(guess_Fa_);
+                }
             }
-            outfile->Printf("\n");
-            outfile->Printf("  [READ_DBG]   nalphapi_[0]=%d nbetapi_[0]=%d nalpha_=%d nbeta_=%d (after possible overwrite)\n",
-                            nalphapi_[0], nbetapi_[0], nalpha_, nbeta_);
-            // dump epsilon_a to see what eigenvalues look like (from Ca_)
-            outfile->Printf("  [READ_DBG]   epsilon_a_:");
-            double* eps = epsilon_a_->pointer(0);
-            for (int i = 0; i < ncol; ++i) outfile->Printf(" %.6f", eps[i]);
-            outfile->Printf("\n");
         }
 
-        outfile->Printf("  [READ_DBG] >>> calling format_guess()\n");
+        outfile->Printf("  [READ_DBG] HF::guess READ: Ca_cols=%d Cb=%s nalphapi[0]=%d nbetapi[0]=%d Fa_seed=%s\n",
+                        guess_Ca_->colspi()[0], guess_Cb_ ? "set" : "null",
+                        nalphapi_[0], nbetapi_[0], guess_Fa_ ? "yes" : "no");
         format_guess();
-        // Ca_ col norms after format_guess (it may orthonormalize/reorder)
-        {
-            int nso = Ca_->rowspi()[0];
-            int ncol = std::min(nmopi_[0], 8);
-            outfile->Printf("  [READ_DBG]   Ca_ col norms AFTER format_guess:");
-            double** Cp = Ca_->pointer(0);
-            for (int i = 0; i < ncol; ++i) {
-                double nn = 0.0;
-                for (int mu = 0; mu < nso; ++mu) nn += Cp[mu][i] * Cp[mu][i];
-                outfile->Printf(" c%d=%.4f", i, std::sqrt(nn));
-            }
-            outfile->Printf("\n");
-        }
-        outfile->Printf("  [READ_DBG] >>> calling form_D() (will use Ca_subset(SO,OCC) with current nalphapi_[0]=%d)\n",
-                        nalphapi_[0]);
         form_D();
-        // Da_ trace
-        outfile->Printf("  [READ_DBG]   Da_ Frobenius norm AFTER form_D = %.6f\n", Da_->rms() * std::sqrt(static_cast<double>(nsopi_[0]) * nsopi_[0]));
-
         // This is a guess iteration: orbital occupations may be reset in SCF
         iteration_ = -1;
         guess_E = compute_initial_E();
-        outfile->Printf("  [READ_DBG]   compute_initial_E() = %.10f  (set iteration_=-1)\n", guess_E);
-        outfile->Printf("  [READ_DBG] ===== HF::guess READ branch finished =====\n");
 
     } else if (guess_type == "SAD") {
         if (print_)

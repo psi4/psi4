@@ -343,6 +343,11 @@ void export_wavefunction(py::module& m) {
         .def("cphf_converged", &scf::HF::cphf_converged, "Adds occupied guess alpha orbitals.")
         .def("guess_Ca", &scf::HF::guess_Ca, "Sets the guess Alpha Orbital Matrix")
         .def("guess_Cb", &scf::HF::guess_Cb, "Sets the guess Beta Orbital Matrix")
+        .def("guess_Fa", &scf::HF::guess_Fa,
+             "Seed alpha Fock for the READ guess; HF::guess copies it into Fa_ "
+             "after Ca/Cb are loaded.")
+        .def("guess_Fb", &scf::HF::guess_Fb,
+             "Seed beta Fock for the READ guess (UHF/UKS only).")
         .def_property("reset_occ_", &scf::HF::reset_occ, &scf::HF::set_reset_occ,
                       "Do reset the occupation after the guess to the inital occupation.")
         .def_property("sad_", &scf::HF::sad, &scf::HF::set_sad,
@@ -463,11 +468,6 @@ void export_wavefunction(py::module& m) {
              "Parallel to guess_fon; matrix must have n_m_geminals entries. "
              "Boundary clamping identical to guess_fon.",
              "m_fon"_a)
-        .def("guess_Fa",
-             py::overload_cast<SharedMatrix>(&scf::REKS::guess_Fa),
-             "Seed the converged Fock matrix from a saved wavefunction for projection drift "
-             "correction.",
-             "Fa"_a)
         .def("guess_epsilon",
              py::overload_cast<std::shared_ptr<Vector>>(&scf::REKS::guess_epsilon),
              "Seed the converged orbital energies from a saved wavefunction for projection "
