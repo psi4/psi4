@@ -2364,13 +2364,6 @@ void REKS::allocate_reks_matrices() {
 
     F_reks_ = std::make_shared<Matrix>("F_REKS (coupling)", nsopi_, nsopi_);
 
-    C_base_.resize(n_base);
-    for (int p = 0; p < n_base; ++p) {
-        int n_occ = Ncore_ + __builtin_popcount(p);
-        n_occ = std::max(1, n_occ);
-        std::string name = "C_base_" + std::to_string(p);
-        C_base_[p] = std::make_shared<Matrix>(name, nso, n_occ);
-    }
     J_work_ = std::make_shared<Matrix>("J_work", nsopi_, nsopi_);
 
     Temp_work_ = std::make_shared<Matrix>("Temp_work", nso, nso);
@@ -2484,6 +2477,42 @@ void REKS::compute_weighting_factors() {
     timer_off("REKS: compute_weighting_factors");
 }
 
+void REKS::assemble_J_pattern(int p, SharedMatrix out) const {
+    if (Ncore_ > 0 && J_core_) {
+        out->copy(J_core_);
+    } else {
+        out->zero();
+    }
+    const int n_active = static_cast<int>(J_act_.size());
+    for (int i = 0; i < n_active; ++i) {
+        if (p & (1 << i)) out->add(J_act_[i]);
+    }
+}
+
+void REKS::assemble_K_pattern(int p, SharedMatrix out) const {
+    if (Ncore_ > 0 && K_core_) {
+        out->copy(K_core_);
+    } else {
+        out->zero();
+    }
+    const int n_active = static_cast<int>(K_act_.size());
+    for (int i = 0; i < n_active; ++i) {
+        if (p & (1 << i)) out->add(K_act_[i]);
+    }
+}
+
+void REKS::assemble_wK_pattern(int p, SharedMatrix out) const {
+    if (Ncore_ > 0 && wK_core_) {
+        out->copy(wK_core_);
+    } else {
+        out->zero();
+    }
+    const int n_active = static_cast<int>(wK_act_.size());
+    for (int i = 0; i < n_active; ++i) {
+        if (p & (1 << i)) out->add(wK_act_[i]);
+    }
+}
+
 void REKS::build_sa_focks() {
     timer_on("REKS: build_sa_focks");
     ScopedStage _ss_bsf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "build_sa_focks");
@@ -2508,50 +2537,42 @@ void REKS::build_sa_focks() {
 
     double** Cp = Ca_->pointer(0);
 
-    for (int p = 0; p < n_base; ++p) {
-        double** Cbp = C_base_[p]->pointer(0);
-        int n_occ_in_pattern = __builtin_popcount(p);
-        int col = 0;
-
+    // Per-orbital JK basis: 1 core build (rank Ncore_) + N_active rank-1 builds.
+    // J(D_p) for any pattern p is reconstructed by linearity:
+    //   J(D_p) = J_core_ + sum_{i: bit_i(p)} J_act_[i]
+    // Ncore_=0 path: skip C_core push; J_core_/K_core_/wK_core_ stay null and
+    // assemble_*_pattern() helpers zero the output.
+    SharedMatrix C_core;
+    if (Ncore_ > 0) {
+        C_core = std::make_shared<Matrix>("C_core", nso, Ncore_);
+        double** Ccp = C_core->pointer(0);
         for (int mu = 0; mu < nso; ++mu) {
             for (int k = 0; k < Ncore_; ++k) {
-                Cbp[mu][col + k] = Cp[mu][k];
+                Ccp[mu][k] = Cp[mu][k];
             }
         }
-        col = Ncore_;
-
-        for (int j = 0; j < n_active; ++j) {
-            if (p & (1 << j)) {
-                int mo_idx = active_mo_indices_[j];
-                for (int mu = 0; mu < nso; ++mu) {
-                    Cbp[mu][col] = Cp[mu][mo_idx];
-                }
-                col++;
-            }
-        }
-
-        int expected_cols = Ncore_ + n_occ_in_pattern;
-        expected_cols = std::max(1, expected_cols);
+    }
+    std::vector<SharedMatrix> c_act(n_active);
+    for (int i = 0; i < n_active; ++i) {
+        c_act[i] = std::make_shared<Matrix>("c_act_" + std::to_string(i), nso, 1);
+        const int mo_idx = active_mo_indices_[i];
+        double** Cap = c_act[i]->pointer(0);
         for (int mu = 0; mu < nso; ++mu) {
-            for (int k = col; k < expected_cols; ++k) {
-                Cbp[mu][k] = 0.0;
-            }
+            Cap[mu][0] = Cp[mu][mo_idx];
         }
     }
 
-    if (Ncore_ == 0) {
-        C_base_[0]->zero();
-    }
+    const int core_present = (Ncore_ > 0) ? 1 : 0;
+    const int c_occ_slot = core_present + n_active;  // last-slot index after push
 
-    // JK batch: n_base base densities + RHF occupied (last) for G_.
+    // JK batch: [C_core?, c_act_0..N-1, C_occ]. C_occ slot drives DIIS J_/K_/wK.
     std::vector<SharedMatrix>& C_left = jk_->C_left();
     std::vector<SharedMatrix>& C_right = jk_->C_right();
     C_left.clear();
     C_right.clear();
 
-    for (int p = 0; p < n_base; ++p) {
-        C_left.push_back(C_base_[p]);
-    }
+    if (Ncore_ > 0) C_left.push_back(C_core);
+    for (int i = 0; i < n_active; ++i) C_left.push_back(c_act[i]);
     C_left.push_back(C_occ);
 
     {
@@ -2561,56 +2582,64 @@ void REKS::build_sa_focks() {
         timer_off("REKS: jk_compute (sa_focks)");
     }
 
-    const std::vector<SharedMatrix>& J_ref = jk_->J();
-    std::vector<SharedMatrix> J_vec(J_ref.begin(), J_ref.end());
-
     bool needs_K = functional_->is_x_hybrid() || functional_->is_x_lrc();
-    std::vector<SharedMatrix> K_vec;
+    const std::vector<SharedMatrix>& J_ref = jk_->J();
+    if (static_cast<int>(J_ref.size()) != c_occ_slot + 1) {
+        throw PSIEXCEPTION("build_sa_focks: jk_->J().size() != core_present + n_active + 1");
+    }
+
+    // Per-orbital cache (clone, since JK buffers are reused on next compute()).
+    if (Ncore_ > 0) {
+        J_core_ = J_ref[0]->clone();
+    } else {
+        J_core_.reset();
+    }
+    J_act_.resize(n_active);
+    for (int i = 0; i < n_active; ++i) {
+        J_act_[i] = J_ref[core_present + i]->clone();
+    }
+
     if (needs_K) {
         const std::vector<SharedMatrix>& K_ref = jk_->K();
-        K_vec.assign(K_ref.begin(), K_ref.end());
+        if (Ncore_ > 0) {
+            K_core_ = K_ref[0]->clone();
+        } else {
+            K_core_.reset();
+        }
+        K_act_.resize(n_active);
+        for (int i = 0; i < n_active; ++i) {
+            K_act_[i] = K_ref[core_present + i]->clone();
+        }
+    } else {
+        K_core_.reset();
+        K_act_.clear();
     }
 
-    std::vector<SharedMatrix> wK_vec;
     if (functional_->is_x_lrc()) {
         const std::vector<SharedMatrix>& wK_ref = jk_->wK();
-        wK_vec.assign(wK_ref.begin(), wK_ref.end());
-    }
-
-    if (Ncore_ == 0) {
-        J_vec[0]->zero();
-        if (needs_K && !K_vec.empty()) K_vec[0]->zero();
-        if (!wK_vec.empty()) wK_vec[0]->zero();
-    }
-
-    // Cache JK results for compute_si() reuse (Delta-integral consistency).
-    J_saved_.resize(n_base);
-    K_saved_.clear();
-    wK_saved_.clear();
-    for (int p = 0; p < n_base; ++p) {
-        J_saved_[p] = J_vec[p]->clone();
-    }
-    if (needs_K) {
-        K_saved_.resize(n_base);
-        for (int p = 0; p < n_base; ++p) {
-            K_saved_[p] = K_vec[p]->clone();
+        if (Ncore_ > 0) {
+            wK_core_ = wK_ref[0]->clone();
+        } else {
+            wK_core_.reset();
         }
-    }
-    if (functional_->is_x_lrc()) {
-        wK_saved_.resize(n_base);
-        for (int p = 0; p < n_base; ++p) {
-            wK_saved_[p] = wK_vec[p]->clone();
+        wK_act_.resize(n_active);
+        for (int i = 0; i < n_active; ++i) {
+            wK_act_[i] = wK_ref[core_present + i]->clone();
         }
+    } else {
+        wK_core_.reset();
+        wK_act_.clear();
     }
 
     // HF exchange fraction: 0.0 for pure DFT, 0.5 for BHHLYP, 1.0 for HF
     double alpha = functional_->x_alpha();
 
-    // Build RHF J_, K_, G_ for DIIS and compute_E() compatibility
+    // Build RHF J_, K_, G_ for DIIS and compute_E() compatibility (C_occ slot).
     // RHF convention: G_ = 2*J - alpha*K + V_xc (if DFT)
-    J_ = J_vec[n_base];
-    if (needs_K && !K_vec.empty()) {
-        K_ = K_vec[n_base];
+    J_ = J_ref[c_occ_slot];
+    if (needs_K) {
+        const std::vector<SharedMatrix>& K_ref = jk_->K();
+        K_ = K_ref[c_occ_slot];
     }
 
     // G_ for DIIS: G_ = 2*J - alpha*K + V_xc; V_xc is added below.
@@ -2623,14 +2652,15 @@ void REKS::build_sa_focks() {
     }
 
     // Long-range exchange contribution for range-separated functionals
-    if (functional_->is_x_lrc() && !wK_vec.empty()) {
+    if (functional_->is_x_lrc()) {
+        const std::vector<SharedMatrix>& wK_ref = jk_->wK();
         double beta = functional_->x_beta();
         if (jk_->get_wcombine()) {
             // wK contains combined alpha*K + beta*wK
-            G_->axpy(-1.0, wK_vec[n_base]);
+            G_->axpy(-1.0, wK_ref[c_occ_slot]);
         } else {
             // Add LR exchange separately
-            G_->axpy(-beta, wK_vec[n_base]);
+            G_->axpy(-beta, wK_ref[c_occ_slot]);
         }
     }
 
@@ -2764,12 +2794,21 @@ void REKS::build_sa_focks() {
         }
     }
 
+    // Lazy assembly per microstate L:
+    //   J_total = J(D_alpha) + J(D_beta) = 2 J_core + sum_{i in alpha_idx OR beta_idx} J_act_[i]
+    //   K_alpha = K_core + sum_{i in alpha_idx} K_act_[i]; K_beta analogous (spin-resolved)
+    auto K_tmp_alpha = std::make_shared<Matrix>("K_alpha tmp", nsopi_, nsopi_);
+    auto K_tmp_beta  = std::make_shared<Matrix>("K_beta tmp",  nsopi_, nsopi_);
     for (int L = 0; L < n_sa_micro; ++L) {
         int alpha_idx = active_space_->get_alpha_base_idx(L);
         int beta_idx = active_space_->get_beta_base_idx(L);
 
-        J_work_->copy(J_vec[alpha_idx]);
-        J_work_->add(J_vec[beta_idx]);
+        J_work_->zero();
+        if (Ncore_ > 0 && J_core_) J_work_->axpy(2.0, J_core_);
+        for (int i = 0; i < n_active; ++i) {
+            if (alpha_idx & (1 << i)) J_work_->add(J_act_[i]);
+            if (beta_idx  & (1 << i)) J_work_->add(J_act_[i]);
+        }
 
         F_alpha_micro_[L]->copy(H_);
         F_alpha_micro_[L]->add(J_work_);
@@ -2777,21 +2816,25 @@ void REKS::build_sa_focks() {
         F_beta_micro_[L]->add(J_work_);
 
         // wcombine: K is already merged into wK; skip separate K term.
-        if (functional_->is_x_hybrid() && !K_vec.empty()) {
+        if (functional_->is_x_hybrid() && !K_act_.empty()) {
             if (!(functional_->is_x_lrc() && jk_->get_wcombine())) {
-                F_alpha_micro_[L]->axpy(-alpha, K_vec[alpha_idx]);
-                F_beta_micro_[L]->axpy(-alpha, K_vec[beta_idx]);
+                assemble_K_pattern(alpha_idx, K_tmp_alpha);
+                assemble_K_pattern(beta_idx,  K_tmp_beta);
+                F_alpha_micro_[L]->axpy(-alpha, K_tmp_alpha);
+                F_beta_micro_[L]->axpy(-alpha, K_tmp_beta);
             }
         }
 
-        if (functional_->is_x_lrc() && !wK_vec.empty()) {
+        if (functional_->is_x_lrc() && !wK_act_.empty()) {
             double beta = functional_->x_beta();
+            assemble_wK_pattern(alpha_idx, K_tmp_alpha);
+            assemble_wK_pattern(beta_idx,  K_tmp_beta);
             if (jk_->get_wcombine()) {
-                F_alpha_micro_[L]->axpy(-1.0, wK_vec[alpha_idx]);
-                F_beta_micro_[L]->axpy(-1.0, wK_vec[beta_idx]);
+                F_alpha_micro_[L]->axpy(-1.0, K_tmp_alpha);
+                F_beta_micro_[L]->axpy(-1.0, K_tmp_beta);
             } else {
-                F_alpha_micro_[L]->axpy(-beta, wK_vec[alpha_idx]);
-                F_beta_micro_[L]->axpy(-beta, wK_vec[beta_idx]);
+                F_alpha_micro_[L]->axpy(-beta, K_tmp_alpha);
+                F_beta_micro_[L]->axpy(-beta, K_tmp_beta);
             }
         }
 
@@ -2852,11 +2895,11 @@ void REKS::compute_si() {
 
         int nso = nsopi_[0];
         int nmo = Ca_->colspi()[0];
-        int n_base = active_space_->n_base_densities();
 
-        if ((int)J_saved_.size() < n_base) {
+        const int n_active = active_space_->n_orbitals();
+        if (static_cast<int>(J_act_.size()) != n_active || (Ncore_ > 0 && !J_core_)) {
             throw PSIEXCEPTION(
-                "compute_si: J_saved_ not populated. "
+                "compute_si: per-orbital J cache not populated. "
                 "build_sa_focks() must run before this.");
         }
 
@@ -2904,35 +2947,47 @@ void REKS::compute_si() {
             timer_off("REKS: xc_compute (compute_si)");
         }
 
-        // Step 2: Fock matrices using cached JK results.
+        // Step 2: Fock matrices via lazy assembly from per-orbital JK cache.
+        // J_total = 2 J_core + sum_{i in alpha_idx OR beta_idx} J_act_[i]
+        // K_alpha = K_core + sum_{i in alpha_idx} K_act_[i]; K_beta analogous.
+        auto K_tmp_alpha = std::make_shared<Matrix>("K_alpha tmp (SI)", nsopi_, nsopi_);
+        auto K_tmp_beta  = std::make_shared<Matrix>("K_beta tmp (SI)",  nsopi_, nsopi_);
         for (int i = 0; i < n_si; ++i) {
             int L = n_sa + i;
             int alpha_idx = active_space_->get_alpha_base_idx(L);
             int beta_idx = active_space_->get_beta_base_idx(L);
 
-            J_work_->copy(J_saved_[alpha_idx]);
-            J_work_->add(J_saved_[beta_idx]);
+            J_work_->zero();
+            if (Ncore_ > 0 && J_core_) J_work_->axpy(2.0, J_core_);
+            for (int j = 0; j < n_active; ++j) {
+                if (alpha_idx & (1 << j)) J_work_->add(J_act_[j]);
+                if (beta_idx  & (1 << j)) J_work_->add(J_act_[j]);
+            }
 
             F_alpha_si[i]->copy(H_);
             F_alpha_si[i]->add(J_work_);
             F_beta_si[i]->copy(H_);
             F_beta_si[i]->add(J_work_);
 
-            if (needs_K && !K_saved_.empty()) {
+            if (needs_K && !K_act_.empty()) {
                 if (!(functional_->is_x_lrc() && jk_->get_wcombine())) {
-                    F_alpha_si[i]->axpy(-alpha_hfx, K_saved_[alpha_idx]);
-                    F_beta_si[i]->axpy(-alpha_hfx, K_saved_[beta_idx]);
+                    assemble_K_pattern(alpha_idx, K_tmp_alpha);
+                    assemble_K_pattern(beta_idx,  K_tmp_beta);
+                    F_alpha_si[i]->axpy(-alpha_hfx, K_tmp_alpha);
+                    F_beta_si[i]->axpy(-alpha_hfx, K_tmp_beta);
                 }
             }
 
-            if (functional_->is_x_lrc() && !wK_saved_.empty()) {
+            if (functional_->is_x_lrc() && !wK_act_.empty()) {
                 double beta_lrc = functional_->x_beta();
+                assemble_wK_pattern(alpha_idx, K_tmp_alpha);
+                assemble_wK_pattern(beta_idx,  K_tmp_beta);
                 if (jk_->get_wcombine()) {
-                    F_alpha_si[i]->axpy(-1.0, wK_saved_[alpha_idx]);
-                    F_beta_si[i]->axpy(-1.0, wK_saved_[beta_idx]);
+                    F_alpha_si[i]->axpy(-1.0, K_tmp_alpha);
+                    F_beta_si[i]->axpy(-1.0, K_tmp_beta);
                 } else {
-                    F_alpha_si[i]->axpy(-beta_lrc, wK_saved_[alpha_idx]);
-                    F_beta_si[i]->axpy(-beta_lrc, wK_saved_[beta_idx]);
+                    F_alpha_si[i]->axpy(-beta_lrc, K_tmp_alpha);
+                    F_beta_si[i]->axpy(-beta_lrc, K_tmp_beta);
                 }
             }
 
