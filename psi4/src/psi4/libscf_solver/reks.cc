@@ -2554,7 +2554,12 @@ void REKS::build_sa_focks() {
     }
     C_left.push_back(C_occ);
 
-    jk_->compute();
+    {
+        timer_on("REKS: jk_compute (sa_focks)");
+        ScopedStage _ss_jk(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "jk_compute_sa");
+        jk_->compute();
+        timer_off("REKS: jk_compute (sa_focks)");
+    }
 
     const std::vector<SharedMatrix>& J_ref = jk_->J();
     std::vector<SharedMatrix> J_vec(J_ref.begin(), J_ref.end());
@@ -2612,8 +2617,7 @@ void REKS::build_sa_focks() {
     G_->zero();
     G_->axpy(2.0, J_);
 
-    // Exchange contribution - match RHF logic exactly (rhf.cc:243-257)
-    // When LRC + wcombine, JK combines alpha*K + beta*wK into wK, don't add K separately
+    // wcombine: alpha*K is merged into wK below, skip the separate K term.
     if (functional_->is_x_hybrid() && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
         G_->axpy(-alpha, K_);
     }
@@ -2640,7 +2644,12 @@ void REKS::build_sa_focks() {
         }
 
         rv_potential_->set_D({Da_});
-        rv_potential_->compute_V({Va_});  // Vb_ aliases Va_
+        {
+            timer_on("REKS: xc_compute (sa_focks rv)");
+            ScopedStage _ss_xrv(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "xc_compute_sa_rv");
+            rv_potential_->compute_V({Va_});  // Vb_ aliases Va_
+            timer_off("REKS: xc_compute (sa_focks rv)");
+        }
 
         xc_E_rv_   = rv_potential_->quadrature_values()["FUNCTIONAL"];
         vv10_E_rv_ = functional_->needs_vv10()
@@ -2689,7 +2698,12 @@ void REKS::build_sa_focks() {
             V_xc_beta_sa_[L]->zero();
         }
 
-        uv_potential_->compute_V_microstates(C_subset, occ_alpha, occ_beta, V_xc_alpha_sa_, V_xc_beta_sa_, E_xc_sa_);
+        {
+            timer_on("REKS: xc_compute (sa_focks uv)");
+            ScopedStage _ss_xuv(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "xc_compute_sa_uv");
+            uv_potential_->compute_V_microstates(C_subset, occ_alpha, occ_beta, V_xc_alpha_sa_, V_xc_beta_sa_, E_xc_sa_);
+            timer_off("REKS: xc_compute (sa_focks uv)");
+        }
 
         if (reks_debug_ >= 2) {
             for (int L = 0; L < n_sa_micro; ++L) {
@@ -2762,7 +2776,7 @@ void REKS::build_sa_focks() {
         F_beta_micro_[L]->copy(H_);
         F_beta_micro_[L]->add(J_work_);
 
-        // Mirrors rhf.cc:243-257. wcombine: K is already merged into wK.
+        // wcombine: K is already merged into wK; skip separate K term.
         if (functional_->is_x_hybrid() && !K_vec.empty()) {
             if (!(functional_->is_x_lrc() && jk_->get_wcombine())) {
                 F_alpha_micro_[L]->axpy(-alpha, K_vec[alpha_idx]);
@@ -2867,6 +2881,8 @@ void REKS::compute_si() {
 
         // Step 1: XC per SI microstate.
         if (needs_xc && uv_potential_) {
+            timer_on("REKS: xc_compute (compute_si)");
+            ScopedStage _ss_xsi(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "xc_compute_si");
             for (int i = 0; i < n_si; ++i) {
                 int L = n_sa + i;
                 int alpha_idx = active_space_->get_alpha_base_idx(L);
@@ -2885,6 +2901,7 @@ void REKS::compute_si() {
                                     E_xc_si[i]);
                 }
             }
+            timer_off("REKS: xc_compute (compute_si)");
         }
 
         // Step 2: Fock matrices using cached JK results.
@@ -3145,7 +3162,12 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
 
     jk_->set_do_J(true);
     jk_->set_do_K(false);
-    jk_->compute();
+    {
+        timer_on("REKS: jk_compute (active_eri)");
+        ScopedStage _ss_jk(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "jk_compute_active_eri");
+        jk_->compute();
+        timer_off("REKS: jk_compute (active_eri)");
+    }
 
     const std::vector<SharedMatrix>& Jvec = jk_->J();
 
@@ -3866,7 +3888,12 @@ void REKS::form_G() {
         auto C_occ_sad = Ca_subset("SO", "OCC");
         jk_->C_left().clear();
         jk_->C_left().push_back(C_occ_sad);
-        jk_->compute();
+        {
+            timer_on("REKS: jk_compute (sad)");
+            ScopedStage _ss_jk(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "jk_compute_sad");
+            jk_->compute();
+            timer_off("REKS: jk_compute (sad)");
+        }
         J_->copy(jk_->J()[0]);
         G_->copy(J_);
         G_->scale(2.0);
@@ -3880,7 +3907,12 @@ void REKS::form_G() {
         }
         if (functional_->needs_xc() && rv_potential_) {
             rv_potential_->set_D({Da_});
-            rv_potential_->compute_V({Va_});
+            {
+                timer_on("REKS: xc_compute (sad)");
+                ScopedStage _ss_xc(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "xc_compute_sad");
+                rv_potential_->compute_V({Va_});
+                timer_off("REKS: xc_compute (sad)");
+            }
             G_->add(Va_);
         }
         timer_off("REKS: form_G");
@@ -6490,6 +6522,8 @@ const char* const kScfStageOrder[] = {
     "form_C",       "combined_step",         "form_C_read_guess_update",
     "form_D",       "build_base_densities",
     "gvb_fon_step",
+    "jk_compute_sa", "jk_compute_sad",
+    "xc_compute_sa_rv", "xc_compute_sa_uv", "xc_compute_sad",
 };
 
 // Fixed key order for post-SCF output.
@@ -6497,7 +6531,25 @@ const char* const kPostScfStageOrder[] = {
     "compute_si",        "compute_SI_energies",
     "optimize_m_post",   "optimize_n_post",
     "state_properties",  "state_natural",     "build_diabatic_rdm",
+    "jk_compute_active_eri", "xc_compute_si",
 };
+
+const char* const kJkSubstages[] = {
+    "jk_compute_sa", "jk_compute_sad", "jk_compute_active_eri",
+};
+const char* const kXcSubstages[] = {
+    "xc_compute_sa_rv", "xc_compute_sa_uv", "xc_compute_sad", "xc_compute_si",
+};
+
+double sum_keys(const std::map<std::string, double>& bucket,
+                const char* const* keys, std::size_t n) {
+    double s = 0.0;
+    for (std::size_t i = 0; i < n; ++i) {
+        auto it = bucket.find(keys[i]);
+        if (it != bucket.end()) s += it->second;
+    }
+    return s;
+}
 
 void print_breakdown(const std::map<std::string, double>& bucket,
                      const char* const* keys, std::size_t n) {
@@ -6529,6 +6581,7 @@ void REKS::log_scf_summary_() const {
         outfile->Printf("  %s=%.3fs", key, it->second);
     }
     outfile->Printf("\n");
+    log_jk_xc_summary_("SCF SUMMARY", scf_total_times_, scf_total);
 }
 
 void REKS::log_post_scf_summary_(const char* phase_label) const {
@@ -6539,6 +6592,42 @@ void REKS::log_post_scf_summary_(const char* phase_label) const {
                     kPostScfStageOrder,
                     sizeof(kPostScfStageOrder) / sizeof(kPostScfStageOrder[0]));
     outfile->Printf("\n");
+    log_jk_xc_summary_(phase_label, post_scf_times_, total);
+}
+
+// Fractions for Amdahl: S_overall = 1 / (f_jk/S_jk + f_xc/S_xc + f_other).
+void REKS::log_jk_xc_summary_(const char* phase_label,
+                              const std::map<std::string, double>& bucket,
+                              double phase_total_seconds) const {
+    const std::size_t n_jk = sizeof(kJkSubstages) / sizeof(kJkSubstages[0]);
+    const std::size_t n_xc = sizeof(kXcSubstages) / sizeof(kXcSubstages[0]);
+    const double t_jk = sum_keys(bucket, kJkSubstages, n_jk);
+    const double t_xc = sum_keys(bucket, kXcSubstages, n_xc);
+    const double t_total = (phase_total_seconds > 0.0) ? phase_total_seconds : (t_jk + t_xc);
+    const double t_other = std::max(0.0, t_total - t_jk - t_xc);
+    auto pct = [t_total](double v) -> double {
+        return (t_total > 0.0) ? (100.0 * v / t_total) : 0.0;
+    };
+    outfile->Printf("[TIME] %s f_jk/f_xc  total=%.3fs  jk=%.3fs (%.1f%%)  xc=%.3fs (%.1f%%)  other=%.3fs (%.1f%%)\n",
+                    phase_label, t_total, t_jk, pct(t_jk), t_xc, pct(t_xc), t_other, pct(t_other));
+    if (t_jk > 0.0) {
+        outfile->Printf("[TIME] %s   jk: ", phase_label);
+        for (std::size_t i = 0; i < n_jk; ++i) {
+            auto it = bucket.find(kJkSubstages[i]);
+            if (it == bucket.end() || it->second <= 0.0) continue;
+            outfile->Printf(" %s=%.3fs", kJkSubstages[i], it->second);
+        }
+        outfile->Printf("\n");
+    }
+    if (t_xc > 0.0) {
+        outfile->Printf("[TIME] %s   xc: ", phase_label);
+        for (std::size_t i = 0; i < n_xc; ++i) {
+            auto it = bucket.find(kXcSubstages[i]);
+            if (it == bucket.end() || it->second <= 0.0) continue;
+            outfile->Printf(" %s=%.3fs", kXcSubstages[i], it->second);
+        }
+        outfile->Printf("\n");
+    }
 }
 
 }  // namespace scf

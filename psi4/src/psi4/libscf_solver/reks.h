@@ -149,6 +149,9 @@ class REKS : public HF {
     void log_iter_timings_(int iter, double iter_total_seconds) const;
     void log_scf_summary_() const;
     void log_post_scf_summary_(const char* phase_label) const;
+    void log_jk_xc_summary_(const char* phase_label,
+                            const std::map<std::string, double>& bucket,
+                            double phase_total_seconds) const;
 
     std::string localization_type_;    ///< "NONE" or "BOYS"
     bool localization_done_ = false;
