@@ -177,6 +177,7 @@ foreach(test_name aediis-1
                   # === ZVALIDE END ===
                   reks-h2_g0_2sa_3si_blyp
                   reks-h2_g0_2sa_3si_m06l
+                  reks-rv-uv-equivalence
                   )
     add_subdirectory(${test_name})
 endforeach()

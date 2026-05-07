@@ -118,9 +118,14 @@ class REKS : public HF {
     std::vector<SharedMatrix> F_MO_alpha_sa_;
     std::vector<SharedMatrix> F_MO_beta_sa_;
 
-    // Spin-polarized XC via UV (UKS) so open-shell microstates with D_alpha != D_beta
-    // are handled correctly; closed-shell case collapses to V_alpha = V_beta.
+    // UKS XC for microstates whose D_alpha may differ from D_beta.
     std::shared_ptr<psi::UV> uv_potential_;
+
+    // RKS XC for the closed-shell SCF density Da_ (Db_ aliases Da_).
+    std::shared_ptr<psi::RV> rv_potential_;
+
+    double xc_E_rv_   = 0.0;
+    double vv10_E_rv_ = 0.0;
 
     /// Polarized version of functional (from build_polarized())
     std::shared_ptr<SuperFunctional> polarized_functional_;
@@ -517,8 +522,7 @@ class REKS : public HF {
     /// Create C1 symmetry deep copy
     std::shared_ptr<REKS> c1_deep_copy(std::shared_ptr<BasisSet> basis);
 
-    /// Return UV potential for Python finalize (quadrature_values)
-    std::shared_ptr<VBase> V_potential() const override { return uv_potential_; }
+    std::shared_ptr<VBase> V_potential() const override { return rv_potential_; }
 
     /// Seed active-space FON from a saved wavefunction (READ-guess path).
     /// Matrix must have n_n_geminals() entries; values within 1e-8 of {0,2}

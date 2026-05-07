@@ -100,6 +100,9 @@ REKS::~REKS() {
     if (uv_potential_) {
         uv_potential_->finalize();
     }
+    if (rv_potential_) {
+        rv_potential_->finalize();
+    }
 }
 
 void REKS::setup_potential() {
@@ -108,9 +111,13 @@ void REKS::setup_potential() {
         uv_potential_ = std::make_shared<psi::UV>(polarized_functional_, basisset_, options_);
         uv_potential_->initialize();
 
+        rv_potential_ = std::make_shared<psi::RV>(functional_, basisset_, options_);
+        rv_potential_->initialize();
+
         outfile->Printf("\n  REKS: Initialized UV potential for spin-polarized XC\n");
         outfile->Printf("        Functional: %s -> %s (polarized)\n", functional_->name().c_str(),
                         polarized_functional_->name().c_str());
+        outfile->Printf("  REKS: Initialized RV potential for closed-shell XC on Da_\n");
     } else {
         outfile->Printf("\n  REKS: WARNING - functional does not need XC, uv_potential_ not created!\n");
     }
@@ -392,10 +399,10 @@ void REKS::guess() {
 }
 
 void REKS::form_V() {
-    if (!uv_potential_) return;
+    if (!rv_potential_) return;
 
-    uv_potential_->set_D({Da_, Da_});
-    uv_potential_->compute_V({Va_, Vb_});
+    rv_potential_->set_D({Da_});
+    rv_potential_->compute_V({Va_});  // Vb_ aliases Va_
 }
 
 void REKS::finalize() {
@@ -497,6 +504,9 @@ void REKS::finalize() {
 
     if (uv_potential_) {
         uv_potential_->finalize();
+    }
+    if (rv_potential_) {
+        rv_potential_->finalize();
     }
 
     // L_mn = sum_i eps_i C_mi C_ni  (over occupied orbitals)
@@ -2593,8 +2603,7 @@ void REKS::build_sa_focks() {
         K_ = K_vec[n_base];
     }
 
-    // Initialize G_ for DIIS: G_ = 2*J - alpha*K + V_xc (for RHF-like compatibility)
-    // XC contribution is added later after uv_potential_ computes V_xc for average density
+    // G_ for DIIS: G_ = 2*J - alpha*K + V_xc; V_xc is added below.
     G_->zero();
     G_->axpy(2.0, J_);
 
@@ -2619,16 +2628,21 @@ void REKS::build_sa_focks() {
     // F^sigma_L = H + J_total_L - alpha*K^sigma_L + V_xc_L
     bool needs_xc = functional_->needs_xc();
 
-    if (needs_xc && uv_potential_) {
+    if (needs_xc && rv_potential_) {
         if (reks_debug_ >= 2) {
-            outfile->Printf("  Computing spin-polarized XC for %d SA microstates (UV)...\n", n_sa_micro);
+            outfile->Printf("  Computing closed-shell XC on Da_ via RV; %d SA microstates via UV.\n",
+                            n_sa_micro);
         }
 
-        // V_xc on the REKS average density populates RHO_A etc. for finalize_energy().
-        uv_potential_->set_D({Da_, Da_});
-        uv_potential_->compute_V({Va_, Vb_});
+        rv_potential_->set_D({Da_});
+        rv_potential_->compute_V({Va_});  // Vb_ aliases Va_
 
-        // RHF-like G_ = 2J - alpha*K + V_xc for DIIS.
+        xc_E_rv_   = rv_potential_->quadrature_values()["FUNCTIONAL"];
+        vv10_E_rv_ = functional_->needs_vv10()
+                         ? rv_potential_->quadrature_values()["VV10"]
+                         : 0.0;
+
+        // G_ = 2J - alpha*K + V_xc for DIIS.
         G_->add(Va_);
 
         // Per-microstate V_xc via shared-grid chi_p(r) helper (avoids per-L AO DGEMM).
@@ -3859,9 +3873,9 @@ void REKS::form_G() {
             wK_->copy(jk_->wK()[0]);
             G_->axpy(jk_->get_wcombine() ? -1.0 : -functional_->x_beta(), wK_);
         }
-        if (functional_->needs_xc() && uv_potential_) {
-            uv_potential_->set_D({Da_, Da_});
-            uv_potential_->compute_V({Va_, Vb_});
+        if (functional_->needs_xc() && rv_potential_) {
+            rv_potential_->set_D({Da_});
+            rv_potential_->compute_V({Va_});
             G_->add(Va_);
         }
         timer_off("REKS: form_G");
@@ -5000,11 +5014,11 @@ double REKS::compute_E() {
 
         double XC_E = 0.0;
         double VV10_E = 0.0;
-        if (functional_->needs_xc() && uv_potential_) {
-            XC_E = uv_potential_->quadrature_values()["FUNCTIONAL"];
+        if (functional_->needs_xc() && rv_potential_) {
+            XC_E = rv_potential_->quadrature_values()["FUNCTIONAL"];
         }
-        if (functional_->needs_vv10() && uv_potential_) {
-            VV10_E = uv_potential_->quadrature_values()["VV10"];
+        if (functional_->needs_vv10() && rv_potential_) {
+            VV10_E = rv_potential_->quadrature_values()["VV10"];
         }
 
         double exchange_E = 0.0;
@@ -5046,10 +5060,11 @@ double REKS::compute_E() {
     }
 
     double E_pen   = compute_ipr_penalty_energy();
-    double E_total = E_SA + E_pen;
+    double E_total = E_SA + E_pen + vv10_E_rv_;
 
     energies_["REKS SA"]      = E_SA;
     energies_["IPR Penalty"]  = E_pen;
+    energies_["VV10"]         = vv10_E_rv_;
     energies_["Total Energy"] = E_total;
 
     if (reks_debug_ >= 2) {
