@@ -124,6 +124,8 @@ class PSI_API VBase {
     void build_collocation_cache(size_t memory);
     void clear_collocation_cache() { cache_map_.clear(); }
 
+    void share_collocation_cache_from(VBase& source);
+
     // Set the D matrix, get it back if needed
     void set_D(std::vector<SharedMatrix> Dvec);
     const std::vector<SharedMatrix>& Dao() const { return D_AO_; }

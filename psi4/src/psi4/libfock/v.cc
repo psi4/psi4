@@ -736,6 +736,11 @@ void VBase::print_header() const {
 std::shared_ptr<BlockOPoints> VBase::get_block(int block) { return grid_->blocks()[block]; }
 size_t VBase::nblocks() { return grid_->blocks().size(); }
 void VBase::finalize() { grid_.reset(); }
+void VBase::share_collocation_cache_from(VBase& source) {
+    for (auto& pworker : point_workers_) {
+        pworker->set_cache_map(&source.cache_map_);
+    }
+}
 void VBase::build_collocation_cache(size_t memory) {
     // Figure out many blocks to skip
 

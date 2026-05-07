@@ -114,6 +114,8 @@ void REKS::setup_potential() {
         rv_potential_ = std::make_shared<psi::RV>(functional_, basisset_, options_);
         rv_potential_->initialize();
 
+        uv_potential_->share_collocation_cache_from(*rv_potential_);
+
         outfile->Printf("\n  REKS: Initialized UV potential for spin-polarized XC\n");
         outfile->Printf("        Functional: %s -> %s (polarized)\n", functional_->name().c_str(),
                         polarized_functional_->name().c_str());
