@@ -368,6 +368,13 @@ def scf_iterate(self, e_conv=None, d_conv=None):
     SCFE_old = 0.0
     Dnorm = 0.0
     scf_iter_post_screening = 0
+
+    # Pre-loop MOLDEN dump of GUESS state. SAD path has no Ca yet, so skip.
+    if molden_interval > 0 and not self.sad_:
+        molden_prefix = core.get_writer_file_prefix(self.molecule().name())
+        molden_dovirt = bool(core.get_option("SCF", "MOLDEN_WITH_VIRTUAL"))
+        self.write_molden(f"{molden_prefix}.iter_guess.molden", molden_dovirt, False)
+
     while True:
         self.iteration_ += 1
 
@@ -564,8 +571,8 @@ def scf_iterate(self, e_conv=None, d_conv=None):
             self.damping_update(damping_percentage * 0.01)
             status.append("DAMP={}%".format(round(damping_percentage)))
 
-        # Per-iteration MOLDEN snapshot (mirror of post-SCF MOLDEN_WRITE in proc.py)
-        if molden_interval > 0 and self.iteration_ > 0 and self.iteration_ % molden_interval == 0:
+        # Per-iteration MOLDEN snapshot. >=0 because HF::guess sets iteration_=-1 for READ/SAD.
+        if molden_interval > 0 and self.iteration_ >= 0 and self.iteration_ % molden_interval == 0:
             molden_prefix = core.get_writer_file_prefix(self.molecule().name())
             molden_dovirt = bool(core.get_option("SCF", "MOLDEN_WITH_VIRTUAL"))
             self.write_molden(f"{molden_prefix}.iter_{self.iteration_:03d}.molden", molden_dovirt, False)

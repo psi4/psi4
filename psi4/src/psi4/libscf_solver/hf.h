@@ -282,7 +282,7 @@ class HF : public Wavefunction {
     void check_phases();
 
     /// Prints the orbitals in arbitrary order (works with MOM)
-    void print_orbitals();
+    virtual void print_orbitals();
 
     /// Prints some opening information
     void print_header();

@@ -452,6 +452,7 @@ class REKS : public HF {
     void form_C(double shift = 0.0) override;
     double compute_E() override;
     void finalize() override;         ///< Clean up UV potential
+    void print_orbitals() override;   ///< 3-section print: Core / Active (with FON) / Virtual
 
     /// Pair-driven active-space MO ERI build. Builds (ij|kl) tiles only for the
     /// canonical pairs (k<=l) listed in rank1_pairs. Each off-diagonal pair triggers

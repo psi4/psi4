@@ -52,6 +52,9 @@
 #include <numeric>
 #include <set>
 #include <chrono>
+#include <tuple>
+#include <cassert>
+#include <cstdio>
 
 namespace psi {
 namespace scf {
@@ -670,6 +673,113 @@ double REKS::compute_full_gradient_norm(SharedMatrix F_gen) const {
             norm_sq += g * g;
         }
     return std::sqrt(norm_sq);
+}
+
+void REKS::print_orbitals() {
+    if (nirrep_ > 1) {
+        throw PSIEXCEPTION("REKS::print_orbitals requires c1 symmetry (nirrep_=1)");
+    }
+    if (!active_space_ || Ncore_ < 0) {
+        HF::print_orbitals();
+        return;
+    }
+
+    const int h = 0;
+    const int nmo = nmopi_[h];
+    const auto labels_irrep = molecule_->irrep_labels();
+    const auto orb_lbl = active_space_->get_orbital_labels();
+    const int n_active = static_cast<int>(active_mo_indices_.size());
+
+    std::vector<int> mo_to_active(nmo, -1);
+    for (int k = 0; k < n_active; ++k) {
+        const int mo = active_mo_indices_[k];
+        if (mo >= 0 && mo < nmo) mo_to_active[mo] = k;
+    }
+
+    std::vector<double> fon_of_active_pos(n_active, std::numeric_limits<double>::quiet_NaN());
+    for (int g = 0; g < active_space_->n_n_geminals(); ++g) {
+        const auto& gem = active_space_->n_geminal(g);
+        const int p = gem.orbitals[0];
+        const int q = gem.orbitals[1];
+        assert(p >= 0 && p < n_active && q >= 0 && q < n_active);
+        fon_of_active_pos[p] = gem.fon_p;
+        fon_of_active_pos[q] = gem.fon_q;
+    }
+
+    std::vector<std::pair<double, int>> orb_e(nmo);
+    for (int a = 0; a < nmo; ++a) orb_e[a] = std::make_pair(epsilon_a_->get(h, a), a);
+    std::sort(orb_e.begin(), orb_e.end());
+    std::vector<int> rank(nmo);
+    for (int a = 0; a < nmo; ++a) rank[orb_e[a].second] = a;
+
+    using OrbEntry = std::pair<double, std::pair<std::string, int>>;
+    std::vector<OrbEntry> core, vir;
+    std::vector<std::tuple<double, int, int>> active;
+    for (int a = 0; a < nmo; ++a) {
+        const double e = epsilon_a_->get(h, a);
+        const int rk = rank[a] + 1;
+        if (mo_to_active[a] >= 0) {
+            active.emplace_back(e, rk, mo_to_active[a]);
+        } else if (a < Ncore_) {
+            core.emplace_back(e, std::make_pair(labels_irrep[h], rk));
+        } else {
+            vir.emplace_back(e, std::make_pair(labels_irrep[h], rk));
+        }
+    }
+    std::sort(core.begin(), core.end());
+    std::sort(vir.begin(), vir.end());
+    std::sort(active.begin(), active.end());
+
+    outfile->Printf("    Orbital Energies [Eh]\n    ---------------------\n\n");
+
+    char hdr[80];
+    std::snprintf(hdr, sizeof(hdr), "Core Doubly Occupied (%d):", static_cast<int>(core.size()));
+    print_orbital_pairs(hdr, core);
+
+    if (!active.empty()) {
+        std::snprintf(hdr, sizeof(hdr), "Active Fractionally Occupied (%d):",
+                      static_cast<int>(active.size()));
+        outfile->Printf("    %-70s\n\n", hdr);
+
+        const int n_pairs = active_space_->n_n_geminals();
+        if (n_pairs > 1) {
+            std::vector<std::pair<int, int>> pairs;
+            pairs.reserve(n_pairs);
+            for (int g = 0; g < n_pairs; ++g) {
+                const auto& gem = active_space_->n_geminal(g);
+                pairs.emplace_back(gem.orbitals[0], gem.orbitals[1]);
+            }
+            std::sort(pairs.begin(), pairs.end());
+
+            std::string scheme;
+            for (size_t i = 0; i < pairs.size(); ++i) {
+                const int p = pairs[i].first;
+                const int q = pairs[i].second;
+                const std::string lbl_p = (p < static_cast<int>(orb_lbl.size())) ? orb_lbl[p]
+                                                                                 : std::to_string(p);
+                const std::string lbl_q = (q < static_cast<int>(orb_lbl.size())) ? orb_lbl[q]
+                                                                                 : std::to_string(q);
+                if (i > 0) scheme += " & ";
+                scheme += "(" + lbl_p + "," + lbl_q + ")";
+            }
+            outfile->Printf("      Geminal Pairs Scheme: %s\n\n", scheme.c_str());
+        }
+
+        for (const auto& it : active) {
+            const double e = std::get<0>(it);
+            const int rk = std::get<1>(it);
+            const int apos = std::get<2>(it);
+            const std::string lbl = (apos < static_cast<int>(orb_lbl.size())) ? orb_lbl[apos]
+                                                                              : std::to_string(apos);
+            outfile->Printf("    %4d%-4s%11.6f     n_%s = %9.6f\n",
+                            rk, labels_irrep[h].c_str(), e, lbl.c_str(),
+                            fon_of_active_pos[apos]);
+        }
+        outfile->Printf("\n");
+    }
+
+    std::snprintf(hdr, sizeof(hdr), "Virtual (%d):", static_cast<int>(vir.size()));
+    print_orbital_pairs(hdr, vir);
 }
 
 void REKS::combined_step() {
@@ -4167,14 +4277,23 @@ void REKS::form_F() {
         }
         outfile->Printf("\n");
         int nso = Ca_->rowspi()[0];
+        int nmo = Ca_->colspi()[0];
         double** Cp = Ca_->pointer(0);
-        outfile->Printf("  [READ_DBG]   Ca_ active block col norms:");
-        for (int k = 0; k < n_act; ++k) {
-            int a = active_mo_indices_[k];
+        auto col_norm = [&](int a) {
             double nn = 0.0;
             for (int mu = 0; mu < nso; ++mu) nn += Cp[mu][a] * Cp[mu][a];
-            outfile->Printf(" MO%d=%.4f", a, std::sqrt(nn));
+            return std::sqrt(nn);
+        };
+        outfile->Printf("  [READ_DBG] iter=%d Ca_ col norms:", iteration_);
+        for (int c = 0; c < Ncore_; ++c)
+            outfile->Printf(" core[%d]=%.4f", c, col_norm(c));
+        for (int k = 0; k < n_act; ++k) {
+            int a = active_mo_indices_[k];
+            outfile->Printf(" act[%d]=%.4f", a, col_norm(a));
         }
+        int first_virt = n_act > 0 ? active_mo_indices_.back() + 1 : Ncore_;
+        for (int v = first_virt; v < nmo; ++v)
+            outfile->Printf(" virt[%d]=%.4f", v, col_norm(v));
         outfile->Printf("\n");
     }
     if (sad_ && iteration_ <= 0) {
@@ -4902,13 +5021,14 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
 void REKS::form_C(double shift) {
     timer_on("REKS: form_C");
     ScopedStage _ss_form_C(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_C");
-    // iter<=0: READ-guess (MO update, active frozen) or cold-start (blind-diag Fa_).
+    // iter<=0 dispatch: READ-guess path if guess_Ca_ provided (keeps user MO layout),
+    // else cold-start blind-diag of Fa_.
     if (iteration_ <= 0) {
-        if (guess_Ca_ && guess_fon_) {
+        if (guess_Ca_) {
             if (reks_debug_ >= 1) {
                 outfile->Printf(
-                    "  [FORM_C] iter=%d READ-guess path: MO-basis update with frozen active block\n",
-                    iteration_);
+                    "  [FORM_C] iter=%d READ-guess path: frozen active block (guess_fon_=%s)\n",
+                    iteration_, guess_fon_ ? "SET" : "nullptr");
             }
             form_C_read_guess_update();
             timer_off("REKS: form_C");
@@ -4926,8 +5046,9 @@ void REKS::form_C(double shift) {
             int N_guess = nsopi_[0];
             int first_virt_g = active_mo_indices_.empty() ? Ncore_ : (active_mo_indices_.back() + 1);
             double* eps_g = epsilon_a_->pointer(0);
-            outfile->Printf("  [LEVEL_SHIFT] iter=%d GUESS_cold eps:", iteration_);
-            if (Ncore_ > 0) outfile->Printf(" core[%d]=%+.6f", Ncore_ - 1, eps_g[Ncore_ - 1]);
+            outfile->Printf("  [LEVEL_SHIFT] iter=%d GUESS eps:", iteration_);
+            for (int c = std::max(0, Ncore_ - 4); c < Ncore_; ++c)
+                outfile->Printf(" core[%d]=%+.6f", c, eps_g[c]);
             for (int a : active_mo_indices_) outfile->Printf(" act[%d]=%+.6f", a, eps_g[a]);
             for (int v = first_virt_g; v < N_guess && v < first_virt_g + 4; ++v)
                 outfile->Printf(" virt[%d]=%+.6f", v, eps_g[v]);
@@ -4989,7 +5110,7 @@ void REKS::form_C(double shift) {
     double** Fmo_guard = F_MO_diis->pointer(0);
 
     std::vector<int> ls_window;
-    if (Ncore_ > 0) ls_window.push_back(Ncore_ - 1);
+    for (int c = std::max(0, Ncore_ - 4); c < Ncore_; ++c) ls_window.push_back(c);
     for (int a : active_mo_indices_) ls_window.push_back(a);
     int ls_first_virt = active_mo_indices_.empty() ? Ncore_ : (active_mo_indices_.back() + 1);
     for (int v = ls_first_virt; v < N && v < ls_first_virt + 4; ++v) ls_window.push_back(v);
@@ -5244,7 +5365,8 @@ void REKS::form_C_read_guess_update() {
 
         int first_virt_r = active_mo_indices_.empty() ? Ncore_ : (active_mo_indices_.back() + 1);
         outfile->Printf("  [LEVEL_SHIFT] iter=%d GUESS_read eps:", iteration_);
-        if (Ncore_ > 0) outfile->Printf(" core[%d]=%+.6f", Ncore_ - 1, eps_a[Ncore_ - 1]);
+        for (int c = std::max(0, Ncore_ - 4); c < Ncore_; ++c)
+            outfile->Printf(" core[%d]=%+.6f", c, eps_a[c]);
         for (int a : active_mo_indices_) outfile->Printf(" act[%d]=%+.6f", a, eps_a[a]);
         for (int v = first_virt_r; v < N && v < first_virt_r + 4; ++v)
             outfile->Printf(" virt[%d]=%+.6f", v, eps_a[v]);

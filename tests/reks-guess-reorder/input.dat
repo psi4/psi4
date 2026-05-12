@@ -1,9 +1,9 @@
 #! Acceptance test for SCF GUESS_MO_SWAPS option:
 #!  1) RHF on H2 saves .npy into scratch.
 #!  2) REKS(2,2) READ baseline (no swaps).
-#!  3) REKS(2,2) READ with identity swap "HOMO HOMO" must match baseline
-#!     (no-op proves the swap code path runs without corrupting the guess).
-#!  4) REKS(2,2) READ with swap "LUMO LUMO+1" must converge.
+#!  3) REKS(2,2) READ with identity swap "HOMO HOMO" must match baseline.
+#!  4) REKS(2,2) READ with swap "LUMO LUMO+1" replaces LUMO in active by a
+#!     virtual; must converge to a bound state distinct from baseline.
 
 molecule h2 {
   0 1
@@ -66,9 +66,10 @@ compare_values(E_baseline, E_idswap, 8, 'identity swap is a no-op')  #TEST
 psi4.set_options({'reference': 'rhf', 'guess': 'sad', 'guess_mo_swaps': ''})
 psi4.energy('scf')
 
-# (4) Non-trivial swap must converge to a bound REKS state.
+# (4) Non-trivial swap alters the active space; REKS must converge to a bound
+# state distinct from baseline.
 psi4.set_options(reks_opts)
 psi4.set_options({'guess_mo_swaps': 'LUMO LUMO+1'})
 E_swap = reks_energy()
-compare_values(True, E_swap < -0.5,
-               'REKS converged with LUMO/LUMO+1 swap')  #TEST
+compare_values(True, E_swap < 0.0 and abs(E_swap - E_baseline) > 1e-3,
+               'REKS converged with LUMO/LUMO+1 swap to a state distinct from baseline')  #TEST
