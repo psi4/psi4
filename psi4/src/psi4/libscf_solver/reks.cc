@@ -705,17 +705,23 @@ void REKS::combined_step() {
         outfile->Printf("  [READ_DBG]   guess_Ca_=%s  diis_start_=%d kappa_disabled=%d gvb_diis_active=%d\n",
                         guess_Ca_ ? "SET" : "nullptr", diis_start_,
                         trah_kappa_disabled_ ? 1 : 0, gvb_diis_active_ ? 1 : 0);
-        outfile->Printf("  [READ_DBG]   FON entering combined_step:");
-        for (int k = 0; k < n_fon; ++k) outfile->Printf(" f%d=%.6f", k, active_space_->n_geminal(k).fon_p);
-        for (int g = 0; g < n_mfon; ++g) outfile->Printf(" m%d=%.6f", g, active_space_->m_geminal(g).fon_p);
-        outfile->Printf("\n");
-        outfile->Printf("  [READ_DBG]   E_micro_[0..%d]:", std::min(n_sa, 8) - 1);
+        outfile->Printf("  [E_MICRO] iter=%d", iteration_);
         for (int L = 0; L < n_sa && L < 8; ++L)
             outfile->Printf(" E[%s]=%.6f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
         outfile->Printf("\n");
-        outfile->Printf("  [READ_DBG]   C_micro_[0..%d]:", std::min(n_sa, 8) - 1);
+        outfile->Printf("  [C_MICRO] iter=%d", iteration_);
         for (int L = 0; L < n_sa && L < 8; ++L)
             outfile->Printf(" C[%s]=%.6f", active_space_->microstate_label(L).c_str(), C_micro_[L]);
+        outfile->Printf("\n");
+        outfile->Printf("  [FON] iter=%d", iteration_);
+        for (int k = 0; k < n_fon; ++k) {
+            const auto& g = active_space_->n_geminal(k);
+            outfile->Printf(" n-FON%d=(%.8f, %.8f)", k, g.fon_p, g.fon_q);
+        }
+        for (int g = 0; g < n_mfon; ++g) {
+            const auto& mg = active_space_->m_geminal(g);
+            outfile->Printf(" m-FON%d=(%.8f, %.8f)", g, mg.fon_p, mg.fon_q);
+        }
         outfile->Printf("\n");
     }
 
@@ -2281,7 +2287,6 @@ void REKS::reks_common_init() {
 
     int n_micro = n_microstates();
     E_micro_.assign(n_micro, 0.0);
-    prev_E_micro_.assign(n_micro, 0.0);
     C_micro_.assign(n_micro, 0.0);
 
     allocate_reks_matrices();
@@ -3032,6 +3037,31 @@ void REKS::compute_si() {
             }
         }
 
+        if (reks_debug_ >= 1) {
+            // SI-range summary.
+            outfile->Printf("  [E_MICRO] iter=%d (SI range L=%d..%d)", iteration_, n_sa, n_total - 1);
+            for (int L = n_sa; L < n_total; ++L)
+                outfile->Printf(" E[%s]=%.10f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
+            outfile->Printf("\n");
+            int n_cm = static_cast<int>(C_micro_.size());
+            outfile->Printf("  [C_MICRO] iter=%d (SI range L=%d..%d)", iteration_, n_sa, n_total - 1);
+            for (int L = n_sa; L < n_total && L < n_cm; ++L)
+                outfile->Printf(" C[%s]=%.10f", active_space_->microstate_label(L).c_str(), C_micro_[L]);
+            outfile->Printf("\n");
+            int n_fon = active_space_->n_n_geminals();
+            int n_mfon = active_space_->n_m_geminals();
+            outfile->Printf("  [FON] iter=%d", iteration_);
+            for (int p = 0; p < n_fon; ++p) {
+                const auto& g = active_space_->n_geminal(p);
+                outfile->Printf(" n-FON%d=(%.8f, %.8f)", p, g.fon_p, g.fon_q);
+            }
+            for (int g = 0; g < n_mfon; ++g) {
+                const auto& mg = active_space_->m_geminal(g);
+                outfile->Printf(" m-FON%d=(%.8f, %.8f)", g, mg.fon_p, mg.fon_q);
+            }
+            outfile->Printf("\n");
+        }
+
         if (!Ca_fock_transform_) {
             throw PSIEXCEPTION(
                 "compute_si: Ca_fock_transform_ not set. "
@@ -3081,6 +3111,21 @@ void REKS::compute_si() {
     {
         ScopedStage _ss_omp(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "optimize_m_post");
         active_space_->optimize_m_geminals_post_scf(E_micro_, reks_debug_);
+    }
+
+    if (reks_debug_ >= 1) {
+        int n_fon = active_space_->n_n_geminals();
+        int n_mfon = active_space_->n_m_geminals();
+        outfile->Printf("  [FON] iter=%d", iteration_);
+        for (int p = 0; p < n_fon; ++p) {
+            const auto& g = active_space_->n_geminal(p);
+            outfile->Printf(" n-FON%d=(%.8f, %.8f)", p, g.fon_p, g.fon_q);
+        }
+        for (int g = 0; g < n_mfon; ++g) {
+            const auto& mg = active_space_->m_geminal(g);
+            outfile->Printf(" m-FON%d=(%.8f, %.8f)", g, mg.fon_p, mg.fon_q);
+        }
+        outfile->Printf("\n");
     }
 
     if (reks_debug_ >= 1) {
@@ -3485,13 +3530,40 @@ void REKS::compute_sa_energies() {
             outfile->Printf(" E[%s]=%.10f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
         }
         outfile->Printf("\n");
+        outfile->Printf("  Microstate weights: ");
+        int n_cm = static_cast<int>(C_micro_.size());
+        for (int L = 0; L < n_micro && L < n_cm; ++L) {
+            outfile->Printf(" C[%s]=%.10f", active_space_->microstate_label(L).c_str(), C_micro_[L]);
+        }
+        outfile->Printf("\n");
     }
 
     if (reks_debug_ >= 1) {
         int n_sa_local = n_sa_microstates();
-        outfile->Printf("  [EMICRO] iter=%d", iteration_);
+        // E_micro: per-microstate energies E_L (sums to E_SA via C weights).
+        outfile->Printf("  [E_MICRO] iter=%d", iteration_);
         for (int L = 0; L < n_sa_local; ++L) {
             outfile->Printf(" E[%s]=%.10f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
+        }
+        outfile->Printf("\n");
+        // C_micro: SA weight * FON-coefficient product. E_SA = sum_L C_L * E_L.
+        outfile->Printf("  [C_MICRO] iter=%d", iteration_);
+        int n_cm = static_cast<int>(C_micro_.size());
+        for (int L = 0; L < n_sa_local && L < n_cm; ++L) {
+            outfile->Printf(" C[%s]=%.10f", active_space_->microstate_label(L).c_str(), C_micro_[L]);
+        }
+        outfile->Printf("\n");
+        // FON: n-geminal (fon_p, fon_q) pairs + m-geminal (open-shell) pairs.
+        int n_fon = active_space_->n_n_geminals();
+        int n_mfon = active_space_->n_m_geminals();
+        outfile->Printf("  [FON] iter=%d", iteration_);
+        for (int p = 0; p < n_fon; ++p) {
+            const auto& g = active_space_->n_geminal(p);
+            outfile->Printf(" n-FON%d=(%.8f, %.8f)", p, g.fon_p, g.fon_q);
+        }
+        for (int g = 0; g < n_mfon; ++g) {
+            const auto& mg = active_space_->m_geminal(g);
+            outfile->Printf(" m-FON%d=(%.8f, %.8f)", g, mg.fon_p, mg.fon_q);
         }
         outfile->Printf("\n");
     }
@@ -4072,14 +4144,27 @@ void REKS::form_F() {
         int n_fon = active_space_->n_n_geminals();
         outfile->Printf("  [READ_DBG] form_F entry: iter=%d sad_=%d guess_Ca_=%s\n",
                         iteration_, sad_ ? 1 : 0, guess_Ca_ ? "SET" : "nullptr");
-        outfile->Printf("  [READ_DBG]   FON:");
-        for (int k = 0; k < n_fon; ++k) outfile->Printf(" f%d=%.6f", k, active_space_->n_geminal(k).fon_p);
-        outfile->Printf("\n");
         outfile->Printf("  [READ_DBG]   nalphapi_[0]=%d nbetapi_[0]=%d\n", nalphapi_[0], nbetapi_[0]);
-        outfile->Printf("  [READ_DBG]   E_micro_(size=%zu):", E_micro_.size());
+        outfile->Printf("  [E_MICRO] iter=%d", iteration_);
         for (size_t i = 0; i < E_micro_.size() && i < 8; ++i)
             outfile->Printf(" E[%s]=%.6f", active_space_->microstate_label(i).c_str(), E_micro_[i]);
         if (E_micro_.size() > 8) outfile->Printf(" ...");
+        outfile->Printf("\n");
+        outfile->Printf("  [C_MICRO] iter=%d", iteration_);
+        for (size_t i = 0; i < C_micro_.size() && i < 8; ++i)
+            outfile->Printf(" C[%s]=%.6f", active_space_->microstate_label(i).c_str(), C_micro_[i]);
+        if (C_micro_.size() > 8) outfile->Printf(" ...");
+        outfile->Printf("\n");
+        int n_mfon = active_space_->n_m_geminals();
+        outfile->Printf("  [FON] iter=%d", iteration_);
+        for (int k = 0; k < n_fon; ++k) {
+            const auto& g = active_space_->n_geminal(k);
+            outfile->Printf(" n-FON%d=(%.8f, %.8f)", k, g.fon_p, g.fon_q);
+        }
+        for (int g = 0; g < n_mfon; ++g) {
+            const auto& mg = active_space_->m_geminal(g);
+            outfile->Printf(" m-FON%d=(%.8f, %.8f)", g, mg.fon_p, mg.fon_q);
+        }
         outfile->Printf("\n");
         int nso = Ca_->rowspi()[0];
         double** Cp = Ca_->pointer(0);
@@ -4813,19 +4898,11 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     return result;
 }
 
+// Build Ca_ from Fa_: iter<=0 dispatch, optional TRAH/ORB-DIIS, F_MO diag with staircase shift, SwapOrbs.
 void REKS::form_C(double shift) {
     timer_on("REKS: form_C");
     ScopedStage _ss_form_C(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_C");
-    // For initial guess (iteration_ <= 0): dispatch between READ-guess and
-    // cold-start paths.
-    //
-    // READ-guess path (guess_Ca_ && guess_fon_): trust the loaded active
-    // basis + restored FON, run the MO-basis Fock update with the active
-    // block frozen, letting only core-virtual rotations clean up.
-    //
-    // Cold-start path (SAD, CORE, GWH, HUCKEL, or cross-reference READ
-    // where guess_fon_ is null): unchanged behavior -- blind-diagonalize
-    // Fa_ to build a fresh orbital set.
+    // iter<=0: READ-guess (MO update, active frozen) or cold-start (blind-diag Fa_).
     if (iteration_ <= 0) {
         if (guess_Ca_ && guess_fon_) {
             if (reks_debug_ >= 1) {
@@ -4838,12 +4915,25 @@ void REKS::form_C(double shift) {
             return;
         }
 
-        // Cold start: unchanged blind-diag
+        // Cold start: blind-diag of Fa_.
         if (reks_debug_ >= 1) {
             outfile->Printf("  [FORM_C] iter=%d cold path: blind-diag of Fa_\n", iteration_);
         }
         diagonalize_F(Fa_, Ca_, epsilon_a_);
         find_occupation();
+
+        if (reks_debug_ >= 1) {
+            int N_guess = nsopi_[0];
+            int first_virt_g = active_mo_indices_.empty() ? Ncore_ : (active_mo_indices_.back() + 1);
+            double* eps_g = epsilon_a_->pointer(0);
+            outfile->Printf("  [LEVEL_SHIFT] iter=%d GUESS_cold eps:", iteration_);
+            if (Ncore_ > 0) outfile->Printf(" core[%d]=%+.6f", Ncore_ - 1, eps_g[Ncore_ - 1]);
+            for (int a : active_mo_indices_) outfile->Printf(" act[%d]=%+.6f", a, eps_g[a]);
+            for (int v = first_virt_g; v < N_guess && v < first_virt_g + 4; ++v)
+                outfile->Printf(" virt[%d]=%+.6f", v, eps_g[v]);
+            outfile->Printf("\n");
+        }
+
         timer_off("REKS: form_C");
         return;
     }
@@ -4881,6 +4971,7 @@ void REKS::form_C(double shift) {
 
     int N = nsopi_[0];
 
+    // F_MO = Ca^T Fa Ca: diagonalize in current MO basis (numerical stability vs raw Fa).
     auto F_MO_diis = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
 
     // Freeze active-active off-diag so Fock diag does not undo TRAH rotations.
@@ -4897,17 +4988,27 @@ void REKS::form_C(double shift) {
 
     double** Fmo_guard = F_MO_diis->pointer(0);
 
-    // Print pre-diag F diagonal/FON before staircase shifts them.
-    if (reks_debug_ >= 1) {
-        int n_act = static_cast<int>(active_mo_indices_.size());
-        outfile->Printf("  [FORM_C] iter=%d pre_diag: shift=%.3f F_diag=", iteration_, shift);
-        for (int k = 0; k < n_act; ++k)
-            outfile->Printf(" %.6f", Fmo_guard[active_mo_indices_[k]][active_mo_indices_[k]]);
-        outfile->Printf(" FON=");
-        for (int p = 0; p < active_space_->n_n_geminals(); ++p) outfile->Printf(" %.6f", active_space_->n_geminal(p).fon_p);
+    std::vector<int> ls_window;
+    if (Ncore_ > 0) ls_window.push_back(Ncore_ - 1);
+    for (int a : active_mo_indices_) ls_window.push_back(a);
+    int ls_first_virt = active_mo_indices_.empty() ? Ncore_ : (active_mo_indices_.back() + 1);
+    for (int v = ls_first_virt; v < N && v < ls_first_virt + 4; ++v) ls_window.push_back(v);
+
+    auto ls_print_diag = [&](const char* stage, double* eps_or_diag, bool is_eps) {
+        outfile->Printf("  [LEVEL_SHIFT] iter=%d %s", iteration_, stage);
+        for (int idx : ls_window) {
+            const char* tag = (idx < Ncore_) ? "core" : (idx >= ls_first_virt) ? "virt" : "act";
+            double val = is_eps ? eps_or_diag[idx] : Fmo_guard[idx][idx];
+            outfile->Printf(" %s[%d]=%+.6f", tag, idx, val);
+        }
         outfile->Printf("\n");
+    };
+
+    if (reks_debug_ >= 1) {
+        ls_print_diag("before_shift F_diag:", nullptr, false);
     }
 
+    // Collect GVB pairs; pre_diag applies staircase shift to F_MO active/virt diag.
     std::vector<std::pair<int, int>> gvb_pairs;
     for (int u = 0; u < active_space_->n_units(); ++u) {
         const auto& uu = active_space_->unit(u);
@@ -4916,25 +5017,91 @@ void REKS::form_C(double shift) {
     double applied_shift = orbital_guard_.pre_diag(Fmo_guard, N, Ncore_, active_mo_indices_, gvb_pairs,
                                                    convergence_state_, reks_debug_, shift);
 
+    if (reks_debug_ >= 1) {
+        ls_print_diag("after_shift  F_diag:", nullptr, false);
+    }
+
     if (reks_debug_ >= 1 && applied_shift > 0.0) {
-        int n_active = static_cast<int>(active_mo_indices_.size());
         if (std::abs(applied_shift - shift) > 1e-6) {
             outfile->Printf("  [FORM_C] iter=%d adaptive_shift: %.4f (user=%.3f)\n", iteration_, applied_shift, shift);
         }
-        outfile->Printf("  [FORM_C] iter=%d staircase: S=%.3f active=[", iteration_, applied_shift);
-        for (int k = 0; k < n_active; ++k) outfile->Printf("%s%.3f", k ? "," : "", (k + 1) * applied_shift);
-        outfile->Printf("] virt=%.3f\n", (n_active + 1) * applied_shift);
         for (const auto& inv : orbital_guard_.inverted_pairs()) {
             outfile->Printf("  [FORM_C] iter=%d staircase_swap: pair(%d,%d) F(%d)=%.6f > F(%d)=%.6f\n", iteration_,
                             inv.p, inv.q, active_mo_indices_[inv.p], inv.F_p, active_mo_indices_[inv.q], inv.F_q);
         }
     }
 
+    // Diagonalize shifted F_MO: U = mixing matrix, eps = shifted eigenvalues.
     F_MO_diis->diagonalize(U, eps);
 
     double** Up = U->pointer(0);
     double* eps_raw = eps->pointer();
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("  [LEVEL_SHIFT] iter=%d after_diag (shifted) eps:", iteration_);
+        for (int idx : ls_window) {
+            const char* tag = (idx < Ncore_) ? "core" : (idx >= ls_first_virt) ? "virt" : "act";
+            outfile->Printf(" %s[%d]=%+.6f", tag, idx, eps_raw[idx]);
+        }
+        outfile->Printf("\n");
+
+        // U eigenvector block: rows = old MO (basis index), cols = new MO (slot index)
+        outfile->Printf("  [LEVEL_SHIFT] iter=%d U overlap (rows=old MO, cols=new MO):\n", iteration_);
+        outfile->Printf("                       ");
+        for (int j : ls_window) outfile->Printf(" %9d", j);
+        outfile->Printf("\n");
+        for (int i : ls_window) {
+            const char* tag = (i < Ncore_) ? "core" : (i >= ls_first_virt) ? "virt" : "act ";
+            outfile->Printf("           %s[%4d]", tag, i);
+            for (int j : ls_window) outfile->Printf(" %+9.4f", Up[i][j]);
+            outfile->Printf("\n");
+        }
+    }
+
+    // Exact level-shift undo (before SwapOrbs): eps[j] -= sum_i |U[i][j]|^2 * shift[i].
+    if (applied_shift > 0.0) {
+        const std::vector<double>& shifts = orbital_guard_.applied_shifts();
+        for (int j = 0; j < N; ++j) {
+            double sub = 0.0;
+            for (int i = 0; i < N; ++i) {
+                double uij = Up[i][j];
+                sub += uij * uij * shifts[i];
+            }
+            eps_raw[j] -= sub;
+        }
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [LEVEL_SHIFT] iter=%d shift_undo  eps:", iteration_);
+            for (int idx : ls_window) {
+                const char* tag = (idx < Ncore_) ? "core" : (idx >= ls_first_virt) ? "virt" : "act";
+                outfile->Printf(" %s[%d]=%+.6f", tag, idx, eps_raw[idx]);
+            }
+            outfile->Printf("\n");
+        }
+    }
+
+    // MOM: assign each slot to U column with max |U[i][j]| (max overlap with old MO).
     auto mixing = orbital_guard_.post_diag(Up, eps_raw, N, Ncore_, active_mo_indices_, convergence_state_, reks_debug_);
+
+    if (reks_debug_ >= 1) {
+        outfile->Printf("  [LEVEL_SHIFT] iter=%d after_reorder eps:", iteration_);
+        for (int idx : ls_window) {
+            const char* tag = (idx < Ncore_) ? "core" : (idx >= ls_first_virt) ? "virt" : "act";
+            outfile->Printf(" %s[%d]=%+.6f", tag, idx, eps_raw[idx]);
+        }
+        outfile->Printf("\n");
+
+        // Final U after phase fix + MOM reorder (rows=old MO, cols=new slot).
+        outfile->Printf("  [LEVEL_SHIFT] iter=%d U overlap final (after phase+MOM):\n", iteration_);
+        outfile->Printf("                       ");
+        for (int j : ls_window) outfile->Printf(" %9d", j);
+        outfile->Printf("\n");
+        for (int i : ls_window) {
+            const char* tag = (i < Ncore_) ? "core" : (i >= ls_first_virt) ? "virt" : "act ";
+            outfile->Printf("           %s[%4d]", tag, i);
+            for (int j : ls_window) outfile->Printf(" %+9.4f", Up[i][j]);
+            outfile->Printf("\n");
+        }
+    }
 
     last_max_active_mixing_ = mixing.max_active_mixing;
     last_max_mixing_target_ = mixing.max_mixing_target;
@@ -4972,12 +5139,13 @@ void REKS::form_C(double shift) {
         }
     }
 
+    // Apply rotation: Ca_ <- Ca_ * U.
     auto C_old = Ca_->clone();
     auto C_new = linalg::doublet(C_old, U, false, false);
     Ca_->copy(C_new);
     Cb_->copy(Ca_);
 
-    // Eigenvalues already restored by OrbitalGuard::post_diag (staircase undo).
+    // eps already shift-clean (undo above + SwapOrbs reorder in post_diag).
     double* eps_p = eps->pointer();
     double* eps_a = epsilon_a_->pointer(0);
     for (int i = 0; i < N; ++i) {
@@ -5007,17 +5175,6 @@ void REKS::form_C(double shift) {
             }
         }
         outfile->Printf("%s\n", u_str.c_str());
-
-        int first_active = active_mo_indices_.front();
-        int last_active = active_mo_indices_.back();
-        snprintf(buf, sizeof(buf), "  [FORM_C] iter=%d eps:", iteration_);
-        std::string eps_str = buf;
-        for (int i = std::max(0, first_active - 1); i < std::min(N, last_active + 2); ++i) {
-            const char* tag = (i < first_active) ? "core" : (i > last_active) ? "virt" : "active";
-            snprintf(buf, sizeof(buf), " [%d]=%.6f(%s)", i, eps_p[i], tag);
-            eps_str += buf;
-        }
-        outfile->Printf("%s\n", eps_str.c_str());
     }
 
     if (reks_debug_ >= 2) {
@@ -5029,6 +5186,7 @@ void REKS::form_C(double shift) {
             outfile->Printf("    eps(%d) = %10.6f\n", i, eps_p[i]);
         }
     }
+
     timer_off("REKS: form_C");
 }
 
@@ -5082,6 +5240,14 @@ void REKS::form_C_read_guess_update() {
             int mi = active_mo_indices_[i];
             outfile->Printf(" %+.6f", Fmo[mi][mi]);
         }
+        outfile->Printf("\n");
+
+        int first_virt_r = active_mo_indices_.empty() ? Ncore_ : (active_mo_indices_.back() + 1);
+        outfile->Printf("  [LEVEL_SHIFT] iter=%d GUESS_read eps:", iteration_);
+        if (Ncore_ > 0) outfile->Printf(" core[%d]=%+.6f", Ncore_ - 1, eps_a[Ncore_ - 1]);
+        for (int a : active_mo_indices_) outfile->Printf(" act[%d]=%+.6f", a, eps_a[a]);
+        for (int v = first_virt_r; v < N && v < first_virt_r + 4; ++v)
+            outfile->Printf(" virt[%d]=%+.6f", v, eps_a[v]);
         outfile->Printf("\n");
     }
     timer_off("REKS: form_C_read_guess_update");
@@ -5141,9 +5307,47 @@ double REKS::compute_E() {
         E_SA += C_micro_[L] * E_micro_[L];
     }
 
+    // SA-decomposed components for the "=> Energetics <=" table.
+    // Pure 2e (RHF/UHF convention): Two-Electron_L = 0.5*(Da*Fa+Db*Fb-E_1e_L) - 0.5*tr(D_L*V_xc_L).
+    const bool needs_xc = functional_->needs_xc();
+    double one_electron_E = 0.0;
+    double two_electron_E = 0.0;
+    double xc_E = 0.0;
+    for (int L = 0; L < n_sa_micro; ++L) {
+        double C_L = C_micro_[L];
+        if (C_L == 0.0) continue;
+        int alpha_idx = active_space_->get_alpha_base_idx(L);
+        int beta_idx  = active_space_->get_beta_base_idx(L);
+        SharedMatrix Da = base_densities_[alpha_idx];
+        SharedMatrix Db = base_densities_[beta_idx];
+
+        double E_1e_L = Da->vector_dot(H_) + Db->vector_dot(H_);
+        double E_Fa   = Da->vector_dot(F_alpha_micro_[L]);
+        double E_Fb   = Db->vector_dot(F_beta_micro_[L]);
+        double E_2e_L_code = 0.5 * (E_Fa + E_Fb - E_1e_L);
+
+        double tr_D_Vxc = 0.0;
+        if (needs_xc && uv_potential_) {
+            tr_D_Vxc = Da->vector_dot(V_xc_alpha_sa_[L]) + Db->vector_dot(V_xc_beta_sa_[L]);
+        }
+        double E_2e_pure_L = E_2e_L_code - 0.5 * tr_D_Vxc;
+
+        one_electron_E += C_L * E_1e_L;
+        two_electron_E += C_L * E_2e_pure_L;
+        if (needs_xc) {
+            xc_E += C_L * E_xc_sa_[L];
+        }
+    }
+
+    double dashD_E = scalar_variable("-D Energy");
     double E_pen   = compute_ipr_penalty_energy();
     double E_total = E_SA + E_pen + vv10_E_rv_;
 
+    energies_["Nuclear"]      = nuclearrep_;
+    energies_["One-Electron"] = one_electron_E;
+    energies_["Two-Electron"] = two_electron_E;
+    energies_["XC"]           = xc_E;
+    energies_["-D"]           = dashD_E;
     energies_["REKS SA"]      = E_SA;
     energies_["IPR Penalty"]  = E_pen;
     energies_["VV10"]         = vv10_E_rv_;
@@ -5159,48 +5363,28 @@ double REKS::compute_E() {
     return E_total;
 }
 
+/// Update last_computed_dE_ and energy_oscillation_count_ from current E_micro_/C_micro_.
 void REKS::print_sa_diagnostics() {
     int n_sa = n_sa_microstates();
     if (n_sa < 2) return;
+    if (!active_space_ || E_micro_.empty()) return;
 
-    // Microstate flip detection.
-    if (iteration_ > 1 && static_cast<int>(prev_E_micro_.size()) >= n_sa) {
-        for (int i = 0; i < n_sa; ++i) {
-            for (int j = i + 1; j < n_sa; ++j) {
-                double gap = E_micro_[i] - E_micro_[j];
-                double prev_gap = prev_E_micro_[i] - prev_E_micro_[j];
-                if (gap * prev_gap < 0 && std::abs(gap) > 1e-10 && std::abs(prev_gap) > 1e-10) {
-                    microstate_flip_count_++;
-                    outfile->Printf("  *** FLIP: E[%s] <-> E[%s] (total: %d) ***\n",
-                                    active_space_->microstate_label(i).c_str(),
-                                    active_space_->microstate_label(j).c_str(),
-                                    microstate_flip_count_);
-                }
-            }
+    double E_SA = 0.0;
+    for (int L = 0; L < n_sa; ++L) E_SA += C_micro_[L] * E_micro_[L];
+
+    // last_computed_dE_ must be set before prev_E_total_ is overwritten (print_iteration_diagnostics reads it).
+    last_computed_dE_ = (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10) ? (E_SA - prev_E_total_) : 0.0;
+    if (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10) {
+        if (iteration_ > 2 && std::abs(prev_dE_) > 1e-10 && last_computed_dE_ * prev_dE_ < 0) {
+            energy_oscillation_count_++;
+            outfile->Printf("  *** E_SA OSCILLATION (total: %d) ***\n", energy_oscillation_count_);
         }
+        prev_dE_ = last_computed_dE_;
     }
-
-    // E_SA and oscillation tracking.
-    if (active_space_ && !E_micro_.empty()) {
-        double E_SA = 0.0;
-        for (int L = 0; L < n_sa; ++L) {
-            E_SA += C_micro_[L] * E_micro_[L];
-        }
-        // dE computed before prev_E_total_ update (print_iteration_diagnostics reads it).
-        last_computed_dE_ = (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10) ? (E_SA - prev_E_total_) : 0.0;
-        if (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10) {
-            if (iteration_ > 2 && std::abs(prev_dE_) > 1e-10 && last_computed_dE_ * prev_dE_ < 0) {
-                energy_oscillation_count_++;
-                outfile->Printf("  *** E_SA OSCILLATION (total: %d) ***\n", energy_oscillation_count_);
-            }
-            prev_dE_ = last_computed_dE_;
-        }
-        prev_E_total_ = E_SA;
-    }
-
-    prev_E_micro_ = E_micro_;
+    prev_E_total_ = E_SA;
 }
 
+/// Refresh convergence_state_ for OrbitalGuard from current SCF iteration data.
 void REKS::populate_convergence_state() {
     auto& s = convergence_state_;
     int n_sa = n_sa_microstates();
@@ -5208,12 +5392,10 @@ void REKS::populate_convergence_state() {
     s.iteration = iteration_;
 
     s.E_SA = 0.0;
-    for (int L = 0; L < n_sa; ++L) {
-        s.E_SA += C_micro_[L] * E_micro_[L];
-    }
-
+    for (int L = 0; L < n_sa; ++L) s.E_SA += C_micro_[L] * E_micro_[L];
     s.dE = last_computed_dE_;
 
+    // Min pairwise microstate gap.
     s.min_microstate_gap = 1e10;
     for (int i = 0; i < n_sa; ++i) {
         for (int j = i + 1; j < n_sa; ++j) {
@@ -5222,73 +5404,56 @@ void REKS::populate_convergence_state() {
         }
     }
 
+    // eps[first_virt] - eps[last_active] for intrusion check.
     s.active_virtual_gap = 0.0;
     if (epsilon_a_ && !active_mo_indices_.empty()) {
         double* eps = epsilon_a_->pointer(0);
         int nmo = epsilon_a_->dim(0);
         int last_active = active_mo_indices_.back();
         int first_virtual = last_active + 1;
-        if (first_virtual < nmo) {
-            s.active_virtual_gap = eps[first_virtual] - eps[last_active];
-        }
+        if (first_virtual < nmo) s.active_virtual_gap = eps[first_virtual] - eps[last_active];
     }
 
-    // Oscillation and flip counts (member variables updated by print_sa_diagnostics)
     s.energy_oscillation_count = energy_oscillation_count_;
-    s.microstate_flip_count = microstate_flip_count_;
-
-    // Orbital mixing (saved by form_C)
     s.max_active_mixing = last_max_active_mixing_;
     s.max_mixing_target = last_max_mixing_target_;
     s.mixing_is_virtual = last_mixing_is_virtual_;
 }
 
+/// Single-line `[REKS] iter=... E_SA=... dE=... fN=... dfN=... fgapN=... osc=N` for log parsing.
 void REKS::print_iteration_diagnostics() {
-    // Single-line parseable diagnostic.
-    // Grep for [REKS], parse with awk/pandas.
-
     int np = active_space_->n_n_geminals();
     int n_sa = n_sa_microstates();
 
-    // E_SA
     double E_SA = 0.0;
-    for (int L = 0; L < n_sa; ++L) {
-        E_SA += C_micro_[L] * E_micro_[L];
-    }
-    // Use last_computed_dE_ from print_sa_diagnostics() (called first, before prev_E_total_ update)
-    double dE = last_computed_dE_;
+    for (int L = 0; L < n_sa; ++L) E_SA += C_micro_[L] * E_micro_[L];
+    double dE = last_computed_dE_;  // set in print_sa_diagnostics before prev_E_total_ update
 
     outfile->Printf("  [REKS] iter=%d E_SA=%.14f dE=%+.6e", iteration_, E_SA, dE);
 
-    // FON values and deltas
+    // FON value + delta vs previous iteration.
     for (int p = 0; p < np; ++p) {
         double fp = active_space_->n_geminal(p).fon_p;
         double prev_fp = (p < static_cast<int>(prev_fon_.size())) ? prev_fon_[p] : fp;
         outfile->Printf(" f%d=%.8f df%d=%+.4e", p, fp, p, fp - prev_fp);
     }
 
-    // Per-unit Fock eigenvalue gap
+    // Per-unit Fock eigenvalue gap eps[q] - eps[p].
     {
         double* eps = epsilon_a_->pointer(0);
         for (int p = 0; p < np; ++p) {
             const auto& uu = active_space_->unit(p);
             int mo_p = active_mo_indices_[uu.orbitals[0]];
             int mo_q = active_mo_indices_[uu.orbitals[1]];
-            double gap = eps[mo_q] - eps[mo_p];
-            outfile->Printf(" fgap%d=%+.6f", p, gap);
+            outfile->Printf(" fgap%d=%+.6f", p, eps[mo_q] - eps[mo_p]);
         }
     }
 
-    // Flags (only when something noteworthy)
-    if (microstate_flip_count_ > 0) outfile->Printf(" flips=%d", microstate_flip_count_);
     if (energy_oscillation_count_ > 0) outfile->Printf(" osc=%d", energy_oscillation_count_);
-
     outfile->Printf("\n");
 
     prev_fon_.resize(np);
-    for (int p = 0; p < np; ++p) {
-        prev_fon_[p] = active_space_->n_geminal(p).fon_p;
-    }
+    for (int p = 0; p < np; ++p) prev_fon_[p] = active_space_->n_geminal(p).fon_p;
 }
 
 SharedMatrix REKS::SI_hamiltonian() const {

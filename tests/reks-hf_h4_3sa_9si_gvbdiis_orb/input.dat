@@ -14,7 +14,7 @@ MODES      = ["cold", "read"]
 ATOL_E   = 1e-07
 ATOL_FON = 1e-05
 
-REF = {'cold': {'R=1.6000': {'E_sa': -1.7505067872696656, 'n_iter': 11, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.8578131287266293, 'm1_1_3': 1.9888189636473854, 'n0_0_3': 1.9998253083380937, 'n0_1_2': 1.808898078040276, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K9_S0': -2.042859800743428, 'K9_S1': -1.756499214050841, 'K9_S2': -1.7448337746362999, 'K9_S3': -1.6406663637950585, 'K9_S4': -1.5651837588593667, 'K9_S5': -1.5379522686427924, 'K9_S6': -1.4255268402520584, 'K9_S7': -1.337033940243033, 'K9_S8': -0.9430691543839618}}}}
+REF = {'cold': {'R=1.6000': {'E_sa': -1.750506787269666, 'n_iter': 11, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.8578131287770279, 'm1_1_3': 1.9888189636637377, 'n0_0_3': 1.999825308223675, 'n0_1_2': 1.8088980778798573, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K9_S0': -2.0428598010647883, 'K9_S1': -1.7564992139936433, 'K9_S2': -1.7448337745861302, 'K9_S3': -1.6406663638819534, 'K9_S4': -1.5651837588452349, 'K9_S5': -1.537952268655721, 'K9_S6': -1.425526839740156, 'K9_S7': -1.3370339400635751, 'K9_S8': -0.9430691548476251}, 'dft_e': {'nuc': 1.4331882788979167, 'one_e': -4.898051607124124, 'two_e': 1.7143565409565396}}}}
 
 
 def make_mol(R):
@@ -73,6 +73,22 @@ def _collect_e_si(wfn):
     return out
 
 
+def _collect_dft_e(wfn):
+    out = {}
+    for k, label in (
+        ("NUCLEAR REPULSION ENERGY",     "nuc"),
+        ("ONE-ELECTRON ENERGY",          "one_e"),
+        ("TWO-ELECTRON ENERGY",          "two_e"),
+        ("DFT XC ENERGY",                "xc"),
+        ("DFT VV10 ENERGY",              "vv10"),
+        ("DISPERSION CORRECTION ENERGY", "disp"),
+        ("DFT TOTAL ENERGY",             "total"),
+    ):
+        if k in wfn.scalar_variables():
+            out[label] = float(wfn.scalar_variable(k))
+    return out
+
+
 def run_point(R, mode, prev_backup):
     psi4.core.set_output_file(
         os.path.join(OUT_DIR, f"{mode}_R{R:.4f}.out"), False
@@ -94,6 +110,7 @@ def run_point(R, mode, prev_backup):
         "n_iter": int(wfn.iteration_),
         "fon":    _collect_fons(wfn),
         "E_si":   _collect_e_si(wfn),
+        "dft_e":  _collect_dft_e(wfn),
     }
     src_npy = wfn.get_scratch_filename(180) + ".npy"
     backup = None
@@ -120,6 +137,11 @@ def _check(prefix, rec, ref):
         if got is None:
             raise AssertionError(f"{prefix} E_si[{k}] missing")
         compare_values(v, got, ATOL_E, f"{prefix} E_si[{k}]")  #TEST
+    for k, v in ref.get("dft_e", {}).items():
+        got = rec["dft_e"].get(k)
+        if got is None:
+            raise AssertionError(f"{prefix} dft_e[{k}] missing")
+        compare_values(v, got, ATOL_E, f"{prefix} dft_e[{k}]")  #TEST
 
 
 def main():

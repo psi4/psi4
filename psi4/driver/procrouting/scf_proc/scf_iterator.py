@@ -845,9 +845,15 @@ def scf_print_energies(self):
     epe = self.get_energies('PE Energy')
     ke = self.get_energies('Kinetic')
 
+    # SA-REKS: total = E_SA + E_pen + VV10 (not sum of std components); use stored value.
+    is_reks = self.get_energies('REKS SA') != 0.0
     hf_energy = enuc + e1 + e2
     dft_energy = hf_energy + exc + ed + evv10
-    total_energy = dft_energy + eefp + epcm + edd + epe
+    if is_reks:
+        total_energy = self.get_energies('Total Energy')
+    else:
+        total_energy = dft_energy + eefp + epcm + edd + epe
+    e_ipr = self.get_energies('IPR Penalty')
     full_qm = (not core.get_option('SCF', 'PCM') and not core.get_option('SCF', 'DDX') and not core.get_option('SCF', 'PE')
                and not hasattr(self.molecule(), 'EFP'))
 
@@ -859,6 +865,8 @@ def scf_print_energies(self):
         core.print_out("    DFT Exchange-Correlation Energy = {:24.16f}\n".format(exc))
         core.print_out("    Empirical Dispersion Energy =     {:24.16f}\n".format(ed))
         core.print_out("    VV10 Nonlocal Energy =            {:24.16f}\n".format(evv10))
+    if e_ipr != 0.0:
+        core.print_out("    IPR Penalty Energy =              {:24.16f}\n".format(e_ipr))
     if core.get_option('SCF', 'PCM'):
         core.print_out("    PCM Polarization Energy =         {:24.16f}\n".format(epcm))
     if core.get_option('SCF', 'DDX'):

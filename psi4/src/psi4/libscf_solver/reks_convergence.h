@@ -40,25 +40,20 @@ namespace reks {
 /// Read-only SCF iteration snapshot consumed by OrbitalGuard.
 struct ConvergenceState {
     int iteration = 0;
-
     double E_SA = 0.0;
     double dE = 0.0;
-    int energy_oscillation_count = 0;
-
-    double min_microstate_gap = 1e10;
-    int microstate_flip_count = 0;
-
-    double active_virtual_gap = 0.0;  ///< eps[first_virt] - eps[last_active]
-
-    double max_active_mixing = 0.0;  ///< Largest off-diagonal |U[a][j]| for active a
+    int energy_oscillation_count = 0;        ///< cumulative dE sign-flip count
+    double min_microstate_gap = 1e10;        ///< min |E_micro[i] - E_micro[j]|
+    double active_virtual_gap = 0.0;         ///< eps[first_virt] - eps[last_active]
+    double max_active_mixing = 0.0;          ///< largest off-diag |U[a][j]| for active a
     int max_mixing_target = -1;
     bool mixing_is_virtual = false;
 };
 
-/// form_C orbital guard: pair-aware staircase level shift (pre_diag) plus
-/// phase fix, eigenvector reordering, and mixing diagnostic (post_diag).
+/// Staircase level-shift of F_MO diag + MOM-style reorder of U columns (max |U[i][j]| picks slot).
 class OrbitalGuard {
    public:
+    /// Active GVB pair found inverted in pre_diag (F_p > F_q with p < q).
     struct InvertedPair {
         int p;
         int q;
@@ -68,6 +63,7 @@ class OrbitalGuard {
 
     const std::vector<InvertedPair>& inverted_pairs() const { return last_inverted_pairs_; }
 
+    /// Mixing diagnostic returned by post_diag: largest off-diag for any active row.
     struct MixingResult {
         double max_active_mixing = 0.0;
         int max_mixing_target = -1;
@@ -75,10 +71,7 @@ class OrbitalGuard {
         int n_swaps = 0;
     };
 
-    /// Pair-aware staircase shift applied to F_MO diagonal: core=0,
-    /// active_k = (k+1)*S, virtual = (n_active+1)*S. For pairs with inverted
-    /// Fock diagonal (F_p > F_q), the bonding/antibonding staircase entries
-    /// are swapped to avoid amplifying the inversion at stretched geometry.
+    /// Apply staircase shift to F_MO active/virt diag; record per-position shifts for caller's eps undo.
     inline double pre_diag(double** F_MO, int N, int Ncore, const std::vector<int>& active_indices,
                            const std::vector<std::pair<int, int>>& pairs, const ConvergenceState& state, int debug,
                            double user_shift = 0.0) {
@@ -90,9 +83,12 @@ class OrbitalGuard {
         int n_active = static_cast<int>(active_indices.size());
         int first_virt = active_indices.back() + 1;
 
+        // Active staircase: slot k gets (k+1)*shift.
         last_all_shifts_.assign(N, 0.0);
         for (int k = 0; k < n_active; ++k) last_all_shifts_[active_indices[k]] = (k + 1) * shift;
 
+        // GVB-pair inversion fix: if F_p > F_q within a pair, swap their shifts so the
+        // more-bonding orbital still gets the smaller penalty after diag-sort.
         last_inverted_pairs_.clear();
         for (const auto& pr : pairs) {
             int p = pr.first;
@@ -107,17 +103,20 @@ class OrbitalGuard {
             }
         }
 
+        // Virtual block: flat shift one step above the highest active slot.
         double virt_shift = (n_active + 1) * shift;
         for (int v = first_virt; v < N; ++v) last_all_shifts_[v] = virt_shift;
 
+        // Burn shifts into F_MO diag in place.
         for (int i = 0; i < N; ++i) F_MO[i][i] += last_all_shifts_[i];
 
         return shift;
     }
 
-    /// Phase fix, SwapOrbs reordering, mixing diagnostic, and eigenvalue restore.
+    /// Phase fix + MOM reorder: for slot i, pick column j with max |U[i][j]| = max overlap (new MO j with old slot i).
     inline MixingResult post_diag(double** U, double* eps, int N, int Ncore, const std::vector<int>& active_indices,
                                   const ConvergenceState& /*state*/, int debug) {
+        // Phase fix: make each diagonal positive so signs are stable across iters.
         for (int j = 0; j < N; ++j) {
             if (U[j][j] < 0.0) {
                 for (int i = 0; i < N; ++i) {
@@ -126,6 +125,7 @@ class OrbitalGuard {
             }
         }
 
+        // MOM: for each slot i (core+active), assign column j with max |U[i][j]| (max overlap).
         MixingResult result;
         int last_reorder = active_indices.empty() ? Ncore - 1 : active_indices.back();
         for (int i = 0; i <= last_reorder; ++i) {
@@ -145,7 +145,9 @@ class OrbitalGuard {
                     U[k][best_j] = tmp;
                 }
                 std::swap(eps[i], eps[best_j]);
-                if (!last_all_shifts_.empty()) std::swap(last_all_shifts_[i], last_all_shifts_[best_j]);
+                // last_all_shifts_ is by POSITION (burned into F_MO[i][i] in pre_diag).
+                // Must NOT be swapped here: caller's eps undo relies on shift[i] matching
+                // the value F_MO[i][i] saw, regardless of SwapOrbs reorder.
 
                 ++result.n_swaps;
             }
@@ -154,6 +156,7 @@ class OrbitalGuard {
             }
         }
 
+        // Mixing diagnostic: largest off-diag for any active row.
         if (active_indices.empty()) return result;
         int first_virt = active_indices.back() + 1;
         for (int a : active_indices) {
@@ -177,10 +180,8 @@ class OrbitalGuard {
             }
         }
 
-        if (last_shift_ > 0.0) {
-            for (int i = 0; i < N; ++i) eps[i] -= last_all_shifts_[i];
-            last_shift_ = 0.0;
-        }
+        // Eps staircase undo is done by caller via eps[j] -= sum_i |U[i][j]|^2 * shift[i].
+        last_shift_ = 0.0;
 
         prev_max_mix_ = result.max_active_mixing;
         prev_n_swaps_ = result.n_swaps;
@@ -188,18 +189,22 @@ class OrbitalGuard {
         return result;
     }
 
+    /// Per-position shifts burned into F_MO by last pre_diag (post pair-swap, virt staircase).
+    /// Caller uses for exact eps undo via |U|^2 projection. Stable until next pre_diag.
+    const std::vector<double>& applied_shifts() const { return last_all_shifts_; }
+
     double adaptive_shift() const { return adaptive_shift_; }
 
-    /// LEVEL_SHIFT_ADAPT: when false, hold staircase at user_shift.
+    /// LEVEL_SHIFT_ADAPT off: hold staircase at user_shift (no decay/inflate).
     void set_adaptive(bool enabled) { adaptive_enabled_ = enabled; }
 
    private:
-    /// Adaptive decay/inflate of the staircase shift driven by previous post_diag
-    /// (max_mix, n_swaps). Decays when stable, inflates on scrambling, capped at
-    /// user_shift and floored at 0.01.
+    /// Adaptive shift: decay when stable (no swaps, low mix), inflate on scrambling.
+    /// Capped at user_shift, floored at 0.01. iter<=3 holds at user_shift.
     double compute_adaptive_shift(int iter, double user_shift) {
         if (user_shift <= 0.0) {
             adaptive_shift_ = 0.0;
+            adaptive_initialized_ = false;
             return 0.0;
         }
 

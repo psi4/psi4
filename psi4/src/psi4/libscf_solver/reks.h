@@ -235,58 +235,22 @@ class REKS : public HF {
     double reks_m_fon_lower_ = -1.0;
 
 
-    // ========================================================================
-    // Microstate Flip Diagnostics
-    // ========================================================================
-    //
-    // Track microstate energy ordering to detect "root flipping" -- a SCF
-    // convergence problem that arises when two states are nearly degenerate.
-    //
-    // At avoided crossings, E_micro_[0] and E_micro_[1] can swap ordering,
-    // causing SCF to oscillate between different electronic configurations.
+    std::vector<double> prev_fon_;       ///< prev-iter FON for delta tracking
+    double prev_E_total_ = 0.0;          ///< prev-iter E_SA for dE / oscillation
+    double prev_dE_ = 0.0;               ///< prev dE for sign-flip detection
+    double last_computed_dE_ = 0.0;      ///< dE computed in print_sa_diagnostics before prev_E_total_ update
+    int energy_oscillation_count_ = 0;   ///< cumulative dE sign-flip count
 
-    /// Previous iteration microstate energies (for flip detection)
-    std::vector<double> prev_E_micro_;
-
-    /// Previous iteration FON values (for delta tracking in diagnostics)
-    std::vector<double> prev_fon_;
-
-    /// Count of microstate flips detected during SCF
-    int microstate_flip_count_ = 0;
-
-    // ========================================================================
-    // Energy Oscillation Diagnostics (for Adaptive Damping)
-    // ========================================================================
-    //
-    // Track total energy changes to detect oscillations that indicate
-    // the need for stronger damping or level shift.
-
-    /// Previous total energy for oscillation detection
-    double prev_E_total_ = 0.0;
-
-    /// Previous energy change (E[n] - E[n-1]) for direction tracking
-    double prev_dE_ = 0.0;
-
-    /// dE computed in print_sa_diagnostics() before prev_E_total_ is updated.
-    /// Used by print_iteration_diagnostics() and populate_convergence_state().
-    double last_computed_dE_ = 0.0;
-
-    /// Count of energy direction changes (oscillations)
-    int energy_oscillation_count_ = 0;
-
-    // Read-only convergence snapshot, refreshed each SCF iteration.
+    /// Read-only convergence snapshot, refreshed each SCF iteration. Consumed by OrbitalGuard.
     reks::ConvergenceState convergence_state_;
-
-    /// Populate convergence_state_ from existing diagnostics.
-    /// Called at end of form_G() after print_iteration_diagnostics().
     void populate_convergence_state();
 
-    /// Saved from form_C OrbitalGuard for next populate_convergence_state() call
+    /// Last form_C OrbitalGuard mixing diagnostic; carried into next populate_convergence_state.
     double last_max_active_mixing_ = 0.0;
     int last_max_mixing_target_ = -1;
     bool last_mixing_is_virtual_ = false;
 
-    /// OrbitalGuard: auto level shift + intrusion diagnostic in form_C
+    /// Adaptive level-shift + MOM-style reorder applied around F_MO diag in form_C.
     reks::OrbitalGuard orbital_guard_;
 
     // TRAH combined solver (joint orbital+FON).
