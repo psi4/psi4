@@ -2962,11 +2962,18 @@ void UV::compute_V_microstates(SharedMatrix C_subset,
     const int max_functions = grid_->max_functions();
     const int max_points = grid_->max_points();
 
-    // Output AO accumulators (per microstate).
-    std::vector<SharedMatrix> Va_AO(n_micro), Vb_AO(n_micro);
+    // No symmetry (AO == SO): accumulate directly into V_alpha[L]/V_beta[L], skip Va_AO temp.
+    const bool ao_eq_so = (AO2USO_ == nullptr);
+    std::vector<SharedMatrix> Va_AO, Vb_AO;
+    if (!ao_eq_so) {
+        Va_AO.resize(n_micro);
+        Vb_AO.resize(n_micro);
+        for (int L = 0; L < n_micro; ++L) {
+            Va_AO[L] = std::make_shared<Matrix>("Va_xc microstate", nbf_, nbf_);
+            Vb_AO[L] = std::make_shared<Matrix>("Vb_xc microstate", nbf_, nbf_);
+        }
+    }
     for (int L = 0; L < n_micro; ++L) {
-        Va_AO[L] = std::make_shared<Matrix>("Va_xc microstate", nbf_, nbf_);
-        Vb_AO[L] = std::make_shared<Matrix>("Vb_xc microstate", nbf_, nbf_);
         V_alpha[L]->zero();
         V_beta[L]->zero();
         E_xc[L] = 0.0;
@@ -3227,9 +3234,9 @@ void UV::compute_V_microstates(SharedMatrix C_subset,
                     }
                 }
 
-                // ==> Atomic accumulate local -> global Va_AO[L], Vb_AO[L] <==
-                double** Vap = Va_AO[L]->pointer();
-                double** Vbp = Vb_AO[L]->pointer();
+                // Atomic accumulate local -> per-L AO accumulator.
+                double** Vap = ao_eq_so ? V_alpha[L]->pointer(0) : Va_AO[L]->pointer();
+                double** Vbp = ao_eq_so ? V_beta[L]->pointer(0)  : Vb_AO[L]->pointer();
                 for (int ml = 0; ml < nlocal; ++ml) {
                     const int mg = function_map[ml];
                     for (int nl = 0; nl < ml; ++nl) {
@@ -3269,9 +3276,6 @@ void UV::compute_V_microstates(SharedMatrix C_subset,
         if (AO2USO_) {
             V_alpha[L]->apply_symmetry(Va_AO[L], AO2USO_);
             V_beta[L]->apply_symmetry(Vb_AO[L], AO2USO_);
-        } else {
-            V_alpha[L]->copy(Va_AO[L]);
-            V_beta[L]->copy(Vb_AO[L]);
         }
     }
 

@@ -75,9 +75,18 @@ class REKS : public HF {
     /// Base densities indexed by occupation bitmask (4 for (2,2), 16 for (4,4)).
     std::vector<SharedMatrix> base_densities_;
 
-    // Microstate data: SA-only during SCF, full set after compute_si.
-    std::vector<SharedMatrix> F_alpha_micro_;
-    std::vector<SharedMatrix> F_beta_micro_;
+    /// Reusable per-L F_AO buffer (overwritten on each L in build_sa_focks).
+    SharedMatrix F_alpha_AO_buffer_;
+    SharedMatrix F_beta_AO_buffer_;
+
+    /// Cache of D_a . F_AO_alpha[L] / D_b . F_AO_beta[L], filled in build_sa_focks.
+    std::vector<double> E_Fa_per_L_;
+    std::vector<double> E_Fb_per_L_;
+
+    /// Cache of D_a . V_xc_alpha[L] / D_b . V_xc_beta[L], filled in build_sa_focks.
+    std::vector<double> tr_D_Vxc_a_per_L_;
+    std::vector<double> tr_D_Vxc_b_per_L_;
+
     std::vector<double> E_micro_;
     std::vector<double> C_micro_;
 
@@ -134,8 +143,6 @@ class REKS : public HF {
     /// Polarized version of functional (from build_polarized())
     std::shared_ptr<SuperFunctional> polarized_functional_;
 
-    std::vector<SharedMatrix> V_xc_alpha_sa_;
-    std::vector<SharedMatrix> V_xc_beta_sa_;
     std::vector<double> E_xc_sa_;
 
     int reks_debug_ = 0;           ///< 0=none, 1=energies, 2=matrices, 3=all
@@ -376,6 +383,11 @@ class REKS : public HF {
     /// Allocate all REKS-specific matrices
     void allocate_reks_matrices();
 
+    /// Print per-pool memory footprint of REKS-owned matrices.
+    /// `tag` is appended to the header so the same routine can be called at
+    /// different program points (e.g. "after allocate", "after sa_focks").
+    void print_memory_footprint(const std::string& tag) const;
+
     /// Build base density matrices D00, D10, D01, D11
     void build_base_densities();
 
@@ -394,7 +406,7 @@ class REKS : public HF {
     void compute_si();
 
     /// Print SI-SA state energies (called after SCF convergence)
-    void print_SI_energies() const;
+    void print_SI_energies();
 
     /// Pure result of state-property computation; print + register live elsewhere.
     struct SIProperties {
