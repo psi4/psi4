@@ -50,6 +50,7 @@
 #include <algorithm>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <tuple>
 
 namespace psi {
@@ -199,10 +200,156 @@ void REKSActiveSpace::print_microstate_energies(const std::vector<double>& E_mic
     int n = n_microstates();
     if (n == 0 || (int)E_micro.size() < n) return;
 
-    outfile->Printf("\n  Microstate Energies:\n");
+    std::vector<std::string> labels(n);
+    int max_w = 0;
     for (int L = 0; L < n; ++L) {
-        outfile->Printf("    E[%s] = %20.12f Ha\n", microstate_label(L).c_str(), E_micro[L]);
+        labels[L] = microstate_label(L);
+        max_w = std::max(max_w, static_cast<int>(labels[L].size()));
     }
+
+    std::vector<int> order(n);
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(),
+                     [&](int a, int b) { return E_micro[a] < E_micro[b]; });
+
+    outfile->Printf("    Microstate Energies (sorted by energy)\n");
+    outfile->Printf("    --------------------------------------\n");
+    for (int L : order) {
+        outfile->Printf("      E[%-*s] = %20.12f Ha\n", max_w, labels[L].c_str(), E_micro[L]);
+    }
+    outfile->Printf("    --------------------------------------\n\n");
+}
+
+void REKSActiveSpace::print_lagrangian_eri_table(const ActiveEriTiles& pair_eris) const {
+    const int N = n_orbitals();
+    if (N < 2) return;
+
+    // Build canonical pair list (p<q) and pair labels "pq" from orbital labels.
+    auto orb_labels = get_orbital_labels();
+    auto orb_label = [&](int p) -> std::string {
+        return (p < static_cast<int>(orb_labels.size())) ? orb_labels[p]
+                                                         : std::string(1, 'a' + p);
+    };
+
+    std::vector<std::pair<int,int>> pairs;
+    pairs.reserve(static_cast<size_t>(N) * (N - 1) / 2);
+    for (int p = 0; p < N; ++p)
+        for (int q = p + 1; q < N; ++q) pairs.emplace_back(p, q);
+    const int M = static_cast<int>(pairs.size());
+
+    std::vector<std::string> pair_label(M);
+    for (int i = 0; i < M; ++i) pair_label[i] = orb_label(pairs[i].first) + orb_label(pairs[i].second);
+
+    // eps_pq lookup: lagrangians_ indexed by get_lagrangian_pairs(). Build a
+    // dense N*N orbital-indexed scratch so we can read by canonical (p,q).
+    const auto& lag_pairs = get_lagrangian_pairs();
+    std::vector<double> eps_orb(static_cast<size_t>(N) * N, 0.0);
+    for (size_t k = 0; k < lag_pairs.size() && k < lagrangians_.size(); ++k) {
+        const int i = lag_pairs[k].orb_from;
+        const int j = lag_pairs[k].orb_to;
+        if (i < 0 || j < 0 || i >= N || j >= N) continue;
+        eps_orb[i * N + j] = lagrangians_[k];
+        eps_orb[j * N + i] = lagrangians_[k];
+    }
+
+    const bool have_eris = !pair_eris.empty() && pair_eris.n_active() == N;
+
+    // Row: "pq  eps_pq  (pq|st)..." with diagonal "--". Rule min 85c fits REKS(4,4) M=6;
+    // scales with M for REKS(6,6) M=15.
+    const int eri_cell_w = 11;  // " %10.6f"
+    const int header_w = 2 + 4 + 4 + 10 + 3 + eri_cell_w * M + 1;
+    const int rule_w = std::max(85, header_w);
+    std::string rule(rule_w, '-');
+
+    outfile->Printf("\n    Lagrangian eps_pq and ERI (pq|st) for building SSR(%d,%d) Hamiltonian matrix\n",
+                    n_electrons(), N);
+    outfile->Printf("    %s\n", rule.c_str());
+    outfile->Printf("      pq      eps_pq    st:");
+    for (int j = 0; j < M; ++j) outfile->Printf(" %10s", pair_label[j].c_str());
+    outfile->Printf("\n");
+    outfile->Printf("    %s\n", rule.c_str());
+    for (int i = 0; i < M; ++i) {
+        const int p = pairs[i].first;
+        const int q = pairs[i].second;
+        const double eps_pq = eps_orb[p * N + q];
+        outfile->Printf("      %-2s  %10.6f      ", pair_label[i].c_str(), eps_pq);
+        for (int j = 0; j < M; ++j) {
+            if (i == j) {
+                outfile->Printf("     --    ");
+            } else if (have_eris) {
+                const int s = pairs[j].first;
+                const int t = pairs[j].second;
+                const double v = pair_eris.at(p, q, s, t);
+                outfile->Printf(" %10.6f", v);
+            } else {
+                outfile->Printf("        - ");
+            }
+        }
+        outfile->Printf("\n");
+    }
+    outfile->Printf("    %s\n", rule.c_str());
+    if (!have_eris) {
+        outfile->Printf("    (ERI (pq|st) not provided; showing eps_pq column only)\n");
+    }
+}
+
+void REKSActiveSpace::print_si_matrix(const char* title, const std::vector<double>& M, int nsi) const {
+    if (nsi <= 0 || static_cast<int>(M.size()) < nsi * nsi) return;
+
+    auto hnames = get_si_config_names();
+    const int ncol = std::max(1, kSIBlockColumns);
+    const int nblocks = (nsi + ncol - 1) / ncol;
+
+    outfile->Printf("\n    %s (%dx%d)\n", title, nsi, nsi);
+    outfile->Printf("    -----------------------------------------\n");
+    for (int b = 0; b < nblocks; ++b) {
+        const int j0 = b * ncol;
+        const int j1 = std::min(j0 + ncol, nsi);
+        outfile->Printf("      %-12s", "");
+        for (int j = j0; j < j1; ++j) {
+            const std::string nm =
+                (j < static_cast<int>(hnames.size())) ? hnames[j] : "cfg" + std::to_string(j);
+            outfile->Printf("  %12s", nm.c_str());
+        }
+        outfile->Printf("\n");
+        for (int i = 0; i < nsi; ++i) {
+            const std::string nm =
+                (i < static_cast<int>(hnames.size())) ? hnames[i] : "cfg" + std::to_string(i);
+            outfile->Printf("      %-12s", nm.c_str());
+            for (int j = j0; j < j1; ++j) {
+                outfile->Printf("  %+12.6f", M[i * nsi + j]);
+            }
+            outfile->Printf("\n");
+        }
+        if (b + 1 < nblocks) outfile->Printf("\n");
+    }
+    outfile->Printf("    -----------------------------------------\n");
+}
+
+void REKSActiveSpace::print_adiabatic_energies(const SIResult& sir) const {
+    const int n_print = static_cast<int>(sir.energies.size());
+    if (n_print < 1) return;
+
+    outfile->Printf("\n    Adiabatic State Energies\n");
+    outfile->Printf("    ------------------------\n");
+    for (int i = 0; i < n_print; ++i) {
+        outfile->Printf("      SSR State S%-2d  %20.12f Ha\n", i, sir.energies[i]);
+    }
+    outfile->Printf("    ------------------------\n");
+}
+
+void REKSActiveSpace::print_excitation_energies(const SIResult& sir) const {
+    const int n_print = static_cast<int>(sir.energies.size());
+    if (n_print < 2) return;
+
+    outfile->Printf("\n    Excitation Energies (from S0)\n");
+    outfile->Printf("    -----------------------------\n");
+    for (int i = 1; i < n_print; ++i) {
+        const double dE = sir.energies[i] - sir.energies[0];
+        outfile->Printf("      S0 -> S%-2d: Delta E = %12.6f Ha = %12.6f eV\n",
+                        i, dE, dE * 27.21138624598);
+    }
+    outfile->Printf("    -----------------------------\n");
 }
 
 // REKSGeneratedSpace: intermediate class for code-generated variants.
@@ -1318,34 +1465,6 @@ REKSActiveSpace::SIResult REKSActiveSpace::compute_SI_energies(
 
     std::vector<double> S(n * n, 0.0);
     fill_SI_overlap(S, n);
-
-    outfile->Printf("\n  ============================================================\n");
-    outfile->Printf("  SI Hamiltonian (%dx%d):\n", n, n);
-    outfile->Printf("  Diagonal (config energies):\n");
-    for (int K = 0; K < n; ++K) {
-        outfile->Printf("    H[%2d,%2d] = %20.12f\n", K, K, H[K * n + K]);
-    }
-    outfile->Printf("  Off-diagonal (non-zero couplings):\n");
-    for (int i = 0; i < n; ++i) {
-        for (int j = i + 1; j < n; ++j) {
-            if (std::abs(H[i * n + j]) > 1e-14) {
-                outfile->Printf("    H[%2d,%2d] = %20.12f\n", i, j, H[i * n + j]);
-            }
-        }
-    }
-    outfile->Printf("  Overlap S diagonal:\n");
-    for (int i = 0; i < n; ++i) {
-        outfile->Printf("    S[%2d,%2d] = %20.12f\n", i, i, S[i * n + i]);
-    }
-    outfile->Printf("  Overlap S off-diagonal (non-zero):\n");
-    for (int i = 0; i < n; ++i) {
-        for (int j = i + 1; j < n; ++j) {
-            if (std::abs(S[i * n + j]) > 1e-14) {
-                outfile->Printf("    S[%2d,%2d] = %20.12f\n", i, j, S[i * n + j]);
-            }
-        }
-    }
-    outfile->Printf("  ============================================================\n");
 
     return diagonalize_hamiltonian(std::move(H), std::move(S), n);
 }

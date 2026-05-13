@@ -500,6 +500,7 @@ void REKS::finalize() {
             set_array_variable("SSR SI LIST", list);
         }
 
+        bool mo_consistency_printed = false;
         for (size_t i = 0; i < si_modules_.size(); ++i) {
             si_modules_[i]->import_sa_state(*sa_module);
             si_modules_[i]->set_hf_exchange_fraction(functional_->x_alpha());
@@ -509,8 +510,39 @@ void REKS::finalize() {
 
             compute_si();
             SIProperties props = compute_state_properties();
-            print_state_properties(props, si_module_ids_[i]);
-            print_SI_energies();
+
+            if (!E_micro_.empty() &&
+                std::abs(E_micro_[0]) >= reks::constants::ENERGY_THRESHOLD) {
+                if (!mo_consistency_printed) {
+                    print_mo_consistency();
+                    mo_consistency_printed = true;
+                }
+                if (reks_debug_ >= 1) print_f_reks_mo_debug();
+
+                print_state_properties_header(si_module_ids_[i]);
+
+                active_space_->print_microstate_energies(E_micro_);
+                print_fon_table();
+
+                // Lagrangian + pair-pair ERI table; pair_eris built once per K
+                // because active_eri depends on the current SI module's pair set.
+                reks::ActiveEriTiles pair_eris_for_print;
+                const int n_act_for_print = static_cast<int>(active_mo_indices_.size());
+                if (n_act_for_print >= 2) {
+                    std::vector<std::pair<int,int>> full_pairs;
+                    full_pairs.reserve(static_cast<size_t>(n_act_for_print) * (n_act_for_print - 1) / 2);
+                    for (int p = 0; p < n_act_for_print; ++p)
+                        for (int q = p + 1; q < n_act_for_print; ++q) full_pairs.emplace_back(p, q);
+                    pair_eris_for_print = compute_active_mo_eri(active_mo_indices_, full_pairs);
+                }
+                active_space_->print_lagrangian_eri_table(pair_eris_for_print);
+
+                print_si_hamiltonian_overlap();
+                active_space_->print_adiabatic_energies(si_result_);
+                active_space_->print_excitation_energies(si_result_);
+
+                print_state_dipoles(props, si_module_ids_[i]);
+            }
 
             register_si_wfn_variables(si_module_ids_[i], si_result_, props,
                                       /*primary_alias=*/ i == 0);
@@ -566,7 +598,22 @@ SharedMatrix REKS::build_generalized_fock() const {
     int n_active = active_space_->n_orbitals();
     int n_sa_micro = n_sa_microstates();
 
-    auto F_gen = std::make_shared<Matrix>("Generalized Fock", nmo, nmo);
+    if (!F_gen_workspace_ || F_gen_workspace_->rowdim(0) != nmo ||
+        F_gen_workspace_->coldim(0) != nmo) {
+        F_gen_workspace_ = std::make_shared<Matrix>("Generalized Fock", nmo, nmo);
+    }
+    // Single-writer workspace: only F_gen_workspace_ and (when GVB-DIIS in form_F
+    // has aimed it here) F_gen_ may hold the SharedMatrix; extra refs would be silently overwritten.
+    const long expected_refs = 1 + (F_gen_.get() == F_gen_workspace_.get() ? 1 : 0);
+    if (F_gen_workspace_.use_count() > expected_refs) {
+        throw PSIEXCEPTION(
+            "build_generalized_fock: workspace SharedMatrix is still held by an "
+            "outside caller (use_count=" +
+            std::to_string(F_gen_workspace_.use_count()) + ", expected<=" +
+            std::to_string(expected_refs) +
+            "). Do not retain the returned matrix across another call.");
+    }
+    SharedMatrix F_gen = F_gen_workspace_;
     F_gen->zero();
     double** Fgp = F_gen->pointer(0);
 
@@ -2722,6 +2769,28 @@ void REKS::assemble_wK_pattern(int p, SharedMatrix out) const {
     }
 }
 
+void REKS::fill_C_core_active() {
+    const int nso = nsopi_[0];
+    const int n_active = active_space_->n_orbitals();
+    const int n_p = Ncore_ + n_active;
+
+    if (!C_core_active_buffer_ || C_core_active_buffer_->rowdim(0) != nso ||
+        C_core_active_buffer_->coldim(0) != n_p) {
+        C_core_active_buffer_ = std::make_shared<Matrix>("C subset (core+active)", nso, n_p);
+    }
+    double** Cp = Ca_->pointer(0);
+    double** Csp = C_core_active_buffer_->pointer(0);
+    for (int mu = 0; mu < nso; ++mu) {
+        for (int i = 0; i < Ncore_; ++i) {
+            Csp[mu][i] = Cp[mu][i];
+        }
+        for (int i = 0; i < n_active; ++i) {
+            const int mo_idx = active_mo_indices_[i];
+            Csp[mu][Ncore_ + i] = Cp[mu][mo_idx];
+        }
+    }
+}
+
 void REKS::build_sa_focks() {
     timer_on("REKS: build_sa_focks");
     ScopedStage _ss_bsf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "build_sa_focks");
@@ -2742,7 +2811,10 @@ void REKS::build_sa_focks() {
         outfile->Printf("  SA microstates: %d of %d, base patterns: %d\n", n_sa_micro, n_microstates(), n_base);
     }
 
-    auto C_occ = Ca_subset("SO", "OCC");
+    if (!C_occ_cache_) {
+        throw PSIEXCEPTION("build_sa_focks: C_occ_cache_ not populated; form_D() must run first");
+    }
+    const SharedMatrix& C_occ = C_occ_cache_;
 
     double** Cp = Ca_->pointer(0);
 
@@ -2895,21 +2967,8 @@ void REKS::build_sa_focks() {
 
         const int n_active = active_space_->n_orbitals();
         const int n_p = Ncore_ + n_active;
-        auto C_subset = std::make_shared<Matrix>("C subset (core+active)", nsopi_[0], n_p);
-        {
-            double** Cp = Ca_->pointer(0);
-            double** Csp = C_subset->pointer(0);
-            const int nso = nsopi_[0];
-            for (int mu = 0; mu < nso; ++mu) {
-                for (int i = 0; i < Ncore_; ++i) {
-                    Csp[mu][i] = Cp[mu][i];
-                }
-                for (int i = 0; i < n_active; ++i) {
-                    const int mo_idx = active_mo_indices_[i];
-                    Csp[mu][Ncore_ + i] = Cp[mu][mo_idx];
-                }
-            }
-        }
+        fill_C_core_active();
+        SharedMatrix C_subset = C_core_active_buffer_;
 
         std::vector<std::vector<double>> occ_alpha(n_sa_micro, std::vector<double>(n_p, 0.0));
         std::vector<std::vector<double>> occ_beta(n_sa_micro, std::vector<double>(n_p, 0.0));
@@ -3173,20 +3232,8 @@ void REKS::compute_si() {
 
         if (needs_xc && uv_potential_) {
             const int n_p = Ncore_ + n_active;
-            auto C_subset = std::make_shared<Matrix>("C subset (core+active) SI", nsopi_[0], n_p);
-            {
-                double** Cp = Ca_->pointer(0);
-                double** Csp = C_subset->pointer(0);
-                for (int mu = 0; mu < nso; ++mu) {
-                    for (int i = 0; i < Ncore_; ++i) {
-                        Csp[mu][i] = Cp[mu][i];
-                    }
-                    for (int i = 0; i < n_active; ++i) {
-                        const int mo_idx = active_mo_indices_[i];
-                        Csp[mu][Ncore_ + i] = Cp[mu][mo_idx];
-                    }
-                }
-            }
+            fill_C_core_active();
+            SharedMatrix C_subset = C_core_active_buffer_;
 
             std::vector<std::vector<double>> occ_alpha_si(n_si, std::vector<double>(n_p, 0.0));
             std::vector<std::vector<double>> occ_beta_si(n_si, std::vector<double>(n_p, 0.0));
@@ -4183,12 +4230,14 @@ void REKS::gvb_fon_step() {
 void REKS::form_D() {
     timer_on("REKS: form_D");
     ScopedStage _ss_form_D(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_D");
-    // 1. Build standard density Da_ = C_occ * C_occ^T (needed for DIIS, convergence checks)
-    auto C_occ = Ca_subset("SO", "OCC");
+    // 1. Build standard density Da_ = C_occ * C_occ^T (needed for DIIS, convergence checks).
+    //    Cache C_occ_cache_ here -- build_sa_focks reads it within the same
+    //    SCF iter (Ca_ does not change between form_D and build_sa_focks).
+    C_occ_cache_ = Ca_subset("SO", "OCC");
     // [READ_DBG] trace OCC subset size vs. expected active space
     if (iteration_ <= 1) {
         outfile->Printf("  [READ_DBG] form_D iter=%d: C_occ cols=%d  nalphapi_[0]=%d  Ncore+n_active=%d\n",
-                        iteration_, C_occ->colspi()[0], nalphapi_[0],
+                        iteration_, C_occ_cache_->colspi()[0], nalphapi_[0],
                         Ncore_ + active_space_->n_orbitals());
         int nso = Ca_->rowspi()[0];
         int ncol = std::min(nmopi_[0], 8);
@@ -4201,7 +4250,7 @@ void REKS::form_D() {
         }
         outfile->Printf("\n");
     }
-    Da_->gemm(false, true, 1.0, C_occ, C_occ, 0.0);
+    Da_->gemm(false, true, 1.0, C_occ_cache_, C_occ_cache_, 0.0);
 
     // 1.5. Apply orbital localization (once only)
     //      Localize on first iteration to establish GVB pair structure.
@@ -4585,17 +4634,13 @@ void REKS::form_F() {
                 Freks[v1][v2] = Frhf_MO[v1][v2];
             }
         }
-
-        if (reks_debug_ >= 1) {
-            outfile->Printf("  GGA fix: Using RHF Fock for virtual-virtual block (orbitals %d-%d)\n", first_virt,
-                            N - 1);
-        }
     }
 
-    auto F_reks_MO = F_reks_->clone();
-
-    F_reks_MO_ = F_reks_->clone();
-    F_reks_MO_->set_name("F_REKS_MO");
+    if (!F_reks_MO_ || F_reks_MO_->rowdim(0) != F_reks_->rowdim(0) ||
+        F_reks_MO_->coldim(0) != F_reks_->coldim(0)) {
+        F_reks_MO_ = std::make_shared<Matrix>("F_REKS_MO", nsopi_, nsopi_);
+    }
+    F_reks_MO_->copy(F_reks_);
 
     // Transform back to AO.
     auto SC = linalg::doublet(S_, Ca_, false, false);
@@ -5029,7 +5074,7 @@ void REKS::form_F() {
     }
 
     if (reks_debug_ >= 1) {
-        double** Fmo = F_reks_MO->pointer(0);
+        double** Fmo = F_reks_MO_->pointer(0);
         int n_act = active_mo_indices_.size();
 
         outfile->Printf("  [F_REKS] iter=%d        ", iteration_);
@@ -5084,13 +5129,13 @@ void REKS::form_F() {
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === REKS Coupling Fock Matrix ===\n");
         outfile->Printf("  tr(F_reks_AO) = %15.10f\n", F_reks_->trace());
-        outfile->Printf("  tr(F_reks_MO) = %15.10f\n", F_reks_MO->trace());
+        outfile->Printf("  tr(F_reks_MO) = %15.10f\n", F_reks_MO_->trace());
         const auto& lagr = active_space_->get_lagrangians();
         for (size_t i = 0; i < lagr.size(); ++i) {
             outfile->Printf("  lagrangian[%zu] = %15.10f\n", i, lagr[i]);
         }
 
-        double** Fmo = F_reks_MO->pointer(0);
+        double** Fmo = F_reks_MO_->pointer(0);
         outfile->Printf("  REKS Fock diagonal: ");
         for (int i = 0; i < std::min(8, N); ++i) {
             outfile->Printf("F(%d)=%10.6f ", i, Fmo[i][i]);
@@ -5874,82 +5919,48 @@ REKS::SIProperties REKS::compute_state_properties() const {
     return out;
 }
 
-void REKS::print_state_properties(const SIProperties& props, int K) const {
-    const int n_si = static_cast<int>(props.perm_dipole.size());
-    if (n_si < 1) return;
-    const int n_pairs = n_si * (n_si - 1) / 2;
-
+void REKS::print_state_properties_header(int K) const {
     const std::string method_label = active_space_->get_method_label();
     outfile->Printf("\n  ==> %s State Properties (K=%d) <==\n\n",
                     method_label.c_str(), K);
+}
 
-    // Compile-time feature gate. State-specific dipole moments for state-averaged
-    // REKS orbitals are not gauge-invariant without orbital response (Z-vector /
-    // CP-REKS relaxed densities). The printers below are wired and tested; they
-    // activate by flipping this flag to true once `compute_state_properties()`
-    // returns relaxed `perm_dipole` (paired with the analytic-gradient work).
-    constexpr bool kRelaxedDensitiesAvailable = false;
+void REKS::print_state_dipoles(const SIProperties& props, int K) const {
+    (void)K;
+    const int n_si = static_cast<int>(props.perm_dipole.size());
+    if (n_si < 1) return;
+    const int n_pairs = n_si * (n_si - 1) / 2;
+    if (n_pairs <= 0) return;
 
-    if constexpr (kRelaxedDensitiesAvailable) {
-        outfile->Printf("    Permanent Dipole Moments (Debye)\n");
-        outfile->Printf("    --------------------------------\n");
-        outfile->Printf("      %-12s %12s %12s %12s %12s\n", "State", "mu_x", "mu_y", "mu_z", "|mu|");
-        for (int I = 0; I < n_si; I++) {
-            double mx = props.perm_dipole[I][0] * pc_dipmom_au2debye;
-            double my = props.perm_dipole[I][1] * pc_dipmom_au2debye;
-            double mz = props.perm_dipole[I][2] * pc_dipmom_au2debye;
+    outfile->Printf("\n    Transition Dipole Moments (a.u.)\n");
+    outfile->Printf("    --------------------------------\n");
+    outfile->Printf("      %-12s %12s %12s %12s %12s\n", "Pair", "mu_x", "mu_y", "mu_z", "|mu|");
+    int idx = 0;
+    for (int I = 0; I < n_si; I++) {
+        for (int J = I + 1; J < n_si; J++) {
+            double mx = props.trans_dipole[idx][0];
+            double my = props.trans_dipole[idx][1];
+            double mz = props.trans_dipole[idx][2];
             double mag = std::sqrt(mx * mx + my * my + mz * mz);
-            outfile->Printf("      S%-11d %12.4f %12.4f %12.4f %12.4f\n", I, mx, my, mz, mag);
-        }
-        outfile->Printf("    --------------------------------\n");
-
-        if (n_si > 1) {
-            outfile->Printf("\n    Difference Dipole Moments Delta_mu = mu(S_I) - mu(S_0) (Debye)\n");
-            outfile->Printf("    --------------------------------------------------------------\n");
-            outfile->Printf("      %-12s %12s %12s %12s %12s\n", "Pair", "Delta_x", "Delta_y", "Delta_z", "|Delta_mu|");
-            for (int I = 1; I < n_si; I++) {
-                double dx = (props.perm_dipole[I][0] - props.perm_dipole[0][0]) * pc_dipmom_au2debye;
-                double dy = (props.perm_dipole[I][1] - props.perm_dipole[0][1]) * pc_dipmom_au2debye;
-                double dz = (props.perm_dipole[I][2] - props.perm_dipole[0][2]) * pc_dipmom_au2debye;
-                double mag = std::sqrt(dx * dx + dy * dy + dz * dz);
-                outfile->Printf("      S0 -> S%-6d %12.4f %12.4f %12.4f %12.4f\n", I, dx, dy, dz, mag);
-            }
-            outfile->Printf("    --------------------------------------------------------------\n");
+            outfile->Printf("      S%d -> S%-6d %12.6f %12.6f %12.6f %12.6f\n", I, J, mx, my, mz, mag);
+            idx++;
         }
     }
+    outfile->Printf("    --------------------------------\n");
 
-    if (n_pairs > 0) {
-        outfile->Printf("\n    Transition Dipole Moments (a.u.)\n");
-        outfile->Printf("    --------------------------------\n");
-        outfile->Printf("      %-12s %12s %12s %12s %12s\n", "Pair", "mu_x", "mu_y", "mu_z", "|mu|");
-        int idx = 0;
-        for (int I = 0; I < n_si; I++) {
-            for (int J = I + 1; J < n_si; J++) {
-                double mx = props.trans_dipole[idx][0];
-                double my = props.trans_dipole[idx][1];
-                double mz = props.trans_dipole[idx][2];
-                double mag = std::sqrt(mx * mx + my * my + mz * mz);
-                outfile->Printf("      S%d -> S%-6d %12.6f %12.6f %12.6f %12.6f\n", I, J, mx, my, mz, mag);
-                idx++;
-            }
+    outfile->Printf("\n    Oscillator Strengths\n");
+    outfile->Printf("    --------------------\n");
+    outfile->Printf("      %-12s %12s %12s\n", "Pair", "f", "dE (eV)");
+    idx = 0;
+    for (int I = 0; I < n_si; I++) {
+        for (int J = I + 1; J < n_si; J++) {
+            double dE = si_result_.energies[J] - si_result_.energies[I];
+            outfile->Printf("      S%d -> S%-6d %12.5f %12.4f\n", I, J, props.osc_str[idx],
+                            dE * pc_hartree2ev);
+            idx++;
         }
-        outfile->Printf("    --------------------------------\n");
-
-        outfile->Printf("\n    Oscillator Strengths\n");
-        outfile->Printf("    --------------------\n");
-        outfile->Printf("      %-12s %12s %12s\n", "Pair", "f", "dE (eV)");
-        idx = 0;
-        for (int I = 0; I < n_si; I++) {
-            for (int J = I + 1; J < n_si; J++) {
-                double dE = si_result_.energies[J] - si_result_.energies[I];
-                outfile->Printf("      S%d -> S%-6d %12.5f %12.4f\n", I, J, props.osc_str[idx],
-                                dE * pc_hartree2ev);
-                idx++;
-            }
-        }
-        outfile->Printf("    --------------------\n");
     }
-
+    outfile->Printf("    --------------------\n");
     outfile->Printf("\n");
 }
 
@@ -6329,157 +6340,227 @@ void REKS::register_natural_wfn_variables(
     }
 }
 
-void REKS::print_SI_energies() {
-    if (E_micro_.empty() || std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD) {
-        return;
+void REKS::print_mo_consistency() const {
+    if (!Ca_fock_transform_) return;
+
+    const int nao = Ca_->nrow();
+    const int nmo = Ca_->ncol();
+    double** Cp = Ca_->pointer(0);
+    double** Cp_fock = Ca_fock_transform_->pointer(0);
+
+    int act_min = active_mo_indices_[0], act_max = active_mo_indices_[0];
+    for (int idx : active_mo_indices_) {
+        act_min = std::min(act_min, idx);
+        act_max = std::max(act_max, idx);
     }
+    const int mo_lo = std::max(0, act_min - 4);
+    const int mo_hi = std::min(nmo - 1, act_max + 4);
+    const int nshow = mo_hi - mo_lo + 1;
 
-    // MO comparison (debug): per (AO, MO) cell print Ca[mu][mo] and Cfock[mu][mo]
-    // side by side. Window: 4 core + N_active + 4 virt around the active block.
-    // Visual check: Ca == +-Cfock everywhere -> SI consistent (sign flip harmless);
-    // any divergence in active rows -> MO rotation between Fock build and finalize.
-    if (reks_debug_ >= 1 && Ca_fock_transform_) {
-        const int nao = Ca_->nrow();
-        const int nmo = Ca_->ncol();
-        double** Cp = Ca_->pointer(0);
-        double** Cp_fock = Ca_fock_transform_->pointer(0);
+    outfile->Printf("\n  [MO-CONSISTENCY] Ca_ (post form_C) vs Ca_fock_transform_ (used for F_MO / SI):\n");
 
-        int act_min = active_mo_indices_[0], act_max = active_mo_indices_[0];
-        for (int idx : active_mo_indices_) {
-            act_min = std::min(act_min, idx);
-            act_max = std::max(act_max, idx);
-        }
-        const int mo_lo = std::max(0, act_min - 4);
-        const int mo_hi = std::min(nmo - 1, act_max + 4);
-        const int nshow = mo_hi - mo_lo + 1;
+    outfile->Printf("%21s", "");
+    for (int j = 0; j < nshow; ++j) {
+        int mo_j = mo_lo + j;
+        const char* tag = (mo_j < act_min) ? "core" : (mo_j > act_max ? "virt" : "act ");
+        outfile->Printf("    %s[%4d]      ", tag, mo_j);
+    }
+    outfile->Printf("\n");
 
-        outfile->Printf("\n  [MO-CONSISTENCY] Ca_ (post form_C) vs Ca_fock_transform_ (used for F_MO / SI):\n");
+    outfile->Printf("%21s", "");
+    for (int j = 0; j < nshow; ++j) outfile->Printf("        Ca     Cfock");
+    outfile->Printf("\n");
 
-        // Header line 1: MO classification + index, 20 chars per MO column.
-        outfile->Printf("%21s", "");
+    for (int mu = 0; mu < nao; ++mu) {
+        outfile->Printf("           AO  [%4d]", mu);
         for (int j = 0; j < nshow; ++j) {
             int mo_j = mo_lo + j;
-            const char* tag = (mo_j < act_min) ? "core" : (mo_j > act_max ? "virt" : "act ");
-            outfile->Printf("    %s[%4d]      ", tag, mo_j);
+            outfile->Printf("   %+7.4f   %+7.4f", Cp[mu][mo_j], Cp_fock[mu][mo_j]);
         }
         outfile->Printf("\n");
+    }
+}
 
-        // Header line 2: Ca / Cfock sub-labels (each sub-column 10 chars, right-aligned).
-        outfile->Printf("%21s", "");
-        for (int j = 0; j < nshow; ++j) outfile->Printf("        Ca     Cfock");
+void REKS::print_f_reks_mo_debug() const {
+    if (!F_reks_MO_) return;
+
+    const int nmo = F_reks_MO_->ncol();
+    double** Fp = F_reks_MO_->pointer(0);
+
+    int act_min = active_mo_indices_[0], act_max = active_mo_indices_[0];
+    for (int idx : active_mo_indices_) {
+        act_min = std::min(act_min, idx);
+        act_max = std::max(act_max, idx);
+    }
+    const int mo_lo = std::max(0, act_min - 4);
+    const int mo_hi = std::min(nmo - 1, act_max + 4);
+    const int nshow = mo_hi - mo_lo + 1;
+
+    outfile->Printf("\n  [F_REKS_MO] SA coupling Fock in MO basis\n");
+
+    outfile->Printf("%21s", "");
+    for (int j = 0; j < nshow; ++j) {
+        int mo_j = mo_lo + j;
+        const char* tag = (mo_j < act_min) ? "core" : (mo_j > act_max ? "virt" : "act ");
+        outfile->Printf("  %s[%4d]", tag, mo_j);
+    }
+    outfile->Printf("\n");
+
+    for (int i = 0; i < nshow; ++i) {
+        int mo_i = mo_lo + i;
+        const char* tag = (mo_i < act_min) ? "core" : (mo_i > act_max ? "virt" : "act ");
+        outfile->Printf("           %s[%4d]", tag, mo_i);
+        for (int j = 0; j < nshow; ++j) {
+            int mo_j = mo_lo + j;
+            outfile->Printf("   %+9.5f", Fp[mo_i][mo_j]);
+        }
         outfile->Printf("\n");
+    }
+}
 
-        // Data rows: AO label + (Ca, Cfock) pair per MO in window.
-        for (int mu = 0; mu < nao; ++mu) {
-            outfile->Printf("           AO  [%4d]", mu);
-            for (int j = 0; j < nshow; ++j) {
-                int mo_j = mo_lo + j;
-                outfile->Printf("   %+7.4f   %+7.4f", Cp[mu][mo_j], Cp_fock[mu][mo_j]);
+void REKS::print_si_hamiltonian_overlap() const {
+    if (si_result_.hamiltonian.empty()) return;
+    const int nsi = si_result_.n_states;
+    if (nsi <= 0) return;
+
+    active_space_->print_si_matrix("Pre-diagonalization SI Hamiltonian",
+                                   si_result_.hamiltonian, nsi);
+    if (!si_result_.overlap.empty()) {
+        active_space_->print_si_matrix("SI Overlap S", si_result_.overlap, nsi);
+    }
+}
+
+void REKS::print_fon_table() const {
+    const int n_active = static_cast<int>(active_mo_indices_.size());
+    if (n_active <= 0 || !epsilon_a_) return;
+
+    const auto orb_letters = active_space_->get_orbital_labels();
+
+    // Distinct Geminal::scheme tags in n_geminals_, in first-seen order. Each
+    // tag is one scheme to display; pairs and FONs come from n_geminals_ /
+    // m_geminals_ filtered on the tag.
+    std::vector<int> scheme_tags;
+    for (int g = 0; g < active_space_->n_n_geminals(); ++g) {
+        const int tag = active_space_->n_geminal(g).scheme;
+        if (std::find(scheme_tags.begin(), scheme_tags.end(), tag) == scheme_tags.end()) {
+            scheme_tags.push_back(tag);
+        }
+    }
+
+    auto orb_letter = [&](int p) {
+        return (p >= 0 && p < static_cast<int>(orb_letters.size()))
+                   ? orb_letters[p]
+                   : std::string(1, static_cast<char>('a' + p));
+    };
+    auto pair_partition_label = [&](int tag) {
+        std::string out;
+        bool first = true;
+        for (int g = 0; g < active_space_->n_n_geminals(); ++g) {
+            const auto& gem = active_space_->n_geminal(g);
+            if (gem.scheme != tag) continue;
+            if (!first) out += " & ";
+            out += "(" + orb_letter(gem.orbitals[0]) + "," + orb_letter(gem.orbitals[1]) + ")";
+            first = false;
+        }
+        return out;
+    };
+
+    // Geminal -> FONs by orbital position, filtered to the requested scheme tag.
+    // `filled[k]` flags orbitals that participate in any pair of the scheme.
+    enum class GeminalLayer { N, M };
+    auto build_fon = [&](GeminalLayer layer, int tag) {
+        std::vector<double> fon(n_active, 0.0);
+        std::vector<int> filled(n_active, 0);
+        const int n_gem = (layer == GeminalLayer::N)
+                              ? active_space_->n_n_geminals()
+                              : active_space_->n_m_geminals();
+        for (int g = 0; g < n_gem; ++g) {
+            const auto& gem = (layer == GeminalLayer::N)
+                                  ? active_space_->n_geminal(g)
+                                  : active_space_->m_geminal(g);
+            if (gem.scheme != tag) continue;
+            const int p = gem.orbitals[0];
+            const int q = gem.orbitals[1];
+            if (p < 0 || p >= n_active || q < 0 || q >= n_active) continue;
+            fon[p] = gem.fon_p;
+            fon[q] = gem.fon_q;
+            filled[p] = 1;
+            filled[q] = 1;
+        }
+        return std::make_pair(std::move(fon), std::move(filled));
+    };
+
+    const int label_w = 22;
+    const int cell_w = 12;
+    const int rule_w = label_w + cell_w * n_active + 4;
+    const std::string rule(rule_w, '-');
+
+    outfile->Printf("\n    Fractional Occupation Numbers (active orbitals)\n");
+    outfile->Printf("    %s\n", rule.c_str());
+
+    // One header line per scheme tag present in n_geminals_.
+    for (size_t i = 0; i < scheme_tags.size(); ++i) {
+        outfile->Printf("      %-14s Scheme %d: %s\n",
+                        i == 0 ? "Geminal Pairs" : "",
+                        scheme_tags[i],
+                        pair_partition_label(scheme_tags[i]).c_str());
+    }
+    outfile->Printf("    %s\n", rule.c_str());
+
+    // Row: Orbital (global MO index + irrep label; REKS forces C1 -> always "A").
+    outfile->Printf("      %-14s ", "Orbital");
+    for (int k = 0; k < n_active; ++k) {
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%d%s", active_mo_indices_[k] + 1, "A");
+        outfile->Printf(" %10s ", buf);
+    }
+    outfile->Printf("\n");
+
+    // Row: Energy (Ha) from epsilon_a_ (irrep 0; REKS is C1).
+    outfile->Printf("      %-14s ", "Energy (Ha)");
+    for (int k = 0; k < n_active; ++k) {
+        outfile->Printf(" %10.6f ", epsilon_a_->get(0, active_mo_indices_[k]));
+    }
+    outfile->Printf("\n");
+
+    // Row: REKS orbital letter (a / b / c / ...).
+    outfile->Printf("      %-14s ", "REKS label");
+    for (int k = 0; k < n_active; ++k) {
+        const std::string& lab = (k < static_cast<int>(orb_letters.size()))
+                                     ? orb_letters[k]
+                                     : std::string(1, static_cast<char>('a' + k));
+        outfile->Printf(" %10s ", lab.c_str());
+    }
+    outfile->Printf("\n");
+
+    // One n-FON / m-FON pair of rows per scheme tag.
+    const bool have_m = active_space_->n_m_geminals() > 0;
+    for (int tag : scheme_tags) {
+        {
+            auto [n_fon, filled] = build_fon(GeminalLayer::N, tag);
+            char header[32];
+            std::snprintf(header, sizeof(header), "n-FON (Scheme%d)", tag);
+            outfile->Printf("      %-13s", header);
+            for (int k = 0; k < n_active; ++k) {
+                if (filled[k]) outfile->Printf(" %10.6f ", n_fon[k]);
+                else           outfile->Printf(" %10s ", "--");
+            }
+            outfile->Printf("\n");
+        }
+        if (have_m) {
+            auto [m_fon, filled] = build_fon(GeminalLayer::M, tag);
+            char header[32];
+            std::snprintf(header, sizeof(header), "m-FON (Scheme%d)", tag);
+            outfile->Printf("      %-13s", header);
+            for (int k = 0; k < n_active; ++k) {
+                if (filled[k]) outfile->Printf(" %10.6f ", m_fon[k]);
+                else           outfile->Printf(" %10s ", "--");
             }
             outfile->Printf("\n");
         }
     }
 
-    // SA coupling Fock in MO basis (the matrix the SCF drives to block-diagonal form).
-    // Diagonal = SA orbital energies; off-diagonal between core/active/virt = orbital
-    // rotation gradient (should -> 0 at convergence). Window: 4 core + active + 4 virt,
-    // matching the MO-CONSISTENCY block above.
-    if (reks_debug_ >= 1 && F_reks_MO_) {
-        const int nmo = F_reks_MO_->ncol();
-        double** Fp = F_reks_MO_->pointer(0);
-
-        int act_min = active_mo_indices_[0], act_max = active_mo_indices_[0];
-        for (int idx : active_mo_indices_) {
-            act_min = std::min(act_min, idx);
-            act_max = std::max(act_max, idx);
-        }
-        const int mo_lo = std::max(0, act_min - 4);
-        const int mo_hi = std::min(nmo - 1, act_max + 4);
-        const int nshow = mo_hi - mo_lo + 1;
-
-        outfile->Printf("\n  [F_REKS_MO] SA coupling Fock in MO basis "
-                        "(4 core + active + 4 virt; off-diag occ/act -> 0 at convergence):\n");
-
-        // Header and value columns both 12 chars wide for clean alignment.
-        outfile->Printf("%21s", "");
-        for (int j = 0; j < nshow; ++j) {
-            int mo_j = mo_lo + j;
-            const char* tag = (mo_j < act_min) ? "core" : (mo_j > act_max ? "virt" : "act ");
-            outfile->Printf("  %s[%4d]", tag, mo_j);
-        }
-        outfile->Printf("\n");
-
-        for (int i = 0; i < nshow; ++i) {
-            int mo_i = mo_lo + i;
-            const char* tag = (mo_i < act_min) ? "core" : (mo_i > act_max ? "virt" : "act ");
-            outfile->Printf("           %s[%4d]", tag, mo_i);
-            for (int j = 0; j < nshow; ++j) {
-                int mo_j = mo_lo + j;
-                outfile->Printf("   %+9.5f", Fp[mo_i][mo_j]);
-            }
-            outfile->Printf("\n");
-        }
-    }
-
-    // SI Hamiltonian (pre-diagonalization). Unconditional: it is the primary
-    // ingredient used to obtain SSR state energies and is referenced from
-    // every downstream block.
-    if (!si_result_.hamiltonian.empty()) {
-        const int nsi = si_result_.n_states;
-        if (nsi > 0) {
-            auto hnames = active_space_->get_si_config_names();
-            // Fixed block size: REKS(4,4)-18SI fits on one row; REKS(6,6)-27SI wraps.
-            const int ncol = std::max(1, reks::REKSActiveSpace::kSIBlockColumns);
-            const int nblocks = (nsi + ncol - 1) / ncol;
-
-            auto print_named_matrix = [&](const char* title, const std::vector<double>& M) {
-                outfile->Printf("\n    %s (%dx%d)\n", title, nsi, nsi);
-                outfile->Printf("    -----------------------------------------\n");
-                for (int b = 0; b < nblocks; ++b) {
-                    const int j0 = b * ncol;
-                    const int j1 = std::min(j0 + ncol, nsi);
-                    outfile->Printf("      %-12s", "");
-                    for (int j = j0; j < j1; ++j) {
-                        const std::string nm =
-                            (j < static_cast<int>(hnames.size())) ? hnames[j] : "cfg" + std::to_string(j);
-                        outfile->Printf("  %12s", nm.c_str());
-                    }
-                    outfile->Printf("\n");
-                    for (int i = 0; i < nsi; ++i) {
-                        const std::string nm =
-                            (i < static_cast<int>(hnames.size())) ? hnames[i] : "cfg" + std::to_string(i);
-                        outfile->Printf("      %-12s", nm.c_str());
-                        for (int j = j0; j < j1; ++j) {
-                            outfile->Printf("  %+12.6f", M[i * nsi + j]);
-                        }
-                        outfile->Printf("\n");
-                    }
-                    if (b + 1 < nblocks) outfile->Printf("\n");
-                }
-                outfile->Printf("    -----------------------------------------\n");
-            };
-
-            print_named_matrix("Pre-diagonalization SI Hamiltonian", si_result_.hamiltonian);
-            if (!si_result_.overlap.empty()) {
-                print_named_matrix("SI Overlap S", si_result_.overlap);
-            }
-        }
-    }
-
-    // Build pair-pair ERI tiles for the print_lagrangian_eri_table block.
-    // Pass full canonical pair list (p,q) with p<q over active orbitals so the
-    // table can read (pq|st) for every off-diagonal pair-pair coupling.
-    reks::ActiveEriTiles pair_eris_for_print;
-    const int n_act_for_print = static_cast<int>(active_mo_indices_.size());
-    if (n_act_for_print >= 2) {
-        std::vector<std::pair<int,int>> full_pairs;
-        full_pairs.reserve(static_cast<size_t>(n_act_for_print) * (n_act_for_print - 1) / 2);
-        for (int p = 0; p < n_act_for_print; ++p)
-            for (int q = p + 1; q < n_act_for_print; ++q) full_pairs.emplace_back(p, q);
-        pair_eris_for_print = compute_active_mo_eri(active_mo_indices_, full_pairs);
-    }
-
-    active_space_->print_si_results(E_micro_, si_result_, pair_eris_for_print);
+    outfile->Printf("    %s\n", rule.c_str());
 }
 
 std::shared_ptr<REKS> REKS::c1_deep_copy(std::shared_ptr<BasisSet> basis) {

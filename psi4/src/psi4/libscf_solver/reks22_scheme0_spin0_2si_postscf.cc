@@ -311,44 +311,5 @@ void REKS22_Scheme0_Spin0_2SI::fill_SI_overlap(
     S[1 * n + 1] = 1.0;
 }
 
-void REKS22_Scheme0_Spin0_2SI::print_si_results(
-    const std::vector<double>& E_micro,
-    const SIResult& si_result) const {
-
-    double W_ab = lagrangians_[0];
-    const auto& si = si_result;
-
-    outfile->Printf("\n  ============================================================\n");
-    outfile->Printf("                    SI-SA-REKS State Energies\n");
-    outfile->Printf("  ------------------------------------------------------------\n");
-    print_microstate_energies(E_micro);
-
-    // Diagonal elements (from Hamiltonian diagonal)
-    outfile->Printf("\n  Diagonal State Energies:\n");
-    outfile->Printf("    E_PPS1 (Perfectly Paired Singlet) = %20.12f Ha\n", si.hamiltonian[0]);
-    outfile->Printf("    E_OSS1 (Open-Shell Singlet)       = %20.12f Ha\n", si.hamiltonian[3]);
-
-    // Off-diagonal coupling
-    outfile->Printf("\n  Off-diagonal Coupling:\n");
-    outfile->Printf("    W_ab (Lagrange multiplier)         = %20.12f Ha\n", W_ab);
-    outfile->Printf("    H_12 = W_ab*(sqrt(n0_a)-sqrt(n0_b))         = %20.12f Ha\n", si.hamiltonian[1]);
-
-    // 2SI-2SA eigenvalues
-    outfile->Printf("\n  2SI-2SA-REKS State Energies:\n");
-    outfile->Printf("    %-20s %22s %14s %14s\n", "", "E (Ha)", "C_PPS1", "C_OSS1");
-    outfile->Printf("    %s\n", std::string(70, '-').c_str());
-    for (int i = 0; i < 2; ++i) {
-        outfile->Printf("    SSR State S%d         %22.12f %14.8f %14.8f\n", i, si.energies[i],
-                        si.coeffs[i * 2 + 0], si.coeffs[i * 2 + 1]);
-    }
-
-    // Excitation energy
-    double excitation_eV = (si.energies[1] - si.energies[0]) * 27.211386;
-    outfile->Printf("\n  S0 -> S1 Excitation Energy:\n");
-    outfile->Printf("    Delta E = %20.12f Ha = %12.6f eV\n", si.energies[1] - si.energies[0], excitation_eV);
-
-    outfile->Printf("  ============================================================\n\n");
-}
-
 }  // namespace reks
 }  // namespace psi

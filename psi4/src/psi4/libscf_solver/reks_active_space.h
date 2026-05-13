@@ -69,6 +69,10 @@ class REKSActiveSpace {
 public:
     virtual ~REKSActiveSpace() = default;
 
+    /// Max columns in one printed block of SI tables (Hamiltonian, Table A).
+    /// Sized so REKS(4,4)-18SI fits on one row; REKS(6,6)-27SI wraps to two blocks.
+    static constexpr int kSIBlockColumns = 18;
+
     /// Number of active electrons (N in REKS(N,M))
     virtual int n_electrons() const = 0;
 
@@ -566,6 +570,19 @@ public:
         return names;
     }
 
+    /// Method label "<K>SI-<L>SA-REKS(<N>,<M>)" e.g. "18SI-3SA-REKS(4,4)".
+    /// SA-only modules (n_si == n_sa or n_si == 0) drop the SI prefix.
+    virtual std::string get_method_label() const {
+        const int N = n_electrons();
+        const int M = n_orbitals();
+        const int L = n_sa_configs();
+        const int K = n_si_states();
+        std::string s;
+        if (K > 0 && K != L) s = std::to_string(K) + "SI-";
+        s += std::to_string(L) + "SA-REKS(" + std::to_string(N) + "," + std::to_string(M) + ")";
+        return s;
+    }
+
     /// Set HF exchange fraction (from functional->x_alpha()).
     void set_hf_exchange_fraction(double x_alpha) { x_alpha_ = x_alpha; }
 
@@ -606,10 +623,19 @@ public:
     /// Print microstate energies with determinant labels.
     void print_microstate_energies(const std::vector<double>& E_micro) const;
 
-    /// Polymorphic SI-SA energy print; si_result may be empty for REKS(2,2).
-    virtual void print_si_results(
-        const std::vector<double>& E_micro,
-        const SIResult& si_result) const = 0;
+    /// Joint Lagrangian eps_pq + (pq|st) table over canonical pairs (p,q), p<q, for SSR(N,N).
+    /// Empty pair_eris -> ERI columns omitted; tiles required for every (p,q) when supplied.
+    void print_lagrangian_eri_table(const ActiveEriTiles& pair_eris) const;
+
+    /// Print one named (nsi x nsi) SI-block matrix (H or S), row-major in M.
+    /// Handles wide blocks via kSIBlockColumns wrapping.
+    void print_si_matrix(const char* title, const std::vector<double>& M, int nsi) const;
+
+    /// Print adiabatic SI eigenstate energies as a single block.
+    void print_adiabatic_energies(const SIResult& sir) const;
+
+    /// Print S0 -> Si excitation energies (Ha + eV); no-op when n_states < 2.
+    void print_excitation_energies(const SIResult& sir) const;
 
     // REKS(2,2) SA module
     static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa(double w_pps = 1.0/2.0);
@@ -701,7 +727,8 @@ private:
  * @class REKSGeneratedSpace
  * @brief Intermediate base for generated REKS(N,M) variants. Provides generic
  * storage and default structural methods; subclasses implement init_microstates,
- * compute_config_weights/derivs, fill_SI_hamiltonian, and print_si_results.
+ * compute_config_weights/derivs, and fill_SI_hamiltonian. Adiabatic/excitation/
+ * H/S/FON printing lives in the base class and the REKS driver.
  */
 class REKSGeneratedSpace : public REKSActiveSpace {
 public:

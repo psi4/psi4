@@ -242,11 +242,5 @@ void REKS22_Scheme0_Spin0_2SA::fill_SI_hamiltonian(
     throw PSIEXCEPTION("REKS22_Scheme0_Spin0_2SA: SA module has no SI Hamiltonian");
 }
 
-void REKS22_Scheme0_Spin0_2SA::print_si_results(
-    const std::vector<double>& /*E_micro*/,
-    const SIResult& /*si_result*/) const {
-    throw PSIEXCEPTION("REKS22_Scheme0_Spin0_2SA: SA module has no SI results");
-}
-
 }  // namespace reks
 }  // namespace psi

@@ -6262,48 +6262,5 @@ void REKS44_Scheme0_Spin0_18SI::fill_SI_overlap(
     S[17 * n + 17] = 1.0;
 }
 
-void REKS44_Scheme0_Spin0_18SI::print_si_results(
-    const std::vector<double>& E_micro,
-    const SIResult& si_result) const {
-
-    outfile->Printf("\n  ============================================================\n");
-    outfile->Printf("                 18SI-3SA-REKS(4,4) State Energies\n");
-    outfile->Printf("  ------------------------------------------------------------\n");
-    print_microstate_energies(E_micro);
-
-    // Diagonal configuration energies (from Hamiltonian diagonal)
-    int n = si_result.n_states;
-    outfile->Printf("\n  Diagonal Configuration Energies:\n");
-    outfile->Printf("    E_PPS1 (Perfectly Paired Singlet) = %20.12f Ha\n", si_result.hamiltonian[0 * n + 0]);
-    outfile->Printf("    E_OSS1 (Open-Shell Singlet)       = %20.12f Ha\n", si_result.hamiltonian[1 * n + 1]);
-    outfile->Printf("    E_OSS2 (Open-Shell Singlet)       = %20.12f Ha\n", si_result.hamiltonian[2 * n + 2]);
-
-    // Lagrangian couplings
-    outfile->Printf("\n  Response Lagrangians:\n");
-    outfile->Printf("    W_ad (a,d pair)                   = %20.12f Ha\n", lagrangians_[0]);
-    outfile->Printf("    W_bc (b,c pair)                   = %20.12f Ha\n", lagrangians_[1]);
-    outfile->Printf("    W_ac (a,c inter-pair)             = %20.12f Ha\n", lagrangians_[2]);
-    outfile->Printf("    W_bd (b,d inter-pair)             = %20.12f Ha\n", lagrangians_[3]);
-
-    // 18SI eigenvalues
-    int n_print = std::min(18, static_cast<int>(si_result.energies.size()));
-    outfile->Printf("\n  18SI-3SA-REKS(4,4) Adiabatic State Energies:\n");
-    for (int i = 0; i < n_print; ++i) {
-        outfile->Printf("    SSR State S%d  %22.12f Ha\n", i, si_result.energies[i]);
-    }
-
-    // Excitation energies
-    if (si_result.energies.size() >= 2) {
-        outfile->Printf("\n  Excitation Energies:\n");
-        for (int i = 1; i < n_print && i < 4; ++i) {
-            double exc_eV = (si_result.energies[i] - si_result.energies[0]) * 27.21138624598;
-            outfile->Printf("    S0 -> S%d: Delta E = %12.6f Ha = %12.6f eV\n",
-                            i, si_result.energies[i] - si_result.energies[0], exc_eV);
-        }
-    }
-
-    outfile->Printf("  ============================================================\n\n");
-}
-
 }  // namespace reks
 }  // namespace psi

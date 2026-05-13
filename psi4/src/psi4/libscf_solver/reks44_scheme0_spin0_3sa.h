@@ -49,10 +49,6 @@ public:
         const std::vector<int>& active_mo_indices,
         const ActiveEriTiles& active_eri) const override;
 
-    void print_si_results(
-        const std::vector<double>& E_micro,
-        const SIResult& si_result) const override;
-
 private:
     void init_microstates();
 

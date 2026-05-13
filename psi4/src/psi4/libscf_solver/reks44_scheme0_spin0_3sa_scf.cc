@@ -628,11 +628,5 @@ void REKS44_Scheme0_Spin0_3SA::fill_SI_hamiltonian(
     throw PSIEXCEPTION("REKS44_Scheme0_Spin0_3SA: SA module has no SI Hamiltonian");
 }
 
-void REKS44_Scheme0_Spin0_3SA::print_si_results(
-    const std::vector<double>& /*E_micro*/,
-    const SIResult& /*si_result*/) const {
-    throw PSIEXCEPTION("REKS44_Scheme0_Spin0_3SA: SA module has no SI results");
-}
-
 }  // namespace reks
 }  // namespace psi

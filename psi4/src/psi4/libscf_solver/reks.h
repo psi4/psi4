@@ -120,6 +120,10 @@ class REKS : public HF {
     void assemble_K_pattern(int p, SharedMatrix out) const;
     void assemble_wK_pattern(int p, SharedMatrix out) const;
 
+    // Refill C_core_active_buffer_ with [Ca_(:,0..Ncore_), Ca_(:,active_mo_indices_)].
+    // Lazy-allocates if shape mismatch.
+    void fill_C_core_active();
+
     /// Ca_ snapshot at the AO->MO Fock transform. compute_si() must use this
     /// (not post-convergence Ca_, which form_C/form_D mutate via phase-fix /
     /// localization).
@@ -130,6 +134,19 @@ class REKS : public HF {
     SharedMatrix Temp_work_;
     std::vector<SharedMatrix> F_MO_alpha_sa_;
     std::vector<SharedMatrix> F_MO_beta_sa_;
+
+    // Persistent workspace for build_generalized_fock(). Aliased to its return
+    // value. Callers must not hold the SharedMatrix across another call.
+    mutable SharedMatrix F_gen_workspace_;
+
+    // Per-iter Ca_subset("SO","OCC") cache. Filled in form_D, read in
+    // build_sa_focks within the same SCF iter (Ca_ does not change between
+    // them).
+    SharedMatrix C_occ_cache_;
+
+    // (Ncore + n_active) column subset of Ca_, refilled at each use site.
+    // Avoids per-iter make_shared in build_sa_focks/compute_si.
+    SharedMatrix C_core_active_buffer_;
 
     // UKS XC for microstates whose D_alpha may differ from D_beta.
     std::shared_ptr<psi::UV> uv_potential_;
@@ -405,9 +422,6 @@ class REKS : public HF {
     /// Stores results in si_result_ and fills E_micro_[n_sa..n_total-1].
     void compute_si();
 
-    /// Print SI-SA state energies (called after SCF convergence)
-    void print_SI_energies();
-
     /// Pure result of state-property computation; print + register live elsewhere.
     struct SIProperties {
         std::vector<std::array<double, 3>> perm_dipole;   ///< [n_si], atomic units
@@ -418,8 +432,24 @@ class REKS : public HF {
     /// Pure: permanent + transition dipoles + oscillator strengths from si_result_.
     SIProperties compute_state_properties() const;
 
-    /// Print state properties to outfile (K labels module).
-    void print_state_properties(const SIProperties& props, int K) const;
+    /// Always-on MO-consistency block (Ca vs Ca_fock_transform; window around active).
+    void print_mo_consistency() const;
+
+    /// Debug-only F_REKS_MO block (off-diag occ/act -> 0 at convergence).
+    void print_f_reks_mo_debug() const;
+
+    /// `==> METHOD State Properties (K=N) <==` section banner.
+    void print_state_properties_header(int K) const;
+
+    /// SI Hamiltonian + Overlap matrices (uses REKSActiveSpace::print_si_matrix).
+    void print_si_hamiltonian_overlap() const;
+
+    /// Per-active-orbital occupations from n-/m-geminals plus orbital energies
+    /// and the geminal pair partitioning of every available scheme.
+    void print_fon_table() const;
+
+    /// Trans dipoles + oscillator strengths (K labels module).
+    void print_state_dipoles(const SIProperties& props, int K) const;
 
     /// Register SI-module data as wfn variables under "<BASE> K=<K>" (and bare
     /// base when primary_alias). Sole call site of set_array_variable for SI data.
