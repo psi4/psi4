@@ -5454,8 +5454,18 @@ void REKS::form_C(double shift) {
     // eps already shift-clean (undo above + SwapOrbs reorder in post_diag).
     double* eps_p = eps->pointer();
     double* eps_a = epsilon_a_->pointer(0);
-    for (int i = 0; i < N; ++i) {
-        eps_a[i] = eps_p[i];
+    if (gvb_diis_active_ && diis_formulation_ == DIISFormulation::CFM && F_reks_MO_) {
+        // CFM-DIIS Fa_=F^g (artificial diag i*ls); take eps from F_reks projected to
+        // new MO basis: F_phys_new = U^T F_reks_MO_ U.
+        auto F_phys_new = linalg::triplet(U, F_reks_MO_, U, true, false, false);
+        double** Fp = F_phys_new->pointer(0);
+        for (int i = 0; i < N; ++i) {
+            eps_a[i] = Fp[i][i];
+        }
+    } else {
+        for (int i = 0; i < N; ++i) {
+            eps_a[i] = eps_p[i];
+        }
     }
     epsilon_b_->copy(*epsilon_a_);
 
@@ -7271,6 +7281,23 @@ void REKS::log_jk_xc_summary_(const char* phase_label,
         }
         outfile->Printf("\n");
     }
+}
+
+std::vector<std::string> REKS::get_iter_accel_labels() const {
+    std::vector<std::string> labels;
+    if (iteration_ <= 0) return labels;
+
+    if (gvb_diis_active_) {
+        labels.emplace_back(diis_formulation_ == DIISFormulation::ORBITAL
+                                ? "ORB-GVB-DIIS"
+                                : "CFM-GVB-DIIS");
+    } else if (use_trah_) {
+        labels.emplace_back("TRAH");
+    }
+    if (kdiis_active_) {
+        labels.emplace_back("kDIIS");
+    }
+    return labels;
 }
 
 }  // namespace scf

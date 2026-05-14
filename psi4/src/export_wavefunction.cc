@@ -500,6 +500,10 @@ void export_wavefunction(py::module& m) {
              "Returns number of active orbitals")
         .def("get_active_mo_indices", &scf::REKS::get_active_mo_indices,
              "Returns MO indices of active orbitals (length n_active_orbitals)")
+        .def("get_iter_accel_labels", &scf::REKS::get_iter_accel_labels,
+             "Returns REKS-specific accelerator labels active in the current SCF "
+             "iteration (CFM-GVB-DIIS, ORB-GVB-DIIS, TRAH, kDIIS). Consumed by "
+             "scf_iterator.py to populate the `@REKS iter ... SHIFT/...` status string.")
         // SI accessors
         .def("SI_hamiltonian", &scf::REKS::SI_hamiltonian, "Returns SI Hamiltonian as Matrix (n x n)")
         .def("SI_energies", &scf::REKS::SI_energies, "Returns SI eigenvalues as Vector (n)")

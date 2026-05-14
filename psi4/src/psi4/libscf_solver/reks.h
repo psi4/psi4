@@ -676,6 +676,10 @@ class REKS : public HF {
         return active_mo_indices_;
     }
 
+    /// Active accelerators this SCF iter for `@REKS iter ...` status string;
+    /// labels in {"CFM-GVB-DIIS","ORB-GVB-DIIS","TRAH","kDIIS"}, empty at iter<=0.
+    [[nodiscard]] std::vector<std::string> get_iter_accel_labels() const;
+
 };
 
 }  // namespace scf
