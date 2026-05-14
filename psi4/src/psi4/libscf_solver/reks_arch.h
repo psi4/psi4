@@ -35,9 +35,6 @@
 
 namespace psi {
 namespace reks {
-
-class ActiveEriTiles;  // defined in reks_active_space.h
-
 namespace arch {
 
 enum class Variant {
@@ -76,12 +73,11 @@ struct DiagDeps {
 };
 
 struct PairDeps {
-    std::vector<int>           microstate_reads;
+    std::vector<int>           microstate_reads;   // L indices read from E_micro[L]
     std::vector<int>           n_geminal_reads;
     std::vector<int>           m_geminal_reads;
     std::vector<DeltaKey>      delta_reads;
     std::vector<LagrangianKey> lagrangian_reads;
-    std::vector<EriPair>       eri_reads;
 };
 
 struct SCFExtras {
@@ -142,13 +138,12 @@ struct StudioFns {
 
     double (*compute_H_offdiag)(int K_i, int K_j,
                                 const FONSnapshot& fons,
+                                const std::vector<double>& E_micro,
                                 const std::vector<double>& deltas,
-                                const std::vector<double>& lagrangians,
-                                const ::psi::reks::ActiveEriTiles* eri);
+                                const std::vector<double>& lagrangians);
 
     void   (*compute_RDM_block)(int K_i, int K_j,
                                 const FONSnapshot& fons,
-                                const ::psi::reks::ActiveEriTiles* eri,
                                 double* block_out, int N);
 
     bool   (*has_b50_pair)(int K_i, int K_j);

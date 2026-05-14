@@ -378,7 +378,11 @@ void REKS22_Scheme0_Spin0_3SI::compute_n_geminal_energy_derivs(
 
 void REKS22_Scheme0_Spin0_3SI::fill_SI_hamiltonian(
     std::vector<double>& H, int n,
+#ifdef REKS_STUDIO_SELFCHECK
+    const std::vector<double>& E_micro,
+#else
     const std::vector<double>& /*E_micro*/,
+#endif
     const std::vector<SharedMatrix>& /*F_alpha_MO*/,
     const std::vector<SharedMatrix>& /*F_beta_MO*/,
     const std::vector<double>& lagrangians,
@@ -417,7 +421,7 @@ void REKS22_Scheme0_Spin0_3SI::fill_SI_hamiltonian(
         for (auto pp : pairs) {
             int Ki = pp.first, Kj = pp.second;
             const double studio_H = studio_ref_22().fns->compute_H_offdiag(
-                Ki, Kj, fons, deltas, lagrangians, nullptr);
+                Ki, Kj, fons, E_micro, deltas, lagrangians);
             studio_check_scalar(H[Ki * n + Kj], studio_H, "fill_SI_hamiltonian", Ki, Kj);
             studio_check_scalar(H[Kj * n + Ki], studio_H, "fill_SI_hamiltonian(sym)", Kj, Ki);
         }
@@ -473,7 +477,7 @@ void REKS22_Scheme0_Spin0_3SI::fill_diabatic_RDM(
             int Ki = pp.first, Kj = pp.second;
             std::fill(studio_block.begin(), studio_block.end(), 0.0);
             studio_ref_22().fns->compute_RDM_block(
-                Ki, Kj, fons, nullptr, studio_block.data(), n_active);
+                Ki, Kj, fons, studio_block.data(), n_active);
             for (int p = 0; p < n_active; ++p) {
                 for (int q = 0; q < n_active; ++q) {
                     const size_t i_ij = ((Ki * n_si + Kj) * n_active + p) * n_active + q;

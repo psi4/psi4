@@ -87,9 +87,9 @@ static const DiagDeps DIAG_DEPS[N_CONFIGS] = {
 //   H[0,1] = (sqrt(n0_a) - sqrt(n0_b)) * W_ab    PPS1-OSS1
 //   H[0,2] = 0                                    PPS1-DES1 (no deps -> nullptr)
 //   H[1,2] = (sqrt(n0_a) + sqrt(n0_b)) * W_ab    OSS1-DES1
-// Pure FON+Lagrangian formulas: microstate_reads = delta_reads = eri_reads = {}.
-static const PairDeps PAIR_DEPS_01 = { {}, {0}, {}, {}, {0}, {} };  // (0,1) and (1,0)
-static const PairDeps PAIR_DEPS_12 = { {}, {0}, {}, {}, {0}, {} };  // (1,2) and (2,1)
+// Pure FON+Lagrangian formulas: microstate_reads = delta_reads = {}.
+static const PairDeps PAIR_DEPS_01 = { {}, {0}, {}, {}, {0} };  // (0,1) and (1,0)
+static const PairDeps PAIR_DEPS_12 = { {}, {0}, {}, {}, {0} };  // (1,2) and (2,1)
 
 // ============================================================================
 // Helper formulas
@@ -228,9 +228,9 @@ const PairDeps* pair_deps_lookup(int K_i, int K_j) {
 
 double compute_H_offdiag(int K_i, int K_j,
                           const FONSnapshot& fons,
+                          const std::vector<double>& /*E_micro*/,
                           const std::vector<double>& /*deltas*/,
-                          const std::vector<double>& lagrangians,
-                          const ::psi::reks::ActiveEriTiles* /*eri*/) {
+                          const std::vector<double>& lagrangians) {
     const double n0_a = fons.n_fons[0].p;
     const double n0_b = fons.n_fons[0].q;
     const double W_ab = lagrangians[0];
@@ -251,7 +251,6 @@ double compute_H_offdiag(int K_i, int K_j,
 
 void compute_RDM_block(int K_i, int K_j,
                         const FONSnapshot& fons,
-                        const ::psi::reks::ActiveEriTiles* /*eri*/,
                         double* block_out, int N) {
     // Zero block.
     for (int i = 0; i < N * N; ++i) block_out[i] = 0.0;

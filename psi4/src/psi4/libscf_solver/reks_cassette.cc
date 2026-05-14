@@ -59,7 +59,6 @@ Cassette make_cassette(StudioRef           studio,
     std::set<int>           ms_set, ngem_set, mgem_set;
     std::set<DeltaKey>      delta_set;
     std::set<LagrangianKey> lagr_set;
-    std::set<EriPair>       eri_set;
 
     // Diagonal contributions: every K in K_indices participates as H[K, K].
     for (int K : c.K_indices) {
@@ -83,7 +82,6 @@ Cassette make_cassette(StudioRef           studio,
             mgem_set  .insert(p->m_geminal_reads  .begin(), p->m_geminal_reads  .end());
             delta_set .insert(p->delta_reads      .begin(), p->delta_reads      .end());
             lagr_set  .insert(p->lagrangian_reads .begin(), p->lagrangian_reads .end());
-            eri_set   .insert(p->eri_reads        .begin(), p->eri_reads        .end());
         }
     }
 
@@ -92,7 +90,7 @@ Cassette make_cassette(StudioRef           studio,
     c.m_geminals_active         = sorted_unique_from_set(mgem_set);
     c.deltas_to_compute         = sorted_unique_from_set(delta_set);
     c.lagrangians_to_accumulate = sorted_unique_from_set(lagr_set);
-    c.eri_tiles_to_build        = sorted_unique_from_set(eri_set);
+    c.eri_tiles_to_build.clear();  // reserved for Phase 1 runtime ERI plumbing
 
     c.is_active_microstate.assign(studio.data->n_microstates, 0);
     for (int L : c.microstates_to_build_F_MO) c.is_active_microstate[L] = 1;
