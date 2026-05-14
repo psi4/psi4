@@ -72,32 +72,27 @@ constexpr LagrangianPair LAGRANGIAN_PAIRS[N_LAGRANGIAN_PAIRS] = {
     {0, 1},
 };
 
-// DIAG_DEPS per K — extracted from formula bodies in
-// reks22_scheme0_spin0_3si_postscf.cc:90-101 (PPS1), 103-108 (OSS1),
-// 237-250 (DES1). microstate_writes = L indices where C_L[L] is non-zero.
-// n_geminal_reads = which n_geminals the formula reads (only g=0 in (2,2)).
-// m_geminal_reads = {} (no m-FON dependence in C_L for (2,2)).
-//
-// Note: DIAG_DEPS are non-constexpr because std::vector cannot be constexpr.
-// They are file-scope static, built once at static-init time.
+// DIAG_DEPS[K]: support sets of compute_C_L for config K.
+//   microstate_writes : L indices where C_L[L] is non-zero
+//   n_geminal_reads   : which n_geminals_[g] the formula reads
+//   m_geminal_reads   : which m_geminals_[g] the formula reads
+// Non-constexpr because std::vector cannot be constexpr; built once at static-init.
 static const DiagDeps DIAG_DEPS[N_CONFIGS] = {
     /* K=0 PPS1 */ { {0, 1, 2, 3}, {0}, {} },
     /* K=1 OSS1 */ { {2, 3},       {},  {} },
     /* K=2 DES1 */ { {0, 1, 2, 3}, {0}, {} },
 };
 
-// PAIR_DEPS for off-diagonal H[K_i,K_j] formulas in (2,2) 3SI:
+// PAIR_DEPS for off-diagonal H[K_i,K_j]:
 //   H[0,1] = (sqrt(n0_a) - sqrt(n0_b)) * W_ab    PPS1-OSS1
-//   H[0,2] = 0                                    PPS1-DES1 (no deps)
+//   H[0,2] = 0                                    PPS1-DES1 (no deps -> nullptr)
 //   H[1,2] = (sqrt(n0_a) + sqrt(n0_b)) * W_ab    OSS1-DES1
-// microstate_reads = {} (no F_MO[L] reads; pure FON+Lagrangian formulas).
-// delta_reads     = {} (no Delta integrals in (2,2)).
-// eri_reads       = {} (no ERI tiles in SI).
+// Pure FON+Lagrangian formulas: microstate_reads = delta_reads = eri_reads = {}.
 static const PairDeps PAIR_DEPS_01 = { {}, {0}, {}, {}, {0}, {} };  // (0,1) and (1,0)
 static const PairDeps PAIR_DEPS_12 = { {}, {0}, {}, {}, {0}, {} };  // (1,2) and (2,1)
 
 // ============================================================================
-// Helper formulas (byte-identical to reks22_scheme0_spin0_3si_postscf.cc)
+// Helper formulas
 // ============================================================================
 
 inline void weights_PPS1(const FONSnapshot& fons, std::vector<double>& C_L) {
@@ -208,7 +203,7 @@ void compute_n_weight_derivs(int K, int g,
 
     switch (K) {
         case 0: derivs_PPS1_pps_fon(fons, dC, d2C); break;
-        case 1: /* OSS1: zero n-FON deriv (verified 3si_postscf.cc:155-162) */ break;
+        case 1: /* OSS1 has no n-FON dependence */ break;
         case 2: derivs_DES1_pps_fon(fons, dC, d2C); break;
         default: break;
     }
@@ -268,19 +263,17 @@ void compute_RDM_block(int K_i, int K_j,
     if (a > b) { int tmp = a; a = b; b = tmp; }
 
     if (a == 0 && b == 1) {
-        // rho^[PPS1, OSS1] (and symmetric [OSS1, PPS1]) block
-        // Values verified from reks22_scheme0_spin0_3si_postscf.cc:349-356
-        // Note: legacy fills both (0,1) and (1,0) RDM block entries equally.
+        // rho^[PPS1, OSS1] block. Caller mirrors to rho^[OSS1, PPS1].
         const double t = 0.5 * std::sqrt(n0_a) - 0.5 * std::sqrt(n0_b);
         block_out[0 * N + 1] = t;
         block_out[1 * N + 0] = t;
     } else if (a == 1 && b == 2) {
-        // rho^[OSS1, DES1] block (verified 3si_postscf.cc:361-368)
+        // rho^[OSS1, DES1] block. Caller mirrors to rho^[DES1, OSS1].
         const double t = 0.5 * std::sqrt(n0_a) + 0.5 * std::sqrt(n0_b);
         block_out[0 * N + 1] = t;
         block_out[1 * N + 0] = t;
     }
-    // (0,2) PPS1-DES1: no contribution (zero block).
+    // (0,2) PPS1-DES1: zero block.
 }
 
 bool has_b50_pair(int /*K_i*/, int /*K_j*/) {
@@ -318,23 +311,23 @@ const StudioFns STUDIO_FNS = {
 
 }  // namespace
 
-StudioRef make_studio_reks22_s0_s0() {
-    return StudioRef{ Variant::Reks22_S0_S0, &STUDIO_DATA, &STUDIO_FNS };
+StudioRef make_studio_reks22_scheme0_spin0() {
+    return StudioRef{ Variant::Reks22_Scheme0_Spin0, &STUDIO_DATA, &STUDIO_FNS };
 }
 
 // ============================================================================
 // Global dispatcher: make_studio(N, M, scheme, spin)
-// (Phase 0: only REKS(2,2) scheme=0 spin=0 implemented.)
 // ============================================================================
 
 StudioRef make_studio(int N, int M, int scheme, int spin) {
     if (N == 2 && M == 2 && scheme == 0 && spin == 0) {
-        return make_studio_reks22_s0_s0();
+        return make_studio_reks22_scheme0_spin0();
     }
-    (void)N; (void)M; (void)scheme; (void)spin;
     throw std::runtime_error(
-        "make_studio: variant not yet implemented "
-        "(only REKS(2,2) scheme=0 spin=0 in Phase 0).");
+        "make_studio: variant (N=" + std::to_string(N) +
+        ",M=" + std::to_string(M) +
+        ",scheme=" + std::to_string(scheme) +
+        ",spin=" + std::to_string(spin) + ") not registered");
 }
 
 }  // namespace arch

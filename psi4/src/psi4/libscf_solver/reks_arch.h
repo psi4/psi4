@@ -41,10 +41,10 @@ class ActiveEriTiles;  // defined in reks_active_space.h
 namespace arch {
 
 enum class Variant {
-    Reks22_S0_S0,
-    Reks44_S0_S0,
-    Reks44_S1_S0,
-    Reks66_S0_S0
+    Reks22_Scheme0_Spin0,
+    Reks44_Scheme0_Spin0,
+    Reks44_Scheme1_Spin0,
+    Reks66_Scheme0_Spin0
 };
 
 struct GeminalFON {

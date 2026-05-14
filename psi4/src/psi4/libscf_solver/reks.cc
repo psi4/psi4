@@ -27,6 +27,7 @@
  */
 
 #include "reks.h"
+#include "reks_arch.h"
 
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libpsi4util/process.h"

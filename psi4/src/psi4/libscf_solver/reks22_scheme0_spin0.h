@@ -48,7 +48,7 @@ namespace arch {
 //   2 = |a,b_|  open-shell ms=0
 //   3 = |a,b|   open-shell ms=+1
 
-StudioRef make_studio_reks22_s0_s0();
+StudioRef make_studio_reks22_scheme0_spin0();
 
 }  // namespace arch
 }  // namespace reks

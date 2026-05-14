@@ -38,8 +38,54 @@
 
 #include <cmath>
 
+#ifdef REKS_STUDIO_SELFCHECK
+#include "reks22_scheme0_spin0.h"
+#include <sstream>
+#endif
+
 namespace psi {
 namespace reks {
+
+#ifdef REKS_STUDIO_SELFCHECK
+namespace {
+
+inline arch::FONSnapshot studio_snapshot_22_sa(const REKSActiveSpace& self) {
+    arch::FONSnapshot fons;
+    fons.n_fons.push_back({self.n_geminal(0).fon_p, self.n_geminal(0).fon_q});
+    fons.m_fons.push_back({self.m_geminal(0).fon_p, self.m_geminal(0).fon_q});
+    return fons;
+}
+
+inline const arch::StudioRef& studio_ref_22_sa() {
+    static const arch::StudioRef ref = arch::make_studio_reks22_scheme0_spin0();
+    return ref;
+}
+
+inline void studio_check_vector_sa(const std::vector<double>& legacy,
+                                    const std::vector<double>& studio,
+                                    const char* tag, int K) {
+    if (legacy.size() != studio.size()) {
+        std::ostringstream oss;
+        oss << "REKS Studio selfcheck FAIL [" << tag << "] K=" << K
+            << ": legacy.size=" << legacy.size()
+            << " studio.size=" << studio.size();
+        throw PSIEXCEPTION(oss.str());
+    }
+    const double tol = 1e-13;
+    for (size_t i = 0; i < legacy.size(); ++i) {
+        const double diff = std::abs(legacy[i] - studio[i]);
+        if (diff > tol) {
+            std::ostringstream oss;
+            oss << "REKS Studio selfcheck FAIL [" << tag << "] K=" << K
+                << " L=" << i << ": legacy=" << legacy[i]
+                << " studio=" << studio[i] << " |diff|=" << diff;
+            throw PSIEXCEPTION(oss.str());
+        }
+    }
+}
+
+}  // anonymous namespace
+#endif  // REKS_STUDIO_SELFCHECK
 
 // --- Section 1: Constructor ---
 
@@ -95,6 +141,14 @@ void REKS22_Scheme0_Spin0_2SA::compute_weights_PPS1(std::vector<double>& C_L) co
     C_L[1] = 0.5 * n0_b;
     C_L[2] = -1.0 * f_interp_ab;
     C_L[3] = 1.0 * f_interp_ab;
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        std::vector<double> studio_C_L;
+        studio_ref_22_sa().fns->compute_C_L(0, studio_snapshot_22_sa(*this), studio_C_L);
+        studio_check_vector_sa(C_L, studio_C_L, "2SA::compute_weights_PPS1", 0);
+    }
+#endif
 }
 
 void REKS22_Scheme0_Spin0_2SA::compute_weights_OSS1(std::vector<double>& C_L) const {
@@ -102,6 +156,14 @@ void REKS22_Scheme0_Spin0_2SA::compute_weights_OSS1(std::vector<double>& C_L) co
 
     C_L[2] = 2.0;
     C_L[3] = -1.0;
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        std::vector<double> studio_C_L;
+        studio_ref_22_sa().fns->compute_C_L(1, studio_snapshot_22_sa(*this), studio_C_L);
+        studio_check_vector_sa(C_L, studio_C_L, "2SA::compute_weights_OSS1", 1);
+    }
+#endif
 }
 
 // --- Section 4: Weight Derivatives w.r.t. n-layer FONs ---
