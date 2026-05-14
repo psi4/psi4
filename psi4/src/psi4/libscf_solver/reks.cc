@@ -513,11 +513,11 @@ void REKS::finalize() {
 
             if (!E_micro_.empty() &&
                 std::abs(E_micro_[0]) >= reks::constants::ENERGY_THRESHOLD) {
-                if (!mo_consistency_printed) {
+                if (reks_debug_ >= 2 && !mo_consistency_printed) {
                     print_mo_consistency();
                     mo_consistency_printed = true;
                 }
-                if (reks_debug_ >= 1) print_f_reks_mo_debug();
+                if (reks_debug_ >= 2) print_f_reks_mo_debug();
 
                 print_state_properties_header(si_module_ids_[i]);
 
@@ -2447,7 +2447,7 @@ void REKS::reks_common_init() {
     C_micro_.assign(n_micro, 0.0);
 
     allocate_reks_matrices();
-    print_memory_footprint("after allocate_reks_matrices");
+    if (reks_debug_ >= 1) print_memory_footprint("after allocate_reks_matrices");
 
     if (functional_->needs_xc()) {
         Vb_ = SharedMatrix(factory_->create_matrix("V beta"));
@@ -2908,7 +2908,7 @@ void REKS::build_sa_focks() {
         wK_act_.clear();
     }
 
-    if (iteration_ == 1) {
+    if (iteration_ == 1 && reks_debug_ >= 1) {
         print_memory_footprint("after first JK populate (J_act_/K_act_/J_core_/K_core_)");
     }
 
