@@ -160,6 +160,8 @@ class REKS : public HF {
     /// Polarized version of functional (from build_polarized())
     std::shared_ptr<SuperFunctional> polarized_functional_;
 
+    std::vector<SharedMatrix> V_xc_alpha_sa_;
+    std::vector<SharedMatrix> V_xc_beta_sa_;
     std::vector<double> E_xc_sa_;
 
     int reks_debug_ = 0;           ///< 0=none, 1=energies, 2=matrices, 3=all

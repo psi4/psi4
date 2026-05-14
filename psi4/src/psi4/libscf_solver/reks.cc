@@ -2571,6 +2571,8 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     const std::size_t e_F_AO_b = mat_elems(F_beta_AO_buffer_);
     const std::size_t e_F_MO_a = vec_elems(F_MO_alpha_sa_);
     const std::size_t e_F_MO_b = vec_elems(F_MO_beta_sa_);
+    const std::size_t e_Vxc_a  = vec_elems(V_xc_alpha_sa_);
+    const std::size_t e_Vxc_b  = vec_elems(V_xc_beta_sa_);
     const std::size_t e_Dbase  = vec_elems(base_densities_);
     const std::size_t e_J_act  = vec_elems(J_act_);
     const std::size_t e_K_act  = vec_elems(K_act_);
@@ -2590,6 +2592,7 @@ void REKS::print_memory_footprint(const std::string& tag) const {
 
     const std::size_t e_total =
         e_F_AO_a + e_F_AO_b + e_F_MO_a + e_F_MO_b +
+        e_Vxc_a  + e_Vxc_b  +
         e_Dbase  +
         e_J_act  + e_K_act  + e_wK_act +
         e_J_core + e_K_core + e_wK_core +
@@ -2622,6 +2625,8 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     row_mat("F_beta_AO_buffer_",   F_beta_AO_buffer_,  e_F_AO_b);
     row_vec("F_MO_alpha_sa_ (MO)", F_MO_alpha_sa_, e_F_MO_a);
     row_vec("F_MO_beta_sa_  (MO)", F_MO_beta_sa_,  e_F_MO_b);
+    row_vec("V_xc_alpha_sa_",      V_xc_alpha_sa_, e_Vxc_a);
+    row_vec("V_xc_beta_sa_",       V_xc_beta_sa_,  e_Vxc_b);
     row_vec("base_densities_",    base_densities_, e_Dbase);
     row_vec("J_act_",              J_act_,  e_J_act);
     row_vec("K_act_",              K_act_,  e_K_act);
@@ -2941,9 +2946,6 @@ void REKS::build_sa_focks() {
 
     bool needs_xc = functional_->needs_xc();
 
-    // Per-L V_xc; scope-local so it dies at end of build_sa_focks.
-    std::vector<SharedMatrix> V_xc_alpha_sa, V_xc_beta_sa;
-
     if (needs_xc && rv_potential_) {
         if (reks_debug_ >= 2) {
             outfile->Printf("  Computing closed-shell XC on Da_ via RV; %d SA microstates via UV.\n",
@@ -2985,18 +2987,25 @@ void REKS::build_sa_focks() {
             }
         }
 
-        V_xc_alpha_sa.resize(n_sa_micro);
-        V_xc_beta_sa.resize(n_sa_micro);
+        if (static_cast<int>(V_xc_alpha_sa_.size()) != n_sa_micro) {
+            V_xc_alpha_sa_.resize(n_sa_micro);
+            V_xc_beta_sa_.resize(n_sa_micro);
+        }
         for (int L = 0; L < n_sa_micro; ++L) {
-            std::string suffix = " L=" + std::to_string(L);
-            V_xc_alpha_sa[L] = std::make_shared<Matrix>("V_xc_alpha" + suffix, nsopi_, nsopi_);
-            V_xc_beta_sa[L]  = std::make_shared<Matrix>("V_xc_beta"  + suffix, nsopi_, nsopi_);
+            if (!V_xc_alpha_sa_[L]) {
+                std::string suffix = " L=" + std::to_string(L);
+                V_xc_alpha_sa_[L] = std::make_shared<Matrix>("V_xc_alpha" + suffix, nsopi_, nsopi_);
+                V_xc_beta_sa_[L]  = std::make_shared<Matrix>("V_xc_beta"  + suffix, nsopi_, nsopi_);
+            } else {
+                V_xc_alpha_sa_[L]->zero();
+                V_xc_beta_sa_[L]->zero();
+            }
         }
 
         {
             timer_on("REKS: xc_compute (sa_focks uv)");
             ScopedStage _ss_xuv(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "xc_compute_sa_uv");
-            uv_potential_->compute_V_microstates(C_subset, occ_alpha, occ_beta, V_xc_alpha_sa, V_xc_beta_sa, E_xc_sa_);
+            uv_potential_->compute_V_microstates(C_subset, occ_alpha, occ_beta, V_xc_alpha_sa_, V_xc_beta_sa_, E_xc_sa_);
             timer_off("REKS: xc_compute (sa_focks uv)");
         }
 
@@ -3031,9 +3040,9 @@ void REKS::build_sa_focks() {
                 for (int h = 0; h < n_irrep; ++h) {
                     const int n = nsopi_[h];
                     if (n == 0) continue;
-                    double** ah = V_xc_alpha_sa[L]->pointer(h);
+                    double** ah = V_xc_alpha_sa_[L]->pointer(h);
                     double** as = Va_stk->pointer(h);
-                    double** bh = V_xc_beta_sa[L]->pointer(h);
+                    double** bh = V_xc_beta_sa_[L]->pointer(h);
                     double** bs = Vb_stk->pointer(h);
                     for (int i = 0; i < n; ++i) {
                         for (int j = 0; j < n; ++j) {
@@ -3049,8 +3058,8 @@ void REKS::build_sa_focks() {
                                 L, max_dva, max_dvb, std::abs(E_xc_sa_[L] - E_xc_stk),
                                 E_xc_sa_[L], E_xc_stk);
                 if (overwrite_with_stock) {
-                    V_xc_alpha_sa[L]->copy(Va_stk);
-                    V_xc_beta_sa[L]->copy(Vb_stk);
+                    V_xc_alpha_sa_[L]->copy(Va_stk);
+                    V_xc_beta_sa_[L]->copy(Vb_stk);
                     E_xc_sa_[L] = E_xc_stk;
                 }
             }
@@ -3062,8 +3071,8 @@ void REKS::build_sa_focks() {
         for (int L = 0; L < n_sa_micro; ++L) {
             const int alpha_idx = active_space_->get_alpha_base_idx(L);
             const int beta_idx = active_space_->get_beta_base_idx(L);
-            tr_D_Vxc_a_per_L_[L] = base_densities_[alpha_idx]->vector_dot(V_xc_alpha_sa[L]);
-            tr_D_Vxc_b_per_L_[L] = base_densities_[beta_idx]->vector_dot(V_xc_beta_sa[L]);
+            tr_D_Vxc_a_per_L_[L] = base_densities_[alpha_idx]->vector_dot(V_xc_alpha_sa_[L]);
+            tr_D_Vxc_b_per_L_[L] = base_densities_[beta_idx]->vector_dot(V_xc_beta_sa_[L]);
         }
     } else {
         std::fill(tr_D_Vxc_a_per_L_.begin(), tr_D_Vxc_a_per_L_.end(), 0.0);
@@ -3127,8 +3136,8 @@ void REKS::build_sa_focks() {
         }
 
         if (needs_xc && uv_potential_) {
-            F_alpha_AO_buffer_->add(V_xc_alpha_sa[L]);
-            F_beta_AO_buffer_->add(V_xc_beta_sa[L]);
+            F_alpha_AO_buffer_->add(V_xc_alpha_sa_[L]);
+            F_beta_AO_buffer_->add(V_xc_beta_sa_[L]);
         }
 
         // Cache tr(D . F_AO) before buffer is overwritten on the next L.
