@@ -31,6 +31,9 @@
 
 #include "hf.h"
 #include "reks_active_space.h"
+#include "reks_arch.h"
+#include "reks_cassette.h"
+#include "reks_reel.h"
 #include "reks_convergence.h"
 #include "reks_trah_solver.h"
 #include "reks_gradient_engine.h"
@@ -68,6 +71,36 @@ class REKS : public HF {
 
     /// Active space (SA module for SCF, SI modules for post-SCF).
     std::unique_ptr<reks::REKSActiveSpace> active_space_;
+
+    // ----- Phase 2 Studio dispatch infrastructure ---------------------------
+    // Built in reks_common_init for variants whose Studio is registered
+    // (currently REKS(2,2) scheme=0 spin=0). Driver consumers gate on
+    // studio_active_; unsupported variants run pure legacy.
+
+    /// Variant-specific dispatch tables (fn pointers + static data).
+    reks::arch::StudioRef studio_{};
+
+    /// Mutable runtime state owned by REKS for the Studio path (FONs,
+    /// per-microstate Focks/energies, lagrangians, base densities, ...).
+    /// Allocated by allocate_reel; sized from studio_ + nsopi_/nso_.
+    reks::arch::Reel reel_;
+
+    /// SA cassette (Director's "program"): K_indices = [0..n_sa_configs-1]
+    /// from active_space_ plus per-K SA weights.
+    reks::arch::Cassette program_;
+
+    /// SI cassettes ("edit_lists"): one per entry in si_modules_, in order.
+    /// Each carries K_indices = [0..n_configs-1] of the corresponding SI
+    /// module; empty K_weights (SI does not average).
+    std::vector<reks::arch::Cassette> edit_lists_;
+
+    /// HS overlay (Director-local additive contribution to E_SA). Populated
+    /// when active_space_->has_hs() at common_init time; consumed by future
+    /// Director migration. Phase 2.0 default-constructs (hs_active=false).
+    reks::arch::SCFExtras scf_extras_;
+
+    /// true iff Studio dispatch infrastructure was built for this run.
+    bool studio_active_ = false;
 
     int Ncore_ = -1;                       ///< Number of core (doubly occupied) orbitals
     std::vector<int> active_mo_indices_;   ///< Active orbital MO indices

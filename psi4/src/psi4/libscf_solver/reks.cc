@@ -2447,6 +2447,81 @@ void REKS::reks_common_init() {
     E_micro_.assign(n_micro, 0.0);
     C_micro_.assign(n_micro, 0.0);
 
+    // Phase 2 Studio dispatch infrastructure. Built only for variants whose
+    // Studio is registered via make_studio (currently REKS(2,2) scheme=0
+    // spin=0). Other variants run pure legacy via active_space_/si_modules_.
+    studio_active_ = false;
+    edit_lists_.clear();
+    if (reks::arch::variant_supported(reks_N, reks_M, reks_scheme, reks_S)) {
+        studio_ = reks::arch::make_studio(reks_N, reks_M, reks_scheme, reks_S);
+        reks::arch::allocate_reel(reel_, studio_, nsopi_, nso_);
+
+        const int n_sa = active_space_->n_sa_configs();
+        std::vector<int>    sa_Ks(n_sa);
+        std::vector<double> sa_weights(n_sa);
+        for (int K = 0; K < n_sa; ++K) {
+            sa_Ks[K]      = K;
+            sa_weights[K] = active_space_->sa_config_weight(K);
+        }
+        program_ = reks::arch::make_cassette(studio_, std::move(sa_Ks),
+                                              std::move(sa_weights));
+
+        // Per architecture (_VIEW_of-reks-final.md §4.1): HS is Theater-local
+        // SCFExtras, never a Cassette K. Legacy si_mod->n_configs() includes the
+        // HS index when has_hs(); we strip it from the SI K_indices range.
+        edit_lists_.reserve(si_modules_.size());
+        for (const auto& si_mod : si_modules_) {
+            const int n_si_with_hs = si_mod->n_configs();
+            const int n_si = n_si_with_hs - (si_mod->has_hs() ? 1 : 0);
+            std::vector<int> si_Ks(n_si);
+            for (int K = 0; K < n_si; ++K) si_Ks[K] = K;
+            edit_lists_.push_back(
+                reks::arch::make_cassette(studio_, std::move(si_Ks), {}));
+        }
+
+        // SCFExtras stays default (hs_active=false) at Phase 2.0; no Studio
+        // consumer needs it yet. Phase 2.1 (Director / weight-consumer wiring)
+        // will populate hs_weight and hs_microstate_L when has_hs() is true.
+        scf_extras_ = reks::arch::SCFExtras{};
+
+        // Structural assertions: cassette shape must match legacy K-space.
+        if (static_cast<int>(program_.K_indices.size()) != n_sa) {
+            throw PSIEXCEPTION(
+                "REKS Studio wiring: program_.K_indices size mismatch "
+                "(cassette=" + std::to_string(program_.K_indices.size()) +
+                ", legacy n_sa_configs=" + std::to_string(n_sa) + ")");
+        }
+        if (edit_lists_.size() != si_modules_.size()) {
+            throw PSIEXCEPTION(
+                "REKS Studio wiring: edit_lists_ size mismatch "
+                "(cassettes=" + std::to_string(edit_lists_.size()) +
+                ", si_modules=" + std::to_string(si_modules_.size()) + ")");
+        }
+        for (size_t i = 0; i < si_modules_.size(); ++i) {
+            const int n_si_expected = si_modules_[i]->n_configs() -
+                                      (si_modules_[i]->has_hs() ? 1 : 0);
+            if (static_cast<int>(edit_lists_[i].K_indices.size()) != n_si_expected) {
+                throw PSIEXCEPTION(
+                    "REKS Studio wiring: edit_list[" + std::to_string(i) +
+                    "] K_indices size " +
+                    std::to_string(edit_lists_[i].K_indices.size()) +
+                    " != expected " + std::to_string(n_si_expected) +
+                    " (legacy n_configs=" +
+                    std::to_string(si_modules_[i]->n_configs()) +
+                    ", has_hs=" + (si_modules_[i]->has_hs() ? "true" : "false") + ")");
+            }
+        }
+
+        studio_active_ = true;
+        if (reks_debug_ >= 1) {
+            outfile->Printf("  [STUDIO] active for (%d,%d) scheme=%d spin=%d: "
+                            "program K=%zu, %zu edit_list(s), HS=%s\n",
+                            reks_N, reks_M, reks_scheme, reks_S,
+                            program_.K_indices.size(), edit_lists_.size(),
+                            scf_extras_.hs_active ? "on" : "off");
+        }
+    }
+
     allocate_reks_matrices();
     if (reks_debug_ >= 1) print_memory_footprint("after allocate_reks_matrices");
 

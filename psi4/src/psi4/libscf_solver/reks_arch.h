@@ -169,6 +169,11 @@ struct StudioRef {
 
 StudioRef make_studio(int N, int M, int scheme, int spin);
 
+// Driver-side gate: returns true iff make_studio(N,M,scheme,spin) is registered.
+// Driver consults this before calling make_studio; unsupported variants fall
+// back to legacy-only execution without throwing.
+bool variant_supported(int N, int M, int scheme, int spin);
+
 }  // namespace arch
 }  // namespace reks
 }  // namespace psi

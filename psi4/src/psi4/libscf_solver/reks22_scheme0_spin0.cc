@@ -387,6 +387,11 @@ StudioRef make_studio(int N, int M, int scheme, int spin) {
         ",spin=" + std::to_string(spin) + ") not registered");
 }
 
+bool variant_supported(int N, int M, int scheme, int spin) {
+    if (N == 2 && M == 2 && scheme == 0 && spin == 0) return true;
+    return false;
+}
+
 }  // namespace arch
 }  // namespace reks
 }  // namespace psi
