@@ -4,6 +4,7 @@ list(APPEND sources
   hf.cc
   mom.cc
   reks.cc
+  reks22_scheme0_spin0.cc
   reks22_scheme0_spin0_2sa_scf.cc
   reks22_scheme0_spin0_2si_postscf.cc
   reks22_scheme0_spin0_3si_postscf.cc
@@ -16,12 +17,19 @@ list(APPEND sources
   reks66_scheme0_spin0_4sa_scf.cc
   reks66_scheme0_spin0_27si_postscf.cc
   reks_active_space.cc
+  reks_cassette.cc
+  reks_reel.cc
   rhf.cc
   rohf.cc
   sad.cc
   uhf.cc
   )
 psi4_add_module(lib scf_solver sources)
+
+option(REKS_DEVEL_PROBES "Enable REKS development invariant probes" OFF)
+if(REKS_DEVEL_PROBES)
+    target_compile_definitions(scf_solver PRIVATE REKS_DEVEL_PROBES)
+endif()
 if(ENABLE_GTFOCK)
     add_dependencies(scf_solver INTERFACE GTFockInt GTFockCInt)
 endif()
