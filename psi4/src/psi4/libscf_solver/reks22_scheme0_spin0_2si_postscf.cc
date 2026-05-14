@@ -40,8 +40,80 @@
 #include <cmath>
 #include <string>
 
+#ifdef REKS_STUDIO_SELFCHECK
+#include "reks22_scheme0_spin0.h"
+#include <sstream>
+#endif
+
 namespace psi {
 namespace reks {
+
+#ifdef REKS_STUDIO_SELFCHECK
+namespace {
+
+inline arch::FONSnapshot studio_snapshot_22_2si(const REKSActiveSpace& self) {
+    arch::FONSnapshot fons;
+    fons.n_fons.push_back({self.n_geminal(0).fon_p, self.n_geminal(0).fon_q});
+    fons.m_fons.push_back({self.m_geminal(0).fon_p, self.m_geminal(0).fon_q});
+    return fons;
+}
+
+inline const arch::StudioRef& studio_ref_22_2si() {
+    static const arch::StudioRef ref = arch::make_studio_reks22_scheme0_spin0();
+    return ref;
+}
+
+inline void studio_check_scalar_2si(double legacy, double studio,
+                                     const char* tag, int K_i = -1, int K_j = -1) {
+    const double diff = std::abs(legacy - studio);
+    const double tol = 1e-13;
+    if (diff > tol) {
+        std::ostringstream oss;
+        oss << "REKS Studio selfcheck FAIL [" << tag << "]";
+        if (K_i >= 0) oss << " K_i=" << K_i;
+        if (K_j >= 0) oss << " K_j=" << K_j;
+        oss << ": legacy=" << legacy << " studio=" << studio
+            << " |diff|=" << diff;
+        throw PSIEXCEPTION(oss.str());
+    }
+}
+
+inline void studio_check_vector_2si(const std::vector<double>& legacy,
+                                     const std::vector<double>& studio,
+                                     const char* tag, int K = -1) {
+    if (legacy.size() != studio.size()) {
+        std::ostringstream oss;
+        oss << "REKS Studio selfcheck FAIL [" << tag << "]";
+        if (K >= 0) oss << " K=" << K;
+        oss << ": legacy.size=" << legacy.size()
+            << " studio.size=" << studio.size();
+        throw PSIEXCEPTION(oss.str());
+    }
+    for (size_t i = 0; i < legacy.size(); ++i) {
+        studio_check_scalar_2si(legacy[i], studio[i], tag, K, static_cast<int>(i));
+    }
+}
+
+inline void studio_check_derivs_2si(const std::vector<double>& legacy_dC,
+                                     const std::vector<double>& legacy_d2C,
+                                     const std::vector<double>& studio_dC,
+                                     const std::vector<double>& studio_d2C,
+                                     const char* tag, int K, int g) {
+    if (legacy_dC.size()  != studio_dC.size() ||
+        legacy_d2C.size() != studio_d2C.size()) {
+        std::ostringstream oss;
+        oss << "REKS Studio selfcheck FAIL [" << tag << "] K=" << K << " g=" << g
+            << ": size mismatch";
+        throw PSIEXCEPTION(oss.str());
+    }
+    for (size_t L = 0; L < legacy_dC.size(); ++L) {
+        studio_check_scalar_2si(legacy_dC[L],  studio_dC[L],  tag, K, static_cast<int>(L));
+        studio_check_scalar_2si(legacy_d2C[L], studio_d2C[L], tag, K, static_cast<int>(L));
+    }
+}
+
+}  // anonymous namespace
+#endif  // REKS_STUDIO_SELFCHECK
 
 // --- Section 1: Constructor ---
 
@@ -95,6 +167,14 @@ void REKS22_Scheme0_Spin0_2SI::compute_weights_PPS1(std::vector<double>& C_L) co
     C_L[1] = 0.5 * n0_b;
     C_L[2] = -1.0 * f_interp_ab;
     C_L[3] = 1.0 * f_interp_ab;
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        std::vector<double> studio_C_L;
+        studio_ref_22_2si().fns->compute_C_L(0, studio_snapshot_22_2si(*this), studio_C_L);
+        studio_check_vector_2si(C_L, studio_C_L, "2SI::compute_weights_PPS1", 0);
+    }
+#endif
 }
 
 void REKS22_Scheme0_Spin0_2SI::compute_weights_OSS1(std::vector<double>& C_L) const {
@@ -102,6 +182,14 @@ void REKS22_Scheme0_Spin0_2SI::compute_weights_OSS1(std::vector<double>& C_L) co
 
     C_L[2] = 2.0;
     C_L[3] = -1.0;
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        std::vector<double> studio_C_L;
+        studio_ref_22_2si().fns->compute_C_L(1, studio_snapshot_22_2si(*this), studio_C_L);
+        studio_check_vector_2si(C_L, studio_C_L, "2SI::compute_weights_OSS1", 1);
+    }
+#endif
 }
 
 // --- Section 4: Weight Derivatives w.r.t. n-layer FONs ---
@@ -146,6 +234,16 @@ void REKS22_Scheme0_Spin0_2SI::compute_weight_derivs_PPS1(
         d2C_dfon2[2] = -1.0 * d2f_dn2_ab;
         d2C_dfon2[3] = 1.0 * d2f_dn2_ab;
     }
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        std::vector<double> sdC, sd2C;
+        studio_ref_22_2si().fns->compute_n_weight_derivs(
+            0, pair_idx, studio_snapshot_22_2si(*this), sdC, sd2C);
+        studio_check_derivs_2si(dC_dfon, d2C_dfon2, sdC, sd2C,
+                                 "2SI::compute_weight_derivs_PPS1", 0, pair_idx);
+    }
+#endif
 }
 
 // OSS1: n-layer derivative is zero; m-layer derivative in OSS1_oss_fon().
@@ -155,6 +253,16 @@ void REKS22_Scheme0_Spin0_2SI::compute_weight_derivs_OSS1(
     int /*pair_idx*/) const {
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        std::vector<double> sdC, sd2C;
+        studio_ref_22_2si().fns->compute_n_weight_derivs(
+            1, 0, studio_snapshot_22_2si(*this), sdC, sd2C);
+        studio_check_derivs_2si(dC_dfon, d2C_dfon2, sdC, sd2C,
+                                 "2SI::compute_weight_derivs_OSS1", 1, 0);
+    }
+#endif
 }
 
 // --- Section 5: Per-config FON derivatives (n-FON) ---
@@ -184,6 +292,16 @@ void REKS22_Scheme0_Spin0_2SI::compute_weight_derivs_PPS1_pps_fon(
     dC_dfon[3] = 1.0 * df_dn_ab;
     d2C_dfon2[2] = -1.0 * d2f_dn2_ab;
     d2C_dfon2[3] = 1.0 * d2f_dn2_ab;
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        std::vector<double> sdC, sd2C;
+        studio_ref_22_2si().fns->compute_n_weight_derivs(
+            0, 0, studio_snapshot_22_2si(*this), sdC, sd2C);
+        studio_check_derivs_2si(dC_dfon, d2C_dfon2, sdC, sd2C,
+                                 "2SI::compute_weight_derivs_PPS1_pps_fon", 0, 0);
+    }
+#endif
 }
 
 // ============================================================================
@@ -244,7 +362,11 @@ void REKS22_Scheme0_Spin0_2SI::compute_n_geminal_energy_derivs(
 
 void REKS22_Scheme0_Spin0_2SI::fill_SI_hamiltonian(
     std::vector<double>& H, int n,
+#ifdef REKS_STUDIO_SELFCHECK
+    const std::vector<double>& E_micro,
+#else
     const std::vector<double>& /*E_micro*/,
+#endif
     const std::vector<SharedMatrix>& /*F_alpha_MO*/,
     const std::vector<SharedMatrix>& /*F_beta_MO*/,
     const std::vector<double>& lagrangians,
@@ -264,6 +386,17 @@ void REKS22_Scheme0_Spin0_2SI::fill_SI_hamiltonian(
     double H0_1 = std::sqrt(n0_a) * W_ab
                    - std::sqrt(n0_b) * W_ab;
     H[0 * n + 1] = H[1 * n + 0] = H0_1;
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        const auto fons = studio_snapshot_22_2si(*this);
+        const std::vector<double> deltas;
+        const double studio_H = studio_ref_22_2si().fns->compute_H_offdiag(
+            0, 1, fons, E_micro, deltas, lagrangians);
+        studio_check_scalar_2si(H[0 * n + 1], studio_H, "2SI::fill_SI_hamiltonian", 0, 1);
+        studio_check_scalar_2si(H[1 * n + 0], studio_H, "2SI::fill_SI_hamiltonian(sym)", 1, 0);
+    }
+#endif
 }
 
 // ============================================================================
@@ -272,6 +405,10 @@ void REKS22_Scheme0_Spin0_2SI::fill_SI_hamiltonian(
 
 void REKS22_Scheme0_Spin0_2SI::fill_diabatic_RDM(
     std::vector<double>& rho, int n_si, int n_active) const {
+
+#ifdef REKS_STUDIO_SELFCHECK
+    const std::vector<double> rho_before_studio_selfcheck = rho;
+#endif
 
     // PPS-layer FONs (n_geminals_)
     double n0_a = n_geminals_[0].fon_p;
@@ -289,6 +426,38 @@ void REKS22_Scheme0_Spin0_2SI::fill_diabatic_RDM(
         rho[((1 * n_si + 0) * n_active + 1) * n_active + 0] += t;
     }
 
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        const auto fons = studio_snapshot_22_2si(*this);
+        std::vector<double> studio_block(static_cast<size_t>(n_active * n_active), 0.0);
+        const int Ki = 0, Kj = 1;
+        studio_ref_22_2si().fns->compute_RDM_block(
+            Ki, Kj, fons, studio_block.data(), n_active);
+        for (int p = 0; p < n_active; ++p) {
+            for (int q = 0; q < n_active; ++q) {
+                const size_t i_ij = ((Ki * n_si + Kj) * n_active + p) * n_active + q;
+                const size_t i_ji = ((Kj * n_si + Ki) * n_active + p) * n_active + q;
+                const double delta_ij = rho[i_ij] - rho_before_studio_selfcheck[i_ij];
+                const double delta_ji = rho[i_ji] - rho_before_studio_selfcheck[i_ji];
+                const double studio_val = studio_block[p * n_active + q];
+                studio_check_scalar_2si(delta_ij, studio_val,
+                                         "2SI::fill_diabatic_RDM(ij)", Ki, Kj);
+                studio_check_scalar_2si(delta_ji, studio_val,
+                                         "2SI::fill_diabatic_RDM(ji)", Kj, Ki);
+            }
+        }
+
+        // Tensor-level cross-check: Studio fill_SI_RDM must reproduce the same
+        // delta tensor as the legacy fill_diabatic_RDM applied above.
+        std::vector<double> studio_rho(rho.size(), 0.0);
+        studio_ref_22_2si().fns->fill_SI_RDM(fons, studio_rho.data(), n_si, n_active);
+        for (size_t idx = 0; idx < rho.size(); ++idx) {
+            const double delta_legacy = rho[idx] - rho_before_studio_selfcheck[idx];
+            studio_check_scalar_2si(delta_legacy, studio_rho[idx],
+                                     "2SI::fill_SI_RDM(tensor)");
+        }
+    }
+#endif
 }
 
 // ============================================================================
@@ -309,6 +478,14 @@ void REKS22_Scheme0_Spin0_2SI::fill_SI_overlap(
     S[0 * n + 0] = diag_0;
     // S[1][1]: OSS1
     S[1 * n + 1] = 1.0;
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        std::vector<double> studio_S(static_cast<size_t>(n * n), 0.0);
+        studio_ref_22_2si().fns->fill_SI_overlap(studio_snapshot_22_2si(*this), studio_S, n);
+        studio_check_vector_2si(S, studio_S, "2SI::fill_SI_overlap");
+    }
+#endif
 }
 
 }  // namespace reks

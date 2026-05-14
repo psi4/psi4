@@ -214,7 +214,7 @@ void compute_m_weight_derivs(int /*K*/, int /*g*/,
                               std::vector<double>& dC,
                               std::vector<double>& d2C) {
     // (2,2) has no m-FON dependence in C_L. Zero derivatives.
-    dC .assign(N_MICROSTATES, 0.0);
+    dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 }
 
@@ -280,6 +280,59 @@ bool has_b50_pair(int /*K_i*/, int /*K_j*/) {
     return false;
 }
 
+void fill_SI_overlap(const FONSnapshot& fons,
+                      std::vector<double>& S, int n) {
+    std::fill(S.begin(), S.end(), 0.0);
+
+    const double n0_a = fons.n_fons[0].p;
+    const double n0_b = fons.n_fons[0].q;
+    const double diag_pps_des = 0.5 * n0_a + 0.5 * n0_b;
+
+    // Assumes K_indices = [0..n-1]: K=0 PPS1, K=1 OSS1, K=2 DES1.
+    if (n >= 1) S[0 * n + 0] = diag_pps_des;     // PPS1
+    if (n >= 2) S[1 * n + 1] = 1.0;              // OSS1
+    if (n >= 3) S[2 * n + 2] = diag_pps_des;     // DES1
+}
+
+void fill_SI_RDM(const FONSnapshot& fons,
+                  double* rho, int n_si, int n_active) {
+    // Assumes K_indices = [0..n_si-1]. Diagonal blocks (i == j) are
+    // produced by caller (adiabatic projection); we touch only off-diag.
+    std::vector<double> block(static_cast<size_t>(n_active * n_active), 0.0);
+    for (int i = 0; i < n_si; ++i) {
+        for (int j = i + 1; j < n_si; ++j) {
+            std::fill(block.begin(), block.end(), 0.0);
+            compute_RDM_block(i, j, fons, block.data(), n_active);
+            for (int p = 0; p < n_active; ++p) {
+                for (int q = 0; q < n_active; ++q) {
+                    const double v = block[p * n_active + q];
+                    rho[((i * n_si + j) * n_active + p) * n_active + q] += v;
+                    rho[((j * n_si + i) * n_active + p) * n_active + q] += v;
+                }
+            }
+        }
+    }
+}
+
+std::vector<std::pair<int,int>> get_active_eri_pairs() {
+    // REKS(2,2) SI Hamiltonian uses pure FON + Lagrangian couplings; no (ij|kl) tiles.
+    return {};
+}
+
+void compute_n_mixed_weight_derivs(int /*K*/, int /*g_i*/, int /*g_j*/,
+                                    const FONSnapshot& /*fons*/,
+                                    std::vector<double>& d2C_mixed) {
+    // (2,2) has a single n-geminal; cross-derivative is identically zero.
+    d2C_mixed.assign(N_MICROSTATES, 0.0);
+}
+
+void compute_m_mixed_weight_derivs(int /*K*/, int /*g_i*/, int /*g_j*/,
+                                    const FONSnapshot& /*fons*/,
+                                    std::vector<double>& d2C_mixed) {
+    // (2,2) has a single m-geminal and OSS1 has no m-FON dependence.
+    d2C_mixed.assign(N_MICROSTATES, 0.0);
+}
+
 // ============================================================================
 // File-scope StudioData and StudioFns
 // ============================================================================
@@ -306,6 +359,11 @@ const StudioFns STUDIO_FNS = {
     &compute_H_offdiag,
     &compute_RDM_block,
     &has_b50_pair,
+    &fill_SI_overlap,
+    &fill_SI_RDM,
+    &get_active_eri_pairs,
+    &compute_n_mixed_weight_derivs,
+    &compute_m_mixed_weight_derivs,
 };
 
 }  // namespace

@@ -84,6 +84,36 @@ inline void studio_check_vector_sa(const std::vector<double>& legacy,
     }
 }
 
+inline void studio_check_derivs_sa(const std::vector<double>& legacy_dC,
+                                    const std::vector<double>& legacy_d2C,
+                                    const std::vector<double>& studio_dC,
+                                    const std::vector<double>& studio_d2C,
+                                    const char* tag, int K, int g) {
+    if (legacy_dC.size()  != studio_dC.size() ||
+        legacy_d2C.size() != studio_d2C.size()) {
+        std::ostringstream oss;
+        oss << "REKS Studio selfcheck FAIL [" << tag << "] K=" << K << " g=" << g
+            << ": size mismatch dC(" << legacy_dC.size() << " vs "
+            << studio_dC.size() << ") d2C(" << legacy_d2C.size() << " vs "
+            << studio_d2C.size() << ")";
+        throw PSIEXCEPTION(oss.str());
+    }
+    const double tol = 1e-13;
+    for (size_t L = 0; L < legacy_dC.size(); ++L) {
+        const double d1 = std::abs(legacy_dC[L]  - studio_dC[L]);
+        const double d2 = std::abs(legacy_d2C[L] - studio_d2C[L]);
+        if (d1 > tol || d2 > tol) {
+            std::ostringstream oss;
+            oss << "REKS Studio selfcheck FAIL [" << tag << "] K=" << K
+                << " g=" << g << " L=" << L
+                << ": legacy(dC=" << legacy_dC[L] << ",d2C=" << legacy_d2C[L]
+                << ") studio(dC=" << studio_dC[L] << ",d2C=" << studio_d2C[L]
+                << ") |diff|=(" << d1 << "," << d2 << ")";
+            throw PSIEXCEPTION(oss.str());
+        }
+    }
+}
+
 }  // anonymous namespace
 #endif  // REKS_STUDIO_SELFCHECK
 
@@ -209,6 +239,16 @@ void REKS22_Scheme0_Spin0_2SA::compute_weight_derivs_PPS1(
         d2C_dfon2[2] = -1.0 * d2f_dn2_ab;
         d2C_dfon2[3] = 1.0 * d2f_dn2_ab;
     }
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        std::vector<double> sdC, sd2C;
+        studio_ref_22_sa().fns->compute_n_weight_derivs(
+            0, pair_idx, studio_snapshot_22_sa(*this), sdC, sd2C);
+        studio_check_derivs_sa(dC_dfon, d2C_dfon2, sdC, sd2C,
+                                "2SA::compute_weight_derivs_PPS1", 0, pair_idx);
+    }
+#endif
 }
 
 // OSS1: n-layer derivative is zero; m-layer derivative in OSS1_oss_fon().
@@ -218,6 +258,16 @@ void REKS22_Scheme0_Spin0_2SA::compute_weight_derivs_OSS1(
     int /*pair_idx*/) const {
     dC_dfon.assign(n_microstates(), 0.0);
     d2C_dfon2.assign(n_microstates(), 0.0);
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        std::vector<double> sdC, sd2C;
+        studio_ref_22_sa().fns->compute_n_weight_derivs(
+            1, 0, studio_snapshot_22_sa(*this), sdC, sd2C);
+        studio_check_derivs_sa(dC_dfon, d2C_dfon2, sdC, sd2C,
+                                "2SA::compute_weight_derivs_OSS1", 1, 0);
+    }
+#endif
 }
 
 // --- Section 5: Per-config FON derivatives (n-FON) ---
@@ -247,6 +297,16 @@ void REKS22_Scheme0_Spin0_2SA::compute_weight_derivs_PPS1_pps_fon(
     dC_dfon[3] = 1.0 * df_dn_ab;
     d2C_dfon2[2] = -1.0 * d2f_dn2_ab;
     d2C_dfon2[3] = 1.0 * d2f_dn2_ab;
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        std::vector<double> sdC, sd2C;
+        studio_ref_22_sa().fns->compute_n_weight_derivs(
+            0, 0, studio_snapshot_22_sa(*this), sdC, sd2C);
+        studio_check_derivs_sa(dC_dfon, d2C_dfon2, sdC, sd2C,
+                                "2SA::compute_weight_derivs_PPS1_pps_fon", 0, 0);
+    }
+#endif
 }
 
 // --- Per-geminal n-FON energy derivatives (g-dispatch) ---

@@ -30,6 +30,7 @@
 
 #include <array>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace psi {
@@ -137,6 +138,27 @@ struct StudioFns {
                                 double* block_out, int N);
 
     bool   (*has_b50_pair)(int K_i, int K_j);
+
+    // SI overlap S(fons), n x n row-major.
+    void   (*fill_SI_overlap)(const FONSnapshot& fons,
+                              std::vector<double>& S, int n);
+
+    // Off-diagonal transition 1-RDM tensor rho[i,j,p,q],
+    // shape [n_si][n_si][n_active][n_active] row-major; diagonal i==j stays zero.
+    void   (*fill_SI_RDM)(const FONSnapshot& fons,
+                          double* rho, int n_si, int n_active);
+
+    // Active orbital pairs (k < l) needing (ij|kl) tiles for the SI Hamiltonian.
+    std::vector<std::pair<int,int>> (*get_active_eri_pairs)();
+
+    // d^2 C_L[K] / (dn_{g_i} dn_{g_j}) within the n-layer; zero when g_i == g_j.
+    void   (*compute_n_mixed_weight_derivs)(int K, int g_i, int g_j,
+                                            const FONSnapshot& fons,
+                                            std::vector<double>& d2C_mixed);
+    // d^2 C_L[K] / (dm_{g_i} dm_{g_j}) within the m-layer; zero when g_i == g_j.
+    void   (*compute_m_mixed_weight_derivs)(int K, int g_i, int g_j,
+                                            const FONSnapshot& fons,
+                                            std::vector<double>& d2C_mixed);
 };
 
 struct StudioRef {
