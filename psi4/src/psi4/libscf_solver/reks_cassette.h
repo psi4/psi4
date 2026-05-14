@@ -48,7 +48,6 @@ struct Cassette {
     std::vector<int>           m_geminals_active;
     std::vector<DeltaKey>      deltas_to_compute;
     std::vector<LagrangianKey> lagrangians_to_accumulate;
-    std::vector<EriPair>       eri_tiles_to_build;
 
     // Convenience views
     std::vector<std::int8_t>   is_active_microstate;  // size n_microstates

@@ -30,7 +30,6 @@
 
 #include <array>
 #include <cstdint>
-#include <tuple>
 #include <vector>
 
 namespace psi {
@@ -56,15 +55,6 @@ struct FONSnapshot {
 
 using DeltaKey      = int;
 using LagrangianKey = int;
-
-struct EriPair {
-    int k = 0;
-    int l = 0;
-    bool operator<(const EriPair& o) const {
-        return std::tie(k, l) < std::tie(o.k, o.l);
-    }
-    bool operator==(const EriPair& o) const { return k == o.k && l == o.l; }
-};
 
 struct DiagDeps {
     std::vector<int> microstate_writes;

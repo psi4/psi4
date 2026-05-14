@@ -88,7 +88,8 @@ struct Reel {
     // Lagrangians (size studio.data->n_lagrangian_pairs)
     std::vector<double> lagrangians;
 
-    // ERI tiles (sized per cassette.eri_tiles_to_build on first build)
+    // Active MO ERI storage, built once per geometry; consumed by REKS-runtime
+    // compute_deltas() before Studio compute_H_offdiag call.
     std::shared_ptr<::psi::reks::ActiveEriTiles> active_eri;
 
     // Scratch

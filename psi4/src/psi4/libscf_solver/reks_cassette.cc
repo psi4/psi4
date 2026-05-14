@@ -90,7 +90,6 @@ Cassette make_cassette(StudioRef           studio,
     c.m_geminals_active         = sorted_unique_from_set(mgem_set);
     c.deltas_to_compute         = sorted_unique_from_set(delta_set);
     c.lagrangians_to_accumulate = sorted_unique_from_set(lagr_set);
-    c.eri_tiles_to_build.clear();  // reserved for Phase 1 runtime ERI plumbing
 
     c.is_active_microstate.assign(studio.data->n_microstates, 0);
     for (int L : c.microstates_to_build_F_MO) c.is_active_microstate[L] = 1;
