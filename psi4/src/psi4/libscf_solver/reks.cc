@@ -2456,6 +2456,11 @@ void REKS::reks_common_init() {
         studio_ = reks::arch::make_studio(reks_N, reks_M, reks_scheme, reks_S);
         reks::arch::allocate_reel(reel_, studio_, nsopi_, nso_);
 
+        // Per architecture _VIEW_of-reks-final.md §4.1: HS is Theater-local
+        // SCFExtras, never a cassette K. Asymmetry vs. SI modules below:
+        // SA modules' `n_sa_configs()` already excludes HS by REKSGeneratedSpace
+        // design (HS extension increments only n_configs_, not n_sa_configs_),
+        // so no extra stripping is needed here; HS enters via scf_extras_.
         const int n_sa = active_space_->n_sa_configs();
         std::vector<int>    sa_Ks(n_sa);
         std::vector<double> sa_weights(n_sa);
@@ -2479,12 +2484,24 @@ void REKS::reks_common_init() {
                 reks::arch::make_cassette(studio_, std::move(si_Ks), {}));
         }
 
-        // SCFExtras stays default (hs_active=false) at Phase 2.0; no Studio
-        // consumer needs it yet. Phase 2.1 (Director / weight-consumer wiring)
-        // will populate hs_weight and hs_microstate_L when has_hs() is true.
-        scf_extras_ = reks::arch::SCFExtras{};
+        // SCFExtras: HS overlay coordinates for Director / weight consumers.
+        // Per architecture (_VIEW_of-reks-final.md §4.1) HS is Theater-local
+        // and never enters the cassette; it is additively merged into C_L
+        // and E_SA via these fields. Legacy compute_weights_HS writes 1.0
+        // into C_L[si_base_ - 1]. For REKS(2,2) HS reuses the DES microstate
+        // at L=3 (no new slot); for larger variants HS occupies L =
+        // n_sa_microstates - 1. The unified formula is hs_microstate_L =
+        // n_sa_microstates() - 1 when has_hs (matches si_base_ - 1 in both
+        // n_orb<=2 and n_orb>2 branches of REKSGeneratedSpace constructor).
+        scf_extras_                 = reks::arch::SCFExtras{};
+        scf_extras_.hs_active       = active_space_->has_hs();
+        scf_extras_.hs_weight       = active_space_->has_hs()
+                                          ? active_space_->hs_weight() : 0.0;
+        scf_extras_.hs_microstate_L = active_space_->has_hs()
+                                          ? active_space_->n_sa_microstates() - 1
+                                          : -1;
 
-        // Structural assertions: cassette shape must match legacy K-space.
+        // Structural assertions: cassette shape must match legacy SA K-space.
         if (static_cast<int>(program_.K_indices.size()) != n_sa) {
             throw PSIEXCEPTION(
                 "REKS Studio wiring: program_.K_indices size mismatch "
@@ -2780,10 +2797,193 @@ void REKS::build_base_densities() {
     timer_off("REKS: build_base_densities");
 }
 
+void REKS::sync_fons_to_reel() {
+    if (!studio_active_) return;
+    const int n_n = studio_.data->n_n_geminals;
+    const int n_m = studio_.data->n_m_geminals;
+    for (int g = 0; g < n_n; ++g) {
+        const auto& gem = active_space_->n_geminal(g);
+        reel_.fon_state.n_fons[g] = {gem.fon_p, gem.fon_q};
+    }
+    for (int g = 0; g < n_m; ++g) {
+        const auto& gem = active_space_->m_geminal(g);
+        reel_.fon_state.m_fons[g] = {gem.fon_p, gem.fon_q};
+    }
+}
+
+void REKS::studio_compute_weights(std::vector<double>& C_L) {
+    sync_fons_to_reel();
+    const int n_micro_legacy = n_microstates();
+    const int n_micro_studio = studio_.data->n_microstates;
+    C_L.assign(n_micro_legacy, 0.0);
+
+    std::vector<double> C_K(n_micro_studio);
+    const int n_K = static_cast<int>(program_.K_indices.size());
+    for (int i = 0; i < n_K; ++i) {
+        const int K  = program_.K_indices[i];
+        const double w_K = program_.K_weights[i];
+        studio_.fns->compute_C_L(K, reel_.fon_state, C_K);
+        for (int L = 0; L < n_micro_studio; ++L) C_L[L] += w_K * C_K[L];
+    }
+    if (scf_extras_.hs_active) {
+        // HS microstate sits outside Studio's MICROSTATES table; legacy emits
+        // C_L[hs_microstate_L] = hs_weight (compute_weights_HS is a unit
+        // indicator scaled by hs_weight).
+        C_L[scf_extras_.hs_microstate_L] += scf_extras_.hs_weight;
+    }
+}
+
+void REKS::studio_compute_n_target_gradient(const std::vector<double>& E_micro,
+                                            std::vector<double>& grad) {
+    sync_fons_to_reel();
+    const int n_micro_studio = studio_.data->n_microstates;
+    const int n_p = studio_.data->n_n_geminals;
+    grad.assign(n_p, 0.0);
+
+    std::vector<double> dC(n_micro_studio), d2C(n_micro_studio);
+    std::vector<double> dC_acc(n_micro_studio);
+    const int n_K = static_cast<int>(program_.K_indices.size());
+    for (int p = 0; p < n_p; ++p) {
+        std::fill(dC_acc.begin(), dC_acc.end(), 0.0);
+        for (int i = 0; i < n_K; ++i) {
+            const int K = program_.K_indices[i];
+            const double w_K = program_.K_weights[i];
+            studio_.fns->compute_n_weight_derivs(K, p, reel_.fon_state, dC, d2C);
+            for (int L = 0; L < n_micro_studio; ++L) dC_acc[L] += w_K * dC[L];
+        }
+        double g_p = 0.0;
+        for (int L = 0; L < n_micro_studio; ++L) g_p += dC_acc[L] * E_micro[L];
+        grad[p] = g_p;
+    }
+    // HS contribution to derivatives is zero (HS microstate has no FON
+    // dependence), so no SCFExtras term here.
+}
+
+void REKS::studio_compute_n_target_hessian(const std::vector<double>& E_micro,
+                                           std::vector<double>& H) {
+    sync_fons_to_reel();
+    const int n_micro_studio = studio_.data->n_microstates;
+    const int n_p = studio_.data->n_n_geminals;
+    H.assign(n_p * n_p, 0.0);
+
+    std::vector<double> dC(n_micro_studio), d2C(n_micro_studio);
+    std::vector<double> d2C_acc(n_micro_studio);
+    const int n_K = static_cast<int>(program_.K_indices.size());
+
+    // Diagonal H[p,p] = sum_L (d2 C_L / dn_p^2) * E_micro[L]
+    for (int p = 0; p < n_p; ++p) {
+        std::fill(d2C_acc.begin(), d2C_acc.end(), 0.0);
+        for (int i = 0; i < n_K; ++i) {
+            const int K = program_.K_indices[i];
+            const double w_K = program_.K_weights[i];
+            studio_.fns->compute_n_weight_derivs(K, p, reel_.fon_state, dC, d2C);
+            for (int L = 0; L < n_micro_studio; ++L) d2C_acc[L] += w_K * d2C[L];
+        }
+        double H_pp = 0.0;
+        for (int L = 0; L < n_micro_studio; ++L) H_pp += d2C_acc[L] * E_micro[L];
+        H[p * n_p + p] = H_pp;
+    }
+
+    // Off-diagonal H[p,q] from mixed second derivatives.
+    std::vector<double> d2C_mix(n_micro_studio);
+    for (int p = 0; p < n_p; ++p) {
+        for (int q = p + 1; q < n_p; ++q) {
+            std::fill(d2C_acc.begin(), d2C_acc.end(), 0.0);
+            for (int i = 0; i < n_K; ++i) {
+                const int K = program_.K_indices[i];
+                const double w_K = program_.K_weights[i];
+                studio_.fns->compute_n_mixed_weight_derivs(K, p, q,
+                                                           reel_.fon_state,
+                                                           d2C_mix);
+                for (int L = 0; L < n_micro_studio; ++L)
+                    d2C_acc[L] += w_K * d2C_mix[L];
+            }
+            double H_pq = 0.0;
+            for (int L = 0; L < n_micro_studio; ++L) H_pq += d2C_acc[L] * E_micro[L];
+            H[p * n_p + q] = H_pq;
+            H[q * n_p + p] = H_pq;
+        }
+    }
+}
+
+namespace {
+constexpr double kStudioWeightTol = 1e-12;
+constexpr double kStudioGradTol   = 1e-10;
+}
+
+std::vector<double> REKS::dispatch_target_gradient(const std::vector<double>& E_micro) {
+    if (!studio_active_) return active_space_->compute_target_gradient(E_micro);
+    std::vector<double> g;
+    studio_compute_n_target_gradient(E_micro, g);
+#ifdef REKS_STUDIO_SELFCHECK
+    auto g_legacy = active_space_->compute_target_gradient(E_micro);
+    if (g_legacy.size() != g.size()) {
+        throw PSIEXCEPTION("REKS Studio selfcheck: target_gradient size mismatch");
+    }
+    for (size_t p = 0; p < g.size(); ++p) {
+        const double diff = std::fabs(g[p] - g_legacy[p]);
+        if (diff > kStudioGradTol) {
+            throw PSIEXCEPTION(
+                "REKS Studio selfcheck: target_gradient mismatch at p=" +
+                std::to_string(p) + " studio=" + std::to_string(g[p]) +
+                " legacy=" + std::to_string(g_legacy[p]) +
+                " diff=" + std::to_string(diff));
+        }
+    }
+#endif
+    return g;
+}
+
+std::vector<double> REKS::dispatch_target_hessian(const std::vector<double>& E_micro) {
+    if (!studio_active_) return active_space_->compute_target_hessian(E_micro);
+    std::vector<double> H;
+    studio_compute_n_target_hessian(E_micro, H);
+#ifdef REKS_STUDIO_SELFCHECK
+    auto H_legacy = active_space_->compute_target_hessian(E_micro);
+    if (H_legacy.size() != H.size()) {
+        throw PSIEXCEPTION("REKS Studio selfcheck: target_hessian size mismatch");
+    }
+    for (size_t i = 0; i < H.size(); ++i) {
+        const double diff = std::fabs(H[i] - H_legacy[i]);
+        if (diff > kStudioGradTol) {
+            throw PSIEXCEPTION(
+                "REKS Studio selfcheck: target_hessian mismatch at flat-index " +
+                std::to_string(i) + " studio=" + std::to_string(H[i]) +
+                " legacy=" + std::to_string(H_legacy[i]) +
+                " diff=" + std::to_string(diff));
+        }
+    }
+#endif
+    return H;
+}
+
 void REKS::compute_weighting_factors() {
     timer_on("REKS: compute_weighting_factors");
     ScopedStage _ss_cwf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "compute_weighting_factors");
-    active_space_->compute_weights(C_micro_);
+    if (studio_active_) {
+        studio_compute_weights(C_micro_);
+#ifdef REKS_STUDIO_SELFCHECK
+        std::vector<double> C_legacy;
+        active_space_->compute_weights(C_legacy);
+        const int n_micro = static_cast<int>(C_micro_.size());
+        if (static_cast<int>(C_legacy.size()) != n_micro) {
+            throw PSIEXCEPTION("REKS Studio selfcheck: compute_weights size mismatch");
+        }
+        for (int L = 0; L < n_micro; ++L) {
+            const double diff = std::fabs(C_micro_[L] - C_legacy[L]);
+            if (diff > kStudioWeightTol) {
+                throw PSIEXCEPTION(
+                    "REKS Studio selfcheck: compute_weights mismatch at L=" +
+                    std::to_string(L) + " studio=" +
+                    std::to_string(C_micro_[L]) + " legacy=" +
+                    std::to_string(C_legacy[L]) + " diff=" +
+                    std::to_string(diff));
+            }
+        }
+#endif
+    } else {
+        active_space_->compute_weights(C_micro_);
+    }
 
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === REKS Weighting Factors C_L ===\n");
@@ -4467,8 +4667,8 @@ void REKS::form_G() {
 
     if (use_gvb_diis_ && reks_debug_ >= 1) {
         auto fon_vec = active_space_->get_n_fon_vector();
-        auto fon_grad = active_space_->compute_target_gradient(E_micro_);
-        auto fon_hess = active_space_->compute_target_hessian(E_micro_);
+        auto fon_grad = dispatch_target_gradient(E_micro_);
+        auto fon_hess = dispatch_target_hessian(E_micro_);
         int np = active_space_->n_n_geminals();
         outfile->Printf("  [GVB-FON] iter=%d FON=(", iteration_);
         for (int p = 0; p < np; ++p)
@@ -4618,7 +4818,7 @@ void REKS::form_F() {
             }
         }
 
-        auto g_fon = active_space_->compute_target_gradient(E_micro_);
+        auto g_fon = dispatch_target_gradient(E_micro_);
 
         outfile->Printf("  [TRAH] iter=%d grad_check ||g_orb||=%.5e", iteration_, std::sqrt(g_orb_sq));
         for (size_t k = 0; k < g_fon.size(); ++k) {
@@ -4634,7 +4834,7 @@ void REKS::form_F() {
     // PGC: KKT boundary stationarity check before form_FDSmSDF.
     if (use_trah_ && iteration_ > 0) {
         int n_fon_pgc = active_space_->n_n_geminals();
-        auto g_fon_pgc = active_space_->compute_target_gradient(E_micro_);
+        auto g_fon_pgc = dispatch_target_gradient(E_micro_);
         bool all_boundary = (n_fon_pgc > 0);
         for (int k = 0; k < n_fon_pgc && all_boundary; ++k) {
             double fon = active_space_->n_geminal(k).fon_p;

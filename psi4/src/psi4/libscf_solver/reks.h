@@ -102,6 +102,33 @@ class REKS : public HF {
     /// true iff Studio dispatch infrastructure was built for this run.
     bool studio_active_ = false;
 
+    /// Copy active_space FON state into reel_.fon_state. Must be called before
+    /// every Studio dispatch consuming FONs. No-op when !studio_active_.
+    void sync_fons_to_reel();
+
+    /// Studio replacement for active_space_->compute_weights(): aggregates
+    /// per-K C_L over program_.K_indices weighted by program_.K_weights, plus
+    /// SCFExtras HS overlay when scf_extras_.hs_active. Caller-owned C_L is
+    /// resized to n_microstates() (legacy size including HS slot when present).
+    void studio_compute_weights(std::vector<double>& C_L);
+
+    /// Studio replacement for active_space_->compute_target_gradient(): n-FON
+    /// gradient g[p] = sum_L (dC_L/dn_p) * E_micro[L] over program_.K_indices.
+    /// HS contributes zero (HS derivatives are zero by construction).
+    void studio_compute_n_target_gradient(const std::vector<double>& E_micro,
+                                          std::vector<double>& grad);
+
+    /// Studio replacement for active_space_->compute_target_hessian(): n-FON
+    /// Hessian (diagonal from compute_n_weight_derivs, mixed from
+    /// compute_n_mixed_weight_derivs). HS contributes zero.
+    void studio_compute_n_target_hessian(const std::vector<double>& E_micro,
+                                         std::vector<double>& H);
+
+    /// Dispatch wrapper: Studio path when studio_active_, else legacy.
+    /// Under REKS_STUDIO_SELFCHECK asserts Studio == legacy.
+    std::vector<double> dispatch_target_gradient(const std::vector<double>& E_micro);
+    std::vector<double> dispatch_target_hessian(const std::vector<double>& E_micro);
+
     int Ncore_ = -1;                       ///< Number of core (doubly occupied) orbitals
     std::vector<int> active_mo_indices_;   ///< Active orbital MO indices
 
