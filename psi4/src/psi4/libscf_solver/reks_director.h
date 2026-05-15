@@ -71,6 +71,22 @@ void compute_n_target_hessian(const arch::StudioRef&     studio,
                               const std::vector<double>& E_micro,
                               std::vector<double>&       H);
 
+/// State-averaged energy scalar:
+///   E_SA = sum_L C_micro[L] * E_micro[L]
+/// where C_micro already includes the HS overlay (added by
+/// director::compute_weights). Mirrors the REKS::compute_E first loop
+/// (reks.cc:6331-6335).
+///
+/// studio/reel/program/hs are accepted for symmetry with the other director
+/// helpers; they are not consumed in the body. C_micro is required to have
+/// the legacy-equivalent size (n_microstates + HS slot when n_orb>2).
+double compute_E_SA(const arch::StudioRef&     studio,
+                    const arch::Reel&          reel,
+                    const arch::Cassette&      program,
+                    const arch::SCFExtras&     hs,
+                    const std::vector<double>& E_micro,
+                    const std::vector<double>& C_micro);
+
 /// Effective FON for active orbital orbital_idx, exact from SA ensemble:
 ///   f_i = (1/2) * [ sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
 ///                 + (hs.hs_active ? hs.hs_weight * (alpha + beta)@hs_L : 0) ]

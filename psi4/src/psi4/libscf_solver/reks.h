@@ -41,6 +41,9 @@
 #include "reks_orbital_diis.h"
 #include "reks_director.h"
 #include "reks_editor.h"
+#include "reks_colorist.h"
+#include "reks_lab_tech.h"
+#include "reks_second_unit.h"
 #include "psi4/libfock/v.h"
 #include <vector>
 #include <memory>
@@ -157,6 +160,40 @@ class REKS : public HF {
     /// Under REKS_STUDIO_SELFCHECK clones studio outputs, re-runs legacy, and
     /// asserts elementwise agreement at appropriate tolerances.
     void dispatch_build_sa_focks();
+
+    /// Dispatch wrapper for alpha/beta base-density bitmask lookup used by
+    /// compute_E breakdown. Legacy path forwards to
+    /// active_space_->get_alpha_base_idx / get_beta_base_idx; Studio path
+    /// computes the same sum_i micro.alpha/beta[i] << i from studio_.data.
+    /// Closes the last `active_space_->` reference inside REKS::compute_E.
+    [[nodiscard]] int dispatch_base_idx(int L, bool alpha) const;
+
+    /// Dispatch wrapper for the diabatic 1-RDM tensor (active basis).
+    /// Legacy path forwards to active_space_->build_diabatic_RDM_tensor;
+    /// Studio path delegates to colorist::diabatic_rdm against
+    /// edit_lists_[current_si_idx_]. Under REKS_STUDIO_SELFCHECK clones
+    /// studio output, re-runs legacy, asserts elementwise agreement to
+    /// kStudioRdmTol, restores Cinema result.
+    [[nodiscard]] std::vector<double> dispatch_build_diabatic_RDM(int n_si) const;
+
+    /// Dispatch wrapper for the adiabatic cross-state 1-RDM tensor used by
+    /// compute_state_properties. Legacy path forwards to
+    /// active_space_->compute_cross_state_RDM; Studio path delegates to
+    /// colorist::adiabatic_rdm against edit_lists_[current_si_idx_]. Under
+    /// REKS_STUDIO_SELFCHECK clones studio output, re-runs legacy, asserts
+    /// elementwise agreement, restores Cinema result.
+    [[nodiscard]] std::vector<double> dispatch_compute_cross_state_RDM(
+        const reks::REKSActiveSpace::SIResult& sir) const;
+
+    /// Dispatch wrapper for per-state natural orbitals. Legacy path forwards
+    /// to active_space_->compute_state_natural_orbitals; Studio path delegates
+    /// to lab_tech::naturals against edit_lists_[current_si_idx_]. Under
+    /// REKS_STUDIO_SELFCHECK clones studio output, re-runs legacy, asserts
+    /// elementwise agreement of rdm / occupations / orbitals tensors,
+    /// restores Cinema result.
+    [[nodiscard]] reks::REKSActiveSpace::StateNaturalOrbitals
+    dispatch_compute_state_natural_orbitals(
+        const reks::REKSActiveSpace::SIResult& sir) const;
 
     /// Index into edit_lists_ for the SI module active during compute_si().
     /// Set by the SI sweep loop in finalize_energy() before each compute_si()

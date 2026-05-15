@@ -153,6 +153,22 @@ void compute_n_target_hessian(const arch::StudioRef&     studio,
     }
 }
 
+double compute_E_SA(const arch::StudioRef&     studio,
+                    const arch::Reel&          reel,
+                    const arch::Cassette&      program,
+                    const arch::SCFExtras&     hs,
+                    const std::vector<double>& E_micro,
+                    const std::vector<double>& C_micro) {
+    (void)studio;
+    (void)reel;
+    (void)program;
+    (void)hs;
+    double E_SA = 0.0;
+    const size_t n = std::min(C_micro.size(), E_micro.size());
+    for (size_t L = 0; L < n; ++L) E_SA += C_micro[L] * E_micro[L];
+    return E_SA;
+}
+
 double compute_f_eff(const arch::StudioRef&    studio,
                      const arch::Cassette&     program,
                      const arch::SCFExtras&    hs,

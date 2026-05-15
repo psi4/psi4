@@ -18,9 +18,12 @@ list(APPEND sources
   reks66_scheme0_spin0_27si_postscf.cc
   reks_active_space.cc
   reks_cassette.cc
+  reks_colorist.cc
   reks_director.cc
   reks_editor.cc
+  reks_lab_tech.cc
   reks_reel.cc
+  reks_second_unit.cc
   rhf.cc
   rohf.cc
   sad.cc

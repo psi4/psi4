@@ -2901,6 +2901,20 @@ void REKS::sync_fons_to_reel() {
     }
 }
 
+int REKS::dispatch_base_idx(int L, bool alpha) const {
+    if (!studio_active_) {
+        return alpha ? active_space_->get_alpha_base_idx(L)
+                     : active_space_->get_beta_base_idx(L);
+    }
+    const auto& micro = studio_.data->microstates[L];
+    const int n_orb = studio_.data->n_active_orbitals;
+    int idx = 0;
+    for (int i = 0; i < n_orb; ++i) {
+        idx += (alpha ? micro.alpha[i] : micro.beta[i]) << i;
+    }
+    return idx;
+}
+
 namespace {
 constexpr double kStudioWeightTol = 1e-12;
 constexpr double kStudioGradTol   = 1e-10;
@@ -2960,6 +2974,7 @@ constexpr double kStudioSIOverlapTol     = 1e-12;
 constexpr double kStudioSIEnergyTol      = 1e-8;
 constexpr double kStudioFreksTol         = 1e-12;
 constexpr double kStudioLagrangianTol    = 1e-10;
+constexpr double kStudioESATol           = 1e-10;
 }
 
 reks::REKSActiveSpace::SIResult REKS::dispatch_compute_SI_energies(
@@ -6328,10 +6343,29 @@ double REKS::compute_E() {
     energies_["Kinetic"] = kinetic_E;
 
     // E_SA = sum_L C_L * E_L (C_L = 0 for SI-only microstates).
-    double E_SA = 0.0;
     int n_sa_micro = n_sa_microstates();
-    for (int L = 0; L < n_sa_micro; ++L) {
-        E_SA += C_micro_[L] * E_micro_[L];
+    double E_SA;
+    if (studio_active_) {
+        sync_fons_to_reel();
+        E_SA = reks::director::compute_E_SA(
+            studio_, reel_, program_, scf_extras_, E_micro_, C_micro_);
+#ifdef REKS_STUDIO_SELFCHECK
+        double E_SA_legacy = 0.0;
+        for (int L = 0; L < n_sa_micro; ++L) E_SA_legacy += C_micro_[L] * E_micro_[L];
+        const double diff = std::fabs(E_SA - E_SA_legacy);
+        if (diff > kStudioESATol) {
+            throw PSIEXCEPTION(
+                "REKS Studio selfcheck: compute_E_SA mismatch studio=" +
+                std::to_string(E_SA) + " legacy=" +
+                std::to_string(E_SA_legacy) + " diff=" +
+                std::to_string(diff));
+        }
+#endif
+    } else {
+        E_SA = 0.0;
+        for (int L = 0; L < n_sa_micro; ++L) {
+            E_SA += C_micro_[L] * E_micro_[L];
+        }
     }
 
     // SA-decomposed components for the "=> Energetics <=" table.
@@ -6343,8 +6377,8 @@ double REKS::compute_E() {
     for (int L = 0; L < n_sa_micro; ++L) {
         double C_L = C_micro_[L];
         if (C_L == 0.0) continue;
-        int alpha_idx = active_space_->get_alpha_base_idx(L);
-        int beta_idx  = active_space_->get_beta_base_idx(L);
+        int alpha_idx = dispatch_base_idx(L, /*alpha=*/true);
+        int beta_idx  = dispatch_base_idx(L, /*alpha=*/false);
         SharedMatrix Da = base_densities_[alpha_idx];
         SharedMatrix Db = base_densities_[beta_idx];
 
@@ -6516,6 +6550,185 @@ SharedMatrix REKS::SI_overlap() const {
 
 // Post-SCF state properties: compute -> print -> register pipeline.
 
+namespace {
+constexpr double kStudioRdmTol            = 1e-12;
+constexpr double kStudioNaturalRdmTol     = 1e-12;
+constexpr double kStudioNaturalOccTol     = 1e-10;
+constexpr double kStudioNaturalOrbitalTol = 1e-10;
+}  // namespace
+
+std::vector<double> REKS::dispatch_build_diabatic_RDM(int n_si) const {
+    if (!studio_active_) {
+        return active_space_->build_diabatic_RDM_tensor(n_si);
+    }
+    if (current_si_idx_ < 0 ||
+        current_si_idx_ >= static_cast<int>(edit_lists_.size())) {
+        throw PSIEXCEPTION(
+            "REKS Studio dispatch_build_diabatic_RDM: current_si_idx_ out of range (" +
+            std::to_string(current_si_idx_) + " vs " +
+            std::to_string(edit_lists_.size()) + ")");
+    }
+    const auto& edit_list = edit_lists_[current_si_idx_];
+    if (static_cast<int>(edit_list.K_indices.size()) != n_si) {
+        throw PSIEXCEPTION(
+            "REKS Studio dispatch_build_diabatic_RDM: edit_list size " +
+            std::to_string(edit_list.K_indices.size()) +
+            " != n_si " + std::to_string(n_si));
+    }
+
+    const_cast<REKS*>(this)->sync_fons_to_reel();
+    std::vector<double> rho_studio =
+        reks::colorist::diabatic_rdm(studio_, reel_, edit_list);
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        auto rho_legacy = active_space_->build_diabatic_RDM_tensor(n_si);
+        if (rho_legacy.size() != rho_studio.size()) {
+            throw PSIEXCEPTION(
+                "REKS Studio selfcheck: diabatic_rdm size mismatch (studio=" +
+                std::to_string(rho_studio.size()) + " legacy=" +
+                std::to_string(rho_legacy.size()) + ")");
+        }
+        for (size_t k = 0; k < rho_studio.size(); ++k) {
+            const double diff = std::fabs(rho_studio[k] - rho_legacy[k]);
+            if (diff > kStudioRdmTol) {
+                throw PSIEXCEPTION(
+                    "REKS Studio selfcheck: diabatic_rdm mismatch at flat-index " +
+                    std::to_string(k) + " studio=" +
+                    std::to_string(rho_studio[k]) + " legacy=" +
+                    std::to_string(rho_legacy[k]) + " diff=" +
+                    std::to_string(diff));
+            }
+        }
+    }
+#endif
+    return rho_studio;
+}
+
+std::vector<double> REKS::dispatch_compute_cross_state_RDM(
+    const reks::REKSActiveSpace::SIResult& sir) const {
+    if (!studio_active_) {
+        return active_space_->compute_cross_state_RDM(sir);
+    }
+    if (sir.n_states < 1) return {};
+    if (current_si_idx_ < 0 ||
+        current_si_idx_ >= static_cast<int>(edit_lists_.size())) {
+        throw PSIEXCEPTION(
+            "REKS Studio dispatch_compute_cross_state_RDM: current_si_idx_ out of range");
+    }
+    const auto& edit_list = edit_lists_[current_si_idx_];
+
+    const_cast<REKS*>(this)->sync_fons_to_reel();
+    std::vector<double> rho_studio =
+        reks::colorist::adiabatic_rdm(studio_, reel_, edit_list, sir);
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        auto rho_legacy = active_space_->compute_cross_state_RDM(sir);
+        if (rho_legacy.size() != rho_studio.size()) {
+            throw PSIEXCEPTION(
+                "REKS Studio selfcheck: adiabatic_rdm size mismatch (studio=" +
+                std::to_string(rho_studio.size()) + " legacy=" +
+                std::to_string(rho_legacy.size()) + ")");
+        }
+        for (size_t k = 0; k < rho_studio.size(); ++k) {
+            const double diff = std::fabs(rho_studio[k] - rho_legacy[k]);
+            if (diff > kStudioRdmTol) {
+                throw PSIEXCEPTION(
+                    "REKS Studio selfcheck: adiabatic_rdm mismatch at flat-index " +
+                    std::to_string(k) + " studio=" +
+                    std::to_string(rho_studio[k]) + " legacy=" +
+                    std::to_string(rho_legacy[k]) + " diff=" +
+                    std::to_string(diff));
+            }
+        }
+    }
+#endif
+    return rho_studio;
+}
+
+reks::REKSActiveSpace::StateNaturalOrbitals
+REKS::dispatch_compute_state_natural_orbitals(
+    const reks::REKSActiveSpace::SIResult& sir) const {
+    if (!studio_active_) {
+        return active_space_->compute_state_natural_orbitals(sir);
+    }
+    if (sir.n_states < 1) return {};
+    if (current_si_idx_ < 0 ||
+        current_si_idx_ >= static_cast<int>(edit_lists_.size())) {
+        throw PSIEXCEPTION(
+            "REKS Studio dispatch_compute_state_natural_orbitals: "
+            "current_si_idx_ out of range");
+    }
+    const auto& edit_list = edit_lists_[current_si_idx_];
+
+    const_cast<REKS*>(this)->sync_fons_to_reel();
+    auto nos_studio =
+        reks::lab_tech::naturals(studio_, reel_, edit_list, sir);
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        auto nos_legacy = active_space_->compute_state_natural_orbitals(sir);
+        if (nos_legacy.n_states != nos_studio.n_states ||
+            nos_legacy.n_active != nos_studio.n_active) {
+            throw PSIEXCEPTION(
+                "REKS Studio selfcheck: state_natural_orbitals shape mismatch");
+        }
+        if (nos_legacy.rdm.size() != nos_studio.rdm.size()) {
+            throw PSIEXCEPTION(
+                "REKS Studio selfcheck: state_natural_orbitals rdm size mismatch");
+        }
+        for (size_t k = 0; k < nos_studio.rdm.size(); ++k) {
+            const double diff = std::fabs(nos_studio.rdm[k] - nos_legacy.rdm[k]);
+            if (diff > kStudioNaturalRdmTol) {
+                throw PSIEXCEPTION(
+                    "REKS Studio selfcheck: state_natural rho mismatch at flat-index " +
+                    std::to_string(k) + " studio=" +
+                    std::to_string(nos_studio.rdm[k]) + " legacy=" +
+                    std::to_string(nos_legacy.rdm[k]) + " diff=" +
+                    std::to_string(diff));
+            }
+        }
+        for (size_t k = 0; k < nos_studio.occupations.size(); ++k) {
+            const double diff =
+                std::fabs(nos_studio.occupations[k] - nos_legacy.occupations[k]);
+            if (diff > kStudioNaturalOccTol) {
+                throw PSIEXCEPTION(
+                    "REKS Studio selfcheck: state_natural occupations mismatch at " +
+                    std::to_string(k) + " studio=" +
+                    std::to_string(nos_studio.occupations[k]) + " legacy=" +
+                    std::to_string(nos_legacy.occupations[k]) + " diff=" +
+                    std::to_string(diff));
+            }
+        }
+        // Eigenvector signs are arbitrary; compare per-column magnitudes.
+        const int n_si = nos_studio.n_states;
+        const int N    = nos_studio.n_active;
+        for (int k = 0; k < n_si; ++k) {
+            for (int alpha = 0; alpha < N; ++alpha) {
+                double dot = 0.0;
+                for (int p = 0; p < N; ++p) {
+                    const double s = nos_studio.orbitals[
+                        static_cast<size_t>(k) * N * N + p * N + alpha];
+                    const double l = nos_legacy.orbitals[
+                        static_cast<size_t>(k) * N * N + p * N + alpha];
+                    dot += s * l;
+                }
+                const double diff = std::fabs(1.0 - std::fabs(dot));
+                if (diff > kStudioNaturalOrbitalTol) {
+                    throw PSIEXCEPTION(
+                        "REKS Studio selfcheck: state_natural orbital column k=" +
+                        std::to_string(k) + " alpha=" +
+                        std::to_string(alpha) + " |dot|=" +
+                        std::to_string(std::fabs(dot)) + " (expect 1)");
+                }
+            }
+        }
+    }
+#endif
+    return nos_studio;
+}
+
 REKS::SIProperties REKS::compute_state_properties() const {
     timer_on("REKS: compute_state_properties");
     ScopedStage _ss_csp(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "state_properties");
@@ -6568,7 +6781,7 @@ REKS::SIProperties REKS::compute_state_properties() const {
             mu_core[axis] += 2.0 * mo_dip[axis]->get(p, p);
 
     std::vector<double> rho_adiab =
-        active_space_->compute_cross_state_RDM(si_result_);
+        dispatch_compute_cross_state_RDM(si_result_);
 
     // Active-block MO dipole: d_act[axis][p*N+q] = mo_dip[axis](MO_p, MO_q).
     std::array<std::vector<double>, 3> d_act;
@@ -6765,7 +6978,7 @@ void REKS::register_si_wfn_variables(int K,
         const int N_act = active_space_->n_orbitals();
         ScopedStage _ss_bdr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "build_diabatic_rdm");
         std::vector<double> rho_diab =
-            active_space_->build_diabatic_RDM_tensor(n);
+            dispatch_build_diabatic_RDM(n);
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
         auto rho_mat = std::make_shared<Matrix>(
             "SSR ONE-RDM DIABATIC" + suf, n * n, N_act * N_act);
@@ -6834,7 +7047,7 @@ REKS::compute_state_natural() const {
         timer_off("REKS: compute_state_natural");
         return {};
     }
-    auto result = active_space_->compute_state_natural_orbitals(si_result_);
+    auto result = dispatch_compute_state_natural_orbitals(si_result_);
     timer_off("REKS: compute_state_natural");
     _ss_csn.release();
     if (reks_debug_ >= 1) log_post_scf_summary_("state_natural");
@@ -6942,7 +7155,7 @@ void REKS::print_state_natural(
 
         outfile->Printf("\n  [DEBUG diabatic rho^(IJ), nonzero blocks, K=%d]\n", K);
         std::vector<double> rho_diab =
-            active_space_->build_diabatic_RDM_tensor(n_si);
+            dispatch_build_diabatic_RDM(n_si);
         const size_t N2 = static_cast<size_t>(N) * N;
         for (int I = 0; I < n_si; ++I) {
             for (int J = 0; J < n_si; ++J) {
