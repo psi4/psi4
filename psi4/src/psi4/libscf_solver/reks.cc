@@ -3002,7 +3002,10 @@ reks::REKSActiveSpace::SIResult REKS::dispatch_compute_SI_energies(
     std::vector<double> S_studio;
     int n_studio = 0;
     reks::editor::compute_SI_hamiltonian(studio_, reel_, edit_lists_[el_idx],
-                                         E_micro, lagrangians,
+                                         E_micro,
+                                         F_alpha_MO, F_beta_MO,
+                                         lagrangians,
+                                         active_mo_indices, active_eri,
                                          functional_->x_alpha(),
                                          H_studio, n_studio);
     reks::editor::compute_SI_overlap(studio_, reel_, S_studio, n_studio);

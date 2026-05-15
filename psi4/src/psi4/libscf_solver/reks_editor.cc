@@ -27,22 +27,82 @@
  */
 
 #include "reks_editor.h"
+#include "reks_active_space.h"
+#include "psi4/libmints/matrix.h"
 
 #include <cmath>
 #include <cstddef>
+#include <stdexcept>
+#include <string>
 
 namespace psi {
 namespace reks {
 namespace editor {
 
-void compute_SI_hamiltonian(const arch::StudioRef&     studio,
-                            const arch::Reel&          reel,
-                            const arch::Cassette&      edit_list,
-                            const std::vector<double>& E_micro,
-                            const std::vector<double>& lagrangians,
-                            double                     hf_exchange_fraction,
-                            std::vector<double>&       H,
-                            int&                       n_out) {
+namespace {
+
+// Build the deltas vector in DELTA_SPECS order. Length = n_delta_specs;
+// empty when the variant has no off-diagonal delta integrals (e.g. REKS(2,2)).
+//
+// K2b_Fock: 0.5 * (sign * D[L1] + D[L2])(p, q)
+//     where D[L] = F_beta_MO[L] - F_alpha_MO[L] in MO basis,
+//     (p, q) = (active_mo_indices[fock_orbs[0]], active_mo_indices[fock_orbs[1]]),
+//     sign = +1 when the common active orbital lives in alpha of L1,
+//            -1 when it lives in beta. See Filatov 2017 eqs. B2 + B38-B49.
+//
+// K2c_ERI: active_eri.at(eri_idx[0], eri_idx[1], eri_idx[2], eri_idx[3]).
+std::vector<double> compute_studio_deltas(
+    const arch::StudioRef&            studio,
+    const std::vector<SharedMatrix>&  F_alpha_MO,
+    const std::vector<SharedMatrix>&  F_beta_MO,
+    const std::vector<int>&           active_mo_indices,
+    const ActiveEriTiles&             active_eri) {
+    const int n_specs = studio.data->n_delta_specs;
+    std::vector<double> deltas(static_cast<size_t>(n_specs), 0.0);
+
+    for (int i = 0; i < n_specs; ++i) {
+        const arch::DeltaSpec& spec = studio.data->delta_specs[i];
+        switch (spec.kind) {
+            case arch::DeltaKind::K2b_Fock: {
+                const int p = active_mo_indices[spec.fock_orbs[0]];
+                const int q = active_mo_indices[spec.fock_orbs[1]];
+                const int L1 = spec.L1;
+                const int L2 = spec.L2;
+                const double D_L1 = (*F_beta_MO[L1])(p, q) - (*F_alpha_MO[L1])(p, q);
+                const double D_L2 = (*F_beta_MO[L2])(p, q) - (*F_alpha_MO[L2])(p, q);
+                deltas[i] = 0.5 * (spec.sign * D_L1 + D_L2);
+                break;
+            }
+            case arch::DeltaKind::K2c_ERI: {
+                deltas[i] = active_eri.at(spec.eri_idx[0], spec.eri_idx[1],
+                                          spec.eri_idx[2], spec.eri_idx[3]);
+                break;
+            }
+            case arch::DeltaKind::K2b_ERI: {
+                throw std::runtime_error(
+                    "REKS Studio editor::compute_studio_deltas: K2b_ERI kind "
+                    "is not emitted by any registered variant; spec label='" +
+                    std::string(spec.label ? spec.label : "?") + "'");
+            }
+        }
+    }
+    return deltas;
+}
+
+}  // namespace
+
+void compute_SI_hamiltonian(const arch::StudioRef&            studio,
+                            const arch::Reel&                 reel,
+                            const arch::Cassette&             edit_list,
+                            const std::vector<double>&        E_micro,
+                            const std::vector<SharedMatrix>&  F_alpha_MO,
+                            const std::vector<SharedMatrix>&  F_beta_MO,
+                            const std::vector<double>&        lagrangians,
+                            const std::vector<int>&           active_mo_indices,
+                            const ActiveEriTiles&             active_eri,
+                            double                            hf_exchange_fraction,
+                            std::vector<double>&              H,
+                            int&                              n_out) {
     const int n = static_cast<int>(edit_list.K_indices.size());
     n_out = n;
     H.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
@@ -50,9 +110,6 @@ void compute_SI_hamiltonian(const arch::StudioRef&     studio,
     const int n_micro_studio = studio.data->n_microstates;
     std::vector<double> C_K(n_micro_studio);
 
-    // Diagonal H[i,i] = sum_L C_L(K_i) * E_micro[L]. Mirrors the legacy
-    // compute_energy_for_config(K, E_micro) which routes through
-    // compute_config_weights(K, C) -> dot with E_micro.
     for (int i = 0; i < n; ++i) {
         const int K_i = edit_list.K_indices[i];
         studio.fns->compute_C_L(K_i, reel.fon_state, C_K);
@@ -61,10 +118,9 @@ void compute_SI_hamiltonian(const arch::StudioRef&     studio,
         H[i * n + i] = E_K;
     }
 
-    // Off-diagonal H[i,j] via Studio compute_H_offdiag. For REKS22 deltas
-    // is unused; (4,4)/(6,6) will need a real deltas vector when those
-    // Studios are registered (out of scope for Phase 2.2).
-    const std::vector<double> deltas;
+    const std::vector<double> deltas = compute_studio_deltas(
+        studio, F_alpha_MO, F_beta_MO, active_mo_indices, active_eri);
+
     for (int i = 0; i < n; ++i) {
         const int K_i = edit_list.K_indices[i];
         for (int j = i + 1; j < n; ++j) {
@@ -76,8 +132,9 @@ void compute_SI_hamiltonian(const arch::StudioRef&     studio,
         }
     }
 
-    // B50 scaling: only when HF exchange is fractional, matching the legacy
-    // gate at reks_active_space.cc:1451. Per-pair check via has_b50_pair.
+    // B50 scaling matches the legacy gate at reks_active_space.cc:1451; only
+    // applied for fractional HF exchange and only for pairs flagged by
+    // has_b50_pair.
     if (hf_exchange_fraction < 1.0 - 1e-10) {
         constexpr double p1 = 0.619;
         constexpr double p2 = 3.27;
