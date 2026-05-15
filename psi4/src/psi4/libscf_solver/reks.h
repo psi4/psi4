@@ -39,6 +39,8 @@
 #include "reks_gradient_engine.h"
 #include "reks_gvb_diis.h"
 #include "reks_orbital_diis.h"
+#include "reks_director.h"
+#include "reks_editor.h"
 #include "psi4/libfock/v.h"
 #include <vector>
 #include <memory>
@@ -106,45 +108,11 @@ class REKS : public HF {
     /// every Studio dispatch consuming FONs. No-op when !studio_active_.
     void sync_fons_to_reel();
 
-    /// Studio replacement for active_space_->compute_weights(): aggregates
-    /// per-K C_L over program_.K_indices weighted by program_.K_weights, plus
-    /// SCFExtras HS overlay when scf_extras_.hs_active. Caller-owned C_L is
-    /// resized to n_microstates() (legacy size including HS slot when present).
-    void studio_compute_weights(std::vector<double>& C_L);
-
-    /// Studio replacement for active_space_->compute_target_gradient(): n-FON
-    /// gradient g[p] = sum_L (dC_L/dn_p) * E_micro[L] over program_.K_indices.
-    /// HS contributes zero (HS derivatives are zero by construction).
-    void studio_compute_n_target_gradient(const std::vector<double>& E_micro,
-                                          std::vector<double>& grad);
-
-    /// Studio replacement for active_space_->compute_target_hessian(): n-FON
-    /// Hessian (diagonal from compute_n_weight_derivs, mixed from
-    /// compute_n_mixed_weight_derivs). HS contributes zero.
-    void studio_compute_n_target_hessian(const std::vector<double>& E_micro,
-                                         std::vector<double>& H);
-
-    /// Dispatch wrapper: Studio path when studio_active_, else legacy.
-    /// Under REKS_STUDIO_SELFCHECK asserts Studio == legacy.
+    /// Director / Editor Crew functions live in their own namespaces in
+    /// reks_director.{h,cc} / reks_editor.{h,cc}. Call-sites: this dispatcher
+    /// pair plus compute_weighting_factors invoke them when studio_active_.
     std::vector<double> dispatch_target_gradient(const std::vector<double>& E_micro);
     std::vector<double> dispatch_target_hessian(const std::vector<double>& E_micro);
-
-    /// Build n x n SI Hamiltonian over edit_lists_[el_idx].K_indices via Studio
-    /// dispatch. Diagonal uses compute_C_L * E_micro; off-diagonal uses
-    /// compute_H_offdiag. B50 scaling gated by has_b50_pair when
-    /// functional_->x_alpha() < 1 (skip for pure HF/HFx=1 to match legacy).
-    /// Caller-owned H is resized to n*n; n_out returns K_indices.size().
-    void studio_compute_SI_hamiltonian(int el_idx,
-                                       const std::vector<double>& E_micro,
-                                       const std::vector<double>& lagrangians,
-                                       std::vector<double>& H,
-                                       int& n_out);
-
-    /// Build n x n SI overlap over edit_lists_[el_idx].K_indices via Studio
-    /// dispatch (fill_SI_overlap fn pointer). Caller-owned S is resized to n*n.
-    void studio_compute_SI_overlap(int el_idx,
-                                   std::vector<double>& S,
-                                   int n);
 
     /// Dispatch wrapper for compute_SI_energies. Studio path when
     /// studio_active_, else legacy. Under REKS_STUDIO_SELFCHECK asserts
