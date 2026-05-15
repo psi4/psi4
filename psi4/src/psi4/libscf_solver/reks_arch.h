@@ -57,6 +57,14 @@ struct FONSnapshot {
 using DeltaKey      = int;
 using LagrangianKey = int;
 
+struct EriPair {
+    int p = -1;
+    int q = -1;
+};
+inline constexpr bool operator==(const EriPair& a, const EriPair& b) {
+    return a.p == b.p && a.q == b.q;
+}
+
 struct DiagDeps {
     std::vector<int> microstate_writes;
     std::vector<int> n_geminal_reads;
@@ -69,6 +77,7 @@ struct PairDeps {
     std::vector<int>           m_geminal_reads;
     std::vector<DeltaKey>      delta_reads;
     std::vector<LagrangianKey> lagrangian_reads;
+    std::vector<EriPair>       eri_reads;          // active-orbital ERI pairs (i<=j)
 };
 
 struct SCFExtras {
@@ -95,6 +104,29 @@ struct LagrangianPair {
     int orb_to   = 0;
 };
 
+struct ConfigKind {
+    int     family;     // 0 = pair-singlet (no Psi_1), 1 = OSS-family (n_psi1 >= 1), 2 = constant SPS
+    int     excitation; // n_psi2 (0 ground, 1 DES, 2 DDES, ...)
+    int     scheme;     // post-rotation scheme index; -1 sentinel for family == 2
+    uint8_t flags;      // bit 0 (0x01) = constant-weight (depends_on_fon == False)
+};
+
+enum class DeltaKind : int {
+    K2b_Fock = 0,   // Filatov 2017 eqs. B2 + B38-B49 Fock-difference form
+    K2b_ERI  = 1,   // ERI fallback when no clean (L1, L2) microstate pair exists
+    K2c_ERI  = 2    // 4-distinct-orbital ERI
+};
+
+struct DeltaSpec {
+    DeltaKind   kind;
+    int         fock_orbs[2];  // (p_active, q_active) for K2b_Fock; else {-1, -1}
+    int         L1;            // clean Ms=0 microstate (K2b_Fock); else -1
+    int         L2;            // clean Ms=+1 microstate (K2b_Fock); else -1
+    int         sign;          // +1 if common in alpha of L1; -1 if in beta; 0 for ERI kinds
+    int         eri_idx[4];    // (i1, i2, i3, i4) active-orbital indices for ERI kinds; else {-1, -1, -1, -1}
+    const char* label;         // canonical "<pair1>_<pair2>", e.g. "ab_ad"; debug/diff only
+};
+
 struct StudioData {
     int n_microstates;
     int n_configs;
@@ -108,6 +140,31 @@ struct StudioData {
     const GeminalTemplate*  m_geminal_templates;
     const LagrangianPair*   lagrangian_pairs;
     const DiagDeps*         diag_deps;
+
+    // Pure-data tables: append-only; existing fields above stay positionally stable.
+    const char* const*      config_names;       // length n_configs
+    const ConfigKind*       config_kinds;       // length n_configs
+    const bool*             is_constant_K;      // length n_configs
+
+    int                     n_delta_specs;            // 0 if the variant has no off-diagonal delta integrals
+    const DeltaSpec*        delta_specs;              // length n_delta_specs
+    int                     n_fock_microstate_Ls;     // sorted-unique L1/L2 from K2b_Fock specs
+    const int*              fock_microstate_Ls;       // length n_fock_microstate_Ls
+
+    // Jagged SI-walk coverage: row K spans [si_cov_offsets[K], si_cov_offsets[K+1]).
+    // Union of DIAG_DEPS[K].microstate_writes, E-term L's involving row K, and
+    // FOCK_MICROSTATE_LS when any K2 term involves row K.
+    const int*              si_cov_data;
+    const int*              si_cov_offsets;           // length n_configs + 1
+
+    // (K_i, K_j) pairs (K_i < K_j) that need a B50 ERI tile.
+    int                     n_b50_pairs;
+    const std::pair<int,int>* b50_pairs;
+
+    // HS_MICROSTATE_L_TABLE[reks_L] -> L index in MICROSTATES[] (include_hs=false
+    // coordinate) of the all-alpha HS determinant; -1 when HS does not apply.
+    // Length n_active_orbitals + 1.
+    const int*              hs_microstate_L_table;
 };
 
 struct StudioFns {
