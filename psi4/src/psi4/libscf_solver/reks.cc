@@ -509,6 +509,7 @@ void REKS::finalize() {
             active_space_ = std::move(si_modules_[i]);
             si_computed_ = false;
 
+            current_si_idx_ = static_cast<int>(i);
             compute_si();
             SIProperties props = compute_state_properties();
 
@@ -556,6 +557,7 @@ void REKS::finalize() {
             si_results_.push_back(si_result_);
             si_modules_[i] = std::move(active_space_);
         }
+        current_si_idx_ = -1;
 
         active_space_ = std::move(si_modules_[0]);
         si_result_ = si_results_[0];
@@ -2957,6 +2959,172 @@ std::vector<double> REKS::dispatch_target_hessian(const std::vector<double>& E_m
     return H;
 }
 
+void REKS::studio_compute_SI_hamiltonian(int el_idx,
+                                         const std::vector<double>& E_micro,
+                                         const std::vector<double>& lagrangians,
+                                         std::vector<double>& H,
+                                         int& n_out) {
+    sync_fons_to_reel();
+    const auto& edit_list = edit_lists_[el_idx];
+    const int n = static_cast<int>(edit_list.K_indices.size());
+    n_out = n;
+    H.assign(static_cast<size_t>(n) * n, 0.0);
+
+    const int n_micro_studio = studio_.data->n_microstates;
+    std::vector<double> C_K(n_micro_studio);
+
+    // Diagonal H[i,i] = sum_L C_L(K_i) * E_micro[L]. Mirrors legacy
+    // compute_energy_for_config(K, E_micro) which routes through
+    // compute_config_weights(K, C) -> dot with E_micro.
+    for (int i = 0; i < n; ++i) {
+        const int K_i = edit_list.K_indices[i];
+        studio_.fns->compute_C_L(K_i, reel_.fon_state, C_K);
+        double E_K = 0.0;
+        for (int L = 0; L < n_micro_studio; ++L) E_K += C_K[L] * E_micro[L];
+        H[i * n + i] = E_K;
+    }
+
+    // Off-diagonal H[i,j] via Studio compute_H_offdiag. For REKS22 the
+    // deltas vector is unused; (4,4)/(6,6) will need a real deltas vector
+    // when those Studios are registered (out of scope for Phase 2.2).
+    const std::vector<double> deltas;
+    for (int i = 0; i < n; ++i) {
+        const int K_i = edit_list.K_indices[i];
+        for (int j = i + 1; j < n; ++j) {
+            const int K_j = edit_list.K_indices[j];
+            const double H_ij = studio_.fns->compute_H_offdiag(
+                K_i, K_j, reel_.fon_state, E_micro, deltas, lagrangians);
+            H[i * n + j] = H_ij;
+            H[j * n + i] = H_ij;
+        }
+    }
+
+    // B50 scaling: only when HF exchange is fractional, matching the legacy
+    // gate at reks_active_space.cc:1451. Per-pair check via has_b50_pair.
+    if (functional_->x_alpha() < 1.0 - 1e-10) {
+        constexpr double p1 = 0.619;
+        constexpr double p2 = 3.27;
+        for (int i = 0; i < n; ++i) {
+            const int K_i = edit_list.K_indices[i];
+            for (int j = i + 1; j < n; ++j) {
+                const int K_j = edit_list.K_indices[j];
+                if (!studio_.fns->has_b50_pair(K_i, K_j)) continue;
+                const double dE = H[i * n + i] - H[j * n + j];
+                const double dE4 = dE * dE * dE * dE;
+                const double scale = p1 * std::exp(-p2 * dE4);
+                H[i * n + j] *= scale;
+                H[j * n + i] *= scale;
+            }
+        }
+    }
+}
+
+void REKS::studio_compute_SI_overlap(int el_idx,
+                                     std::vector<double>& S,
+                                     int n) {
+    (void)el_idx;
+    sync_fons_to_reel();
+    S.assign(static_cast<size_t>(n) * n, 0.0);
+    studio_.fns->fill_SI_overlap(reel_.fon_state, S, n);
+}
+
+namespace {
+constexpr double kStudioSIHamiltonianTol = 1e-10;
+constexpr double kStudioSIOverlapTol     = 1e-12;
+constexpr double kStudioSIEnergyTol      = 1e-8;
+}
+
+reks::REKSActiveSpace::SIResult REKS::dispatch_compute_SI_energies(
+    int el_idx,
+    const std::vector<double>& E_micro,
+    const std::vector<SharedMatrix>& F_alpha_MO,
+    const std::vector<SharedMatrix>& F_beta_MO,
+    const std::vector<double>& lagrangians,
+    const std::vector<int>& active_mo_indices,
+    const reks::ActiveEriTiles& active_eri) {
+    if (!studio_active_) {
+        return active_space_->compute_SI_energies(
+            E_micro, F_alpha_MO, F_beta_MO, lagrangians,
+            active_mo_indices, active_eri);
+    }
+    if (el_idx < 0 || el_idx >= static_cast<int>(edit_lists_.size())) {
+        throw PSIEXCEPTION(
+            "REKS Studio dispatch_compute_SI_energies: el_idx out of range (" +
+            std::to_string(el_idx) + " vs " +
+            std::to_string(edit_lists_.size()) + ")");
+    }
+
+    std::vector<double> H_studio;
+    std::vector<double> S_studio;
+    int n_studio = 0;
+    studio_compute_SI_hamiltonian(el_idx, E_micro, lagrangians, H_studio, n_studio);
+    studio_compute_SI_overlap(el_idx, S_studio, n_studio);
+
+#ifdef REKS_STUDIO_SELFCHECK
+    {
+        auto sir_legacy = active_space_->compute_SI_energies(
+            E_micro, F_alpha_MO, F_beta_MO, lagrangians,
+            active_mo_indices, active_eri);
+        if (sir_legacy.n_states != n_studio) {
+            throw PSIEXCEPTION(
+                "REKS Studio selfcheck: SI dimension mismatch (studio=" +
+                std::to_string(n_studio) + " legacy=" +
+                std::to_string(sir_legacy.n_states) + ")");
+        }
+        if (sir_legacy.hamiltonian.size() != H_studio.size()) {
+            throw PSIEXCEPTION(
+                "REKS Studio selfcheck: SI H size mismatch");
+        }
+        for (size_t k = 0; k < H_studio.size(); ++k) {
+            const double diff = std::fabs(H_studio[k] - sir_legacy.hamiltonian[k]);
+            if (diff > kStudioSIHamiltonianTol) {
+                const int i = static_cast<int>(k) / n_studio;
+                const int j = static_cast<int>(k) % n_studio;
+                throw PSIEXCEPTION(
+                    "REKS Studio selfcheck: SI H mismatch at [" +
+                    std::to_string(i) + "," + std::to_string(j) +
+                    "] studio=" + std::to_string(H_studio[k]) +
+                    " legacy=" + std::to_string(sir_legacy.hamiltonian[k]) +
+                    " diff=" + std::to_string(diff));
+            }
+        }
+        for (size_t k = 0; k < S_studio.size(); ++k) {
+            const double diff = std::fabs(S_studio[k] - sir_legacy.overlap[k]);
+            if (diff > kStudioSIOverlapTol) {
+                const int i = static_cast<int>(k) / n_studio;
+                const int j = static_cast<int>(k) % n_studio;
+                throw PSIEXCEPTION(
+                    "REKS Studio selfcheck: SI S mismatch at [" +
+                    std::to_string(i) + "," + std::to_string(j) +
+                    "] studio=" + std::to_string(S_studio[k]) +
+                    " legacy=" + std::to_string(sir_legacy.overlap[k]) +
+                    " diff=" + std::to_string(diff));
+            }
+        }
+        // Eigenvalues are derived from H,S; if those agree to ~1e-12 the
+        // energies must agree to within ~1e-8 (regularization can amplify).
+        auto sir_studio_pre = active_space_->diagonalize_hamiltonian(
+            H_studio, S_studio, n_studio);
+        for (int s = 0; s < n_studio; ++s) {
+            const double diff = std::fabs(
+                sir_studio_pre.energies[s] - sir_legacy.energies[s]);
+            if (diff > kStudioSIEnergyTol) {
+                throw PSIEXCEPTION(
+                    "REKS Studio selfcheck: SI energy mismatch at state " +
+                    std::to_string(s) + " studio=" +
+                    std::to_string(sir_studio_pre.energies[s]) +
+                    " legacy=" + std::to_string(sir_legacy.energies[s]) +
+                    " diff=" + std::to_string(diff));
+            }
+        }
+        return sir_studio_pre;
+    }
+#else
+    return active_space_->diagonalize_hamiltonian(
+        std::move(H_studio), std::move(S_studio), n_studio);
+#endif
+}
+
 void REKS::compute_weighting_factors() {
     timer_on("REKS: compute_weighting_factors");
     ScopedStage _ss_cwf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "compute_weighting_factors");
@@ -3756,8 +3924,9 @@ void REKS::compute_si() {
     outfile->Flush();
     {
         ScopedStage _ss_cse(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "compute_SI_energies");
-        si_result_ = active_space_->compute_SI_energies(E_micro_, F_MO_alpha_full, F_MO_beta_full,
-                                                        lagr, active_mo_indices_, active_eri);
+        si_result_ = dispatch_compute_SI_energies(
+            current_si_idx_, E_micro_, F_MO_alpha_full, F_MO_beta_full,
+            lagr, active_mo_indices_, active_eri);
     }
 
     outfile->Printf("  Stage IV: done.\n");

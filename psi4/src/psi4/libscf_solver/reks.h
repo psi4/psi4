@@ -129,6 +129,44 @@ class REKS : public HF {
     std::vector<double> dispatch_target_gradient(const std::vector<double>& E_micro);
     std::vector<double> dispatch_target_hessian(const std::vector<double>& E_micro);
 
+    /// Build n x n SI Hamiltonian over edit_lists_[el_idx].K_indices via Studio
+    /// dispatch. Diagonal uses compute_C_L * E_micro; off-diagonal uses
+    /// compute_H_offdiag. B50 scaling gated by has_b50_pair when
+    /// functional_->x_alpha() < 1 (skip for pure HF/HFx=1 to match legacy).
+    /// Caller-owned H is resized to n*n; n_out returns K_indices.size().
+    void studio_compute_SI_hamiltonian(int el_idx,
+                                       const std::vector<double>& E_micro,
+                                       const std::vector<double>& lagrangians,
+                                       std::vector<double>& H,
+                                       int& n_out);
+
+    /// Build n x n SI overlap over edit_lists_[el_idx].K_indices via Studio
+    /// dispatch (fill_SI_overlap fn pointer). Caller-owned S is resized to n*n.
+    void studio_compute_SI_overlap(int el_idx,
+                                   std::vector<double>& S,
+                                   int n);
+
+    /// Dispatch wrapper for compute_SI_energies. Studio path when
+    /// studio_active_, else legacy. Under REKS_STUDIO_SELFCHECK asserts
+    /// Studio H and S agree with legacy elementwise to ~1e-10. The legacy
+    /// SI module's own SELFCHECK already cross-checks compute_H_offdiag and
+    /// fill_SI_overlap at codegen-fn granularity; this driver-level check
+    /// closes the loop on the full builder including B50 scaling.
+    reks::REKSActiveSpace::SIResult dispatch_compute_SI_energies(
+        int el_idx,
+        const std::vector<double>& E_micro,
+        const std::vector<SharedMatrix>& F_alpha_MO,
+        const std::vector<SharedMatrix>& F_beta_MO,
+        const std::vector<double>& lagrangians,
+        const std::vector<int>& active_mo_indices,
+        const reks::ActiveEriTiles& active_eri);
+
+    /// Index into edit_lists_ for the SI module active during compute_si().
+    /// Set by the SI sweep loop in finalize_energy() before each compute_si()
+    /// call and reset to -1 outside the sweep. dispatch_compute_SI_energies
+    /// asserts this is in range when studio_active_.
+    int current_si_idx_ = -1;
+
     int Ncore_ = -1;                       ///< Number of core (doubly occupied) orbitals
     std::vector<int> active_mo_indices_;   ///< Active orbital MO indices
 
