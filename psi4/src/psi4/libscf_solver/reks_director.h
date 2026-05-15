@@ -63,6 +63,44 @@ void compute_n_target_hessian(const arch::StudioRef&     studio,
                               const std::vector<double>& E_micro,
                               std::vector<double>&       H);
 
+/// Effective FON for active orbital orbital_idx, exact from SA ensemble:
+///   f_i = (1/2) * [ sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
+///                 + (hs.hs_active ? hs.hs_weight * (alpha + beta)@hs_L : 0) ]
+/// Mirrors REKSActiveSpace::get_effective_fon (reks_active_space.h:443-464)
+/// for the (2,2)+HS Studio case. Boundary (only on enabling (4,4)+ Studio):
+/// requires hs.hs_microstate_L < studio.data->n_microstates when hs_active.
+double compute_f_eff(const arch::StudioRef&    studio,
+                     const arch::Cassette&     program,
+                     const arch::SCFExtras&    hs,
+                     const arch::FONSnapshot&  fons,
+                     int                       orbital_idx);
+
+/// Build coupling Fock F_reks_MO (zeroed, then upper-triangle accumulated,
+/// then symmetrized) and accumulate Lagrangian multipliers in
+/// reel.lagrangians. Byte-identical port of the per-L
+/// REKSActiveSpace::fock_sa_to_macro body (reks_active_space.cc:522-622),
+/// driven over L in [0, studio.data->n_microstates).
+///
+/// Pre:
+///   reel.fon_state synced (REKS::sync_fons_to_reel).
+///   F_MO_alpha_sa[L], F_MO_beta_sa[L] populated by REKS::build_sa_focks.
+///   C_micro[L] populated by director::compute_weights;
+///     size = studio.data->n_microstates + (HS adds slot ? 1 : 0).
+/// Post:
+///   F_reks_MO is symmetric, MO-basis coupling Fock.
+///   reel.lagrangians resized to studio.data->n_lagrangian_pairs and filled.
+void assemble_F_reks_MO(const arch::StudioRef&             studio,
+                        arch::Reel&                        reel,
+                        const arch::Cassette&              program,
+                        const arch::SCFExtras&             hs,
+                        const std::vector<double>&         C_micro,
+                        const std::vector<SharedMatrix>&   F_MO_alpha_sa,
+                        const std::vector<SharedMatrix>&   F_MO_beta_sa,
+                        const std::vector<int>&            active_mo,
+                        int                                Ncore,
+                        int                                N,
+                        SharedMatrix                       F_reks_MO);
+
 }  // namespace director
 }  // namespace reks
 }  // namespace psi

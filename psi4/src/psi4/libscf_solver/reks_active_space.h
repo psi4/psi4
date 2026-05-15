@@ -429,6 +429,11 @@ public:
     /// Get accumulated Lagrange multipliers (indexed by get_lagrangian_pairs()).
     [[nodiscard]] const std::vector<double>& get_lagrangians() const { return lagrangians_; }
 
+    /// Overwrite Lagrangian storage (used by Studio-path mirror; see
+    /// REKS::dispatch_assemble_F_reks_MO). Caller is responsible for sizing
+    /// v to get_lagrangian_pairs().size().
+    void set_lagrangians(const std::vector<double>& v) { lagrangians_ = v; }
+
     /// Post-SCF Stage II m-FON for scheme>0 geminals: per primary K-group
     /// 1D/2D NR with multistart, outer Gauss-Seidel, single-shot per SI cycle.
     void optimize_m_geminals_post_scf(const std::vector<double>& E_micro,

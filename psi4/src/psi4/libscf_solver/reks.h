@@ -129,6 +129,15 @@ class REKS : public HF {
         const std::vector<int>& active_mo_indices,
         const reks::ActiveEriTiles& active_eri);
 
+    /// Dispatch wrapper for the per-L SA-to-macro Fock assembly + Lagrangian
+    /// accumulation. Legacy path runs active_space_->fock_sa_to_macro for L in
+    /// [0, n_sa_microstates()) and writes lagrangians into active_space_;
+    /// Studio path delegates to director::assemble_F_reks_MO writing into
+    /// reel_.lagrangians, then mirrors to active_space_->lagrangians_ for
+    /// downstream compute_si/postscf. Under REKS_STUDIO_SELFCHECK recomputes
+    /// legacy and asserts elementwise agreement.
+    void dispatch_assemble_F_reks_MO();
+
     /// Index into edit_lists_ for the SI module active during compute_si().
     /// Set by the SI sweep loop in finalize_energy() before each compute_si()
     /// call and reset to -1 outside the sweep. dispatch_compute_SI_energies

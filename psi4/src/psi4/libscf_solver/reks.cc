@@ -2870,6 +2870,8 @@ namespace {
 constexpr double kStudioSIHamiltonianTol = 1e-10;
 constexpr double kStudioSIOverlapTol     = 1e-12;
 constexpr double kStudioSIEnergyTol      = 1e-8;
+constexpr double kStudioFreksTol         = 1e-12;
+constexpr double kStudioLagrangianTol    = 1e-10;
 }
 
 reks::REKSActiveSpace::SIResult REKS::dispatch_compute_SI_energies(
@@ -2964,6 +2966,105 @@ reks::REKSActiveSpace::SIResult REKS::dispatch_compute_SI_energies(
 #else
     return active_space_->diagonalize_hamiltonian(
         std::move(H_studio), std::move(S_studio), n_studio);
+#endif
+}
+
+void REKS::dispatch_assemble_F_reks_MO() {
+    const int N = nsopi_[0];
+
+    if (!studio_active_) {
+        F_reks_->zero();
+        active_space_->reset_lagrangians();
+        const int n_sa_micro = n_sa_microstates();
+        for (int L = 0; L < n_sa_micro; ++L) {
+            active_space_->fock_sa_to_macro(
+                L, C_micro_[L],
+                F_MO_alpha_sa_[L]->pointer(0),
+                F_MO_beta_sa_[L]->pointer(0),
+                F_reks_->pointer(0),
+                active_mo_indices_, Ncore_, N);
+        }
+        double** Freks = F_reks_->pointer(0);
+        for (int i = 0; i < N; ++i) {
+            for (int j = i + 1; j < N; ++j) {
+                Freks[j][i] = Freks[i][j];
+            }
+        }
+        return;
+    }
+
+    // Studio path: director writes to reel_.lagrangians; we then mirror to
+    // active_space_->lagrangians_ for downstream consumers (compute_si Stage
+    // III, REKS::get_lagrangian accessor, postscf import_sa_state).
+    active_space_->reset_lagrangians();   // clears m_/n_post_scf_optimized_
+    sync_fons_to_reel();
+    reks::director::assemble_F_reks_MO(
+        studio_, reel_, program_, scf_extras_,
+        C_micro_, F_MO_alpha_sa_, F_MO_beta_sa_,
+        active_mo_indices_, Ncore_, N, F_reks_);
+    active_space_->set_lagrangians(reel_.lagrangians);
+
+#ifdef REKS_STUDIO_SELFCHECK
+    auto F_studio = F_reks_->clone();
+    auto lag_studio = reel_.lagrangians;
+
+    F_reks_->zero();
+    active_space_->reset_lagrangians();
+    const int n_sa_micro = n_sa_microstates();
+    for (int L = 0; L < n_sa_micro; ++L) {
+        active_space_->fock_sa_to_macro(
+            L, C_micro_[L],
+            F_MO_alpha_sa_[L]->pointer(0),
+            F_MO_beta_sa_[L]->pointer(0),
+            F_reks_->pointer(0),
+            active_mo_indices_, Ncore_, N);
+    }
+    {
+        double** F_l = F_reks_->pointer(0);
+        for (int i = 0; i < N; ++i) {
+            for (int j = i + 1; j < N; ++j) {
+                F_l[j][i] = F_l[i][j];
+            }
+        }
+    }
+
+    double** Fs = F_studio->pointer(0);
+    double** Fl = F_reks_->pointer(0);
+    for (int i = 0; i < N; ++i) {
+        for (int j = 0; j < N; ++j) {
+            const double diff = std::fabs(Fs[i][j] - Fl[i][j]);
+            if (diff > kStudioFreksTol) {
+                throw PSIEXCEPTION(
+                    "REKS Studio selfcheck: F_reks mismatch at (" +
+                    std::to_string(i) + "," + std::to_string(j) +
+                    ") studio=" + std::to_string(Fs[i][j]) +
+                    " legacy=" + std::to_string(Fl[i][j]) +
+                    " diff=" + std::to_string(diff));
+            }
+        }
+    }
+
+    const auto& lag_legacy = active_space_->get_lagrangians();
+    if (lag_studio.size() != lag_legacy.size()) {
+        throw PSIEXCEPTION(
+            "REKS Studio selfcheck: lagrangians size mismatch studio=" +
+            std::to_string(lag_studio.size()) + " legacy=" +
+            std::to_string(lag_legacy.size()));
+    }
+    for (size_t p = 0; p < lag_studio.size(); ++p) {
+        const double diff = std::fabs(lag_studio[p] - lag_legacy[p]);
+        if (diff > kStudioLagrangianTol) {
+            throw PSIEXCEPTION(
+                "REKS Studio selfcheck: lagrangian mismatch at p=" +
+                std::to_string(p) + " studio=" +
+                std::to_string(lag_studio[p]) + " legacy=" +
+                std::to_string(lag_legacy[p]) + " diff=" +
+                std::to_string(diff));
+        }
+    }
+
+    F_reks_->copy(F_studio);
+    active_space_->set_lagrangians(lag_studio);
 #endif
 }
 
@@ -4806,12 +4907,10 @@ void REKS::form_F() {
 
     // F_reks: fock_sa_to_macro in MO -> back to AO. The per-L AO->MO Fock
     // transform was folded into build_sa_focks; F_MO_*_sa_[L] is already
-    // populated and Ca_fock_transform_ was snapshotted there.
-    F_reks_->zero();
-    active_space_->reset_lagrangians();
+    // populated and Ca_fock_transform_ was snapshotted there. F_reks_ zero +
+    // lagrangian reset + per-L assembly + symmetrize live in the dispatcher.
 
     int N = nsopi_[0];
-    int n_sa_micro = n_sa_microstates();
 
     if (reks_debug_ >= 1 && iteration_ > 0) {
         auto F_gen = build_generalized_fock();
@@ -4898,23 +4997,12 @@ void REKS::form_F() {
         pgc_boundary_stationary_ = false;
     }
 
-    // Assemble F_reks_ in MO basis (SA microstates only; SI have C_L=0).
-    for (int L = 0; L < n_sa_micro; ++L) {
-        double** Fa_MO = F_MO_alpha_sa_[L]->pointer(0);
-        double** Fb_MO = F_MO_beta_sa_[L]->pointer(0);
-
-        double Cl_scaled = C_micro_[L];
-
-        active_space_->fock_sa_to_macro(L, Cl_scaled, Fa_MO, Fb_MO, F_reks_->pointer(0), active_mo_indices_, Ncore_, N);
-    }
-
-    // Symmetrize F_reks_ in MO basis.
-    double** Freks = F_reks_->pointer(0);
-    for (int i = 0; i < N; ++i) {
-        for (int j = i + 1; j < N; ++j) {
-            Freks[j][i] = Freks[i][j];
-        }
-    }
+    // Assemble F_reks_ in MO basis (SA microstates only; SI have C_L=0) and
+    // accumulate Lagrange multipliers. Studio path -> director::assemble_F_reks_MO
+    // (writes reel_.lagrangians, mirrored to active_space_->lagrangians_).
+    // Legacy path -> per-L active_space_->fock_sa_to_macro (writes
+    // active_space_->lagrangians_ directly). Symmetrize is inside the dispatch.
+    dispatch_assemble_F_reks_MO();
 
     // Pure-GGA virt-virt: replace F_reks block with RHF Fock to avoid
     // pathological virtual energies from negative microstate weights.
@@ -4924,6 +5012,7 @@ void REKS::form_F() {
         F_rhf_AO->add(G_);
         auto F_rhf_MO = linalg::triplet(Ca_, F_rhf_AO, Ca_, true, false, false);
         double** Frhf_MO = F_rhf_MO->pointer(0);
+        double** Freks = F_reks_->pointer(0);
 
         int first_virt = active_mo_indices_.back() + 1;
         for (int v1 = first_virt; v1 < N; ++v1) {
