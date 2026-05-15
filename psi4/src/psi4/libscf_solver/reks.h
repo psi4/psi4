@@ -138,6 +138,26 @@ class REKS : public HF {
     /// legacy and asserts elementwise agreement.
     void dispatch_assemble_F_reks_MO();
 
+    /// Dispatch wrapper for base density build. Legacy path runs the
+    /// REKS::build_base_densities body in-place; Studio path delegates to
+    /// director::build_base_densities writing reel_.base_densities (aliased to
+    /// legacy base_densities_ at allocate time, so downstream readers are
+    /// unaffected). Under REKS_STUDIO_SELFCHECK clones studio outputs, re-runs
+    /// the legacy path, and asserts elementwise bit-identity.
+    void dispatch_build_base_densities();
+
+    /// Dispatch wrapper for the SA per-L Fock pipeline (JK batch + cache +
+    /// per-L AO Fock + AO->MO transform). Legacy path runs build_sa_focks
+    /// in-place; Studio path runs director::build_microstate_focks_AO followed
+    /// by director::build_sa_focks_MO, populating reel.J_core/.K_core/.J_act/
+    /// .K_act/.wK_*/.F_MO_alpha/.F_MO_beta/.E_F*_per_L/.tr_D_Vxc_*_per_L. JK
+    /// cache and per-L Fock SharedMatrix containers are aliased into legacy
+    /// members (J_core_, J_act_, F_MO_alpha_sa_, ...) so downstream readers
+    /// (compute_si, compute_sa_energies, assemble_K_pattern) work unchanged.
+    /// Under REKS_STUDIO_SELFCHECK clones studio outputs, re-runs legacy, and
+    /// asserts elementwise agreement at appropriate tolerances.
+    void dispatch_build_sa_focks();
+
     /// Index into edit_lists_ for the SI module active during compute_si().
     /// Set by the SI sweep loop in finalize_energy() before each compute_si()
     /// call and reset to -1 outside the sweep. dispatch_compute_SI_energies

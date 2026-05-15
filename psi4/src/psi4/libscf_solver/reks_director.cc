@@ -30,8 +30,15 @@
 
 #include "reks_math.h"
 
+#include "psi4/libfock/jk.h"
+#include "psi4/libfock/v.h"
+#include "psi4/libfunctional/superfunctional.h"
+#include "psi4/libmints/matrix.h"
+#include "psi4/libqt/qt.h"
+
 #include <algorithm>
 #include <cstddef>
+#include <string>
 
 namespace psi {
 namespace reks {
@@ -180,6 +187,396 @@ double compute_f_eff(const arch::StudioRef&    studio,
                      microstates[hs_L].beta[orbital_idx]);
     }
     return 0.5 * f_eff;
+}
+
+void build_base_densities(const arch::StudioRef&  studio,
+                          arch::Reel&             reel,
+                          int                     Ncore,
+                          const std::vector<int>& active_mo,
+                          const SharedMatrix&     Ca) {
+    const int nso      = Ca->rowspi()[0];
+    const int nmo      = Ca->colspi()[0];
+    const int n_active = studio.data->n_active_orbitals;
+    const int n_base   = static_cast<int>(reel.base_densities.size());
+    double**  Cp       = Ca->pointer(0);
+
+    // Pattern 0 = core only (D = C_core C_core^T).
+    reel.base_densities[0]->zero();
+    if (Ncore > 0) {
+        double** Dp = reel.base_densities[0]->pointer(0);
+        C_DGEMM('N', 'T', nso, nso, Ncore, 1.0, Cp[0], nmo, Cp[0], nmo, 0.0,
+                Dp[0], nso);
+    }
+
+    // Pattern p>0: copy core, then add c_i c_i^T for each active orbital
+    // i with bit i set in p.
+    for (int p = 1; p < n_base; ++p) {
+        reel.base_densities[p]->copy(reel.base_densities[0]);
+        double** Dp = reel.base_densities[p]->pointer(0);
+        for (int i = 0; i < n_active; ++i) {
+            if (p & (1 << i)) {
+                const int mo_idx = active_mo[i];
+                C_DGER(nso, nso, 1.0, &Cp[0][mo_idx], nmo,
+                       &Cp[0][mo_idx], nmo, Dp[0], nso);
+            }
+        }
+    }
+}
+
+void build_microstate_focks_AO(
+    const arch::StudioRef&        studio,
+    arch::Reel&                   reel,
+    int                           Ncore,
+    const std::vector<int>&       active_mo,
+    const SharedMatrix&           Ca,
+    const SharedMatrix&           C_occ_cache,
+    psi::JK&                      jk,
+    psi::SuperFunctional&         functional,
+    const SharedMatrix&           Da,
+    SharedMatrix                  Va_out,
+    const std::shared_ptr<psi::RV>&  rv_potential,
+    const std::shared_ptr<psi::UV>&  uv_potential,
+    const SharedMatrix&           C_core_active_buffer,
+    const Dimension&              nsopi,
+    std::vector<SharedMatrix>&    V_xc_alpha_sa,
+    std::vector<SharedMatrix>&    V_xc_beta_sa,
+    std::vector<double>&          E_xc_sa,
+    SharedMatrix&                 J_at_c_occ,
+    SharedMatrix&                 K_at_c_occ,
+    SharedMatrix&                 wK_at_c_occ,
+    SharedMatrix                  G_for_DIIS,
+    double&                       xc_E_rv,
+    double&                       vv10_E_rv) {
+    const int nso       = Ca->rowspi()[0];
+    const int nmo       = Ca->colspi()[0];
+    const int n_active  = studio.data->n_active_orbitals;
+    const int n_micro   = studio.data->n_microstates;
+
+    // 1. Build C_core (Ncore cols of Ca) and c_act_i (1 col each).
+    double** Cp = Ca->pointer(0);
+    SharedMatrix C_core;
+    if (Ncore > 0) {
+        C_core = std::make_shared<Matrix>("C_core", nso, Ncore);
+        double** Ccp = C_core->pointer(0);
+        for (int mu = 0; mu < nso; ++mu) {
+            for (int k = 0; k < Ncore; ++k) {
+                Ccp[mu][k] = Cp[mu][k];
+            }
+        }
+    }
+    std::vector<SharedMatrix> c_act(n_active);
+    for (int i = 0; i < n_active; ++i) {
+        c_act[i] = std::make_shared<Matrix>("c_act_" + std::to_string(i),
+                                            nso, 1);
+        const int mo_idx = active_mo[i];
+        double** Cap = c_act[i]->pointer(0);
+        for (int mu = 0; mu < nso; ++mu) {
+            Cap[mu][0] = Cp[mu][mo_idx];
+        }
+    }
+
+    const int core_present = (Ncore > 0) ? 1 : 0;
+    const int c_occ_slot   = core_present + n_active;
+
+    // 2. JK push and compute over [C_core?, c_act_*, C_occ].
+    auto& C_left  = jk.C_left();
+    auto& C_right = jk.C_right();
+    C_left.clear();
+    C_right.clear();
+    if (Ncore > 0) C_left.push_back(C_core);
+    for (int i = 0; i < n_active; ++i) C_left.push_back(c_act[i]);
+    C_left.push_back(C_occ_cache);
+    jk.compute();
+
+    const bool needs_K  = functional.is_x_hybrid() || functional.is_x_lrc();
+    const bool is_x_lrc = functional.is_x_lrc();
+
+    // 3. Clone JK output into reel per-orbital cache.
+    const auto& J_ref = jk.J();
+    if (static_cast<int>(J_ref.size()) != c_occ_slot + 1) {
+        throw PSIEXCEPTION(
+            "director::build_microstate_focks_AO: jk J size " +
+            std::to_string(J_ref.size()) + " != core_present + n_active + 1 " +
+            std::to_string(c_occ_slot + 1));
+    }
+    if (Ncore > 0) {
+        reel.J_core = J_ref[0]->clone();
+    } else {
+        reel.J_core.reset();
+    }
+    reel.J_act.assign(n_active, SharedMatrix{});
+    for (int i = 0; i < n_active; ++i) {
+        reel.J_act[i] = J_ref[core_present + i]->clone();
+    }
+    if (needs_K) {
+        const auto& K_ref = jk.K();
+        if (Ncore > 0) reel.K_core = K_ref[0]->clone();
+        else           reel.K_core.reset();
+        reel.K_act.assign(n_active, SharedMatrix{});
+        for (int i = 0; i < n_active; ++i) {
+            reel.K_act[i] = K_ref[core_present + i]->clone();
+        }
+    } else {
+        reel.K_core.reset();
+        reel.K_act.clear();
+    }
+    if (is_x_lrc) {
+        const auto& wK_ref = jk.wK();
+        if (Ncore > 0) reel.wK_core = wK_ref[0]->clone();
+        else           reel.wK_core.reset();
+        reel.wK_act.assign(n_active, SharedMatrix{});
+        for (int i = 0; i < n_active; ++i) {
+            reel.wK_act[i] = wK_ref[core_present + i]->clone();
+        }
+    } else {
+        reel.wK_core.reset();
+        reel.wK_act.clear();
+    }
+
+    // 4. HF DIIS slot aliases (closed-shell C_occ).
+    const double alpha = functional.x_alpha();
+    J_at_c_occ = J_ref[c_occ_slot];
+    if (needs_K) K_at_c_occ = jk.K()[c_occ_slot];
+    else         K_at_c_occ.reset();
+    if (is_x_lrc) wK_at_c_occ = jk.wK()[c_occ_slot];
+    else          wK_at_c_occ.reset();
+
+    // 5. Build closed-shell RHF G for DIIS.
+    G_for_DIIS->zero();
+    G_for_DIIS->axpy(2.0, J_at_c_occ);
+    if (functional.is_x_hybrid() && !(is_x_lrc && jk.get_wcombine())) {
+        G_for_DIIS->axpy(-alpha, K_at_c_occ);
+    }
+    if (is_x_lrc) {
+        const double beta = functional.x_beta();
+        if (jk.get_wcombine()) G_for_DIIS->axpy(-1.0, wK_at_c_occ);
+        else                   G_for_DIIS->axpy(-beta, wK_at_c_occ);
+    }
+
+    // 6. XC.
+    const bool needs_xc = functional.needs_xc();
+    if (needs_xc && rv_potential) {
+        rv_potential->set_D({Da});
+        rv_potential->compute_V({Va_out});
+        xc_E_rv   = rv_potential->quadrature_values()["FUNCTIONAL"];
+        vv10_E_rv = functional.needs_vv10()
+                        ? rv_potential->quadrature_values()["VV10"]
+                        : 0.0;
+        G_for_DIIS->add(Va_out);
+
+        // Per-microstate occupation vectors (Ncore doubly + active per L).
+        const int n_p = Ncore + n_active;
+        std::vector<std::vector<double>> occ_alpha(n_micro,
+            std::vector<double>(n_p, 0.0));
+        std::vector<std::vector<double>> occ_beta(n_micro,
+            std::vector<double>(n_p, 0.0));
+        for (int L = 0; L < n_micro; ++L) {
+            const auto& m = studio.data->microstates[L];
+            for (int i = 0; i < Ncore; ++i) {
+                occ_alpha[L][i] = 1.0;
+                occ_beta[L][i]  = 1.0;
+            }
+            for (int i = 0; i < n_active; ++i) {
+                occ_alpha[L][Ncore + i] = static_cast<double>(m.alpha[i]);
+                occ_beta[L][Ncore + i]  = static_cast<double>(m.beta[i]);
+            }
+        }
+
+        // Lazy alloc V_xc per microstate.
+        if (static_cast<int>(V_xc_alpha_sa.size()) != n_micro) {
+            V_xc_alpha_sa.resize(n_micro);
+            V_xc_beta_sa.resize(n_micro);
+        }
+        for (int L = 0; L < n_micro; ++L) {
+            if (!V_xc_alpha_sa[L]) {
+                std::string suffix = " L=" + std::to_string(L);
+                V_xc_alpha_sa[L] = std::make_shared<Matrix>(
+                    "V_xc_alpha" + suffix, nsopi, nsopi);
+                V_xc_beta_sa[L]  = std::make_shared<Matrix>(
+                    "V_xc_beta"  + suffix, nsopi, nsopi);
+            } else {
+                V_xc_alpha_sa[L]->zero();
+                V_xc_beta_sa[L]->zero();
+            }
+        }
+        if (static_cast<int>(E_xc_sa.size()) != n_micro) {
+            E_xc_sa.assign(n_micro, 0.0);
+        }
+
+        uv_potential->compute_V_microstates(C_core_active_buffer,
+                                            occ_alpha, occ_beta,
+                                            V_xc_alpha_sa, V_xc_beta_sa,
+                                            E_xc_sa);
+
+        // Cache tr(D . V_xc) per microstate.
+        if (static_cast<int>(reel.tr_D_Vxc_a_per_L.size()) != n_micro) {
+            reel.tr_D_Vxc_a_per_L.assign(n_micro, 0.0);
+            reel.tr_D_Vxc_b_per_L.assign(n_micro, 0.0);
+        }
+        for (int L = 0; L < n_micro; ++L) {
+            const auto& m = studio.data->microstates[L];
+            int alpha_idx = 0, beta_idx = 0;
+            for (int i = 0; i < n_active; ++i) {
+                alpha_idx += static_cast<int>(m.alpha[i]) << i;
+                beta_idx  += static_cast<int>(m.beta[i])  << i;
+            }
+            reel.tr_D_Vxc_a_per_L[L] =
+                reel.base_densities[alpha_idx]->vector_dot(V_xc_alpha_sa[L]);
+            reel.tr_D_Vxc_b_per_L[L] =
+                reel.base_densities[beta_idx]->vector_dot(V_xc_beta_sa[L]);
+        }
+    } else {
+        xc_E_rv   = 0.0;
+        vv10_E_rv = 0.0;
+        if (static_cast<int>(reel.tr_D_Vxc_a_per_L.size()) != n_micro) {
+            reel.tr_D_Vxc_a_per_L.assign(n_micro, 0.0);
+            reel.tr_D_Vxc_b_per_L.assign(n_micro, 0.0);
+        } else {
+            std::fill(reel.tr_D_Vxc_a_per_L.begin(),
+                      reel.tr_D_Vxc_a_per_L.end(), 0.0);
+            std::fill(reel.tr_D_Vxc_b_per_L.begin(),
+                      reel.tr_D_Vxc_b_per_L.end(), 0.0);
+        }
+    }
+
+    // Suppress unused parameter warnings for variables only used in the
+    // legacy diagnostic blocks (kept out of director).
+    (void)nmo;
+}
+
+void build_sa_focks_MO(
+    const arch::StudioRef&             studio,
+    arch::Reel&                        reel,
+    int                                Ncore,
+    const std::vector<int>&            active_mo,
+    const SharedMatrix&                Ca,
+    SharedMatrix&                      Ca_fock_transform_out,
+    psi::SuperFunctional&              functional,
+    psi::JK&                           jk,
+    const SharedMatrix&                H,
+    const std::vector<SharedMatrix>&   V_xc_alpha_sa,
+    const std::vector<SharedMatrix>&   V_xc_beta_sa) {
+    const int n_active = studio.data->n_active_orbitals;
+    const int n_micro  = studio.data->n_microstates;
+    const int N        = Ca->rowspi()[0];
+    const int Mn       = Ca->colspi()[0];
+
+    // Snapshot Ca for AO->MO transform; compute_si() reads this snapshot,
+    // not post-convergence Ca_ (form_C may rotate Ca_).
+    reel.Ca_fock_transform = Ca->clone();
+    Ca_fock_transform_out  = reel.Ca_fock_transform;
+
+    // K-pattern scratch: shape from F_alpha_AO_buffer.
+    auto K_tmp_alpha = std::make_shared<Matrix>(
+        "K_alpha tmp",
+        reel.F_alpha_AO_buffer->rowspi(),
+        reel.F_alpha_AO_buffer->colspi());
+    auto K_tmp_beta  = std::make_shared<Matrix>(
+        "K_beta tmp",
+        reel.F_beta_AO_buffer->rowspi(),
+        reel.F_beta_AO_buffer->colspi());
+
+    double** Cp = Ca->pointer(0);
+    double** Tp = reel.Temp_work->pointer(0);
+
+    const bool is_x_hybrid = functional.is_x_hybrid();
+    const bool is_x_lrc    = functional.is_x_lrc();
+    const bool wcombine    = is_x_lrc && jk.get_wcombine();
+    const double alpha     = functional.x_alpha();
+    const double beta_lrc  = is_x_lrc ? functional.x_beta() : 0.0;
+    const bool needs_xc    = functional.needs_xc();
+
+    if (static_cast<int>(reel.E_Fa_per_L.size()) != n_micro) {
+        reel.E_Fa_per_L.assign(n_micro, 0.0);
+        reel.E_Fb_per_L.assign(n_micro, 0.0);
+    }
+
+    auto assemble_K_pat = [&](int p, SharedMatrix out) {
+        if (Ncore > 0 && reel.K_core) out->copy(reel.K_core);
+        else                          out->zero();
+        for (int i = 0; i < n_active; ++i) {
+            if (p & (1 << i)) out->add(reel.K_act[i]);
+        }
+    };
+    auto assemble_wK_pat = [&](int p, SharedMatrix out) {
+        if (Ncore > 0 && reel.wK_core) out->copy(reel.wK_core);
+        else                           out->zero();
+        for (int i = 0; i < n_active; ++i) {
+            if (p & (1 << i)) out->add(reel.wK_act[i]);
+        }
+    };
+
+    for (int L = 0; L < n_micro; ++L) {
+        const auto& m = studio.data->microstates[L];
+        int alpha_idx = 0, beta_idx = 0;
+        for (int i = 0; i < n_active; ++i) {
+            alpha_idx += static_cast<int>(m.alpha[i]) << i;
+            beta_idx  += static_cast<int>(m.beta[i])  << i;
+        }
+
+        // J pattern: 2*J_core + sum_{i: alpha_idx>>i & 1} J_act[i]
+        //                    + sum_{i: beta_idx >>i & 1} J_act[i].
+        reel.J_work->zero();
+        if (Ncore > 0 && reel.J_core) reel.J_work->axpy(2.0, reel.J_core);
+        for (int i = 0; i < n_active; ++i) {
+            if (alpha_idx & (1 << i)) reel.J_work->add(reel.J_act[i]);
+            if (beta_idx  & (1 << i)) reel.J_work->add(reel.J_act[i]);
+        }
+
+        reel.F_alpha_AO_buffer->copy(H);
+        reel.F_alpha_AO_buffer->add(reel.J_work);
+        reel.F_beta_AO_buffer ->copy(H);
+        reel.F_beta_AO_buffer ->add(reel.J_work);
+
+        // wcombine: K is merged into wK; skip the separate K term.
+        if (is_x_hybrid && !reel.K_act.empty() && !wcombine) {
+            assemble_K_pat(alpha_idx, K_tmp_alpha);
+            assemble_K_pat(beta_idx,  K_tmp_beta);
+            reel.F_alpha_AO_buffer->axpy(-alpha, K_tmp_alpha);
+            reel.F_beta_AO_buffer ->axpy(-alpha, K_tmp_beta);
+        }
+        if (is_x_lrc && !reel.wK_act.empty()) {
+            assemble_wK_pat(alpha_idx, K_tmp_alpha);
+            assemble_wK_pat(beta_idx,  K_tmp_beta);
+            if (wcombine) {
+                reel.F_alpha_AO_buffer->axpy(-1.0, K_tmp_alpha);
+                reel.F_beta_AO_buffer ->axpy(-1.0, K_tmp_beta);
+            } else {
+                reel.F_alpha_AO_buffer->axpy(-beta_lrc, K_tmp_alpha);
+                reel.F_beta_AO_buffer ->axpy(-beta_lrc, K_tmp_beta);
+            }
+        }
+        if (needs_xc && !V_xc_alpha_sa.empty()) {
+            reel.F_alpha_AO_buffer->add(V_xc_alpha_sa[L]);
+            reel.F_beta_AO_buffer ->add(V_xc_beta_sa[L]);
+        }
+
+        // Cache tr(D . F_AO) before the AO buffer is overwritten.
+        reel.E_Fa_per_L[L] =
+            reel.base_densities[alpha_idx]->vector_dot(reel.F_alpha_AO_buffer);
+        reel.E_Fb_per_L[L] =
+            reel.base_densities[beta_idx ]->vector_dot(reel.F_beta_AO_buffer);
+
+        // AO -> MO: F_MO = C^T F_AO C (Tp scratch).
+        {
+            double** Fa_AO = reel.F_alpha_AO_buffer->pointer(0);
+            double** Fa_MO = reel.F_MO_alpha[L]->pointer(0);
+            C_DGEMM('N', 'N', N, N, N, 1.0, Fa_AO[0], N, Cp[0], Mn, 0.0,
+                    Tp[0], N);
+            C_DGEMM('T', 'N', N, N, N, 1.0, Cp[0], Mn, Tp[0], N, 0.0,
+                    Fa_MO[0], N);
+        }
+        {
+            double** Fb_AO = reel.F_beta_AO_buffer->pointer(0);
+            double** Fb_MO = reel.F_MO_beta[L]->pointer(0);
+            C_DGEMM('N', 'N', N, N, N, 1.0, Fb_AO[0], N, Cp[0], Mn, 0.0,
+                    Tp[0], N);
+            C_DGEMM('T', 'N', N, N, N, 1.0, Cp[0], Mn, Tp[0], N, 0.0,
+                    Fb_MO[0], N);
+        }
+    }
+
+    (void)active_mo;  // unused: active orbital occupation comes from studio
 }
 
 void assemble_F_reks_MO(const arch::StudioRef&             studio,

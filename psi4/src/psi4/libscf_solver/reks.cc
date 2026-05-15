@@ -2607,33 +2607,69 @@ void REKS::allocate_reks_matrices() {
     int n_base = active_space_->n_base_densities();
     int n_active = active_space_->n_orbitals();
 
-    base_densities_.resize(n_base);
-    for (int p = 0; p < n_base; ++p) {
-        std::string name = "D_base_" + std::to_string(p);
-        base_densities_[p] = std::make_shared<Matrix>(name, nsopi_, nsopi_);
+    if (studio_active_) {
+        // Studio path: alias the legacy SharedMatrix containers to reel
+        // storage. allocate_reel already created reel_.base_densities (sized
+        // 2^n_active), reel_.F_MO_alpha/.F_MO_beta (sized n_microstates),
+        // reel_.F_alpha_AO_buffer, reel_.F_beta_AO_buffer, reel_.F_reks,
+        // reel_.J_work, reel_.Temp_work with the proper shapes. Aliasing is
+        // shared_ptr-cheap and lets director helpers write through reel.*
+        // while downstream readers (assemble_K_pattern, compute_si,
+        // compute_sa_energies) see the writes via the legacy member name.
+        if (static_cast<int>(reel_.base_densities.size()) != n_base) {
+            throw PSIEXCEPTION(
+                "REKS Studio aliasing: reel_.base_densities size " +
+                std::to_string(reel_.base_densities.size()) +
+                " != legacy n_base " + std::to_string(n_base));
+        }
+        if (static_cast<int>(reel_.F_MO_alpha.size()) != n_sa) {
+            throw PSIEXCEPTION(
+                "REKS Studio aliasing: reel_.F_MO_alpha size " +
+                std::to_string(reel_.F_MO_alpha.size()) +
+                " != legacy n_sa_microstates " + std::to_string(n_sa));
+        }
+        base_densities_    = reel_.base_densities;
+        F_MO_alpha_sa_     = reel_.F_MO_alpha;
+        F_MO_beta_sa_      = reel_.F_MO_beta;
+        F_alpha_AO_buffer_ = reel_.F_alpha_AO_buffer;
+        F_beta_AO_buffer_  = reel_.F_beta_AO_buffer;
+        F_reks_            = reel_.F_reks;
+        J_work_            = reel_.J_work;
+        Temp_work_         = reel_.Temp_work;
+    } else {
+        base_densities_.resize(n_base);
+        for (int p = 0; p < n_base; ++p) {
+            std::string name = "D_base_" + std::to_string(p);
+            base_densities_[p] = std::make_shared<Matrix>(name, nsopi_, nsopi_);
+        }
+
+        F_alpha_AO_buffer_ = std::make_shared<Matrix>("F_alpha_AO_buffer", nsopi_, nsopi_);
+        F_beta_AO_buffer_  = std::make_shared<Matrix>("F_beta_AO_buffer",  nsopi_, nsopi_);
+
+        F_reks_ = std::make_shared<Matrix>("F_REKS (coupling)", nsopi_, nsopi_);
+
+        J_work_ = std::make_shared<Matrix>("J_work", nsopi_, nsopi_);
+
+        Temp_work_ = std::make_shared<Matrix>("Temp_work", nso, nso);
+        F_MO_alpha_sa_.resize(n_sa);
+        F_MO_beta_sa_.resize(n_sa);
+
+        for (int L = 0; L < n_sa; ++L) {
+            std::string suffix = " L=" + std::to_string(L);
+            F_MO_alpha_sa_[L] = std::make_shared<Matrix>("F_alpha_MO" + suffix, nso, nso);
+            F_MO_beta_sa_[L] = std::make_shared<Matrix>("F_beta_MO" + suffix, nso, nso);
+        }
     }
 
-    F_alpha_AO_buffer_ = std::make_shared<Matrix>("F_alpha_AO_buffer", nsopi_, nsopi_);
-    F_beta_AO_buffer_  = std::make_shared<Matrix>("F_beta_AO_buffer",  nsopi_, nsopi_);
+    // Vector<double> per-L caches: separate from reel (vector aliasing isn't
+    // possible). Sized to n_sa (legacy SA count, possibly +HS slot for
+    // (4,4)+/(6,6); reel.E_F*_per_L is sized to studio n_microstates which may
+    // omit the HS slot). Dispatch wrappers copy reel.E_F*_per_L into these
+    // legacy vectors after director runs.
     E_Fa_per_L_.assign(n_sa, 0.0);
     E_Fb_per_L_.assign(n_sa, 0.0);
     tr_D_Vxc_a_per_L_.assign(n_sa, 0.0);
     tr_D_Vxc_b_per_L_.assign(n_sa, 0.0);
-
-    F_reks_ = std::make_shared<Matrix>("F_REKS (coupling)", nsopi_, nsopi_);
-
-    J_work_ = std::make_shared<Matrix>("J_work", nsopi_, nsopi_);
-
-    Temp_work_ = std::make_shared<Matrix>("Temp_work", nso, nso);
-    F_MO_alpha_sa_.resize(n_sa);
-    F_MO_beta_sa_.resize(n_sa);
-
-    for (int L = 0; L < n_sa; ++L) {
-        std::string suffix = " L=" + std::to_string(L);
-        F_MO_alpha_sa_[L] = std::make_shared<Matrix>("F_alpha_MO" + suffix, nso, nso);
-        F_MO_beta_sa_[L] = std::make_shared<Matrix>("F_beta_MO" + suffix, nso, nso);
-    }
-
     E_xc_sa_.assign(n_sa, 0.0);
 }
 
@@ -2797,6 +2833,58 @@ void REKS::build_base_densities() {
         }
     }
     timer_off("REKS: build_base_densities");
+}
+
+namespace {
+constexpr double kStudioBaseDensityTol = 1e-12;
+}
+
+void REKS::dispatch_build_base_densities() {
+    if (!studio_active_) {
+        build_base_densities();
+        return;
+    }
+
+    // Studio path: director writes through reel_.base_densities, which is
+    // aliased to legacy base_densities_ in allocate_reks_matrices.
+    timer_on("REKS: build_base_densities");
+    ScopedStage _ss(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr,
+                    "build_base_densities");
+    reks::director::build_base_densities(studio_, reel_, Ncore_,
+                                         active_mo_indices_, Ca_);
+    timer_off("REKS: build_base_densities");
+
+#ifdef REKS_STUDIO_SELFCHECK
+    // Snapshot studio output (clone to independent matrices).
+    const size_t n_base = reel_.base_densities.size();
+    std::vector<SharedMatrix> studio_snap(n_base);
+    for (size_t p = 0; p < n_base; ++p) {
+        studio_snap[p] = reel_.base_densities[p]->clone();
+    }
+    // Re-run legacy on top; writes propagate via aliased base_densities_.
+    build_base_densities();
+    // Compare studio snapshot against current (legacy) state.
+    for (size_t p = 0; p < n_base; ++p) {
+        const int rows = base_densities_[p]->rowspi()[0];
+        const int cols = base_densities_[p]->colspi()[0];
+        double** S_p = studio_snap[p]->pointer(0);
+        double** L_p = base_densities_[p]->pointer(0);
+        for (int i = 0; i < rows; ++i) {
+            for (int j = 0; j < cols; ++j) {
+                const double diff = std::fabs(S_p[i][j] - L_p[i][j]);
+                if (diff > kStudioBaseDensityTol) {
+                    throw PSIEXCEPTION(
+                        "REKS Studio selfcheck: base_density mismatch at p=" +
+                        std::to_string(p) + " (" + std::to_string(i) + "," +
+                        std::to_string(j) + ") studio=" +
+                        std::to_string(S_p[i][j]) + " legacy=" +
+                        std::to_string(L_p[i][j]) + " diff=" +
+                        std::to_string(diff));
+                }
+            }
+        }
+    }
+#endif
 }
 
 void REKS::sync_fons_to_reel() {
@@ -3182,6 +3270,251 @@ void REKS::fill_C_core_active() {
             Csp[mu][Ncore_ + i] = Cp[mu][mo_idx];
         }
     }
+}
+
+namespace {
+constexpr double kStudioBuildSaJKTol      = 1e-12;
+constexpr double kStudioBuildSaXCTol      = 1e-10;
+constexpr double kStudioBuildSaFMOTol     = 1e-10;
+constexpr double kStudioBuildSaScalarTol  = 1e-12;
+}
+
+void REKS::dispatch_build_sa_focks() {
+    if (!studio_active_) {
+        build_sa_focks();
+        return;
+    }
+
+    timer_on("REKS: build_sa_focks");
+    ScopedStage _ss(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr,
+                    "build_sa_focks");
+
+    if (!C_occ_cache_) {
+        throw PSIEXCEPTION(
+            "dispatch_build_sa_focks: C_occ_cache_ not populated; form_D() "
+            "must run first");
+    }
+    fill_C_core_active();
+
+    reks::director::build_microstate_focks_AO(
+        studio_, reel_, Ncore_, active_mo_indices_, Ca_, C_occ_cache_,
+        *jk_, *functional_, Da_, Va_,
+        rv_potential_, uv_potential_,
+        C_core_active_buffer_, nsopi_,
+        V_xc_alpha_sa_, V_xc_beta_sa_, E_xc_sa_,
+        J_, K_, wK_, G_,
+        xc_E_rv_, vv10_E_rv_);
+
+    // Alias JK cache: legacy J_core_/K_core_/etc. now share storage with reel.
+    J_core_  = reel_.J_core;
+    K_core_  = reel_.K_core;
+    wK_core_ = reel_.wK_core;
+    J_act_   = reel_.J_act;
+    K_act_   = reel_.K_act;
+    wK_act_  = reel_.wK_act;
+
+    // Mirror tr_D_Vxc to legacy vector (separate storage; cheap copy).
+    if (tr_D_Vxc_a_per_L_.size() != reel_.tr_D_Vxc_a_per_L.size()) {
+        tr_D_Vxc_a_per_L_.resize(reel_.tr_D_Vxc_a_per_L.size());
+        tr_D_Vxc_b_per_L_.resize(reel_.tr_D_Vxc_b_per_L.size());
+    }
+    std::copy(reel_.tr_D_Vxc_a_per_L.begin(),
+              reel_.tr_D_Vxc_a_per_L.end(), tr_D_Vxc_a_per_L_.begin());
+    std::copy(reel_.tr_D_Vxc_b_per_L.begin(),
+              reel_.tr_D_Vxc_b_per_L.end(), tr_D_Vxc_b_per_L_.begin());
+
+    reks::director::build_sa_focks_MO(
+        studio_, reel_, Ncore_, active_mo_indices_, Ca_,
+        Ca_fock_transform_, *functional_, *jk_, H_,
+        V_xc_alpha_sa_, V_xc_beta_sa_);
+
+    // Mirror per-L energies to legacy vector.
+    if (E_Fa_per_L_.size() != reel_.E_Fa_per_L.size()) {
+        E_Fa_per_L_.resize(reel_.E_Fa_per_L.size());
+        E_Fb_per_L_.resize(reel_.E_Fb_per_L.size());
+    }
+    std::copy(reel_.E_Fa_per_L.begin(), reel_.E_Fa_per_L.end(),
+              E_Fa_per_L_.begin());
+    std::copy(reel_.E_Fb_per_L.begin(), reel_.E_Fb_per_L.end(),
+              E_Fb_per_L_.begin());
+
+    timer_off("REKS: build_sa_focks");
+
+#ifdef REKS_STUDIO_SELFCHECK
+    // Snapshot studio outputs (clone into independent storage so re-running
+    // legacy build_sa_focks below cannot corrupt the comparison reference).
+    auto clone_or_null = [](const SharedMatrix& m) -> SharedMatrix {
+        return m ? m->clone() : SharedMatrix{};
+    };
+    auto clone_vec = [&clone_or_null](const std::vector<SharedMatrix>& v) {
+        std::vector<SharedMatrix> out;
+        out.reserve(v.size());
+        for (const auto& m : v) out.push_back(clone_or_null(m));
+        return out;
+    };
+
+    auto J_core_snap  = clone_or_null(reel_.J_core);
+    auto K_core_snap  = clone_or_null(reel_.K_core);
+    auto wK_core_snap = clone_or_null(reel_.wK_core);
+    auto J_act_snap   = clone_vec(reel_.J_act);
+    auto K_act_snap   = clone_vec(reel_.K_act);
+    auto wK_act_snap  = clone_vec(reel_.wK_act);
+    auto base_snap    = clone_vec(reel_.base_densities);
+    auto F_MO_a_snap  = clone_vec(reel_.F_MO_alpha);
+    auto F_MO_b_snap  = clone_vec(reel_.F_MO_beta);
+    auto V_xc_a_snap  = clone_vec(V_xc_alpha_sa_);
+    auto V_xc_b_snap  = clone_vec(V_xc_beta_sa_);
+    auto E_Fa_snap    = reel_.E_Fa_per_L;
+    auto E_Fb_snap    = reel_.E_Fb_per_L;
+    auto trVa_snap    = reel_.tr_D_Vxc_a_per_L;
+    auto trVb_snap    = reel_.tr_D_Vxc_b_per_L;
+    auto E_xc_snap    = E_xc_sa_;
+    const double xc_E_rv_snap   = xc_E_rv_;
+    const double vv10_E_rv_snap = vv10_E_rv_;
+    auto G_snap   = G_->clone();
+    auto J_snap   = J_->clone();
+    auto K_snap   = K_  ? K_ ->clone() : SharedMatrix{};
+    auto wK_snap  = wK_ ? wK_->clone() : SharedMatrix{};
+    auto Caft_snap = Ca_fock_transform_->clone();
+
+    // Re-run legacy build_sa_focks. The aliased SharedMatrix containers
+    // (base_densities_, F_MO_alpha_sa_, F_MO_beta_sa_, F_alpha/beta_AO_buffer_,
+    // J_work_, Temp_work_) are overwritten in place; J_core_/K_core_/etc.
+    // are reassigned to fresh JK clones (which our snapshots capture).
+    build_sa_focks();
+
+    // Comparison helpers.
+    auto fail_at = [](const char* what, int p, int i, int j,
+                      double s, double l, double tol) {
+        const double diff = std::fabs(s - l);
+        if (diff > tol) {
+            throw PSIEXCEPTION(
+                std::string("REKS Studio selfcheck: ") + what +
+                " mismatch p=" + std::to_string(p) +
+                " (" + std::to_string(i) + "," + std::to_string(j) +
+                ") studio=" + std::to_string(s) +
+                " legacy=" + std::to_string(l) +
+                " diff=" + std::to_string(diff));
+        }
+    };
+    auto cmp_mat = [&](const char* name, int p, const SharedMatrix& s,
+                       const SharedMatrix& l, double tol) {
+        if (static_cast<bool>(s) != static_cast<bool>(l)) {
+            throw PSIEXCEPTION(
+                std::string("REKS Studio selfcheck: ") + name +
+                " null/non-null mismatch at p=" + std::to_string(p));
+        }
+        if (!s) return;
+        const int rows = s->rowspi()[0];
+        const int cols = s->colspi()[0];
+        double** Sp = s->pointer(0);
+        double** Lp = l->pointer(0);
+        for (int i = 0; i < rows; ++i) {
+            for (int j = 0; j < cols; ++j) {
+                fail_at(name, p, i, j, Sp[i][j], Lp[i][j], tol);
+            }
+        }
+    };
+    auto cmp_vec_mat = [&](const char* name,
+                           const std::vector<SharedMatrix>& sv,
+                           const std::vector<SharedMatrix>& lv, double tol) {
+        if (sv.size() != lv.size()) {
+            throw PSIEXCEPTION(
+                std::string("REKS Studio selfcheck: ") + name +
+                " size mismatch studio=" + std::to_string(sv.size()) +
+                " legacy=" + std::to_string(lv.size()));
+        }
+        for (size_t p = 0; p < sv.size(); ++p) {
+            cmp_mat(name, static_cast<int>(p), sv[p], lv[p], tol);
+        }
+    };
+    auto cmp_vec_dbl = [](const char* name, const std::vector<double>& sv,
+                          const std::vector<double>& lv, double tol) {
+        if (sv.size() != lv.size()) {
+            throw PSIEXCEPTION(
+                std::string("REKS Studio selfcheck: ") + name +
+                " size mismatch studio=" + std::to_string(sv.size()) +
+                " legacy=" + std::to_string(lv.size()));
+        }
+        for (size_t i = 0; i < sv.size(); ++i) {
+            const double diff = std::fabs(sv[i] - lv[i]);
+            if (diff > tol) {
+                throw PSIEXCEPTION(
+                    std::string("REKS Studio selfcheck: ") + name +
+                    " mismatch at i=" + std::to_string(i) +
+                    " studio=" + std::to_string(sv[i]) +
+                    " legacy=" + std::to_string(lv[i]) +
+                    " diff=" + std::to_string(diff));
+            }
+        }
+    };
+    auto cmp_scalar = [](const char* name, double s, double l, double tol) {
+        const double diff = std::fabs(s - l);
+        if (diff > tol) {
+            throw PSIEXCEPTION(
+                std::string("REKS Studio selfcheck: ") + name +
+                " mismatch studio=" + std::to_string(s) +
+                " legacy=" + std::to_string(l) +
+                " diff=" + std::to_string(diff));
+        }
+    };
+
+    cmp_mat("J_core",  -1, J_core_snap,  J_core_,  kStudioBuildSaJKTol);
+    cmp_mat("K_core",  -1, K_core_snap,  K_core_,  kStudioBuildSaJKTol);
+    cmp_mat("wK_core", -1, wK_core_snap, wK_core_, kStudioBuildSaJKTol);
+    cmp_vec_mat("J_act",  J_act_snap,  J_act_,  kStudioBuildSaJKTol);
+    cmp_vec_mat("K_act",  K_act_snap,  K_act_,  kStudioBuildSaJKTol);
+    cmp_vec_mat("wK_act", wK_act_snap, wK_act_, kStudioBuildSaJKTol);
+
+    cmp_vec_mat("base_densities", base_snap,    base_densities_,
+                kStudioBuildSaJKTol);
+    cmp_vec_mat("F_MO_alpha_sa",  F_MO_a_snap,  F_MO_alpha_sa_,
+                kStudioBuildSaFMOTol);
+    cmp_vec_mat("F_MO_beta_sa",   F_MO_b_snap,  F_MO_beta_sa_,
+                kStudioBuildSaFMOTol);
+    cmp_vec_mat("V_xc_alpha_sa",  V_xc_a_snap,  V_xc_alpha_sa_,
+                kStudioBuildSaXCTol);
+    cmp_vec_mat("V_xc_beta_sa",   V_xc_b_snap,  V_xc_beta_sa_,
+                kStudioBuildSaXCTol);
+
+    cmp_vec_dbl("E_Fa_per_L",       E_Fa_snap, E_Fa_per_L_,
+                kStudioBuildSaScalarTol);
+    cmp_vec_dbl("E_Fb_per_L",       E_Fb_snap, E_Fb_per_L_,
+                kStudioBuildSaScalarTol);
+    cmp_vec_dbl("tr_D_Vxc_a_per_L", trVa_snap, tr_D_Vxc_a_per_L_,
+                kStudioBuildSaScalarTol);
+    cmp_vec_dbl("tr_D_Vxc_b_per_L", trVb_snap, tr_D_Vxc_b_per_L_,
+                kStudioBuildSaScalarTol);
+    cmp_vec_dbl("E_xc_sa",          E_xc_snap, E_xc_sa_,
+                kStudioBuildSaXCTol);
+    cmp_scalar("xc_E_rv",   xc_E_rv_snap,   xc_E_rv_,   kStudioBuildSaXCTol);
+    cmp_scalar("vv10_E_rv", vv10_E_rv_snap, vv10_E_rv_, kStudioBuildSaXCTol);
+
+    cmp_mat("G_RHF",             -1, G_snap,    G_,    kStudioBuildSaJKTol);
+    cmp_mat("J_RHF",             -1, J_snap,    J_,    kStudioBuildSaJKTol);
+    cmp_mat("K_RHF",             -1, K_snap,    K_,    kStudioBuildSaJKTol);
+    cmp_mat("wK_RHF",            -1, wK_snap,   wK_,   kStudioBuildSaJKTol);
+    cmp_mat("Ca_fock_transform", -1, Caft_snap, Ca_fock_transform_,
+            kStudioBuildSaJKTol);
+
+    // After legacy re-run, the aliased per-L caches may have been re-mirrored
+    // through reel; ensure dispatch wrapper's invariant (legacy and reel point
+    // to same storage) is restored. Legacy build_sa_focks reassigns
+    // J_core_/J_act_/etc. and Ca_fock_transform_ to fresh clones, breaking
+    // their reel aliases; we re-point them at reel storage so the studio
+    // result remains the canonical version.
+    J_core_  = reel_.J_core;   K_core_  = reel_.K_core;   wK_core_ = reel_.wK_core;
+    J_act_   = reel_.J_act;    K_act_   = reel_.K_act;    wK_act_  = reel_.wK_act;
+    Ca_fock_transform_ = reel_.Ca_fock_transform;
+    std::copy(reel_.tr_D_Vxc_a_per_L.begin(),
+              reel_.tr_D_Vxc_a_per_L.end(), tr_D_Vxc_a_per_L_.begin());
+    std::copy(reel_.tr_D_Vxc_b_per_L.begin(),
+              reel_.tr_D_Vxc_b_per_L.end(), tr_D_Vxc_b_per_L_.begin());
+    std::copy(reel_.E_Fa_per_L.begin(), reel_.E_Fa_per_L.end(),
+              E_Fa_per_L_.begin());
+    std::copy(reel_.E_Fb_per_L.begin(), reel_.E_Fb_per_L.end(),
+              E_Fb_per_L_.begin());
+#endif
 }
 
 void REKS::build_sa_focks() {
@@ -4658,7 +4991,7 @@ void REKS::form_D() {
     }
 
     // 2. Build REKS-specific base densities from current Ca_
-    build_base_densities();
+    dispatch_build_base_densities();
 
     // form_G() owns the FON dispatch and refreshes C_micro_ each iteration
     // before form_F() reads it; computing weights here would be redundant.
@@ -4758,7 +5091,7 @@ void REKS::form_G() {
     }
 
     // 1. SA microstate Focks (single JK batch).
-    build_sa_focks();
+    dispatch_build_sa_focks();
 
     // 2. Microstate energies.
     compute_sa_energies();

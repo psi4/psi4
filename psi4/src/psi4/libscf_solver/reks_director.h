@@ -32,9 +32,17 @@
 #include "reks_cassette.h"
 #include "reks_reel.h"
 
+#include "psi4/libmints/dimension.h"
+
+#include <memory>
 #include <vector>
 
 namespace psi {
+class JK;
+class SuperFunctional;
+class RV;
+class UV;
+
 namespace reks {
 namespace director {
 
@@ -74,6 +82,115 @@ double compute_f_eff(const arch::StudioRef&    studio,
                      const arch::SCFExtras&    hs,
                      const arch::FONSnapshot&  fons,
                      int                       orbital_idx);
+
+/// Build the 2^M base density matrices indexed by occupation bitmask:
+///   D_base[0]   = sum_{c<Ncore} c_c c_c^T  (core-only density)
+///   D_base[p]   = D_base[0] + sum_{i: p>>i & 1} c_act_i c_act_i^T
+/// Mirrors REKS::build_base_densities (reks.cc:2746-2799). Reads only Ca and
+/// the active-MO mapping; FON state is not consumed.
+///
+/// Pre:
+///   reel.base_densities sized to 2^studio.data->n_active_orbitals (allocate_reel).
+///   active_mo: MO indices of the active orbitals (size = n_active).
+///   Ca: SO-basis MO coefficients (only first Ncore + n_active columns read).
+/// Post:
+///   reel.base_densities[p] populated for p in [0, 2^M); legacy
+///   REKS::base_densities_ aliases reel.base_densities (set in
+///   allocate_reks_matrices when studio_active_) so downstream readers
+///   (assemble_K_pattern, compute_si, compute_sa_energies) see the writes.
+void build_base_densities(const arch::StudioRef&  studio,
+                          arch::Reel&             reel,
+                          int                     Ncore,
+                          const std::vector<int>& active_mo,
+                          const SharedMatrix&     Ca);
+
+/// JK + XC pre-loop setup for the SA per-microstate Fock pipeline. Mirrors
+/// the head of REKS::build_sa_focks (reks.cc:3197-3475): builds the JK batch
+/// over [C_core?, c_act_0..N-1, C_occ], populates per-orbital JK cache in
+/// reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act, fills the closed-shell
+/// HF DIIS slot (J_at_c_occ, K_at_c_occ, wK_at_c_occ, plus mutates G_for_DIIS
+/// in place: G = 2J - alpha K - beta wK + Va_RV), runs RV closed-shell XC
+/// into Va_out and reads xc_E_rv / vv10_E_rv, then runs UV per-microstate XC
+/// over the occupations derived from studio.data->microstates and writes
+/// V_xc_alpha_sa[L] / V_xc_beta_sa[L] / E_xc_sa[L]. Finally caches
+/// reel.tr_D_Vxc_a_per_L[L] / reel.tr_D_Vxc_b_per_L[L] = D_a/b . V_xc_a/b.
+///
+/// Pre:
+///   reel.base_densities populated by director::build_base_densities.
+///   C_occ_cache: SO-basis occupied orbital block (Ncore + n_active + ?).
+///   C_core_active_buffer: filled by REKS::fill_C_core_active() before call.
+/// Post:
+///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated (clones of
+///     jk's internal buffers; legacy J_core_/K_core_/... are aliased by the
+///     dispatch wrapper after this returns).
+///   J_at_c_occ/K_at_c_occ/wK_at_c_occ aliased to jk's internal buffers at
+///     the C_occ slot (caller assigns to HF::J_/K_/wK_).
+///   G_for_DIIS = 2J - alpha K - beta wK (+ Va_out if needs_xc).
+///   V_xc_alpha_sa[L] / V_xc_beta_sa[L] / E_xc_sa[L] populated for L in
+///     [0, studio.data->n_microstates) when needs_xc, else untouched.
+///   reel.tr_D_Vxc_a_per_L / reel.tr_D_Vxc_b_per_L populated; zeroed when
+///     !needs_xc.
+void build_microstate_focks_AO(
+    const arch::StudioRef&        studio,
+    arch::Reel&                   reel,
+    int                           Ncore,
+    const std::vector<int>&       active_mo,
+    const SharedMatrix&           Ca,
+    const SharedMatrix&           C_occ_cache,
+    psi::JK&                      jk,
+    psi::SuperFunctional&         functional,
+    const SharedMatrix&           Da,
+    SharedMatrix                  Va_out,
+    const std::shared_ptr<psi::RV>&  rv_potential,
+    const std::shared_ptr<psi::UV>&  uv_potential,
+    const SharedMatrix&           C_core_active_buffer,
+    const Dimension&              nsopi,
+    std::vector<SharedMatrix>&    V_xc_alpha_sa,
+    std::vector<SharedMatrix>&    V_xc_beta_sa,
+    std::vector<double>&          E_xc_sa,
+    SharedMatrix&                 J_at_c_occ,
+    SharedMatrix&                 K_at_c_occ,
+    SharedMatrix&                 wK_at_c_occ,
+    SharedMatrix                  G_for_DIIS,
+    double&                       xc_E_rv,
+    double&                       vv10_E_rv);
+
+/// Per-microstate AO Fock assembly + AO->MO transform for the SA pipeline.
+/// Mirrors the L-loop body of REKS::build_sa_focks (reks.cc:3475-3553):
+/// snapshots Ca into reel.Ca_fock_transform (and writes Ca_fock_transform_out
+/// for legacy aliasing), then for each L in [0, studio.data->n_microstates)
+/// builds the AO Fock into reel.F_alpha/beta_AO_buffer scratch:
+///   F_AO = H + J_pattern[alpha_idx | beta_idx] - alpha K_pattern - beta wK_pattern (+ V_xc[L])
+/// where J_pattern accumulates 2 * J_core (when Ncore>0) plus J_act[i] for
+/// each active orbital i with bit i set in alpha_idx OR beta_idx, and
+/// K_pattern / wK_pattern accumulate K_core + sum_{i in mask} K_act[i] etc.
+/// Caches reel.E_Fa_per_L[L] = D_alpha . F_alpha_AO and
+/// reel.E_Fb_per_L[L] = D_beta . F_beta_AO before the AO Fock is overwritten,
+/// then transforms AO -> MO into reel.F_MO_alpha[L] and reel.F_MO_beta[L].
+///
+/// Pre:
+///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated by
+///     director::build_microstate_focks_AO.
+///   reel.base_densities populated by director::build_base_densities.
+///   V_xc_alpha_sa / V_xc_beta_sa populated by build_microstate_focks_AO when
+///     functional.needs_xc().
+/// Post:
+///   reel.Ca_fock_transform = Ca clone; Ca_fock_transform_out aliased same.
+///   reel.F_MO_alpha[L] / reel.F_MO_beta[L] populated; legacy
+///     F_MO_alpha_sa_[L] / F_MO_beta_sa_[L] aliased at allocate time.
+///   reel.E_Fa_per_L[L] / reel.E_Fb_per_L[L] populated.
+void build_sa_focks_MO(
+    const arch::StudioRef&             studio,
+    arch::Reel&                        reel,
+    int                                Ncore,
+    const std::vector<int>&            active_mo,
+    const SharedMatrix&                Ca,
+    SharedMatrix&                      Ca_fock_transform_out,
+    psi::SuperFunctional&              functional,
+    psi::JK&                           jk,
+    const SharedMatrix&                H,
+    const std::vector<SharedMatrix>&   V_xc_alpha_sa,
+    const std::vector<SharedMatrix>&   V_xc_beta_sa);
 
 /// Build coupling Fock F_reks_MO (zeroed, then upper-triangle accumulated,
 /// then symmetrized) and accumulate Lagrangian multipliers in
