@@ -87,6 +87,28 @@ class ScopedStage {
     std::chrono::steady_clock::time_point start_;
 };
 
+// Returns true iff user assigned a value to either form of an alias pair.
+bool alias_changed(Options& opts,
+                   const std::string& primary,
+                   const std::string& alias) {
+    return opts[primary].has_changed() || opts[alias].has_changed();
+}
+
+// Returns the Data entry for whichever alias the user set; throws if both
+// were set. Caller is responsible for checking alias_changed() first;
+// otherwise primary's (default-valued) Data is returned.
+Data& read_alias(Options& opts,
+                 const std::string& primary,
+                 const std::string& alias) {
+    const bool p = opts[primary].has_changed();
+    const bool a = opts[alias].has_changed();
+    if (p && a) {
+        throw PSIEXCEPTION("REKS input: specify only one of '" + primary +
+                           "' and '" + alias + "' (both set).");
+    }
+    return a ? opts[alias] : opts[primary];
+}
+
 }  // anonymous namespace
 
 REKS::REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> func)
@@ -470,7 +492,8 @@ void REKS::finalize() {
                             static_cast<double>(active_space_->n_orbitals()));
         set_scalar_variable("REKS SCHEME",
                             static_cast<double>(active_space_->scheme()));
-        set_scalar_variable("REKS G", static_cast<double>(reks_g_));
+        set_scalar_variable("REKS G",
+                            static_cast<double>(studio_.data->n_orbitals_per_geminal));
         set_scalar_variable("REKS W_PPS", active_space_->w_pps());
         if (!active_space_->sa_weights().empty()) {
             const auto& saw = active_space_->sa_weights();
@@ -2258,23 +2281,27 @@ void REKS::reks_common_init() {
     if (!options_["REKS"].has_changed()) {
         throw PSIEXCEPTION(
             "REKS: must specify active space via 'set reks [N, M, S, L, K, G, w_pps, scheme]'.\n"
-            "  N = active electrons, M = active orbitals, S = total spin,\n"
-            "  L = SA configurations, K = SI states, G = orbitals per GVB pair,\n"
-            "  w_pps = SA weight for PPS (ground state), scheme = method variant.\n"
-            "  Example: set reks [4, 4, 0, 3, 9, 2, 0.333, 0]");
+            "  Positions used: 0=N (active electrons), 1=M (active orbitals),\n"
+            "                  2=S (total spin), 7=scheme (method variant).\n"
+            "  Positions 3..6 (L, K, G, w_pps) are legacy dead-weight; pass zeros.\n"
+            "  Example: set reks [4, 4, 0, 0, 0, 0, 0, 0]\n"
+            "  Use SA_REKS_CONFIGS, SI_REKS_CONFIGS, SA_REKS_WEIGHTS,\n"
+            "  SA_REKS_EXTRA to shape the SA pool, SI edit_lists, weights, HS.");
     }
     if (options_["REKS"].size() != 8) {
         throw PSIEXCEPTION("REKS: array must have exactly 8 elements [N, M, S, L, K, G, w_pps, scheme], got " +
                            std::to_string(options_["REKS"].size()));
     }
-    int reks_N = (int)options_["REKS"][0].to_double();
-    int reks_M = (int)options_["REKS"][1].to_double();
-    int reks_S = (int)options_["REKS"][2].to_double();
-    int reks_L = (int)options_["REKS"][3].to_double();
-    int reks_K = (int)options_["REKS"][4].to_double();
-    int reks_G = (int)options_["REKS"][5].to_double();
-    double reks_wpps = options_["REKS"][6].to_double();
-    int reks_scheme = (int)options_["REKS"][7].to_double();
+    const int reks_N      = (int)options_["REKS"][0].to_double();
+    const int reks_M      = (int)options_["REKS"][1].to_double();
+    const int reks_S      = (int)options_["REKS"][2].to_double();
+    const int reks_scheme = (int)options_["REKS"][7].to_double();
+    // Positions 3..6 are dead weight: read for 8-element parse compatibility,
+    // then discarded. Values are irrelevant.
+    (void)options_["REKS"][3].to_double();  // legacy L
+    (void)options_["REKS"][4].to_double();  // legacy K
+    (void)options_["REKS"][5].to_double();  // legacy G
+    (void)options_["REKS"][6].to_double();  // legacy w_pps
 
     if (reks_S + 1 != multiplicity_) {
         throw PSIEXCEPTION("REKS: molecule multiplicity (" + std::to_string(multiplicity_) + ") must match 2S+1 (" +
@@ -2283,98 +2310,172 @@ void REKS::reks_common_init() {
 
     Ncore_ = (nelectron_ - reks_N) / 2;
 
-    bool include_hs = (reks_L > reks_M / 2 + 1);
-    active_space_ =
-        reks::REKSActiveSpace::create_sa(reks_N, reks_M, reks_S, reks_L, reks_wpps, reks_scheme, include_hs);
+    if (!reks::arch::variant_supported(reks_N, reks_M, reks_scheme, reks_S)) {
+        throw PSIEXCEPTION(
+            "REKS: variant (N=" + std::to_string(reks_N) +
+            ", M=" + std::to_string(reks_M) +
+            ", scheme=" + std::to_string(reks_scheme) +
+            ", spin=" + std::to_string(reks_S) + ") not registered");
+    }
+    studio_ = reks::arch::make_studio(reks_N, reks_M, reks_scheme, reks_S);
 
-    reks_g_ = reks_G;
-
-    // K=0 with no REKS_MULTI_SI => SA-only run.
-    if (options_["REKS_MULTI_SI"].size() > 0) {
+    // SA configurations: K-indices for SA-averaging. Default = canonical
+    // semantic-filter pool (CONFIG_KINDS family!=2 && excitation==0 && scheme==0).
+    std::vector<int> sa_Ks;
+    if (alias_changed(options_, "SA_REKS_CONFIGS", "REKS_SA_CONFIGS")) {
+        Data& src = read_alias(options_, "SA_REKS_CONFIGS", "REKS_SA_CONFIGS");
+        const int n = (int)src.size();
+        sa_Ks.reserve(n);
+        for (int i = 0; i < n; ++i) sa_Ks.push_back((int)src[i].to_double());
+    } else {
+        sa_Ks = reks::arch::default_sa_indices(studio_);
+    }
+    {
         std::set<int> seen;
-        for (int i = 0; i < (int)options_["REKS_MULTI_SI"].size(); ++i) {
-            int K_i = (int)options_["REKS_MULTI_SI"][i].to_double();
-            if (!seen.insert(K_i).second) {
+        for (int K : sa_Ks) {
+            if (K < 0 || K >= studio_.data->n_configs) {
                 throw PSIEXCEPTION(
-                    "REKS_MULTI_SI: duplicate K=" + std::to_string(K_i) +
-                    ". Each K must be unique (wfn variables are keyed by K).");
+                    "SA_REKS_CONFIGS: K=" + std::to_string(K) +
+                    " out of range [0, " + std::to_string(studio_.data->n_configs) + ")");
             }
-            si_modules_.push_back(
-                reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_L, K_i, reks_G, reks_wpps, reks_scheme));
-            si_module_ids_.push_back(K_i);
+            if (!seen.insert(K).second) {
+                throw PSIEXCEPTION(
+                    "SA_REKS_CONFIGS: duplicate K=" + std::to_string(K));
+            }
         }
-    } else if (reks_K > 0) {
-        si_modules_.push_back(
-            reks::REKSActiveSpace::create(reks_N, reks_M, reks_S, reks_L, reks_K, reks_G, reks_wpps, reks_scheme));
-        si_module_ids_.push_back(reks_K);
+    }
+
+    // SA extras (HS overlay hook).
+    std::vector<std::vector<int>> sa_extras;
+    if (alias_changed(options_, "SA_REKS_EXTRA", "REKS_SA_EXTRA")) {
+        Data& src = read_alias(options_, "SA_REKS_EXTRA", "REKS_SA_EXTRA");
+        const int n = (int)src.size();
+        sa_extras.reserve(n);
+        for (int i = 0; i < n; ++i) {
+            Data& row = src[i];
+            const int m = (int)row.size();
+            std::vector<int> e(m);
+            for (int j = 0; j < m; ++j) e[j] = (int)row[j].to_double();
+            sa_extras.push_back(std::move(e));
+        }
+    }
+    const int hs_flag = reks::arch::validate_extras_for_hs(studio_, sa_extras);
+    const bool include_hs = (hs_flag == 1);
+
+    // SA weights (combined: configs first, then extras).
+    const int n_total_sa = (int)sa_Ks.size() + (int)sa_extras.size();
+    std::vector<double> sa_weights;
+    if (alias_changed(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS")) {
+        Data& src = read_alias(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS");
+        if ((int)src.size() != n_total_sa) {
+            throw PSIEXCEPTION(
+                "SA_REKS_WEIGHTS: expected " + std::to_string(n_total_sa) +
+                " values (SA_REKS_CONFIGS=" + std::to_string(sa_Ks.size()) +
+                ", SA_REKS_EXTRA=" + std::to_string(sa_extras.size()) +
+                "), got " + std::to_string(src.size()));
+        }
+        sa_weights.reserve(n_total_sa);
+        for (int i = 0; i < n_total_sa; ++i) sa_weights.push_back(src[i].to_double());
+        double sum = 0.0;
+        for (int i = 0; i < n_total_sa; ++i) {
+            if (sa_weights[i] < 0.0) {
+                throw PSIEXCEPTION(
+                    "SA_REKS_WEIGHTS[" + std::to_string(i) +
+                    "] = " + std::to_string(sa_weights[i]) + " < 0 (must be non-negative)");
+            }
+            sum += sa_weights[i];
+        }
+        if (std::abs(sum - 1.0) > 1.0e-8) {
+            throw PSIEXCEPTION(
+                "SA_REKS_WEIGHTS: sum = " + std::to_string(sum) +
+                " differs from 1.0 by more than 1e-8");
+        }
+    } else {
+        sa_weights = reks::arch::uniform_weights(n_total_sa);
+    }
+
+    // SI edit_lists: list-of-lists of K-indices. Empty inner lists silently dropped.
+    std::vector<std::vector<int>> si_lists_raw;
+    if (alias_changed(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS")) {
+        Data& src = read_alias(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS");
+        const int n = (int)src.size();
+        si_lists_raw.reserve(n);
+        for (int i = 0; i < n; ++i) {
+            Data& row = src[i];
+            const int m = (int)row.size();
+            std::vector<int> sl(m);
+            for (int j = 0; j < m; ++j) sl[j] = (int)row[j].to_double();
+            si_lists_raw.push_back(std::move(sl));
+        }
+    } else {
+        si_lists_raw = reks::arch::default_si_indices(studio_);
+    }
+    std::vector<std::vector<int>> si_lists;
+    si_lists.reserve(si_lists_raw.size());
+    for (auto& sl : si_lists_raw) {
+        if (sl.empty()) continue;
+        std::set<int> seen;
+        for (int K : sl) {
+            if (K < 0 || K >= studio_.data->n_configs) {
+                throw PSIEXCEPTION(
+                    "SI_REKS_CONFIGS: K=" + std::to_string(K) +
+                    " out of range [0, " + std::to_string(studio_.data->n_configs) + ")");
+            }
+            if (!seen.insert(K).second) {
+                throw PSIEXCEPTION(
+                    "SI_REKS_CONFIGS: duplicate K=" + std::to_string(K) +
+                    " in one edit_list");
+            }
+        }
+        si_lists.push_back(std::move(sl));
+    }
+
+    // Legacy storage backing (active_space_ sized from canonical defaults).
+    const int L_legacy = (int)reks::arch::default_sa_indices(studio_).size();
+    const double w_pps_legacy = sa_weights.empty()
+                                    ? (L_legacy > 0 ? 1.0 / L_legacy : 1.0)
+                                    : sa_weights[0];
+    active_space_ = reks::REKSActiveSpace::create_sa(
+        reks_N, reks_M, reks_S, L_legacy,
+        w_pps_legacy, reks_scheme, include_hs);
+    active_space_->set_hf_exchange_fraction(functional_->x_alpha());
+
+    // Apply explicit weights to legacy backing only when the user-supplied
+    // shape matches legacy's canonical (n_sa_configs + has_hs) slot count.
+    // Off-canonical pools route through cassette directly; legacy keeps its
+    // canonical w_pps-derived weights for storage purposes (asymmetry closes
+    // when R6 storage cleanup lands).
+    const int n_sa_total_legacy =
+        active_space_->n_sa_configs() + (active_space_->has_hs() ? 1 : 0);
+    if ((int)sa_weights.size() == n_sa_total_legacy) {
+        active_space_->set_sa_weights(sa_weights);
+    }
+
+    // SI modules backing — one per non-empty edit_list, full-canonical shape.
+    const int G_legacy = studio_.data->n_orbitals_per_geminal;
+    si_modules_.clear();
+    si_module_ids_.clear();
+    for (const auto& sl : si_lists) {
+        si_modules_.push_back(reks::REKSActiveSpace::create(
+            reks_N, reks_M, reks_S, L_legacy,
+            studio_.data->n_configs, G_legacy,
+            w_pps_legacy, reks_scheme));
+        si_modules_.back()->set_hf_exchange_fraction(functional_->x_alpha());
+        if ((int)sa_weights.size() == n_sa_total_legacy) {
+            si_modules_.back()->set_sa_weights(sa_weights);
+        }
+        si_module_ids_.push_back((int)sl.size());
     }
 
     // S!=0: override nalphapi/nbetapi so all active MOs appear occupied in
     // the DIIS proxy density (HF would give asymmetric a/b counts).
-    outfile->Printf(
-        "  [READ_DBG] reks_common_init: N=%d M=%d S=%d L=%d K=%d G=%d "
-        "wpps=%.4f scheme=%d Ncore=%d n_act=%d n_micro=%d nso=%d nmo=%d "
-        "nelec=%d nalphapi[0]=%d trah=%d gvb_diis=%d\n",
-        reks_N, reks_M, reks_S, reks_L, reks_K, reks_G, reks_wpps, reks_scheme,
-        Ncore_, active_space_->n_orbitals(), n_microstates(),
-        nsopi_[0], nmopi_[0], nelectron_, nalphapi_[0],
-        use_trah_ ? 1 : 0, use_gvb_diis_ ? 1 : 0);
     if (reks_S > 0) {
         int n_occ_proxy = Ncore_ + active_space_->n_orbitals();
         for (int h = 0; h < nirrep_; ++h) {
             nalphapi_[h] = (h == 0) ? n_occ_proxy : 0;
             nbetapi_[h] = nalphapi_[h];
         }
-        outfile->Printf("  [READ_DBG]   S>0 override: nalphapi_[0]=%d\n", nalphapi_[0]);
     }
-
-    // w_pps >= 1/n_sa (skipped when REKS_SA_WEIGHTS is set).
-    if (!options_["REKS_SA_WEIGHTS"].has_changed()) {
-        int n_sa = active_space_->n_sa_configs();
-        if (active_space_->has_hs()) n_sa += 1;
-        double w_min = 1.0 / n_sa;
-        if (reks_wpps < w_min - 1.0e-12) {
-            outfile->Printf("  WARNING: w_pps = %.6f is below minimum %.6f (= 1/%d) for %d SA configs.\n", reks_wpps,
-                            w_min, n_sa, n_sa);
-            outfile->Printf("           Correcting to w_pps = %.6f.\n", w_min);
-            reks_wpps = w_min;
-            active_space_->set_w_pps(w_min);
-        }
-        if (reks_wpps > 1.0 + 1.0e-12) {
-            throw PSIEXCEPTION("REKS: w_pps = " + std::to_string(reks_wpps) + " exceeds maximum 1.0");
-        }
-    }
-
-    if (options_["REKS_SA_WEIGHTS"].has_changed()) {
-        int n_sa_total = active_space_->n_sa_configs() +
-                         (active_space_->has_hs() ? 1 : 0);
-        int n_given = options_["REKS_SA_WEIGHTS"].size();
-        if (n_given != n_sa_total) {
-            throw PSIEXCEPTION("REKS_SA_WEIGHTS: expected " + std::to_string(n_sa_total) +
-                               " values (n_sa_configs=" + std::to_string(active_space_->n_sa_configs()) +
-                               (active_space_->has_hs() ? " + HS" : "") + "), got " +
-                               std::to_string(n_given));
-        }
-        std::vector<double> w(n_sa_total);
-        for (int i = 0; i < n_sa_total; ++i) {
-            w[i] = options_["REKS_SA_WEIGHTS"][i].to_double();
-        }
-        active_space_->set_sa_weights(w);
-        for (auto& m : si_modules_) m->set_sa_weights(w);
-
-        outfile->Printf("  REKS_SA_WEIGHTS override: [");
-        for (int i = 0; i < n_sa_total; ++i) {
-            outfile->Printf("%s%.6f", i ? ", " : "", w[i]);
-        }
-        outfile->Printf("]\n");
-        for (int i = 0; i < n_sa_total; ++i) {
-            if (w[i] == 0.0) {
-                outfile->Printf("  WARNING: REKS_SA_WEIGHTS[%d] = 0.0 (config excluded from SCF target)\n", i);
-            }
-        }
-    }
-
-    active_space_->set_hf_exchange_fraction(functional_->x_alpha());
 
     if (!reks_initial_m_fons_.empty()) {
         int expected_m = active_space_->n_m_geminals();
@@ -2449,96 +2550,47 @@ void REKS::reks_common_init() {
     E_micro_.assign(n_micro, 0.0);
     C_micro_.assign(n_micro, 0.0);
 
-    // Phase 2 Studio dispatch infrastructure. Built only for variants whose
-    // Studio is registered via make_studio (currently REKS(2,2) scheme=0
-    // spin=0). Other variants run pure legacy via active_space_/si_modules_.
-    studio_active_ = false;
+    // Studio dispatch wiring. Variant support already gated above
+    // (variant_supported -> make_studio) before the SA/SI option reads.
+    reks::arch::allocate_reel(reel_, studio_, nsopi_, nso_);
     edit_lists_.clear();
-    if (reks::arch::variant_supported(reks_N, reks_M, reks_scheme, reks_S)) {
-        studio_ = reks::arch::make_studio(reks_N, reks_M, reks_scheme, reks_S);
-        reks::arch::allocate_reel(reel_, studio_, nsopi_, nso_);
 
-        // Per architecture _VIEW_of-reks-final.md §4.1: HS is Theater-local
-        // SCFExtras, never a cassette K. Asymmetry vs. SI modules below:
-        // SA modules' `n_sa_configs()` already excludes HS by REKSGeneratedSpace
-        // design (HS extension increments only n_configs_, not n_sa_configs_),
-        // so no extra stripping is needed here; HS enters via scf_extras_.
-        const int n_sa = active_space_->n_sa_configs();
-        std::vector<int>    sa_Ks(n_sa);
-        std::vector<double> sa_weights(n_sa);
-        for (int K = 0; K < n_sa; ++K) {
-            sa_Ks[K]      = K;
-            sa_weights[K] = active_space_->sa_config_weight(K);
-        }
-        program_ = reks::arch::make_cassette(studio_, std::move(sa_Ks),
-                                              std::move(sa_weights));
+    // Program cassette: SA K-indices from SA_REKS_CONFIGS, with the first
+    // sa_Ks.size() weights from sa_weights (extras live in SCFExtras, not in
+    // the cassette).
+    std::vector<int>    program_Ks(sa_Ks);
+    std::vector<double> program_weights(
+        sa_weights.begin(),
+        sa_weights.begin() + sa_Ks.size());
+    program_ = reks::arch::make_cassette(studio_, std::move(program_Ks),
+                                          std::move(program_weights));
 
-        // Per architecture (_VIEW_of-reks-final.md §4.1): HS is Theater-local
-        // SCFExtras, never a Cassette K. Legacy si_mod->n_configs() includes the
-        // HS index when has_hs(); we strip it from the SI K_indices range.
-        edit_lists_.reserve(si_modules_.size());
-        for (const auto& si_mod : si_modules_) {
-            const int n_si_with_hs = si_mod->n_configs();
-            const int n_si = n_si_with_hs - (si_mod->has_hs() ? 1 : 0);
-            std::vector<int> si_Ks(n_si);
-            for (int K = 0; K < n_si; ++K) si_Ks[K] = K;
-            edit_lists_.push_back(
-                reks::arch::make_cassette(studio_, std::move(si_Ks), {}));
-        }
+    // SI cassettes: one per non-empty edit_list.
+    edit_lists_.reserve(si_lists.size());
+    for (const auto& sl : si_lists) {
+        std::vector<int> sl_copy(sl);
+        edit_lists_.push_back(
+            reks::arch::make_cassette(studio_, std::move(sl_copy), {}));
+    }
 
-        // SCFExtras: HS overlay coordinates for Director / weight consumers.
-        // Per architecture (_VIEW_of-reks-final.md §4.1) HS is Theater-local
-        // and never enters the cassette; it is additively merged into C_L
-        // and E_SA via these fields. Legacy compute_weights_HS writes 1.0
-        // into C_L[si_base_ - 1]. For REKS(2,2) HS reuses the DES microstate
-        // at L=3 (no new slot); for larger variants HS occupies L =
-        // n_sa_microstates - 1. The unified formula is hs_microstate_L =
-        // n_sa_microstates() - 1 when has_hs (matches si_base_ - 1 in both
-        // n_orb<=2 and n_orb>2 branches of REKSGeneratedSpace constructor).
-        scf_extras_                 = reks::arch::SCFExtras{};
-        scf_extras_.hs_active       = active_space_->has_hs();
-        scf_extras_.hs_weight       = active_space_->has_hs()
-                                          ? active_space_->hs_weight() : 0.0;
-        scf_extras_.hs_microstate_L = active_space_->has_hs()
-                                          ? active_space_->n_sa_microstates() - 1
-                                          : -1;
+    // SCFExtras: HS overlay state for Director / weight consumers.
+    // Per architecture (_VIEW_of-reks-final.md §4.1) HS is Theater-local and
+    // never enters a cassette K; it is merged additively into C_L and E_SA.
+    // hs_weight comes from sa_weights at the slot following SA configs (the
+    // single extra in this release is canonical HS).
+    scf_extras_                 = reks::arch::SCFExtras{};
+    scf_extras_.hs_active       = include_hs;
+    scf_extras_.hs_weight       = include_hs ? sa_weights[sa_Ks.size()] : 0.0;
+    scf_extras_.hs_microstate_L =
+        include_hs ? active_space_->n_sa_microstates() - 1 : -1;
 
-        // Structural assertions: cassette shape must match legacy SA K-space.
-        if (static_cast<int>(program_.K_indices.size()) != n_sa) {
-            throw PSIEXCEPTION(
-                "REKS Studio wiring: program_.K_indices size mismatch "
-                "(cassette=" + std::to_string(program_.K_indices.size()) +
-                ", legacy n_sa_configs=" + std::to_string(n_sa) + ")");
-        }
-        if (edit_lists_.size() != si_modules_.size()) {
-            throw PSIEXCEPTION(
-                "REKS Studio wiring: edit_lists_ size mismatch "
-                "(cassettes=" + std::to_string(edit_lists_.size()) +
-                ", si_modules=" + std::to_string(si_modules_.size()) + ")");
-        }
-        for (size_t i = 0; i < si_modules_.size(); ++i) {
-            const int n_si_expected = si_modules_[i]->n_configs() -
-                                      (si_modules_[i]->has_hs() ? 1 : 0);
-            if (static_cast<int>(edit_lists_[i].K_indices.size()) != n_si_expected) {
-                throw PSIEXCEPTION(
-                    "REKS Studio wiring: edit_list[" + std::to_string(i) +
-                    "] K_indices size " +
-                    std::to_string(edit_lists_[i].K_indices.size()) +
-                    " != expected " + std::to_string(n_si_expected) +
-                    " (legacy n_configs=" +
-                    std::to_string(si_modules_[i]->n_configs()) +
-                    ", has_hs=" + (si_modules_[i]->has_hs() ? "true" : "false") + ")");
-            }
-        }
-
-        studio_active_ = true;
-        if (reks_debug_ >= 1) {
-            outfile->Printf("  [STUDIO] active for (%d,%d) scheme=%d spin=%d: "
-                            "program K=%zu, %zu edit_list(s), HS=%s\n",
-                            reks_N, reks_M, reks_scheme, reks_S,
-                            program_.K_indices.size(), edit_lists_.size(),
-                            scf_extras_.hs_active ? "on" : "off");
-        }
+    studio_active_ = true;
+    if (reks_debug_ >= 1) {
+        outfile->Printf("  [REKS_INIT] N=%d M=%d S=%d scheme=%d | "
+                        "sa_Ks.size=%zu si_edit_lists=%zu HS=%s G=%d\n",
+                        reks_N, reks_M, reks_S, reks_scheme,
+                        sa_Ks.size(), edit_lists_.size(),
+                        include_hs ? "on" : "off", G_legacy);
     }
 
     allocate_reks_matrices();
@@ -2554,8 +2606,8 @@ void REKS::reks_common_init() {
 
         outfile->Printf("    Method\n");
         outfile->Printf("    ------\n");
-        outfile->Printf("      REKS(%d,%d) Spin=%d, %d SI states, GVB(2,%d)\n",
-                        reks_N, reks_M, reks_S, reks_K, reks_G);
+        outfile->Printf("      REKS(%d,%d) Spin=%d, %zu SI edit_list(s), GVB(2,%d)\n",
+                        reks_N, reks_M, reks_S, edit_lists_.size(), G_legacy);
         outfile->Printf("      Active space:        %d electrons in %d orbitals\n",
                         active_space_->n_electrons(), active_space_->n_orbitals());
         outfile->Printf("      GVB units:           %d\n", active_space_->n_units());
@@ -2622,11 +2674,17 @@ void REKS::allocate_reks_matrices() {
                 std::to_string(reel_.base_densities.size()) +
                 " != legacy n_base " + std::to_string(n_base));
         }
-        if (static_cast<int>(reel_.F_MO_alpha.size()) != n_sa) {
+        // Studio reel sizes F_MO_alpha to studio.data->n_microstates (total
+        // microstates of the variant, including SI rows for REKS44/66). Legacy
+        // backing's n_sa_microstates is the SA-only count. Aliasing is valid
+        // because downstream readers index by L < n_sa_microstates for SA work
+        // and L in [si_base_, n_microstates) for SI rows. Require studio to
+        // hold at least as many slots as legacy SA needs.
+        if (static_cast<int>(reel_.F_MO_alpha.size()) < n_sa) {
             throw PSIEXCEPTION(
                 "REKS Studio aliasing: reel_.F_MO_alpha size " +
                 std::to_string(reel_.F_MO_alpha.size()) +
-                " != legacy n_sa_microstates " + std::to_string(n_sa));
+                " < legacy n_sa_microstates " + std::to_string(n_sa));
         }
         base_densities_    = reel_.base_densities;
         F_MO_alpha_sa_     = reel_.F_MO_alpha;

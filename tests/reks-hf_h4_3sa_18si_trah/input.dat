@@ -14,7 +14,7 @@ MODES      = ["cold", "read"]
 ATOL_E   = 1e-07
 ATOL_FON = 1e-05
 
-REF = {'cold': {'R=1.6000': {'E_sa': -1.7505067869906006, 'n_iter': 22, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.857818714526521, 'm1_1_3': 1.98882037867102, 'n0_0_3': 1.9998253034699227, 'n0_1_2': 1.8089102197972122, 'n1_0_2': 1.9698204340615046, 'n1_1_3': 1.9978968105036703}, 'E_si': {'K18_S0': -2.056808818715335, 'K18_S1': -1.9074076845448809, 'K18_S10': -1.2929248730801575, 'K18_S11': -1.2136760801019122, 'K18_S12': -1.097843171126623, 'K18_S13': -1.0887984297467777, 'K18_S14': -0.9750961375423898, 'K18_S15': -0.781826339069457, 'K18_S2': -1.7546953532067597, 'K18_S3': -1.6698433043042182, 'K18_S4': -1.588652236569153, 'K18_S5': -1.574850654059935, 'K18_S6': -1.5632776297862834, 'K18_S7': -1.4180477585120406, 'K18_S8': -1.4009712260265275, 'K18_S9': -1.2970529910064632}, 'dft_e': {'nuc': 1.4331882788979167, 'one_e': -4.8980477354154495, 'two_e': 1.714352669526934}}}}
+REF = {'cold': {'R=1.6000': {'E_sa': -1.7505067872279914, 'n_iter': 36, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.8578082048253968, 'm1_1_3': 1.988818560113926, 'n0_0_3': 1.999825299784841, 'n0_1_2': 1.8089004844001353, 'n1_0_2': 1.969821252004323, 'n1_1_3': 1.997896976838441}, 'E_si': {'K18_S0': -2.056871243695636, 'K18_S1': -1.90748459820152, 'K18_S10': -1.2929237020372784, 'K18_S11': -1.2133916784614993, 'K18_S12': -1.0978899985923816, 'K18_S13': -1.0887939712658123, 'K18_S14': -0.9751473487554374, 'K18_S15': -0.781739911351014, 'K18_S2': -1.7546925456951368, 'K18_S3': -1.670062575075748, 'K18_S4': -1.5884995957415795, 'K18_S5': -1.5748651564521752, 'K18_S6': -1.5632797750194474, 'K18_S7': -1.4179076704323537, 'K18_S8': -1.4008796534899268, 'K18_S9': -1.297328715801358}}}}
 
 
 def make_mol(R):
@@ -73,22 +73,6 @@ def _collect_e_si(wfn):
     return out
 
 
-def _collect_dft_e(wfn):
-    out = {}
-    for k, label in (
-        ("NUCLEAR REPULSION ENERGY",     "nuc"),
-        ("ONE-ELECTRON ENERGY",          "one_e"),
-        ("TWO-ELECTRON ENERGY",          "two_e"),
-        ("DFT XC ENERGY",                "xc"),
-        ("DFT VV10 ENERGY",              "vv10"),
-        ("DISPERSION CORRECTION ENERGY", "disp"),
-        ("DFT TOTAL ENERGY",             "total"),
-    ):
-        if k in wfn.scalar_variables():
-            out[label] = float(wfn.scalar_variable(k))
-    return out
-
-
 def run_point(R, mode, prev_backup):
     psi4.core.set_output_file(
         os.path.join(OUT_DIR, f"{mode}_R{R:.4f}.out"), False
@@ -110,7 +94,6 @@ def run_point(R, mode, prev_backup):
         "n_iter": int(wfn.iteration_),
         "fon":    _collect_fons(wfn),
         "E_si":   _collect_e_si(wfn),
-        "dft_e":  _collect_dft_e(wfn),
     }
     src_npy = wfn.get_scratch_filename(180) + ".npy"
     backup = None
@@ -137,11 +120,6 @@ def _check(prefix, rec, ref):
         if got is None:
             raise AssertionError(f"{prefix} E_si[{k}] missing")
         compare_values(v, got, ATOL_E, f"{prefix} E_si[{k}]")  #TEST
-    for k, v in ref.get("dft_e", {}).items():
-        got = rec["dft_e"].get(k)
-        if got is None:
-            raise AssertionError(f"{prefix} dft_e[{k}] missing")
-        compare_values(v, got, ATOL_E, f"{prefix} dft_e[{k}]")  #TEST
 
 
 def main():

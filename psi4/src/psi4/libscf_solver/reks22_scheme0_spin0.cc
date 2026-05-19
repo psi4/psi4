@@ -83,6 +83,24 @@ static const DiagDeps DIAG_DEPS[N_CONFIGS] = {
     /* K=2 DES1 */ { {0, 1, 2, 3}, {0}, {} },
 };
 
+constexpr const char* CONFIG_NAMES[N_CONFIGS] = {
+    /* K=0 */ "PPS1",
+    /* K=1 */ "OSS1",
+    /* K=2 */ "DES1",
+};
+
+constexpr ConfigKind CONFIG_KINDS[N_CONFIGS] = {
+    /* K=0 PPS1 */ ConfigKind{0, 0, 0, /*flags*/ 0x00},
+    /* K=1 OSS1 */ ConfigKind{1, 0, 0, /*flags*/ 0x00},
+    /* K=2 DES1 */ ConfigKind{0, 1, 0, /*flags*/ 0x00},
+};
+
+constexpr bool IS_CONSTANT_K[N_CONFIGS] = {
+    /* K=0 PPS1 */ false,
+    /* K=1 OSS1 */ false,
+    /* K=2 DES1 */ false,
+};
+
 // PAIR_DEPS for off-diagonal H[K_i,K_j]:
 //   H[0,1] = (sqrt(n0_a) - sqrt(n0_b)) * W_ab    PPS1-OSS1
 //   H[0,2] = 0                                    PPS1-DES1 (no deps -> nullptr)
@@ -344,11 +362,24 @@ const StudioData STUDIO_DATA = {
     N_M_GEMINALS,
     N_LAGRANGIAN_PAIRS,
     N_ACTIVE_ORBITALS,
+    /*n_orbitals_per_geminal=*/2,
     MICROSTATES,
     N_GEMINAL_TEMPLATES,
     M_GEMINAL_TEMPLATES,
     LAGRANGIAN_PAIRS,
     DIAG_DEPS,
+    CONFIG_NAMES,
+    CONFIG_KINDS,
+    IS_CONSTANT_K,
+    /*n_delta_specs=*/0,
+    /*delta_specs=*/nullptr,
+    /*n_fock_microstate_Ls=*/0,
+    /*fock_microstate_Ls=*/nullptr,
+    /*si_cov_data=*/nullptr,
+    /*si_cov_offsets=*/nullptr,
+    /*n_b50_pairs=*/0,
+    /*b50_pairs=*/nullptr,
+    /*hs_microstate_L_table=*/nullptr,
 };
 
 const StudioFns STUDIO_FNS = {
@@ -370,26 +401,6 @@ const StudioFns STUDIO_FNS = {
 
 StudioRef make_studio_reks22_scheme0_spin0() {
     return StudioRef{ Variant::Reks22_Scheme0_Spin0, &STUDIO_DATA, &STUDIO_FNS };
-}
-
-// ============================================================================
-// Global dispatcher: make_studio(N, M, scheme, spin)
-// ============================================================================
-
-StudioRef make_studio(int N, int M, int scheme, int spin) {
-    if (N == 2 && M == 2 && scheme == 0 && spin == 0) {
-        return make_studio_reks22_scheme0_spin0();
-    }
-    throw std::runtime_error(
-        "make_studio: variant (N=" + std::to_string(N) +
-        ",M=" + std::to_string(M) +
-        ",scheme=" + std::to_string(scheme) +
-        ",spin=" + std::to_string(spin) + ") not registered");
-}
-
-bool variant_supported(int N, int M, int scheme, int spin) {
-    if (N == 2 && M == 2 && scheme == 0 && spin == 0) return true;
-    return false;
 }
 
 }  // namespace arch

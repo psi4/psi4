@@ -8,15 +8,19 @@ list(APPEND sources
   reks22_scheme0_spin0_2sa_scf.cc
   reks22_scheme0_spin0_2si_postscf.cc
   reks22_scheme0_spin0_3si_postscf.cc
+  reks44_scheme0_spin0.cc
   reks44_scheme0_spin0_3sa_scf.cc
   reks44_scheme0_spin0_9si_postscf.cc
   reks44_scheme0_spin0_18si_postscf.cc
+  reks44_scheme1_spin0.cc
   reks44_scheme1_spin0_3sa_scf.cc
   reks44_scheme1_spin0_9si_postscf.cc
   reks44_scheme1_spin0_18si_postscf.cc
+  reks66_scheme0_spin0.cc
   reks66_scheme0_spin0_4sa_scf.cc
   reks66_scheme0_spin0_27si_postscf.cc
   reks_active_space.cc
+  reks_arch.cc
   reks_cassette.cc
   reks_colorist.cc
   reks_director.cc

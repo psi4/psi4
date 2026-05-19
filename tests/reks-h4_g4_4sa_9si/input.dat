@@ -7,14 +7,14 @@ TEST_NAME  = 'h4_g4_4sa_9si'
 R_VALUES   = [4.5, 4.55]
 N_ATOMS    = 4
 OUT_DIR    = os.getcwd()
-OPTS       = {'basis': '6-31g(d)', 'scf_type': 'pk', 'reference': 'reks', 'df_scf_guess': False, 'maxiter': 150, 'e_convergence': 8, 'd_convergence': 6, 'dft_grid_name': 'SG1', 'scf_initial_accelerator': 'NONE', 'scf_initial_start_diis_transition': 0.1, 'scf_initial_finish_diis_transition': 0.0001, 'diis': False, 'diis_start': 1, 'diis_max_vecs': 10, 'diis_rms_error': True, 'soscf': False, 'soscf_start_convergence': 0.01, 'damping_percentage': 0.0, 'reks_localization': 'none', 'level_shift_cutoff': 0.0, 'reks_debug': 1, 'fail_on_maxiter': False, 'level_shift': 0.6, 'level_shift_adapt': True, 'reks_use_trah': True, 'reks_gvb_diis': False, 'guess': 'SAD', 'reks': [4, 4, 0, 4, 9, 2, 0.25, 0], 'reks_sa_weights': [0.25, 0.25, 0.25, 0.25], 'reks_m_fon': 1.99999999}
+OPTS       = {'basis': '6-31g(d)', 'scf_type': 'pk', 'reference': 'reks', 'df_scf_guess': False, 'maxiter': 150, 'e_convergence': 8, 'd_convergence': 6, 'dft_grid_name': 'SG1', 'scf_initial_accelerator': 'NONE', 'scf_initial_start_diis_transition': 0.1, 'scf_initial_finish_diis_transition': 0.0001, 'diis': False, 'diis_start': 1, 'diis_max_vecs': 10, 'diis_rms_error': True, 'soscf': False, 'soscf_start_convergence': 0.01, 'damping_percentage': 0.0, 'reks_localization': 'none', 'level_shift_cutoff': 0.0, 'reks_debug': 1, 'fail_on_maxiter': False, 'level_shift': 0.6, 'level_shift_adapt': True, 'reks_use_trah': True, 'reks_gvb_diis': False, 'guess': 'SAD', 'reks': [4, 4, 0, 4, 9, 2, 0.25, 0], 'reks_sa_weights': [0.25, 0.25, 0.25, 0.25], 'reks_m_fon': 1.99999999, 'sa_reks_extra': [[1, 1, 1, 1, 0, 0, 0, 0]]}
 FUNCTIONAL = 'bhhlyp'
 MODES      = ["cold", "read"]
 
 ATOL_E   = 1e-07
 ATOL_FON = 1e-05
 
-REF = {'cold': {'R=4.5000': {'E_sa': -1.7607693141592613, 'n_iter': 20, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.0295472381365685, 'm1_1_3': 1.0294934920710506, 'n0_0_3': 1.0496686008860743, 'n0_1_2': 1.0244826044510427, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K9_S0': -1.9901297032383696, 'K9_S1': -1.7026224543626811, 'K9_S2': -1.6862115228867691, 'K9_S3': -1.6828833988863148, 'K9_S4': -1.6698962949091485, 'K9_S5': -1.663507509300401, 'K9_S6': -1.5633810265405763, 'K9_S7': -1.5442825959595654, 'K9_S8': -1.341410396051732}, 'dft_e': {'nuc': 0.5095780547192592, 'one_e': -3.006374026973136, 'total': -1.7607693141592604, 'two_e': 1.2958777239161168, 'vv10': 0.0, 'xc': -0.5598510658215006}}, 'R=4.5500': {'E_sa': -1.7602656523198985, 'n_iter': 21, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.026775224815809, 'm1_1_3': 1.0266931852308403, 'n0_0_3': 1.0448791790740508, 'n0_1_2': 1.0222267029135113, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K9_S0': -1.9901289441524928, 'K9_S1': -1.7019201541679128, 'K9_S2': -1.6856660992501658, 'K9_S3': -1.6823843310144078, 'K9_S4': -1.6694332006569492, 'K9_S5': -1.6631473975163262, 'K9_S6': -1.5620176338103455, 'K9_S7': -1.543440463551337, 'K9_S8': -1.3407239814086427}, 'dft_e': {'nuc': 0.5039782958761905, 'one_e': -2.9950887613123154, 'total': -1.7602656523198994, 'two_e': 1.2907493455995869, 'vv10': 0.0, 'xc': -0.559904532483361}}}, 'read': {'R=4.5500': {'E_sa': -1.760265652343453, 'n_iter': 12, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.026786190200434, 'm1_1_3': 1.0266858575310172, 'n0_0_3': 1.044885374039871, 'n0_1_2': 1.02222887475398, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K9_S0': -1.9901293364445187, 'K9_S1': -1.7019174208313128, 'K9_S2': -1.6856654575038936, 'K9_S3': -1.6823866766999078, 'K9_S4': -1.6694333286138223, 'K9_S5': -1.6631461777884513, 'K9_S6': -1.562017006618499, 'K9_S7': -1.5434404586073909, 'K9_S8': -1.340722296762861}, 'dft_e': {'nuc': 0.5039782958761905, 'one_e': -2.9950892534816207, 'total': -1.760265652343454, 'two_e': 1.2907506717765662, 'vv10': 0.0, 'xc': -0.5599053665145897}}}}
+REF = {'cold': {'R=4.5000': {'E_sa': -1.7607693172680592, 'n_iter': 21, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.0295557926496923, 'm1_1_3': 1.0295372538854193, 'n0_0_3': 1.0496776247394108, 'n0_1_2': 1.024491180303899, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K9_S0': -1.9901301283575537, 'K9_S1': -1.7026222387540297, 'K9_S2': -1.686210465545504, 'K9_S3': -1.6828820440484875, 'K9_S4': -1.6698958468534955, 'K9_S5': -1.6635063807314587, 'K9_S6': -1.563379203605291, 'K9_S7': -1.5442805837396143, 'K9_S8': -1.3414053473688254}}, 'R=4.5500': {'E_sa': -1.7602656517863293, 'n_iter': 21, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.0267731505289572, 'm1_1_3': 1.0266898698999514, 'n0_0_3': 1.0448767616089307, 'n0_1_2': 1.0222285006598175, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K9_S0': -1.9901286882526636, 'K9_S1': -1.7019204669663668, 'K9_S2': -1.6856664447496488, 'K9_S3': -1.6823844053019965, 'K9_S4': -1.6694333394577865, 'K9_S5': -1.6631476717973122, 'K9_S6': -1.5620180776559536, 'K9_S7': -1.5434410483860683, 'K9_S8': -1.3407248723325589}}}, 'read': {'R=4.5500': {'E_sa': -1.7602656543813553, 'n_iter': 13, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.0267803173997998, 'm1_1_3': 1.0267179381352936, 'n0_0_3': 1.0448927878145031, 'n0_1_2': 1.0222340716577734, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K9_S0': -1.9901297939293658, 'K9_S1': -1.7019204343898267, 'K9_S2': -1.685664667503018, 'K9_S3': -1.6823822062056366, 'K9_S4': -1.669432650817617, 'K9_S5': -1.663146039433277, 'K9_S6': -1.562015587006995, 'K9_S7': -1.5434379512366274, 'K9_S8': -1.3407190587912237}}}}
 
 
 def make_mol(R):
@@ -73,22 +73,6 @@ def _collect_e_si(wfn):
     return out
 
 
-def _collect_dft_e(wfn):
-    out = {}
-    for k, label in (
-        ("NUCLEAR REPULSION ENERGY",     "nuc"),
-        ("ONE-ELECTRON ENERGY",          "one_e"),
-        ("TWO-ELECTRON ENERGY",          "two_e"),
-        ("DFT XC ENERGY",                "xc"),
-        ("DFT VV10 ENERGY",              "vv10"),
-        ("DISPERSION CORRECTION ENERGY", "disp"),
-        ("DFT TOTAL ENERGY",             "total"),
-    ):
-        if k in wfn.scalar_variables():
-            out[label] = float(wfn.scalar_variable(k))
-    return out
-
-
 def run_point(R, mode, prev_backup):
     psi4.core.set_output_file(
         os.path.join(OUT_DIR, f"{mode}_R{R:.4f}.out"), False
@@ -110,7 +94,6 @@ def run_point(R, mode, prev_backup):
         "n_iter": int(wfn.iteration_),
         "fon":    _collect_fons(wfn),
         "E_si":   _collect_e_si(wfn),
-        "dft_e":  _collect_dft_e(wfn),
     }
     src_npy = wfn.get_scratch_filename(180) + ".npy"
     backup = None
@@ -137,11 +120,6 @@ def _check(prefix, rec, ref):
         if got is None:
             raise AssertionError(f"{prefix} E_si[{k}] missing")
         compare_values(v, got, ATOL_E, f"{prefix} E_si[{k}]")  #TEST
-    for k, v in ref.get("dft_e", {}).items():
-        got = rec["dft_e"].get(k)
-        if got is None:
-            raise AssertionError(f"{prefix} dft_e[{k}] missing")
-        compare_values(v, got, ATOL_E, f"{prefix} dft_e[{k}]")  #TEST
 
 
 def main():

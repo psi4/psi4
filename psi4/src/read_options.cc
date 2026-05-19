@@ -1673,20 +1673,52 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
 
         /*- SUBSECTION REKS (Restricted Ensemble Kohn-Sham) -*/
 
-        /*- REKS active space: [N, M, S, L, K, G, w_pps, scheme].
-            N = active electrons, M = active orbitals, S = total spin (0=singlet),
-            L = SA configurations, K = SI states, G = orbitals per GVB pair,
-            w_pps = SA weight for PPS, scheme = method variant.
-            Examples: [2,2,0,2,3,2,0.5,0] for REKS(2,2),
-            [4,4,0,3,9,2,0.333,0] for REKS(4,4) compact,
-            [4,4,0,4,18,2,0.25,0] for REKS(4,4) with HS. -*/
+        /*- REKS active space tuple: [N, M, S, L, K, G, w_pps, scheme] (8 entries).
+            Positions used: 0 (N=active electrons), 1 (M=active orbitals),
+            2 (S=total spin, 0=singlet), 7 (scheme=method variant).
+            Positions 3..6 (L, K, G, w_pps) are legacy dead-weight: read for
+            parse-compatibility, then silently ignored. Their values are
+            irrelevant; pass any placeholder (e.g. zeros).
+            Use SA_REKS_CONFIGS, SI_REKS_CONFIGS, SA_REKS_WEIGHTS, and
+            SA_REKS_EXTRA to shape the SA pool, SI edit_lists, weights, and
+            HS overlay.
+            Example: set reks [4, 4, 0, 0, 0, 0, 0, 0]. -*/
         options.add("REKS", new ArrayType());
-        /*- Explicit per-SA-config weights.
-            Length = n_sa_configs + (1 if include_hs); order: [PPS, OSS1, ..., OSS_n, HS].
+        /*- SA-REKS configurations: list of K-indices to include in SA-averaging.
+            Indices must be in [0, n_configs) and unique.
+            Defaults per variant (CONFIG_KINDS semantic filter:
+            family!=2 AND excitation==0 AND scheme==0):
+            REKS(2,2)=[0,1], REKS(4,4)=[0,1,2], REKS(6,6)=[0,1,2,3].
+            Alias: REKS_SA_CONFIGS (specify only one of the two; throws if both set). -*/
+        options.add("SA_REKS_CONFIGS", new ArrayType());
+        /*- Alias for SA_REKS_CONFIGS. Specify only one of the two. -*/
+        options.add("REKS_SA_CONFIGS", new ArrayType());
+        /*- SA-REKS weights for SA_REKS_CONFIGS followed by SA_REKS_EXTRA.
+            Length = len(SA_REKS_CONFIGS) + len(SA_REKS_EXTRA).
             Values must be non-negative and sum to 1.0 (tolerance 1e-8).
-            If unset, equal distribution derived from REKS[6] = w_pps.
-            Example REKS(4,4) 4SA with HS: set reks_sa_weights [0.2, 0.2, 0.2, 0.4] -*/
+            If unset, equal distribution 1/n across all SA entries (configs + extras).
+            Alias: REKS_SA_WEIGHTS (specify only one of the two; throws if both set). -*/
+        options.add("SA_REKS_WEIGHTS", new ArrayType());
+        /*- Alias for SA_REKS_WEIGHTS. Specify only one of the two. -*/
         options.add("REKS_SA_WEIGHTS", new ArrayType());
+        /*- SA-REKS extra microstates (e.g. HS overlay) appended after SA_REKS_CONFIGS.
+            Format: nested arrays of 2*M ints per entry, alpha-occupations
+            followed by beta-occupations. The only accepted pattern in this
+            release is canonical HS = [1]*M + [0]*M (one entry); other
+            patterns throw.
+            Alias: REKS_SA_EXTRA (specify only one of the two; throws if both set). -*/
+        options.add("SA_REKS_EXTRA", new ArrayType());
+        /*- Alias for SA_REKS_EXTRA. Specify only one of the two. -*/
+        options.add("REKS_SA_EXTRA", new ArrayType());
+        /*- SI-REKS configurations: list-of-lists. Each inner list = K-indices
+            for one SI edit_list cassette.
+            Default per variant: single edit_list with all configurations
+            ([[0,1,...,n_configs-1]]). Top-level [] OR all-inner-empty inner lists
+            collapse to "SA-only run" (no SI Hamiltonian).
+            Alias: REKS_SI_CONFIGS (specify only one of the two; throws if both set). -*/
+        options.add("SI_REKS_CONFIGS", new ArrayType());
+        /*- Alias for SI_REKS_CONFIGS. Specify only one of the two. -*/
+        options.add("REKS_SI_CONFIGS", new ArrayType());
         /*- Orbital localization method for REKS active orbitals. -*/
         options.add_str("REKS_LOCALIZATION", "NONE", "NONE BOYS");
         /*- Iteration number after which to freeze localization. -*/
@@ -1744,12 +1776,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             orbital-rotation DIIS: extrapolates skew-symmetric kappa generators
             in MO basis, bypasses Fock diagonalization for the orbital update. -*/
         options.add_str("REKS_DIIS_FORMULATION", "CFM", "CFM ORBITAL");
-        /*- Multi-SI: list of SI state counts for post-SCF.
-            One SA-REKS SCF, then each K variant computes its own SI Hamiltonian.
-            Example: set reks_multi_si [2, 3]
-            Default: empty (K from REKS array used as single SI variant). -*/
-        options.add("REKS_MULTI_SI", new ArrayType());
-
         /*- SUBSECTION Fractional Occupation UHF/UKS -*/
 
         /*- The iteration to start fractionally occupying orbitals (or 0 for no fractional occupation) -*/

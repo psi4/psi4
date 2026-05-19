@@ -134,6 +134,7 @@ struct StudioData {
     int n_m_geminals;
     int n_lagrangian_pairs;
     int n_active_orbitals;
+    int n_orbitals_per_geminal;  // 2 for all current N/M-geminal variants; future 3-orbital codegen sets 3
 
     const Microstate*       microstates;
     const GeminalTemplate*  n_geminal_templates;
@@ -230,6 +231,25 @@ StudioRef make_studio(int N, int M, int scheme, int spin);
 // Driver consults this before calling make_studio; unsupported variants fall
 // back to legacy-only execution without throwing.
 bool variant_supported(int N, int M, int scheme, int spin);
+
+// Canonical SA pool indices: configs with kind.family != 2 (not constant SPS),
+// kind.excitation == 0 (ground), kind.scheme == 0 (canonical scheme family).
+// Derives from CONFIG_KINDS metadata; no orbital-count magic.
+std::vector<int> default_sa_indices(const StudioRef& s);
+
+// Default SI edit_lists: single edit_list containing all K indices in [0, n_configs).
+std::vector<std::vector<int>> default_si_indices(const StudioRef& s);
+
+// Uniform weights vector of length n; each entry = 1.0 / n. Returns empty
+// vector when n <= 0.
+std::vector<double> uniform_weights(int n);
+
+// Validate SA-REKS extras list. Returns 1 when extras == [[1]*M + [0]*M]
+// (canonical HS overlay activates), 0 when extras is empty (no HS).
+// Throws PSIEXCEPTION on size > 1, mismatched inner length, or non-canonical
+// pattern.
+int validate_extras_for_hs(const StudioRef& s,
+                           const std::vector<std::vector<int>>& extras);
 
 }  // namespace arch
 }  // namespace reks

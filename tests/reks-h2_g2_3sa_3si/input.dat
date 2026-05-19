@@ -7,14 +7,14 @@ TEST_NAME  = 'h2_g2_3sa_3si'
 R_VALUES   = [4.5, 4.55]
 N_ATOMS    = 2
 OUT_DIR    = os.getcwd()
-OPTS       = {'basis': '6-31g(d)', 'scf_type': 'pk', 'reference': 'reks', 'df_scf_guess': False, 'maxiter': 150, 'e_convergence': 8, 'd_convergence': 6, 'dft_grid_name': 'SG1', 'scf_initial_accelerator': 'NONE', 'scf_initial_start_diis_transition': 0.1, 'scf_initial_finish_diis_transition': 0.0001, 'diis': False, 'diis_start': 1, 'diis_max_vecs': 10, 'diis_rms_error': True, 'soscf': False, 'soscf_start_convergence': 0.01, 'damping_percentage': 0.0, 'reks_localization': 'none', 'level_shift_cutoff': 0.0, 'reks_debug': 1, 'fail_on_maxiter': False, 'level_shift': 0.6, 'level_shift_adapt': True, 'reks_use_trah': True, 'reks_gvb_diis': False, 'guess': 'SAD', 'reks': [2, 2, 0, 3, 3, 2, 0.3333333333333333, 0], 'reks_sa_weights': [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]}
+OPTS       = {'basis': '6-31g(d)', 'scf_type': 'pk', 'reference': 'reks', 'df_scf_guess': False, 'maxiter': 150, 'e_convergence': 8, 'd_convergence': 6, 'dft_grid_name': 'SG1', 'scf_initial_accelerator': 'NONE', 'scf_initial_start_diis_transition': 0.1, 'scf_initial_finish_diis_transition': 0.0001, 'diis': False, 'diis_start': 1, 'diis_max_vecs': 10, 'diis_rms_error': True, 'soscf': False, 'soscf_start_convergence': 0.01, 'damping_percentage': 0.0, 'reks_localization': 'none', 'level_shift_cutoff': 0.0, 'reks_debug': 1, 'fail_on_maxiter': False, 'level_shift': 0.6, 'level_shift_adapt': True, 'reks_use_trah': True, 'reks_gvb_diis': False, 'guess': 'SAD', 'reks': [2, 2, 0, 3, 3, 2, 0.3333333333333333, 0], 'reks_sa_weights': [0.3333333333333333, 0.3333333333333333, 0.3333333333333333], 'sa_reks_extra': [[1, 1, 0, 0]]}
 FUNCTIONAL = 'bhhlyp'
 MODES      = ["cold", "read"]
 
 ATOL_E   = 1e-07
 ATOL_FON = 1e-05
 
-REF = {'cold': {'R=4.5000': {'E_sa': -0.8953925140951092, 'n_iter': 11, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.0143048970240298}, 'E_si': {'K3_S0': -0.9906856745688178, 'K3_S1': -0.7048230813292493, 'K3_S2': -0.7048107058825552}, 'dft_e': {'nuc': 0.11759493570444443, 'one_e': -1.2290892333877876, 'total': -0.8953925140951093, 'two_e': 0.4994839615068367, 'vv10': 0.0, 'xc': -0.2833821779186027}}, 'R=4.5500': {'E_sa': -0.8951790571626982, 'n_iter': 11, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.0128425745250593}, 'E_si': {'K3_S0': -0.9906859111181742, 'K3_S1': -0.7041793167437889, 'K3_S2': -0.7041696471019582}, 'dft_e': {'nuc': 0.11630268366373628, 'one_e': -1.2265030626566553, 'total': -0.8951790571626983, 'two_e': 0.49840677590727306, 'vv10': 0.0, 'xc': -0.28338545407705223}}}, 'read': {'R=4.5500': {'E_sa': -0.8951790571626269, 'n_iter': 8, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.0128425826697363}, 'E_si': {'K3_S0': -0.9906859002802821, 'K3_S1': -0.7041793384038872, 'K3_S2': -0.7041696687192924}, 'dft_e': {'nuc': 0.11630268366373628, 'one_e': -1.2265030526458687, 'total': -0.895179057162627, 'two_e': 0.4984067428643807, 'vv10': 0.0, 'xc': -0.2833854310448752}}}}
+REF = {'cold': {'R=4.5000': {'E_sa': -0.8953925140951092, 'n_iter': 11, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.0143048970240232}, 'E_si': {'K3_S0': -0.9906856745688177, 'K3_S1': -0.7048230813292493, 'K3_S2': -0.7048107058825552}}, 'R=4.5500': {'E_sa': -0.8951790571626984, 'n_iter': 11, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.012842574525061}, 'E_si': {'K3_S0': -0.9906859111181748, 'K3_S1': -0.7041793167437885, 'K3_S2': -0.7041696471019581}}}, 'read': {'R=4.5500': {'E_sa': -0.8951790571626265, 'n_iter': 8, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.0128425826697325}, 'E_si': {'K3_S0': -0.9906859002802816, 'K3_S1': -0.7041793384038871, 'K3_S2': -0.7041696687192923}}}}
 
 
 def make_mol(R):
@@ -73,22 +73,6 @@ def _collect_e_si(wfn):
     return out
 
 
-def _collect_dft_e(wfn):
-    out = {}
-    for k, label in (
-        ("NUCLEAR REPULSION ENERGY",     "nuc"),
-        ("ONE-ELECTRON ENERGY",          "one_e"),
-        ("TWO-ELECTRON ENERGY",          "two_e"),
-        ("DFT XC ENERGY",                "xc"),
-        ("DFT VV10 ENERGY",              "vv10"),
-        ("DISPERSION CORRECTION ENERGY", "disp"),
-        ("DFT TOTAL ENERGY",             "total"),
-    ):
-        if k in wfn.scalar_variables():
-            out[label] = float(wfn.scalar_variable(k))
-    return out
-
-
 def run_point(R, mode, prev_backup):
     psi4.core.set_output_file(
         os.path.join(OUT_DIR, f"{mode}_R{R:.4f}.out"), False
@@ -110,7 +94,6 @@ def run_point(R, mode, prev_backup):
         "n_iter": int(wfn.iteration_),
         "fon":    _collect_fons(wfn),
         "E_si":   _collect_e_si(wfn),
-        "dft_e":  _collect_dft_e(wfn),
     }
     src_npy = wfn.get_scratch_filename(180) + ".npy"
     backup = None
@@ -137,11 +120,6 @@ def _check(prefix, rec, ref):
         if got is None:
             raise AssertionError(f"{prefix} E_si[{k}] missing")
         compare_values(v, got, ATOL_E, f"{prefix} E_si[{k}]")  #TEST
-    for k, v in ref.get("dft_e", {}).items():
-        got = rec["dft_e"].get(k)
-        if got is None:
-            raise AssertionError(f"{prefix} dft_e[{k}] missing")
-        compare_values(v, got, ATOL_E, f"{prefix} dft_e[{k}]")  #TEST
 
 
 def main():

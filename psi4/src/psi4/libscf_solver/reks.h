@@ -233,12 +233,9 @@ class REKS : public HF {
     std::vector<std::unique_ptr<reks::REKSActiveSpace>> si_modules_;
     std::vector<reks::REKSActiveSpace::SIResult> si_results_;
 
-    /// Parallel to si_modules_: user K_i from REKS_MULTI_SI[i] (or reks_K if empty).
-    /// Keys per-K wfn variables ("SSR ENERGIES K=<K>", etc.).
+    /// Parallel to si_modules_: number of K-indices in the user's
+    /// SI_REKS_CONFIGS[i] edit_list. Keys per-K wfn variables ("SSR ENERGIES K=<K>", etc.).
     std::vector<int> si_module_ids_;
-
-    /// Orbitals per GVB pair (reks[5]); persisted as "REKS G" scalar in finalize().
-    int reks_g_ = 0;
 
     /// Per-orbital JK cache: built once in build_sa_focks(), used by SA and SI Fock assembly.
     SharedMatrix J_core_;
