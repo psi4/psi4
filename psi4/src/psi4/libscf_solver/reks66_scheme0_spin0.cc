@@ -42,12 +42,13 @@ namespace {
 // Constants
 // ============================================================================
 
-constexpr int N_MICROSTATES      = 351;
-constexpr int N_CONFIGS          = 27;
-constexpr int N_N_GEMINALS       = 18;
-constexpr int N_M_GEMINALS       = 18;
-constexpr int N_LAGRANGIAN_PAIRS = 15;
-constexpr int N_ACTIVE_ORBITALS  = 6;
+constexpr int N_MICROSTATES          = 351;
+constexpr int N_CONFIGS              = 27;
+constexpr int N_N_GEMINALS           = 18;
+constexpr int N_M_GEMINALS           = 18;
+constexpr int N_LAGRANGIAN_PAIRS     = 15;
+constexpr int N_ACTIVE_ORBITALS      = 6;
+constexpr int N_ORBITALS_PER_GEMINAL = 2;
 
 // ============================================================================
 // Static tables
@@ -495,96 +496,6 @@ static const DiagDeps DIAG_DEPS[N_CONFIGS] = {
     /* K=24 TOSS_SPS1_2 */ {{169, 171, 172, 173, 182, 183, 184, 189, 216, 218, 221, 222, 223, 224, 235, 236, 237, 238, 241, 243}, {}, {} },
     /* K=25 TOSS_SPS1_3 */ {{169, 171, 172, 173, 182, 183, 184, 187, 188, 189, 190, 216, 217, 218, 221, 222, 223, 224, 235, 236, 237, 238, 241, 243}, {}, {} },
     /* K=26 TOSS_SPS1_4 */ {{169, 171, 172, 173, 182, 183, 184, 187, 188, 189, 190, 216, 217, 218, 221, 222, 223, 224, 235, 236, 237, 238, 241, 242, 243}, {}, {} },
-};
-
-constexpr const char* CONFIG_NAMES[N_CONFIGS] = {
-    /* K=0 */ "PPS1",
-    /* K=1 */ "OSS1",
-    /* K=2 */ "OSS2",
-    /* K=3 */ "OSS3",
-    /* K=4 */ "OSS4",
-    /* K=5 */ "OSS5",
-    /* K=6 */ "OSS6",
-    /* K=7 */ "OSS7",
-    /* K=8 */ "OSS8",
-    /* K=9 */ "OSS9",
-    /* K=10 */ "OSS10",
-    /* K=11 */ "OSS11",
-    /* K=12 */ "OSS12",
-    /* K=13 */ "OSS13",
-    /* K=14 */ "OSS14",
-    /* K=15 */ "OSS15",
-    /* K=16 */ "OSS16",
-    /* K=17 */ "OSS17",
-    /* K=18 */ "OSS18",
-    /* K=19 */ "DES1",
-    /* K=20 */ "DES2",
-    /* K=21 */ "DES3",
-    /* K=22 */ "TOSS_SPS1_0",
-    /* K=23 */ "TOSS_SPS1_1",
-    /* K=24 */ "TOSS_SPS1_2",
-    /* K=25 */ "TOSS_SPS1_3",
-    /* K=26 */ "TOSS_SPS1_4",
-};
-
-constexpr ConfigKind CONFIG_KINDS[N_CONFIGS] = {
-    /* K=0 PPS1 */ ConfigKind{0, 0, 0, /*flags*/ 0x00},
-    /* K=1 OSS1 */ ConfigKind{1, 0, 0, /*flags*/ 0x00},
-    /* K=2 OSS2 */ ConfigKind{1, 0, 0, /*flags*/ 0x00},
-    /* K=3 OSS3 */ ConfigKind{1, 0, 0, /*flags*/ 0x00},
-    /* K=4 OSS4 */ ConfigKind{1, 0, 1, /*flags*/ 0x00},
-    /* K=5 OSS5 */ ConfigKind{1, 0, 1, /*flags*/ 0x00},
-    /* K=6 OSS6 */ ConfigKind{1, 0, 1, /*flags*/ 0x00},
-    /* K=7 OSS7 */ ConfigKind{1, 0, 2, /*flags*/ 0x00},
-    /* K=8 OSS8 */ ConfigKind{1, 0, 2, /*flags*/ 0x00},
-    /* K=9 OSS9 */ ConfigKind{1, 0, 2, /*flags*/ 0x00},
-    /* K=10 OSS10 */ ConfigKind{1, 0, 3, /*flags*/ 0x00},
-    /* K=11 OSS11 */ ConfigKind{1, 0, 3, /*flags*/ 0x00},
-    /* K=12 OSS12 */ ConfigKind{1, 0, 3, /*flags*/ 0x00},
-    /* K=13 OSS13 */ ConfigKind{1, 0, 4, /*flags*/ 0x00},
-    /* K=14 OSS14 */ ConfigKind{1, 0, 4, /*flags*/ 0x00},
-    /* K=15 OSS15 */ ConfigKind{1, 0, 4, /*flags*/ 0x00},
-    /* K=16 OSS16 */ ConfigKind{1, 0, 5, /*flags*/ 0x00},
-    /* K=17 OSS17 */ ConfigKind{1, 0, 5, /*flags*/ 0x00},
-    /* K=18 OSS18 */ ConfigKind{1, 0, 5, /*flags*/ 0x00},
-    /* K=19 DES1 */ ConfigKind{0, 1, 0, /*flags*/ 0x00},
-    /* K=20 DES2 */ ConfigKind{0, 1, 0, /*flags*/ 0x00},
-    /* K=21 DES3 */ ConfigKind{0, 1, 0, /*flags*/ 0x00},
-    /* K=22 TOSS_SPS1_0 */ ConfigKind{2, 0, -1, /*flags*/ 0x01},
-    /* K=23 TOSS_SPS1_1 */ ConfigKind{2, 0, -1, /*flags*/ 0x01},
-    /* K=24 TOSS_SPS1_2 */ ConfigKind{2, 0, -1, /*flags*/ 0x01},
-    /* K=25 TOSS_SPS1_3 */ ConfigKind{2, 0, -1, /*flags*/ 0x01},
-    /* K=26 TOSS_SPS1_4 */ ConfigKind{2, 0, -1, /*flags*/ 0x01},
-};
-
-constexpr bool IS_CONSTANT_K[N_CONFIGS] = {
-    /* K=0 PPS1 */ false,
-    /* K=1 OSS1 */ false,
-    /* K=2 OSS2 */ false,
-    /* K=3 OSS3 */ false,
-    /* K=4 OSS4 */ false,
-    /* K=5 OSS5 */ false,
-    /* K=6 OSS6 */ false,
-    /* K=7 OSS7 */ false,
-    /* K=8 OSS8 */ false,
-    /* K=9 OSS9 */ false,
-    /* K=10 OSS10 */ false,
-    /* K=11 OSS11 */ false,
-    /* K=12 OSS12 */ false,
-    /* K=13 OSS13 */ false,
-    /* K=14 OSS14 */ false,
-    /* K=15 OSS15 */ false,
-    /* K=16 OSS16 */ false,
-    /* K=17 OSS17 */ false,
-    /* K=18 OSS18 */ false,
-    /* K=19 DES1 */ false,
-    /* K=20 DES2 */ false,
-    /* K=21 DES3 */ false,
-    /* K=22 TOSS_SPS1_0 */ true,
-    /* K=23 TOSS_SPS1_1 */ true,
-    /* K=24 TOSS_SPS1_2 */ true,
-    /* K=25 TOSS_SPS1_3 */ true,
-    /* K=26 TOSS_SPS1_4 */ true,
 };
 
 // ============================================================================
@@ -9177,15 +9088,12 @@ const StudioData STUDIO_DATA = {
     N_M_GEMINALS,
     N_LAGRANGIAN_PAIRS,
     N_ACTIVE_ORBITALS,
-    /*n_orbitals_per_geminal=*/2,
+    N_ORBITALS_PER_GEMINAL,
     MICROSTATES,
     N_GEMINAL_TEMPLATES,
     M_GEMINAL_TEMPLATES,
     LAGRANGIAN_PAIRS,
     DIAG_DEPS,
-    CONFIG_NAMES,
-    CONFIG_KINDS,
-    IS_CONSTANT_K,
     N_DELTAS,
     DELTA_SPECS,
     N_FOCK_LS,

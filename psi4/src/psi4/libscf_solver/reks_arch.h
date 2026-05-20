@@ -104,13 +104,6 @@ struct LagrangianPair {
     int orb_to   = 0;
 };
 
-struct ConfigKind {
-    int     family;     // 0 = pair-singlet (no Psi_1), 1 = OSS-family (n_psi1 >= 1), 2 = constant SPS
-    int     excitation; // n_psi2 (0 ground, 1 DES, 2 DDES, ...)
-    int     scheme;     // post-rotation scheme index; -1 sentinel for family == 2
-    uint8_t flags;      // bit 0 (0x01) = constant-weight (depends_on_fon == False)
-};
-
 enum class DeltaKind : int {
     K2b_Fock = 0,   // Filatov 2017 eqs. B2 + B38-B49 Fock-difference form
     K2b_ERI  = 1,   // ERI fallback when no clean (L1, L2) microstate pair exists
@@ -142,11 +135,6 @@ struct StudioData {
     const LagrangianPair*   lagrangian_pairs;
     const DiagDeps*         diag_deps;
 
-    // Pure-data tables: append-only; existing fields above stay positionally stable.
-    const char* const*      config_names;       // length n_configs
-    const ConfigKind*       config_kinds;       // length n_configs
-    const bool*             is_constant_K;      // length n_configs
-
     int                     n_delta_specs;            // 0 if the variant has no off-diagonal delta integrals
     const DeltaSpec*        delta_specs;              // length n_delta_specs
     int                     n_fock_microstate_Ls;     // sorted-unique L1/L2 from K2b_Fock specs
@@ -161,11 +149,6 @@ struct StudioData {
     // (K_i, K_j) pairs (K_i < K_j) that need a B50 ERI tile.
     int                     n_b50_pairs;
     const std::pair<int,int>* b50_pairs;
-
-    // HS_MICROSTATE_L_TABLE[reks_L] -> L index in MICROSTATES[] (include_hs=false
-    // coordinate) of the all-alpha HS determinant; -1 when HS does not apply.
-    // Length n_active_orbitals + 1.
-    const int*              hs_microstate_L_table;
 };
 
 struct StudioFns {
@@ -232,9 +215,9 @@ StudioRef make_studio(int N, int M, int scheme, int spin);
 // back to legacy-only execution without throwing.
 bool variant_supported(int N, int M, int scheme, int spin);
 
-// Canonical SA pool indices: configs with kind.family != 2 (not constant SPS),
-// kind.excitation == 0 (ground), kind.scheme == 0 (canonical scheme family).
-// Derives from CONFIG_KINDS metadata; no orbital-count magic.
+// Canonical SA pool indices per variant. Hand-rolled switch over s.variant
+// since the codegen K-ordering places the SA prefix at the start of config_names
+// and the count is variant-fixed (REKS22: 2, REKS44: 3, REKS66: 4).
 std::vector<int> default_sa_indices(const StudioRef& s);
 
 // Default SI edit_lists: single edit_list containing all K indices in [0, n_configs).

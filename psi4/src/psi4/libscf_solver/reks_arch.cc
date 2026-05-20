@@ -63,21 +63,13 @@ StudioRef make_studio(int N, int M, int scheme, int spin) {
 }
 
 std::vector<int> default_sa_indices(const StudioRef& s) {
-    std::vector<int> out;
-    const int n_configs = s.data->n_configs;
-    const ConfigKind* kinds = s.data->config_kinds;
-    if (!kinds) {
-        throw PSIEXCEPTION(
-            "default_sa_indices: Studio variant has no CONFIG_KINDS table "
-            "(driver requires Studio metadata to derive SA pool)");
+    switch (s.variant) {
+        case Variant::Reks22_Scheme0_Spin0: return {0, 1};
+        case Variant::Reks44_Scheme0_Spin0: return {0, 1, 2};
+        case Variant::Reks44_Scheme1_Spin0: return {0, 1, 2};
+        case Variant::Reks66_Scheme0_Spin0: return {0, 1, 2, 3};
     }
-    for (int K = 0; K < n_configs; ++K) {
-        const ConfigKind& k = kinds[K];
-        if (k.family != 2 && k.excitation == 0 && k.scheme == 0) {
-            out.push_back(K);
-        }
-    }
-    return out;
+    throw PSIEXCEPTION("default_sa_indices: unknown StudioRef::variant");
 }
 
 std::vector<std::vector<int>> default_si_indices(const StudioRef& s) {

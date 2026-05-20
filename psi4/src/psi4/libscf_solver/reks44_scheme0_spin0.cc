@@ -42,12 +42,13 @@ namespace {
 // Constants
 // ============================================================================
 
-constexpr int N_MICROSTATES      = 37;
-constexpr int N_CONFIGS          = 18;
-constexpr int N_N_GEMINALS       = 4;
-constexpr int N_M_GEMINALS       = 4;
-constexpr int N_LAGRANGIAN_PAIRS = 6;
-constexpr int N_ACTIVE_ORBITALS  = 4;
+constexpr int N_MICROSTATES          = 37;
+constexpr int N_CONFIGS              = 18;
+constexpr int N_N_GEMINALS           = 4;
+constexpr int N_M_GEMINALS           = 4;
+constexpr int N_LAGRANGIAN_PAIRS     = 6;
+constexpr int N_ACTIVE_ORBITALS      = 4;
+constexpr int N_ORBITALS_PER_GEMINAL = 2;
 
 // ============================================================================
 // Static tables
@@ -135,69 +136,6 @@ static const DiagDeps DIAG_DEPS[N_CONFIGS] = {
     /* K=15 DDES2 */ {{0, 3, 18, 19, 20, 21, 24, 25, 31, 32, 35, 36}, {2, 3}, {} },
     /* K=16 DOSS_SPS1_0 */ {{8, 9, 10, 11, 12, 13}, {}, {} },
     /* K=17 DOSS_SPS1_1 */ {{8, 9, 10, 11, 12, 13, 29}, {}, {} },
-};
-
-constexpr const char* CONFIG_NAMES[N_CONFIGS] = {
-    /* K=0 */ "PPS1",
-    /* K=1 */ "OSS1",
-    /* K=2 */ "OSS2",
-    /* K=3 */ "PPS2",
-    /* K=4 */ "OSS3",
-    /* K=5 */ "OSS4",
-    /* K=6 */ "DES1",
-    /* K=7 */ "DES2",
-    /* K=8 */ "DES3",
-    /* K=9 */ "DES4",
-    /* K=10 */ "OSS_DES1",
-    /* K=11 */ "OSS_DES2",
-    /* K=12 */ "OSS_DES3",
-    /* K=13 */ "OSS_DES4",
-    /* K=14 */ "DDES1",
-    /* K=15 */ "DDES2",
-    /* K=16 */ "DOSS_SPS1_0",
-    /* K=17 */ "DOSS_SPS1_1",
-};
-
-constexpr ConfigKind CONFIG_KINDS[N_CONFIGS] = {
-    /* K=0 PPS1 */ ConfigKind{0, 0, 0, /*flags*/ 0x00},
-    /* K=1 OSS1 */ ConfigKind{1, 0, 0, /*flags*/ 0x00},
-    /* K=2 OSS2 */ ConfigKind{1, 0, 0, /*flags*/ 0x00},
-    /* K=3 PPS2 */ ConfigKind{0, 0, 1, /*flags*/ 0x00},
-    /* K=4 OSS3 */ ConfigKind{1, 0, 1, /*flags*/ 0x00},
-    /* K=5 OSS4 */ ConfigKind{1, 0, 1, /*flags*/ 0x00},
-    /* K=6 DES1 */ ConfigKind{0, 1, 0, /*flags*/ 0x00},
-    /* K=7 DES2 */ ConfigKind{0, 1, 0, /*flags*/ 0x00},
-    /* K=8 DES3 */ ConfigKind{0, 1, 1, /*flags*/ 0x00},
-    /* K=9 DES4 */ ConfigKind{0, 1, 1, /*flags*/ 0x00},
-    /* K=10 OSS_DES1 */ ConfigKind{1, 1, 0, /*flags*/ 0x00},
-    /* K=11 OSS_DES2 */ ConfigKind{1, 1, 0, /*flags*/ 0x00},
-    /* K=12 OSS_DES3 */ ConfigKind{1, 1, 1, /*flags*/ 0x00},
-    /* K=13 OSS_DES4 */ ConfigKind{1, 1, 1, /*flags*/ 0x00},
-    /* K=14 DDES1 */ ConfigKind{0, 2, 0, /*flags*/ 0x00},
-    /* K=15 DDES2 */ ConfigKind{0, 2, 1, /*flags*/ 0x00},
-    /* K=16 DOSS_SPS1_0 */ ConfigKind{2, 0, -1, /*flags*/ 0x01},
-    /* K=17 DOSS_SPS1_1 */ ConfigKind{2, 0, -1, /*flags*/ 0x01},
-};
-
-constexpr bool IS_CONSTANT_K[N_CONFIGS] = {
-    /* K=0 PPS1 */ false,
-    /* K=1 OSS1 */ false,
-    /* K=2 OSS2 */ false,
-    /* K=3 PPS2 */ false,
-    /* K=4 OSS3 */ false,
-    /* K=5 OSS4 */ false,
-    /* K=6 DES1 */ false,
-    /* K=7 DES2 */ false,
-    /* K=8 DES3 */ false,
-    /* K=9 DES4 */ false,
-    /* K=10 OSS_DES1 */ false,
-    /* K=11 OSS_DES2 */ false,
-    /* K=12 OSS_DES3 */ false,
-    /* K=13 OSS_DES4 */ false,
-    /* K=14 DDES1 */ false,
-    /* K=15 DDES2 */ false,
-    /* K=16 DOSS_SPS1_0 */ true,
-    /* K=17 DOSS_SPS1_1 */ true,
 };
 
 // ============================================================================
@@ -3534,7 +3472,30 @@ std::vector<std::pair<int,int>> get_active_eri_pairs() {
 bool has_b50_pair(int K_i, int K_j) {
     int a = K_i, b = K_j;
     if (a > b) std::swap(a, b);
-    (void)a; (void)b;
+    if (a == 0 && b == 16) return true;
+    if (a == 0 && b == 17) return true;
+    if (a == 1 && b == 2) return true;
+    if (a == 1 && b == 10) return true;
+    if (a == 2 && b == 11) return true;
+    if (a == 3 && b == 16) return true;
+    if (a == 3 && b == 17) return true;
+    if (a == 4 && b == 5) return true;
+    if (a == 4 && b == 12) return true;
+    if (a == 5 && b == 13) return true;
+    if (a == 6 && b == 16) return true;
+    if (a == 6 && b == 17) return true;
+    if (a == 7 && b == 16) return true;
+    if (a == 7 && b == 17) return true;
+    if (a == 8 && b == 16) return true;
+    if (a == 8 && b == 17) return true;
+    if (a == 9 && b == 16) return true;
+    if (a == 9 && b == 17) return true;
+    if (a == 10 && b == 11) return true;
+    if (a == 12 && b == 13) return true;
+    if (a == 14 && b == 16) return true;
+    if (a == 14 && b == 17) return true;
+    if (a == 15 && b == 16) return true;
+    if (a == 15 && b == 17) return true;
     return false;
 }
 
@@ -3567,7 +3528,8 @@ constexpr int FOCK_MICROSTATE_LS[N_FOCK_LS] = { 4, 5, 6, 7 };
 constexpr int SI_COV_DATA[333] = { 0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 4, 5, 6, 7, 9, 10, 11, 12, 16, 17, 0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 4, 5, 6, 7, 9, 10, 13, 24, 25, 29, 31, 32, 4, 5, 6, 7, 8, 9, 12, 20, 21, 29, 35, 36, 0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 4, 5, 6, 7, 9, 10, 11, 12, 16, 17, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 4, 5, 6, 7, 8, 9, 12, 20, 21, 29, 35, 36, 4, 5, 6, 7, 9, 10, 13, 24, 25, 29, 31, 32, 0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 29 };
 constexpr int SI_COV_OFFSETS[N_CONFIGS + 1] = { 0, 28, 38, 48, 76, 88, 100, 128, 156, 184, 212, 222, 232, 244, 256, 284, 312, 322, 333 };
 
-constexpr int N_B50_PAIRS = 0;
+constexpr int N_B50_PAIRS = 24;
+constexpr std::pair<int,int> B50_PAIRS[N_B50_PAIRS] = { {0, 16}, {0, 17}, {1, 2}, {1, 10}, {2, 11}, {3, 16}, {3, 17}, {4, 5}, {4, 12}, {5, 13}, {6, 16}, {6, 17}, {7, 16}, {7, 17}, {8, 16}, {8, 17}, {9, 16}, {9, 17}, {10, 11}, {12, 13}, {14, 16}, {14, 17}, {15, 16}, {15, 17} };
 
 // ============================================================================
 // File-scope StudioData and StudioFns
@@ -3580,15 +3542,12 @@ const StudioData STUDIO_DATA = {
     N_M_GEMINALS,
     N_LAGRANGIAN_PAIRS,
     N_ACTIVE_ORBITALS,
-    /*n_orbitals_per_geminal=*/2,
+    N_ORBITALS_PER_GEMINAL,
     MICROSTATES,
     N_GEMINAL_TEMPLATES,
     M_GEMINAL_TEMPLATES,
     LAGRANGIAN_PAIRS,
     DIAG_DEPS,
-    CONFIG_NAMES,
-    CONFIG_KINDS,
-    IS_CONSTANT_K,
     N_DELTAS,
     DELTA_SPECS,
     N_FOCK_LS,
@@ -3596,7 +3555,7 @@ const StudioData STUDIO_DATA = {
     SI_COV_DATA,
     SI_COV_OFFSETS,
     N_B50_PAIRS,
-    nullptr,
+    B50_PAIRS,
 };
 
 const StudioFns STUDIO_FNS = {
