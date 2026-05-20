@@ -107,6 +107,12 @@ class REKS : public HF {
     /// true iff Studio dispatch infrastructure was built for this run.
     bool studio_active_ = false;
 
+    /// Architectural gate: returns true iff legacy compute paths span the same
+    /// configuration space as Studio (n_microstates match). When false, legacy
+    /// is structurally truncated (e.g. REKS44/66 SA modules) and cannot be
+    /// compared elementwise to Studio output; SELFCHECK rerun blocks must skip.
+    [[nodiscard]] bool legacy_compute_comparable() const noexcept;
+
     /// Copy active_space FON state into reel_.fon_state. Must be called before
     /// every Studio dispatch consuming FONs. No-op when !studio_active_.
     void sync_fons_to_reel();

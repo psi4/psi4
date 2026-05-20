@@ -475,6 +475,16 @@ public:
         std::vector<double> coeffs;      ///< Eigenvectors, row-major [n_states * n_states]
         std::vector<double> hamiltonian; ///< H matrix, row-major [n_states * n_states]
         std::vector<double> overlap;     ///< S matrix, row-major [n_states * n_states]
+        /// Mulliken weight w_i = c_i^T S c_i per state. |w| ~ 1 = physical;
+        /// |w| < ~0.5 = null-space artifact whose energy reflects the
+        /// regularization penalty mu/sigma, not physics.
+        std::vector<double> mulliken_weights;
+
+        /// True iff state `s` is a physical eigenpair (|c^T S c| above threshold).
+        [[nodiscard]] bool is_physical(int s, double threshold = 0.5) const {
+            return s >= 0 && s < static_cast<int>(mulliken_weights.size()) &&
+                   std::abs(mulliken_weights[s]) >= threshold;
+        }
     };
 
     /// Diagonalize n x n SI eigenproblem H*c = E*S*c.
@@ -663,7 +673,8 @@ public:
     /// Create active space variant from specification [N, M, S, L, K, G, w_pps, scheme].
     /// L = SA configs, K = SI states. Dispatches via internal registry.
     static std::unique_ptr<REKSActiveSpace> create(int N, int M, int S, int L, int K, int G,
-                                                   double w_pps, int scheme);
+                                                   double w_pps, int scheme,
+                                                   bool include_hs = false);
 
     /// Create SA-only module for SCF phase (no SI states).
     static std::unique_ptr<REKSActiveSpace> create_sa(int N, int M, int S, int L,

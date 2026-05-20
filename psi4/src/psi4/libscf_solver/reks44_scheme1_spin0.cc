@@ -2097,52 +2097,52 @@ double compute_H_offdiag(int K_i, int K_j,
     const double W_cd = lagrangians.size() > 5 ? lagrangians[5] : 0.0;
 
     if (a == 0 && b == 1) {
-        return 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_ac;
+        return 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_d) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_c) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d) * W_ac;
     }
     if (a == 0 && b == 2) {
-        return 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_bd;
+        return 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_b) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_d) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_b * n0_c) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_c * n0_d) * W_bd;
     }
     if (a == 0 && b == 3) {
-        return 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[0] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[20] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[21] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[25] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[4] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[5] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[22] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[23] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[30] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[27] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[15] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[14] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[6] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[7] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[28] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[26] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[33] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[34] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[16] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[17] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[31] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[32] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[36] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[35] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[3];
+        return 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[0] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[20] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[21] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[25] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[4] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[5] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[22] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[23] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[30] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[27] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[15] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[14] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[6] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[7] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[28] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[26] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[33] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[34] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[16] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[17] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[31] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[32] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[36] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[35] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[3];
     }
     if (a == 0 && b == 4) {
-        return 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[0] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[1] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[1] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[0] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_ad;
+        return 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_d) * deltas[0] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_d) * deltas[1] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b * n0_c) * deltas[1] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b * n0_c) * deltas[0] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d) * W_ad;
     }
     if (a == 0 && b == 5) {
-        return 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[2] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[3] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[3] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[2] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_bc;
+        return 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_d) * deltas[2] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_d) * deltas[3] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b * n0_c) * deltas[3] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b * n0_c) * deltas[2] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c * n0_d) * W_bc;
     }
     if (a == 0 && b == 8) {
-        return 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[0] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[20] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[24] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[25] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[4] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[5] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[22] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[23] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[30] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[27] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[15] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[14] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[6] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[7] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[28] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[26] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[33] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[34] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[16] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[17] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[31] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[32] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[36] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[35] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[3];
+        return 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[0] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[20] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[24] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[25] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[4] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[5] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[22] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[23] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[30] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[27] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[15] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[14] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[6] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[7] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[28] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[26] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[33] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[34] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[16] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[17] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[31] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[32] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[36] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[35] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[3];
     }
     if (a == 0 && b == 9) {
-        return 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[0] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[20] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[21] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[25] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[4] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[5] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[22] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[23] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[30] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[27] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[15] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[14] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[6] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[7] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[28] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[26] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[33] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[34] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[16] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[17] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[31] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[32] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[36] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[35] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[3];
+        return 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[0] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[20] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[21] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[25] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[4] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[5] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[22] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[23] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[30] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[27] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[15] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[14] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[6] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[7] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[28] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[26] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[33] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[34] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[16] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[17] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[31] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[32] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[36] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[35] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[3];
     }
     if (a == 0 && b == 10) {
-        return 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_bd;
+        return 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_b) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_d) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_b * n0_c) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_c * n0_d) * W_bd;
     }
     if (a == 0 && b == 11) {
-        return 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_ac;
+        return 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_b) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_d) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_b * n0_c) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_c * n0_d) * W_ac;
     }
     if (a == 0 && b == 12) {
-        return 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[2] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[3] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[3] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[2] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_bc;
+        return 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_b) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_d) * deltas[2] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_d) * deltas[3] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b * n0_c) * deltas[3] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b * n0_c) * deltas[2] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c * n0_d) * W_bc;
     }
     if (a == 0 && b == 13) {
-        return 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[0] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[1] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[1] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[0] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_ad;
+        return 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_b) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_d) * deltas[0] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_d) * deltas[1] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b * n0_c) * deltas[1] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b * n0_c) * deltas[0] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c * n0_d) * W_ad;
     }
     if (a == 0 && b == 15) {
-        return 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[0] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[20] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[24] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[25] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[4] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[5] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[22] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[23] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[30] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[27] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[15] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[14] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[6] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[7] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[28] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[26] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[33] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[34] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[16] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[17] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[31] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[32] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[36] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[35] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[3];
+        return 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[0] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[20] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[24] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[25] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[4] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[5] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[22] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[23] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[30] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[27] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[15] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[14] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[6] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[7] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[28] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[26] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[33] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[34] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[16] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[17] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[31] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[32] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[36] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[35] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[3];
     }
     if (a == 0 && b == 16) {
-        return 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] - 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[5] + 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] - 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] + 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[6] - 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] - 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] + 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[6] - 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] + 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] - 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[5] + 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4];
+        return 0.5 * std::sqrt(n0_a * n0_b) * deltas[4] - 0.5 * std::sqrt(n0_a * n0_b) * deltas[5] + 0.5 * std::sqrt(n0_a * n0_b) * deltas[4] - 0.5 * std::sqrt(n0_a * n0_d) * deltas[4] + 0.5 * std::sqrt(n0_a * n0_d) * deltas[6] - 0.5 * std::sqrt(n0_a * n0_d) * deltas[4] - 0.5 * std::sqrt(n0_b * n0_c) * deltas[4] + 0.5 * std::sqrt(n0_b * n0_c) * deltas[6] - 0.5 * std::sqrt(n0_b * n0_c) * deltas[4] + 0.5 * std::sqrt(n0_c * n0_d) * deltas[4] - 0.5 * std::sqrt(n0_c * n0_d) * deltas[5] + 0.5 * std::sqrt(n0_c * n0_d) * deltas[4];
     }
     if (a == 0 && b == 17) {
-        return -0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] + 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[5] + 0.577350269189625 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[5] + 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] + 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] + 0.577350269189625 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[6] + 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[6] - 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] + 0.288675134594813 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] + 0.577350269189625 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[6] + 0.288675134594813 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[6] - 0.288675134594813 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] - 0.288675134594813 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] + 0.288675134594813 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[5] + 0.577350269189625 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[5] + 0.288675134594813 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4];
+        return -0.288675134594813 * std::sqrt(n0_a * n0_b) * deltas[4] + 0.288675134594813 * std::sqrt(n0_a * n0_b) * deltas[5] + 0.577350269189625 * std::sqrt(n0_a * n0_b) * deltas[5] + 0.288675134594813 * std::sqrt(n0_a * n0_b) * deltas[4] + 0.288675134594813 * std::sqrt(n0_a * n0_d) * deltas[4] + 0.577350269189625 * std::sqrt(n0_a * n0_d) * deltas[6] + 0.288675134594813 * std::sqrt(n0_a * n0_d) * deltas[6] - 0.288675134594813 * std::sqrt(n0_a * n0_d) * deltas[4] + 0.288675134594813 * std::sqrt(n0_b * n0_c) * deltas[4] + 0.577350269189625 * std::sqrt(n0_b * n0_c) * deltas[6] + 0.288675134594813 * std::sqrt(n0_b * n0_c) * deltas[6] - 0.288675134594813 * std::sqrt(n0_b * n0_c) * deltas[4] - 0.288675134594813 * std::sqrt(n0_c * n0_d) * deltas[4] + 0.288675134594813 * std::sqrt(n0_c * n0_d) * deltas[5] + 0.577350269189625 * std::sqrt(n0_c * n0_d) * deltas[5] + 0.288675134594813 * std::sqrt(n0_c * n0_d) * deltas[4];
     }
     if (a == 1 && b == 2) {
-        return -0.5 * std::sqrt(m0_a) * std::sqrt(m0_b) * deltas[6] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_b) * deltas[4] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_b) * deltas[4] - 0.5 * std::sqrt(m0_b) * std::sqrt(m0_c) * deltas[4] - 0.5 * std::sqrt(m0_b) * std::sqrt(m0_c) * deltas[4] + 0.5 * std::sqrt(m0_b) * std::sqrt(m0_c) * deltas[5] - 0.5 * std::sqrt(m0_a) * std::sqrt(m0_d) * deltas[4] - 0.5 * std::sqrt(m0_a) * std::sqrt(m0_d) * deltas[4] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_d) * deltas[5] - 0.5 * std::sqrt(m0_c) * std::sqrt(m0_d) * deltas[6] + 0.5 * std::sqrt(m0_c) * std::sqrt(m0_d) * deltas[4] + 0.5 * std::sqrt(m0_c) * std::sqrt(m0_d) * deltas[4];
+        return -0.5 * std::sqrt(m0_a * m0_b) * deltas[6] + 0.5 * std::sqrt(m0_a * m0_b) * deltas[4] + 0.5 * std::sqrt(m0_a * m0_b) * deltas[4] - 0.5 * std::sqrt(m0_b * m0_c) * deltas[4] - 0.5 * std::sqrt(m0_b * m0_c) * deltas[4] + 0.5 * std::sqrt(m0_b * m0_c) * deltas[5] - 0.5 * std::sqrt(m0_a * m0_d) * deltas[4] - 0.5 * std::sqrt(m0_a * m0_d) * deltas[4] + 0.5 * std::sqrt(m0_a * m0_d) * deltas[5] - 0.5 * std::sqrt(m0_c * m0_d) * deltas[6] + 0.5 * std::sqrt(m0_c * m0_d) * deltas[4] + 0.5 * std::sqrt(m0_c * m0_d) * deltas[4];
     }
     if (a == 1 && b == 3) {
-        return 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[7] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[8] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[8] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[7] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_ac;
+        return 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_b) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_c) * deltas[7] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_c) * deltas[8] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_b * n1_d) * deltas[8] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_b * n1_d) * deltas[7] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_c * n1_d) * W_ac;
     }
     if (a == 1 && b == 4) {
         return 0.5 * std::sqrt(m0_b) * std::sqrt(m1_b) * W_cd + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_c) * deltas[9] + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_b) * deltas[10] + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_b) * deltas[9] - 0.5 * std::sqrt(m0_d) * std::sqrt(m1_c) * W_cd + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_c) * deltas[10];
@@ -2151,22 +2151,22 @@ double compute_H_offdiag(int K_i, int K_j,
         return -0.5 * std::sqrt(m0_b) * std::sqrt(m1_a) * W_ab + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_a) * deltas[11] + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_d) * deltas[12] + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_a) * deltas[12] + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_d) * W_ab + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_d) * deltas[11];
     }
     if (a == 1 && b == 6) {
-        return 0.5 * std::sqrt(m0_b) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_ac;
+        return 0.5 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_c) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_d) * W_ac;
     }
     if (a == 1 && b == 7) {
-        return 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_ac;
+        return 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_d) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_c * n0_d) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_b) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_b * n0_c) * W_ac;
     }
     if (a == 1 && b == 8) {
-        return 0.5 * std::sqrt(m0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[7] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[8] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[8] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[7] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_ac;
+        return 0.5 * std::sqrt(m0_b) * std::sqrt(n1_b * n1_d) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_c * n1_d) * deltas[7] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_b) * deltas[8] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_c * n1_d) * deltas[8] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_b) * deltas[7] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_c) * W_ac;
     }
     if (a == 1 && b == 9) {
-        return 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[7] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[8] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[8] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[7] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_ac;
+        return 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_c) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_b) * deltas[7] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_c * n1_d) * deltas[8] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_b) * deltas[8] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_c * n1_d) * deltas[7] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_b * n1_d) * W_ac;
     }
     if (a == 1 && b == 10) {
-        return -0.5 * std::sqrt(m0_b) * std::sqrt(m0_c) * deltas[6] + 0.5 * std::sqrt(m0_b) * std::sqrt(m0_c) * deltas[4] + 0.5 * std::sqrt(m0_b) * std::sqrt(m0_c) * deltas[4] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_b) * deltas[4] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_b) * deltas[4] - 0.5 * std::sqrt(m0_a) * std::sqrt(m0_b) * deltas[5] - 0.5 * std::sqrt(m0_c) * std::sqrt(m0_d) * deltas[4] - 0.5 * std::sqrt(m0_c) * std::sqrt(m0_d) * deltas[4] + 0.5 * std::sqrt(m0_c) * std::sqrt(m0_d) * deltas[5] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_d) * deltas[6] - 0.5 * std::sqrt(m0_a) * std::sqrt(m0_d) * deltas[4] - 0.5 * std::sqrt(m0_a) * std::sqrt(m0_d) * deltas[4];
+        return -0.5 * std::sqrt(m0_b * m0_c) * deltas[6] + 0.5 * std::sqrt(m0_b * m0_c) * deltas[4] + 0.5 * std::sqrt(m0_b * m0_c) * deltas[4] + 0.5 * std::sqrt(m0_a * m0_b) * deltas[4] + 0.5 * std::sqrt(m0_a * m0_b) * deltas[4] - 0.5 * std::sqrt(m0_a * m0_b) * deltas[5] - 0.5 * std::sqrt(m0_c * m0_d) * deltas[4] - 0.5 * std::sqrt(m0_c * m0_d) * deltas[4] + 0.5 * std::sqrt(m0_c * m0_d) * deltas[5] + 0.5 * std::sqrt(m0_a * m0_d) * deltas[6] - 0.5 * std::sqrt(m0_a * m0_d) * deltas[4] - 0.5 * std::sqrt(m0_a * m0_d) * deltas[4];
     }
     if (a == 1 && b == 11) {
-        return std::sqrt(m0_b) * std::sqrt(m0_d) * E_micro[6] + 0.25 * std::sqrt(m0_b) * std::sqrt(m0_b) * E_micro[9] - 0.25 * std::sqrt(m0_b) * std::sqrt(m0_b) * E_micro[10] + 0.25 * std::sqrt(m0_b) * std::sqrt(m0_b) * E_micro[13] - 0.25 * std::sqrt(m0_b) * std::sqrt(m0_b) * E_micro[12] - 0.5 * std::sqrt(m0_b) * std::sqrt(m0_d) * E_micro[7] - 0.25 * std::sqrt(m0_d) * std::sqrt(m0_d) * E_micro[13] + 0.25 * std::sqrt(m0_d) * std::sqrt(m0_d) * E_micro[10] - 0.25 * std::sqrt(m0_d) * std::sqrt(m0_d) * E_micro[9] + 0.25 * std::sqrt(m0_d) * std::sqrt(m0_d) * E_micro[12] - std::sqrt(m0_b) * std::sqrt(m0_d) * E_micro[15] + 0.5 * std::sqrt(m0_b) * std::sqrt(m0_d) * E_micro[14];
+        return std::sqrt(m0_b * m0_d) * E_micro[6] + 0.25 * m0_b * E_micro[9] - 0.25 * m0_b * E_micro[10] + 0.25 * m0_b * E_micro[13] - 0.25 * m0_b * E_micro[12] - 0.5 * std::sqrt(m0_b * m0_d) * E_micro[7] - 0.25 * m0_d * E_micro[13] + 0.25 * m0_d * E_micro[10] - 0.25 * m0_d * E_micro[9] + 0.25 * m0_d * E_micro[12] - std::sqrt(m0_b * m0_d) * E_micro[15] + 0.5 * std::sqrt(m0_b * m0_d) * E_micro[14];
     }
     if (a == 1 && b == 12) {
         return -0.5 * std::sqrt(m0_b) * std::sqrt(m1_d) * W_ab + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_d) * deltas[11] - 0.5 * std::sqrt(m0_b) * std::sqrt(m1_a) * deltas[12] + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_d) * deltas[12] - 0.5 * std::sqrt(m0_d) * std::sqrt(m1_a) * W_ab - 0.5 * std::sqrt(m0_d) * std::sqrt(m1_a) * deltas[11];
@@ -2175,10 +2175,10 @@ double compute_H_offdiag(int K_i, int K_j,
         return 0.5 * std::sqrt(m0_b) * std::sqrt(m1_c) * W_cd - 0.5 * std::sqrt(m0_b) * std::sqrt(m1_b) * deltas[9] + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_c) * deltas[10] + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_c) * deltas[9] + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_b) * W_cd - 0.5 * std::sqrt(m0_d) * std::sqrt(m1_b) * deltas[10];
     }
     if (a == 1 && b == 14) {
-        return 0.5 * std::sqrt(m0_b) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_ac;
+        return 0.5 * std::sqrt(m0_b) * std::sqrt(n0_c * n0_d) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_d) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_b * n0_c) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_b) * W_ac;
     }
     if (a == 1 && b == 15) {
-        return 0.5 * std::sqrt(m0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[7] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[8] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[8] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[7] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_ac;
+        return 0.5 * std::sqrt(m0_b) * std::sqrt(n1_c * n1_d) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_b * n1_d) * deltas[7] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_c) * deltas[8] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_b * n1_d) * deltas[8] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_c) * deltas[7] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_b) * W_ac;
     }
     if (a == 1 && b == 16) {
         return 0.5 * std::sqrt(m0_b) * W_bd + 0.5 * std::sqrt(m0_b) * W_bd - 0.5 * std::sqrt(m0_d) * W_bd - 0.5 * std::sqrt(m0_d) * W_bd;
@@ -2187,7 +2187,7 @@ double compute_H_offdiag(int K_i, int K_j,
         return -0.288675134594813 * std::sqrt(m0_b) * W_bd + 0.577350269189625 * std::sqrt(m0_b) * deltas[13] + 0.288675134594813 * std::sqrt(m0_b) * W_bd - 0.577350269189625 * std::sqrt(m0_b) * deltas[14] + 0.288675134594813 * std::sqrt(m0_d) * W_bd + 0.577350269189625 * std::sqrt(m0_d) * deltas[13] - 0.288675134594813 * std::sqrt(m0_d) * W_bd - 0.577350269189625 * std::sqrt(m0_d) * deltas[14];
     }
     if (a == 2 && b == 3) {
-        return 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[13] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[14] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[14] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[13] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_bd;
+        return 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_b) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_c) * deltas[13] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_c) * deltas[14] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_b * n1_d) * deltas[14] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_b * n1_d) * deltas[13] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_c * n1_d) * W_bd;
     }
     if (a == 2 && b == 4) {
         return -0.5 * std::sqrt(m0_a) * std::sqrt(m1_b) * W_ab + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_c) * deltas[11] + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_b) * deltas[12] + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_b) * deltas[11] + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_c) * W_ab + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_c) * deltas[12];
@@ -2196,22 +2196,22 @@ double compute_H_offdiag(int K_i, int K_j,
         return 0.5 * std::sqrt(m0_a) * std::sqrt(m1_a) * W_cd + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_a) * deltas[9] + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_d) * deltas[10] + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_a) * deltas[10] - 0.5 * std::sqrt(m0_c) * std::sqrt(m1_d) * W_cd + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_d) * deltas[9];
     }
     if (a == 2 && b == 6) {
-        return 0.5 * std::sqrt(m0_a) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_bd;
+        return 0.5 * std::sqrt(m0_a) * std::sqrt(n0_b * n0_c) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_c * n0_d) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_b) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_d) * W_bd;
     }
     if (a == 2 && b == 7) {
-        return 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_bd;
+        return 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_d) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_b) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_c * n0_d) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_b * n0_c) * W_bd;
     }
     if (a == 2 && b == 8) {
-        return 0.5 * std::sqrt(m0_a) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[13] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[14] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[14] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[13] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_bd;
+        return 0.5 * std::sqrt(m0_a) * std::sqrt(n1_b * n1_d) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_c * n1_d) * deltas[13] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_b) * deltas[14] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_c * n1_d) * deltas[14] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_b) * deltas[13] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_c) * W_bd;
     }
     if (a == 2 && b == 9) {
-        return 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[13] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[14] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[14] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[13] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_bd;
+        return 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_c) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_b) * deltas[13] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_c * n1_d) * deltas[14] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_b) * deltas[14] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_c * n1_d) * deltas[13] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_b * n1_d) * W_bd;
     }
     if (a == 2 && b == 10) {
-        return std::sqrt(m0_a) * std::sqrt(m0_c) * E_micro[4] - 0.5 * std::sqrt(m0_a) * std::sqrt(m0_c) * E_micro[5] + 0.25 * std::sqrt(m0_a) * std::sqrt(m0_a) * E_micro[9] - 0.25 * std::sqrt(m0_a) * std::sqrt(m0_a) * E_micro[8] + 0.25 * std::sqrt(m0_a) * std::sqrt(m0_a) * E_micro[13] - 0.25 * std::sqrt(m0_a) * std::sqrt(m0_a) * E_micro[11] - 0.25 * std::sqrt(m0_c) * std::sqrt(m0_c) * E_micro[13] + 0.25 * std::sqrt(m0_c) * std::sqrt(m0_c) * E_micro[8] - 0.25 * std::sqrt(m0_c) * std::sqrt(m0_c) * E_micro[9] + 0.25 * std::sqrt(m0_c) * std::sqrt(m0_c) * E_micro[11] - std::sqrt(m0_a) * std::sqrt(m0_c) * E_micro[16] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_c) * E_micro[17];
+        return std::sqrt(m0_a * m0_c) * E_micro[4] - 0.5 * std::sqrt(m0_a * m0_c) * E_micro[5] + 0.25 * m0_a * E_micro[9] - 0.25 * m0_a * E_micro[8] + 0.25 * m0_a * E_micro[13] - 0.25 * m0_a * E_micro[11] - 0.25 * m0_c * E_micro[13] + 0.25 * m0_c * E_micro[8] - 0.25 * m0_c * E_micro[9] + 0.25 * m0_c * E_micro[11] - std::sqrt(m0_a * m0_c) * E_micro[16] + 0.5 * std::sqrt(m0_a * m0_c) * E_micro[17];
     }
     if (a == 2 && b == 11) {
-        return -0.5 * std::sqrt(m0_a) * std::sqrt(m0_d) * deltas[6] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_d) * deltas[4] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_b) * deltas[4] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_d) * deltas[4] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_b) * deltas[4] - 0.5 * std::sqrt(m0_a) * std::sqrt(m0_b) * deltas[5] - 0.5 * std::sqrt(m0_c) * std::sqrt(m0_d) * deltas[4] + 0.5 * std::sqrt(m0_b) * std::sqrt(m0_c) * deltas[6] - 0.5 * std::sqrt(m0_b) * std::sqrt(m0_c) * deltas[4] - 0.5 * std::sqrt(m0_c) * std::sqrt(m0_d) * deltas[4] + 0.5 * std::sqrt(m0_c) * std::sqrt(m0_d) * deltas[5] - 0.5 * std::sqrt(m0_b) * std::sqrt(m0_c) * deltas[4];
+        return -0.5 * std::sqrt(m0_a * m0_d) * deltas[6] + 0.5 * std::sqrt(m0_a * m0_d) * deltas[4] + 0.5 * std::sqrt(m0_a * m0_b) * deltas[4] + 0.5 * std::sqrt(m0_a * m0_d) * deltas[4] + 0.5 * std::sqrt(m0_a * m0_b) * deltas[4] - 0.5 * std::sqrt(m0_a * m0_b) * deltas[5] - 0.5 * std::sqrt(m0_c * m0_d) * deltas[4] + 0.5 * std::sqrt(m0_b * m0_c) * deltas[6] - 0.5 * std::sqrt(m0_b * m0_c) * deltas[4] - 0.5 * std::sqrt(m0_c * m0_d) * deltas[4] + 0.5 * std::sqrt(m0_c * m0_d) * deltas[5] - 0.5 * std::sqrt(m0_b * m0_c) * deltas[4];
     }
     if (a == 2 && b == 12) {
         return 0.5 * std::sqrt(m0_a) * std::sqrt(m1_d) * W_cd + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_d) * deltas[9] - 0.5 * std::sqrt(m0_a) * std::sqrt(m1_a) * deltas[10] + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_d) * deltas[10] + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_a) * W_cd - 0.5 * std::sqrt(m0_c) * std::sqrt(m1_a) * deltas[9];
@@ -2220,10 +2220,10 @@ double compute_H_offdiag(int K_i, int K_j,
         return -0.5 * std::sqrt(m0_a) * std::sqrt(m1_c) * W_ab - 0.5 * std::sqrt(m0_a) * std::sqrt(m1_b) * deltas[11] + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_c) * deltas[12] + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_c) * deltas[11] - 0.5 * std::sqrt(m0_c) * std::sqrt(m1_b) * W_ab - 0.5 * std::sqrt(m0_c) * std::sqrt(m1_b) * deltas[12];
     }
     if (a == 2 && b == 14) {
-        return 0.5 * std::sqrt(m0_a) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_bd;
+        return 0.5 * std::sqrt(m0_a) * std::sqrt(n0_c * n0_d) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_b * n0_c) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_d) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_b) * W_bd;
     }
     if (a == 2 && b == 15) {
-        return 0.5 * std::sqrt(m0_a) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[13] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[14] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[14] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[13] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_bd;
+        return 0.5 * std::sqrt(m0_a) * std::sqrt(n1_c * n1_d) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_b * n1_d) * deltas[13] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_c) * deltas[14] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_b * n1_d) * deltas[14] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_c) * deltas[13] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_b) * W_bd;
     }
     if (a == 2 && b == 16) {
         return 0.5 * std::sqrt(m0_a) * W_ac + 0.5 * std::sqrt(m0_a) * W_ac - 0.5 * std::sqrt(m0_c) * W_ac - 0.5 * std::sqrt(m0_c) * W_ac;
@@ -2232,52 +2232,52 @@ double compute_H_offdiag(int K_i, int K_j,
         return -0.288675134594813 * std::sqrt(m0_a) * W_ac - 0.577350269189625 * std::sqrt(m0_a) * deltas[7] + 0.288675134594813 * std::sqrt(m0_a) * W_ac + 0.577350269189625 * std::sqrt(m0_a) * deltas[8] + 0.288675134594813 * std::sqrt(m0_c) * W_ac - 0.577350269189625 * std::sqrt(m0_c) * deltas[7] - 0.288675134594813 * std::sqrt(m0_c) * W_ac + 0.577350269189625 * std::sqrt(m0_c) * deltas[8];
     }
     if (a == 3 && b == 4) {
-        return 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_ad;
+        return 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_b) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_c) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n1_b * n1_d) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n1_c * n1_d) * W_ad;
     }
     if (a == 3 && b == 5) {
-        return 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_bc;
+        return 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_b) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_c) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n1_b * n1_d) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n1_c * n1_d) * W_bc;
     }
     if (a == 3 && b == 6) {
-        return 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[0] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[4] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[5] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[6] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[7] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[20] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[21] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[22] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[23] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[28] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[26] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[31] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[32] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[25] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[30] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[27] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[33] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[34] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[36] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[35] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[15] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[14] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[16] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[17] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[3];
+        return 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[0] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[4] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[5] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[6] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[7] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[20] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[21] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[22] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[23] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[28] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[26] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[31] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[32] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[25] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[30] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[27] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[33] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[34] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[36] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[35] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[15] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[14] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[16] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[17] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[3];
     }
     if (a == 3 && b == 7) {
-        return 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[0] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[4] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[5] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[6] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[7] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[20] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[21] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[22] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[23] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[28] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[26] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[31] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[32] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[25] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[30] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[27] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[33] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[34] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[36] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[35] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[15] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[14] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[16] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[17] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[3];
+        return 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[0] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[4] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[5] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[6] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[7] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[20] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[21] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[22] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[23] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[28] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[26] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[31] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[32] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[25] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[30] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[27] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[33] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[34] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[36] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[35] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[15] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[14] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[16] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[17] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[3];
     }
     if (a == 3 && b == 10) {
-        return 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[13] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[14] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[14] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[13] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_bd;
+        return 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_b) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_c) * deltas[13] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_c) * deltas[14] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_b * n1_d) * deltas[14] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_b * n1_d) * deltas[13] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_c * n1_d) * W_bd;
     }
     if (a == 3 && b == 11) {
-        return 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[7] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[8] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[8] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[7] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_ac;
+        return 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_b) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_c) * deltas[7] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_c) * deltas[8] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_b * n1_d) * deltas[8] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_b * n1_d) * deltas[7] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_c * n1_d) * W_ac;
     }
     if (a == 3 && b == 12) {
-        return 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_bc;
+        return 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_b) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_c) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n1_b * n1_d) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n1_c * n1_d) * W_bc;
     }
     if (a == 3 && b == 13) {
-        return 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_ad;
+        return 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_b) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_c) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n1_b * n1_d) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n1_c * n1_d) * W_ad;
     }
     if (a == 3 && b == 14) {
-        return 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[0] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[4] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[5] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[6] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[7] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[20] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[21] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[22] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[23] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[28] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[26] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[31] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[32] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[25] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[30] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[27] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[33] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[34] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[36] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[35] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[15] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[14] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[16] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[17] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[3];
+        return 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[0] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[4] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[5] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[6] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[7] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[20] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[21] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[22] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[23] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[28] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[26] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[31] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[32] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[25] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[30] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[27] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[33] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[34] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[36] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[35] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[15] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[14] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[16] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[17] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[3];
     }
     if (a == 3 && b == 16) {
-        return 0.5 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[4] - 0.5 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[5] + 0.5 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[4] + 0.5 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[5] + 0.5 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[6] + 0.5 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[5] + 0.5 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[6] + 0.5 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[4] - 0.5 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[5] + 0.5 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[4];
+        return 0.5 * std::sqrt(n1_a * n1_b) * deltas[4] - 0.5 * std::sqrt(n1_a * n1_b) * deltas[5] + 0.5 * std::sqrt(n1_a * n1_b) * deltas[4] + 0.5 * std::sqrt(n1_a * n1_c) * deltas[5] + 0.5 * std::sqrt(n1_a * n1_c) * deltas[6] + 0.5 * std::sqrt(n1_b * n1_d) * deltas[5] + 0.5 * std::sqrt(n1_b * n1_d) * deltas[6] + 0.5 * std::sqrt(n1_c * n1_d) * deltas[4] - 0.5 * std::sqrt(n1_c * n1_d) * deltas[5] + 0.5 * std::sqrt(n1_c * n1_d) * deltas[4];
     }
     if (a == 3 && b == 17) {
-        return -0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[4] + 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[5] + 0.577350269189625 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[5] + 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[4] - 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[5] + 0.577350269189625 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[6] - 0.577350269189625 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[5] + 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[6] - 0.288675134594813 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[5] + 0.577350269189625 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[6] - 0.577350269189625 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[5] + 0.288675134594813 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[6] - 0.288675134594813 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[4] + 0.288675134594813 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[5] + 0.577350269189625 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[5] + 0.288675134594813 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[4];
+        return -0.288675134594813 * std::sqrt(n1_a * n1_b) * deltas[4] + 0.288675134594813 * std::sqrt(n1_a * n1_b) * deltas[5] + 0.577350269189625 * std::sqrt(n1_a * n1_b) * deltas[5] + 0.288675134594813 * std::sqrt(n1_a * n1_b) * deltas[4] - 0.288675134594813 * std::sqrt(n1_a * n1_c) * deltas[5] + 0.577350269189625 * std::sqrt(n1_a * n1_c) * deltas[6] - 0.577350269189625 * std::sqrt(n1_a * n1_c) * deltas[5] + 0.288675134594813 * std::sqrt(n1_a * n1_c) * deltas[6] - 0.288675134594813 * std::sqrt(n1_b * n1_d) * deltas[5] + 0.577350269189625 * std::sqrt(n1_b * n1_d) * deltas[6] - 0.577350269189625 * std::sqrt(n1_b * n1_d) * deltas[5] + 0.288675134594813 * std::sqrt(n1_b * n1_d) * deltas[6] - 0.288675134594813 * std::sqrt(n1_c * n1_d) * deltas[4] + 0.288675134594813 * std::sqrt(n1_c * n1_d) * deltas[5] + 0.577350269189625 * std::sqrt(n1_c * n1_d) * deltas[5] + 0.288675134594813 * std::sqrt(n1_c * n1_d) * deltas[4];
     }
     if (a == 4 && b == 5) {
-        return -0.5 * std::sqrt(m1_a) * std::sqrt(m1_b) * deltas[6] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_b) * deltas[5] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_b) * deltas[5] - 0.5 * std::sqrt(m1_b) * std::sqrt(m1_d) * deltas[5] + 0.5 * std::sqrt(m1_b) * std::sqrt(m1_d) * deltas[4] - 0.5 * std::sqrt(m1_b) * std::sqrt(m1_d) * deltas[5] - 0.5 * std::sqrt(m1_a) * std::sqrt(m1_c) * deltas[5] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_c) * deltas[4] - 0.5 * std::sqrt(m1_a) * std::sqrt(m1_c) * deltas[5] - 0.5 * std::sqrt(m1_c) * std::sqrt(m1_d) * deltas[6] + 0.5 * std::sqrt(m1_c) * std::sqrt(m1_d) * deltas[5] + 0.5 * std::sqrt(m1_c) * std::sqrt(m1_d) * deltas[5];
+        return -0.5 * std::sqrt(m1_a * m1_b) * deltas[6] + 0.5 * std::sqrt(m1_a * m1_b) * deltas[5] + 0.5 * std::sqrt(m1_a * m1_b) * deltas[5] - 0.5 * std::sqrt(m1_b * m1_d) * deltas[5] + 0.5 * std::sqrt(m1_b * m1_d) * deltas[4] - 0.5 * std::sqrt(m1_b * m1_d) * deltas[5] - 0.5 * std::sqrt(m1_a * m1_c) * deltas[5] + 0.5 * std::sqrt(m1_a * m1_c) * deltas[4] - 0.5 * std::sqrt(m1_a * m1_c) * deltas[5] - 0.5 * std::sqrt(m1_c * m1_d) * deltas[6] + 0.5 * std::sqrt(m1_c * m1_d) * deltas[5] + 0.5 * std::sqrt(m1_c * m1_d) * deltas[5];
     }
     if (a == 4 && b == 6) {
-        return 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[0] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[1] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[1] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[0] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_ad;
+        return 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b * n0_c) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c * n0_d) * deltas[0] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) * deltas[1] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d) * deltas[1] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_b) * deltas[0] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_d) * W_ad;
     }
     if (a == 4 && b == 7) {
-        return 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[0] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[1] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[1] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[0] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_ad;
+        return 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_d) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) * deltas[0] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c * n0_d) * deltas[1] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_b) * deltas[1] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d) * deltas[0] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b * n0_c) * W_ad;
     }
     if (a == 4 && b == 8) {
-        return 0.5 * std::sqrt(m1_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_ad;
+        return 0.5 * std::sqrt(m1_b) * std::sqrt(n1_b * n1_d) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_b) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n1_c * n1_d) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_c) * W_ad;
     }
     if (a == 4 && b == 9) {
-        return 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_ad;
+        return 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_c) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n1_c * n1_d) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_b) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n1_b * n1_d) * W_ad;
     }
     if (a == 4 && b == 10) {
         return -0.5 * std::sqrt(m0_c) * std::sqrt(m1_b) * W_ab + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_b) * deltas[12] - 0.5 * std::sqrt(m0_a) * std::sqrt(m1_b) * deltas[11] + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_c) * deltas[11] - 0.5 * std::sqrt(m0_a) * std::sqrt(m1_c) * W_ab - 0.5 * std::sqrt(m0_a) * std::sqrt(m1_c) * deltas[12];
@@ -2286,16 +2286,16 @@ double compute_H_offdiag(int K_i, int K_j,
         return 0.5 * std::sqrt(m0_d) * std::sqrt(m1_b) * W_cd - 0.5 * std::sqrt(m0_b) * std::sqrt(m1_b) * deltas[9] + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_b) * deltas[10] + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_c) * deltas[9] + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_c) * W_cd - 0.5 * std::sqrt(m0_b) * std::sqrt(m1_c) * deltas[10];
     }
     if (a == 4 && b == 12) {
-        return -0.5 * std::sqrt(m1_b) * std::sqrt(m1_d) * deltas[6] + 0.5 * std::sqrt(m1_b) * std::sqrt(m1_d) * deltas[5] + 0.5 * std::sqrt(m1_b) * std::sqrt(m1_d) * deltas[5] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_b) * deltas[5] - 0.5 * std::sqrt(m1_a) * std::sqrt(m1_b) * deltas[4] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_b) * deltas[5] - 0.5 * std::sqrt(m1_c) * std::sqrt(m1_d) * deltas[5] + 0.5 * std::sqrt(m1_c) * std::sqrt(m1_d) * deltas[4] - 0.5 * std::sqrt(m1_c) * std::sqrt(m1_d) * deltas[5] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_c) * deltas[6] - 0.5 * std::sqrt(m1_a) * std::sqrt(m1_c) * deltas[5] - 0.5 * std::sqrt(m1_a) * std::sqrt(m1_c) * deltas[5];
+        return -0.5 * std::sqrt(m1_b * m1_d) * deltas[6] + 0.5 * std::sqrt(m1_b * m1_d) * deltas[5] + 0.5 * std::sqrt(m1_b * m1_d) * deltas[5] + 0.5 * std::sqrt(m1_a * m1_b) * deltas[5] - 0.5 * std::sqrt(m1_a * m1_b) * deltas[4] + 0.5 * std::sqrt(m1_a * m1_b) * deltas[5] - 0.5 * std::sqrt(m1_c * m1_d) * deltas[5] + 0.5 * std::sqrt(m1_c * m1_d) * deltas[4] - 0.5 * std::sqrt(m1_c * m1_d) * deltas[5] + 0.5 * std::sqrt(m1_a * m1_c) * deltas[6] - 0.5 * std::sqrt(m1_a * m1_c) * deltas[5] - 0.5 * std::sqrt(m1_a * m1_c) * deltas[5];
     }
     if (a == 4 && b == 13) {
-        return std::sqrt(m1_b) * std::sqrt(m1_c) * E_micro[24] + 0.25 * std::sqrt(m1_b) * std::sqrt(m1_b) * E_micro[9] - 0.25 * std::sqrt(m1_b) * std::sqrt(m1_b) * E_micro[8] + 0.25 * std::sqrt(m1_b) * std::sqrt(m1_b) * E_micro[29] - 0.25 * std::sqrt(m1_b) * std::sqrt(m1_b) * E_micro[12] - 0.5 * std::sqrt(m1_b) * std::sqrt(m1_c) * E_micro[25] - 0.25 * std::sqrt(m1_c) * std::sqrt(m1_c) * E_micro[29] + 0.25 * std::sqrt(m1_c) * std::sqrt(m1_c) * E_micro[8] - 0.25 * std::sqrt(m1_c) * std::sqrt(m1_c) * E_micro[9] + 0.25 * std::sqrt(m1_c) * std::sqrt(m1_c) * E_micro[12] - std::sqrt(m1_b) * std::sqrt(m1_c) * E_micro[31] + 0.5 * std::sqrt(m1_b) * std::sqrt(m1_c) * E_micro[32];
+        return std::sqrt(m1_b * m1_c) * E_micro[24] + 0.25 * m1_b * E_micro[9] - 0.25 * m1_b * E_micro[8] + 0.25 * m1_b * E_micro[29] - 0.25 * m1_b * E_micro[12] - 0.5 * std::sqrt(m1_b * m1_c) * E_micro[25] - 0.25 * m1_c * E_micro[29] + 0.25 * m1_c * E_micro[8] - 0.25 * m1_c * E_micro[9] + 0.25 * m1_c * E_micro[12] - std::sqrt(m1_b * m1_c) * E_micro[31] + 0.5 * std::sqrt(m1_b * m1_c) * E_micro[32];
     }
     if (a == 4 && b == 14) {
-        return 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[0] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[1] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[1] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[0] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_ad;
+        return 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c * n0_d) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b * n0_c) * deltas[0] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_d) * deltas[1] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b * n0_c) * deltas[1] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_d) * deltas[0] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_b) * W_ad;
     }
     if (a == 4 && b == 15) {
-        return 0.5 * std::sqrt(m1_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_ad;
+        return 0.5 * std::sqrt(m1_b) * std::sqrt(n1_c * n1_d) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_c) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n1_b * n1_d) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_b) * W_ad;
     }
     if (a == 4 && b == 16) {
         return -0.5 * std::sqrt(m1_b) * W_bc + 0.5 * std::sqrt(m1_b) * deltas[2] - 0.5 * std::sqrt(m1_b) * deltas[3] + 0.5 * std::sqrt(m1_c) * W_bc + 0.5 * std::sqrt(m1_c) * deltas[2] - 0.5 * std::sqrt(m1_c) * deltas[3];
@@ -2304,16 +2304,16 @@ double compute_H_offdiag(int K_i, int K_j,
         return 0.288675134594813 * std::sqrt(m1_b) * W_bc + 0.577350269189625 * std::sqrt(m1_b) * W_bc + 0.288675134594813 * std::sqrt(m1_b) * deltas[2] - 0.288675134594813 * std::sqrt(m1_b) * deltas[3] - 0.288675134594813 * std::sqrt(m1_c) * W_bc - 0.577350269189625 * std::sqrt(m1_c) * W_bc + 0.288675134594813 * std::sqrt(m1_c) * deltas[2] - 0.288675134594813 * std::sqrt(m1_c) * deltas[3];
     }
     if (a == 5 && b == 6) {
-        return 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[2] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[3] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[3] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[2] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_bc;
+        return 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b * n0_c) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c * n0_d) * deltas[2] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) * deltas[3] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c * n0_d) * deltas[3] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_b) * deltas[2] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_d) * W_bc;
     }
     if (a == 5 && b == 7) {
-        return 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[2] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[3] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[3] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[2] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_bc;
+        return 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_d) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) * deltas[2] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c * n0_d) * deltas[3] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_b) * deltas[3] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c * n0_d) * deltas[2] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b * n0_c) * W_bc;
     }
     if (a == 5 && b == 8) {
-        return 0.5 * std::sqrt(m1_a) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_bc;
+        return 0.5 * std::sqrt(m1_a) * std::sqrt(n1_b * n1_d) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n1_c * n1_d) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_b) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_c) * W_bc;
     }
     if (a == 5 && b == 9) {
-        return 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_bc;
+        return 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_c) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_b) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n1_c * n1_d) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n1_b * n1_d) * W_bc;
     }
     if (a == 5 && b == 10) {
         return 0.5 * std::sqrt(m0_c) * std::sqrt(m1_a) * W_cd + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_a) * deltas[9] - 0.5 * std::sqrt(m0_a) * std::sqrt(m1_a) * deltas[10] + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_d) * deltas[10] + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_d) * W_cd - 0.5 * std::sqrt(m0_a) * std::sqrt(m1_d) * deltas[9];
@@ -2322,16 +2322,16 @@ double compute_H_offdiag(int K_i, int K_j,
         return -0.5 * std::sqrt(m0_d) * std::sqrt(m1_a) * W_ab - 0.5 * std::sqrt(m0_b) * std::sqrt(m1_a) * deltas[12] + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_a) * deltas[11] + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_d) * deltas[12] - 0.5 * std::sqrt(m0_b) * std::sqrt(m1_d) * W_ab - 0.5 * std::sqrt(m0_b) * std::sqrt(m1_d) * deltas[11];
     }
     if (a == 5 && b == 12) {
-        return std::sqrt(m1_a) * std::sqrt(m1_d) * E_micro[20] - 0.5 * std::sqrt(m1_a) * std::sqrt(m1_d) * E_micro[21] + 0.25 * std::sqrt(m1_a) * std::sqrt(m1_a) * E_micro[9] - 0.25 * std::sqrt(m1_a) * std::sqrt(m1_a) * E_micro[10] + 0.25 * std::sqrt(m1_a) * std::sqrt(m1_a) * E_micro[29] - 0.25 * std::sqrt(m1_a) * std::sqrt(m1_a) * E_micro[11] - 0.25 * std::sqrt(m1_d) * std::sqrt(m1_d) * E_micro[29] + 0.25 * std::sqrt(m1_d) * std::sqrt(m1_d) * E_micro[10] - 0.25 * std::sqrt(m1_d) * std::sqrt(m1_d) * E_micro[9] + 0.25 * std::sqrt(m1_d) * std::sqrt(m1_d) * E_micro[11] - std::sqrt(m1_a) * std::sqrt(m1_d) * E_micro[36] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_d) * E_micro[35];
+        return std::sqrt(m1_a * m1_d) * E_micro[20] - 0.5 * std::sqrt(m1_a * m1_d) * E_micro[21] + 0.25 * m1_a * E_micro[9] - 0.25 * m1_a * E_micro[10] + 0.25 * m1_a * E_micro[29] - 0.25 * m1_a * E_micro[11] - 0.25 * m1_d * E_micro[29] + 0.25 * m1_d * E_micro[10] - 0.25 * m1_d * E_micro[9] + 0.25 * m1_d * E_micro[11] - std::sqrt(m1_a * m1_d) * E_micro[36] + 0.5 * std::sqrt(m1_a * m1_d) * E_micro[35];
     }
     if (a == 5 && b == 13) {
-        return -0.5 * std::sqrt(m1_a) * std::sqrt(m1_c) * deltas[6] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_c) * deltas[5] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_b) * deltas[5] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_c) * deltas[5] - 0.5 * std::sqrt(m1_a) * std::sqrt(m1_b) * deltas[4] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_b) * deltas[5] - 0.5 * std::sqrt(m1_c) * std::sqrt(m1_d) * deltas[5] + 0.5 * std::sqrt(m1_b) * std::sqrt(m1_d) * deltas[6] - 0.5 * std::sqrt(m1_b) * std::sqrt(m1_d) * deltas[5] + 0.5 * std::sqrt(m1_c) * std::sqrt(m1_d) * deltas[4] - 0.5 * std::sqrt(m1_c) * std::sqrt(m1_d) * deltas[5] - 0.5 * std::sqrt(m1_b) * std::sqrt(m1_d) * deltas[5];
+        return -0.5 * std::sqrt(m1_a * m1_c) * deltas[6] + 0.5 * std::sqrt(m1_a * m1_c) * deltas[5] + 0.5 * std::sqrt(m1_a * m1_b) * deltas[5] + 0.5 * std::sqrt(m1_a * m1_c) * deltas[5] - 0.5 * std::sqrt(m1_a * m1_b) * deltas[4] + 0.5 * std::sqrt(m1_a * m1_b) * deltas[5] - 0.5 * std::sqrt(m1_c * m1_d) * deltas[5] + 0.5 * std::sqrt(m1_b * m1_d) * deltas[6] - 0.5 * std::sqrt(m1_b * m1_d) * deltas[5] + 0.5 * std::sqrt(m1_c * m1_d) * deltas[4] - 0.5 * std::sqrt(m1_c * m1_d) * deltas[5] - 0.5 * std::sqrt(m1_b * m1_d) * deltas[5];
     }
     if (a == 5 && b == 14) {
-        return 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[2] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[3] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[3] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[2] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_bc;
+        return 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c * n0_d) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b * n0_c) * deltas[2] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_d) * deltas[3] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b * n0_c) * deltas[3] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_d) * deltas[2] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_b) * W_bc;
     }
     if (a == 5 && b == 15) {
-        return 0.5 * std::sqrt(m1_a) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_bc;
+        return 0.5 * std::sqrt(m1_a) * std::sqrt(n1_c * n1_d) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n1_b * n1_d) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_c) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_b) * W_bc;
     }
     if (a == 5 && b == 16) {
         return -0.5 * std::sqrt(m1_a) * W_ad - 0.5 * std::sqrt(m1_a) * deltas[0] + 0.5 * std::sqrt(m1_a) * deltas[1] + 0.5 * std::sqrt(m1_d) * W_ad - 0.5 * std::sqrt(m1_d) * deltas[0] + 0.5 * std::sqrt(m1_d) * deltas[1];
@@ -2340,103 +2340,103 @@ double compute_H_offdiag(int K_i, int K_j,
         return 0.288675134594813 * std::sqrt(m1_a) * W_ad - 0.288675134594813 * std::sqrt(m1_a) * deltas[0] + 0.288675134594813 * std::sqrt(m1_a) * deltas[1] + 0.577350269189625 * std::sqrt(m1_a) * W_ad - 0.288675134594813 * std::sqrt(m1_d) * W_ad - 0.288675134594813 * std::sqrt(m1_d) * deltas[0] + 0.288675134594813 * std::sqrt(m1_d) * deltas[1] - 0.577350269189625 * std::sqrt(m1_d) * W_ad;
     }
     if (a == 6 && b == 8) {
-        return 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[0] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[20] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[24] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[25] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[4] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[5] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[22] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[23] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[30] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[27] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[15] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[14] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[6] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[7] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[28] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[26] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[33] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[34] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[16] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[17] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[31] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[32] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[36] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[35] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[3];
+        return 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[0] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[20] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[24] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[25] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[4] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[5] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[22] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[23] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[30] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[27] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[15] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[14] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[6] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[7] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[28] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[26] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[33] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[34] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[16] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[17] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[31] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[32] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[36] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[35] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[3];
     }
     if (a == 6 && b == 9) {
-        return 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[0] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[20] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[21] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[25] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[4] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[5] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[22] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[23] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[30] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[27] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[15] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[14] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[6] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[7] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[28] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[26] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[33] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[34] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[16] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[17] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[31] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[32] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[36] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[35] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[3];
+        return 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[0] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[20] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[21] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[25] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[4] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[5] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[22] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[23] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[30] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[27] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[15] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[14] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[6] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[7] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[28] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[26] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[33] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[34] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[16] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[17] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[31] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[32] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[36] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[35] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[3];
     }
     if (a == 6 && b == 10) {
-        return 0.5 * std::sqrt(m0_c) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_bd;
+        return 0.5 * std::sqrt(m0_c) * std::sqrt(n0_b * n0_c) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n0_c * n0_d) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_b) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_d) * W_bd;
     }
     if (a == 6 && b == 11) {
-        return 0.5 * std::sqrt(m0_d) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_ac;
+        return 0.5 * std::sqrt(m0_d) * std::sqrt(n0_b * n0_c) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_c * n0_d) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_b) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_d) * W_ac;
     }
     if (a == 6 && b == 12) {
-        return 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[2] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[3] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[3] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[2] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_bc;
+        return 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b * n0_c) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c * n0_d) * deltas[2] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c * n0_d) * deltas[3] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_b) * deltas[3] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) * deltas[2] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_d) * W_bc;
     }
     if (a == 6 && b == 13) {
-        return 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[0] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[1] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[1] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[0] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_ad;
+        return 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b * n0_c) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d) * deltas[0] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c * n0_d) * deltas[1] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_b) * deltas[1] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) * deltas[0] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_d) * W_ad;
     }
     if (a == 6 && b == 15) {
-        return 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[0] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[20] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[24] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[25] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[4] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[5] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[22] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[23] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[30] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[27] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[15] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[14] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[6] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[7] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[28] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[26] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[33] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[34] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[16] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[17] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[31] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[32] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[36] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[35] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[3];
+        return 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[0] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[20] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[24] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[25] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[4] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[5] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[22] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[23] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[30] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[27] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[15] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[14] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[6] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[7] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[28] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[26] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[33] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[34] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[16] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[17] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[31] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[32] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[36] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[35] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[3];
     }
     if (a == 6 && b == 16) {
-        return 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] - 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[5] + 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] - 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] + 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[6] - 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] + 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] - 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[6] + 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] - 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] + 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[5] - 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4];
+        return 0.5 * std::sqrt(n0_b * n0_c) * deltas[4] - 0.5 * std::sqrt(n0_b * n0_c) * deltas[5] + 0.5 * std::sqrt(n0_b * n0_c) * deltas[4] - 0.5 * std::sqrt(n0_c * n0_d) * deltas[4] + 0.5 * std::sqrt(n0_c * n0_d) * deltas[6] - 0.5 * std::sqrt(n0_c * n0_d) * deltas[4] + 0.5 * std::sqrt(n0_a * n0_b) * deltas[4] - 0.5 * std::sqrt(n0_a * n0_b) * deltas[6] + 0.5 * std::sqrt(n0_a * n0_b) * deltas[4] - 0.5 * std::sqrt(n0_a * n0_d) * deltas[4] + 0.5 * std::sqrt(n0_a * n0_d) * deltas[5] - 0.5 * std::sqrt(n0_a * n0_d) * deltas[4];
     }
     if (a == 6 && b == 17) {
-        return -0.288675134594813 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] + 0.288675134594813 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[5] + 0.577350269189625 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[5] + 0.288675134594813 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] + 0.288675134594813 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] + 0.577350269189625 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[6] + 0.288675134594813 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[6] - 0.288675134594813 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] - 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] - 0.577350269189625 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[6] - 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[6] + 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] + 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] - 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[5] - 0.577350269189625 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[5] - 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4];
+        return -0.288675134594813 * std::sqrt(n0_b * n0_c) * deltas[4] + 0.288675134594813 * std::sqrt(n0_b * n0_c) * deltas[5] + 0.577350269189625 * std::sqrt(n0_b * n0_c) * deltas[5] + 0.288675134594813 * std::sqrt(n0_b * n0_c) * deltas[4] + 0.288675134594813 * std::sqrt(n0_c * n0_d) * deltas[4] + 0.577350269189625 * std::sqrt(n0_c * n0_d) * deltas[6] + 0.288675134594813 * std::sqrt(n0_c * n0_d) * deltas[6] - 0.288675134594813 * std::sqrt(n0_c * n0_d) * deltas[4] - 0.288675134594813 * std::sqrt(n0_a * n0_b) * deltas[4] - 0.577350269189625 * std::sqrt(n0_a * n0_b) * deltas[6] - 0.288675134594813 * std::sqrt(n0_a * n0_b) * deltas[6] + 0.288675134594813 * std::sqrt(n0_a * n0_b) * deltas[4] + 0.288675134594813 * std::sqrt(n0_a * n0_d) * deltas[4] - 0.288675134594813 * std::sqrt(n0_a * n0_d) * deltas[5] - 0.577350269189625 * std::sqrt(n0_a * n0_d) * deltas[5] - 0.288675134594813 * std::sqrt(n0_a * n0_d) * deltas[4];
     }
     if (a == 7 && b == 8) {
-        return 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[0] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[20] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[24] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[25] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[4] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[5] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[22] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[23] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[30] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[27] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[15] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[14] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[6] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[7] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[28] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[26] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[33] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[34] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[16] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[17] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[31] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[32] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[36] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[35] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[3];
+        return 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[0] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[20] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[24] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[25] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[4] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[5] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[22] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[23] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[30] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[27] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[15] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[14] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[6] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[7] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[28] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[26] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[33] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[34] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[16] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[17] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[31] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[32] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[36] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[35] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[3];
     }
     if (a == 7 && b == 9) {
-        return 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[0] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[20] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[21] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[25] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[4] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[5] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[22] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[23] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[30] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[27] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[15] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[14] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[6] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[7] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[28] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[26] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[33] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[34] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[16] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[17] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[31] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[32] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[36] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[35] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[3];
+        return 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[0] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[20] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[21] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[25] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[4] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[5] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[22] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[23] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[30] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[27] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[15] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[14] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[6] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[7] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[28] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[26] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[33] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[34] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[16] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[17] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[31] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[32] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[36] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[35] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[3];
     }
     if (a == 7 && b == 10) {
-        return 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_bd;
+        return 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_d) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_b) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_c * n0_d) * W_bd - 0.5 * std::sqrt(m0_a) * std::sqrt(n0_b * n0_c) * W_bd;
     }
     if (a == 7 && b == 11) {
-        return 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_ac;
+        return 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_d) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d) * W_ac - 0.5 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_c) * W_ac;
     }
     if (a == 7 && b == 12) {
-        return 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[2] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[3] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[3] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[2] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_bc;
+        return 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_d) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_b) * deltas[2] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) * deltas[3] + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c * n0_d) * deltas[3] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_c * n0_d) * deltas[2] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b * n0_c) * W_bc;
     }
     if (a == 7 && b == 13) {
-        return 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[0] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[1] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[1] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[0] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_ad;
+        return 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_d) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_b) * deltas[0] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) * deltas[1] - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d) * deltas[1] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_c * n0_d) * deltas[0] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b * n0_c) * W_ad;
     }
     if (a == 7 && b == 15) {
-        return 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[0] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[20] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[24] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[25] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[4] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[5] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[22] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[23] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[30] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[27] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[15] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[14] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[6] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[7] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[28] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[26] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[33] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[34] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[16] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[17] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[31] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[32] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[36] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[35] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[3];
+        return 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[0] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[20] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[24] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[25] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[4] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[5] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[22] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[23] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[30] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[27] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[15] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[14] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[6] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[7] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[28] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[26] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[33] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[34] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[16] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[17] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[31] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[32] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[36] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[35] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[3];
     }
     if (a == 7 && b == 16) {
-        return 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] - 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[5] + 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] + 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] - 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[6] + 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] - 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] + 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[6] - 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] - 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] + 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[5] - 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4];
+        return 0.5 * std::sqrt(n0_a * n0_d) * deltas[4] - 0.5 * std::sqrt(n0_a * n0_d) * deltas[5] + 0.5 * std::sqrt(n0_a * n0_d) * deltas[4] + 0.5 * std::sqrt(n0_a * n0_b) * deltas[4] - 0.5 * std::sqrt(n0_a * n0_b) * deltas[6] + 0.5 * std::sqrt(n0_a * n0_b) * deltas[4] - 0.5 * std::sqrt(n0_c * n0_d) * deltas[4] + 0.5 * std::sqrt(n0_c * n0_d) * deltas[6] - 0.5 * std::sqrt(n0_c * n0_d) * deltas[4] - 0.5 * std::sqrt(n0_b * n0_c) * deltas[4] + 0.5 * std::sqrt(n0_b * n0_c) * deltas[5] - 0.5 * std::sqrt(n0_b * n0_c) * deltas[4];
     }
     if (a == 7 && b == 17) {
-        return -0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] + 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[5] + 0.577350269189625 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[5] + 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] - 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] - 0.577350269189625 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[6] - 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[6] + 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] + 0.288675134594813 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] + 0.577350269189625 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[6] + 0.288675134594813 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[6] - 0.288675134594813 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] + 0.288675134594813 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] - 0.288675134594813 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[5] - 0.577350269189625 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[5] - 0.288675134594813 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4];
+        return -0.288675134594813 * std::sqrt(n0_a * n0_d) * deltas[4] + 0.288675134594813 * std::sqrt(n0_a * n0_d) * deltas[5] + 0.577350269189625 * std::sqrt(n0_a * n0_d) * deltas[5] + 0.288675134594813 * std::sqrt(n0_a * n0_d) * deltas[4] - 0.288675134594813 * std::sqrt(n0_a * n0_b) * deltas[4] - 0.577350269189625 * std::sqrt(n0_a * n0_b) * deltas[6] - 0.288675134594813 * std::sqrt(n0_a * n0_b) * deltas[6] + 0.288675134594813 * std::sqrt(n0_a * n0_b) * deltas[4] + 0.288675134594813 * std::sqrt(n0_c * n0_d) * deltas[4] + 0.577350269189625 * std::sqrt(n0_c * n0_d) * deltas[6] + 0.288675134594813 * std::sqrt(n0_c * n0_d) * deltas[6] - 0.288675134594813 * std::sqrt(n0_c * n0_d) * deltas[4] + 0.288675134594813 * std::sqrt(n0_b * n0_c) * deltas[4] - 0.288675134594813 * std::sqrt(n0_b * n0_c) * deltas[5] - 0.577350269189625 * std::sqrt(n0_b * n0_c) * deltas[5] - 0.288675134594813 * std::sqrt(n0_b * n0_c) * deltas[4];
     }
     if (a == 8 && b == 10) {
-        return 0.5 * std::sqrt(m0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[13] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[14] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[14] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[13] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_bd;
+        return 0.5 * std::sqrt(m0_c) * std::sqrt(n1_b * n1_d) * W_bd - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_c * n1_d) * deltas[13] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_c * n1_d) * deltas[14] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_b) * deltas[14] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_b) * deltas[13] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_c) * W_bd;
     }
     if (a == 8 && b == 11) {
-        return 0.5 * std::sqrt(m0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[7] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[8] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[8] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[7] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_ac;
+        return 0.5 * std::sqrt(m0_d) * std::sqrt(n1_b * n1_d) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_c * n1_d) * deltas[7] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_c * n1_d) * deltas[8] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_b) * deltas[8] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_b) * deltas[7] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_c) * W_ac;
     }
     if (a == 8 && b == 12) {
-        return 0.5 * std::sqrt(m1_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_bc;
+        return 0.5 * std::sqrt(m1_d) * std::sqrt(n1_b * n1_d) * W_bc - 0.5 * std::sqrt(m1_d) * std::sqrt(n1_c * n1_d) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_b) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_c) * W_bc;
     }
     if (a == 8 && b == 13) {
-        return 0.5 * std::sqrt(m1_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_ad;
+        return 0.5 * std::sqrt(m1_c) * std::sqrt(n1_b * n1_d) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n1_c * n1_d) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_b) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_c) * W_ad;
     }
     if (a == 8 && b == 14) {
-        return 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[0] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[4] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[5] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[6] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[7] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[20] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[21] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[22] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[23] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[28] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[26] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[31] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[32] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[24] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[25] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[30] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[27] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[33] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[34] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[36] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[35] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[15] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[14] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[16] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[17] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[3];
+        return 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[0] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[4] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[5] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[6] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[7] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[20] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[21] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[22] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[23] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[28] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[26] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[31] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[32] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[24] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[25] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[30] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[27] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[33] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[34] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[36] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[35] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[15] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[14] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[16] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[17] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[3];
     }
     if (a == 8 && b == 16) {
-        return 0.5 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[4] - 0.5 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[5] + 0.5 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[4] + 0.5 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[5] + 0.5 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[6] - 0.5 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[5] - 0.5 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[6] - 0.5 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[4] + 0.5 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[5] - 0.5 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[4];
+        return 0.5 * std::sqrt(n1_b * n1_d) * deltas[4] - 0.5 * std::sqrt(n1_b * n1_d) * deltas[5] + 0.5 * std::sqrt(n1_b * n1_d) * deltas[4] + 0.5 * std::sqrt(n1_c * n1_d) * deltas[5] + 0.5 * std::sqrt(n1_c * n1_d) * deltas[6] - 0.5 * std::sqrt(n1_a * n1_b) * deltas[5] - 0.5 * std::sqrt(n1_a * n1_b) * deltas[6] - 0.5 * std::sqrt(n1_a * n1_c) * deltas[4] + 0.5 * std::sqrt(n1_a * n1_c) * deltas[5] - 0.5 * std::sqrt(n1_a * n1_c) * deltas[4];
     }
     if (a == 8 && b == 17) {
-        return -0.288675134594813 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[4] + 0.288675134594813 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[5] + 0.577350269189625 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[5] + 0.288675134594813 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[4] - 0.288675134594813 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[5] + 0.577350269189625 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[6] - 0.577350269189625 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[5] + 0.288675134594813 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[6] + 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[5] - 0.577350269189625 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[6] + 0.577350269189625 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[5] - 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[6] + 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[4] - 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[5] - 0.577350269189625 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[5] - 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[4];
+        return -0.288675134594813 * std::sqrt(n1_b * n1_d) * deltas[4] + 0.288675134594813 * std::sqrt(n1_b * n1_d) * deltas[5] + 0.577350269189625 * std::sqrt(n1_b * n1_d) * deltas[5] + 0.288675134594813 * std::sqrt(n1_b * n1_d) * deltas[4] - 0.288675134594813 * std::sqrt(n1_c * n1_d) * deltas[5] + 0.577350269189625 * std::sqrt(n1_c * n1_d) * deltas[6] - 0.577350269189625 * std::sqrt(n1_c * n1_d) * deltas[5] + 0.288675134594813 * std::sqrt(n1_c * n1_d) * deltas[6] + 0.288675134594813 * std::sqrt(n1_a * n1_b) * deltas[5] - 0.577350269189625 * std::sqrt(n1_a * n1_b) * deltas[6] + 0.577350269189625 * std::sqrt(n1_a * n1_b) * deltas[5] - 0.288675134594813 * std::sqrt(n1_a * n1_b) * deltas[6] + 0.288675134594813 * std::sqrt(n1_a * n1_c) * deltas[4] - 0.288675134594813 * std::sqrt(n1_a * n1_c) * deltas[5] - 0.577350269189625 * std::sqrt(n1_a * n1_c) * deltas[5] - 0.288675134594813 * std::sqrt(n1_a * n1_c) * deltas[4];
     }
     if (a == 9 && b == 10) {
-        return 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[13] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[14] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[14] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[13] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_bd;
+        return 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_c) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_b) * deltas[13] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_b) * deltas[14] + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_c * n1_d) * deltas[14] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_c * n1_d) * deltas[13] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_b * n1_d) * W_bd;
     }
     if (a == 9 && b == 11) {
-        return 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[7] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[8] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[8] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[7] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_ac;
+        return 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_c) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_b) * deltas[7] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_b) * deltas[8] - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_c * n1_d) * deltas[8] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_c * n1_d) * deltas[7] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_b * n1_d) * W_ac;
     }
     if (a == 9 && b == 12) {
-        return 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_bc;
+        return 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_c) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_b) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n1_c * n1_d) * W_bc - 0.5 * std::sqrt(m1_a) * std::sqrt(n1_b * n1_d) * W_bc;
     }
     if (a == 9 && b == 13) {
-        return 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_ad;
+        return 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_c) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_b) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n1_c * n1_d) * W_ad - 0.5 * std::sqrt(m1_b) * std::sqrt(n1_b * n1_d) * W_ad;
     }
     if (a == 9 && b == 14) {
-        return 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[0] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[4] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[5] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[6] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[7] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[20] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[21] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[22] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[23] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[28] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[26] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[31] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[32] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[25] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[30] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[27] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[33] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[34] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[36] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[35] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[15] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[14] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[16] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[17] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[3];
+        return 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[0] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[4] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[5] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[6] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[7] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[20] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[21] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[22] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[23] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[28] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[26] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[31] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[32] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[24] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[25] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[30] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[27] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[33] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[34] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[36] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) * E_micro[35] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[15] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[14] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[16] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[17] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[3];
     }
     if (a == 9 && b == 16) {
-        return 0.5 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[4] - 0.5 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[5] + 0.5 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[4] - 0.5 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[5] - 0.5 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[6] + 0.5 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[5] + 0.5 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[6] - 0.5 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[4] + 0.5 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[5] - 0.5 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[4];
+        return 0.5 * std::sqrt(n1_a * n1_c) * deltas[4] - 0.5 * std::sqrt(n1_a * n1_c) * deltas[5] + 0.5 * std::sqrt(n1_a * n1_c) * deltas[4] - 0.5 * std::sqrt(n1_a * n1_b) * deltas[5] - 0.5 * std::sqrt(n1_a * n1_b) * deltas[6] + 0.5 * std::sqrt(n1_c * n1_d) * deltas[5] + 0.5 * std::sqrt(n1_c * n1_d) * deltas[6] - 0.5 * std::sqrt(n1_b * n1_d) * deltas[4] + 0.5 * std::sqrt(n1_b * n1_d) * deltas[5] - 0.5 * std::sqrt(n1_b * n1_d) * deltas[4];
     }
     if (a == 9 && b == 17) {
-        return -0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[4] + 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[5] + 0.577350269189625 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[5] + 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[4] + 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[5] - 0.577350269189625 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[6] + 0.577350269189625 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[5] - 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[6] - 0.288675134594813 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[5] + 0.577350269189625 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[6] - 0.577350269189625 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[5] + 0.288675134594813 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[6] + 0.288675134594813 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[4] - 0.288675134594813 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[5] - 0.577350269189625 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[5] - 0.288675134594813 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[4];
+        return -0.288675134594813 * std::sqrt(n1_a * n1_c) * deltas[4] + 0.288675134594813 * std::sqrt(n1_a * n1_c) * deltas[5] + 0.577350269189625 * std::sqrt(n1_a * n1_c) * deltas[5] + 0.288675134594813 * std::sqrt(n1_a * n1_c) * deltas[4] + 0.288675134594813 * std::sqrt(n1_a * n1_b) * deltas[5] - 0.577350269189625 * std::sqrt(n1_a * n1_b) * deltas[6] + 0.577350269189625 * std::sqrt(n1_a * n1_b) * deltas[5] - 0.288675134594813 * std::sqrt(n1_a * n1_b) * deltas[6] - 0.288675134594813 * std::sqrt(n1_c * n1_d) * deltas[5] + 0.577350269189625 * std::sqrt(n1_c * n1_d) * deltas[6] - 0.577350269189625 * std::sqrt(n1_c * n1_d) * deltas[5] + 0.288675134594813 * std::sqrt(n1_c * n1_d) * deltas[6] + 0.288675134594813 * std::sqrt(n1_b * n1_d) * deltas[4] - 0.288675134594813 * std::sqrt(n1_b * n1_d) * deltas[5] - 0.577350269189625 * std::sqrt(n1_b * n1_d) * deltas[5] - 0.288675134594813 * std::sqrt(n1_b * n1_d) * deltas[4];
     }
     if (a == 10 && b == 11) {
-        return -0.5 * std::sqrt(m0_c) * std::sqrt(m0_d) * deltas[6] + 0.5 * std::sqrt(m0_c) * std::sqrt(m0_d) * deltas[4] + 0.5 * std::sqrt(m0_b) * std::sqrt(m0_c) * deltas[4] + 0.5 * std::sqrt(m0_c) * std::sqrt(m0_d) * deltas[4] + 0.5 * std::sqrt(m0_b) * std::sqrt(m0_c) * deltas[4] - 0.5 * std::sqrt(m0_b) * std::sqrt(m0_c) * deltas[5] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_d) * deltas[4] - 0.5 * std::sqrt(m0_a) * std::sqrt(m0_b) * deltas[6] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_b) * deltas[4] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_d) * deltas[4] - 0.5 * std::sqrt(m0_a) * std::sqrt(m0_d) * deltas[5] + 0.5 * std::sqrt(m0_a) * std::sqrt(m0_b) * deltas[4];
+        return -0.5 * std::sqrt(m0_c * m0_d) * deltas[6] + 0.5 * std::sqrt(m0_c * m0_d) * deltas[4] + 0.5 * std::sqrt(m0_b * m0_c) * deltas[4] + 0.5 * std::sqrt(m0_c * m0_d) * deltas[4] + 0.5 * std::sqrt(m0_b * m0_c) * deltas[4] - 0.5 * std::sqrt(m0_b * m0_c) * deltas[5] + 0.5 * std::sqrt(m0_a * m0_d) * deltas[4] - 0.5 * std::sqrt(m0_a * m0_b) * deltas[6] + 0.5 * std::sqrt(m0_a * m0_b) * deltas[4] + 0.5 * std::sqrt(m0_a * m0_d) * deltas[4] - 0.5 * std::sqrt(m0_a * m0_d) * deltas[5] + 0.5 * std::sqrt(m0_a * m0_b) * deltas[4];
     }
     if (a == 10 && b == 12) {
         return 0.5 * std::sqrt(m0_c) * std::sqrt(m1_d) * W_cd + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_d) * deltas[9] - 0.5 * std::sqrt(m0_c) * std::sqrt(m1_a) * deltas[10] - 0.5 * std::sqrt(m0_a) * std::sqrt(m1_d) * deltas[10] - 0.5 * std::sqrt(m0_a) * std::sqrt(m1_a) * W_cd + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_a) * deltas[9];
@@ -2445,10 +2445,10 @@ double compute_H_offdiag(int K_i, int K_j,
         return -0.5 * std::sqrt(m0_c) * std::sqrt(m1_c) * W_ab - 0.5 * std::sqrt(m0_c) * std::sqrt(m1_b) * deltas[11] + 0.5 * std::sqrt(m0_c) * std::sqrt(m1_c) * deltas[12] - 0.5 * std::sqrt(m0_a) * std::sqrt(m1_c) * deltas[11] + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_b) * W_ab + 0.5 * std::sqrt(m0_a) * std::sqrt(m1_b) * deltas[12];
     }
     if (a == 10 && b == 14) {
-        return 0.5 * std::sqrt(m0_c) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_bd;
+        return 0.5 * std::sqrt(m0_c) * std::sqrt(n0_c * n0_d) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n0_b * n0_c) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_d) * W_bd + 0.5 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_b) * W_bd;
     }
     if (a == 10 && b == 15) {
-        return 0.5 * std::sqrt(m0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[13] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[14] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[14] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[13] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_bd;
+        return 0.5 * std::sqrt(m0_c) * std::sqrt(n1_c * n1_d) * W_bd + 0.5 * std::sqrt(m0_c) * std::sqrt(n1_b * n1_d) * deltas[13] - 0.5 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_c) * deltas[14] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_b * n1_d) * deltas[14] - 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_c) * deltas[13] + 0.5 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_b) * W_bd;
     }
     if (a == 10 && b == 16) {
         return 0.5 * std::sqrt(m0_c) * W_ac + 0.5 * std::sqrt(m0_c) * W_ac + 0.5 * std::sqrt(m0_a) * W_ac + 0.5 * std::sqrt(m0_a) * W_ac;
@@ -2463,10 +2463,10 @@ double compute_H_offdiag(int K_i, int K_j,
         return 0.5 * std::sqrt(m0_d) * std::sqrt(m1_c) * W_cd - 0.5 * std::sqrt(m0_d) * std::sqrt(m1_b) * deltas[9] + 0.5 * std::sqrt(m0_d) * std::sqrt(m1_c) * deltas[10] - 0.5 * std::sqrt(m0_b) * std::sqrt(m1_c) * deltas[9] - 0.5 * std::sqrt(m0_b) * std::sqrt(m1_b) * W_cd + 0.5 * std::sqrt(m0_b) * std::sqrt(m1_b) * deltas[10];
     }
     if (a == 11 && b == 14) {
-        return 0.5 * std::sqrt(m0_d) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_d) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_b) * std::sqrt(n0_c) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_ac;
+        return 0.5 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d) * W_ac + 0.5 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_d) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_c) * W_ac + 0.5 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) * W_ac;
     }
     if (a == 11 && b == 15) {
-        return 0.5 * std::sqrt(m0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[7] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[8] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[8] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[7] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_ac;
+        return 0.5 * std::sqrt(m0_d) * std::sqrt(n1_c * n1_d) * W_ac - 0.5 * std::sqrt(m0_d) * std::sqrt(n1_b * n1_d) * deltas[7] + 0.5 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_c) * deltas[8] - 0.5 * std::sqrt(m0_b) * std::sqrt(n1_b * n1_d) * deltas[8] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_c) * deltas[7] + 0.5 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_b) * W_ac;
     }
     if (a == 11 && b == 16) {
         return 0.5 * std::sqrt(m0_d) * W_bd + 0.5 * std::sqrt(m0_d) * W_bd + 0.5 * std::sqrt(m0_b) * W_bd + 0.5 * std::sqrt(m0_b) * W_bd;
@@ -2475,13 +2475,13 @@ double compute_H_offdiag(int K_i, int K_j,
         return -0.288675134594813 * std::sqrt(m0_d) * W_bd + 0.577350269189625 * std::sqrt(m0_d) * deltas[13] + 0.288675134594813 * std::sqrt(m0_d) * W_bd - 0.577350269189625 * std::sqrt(m0_d) * deltas[14] - 0.288675134594813 * std::sqrt(m0_b) * W_bd - 0.577350269189625 * std::sqrt(m0_b) * deltas[13] + 0.288675134594813 * std::sqrt(m0_b) * W_bd + 0.577350269189625 * std::sqrt(m0_b) * deltas[14];
     }
     if (a == 12 && b == 13) {
-        return -0.5 * std::sqrt(m1_c) * std::sqrt(m1_d) * deltas[6] + 0.5 * std::sqrt(m1_c) * std::sqrt(m1_d) * deltas[5] + 0.5 * std::sqrt(m1_b) * std::sqrt(m1_d) * deltas[5] + 0.5 * std::sqrt(m1_c) * std::sqrt(m1_d) * deltas[5] - 0.5 * std::sqrt(m1_b) * std::sqrt(m1_d) * deltas[4] + 0.5 * std::sqrt(m1_b) * std::sqrt(m1_d) * deltas[5] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_c) * deltas[5] - 0.5 * std::sqrt(m1_a) * std::sqrt(m1_b) * deltas[6] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_b) * deltas[5] - 0.5 * std::sqrt(m1_a) * std::sqrt(m1_c) * deltas[4] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_c) * deltas[5] + 0.5 * std::sqrt(m1_a) * std::sqrt(m1_b) * deltas[5];
+        return -0.5 * std::sqrt(m1_c * m1_d) * deltas[6] + 0.5 * std::sqrt(m1_c * m1_d) * deltas[5] + 0.5 * std::sqrt(m1_b * m1_d) * deltas[5] + 0.5 * std::sqrt(m1_c * m1_d) * deltas[5] - 0.5 * std::sqrt(m1_b * m1_d) * deltas[4] + 0.5 * std::sqrt(m1_b * m1_d) * deltas[5] + 0.5 * std::sqrt(m1_a * m1_c) * deltas[5] - 0.5 * std::sqrt(m1_a * m1_b) * deltas[6] + 0.5 * std::sqrt(m1_a * m1_b) * deltas[5] - 0.5 * std::sqrt(m1_a * m1_c) * deltas[4] + 0.5 * std::sqrt(m1_a * m1_c) * deltas[5] + 0.5 * std::sqrt(m1_a * m1_b) * deltas[5];
     }
     if (a == 12 && b == 14) {
-        return 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[2] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[3] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[3] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[2] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_bc;
+        return 0.5 * std::sqrt(m1_d) * std::sqrt(n0_c * n0_d) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n0_b * n0_c) * deltas[2] - 0.5 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_d) * deltas[3] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_b * n0_c) * deltas[3] - 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_d) * deltas[2] + 0.5 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) * W_bc;
     }
     if (a == 12 && b == 15) {
-        return 0.5 * std::sqrt(m1_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_bc;
+        return 0.5 * std::sqrt(m1_d) * std::sqrt(n1_c * n1_d) * W_bc + 0.5 * std::sqrt(m1_d) * std::sqrt(n1_b * n1_d) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_c) * W_bc + 0.5 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_b) * W_bc;
     }
     if (a == 12 && b == 16) {
         return -0.5 * std::sqrt(m1_d) * W_ad - 0.5 * std::sqrt(m1_d) * deltas[0] + 0.5 * std::sqrt(m1_d) * deltas[1] - 0.5 * std::sqrt(m1_a) * W_ad + 0.5 * std::sqrt(m1_a) * deltas[0] - 0.5 * std::sqrt(m1_a) * deltas[1];
@@ -2490,10 +2490,10 @@ double compute_H_offdiag(int K_i, int K_j,
         return 0.288675134594813 * std::sqrt(m1_d) * W_ad - 0.288675134594813 * std::sqrt(m1_d) * deltas[0] + 0.288675134594813 * std::sqrt(m1_d) * deltas[1] + 0.577350269189625 * std::sqrt(m1_d) * W_ad + 0.288675134594813 * std::sqrt(m1_a) * W_ad + 0.288675134594813 * std::sqrt(m1_a) * deltas[0] - 0.288675134594813 * std::sqrt(m1_a) * deltas[1] + 0.577350269189625 * std::sqrt(m1_a) * W_ad;
     }
     if (a == 13 && b == 14) {
-        return 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c) * std::sqrt(n0_d) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[0] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[1] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[1] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[0] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_b) * W_ad;
+        return 0.5 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d) * W_ad - 0.5 * std::sqrt(m1_c) * std::sqrt(n0_b * n0_c) * deltas[0] + 0.5 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_d) * deltas[1] - 0.5 * std::sqrt(m1_b) * std::sqrt(n0_b * n0_c) * deltas[1] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_d) * deltas[0] + 0.5 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) * W_ad;
     }
     if (a == 13 && b == 15) {
-        return 0.5 * std::sqrt(m1_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * W_ad;
+        return 0.5 * std::sqrt(m1_c) * std::sqrt(n1_c * n1_d) * W_ad + 0.5 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_c) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n1_b * n1_d) * W_ad + 0.5 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_b) * W_ad;
     }
     if (a == 13 && b == 16) {
         return -0.5 * std::sqrt(m1_c) * W_bc + 0.5 * std::sqrt(m1_c) * deltas[2] - 0.5 * std::sqrt(m1_c) * deltas[3] - 0.5 * std::sqrt(m1_b) * W_bc - 0.5 * std::sqrt(m1_b) * deltas[2] + 0.5 * std::sqrt(m1_b) * deltas[3];
@@ -2502,19 +2502,19 @@ double compute_H_offdiag(int K_i, int K_j,
         return 0.288675134594813 * std::sqrt(m1_c) * W_bc + 0.577350269189625 * std::sqrt(m1_c) * W_bc + 0.288675134594813 * std::sqrt(m1_c) * deltas[2] - 0.288675134594813 * std::sqrt(m1_c) * deltas[3] + 0.288675134594813 * std::sqrt(m1_b) * W_bc + 0.577350269189625 * std::sqrt(m1_b) * W_bc - 0.288675134594813 * std::sqrt(m1_b) * deltas[2] + 0.288675134594813 * std::sqrt(m1_b) * deltas[3];
     }
     if (a == 14 && b == 15) {
-        return 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[0] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[20] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[24] - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[25] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[4] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[5] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[22] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[23] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[30] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[27] + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[15] - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[14] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[6] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) * E_micro[7] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[28] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[26] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[33] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[34] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[16] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[17] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[31] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) * E_micro[32] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[36] - 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) * E_micro[35] + 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) * E_micro[3];
+        return 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[0] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[20] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[21] + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[24] - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[25] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[4] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d) * E_micro[5] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[22] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d) * E_micro[23] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[30] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c) * E_micro[27] + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[15] - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b) * E_micro[14] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[6] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) * E_micro[7] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[28] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) * E_micro[26] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[33] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) * E_micro[34] + 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[16] - 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) * E_micro[17] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[31] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) * E_micro[32] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[36] - 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) * E_micro[35] + 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) * E_micro[3];
     }
     if (a == 14 && b == 16) {
-        return 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] - 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[5] + 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] + 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] - 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[6] + 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] + 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] - 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[6] + 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] + 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] - 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[5] + 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4];
+        return 0.5 * std::sqrt(n0_c * n0_d) * deltas[4] - 0.5 * std::sqrt(n0_c * n0_d) * deltas[5] + 0.5 * std::sqrt(n0_c * n0_d) * deltas[4] + 0.5 * std::sqrt(n0_b * n0_c) * deltas[4] - 0.5 * std::sqrt(n0_b * n0_c) * deltas[6] + 0.5 * std::sqrt(n0_b * n0_c) * deltas[4] + 0.5 * std::sqrt(n0_a * n0_d) * deltas[4] - 0.5 * std::sqrt(n0_a * n0_d) * deltas[6] + 0.5 * std::sqrt(n0_a * n0_d) * deltas[4] + 0.5 * std::sqrt(n0_a * n0_b) * deltas[4] - 0.5 * std::sqrt(n0_a * n0_b) * deltas[5] + 0.5 * std::sqrt(n0_a * n0_b) * deltas[4];
     }
     if (a == 14 && b == 17) {
-        return -0.288675134594813 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] + 0.288675134594813 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[5] + 0.577350269189625 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[5] + 0.288675134594813 * std::sqrt(n0_c) * std::sqrt(n0_d) * deltas[4] - 0.288675134594813 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] - 0.577350269189625 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[6] - 0.288675134594813 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[6] + 0.288675134594813 * std::sqrt(n0_b) * std::sqrt(n0_c) * deltas[4] - 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] - 0.577350269189625 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[6] - 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[6] + 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_d) * deltas[4] - 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4] + 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[5] + 0.577350269189625 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[5] + 0.288675134594813 * std::sqrt(n0_a) * std::sqrt(n0_b) * deltas[4];
+        return -0.288675134594813 * std::sqrt(n0_c * n0_d) * deltas[4] + 0.288675134594813 * std::sqrt(n0_c * n0_d) * deltas[5] + 0.577350269189625 * std::sqrt(n0_c * n0_d) * deltas[5] + 0.288675134594813 * std::sqrt(n0_c * n0_d) * deltas[4] - 0.288675134594813 * std::sqrt(n0_b * n0_c) * deltas[4] - 0.577350269189625 * std::sqrt(n0_b * n0_c) * deltas[6] - 0.288675134594813 * std::sqrt(n0_b * n0_c) * deltas[6] + 0.288675134594813 * std::sqrt(n0_b * n0_c) * deltas[4] - 0.288675134594813 * std::sqrt(n0_a * n0_d) * deltas[4] - 0.577350269189625 * std::sqrt(n0_a * n0_d) * deltas[6] - 0.288675134594813 * std::sqrt(n0_a * n0_d) * deltas[6] + 0.288675134594813 * std::sqrt(n0_a * n0_d) * deltas[4] - 0.288675134594813 * std::sqrt(n0_a * n0_b) * deltas[4] + 0.288675134594813 * std::sqrt(n0_a * n0_b) * deltas[5] + 0.577350269189625 * std::sqrt(n0_a * n0_b) * deltas[5] + 0.288675134594813 * std::sqrt(n0_a * n0_b) * deltas[4];
     }
     if (a == 15 && b == 16) {
-        return 0.5 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[4] - 0.5 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[5] + 0.5 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[4] - 0.5 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[5] - 0.5 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[6] - 0.5 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[5] - 0.5 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[6] + 0.5 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[4] - 0.5 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[5] + 0.5 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[4];
+        return 0.5 * std::sqrt(n1_c * n1_d) * deltas[4] - 0.5 * std::sqrt(n1_c * n1_d) * deltas[5] + 0.5 * std::sqrt(n1_c * n1_d) * deltas[4] - 0.5 * std::sqrt(n1_b * n1_d) * deltas[5] - 0.5 * std::sqrt(n1_b * n1_d) * deltas[6] - 0.5 * std::sqrt(n1_a * n1_c) * deltas[5] - 0.5 * std::sqrt(n1_a * n1_c) * deltas[6] + 0.5 * std::sqrt(n1_a * n1_b) * deltas[4] - 0.5 * std::sqrt(n1_a * n1_b) * deltas[5] + 0.5 * std::sqrt(n1_a * n1_b) * deltas[4];
     }
     if (a == 15 && b == 17) {
-        return -0.288675134594813 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[4] + 0.288675134594813 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[5] + 0.577350269189625 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[5] + 0.288675134594813 * std::sqrt(n1_c) * std::sqrt(n1_d) * deltas[4] + 0.288675134594813 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[5] - 0.577350269189625 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[6] + 0.577350269189625 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[5] - 0.288675134594813 * std::sqrt(n1_b) * std::sqrt(n1_d) * deltas[6] + 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[5] - 0.577350269189625 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[6] + 0.577350269189625 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[5] - 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_c) * deltas[6] - 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[4] + 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[5] + 0.577350269189625 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[5] + 0.288675134594813 * std::sqrt(n1_a) * std::sqrt(n1_b) * deltas[4];
+        return -0.288675134594813 * std::sqrt(n1_c * n1_d) * deltas[4] + 0.288675134594813 * std::sqrt(n1_c * n1_d) * deltas[5] + 0.577350269189625 * std::sqrt(n1_c * n1_d) * deltas[5] + 0.288675134594813 * std::sqrt(n1_c * n1_d) * deltas[4] + 0.288675134594813 * std::sqrt(n1_b * n1_d) * deltas[5] - 0.577350269189625 * std::sqrt(n1_b * n1_d) * deltas[6] + 0.577350269189625 * std::sqrt(n1_b * n1_d) * deltas[5] - 0.288675134594813 * std::sqrt(n1_b * n1_d) * deltas[6] + 0.288675134594813 * std::sqrt(n1_a * n1_c) * deltas[5] - 0.577350269189625 * std::sqrt(n1_a * n1_c) * deltas[6] + 0.577350269189625 * std::sqrt(n1_a * n1_c) * deltas[5] - 0.288675134594813 * std::sqrt(n1_a * n1_c) * deltas[6] - 0.288675134594813 * std::sqrt(n1_a * n1_b) * deltas[4] + 0.288675134594813 * std::sqrt(n1_a * n1_b) * deltas[5] + 0.577350269189625 * std::sqrt(n1_a * n1_b) * deltas[5] + 0.288675134594813 * std::sqrt(n1_a * n1_b) * deltas[4];
     }
     if (a == 16 && b == 17) {
         return -0.866025403784438 * E_micro[9] + 0.866025403784438 * E_micro[13];
@@ -2548,99 +2548,99 @@ void compute_RDM_block(int K_i, int K_j,
     const double m1_c = fons.m_fons[3].q;
 
     if (a == 0 && b == 1) {
-        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_b) - 0.25 * std::sqrt(m0_b) * std::sqrt(n0_b) * std::sqrt(n0_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_d) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_c) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) - 0.25 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_d) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 0 && b == 2) {
-        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_b) - 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_b) * std::sqrt(n0_c) - 0.25 * std::sqrt(m0_c) * std::sqrt(n0_c) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_b) - 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_b * n0_c) - 0.25 * std::sqrt(m0_c) * std::sqrt(n0_c * n0_d);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 0 && b == 3) {
-        const double t0 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t0 = 0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t1 = 0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b);
         block_out[1 * N + 1] = t1;
-        const double t2 = 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t2 = 0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d);
         block_out[2 * N + 2] = t2;
-        const double t3 = 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t3 = 0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 0 && b == 4) {
-        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_b) - 0.25 * std::sqrt(m1_c) * std::sqrt(n0_c) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) - 0.25 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 0 && b == 5) {
-        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_b) - 0.25 * std::sqrt(m1_d) * std::sqrt(n0_c) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) - 0.25 * std::sqrt(m1_d) * std::sqrt(n0_c * n0_d);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 0 && b == 8) {
-        const double t0 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t0 = 0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t1 = 0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d);
         block_out[1 * N + 1] = t1;
-        const double t2 = -0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t2 = -0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c);
         block_out[2 * N + 2] = t2;
-        const double t3 = -0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t3 = -0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 0 && b == 9) {
-        const double t0 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t0 = 0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t1 = 0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c);
         block_out[1 * N + 1] = t1;
-        const double t2 = -0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t2 = -0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d);
         block_out[2 * N + 2] = t2;
-        const double t3 = -0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t3 = -0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 0 && b == 10) {
-        const double t = -0.25 * std::sqrt(m0_a) * std::sqrt(n0_b) * std::sqrt(n0_c) + 0.25 * std::sqrt(m0_a) * std::sqrt(n0_c) * std::sqrt(n0_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_b) - 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_d);
+        const double t = -0.25 * std::sqrt(m0_a) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m0_a) * std::sqrt(n0_c * n0_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_b) - 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_d);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 0 && b == 11) {
-        const double t = -0.25 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_d) + 0.25 * std::sqrt(m0_b) * std::sqrt(n0_c) * std::sqrt(n0_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_b) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_b) * std::sqrt(n0_c);
+        const double t = -0.25 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_d) + 0.25 * std::sqrt(m0_b) * std::sqrt(n0_c * n0_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_b) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_b * n0_c);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 0 && b == 12) {
-        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n0_c) * std::sqrt(n0_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_b);
+        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n0_c * n0_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_b);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 0 && b == 13) {
-        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n0_c) * std::sqrt(n0_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_b);
+        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n0_c * n0_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_b);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 0 && b == 15) {
-        const double t0 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t0 = 0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t1 = 0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d);
         block_out[1 * N + 1] = t1;
-        const double t2 = 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t2 = 0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b);
         block_out[2 * N + 2] = t2;
-        const double t3 = 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t3 = 0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 1 && b == 3) {
-        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) - 0.25 * std::sqrt(m0_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(m0_d) * std::sqrt(n1_c * n1_d);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
@@ -2658,33 +2658,33 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 1 && b == 6) {
-        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_b) + 0.25 * std::sqrt(m0_b) * std::sqrt(n0_b) * std::sqrt(n0_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_c) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) + 0.25 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 1 && b == 7) {
-        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_d) - 0.25 * std::sqrt(m0_b) * std::sqrt(n0_c) * std::sqrt(n0_d) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_b) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_b) * std::sqrt(n0_c);
+        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_d) - 0.25 * std::sqrt(m0_b) * std::sqrt(n0_c * n0_d) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_b) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_b * n0_c);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 1 && b == 8) {
-        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_c);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 1 && b == 9) {
-        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n1_b * n1_d);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 1 && b == 11) {
-        const double t0 = std::sqrt(m0_b) * std::sqrt(m0_d);
+        const double t0 = std::sqrt(m0_b * m0_d);
         block_out[1 * N + 1] = t0;
-        const double t1 = -std::sqrt(m0_b) * std::sqrt(m0_d);
+        const double t1 = -std::sqrt(m0_b * m0_d);
         block_out[3 * N + 3] = t1;
     }
 
@@ -2701,13 +2701,13 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 1 && b == 14) {
-        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_d) + 0.25 * std::sqrt(m0_b) * std::sqrt(n0_c) * std::sqrt(n0_d) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_b) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_b) * std::sqrt(n0_c);
+        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_d) + 0.25 * std::sqrt(m0_b) * std::sqrt(n0_c * n0_d) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_b) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_b * n0_c);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 1 && b == 15) {
-        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) - 0.25 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n1_c * n1_d) - 0.25 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_b);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
@@ -2719,7 +2719,7 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 2 && b == 3) {
-        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_b) - 0.25 * std::sqrt(m0_c) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(m0_c) * std::sqrt(n1_c * n1_d);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
@@ -2737,33 +2737,33 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 2 && b == 6) {
-        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n0_b) * std::sqrt(n0_c) - 0.25 * std::sqrt(m0_a) * std::sqrt(n0_c) * std::sqrt(n0_d) - 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_b) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n0_b * n0_c) - 0.25 * std::sqrt(m0_a) * std::sqrt(n0_c * n0_d) - 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_b) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_d);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 2 && b == 7) {
-        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_b) + 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_b) * std::sqrt(n0_c) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_c) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_b) + 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_c * n0_d);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 2 && b == 8) {
-        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_c);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 2 && b == 9) {
-        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(m0_c) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(m0_c) * std::sqrt(n1_b * n1_d);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 2 && b == 10) {
-        const double t0 = std::sqrt(m0_a) * std::sqrt(m0_c);
+        const double t0 = std::sqrt(m0_a * m0_c);
         block_out[0 * N + 0] = t0;
-        const double t1 = -std::sqrt(m0_a) * std::sqrt(m0_c);
+        const double t1 = -std::sqrt(m0_a * m0_c);
         block_out[2 * N + 2] = t1;
     }
 
@@ -2780,13 +2780,13 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 2 && b == 14) {
-        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n0_b) * std::sqrt(n0_c) + 0.25 * std::sqrt(m0_a) * std::sqrt(n0_c) * std::sqrt(n0_d) - 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_b) - 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m0_a) * std::sqrt(n0_c * n0_d) - 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_b) - 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_d);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 2 && b == 15) {
-        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n1_c) * std::sqrt(n1_d) - 0.25 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n1_c * n1_d) - 0.25 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_b);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
@@ -2798,94 +2798,94 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 3 && b == 4) {
-        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_b) - 0.25 * std::sqrt(m1_b) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_c) - 0.25 * std::sqrt(m1_c) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(m1_b) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_c) - 0.25 * std::sqrt(m1_c) * std::sqrt(n1_c * n1_d);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 3 && b == 5) {
-        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_b) - 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_b) * std::sqrt(n1_d) - 0.25 * std::sqrt(m1_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_b * n1_d) - 0.25 * std::sqrt(m1_d) * std::sqrt(n1_c * n1_d);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 3 && b == 6) {
-        const double t0 = 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t0 = 0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t1 = 0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b);
         block_out[1 * N + 1] = t1;
-        const double t2 = -0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t2 = -0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d);
         block_out[2 * N + 2] = t2;
-        const double t3 = -0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t3 = -0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 3 && b == 7) {
-        const double t0 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t0 = 0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t1 = 0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b);
         block_out[1 * N + 1] = t1;
-        const double t2 = -0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t2 = -0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d);
         block_out[2 * N + 2] = t2;
-        const double t3 = -0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t3 = -0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 3 && b == 10) {
-        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n1_c) * std::sqrt(n1_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_b);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 3 && b == 11) {
-        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_b);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 3 && b == 12) {
-        const double t = -0.25 * std::sqrt(m1_a) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(m1_a) * std::sqrt(n1_c) * std::sqrt(n1_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_b) - 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t = -0.25 * std::sqrt(m1_a) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(m1_a) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_c);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 3 && b == 13) {
-        const double t = -0.25 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(m1_b) * std::sqrt(n1_c) * std::sqrt(n1_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_b) - 0.25 * std::sqrt(m1_c) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t = -0.25 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(m1_b) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(m1_c) * std::sqrt(n1_b * n1_d);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 3 && b == 14) {
-        const double t0 = 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t0 = 0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t1 = 0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b);
         block_out[1 * N + 1] = t1;
-        const double t2 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t2 = 0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d);
         block_out[2 * N + 2] = t2;
-        const double t3 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t3 = 0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 4 && b == 6) {
-        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n0_b) * std::sqrt(n0_c) + 0.25 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_d);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 4 && b == 7) {
-        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n0_b) * std::sqrt(n0_c);
+        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n0_b * n0_c);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 4 && b == 8) {
-        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(m1_b) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(m1_b) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_c * n1_d);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 4 && b == 9) {
-        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_c) - 0.25 * std::sqrt(m1_b) * std::sqrt(n1_c) * std::sqrt(n1_d) - 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_c) - 0.25 * std::sqrt(m1_b) * std::sqrt(n1_c * n1_d) - 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_b * n1_d);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
@@ -2903,20 +2903,20 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 4 && b == 13) {
-        const double t0 = std::sqrt(m1_b) * std::sqrt(m1_c);
+        const double t0 = std::sqrt(m1_b * m1_c);
         block_out[1 * N + 1] = t0;
-        const double t1 = -std::sqrt(m1_b) * std::sqrt(m1_c);
+        const double t1 = -std::sqrt(m1_b * m1_c);
         block_out[2 * N + 2] = t1;
     }
 
     if (a == 4 && b == 14) {
-        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n0_c) * std::sqrt(n0_d) - 0.25 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_b);
+        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n0_c * n0_d) - 0.25 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_b);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 4 && b == 15) {
-        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(m1_b) * std::sqrt(n1_c) * std::sqrt(n1_d) - 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_b) - 0.25 * std::sqrt(m1_c) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(m1_b) * std::sqrt(n1_c * n1_d) - 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(m1_c) * std::sqrt(n1_b * n1_d);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
@@ -2934,25 +2934,25 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 5 && b == 6) {
-        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n0_b) * std::sqrt(n0_c) + 0.25 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_d);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 5 && b == 7) {
-        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n0_b) * std::sqrt(n0_c);
+        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n0_b * n0_c);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 5 && b == 8) {
-        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n1_b) * std::sqrt(n1_d) - 0.25 * std::sqrt(m1_a) * std::sqrt(n1_c) * std::sqrt(n1_d) - 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n1_b * n1_d) - 0.25 * std::sqrt(m1_a) * std::sqrt(n1_c * n1_d) - 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_c);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 5 && b == 9) {
-        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_c * n1_d);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
@@ -2970,20 +2970,20 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 5 && b == 12) {
-        const double t0 = std::sqrt(m1_a) * std::sqrt(m1_d);
+        const double t0 = std::sqrt(m1_a * m1_d);
         block_out[0 * N + 0] = t0;
-        const double t1 = -std::sqrt(m1_a) * std::sqrt(m1_d);
+        const double t1 = -std::sqrt(m1_a * m1_d);
         block_out[3 * N + 3] = t1;
     }
 
     if (a == 5 && b == 14) {
-        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n0_c) * std::sqrt(n0_d) - 0.25 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_b);
+        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n0_c * n0_d) - 0.25 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_b);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 5 && b == 15) {
-        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(m1_a) * std::sqrt(n1_c) * std::sqrt(n1_d) - 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_b) - 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(m1_a) * std::sqrt(n1_c * n1_d) - 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_c);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
@@ -3001,186 +3001,186 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 6 && b == 8) {
-        const double t0 = 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t0 = 0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t1 = 0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d);
         block_out[1 * N + 1] = t1;
-        const double t2 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t2 = 0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c);
         block_out[2 * N + 2] = t2;
-        const double t3 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t3 = 0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 6 && b == 9) {
-        const double t0 = 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t0 = 0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t1 = 0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c);
         block_out[1 * N + 1] = t1;
-        const double t2 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t2 = 0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d);
         block_out[2 * N + 2] = t2;
-        const double t3 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t3 = 0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 6 && b == 10) {
-        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_b) - 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_b) * std::sqrt(n0_c) - 0.25 * std::sqrt(m0_c) * std::sqrt(n0_c) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_b) - 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_b * n0_c) - 0.25 * std::sqrt(m0_c) * std::sqrt(n0_c * n0_d);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 6 && b == 11) {
-        const double t = -0.25 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_d) - 0.25 * std::sqrt(m0_b) * std::sqrt(n0_c) * std::sqrt(n0_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_b) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_b) * std::sqrt(n0_c);
+        const double t = -0.25 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_d) - 0.25 * std::sqrt(m0_b) * std::sqrt(n0_c * n0_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_b) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_b * n0_c);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 6 && b == 12) {
-        const double t = -0.25 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n0_b) * std::sqrt(n0_c);
+        const double t = -0.25 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n0_b * n0_c);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 6 && b == 13) {
-        const double t = -0.25 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n0_b) * std::sqrt(n0_c);
+        const double t = -0.25 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n0_b * n0_c);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 6 && b == 15) {
-        const double t0 = 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t0 = 0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t1 = 0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d);
         block_out[1 * N + 1] = t1;
-        const double t2 = -0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t2 = -0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b);
         block_out[2 * N + 2] = t2;
-        const double t3 = -0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t3 = -0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 7 && b == 8) {
-        const double t0 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t0 = 0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t1 = 0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d);
         block_out[1 * N + 1] = t1;
-        const double t2 = 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t2 = 0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c);
         block_out[2 * N + 2] = t2;
-        const double t3 = 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t3 = 0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 7 && b == 9) {
-        const double t0 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t0 = 0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t1 = 0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c);
         block_out[1 * N + 1] = t1;
-        const double t2 = 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t2 = 0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d);
         block_out[2 * N + 2] = t2;
-        const double t3 = 0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t3 = 0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 7 && b == 10) {
-        const double t = -0.25 * std::sqrt(m0_a) * std::sqrt(n0_b) * std::sqrt(n0_c) - 0.25 * std::sqrt(m0_a) * std::sqrt(n0_c) * std::sqrt(n0_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_b) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a) * std::sqrt(n0_d);
+        const double t = -0.25 * std::sqrt(m0_a) * std::sqrt(n0_b * n0_c) - 0.25 * std::sqrt(m0_a) * std::sqrt(n0_c * n0_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_b) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_a * n0_d);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 7 && b == 11) {
-        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_b) - 0.25 * std::sqrt(m0_b) * std::sqrt(n0_b) * std::sqrt(n0_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_d) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_c) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) - 0.25 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_d) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 7 && b == 12) {
-        const double t = -0.25 * std::sqrt(m1_a) * std::sqrt(n0_b) * std::sqrt(n0_c) + 0.25 * std::sqrt(m1_d) * std::sqrt(n0_a) * std::sqrt(n0_d);
+        const double t = -0.25 * std::sqrt(m1_a) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m1_d) * std::sqrt(n0_a * n0_d);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 7 && b == 13) {
-        const double t = -0.25 * std::sqrt(m1_b) * std::sqrt(n0_b) * std::sqrt(n0_c) + 0.25 * std::sqrt(m1_c) * std::sqrt(n0_a) * std::sqrt(n0_d);
+        const double t = -0.25 * std::sqrt(m1_b) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m1_c) * std::sqrt(n0_a * n0_d);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 7 && b == 15) {
-        const double t0 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t0 = 0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t1 = 0.5 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d);
         block_out[1 * N + 1] = t1;
-        const double t2 = -0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t2 = -0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b);
         block_out[2 * N + 2] = t2;
-        const double t3 = -0.5 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t3 = -0.5 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 8 && b == 10) {
-        const double t = -0.25 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(m0_c) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t = -0.25 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(m0_c) * std::sqrt(n1_b * n1_d);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 8 && b == 11) {
-        const double t = -0.25 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t = -0.25 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n1_b * n1_d);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 8 && b == 12) {
-        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_b) - 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_b) * std::sqrt(n1_d) - 0.25 * std::sqrt(m1_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_b * n1_d) - 0.25 * std::sqrt(m1_d) * std::sqrt(n1_c * n1_d);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 8 && b == 13) {
-        const double t = -0.25 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_c) - 0.25 * std::sqrt(m1_b) * std::sqrt(n1_c) * std::sqrt(n1_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t = -0.25 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_c) - 0.25 * std::sqrt(m1_b) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_b * n1_d);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 8 && b == 14) {
-        const double t0 = 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t0 = 0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t1 = 0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d);
         block_out[1 * N + 1] = t1;
-        const double t2 = -0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t2 = -0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c);
         block_out[2 * N + 2] = t2;
-        const double t3 = -0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t3 = -0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c);
         block_out[3 * N + 3] = t3;
     }
 
     if (a == 9 && b == 10) {
-        const double t = -0.25 * std::sqrt(m0_a) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t = -0.25 * std::sqrt(m0_a) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n1_a * n1_c);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 9 && b == 11) {
-        const double t = -0.25 * std::sqrt(m0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t = -0.25 * std::sqrt(m0_b) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n1_a * n1_c);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 9 && b == 12) {
-        const double t = -0.25 * std::sqrt(m1_a) * std::sqrt(n1_b) * std::sqrt(n1_d) - 0.25 * std::sqrt(m1_a) * std::sqrt(n1_c) * std::sqrt(n1_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t = -0.25 * std::sqrt(m1_a) * std::sqrt(n1_b * n1_d) - 0.25 * std::sqrt(m1_a) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_a * n1_c);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 9 && b == 13) {
-        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_b) - 0.25 * std::sqrt(m1_b) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_c) - 0.25 * std::sqrt(m1_c) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(m1_b) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_c) - 0.25 * std::sqrt(m1_c) * std::sqrt(n1_c * n1_d);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 9 && b == 14) {
-        const double t0 = 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t0 = 0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+        const double t1 = 0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c);
         block_out[1 * N + 1] = t1;
-        const double t2 = -0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t2 = -0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d);
         block_out[2 * N + 2] = t2;
-        const double t3 = -0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d);
+        const double t3 = -0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d);
         block_out[3 * N + 3] = t3;
     }
 
@@ -3197,13 +3197,13 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 10 && b == 14) {
-        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_b) + 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a) * std::sqrt(n0_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_b) * std::sqrt(n0_c) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_c) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_b) + 0.25 * std::sqrt(m0_a) * std::sqrt(n0_a * n0_d) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m0_c) * std::sqrt(n0_c * n0_d);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
 
     if (a == 10 && b == 15) {
-        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(m0_c) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m0_a) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(m0_c) * std::sqrt(n1_c * n1_d);
         block_out[1 * N + 3] = t;
         block_out[3 * N + 1] = t;
     }
@@ -3227,13 +3227,13 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 11 && b == 14) {
-        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a) * std::sqrt(n0_b) + 0.25 * std::sqrt(m0_b) * std::sqrt(n0_b) * std::sqrt(n0_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a) * std::sqrt(n0_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_c) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) + 0.25 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_d) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
 
     if (a == 11 && b == 15) {
-        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(m0_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(m0_d) * std::sqrt(n1_c * n1_d);
         block_out[0 * N + 2] = t;
         block_out[2 * N + 0] = t;
     }
@@ -3245,13 +3245,13 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 12 && b == 14) {
-        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n0_a) * std::sqrt(n0_b) + 0.25 * std::sqrt(m1_d) * std::sqrt(n0_c) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n0_a * n0_b) + 0.25 * std::sqrt(m1_d) * std::sqrt(n0_c * n0_d);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
 
     if (a == 12 && b == 15) {
-        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(m1_a) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(m1_d) * std::sqrt(n1_c * n1_d);
         block_out[1 * N + 2] = t;
         block_out[2 * N + 1] = t;
     }
@@ -3269,13 +3269,13 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 13 && b == 14) {
-        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n0_a) * std::sqrt(n0_b) + 0.25 * std::sqrt(m1_c) * std::sqrt(n0_c) * std::sqrt(n0_d);
+        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n0_a * n0_b) + 0.25 * std::sqrt(m1_c) * std::sqrt(n0_c * n0_d);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
 
     if (a == 13 && b == 15) {
-        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(m1_b) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t = 0.25 * std::sqrt(m1_b) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(m1_b) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(m1_c) * std::sqrt(n1_c * n1_d);
         block_out[0 * N + 3] = t;
         block_out[3 * N + 0] = t;
     }
@@ -3293,13 +3293,13 @@ void compute_RDM_block(int K_i, int K_j,
     }
 
     if (a == 14 && b == 15) {
-        const double t0 = 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t0 = 0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d);
         block_out[0 * N + 0] = t0;
-        const double t1 = 0.5 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+        const double t1 = 0.5 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d);
         block_out[1 * N + 1] = t1;
-        const double t2 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t2 = 0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b);
         block_out[2 * N + 2] = t2;
-        const double t3 = 0.5 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b);
+        const double t3 = 0.5 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b);
         block_out[3 * N + 3] = t3;
     }
 }
@@ -3329,19 +3329,19 @@ void fill_SI_overlap(const FONSnapshot& fons,
     S[0 * n + 0] = 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_d + 0.25 * n0_b * n0_c + 0.25 * n0_c * n0_d;
 
     // S[0][3]: PPS1-PPS2
-    S[0 * n + 3] = 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+    S[0 * n + 3] = 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d);
     S[3 * n + 0] = S[0 * n + 3];
 
     // S[0][8]: PPS1-DES3
-    S[0 * n + 8] = 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+    S[0 * n + 8] = 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c);
     S[8 * n + 0] = S[0 * n + 8];
 
     // S[0][9]: PPS1-DES4
-    S[0 * n + 9] = 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) - 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d);
+    S[0 * n + 9] = 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d);
     S[9 * n + 0] = S[0 * n + 9];
 
     // S[0][15]: PPS1-DDES2
-    S[0 * n + 15] = 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b);
+    S[0 * n + 15] = 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b);
     S[15 * n + 0] = S[0 * n + 15];
 
     // S[1][1]: OSS1
@@ -3354,15 +3354,15 @@ void fill_SI_overlap(const FONSnapshot& fons,
     S[3 * n + 3] = 0.25 * n1_a * n1_b + 0.25 * n1_a * n1_c + 0.25 * n1_b * n1_d + 0.25 * n1_c * n1_d;
 
     // S[3][6]: PPS2-DES1
-    S[3 * n + 6] = -0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b);
+    S[3 * n + 6] = -0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b);
     S[6 * n + 3] = S[3 * n + 6];
 
     // S[3][7]: PPS2-DES2
-    S[3 * n + 7] = 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d);
+    S[3 * n + 7] = 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d);
     S[7 * n + 3] = S[3 * n + 7];
 
     // S[3][14]: PPS2-DDES1
-    S[3 * n + 14] = 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_c) * std::sqrt(n1_d) + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b);
+    S[3 * n + 14] = 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b);
     S[14 * n + 3] = S[3 * n + 14];
 
     // S[4][4]: OSS3
@@ -3375,44 +3375,44 @@ void fill_SI_overlap(const FONSnapshot& fons,
     S[6 * n + 6] = 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_d + 0.25 * n0_b * n0_c + 0.25 * n0_c * n0_d;
 
     // S[6][8]: DES1-DES3
-    S[6 * n + 8] = 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d);
+    S[6 * n + 8] = 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d);
     S[8 * n + 6] = S[6 * n + 8];
 
     // S[6][9]: DES1-DES4
-    S[6 * n + 9] = 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c);
+    S[6 * n + 9] = 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c);
     S[9 * n + 6] = S[6 * n + 9];
 
     // S[6][15]: DES1-DDES2
-    S[6 * n + 15] = -0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_c) * std::sqrt(n1_d);
+    S[6 * n + 15] = -0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_c * n1_d);
     S[15 * n + 6] = S[6 * n + 15];
 
     // S[7][7]: DES2
     S[7 * n + 7] = 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_d + 0.25 * n0_b * n0_c + 0.25 * n0_c * n0_d;
 
     // S[7][8]: DES2-DES3
-    S[7 * n + 8] = 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_c);
+    S[7 * n + 8] = 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_c);
     S[8 * n + 7] = S[7 * n + 8];
 
     // S[7][9]: DES2-DES4
-    S[7 * n + 9] = 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_b) * std::sqrt(n1_d);
+    S[7 * n + 9] = 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_b * n1_d);
     S[9 * n + 7] = S[7 * n + 9];
 
     // S[7][15]: DES2-DDES2
-    S[7 * n + 15] = 0.25 * std::sqrt(n0_a) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d) - 0.25 * std::sqrt(n0_b) * std::sqrt(n0_c) * std::sqrt(n1_a) * std::sqrt(n1_b);
+    S[7 * n + 15] = 0.25 * std::sqrt(n0_a * n0_d) * std::sqrt(n1_c * n1_d) - 0.25 * std::sqrt(n0_b * n0_c) * std::sqrt(n1_a * n1_b);
     S[15 * n + 7] = S[7 * n + 15];
 
     // S[8][8]: DES3
     S[8 * n + 8] = 0.25 * n1_a * n1_b + 0.25 * n1_a * n1_c + 0.25 * n1_b * n1_d + 0.25 * n1_c * n1_d;
 
     // S[8][14]: DES3-DDES1
-    S[8 * n + 14] = -0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_c) + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_b) * std::sqrt(n1_d);
+    S[8 * n + 14] = -0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_c) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_d);
     S[14 * n + 8] = S[8 * n + 14];
 
     // S[9][9]: DES4
     S[9 * n + 9] = 0.25 * n1_a * n1_b + 0.25 * n1_a * n1_c + 0.25 * n1_b * n1_d + 0.25 * n1_c * n1_d;
 
     // S[9][14]: DES4-DDES1
-    S[9 * n + 14] = -0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_b) * std::sqrt(n1_d) + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_a) * std::sqrt(n1_c);
+    S[9 * n + 14] = -0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_d) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_c);
     S[14 * n + 9] = S[9 * n + 14];
 
     // S[10][10]: OSS_DES1
@@ -3431,7 +3431,7 @@ void fill_SI_overlap(const FONSnapshot& fons,
     S[14 * n + 14] = 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_d + 0.25 * n0_b * n0_c + 0.25 * n0_c * n0_d;
 
     // S[14][15]: DDES1-DDES2
-    S[14 * n + 15] = 0.25 * std::sqrt(n0_a) * std::sqrt(n0_b) * std::sqrt(n1_a) * std::sqrt(n1_b) + 0.25 * std::sqrt(n0_c) * std::sqrt(n0_d) * std::sqrt(n1_c) * std::sqrt(n1_d);
+    S[14 * n + 15] = 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d);
     S[15 * n + 14] = S[14 * n + 15];
 
     // S[15][15]: DDES2

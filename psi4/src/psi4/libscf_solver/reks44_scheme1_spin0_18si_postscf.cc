@@ -4766,12 +4766,12 @@ void REKS44_Scheme1_Spin0_18SI::fill_diabatic_RDM(
     // rho^[OSS1, OSS_DES2] block
     // ------------------------------------------------------------------
     {   // (b, b)
-        double t = f_interp(m0_b * m0_d);
+        double t = std::sqrt(m0_b * m0_d);
         rho[((1 * n_si + 11) * n_active + 1) * n_active + 1] += t;
         rho[((11 * n_si + 1) * n_active + 1) * n_active + 1] += t;
     }
     {   // (d, d)
-        double t = -f_interp(m0_b * m0_d);
+        double t = -std::sqrt(m0_b * m0_d);
         rho[((1 * n_si + 11) * n_active + 3) * n_active + 3] += t;
         rho[((11 * n_si + 1) * n_active + 3) * n_active + 3] += t;
     }
@@ -4930,12 +4930,12 @@ void REKS44_Scheme1_Spin0_18SI::fill_diabatic_RDM(
     // rho^[OSS2, OSS_DES1] block
     // ------------------------------------------------------------------
     {   // (a, a)
-        double t = f_interp(m0_a * m0_c);
+        double t = std::sqrt(m0_a * m0_c);
         rho[((2 * n_si + 10) * n_active + 0) * n_active + 0] += t;
         rho[((10 * n_si + 2) * n_active + 0) * n_active + 0] += t;
     }
     {   // (c, c)
-        double t = -f_interp(m0_a * m0_c);
+        double t = -std::sqrt(m0_a * m0_c);
         rho[((2 * n_si + 10) * n_active + 2) * n_active + 2] += t;
         rho[((10 * n_si + 2) * n_active + 2) * n_active + 2] += t;
     }
@@ -5234,12 +5234,12 @@ void REKS44_Scheme1_Spin0_18SI::fill_diabatic_RDM(
     // rho^[OSS3, OSS_DES4] block
     // ------------------------------------------------------------------
     {   // (b, b)
-        double t = f_interp(m1_b * m1_c);
+        double t = std::sqrt(m1_b * m1_c);
         rho[((4 * n_si + 13) * n_active + 1) * n_active + 1] += t;
         rho[((13 * n_si + 4) * n_active + 1) * n_active + 1] += t;
     }
     {   // (c, c)
-        double t = -f_interp(m1_b * m1_c);
+        double t = -std::sqrt(m1_b * m1_c);
         rho[((4 * n_si + 13) * n_active + 2) * n_active + 2] += t;
         rho[((13 * n_si + 4) * n_active + 2) * n_active + 2] += t;
     }
@@ -5374,12 +5374,12 @@ void REKS44_Scheme1_Spin0_18SI::fill_diabatic_RDM(
     // rho^[OSS4, OSS_DES3] block
     // ------------------------------------------------------------------
     {   // (a, a)
-        double t = f_interp(m1_a * m1_d);
+        double t = std::sqrt(m1_a * m1_d);
         rho[((5 * n_si + 12) * n_active + 0) * n_active + 0] += t;
         rho[((12 * n_si + 5) * n_active + 0) * n_active + 0] += t;
     }
     {   // (d, d)
-        double t = -f_interp(m1_a * m1_d);
+        double t = -std::sqrt(m1_a * m1_d);
         rho[((5 * n_si + 12) * n_active + 3) * n_active + 3] += t;
         rho[((12 * n_si + 5) * n_active + 3) * n_active + 3] += t;
     }

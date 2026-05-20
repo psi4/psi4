@@ -304,9 +304,24 @@ inline void jacobi_diagonalize(double* H, int n, std::vector<double>& eigenvalue
 }
 
 /**
- * Solve H*c = E*S*c via Tikhonov-regularized Lowdin.
- * Returns all n eigenvalues; null-space states cluster at mu/sigma.
- * H_in, S_in: row-major n*n symmetric (not destroyed). Outputs sized to n / n*n.
+ * Solve H*c = E*S*c via rank-revealing Lowdin (canonical orthogonalization
+ * with truncation of S-null modes).
+ *
+ * Diagonalize S = U diag(s) U^T. Partition s_i into active (s_i > sigma) and
+ * null (s_i <= sigma). Build X = U_active diag(1/sqrt(s_active)). Project
+ * Hp = X^T H X (size na x na) and diagonalize Hp.
+ *
+ * Output eigvecs: column j of eigenvectors[i*n+j] is the j-th eigvec.
+ * First na entries: physical eigvals (sorted ascending); last n-na entries:
+ * sentinel value (mu/sigma) with eigvec set to the S-null direction so
+ * c^T S c ~ 0 marks them as non-physical via the standard Mulliken test.
+ *
+ * Unlike Tikhonov regularization (h/sqrt((s+sigma)(s+sigma)) with
+ * mu*sigma/(s+sigma)^2 penalty), this scheme has no 1/sqrt(sigma) amplification
+ * of FP noise into physical eigvals: identical-to-machine-precision (H, S)
+ * inputs produce identical-to-machine-precision physical eigvals.
+ *
+ * H_in, S_in: row-major n*n symmetric (not destroyed). Outputs sized n / n*n.
  */
 inline void generalized_diagonalize(double* H_in, double* S_in, int n,
                                      std::vector<double>& eigenvalues,
@@ -314,45 +329,78 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
                                      double sigma = 1e-10,
                                      double mu = 10.0) {
     std::vector<double> S_copy(S_in, S_in + n * n);
-    std::vector<double> s_evals, s_evecs;
+    std::vector<double> s_evals, s_evecs;  // s_evecs[i*n+k] = i-th comp of k-th S-eigvec
     jacobi_diagonalize(S_copy.data(), n, s_evals, s_evecs);
 
-    // h = U^T * H * U
-    std::vector<double> tmp(n * n, 0.0);
-    for (int i = 0; i < n; ++i)
-        for (int j = 0; j < n; ++j)
-            for (int k = 0; k < n; ++k)
-                tmp[i * n + j] += H_in[i * n + k] * s_evecs[k * n + j];
+    // jacobi sorts ascending: nulls at front, physicals at back.
+    std::vector<int> active_idx;
+    std::vector<int> null_idx;
+    for (int k = 0; k < n; ++k) {
+        if (s_evals[k] > sigma) active_idx.push_back(k);
+        else                    null_idx.push_back(k);
+    }
+    const int na = static_cast<int>(active_idx.size());
+    const int nn = static_cast<int>(null_idx.size());
 
-    std::vector<double> h(n * n, 0.0);
-    for (int i = 0; i < n; ++i)
-        for (int j = 0; j < n; ++j)
-            for (int k = 0; k < n; ++k)
-                h[i * n + j] += s_evecs[k * n + i] * tmp[k * n + j];
+    eigenvalues.assign(n, 0.0);
+    eigenvectors.assign(n * n, 0.0);
 
-    // H''_ij = h_ij / sqrt((s_i+sigma)(s_j+sigma)) + mu*sigma*delta_ij/(s_i+sigma)^2
-    std::vector<double> Hp(n * n);
-    for (int i = 0; i < n; ++i) {
-        double si_reg = std::max(s_evals[i], 0.0) + sigma;
-        for (int j = 0; j < n; ++j) {
-            double sj_reg = std::max(s_evals[j], 0.0) + sigma;
-            Hp[i * n + j] = h[i * n + j] / std::sqrt(si_reg * sj_reg);
+    if (na > 0) {
+        // X[i, j_active] = U[i, active_idx[j_active]] / sqrt(s[active_idx[j_active]])
+        std::vector<double> X(static_cast<size_t>(n) * na, 0.0);
+        for (int ja = 0; ja < na; ++ja) {
+            const int k = active_idx[ja];
+            const double inv_sqrt = 1.0 / std::sqrt(s_evals[k]);
+            for (int i = 0; i < n; ++i) X[i * na + ja] = s_evecs[i * n + k] * inv_sqrt;
         }
-        Hp[i * n + i] += mu * sigma / (si_reg * si_reg);
+
+        // tmp[i, ja] = sum_k H[i, k] * X[k, ja]   (n x na)
+        std::vector<double> tmp(static_cast<size_t>(n) * na, 0.0);
+        for (int i = 0; i < n; ++i)
+            for (int ja = 0; ja < na; ++ja) {
+                double s_val = 0.0;
+                for (int k = 0; k < n; ++k) s_val += H_in[i * n + k] * X[k * na + ja];
+                tmp[i * na + ja] = s_val;
+            }
+
+        // Hp[ia, ja] = sum_i X[i, ia] * tmp[i, ja]   (na x na)
+        std::vector<double> Hp(static_cast<size_t>(na) * na, 0.0);
+        for (int ia = 0; ia < na; ++ia)
+            for (int ja = 0; ja < na; ++ja) {
+                double s_val = 0.0;
+                for (int i = 0; i < n; ++i) s_val += X[i * na + ia] * tmp[i * na + ja];
+                Hp[ia * na + ja] = s_val;
+            }
+        // Symmetrize: FP noise can break exact symmetry.
+        for (int i = 0; i < na; ++i)
+            for (int j = i + 1; j < na; ++j) {
+                const double avg = 0.5 * (Hp[i * na + j] + Hp[j * na + i]);
+                Hp[i * na + j] = Hp[j * na + i] = avg;
+            }
+
+        std::vector<double> hp_evals, hp_evecs;
+        jacobi_diagonalize(Hp.data(), na, hp_evals, hp_evecs);
+
+        // c = X * cp; column j of phys_eigvec is j-th physical eigvec, components in n-dim.
+        for (int j = 0; j < na; ++j) {
+            eigenvalues[j] = hp_evals[j];
+            for (int i = 0; i < n; ++i) {
+                double s_val = 0.0;
+                for (int k = 0; k < na; ++k) s_val += X[i * na + k] * hp_evecs[k * na + j];
+                eigenvectors[i * n + j] = s_val;
+            }
+        }
     }
 
-    std::vector<double> hp_evals, hp_evecs;
-    jacobi_diagonalize(Hp.data(), n, hp_evals, hp_evecs);
-
-    // Back-transform c = X * c' with X = U * diag(1/sqrt(s+sigma))
-    eigenvalues = std::move(hp_evals);
-    eigenvectors.assign(n * n, 0.0);
-    for (int i = 0; i < n; ++i)
-        for (int j = 0; j < n; ++j)
-            for (int k = 0; k < n; ++k) {
-                double x_ik = s_evecs[i * n + k] / std::sqrt(std::max(s_evals[k], 0.0) + sigma);
-                eigenvectors[i * n + j] += x_ik * hp_evecs[k * n + j];
-            }
+    // Null states: column = original S-null eigvec; eigval = sentinel mu/sigma.
+    // c^T S c = s_null ~ 0 so is_physical() returns false on these.
+    const double sentinel = mu / sigma;
+    for (int kn = 0; kn < nn; ++kn) {
+        const int j = na + kn;
+        const int s_k = null_idx[kn];
+        eigenvalues[j] = sentinel;
+        for (int i = 0; i < n; ++i) eigenvectors[i * n + j] = s_evecs[i * n + s_k];
+    }
 }
 
 }  // namespace reks

@@ -97,7 +97,8 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_27si(doub
 }
 
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, int L, int K, int G,
-                                                         double w_pps, int scheme) {
+                                                         double w_pps, int scheme,
+                                                         bool include_hs) {
     using Key = std::tuple<int,int,int,int,int,int,int>;
     using FactoryFn = std::unique_ptr<REKSActiveSpace>(*)(double, bool);
 
@@ -139,7 +140,6 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, in
         throw PSIEXCEPTION(msg);
     }
 
-    bool include_hs = (L > M / 2 + 1);
     auto space = it->second(w_pps, include_hs);
     space->scheme_ = scheme;
     return space;
@@ -1524,6 +1524,7 @@ REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
 
     // SI composition with Mulliken weights w_j = c_j*(Sc)_j; |c^T S c|~1 = physical
     // eigenvector, ~0 = Tikhonov null-space artifact (positive E is OK on its own).
+    result.mulliken_weights.assign(n, 0.0);
     auto names = get_si_config_names();
     outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
     std::vector<double> Sc(n);
@@ -1536,6 +1537,7 @@ REKSActiveSpace::SIResult REKSActiveSpace::diagonalize_hamiltonian(
             }
             cSc += result.coeffs[i * n + j] * Sc[j];
         }
+        result.mulliken_weights[i] = cSc;
 
         const char* flag = (std::abs(cSc) < 0.5) ? "  [null-space]" : "";
         outfile->Printf("    E[%2d] = %20.12f%s  ", i, result.energies[i], flag);
