@@ -41,6 +41,7 @@
 
 #include "reks_active_space.h"
 #include "reks_fon_solver.h"
+#include "reks_reel.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libqt/qt.h"
@@ -167,6 +168,44 @@ std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_sa(int N, int M, int S,
 
 void REKSActiveSpace::import_sa_state(const REKSActiveSpace&) {
     throw PSIEXCEPTION("import_sa_state not implemented for this active space variant");
+}
+
+// FONs live in reel_->fon_state when reel_ is set; n_geminals_[g] / m_geminals_[g]
+// mirror them so direct reads of n_geminals_[g].fon_p inside generated
+// reksNN_*_scf.cc / *_postscf.cc keep seeing the current value. [KKK]
+
+REKSActiveSpace::Geminal REKSActiveSpace::n_geminal(int g) const {
+    Geminal out = n_geminals_[g];
+    if (reel_) {
+        const auto& fon = reel_->fon_state.n_fons[g];
+        out.fon_p = fon.p;
+        out.fon_q = fon.q;
+    }
+    return out;
+}
+
+REKSActiveSpace::Geminal REKSActiveSpace::m_geminal(int g) const {
+    Geminal out = m_geminals_[g];
+    if (reel_) {
+        const auto& fon = reel_->fon_state.m_fons[g];
+        out.fon_p = fon.p;
+        out.fon_q = fon.q;
+    }
+    return out;
+}
+
+void REKSActiveSpace::set_n_fon(int g, double v) {
+    n_geminals_[g].set(v);
+    if (reel_) {
+        reel_->fon_state.n_fons[g] = {v, 2.0 - v};
+    }
+}
+
+void REKSActiveSpace::set_m_fon(int g, double v) {
+    m_geminals_[g].set(v);
+    if (reel_) {
+        reel_->fon_state.m_fons[g] = {v, 2.0 - v};
+    }
 }
 
 void REKSActiveSpace::set_sa_weights(const std::vector<double>& w) {
@@ -405,7 +444,7 @@ std::vector<double> REKSGeneratedSpace::get_n_fon_vector() const {
 void REKSGeneratedSpace::set_n_fon_vector(const std::vector<double>& fons) {
     const size_t n = std::min(n_geminals_.size(), fons.size());
     for (size_t i = 0; i < n; ++i) {
-        n_geminals_[i].set(fons[i]);
+        set_n_fon(static_cast<int>(i), fons[i]);
     }
 }
 
@@ -420,7 +459,7 @@ std::vector<double> REKSGeneratedSpace::get_m_fon_vector() const {
 void REKSGeneratedSpace::set_m_fon_vector(const std::vector<double>& fons) {
     const size_t n = std::min(m_geminals_.size(), fons.size());
     for (size_t i = 0; i < n; ++i) {
-        m_geminals_[i].set(fons[i]);
+        set_m_fon(static_cast<int>(i), fons[i]);
     }
 }
 

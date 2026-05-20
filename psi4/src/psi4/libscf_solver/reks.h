@@ -77,10 +77,9 @@ class REKS : public HF {
     /// Active space (SA module for SCF, SI modules for post-SCF).
     std::unique_ptr<reks::REKSActiveSpace> active_space_;
 
-    // ----- Phase 2 Studio dispatch infrastructure ---------------------------
-    // Built in reks_common_init for variants whose Studio is registered
-    // (currently REKS(2,2) scheme=0 spin=0). Driver consumers gate on
-    // studio_active_; unsupported variants run pure legacy.
+    // ----- Studio dispatch infrastructure -----------------------------------
+    // Populated by reks_common_init for Studio-supported variants. Driver
+    // consumers gate on studio_active_; unsupported variants run pure legacy.
 
     /// Variant-specific dispatch tables (fn pointers + static data).
     reks::arch::StudioRef studio_{};
@@ -100,8 +99,7 @@ class REKS : public HF {
     std::vector<reks::arch::Cassette> edit_lists_;
 
     /// HS overlay (Director-local additive contribution to E_SA). Populated
-    /// when active_space_->has_hs() at common_init time; consumed by future
-    /// Director migration. Phase 2.0 default-constructs (hs_active=false).
+    /// when active_space_->has_hs() at common_init time.
     reks::arch::SCFExtras scf_extras_;
 
     /// true iff Studio dispatch infrastructure was built for this run.
@@ -112,10 +110,6 @@ class REKS : public HF {
     /// is structurally truncated (e.g. REKS44/66 SA modules) and cannot be
     /// compared elementwise to Studio output; SELFCHECK rerun blocks must skip.
     [[nodiscard]] bool legacy_compute_comparable() const noexcept;
-
-    /// Copy active_space FON state into reel_.fon_state. Must be called before
-    /// every Studio dispatch consuming FONs. No-op when !studio_active_.
-    void sync_fons_to_reel();
 
     /// Director / Editor Crew functions live in their own namespaces in
     /// reks_director.{h,cc} / reks_editor.{h,cc}. Call-sites: this dispatcher

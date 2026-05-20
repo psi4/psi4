@@ -60,6 +60,8 @@ namespace reks {
 
 class ActiveEriTiles;
 
+namespace arch { struct Reel; }
+
 /**
  * @class REKSActiveSpace
  * @brief Abstract interface for REKS(N,M) active spaces; concrete subclasses
@@ -114,10 +116,15 @@ public:
 
     int n_n_geminals() const { return static_cast<int>(n_geminals_.size()); }
     int n_m_geminals() const { return static_cast<int>(m_geminals_.size()); }
-    const Geminal& n_geminal(int g) const { return n_geminals_[g]; }
-    const Geminal& m_geminal(int g) const { return m_geminals_[g]; }
-    void set_n_fon(int g, double v) { n_geminals_[g].set(v); }
-    void set_m_fon(int g, double v) { m_geminals_[g].set(v); }
+
+    // FONs spliced from reel_->fon_state when reel_ is set, else from the
+    // n_geminals_[g] / m_geminals_[g] mirror. Setters write reel_ and the
+    // mirror so direct reads of n_geminals_[g].fon_p in generated
+    // reksNN_*_scf.cc / *_postscf.cc stay current. [KKK]
+    [[nodiscard]] Geminal n_geminal(int g) const;
+    [[nodiscard]] Geminal m_geminal(int g) const;
+    void set_n_fon(int g, double v);
+    void set_m_fon(int g, double v);
 
     /// Number of GVB units (one per active-orbital grouping).
     int n_units() const { return static_cast<int>(units_.size()); }
@@ -704,6 +711,14 @@ public:
     virtual std::vector<double> initialize_fon_from_ci(
         const std::vector<double>& E_micro, int debug_level, int iteration = -1) const;
 
+    /// Wire the Reel that owns this space's FON state. Must be called once
+    /// after the Reel is allocated and before any FON read.
+    void set_reel(arch::Reel* r) { reel_ = r; }
+
+    /// FON-owning Reel, or nullptr in standalone unit-test / codegen-probe
+    /// instances that never call set_reel().
+    [[nodiscard]] arch::Reel* reel() const { return reel_; }
+
 protected:
     /// SA weight for PPS configuration (K=0); default 1/n_sa_configs.
     double w_pps_ = 1.0/2.0;
@@ -732,6 +747,9 @@ protected:
     /// reset_lagrangians()); m and n run independently.
     bool m_post_scf_optimized_ = false;
     bool n_post_scf_optimized_ = false;
+
+    /// Reel owning FON state. nullptr until set_reel().
+    arch::Reel* reel_ = nullptr;
 
 private:
     /// Cached SA JK index map: pattern -> JK batch index (-1 if not in SA batch)

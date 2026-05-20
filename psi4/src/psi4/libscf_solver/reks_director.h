@@ -47,8 +47,8 @@ namespace reks {
 namespace director {
 
 /// Aggregate per-K weights into the legacy-sized C_L vector. The SCFExtras
-/// hs overlay adds an HS slot when active. Caller must populate reel.fon_state
-/// before invocation (REKS::sync_fons_to_reel handles this in Phase 2).
+/// hs overlay adds an HS slot when active. reel.fon_state must be current;
+/// active_space->set_n_fon / set_m_fon write through to reel.
 void compute_weights(const arch::StudioRef&  studio,
                      const arch::Reel&       reel,
                      const arch::Cassette&   program,
@@ -215,7 +215,7 @@ void build_sa_focks_MO(
 /// driven over L in [0, studio.data->n_microstates).
 ///
 /// Pre:
-///   reel.fon_state synced (REKS::sync_fons_to_reel).
+///   reel.fon_state is current (set via active_space->set_n_fon / set_m_fon).
 ///   F_MO_alpha_sa[L], F_MO_beta_sa[L] populated by REKS::build_sa_focks.
 ///   C_micro[L] populated by director::compute_weights;
 ///     size = studio.data->n_microstates + (HS adds slot ? 1 : 0).

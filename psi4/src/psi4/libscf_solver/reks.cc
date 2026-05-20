@@ -2553,6 +2553,11 @@ void REKS::reks_common_init() {
     // Studio dispatch wiring. Variant support already gated above
     // (variant_supported -> make_studio) before the SA/SI option reads.
     reks::arch::allocate_reel(reel_, studio_, nsopi_, nso_);
+
+    active_space_->set_reel(&reel_);
+    for (auto& si_mod : si_modules_) {
+        si_mod->set_reel(&reel_);
+    }
     edit_lists_.clear();
 
     // Program cassette: SA K-indices from SA_REKS_CONFIGS, with the first
@@ -2945,20 +2950,6 @@ void REKS::dispatch_build_base_densities() {
 #endif
 }
 
-void REKS::sync_fons_to_reel() {
-    if (!studio_active_) return;
-    const int n_n = studio_.data->n_n_geminals;
-    const int n_m = studio_.data->n_m_geminals;
-    for (int g = 0; g < n_n; ++g) {
-        const auto& gem = active_space_->n_geminal(g);
-        reel_.fon_state.n_fons[g] = {gem.fon_p, gem.fon_q};
-    }
-    for (int g = 0; g < n_m; ++g) {
-        const auto& gem = active_space_->m_geminal(g);
-        reel_.fon_state.m_fons[g] = {gem.fon_p, gem.fon_q};
-    }
-}
-
 int REKS::dispatch_base_idx(int L, bool alpha) const {
     if (!studio_active_) {
         return alpha ? active_space_->get_alpha_base_idx(L)
@@ -2980,7 +2971,6 @@ constexpr double kStudioGradTol   = 1e-10;
 
 std::vector<double> REKS::dispatch_target_gradient(const std::vector<double>& E_micro) {
     if (!studio_active_) return active_space_->compute_target_gradient(E_micro);
-    sync_fons_to_reel();
     std::vector<double> g;
     reks::director::compute_n_target_gradient(studio_, reel_, program_, E_micro, g);
 #ifdef REKS_STUDIO_SELFCHECK
@@ -3006,7 +2996,6 @@ std::vector<double> REKS::dispatch_target_gradient(const std::vector<double>& E_
 
 std::vector<double> REKS::dispatch_target_hessian(const std::vector<double>& E_micro) {
     if (!studio_active_) return active_space_->compute_target_hessian(E_micro);
-    sync_fons_to_reel();
     std::vector<double> H;
     reks::director::compute_n_target_hessian(studio_, reel_, program_, E_micro, H);
 #ifdef REKS_STUDIO_SELFCHECK
@@ -3059,7 +3048,6 @@ reks::REKSActiveSpace::SIResult REKS::dispatch_compute_SI_energies(
             std::to_string(edit_lists_.size()) + ")");
     }
 
-    sync_fons_to_reel();
     std::vector<double> H_studio;
     std::vector<double> S_studio;
     int n_studio = 0;
@@ -3171,7 +3159,6 @@ void REKS::dispatch_assemble_F_reks_MO() {
     // active_space_->lagrangians_ for downstream consumers (compute_si Stage
     // III, REKS::get_lagrangian accessor, postscf import_sa_state).
     active_space_->reset_lagrangians();   // clears m_/n_post_scf_optimized_
-    sync_fons_to_reel();
     reks::director::assemble_F_reks_MO(
         studio_, reel_, program_, scf_extras_,
         C_micro_, F_MO_alpha_sa_, F_MO_beta_sa_,
@@ -3254,7 +3241,6 @@ void REKS::compute_weighting_factors() {
     timer_on("REKS: compute_weighting_factors");
     ScopedStage _ss_cwf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "compute_weighting_factors");
     if (studio_active_) {
-        sync_fons_to_reel();
         reks::director::compute_weights(studio_, reel_, program_, scf_extras_, C_micro_);
 #ifdef REKS_STUDIO_SELFCHECK
         if (legacy_compute_comparable()) {
@@ -6433,7 +6419,6 @@ double REKS::compute_E() {
     int n_sa_micro = n_sa_microstates();
     double E_SA;
     if (studio_active_) {
-        sync_fons_to_reel();
         E_SA = reks::director::compute_E_SA(
             studio_, reel_, program_, scf_extras_, E_micro_, C_micro_);
 #ifdef REKS_STUDIO_SELFCHECK
@@ -6663,7 +6648,6 @@ std::vector<double> REKS::dispatch_build_diabatic_RDM(int n_si) const {
             " != n_si " + std::to_string(n_si));
     }
 
-    const_cast<REKS*>(this)->sync_fons_to_reel();
     std::vector<double> rho_studio =
         reks::colorist::diabatic_rdm(studio_, reel_, edit_list);
 
@@ -6705,7 +6689,6 @@ std::vector<double> REKS::dispatch_compute_cross_state_RDM(
     }
     const auto& edit_list = edit_lists_[current_si_idx_];
 
-    const_cast<REKS*>(this)->sync_fons_to_reel();
     std::vector<double> rho_studio =
         reks::colorist::adiabatic_rdm(studio_, reel_, edit_list, sir);
 
@@ -6793,7 +6776,6 @@ REKS::dispatch_compute_state_natural_orbitals(
     }
     const auto& edit_list = edit_lists_[current_si_idx_];
 
-    const_cast<REKS*>(this)->sync_fons_to_reel();
     auto nos_studio =
         reks::lab_tech::naturals(studio_, reel_, edit_list, sir);
 
