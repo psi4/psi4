@@ -155,10 +155,23 @@ void compute_SI_hamiltonian(const arch::StudioRef&            studio,
 
 void compute_SI_overlap(const arch::StudioRef& studio,
                         const arch::Reel&      reel,
+                        const arch::Cassette&  edit_list,
                         std::vector<double>&   S,
-                        int                    n) {
+                        int&                   n_out) {
+    const int n = static_cast<int>(edit_list.K_indices.size());
+    n_out = n;
     S.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
-    studio.fns->fill_SI_overlap(reel.fon_state, S, n);
+
+    for (int i = 0; i < n; ++i) {
+        const int K_i = edit_list.K_indices[i];
+        S[i * n + i] = studio.fns->compute_S_overlap(K_i, K_i, reel.fon_state);
+        for (int j = i + 1; j < n; ++j) {
+            const int K_j = edit_list.K_indices[j];
+            const double S_ij = studio.fns->compute_S_overlap(K_i, K_j, reel.fon_state);
+            S[i * n + j] = S_ij;
+            S[j * n + i] = S_ij;
+        }
+    }
 }
 
 }  // namespace editor

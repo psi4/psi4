@@ -3304,9 +3304,9 @@ void compute_RDM_block(int K_i, int K_j,
     }
 }
 
-void fill_SI_overlap(const FONSnapshot& fons,
-                    std::vector<double>& S, int n) {
-    std::fill(S.begin(), S.end(), 0.0);
+double compute_S_overlap(int K_i, int K_j, const FONSnapshot& fons) {
+    int a = K_i, b = K_j;
+    if (a > b) std::swap(a, b);
 
     const double n0_a = fons.n_fons[0].p;
     const double n0_b = fons.n_fons[1].p;
@@ -3325,143 +3325,41 @@ void fill_SI_overlap(const FONSnapshot& fons,
     const double m1_c = fons.m_fons[2].q;
     const double m1_d = fons.m_fons[3].q;
 
-    // S[0][0]: PPS1
-    S[0 * n + 0] = 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_c + 0.25 * n0_b * n0_d + 0.25 * n0_c * n0_d;
-
-    // S[0][3]: PPS1-PPS2
-    S[0 * n + 3] = 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d);
-    S[3 * n + 0] = S[0 * n + 3];
-
-    // S[0][8]: PPS1-DES3
-    S[0 * n + 8] = 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_c) - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_d);
-    S[8 * n + 0] = S[0 * n + 8];
-
-    // S[0][9]: PPS1-DES4
-    S[0 * n + 9] = 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_d) - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_c);
-    S[9 * n + 0] = S[0 * n + 9];
-
-    // S[0][15]: PPS1-DDES2
-    S[0 * n + 15] = 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b);
-    S[15 * n + 0] = S[0 * n + 15];
-
-    // S[1][1]: OSS1
-    S[1 * n + 1] = 0.5 * m0_b + 0.5 * m0_c;
-
-    // S[2][2]: OSS2
-    S[2 * n + 2] = 0.5 * m0_a + 0.5 * m0_d;
-
-    // S[3][3]: PPS2
-    S[3 * n + 3] = 0.25 * n1_a * n1_b + 0.25 * n1_a * n1_d + 0.25 * n1_b * n1_c + 0.25 * n1_c * n1_d;
-
-    // S[3][6]: PPS2-DES1
-    S[3 * n + 6] = -0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_a * n1_b);
-    S[6 * n + 3] = S[3 * n + 6];
-
-    // S[3][7]: PPS2-DES2
-    S[3 * n + 7] = 0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_c * n1_d);
-    S[7 * n + 3] = S[3 * n + 7];
-
-    // S[3][14]: PPS2-DDES1
-    S[3 * n + 14] = 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b);
-    S[14 * n + 3] = S[3 * n + 14];
-
-    // S[4][4]: OSS3
-    S[4 * n + 4] = 0.5 * m1_b + 0.5 * m1_d;
-
-    // S[5][5]: OSS4
-    S[5 * n + 5] = 0.5 * m1_a + 0.5 * m1_c;
-
-    // S[6][6]: DES1
-    S[6 * n + 6] = 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_c + 0.25 * n0_b * n0_d + 0.25 * n0_c * n0_d;
-
-    // S[6][8]: DES1-DES3
-    S[6 * n + 8] = 0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_a * n1_d) + 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_b * n1_c);
-    S[8 * n + 6] = S[6 * n + 8];
-
-    // S[6][9]: DES1-DES4
-    S[6 * n + 9] = 0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_b * n1_c) + 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_a * n1_d);
-    S[9 * n + 6] = S[6 * n + 9];
-
-    // S[6][15]: DES1-DDES2
-    S[6 * n + 15] = -0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_c * n1_d);
-    S[15 * n + 6] = S[6 * n + 15];
-
-    // S[7][7]: DES2
-    S[7 * n + 7] = 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_c + 0.25 * n0_b * n0_d + 0.25 * n0_c * n0_d;
-
-    // S[7][8]: DES2-DES3
-    S[7 * n + 8] = 0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_b * n1_c) + 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_a * n1_d);
-    S[8 * n + 7] = S[7 * n + 8];
-
-    // S[7][9]: DES2-DES4
-    S[7 * n + 9] = 0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_a * n1_d) + 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_b * n1_c);
-    S[9 * n + 7] = S[7 * n + 9];
-
-    // S[7][15]: DES2-DDES2
-    S[7 * n + 15] = 0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_c * n1_d) - 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_a * n1_b);
-    S[15 * n + 7] = S[7 * n + 15];
-
-    // S[8][8]: DES3
-    S[8 * n + 8] = 0.25 * n1_a * n1_b + 0.25 * n1_a * n1_d + 0.25 * n1_b * n1_c + 0.25 * n1_c * n1_d;
-
-    // S[8][14]: DES3-DDES1
-    S[8 * n + 14] = -0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_d) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_c);
-    S[14 * n + 8] = S[8 * n + 14];
-
-    // S[9][9]: DES4
-    S[9 * n + 9] = 0.25 * n1_a * n1_b + 0.25 * n1_a * n1_d + 0.25 * n1_b * n1_c + 0.25 * n1_c * n1_d;
-
-    // S[9][14]: DES4-DDES1
-    S[9 * n + 14] = -0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_c) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_d);
-    S[14 * n + 9] = S[9 * n + 14];
-
-    // S[10][10]: OSS_DES1
-    S[10 * n + 10] = 0.5 * m0_a + 0.5 * m0_d;
-
-    // S[11][11]: OSS_DES2
-    S[11 * n + 11] = 0.5 * m0_b + 0.5 * m0_c;
-
-    // S[12][12]: OSS_DES3
-    S[12 * n + 12] = 0.5 * m1_a + 0.5 * m1_c;
-
-    // S[13][13]: OSS_DES4
-    S[13 * n + 13] = 0.5 * m1_b + 0.5 * m1_d;
-
-    // S[14][14]: DDES1
-    S[14 * n + 14] = 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_c + 0.25 * n0_b * n0_d + 0.25 * n0_c * n0_d;
-
-    // S[14][15]: DDES1-DDES2
-    S[14 * n + 15] = 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d);
-    S[15 * n + 14] = S[14 * n + 15];
-
-    // S[15][15]: DDES2
-    S[15 * n + 15] = 0.25 * n1_a * n1_b + 0.25 * n1_a * n1_d + 0.25 * n1_b * n1_c + 0.25 * n1_c * n1_d;
-
-    // S[16][16]: DOSS_SPS1_0
-    S[16 * n + 16] = 1.0;
-
-    // S[17][17]: DOSS_SPS1_1
-    S[17 * n + 17] = 0.999999999999999;
-}
-
-void fill_SI_RDM(const FONSnapshot& fons,
-                double* rho, int n_si, int n_active) {
-    std::fill(rho, rho + n_si * n_si * n_active * n_active, 0.0);
-
-    std::vector<double> block(n_active * n_active, 0.0);
-    for (int i = 0; i < n_si; ++i) {
-        for (int j = i + 1; j < n_si; ++j) {
-            compute_RDM_block(i, j, fons, block.data(), n_active);
-            for (int p = 0; p < n_active; ++p) {
-                for (int q = 0; q < n_active; ++q) {
-                    double v = block[p * n_active + q];
-                    if (v == 0.0) continue;
-                    rho[((i * n_si + j) * n_active + p) * n_active + q] += v;
-                    rho[((j * n_si + i) * n_active + p) * n_active + q] += v;
-                }
-            }
-        }
-    }
+    if (a == 0 && b == 0) return 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_c + 0.25 * n0_b * n0_d + 0.25 * n0_c * n0_d;  // PPS1
+    if (a == 0 && b == 3) return 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d);  // PPS1-PPS2
+    if (a == 0 && b == 8) return 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_c) - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_d);  // PPS1-DES3
+    if (a == 0 && b == 9) return 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_d) - 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_c);  // PPS1-DES4
+    if (a == 0 && b == 15) return 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b);  // PPS1-DDES2
+    if (a == 1 && b == 1) return 0.5 * m0_b + 0.5 * m0_c;  // OSS1
+    if (a == 2 && b == 2) return 0.5 * m0_a + 0.5 * m0_d;  // OSS2
+    if (a == 3 && b == 3) return 0.25 * n1_a * n1_b + 0.25 * n1_a * n1_d + 0.25 * n1_b * n1_c + 0.25 * n1_c * n1_d;  // PPS2
+    if (a == 3 && b == 6) return -0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_a * n1_b);  // PPS2-DES1
+    if (a == 3 && b == 7) return 0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_a * n1_b) - 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_c * n1_d);  // PPS2-DES2
+    if (a == 3 && b == 14) return 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_c * n1_d) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_b);  // PPS2-DDES1
+    if (a == 4 && b == 4) return 0.5 * m1_b + 0.5 * m1_d;  // OSS3
+    if (a == 5 && b == 5) return 0.5 * m1_a + 0.5 * m1_c;  // OSS4
+    if (a == 6 && b == 6) return 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_c + 0.25 * n0_b * n0_d + 0.25 * n0_c * n0_d;  // DES1
+    if (a == 6 && b == 8) return 0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_a * n1_d) + 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_b * n1_c);  // DES1-DES3
+    if (a == 6 && b == 9) return 0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_b * n1_c) + 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_a * n1_d);  // DES1-DES4
+    if (a == 6 && b == 15) return -0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_c * n1_d);  // DES1-DDES2
+    if (a == 7 && b == 7) return 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_c + 0.25 * n0_b * n0_d + 0.25 * n0_c * n0_d;  // DES2
+    if (a == 7 && b == 8) return 0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_b * n1_c) + 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_a * n1_d);  // DES2-DES3
+    if (a == 7 && b == 9) return 0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_a * n1_d) + 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_b * n1_c);  // DES2-DES4
+    if (a == 7 && b == 15) return 0.25 * std::sqrt(n0_a * n0_c) * std::sqrt(n1_c * n1_d) - 0.25 * std::sqrt(n0_b * n0_d) * std::sqrt(n1_a * n1_b);  // DES2-DDES2
+    if (a == 8 && b == 8) return 0.25 * n1_a * n1_b + 0.25 * n1_a * n1_d + 0.25 * n1_b * n1_c + 0.25 * n1_c * n1_d;  // DES3
+    if (a == 8 && b == 14) return -0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_d) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_b * n1_c);  // DES3-DDES1
+    if (a == 9 && b == 9) return 0.25 * n1_a * n1_b + 0.25 * n1_a * n1_d + 0.25 * n1_b * n1_c + 0.25 * n1_c * n1_d;  // DES4
+    if (a == 9 && b == 14) return -0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_b * n1_c) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_a * n1_d);  // DES4-DDES1
+    if (a == 10 && b == 10) return 0.5 * m0_a + 0.5 * m0_d;  // OSS_DES1
+    if (a == 11 && b == 11) return 0.5 * m0_b + 0.5 * m0_c;  // OSS_DES2
+    if (a == 12 && b == 12) return 0.5 * m1_a + 0.5 * m1_c;  // OSS_DES3
+    if (a == 13 && b == 13) return 0.5 * m1_b + 0.5 * m1_d;  // OSS_DES4
+    if (a == 14 && b == 14) return 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_c + 0.25 * n0_b * n0_d + 0.25 * n0_c * n0_d;  // DDES1
+    if (a == 14 && b == 15) return 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d);  // DDES1-DDES2
+    if (a == 15 && b == 15) return 0.25 * n1_a * n1_b + 0.25 * n1_a * n1_d + 0.25 * n1_b * n1_c + 0.25 * n1_c * n1_d;  // DDES2
+    if (a == 16 && b == 16) return 1.0;  // DOSS_SPS1_0
+    if (a == 17 && b == 17) return 0.999999999999999;  // DOSS_SPS1_1
+    return 0.0;
 }
 
 std::vector<std::pair<int,int>> get_active_eri_pairs() {
@@ -3566,8 +3464,8 @@ const StudioFns STUDIO_FNS = {
     &compute_H_offdiag,
     &compute_RDM_block,
     &has_b50_pair,
-    &fill_SI_overlap,
-    &fill_SI_RDM,
+    &compute_S_overlap,
+    &compute_RDM_block,  // compute_SI_RDM_block slot — same per-pair fn
     &get_active_eri_pairs,
     &compute_n_mixed_weight_derivs,
     &compute_m_mixed_weight_derivs,

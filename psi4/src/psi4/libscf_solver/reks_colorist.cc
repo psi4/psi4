@@ -49,24 +49,19 @@ std::vector<double> diabatic_rdm(const arch::StudioRef& studio,
     std::vector<double> rho(n_pair * N2, 0.0);
     if (n_si < 1) return rho;
 
-#ifdef REKS_STUDIO_SELFCHECK
-    // fill_SI_RDM writes into canonical SI block [0..n_si-1, 0..n_si-1].
-    // edit_list.K_indices must be canonical for that mapping to be correct.
-    // REKS::reks_common_init constructs edit_lists_ as [0..n_si-1] (see
-    // reks.cc:2483); assert it.
+    // Off-diagonal blocks (K_i != K_j) via per-pair Studio function over
+    // edit_list.K_indices (mirrors editor::compute_SI_overlap / SI_hamiltonian).
     for (int i = 0; i < n_si; ++i) {
-        if (edit_list.K_indices[i] != i) {
-            throw PSIEXCEPTION(
-                "colorist::diabatic_rdm: edit_list.K_indices must be canonical "
-                "[0..n_si-1] for the fill_SI_RDM tensor mapping; got K_indices[" +
-                std::to_string(i) + "]=" +
-                std::to_string(edit_list.K_indices[i]));
+        const int K_i = edit_list.K_indices[i];
+        for (int j = 0; j < n_si; ++j) {
+            if (i == j) continue;
+            const int K_j = edit_list.K_indices[j];
+            double* block =
+                &rho[(static_cast<size_t>(i) * n_si + j) * N2];
+            studio.fns->compute_SI_RDM_block(K_i, K_j, reel.fon_state,
+                                             block, N_act);
         }
     }
-#endif
-
-    // Off-diagonal blocks (K_i != K_j) via codegen-emitted Studio function.
-    studio.fns->fill_SI_RDM(reel.fon_state, rho.data(), n_si, N_act);
 
     // Diagonal blocks: rho^(KK)_{pp} = sum_M C_M^(K) * (alpha + beta).
     // Mirrors REKSActiveSpace::build_diabatic_RDM_tensor (reks_active_space.cc:1598-1611).

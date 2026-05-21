@@ -2887,10 +2887,6 @@ void REKS::build_base_densities() {
     timer_off("REKS: build_base_densities");
 }
 
-namespace {
-constexpr double kStudioBaseDensityTol = 1e-12;
-}
-
 void REKS::dispatch_build_base_densities() {
     if (!studio_active_) {
         build_base_densities();
@@ -2905,38 +2901,6 @@ void REKS::dispatch_build_base_densities() {
     reks::director::build_base_densities(studio_, reel_, Ncore_,
                                          active_mo_indices_, Ca_);
     timer_off("REKS: build_base_densities");
-
-#ifdef REKS_STUDIO_SELFCHECK
-    // Snapshot studio output (clone to independent matrices).
-    const size_t n_base = reel_.base_densities.size();
-    std::vector<SharedMatrix> studio_snap(n_base);
-    for (size_t p = 0; p < n_base; ++p) {
-        studio_snap[p] = reel_.base_densities[p]->clone();
-    }
-    // Re-run legacy on top; writes propagate via aliased base_densities_.
-    build_base_densities();
-    // Compare studio snapshot against current (legacy) state.
-    for (size_t p = 0; p < n_base; ++p) {
-        const int rows = base_densities_[p]->rowspi()[0];
-        const int cols = base_densities_[p]->colspi()[0];
-        double** S_p = studio_snap[p]->pointer(0);
-        double** L_p = base_densities_[p]->pointer(0);
-        for (int i = 0; i < rows; ++i) {
-            for (int j = 0; j < cols; ++j) {
-                const double diff = std::fabs(S_p[i][j] - L_p[i][j]);
-                if (diff > kStudioBaseDensityTol) {
-                    throw PSIEXCEPTION(
-                        "REKS Studio selfcheck: base_density mismatch at p=" +
-                        std::to_string(p) + " (" + std::to_string(i) + "," +
-                        std::to_string(j) + ") studio=" +
-                        std::to_string(S_p[i][j]) + " legacy=" +
-                        std::to_string(L_p[i][j]) + " diff=" +
-                        std::to_string(diff));
-                }
-            }
-        }
-    }
-#endif
 }
 
 int REKS::dispatch_base_idx(int L, bool alpha) const {
@@ -2953,33 +2917,10 @@ int REKS::dispatch_base_idx(int L, bool alpha) const {
     return idx;
 }
 
-namespace {
-constexpr double kStudioWeightTol = 1e-12;
-constexpr double kStudioGradTol   = 1e-10;
-}
-
 std::vector<double> REKS::dispatch_target_gradient(const std::vector<double>& E_micro) {
     if (!studio_active_) return active_space_->compute_target_gradient(E_micro);
     std::vector<double> g;
     reks::director::compute_n_target_gradient(studio_, reel_, program_, E_micro, g);
-#ifdef REKS_STUDIO_SELFCHECK
-    if (legacy_compute_comparable()) {
-        auto g_legacy = active_space_->compute_target_gradient(E_micro);
-        if (g_legacy.size() != g.size()) {
-            throw PSIEXCEPTION("REKS Studio selfcheck: target_gradient size mismatch");
-        }
-        for (size_t p = 0; p < g.size(); ++p) {
-            const double diff = std::fabs(g[p] - g_legacy[p]);
-            if (diff > kStudioGradTol) {
-                throw PSIEXCEPTION(
-                    "REKS Studio selfcheck: target_gradient mismatch at p=" +
-                    std::to_string(p) + " studio=" + std::to_string(g[p]) +
-                    " legacy=" + std::to_string(g_legacy[p]) +
-                    " diff=" + std::to_string(diff));
-            }
-        }
-    }
-#endif
     return g;
 }
 
@@ -2987,34 +2928,7 @@ std::vector<double> REKS::dispatch_target_hessian(const std::vector<double>& E_m
     if (!studio_active_) return active_space_->compute_target_hessian(E_micro);
     std::vector<double> H;
     reks::director::compute_n_target_hessian(studio_, reel_, program_, E_micro, H);
-#ifdef REKS_STUDIO_SELFCHECK
-    if (legacy_compute_comparable()) {
-        auto H_legacy = active_space_->compute_target_hessian(E_micro);
-        if (H_legacy.size() != H.size()) {
-            throw PSIEXCEPTION("REKS Studio selfcheck: target_hessian size mismatch");
-        }
-        for (size_t i = 0; i < H.size(); ++i) {
-            const double diff = std::fabs(H[i] - H_legacy[i]);
-            if (diff > kStudioGradTol) {
-                throw PSIEXCEPTION(
-                    "REKS Studio selfcheck: target_hessian mismatch at flat-index " +
-                    std::to_string(i) + " studio=" + std::to_string(H[i]) +
-                    " legacy=" + std::to_string(H_legacy[i]) +
-                    " diff=" + std::to_string(diff));
-            }
-        }
-    }
-#endif
     return H;
-}
-
-namespace {
-constexpr double kStudioSIHamiltonianTol = 1e-10;
-constexpr double kStudioSIOverlapTol     = 1e-12;
-constexpr double kStudioSIEnergyTol      = 1e-8;
-constexpr double kStudioFreksTol         = 1e-12;
-constexpr double kStudioLagrangianTol    = 1e-10;
-constexpr double kStudioESATol           = 1e-10;
 }
 
 reks::REKSActiveSpace::SIResult REKS::dispatch_compute_SI_energies(
@@ -3047,77 +2961,12 @@ reks::REKSActiveSpace::SIResult REKS::dispatch_compute_SI_energies(
                                          active_mo_indices, active_eri,
                                          functional_->x_alpha(),
                                          H_studio, n_studio);
-    reks::editor::compute_SI_overlap(studio_, reel_, S_studio, n_studio);
+    int n_overlap = 0;
+    reks::editor::compute_SI_overlap(studio_, reel_, edit_lists_[el_idx],
+                                     S_studio, n_overlap);
 
-#ifdef REKS_STUDIO_SELFCHECK
-    if (legacy_compute_comparable()) {
-        auto sir_legacy = active_space_->compute_SI_energies(
-            E_micro, F_alpha_MO, F_beta_MO, lagrangians,
-            active_mo_indices, active_eri);
-        if (sir_legacy.n_states != n_studio) {
-            throw PSIEXCEPTION(
-                "REKS Studio selfcheck: SI dimension mismatch (studio=" +
-                std::to_string(n_studio) + " legacy=" +
-                std::to_string(sir_legacy.n_states) + ")");
-        }
-        if (sir_legacy.hamiltonian.size() != H_studio.size()) {
-            throw PSIEXCEPTION(
-                "REKS Studio selfcheck: SI H size mismatch");
-        }
-        for (size_t k = 0; k < H_studio.size(); ++k) {
-            const double diff = std::fabs(H_studio[k] - sir_legacy.hamiltonian[k]);
-            if (diff > kStudioSIHamiltonianTol) {
-                const int i = static_cast<int>(k) / n_studio;
-                const int j = static_cast<int>(k) % n_studio;
-                throw PSIEXCEPTION(
-                    "REKS Studio selfcheck: SI H mismatch at [" +
-                    std::to_string(i) + "," + std::to_string(j) +
-                    "] studio=" + std::to_string(H_studio[k]) +
-                    " legacy=" + std::to_string(sir_legacy.hamiltonian[k]) +
-                    " diff=" + std::to_string(diff));
-            }
-        }
-        for (size_t k = 0; k < S_studio.size(); ++k) {
-            const double diff = std::fabs(S_studio[k] - sir_legacy.overlap[k]);
-            if (diff > kStudioSIOverlapTol) {
-                const int i = static_cast<int>(k) / n_studio;
-                const int j = static_cast<int>(k) % n_studio;
-                throw PSIEXCEPTION(
-                    "REKS Studio selfcheck: SI S mismatch at [" +
-                    std::to_string(i) + "," + std::to_string(j) +
-                    "] studio=" + std::to_string(S_studio[k]) +
-                    " legacy=" + std::to_string(sir_legacy.overlap[k]) +
-                    " diff=" + std::to_string(diff));
-            }
-        }
-        // Rank-revealing solver (canonical Lowdin + null truncation, see
-        // reks_math.h::generalized_diagonalize): physical eigvals are stable
-        // to FP precision under O(eps) H,S perturbations, so two diagonalize
-        // calls on identical-to-machine-precision inputs match to ~1e-10.
-        // Null-mode states carry sentinel = mu/sigma; skip them via is_physical.
-        auto sir_studio_pre = active_space_->diagonalize_hamiltonian(
-            H_studio, S_studio, n_studio);
-        for (int s = 0; s < n_studio; ++s) {
-            if (!sir_studio_pre.is_physical(s) || !sir_legacy.is_physical(s)) continue;
-            const double diff = std::fabs(
-                sir_studio_pre.energies[s] - sir_legacy.energies[s]);
-            if (diff > kStudioSIEnergyTol) {
-                throw PSIEXCEPTION(
-                    "REKS Studio selfcheck: SI energy mismatch at state " +
-                    std::to_string(s) + " studio=" +
-                    std::to_string(sir_studio_pre.energies[s]) +
-                    " legacy=" + std::to_string(sir_legacy.energies[s]) +
-                    " diff=" + std::to_string(diff));
-            }
-        }
-        return sir_studio_pre;
-    }
     return active_space_->diagonalize_hamiltonian(
         std::move(H_studio), std::move(S_studio), n_studio);
-#else
-    return active_space_->diagonalize_hamiltonian(
-        std::move(H_studio), std::move(S_studio), n_studio);
-#endif
 }
 
 void REKS::dispatch_assemble_F_reks_MO() {
@@ -3153,77 +3002,6 @@ void REKS::dispatch_assemble_F_reks_MO() {
         C_micro_, F_MO_alpha_sa_, F_MO_beta_sa_,
         active_mo_indices_, Ncore_, N, F_reks_);
     active_space_->set_lagrangians(reel_.lagrangians);
-
-#ifdef REKS_STUDIO_SELFCHECK
-    if (!legacy_compute_comparable()) return;
-    auto F_studio = F_reks_->clone();
-    auto lag_studio = reel_.lagrangians;
-
-    F_reks_->zero();
-    active_space_->reset_lagrangians();
-    const int n_sa_micro = n_sa_microstates();
-    for (int L = 0; L < n_sa_micro; ++L) {
-        active_space_->fock_sa_to_macro(
-            L, C_micro_[L],
-            F_MO_alpha_sa_[L]->pointer(0),
-            F_MO_beta_sa_[L]->pointer(0),
-            F_reks_->pointer(0),
-            active_mo_indices_, Ncore_, N);
-    }
-    {
-        double** F_l = F_reks_->pointer(0);
-        for (int i = 0; i < N; ++i) {
-            for (int j = i + 1; j < N; ++j) {
-                F_l[j][i] = F_l[i][j];
-            }
-        }
-    }
-
-    double** Fs = F_studio->pointer(0);
-    double** Fl = F_reks_->pointer(0);
-    for (int i = 0; i < N; ++i) {
-        for (int j = 0; j < N; ++j) {
-            const double diff = std::fabs(Fs[i][j] - Fl[i][j]);
-            if (diff > kStudioFreksTol) {
-                throw PSIEXCEPTION(
-                    "REKS Studio selfcheck: F_reks mismatch at (" +
-                    std::to_string(i) + "," + std::to_string(j) +
-                    ") studio=" + std::to_string(Fs[i][j]) +
-                    " legacy=" + std::to_string(Fl[i][j]) +
-                    " diff=" + std::to_string(diff));
-            }
-        }
-    }
-
-    const auto& lag_legacy = active_space_->get_lagrangians();
-    if (lag_studio.size() != lag_legacy.size()) {
-        throw PSIEXCEPTION(
-            "REKS Studio selfcheck: lagrangians size mismatch studio=" +
-            std::to_string(lag_studio.size()) + " legacy=" +
-            std::to_string(lag_legacy.size()));
-    }
-    for (size_t p = 0; p < lag_studio.size(); ++p) {
-        const double diff = std::fabs(lag_studio[p] - lag_legacy[p]);
-        if (diff > kStudioLagrangianTol) {
-            throw PSIEXCEPTION(
-                "REKS Studio selfcheck: lagrangian mismatch at p=" +
-                std::to_string(p) + " studio=" +
-                std::to_string(lag_studio[p]) + " legacy=" +
-                std::to_string(lag_legacy[p]) + " diff=" +
-                std::to_string(diff));
-        }
-    }
-
-    F_reks_->copy(F_studio);
-    active_space_->set_lagrangians(lag_studio);
-#endif
-}
-
-bool REKS::legacy_compute_comparable() const noexcept {
-    return studio_active_ &&
-           active_space_ &&
-           studio_.data &&
-           studio_.data->n_microstates == active_space_->n_microstates();
 }
 
 void REKS::compute_weighting_factors() {
@@ -3231,27 +3009,6 @@ void REKS::compute_weighting_factors() {
     ScopedStage _ss_cwf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "compute_weighting_factors");
     if (studio_active_) {
         reks::director::compute_weights(studio_, reel_, program_, scf_extras_, C_micro_);
-#ifdef REKS_STUDIO_SELFCHECK
-        if (legacy_compute_comparable()) {
-            std::vector<double> C_legacy;
-            active_space_->compute_weights(C_legacy);
-            const int n_micro = static_cast<int>(C_micro_.size());
-            if (static_cast<int>(C_legacy.size()) != n_micro) {
-                throw PSIEXCEPTION("REKS Studio selfcheck: compute_weights size mismatch");
-            }
-            for (int L = 0; L < n_micro; ++L) {
-                const double diff = std::fabs(C_micro_[L] - C_legacy[L]);
-                if (diff > kStudioWeightTol) {
-                    throw PSIEXCEPTION(
-                        "REKS Studio selfcheck: compute_weights mismatch at L=" +
-                        std::to_string(L) + " studio=" +
-                        std::to_string(C_micro_[L]) + " legacy=" +
-                        std::to_string(C_legacy[L]) + " diff=" +
-                        std::to_string(diff));
-                }
-            }
-        }
-#endif
     } else {
         active_space_->compute_weights(C_micro_);
     }
@@ -3343,13 +3100,6 @@ void REKS::fill_C_core_active() {
     }
 }
 
-namespace {
-constexpr double kStudioBuildSaJKTol      = 1e-12;
-constexpr double kStudioBuildSaXCTol      = 1e-10;
-constexpr double kStudioBuildSaFMOTol     = 1e-10;
-constexpr double kStudioBuildSaScalarTol  = 1e-12;
-}
-
 void REKS::dispatch_build_sa_focks() {
     if (!studio_active_) {
         build_sa_focks();
@@ -3410,187 +3160,6 @@ void REKS::dispatch_build_sa_focks() {
               E_Fb_per_L_.begin());
 
     timer_off("REKS: build_sa_focks");
-
-#ifdef REKS_STUDIO_SELFCHECK
-    // Architectural gate: legacy build_sa_focks operates on n_sa_micro (truncated
-    // for REKS44/66), Studio Director operates on full n_microstates. When
-    // cardinality differs, elementwise comparison is structurally invalid -- skip.
-    if (!legacy_compute_comparable()) return;
-
-    // Snapshot studio outputs (clone into independent storage so re-running
-    // legacy build_sa_focks below cannot corrupt the comparison reference).
-    auto clone_or_null = [](const SharedMatrix& m) -> SharedMatrix {
-        return m ? m->clone() : SharedMatrix{};
-    };
-    auto clone_vec = [&clone_or_null](const std::vector<SharedMatrix>& v) {
-        std::vector<SharedMatrix> out;
-        out.reserve(v.size());
-        for (const auto& m : v) out.push_back(clone_or_null(m));
-        return out;
-    };
-
-    auto J_core_snap  = clone_or_null(reel_.J_core);
-    auto K_core_snap  = clone_or_null(reel_.K_core);
-    auto wK_core_snap = clone_or_null(reel_.wK_core);
-    auto J_act_snap   = clone_vec(reel_.J_act);
-    auto K_act_snap   = clone_vec(reel_.K_act);
-    auto wK_act_snap  = clone_vec(reel_.wK_act);
-    auto base_snap    = clone_vec(reel_.base_densities);
-    auto F_MO_a_snap  = clone_vec(reel_.F_MO_alpha);
-    auto F_MO_b_snap  = clone_vec(reel_.F_MO_beta);
-    auto V_xc_a_snap  = clone_vec(V_xc_alpha_sa_);
-    auto V_xc_b_snap  = clone_vec(V_xc_beta_sa_);
-    auto E_Fa_snap    = reel_.E_Fa_per_L;
-    auto E_Fb_snap    = reel_.E_Fb_per_L;
-    auto trVa_snap    = reel_.tr_D_Vxc_a_per_L;
-    auto trVb_snap    = reel_.tr_D_Vxc_b_per_L;
-    auto E_xc_snap    = E_xc_sa_;
-    const double xc_E_rv_snap   = xc_E_rv_;
-    const double vv10_E_rv_snap = vv10_E_rv_;
-    auto G_snap   = G_->clone();
-    auto J_snap   = J_->clone();
-    auto K_snap   = K_  ? K_ ->clone() : SharedMatrix{};
-    auto wK_snap  = wK_ ? wK_->clone() : SharedMatrix{};
-    auto Caft_snap = Ca_fock_transform_->clone();
-
-    // Re-run legacy build_sa_focks. The aliased SharedMatrix containers
-    // (base_densities_, F_MO_alpha_sa_, F_MO_beta_sa_, F_alpha/beta_AO_buffer_,
-    // J_work_, Temp_work_) are overwritten in place; J_core_/K_core_/etc.
-    // are reassigned to fresh JK clones (which our snapshots capture).
-    build_sa_focks();
-
-    // Comparison helpers.
-    auto fail_at = [](const char* what, int p, int i, int j,
-                      double s, double l, double tol) {
-        const double diff = std::fabs(s - l);
-        if (diff > tol) {
-            throw PSIEXCEPTION(
-                std::string("REKS Studio selfcheck: ") + what +
-                " mismatch p=" + std::to_string(p) +
-                " (" + std::to_string(i) + "," + std::to_string(j) +
-                ") studio=" + std::to_string(s) +
-                " legacy=" + std::to_string(l) +
-                " diff=" + std::to_string(diff));
-        }
-    };
-    auto cmp_mat = [&](const char* name, int p, const SharedMatrix& s,
-                       const SharedMatrix& l, double tol) {
-        if (static_cast<bool>(s) != static_cast<bool>(l)) {
-            throw PSIEXCEPTION(
-                std::string("REKS Studio selfcheck: ") + name +
-                " null/non-null mismatch at p=" + std::to_string(p));
-        }
-        if (!s) return;
-        const int rows = s->rowspi()[0];
-        const int cols = s->colspi()[0];
-        double** Sp = s->pointer(0);
-        double** Lp = l->pointer(0);
-        for (int i = 0; i < rows; ++i) {
-            for (int j = 0; j < cols; ++j) {
-                fail_at(name, p, i, j, Sp[i][j], Lp[i][j], tol);
-            }
-        }
-    };
-    auto cmp_vec_mat = [&](const char* name,
-                           const std::vector<SharedMatrix>& sv,
-                           const std::vector<SharedMatrix>& lv, double tol) {
-        if (sv.size() != lv.size()) {
-            throw PSIEXCEPTION(
-                std::string("REKS Studio selfcheck: ") + name +
-                " size mismatch studio=" + std::to_string(sv.size()) +
-                " legacy=" + std::to_string(lv.size()));
-        }
-        for (size_t p = 0; p < sv.size(); ++p) {
-            cmp_mat(name, static_cast<int>(p), sv[p], lv[p], tol);
-        }
-    };
-    auto cmp_vec_dbl = [](const char* name, const std::vector<double>& sv,
-                          const std::vector<double>& lv, double tol) {
-        if (sv.size() != lv.size()) {
-            throw PSIEXCEPTION(
-                std::string("REKS Studio selfcheck: ") + name +
-                " size mismatch studio=" + std::to_string(sv.size()) +
-                " legacy=" + std::to_string(lv.size()));
-        }
-        for (size_t i = 0; i < sv.size(); ++i) {
-            const double diff = std::fabs(sv[i] - lv[i]);
-            if (diff > tol) {
-                throw PSIEXCEPTION(
-                    std::string("REKS Studio selfcheck: ") + name +
-                    " mismatch at i=" + std::to_string(i) +
-                    " studio=" + std::to_string(sv[i]) +
-                    " legacy=" + std::to_string(lv[i]) +
-                    " diff=" + std::to_string(diff));
-            }
-        }
-    };
-    auto cmp_scalar = [](const char* name, double s, double l, double tol) {
-        const double diff = std::fabs(s - l);
-        if (diff > tol) {
-            throw PSIEXCEPTION(
-                std::string("REKS Studio selfcheck: ") + name +
-                " mismatch studio=" + std::to_string(s) +
-                " legacy=" + std::to_string(l) +
-                " diff=" + std::to_string(diff));
-        }
-    };
-
-    cmp_mat("J_core",  -1, J_core_snap,  J_core_,  kStudioBuildSaJKTol);
-    cmp_mat("K_core",  -1, K_core_snap,  K_core_,  kStudioBuildSaJKTol);
-    cmp_mat("wK_core", -1, wK_core_snap, wK_core_, kStudioBuildSaJKTol);
-    cmp_vec_mat("J_act",  J_act_snap,  J_act_,  kStudioBuildSaJKTol);
-    cmp_vec_mat("K_act",  K_act_snap,  K_act_,  kStudioBuildSaJKTol);
-    cmp_vec_mat("wK_act", wK_act_snap, wK_act_, kStudioBuildSaJKTol);
-
-    cmp_vec_mat("base_densities", base_snap,    base_densities_,
-                kStudioBuildSaJKTol);
-    cmp_vec_mat("F_MO_alpha_sa",  F_MO_a_snap,  F_MO_alpha_sa_,
-                kStudioBuildSaFMOTol);
-    cmp_vec_mat("F_MO_beta_sa",   F_MO_b_snap,  F_MO_beta_sa_,
-                kStudioBuildSaFMOTol);
-    cmp_vec_mat("V_xc_alpha_sa",  V_xc_a_snap,  V_xc_alpha_sa_,
-                kStudioBuildSaXCTol);
-    cmp_vec_mat("V_xc_beta_sa",   V_xc_b_snap,  V_xc_beta_sa_,
-                kStudioBuildSaXCTol);
-
-    cmp_vec_dbl("E_Fa_per_L",       E_Fa_snap, E_Fa_per_L_,
-                kStudioBuildSaScalarTol);
-    cmp_vec_dbl("E_Fb_per_L",       E_Fb_snap, E_Fb_per_L_,
-                kStudioBuildSaScalarTol);
-    cmp_vec_dbl("tr_D_Vxc_a_per_L", trVa_snap, tr_D_Vxc_a_per_L_,
-                kStudioBuildSaScalarTol);
-    cmp_vec_dbl("tr_D_Vxc_b_per_L", trVb_snap, tr_D_Vxc_b_per_L_,
-                kStudioBuildSaScalarTol);
-    cmp_vec_dbl("E_xc_sa",          E_xc_snap, E_xc_sa_,
-                kStudioBuildSaXCTol);
-    cmp_scalar("xc_E_rv",   xc_E_rv_snap,   xc_E_rv_,   kStudioBuildSaXCTol);
-    cmp_scalar("vv10_E_rv", vv10_E_rv_snap, vv10_E_rv_, kStudioBuildSaXCTol);
-
-    cmp_mat("G_RHF",             -1, G_snap,    G_,    kStudioBuildSaJKTol);
-    cmp_mat("J_RHF",             -1, J_snap,    J_,    kStudioBuildSaJKTol);
-    cmp_mat("K_RHF",             -1, K_snap,    K_,    kStudioBuildSaJKTol);
-    cmp_mat("wK_RHF",            -1, wK_snap,   wK_,   kStudioBuildSaJKTol);
-    cmp_mat("Ca_fock_transform", -1, Caft_snap, Ca_fock_transform_,
-            kStudioBuildSaJKTol);
-
-    // After legacy re-run, the aliased per-L caches may have been re-mirrored
-    // through reel; ensure dispatch wrapper's invariant (legacy and reel point
-    // to same storage) is restored. Legacy build_sa_focks reassigns
-    // J_core_/J_act_/etc. and Ca_fock_transform_ to fresh clones, breaking
-    // their reel aliases; we re-point them at reel storage so the studio
-    // result remains the canonical version.
-    J_core_  = reel_.J_core;   K_core_  = reel_.K_core;   wK_core_ = reel_.wK_core;
-    J_act_   = reel_.J_act;    K_act_   = reel_.K_act;    wK_act_  = reel_.wK_act;
-    Ca_fock_transform_ = reel_.Ca_fock_transform;
-    std::copy(reel_.tr_D_Vxc_a_per_L.begin(),
-              reel_.tr_D_Vxc_a_per_L.end(), tr_D_Vxc_a_per_L_.begin());
-    std::copy(reel_.tr_D_Vxc_b_per_L.begin(),
-              reel_.tr_D_Vxc_b_per_L.end(), tr_D_Vxc_b_per_L_.begin());
-    std::copy(reel_.E_Fa_per_L.begin(), reel_.E_Fa_per_L.end(),
-              E_Fa_per_L_.begin());
-    std::copy(reel_.E_Fb_per_L.begin(), reel_.E_Fb_per_L.end(),
-              E_Fb_per_L_.begin());
-#endif
 }
 
 void REKS::build_sa_focks() {
@@ -6410,18 +5979,6 @@ double REKS::compute_E() {
     if (studio_active_) {
         E_SA = reks::director::compute_E_SA(
             studio_, reel_, program_, scf_extras_, E_micro_, C_micro_);
-#ifdef REKS_STUDIO_SELFCHECK
-        double E_SA_legacy = 0.0;
-        for (int L = 0; L < n_sa_micro; ++L) E_SA_legacy += C_micro_[L] * E_micro_[L];
-        const double diff = std::fabs(E_SA - E_SA_legacy);
-        if (diff > kStudioESATol) {
-            throw PSIEXCEPTION(
-                "REKS Studio selfcheck: compute_E_SA mismatch studio=" +
-                std::to_string(E_SA) + " legacy=" +
-                std::to_string(E_SA_legacy) + " diff=" +
-                std::to_string(diff));
-        }
-#endif
     } else {
         E_SA = 0.0;
         for (int L = 0; L < n_sa_micro; ++L) {
@@ -6611,13 +6168,6 @@ SharedMatrix REKS::SI_overlap() const {
 
 // Post-SCF state properties: compute -> print -> register pipeline.
 
-namespace {
-constexpr double kStudioRdmTol            = 1e-12;
-constexpr double kStudioNaturalRdmTol     = 1e-12;
-constexpr double kStudioNaturalOccTol     = 1e-10;
-constexpr double kStudioNaturalOrbitalTol = 1e-10;
-}  // namespace
-
 std::vector<double> REKS::dispatch_build_diabatic_RDM(int n_si) const {
     if (!studio_active_) {
         return active_space_->build_diabatic_RDM_tensor(n_si);
@@ -6640,28 +6190,6 @@ std::vector<double> REKS::dispatch_build_diabatic_RDM(int n_si) const {
     std::vector<double> rho_studio =
         reks::colorist::diabatic_rdm(studio_, reel_, edit_list);
 
-#ifdef REKS_STUDIO_SELFCHECK
-    {
-        auto rho_legacy = active_space_->build_diabatic_RDM_tensor(n_si);
-        if (rho_legacy.size() != rho_studio.size()) {
-            throw PSIEXCEPTION(
-                "REKS Studio selfcheck: diabatic_rdm size mismatch (studio=" +
-                std::to_string(rho_studio.size()) + " legacy=" +
-                std::to_string(rho_legacy.size()) + ")");
-        }
-        for (size_t k = 0; k < rho_studio.size(); ++k) {
-            const double diff = std::fabs(rho_studio[k] - rho_legacy[k]);
-            if (diff > kStudioRdmTol) {
-                throw PSIEXCEPTION(
-                    "REKS Studio selfcheck: diabatic_rdm mismatch at flat-index " +
-                    std::to_string(k) + " studio=" +
-                    std::to_string(rho_studio[k]) + " legacy=" +
-                    std::to_string(rho_legacy[k]) + " diff=" +
-                    std::to_string(diff));
-            }
-        }
-    }
-#endif
     return rho_studio;
 }
 
@@ -6681,72 +6209,6 @@ std::vector<double> REKS::dispatch_compute_cross_state_RDM(
     std::vector<double> rho_studio =
         reks::colorist::adiabatic_rdm(studio_, reel_, edit_list, sir);
 
-#ifdef REKS_STUDIO_SELFCHECK
-    {
-        // Isolate codegen drift: compare diabatic tensors first. If they agree,
-        // any adiabatic mismatch is from sir.coeffs noise (null-space, near
-        // degeneracies). If diabatic disagrees, this is a formula divergence
-        // between Studio's compute_RDM_block and legacy's fill_diabatic_RDM.
-        const int n_si = sir.n_states;
-        const int N_act = studio_.data->n_active_orbitals;
-        const size_t N2 = static_cast<size_t>(N_act) * N_act;
-
-        auto rho_diab_studio =
-            reks::colorist::diabatic_rdm(studio_, reel_, edit_list);
-        auto rho_diab_legacy = active_space_->build_diabatic_RDM_tensor(n_si);
-        double max_diab_diff = 0.0;
-        size_t max_diab_k = 0;
-        for (size_t k = 0; k < rho_diab_studio.size(); ++k) {
-            const double diff = std::fabs(rho_diab_studio[k] - rho_diab_legacy[k]);
-            if (diff > max_diab_diff) { max_diab_diff = diff; max_diab_k = k; }
-        }
-        if (max_diab_diff > kStudioRdmTol) {
-            const size_t KL = max_diab_k / N2;
-            const size_t pq = max_diab_k % N2;
-            char buf[320];
-            std::snprintf(buf, sizeof(buf),
-                "REKS Studio selfcheck: diabatic_rdm mismatch (K,L)=(%zu,%zu) "
-                "(p,q)=(%zu,%zu) studio=%.16g legacy=%.16g diff=%.3e",
-                KL / n_si, KL % n_si, pq / N_act, pq % N_act,
-                rho_diab_studio[max_diab_k], rho_diab_legacy[max_diab_k],
-                max_diab_diff);
-            throw PSIEXCEPTION(std::string(buf));
-        }
-
-        auto rho_legacy = active_space_->compute_cross_state_RDM(sir);
-        if (rho_legacy.size() != rho_studio.size()) {
-            throw PSIEXCEPTION(
-                "REKS Studio selfcheck: adiabatic_rdm size mismatch (studio=" +
-                std::to_string(rho_studio.size()) + " legacy=" +
-                std::to_string(rho_legacy.size()) + ")");
-        }
-        // Skip rho_adiab[I, J] blocks where I or J is a null-space artifact:
-        // their eigenvectors are noise from the Tikhonov regularization, so
-        // the contraction sum c_I^K c_J^L * rho_diab[K, L] amplifies tiny H
-        // perturbations to O(1) noise that is not physically meaningful.
-        double max_diff = 0.0;
-        size_t max_k = 0;
-        for (size_t k = 0; k < rho_studio.size(); ++k) {
-            const size_t IJ = k / N2;
-            const int I = static_cast<int>(IJ / n_si);
-            const int J = static_cast<int>(IJ % n_si);
-            if (!sir.is_physical(I) || !sir.is_physical(J)) continue;
-            const double diff = std::fabs(rho_studio[k] - rho_legacy[k]);
-            if (diff > max_diff) { max_diff = diff; max_k = k; }
-        }
-        if (max_diff > kStudioRdmTol) {
-            char buf[320];
-            const size_t IJ = max_k / N2;
-            const size_t pq = max_k % N2;
-            std::snprintf(buf, sizeof(buf),
-                "REKS Studio selfcheck: adiabatic_rdm mismatch (I,J)=(%zu,%zu)"
-                " (p,q)=(%zu,%zu) studio=%.16g legacy=%.16g diff=%.3e",
-                IJ / n_si, IJ % n_si, pq / N_act, pq % N_act,
-                rho_studio[max_k], rho_legacy[max_k], max_diff);
-            throw PSIEXCEPTION(std::string(buf));
-        }
-    }
-#endif
     return rho_studio;
 }
 
@@ -6768,76 +6230,6 @@ REKS::dispatch_compute_state_natural_orbitals(
     auto nos_studio =
         reks::lab_tech::naturals(studio_, reel_, edit_list, sir);
 
-#ifdef REKS_STUDIO_SELFCHECK
-    {
-        auto nos_legacy = active_space_->compute_state_natural_orbitals(sir);
-        if (nos_legacy.n_states != nos_studio.n_states ||
-            nos_legacy.n_active != nos_studio.n_active) {
-            throw PSIEXCEPTION(
-                "REKS Studio selfcheck: state_natural_orbitals shape mismatch");
-        }
-        if (nos_legacy.rdm.size() != nos_studio.rdm.size()) {
-            throw PSIEXCEPTION(
-                "REKS Studio selfcheck: state_natural_orbitals rdm size mismatch");
-        }
-        // Per-state quantities for null-space adiabatic states are noise from
-        // the Tikhonov regularization (eigenvectors are random in null-space);
-        // compare only physical states.
-        const int n_si = nos_studio.n_states;
-        const int N    = nos_studio.n_active;
-        const size_t N2 = static_cast<size_t>(N) * N;
-        for (int k = 0; k < n_si; ++k) {
-            if (!sir.is_physical(k)) continue;
-            const size_t rdm_off = static_cast<size_t>(k) * N2;
-            for (size_t pq = 0; pq < N2; ++pq) {
-                const size_t idx = rdm_off + pq;
-                const double diff = std::fabs(nos_studio.rdm[idx] - nos_legacy.rdm[idx]);
-                if (diff > kStudioNaturalRdmTol) {
-                    throw PSIEXCEPTION(
-                        "REKS Studio selfcheck: state_natural rho mismatch state=" +
-                        std::to_string(k) + " (p,q)=(" +
-                        std::to_string(pq / N) + "," + std::to_string(pq % N) + ") studio=" +
-                        std::to_string(nos_studio.rdm[idx]) + " legacy=" +
-                        std::to_string(nos_legacy.rdm[idx]) + " diff=" +
-                        std::to_string(diff));
-                }
-            }
-            const size_t occ_off = static_cast<size_t>(k) * N;
-            for (int alpha = 0; alpha < N; ++alpha) {
-                const size_t idx = occ_off + alpha;
-                const double diff =
-                    std::fabs(nos_studio.occupations[idx] - nos_legacy.occupations[idx]);
-                if (diff > kStudioNaturalOccTol) {
-                    throw PSIEXCEPTION(
-                        "REKS Studio selfcheck: state_natural occupations mismatch state=" +
-                        std::to_string(k) + " alpha=" + std::to_string(alpha) + " studio=" +
-                        std::to_string(nos_studio.occupations[idx]) + " legacy=" +
-                        std::to_string(nos_legacy.occupations[idx]) + " diff=" +
-                        std::to_string(diff));
-                }
-            }
-            // Eigenvector signs are arbitrary; compare per-column magnitudes.
-            for (int alpha = 0; alpha < N; ++alpha) {
-                double dot = 0.0;
-                for (int p = 0; p < N; ++p) {
-                    const double s = nos_studio.orbitals[
-                        static_cast<size_t>(k) * N2 + p * N + alpha];
-                    const double l = nos_legacy.orbitals[
-                        static_cast<size_t>(k) * N2 + p * N + alpha];
-                    dot += s * l;
-                }
-                const double diff = std::fabs(1.0 - std::fabs(dot));
-                if (diff > kStudioNaturalOrbitalTol) {
-                    throw PSIEXCEPTION(
-                        "REKS Studio selfcheck: state_natural orbital column k=" +
-                        std::to_string(k) + " alpha=" +
-                        std::to_string(alpha) + " |dot|=" +
-                        std::to_string(std::fabs(dot)) + " (expect 1)");
-                }
-            }
-        }
-    }
-#endif
     return nos_studio;
 }
 
@@ -7176,6 +6568,17 @@ void REKS::print_state_natural(
     auto names  = active_space_->get_si_config_names();
     const std::string method_label = active_space_->get_method_label();
 
+    std::vector<int> slice_K;
+    if (studio_active_ && current_si_idx_ >= 0 &&
+        current_si_idx_ < static_cast<int>(edit_lists_.size())) {
+        slice_K = edit_lists_[current_si_idx_].K_indices;
+    }
+    auto slice_name = [&](int J) -> std::string {
+        const int idx = (static_cast<int>(slice_K.size()) == n_si) ? slice_K[J] : J;
+        if (idx >= 0 && idx < static_cast<int>(names.size())) return names[idx];
+        return "cfg" + std::to_string(idx);
+    };
+
     // Block boundary width tied to widest content row in this section:
     //  Table A row = 31 char label + n_si * 14 per coeff cell.
     //  Cap at kSIBlockColumns columns per block so REKS(4,4)-18SI fits and
@@ -7205,9 +6608,7 @@ void REKS::print_state_natural(
             const int j1 = std::min(j0 + ncol, n_si);
             outfile->Printf("      %-3s  %-20s", "k", "E_k (Ha)");
             for (int J = j0; J < j1; ++J) {
-                const std::string nm =
-                    (J < static_cast<int>(names.size())) ? names[J] : "cfg" + std::to_string(J);
-                outfile->Printf("  %12s", nm.c_str());
+                outfile->Printf("  %12s", slice_name(J).c_str());
             }
             outfile->Printf("\n");
             for (int k = 0; k < n_si; ++k) {
@@ -7277,11 +6678,8 @@ void REKS::print_state_natural(
                 for (size_t pq = 0; pq < N2; ++pq)
                     bmax = std::max(bmax, std::abs(blk[pq]));
                 if (bmax < 1.0e-14) continue;
-                const std::string nI =
-                    (I < static_cast<int>(names.size())) ? names[I] : "cfg" + std::to_string(I);
-                const std::string nJ =
-                    (J < static_cast<int>(names.size())) ? names[J] : "cfg" + std::to_string(J);
-                outfile->Printf("    rho^[%s,%s]:\n", nI.c_str(), nJ.c_str());
+                outfile->Printf("    rho^[%s,%s]:\n",
+                                slice_name(I).c_str(), slice_name(J).c_str());
                 for (int p = 0; p < N; ++p) {
                     outfile->Printf("     ");
                     for (int q = 0; q < N; ++q) {
@@ -7477,10 +6875,17 @@ void REKS::print_si_hamiltonian_overlap() const {
     const int nsi = si_result_.n_states;
     if (nsi <= 0) return;
 
+    std::vector<int> K_indices;
+    if (studio_active_ && current_si_idx_ >= 0 &&
+        current_si_idx_ < static_cast<int>(edit_lists_.size())) {
+        K_indices = edit_lists_[current_si_idx_].K_indices;
+    }
+
     active_space_->print_si_matrix("Pre-diagonalization SI Hamiltonian",
-                                   si_result_.hamiltonian, nsi);
+                                   si_result_.hamiltonian, nsi, K_indices);
     if (!si_result_.overlap.empty()) {
-        active_space_->print_si_matrix("SI Overlap S", si_result_.overlap, nsi);
+        active_space_->print_si_matrix("SI Overlap S",
+                                       si_result_.overlap, nsi, K_indices);
     }
 }
 

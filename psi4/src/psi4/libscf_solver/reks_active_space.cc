@@ -332,12 +332,20 @@ void REKSActiveSpace::print_lagrangian_eri_table(const ActiveEriTiles& pair_eris
     }
 }
 
-void REKSActiveSpace::print_si_matrix(const char* title, const std::vector<double>& M, int nsi) const {
+void REKSActiveSpace::print_si_matrix(const char* title, const std::vector<double>& M, int nsi,
+                                      const std::vector<int>& K_indices) const {
     if (nsi <= 0 || static_cast<int>(M.size()) < nsi * nsi) return;
 
     auto hnames = get_si_config_names();
     const int ncol = std::max(1, kSIBlockColumns);
     const int nblocks = (nsi + ncol - 1) / ncol;
+    const bool use_slice = static_cast<int>(K_indices.size()) == nsi;
+
+    auto label_at = [&](int i) -> std::string {
+        const int K = use_slice ? K_indices[i] : i;
+        if (K >= 0 && K < static_cast<int>(hnames.size())) return hnames[K];
+        return "cfg" + std::to_string(K);
+    };
 
     outfile->Printf("\n    %s (%dx%d)\n", title, nsi, nsi);
     outfile->Printf("    -----------------------------------------\n");
@@ -346,15 +354,11 @@ void REKSActiveSpace::print_si_matrix(const char* title, const std::vector<doubl
         const int j1 = std::min(j0 + ncol, nsi);
         outfile->Printf("      %-12s", "");
         for (int j = j0; j < j1; ++j) {
-            const std::string nm =
-                (j < static_cast<int>(hnames.size())) ? hnames[j] : "cfg" + std::to_string(j);
-            outfile->Printf("  %12s", nm.c_str());
+            outfile->Printf("  %12s", label_at(j).c_str());
         }
         outfile->Printf("\n");
         for (int i = 0; i < nsi; ++i) {
-            const std::string nm =
-                (i < static_cast<int>(hnames.size())) ? hnames[i] : "cfg" + std::to_string(i);
-            outfile->Printf("      %-12s", nm.c_str());
+            outfile->Printf("      %-12s", label_at(i).c_str());
             for (int j = j0; j < j1; ++j) {
                 outfile->Printf("  %+12.6f", M[i * nsi + j]);
             }

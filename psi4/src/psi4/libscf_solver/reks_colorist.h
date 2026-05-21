@@ -42,10 +42,9 @@ namespace colorist {
 /// Diabatic 1-RDM tensor in the active orbital basis. Layout
 ///   rho[((i*n_si + j)*n_active + p)*n_active + q]
 /// where (i, j) index into edit_list.K_indices. Off-diagonal blocks come
-/// from studio.fns->fill_SI_RDM, which writes into the canonical SI block
-/// [0..n_si-1, 0..n_si-1]; this matches edit_list construction in
-/// REKS::reks_common_init where K_indices = [0..n_si-1]. Diagonal blocks
-/// fill rho^(KK)_{pp} = sum_M C_M^(K)(fons) * (alpha[p] + beta[p]); p != q
+/// from studio.fns->compute_SI_RDM_block called per (K_i, K_j) pair with
+/// LOCAL (i, j) storage. Diagonal blocks fill
+/// rho^(KK)_{pp} = sum_M C_M^(K)(fons) * (alpha[p] + beta[p]); p != q
 /// entries inside K = L are identically zero in REKS.
 ///
 /// Byte-identical port of REKSActiveSpace::build_diabatic_RDM_tensor

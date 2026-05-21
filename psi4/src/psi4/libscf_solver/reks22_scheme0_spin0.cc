@@ -283,41 +283,17 @@ void compute_RDM_block(int K_i, int K_j,
     }
 }
 
-void fill_SI_overlap(const FONSnapshot& fons,
-                    std::vector<double>& S, int n) {
-    std::fill(S.begin(), S.end(), 0.0);
+double compute_S_overlap(int K_i, int K_j, const FONSnapshot& fons) {
+    int a = K_i, b = K_j;
+    if (a > b) std::swap(a, b);
 
     const double n0_a = fons.n_fons[0].p;
     const double n0_b = fons.n_fons[0].q;
 
-    // S[0][0]: PPS1
-    S[0 * n + 0] = 0.5 * n0_a + 0.5 * n0_b;
-
-    // S[1][1]: OSS1
-    S[1 * n + 1] = 1.0;
-
-    // S[2][2]: DES1
-    S[2 * n + 2] = 0.5 * n0_a + 0.5 * n0_b;
-}
-
-void fill_SI_RDM(const FONSnapshot& fons,
-                double* rho, int n_si, int n_active) {
-    std::fill(rho, rho + n_si * n_si * n_active * n_active, 0.0);
-
-    std::vector<double> block(n_active * n_active, 0.0);
-    for (int i = 0; i < n_si; ++i) {
-        for (int j = i + 1; j < n_si; ++j) {
-            compute_RDM_block(i, j, fons, block.data(), n_active);
-            for (int p = 0; p < n_active; ++p) {
-                for (int q = 0; q < n_active; ++q) {
-                    double v = block[p * n_active + q];
-                    if (v == 0.0) continue;
-                    rho[((i * n_si + j) * n_active + p) * n_active + q] += v;
-                    rho[((j * n_si + i) * n_active + p) * n_active + q] += v;
-                }
-            }
-        }
-    }
+    if (a == 0 && b == 0) return 0.5 * n0_a + 0.5 * n0_b;  // PPS1
+    if (a == 1 && b == 1) return 1.0;  // OSS1
+    if (a == 2 && b == 2) return 0.5 * n0_a + 0.5 * n0_b;  // DES1
+    return 0.0;
 }
 
 std::vector<std::pair<int,int>> get_active_eri_pairs() {
@@ -379,8 +355,8 @@ const StudioFns STUDIO_FNS = {
     &compute_H_offdiag,
     &compute_RDM_block,
     &has_b50_pair,
-    &fill_SI_overlap,
-    &fill_SI_RDM,
+    &compute_S_overlap,
+    &compute_RDM_block,  // compute_SI_RDM_block slot — same per-pair fn
     &get_active_eri_pairs,
     &compute_n_mixed_weight_derivs,
     &compute_m_mixed_weight_derivs,

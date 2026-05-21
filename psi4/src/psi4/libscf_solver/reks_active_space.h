@@ -649,9 +649,10 @@ public:
     /// Empty pair_eris -> ERI columns omitted; tiles required for every (p,q) when supplied.
     void print_lagrangian_eri_table(const ActiveEriTiles& pair_eris) const;
 
-    /// Print one named (nsi x nsi) SI-block matrix (H or S), row-major in M.
-    /// Handles wide blocks via kSIBlockColumns wrapping.
-    void print_si_matrix(const char* title, const std::vector<double>& M, int nsi) const;
+    /// Print (nsi x nsi) row-major matrix M. K_indices labels rows/cols via
+    /// hnames[K_indices[i]]; if empty, labels are hnames[0..nsi-1].
+    void print_si_matrix(const char* title, const std::vector<double>& M, int nsi,
+                         const std::vector<int>& K_indices = {}) const;
 
     /// Print adiabatic SI eigenstate energies as a single block.
     void print_adiabatic_energies(const SIResult& sir) const;

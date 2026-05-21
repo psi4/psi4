@@ -180,14 +180,19 @@ struct StudioFns {
 
     bool   (*has_b50_pair)(int K_i, int K_j);
 
-    // SI overlap S(fons), n x n row-major.
-    void   (*fill_SI_overlap)(const FONSnapshot& fons,
-                              std::vector<double>& S, int n);
+    // SI overlap element S[K_i, K_j] from FONs (mirrors compute_H_offdiag /
+    // compute_RDM_block per-pair API). Valid for any i,j including i==j;
+    // editor assembles the n x n overlap by iterating over edit_list.K_indices.
+    double (*compute_S_overlap)(int K_i, int K_j,
+                                const FONSnapshot& fons);
 
-    // Off-diagonal transition 1-RDM tensor rho[i,j,p,q],
-    // shape [n_si][n_si][n_active][n_active] row-major; diagonal i==j stays zero.
-    void   (*fill_SI_RDM)(const FONSnapshot& fons,
-                          double* rho, int n_si, int n_active);
+    // Off-diagonal transition 1-RDM block rho^(K_i, K_j)[p, q] in active space,
+    // N_active x N_active row-major (mirrors compute_S_overlap / RDM_block
+    // per-pair API). Diagonal (K_i == K_j) is computed by the editor via
+    // compute_C_L; this entry is only invoked for i != j.
+    void   (*compute_SI_RDM_block)(int K_i, int K_j,
+                                   const FONSnapshot& fons,
+                                   double* block_out, int N_active);
 
     // Active orbital pairs (k < l) needing (ij|kl) tiles for the SI Hamiltonian.
     std::vector<std::pair<int,int>> (*get_active_eri_pairs)();

@@ -59,14 +59,14 @@ void compute_SI_hamiltonian(const arch::StudioRef&            studio,
                             std::vector<double>&              H,
                             int&                              n_out);
 
-/// Build the n x n SI overlap via Studio fill_SI_overlap. The dimension n
-/// is passed in by the caller (matched with compute_SI_hamiltonian's n_out).
-/// S is resized to n*n. fill_SI_overlap depends only on the FONSnapshot,
-/// so no Cassette argument is needed.
+/// Build the n x n SI overlap over edit_list.K_indices via per-pair
+/// Studio compute_S_overlap (mirrors compute_SI_hamiltonian). S is resized
+/// to n*n; n_out returns edit_list.K_indices.size().
 void compute_SI_overlap(const arch::StudioRef& studio,
                         const arch::Reel&      reel,
+                        const arch::Cassette&  edit_list,
                         std::vector<double>&   S,
-                        int                    n);
+                        int&                   n_out);
 
 }  // namespace editor
 }  // namespace reks

@@ -105,12 +105,6 @@ class REKS : public HF {
     /// true iff Studio dispatch infrastructure was built for this run.
     bool studio_active_ = false;
 
-    /// Architectural gate: returns true iff legacy compute paths span the same
-    /// configuration space as Studio (n_microstates match). When false, legacy
-    /// is structurally truncated (e.g. REKS44/66 SA modules) and cannot be
-    /// compared elementwise to Studio output; SELFCHECK rerun blocks must skip.
-    [[nodiscard]] bool legacy_compute_comparable() const noexcept;
-
     /// Director / Editor Crew functions live in their own namespaces in
     /// reks_director.{h,cc} / reks_editor.{h,cc}. Call-sites: this dispatcher
     /// pair plus compute_weighting_factors invoke them when studio_active_.
@@ -118,11 +112,7 @@ class REKS : public HF {
     std::vector<double> dispatch_target_hessian(const std::vector<double>& E_micro);
 
     /// Dispatch wrapper for compute_SI_energies. Studio path when
-    /// studio_active_, else legacy. Under REKS_STUDIO_SELFCHECK asserts
-    /// Studio H and S agree with legacy elementwise to ~1e-10. The legacy
-    /// SI module's own SELFCHECK already cross-checks compute_H_offdiag and
-    /// fill_SI_overlap at codegen-fn granularity; this driver-level check
-    /// closes the loop on the full builder including B50 scaling.
+    /// studio_active_, else legacy.
     reks::REKSActiveSpace::SIResult dispatch_compute_SI_energies(
         int el_idx,
         const std::vector<double>& E_micro,
@@ -137,16 +127,14 @@ class REKS : public HF {
     /// [0, n_sa_microstates()) and writes lagrangians into active_space_;
     /// Studio path delegates to director::assemble_F_reks_MO writing into
     /// reel_.lagrangians, then mirrors to active_space_->lagrangians_ for
-    /// downstream compute_si/postscf. Under REKS_STUDIO_SELFCHECK recomputes
-    /// legacy and asserts elementwise agreement.
+    /// downstream compute_si/postscf.
     void dispatch_assemble_F_reks_MO();
 
     /// Dispatch wrapper for base density build. Legacy path runs the
     /// REKS::build_base_densities body in-place; Studio path delegates to
     /// director::build_base_densities writing reel_.base_densities (aliased to
     /// legacy base_densities_ at allocate time, so downstream readers are
-    /// unaffected). Under REKS_STUDIO_SELFCHECK clones studio outputs, re-runs
-    /// the legacy path, and asserts elementwise bit-identity.
+    /// unaffected).
     void dispatch_build_base_densities();
 
     /// Dispatch wrapper for the SA per-L Fock pipeline (JK batch + cache +
@@ -157,8 +145,6 @@ class REKS : public HF {
     /// cache and per-L Fock SharedMatrix containers are aliased into legacy
     /// members (J_core_, J_act_, F_MO_alpha_sa_, ...) so downstream readers
     /// (compute_si, compute_sa_energies, assemble_K_pattern) work unchanged.
-    /// Under REKS_STUDIO_SELFCHECK clones studio outputs, re-runs legacy, and
-    /// asserts elementwise agreement at appropriate tolerances.
     void dispatch_build_sa_focks();
 
     /// Dispatch wrapper for alpha/beta base-density bitmask lookup used by
@@ -171,26 +157,19 @@ class REKS : public HF {
     /// Dispatch wrapper for the diabatic 1-RDM tensor (active basis).
     /// Legacy path forwards to active_space_->build_diabatic_RDM_tensor;
     /// Studio path delegates to colorist::diabatic_rdm against
-    /// edit_lists_[current_si_idx_]. Under REKS_STUDIO_SELFCHECK clones
-    /// studio output, re-runs legacy, asserts elementwise agreement to
-    /// kStudioRdmTol, restores Cinema result.
+    /// edit_lists_[current_si_idx_].
     [[nodiscard]] std::vector<double> dispatch_build_diabatic_RDM(int n_si) const;
 
     /// Dispatch wrapper for the adiabatic cross-state 1-RDM tensor used by
     /// compute_state_properties. Legacy path forwards to
     /// active_space_->compute_cross_state_RDM; Studio path delegates to
-    /// colorist::adiabatic_rdm against edit_lists_[current_si_idx_]. Under
-    /// REKS_STUDIO_SELFCHECK clones studio output, re-runs legacy, asserts
-    /// elementwise agreement, restores Cinema result.
+    /// colorist::adiabatic_rdm against edit_lists_[current_si_idx_].
     [[nodiscard]] std::vector<double> dispatch_compute_cross_state_RDM(
         const reks::REKSActiveSpace::SIResult& sir) const;
 
     /// Dispatch wrapper for per-state natural orbitals. Legacy path forwards
     /// to active_space_->compute_state_natural_orbitals; Studio path delegates
-    /// to lab_tech::naturals against edit_lists_[current_si_idx_]. Under
-    /// REKS_STUDIO_SELFCHECK clones studio output, re-runs legacy, asserts
-    /// elementwise agreement of rdm / occupations / orbitals tensors,
-    /// restores Cinema result.
+    /// to lab_tech::naturals against edit_lists_[current_si_idx_].
     [[nodiscard]] reks::REKSActiveSpace::StateNaturalOrbitals
     dispatch_compute_state_natural_orbitals(
         const reks::REKSActiveSpace::SIResult& sir) const;

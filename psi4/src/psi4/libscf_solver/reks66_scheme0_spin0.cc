@@ -8647,9 +8647,9 @@ void compute_RDM_block(int K_i, int K_j,
     }
 }
 
-void fill_SI_overlap(const FONSnapshot& fons,
-                    std::vector<double>& S, int n) {
-    std::fill(S.begin(), S.end(), 0.0);
+double compute_S_overlap(int K_i, int K_j, const FONSnapshot& fons) {
+    int a = K_i, b = K_j;
+    if (a > b) std::swap(a, b);
 
     const double n0_a = fons.n_fons[0].p;
     const double n0_b = fons.n_fons[1].p;
@@ -8694,142 +8694,43 @@ void fill_SI_overlap(const FONSnapshot& fons,
     const double m5_e = fons.m_fons[16].q;
     const double m5_f = fons.m_fons[17].q;
 
-    // S[0][0]: PPS1
-    S[0 * n + 0] = 0.125 * n0_a * n0_b * n0_c + 0.125 * n0_a * n0_b * n0_d + 0.125 * n0_a * n0_c * n0_e + 0.125 * n0_a * n0_d * n0_e + 0.125 * n0_b * n0_c * n0_f + 0.125 * n0_b * n0_d * n0_f + 0.125 * n0_c * n0_e * n0_f + 0.125 * n0_d * n0_e * n0_f;
-
-    // S[1][1]: OSS1
-    S[1 * n + 1] = 0.25 * m0_b * m0_c + 0.25 * m0_b * m0_d + 0.25 * m0_c * m0_e + 0.25 * m0_d * m0_e;
-
-    // S[1][4]: OSS1-OSS4
-    S[1 * n + 4] = 0.25 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_c) + 0.25 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_d * m1_e);
-    S[4 * n + 1] = S[1 * n + 4];
-
-    // S[2][2]: OSS2
-    S[2 * n + 2] = 0.25 * m0_a * m0_c + 0.25 * m0_a * m0_d + 0.25 * m0_c * m0_f + 0.25 * m0_d * m0_f;
-
-    // S[2][17]: OSS2-OSS17
-    S[2 * n + 17] = 0.25 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_c) + 0.25 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_d * m5_f);
-    S[17 * n + 2] = S[2 * n + 17];
-
-    // S[3][3]: OSS3
-    S[3 * n + 3] = 0.25 * m0_a * m0_b + 0.25 * m0_a * m0_e + 0.25 * m0_b * m0_f + 0.25 * m0_e * m0_f;
-
-    // S[3][9]: OSS3-OSS9
-    S[3 * n + 9] = 0.25 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_b) + 0.25 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_e * m2_f);
-    S[9 * n + 3] = S[3 * n + 9];
-
-    // S[4][4]: OSS4
-    S[4 * n + 4] = 0.25 * m1_b * m1_c + 0.25 * m1_b * m1_e + 0.25 * m1_c * m1_d + 0.25 * m1_d * m1_e;
-
-    // S[5][5]: OSS5
-    S[5 * n + 5] = 0.25 * m1_a * m1_c + 0.25 * m1_a * m1_e + 0.25 * m1_c * m1_f + 0.25 * m1_e * m1_f;
-
-    // S[5][11]: OSS5-OSS11
-    S[5 * n + 11] = 0.25 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_c) + 0.25 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_e * m3_f);
-    S[11 * n + 5] = S[5 * n + 11];
-
-    // S[6][6]: OSS6
-    S[6 * n + 6] = 0.25 * m1_a * m1_b + 0.25 * m1_a * m1_d + 0.25 * m1_b * m1_f + 0.25 * m1_d * m1_f;
-
-    // S[6][15]: OSS6-OSS15
-    S[6 * n + 15] = 0.25 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_b) + 0.25 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_d * m4_f);
-    S[15 * n + 6] = S[6 * n + 15];
-
-    // S[7][7]: OSS7
-    S[7 * n + 7] = 0.25 * m2_b * m2_c + 0.25 * m2_b * m2_d + 0.25 * m2_c * m2_f + 0.25 * m2_d * m2_f;
-
-    // S[7][10]: OSS7-OSS10
-    S[7 * n + 10] = 0.25 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_c) + 0.25 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_d * m3_f);
-    S[10 * n + 7] = S[7 * n + 10];
-
-    // S[8][8]: OSS8
-    S[8 * n + 8] = 0.25 * m2_a * m2_c + 0.25 * m2_a * m2_d + 0.25 * m2_c * m2_e + 0.25 * m2_d * m2_e;
-
-    // S[8][14]: OSS8-OSS14
-    S[8 * n + 14] = 0.25 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_c) + 0.25 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_d * m4_e);
-    S[14 * n + 8] = S[8 * n + 14];
-
-    // S[9][9]: OSS9
-    S[9 * n + 9] = 0.25 * m2_a * m2_b + 0.25 * m2_a * m2_f + 0.25 * m2_b * m2_e + 0.25 * m2_e * m2_f;
-
-    // S[10][10]: OSS10
-    S[10 * n + 10] = 0.25 * m3_b * m3_c + 0.25 * m3_b * m3_f + 0.25 * m3_c * m3_d + 0.25 * m3_d * m3_f;
-
-    // S[11][11]: OSS11
-    S[11 * n + 11] = 0.25 * m3_a * m3_c + 0.25 * m3_a * m3_f + 0.25 * m3_c * m3_e + 0.25 * m3_e * m3_f;
-
-    // S[12][12]: OSS12
-    S[12 * n + 12] = 0.25 * m3_a * m3_b + 0.25 * m3_a * m3_d + 0.25 * m3_b * m3_e + 0.25 * m3_d * m3_e;
-
-    // S[12][18]: OSS12-OSS18
-    S[12 * n + 18] = 0.25 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_b) + 0.25 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_d * m5_e);
-    S[18 * n + 12] = S[12 * n + 18];
-
-    // S[13][13]: OSS13
-    S[13 * n + 13] = 0.25 * m4_b * m4_c + 0.25 * m4_b * m4_e + 0.25 * m4_c * m4_f + 0.25 * m4_e * m4_f;
-
-    // S[13][16]: OSS13-OSS16
-    S[13 * n + 16] = 0.25 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_c) + 0.25 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_e * m5_f);
-    S[16 * n + 13] = S[13 * n + 16];
-
-    // S[14][14]: OSS14
-    S[14 * n + 14] = 0.25 * m4_a * m4_c + 0.25 * m4_a * m4_e + 0.25 * m4_c * m4_d + 0.25 * m4_d * m4_e;
-
-    // S[15][15]: OSS15
-    S[15 * n + 15] = 0.25 * m4_a * m4_b + 0.25 * m4_a * m4_f + 0.25 * m4_b * m4_d + 0.25 * m4_d * m4_f;
-
-    // S[16][16]: OSS16
-    S[16 * n + 16] = 0.25 * m5_b * m5_c + 0.25 * m5_b * m5_f + 0.25 * m5_c * m5_e + 0.25 * m5_e * m5_f;
-
-    // S[17][17]: OSS17
-    S[17 * n + 17] = 0.25 * m5_a * m5_c + 0.25 * m5_a * m5_f + 0.25 * m5_c * m5_d + 0.25 * m5_d * m5_f;
-
-    // S[18][18]: OSS18
-    S[18 * n + 18] = 0.25 * m5_a * m5_b + 0.25 * m5_a * m5_e + 0.25 * m5_b * m5_d + 0.25 * m5_d * m5_e;
-
-    // S[19][19]: DES1
-    S[19 * n + 19] = 0.125 * n0_a * n0_b * n0_c + 0.125 * n0_a * n0_b * n0_d + 0.125 * n0_a * n0_c * n0_e + 0.125 * n0_a * n0_d * n0_e + 0.125 * n0_b * n0_c * n0_f + 0.125 * n0_b * n0_d * n0_f + 0.125 * n0_c * n0_e * n0_f + 0.125 * n0_d * n0_e * n0_f;
-
-    // S[20][20]: DES2
-    S[20 * n + 20] = 0.125 * n0_a * n0_b * n0_c + 0.125 * n0_a * n0_b * n0_d + 0.125 * n0_a * n0_c * n0_e + 0.125 * n0_a * n0_d * n0_e + 0.125 * n0_b * n0_c * n0_f + 0.125 * n0_b * n0_d * n0_f + 0.125 * n0_c * n0_e * n0_f + 0.125 * n0_d * n0_e * n0_f;
-
-    // S[21][21]: DES3
-    S[21 * n + 21] = 0.125 * n0_a * n0_b * n0_c + 0.125 * n0_a * n0_b * n0_d + 0.125 * n0_a * n0_c * n0_e + 0.125 * n0_a * n0_d * n0_e + 0.125 * n0_b * n0_c * n0_f + 0.125 * n0_b * n0_d * n0_f + 0.125 * n0_c * n0_e * n0_f + 0.125 * n0_d * n0_e * n0_f;
-
-    // S[22][22]: TOSS_SPS1_0
-    S[22 * n + 22] = 1.0;
-
-    // S[23][23]: TOSS_SPS1_1
-    S[23 * n + 23] = 0.999999999999999;
-
-    // S[24][24]: TOSS_SPS1_2
-    S[24 * n + 24] = 0.999999999999999;
-
-    // S[25][25]: TOSS_SPS1_3
-    S[25 * n + 25] = 0.999999999999999;
-
-    // S[26][26]: TOSS_SPS1_4
-    S[26 * n + 26] = 0.999999999999998;
-}
-
-void fill_SI_RDM(const FONSnapshot& fons,
-                double* rho, int n_si, int n_active) {
-    std::fill(rho, rho + n_si * n_si * n_active * n_active, 0.0);
-
-    std::vector<double> block(n_active * n_active, 0.0);
-    for (int i = 0; i < n_si; ++i) {
-        for (int j = i + 1; j < n_si; ++j) {
-            compute_RDM_block(i, j, fons, block.data(), n_active);
-            for (int p = 0; p < n_active; ++p) {
-                for (int q = 0; q < n_active; ++q) {
-                    double v = block[p * n_active + q];
-                    if (v == 0.0) continue;
-                    rho[((i * n_si + j) * n_active + p) * n_active + q] += v;
-                    rho[((j * n_si + i) * n_active + p) * n_active + q] += v;
-                }
-            }
-        }
-    }
+    if (a == 0 && b == 0) return 0.125 * n0_a * n0_b * n0_c + 0.125 * n0_a * n0_b * n0_d + 0.125 * n0_a * n0_c * n0_e + 0.125 * n0_a * n0_d * n0_e + 0.125 * n0_b * n0_c * n0_f + 0.125 * n0_b * n0_d * n0_f + 0.125 * n0_c * n0_e * n0_f + 0.125 * n0_d * n0_e * n0_f;  // PPS1
+    if (a == 1 && b == 1) return 0.25 * m0_b * m0_c + 0.25 * m0_b * m0_d + 0.25 * m0_c * m0_e + 0.25 * m0_d * m0_e;  // OSS1
+    if (a == 1 && b == 4) return 0.25 * std::sqrt(m0_b * m0_c) * std::sqrt(m1_b * m1_c) + 0.25 * std::sqrt(m0_d * m0_e) * std::sqrt(m1_d * m1_e);  // OSS1-OSS4
+    if (a == 2 && b == 2) return 0.25 * m0_a * m0_c + 0.25 * m0_a * m0_d + 0.25 * m0_c * m0_f + 0.25 * m0_d * m0_f;  // OSS2
+    if (a == 2 && b == 17) return 0.25 * std::sqrt(m0_a * m0_c) * std::sqrt(m5_a * m5_c) + 0.25 * std::sqrt(m0_d * m0_f) * std::sqrt(m5_d * m5_f);  // OSS2-OSS17
+    if (a == 3 && b == 3) return 0.25 * m0_a * m0_b + 0.25 * m0_a * m0_e + 0.25 * m0_b * m0_f + 0.25 * m0_e * m0_f;  // OSS3
+    if (a == 3 && b == 9) return 0.25 * std::sqrt(m0_a * m0_b) * std::sqrt(m2_a * m2_b) + 0.25 * std::sqrt(m0_e * m0_f) * std::sqrt(m2_e * m2_f);  // OSS3-OSS9
+    if (a == 4 && b == 4) return 0.25 * m1_b * m1_c + 0.25 * m1_b * m1_e + 0.25 * m1_c * m1_d + 0.25 * m1_d * m1_e;  // OSS4
+    if (a == 5 && b == 5) return 0.25 * m1_a * m1_c + 0.25 * m1_a * m1_e + 0.25 * m1_c * m1_f + 0.25 * m1_e * m1_f;  // OSS5
+    if (a == 5 && b == 11) return 0.25 * std::sqrt(m1_a * m1_c) * std::sqrt(m3_a * m3_c) + 0.25 * std::sqrt(m1_e * m1_f) * std::sqrt(m3_e * m3_f);  // OSS5-OSS11
+    if (a == 6 && b == 6) return 0.25 * m1_a * m1_b + 0.25 * m1_a * m1_d + 0.25 * m1_b * m1_f + 0.25 * m1_d * m1_f;  // OSS6
+    if (a == 6 && b == 15) return 0.25 * std::sqrt(m1_a * m1_b) * std::sqrt(m4_a * m4_b) + 0.25 * std::sqrt(m1_d * m1_f) * std::sqrt(m4_d * m4_f);  // OSS6-OSS15
+    if (a == 7 && b == 7) return 0.25 * m2_b * m2_c + 0.25 * m2_b * m2_d + 0.25 * m2_c * m2_f + 0.25 * m2_d * m2_f;  // OSS7
+    if (a == 7 && b == 10) return 0.25 * std::sqrt(m2_b * m2_c) * std::sqrt(m3_b * m3_c) + 0.25 * std::sqrt(m2_d * m2_f) * std::sqrt(m3_d * m3_f);  // OSS7-OSS10
+    if (a == 8 && b == 8) return 0.25 * m2_a * m2_c + 0.25 * m2_a * m2_d + 0.25 * m2_c * m2_e + 0.25 * m2_d * m2_e;  // OSS8
+    if (a == 8 && b == 14) return 0.25 * std::sqrt(m2_a * m2_c) * std::sqrt(m4_a * m4_c) + 0.25 * std::sqrt(m2_d * m2_e) * std::sqrt(m4_d * m4_e);  // OSS8-OSS14
+    if (a == 9 && b == 9) return 0.25 * m2_a * m2_b + 0.25 * m2_a * m2_f + 0.25 * m2_b * m2_e + 0.25 * m2_e * m2_f;  // OSS9
+    if (a == 10 && b == 10) return 0.25 * m3_b * m3_c + 0.25 * m3_b * m3_f + 0.25 * m3_c * m3_d + 0.25 * m3_d * m3_f;  // OSS10
+    if (a == 11 && b == 11) return 0.25 * m3_a * m3_c + 0.25 * m3_a * m3_f + 0.25 * m3_c * m3_e + 0.25 * m3_e * m3_f;  // OSS11
+    if (a == 12 && b == 12) return 0.25 * m3_a * m3_b + 0.25 * m3_a * m3_d + 0.25 * m3_b * m3_e + 0.25 * m3_d * m3_e;  // OSS12
+    if (a == 12 && b == 18) return 0.25 * std::sqrt(m3_a * m3_b) * std::sqrt(m5_a * m5_b) + 0.25 * std::sqrt(m3_d * m3_e) * std::sqrt(m5_d * m5_e);  // OSS12-OSS18
+    if (a == 13 && b == 13) return 0.25 * m4_b * m4_c + 0.25 * m4_b * m4_e + 0.25 * m4_c * m4_f + 0.25 * m4_e * m4_f;  // OSS13
+    if (a == 13 && b == 16) return 0.25 * std::sqrt(m4_b * m4_c) * std::sqrt(m5_b * m5_c) + 0.25 * std::sqrt(m4_e * m4_f) * std::sqrt(m5_e * m5_f);  // OSS13-OSS16
+    if (a == 14 && b == 14) return 0.25 * m4_a * m4_c + 0.25 * m4_a * m4_e + 0.25 * m4_c * m4_d + 0.25 * m4_d * m4_e;  // OSS14
+    if (a == 15 && b == 15) return 0.25 * m4_a * m4_b + 0.25 * m4_a * m4_f + 0.25 * m4_b * m4_d + 0.25 * m4_d * m4_f;  // OSS15
+    if (a == 16 && b == 16) return 0.25 * m5_b * m5_c + 0.25 * m5_b * m5_f + 0.25 * m5_c * m5_e + 0.25 * m5_e * m5_f;  // OSS16
+    if (a == 17 && b == 17) return 0.25 * m5_a * m5_c + 0.25 * m5_a * m5_f + 0.25 * m5_c * m5_d + 0.25 * m5_d * m5_f;  // OSS17
+    if (a == 18 && b == 18) return 0.25 * m5_a * m5_b + 0.25 * m5_a * m5_e + 0.25 * m5_b * m5_d + 0.25 * m5_d * m5_e;  // OSS18
+    if (a == 19 && b == 19) return 0.125 * n0_a * n0_b * n0_c + 0.125 * n0_a * n0_b * n0_d + 0.125 * n0_a * n0_c * n0_e + 0.125 * n0_a * n0_d * n0_e + 0.125 * n0_b * n0_c * n0_f + 0.125 * n0_b * n0_d * n0_f + 0.125 * n0_c * n0_e * n0_f + 0.125 * n0_d * n0_e * n0_f;  // DES1
+    if (a == 20 && b == 20) return 0.125 * n0_a * n0_b * n0_c + 0.125 * n0_a * n0_b * n0_d + 0.125 * n0_a * n0_c * n0_e + 0.125 * n0_a * n0_d * n0_e + 0.125 * n0_b * n0_c * n0_f + 0.125 * n0_b * n0_d * n0_f + 0.125 * n0_c * n0_e * n0_f + 0.125 * n0_d * n0_e * n0_f;  // DES2
+    if (a == 21 && b == 21) return 0.125 * n0_a * n0_b * n0_c + 0.125 * n0_a * n0_b * n0_d + 0.125 * n0_a * n0_c * n0_e + 0.125 * n0_a * n0_d * n0_e + 0.125 * n0_b * n0_c * n0_f + 0.125 * n0_b * n0_d * n0_f + 0.125 * n0_c * n0_e * n0_f + 0.125 * n0_d * n0_e * n0_f;  // DES3
+    if (a == 22 && b == 22) return 1.0;  // TOSS_SPS1_0
+    if (a == 23 && b == 23) return 0.999999999999999;  // TOSS_SPS1_1
+    if (a == 24 && b == 24) return 0.999999999999999;  // TOSS_SPS1_2
+    if (a == 25 && b == 25) return 0.999999999999999;  // TOSS_SPS1_3
+    if (a == 26 && b == 26) return 0.999999999999998;  // TOSS_SPS1_4
+    return 0.0;
 }
 
 std::vector<std::pair<int,int>> get_active_eri_pairs() {
@@ -9112,8 +9013,8 @@ const StudioFns STUDIO_FNS = {
     &compute_H_offdiag,
     &compute_RDM_block,
     &has_b50_pair,
-    &fill_SI_overlap,
-    &fill_SI_RDM,
+    &compute_S_overlap,
+    &compute_RDM_block,  // compute_SI_RDM_block slot — same per-pair fn
     &get_active_eri_pairs,
     &compute_n_mixed_weight_derivs,
     &compute_m_mixed_weight_derivs,
