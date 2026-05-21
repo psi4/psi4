@@ -862,22 +862,10 @@ void REKS::combined_step() {
 
     int n_act = static_cast<int>(active_mo_indices_.size());
     int n_rot = n_act * (n_act - 1) / 2;
-    int n_fon = active_space_->n_n_geminals();
+    int n_fon = static_cast<int>(program_.n_geminals_active.size());
     int n_sa = n_sa_microstates();
 
-    // m-FON included only if at least one m-geminal exposes a non-empty
-    // compute_m_weight_derivs() (REKS(2,2) skips it; REKS(4,4)/(6,6) include it).
-    int n_mfon_effective = 0;
-    {
-        int n_mg_phys = active_space_->n_m_geminals();
-        for (int g = 0; g < n_mg_phys; ++g) {
-            if (!active_space_->compute_m_weight_derivs(g).empty()) {
-                n_mfon_effective = n_mg_phys;
-                break;
-            }
-        }
-    }
-    const int n_mfon = n_mfon_effective;
+    const int n_mfon = static_cast<int>(program_.m_geminals_active.size());
     const int N = n_rot + n_fon + n_mfon;
 
     if (reks_debug_ >= 1 && iteration_ <= 2) {
@@ -1045,8 +1033,9 @@ void REKS::combined_step() {
     auto F_gen = build_generalized_fock();
 
     // 3. Joint gradient + Hessian. n_mfon=0 skips the m-FON block (REKS(2,2)).
-    auto gh = reks::REKSGradientEngine::compute(F_gen, F_MO_alpha_sa_, F_MO_beta_sa_, E_micro_, C_micro_,
-                                                active_space_.get(), active_mo_indices_, n_mfon);
+    auto gh = reks::REKSGradientEngine::compute(F_gen, studio_, reel_, program_,
+                                                F_MO_alpha_sa_, F_MO_beta_sa_,
+                                                E_micro_, C_micro_, active_mo_indices_);
 
     // 3a. IPR penalty Hessian (gradient already routed through F_gen).
     add_ipr_contribution_to_hessian(gh.H, N);
