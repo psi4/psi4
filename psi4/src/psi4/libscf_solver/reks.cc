@@ -28,6 +28,7 @@
 
 #include "reks.h"
 #include "reks_arch.h"
+#include "reks_objectives.h"
 
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libpsi4util/process.h"
@@ -4302,7 +4303,9 @@ void REKS::gvb_fon_step() {
         // Multi-start NR with boundary rejection. Tries {(1,...,1), CI-init},
         // picks lowest-E_SA *interior* candidate (boundary basins are typically
         // wrong-character traps when orbitals have not yet adapted).
-        auto obj_init = active_space_->build_fon_objective(E_micro_);
+        auto snap_init = std::make_shared<reks::arch::FONSnapshot>(reel_.fon_state);
+        auto obj_init  = reks::build_n_geminal_objective(studio_, program_,
+                                                         snap_init, E_micro_);
         reks::FONMicroSolver init_solver(P);
         reks::MicroSolverConfig init_cfg;
         init_cfg.max_nr_iter = 20;
@@ -4387,7 +4390,8 @@ void REKS::gvb_fon_step() {
         return;
     }
 
-    auto obj = active_space_->build_fon_objective(E_micro_);
+    auto snap = std::make_shared<reks::arch::FONSnapshot>(reel_.fon_state);
+    auto obj  = reks::build_n_geminal_objective(studio_, program_, snap, E_micro_);
 
     // Landscape dump diagnostic: env REKS_LANDSCAPE_DUMP_ITER=iter-list.
     const char* ls_iter_env = std::getenv("REKS_LANDSCAPE_DUMP_ITER");
@@ -4495,26 +4499,13 @@ void REKS::gvb_fon_step() {
     }
 
     // m-FON per-geminal 1D NR mirroring the n-FON block above.
-    const int Pm = active_space_->n_m_geminals();
-    std::vector<double> m_before(Pm), m_after(Pm);
-    if (Pm > 0) {
-        // Honor user m-FON floor only when m-geminals actually carry weight
-        // (compute_m_weight_derivs non-empty). Mirrors n_mfon_effective in TRAH.
-        bool m_fon_effective_gvb = false;
-        for (int g = 0; g < Pm; ++g) {
-            if (!active_space_->compute_m_weight_derivs(g).empty()) {
-                m_fon_effective_gvb = true;
-                break;
-            }
-        }
+    const std::vector<int>& m_act = program_.m_geminals_active;
+    std::vector<double> m_before, m_after;
+    if (!m_act.empty()) {
+        // m-geminals active in the cassette carry weight by construction;
+        // matches the legacy compute_m_weight_derivs polling outcome.
         const double m_fon_lo_gvb =
-            (reks_m_fon_lower_ >= 0.0 && m_fon_effective_gvb) ? reks_m_fon_lower_ : 1e-8;
-
-        std::vector<double> w_configs(active_space_->n_configs(), 0.0);
-        for (int K = 0; K < active_space_->n_sa_configs(); ++K)
-            w_configs[K] = active_space_->sa_config_weight(K);
-        if (active_space_->has_hs())
-            w_configs[active_space_->hs_config_index()] = active_space_->hs_weight();
+            (reks_m_fon_lower_ >= 0.0) ? reks_m_fon_lower_ : 1e-8;
 
         reks::MicroSolverConfig mcfg;
         mcfg.max_nr_iter = 20;
@@ -4526,37 +4517,40 @@ void REKS::gvb_fon_step() {
         mcfg.two_pass_ls = true;
         mcfg.debug_level = (reks_debug_ >= 2) ? reks_debug_ : 0;
 
+        auto m_snap = std::make_shared<reks::arch::FONSnapshot>(reel_.fon_state);
         m_before = active_space_->get_m_fon_vector();
-        std::vector<double> m_next(Pm);
+        std::vector<double> m_next = m_before;
         int m_nr_iters_total = 0;
-        for (int g = 0; g < Pm; ++g) {
-            auto m_obj = active_space_->build_m_geminal_objective(g, E_micro_, w_configs);
+        for (int g_abs : m_act) {
+            auto m_obj = reks::build_m_geminal_objective(studio_, program_,
+                                                          g_abs, m_snap, E_micro_);
             reks::FONMicroSolver m_solver(1);
             std::vector<double> m_start{
-                std::clamp(m_before[g], mcfg.lower_bound, mcfg.upper_bound) };
+                std::clamp(m_before[g_abs], mcfg.lower_bound, mcfg.upper_bound) };
             auto m_res = m_solver.solve(m_obj, m_start, mcfg);
 
             double new_m = m_res.fon[0];
-            if (new_m >= 2.0 - fon_bnd_margin && m_before[g] < 2.0 - fon_bnd_margin)
+            if (new_m >= 2.0 - fon_bnd_margin && m_before[g_abs] < 2.0 - fon_bnd_margin)
                 new_m = 2.0 - fon_bnd_margin;
-            if (new_m <= m_fon_lo_gvb && m_before[g] > m_fon_lo_gvb)
+            if (new_m <= m_fon_lo_gvb && m_before[g_abs] > m_fon_lo_gvb)
                 new_m = m_fon_lo_gvb;
-            m_next[g] = new_m;
+            m_next[g_abs] = new_m;
             m_nr_iters_total += m_res.nr_iterations;
-
-            // build_m_geminal_objective mutates m_geminals_[g].fon_p; sync.
-            active_space_->set_m_fon(g, new_m);
         }
         active_space_->set_m_fon_vector(m_next);
         m_after = m_next;
 
         if (reks_debug_ >= 1) {
             outfile->Printf("  [GVB-FON] iter=%d m-NR_iters=%d m-FON=(", iteration_, m_nr_iters_total);
-            for (int g = 0; g < Pm; ++g)
-                outfile->Printf("%.8f%s", m_after[g], g + 1 < Pm ? ", " : "");
+            for (size_t i = 0; i < m_act.size(); ++i) {
+                int g_abs = m_act[i];
+                outfile->Printf("%.8f%s", m_after[g_abs], i + 1 < m_act.size() ? ", " : "");
+            }
             outfile->Printf(") m-prev=(");
-            for (int g = 0; g < Pm; ++g)
-                outfile->Printf("%.8f%s", m_before[g], g + 1 < Pm ? ", " : "");
+            for (size_t i = 0; i < m_act.size(); ++i) {
+                int g_abs = m_act[i];
+                outfile->Printf("%.8f%s", m_before[g_abs], i + 1 < m_act.size() ? ", " : "");
+            }
             outfile->Printf(")\n");
         }
     }
@@ -5244,7 +5238,7 @@ void REKS::form_F() {
 
         auto F_g_MO =
             gvb_diis_.build_multishell_fock(F_gen_, F_reks_MO_, F_MO_alpha_sa_, F_MO_beta_sa_, C_micro_,
-                                            active_space_.get(), active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca,
+                                            studio_, program_, active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca,
                                             reks_debug_, iteration_);
 
         // Error matrix: off-diag of occupied rows in MO basis.

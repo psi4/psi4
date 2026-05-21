@@ -29,7 +29,8 @@
 #ifndef REKS_GVB_DIIS_H
 #define REKS_GVB_DIIS_H
 
-#include "reks_active_space.h"
+#include "reks_arch.h"
+#include "reks_cassette.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
 
@@ -90,7 +91,8 @@ class GVBDIISEngine {
     /// @param F_MO_alpha_sa   Per-microstate alpha Fock in MO basis
     /// @param F_MO_beta_sa    Per-microstate beta Fock in MO basis
     /// @param C_micro         SA microstate weights
-    /// @param active_space    Active space definition
+    /// @param studio          Studio reference (microstate occupations)
+    /// @param program         Active cassette (iterates microstates_to_build_F_MO)
     /// @param active_mo_indices Active orbital MO indices
     /// @param Ncore           Number of core orbitals
     /// @param nmo             Total MO count
@@ -105,7 +107,8 @@ class GVBDIISEngine {
         const std::vector<SharedMatrix>& F_MO_alpha_sa,
         const std::vector<SharedMatrix>& F_MO_beta_sa,
         const std::vector<double>& C_micro,
-        const REKSActiveSpace* active_space,
+        const arch::StudioRef& studio,
+        const arch::Cassette& program,
         const std::vector<int>& active_mo_indices,
         int Ncore, int nmo,
         const std::vector<double>& gamma_aa = {},
@@ -120,7 +123,7 @@ class GVBDIISEngine {
         double** Freks = F_reks_MO->pointer(0);
 
         int n_act = static_cast<int>(active_mo_indices.size());
-        int n_sa_micro = active_space->n_sa_microstates();
+        const auto* microstates = studio.data->microstates;
 
         // ---- Diagonal: F^g[i][i] = i * level_shift (artificial F^D) ----
         double ls = config_.level_shift;
@@ -135,7 +138,7 @@ class GVBDIISEngine {
         int n_rot_aa = n_act * (n_act - 1) / 2;
         std::vector<double> H_diag_aa(n_rot_aa, 0.0);
 
-        for (int L = 0; L < n_sa_micro; ++L) {
+        for (int L : program.microstates_to_build_F_MO) {
             if (std::abs(C_micro[L]) < 1e-14) continue;
             double** Fa = F_MO_alpha_sa[L]->pointer(0);
             double** Fb = F_MO_beta_sa[L]->pointer(0);
@@ -145,10 +148,10 @@ class GVBDIISEngine {
                 for (int j = i + 1; j < n_act; ++j) {
                     int ai = active_mo_indices[i];
                     int aj = active_mo_indices[j];
-                    int na_i = active_space->alpha_occ(L, i);
-                    int nb_i = active_space->beta_occ(L, i);
-                    int na_j = active_space->alpha_occ(L, j);
-                    int nb_j = active_space->beta_occ(L, j);
+                    int na_i = microstates[L].alpha[i];
+                    int nb_i = microstates[L].beta[i];
+                    int na_j = microstates[L].alpha[j];
+                    int nb_j = microstates[L].beta[j];
 
                     double d_na = na_i - na_j;
                     double d_nb = nb_i - nb_j;
@@ -223,12 +226,12 @@ class GVBDIISEngine {
                 // H^{ca}_diag = 2*sum_L C_L*[(1-na_L[k])*(Fa_L[c][c]-Fa_L[a][a])
                 //                           +(1-nb_L[k])*(Fb_L[c][c]-Fb_L[a][a])]
                 double H_ca = 0.0;
-                for (int L = 0; L < n_sa_micro; ++L) {
+                for (int L : program.microstates_to_build_F_MO) {
                     if (std::abs(C_micro[L]) < 1e-14) continue;
                     double** Fa = F_MO_alpha_sa[L]->pointer(0);
                     double** Fb = F_MO_beta_sa[L]->pointer(0);
-                    int na_k = active_space->alpha_occ(L, k);
-                    int nb_k = active_space->beta_occ(L, k);
+                    int na_k = microstates[L].alpha[k];
+                    int nb_k = microstates[L].beta[k];
                     double d_na = 1 - na_k;  // core occ (1) - active occ
                     double d_nb = 1 - nb_k;
                     double d_ea = Fa[c][c] - Fa[a][a];
@@ -271,7 +274,7 @@ class GVBDIISEngine {
         int n_rot_av = n_act * n_virt;
         std::vector<double> H_diag_av(n_rot_av, 0.0);
 
-        for (int L = 0; L < n_sa_micro; ++L) {
+        for (int L : program.microstates_to_build_F_MO) {
             if (std::abs(C_micro[L]) < 1e-14) continue;
             double** Fa = F_MO_alpha_sa[L]->pointer(0);
             double** Fb = F_MO_beta_sa[L]->pointer(0);
@@ -291,8 +294,8 @@ class GVBDIISEngine {
             int idx_av = 0;
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
-                int na_k = active_space->alpha_occ(L, k);
-                int nb_k = active_space->beta_occ(L, k);
+                int na_k = microstates[L].alpha[k];
+                int nb_k = microstates[L].beta[k];
                 for (int v = first_virt; v < nmo; ++v) {
                     double d_ea = Fa[a][a] - Fa[v][v];
                     double d_eb = Fb[a][a] - Fb[v][v];

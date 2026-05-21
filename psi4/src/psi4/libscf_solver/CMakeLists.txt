@@ -26,6 +26,7 @@ list(APPEND sources
   reks_director.cc
   reks_editor.cc
   reks_lab_tech.cc
+  reks_objectives.cc
   reks_reel.cc
   reks_second_unit.cc
   rhf.cc

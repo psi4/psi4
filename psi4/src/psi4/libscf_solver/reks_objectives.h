@@ -1,0 +1,119 @@
+/*
+ * @BEGIN LICENSE
+ *
+ * Psi4: an open-source quantum chemistry software package
+ *
+ * Copyright (c) 2007-2025 The Psi4 Developers.
+ *
+ * The copyrights for code used from other parties are included in
+ * the corresponding files.
+ *
+ * This file is part of Psi4.
+ *
+ * Psi4 is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, version 3.
+ *
+ * Psi4 is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License along
+ * with Psi4; if not, write to the Free Software Foundation, Inc.,
+ * 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * @END LICENSE
+ */
+
+#pragma once
+
+#include "reks_arch.h"
+#include "reks_cassette.h"
+#include "reks_fon_solver.h"
+
+#include <memory>
+#include <vector>
+
+namespace psi {
+namespace reks {
+
+// ============================================================================
+// Free-function FON evaluators. Pure functions over
+// (studio, program, fons, E_micro). Backed by REKSGradientEngine statics for
+// derivatives; energies assembled here directly via studio.fns->compute_C_L.
+// ============================================================================
+
+/// E_SA(fons) = sum_K w_K * sum_L C_L^K(fons) * E_micro[L].
+/// K iterates program.K_indices with weights program.K_weights. Summation
+/// order matches REKSActiveSpace::compute_target_energy (accumulate
+/// C_L = sum_K w_K * C^K_L first, then dot with E_micro).
+double n_geminal_target_energy(const arch::StudioRef&     studio,
+                               const arch::Cassette&      program,
+                               const arch::FONSnapshot&   fons,
+                               const std::vector<double>& E_micro);
+
+/// dE_SA/dn_{g_i} for each i in [0, program.n_geminals_active.size()).
+/// Absolute n-template index g = program.n_geminals_active[i].
+std::vector<double>
+n_geminal_target_gradient(const arch::StudioRef&     studio,
+                          const arch::Cassette&      program,
+                          const arch::FONSnapshot&   fons,
+                          const std::vector<double>& E_micro);
+
+/// d2E_SA/(dn_{g_i} dn_{g_j}) row-major N*N where
+/// N = program.n_geminals_active.size(). Off-diagonal via
+/// studio.fns->compute_n_mixed_weight_derivs.
+std::vector<double>
+n_geminal_target_hessian(const arch::StudioRef&     studio,
+                         const arch::Cassette&      program,
+                         const arch::FONSnapshot&   fons,
+                         const std::vector<double>& E_micro);
+
+/// 1D m-geminal target energy at absolute m-template index g_abs:
+///   E = sum_K w_K * sum_L C_L^K(fons) * E_micro[L].
+/// Caller must have already written fons.m_fons[g_abs] before calling.
+/// Summation order matches REKSActiveSpace::build_m_geminal_objective energy
+/// lambda (per-K E_K = sum_L C^K_L * E_L, then E += w_K * E_K).
+double m_geminal_target_energy(const arch::StudioRef&     studio,
+                               const arch::Cassette&      program,
+                               const arch::FONSnapshot&   fons,
+                               const std::vector<double>& E_micro);
+
+/// 1D dE/dm_{g_abs} and d2E/dm_{g_abs}^2 with inline (K, L) accumulation
+/// matching REKSActiveSpace::compute_m_geminal_energy_derivs order.
+void m_geminal_target_grad_hess(const arch::StudioRef&     studio,
+                                const arch::Cassette&      program,
+                                int                        g_abs,
+                                const arch::FONSnapshot&   fons,
+                                const std::vector<double>& E_micro,
+                                double& dE_out, double& d2E_out);
+
+// ============================================================================
+// FONObjective builders. Closure owns a shared FONSnapshot; callbacks write
+// trial values into snap and dispatch via the free evaluators above. Reel is
+// not touched by trial evaluations -- caller commits final FON via
+// active_space_->set_*_fon_vector after solver.solve returns.
+// ============================================================================
+
+/// Multi-dim n-side objective. ndim = program.n_geminals_active.size().
+/// Closure writes trial x[i] into snap->n_fons[program.n_geminals_active[i]].
+/// Captures by reference: studio, program, E_micro must outlive the objective.
+FONObjective
+build_n_geminal_objective(const arch::StudioRef&             studio,
+                          const arch::Cassette&              program,
+                          std::shared_ptr<arch::FONSnapshot> snap,
+                          const std::vector<double>&         E_micro);
+
+/// 1D m-side objective for one absolute m-template index g_abs.
+/// Closure writes trial x[0] into snap->m_fons[g_abs].
+/// Captures by reference: studio, program, E_micro must outlive the objective.
+FONObjective
+build_m_geminal_objective(const arch::StudioRef&             studio,
+                          const arch::Cassette&              program,
+                          int                                g_abs,
+                          std::shared_ptr<arch::FONSnapshot> snap,
+                          const std::vector<double>&         E_micro);
+
+}  // namespace reks
+}  // namespace psi
