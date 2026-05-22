@@ -144,25 +144,28 @@ class REKSGradientEngine {
                                                      const arch::Cassette& program,
                                                      const arch::FONSnapshot& fons,
                                                      const std::vector<int>& active) {
-        const int n_act        = static_cast<int>(active.size());
-        const int n_rot        = n_act * (n_act - 1) / 2;
-        const int n_fon        = static_cast<int>(program.n_geminals_active.size());
-        const int n_K          = static_cast<int>(program.K_indices.size());
-        const int n_micro_full = studio.data->n_microstates;
+        const int n_act   = static_cast<int>(active.size());
+        const int n_rot   = n_act * (n_act - 1) / 2;
+        const int n_fon   = static_cast<int>(program.n_geminals_active.size());
+        const int n_K     = static_cast<int>(program.K_indices.size());
+        const int n_micro = studio.data->n_microstates;
         const auto* microstates = studio.data->microstates;
 
         std::vector<double> H_of(n_rot * n_fon, 0.0);
-        std::vector<double> dC_acc(n_micro_full, 0.0);
-        std::vector<double> dC_K(n_micro_full), d2C_K(n_micro_full);
+        thread_local std::vector<double> dC_acc, dC_K, d2C_K;
+        if (static_cast<int>(dC_acc.size()) < n_micro) dC_acc.resize(n_micro);
+        if (static_cast<int>(dC_K.size())   < n_micro) dC_K.resize(n_micro);
+        if (static_cast<int>(d2C_K.size())  < n_micro) d2C_K.resize(n_micro);
 
         for (int fi = 0; fi < n_fon; ++fi) {
             const int g = program.n_geminals_active[fi];
-            std::fill(dC_acc.begin(), dC_acc.end(), 0.0);
+            for (int L : program.microstates_to_build_F_MO) dC_acc[L] = 0.0;
             for (int k = 0; k < n_K; ++k) {
                 const int    K   = program.K_indices[k];
                 const double w_K = program.K_weights[k];
                 studio.fns->compute_n_weight_derivs(K, g, fons, dC_K, d2C_K);
-                for (int L = 0; L < n_micro_full; ++L) dC_acc[L] += w_K * dC_K[L];
+                for (int L : studio.data->diag_deps[K].microstate_writes)
+                    dC_acc[L] += w_K * dC_K[L];
             }
 
             for (int L : program.microstates_to_build_F_MO) {
@@ -345,15 +348,17 @@ class REKSGradientEngine {
         const arch::FONSnapshot& fons,
         const std::vector<int>& active) {
 
-        const int n_act        = static_cast<int>(active.size());
-        const int n_rot        = n_act * (n_act - 1) / 2;
-        const int n_mfon       = static_cast<int>(program.m_geminals_active.size());
-        const int n_K          = static_cast<int>(program.K_indices.size());
-        const int n_micro_full = studio.data->n_microstates;
+        const int n_act   = static_cast<int>(active.size());
+        const int n_rot   = n_act * (n_act - 1) / 2;
+        const int n_mfon  = static_cast<int>(program.m_geminals_active.size());
+        const int n_K     = static_cast<int>(program.K_indices.size());
+        const int n_micro = studio.data->n_microstates;
         const auto* microstates = studio.data->microstates;
 
         std::vector<double> H_om(n_rot * n_mfon, 0.0);
-        std::vector<double> dC_K(n_micro_full), d2C_K(n_micro_full);
+        thread_local std::vector<double> dC_K, d2C_K;
+        if (static_cast<int>(dC_K.size())  < n_micro) dC_K.resize(n_micro);
+        if (static_cast<int>(d2C_K.size()) < n_micro) d2C_K.resize(n_micro);
 
         for (int gi = 0; gi < n_mfon; ++gi) {
             const int g_abs = program.m_geminals_active[gi];
@@ -403,26 +408,31 @@ class REKSGradientEngine {
                                                       const arch::Cassette& program,
                                                       const arch::FONSnapshot& fons,
                                                       const std::vector<double>& E_micro) {
-        const int n_fon        = static_cast<int>(program.n_geminals_active.size());
-        const int n_K          = static_cast<int>(program.K_indices.size());
-        const int n_micro_full = studio.data->n_microstates;
-        const int n_micro_use  = static_cast<int>(E_micro.size());
+        const int n_fon   = static_cast<int>(program.n_geminals_active.size());
+        const int n_K     = static_cast<int>(program.K_indices.size());
+        const int n_micro = static_cast<int>(E_micro.size());
+        assert(n_micro == studio.data->n_microstates);
+
+        // Thread-local scratch -- one allocation per thread, reused across calls.
+        thread_local std::vector<double> dC_K, d2C_K, dC_acc;
+        if (static_cast<int>(dC_K.size())   < n_micro) dC_K.resize(n_micro);
+        if (static_cast<int>(d2C_K.size())  < n_micro) d2C_K.resize(n_micro);
+        if (static_cast<int>(dC_acc.size()) < n_micro) dC_acc.resize(n_micro);
 
         std::vector<double> g_fon(n_fon, 0.0);
-        std::vector<double> dC_K(n_micro_full), d2C_K(n_micro_full);
-        std::vector<double> dC_acc(n_micro_use);
-
         for (int fi = 0; fi < n_fon; ++fi) {
             const int g = program.n_geminals_active[fi];
-            std::fill(dC_acc.begin(), dC_acc.end(), 0.0);
+            for (int L : program.microstates_to_build_F_MO) dC_acc[L] = 0.0;
             for (int k = 0; k < n_K; ++k) {
                 const int    K   = program.K_indices[k];
                 const double w_K = program.K_weights[k];
                 studio.fns->compute_n_weight_derivs(K, g, fons, dC_K, d2C_K);
-                for (int L = 0; L < n_micro_use; ++L) dC_acc[L] += w_K * dC_K[L];
+                for (int L : studio.data->diag_deps[K].microstate_writes)
+                    dC_acc[L] += w_K * dC_K[L];
             }
             double acc = 0.0;
-            for (int L = 0; L < n_micro_use; ++L) acc += dC_acc[L] * E_micro[L];
+            for (int L : program.microstates_to_build_F_MO)
+                acc += dC_acc[L] * E_micro[L];
             g_fon[fi] = acc;
         }
         return g_fon;
@@ -436,30 +446,34 @@ class REKSGradientEngine {
                                                      const arch::Cassette& program,
                                                      const arch::FONSnapshot& fons,
                                                      const std::vector<double>& E_micro) {
-        const int n_fon        = static_cast<int>(program.n_geminals_active.size());
-        const int n_K          = static_cast<int>(program.K_indices.size());
-        const int n_micro_full = studio.data->n_microstates;
-        const int n_micro_use  = static_cast<int>(E_micro.size());
+        const int n_fon   = static_cast<int>(program.n_geminals_active.size());
+        const int n_K     = static_cast<int>(program.K_indices.size());
+        const int n_micro = static_cast<int>(E_micro.size());
+        assert(n_micro == studio.data->n_microstates);
+
+        thread_local std::vector<double> dC_K, d2C_K, d2C_acc, d2C_mix;
+        if (static_cast<int>(dC_K.size())    < n_micro) dC_K.resize(n_micro);
+        if (static_cast<int>(d2C_K.size())   < n_micro) d2C_K.resize(n_micro);
+        if (static_cast<int>(d2C_acc.size()) < n_micro) d2C_acc.resize(n_micro);
+        if (static_cast<int>(d2C_mix.size()) < n_micro) d2C_mix.resize(n_micro);
 
         std::vector<double> H_ff(n_fon * n_fon, 0.0);
-        std::vector<double> dC_K(n_micro_full), d2C_K(n_micro_full);
-        std::vector<double> d2C_acc(n_micro_use);
-
         for (int fi = 0; fi < n_fon; ++fi) {
             const int g = program.n_geminals_active[fi];
-            std::fill(d2C_acc.begin(), d2C_acc.end(), 0.0);
+            for (int L : program.microstates_to_build_F_MO) d2C_acc[L] = 0.0;
             for (int k = 0; k < n_K; ++k) {
                 const int    K   = program.K_indices[k];
                 const double w_K = program.K_weights[k];
                 studio.fns->compute_n_weight_derivs(K, g, fons, dC_K, d2C_K);
-                for (int L = 0; L < n_micro_use; ++L) d2C_acc[L] += w_K * d2C_K[L];
+                for (int L : studio.data->diag_deps[K].microstate_writes)
+                    d2C_acc[L] += w_K * d2C_K[L];
             }
             double acc = 0.0;
-            for (int L = 0; L < n_micro_use; ++L) acc += d2C_acc[L] * E_micro[L];
+            for (int L : program.microstates_to_build_F_MO)
+                acc += d2C_acc[L] * E_micro[L];
             H_ff[fi * n_fon + fi] = acc;
         }
 
-        std::vector<double> d2C_mix(n_micro_full);
         for (int fi = 0; fi < n_fon; ++fi) {
             const int g_i = program.n_geminals_active[fi];
             for (int fj = fi + 1; fj < n_fon; ++fj) {
@@ -469,7 +483,8 @@ class REKSGradientEngine {
                     const int    K   = program.K_indices[k];
                     const double w_K = program.K_weights[k];
                     studio.fns->compute_n_mixed_weight_derivs(K, g_i, g_j, fons, d2C_mix);
-                    for (int L = 0; L < n_micro_use; ++L) acc += w_K * d2C_mix[L] * E_micro[L];
+                    for (int L : studio.data->diag_deps[K].microstate_writes)
+                        acc += w_K * d2C_mix[L] * E_micro[L];
                 }
                 H_ff[fi * n_fon + fj] = acc;
                 H_ff[fj * n_fon + fi] = acc;
@@ -492,14 +507,16 @@ class REKSGradientEngine {
                                                     const std::vector<double>& E_micro,
                                                     std::vector<double>& g_mfon,
                                                     std::vector<double>& Hmm_diag) {
-        const int n_mfon       = static_cast<int>(program.m_geminals_active.size());
-        const int n_K          = static_cast<int>(program.K_indices.size());
-        const int n_micro_full = studio.data->n_microstates;
-        const int n_micro_use  = static_cast<int>(E_micro.size());
+        const int n_mfon  = static_cast<int>(program.m_geminals_active.size());
+        const int n_K     = static_cast<int>(program.K_indices.size());
+        const int n_micro = static_cast<int>(E_micro.size());
+        assert(n_micro == studio.data->n_microstates);
 
         g_mfon.assign(n_mfon, 0.0);
         Hmm_diag.assign(n_mfon, 0.0);
-        std::vector<double> dC_K(n_micro_full), d2C_K(n_micro_full);
+        thread_local std::vector<double> dC_K, d2C_K;
+        if (static_cast<int>(dC_K.size())  < n_micro) dC_K.resize(n_micro);
+        if (static_cast<int>(d2C_K.size()) < n_micro) d2C_K.resize(n_micro);
 
         for (int gi = 0; gi < n_mfon; ++gi) {
             const int g_abs = program.m_geminals_active[gi];
@@ -508,7 +525,7 @@ class REKSGradientEngine {
                 const int    K   = program.K_indices[k];
                 const double w_K = program.K_weights[k];
                 studio.fns->compute_m_weight_derivs(K, g_abs, fons, dC_K, d2C_K);
-                for (int L = 0; L < n_micro_use; ++L) {
+                for (int L : studio.data->diag_deps[K].microstate_writes) {
                     dE  += w_K * dC_K[L]  * E_micro[L];
                     d2E += w_K * d2C_K[L] * E_micro[L];
                 }
@@ -523,13 +540,14 @@ class REKSGradientEngine {
                                                      const arch::Cassette& program,
                                                      const arch::FONSnapshot& fons,
                                                      const std::vector<double>& E_micro) {
-        const int n_mfon       = static_cast<int>(program.m_geminals_active.size());
-        const int n_K          = static_cast<int>(program.K_indices.size());
-        const int n_micro_full = studio.data->n_microstates;
-        const int n_micro_use  = static_cast<int>(E_micro.size());
+        const int n_mfon  = static_cast<int>(program.m_geminals_active.size());
+        const int n_K     = static_cast<int>(program.K_indices.size());
+        const int n_micro = static_cast<int>(E_micro.size());
+        assert(n_micro == studio.data->n_microstates);
 
         std::vector<double> Hmm_off(n_mfon * n_mfon, 0.0);
-        std::vector<double> d2C_mix(n_micro_full);
+        thread_local std::vector<double> d2C_mix;
+        if (static_cast<int>(d2C_mix.size()) < n_micro) d2C_mix.resize(n_micro);
 
         for (int gi = 0; gi < n_mfon; ++gi) {
             const int g_i = program.m_geminals_active[gi];
@@ -540,7 +558,8 @@ class REKSGradientEngine {
                     const int    K   = program.K_indices[k];
                     const double w_K = program.K_weights[k];
                     studio.fns->compute_m_mixed_weight_derivs(K, g_i, g_j, fons, d2C_mix);
-                    for (int L = 0; L < n_micro_use; ++L) acc += w_K * d2C_mix[L] * E_micro[L];
+                    for (int L : studio.data->diag_deps[K].microstate_writes)
+                        acc += w_K * d2C_mix[L] * E_micro[L];
                 }
                 Hmm_off[gi * n_mfon + gj] = acc;
                 Hmm_off[gj * n_mfon + gi] = acc;

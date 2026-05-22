@@ -60,13 +60,15 @@ void compute_weights(const arch::StudioRef&  studio,
     const int n_micro_target = n_micro_studio + (hs_adds_slot ? 1 : 0);
     C_L.assign(static_cast<size_t>(n_micro_target), 0.0);
 
-    std::vector<double> C_K(n_micro_studio);
+    thread_local std::vector<double> C_K;
+    if (static_cast<int>(C_K.size()) < n_micro_studio) C_K.resize(n_micro_studio);
     const int n_K = static_cast<int>(program.K_indices.size());
     for (int i = 0; i < n_K; ++i) {
         const int    K   = program.K_indices[i];
         const double w_K = program.K_weights[i];
         studio.fns->compute_C_L(K, reel.fon_state, C_K);
-        for (int L = 0; L < n_micro_studio; ++L) C_L[L] += w_K * C_K[L];
+        for (int L : studio.data->diag_deps[K].microstate_writes)
+            C_L[L] += w_K * C_K[L];
     }
     if (hs.hs_active) {
         // HS overlay: legacy compute_weights_HS emits hs_weight at
@@ -86,19 +88,23 @@ void compute_n_target_gradient(const arch::StudioRef&     studio,
     const int n_p            = studio.data->n_n_geminals;
     grad.assign(static_cast<size_t>(n_p), 0.0);
 
-    std::vector<double> dC(n_micro_studio), d2C(n_micro_studio);
-    std::vector<double> dC_acc(n_micro_studio);
+    thread_local std::vector<double> dC, d2C, dC_acc;
+    if (static_cast<int>(dC.size())     < n_micro_studio) dC.resize(n_micro_studio);
+    if (static_cast<int>(d2C.size())    < n_micro_studio) d2C.resize(n_micro_studio);
+    if (static_cast<int>(dC_acc.size()) < n_micro_studio) dC_acc.resize(n_micro_studio);
     const int n_K = static_cast<int>(program.K_indices.size());
     for (int p = 0; p < n_p; ++p) {
-        std::fill(dC_acc.begin(), dC_acc.end(), 0.0);
+        for (int L : program.microstates_to_build_F_MO) dC_acc[L] = 0.0;
         for (int i = 0; i < n_K; ++i) {
             const int    K   = program.K_indices[i];
             const double w_K = program.K_weights[i];
             studio.fns->compute_n_weight_derivs(K, p, reel.fon_state, dC, d2C);
-            for (int L = 0; L < n_micro_studio; ++L) dC_acc[L] += w_K * dC[L];
+            for (int L : studio.data->diag_deps[K].microstate_writes)
+                dC_acc[L] += w_K * dC[L];
         }
         double g_p = 0.0;
-        for (int L = 0; L < n_micro_studio; ++L) g_p += dC_acc[L] * E_micro[L];
+        for (int L : program.microstates_to_build_F_MO)
+            g_p += dC_acc[L] * E_micro[L];
         grad[p] = g_p;
     }
     // HS contributes zero to derivatives (HS microstate has no FON dep).
@@ -113,40 +119,45 @@ void compute_n_target_hessian(const arch::StudioRef&     studio,
     const int n_p            = studio.data->n_n_geminals;
     H.assign(static_cast<size_t>(n_p) * static_cast<size_t>(n_p), 0.0);
 
-    std::vector<double> dC(n_micro_studio), d2C(n_micro_studio);
-    std::vector<double> d2C_acc(n_micro_studio);
+    thread_local std::vector<double> dC, d2C, d2C_acc, d2C_mix;
+    if (static_cast<int>(dC.size())      < n_micro_studio) dC.resize(n_micro_studio);
+    if (static_cast<int>(d2C.size())     < n_micro_studio) d2C.resize(n_micro_studio);
+    if (static_cast<int>(d2C_acc.size()) < n_micro_studio) d2C_acc.resize(n_micro_studio);
+    if (static_cast<int>(d2C_mix.size()) < n_micro_studio) d2C_mix.resize(n_micro_studio);
     const int n_K = static_cast<int>(program.K_indices.size());
 
     // Diagonal H[p,p] = sum_L (d2 C_L / dn_p^2) * E_micro[L].
     for (int p = 0; p < n_p; ++p) {
-        std::fill(d2C_acc.begin(), d2C_acc.end(), 0.0);
+        for (int L : program.microstates_to_build_F_MO) d2C_acc[L] = 0.0;
         for (int i = 0; i < n_K; ++i) {
             const int    K   = program.K_indices[i];
             const double w_K = program.K_weights[i];
             studio.fns->compute_n_weight_derivs(K, p, reel.fon_state, dC, d2C);
-            for (int L = 0; L < n_micro_studio; ++L) d2C_acc[L] += w_K * d2C[L];
+            for (int L : studio.data->diag_deps[K].microstate_writes)
+                d2C_acc[L] += w_K * d2C[L];
         }
         double H_pp = 0.0;
-        for (int L = 0; L < n_micro_studio; ++L) H_pp += d2C_acc[L] * E_micro[L];
+        for (int L : program.microstates_to_build_F_MO)
+            H_pp += d2C_acc[L] * E_micro[L];
         H[p * n_p + p] = H_pp;
     }
 
     // Off-diagonal H[p,q] from mixed second derivatives.
-    std::vector<double> d2C_mix(n_micro_studio);
     for (int p = 0; p < n_p; ++p) {
         for (int q = p + 1; q < n_p; ++q) {
-            std::fill(d2C_acc.begin(), d2C_acc.end(), 0.0);
+            for (int L : program.microstates_to_build_F_MO) d2C_acc[L] = 0.0;
             for (int i = 0; i < n_K; ++i) {
                 const int    K   = program.K_indices[i];
                 const double w_K = program.K_weights[i];
                 studio.fns->compute_n_mixed_weight_derivs(K, p, q,
                                                           reel.fon_state,
                                                           d2C_mix);
-                for (int L = 0; L < n_micro_studio; ++L)
+                for (int L : studio.data->diag_deps[K].microstate_writes)
                     d2C_acc[L] += w_K * d2C_mix[L];
             }
             double H_pq = 0.0;
-            for (int L = 0; L < n_micro_studio; ++L) H_pq += d2C_acc[L] * E_micro[L];
+            for (int L : program.microstates_to_build_F_MO)
+                H_pq += d2C_acc[L] * E_micro[L];
             H[p * n_p + q] = H_pq;
             H[q * n_p + p] = H_pq;
         }
@@ -178,14 +189,15 @@ double compute_f_eff(const arch::StudioRef&    studio,
     const auto* microstates = studio.data->microstates;
 
     double f_eff = 0.0;
-    std::vector<double> C_K(n_micro);
+    thread_local std::vector<double> C_K;
+    if (static_cast<int>(C_K.size()) < n_micro) C_K.resize(n_micro);
     const int n_K = static_cast<int>(program.K_indices.size());
     for (int i = 0; i < n_K; ++i) {
         const int    K   = program.K_indices[i];
         const double w_K = program.K_weights[i];
         studio.fns->compute_C_L(K, fons, C_K);
         double occ = 0.0;
-        for (int L = 0; L < n_micro; ++L) {
+        for (int L : studio.data->diag_deps[K].microstate_writes) {
             occ += C_K[L] * static_cast<double>(
                        microstates[L].alpha[orbital_idx] +
                        microstates[L].beta[orbital_idx]);

@@ -73,7 +73,7 @@ std::vector<double> diabatic_rdm(const arch::StudioRef& studio,
             &rho[(static_cast<size_t>(i) * n_si + i) * N2];
         for (int p = 0; p < N_act; ++p) {
             double n_p = 0.0;
-            for (int M = 0; M < n_mic; ++M) {
+            for (int M : studio.data->diag_deps[K].microstate_writes) {
                 n_p += C_M[M] * static_cast<double>(
                     studio.data->microstates[M].alpha[p] +
                     studio.data->microstates[M].beta[p]);

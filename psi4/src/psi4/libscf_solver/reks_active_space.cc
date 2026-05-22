@@ -40,8 +40,10 @@
  */
 
 #include "reks_active_space.h"
+#include "reks_arch.h"
 #include "reks_fon_solver.h"
 #include "reks_reel.h"
+#include "psi4/libpsi4util/exception.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libqt/qt.h"
@@ -56,6 +58,45 @@
 
 namespace psi {
 namespace reks {
+
+std::vector<int> build_module_to_studio_L_map(const REKSActiveSpace& module,
+                                              const arch::StudioRef&  studio) {
+    const int n_module = module.n_microstates();
+    const int n_studio = studio.data->n_microstates;
+    const int n_orb    = module.n_orbitals();
+    if (n_orb > arch::kMaxActiveOrb) {
+        throw PSIEXCEPTION("build_module_to_studio_L_map: n_orbitals=" +
+                           std::to_string(n_orb) + " exceeds kMaxActiveOrb=" +
+                           std::to_string(arch::kMaxActiveOrb));
+    }
+
+    auto match = [n_orb](const arch::Microstate& sm,
+                         const reks::Microstate&  mm) {
+        for (int i = 0; i < n_orb; ++i) {
+            if (static_cast<int>(sm.alpha[i]) != mm.alpha[i]) return false;
+            if (static_cast<int>(sm.beta[i])  != mm.beta[i])  return false;
+        }
+        for (int i = n_orb; i < arch::kMaxActiveOrb; ++i) {
+            if (sm.alpha[i] != 0 || sm.beta[i] != 0) return false;
+        }
+        return true;
+    };
+
+    std::vector<int> map_L(n_module, -1);
+    for (int Lm = 0; Lm < n_module; ++Lm) {
+        const auto& mm = module.microstate(Lm);
+        for (int Ls = 0; Ls < n_studio; ++Ls) {
+            if (match(studio.data->microstates[Ls], mm)) { map_L[Lm] = Ls; break; }
+        }
+        if (map_L[Lm] < 0) {
+            throw PSIEXCEPTION("build_module_to_studio_L_map: module microstate L=" +
+                               std::to_string(Lm) +
+                               " (" + (mm.label.empty() ? std::string("?") : mm.label) +
+                               ") has no Studio counterpart -- codegen contract violation");
+        }
+    }
+    return map_L;
+}
 
 // REKS(2,2) SA module
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa(double w_pps) {
@@ -664,28 +705,6 @@ void REKSActiveSpace::fock_sa_to_macro(
     }
 }
 
-// ============================================================================
-// REKSActiveSpace: build_fon_objective (utility for FON solver wiring)
-// ============================================================================
-
-FONObjective REKSActiveSpace::build_fon_objective(const std::vector<double>& E_micro) {
-    FONObjective obj;
-    obj.ndim = n_n_geminals();
-    obj.energy = [this, &E_micro](const std::vector<double>& fon) {
-        set_n_fon_vector(fon);
-        return compute_target_energy(E_micro);
-    };
-    obj.gradient = [this, &E_micro](const std::vector<double>& fon) {
-        set_n_fon_vector(fon);
-        return compute_target_gradient(E_micro);
-    };
-    obj.hessian = [this, &E_micro](const std::vector<double>& fon) {
-        set_n_fon_vector(fon);
-        return compute_target_hessian(E_micro);
-    };
-    return obj;
-}
-
 FONObjective REKSActiveSpace::build_pps_objective(const std::vector<double>& E_micro) {
     FONObjective obj;
     obj.ndim = n_n_geminals();
@@ -722,87 +741,6 @@ FONObjective REKSActiveSpace::build_pps_objective(const std::vector<double>& E_m
         }
         return H;
     };
-    return obj;
-}
-
-// 1D per-m-geminal objective: minimise
-//   E(x) = sum_K w_configs[K] * sum_L C_L^K(x) * E_micro[L]
-// over x = m_geminals_[g].fon_p with other geminals frozen.
-// Caller refreshes w_configs between Newton steps.
-FONObjective REKSActiveSpace::build_m_geminal_objective(
-    int g, const std::vector<double>& E_micro, const std::vector<double>& w_configs) {
-    FONObjective obj;
-    obj.ndim = 1;
-
-    obj.energy = [this, g, &E_micro, &w_configs](const std::vector<double>& x) {
-        set_m_fon(g, x[0]);
-        double E = 0.0;
-        std::vector<double> C_L;
-        const int nK = n_configs();
-        for (int K = 0; K < nK; ++K) {
-            if (w_configs[K] == 0.0) continue;
-            compute_config_weights(K, C_L);
-            double E_K = 0.0;
-            for (int L = 0; L < n_microstates(); ++L)
-                E_K += C_L[L] * E_micro[L];
-            E += w_configs[K] * E_K;
-        }
-        return E;
-    };
-
-    obj.gradient = [this, g, &E_micro, &w_configs](const std::vector<double>& x) {
-        set_m_fon(g, x[0]);
-        double dE = 0.0, d2E = 0.0;
-        compute_m_geminal_energy_derivs(g, w_configs, E_micro, dE, d2E);
-        return std::vector<double>{dE};
-    };
-
-    obj.hessian = [this, g, &E_micro, &w_configs](const std::vector<double>& x) {
-        set_m_fon(g, x[0]);
-        double dE = 0.0, d2E = 0.0;
-        compute_m_geminal_energy_derivs(g, w_configs, E_micro, dE, d2E);
-        return std::vector<double>{d2E};
-    };
-
-    return obj;
-}
-
-// 1D per-n-geminal objective; mirror of build_m_geminal_objective on n_geminals_[g].
-FONObjective REKSActiveSpace::build_n_geminal_objective(
-    int g, const std::vector<double>& E_micro, const std::vector<double>& w_configs) {
-    FONObjective obj;
-    obj.ndim = 1;
-
-    obj.energy = [this, g, &E_micro, &w_configs](const std::vector<double>& x) {
-        set_n_fon(g, x[0]);
-        double E = 0.0;
-        std::vector<double> C_L;
-        const int nK = n_configs();
-        for (int K = 0; K < nK; ++K) {
-            if (w_configs[K] == 0.0) continue;
-            compute_config_weights(K, C_L);
-            double E_K = 0.0;
-            for (int L = 0; L < n_microstates(); ++L)
-                E_K += C_L[L] * E_micro[L];
-            E += w_configs[K] * E_K;
-        }
-        return E;
-    };
-
-    obj.gradient = [this, g, &E_micro, &w_configs](const std::vector<double>& x) {
-        set_n_fon(g, x[0]);
-        double dE = 0.0, d2E = 0.0;
-        compute_n_geminal_energy_derivs(g, w_configs, E_micro, dE, d2E);
-        return std::vector<double>{dE};
-    };
-
-    obj.hessian = [this, g, &E_micro, &w_configs](const std::vector<double>& x) {
-        set_n_fon(g, x[0]);
-        double dE = 0.0, d2E = 0.0;
-        compute_n_geminal_energy_derivs(g, w_configs, E_micro, dE, d2E);
-        return std::vector<double>{d2E};
-    };
-
     return obj;
 }
 
@@ -1145,330 +1083,6 @@ std::vector<double> REKSActiveSpace::initialize_fon_from_ci(
     }
 
     return fon;
-}
-
-namespace {
-
-MicroSolverConfig make_microsolver_config(const Config1DNR& preset, int debug_level) {
-    MicroSolverConfig mcfg;
-    mcfg.max_nr_iter           = preset.max_iter;
-    mcfg.gradient_tol          = preset.grad_tol;
-    mcfg.convergence_tol       = preset.check_step_convergence ? preset.step_tol : 0.0;
-    mcfg.max_step              = preset.max_step;
-    mcfg.lower_bound           = preset.lower_bound;
-    mcfg.upper_bound           = preset.upper_bound;
-    mcfg.boundary_masking      = preset.boundary_masking;
-    mcfg.hess_threshold        = preset.hess_threshold;
-    mcfg.reject_positive_hess  = preset.reject_positive_hess;
-    mcfg.proportional_fallback = preset.proportional_fallback;
-    mcfg.fallback_fraction     = preset.fallback_fraction;
-    mcfg.use_line_search       = false;
-    mcfg.debug_level           = debug_level;
-    return mcfg;
-}
-
-}  // namespace
-
-// Post-SCF Stage II m-FON optimization (scheme>0 geminals). Per primary K-group:
-// 1D multistart NR (lower/upper-bound seeds, keep best) for size 1, 2D joint NR
-// with golden-LS for size 2. Outer Gauss-Seidel until max_delta < TOL.
-// Single-shot per SI cycle (m_post_scf_optimized_).
-void REKSActiveSpace::optimize_m_geminals_post_scf(
-    const std::vector<double>& E_micro,
-    int debug_level) {
-    if (m_post_scf_optimized_) return;
-    timer_on("REKS: optimize_m_geminals_post_scf");
-
-    constexpr int MAX_OUTER = 5;
-    constexpr double TOL = 1e-7;
-
-    auto preset = Config1DNR::post_scf_preset();
-    auto mcfg = make_microsolver_config(preset, debug_level);
-    mcfg.upper_bound = 2.0 - 1e-8;  // C_K singular at 2.0
-
-    const int n_mg = n_m_geminals();
-    const int nc = n_configs();
-
-    // Group scheme>0 m-geminals by primary K = contribs[0].config_K
-    // (each non-SA primary config -> own NR; DES/DOSS/DSPS reuse via shared storage).
-    std::map<int, std::vector<int>> groups;
-    for (int g = 0; g < n_mg; ++g) {
-        if (m_geminals_[g].scheme == 0) continue;
-        auto contribs = compute_m_weight_derivs(g);
-        if (contribs.empty()) continue;
-        groups[contribs[0].config_K].push_back(g);
-    }
-
-    if (groups.empty()) {
-        m_post_scf_optimized_ = true;
-        timer_off("REKS: optimize_m_geminals_post_scf");
-        return;
-    }
-
-    for (int outer = 0; outer < MAX_OUTER; ++outer) {
-        double max_delta = 0.0;
-
-        for (const auto& kv : groups) {
-            const int K = kv.first;
-            const auto& g_list = kv.second;
-
-            if (g_list.size() == 1) {
-                const int g = g_list[0];
-                std::vector<double> w_g(nc, 0.0);
-                w_g[K] = 1.0;
-                auto obj = build_m_geminal_objective(g, E_micro, w_g);
-
-                const double old_fon = m_geminals_[g].fon_p;
-                double best_E = std::numeric_limits<double>::infinity();
-                double best_fon = old_fon;
-
-                for (double start_val : { preset.lower_bound, preset.upper_bound }) {
-                    set_m_fon(g, start_val);
-                    std::vector<double> start{ start_val };
-                    FONMicroSolver solver(1);
-                    auto result = solver.solve(obj, start, mcfg);
-                    double E = obj.energy(result.fon);
-                    if (E < best_E) { best_E = E; best_fon = result.fon[0]; }
-                }
-                set_m_fon(g, best_fon);
-                max_delta = std::max(max_delta, std::abs(best_fon - old_fon));
-
-                if (debug_level >= 1) {
-                    outfile->Printf("    m-group K=%d 1D: g=%d  m=%.10f  E=%.10f  delta=%.2e\n",
-                                    K, g, best_fon, best_E,
-                                    std::abs(best_fon - old_fon));
-                }
-            } else if (g_list.size() == 2) {
-                // 2D joint NR; cross-term Hessian via compute_m_mixed_weight_derivs.
-                const int g_i = g_list[0];
-                const int g_j = g_list[1];
-
-                FONObjective obj;
-                obj.ndim = 2;
-                obj.energy = [this, K, g_i, g_j, &E_micro](const std::vector<double>& x) {
-                    set_m_fon(g_i, x[0]); set_m_fon(g_j, x[1]);
-                    std::vector<double> C_L;
-                    compute_config_weights(K, C_L);
-                    double E = 0.0;
-                    for (int L = 0; L < n_microstates(); ++L) E += C_L[L] * E_micro[L];
-                    return E;
-                };
-                obj.gradient = [this, K, g_i, g_j, nc, &E_micro](const std::vector<double>& x) {
-                    set_m_fon(g_i, x[0]); set_m_fon(g_j, x[1]);
-                    std::vector<double> w(nc, 0.0); w[K] = 1.0;
-                    double dE_i, d2E_ii, dE_j, d2E_jj;
-                    compute_m_geminal_energy_derivs(g_i, w, E_micro, dE_i, d2E_ii);
-                    compute_m_geminal_energy_derivs(g_j, w, E_micro, dE_j, d2E_jj);
-                    return std::vector<double>{dE_i, dE_j};
-                };
-                obj.hessian = [this, K, g_i, g_j, nc, &E_micro](const std::vector<double>& x) {
-                    set_m_fon(g_i, x[0]); set_m_fon(g_j, x[1]);
-                    std::vector<double> w(nc, 0.0); w[K] = 1.0;
-                    double dE_i, d2E_ii, dE_j, d2E_jj;
-                    compute_m_geminal_energy_derivs(g_i, w, E_micro, dE_i, d2E_ii);
-                    compute_m_geminal_energy_derivs(g_j, w, E_micro, dE_j, d2E_jj);
-                    double d2E_ij = 0.0;
-                    for (const auto& c : compute_m_mixed_weight_derivs(g_i, g_j)) {
-                        if (c.config_K != K) continue;
-                        for (int L = 0; L < n_microstates(); ++L)
-                            d2E_ij += c.d2C_mixed[L] * E_micro[L];
-                    }
-                    return std::vector<double>{d2E_ii, d2E_ij, d2E_ij, d2E_jj};
-                };
-
-                const double old_i = m_geminals_[g_i].fon_p;
-                const double old_j = m_geminals_[g_j].fon_p;
-
-                MicroSolverConfig mcfg2 = mcfg;
-                mcfg2.use_line_search = true;
-
-                double best_E = std::numeric_limits<double>::infinity();
-                double best_i = old_i, best_j = old_j;
-                const double mid = 0.5 * (preset.lower_bound + preset.upper_bound);
-                const std::vector<std::vector<double>> seeds = {
-                    { preset.lower_bound, preset.lower_bound },
-                    { preset.upper_bound, preset.upper_bound },
-                    { mid, mid }
-                };
-                for (const auto& start : seeds) {
-                    set_m_fon(g_i, start[0]); set_m_fon(g_j, start[1]);
-                    FONMicroSolver solver(2);
-                    auto result = solver.solve(obj, start, mcfg2);
-                    double E = obj.energy(result.fon);
-                    if (E < best_E) { best_E = E; best_i = result.fon[0]; best_j = result.fon[1]; }
-                }
-                set_m_fon(g_i, best_i); set_m_fon(g_j, best_j);
-                max_delta = std::max(max_delta,
-                                     std::max(std::abs(best_i - old_i),
-                                              std::abs(best_j - old_j)));
-
-                if (debug_level >= 1) {
-                    outfile->Printf("    m-group K=%d 2D: g=(%d,%d)  m=(%.10f, %.10f)  E=%.10f  delta=%.2e\n",
-                                    K, g_i, g_j, best_i, best_j, best_E,
-                                    std::max(std::abs(best_i-old_i),std::abs(best_j-old_j)));
-                }
-            } else {
-                throw std::logic_error("optimize_m_geminals_post_scf: primary-K group size > 2 not supported");
-            }
-        }
-
-        if (debug_level >= 1) {
-            outfile->Printf("    m-FON outer iter %d: groups=%zu, max_delta=%.2e\n",
-                            outer, groups.size(), max_delta);
-        }
-        if (max_delta < TOL) break;
-    }
-
-    m_post_scf_optimized_ = true;
-    timer_off("REKS: optimize_m_geminals_post_scf");
-}
-
-// Mirror of optimize_m_geminals_post_scf for n-FON.
-void REKSActiveSpace::optimize_n_geminals_post_scf(
-    const std::vector<double>& E_micro,
-    int debug_level) {
-    if (n_post_scf_optimized_) return;
-    timer_on("REKS: optimize_n_geminals_post_scf");
-
-    constexpr int MAX_OUTER = 5;
-    constexpr double TOL = 1e-7;
-
-    auto preset = Config1DNR::post_scf_preset();
-    auto mcfg = make_microsolver_config(preset, debug_level);
-    mcfg.upper_bound = 2.0 - 1e-8;  // C_K singular at 2.0
-
-    const int n_ng = n_n_geminals();
-    const int nc = n_configs();
-
-    std::map<int, std::vector<int>> groups;
-    for (int g = 0; g < n_ng; ++g) {
-        if (n_geminals_[g].scheme == 0) continue;
-        auto contribs = compute_n_weight_derivs(g);
-        if (contribs.empty()) continue;
-        groups[contribs[0].config_K].push_back(g);
-    }
-
-    if (groups.empty()) {
-        n_post_scf_optimized_ = true;
-        timer_off("REKS: optimize_n_geminals_post_scf");
-        return;
-    }
-
-    for (int outer = 0; outer < MAX_OUTER; ++outer) {
-        double max_delta = 0.0;
-
-        for (const auto& kv : groups) {
-            const int K = kv.first;
-            const auto& g_list = kv.second;
-
-            if (g_list.size() == 1) {
-                const int g = g_list[0];
-                std::vector<double> w_g(nc, 0.0);
-                w_g[K] = 1.0;
-                auto obj = build_n_geminal_objective(g, E_micro, w_g);
-
-                const double old_fon = n_geminals_[g].fon_p;
-                double best_E = std::numeric_limits<double>::infinity();
-                double best_fon = old_fon;
-
-                for (double start_val : { preset.lower_bound, preset.upper_bound }) {
-                    set_n_fon(g, start_val);
-                    std::vector<double> start{ start_val };
-                    FONMicroSolver solver(1);
-                    auto result = solver.solve(obj, start, mcfg);
-                    double E = obj.energy(result.fon);
-                    if (E < best_E) { best_E = E; best_fon = result.fon[0]; }
-                }
-                set_n_fon(g, best_fon);
-                max_delta = std::max(max_delta, std::abs(best_fon - old_fon));
-
-                if (debug_level >= 1) {
-                    outfile->Printf("    n-group K=%d 1D: g=%d  n=%.10f  E=%.10f  delta=%.2e\n",
-                                    K, g, best_fon, best_E,
-                                    std::abs(best_fon - old_fon));
-                }
-            } else if (g_list.size() == 2) {
-                const int g_i = g_list[0];
-                const int g_j = g_list[1];
-
-                FONObjective obj;
-                obj.ndim = 2;
-                obj.energy = [this, K, g_i, g_j, &E_micro](const std::vector<double>& x) {
-                    set_n_fon(g_i, x[0]); set_n_fon(g_j, x[1]);
-                    std::vector<double> C_L;
-                    compute_config_weights(K, C_L);
-                    double E = 0.0;
-                    for (int L = 0; L < n_microstates(); ++L) E += C_L[L] * E_micro[L];
-                    return E;
-                };
-                obj.gradient = [this, K, g_i, g_j, nc, &E_micro](const std::vector<double>& x) {
-                    set_n_fon(g_i, x[0]); set_n_fon(g_j, x[1]);
-                    std::vector<double> w(nc, 0.0); w[K] = 1.0;
-                    double dE_i, d2E_ii, dE_j, d2E_jj;
-                    compute_n_geminal_energy_derivs(g_i, w, E_micro, dE_i, d2E_ii);
-                    compute_n_geminal_energy_derivs(g_j, w, E_micro, dE_j, d2E_jj);
-                    return std::vector<double>{dE_i, dE_j};
-                };
-                obj.hessian = [this, K, g_i, g_j, nc, &E_micro](const std::vector<double>& x) {
-                    set_n_fon(g_i, x[0]); set_n_fon(g_j, x[1]);
-                    std::vector<double> w(nc, 0.0); w[K] = 1.0;
-                    double dE_i, d2E_ii, dE_j, d2E_jj;
-                    compute_n_geminal_energy_derivs(g_i, w, E_micro, dE_i, d2E_ii);
-                    compute_n_geminal_energy_derivs(g_j, w, E_micro, dE_j, d2E_jj);
-                    double d2E_ij = 0.0;
-                    for (const auto& c : compute_n_mixed_weight_derivs(g_i, g_j)) {
-                        if (c.config_K != K) continue;
-                        for (int L = 0; L < n_microstates(); ++L)
-                            d2E_ij += c.d2C_mixed[L] * E_micro[L];
-                    }
-                    return std::vector<double>{d2E_ii, d2E_ij, d2E_ij, d2E_jj};
-                };
-
-                const double old_i = n_geminals_[g_i].fon_p;
-                const double old_j = n_geminals_[g_j].fon_p;
-
-                MicroSolverConfig mcfg2 = mcfg;
-                mcfg2.use_line_search = true;
-
-                double best_E = std::numeric_limits<double>::infinity();
-                double best_i = old_i, best_j = old_j;
-                const double mid = 0.5 * (preset.lower_bound + preset.upper_bound);
-                const std::vector<std::vector<double>> seeds = {
-                    { preset.lower_bound, preset.lower_bound },
-                    { preset.upper_bound, preset.upper_bound },
-                    { mid, mid }
-                };
-                for (const auto& start : seeds) {
-                    set_n_fon(g_i, start[0]); set_n_fon(g_j, start[1]);
-                    FONMicroSolver solver(2);
-                    auto result = solver.solve(obj, start, mcfg2);
-                    double E = obj.energy(result.fon);
-                    if (E < best_E) { best_E = E; best_i = result.fon[0]; best_j = result.fon[1]; }
-                }
-                set_n_fon(g_i, best_i); set_n_fon(g_j, best_j);
-                max_delta = std::max(max_delta,
-                                     std::max(std::abs(best_i - old_i),
-                                              std::abs(best_j - old_j)));
-
-                if (debug_level >= 1) {
-                    outfile->Printf("    n-group K=%d 2D: g=(%d,%d)  n=(%.10f, %.10f)  E=%.10f  delta=%.2e\n",
-                                    K, g_i, g_j, best_i, best_j, best_E,
-                                    std::max(std::abs(best_i-old_i),std::abs(best_j-old_j)));
-                }
-            } else {
-                throw std::logic_error("optimize_n_geminals_post_scf: primary-K group size > 2 not supported");
-            }
-        }
-
-        if (debug_level >= 1) {
-            outfile->Printf("    n-FON outer iter %d: groups=%zu, max_delta=%.2e\n",
-                            outer, groups.size(), max_delta);
-        }
-        if (max_delta < TOL) break;
-    }
-
-    n_post_scf_optimized_ = true;
-    timer_off("REKS: optimize_n_geminals_post_scf");
 }
 
 

@@ -60,7 +60,17 @@ namespace reks {
 
 class ActiveEriTiles;
 
-namespace arch { struct Reel; }
+namespace arch { struct Reel; struct StudioRef; }
+
+class REKSActiveSpace;
+
+/// Build module_L -> studio_L mapping by element-wise alpha/beta comparison.
+/// Returns vector of size module.n_microstates(); entry Lm is the unique
+/// Studio L whose microstate equals module.microstate(Lm).
+/// Throws on init if any module microstate has no Studio counterpart -- this
+/// is a codegen-vs-module contract violation, not a runtime-recoverable bug.
+std::vector<int> build_module_to_studio_L_map(const REKSActiveSpace& module,
+                                              const arch::StudioRef&  studio);
 
 /**
  * @class REKSActiveSpace
@@ -429,8 +439,6 @@ public:
     /// Reset accumulated Lagrangians before a new Fock coupling loop.
     virtual void reset_lagrangians() {
         lagrangians_.assign(get_lagrangian_pairs().size(), 0.0);
-        m_post_scf_optimized_ = false;
-        n_post_scf_optimized_ = false;
     }
 
     /// Get accumulated Lagrange multipliers (indexed by get_lagrangian_pairs()).
@@ -440,15 +448,6 @@ public:
     /// REKS::dispatch_assemble_F_reks_MO). Caller is responsible for sizing
     /// v to get_lagrangian_pairs().size().
     void set_lagrangians(const std::vector<double>& v) { lagrangians_ = v; }
-
-    /// Post-SCF Stage II m-FON for scheme>0 geminals: per primary K-group
-    /// 1D/2D NR with multistart, outer Gauss-Seidel, single-shot per SI cycle.
-    void optimize_m_geminals_post_scf(const std::vector<double>& E_micro,
-                                       int debug_level = 0);
-
-    /// Mirror of optimize_m_geminals_post_scf for n-FON.
-    void optimize_n_geminals_post_scf(const std::vector<double>& E_micro,
-                                       int debug_level = 0);
 
     /// Effective FON for orbital orbital_idx, exact from the SA ensemble:
     ///   f_i = 1/2 * sum_K w_K * sum_L C_L^(K) * (alpha_occ + beta_occ).
@@ -692,21 +691,8 @@ public:
     // FON solver public API. Inputs are captured by reference -- caller must
     // keep them alive for the lifetime of the returned objective.
 
-    /// FONObjective wrapping compute_target_* methods.
-    FONObjective build_fon_objective(const std::vector<double>& E_micro);
-
     /// FONObjective for PPS (K=0) config-specific energy via compute_energy_for_config(0).
     FONObjective build_pps_objective(const std::vector<double>& E_micro);
-
-    /// 1D FONObjective for m-geminal g via compute_m_geminal_energy_derivs.
-    FONObjective build_m_geminal_objective(int g,
-                                           const std::vector<double>& E_micro,
-                                           const std::vector<double>& w_configs);
-
-    /// 1D FONObjective for n-geminal g via compute_n_geminal_energy_derivs.
-    FONObjective build_n_geminal_objective(int g,
-                                           const std::vector<double>& E_micro,
-                                           const std::vector<double>& w_configs);
 
     /// FON init via CI Hamiltonian diag (GVB-PP default; REKS(4,4) override for 4x4).
     virtual std::vector<double> initialize_fon_from_ci(
@@ -743,11 +729,6 @@ protected:
 
     /// Accumulated Lagrangians indexed by get_lagrangian_pairs().
     std::vector<double> lagrangians_;
-
-    /// Single-shot guards for per-geminal post-SCF optimization (reset by
-    /// reset_lagrangians()); m and n run independently.
-    bool m_post_scf_optimized_ = false;
-    bool n_post_scf_optimized_ = false;
 
     /// Reel owning FON state. nullptr until set_reel().
     arch::Reel* reel_ = nullptr;

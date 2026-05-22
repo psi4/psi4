@@ -108,13 +108,15 @@ void compute_SI_hamiltonian(const arch::StudioRef&            studio,
     H.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
 
     const int n_micro_studio = studio.data->n_microstates;
-    std::vector<double> C_K(n_micro_studio);
+    thread_local std::vector<double> C_K;
+    if (static_cast<int>(C_K.size()) < n_micro_studio) C_K.resize(n_micro_studio);
 
     for (int i = 0; i < n; ++i) {
         const int K_i = edit_list.K_indices[i];
         studio.fns->compute_C_L(K_i, reel.fon_state, C_K);
         double E_K = 0.0;
-        for (int L = 0; L < n_micro_studio; ++L) E_K += C_K[L] * E_micro[L];
+        for (int L : studio.data->diag_deps[K_i].microstate_writes)
+            E_K += C_K[L] * E_micro[L];
         H[i * n + i] = E_K;
     }
 

@@ -30,7 +30,6 @@
 
 #include "reks_arch.h"
 #include "reks_cassette.h"
-#include "reks_reel.h"
 
 #include <vector>
 
@@ -38,37 +37,23 @@ namespace psi {
 namespace reks {
 namespace second_unit {
 
-/// Second-Unit-local clone of Reel.fon_state. Caller decides whether to
-/// overwrite reel.fon_state with these for downstream Editor / Colorist
-/// or keep them per-cassette for independence (view-final §3.3).
+/// Per-edit-list FON output. Returned by value; caller writes it where needed.
 struct PostSCFState {
     std::vector<arch::GeminalFON> n_fons;
     std::vector<arch::GeminalFON> m_fons;
 };
 
-/// Per-cassette FON optimization (state-specific FON relaxation before
-/// SI build).  Currently performs:
-///   - Clone of reel_snapshot.fon_state into the returned PostSCFState.
-///
-/// For studio-active variants today (REKS(2,2) scheme=0 spin=0) all
-/// geminals are scheme==0 and are SA-optimized in the SCF; the legacy
-/// REKSActiveSpace::optimize_*_post_scf path early-returns on
-/// (scheme == 0) (see reks_active_space.cc:1153, 1302) so the SCF-converged
-/// FONs ARE the post-SCF answer. The clone matches that no-op behaviour.
-///
-/// For scheme>0 variants (REKS(4,4) scheme=1, REKS(6,6) extras) the legacy
-/// optimize_*_post_scf path is still invoked from REKS::compute_si and
-/// mutates active_space_ in-place.  Wiring those variants through Studio
-/// requires Studio-pure geminal-energy derivatives and a primary-K lookup
-/// emitted by SSR codegen; that is out of scope for risk5.
-///
-/// Per the architecture (view-final §3.3) optimize_fons must NOT write
-/// back into reel.fon_state; the per-cassette PostSCFState is returned by
-/// value.  Cheap: each vector is sized by studio.data->n_n_geminals /
-/// n_m_geminals (<= 3 for REKS(6,6)).
-PostSCFState optimize_fons(const arch::StudioRef& studio,
-                           const arch::Reel&      reel_snapshot,
-                           const arch::Cassette&  edit_list);
+/// State-specific FON relaxation for one edit_list.
+/// Clones fons_initial, runs per-K-group N-dim NR (multistart corner-points,
+/// outer Gauss-Seidel) on each scheme>0 n- and m-geminal that the cassette
+/// reads, returns the result. fons_initial is not mutated.
+/// E_micro: per-microstate energy vector in Studio basis.
+/// debug_level: 0 = silent; >=1 prints per-K-group NR trace + per-outer delta.
+PostSCFState optimize_fons(const arch::StudioRef&     studio,
+                           const arch::Cassette&      edit_list,
+                           const arch::FONSnapshot&   fons_initial,
+                           const std::vector<double>& E_micro,
+                           int                        debug_level = 0);
 
 }  // namespace second_unit
 }  // namespace reks

@@ -52,8 +52,8 @@ struct FONObjective {
 };
 
 
-/// 1D Newton-Raphson FON config. Used via post_scf_preset for post-SCF
-/// Stage II m/n-FON optimization (optimize_*_geminals_post_scf).
+/// Newton-Raphson FON config. Used via post_scf_preset for post-SCF
+/// Stage II m/n-FON optimization driven by second_unit::optimize_fons.
 struct Config1DNR {
     double lower_bound = 0.0;
     double upper_bound = 2.0;

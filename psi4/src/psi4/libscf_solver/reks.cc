@@ -547,7 +547,16 @@ void REKS::finalize() {
 
                 print_state_properties_header(si_module_ids_[i]);
 
-                active_space_->print_microstate_energies(E_micro_);
+                // Reindex Studio-basis E_micro_ to module basis for the printer
+                // (which labels each row via active_space_->microstate_label(Lm)).
+                {
+                    const auto& mtos = si_module_L_to_studio_L_[i];
+                    std::vector<double> E_micro_module(mtos.size(), 0.0);
+                    for (size_t Lm = 0; Lm < mtos.size(); ++Lm) {
+                        E_micro_module[Lm] = E_micro_[mtos[Lm]];
+                    }
+                    active_space_->print_microstate_energies(E_micro_module);
+                }
                 print_fon_table();
 
                 // Lagrangian + pair-pair ERI table; pair_eris built once per K
@@ -2536,9 +2545,14 @@ void REKS::reks_common_init() {
 
     active_mo_indices_ = active_space_->get_active_mo_indices(Ncore_);
 
-    int n_micro = n_microstates();
-    E_micro_.assign(n_micro, 0.0);
-    C_micro_.assign(n_micro, 0.0);
+    // E_micro_ permanently sized in Studio basis (authoritative microstate list).
+    // Module-L writes translate to Studio L via sa_/si_module_L_to_studio_L_.
+    // C_micro_ stays module-basis (sized to current active_space_->n_microstates()),
+    // so SA-range loops `for (L=0..n_sa_micro-1)` work because Studio's SA prefix
+    // matches module's SA prefix by codegen invariant.
+    const int n_studio = studio_.data->n_microstates;
+    E_micro_.assign(n_studio, 0.0);
+    C_micro_.assign(n_microstates(), 0.0);
 
     // Studio dispatch wiring. Variant support already gated above
     // (variant_supported -> make_studio) before the SA/SI option reads.
@@ -2547,6 +2561,18 @@ void REKS::reks_common_init() {
     active_space_->set_reel(&reel_);
     for (auto& si_mod : si_modules_) {
         si_mod->set_reel(&reel_);
+    }
+
+    // Module L -> Studio L mappings. SA prefix is identity by codegen invariant,
+    // but the SI tail of each si_module is a permutation of Studio's full list.
+    // build_module_to_studio_L_map throws if any module microstate has no Studio
+    // counterpart (build-time contract violation).
+    sa_module_L_to_studio_L_ = reks::build_module_to_studio_L_map(*active_space_, studio_);
+    si_module_L_to_studio_L_.clear();
+    si_module_L_to_studio_L_.reserve(si_modules_.size());
+    for (const auto& si_mod : si_modules_) {
+        si_module_L_to_studio_L_.push_back(
+            reks::build_module_to_studio_L_map(*si_mod, studio_));
     }
     edit_lists_.clear();
 
@@ -2606,7 +2632,8 @@ void REKS::reks_common_init() {
         outfile->Printf("      Active space:        %d electrons in %d orbitals\n",
                         active_space_->n_electrons(), active_space_->n_orbitals());
         outfile->Printf("      GVB units:           %d\n", active_space_->n_units());
-        outfile->Printf("      Microstates:         %d\n", n_micro);
+        outfile->Printf("      Microstates:         %d (module) / %d (Studio)\n",
+                        n_microstates(), static_cast<int>(E_micro_.size()));
         outfile->Printf("      Base densities:      %d\n", active_space_->n_base_densities());
         outfile->Printf("      Core orbitals:       %d\n", Ncore_);
         outfile->Printf("      Active MO indices:   ");
@@ -2997,7 +3024,7 @@ void REKS::dispatch_assemble_F_reks_MO() {
     // Studio path: director writes to reel_.lagrangians; we then mirror to
     // active_space_->lagrangians_ for downstream consumers (compute_si Stage
     // III, REKS::get_lagrangian accessor, postscf import_sa_state).
-    active_space_->reset_lagrangians();   // clears m_/n_post_scf_optimized_
+    active_space_->reset_lagrangians();
     reks::director::assemble_F_reks_MO(
         studio_, reel_, program_, scf_extras_,
         C_micro_, F_MO_alpha_sa_, F_MO_beta_sa_,
@@ -3567,11 +3594,7 @@ void REKS::compute_si() {
     int n_sa = active_space_->n_sa_microstates();
     int n_total = active_space_->n_microstates();
     int n_si = n_total - n_sa;
-
-    // SI module may add SI-only microstates beyond the SA-sized E_micro_.
-    if (n_total > static_cast<int>(E_micro_.size())) {
-        E_micro_.resize(n_total, 0.0);
-    }
+    // E_micro_ is permanently sized in Studio basis (see reks_common_init).
 
     std::vector<SharedMatrix> F_MO_alpha_full, F_MO_beta_full;
 
@@ -3696,10 +3719,12 @@ void REKS::compute_si() {
         }
 
         double E_nuc = nuclearrep_;
+        const auto& mod_to_studio = si_module_L_to_studio_L_[current_si_idx_];
         for (int i = 0; i < n_si; ++i) {
-            int L = n_sa + i;
-            int alpha_idx = active_space_->get_alpha_base_idx(L);
-            int beta_idx = active_space_->get_beta_base_idx(L);
+            int Lm = n_sa + i;  // module L
+            int Ls = mod_to_studio[Lm];  // Studio L
+            int alpha_idx = active_space_->get_alpha_base_idx(Lm);
+            int beta_idx = active_space_->get_beta_base_idx(Lm);
             SharedMatrix Da = base_densities_[alpha_idx];
             SharedMatrix Db = base_densities_[beta_idx];
 
@@ -3707,25 +3732,26 @@ void REKS::compute_si() {
             double E_Fa = Da->vector_dot(F_alpha_si[i]);
             double E_Fb = Db->vector_dot(F_beta_si[i]);
             double E_2e = 0.5 * (E_Fa + E_Fb - E_1e);
-            E_micro_[L] = E_1e + E_2e + E_nuc;
+            E_micro_[Ls] = E_1e + E_2e + E_nuc;
 
             if (needs_xc && uv_potential_) {
                 double tr_D_Vxc = Da->vector_dot(V_xc_alpha_si[i]) + Db->vector_dot(V_xc_beta_si[i]);
                 double xc_correction = E_xc_si[i] - 0.5 * tr_D_Vxc;
-                E_micro_[L] += xc_correction;
+                E_micro_[Ls] += xc_correction;
             }
 
             if (reks_debug_ >= 1) {
                 outfile->Printf("    SI E[%s] = %20.12f\n",
-                                active_space_->microstate_label(L).c_str(), E_micro_[L]);
+                                active_space_->microstate_label(Lm).c_str(), E_micro_[Ls]);
             }
         }
 
         if (reks_debug_ >= 1) {
-            // SI-range summary.
+            // SI-range summary. Lm = module L; E_micro_ is Studio-indexed.
             outfile->Printf("  [E_MICRO] iter=%d (SI range L=%d..%d)", iteration_, n_sa, n_total - 1);
-            for (int L = n_sa; L < n_total; ++L)
-                outfile->Printf(" E[%s]=%.10f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
+            for (int Lm = n_sa; Lm < n_total; ++Lm)
+                outfile->Printf(" E[%s]=%.10f", active_space_->microstate_label(Lm).c_str(),
+                                E_micro_[mod_to_studio[Lm]]);
             outfile->Printf("\n");
             int n_cm = static_cast<int>(C_micro_.size());
             outfile->Printf("  [C_MICRO] iter=%d (SI range L=%d..%d)", iteration_, n_sa, n_total - 1);
@@ -3781,20 +3807,18 @@ void REKS::compute_si() {
         }
     }
 
-    // Stage II FON optimization (non-SA geminals): scheme==0 untouched,
-    // scheme>0 minimize sum_K E_K via per-geminal NR.
-    outfile->Printf("  Stage II: optimize_n_geminals_post_scf (non-SA only)...\n");
+    // Stage II FON optimization: scheme>0 geminals minimize per-K E_K via
+    // per-group NR. scheme==0 untouched. Result overwrites reel_.fon_state.
+    // E_micro_ is already Studio-indexed (reks_common_init).
+    outfile->Printf("  Stage II: second_unit::optimize_fons...\n");
     outfile->Flush();
     {
-        ScopedStage _ss_onp(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "optimize_n_post");
-        active_space_->optimize_n_geminals_post_scf(E_micro_, reks_debug_);
-    }
-
-    outfile->Printf("  Stage II: optimize_m_geminals_post_scf (non-SA only)...\n");
-    outfile->Flush();
-    {
-        ScopedStage _ss_omp(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "optimize_m_post");
-        active_space_->optimize_m_geminals_post_scf(E_micro_, reks_debug_);
+        ScopedStage _ss_su(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "second_unit");
+        auto post = reks::second_unit::optimize_fons(
+            studio_, edit_lists_[current_si_idx_], reel_.fon_state, E_micro_,
+            reks_debug_);
+        reel_.fon_state.n_fons = std::move(post.n_fons);
+        reel_.fon_state.m_fons = std::move(post.m_fons);
     }
 
     if (reks_debug_ >= 1) {
@@ -4173,7 +4197,12 @@ void REKS::compute_sa_energies() {
     }
 
     int n_micro = n_sa_microstates();
+    // L iterates module SA-prefix; mod_to_studio maps to Studio L for E_micro_
+    // writes. The codegen invariant guarantees SA-prefix L's are identity-mapped,
+    // but using the map explicitly documents the contract.
+    const auto& mod_to_studio = sa_module_L_to_studio_L_;
     for (int L = 0; L < n_micro; ++L) {
+        int Ls = mod_to_studio[L];
         int alpha_idx = active_space_->get_alpha_base_idx(L);
         int beta_idx = active_space_->get_beta_base_idx(L);
         SharedMatrix Da = base_densities_[alpha_idx];
@@ -4185,7 +4214,7 @@ void REKS::compute_sa_energies() {
         double E_Fb = E_Fb_per_L_[L];
         double E_2e = 0.5 * (E_Fa + E_Fb - E_1e);
 
-        E_micro_[L] = E_1e + E_2e + E_nuc;
+        E_micro_[Ls] = E_1e + E_2e + E_nuc;
 
         if (needs_xc && uv_potential_) {
             double tr_D_Vxc = tr_D_Vxc_a_per_L_[L] + tr_D_Vxc_b_per_L_[L];
@@ -4193,16 +4222,16 @@ void REKS::compute_sa_energies() {
 
             if (reks_debug_ >= 2) {
                 outfile->Printf("  L=%d: E_1e=%.10f, E_2e=%.10f, E_nuc=%.10f\n", L, E_1e, E_2e, E_nuc);
-                outfile->Printf("        E_micro(before XC)=%.10f\n", E_micro_[L]);
+                outfile->Printf("        E_micro(before XC)=%.10f\n", E_micro_[Ls]);
                 outfile->Printf("        E_xc=%.10f, tr(D*Vxc)=%.10f, 0.5*tr=%.10f\n", E_xc_sa_[L], tr_D_Vxc,
                                 0.5 * tr_D_Vxc);
                 outfile->Printf("        xc_correction=%.10f\n", xc_correction);
             }
 
-            E_micro_[L] += xc_correction;
+            E_micro_[Ls] += xc_correction;
 
             if (reks_debug_ >= 2) {
-                outfile->Printf("        E_micro(after XC)=%.10f\n", E_micro_[L]);
+                outfile->Printf("        E_micro(after XC)=%.10f\n", E_micro_[Ls]);
             }
         }
     }
@@ -4414,9 +4443,14 @@ void REKS::gvb_fon_step() {
                 std::fprintf(fp, "# REKS FON landscape dump iter=%d P=%d\n", iteration_, P);
                 std::fprintf(fp, "# Current FON: ");
                 for (int p = 0; p < P; ++p) std::fprintf(fp, "%.8f ", fon_before[p]);
-                std::fprintf(fp, "\n# E_micro:");
-                for (size_t L = 0; L < E_micro_.size(); ++L)
-                    std::fprintf(fp, " E[%s]=%.10f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
+                std::fprintf(fp, "\n# E_micro: (Studio-indexed)");
+                // E_micro_ is Studio-indexed; iterate module L and read via mapping.
+                const auto& mtos = sa_module_L_to_studio_L_;
+                const int n_mod = active_space_->n_microstates();
+                for (int Lm = 0; Lm < n_mod; ++Lm)
+                    std::fprintf(fp, " E[%s]=%.10f",
+                                 active_space_->microstate_label(Lm).c_str(),
+                                 E_micro_[mtos[Lm]]);
                 std::fprintf(fp, "\n");
 
                 const int N1 = 101;
@@ -5521,7 +5555,7 @@ void REKS::form_F() {
     }
 
     // W_ac/W_bd hold 3SA weights here; 9SI values are produced by
-    // optimize_m_geminals_post_scf() after SCF convergence.
+    // second_unit::optimize_fons() after SCF convergence.
     timer_off("REKS: form_F");
 }
 

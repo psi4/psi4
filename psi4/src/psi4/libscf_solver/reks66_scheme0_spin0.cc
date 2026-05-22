@@ -503,7 +503,7 @@ static const DiagDeps DIAG_DEPS[N_CONFIGS] = {
 // ============================================================================
 
 inline void weights_PPS1(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double n0_a = fons.n_fons[0].p;
     const double n0_b = fons.n_fons[1].p;
@@ -925,7 +925,7 @@ inline void derivs_PPS1_n_g2(const FONSnapshot& fons,
 }
 
 inline void weights_OSS1(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m0_b = fons.m_fons[1].p;
     const double m0_c = fons.m_fons[2].p;
@@ -1120,7 +1120,7 @@ inline void derivs_OSS1_m_g2(const FONSnapshot& fons,
 }
 
 inline void weights_OSS2(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m0_a = fons.m_fons[0].p;
     const double m0_c = fons.m_fons[2].p;
@@ -1315,7 +1315,7 @@ inline void derivs_OSS2_m_g2(const FONSnapshot& fons,
 }
 
 inline void weights_OSS3(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m0_a = fons.m_fons[0].p;
     const double m0_b = fons.m_fons[1].p;
@@ -1510,7 +1510,7 @@ inline void derivs_OSS3_m_g1(const FONSnapshot& fons,
 }
 
 inline void weights_OSS4(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m1_b = fons.m_fons[4].p;
     const double m1_c = fons.m_fons[5].p;
@@ -1705,7 +1705,7 @@ inline void derivs_OSS4_m_g5(const FONSnapshot& fons,
 }
 
 inline void weights_OSS5(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m1_a = fons.m_fons[3].p;
     const double m1_c = fons.m_fons[5].p;
@@ -1900,7 +1900,7 @@ inline void derivs_OSS5_m_g5(const FONSnapshot& fons,
 }
 
 inline void weights_OSS6(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m1_a = fons.m_fons[3].p;
     const double m1_b = fons.m_fons[4].p;
@@ -2095,7 +2095,7 @@ inline void derivs_OSS6_m_g4(const FONSnapshot& fons,
 }
 
 inline void weights_OSS7(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m2_b = fons.m_fons[7].p;
     const double m2_c = fons.m_fons[8].p;
@@ -2290,7 +2290,7 @@ inline void derivs_OSS7_m_g8(const FONSnapshot& fons,
 }
 
 inline void weights_OSS8(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m2_a = fons.m_fons[6].p;
     const double m2_c = fons.m_fons[8].p;
@@ -2485,7 +2485,7 @@ inline void derivs_OSS8_m_g8(const FONSnapshot& fons,
 }
 
 inline void weights_OSS9(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m2_a = fons.m_fons[6].p;
     const double m2_b = fons.m_fons[7].p;
@@ -2680,7 +2680,7 @@ inline void derivs_OSS9_m_g7(const FONSnapshot& fons,
 }
 
 inline void weights_OSS10(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m3_b = fons.m_fons[10].p;
     const double m3_c = fons.m_fons[11].p;
@@ -2875,7 +2875,7 @@ inline void derivs_OSS10_m_g11(const FONSnapshot& fons,
 }
 
 inline void weights_OSS11(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m3_a = fons.m_fons[9].p;
     const double m3_c = fons.m_fons[11].p;
@@ -3070,7 +3070,7 @@ inline void derivs_OSS11_m_g11(const FONSnapshot& fons,
 }
 
 inline void weights_OSS12(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m3_a = fons.m_fons[9].p;
     const double m3_b = fons.m_fons[10].p;
@@ -3265,7 +3265,7 @@ inline void derivs_OSS12_m_g10(const FONSnapshot& fons,
 }
 
 inline void weights_OSS13(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m4_b = fons.m_fons[13].p;
     const double m4_c = fons.m_fons[14].p;
@@ -3460,7 +3460,7 @@ inline void derivs_OSS13_m_g14(const FONSnapshot& fons,
 }
 
 inline void weights_OSS14(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m4_a = fons.m_fons[12].p;
     const double m4_c = fons.m_fons[14].p;
@@ -3655,7 +3655,7 @@ inline void derivs_OSS14_m_g14(const FONSnapshot& fons,
 }
 
 inline void weights_OSS15(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m4_a = fons.m_fons[12].p;
     const double m4_b = fons.m_fons[13].p;
@@ -3850,7 +3850,7 @@ inline void derivs_OSS15_m_g13(const FONSnapshot& fons,
 }
 
 inline void weights_OSS16(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m5_b = fons.m_fons[16].p;
     const double m5_c = fons.m_fons[17].p;
@@ -4045,7 +4045,7 @@ inline void derivs_OSS16_m_g17(const FONSnapshot& fons,
 }
 
 inline void weights_OSS17(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m5_a = fons.m_fons[15].p;
     const double m5_c = fons.m_fons[17].p;
@@ -4240,7 +4240,7 @@ inline void derivs_OSS17_m_g17(const FONSnapshot& fons,
 }
 
 inline void weights_OSS18(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double m5_a = fons.m_fons[15].p;
     const double m5_b = fons.m_fons[16].p;
@@ -4435,7 +4435,7 @@ inline void derivs_OSS18_m_g16(const FONSnapshot& fons,
 }
 
 inline void weights_DES1(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double n0_a = fons.n_fons[0].p;
     const double n0_b = fons.n_fons[1].p;
@@ -4857,7 +4857,7 @@ inline void derivs_DES1_n_g2(const FONSnapshot& fons,
 }
 
 inline void weights_DES2(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double n0_a = fons.n_fons[0].p;
     const double n0_b = fons.n_fons[1].p;
@@ -5279,7 +5279,7 @@ inline void derivs_DES2_n_g2(const FONSnapshot& fons,
 }
 
 inline void weights_DES3(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double n0_a = fons.n_fons[0].p;
     const double n0_b = fons.n_fons[1].p;
@@ -5701,7 +5701,7 @@ inline void derivs_DES3_n_g2(const FONSnapshot& fons,
 }
 
 inline void weights_TOSS_SPS1_0(const FONSnapshot& /*fons*/, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
     C_L[169] = -0.25;
     C_L[171] = -0.25;
     C_L[172] = 1.0;
@@ -5721,7 +5721,7 @@ inline void weights_TOSS_SPS1_0(const FONSnapshot& /*fons*/, std::vector<double>
 }
 
 inline void weights_TOSS_SPS1_1(const FONSnapshot& /*fons*/, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
     C_L[169] = -0.25;
     C_L[171] = -0.25;
     C_L[172] = 0.333333333333333;
@@ -5745,7 +5745,7 @@ inline void weights_TOSS_SPS1_1(const FONSnapshot& /*fons*/, std::vector<double>
 }
 
 inline void weights_TOSS_SPS1_2(const FONSnapshot& /*fons*/, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
     C_L[169] = -0.083333333333333;
     C_L[171] = -0.25;
     C_L[172] = 0.333333333333333;
@@ -5769,7 +5769,7 @@ inline void weights_TOSS_SPS1_2(const FONSnapshot& /*fons*/, std::vector<double>
 }
 
 inline void weights_TOSS_SPS1_3(const FONSnapshot& /*fons*/, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
     C_L[169] = -0.083333333333333;
     C_L[171] = -0.138888888888889;
     C_L[172] = 0.111111111111111;
@@ -5797,7 +5797,7 @@ inline void weights_TOSS_SPS1_3(const FONSnapshot& /*fons*/, std::vector<double>
 }
 
 inline void weights_TOSS_SPS1_4(const FONSnapshot& /*fons*/, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
     C_L[169] = -0.333333333333333;
     C_L[171] = -0.111111111111111;
     C_L[172] = 0.222222222222222;

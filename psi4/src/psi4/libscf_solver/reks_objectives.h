@@ -48,10 +48,14 @@ namespace reks {
 /// K iterates program.K_indices with weights program.K_weights. Summation
 /// order matches REKSActiveSpace::compute_target_energy (accumulate
 /// C_L = sum_K w_K * C^K_L first, then dot with E_micro).
+/// `C_K_buf` and `C_L_buf` are caller-owned scratch vectors of size
+/// studio.data->n_microstates (resized if smaller).
 double n_geminal_target_energy(const arch::StudioRef&     studio,
                                const arch::Cassette&      program,
                                const arch::FONSnapshot&   fons,
-                               const std::vector<double>& E_micro);
+                               const std::vector<double>& E_micro,
+                               std::vector<double>&       C_K_buf,
+                               std::vector<double>&       C_L_buf);
 
 /// dE_SA/dn_{g_i} for each i in [0, program.n_geminals_active.size()).
 /// Absolute n-template index g = program.n_geminals_active[i].
@@ -73,20 +77,25 @@ n_geminal_target_hessian(const arch::StudioRef&     studio,
 /// 1D m-geminal target energy at absolute m-template index g_abs:
 ///   E = sum_K w_K * sum_L C_L^K(fons) * E_micro[L].
 /// Caller must have already written fons.m_fons[g_abs] before calling.
-/// Summation order matches REKSActiveSpace::build_m_geminal_objective energy
-/// lambda (per-K E_K = sum_L C^K_L * E_L, then E += w_K * E_K).
+/// Per-K accumulation: E_K = sum_L C^K_L * E_L, then E += w_K * E_K.
+/// `C_K_buf` is caller-owned scratch, sized to studio.data->n_microstates.
 double m_geminal_target_energy(const arch::StudioRef&     studio,
                                const arch::Cassette&      program,
                                const arch::FONSnapshot&   fons,
-                               const std::vector<double>& E_micro);
+                               const std::vector<double>& E_micro,
+                               std::vector<double>&       C_K_buf);
 
 /// 1D dE/dm_{g_abs} and d2E/dm_{g_abs}^2 with inline (K, L) accumulation
 /// matching REKSActiveSpace::compute_m_geminal_energy_derivs order.
+/// `dC_K_buf` / `d2C_K_buf` are caller-owned scratch vectors, sized to
+/// studio.data->n_microstates.
 void m_geminal_target_grad_hess(const arch::StudioRef&     studio,
                                 const arch::Cassette&      program,
                                 int                        g_abs,
                                 const arch::FONSnapshot&   fons,
                                 const std::vector<double>& E_micro,
+                                std::vector<double>&       dC_K_buf,
+                                std::vector<double>&       d2C_K_buf,
                                 double& dE_out, double& d2E_out);
 
 // ============================================================================

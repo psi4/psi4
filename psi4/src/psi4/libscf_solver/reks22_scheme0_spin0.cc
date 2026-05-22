@@ -84,7 +84,7 @@ static const DiagDeps DIAG_DEPS[N_CONFIGS] = {
 // ============================================================================
 
 inline void weights_PPS1(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double n0_a = fons.n_fons[0].p;
     const double n0_b = fons.n_fons[0].q;
@@ -124,13 +124,13 @@ inline void derivs_PPS1_n_g0(const FONSnapshot& fons,
 }
 
 inline void weights_OSS1(const FONSnapshot& /*fons*/, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
     C_L[2] = 2.0;
     C_L[3] = -1.0;
 }
 
 inline void weights_DES1(const FONSnapshot& fons, std::vector<double>& C_L) {
-    C_L.assign(N_MICROSTATES, 0.0);
+    if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
     const double n0_a = fons.n_fons[0].p;
     const double n0_b = fons.n_fons[0].q;

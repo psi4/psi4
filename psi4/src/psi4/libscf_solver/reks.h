@@ -198,8 +198,18 @@ class REKS : public HF {
     std::vector<double> tr_D_Vxc_a_per_L_;
     std::vector<double> tr_D_Vxc_b_per_L_;
 
+    /// E_micro_ is sized to studio_.data->n_microstates and indexed by Studio L.
+    /// Module-L writes (compute_sa_energies / compute_si) translate Lm -> Ls
+    /// via sa_module_L_to_studio_L_ / si_module_L_to_studio_L_[current_si_idx_].
     std::vector<double> E_micro_;
     std::vector<double> C_micro_;
+
+    /// Module-L -> Studio-L mapping for active_space_ (SA module, used during
+    /// SCF + compute_sa_energies). Built in reks_common_init.
+    std::vector<int> sa_module_L_to_studio_L_;
+    /// Module-L -> Studio-L mapping per SI module (parallel to si_modules_).
+    /// Built in reks_common_init; used by compute_si and downstream Studio fns.
+    std::vector<std::vector<int>> si_module_L_to_studio_L_;
 
     SharedMatrix F_reks_;          ///< Assembled coupling Fock matrix (AO basis)
     SharedMatrix F_reks_MO_;       ///< F_reks in MO basis
