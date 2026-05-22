@@ -162,6 +162,13 @@ class REKS : public HF {
     /// asserts this is in range.
     int current_si_idx_ = -1;
 
+    /// Raw observing pointer to the SI module owning current cassette during
+    /// finalize()'s SI sweep. Set to si_modules_[i].get() before compute_si()
+    /// and reset to nullptr after the sweep. compute_si() reads SI-module-
+    /// specific data (n_sa_microstates, get_alpha/beta_base_idx) through this
+    /// pointer instead of the swapped-in active_space_ unique_ptr.
+    reks::REKSActiveSpace* active_si_module_ = nullptr;
+
     int Ncore_ = -1;                       ///< Number of core (doubly occupied) orbitals
     std::vector<int> active_mo_indices_;   ///< Active orbital MO indices
 

@@ -46,10 +46,6 @@ public:
     /// Import converged SA state (FONs + Lagrangians) from SA module
     void import_sa_state(const REKSActiveSpace& sa);
 
-    std::vector<std::string> get_si_config_names() const override {
-        return {"PPS1", "OSS1", "DES1"};
-    }
-
 private:
     void init_microstates();
 

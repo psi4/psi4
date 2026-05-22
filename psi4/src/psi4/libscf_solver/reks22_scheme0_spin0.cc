@@ -320,6 +320,13 @@ constexpr int SI_COV_OFFSETS[N_CONFIGS + 1] = { 0, 4, 6, 10 };
 
 constexpr int N_B50_PAIRS = 0;
 
+// Display labels (studio-basis indexing, length = N_CONFIGS)
+static const char* const SI_CONFIG_NAMES[N_CONFIGS] = {
+    "PPS1",
+    "OSS1",
+    "DES1",
+};
+
 // ============================================================================
 // File-scope StudioData and StudioFns
 // ============================================================================
@@ -345,6 +352,7 @@ const StudioData STUDIO_DATA = {
     SI_COV_OFFSETS,
     N_B50_PAIRS,
     nullptr,
+    SI_CONFIG_NAMES,
 };
 
 const StudioFns STUDIO_FNS = {

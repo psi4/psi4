@@ -527,7 +527,7 @@ void REKS::finalize() {
 
         bool mo_consistency_printed = false;
         for (size_t i = 0; i < si_modules_.size(); ++i) {
-            active_space_ = std::move(si_modules_[i]);
+            active_si_module_ = si_modules_[i].get();
             si_computed_ = false;
 
             current_si_idx_ = static_cast<int>(i);
@@ -544,15 +544,17 @@ void REKS::finalize() {
 
                 print_state_properties_header(si_module_ids_[i]);
 
-                // Reindex Studio-basis E_micro_ to module basis for the printer
-                // (which labels each row via active_space_->microstate_label(Lm)).
+                // Reindex studio-basis E_micro_ to module-basis via
+                // si_module_L_to_studio_L mapping; lab_tech::print_microstate_energies
+                // labels each row using studio.microstates[mapping[k]].
                 {
                     const auto& mtos = si_module_L_to_studio_L_[i];
                     std::vector<double> E_micro_module(mtos.size(), 0.0);
                     for (size_t Lm = 0; Lm < mtos.size(); ++Lm) {
                         E_micro_module[Lm] = E_micro_[mtos[Lm]];
                     }
-                    active_space_->print_microstate_energies(E_micro_module);
+                    reks::lab_tech::print_microstate_energies(
+                        *studio_.data, mtos, E_micro_module);
                 }
                 print_fon_table();
 
@@ -567,7 +569,9 @@ void REKS::finalize() {
                         for (int q = p + 1; q < n_act_for_print; ++q) full_pairs.emplace_back(p, q);
                     pair_eris_for_print = compute_active_mo_eri(active_mo_indices_, full_pairs);
                 }
-                active_space_->print_lagrangian_eri_table(reel_.lagrangians, pair_eris_for_print);
+                reks::lab_tech::print_lagrangian_eri_table(
+                    *studio_.data, active_space_->get_lagrangian_pairs(),
+                    reel_.lagrangians, pair_eris_for_print);
 
                 print_si_hamiltonian_overlap();
                 reks::lab_tech::print_adiabatic_energies(si_result_);
@@ -585,11 +589,10 @@ void REKS::finalize() {
                                            /*primary_alias=*/ i == 0);
 
             si_results_.push_back(si_result_);
-            si_modules_[i] = std::move(active_space_);
         }
         current_si_idx_ = -1;
+        active_si_module_ = nullptr;
 
-        active_space_ = std::move(si_modules_[0]);
         si_result_ = si_results_[0];
     }
 
@@ -767,7 +770,6 @@ void REKS::print_orbitals() {
     const int h = 0;
     const int nmo = nmopi_[h];
     const auto labels_irrep = molecule_->irrep_labels();
-    const auto orb_lbl = active_space_->get_orbital_labels();
     const int n_active = static_cast<int>(active_mo_indices_.size());
 
     std::vector<int> mo_to_active(nmo, -1);
@@ -835,10 +837,8 @@ void REKS::print_orbitals() {
             for (size_t i = 0; i < pairs.size(); ++i) {
                 const int p = pairs[i].first;
                 const int q = pairs[i].second;
-                const std::string lbl_p = (p < static_cast<int>(orb_lbl.size())) ? orb_lbl[p]
-                                                                                 : std::to_string(p);
-                const std::string lbl_q = (q < static_cast<int>(orb_lbl.size())) ? orb_lbl[q]
-                                                                                 : std::to_string(q);
+                const std::string lbl_p = reks::lab_tech::orbital_label(p);
+                const std::string lbl_q = reks::lab_tech::orbital_label(q);
                 if (i > 0) scheme += " & ";
                 scheme += "(" + lbl_p + "," + lbl_q + ")";
             }
@@ -849,8 +849,7 @@ void REKS::print_orbitals() {
             const double e = std::get<0>(it);
             const int rk = std::get<1>(it);
             const int apos = std::get<2>(it);
-            const std::string lbl = (apos < static_cast<int>(orb_lbl.size())) ? orb_lbl[apos]
-                                                                              : std::to_string(apos);
+            const std::string lbl = reks::lab_tech::orbital_label(apos);
             outfile->Printf("    %4d%-4s%11.6f     n_%s = %9.6f\n",
                             rk, labels_irrep[h].c_str(), e, lbl.c_str(),
                             fon_of_active_pos[apos]);
@@ -885,11 +884,13 @@ void REKS::combined_step() {
                         trah_kappa_disabled_ ? 1 : 0, gvb_diis_active_ ? 1 : 0);
         outfile->Printf("  [E_MICRO] iter=%d", iteration_);
         for (int L = 0; L < n_sa && L < 8; ++L)
-            outfile->Printf(" E[%s]=%.6f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
+            outfile->Printf(" E[%s]=%.6f",
+                            reks::lab_tech::microstate_label(*studio_.data, L).c_str(), E_micro_[L]);
         outfile->Printf("\n");
         outfile->Printf("  [C_MICRO] iter=%d", iteration_);
         for (int L = 0; L < n_sa && L < 8; ++L)
-            outfile->Printf(" C[%s]=%.6f", active_space_->microstate_label(L).c_str(), C_micro_[L]);
+            outfile->Printf(" C[%s]=%.6f",
+                            reks::lab_tech::microstate_label(*studio_.data, L).c_str(), C_micro_[L]);
         outfile->Printf("\n");
         outfile->Printf("  [FON] iter=%d", iteration_);
         for (int k = 0; k < n_fon; ++k) {
@@ -3485,8 +3486,8 @@ void REKS::compute_si() {
     }
     ScopedStage _ss_csi(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "compute_si");
 
-    int n_sa = active_space_->n_sa_microstates();
-    int n_total = active_space_->n_microstates();
+    int n_sa = active_si_module_->n_sa_microstates();
+    int n_total = active_si_module_->n_microstates();
     int n_si = n_total - n_sa;
     // E_micro_ is permanently sized in Studio basis (see reks_common_init).
 
@@ -3533,8 +3534,8 @@ void REKS::compute_si() {
             std::vector<std::vector<double>> occ_beta_si(n_si, std::vector<double>(n_p, 0.0));
             for (int i = 0; i < n_si; ++i) {
                 const int L = n_sa + i;
-                const int alpha_idx = active_space_->get_alpha_base_idx(L);
-                const int beta_idx = active_space_->get_beta_base_idx(L);
+                const int alpha_idx = active_si_module_->get_alpha_base_idx(L);
+                const int beta_idx = active_si_module_->get_beta_base_idx(L);
                 for (int p = 0; p < Ncore_; ++p) {
                     occ_alpha_si[i][p] = 1.0;
                     occ_beta_si[i][p] = 1.0;
@@ -3556,8 +3557,8 @@ void REKS::compute_si() {
             if (reks_debug_ >= 2) {
                 for (int i = 0; i < n_si; ++i) {
                     const int L = n_sa + i;
-                    const int alpha_idx = active_space_->get_alpha_base_idx(L);
-                    const int beta_idx = active_space_->get_beta_base_idx(L);
+                    const int alpha_idx = active_si_module_->get_alpha_base_idx(L);
+                    const int beta_idx = active_si_module_->get_beta_base_idx(L);
                     outfile->Printf("    SI L=%d: tr(D_alpha)=%.6f, tr(D_beta)=%.6f, E_xc=%.10f\n", L,
                                     base_densities_[alpha_idx]->trace(), base_densities_[beta_idx]->trace(),
                                     E_xc_si[i]);
@@ -3569,8 +3570,8 @@ void REKS::compute_si() {
         auto K_tmp_beta  = std::make_shared<Matrix>("K_beta tmp (SI)",  nsopi_, nsopi_);
         for (int i = 0; i < n_si; ++i) {
             int L = n_sa + i;
-            int alpha_idx = active_space_->get_alpha_base_idx(L);
-            int beta_idx = active_space_->get_beta_base_idx(L);
+            int alpha_idx = active_si_module_->get_alpha_base_idx(L);
+            int beta_idx = active_si_module_->get_beta_base_idx(L);
 
             J_work_->zero();
             if (Ncore_ > 0 && J_core_) J_work_->axpy(2.0, J_core_);
@@ -3617,8 +3618,8 @@ void REKS::compute_si() {
         for (int i = 0; i < n_si; ++i) {
             int Lm = n_sa + i;  // module L
             int Ls = mod_to_studio[Lm];  // Studio L
-            int alpha_idx = active_space_->get_alpha_base_idx(Lm);
-            int beta_idx = active_space_->get_beta_base_idx(Lm);
+            int alpha_idx = active_si_module_->get_alpha_base_idx(Lm);
+            int beta_idx = active_si_module_->get_beta_base_idx(Lm);
             SharedMatrix Da = base_densities_[alpha_idx];
             SharedMatrix Db = base_densities_[beta_idx];
 
@@ -3636,21 +3637,26 @@ void REKS::compute_si() {
 
             if (reks_debug_ >= 1) {
                 outfile->Printf("    SI E[%s] = %20.12f\n",
-                                active_space_->microstate_label(Lm).c_str(), E_micro_[Ls]);
+                                reks::lab_tech::microstate_label(*studio_.data, Ls).c_str(),
+                                E_micro_[Ls]);
             }
         }
 
         if (reks_debug_ >= 1) {
-            // SI-range summary. Lm = module L; E_micro_ is Studio-indexed.
             outfile->Printf("  [E_MICRO] iter=%d (SI range L=%d..%d)", iteration_, n_sa, n_total - 1);
-            for (int Lm = n_sa; Lm < n_total; ++Lm)
-                outfile->Printf(" E[%s]=%.10f", active_space_->microstate_label(Lm).c_str(),
-                                E_micro_[mod_to_studio[Lm]]);
+            for (int Lm = n_sa; Lm < n_total; ++Lm) {
+                const int Ls = mod_to_studio[Lm];
+                outfile->Printf(" E[%s]=%.10f",
+                                reks::lab_tech::microstate_label(*studio_.data, Ls).c_str(),
+                                E_micro_[Ls]);
+            }
             outfile->Printf("\n");
             int n_cm = static_cast<int>(C_micro_.size());
             outfile->Printf("  [C_MICRO] iter=%d (SI range L=%d..%d)", iteration_, n_sa, n_total - 1);
             for (int L = n_sa; L < n_total && L < n_cm; ++L)
-                outfile->Printf(" C[%s]=%.10f", active_space_->microstate_label(L).c_str(), C_micro_[L]);
+                outfile->Printf(" C[%s]=%.10f",
+                                reks::lab_tech::microstate_label(*studio_.data, mod_to_studio[L]).c_str(),
+                                C_micro_[L]);
             outfile->Printf("\n");
             int n_fon = active_space_->n_n_geminals();
             int n_mfon = active_space_->n_m_geminals();
@@ -4132,30 +4138,32 @@ void REKS::compute_sa_energies() {
     if (reks_debug_ >= 2) {
         outfile->Printf("  Microstate energies:");
         for (int L = 0; L < n_micro; ++L) {
-            outfile->Printf(" E[%s]=%.10f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
+            outfile->Printf(" E[%s]=%.10f",
+                            reks::lab_tech::microstate_label(*studio_.data, L).c_str(), E_micro_[L]);
         }
         outfile->Printf("\n");
         outfile->Printf("  Microstate weights: ");
         int n_cm = static_cast<int>(C_micro_.size());
         for (int L = 0; L < n_micro && L < n_cm; ++L) {
-            outfile->Printf(" C[%s]=%.10f", active_space_->microstate_label(L).c_str(), C_micro_[L]);
+            outfile->Printf(" C[%s]=%.10f",
+                            reks::lab_tech::microstate_label(*studio_.data, L).c_str(), C_micro_[L]);
         }
         outfile->Printf("\n");
     }
 
     if (reks_debug_ >= 1) {
         int n_sa_local = n_sa_microstates();
-        // E_micro: per-microstate energies E_L (sums to E_SA via C weights).
         outfile->Printf("  [E_MICRO] iter=%d", iteration_);
         for (int L = 0; L < n_sa_local; ++L) {
-            outfile->Printf(" E[%s]=%.10f", active_space_->microstate_label(L).c_str(), E_micro_[L]);
+            outfile->Printf(" E[%s]=%.10f",
+                            reks::lab_tech::microstate_label(*studio_.data, L).c_str(), E_micro_[L]);
         }
         outfile->Printf("\n");
-        // C_micro: SA weight * FON-coefficient product. E_SA = sum_L C_L * E_L.
         outfile->Printf("  [C_MICRO] iter=%d", iteration_);
         int n_cm = static_cast<int>(C_micro_.size());
         for (int L = 0; L < n_sa_local && L < n_cm; ++L) {
-            outfile->Printf(" C[%s]=%.10f", active_space_->microstate_label(L).c_str(), C_micro_[L]);
+            outfile->Printf(" C[%s]=%.10f",
+                            reks::lab_tech::microstate_label(*studio_.data, L).c_str(), C_micro_[L]);
         }
         outfile->Printf("\n");
         // FON: n-geminal (fon_p, fon_q) pairs + m-geminal (open-shell) pairs.
@@ -4337,13 +4345,14 @@ void REKS::gvb_fon_step() {
                 std::fprintf(fp, "# Current FON: ");
                 for (int p = 0; p < P; ++p) std::fprintf(fp, "%.8f ", fon_before[p]);
                 std::fprintf(fp, "\n# E_micro: (Studio-indexed)");
-                // E_micro_ is Studio-indexed; iterate module L and read via mapping.
                 const auto& mtos = sa_module_L_to_studio_L_;
                 const int n_mod = active_space_->n_microstates();
-                for (int Lm = 0; Lm < n_mod; ++Lm)
+                for (int Lm = 0; Lm < n_mod; ++Lm) {
+                    const int Ls = mtos[Lm];
                     std::fprintf(fp, " E[%s]=%.10f",
-                                 active_space_->microstate_label(Lm).c_str(),
-                                 E_micro_[mtos[Lm]]);
+                                 reks::lab_tech::microstate_label(*studio_.data, Ls).c_str(),
+                                 E_micro_[Ls]);
+                }
                 std::fprintf(fp, "\n");
 
                 const int N1 = 101;
@@ -4752,12 +4761,16 @@ void REKS::form_F() {
         outfile->Printf("  [READ_DBG]   nalphapi_[0]=%d nbetapi_[0]=%d\n", nalphapi_[0], nbetapi_[0]);
         outfile->Printf("  [E_MICRO] iter=%d", iteration_);
         for (size_t i = 0; i < E_micro_.size() && i < 8; ++i)
-            outfile->Printf(" E[%s]=%.6f", active_space_->microstate_label(i).c_str(), E_micro_[i]);
+            outfile->Printf(" E[%s]=%.6f",
+                            reks::lab_tech::microstate_label(*studio_.data, static_cast<int>(i)).c_str(),
+                            E_micro_[i]);
         if (E_micro_.size() > 8) outfile->Printf(" ...");
         outfile->Printf("\n");
         outfile->Printf("  [C_MICRO] iter=%d", iteration_);
         for (size_t i = 0; i < C_micro_.size() && i < 8; ++i)
-            outfile->Printf(" C[%s]=%.6f", active_space_->microstate_label(i).c_str(), C_micro_[i]);
+            outfile->Printf(" C[%s]=%.6f",
+                            reks::lab_tech::microstate_label(*studio_.data, static_cast<int>(i)).c_str(),
+                            C_micro_[i]);
         if (C_micro_.size() > 8) outfile->Printf(" ...");
         outfile->Printf("\n");
         int n_mfon = active_space_->n_m_geminals();
@@ -6265,9 +6278,9 @@ REKS::SIProperties REKS::compute_state_properties() const {
 }
 
 void REKS::print_state_properties_header(int K) const {
-    const std::string method_label = active_space_->get_method_label();
-    outfile->Printf("\n  ==> %s State Properties (K=%d) <==\n\n",
-                    method_label.c_str(), K);
+    const std::string ml = reks::lab_tech::method_label(
+        *studio_.data, active_si_module_->n_sa_configs(), active_si_module_->n_si_states());
+    outfile->Printf("\n  ==> %s State Properties (K=%d) <==\n\n", ml.c_str(), K);
 }
 
 void REKS::print_state_dipoles(const SIProperties& props, int K) const {
@@ -6463,9 +6476,8 @@ void REKS::print_state_natural(
     const int N    = nos.n_active;
     if (n_si < 1 || N < 1) return;
 
-    auto labels = active_space_->get_orbital_labels();
-    auto names  = active_space_->get_si_config_names();
-    const std::string method_label = active_space_->get_method_label();
+    const std::string ml = reks::lab_tech::method_label(
+        *studio_.data, active_si_module_->n_sa_configs(), active_si_module_->n_si_states());
 
     std::vector<int> slice_K;
     if (current_si_idx_ >= 0 &&
@@ -6474,8 +6486,7 @@ void REKS::print_state_natural(
     }
     auto slice_name = [&](int J) -> std::string {
         const int idx = (static_cast<int>(slice_K.size()) == n_si) ? slice_K[J] : J;
-        if (idx >= 0 && idx < static_cast<int>(names.size())) return names[idx];
-        return "cfg" + std::to_string(idx);
+        return reks::lab_tech::si_config_name(*studio_.data, idx);
     };
 
     // Block boundary width tied to widest content row in this section:
@@ -6489,7 +6500,7 @@ void REKS::print_state_natural(
 
     outfile->Printf("\n  %s\n", heq.c_str());
     outfile->Printf("    SSR Natural Occupations / Orbitals (unrelaxed)  K=%d  %s\n",
-                    K, method_label.c_str());
+                    K, ml.c_str());
     outfile->Printf("  %s\n", hdh.c_str());
 
     // Table A: full SI eigenvector composition (full audit trail; the >5% subset
@@ -6541,8 +6552,7 @@ void REKS::print_state_natural(
             outfile->Printf("        u_alpha[%d]:", alpha);
             for (int p = 0; p < N; ++p) {
                 const double cpa = nos.orbitals[k * N * N + p * N + alpha];
-                const std::string lab =
-                    (p < static_cast<int>(labels.size())) ? labels[p] : "?";
+                const std::string lab = reks::lab_tech::orbital_label(p);
                 outfile->Printf("  %+8.4f %-2s", cpa, lab.c_str());
             }
             outfile->Printf("\n");
@@ -6621,7 +6631,7 @@ void REKS::print_state_natural(
 
     // Closer: outer block boundary for the entire SSR Natural section.
     outfile->Printf("  %s\n", heq.c_str());
-    outfile->Printf("  End of %s SSR output.\n", method_label.c_str());
+    outfile->Printf("  End of %s SSR output.\n", ml.c_str());
     outfile->Printf("  %s\n\n", heq.c_str());
 }
 
@@ -6780,19 +6790,17 @@ void REKS::print_si_hamiltonian_overlap() const {
         K_indices = edit_lists_[current_si_idx_].K_indices;
     }
 
-    active_space_->print_si_matrix("Pre-diagonalization SI Hamiltonian",
-                                   si_result_.hamiltonian, nsi, K_indices);
+    reks::lab_tech::print_si_matrix(*studio_.data, "Pre-diagonalization SI Hamiltonian",
+                                    si_result_.hamiltonian, nsi, K_indices);
     if (!si_result_.overlap.empty()) {
-        active_space_->print_si_matrix("SI Overlap S",
-                                       si_result_.overlap, nsi, K_indices);
+        reks::lab_tech::print_si_matrix(*studio_.data, "SI Overlap S",
+                                        si_result_.overlap, nsi, K_indices);
     }
 }
 
 void REKS::print_fon_table() const {
     const int n_active = static_cast<int>(active_mo_indices_.size());
     if (n_active <= 0 || !epsilon_a_) return;
-
-    const auto orb_letters = active_space_->get_orbital_labels();
 
     // Distinct Geminal::scheme tags in n_geminals_, in first-seen order. Each
     // tag is one scheme to display; pairs and FONs come from n_geminals_ /
@@ -6805,11 +6813,7 @@ void REKS::print_fon_table() const {
         }
     }
 
-    auto orb_letter = [&](int p) {
-        return (p >= 0 && p < static_cast<int>(orb_letters.size()))
-                   ? orb_letters[p]
-                   : std::string(1, static_cast<char>('a' + p));
-    };
+    auto orb_letter = [&](int p) { return reks::lab_tech::orbital_label(p); };
     auto pair_partition_label = [&](int tag) {
         std::string out;
         bool first = true;
@@ -6884,9 +6888,7 @@ void REKS::print_fon_table() const {
     // Row: REKS orbital letter (a / b / c / ...).
     outfile->Printf("      %-14s ", "REKS label");
     for (int k = 0; k < n_active; ++k) {
-        const std::string& lab = (k < static_cast<int>(orb_letters.size()))
-                                     ? orb_letters[k]
-                                     : std::string(1, static_cast<char>('a' + k));
+        const std::string lab = reks::lab_tech::orbital_label(k);
         outfile->Printf(" %10s ", lab.c_str());
     }
     outfile->Printf("\n");

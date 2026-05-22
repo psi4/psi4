@@ -38,6 +38,7 @@
  * Concrete classes are produced via REKSGeneratedSpace + scheme tags.
  */
 
+#include "reks_arch.h"
 #include "reks_math.h"
 #include "reks_convergence.h"
 #include "reks_fon_solver.h"
@@ -158,38 +159,6 @@ public:
 
     /// Get microstate by index (0-based)
     virtual const Microstate& microstate(int L) const = 0;
-
-    /// Orbital labels for active space (e.g. {"a","b"} for REKS(2,2))
-    virtual std::vector<std::string> get_orbital_labels() const {
-        std::vector<std::string> labels(n_orbitals());
-        for (int i = 0; i < n_orbitals(); ++i) labels[i] = std::string(1, 'a' + i);
-        return labels;
-    }
-
-    /// Format microstate L as determinant string, e.g. "|a,a_|"
-    std::string microstate_label(int L) const {
-        const auto& ms = microstate(L);
-        if (!ms.label.empty()) return ms.label;
-        auto labels = get_orbital_labels();
-        std::string s = "|";
-        bool first = true;
-        for (int i = 0; i < n_orbitals(); ++i) {
-            if (ms.alpha[i]) {
-                if (!first) s += ",";
-                s += labels[i];
-                first = false;
-            }
-        }
-        for (int i = 0; i < n_orbitals(); ++i) {
-            if (ms.beta[i]) {
-                if (!first) s += ",";
-                s += labels[i] + "_";
-                first = false;
-            }
-        }
-        s += "|";
-        return s;
-    }
 
     // Weight computation (the key abstraction).
 
@@ -419,10 +388,8 @@ public:
 
     /// Orbital pair for Lagrangian accumulation. fock_sa_to_macro adds
     /// lagrangians_[k] += Cl * (n_alpha * Fa + n_beta * Fb)[orb_from][orb_to].
-    struct LagrangianPair {
-        int orb_from;
-        int orb_to;
-    };
+    /// Alias of arch::LagrangianPair (Studio surface) for type compatibility.
+    using LagrangianPair = arch::LagrangianPair;
 
     /// REKS(2,2): {{0,1}}; REKS(4,4): {{0,3},{1,2},{0,2},{1,3}} (W_ad, W_bc, W_ac, W_bd).
     [[nodiscard]] virtual const std::vector<LagrangianPair>& get_lagrangian_pairs() const = 0;
@@ -584,26 +551,6 @@ public:
     /// Fill SI overlap; default = identity. Override for non-orthogonal SI bases.
     virtual void fill_SI_overlap(std::vector<double>& S, int n) const;
 
-    /// Human-readable names for SI config indices (override per variant).
-    virtual std::vector<std::string> get_si_config_names() const {
-        std::vector<std::string> names(n_si_states());
-        for (int i = 0; i < n_si_states(); ++i) names[i] = "cfg" + std::to_string(i);
-        return names;
-    }
-
-    /// Method label "<K>SI-<L>SA-REKS(<N>,<M>)" e.g. "18SI-3SA-REKS(4,4)".
-    /// SA-only modules (n_si == n_sa or n_si == 0) drop the SI prefix.
-    virtual std::string get_method_label() const {
-        const int N = n_electrons();
-        const int M = n_orbitals();
-        const int L = n_sa_configs();
-        const int K = n_si_states();
-        std::string s;
-        if (K > 0 && K != L) s = std::to_string(K) + "SI-";
-        s += std::to_string(L) + "SA-REKS(" + std::to_string(N) + "," + std::to_string(M) + ")";
-        return s;
-    }
-
     /// Set HF exchange fraction (from functional->x_alpha()).
     void set_hf_exchange_fraction(double x_alpha) { x_alpha_ = x_alpha; }
 
@@ -640,26 +587,6 @@ public:
     [[nodiscard]] virtual std::vector<std::pair<int,int>> get_active_eri_pairs() const {
         return {};
     }
-
-    /// Print microstate energies with determinant labels.
-    void print_microstate_energies(const std::vector<double>& E_micro) const;
-
-    /// Joint Lagrangian eps_pq + (pq|st) table over canonical pairs (p,q), p<q, for SSR(N,N).
-    /// Empty pair_eris -> ERI columns omitted; tiles required for every (p,q) when supplied.
-    /// lagrangians indexed by get_lagrangian_pairs(); caller-supplied (typically reel.lagrangians).
-    void print_lagrangian_eri_table(const std::vector<double>& lagrangians,
-                                    const ActiveEriTiles& pair_eris) const;
-
-    /// Print (nsi x nsi) row-major matrix M. K_indices labels rows/cols via
-    /// hnames[K_indices[i]]; if empty, labels are hnames[0..nsi-1].
-    void print_si_matrix(const char* title, const std::vector<double>& M, int nsi,
-                         const std::vector<int>& K_indices = {}) const;
-
-    /// Print adiabatic SI eigenstate energies as a single block.
-    void print_adiabatic_energies(const SIResult& sir) const;
-
-    /// Print S0 -> Si excitation energies (Ha + eV); no-op when n_states < 2.
-    void print_excitation_energies(const SIResult& sir) const;
 
     // REKS(2,2) SA module
     static std::unique_ptr<REKSActiveSpace> reks22_scheme0_spin0_2sa(double w_pps = 1.0/2.0);

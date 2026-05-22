@@ -3429,6 +3429,28 @@ constexpr int SI_COV_OFFSETS[N_CONFIGS + 1] = { 0, 28, 38, 48, 76, 88, 100, 128,
 constexpr int N_B50_PAIRS = 24;
 constexpr std::pair<int,int> B50_PAIRS[N_B50_PAIRS] = { {0, 16}, {0, 17}, {1, 2}, {1, 10}, {2, 11}, {3, 16}, {3, 17}, {4, 5}, {4, 12}, {5, 13}, {6, 16}, {6, 17}, {7, 16}, {7, 17}, {8, 16}, {8, 17}, {9, 16}, {9, 17}, {10, 11}, {12, 13}, {14, 16}, {14, 17}, {15, 16}, {15, 17} };
 
+// Display labels (studio-basis indexing, length = N_CONFIGS)
+static const char* const SI_CONFIG_NAMES[N_CONFIGS] = {
+    "PPS1",
+    "OSS1",
+    "OSS2",
+    "PPS2",
+    "OSS3",
+    "OSS4",
+    "DES1",
+    "DES2",
+    "DES3",
+    "DES4",
+    "OSS_DES1",
+    "OSS_DES2",
+    "OSS_DES3",
+    "OSS_DES4",
+    "DDES1",
+    "DDES2",
+    "DOSS_SPS1_0",
+    "DOSS_SPS1_1",
+};
+
 // ============================================================================
 // File-scope StudioData and StudioFns
 // ============================================================================
@@ -3454,6 +3476,7 @@ const StudioData STUDIO_DATA = {
     SI_COV_OFFSETS,
     N_B50_PAIRS,
     B50_PAIRS,
+    SI_CONFIG_NAMES,
 };
 
 const StudioFns STUDIO_FNS = {

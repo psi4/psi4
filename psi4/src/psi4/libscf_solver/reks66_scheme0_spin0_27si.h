@@ -66,10 +66,6 @@ public:
 
     [[nodiscard]] std::vector<std::pair<int,int>> get_active_eri_pairs() const override;
 
-    std::vector<std::string> get_si_config_names() const override {
-        return {"PPS1", "OSS1", "OSS2", "OSS3", "OSS4", "OSS5", "OSS6", "OSS7", "OSS8", "OSS9", "OSS10", "OSS11", "OSS12", "OSS13", "OSS14", "OSS15", "OSS16", "OSS17", "OSS18", "DES1", "DES2", "DES3", "TOSS_SPS1_0", "TOSS_SPS1_1", "TOSS_SPS1_2", "TOSS_SPS1_3", "TOSS_SPS1_4"};
-    }
-
 private:
     void init_microstates();
 

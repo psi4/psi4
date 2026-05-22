@@ -149,6 +149,9 @@ struct StudioData {
     // (K_i, K_j) pairs (K_i < K_j) that need a B50 ERI tile.
     int                     n_b50_pairs;
     const std::pair<int,int>* b50_pairs;
+
+    // SI config display names, length = n_configs.
+    const char* const* si_config_names;
 };
 
 struct StudioFns {
