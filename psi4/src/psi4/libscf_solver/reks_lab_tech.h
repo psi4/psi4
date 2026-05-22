@@ -54,6 +54,13 @@ naturals(const arch::StudioRef& studio,
          const arch::Cassette&  edit_list,
          const REKSActiveSpace::SIResult& sir);
 
+/// Adiabatic SI eigenstate energies (S0..S_{n-1}), one per line.
+/// No-op when sir.energies.empty().
+void print_adiabatic_energies(const REKSActiveSpace::SIResult& sir);
+
+/// S0 -> Si excitation energies (Ha + eV). No-op when n_states < 2.
+void print_excitation_energies(const REKSActiveSpace::SIResult& sir);
+
 }  // namespace lab_tech
 }  // namespace reks
 }  // namespace psi

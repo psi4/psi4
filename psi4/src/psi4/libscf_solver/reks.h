@@ -77,10 +77,6 @@ class REKS : public HF {
     /// Active space (SA module for SCF, SI modules for post-SCF).
     std::unique_ptr<reks::REKSActiveSpace> active_space_;
 
-    // ----- Studio dispatch infrastructure -----------------------------------
-    // Populated by reks_common_init for Studio-supported variants. Driver
-    // consumers gate on studio_active_; unsupported variants run pure legacy.
-
     /// Variant-specific dispatch tables (fn pointers + static data).
     reks::arch::StudioRef studio_{};
 
@@ -102,17 +98,9 @@ class REKS : public HF {
     /// when active_space_->has_hs() at common_init time.
     reks::arch::SCFExtras scf_extras_;
 
-    /// true iff Studio dispatch infrastructure was built for this run.
-    bool studio_active_ = false;
-
-    /// Director / Editor Crew functions live in their own namespaces in
-    /// reks_director.{h,cc} / reks_editor.{h,cc}. Call-sites: this dispatcher
-    /// pair plus compute_weighting_factors invoke them when studio_active_.
     std::vector<double> dispatch_target_gradient(const std::vector<double>& E_micro);
     std::vector<double> dispatch_target_hessian(const std::vector<double>& E_micro);
 
-    /// Dispatch wrapper for compute_SI_energies. Studio path when
-    /// studio_active_, else legacy.
     reks::REKSActiveSpace::SIResult dispatch_compute_SI_energies(
         int el_idx,
         const std::vector<double>& E_micro,
@@ -122,12 +110,6 @@ class REKS : public HF {
         const std::vector<int>& active_mo_indices,
         const reks::ActiveEriTiles& active_eri);
 
-    /// Dispatch wrapper for the per-L SA-to-macro Fock assembly + Lagrangian
-    /// accumulation. Legacy path runs active_space_->fock_sa_to_macro for L in
-    /// [0, n_sa_microstates()) and writes lagrangians into active_space_;
-    /// Studio path delegates to director::assemble_F_reks_MO writing into
-    /// reel_.lagrangians, then mirrors to active_space_->lagrangians_ for
-    /// downstream compute_si/postscf.
     void dispatch_assemble_F_reks_MO();
 
     /// Dispatch wrapper for base density build. Legacy path runs the
@@ -175,9 +157,9 @@ class REKS : public HF {
         const reks::REKSActiveSpace::SIResult& sir) const;
 
     /// Index into edit_lists_ for the SI module active during compute_si().
-    /// Set by the SI sweep loop in finalize_energy() before each compute_si()
-    /// call and reset to -1 outside the sweep. dispatch_compute_SI_energies
-    /// asserts this is in range when studio_active_.
+    /// Set by the SI sweep loop in finalize() before each compute_si() call
+    /// and reset to -1 outside the sweep. dispatch_compute_SI_energies
+    /// asserts this is in range.
     int current_si_idx_ = -1;
 
     int Ncore_ = -1;                       ///< Number of core (doubly occupied) orbitals
@@ -731,7 +713,7 @@ class REKS : public HF {
 
     /// Get Lagrangian element by index
     [[nodiscard]] double get_lagrangian(int idx) const {
-        const auto& l = active_space_->get_lagrangians();
+        const auto& l = reel_.lagrangians;
         return (idx >= 0 && idx < static_cast<int>(l.size())) ? l[idx] : 0.0;
     }
 
@@ -775,7 +757,7 @@ class REKS : public HF {
 
     /// Number of Lagrangian elements
     [[nodiscard]] int n_lagrangians() const {
-        return static_cast<int>(active_space_->get_lagrangians().size());
+        return static_cast<int>(reel_.lagrangians.size());
     }
 
     /// Number of SI states

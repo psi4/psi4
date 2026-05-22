@@ -300,11 +300,11 @@ void REKSActiveSpace::print_microstate_energies(const std::vector<double>& E_mic
     outfile->Printf("    --------------------------------------\n\n");
 }
 
-void REKSActiveSpace::print_lagrangian_eri_table(const ActiveEriTiles& pair_eris) const {
+void REKSActiveSpace::print_lagrangian_eri_table(const std::vector<double>& lagrangians,
+                                                 const ActiveEriTiles& pair_eris) const {
     const int N = n_orbitals();
     if (N < 2) return;
 
-    // Build canonical pair list (p<q) and pair labels "pq" from orbital labels.
     auto orb_labels = get_orbital_labels();
     auto orb_label = [&](int p) -> std::string {
         return (p < static_cast<int>(orb_labels.size())) ? orb_labels[p]
@@ -320,16 +320,15 @@ void REKSActiveSpace::print_lagrangian_eri_table(const ActiveEriTiles& pair_eris
     std::vector<std::string> pair_label(M);
     for (int i = 0; i < M; ++i) pair_label[i] = orb_label(pairs[i].first) + orb_label(pairs[i].second);
 
-    // eps_pq lookup: lagrangians_ indexed by get_lagrangian_pairs(). Build a
-    // dense N*N orbital-indexed scratch so we can read by canonical (p,q).
+    // Dense N*N orbital-indexed scratch for canonical (p,q) lookup.
     const auto& lag_pairs = get_lagrangian_pairs();
     std::vector<double> eps_orb(static_cast<size_t>(N) * N, 0.0);
-    for (size_t k = 0; k < lag_pairs.size() && k < lagrangians_.size(); ++k) {
+    for (size_t k = 0; k < lag_pairs.size() && k < lagrangians.size(); ++k) {
         const int i = lag_pairs[k].orb_from;
         const int j = lag_pairs[k].orb_to;
         if (i < 0 || j < 0 || i >= N || j >= N) continue;
-        eps_orb[i * N + j] = lagrangians_[k];
-        eps_orb[j * N + i] = lagrangians_[k];
+        eps_orb[i * N + j] = lagrangians[k];
+        eps_orb[j * N + i] = lagrangians[k];
     }
 
     const bool have_eris = !pair_eris.empty() && pair_eris.n_active() == N;

@@ -79,6 +79,7 @@ void allocate_reel(Reel& reel,
     }
 
     reel.lagrangians.assign(studio.data->n_lagrangian_pairs, 0.0);
+    reel.lagrangians_frozen = false;
 
     reel.J_work    = std::make_shared<Matrix>("J_work",    nsopi, nsopi);
     reel.Temp_work = std::make_shared<Matrix>("Temp_work", nso,   nso);

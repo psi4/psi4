@@ -110,10 +110,9 @@ double compute_f_eff(const arch::StudioRef&    studio,
 ///   active_mo: MO indices of the active orbitals (size = n_active).
 ///   Ca: SO-basis MO coefficients (only first Ncore + n_active columns read).
 /// Post:
-///   reel.base_densities[p] populated for p in [0, 2^M); legacy
-///   REKS::base_densities_ aliases reel.base_densities (set in
-///   allocate_reks_matrices when studio_active_) so downstream readers
-///   (assemble_K_pattern, compute_si, compute_sa_energies) see the writes.
+///   reel.base_densities[p] populated for p in [0, 2^M); REKS::base_densities_
+///   aliases reel.base_densities (set in allocate_reks_matrices) so downstream
+///   readers (assemble_K_pattern, compute_si, compute_sa_energies) see writes.
 void build_base_densities(const arch::StudioRef&  studio,
                           arch::Reel&             reel,
                           int                     Ncore,

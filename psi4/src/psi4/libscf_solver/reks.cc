@@ -458,6 +458,8 @@ void REKS::form_V() {
 void REKS::finalize() {
     print_ipr_final_diagnostic();
 
+    reel_.lagrangians_frozen = true;
+
     // Persist n/m-FON and active-space metadata for READ-guess restart.
     if (active_space_) {
         const int n_fon = active_space_->n_n_geminals();
@@ -514,8 +516,6 @@ void REKS::finalize() {
     si_results_.clear();
 
     if (!si_modules_.empty()) {
-        auto sa_module = std::move(active_space_);
-
         {
             const int N = static_cast<int>(si_modules_.size());
             auto list = std::make_shared<Matrix>("SSR SI LIST", 1, N);
@@ -527,9 +527,6 @@ void REKS::finalize() {
 
         bool mo_consistency_printed = false;
         for (size_t i = 0; i < si_modules_.size(); ++i) {
-            si_modules_[i]->import_sa_state(*sa_module);
-            si_modules_[i]->set_hf_exchange_fraction(functional_->x_alpha());
-
             active_space_ = std::move(si_modules_[i]);
             si_computed_ = false;
 
@@ -570,11 +567,11 @@ void REKS::finalize() {
                         for (int q = p + 1; q < n_act_for_print; ++q) full_pairs.emplace_back(p, q);
                     pair_eris_for_print = compute_active_mo_eri(active_mo_indices_, full_pairs);
                 }
-                active_space_->print_lagrangian_eri_table(pair_eris_for_print);
+                active_space_->print_lagrangian_eri_table(reel_.lagrangians, pair_eris_for_print);
 
                 print_si_hamiltonian_overlap();
-                active_space_->print_adiabatic_energies(si_result_);
-                active_space_->print_excitation_energies(si_result_);
+                reks::lab_tech::print_adiabatic_energies(si_result_);
+                reks::lab_tech::print_excitation_energies(si_result_);
 
                 print_state_dipoles(props, si_module_ids_[i]);
             }
@@ -2225,9 +2222,6 @@ void REKS::reks_common_init() {
     localization_done_ = false;
 
     si_computed_ = false;
-    if (active_space_) {
-        active_space_->reset_lagrangians();
-    }
 
     if (options_["REKS_INITIAL_M_FON"].has_changed()) {
         int n_mfon = options_["REKS_INITIAL_M_FON"].size();
@@ -2605,7 +2599,6 @@ void REKS::reks_common_init() {
     scf_extras_.hs_microstate_L =
         include_hs ? active_space_->n_sa_microstates() - 1 : -1;
 
-    studio_active_ = true;
     if (reks_debug_ >= 1) {
         outfile->Printf("  [REKS_INIT] N=%d M=%d S=%d scheme=%d | "
                         "sa_Ks.size=%zu si_edit_lists=%zu HS=%s G=%d\n",
@@ -2676,76 +2669,30 @@ void REKS::reks_common_init() {
 }
 
 void REKS::allocate_reks_matrices() {
-    int nso = nsopi_[0];
     int n_sa = n_sa_microstates();
     int n_base = active_space_->n_base_densities();
-    int n_active = active_space_->n_orbitals();
 
-    if (studio_active_) {
-        // Studio path: alias the legacy SharedMatrix containers to reel
-        // storage. allocate_reel already created reel_.base_densities (sized
-        // 2^n_active), reel_.F_MO_alpha/.F_MO_beta (sized n_microstates),
-        // reel_.F_alpha_AO_buffer, reel_.F_beta_AO_buffer, reel_.F_reks,
-        // reel_.J_work, reel_.Temp_work with the proper shapes. Aliasing is
-        // shared_ptr-cheap and lets director helpers write through reel.*
-        // while downstream readers (assemble_K_pattern, compute_si,
-        // compute_sa_energies) see the writes via the legacy member name.
-        if (static_cast<int>(reel_.base_densities.size()) != n_base) {
-            throw PSIEXCEPTION(
-                "REKS Studio aliasing: reel_.base_densities size " +
-                std::to_string(reel_.base_densities.size()) +
-                " != legacy n_base " + std::to_string(n_base));
-        }
-        // Studio reel sizes F_MO_alpha to studio.data->n_microstates (total
-        // microstates of the variant, including SI rows for REKS44/66). Legacy
-        // backing's n_sa_microstates is the SA-only count. Aliasing is valid
-        // because downstream readers index by L < n_sa_microstates for SA work
-        // and L in [si_base_, n_microstates) for SI rows. Require studio to
-        // hold at least as many slots as legacy SA needs.
-        if (static_cast<int>(reel_.F_MO_alpha.size()) < n_sa) {
-            throw PSIEXCEPTION(
-                "REKS Studio aliasing: reel_.F_MO_alpha size " +
-                std::to_string(reel_.F_MO_alpha.size()) +
-                " < legacy n_sa_microstates " + std::to_string(n_sa));
-        }
-        base_densities_    = reel_.base_densities;
-        F_MO_alpha_sa_     = reel_.F_MO_alpha;
-        F_MO_beta_sa_      = reel_.F_MO_beta;
-        F_alpha_AO_buffer_ = reel_.F_alpha_AO_buffer;
-        F_beta_AO_buffer_  = reel_.F_beta_AO_buffer;
-        F_reks_            = reel_.F_reks;
-        J_work_            = reel_.J_work;
-        Temp_work_         = reel_.Temp_work;
-    } else {
-        base_densities_.resize(n_base);
-        for (int p = 0; p < n_base; ++p) {
-            std::string name = "D_base_" + std::to_string(p);
-            base_densities_[p] = std::make_shared<Matrix>(name, nsopi_, nsopi_);
-        }
-
-        F_alpha_AO_buffer_ = std::make_shared<Matrix>("F_alpha_AO_buffer", nsopi_, nsopi_);
-        F_beta_AO_buffer_  = std::make_shared<Matrix>("F_beta_AO_buffer",  nsopi_, nsopi_);
-
-        F_reks_ = std::make_shared<Matrix>("F_REKS (coupling)", nsopi_, nsopi_);
-
-        J_work_ = std::make_shared<Matrix>("J_work", nsopi_, nsopi_);
-
-        Temp_work_ = std::make_shared<Matrix>("Temp_work", nso, nso);
-        F_MO_alpha_sa_.resize(n_sa);
-        F_MO_beta_sa_.resize(n_sa);
-
-        for (int L = 0; L < n_sa; ++L) {
-            std::string suffix = " L=" + std::to_string(L);
-            F_MO_alpha_sa_[L] = std::make_shared<Matrix>("F_alpha_MO" + suffix, nso, nso);
-            F_MO_beta_sa_[L] = std::make_shared<Matrix>("F_beta_MO" + suffix, nso, nso);
-        }
+    if (static_cast<int>(reel_.base_densities.size()) != n_base) {
+        throw PSIEXCEPTION(
+            "REKS aliasing: reel_.base_densities size " +
+            std::to_string(reel_.base_densities.size()) +
+            " != n_base " + std::to_string(n_base));
     }
+    if (static_cast<int>(reel_.F_MO_alpha.size()) < n_sa) {
+        throw PSIEXCEPTION(
+            "REKS aliasing: reel_.F_MO_alpha size " +
+            std::to_string(reel_.F_MO_alpha.size()) +
+            " < n_sa_microstates " + std::to_string(n_sa));
+    }
+    base_densities_    = reel_.base_densities;
+    F_MO_alpha_sa_     = reel_.F_MO_alpha;
+    F_MO_beta_sa_      = reel_.F_MO_beta;
+    F_alpha_AO_buffer_ = reel_.F_alpha_AO_buffer;
+    F_beta_AO_buffer_  = reel_.F_beta_AO_buffer;
+    F_reks_            = reel_.F_reks;
+    J_work_            = reel_.J_work;
+    Temp_work_         = reel_.Temp_work;
 
-    // Vector<double> per-L caches: separate from reel (vector aliasing isn't
-    // possible). Sized to n_sa (legacy SA count, possibly +HS slot for
-    // (4,4)+/(6,6); reel.E_F*_per_L is sized to studio n_microstates which may
-    // omit the HS slot). Dispatch wrappers copy reel.E_F*_per_L into these
-    // legacy vectors after director runs.
     E_Fa_per_L_.assign(n_sa, 0.0);
     E_Fb_per_L_.assign(n_sa, 0.0);
     tr_D_Vxc_a_per_L_.assign(n_sa, 0.0);
@@ -2916,13 +2863,6 @@ void REKS::build_base_densities() {
 }
 
 void REKS::dispatch_build_base_densities() {
-    if (!studio_active_) {
-        build_base_densities();
-        return;
-    }
-
-    // Studio path: director writes through reel_.base_densities, which is
-    // aliased to legacy base_densities_ in allocate_reks_matrices.
     timer_on("REKS: build_base_densities");
     ScopedStage _ss(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr,
                     "build_base_densities");
@@ -2932,10 +2872,6 @@ void REKS::dispatch_build_base_densities() {
 }
 
 int REKS::dispatch_base_idx(int L, bool alpha) const {
-    if (!studio_active_) {
-        return alpha ? active_space_->get_alpha_base_idx(L)
-                     : active_space_->get_beta_base_idx(L);
-    }
     const auto& micro = studio_.data->microstates[L];
     const int n_orb = studio_.data->n_active_orbitals;
     int idx = 0;
@@ -2946,14 +2882,12 @@ int REKS::dispatch_base_idx(int L, bool alpha) const {
 }
 
 std::vector<double> REKS::dispatch_target_gradient(const std::vector<double>& E_micro) {
-    if (!studio_active_) return active_space_->compute_target_gradient(E_micro);
     std::vector<double> g;
     reks::director::compute_n_target_gradient(studio_, reel_, program_, E_micro, g);
     return g;
 }
 
 std::vector<double> REKS::dispatch_target_hessian(const std::vector<double>& E_micro) {
-    if (!studio_active_) return active_space_->compute_target_hessian(E_micro);
     std::vector<double> H;
     reks::director::compute_n_target_hessian(studio_, reel_, program_, E_micro, H);
     return H;
@@ -2967,11 +2901,6 @@ reks::REKSActiveSpace::SIResult REKS::dispatch_compute_SI_energies(
     const std::vector<double>& lagrangians,
     const std::vector<int>& active_mo_indices,
     const reks::ActiveEriTiles& active_eri) {
-    if (!studio_active_) {
-        return active_space_->compute_SI_energies(
-            E_micro, F_alpha_MO, F_beta_MO, lagrangians,
-            active_mo_indices, active_eri);
-    }
     if (el_idx < 0 || el_idx >= static_cast<int>(edit_lists_.size())) {
         throw PSIEXCEPTION(
             "REKS Studio dispatch_compute_SI_energies: el_idx out of range (" +
@@ -3000,46 +2929,16 @@ reks::REKSActiveSpace::SIResult REKS::dispatch_compute_SI_energies(
 void REKS::dispatch_assemble_F_reks_MO() {
     const int N = nsopi_[0];
 
-    if (!studio_active_) {
-        F_reks_->zero();
-        active_space_->reset_lagrangians();
-        const int n_sa_micro = n_sa_microstates();
-        for (int L = 0; L < n_sa_micro; ++L) {
-            active_space_->fock_sa_to_macro(
-                L, C_micro_[L],
-                F_MO_alpha_sa_[L]->pointer(0),
-                F_MO_beta_sa_[L]->pointer(0),
-                F_reks_->pointer(0),
-                active_mo_indices_, Ncore_, N);
-        }
-        double** Freks = F_reks_->pointer(0);
-        for (int i = 0; i < N; ++i) {
-            for (int j = i + 1; j < N; ++j) {
-                Freks[j][i] = Freks[i][j];
-            }
-        }
-        return;
-    }
-
-    // Studio path: director writes to reel_.lagrangians; we then mirror to
-    // active_space_->lagrangians_ for downstream consumers (compute_si Stage
-    // III, REKS::get_lagrangian accessor, postscf import_sa_state).
-    active_space_->reset_lagrangians();
     reks::director::assemble_F_reks_MO(
         studio_, reel_, program_, scf_extras_,
         C_micro_, F_MO_alpha_sa_, F_MO_beta_sa_,
         active_mo_indices_, Ncore_, N, F_reks_);
-    active_space_->set_lagrangians(reel_.lagrangians);
 }
 
 void REKS::compute_weighting_factors() {
     timer_on("REKS: compute_weighting_factors");
     ScopedStage _ss_cwf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "compute_weighting_factors");
-    if (studio_active_) {
-        reks::director::compute_weights(studio_, reel_, program_, scf_extras_, C_micro_);
-    } else {
-        active_space_->compute_weights(C_micro_);
-    }
+    reks::director::compute_weights(studio_, reel_, program_, scf_extras_, C_micro_);
 
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === REKS Weighting Factors C_L ===\n");
@@ -3129,11 +3028,6 @@ void REKS::fill_C_core_active() {
 }
 
 void REKS::dispatch_build_sa_focks() {
-    if (!studio_active_) {
-        build_sa_focks();
-        return;
-    }
-
     timer_on("REKS: build_sa_focks");
     ScopedStage _ss(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr,
                     "build_sa_focks");
@@ -3855,10 +3749,9 @@ void REKS::compute_si() {
         outfile->Printf("  ---\n\n");
     }
 
-    // Stage III/IV: SI Hamiltonian ingredients + diagonalization.
     outfile->Printf("  Stage III: get_lagrangians...\n");
     outfile->Flush();
-    const auto& lagr = active_space_->get_lagrangians();
+    const auto& lagr = reel_.lagrangians;
 
     outfile->Printf("  Stage III: compute_active_mo_eri...\n");
     outfile->Flush();
@@ -5004,11 +4897,6 @@ void REKS::form_F() {
         pgc_boundary_stationary_ = false;
     }
 
-    // Assemble F_reks_ in MO basis (SA microstates only; SI have C_L=0) and
-    // accumulate Lagrange multipliers. Studio path -> director::assemble_F_reks_MO
-    // (writes reel_.lagrangians, mirrored to active_space_->lagrangians_).
-    // Legacy path -> per-L active_space_->fock_sa_to_macro (writes
-    // active_space_->lagrangians_ directly). Symmetrize is inside the dispatch.
     dispatch_assemble_F_reks_MO();
 
     // Pure-GGA virt-virt: replace F_reks block with RHF Fock to avoid
@@ -5523,7 +5411,7 @@ void REKS::form_F() {
         outfile->Printf("\n  === REKS Coupling Fock Matrix ===\n");
         outfile->Printf("  tr(F_reks_AO) = %15.10f\n", F_reks_->trace());
         outfile->Printf("  tr(F_reks_MO) = %15.10f\n", F_reks_MO_->trace());
-        const auto& lagr = active_space_->get_lagrangians();
+        const auto& lagr = reel_.lagrangians;
         for (size_t i = 0; i < lagr.size(); ++i) {
             outfile->Printf("  lagrangian[%zu] = %15.10f\n", i, lagr[i]);
         }
@@ -6003,16 +5891,8 @@ double REKS::compute_E() {
 
     // E_SA = sum_L C_L * E_L (C_L = 0 for SI-only microstates).
     int n_sa_micro = n_sa_microstates();
-    double E_SA;
-    if (studio_active_) {
-        E_SA = reks::director::compute_E_SA(
-            studio_, reel_, program_, scf_extras_, E_micro_, C_micro_);
-    } else {
-        E_SA = 0.0;
-        for (int L = 0; L < n_sa_micro; ++L) {
-            E_SA += C_micro_[L] * E_micro_[L];
-        }
-    }
+    double E_SA = reks::director::compute_E_SA(
+        studio_, reel_, program_, scf_extras_, E_micro_, C_micro_);
 
     // SA-decomposed components for the "=> Energetics <=" table.
     // Pure 2e (RHF/UHF convention): Two-Electron_L = 0.5*(Da*Fa+Db*Fb-E_1e_L) - 0.5*tr(D_L*V_xc_L).
@@ -6197,9 +6077,6 @@ SharedMatrix REKS::SI_overlap() const {
 // Post-SCF state properties: compute -> print -> register pipeline.
 
 std::vector<double> REKS::dispatch_build_diabatic_RDM(int n_si) const {
-    if (!studio_active_) {
-        return active_space_->build_diabatic_RDM_tensor(n_si);
-    }
     if (current_si_idx_ < 0 ||
         current_si_idx_ >= static_cast<int>(edit_lists_.size())) {
         throw PSIEXCEPTION(
@@ -6223,9 +6100,6 @@ std::vector<double> REKS::dispatch_build_diabatic_RDM(int n_si) const {
 
 std::vector<double> REKS::dispatch_compute_cross_state_RDM(
     const reks::REKSActiveSpace::SIResult& sir) const {
-    if (!studio_active_) {
-        return active_space_->compute_cross_state_RDM(sir);
-    }
     if (sir.n_states < 1) return {};
     if (current_si_idx_ < 0 ||
         current_si_idx_ >= static_cast<int>(edit_lists_.size())) {
@@ -6243,9 +6117,6 @@ std::vector<double> REKS::dispatch_compute_cross_state_RDM(
 reks::REKSActiveSpace::StateNaturalOrbitals
 REKS::dispatch_compute_state_natural_orbitals(
     const reks::REKSActiveSpace::SIResult& sir) const {
-    if (!studio_active_) {
-        return active_space_->compute_state_natural_orbitals(sir);
-    }
     if (sir.n_states < 1) return {};
     if (current_si_idx_ < 0 ||
         current_si_idx_ >= static_cast<int>(edit_lists_.size())) {
@@ -6597,7 +6468,7 @@ void REKS::print_state_natural(
     const std::string method_label = active_space_->get_method_label();
 
     std::vector<int> slice_K;
-    if (studio_active_ && current_si_idx_ >= 0 &&
+    if (current_si_idx_ >= 0 &&
         current_si_idx_ < static_cast<int>(edit_lists_.size())) {
         slice_K = edit_lists_[current_si_idx_].K_indices;
     }
@@ -6904,7 +6775,7 @@ void REKS::print_si_hamiltonian_overlap() const {
     if (nsi <= 0) return;
 
     std::vector<int> K_indices;
-    if (studio_active_ && current_si_idx_ >= 0 &&
+    if (current_si_idx_ >= 0 &&
         current_si_idx_ < static_cast<int>(edit_lists_.size())) {
         K_indices = edit_lists_[current_si_idx_].K_indices;
     }

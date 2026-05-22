@@ -646,7 +646,9 @@ public:
 
     /// Joint Lagrangian eps_pq + (pq|st) table over canonical pairs (p,q), p<q, for SSR(N,N).
     /// Empty pair_eris -> ERI columns omitted; tiles required for every (p,q) when supplied.
-    void print_lagrangian_eri_table(const ActiveEriTiles& pair_eris) const;
+    /// lagrangians indexed by get_lagrangian_pairs(); caller-supplied (typically reel.lagrangians).
+    void print_lagrangian_eri_table(const std::vector<double>& lagrangians,
+                                    const ActiveEriTiles& pair_eris) const;
 
     /// Print (nsi x nsi) row-major matrix M. K_indices labels rows/cols via
     /// hnames[K_indices[i]]; if empty, labels are hnames[0..nsi-1].

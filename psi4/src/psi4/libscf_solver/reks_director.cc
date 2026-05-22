@@ -618,6 +618,12 @@ void assemble_F_reks_MO(const arch::StudioRef&             studio,
                         int                                Ncore,
                         int                                N,
                         SharedMatrix                       F_reks_MO) {
+    if (reel.lagrangians_frozen) {
+        throw PSIEXCEPTION(
+            "director::assemble_F_reks_MO called after lagrangians frozen "
+            "(post-SCF). This invariant guards Stage III / compute_si from "
+            "rebuilding the coupling Fock and Lagrangians.");
+    }
     F_reks_MO->zero();
     reel.lagrangians.assign(
         static_cast<size_t>(studio.data->n_lagrangian_pairs), 0.0);

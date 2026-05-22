@@ -31,6 +31,8 @@
 #include "reks_colorist.h"
 #include "reks_math.h"
 
+#include "psi4/libpsi4util/PsiOutStream.h"
+
 #include <cstddef>
 #include <cstring>
 
@@ -100,6 +102,32 @@ naturals(const arch::StudioRef& studio,
     }
 
     return out;
+}
+
+void print_adiabatic_energies(const REKSActiveSpace::SIResult& sir) {
+    const int n_print = static_cast<int>(sir.energies.size());
+    if (n_print < 1) return;
+
+    outfile->Printf("\n    Adiabatic State Energies\n");
+    outfile->Printf("    ------------------------\n");
+    for (int i = 0; i < n_print; ++i) {
+        outfile->Printf("      SSR State S%-2d  %20.12f Ha\n", i, sir.energies[i]);
+    }
+    outfile->Printf("    ------------------------\n");
+}
+
+void print_excitation_energies(const REKSActiveSpace::SIResult& sir) {
+    const int n_print = static_cast<int>(sir.energies.size());
+    if (n_print < 2) return;
+
+    outfile->Printf("\n    Excitation Energies (from S0)\n");
+    outfile->Printf("    -----------------------------\n");
+    for (int i = 1; i < n_print; ++i) {
+        const double dE = sir.energies[i] - sir.energies[0];
+        outfile->Printf("      S0 -> S%-2d: Delta E = %12.6f Ha = %12.6f eV\n",
+                        i, dE, dE * 27.21138624598);
+    }
+    outfile->Printf("    -----------------------------\n");
 }
 
 }  // namespace lab_tech
