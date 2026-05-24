@@ -70,6 +70,12 @@ struct Reel {
     std::vector<double> tr_D_Vxc_a_per_L;
     std::vector<double> tr_D_Vxc_b_per_L;
 
+    // Per-microstate XC potentials/energies (studio-indexed slots; only the
+    // cassette L's are written per build_microstate_xc call).
+    std::vector<SharedMatrix> V_xc_alpha_sa;
+    std::vector<SharedMatrix> V_xc_beta_sa;
+    std::vector<double>       E_xc_sa;
+
     // Coupling Fock
     SharedMatrix F_reks;
     SharedMatrix F_reks_MO;     // lazy: created on first form_F

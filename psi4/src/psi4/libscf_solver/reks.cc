@@ -2274,8 +2274,8 @@ void REKS::reks_common_init() {
             "                  2=S (total spin), 7=scheme (method variant).\n"
             "  Positions 3..6 (L, K, G, w_pps) are legacy dead-weight; pass zeros.\n"
             "  Example: set reks [4, 4, 0, 0, 0, 0, 0, 0]\n"
-            "  Use SA_REKS_CONFIGS, SI_REKS_CONFIGS, SA_REKS_WEIGHTS,\n"
-            "  SA_REKS_EXTRA to shape the SA pool, SI edit_lists, weights, HS.");
+            "  Use SA_REKS_CONFIGS, SI_REKS_CONFIGS, SA_REKS_WEIGHTS to shape\n"
+            "  the SA pool, SI edit_lists, and weights.");
     }
     if (options_["REKS"].size() != 8) {
         throw PSIEXCEPTION("REKS: array must have exactly 8 elements [N, M, S, L, K, G, w_pps, scheme], got " +
@@ -2334,25 +2334,8 @@ void REKS::reks_common_init() {
         }
     }
 
-    // SA extras (HS overlay hook).
-    std::vector<std::vector<int>> sa_extras;
-    if (alias_changed(options_, "SA_REKS_EXTRA", "REKS_SA_EXTRA")) {
-        Data& src = read_alias(options_, "SA_REKS_EXTRA", "REKS_SA_EXTRA");
-        const int n = (int)src.size();
-        sa_extras.reserve(n);
-        for (int i = 0; i < n; ++i) {
-            Data& row = src[i];
-            const int m = (int)row.size();
-            std::vector<int> e(m);
-            for (int j = 0; j < m; ++j) e[j] = (int)row[j].to_double();
-            sa_extras.push_back(std::move(e));
-        }
-    }
-    const int hs_flag = reks::arch::validate_extras_for_hs(studio_, sa_extras);
-    const bool include_hs = (hs_flag == 1);
-
-    // SA weights (combined: configs first, then extras).
-    const int n_total_sa = (int)sa_Ks.size() + (int)sa_extras.size();
+    // SA weights.
+    const int n_total_sa = (int)sa_Ks.size();
     std::vector<double> sa_weights;
     if (alias_changed(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS")) {
         Data& src = read_alias(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS");
@@ -2360,7 +2343,6 @@ void REKS::reks_common_init() {
             throw PSIEXCEPTION(
                 "SA_REKS_WEIGHTS: expected " + std::to_string(n_total_sa) +
                 " values (SA_REKS_CONFIGS=" + std::to_string(sa_Ks.size()) +
-                ", SA_REKS_EXTRA=" + std::to_string(sa_extras.size()) +
                 "), got " + std::to_string(src.size()));
         }
         sa_weights.reserve(n_total_sa);
@@ -2426,7 +2408,7 @@ void REKS::reks_common_init() {
                                     : sa_weights[0];
     active_space_ = reks::REKSActiveSpace::create_sa(
         reks_N, reks_M, reks_S, L_legacy,
-        w_pps_legacy, reks_scheme, include_hs);
+        w_pps_legacy, reks_scheme, /*include_hs=*/false);
     active_space_->set_hf_exchange_fraction(functional_->x_alpha());
 
     // Apply explicit weights to legacy backing only when the user-supplied
@@ -2548,13 +2530,9 @@ void REKS::reks_common_init() {
     sa_module_L_to_studio_L_ = reks::build_module_to_studio_L_map(*active_space_, studio_);
     edit_lists_.clear();
 
-    // Program cassette: SA K-indices from SA_REKS_CONFIGS, with the first
-    // sa_Ks.size() weights from sa_weights (extras live in SCFExtras, not in
-    // the cassette).
+    // Program cassette: SA K-indices from SA_REKS_CONFIGS + per-K weights.
     std::vector<int>    program_Ks(sa_Ks);
-    std::vector<double> program_weights(
-        sa_weights.begin(),
-        sa_weights.begin() + sa_Ks.size());
+    std::vector<double> program_weights(sa_weights);
     program_ = reks::arch::make_cassette(studio_, std::move(program_Ks),
                                           std::move(program_weights));
 
@@ -2566,23 +2544,11 @@ void REKS::reks_common_init() {
             reks::arch::make_cassette(studio_, std::move(sl_copy), {}));
     }
 
-    // SCFExtras: HS overlay state for Director / weight consumers.
-    // Per architecture (_VIEW_of-reks-final.md §4.1) HS is Theater-local and
-    // never enters a cassette K; it is merged additively into C_L and E_SA.
-    // hs_weight comes from sa_weights at the slot following SA configs (the
-    // single extra in this release is canonical HS).
-    scf_extras_                 = reks::arch::SCFExtras{};
-    scf_extras_.hs_active       = include_hs;
-    scf_extras_.hs_weight       = include_hs ? sa_weights[sa_Ks.size()] : 0.0;
-    scf_extras_.hs_microstate_L =
-        include_hs ? active_space_->n_sa_microstates() - 1 : -1;
-
     if (reks_debug_ >= 1) {
         outfile->Printf("  [REKS_INIT] N=%d M=%d S=%d scheme=%d | "
-                        "sa_Ks.size=%zu si_edit_lists=%zu HS=%s G=%d\n",
+                        "sa_Ks.size=%zu si_edit_lists=%zu G=%d\n",
                         reks_N, reks_M, reks_S, reks_scheme,
                         sa_Ks.size(), edit_lists_.size(),
-                        include_hs ? "on" : "off",
                         studio_.data->n_orbitals_per_geminal);
     }
 
@@ -2673,11 +2639,9 @@ void REKS::allocate_reks_matrices() {
     J_work_            = reel_.J_work;
     Temp_work_         = reel_.Temp_work;
 
-    E_Fa_per_L_.assign(n_sa, 0.0);
-    E_Fb_per_L_.assign(n_sa, 0.0);
-    tr_D_Vxc_a_per_L_.assign(n_sa, 0.0);
-    tr_D_Vxc_b_per_L_.assign(n_sa, 0.0);
-    E_xc_sa_.assign(n_sa, 0.0);
+    // Studio-L indexed (build_si_microstate_focks reads SI-only L's up to
+    // n_microstates), not the SA prefix; the DFT path re-sizes to the same.
+    reel_.E_xc_sa.assign(n_microstates(), 0.0);
 }
 
 void REKS::print_memory_footprint(const std::string& tag) const {
@@ -2709,8 +2673,8 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     const std::size_t e_F_AO_b = mat_elems(F_beta_AO_buffer_);
     const std::size_t e_F_MO_a = vec_elems(F_MO_alpha_);
     const std::size_t e_F_MO_b = vec_elems(F_MO_beta_);
-    const std::size_t e_Vxc_a  = vec_elems(V_xc_alpha_sa_);
-    const std::size_t e_Vxc_b  = vec_elems(V_xc_beta_sa_);
+    const std::size_t e_Vxc_a  = vec_elems(reel_.V_xc_alpha_sa);
+    const std::size_t e_Vxc_b  = vec_elems(reel_.V_xc_beta_sa);
     const std::size_t e_Dbase  = vec_elems(base_densities_);
     const std::size_t e_J_act  = vec_elems(J_act_);
     const std::size_t e_K_act  = vec_elems(K_act_);
@@ -2763,8 +2727,8 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     row_mat("F_beta_AO_buffer_",   F_beta_AO_buffer_,  e_F_AO_b);
     row_vec("F_MO_alpha_ (MO)", F_MO_alpha_, e_F_MO_a);
     row_vec("F_MO_beta_  (MO)", F_MO_beta_,  e_F_MO_b);
-    row_vec("V_xc_alpha_sa_",      V_xc_alpha_sa_, e_Vxc_a);
-    row_vec("V_xc_beta_sa_",       V_xc_beta_sa_,  e_Vxc_b);
+    row_vec("V_xc_alpha_sa",       reel_.V_xc_alpha_sa, e_Vxc_a);
+    row_vec("V_xc_beta_sa",        reel_.V_xc_beta_sa,  e_Vxc_b);
     row_vec("base_densities_",    base_densities_, e_Dbase);
     row_vec("J_act_",              J_act_,  e_J_act);
     row_vec("K_act_",              K_act_,  e_K_act);
@@ -2877,7 +2841,7 @@ void REKS::dispatch_assemble_F_reks_MO() {
     const int N = nsopi_[0];
 
     reks::director::assemble_F_reks_MO(
-        studio_, reel_, program_, scf_extras_,
+        studio_, reel_, program_,
         C_micro_, F_MO_alpha_, F_MO_beta_,
         active_mo_indices_, Ncore_, N, F_reks_);
 }
@@ -2885,7 +2849,7 @@ void REKS::dispatch_assemble_F_reks_MO() {
 void REKS::compute_weighting_factors() {
     timer_on("REKS: compute_weighting_factors");
     ScopedStage _ss_cwf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "compute_weighting_factors");
-    reks::director::compute_weights(studio_, reel_, program_, scf_extras_, C_micro_);
+    reks::director::compute_weights(studio_, reel_, program_, C_micro_);
 
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === REKS Weighting Factors C_L ===\n");
@@ -2986,14 +2950,14 @@ void REKS::dispatch_build_sa_focks() {
     }
     fill_C_core_active();
 
-    reks::director::build_microstate_focks_AO(
+    reks::director::build_jk_cache(
         studio_, reel_, Ncore_, active_mo_indices_, Ca_, C_occ_cache_,
-        *jk_, *functional_, Da_, Va_,
-        rv_potential_, uv_potential_,
-        C_core_active_buffer_, nsopi_,
-        V_xc_alpha_sa_, V_xc_beta_sa_, E_xc_sa_,
-        J_, K_, wK_, G_,
-        xc_E_rv_, vv10_E_rv_);
+        *jk_, *functional_, Da_, Va_, rv_potential_,
+        J_, K_, wK_, G_, xc_E_rv_, vv10_E_rv_);
+
+    reks::director::build_microstate_xc(
+        studio_, reel_, program_, Ncore_, *functional_,
+        uv_potential_, C_core_active_buffer_, nsopi_);
 
     // Alias JK cache: legacy J_core_/K_core_/etc. now share storage with reel.
     J_core_  = reel_.J_core;
@@ -3003,421 +2967,12 @@ void REKS::dispatch_build_sa_focks() {
     K_act_   = reel_.K_act;
     wK_act_  = reel_.wK_act;
 
-    // Mirror tr_D_Vxc to legacy vector (separate storage; cheap copy).
-    if (tr_D_Vxc_a_per_L_.size() != reel_.tr_D_Vxc_a_per_L.size()) {
-        tr_D_Vxc_a_per_L_.resize(reel_.tr_D_Vxc_a_per_L.size());
-        tr_D_Vxc_b_per_L_.resize(reel_.tr_D_Vxc_b_per_L.size());
-    }
-    std::copy(reel_.tr_D_Vxc_a_per_L.begin(),
-              reel_.tr_D_Vxc_a_per_L.end(), tr_D_Vxc_a_per_L_.begin());
-    std::copy(reel_.tr_D_Vxc_b_per_L.begin(),
-              reel_.tr_D_Vxc_b_per_L.end(), tr_D_Vxc_b_per_L_.begin());
-
+    // Snapshot the Fock-basis Ca once per SCF iter; build_sa_focks_MO and the
+    // post-SCF compute_si() reuse this basis (form_C may rotate Ca_ later).
+    reel_.Ca_fock_transform = Ca_->clone();
     reks::director::build_sa_focks_MO(
-        studio_, reel_, Ncore_, active_mo_indices_, Ca_,
-        Ca_fock_transform_, *functional_, *jk_, H_,
-        V_xc_alpha_sa_, V_xc_beta_sa_);
+        studio_, reel_, program_, Ncore_, *functional_, *jk_, H_);
 
-    // Mirror per-L energies to legacy vector.
-    if (E_Fa_per_L_.size() != reel_.E_Fa_per_L.size()) {
-        E_Fa_per_L_.resize(reel_.E_Fa_per_L.size());
-        E_Fb_per_L_.resize(reel_.E_Fb_per_L.size());
-    }
-    std::copy(reel_.E_Fa_per_L.begin(), reel_.E_Fa_per_L.end(),
-              E_Fa_per_L_.begin());
-    std::copy(reel_.E_Fb_per_L.begin(), reel_.E_Fb_per_L.end(),
-              E_Fb_per_L_.begin());
-
-    timer_off("REKS: build_sa_focks");
-}
-
-void REKS::build_sa_focks() {
-    timer_on("REKS: build_sa_focks");
-    ScopedStage _ss_bsf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "build_sa_focks");
-    // SA microstates only (SI uses local arrays in compute_si). JK batch
-    // covers all base patterns since SI Delta integrals reuse them.
-
-    if (reks_debug_ >= 2) {
-        outfile->Printf("\n  build_sa_focks: starting...\n");
-    }
-
-    int nso = nsopi_[0];
-    int nmo = Ca_->colspi()[0];
-    int n_base = active_space_->n_base_densities();
-    int n_active = active_space_->n_orbitals();
-    int n_sa_micro = n_sa_microstates();
-    E_xc_sa_.assign(n_sa_micro, 0.0);
-
-    if (reks_debug_ >= 2) {
-        outfile->Printf("  SA microstates: %d of %d, base patterns: %d\n", n_sa_micro, n_microstates(), n_base);
-    }
-
-    if (!C_occ_cache_) {
-        throw PSIEXCEPTION("build_sa_focks: C_occ_cache_ not populated; form_D() must run first");
-    }
-    const SharedMatrix& C_occ = C_occ_cache_;
-
-    double** Cp = Ca_->pointer(0);
-
-    // Ncore_=0: skip C_core push; J_core_/K_core_/wK_core_ stay null.
-    SharedMatrix C_core;
-    if (Ncore_ > 0) {
-        C_core = std::make_shared<Matrix>("C_core", nso, Ncore_);
-        double** Ccp = C_core->pointer(0);
-        for (int mu = 0; mu < nso; ++mu) {
-            for (int k = 0; k < Ncore_; ++k) {
-                Ccp[mu][k] = Cp[mu][k];
-            }
-        }
-    }
-    std::vector<SharedMatrix> c_act(n_active);
-    for (int i = 0; i < n_active; ++i) {
-        c_act[i] = std::make_shared<Matrix>("c_act_" + std::to_string(i), nso, 1);
-        const int mo_idx = active_mo_indices_[i];
-        double** Cap = c_act[i]->pointer(0);
-        for (int mu = 0; mu < nso; ++mu) {
-            Cap[mu][0] = Cp[mu][mo_idx];
-        }
-    }
-
-    const int core_present = (Ncore_ > 0) ? 1 : 0;
-    const int c_occ_slot = core_present + n_active;  // last-slot index after push
-
-    // JK batch: [C_core?, c_act_0..N-1, C_occ]. C_occ slot drives DIIS J_/K_/wK.
-    std::vector<SharedMatrix>& C_left = jk_->C_left();
-    std::vector<SharedMatrix>& C_right = jk_->C_right();
-    C_left.clear();
-    C_right.clear();
-
-    if (Ncore_ > 0) C_left.push_back(C_core);
-    for (int i = 0; i < n_active; ++i) C_left.push_back(c_act[i]);
-    C_left.push_back(C_occ);
-
-    {
-        timer_on("REKS: jk_compute (sa_focks)");
-        ScopedStage _ss_jk(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "jk_compute_sa");
-        jk_->compute();
-        timer_off("REKS: jk_compute (sa_focks)");
-    }
-
-    bool needs_K = functional_->is_x_hybrid() || functional_->is_x_lrc();
-    const std::vector<SharedMatrix>& J_ref = jk_->J();
-    if (static_cast<int>(J_ref.size()) != c_occ_slot + 1) {
-        throw PSIEXCEPTION("build_sa_focks: jk_->J().size() != core_present + n_active + 1");
-    }
-
-    // Per-orbital cache (clone, since JK buffers are reused on next compute()).
-    if (Ncore_ > 0) {
-        J_core_ = J_ref[0]->clone();
-    } else {
-        J_core_.reset();
-    }
-    J_act_.resize(n_active);
-    for (int i = 0; i < n_active; ++i) {
-        J_act_[i] = J_ref[core_present + i]->clone();
-    }
-
-    if (needs_K) {
-        const std::vector<SharedMatrix>& K_ref = jk_->K();
-        if (Ncore_ > 0) {
-            K_core_ = K_ref[0]->clone();
-        } else {
-            K_core_.reset();
-        }
-        K_act_.resize(n_active);
-        for (int i = 0; i < n_active; ++i) {
-            K_act_[i] = K_ref[core_present + i]->clone();
-        }
-    } else {
-        K_core_.reset();
-        K_act_.clear();
-    }
-
-    if (functional_->is_x_lrc()) {
-        const std::vector<SharedMatrix>& wK_ref = jk_->wK();
-        if (Ncore_ > 0) {
-            wK_core_ = wK_ref[0]->clone();
-        } else {
-            wK_core_.reset();
-        }
-        wK_act_.resize(n_active);
-        for (int i = 0; i < n_active; ++i) {
-            wK_act_[i] = wK_ref[core_present + i]->clone();
-        }
-    } else {
-        wK_core_.reset();
-        wK_act_.clear();
-    }
-
-    if (iteration_ == 1 && reks_debug_ >= 1) {
-        print_memory_footprint("after first JK populate (J_act_/K_act_/J_core_/K_core_)");
-    }
-
-    double alpha = functional_->x_alpha();
-
-    // RHF J_, K_, G_ for DIIS and compute_E() (C_occ slot).
-    J_ = J_ref[c_occ_slot];
-    if (needs_K) {
-        const std::vector<SharedMatrix>& K_ref = jk_->K();
-        K_ = K_ref[c_occ_slot];
-    }
-
-    G_->zero();
-    G_->axpy(2.0, J_);
-
-    // wcombine: alpha*K is merged into wK; skip the separate K term.
-    if (functional_->is_x_hybrid() && !(functional_->is_x_lrc() && jk_->get_wcombine())) {
-        G_->axpy(-alpha, K_);
-    }
-
-    if (functional_->is_x_lrc()) {
-        const std::vector<SharedMatrix>& wK_ref = jk_->wK();
-        double beta = functional_->x_beta();
-        if (jk_->get_wcombine()) {
-            G_->axpy(-1.0, wK_ref[c_occ_slot]);
-        } else {
-            G_->axpy(-beta, wK_ref[c_occ_slot]);
-        }
-    }
-
-    bool needs_xc = functional_->needs_xc();
-
-    if (needs_xc && rv_potential_) {
-        if (reks_debug_ >= 2) {
-            outfile->Printf("  Computing closed-shell XC on Da_ via RV; %d SA microstates via UV.\n",
-                            n_sa_micro);
-        }
-
-        rv_potential_->set_D({Da_});
-        {
-            timer_on("REKS: xc_compute (sa_focks rv)");
-            ScopedStage _ss_xrv(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "xc_compute_sa_rv");
-            rv_potential_->compute_V({Va_});  // Vb_ aliases Va_
-            timer_off("REKS: xc_compute (sa_focks rv)");
-        }
-
-        xc_E_rv_   = rv_potential_->quadrature_values()["FUNCTIONAL"];
-        vv10_E_rv_ = functional_->needs_vv10()
-                         ? rv_potential_->quadrature_values()["VV10"]
-                         : 0.0;
-
-        G_->add(Va_);
-
-        const int n_active = active_space_->n_orbitals();
-        const int n_p = Ncore_ + n_active;
-        fill_C_core_active();
-        SharedMatrix C_subset = C_core_active_buffer_;
-
-        std::vector<std::vector<double>> occ_alpha(n_sa_micro, std::vector<double>(n_p, 0.0));
-        std::vector<std::vector<double>> occ_beta(n_sa_micro, std::vector<double>(n_p, 0.0));
-        for (int L = 0; L < n_sa_micro; ++L) {
-            const int alpha_idx = active_space_->get_alpha_base_idx(L);
-            const int beta_idx = active_space_->get_beta_base_idx(L);
-            for (int i = 0; i < Ncore_; ++i) {
-                occ_alpha[L][i] = 1.0;
-                occ_beta[L][i] = 1.0;
-            }
-            for (int i = 0; i < n_active; ++i) {
-                occ_alpha[L][Ncore_ + i] = ((alpha_idx >> i) & 1) ? 1.0 : 0.0;
-                occ_beta[L][Ncore_ + i] = ((beta_idx >> i) & 1) ? 1.0 : 0.0;
-            }
-        }
-
-        if (static_cast<int>(V_xc_alpha_sa_.size()) != n_sa_micro) {
-            V_xc_alpha_sa_.resize(n_sa_micro);
-            V_xc_beta_sa_.resize(n_sa_micro);
-        }
-        for (int L = 0; L < n_sa_micro; ++L) {
-            if (!V_xc_alpha_sa_[L]) {
-                std::string suffix = " L=" + std::to_string(L);
-                V_xc_alpha_sa_[L] = std::make_shared<Matrix>("V_xc_alpha" + suffix, nsopi_, nsopi_);
-                V_xc_beta_sa_[L]  = std::make_shared<Matrix>("V_xc_beta"  + suffix, nsopi_, nsopi_);
-            } else {
-                V_xc_alpha_sa_[L]->zero();
-                V_xc_beta_sa_[L]->zero();
-            }
-        }
-
-        {
-            timer_on("REKS: xc_compute (sa_focks uv)");
-            ScopedStage _ss_xuv(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "xc_compute_sa_uv");
-            uv_potential_->compute_V_microstates(C_subset, occ_alpha, occ_beta, V_xc_alpha_sa_, V_xc_beta_sa_, E_xc_sa_);
-            timer_off("REKS: xc_compute (sa_focks uv)");
-        }
-
-        if (reks_debug_ >= 2) {
-            for (int L = 0; L < n_sa_micro; ++L) {
-                const int alpha_idx = active_space_->get_alpha_base_idx(L);
-                const int beta_idx = active_space_->get_beta_base_idx(L);
-                outfile->Printf("    L=%d: tr(D_alpha)=%.6f, tr(D_beta)=%.6f, E_xc=%.10f\n", L,
-                                base_densities_[alpha_idx]->trace(), base_densities_[beta_idx]->trace(), E_xc_sa_[L]);
-            }
-        }
-
-        // [Form G D1 verify] env-gated diagnostic: stock per-L V_xc vs helper.
-        const char* form_g_verify = std::getenv("REKS_FORM_G_VERIFY");
-        if (form_g_verify && form_g_verify[0] == '1') {
-            const char* use_stock = std::getenv("REKS_FORM_G_USE_STOCK");
-            const bool overwrite_with_stock = (use_stock && use_stock[0] == '1');
-            const double saved_functional = uv_potential_->quadrature_values()["FUNCTIONAL"];
-            outfile->Printf("\n  [Form G D1] stock-vs-helper V_xc verification (n_sa_micro=%d, "
-                            "use_stock=%d):\n", n_sa_micro, overwrite_with_stock ? 1 : 0);
-            for (int L = 0; L < n_sa_micro; ++L) {
-                const int alpha_idx = active_space_->get_alpha_base_idx(L);
-                const int beta_idx = active_space_->get_beta_base_idx(L);
-                auto Va_stk = std::make_shared<Matrix>("Va stock verify", nsopi_, nsopi_);
-                auto Vb_stk = std::make_shared<Matrix>("Vb stock verify", nsopi_, nsopi_);
-                uv_potential_->set_D({base_densities_[alpha_idx], base_densities_[beta_idx]});
-                uv_potential_->compute_V({Va_stk, Vb_stk});
-                const double E_xc_stk = uv_potential_->quadrature_values()["FUNCTIONAL"];
-
-                double max_dva = 0.0, max_dvb = 0.0;
-                const int n_irrep = nsopi_.n();
-                for (int h = 0; h < n_irrep; ++h) {
-                    const int n = nsopi_[h];
-                    if (n == 0) continue;
-                    double** ah = V_xc_alpha_sa_[L]->pointer(h);
-                    double** as = Va_stk->pointer(h);
-                    double** bh = V_xc_beta_sa_[L]->pointer(h);
-                    double** bs = Vb_stk->pointer(h);
-                    for (int i = 0; i < n; ++i) {
-                        for (int j = 0; j < n; ++j) {
-                            const double da = std::abs(ah[i][j] - as[i][j]);
-                            const double db = std::abs(bh[i][j] - bs[i][j]);
-                            if (da > max_dva) max_dva = da;
-                            if (db > max_dvb) max_dvb = db;
-                        }
-                    }
-                }
-                outfile->Printf("    L=%d: max|dVa|=%.3e  max|dVb|=%.3e  |dE_xc|=%.3e  "
-                                "(E_xc_helper=%.10f, E_xc_stock=%.10f)\n",
-                                L, max_dva, max_dvb, std::abs(E_xc_sa_[L] - E_xc_stk),
-                                E_xc_sa_[L], E_xc_stk);
-                if (overwrite_with_stock) {
-                    V_xc_alpha_sa_[L]->copy(Va_stk);
-                    V_xc_beta_sa_[L]->copy(Vb_stk);
-                    E_xc_sa_[L] = E_xc_stk;
-                }
-            }
-            uv_potential_->set_D({Da_, Da_});
-            uv_potential_->quadrature_values()["FUNCTIONAL"] = saved_functional;
-        }
-
-        // Cache tr(D . V_xc) per L (read later in compute_sa_energies / compute_E).
-        for (int L = 0; L < n_sa_micro; ++L) {
-            const int alpha_idx = active_space_->get_alpha_base_idx(L);
-            const int beta_idx = active_space_->get_beta_base_idx(L);
-            tr_D_Vxc_a_per_L_[L] = base_densities_[alpha_idx]->vector_dot(V_xc_alpha_sa_[L]);
-            tr_D_Vxc_b_per_L_[L] = base_densities_[beta_idx]->vector_dot(V_xc_beta_sa_[L]);
-        }
-    } else {
-        std::fill(tr_D_Vxc_a_per_L_.begin(), tr_D_Vxc_a_per_L_.end(), 0.0);
-        std::fill(tr_D_Vxc_b_per_L_.begin(), tr_D_Vxc_b_per_L_.end(), 0.0);
-    }
-
-    auto K_tmp_alpha = std::make_shared<Matrix>("K_alpha tmp", nsopi_, nsopi_);
-    auto K_tmp_beta  = std::make_shared<Matrix>("K_beta tmp",  nsopi_, nsopi_);
-
-    // Snapshot Ca_ here: the per-L AO->MO transform inside this loop uses Ca_,
-    // and compute_si() later requires the same Ca_ (form_C may rotate Ca_).
-    Ca_fock_transform_ = Ca_->clone();
-
-    double** Tp = Temp_work_->pointer(0);
-    const int N  = nsopi_[0];
-    const int Mn = Ca_->colspi()[0];
-
-    std::vector<double> dbg_tr_alpha, dbg_tr_beta;
-    if (reks_debug_ >= 2) {
-        dbg_tr_alpha.assign(n_sa_micro, 0.0);
-        dbg_tr_beta.assign(n_sa_micro, 0.0);
-    }
-
-    for (int L = 0; L < n_sa_micro; ++L) {
-        int alpha_idx = active_space_->get_alpha_base_idx(L);
-        int beta_idx = active_space_->get_beta_base_idx(L);
-
-        J_work_->zero();
-        if (Ncore_ > 0 && J_core_) J_work_->axpy(2.0, J_core_);
-        for (int i = 0; i < n_active; ++i) {
-            if (alpha_idx & (1 << i)) J_work_->add(J_act_[i]);
-            if (beta_idx  & (1 << i)) J_work_->add(J_act_[i]);
-        }
-
-        F_alpha_AO_buffer_->copy(H_);
-        F_alpha_AO_buffer_->add(J_work_);
-        F_beta_AO_buffer_->copy(H_);
-        F_beta_AO_buffer_->add(J_work_);
-
-        // wcombine: K is already merged into wK; skip separate K term.
-        if (functional_->is_x_hybrid() && !K_act_.empty()) {
-            if (!(functional_->is_x_lrc() && jk_->get_wcombine())) {
-                assemble_K_pattern(alpha_idx, K_tmp_alpha);
-                assemble_K_pattern(beta_idx,  K_tmp_beta);
-                F_alpha_AO_buffer_->axpy(-alpha, K_tmp_alpha);
-                F_beta_AO_buffer_->axpy(-alpha, K_tmp_beta);
-            }
-        }
-
-        if (functional_->is_x_lrc() && !wK_act_.empty()) {
-            double beta = functional_->x_beta();
-            assemble_wK_pattern(alpha_idx, K_tmp_alpha);
-            assemble_wK_pattern(beta_idx,  K_tmp_beta);
-            if (jk_->get_wcombine()) {
-                F_alpha_AO_buffer_->axpy(-1.0, K_tmp_alpha);
-                F_beta_AO_buffer_->axpy(-1.0, K_tmp_beta);
-            } else {
-                F_alpha_AO_buffer_->axpy(-beta, K_tmp_alpha);
-                F_beta_AO_buffer_->axpy(-beta, K_tmp_beta);
-            }
-        }
-
-        if (needs_xc && uv_potential_) {
-            F_alpha_AO_buffer_->add(V_xc_alpha_sa_[L]);
-            F_beta_AO_buffer_->add(V_xc_beta_sa_[L]);
-        }
-
-        // Cache tr(D . F_AO) before buffer is overwritten on the next L.
-        E_Fa_per_L_[L] = base_densities_[alpha_idx]->vector_dot(F_alpha_AO_buffer_);
-        E_Fb_per_L_[L] = base_densities_[beta_idx]->vector_dot(F_beta_AO_buffer_);
-
-        // AO -> MO: F_MO[L] = C^T F_AO C.
-        {
-            double** Fa_AO = F_alpha_AO_buffer_->pointer(0);
-            double** Fa_MO = F_MO_alpha_[L]->pointer(0);
-            C_DGEMM('N', 'N', N, N, N, 1.0, Fa_AO[0], N, Cp[0], Mn, 0.0, Tp[0], N);
-            C_DGEMM('T', 'N', N, N, N, 1.0, Cp[0], Mn, Tp[0], N, 0.0, Fa_MO[0], N);
-        }
-        {
-            double** Fb_AO = F_beta_AO_buffer_->pointer(0);
-            double** Fb_MO = F_MO_beta_[L]->pointer(0);
-            C_DGEMM('N', 'N', N, N, N, 1.0, Fb_AO[0], N, Cp[0], Mn, 0.0, Tp[0], N);
-            C_DGEMM('T', 'N', N, N, N, 1.0, Cp[0], Mn, Tp[0], N, 0.0, Fb_MO[0], N);
-        }
-
-        if (reks_debug_ >= 2) {
-            dbg_tr_alpha[L] = F_alpha_AO_buffer_->trace();
-            dbg_tr_beta[L]  = F_beta_AO_buffer_->trace();
-        }
-    }
-
-    if (reks_debug_ >= 2) {
-        outfile->Printf("\n  === REKS Microstate Fock Matrices (SA only) ===\n");
-        outfile->Printf("  Exchange scaling alpha = %.4f\n", alpha);
-        outfile->Printf("  Number of base densities in JK batch: %d\n", n_base);
-
-        Fa_->copy(H_);
-        Fa_->add(G_);
-        double tr_rhf = Fa_->trace();
-        outfile->Printf("  RHF Fock: tr(Fa_RHF) = %15.10f\n", tr_rhf);
-
-        for (int L = 0; L < n_sa_micro; ++L) {
-            int alpha_idx = active_space_->get_alpha_base_idx(L);
-            int beta_idx = active_space_->get_beta_base_idx(L);
-
-            outfile->Printf("  L=%d: base_idx(alpha=%d, beta=%d), tr(F^alpha)=%15.10f, tr(F^beta)=%15.10f\n", L,
-                            alpha_idx, beta_idx, dbg_tr_alpha[L], dbg_tr_beta[L]);
-        }
-    }
     timer_off("REKS: build_sa_focks");
 }
 
@@ -3435,13 +2990,21 @@ void REKS::compute_si() {
     si_results_.assign(edit_lists_.size(), reks::REKSActiveSpace::SIResult{});
     const bool needs_xc = functional_->needs_xc();
 
+    // Post-SCF batch fill: SCF only built the per-L Fock cache for the program_
+    // L set, but each edit_list's SI Hamiltonian reads SI L's outside it. Fill
+    // the remaining studio L's once, reusing the still-valid SCF JK/RV cache and
+    // the SCF-snapshot Ca held in reel_.Ca_fock_transform.
+    reks::director::fill_missing_si_focks(
+        studio_, reel_, program_, Ncore_, *functional_, uv_potential_,
+        C_core_active_buffer_, nsopi_, *jk_, H_);
+
     for (size_t k = 0; k < edit_lists_.size(); ++k) {
         const reks::arch::Cassette& cassette = edit_lists_[k];
 
         // Stage I: populate E_micro for SI L's from cached SA Fock pipeline scalars.
         reks::director::build_si_microstate_focks(
             studio_, reel_, cassette, program_,
-            H_, nuclearrep_, base_densities_, E_xc_sa_,
+            H_, nuclearrep_, base_densities_,
             needs_xc, E_micro_);
 
         // Stage II: per-K FON optimization (scheme>0 only). Overwrites reel_.fon_state.
@@ -3519,7 +3082,7 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
     const int nso = Ca_->rowspi()[0];
 
     // Phase consistency: same MOs that built F_MO and Lagrangians.
-    auto C_source = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
+    auto C_source = reel_.Ca_fock_transform ? reel_.Ca_fock_transform : Ca_;
     auto C_active = std::make_shared<Matrix>("C_active", nso, N);
     for (int i = 0; i < N; ++i) {
         const int mo = active_mo_indices[i];
@@ -3634,7 +3197,7 @@ std::vector<double> REKS::compute_pair_eris() const {
     int M = Ncore_ + n_act;
     int nso = Ca_->rowspi()[0];
 
-    auto C_source = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
+    auto C_source = reel_.Ca_fock_transform ? reel_.Ca_fock_transform : Ca_;
     auto C_ext = std::make_shared<Matrix>("C_ext", nso, M);
     for (int c = 0; c < Ncore_; ++c) {
         for (int mu = 0; mu < nso; ++mu) {
@@ -3809,20 +3372,20 @@ void REKS::compute_sa_energies() {
 
         double E_1e = Da->vector_dot(H_) + Db->vector_dot(H_);
 
-        double E_Fa = E_Fa_per_L_[L];
-        double E_Fb = E_Fb_per_L_[L];
+        double E_Fa = reel_.E_Fa_per_L[L];
+        double E_Fb = reel_.E_Fb_per_L[L];
         double E_2e = 0.5 * (E_Fa + E_Fb - E_1e);
 
         E_micro_[Ls] = E_1e + E_2e + E_nuc;
 
         if (needs_xc && uv_potential_) {
-            double tr_D_Vxc = tr_D_Vxc_a_per_L_[L] + tr_D_Vxc_b_per_L_[L];
-            double xc_correction = E_xc_sa_[L] - 0.5 * tr_D_Vxc;
+            double tr_D_Vxc = reel_.tr_D_Vxc_a_per_L[L] + reel_.tr_D_Vxc_b_per_L[L];
+            double xc_correction = reel_.E_xc_sa[L] - 0.5 * tr_D_Vxc;
 
             if (reks_debug_ >= 2) {
                 outfile->Printf("  L=%d: E_1e=%.10f, E_2e=%.10f, E_nuc=%.10f\n", L, E_1e, E_2e, E_nuc);
                 outfile->Printf("        E_micro(before XC)=%.10f\n", E_micro_[Ls]);
-                outfile->Printf("        E_xc=%.10f, tr(D*Vxc)=%.10f, 0.5*tr=%.10f\n", E_xc_sa_[L], tr_D_Vxc,
+                outfile->Printf("        E_xc=%.10f, tr(D*Vxc)=%.10f, 0.5*tr=%.10f\n", reel_.E_xc_sa[L], tr_D_Vxc,
                                 0.5 * tr_D_Vxc);
                 outfile->Printf("        xc_correction=%.10f\n", xc_correction);
             }
@@ -4519,8 +4082,8 @@ void REKS::form_F() {
     }
 
     // F_reks: fock_sa_to_macro in MO -> back to AO. The per-L AO->MO Fock
-    // transform was folded into build_sa_focks; F_MO_*_sa_[L] is already
-    // populated and Ca_fock_transform_ was snapshotted there. F_reks_ zero +
+    // transform lives in director::build_sa_focks_MO; F_MO_*_sa_[L] is already
+    // populated and reel_.Ca_fock_transform was snapshotted there. F_reks_ zero +
     // lagrangian reset + per-L assembly + symmetrize live in the dispatcher.
 
     int N = nsopi_[0];
@@ -5604,8 +5167,7 @@ double REKS::compute_E() {
 
     // E_SA = sum_L C_L * E_L (C_L = 0 for SI-only microstates).
     int n_sa_micro = n_sa_microstates();
-    double E_SA = reks::director::compute_E_SA(
-        studio_, reel_, program_, scf_extras_, E_micro_, C_micro_);
+    double E_SA = reks::director::compute_E_SA(E_micro_, C_micro_);
 
     // SA-decomposed components for the "=> Energetics <=" table.
     // Pure 2e (RHF/UHF convention): Two-Electron_L = 0.5*(Da*Fa+Db*Fb-E_1e_L) - 0.5*tr(D_L*V_xc_L).
@@ -5622,20 +5184,20 @@ double REKS::compute_E() {
         SharedMatrix Db = base_densities_[beta_idx];
 
         double E_1e_L = Da->vector_dot(H_) + Db->vector_dot(H_);
-        double E_Fa   = E_Fa_per_L_[L];
-        double E_Fb   = E_Fb_per_L_[L];
+        double E_Fa   = reel_.E_Fa_per_L[L];
+        double E_Fb   = reel_.E_Fb_per_L[L];
         double E_2e_L_code = 0.5 * (E_Fa + E_Fb - E_1e_L);
 
         double tr_D_Vxc = 0.0;
         if (needs_xc && uv_potential_) {
-            tr_D_Vxc = tr_D_Vxc_a_per_L_[L] + tr_D_Vxc_b_per_L_[L];
+            tr_D_Vxc = reel_.tr_D_Vxc_a_per_L[L] + reel_.tr_D_Vxc_b_per_L[L];
         }
         double E_2e_pure_L = E_2e_L_code - 0.5 * tr_D_Vxc;
 
         one_electron_E += C_L * E_1e_L;
         two_electron_E += C_L * E_2e_pure_L;
         if (needs_xc) {
-            xc_E += C_L * E_xc_sa_[L];
+            xc_E += C_L * reel_.E_xc_sa[L];
         }
     }
 
@@ -5823,8 +5385,8 @@ REKS::SIProperties REKS::compute_state_properties() const {
         mu_nuc[2] += Z * molecule_->z(A);
     }
 
-    // AO -> MO dipole. Must use Ca_fock_transform_ (same MOs as F_MO / active_mo_indices_).
-    auto C = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
+    // AO -> MO dipole. Must use reel_.Ca_fock_transform (same MOs as F_MO / active_mo_indices_).
+    auto C = reel_.Ca_fock_transform ? reel_.Ca_fock_transform : Ca_;
     int nso = C->rowspi()[0];
     int nmo = C->colspi()[0];
 
@@ -6056,9 +5618,9 @@ void REKS::register_si_wfn_variables(int K,
         record("SSR ONE-RDM DIABATIC", rho_mat);
     }
 
-    // Path B MOs (Ca_fock_transform_) + Ncore -- exposed for external re-derivation.
+    // Path B MOs (reel_.Ca_fock_transform) + Ncore -- exposed for external re-derivation.
     {
-        auto C_path_b = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
+        auto C_path_b = reel_.Ca_fock_transform ? reel_.Ca_fock_transform : Ca_;
         record("REKS C PATH B", C_path_b);
         auto ncore_mat = std::make_shared<Matrix>("REKS NCORE" + suf, 1, 1);
         ncore_mat->set(0, 0, 0, static_cast<double>(Ncore_));
@@ -6321,7 +5883,7 @@ void REKS::register_natural_wfn_variables(
     }
 
     // Per-state matrices: rho (active), U (active), C * U (AO).
-    auto C_full = Ca_fock_transform_ ? Ca_fock_transform_ : Ca_;
+    auto C_full = reel_.Ca_fock_transform ? reel_.Ca_fock_transform : Ca_;
     const int nso = C_full->rowspi()[0];
 
     auto C_active = std::make_shared<Matrix>("C_active", nso, N);
@@ -6363,12 +5925,12 @@ void REKS::register_natural_wfn_variables(
 }
 
 void REKS::print_mo_consistency() const {
-    if (!Ca_fock_transform_) return;
+    if (!reel_.Ca_fock_transform) return;
 
     const int nao = Ca_->nrow();
     const int nmo = Ca_->ncol();
     double** Cp = Ca_->pointer(0);
-    double** Cp_fock = Ca_fock_transform_->pointer(0);
+    double** Cp_fock = reel_.Ca_fock_transform->pointer(0);
 
     int act_min = active_mo_indices_[0], act_max = active_mo_indices_[0];
     for (int idx : active_mo_indices_) {
@@ -6379,7 +5941,7 @@ void REKS::print_mo_consistency() const {
     const int mo_hi = std::min(nmo - 1, act_max + 4);
     const int nshow = mo_hi - mo_lo + 1;
 
-    outfile->Printf("\n  [MO-CONSISTENCY] Ca_ (post form_C) vs Ca_fock_transform_ (used for F_MO / SI):\n");
+    outfile->Printf("\n  [MO-CONSISTENCY] Ca_ (post form_C) vs reel_.Ca_fock_transform (used for F_MO / SI):\n");
 
     outfile->Printf("%21s", "");
     for (int j = 0; j < nshow; ++j) {

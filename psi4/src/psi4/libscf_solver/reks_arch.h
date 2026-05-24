@@ -82,12 +82,6 @@ struct PairDeps {
     std::vector<EriPair>       eri_reads;          // active-orbital ERI pairs (i<=j)
 };
 
-struct SCFExtras {
-    bool   hs_active       = false;
-    double hs_weight       = 0.0;
-    int    hs_microstate_L = -1;
-};
-
 inline constexpr int kMaxActiveOrb = 8;  // covers REKS up to (8,8)
 
 struct Microstate {
@@ -236,13 +230,6 @@ std::vector<std::vector<int>> default_si_indices(const StudioRef& s);
 // Uniform weights vector of length n; each entry = 1.0 / n. Returns empty
 // vector when n <= 0.
 std::vector<double> uniform_weights(int n);
-
-// Validate SA-REKS extras list. Returns 1 when extras == [[1]*M + [0]*M]
-// (canonical HS overlay activates), 0 when extras is empty (no HS).
-// Throws PSIEXCEPTION on size > 1, mismatched inner length, or non-canonical
-// pattern.
-int validate_extras_for_hs(const StudioRef& s,
-                           const std::vector<std::vector<int>>& extras);
 
 // Diabatic-RDM availability per variant: a const that mirrors the SI codegen
 // override. true for the four currently-registered variants because each

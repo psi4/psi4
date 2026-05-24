@@ -89,14 +89,10 @@ class REKS : public HF {
     /// from active_space_ plus per-K SA weights.
     reks::arch::Cassette program_;
 
-    /// SI cassettes ("edit_lists"): one per entry in si_modules_, in order.
-    /// Each carries K_indices = [0..n_configs-1] of the corresponding SI
-    /// module; empty K_weights (SI does not average).
+    /// SI cassettes ("edit_lists"): one per user SI_REKS_CONFIGS entry, in order.
+    /// Each carries K_indices for that edit_list; empty K_weights (SI does not
+    /// average). compute_si() iterates these over editor:: free functions.
     std::vector<reks::arch::Cassette> edit_lists_;
-
-    /// HS overlay (Director-local additive contribution to E_SA). Populated
-    /// when active_space_->has_hs() at common_init time.
-    reks::arch::SCFExtras scf_extras_;
 
     std::vector<double> dispatch_target_gradient(const std::vector<double>& E_micro);
     std::vector<double> dispatch_target_hessian(const std::vector<double>& E_micro);
@@ -110,14 +106,18 @@ class REKS : public HF {
     /// unaffected).
     void dispatch_build_base_densities();
 
-    /// Dispatch wrapper for the SA per-L Fock pipeline (JK batch + cache +
-    /// per-L AO Fock + AO->MO transform). Legacy path runs build_sa_focks
-    /// in-place; Studio path runs director::build_microstate_focks_AO followed
-    /// by director::build_sa_focks_MO, populating reel.J_core/.K_core/.J_act/
-    /// .K_act/.wK_*/.F_MO_alpha/.F_MO_beta/.E_F*_per_L/.tr_D_Vxc_*_per_L. JK
-    /// cache and per-L Fock SharedMatrix containers are aliased into legacy
-    /// members (J_core_, J_act_, F_MO_alpha_, ...) so downstream readers
-    /// (compute_si, compute_sa_energies, assemble_K_pattern) work unchanged.
+    /// Member-context adapter from the HF SCF driver (form_G) into the director
+    /// free-function pipeline for the SA per-L Focks. Runs, in order:
+    ///   director::build_jk_cache       -- L-independent JK batch + per-orbital
+    ///                                     cache + closed-shell RV + DIIS G,
+    ///   director::build_microstate_xc  -- per-L UV XC for the program L set,
+    ///   director::build_sa_focks_MO    -- per-L AO Fock + AO->MO for the program
+    ///                                     L set,
+    /// populating reel.J_core/.K_core/.J_act/.K_act/.wK_*/.F_MO_alpha/.F_MO_beta/
+    /// .E_F*_per_L/.tr_D_Vxc_*_per_L/.V_xc_*_sa/.E_xc_sa. The JK-cache
+    /// SharedMatrix containers are aliased into J_core_/J_act_/... so
+    /// assemble_K_pattern reads them unchanged. SI L's outside the program set
+    /// are filled post-SCF by director::fill_missing_si_focks (compute_si).
     void dispatch_build_sa_focks();
 
     /// Dispatch wrapper for alpha/beta base-density bitmask lookup used by
@@ -139,17 +139,9 @@ class REKS : public HF {
     /// Base densities indexed by occupation bitmask (4 for (2,2), 16 for (4,4)).
     std::vector<SharedMatrix> base_densities_;
 
-    /// Reusable per-L F_AO buffer (overwritten on each L in build_sa_focks).
+    /// Reusable per-L F_AO buffer (overwritten on each L in director::build_sa_focks_MO).
     SharedMatrix F_alpha_AO_buffer_;
     SharedMatrix F_beta_AO_buffer_;
-
-    /// Cache of D_a . F_AO_alpha[L] / D_b . F_AO_beta[L], filled in build_sa_focks.
-    std::vector<double> E_Fa_per_L_;
-    std::vector<double> E_Fb_per_L_;
-
-    /// Cache of D_a . V_xc_alpha[L] / D_b . V_xc_beta[L], filled in build_sa_focks.
-    std::vector<double> tr_D_Vxc_a_per_L_;
-    std::vector<double> tr_D_Vxc_b_per_L_;
 
     /// E_micro_ is sized to studio_.data->n_microstates and indexed by Studio L.
     /// SA portion written by compute_sa_energies (Lm -> Ls via sa_module_L_to_studio_L_).
@@ -171,11 +163,11 @@ class REKS : public HF {
 
     std::vector<reks::REKSActiveSpace::SIResult> si_results_;
 
-    /// Parallel to si_modules_: number of K-indices in the user's
+    /// Parallel to edit_lists_: number of K-indices in the user's
     /// SI_REKS_CONFIGS[i] edit_list. Keys per-K wfn variables ("SSR ENERGIES K=<K>", etc.).
     std::vector<int> si_module_ids_;
 
-    /// Per-orbital JK cache: built once in build_sa_focks(), used by SA and SI Fock assembly.
+    /// Per-orbital JK cache: built once in director::build_jk_cache, used by SA and SI Fock assembly.
     SharedMatrix J_core_;
     SharedMatrix K_core_;
     SharedMatrix wK_core_;
@@ -190,11 +182,6 @@ class REKS : public HF {
     // Refill C_core_active_buffer_ with [Ca_(:,0..Ncore_), Ca_(:,active_mo_indices_)].
     // Lazy-allocates if shape mismatch.
     void fill_C_core_active();
-
-    /// Ca_ snapshot at the AO->MO Fock transform. compute_si() must use this
-    /// (not post-convergence Ca_, which form_C/form_D mutate via phase-fix /
-    /// localization).
-    SharedMatrix Ca_fock_transform_;
 
     // Pre-allocated work matrices.
     SharedMatrix J_work_;
@@ -229,10 +216,6 @@ class REKS : public HF {
 
     /// Polarized version of functional (from build_polarized())
     std::shared_ptr<SuperFunctional> polarized_functional_;
-
-    std::vector<SharedMatrix> V_xc_alpha_sa_;
-    std::vector<SharedMatrix> V_xc_beta_sa_;
-    std::vector<double> E_xc_sa_;
 
     int reks_debug_ = 0;           ///< 0=none, 1=energies, 2=matrices, 3=all
 
@@ -479,9 +462,6 @@ class REKS : public HF {
 
     /// Build base density matrices D00, D10, D01, D11
     void build_base_densities();
-
-    /// Build UHF-like Fock matrices for each SA microstate
-    void build_sa_focks();
 
     /// Compute microstate energies E_L
     void compute_sa_energies();

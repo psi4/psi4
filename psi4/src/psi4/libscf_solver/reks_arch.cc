@@ -88,39 +88,6 @@ std::vector<double> uniform_weights(int n) {
     return std::vector<double>(static_cast<size_t>(n), 1.0 / static_cast<double>(n));
 }
 
-int validate_extras_for_hs(const StudioRef& s,
-                           const std::vector<std::vector<int>>& extras) {
-    if (extras.empty()) return 0;
-    if (extras.size() > 1) {
-        throw PSIEXCEPTION(
-            "SA_REKS_EXTRA: only one extra microstate supported in this "
-            "release (got " + std::to_string(extras.size()) + ")");
-    }
-    const auto& e = extras[0];
-    const int M = s.data->n_active_orbitals;
-    if (static_cast<int>(e.size()) != 2 * M) {
-        throw PSIEXCEPTION(
-            "SA_REKS_EXTRA[0]: expected " + std::to_string(2 * M) +
-            " ints (alpha occupations + beta occupations), got " +
-            std::to_string(e.size()));
-    }
-    for (int i = 0; i < M; ++i) {
-        if (e[i] != 1) {
-            throw PSIEXCEPTION(
-                "SA_REKS_EXTRA[0]: alpha[" + std::to_string(i) +
-                "] != 1 (only canonical HS pattern [1]*M + [0]*M accepted)");
-        }
-    }
-    for (int i = 0; i < M; ++i) {
-        if (e[M + i] != 0) {
-            throw PSIEXCEPTION(
-                "SA_REKS_EXTRA[0]: beta[" + std::to_string(i) +
-                "] != 0 (only canonical HS pattern [1]*M + [0]*M accepted)");
-        }
-    }
-    return 1;
-}
-
 bool has_diabatic_rdm(Variant v) {
     switch (v) {
         case Variant::Reks22_Scheme0_Spin0: return true;

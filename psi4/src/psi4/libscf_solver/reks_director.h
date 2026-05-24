@@ -46,13 +46,11 @@ class UV;
 namespace reks {
 namespace director {
 
-/// Aggregate per-K weights into the legacy-sized C_L vector. The SCFExtras
-/// hs overlay adds an HS slot when active. reel.fon_state must be current;
-/// active_space->set_n_fon / set_m_fon write through to reel.
+/// Aggregate per-K weights into the studio-sized C_L vector. reel.fon_state
+/// must be current; active_space->set_n_fon / set_m_fon write through to reel.
 void compute_weights(const arch::StudioRef&  studio,
                      const arch::Reel&       reel,
                      const arch::Cassette&   program,
-                     const arch::SCFExtras&  hs,
                      std::vector<double>&    C_L);
 
 /// n-FON gradient g[p] = sum_L (dC_L/dn_p) * E_micro[L] over program.K_indices.
@@ -73,29 +71,15 @@ void compute_n_target_hessian(const arch::StudioRef&     studio,
 
 /// State-averaged energy scalar:
 ///   E_SA = sum_L C_micro[L] * E_micro[L]
-/// where C_micro already includes the HS overlay (added by
-/// director::compute_weights). Mirrors the REKS::compute_E first loop
-/// (reks.cc:6331-6335).
-///
-/// studio/reel/program/hs are accepted for symmetry with the other director
-/// helpers; they are not consumed in the body. C_micro is required to have
-/// the legacy-equivalent size (n_microstates + HS slot when n_orb>2).
-double compute_E_SA(const arch::StudioRef&     studio,
-                    const arch::Reel&          reel,
-                    const arch::Cassette&      program,
-                    const arch::SCFExtras&     hs,
-                    const std::vector<double>& E_micro,
+/// (C_micro produced by director::compute_weights).
+double compute_E_SA(const std::vector<double>& E_micro,
                     const std::vector<double>& C_micro);
 
 /// Effective FON for active orbital orbital_idx, exact from SA ensemble:
-///   f_i = (1/2) * [ sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
-///                 + (hs.hs_active ? hs.hs_weight * (alpha + beta)@hs_L : 0) ]
-/// Mirrors REKSActiveSpace::get_effective_fon (reks_active_space.h:443-464)
-/// for the (2,2)+HS Studio case. Boundary (only on enabling (4,4)+ Studio):
-/// requires hs.hs_microstate_L < studio.data->n_microstates when hs_active.
+///   f_i = (1/2) * sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
+/// Mirrors REKSActiveSpace::get_effective_fon (reks_active_space.h:443-464).
 double compute_f_eff(const arch::StudioRef&    studio,
                      const arch::Cassette&     program,
-                     const arch::SCFExtras&    hs,
                      const arch::FONSnapshot&  fons,
                      int                       orbital_idx);
 
@@ -119,33 +103,29 @@ void build_base_densities(const arch::StudioRef&  studio,
                           const std::vector<int>& active_mo,
                           const SharedMatrix&     Ca);
 
-/// JK + XC pre-loop setup for the SA per-microstate Fock pipeline. Mirrors
-/// the head of REKS::build_sa_focks (reks.cc:3197-3475): builds the JK batch
-/// over [C_core?, c_act_0..N-1, C_occ], populates per-orbital JK cache in
-/// reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act, fills the closed-shell
-/// HF DIIS slot (J_at_c_occ, K_at_c_occ, wK_at_c_occ, plus mutates G_for_DIIS
-/// in place: G = 2J - alpha K - beta wK + Va_RV), runs RV closed-shell XC
-/// into Va_out and reads xc_E_rv / vv10_E_rv, then runs UV per-microstate XC
-/// over the occupations derived from studio.data->microstates and writes
-/// V_xc_alpha_sa[L] / V_xc_beta_sa[L] / E_xc_sa[L]. Finally caches
-/// reel.tr_D_Vxc_a_per_L[L] / reel.tr_D_Vxc_b_per_L[L] = D_a/b . V_xc_a/b.
+/// JK build + per-orbital cache + closed-shell HF/DFT DIIS G assembly. SCF-only.
+/// Pushes [C_core?, c_act_0..N-1, C_occ] through jk, clones outputs into
+/// reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act, aliases the closed-shell
+/// HF DIIS slot (J_at_c_occ / K_at_c_occ / wK_at_c_occ), and writes
+///   G_for_DIIS = 2 J_at_c_occ - alpha K_at_c_occ - beta wK_at_c_occ + Va_RV
+/// (Va_RV = closed-shell RV potential of Da; added only when needs_xc).
+///
+/// The L-independent JK cache built here is the input for
+/// director::build_microstate_xc (per-L UV XC) and
+/// director::build_sa_focks_MO (per-L AO Fock assembly + AO->MO). SCF iter
+/// calls this once per iteration; post-SCF reuses the cache from the last
+/// SCF iter without re-invoking jk or RV.
 ///
 /// Pre:
 ///   reel.base_densities populated by director::build_base_densities.
-///   C_occ_cache: SO-basis occupied orbital block (Ncore + n_active + ?).
-///   C_core_active_buffer: filled by REKS::fill_C_core_active() before call.
+///   C_occ_cache: SO-basis occupied orbital block.
 /// Post:
-///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated (clones of
-///     jk's internal buffers; legacy J_core_/K_core_/... are aliased by the
-///     dispatch wrapper after this returns).
-///   J_at_c_occ/K_at_c_occ/wK_at_c_occ aliased to jk's internal buffers at
-///     the C_occ slot (caller assigns to HF::J_/K_/wK_).
-///   G_for_DIIS = 2J - alpha K - beta wK (+ Va_out if needs_xc).
-///   V_xc_alpha_sa[L] / V_xc_beta_sa[L] / E_xc_sa[L] populated for L in
-///     [0, studio.data->n_microstates) when needs_xc, else untouched.
-///   reel.tr_D_Vxc_a_per_L / reel.tr_D_Vxc_b_per_L populated; zeroed when
-///     !needs_xc.
-void build_microstate_focks_AO(
+///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated.
+///   J_at_c_occ/K_at_c_occ/wK_at_c_occ aliased to jk's C_occ slot.
+///   G_for_DIIS assembled.
+///   xc_E_rv / vv10_E_rv populated when needs_xc, else 0.
+///   Va_out populated with closed-shell V_a when needs_xc.
+void build_jk_cache(
     const arch::StudioRef&        studio,
     arch::Reel&                   reel,
     int                           Ncore,
@@ -157,12 +137,6 @@ void build_microstate_focks_AO(
     const SharedMatrix&           Da,
     SharedMatrix                  Va_out,
     const std::shared_ptr<psi::RV>&  rv_potential,
-    const std::shared_ptr<psi::UV>&  uv_potential,
-    const SharedMatrix&           C_core_active_buffer,
-    const Dimension&              nsopi,
-    std::vector<SharedMatrix>&    V_xc_alpha_sa,
-    std::vector<SharedMatrix>&    V_xc_beta_sa,
-    std::vector<double>&          E_xc_sa,
     SharedMatrix&                 J_at_c_occ,
     SharedMatrix&                 K_at_c_occ,
     SharedMatrix&                 wK_at_c_occ,
@@ -170,49 +144,96 @@ void build_microstate_focks_AO(
     double&                       xc_E_rv,
     double&                       vv10_E_rv);
 
-/// Per-microstate AO Fock assembly + AO->MO transform for the SA pipeline.
-/// Mirrors the L-loop body of REKS::build_sa_focks (reks.cc:3475-3553):
-/// snapshots Ca into reel.Ca_fock_transform (and writes Ca_fock_transform_out
-/// for legacy aliasing), then for each L in [0, studio.data->n_microstates)
-/// builds the AO Fock into reel.F_alpha/beta_AO_buffer scratch:
-///   F_AO = H + J_pattern[alpha_idx | beta_idx] - alpha K_pattern - beta wK_pattern (+ V_xc[L])
-/// where J_pattern accumulates 2 * J_core (when Ncore>0) plus J_act[i] for
-/// each active orbital i with bit i set in alpha_idx OR beta_idx, and
-/// K_pattern / wK_pattern accumulate K_core + sum_{i in mask} K_act[i] etc.
-/// Caches reel.E_Fa_per_L[L] = D_alpha . F_alpha_AO and
-/// reel.E_Fb_per_L[L] = D_beta . F_beta_AO before the AO Fock is overwritten,
-/// then transforms AO -> MO into reel.F_MO_alpha[L] and reel.F_MO_beta[L].
+/// Per-L UV XC pass for the SA microstate Fock pipeline. UV-XCs over the L
+/// set cassette.microstates_to_build_F_MO using occupations derived from
+/// studio.data->microstates, writing reel.V_xc_alpha_sa[L] / reel.V_xc_beta_sa[L]
+/// / reel.E_xc_sa[L] for those L's. Caches reel.tr_D_Vxc_a/b_per_L[L] = D_a/b . V_xc.
+/// L-independent closed-shell RV is handled by director::build_jk_cache (SCF-only).
+///
+/// Allocations of reel.V_xc_alpha_sa/V_xc_beta_sa/E_xc_sa/tr_D_Vxc_*_per_L
+/// stay sized to studio.data->n_microstates (stable slot indexing); only the
+/// cassette-listed slots are filled per call. Post-SCF calls reuse the SCF
+/// JK cache and call this directly to fill missing L's.
 ///
 /// Pre:
-///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated by
-///     director::build_microstate_focks_AO.
 ///   reel.base_densities populated by director::build_base_densities.
-///   V_xc_alpha_sa / V_xc_beta_sa populated by build_microstate_focks_AO when
-///     functional.needs_xc().
+///   C_core_active_buffer: filled by REKS::fill_C_core_active() before call.
 /// Post:
-///   reel.Ca_fock_transform = Ca clone; Ca_fock_transform_out aliased same.
-///   reel.F_MO_alpha[L] / reel.F_MO_beta[L] populated; legacy
-///     F_MO_alpha_[L] / F_MO_beta_[L] aliased at allocate time.
-///   reel.E_Fa_per_L[L] / reel.E_Fb_per_L[L] populated.
+///   reel.V_xc_alpha_sa[L] / V_xc_beta_sa[L] / E_xc_sa[L] populated for L in
+///     cassette.microstates_to_build_F_MO when needs_xc.
+///   reel.tr_D_Vxc_a/b_per_L populated for cassette L's; zeroed (whole array)
+///     when !needs_xc and not yet allocated.
+void build_microstate_xc(
+    const arch::StudioRef&        studio,
+    arch::Reel&                   reel,
+    const arch::Cassette&         cassette,
+    int                           Ncore,
+    psi::SuperFunctional&         functional,
+    const std::shared_ptr<psi::UV>&  uv_potential,
+    const SharedMatrix&           C_core_active_buffer,
+    const Dimension&              nsopi);
+
+/// Per-microstate AO Fock assembly + AO->MO transform for the SA pipeline.
+/// For each L in cassette.microstates_to_build_F_MO:
+///   - assembles F_AO = H + J_pattern + (hybrid)*K_pattern + (lrc)*wK_pattern + V_xc[L]
+///   - caches reel.E_Fa/Fb_per_L[L] = D_a/b . F_AO
+///   - transforms AO -> MO into reel.F_MO_alpha/beta[L]
+/// The AO->MO transform reads reel.Ca_fock_transform; the caller is responsible
+/// for setting reel.Ca_fock_transform (a clone of the Fock-basis Ca) once before
+/// the call. Allocations stay sized to studio (stable slots); only
+/// cassette-listed slots are written per call.
+///
+/// Pre:
+///   reel.Ca_fock_transform = clone of the Fock-basis Ca (set by caller).
+///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated by
+///     director::build_jk_cache.
+///   reel.base_densities populated by director::build_base_densities.
+///   reel.V_xc_alpha_sa / reel.V_xc_beta_sa populated for the cassette L's by
+///     build_microstate_xc when functional.needs_xc().
+/// Post:
+///   reel.F_MO_alpha[L] / reel.F_MO_beta[L] populated for cassette L's.
+///   reel.E_Fa_per_L[L] / reel.E_Fb_per_L[L] populated for cassette L's.
 void build_sa_focks_MO(
     const arch::StudioRef&             studio,
     arch::Reel&                        reel,
+    const arch::Cassette&              cassette,
     int                                Ncore,
-    const std::vector<int>&            active_mo,
-    const SharedMatrix&                Ca,
-    SharedMatrix&                      Ca_fock_transform_out,
     psi::SuperFunctional&              functional,
     psi::JK&                           jk,
-    const SharedMatrix&                H,
-    const std::vector<SharedMatrix>&   V_xc_alpha_sa,
-    const std::vector<SharedMatrix>&   V_xc_beta_sa);
+    const SharedMatrix&                H);
+
+/// Post-SCF: fill the per-L Fock cache (reel.F_MO_*, reel.E_Fa/Fb_per_L,
+/// reel.V_xc_*_sa, reel.E_xc_sa, reel.tr_D_Vxc_*_per_L) for every studio L not
+/// already covered by `program`. The SCF loop only built these for the program
+/// L set, but each edit_list's SI Hamiltonian reads SI L's outside it.
+/// Synthesises a cassette over the missing L's and reuses
+/// build_microstate_xc + build_sa_focks_MO. The JK / RV cache from the
+/// last SCF iter is reused (no build_jk_cache call) since Ca / Da are unchanged.
+///
+/// Pre:
+///   reel.Ca_fock_transform = SCF-snapshot Ca (set per SCF iter by the caller);
+///     reused for AO->MO so SI L's share the program L's MO basis.
+///   reel JK cache (J_core/J_act/...) valid from the last SCF iter.
+/// Post:
+///   reel Fock-cache slots filled for all studio L's in [0, n_microstates).
+void fill_missing_si_focks(
+    const arch::StudioRef&             studio,
+    arch::Reel&                        reel,
+    const arch::Cassette&              program,
+    int                                Ncore,
+    psi::SuperFunctional&              functional,
+    const std::shared_ptr<psi::UV>&    uv_potential,
+    const SharedMatrix&                C_core_active_buffer,
+    const Dimension&                   nsopi,
+    psi::JK&                           jk,
+    const SharedMatrix&                H);
 
 /// Populate E_micro[Ls] for studio L's listed in cassette.microstates_to_build_F_MO
 /// but NOT in program.microstates_to_build_F_MO. Reads cached per-L Fock scalars
-/// (reel.E_Fa_per_L / E_Fb_per_L) and XC scalars (reel.tr_D_Vxc_a/b_per_L, E_xc_sa)
+/// (reel.E_Fa_per_L / E_Fb_per_L) and XC scalars (reel.tr_D_Vxc_a/b_per_L, reel.E_xc_sa)
 /// populated by the SA Fock pipeline for all studio L's. No JK or XC compute calls.
 ///
-/// The full Fock pipeline (director::build_microstate_focks_AO +
+/// The full Fock pipeline (director::build_microstate_xc +
 /// director::build_sa_focks_MO) already builds F_AO/F_MO and computes
 /// V_xc/E_xc/tr_D_Vxc for every L in [0, studio.data->n_microstates) — including
 /// SI L's, since occupation bitmasks are taken from studio.data->microstates[L]
@@ -221,8 +242,8 @@ void build_sa_focks_MO(
 ///
 /// Pre:
 ///   reel.E_Fa_per_L / .E_Fb_per_L / .tr_D_Vxc_a/b_per_L sized n_microstates and
-///   populated for SI L's by director::build_sa_focks_MO + build_microstate_focks_AO.
-///   E_xc_sa sized n_microstates when needs_xc.
+///   populated for SI L's by director::build_sa_focks_MO + build_microstate_xc.
+///   reel.E_xc_sa sized n_microstates when needs_xc.
 ///   base_densities indexed by occupation bitmask (size 2^M).
 /// Post:
 ///   E_micro[Ls] written for Ls in cassette \ program.
@@ -233,7 +254,6 @@ void build_si_microstate_focks(const arch::StudioRef&             studio,
                                const SharedMatrix&                H,
                                double                             nuclear_repulsion,
                                const std::vector<SharedMatrix>&   base_densities,
-                               const std::vector<double>&         E_xc_sa,
                                bool                               needs_xc,
                                std::vector<double>&               E_micro);
 
@@ -245,16 +265,14 @@ void build_si_microstate_focks(const arch::StudioRef&             studio,
 ///
 /// Pre:
 ///   reel.fon_state is current (set via active_space->set_n_fon / set_m_fon).
-///   F_MO_alpha_sa[L], F_MO_beta_sa[L] populated by REKS::build_sa_focks.
-///   C_micro[L] populated by director::compute_weights;
-///     size = studio.data->n_microstates + (HS adds slot ? 1 : 0).
+///   F_MO_alpha_sa[L], F_MO_beta_sa[L] populated by director::build_sa_focks_MO.
+///   C_micro[L] populated by director::compute_weights; size = studio.data->n_microstates.
 /// Post:
 ///   F_reks_MO is symmetric, MO-basis coupling Fock.
 ///   reel.lagrangians resized to studio.data->n_lagrangian_pairs and filled.
 void assemble_F_reks_MO(const arch::StudioRef&             studio,
                         arch::Reel&                        reel,
                         const arch::Cassette&              program,
-                        const arch::SCFExtras&             hs,
                         const std::vector<double>&         C_micro,
                         const std::vector<SharedMatrix>&   F_MO_alpha_sa,
                         const std::vector<SharedMatrix>&   F_MO_beta_sa,

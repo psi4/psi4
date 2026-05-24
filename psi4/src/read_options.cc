@@ -1679,9 +1679,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             Positions 3..6 (L, K, G, w_pps) are legacy dead-weight: read for
             parse-compatibility, then silently ignored. Their values are
             irrelevant; pass any placeholder (e.g. zeros).
-            Use SA_REKS_CONFIGS, SI_REKS_CONFIGS, SA_REKS_WEIGHTS, and
-            SA_REKS_EXTRA to shape the SA pool, SI edit_lists, weights, and
-            HS overlay.
+            Use SA_REKS_CONFIGS, SI_REKS_CONFIGS, and SA_REKS_WEIGHTS to
+            shape the SA pool, SI edit_lists, and weights.
             Example: set reks [4, 4, 0, 0, 0, 0, 0, 0]. -*/
         options.add("REKS", new ArrayType());
         /*- SA-REKS configurations: list of K-indices to include in SA-averaging.
@@ -1693,23 +1692,14 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("SA_REKS_CONFIGS", new ArrayType());
         /*- Alias for SA_REKS_CONFIGS. Specify only one of the two. -*/
         options.add("REKS_SA_CONFIGS", new ArrayType());
-        /*- SA-REKS weights for SA_REKS_CONFIGS followed by SA_REKS_EXTRA.
-            Length = len(SA_REKS_CONFIGS) + len(SA_REKS_EXTRA).
+        /*- SA-REKS weights for SA_REKS_CONFIGS.
+            Length = len(SA_REKS_CONFIGS).
             Values must be non-negative and sum to 1.0 (tolerance 1e-8).
-            If unset, equal distribution 1/n across all SA entries (configs + extras).
+            If unset, equal distribution 1/n across SA entries.
             Alias: REKS_SA_WEIGHTS (specify only one of the two; throws if both set). -*/
         options.add("SA_REKS_WEIGHTS", new ArrayType());
         /*- Alias for SA_REKS_WEIGHTS. Specify only one of the two. -*/
         options.add("REKS_SA_WEIGHTS", new ArrayType());
-        /*- SA-REKS extra microstates (e.g. HS overlay) appended after SA_REKS_CONFIGS.
-            Format: nested arrays of 2*M ints per entry, alpha-occupations
-            followed by beta-occupations. The only accepted pattern in this
-            release is canonical HS = [1]*M + [0]*M (one entry); other
-            patterns throw.
-            Alias: REKS_SA_EXTRA (specify only one of the two; throws if both set). -*/
-        options.add("SA_REKS_EXTRA", new ArrayType());
-        /*- Alias for SA_REKS_EXTRA. Specify only one of the two. -*/
-        options.add("REKS_SA_EXTRA", new ArrayType());
         /*- SI-REKS configurations: list-of-lists. Each inner list = K-indices
             for one SI edit_list cassette.
             Default per variant: single edit_list with all configurations

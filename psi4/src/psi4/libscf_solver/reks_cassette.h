@@ -64,6 +64,15 @@ Cassette make_cassette(StudioRef           studio,
                        std::vector<int>    K_indices,
                        std::vector<double> K_weights = {});
 
+/// Synthesise a Cassette whose only populated dep is
+/// microstates_to_build_F_MO = L_set (sorted ascending, unique). K_indices /
+/// K_weights / geminal / delta / lagrangian deps are empty. Intended for
+/// post-SCF batch fill: director::build_microstate_xc and
+/// director::build_sa_focks_MO only read microstates_to_build_F_MO from the
+/// cassette, so this is the minimal payload they need.
+Cassette make_cassette_from_microstates(StudioRef          studio,
+                                        std::vector<int>   L_set);
+
 }  // namespace arch
 }  // namespace reks
 }  // namespace psi

@@ -98,85 +98,9 @@ std::vector<int> build_module_to_studio_L_map(const REKSActiveSpace& module,
     return map_L;
 }
 
-// REKS(2,2) SA module
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2sa(double w_pps) {
-    return std::make_unique<REKS22_Scheme0_Spin0_2SA>(w_pps);
-}
-// REKS(2,2) SI modules
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_2si(double w_pps, bool include_hs) {
-    return std::make_unique<REKS22_Scheme0_Spin0_2SI>(w_pps, include_hs);
-}
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks22_scheme0_spin0_3si(double w_pps, bool include_hs) {
-    return std::make_unique<REKS22_Scheme0_Spin0_3SI>(w_pps, include_hs);
-}
-// REKS(4,4) SA modules
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_3sa(double w_pps) {
-    return std::make_unique<REKS44_Scheme0_Spin0_3SA>(w_pps);
-}
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_3sa(double w_pps) {
-    return std::make_unique<REKS44_Scheme1_Spin0_3SA>(w_pps);
-}
-// REKS(4,4) SI modules
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme0_spin0_18si(double w_pps, bool include_hs) {
-    return std::make_unique<REKS44_Scheme0_Spin0_18SI>(w_pps, include_hs);
-}
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks44_scheme1_spin0_18si(double w_pps, bool include_hs) {
-    return std::make_unique<REKS44_Scheme1_Spin0_18SI>(w_pps, include_hs);
-}
-// REKS(6,6) SA module
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_4sa(double w_pps) {
-    return std::make_unique<REKS66_Scheme0_Spin0_4SA>(w_pps);
-}
-// REKS(6,6) SI modules
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::reks66_scheme0_spin0_27si(double w_pps, bool include_hs) {
-    return std::make_unique<REKS66_Scheme0_Spin0_27SI>(w_pps, include_hs);
-}
-
-std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create(int N, int M, int S, int L, int K, int G,
-                                                         double w_pps, int scheme,
-                                                         bool include_hs) {
-    using Key = std::tuple<int,int,int,int,int,int,int>;
-    using FactoryFn = std::unique_ptr<REKSActiveSpace>(*)(double, bool);
-
-    static const std::map<Key, FactoryFn> registry = {
-        //              N,M,S, L, K, G, scheme
-        // REKS(2,2)
-        {{2,2,0, 2, 2,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_2si},
-        {{2,2,0, 2, 3,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_3si},
-        {{2,2,0, 3, 3,2,0},   &REKSActiveSpace::reks22_scheme0_spin0_3si},
-        // REKS(4,4) scheme 0
-        {{4,4,0, 3,18,2,0},   &REKSActiveSpace::reks44_scheme0_spin0_18si},
-        {{4,4,0, 4,18,2,0},   &REKSActiveSpace::reks44_scheme0_spin0_18si},
-        // REKS(4,4) scheme 1
-        {{4,4,0, 3,18,2,1},   &REKSActiveSpace::reks44_scheme1_spin0_18si},
-        {{4,4,0, 4,18,2,1},   &REKSActiveSpace::reks44_scheme1_spin0_18si},
-        // REKS(6,6)
-        {{6,6,0, 4,27,2,0},   &REKSActiveSpace::reks66_scheme0_spin0_27si},
-        {{6,6,0, 5,27,2,0},   &REKSActiveSpace::reks66_scheme0_spin0_27si},
-    };
-
-    auto it = registry.find({N, M, S, L, K, G, scheme});
-    if (it == registry.end()) {
-        std::string msg = "REKS: unsupported [N,M,S,L,K,G,scheme] = ["
-            + std::to_string(N) + "," + std::to_string(M) + ","
-            + std::to_string(S) + "," + std::to_string(L) + ","
-            + std::to_string(K) + "," + std::to_string(G) + ","
-            + std::to_string(scheme) + "]. Available:";
-        for (const auto& [key, factory] : registry) {
-            auto [n,m,s,l,k,g,sc] = key;
-            msg += " [" + std::to_string(n) + "," + std::to_string(m) + ","
-                + std::to_string(s) + "," + std::to_string(l) + ","
-                + std::to_string(k) + "," + std::to_string(g) + ","
-                + std::to_string(sc) + "]";
-        }
-        throw PSIEXCEPTION(msg);
-    }
-
-    auto space = it->second(w_pps, include_hs);
-    space->scheme_ = scheme;
-    return space;
-}
-
+// SI modules are obsolete: compute_si() runs over the Studio Crew
+// (editor/colorist/lab_tech), so only the SA module backs active_space_,
+// constructed directly here.
 std::unique_ptr<REKSActiveSpace> REKSActiveSpace::create_sa(int N, int M, int S, int L,
                                                             double w_pps, int scheme,
                                                             bool include_hs) {

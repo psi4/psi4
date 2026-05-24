@@ -118,6 +118,27 @@ Cassette make_cassette(StudioRef           studio,
     return c;
 }
 
+Cassette make_cassette_from_microstates(StudioRef        studio,
+                                        std::vector<int> L_set) {
+    std::set<int> ms_set(L_set.begin(), L_set.end());
+
+    Cassette c;
+    c.variant = studio.variant;
+    c.microstates_to_build_F_MO = sorted_unique_from_set(ms_set);
+
+    c.is_active_microstate.assign(studio.data->n_microstates, 0);
+    for (int L : c.microstates_to_build_F_MO) c.is_active_microstate[L] = 1;
+
+    c.w_configs.assign(studio.data->n_configs, 0.0);
+
+#ifdef REKS_DEVEL_PROBES
+    for (int L : c.microstates_to_build_F_MO)
+        assert(L >= 0 && L < studio.data->n_microstates);
+#endif
+
+    return c;
+}
+
 }  // namespace arch
 }  // namespace reks
 }  // namespace psi
