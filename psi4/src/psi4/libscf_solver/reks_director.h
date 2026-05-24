@@ -192,7 +192,7 @@ void build_microstate_focks_AO(
 /// Post:
 ///   reel.Ca_fock_transform = Ca clone; Ca_fock_transform_out aliased same.
 ///   reel.F_MO_alpha[L] / reel.F_MO_beta[L] populated; legacy
-///     F_MO_alpha_sa_[L] / F_MO_beta_sa_[L] aliased at allocate time.
+///     F_MO_alpha_[L] / F_MO_beta_[L] aliased at allocate time.
 ///   reel.E_Fa_per_L[L] / reel.E_Fb_per_L[L] populated.
 void build_sa_focks_MO(
     const arch::StudioRef&             studio,
@@ -206,6 +206,36 @@ void build_sa_focks_MO(
     const SharedMatrix&                H,
     const std::vector<SharedMatrix>&   V_xc_alpha_sa,
     const std::vector<SharedMatrix>&   V_xc_beta_sa);
+
+/// Populate E_micro[Ls] for studio L's listed in cassette.microstates_to_build_F_MO
+/// but NOT in program.microstates_to_build_F_MO. Reads cached per-L Fock scalars
+/// (reel.E_Fa_per_L / E_Fb_per_L) and XC scalars (reel.tr_D_Vxc_a/b_per_L, E_xc_sa)
+/// populated by the SA Fock pipeline for all studio L's. No JK or XC compute calls.
+///
+/// The full Fock pipeline (director::build_microstate_focks_AO +
+/// director::build_sa_focks_MO) already builds F_AO/F_MO and computes
+/// V_xc/E_xc/tr_D_Vxc for every L in [0, studio.data->n_microstates) — including
+/// SI L's, since occupation bitmasks are taken from studio.data->microstates[L]
+/// directly. compute_sa_energies writes E_micro[L] for the SA prefix only;
+/// this function writes the remaining SI portion using the same cached scalars.
+///
+/// Pre:
+///   reel.E_Fa_per_L / .E_Fb_per_L / .tr_D_Vxc_a/b_per_L sized n_microstates and
+///   populated for SI L's by director::build_sa_focks_MO + build_microstate_focks_AO.
+///   E_xc_sa sized n_microstates when needs_xc.
+///   base_densities indexed by occupation bitmask (size 2^M).
+/// Post:
+///   E_micro[Ls] written for Ls in cassette \ program.
+void build_si_microstate_focks(const arch::StudioRef&             studio,
+                               const arch::Reel&                  reel,
+                               const arch::Cassette&              cassette,
+                               const arch::Cassette&              program,
+                               const SharedMatrix&                H,
+                               double                             nuclear_repulsion,
+                               const std::vector<SharedMatrix>&   base_densities,
+                               const std::vector<double>&         E_xc_sa,
+                               bool                               needs_xc,
+                               std::vector<double>&               E_micro);
 
 /// Build coupling Fock F_reks_MO (zeroed, then upper-triangle accumulated,
 /// then symmetrized) and accumulate Lagrangian multipliers in

@@ -37,6 +37,8 @@ namespace psi {
 namespace reks {
 namespace arch {
 
+struct Cassette;  // forward-declared; full definition in reks_cassette.h
+
 enum class Variant {
     Reks22_Scheme0_Spin0,
     Reks44_Scheme0_Spin0,
@@ -241,6 +243,23 @@ std::vector<double> uniform_weights(int n);
 // pattern.
 int validate_extras_for_hs(const StudioRef& s,
                            const std::vector<std::vector<int>>& extras);
+
+// Diabatic-RDM availability per variant: a const that mirrors the SI codegen
+// override. true for the four currently-registered variants because each
+// emits fill_diabatic_RDM; a future variant without diabatic RDM would add a
+// branch returning false.
+bool has_diabatic_rdm(Variant v);
+
+// Cassette-driven active-orbital ERI pairs needed by editor::compute_SI_hamiltonian
+// off-diagonal K2c_ERI deltas. Walks the cassette's delta and lagrangian
+// dependencies; returns canonical (k<=l) pairs sorted lexicographically.
+// Empty when the cassette references no K2c_ERI specs.
+std::vector<std::pair<int,int>> collect_eri_pairs(const StudioRef&  studio,
+                                                  const Cassette&   cassette);
+
+// Materialize studio.data->lagrangian_pairs into a vector for downstream
+// consumers (printers, registration paths) that expect vector ownership.
+std::vector<LagrangianPair> lagrangian_pairs_view(const StudioData& sd);
 
 }  // namespace arch
 }  // namespace reks

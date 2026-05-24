@@ -28,12 +28,17 @@
 
 #include "reks_editor.h"
 #include "reks_active_space.h"
+#include "reks_math.h"
 #include "psi4/libmints/matrix.h"
+#include "psi4/libpsi4util/PsiOutStream.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace psi {
 namespace reks {
@@ -174,6 +179,114 @@ void compute_SI_overlap(const arch::StudioRef& studio,
             S[j * n + i] = S_ij;
         }
     }
+}
+
+REKSActiveSpace::SIResult diagonalize_H_S(const arch::StudioRef& studio,
+                                          const arch::Cassette&  edit_list,
+                                          std::vector<double>    H,
+                                          std::vector<double>    S,
+                                          int                    n) {
+    REKSActiveSpace::SIResult result;
+    result.n_states    = n;
+    result.hamiltonian = H;
+    result.overlap     = S;
+
+    double max_offdiag = 0.0;
+    for (int i = 0; i < n; ++i)
+        for (int j = i + 1; j < n; ++j)
+            max_offdiag = std::max(max_offdiag, std::abs(S[i * n + j]));
+
+    std::vector<double> evals, evecs;
+    if (max_offdiag < 1e-12) {
+        outfile->Printf("\n  SI Eigenproblem: standard (S = I), dimension %d\n", n);
+        jacobi_diagonalize(H.data(), n, evals, evecs);
+    } else {
+        std::vector<double> S_diag(S);
+        std::vector<double> s_evals, s_evecs;
+        jacobi_diagonalize(S_diag.data(), n, s_evals, s_evecs);
+
+        constexpr double sigma = 1e-10;
+        constexpr double mu    = 10.0;
+        double s_min = *std::min_element(s_evals.begin(), s_evals.end());
+        double s_max = *std::max_element(s_evals.begin(), s_evals.end());
+        int n_near_null = 0;
+        for (int i = 0; i < n; ++i) {
+            if (s_evals[i] < sigma) ++n_near_null;
+        }
+
+        outfile->Printf("\n  SI Eigenproblem: generalized (S != I), dimension %d\n", n);
+        outfile->Printf("  Regularization: Tikhonov + penalty (sigma = %.0e, mu = %.0e, E_penalty = %.0f)\n",
+                        sigma, mu, mu / sigma);
+        outfile->Printf("  Overlap S eigenvalues:\n");
+        for (int i = 0; i < n; ++i) {
+            const char* flag = (s_evals[i] < sigma) ? "  [NULL-SPACE]" : "";
+            outfile->Printf("    s[%2d] = %14.6e%s\n", i, s_evals[i], flag);
+        }
+        outfile->Printf("  Physical: %d / %d states, null-space: %d (s < sigma)\n",
+                        n - n_near_null, n, n_near_null);
+        outfile->Printf("  s_min = %.6e, s_max = %.6e\n", s_min, s_max);
+
+        generalized_diagonalize(H.data(), S.data(), n, evals, evecs, sigma, mu);
+    }
+
+    result.energies = std::move(evals);
+    // Transpose evecs (columns) to row-major rows.
+    result.coeffs.resize(static_cast<size_t>(n) * n);
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+            result.coeffs[i * n + j] = evecs[j * n + i];
+
+    // SI composition with Mulliken weights w_j = c_j*(Sc)_j; |c^T S c|~1 = physical
+    // eigenvector, ~0 = Tikhonov null-space artifact (positive E is OK on its own).
+    result.mulliken_weights.assign(n, 0.0);
+    outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
+    std::vector<double> Sc(n);
+    const arch::StudioData* sd = studio.data;
+    for (int i = 0; i < n; ++i) {
+        std::fill(Sc.begin(), Sc.end(), 0.0);
+        double cSc = 0.0;
+        for (int j = 0; j < n; ++j) {
+            for (int k = 0; k < n; ++k)
+                Sc[j] += result.overlap[j * n + k] * result.coeffs[i * n + k];
+            cSc += result.coeffs[i * n + j] * Sc[j];
+        }
+        result.mulliken_weights[i] = cSc;
+
+        const char* flag = (std::abs(cSc) < 0.5) ? "  [null-space]" : "";
+        outfile->Printf("    E[%2d] = %20.12f%s  ", i, result.energies[i], flag);
+
+        if (std::abs(cSc) < 0.5) {
+            outfile->Printf("[c^T S c = %.2e]\n", cSc);
+            continue;
+        }
+
+        std::vector<std::pair<double, int>> contribs;
+        for (int j = 0; j < n; ++j) {
+            double w = result.coeffs[i * n + j] * Sc[j];
+            if (std::abs(w) > 0.05) contribs.push_back({w, j});
+        }
+        std::sort(contribs.begin(), contribs.end(),
+                  [](const auto& a, const auto& b) {
+                      return std::abs(a.first) > std::abs(b.first);
+                  });
+        for (const auto& [w, j] : contribs) {
+            const int K = (j >= 0 && j < static_cast<int>(edit_list.K_indices.size()))
+                              ? edit_list.K_indices[j] : j;
+            const char* name = "?";
+            std::string fallback;
+            if (sd && sd->si_config_names != nullptr &&
+                K >= 0 && K < sd->n_configs) {
+                name = sd->si_config_names[K];
+            } else {
+                fallback = "cfg" + std::to_string(K);
+                name = fallback.c_str();
+            }
+            outfile->Printf(" %s(%+3.0f%%)", name, w * 100.0);
+        }
+        outfile->Printf("\n");
+    }
+
+    return result;
 }
 
 }  // namespace editor

@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "reks_active_space.h"
 #include "reks_arch.h"
 #include "reks_cassette.h"
 #include "reks_reel.h"
@@ -67,6 +68,23 @@ void compute_SI_overlap(const arch::StudioRef& studio,
                         const arch::Cassette&  edit_list,
                         std::vector<double>&   S,
                         int&                   n_out);
+
+/// Solve the n x n SI eigenproblem H c = E S c. Branches to standard Jacobi
+/// when S == I (off-diagonal magnitude below 1e-12) and to regularized
+/// generalized diagonalization (Tikhonov + penalty) otherwise. Logs the
+/// SI eigenvalue composition (|w_j| > 5%, w_j = c_j*(Sc)_j) using
+/// studio.data->si_config_names when available, with edit_list.K_indices
+/// providing the j -> config index mapping (J selects K = edit_list.K_indices[j]).
+///
+/// H and S are consumed; the returned SIResult retains copies in
+/// .hamiltonian / .overlap. Body byte-identical to the legacy
+/// REKSActiveSpace::diagonalize_hamiltonian (reks_active_space.cc:969-1072),
+/// without the implicit `this->reel_` dependency.
+REKSActiveSpace::SIResult diagonalize_H_S(const arch::StudioRef& studio,
+                                          const arch::Cassette&  edit_list,
+                                          std::vector<double>    H,
+                                          std::vector<double>    S,
+                                          int                    n);
 
 }  // namespace editor
 }  // namespace reks

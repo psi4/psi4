@@ -607,6 +607,49 @@ void build_sa_focks_MO(
     (void)active_mo;  // unused: active orbital occupation comes from studio
 }
 
+void build_si_microstate_focks(const arch::StudioRef&             studio,
+                               const arch::Reel&                  reel,
+                               const arch::Cassette&              cassette,
+                               const arch::Cassette&              program,
+                               const SharedMatrix&                H,
+                               double                             nuclear_repulsion,
+                               const std::vector<SharedMatrix>&   base_densities,
+                               const std::vector<double>&         E_xc_sa,
+                               bool                               needs_xc,
+                               std::vector<double>&               E_micro) {
+    const int n_micro_studio = studio.data->n_microstates;
+    const int n_active       = studio.data->n_active_orbitals;
+    const auto* microstates  = studio.data->microstates;
+
+    std::vector<char> in_program(static_cast<size_t>(n_micro_studio), 0);
+    for (int L : program.microstates_to_build_F_MO) in_program[L] = 1;
+
+    for (int Ls : cassette.microstates_to_build_F_MO) {
+        if (in_program[Ls]) continue;
+
+        const auto& m = microstates[Ls];
+        int alpha_idx = 0, beta_idx = 0;
+        for (int i = 0; i < n_active; ++i) {
+            alpha_idx += static_cast<int>(m.alpha[i]) << i;
+            beta_idx  += static_cast<int>(m.beta[i])  << i;
+        }
+        const SharedMatrix& Da = base_densities[alpha_idx];
+        const SharedMatrix& Db = base_densities[beta_idx];
+
+        const double E_1e = Da->vector_dot(H) + Db->vector_dot(H);
+        const double E_Fa = reel.E_Fa_per_L[Ls];
+        const double E_Fb = reel.E_Fb_per_L[Ls];
+        const double E_2e = 0.5 * (E_Fa + E_Fb - E_1e);
+        E_micro[Ls] = E_1e + E_2e + nuclear_repulsion;
+
+        if (needs_xc) {
+            const double tr_D_Vxc =
+                reel.tr_D_Vxc_a_per_L[Ls] + reel.tr_D_Vxc_b_per_L[Ls];
+            E_micro[Ls] += E_xc_sa[Ls] - 0.5 * tr_D_Vxc;
+        }
+    }
+}
+
 void assemble_F_reks_MO(const arch::StudioRef&             studio,
                         arch::Reel&                        reel,
                         const arch::Cassette&              program,

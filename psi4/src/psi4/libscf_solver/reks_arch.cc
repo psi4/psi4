@@ -28,6 +28,7 @@
 
 #include "reks_arch.h"
 
+#include "reks_cassette.h"
 #include "reks22_scheme0_spin0.h"
 #include "reks44_scheme0_spin0.h"
 #include "reks44_scheme1_spin0.h"
@@ -35,8 +36,11 @@
 
 #include "psi4/libpsi4util/exception.h"
 
+#include <algorithm>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace psi {
 namespace reks {
@@ -115,6 +119,37 @@ int validate_extras_for_hs(const StudioRef& s,
         }
     }
     return 1;
+}
+
+bool has_diabatic_rdm(Variant v) {
+    switch (v) {
+        case Variant::Reks22_Scheme0_Spin0: return true;
+        case Variant::Reks44_Scheme0_Spin0: return true;
+        case Variant::Reks44_Scheme1_Spin0: return true;
+        case Variant::Reks66_Scheme0_Spin0: return true;
+    }
+    throw PSIEXCEPTION("arch::has_diabatic_rdm: unknown variant");
+}
+
+std::vector<std::pair<int,int>> collect_eri_pairs(const StudioRef& studio,
+                                                  const Cassette&  cassette) {
+    std::set<std::pair<int,int>> pairs;
+    const int n_specs = studio.data->n_delta_specs;
+    for (DeltaKey d : cassette.deltas_to_compute) {
+        if (d < 0 || d >= n_specs) continue;
+        const DeltaSpec& s = studio.data->delta_specs[d];
+        if (s.kind != DeltaKind::K2c_ERI) continue;
+        int k = s.eri_idx[2];
+        int l = s.eri_idx[3];
+        if (k > l) std::swap(k, l);
+        pairs.emplace(k, l);
+    }
+    return {pairs.begin(), pairs.end()};
+}
+
+std::vector<LagrangianPair> lagrangian_pairs_view(const StudioData& sd) {
+    return std::vector<LagrangianPair>(
+        sd.lagrangian_pairs, sd.lagrangian_pairs + sd.n_lagrangian_pairs);
 }
 
 }  // namespace arch
