@@ -49,8 +49,7 @@ struct PostSCFState {
 /// reads, returns the result. fons_initial is not mutated.
 /// E_micro: per-microstate energy vector in Studio basis.
 /// debug_level: 0 = silent; >=1 prints per-K-group NR trace + per-outer delta.
-PostSCFState optimize_fons(const arch::StudioRef&     studio,
-                           const arch::Cassette&      edit_list,
+PostSCFState optimize_fons(const arch::Cassette&      edit_list,
                            const arch::FONSnapshot&   fons_initial,
                            const std::vector<double>& E_micro,
                            int                        debug_level = 0);

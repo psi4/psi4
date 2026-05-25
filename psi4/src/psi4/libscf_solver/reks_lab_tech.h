@@ -72,8 +72,7 @@ std::string method_label(const arch::StudioData& studio, int n_sa, int n_si);
 /// REKSActiveSpace::StateNaturalOrbitals struct to share downstream
 /// print_state_natural / register_natural_wfn_variables paths with legacy.
 REKSActiveSpace::StateNaturalOrbitals
-naturals(const arch::StudioRef& studio,
-         const arch::Reel&      reel,
+naturals(const arch::Reel&      reel,
          const arch::Cassette&  edit_list,
          const REKSActiveSpace::SIResult& sir);
 

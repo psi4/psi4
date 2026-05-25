@@ -48,23 +48,20 @@ namespace director {
 
 /// Aggregate per-K weights into the studio-sized C_L vector. reel.fon_state
 /// must be current; active_space->set_n_fon / set_m_fon write through to reel.
-void compute_weights(const arch::StudioRef&  studio,
-                     const arch::Reel&       reel,
+void compute_weights(const arch::Reel&       reel,
                      const arch::Cassette&   program,
                      std::vector<double>&    C_L);
 
 /// n-FON gradient g[p] = sum_L (dC_L/dn_p) * E_micro[L] over program.K_indices.
 /// HS contributes zero (HS FONs are constants by construction).
-void compute_n_target_gradient(const arch::StudioRef&     studio,
-                               const arch::Reel&          reel,
+void compute_n_target_gradient(const arch::Reel&          reel,
                                const arch::Cassette&      program,
                                const std::vector<double>& E_micro,
                                std::vector<double>&       grad);
 
 /// n-FON Hessian: diagonal from compute_n_weight_derivs, off-diagonal from
 /// compute_n_mixed_weight_derivs. Row-major n_p x n_p. HS contributes zero.
-void compute_n_target_hessian(const arch::StudioRef&     studio,
-                              const arch::Reel&          reel,
+void compute_n_target_hessian(const arch::Reel&          reel,
                               const arch::Cassette&      program,
                               const std::vector<double>& E_micro,
                               std::vector<double>&       H);
@@ -78,26 +75,31 @@ double compute_E_SA(const std::vector<double>& E_micro,
 /// Effective FON for active orbital orbital_idx, exact from SA ensemble:
 ///   f_i = (1/2) * sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
 /// Mirrors REKSActiveSpace::get_effective_fon (reks_active_space.h:443-464).
-double compute_f_eff(const arch::StudioRef&    studio,
-                     const arch::Cassette&     program,
+double compute_f_eff(const arch::Cassette&     program,
                      const arch::FONSnapshot&  fons,
                      int                       orbital_idx);
 
-/// Build the 2^M base density matrices indexed by occupation bitmask:
-///   D_base[0]   = sum_{c<Ncore} c_c c_c^T  (core-only density)
+/// Build the base density matrices indexed by occupation bitmask:
+///   D_base[0]   = sum_{c<Ncore} c_c c_c^T  (core-only density; always built)
 ///   D_base[p]   = D_base[0] + sum_{i: p>>i & 1} c_act_i c_act_i^T
-/// Mirrors REKS::build_base_densities (reks.cc:2746-2799). Reads only Ca and
-/// the active-MO mapping; FON state is not consumed.
+/// Only the bitmasks in `referenced_bitmasks` (the patterns the active pool's
+/// microstates actually dereference) are built; the rest are left untouched and
+/// are never read. Pattern 0 is always built since it seeds every other pattern.
+/// Reads only Ca and the active-MO mapping; FON state is not consumed.
 ///
 /// Pre:
-///   reel.base_densities sized to 2^studio.data->n_active_orbitals (allocate_reel).
+///   reel.base_densities sized to 2^n_active_orbitals (allocate_reel).
+///   referenced_bitmasks: the union of alpha/beta occupation bitmasks over the
+///     run-wide active microstate set (RunPlan::referenced_bitmask).
 ///   active_mo: MO indices of the active orbitals (size = n_active).
 ///   Ca: SO-basis MO coefficients (only first Ncore + n_active columns read).
 /// Post:
-///   reel.base_densities[p] populated for p in [0, 2^M); REKS::base_densities_
-///   aliases reel.base_densities (set in allocate_reks_matrices) so downstream
-///   readers (assemble_K_pattern, compute_si, compute_sa_energies) see writes.
-void build_base_densities(const arch::StudioRef&  studio,
+///   reel.base_densities[p] populated for p in referenced_bitmasks (and 0);
+///   REKS::base_densities_ aliases reel.base_densities (set in
+///   allocate_reks_matrices) so downstream readers (assemble_K_pattern,
+///   compute_si, compute_sa_energies) see writes.
+void build_base_densities(const arch::Cassette&   cassette,
+                          const std::vector<int>& referenced_bitmasks,
                           arch::Reel&             reel,
                           int                     Ncore,
                           const std::vector<int>& active_mo,
@@ -126,7 +128,7 @@ void build_base_densities(const arch::StudioRef&  studio,
 ///   xc_E_rv / vv10_E_rv populated when needs_xc, else 0.
 ///   Va_out populated with closed-shell V_a when needs_xc.
 void build_jk_cache(
-    const arch::StudioRef&        studio,
+    const arch::Cassette&         cassette,
     arch::Reel&                   reel,
     int                           Ncore,
     const std::vector<int>&       active_mo,
@@ -164,7 +166,6 @@ void build_jk_cache(
 ///   reel.tr_D_Vxc_a/b_per_L populated for cassette L's; zeroed (whole array)
 ///     when !needs_xc and not yet allocated.
 void build_microstate_xc(
-    const arch::StudioRef&        studio,
     arch::Reel&                   reel,
     const arch::Cassette&         cassette,
     int                           Ncore,
@@ -194,7 +195,6 @@ void build_microstate_xc(
 ///   reel.F_MO_alpha[L] / reel.F_MO_beta[L] populated for cassette L's.
 ///   reel.E_Fa_per_L[L] / reel.E_Fb_per_L[L] populated for cassette L's.
 void build_sa_focks_MO(
-    const arch::StudioRef&             studio,
     arch::Reel&                        reel,
     const arch::Cassette&              cassette,
     int                                Ncore,
@@ -217,9 +217,9 @@ void build_sa_focks_MO(
 /// Post:
 ///   reel Fock-cache slots filled for all studio L's in [0, n_microstates).
 void fill_missing_si_focks(
-    const arch::StudioRef&             studio,
     arch::Reel&                        reel,
     const arch::Cassette&              program,
+    const std::vector<int>&            run_microstates,
     int                                Ncore,
     psi::SuperFunctional&              functional,
     const std::shared_ptr<psi::UV>&    uv_potential,
@@ -247,8 +247,7 @@ void fill_missing_si_focks(
 ///   base_densities indexed by occupation bitmask (size 2^M).
 /// Post:
 ///   E_micro[Ls] written for Ls in cassette \ program.
-void build_si_microstate_focks(const arch::StudioRef&             studio,
-                               const arch::Reel&                  reel,
+void build_si_microstate_focks(const arch::Reel&                  reel,
                                const arch::Cassette&              cassette,
                                const arch::Cassette&              program,
                                const SharedMatrix&                H,
@@ -270,8 +269,7 @@ void build_si_microstate_focks(const arch::StudioRef&             studio,
 /// Post:
 ///   F_reks_MO is symmetric, MO-basis coupling Fock.
 ///   reel.lagrangians resized to studio.data->n_lagrangian_pairs and filled.
-void assemble_F_reks_MO(const arch::StudioRef&             studio,
-                        arch::Reel&                        reel,
+void assemble_F_reks_MO(arch::Reel&                        reel,
                         const arch::Cassette&              program,
                         const std::vector<double>&         C_micro,
                         const std::vector<SharedMatrix>&   F_MO_alpha_sa,

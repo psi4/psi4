@@ -42,16 +42,11 @@ namespace colorist {
 /// Diabatic 1-RDM tensor in the active orbital basis. Layout
 ///   rho[((i*n_si + j)*n_active + p)*n_active + q]
 /// where (i, j) index into edit_list.K_indices. Off-diagonal blocks come
-/// from studio.fns->compute_SI_RDM_block called per (K_i, K_j) pair with
+/// from edit_list.compute_SI_RDM_block called per (K_i, K_j) pair with
 /// LOCAL (i, j) storage. Diagonal blocks fill
 /// rho^(KK)_{pp} = sum_M C_M^(K)(fons) * (alpha[p] + beta[p]); p != q
 /// entries inside K = L are identically zero in REKS.
-///
-/// Byte-identical port of REKSActiveSpace::build_diabatic_RDM_tensor
-/// (reks_active_space.cc:1586-1614) using Studio data instead of legacy
-/// REKSActiveSpace member accessors.
-std::vector<double> diabatic_rdm(const arch::StudioRef& studio,
-                                 const arch::Reel&      reel,
+std::vector<double> diabatic_rdm(const arch::Reel&      reel,
                                  const arch::Cassette&  edit_list);
 
 /// Adiabatic cross-state 1-RDM tensor in the active orbital basis. Layout
@@ -60,12 +55,8 @@ std::vector<double> diabatic_rdm(const arch::StudioRef& studio,
 ///   rho_adiab[I,J,p,q] = sum_{K,L} c_I^K c_J^L rho_diab[K,L,p,q]
 /// where sir.coeffs is row-major c_I^K = coeffs[I*n_si + K]. Diagonal
 /// blocks I == J are the per-state active-block 1-RDM rho^(I).
-///
-/// Byte-identical port of REKSActiveSpace::compute_cross_state_RDM
-/// (reks_active_space.cc:1617-1646). Returns empty vector when
-/// sir.n_states < 1 (mirrors legacy guard).
-std::vector<double> adiabatic_rdm(const arch::StudioRef& studio,
-                                  const arch::Reel&      reel,
+/// Returns empty vector when sir.n_states < 1.
+std::vector<double> adiabatic_rdm(const arch::Reel&      reel,
                                   const arch::Cassette&  edit_list,
                                   const REKSActiveSpace::SIResult& sir);
 

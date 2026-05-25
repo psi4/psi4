@@ -74,7 +74,9 @@ struct DiagDeps {
 };
 
 struct PairDeps {
-    std::vector<int>           microstate_reads;   // L indices read from E_micro[L]
+    // Complete F_MO[L] footprint of this pair's off-diagonal element: the L read from
+    // E_micro[L] plus the L1/L2 carriers of its K2b_Fock deltas, pre-unioned by codegen.
+    std::vector<int>           fock_footprint;
     std::vector<int>           n_geminal_reads;
     std::vector<int>           m_geminal_reads;
     std::vector<DeltaKey>      delta_reads;
@@ -133,14 +135,6 @@ struct StudioData {
 
     int                     n_delta_specs;            // 0 if the variant has no off-diagonal delta integrals
     const DeltaSpec*        delta_specs;              // length n_delta_specs
-    int                     n_fock_microstate_Ls;     // sorted-unique L1/L2 from K2b_Fock specs
-    const int*              fock_microstate_Ls;       // length n_fock_microstate_Ls
-
-    // Jagged SI-walk coverage: row K spans [si_cov_offsets[K], si_cov_offsets[K+1]).
-    // Union of DIAG_DEPS[K].microstate_writes, E-term L's involving row K, and
-    // FOCK_MICROSTATE_LS when any K2 term involves row K.
-    const int*              si_cov_data;
-    const int*              si_cov_offsets;           // length n_configs + 1
 
     // (K_i, K_j) pairs (K_i < K_j) that need a B50 ERI tile.
     int                     n_b50_pairs;
@@ -215,8 +209,7 @@ struct StudioRef {
 StudioRef make_studio(int N, int M, int scheme, int spin);
 
 // Driver-side gate: returns true iff make_studio(N,M,scheme,spin) is registered.
-// Driver consults this before calling make_studio; unsupported variants fall
-// back to legacy-only execution without throwing.
+// The driver consults this before make_studio and throws on an unregistered variant.
 bool variant_supported(int N, int M, int scheme, int spin);
 
 // Canonical SA pool indices per variant. Hand-rolled switch over s.variant

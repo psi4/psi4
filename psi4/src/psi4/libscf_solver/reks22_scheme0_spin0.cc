@@ -313,11 +313,6 @@ bool has_b50_pair(int K_i, int K_j) {
 
 constexpr int N_DELTAS = 0;
 
-constexpr int N_FOCK_LS = 0;
-
-constexpr int SI_COV_DATA[10] = { 0, 1, 2, 3, 2, 3, 0, 1, 2, 3 };
-constexpr int SI_COV_OFFSETS[N_CONFIGS + 1] = { 0, 4, 6, 10 };
-
 constexpr int N_B50_PAIRS = 0;
 
 // Display labels (studio-basis indexing, length = N_CONFIGS)
@@ -346,10 +341,6 @@ const StudioData STUDIO_DATA = {
     DIAG_DEPS,
     N_DELTAS,
     nullptr,
-    N_FOCK_LS,
-    nullptr,
-    SI_COV_DATA,
-    SI_COV_OFFSETS,
     N_B50_PAIRS,
     nullptr,
     SI_CONFIG_NAMES,

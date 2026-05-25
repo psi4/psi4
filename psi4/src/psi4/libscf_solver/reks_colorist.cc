@@ -37,19 +37,18 @@ namespace psi {
 namespace reks {
 namespace colorist {
 
-std::vector<double> diabatic_rdm(const arch::StudioRef& studio,
-                                 const arch::Reel&      reel,
+std::vector<double> diabatic_rdm(const arch::Reel&      reel,
                                  const arch::Cassette&  edit_list) {
     const int    n_si    = static_cast<int>(edit_list.K_indices.size());
-    const int    N_act   = studio.data->n_active_orbitals;
-    const int    n_mic   = studio.data->n_microstates;
+    const int    N_act   = edit_list.n_active_orbitals();
+    const int    n_mic   = edit_list.n_catalog_microstates();
     const size_t N2      = static_cast<size_t>(N_act) * static_cast<size_t>(N_act);
     const size_t n_pair  = static_cast<size_t>(n_si) * static_cast<size_t>(n_si);
 
     std::vector<double> rho(n_pair * N2, 0.0);
     if (n_si < 1) return rho;
 
-    // Off-diagonal blocks (K_i != K_j) via per-pair Studio function over
+    // Off-diagonal blocks (K_i != K_j) via the per-pair cassette formula over
     // edit_list.K_indices (mirrors editor::compute_SI_overlap / SI_hamiltonian).
     for (int i = 0; i < n_si; ++i) {
         const int K_i = edit_list.K_indices[i];
@@ -58,25 +57,23 @@ std::vector<double> diabatic_rdm(const arch::StudioRef& studio,
             const int K_j = edit_list.K_indices[j];
             double* block =
                 &rho[(static_cast<size_t>(i) * n_si + j) * N2];
-            studio.fns->compute_SI_RDM_block(K_i, K_j, reel.fon_state,
-                                             block, N_act);
+            edit_list.compute_SI_RDM_block(K_i, K_j, reel.fon_state,
+                                           block, N_act);
         }
     }
 
     // Diagonal blocks: rho^(KK)_{pp} = sum_M C_M^(K) * (alpha + beta).
-    // Mirrors REKSActiveSpace::build_diabatic_RDM_tensor (reks_active_space.cc:1598-1611).
     std::vector<double> C_M(static_cast<size_t>(n_mic));
     for (int i = 0; i < n_si; ++i) {
         const int K = edit_list.K_indices[i];
-        studio.fns->compute_C_L(K, reel.fon_state, C_M);
+        edit_list.compute_C_L(K, reel.fon_state, C_M);
         double* block =
             &rho[(static_cast<size_t>(i) * n_si + i) * N2];
         for (int p = 0; p < N_act; ++p) {
             double n_p = 0.0;
-            for (int M : studio.data->diag_deps[K].microstate_writes) {
-                n_p += C_M[M] * static_cast<double>(
-                    studio.data->microstates[M].alpha[p] +
-                    studio.data->microstates[M].beta[p]);
+            for (int M : edit_list.config_microstate_writes(K)) {
+                const auto& m = edit_list.microstate(M);
+                n_p += C_M[M] * static_cast<double>(m.alpha[p] + m.beta[p]);
             }
             block[static_cast<size_t>(p) * N_act + p] = n_p;
         }
@@ -85,17 +82,16 @@ std::vector<double> diabatic_rdm(const arch::StudioRef& studio,
     return rho;
 }
 
-std::vector<double> adiabatic_rdm(const arch::StudioRef& studio,
-                                  const arch::Reel&      reel,
+std::vector<double> adiabatic_rdm(const arch::Reel&      reel,
                                   const arch::Cassette&  edit_list,
                                   const REKSActiveSpace::SIResult& sir) {
     if (sir.n_states < 1) return {};
 
     const int    n_si  = sir.n_states;
-    const int    N_act = studio.data->n_active_orbitals;
+    const int    N_act = edit_list.n_active_orbitals();
     const size_t N2    = static_cast<size_t>(N_act) * static_cast<size_t>(N_act);
 
-    std::vector<double> rho_diab = diabatic_rdm(studio, reel, edit_list);
+    std::vector<double> rho_diab = diabatic_rdm(reel, edit_list);
     if (static_cast<int>(edit_list.K_indices.size()) != n_si) {
         throw PSIEXCEPTION(
             "colorist::adiabatic_rdm: edit_list.K_indices size (" +

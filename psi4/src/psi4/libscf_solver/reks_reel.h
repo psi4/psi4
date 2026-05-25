@@ -29,6 +29,7 @@
 #pragma once
 
 #include "reks_arch.h"
+#include "reks_cassette.h"  // RunPlan (active-only allocation)
 
 #include "psi4/libmints/dimension.h"
 #include "psi4/libmints/matrix.h"
@@ -110,6 +111,29 @@ void allocate_reel(Reel& reel,
                    StudioRef studio,
                    const Dimension& nsopi,
                    int nso);
+
+/// Allocate the expensive per-microstate objects for the SCF live set, before
+/// SCF (staged allocation):
+///   - F_MO_alpha[L], F_MO_beta[L] (nso x nso) for L in plan.sa_active
+///   - base_densities[p] (nsopi x nsopi) for p in plan.referenced_bitmask and
+///     for the core-only seed p=0 (always, since it seeds every pattern)
+/// Inactive L and unreferenced bitmasks stay null. Indices stay global; no remap.
+/// Called once at init after the RunPlan is built, before allocate_reel's aliases
+/// are captured by the host.
+void allocate_active_matrices(Reel&            reel,
+                              const RunPlan&   plan,
+                              const Dimension& nsopi,
+                              int              nso);
+
+/// Allocate the SI-only Fock matrices at the SCF->PostSCF boundary: F_MO_alpha[L],
+/// F_MO_beta[L] (nso x nso) for L in plan.si_sa_active that are NOT in
+/// plan.sa_active (the gap). These need the converged SCF orbitals and so cannot
+/// be filled earlier. base densities are not staged (referenced bitmasks span the
+/// whole run and are allocated up front by allocate_active_matrices). The caller
+/// must refresh any host-side alias of reel.F_MO_alpha/beta after this call.
+void allocate_si_gap(Reel&          reel,
+                     const RunPlan& plan,
+                     int            nso);
 
 /// RAII overlay for reel.fon_state. Replaces fon_state with the supplied
 /// snapshot on construction and restores the previous one on destruction.

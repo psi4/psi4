@@ -94,17 +94,20 @@ class REKS : public HF {
     /// average). compute_si() iterates these over editor:: free functions.
     std::vector<reks::arch::Cassette> edit_lists_;
 
-    std::vector<double> dispatch_target_gradient(const std::vector<double>& E_micro);
-    std::vector<double> dispatch_target_hessian(const std::vector<double>& E_micro);
+    /// Run-wide active set: union of program_ and all
+    /// edit_lists_ coverage, computed once at init. The allocation ceiling and
+    /// global-L membership authority for active-only allocation. NO remap.
+    reks::arch::RunPlan run_plan_;
 
-    void dispatch_assemble_F_reks_MO();
+    std::vector<double> compute_target_gradient(const std::vector<double>& E_micro);
+    std::vector<double> compute_target_hessian(const std::vector<double>& E_micro);
 
-    /// Dispatch wrapper for base density build. Legacy path runs the
-    /// REKS::build_base_densities body in-place; Studio path delegates to
-    /// director::build_base_densities writing reel_.base_densities (aliased to
-    /// legacy base_densities_ at allocate time, so downstream readers are
-    /// unaffected).
-    void dispatch_build_base_densities();
+    void assemble_F_reks_MO();
+
+    /// Host adapter for the base-density build: delegates to
+    /// director::build_base_densities, writing reel_.base_densities (aliased to
+    /// base_densities_ at allocate time, so downstream readers are unaffected).
+    void build_base_densities();
 
     /// Member-context adapter from the HF SCF driver (form_G) into the director
     /// free-function pipeline for the SA per-L Focks. Runs, in order:
@@ -118,14 +121,11 @@ class REKS : public HF {
     /// SharedMatrix containers are aliased into J_core_/J_act_/... so
     /// assemble_K_pattern reads them unchanged. SI L's outside the program set
     /// are filled post-SCF by director::fill_missing_si_focks (compute_si).
-    void dispatch_build_sa_focks();
+    void build_sa_focks();
 
-    /// Dispatch wrapper for alpha/beta base-density bitmask lookup used by
-    /// compute_E breakdown. Legacy path forwards to
-    /// active_space_->get_alpha_base_idx / get_beta_base_idx; Studio path
-    /// computes the same sum_i micro.alpha/beta[i] << i from studio_.data.
-    /// Closes the last `active_space_->` reference inside REKS::compute_E.
-    [[nodiscard]] int dispatch_base_idx(int L, bool alpha) const;
+    /// Alpha/beta base-density bitmask for microstate L: sum_i occ[i] << i over
+    /// the active orbitals, read from studio_.data->microstates[L].
+    [[nodiscard]] int base_idx(int L, bool alpha) const;
 
     /// Index into edit_lists_ for the current SI cassette during finalize()'s
     /// post-SCF SI sweep. Set per iteration before helper calls (compute_state_properties,
@@ -459,9 +459,6 @@ class REKS : public HF {
     /// `tag` is appended to the header so the same routine can be called at
     /// different program points (e.g. "after allocate", "after sa_focks").
     void print_memory_footprint(const std::string& tag) const;
-
-    /// Build base density matrices D00, D10, D01, D11
-    void build_base_densities();
 
     /// Compute microstate energies E_L
     void compute_sa_energies();

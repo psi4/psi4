@@ -50,14 +50,13 @@ void allocate_reel(Reel& reel,
     reel.E_micro.assign(n_micro, 0.0);
     reel.C_micro.assign(n_micro, 0.0);
 
-    reel.F_MO_alpha.resize(n_micro);
-    reel.F_MO_beta .resize(n_micro);
-    for (int L = 0; L < n_micro; ++L) {
-        reel.F_MO_alpha[L] = std::make_shared<Matrix>(
-            "F_alpha_MO L=" + std::to_string(L), nso, nso);
-        reel.F_MO_beta[L] = std::make_shared<Matrix>(
-            "F_beta_MO L=" + std::to_string(L), nso, nso);
-    }
+    // Pointer vectors stay full-size (global L); the expensive per-microstate
+    // Fock matrices are allocated active-only by allocate_active_matrices (SA
+    // set, before SCF) and allocate_si_gap (SI-only gap, at the PostSCF entry).
+    // Inactive entries stay null -- a stray full-range deref crashes (the null
+    // contract).
+    reel.F_MO_alpha.assign(n_micro, SharedMatrix{});
+    reel.F_MO_beta .assign(n_micro, SharedMatrix{});
 
     reel.F_alpha_AO_buffer = std::make_shared<Matrix>(
         "F_alpha_AO_buffer", nsopi, nsopi);
@@ -72,11 +71,9 @@ void allocate_reel(Reel& reel,
     reel.F_reks = std::make_shared<Matrix>("F_REKS (coupling)", nsopi, nsopi);
     // reel.F_reks_MO is lazy: nso x nso, created on first form_F.
 
-    reel.base_densities.resize(n_base);
-    for (int p = 0; p < n_base; ++p) {
-        reel.base_densities[p] = std::make_shared<Matrix>(
-            "D_base_" + std::to_string(p), nsopi, nsopi);
-    }
+    // Bitmask-indexed pointer vector stays full-size (2^M); only referenced
+    // bitmasks are allocated by allocate_active_matrices, the rest stay null.
+    reel.base_densities.assign(n_base, SharedMatrix{});
 
     reel.lagrangians.assign(studio.data->n_lagrangian_pairs, 0.0);
     reel.lagrangians_frozen = false;
@@ -86,6 +83,47 @@ void allocate_reel(Reel& reel,
 
     // JK cache and active_eri are lazy: allocated on first build_sa_focks /
     // compute_active_mo_eri call in Phase 1.
+}
+
+void allocate_active_matrices(Reel&            reel,
+                              const RunPlan&   plan,
+                              const Dimension& nsopi,
+                              int              nso) {
+    // SA live set: per-microstate Fock matrices rebuilt every SCF iteration.
+    for (int L : plan.sa_active) {
+        reel.F_MO_alpha[L] = std::make_shared<Matrix>(
+            "F_alpha_MO L=" + std::to_string(L), nso, nso);
+        reel.F_MO_beta[L] = std::make_shared<Matrix>(
+            "F_beta_MO L=" + std::to_string(L), nso, nso);
+    }
+
+    // Base densities for every referenced bitmask, plus the core-only seed p=0
+    // (allocated unconditionally: build_base_densities copies it into every
+    // other pattern whether or not 0 is itself referenced).
+    if (!reel.base_densities[0]) {
+        reel.base_densities[0] =
+            std::make_shared<Matrix>("D_base_0", nsopi, nsopi);
+    }
+    for (int p : plan.referenced_bitmask) {
+        if (!reel.base_densities[p]) {
+            reel.base_densities[p] = std::make_shared<Matrix>(
+                "D_base_" + std::to_string(p), nsopi, nsopi);
+        }
+    }
+}
+
+void allocate_si_gap(Reel&          reel,
+                     const RunPlan& plan,
+                     int            nso) {
+    // Gap = si_sa_active \ sa_active. plan.active_L marks si_sa_active; an entry
+    // already non-null is an SA microstate (allocated pre-SCF) -- skip it.
+    for (int L : plan.si_sa_active) {
+        if (reel.F_MO_alpha[L]) continue;  // shared with SA, reuse in place
+        reel.F_MO_alpha[L] = std::make_shared<Matrix>(
+            "F_alpha_MO L=" + std::to_string(L), nso, nso);
+        reel.F_MO_beta[L] = std::make_shared<Matrix>(
+            "F_beta_MO L=" + std::to_string(L), nso, nso);
+    }
 }
 
 }  // namespace arch

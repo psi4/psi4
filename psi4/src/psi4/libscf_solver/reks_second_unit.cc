@@ -62,13 +62,11 @@ struct SideOps {
     const std::vector<int>& (*get_active)(const arch::Cassette&);
     // Side's geminal_reads list in a DiagDeps row.
     const std::vector<int>& (*get_reads)(const arch::DiagDeps&);
-    // Pointer-to-data-member into StudioFns for the side's d/d2 C function pointer.
-    decltype(arch::StudioFns::compute_n_weight_derivs)
-        arch::StudioFns::* weight_derivs;
-    decltype(arch::StudioFns::compute_n_mixed_weight_derivs)
-        arch::StudioFns::* mixed_derivs;
-    // Side's geminal_templates array on StudioData.
-    const arch::GeminalTemplate* (*get_templates)(const arch::StudioData&);
+    // Pointer-to-member of Cassette for the side's d/d2 C weight-deriv formula.
+    decltype(&arch::Cassette::compute_n_weight_derivs)       weight_derivs;
+    decltype(&arch::Cassette::compute_n_mixed_weight_derivs) mixed_derivs;
+    // Side's geminal_templates array, read through the cassette.
+    const arch::GeminalTemplate* (*get_templates)(const arch::Cassette&);
     const char* name;
 };
 
@@ -76,18 +74,18 @@ inline const SideOps N_SIDE = {
     [](arch::FONSnapshot& s) -> std::vector<arch::GeminalFON>& { return s.n_fons; },
     [](const arch::Cassette& c) -> const std::vector<int>& { return c.n_geminals_active; },
     [](const arch::DiagDeps& d) -> const std::vector<int>& { return d.n_geminal_reads; },
-    &arch::StudioFns::compute_n_weight_derivs,
-    &arch::StudioFns::compute_n_mixed_weight_derivs,
-    [](const arch::StudioData& d) -> const arch::GeminalTemplate* { return d.n_geminal_templates; },
+    &arch::Cassette::compute_n_weight_derivs,
+    &arch::Cassette::compute_n_mixed_weight_derivs,
+    [](const arch::Cassette& c) -> const arch::GeminalTemplate* { return c.n_geminal_templates(); },
     "n"
 };
 inline const SideOps M_SIDE = {
     [](arch::FONSnapshot& s) -> std::vector<arch::GeminalFON>& { return s.m_fons; },
     [](const arch::Cassette& c) -> const std::vector<int>& { return c.m_geminals_active; },
     [](const arch::DiagDeps& d) -> const std::vector<int>& { return d.m_geminal_reads; },
-    &arch::StudioFns::compute_m_weight_derivs,
-    &arch::StudioFns::compute_m_mixed_weight_derivs,
-    [](const arch::StudioData& d) -> const arch::GeminalTemplate* { return d.m_geminal_templates; },
+    &arch::Cassette::compute_m_weight_derivs,
+    &arch::Cassette::compute_m_mixed_weight_derivs,
+    [](const arch::Cassette& c) -> const arch::GeminalTemplate* { return c.m_geminal_templates(); },
     "m"
 };
 
@@ -115,12 +113,11 @@ MicroSolverConfig make_microsolver_config(const Config1DNR& preset,
 // the selected side. The state-specific FON for g is anchored on the
 // indicator-K within the current cassette (VIEW §3.3). If no cassette config
 // reads g, the geminal is not active for this edit_list and the caller skips it.
-int find_primary_K(const arch::StudioRef& studio,
-                   const arch::Cassette&  edit_list,
+int find_primary_K(const arch::Cassette&  edit_list,
                    const SideOps&         side,
                    int                    g) {
     for (int K : edit_list.K_indices) {
-        const auto& reads = side.get_reads(studio.data->diag_deps[K]);
+        const auto& reads = side.get_reads(edit_list.diag_deps(K));
         if (std::find(reads.begin(), reads.end(), g) != reads.end()) return K;
     }
     return -1;
@@ -135,7 +132,7 @@ int find_primary_K(const arch::StudioRef& studio,
 // Generic N: 1D / 2D / 3D / ... all go through this function. FONMicroSolver
 // is N-dim natively; Hessian uses side.weight_derivs for diag and
 // side.mixed_derivs for off-diag (zero when gs[i] == gs[j]).
-double run_nd_group(const arch::StudioRef&     studio,
+double run_nd_group(const arch::Cassette&      edit_list,
                     int                        K,
                     const std::vector<int>&    gs,
                     const SideOps&             side,
@@ -145,12 +142,21 @@ double run_nd_group(const arch::StudioRef&     studio,
                     int                        debug_level) {
     const int N       = static_cast<int>(gs.size());
     const int n_micro = static_cast<int>(E_micro.size());
-    assert(n_micro == studio.data->n_microstates);
+    assert(n_micro == edit_list.n_catalog_microstates());
     // compute_C_L / weight_derivs touch only diag_deps[K].microstate_writes;
     // elsewhere outputs are 0. Sum only over that set.
-    const std::vector<int>& Ls = studio.data->diag_deps[K].microstate_writes;
-    const auto weight_derivs = studio.fns->*(side.weight_derivs);
-    const auto mixed_derivs  = studio.fns->*(side.mixed_derivs);
+    const std::vector<int>& Ls = edit_list.config_microstate_writes(K);
+    auto weight_derivs = [&edit_list, &side](int Kc, int g,
+                                             const arch::FONSnapshot& f,
+                                             std::vector<double>& dC_,
+                                             std::vector<double>& d2C_) {
+        (edit_list.*(side.weight_derivs))(Kc, g, f, dC_, d2C_);
+    };
+    auto mixed_derivs = [&edit_list, &side](int Kc, int gi, int gj,
+                                            const arch::FONSnapshot& f,
+                                            std::vector<double>& d2Cm) {
+        (edit_list.*(side.mixed_derivs))(Kc, gi, gj, f, d2Cm);
+    };
 
     // Pre-allocated work buffers shared across all objective evaluations of
     // this group (one run_nd_group call = multistart * NR iters * 3 lambdas).
@@ -166,10 +172,10 @@ double run_nd_group(const arch::StudioRef&     studio,
 
     FONObjective obj;
     obj.ndim = N;
-    obj.energy = [&studio, K, &E_micro, &snap, &Ls, write_x, &C_K]
+    obj.energy = [&edit_list, K, &E_micro, &snap, &Ls, write_x, &C_K]
                  (const std::vector<double>& x) {
         write_x(x);
-        studio.fns->compute_C_L(K, snap, C_K);
+        edit_list.compute_C_L(K, snap, C_K);
         double E = 0.0;
         for (int L : Ls) E += C_K[L] * E_micro[L];
         return E;
@@ -296,17 +302,16 @@ double run_nd_group(const arch::StudioRef&     studio,
 // descent guarantee converges by theory; if a variant fails to converge
 // here, that is a physical bug in the solver / Hessian assembly, not a
 // case for cap'ing the loop.
-void optimize_side(const arch::StudioRef&     studio,
-                   const arch::Cassette&      edit_list,
+void optimize_side(const arch::Cassette&      edit_list,
                    const SideOps&             side,
                    const std::vector<double>& E_micro,
                    arch::FONSnapshot&         snap,
                    int                        debug_level) {
     std::map<int, std::vector<int>> groups;
-    const auto* templates = side.get_templates(*studio.data);
+    const auto* templates = side.get_templates(edit_list);
     for (int g : side.get_active(edit_list)) {
         if (templates[g].scheme == 0) continue;
-        int K = find_primary_K(studio, edit_list, side, g);
+        int K = find_primary_K(edit_list, side, g);
         if (K < 0) continue;
         groups[K].push_back(g);
     }
@@ -317,7 +322,7 @@ void optimize_side(const arch::StudioRef&     studio,
         double max_delta = 0.0;
         for (const auto& kv : groups) {
             max_delta = std::max(max_delta,
-                run_nd_group(studio, kv.first, kv.second, side,
+                run_nd_group(edit_list, kv.first, kv.second, side,
                              E_micro, preset, snap, debug_level));
         }
         if (debug_level >= 1) {
@@ -330,14 +335,13 @@ void optimize_side(const arch::StudioRef&     studio,
 
 }  // namespace
 
-PostSCFState optimize_fons(const arch::StudioRef&     studio,
-                           const arch::Cassette&      edit_list,
+PostSCFState optimize_fons(const arch::Cassette&      edit_list,
                            const arch::FONSnapshot&   fons_initial,
                            const std::vector<double>& E_micro,
                            int                        debug_level) {
     arch::FONSnapshot snap = fons_initial;
-    optimize_side(studio, edit_list, N_SIDE, E_micro, snap, debug_level);
-    optimize_side(studio, edit_list, M_SIDE, E_micro, snap, debug_level);
+    optimize_side(edit_list, N_SIDE, E_micro, snap, debug_level);
+    optimize_side(edit_list, M_SIDE, E_micro, snap, debug_level);
     return PostSCFState{ std::move(snap.n_fons), std::move(snap.m_fons) };
 }
 

@@ -41,14 +41,14 @@ namespace reks { class ActiveEriTiles; }
 namespace reks {
 namespace editor {
 
-/// Build the n x n SI Hamiltonian over edit_list.K_indices via Studio
-/// dispatch. Diagonal H[i,i] = sum_L C_L(K_i) * E_micro[L]; off-diagonal via
-/// compute_H_offdiag. The deltas vector is built from studio.data->delta_specs
-/// (length n_delta_specs; empty for variants without off-diagonal delta
-/// integrals such as REKS(2,2)). B50 scaling fires when hf_exchange_fraction
-/// is below 1. H is resized to n*n; n_out returns edit_list.K_indices.size().
-void compute_SI_hamiltonian(const arch::StudioRef&            studio,
-                            const arch::Reel&                 reel,
+/// Build the n x n SI Hamiltonian over edit_list.K_indices via the cassette's
+/// capability formulas. Diagonal H[i,i] = sum_L C_L(K_i) * E_micro[L];
+/// off-diagonal via compute_H_offdiag. The deltas vector is built from the
+/// cassette's delta specs (length n_delta_specs(); empty for variants without
+/// off-diagonal delta integrals such as REKS(2,2)). B50 scaling fires when
+/// hf_exchange_fraction is below 1. H is resized to n*n; n_out returns
+/// edit_list.K_indices.size().
+void compute_SI_hamiltonian(const arch::Reel&                 reel,
                             const arch::Cassette&             edit_list,
                             const std::vector<double>&        E_micro,
                             const std::vector<SharedMatrix>&  F_alpha_MO,
@@ -61,10 +61,9 @@ void compute_SI_hamiltonian(const arch::StudioRef&            studio,
                             int&                              n_out);
 
 /// Build the n x n SI overlap over edit_list.K_indices via per-pair
-/// Studio compute_S_overlap (mirrors compute_SI_hamiltonian). S is resized
+/// compute_S_overlap (mirrors compute_SI_hamiltonian). S is resized
 /// to n*n; n_out returns edit_list.K_indices.size().
-void compute_SI_overlap(const arch::StudioRef& studio,
-                        const arch::Reel&      reel,
+void compute_SI_overlap(const arch::Reel&      reel,
                         const arch::Cassette&  edit_list,
                         std::vector<double>&   S,
                         int&                   n_out);
@@ -73,15 +72,12 @@ void compute_SI_overlap(const arch::StudioRef& studio,
 /// when S == I (off-diagonal magnitude below 1e-12) and to regularized
 /// generalized diagonalization (Tikhonov + penalty) otherwise. Logs the
 /// SI eigenvalue composition (|w_j| > 5%, w_j = c_j*(Sc)_j) using
-/// studio.data->si_config_names when available, with edit_list.K_indices
+/// edit_list.si_config_name(K) when available, with edit_list.K_indices
 /// providing the j -> config index mapping (J selects K = edit_list.K_indices[j]).
 ///
 /// H and S are consumed; the returned SIResult retains copies in
-/// .hamiltonian / .overlap. Body byte-identical to the legacy
-/// REKSActiveSpace::diagonalize_hamiltonian (reks_active_space.cc:969-1072),
-/// without the implicit `this->reel_` dependency.
-REKSActiveSpace::SIResult diagonalize_H_S(const arch::StudioRef& studio,
-                                          const arch::Cassette&  edit_list,
+/// .hamiltonian / .overlap.
+REKSActiveSpace::SIResult diagonalize_H_S(const arch::Cassette&  edit_list,
                                           std::vector<double>    H,
                                           std::vector<double>    S,
                                           int                    n);

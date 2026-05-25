@@ -44,11 +44,10 @@ namespace psi {
 namespace reks {
 namespace director {
 
-void compute_weights(const arch::StudioRef&  studio,
-                     const arch::Reel&       reel,
+void compute_weights(const arch::Reel&       reel,
                      const arch::Cassette&   program,
                      std::vector<double>&    C_L) {
-    const int n_micro_studio = studio.data->n_microstates;
+    const int n_micro_studio = program.n_catalog_microstates();
     C_L.assign(static_cast<size_t>(n_micro_studio), 0.0);
 
     thread_local std::vector<double> C_K;
@@ -57,19 +56,18 @@ void compute_weights(const arch::StudioRef&  studio,
     for (int i = 0; i < n_K; ++i) {
         const int    K   = program.K_indices[i];
         const double w_K = program.K_weights[i];
-        studio.fns->compute_C_L(K, reel.fon_state, C_K);
-        for (int L : studio.data->diag_deps[K].microstate_writes)
+        program.compute_C_L(K, reel.fon_state, C_K);
+        for (int L : program.config_microstate_writes(K))
             C_L[L] += w_K * C_K[L];
     }
 }
 
-void compute_n_target_gradient(const arch::StudioRef&     studio,
-                               const arch::Reel&          reel,
+void compute_n_target_gradient(const arch::Reel&          reel,
                                const arch::Cassette&      program,
                                const std::vector<double>& E_micro,
                                std::vector<double>&       grad) {
-    const int n_micro_studio = studio.data->n_microstates;
-    const int n_p            = studio.data->n_n_geminals;
+    const int n_micro_studio = program.n_catalog_microstates();
+    const int n_p            = program.n_n_geminals();
     grad.assign(static_cast<size_t>(n_p), 0.0);
 
     thread_local std::vector<double> dC, d2C, dC_acc;
@@ -78,29 +76,28 @@ void compute_n_target_gradient(const arch::StudioRef&     studio,
     if (static_cast<int>(dC_acc.size()) < n_micro_studio) dC_acc.resize(n_micro_studio);
     const int n_K = static_cast<int>(program.K_indices.size());
     for (int p = 0; p < n_p; ++p) {
-        for (int L : program.microstates_to_build_F_MO) dC_acc[L] = 0.0;
+        for (int L : program.microstates()) dC_acc[L] = 0.0;
         for (int i = 0; i < n_K; ++i) {
             const int    K   = program.K_indices[i];
             const double w_K = program.K_weights[i];
-            studio.fns->compute_n_weight_derivs(K, p, reel.fon_state, dC, d2C);
-            for (int L : studio.data->diag_deps[K].microstate_writes)
+            program.compute_n_weight_derivs(K, p, reel.fon_state, dC, d2C);
+            for (int L : program.config_microstate_writes(K))
                 dC_acc[L] += w_K * dC[L];
         }
         double g_p = 0.0;
-        for (int L : program.microstates_to_build_F_MO)
+        for (int L : program.microstates())
             g_p += dC_acc[L] * E_micro[L];
         grad[p] = g_p;
     }
     // HS contributes zero to derivatives (HS microstate has no FON dep).
 }
 
-void compute_n_target_hessian(const arch::StudioRef&     studio,
-                              const arch::Reel&          reel,
+void compute_n_target_hessian(const arch::Reel&          reel,
                               const arch::Cassette&      program,
                               const std::vector<double>& E_micro,
                               std::vector<double>&       H) {
-    const int n_micro_studio = studio.data->n_microstates;
-    const int n_p            = studio.data->n_n_geminals;
+    const int n_micro_studio = program.n_catalog_microstates();
+    const int n_p            = program.n_n_geminals();
     H.assign(static_cast<size_t>(n_p) * static_cast<size_t>(n_p), 0.0);
 
     thread_local std::vector<double> dC, d2C, d2C_acc, d2C_mix;
@@ -112,16 +109,16 @@ void compute_n_target_hessian(const arch::StudioRef&     studio,
 
     // Diagonal H[p,p] = sum_L (d2 C_L / dn_p^2) * E_micro[L].
     for (int p = 0; p < n_p; ++p) {
-        for (int L : program.microstates_to_build_F_MO) d2C_acc[L] = 0.0;
+        for (int L : program.microstates()) d2C_acc[L] = 0.0;
         for (int i = 0; i < n_K; ++i) {
             const int    K   = program.K_indices[i];
             const double w_K = program.K_weights[i];
-            studio.fns->compute_n_weight_derivs(K, p, reel.fon_state, dC, d2C);
-            for (int L : studio.data->diag_deps[K].microstate_writes)
+            program.compute_n_weight_derivs(K, p, reel.fon_state, dC, d2C);
+            for (int L : program.config_microstate_writes(K))
                 d2C_acc[L] += w_K * d2C[L];
         }
         double H_pp = 0.0;
-        for (int L : program.microstates_to_build_F_MO)
+        for (int L : program.microstates())
             H_pp += d2C_acc[L] * E_micro[L];
         H[p * n_p + p] = H_pp;
     }
@@ -129,18 +126,18 @@ void compute_n_target_hessian(const arch::StudioRef&     studio,
     // Off-diagonal H[p,q] from mixed second derivatives.
     for (int p = 0; p < n_p; ++p) {
         for (int q = p + 1; q < n_p; ++q) {
-            for (int L : program.microstates_to_build_F_MO) d2C_acc[L] = 0.0;
+            for (int L : program.microstates()) d2C_acc[L] = 0.0;
             for (int i = 0; i < n_K; ++i) {
                 const int    K   = program.K_indices[i];
                 const double w_K = program.K_weights[i];
-                studio.fns->compute_n_mixed_weight_derivs(K, p, q,
-                                                          reel.fon_state,
-                                                          d2C_mix);
-                for (int L : studio.data->diag_deps[K].microstate_writes)
+                program.compute_n_mixed_weight_derivs(K, p, q,
+                                                      reel.fon_state,
+                                                      d2C_mix);
+                for (int L : program.config_microstate_writes(K))
                     d2C_acc[L] += w_K * d2C_mix[L];
             }
             double H_pq = 0.0;
-            for (int L : program.microstates_to_build_F_MO)
+            for (int L : program.microstates())
                 H_pq += d2C_acc[L] * E_micro[L];
             H[p * n_p + q] = H_pq;
             H[q * n_p + p] = H_pq;
@@ -156,12 +153,10 @@ double compute_E_SA(const std::vector<double>& E_micro,
     return E_SA;
 }
 
-double compute_f_eff(const arch::StudioRef&    studio,
-                     const arch::Cassette&     program,
+double compute_f_eff(const arch::Cassette&     program,
                      const arch::FONSnapshot&  fons,
                      int                       orbital_idx) {
-    const int n_micro = studio.data->n_microstates;
-    const auto* microstates = studio.data->microstates;
+    const int n_micro = program.n_catalog_microstates();
 
     double f_eff = 0.0;
     thread_local std::vector<double> C_K;
@@ -170,30 +165,31 @@ double compute_f_eff(const arch::StudioRef&    studio,
     for (int i = 0; i < n_K; ++i) {
         const int    K   = program.K_indices[i];
         const double w_K = program.K_weights[i];
-        studio.fns->compute_C_L(K, fons, C_K);
+        program.compute_C_L(K, fons, C_K);
         double occ = 0.0;
-        for (int L : studio.data->diag_deps[K].microstate_writes) {
+        for (int L : program.config_microstate_writes(K)) {
+            const auto& m = program.microstate(L);
             occ += C_K[L] * static_cast<double>(
-                       microstates[L].alpha[orbital_idx] +
-                       microstates[L].beta[orbital_idx]);
+                       m.alpha[orbital_idx] + m.beta[orbital_idx]);
         }
         f_eff += w_K * occ;
     }
     return 0.5 * f_eff;
 }
 
-void build_base_densities(const arch::StudioRef&  studio,
+void build_base_densities(const arch::Cassette&   cassette,
+                          const std::vector<int>& referenced_bitmasks,
                           arch::Reel&             reel,
                           int                     Ncore,
                           const std::vector<int>& active_mo,
                           const SharedMatrix&     Ca) {
     const int nso      = Ca->rowspi()[0];
     const int nmo      = Ca->colspi()[0];
-    const int n_active = studio.data->n_active_orbitals;
-    const int n_base   = static_cast<int>(reel.base_densities.size());
+    const int n_active = cassette.n_active_orbitals();
     double**  Cp       = Ca->pointer(0);
 
-    // Pattern 0 = core only (D = C_core C_core^T).
+    // Pattern 0 = core only (D = C_core C_core^T). Always built: it is the seed
+    // copied into every other pattern, whether or not 0 is itself referenced.
     reel.base_densities[0]->zero();
     if (Ncore > 0) {
         double** Dp = reel.base_densities[0]->pointer(0);
@@ -201,9 +197,13 @@ void build_base_densities(const arch::StudioRef&  studio,
                 Dp[0], nso);
     }
 
-    // Pattern p>0: copy core, then add c_i c_i^T for each active orbital
-    // i with bit i set in p.
-    for (int p = 1; p < n_base; ++p) {
+    // Pattern p>0: copy core, then add c_i c_i^T for each active orbital i with
+    // bit i set in p. Built ONLY for bitmasks the active pool references (base
+    // density p is populated iff bitmask p is referenced); the rest
+    // are never dereferenced. The full 2^M pattern set is built only when the
+    // pool references it (e.g. full SI).
+    for (int p : referenced_bitmasks) {
+        if (p == 0) continue;  // core-only seed already built above
         reel.base_densities[p]->copy(reel.base_densities[0]);
         double** Dp = reel.base_densities[p]->pointer(0);
         for (int i = 0; i < n_active; ++i) {
@@ -217,7 +217,7 @@ void build_base_densities(const arch::StudioRef&  studio,
 }
 
 void build_jk_cache(
-    const arch::StudioRef&        studio,
+    const arch::Cassette&         cassette,
     arch::Reel&                   reel,
     int                           Ncore,
     const std::vector<int>&       active_mo,
@@ -235,7 +235,7 @@ void build_jk_cache(
     double&                       xc_E_rv,
     double&                       vv10_E_rv) {
     const int nso       = Ca->rowspi()[0];
-    const int n_active  = studio.data->n_active_orbitals;
+    const int n_active  = cassette.n_active_orbitals();
 
     // 1. Build C_core (Ncore cols of Ca) and c_act_i (1 col each).
     double** Cp = Ca->pointer(0);
@@ -355,7 +355,6 @@ void build_jk_cache(
 }
 
 void build_microstate_xc(
-    const arch::StudioRef&        studio,
     arch::Reel&                   reel,
     const arch::Cassette&         cassette,
     int                           Ncore,
@@ -366,8 +365,8 @@ void build_microstate_xc(
     auto& V_xc_alpha_sa = reel.V_xc_alpha_sa;
     auto& V_xc_beta_sa  = reel.V_xc_beta_sa;
     auto& E_xc_sa       = reel.E_xc_sa;
-    const int n_active     = studio.data->n_active_orbitals;
-    const int n_micro      = studio.data->n_microstates;
+    const int n_active     = cassette.n_active_orbitals();
+    const int n_micro      = cassette.n_catalog_microstates();
     const auto& L_list     = cassette.microstates_to_build_F_MO;
     const int n_L          = static_cast<int>(L_list.size());
 
@@ -383,7 +382,7 @@ void build_microstate_xc(
             std::vector<double>(n_p, 0.0));
         for (int idx = 0; idx < n_L; ++idx) {
             const int L = L_list[idx];
-            const auto& m = studio.data->microstates[L];
+            const auto& m = cassette.microstate(L);
             for (int i = 0; i < Ncore; ++i) {
                 occ_alpha[idx][i] = 1.0;
                 occ_beta[idx][i]  = 1.0;
@@ -441,7 +440,7 @@ void build_microstate_xc(
         for (int idx = 0; idx < n_L; ++idx) {
             const int L = L_list[idx];
             E_xc_sa[L] = E_xc_local[idx];
-            const auto& m = studio.data->microstates[L];
+            const auto& m = cassette.microstate(L);
             int alpha_idx = 0, beta_idx = 0;
             for (int i = 0; i < n_active; ++i) {
                 alpha_idx += static_cast<int>(m.alpha[i]) << i;
@@ -461,7 +460,6 @@ void build_microstate_xc(
 }
 
 void build_sa_focks_MO(
-    const arch::StudioRef&             studio,
     arch::Reel&                        reel,
     const arch::Cassette&              cassette,
     int                                Ncore,
@@ -470,8 +468,8 @@ void build_sa_focks_MO(
     const SharedMatrix&                H) {
     const std::vector<SharedMatrix>& V_xc_alpha_sa = reel.V_xc_alpha_sa;
     const std::vector<SharedMatrix>& V_xc_beta_sa  = reel.V_xc_beta_sa;
-    const int n_active = studio.data->n_active_orbitals;
-    const int n_micro  = studio.data->n_microstates;
+    const int n_active = cassette.n_active_orbitals();
+    const int n_micro  = cassette.n_catalog_microstates();
 
     // Fock-basis MOs for the AO->MO transform; the caller snapshots these into
     // reel.Ca_fock_transform once per SCF iter so compute_si() reuses the same
@@ -520,8 +518,8 @@ void build_sa_focks_MO(
         }
     };
 
-    for (int L : cassette.microstates_to_build_F_MO) {
-        const auto& m = studio.data->microstates[L];
+    for (int L : cassette.microstates()) {
+        const auto& m = cassette.microstate(L);
         int alpha_idx = 0, beta_idx = 0;
         for (int i = 0; i < n_active; ++i) {
             alpha_idx += static_cast<int>(m.alpha[i]) << i;
@@ -592,9 +590,9 @@ void build_sa_focks_MO(
 }
 
 void fill_missing_si_focks(
-    const arch::StudioRef&             studio,
     arch::Reel&                        reel,
     const arch::Cassette&              program,
+    const std::vector<int>&            run_microstates,
     int                                Ncore,
     psi::SuperFunctional&              functional,
     const std::shared_ptr<psi::UV>&    uv_potential,
@@ -602,24 +600,26 @@ void fill_missing_si_focks(
     const Dimension&                   nsopi,
     psi::JK&                           jk,
     const SharedMatrix&                H) {
-    const int n_studio = studio.data->n_microstates;
-    std::vector<int>  L_missing;
-    std::vector<char> seen(static_cast<size_t>(n_studio), 0);
-    for (int L : program.microstates_to_build_F_MO) seen[L] = 1;
-    for (int L = 0; L < n_studio; ++L) {
-        if (!seen[L]) L_missing.push_back(L);
+    // Fill the gap: run-wide active microstates (run_microstates == si_sa_active)
+    // that the SCF program did not build. NOT the full catalog complement -- only
+    // the SI cassettes' coverage outside the SCF live set is needed downstream.
+    const int n_studio = program.n_catalog_microstates();
+    std::vector<char> in_program(static_cast<size_t>(n_studio), 0);
+    for (int L : program.microstates()) in_program[L] = 1;
+    std::vector<int> L_missing;
+    for (int L : run_microstates) {
+        if (!in_program[L]) L_missing.push_back(L);
     }
     if (L_missing.empty()) return;
 
     const arch::Cassette cassette_missing =
-        arch::make_cassette_from_microstates(studio, std::move(L_missing));
-    build_microstate_xc(studio, reel, cassette_missing, Ncore, functional,
+        arch::make_cassette_from_microstates(program.studio(), std::move(L_missing));
+    build_microstate_xc(reel, cassette_missing, Ncore, functional,
                               uv_potential, C_core_active_buffer, nsopi);
-    build_sa_focks_MO(studio, reel, cassette_missing, Ncore, functional, jk, H);
+    build_sa_focks_MO(reel, cassette_missing, Ncore, functional, jk, H);
 }
 
-void build_si_microstate_focks(const arch::StudioRef&             studio,
-                               const arch::Reel&                  reel,
+void build_si_microstate_focks(const arch::Reel&                  reel,
                                const arch::Cassette&              cassette,
                                const arch::Cassette&              program,
                                const SharedMatrix&                H,
@@ -627,17 +627,16 @@ void build_si_microstate_focks(const arch::StudioRef&             studio,
                                const std::vector<SharedMatrix>&   base_densities,
                                bool                               needs_xc,
                                std::vector<double>&               E_micro) {
-    const int n_micro_studio = studio.data->n_microstates;
-    const int n_active       = studio.data->n_active_orbitals;
-    const auto* microstates  = studio.data->microstates;
+    const int n_micro_studio = cassette.n_catalog_microstates();
+    const int n_active       = cassette.n_active_orbitals();
 
     std::vector<char> in_program(static_cast<size_t>(n_micro_studio), 0);
-    for (int L : program.microstates_to_build_F_MO) in_program[L] = 1;
+    for (int L : program.microstates()) in_program[L] = 1;
 
-    for (int Ls : cassette.microstates_to_build_F_MO) {
+    for (int Ls : cassette.microstates()) {
         if (in_program[Ls]) continue;
 
-        const auto& m = microstates[Ls];
+        const auto& m = cassette.microstate(Ls);
         int alpha_idx = 0, beta_idx = 0;
         for (int i = 0; i < n_active; ++i) {
             alpha_idx += static_cast<int>(m.alpha[i]) << i;
@@ -660,8 +659,7 @@ void build_si_microstate_focks(const arch::StudioRef&             studio,
     }
 }
 
-void assemble_F_reks_MO(const arch::StudioRef&             studio,
-                        arch::Reel&                        reel,
+void assemble_F_reks_MO(arch::Reel&                        reel,
                         const arch::Cassette&              program,
                         const std::vector<double>&         C_micro,
                         const std::vector<SharedMatrix>&   F_MO_alpha_sa,
@@ -678,11 +676,10 @@ void assemble_F_reks_MO(const arch::StudioRef&             studio,
     }
     F_reks_MO->zero();
     reel.lagrangians.assign(
-        static_cast<size_t>(studio.data->n_lagrangian_pairs), 0.0);
+        static_cast<size_t>(program.n_lagrangian_pairs()), 0.0);
 
-    const int n_active       = studio.data->n_active_orbitals;
-    const int n_micro_studio = studio.data->n_microstates;
-    const int n_pairs        = studio.data->n_lagrangian_pairs;
+    const int n_active       = program.n_active_orbitals();
+    const int n_pairs        = program.n_lagrangian_pairs();
     double**  F              = F_reks_MO->pointer(0);
 
     // f_eff is independent of L (depends only on reel.fon_state); precompute.
@@ -691,15 +688,18 @@ void assemble_F_reks_MO(const arch::StudioRef&             studio,
     int last_active = 0;
     for (int i = 0; i < n_active; ++i) {
         act[i]   = active_mo[i];
-        f_eff[i] = compute_f_eff(studio, program, reel.fon_state, i);
+        f_eff[i] = compute_f_eff(program, reel.fon_state, i);
         if (act[i] > last_active) last_active = act[i];
     }
 
     std::vector<int>    n_alpha(n_active), n_beta(n_active);
     std::vector<double> W_diag_a(n_active), W_diag_b(n_active);
 
-    for (int L = 0; L < n_micro_studio; ++L) {
-        const auto&   micro = studio.data->microstates[L];
+    // Iterate the active pool's microstates, not the catalog. An inactive L
+    // cannot contribute (its C_micro is zero by construction); dropping the
+    // catalog-bound tail is exact identity.
+    for (int L : program.microstates()) {
+        const auto&   micro = program.microstate(L);
         const double  Cl    = C_micro[L];
         double**      Fa    = F_MO_alpha_sa[L]->pointer(0);
         double**      Fb    = F_MO_beta_sa[L]->pointer(0);
@@ -771,7 +771,7 @@ void assemble_F_reks_MO(const arch::StudioRef&             studio,
 
         // Accumulate Lagrange multipliers.
         for (int p = 0; p < n_pairs; ++p) {
-            const auto& pr = studio.data->lagrangian_pairs[p];
+            const auto& pr = program.lagrangian_pair(p);
             int ai = act[pr.orb_from];
             int aj = act[pr.orb_to];
             reel.lagrangians[p] +=

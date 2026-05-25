@@ -101,15 +101,14 @@ std::string method_label(const arch::StudioData& studio, int n_sa, int n_si) {
 }
 
 REKSActiveSpace::StateNaturalOrbitals
-naturals(const arch::StudioRef& studio,
-         const arch::Reel&      reel,
+naturals(const arch::Reel&      reel,
          const arch::Cassette&  edit_list,
          const REKSActiveSpace::SIResult& sir) {
     REKSActiveSpace::StateNaturalOrbitals out;
     if (sir.n_states < 1) return out;
 
     const int n_si = sir.n_states;
-    const int N    = studio.data->n_active_orbitals;
+    const int N    = edit_list.n_active_orbitals();
     const int N2   = N * N;
 
     out.n_states = n_si;
@@ -118,9 +117,9 @@ naturals(const arch::StudioRef& studio,
     out.orbitals  .assign(static_cast<size_t>(n_si) * N2, 0.0);
     out.rdm       .assign(static_cast<size_t>(n_si) * N2, 0.0);
 
-    // Diabatic rho^(IJ). Mirrors legacy build_diabatic_RDM_tensor(n_si).
+    // Diabatic rho^(IJ).
     std::vector<double> rho_IJ =
-        colorist::diabatic_rdm(studio, reel, edit_list);
+        colorist::diabatic_rdm(reel, edit_list);
 
     // Per-state rho^(k) = sum_{I,J} c_I^(k) c_J^(k) rho^(IJ).
     // Byte-identical to REKSActiveSpace::compute_state_natural_orbitals

@@ -29,11 +29,6 @@ list(APPEND sources
   )
 psi4_add_module(lib scf_solver sources)
 
-option(REKS_DEVEL_PROBES "Enable REKS development invariant probes" OFF)
-if(REKS_DEVEL_PROBES)
-    target_compile_definitions(scf_solver PRIVATE REKS_DEVEL_PROBES)
-endif()
-
 if(ENABLE_GTFOCK)
     add_dependencies(scf_solver INTERFACE GTFockInt GTFockCInt)
 endif()

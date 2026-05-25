@@ -57,16 +57,24 @@ namespace {
 //
 // K2c_ERI: active_eri.at(eri_idx[0], eri_idx[1], eri_idx[2], eri_idx[3]).
 std::vector<double> compute_studio_deltas(
-    const arch::StudioRef&            studio,
+    const arch::Cassette&             edit_list,
     const std::vector<SharedMatrix>&  F_alpha_MO,
     const std::vector<SharedMatrix>&  F_beta_MO,
     const std::vector<int>&           active_mo_indices,
     const ActiveEriTiles&             active_eri) {
-    const int n_specs = studio.data->n_delta_specs;
+    const int n_specs = edit_list.n_delta_specs();
     std::vector<double> deltas(static_cast<size_t>(n_specs), 0.0);
 
-    for (int i = 0; i < n_specs; ++i) {
-        const arch::DeltaSpec& spec = studio.data->delta_specs[i];
+    // Compute only the deltas THIS cassette's off-diagonal pairs reference
+    // (edit_list.deltas_to_compute). compute_H_offdiag for the cassette's pairs
+    // reads exactly those spec indices (codegen contract); the rest stay 0.0 and
+    // are never read for this cassette. The ERI tiles in active_eri are likewise
+    // cassette-scoped (collect_eri_pairs), so a K2c_ERI spec outside this set has
+    // no tile -- iterating the catalog would index active_eri out of range.
+    // deltas stays full-size (n_specs) so compute_H_offdiag's spec-indexed reads
+    // land correctly. Full-SI cassettes reference every spec => identical result.
+    for (int i : edit_list.deltas_to_compute) {
+        const arch::DeltaSpec& spec = edit_list.delta_spec(i);
         switch (spec.kind) {
             case arch::DeltaKind::K2b_Fock: {
                 const int p = active_mo_indices[spec.fock_orbs[0]];
@@ -96,8 +104,7 @@ std::vector<double> compute_studio_deltas(
 
 }  // namespace
 
-void compute_SI_hamiltonian(const arch::StudioRef&            studio,
-                            const arch::Reel&                 reel,
+void compute_SI_hamiltonian(const arch::Reel&                 reel,
                             const arch::Cassette&             edit_list,
                             const std::vector<double>&        E_micro,
                             const std::vector<SharedMatrix>&  F_alpha_MO,
@@ -112,36 +119,35 @@ void compute_SI_hamiltonian(const arch::StudioRef&            studio,
     n_out = n;
     H.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
 
-    const int n_micro_studio = studio.data->n_microstates;
+    const int n_micro_studio = edit_list.n_catalog_microstates();
     thread_local std::vector<double> C_K;
     if (static_cast<int>(C_K.size()) < n_micro_studio) C_K.resize(n_micro_studio);
 
     for (int i = 0; i < n; ++i) {
         const int K_i = edit_list.K_indices[i];
-        studio.fns->compute_C_L(K_i, reel.fon_state, C_K);
+        edit_list.compute_C_L(K_i, reel.fon_state, C_K);
         double E_K = 0.0;
-        for (int L : studio.data->diag_deps[K_i].microstate_writes)
+        for (int L : edit_list.config_microstate_writes(K_i))
             E_K += C_K[L] * E_micro[L];
         H[i * n + i] = E_K;
     }
 
     const std::vector<double> deltas = compute_studio_deltas(
-        studio, F_alpha_MO, F_beta_MO, active_mo_indices, active_eri);
+        edit_list, F_alpha_MO, F_beta_MO, active_mo_indices, active_eri);
 
     for (int i = 0; i < n; ++i) {
         const int K_i = edit_list.K_indices[i];
         for (int j = i + 1; j < n; ++j) {
             const int K_j = edit_list.K_indices[j];
-            const double H_ij = studio.fns->compute_H_offdiag(
+            const double H_ij = edit_list.compute_H_offdiag(
                 K_i, K_j, reel.fon_state, E_micro, deltas, lagrangians);
             H[i * n + j] = H_ij;
             H[j * n + i] = H_ij;
         }
     }
 
-    // B50 scaling matches the legacy gate at reks_active_space.cc:1451; only
-    // applied for fractional HF exchange and only for pairs flagged by
-    // has_b50_pair.
+    // B50 scaling: applied only for fractional HF exchange and only for pairs
+    // flagged by has_b50_pair.
     if (hf_exchange_fraction < 1.0 - 1e-10) {
         constexpr double p1 = 0.619;
         constexpr double p2 = 3.27;
@@ -149,7 +155,7 @@ void compute_SI_hamiltonian(const arch::StudioRef&            studio,
             const int K_i = edit_list.K_indices[i];
             for (int j = i + 1; j < n; ++j) {
                 const int K_j = edit_list.K_indices[j];
-                if (!studio.fns->has_b50_pair(K_i, K_j)) continue;
+                if (!edit_list.has_b50_pair(K_i, K_j)) continue;
                 const double dE = H[i * n + i] - H[j * n + j];
                 const double dE4 = dE * dE * dE * dE;
                 const double scale = p1 * std::exp(-p2 * dE4);
@@ -160,8 +166,7 @@ void compute_SI_hamiltonian(const arch::StudioRef&            studio,
     }
 }
 
-void compute_SI_overlap(const arch::StudioRef& studio,
-                        const arch::Reel&      reel,
+void compute_SI_overlap(const arch::Reel&      reel,
                         const arch::Cassette&  edit_list,
                         std::vector<double>&   S,
                         int&                   n_out) {
@@ -171,18 +176,17 @@ void compute_SI_overlap(const arch::StudioRef& studio,
 
     for (int i = 0; i < n; ++i) {
         const int K_i = edit_list.K_indices[i];
-        S[i * n + i] = studio.fns->compute_S_overlap(K_i, K_i, reel.fon_state);
+        S[i * n + i] = edit_list.compute_S_overlap(K_i, K_i, reel.fon_state);
         for (int j = i + 1; j < n; ++j) {
             const int K_j = edit_list.K_indices[j];
-            const double S_ij = studio.fns->compute_S_overlap(K_i, K_j, reel.fon_state);
+            const double S_ij = edit_list.compute_S_overlap(K_i, K_j, reel.fon_state);
             S[i * n + j] = S_ij;
             S[j * n + i] = S_ij;
         }
     }
 }
 
-REKSActiveSpace::SIResult diagonalize_H_S(const arch::StudioRef& studio,
-                                          const arch::Cassette&  edit_list,
+REKSActiveSpace::SIResult diagonalize_H_S(const arch::Cassette&  edit_list,
                                           std::vector<double>    H,
                                           std::vector<double>    S,
                                           int                    n) {
@@ -241,7 +245,6 @@ REKSActiveSpace::SIResult diagonalize_H_S(const arch::StudioRef& studio,
     result.mulliken_weights.assign(n, 0.0);
     outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
     std::vector<double> Sc(n);
-    const arch::StudioData* sd = studio.data;
     for (int i = 0; i < n; ++i) {
         std::fill(Sc.begin(), Sc.end(), 0.0);
         double cSc = 0.0;
@@ -272,12 +275,9 @@ REKSActiveSpace::SIResult diagonalize_H_S(const arch::StudioRef& studio,
         for (const auto& [w, j] : contribs) {
             const int K = (j >= 0 && j < static_cast<int>(edit_list.K_indices.size()))
                               ? edit_list.K_indices[j] : j;
-            const char* name = "?";
+            const char* name = edit_list.si_config_name(K);
             std::string fallback;
-            if (sd && sd->si_config_names != nullptr &&
-                K >= 0 && K < sd->n_configs) {
-                name = sd->si_config_names[K];
-            } else {
+            if (!name) {
                 fallback = "cfg" + std::to_string(K);
                 name = fallback.c_str();
             }
