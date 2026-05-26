@@ -28,7 +28,7 @@
 
 #pragma once
 
-#include "reks_active_space.h"
+#include "reks_si_types.h"
 #include "reks_arch.h"
 #include "reks_cassette.h"
 #include "reks_reel.h"
@@ -77,7 +77,7 @@ void compute_SI_overlap(const arch::Reel&      reel,
 ///
 /// H and S are consumed; the returned SIResult retains copies in
 /// .hamiltonian / .overlap.
-REKSActiveSpace::SIResult diagonalize_H_S(const arch::Cassette&  edit_list,
+reks::SIResult diagonalize_H_S(const arch::Cassette&  edit_list,
                                           std::vector<double>    H,
                                           std::vector<double>    S,
                                           int                    n);

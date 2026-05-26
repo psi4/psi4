@@ -66,15 +66,16 @@ void compute_n_target_hessian(const arch::Reel&          reel,
                               const std::vector<double>& E_micro,
                               std::vector<double>&       H);
 
-/// State-averaged energy scalar:
-///   E_SA = sum_L C_micro[L] * E_micro[L]
-/// (C_micro produced by director::compute_weights).
-double compute_E_SA(const std::vector<double>& E_micro,
+/// State-averaged energy scalar, summed over the SCF pool:
+///   E_SA = sum_{L in program.microstates()} C_micro[L] * E_micro[L]
+/// (C_micro produced by director::compute_weights). An inactive microstate
+/// cannot contribute because it is not in the list.
+double compute_E_SA(const arch::Cassette&      program,
+                    const std::vector<double>& E_micro,
                     const std::vector<double>& C_micro);
 
 /// Effective FON for active orbital orbital_idx, exact from SA ensemble:
 ///   f_i = (1/2) * sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
-/// Mirrors REKSActiveSpace::get_effective_fon (reks_active_space.h:443-464).
 double compute_f_eff(const arch::Cassette&     program,
                      const arch::FONSnapshot&  fons,
                      int                       orbital_idx);
@@ -215,7 +216,8 @@ void build_sa_focks_MO(
 ///     reused for AO->MO so SI L's share the program L's MO basis.
 ///   reel JK cache (J_core/J_act/...) valid from the last SCF iter.
 /// Post:
-///   reel Fock-cache slots filled for all studio L's in [0, n_microstates).
+///   reel Fock-cache slots filled for the gap run_microstates \ program
+///   (the SI L's referenced by an edit_list but not built during SCF).
 void fill_missing_si_focks(
     arch::Reel&                        reel,
     const arch::Cassette&              program,
@@ -235,10 +237,10 @@ void fill_missing_si_focks(
 ///
 /// The full Fock pipeline (director::build_microstate_xc +
 /// director::build_sa_focks_MO) already builds F_AO/F_MO and computes
-/// V_xc/E_xc/tr_D_Vxc for every L in [0, studio.data->n_microstates) — including
-/// SI L's, since occupation bitmasks are taken from studio.data->microstates[L]
-/// directly. compute_sa_energies writes E_micro[L] for the SA prefix only;
-/// this function writes the remaining SI portion using the same cached scalars.
+/// V_xc/E_xc/tr_D_Vxc for every L the cassette lists — occupation bitmasks are
+/// taken from studio.data->microstates[L] directly. compute_sa_energies writes
+/// E_micro[L] for the program (SA) pool; this function writes the remaining
+/// SI portion (cassette \ program) using the same cached scalars.
 ///
 /// Pre:
 ///   reel.E_Fa_per_L / .E_Fb_per_L / .tr_D_Vxc_a/b_per_L sized n_microstates and
@@ -258,9 +260,8 @@ void build_si_microstate_focks(const arch::Reel&                  reel,
 
 /// Build coupling Fock F_reks_MO (zeroed, then upper-triangle accumulated,
 /// then symmetrized) and accumulate Lagrangian multipliers in
-/// reel.lagrangians. Byte-identical port of the per-L
-/// REKSActiveSpace::fock_sa_to_macro body (reks_active_space.cc:522-622),
-/// driven over L in [0, studio.data->n_microstates).
+/// reel.lagrangians. Driven over the SCF pool program.microstates();
+/// an inactive microstate cannot contribute because it is not in the list.
 ///
 /// Pre:
 ///   reel.fon_state is current (set via active_space->set_n_fon / set_m_fon).

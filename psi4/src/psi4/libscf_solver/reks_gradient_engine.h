@@ -411,7 +411,6 @@ class REKSGradientEngine {
         const int n_fon   = static_cast<int>(program.n_geminals_active.size());
         const int n_K     = static_cast<int>(program.K_indices.size());
         const int n_micro = static_cast<int>(E_micro.size());
-        assert(n_micro == studio.data->n_microstates);
 
         // Thread-local scratch -- one allocation per thread, reused across calls.
         thread_local std::vector<double> dC_K, d2C_K, dC_acc;
@@ -449,7 +448,6 @@ class REKSGradientEngine {
         const int n_fon   = static_cast<int>(program.n_geminals_active.size());
         const int n_K     = static_cast<int>(program.K_indices.size());
         const int n_micro = static_cast<int>(E_micro.size());
-        assert(n_micro == studio.data->n_microstates);
 
         thread_local std::vector<double> dC_K, d2C_K, d2C_acc, d2C_mix;
         if (static_cast<int>(dC_K.size())    < n_micro) dC_K.resize(n_micro);
@@ -510,7 +508,6 @@ class REKSGradientEngine {
         const int n_mfon  = static_cast<int>(program.m_geminals_active.size());
         const int n_K     = static_cast<int>(program.K_indices.size());
         const int n_micro = static_cast<int>(E_micro.size());
-        assert(n_micro == studio.data->n_microstates);
 
         g_mfon.assign(n_mfon, 0.0);
         Hmm_diag.assign(n_mfon, 0.0);
@@ -543,7 +540,6 @@ class REKSGradientEngine {
         const int n_mfon  = static_cast<int>(program.m_geminals_active.size());
         const int n_K     = static_cast<int>(program.K_indices.size());
         const int n_micro = static_cast<int>(E_micro.size());
-        assert(n_micro == studio.data->n_microstates);
 
         std::vector<double> Hmm_off(n_mfon * n_mfon, 0.0);
         thread_local std::vector<double> d2C_mix;

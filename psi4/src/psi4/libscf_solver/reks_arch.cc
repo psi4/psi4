@@ -54,16 +54,40 @@ bool variant_supported(int N, int M, int scheme, int spin) {
     return false;
 }
 
+// The joint FON Hessian leaves the n-FON / m-FON cross block H_nm at zero
+// (reks_gradient_engine.h). That is exact only if no configuration's weight
+// couples the two layers: each C_L^(K) must read n-geminals XOR m-geminals, so
+// d2 w_K / (dn dm) == 0 and the cross block vanishes term by term. Validate the
+// catalog once at load -- a config that reads both layers makes H_nm nonzero and
+// silently corrupts the optimizer. Always on: O(n_configs), and the gradient
+// engine relies on this for every step.
+static void assert_fon_layer_separability(const StudioRef& s) {
+    const StudioData* d = s.data;
+    for (int K = 0; K < d->n_configs; ++K) {
+        const DiagDeps& dd = d->diag_deps[K];
+        if (!dd.n_geminal_reads.empty() && !dd.m_geminal_reads.empty())
+            throw PSIEXCEPTION(
+                "make_studio: config K=" + std::to_string(K) +
+                " reads both n- and m-geminals; the H_nm == 0 separability invariant "
+                "the FON Hessian depends on (reks_gradient_engine) does not hold for "
+                "this catalog");
+    }
+}
+
 StudioRef make_studio(int N, int M, int scheme, int spin) {
-    if (N == 2 && M == 2 && scheme == 0 && spin == 0) return make_studio_reks22_scheme0_spin0();
-    if (N == 4 && M == 4 && scheme == 0 && spin == 0) return make_studio_reks44_scheme0_spin0();
-    if (N == 4 && M == 4 && scheme == 1 && spin == 0) return make_studio_reks44_scheme1_spin0();
-    if (N == 6 && M == 6 && scheme == 0 && spin == 0) return make_studio_reks66_scheme0_spin0();
-    throw std::runtime_error(
-        "make_studio: variant (N=" + std::to_string(N) +
-        ",M=" + std::to_string(M) +
-        ",scheme=" + std::to_string(scheme) +
-        ",spin=" + std::to_string(spin) + ") not registered");
+    StudioRef s;
+    if (N == 2 && M == 2 && scheme == 0 && spin == 0) s = make_studio_reks22_scheme0_spin0();
+    else if (N == 4 && M == 4 && scheme == 0 && spin == 0) s = make_studio_reks44_scheme0_spin0();
+    else if (N == 4 && M == 4 && scheme == 1 && spin == 0) s = make_studio_reks44_scheme1_spin0();
+    else if (N == 6 && M == 6 && scheme == 0 && spin == 0) s = make_studio_reks66_scheme0_spin0();
+    else
+        throw std::runtime_error(
+            "make_studio: variant (N=" + std::to_string(N) +
+            ",M=" + std::to_string(M) +
+            ",scheme=" + std::to_string(scheme) +
+            ",spin=" + std::to_string(spin) + ") not registered");
+    assert_fon_layer_separability(s);
+    return s;
 }
 
 std::vector<int> default_sa_indices(const StudioRef& s) {

@@ -30,7 +30,7 @@
 #define REKS_H
 
 #include "hf.h"
-#include "reks_active_space.h"
+#include "reks_si_types.h"
 #include "reks_arch.h"
 #include "reks_cassette.h"
 #include "reks_reel.h"
@@ -63,7 +63,7 @@ namespace scf {
  * @class REKS
  * @brief Restricted Ensemble Kohn-Sham (REKS) SCF engine.
  *
- * SCF over a polymorphic active space (REKSActiveSpace); the SCF flow is
+ * SCF over the Studio/Cassette/Reel active space; the SCF flow is
  * the same for REKS(2,2), (4,4), etc.
  */
 class REKS : public HF {
@@ -74,9 +74,6 @@ class REKS : public HF {
     SharedMatrix K_;
     SharedMatrix wK_;
 
-    /// Active space (SA module for SCF, SI modules for post-SCF).
-    std::unique_ptr<reks::REKSActiveSpace> active_space_;
-
     /// Variant-specific dispatch tables (fn pointers + static data).
     reks::arch::StudioRef studio_{};
 
@@ -85,8 +82,8 @@ class REKS : public HF {
     /// Allocated by allocate_reel; sized from studio_ + nsopi_/nso_.
     reks::arch::Reel reel_;
 
-    /// SA cassette (Director's "program"): K_indices = [0..n_sa_configs-1]
-    /// from active_space_ plus per-K SA weights.
+    /// SA cassette (Director's "program"): the SCF pool's K_indices and per-K
+    /// SA weights; sole authority on the active set and pool sizes.
     reks::arch::Cassette program_;
 
     /// SI cassettes ("edit_lists"): one per user SI_REKS_CONFIGS entry, in order.
@@ -144,14 +141,10 @@ class REKS : public HF {
     SharedMatrix F_beta_AO_buffer_;
 
     /// E_micro_ is sized to studio_.data->n_microstates and indexed by Studio L.
-    /// SA portion written by compute_sa_energies (Lm -> Ls via sa_module_L_to_studio_L_).
+    /// SA portion written by compute_sa_energies (global L direct).
     /// SI portion written by director::build_si_microstate_focks (studio L indices direct).
     std::vector<double> E_micro_;
     std::vector<double> C_micro_;
-
-    /// Module-L -> Studio-L mapping for active_space_ (SA module, used during
-    /// SCF + compute_sa_energies). Built in reks_common_init.
-    std::vector<int> sa_module_L_to_studio_L_;
 
     SharedMatrix F_reks_;          ///< Assembled coupling Fock matrix (AO basis)
     SharedMatrix F_reks_MO_;       ///< F_reks in MO basis
@@ -159,9 +152,9 @@ class REKS : public HF {
 
     /// Stored SI Hamiltonian result from compute_si() (for getters).
     /// In multi-SI mode, this is the primary (first) SI result.
-    reks::REKSActiveSpace::SIResult si_result_;
+    reks::SIResult si_result_;
 
-    std::vector<reks::REKSActiveSpace::SIResult> si_results_;
+    std::vector<reks::SIResult> si_results_;
 
     /// Parallel to edit_lists_: number of K-indices in the user's
     /// SI_REKS_CONFIGS[i] edit_list. Keys per-K wfn variables ("SSR ENERGIES K=<K>", etc.).
@@ -186,11 +179,6 @@ class REKS : public HF {
     // Pre-allocated work matrices.
     SharedMatrix J_work_;
     SharedMatrix Temp_work_;
-    // Per-microstate Fock in MO basis. Size = studio.data->n_microstates;
-    // aliased to reel_.F_MO_alpha / reel_.F_MO_beta in allocate_reks_matrices.
-    // Populated for all studio L's by director::build_sa_focks_MO during SCF.
-    std::vector<SharedMatrix> F_MO_alpha_;
-    std::vector<SharedMatrix> F_MO_beta_;
 
     // Persistent workspace for build_generalized_fock(). Aliased to its return
     // value. Callers must not hold the SharedMatrix across another call.
@@ -298,12 +286,12 @@ class REKS : public HF {
     void print_ipr_final_diagnostic() const;
 
     // ========================================================================
-    // FON Optimization Config (read from options, passed to active_space_)
+    // FON Optimization Config (read from options)
     // ========================================================================
 
     /// Initial m-FON (inter-pair coupling) values per m-geminal. Empty =
     /// leave constructor defaults (1.0). Read from REKS_INITIAL_M_FON array
-    /// option. Size must equal active_space_->n_m_geminals() if provided.
+    /// option. Size must equal program_.m_geminals_active.size() if provided.
     std::vector<double> reks_initial_m_fons_;
 
     /// Experimental m-FON lower bound. < 0 = disabled.
@@ -383,6 +371,34 @@ class REKS : public HF {
     /// TRAH combined FON+orbital step (called from form_C)
     void combined_step();
 
+    // Active n/m-FON working vectors (joint-position-indexed): map the active
+    // geminal pool (program_.{n,m}_geminals_active, the optimizer's FON layout)
+    // to/from reel_.fon_state. Position i <-> absolute geminal {n,m}_geminals_active[i].
+    std::vector<double> n_fon_vector() const {
+        std::vector<double> v;
+        v.reserve(program_.n_geminals_active.size());
+        for (int g : program_.n_geminals_active) v.push_back(reel_.fon_state.n_fons[g].p);
+        return v;
+    }
+    void set_n_fon_vector(const std::vector<double>& fons) {
+        if (fons.size() != program_.n_geminals_active.size())
+            throw PSIEXCEPTION("set_n_fon_vector: size does not match active n-geminal pool");
+        for (size_t i = 0; i < program_.n_geminals_active.size(); ++i)
+            reel_.fon_state.n_fons[program_.n_geminals_active[i]] = {fons[i], 2.0 - fons[i]};
+    }
+    std::vector<double> m_fon_vector() const {
+        std::vector<double> v;
+        v.reserve(program_.m_geminals_active.size());
+        for (int g : program_.m_geminals_active) v.push_back(reel_.fon_state.m_fons[g].p);
+        return v;
+    }
+    void set_m_fon_vector(const std::vector<double>& fons) {
+        if (fons.size() != program_.m_geminals_active.size())
+            throw PSIEXCEPTION("set_m_fon_vector: size does not match active m-geminal pool");
+        for (size_t i = 0; i < program_.m_geminals_active.size(); ++i)
+            reel_.fon_state.m_fons[program_.m_geminals_active[i]] = {fons[i], 2.0 - fons[i]};
+    }
+
     // GVB-DIIS (Muller et al., JCP 100, 1226, 1994).
     bool use_gvb_diis_ = false;                ///< Use GVB-DIIS convergence accelerator
     bool gvb_diis_active_ = false;             ///< GVB-DIIS active (vs TRAH warmup)
@@ -432,7 +448,7 @@ class REKS : public HF {
     /// One-line per-iter diagnostic: "[REKS_DIAG] key=value ..." (grep/awk-friendly).
     void print_iteration_diagnostics();
 
-    // READ-guess FON channel: active_space_ is rebuilt with FON=1.0 each
+    // READ-guess FON channel: reel_.fon_state is reset to FON=1.0 each
     // common_init, so saved FON is shuttled through guess_fon_ (set by proc.py)
     // and applied in REKS::guess(). Presence of guess_fon_ + guess_Ca_ marks
     // the loaded basis as trusted (form_C/form_G/combined_step skip resets).
@@ -463,7 +479,7 @@ class REKS : public HF {
     /// Compute microstate energies E_L
     void compute_sa_energies();
 
-    /// Compute weighting factors C_L (delegates to active_space_)
+    /// Compute weighting factors C_L (delegates to director::compute_weights)
     void compute_weighting_factors();
 
     /// Compute SI-only microstates post-SCF and build SI Hamiltonian.
@@ -490,7 +506,7 @@ class REKS : public HF {
     /// `==> METHOD State Properties (K=N) <==` section banner.
     void print_state_properties_header(int K) const;
 
-    /// SI Hamiltonian + Overlap matrices (uses REKSActiveSpace::print_si_matrix).
+    /// SI Hamiltonian + Overlap matrices (uses lab_tech::print_si_matrix).
     void print_si_hamiltonian_overlap() const;
 
     /// Per-active-orbital occupations from n-/m-geminals plus orbital energies
@@ -503,24 +519,24 @@ class REKS : public HF {
     /// Register SI-module data as wfn variables under "<BASE> K=<K>" (and bare
     /// base when primary_alias). Sole call site of set_array_variable for SI data.
     void register_si_wfn_variables(int K,
-                                   const reks::REKSActiveSpace::SIResult& sir,
+                                   const reks::SIResult& sir,
                                    const SIProperties& props,
                                    bool primary_alias);
 
     // State-resolved natural orbitals / 1-RDM (compute/print/register, mirrors SI).
 
     /// Pure delegate; empty when SI data is missing or fill_diabatic_RDM unavailable.
-    reks::REKSActiveSpace::StateNaturalOrbitals compute_state_natural() const;
+    reks::StateNaturalOrbitals compute_state_natural() const;
 
     /// Tables A (full SI eigenvector) + B (per-state FONs / NOs) + integrity block.
-    void print_state_natural(const reks::REKSActiveSpace::StateNaturalOrbitals& nos,
+    void print_state_natural(const reks::StateNaturalOrbitals& nos,
                              int K) const;
 
     /// Register NO data as wfn variables: " K=<K>" per module, " STATE=<k>" per state;
     /// also bare aliases when primary_alias.
     void register_natural_wfn_variables(
         int K,
-        const reks::REKSActiveSpace::StateNaturalOrbitals& nos,
+        const reks::StateNaturalOrbitals& nos,
         bool primary_alias);
 
     void setup_potential() override;  ///< Create UV potential instead of RV
@@ -593,9 +609,9 @@ class REKS : public HF {
     /// Read-only access to the READ-guess FON vector (nullptr if not set).
     SharedMatrix guess_fon() const { return guess_fon_; }
 
-    /// Seed the active-space m-FON vector from a saved wavefunction.
-    /// Parallel to guess_fon(); applied alongside n-FON in REKS::guess().
-    /// Size must equal active_space_->n_m_geminals() (row or column layout).
+    /// Seed the active m-FON vector from a saved wavefunction.
+    /// Companion to guess_fon(); applied alongside n-FON in REKS::guess().
+    /// Size must equal program_.m_geminals_active.size() (row or column layout).
     void guess_m_fon(SharedMatrix m_fon) { guess_m_fon_ = m_fon; }
 
     /// Read-only access to the READ-guess m-FON vector (nullptr if not set).
@@ -604,11 +620,6 @@ class REKS : public HF {
     /// Seed orbital energies for the Jacobi projection drift correction.
     void guess_epsilon(std::shared_ptr<Vector> eps) { guess_epsilon_ = eps; }
     std::shared_ptr<Vector> guess_epsilon() const { return guess_epsilon_; }
-
-    /// Get active space definition
-    [[nodiscard]] const reks::REKSActiveSpace& active_space() const {
-        return *active_space_;
-    }
 
     /// Total microstate count (Studio basis).
     [[nodiscard]] int n_microstates() const {

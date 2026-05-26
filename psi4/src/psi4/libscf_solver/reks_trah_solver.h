@@ -63,7 +63,6 @@
 #include <vector>
 #include <cmath>
 #include <algorithm>
-#include <cassert>
 #include <numeric>
 
 #include "reks_math.h"
@@ -137,10 +136,6 @@ class TrustRegionSolver {
                                    const std::vector<double>& lower, const std::vector<double>& upper,
                                    const std::vector<double>& x, const TRAHState& state) {
         int N = static_cast<int>(g.size());
-        assert(static_cast<int>(H.size()) == N * N);
-        assert(static_cast<int>(lower.size()) == N);
-        assert(static_cast<int>(upper.size()) == N);
-        assert(static_cast<int>(x.size()) == N);
 
         TRAHResult result;
         result.step.assign(N, 0.0);
@@ -318,8 +313,6 @@ class TrustRegionSolver {
     /// @param step  Output: step vector (size N, caller-allocated)
     /// @param mu    Output: level shift (mu=0 for Newton, mu<0 otherwise)
     static void solve_ah(const double* g, const double* H, int N, double h, double* step, double& mu) {
-        assert(N > 0);
-
         // Check trivial case: zero gradient
         double g_norm_sq = 0.0;
         for (int i = 0; i < N; ++i) g_norm_sq += g[i] * g[i];

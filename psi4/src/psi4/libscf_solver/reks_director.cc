@@ -145,11 +145,11 @@ void compute_n_target_hessian(const arch::Reel&          reel,
     }
 }
 
-double compute_E_SA(const std::vector<double>& E_micro,
+double compute_E_SA(const arch::Cassette&      program,
+                    const std::vector<double>& E_micro,
                     const std::vector<double>& C_micro) {
     double E_SA = 0.0;
-    const size_t n = std::min(C_micro.size(), E_micro.size());
-    for (size_t L = 0; L < n; ++L) E_SA += C_micro[L] * E_micro[L];
+    for (int L : program.microstates()) E_SA += C_micro[L] * E_micro[L];
     return E_SA;
 }
 

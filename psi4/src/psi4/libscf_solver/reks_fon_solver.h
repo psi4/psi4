@@ -37,7 +37,6 @@
 #include <algorithm>
 #include <vector>
 #include <numeric>
-#include <cassert>
 
 namespace psi {
 namespace reks {
@@ -142,8 +141,6 @@ public:
     MicroSolverResult solve(const FONObjective& obj,
                             const std::vector<double>& start,
                             const MicroSolverConfig& cfg) {
-        assert(static_cast<int>(start.size()) == ndim_);
-
         MicroSolverResult result;
         result.fon = start;
         clamp(result.fon, cfg.lower_bound, cfg.upper_bound);

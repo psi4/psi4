@@ -27,7 +27,7 @@
  */
 
 #include "reks_editor.h"
-#include "reks_active_space.h"
+#include "reks_si_types.h"
 #include "reks_math.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
@@ -186,11 +186,11 @@ void compute_SI_overlap(const arch::Reel&      reel,
     }
 }
 
-REKSActiveSpace::SIResult diagonalize_H_S(const arch::Cassette&  edit_list,
+reks::SIResult diagonalize_H_S(const arch::Cassette&  edit_list,
                                           std::vector<double>    H,
                                           std::vector<double>    S,
                                           int                    n) {
-    REKSActiveSpace::SIResult result;
+    reks::SIResult result;
     result.n_states    = n;
     result.hamiltonian = H;
     result.overlap     = S;

@@ -33,7 +33,6 @@
 #include "psi4/libpsi4util/PsiOutStream.h"
 
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -142,7 +141,6 @@ double run_nd_group(const arch::Cassette&      edit_list,
                     int                        debug_level) {
     const int N       = static_cast<int>(gs.size());
     const int n_micro = static_cast<int>(E_micro.size());
-    assert(n_micro == edit_list.n_catalog_microstates());
     // compute_C_L / weight_derivs touch only diag_deps[K].microstate_writes;
     // elsewhere outputs are 0. Sum only over that set.
     const std::vector<int>& Ls = edit_list.config_microstate_writes(K);
@@ -222,9 +220,9 @@ double run_nd_group(const arch::Cassette&      edit_list,
     }
 
     // Multistart seeds: 2^N corner-points of [LB, UB]^N plus the entry FON
-    // x_old. Same construction for every N (generalises the legacy 1D/2D
-    // seeds without piecewise branching). UB matches POSTSCF_UPPER_BOUND
-    // (the solver's box) so no corner sits exactly at the C_K singularity.
+    // x_old. Same construction for every N (no piecewise branching on N).
+    // UB matches POSTSCF_UPPER_BOUND (the solver's box) so no corner sits
+    // exactly at the C_K singularity.
     std::vector<std::vector<double>> seeds;
     const double lb = preset.lower_bound;
     const double ub = POSTSCF_UPPER_BOUND;
@@ -237,7 +235,7 @@ double run_nd_group(const arch::Cassette&      edit_list,
     }
     seeds.push_back(x_old);
 
-    // 1D uses raw NR + clamp (legacy); 2D+ uses line-search (legacy 2D path).
+    // 1D uses raw NR + clamp; 2D+ uses line-search.
     auto mcfg = make_microsolver_config(preset,
                                         /*use_line_search=*/(N >= 2),
                                         debug_level);
@@ -269,7 +267,7 @@ double run_nd_group(const arch::Cassette&      edit_list,
                 seed_str += std::to_string(seed[i]);
             }
             const std::string g_str = fmt_g_list();
-            // Per-NR-iter trace (legacy format). result.history populated by
+            // Per-NR-iter trace. result.history populated by
             // FONMicroSolver when cfg.debug_level >= 1.
             for (const auto& it : result.history) {
                 outfile->Printf("  second_unit %s K=%d g=[%s] seed=[%s] "

@@ -46,8 +46,7 @@ namespace reks {
 
 /// E_SA(fons) = sum_K w_K * sum_L C_L^K(fons) * E_micro[L].
 /// K iterates program.K_indices with weights program.K_weights. Summation
-/// order matches REKSActiveSpace::compute_target_energy (accumulate
-/// C_L = sum_K w_K * C^K_L first, then dot with E_micro).
+/// order: accumulate C_L = sum_K w_K * C^K_L first, then dot with E_micro.
 /// `C_K_buf` and `C_L_buf` are caller-owned scratch vectors of size
 /// studio.data->n_microstates (resized if smaller).
 double n_geminal_target_energy(const arch::StudioRef&     studio,
@@ -85,8 +84,7 @@ double m_geminal_target_energy(const arch::StudioRef&     studio,
                                const std::vector<double>& E_micro,
                                std::vector<double>&       C_K_buf);
 
-/// 1D dE/dm_{g_abs} and d2E/dm_{g_abs}^2 with inline (K, L) accumulation
-/// matching REKSActiveSpace::compute_m_geminal_energy_derivs order.
+/// 1D dE/dm_{g_abs} and d2E/dm_{g_abs}^2 with inline per-(K, L) accumulation.
 /// `dC_K_buf` / `d2C_K_buf` are caller-owned scratch vectors, sized to
 /// studio.data->n_microstates.
 void m_geminal_target_grad_hess(const arch::StudioRef&     studio,
@@ -98,11 +96,24 @@ void m_geminal_target_grad_hess(const arch::StudioRef&     studio,
                                 std::vector<double>&       d2C_K_buf,
                                 double& dE_out, double& d2E_out);
 
+/// CI-based FON initialization (GVB-PP CI Hamiltonian over the SA microstates).
+/// Units-free: every active n-geminal is a 2-electron GVB pair (no SOMO). Builds CS microstate
+/// configurations, a per-pair coupling matrix from OS energy differences, the
+/// N x N CI Hamiltonian (N = 2^U where U = active n-geminals), diagonalizes, and
+/// reads per-orbital FON from the ground-state eigenvector. Returns a vector
+/// sized program.n_geminals_active.size() (entry i = FON of active geminal
+/// program.n_geminals_active[i]); diradical / weak-coupling / failure paths
+/// return all-1.0.
+std::vector<double> fon_init_from_ci(const arch::StudioRef&     studio,
+                                     const arch::Cassette&      program,
+                                     const std::vector<double>& E_micro,
+                                     int debug_level, int iteration);
+
 // ============================================================================
 // FONObjective builders. Closure owns a shared FONSnapshot; callbacks write
 // trial values into snap and dispatch via the free evaluators above. Reel is
 // not touched by trial evaluations -- caller commits final FON via
-// active_space_->set_*_fon_vector after solver.solve returns.
+// REKS::set_*_fon_vector (into reel_.fon_state) after solver.solve returns.
 // ============================================================================
 
 /// Multi-dim n-side objective. ndim = program.n_geminals_active.size().

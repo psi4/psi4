@@ -32,7 +32,7 @@
 /**
  * @file reks_math.h
  * @brief Pure math primitives for REKS(N,M): f(x) interpolant +
- * derivatives, GVBUnit, Microstate. All functions inline.
+ * derivatives. All functions inline.
  */
 
 #include <vector>
@@ -119,103 +119,6 @@ inline double d2f_interp(double x) {
 
     return f * (term1 * term1 + term2);
 }
-
-/// GVB unit (orbital group + electron-count constraint). Each unit contributes
-/// n_dof independent FON variables. GVB(2,2): n_e=2, orbitals={p,q}, n_dof=1.
-/// SOMO(1,1): 1 orbital, n_dof=0. fon_offset indexes the scheme-0 block of
-/// n_geminals_ on the owning active-space object.
-struct GVBUnit {
-    int n_electrons;             ///< Electrons in this unit (2 for GVB, 1 for SOMO)
-    std::vector<int> orbitals;   ///< Active orbital indices (0-based in active space)
-    int fon_offset;              ///< Index into n_geminals_ of the owning active space (scheme-0 block)
-    int n_dof;                   ///< Independent FON variables (K-1 for GVB(2,K), 0 for SOMO)
-
-    /// Number of orbitals in this unit
-    int n_orbitals() const { return static_cast<int>(orbitals.size()); }
-
-    /// Is this a singly-occupied molecular orbital?
-    bool is_somo() const { return n_electrons == 1; }
-};
-
-/// Slater determinant occupation pattern in the active space (alpha/beta in {0,1}).
-/// Orbital labels are 'a','b','c','d' (alpha) and 'a_','b_','c_','d_' (beta);
-/// REKS(2,2) microstates: |a,a_|, |b,b_|, |a,b_|, |a,b| (triplet component).
-struct Microstate {
-    std::vector<int> alpha;  ///< Alpha spin occupations (0 or 1) per active orbital
-    std::vector<int> beta;   ///< Beta spin occupations (0 or 1) per active orbital
-    std::string label;       ///< Determinant string, e.g. "|a,a_,b,b_|". Empty if not set.
-
-    Microstate() = default;
-
-    /// Construct with explicit occupations (label defaults to empty)
-    Microstate(std::vector<int> a, std::vector<int> b) : alpha(std::move(a)), beta(std::move(b)) {}
-
-    /// Construct with explicit occupations and label
-    Microstate(std::vector<int> a, std::vector<int> b, std::string lbl)
-        : alpha(std::move(a)), beta(std::move(b)), label(std::move(lbl)) {}
-
-    /**
-     * @brief Number of active orbitals
-     */
-    int n_orbitals() const { return static_cast<int>(alpha.size()); }
-
-    /**
-     * @brief Total alpha electrons in active space
-     */
-    int n_alpha() const {
-        int n = 0;
-        for (int a : alpha) n += a;
-        return n;
-    }
-
-    /**
-     * @brief Total beta electrons in active space
-     */
-    int n_beta() const {
-        int n = 0;
-        for (int b : beta) n += b;
-        return n;
-    }
-
-    /**
-     * @brief Total electrons in active space
-     */
-    int n_electrons() const { return n_alpha() + n_beta(); }
-
-    /**
-     * @brief Spin projection Sz = (n_alpha - n_beta) / 2
-     */
-    double Sz() const { return 0.5 * (n_alpha() - n_beta()); }
-
-    /**
-     * @brief Check if closed-shell (alpha == beta)
-     */
-    bool is_closed_shell() const { return alpha == beta; }
-
-    /**
-     * @brief Total occupation of orbital i (0, 1, or 2)
-     */
-    int occupation(int i) const { return alpha[i] + beta[i]; }
-
-    /**
-     * @brief String representation for debugging
-     */
-    std::string to_string() const {
-        std::ostringstream oss;
-        oss << "alpha={";
-        for (size_t i = 0; i < alpha.size(); i++) {
-            if (i > 0) oss << ",";
-            oss << alpha[i];
-        }
-        oss << "}, beta={";
-        for (size_t i = 0; i < beta.size(); i++) {
-            if (i > 0) oss << ",";
-            oss << beta[i];
-        }
-        oss << "}";
-        return oss.str();
-    }
-};
 
 /// Configuration energy E = sum_L weights[L] * E_micro[L].
 /// Weights already absorb the FACT open-shell symmetry factor.

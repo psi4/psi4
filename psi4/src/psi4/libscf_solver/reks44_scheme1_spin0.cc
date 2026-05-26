@@ -48,6 +48,8 @@ constexpr int N_N_GEMINALS           = 4;
 constexpr int N_M_GEMINALS           = 4;
 constexpr int N_LAGRANGIAN_PAIRS     = 6;
 constexpr int N_ACTIVE_ORBITALS      = 4;
+constexpr int N_ELECTRONS            = 4;
+constexpr int SCHEME                 = 1;
 constexpr int N_ORBITALS_PER_GEMINAL = 2;
 
 // ============================================================================
@@ -3456,6 +3458,8 @@ const StudioData STUDIO_DATA = {
     N_M_GEMINALS,
     N_LAGRANGIAN_PAIRS,
     N_ACTIVE_ORBITALS,
+    N_ELECTRONS,
+    SCHEME,
     N_ORBITALS_PER_GEMINAL,
     MICROSTATES,
     N_GEMINAL_TEMPLATES,

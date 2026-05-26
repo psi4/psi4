@@ -84,7 +84,7 @@ std::vector<double> diabatic_rdm(const arch::Reel&      reel,
 
 std::vector<double> adiabatic_rdm(const arch::Reel&      reel,
                                   const arch::Cassette&  edit_list,
-                                  const REKSActiveSpace::SIResult& sir) {
+                                  const reks::SIResult& sir) {
     if (sir.n_states < 1) return {};
 
     const int    n_si  = sir.n_states;
@@ -100,7 +100,6 @@ std::vector<double> adiabatic_rdm(const arch::Reel&      reel,
     }
 
     // rho_adiab[I,J] = sum_{K,L} c_I^K c_J^L rho_diab[K,L]
-    // Mirrors REKSActiveSpace::compute_cross_state_RDM (reks_active_space.cc:1627-1644).
     std::vector<double> rho_adiab(
         static_cast<size_t>(n_si) * n_si * N2, 0.0);
     for (int I = 0; I < n_si; ++I) {

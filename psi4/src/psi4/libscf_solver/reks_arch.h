@@ -125,6 +125,8 @@ struct StudioData {
     int n_m_geminals;
     int n_lagrangian_pairs;
     int n_active_orbitals;
+    int n_electrons;             // active electrons; N==M variants have n_electrons == n_active_orbitals
+    int scheme;                  // variant scheme selector (0 = default); reks44 has scheme 0 and 1
     int n_orbitals_per_geminal;  // 2 for all current N/M-geminal variants; future 3-orbital codegen sets 3
 
     const Microstate*       microstates;

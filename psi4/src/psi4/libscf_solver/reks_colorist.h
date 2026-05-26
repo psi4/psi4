@@ -28,7 +28,7 @@
 
 #pragma once
 
-#include "reks_active_space.h"
+#include "reks_si_types.h"
 #include "reks_arch.h"
 #include "reks_cassette.h"
 #include "reks_reel.h"
@@ -58,7 +58,7 @@ std::vector<double> diabatic_rdm(const arch::Reel&      reel,
 /// Returns empty vector when sir.n_states < 1.
 std::vector<double> adiabatic_rdm(const arch::Reel&      reel,
                                   const arch::Cassette&  edit_list,
-                                  const REKSActiveSpace::SIResult& sir);
+                                  const reks::SIResult& sir);
 
 }  // namespace colorist
 }  // namespace reks

@@ -54,10 +54,10 @@ std::string orbital_label(int p) {
     return std::string(1, static_cast<char>('a' + p));
 }
 
-std::string microstate_label(const arch::StudioData& studio, int L) {
-    if (L < 0 || L >= studio.n_microstates) return "";
-    const auto& ms = studio.microstates[L];
-    const int N = studio.n_active_orbitals;
+std::string microstate_label(const arch::Cassette& cassette, int L) {
+    if (L < 0 || L >= cassette.n_catalog_microstates()) return "";
+    const auto& ms = cassette.microstate(L);
+    const int N = cassette.n_active_orbitals();
     std::string s = "|";
     bool first = true;
     for (int i = 0; i < N; ++i) {
@@ -79,20 +79,17 @@ std::string microstate_label(const arch::StudioData& studio, int L) {
     return s;
 }
 
-std::string si_config_name(const arch::StudioData& studio, int K) {
-    if (studio.si_config_names != nullptr &&
-        K >= 0 && K < studio.n_configs &&
-        studio.si_config_names[K] != nullptr) {
-        return studio.si_config_names[K];
-    }
+std::string si_config_name(const arch::Cassette& cassette, int K) {
+    const char* name = cassette.si_config_name(K);
+    if (name != nullptr) return name;
     return "cfg" + std::to_string(K);
 }
 
-std::string method_label(const arch::StudioData& studio, int n_sa, int n_si) {
+std::string method_label(const arch::Cassette& cassette, int n_sa, int n_si) {
     // Assumes REKS(N,N): n_electrons == n_active_orbitals. True for all current
     // variants. If future REKS(N,M) with N != M is added, StudioData must
     // expose n_electrons explicitly (single int field, generator extension).
-    const int M = studio.n_active_orbitals;
+    const int M = cassette.n_active_orbitals();
     std::string s;
     if (n_si > 0 && n_si != n_sa) s = std::to_string(n_si) + "SI-";
     s += std::to_string(n_sa) + "SA-REKS(" + std::to_string(M) + "," +
@@ -100,11 +97,11 @@ std::string method_label(const arch::StudioData& studio, int n_sa, int n_si) {
     return s;
 }
 
-REKSActiveSpace::StateNaturalOrbitals
+reks::StateNaturalOrbitals
 naturals(const arch::Reel&      reel,
          const arch::Cassette&  edit_list,
-         const REKSActiveSpace::SIResult& sir) {
-    REKSActiveSpace::StateNaturalOrbitals out;
+         const reks::SIResult& sir) {
+    reks::StateNaturalOrbitals out;
     if (sir.n_states < 1) return out;
 
     const int n_si = sir.n_states;
@@ -122,8 +119,6 @@ naturals(const arch::Reel&      reel,
         colorist::diabatic_rdm(reel, edit_list);
 
     // Per-state rho^(k) = sum_{I,J} c_I^(k) c_J^(k) rho^(IJ).
-    // Byte-identical to REKSActiveSpace::compute_state_natural_orbitals
-    // (reks_active_space.cc:1665-1677).
     for (int k = 0; k < n_si; ++k) {
         const double* c =
             &sir.coeffs[static_cast<size_t>(k) * n_si];
@@ -163,7 +158,7 @@ naturals(const arch::Reel&      reel,
     return out;
 }
 
-void print_adiabatic_energies(const REKSActiveSpace::SIResult& sir) {
+void print_adiabatic_energies(const reks::SIResult& sir) {
     const int n_print = static_cast<int>(sir.energies.size());
     if (n_print < 1) return;
 
@@ -175,7 +170,7 @@ void print_adiabatic_energies(const REKSActiveSpace::SIResult& sir) {
     outfile->Printf("    ------------------------\n");
 }
 
-void print_excitation_energies(const REKSActiveSpace::SIResult& sir) {
+void print_excitation_energies(const reks::SIResult& sir) {
     const int n_print = static_cast<int>(sir.energies.size());
     if (n_print < 2) return;
 
@@ -189,7 +184,7 @@ void print_excitation_energies(const REKSActiveSpace::SIResult& sir) {
     outfile->Printf("    -----------------------------\n");
 }
 
-void print_microstate_energies(const arch::StudioData&    studio,
+void print_microstate_energies(const arch::Cassette&      cassette,
                                const std::vector<int>&    studio_L_indices,
                                const std::vector<double>& E_micro) {
     const int n = static_cast<int>(studio_L_indices.size());
@@ -198,7 +193,7 @@ void print_microstate_energies(const arch::StudioData&    studio,
     std::vector<std::string> labels(n);
     int max_w = 0;
     for (int k = 0; k < n; ++k) {
-        labels[k] = microstate_label(studio, studio_L_indices[k]);
+        labels[k] = microstate_label(cassette, studio_L_indices[k]);
         max_w = std::max(max_w, static_cast<int>(labels[k].size()));
     }
 
@@ -216,11 +211,11 @@ void print_microstate_energies(const arch::StudioData&    studio,
     outfile->Printf("    --------------------------------------\n\n");
 }
 
-void print_lagrangian_eri_table(const arch::StudioData&             studio,
+void print_lagrangian_eri_table(const arch::Cassette&               cassette,
                                 const std::vector<arch::LagrangianPair>& lagrangian_pairs,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris) {
-    const int N = studio.n_active_orbitals;
+    const int N = cassette.n_active_orbitals();
     if (N < 2) return;
 
     auto orb_label_at = [](int p) { return orbital_label(p); };
@@ -283,20 +278,20 @@ void print_lagrangian_eri_table(const arch::StudioData&             studio,
     }
 }
 
-void print_si_matrix(const arch::StudioData&    studio,
+void print_si_matrix(const arch::Cassette&      cassette,
                      const char*                title,
                      const std::vector<double>& M,
                      int                        nsi,
                      const std::vector<int>&    K_indices) {
     if (nsi <= 0 || static_cast<int>(M.size()) < nsi * nsi) return;
 
-    const int ncol = std::max(1, REKSActiveSpace::kSIBlockColumns);
+    const int ncol = std::max(1, kSIBlockColumns);
     const int nblocks = (nsi + ncol - 1) / ncol;
     const bool use_slice = static_cast<int>(K_indices.size()) == nsi;
 
     auto label_at = [&](int i) -> std::string {
         const int K = use_slice ? K_indices[i] : i;
-        return si_config_name(studio, K);
+        return si_config_name(cassette, K);
     };
 
     outfile->Printf("\n    %s (%dx%d)\n", title, nsi, nsi);

@@ -29,7 +29,8 @@
 #ifndef REKS_ORBITAL_DIIS_H
 #define REKS_ORBITAL_DIIS_H
 
-#include "reks_active_space.h"
+#include "reks_arch.h"
+#include "reks_cassette.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
 
@@ -207,7 +208,7 @@ class OrbitalDIISEngine {
     /// @param F_MO_alpha_sa   Per-microstate alpha Fock in MO basis
     /// @param F_MO_beta_sa    Per-microstate beta Fock in MO basis
     /// @param C_micro         SA microstate weights
-    /// @param active_space    Active space definition (for occupations)
+    /// @param studio/program  Catalog + active pool (microstate occupations)
     /// @param active_mo_indices  Active orbital MO indices
     /// @param Ncore           Number of core orbitals
     /// @param nmo             Total MO count
@@ -220,7 +221,8 @@ class OrbitalDIISEngine {
         const std::vector<SharedMatrix>& F_MO_alpha_sa,
         const std::vector<SharedMatrix>& F_MO_beta_sa,
         const std::vector<double>& C_micro,
-        const REKSActiveSpace* active_space,
+        const arch::StudioRef& studio,
+        const arch::Cassette& program,
         const std::vector<int>& active_mo_indices,
         int Ncore, int nmo,
         const std::vector<double>& gamma_aa = {},
@@ -231,7 +233,7 @@ class OrbitalDIISEngine {
         const int n_act = static_cast<int>(active_mo_indices.size());
         const int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
         const int n_virt = nmo - first_virt;
-        const int n_sa_micro = active_space->n_sa_microstates();
+        const int n_sa_micro = static_cast<int>(program.microstates_to_build_F_MO.size());
 
         const int n_total = n_nonred(Ncore, n_act, n_virt);
         std::vector<double> kappa(n_total, 0.0);
@@ -262,8 +264,8 @@ class OrbitalDIISEngine {
                     if (std::abs(C_micro[L]) < 1e-14) continue;
                     double** Fa = F_MO_alpha_sa[L]->pointer(0);
                     double** Fb = F_MO_beta_sa[L]->pointer(0);
-                    int na_k = active_space->alpha_occ(L, k);
-                    int nb_k = active_space->beta_occ(L, k);
+                    int na_k = studio.data->microstates[L].alpha[k];
+                    int nb_k = studio.data->microstates[L].beta[k];
                     double d_na = 1 - na_k;
                     double d_nb = 1 - nb_k;
                     double d_ea = Fa[c][c] - Fa[a][a];
@@ -303,8 +305,8 @@ class OrbitalDIISEngine {
             int idx_av = 0;
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
-                int na_k = active_space->alpha_occ(L, k);
-                int nb_k = active_space->beta_occ(L, k);
+                int na_k = studio.data->microstates[L].alpha[k];
+                int nb_k = studio.data->microstates[L].beta[k];
                 for (int v = first_virt; v < nmo; ++v) {
                     double d_ea = Fa[a][a] - Fa[v][v];
                     double d_eb = Fb[a][a] - Fb[v][v];
@@ -359,10 +361,10 @@ class OrbitalDIISEngine {
                 for (int j = i + 1; j < n_act; ++j) {
                     int ai = active_mo_indices[i];
                     int aj = active_mo_indices[j];
-                    int na_i = active_space->alpha_occ(L, i);
-                    int nb_i = active_space->beta_occ(L, i);
-                    int na_j = active_space->alpha_occ(L, j);
-                    int nb_j = active_space->beta_occ(L, j);
+                    int na_i = studio.data->microstates[L].alpha[i];
+                    int nb_i = studio.data->microstates[L].beta[i];
+                    int na_j = studio.data->microstates[L].alpha[j];
+                    int nb_j = studio.data->microstates[L].beta[j];
                     double d_na = na_i - na_j;
                     double d_nb = nb_i - nb_j;
                     double d_ea = Fa[ai][ai] - Fa[aj][aj];
