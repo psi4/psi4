@@ -43,7 +43,7 @@ struct ConvergenceState {
     double E_SA = 0.0;
     double dE = 0.0;
     int energy_oscillation_count = 0;        ///< cumulative dE sign-flip count
-    double min_microstate_gap = 1e10;        ///< min |E_micro[i] - E_micro[j]|
+    double min_microstate_gap = 1e10;        ///< min |E_L[i] - E_L[j]|
     double active_virtual_gap = 0.0;         ///< eps[first_virt] - eps[last_active]
     double max_active_mixing = 0.0;          ///< largest off-diag |U[a][j]| for active a
     int max_mixing_target = -1;

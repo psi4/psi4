@@ -120,13 +120,13 @@ inline double d2f_interp(double x) {
     return f * (term1 * term1 + term2);
 }
 
-/// Configuration energy E = sum_L weights[L] * E_micro[L].
+/// Configuration energy E = sum_L weights[L] * E_L[L].
 /// Weights already absorb the FACT open-shell symmetry factor.
-inline double compute_config_energy(const std::vector<double>& weights, const std::vector<double>& E_micro) {
+inline double compute_config_energy(const std::vector<double>& weights, const std::vector<double>& E_L) {
     double E = 0.0;
-    int n = static_cast<int>(std::min(weights.size(), E_micro.size()));
+    int n = static_cast<int>(std::min(weights.size(), E_L.size()));
     for (int L = 0; L < n; ++L) {
-        E += weights[L] * E_micro[L];
+        E += weights[L] * E_L[L];
     }
     return E;
 }

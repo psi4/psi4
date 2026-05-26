@@ -26,7 +26,7 @@
  * @END LICENSE
  */
 
-#include "reks_colorist.h"
+#include "reks_rdm.h"
 
 #include "psi4/libpsi4util/exception.h"
 
@@ -35,13 +35,13 @@
 
 namespace psi {
 namespace reks {
-namespace colorist {
+namespace rdm {
 
-std::vector<double> diabatic_rdm(const arch::Reel&      reel,
-                                 const arch::Cassette&  edit_list) {
-    const int    n_si    = static_cast<int>(edit_list.K_indices.size());
-    const int    N_act   = edit_list.n_active_orbitals();
-    const int    n_mic   = edit_list.n_catalog_microstates();
+std::vector<double> diabatic(const studio::Reel&      reel,
+                                 const studio::Cassette&  si_cassette) {
+    const int    n_si    = static_cast<int>(si_cassette.K_indices.size());
+    const int    N_act   = si_cassette.n_active_orbitals();
+    const int    n_mic   = si_cassette.n_catalog_microstates();
     const size_t N2      = static_cast<size_t>(N_act) * static_cast<size_t>(N_act);
     const size_t n_pair  = static_cast<size_t>(n_si) * static_cast<size_t>(n_si);
 
@@ -49,31 +49,31 @@ std::vector<double> diabatic_rdm(const arch::Reel&      reel,
     if (n_si < 1) return rho;
 
     // Off-diagonal blocks (K_i != K_j) via the per-pair cassette formula over
-    // edit_list.K_indices (mirrors editor::compute_SI_overlap / SI_hamiltonian).
+    // si_cassette.K_indices (mirrors si::build_overlap / SI_hamiltonian).
     for (int i = 0; i < n_si; ++i) {
-        const int K_i = edit_list.K_indices[i];
+        const int K_i = si_cassette.K_indices[i];
         for (int j = 0; j < n_si; ++j) {
             if (i == j) continue;
-            const int K_j = edit_list.K_indices[j];
+            const int K_j = si_cassette.K_indices[j];
             double* block =
                 &rho[(static_cast<size_t>(i) * n_si + j) * N2];
-            edit_list.compute_SI_RDM_block(K_i, K_j, reel.fon_state,
-                                           block, N_act);
+            si_cassette.compute_RDM_block(K_i, K_j, reel.fon_state,
+                                          block, N_act);
         }
     }
 
     // Diagonal blocks: rho^(KK)_{pp} = sum_M C_M^(K) * (alpha + beta).
-    std::vector<double> C_M(static_cast<size_t>(n_mic));
+    std::vector<double> C_K(static_cast<size_t>(n_mic));
     for (int i = 0; i < n_si; ++i) {
-        const int K = edit_list.K_indices[i];
-        edit_list.compute_C_L(K, reel.fon_state, C_M);
+        const int K = si_cassette.K_indices[i];
+        si_cassette.compute_C_L(K, reel.fon_state, C_K);
         double* block =
             &rho[(static_cast<size_t>(i) * n_si + i) * N2];
         for (int p = 0; p < N_act; ++p) {
             double n_p = 0.0;
-            for (int M : edit_list.config_microstate_writes(K)) {
-                const auto& m = edit_list.microstate(M);
-                n_p += C_M[M] * static_cast<double>(m.alpha[p] + m.beta[p]);
+            for (int M : si_cassette.config_microstate_writes(K)) {
+                const auto& m = si_cassette.microstate(M);
+                n_p += C_K[M] * static_cast<double>(m.alpha[p] + m.beta[p]);
             }
             block[static_cast<size_t>(p) * N_act + p] = n_p;
         }
@@ -82,20 +82,20 @@ std::vector<double> diabatic_rdm(const arch::Reel&      reel,
     return rho;
 }
 
-std::vector<double> adiabatic_rdm(const arch::Reel&      reel,
-                                  const arch::Cassette&  edit_list,
+std::vector<double> adiabatic(const studio::Reel&      reel,
+                                  const studio::Cassette&  si_cassette,
                                   const reks::SIResult& sir) {
     if (sir.n_states < 1) return {};
 
     const int    n_si  = sir.n_states;
-    const int    N_act = edit_list.n_active_orbitals();
+    const int    N_act = si_cassette.n_active_orbitals();
     const size_t N2    = static_cast<size_t>(N_act) * static_cast<size_t>(N_act);
 
-    std::vector<double> rho_diab = diabatic_rdm(reel, edit_list);
-    if (static_cast<int>(edit_list.K_indices.size()) != n_si) {
+    std::vector<double> rho_diab = diabatic(reel, si_cassette);
+    if (static_cast<int>(si_cassette.K_indices.size()) != n_si) {
         throw PSIEXCEPTION(
-            "colorist::adiabatic_rdm: edit_list.K_indices size (" +
-            std::to_string(edit_list.K_indices.size()) +
+            "rdm::adiabatic: si_cassette.K_indices size (" +
+            std::to_string(si_cassette.K_indices.size()) +
             ") must match sir.n_states (" + std::to_string(n_si) + ")");
     }
 
@@ -126,6 +126,6 @@ std::vector<double> adiabatic_rdm(const arch::Reel&      reel,
     return rho_adiab;
 }
 
-}  // namespace colorist
+}  // namespace rdm
 }  // namespace reks
 }  // namespace psi

@@ -26,16 +26,12 @@
  * @END LICENSE
  */
 
-#include "reks_lab_tech.h"
+#include "reks_report.h"
 
-#include "reks_colorist.h"
-#include "reks_math.h"
-
+#include "psi4/psi4-dec.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
 
 #include <algorithm>
-#include <cstddef>
-#include <cstring>
 #include <numeric>
 #include <string>
 #include <utility>
@@ -43,7 +39,7 @@
 
 namespace psi {
 namespace reks {
-namespace lab_tech {
+namespace report {
 
 // =============================================================================
 // Display label helpers
@@ -54,7 +50,7 @@ std::string orbital_label(int p) {
     return std::string(1, static_cast<char>('a' + p));
 }
 
-std::string microstate_label(const arch::Cassette& cassette, int L) {
+std::string microstate_label(const studio::Cassette& cassette, int L) {
     if (L < 0 || L >= cassette.n_catalog_microstates()) return "";
     const auto& ms = cassette.microstate(L);
     const int N = cassette.n_active_orbitals();
@@ -79,15 +75,15 @@ std::string microstate_label(const arch::Cassette& cassette, int L) {
     return s;
 }
 
-std::string si_config_name(const arch::Cassette& cassette, int K) {
+std::string si_config_name(const studio::Cassette& cassette, int K) {
     const char* name = cassette.si_config_name(K);
     if (name != nullptr) return name;
     return "cfg" + std::to_string(K);
 }
 
-std::string method_label(const arch::Cassette& cassette, int n_sa, int n_si) {
+std::string method_label(const studio::Cassette& cassette, int n_sa, int n_si) {
     // Assumes REKS(N,N): n_electrons == n_active_orbitals. True for all current
-    // variants. If future REKS(N,M) with N != M is added, StudioData must
+    // variants. If future REKS(N,M) with N != M is added, CatalogData must
     // expose n_electrons explicitly (single int field, generator extension).
     const int M = cassette.n_active_orbitals();
     std::string s;
@@ -95,67 +91,6 @@ std::string method_label(const arch::Cassette& cassette, int n_sa, int n_si) {
     s += std::to_string(n_sa) + "SA-REKS(" + std::to_string(M) + "," +
          std::to_string(M) + ")";
     return s;
-}
-
-reks::StateNaturalOrbitals
-naturals(const arch::Reel&      reel,
-         const arch::Cassette&  edit_list,
-         const reks::SIResult& sir) {
-    reks::StateNaturalOrbitals out;
-    if (sir.n_states < 1) return out;
-
-    const int n_si = sir.n_states;
-    const int N    = edit_list.n_active_orbitals();
-    const int N2   = N * N;
-
-    out.n_states = n_si;
-    out.n_active = N;
-    out.occupations.assign(static_cast<size_t>(n_si) * N,  0.0);
-    out.orbitals  .assign(static_cast<size_t>(n_si) * N2, 0.0);
-    out.rdm       .assign(static_cast<size_t>(n_si) * N2, 0.0);
-
-    // Diabatic rho^(IJ).
-    std::vector<double> rho_IJ =
-        colorist::diabatic_rdm(reel, edit_list);
-
-    // Per-state rho^(k) = sum_{I,J} c_I^(k) c_J^(k) rho^(IJ).
-    for (int k = 0; k < n_si; ++k) {
-        const double* c =
-            &sir.coeffs[static_cast<size_t>(k) * n_si];
-        double* rho_k = &out.rdm[static_cast<size_t>(k) * N2];
-        for (int I = 0; I < n_si; ++I) {
-            for (int J = 0; J < n_si; ++J) {
-                const double w = c[I] * c[J];
-                if (w == 0.0) continue;
-                const double* blk =
-                    &rho_IJ[(static_cast<size_t>(I) * n_si + J) * N2];
-                for (int pq = 0; pq < N2; ++pq) {
-                    rho_k[pq] += w * blk[pq];
-                }
-            }
-        }
-    }
-
-    // Jacobi sorts ascending; reverse so occupations are descending.
-    std::vector<double> work(static_cast<size_t>(N2));
-    std::vector<double> evals;
-    std::vector<double> evecs;
-    for (int k = 0; k < n_si; ++k) {
-        std::memcpy(work.data(),
-                    &out.rdm[static_cast<size_t>(k) * N2],
-                    static_cast<size_t>(N2) * sizeof(double));
-        jacobi_diagonalize(work.data(), N, evals, evecs);
-        for (int alpha = 0; alpha < N; ++alpha) {
-            const int src = N - 1 - alpha;
-            out.occupations[static_cast<size_t>(k) * N + alpha] = evals[src];
-            for (int p = 0; p < N; ++p) {
-                out.orbitals[static_cast<size_t>(k) * N2 + p * N + alpha]
-                    = evecs[p * N + src];
-            }
-        }
-    }
-
-    return out;
 }
 
 void print_adiabatic_energies(const reks::SIResult& sir) {
@@ -184,11 +119,11 @@ void print_excitation_energies(const reks::SIResult& sir) {
     outfile->Printf("    -----------------------------\n");
 }
 
-void print_microstate_energies(const arch::Cassette&      cassette,
+void print_microstate_energies(const studio::Cassette&      cassette,
                                const std::vector<int>&    studio_L_indices,
-                               const std::vector<double>& E_micro) {
+                               const std::vector<double>& E_L) {
     const int n = static_cast<int>(studio_L_indices.size());
-    if (n == 0 || static_cast<int>(E_micro.size()) < n) return;
+    if (n == 0 || static_cast<int>(E_L.size()) < n) return;
 
     std::vector<std::string> labels(n);
     int max_w = 0;
@@ -200,19 +135,19 @@ void print_microstate_energies(const arch::Cassette&      cassette,
     std::vector<int> order(n);
     std::iota(order.begin(), order.end(), 0);
     std::stable_sort(order.begin(), order.end(),
-                     [&](int a, int b) { return E_micro[a] < E_micro[b]; });
+                     [&](int a, int b) { return E_L[a] < E_L[b]; });
 
     outfile->Printf("    Microstate Energies (sorted by energy)\n");
     outfile->Printf("    --------------------------------------\n");
     for (int k : order) {
         outfile->Printf("      E[%-*s] = %20.12f Ha\n",
-                        max_w, labels[k].c_str(), E_micro[k]);
+                        max_w, labels[k].c_str(), E_L[k]);
     }
     outfile->Printf("    --------------------------------------\n\n");
 }
 
-void print_lagrangian_eri_table(const arch::Cassette&               cassette,
-                                const std::vector<arch::LagrangianPair>& lagrangian_pairs,
+void print_lagrangian_eri_table(const studio::Cassette&               cassette,
+                                const std::vector<studio::LagrangianPair>& lagrangian_pairs,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris) {
     const int N = cassette.n_active_orbitals();
@@ -278,7 +213,7 @@ void print_lagrangian_eri_table(const arch::Cassette&               cassette,
     }
 }
 
-void print_si_matrix(const arch::Cassette&      cassette,
+void print_si_matrix(const studio::Cassette&      cassette,
                      const char*                title,
                      const std::vector<double>& M,
                      int                        nsi,
@@ -316,6 +251,6 @@ void print_si_matrix(const arch::Cassette&      cassette,
     outfile->Printf("    -----------------------------------------\n");
 }
 
-}  // namespace lab_tech
+}  // namespace report
 }  // namespace reks
 }  // namespace psi

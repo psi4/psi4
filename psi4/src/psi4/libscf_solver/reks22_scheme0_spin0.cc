@@ -35,7 +35,7 @@
 
 namespace psi {
 namespace reks {
-namespace arch {
+namespace studio {
 namespace {
 
 // ============================================================================
@@ -172,7 +172,7 @@ inline void derivs_DES1_n_g0(const FONSnapshot& fons,
 }
 
 // ============================================================================
-// StudioFns implementations
+// CatalogFns implementations
 // ============================================================================
 
 void compute_C_L(int K, const FONSnapshot& fons, std::vector<double>& C_L) {
@@ -241,7 +241,7 @@ const PairDeps* pair_deps_lookup(int K_i, int K_j) {
 
 double compute_H_offdiag(int K_i, int K_j,
                           const FONSnapshot& fons,
-                          const std::vector<double>& /*E_micro*/,
+                          const std::vector<double>& /*E_L*/,
                           const std::vector<double>& /*deltas*/,
                           const std::vector<double>& lagrangians) {
     int a = K_i, b = K_j;
@@ -317,7 +317,7 @@ constexpr int N_DELTAS = 0;
 
 constexpr int N_B50_PAIRS = 0;
 
-// Display labels (studio-basis indexing, length = N_CONFIGS)
+// Display labels (catalog-basis indexing, length = N_CONFIGS)
 static const char* const SI_CONFIG_NAMES[N_CONFIGS] = {
     "PPS1",
     "OSS1",
@@ -325,10 +325,10 @@ static const char* const SI_CONFIG_NAMES[N_CONFIGS] = {
 };
 
 // ============================================================================
-// File-scope StudioData and StudioFns
+// File-scope CatalogData and CatalogFns
 // ============================================================================
 
-const StudioData STUDIO_DATA = {
+const CatalogData STUDIO_DATA = {
     N_MICROSTATES,
     N_CONFIGS,
     N_N_GEMINALS,
@@ -350,7 +350,7 @@ const StudioData STUDIO_DATA = {
     SI_CONFIG_NAMES,
 };
 
-const StudioFns STUDIO_FNS = {
+const CatalogFns STUDIO_FNS = {
     &compute_C_L,
     &compute_n_weight_derivs,
     &compute_m_weight_derivs,
@@ -359,7 +359,6 @@ const StudioFns STUDIO_FNS = {
     &compute_RDM_block,
     &has_b50_pair,
     &compute_S_overlap,
-    &compute_RDM_block,  // compute_SI_RDM_block slot — same per-pair fn
     &get_active_eri_pairs,
     &compute_n_mixed_weight_derivs,
     &compute_m_mixed_weight_derivs,
@@ -367,10 +366,10 @@ const StudioFns STUDIO_FNS = {
 
 }  // namespace
 
-StudioRef make_studio_reks22_scheme0_spin0() {
-    return StudioRef{ Variant::Reks22_Scheme0_Spin0, &STUDIO_DATA, &STUDIO_FNS };
+Catalog make_studio_reks22_scheme0_spin0() {
+    return Catalog{ Variant::Reks22_Scheme0_Spin0, &STUDIO_DATA, &STUDIO_FNS };
 }
 
-}  // namespace arch
+}  // namespace studio
 }  // namespace reks
 }  // namespace psi

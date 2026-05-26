@@ -39,18 +39,18 @@
 namespace psi {
 namespace reks { class ActiveEriTiles; }
 namespace reks {
-namespace editor {
+namespace si {
 
-/// Build the n x n SI Hamiltonian over edit_list.K_indices via the cassette's
-/// capability formulas. Diagonal H[i,i] = sum_L C_L(K_i) * E_micro[L];
+/// Build the n x n SI Hamiltonian over si_cassette.K_indices via the cassette's
+/// capability formulas. Diagonal H[i,i] = sum_L C_L(K_i) * E_L[L];
 /// off-diagonal via compute_H_offdiag. The deltas vector is built from the
 /// cassette's delta specs (length n_delta_specs(); empty for variants without
 /// off-diagonal delta integrals such as REKS(2,2)). B50 scaling fires when
 /// hf_exchange_fraction is below 1. H is resized to n*n; n_out returns
-/// edit_list.K_indices.size().
-void compute_SI_hamiltonian(const arch::Reel&                 reel,
-                            const arch::Cassette&             edit_list,
-                            const std::vector<double>&        E_micro,
+/// si_cassette.K_indices.size().
+void build_hamiltonian(const studio::Reel&                 reel,
+                            const studio::Cassette&             si_cassette,
+                            const std::vector<double>&        E_L,
                             const std::vector<SharedMatrix>&  F_alpha_MO,
                             const std::vector<SharedMatrix>&  F_beta_MO,
                             const std::vector<double>&        lagrangians,
@@ -60,11 +60,11 @@ void compute_SI_hamiltonian(const arch::Reel&                 reel,
                             std::vector<double>&              H,
                             int&                              n_out);
 
-/// Build the n x n SI overlap over edit_list.K_indices via per-pair
-/// compute_S_overlap (mirrors compute_SI_hamiltonian). S is resized
-/// to n*n; n_out returns edit_list.K_indices.size().
-void compute_SI_overlap(const arch::Reel&      reel,
-                        const arch::Cassette&  edit_list,
+/// Build the n x n SI overlap over si_cassette.K_indices via per-pair
+/// compute_S_overlap (mirrors build_hamiltonian). S is resized
+/// to n*n; n_out returns si_cassette.K_indices.size().
+void build_overlap(const studio::Reel&      reel,
+                        const studio::Cassette&  si_cassette,
                         std::vector<double>&   S,
                         int&                   n_out);
 
@@ -72,16 +72,16 @@ void compute_SI_overlap(const arch::Reel&      reel,
 /// when S == I (off-diagonal magnitude below 1e-12) and to regularized
 /// generalized diagonalization (Tikhonov + penalty) otherwise. Logs the
 /// SI eigenvalue composition (|w_j| > 5%, w_j = c_j*(Sc)_j) using
-/// edit_list.si_config_name(K) when available, with edit_list.K_indices
-/// providing the j -> config index mapping (J selects K = edit_list.K_indices[j]).
+/// si_cassette.si_config_name(K) when available, with si_cassette.K_indices
+/// providing the j -> config index mapping (J selects K = si_cassette.K_indices[j]).
 ///
 /// H and S are consumed; the returned SIResult retains copies in
 /// .hamiltonian / .overlap.
-reks::SIResult diagonalize_H_S(const arch::Cassette&  edit_list,
+reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                                           std::vector<double>    H,
                                           std::vector<double>    S,
                                           int                    n);
 
-}  // namespace editor
+}  // namespace si
 }  // namespace reks
 }  // namespace psi

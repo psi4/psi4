@@ -35,8 +35,8 @@
  *
  * N = n_rot + n_fon + n_mfon, where:
  *   n_rot  = n_act*(n_act-1)/2
- *   n_fon  = program.n_geminals_active.size()   (n-side FONs in active cassette)
- *   n_mfon = program.m_geminals_active.size()   (m-side FONs in active cassette)
+ *   n_fon  = sa_cassette.n_geminals_active.size()   (n-side FONs in active cassette)
+ *   n_mfon = sa_cassette.m_geminals_active.size()   (m-side FONs in active cassette)
  *
  * Combined vector layout: [kappa_01, ..., kappa_{n-1,n}, f_n0, f_n1, ..., m_g0, ...]
  *
@@ -48,8 +48,8 @@
  *       [ H_mo  0     H_mm ]
  *
  * - g_orb:  orbital gradient from generalized Fock asymmetry
- * - g_fon:  n-FON gradient via studio.fns->compute_n_weight_derivs accumulated
- * - g_mfon: m-FON gradient via studio.fns->compute_m_weight_derivs accumulated
+ * - g_fon:  n-FON gradient via catalog.fns->compute_n_weight_derivs accumulated
+ * - g_mfon: m-FON gradient via catalog.fns->compute_m_weight_derivs accumulated
  * - H_oo:   orbital-orbital Hessian (diagonal regularized; full A^{1e} used for diagnostics)
  * - H_ff:   n-FON x n-FON Hessian (diagonal via d2C, off-diag via mixed derivs)
  * - H_mm:   m-FON x m-FON Hessian (same pattern, includes off-diag from mixed derivs)
@@ -131,25 +131,25 @@ class REKSGradientEngine {
     /// Compute orbital-n-FON cross-Hessian H_of.
     ///
     /// H_{(p,q), i} = -2 * sum_L (dC_L / df_{g_i}) * G_L(p,q)
-    ///   where g_i = program.n_geminals_active[i] (joint position -> absolute geminal)
-    ///   and   dC_L = sum_{K in program.K_indices} w_K * dC_L^K
+    ///   where g_i = sa_cassette.n_geminals_active[i] (joint position -> absolute geminal)
+    ///   and   dC_L = sum_{K in sa_cassette.K_indices} w_K * dC_L^K
     ///   and   G_L(p,q) = n_alpha_Lp * Fa_L[p][q] + n_beta_Lp * Fb_L[p][q]
     ///                  - n_alpha_Lq * Fa_L[q][p] - n_beta_Lq * Fb_L[q][p]
     ///
     /// @return H_of as flat vector (n_rot * n_fon), row-major:
     ///         H_of[rot_idx * n_fon + fon_idx]
-    static std::vector<double> compute_cross_hessian(const std::vector<SharedMatrix>& F_MO_alpha_sa,
-                                                     const std::vector<SharedMatrix>& F_MO_beta_sa,
-                                                     const arch::StudioRef& studio,
-                                                     const arch::Cassette& program,
-                                                     const arch::FONSnapshot& fons,
+    static std::vector<double> compute_cross_hessian(const std::vector<SharedMatrix>& F_MO_alpha_L,
+                                                     const std::vector<SharedMatrix>& F_MO_beta_L,
+                                                     const studio::Catalog& catalog,
+                                                     const studio::Cassette& sa_cassette,
+                                                     const studio::FONSnapshot& fons,
                                                      const std::vector<int>& active) {
         const int n_act   = static_cast<int>(active.size());
         const int n_rot   = n_act * (n_act - 1) / 2;
-        const int n_fon   = static_cast<int>(program.n_geminals_active.size());
-        const int n_K     = static_cast<int>(program.K_indices.size());
-        const int n_micro = studio.data->n_microstates;
-        const auto* microstates = studio.data->microstates;
+        const int n_fon   = static_cast<int>(sa_cassette.n_geminals_active.size());
+        const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
+        const int n_micro = catalog.data->n_microstates;
+        const auto* microstates = catalog.data->microstates;
 
         std::vector<double> H_of(n_rot * n_fon, 0.0);
         thread_local std::vector<double> dC_acc, dC_K, d2C_K;
@@ -158,20 +158,20 @@ class REKSGradientEngine {
         if (static_cast<int>(d2C_K.size())  < n_micro) d2C_K.resize(n_micro);
 
         for (int fi = 0; fi < n_fon; ++fi) {
-            const int g = program.n_geminals_active[fi];
-            for (int L : program.microstates_to_build_F_MO) dC_acc[L] = 0.0;
+            const int g = sa_cassette.n_geminals_active[fi];
+            for (int L : sa_cassette.microstates_active) dC_acc[L] = 0.0;
             for (int k = 0; k < n_K; ++k) {
-                const int    K   = program.K_indices[k];
-                const double w_K = program.K_weights[k];
-                studio.fns->compute_n_weight_derivs(K, g, fons, dC_K, d2C_K);
-                for (int L : studio.data->diag_deps[K].microstate_writes)
+                const int    K   = sa_cassette.K_indices[k];
+                const double w_K = sa_cassette.K_weights[k];
+                catalog.fns->compute_n_weight_derivs(K, g, fons, dC_K, d2C_K);
+                for (int L : catalog.data->diag_deps[K].microstate_writes)
                     dC_acc[L] += w_K * dC_K[L];
             }
 
-            for (int L : program.microstates_to_build_F_MO) {
+            for (int L : sa_cassette.microstates_active) {
                 if (std::abs(dC_acc[L]) < 1e-14) continue;
-                double** Fa = F_MO_alpha_sa[L]->pointer(0);
-                double** Fb = F_MO_beta_sa[L]->pointer(0);
+                double** Fa = F_MO_alpha_L[L]->pointer(0);
+                double** Fb = F_MO_beta_L[L]->pointer(0);
                 const auto& alpha = microstates[L].alpha;
                 const auto& beta  = microstates[L].beta;
 
@@ -206,23 +206,23 @@ class REKSGradientEngine {
     /// H_oo[(i,j),(i,j)] ~ 2 * sum_L C_L *
     ///     [ (n_alpha_Li - n_alpha_Lj) * (Fa_L[ai][ai] - Fa_L[aj][aj])
     ///     + (n_beta_Li  - n_beta_Lj)  * (Fb_L[ai][ai] - Fb_L[aj][aj]) ]
-    static std::vector<double> compute_orbital_hessian_diag(const std::vector<SharedMatrix>& F_MO_alpha_sa,
-                                                            const std::vector<SharedMatrix>& F_MO_beta_sa,
-                                                            const std::vector<double>& C_micro,
-                                                            const arch::StudioRef& studio,
-                                                            const arch::Cassette& program,
+    static std::vector<double> compute_orbital_hessian_diag(const std::vector<SharedMatrix>& F_MO_alpha_L,
+                                                            const std::vector<SharedMatrix>& F_MO_beta_L,
+                                                            const std::vector<double>& C_L,
+                                                            const studio::Catalog& catalog,
+                                                            const studio::Cassette& sa_cassette,
                                                             const std::vector<int>& active) {
         const int n_act = static_cast<int>(active.size());
         const int n_rot = n_act * (n_act - 1) / 2;
-        const auto* microstates = studio.data->microstates;
+        const auto* microstates = catalog.data->microstates;
 
         std::vector<double> H_diag(n_rot, 0.0);
 
-        for (int L : program.microstates_to_build_F_MO) {
-            if (std::abs(C_micro[L]) < 1e-14) continue;
+        for (int L : sa_cassette.microstates_active) {
+            if (std::abs(C_L[L]) < 1e-14) continue;
 
-            double** Fa = F_MO_alpha_sa[L]->pointer(0);
-            double** Fb = F_MO_beta_sa[L]->pointer(0);
+            double** Fa = F_MO_alpha_L[L]->pointer(0);
+            double** Fb = F_MO_beta_L[L]->pointer(0);
             const auto& alpha = microstates[L].alpha;
             const auto& beta  = microstates[L].beta;
 
@@ -241,7 +241,7 @@ class REKSGradientEngine {
                     const double d_ea = Fa[ai][ai] - Fa[aj][aj];
                     const double d_eb = Fb[ai][ai] - Fb[aj][aj];
 
-                    H_diag[idx] += 2.0 * C_micro[L] * (d_na * d_ea + d_nb * d_eb);
+                    H_diag[idx] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
                     ++idx;
                 }
             }
@@ -260,16 +260,16 @@ class REKSGradientEngine {
     ///     (delta_ip * F_sigma_L[aq][aj] - delta_iq * F_sigma_L[ap][aj]
     ///     - delta_jq * F_sigma_L[ai][ap] + delta_jp * F_sigma_L[ai][aq])
     static std::vector<double> compute_orbital_hessian_full(
-        const std::vector<SharedMatrix>& F_MO_alpha_sa,
-        const std::vector<SharedMatrix>& F_MO_beta_sa,
+        const std::vector<SharedMatrix>& F_MO_alpha_L,
+        const std::vector<SharedMatrix>& F_MO_beta_L,
         const std::vector<double>& C_L,
-        const arch::StudioRef& studio,
-        const arch::Cassette& program,
+        const studio::Catalog& catalog,
+        const studio::Cassette& sa_cassette,
         const std::vector<int>& active) {
 
         const int n_act = static_cast<int>(active.size());
         const int n_rot = n_act * (n_act - 1) / 2;
-        const auto* microstates = studio.data->microstates;
+        const auto* microstates = catalog.data->microstates;
 
         std::vector<double> H_oo(n_rot * n_rot, 0.0);
 
@@ -281,11 +281,11 @@ class REKSGradientEngine {
                     rot_pairs[idx++] = {i, j};
         }
 
-        for (int L : program.microstates_to_build_F_MO) {
+        for (int L : sa_cassette.microstates_active) {
             if (std::abs(C_L[L]) < 1e-14) continue;
             const double CL   = C_L[L];
-            double** Fa       = F_MO_alpha_sa[L]->pointer(0);
-            double** Fb       = F_MO_beta_sa[L]->pointer(0);
+            double** Fa       = F_MO_alpha_L[L]->pointer(0);
+            double** Fb       = F_MO_beta_L[L]->pointer(0);
             const auto& alpha = microstates[L].alpha;
             const auto& beta  = microstates[L].beta;
 
@@ -337,23 +337,23 @@ class REKSGradientEngine {
     ///
     /// H_{(p,q), gi} = -2 * sum_{K in K_indices} w_K *
     ///                  sum_L (dC_L^K / dm_{g_gi}) * G_L(p,q)
-    ///   where g_gi = program.m_geminals_active[gi].
+    ///   where g_gi = sa_cassette.m_geminals_active[gi].
     ///
     /// @return H_om as flat vector (n_rot * n_mfon), row-major.
     static std::vector<double> compute_m_cross_hessian(
-        const std::vector<SharedMatrix>& F_MO_alpha_sa,
-        const std::vector<SharedMatrix>& F_MO_beta_sa,
-        const arch::StudioRef& studio,
-        const arch::Cassette& program,
-        const arch::FONSnapshot& fons,
+        const std::vector<SharedMatrix>& F_MO_alpha_L,
+        const std::vector<SharedMatrix>& F_MO_beta_L,
+        const studio::Catalog& catalog,
+        const studio::Cassette& sa_cassette,
+        const studio::FONSnapshot& fons,
         const std::vector<int>& active) {
 
         const int n_act   = static_cast<int>(active.size());
         const int n_rot   = n_act * (n_act - 1) / 2;
-        const int n_mfon  = static_cast<int>(program.m_geminals_active.size());
-        const int n_K     = static_cast<int>(program.K_indices.size());
-        const int n_micro = studio.data->n_microstates;
-        const auto* microstates = studio.data->microstates;
+        const int n_mfon  = static_cast<int>(sa_cassette.m_geminals_active.size());
+        const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
+        const int n_micro = catalog.data->n_microstates;
+        const auto* microstates = catalog.data->microstates;
 
         std::vector<double> H_om(n_rot * n_mfon, 0.0);
         thread_local std::vector<double> dC_K, d2C_K;
@@ -361,16 +361,16 @@ class REKSGradientEngine {
         if (static_cast<int>(d2C_K.size()) < n_micro) d2C_K.resize(n_micro);
 
         for (int gi = 0; gi < n_mfon; ++gi) {
-            const int g_abs = program.m_geminals_active[gi];
+            const int g_abs = sa_cassette.m_geminals_active[gi];
             for (int k = 0; k < n_K; ++k) {
-                const int    K   = program.K_indices[k];
-                const double w_K = program.K_weights[k];
-                studio.fns->compute_m_weight_derivs(K, g_abs, fons, dC_K, d2C_K);
+                const int    K   = sa_cassette.K_indices[k];
+                const double w_K = sa_cassette.K_weights[k];
+                catalog.fns->compute_m_weight_derivs(K, g_abs, fons, dC_K, d2C_K);
 
-                for (int L : program.microstates_to_build_F_MO) {
+                for (int L : sa_cassette.microstates_active) {
                     if (std::abs(dC_K[L]) < 1e-14) continue;
-                    double** Fa = F_MO_alpha_sa[L]->pointer(0);
-                    double** Fb = F_MO_beta_sa[L]->pointer(0);
+                    double** Fa = F_MO_alpha_L[L]->pointer(0);
+                    double** Fb = F_MO_beta_L[L]->pointer(0);
                     const auto& alpha = microstates[L].alpha;
                     const auto& beta  = microstates[L].beta;
 
@@ -401,16 +401,16 @@ class REKSGradientEngine {
     // n-FON gradient and Hessian (active subset)
     // ========================================================================
 
-    /// g_fon[i] = sum_L (sum_K w_K * dC_L^K / df_g_i) * E_micro[L]
-    ///   where g_i = program.n_geminals_active[i] and K runs over program.K_indices.
-    ///   The K loop accumulates dC[L] before dotting against E_micro.
-    static std::vector<double> compute_n_fon_gradient(const arch::StudioRef& studio,
-                                                      const arch::Cassette& program,
-                                                      const arch::FONSnapshot& fons,
-                                                      const std::vector<double>& E_micro) {
-        const int n_fon   = static_cast<int>(program.n_geminals_active.size());
-        const int n_K     = static_cast<int>(program.K_indices.size());
-        const int n_micro = static_cast<int>(E_micro.size());
+    /// g_fon[i] = sum_L (sum_K w_K * dC_L^K / df_g_i) * E_L[L]
+    ///   where g_i = sa_cassette.n_geminals_active[i] and K runs over sa_cassette.K_indices.
+    ///   The K loop accumulates dC[L] before dotting against E_L.
+    static std::vector<double> compute_n_fon_gradient(const studio::Catalog& catalog,
+                                                      const studio::Cassette& sa_cassette,
+                                                      const studio::FONSnapshot& fons,
+                                                      const std::vector<double>& E_L) {
+        const int n_fon   = static_cast<int>(sa_cassette.n_geminals_active.size());
+        const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
+        const int n_micro = static_cast<int>(E_L.size());
 
         // Thread-local scratch -- one allocation per thread, reused across calls.
         thread_local std::vector<double> dC_K, d2C_K, dC_acc;
@@ -420,34 +420,34 @@ class REKSGradientEngine {
 
         std::vector<double> g_fon(n_fon, 0.0);
         for (int fi = 0; fi < n_fon; ++fi) {
-            const int g = program.n_geminals_active[fi];
-            for (int L : program.microstates_to_build_F_MO) dC_acc[L] = 0.0;
+            const int g = sa_cassette.n_geminals_active[fi];
+            for (int L : sa_cassette.microstates_active) dC_acc[L] = 0.0;
             for (int k = 0; k < n_K; ++k) {
-                const int    K   = program.K_indices[k];
-                const double w_K = program.K_weights[k];
-                studio.fns->compute_n_weight_derivs(K, g, fons, dC_K, d2C_K);
-                for (int L : studio.data->diag_deps[K].microstate_writes)
+                const int    K   = sa_cassette.K_indices[k];
+                const double w_K = sa_cassette.K_weights[k];
+                catalog.fns->compute_n_weight_derivs(K, g, fons, dC_K, d2C_K);
+                for (int L : catalog.data->diag_deps[K].microstate_writes)
                     dC_acc[L] += w_K * dC_K[L];
             }
             double acc = 0.0;
-            for (int L : program.microstates_to_build_F_MO)
-                acc += dC_acc[L] * E_micro[L];
+            for (int L : sa_cassette.microstates_active)
+                acc += dC_acc[L] * E_L[L];
             g_fon[fi] = acc;
         }
         return g_fon;
     }
 
     /// H_ff (n_fon x n_fon, row-major).
-    /// H[i,i] = sum_K w_K * sum_L (d2C^K / df_g_i^2) * E_micro[L].
-    /// H[i,j] (i!=j) = sum_K w_K * sum_L (d2C^K / df_g_i df_g_j) * E_micro[L]
-    ///   via studio.fns->compute_n_mixed_weight_derivs.
-    static std::vector<double> compute_n_fon_hessian(const arch::StudioRef& studio,
-                                                     const arch::Cassette& program,
-                                                     const arch::FONSnapshot& fons,
-                                                     const std::vector<double>& E_micro) {
-        const int n_fon   = static_cast<int>(program.n_geminals_active.size());
-        const int n_K     = static_cast<int>(program.K_indices.size());
-        const int n_micro = static_cast<int>(E_micro.size());
+    /// H[i,i] = sum_K w_K * sum_L (d2C^K / df_g_i^2) * E_L[L].
+    /// H[i,j] (i!=j) = sum_K w_K * sum_L (d2C^K / df_g_i df_g_j) * E_L[L]
+    ///   via catalog.fns->compute_n_mixed_weight_derivs.
+    static std::vector<double> compute_n_fon_hessian(const studio::Catalog& catalog,
+                                                     const studio::Cassette& sa_cassette,
+                                                     const studio::FONSnapshot& fons,
+                                                     const std::vector<double>& E_L) {
+        const int n_fon   = static_cast<int>(sa_cassette.n_geminals_active.size());
+        const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
+        const int n_micro = static_cast<int>(E_L.size());
 
         thread_local std::vector<double> dC_K, d2C_K, d2C_acc, d2C_mix;
         if (static_cast<int>(dC_K.size())    < n_micro) dC_K.resize(n_micro);
@@ -457,32 +457,32 @@ class REKSGradientEngine {
 
         std::vector<double> H_ff(n_fon * n_fon, 0.0);
         for (int fi = 0; fi < n_fon; ++fi) {
-            const int g = program.n_geminals_active[fi];
-            for (int L : program.microstates_to_build_F_MO) d2C_acc[L] = 0.0;
+            const int g = sa_cassette.n_geminals_active[fi];
+            for (int L : sa_cassette.microstates_active) d2C_acc[L] = 0.0;
             for (int k = 0; k < n_K; ++k) {
-                const int    K   = program.K_indices[k];
-                const double w_K = program.K_weights[k];
-                studio.fns->compute_n_weight_derivs(K, g, fons, dC_K, d2C_K);
-                for (int L : studio.data->diag_deps[K].microstate_writes)
+                const int    K   = sa_cassette.K_indices[k];
+                const double w_K = sa_cassette.K_weights[k];
+                catalog.fns->compute_n_weight_derivs(K, g, fons, dC_K, d2C_K);
+                for (int L : catalog.data->diag_deps[K].microstate_writes)
                     d2C_acc[L] += w_K * d2C_K[L];
             }
             double acc = 0.0;
-            for (int L : program.microstates_to_build_F_MO)
-                acc += d2C_acc[L] * E_micro[L];
+            for (int L : sa_cassette.microstates_active)
+                acc += d2C_acc[L] * E_L[L];
             H_ff[fi * n_fon + fi] = acc;
         }
 
         for (int fi = 0; fi < n_fon; ++fi) {
-            const int g_i = program.n_geminals_active[fi];
+            const int g_i = sa_cassette.n_geminals_active[fi];
             for (int fj = fi + 1; fj < n_fon; ++fj) {
-                const int g_j = program.n_geminals_active[fj];
+                const int g_j = sa_cassette.n_geminals_active[fj];
                 double acc = 0.0;
                 for (int k = 0; k < n_K; ++k) {
-                    const int    K   = program.K_indices[k];
-                    const double w_K = program.K_weights[k];
-                    studio.fns->compute_n_mixed_weight_derivs(K, g_i, g_j, fons, d2C_mix);
-                    for (int L : studio.data->diag_deps[K].microstate_writes)
-                        acc += w_K * d2C_mix[L] * E_micro[L];
+                    const int    K   = sa_cassette.K_indices[k];
+                    const double w_K = sa_cassette.K_weights[k];
+                    catalog.fns->compute_n_mixed_weight_derivs(K, g_i, g_j, fons, d2C_mix);
+                    for (int L : catalog.data->diag_deps[K].microstate_writes)
+                        acc += w_K * d2C_mix[L] * E_L[L];
                 }
                 H_ff[fi * n_fon + fj] = acc;
                 H_ff[fj * n_fon + fi] = acc;
@@ -495,19 +495,19 @@ class REKSGradientEngine {
     // m-FON gradient and Hessian (active subset)
     // ========================================================================
 
-    /// g_mfon[gi]    = sum_K w_K * sum_L (dC_L^K  / dm_g_gi) * E_micro[L]
-    /// H_mm_diag[gi] = sum_K w_K * sum_L (d2C_L^K / dm_g_gi^2) * E_micro[L]
-    ///   where g_gi = program.m_geminals_active[gi]. dE and d2E accumulate
+    /// g_mfon[gi]    = sum_K w_K * sum_L (dC_L^K  / dm_g_gi) * E_L[L]
+    /// H_mm_diag[gi] = sum_K w_K * sum_L (d2C_L^K / dm_g_gi^2) * E_L[L]
+    ///   where g_gi = sa_cassette.m_geminals_active[gi]. dE and d2E accumulate
     ///   inline over (K, L); no per-L staging.
-    static void compute_m_fon_gradient_diag_hessian(const arch::StudioRef& studio,
-                                                    const arch::Cassette& program,
-                                                    const arch::FONSnapshot& fons,
-                                                    const std::vector<double>& E_micro,
+    static void compute_m_fon_gradient_diag_hessian(const studio::Catalog& catalog,
+                                                    const studio::Cassette& sa_cassette,
+                                                    const studio::FONSnapshot& fons,
+                                                    const std::vector<double>& E_L,
                                                     std::vector<double>& g_mfon,
                                                     std::vector<double>& Hmm_diag) {
-        const int n_mfon  = static_cast<int>(program.m_geminals_active.size());
-        const int n_K     = static_cast<int>(program.K_indices.size());
-        const int n_micro = static_cast<int>(E_micro.size());
+        const int n_mfon  = static_cast<int>(sa_cassette.m_geminals_active.size());
+        const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
+        const int n_micro = static_cast<int>(E_L.size());
 
         g_mfon.assign(n_mfon, 0.0);
         Hmm_diag.assign(n_mfon, 0.0);
@@ -516,15 +516,15 @@ class REKSGradientEngine {
         if (static_cast<int>(d2C_K.size()) < n_micro) d2C_K.resize(n_micro);
 
         for (int gi = 0; gi < n_mfon; ++gi) {
-            const int g_abs = program.m_geminals_active[gi];
+            const int g_abs = sa_cassette.m_geminals_active[gi];
             double dE = 0.0, d2E = 0.0;
             for (int k = 0; k < n_K; ++k) {
-                const int    K   = program.K_indices[k];
-                const double w_K = program.K_weights[k];
-                studio.fns->compute_m_weight_derivs(K, g_abs, fons, dC_K, d2C_K);
-                for (int L : studio.data->diag_deps[K].microstate_writes) {
-                    dE  += w_K * dC_K[L]  * E_micro[L];
-                    d2E += w_K * d2C_K[L] * E_micro[L];
+                const int    K   = sa_cassette.K_indices[k];
+                const double w_K = sa_cassette.K_weights[k];
+                catalog.fns->compute_m_weight_derivs(K, g_abs, fons, dC_K, d2C_K);
+                for (int L : catalog.data->diag_deps[K].microstate_writes) {
+                    dE  += w_K * dC_K[L]  * E_L[L];
+                    d2E += w_K * d2C_K[L] * E_L[L];
                 }
             }
             g_mfon[gi]   = dE;
@@ -533,29 +533,29 @@ class REKSGradientEngine {
     }
 
     /// H_mm off-diagonal block via mixed m-weight derivs.
-    static std::vector<double> compute_m_fon_offdiag(const arch::StudioRef& studio,
-                                                     const arch::Cassette& program,
-                                                     const arch::FONSnapshot& fons,
-                                                     const std::vector<double>& E_micro) {
-        const int n_mfon  = static_cast<int>(program.m_geminals_active.size());
-        const int n_K     = static_cast<int>(program.K_indices.size());
-        const int n_micro = static_cast<int>(E_micro.size());
+    static std::vector<double> compute_m_fon_offdiag(const studio::Catalog& catalog,
+                                                     const studio::Cassette& sa_cassette,
+                                                     const studio::FONSnapshot& fons,
+                                                     const std::vector<double>& E_L) {
+        const int n_mfon  = static_cast<int>(sa_cassette.m_geminals_active.size());
+        const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
+        const int n_micro = static_cast<int>(E_L.size());
 
         std::vector<double> Hmm_off(n_mfon * n_mfon, 0.0);
         thread_local std::vector<double> d2C_mix;
         if (static_cast<int>(d2C_mix.size()) < n_micro) d2C_mix.resize(n_micro);
 
         for (int gi = 0; gi < n_mfon; ++gi) {
-            const int g_i = program.m_geminals_active[gi];
+            const int g_i = sa_cassette.m_geminals_active[gi];
             for (int gj = gi + 1; gj < n_mfon; ++gj) {
-                const int g_j = program.m_geminals_active[gj];
+                const int g_j = sa_cassette.m_geminals_active[gj];
                 double acc = 0.0;
                 for (int k = 0; k < n_K; ++k) {
-                    const int    K   = program.K_indices[k];
-                    const double w_K = program.K_weights[k];
-                    studio.fns->compute_m_mixed_weight_derivs(K, g_i, g_j, fons, d2C_mix);
-                    for (int L : studio.data->diag_deps[K].microstate_writes)
-                        acc += w_K * d2C_mix[L] * E_micro[L];
+                    const int    K   = sa_cassette.K_indices[k];
+                    const double w_K = sa_cassette.K_weights[k];
+                    catalog.fns->compute_m_mixed_weight_derivs(K, g_i, g_j, fons, d2C_mix);
+                    for (int L : catalog.data->diag_deps[K].microstate_writes)
+                        acc += w_K * d2C_mix[L] * E_L[L];
                 }
                 Hmm_off[gi * n_mfon + gj] = acc;
                 Hmm_off[gj * n_mfon + gi] = acc;
@@ -572,31 +572,31 @@ class REKSGradientEngine {
     ///
     /// Layout: first n_rot orbital rotations, then n_fon n-FON, then n_mfon m-FON.
     /// All FON counts come from the active cassette subset:
-    ///   n_fon  = program.n_geminals_active.size()
-    ///   n_mfon = program.m_geminals_active.size()
+    ///   n_fon  = sa_cassette.n_geminals_active.size()
+    ///   n_mfon = sa_cassette.m_geminals_active.size()
     ///
     /// @param F_gen             Generalized Fock matrix from build_generalized_fock()
-    /// @param studio            Studio reference (dispatch tables and microstates)
+    /// @param catalog            Catalog reference (dispatch tables and microstates)
     /// @param reel              Reel (provides FON snapshot)
-    /// @param program           Active cassette (K_indices, K_weights, active subsets)
-    /// @param F_MO_alpha_sa     Per-microstate alpha MO Fock matrices
-    /// @param F_MO_beta_sa      Per-microstate beta MO Fock matrices
-    /// @param E_micro           Microstate energies
-    /// @param C_micro           Microstate weights
+    /// @param sa_cassette           Active cassette (K_indices, K_weights, active subsets)
+    /// @param F_MO_alpha_L     Per-microstate alpha MO Fock matrices
+    /// @param F_MO_beta_L      Per-microstate beta MO Fock matrices
+    /// @param E_L           Microstate energies
+    /// @param C_L           Microstate weights
     /// @param active            Active MO indices (absolute, 0-based)
     static CombinedGradient compute(SharedMatrix                       F_gen,
-                                    const arch::StudioRef&             studio,
-                                    arch::Reel&                        reel,
-                                    const arch::Cassette&              program,
-                                    const std::vector<SharedMatrix>&   F_MO_alpha_sa,
-                                    const std::vector<SharedMatrix>&   F_MO_beta_sa,
-                                    const std::vector<double>&         E_micro,
-                                    const std::vector<double>&         C_micro,
+                                    const studio::Catalog&             catalog,
+                                    studio::Reel&                        reel,
+                                    const studio::Cassette&              sa_cassette,
+                                    const std::vector<SharedMatrix>&   F_MO_alpha_L,
+                                    const std::vector<SharedMatrix>&   F_MO_beta_L,
+                                    const std::vector<double>&         E_L,
+                                    const std::vector<double>&         C_L,
                                     const std::vector<int>&            active) {
         const int n_act  = static_cast<int>(active.size());
         const int n_rot  = n_act * (n_act - 1) / 2;
-        const int n_fon  = static_cast<int>(program.n_geminals_active.size());
-        const int n_mfon = static_cast<int>(program.m_geminals_active.size());
+        const int n_fon  = static_cast<int>(sa_cassette.n_geminals_active.size());
+        const int n_mfon = static_cast<int>(sa_cassette.m_geminals_active.size());
         const int N      = n_rot + n_fon + n_mfon;
 
         CombinedGradient result;
@@ -606,14 +606,14 @@ class REKSGradientEngine {
         result.g.resize(N);
         result.H.assign(N * N, 0.0);
 
-        const arch::FONSnapshot& fons = reel.fon_state;
+        const studio::FONSnapshot& fons = reel.fon_state;
 
         // --- Gradient ---
 
         auto g_orb = extract_orbital_gradient(F_gen, active);
         for (int i = 0; i < n_rot; ++i) result.g[i] = g_orb[i];
 
-        auto g_fon = compute_n_fon_gradient(studio, program, fons, E_micro);
+        auto g_fon = compute_n_fon_gradient(catalog, sa_cassette, fons, E_L);
         for (int k = 0; k < n_fon; ++k) result.g[n_rot + k] = g_fon[k];
 
         // --- Hessian ---
@@ -621,16 +621,16 @@ class REKSGradientEngine {
         // H_oo diagonal (regularized): max(|h|, H_oo_min) to flip sign of the
         // frozen-Fock 1e Hessian for bonding-antibonding pairs and provide a
         // lower bound on curvature magnitude.
-        auto H_oo_diag = compute_orbital_hessian_diag(F_MO_alpha_sa, F_MO_beta_sa,
-                                                      C_micro, studio, program, active);
+        auto H_oo_diag = compute_orbital_hessian_diag(F_MO_alpha_L, F_MO_beta_L,
+                                                      C_L, catalog, sa_cassette, active);
         constexpr double H_oo_min = 0.1;
         for (int i = 0; i < n_rot; ++i) {
             const double h = H_oo_diag[i];
             result.H[i * N + i] = std::max(std::abs(h), H_oo_min);
         }
         if (n_rot > 1) {
-            auto H_oo_full = compute_orbital_hessian_full(F_MO_alpha_sa, F_MO_beta_sa,
-                                                          C_micro, studio, program, active);
+            auto H_oo_full = compute_orbital_hessian_full(F_MO_alpha_L, F_MO_beta_L,
+                                                          C_L, catalog, sa_cassette, active);
             std::vector<double> evals, evecs;
             jacobi_diagonalize(H_oo_full.data(), n_rot, evals, evecs);
             result.hoo_evals_raw = std::move(evals);
@@ -639,7 +639,7 @@ class REKSGradientEngine {
         }
 
         // H_ff (n-FON x n-FON) over active subset.
-        auto H_ff = compute_n_fon_hessian(studio, program, fons, E_micro);
+        auto H_ff = compute_n_fon_hessian(catalog, sa_cassette, fons, E_L);
         if (n_fon > 0) {
             std::vector<double> H_work(H_ff);
             std::vector<double> evals, evecs;
@@ -654,8 +654,8 @@ class REKSGradientEngine {
         }
 
         // H_of: orbital-n-FON cross-coupling (symmetric: H_of^T in lower-left).
-        auto H_of = compute_cross_hessian(F_MO_alpha_sa, F_MO_beta_sa,
-                                          studio, program, fons, active);
+        auto H_of = compute_cross_hessian(F_MO_alpha_L, F_MO_beta_L,
+                                          catalog, sa_cassette, fons, active);
         for (int i = 0; i < n_rot; ++i) {
             for (int k = 0; k < n_fon; ++k) {
                 const double v = H_of[i * n_fon + k];
@@ -667,13 +667,13 @@ class REKSGradientEngine {
         // --- m-FON blocks (g_mfon, H_mm, H_om) ---
         if (n_mfon > 0) {
             std::vector<double> g_mfon, Hmm_diag;
-            compute_m_fon_gradient_diag_hessian(studio, program, fons, E_micro,
+            compute_m_fon_gradient_diag_hessian(catalog, sa_cassette, fons, E_L,
                                                 g_mfon, Hmm_diag);
             for (int g = 0; g < n_mfon; ++g) result.g[n_rot + n_fon + g] = g_mfon[g];
 
             // H_mm full = diagonal + off-diagonal block. Off-diagonal is zero
             // when m-weights are separable per geminal, non-zero otherwise.
-            result.hmm_full = compute_m_fon_offdiag(studio, program, fons, E_micro);
+            result.hmm_full = compute_m_fon_offdiag(catalog, sa_cassette, fons, E_L);
             for (int g = 0; g < n_mfon; ++g) {
                 result.hmm_full[g * n_mfon + g] = Hmm_diag[g];
             }
@@ -685,8 +685,8 @@ class REKSGradientEngine {
                 }
             }
 
-            auto H_om = compute_m_cross_hessian(F_MO_alpha_sa, F_MO_beta_sa,
-                                                studio, program, fons, active);
+            auto H_om = compute_m_cross_hessian(F_MO_alpha_L, F_MO_beta_L,
+                                                catalog, sa_cassette, fons, active);
             for (int i = 0; i < n_rot; ++i) {
                 for (int g = 0; g < n_mfon; ++g) {
                     const double v = H_om[i * n_mfon + g];

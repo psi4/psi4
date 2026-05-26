@@ -294,8 +294,8 @@ void REKS::guess() {
         }
     }
 
-    if (guess_fon_ && studio_.data) {
-        const int n_fon = static_cast<int>(program_.n_geminals_active.size());
+    if (guess_fon_ && catalog_.data) {
+        const int n_fon = static_cast<int>(sa_cassette_.n_geminals_active.size());
         const int rows = guess_fon_->nrow();
         const int cols = guess_fon_->ncol();
         const int got = rows * cols;
@@ -315,7 +315,7 @@ void REKS::guess() {
                     f = 0.0 + fon_bnd_margin;
                     clamped = true;
                 }
-                reel_.fon_state.n_fons[program_.n_geminals_active[k]] = {f, 2.0 - f};
+                reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[k]] = {f, 2.0 - f};
                 if (clamped) {
                     outfile->Printf("    f[%d] = %.12f  (clamped from %.12f)\n", k, f, f_raw);
                 } else {
@@ -332,16 +332,16 @@ void REKS::guess() {
     }
 
     if (reks_debug_ >= 1) {
-        const int n_fon = studio_.data ? static_cast<int>(program_.n_geminals_active.size()) : 0;
+        const int n_fon = catalog_.data ? static_cast<int>(sa_cassette_.n_geminals_active.size()) : 0;
         outfile->Printf("  [READ_DBG] REKS::guess() post-restore FON:");
         for (int k = 0; k < n_fon; ++k) {
-            outfile->Printf(" f%d=%.15f", k, reel_.fon_state.n_fons[program_.n_geminals_active[k]].p);
+            outfile->Printf(" f%d=%.15f", k, reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[k]].p);
         }
         outfile->Printf(" (guess_fon_=%s)\n", guess_fon_ ? "SET" : "nullptr");
     }
 
-    if (guess_m_fon_ && studio_.data) {
-        const int n_mfon = static_cast<int>(program_.m_geminals_active.size());
+    if (guess_m_fon_ && catalog_.data) {
+        const int n_mfon = static_cast<int>(sa_cassette_.m_geminals_active.size());
         const int rows = guess_m_fon_->nrow();
         const int cols = guess_m_fon_->ncol();
         const int got = rows * cols;
@@ -349,8 +349,8 @@ void REKS::guess() {
             constexpr double fon_bnd_margin = 1e-8;
             double** Gp = guess_m_fon_->pointer(0);
             outfile->Printf("  REKS READ: restoring m-FON from saved wavefunction:\n");
-            for (int g = 0; g < n_mfon; ++g) {
-                double f_raw = (rows == 1) ? Gp[0][g] : Gp[g][0];
+            for (int k = 0; k < n_mfon; ++k) {
+                double f_raw = (rows == 1) ? Gp[0][k] : Gp[k][0];
                 double f = f_raw;
                 bool clamped = false;
                 if (f >= 2.0 - fon_bnd_margin) {
@@ -361,11 +361,11 @@ void REKS::guess() {
                     f = 0.0 + fon_bnd_margin;
                     clamped = true;
                 }
-                reel_.fon_state.m_fons[program_.m_geminals_active[g]] = {f, 2.0 - f};
+                reel_.fon_state.m_fons[sa_cassette_.m_geminals_active[k]] = {f, 2.0 - f};
                 if (clamped) {
-                    outfile->Printf("    m[%d] = %.12f  (clamped from %.12f)\n", g, f, f_raw);
+                    outfile->Printf("    m[%d] = %.12f  (clamped from %.12f)\n", k, f, f_raw);
                 } else {
-                    outfile->Printf("    m[%d] = %.12f\n", g, f);
+                    outfile->Printf("    m[%d] = %.12f\n", k, f);
                 }
             }
         } else {
@@ -377,12 +377,12 @@ void REKS::guess() {
         }
     }
 
-    if (reks_debug_ >= 1 && studio_.data) {
-        const int n_mfon = static_cast<int>(program_.m_geminals_active.size());
+    if (reks_debug_ >= 1 && catalog_.data) {
+        const int n_mfon = static_cast<int>(sa_cassette_.m_geminals_active.size());
         if (n_mfon > 0) {
             outfile->Printf("  [READ_DBG] REKS::guess() post-restore m-FON:");
-            for (int g = 0; g < n_mfon; ++g) {
-                outfile->Printf(" m%d=%.15f", g, reel_.fon_state.m_fons[program_.m_geminals_active[g]].p);
+            for (int k = 0; k < n_mfon; ++k) {
+                outfile->Printf(" m%d=%.15f", k, reel_.fon_state.m_fons[sa_cassette_.m_geminals_active[k]].p);
             }
             outfile->Printf(" (guess_m_fon_=%s)\n", guess_m_fon_ ? "SET" : "nullptr");
         }
@@ -460,13 +460,13 @@ void REKS::finalize() {
     reel_.lagrangians_frozen = true;
 
     // Persist n/m-FON and active-space metadata for READ-guess restart.
-    if (studio_.data) {
-        const int n_fon = static_cast<int>(program_.n_geminals_active.size());
+    if (catalog_.data) {
+        const int n_fon = static_cast<int>(sa_cassette_.n_geminals_active.size());
         auto fon_mat = std::make_shared<Matrix>("REKS FON", 1, n_fon);
         auto fon_meta = std::make_shared<Matrix>("REKS FON META", 3, n_fon);
         for (int k = 0; k < n_fon; ++k) {
-            const int g = program_.n_geminals_active[k];
-            const auto& tmpl = studio_.data->n_geminal_templates[g];
+            const int g = sa_cassette_.n_geminals_active[k];
+            const auto& tmpl = catalog_.data->n_geminal_templates[g];
             fon_mat->set(0, k, reel_.fon_state.n_fons[g].p);
             fon_meta->set(0, 0, k, static_cast<double>(tmpl.scheme));
             fon_meta->set(0, 1, k, static_cast<double>(tmpl.orbitals[0]));
@@ -475,13 +475,13 @@ void REKS::finalize() {
         set_array_variable("REKS FON", fon_mat);
         set_array_variable("REKS FON META", fon_meta);
 
-        const int n_mfon = static_cast<int>(program_.m_geminals_active.size());
+        const int n_mfon = static_cast<int>(sa_cassette_.m_geminals_active.size());
         if (n_mfon > 0) {
             auto m_fon_mat = std::make_shared<Matrix>("REKS M_FON", 1, n_mfon);
             auto m_fon_meta = std::make_shared<Matrix>("REKS M_FON META", 3, n_mfon);
             for (int k = 0; k < n_mfon; ++k) {
-                const int g = program_.m_geminals_active[k];
-                const auto& tmpl = studio_.data->m_geminal_templates[g];
+                const int g = sa_cassette_.m_geminals_active[k];
+                const auto& tmpl = catalog_.data->m_geminal_templates[g];
                 m_fon_mat->set(0, k, reel_.fon_state.m_fons[g].p);
                 m_fon_meta->set(0, 0, k, static_cast<double>(tmpl.scheme));
                 m_fon_meta->set(0, 1, k, static_cast<double>(tmpl.orbitals[0]));
@@ -491,16 +491,16 @@ void REKS::finalize() {
             set_array_variable("REKS M_FON META", m_fon_meta);
         }
         set_scalar_variable("REKS N ACTIVE ELECTRONS",
-                            static_cast<double>(studio_.data->n_electrons));
+                            static_cast<double>(catalog_.data->n_electrons));
         set_scalar_variable("REKS N ACTIVE ORBITALS",
-                            static_cast<double>(studio_.data->n_active_orbitals));
+                            static_cast<double>(catalog_.data->n_active_orbitals));
         set_scalar_variable("REKS SCHEME",
-                            static_cast<double>(studio_.data->scheme));
+                            static_cast<double>(catalog_.data->scheme));
         set_scalar_variable("REKS G",
-                            static_cast<double>(studio_.data->n_orbitals_per_geminal));
-        set_scalar_variable("REKS W_PPS", program_.w_configs[0]);
-        if (!program_.K_weights.empty()) {
-            const auto& saw = program_.K_weights;
+                            static_cast<double>(catalog_.data->n_orbitals_per_geminal));
+        set_scalar_variable("REKS W_PPS", sa_cassette_.w_configs[0]);
+        if (!sa_cassette_.K_weights.empty()) {
+            const auto& saw = sa_cassette_.K_weights;
             auto saw_mat = std::make_shared<Matrix>("REKS SA_WEIGHTS", 1,
                                                     static_cast<int>(saw.size()));
             for (size_t i = 0; i < saw.size(); ++i) {
@@ -514,9 +514,9 @@ void REKS::finalize() {
         }
     }
 
-    if (!edit_lists_.empty()) {
+    if (!si_cassettes_.empty()) {
         {
-            const int N = static_cast<int>(edit_lists_.size());
+            const int N = static_cast<int>(si_cassettes_.size());
             auto list = std::make_shared<Matrix>("SSR SI LIST", 1, N);
             for (int i = 0; i < N; ++i) {
                 list->set(0, 0, i, static_cast<double>(si_module_ids_[i]));
@@ -525,18 +525,18 @@ void REKS::finalize() {
         }
 
         si_computed_ = false;
-        compute_si();  // populates si_results_ for every cassette in edit_lists_
+        compute_si();  // populates si_results_ for every cassette in si_cassettes_
 
         bool mo_consistency_printed = false;
-        for (size_t i = 0; i < edit_lists_.size(); ++i) {
+        for (size_t i = 0; i < si_cassettes_.size(); ++i) {
             current_si_idx_   = static_cast<int>(i);
             si_result_        = si_results_[i];
 
-            const reks::arch::Cassette& cassette = edit_lists_[i];
+            const reks::studio::Cassette& cassette = si_cassettes_[i];
             SIProperties props = compute_state_properties();
 
-            if (!E_micro_.empty() &&
-                std::abs(E_micro_[0]) >= reks::constants::ENERGY_THRESHOLD) {
+            if (!E_L_.empty() &&
+                std::abs(E_L_[0]) >= reks::constants::ENERGY_THRESHOLD) {
                 if (reks_debug_ >= 2 && !mo_consistency_printed) {
                     print_mo_consistency();
                     mo_consistency_printed = true;
@@ -546,13 +546,13 @@ void REKS::finalize() {
                 print_state_properties_header(si_module_ids_[i]);
 
                 {
-                    const auto& mtos = cassette.microstates_to_build_F_MO;
+                    const auto& mtos = cassette.microstates_active;
                     std::vector<double> E_micro_slice(mtos.size(), 0.0);
                     for (size_t Lk = 0; Lk < mtos.size(); ++Lk) {
-                        E_micro_slice[Lk] = E_micro_[mtos[Lk]];
+                        E_micro_slice[Lk] = E_L_[mtos[Lk]];
                     }
-                    reks::lab_tech::print_microstate_energies(
-                        program_, mtos, E_micro_slice);
+                    reks::report::print_microstate_energies(
+                        sa_cassette_, mtos, E_micro_slice);
                 }
                 print_fon_table();
 
@@ -568,13 +568,13 @@ void REKS::finalize() {
                         for (int q = p + 1; q < n_act_for_print; ++q) full_pairs.emplace_back(p, q);
                     pair_eris_for_print = compute_active_mo_eri(active_mo_indices_, full_pairs);
                 }
-                reks::lab_tech::print_lagrangian_eri_table(
-                    program_, reks::arch::lagrangian_pairs_view(*studio_.data),
+                reks::report::print_lagrangian_eri_table(
+                    sa_cassette_, reks::studio::lagrangian_pairs_view(*catalog_.data),
                     reel_.lagrangians, pair_eris_for_print);
 
                 print_si_hamiltonian_overlap();
-                reks::lab_tech::print_adiabatic_energies(si_result_);
-                reks::lab_tech::print_excitation_energies(si_result_);
+                reks::report::print_adiabatic_energies(si_result_);
+                reks::report::print_excitation_energies(si_result_);
 
                 print_state_dipoles(props, si_module_ids_[i]);
             }
@@ -627,7 +627,7 @@ SharedMatrix REKS::build_generalized_fock() const {
     timer_on("REKS: build_generalized_fock");
 
     int nmo = nsopi_[0];
-    int n_active = studio_.data->n_active_orbitals;
+    int n_active = catalog_.data->n_active_orbitals;
     int n_sa_micro = n_sa_microstates();
 
     if (!F_gen_workspace_ || F_gen_workspace_->rowdim(0) != nmo ||
@@ -651,12 +651,12 @@ SharedMatrix REKS::build_generalized_fock() const {
 
     // SA microstates only; SI microstates have C_L=0.
     for (int L = 0; L < n_sa_micro; ++L) {
-        double C_L = C_micro_[L];
+        double C_L = C_L_[L];
 
         if (std::abs(C_L) < 1e-14) continue;
 
-        double** Fa = reel_.F_MO_alpha[L]->pointer(0);
-        double** Fb = reel_.F_MO_beta[L]->pointer(0);
+        double** Fa = reel_.F_MO_alpha_L[L]->pointer(0);
+        double** Fb = reel_.F_MO_beta_L[L]->pointer(0);
 
         // Core rows: n_alpha = n_beta = 1.
         for (int i = 0; i < Ncore_; ++i) {
@@ -668,8 +668,8 @@ SharedMatrix REKS::build_generalized_fock() const {
         // Active rows: occupations depend on microstate L.
         for (int a_idx = 0; a_idx < n_active; ++a_idx) {
             int a = active_mo_indices_[a_idx];
-            int n_alpha = studio_.data->microstates[L].alpha[a_idx];
-            int n_beta = studio_.data->microstates[L].beta[a_idx];
+            int n_alpha = catalog_.data->microstates[L].alpha[a_idx];
+            int n_beta = catalog_.data->microstates[L].beta[a_idx];
 
             for (int q = 0; q < nmo; ++q) {
                 Fgp[a][q] += C_L * (n_alpha * Fa[a][q] + n_beta * Fb[a][q]);
@@ -758,7 +758,7 @@ void REKS::print_orbitals() {
     if (nirrep_ > 1) {
         throw PSIEXCEPTION("REKS::print_orbitals requires c1 symmetry (nirrep_=1)");
     }
-    if (!studio_.data || Ncore_ < 0) {
+    if (!catalog_.data || Ncore_ < 0) {
         HF::print_orbitals();
         return;
     }
@@ -775,9 +775,9 @@ void REKS::print_orbitals() {
     }
 
     std::vector<double> fon_of_active_pos(n_active, std::numeric_limits<double>::quiet_NaN());
-    for (int u = 0; u < static_cast<int>(program_.n_geminals_active.size()); ++u) {
-        const int g = program_.n_geminals_active[u];
-        const auto& orbs = studio_.data->n_geminal_templates[g].orbitals;
+    for (int u = 0; u < static_cast<int>(sa_cassette_.n_geminals_active.size()); ++u) {
+        const int g = sa_cassette_.n_geminals_active[u];
+        const auto& orbs = catalog_.data->n_geminal_templates[g].orbitals;
         const int p = orbs[0];
         const int q = orbs[1];
         fon_of_active_pos[p] = reel_.fon_state.n_fons[g].p;
@@ -819,12 +819,12 @@ void REKS::print_orbitals() {
                       static_cast<int>(active.size()));
         outfile->Printf("    %-70s\n\n", hdr);
 
-        const int n_pairs = static_cast<int>(program_.n_geminals_active.size());
+        const int n_pairs = static_cast<int>(sa_cassette_.n_geminals_active.size());
         if (n_pairs > 1) {
             std::vector<std::pair<int, int>> pairs;
             pairs.reserve(n_pairs);
-            for (int g : program_.n_geminals_active) {
-                const auto& orbs = studio_.data->n_geminal_templates[g].orbitals;
+            for (int g : sa_cassette_.n_geminals_active) {
+                const auto& orbs = catalog_.data->n_geminal_templates[g].orbitals;
                 pairs.emplace_back(orbs[0], orbs[1]);
             }
             std::sort(pairs.begin(), pairs.end());
@@ -833,8 +833,8 @@ void REKS::print_orbitals() {
             for (size_t i = 0; i < pairs.size(); ++i) {
                 const int p = pairs[i].first;
                 const int q = pairs[i].second;
-                const std::string lbl_p = reks::lab_tech::orbital_label(p);
-                const std::string lbl_q = reks::lab_tech::orbital_label(q);
+                const std::string lbl_p = reks::report::orbital_label(p);
+                const std::string lbl_q = reks::report::orbital_label(q);
                 if (i > 0) scheme += " & ";
                 scheme += "(" + lbl_p + "," + lbl_q + ")";
             }
@@ -845,7 +845,7 @@ void REKS::print_orbitals() {
             const double e = std::get<0>(it);
             const int rk = std::get<1>(it);
             const int apos = std::get<2>(it);
-            const std::string lbl = reks::lab_tech::orbital_label(apos);
+            const std::string lbl = reks::report::orbital_label(apos);
             outfile->Printf("    %4d%-4s%11.6f     n_%s = %9.6f\n",
                             rk, labels_irrep[h].c_str(), e, lbl.c_str(),
                             fon_of_active_pos[apos]);
@@ -864,10 +864,10 @@ void REKS::combined_step() {
 
     int n_act = static_cast<int>(active_mo_indices_.size());
     int n_rot = n_act * (n_act - 1) / 2;
-    int n_fon = static_cast<int>(program_.n_geminals_active.size());
+    int n_fon = static_cast<int>(sa_cassette_.n_geminals_active.size());
     int n_sa = n_sa_microstates();
 
-    const int n_mfon = static_cast<int>(program_.m_geminals_active.size());
+    const int n_mfon = static_cast<int>(sa_cassette_.m_geminals_active.size());
     const int N = n_rot + n_fon + n_mfon;
 
     if (reks_debug_ >= 1 && iteration_ <= 2) {
@@ -881,21 +881,21 @@ void REKS::combined_step() {
         outfile->Printf("  [E_MICRO] iter=%d", iteration_);
         for (int L = 0; L < n_sa && L < 8; ++L)
             outfile->Printf(" E[%s]=%.6f",
-                            reks::lab_tech::microstate_label(program_, L).c_str(), E_micro_[L]);
+                            reks::report::microstate_label(sa_cassette_, L).c_str(), E_L_[L]);
         outfile->Printf("\n");
         outfile->Printf("  [C_MICRO] iter=%d", iteration_);
         for (int L = 0; L < n_sa && L < 8; ++L)
             outfile->Printf(" C[%s]=%.6f",
-                            reks::lab_tech::microstate_label(program_, L).c_str(), C_micro_[L]);
+                            reks::report::microstate_label(sa_cassette_, L).c_str(), C_L_[L]);
         outfile->Printf("\n");
         outfile->Printf("  [FON] iter=%d", iteration_);
         for (int k = 0; k < n_fon; ++k) {
-            const int g = program_.n_geminals_active[k];
+            const int g = sa_cassette_.n_geminals_active[k];
             outfile->Printf(" n-FON%d=(%.8f, %.8f)", k,
                             reel_.fon_state.n_fons[g].p, reel_.fon_state.n_fons[g].q);
         }
         for (int k = 0; k < n_mfon; ++k) {
-            const int g = program_.m_geminals_active[k];
+            const int g = sa_cassette_.m_geminals_active[k];
             outfile->Printf(" m-FON%d=(%.8f, %.8f)", k,
                             reel_.fon_state.m_fons[g].p, reel_.fon_state.m_fons[g].q);
         }
@@ -907,7 +907,7 @@ void REKS::combined_step() {
     if (trah_state_.initialized) {
         double E_SA_actual = 0.0;
         for (int L = 0; L < n_sa; ++L) {
-            E_SA_actual += C_micro_[L] * E_micro_[L];
+            E_SA_actual += C_L_[L] * E_L_[L];
         }
 
         constexpr double pred_threshold = 1e-10;
@@ -1002,16 +1002,16 @@ void REKS::combined_step() {
                     "  [TRAH] iter=%d CI-init SKIPPED: FON restored from READ guess, keeping",
                     iteration_);
                 for (int k = 0; k < n_fon; ++k) {
-                    outfile->Printf(" %.10f", reel_.fon_state.n_fons[program_.n_geminals_active[k]].p);
+                    outfile->Printf(" %.10f", reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[k]].p);
                 }
                 outfile->Printf("\n");
             }
         } else if (guess_Ca_ && guess_fon_ && read_boundary_trap_) {
             // READ boundary trap escape: prev step was zero (KKT + g_orb=0).
             // Reset FON to 1.0 so TRAH explores the full landscape.
-            auto ci_fon = reks::fon_init_from_ci(studio_, program_, E_micro_, reks_debug_, iteration_);
+            auto ci_fon = reks::fon_init_from_ci(catalog_, sa_cassette_, E_L_, reks_debug_, iteration_);
             for (int k = 0; k < n_fon; ++k) {
-                reel_.fon_state.n_fons[program_.n_geminals_active[k]] = {1.0, 2.0 - 1.0};
+                reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[k]] = {1.0, 2.0 - 1.0};
             }
             read_boundary_trap_ = false;
             guess_fon_ = nullptr;
@@ -1021,11 +1021,11 @@ void REKS::combined_step() {
                 outfile->Printf(" -> all set to 1.0 (reset to explore full landscape)\n");
             }
         } else {
-            // Cold path: CI-init from noisy early E_micro is unreliable;
+            // Cold path: CI-init from noisy early E_L is unreliable;
             // start FON at 1.0 (equal occupancy) and let gradients find it.
-            auto ci_fon = reks::fon_init_from_ci(studio_, program_, E_micro_, reks_debug_, iteration_);
+            auto ci_fon = reks::fon_init_from_ci(catalog_, sa_cassette_, E_L_, reks_debug_, iteration_);
             for (int k = 0; k < n_fon; ++k) {
-                reel_.fon_state.n_fons[program_.n_geminals_active[k]] = {1.0, 2.0 - 1.0};
+                reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[k]] = {1.0, 2.0 - 1.0};
             }
             if (reks_debug_ >= 1) {
                 outfile->Printf("  [TRAH] iter=%d CI-init FON (raw):", iteration_);
@@ -1039,9 +1039,9 @@ void REKS::combined_step() {
     auto F_gen = build_generalized_fock();
 
     // 3. Joint gradient + Hessian. n_mfon=0 skips the m-FON block (REKS(2,2)).
-    auto gh = reks::REKSGradientEngine::compute(F_gen, studio_, reel_, program_,
-                                                reel_.F_MO_alpha, reel_.F_MO_beta,
-                                                E_micro_, C_micro_, active_mo_indices_);
+    auto gh = reks::REKSGradientEngine::compute(F_gen, catalog_, reel_, sa_cassette_,
+                                                reel_.F_MO_alpha_L, reel_.F_MO_beta_L,
+                                                E_L_, C_L_, active_mo_indices_);
 
     // 3a. IPR penalty Hessian (gradient already routed through F_gen).
     add_ipr_contribution_to_hessian(gh.H, N);
@@ -1055,11 +1055,11 @@ void REKS::combined_step() {
 
     // READ pair-identity constraint: zero same-role inter-pair orbital
     // gradient (basis-projection coupling pulls FON to symmetric spurious min).
-    if (guess_Ca_ && guess_fon_ && studio_.data && n_rot > 0) {
+    if (guess_Ca_ && guess_fon_ && catalog_.data && n_rot > 0) {
         std::vector<int> pr_unit(n_act, -1), pr_role(n_act, -1);
-        for (int u = 0; u < static_cast<int>(program_.n_geminals_active.size()); ++u) {
-            int g = program_.n_geminals_active[u];
-            const auto& orbs = studio_.data->n_geminal_templates[g].orbitals;
+        for (int u = 0; u < static_cast<int>(sa_cassette_.n_geminals_active.size()); ++u) {
+            int g = sa_cassette_.n_geminals_active[u];
+            const auto& orbs = catalog_.data->n_geminal_templates[g].orbitals;
             for (int r = 0; r < static_cast<int>(orbs.size()); ++r) {
                 pr_unit[orbs[r]] = u;
                 pr_role[orbs[r]] = r;
@@ -1081,10 +1081,10 @@ void REKS::combined_step() {
     // x_current = [kappa=0..., n-FON..., m-FON...].
     std::vector<double> x_current(N, 0.0);
     for (int k = 0; k < n_fon; ++k) {
-        x_current[n_rot + k] = reel_.fon_state.n_fons[program_.n_geminals_active[k]].p;
+        x_current[n_rot + k] = reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[k]].p;
     }
     for (int k = 0; k < n_mfon; ++k) {
-        x_current[n_rot + n_fon + k] = reel_.fon_state.m_fons[program_.m_geminals_active[k]].p;
+        x_current[n_rot + n_fon + k] = reel_.fon_state.m_fons[sa_cassette_.m_geminals_active[k]].p;
     }
 
     // 5. Bounds: kappa in [-max_kappa, max_kappa], FON in [0, 2].
@@ -1112,7 +1112,7 @@ void REKS::combined_step() {
     {
         for (int k = 0; k < n_fon && all_at_boundary; ++k) {
             int idx = n_rot + k;
-            double fon = reel_.fon_state.n_fons[program_.n_geminals_active[k]].p;
+            double fon = reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[k]].p;
             double g_fon_k = gh.g[idx];
             bool at_upper = (fon >= upper[idx] - 1e-8) && (g_fon_k < 0);
             bool at_lower = (fon <= lower[idx] + 1e-8) && (g_fon_k > 0);
@@ -1120,7 +1120,7 @@ void REKS::combined_step() {
         }
         for (int k = 0; k < n_mfon && all_at_boundary; ++k) {
             int idx = n_rot + n_fon + k;
-            double mfon = reel_.fon_state.m_fons[program_.m_geminals_active[k]].p;
+            double mfon = reel_.fon_state.m_fons[sa_cassette_.m_geminals_active[k]].p;
             double g_m = gh.g[idx];
             bool at_upper = (mfon >= upper[idx] - 1e-8) && (g_m < 0);
             bool at_lower = (mfon <= lower[idx] + 1e-8) && (g_m > 0);
@@ -1662,9 +1662,9 @@ void REKS::combined_step() {
         bool is_read = (guess_Ca_ && guess_fon_);
 
         std::vector<int> mo_to_unit(n_act, -1);
-        for (int u = 0; u < static_cast<int>(program_.n_geminals_active.size()); ++u) {
-            int g = program_.n_geminals_active[u];
-            for (int orb : studio_.data->n_geminal_templates[g].orbitals) mo_to_unit[orb] = u;
+        for (int u = 0; u < static_cast<int>(sa_cassette_.n_geminals_active.size()); ++u) {
+            int g = sa_cassette_.n_geminals_active[u];
+            for (int orb : catalog_.data->n_geminal_templates[g].orbitals) mo_to_unit[orb] = u;
         }
 
         int idx = 0;
@@ -1712,7 +1712,7 @@ void REKS::combined_step() {
             double E_SA_current = 0.0;
             int n_sa = n_sa_microstates();
             for (int L = 0; L < n_sa; ++L) {
-                E_SA_current += C_micro_[L] * E_micro_[L];
+                E_SA_current += C_L_[L] * E_L_[L];
             }
             trah_state_.prev_energy = E_SA_current;
             // Do NOT mark initialized; CI-init must re-run.
@@ -1731,7 +1731,7 @@ void REKS::combined_step() {
     if (!trah_state_.initialized) {
         double E_SA_current = 0.0;
         for (int L = 0; L < n_sa; ++L) {
-            E_SA_current += C_micro_[L] * E_micro_[L];
+            E_SA_current += C_L_[L] * E_L_[L];
         }
         trah_state_.prev_energy = E_SA_current;
         trah_state_.initialized = true;
@@ -1813,24 +1813,24 @@ void REKS::combined_step() {
         }
 
         fon_post[k] = new_fon;
-        reel_.fon_state.n_fons[program_.n_geminals_active[k]] = {new_fon, 2.0 - new_fon};
+        reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[k]] = {new_fon, 2.0 - new_fon};
     }
 
     // m-FON: same margin/clamp policy as n-FON.
     std::vector<double> mfon_pre(n_mfon), mfon_post(n_mfon);
-    for (int g = 0; g < n_mfon; ++g) {
-        mfon_pre[g] = x_current[n_rot + n_fon + g];
-        double delta_m = step_result.step[n_rot + n_fon + g];
-        double new_mfon = mfon_pre[g] + delta_m;
+    for (int k = 0; k < n_mfon; ++k) {
+        mfon_pre[k] = x_current[n_rot + n_fon + k];
+        double delta_m = step_result.step[n_rot + n_fon + k];
+        double new_mfon = mfon_pre[k] + delta_m;
         new_mfon = std::max(0.0, std::min(2.0, new_mfon));
-        if (new_mfon >= 2.0 - fon_bnd_margin && mfon_pre[g] < 2.0 - fon_bnd_margin) {
+        if (new_mfon >= 2.0 - fon_bnd_margin && mfon_pre[k] < 2.0 - fon_bnd_margin) {
             new_mfon = 2.0 - fon_bnd_margin;
         }
-        if (new_mfon <= fon_bnd_margin && mfon_pre[g] > fon_bnd_margin) {
+        if (new_mfon <= fon_bnd_margin && mfon_pre[k] > fon_bnd_margin) {
             new_mfon = fon_bnd_margin;
         }
-        mfon_post[g] = new_mfon;
-        reel_.fon_state.m_fons[program_.m_geminals_active[g]] = {new_mfon, 2.0 - new_mfon};
+        mfon_post[k] = new_mfon;
+        reel_.fon_state.m_fons[sa_cassette_.m_geminals_active[k]] = {new_mfon, 2.0 - new_mfon};
     }
 
     // weighting factors are recomputed by form_D() after form_C().
@@ -1949,12 +1949,12 @@ void REKS::combined_step() {
                 }
             }
             for (int k = 0; k < n_fon; ++k) {
-                const auto& orbs = studio_.data->n_geminal_templates[program_.n_geminals_active[k]].orbitals;
+                const auto& orbs = catalog_.data->n_geminal_templates[sa_cassette_.n_geminals_active[k]].orbitals;
                 labels[n_rot + k] = "f(" + std::to_string(active_mo_indices_[orbs[0]]) + "," +
                                     std::to_string(active_mo_indices_[orbs[1]]) + ")";
             }
             for (int k = 0; k < n_mfon; ++k) {
-                const auto& orbs = studio_.data->m_geminal_templates[program_.m_geminals_active[k]].orbitals;
+                const auto& orbs = catalog_.data->m_geminal_templates[sa_cassette_.m_geminals_active[k]].orbitals;
                 labels[n_rot + n_fon + k] = "m(" +
                     std::to_string(active_mo_indices_[orbs[0]]) + "," +
                     std::to_string(active_mo_indices_[orbs[1]]) + ")";
@@ -1979,7 +1979,7 @@ void REKS::combined_step() {
 
         outfile->Printf("  [TRAH] iter=%d h_oo_intra:", it);
         for (int k = 0; k < n_fon; ++k) {
-            const auto& orbs = studio_.data->n_geminal_templates[program_.n_geminals_active[k]].orbitals;
+            const auto& orbs = catalog_.data->n_geminal_templates[sa_cassette_.n_geminals_active[k]].orbitals;
             int p = orbs[0], q = orbs[1];
             int idx = p * (2 * n_act - p - 1) / 2 + (q - p - 1);
             outfile->Printf(" unit%d=%.6f", k, gh.H[idx * N + idx]);
@@ -2219,7 +2219,7 @@ void REKS::reks_common_init() {
             "  Positions 3..6 (L, K, G, w_pps) are legacy dead-weight; pass zeros.\n"
             "  Example: set reks [4, 4, 0, 0, 0, 0, 0, 0]\n"
             "  Use SA_REKS_CONFIGS, SI_REKS_CONFIGS, SA_REKS_WEIGHTS to shape\n"
-            "  the SA pool, SI edit_lists, and weights.");
+            "  the SA pool, SI si_cassettes, and weights.");
     }
     if (options_["REKS"].size() != 8) {
         throw PSIEXCEPTION("REKS: array must have exactly 8 elements [N, M, S, L, K, G, w_pps, scheme], got " +
@@ -2243,14 +2243,14 @@ void REKS::reks_common_init() {
 
     Ncore_ = (nelectron_ - reks_N) / 2;
 
-    if (!reks::arch::variant_supported(reks_N, reks_M, reks_scheme, reks_S)) {
+    if (!reks::studio::variant_supported(reks_N, reks_M, reks_scheme, reks_S)) {
         throw PSIEXCEPTION(
             "REKS: variant (N=" + std::to_string(reks_N) +
             ", M=" + std::to_string(reks_M) +
             ", scheme=" + std::to_string(reks_scheme) +
             ", spin=" + std::to_string(reks_S) + ") not registered");
     }
-    studio_ = reks::arch::make_studio(reks_N, reks_M, reks_scheme, reks_S);
+    catalog_ = reks::studio::make_catalog(reks_N, reks_M, reks_scheme, reks_S);
 
     // SA configurations: K-indices for SA-averaging. Default = canonical
     // semantic-filter pool (CONFIG_KINDS family!=2 && excitation==0 && scheme==0).
@@ -2261,15 +2261,15 @@ void REKS::reks_common_init() {
         sa_Ks.reserve(n);
         for (int i = 0; i < n; ++i) sa_Ks.push_back((int)src[i].to_double());
     } else {
-        sa_Ks = reks::arch::default_sa_indices(studio_);
+        sa_Ks = reks::studio::default_sa_indices(catalog_);
     }
     {
         std::set<int> seen;
         for (int K : sa_Ks) {
-            if (K < 0 || K >= studio_.data->n_configs) {
+            if (K < 0 || K >= catalog_.data->n_configs) {
                 throw PSIEXCEPTION(
                     "SA_REKS_CONFIGS: K=" + std::to_string(K) +
-                    " out of range [0, " + std::to_string(studio_.data->n_configs) + ")");
+                    " out of range [0, " + std::to_string(catalog_.data->n_configs) + ")");
             }
             if (!seen.insert(K).second) {
                 throw PSIEXCEPTION(
@@ -2306,10 +2306,10 @@ void REKS::reks_common_init() {
                 " differs from 1.0 by more than 1e-8");
         }
     } else {
-        sa_weights = reks::arch::uniform_weights(n_total_sa);
+        sa_weights = reks::studio::uniform_weights(n_total_sa);
     }
 
-    // SI edit_lists: list-of-lists of K-indices. Empty inner lists silently dropped.
+    // SI si_cassettes: list-of-lists of K-indices. Empty inner lists silently dropped.
     std::vector<std::vector<int>> si_lists_raw;
     if (alias_changed(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS")) {
         Data& src = read_alias(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS");
@@ -2323,7 +2323,7 @@ void REKS::reks_common_init() {
             si_lists_raw.push_back(std::move(sl));
         }
     } else {
-        si_lists_raw = reks::arch::default_si_indices(studio_);
+        si_lists_raw = reks::studio::default_si_indices(catalog_);
     }
     std::vector<std::vector<int>> si_lists;
     si_lists.reserve(si_lists_raw.size());
@@ -2331,15 +2331,15 @@ void REKS::reks_common_init() {
         if (sl.empty()) continue;
         std::set<int> seen;
         for (int K : sl) {
-            if (K < 0 || K >= studio_.data->n_configs) {
+            if (K < 0 || K >= catalog_.data->n_configs) {
                 throw PSIEXCEPTION(
                     "SI_REKS_CONFIGS: K=" + std::to_string(K) +
-                    " out of range [0, " + std::to_string(studio_.data->n_configs) + ")");
+                    " out of range [0, " + std::to_string(catalog_.data->n_configs) + ")");
             }
             if (!seen.insert(K).second) {
                 throw PSIEXCEPTION(
                     "SI_REKS_CONFIGS: duplicate K=" + std::to_string(K) +
-                    " in one edit_list");
+                    " in one si_cassette");
             }
         }
         si_lists.push_back(std::move(sl));
@@ -2354,7 +2354,7 @@ void REKS::reks_common_init() {
     // S!=0: override nalphapi/nbetapi so all active MOs appear occupied in
     // the DIIS proxy density (HF would give asymmetric a/b counts).
     if (reks_S > 0) {
-        int n_occ_proxy = Ncore_ + studio_.data->n_active_orbitals;
+        int n_occ_proxy = Ncore_ + catalog_.data->n_active_orbitals;
         for (int h = 0; h < nirrep_; ++h) {
             nalphapi_[h] = (h == 0) ? n_occ_proxy : 0;
             nbetapi_[h] = nalphapi_[h];
@@ -2362,7 +2362,7 @@ void REKS::reks_common_init() {
     }
 
     if (!reks_initial_m_fons_.empty()) {
-        int expected_m = static_cast<int>(program_.m_geminals_active.size());
+        int expected_m = static_cast<int>(sa_cassette_.m_geminals_active.size());
         if (static_cast<int>(reks_initial_m_fons_.size()) != expected_m) {
             throw PSIEXCEPTION("REKS_INITIAL_M_FON: expected " + std::to_string(expected_m) +
                                " values (n_m_geminals), got " +
@@ -2428,54 +2428,54 @@ void REKS::reks_common_init() {
         }
     }
 
-    active_mo_indices_.resize(studio_.data->n_active_orbitals);
-    for (int i = 0; i < studio_.data->n_active_orbitals; ++i)
+    active_mo_indices_.resize(catalog_.data->n_active_orbitals);
+    for (int i = 0; i < catalog_.data->n_active_orbitals; ++i)
         active_mo_indices_[i] = Ncore_ + i;
 
-    // E_micro_ and C_micro_ are both sized to the Studio microstate list and
-    // indexed by global (Studio) L. SA-range loops `for (L=0..n_sa_micro-1)`
+    // E_L_ and C_L_ are both sized to the Catalog microstate list and
+    // indexed by global (Catalog) L. SA-range loops `for (L=0..n_sa_micro-1)`
     // address the SA prefix directly.
-    const int n_studio = studio_.data->n_microstates;
-    E_micro_.assign(n_studio, 0.0);
-    C_micro_.assign(n_studio, 0.0);
+    const int n_studio = catalog_.data->n_microstates;
+    E_L_.assign(n_studio, 0.0);
+    C_L_.assign(n_studio, 0.0);
 
-    // Studio dispatch wiring. Variant support already gated above
-    // (variant_supported -> make_studio) before the SA/SI option reads.
-    reks::arch::allocate_reel(reel_, studio_, nsopi_, nso_);
+    // Catalog dispatch wiring. Variant support already gated above
+    // (variant_supported -> make_catalog) before the SA/SI option reads.
+    reks::studio::allocate_reel(reel_, catalog_, nsopi_, nso_);
 
-    edit_lists_.clear();
+    si_cassettes_.clear();
 
-    // Program cassette: SA K-indices from SA_REKS_CONFIGS + per-K weights.
-    std::vector<int>    program_Ks(sa_Ks);
-    std::vector<double> program_weights(sa_weights);
-    program_ = reks::arch::make_cassette(studio_, std::move(program_Ks),
-                                          std::move(program_weights));
+    // SA cassette: SA K-indices from SA_REKS_CONFIGS + per-K weights.
+    std::vector<int>    sa_K_copy(sa_Ks);
+    std::vector<double> sa_weight_copy(sa_weights);
+    sa_cassette_ = reks::studio::make_cassette(catalog_, std::move(sa_K_copy),
+                                          std::move(sa_weight_copy));
 
-    // SI cassettes: one per non-empty edit_list.
-    edit_lists_.reserve(si_lists.size());
+    // SI cassettes: one per non-empty si_cassette.
+    si_cassettes_.reserve(si_lists.size());
     for (const auto& sl : si_lists) {
         std::vector<int> sl_copy(sl);
-        edit_lists_.push_back(
-            reks::arch::make_cassette(studio_, std::move(sl_copy), {}));
+        si_cassettes_.push_back(
+            reks::studio::make_cassette(catalog_, std::move(sl_copy), {}));
     }
 
     // Run-wide active set: allocation ceiling + global-L membership, fixed for
-    // the run. Storage stays Studio-sized; active-only allocation consumes
-    // run_plan_ below.
-    run_plan_ = reks::arch::build_run_plan(studio_, program_, edit_lists_);
+    // the run. Storage stays Catalog-sized; active-only allocation consumes
+    // call_sheet_ below.
+    call_sheet_ = reks::studio::build_call_sheet(catalog_, sa_cassette_, si_cassettes_);
 
     // Active-only allocation: the expensive per-microstate
     // Fock matrices for the SCF live set and the referenced base densities are
     // allocated here; the SI-only gap is allocated at the PostSCF entry
     // (compute_si). Inactive entries stay null.
-    reks::arch::allocate_active_matrices(reel_, run_plan_, nsopi_, nso_);
+    reks::studio::allocate_active_matrices(reel_, call_sheet_, nsopi_, nso_);
 
     if (reks_debug_ >= 1) {
         outfile->Printf("  [REKS_INIT] N=%d M=%d S=%d scheme=%d | "
-                        "sa_Ks.size=%zu si_edit_lists=%zu G=%d\n",
+                        "sa_Ks.size=%zu si_cassettes=%zu G=%d\n",
                         reks_N, reks_M, reks_S, reks_scheme,
-                        sa_Ks.size(), edit_lists_.size(),
-                        studio_.data->n_orbitals_per_geminal);
+                        sa_Ks.size(), si_cassettes_.size(),
+                        catalog_.data->n_orbitals_per_geminal);
     }
 
     allocate_reks_matrices();
@@ -2487,19 +2487,19 @@ void REKS::reks_common_init() {
 
     if (reks_debug_ >= 1) {
         outfile->Printf("\n  ==> REKS(%d,%d) Initialization <==\n\n",
-                        studio_.data->n_electrons, studio_.data->n_active_orbitals);
+                        catalog_.data->n_electrons, catalog_.data->n_active_orbitals);
 
         outfile->Printf("    Method\n");
         outfile->Printf("    ------\n");
-        outfile->Printf("      REKS(%d,%d) Spin=%d, %zu SI edit_list(s), GVB(2,%d)\n",
-                        reks_N, reks_M, reks_S, edit_lists_.size(),
-                        studio_.data->n_orbitals_per_geminal);
+        outfile->Printf("      REKS(%d,%d) Spin=%d, %zu SI si_cassette(s), GVB(2,%d)\n",
+                        reks_N, reks_M, reks_S, si_cassettes_.size(),
+                        catalog_.data->n_orbitals_per_geminal);
         outfile->Printf("      Active space:        %d electrons in %d orbitals\n",
-                        studio_.data->n_electrons, studio_.data->n_active_orbitals);
-        outfile->Printf("      GVB units:           %d\n", static_cast<int>(program_.n_geminals_active.size()));
-        outfile->Printf("      Microstates:         %d (module) / %d (Studio)\n",
-                        n_microstates(), static_cast<int>(E_micro_.size()));
-        outfile->Printf("      Base densities:      %d\n", (1 << studio_.data->n_active_orbitals));
+                        catalog_.data->n_electrons, catalog_.data->n_active_orbitals);
+        outfile->Printf("      GVB units:           %d\n", static_cast<int>(sa_cassette_.n_geminals_active.size()));
+        outfile->Printf("      Microstates:         %d (module) / %d (Catalog)\n",
+                        n_microstates(), static_cast<int>(E_L_.size()));
+        outfile->Printf("      Base densities:      %d\n", (1 << catalog_.data->n_active_orbitals));
         outfile->Printf("      Core orbitals:       %d\n", Ncore_);
         outfile->Printf("      Active MO indices:   ");
         for (int idx : active_mo_indices_) {
@@ -2510,14 +2510,14 @@ void REKS::reks_common_init() {
         outfile->Printf("\n    Initial State\n");
         outfile->Printf("    -------------\n");
         outfile->Printf("      Initial FONs:       ");
-        for (int u = 0; u < static_cast<int>(program_.n_geminals_active.size()); ++u) {
-            int g = program_.n_geminals_active[u];
+        for (int u = 0; u < static_cast<int>(sa_cassette_.n_geminals_active.size()); ++u) {
+            int g = sa_cassette_.n_geminals_active[u];
             double f0 = reel_.fon_state.n_fons[g].p;
             outfile->Printf("  unit %d: (%.6f, %.6f)", u, f0, 2.0 - f0);
         }
         outfile->Printf("\n");
-        outfile->Printf("      SA weight w_PPS:     %.4f\n", program_.w_configs[0]);
-        outfile->Printf("      Scheme:              %d\n", studio_.data->scheme);
+        outfile->Printf("      SA weight w_PPS:     %.4f\n", sa_cassette_.w_configs[0]);
+        outfile->Printf("      Scheme:              %d\n", catalog_.data->scheme);
         outfile->Printf("      Interpolation delta: %.4f\n", reks::DELTA);
         if (use_gvb_diis_ && !use_trah_) {
             outfile->Printf("      FON solver:          GVB-DIIS (no TRAH warmup)\n");
@@ -2538,7 +2538,7 @@ void REKS::reks_common_init() {
 
 void REKS::allocate_reks_matrices() {
     int n_sa = n_sa_microstates();
-    int n_base = (1 << studio_.data->n_active_orbitals);
+    int n_base = (1 << catalog_.data->n_active_orbitals);
 
     if (static_cast<int>(reel_.base_densities.size()) != n_base) {
         throw PSIEXCEPTION(
@@ -2546,22 +2546,22 @@ void REKS::allocate_reks_matrices() {
             std::to_string(reel_.base_densities.size()) +
             " != n_base " + std::to_string(n_base));
     }
-    if (static_cast<int>(reel_.F_MO_alpha.size()) < n_sa) {
+    if (static_cast<int>(reel_.F_MO_alpha_L.size()) < n_sa) {
         throw PSIEXCEPTION(
-            "REKS aliasing: reel_.F_MO_alpha size " +
-            std::to_string(reel_.F_MO_alpha.size()) +
+            "REKS aliasing: reel_.F_MO_alpha_L size " +
+            std::to_string(reel_.F_MO_alpha_L.size()) +
             " < n_sa_microstates " + std::to_string(n_sa));
     }
     base_densities_    = reel_.base_densities;
     F_alpha_AO_buffer_ = reel_.F_alpha_AO_buffer;
     F_beta_AO_buffer_  = reel_.F_beta_AO_buffer;
     F_reks_            = reel_.F_reks;
-    J_work_            = reel_.J_work;
-    Temp_work_         = reel_.Temp_work;
+    J_buffer_            = reel_.J_buffer;
+    temp_buffer_         = reel_.temp_buffer;
 
-    // Studio-L indexed (build_si_microstate_focks reads SI-only L's up to
+    // Catalog-L indexed (build_si_microstate_focks reads SI-only L's up to
     // n_microstates), not the SA prefix; the DFT path re-sizes to the same.
-    reel_.E_xc_sa.assign(n_microstates(), 0.0);
+    reel_.E_xc_L.assign(n_microstates(), 0.0);
 }
 
 void REKS::print_memory_footprint(const std::string& tag) const {
@@ -2586,15 +2586,15 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     const int nso = nsopi_[0];
     const int n_sa = n_sa_microstates();
     const int n_micro = n_microstates();
-    const int n_active = studio_.data ? studio_.data->n_active_orbitals : 0;
-    const int n_base = studio_.data ? (1 << studio_.data->n_active_orbitals) : 0;
+    const int n_active = catalog_.data ? catalog_.data->n_active_orbitals : 0;
+    const int n_base = catalog_.data ? (1 << catalog_.data->n_active_orbitals) : 0;
 
     const std::size_t e_F_AO_a = mat_elems(F_alpha_AO_buffer_);
     const std::size_t e_F_AO_b = mat_elems(F_beta_AO_buffer_);
-    const std::size_t e_F_MO_a = vec_elems(reel_.F_MO_alpha);
-    const std::size_t e_F_MO_b = vec_elems(reel_.F_MO_beta);
-    const std::size_t e_Vxc_a  = vec_elems(reel_.V_xc_alpha_sa);
-    const std::size_t e_Vxc_b  = vec_elems(reel_.V_xc_beta_sa);
+    const std::size_t e_F_MO_a = vec_elems(reel_.F_MO_alpha_L);
+    const std::size_t e_F_MO_b = vec_elems(reel_.F_MO_beta_L);
+    const std::size_t e_Vxc_a  = vec_elems(reel_.V_xc_alpha_L);
+    const std::size_t e_Vxc_b  = vec_elems(reel_.V_xc_beta_L);
     const std::size_t e_Dbase  = vec_elems(base_densities_);
     const std::size_t e_J_act  = vec_elems(J_act_);
     const std::size_t e_K_act  = vec_elems(K_act_);
@@ -2603,8 +2603,8 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     const std::size_t e_K_core = mat_elems(K_core_);
     const std::size_t e_wK_core= mat_elems(wK_core_);
     const std::size_t e_Freks  = mat_elems(F_reks_);
-    const std::size_t e_Jwork  = mat_elems(J_work_);
-    const std::size_t e_Twork  = mat_elems(Temp_work_);
+    const std::size_t e_Jwork  = mat_elems(J_buffer_);
+    const std::size_t e_Twork  = mat_elems(temp_buffer_);
     const std::size_t e_Ca     = mat_elems(Ca_);
     const std::size_t e_Cb     = mat_elems(Cb_);
     const std::size_t e_Da     = mat_elems(Da_);
@@ -2645,10 +2645,10 @@ void REKS::print_memory_footprint(const std::string& tag) const {
 
     row_mat("F_alpha_AO_buffer_",  F_alpha_AO_buffer_, e_F_AO_a);
     row_mat("F_beta_AO_buffer_",   F_beta_AO_buffer_,  e_F_AO_b);
-    row_vec("F_MO_alpha (MO)",     reel_.F_MO_alpha, e_F_MO_a);
-    row_vec("F_MO_beta  (MO)",     reel_.F_MO_beta,  e_F_MO_b);
-    row_vec("V_xc_alpha_sa",       reel_.V_xc_alpha_sa, e_Vxc_a);
-    row_vec("V_xc_beta_sa",        reel_.V_xc_beta_sa,  e_Vxc_b);
+    row_vec("F_MO_alpha_L (MO)",     reel_.F_MO_alpha_L, e_F_MO_a);
+    row_vec("F_MO_beta_L  (MO)",     reel_.F_MO_beta_L,  e_F_MO_b);
+    row_vec("V_xc_alpha_L",       reel_.V_xc_alpha_L, e_Vxc_a);
+    row_vec("V_xc_beta_L",        reel_.V_xc_beta_L,  e_Vxc_b);
     row_vec("base_densities_",    base_densities_, e_Dbase);
     row_vec("J_act_",              J_act_,  e_J_act);
     row_vec("K_act_",              K_act_,  e_K_act);
@@ -2657,8 +2657,8 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     row_mat("K_core_",             K_core_,  e_K_core);
     row_mat("wK_core_",            wK_core_, e_wK_core);
     row_mat("F_reks_",             F_reks_,  e_Freks);
-    row_mat("J_work_",             J_work_,  e_Jwork);
-    row_mat("Temp_work_",          Temp_work_, e_Twork);
+    row_mat("J_buffer_",             J_buffer_,  e_Jwork);
+    row_mat("temp_buffer_",          temp_buffer_, e_Twork);
     row_mat("Ca_",                 Ca_, e_Ca);
     row_mat("Cb_",                 Cb_, e_Cb);
     row_mat("Da_",                 Da_, e_Da);
@@ -2674,14 +2674,14 @@ void REKS::build_base_densities() {
     timer_on("REKS: build_base_densities");
     ScopedStage _ss(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr,
                     "build_base_densities");
-    reks::director::build_base_densities(program_, run_plan_.referenced_bitmask,
+    reks::scf::build_base_densities(sa_cassette_, call_sheet_.referenced_bitmask,
                                          reel_, Ncore_, active_mo_indices_, Ca_);
     timer_off("REKS: build_base_densities");
 }
 
 int REKS::base_idx(int L, bool alpha) const {
-    const auto& micro = studio_.data->microstates[L];
-    const int n_orb = studio_.data->n_active_orbitals;
+    const auto& micro = catalog_.data->microstates[L];
+    const int n_orb = catalog_.data->n_active_orbitals;
     int idx = 0;
     for (int i = 0; i < n_orb; ++i) {
         idx += (alpha ? micro.alpha[i] : micro.beta[i]) << i;
@@ -2689,51 +2689,51 @@ int REKS::base_idx(int L, bool alpha) const {
     return idx;
 }
 
-std::vector<double> REKS::compute_target_gradient(const std::vector<double>& E_micro) {
+std::vector<double> REKS::compute_target_gradient(const std::vector<double>& E_L) {
     std::vector<double> g;
-    reks::director::compute_n_target_gradient(reel_, program_, E_micro, g);
+    reks::scf::compute_n_target_gradient(reel_, sa_cassette_, E_L, g);
     return g;
 }
 
-std::vector<double> REKS::compute_target_hessian(const std::vector<double>& E_micro) {
+std::vector<double> REKS::compute_target_hessian(const std::vector<double>& E_L) {
     std::vector<double> H;
-    reks::director::compute_n_target_hessian(reel_, program_, E_micro, H);
+    reks::scf::compute_n_target_hessian(reel_, sa_cassette_, E_L, H);
     return H;
 }
 
 void REKS::assemble_F_reks_MO() {
     const int N = nsopi_[0];
 
-    reks::director::assemble_F_reks_MO(
-        reel_, program_,
-        C_micro_, reel_.F_MO_alpha, reel_.F_MO_beta,
+    reks::scf::assemble_F_reks_MO(
+        reel_, sa_cassette_,
+        C_L_, reel_.F_MO_alpha_L, reel_.F_MO_beta_L,
         active_mo_indices_, Ncore_, N, F_reks_);
 }
 
 void REKS::compute_weighting_factors() {
     timer_on("REKS: compute_weighting_factors");
     ScopedStage _ss_cwf(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "compute_weighting_factors");
-    reks::director::compute_weights(reel_, program_, C_micro_);
+    reks::scf::compute_weights(reel_, sa_cassette_, C_L_);
 
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === REKS Weighting Factors C_L ===\n");
-        for (int u = 0; u < static_cast<int>(program_.n_geminals_active.size()); ++u) {
-            int g = program_.n_geminals_active[u];
+        for (int u = 0; u < static_cast<int>(sa_cassette_.n_geminals_active.size()); ++u) {
+            int g = sa_cassette_.n_geminals_active[u];
             double f0 = reel_.fon_state.n_fons[g].p;
             double f1 = 2.0 - f0;
             outfile->Printf("  unit %d: fon_p = %.6f, fon_q = %.6f, f = %.6f\n", u, f0, f1, reks::f_interp(f0 * f1));
         }
         outfile->Printf("  SA config weights:");
-        for (int K : program_.K_indices) {
-            outfile->Printf(" w[%d]=%.4f", K, program_.w_configs[K]);
+        for (int K : sa_cassette_.K_indices) {
+            outfile->Printf(" w[%d]=%.4f", K, sa_cassette_.w_configs[K]);
         }
         outfile->Printf("\n");
 
         int n_micro = n_microstates();
         double sum = 0.0;
         for (int L = 0; L < n_micro; ++L) {
-            outfile->Printf("  C_L[%d] = %12.8f\n", L, C_micro_[L]);
-            sum += C_micro_[L];
+            outfile->Printf("  C_L[%d] = %12.8f\n", L, C_L_[L]);
+            sum += C_L_[L];
         }
         outfile->Printf("  Sum C_L = %12.8f (should be ~1.0)\n", sum);
     }
@@ -2778,7 +2778,7 @@ void REKS::assemble_wK_pattern(int p, SharedMatrix out) const {
 
 void REKS::fill_C_core_active() {
     const int nso = nsopi_[0];
-    const int n_active = studio_.data->n_active_orbitals;
+    const int n_active = catalog_.data->n_active_orbitals;
     const int n_p = Ncore_ + n_active;
 
     if (!C_core_active_buffer_ || C_core_active_buffer_->rowdim(0) != nso ||
@@ -2810,13 +2810,13 @@ void REKS::build_sa_focks() {
     }
     fill_C_core_active();
 
-    reks::director::build_jk_cache(
-        program_, reel_, Ncore_, active_mo_indices_, Ca_, C_occ_cache_,
+    reks::scf::build_jk_cache(
+        sa_cassette_, reel_, Ncore_, active_mo_indices_, Ca_, C_occ_cache_,
         *jk_, *functional_, Da_, Va_, rv_potential_,
         J_, K_, wK_, G_, xc_E_rv_, vv10_E_rv_);
 
-    reks::director::build_microstate_xc(
-        reel_, program_, Ncore_, *functional_,
+    reks::scf::build_microstate_xc(
+        reel_, sa_cassette_, Ncore_, *functional_,
         uv_potential_, C_core_active_buffer_, nsopi_);
 
     // Alias the member JK-cache handles (J_core_/K_core_/etc.) onto reel storage.
@@ -2830,8 +2830,8 @@ void REKS::build_sa_focks() {
     // Snapshot the Fock-basis Ca once per SCF iter; build_sa_focks_MO and the
     // post-SCF compute_si() reuse this basis (form_C may rotate Ca_ later).
     reel_.Ca_fock_transform = Ca_->clone();
-    reks::director::build_sa_focks_MO(
-        reel_, program_, Ncore_, *functional_, *jk_, H_);
+    reks::scf::build_sa_focks_MO(
+        reel_, sa_cassette_, Ncore_, *functional_, *jk_, H_);
 
     timer_off("REKS: build_sa_focks");
 }
@@ -2847,43 +2847,43 @@ void REKS::compute_si() {
     }
     ScopedStage _ss_csi(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "compute_si");
 
-    si_results_.assign(edit_lists_.size(), reks::SIResult{});
+    si_results_.assign(si_cassettes_.size(), reks::SIResult{});
     const bool needs_xc = functional_->needs_xc();
 
     // Staged allocation: allocate the SI-only gap Fock matrices now, from the
     // converged orbitals (the gap entries were null during SCF).
-    reks::arch::allocate_si_gap(reel_, run_plan_, nso_);
+    reks::studio::allocate_si_gap(reel_, call_sheet_, nso_);
 
-    // Post-SCF batch fill: SCF only built the per-L Fock cache for the program_
-    // L set, but each edit_list's SI Hamiltonian reads SI L's in the run-wide
+    // Post-SCF batch fill: SCF only built the per-L Fock cache for the sa_cassette_
+    // L set, but each si_cassette's SI Hamiltonian reads SI L's in the run-wide
     // active set outside it. Fill the gap (si_sa_active \ sa_active) once,
     // reusing the still-valid SCF JK/RV cache and the SCF-snapshot Ca held in
     // reel_.Ca_fock_transform.
-    reks::director::fill_missing_si_focks(
-        reel_, program_, run_plan_.si_sa_active, Ncore_, *functional_,
+    reks::scf::fill_missing_si_focks(
+        reel_, sa_cassette_, call_sheet_.si_sa_active, Ncore_, *functional_,
         uv_potential_, C_core_active_buffer_, nsopi_, *jk_, H_);
 
-    for (size_t k = 0; k < edit_lists_.size(); ++k) {
-        const reks::arch::Cassette& cassette = edit_lists_[k];
+    for (size_t k = 0; k < si_cassettes_.size(); ++k) {
+        const reks::studio::Cassette& cassette = si_cassettes_[k];
 
-        // Stage I: populate E_micro for SI L's from cached SA Fock pipeline scalars.
-        reks::director::build_si_microstate_focks(
-            reel_, cassette, program_,
+        // Stage I: populate E_L for SI L's from cached SA Fock pipeline scalars.
+        reks::scf::build_si_microstate_focks(
+            reel_, cassette, sa_cassette_,
             H_, nuclearrep_, base_densities_,
-            needs_xc, E_micro_);
+            needs_xc, E_L_);
 
         // Stage II: per-K FON optimization (scheme>0 only). Overwrites reel_.fon_state.
         {
-            ScopedStage _ss_su(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "second_unit");
-            auto post = reks::second_unit::optimize_fons(
-                cassette, reel_.fon_state, E_micro_, reks_debug_);
+            ScopedStage _ss_fr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "fon_relax");
+            auto post = reks::fon_relax::optimize(
+                cassette, reel_.fon_state, E_L_, reks_debug_);
             reel_.fon_state.n_fons = std::move(post.n_fons);
             reel_.fon_state.m_fons = std::move(post.m_fons);
         }
 
         // Stage III: collect active-orbital ERI tiles needed by K2c_ERI deltas
         // for this cassette's K pairs.
-        const auto eri_pairs = reks::arch::collect_eri_pairs(studio_, cassette);
+        const auto eri_pairs = reks::studio::collect_eri_pairs(catalog_, cassette);
         reks::ActiveEriTiles active_eri;
         if (!eri_pairs.empty()) {
             active_eri = compute_active_mo_eri(active_mo_indices_, eri_pairs);
@@ -2894,14 +2894,14 @@ void REKS::compute_si() {
         int n_out = 0, n_overlap = 0;
         {
             ScopedStage _ss_cse(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "compute_SI_energies");
-            reks::editor::compute_SI_hamiltonian(
-                reel_, cassette, E_micro_,
-                reel_.F_MO_alpha, reel_.F_MO_beta,
+            reks::si::build_hamiltonian(
+                reel_, cassette, E_L_,
+                reel_.F_MO_alpha_L, reel_.F_MO_beta_L,
                 reel_.lagrangians, active_mo_indices_, active_eri,
                 functional_->x_alpha(), H_si, n_out);
-            reks::editor::compute_SI_overlap(
+            reks::si::build_overlap(
                 reel_, cassette, S_si, n_overlap);
-            si_results_[k] = reks::editor::diagonalize_H_S(
+            si_results_[k] = reks::si::diagonalize(
                 cassette, std::move(H_si), std::move(S_si), n_out);
         }
     }
@@ -3148,7 +3148,7 @@ void REKS::compute_gamma_vectors(const std::vector<double>& pair_eris, int M, st
     auto get_occ = [&](int L, int loc) -> std::pair<int, int> {
         if (loc < Ncore_) return {1, 1};
         int act = loc - Ncore_;
-        return {studio_.data->microstates[L].alpha[act], studio_.data->microstates[L].beta[act]};
+        return {catalog_.data->microstates[L].alpha[act], catalog_.data->microstates[L].beta[act]};
     };
 
     auto compute_gamma = [&](int i_loc, int j_loc) -> double {
@@ -3159,7 +3159,7 @@ void REKS::compute_gamma_vectors(const std::vector<double>& pair_eris, int M, st
         double b_ii = 0, b_jj = 0, b_ij = 0;
 
         for (int L = 0; L < n_sa; ++L) {
-            double CL = C_micro_[L];
+            double CL = C_L_[L];
             if (std::abs(CL) < 1e-14) continue;
 
             auto [na_i, nb_i] = get_occ(L, i_loc);
@@ -3224,8 +3224,8 @@ void REKS::compute_sa_energies() {
     }
 
     int n_micro = n_sa_microstates();
-    // SA microstates are global-L indexed: the SA prefix L is the Studio L
-    // (E_Fa_per_L / E_micro_ / base densities all index global L).
+    // SA microstates are global-L indexed: the SA prefix L is the Catalog L
+    // (E_Fa_L / E_L_ / base densities all index global L).
     for (int L = 0; L < n_micro; ++L) {
         int Ls = L;
         int alpha_idx = base_idx(Ls, /*alpha=*/true);
@@ -3235,28 +3235,28 @@ void REKS::compute_sa_energies() {
 
         double E_1e = Da->vector_dot(H_) + Db->vector_dot(H_);
 
-        double E_Fa = reel_.E_Fa_per_L[L];
-        double E_Fb = reel_.E_Fb_per_L[L];
+        double E_Fa = reel_.E_Fa_L[L];
+        double E_Fb = reel_.E_Fb_L[L];
         double E_2e = 0.5 * (E_Fa + E_Fb - E_1e);
 
-        E_micro_[Ls] = E_1e + E_2e + E_nuc;
+        E_L_[Ls] = E_1e + E_2e + E_nuc;
 
         if (needs_xc && uv_potential_) {
-            double tr_D_Vxc = reel_.tr_D_Vxc_a_per_L[L] + reel_.tr_D_Vxc_b_per_L[L];
-            double xc_correction = reel_.E_xc_sa[L] - 0.5 * tr_D_Vxc;
+            double tr_D_Vxc = reel_.tr_D_Vxc_a_L[L] + reel_.tr_D_Vxc_b_L[L];
+            double xc_correction = reel_.E_xc_L[L] - 0.5 * tr_D_Vxc;
 
             if (reks_debug_ >= 2) {
                 outfile->Printf("  L=%d: E_1e=%.10f, E_2e=%.10f, E_nuc=%.10f\n", L, E_1e, E_2e, E_nuc);
-                outfile->Printf("        E_micro(before XC)=%.10f\n", E_micro_[Ls]);
-                outfile->Printf("        E_xc=%.10f, tr(D*Vxc)=%.10f, 0.5*tr=%.10f\n", reel_.E_xc_sa[L], tr_D_Vxc,
+                outfile->Printf("        E_L(before XC)=%.10f\n", E_L_[Ls]);
+                outfile->Printf("        E_xc=%.10f, tr(D*Vxc)=%.10f, 0.5*tr=%.10f\n", reel_.E_xc_L[L], tr_D_Vxc,
                                 0.5 * tr_D_Vxc);
                 outfile->Printf("        xc_correction=%.10f\n", xc_correction);
             }
 
-            E_micro_[Ls] += xc_correction;
+            E_L_[Ls] += xc_correction;
 
             if (reks_debug_ >= 2) {
-                outfile->Printf("        E_micro(after XC)=%.10f\n", E_micro_[Ls]);
+                outfile->Printf("        E_L(after XC)=%.10f\n", E_L_[Ls]);
             }
         }
     }
@@ -3265,14 +3265,14 @@ void REKS::compute_sa_energies() {
         outfile->Printf("  Microstate energies:");
         for (int L = 0; L < n_micro; ++L) {
             outfile->Printf(" E[%s]=%.10f",
-                            reks::lab_tech::microstate_label(program_, L).c_str(), E_micro_[L]);
+                            reks::report::microstate_label(sa_cassette_, L).c_str(), E_L_[L]);
         }
         outfile->Printf("\n");
         outfile->Printf("  Microstate weights: ");
-        int n_cm = static_cast<int>(C_micro_.size());
+        int n_cm = static_cast<int>(C_L_.size());
         for (int L = 0; L < n_micro && L < n_cm; ++L) {
             outfile->Printf(" C[%s]=%.10f",
-                            reks::lab_tech::microstate_label(program_, L).c_str(), C_micro_[L]);
+                            reks::report::microstate_label(sa_cassette_, L).c_str(), C_L_[L]);
         }
         outfile->Printf("\n");
     }
@@ -3282,27 +3282,27 @@ void REKS::compute_sa_energies() {
         outfile->Printf("  [E_MICRO] iter=%d", iteration_);
         for (int L = 0; L < n_sa_local; ++L) {
             outfile->Printf(" E[%s]=%.10f",
-                            reks::lab_tech::microstate_label(program_, L).c_str(), E_micro_[L]);
+                            reks::report::microstate_label(sa_cassette_, L).c_str(), E_L_[L]);
         }
         outfile->Printf("\n");
         outfile->Printf("  [C_MICRO] iter=%d", iteration_);
-        int n_cm = static_cast<int>(C_micro_.size());
+        int n_cm = static_cast<int>(C_L_.size());
         for (int L = 0; L < n_sa_local && L < n_cm; ++L) {
             outfile->Printf(" C[%s]=%.10f",
-                            reks::lab_tech::microstate_label(program_, L).c_str(), C_micro_[L]);
+                            reks::report::microstate_label(sa_cassette_, L).c_str(), C_L_[L]);
         }
         outfile->Printf("\n");
         // FON: n-geminal (fon_p, fon_q) pairs + m-geminal (open-shell) pairs.
-        int n_fon = static_cast<int>(program_.n_geminals_active.size());
-        int n_mfon = static_cast<int>(program_.m_geminals_active.size());
+        int n_fon = static_cast<int>(sa_cassette_.n_geminals_active.size());
+        int n_mfon = static_cast<int>(sa_cassette_.m_geminals_active.size());
         outfile->Printf("  [FON] iter=%d", iteration_);
         for (int p = 0; p < n_fon; ++p) {
-            const int g = program_.n_geminals_active[p];
+            const int g = sa_cassette_.n_geminals_active[p];
             outfile->Printf(" n-FON%d=(%.8f, %.8f)", p,
                             reel_.fon_state.n_fons[g].p, reel_.fon_state.n_fons[g].q);
         }
         for (int p = 0; p < n_mfon; ++p) {
-            const int g = program_.m_geminals_active[p];
+            const int g = sa_cassette_.m_geminals_active[p];
             outfile->Printf(" m-FON%d=(%.8f, %.8f)", p,
                             reel_.fon_state.m_fons[g].p, reel_.fon_state.m_fons[g].q);
         }
@@ -3317,14 +3317,14 @@ void REKS::gvb_fon_step() {
     timer_on("REKS: gvb_fon_step");
     ScopedStage _ss_gfs(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "gvb_fon_step");
 
-    // Skip if E_micro_ not yet computed
-    if (std::abs(E_micro_[0]) < reks::constants::ENERGY_THRESHOLD &&
-        std::abs(E_micro_[1]) < reks::constants::ENERGY_THRESHOLD) {
+    // Skip if E_L_ not yet computed
+    if (std::abs(E_L_[0]) < reks::constants::ENERGY_THRESHOLD &&
+        std::abs(E_L_[1]) < reks::constants::ENERGY_THRESHOLD) {
         timer_off("REKS: gvb_fon_step");
         return;
     }
 
-    int P = static_cast<int>(program_.n_geminals_active.size());
+    int P = static_cast<int>(sa_cassette_.n_geminals_active.size());
     auto fon_before = n_fon_vector();
 
     if (!gvb_fon_initialized_) {
@@ -3334,8 +3334,8 @@ void REKS::gvb_fon_step() {
         if (epsilon_a_) {
             double* eps = epsilon_a_->pointer(0);
             for (int p = 0; p < P; ++p) {
-                int g = program_.n_geminals_active[p];
-                const auto& orbs = studio_.data->n_geminal_templates[g].orbitals;
+                int g = sa_cassette_.n_geminals_active[p];
+                const auto& orbs = catalog_.data->n_geminal_templates[g].orbitals;
                 int i_idx = active_mo_indices_[orbs[0]];
                 int j_idx = active_mo_indices_[orbs[1]];
                 double gap = eps[j_idx] - eps[i_idx];
@@ -3362,9 +3362,9 @@ void REKS::gvb_fon_step() {
         // Multi-start NR with boundary rejection. Tries {(1,...,1), CI-init},
         // picks lowest-E_SA *interior* candidate (boundary basins are typically
         // wrong-character traps when orbitals have not yet adapted).
-        auto snap_init = std::make_shared<reks::arch::FONSnapshot>(reel_.fon_state);
-        auto obj_init  = reks::build_n_geminal_objective(studio_, program_,
-                                                         snap_init, E_micro_);
+        auto snap_init = std::make_shared<reks::studio::FONSnapshot>(reel_.fon_state);
+        auto obj_init  = reks::build_n_geminal_objective(catalog_, sa_cassette_,
+                                                         snap_init, E_L_);
         reks::FONMicroSolver init_solver(P);
         reks::MicroSolverConfig init_cfg;
         init_cfg.max_nr_iter = 20;
@@ -3379,7 +3379,7 @@ void REKS::gvb_fon_step() {
         std::vector<std::vector<double>> starts;
         starts.push_back(std::vector<double>(P, 1.0));
         try {
-            auto fon_ci = reks::fon_init_from_ci(studio_, program_, E_micro_, 0, iteration_);
+            auto fon_ci = reks::fon_init_from_ci(catalog_, sa_cassette_, E_L_, 0, iteration_);
             if (static_cast<int>(fon_ci.size()) == P) {
                 bool different = false;
                 for (int p = 0; p < P; ++p)
@@ -3449,8 +3449,8 @@ void REKS::gvb_fon_step() {
         return;
     }
 
-    auto snap = std::make_shared<reks::arch::FONSnapshot>(reel_.fon_state);
-    auto obj  = reks::build_n_geminal_objective(studio_, program_, snap, E_micro_);
+    auto snap = std::make_shared<reks::studio::FONSnapshot>(reel_.fon_state);
+    auto obj  = reks::build_n_geminal_objective(catalog_, sa_cassette_, snap, E_L_);
 
     // Landscape dump diagnostic: env REKS_LANDSCAPE_DUMP_ITER=iter-list.
     const char* ls_iter_env = std::getenv("REKS_LANDSCAPE_DUMP_ITER");
@@ -3473,11 +3473,11 @@ void REKS::gvb_fon_step() {
                 std::fprintf(fp, "# REKS FON landscape dump iter=%d P=%d\n", iteration_, P);
                 std::fprintf(fp, "# Current FON: ");
                 for (int p = 0; p < P; ++p) std::fprintf(fp, "%.8f ", fon_before[p]);
-                std::fprintf(fp, "\n# E_micro: (Studio-indexed)");
-                for (int Ls : program_.microstates()) {
+                std::fprintf(fp, "\n# E_L: (Catalog-indexed)");
+                for (int Ls : sa_cassette_.microstates()) {
                     std::fprintf(fp, " E[%s]=%.10f",
-                                 reks::lab_tech::microstate_label(program_, Ls).c_str(),
-                                 E_micro_[Ls]);
+                                 reks::report::microstate_label(sa_cassette_, Ls).c_str(),
+                                 E_L_[Ls]);
                 }
                 std::fprintf(fp, "\n");
 
@@ -3561,7 +3561,7 @@ void REKS::gvb_fon_step() {
     }
 
     // m-FON per-geminal 1D NR mirroring the n-FON block above.
-    const std::vector<int>& m_act = program_.m_geminals_active;
+    const std::vector<int>& m_act = sa_cassette_.m_geminals_active;
     std::vector<double> m_before, m_after;
     if (!m_act.empty()) {
         // m-geminals active in the cassette carry weight by construction.
@@ -3578,13 +3578,13 @@ void REKS::gvb_fon_step() {
         mcfg.two_pass_ls = true;
         mcfg.debug_level = (reks_debug_ >= 2) ? reks_debug_ : 0;
 
-        auto m_snap = std::make_shared<reks::arch::FONSnapshot>(reel_.fon_state);
+        auto m_snap = std::make_shared<reks::studio::FONSnapshot>(reel_.fon_state);
         m_before = m_fon_vector();
         std::vector<double> m_next = m_before;
         int m_nr_iters_total = 0;
         for (int g_abs : m_act) {
-            auto m_obj = reks::build_m_geminal_objective(studio_, program_,
-                                                          g_abs, m_snap, E_micro_);
+            auto m_obj = reks::build_m_geminal_objective(catalog_, sa_cassette_,
+                                                          g_abs, m_snap, E_L_);
             reks::FONMicroSolver m_solver(1);
             std::vector<double> m_start{
                 std::clamp(m_before[g_abs], mcfg.lower_bound, mcfg.upper_bound) };
@@ -3624,7 +3624,7 @@ void REKS::gvb_fon_step() {
                 outfile->Printf("  [GVB-FON] iter=%d swap pair %d (FON %.6f -> %.6f)\n",
                                 iteration_, p, fon_before[p], new_fon[p]);
             }
-            const auto& orbs = studio_.data->n_geminal_templates[program_.n_geminals_active[p]].orbitals;
+            const auto& orbs = catalog_.data->n_geminal_templates[sa_cassette_.n_geminals_active[p]].orbitals;
             int i_idx = active_mo_indices_[orbs[0]];
             int j_idx = active_mo_indices_[orbs[1]];
             for (int row = 0; row < nso_; ++row) {
@@ -3636,10 +3636,10 @@ void REKS::gvb_fon_step() {
             gvb_diis_had_swaps_ = true;
 
             // Mirror swap on any m-geminal sharing this pair (OSS asymmetric).
-            const int n_mg = static_cast<int>(program_.m_geminals_active.size());
+            const int n_mg = static_cast<int>(sa_cassette_.m_geminals_active.size());
             for (int u = 0; u < n_mg; ++u) {
-                const int gm = program_.m_geminals_active[u];
-                const auto& m_orbs = studio_.data->m_geminal_templates[gm].orbitals;
+                const int gm = sa_cassette_.m_geminals_active[u];
+                const auto& m_orbs = catalog_.data->m_geminal_templates[gm].orbitals;
                 const int o0 = m_orbs[0];
                 const int o1 = m_orbs[1];
                 if ((o0 == orbs[0] && o1 == orbs[1]) ||
@@ -3671,7 +3671,7 @@ void REKS::form_D() {
     if (iteration_ <= 1) {
         outfile->Printf("  [READ_DBG] form_D iter=%d: C_occ cols=%d  nalphapi_[0]=%d  Ncore+n_active=%d\n",
                         iteration_, C_occ_cache_->colspi()[0], nalphapi_[0],
-                        Ncore_ + studio_.data->n_active_orbitals);
+                        Ncore_ + catalog_.data->n_active_orbitals);
         int nso = Ca_->rowspi()[0];
         int ncol = std::min(nmopi_[0], 8);
         outfile->Printf("  [READ_DBG]   Ca_ col norms at form_D iter=%d:", iteration_);
@@ -3695,7 +3695,7 @@ void REKS::form_D() {
     // 2. Build REKS-specific base densities from current Ca_
     build_base_densities();
 
-    // form_G() owns the FON dispatch and refreshes C_micro_ each iteration
+    // form_G() owns the FON dispatch and refreshes C_L_ each iteration
     // before form_F() reads it; computing weights here would be redundant.
 
     // 3. Monitor active orbitals
@@ -3815,9 +3815,9 @@ void REKS::form_G() {
 
     if (use_gvb_diis_ && reks_debug_ >= 1) {
         auto fon_vec = n_fon_vector();
-        auto fon_grad = compute_target_gradient(E_micro_);
-        auto fon_hess = compute_target_hessian(E_micro_);
-        int np = static_cast<int>(program_.n_geminals_active.size());
+        auto fon_grad = compute_target_gradient(E_L_);
+        auto fon_hess = compute_target_hessian(E_L_);
+        int np = static_cast<int>(sa_cassette_.n_geminals_active.size());
         outfile->Printf("  [GVB-FON] iter=%d FON=(", iteration_);
         for (int p = 0; p < np; ++p)
             outfile->Printf("%.8f%s", fon_vec[p], p + 1 < np ? ", " : "");
@@ -3881,33 +3881,33 @@ void REKS::form_F() {
 
     if (reks_debug_ >= 1 && iteration_ <= 2) {
         int n_act = static_cast<int>(active_mo_indices_.size());
-        int n_fon = static_cast<int>(program_.n_geminals_active.size());
+        int n_fon = static_cast<int>(sa_cassette_.n_geminals_active.size());
         outfile->Printf("  [READ_DBG] form_F entry: iter=%d sad_=%d guess_Ca_=%s\n",
                         iteration_, sad_ ? 1 : 0, guess_Ca_ ? "SET" : "nullptr");
         outfile->Printf("  [READ_DBG]   nalphapi_[0]=%d nbetapi_[0]=%d\n", nalphapi_[0], nbetapi_[0]);
         outfile->Printf("  [E_MICRO] iter=%d", iteration_);
-        for (size_t i = 0; i < E_micro_.size() && i < 8; ++i)
+        for (size_t i = 0; i < E_L_.size() && i < 8; ++i)
             outfile->Printf(" E[%s]=%.6f",
-                            reks::lab_tech::microstate_label(program_, static_cast<int>(i)).c_str(),
-                            E_micro_[i]);
-        if (E_micro_.size() > 8) outfile->Printf(" ...");
+                            reks::report::microstate_label(sa_cassette_, static_cast<int>(i)).c_str(),
+                            E_L_[i]);
+        if (E_L_.size() > 8) outfile->Printf(" ...");
         outfile->Printf("\n");
         outfile->Printf("  [C_MICRO] iter=%d", iteration_);
-        for (size_t i = 0; i < C_micro_.size() && i < 8; ++i)
+        for (size_t i = 0; i < C_L_.size() && i < 8; ++i)
             outfile->Printf(" C[%s]=%.6f",
-                            reks::lab_tech::microstate_label(program_, static_cast<int>(i)).c_str(),
-                            C_micro_[i]);
-        if (C_micro_.size() > 8) outfile->Printf(" ...");
+                            reks::report::microstate_label(sa_cassette_, static_cast<int>(i)).c_str(),
+                            C_L_[i]);
+        if (C_L_.size() > 8) outfile->Printf(" ...");
         outfile->Printf("\n");
-        int n_mfon = static_cast<int>(program_.m_geminals_active.size());
+        int n_mfon = static_cast<int>(sa_cassette_.m_geminals_active.size());
         outfile->Printf("  [FON] iter=%d", iteration_);
         for (int k = 0; k < n_fon; ++k) {
-            const int g = program_.n_geminals_active[k];
+            const int g = sa_cassette_.n_geminals_active[k];
             outfile->Printf(" n-FON%d=(%.8f, %.8f)", k,
                             reel_.fon_state.n_fons[g].p, reel_.fon_state.n_fons[g].q);
         }
         for (int k = 0; k < n_mfon; ++k) {
-            const int g = program_.m_geminals_active[k];
+            const int g = sa_cassette_.m_geminals_active[k];
             outfile->Printf(" m-FON%d=(%.8f, %.8f)", k,
                             reel_.fon_state.m_fons[g].p, reel_.fon_state.m_fons[g].q);
         }
@@ -3947,7 +3947,7 @@ void REKS::form_F() {
     }
 
     // F_reks: fock_sa_to_macro in MO -> back to AO. The per-L AO->MO Fock
-    // transform lives in director::build_sa_focks_MO; F_MO_*_sa_[L] is already
+    // transform lives in scf::build_sa_focks_MO; F_MO_*_L[L] is already
     // populated and reel_.Ca_fock_transform was snapshotted there. F_reks_ zero +
     // lagrangian reset + per-L assembly + symmetrize live in the dispatcher.
 
@@ -3970,7 +3970,7 @@ void REKS::form_F() {
             }
         }
 
-        auto g_fon = compute_target_gradient(E_micro_);
+        auto g_fon = compute_target_gradient(E_L_);
 
         outfile->Printf("  [TRAH] iter=%d grad_check ||g_orb||=%.5e", iteration_, std::sqrt(g_orb_sq));
         for (size_t k = 0; k < g_fon.size(); ++k) {
@@ -3985,11 +3985,11 @@ void REKS::form_F() {
 
     // PGC: KKT boundary stationarity check before form_FDSmSDF.
     if (use_trah_ && iteration_ > 0) {
-        int n_fon_pgc = static_cast<int>(program_.n_geminals_active.size());
-        auto g_fon_pgc = compute_target_gradient(E_micro_);
+        int n_fon_pgc = static_cast<int>(sa_cassette_.n_geminals_active.size());
+        auto g_fon_pgc = compute_target_gradient(E_L_);
         bool all_boundary = (n_fon_pgc > 0);
         for (int k = 0; k < n_fon_pgc && all_boundary; ++k) {
-            double fon = reel_.fon_state.n_fons[program_.n_geminals_active[k]].p;
+            double fon = reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[k]].p;
             bool at_upper = (fon >= 2.0 - 1e-8) && (g_fon_pgc[k] < 0);
             bool at_lower = (fon <= 1e-8) && (g_fon_pgc[k] > 0);
             if (!at_upper && !at_lower) all_boundary = false;
@@ -4197,7 +4197,7 @@ void REKS::form_F() {
             compute_gamma_vectors(pair_eris, M, gamma_aa, gamma_ca);
 
             auto error = orbital_diis_.compute_newton_rotation(
-                F_gen_, reel_.F_MO_alpha, reel_.F_MO_beta, C_micro_, studio_, program_,
+                F_gen_, reel_.F_MO_alpha_L, reel_.F_MO_beta_L, C_L_, catalog_, sa_cassette_,
                 active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca, reks_debug_, iteration_);
 
             // Brorsen Eq. 5: cum_trial = previous cumulative + Newton.
@@ -4289,8 +4289,8 @@ void REKS::form_F() {
         compute_gamma_vectors(pair_eris, M, gamma_aa, gamma_ca);
 
         auto F_g_MO =
-            gvb_diis_.build_multishell_fock(F_gen_, F_reks_MO_, reel_.F_MO_alpha, reel_.F_MO_beta, C_micro_,
-                                            studio_, program_, active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca,
+            gvb_diis_.build_multishell_fock(F_gen_, F_reks_MO_, reel_.F_MO_alpha_L, reel_.F_MO_beta_L, C_L_,
+                                            catalog_, sa_cassette_, active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca,
                                             reks_debug_, iteration_);
 
         // Error matrix: off-diag of occupied rows in MO basis.
@@ -4504,11 +4504,11 @@ void REKS::form_F() {
         }
 
         // Pair gaps + max off-diag (active block) + max core-active/active-virt couplings.
-        int np_local = static_cast<int>(program_.n_geminals_active.size());
+        int np_local = static_cast<int>(sa_cassette_.n_geminals_active.size());
         outfile->Printf("  [F_REKS] iter=%d", iteration_);
         for (int p = 0; p < np_local; ++p) {
-            int g = program_.n_geminals_active[p];
-            const auto& orbs = studio_.data->n_geminal_templates[g].orbitals;
+            int g = sa_cassette_.n_geminals_active[p];
+            const auto& orbs = catalog_.data->n_geminal_templates[g].orbitals;
             int pp = orbs[0];
             int qq = orbs[1];
             int ip = active_mo_indices_[pp];
@@ -4574,7 +4574,7 @@ void REKS::form_F() {
     }
 
     // W_ac/W_bd hold 3SA weights here; 9SI values are produced by
-    // second_unit::optimize_fons() after SCF convergence.
+    // fon_relax::optimize() after SCF convergence.
     timer_off("REKS: form_F");
 }
 
@@ -4719,9 +4719,9 @@ void REKS::form_C(double shift) {
 
     // Collect GVB pairs; pre_diag applies staircase shift to F_MO active/virt diag.
     std::vector<std::pair<int, int>> gvb_pairs;
-    for (int u = 0; u < static_cast<int>(program_.n_geminals_active.size()); ++u) {
-        int g = program_.n_geminals_active[u];
-        const auto& orbs = studio_.data->n_geminal_templates[g].orbitals;
+    for (int u = 0; u < static_cast<int>(sa_cassette_.n_geminals_active.size()); ++u) {
+        int g = sa_cassette_.n_geminals_active[u];
+        const auto& orbs = catalog_.data->n_geminal_templates[g].orbitals;
         gvb_pairs.emplace_back(orbs[0], orbs[1]);
     }
     double applied_shift = orbital_guard_.pre_diag(Fmo_guard, N, Ncore_, active_mo_indices_, gvb_pairs,
@@ -5022,9 +5022,9 @@ double REKS::compute_E() {
     energies_["Kinetic"] = kinetic_E;
 
     // E_SA = sum over the SCF pool of C_L * E_L (SI-only microstates are not
-    // in program_.microstates() and so do not contribute).
+    // in sa_cassette_.microstates() and so do not contribute).
     int n_sa_micro = n_sa_microstates();
-    double E_SA = reks::director::compute_E_SA(program_, E_micro_, C_micro_);
+    double E_SA = reks::scf::compute_E_SA(sa_cassette_, E_L_, C_L_);
 
     // SA-decomposed components for the "=> Energetics <=" table.
     // Pure 2e (RHF/UHF convention): Two-Electron_L = 0.5*(Da*Fa+Db*Fb-E_1e_L) - 0.5*tr(D_L*V_xc_L).
@@ -5033,7 +5033,7 @@ double REKS::compute_E() {
     double two_electron_E = 0.0;
     double xc_E = 0.0;
     for (int L = 0; L < n_sa_micro; ++L) {
-        double C_L = C_micro_[L];
+        double C_L = C_L_[L];
         if (C_L == 0.0) continue;
         int alpha_idx = base_idx(L, /*alpha=*/true);
         int beta_idx  = base_idx(L, /*alpha=*/false);
@@ -5041,20 +5041,20 @@ double REKS::compute_E() {
         SharedMatrix Db = base_densities_[beta_idx];
 
         double E_1e_L = Da->vector_dot(H_) + Db->vector_dot(H_);
-        double E_Fa   = reel_.E_Fa_per_L[L];
-        double E_Fb   = reel_.E_Fb_per_L[L];
+        double E_Fa   = reel_.E_Fa_L[L];
+        double E_Fb   = reel_.E_Fb_L[L];
         double E_2e_L_code = 0.5 * (E_Fa + E_Fb - E_1e_L);
 
         double tr_D_Vxc = 0.0;
         if (needs_xc && uv_potential_) {
-            tr_D_Vxc = reel_.tr_D_Vxc_a_per_L[L] + reel_.tr_D_Vxc_b_per_L[L];
+            tr_D_Vxc = reel_.tr_D_Vxc_a_L[L] + reel_.tr_D_Vxc_b_L[L];
         }
         double E_2e_pure_L = E_2e_L_code - 0.5 * tr_D_Vxc;
 
         one_electron_E += C_L * E_1e_L;
         two_electron_E += C_L * E_2e_pure_L;
         if (needs_xc) {
-            xc_E += C_L * reel_.E_xc_sa[L];
+            xc_E += C_L * reel_.E_xc_L[L];
         }
     }
 
@@ -5082,14 +5082,14 @@ double REKS::compute_E() {
     return E_total;
 }
 
-/// Update last_computed_dE_ and energy_oscillation_count_ from current E_micro_/C_micro_.
+/// Update last_computed_dE_ and energy_oscillation_count_ from current E_L_/C_L_.
 void REKS::print_sa_diagnostics() {
     int n_sa = n_sa_microstates();
     if (n_sa < 2) return;
-    if (!studio_.data || E_micro_.empty()) return;
+    if (!catalog_.data || E_L_.empty()) return;
 
     double E_SA = 0.0;
-    for (int L = 0; L < n_sa; ++L) E_SA += C_micro_[L] * E_micro_[L];
+    for (int L = 0; L < n_sa; ++L) E_SA += C_L_[L] * E_L_[L];
 
     // last_computed_dE_ must be set before prev_E_total_ is overwritten (print_iteration_diagnostics reads it).
     last_computed_dE_ = (iteration_ > 1 && std::abs(prev_E_total_) > 1e-10) ? (E_SA - prev_E_total_) : 0.0;
@@ -5111,14 +5111,14 @@ void REKS::populate_convergence_state() {
     s.iteration = iteration_;
 
     s.E_SA = 0.0;
-    for (int L = 0; L < n_sa; ++L) s.E_SA += C_micro_[L] * E_micro_[L];
+    for (int L = 0; L < n_sa; ++L) s.E_SA += C_L_[L] * E_L_[L];
     s.dE = last_computed_dE_;
 
     // Min pairwise microstate gap.
     s.min_microstate_gap = 1e10;
     for (int i = 0; i < n_sa; ++i) {
         for (int j = i + 1; j < n_sa; ++j) {
-            double g = std::abs(E_micro_[i] - E_micro_[j]);
+            double g = std::abs(E_L_[i] - E_L_[j]);
             if (g < s.min_microstate_gap) s.min_microstate_gap = g;
         }
     }
@@ -5141,18 +5141,18 @@ void REKS::populate_convergence_state() {
 
 /// Single-line `[REKS] iter=... E_SA=... dE=... fN=... dfN=... fgapN=... osc=N` for log parsing.
 void REKS::print_iteration_diagnostics() {
-    int np = static_cast<int>(program_.n_geminals_active.size());
+    int np = static_cast<int>(sa_cassette_.n_geminals_active.size());
     int n_sa = n_sa_microstates();
 
     double E_SA = 0.0;
-    for (int L = 0; L < n_sa; ++L) E_SA += C_micro_[L] * E_micro_[L];
+    for (int L = 0; L < n_sa; ++L) E_SA += C_L_[L] * E_L_[L];
     double dE = last_computed_dE_;  // set in print_sa_diagnostics before prev_E_total_ update
 
     outfile->Printf("  [REKS] iter=%d E_SA=%.14f dE=%+.6e", iteration_, E_SA, dE);
 
     // FON value + delta vs previous iteration.
     for (int p = 0; p < np; ++p) {
-        double fp = reel_.fon_state.n_fons[program_.n_geminals_active[p]].p;
+        double fp = reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[p]].p;
         double prev_fp = (p < static_cast<int>(prev_fon_.size())) ? prev_fon_[p] : fp;
         outfile->Printf(" f%d=%.8f df%d=%+.4e", p, fp, p, fp - prev_fp);
     }
@@ -5161,8 +5161,8 @@ void REKS::print_iteration_diagnostics() {
     {
         double* eps = epsilon_a_->pointer(0);
         for (int p = 0; p < np; ++p) {
-            int g = program_.n_geminals_active[p];
-            const auto& orbs = studio_.data->n_geminal_templates[g].orbitals;
+            int g = sa_cassette_.n_geminals_active[p];
+            const auto& orbs = catalog_.data->n_geminal_templates[g].orbitals;
             int mo_p = active_mo_indices_[orbs[0]];
             int mo_q = active_mo_indices_[orbs[1]];
             outfile->Printf(" fgap%d=%+.6f", p, eps[mo_q] - eps[mo_p]);
@@ -5173,7 +5173,7 @@ void REKS::print_iteration_diagnostics() {
     outfile->Printf("\n");
 
     prev_fon_.resize(np);
-    for (int p = 0; p < np; ++p) prev_fon_[p] = reel_.fon_state.n_fons[program_.n_geminals_active[p]].p;
+    for (int p = 0; p < np; ++p) prev_fon_[p] = reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[p]].p;
 }
 
 SharedMatrix REKS::SI_hamiltonian() const {
@@ -5219,15 +5219,15 @@ REKS::SIProperties REKS::compute_state_properties() const {
         timer_off("REKS: compute_state_properties");
         return out;
     }
-    // Diabatic-RDM availability is variant-global (Studio const); all four
+    // Diabatic-RDM availability is variant-global (Catalog const); all four
     // currently registered variants expose fill_diabatic_RDM.
-    if (!reks::arch::has_diabatic_rdm(studio_.variant)) {
+    if (!reks::studio::has_diabatic_rdm(catalog_.variant)) {
         timer_off("REKS: compute_state_properties");
         return out;
     }
 
     const int n_si    = si_result_.n_states;
-    const int N_act   = studio_.data->n_active_orbitals;
+    const int N_act   = catalog_.data->n_active_orbitals;
     const int n_pairs = n_si * (n_si - 1) / 2;
     const size_t N2   = static_cast<size_t>(N_act) * N_act;
 
@@ -5263,8 +5263,8 @@ REKS::SIProperties REKS::compute_state_properties() const {
             mu_core[axis] += 2.0 * mo_dip[axis]->get(p, p);
 
     std::vector<double> rho_adiab =
-        reks::colorist::adiabatic_rdm(reel_,
-                                      edit_lists_[current_si_idx_],
+        reks::rdm::adiabatic(reel_,
+                                      si_cassettes_[current_si_idx_],
                                       si_result_);
 
     // Active-block MO dipole: d_act[axis][p*N+q] = mo_dip[axis](MO_p, MO_q).
@@ -5346,10 +5346,10 @@ REKS::SIProperties REKS::compute_state_properties() const {
 }
 
 void REKS::print_state_properties_header(int K) const {
-    const std::string ml = reks::lab_tech::method_label(
-        program_,
-        static_cast<int>(reks::arch::default_sa_indices(studio_).size()),
-        studio_.data->n_configs);
+    const std::string ml = reks::report::method_label(
+        sa_cassette_,
+        static_cast<int>(reks::studio::default_sa_indices(catalog_).size()),
+        catalog_.data->n_configs);
     outfile->Printf("\n  ==> %s State Properties (K=%d) <==\n\n", ml.c_str(), K);
 }
 
@@ -5460,12 +5460,12 @@ void REKS::register_si_wfn_variables(int K,
 
     // Cross-state diabatic 1-RDM rho^(KL): rows K*n_si+L, cols p*N_act+q.
     // Off-diag from codegen fill_diabatic_RDM, diagonal from microstate occupations.
-    if (reks::arch::has_diabatic_rdm(studio_.variant)) {
-        const int N_act = studio_.data->n_active_orbitals;
+    if (reks::studio::has_diabatic_rdm(catalog_.variant)) {
+        const int N_act = catalog_.data->n_active_orbitals;
         ScopedStage _ss_bdr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "build_diabatic_rdm");
         std::vector<double> rho_diab =
-            reks::colorist::diabatic_rdm(reel_,
-                                         edit_lists_[current_si_idx_]);
+            reks::rdm::diabatic(reel_,
+                                         si_cassettes_[current_si_idx_]);
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
         auto rho_mat = std::make_shared<Matrix>(
             "SSR ONE-RDM DIABATIC" + suf, n * n, N_act * N_act);
@@ -5489,10 +5489,10 @@ void REKS::register_si_wfn_variables(int K,
     // belong to the SA scheme=0 vector; K-suffixed entries carry optimized PostSCF FONs
     // plus META rows (scheme / orb_p / orb_q) for external readers.
     // K-suffixed FON arrays carry the SI cassette's PostSCF-optimized scheme
-    // (e.g., REKS44 18SI has scheme 1 pairs in studio.data->{n,m}_geminal_templates
-    // beyond the SA module's subset). Studio templates + reel.fon_state cover both.
+    // (e.g., REKS44 18SI has scheme 1 pairs in catalog.data->{n,m}_geminal_templates
+    // beyond the SA module's subset). Catalog templates + reel.fon_state cover both.
     {
-        const auto* sd = studio_.data;
+        const auto* sd = catalog_.data;
         const int n_fon = sd->n_n_geminals;
         if (n_fon > 0) {
             auto fon_si = std::make_shared<Matrix>("REKS FON" + suf, 1, n_fon);
@@ -5532,16 +5532,16 @@ reks::StateNaturalOrbitals
 REKS::compute_state_natural() const {
     timer_on("REKS: compute_state_natural");
     ScopedStage _ss_csn(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "state_natural");
-    if (si_result_.n_states < 1 || !studio_.data) {
+    if (si_result_.n_states < 1 || !catalog_.data) {
         timer_off("REKS: compute_state_natural");
         return {};
     }
-    if (!reks::arch::has_diabatic_rdm(studio_.variant)) {
+    if (!reks::studio::has_diabatic_rdm(catalog_.variant)) {
         timer_off("REKS: compute_state_natural");
         return {};
     }
-    auto result = reks::lab_tech::naturals(
-        reel_, edit_lists_[current_si_idx_], si_result_);
+    auto result = reks::naturals::compute(
+        reel_, si_cassettes_[current_si_idx_], si_result_);
     timer_off("REKS: compute_state_natural");
     _ss_csn.release();
     if (reks_debug_ >= 1) log_post_scf_summary_("state_natural");
@@ -5554,19 +5554,19 @@ void REKS::print_state_natural(
     const int N    = nos.n_active;
     if (n_si < 1 || N < 1) return;
 
-    const std::string ml = reks::lab_tech::method_label(
-        program_,
-        static_cast<int>(reks::arch::default_sa_indices(studio_).size()),
-        studio_.data->n_configs);
+    const std::string ml = reks::report::method_label(
+        sa_cassette_,
+        static_cast<int>(reks::studio::default_sa_indices(catalog_).size()),
+        catalog_.data->n_configs);
 
     std::vector<int> slice_K;
     if (current_si_idx_ >= 0 &&
-        current_si_idx_ < static_cast<int>(edit_lists_.size())) {
-        slice_K = edit_lists_[current_si_idx_].K_indices;
+        current_si_idx_ < static_cast<int>(si_cassettes_.size())) {
+        slice_K = si_cassettes_[current_si_idx_].K_indices;
     }
     auto slice_name = [&](int J) -> std::string {
         const int idx = (static_cast<int>(slice_K.size()) == n_si) ? slice_K[J] : J;
-        return reks::lab_tech::si_config_name(program_, idx);
+        return reks::report::si_config_name(sa_cassette_, idx);
     };
 
     // Block boundary width tied to widest content row in this section:
@@ -5632,7 +5632,7 @@ void REKS::print_state_natural(
             outfile->Printf("        u_alpha[%d]:", alpha);
             for (int p = 0; p < N; ++p) {
                 const double cpa = nos.orbitals[k * N * N + p * N + alpha];
-                const std::string lab = reks::lab_tech::orbital_label(p);
+                const std::string lab = reks::report::orbital_label(p);
                 outfile->Printf("  %+8.4f %-2s", cpa, lab.c_str());
             }
             outfile->Printf("\n");
@@ -5657,8 +5657,8 @@ void REKS::print_state_natural(
 
         outfile->Printf("\n  [DEBUG diabatic rho^(IJ), nonzero blocks, K=%d]\n", K);
         std::vector<double> rho_diab =
-            reks::colorist::diabatic_rdm(reel_,
-                                         edit_lists_[current_si_idx_]);
+            reks::rdm::diabatic(reel_,
+                                         si_cassettes_[current_si_idx_]);
         const size_t N2 = static_cast<size_t>(N) * N;
         for (int I = 0; I < n_si; ++I) {
             for (int J = 0; J < n_si; ++J) {
@@ -5684,7 +5684,7 @@ void REKS::print_state_natural(
     // Integrity: trace = n_act_e, asym ~ 1e-14, occ in [0,2]. Deviation = codegen bug.
     outfile->Printf("\n    Integrity check\n");
     outfile->Printf("    ---------------\n");
-    const double n_act_e = static_cast<double>(studio_.data->n_electrons);
+    const double n_act_e = static_cast<double>(catalog_.data->n_electrons);
     for (int k = 0; k < n_si; ++k) {
         double trace = 0.0;
         for (int p = 0; p < N; ++p) trace += nos.rdm[k * N * N + p * N + p];
@@ -5867,14 +5867,14 @@ void REKS::print_si_hamiltonian_overlap() const {
 
     std::vector<int> K_indices;
     if (current_si_idx_ >= 0 &&
-        current_si_idx_ < static_cast<int>(edit_lists_.size())) {
-        K_indices = edit_lists_[current_si_idx_].K_indices;
+        current_si_idx_ < static_cast<int>(si_cassettes_.size())) {
+        K_indices = si_cassettes_[current_si_idx_].K_indices;
     }
 
-    reks::lab_tech::print_si_matrix(program_, "Pre-diagonalization SI Hamiltonian",
+    reks::report::print_si_matrix(sa_cassette_, "Pre-diagonalization SI Hamiltonian",
                                     si_result_.hamiltonian, nsi, K_indices);
     if (!si_result_.overlap.empty()) {
-        reks::lab_tech::print_si_matrix(program_, "SI Overlap S",
+        reks::report::print_si_matrix(sa_cassette_, "SI Overlap S",
                                         si_result_.overlap, nsi, K_indices);
     }
 }
@@ -5887,19 +5887,19 @@ void REKS::print_fon_table() const {
     // tag is one scheme to display; pairs and FONs come from n_geminals_ /
     // m_geminals_ filtered on the tag.
     std::vector<int> scheme_tags;
-    for (int g : program_.n_geminals_active) {
-        const int tag = studio_.data->n_geminal_templates[g].scheme;
+    for (int g : sa_cassette_.n_geminals_active) {
+        const int tag = catalog_.data->n_geminal_templates[g].scheme;
         if (std::find(scheme_tags.begin(), scheme_tags.end(), tag) == scheme_tags.end()) {
             scheme_tags.push_back(tag);
         }
     }
 
-    auto orb_letter = [&](int p) { return reks::lab_tech::orbital_label(p); };
+    auto orb_letter = [&](int p) { return reks::report::orbital_label(p); };
     auto pair_partition_label = [&](int tag) {
         std::string out;
         bool first = true;
-        for (int g : program_.n_geminals_active) {
-            const auto& gem = studio_.data->n_geminal_templates[g];
+        for (int g : sa_cassette_.n_geminals_active) {
+            const auto& gem = catalog_.data->n_geminal_templates[g];
             if (gem.scheme != tag) continue;
             if (!first) out += " & ";
             out += "(" + orb_letter(gem.orbitals[0]) + "," + orb_letter(gem.orbitals[1]) + ")";
@@ -5915,12 +5915,12 @@ void REKS::print_fon_table() const {
         std::vector<double> fon(n_active, 0.0);
         std::vector<int> filled(n_active, 0);
         const auto& active_gems = (layer == GeminalLayer::N)
-                                      ? program_.n_geminals_active
-                                      : program_.m_geminals_active;
+                                      ? sa_cassette_.n_geminals_active
+                                      : sa_cassette_.m_geminals_active;
         for (int g : active_gems) {
             const auto& tmpl = (layer == GeminalLayer::N)
-                                   ? studio_.data->n_geminal_templates[g]
-                                   : studio_.data->m_geminal_templates[g];
+                                   ? catalog_.data->n_geminal_templates[g]
+                                   : catalog_.data->m_geminal_templates[g];
             if (tmpl.scheme != tag) continue;
             const int p = tmpl.orbitals[0];
             const int q = tmpl.orbitals[1];
@@ -5972,13 +5972,13 @@ void REKS::print_fon_table() const {
     // Row: REKS orbital letter (a / b / c / ...).
     outfile->Printf("      %-14s ", "REKS label");
     for (int k = 0; k < n_active; ++k) {
-        const std::string lab = reks::lab_tech::orbital_label(k);
+        const std::string lab = reks::report::orbital_label(k);
         outfile->Printf(" %10s ", lab.c_str());
     }
     outfile->Printf("\n");
 
     // One n-FON / m-FON pair of rows per scheme tag.
-    const bool have_m = static_cast<int>(program_.m_geminals_active.size()) > 0;
+    const bool have_m = static_cast<int>(sa_cassette_.m_geminals_active.size()) > 0;
     for (int tag : scheme_tags) {
         {
             auto [n_fon, filled] = build_fon(GeminalLayer::N, tag);
@@ -6041,9 +6041,9 @@ void REKS::localize_active_space() {
     if (localization_type_ == "NONE") return;
 
     // Single unit: no pair-assignment ambiguity, localization is meaningless.
-    if (static_cast<int>(program_.n_geminals_active.size()) < 2) return;
+    if (static_cast<int>(sa_cassette_.n_geminals_active.size()) < 2) return;
 
-    int n_active = studio_.data->n_active_orbitals;
+    int n_active = catalog_.data->n_active_orbitals;
     int nso = Ca_->rowspi()[0];
 
     if (!localization_header_printed_) {
@@ -6067,7 +6067,7 @@ void REKS::localize_active_space() {
         }
     }
 
-    int n_active_pairs = static_cast<int>(program_.n_geminals_active.size());
+    int n_active_pairs = static_cast<int>(sa_cassette_.n_geminals_active.size());
 
     if (n_active_pairs >= 2) {
         // Localize occ and virt separately, then pair by spatial proximity.
@@ -6236,8 +6236,8 @@ void REKS::localize_active_space() {
 
         // Insert into Ca_: unit i gets sorted occ[i] as primary, sorted vir[match[i]] as secondary
         for (int i = 0; i < n_active_pairs; i++) {
-            int g = program_.n_geminals_active[i];
-            const auto& orbs = studio_.data->n_geminal_templates[g].orbitals;
+            int g = sa_cassette_.n_geminals_active[i];
+            const auto& orbs = catalog_.data->n_geminal_templates[g].orbitals;
             int mo_p = active_mo_indices_[orbs[0]];
             int mo_q = active_mo_indices_[orbs[1]];
             for (int mu = 0; mu < nso; mu++) {
@@ -6519,7 +6519,7 @@ void REKS::print_ipr_iteration_diagnostic(int iter, double g_orb_max) const {
         iter, lam, ipr_tot, E_pen, gmax, ratio,
         basin, ipr_can_ref, ipr_loc_ref);
 
-    if (studio_.data) {
+    if (catalog_.data) {
         auto n_fon_vec = n_fon_vector();
         auto m_fon_vec = m_fon_vector();
         outfile->Printf("  [IPR] iter=%d n-FON=(", iter);
@@ -6533,11 +6533,11 @@ void REKS::print_ipr_iteration_diagnostic(int iter, double g_orb_max) const {
         outfile->Printf(")\n");
     }
 
-    if (reks_debug_ >= 2 && studio_.data) {
+    if (reks_debug_ >= 2 && catalog_.data) {
         std::vector<int> mo_to_unit(n_act, -1);
-        for (int u = 0; u < static_cast<int>(program_.n_geminals_active.size()); ++u) {
-            int g = program_.n_geminals_active[u];
-            for (int orb : studio_.data->n_geminal_templates[g].orbitals) mo_to_unit[orb] = u;
+        for (int u = 0; u < static_cast<int>(sa_cassette_.n_geminals_active.size()); ++u) {
+            int g = sa_cassette_.n_geminals_active[u];
+            for (int orb : catalog_.data->n_geminal_templates[g].orbitals) mo_to_unit[orb] = u;
         }
         int idx = 0;
         for (int i = 0; i < n_act; ++i) {

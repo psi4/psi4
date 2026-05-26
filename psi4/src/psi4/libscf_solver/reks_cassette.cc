@@ -33,7 +33,7 @@
 
 namespace psi {
 namespace reks {
-namespace arch {
+namespace studio {
 
 namespace {
 
@@ -44,12 +44,12 @@ std::vector<T> sorted_unique_from_set(const std::set<T>& s) {
 
 }  // namespace
 
-Cassette make_cassette(StudioRef           studio,
+Cassette make_cassette(Catalog           catalog,
                        std::vector<int>    K_indices,
                        std::vector<double> K_weights) {
     Cassette c;
-    c.studio_   = studio;
-    c.variant   = studio.variant;
+    c.catalog_   = catalog;
+    c.variant   = catalog.variant;
     c.K_indices = std::move(K_indices);
     c.K_weights = std::move(K_weights);
 
@@ -59,7 +59,7 @@ Cassette make_cassette(StudioRef           studio,
 
     // Diagonal contributions: every K in K_indices participates as H[K, K].
     for (int K : c.K_indices) {
-        const auto& d = studio.data->diag_deps[K];
+        const auto& d = catalog.data->diag_deps[K];
         ms_set  .insert(d.microstate_writes.begin(), d.microstate_writes.end());
         ngem_set.insert(d.n_geminal_reads .begin(), d.n_geminal_reads .end());
         mgem_set.insert(d.m_geminal_reads .begin(), d.m_geminal_reads .end());
@@ -71,7 +71,7 @@ Cassette make_cassette(StudioRef           studio,
     for (int i = 0; i < n; ++i) {
         for (int j = 0; j < n; ++j) {
             if (i == j) continue;
-            const PairDeps* p = studio.fns->pair_deps_lookup(c.K_indices[i],
+            const PairDeps* p = catalog.fns->pair_deps_lookup(c.K_indices[i],
                                                               c.K_indices[j]);
             if (!p) continue;
             ms_set    .insert(p->fock_footprint    .begin(), p->fock_footprint    .end());
@@ -82,16 +82,16 @@ Cassette make_cassette(StudioRef           studio,
         }
     }
 
-    c.microstates_to_build_F_MO = sorted_unique_from_set(ms_set);
+    c.microstates_active = sorted_unique_from_set(ms_set);
     c.n_geminals_active         = sorted_unique_from_set(ngem_set);
     c.m_geminals_active         = sorted_unique_from_set(mgem_set);
-    c.deltas_to_compute         = sorted_unique_from_set(delta_set);
-    c.lagrangians_to_accumulate = sorted_unique_from_set(lagr_set);
+    c.deltas_active         = sorted_unique_from_set(delta_set);
+    c.lagrangians_active = sorted_unique_from_set(lagr_set);
 
-    c.is_active_microstate.assign(studio.data->n_microstates, 0);
-    for (int L : c.microstates_to_build_F_MO) c.is_active_microstate[L] = 1;
+    c.is_active_microstate.assign(catalog.data->n_microstates, 0);
+    for (int L : c.microstates_active) c.is_active_microstate[L] = 1;
 
-    c.w_configs.assign(studio.data->n_configs, 0.0);
+    c.w_configs.assign(catalog.data->n_configs, 0.0);
     if (!c.K_weights.empty()) {
         for (size_t i = 0; i < c.K_indices.size(); ++i)
             c.w_configs[c.K_indices[i]] = c.K_weights[i];
@@ -100,136 +100,136 @@ Cassette make_cassette(StudioRef           studio,
     return c;
 }
 
-Cassette make_cassette_from_microstates(StudioRef        studio,
+Cassette make_cassette_from_microstates(Catalog        catalog,
                                         std::vector<int> L_set) {
     std::set<int> ms_set(L_set.begin(), L_set.end());
 
     Cassette c;
-    c.studio_ = studio;
-    c.variant = studio.variant;
-    c.microstates_to_build_F_MO = sorted_unique_from_set(ms_set);
+    c.catalog_ = catalog;
+    c.variant = catalog.variant;
+    c.microstates_active = sorted_unique_from_set(ms_set);
 
-    c.is_active_microstate.assign(studio.data->n_microstates, 0);
-    for (int L : c.microstates_to_build_F_MO) c.is_active_microstate[L] = 1;
+    c.is_active_microstate.assign(catalog.data->n_microstates, 0);
+    for (int L : c.microstates_active) c.is_active_microstate[L] = 1;
 
-    c.w_configs.assign(studio.data->n_configs, 0.0);
+    c.w_configs.assign(catalog.data->n_configs, 0.0);
 
     return c;
 }
 
 // ----- Capability forwarders --------------------------------------------------
-// Plain pass-throughs to the bound StudioRef. No membership asserts: out-of-pool
+// Plain pass-throughs to the bound Catalog. No membership asserts: out-of-pool
 // access is caught structurally (null inactive storage), not by a baked check.
 
 void Cassette::compute_C_L(int K, const FONSnapshot& fons,
                            std::vector<double>& C_L) const {
-    studio_.fns->compute_C_L(K, fons, C_L);
+    catalog_.fns->compute_C_L(K, fons, C_L);
 }
 
 void Cassette::compute_n_weight_derivs(int K, int g, const FONSnapshot& fons,
                                        std::vector<double>& dC,
                                        std::vector<double>& d2C) const {
-    studio_.fns->compute_n_weight_derivs(K, g, fons, dC, d2C);
+    catalog_.fns->compute_n_weight_derivs(K, g, fons, dC, d2C);
 }
 
 void Cassette::compute_n_mixed_weight_derivs(int K, int g_i, int g_j,
                                              const FONSnapshot& fons,
                                              std::vector<double>& d2C_mixed) const {
-    studio_.fns->compute_n_mixed_weight_derivs(K, g_i, g_j, fons, d2C_mixed);
+    catalog_.fns->compute_n_mixed_weight_derivs(K, g_i, g_j, fons, d2C_mixed);
 }
 
 void Cassette::compute_m_weight_derivs(int K, int g, const FONSnapshot& fons,
                                        std::vector<double>& dC,
                                        std::vector<double>& d2C) const {
-    studio_.fns->compute_m_weight_derivs(K, g, fons, dC, d2C);
+    catalog_.fns->compute_m_weight_derivs(K, g, fons, dC, d2C);
 }
 
 void Cassette::compute_m_mixed_weight_derivs(int K, int g_i, int g_j,
                                              const FONSnapshot& fons,
                                              std::vector<double>& d2C_mixed) const {
-    studio_.fns->compute_m_mixed_weight_derivs(K, g_i, g_j, fons, d2C_mixed);
+    catalog_.fns->compute_m_mixed_weight_derivs(K, g_i, g_j, fons, d2C_mixed);
 }
 
 double Cassette::compute_H_offdiag(int K_i, int K_j, const FONSnapshot& fons,
-                                   const std::vector<double>& E_micro,
+                                   const std::vector<double>& E_L,
                                    const std::vector<double>& deltas,
                                    const std::vector<double>& lagrangians) const {
-    return studio_.fns->compute_H_offdiag(K_i, K_j, fons, E_micro, deltas,
+    return catalog_.fns->compute_H_offdiag(K_i, K_j, fons, E_L, deltas,
                                           lagrangians);
 }
 
 double Cassette::compute_S_overlap(int K_i, int K_j,
                                    const FONSnapshot& fons) const {
-    return studio_.fns->compute_S_overlap(K_i, K_j, fons);
+    return catalog_.fns->compute_S_overlap(K_i, K_j, fons);
 }
 
-void Cassette::compute_SI_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
-                                    double* block_out, int N_active) const {
-    studio_.fns->compute_SI_RDM_block(K_i, K_j, fons, block_out, N_active);
+void Cassette::compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
+                                 double* block_out, int N_active) const {
+    catalog_.fns->compute_RDM_block(K_i, K_j, fons, block_out, N_active);
 }
 
 bool Cassette::has_b50_pair(int K_i, int K_j) const {
-    return studio_.fns->has_b50_pair(K_i, K_j);
+    return catalog_.fns->has_b50_pair(K_i, K_j);
 }
 
 const std::vector<int>& Cassette::config_microstate_writes(int K) const {
-    return studio_.data->diag_deps[K].microstate_writes;
+    return catalog_.data->diag_deps[K].microstate_writes;
 }
 
 const DiagDeps& Cassette::diag_deps(int K) const {
-    return studio_.data->diag_deps[K];
+    return catalog_.data->diag_deps[K];
 }
 
 const Microstate& Cassette::microstate(int L) const {
-    return studio_.data->microstates[L];
+    return catalog_.data->microstates[L];
 }
 
 const LagrangianPair& Cassette::lagrangian_pair(int p) const {
-    return studio_.data->lagrangian_pairs[p];
+    return catalog_.data->lagrangian_pairs[p];
 }
 
 const GeminalTemplate* Cassette::n_geminal_templates() const {
-    return studio_.data->n_geminal_templates;
+    return catalog_.data->n_geminal_templates;
 }
 
 const GeminalTemplate* Cassette::m_geminal_templates() const {
-    return studio_.data->m_geminal_templates;
+    return catalog_.data->m_geminal_templates;
 }
 
-int Cassette::n_catalog_microstates() const { return studio_.data->n_microstates; }
-int Cassette::n_active_orbitals()     const { return studio_.data->n_active_orbitals; }
-int Cassette::n_n_geminals()          const { return studio_.data->n_n_geminals; }
-int Cassette::n_lagrangian_pairs()    const { return studio_.data->n_lagrangian_pairs; }
+int Cassette::n_catalog_microstates() const { return catalog_.data->n_microstates; }
+int Cassette::n_active_orbitals()     const { return catalog_.data->n_active_orbitals; }
+int Cassette::n_n_geminals()          const { return catalog_.data->n_n_geminals; }
+int Cassette::n_lagrangian_pairs()    const { return catalog_.data->n_lagrangian_pairs; }
 
-int Cassette::n_delta_specs() const { return studio_.data->n_delta_specs; }
+int Cassette::n_delta_specs() const { return catalog_.data->n_delta_specs; }
 const DeltaSpec& Cassette::delta_spec(int i) const {
-    return studio_.data->delta_specs[i];
+    return catalog_.data->delta_specs[i];
 }
 
 const char* Cassette::si_config_name(int K) const {
-    const StudioData* sd = studio_.data;
+    const CatalogData* sd = catalog_.data;
     if (sd->si_config_names && K >= 0 && K < sd->n_configs)
         return sd->si_config_names[K];
     return nullptr;
 }
 
-RunPlan build_run_plan(StudioRef                    studio,
-                       const Cassette&              program,
-                       const std::vector<Cassette>& edit_lists) {
-    const int n_micro  = studio.data->n_microstates;
-    const int n_active = studio.data->n_active_orbitals;
+CallSheet build_call_sheet(Catalog                    catalog,
+                       const Cassette&              sa_cassette,
+                       const std::vector<Cassette>& si_cassettes) {
+    const int n_micro  = catalog.data->n_microstates;
+    const int n_active = catalog.data->n_active_orbitals;
 
-    RunPlan plan;
-    plan.sa_active = program.microstates_to_build_F_MO;  // already sorted-unique
+    CallSheet plan;
+    plan.sa_active = sa_cassette.microstates_active;  // already sorted-unique
 
     // si_sa_active is the pure union of each cassette's own coverage. Each
     // cassette already folds its K2b_Fock delta F_MO carriers into
-    // microstates_to_build_F_MO (make_cassette), so the union needs no catalog-
+    // microstates_active (make_cassette), so the union needs no catalog-
     // wide term: a pool allocates exactly the F_MO it dereferences, never more.
     std::set<int> union_set(plan.sa_active.begin(), plan.sa_active.end());
-    for (const Cassette& e : edit_lists)
-        union_set.insert(e.microstates_to_build_F_MO.begin(),
-                         e.microstates_to_build_F_MO.end());
+    for (const Cassette& e : si_cassettes)
+        union_set.insert(e.microstates_active.begin(),
+                         e.microstates_active.end());
 
     plan.si_sa_active = sorted_unique_from_set(union_set);
 
@@ -242,7 +242,7 @@ RunPlan build_run_plan(StudioRef                    studio,
     // is indexed by occupation bitmask, one alpha + one beta per microstate).
     std::set<int> bm_set;
     for (int L : plan.si_sa_active) {
-        const auto& m = studio.data->microstates[L];
+        const auto& m = catalog.data->microstates[L];
         int alpha_idx = 0, beta_idx = 0;
         for (int i = 0; i < n_active; ++i) {
             alpha_idx += static_cast<int>(m.alpha[i]) << i;
@@ -256,6 +256,6 @@ RunPlan build_run_plan(StudioRef                    studio,
     return plan;
 }
 
-}  // namespace arch
+}  // namespace studio
 }  // namespace reks
 }  // namespace psi

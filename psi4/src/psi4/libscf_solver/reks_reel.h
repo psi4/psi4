@@ -29,7 +29,7 @@
 #pragma once
 
 #include "reks_arch.h"
-#include "reks_cassette.h"  // RunPlan (active-only allocation)
+#include "reks_cassette.h"  // CallSheet (active-only allocation)
 
 #include "psi4/libmints/dimension.h"
 #include "psi4/libmints/matrix.h"
@@ -42,10 +42,10 @@ namespace reks {
 
 class ActiveEriTiles;
 
-namespace arch {
+namespace studio {
 
 struct Reel {
-    StudioRef studio;  // forward reference for sizes
+    Catalog catalog;  // forward reference for sizes
 
     // Orbitals (filled by REKS::form_C; aliased to HF Ca_/Cb_)
     SharedMatrix Ca;
@@ -56,26 +56,26 @@ struct Reel {
     FONSnapshot fon_state;
 
     // Per-microstate runtime
-    std::vector<double>       E_micro;
-    std::vector<double>       C_micro;
-    std::vector<SharedMatrix> F_MO_alpha;
-    std::vector<SharedMatrix> F_MO_beta;
+    std::vector<double>       E_L;
+    std::vector<double>       C_L;
+    std::vector<SharedMatrix> F_MO_alpha_L;
+    std::vector<SharedMatrix> F_MO_beta_L;
 
     // AO Focks (D2 from reel-storage-shape, already in v4)
     SharedMatrix F_alpha_AO_buffer;
     SharedMatrix F_beta_AO_buffer;
 
     // Cached per-L scalars
-    std::vector<double> E_Fa_per_L;
-    std::vector<double> E_Fb_per_L;
-    std::vector<double> tr_D_Vxc_a_per_L;
-    std::vector<double> tr_D_Vxc_b_per_L;
+    std::vector<double> E_Fa_L;
+    std::vector<double> E_Fb_L;
+    std::vector<double> tr_D_Vxc_a_L;
+    std::vector<double> tr_D_Vxc_b_L;
 
-    // Per-microstate XC potentials/energies (studio-indexed slots; only the
+    // Per-microstate XC potentials/energies (catalog-indexed slots; only the
     // cassette L's are written per build_microstate_xc call).
-    std::vector<SharedMatrix> V_xc_alpha_sa;
-    std::vector<SharedMatrix> V_xc_beta_sa;
-    std::vector<double>       E_xc_sa;
+    std::vector<SharedMatrix> V_xc_alpha_L;
+    std::vector<SharedMatrix> V_xc_beta_L;
+    std::vector<double>       E_xc_L;
 
     // Coupling Fock
     SharedMatrix F_reks;
@@ -92,47 +92,47 @@ struct Reel {
     std::vector<SharedMatrix> K_act;
     std::vector<SharedMatrix> wK_act;
 
-    // Lagrangians (size studio.data->n_lagrangian_pairs)
+    // Lagrangians (size catalog.data->n_lagrangian_pairs)
     std::vector<double> lagrangians;
 
     // [KKK] true after SCF; assemble_F_reks_MO must not run again.
     bool lagrangians_frozen = false;
 
     // Active MO ERI storage, built once per geometry; consumed by REKS-runtime
-    // compute_deltas() before Studio compute_H_offdiag call.
+    // compute_deltas() before Catalog compute_H_offdiag call.
     std::shared_ptr<::psi::reks::ActiveEriTiles> active_eri;
 
     // Scratch
-    SharedMatrix J_work;
-    SharedMatrix Temp_work;
+    SharedMatrix J_buffer;
+    SharedMatrix temp_buffer;
 };
 
 void allocate_reel(Reel& reel,
-                   StudioRef studio,
+                   Catalog catalog,
                    const Dimension& nsopi,
                    int nso);
 
 /// Allocate the expensive per-microstate objects for the SCF live set, before
 /// SCF (staged allocation):
-///   - F_MO_alpha[L], F_MO_beta[L] (nso x nso) for L in plan.sa_active
+///   - F_MO_alpha_L[L], F_MO_beta_L[L] (nso x nso) for L in plan.sa_active
 ///   - base_densities[p] (nsopi x nsopi) for p in plan.referenced_bitmask and
 ///     for the core-only seed p=0 (always, since it seeds every pattern)
 /// Inactive L and unreferenced bitmasks stay null. Indices stay global; no remap.
-/// Called once at init after the RunPlan is built, before allocate_reel's aliases
+/// Called once at init after the CallSheet is built, before allocate_reel's aliases
 /// are captured by the host.
 void allocate_active_matrices(Reel&            reel,
-                              const RunPlan&   plan,
+                              const CallSheet&   plan,
                               const Dimension& nsopi,
                               int              nso);
 
-/// Allocate the SI-only Fock matrices at the SCF->PostSCF boundary: F_MO_alpha[L],
-/// F_MO_beta[L] (nso x nso) for L in plan.si_sa_active that are NOT in
+/// Allocate the SI-only Fock matrices at the SCF->PostSCF boundary: F_MO_alpha_L[L],
+/// F_MO_beta_L[L] (nso x nso) for L in plan.si_sa_active that are NOT in
 /// plan.sa_active (the gap). These need the converged SCF orbitals and so cannot
 /// be filled earlier. base densities are not staged (referenced bitmasks span the
 /// whole run and are allocated up front by allocate_active_matrices). The caller
-/// must refresh any host-side alias of reel.F_MO_alpha/beta after this call.
+/// must refresh any host-side alias of reel.F_MO_alpha_L/beta after this call.
 void allocate_si_gap(Reel&          reel,
-                     const RunPlan& plan,
+                     const CallSheet& plan,
                      int            nso);
 
 /// RAII overlay for reel.fon_state. Replaces fon_state with the supplied
@@ -161,6 +161,6 @@ public:
     FonStateScope& operator=(FonStateScope&&) = delete;
 };
 
-}  // namespace arch
+}  // namespace studio
 }  // namespace reks
 }  // namespace psi

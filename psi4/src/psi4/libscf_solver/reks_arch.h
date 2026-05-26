@@ -35,7 +35,7 @@
 
 namespace psi {
 namespace reks {
-namespace arch {
+namespace studio {
 
 struct Cassette;  // forward-declared; full definition in reks_cassette.h
 
@@ -75,7 +75,7 @@ struct DiagDeps {
 
 struct PairDeps {
     // Complete F_MO[L] footprint of this pair's off-diagonal element: the L read from
-    // E_micro[L] plus the L1/L2 carriers of its K2b_Fock deltas, pre-unioned by codegen.
+    // E_L[L] plus the L1/L2 carriers of its K2b_Fock deltas, pre-unioned by codegen.
     std::vector<int>           fock_footprint;
     std::vector<int>           n_geminal_reads;
     std::vector<int>           m_geminal_reads;
@@ -118,7 +118,7 @@ struct DeltaSpec {
     const char* label;         // canonical "<pair1>_<pair2>", e.g. "ab_ad"; debug/diff only
 };
 
-struct StudioData {
+struct CatalogData {
     int n_microstates;
     int n_configs;
     int n_n_geminals;
@@ -146,7 +146,7 @@ struct StudioData {
     const char* const* si_config_names;
 };
 
-struct StudioFns {
+struct CatalogFns {
     void   (*compute_C_L)(int K,
                           const FONSnapshot& fons,
                           std::vector<double>& C_L);
@@ -165,7 +165,7 @@ struct StudioFns {
 
     double (*compute_H_offdiag)(int K_i, int K_j,
                                 const FONSnapshot& fons,
-                                const std::vector<double>& E_micro,
+                                const std::vector<double>& E_L,
                                 const std::vector<double>& deltas,
                                 const std::vector<double>& lagrangians);
 
@@ -177,17 +177,9 @@ struct StudioFns {
 
     // SI overlap element S[K_i, K_j] from FONs (mirrors compute_H_offdiag /
     // compute_RDM_block per-pair API). Valid for any i,j including i==j;
-    // editor assembles the n x n overlap by iterating over edit_list.K_indices.
+    // the si crew assembles the n x n overlap by iterating si_cassette.K_indices.
     double (*compute_S_overlap)(int K_i, int K_j,
                                 const FONSnapshot& fons);
-
-    // Off-diagonal transition 1-RDM block rho^(K_i, K_j)[p, q] in active space,
-    // N_active x N_active row-major (mirrors compute_S_overlap / RDM_block
-    // per-pair API). Diagonal (K_i == K_j) is computed by the editor via
-    // compute_C_L; this entry is only invoked for i != j.
-    void   (*compute_SI_RDM_block)(int K_i, int K_j,
-                                   const FONSnapshot& fons,
-                                   double* block_out, int N_active);
 
     // Active orbital pairs (k < l) needing (ij|kl) tiles for the SI Hamiltonian.
     std::vector<std::pair<int,int>> (*get_active_eri_pairs)();
@@ -202,25 +194,25 @@ struct StudioFns {
                                             std::vector<double>& d2C_mixed);
 };
 
-struct StudioRef {
+struct Catalog {
     Variant            variant;
-    const StudioData*  data;
-    const StudioFns*   fns;
+    const CatalogData*  data;
+    const CatalogFns*   fns;
 };
 
-StudioRef make_studio(int N, int M, int scheme, int spin);
+Catalog make_catalog(int N, int M, int scheme, int spin);
 
-// Driver-side gate: returns true iff make_studio(N,M,scheme,spin) is registered.
-// The driver consults this before make_studio and throws on an unregistered variant.
+// Driver-side gate: returns true iff make_catalog(N,M,scheme,spin) is registered.
+// The driver consults this before make_catalog and throws on an unregistered variant.
 bool variant_supported(int N, int M, int scheme, int spin);
 
 // Canonical SA pool indices per variant. Hand-rolled switch over s.variant
 // since the codegen K-ordering places the SA prefix at the start of config_names
 // and the count is variant-fixed (REKS22: 2, REKS44: 3, REKS66: 4).
-std::vector<int> default_sa_indices(const StudioRef& s);
+std::vector<int> default_sa_indices(const Catalog& s);
 
-// Default SI edit_lists: single edit_list containing all K indices in [0, n_configs).
-std::vector<std::vector<int>> default_si_indices(const StudioRef& s);
+// Default SI si_cassettes: single si_cassette containing all K indices in [0, n_configs).
+std::vector<std::vector<int>> default_si_indices(const Catalog& s);
 
 // Uniform weights vector of length n; each entry = 1.0 / n. Returns empty
 // vector when n <= 0.
@@ -232,17 +224,17 @@ std::vector<double> uniform_weights(int n);
 // branch returning false.
 bool has_diabatic_rdm(Variant v);
 
-// Cassette-driven active-orbital ERI pairs needed by editor::compute_SI_hamiltonian
+// Cassette-driven active-orbital ERI pairs needed by si::build_hamiltonian
 // off-diagonal K2c_ERI deltas. Walks the cassette's delta and lagrangian
 // dependencies; returns canonical (k<=l) pairs sorted lexicographically.
 // Empty when the cassette references no K2c_ERI specs.
-std::vector<std::pair<int,int>> collect_eri_pairs(const StudioRef&  studio,
+std::vector<std::pair<int,int>> collect_eri_pairs(const Catalog&  catalog,
                                                   const Cassette&   cassette);
 
-// Materialize studio.data->lagrangian_pairs into a vector for downstream
+// Materialize catalog.data->lagrangian_pairs into a vector for downstream
 // consumers (printers, registration paths) that expect vector ownership.
-std::vector<LagrangianPair> lagrangian_pairs_view(const StudioData& sd);
+std::vector<LagrangianPair> lagrangian_pairs_view(const CatalogData& sd);
 
-}  // namespace arch
+}  // namespace studio
 }  // namespace reks
 }  // namespace psi

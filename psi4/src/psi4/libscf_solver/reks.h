@@ -39,11 +39,12 @@
 #include "reks_gradient_engine.h"
 #include "reks_gvb_diis.h"
 #include "reks_orbital_diis.h"
-#include "reks_director.h"
-#include "reks_editor.h"
-#include "reks_colorist.h"
-#include "reks_lab_tech.h"
-#include "reks_second_unit.h"
+#include "reks_scf.h"
+#include "reks_si.h"
+#include "reks_rdm.h"
+#include "reks_naturals.h"
+#include "reks_report.h"
+#include "reks_fon_relax.h"
 #include "psi4/libfock/v.h"
 #include <vector>
 #include <memory>
@@ -63,7 +64,7 @@ namespace scf {
  * @class REKS
  * @brief Restricted Ensemble Kohn-Sham (REKS) SCF engine.
  *
- * SCF over the Studio/Cassette/Reel active space; the SCF flow is
+ * SCF over the Catalog/Cassette/Reel active space; the SCF flow is
  * the same for REKS(2,2), (4,4), etc.
  */
 class REKS : public HF {
@@ -75,58 +76,58 @@ class REKS : public HF {
     SharedMatrix wK_;
 
     /// Variant-specific dispatch tables (fn pointers + static data).
-    reks::arch::StudioRef studio_{};
+    reks::studio::Catalog catalog_{};
 
-    /// Mutable runtime state owned by REKS for the Studio path (FONs,
+    /// Mutable runtime state owned by REKS for the Catalog path (FONs,
     /// per-microstate Focks/energies, lagrangians, base densities, ...).
-    /// Allocated by allocate_reel; sized from studio_ + nsopi_/nso_.
-    reks::arch::Reel reel_;
+    /// Allocated by allocate_reel; sized from catalog_ + nsopi_/nso_.
+    reks::studio::Reel reel_;
 
-    /// SA cassette (Director's "program"): the SCF pool's K_indices and per-K
+    /// SA cassette: the SCF pool's K_indices and per-K
     /// SA weights; sole authority on the active set and pool sizes.
-    reks::arch::Cassette program_;
+    reks::studio::Cassette sa_cassette_;
 
-    /// SI cassettes ("edit_lists"): one per user SI_REKS_CONFIGS entry, in order.
-    /// Each carries K_indices for that edit_list; empty K_weights (SI does not
-    /// average). compute_si() iterates these over editor:: free functions.
-    std::vector<reks::arch::Cassette> edit_lists_;
+    /// SI cassettes: one per user SI_REKS_CONFIGS entry, in order.
+    /// Each carries K_indices for that si_cassette; empty K_weights (SI does not
+    /// average). compute_si() iterates these over si:: free functions.
+    std::vector<reks::studio::Cassette> si_cassettes_;
 
-    /// Run-wide active set: union of program_ and all
-    /// edit_lists_ coverage, computed once at init. The allocation ceiling and
+    /// Run-wide active set: union of sa_cassette_ and all
+    /// si_cassettes_ coverage, computed once at init. The allocation ceiling and
     /// global-L membership authority for active-only allocation. NO remap.
-    reks::arch::RunPlan run_plan_;
+    reks::studio::CallSheet call_sheet_;
 
-    std::vector<double> compute_target_gradient(const std::vector<double>& E_micro);
-    std::vector<double> compute_target_hessian(const std::vector<double>& E_micro);
+    std::vector<double> compute_target_gradient(const std::vector<double>& E_L);
+    std::vector<double> compute_target_hessian(const std::vector<double>& E_L);
 
     void assemble_F_reks_MO();
 
     /// Host adapter for the base-density build: delegates to
-    /// director::build_base_densities, writing reel_.base_densities (aliased to
+    /// scf::build_base_densities, writing reel_.base_densities (aliased to
     /// base_densities_ at allocate time, so downstream readers are unaffected).
     void build_base_densities();
 
-    /// Member-context adapter from the HF SCF driver (form_G) into the director
+    /// Member-context adapter from the HF SCF driver (form_G) into the scf crew
     /// free-function pipeline for the SA per-L Focks. Runs, in order:
-    ///   director::build_jk_cache       -- L-independent JK batch + per-orbital
+    ///   scf::build_jk_cache       -- L-independent JK batch + per-orbital
     ///                                     cache + closed-shell RV + DIIS G,
-    ///   director::build_microstate_xc  -- per-L UV XC for the program L set,
-    ///   director::build_sa_focks_MO    -- per-L AO Fock + AO->MO for the program
+    ///   scf::build_microstate_xc  -- per-L UV XC for the sa_cassette L set,
+    ///   scf::build_sa_focks_MO    -- per-L AO Fock + AO->MO for the sa_cassette
     ///                                     L set,
-    /// populating reel.J_core/.K_core/.J_act/.K_act/.wK_*/.F_MO_alpha/.F_MO_beta/
-    /// .E_F*_per_L/.tr_D_Vxc_*_per_L/.V_xc_*_sa/.E_xc_sa. The JK-cache
+    /// populating reel.J_core/.K_core/.J_act/.K_act/.wK_*/.F_MO_alpha_L/.F_MO_beta_L/
+    /// .E_F*_L/.tr_D_Vxc_*_L/.V_xc_*_L/.E_xc_L. The JK-cache
     /// SharedMatrix containers are aliased into J_core_/J_act_/... so
-    /// assemble_K_pattern reads them unchanged. SI L's outside the program set
-    /// are filled post-SCF by director::fill_missing_si_focks (compute_si).
+    /// assemble_K_pattern reads them unchanged. SI L's outside the sa_cassette set
+    /// are filled post-SCF by scf::fill_missing_si_focks (compute_si).
     void build_sa_focks();
 
     /// Alpha/beta base-density bitmask for microstate L: sum_i occ[i] << i over
-    /// the active orbitals, read from studio_.data->microstates[L].
+    /// the active orbitals, read from catalog_.data->microstates[L].
     [[nodiscard]] int base_idx(int L, bool alpha) const;
 
-    /// Index into edit_lists_ for the current SI cassette during finalize()'s
+    /// Index into si_cassettes_ for the current SI cassette during finalize()'s
     /// post-SCF SI sweep. Set per iteration before helper calls (compute_state_properties,
-    /// register_si_wfn_variables, etc.) that read edit_lists_[current_si_idx_].
+    /// register_si_wfn_variables, etc.) that read si_cassettes_[current_si_idx_].
     /// Reset to -1 outside the sweep.
     int current_si_idx_ = -1;
 
@@ -136,15 +137,15 @@ class REKS : public HF {
     /// Base densities indexed by occupation bitmask (4 for (2,2), 16 for (4,4)).
     std::vector<SharedMatrix> base_densities_;
 
-    /// Reusable per-L F_AO buffer (overwritten on each L in director::build_sa_focks_MO).
+    /// Reusable per-L F_AO buffer (overwritten on each L in scf::build_sa_focks_MO).
     SharedMatrix F_alpha_AO_buffer_;
     SharedMatrix F_beta_AO_buffer_;
 
-    /// E_micro_ is sized to studio_.data->n_microstates and indexed by Studio L.
+    /// E_L_ is sized to catalog_.data->n_microstates and indexed by Catalog L.
     /// SA portion written by compute_sa_energies (global L direct).
-    /// SI portion written by director::build_si_microstate_focks (studio L indices direct).
-    std::vector<double> E_micro_;
-    std::vector<double> C_micro_;
+    /// SI portion written by scf::build_si_microstate_focks (catalog L indices direct).
+    std::vector<double> E_L_;
+    std::vector<double> C_L_;
 
     SharedMatrix F_reks_;          ///< Assembled coupling Fock matrix (AO basis)
     SharedMatrix F_reks_MO_;       ///< F_reks in MO basis
@@ -156,11 +157,11 @@ class REKS : public HF {
 
     std::vector<reks::SIResult> si_results_;
 
-    /// Parallel to edit_lists_: number of K-indices in the user's
-    /// SI_REKS_CONFIGS[i] edit_list. Keys per-K wfn variables ("SSR ENERGIES K=<K>", etc.).
+    /// Parallel to si_cassettes_: number of K-indices in the user's
+    /// SI_REKS_CONFIGS[i] si_cassette. Keys per-K wfn variables ("SSR ENERGIES K=<K>", etc.).
     std::vector<int> si_module_ids_;
 
-    /// Per-orbital JK cache: built once in director::build_jk_cache, used by SA and SI Fock assembly.
+    /// Per-orbital JK cache: built once in scf::build_jk_cache, used by SA and SI Fock assembly.
     SharedMatrix J_core_;
     SharedMatrix K_core_;
     SharedMatrix wK_core_;
@@ -177,8 +178,8 @@ class REKS : public HF {
     void fill_C_core_active();
 
     // Pre-allocated work matrices.
-    SharedMatrix J_work_;
-    SharedMatrix Temp_work_;
+    SharedMatrix J_buffer_;
+    SharedMatrix temp_buffer_;
 
     // Persistent workspace for build_generalized_fock(). Aliased to its return
     // value. Callers must not hold the SharedMatrix across another call.
@@ -291,7 +292,7 @@ class REKS : public HF {
 
     /// Initial m-FON (inter-pair coupling) values per m-geminal. Empty =
     /// leave constructor defaults (1.0). Read from REKS_INITIAL_M_FON array
-    /// option. Size must equal program_.m_geminals_active.size() if provided.
+    /// option. Size must equal sa_cassette_.m_geminals_active.size() if provided.
     std::vector<double> reks_initial_m_fons_;
 
     /// Experimental m-FON lower bound. < 0 = disabled.
@@ -372,31 +373,31 @@ class REKS : public HF {
     void combined_step();
 
     // Active n/m-FON working vectors (joint-position-indexed): map the active
-    // geminal pool (program_.{n,m}_geminals_active, the optimizer's FON layout)
+    // geminal pool (sa_cassette_.{n,m}_geminals_active, the optimizer's FON layout)
     // to/from reel_.fon_state. Position i <-> absolute geminal {n,m}_geminals_active[i].
     std::vector<double> n_fon_vector() const {
         std::vector<double> v;
-        v.reserve(program_.n_geminals_active.size());
-        for (int g : program_.n_geminals_active) v.push_back(reel_.fon_state.n_fons[g].p);
+        v.reserve(sa_cassette_.n_geminals_active.size());
+        for (int g : sa_cassette_.n_geminals_active) v.push_back(reel_.fon_state.n_fons[g].p);
         return v;
     }
     void set_n_fon_vector(const std::vector<double>& fons) {
-        if (fons.size() != program_.n_geminals_active.size())
+        if (fons.size() != sa_cassette_.n_geminals_active.size())
             throw PSIEXCEPTION("set_n_fon_vector: size does not match active n-geminal pool");
-        for (size_t i = 0; i < program_.n_geminals_active.size(); ++i)
-            reel_.fon_state.n_fons[program_.n_geminals_active[i]] = {fons[i], 2.0 - fons[i]};
+        for (size_t i = 0; i < sa_cassette_.n_geminals_active.size(); ++i)
+            reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[i]] = {fons[i], 2.0 - fons[i]};
     }
     std::vector<double> m_fon_vector() const {
         std::vector<double> v;
-        v.reserve(program_.m_geminals_active.size());
-        for (int g : program_.m_geminals_active) v.push_back(reel_.fon_state.m_fons[g].p);
+        v.reserve(sa_cassette_.m_geminals_active.size());
+        for (int g : sa_cassette_.m_geminals_active) v.push_back(reel_.fon_state.m_fons[g].p);
         return v;
     }
     void set_m_fon_vector(const std::vector<double>& fons) {
-        if (fons.size() != program_.m_geminals_active.size())
+        if (fons.size() != sa_cassette_.m_geminals_active.size())
             throw PSIEXCEPTION("set_m_fon_vector: size does not match active m-geminal pool");
-        for (size_t i = 0; i < program_.m_geminals_active.size(); ++i)
-            reel_.fon_state.m_fons[program_.m_geminals_active[i]] = {fons[i], 2.0 - fons[i]};
+        for (size_t i = 0; i < sa_cassette_.m_geminals_active.size(); ++i)
+            reel_.fon_state.m_fons[sa_cassette_.m_geminals_active[i]] = {fons[i], 2.0 - fons[i]};
     }
 
     // GVB-DIIS (Muller et al., JCP 100, 1226, 1994).
@@ -473,18 +474,18 @@ class REKS : public HF {
 
     /// Print per-pool memory footprint of REKS-owned matrices.
     /// `tag` is appended to the header so the same routine can be called at
-    /// different program points (e.g. "after allocate", "after sa_focks").
+    /// different sa_cassette points (e.g. "after allocate", "after sa_focks").
     void print_memory_footprint(const std::string& tag) const;
 
     /// Compute microstate energies E_L
     void compute_sa_energies();
 
-    /// Compute weighting factors C_L (delegates to director::compute_weights)
+    /// Compute weighting factors C_L (delegates to scf::compute_weights)
     void compute_weighting_factors();
 
     /// Compute SI-only microstates post-SCF and build SI Hamiltonian.
     /// Uses local arrays for SI Fock/energy/F_MO (not stored in member arrays).
-    /// Stores results in si_result_ and fills E_micro_[n_sa..n_total-1].
+    /// Stores results in si_result_ and fills E_L_[n_sa..n_total-1].
     void compute_si();
 
     /// Pure result of state-property computation; print + register live elsewhere.
@@ -506,7 +507,7 @@ class REKS : public HF {
     /// `==> METHOD State Properties (K=N) <==` section banner.
     void print_state_properties_header(int K) const;
 
-    /// SI Hamiltonian + Overlap matrices (uses lab_tech::print_si_matrix).
+    /// SI Hamiltonian + Overlap matrices (uses report::print_si_matrix).
     void print_si_hamiltonian_overlap() const;
 
     /// Per-active-orbital occupations from n-/m-geminals plus orbital energies
@@ -611,7 +612,7 @@ class REKS : public HF {
 
     /// Seed the active m-FON vector from a saved wavefunction.
     /// Companion to guess_fon(); applied alongside n-FON in REKS::guess().
-    /// Size must equal program_.m_geminals_active.size() (row or column layout).
+    /// Size must equal sa_cassette_.m_geminals_active.size() (row or column layout).
     void guess_m_fon(SharedMatrix m_fon) { guess_m_fon_ = m_fon; }
 
     /// Read-only access to the READ-guess m-FON vector (nullptr if not set).
@@ -621,31 +622,31 @@ class REKS : public HF {
     void guess_epsilon(std::shared_ptr<Vector> eps) { guess_epsilon_ = eps; }
     std::shared_ptr<Vector> guess_epsilon() const { return guess_epsilon_; }
 
-    /// Total microstate count (Studio basis).
+    /// Total microstate count (Catalog basis).
     [[nodiscard]] int n_microstates() const {
-        return studio_.data->n_microstates;
+        return catalog_.data->n_microstates;
     }
 
-    /// SA microstate count = cardinality of program cassette's F_MO build set.
+    /// SA microstate count = cardinality of sa_cassette cassette's F_MO build set.
     [[nodiscard]] int n_sa_microstates() const {
-        return static_cast<int>(program_.microstates_to_build_F_MO.size());
+        return static_cast<int>(sa_cassette_.microstates_active.size());
     }
 
     /// Get microstate energy for index L
     [[nodiscard]] double get_microstate_energy(int L) const {
-        return E_micro_[L];
+        return E_L_[L];
     }
 
     /// Get weighting factor for microstate L
     [[nodiscard]] double get_C_L(int L) const {
-        return C_micro_[L];
+        return C_L_[L];
     }
 
-    /// Get f_interp value for n-geminal (default: geminal 0)
-    [[nodiscard]] double get_f_value(int pair = 0) const {
-        const int n_pp = studio_.data->n_n_geminals;
-        if (pair < 0 || pair >= n_pp) return 0.0;
-        const auto& fon = reel_.fon_state.n_fons[pair];
+    /// Get f_interp value for n-geminal g (default: geminal 0)
+    [[nodiscard]] double get_f_value(int g = 0) const {
+        const int n_pp = catalog_.data->n_n_geminals;
+        if (g < 0 || g >= n_pp) return 0.0;
+        const auto& fon = reel_.fon_state.n_fons[g];
         return reks::f_interp(fon.p * fon.q);
     }
 
@@ -658,16 +659,16 @@ class REKS : public HF {
     /// Get SI overlap matrix
     [[nodiscard]] SharedMatrix SI_overlap() const;
 
-    /// Get FON for bonding orbital of n-geminal i
-    [[nodiscard]] double get_fon_p(int pair) const {
-        return (pair >= 0 && pair < studio_.data->n_n_geminals)
-            ? reel_.fon_state.n_fons[pair].p : 0.0;
+    /// Get FON for bonding orbital of n-geminal g
+    [[nodiscard]] double get_fon_p(int g) const {
+        return (g >= 0 && g < catalog_.data->n_n_geminals)
+            ? reel_.fon_state.n_fons[g].p : 0.0;
     }
 
-    /// Get FON for antibonding orbital of n-geminal i
-    [[nodiscard]] double get_fon_q(int pair) const {
-        return (pair >= 0 && pair < studio_.data->n_n_geminals)
-            ? reel_.fon_state.n_fons[pair].q : 0.0;
+    /// Get FON for antibonding orbital of n-geminal g
+    [[nodiscard]] double get_fon_q(int g) const {
+        return (g >= 0 && g < catalog_.data->n_n_geminals)
+            ? reel_.fon_state.n_fons[g].q : 0.0;
     }
 
     /// Get Lagrangian element by index
@@ -676,64 +677,64 @@ class REKS : public HF {
         return (idx >= 0 && idx < static_cast<int>(l.size())) ? l[idx] : 0.0;
     }
 
-    /// Configuration energy E_K = sum_L C_L(K, fons) * E_micro[L].
+    /// Configuration energy E_K = sum_L C_L(K, fons) * E_L[L].
     [[nodiscard]] double get_config_energy(int K) const {
-        if (K < 0 || K >= studio_.data->n_configs) return 0.0;
-        std::vector<double> C_L(studio_.data->n_microstates, 0.0);
-        studio_.fns->compute_C_L(K, reel_.fon_state, C_L);
+        if (K < 0 || K >= catalog_.data->n_configs) return 0.0;
+        std::vector<double> C_K(catalog_.data->n_microstates, 0.0);
+        catalog_.fns->compute_C_L(K, reel_.fon_state, C_K);
         double E = 0.0;
-        for (int L : studio_.data->diag_deps[K].microstate_writes)
-            E += C_L[L] * E_micro_[L];
+        for (int L : catalog_.data->diag_deps[K].microstate_writes)
+            E += C_K[L] * E_L_[L];
         return E;
     }
 
     /// Number of n-geminals (PPS layer).
-    [[nodiscard]] int n_pairs() const { return studio_.data->n_n_geminals; }
+    [[nodiscard]] int n_pairs() const { return catalog_.data->n_n_geminals; }
 
     /// Scheme tag of n-geminal g (0 = SCF-optimized, >0 = post-SCF).
     [[nodiscard]] int get_n_scheme(int g) const {
-        return (g >= 0 && g < studio_.data->n_n_geminals)
-            ? studio_.data->n_geminal_templates[g].scheme : -1;
+        return (g >= 0 && g < catalog_.data->n_n_geminals)
+            ? catalog_.data->n_geminal_templates[g].scheme : -1;
     }
 
     /// Get FON for bonding orbital of m-geminal g
     [[nodiscard]] double get_m_fon_p(int g) const {
-        return (g >= 0 && g < studio_.data->n_m_geminals)
+        return (g >= 0 && g < catalog_.data->n_m_geminals)
             ? reel_.fon_state.m_fons[g].p : 0.0;
     }
 
     /// Get FON for antibonding orbital of m-geminal g
     [[nodiscard]] double get_m_fon_q(int g) const {
-        return (g >= 0 && g < studio_.data->n_m_geminals)
+        return (g >= 0 && g < catalog_.data->n_m_geminals)
             ? reel_.fon_state.m_fons[g].q : 0.0;
     }
 
     /// Number of m-geminals (OSS layer).
-    [[nodiscard]] int n_m_pairs() const { return studio_.data->n_m_geminals; }
+    [[nodiscard]] int n_m_pairs() const { return catalog_.data->n_m_geminals; }
 
     /// Scheme tag of m-geminal g (0 = SCF-optimized, >0 = post-SCF).
     [[nodiscard]] int get_m_scheme(int g) const {
-        return (g >= 0 && g < studio_.data->n_m_geminals)
-            ? studio_.data->m_geminal_templates[g].scheme : -1;
+        return (g >= 0 && g < catalog_.data->n_m_geminals)
+            ? catalog_.data->m_geminal_templates[g].scheme : -1;
     }
 
     /// Total configuration count (variant-global codegen constant).
-    [[nodiscard]] int n_configs() const { return studio_.data->n_configs; }
+    [[nodiscard]] int n_configs() const { return catalog_.data->n_configs; }
 
     /// Number of Lagrangian elements (variant-global; SCF accumulates into reel_.lagrangians).
     [[nodiscard]] int n_lagrangians() const {
-        return studio_.data->n_lagrangian_pairs;
+        return catalog_.data->n_lagrangian_pairs;
     }
 
     /// Number of SI states (variant total config count).
-    [[nodiscard]] int n_si_states() const { return studio_.data->n_configs; }
+    [[nodiscard]] int n_si_states() const { return catalog_.data->n_configs; }
 
     /// Number of doubly-occupied core orbitals (MOs below the active space).
     [[nodiscard]] int get_Ncore() const { return Ncore_; }
 
     /// Number of active orbitals.
     [[nodiscard]] int n_active_orbitals() const {
-        return studio_.data->n_active_orbitals;
+        return catalog_.data->n_active_orbitals;
     }
 
     /// MO indices of active orbitals (length n_active_orbitals).

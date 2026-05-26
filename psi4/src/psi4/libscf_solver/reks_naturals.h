@@ -28,32 +28,28 @@
 
 #pragma once
 
-#include "reks_arch.h"
+#include "reks_si_types.h"
 #include "reks_cassette.h"
-
-#include <vector>
+#include "reks_reel.h"
 
 namespace psi {
 namespace reks {
-namespace second_unit {
+namespace naturals {
 
-/// Per-edit-list FON output. Returned by value; caller writes it where needed.
-struct PostSCFState {
-    std::vector<arch::GeminalFON> n_fons;
-    std::vector<arch::GeminalFON> m_fons;
-};
+/// Per-state natural occupations + orbitals from the active-block 1-RDM.
+/// For each adiabatic state k:
+///   rho^(k) = sum_{I,J} c_I^(k) c_J^(k) rho_diab[I,J]
+/// where sir.coeffs is row-major (c_I^(k) = coeffs[k*n_si + I]); the
+/// matrix is then Jacobi-diagonalized and sorted with descending occupations.
+///
+/// Returns an empty result when sir.n_states < 1. Output uses the
+/// StateNaturalOrbitals struct consumed by the print_state_natural /
+/// register_natural_wfn_variables paths.
+reks::StateNaturalOrbitals
+compute(const studio::Reel&      reel,
+        const studio::Cassette&  si_cassette,
+        const reks::SIResult& sir);
 
-/// State-specific FON relaxation for one edit_list.
-/// Clones fons_initial, runs per-K-group N-dim NR (multistart corner-points,
-/// outer Gauss-Seidel) on each scheme>0 n- and m-geminal that the cassette
-/// reads, returns the result. fons_initial is not mutated.
-/// E_micro: per-microstate energy vector in Studio basis.
-/// debug_level: 0 = silent; >=1 prints per-K-group NR trace + per-outer delta.
-PostSCFState optimize_fons(const arch::Cassette&      edit_list,
-                           const arch::FONSnapshot&   fons_initial,
-                           const std::vector<double>& E_micro,
-                           int                        debug_level = 0);
-
-}  // namespace second_unit
+}  // namespace naturals
 }  // namespace reks
 }  // namespace psi

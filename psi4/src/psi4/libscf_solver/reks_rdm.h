@@ -37,17 +37,17 @@
 
 namespace psi {
 namespace reks {
-namespace colorist {
+namespace rdm {
 
 /// Diabatic 1-RDM tensor in the active orbital basis. Layout
 ///   rho[((i*n_si + j)*n_active + p)*n_active + q]
-/// where (i, j) index into edit_list.K_indices. Off-diagonal blocks come
-/// from edit_list.compute_SI_RDM_block called per (K_i, K_j) pair with
+/// where (i, j) index into si_cassette.K_indices. Off-diagonal blocks come
+/// from si_cassette.compute_RDM_block called per (K_i, K_j) pair with
 /// LOCAL (i, j) storage. Diagonal blocks fill
 /// rho^(KK)_{pp} = sum_M C_M^(K)(fons) * (alpha[p] + beta[p]); p != q
 /// entries inside K = L are identically zero in REKS.
-std::vector<double> diabatic_rdm(const arch::Reel&      reel,
-                                 const arch::Cassette&  edit_list);
+std::vector<double> diabatic(const studio::Reel&      reel,
+                                 const studio::Cassette&  si_cassette);
 
 /// Adiabatic cross-state 1-RDM tensor in the active orbital basis. Layout
 ///   rho_adiab[((I*n_si + J)*n_active + p)*n_active + q]
@@ -56,10 +56,10 @@ std::vector<double> diabatic_rdm(const arch::Reel&      reel,
 /// where sir.coeffs is row-major c_I^K = coeffs[I*n_si + K]. Diagonal
 /// blocks I == J are the per-state active-block 1-RDM rho^(I).
 /// Returns empty vector when sir.n_states < 1.
-std::vector<double> adiabatic_rdm(const arch::Reel&      reel,
-                                  const arch::Cassette&  edit_list,
+std::vector<double> adiabatic(const studio::Reel&      reel,
+                                  const studio::Cassette&  si_cassette,
                                   const reks::SIResult& sir);
 
-}  // namespace colorist
+}  // namespace rdm
 }  // namespace reks
 }  // namespace psi

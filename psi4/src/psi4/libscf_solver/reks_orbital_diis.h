@@ -205,10 +205,10 @@ class OrbitalDIISEngine {
     /// Layout matches unpack_kappa_to_K().
     ///
     /// @param F_gen           Asymmetric generalized Fock (nmo x nmo, MO basis)
-    /// @param F_MO_alpha_sa   Per-microstate alpha Fock in MO basis
-    /// @param F_MO_beta_sa    Per-microstate beta Fock in MO basis
-    /// @param C_micro         SA microstate weights
-    /// @param studio/program  Catalog + active pool (microstate occupations)
+    /// @param F_MO_alpha_L   Per-microstate alpha Fock in MO basis
+    /// @param F_MO_beta_L    Per-microstate beta Fock in MO basis
+    /// @param C_L         SA microstate weights
+    /// @param catalog/sa_cassette  Catalog + active pool (microstate occupations)
     /// @param active_mo_indices  Active orbital MO indices
     /// @param Ncore           Number of core orbitals
     /// @param nmo             Total MO count
@@ -218,11 +218,11 @@ class OrbitalDIISEngine {
     /// @param iteration       Iter number for tagging output
     std::vector<double> compute_newton_rotation(
         SharedMatrix F_gen,
-        const std::vector<SharedMatrix>& F_MO_alpha_sa,
-        const std::vector<SharedMatrix>& F_MO_beta_sa,
-        const std::vector<double>& C_micro,
-        const arch::StudioRef& studio,
-        const arch::Cassette& program,
+        const std::vector<SharedMatrix>& F_MO_alpha_L,
+        const std::vector<SharedMatrix>& F_MO_beta_L,
+        const std::vector<double>& C_L,
+        const studio::Catalog& catalog,
+        const studio::Cassette& sa_cassette,
         const std::vector<int>& active_mo_indices,
         int Ncore, int nmo,
         const std::vector<double>& gamma_aa = {},
@@ -233,7 +233,7 @@ class OrbitalDIISEngine {
         const int n_act = static_cast<int>(active_mo_indices.size());
         const int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
         const int n_virt = nmo - first_virt;
-        const int n_sa_micro = static_cast<int>(program.microstates_to_build_F_MO.size());
+        const int n_sa_micro = static_cast<int>(sa_cassette.microstates_active.size());
 
         const int n_total = n_nonred(Ncore, n_act, n_virt);
         std::vector<double> kappa(n_total, 0.0);
@@ -261,16 +261,16 @@ class OrbitalDIISEngine {
                 int a = active_mo_indices[k];
                 double H_ca = 0.0;
                 for (int L = 0; L < n_sa_micro; ++L) {
-                    if (std::abs(C_micro[L]) < 1e-14) continue;
-                    double** Fa = F_MO_alpha_sa[L]->pointer(0);
-                    double** Fb = F_MO_beta_sa[L]->pointer(0);
-                    int na_k = studio.data->microstates[L].alpha[k];
-                    int nb_k = studio.data->microstates[L].beta[k];
+                    if (std::abs(C_L[L]) < 1e-14) continue;
+                    double** Fa = F_MO_alpha_L[L]->pointer(0);
+                    double** Fb = F_MO_beta_L[L]->pointer(0);
+                    int na_k = catalog.data->microstates[L].alpha[k];
+                    int nb_k = catalog.data->microstates[L].beta[k];
                     double d_na = 1 - na_k;
                     double d_nb = 1 - nb_k;
                     double d_ea = Fa[c][c] - Fa[a][a];
                     double d_eb = Fb[c][c] - Fb[a][a];
-                    H_ca += 2.0 * C_micro[L] * (d_na * d_ea + d_nb * d_eb);
+                    H_ca += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
                 }
                 double B_1e = -H_ca / 2.0;
                 double gamma = (!gamma_ca.empty()) ? gamma_ca[c * n_act + k] : 0.0;
@@ -290,27 +290,27 @@ class OrbitalDIISEngine {
         std::vector<double> H_diag_av(n_act * n_virt, 0.0);
 
         for (int L = 0; L < n_sa_micro; ++L) {
-            if (std::abs(C_micro[L]) < 1e-14) continue;
-            double** Fa = F_MO_alpha_sa[L]->pointer(0);
-            double** Fb = F_MO_beta_sa[L]->pointer(0);
+            if (std::abs(C_L[L]) < 1e-14) continue;
+            double** Fa = F_MO_alpha_L[L]->pointer(0);
+            double** Fb = F_MO_beta_L[L]->pointer(0);
             int idx_cv = 0;
             for (int c = 0; c < Ncore; ++c) {
                 for (int v = first_virt; v < nmo; ++v) {
                     double d_ea = Fa[c][c] - Fa[v][v];
                     double d_eb = Fb[c][c] - Fb[v][v];
-                    H_diag_cv[idx_cv] += 2.0 * C_micro[L] * (d_ea + d_eb);
+                    H_diag_cv[idx_cv] += 2.0 * C_L[L] * (d_ea + d_eb);
                     ++idx_cv;
                 }
             }
             int idx_av = 0;
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
-                int na_k = studio.data->microstates[L].alpha[k];
-                int nb_k = studio.data->microstates[L].beta[k];
+                int na_k = catalog.data->microstates[L].alpha[k];
+                int nb_k = catalog.data->microstates[L].beta[k];
                 for (int v = first_virt; v < nmo; ++v) {
                     double d_ea = Fa[a][a] - Fa[v][v];
                     double d_eb = Fb[a][a] - Fb[v][v];
-                    H_diag_av[idx_av] += 2.0 * C_micro[L] * (na_k * d_ea + nb_k * d_eb);
+                    H_diag_av[idx_av] += 2.0 * C_L[L] * (na_k * d_ea + nb_k * d_eb);
                     ++idx_av;
                 }
             }
@@ -353,23 +353,23 @@ class OrbitalDIISEngine {
         std::vector<double> H_diag_aa(n_rot_aa, 0.0);
 
         for (int L = 0; L < n_sa_micro; ++L) {
-            if (std::abs(C_micro[L]) < 1e-14) continue;
-            double** Fa = F_MO_alpha_sa[L]->pointer(0);
-            double** Fb = F_MO_beta_sa[L]->pointer(0);
+            if (std::abs(C_L[L]) < 1e-14) continue;
+            double** Fa = F_MO_alpha_L[L]->pointer(0);
+            double** Fb = F_MO_beta_L[L]->pointer(0);
             int idx = 0;
             for (int i = 0; i < n_act; ++i) {
                 for (int j = i + 1; j < n_act; ++j) {
                     int ai = active_mo_indices[i];
                     int aj = active_mo_indices[j];
-                    int na_i = studio.data->microstates[L].alpha[i];
-                    int nb_i = studio.data->microstates[L].beta[i];
-                    int na_j = studio.data->microstates[L].alpha[j];
-                    int nb_j = studio.data->microstates[L].beta[j];
+                    int na_i = catalog.data->microstates[L].alpha[i];
+                    int nb_i = catalog.data->microstates[L].beta[i];
+                    int na_j = catalog.data->microstates[L].alpha[j];
+                    int nb_j = catalog.data->microstates[L].beta[j];
                     double d_na = na_i - na_j;
                     double d_nb = nb_i - nb_j;
                     double d_ea = Fa[ai][ai] - Fa[aj][aj];
                     double d_eb = Fb[ai][ai] - Fb[aj][aj];
-                    H_diag_aa[idx] += 2.0 * C_micro[L] * (d_na * d_ea + d_nb * d_eb);
+                    H_diag_aa[idx] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
                     ++idx;
                 }
             }

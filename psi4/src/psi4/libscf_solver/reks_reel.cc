@@ -32,41 +32,41 @@
 
 namespace psi {
 namespace reks {
-namespace arch {
+namespace studio {
 
 void allocate_reel(Reel& reel,
-                   StudioRef studio,
+                   Catalog catalog,
                    const Dimension& nsopi,
                    int nso) {
-    reel.studio = studio;
+    reel.catalog = catalog;
 
-    const int n_micro = studio.data->n_microstates;
-    const int n_act   = studio.data->n_active_orbitals;
+    const int n_micro = catalog.data->n_microstates;
+    const int n_act   = catalog.data->n_active_orbitals;
     const int n_base  = 1 << n_act;  // 2^M base densities
 
-    reel.fon_state.n_fons.assign(studio.data->n_n_geminals, GeminalFON{1.0, 1.0});
-    reel.fon_state.m_fons.assign(studio.data->n_m_geminals, GeminalFON{1.0, 1.0});
+    reel.fon_state.n_fons.assign(catalog.data->n_n_geminals, GeminalFON{1.0, 1.0});
+    reel.fon_state.m_fons.assign(catalog.data->n_m_geminals, GeminalFON{1.0, 1.0});
 
-    reel.E_micro.assign(n_micro, 0.0);
-    reel.C_micro.assign(n_micro, 0.0);
+    reel.E_L.assign(n_micro, 0.0);
+    reel.C_L.assign(n_micro, 0.0);
 
     // Pointer vectors stay full-size (global L); the expensive per-microstate
     // Fock matrices are allocated active-only by allocate_active_matrices (SA
     // set, before SCF) and allocate_si_gap (SI-only gap, at the PostSCF entry).
     // Inactive entries stay null -- a stray full-range deref crashes (the null
     // contract).
-    reel.F_MO_alpha.assign(n_micro, SharedMatrix{});
-    reel.F_MO_beta .assign(n_micro, SharedMatrix{});
+    reel.F_MO_alpha_L.assign(n_micro, SharedMatrix{});
+    reel.F_MO_beta_L .assign(n_micro, SharedMatrix{});
 
     reel.F_alpha_AO_buffer = std::make_shared<Matrix>(
         "F_alpha_AO_buffer", nsopi, nsopi);
     reel.F_beta_AO_buffer = std::make_shared<Matrix>(
         "F_beta_AO_buffer", nsopi, nsopi);
 
-    reel.E_Fa_per_L      .assign(n_micro, 0.0);
-    reel.E_Fb_per_L      .assign(n_micro, 0.0);
-    reel.tr_D_Vxc_a_per_L.assign(n_micro, 0.0);
-    reel.tr_D_Vxc_b_per_L.assign(n_micro, 0.0);
+    reel.E_Fa_L      .assign(n_micro, 0.0);
+    reel.E_Fb_L      .assign(n_micro, 0.0);
+    reel.tr_D_Vxc_a_L.assign(n_micro, 0.0);
+    reel.tr_D_Vxc_b_L.assign(n_micro, 0.0);
 
     reel.F_reks = std::make_shared<Matrix>("F_REKS (coupling)", nsopi, nsopi);
     // reel.F_reks_MO is lazy: nso x nso, created on first form_F.
@@ -75,25 +75,25 @@ void allocate_reel(Reel& reel,
     // bitmasks are allocated by allocate_active_matrices, the rest stay null.
     reel.base_densities.assign(n_base, SharedMatrix{});
 
-    reel.lagrangians.assign(studio.data->n_lagrangian_pairs, 0.0);
+    reel.lagrangians.assign(catalog.data->n_lagrangian_pairs, 0.0);
     reel.lagrangians_frozen = false;
 
-    reel.J_work    = std::make_shared<Matrix>("J_work",    nsopi, nsopi);
-    reel.Temp_work = std::make_shared<Matrix>("Temp_work", nso,   nso);
+    reel.J_buffer    = std::make_shared<Matrix>("J_buffer",    nsopi, nsopi);
+    reel.temp_buffer = std::make_shared<Matrix>("temp_buffer", nso,   nso);
 
     // JK cache and active_eri are lazy: allocated on first build_sa_focks /
     // compute_active_mo_eri call in Phase 1.
 }
 
 void allocate_active_matrices(Reel&            reel,
-                              const RunPlan&   plan,
+                              const CallSheet&   plan,
                               const Dimension& nsopi,
                               int              nso) {
     // SA live set: per-microstate Fock matrices rebuilt every SCF iteration.
     for (int L : plan.sa_active) {
-        reel.F_MO_alpha[L] = std::make_shared<Matrix>(
+        reel.F_MO_alpha_L[L] = std::make_shared<Matrix>(
             "F_alpha_MO L=" + std::to_string(L), nso, nso);
-        reel.F_MO_beta[L] = std::make_shared<Matrix>(
+        reel.F_MO_beta_L[L] = std::make_shared<Matrix>(
             "F_beta_MO L=" + std::to_string(L), nso, nso);
     }
 
@@ -113,19 +113,19 @@ void allocate_active_matrices(Reel&            reel,
 }
 
 void allocate_si_gap(Reel&          reel,
-                     const RunPlan& plan,
+                     const CallSheet& plan,
                      int            nso) {
     // Gap = si_sa_active \ sa_active. plan.active_L marks si_sa_active; an entry
     // already non-null is an SA microstate (allocated pre-SCF) -- skip it.
     for (int L : plan.si_sa_active) {
-        if (reel.F_MO_alpha[L]) continue;  // shared with SA, reuse in place
-        reel.F_MO_alpha[L] = std::make_shared<Matrix>(
+        if (reel.F_MO_alpha_L[L]) continue;  // shared with SA, reuse in place
+        reel.F_MO_alpha_L[L] = std::make_shared<Matrix>(
             "F_alpha_MO L=" + std::to_string(L), nso, nso);
-        reel.F_MO_beta[L] = std::make_shared<Matrix>(
+        reel.F_MO_beta_L[L] = std::make_shared<Matrix>(
             "F_beta_MO L=" + std::to_string(L), nso, nso);
     }
 }
 
-}  // namespace arch
+}  // namespace studio
 }  // namespace reks
 }  // namespace psi

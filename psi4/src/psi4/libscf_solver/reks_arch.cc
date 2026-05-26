@@ -44,7 +44,7 @@
 
 namespace psi {
 namespace reks {
-namespace arch {
+namespace studio {
 
 bool variant_supported(int N, int M, int scheme, int spin) {
     if (N == 2 && M == 2 && scheme == 0 && spin == 0) return true;
@@ -61,28 +61,28 @@ bool variant_supported(int N, int M, int scheme, int spin) {
 // catalog once at load -- a config that reads both layers makes H_nm nonzero and
 // silently corrupts the optimizer. Always on: O(n_configs), and the gradient
 // engine relies on this for every step.
-static void assert_fon_layer_separability(const StudioRef& s) {
-    const StudioData* d = s.data;
+static void assert_fon_layer_separability(const Catalog& s) {
+    const CatalogData* d = s.data;
     for (int K = 0; K < d->n_configs; ++K) {
         const DiagDeps& dd = d->diag_deps[K];
         if (!dd.n_geminal_reads.empty() && !dd.m_geminal_reads.empty())
             throw PSIEXCEPTION(
-                "make_studio: config K=" + std::to_string(K) +
+                "make_catalog: config K=" + std::to_string(K) +
                 " reads both n- and m-geminals; the H_nm == 0 separability invariant "
                 "the FON Hessian depends on (reks_gradient_engine) does not hold for "
                 "this catalog");
     }
 }
 
-StudioRef make_studio(int N, int M, int scheme, int spin) {
-    StudioRef s;
+Catalog make_catalog(int N, int M, int scheme, int spin) {
+    Catalog s;
     if (N == 2 && M == 2 && scheme == 0 && spin == 0) s = make_studio_reks22_scheme0_spin0();
     else if (N == 4 && M == 4 && scheme == 0 && spin == 0) s = make_studio_reks44_scheme0_spin0();
     else if (N == 4 && M == 4 && scheme == 1 && spin == 0) s = make_studio_reks44_scheme1_spin0();
     else if (N == 6 && M == 6 && scheme == 0 && spin == 0) s = make_studio_reks66_scheme0_spin0();
     else
         throw std::runtime_error(
-            "make_studio: variant (N=" + std::to_string(N) +
+            "make_catalog: variant (N=" + std::to_string(N) +
             ",M=" + std::to_string(M) +
             ",scheme=" + std::to_string(scheme) +
             ",spin=" + std::to_string(spin) + ") not registered");
@@ -90,17 +90,17 @@ StudioRef make_studio(int N, int M, int scheme, int spin) {
     return s;
 }
 
-std::vector<int> default_sa_indices(const StudioRef& s) {
+std::vector<int> default_sa_indices(const Catalog& s) {
     switch (s.variant) {
         case Variant::Reks22_Scheme0_Spin0: return {0, 1};
         case Variant::Reks44_Scheme0_Spin0: return {0, 1, 2};
         case Variant::Reks44_Scheme1_Spin0: return {0, 1, 2};
         case Variant::Reks66_Scheme0_Spin0: return {0, 1, 2, 3};
     }
-    throw PSIEXCEPTION("default_sa_indices: unknown StudioRef::variant");
+    throw PSIEXCEPTION("default_sa_indices: unknown Catalog::variant");
 }
 
-std::vector<std::vector<int>> default_si_indices(const StudioRef& s) {
+std::vector<std::vector<int>> default_si_indices(const Catalog& s) {
     std::vector<int> all_Ks;
     all_Ks.reserve(s.data->n_configs);
     for (int K = 0; K < s.data->n_configs; ++K) all_Ks.push_back(K);
@@ -119,16 +119,16 @@ bool has_diabatic_rdm(Variant v) {
         case Variant::Reks44_Scheme1_Spin0: return true;
         case Variant::Reks66_Scheme0_Spin0: return true;
     }
-    throw PSIEXCEPTION("arch::has_diabatic_rdm: unknown variant");
+    throw PSIEXCEPTION("studio::has_diabatic_rdm: unknown variant");
 }
 
-std::vector<std::pair<int,int>> collect_eri_pairs(const StudioRef& studio,
+std::vector<std::pair<int,int>> collect_eri_pairs(const Catalog& catalog,
                                                   const Cassette&  cassette) {
     std::set<std::pair<int,int>> pairs;
-    const int n_specs = studio.data->n_delta_specs;
-    for (DeltaKey d : cassette.deltas_to_compute) {
+    const int n_specs = catalog.data->n_delta_specs;
+    for (DeltaKey d : cassette.deltas_active) {
         if (d < 0 || d >= n_specs) continue;
-        const DeltaSpec& s = studio.data->delta_specs[d];
+        const DeltaSpec& s = catalog.data->delta_specs[d];
         if (s.kind != DeltaKind::K2c_ERI) continue;
         int k = s.eri_idx[2];
         int l = s.eri_idx[3];
@@ -138,11 +138,11 @@ std::vector<std::pair<int,int>> collect_eri_pairs(const StudioRef& studio,
     return {pairs.begin(), pairs.end()};
 }
 
-std::vector<LagrangianPair> lagrangian_pairs_view(const StudioData& sd) {
+std::vector<LagrangianPair> lagrangian_pairs_view(const CatalogData& sd) {
     return std::vector<LagrangianPair>(
         sd.lagrangian_pairs, sd.lagrangian_pairs + sd.n_lagrangian_pairs);
 }
 
-}  // namespace arch
+}  // namespace studio
 }  // namespace reks
 }  // namespace psi

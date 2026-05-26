@@ -35,7 +35,7 @@
 namespace psi {
 namespace reks {
 
-/// Max columns per block when printing wide SI matrices (lab_tech::print_si_matrix).
+/// Max columns per block when printing wide SI matrices (report::print_si_matrix).
 inline constexpr int kSIBlockColumns = 18;
 
 /// SI Hamiltonian result. 2SI-2SA: 2x2 (PPS, OSS); 3SI-2SA: 3x3 (+ DES); etc.

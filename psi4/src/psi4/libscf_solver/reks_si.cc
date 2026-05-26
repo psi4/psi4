@@ -26,7 +26,7 @@
  * @END LICENSE
  */
 
-#include "reks_editor.h"
+#include "reks_si.h"
 #include "reks_si_types.h"
 #include "reks_math.h"
 #include "psi4/libmints/matrix.h"
@@ -42,7 +42,7 @@
 
 namespace psi {
 namespace reks {
-namespace editor {
+namespace si {
 
 namespace {
 
@@ -57,26 +57,26 @@ namespace {
 //
 // K2c_ERI: active_eri.at(eri_idx[0], eri_idx[1], eri_idx[2], eri_idx[3]).
 std::vector<double> compute_studio_deltas(
-    const arch::Cassette&             edit_list,
+    const studio::Cassette&             si_cassette,
     const std::vector<SharedMatrix>&  F_alpha_MO,
     const std::vector<SharedMatrix>&  F_beta_MO,
     const std::vector<int>&           active_mo_indices,
     const ActiveEriTiles&             active_eri) {
-    const int n_specs = edit_list.n_delta_specs();
+    const int n_specs = si_cassette.n_delta_specs();
     std::vector<double> deltas(static_cast<size_t>(n_specs), 0.0);
 
     // Compute only the deltas THIS cassette's off-diagonal pairs reference
-    // (edit_list.deltas_to_compute). compute_H_offdiag for the cassette's pairs
+    // (si_cassette.deltas_active). compute_H_offdiag for the cassette's pairs
     // reads exactly those spec indices (codegen contract); the rest stay 0.0 and
     // are never read for this cassette. The ERI tiles in active_eri are likewise
     // cassette-scoped (collect_eri_pairs), so a K2c_ERI spec outside this set has
     // no tile -- iterating the catalog would index active_eri out of range.
     // deltas stays full-size (n_specs) so compute_H_offdiag's spec-indexed reads
     // land correctly. Full-SI cassettes reference every spec => identical result.
-    for (int i : edit_list.deltas_to_compute) {
-        const arch::DeltaSpec& spec = edit_list.delta_spec(i);
+    for (int i : si_cassette.deltas_active) {
+        const studio::DeltaSpec& spec = si_cassette.delta_spec(i);
         switch (spec.kind) {
-            case arch::DeltaKind::K2b_Fock: {
+            case studio::DeltaKind::K2b_Fock: {
                 const int p = active_mo_indices[spec.fock_orbs[0]];
                 const int q = active_mo_indices[spec.fock_orbs[1]];
                 const int L1 = spec.L1;
@@ -86,14 +86,14 @@ std::vector<double> compute_studio_deltas(
                 deltas[i] = 0.5 * (spec.sign * D_L1 + D_L2);
                 break;
             }
-            case arch::DeltaKind::K2c_ERI: {
+            case studio::DeltaKind::K2c_ERI: {
                 deltas[i] = active_eri.at(spec.eri_idx[0], spec.eri_idx[1],
                                           spec.eri_idx[2], spec.eri_idx[3]);
                 break;
             }
-            case arch::DeltaKind::K2b_ERI: {
+            case studio::DeltaKind::K2b_ERI: {
                 throw std::runtime_error(
-                    "REKS Studio editor::compute_studio_deltas: K2b_ERI kind "
+                    "REKS Studio si::compute_studio_deltas: K2b_ERI kind "
                     "is not emitted by any registered variant; spec label='" +
                     std::string(spec.label ? spec.label : "?") + "'");
             }
@@ -104,9 +104,9 @@ std::vector<double> compute_studio_deltas(
 
 }  // namespace
 
-void compute_SI_hamiltonian(const arch::Reel&                 reel,
-                            const arch::Cassette&             edit_list,
-                            const std::vector<double>&        E_micro,
+void build_hamiltonian(const studio::Reel&                 reel,
+                            const studio::Cassette&             si_cassette,
+                            const std::vector<double>&        E_L,
                             const std::vector<SharedMatrix>&  F_alpha_MO,
                             const std::vector<SharedMatrix>&  F_beta_MO,
                             const std::vector<double>&        lagrangians,
@@ -115,32 +115,32 @@ void compute_SI_hamiltonian(const arch::Reel&                 reel,
                             double                            hf_exchange_fraction,
                             std::vector<double>&              H,
                             int&                              n_out) {
-    const int n = static_cast<int>(edit_list.K_indices.size());
+    const int n = static_cast<int>(si_cassette.K_indices.size());
     n_out = n;
     H.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
 
-    const int n_micro_studio = edit_list.n_catalog_microstates();
+    const int n_micro_studio = si_cassette.n_catalog_microstates();
     thread_local std::vector<double> C_K;
     if (static_cast<int>(C_K.size()) < n_micro_studio) C_K.resize(n_micro_studio);
 
     for (int i = 0; i < n; ++i) {
-        const int K_i = edit_list.K_indices[i];
-        edit_list.compute_C_L(K_i, reel.fon_state, C_K);
+        const int K_i = si_cassette.K_indices[i];
+        si_cassette.compute_C_L(K_i, reel.fon_state, C_K);
         double E_K = 0.0;
-        for (int L : edit_list.config_microstate_writes(K_i))
-            E_K += C_K[L] * E_micro[L];
+        for (int L : si_cassette.config_microstate_writes(K_i))
+            E_K += C_K[L] * E_L[L];
         H[i * n + i] = E_K;
     }
 
     const std::vector<double> deltas = compute_studio_deltas(
-        edit_list, F_alpha_MO, F_beta_MO, active_mo_indices, active_eri);
+        si_cassette, F_alpha_MO, F_beta_MO, active_mo_indices, active_eri);
 
     for (int i = 0; i < n; ++i) {
-        const int K_i = edit_list.K_indices[i];
+        const int K_i = si_cassette.K_indices[i];
         for (int j = i + 1; j < n; ++j) {
-            const int K_j = edit_list.K_indices[j];
-            const double H_ij = edit_list.compute_H_offdiag(
-                K_i, K_j, reel.fon_state, E_micro, deltas, lagrangians);
+            const int K_j = si_cassette.K_indices[j];
+            const double H_ij = si_cassette.compute_H_offdiag(
+                K_i, K_j, reel.fon_state, E_L, deltas, lagrangians);
             H[i * n + j] = H_ij;
             H[j * n + i] = H_ij;
         }
@@ -152,10 +152,10 @@ void compute_SI_hamiltonian(const arch::Reel&                 reel,
         constexpr double p1 = 0.619;
         constexpr double p2 = 3.27;
         for (int i = 0; i < n; ++i) {
-            const int K_i = edit_list.K_indices[i];
+            const int K_i = si_cassette.K_indices[i];
             for (int j = i + 1; j < n; ++j) {
-                const int K_j = edit_list.K_indices[j];
-                if (!edit_list.has_b50_pair(K_i, K_j)) continue;
+                const int K_j = si_cassette.K_indices[j];
+                if (!si_cassette.has_b50_pair(K_i, K_j)) continue;
                 const double dE = H[i * n + i] - H[j * n + j];
                 const double dE4 = dE * dE * dE * dE;
                 const double scale = p1 * std::exp(-p2 * dE4);
@@ -166,27 +166,27 @@ void compute_SI_hamiltonian(const arch::Reel&                 reel,
     }
 }
 
-void compute_SI_overlap(const arch::Reel&      reel,
-                        const arch::Cassette&  edit_list,
+void build_overlap(const studio::Reel&      reel,
+                        const studio::Cassette&  si_cassette,
                         std::vector<double>&   S,
                         int&                   n_out) {
-    const int n = static_cast<int>(edit_list.K_indices.size());
+    const int n = static_cast<int>(si_cassette.K_indices.size());
     n_out = n;
     S.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
 
     for (int i = 0; i < n; ++i) {
-        const int K_i = edit_list.K_indices[i];
-        S[i * n + i] = edit_list.compute_S_overlap(K_i, K_i, reel.fon_state);
+        const int K_i = si_cassette.K_indices[i];
+        S[i * n + i] = si_cassette.compute_S_overlap(K_i, K_i, reel.fon_state);
         for (int j = i + 1; j < n; ++j) {
-            const int K_j = edit_list.K_indices[j];
-            const double S_ij = edit_list.compute_S_overlap(K_i, K_j, reel.fon_state);
+            const int K_j = si_cassette.K_indices[j];
+            const double S_ij = si_cassette.compute_S_overlap(K_i, K_j, reel.fon_state);
             S[i * n + j] = S_ij;
             S[j * n + i] = S_ij;
         }
     }
 }
 
-reks::SIResult diagonalize_H_S(const arch::Cassette&  edit_list,
+reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                                           std::vector<double>    H,
                                           std::vector<double>    S,
                                           int                    n) {
@@ -273,9 +273,9 @@ reks::SIResult diagonalize_H_S(const arch::Cassette&  edit_list,
                       return std::abs(a.first) > std::abs(b.first);
                   });
         for (const auto& [w, j] : contribs) {
-            const int K = (j >= 0 && j < static_cast<int>(edit_list.K_indices.size()))
-                              ? edit_list.K_indices[j] : j;
-            const char* name = edit_list.si_config_name(K);
+            const int K = (j >= 0 && j < static_cast<int>(si_cassette.K_indices.size()))
+                              ? si_cassette.K_indices[j] : j;
+            const char* name = si_cassette.si_config_name(K);
             std::string fallback;
             if (!name) {
                 fallback = "cfg" + std::to_string(K);
@@ -289,6 +289,6 @@ reks::SIResult diagonalize_H_S(const arch::Cassette&  edit_list,
     return result;
 }
 
-}  // namespace editor
+}  // namespace si
 }  // namespace reks
 }  // namespace psi

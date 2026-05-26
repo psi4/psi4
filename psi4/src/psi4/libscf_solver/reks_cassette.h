@@ -35,7 +35,7 @@
 
 namespace psi {
 namespace reks {
-namespace arch {
+namespace studio {
 
 struct Cassette {
     Variant                    variant;
@@ -43,11 +43,11 @@ struct Cassette {
     std::vector<double>        K_weights;     // empty => not SA-mode
 
     // Derived deps unions (built once by make_cassette)
-    std::vector<int>           microstates_to_build_F_MO;
+    std::vector<int>           microstates_active;
     std::vector<int>           n_geminals_active;
     std::vector<int>           m_geminals_active;
-    std::vector<DeltaKey>      deltas_to_compute;
-    std::vector<LagrangianKey> lagrangians_to_accumulate;
+    std::vector<DeltaKey>      deltas_active;
+    std::vector<LagrangianKey> lagrangians_active;
 
     // Convenience views
     std::vector<std::int8_t>   is_active_microstate;  // size n_microstates
@@ -60,9 +60,9 @@ struct Cassette {
     }
 
     // ----- Capability forwarders ----------------------------------------------
-    // The cassette is the SOLE holder of the StudioRef and the SOLE authority on
+    // The cassette is the SOLE holder of the Catalog and the SOLE authority on
     // every size, membership, and index range. Consumers (Crew) talk only to the
-    // cassette; they never name StudioRef. These are plain forwarders to the
+    // cassette; they never name Catalog. These are plain forwarders to the
     // catalog's stateless value formulas and dimensions -- NO runtime membership
     // asserts (membership safety is the structural null contract).
 
@@ -82,19 +82,19 @@ struct Cassette {
                                        const FONSnapshot& fons,
                                        std::vector<double>& d2C_mixed) const;
 
-    // SI per-pair formulas (PostSCF). Valid for any (K_i, K_j); the editor
+    // SI per-pair formulas (PostSCF). Valid for any (K_i, K_j); the si crew
     // iterates an SI cassette's K_indices to assemble the n x n H / overlap.
     double compute_H_offdiag(int K_i, int K_j, const FONSnapshot& fons,
-                             const std::vector<double>& E_micro,
+                             const std::vector<double>& E_L,
                              const std::vector<double>& deltas,
                              const std::vector<double>& lagrangians) const;
     double compute_S_overlap(int K_i, int K_j, const FONSnapshot& fons) const;
-    void   compute_SI_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
-                                double* block_out, int N_active) const;
+    void   compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
+                             double* block_out, int N_active) const;
     bool   has_b50_pair(int K_i, int K_j) const;
 
     // Catalog structure the pool was built from (read through the cassette,
-    // never from Studio): per-config microstate support and microstate records.
+    // never from Catalog): per-config microstate support and microstate records.
     const std::vector<int>& config_microstate_writes(int K) const;
     const DiagDeps&         diag_deps(int K) const;
     const Microstate&       microstate(int L) const;
@@ -110,7 +110,7 @@ struct Cassette {
     int n_n_geminals()          const;
     int n_lagrangian_pairs()    const;
 
-    // Off-diagonal delta-integral specs (PostSCF editor); n_delta_specs() == 0
+    // Off-diagonal delta-integral specs (PostSCF si crew); n_delta_specs() == 0
     // for variants with no off-diagonal delta integrals.
     int               n_delta_specs()      const;
     const DeltaSpec&  delta_spec(int i)    const;
@@ -121,23 +121,23 @@ struct Cassette {
 
     // The recorded pool: the active microstate work list (global L) and O(1)
     // membership. Iterate microstates(), never [0, n_catalog_microstates).
-    const std::vector<int>& microstates()  const { return microstates_to_build_F_MO; }
-    int                     n_run_microstates() const {
-        return static_cast<int>(microstates_to_build_F_MO.size());
+    const std::vector<int>& microstates()  const { return microstates_active; }
+    int                     n_microstates_active() const {
+        return static_cast<int>(microstates_active.size());
     }
     bool active(int L) const { return is_active_microstate[L] != 0; }
 
-    // Studio handle for make_cassette_from_microstates (post-SCF SI Fock fill).
-    const StudioRef& studio() const { return studio_; }
+    // Catalog handle for make_cassette_from_microstates (post-SCF SI Fock fill).
+    const Catalog& catalog() const { return catalog_; }
 
    private:
-    StudioRef studio_{};  // set by make_cassette / make_cassette_from_microstates
+    Catalog catalog_{};  // set by make_cassette / make_cassette_from_microstates
 
-    friend Cassette make_cassette(StudioRef, std::vector<int>, std::vector<double>);
-    friend Cassette make_cassette_from_microstates(StudioRef, std::vector<int>);
+    friend Cassette make_cassette(Catalog, std::vector<int>, std::vector<double>);
+    friend Cassette make_cassette_from_microstates(Catalog, std::vector<int>);
 };
 
-Cassette make_cassette(StudioRef           studio,
+Cassette make_cassette(Catalog           catalog,
                        std::vector<int>    K_indices,
                        std::vector<double> K_weights = {});
 
@@ -147,38 +147,37 @@ Cassette make_cassette(StudioRef           studio,
 /// uses to allocate active-only (matrices for active L, base densities for
 /// referenced bitmasks); the rest stay null.
 ///
-///   sa_active     = program.run_microstates                       (SCF live set)
-///   si_sa_active  = sort_unique(sa_active U_e edit_lists[e].run_microstates)
-///   active_L[L]   = (L in si_sa_active); size = studio.data->n_microstates
+///   sa_active     = sa_cassette.microstates_active                       (SCF live set)
+///   si_sa_active  = sort_unique(sa_active U_e si_cassettes[e].microstates_active)
+///   active_L[L]   = (L in si_sa_active); size = catalog.data->n_microstates
 ///   referenced_bitmask = sort_unique{ alpha_bitmask(L), beta_bitmask(L)
 ///                                     : L in si_sa_active }       (<= 2^M)
 ///
 /// si_sa_active never grows after init; its SI-only matrices are filled at the
 /// SCF->PostSCF boundary (staged allocation), but the SET is fixed here.
-struct RunPlan {
+struct CallSheet {
     std::vector<int>  sa_active;
     std::vector<int>  si_sa_active;
     std::vector<char> active_L;
     std::vector<int>  referenced_bitmask;
 };
 
-/// Build the RunPlan from the SA cassette (program) and the SI cassettes
-/// (edit_lists). Pure function: walks each cassette's run_microstates
-/// (microstates_to_build_F_MO) and decodes occupation bitmasks from
-/// studio.data->microstates. No allocation, no behavior side effects.
-RunPlan build_run_plan(StudioRef                    studio,
-                       const Cassette&              program,
-                       const std::vector<Cassette>& edit_lists);
+/// Build the CallSheet from the SA cassette and the SI cassettes. Pure
+/// function: walks each cassette's microstates_active and decodes occupation
+/// bitmasks from catalog.data->microstates. No allocation, no side effects.
+CallSheet build_call_sheet(Catalog                    catalog,
+                       const Cassette&              sa_cassette,
+                       const std::vector<Cassette>& si_cassettes);
 
 /// Synthesise a Cassette whose only populated dep is
-/// microstates_to_build_F_MO = L_set (sorted ascending, unique). K_indices /
+/// microstates_active = L_set (sorted ascending, unique). K_indices /
 /// K_weights / geminal / delta / lagrangian deps are empty. Intended for
-/// post-SCF batch fill: director::build_microstate_xc and
-/// director::build_sa_focks_MO only read microstates_to_build_F_MO from the
+/// post-SCF batch fill: scf::build_microstate_xc and
+/// scf::build_sa_focks_MO only read microstates_active from the
 /// cassette, so this is the minimal payload they need.
-Cassette make_cassette_from_microstates(StudioRef          studio,
+Cassette make_cassette_from_microstates(Catalog          catalog,
                                         std::vector<int>   L_set);
 
-}  // namespace arch
+}  // namespace studio
 }  // namespace reks
 }  // namespace psi

@@ -32,9 +32,9 @@
 
 namespace psi {
 namespace reks {
-namespace arch {
+namespace studio {
 
-// REKS(6,6) Scheme 0 Spin 0 Studio: covers SA + SI subclasses with MAX
+// REKS(6,6) Scheme 0 Spin 0 Catalog: covers SA + SI subclasses with MAX
 // dimensions (n_micro=351, n_cfg=27, n_n_geminals=18, n_m_geminals=18, n_lagr=15).
 //
 // Config K indices:
@@ -419,8 +419,8 @@ namespace arch {
 //   349 = |c,d,d_,e,f,f_|  (OS)
 //   350 = |c,d,d_,e_,f,f_|  (OS)
 
-StudioRef make_studio_reks66_scheme0_spin0();
+Catalog make_studio_reks66_scheme0_spin0();
 
-}  // namespace arch
+}  // namespace studio
 }  // namespace reks
 }  // namespace psi

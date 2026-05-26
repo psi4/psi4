@@ -10,13 +10,14 @@ list(APPEND sources
   reks66_scheme0_spin0.cc
   reks_arch.cc
   reks_cassette.cc
-  reks_colorist.cc
-  reks_director.cc
-  reks_editor.cc
-  reks_lab_tech.cc
+  reks_rdm.cc
+  reks_scf.cc
+  reks_si.cc
+  reks_naturals.cc
+  reks_report.cc
   reks_objectives.cc
   reks_reel.cc
-  reks_second_unit.cc
+  reks_fon_relax.cc
   reks_si_types.cc
   rhf.cc
   rohf.cc
