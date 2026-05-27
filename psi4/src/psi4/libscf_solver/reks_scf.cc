@@ -391,6 +391,7 @@ void build_microstate_xc(
     int                           Ncore,
     psi::SuperFunctional&         functional,
     const std::shared_ptr<psi::UV>&  uv_potential,
+    const std::shared_ptr<psi::RV>&  rv_potential,
     const SharedMatrix&           C_core_active_buffer,
     const Dimension&              nsopi) {
     auto& V_xc_alpha_L = reel.V_xc_alpha_L;
@@ -448,10 +449,44 @@ void build_microstate_xc(
             V_xc_beta_local[idx]  = V_xc_beta_L[L];
         }
 
-        uv_potential->compute_V_microstates(C_core_active_buffer,
-                                            occ_alpha, occ_beta,
-                                            V_xc_alpha_local, V_xc_beta_local,
-                                            E_xc_local);
+        // Partition by closed-shell (occ_alpha == occ_beta, core always equal):
+        // closed -> restricted RV (half libxc, single back-projection, V_beta = V_alpha),
+        // open -> unrestricted UV (both channels).
+        std::vector<int> open_idx, closed_idx;
+        for (int idx = 0; idx < n_L; ++idx)
+            (occ_alpha[idx] == occ_beta[idx] ? closed_idx : open_idx).push_back(idx);
+
+        if (!open_idx.empty()) {
+            std::vector<std::vector<double>> oa, ob;
+            std::vector<SharedMatrix> va, vb;
+            std::vector<double> e(open_idx.size(), 0.0);
+            for (int idx : open_idx) {
+                oa.push_back(occ_alpha[idx]);
+                ob.push_back(occ_beta[idx]);
+                va.push_back(V_xc_alpha_local[idx]);
+                vb.push_back(V_xc_beta_local[idx]);
+            }
+            uv_potential->compute_V_microstates(C_core_active_buffer, oa, ob, va, vb, e);
+            for (size_t j = 0; j < open_idx.size(); ++j) E_xc_local[open_idx[j]] = e[j];
+        }
+
+        if (!closed_idx.empty()) {
+            if (!rv_potential)
+                throw PSIEXCEPTION("build_microstate_xc: rv_potential required for closed-shell microstates");
+            std::vector<std::vector<double>> oc;
+            std::vector<SharedMatrix> vc;
+            std::vector<double> e(closed_idx.size(), 0.0);
+            for (int idx : closed_idx) {
+                oc.push_back(occ_alpha[idx]);
+                vc.push_back(V_xc_alpha_local[idx]);
+            }
+            rv_potential->compute_V_microstates(C_core_active_buffer, oc, vc, e);
+            for (size_t j = 0; j < closed_idx.size(); ++j) {
+                const int idx = closed_idx[j];
+                E_xc_local[idx] = e[j];
+                V_xc_beta_local[idx]->copy(V_xc_alpha_local[idx]);
+            }
+        }
 
         // Remap E_xc and cache tr(D . V_xc) for cassette L's.
         for (int idx = 0; idx < n_L; ++idx) {
@@ -603,6 +638,7 @@ void fill_missing_si_focks(
     int                                Ncore,
     psi::SuperFunctional&              functional,
     const std::shared_ptr<psi::UV>&    uv_potential,
+    const std::shared_ptr<psi::RV>&    rv_potential,
     const SharedMatrix&                C_core_active_buffer,
     const Dimension&                   nsopi,
     psi::JK&                           jk,
@@ -622,7 +658,7 @@ void fill_missing_si_focks(
         if (L_to_build.empty()) continue;
 
         build_microstate_xc(reel, si_cassette, L_to_build, Ncore, functional,
-                                  uv_potential, C_core_active_buffer, nsopi);
+                                  uv_potential, rv_potential, C_core_active_buffer, nsopi);
         build_sa_focks_MO(reel, si_cassette, L_to_build, Ncore, functional, jk, H);
     }
 }

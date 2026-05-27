@@ -2925,6 +2925,247 @@ void UV::compute_V(std::vector<SharedMatrix> ret) {
     }
     timer_off("UV: Form V");
 }
+namespace {
+
+// Project C_subset onto the block's local AO rows and form chi = phi @ Cloc (value, and for
+// ansatz>=1 the three gradient tensors). Shared by the UV and RV microstate kernels.
+void build_microstate_chi(int npoints, int nlocal, int n_p, int ansatz, int coll_funcs,
+                          double** C_subset_p, const std::vector<int>& function_map,
+                          double** phi, double** phix, double** phiy, double** phiz,
+                          double** Cloc, double** chi, double** chix, double** chiy, double** chiz) {
+    for (int ml = 0; ml < nlocal; ++ml) {
+        const int mg = function_map[ml];
+        for (int p = 0; p < n_p; ++p) Cloc[ml][p] = C_subset_p[mg][p];
+    }
+    C_DGEMM('N', 'N', npoints, n_p, nlocal, 1.0, phi[0], coll_funcs, Cloc[0], n_p, 0.0, chi[0], n_p);
+    if (ansatz >= 1) {
+        C_DGEMM('N', 'N', npoints, n_p, nlocal, 1.0, phix[0], coll_funcs, Cloc[0], n_p, 0.0, chix[0], n_p);
+        C_DGEMM('N', 'N', npoints, n_p, nlocal, 1.0, phiy[0], coll_funcs, Cloc[0], n_p, 0.0, chiy[0], n_p);
+        C_DGEMM('N', 'N', npoints, n_p, nlocal, 1.0, phiz[0], coll_funcs, Cloc[0], n_p, 0.0, chiz[0], n_p);
+    }
+}
+
+// One spin channel's grid density from the chi tensor and occupations: rho, and for higher
+// ansatz the gradient (rho_{x,y,z}), the same-spin gamma_ss = |grad|^2, and tau. occ_scale
+// multiplies the occupations: 1.0 for the per-spin (UKS) convention, 2.0 for the total-density
+// (RKS) convention the restricted functional expects (rho_total = 2 rho_alpha, closed shell).
+void accumulate_microstate_rho_channel(int npoints, int n_p, int ansatz, double occ_scale,
+                                       const double* occ,
+                                       double** chi, double** chix, double** chiy, double** chiz,
+                                       double* rho, double* rho_x, double* rho_y, double* rho_z,
+                                       double* gamma_ss, double* tau) {
+    for (int P = 0; P < npoints; ++P) {
+        double r = 0.0;
+        const double* chi_row = chi[P];
+        for (int p = 0; p < n_p; ++p) {
+            const double c2 = chi_row[p] * chi_row[p];
+            r += occ_scale * occ[p] * c2;
+        }
+        rho[P] = r;
+    }
+    if (ansatz >= 1) {
+        for (int P = 0; P < npoints; ++P) {
+            double rx = 0.0, ry = 0.0, rz = 0.0;
+            const double* c = chi[P];
+            const double* cx = chix[P];
+            const double* cy = chiy[P];
+            const double* cz = chiz[P];
+            for (int p = 0; p < n_p; ++p) {
+                const double tw = 2.0 * occ_scale * occ[p] * c[p];
+                rx += tw * cx[p];
+                ry += tw * cy[p];
+                rz += tw * cz[p];
+            }
+            rho_x[P] = rx;
+            rho_y[P] = ry;
+            rho_z[P] = rz;
+            gamma_ss[P] = rx * rx + ry * ry + rz * rz;
+        }
+    }
+    if (ansatz >= 2) {
+        for (int P = 0; P < npoints; ++P) {
+            double t = 0.0;
+            const double* cx = chix[P];
+            const double* cy = chiy[P];
+            const double* cz = chiz[P];
+            for (int p = 0; p < n_p; ++p)
+                t += occ_scale * occ[p] * (cx[p] * cx[p] + cy[p] * cy[p] + cz[p] * cz[p]);
+            tau[P] = 0.5 * t;
+        }
+    }
+}
+
+}  // namespace
+
+void RV::compute_V_microstates(SharedMatrix C_subset,
+                               const std::vector<std::vector<double>>& occ,
+                               std::vector<SharedMatrix>& V,
+                               std::vector<double>& E_xc) {
+    timer_on("RV: Form V microstates");
+
+    const int n_micro = static_cast<int>(occ.size());
+    if (n_micro == 0) {
+        timer_off("RV: Form V microstates");
+        return;
+    }
+
+    if (static_cast<int>(V.size()) != n_micro || static_cast<int>(E_xc.size()) != n_micro) {
+        throw PSIEXCEPTION("RV::compute_V_microstates: input/output vector sizes must all equal n_micro.");
+    }
+    const int n_p = C_subset->colspi()[0];
+    if (C_subset->rowspi()[0] != nbf_) {
+        throw PSIEXCEPTION("RV::compute_V_microstates: C_subset row count must equal nbf.");
+    }
+    for (int L = 0; L < n_micro; ++L) {
+        if (static_cast<int>(occ[L].size()) != n_p) {
+            throw PSIEXCEPTION("RV::compute_V_microstates: occupation vector length must equal C_subset n_cols.");
+        }
+    }
+    if (functional_->needs_grac()) {
+        throw PSIEXCEPTION("RV::compute_V_microstates: GRAC corrections not supported.");
+    }
+
+    const int ansatz = functional_->ansatz();
+    const int max_functions = grid_->max_functions();
+    const int max_points = grid_->max_points();
+
+    // No symmetry (AO == SO): accumulate directly into V[L], skip the V_AO temp.
+    const bool ao_eq_so = (AO2USO_ == nullptr);
+    std::vector<SharedMatrix> V_AO;
+    if (!ao_eq_so) {
+        V_AO.resize(n_micro);
+        for (int L = 0; L < n_micro; ++L) V_AO[L] = std::make_shared<Matrix>("V_xc microstate", nbf_, nbf_);
+    }
+    for (int L = 0; L < n_micro; ++L) {
+        V[L]->zero();
+        E_xc[L] = 0.0;
+    }
+
+    // Per-thread scratch.
+    std::vector<SharedMatrix> V_local(num_threads_);
+    std::vector<SharedMatrix> Cloc_T(num_threads_);
+    std::vector<SharedMatrix> Chi_T(num_threads_), Chi_x_T(num_threads_), Chi_y_T(num_threads_), Chi_z_T(num_threads_);
+    for (size_t t = 0; t < num_threads_; ++t) {
+        V_local[t] = std::make_shared<Matrix>("V_xc local", max_functions, max_functions);
+        Cloc_T[t] = std::make_shared<Matrix>("C_subset local", max_functions, n_p);
+        Chi_T[t] = std::make_shared<Matrix>("Chi", max_points, n_p);
+        if (ansatz >= 1) {
+            Chi_x_T[t] = std::make_shared<Matrix>("Chi_x", max_points, n_p);
+            Chi_y_T[t] = std::make_shared<Matrix>("Chi_y", max_points, n_p);
+            Chi_z_T[t] = std::make_shared<Matrix>("Chi_z", max_points, n_p);
+        }
+    }
+
+    std::vector<std::vector<double>> functionalq(num_threads_, std::vector<double>(n_micro, 0.0));
+
+    double** C_subset_p = C_subset->pointer();
+
+#pragma omp parallel num_threads(num_threads_)
+    {
+        int rank = 0;
+#ifdef _OPENMP
+        rank = omp_get_thread_num();
+#endif
+        auto pworker = point_workers_[rank];
+        auto fworker = functional_workers_[rank];
+        double** Cloc = Cloc_T[rank]->pointer();
+        double** chi = Chi_T[rank]->pointer();
+        double** chix = (ansatz >= 1) ? Chi_x_T[rank]->pointer() : nullptr;
+        double** chiy = (ansatz >= 1) ? Chi_y_T[rank]->pointer() : nullptr;
+        double** chiz = (ansatz >= 1) ? Chi_z_T[rank]->pointer() : nullptr;
+        double** V_locp = V_local[rank]->pointer();
+
+#pragma omp for schedule(guided)
+        for (size_t Q = 0; Q < grid_->blocks().size(); ++Q) {
+            auto block = grid_->blocks()[Q];
+            const int npoints = block->npoints();
+            const double* w = block->w();
+            const auto& function_map = block->functions_local_to_global();
+            const int nlocal = static_cast<int>(function_map.size());
+
+            parallel_timer_on("Properties", rank);
+            pworker->prepare_basis_only(block, false);
+            parallel_timer_off("Properties", rank);
+
+            auto phi_mat = pworker->basis_value("PHI");
+            const int coll_funcs = phi_mat->ncol();
+            double** phi = phi_mat->pointer();
+            double** phix = nullptr;
+            double** phiy = nullptr;
+            double** phiz = nullptr;
+            if (ansatz >= 1) {
+                phix = pworker->basis_value("PHI_X")->pointer();
+                phiy = pworker->basis_value("PHI_Y")->pointer();
+                phiz = pworker->basis_value("PHI_Z")->pointer();
+            }
+
+            build_microstate_chi(npoints, nlocal, n_p, ansatz, coll_funcs, C_subset_p, function_map,
+                                 phi, phix, phiy, phiz, Cloc, chi, chix, chiy, chiz);
+
+            auto& point_values = pworker->point_values();
+            double* rho_a = point_values["RHO_A"]->pointer();
+            double* rho_ax = nullptr;
+            double* rho_ay = nullptr;
+            double* rho_az = nullptr;
+            double* gamma_aa = nullptr;
+            double* tau_a = nullptr;
+            if (ansatz >= 1) {
+                rho_ax = point_values["RHO_AX"]->pointer();
+                rho_ay = point_values["RHO_AY"]->pointer();
+                rho_az = point_values["RHO_AZ"]->pointer();
+                gamma_aa = point_values["GAMMA_AA"]->pointer();
+            }
+            if (ansatz >= 2) tau_a = point_values["TAU_A"]->pointer();
+
+            for (int L = 0; L < n_micro; ++L) {
+                parallel_timer_on("Properties", rank);
+                accumulate_microstate_rho_channel(npoints, n_p, ansatz, 2.0, occ[L].data(), chi, chix, chiy, chiz,
+                                                  rho_a, rho_ax, rho_ay, rho_az, gamma_aa, tau_a);
+                parallel_timer_off("Properties", rank);
+
+                parallel_timer_on("Functional", rank);
+                auto& vals = fworker->compute_functional(point_values, npoints);
+                parallel_timer_off("Functional", rank);
+
+                parallel_timer_on("V_xc", rank);
+                double* zk = vals["V"]->pointer();
+                functionalq[rank][L] += C_DDOT(npoints, w, 1, zk, 1);
+
+                // Restricted back-projection (LSDA + GGA + meta), the single source.
+                dft_integrators::rks_integrator(block, fworker, pworker, V_local[rank], ansatz);
+
+                double** Vp = ao_eq_so ? V[L]->pointer(0) : V_AO[L]->pointer();
+                for (int ml = 0; ml < nlocal; ++ml) {
+                    const int mg = function_map[ml];
+                    for (int nl = 0; nl < ml; ++nl) {
+                        const int ng = function_map[nl];
+#pragma omp atomic update
+                        Vp[mg][ng] += V_locp[ml][nl];
+#pragma omp atomic update
+                        Vp[ng][mg] += V_locp[ml][nl];
+                    }
+#pragma omp atomic update
+                    Vp[mg][mg] += V_locp[ml][ml];
+                }
+                parallel_timer_off("V_xc", rank);
+            }  // end L loop
+        }      // end omp for over blocks
+    }          // end omp parallel
+
+    for (int L = 0; L < n_micro; ++L) {
+        double Esum = 0.0;
+        for (size_t t = 0; t < num_threads_; ++t) Esum += functionalq[t][L];
+        E_xc[L] = Esum;
+        if (std::isnan(E_xc[L])) {
+            throw PSIEXCEPTION(
+                "RV::compute_V_microstates: Integrated XC energy is NaN. The functional is not numerically stable.");
+        }
+        if (AO2USO_) V[L]->apply_symmetry(V_AO[L], AO2USO_);
+    }
+
+    timer_off("RV: Form V microstates");
+}
+
 void UV::compute_V_microstates(SharedMatrix C_subset,
                                const std::vector<std::vector<double>>& occ_alpha,
                                const std::vector<std::vector<double>>& occ_beta,
@@ -3034,23 +3275,9 @@ void UV::compute_V_microstates(SharedMatrix C_subset,
             pworker->prepare_basis_only(block, false);
             parallel_timer_off("Properties", rank);
 
-            // ==> Build local C_subset by AO row map <==
-            for (int ml = 0; ml < nlocal; ++ml) {
-                const int mg = function_map[ml];
-                for (int p = 0; p < n_p; ++p) {
-                    Cloc[ml][p] = C_subset_p[mg][p];
-                }
-            }
-
-            // ==> Chi = phi (npts x nlocal) @ Cloc (nlocal x n_p) -> (npts x n_p) <==
             auto phi_mat = pworker->basis_value("PHI");
             const int coll_funcs = phi_mat->ncol();
             double** phi = phi_mat->pointer();
-            C_DGEMM('N', 'N', npoints, n_p, nlocal, 1.0,
-                    phi[0], coll_funcs,
-                    Cloc[0], n_p,
-                    0.0, chi[0], n_p);
-
             double** phix = nullptr;
             double** phiy = nullptr;
             double** phiz = nullptr;
@@ -3058,10 +3285,9 @@ void UV::compute_V_microstates(SharedMatrix C_subset,
                 phix = pworker->basis_value("PHI_X")->pointer();
                 phiy = pworker->basis_value("PHI_Y")->pointer();
                 phiz = pworker->basis_value("PHI_Z")->pointer();
-                C_DGEMM('N', 'N', npoints, n_p, nlocal, 1.0, phix[0], coll_funcs, Cloc[0], n_p, 0.0, chix[0], n_p);
-                C_DGEMM('N', 'N', npoints, n_p, nlocal, 1.0, phiy[0], coll_funcs, Cloc[0], n_p, 0.0, chiy[0], n_p);
-                C_DGEMM('N', 'N', npoints, n_p, nlocal, 1.0, phiz[0], coll_funcs, Cloc[0], n_p, 0.0, chiz[0], n_p);
             }
+            build_microstate_chi(npoints, nlocal, n_p, ansatz, coll_funcs, C_subset_p, function_map,
+                                 phi, phix, phiy, phiz, Cloc, chi, chix, chiy, chiz);
 
             // ==> Per-microstate libxc + back-project <==
             auto& point_values = pworker->point_values();
@@ -3091,61 +3317,15 @@ void UV::compute_V_microstates(SharedMatrix C_subset,
                 const double* fa = occ_alpha[L].data();
                 const double* fb = occ_beta[L].data();
 
-                // ==> Build rho^L from chi tensor <==
+                // ==> Build rho^L from chi tensor, per spin channel (occ_scale=1, per-spin UKS) <==
                 parallel_timer_on("Properties", rank);
-                for (int P = 0; P < npoints; ++P) {
-                    double ra = 0.0, rb = 0.0;
-                    const double* chi_row = chi[P];
-                    for (int p = 0; p < n_p; ++p) {
-                        const double c2 = chi_row[p] * chi_row[p];
-                        ra += fa[p] * c2;
-                        rb += fb[p] * c2;
-                    }
-                    rho_a[P] = ra;
-                    rho_b[P] = rb;
-                }
-
+                accumulate_microstate_rho_channel(npoints, n_p, ansatz, 1.0, fa, chi, chix, chiy, chiz,
+                                                  rho_a, rho_ax, rho_ay, rho_az, gamma_aa, tau_a);
+                accumulate_microstate_rho_channel(npoints, n_p, ansatz, 1.0, fb, chi, chix, chiy, chiz,
+                                                  rho_b, rho_bx, rho_by, rho_bz, gamma_bb, tau_b);
                 if (ansatz >= 1) {
-                    for (int P = 0; P < npoints; ++P) {
-                        double rax = 0.0, ray = 0.0, raz = 0.0;
-                        double rbx = 0.0, rby = 0.0, rbz = 0.0;
-                        const double* chi_row = chi[P];
-                        const double* chix_row = chix[P];
-                        const double* chiy_row = chiy[P];
-                        const double* chiz_row = chiz[P];
-                        for (int p = 0; p < n_p; ++p) {
-                            const double c = chi_row[p];
-                            const double cx = chix_row[p];
-                            const double cy = chiy_row[p];
-                            const double cz = chiz_row[p];
-                            const double tw_a = 2.0 * fa[p] * c;
-                            const double tw_b = 2.0 * fb[p] * c;
-                            rax += tw_a * cx; ray += tw_a * cy; raz += tw_a * cz;
-                            rbx += tw_b * cx; rby += tw_b * cy; rbz += tw_b * cz;
-                        }
-                        rho_ax[P] = rax; rho_ay[P] = ray; rho_az[P] = raz;
-                        rho_bx[P] = rbx; rho_by[P] = rby; rho_bz[P] = rbz;
-                        gamma_aa[P] = rax * rax + ray * ray + raz * raz;
-                        gamma_ab[P] = rax * rbx + ray * rby + raz * rbz;
-                        gamma_bb[P] = rbx * rbx + rby * rby + rbz * rbz;
-                    }
-                }
-
-                if (ansatz >= 2) {
-                    for (int P = 0; P < npoints; ++P) {
-                        double ta = 0.0, tb = 0.0;
-                        const double* chix_row = chix[P];
-                        const double* chiy_row = chiy[P];
-                        const double* chiz_row = chiz[P];
-                        for (int p = 0; p < n_p; ++p) {
-                            const double cgrad2 = chix_row[p] * chix_row[p] + chiy_row[p] * chiy_row[p] +
-                                                  chiz_row[p] * chiz_row[p];
-                            ta += fa[p] * cgrad2;
-                            tb += fb[p] * cgrad2;
-                        }
-                        tau_a[P] = 0.5 * ta;
-                        tau_b[P] = 0.5 * tb;
-                    }
+                    for (int P = 0; P < npoints; ++P)
+                        gamma_ab[P] = rho_ax[P] * rho_bx[P] + rho_ay[P] * rho_by[P] + rho_az[P] * rho_bz[P];
                 }
                 parallel_timer_off("Properties", rank);
 

@@ -2754,7 +2754,7 @@ void REKS::build_sa_focks() {
 
     reks::scf::build_microstate_xc(
         reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_,
-        uv_potential_, C_core_active_buffer_, nsopi_);
+        uv_potential_, rv_potential_, C_core_active_buffer_, nsopi_);
 
     // Snapshot the Fock-basis Ca once per SCF iter; build_sa_focks_MO and the
     // post-SCF compute_si() reuse this basis (form_C may rotate Ca_ later).
@@ -2798,7 +2798,7 @@ void REKS::compute_si() {
     // reel_.Ca_fock_transform.
     reks::scf::fill_missing_si_focks(
         reel_, sa_cassette_, si_cassettes_, Ncore_, *functional_,
-        uv_potential_, C_core_active_buffer_, nsopi_, *jk_, H_);
+        uv_potential_, rv_potential_, C_core_active_buffer_, nsopi_, *jk_, H_);
 
     for (size_t k = 0; k < si_cassettes_.size(); ++k) {
         const reks::studio::Cassette& cassette = si_cassettes_[k];

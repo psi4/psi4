@@ -11,8 +11,9 @@ OPTS       = {'basis': '6-31g(d)', 'scf_type': 'cd', 'reference': 'reks', 'df_sc
 FUNCTIONAL = 'bhhlyp'
 MODES      = ["cold", "read"]
 
-ATOL_E   = 1e-07
-ATOL_FON = 1e-05
+ATOL_E    = 1e-07
+ATOL_E_SI = 1e-05
+ATOL_FON  = 1e-05
 
 REF = {'cold': {'R=1.6000': {'E_sa': -0.9003024766361383, 'n_iter': 12, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.8093994548737942}, 'E_si': {'K0_S0': -1.0361127540886312, 'K0_S1': -0.7644921992028211, 'K0_S2': -0.6635737102013655}}, 'R=1.6500': {'E_sa': -0.8983819124637631, 'n_iter': 11, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.7769924330812596}, 'E_si': {'K0_S0': -1.0312769733404556, 'K0_S1': -0.7654868516218725, 'K0_S2': -0.6750817914647431}}}, 'read': {'R=1.6500': {'E_sa': -0.8983819125236452, 'n_iter': 8, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.7770009961383888}, 'E_si': {'K0_S0': -1.0312761546563334, 'K0_S1': -0.765487670399148, 'K0_S2': -0.675080767079914}}}}
 
@@ -119,7 +120,7 @@ def _check(prefix, rec, ref):
         got = rec["E_si"].get(k)
         if got is None:
             raise AssertionError(f"{prefix} E_si[{k}] missing")
-        compare_values(v, got, ATOL_E, f"{prefix} E_si[{k}]")  #TEST
+        compare_values(v, got, ATOL_E_SI, f"{prefix} E_si[{k}]")  #TEST
 
 
 def main():

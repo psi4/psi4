@@ -195,6 +195,7 @@ void build_microstate_xc(
     int                           Ncore,
     psi::SuperFunctional&         functional,
     const std::shared_ptr<psi::UV>&  uv_potential,
+    const std::shared_ptr<psi::RV>&  rv_potential,
     const SharedMatrix&           C_core_active_buffer,
     const Dimension&              nsopi);
 
@@ -253,6 +254,7 @@ void fill_missing_si_focks(
     int                                Ncore,
     psi::SuperFunctional&              functional,
     const std::shared_ptr<psi::UV>&    uv_potential,
+    const std::shared_ptr<psi::RV>&    rv_potential,
     const SharedMatrix&                C_core_active_buffer,
     const Dimension&                   nsopi,
     psi::JK&                           jk,

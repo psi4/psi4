@@ -190,6 +190,18 @@ class RV : public VBase {
     SharedMatrix compute_gradient() override;
     SharedMatrix compute_hessian() override;
 
+    /// Restricted V_xc / E_xc for K closed-shell microstate densities sharing one MO basis.
+    /// Single-channel analogue of UV::compute_V_microstates: each microstate L has
+    /// rho^L(r) = sum_p occ^L[p] |chi_p(r)|^2 with chi_p = sum_mu C_subset[mu,p] phi_mu.
+    /// The restricted (nspin=1) functional eval and the single back-projection (rks_integrator)
+    /// produce V[L] = V_alpha = V_beta for the closed-shell microstate. Use only when
+    /// occ_alpha == occ_beta; the caller mirrors V into the beta slot.
+    ///   C_subset [nbf x n_p]; occ [n_micro][n_p]; V[L] [nbf x nbf]; E_xc[L] scalar.
+    void compute_V_microstates(SharedMatrix C_subset,
+                               const std::vector<std::vector<double>>& occ,
+                               std::vector<SharedMatrix>& V,
+                               std::vector<double>& E_xc);
+
     void print_header() const override;
 };
 

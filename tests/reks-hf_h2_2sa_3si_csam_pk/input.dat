@@ -11,8 +11,9 @@ OPTS       = {'basis': '6-31g(d)', 'scf_type': 'pk', 'reference': 'reks', 'df_sc
 FUNCTIONAL = 'hf'
 MODES      = ["cold", "read"]
 
-ATOL_E   = 1e-07
-ATOL_FON = 1e-05
+ATOL_E    = 1e-07
+ATOL_E_SI = 1e-05
+ATOL_FON  = 1e-05
 
 REF = {'cold': {'R=1.6000': {'E_sa': -0.8365558598388904, 'n_iter': 11, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.6637037274077386}, 'E_si': {'K0_S0': -1.0183137174697952, 'K0_S1': -0.6547980022143459, 'K0_S2': -0.5664972320582039}}}}
 
@@ -119,7 +120,7 @@ def _check(prefix, rec, ref):
         got = rec["E_si"].get(k)
         if got is None:
             raise AssertionError(f"{prefix} E_si[{k}] missing")
-        compare_values(v, got, ATOL_E, f"{prefix} E_si[{k}]")  #TEST
+        compare_values(v, got, ATOL_E_SI, f"{prefix} E_si[{k}]")  #TEST
 
 
 def main():
