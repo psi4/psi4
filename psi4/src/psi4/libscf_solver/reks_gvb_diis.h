@@ -261,9 +261,9 @@ class GVBDIISEngine {
         }
 
         // ---- Compute occupied-virtual orbital Hessian diagonals (B^{1e}) ----
-        // Same approach as active-active: use microstate Fock diagonals.
-        // Replaces the HF-specific Eq 3.15c (F_gen ratio) which assumes
-        // F_gen[i][i] = orbital energy -- invalid for REKS generalized Fock.
+        // Built from microstate Fock diagonals (same source as active-active),
+        // valid for the REKS generalized Fock where F_gen[i][i] is not an
+        // orbital energy.
         int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
         int n_virt = nmo - first_virt;
 

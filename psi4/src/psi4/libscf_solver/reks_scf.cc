@@ -397,7 +397,6 @@ void build_microstate_xc(
     auto& V_xc_beta_L  = reel.V_xc_beta_L;
     auto& E_xc_L       = reel.E_xc_L;
     const int n_active     = cassette.n_active_orbitals();
-    const int n_micro      = cassette.n_catalog_microstates();
     const auto& L_list     = microstate_Ls;
     const int n_L          = static_cast<int>(L_list.size());
 
@@ -424,12 +423,9 @@ void build_microstate_xc(
             }
         }
 
-        // Allocate catalog-sized output arrays (stable slot indexing across
-        // calls; only cassette slots are written this call).
-        if (static_cast<int>(V_xc_alpha_L.size()) != n_micro) {
-            V_xc_alpha_L.resize(n_micro);
-            V_xc_beta_L.resize(n_micro);
-        }
+        // Pointer vectors are sized once by allocate_reel; make_shared the
+        // active-only misses here. compute_V_microstates zeroes each output V
+        // before accumulating, so no caller-side zero of a reused slot is needed.
         for (int idx = 0; idx < n_L; ++idx) {
             const int L = L_list[idx];
             if (!V_xc_alpha_L[L]) {
@@ -438,13 +434,7 @@ void build_microstate_xc(
                     "V_xc_alpha" + suffix, nsopi, nsopi);
                 V_xc_beta_L[L]  = std::make_shared<Matrix>(
                     "V_xc_beta"  + suffix, nsopi, nsopi);
-            } else {
-                V_xc_alpha_L[L]->zero();
-                V_xc_beta_L[L]->zero();
             }
-        }
-        if (static_cast<int>(E_xc_L.size()) != n_micro) {
-            E_xc_L.assign(n_micro, 0.0);
         }
 
         // L-set-sized aliases for compute_V_microstates output, mapped to the
@@ -464,10 +454,6 @@ void build_microstate_xc(
                                             E_xc_local);
 
         // Remap E_xc and cache tr(D . V_xc) for cassette L's.
-        if (static_cast<int>(reel.tr_D_Vxc_a_L.size()) != n_micro) {
-            reel.tr_D_Vxc_a_L.assign(n_micro, 0.0);
-            reel.tr_D_Vxc_b_L.assign(n_micro, 0.0);
-        }
         for (int idx = 0; idx < n_L; ++idx) {
             const int L = L_list[idx];
             E_xc_L[L] = E_xc_local[idx];
@@ -478,11 +464,6 @@ void build_microstate_xc(
                 reel.base_densities[alpha_idx]->vector_dot(V_xc_alpha_L[L]);
             reel.tr_D_Vxc_b_L[L] =
                 reel.base_densities[beta_idx]->vector_dot(V_xc_beta_L[L]);
-        }
-    } else {
-        if (static_cast<int>(reel.tr_D_Vxc_a_L.size()) != n_micro) {
-            reel.tr_D_Vxc_a_L.assign(n_micro, 0.0);
-            reel.tr_D_Vxc_b_L.assign(n_micro, 0.0);
         }
     }
 }

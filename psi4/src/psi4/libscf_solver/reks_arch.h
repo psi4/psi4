@@ -231,8 +231,7 @@ bool has_diabatic_rdm(Variant v);
 // off-diagonal K2c_ERI deltas. Walks the cassette's delta and lagrangian
 // dependencies; returns canonical (k<=l) pairs sorted lexicographically.
 // Empty when the cassette references no K2c_ERI specs.
-std::vector<std::pair<int,int>> collect_eri_pairs(const Catalog&  catalog,
-                                                  const Cassette&   cassette);
+std::vector<std::pair<int,int>> collect_eri_pairs(const Cassette&   cassette);
 
 // Materialize catalog.data->lagrangian_pairs into a vector for downstream
 // consumers (printers, registration paths) that expect vector ownership.

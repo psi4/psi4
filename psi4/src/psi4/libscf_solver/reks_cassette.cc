@@ -172,6 +172,10 @@ const Microstate& Cassette::microstate(int L) const {
     return catalog_.data->microstates[L];
 }
 
+const Microstate* Cassette::microstate_table() const {
+    return catalog_.data->microstates;
+}
+
 const LagrangianPair& Cassette::lagrangian_pair(int p) const {
     return catalog_.data->lagrangian_pairs[p];
 }
@@ -187,7 +191,12 @@ const GeminalTemplate* Cassette::m_geminal_templates() const {
 int Cassette::n_catalog_microstates() const { return catalog_.data->n_microstates; }
 int Cassette::n_active_orbitals()     const { return catalog_.data->n_active_orbitals; }
 int Cassette::n_n_geminals()          const { return catalog_.data->n_n_geminals; }
+int Cassette::n_m_geminals()          const { return catalog_.data->n_m_geminals; }
 int Cassette::n_lagrangian_pairs()    const { return catalog_.data->n_lagrangian_pairs; }
+int Cassette::n_configs()             const { return catalog_.data->n_configs; }
+int Cassette::n_electrons()           const { return catalog_.data->n_electrons; }
+int Cassette::scheme()                const { return catalog_.data->scheme; }
+int Cassette::n_orbitals_per_geminal() const { return catalog_.data->n_orbitals_per_geminal; }
 
 int Cassette::n_delta_specs() const { return catalog_.data->n_delta_specs; }
 const DeltaSpec& Cassette::delta_spec(int i) const {

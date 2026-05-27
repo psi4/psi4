@@ -285,7 +285,7 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
     }
 
     // Null states: column = original S-null eigvec; eigval = sentinel mu/sigma.
-    // c^T S c = s_null ~ 0 so is_physical() returns false on these.
+    // c^T S c = s_null ~ 0, flagged [null-space] in the SI composition print.
     const double sentinel = mu / sigma;
     for (int kn = 0; kn < nn; ++kn) {
         const int j = na + kn;

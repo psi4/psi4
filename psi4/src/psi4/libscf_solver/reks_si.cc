@@ -242,7 +242,6 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
 
     // SI composition with Mulliken weights w_j = c_j*(Sc)_j; |c^T S c|~1 = physical
     // eigenvector, ~0 = Tikhonov null-space artifact (positive E is OK on its own).
-    result.mulliken_weights.assign(n, 0.0);
     outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
     std::vector<double> Sc(n);
     for (int i = 0; i < n; ++i) {
@@ -253,7 +252,6 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                 Sc[j] += result.overlap[j * n + k] * result.coeffs[i * n + k];
             cSc += result.coeffs[i * n + j] * Sc[j];
         }
-        result.mulliken_weights[i] = cSc;
 
         const char* flag = (std::abs(cSc) < 0.5) ? "  [null-space]" : "";
         outfile->Printf("    E[%2d] = %20.12f%s  ", i, result.energies[i], flag);

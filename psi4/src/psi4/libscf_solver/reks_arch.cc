@@ -112,13 +112,12 @@ bool has_diabatic_rdm(Variant v) {
     throw PSIEXCEPTION("studio::has_diabatic_rdm: unknown variant");
 }
 
-std::vector<std::pair<int,int>> collect_eri_pairs(const Catalog& catalog,
-                                                  const Cassette&  cassette) {
+std::vector<std::pair<int,int>> collect_eri_pairs(const Cassette&  cassette) {
     std::set<std::pair<int,int>> pairs;
-    const int n_specs = catalog.data->n_delta_specs;
+    const int n_specs = cassette.n_delta_specs();
     for (DeltaKey d : cassette.deltas_active) {
         if (d < 0 || d >= n_specs) continue;
-        const DeltaSpec& s = catalog.data->delta_specs[d];
+        const DeltaSpec& s = cassette.delta_spec(d);
         if (s.kind != DeltaKind::K2c_ERI) continue;
         int k = s.eri_idx[2];
         int l = s.eri_idx[3];

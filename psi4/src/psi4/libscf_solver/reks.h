@@ -120,7 +120,7 @@ class REKS : public HF {
     void build_sa_focks();
 
     /// Alpha/beta base-density bitmask for microstate L: sum_i occ[i] << i over
-    /// the active orbitals, read from catalog_.data->microstates[L].
+    /// the active orbitals, read from sa_cassette_.microstate(L).
     [[nodiscard]] int base_idx(int L, bool alpha) const;
 
     int Ncore_ = -1;                       ///< Number of core (doubly occupied) orbitals
@@ -583,7 +583,7 @@ class REKS : public HF {
 
     /// Total microstate count (Catalog basis).
     [[nodiscard]] int n_microstates() const {
-        return catalog_.data->n_microstates;
+        return sa_cassette_.n_catalog_microstates();
     }
 
     /// SA microstate count = cardinality of sa_cassette cassette's F_MO build set.
@@ -603,7 +603,7 @@ class REKS : public HF {
 
     /// Get f_interp value for n-geminal g (default: geminal 0)
     [[nodiscard]] double get_f_value(int g = 0) const {
-        const int n_pp = catalog_.data->n_n_geminals;
+        const int n_pp = sa_cassette_.n_n_geminals();
         if (g < 0 || g >= n_pp) return 0.0;
         const auto& fon = reel_.fon_state.n_fons[g];
         return reks::f_interp(fon.p * fon.q);
@@ -620,13 +620,13 @@ class REKS : public HF {
 
     /// Get FON for bonding orbital of n-geminal g
     [[nodiscard]] double get_fon_p(int g) const {
-        return (g >= 0 && g < catalog_.data->n_n_geminals)
+        return (g >= 0 && g < sa_cassette_.n_n_geminals())
             ? reel_.fon_state.n_fons[g].p : 0.0;
     }
 
     /// Get FON for antibonding orbital of n-geminal g
     [[nodiscard]] double get_fon_q(int g) const {
-        return (g >= 0 && g < catalog_.data->n_n_geminals)
+        return (g >= 0 && g < sa_cassette_.n_n_geminals())
             ? reel_.fon_state.n_fons[g].q : 0.0;
     }
 
@@ -638,63 +638,63 @@ class REKS : public HF {
 
     /// Configuration energy E_K = sum_L C_L(K, fons) * E_L[L].
     [[nodiscard]] double get_config_energy(int K) const {
-        if (K < 0 || K >= catalog_.data->n_configs) return 0.0;
-        std::vector<double> C_K(catalog_.data->n_microstates, 0.0);
-        catalog_.fns->compute_C_L(K, reel_.fon_state, C_K);
+        if (K < 0 || K >= sa_cassette_.n_configs()) return 0.0;
+        std::vector<double> C_K(sa_cassette_.n_catalog_microstates(), 0.0);
+        sa_cassette_.compute_C_L(K, reel_.fon_state, C_K);
         double E = 0.0;
-        for (int L : catalog_.data->diag_deps[K].microstate_writes)
+        for (int L : sa_cassette_.config_microstate_writes(K))
             E += C_K[L] * reel_.E_L[L];
         return E;
     }
 
     /// Number of n-geminals (PPS layer).
-    [[nodiscard]] int n_pairs() const { return catalog_.data->n_n_geminals; }
+    [[nodiscard]] int n_pairs() const { return sa_cassette_.n_n_geminals(); }
 
     /// Scheme tag of n-geminal g (0 = SCF-optimized, >0 = post-SCF).
     [[nodiscard]] int get_n_scheme(int g) const {
-        return (g >= 0 && g < catalog_.data->n_n_geminals)
-            ? catalog_.data->n_geminal_templates[g].scheme : -1;
+        return (g >= 0 && g < sa_cassette_.n_n_geminals())
+            ? sa_cassette_.n_geminal_templates()[g].scheme : -1;
     }
 
     /// Get FON for bonding orbital of m-geminal g
     [[nodiscard]] double get_m_fon_p(int g) const {
-        return (g >= 0 && g < catalog_.data->n_m_geminals)
+        return (g >= 0 && g < sa_cassette_.n_m_geminals())
             ? reel_.fon_state.m_fons[g].p : 0.0;
     }
 
     /// Get FON for antibonding orbital of m-geminal g
     [[nodiscard]] double get_m_fon_q(int g) const {
-        return (g >= 0 && g < catalog_.data->n_m_geminals)
+        return (g >= 0 && g < sa_cassette_.n_m_geminals())
             ? reel_.fon_state.m_fons[g].q : 0.0;
     }
 
     /// Number of m-geminals (OSS layer).
-    [[nodiscard]] int n_m_pairs() const { return catalog_.data->n_m_geminals; }
+    [[nodiscard]] int n_m_pairs() const { return sa_cassette_.n_m_geminals(); }
 
     /// Scheme tag of m-geminal g (0 = SCF-optimized, >0 = post-SCF).
     [[nodiscard]] int get_m_scheme(int g) const {
-        return (g >= 0 && g < catalog_.data->n_m_geminals)
-            ? catalog_.data->m_geminal_templates[g].scheme : -1;
+        return (g >= 0 && g < sa_cassette_.n_m_geminals())
+            ? sa_cassette_.m_geminal_templates()[g].scheme : -1;
     }
 
     /// Total configuration count (variant-global codegen constant).
-    [[nodiscard]] int n_configs() const { return catalog_.data->n_configs; }
+    [[nodiscard]] int n_configs() const { return sa_cassette_.n_configs(); }
 
     /// Number of Lagrangian elements (variant-global; SCF accumulates into reel_.lagrangians).
     [[nodiscard]] int n_lagrangians() const {
-        return catalog_.data->n_lagrangian_pairs;
+        return sa_cassette_.n_lagrangian_pairs();
     }
 
     /// Dimension of the SI Hamiltonian (variant config count, HS excluded).
     /// Exposed to the Python API and the jtests SI-energy harness.
-    [[nodiscard]] int n_si_states() const { return catalog_.data->n_configs; }
+    [[nodiscard]] int n_si_states() const { return sa_cassette_.n_configs(); }
 
     /// Number of doubly-occupied core orbitals (MOs below the active space).
     [[nodiscard]] int get_Ncore() const { return Ncore_; }
 
     /// Number of active orbitals.
     [[nodiscard]] int n_active_orbitals() const {
-        return catalog_.data->n_active_orbitals;
+        return sa_cassette_.n_active_orbitals();
     }
 
     /// MO indices of active orbitals (length n_active_orbitals).

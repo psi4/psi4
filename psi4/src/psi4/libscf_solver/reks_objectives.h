@@ -53,8 +53,7 @@ namespace reks {
 /// sized sa_cassette.n_geminals_active.size() (entry i = FON of active geminal
 /// sa_cassette.n_geminals_active[i]); diradical / weak-coupling / failure paths
 /// return all-1.0.
-std::vector<double> fon_init_from_ci(const studio::Catalog&     catalog,
-                                     const studio::Cassette&      sa_cassette,
+std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
                                      const std::vector<double>& E_L,
                                      int debug_level, int iteration);
 
@@ -67,19 +66,17 @@ std::vector<double> fon_init_from_ci(const studio::Catalog&     catalog,
 
 /// Multi-dim n-side objective. ndim = sa_cassette.n_geminals_active.size().
 /// Closure writes trial x[i] into snap->n_fons[sa_cassette.n_geminals_active[i]].
-/// Captures by reference: catalog, sa_cassette, E_L must outlive the objective.
+/// Captures by reference: sa_cassette, E_L must outlive the objective.
 FONObjective
-build_n_geminal_objective(const studio::Catalog&             catalog,
-                          const studio::Cassette&              sa_cassette,
+build_n_geminal_objective(const studio::Cassette&              sa_cassette,
                           std::shared_ptr<studio::FONSnapshot> snap,
                           const std::vector<double>&         E_L);
 
 /// 1D m-side objective for one absolute m-template index g_abs.
 /// Closure writes trial x[0] into snap->m_fons[g_abs].
-/// Captures by reference: catalog, sa_cassette, E_L must outlive the objective.
+/// Captures by reference: sa_cassette, E_L must outlive the objective.
 FONObjective
-build_m_geminal_objective(const studio::Catalog&             catalog,
-                          const studio::Cassette&              sa_cassette,
+build_m_geminal_objective(const studio::Cassette&              sa_cassette,
                           int                                g_abs,
                           std::shared_ptr<studio::FONSnapshot> snap,
                           const std::vector<double>&         E_L);

@@ -103,6 +103,10 @@ struct Cassette {
     const std::vector<int>& config_microstate_writes(int K) const;
     const DiagDeps&         diag_deps(int K) const;
     const Microstate&       microstate(int L) const;
+    // Raw microstate table for global-L indexing in hot loops (mirrors the
+    // n/m_geminal_templates() pointer accessors); index only with global L drawn
+    // from microstates(), never sweep [0, n_catalog_microstates).
+    const Microstate*       microstate_table() const;
     const LagrangianPair&   lagrangian_pair(int p) const;
     const GeminalTemplate*  n_geminal_templates() const;
     const GeminalTemplate*  m_geminal_templates() const;
@@ -113,7 +117,12 @@ struct Cassette {
     int n_catalog_microstates() const;
     int n_active_orbitals()     const;
     int n_n_geminals()          const;
+    int n_m_geminals()          const;
     int n_lagrangian_pairs()    const;
+    int n_configs()             const;
+    int n_electrons()           const;
+    int scheme()                const;
+    int n_orbitals_per_geminal() const;
 
     // Off-diagonal delta-integral specs (PostSCF si crew); n_delta_specs() == 0
     // for variants with no off-diagonal delta integrals.

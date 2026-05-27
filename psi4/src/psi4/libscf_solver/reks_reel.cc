@@ -68,6 +68,13 @@ void allocate_reel(Reel& reel,
     reel.tr_D_Vxc_a_L.assign(n_micro, 0.0);
     reel.tr_D_Vxc_b_L.assign(n_micro, 0.0);
 
+    // Per-microstate XC: full-size global-L pointer vectors (matrices are
+    // make_shared'd active-only on first build_microstate_xc), and the scalar
+    // XC energies. allocate_reel is the single sizing authority for all three.
+    reel.V_xc_alpha_L.assign(n_micro, SharedMatrix{});
+    reel.V_xc_beta_L .assign(n_micro, SharedMatrix{});
+    reel.E_xc_L      .assign(n_micro, 0.0);
+
     reel.F_reks = std::make_shared<Matrix>("F_REKS (coupling)", nsopi, nsopi);
     // reel.F_reks_MO is lazy: nso x nso, created on first form_F.
 

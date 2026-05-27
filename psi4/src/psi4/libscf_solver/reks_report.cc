@@ -30,6 +30,7 @@
 
 #include "psi4/psi4-dec.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
+#include "psi4/libpsi4util/exception.h"
 
 #include <algorithm>
 #include <numeric>
@@ -166,7 +167,9 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
         pair_label[i] = orb_label_at(pairs[i].first) + orb_label_at(pairs[i].second);
 
     std::vector<double> eps_orb(static_cast<size_t>(N) * N, 0.0);
-    for (size_t k = 0; k < lagrangian_pairs.size() && k < lagrangians.size(); ++k) {
+    if (lagrangian_pairs.size() != lagrangians.size())
+        throw PSIEXCEPTION("reks::report: lagrangian_pairs / lagrangians size mismatch");
+    for (size_t k = 0; k < lagrangian_pairs.size(); ++k) {
         const int i = lagrangian_pairs[k].orb_from;
         const int j = lagrangian_pairs[k].orb_to;
         if (i < 0 || j < 0 || i >= N || j >= N) continue;
