@@ -432,8 +432,9 @@ core.Wavefunction.to_file = _core_wavefunction_to_file
 # followed by several independent SI post-SCF computations, one per
 # edit_list in the input list. Each SI module persists its eigensystem and
 # state properties under keys "<BASE> K=<K>" in wfn.array_variables(), where
-# K = len(edit_list). The primary alias (first module in the list, typically
-# the smallest K) is also exposed under the base names without a suffix for
+# K is the module's position in SI_REKS_CONFIGS (0, 1, ..., addressable by
+# list index, unique by construction). The primary alias (K=0, the first
+# edit_list) is also exposed under the base names without a suffix for
 # backward compatibility.
 #
 # After wfn.to_file()/from_file(), the wavefunction is no longer a REKS
@@ -441,10 +442,12 @@ core.Wavefunction.to_file = _core_wavefunction_to_file
 # unavailable. These Python helpers give uniform access via array_variables.
 
 def _wfn_si_list(wfn: core.Wavefunction) -> list:
-    """Return the ordered list of SI K-values available in this wavefunction.
+    """Return the ordered list of SI module indices available in this wavefunction.
 
-    Returns an empty list if no SI post-SCF was performed (SA-only or
-    non-REKS wavefunction). Reads the 'SSR SI LIST' array variable.
+    Each index is the module's position in SI_REKS_CONFIGS (0, 1, ...), matching
+    the "<BASE> K=<K>" array-variable suffix. Returns an empty list if no SI
+    post-SCF was performed (SA-only or non-REKS wavefunction). Reads the
+    'SSR SI LIST' array variable.
     """
     if not wfn.has_array_variable("SSR SI LIST"):
         return []
@@ -460,8 +463,9 @@ def _wfn_si(wfn: core.Wavefunction, base: str, K: Optional[int] = None) -> core.
     base : str
         Base name, e.g. "SSR ENERGIES", "SSR HAMILTONIAN", "SSR PERMANENT DIPOLES".
     K : int, optional
-        Specific SI module K-value. When None, returns the primary alias
-        (first edit_list from SI_REKS_CONFIGS).
+        SI module index (its position in SI_REKS_CONFIGS, 0-based), as returned
+        by wfn.si_list(). When None, returns the primary alias (the first
+        edit_list, K=0).
     """
     key = base if K is None else f"{base} K={K}"
     return wfn.array_variable(key)

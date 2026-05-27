@@ -42,6 +42,11 @@
 namespace psi {
 namespace reks {
 
+// File-local FON evaluators. Used only by the build_*_objective closures below,
+// which enforce the snapshot-write protocol before calling them; not exposed so
+// no external TU can evaluate energy/gradient at a stale FON snapshot.
+namespace {
+
 double n_geminal_target_energy(const studio::Catalog& catalog,
                                const studio::Cassette& sa_cassette,
                                const studio::FONSnapshot& fons,
@@ -130,6 +135,8 @@ void m_geminal_target_grad_hess(const studio::Catalog& catalog,
     dE_out  = dE;
     d2E_out = d2E;
 }
+
+}  // anonymous namespace
 
 FONObjective
 build_n_geminal_objective(const studio::Catalog& catalog,

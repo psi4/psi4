@@ -48,8 +48,8 @@ std::vector<double> diabatic(const studio::Reel&      reel,
     std::vector<double> rho(n_pair * N2, 0.0);
     if (n_si < 1) return rho;
 
-    // Off-diagonal blocks (K_i != K_j) via the per-pair cassette formula over
-    // si_cassette.K_indices (mirrors si::build_overlap / SI_hamiltonian).
+    // Off-diagonal blocks (K_i != K_j) via the per-pair cassette formula,
+    // iterating si_cassette.K_indices as si::build_overlap does.
     for (int i = 0; i < n_si; ++i) {
         const int K_i = si_cassette.K_indices[i];
         for (int j = 0; j < n_si; ++j) {

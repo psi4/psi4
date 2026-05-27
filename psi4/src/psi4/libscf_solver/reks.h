@@ -114,8 +114,8 @@ class REKS : public HF {
     ///   scf::build_sa_focks_MO    -- per-L AO Fock + AO->MO for the sa_cassette
     ///                                     L set,
     /// populating reel.J_core/.K_core/.J_act/.K_act/.wK_*/.F_MO_alpha_L/.F_MO_beta_L/
-    /// .E_F*_L/.tr_D_Vxc_*_L/.V_xc_*_L/.E_xc_L, which assemble_J/K/wK_pattern read
-    /// directly off the Reel. SI L's outside the sa_cassette set
+    /// .E_F*_L/.tr_D_Vxc_*_L/.V_xc_*_L/.E_xc_L. build_sa_focks_MO assembles the
+    /// per-L J/K/wK patterns inline off these Reel caches. SI L's outside the sa_cassette set
     /// are filled post-SCF by scf::fill_missing_si_focks (compute_si).
     void build_sa_focks();
 
@@ -139,14 +139,6 @@ class REKS : public HF {
     reks::SIResult si_result_;
 
     std::vector<reks::SIResult> si_results_;
-
-    /// Parallel to si_cassettes_: number of K-indices in the user's
-    /// SI_REKS_CONFIGS[i] si_cassette. Keys per-K wfn variables ("SSR ENERGIES K=<K>", etc.).
-    std::vector<int> si_module_ids_;
-
-    void assemble_J_pattern(int p, SharedMatrix out) const;
-    void assemble_K_pattern(int p, SharedMatrix out) const;
-    void assemble_wK_pattern(int p, SharedMatrix out) const;
 
     // Refill C_core_active_buffer_ with [Ca_(:,0..Ncore_), Ca_(:,active_mo_indices_)].
     // Lazy-allocates if shape mismatch.
@@ -697,7 +689,8 @@ class REKS : public HF {
         return catalog_.data->n_lagrangian_pairs;
     }
 
-    /// Number of SI states (variant total config count).
+    /// Dimension of the SI Hamiltonian (variant config count, HS excluded).
+    /// Exposed to the Python API and the jtests SI-energy harness.
     [[nodiscard]] int n_si_states() const { return catalog_.data->n_configs; }
 
     /// Number of doubly-occupied core orbitals (MOs below the active space).

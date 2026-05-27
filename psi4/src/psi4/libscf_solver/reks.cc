@@ -516,11 +516,13 @@ void REKS::finalize() {
 
     if (!si_cassettes_.empty()) {
         {
+            // Entry i = the SI module key, which is the cassette's position in
+            // SI_REKS_CONFIGS (0..N-1). Keys the per-module "<BASE> K=<i>"
+            // variables; unique by construction, addressable by list position.
             const int N = static_cast<int>(si_cassettes_.size());
             auto list = std::make_shared<Matrix>("SSR SI LIST", 1, N);
-            for (int i = 0; i < N; ++i) {
-                list->set(0, 0, i, static_cast<double>(si_module_ids_[i]));
-            }
+            for (int i = 0; i < N; ++i)
+                list->set(0, 0, i, static_cast<double>(i));
             set_array_variable("SSR SI LIST", list);
         }
 
@@ -533,6 +535,9 @@ void REKS::finalize() {
             si_result_        = si_results_[i];
 
             const reks::studio::Cassette& cassette = si_cassettes_[i];
+            // Module id = the cassette's position in SI_REKS_CONFIGS; keys the
+            // per-module "K=<id>" wfn variables, unique and addressable by index.
+            const int module_id = static_cast<int>(i);
             SIProperties props = compute_state_properties();
 
             const auto& sa_micro = sa_cassette_.microstates();
@@ -544,7 +549,7 @@ void REKS::finalize() {
                 }
                 if (reks_debug_ >= 2) print_f_reks_mo_debug();
 
-                print_state_properties_header(si_module_ids_[i]);
+                print_state_properties_header(module_id);
 
                 reks::report::print_microstate_energies(
                     sa_cassette_, cassette.microstates_active, reel_.E_L);
@@ -570,15 +575,15 @@ void REKS::finalize() {
                 reks::report::print_adiabatic_energies(si_result_);
                 reks::report::print_excitation_energies(si_result_);
 
-                print_state_dipoles(props, si_module_ids_[i]);
+                print_state_dipoles(props, module_id);
             }
 
-            register_si_wfn_variables(si_module_ids_[i], si_result_, props,
+            register_si_wfn_variables(module_id, si_result_, props,
                                       /*primary_alias=*/ i == 0);
 
             auto nos = compute_state_natural();
-            print_state_natural(nos, si_module_ids_[i]);
-            register_natural_wfn_variables(si_module_ids_[i], nos,
+            print_state_natural(nos, module_id);
+            register_natural_wfn_variables(module_id, nos,
                                            /*primary_alias=*/ i == 0);
         }
         current_si_idx_ = -1;
@@ -2325,12 +2330,6 @@ void REKS::reks_common_init() {
         si_lists.push_back(std::move(sl));
     }
 
-    // SI cassette IDs (per-cassette K-list cardinality; used for "K=N" wfn variable keys).
-    si_module_ids_.clear();
-    for (const auto& sl : si_lists) {
-        si_module_ids_.push_back(static_cast<int>(sl.size()));
-    }
-
     // S!=0: override nalphapi/nbetapi so all active MOs appear occupied in
     // the DIIS proxy density (HF would give asymmetric a/b counts).
     if (reks_S > 0) {
@@ -2646,13 +2645,8 @@ void REKS::build_base_densities() {
 }
 
 int REKS::base_idx(int L, bool alpha) const {
-    const auto& micro = catalog_.data->microstates[L];
-    const int n_orb = catalog_.data->n_active_orbitals;
-    int idx = 0;
-    for (int i = 0; i < n_orb; ++i) {
-        idx += (alpha ? micro.alpha[i] : micro.beta[i]) << i;
-    }
-    return idx;
+    return reks::studio::base_density_index(
+        catalog_.data->microstates[L], catalog_.data->n_active_orbitals, /*beta=*/!alpha);
 }
 
 std::vector<double> REKS::compute_target_gradient(const std::vector<double>& E_L) {
@@ -2706,42 +2700,6 @@ void REKS::compute_weighting_factors() {
     timer_off("REKS: compute_weighting_factors");
 }
 
-void REKS::assemble_J_pattern(int p, SharedMatrix out) const {
-    if (Ncore_ > 0 && reel_.J_core) {
-        out->copy(reel_.J_core);
-    } else {
-        out->zero();
-    }
-    const int n_active = static_cast<int>(reel_.J_act.size());
-    for (int i = 0; i < n_active; ++i) {
-        if (p & (1 << i)) out->add(reel_.J_act[i]);
-    }
-}
-
-void REKS::assemble_K_pattern(int p, SharedMatrix out) const {
-    if (Ncore_ > 0 && reel_.K_core) {
-        out->copy(reel_.K_core);
-    } else {
-        out->zero();
-    }
-    const int n_active = static_cast<int>(reel_.K_act.size());
-    for (int i = 0; i < n_active; ++i) {
-        if (p & (1 << i)) out->add(reel_.K_act[i]);
-    }
-}
-
-void REKS::assemble_wK_pattern(int p, SharedMatrix out) const {
-    if (Ncore_ > 0 && reel_.wK_core) {
-        out->copy(reel_.wK_core);
-    } else {
-        out->zero();
-    }
-    const int n_active = static_cast<int>(reel_.wK_act.size());
-    for (int i = 0; i < n_active; ++i) {
-        if (p & (1 << i)) out->add(reel_.wK_act[i]);
-    }
-}
-
 void REKS::fill_C_core_active() {
     const int nso = nsopi_[0];
     const int n_active = catalog_.data->n_active_orbitals;
@@ -2782,14 +2740,21 @@ void REKS::build_sa_focks() {
         J_, K_, wK_, G_, xc_E_rv_, vv10_E_rv_);
 
     reks::scf::build_microstate_xc(
-        reel_, sa_cassette_, Ncore_, *functional_,
+        reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_,
         uv_potential_, C_core_active_buffer_, nsopi_);
 
     // Snapshot the Fock-basis Ca once per SCF iter; build_sa_focks_MO and the
     // post-SCF compute_si() reuse this basis (form_C may rotate Ca_ later).
-    reel_.Ca_fock_transform = Ca_->clone();
+    // Shape is stable across iterations: allocate once, then copy in place.
+    if (!reel_.Ca_fock_transform ||
+        reel_.Ca_fock_transform->rowspi() != Ca_->rowspi() ||
+        reel_.Ca_fock_transform->colspi() != Ca_->colspi()) {
+        reel_.Ca_fock_transform = Ca_->clone();
+    } else {
+        reel_.Ca_fock_transform->copy(Ca_);
+    }
     reks::scf::build_sa_focks_MO(
-        reel_, sa_cassette_, Ncore_, *functional_, *jk_, H_);
+        reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_, *jk_, H_);
 
     timer_off("REKS: build_sa_focks");
 }
@@ -2808,17 +2773,18 @@ void REKS::compute_si() {
     si_results_.assign(si_cassettes_.size(), reks::SIResult{});
     const bool needs_xc = functional_->needs_xc();
 
-    // Staged allocation: allocate the SI-only gap Fock matrices now, from the
-    // converged orbitals (the gap entries were null during SCF).
+    // Staged allocation: the SI-only gap Fock matrices are allocated at the
+    // SCF->PostSCF boundary from the converged orbitals; these gap entries are
+    // null throughout SCF and only the live SA set is built there.
     reks::studio::allocate_si_gap(reel_, call_sheet_, nso_);
 
     // Post-SCF batch fill: SCF only built the per-L Fock cache for the sa_cassette_
-    // L set, but each si_cassette's SI Hamiltonian reads SI L's in the run-wide
-    // active set outside it. Fill the gap (si_sa_active \ sa_active) once,
+    // L set, but each si_cassette's SI Hamiltonian reads SI L's outside it. Fill
+    // the gap (each SI cassette's microstates not in the SCF live set, built once),
     // reusing the still-valid SCF JK/RV cache and the SCF-snapshot Ca held in
     // reel_.Ca_fock_transform.
     reks::scf::fill_missing_si_focks(
-        reel_, sa_cassette_, call_sheet_.si_sa_active, Ncore_, *functional_,
+        reel_, sa_cassette_, si_cassettes_, Ncore_, *functional_,
         uv_potential_, C_core_active_buffer_, nsopi_, *jk_, H_);
 
     for (size_t k = 0; k < si_cassettes_.size(); ++k) {
@@ -2827,8 +2793,7 @@ void REKS::compute_si() {
         // Stage I: populate E_L for SI L's from cached SA Fock pipeline scalars.
         reks::scf::build_si_microstate_focks(
             reel_, cassette, sa_cassette_,
-            H_, nuclearrep_, reel_.base_densities,
-            needs_xc, reel_.E_L);
+            H_, nuclearrep_, needs_xc, reel_.E_L);
 
         // Stage II: per-K FON optimization (scheme>0 only). Overwrites reel_.fon_state.
         {
@@ -3182,37 +3147,22 @@ void REKS::compute_sa_energies() {
 
     // Per-microstate energy over the SA cassette's active list (global L). base
     // densities, E_Fa_L/E_Fb_L, reel_.E_L and the XC scalars are all global-L indexed.
+    const bool apply_xc = needs_xc && uv_potential_;
     for (int L : sa_cassette_.microstates()) {
-        int alpha_idx = base_idx(L, /*alpha=*/true);
-        int beta_idx  = base_idx(L, /*alpha=*/false);
-        SharedMatrix Da = reel_.base_densities[alpha_idx];
-        SharedMatrix Db = reel_.base_densities[beta_idx];
+        const int alpha_idx = base_idx(L, /*alpha=*/true);
+        const int beta_idx  = base_idx(L, /*alpha=*/false);
+        const auto e = reks::scf::microstate_energy(
+            reel_, L, alpha_idx, beta_idx, H_, E_nuc, apply_xc);
+        reel_.E_L[L] = e.total;
 
-        double E_1e = Da->vector_dot(H_) + Db->vector_dot(H_);
-
-        double E_Fa = reel_.E_Fa_L[L];
-        double E_Fb = reel_.E_Fb_L[L];
-        double E_2e = 0.5 * (E_Fa + E_Fb - E_1e);
-
-        reel_.E_L[L] = E_1e + E_2e + E_nuc;
-
-        if (needs_xc && uv_potential_) {
-            double tr_D_Vxc = reel_.tr_D_Vxc_a_L[L] + reel_.tr_D_Vxc_b_L[L];
-            double xc_correction = reel_.E_xc_L[L] - 0.5 * tr_D_Vxc;
-
-            if (reks_debug_ >= 2) {
-                outfile->Printf("  L=%d: E_1e=%.10f, E_2e=%.10f, E_nuc=%.10f\n", L, E_1e, E_2e, E_nuc);
-                outfile->Printf("        E_L(before XC)=%.10f\n", reel_.E_L[L]);
-                outfile->Printf("        E_xc=%.10f, tr(D*Vxc)=%.10f, 0.5*tr=%.10f\n", reel_.E_xc_L[L], tr_D_Vxc,
-                                0.5 * tr_D_Vxc);
-                outfile->Printf("        xc_correction=%.10f\n", xc_correction);
-            }
-
-            reel_.E_L[L] += xc_correction;
-
-            if (reks_debug_ >= 2) {
-                outfile->Printf("        E_L(after XC)=%.10f\n", reel_.E_L[L]);
-            }
+        if (apply_xc && reks_debug_ >= 2) {
+            const double tr_D_Vxc = reel_.tr_D_Vxc_a_L[L] + reel_.tr_D_Vxc_b_L[L];
+            outfile->Printf("  L=%d: E_1e=%.10f, E_2e=%.10f, E_nuc=%.10f\n", L, e.E_1e, e.E_2e, E_nuc);
+            outfile->Printf("        E_L(before XC)=%.10f\n", e.E_1e + e.E_2e + E_nuc);
+            outfile->Printf("        E_xc=%.10f, tr(D*Vxc)=%.10f, 0.5*tr=%.10f\n", reel_.E_xc_L[L], tr_D_Vxc,
+                            0.5 * tr_D_Vxc);
+            outfile->Printf("        xc_correction=%.10f\n", e.xc_correction);
+            outfile->Printf("        E_L(after XC)=%.10f\n", reel_.E_L[L]);
         }
     }
 
@@ -5476,7 +5426,8 @@ void REKS::register_si_wfn_variables(int K,
     }
 }
 
-// State-resolved natural orbitals: compute -> print -> register (mirrors SIProperties).
+// State-resolved natural orbitals: compute -> print -> register, with the same
+// compute/print/register split used for SIProperties.
 
 reks::StateNaturalOrbitals
 REKS::compute_state_natural() const {

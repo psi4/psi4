@@ -98,10 +98,6 @@ struct Reel {
     // [KKK] true after SCF; assemble_F_reks_MO must not run again.
     bool lagrangians_frozen = false;
 
-    // Active MO ERI storage, built once per geometry; consumed by REKS-runtime
-    // compute_deltas() before Catalog compute_H_offdiag call.
-    std::shared_ptr<::psi::reks::ActiveEriTiles> active_eri;
-
     // Scratch
     SharedMatrix J_buffer;
     SharedMatrix temp_buffer;
@@ -134,32 +130,6 @@ void allocate_active_matrices(Reel&            reel,
 void allocate_si_gap(Reel&          reel,
                      const CallSheet& plan,
                      int            nso);
-
-/// RAII overlay for reel.fon_state. Replaces fon_state with the supplied
-/// snapshot on construction and restores the previous one on destruction.
-/// Non-copyable, non-movable: lifetime is tied to a single scope.
-class FonStateScope {
-    Reel& reel_;
-    FONSnapshot saved_;
-
-public:
-    FonStateScope(Reel& r, const FONSnapshot& overlay)
-        : reel_(r), saved_(r.fon_state) {
-        reel_.fon_state = overlay;
-    }
-
-    FonStateScope(Reel& r, FONSnapshot&& overlay)
-        : reel_(r), saved_(std::move(r.fon_state)) {
-        reel_.fon_state = std::move(overlay);
-    }
-
-    ~FonStateScope() { reel_.fon_state = std::move(saved_); }
-
-    FonStateScope(const FonStateScope&) = delete;
-    FonStateScope& operator=(const FonStateScope&) = delete;
-    FonStateScope(FonStateScope&&) = delete;
-    FonStateScope& operator=(FonStateScope&&) = delete;
-};
 
 }  // namespace studio
 }  // namespace reks

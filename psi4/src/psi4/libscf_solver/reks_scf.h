@@ -74,11 +74,30 @@ double compute_E_SA(const studio::Cassette&      sa_cassette,
                     const std::vector<double>& E_L,
                     const std::vector<double>& C_L);
 
-/// Effective FON for active orbital orbital_idx, exact from SA ensemble:
+/// Effective FON for every active orbital, exact from the SA ensemble:
 ///   f_i = (1/2) * sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
-double compute_f_eff(const studio::Cassette&     sa_cassette,
-                     const studio::FONSnapshot&  fons,
-                     int                       orbital_idx);
+/// `f_eff` is resized to n_active_orbitals. C_L^(K) is evaluated once per config
+/// and reused across orbitals.
+void compute_all_f_eff(const studio::Cassette&     sa_cassette,
+                       const studio::FONSnapshot&  fons,
+                       std::vector<double>&        f_eff);
+
+/// Per-microstate energy decomposition, returned in full so callers can both
+/// store the total and report the breakdown.
+struct MicrostateEnergy {
+    double total;          // E_1e + E_2e + E_nuc (+ xc_correction)
+    double E_1e;           // tr(Da H) + tr(Db H)
+    double E_2e;           // 1/2 (E_Fa + E_Fb - E_1e)
+    double xc_correction;  // E_xc[L] - 1/2 tr(D V_xc)[L]; 0 when apply_xc is false
+};
+
+/// Energy of microstate L from the cached Fock scalars (reel.E_Fa_L/E_Fb_L) and
+/// base densities (reel.base_densities[alpha_idx/beta_idx]). xc_correction is
+/// applied iff apply_xc; pass needs_xc && uv_potential present.
+MicrostateEnergy microstate_energy(const studio::Reel& reel, int L,
+                                   int alpha_idx, int beta_idx,
+                                   const SharedMatrix& H, double E_nuc,
+                                   bool apply_xc);
 
 /// Build the base density matrices indexed by occupation bitmask:
 ///   D_base[0]   = sum_{c<Ncore} c_c c_c^T  (core-only density; always built)
@@ -96,7 +115,7 @@ double compute_f_eff(const studio::Cassette&     sa_cassette,
 ///   Ca: SO-basis MO coefficients (only first Ncore + n_active columns read).
 /// Post:
 ///   reel.base_densities[p] populated for p in referenced_bitmasks (and 0);
-///   downstream readers (assemble_K_pattern, compute_si, compute_sa_energies)
+///   downstream readers (build_sa_focks_MO, compute_si, compute_sa_energies)
 ///   read reel.base_densities directly.
 void build_base_densities(const studio::Cassette&   cassette,
                           const std::vector<int>& referenced_bitmasks,
@@ -160,14 +179,19 @@ void build_jk_cache(
 /// Pre:
 ///   reel.base_densities populated by scf::build_base_densities.
 ///   C_core_active_buffer: filled by REKS::fill_C_core_active() before call.
+/// `microstate_Ls` is the explicit work set (global catalog L), a subset of
+/// `cassette`'s own pool; occupation is read via cassette.microstate(L), so the
+/// owning cassette drives the build (the post-SCF gap passes each si_cassette its
+/// own out-of-SCF-live-set L's).
 /// Post:
 ///   reel.V_xc_alpha_L[L] / V_xc_beta_L[L] / E_xc_L[L] populated for L in
-///     cassette.microstates_active when needs_xc.
-///   reel.tr_D_Vxc_a/b_L populated for cassette L's; zeroed (whole array)
+///     microstate_Ls when needs_xc.
+///   reel.tr_D_Vxc_a/b_L populated for those L's; zeroed (whole array)
 ///     when !needs_xc and not yet allocated.
 void build_microstate_xc(
     studio::Reel&                   reel,
     const studio::Cassette&         cassette,
+    const std::vector<int>&         microstate_Ls,
     int                           Ncore,
     psi::SuperFunctional&         functional,
     const std::shared_ptr<psi::UV>&  uv_potential,
@@ -182,45 +206,50 @@ void build_microstate_xc(
 /// The AO->MO transform reads reel.Ca_fock_transform; the caller is responsible
 /// for setting reel.Ca_fock_transform (a clone of the Fock-basis Ca) once before
 /// the call. Allocations stay sized to catalog (stable slots); only
-/// cassette-listed slots are written per call.
+/// microstate_Ls-listed slots are written per call. `microstate_Ls` is the
+/// explicit work set (global catalog L); `cassette` supplies catalog
+/// capabilities only.
 ///
 /// Pre:
 ///   reel.Ca_fock_transform = clone of the Fock-basis Ca (set by caller).
 ///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated by
 ///     scf::build_jk_cache.
 ///   reel.base_densities populated by scf::build_base_densities.
-///   reel.V_xc_alpha_L / reel.V_xc_beta_L populated for the cassette L's by
+///   reel.V_xc_alpha_L / reel.V_xc_beta_L populated for those L's by
 ///     build_microstate_xc when functional.needs_xc().
 /// Post:
-///   reel.F_MO_alpha_L[L] / reel.F_MO_beta_L[L] populated for cassette L's.
-///   reel.E_Fa_L[L] / reel.E_Fb_L[L] populated for cassette L's.
+///   reel.F_MO_alpha_L[L] / reel.F_MO_beta_L[L] populated for the L's.
+///   reel.E_Fa_L[L] / reel.E_Fb_L[L] populated for the L's.
 void build_sa_focks_MO(
     studio::Reel&                        reel,
     const studio::Cassette&              cassette,
+    const std::vector<int>&              microstate_Ls,
     int                                Ncore,
     psi::SuperFunctional&              functional,
     psi::JK&                           jk,
     const SharedMatrix&                H);
 
 /// Post-SCF: fill the per-L Fock cache (reel.F_MO_*, reel.E_Fa/Fb_L,
-/// reel.V_xc_*_L, reel.E_xc_L, reel.tr_D_Vxc_*_L) for every catalog L not
-/// already covered by `sa_cassette`. The SCF loop only built these for the sa_cassette
-/// L set, but each si_cassette's SI Hamiltonian reads SI L's outside it.
-/// Synthesises a cassette over the missing L's and reuses
-/// build_microstate_xc + build_sa_focks_MO. The JK / RV cache from the
-/// last SCF iter is reused (no build_jk_cache call) since Ca / Da are unchanged.
+/// reel.V_xc_*_L, reel.E_xc_L, reel.tr_D_Vxc_*_L) for the SI microstates the SCF
+/// loop did not build. SCF built only the sa_cassette L set; each si_cassette's
+/// SI Hamiltonian reads SI L's outside it. Iterates `si_cassettes`: for each, the
+/// microstates not in the SCF live set (Cassette::active on sa_cassette) and not
+/// yet built this pass are passed as the work set to build_microstate_xc +
+/// build_sa_focks_MO, driven by that si_cassette's own pool (no out-of-pool
+/// occupation reads). The JK / RV cache from the last SCF iter is reused (no
+/// build_jk_cache call) since Ca / Da are unchanged.
 ///
 /// Pre:
 ///   reel.Ca_fock_transform = SCF-snapshot Ca (set per SCF iter by the caller);
 ///     reused for AO->MO so SI L's share the sa_cassette L's MO basis.
 ///   reel JK cache (J_core/J_act/...) valid from the last SCF iter.
 /// Post:
-///   reel Fock-cache slots filled for the gap microstates_active \ sa_cassette
-///   (the SI L's referenced by an si_cassette but not built during SCF).
+///   reel Fock-cache slots filled for each si_cassette's microstates that are not
+///   in sa_cassette (the SI L's referenced by an si_cassette but not built during SCF).
 void fill_missing_si_focks(
-    studio::Reel&                        reel,
-    const studio::Cassette&              sa_cassette,
-    const std::vector<int>&            microstates_active,
+    studio::Reel&                          reel,
+    const studio::Cassette&                sa_cassette,
+    const std::vector<studio::Cassette>&   si_cassettes,
     int                                Ncore,
     psi::SuperFunctional&              functional,
     const std::shared_ptr<psi::UV>&    uv_potential,
@@ -245,7 +274,7 @@ void fill_missing_si_focks(
 ///   reel.E_Fa_L / .E_Fb_L / .tr_D_Vxc_a/b_L sized n_microstates and
 ///   populated for SI L's by scf::build_sa_focks_MO + build_microstate_xc.
 ///   reel.E_xc_L sized n_microstates when needs_xc.
-///   base_densities indexed by occupation bitmask (size 2^M).
+///   reel.base_densities indexed by occupation bitmask (size 2^M).
 /// Post:
 ///   E_L[Ls] written for Ls in cassette \ sa_cassette.
 void build_si_microstate_focks(const studio::Reel&                  reel,
@@ -253,7 +282,6 @@ void build_si_microstate_focks(const studio::Reel&                  reel,
                                const studio::Cassette&              sa_cassette,
                                const SharedMatrix&                H,
                                double                             nuclear_repulsion,
-                               const std::vector<SharedMatrix>&   base_densities,
                                bool                               needs_xc,
                                std::vector<double>&               E_L);
 

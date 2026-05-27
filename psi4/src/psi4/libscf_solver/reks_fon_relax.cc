@@ -110,8 +110,8 @@ MicroSolverConfig make_microsolver_config(const Config1DNR& preset,
 
 // Primary-K lookup: first K in si_cassette.K_indices that reads geminal g on
 // the selected side. The state-specific FON for g is anchored on the
-// indicator-K within the current cassette (VIEW §3.3). If no cassette config
-// reads g, the geminal is not active for this si_cassette and the caller skips it.
+// indicator-K within the current cassette. If no cassette config reads g, the
+// geminal is not active for this si_cassette and the caller skips it.
 int find_primary_K(const studio::Cassette&  si_cassette,
                    const SideOps&         side,
                    int                    g) {

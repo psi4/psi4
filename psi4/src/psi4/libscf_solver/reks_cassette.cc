@@ -100,23 +100,6 @@ Cassette make_cassette(Catalog           catalog,
     return c;
 }
 
-Cassette make_cassette_from_microstates(Catalog        catalog,
-                                        std::vector<int> L_set) {
-    std::set<int> ms_set(L_set.begin(), L_set.end());
-
-    Cassette c;
-    c.catalog_ = catalog;
-    c.variant = catalog.variant;
-    c.microstates_active = sorted_unique_from_set(ms_set);
-
-    c.active_L.assign(catalog.data->n_microstates, 0);
-    for (int L : c.microstates_active) c.active_L[L] = 1;
-
-    c.w_configs.assign(catalog.data->n_configs, 0.0);
-
-    return c;
-}
-
 // ----- Capability forwarders --------------------------------------------------
 // Plain pass-throughs to the bound Catalog. No membership asserts: out-of-pool
 // access is caught structurally (null inactive storage), not by a baked check.
@@ -216,7 +199,6 @@ const char* Cassette::si_config_name(int K) const {
 CallSheet build_call_sheet(Catalog                    catalog,
                        const Cassette&              sa_cassette,
                        const std::vector<Cassette>& si_cassettes) {
-    const int n_micro  = catalog.data->n_microstates;
     const int n_active = catalog.data->n_active_orbitals;
 
     CallSheet plan;
@@ -233,9 +215,6 @@ CallSheet build_call_sheet(Catalog                    catalog,
 
     plan.si_sa_active = sorted_unique_from_set(union_set);
 
-    plan.active_L.assign(static_cast<size_t>(n_micro), 0);
-    for (int L : plan.si_sa_active) plan.active_L[L] = 1;
-
     // referenced_bitmask = union over active L of {alpha_bitmask, beta_bitmask},
     // where bitmask = sum_i occ[i] << i over the M active orbitals. These are the
     // base-density patterns build_*_focks actually dereference (base_densities
@@ -243,13 +222,8 @@ CallSheet build_call_sheet(Catalog                    catalog,
     std::set<int> bm_set;
     for (int L : plan.si_sa_active) {
         const auto& m = catalog.data->microstates[L];
-        int alpha_idx = 0, beta_idx = 0;
-        for (int i = 0; i < n_active; ++i) {
-            alpha_idx += static_cast<int>(m.alpha[i]) << i;
-            beta_idx  += static_cast<int>(m.beta[i])  << i;
-        }
-        bm_set.insert(alpha_idx);
-        bm_set.insert(beta_idx);
+        bm_set.insert(base_density_index(m, n_active, /*beta=*/false));
+        bm_set.insert(base_density_index(m, n_active, /*beta=*/true));
     }
     plan.referenced_bitmask = sorted_unique_from_set(bm_set);
 

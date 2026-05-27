@@ -92,6 +92,17 @@ struct Microstate {
     const char* label = nullptr;
 };
 
+/// Occupation bitmask of a microstate's alpha (beta=false) or beta string:
+/// sum_i occ[i] << i over the n_active active orbitals. This is the single key
+/// into reel.base_densities; all Fock/XC builders index base densities through
+/// it so the bit convention lives in one place.
+inline int base_density_index(const Microstate& m, int n_active, bool beta) {
+    int idx = 0;
+    for (int i = 0; i < n_active; ++i)
+        idx += static_cast<int>(beta ? m.beta[i] : m.alpha[i]) << i;
+    return idx;
+}
+
 struct GeminalTemplate {
     int                scheme = 0;
     std::array<int, 2> orbitals{};
@@ -175,14 +186,12 @@ struct CatalogFns {
 
     bool   (*has_b50_pair)(int K_i, int K_j);
 
-    // SI overlap element S[K_i, K_j] from FONs (mirrors compute_H_offdiag /
-    // compute_RDM_block per-pair API). Valid for any i,j including i==j;
-    // the si crew assembles the n x n overlap by iterating si_cassette.K_indices.
+    // SI overlap element S[K_i, K_j] from FONs; same per-pair (K_i, K_j, fons)
+    // signature as compute_H_offdiag / compute_RDM_block. Valid for any i,j
+    // including i==j; the si crew assembles the n x n overlap by iterating
+    // si_cassette.K_indices.
     double (*compute_S_overlap)(int K_i, int K_j,
                                 const FONSnapshot& fons);
-
-    // Active orbital pairs (k < l) needing (ij|kl) tiles for the SI Hamiltonian.
-    std::vector<std::pair<int,int>> (*get_active_eri_pairs)();
 
     // d^2 C_L[K] / (dn_{g_i} dn_{g_j}) within the n-layer; zero when g_i == g_j.
     void   (*compute_n_mixed_weight_derivs)(int K, int g_i, int g_j,
@@ -218,9 +227,9 @@ std::vector<std::vector<int>> default_si_indices(const Catalog& s);
 // vector when n <= 0.
 std::vector<double> uniform_weights(int n);
 
-// Diabatic-RDM availability per variant: a const that mirrors the SI codegen
-// override. true for the four registered variants because each emits
-// fill_diabatic_RDM; a variant without diabatic RDM returns false.
+// Diabatic-RDM availability per variant: true for the four registered variants
+// because each emits fill_diabatic_RDM; a variant without diabatic RDM returns
+// false.
 bool has_diabatic_rdm(Variant v);
 
 // Cassette-driven active-orbital ERI pairs needed by si::build_hamiltonian

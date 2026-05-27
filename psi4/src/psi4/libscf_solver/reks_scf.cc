@@ -38,6 +38,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <set>
 #include <string>
 
 namespace psi {
@@ -153,28 +154,57 @@ double compute_E_SA(const studio::Cassette&      sa_cassette,
     return E_SA;
 }
 
-double compute_f_eff(const studio::Cassette&     sa_cassette,
-                     const studio::FONSnapshot&  fons,
-                     int                       orbital_idx) {
-    const int n_micro = sa_cassette.n_catalog_microstates();
+void compute_all_f_eff(const studio::Cassette&     sa_cassette,
+                       const studio::FONSnapshot&  fons,
+                       std::vector<double>&        f_eff) {
+    const int n_micro  = sa_cassette.n_catalog_microstates();
+    const int n_active = sa_cassette.n_active_orbitals();
+    const int n_K      = static_cast<int>(sa_cassette.K_indices.size());
 
-    double f_eff = 0.0;
-    thread_local std::vector<double> C_K;
-    if (static_cast<int>(C_K.size()) < n_micro) C_K.resize(n_micro);
-    const int n_K = static_cast<int>(sa_cassette.K_indices.size());
+    // C_K[K] depends only on fons, not on the orbital, so compute it once per
+    // config and reuse across all orbitals (otherwise compute_C_L would run
+    // n_active times more than needed).
+    thread_local std::vector<std::vector<double>> C_K_cache;
+    if (static_cast<int>(C_K_cache.size()) < n_K) C_K_cache.resize(n_K);
     for (int i = 0; i < n_K; ++i) {
-        const int    K   = sa_cassette.K_indices[i];
-        const double w_K = sa_cassette.K_weights[i];
-        sa_cassette.compute_C_L(K, fons, C_K);
-        double occ = 0.0;
-        for (int L : sa_cassette.config_microstate_writes(K)) {
-            const auto& m = sa_cassette.microstate(L);
-            occ += C_K[L] * static_cast<double>(
-                       m.alpha[orbital_idx] + m.beta[orbital_idx]);
-        }
-        f_eff += w_K * occ;
+        if (static_cast<int>(C_K_cache[i].size()) < n_micro)
+            C_K_cache[i].resize(n_micro);
+        sa_cassette.compute_C_L(sa_cassette.K_indices[i], fons, C_K_cache[i]);
     }
-    return 0.5 * f_eff;
+
+    f_eff.assign(n_active, 0.0);
+    for (int orbital_idx = 0; orbital_idx < n_active; ++orbital_idx) {
+        double fe = 0.0;
+        for (int i = 0; i < n_K; ++i) {
+            const double w_K = sa_cassette.K_weights[i];
+            const std::vector<double>& C_K = C_K_cache[i];
+            double occ = 0.0;
+            for (int L : sa_cassette.config_microstate_writes(sa_cassette.K_indices[i])) {
+                const auto& m = sa_cassette.microstate(L);
+                occ += C_K[L] * static_cast<double>(
+                           m.alpha[orbital_idx] + m.beta[orbital_idx]);
+            }
+            fe += w_K * occ;
+        }
+        f_eff[orbital_idx] = 0.5 * fe;
+    }
+}
+
+MicrostateEnergy microstate_energy(const studio::Reel& reel, int L,
+                                   int alpha_idx, int beta_idx,
+                                   const SharedMatrix& H, double E_nuc,
+                                   bool apply_xc) {
+    const SharedMatrix& Da = reel.base_densities[alpha_idx];
+    const SharedMatrix& Db = reel.base_densities[beta_idx];
+
+    MicrostateEnergy e;
+    e.E_1e = Da->vector_dot(H) + Db->vector_dot(H);
+    e.E_2e = 0.5 * (reel.E_Fa_L[L] + reel.E_Fb_L[L] - e.E_1e);
+    e.xc_correction = apply_xc
+        ? reel.E_xc_L[L] - 0.5 * (reel.tr_D_Vxc_a_L[L] + reel.tr_D_Vxc_b_L[L])
+        : 0.0;
+    e.total = e.E_1e + e.E_2e + E_nuc + e.xc_correction;
+    return e;
 }
 
 void build_base_densities(const studio::Cassette&   cassette,
@@ -357,6 +387,7 @@ void build_jk_cache(
 void build_microstate_xc(
     studio::Reel&                   reel,
     const studio::Cassette&         cassette,
+    const std::vector<int>&         microstate_Ls,
     int                           Ncore,
     psi::SuperFunctional&         functional,
     const std::shared_ptr<psi::UV>&  uv_potential,
@@ -367,7 +398,7 @@ void build_microstate_xc(
     auto& E_xc_L       = reel.E_xc_L;
     const int n_active     = cassette.n_active_orbitals();
     const int n_micro      = cassette.n_catalog_microstates();
-    const auto& L_list     = cassette.microstates_active;
+    const auto& L_list     = microstate_Ls;
     const int n_L          = static_cast<int>(L_list.size());
 
     const bool needs_xc = functional.needs_xc();
@@ -441,11 +472,8 @@ void build_microstate_xc(
             const int L = L_list[idx];
             E_xc_L[L] = E_xc_local[idx];
             const auto& m = cassette.microstate(L);
-            int alpha_idx = 0, beta_idx = 0;
-            for (int i = 0; i < n_active; ++i) {
-                alpha_idx += static_cast<int>(m.alpha[i]) << i;
-                beta_idx  += static_cast<int>(m.beta[i])  << i;
-            }
+            const int alpha_idx = studio::base_density_index(m, n_active, /*beta=*/false);
+            const int beta_idx  = studio::base_density_index(m, n_active, /*beta=*/true);
             reel.tr_D_Vxc_a_L[L] =
                 reel.base_densities[alpha_idx]->vector_dot(V_xc_alpha_L[L]);
             reel.tr_D_Vxc_b_L[L] =
@@ -462,6 +490,7 @@ void build_microstate_xc(
 void build_sa_focks_MO(
     studio::Reel&                        reel,
     const studio::Cassette&              cassette,
+    const std::vector<int>&              microstate_Ls,
     int                                Ncore,
     psi::SuperFunctional&              functional,
     psi::JK&                           jk,
@@ -518,13 +547,10 @@ void build_sa_focks_MO(
         }
     };
 
-    for (int L : cassette.microstates()) {
+    for (int L : microstate_Ls) {
         const auto& m = cassette.microstate(L);
-        int alpha_idx = 0, beta_idx = 0;
-        for (int i = 0; i < n_active; ++i) {
-            alpha_idx += static_cast<int>(m.alpha[i]) << i;
-            beta_idx  += static_cast<int>(m.beta[i])  << i;
-        }
+        const int alpha_idx = studio::base_density_index(m, n_active, /*beta=*/false);
+        const int beta_idx  = studio::base_density_index(m, n_active, /*beta=*/true);
 
         // J pattern: 2*J_core + sum_{i: alpha_idx>>i & 1} J_act[i]
         //                    + sum_{i: beta_idx >>i & 1} J_act[i].
@@ -590,9 +616,9 @@ void build_sa_focks_MO(
 }
 
 void fill_missing_si_focks(
-    studio::Reel&                        reel,
-    const studio::Cassette&              sa_cassette,
-    const std::vector<int>&            microstates_active,
+    studio::Reel&                          reel,
+    const studio::Cassette&                sa_cassette,
+    const std::vector<studio::Cassette>&   si_cassettes,
     int                                Ncore,
     psi::SuperFunctional&              functional,
     const std::shared_ptr<psi::UV>&    uv_potential,
@@ -600,23 +626,24 @@ void fill_missing_si_focks(
     const Dimension&                   nsopi,
     psi::JK&                           jk,
     const SharedMatrix&                H) {
-    // Fill the gap: run-wide active microstates (microstates_active == si_sa_active)
-    // that the SCF sa_cassette did not build. NOT the full catalog complement -- only
-    // the SI cassettes' coverage outside the SCF live set is needed downstream.
-    const int n_studio = sa_cassette.n_catalog_microstates();
-    std::vector<char> in_program(static_cast<size_t>(n_studio), 0);
-    for (int L : sa_cassette.microstates()) in_program[L] = 1;
-    std::vector<int> L_missing;
-    for (int L : microstates_active) {
-        if (!in_program[L]) L_missing.push_back(L);
-    }
-    if (L_missing.empty()) return;
+    // Build the post-SCF gap: microstates each SI cassette's Hamiltonian reads
+    // that the SCF live set (sa_cassette) did not build. Each cassette is driven
+    // by its own pool -- the crew reads occupation through the cassette that owns
+    // the microstate -- and a microstate shared by two SI cassettes is built once.
+    std::set<int> built;  // L's already built in this gap-fill pass (cross-cassette dedup)
+    for (const studio::Cassette& si_cassette : si_cassettes) {
+        std::vector<int> L_to_build;
+        for (int L : si_cassette.microstates()) {
+            if (sa_cassette.active(L)) continue;       // built during SCF
+            if (!built.insert(L).second) continue;     // built for an earlier SI cassette
+            L_to_build.push_back(L);
+        }
+        if (L_to_build.empty()) continue;
 
-    const studio::Cassette cassette_missing =
-        studio::make_cassette_from_microstates(sa_cassette.catalog(), std::move(L_missing));
-    build_microstate_xc(reel, cassette_missing, Ncore, functional,
-                              uv_potential, C_core_active_buffer, nsopi);
-    build_sa_focks_MO(reel, cassette_missing, Ncore, functional, jk, H);
+        build_microstate_xc(reel, si_cassette, L_to_build, Ncore, functional,
+                                  uv_potential, C_core_active_buffer, nsopi);
+        build_sa_focks_MO(reel, si_cassette, L_to_build, Ncore, functional, jk, H);
+    }
 }
 
 void build_si_microstate_focks(const studio::Reel&                  reel,
@@ -624,38 +651,19 @@ void build_si_microstate_focks(const studio::Reel&                  reel,
                                const studio::Cassette&              sa_cassette,
                                const SharedMatrix&                H,
                                double                             nuclear_repulsion,
-                               const std::vector<SharedMatrix>&   base_densities,
                                bool                               needs_xc,
                                std::vector<double>&               E_L) {
-    const int n_micro_studio = cassette.n_catalog_microstates();
-    const int n_active       = cassette.n_active_orbitals();
-
-    std::vector<char> in_program(static_cast<size_t>(n_micro_studio), 0);
-    for (int L : sa_cassette.microstates()) in_program[L] = 1;
+    const int n_active = cassette.n_active_orbitals();
 
     for (int Ls : cassette.microstates()) {
-        if (in_program[Ls]) continue;
+        if (sa_cassette.active(Ls)) continue;  // already built in the SCF live set
 
         const auto& m = cassette.microstate(Ls);
-        int alpha_idx = 0, beta_idx = 0;
-        for (int i = 0; i < n_active; ++i) {
-            alpha_idx += static_cast<int>(m.alpha[i]) << i;
-            beta_idx  += static_cast<int>(m.beta[i])  << i;
-        }
-        const SharedMatrix& Da = base_densities[alpha_idx];
-        const SharedMatrix& Db = base_densities[beta_idx];
+        const int alpha_idx = studio::base_density_index(m, n_active, /*beta=*/false);
+        const int beta_idx  = studio::base_density_index(m, n_active, /*beta=*/true);
 
-        const double E_1e = Da->vector_dot(H) + Db->vector_dot(H);
-        const double E_Fa = reel.E_Fa_L[Ls];
-        const double E_Fb = reel.E_Fb_L[Ls];
-        const double E_2e = 0.5 * (E_Fa + E_Fb - E_1e);
-        E_L[Ls] = E_1e + E_2e + nuclear_repulsion;
-
-        if (needs_xc) {
-            const double tr_D_Vxc =
-                reel.tr_D_Vxc_a_L[Ls] + reel.tr_D_Vxc_b_L[Ls];
-            E_L[Ls] += reel.E_xc_L[Ls] - 0.5 * tr_D_Vxc;
-        }
+        E_L[Ls] = microstate_energy(reel, Ls, alpha_idx, beta_idx, H,
+                                    nuclear_repulsion, needs_xc).total;
     }
 }
 
@@ -682,13 +690,14 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
     const int n_pairs        = sa_cassette.n_lagrangian_pairs();
     double**  F              = F_reks_MO->pointer(0);
 
-    // f_eff is independent of L (depends only on reel.fon_state); precompute.
-    std::vector<double> f_eff(n_active);
+    // f_eff is independent of L (depends only on reel.fon_state); precompute
+    // all active orbitals in one pass.
+    std::vector<double> f_eff;
+    compute_all_f_eff(sa_cassette, reel.fon_state, f_eff);
     std::vector<int>    act(n_active);
     int last_active = 0;
     for (int i = 0; i < n_active; ++i) {
-        act[i]   = active_mo[i];
-        f_eff[i] = compute_f_eff(sa_cassette, reel.fon_state, i);
+        act[i] = active_mo[i];
         if (act[i] > last_active) last_active = act[i];
     }
 

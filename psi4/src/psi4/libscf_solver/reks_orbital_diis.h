@@ -63,7 +63,7 @@ namespace reks {
  *   - H_diag_pq is the diagonal one-electron orbital Hessian element
  *     (same formulas as build_multishell_fock in reks_gvb_diis.h).
  *
- * Index layout of kappa vector (Plan §3.3, FROZEN):
+ * Index layout of kappa vector (store and apply MUST agree on this layout):
  *   block 0: core-active        size Ncore * n_act
  *            idx = c*n_act + k                       c<Ncore, k<n_act
  *   block 1: core-virt          size Ncore * n_virt
@@ -75,7 +75,7 @@ namespace reks {
  *
  *   first_virt = active_mo_indices.back() + 1
  *
- * Newton step (Plan §3.4):
+ * Newton step:
  *   A_pq   = F_gen[q][p] - F_gen[p][q]          // matches Muller's A
  *   B_pq   = -H_diag_pq/2 + gamma_pq            // active-active and core-active
  *   B_pq   = -H_diag_pq/2                       // core-virt and active-virt
@@ -497,7 +497,7 @@ class OrbitalDIISEngine {
         return kappa_opt;
     }
 
-    /// Apply step cap (Plan §8.3) to extrapolated kappa.
+    /// Apply step cap to extrapolated kappa.
     /// Returns true if cap fired (vector was scaled down).
     bool apply_step_cap(std::vector<double>& kappa_opt) const {
         double max_abs = 0.0;

@@ -72,11 +72,6 @@ double ActiveEriTiles::at(int i, int j, int k, int l) const {
     return tiles_[p][static_cast<size_t>(i) * N_ + j];
 }
 
-bool ActiveEriTiles::has_pair(int k, int l) const {
-    const std::pair<int,int> key = (k <= l) ? std::make_pair(k, l) : std::make_pair(l, k);
-    return std::binary_search(keys_.begin(), keys_.end(), key);
-}
-
 double* ActiveEriTiles::tile_data(int k, int l) {
     const std::pair<int,int> key = (k <= l) ? std::make_pair(k, l) : std::make_pair(l, k);
     auto it = std::lower_bound(keys_.begin(), keys_.end(), key);

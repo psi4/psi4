@@ -81,8 +81,7 @@ void allocate_reel(Reel& reel,
     reel.J_buffer    = std::make_shared<Matrix>("J_buffer",    nsopi, nsopi);
     reel.temp_buffer = std::make_shared<Matrix>("temp_buffer", nso,   nso);
 
-    // JK cache and active_eri are lazy: allocated on first build_sa_focks /
-    // compute_active_mo_eri call in Phase 1.
+    // JK cache (J_core/J_act/...) is allocated on the first build_sa_focks call.
 }
 
 void allocate_active_matrices(Reel&            reel,
@@ -115,7 +114,7 @@ void allocate_active_matrices(Reel&            reel,
 void allocate_si_gap(Reel&          reel,
                      const CallSheet& plan,
                      int            nso) {
-    // Gap = si_sa_active \ sa_active. plan.active_L marks si_sa_active; an entry
+    // Gap = si_sa_active \ sa_active, iterated over plan.si_sa_active; an entry
     // already non-null is an SA microstate (allocated pre-SCF) -- skip it.
     for (int L : plan.si_sa_active) {
         if (reel.F_MO_alpha_L[L]) continue;  // shared with SA, reuse in place

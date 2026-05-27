@@ -3364,11 +3364,6 @@ double compute_S_overlap(int K_i, int K_j, const FONSnapshot& fons) {
     return 0.0;
 }
 
-std::vector<std::pair<int,int>> get_active_eri_pairs() {
-    // pairs: b-c, b-d, c-d
-    return { {1, 2}, {1, 3}, {2, 3} };
-}
-
 bool has_b50_pair(int K_i, int K_j) {
     int a = K_i, b = K_j;
     if (a > b) std::swap(a, b);
@@ -3482,7 +3477,6 @@ const CatalogFns STUDIO_FNS = {
     &compute_RDM_block,
     &has_b50_pair,
     &compute_S_overlap,
-    &get_active_eri_pairs,
     &compute_n_mixed_weight_derivs,
     &compute_m_mixed_weight_derivs,
 };

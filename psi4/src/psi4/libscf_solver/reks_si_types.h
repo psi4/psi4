@@ -93,9 +93,6 @@ class ActiveEriTiles {
     /// normalizes to (min,max). Throws std::out_of_range if pair not registered.
     [[nodiscard]] double at(int i, int j, int k, int l) const;
 
-    /// Whether canonical or non-canonical (k,l) is registered.
-    [[nodiscard]] bool has_pair(int k, int l) const;
-
     /// Mutable tile pointer of size N*N row-major (tiles_[p][0]).
     /// Throws std::out_of_range if pair not registered.
     double* tile_data(int k, int l);

@@ -127,14 +127,10 @@ struct Cassette {
     }
     bool active(int L) const { return active_L[L] != 0; }
 
-    // Catalog handle for make_cassette_from_microstates (post-SCF SI Fock fill).
-    const Catalog& catalog() const { return catalog_; }
-
    private:
-    Catalog catalog_{};  // set by make_cassette / make_cassette_from_microstates
+    Catalog catalog_{};  // set by make_cassette
 
     friend Cassette make_cassette(Catalog, std::vector<int>, std::vector<double>);
-    friend Cassette make_cassette_from_microstates(Catalog, std::vector<int>);
 };
 
 Cassette make_cassette(Catalog           catalog,
@@ -149,7 +145,6 @@ Cassette make_cassette(Catalog           catalog,
 ///
 ///   sa_active     = sa_cassette.microstates_active                       (SCF live set)
 ///   si_sa_active  = sort_unique(sa_active U_e si_cassettes[e].microstates_active)
-///   active_L[L]   = (L in si_sa_active); size = catalog.data->n_microstates
 ///   referenced_bitmask = sort_unique{ alpha_bitmask(L), beta_bitmask(L)
 ///                                     : L in si_sa_active }       (<= 2^M)
 ///
@@ -158,7 +153,6 @@ Cassette make_cassette(Catalog           catalog,
 struct CallSheet {
     std::vector<int>  sa_active;
     std::vector<int>  si_sa_active;
-    std::vector<char> active_L;
     std::vector<int>  referenced_bitmask;
 };
 
@@ -168,15 +162,6 @@ struct CallSheet {
 CallSheet build_call_sheet(Catalog                    catalog,
                        const Cassette&              sa_cassette,
                        const std::vector<Cassette>& si_cassettes);
-
-/// Synthesise a Cassette whose only populated dep is
-/// microstates_active = L_set (sorted ascending, unique). K_indices /
-/// K_weights / geminal / delta / lagrangian deps are empty. Intended for
-/// post-SCF batch fill: scf::build_microstate_xc and
-/// scf::build_sa_focks_MO only read microstates_active from the
-/// cassette, so this is the minimal payload they need.
-Cassette make_cassette_from_microstates(Catalog          catalog,
-                                        std::vector<int>   L_set);
 
 }  // namespace studio
 }  // namespace reks
