@@ -64,6 +64,12 @@ double n_geminal_target_energy(const studio::Cassette& sa_cassette,
         for (int L : sa_cassette.diag_deps(K).microstate_writes)
             C_L_buf[L] += w_K * C_K_buf[L];
     }
+    // Extra determinants enter E_SA at their fixed, FON-independent weight
+    // (a constant offset to this objective; matches compute_E_SA/compute_weights).
+    const int n_catalog = sa_cassette.n_catalog_microstates();
+    const int n_extra   = sa_cassette.n_extra_microstates();
+    for (int e = 0; e < n_extra; ++e)
+        C_L_buf[n_catalog + e] = sa_cassette.extra_weights[e];
     double E = 0.0;
     for (int L : sa_cassette.microstates_active) E += C_L_buf[L] * E_L[L];
     return E;
@@ -102,6 +108,12 @@ double m_geminal_target_energy(const studio::Cassette& sa_cassette,
             E_K += C_K_buf[L] * E_L[L];
         E += w_K * E_K;
     }
+    // Extra determinants enter E_SA at their fixed, m-FON-independent weight
+    // (a constant offset to this objective; matches compute_E_SA/compute_weights).
+    const int n_catalog = sa_cassette.n_catalog_microstates();
+    const int n_extra   = sa_cassette.n_extra_microstates();
+    for (int e = 0; e < n_extra; ++e)
+        E += sa_cassette.extra_weights[e] * E_L[n_catalog + e];
     return E;
 }
 
@@ -231,22 +243,24 @@ std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
 
     if (U == 0) return std::vector<double>(0, 1.0);
 
-    const auto* microstates = sa_cassette.microstate_table();
     const auto* n_geminals  = sa_cassette.n_geminal_templates();
+    // The CI-init guesses FON from the catalog's GVB-PP structure only; runtime
+    // extra determinants carry no FON and are excluded from the loops below.
+    const int n_catalog = sa_cassette.n_catalog_microstates();
 
     // POD-microstate helpers over active orbitals [0, M).
     auto occ = [&](int L, int o) {
-        const auto& ms = microstates[L];
+        const auto& ms = sa_cassette.microstate(L);
         return static_cast<int>(ms.alpha[o]) + static_cast<int>(ms.beta[o]);
     };
     auto is_cs = [&](int L) {
-        const auto& ms = microstates[L];
+        const auto& ms = sa_cassette.microstate(L);
         for (int i = 0; i < M; ++i)
             if (ms.alpha[i] != ms.beta[i]) return false;
         return true;
     };
     auto sz = [&](int L) {
-        const auto& ms = microstates[L];
+        const auto& ms = sa_cassette.microstate(L);
         int na = 0, nb = 0;
         for (int i = 0; i < M; ++i) { na += ms.alpha[i]; nb += ms.beta[i]; }
         return 0.5 * (na - nb);
@@ -265,6 +279,7 @@ std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
     cs_indices.reserve(N);
     cs_bits.reserve(N);
     for (int L : sa_cassette.microstates_active) {
+        if (L >= n_catalog) continue;  // skip runtime extra determinants
         bool gvb_cs = true;
         std::vector<int> bits(U);
         for (int gi = 0; gi < U; ++gi) {
@@ -293,7 +308,7 @@ std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
     // orbitals (j1, j2) of geminal gi while spectator geminals stay bonding
     // (orbital 0 doubly occupied).
     auto matches_coupling_pattern = [&](int L, int gi, int j1, int j2) -> bool {
-        const auto& ms = microstates[L];
+        const auto& ms = sa_cassette.microstate(L);
         int o_j1 = gem_orb(gi, j1), o_j2 = gem_orb(gi, j2);
         if (ms.alpha[o_j1] != 1) return false;
         if (ms.alpha[o_j2] + ms.beta[o_j2] != 1) return false;
@@ -318,6 +333,7 @@ std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
             for (int j2 = j1 + 1; j2 < 2; ++j2) {
                 int Sz0_L = -1, Sz1_L = -1;
                 for (int L : sa_cassette.microstates_active) {
+                    if (L >= n_catalog) continue;  // skip runtime extra determinants
                     if (is_cs(L)) continue;
                     if (!matches_coupling_pattern(L, gi, j1, j2)) continue;
                     double s = sz(L);

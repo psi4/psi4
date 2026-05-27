@@ -37,43 +37,45 @@ namespace studio {
 void allocate_reel(Reel& reel,
                    Catalog catalog,
                    const Dimension& nsopi,
-                   int nso) {
+                   int nso,
+                   int n_extra) {
     reel.catalog = catalog;
 
     const int n_micro = catalog.data->n_microstates;
+    const int n_micro_total = n_micro + n_extra;  // global-L extent of the calculation
     const int n_act   = catalog.data->n_active_orbitals;
     const int n_base  = 1 << n_act;  // 2^M base densities
 
     reel.fon_state.n_fons.assign(catalog.data->n_n_geminals, GeminalFON{1.0, 1.0});
     reel.fon_state.m_fons.assign(catalog.data->n_m_geminals, GeminalFON{1.0, 1.0});
 
-    reel.E_L.assign(n_micro, 0.0);
-    reel.C_L.assign(n_micro, 0.0);
+    reel.E_L.assign(n_micro_total, 0.0);
+    reel.C_L.assign(n_micro_total, 0.0);
 
     // Pointer vectors stay full-size (global L); the expensive per-microstate
     // Fock matrices are allocated active-only by allocate_active_matrices (SA
     // set, before SCF) and allocate_si_gap (SI-only gap, at the PostSCF entry).
     // Inactive entries stay null -- a stray full-range deref crashes (the null
     // contract).
-    reel.F_MO_alpha_L.assign(n_micro, SharedMatrix{});
-    reel.F_MO_beta_L .assign(n_micro, SharedMatrix{});
+    reel.F_MO_alpha_L.assign(n_micro_total, SharedMatrix{});
+    reel.F_MO_beta_L .assign(n_micro_total, SharedMatrix{});
 
     reel.F_alpha_AO_buffer = std::make_shared<Matrix>(
         "F_alpha_AO_buffer", nsopi, nsopi);
     reel.F_beta_AO_buffer = std::make_shared<Matrix>(
         "F_beta_AO_buffer", nsopi, nsopi);
 
-    reel.E_Fa_L      .assign(n_micro, 0.0);
-    reel.E_Fb_L      .assign(n_micro, 0.0);
-    reel.tr_D_Vxc_a_L.assign(n_micro, 0.0);
-    reel.tr_D_Vxc_b_L.assign(n_micro, 0.0);
+    reel.E_Fa_L      .assign(n_micro_total, 0.0);
+    reel.E_Fb_L      .assign(n_micro_total, 0.0);
+    reel.tr_D_Vxc_a_L.assign(n_micro_total, 0.0);
+    reel.tr_D_Vxc_b_L.assign(n_micro_total, 0.0);
 
     // Per-microstate XC: full-size global-L pointer vectors (matrices are
     // make_shared'd active-only on first build_microstate_xc), and the scalar
     // XC energies. allocate_reel is the single sizing authority for all three.
-    reel.V_xc_alpha_L.assign(n_micro, SharedMatrix{});
-    reel.V_xc_beta_L .assign(n_micro, SharedMatrix{});
-    reel.E_xc_L      .assign(n_micro, 0.0);
+    reel.V_xc_alpha_L.assign(n_micro_total, SharedMatrix{});
+    reel.V_xc_beta_L .assign(n_micro_total, SharedMatrix{});
+    reel.E_xc_L      .assign(n_micro_total, 0.0);
 
     reel.F_reks = std::make_shared<Matrix>("F_REKS (coupling)", nsopi, nsopi);
     // reel.F_reks_MO is lazy: nso x nso, created on first form_F.

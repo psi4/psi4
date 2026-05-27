@@ -107,10 +107,16 @@ struct Reel {
     std::vector<SharedMatrix> c_act_buffer;  // build_jk_cache: one MO column each (nso x 1)
 };
 
+// n_extra extends every per-L runtime array to n_microstates + n_extra so the
+// runtime SA extra determinants (global L >= n_microstates) get storage. The
+// catalog-derived sizes (fon_state, base_densities = 2^M, lagrangians) are
+// unchanged: an extra determinant's occupation bitmask is a valid M-orbital
+// pattern already within 2^M.
 void allocate_reel(Reel& reel,
                    Catalog catalog,
                    const Dimension& nsopi,
-                   int nso);
+                   int nso,
+                   int n_extra = 0);
 
 /// Allocate the expensive per-microstate objects for the SCF live set, before
 /// SCF (staged allocation):

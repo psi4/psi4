@@ -111,6 +111,7 @@ foreach(test_name aediis-1
                   # === ZVALIDE BEGIN ===
                   reks-h2-debug_g0_2sa_3si
                   reks-h2_g0_2sa_3si
+                  reks-h2_g0_3sa_3si
                   reks-h2_g1_2sa_3si
                   reks-h2_g1_2sa_3si_gvbdiis
                   reks-h2_g1_2sa_3si_scfcd
@@ -118,7 +119,9 @@ foreach(test_name aediis-1
                   reks-h2_g1_2sa_3si_scfdirect
                   reks-h2_g1_2sa_3si_scfmemdf
                   reks-h2_g1_2sa_3si_scfooc
+                  reks-h2_g1_3sa_3si
                   reks-h2_g2_2sa_3si
+                  reks-h2_g2_3sa_3si
                   reks-h4-debug_g0_3sa_18si
                   reks-h4-names_g0_3sa_9si_names
                   reks-h4-nonprefix_g0_3sa_nonprefix_s1
@@ -126,6 +129,8 @@ foreach(test_name aediis-1
                   reks-h4-subset_g0_3sa_18si_subset_9like
                   reks-h4_g0_3sa_18si
                   reks-h4_g0_3sa_9si
+                  reks-h4_g0_4sa_18si
+                  reks-h4_g0_4sa_9si
                   reks-h4_g1_3sa_18si
                   reks-h4_g1_3sa_18si_gvbdiis
                   reks-h4_g1_3sa_18si_scfcd
@@ -134,15 +139,25 @@ foreach(test_name aediis-1
                   reks-h4_g1_3sa_18si_scfmemdf
                   reks-h4_g1_3sa_18si_scfooc
                   reks-h4_g1_3sa_9si
+                  reks-h4_g1_4sa_18si
+                  reks-h4_g1_4sa_9si
                   reks-h4_g2_3sa_18si
                   reks-h4_g2_3sa_9si
+                  reks-h4_g2_4sa_18si
+                  reks-h4_g2_4sa_9si
                   reks-h4_g3_3sa_18si
                   reks-h4_g3_3sa_9si
+                  reks-h4_g3_4sa_18si
+                  reks-h4_g3_4sa_9si
                   reks-h4_g4_3sa_18si
                   reks-h4_g4_3sa_9si
+                  reks-h4_g4_4sa_18si
+                  reks-h4_g4_4sa_9si
                   reks-h6-debug_g0_4sa_27si
                   reks-h6_g0_4sa_27si
+                  reks-h6_g0_5sa_27si
                   reks-h6_g1_4sa_27si
+                  reks-h6_g1_5sa_27si
                   reks-hf_h2_2sa_3si_csam_df
                   reks-hf_h2_2sa_3si_csam_pk
                   reks-hf_h2_2sa_3si_density_dfdirj_link

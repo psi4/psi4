@@ -254,14 +254,14 @@ void fill_missing_si_focks(
 /// The full Fock pipeline (scf::build_microstate_xc +
 /// scf::build_sa_focks_MO) already builds F_AO/F_MO and computes
 /// V_xc/E_xc/tr_D_Vxc for every L the cassette lists — occupation bitmasks are
-/// taken from catalog.data->microstates[L] directly. compute_sa_energies writes
+/// taken from cassette.microstate(L). compute_sa_energies writes
 /// E_L[L] for the sa_cassette (SA) pool; this function writes the remaining
 /// SI portion (cassette \ sa_cassette) using the same cached scalars.
 ///
 /// Pre:
-///   reel.E_Fa_L / .E_Fb_L / .tr_D_Vxc_a/b_L sized n_microstates and
+///   reel.E_Fa_L / .E_Fb_L / .tr_D_Vxc_a/b_L sized n_total_microstates and
 ///   populated for SI L's by scf::build_sa_focks_MO + build_microstate_xc.
-///   reel.E_xc_L sized n_microstates when needs_xc.
+///   reel.E_xc_L sized n_total_microstates when needs_xc.
 ///   reel.base_densities indexed by occupation bitmask (size 2^M).
 /// Post:
 ///   E_L[Ls] written for Ls in cassette \ sa_cassette.

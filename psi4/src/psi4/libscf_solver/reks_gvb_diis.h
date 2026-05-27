@@ -121,7 +121,6 @@ class GVBDIISEngine {
         double** Freks = F_reks_MO->pointer(0);
 
         int n_act = static_cast<int>(active_mo_indices.size());
-        const auto* microstates = sa_cassette.microstate_table();
 
         // ---- Diagonal: F^g[i][i] = i * level_shift (artificial F^D) ----
         double ls = config_.level_shift;
@@ -140,16 +139,17 @@ class GVBDIISEngine {
             if (std::abs(C_L[L]) < 1e-14) continue;
             double** Fa = F_MO_alpha_L[L]->pointer(0);
             double** Fb = F_MO_beta_L[L]->pointer(0);
+            const auto& m = sa_cassette.microstate(L);
 
             int idx = 0;
             for (int i = 0; i < n_act; ++i) {
                 for (int j = i + 1; j < n_act; ++j) {
                     int ai = active_mo_indices[i];
                     int aj = active_mo_indices[j];
-                    int na_i = microstates[L].alpha[i];
-                    int nb_i = microstates[L].beta[i];
-                    int na_j = microstates[L].alpha[j];
-                    int nb_j = microstates[L].beta[j];
+                    int na_i = m.alpha[i];
+                    int nb_i = m.beta[i];
+                    int na_j = m.alpha[j];
+                    int nb_j = m.beta[j];
 
                     double d_na = na_i - na_j;
                     double d_nb = nb_i - nb_j;
@@ -228,8 +228,9 @@ class GVBDIISEngine {
                     if (std::abs(C_L[L]) < 1e-14) continue;
                     double** Fa = F_MO_alpha_L[L]->pointer(0);
                     double** Fb = F_MO_beta_L[L]->pointer(0);
-                    int na_k = microstates[L].alpha[k];
-                    int nb_k = microstates[L].beta[k];
+                    const auto& m = sa_cassette.microstate(L);
+                    int na_k = m.alpha[k];
+                    int nb_k = m.beta[k];
                     double d_na = 1 - na_k;  // core occ (1) - active occ
                     double d_nb = 1 - nb_k;
                     double d_ea = Fa[c][c] - Fa[a][a];
@@ -276,6 +277,7 @@ class GVBDIISEngine {
             if (std::abs(C_L[L]) < 1e-14) continue;
             double** Fa = F_MO_alpha_L[L]->pointer(0);
             double** Fb = F_MO_beta_L[L]->pointer(0);
+            const auto& m = sa_cassette.microstate(L);
 
             // Core-virtual: d_na = 1, d_nb = 1 (core occ 1, virt occ 0)
             int idx_cv = 0;
@@ -292,8 +294,8 @@ class GVBDIISEngine {
             int idx_av = 0;
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
-                int na_k = microstates[L].alpha[k];
-                int nb_k = microstates[L].beta[k];
+                int na_k = m.alpha[k];
+                int nb_k = m.beta[k];
                 for (int v = first_virt; v < nmo; ++v) {
                     double d_ea = Fa[a][a] - Fa[v][v];
                     double d_eb = Fb[a][a] - Fb[v][v];

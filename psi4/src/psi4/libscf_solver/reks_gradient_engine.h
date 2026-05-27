@@ -148,11 +148,13 @@ class REKSGradientEngine {
         const int n_fon   = static_cast<int>(sa_cassette.n_geminals_active.size());
         const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
         const int n_micro = sa_cassette.n_catalog_microstates();
-        const auto* microstates = sa_cassette.microstate_table();
+        const int n_micro_total = sa_cassette.n_total_microstates();
 
         std::vector<double> H_of(n_rot * n_fon, 0.0);
+        // dC_acc is indexed over microstates_active (catalog + extra); dC_K/d2C_K
+        // are reset to the catalog count by compute_n_weight_derivs each call.
         thread_local std::vector<double> dC_acc, dC_K, d2C_K;
-        if (static_cast<int>(dC_acc.size()) < n_micro) dC_acc.resize(n_micro);
+        if (static_cast<int>(dC_acc.size()) < n_micro_total) dC_acc.resize(n_micro_total);
         if (static_cast<int>(dC_K.size())   < n_micro) dC_K.resize(n_micro);
         if (static_cast<int>(d2C_K.size())  < n_micro) d2C_K.resize(n_micro);
 
@@ -171,8 +173,9 @@ class REKSGradientEngine {
                 if (std::abs(dC_acc[L]) < 1e-14) continue;
                 double** Fa = F_MO_alpha_L[L]->pointer(0);
                 double** Fb = F_MO_beta_L[L]->pointer(0);
-                const auto& alpha = microstates[L].alpha;
-                const auto& beta  = microstates[L].beta;
+                const auto& m     = sa_cassette.microstate(L);
+                const auto& alpha = m.alpha;
+                const auto& beta  = m.beta;
 
                 int idx = 0;
                 for (int i = 0; i < n_act; ++i) {
@@ -212,7 +215,6 @@ class REKSGradientEngine {
                                                             const std::vector<int>& active) {
         const int n_act = static_cast<int>(active.size());
         const int n_rot = n_act * (n_act - 1) / 2;
-        const auto* microstates = sa_cassette.microstate_table();
 
         std::vector<double> H_diag(n_rot, 0.0);
 
@@ -221,8 +223,9 @@ class REKSGradientEngine {
 
             double** Fa = F_MO_alpha_L[L]->pointer(0);
             double** Fb = F_MO_beta_L[L]->pointer(0);
-            const auto& alpha = microstates[L].alpha;
-            const auto& beta  = microstates[L].beta;
+            const auto& m     = sa_cassette.microstate(L);
+            const auto& alpha = m.alpha;
+            const auto& beta  = m.beta;
 
             int idx = 0;
             for (int i = 0; i < n_act; ++i) {
@@ -266,7 +269,6 @@ class REKSGradientEngine {
 
         const int n_act = static_cast<int>(active.size());
         const int n_rot = n_act * (n_act - 1) / 2;
-        const auto* microstates = sa_cassette.microstate_table();
 
         std::vector<double> H_oo(n_rot * n_rot, 0.0);
 
@@ -283,8 +285,9 @@ class REKSGradientEngine {
             const double CL   = C_L[L];
             double** Fa       = F_MO_alpha_L[L]->pointer(0);
             double** Fb       = F_MO_beta_L[L]->pointer(0);
-            const auto& alpha = microstates[L].alpha;
-            const auto& beta  = microstates[L].beta;
+            const auto& m     = sa_cassette.microstate(L);
+            const auto& alpha = m.alpha;
+            const auto& beta  = m.beta;
 
             for (int r1 = 0; r1 < n_rot; ++r1) {
                 auto [i, j] = rot_pairs[r1];
@@ -349,7 +352,6 @@ class REKSGradientEngine {
         const int n_mfon  = static_cast<int>(sa_cassette.m_geminals_active.size());
         const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
         const int n_micro = sa_cassette.n_catalog_microstates();
-        const auto* microstates = sa_cassette.microstate_table();
 
         std::vector<double> H_om(n_rot * n_mfon, 0.0);
         thread_local std::vector<double> dC_K, d2C_K;
@@ -363,12 +365,16 @@ class REKSGradientEngine {
                 const double w_K = sa_cassette.K_weights[k];
                 sa_cassette.compute_m_weight_derivs(K, g_abs, fons, dC_K, d2C_K);
 
-                for (int L : sa_cassette.microstates_active) {
+                // dC_K is nonzero only for K's own catalog microstate writes, so
+                // iterate those (catalog-indexed; extra determinants have no
+                // m-FON dependence and are excluded by construction).
+                for (int L : sa_cassette.diag_deps(K).microstate_writes) {
                     if (std::abs(dC_K[L]) < 1e-14) continue;
                     double** Fa = F_MO_alpha_L[L]->pointer(0);
                     double** Fb = F_MO_beta_L[L]->pointer(0);
-                    const auto& alpha = microstates[L].alpha;
-                    const auto& beta  = microstates[L].beta;
+                    const auto& m     = sa_cassette.microstate(L);
+                    const auto& alpha = m.alpha;
+                    const auto& beta  = m.beta;
 
                     int idx = 0;
                     for (int i = 0; i < n_act; ++i) {

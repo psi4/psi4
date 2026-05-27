@@ -48,11 +48,14 @@ namespace scf {
 void compute_weights(const studio::Reel&       reel,
                      const studio::Cassette&   sa_cassette,
                      std::vector<double>&    C_L) {
-    const int n_micro_studio = sa_cassette.n_catalog_microstates();
-    C_L.assign(static_cast<size_t>(n_micro_studio), 0.0);
+    const int n_catalog     = sa_cassette.n_catalog_microstates();
+    const int n_micro_total = sa_cassette.n_total_microstates();
+    C_L.assign(static_cast<size_t>(n_micro_total), 0.0);
 
+    // C_K scratch holds catalog-L weights only (compute_C_L writes catalog
+    // microstates); the extra determinants get a constant weight below.
     thread_local std::vector<double> C_K;
-    if (static_cast<int>(C_K.size()) < n_micro_studio) C_K.resize(n_micro_studio);
+    if (static_cast<int>(C_K.size()) < n_catalog) C_K.resize(n_catalog);
     const int n_K = static_cast<int>(sa_cassette.K_indices.size());
     for (int i = 0; i < n_K; ++i) {
         const int    K   = sa_cassette.K_indices[i];
@@ -61,6 +64,11 @@ void compute_weights(const studio::Reel&       reel,
         for (int L : sa_cassette.config_microstate_writes(K))
             C_L[L] += w_K * C_K[L];
     }
+
+    // Extra determinants carry a fixed, FON-independent ensemble weight.
+    const int n_extra = sa_cassette.n_extra_microstates();
+    for (int e = 0; e < n_extra; ++e)
+        C_L[n_catalog + e] = sa_cassette.extra_weights[e];
 }
 
 double compute_E_SA(const studio::Cassette&      sa_cassette,
@@ -89,6 +97,8 @@ void compute_all_f_eff(const studio::Cassette&     sa_cassette,
         sa_cassette.compute_C_L(sa_cassette.K_indices[i], fons, C_K_cache[i]);
     }
 
+    const int n_extra = sa_cassette.n_extra_microstates();
+
     f_eff.assign(n_active, 0.0);
     for (int orbital_idx = 0; orbital_idx < n_active; ++orbital_idx) {
         double fe = 0.0;
@@ -102,6 +112,13 @@ void compute_all_f_eff(const studio::Cassette&     sa_cassette,
                            m.alpha[orbital_idx] + m.beta[orbital_idx]);
             }
             fe += w_K * occ;
+        }
+        // Extra determinants enter the ensemble occupation at their fixed weight
+        // (same f_eff = 0.5 * sum_L C_L * occ_L form, extended to all C_L != 0).
+        for (int e = 0; e < n_extra; ++e) {
+            const auto& m = sa_cassette.microstate(n_micro + e);
+            fe += sa_cassette.extra_weights[e] * static_cast<double>(
+                      m.alpha[orbital_idx] + m.beta[orbital_idx]);
         }
         f_eff[orbital_idx] = 0.5 * fe;
     }
@@ -441,7 +458,11 @@ void build_sa_focks_MO(
     const std::vector<SharedMatrix>& V_xc_alpha_L = reel.V_xc_alpha_L;
     const std::vector<SharedMatrix>& V_xc_beta_L  = reel.V_xc_beta_L;
     const int n_active = cassette.n_active_orbitals();
-    const int n_micro  = cassette.n_catalog_microstates();
+    // Companion scalars are indexed by global L (catalog + extra). Size to the
+    // reel's calculation extent, not the catalog count: build_sa_focks_MO is
+    // also called with SI cassettes (no extra) sharing this reel, so a catalog-
+    // count guard would shrink the array and OOB on the SA pool's extra L.
+    const int n_micro_total = static_cast<int>(reel.E_L.size());
 
     // Fock-basis MOs for the AO->MO transform; the caller snapshots these into
     // reel.Ca_fock_transform once per SCF iter so compute_si() reuses the same
@@ -465,9 +486,9 @@ void build_sa_focks_MO(
     const double beta_lrc  = is_x_lrc ? functional.x_beta() : 0.0;
     const bool needs_xc    = functional.needs_xc();
 
-    if (static_cast<int>(reel.E_Fa_L.size()) != n_micro) {
-        reel.E_Fa_L.assign(n_micro, 0.0);
-        reel.E_Fb_L.assign(n_micro, 0.0);
+    if (static_cast<int>(reel.E_Fa_L.size()) != n_micro_total) {
+        reel.E_Fa_L.assign(n_micro_total, 0.0);
+        reel.E_Fb_L.assign(n_micro_total, 0.0);
     }
 
     auto assemble_K_pat = [&](int p, SharedMatrix out) {

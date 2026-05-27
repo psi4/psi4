@@ -44,15 +44,19 @@ std::vector<T> sorted_unique_from_set(const std::set<T>& s) {
 
 }  // namespace
 
-Cassette make_cassette(Catalog           catalog,
-                       std::vector<int>    K_indices,
-                       std::vector<double> K_weights,
-                       CassetteRole        role) {
+Cassette make_cassette(Catalog                 catalog,
+                       std::vector<int>          K_indices,
+                       std::vector<double>       K_weights,
+                       CassetteRole              role,
+                       std::vector<Microstate>   extra_microstates,
+                       std::vector<double>       extra_weights) {
     Cassette c;
     c.catalog_   = catalog;
     c.variant   = catalog.variant;
     c.K_indices = std::move(K_indices);
     c.K_weights = std::move(K_weights);
+    c.extra_microstates = std::move(extra_microstates);
+    c.extra_weights     = std::move(extra_weights);
 
     std::set<int>      ms_set, ngem_set, mgem_set;
     std::set<DeltaKey> delta_set;
@@ -93,7 +97,16 @@ Cassette make_cassette(Catalog           catalog,
     c.m_geminals_active  = sorted_unique_from_set(mgem_set);
     c.deltas_active      = sorted_unique_from_set(delta_set);
 
-    c.active_L.assign(catalog.data->n_microstates, 0);
+    // Runtime extra determinants occupy global L in [n_catalog, n_micro_total) and are
+    // always active in the SA pool. They are appended at the tail (every extra L
+    // exceeds any catalog L) so microstates_active stays sorted-unique. Empty
+    // for SI pools, so this is a no-op there.
+    const int n_catalog = catalog.data->n_microstates;
+    const int n_extra   = static_cast<int>(c.extra_microstates.size());
+    for (int e = 0; e < n_extra; ++e)
+        c.microstates_active.push_back(n_catalog + e);
+
+    c.active_L.assign(n_catalog + n_extra, 0);
     for (int L : c.microstates_active) c.active_L[L] = 1;
 
     c.w_configs.assign(catalog.data->n_configs, 0.0);
@@ -169,11 +182,9 @@ const DiagDeps& Cassette::diag_deps(int K) const {
 }
 
 const Microstate& Cassette::microstate(int L) const {
-    return catalog_.data->microstates[L];
-}
-
-const Microstate* Cassette::microstate_table() const {
-    return catalog_.data->microstates;
+    const int n_catalog = catalog_.data->n_microstates;
+    return L < n_catalog ? catalog_.data->microstates[L]
+                         : extra_microstates[L - n_catalog];
 }
 
 const LagrangianPair& Cassette::lagrangian_pair(int p) const {
@@ -235,7 +246,7 @@ CallSheet build_call_sheet(Catalog                    catalog,
     // is indexed by occupation bitmask, one alpha + one beta per microstate).
     std::set<int> bm_set;
     for (int L : plan.si_sa_active) {
-        const auto& m = catalog.data->microstates[L];
+        const auto& m = sa_cassette.microstate(L);
         bm_set.insert(base_density_index(m, n_active, /*beta=*/false));
         bm_set.insert(base_density_index(m, n_active, /*beta=*/true));
     }
@@ -246,7 +257,7 @@ CallSheet build_call_sheet(Catalog                    catalog,
     // filled once at the PostSCF boundary from the converged orbitals.
     std::set<int> sa_bm_set;
     for (int L : plan.sa_active) {
-        const auto& m = catalog.data->microstates[L];
+        const auto& m = sa_cassette.microstate(L);
         sa_bm_set.insert(base_density_index(m, n_active, /*beta=*/false));
         sa_bm_set.insert(base_density_index(m, n_active, /*beta=*/true));
     }

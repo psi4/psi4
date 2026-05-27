@@ -55,14 +55,14 @@ struct Cassette {
     std::vector<DeltaKey>      deltas_active;
 
     // Convenience views
-    std::vector<std::int8_t>   active_L;               // global-L -> is-active in this pool; size n_microstates
+    std::vector<std::int8_t>   active_L;               // global-L -> is-active in this pool; size n_total_microstates
     std::vector<double>        w_configs;             // size n_configs
 
-    bool operator==(const Cassette& o) const {
-        return variant   == o.variant
-            && K_indices == o.K_indices
-            && K_weights == o.K_weights;
-    }
+    // Runtime SA-only extra determinants: occupation records and constant
+    // weights for global L in [n_catalog_microstates, n_total_microstates).
+    // Empty for an SI pool (SI never sees extra) and for the default SA pool.
+    std::vector<Microstate>    extra_microstates;
+    std::vector<double>        extra_weights;
 
     // ----- Capability forwarders ----------------------------------------------
     // The cassette is the SOLE holder of the Catalog and the SOLE authority on
@@ -102,11 +102,11 @@ struct Cassette {
     // never from Catalog): per-config microstate support and microstate records.
     const std::vector<int>& config_microstate_writes(int K) const;
     const DiagDeps&         diag_deps(int K) const;
+    // Sole occupation dispatcher over the global-L space: catalog records for
+    // L < n_catalog_microstates, runtime extra determinants beyond. Every
+    // consumer that iterates microstates()/microstates_active reads occupation
+    // through this.
     const Microstate&       microstate(int L) const;
-    // Raw microstate table for global-L indexing in hot loops (mirrors the
-    // n/m_geminal_templates() pointer accessors); index only with global L drawn
-    // from microstates(), never sweep [0, n_catalog_microstates).
-    const Microstate*       microstate_table() const;
     const LagrangianPair&   lagrangian_pair(int p) const;
     const GeminalTemplate*  n_geminal_templates() const;
     const GeminalTemplate*  m_geminal_templates() const;
@@ -141,17 +141,30 @@ struct Cassette {
     }
     bool active(int L) const { return active_L[L] != 0; }
 
+    // Runtime extra-determinant counts. n_total_microstates is the calculation's
+    // global-L extent (catalog + extra) -- the size the Reel allocates per-L
+    // storage to. n_catalog_microstates stays the immutable catalog dimension.
+    int n_extra_microstates() const {
+        return static_cast<int>(extra_microstates.size());
+    }
+    int n_total_microstates() const {
+        return n_catalog_microstates() + n_extra_microstates();
+    }
+
    private:
     Catalog catalog_{};  // set by make_cassette
 
     friend Cassette make_cassette(Catalog, std::vector<int>, std::vector<double>,
-                                  CassetteRole);
+                                  CassetteRole, std::vector<Microstate>,
+                                  std::vector<double>);
 };
 
-Cassette make_cassette(Catalog           catalog,
-                       std::vector<int>    K_indices,
-                       std::vector<double> K_weights,
-                       CassetteRole        role);
+Cassette make_cassette(Catalog                 catalog,
+                       std::vector<int>          K_indices,
+                       std::vector<double>       K_weights,
+                       CassetteRole              role,
+                       std::vector<Microstate>   extra_microstates = {},
+                       std::vector<double>       extra_weights     = {});
 
 /// Run-wide active set, computed once at init from the cassettes' dependency
 /// unions. Indices are GLOBAL catalog L; there is no
@@ -179,7 +192,8 @@ struct CallSheet {
 
 /// Build the CallSheet from the SA cassette and the SI cassettes. Pure
 /// function: walks each cassette's microstates_active and decodes occupation
-/// bitmasks from catalog.data->microstates. No allocation, no side effects.
+/// bitmasks through sa_cassette.microstate(L) (dispatches extra determinants).
+/// No allocation, no side effects.
 CallSheet build_call_sheet(Catalog                    catalog,
                        const Cassette&              sa_cassette,
                        const std::vector<Cassette>& si_cassettes);

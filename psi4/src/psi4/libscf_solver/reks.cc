@@ -2278,35 +2278,86 @@ void REKS::reks_common_init() {
         }
     }
 
-    // SA weights.
-    const int n_total_sa = (int)sa_Ks.size();
-    std::vector<double> sa_weights;
+    // SA extra determinants: arbitrary runtime Slater determinants added to the
+    // SA ensemble (orbital optimization only; absent from SI). Each is a single
+    // microstate with occupation [alpha(M) | beta(M)] and a fixed weight.
+    const int n_active_orb = catalog_.data->n_active_orbitals;
+    const int n_active_elec = catalog_.data->n_electrons;
+    std::vector<reks::studio::Microstate> extra_microstates;
+    if (alias_changed(options_, "SA_REKS_EXTRA", "REKS_SA_EXTRA")) {
+        Data& src = read_alias(options_, "SA_REKS_EXTRA", "REKS_SA_EXTRA");
+        const int n = (int)src.size();
+        extra_microstates.reserve(n);
+        for (int i = 0; i < n; ++i) {
+            Data& occ = src[i];
+            if ((int)occ.size() != 2 * n_active_orb) {
+                throw PSIEXCEPTION(
+                    "SA_REKS_EXTRA[" + std::to_string(i) + "]: expected " +
+                    std::to_string(2 * n_active_orb) +
+                    " occupation entries [alpha(M)|beta(M)], got " +
+                    std::to_string(occ.size()));
+            }
+            reks::studio::Microstate m{};
+            int n_e = 0;
+            for (int j = 0; j < 2 * n_active_orb; ++j) {
+                const int v = (int)occ[j].to_double();
+                if (v != 0 && v != 1) {
+                    throw PSIEXCEPTION(
+                        "SA_REKS_EXTRA[" + std::to_string(i) + "][" + std::to_string(j) +
+                        "] = " + std::to_string(v) + " (occupations must be 0 or 1)");
+                }
+                if (j < n_active_orb) m.alpha[j] = static_cast<int8_t>(v);
+                else                  m.beta[j - n_active_orb] = static_cast<int8_t>(v);
+                n_e += v;
+            }
+            if (n_e != n_active_elec) {
+                throw PSIEXCEPTION(
+                    "SA_REKS_EXTRA[" + std::to_string(i) + "]: electron count " +
+                    std::to_string(n_e) + " != active n_electrons " +
+                    std::to_string(n_active_elec));
+            }
+            extra_microstates.push_back(m);
+        }
+    }
+    const int n_extra = (int)extra_microstates.size();
+
+    // SA weights over the full pool: config weights first, then extra-determinant
+    // weights. Length = n_configs_selected + n_extra; non-negative, sum to 1.
+    const int n_pool = (int)sa_Ks.size() + n_extra;
+    std::vector<double> sa_weights;     // config weights (size sa_Ks.size())
+    std::vector<double> extra_weights;  // extra weights  (size n_extra)
     if (alias_changed(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS")) {
         Data& src = read_alias(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS");
-        if ((int)src.size() != n_total_sa) {
+        if ((int)src.size() != n_pool) {
             throw PSIEXCEPTION(
-                "SA_REKS_WEIGHTS: expected " + std::to_string(n_total_sa) +
+                "SA_REKS_WEIGHTS: expected " + std::to_string(n_pool) +
                 " values (SA_REKS_CONFIGS=" + std::to_string(sa_Ks.size()) +
+                " + SA_REKS_EXTRA=" + std::to_string(n_extra) +
                 "), got " + std::to_string(src.size()));
         }
-        sa_weights.reserve(n_total_sa);
-        for (int i = 0; i < n_total_sa; ++i) sa_weights.push_back(src[i].to_double());
+        std::vector<double> all;
+        all.reserve(n_pool);
+        for (int i = 0; i < n_pool; ++i) all.push_back(src[i].to_double());
         double sum = 0.0;
-        for (int i = 0; i < n_total_sa; ++i) {
-            if (sa_weights[i] < 0.0) {
+        for (int i = 0; i < n_pool; ++i) {
+            if (all[i] < 0.0) {
                 throw PSIEXCEPTION(
                     "SA_REKS_WEIGHTS[" + std::to_string(i) +
-                    "] = " + std::to_string(sa_weights[i]) + " < 0 (must be non-negative)");
+                    "] = " + std::to_string(all[i]) + " < 0 (must be non-negative)");
             }
-            sum += sa_weights[i];
+            sum += all[i];
         }
         if (std::abs(sum - 1.0) > 1.0e-8) {
             throw PSIEXCEPTION(
                 "SA_REKS_WEIGHTS: sum = " + std::to_string(sum) +
                 " differs from 1.0 by more than 1e-8");
         }
+        sa_weights.assign(all.begin(), all.begin() + sa_Ks.size());
+        extra_weights.assign(all.begin() + sa_Ks.size(), all.end());
     } else {
-        sa_weights = reks::studio::uniform_weights(n_total_sa);
+        std::vector<double> all = reks::studio::uniform_weights(n_pool);
+        sa_weights.assign(all.begin(), all.begin() + sa_Ks.size());
+        extra_weights.assign(all.begin() + sa_Ks.size(), all.end());
     }
 
     // SI si_cassettes: list-of-lists of indices or names. Empty inner lists dropped.
@@ -2411,16 +2462,21 @@ void REKS::reks_common_init() {
 
     // Catalog dispatch wiring. Variant support already gated above
     // (variant_supported -> make_catalog) before the SA/SI option reads.
-    reks::studio::allocate_reel(reel_, catalog_, nsopi_, nso_);
+    reks::studio::allocate_reel(reel_, catalog_, nsopi_, nso_, n_extra);
 
     si_cassettes_.clear();
 
-    // SA cassette: SA K-indices from SA_REKS_CONFIGS + per-K weights.
+    // SA cassette: SA K-indices from SA_REKS_CONFIGS + per-K weights, plus any
+    // runtime extra determinants (SA_REKS_EXTRA) and their fixed weights.
     std::vector<int>    sa_K_copy(sa_Ks);
     std::vector<double> sa_weight_copy(sa_weights);
+    std::vector<reks::studio::Microstate> extra_ms_copy(extra_microstates);
+    std::vector<double> extra_weight_copy(extra_weights);
     sa_cassette_ = reks::studio::make_cassette(catalog_, std::move(sa_K_copy),
                                           std::move(sa_weight_copy),
-                                          reks::studio::CassetteRole::SA);
+                                          reks::studio::CassetteRole::SA,
+                                          std::move(extra_ms_copy),
+                                          std::move(extra_weight_copy));
 
     // m-FON seeding reads the SA cassette's active m-geminal pool and writes the
     // global FON snapshot, so both must already exist (sa_cassette_ above, reel_
@@ -2563,7 +2619,7 @@ void REKS::print_memory_footprint(const std::string& tag) const {
 
     const int nso = nsopi_[0];
     const int n_sa = n_sa_microstates();
-    const int n_micro = n_microstates();
+    const int n_micro = sa_cassette_.n_total_microstates();  // per-L reel arrays are this long
     const int n_active = sa_cassette_.n_active_orbitals();
     const int n_base = (1 << sa_cassette_.n_active_orbitals());
 
@@ -2690,7 +2746,7 @@ void REKS::compute_weighting_factors() {
         }
         outfile->Printf("\n");
 
-        int n_micro = n_microstates();
+        int n_micro = sa_cassette_.n_total_microstates();
         double sum = 0.0;
         for (int L = 0; L < n_micro; ++L) {
             outfile->Printf("  C_L[%d] = %12.8f\n", L, reel_.C_L[L]);

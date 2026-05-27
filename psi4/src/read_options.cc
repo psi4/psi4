@@ -1688,10 +1688,11 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("SA_REKS_CONFIGS", new ArrayType());
         /*- Alias for SA_REKS_CONFIGS. Specify only one of the two. -*/
         options.add("REKS_SA_CONFIGS", new ArrayType());
-        /*- SA-REKS weights for SA_REKS_CONFIGS.
-            Length = len(SA_REKS_CONFIGS).
+        /*- SA-REKS weights for the SA pool.
+            Length = len(SA_REKS_CONFIGS) + len(SA_REKS_EXTRA); config weights
+            first, then extra-determinant weights.
             Values must be non-negative and sum to 1.0 (tolerance 1e-8).
-            If unset, equal distribution 1/n across SA entries.
+            If unset, equal distribution 1/n across all pool entries.
             Alias: REKS_SA_WEIGHTS (specify only one of the two; throws if both set). -*/
         options.add("SA_REKS_WEIGHTS", new ArrayType());
         /*- Alias for SA_REKS_WEIGHTS. Specify only one of the two. -*/
@@ -1705,6 +1706,16 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("SI_REKS_CONFIGS", new ArrayType());
         /*- Alias for SI_REKS_CONFIGS. Specify only one of the two. -*/
         options.add("REKS_SI_CONFIGS", new ArrayType());
+        /*- SA-REKS extra determinants: list-of-lists. Each inner list is one
+            Slater determinant's occupation vector [alpha(M) | beta(M)] of length
+            2*M (M = active orbitals), entries 0 or 1, summing to the active
+            electron count. Each enters the SA ensemble (orbital optimization)
+            with a fixed weight from SA_REKS_WEIGHTS but is absent from the SI
+            Hamiltonian. The catalog is unchanged.
+            Alias: REKS_SA_EXTRA (specify only one of the two; throws if both set). -*/
+        options.add("SA_REKS_EXTRA", new ArrayType());
+        /*- Alias for SA_REKS_EXTRA. Specify only one of the two. -*/
+        options.add("REKS_SA_EXTRA", new ArrayType());
         /*- Threshold for coupling (Wrs) to be considered significant. -*/
         options.add_double("REKS_COUPLING_THRESHOLD", 0.0);
         /*- Initial m-FON (inter-pair coupling) values per m-geminal.
