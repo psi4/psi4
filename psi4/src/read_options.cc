@@ -1706,10 +1706,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("SI_REKS_CONFIGS", new ArrayType());
         /*- Alias for SI_REKS_CONFIGS. Specify only one of the two. -*/
         options.add("REKS_SI_CONFIGS", new ArrayType());
-        /*- Orbital localization method for REKS active orbitals. -*/
-        options.add_str("REKS_LOCALIZATION", "NONE", "NONE BOYS");
-        /*- Iteration number after which to freeze localization. -*/
-        options.add_int("REKS_LOCALIZATION_FREEZE", 0);
         /*- Threshold for coupling (Wrs) to be considered significant. -*/
         options.add_double("REKS_COUPLING_THRESHOLD", 0.0);
         /*- Initial m-FON (inter-pair coupling) values per m-geminal.

@@ -19,7 +19,6 @@ reks_opts = {
     'reference':            'reks',
     'reks':                 [2, 2, 0, 0],
     'reks_sa_weights':      [0.5, 0.5],
-    'reks_localization':    'none',
     'level_shift':          0.6,
     'level_shift_adapt':    True,
     'reks_use_trah':        True,

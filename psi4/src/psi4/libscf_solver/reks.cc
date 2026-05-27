@@ -42,7 +42,6 @@
 #include "psi4/libqt/qt.h"
 #include "psi4/libmints/basisset.h"
 #include "psi4/libmints/molecule.h"
-#include "psi4/libmints/local.h"
 #include "psi4/libmints/mintshelper.h"
 #include "psi4/physconst.h"
 
@@ -86,6 +85,22 @@ class ScopedStage {
     const char* key_;
     std::chrono::steady_clock::time_point start_;
 };
+
+// Default SA pool indices, used when the user does not set SA_REKS_CONFIGS.
+// Pool selection is a host policy (the run decides its default pool), not catalog
+// knowledge, so it lives here rather than in Layer 0. The count is variant-fixed
+// (REKS22: 2, REKS44: 3, REKS66: 4); the prefix {0,1,...} matches the codegen
+// K-ordering that places the SA configurations first.
+std::vector<int> default_sa_indices(const reks::studio::Catalog& s) {
+    using reks::studio::Variant;
+    switch (s.variant) {
+        case Variant::Reks22_Scheme0_Spin0: return {0, 1};
+        case Variant::Reks44_Scheme0_Spin0: return {0, 1, 2};
+        case Variant::Reks44_Scheme1_Spin0: return {0, 1, 2};
+        case Variant::Reks66_Scheme0_Spin0: return {0, 1, 2, 3};
+    }
+    throw PSIEXCEPTION("default_sa_indices: unknown Catalog::variant");
+}
 
 // Returns true iff user assigned a value to either form of an alias pair.
 bool alias_changed(Options& opts,
@@ -531,14 +546,12 @@ void REKS::finalize() {
 
         bool mo_consistency_printed = false;
         for (size_t i = 0; i < si_cassettes_.size(); ++i) {
-            current_si_idx_   = static_cast<int>(i);
-            si_result_        = si_results_[i];
-
             const reks::studio::Cassette& cassette = si_cassettes_[i];
+            const reks::SIResult&         sir      = si_results_[i];
             // Module id = the cassette's position in SI_REKS_CONFIGS; keys the
             // per-module "K=<id>" wfn variables, unique and addressable by index.
             const int module_id = static_cast<int>(i);
-            SIProperties props = compute_state_properties();
+            SIProperties props = compute_state_properties(cassette, sir);
 
             const auto& sa_micro = sa_cassette_.microstates();
             if (!sa_micro.empty() &&
@@ -571,24 +584,21 @@ void REKS::finalize() {
                     sa_cassette_, reks::studio::lagrangian_pairs_view(*catalog_.data),
                     reel_.lagrangians, pair_eris_for_print);
 
-                print_si_hamiltonian_overlap();
-                reks::report::print_adiabatic_energies(si_result_);
-                reks::report::print_excitation_energies(si_result_);
+                print_si_hamiltonian_overlap(cassette, sir);
+                reks::report::print_adiabatic_energies(sir);
+                reks::report::print_excitation_energies(sir);
 
-                print_state_dipoles(props, module_id);
+                print_state_dipoles(props, module_id, sir);
             }
 
-            register_si_wfn_variables(module_id, si_result_, props,
-                                      /*primary_alias=*/ i == 0);
+            register_si_wfn_variables(module_id, sir, props,
+                                      /*primary_alias=*/ i == 0, cassette);
 
-            auto nos = compute_state_natural();
-            print_state_natural(nos, module_id);
+            auto nos = compute_state_natural(cassette, sir);
+            print_state_natural(nos, module_id, cassette, sir);
             register_natural_wfn_variables(module_id, nos,
                                            /*primary_alias=*/ i == 0);
         }
-        current_si_idx_ = -1;
-
-        si_result_ = si_results_[0];
     }
 
     if (uv_potential_) {
@@ -2150,9 +2160,6 @@ void REKS::reks_common_init() {
     int reks_dbg = options_.get_int("REKS_DEBUG");
     reks_debug_ = (reks_dbg >= 0) ? reks_dbg : options_.get_int("DEBUG");
 
-    localization_type_ = options_.get_str("REKS_LOCALIZATION");
-    localization_done_ = false;
-
     si_computed_ = false;
 
     if (options_["REKS_INITIAL_M_FON"].has_changed()) {
@@ -2180,11 +2187,6 @@ void REKS::reks_common_init() {
     ipr_method_ = options_.get_str   ("REKS_DELOC_IPR_METHOD");
     if (lambda_ipr_ < 0.0)
         throw PSIEXCEPTION("REKS_DELOC_IPR_PENALTY must be >= 0");
-    if (lambda_ipr_ > 0.0 && localization_type_ != "NONE")
-        throw PSIEXCEPTION(
-            "[IPR] REKS_LOCALIZATION=BOYS is incompatible with "
-            "REKS_DELOC_IPR_PENALTY>0. Set IPR penalty to 0 to force "
-            "localization, or switch localization off.");
 
     build_ipr_static_data();
 
@@ -2246,7 +2248,7 @@ void REKS::reks_common_init() {
         sa_Ks.reserve(n);
         for (int i = 0; i < n; ++i) sa_Ks.push_back((int)src[i].to_double());
     } else {
-        sa_Ks = reks::studio::default_sa_indices(catalog_);
+        sa_Ks = default_sa_indices(catalog_);
     }
     {
         std::set<int> seen;
@@ -2421,14 +2423,16 @@ void REKS::reks_common_init() {
     std::vector<int>    sa_K_copy(sa_Ks);
     std::vector<double> sa_weight_copy(sa_weights);
     sa_cassette_ = reks::studio::make_cassette(catalog_, std::move(sa_K_copy),
-                                          std::move(sa_weight_copy));
+                                          std::move(sa_weight_copy),
+                                          reks::studio::CassetteRole::SA);
 
     // SI cassettes: one per non-empty si_cassette.
     si_cassettes_.reserve(si_lists.size());
     for (const auto& sl : si_lists) {
         std::vector<int> sl_copy(sl);
         si_cassettes_.push_back(
-            reks::studio::make_cassette(catalog_, std::move(sl_copy), {}));
+            reks::studio::make_cassette(catalog_, std::move(sl_copy), {},
+                                        reks::studio::CassetteRole::SI));
     }
 
     // Run-wide active set: allocation ceiling + global-L membership, fixed for
@@ -3589,13 +3593,6 @@ void REKS::form_D() {
         outfile->Printf("\n");
     }
     Da_->gemm(false, true, 1.0, C_occ_cache_, C_occ_cache_, 0.0);
-
-    // 1.5. Apply orbital localization (once only)
-    //      Localize on first iteration to establish GVB pair structure.
-    //      Coupling operator F_pq maintains orbital identity during subsequent SCF.
-    if (localization_type_ != "NONE" && !localization_done_) {
-        localize_active_space();
-    }
 
     // 2. Build REKS-specific base densities from current Ca_
     build_base_densities();
@@ -5109,13 +5106,14 @@ SharedMatrix REKS::SI_overlap() const {
 
 // Post-SCF state properties: compute -> print -> register pipeline.
 
-REKS::SIProperties REKS::compute_state_properties() const {
+REKS::SIProperties REKS::compute_state_properties(
+    const reks::studio::Cassette& cassette, const reks::SIResult& sir) const {
     timer_on("REKS: compute_state_properties");
     ScopedStage _ss_csp(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "state_properties");
     SIProperties out;
 
     // RDM-based path requires diabatic-RDM codegen support.
-    if (si_result_.n_states < 1 || si_result_.coeffs.empty()) {
+    if (sir.n_states < 1 || sir.coeffs.empty()) {
         timer_off("REKS: compute_state_properties");
         return out;
     }
@@ -5126,7 +5124,7 @@ REKS::SIProperties REKS::compute_state_properties() const {
         return out;
     }
 
-    const int n_si    = si_result_.n_states;
+    const int n_si    = sir.n_states;
     const int N_act   = catalog_.data->n_active_orbitals;
     const int n_pairs = n_si * (n_si - 1) / 2;
     const size_t N2   = static_cast<size_t>(N_act) * N_act;
@@ -5163,9 +5161,7 @@ REKS::SIProperties REKS::compute_state_properties() const {
             mu_core[axis] += 2.0 * mo_dip[axis]->get(p, p);
 
     std::vector<double> rho_adiab =
-        reks::rdm::adiabatic(reel_,
-                                      si_cassettes_[current_si_idx_],
-                                      si_result_);
+        reks::rdm::adiabatic(reel_, cassette, sir);
 
     // Active-block MO dipole: d_act[axis][p*N+q] = mo_dip[axis](MO_p, MO_q).
     std::array<std::vector<double>, 3> d_act;
@@ -5181,8 +5177,8 @@ REKS::SIProperties REKS::compute_state_properties() const {
     // c^T S c per state -- null-space gate (~0 = Tikhonov artifact, ~1 = physical).
     std::vector<double> cTSc(n_si, 0.0);
     {
-        const auto& S = si_result_.overlap;
-        const auto& c = si_result_.coeffs;
+        const auto& S = sir.overlap;
+        const auto& c = sir.coeffs;
         std::vector<double> Sc(n_si);
         for (int I = 0; I < n_si; ++I) {
             std::fill(Sc.begin(), Sc.end(), 0.0);
@@ -5229,7 +5225,7 @@ REKS::SIProperties REKS::compute_state_properties() const {
             } else {
                 for (int axis = 0; axis < 3; ++axis)
                     out.trans_dipole[idx][axis] = contract_axis(I, J, axis);
-                double dE  = si_result_.energies[J] - si_result_.energies[I];
+                double dE  = sir.energies[J] - sir.energies[I];
                 double mu2 = 0.0;
                 for (int a = 0; a < 3; ++a)
                     mu2 += out.trans_dipole[idx][a] * out.trans_dipole[idx][a];
@@ -5248,12 +5244,13 @@ REKS::SIProperties REKS::compute_state_properties() const {
 void REKS::print_state_properties_header(int K) const {
     const std::string ml = reks::report::method_label(
         sa_cassette_,
-        static_cast<int>(reks::studio::default_sa_indices(catalog_).size()),
+        static_cast<int>(default_sa_indices(catalog_).size()),
         catalog_.data->n_configs);
     outfile->Printf("\n  ==> %s State Properties (K=%d) <==\n\n", ml.c_str(), K);
 }
 
-void REKS::print_state_dipoles(const SIProperties& props, int K) const {
+void REKS::print_state_dipoles(const SIProperties& props, int K,
+                               const reks::SIResult& sir) const {
     (void)K;
     const int n_si = static_cast<int>(props.perm_dipole.size());
     if (n_si < 1) return;
@@ -5282,7 +5279,7 @@ void REKS::print_state_dipoles(const SIProperties& props, int K) const {
     idx = 0;
     for (int I = 0; I < n_si; I++) {
         for (int J = I + 1; J < n_si; J++) {
-            double dE = si_result_.energies[J] - si_result_.energies[I];
+            double dE = sir.energies[J] - sir.energies[I];
             outfile->Printf("      S%d -> S%-6d %12.5f %12.4f\n", I, J, props.osc_str[idx],
                             dE * pc_hartree2ev);
             idx++;
@@ -5295,7 +5292,8 @@ void REKS::print_state_dipoles(const SIProperties& props, int K) const {
 void REKS::register_si_wfn_variables(int K,
                                      const reks::SIResult& sir,
                                      const SIProperties& props,
-                                     bool primary_alias) {
+                                     bool primary_alias,
+                                     const reks::studio::Cassette& cassette) {
     // Per-module key "<BASE> K=<K>"; primary_alias also aliases the bare base name.
     // Names must not end with "DIPOLE" (Psi4 reshapes to (3,)) -- use "DIPOLES".
     const std::string suf = " K=" + std::to_string(K);
@@ -5364,8 +5362,7 @@ void REKS::register_si_wfn_variables(int K,
         const int N_act = catalog_.data->n_active_orbitals;
         ScopedStage _ss_bdr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "build_diabatic_rdm");
         std::vector<double> rho_diab =
-            reks::rdm::diabatic(reel_,
-                                         si_cassettes_[current_si_idx_]);
+            reks::rdm::diabatic(reel_, cassette);
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
         auto rho_mat = std::make_shared<Matrix>(
             "SSR ONE-RDM DIABATIC" + suf, n * n, N_act * N_act);
@@ -5430,10 +5427,11 @@ void REKS::register_si_wfn_variables(int K,
 // compute/print/register split used for SIProperties.
 
 reks::StateNaturalOrbitals
-REKS::compute_state_natural() const {
+REKS::compute_state_natural(const reks::studio::Cassette& cassette,
+                            const reks::SIResult& sir) const {
     timer_on("REKS: compute_state_natural");
     ScopedStage _ss_csn(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "state_natural");
-    if (si_result_.n_states < 1 || !catalog_.data) {
+    if (sir.n_states < 1 || !catalog_.data) {
         timer_off("REKS: compute_state_natural");
         return {};
     }
@@ -5441,8 +5439,7 @@ REKS::compute_state_natural() const {
         timer_off("REKS: compute_state_natural");
         return {};
     }
-    auto result = reks::naturals::compute(
-        reel_, si_cassettes_[current_si_idx_], si_result_);
+    auto result = reks::naturals::compute(reel_, cassette, sir);
     timer_off("REKS: compute_state_natural");
     _ss_csn.release();
     if (reks_debug_ >= 1) log_post_scf_summary_("state_natural");
@@ -5450,21 +5447,18 @@ REKS::compute_state_natural() const {
 }
 
 void REKS::print_state_natural(
-    const reks::StateNaturalOrbitals& nos, int K) const {
+    const reks::StateNaturalOrbitals& nos, int K,
+    const reks::studio::Cassette& cassette, const reks::SIResult& sir) const {
     const int n_si = nos.n_states;
     const int N    = nos.n_active;
     if (n_si < 1 || N < 1) return;
 
     const std::string ml = reks::report::method_label(
         sa_cassette_,
-        static_cast<int>(reks::studio::default_sa_indices(catalog_).size()),
+        static_cast<int>(default_sa_indices(catalog_).size()),
         catalog_.data->n_configs);
 
-    std::vector<int> slice_K;
-    if (current_si_idx_ >= 0 &&
-        current_si_idx_ < static_cast<int>(si_cassettes_.size())) {
-        slice_K = si_cassettes_[current_si_idx_].K_indices;
-    }
+    const std::vector<int>& slice_K = cassette.K_indices;
     auto slice_name = [&](int J) -> std::string {
         const int idx = (static_cast<int>(slice_K.size()) == n_si) ? slice_K[J] : J;
         return reks::report::si_config_name(sa_cassette_, idx);
@@ -5486,8 +5480,8 @@ void REKS::print_state_natural(
 
     // Table A: full SI eigenvector composition (full audit trail; the >5% subset
     // is already printed by diagonalize_hamiltonian).
-    if (!si_result_.coeffs.empty() &&
-        static_cast<int>(si_result_.coeffs.size()) == n_si * n_si) {
+    if (!sir.coeffs.empty() &&
+        static_cast<int>(sir.coeffs.size()) == n_si * n_si) {
         outfile->Printf("\n    Table A: SI eigenvector composition (full)\n");
         outfile->Printf("    ------------------------------------------\n");
 
@@ -5504,10 +5498,10 @@ void REKS::print_state_natural(
             outfile->Printf("\n");
             for (int k = 0; k < n_si; ++k) {
                 const double E_k =
-                    (k < static_cast<int>(si_result_.energies.size())) ? si_result_.energies[k] : 0.0;
+                    (k < static_cast<int>(sir.energies.size())) ? sir.energies[k] : 0.0;
                 outfile->Printf("      %-3d  %+20.12f", k, E_k);
                 for (int J = j0; J < j1; ++J) {
-                    outfile->Printf("  %+12.6f", si_result_.coeffs[k * n_si + J]);
+                    outfile->Printf("  %+12.6f", sir.coeffs[k * n_si + J]);
                 }
                 outfile->Printf("\n");
             }
@@ -5558,8 +5552,7 @@ void REKS::print_state_natural(
 
         outfile->Printf("\n  [DEBUG diabatic rho^(IJ), nonzero blocks, K=%d]\n", K);
         std::vector<double> rho_diab =
-            reks::rdm::diabatic(reel_,
-                                         si_cassettes_[current_si_idx_]);
+            reks::rdm::diabatic(reel_, cassette);
         const size_t N2 = static_cast<size_t>(N) * N;
         for (int I = 0; I < n_si; ++I) {
             for (int J = 0; J < n_si; ++J) {
@@ -5761,22 +5754,19 @@ void REKS::print_f_reks_mo_debug() const {
     }
 }
 
-void REKS::print_si_hamiltonian_overlap() const {
-    if (si_result_.hamiltonian.empty()) return;
-    const int nsi = si_result_.n_states;
+void REKS::print_si_hamiltonian_overlap(const reks::studio::Cassette& cassette,
+                                        const reks::SIResult& sir) const {
+    if (sir.hamiltonian.empty()) return;
+    const int nsi = sir.n_states;
     if (nsi <= 0) return;
 
-    std::vector<int> K_indices;
-    if (current_si_idx_ >= 0 &&
-        current_si_idx_ < static_cast<int>(si_cassettes_.size())) {
-        K_indices = si_cassettes_[current_si_idx_].K_indices;
-    }
+    const std::vector<int>& K_indices = cassette.K_indices;
 
     reks::report::print_si_matrix(sa_cassette_, "Pre-diagonalization SI Hamiltonian",
-                                    si_result_.hamiltonian, nsi, K_indices);
-    if (!si_result_.overlap.empty()) {
+                                    sir.hamiltonian, nsi, K_indices);
+    if (!sir.overlap.empty()) {
         reks::report::print_si_matrix(sa_cassette_, "SI Overlap S",
-                                        si_result_.overlap, nsi, K_indices);
+                                        sir.overlap, nsi, K_indices);
     }
 }
 
@@ -5936,235 +5926,6 @@ std::shared_ptr<REKS> REKS::c1_deep_copy(std::shared_ptr<BasisSet> basis) {
     if (X_) reks_wfn->X_->remove_symmetry(X_, SO2AO);
 
     return reks_wfn;
-}
-
-void REKS::localize_active_space() {
-    if (localization_type_ == "NONE") return;
-
-    // Single unit: no pair-assignment ambiguity, localization is meaningless.
-    if (static_cast<int>(sa_cassette_.n_geminals_active.size()) < 2) return;
-
-    int n_active = catalog_.data->n_active_orbitals;
-    int nso = Ca_->rowspi()[0];
-
-    if (!localization_header_printed_) {
-        outfile->Printf("\n  === REKS Active Space Localization ===\n");
-        outfile->Printf("  Method: %s\n", localization_type_.c_str());
-        outfile->Printf("  Active orbitals: %d (indices:", n_active);
-        for (int i = 0; i < n_active; i++) {
-            outfile->Printf(" %d", active_mo_indices_[i]);
-        }
-        outfile->Printf(")\n");
-        localization_header_printed_ = true;
-    }
-
-    auto C_active = std::make_shared<Matrix>("C_active", nso, n_active);
-    double** Cp = Ca_->pointer();
-    double** Cap = C_active->pointer();
-    for (int i = 0; i < n_active; i++) {
-        int mo_idx = active_mo_indices_[i];
-        for (int mu = 0; mu < nso; mu++) {
-            Cap[mu][i] = Cp[mu][mo_idx];
-        }
-    }
-
-    int n_active_pairs = static_cast<int>(sa_cassette_.n_geminals_active.size());
-
-    if (n_active_pairs >= 2) {
-        // Localize occ and virt separately, then pair by spatial proximity.
-        // active_mo_indices_: first n_active_pairs = occupied, last n_active_pairs = virtual.
-        auto C_occ = std::make_shared<Matrix>("C_occ", nso, n_active_pairs);
-        auto C_vir = std::make_shared<Matrix>("C_vir", nso, n_active_pairs);
-        double** Cocc = C_occ->pointer();
-        double** Cvir = C_vir->pointer();
-
-        for (int mu = 0; mu < nso; mu++) {
-            for (int i = 0; i < n_active_pairs; i++) {
-                Cocc[mu][i] = Cap[mu][i];
-                Cvir[mu][i] = Cap[mu][n_active_pairs + i];
-            }
-        }
-
-        // Localize occupied
-        auto loc_occ = Localizer::build(localization_type_, basisset_, C_occ);
-        loc_occ->set_convergence(1e-8);
-        loc_occ->set_maxiter(50);
-        loc_occ->set_print(0);
-        loc_occ->localize();
-        auto L_occ = loc_occ->L();
-        double** Locc = L_occ->pointer();
-
-        // Localize virtual
-        auto loc_vir = Localizer::build(localization_type_, basisset_, C_vir);
-        loc_vir->set_convergence(1e-8);
-        loc_vir->set_maxiter(50);
-        loc_vir->set_print(0);
-        loc_vir->localize();
-        auto L_vir = loc_vir->L();
-        double** Lvir = L_vir->pointer();
-
-        // Compute 3D centroids for each localized orbital
-        auto mints = std::make_shared<MintsHelper>(basisset_);
-        std::vector<SharedMatrix> dipole = mints->ao_dipole();
-
-        std::vector<std::array<double, 3>> occ_cents(n_active_pairs, {0.0, 0.0, 0.0});
-        std::vector<std::array<double, 3>> vir_cents(n_active_pairs, {0.0, 0.0, 0.0});
-        for (int i = 0; i < n_active_pairs; i++) {
-            for (int mu = 0; mu < nso; mu++) {
-                for (int nu = 0; nu < nso; nu++) {
-                    for (int axis = 0; axis < 3; axis++) {
-                        double d = dipole[axis]->get(mu, nu);
-                        occ_cents[i][axis] += Locc[mu][i] * d * Locc[nu][i];
-                        vir_cents[i][axis] += Lvir[mu][i] * d * Lvir[nu][i];
-                    }
-                }
-            }
-        }
-
-        // Find principal axis: axis with largest total spread
-        int sort_axis = 0;
-        double max_spread = 0.0;
-        for (int axis = 0; axis < 3; axis++) {
-            double occ_min = occ_cents[0][axis], occ_max = occ_cents[0][axis];
-            double vir_min = vir_cents[0][axis], vir_max = vir_cents[0][axis];
-            for (int i = 1; i < n_active_pairs; i++) {
-                occ_min = std::min(occ_min, occ_cents[i][axis]);
-                occ_max = std::max(occ_max, occ_cents[i][axis]);
-                vir_min = std::min(vir_min, vir_cents[i][axis]);
-                vir_max = std::max(vir_max, vir_cents[i][axis]);
-            }
-            double spread = (occ_max - occ_min) + (vir_max - vir_min);
-            if (spread > max_spread) {
-                max_spread = spread;
-                sort_axis = axis;
-            }
-        }
-
-        // Argsort occupied and virtual by centroid coordinate on sort_axis
-        auto argsort = [](const std::vector<std::array<double, 3>>& cents, int axis) {
-            int n = static_cast<int>(cents.size());
-            std::vector<int> order(n);
-            std::iota(order.begin(), order.end(), 0);
-            std::sort(order.begin(), order.end(), [&](int a, int b) {
-                return (cents[a][axis] != cents[b][axis]) ? cents[a][axis] < cents[b][axis] : a < b;
-            });
-            return order;
-        };
-        auto occ_order = argsort(occ_cents, sort_axis);
-        auto vir_order = argsort(vir_cents, sort_axis);
-
-        // Reorder L_occ columns and centroids according to sort order
-        auto L_occ_sorted = std::make_shared<Matrix>("L_occ_sorted", nso, n_active_pairs);
-        double** Locc_s = L_occ_sorted->pointer();
-        std::vector<std::array<double, 3>> occ_cents_sorted(n_active_pairs);
-        for (int i = 0; i < n_active_pairs; i++) {
-            occ_cents_sorted[i] = occ_cents[occ_order[i]];
-            for (int mu = 0; mu < nso; mu++) {
-                Locc_s[mu][i] = Locc[mu][occ_order[i]];
-            }
-        }
-
-        // Reorder L_vir columns and centroids
-        auto L_vir_sorted = std::make_shared<Matrix>("L_vir_sorted", nso, n_active_pairs);
-        double** Lvir_s = L_vir_sorted->pointer();
-        std::vector<std::array<double, 3>> vir_cents_sorted(n_active_pairs);
-        for (int i = 0; i < n_active_pairs; i++) {
-            vir_cents_sorted[i] = vir_cents[vir_order[i]];
-            for (int mu = 0; mu < nso; mu++) {
-                Lvir_s[mu][i] = Lvir[mu][vir_order[i]];
-            }
-        }
-
-        if (reks_debug_ >= 2) {
-            outfile->Printf("  Localization centroids (sorted, axis=%d):\n", sort_axis);
-            for (int i = 0; i < n_active_pairs; i++) {
-                outfile->Printf("    Occ %d: (%.4f, %.4f, %.4f)\n", i, occ_cents_sorted[i][0], occ_cents_sorted[i][1],
-                                occ_cents_sorted[i][2]);
-            }
-            for (int i = 0; i < n_active_pairs; i++) {
-                outfile->Printf("    Vir %d: (%.4f, %.4f, %.4f)\n", i, vir_cents_sorted[i][0], vir_cents_sorted[i][1],
-                                vir_cents_sorted[i][2]);
-            }
-        }
-
-        // Compute n_active_pairs x n_active_pairs distance matrix (occ -> vir)
-        std::vector<std::vector<double>> dist(n_active_pairs, std::vector<double>(n_active_pairs));
-        for (int i = 0; i < n_active_pairs; i++) {
-            for (int j = 0; j < n_active_pairs; j++) {
-                double d2 = 0.0;
-                for (int k = 0; k < 3; k++) {
-                    double diff = occ_cents_sorted[i][k] - vir_cents_sorted[j][k];
-                    d2 += diff * diff;
-                }
-                dist[i][j] = std::sqrt(d2);
-            }
-        }
-
-        if (reks_debug_ >= 2) {
-            outfile->Printf("  Distance matrix (occ->vir):\n");
-            for (int i = 0; i < n_active_pairs; i++) {
-                outfile->Printf("   ");
-                for (int j = 0; j < n_active_pairs; j++) {
-                    outfile->Printf(" occ%d->vir%d: %.4f", i, j, dist[i][j]);
-                }
-                outfile->Printf("\n");
-            }
-        }
-
-        // Brute-force minimum-distance pairing over all n_active_pairs! permutations.
-        std::vector<int> matching(n_active_pairs);
-        std::iota(matching.begin(), matching.end(), 0);
-        std::vector<int> best_matching = matching;
-        double best_total = 0.0;
-        for (int i = 0; i < n_active_pairs; i++) best_total += dist[i][i];
-
-        do {
-            double total = 0.0;
-            for (int i = 0; i < n_active_pairs; i++) total += dist[i][matching[i]];
-            if (total < best_total) {
-                best_total = total;
-                best_matching = matching;
-            }
-        } while (std::next_permutation(matching.begin(), matching.end()));
-
-        if (reks_debug_ >= 2) {
-            outfile->Printf("  Optimal pairing (total dist=%.4f):", best_total);
-            for (int i = 0; i < n_active_pairs; i++) {
-                outfile->Printf(" (occ%d,vir%d)", i, best_matching[i]);
-            }
-            outfile->Printf("\n");
-        }
-
-        // Insert into Ca_: unit i gets sorted occ[i] as primary, sorted vir[match[i]] as secondary
-        for (int i = 0; i < n_active_pairs; i++) {
-            int g = sa_cassette_.n_geminals_active[i];
-            const auto& orbs = catalog_.data->n_geminal_templates[g].orbitals;
-            int mo_p = active_mo_indices_[orbs[0]];
-            int mo_q = active_mo_indices_[orbs[1]];
-            for (int mu = 0; mu < nso; mu++) {
-                Cp[mu][mo_p] = Locc_s[mu][i];
-                Cp[mu][mo_q] = Lvir_s[mu][best_matching[i]];
-            }
-        }
-    } else {
-        // n_active_pairs == 1: localize the whole active block at once.
-        auto localizer = Localizer::build(localization_type_, basisset_, C_active);
-        localizer->set_convergence(1e-8);
-        localizer->set_maxiter(50);
-        localizer->set_print(0);
-        localizer->localize();
-
-        auto L_active = localizer->L();
-        double** Lp = L_active->pointer();
-        for (int i = 0; i < n_active; i++) {
-            int mo_idx = active_mo_indices_[i];
-            for (int mu = 0; mu < nso; mu++) {
-                Cp[mu][mo_idx] = Lp[mu][i];
-            }
-        }
-    }
-
-    localization_done_ = true;
 }
 
 // IPR delocalization penalty:

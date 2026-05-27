@@ -123,12 +123,6 @@ class REKS : public HF {
     /// the active orbitals, read from catalog_.data->microstates[L].
     [[nodiscard]] int base_idx(int L, bool alpha) const;
 
-    /// Index into si_cassettes_ for the current SI cassette during finalize()'s
-    /// post-SCF SI sweep. Set per iteration before helper calls (compute_state_properties,
-    /// register_si_wfn_variables, etc.) that read si_cassettes_[current_si_idx_].
-    /// Reset to -1 outside the sweep.
-    int current_si_idx_ = -1;
-
     int Ncore_ = -1;                       ///< Number of core (doubly occupied) orbitals
     std::vector<int> active_mo_indices_;   ///< Active orbital MO indices
 
@@ -187,11 +181,6 @@ class REKS : public HF {
     void log_jk_xc_summary_(const char* phase_label,
                             const std::map<std::string, double>& bucket,
                             double phase_total_seconds) const;
-
-    std::string localization_type_;    ///< "NONE" or "BOYS"
-    bool localization_done_ = false;
-    bool localization_header_printed_ = false;
-    void localize_active_space();
 
     // IPR delocalization penalty (always-on; adds Loewdin IPR to E_tot, F_gen
     // active block, and TRAH Hessian).
@@ -458,8 +447,10 @@ class REKS : public HF {
         std::vector<double> osc_str;                      ///< [n_pairs]
     };
 
-    /// Pure: permanent + transition dipoles + oscillator strengths from si_result_.
-    SIProperties compute_state_properties() const;
+    /// Pure: permanent + transition dipoles + oscillator strengths for the given
+    /// SI cassette and its diagonalized result.
+    SIProperties compute_state_properties(const reks::studio::Cassette& cassette,
+                                          const reks::SIResult& sir) const;
 
     /// Always-on MO-consistency block (Ca vs Ca_fock_transform; window around active).
     void print_mo_consistency() const;
@@ -471,30 +462,35 @@ class REKS : public HF {
     void print_state_properties_header(int K) const;
 
     /// SI Hamiltonian + Overlap matrices (uses report::print_si_matrix).
-    void print_si_hamiltonian_overlap() const;
+    void print_si_hamiltonian_overlap(const reks::studio::Cassette& cassette,
+                                      const reks::SIResult& sir) const;
 
     /// Per-active-orbital occupations from n-/m-geminals plus orbital energies
     /// and the geminal pair partitioning of every available scheme.
     void print_fon_table() const;
 
     /// Trans dipoles + oscillator strengths (K labels module).
-    void print_state_dipoles(const SIProperties& props, int K) const;
+    void print_state_dipoles(const SIProperties& props, int K,
+                             const reks::SIResult& sir) const;
 
     /// Register SI-module data as wfn variables under "<BASE> K=<K>" (and bare
     /// base when primary_alias). Sole call site of set_array_variable for SI data.
     void register_si_wfn_variables(int K,
                                    const reks::SIResult& sir,
                                    const SIProperties& props,
-                                   bool primary_alias);
+                                   bool primary_alias,
+                                   const reks::studio::Cassette& cassette);
 
-    // State-resolved natural orbitals / 1-RDM (compute/print/register, mirrors SI).
+    // State-resolved natural orbitals / 1-RDM: compute, print, register.
 
     /// Pure delegate; empty when SI data is missing or fill_diabatic_RDM unavailable.
-    reks::StateNaturalOrbitals compute_state_natural() const;
+    reks::StateNaturalOrbitals compute_state_natural(
+        const reks::studio::Cassette& cassette, const reks::SIResult& sir) const;
 
     /// Tables A (full SI eigenvector) + B (per-state FONs / NOs) + integrity block.
-    void print_state_natural(const reks::StateNaturalOrbitals& nos,
-                             int K) const;
+    void print_state_natural(const reks::StateNaturalOrbitals& nos, int K,
+                             const reks::studio::Cassette& cassette,
+                             const reks::SIResult& sir) const;
 
     /// Register NO data as wfn variables: " K=<K>" per module, " STATE=<k>" per state;
     /// also bare aliases when primary_alias.

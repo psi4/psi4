@@ -95,7 +95,7 @@ struct Reel {
     // Lagrangians (size catalog.data->n_lagrangian_pairs)
     std::vector<double> lagrangians;
 
-    // [KKK] true after SCF; assemble_F_reks_MO must not run again.
+    // True after SCF; assemble_F_reks_MO must not run again.
     bool lagrangians_frozen = false;
 
     // Scratch

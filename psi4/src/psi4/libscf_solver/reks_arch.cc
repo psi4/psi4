@@ -90,16 +90,6 @@ Catalog make_catalog(int N, int M, int scheme, int spin) {
     return s;
 }
 
-std::vector<int> default_sa_indices(const Catalog& s) {
-    switch (s.variant) {
-        case Variant::Reks22_Scheme0_Spin0: return {0, 1};
-        case Variant::Reks44_Scheme0_Spin0: return {0, 1, 2};
-        case Variant::Reks44_Scheme1_Spin0: return {0, 1, 2};
-        case Variant::Reks66_Scheme0_Spin0: return {0, 1, 2, 3};
-    }
-    throw PSIEXCEPTION("default_sa_indices: unknown Catalog::variant");
-}
-
 std::vector<std::vector<int>> default_si_indices(const Catalog& s) {
     std::vector<int> all_Ks;
     all_Ks.reserve(s.data->n_configs);

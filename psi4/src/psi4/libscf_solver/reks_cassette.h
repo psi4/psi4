@@ -37,17 +37,22 @@ namespace psi {
 namespace reks {
 namespace studio {
 
+// The two pool roles, fixed at make_cassette time (never a runtime branch
+// downstream). SA = the SCF ensemble (diagonal H[K,K] only); SI = a PostSCF
+// state-interaction pool (also the off-diagonal H[K_i,K_j] entries). The role
+// is given explicitly, never inferred from "are the weights empty?".
+enum class CassetteRole { SA, SI };
+
 struct Cassette {
     Variant                    variant;
     std::vector<int>           K_indices;
-    std::vector<double>        K_weights;     // empty => not SA-mode
+    std::vector<double>        K_weights;     // SCF ensemble weights; empty for an SI pool
 
     // Derived deps unions (built once by make_cassette)
     std::vector<int>           microstates_active;
     std::vector<int>           n_geminals_active;
     std::vector<int>           m_geminals_active;
     std::vector<DeltaKey>      deltas_active;
-    std::vector<LagrangianKey> lagrangians_active;
 
     // Convenience views
     std::vector<std::int8_t>   active_L;               // global-L -> is-active in this pool; size n_microstates
@@ -130,12 +135,14 @@ struct Cassette {
    private:
     Catalog catalog_{};  // set by make_cassette
 
-    friend Cassette make_cassette(Catalog, std::vector<int>, std::vector<double>);
+    friend Cassette make_cassette(Catalog, std::vector<int>, std::vector<double>,
+                                  CassetteRole);
 };
 
 Cassette make_cassette(Catalog           catalog,
                        std::vector<int>    K_indices,
-                       std::vector<double> K_weights = {});
+                       std::vector<double> K_weights,
+                       CassetteRole        role);
 
 /// Run-wide active set, computed once at init from the cassettes' dependency
 /// unions. Indices are GLOBAL catalog L; there is no

@@ -46,18 +46,19 @@ std::vector<T> sorted_unique_from_set(const std::set<T>& s) {
 
 Cassette make_cassette(Catalog           catalog,
                        std::vector<int>    K_indices,
-                       std::vector<double> K_weights) {
+                       std::vector<double> K_weights,
+                       CassetteRole        role) {
     Cassette c;
     c.catalog_   = catalog;
     c.variant   = catalog.variant;
     c.K_indices = std::move(K_indices);
     c.K_weights = std::move(K_weights);
 
-    std::set<int>           ms_set, ngem_set, mgem_set;
-    std::set<DeltaKey>      delta_set;
-    std::set<LagrangianKey> lagr_set;
+    std::set<int>      ms_set, ngem_set, mgem_set;
+    std::set<DeltaKey> delta_set;
 
     // Diagonal contributions: every K in K_indices participates as H[K, K].
+    // Both roles need this; the SCF ensemble needs nothing else.
     for (int K : c.K_indices) {
         const auto& d = catalog.data->diag_deps[K];
         ms_set  .insert(d.microstate_writes.begin(), d.microstate_writes.end());
@@ -65,28 +66,32 @@ Cassette make_cassette(Catalog           catalog,
         mgem_set.insert(d.m_geminal_reads .begin(), d.m_geminal_reads .end());
     }
 
-    // Off-diagonal contributions: ordered pairs (K_i, K_j) with K_i != K_j.
-    // pair_deps_lookup returns nullptr for pairs with zero deps (sparse).
-    const int n = static_cast<int>(c.K_indices.size());
-    for (int i = 0; i < n; ++i) {
-        for (int j = 0; j < n; ++j) {
-            if (i == j) continue;
-            const PairDeps* p = catalog.fns->pair_deps_lookup(c.K_indices[i],
-                                                              c.K_indices[j]);
-            if (!p) continue;
-            ms_set    .insert(p->fock_footprint    .begin(), p->fock_footprint    .end());
-            ngem_set  .insert(p->n_geminal_reads  .begin(), p->n_geminal_reads  .end());
-            mgem_set  .insert(p->m_geminal_reads  .begin(), p->m_geminal_reads  .end());
-            delta_set .insert(p->delta_reads      .begin(), p->delta_reads      .end());
-            lagr_set  .insert(p->lagrangian_reads .begin(), p->lagrangian_reads .end());
+    // Off-diagonal contributions belong to the SI role only: the pair entries
+    // H[K_i, K_j] dereference fock_footprint microstates and assemble the pair's
+    // deltas. The SCF (SA) pool builds only the diagonal ensemble, so it skips
+    // this union -- microstates_active and the geminal sets then come purely
+    // from DiagDeps, by construction rather than by coincidence.
+    if (role == CassetteRole::SI) {
+        const int n = static_cast<int>(c.K_indices.size());
+        for (int i = 0; i < n; ++i) {
+            for (int j = 0; j < n; ++j) {
+                if (i == j) continue;
+                // Ordered pairs (K_i, K_j); pair_deps_lookup is null for sparse pairs.
+                const PairDeps* p = catalog.fns->pair_deps_lookup(c.K_indices[i],
+                                                                  c.K_indices[j]);
+                if (!p) continue;
+                ms_set   .insert(p->fock_footprint  .begin(), p->fock_footprint  .end());
+                ngem_set .insert(p->n_geminal_reads.begin(), p->n_geminal_reads.end());
+                mgem_set .insert(p->m_geminal_reads.begin(), p->m_geminal_reads.end());
+                delta_set.insert(p->delta_reads    .begin(), p->delta_reads    .end());
+            }
         }
     }
 
     c.microstates_active = sorted_unique_from_set(ms_set);
-    c.n_geminals_active         = sorted_unique_from_set(ngem_set);
-    c.m_geminals_active         = sorted_unique_from_set(mgem_set);
-    c.deltas_active         = sorted_unique_from_set(delta_set);
-    c.lagrangians_active = sorted_unique_from_set(lagr_set);
+    c.n_geminals_active  = sorted_unique_from_set(ngem_set);
+    c.m_geminals_active  = sorted_unique_from_set(mgem_set);
+    c.deltas_active      = sorted_unique_from_set(delta_set);
 
     c.active_L.assign(catalog.data->n_microstates, 0);
     for (int L : c.microstates_active) c.active_L[L] = 1;

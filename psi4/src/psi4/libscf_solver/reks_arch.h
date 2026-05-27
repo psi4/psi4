@@ -215,11 +215,6 @@ Catalog make_catalog(int N, int M, int scheme, int spin);
 // The driver consults this before make_catalog and throws on an unregistered variant.
 bool variant_supported(int N, int M, int scheme, int spin);
 
-// Canonical SA pool indices per variant. Hand-rolled switch over s.variant
-// since the codegen K-ordering places the SA prefix at the start of config_names
-// and the count is variant-fixed (REKS22: 2, REKS44: 3, REKS66: 4).
-std::vector<int> default_sa_indices(const Catalog& s);
-
 // Default SI si_cassettes: single si_cassette containing all K indices in [0, n_configs).
 std::vector<std::vector<int>> default_si_indices(const Catalog& s);
 

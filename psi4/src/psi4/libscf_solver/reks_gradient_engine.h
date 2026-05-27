@@ -79,7 +79,7 @@ namespace reks {
 ///
 /// Same layout for H (row-major NxN). The H_nm block (n-FON x m-FON) is
 /// identically zero: every SA microstate factorises into pure-n (PPS) or
-/// pure-m (OSSx), so d2C^K / (dn dm) = 0 for every config. [KKK]
+/// pure-m (OSSx), so d2C^K / (dn dm) = 0 for every config.
 struct CombinedGradient {
     int n_rot;                  ///< Number of orbital rotation parameters
     int n_fon;                  ///< Number of n-FON parameters
@@ -695,7 +695,7 @@ class REKSGradientEngine {
                 }
             }
 
-            // H_nm == 0 by separability of SA configs into pure-n / pure-m. [KKK]
+            // H_nm == 0 by separability of SA configs into pure-n / pure-m.
         }
 
         return result;
