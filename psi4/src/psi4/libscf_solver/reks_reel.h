@@ -52,7 +52,7 @@ struct Reel {
     SharedMatrix Cb;
     SharedMatrix Ca_fock_transform;
 
-    // FON state (D1: lives in Reel for migrated variants)
+    // FON state (global geminal g; KB-scale)
     FONSnapshot fon_state;
 
     // Per-microstate runtime
@@ -61,7 +61,7 @@ struct Reel {
     std::vector<SharedMatrix> F_MO_alpha_L;
     std::vector<SharedMatrix> F_MO_beta_L;
 
-    // AO Focks (D2 from reel-storage-shape, already in v4)
+    // Reusable per-L AO Fock buffers
     SharedMatrix F_alpha_AO_buffer;
     SharedMatrix F_beta_AO_buffer;
 

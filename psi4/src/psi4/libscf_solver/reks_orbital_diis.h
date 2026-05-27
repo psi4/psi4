@@ -233,7 +233,6 @@ class OrbitalDIISEngine {
         const int n_act = static_cast<int>(active_mo_indices.size());
         const int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
         const int n_virt = nmo - first_virt;
-        const int n_sa_micro = static_cast<int>(sa_cassette.microstates_active.size());
 
         const int n_total = n_nonred(Ncore, n_act, n_virt);
         std::vector<double> kappa(n_total, 0.0);
@@ -260,7 +259,7 @@ class OrbitalDIISEngine {
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
                 double H_ca = 0.0;
-                for (int L = 0; L < n_sa_micro; ++L) {
+                for (int L : sa_cassette.microstates_active) {
                     if (std::abs(C_L[L]) < 1e-14) continue;
                     double** Fa = F_MO_alpha_L[L]->pointer(0);
                     double** Fb = F_MO_beta_L[L]->pointer(0);
@@ -289,7 +288,7 @@ class OrbitalDIISEngine {
         std::vector<double> H_diag_cv(Ncore * n_virt, 0.0);
         std::vector<double> H_diag_av(n_act * n_virt, 0.0);
 
-        for (int L = 0; L < n_sa_micro; ++L) {
+        for (int L : sa_cassette.microstates_active) {
             if (std::abs(C_L[L]) < 1e-14) continue;
             double** Fa = F_MO_alpha_L[L]->pointer(0);
             double** Fb = F_MO_beta_L[L]->pointer(0);
@@ -352,7 +351,7 @@ class OrbitalDIISEngine {
         const int n_rot_aa = n_act * (n_act - 1) / 2;
         std::vector<double> H_diag_aa(n_rot_aa, 0.0);
 
-        for (int L = 0; L < n_sa_micro; ++L) {
+        for (int L : sa_cassette.microstates_active) {
             if (std::abs(C_L[L]) < 1e-14) continue;
             double** Fa = F_MO_alpha_L[L]->pointer(0);
             double** Fb = F_MO_beta_L[L]->pointer(0);

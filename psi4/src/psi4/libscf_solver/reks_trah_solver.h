@@ -322,14 +322,14 @@ class TrustRegionSolver {
             return;
         }
 
-        // Step 1: Eigendecompose H
+        // Eigendecompose H
         std::vector<double> H_work(H, H + N * N);
         std::vector<double> lambda, V;
         jacobi_diagonalize(H_work.data(), N, lambda, V);
         // lambda: eigenvalues sorted ascending
         // V[k*N+i] = k-th component of i-th eigenvector
 
-        // Step 2: Gradient in eigenvector basis: gt = V^T * g
+        // Gradient in eigenvector basis: gt = V^T * g
         std::vector<double> gt(N, 0.0);
         for (int i = 0; i < N; ++i) {
             for (int k = 0; k < N; ++k) {
@@ -339,7 +339,7 @@ class TrustRegionSolver {
 
         double lambda_min = lambda[0];
 
-        // Step 3: Try Newton (mu=0) if H is PD
+        // Try Newton (mu=0) if H is PD
         if (lambda_min > 1e-10) {
             double newton_norm_sq = 0.0;
             for (int i = 0; i < N; ++i) {
@@ -353,7 +353,7 @@ class TrustRegionSolver {
             }
         }
 
-        // Step 4: Level-shift bisection to find ||s(mu)|| = h
+        // Level-shift bisection to find ||s(mu)|| = h
         //
         // ||s(mu)||^2 = sum_i gt[i]^2 / (lambda[i] - mu)^2
         // is monotonically increasing as mu -> lambda_min from below.
@@ -405,7 +405,7 @@ class TrustRegionSolver {
             if (std::abs(sn / h - 1.0) < 1e-3) break;
         }
 
-        // Step 5: Compute step at the found mu
+        // Compute step at the found mu
         build_step_from_eigdecomp(gt, lambda, V, N, mu, step);
     }
 

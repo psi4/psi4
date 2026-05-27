@@ -103,8 +103,7 @@ class REKS : public HF {
     void assemble_F_reks_MO();
 
     /// Host adapter for the base-density build: delegates to
-    /// scf::build_base_densities, writing reel_.base_densities (aliased to
-    /// base_densities_ at allocate time, so downstream readers are unaffected).
+    /// scf::build_base_densities, writing reel_.base_densities.
     void build_base_densities();
 
     /// Member-context adapter from the HF SCF driver (form_G) into the scf crew
@@ -115,9 +114,8 @@ class REKS : public HF {
     ///   scf::build_sa_focks_MO    -- per-L AO Fock + AO->MO for the sa_cassette
     ///                                     L set,
     /// populating reel.J_core/.K_core/.J_act/.K_act/.wK_*/.F_MO_alpha_L/.F_MO_beta_L/
-    /// .E_F*_L/.tr_D_Vxc_*_L/.V_xc_*_L/.E_xc_L. The JK-cache
-    /// SharedMatrix containers are aliased into J_core_/J_act_/... so
-    /// assemble_K_pattern reads them unchanged. SI L's outside the sa_cassette set
+    /// .E_F*_L/.tr_D_Vxc_*_L/.V_xc_*_L/.E_xc_L, which assemble_J/K/wK_pattern read
+    /// directly off the Reel. SI L's outside the sa_cassette set
     /// are filled post-SCF by scf::fill_missing_si_focks (compute_si).
     void build_sa_focks();
 
@@ -134,21 +132,6 @@ class REKS : public HF {
     int Ncore_ = -1;                       ///< Number of core (doubly occupied) orbitals
     std::vector<int> active_mo_indices_;   ///< Active orbital MO indices
 
-    /// Base densities indexed by occupation bitmask (4 for (2,2), 16 for (4,4)).
-    std::vector<SharedMatrix> base_densities_;
-
-    /// Reusable per-L F_AO buffer (overwritten on each L in scf::build_sa_focks_MO).
-    SharedMatrix F_alpha_AO_buffer_;
-    SharedMatrix F_beta_AO_buffer_;
-
-    /// E_L_ is sized to catalog_.data->n_microstates and indexed by Catalog L.
-    /// SA portion written by compute_sa_energies (global L direct).
-    /// SI portion written by scf::build_si_microstate_focks (catalog L indices direct).
-    std::vector<double> E_L_;
-    std::vector<double> C_L_;
-
-    SharedMatrix F_reks_;          ///< Assembled coupling Fock matrix (AO basis)
-    SharedMatrix F_reks_MO_;       ///< F_reks in MO basis
     bool si_computed_ = false;  ///< Flag: compute_si() has run (post-SCF)
 
     /// Stored SI Hamiltonian result from compute_si() (for getters).
@@ -161,14 +144,6 @@ class REKS : public HF {
     /// SI_REKS_CONFIGS[i] si_cassette. Keys per-K wfn variables ("SSR ENERGIES K=<K>", etc.).
     std::vector<int> si_module_ids_;
 
-    /// Per-orbital JK cache: built once in scf::build_jk_cache, used by SA and SI Fock assembly.
-    SharedMatrix J_core_;
-    SharedMatrix K_core_;
-    SharedMatrix wK_core_;
-    std::vector<SharedMatrix> J_act_;
-    std::vector<SharedMatrix> K_act_;
-    std::vector<SharedMatrix> wK_act_;
-
     void assemble_J_pattern(int p, SharedMatrix out) const;
     void assemble_K_pattern(int p, SharedMatrix out) const;
     void assemble_wK_pattern(int p, SharedMatrix out) const;
@@ -176,10 +151,6 @@ class REKS : public HF {
     // Refill C_core_active_buffer_ with [Ca_(:,0..Ncore_), Ca_(:,active_mo_indices_)].
     // Lazy-allocates if shape mismatch.
     void fill_C_core_active();
-
-    // Pre-allocated work matrices.
-    SharedMatrix J_buffer_;
-    SharedMatrix temp_buffer_;
 
     // Persistent workspace for build_generalized_fock(). Aliased to its return
     // value. Callers must not hold the SharedMatrix across another call.
@@ -485,7 +456,7 @@ class REKS : public HF {
 
     /// Compute SI-only microstates post-SCF and build SI Hamiltonian.
     /// Uses local arrays for SI Fock/energy/F_MO (not stored in member arrays).
-    /// Stores results in si_result_ and fills E_L_[n_sa..n_total-1].
+    /// Stores results in si_result_ and fills reel_.E_L[n_sa..n_total-1].
     void compute_si();
 
     /// Pure result of state-property computation; print + register live elsewhere.
@@ -587,7 +558,7 @@ class REKS : public HF {
     /// Asymmetric generalized Fock for orbital gradient G[i,a] = 2*(F_gen[i,a]-F_gen[a,i]):
     ///   F_gen[p,q] = sum_L C_L * (n_alpha_L[p] * Fa_L[p,q] + n_beta_L[p] * Fb_L[p,q]).
     /// Asymmetric because row occupation weights differ across core/active/virt;
-    /// distinct from the symmetrized F_reks_MO_ used for diagonalization.
+    /// distinct from the symmetrized reel_.F_reks_MO used for diagonalization.
     SharedMatrix build_generalized_fock() const;
 
    public:
@@ -634,12 +605,12 @@ class REKS : public HF {
 
     /// Get microstate energy for index L
     [[nodiscard]] double get_microstate_energy(int L) const {
-        return E_L_[L];
+        return reel_.E_L[L];
     }
 
     /// Get weighting factor for microstate L
     [[nodiscard]] double get_C_L(int L) const {
-        return C_L_[L];
+        return reel_.C_L[L];
     }
 
     /// Get f_interp value for n-geminal g (default: geminal 0)
@@ -684,7 +655,7 @@ class REKS : public HF {
         catalog_.fns->compute_C_L(K, reel_.fon_state, C_K);
         double E = 0.0;
         for (int L : catalog_.data->diag_deps[K].microstate_writes)
-            E += C_K[L] * E_L_[L];
+            E += C_K[L] * reel_.E_L[L];
         return E;
     }
 

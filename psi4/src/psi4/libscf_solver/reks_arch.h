@@ -219,9 +219,8 @@ std::vector<std::vector<int>> default_si_indices(const Catalog& s);
 std::vector<double> uniform_weights(int n);
 
 // Diabatic-RDM availability per variant: a const that mirrors the SI codegen
-// override. true for the four currently-registered variants because each
-// emits fill_diabatic_RDM; a future variant without diabatic RDM would add a
-// branch returning false.
+// override. true for the four registered variants because each emits
+// fill_diabatic_RDM; a variant without diabatic RDM returns false.
 bool has_diabatic_rdm(Variant v);
 
 // Cassette-driven active-orbital ERI pairs needed by si::build_hamiltonian

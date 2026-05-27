@@ -1457,7 +1457,7 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
     reks_spec = core.get_option("SCF", "REKS")
     N_act_e   = int(round(reks_spec[0]))
     n_act     = int(round(reks_spec[1]))
-    G         = int(round(reks_spec[5]))
+    G         = 2  # GVB(2): orbitals per geminal pair (structural invariant)
     nelectron = old_wfn.nalpha() + old_wfn.nbeta()
     Ncore     = (nelectron - N_act_e) // 2
     nmo       = old_wfn.nmopi()[0]

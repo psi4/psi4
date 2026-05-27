@@ -70,8 +70,8 @@ void print_excitation_energies(const reks::SIResult& sir);
 
 /// Microstate energies sorted ascending. Labels via
 /// report::microstate_label(cassette, studio_L_indices[k]) for k-th row.
-/// E_L is indexed by position (length = studio_L_indices.size()); the
-/// caller passes the slice of E_L_ aligned with studio_L_indices.
+/// E_L is the global microstate energy array (indexed by global L); each row
+/// reads E_L[studio_L_indices[k]].
 void print_microstate_energies(const studio::Cassette&      cassette,
                                const std::vector<int>&    studio_L_indices,
                                const std::vector<double>& E_L);

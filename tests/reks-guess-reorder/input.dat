@@ -17,7 +17,7 @@ set scf_type pk
 
 reks_opts = {
     'reference':            'reks',
-    'reks':                 [2, 2, 0, 2, 3, 2, 0.5, 0],
+    'reks':                 [2, 2, 0, 0],
     'reks_sa_weights':      [0.5, 0.5],
     'reks_localization':    'none',
     'level_shift':          0.6,

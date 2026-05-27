@@ -88,8 +88,8 @@ Cassette make_cassette(Catalog           catalog,
     c.deltas_active         = sorted_unique_from_set(delta_set);
     c.lagrangians_active = sorted_unique_from_set(lagr_set);
 
-    c.is_active_microstate.assign(catalog.data->n_microstates, 0);
-    for (int L : c.microstates_active) c.is_active_microstate[L] = 1;
+    c.active_L.assign(catalog.data->n_microstates, 0);
+    for (int L : c.microstates_active) c.active_L[L] = 1;
 
     c.w_configs.assign(catalog.data->n_configs, 0.0);
     if (!c.K_weights.empty()) {
@@ -109,8 +109,8 @@ Cassette make_cassette_from_microstates(Catalog        catalog,
     c.variant = catalog.variant;
     c.microstates_active = sorted_unique_from_set(ms_set);
 
-    c.is_active_microstate.assign(catalog.data->n_microstates, 0);
-    for (int L : c.microstates_active) c.is_active_microstate[L] = 1;
+    c.active_L.assign(catalog.data->n_microstates, 0);
+    for (int L : c.microstates_active) c.active_L[L] = 1;
 
     c.w_configs.assign(catalog.data->n_configs, 0.0);
 

@@ -50,7 +50,7 @@ struct Cassette {
     std::vector<LagrangianKey> lagrangians_active;
 
     // Convenience views
-    std::vector<std::int8_t>   is_active_microstate;  // size n_microstates
+    std::vector<std::int8_t>   active_L;               // global-L -> is-active in this pool; size n_microstates
     std::vector<double>        w_configs;             // size n_configs
 
     bool operator==(const Cassette& o) const {
@@ -125,7 +125,7 @@ struct Cassette {
     int                     n_microstates_active() const {
         return static_cast<int>(microstates_active.size());
     }
-    bool active(int L) const { return is_active_microstate[L] != 0; }
+    bool active(int L) const { return active_L[L] != 0; }
 
     // Catalog handle for make_cassette_from_microstates (post-SCF SI Fock fill).
     const Catalog& catalog() const { return catalog_; }

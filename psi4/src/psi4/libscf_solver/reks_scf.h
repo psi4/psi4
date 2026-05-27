@@ -96,9 +96,8 @@ double compute_f_eff(const studio::Cassette&     sa_cassette,
 ///   Ca: SO-basis MO coefficients (only first Ncore + n_active columns read).
 /// Post:
 ///   reel.base_densities[p] populated for p in referenced_bitmasks (and 0);
-///   REKS::base_densities_ aliases reel.base_densities (set in
-///   allocate_reks_matrices) so downstream readers (assemble_K_pattern,
-///   compute_si, compute_sa_energies) see writes.
+///   downstream readers (assemble_K_pattern, compute_si, compute_sa_energies)
+///   read reel.base_densities directly.
 void build_base_densities(const studio::Cassette&   cassette,
                           const std::vector<int>& referenced_bitmasks,
                           studio::Reel&             reel,

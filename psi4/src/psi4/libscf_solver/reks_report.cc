@@ -123,7 +123,7 @@ void print_microstate_energies(const studio::Cassette&      cassette,
                                const std::vector<int>&    studio_L_indices,
                                const std::vector<double>& E_L) {
     const int n = static_cast<int>(studio_L_indices.size());
-    if (n == 0 || static_cast<int>(E_L.size()) < n) return;
+    if (n == 0) return;
 
     std::vector<std::string> labels(n);
     int max_w = 0;
@@ -135,13 +135,13 @@ void print_microstate_energies(const studio::Cassette&      cassette,
     std::vector<int> order(n);
     std::iota(order.begin(), order.end(), 0);
     std::stable_sort(order.begin(), order.end(),
-                     [&](int a, int b) { return E_L[a] < E_L[b]; });
+                     [&](int a, int b) { return E_L[studio_L_indices[a]] < E_L[studio_L_indices[b]]; });
 
     outfile->Printf("    Microstate Energies (sorted by energy)\n");
     outfile->Printf("    --------------------------------------\n");
     for (int k : order) {
         outfile->Printf("      E[%-*s] = %20.12f Ha\n",
-                        max_w, labels[k].c_str(), E_L[k]);
+                        max_w, labels[k].c_str(), E_L[studio_L_indices[k]]);
     }
     outfile->Printf("    --------------------------------------\n\n");
 }
