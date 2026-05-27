@@ -241,6 +241,19 @@ CallSheet build_call_sheet(Catalog                    catalog,
     }
     plan.referenced_bitmask = sorted_unique_from_set(bm_set);
 
+    // SCF live patterns: bitmasks over the SA active set only -- what form_D
+    // builds every iteration. The SI-only gap (referenced \ sa_referenced) is
+    // filled once at the PostSCF boundary from the converged orbitals.
+    std::set<int> sa_bm_set;
+    for (int L : plan.sa_active) {
+        const auto& m = catalog.data->microstates[L];
+        sa_bm_set.insert(base_density_index(m, n_active, /*beta=*/false));
+        sa_bm_set.insert(base_density_index(m, n_active, /*beta=*/true));
+    }
+    plan.sa_referenced_bitmask = sorted_unique_from_set(sa_bm_set);
+    for (int p : plan.referenced_bitmask)
+        if (!sa_bm_set.count(p)) plan.si_only_bitmask.push_back(p);
+
     return plan;
 }
 

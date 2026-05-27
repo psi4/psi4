@@ -170,6 +170,11 @@ struct CallSheet {
     std::vector<int>  sa_active;
     std::vector<int>  si_sa_active;
     std::vector<int>  referenced_bitmask;
+    // SCF live base-density patterns (over sa_active only) and the SI-only gap
+    // (referenced_bitmask \ sa_referenced_bitmask). SCF iterations fill the SA
+    // patterns each form_D; the gap is filled once at the PostSCF boundary.
+    std::vector<int>  sa_referenced_bitmask;
+    std::vector<int>  si_only_bitmask;
 };
 
 /// Build the CallSheet from the SA cassette and the SI cassettes. Pure

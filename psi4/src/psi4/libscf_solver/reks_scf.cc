@@ -63,89 +63,6 @@ void compute_weights(const studio::Reel&       reel,
     }
 }
 
-void compute_n_target_gradient(const studio::Reel&          reel,
-                               const studio::Cassette&      sa_cassette,
-                               const std::vector<double>& E_L,
-                               std::vector<double>&       grad) {
-    const int n_micro_studio = sa_cassette.n_catalog_microstates();
-    const int n_p            = sa_cassette.n_n_geminals();
-    grad.assign(static_cast<size_t>(n_p), 0.0);
-
-    thread_local std::vector<double> dC, d2C, dC_acc;
-    if (static_cast<int>(dC.size())     < n_micro_studio) dC.resize(n_micro_studio);
-    if (static_cast<int>(d2C.size())    < n_micro_studio) d2C.resize(n_micro_studio);
-    if (static_cast<int>(dC_acc.size()) < n_micro_studio) dC_acc.resize(n_micro_studio);
-    const int n_K = static_cast<int>(sa_cassette.K_indices.size());
-    for (int p = 0; p < n_p; ++p) {
-        for (int L : sa_cassette.microstates()) dC_acc[L] = 0.0;
-        for (int i = 0; i < n_K; ++i) {
-            const int    K   = sa_cassette.K_indices[i];
-            const double w_K = sa_cassette.K_weights[i];
-            sa_cassette.compute_n_weight_derivs(K, p, reel.fon_state, dC, d2C);
-            for (int L : sa_cassette.config_microstate_writes(K))
-                dC_acc[L] += w_K * dC[L];
-        }
-        double g_p = 0.0;
-        for (int L : sa_cassette.microstates())
-            g_p += dC_acc[L] * E_L[L];
-        grad[p] = g_p;
-    }
-    // HS contributes zero to derivatives (HS microstate has no FON dep).
-}
-
-void compute_n_target_hessian(const studio::Reel&          reel,
-                              const studio::Cassette&      sa_cassette,
-                              const std::vector<double>& E_L,
-                              std::vector<double>&       H) {
-    const int n_micro_studio = sa_cassette.n_catalog_microstates();
-    const int n_p            = sa_cassette.n_n_geminals();
-    H.assign(static_cast<size_t>(n_p) * static_cast<size_t>(n_p), 0.0);
-
-    thread_local std::vector<double> dC, d2C, d2C_acc, d2C_mix;
-    if (static_cast<int>(dC.size())      < n_micro_studio) dC.resize(n_micro_studio);
-    if (static_cast<int>(d2C.size())     < n_micro_studio) d2C.resize(n_micro_studio);
-    if (static_cast<int>(d2C_acc.size()) < n_micro_studio) d2C_acc.resize(n_micro_studio);
-    if (static_cast<int>(d2C_mix.size()) < n_micro_studio) d2C_mix.resize(n_micro_studio);
-    const int n_K = static_cast<int>(sa_cassette.K_indices.size());
-
-    // Diagonal H[p,p] = sum_L (d2 C_L / dn_p^2) * E_L[L].
-    for (int p = 0; p < n_p; ++p) {
-        for (int L : sa_cassette.microstates()) d2C_acc[L] = 0.0;
-        for (int i = 0; i < n_K; ++i) {
-            const int    K   = sa_cassette.K_indices[i];
-            const double w_K = sa_cassette.K_weights[i];
-            sa_cassette.compute_n_weight_derivs(K, p, reel.fon_state, dC, d2C);
-            for (int L : sa_cassette.config_microstate_writes(K))
-                d2C_acc[L] += w_K * d2C[L];
-        }
-        double H_pp = 0.0;
-        for (int L : sa_cassette.microstates())
-            H_pp += d2C_acc[L] * E_L[L];
-        H[p * n_p + p] = H_pp;
-    }
-
-    // Off-diagonal H[p,q] from mixed second derivatives.
-    for (int p = 0; p < n_p; ++p) {
-        for (int q = p + 1; q < n_p; ++q) {
-            for (int L : sa_cassette.microstates()) d2C_acc[L] = 0.0;
-            for (int i = 0; i < n_K; ++i) {
-                const int    K   = sa_cassette.K_indices[i];
-                const double w_K = sa_cassette.K_weights[i];
-                sa_cassette.compute_n_mixed_weight_derivs(K, p, q,
-                                                      reel.fon_state,
-                                                      d2C_mix);
-                for (int L : sa_cassette.config_microstate_writes(K))
-                    d2C_acc[L] += w_K * d2C_mix[L];
-            }
-            double H_pq = 0.0;
-            for (int L : sa_cassette.microstates())
-                H_pq += d2C_acc[L] * E_L[L];
-            H[p * n_p + q] = H_pq;
-            H[q * n_p + p] = H_pq;
-        }
-    }
-}
-
 double compute_E_SA(const studio::Cassette&      sa_cassette,
                     const std::vector<double>& E_L,
                     const std::vector<double>& C_L) {
@@ -269,9 +186,12 @@ void build_jk_cache(
 
     // 1. Build C_core (Ncore cols of Ca) and c_act_i (1 col each).
     double** Cp = Ca->pointer(0);
+    // Persistent Reel buffers (run-constant shapes), refilled from Ca each iter.
     SharedMatrix C_core;
     if (Ncore > 0) {
-        C_core = std::make_shared<Matrix>("C_core", nso, Ncore);
+        if (!reel.C_core_buffer)
+            reel.C_core_buffer = std::make_shared<Matrix>("C_core", nso, Ncore);
+        C_core = reel.C_core_buffer;
         double** Ccp = C_core->pointer(0);
         for (int mu = 0; mu < nso; ++mu) {
             for (int k = 0; k < Ncore; ++k) {
@@ -279,10 +199,12 @@ void build_jk_cache(
             }
         }
     }
-    std::vector<SharedMatrix> c_act(n_active);
+    if (static_cast<int>(reel.c_act_buffer.size()) != n_active)
+        reel.c_act_buffer.resize(n_active);
+    std::vector<SharedMatrix>& c_act = reel.c_act_buffer;
     for (int i = 0; i < n_active; ++i) {
-        c_act[i] = std::make_shared<Matrix>("c_act_" + std::to_string(i),
-                                            nso, 1);
+        if (!c_act[i])
+            c_act[i] = std::make_shared<Matrix>("c_act_" + std::to_string(i), nso, 1);
         const int mo_idx = active_mo[i];
         double** Cap = c_act[i]->pointer(0);
         for (int mu = 0; mu < nso; ++mu) {
@@ -314,35 +236,40 @@ void build_jk_cache(
             std::to_string(J_ref.size()) + " != core_present + n_active + 1 " +
             std::to_string(c_occ_slot + 1));
     }
-    if (Ncore > 0) {
-        reel.J_core = J_ref[0]->clone();
-    } else {
-        reel.J_core.reset();
-    }
-    reel.J_act.assign(n_active, SharedMatrix{});
-    for (int i = 0; i < n_active; ++i) {
-        reel.J_act[i] = J_ref[core_present + i]->clone();
-    }
+    // Reuse per-orbital cache storage across SCF iterations: clone() on first use
+    // captures the exact JK output shape, copy() thereafter reuses the buffer (no
+    // per-iteration nso^2 allocation). copy() deep-copies values into our own
+    // storage, so the next jk.compute() cannot alias the cache. needs_K / is_x_lrc
+    // are run-constant, so cache shape/presence is fixed after iteration 1.
+    auto refresh_one = [](SharedMatrix& dst, const SharedMatrix& src) {
+        if (!dst) dst = src->clone();
+        else      dst->copy(src);
+    };
+    auto refresh_vec = [](std::vector<SharedMatrix>& dst,
+                          const std::vector<SharedMatrix>& src, int base, int n) {
+        if (static_cast<int>(dst.size()) != n) dst.resize(n);
+        for (int i = 0; i < n; ++i) {
+            if (!dst[i]) dst[i] = src[base + i]->clone();
+            else         dst[i]->copy(src[base + i]);
+        }
+    };
+    if (Ncore > 0) refresh_one(reel.J_core, J_ref[0]);
+    else           reel.J_core.reset();
+    refresh_vec(reel.J_act, J_ref, core_present, n_active);
     if (needs_K) {
         const auto& K_ref = jk.K();
-        if (Ncore > 0) reel.K_core = K_ref[0]->clone();
+        if (Ncore > 0) refresh_one(reel.K_core, K_ref[0]);
         else           reel.K_core.reset();
-        reel.K_act.assign(n_active, SharedMatrix{});
-        for (int i = 0; i < n_active; ++i) {
-            reel.K_act[i] = K_ref[core_present + i]->clone();
-        }
+        refresh_vec(reel.K_act, K_ref, core_present, n_active);
     } else {
         reel.K_core.reset();
         reel.K_act.clear();
     }
     if (is_x_lrc) {
         const auto& wK_ref = jk.wK();
-        if (Ncore > 0) reel.wK_core = wK_ref[0]->clone();
+        if (Ncore > 0) refresh_one(reel.wK_core, wK_ref[0]);
         else           reel.wK_core.reset();
-        reel.wK_act.assign(n_active, SharedMatrix{});
-        for (int i = 0; i < n_active; ++i) {
-            reel.wK_act[i] = wK_ref[core_present + i]->clone();
-        }
+        refresh_vec(reel.wK_act, wK_ref, core_present, n_active);
     } else {
         reel.wK_core.reset();
         reel.wK_act.clear();
@@ -523,15 +450,10 @@ void build_sa_focks_MO(
     const int N            = Ca->rowspi()[0];
     const int Mn           = Ca->colspi()[0];
 
-    // K-pattern scratch: shape from F_alpha_AO_buffer.
-    auto K_tmp_alpha = std::make_shared<Matrix>(
-        "K_alpha tmp",
-        reel.F_alpha_AO_buffer->rowspi(),
-        reel.F_alpha_AO_buffer->colspi());
-    auto K_tmp_beta  = std::make_shared<Matrix>(
-        "K_beta tmp",
-        reel.F_beta_AO_buffer->rowspi(),
-        reel.F_beta_AO_buffer->colspi());
+    // K-pattern scratch: persistent Reel buffers (nso x nso, run-constant shape),
+    // fully overwritten by assemble_K_pat/assemble_wK_pat (copy/zero) before use.
+    const SharedMatrix& K_tmp_alpha = reel.K_pat_a_buffer;
+    const SharedMatrix& K_tmp_beta  = reel.K_pat_b_buffer;
 
     double** Cp = Ca->pointer(0);
     double** Tp = reel.temp_buffer->pointer(0);

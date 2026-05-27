@@ -101,6 +101,10 @@ struct Reel {
     // Scratch
     SharedMatrix J_buffer;
     SharedMatrix temp_buffer;
+    SharedMatrix K_pat_a_buffer;   // build_sa_focks_MO K-pattern scratch (nso x nso)
+    SharedMatrix K_pat_b_buffer;
+    SharedMatrix C_core_buffer;              // build_jk_cache: Ncore cols of Ca (nso x Ncore)
+    std::vector<SharedMatrix> c_act_buffer;  // build_jk_cache: one MO column each (nso x 1)
 };
 
 void allocate_reel(Reel& reel,
@@ -124,9 +128,11 @@ void allocate_active_matrices(Reel&            reel,
 /// Allocate the SI-only Fock matrices at the SCF->PostSCF boundary: F_MO_alpha_L[L],
 /// F_MO_beta_L[L] (nso x nso) for L in plan.si_sa_active that are NOT in
 /// plan.sa_active (the gap). These need the converged SCF orbitals and so cannot
-/// be filled earlier. base densities are not staged (referenced bitmasks span the
-/// whole run and are allocated up front by allocate_active_matrices). The caller
-/// must refresh any host-side alias of reel.F_MO_alpha_L/beta after this call.
+/// be filled earlier. Base densities are allocated up front (allocate_active_matrices,
+/// 2^M patterns) but their FILL is staged the same way: form_D builds the
+/// sa_referenced_bitmask patterns each SCF iteration; the si_only_bitmask gap is
+/// built once at the PostSCF boundary from the converged orbitals (the live Ca_,
+/// which the loop-tail form_D left as the SA-pattern basis).
 void allocate_si_gap(Reel&          reel,
                      const CallSheet& plan,
                      int            nso);

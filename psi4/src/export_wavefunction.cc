@@ -468,11 +468,6 @@ void export_wavefunction(py::module& m) {
              "Parallel to guess_fon; matrix must have n_m_geminals entries. "
              "Boundary clamping identical to guess_fon.",
              "m_fon"_a)
-        .def("guess_epsilon",
-             py::overload_cast<std::shared_ptr<Vector>>(&scf::REKS::guess_epsilon),
-             "Seed the converged orbital energies from a saved wavefunction for projection "
-             "drift correction. Used by the Jacobi degeneracy criterion in REKS::guess().",
-             "eps"_a)
         .def("get_microstate_energy", &scf::REKS::get_microstate_energy,
              "Returns the microstate energy for index L", "L"_a)
         .def("get_f_value", &scf::REKS::get_f_value, "Returns f_interp value for n-geminal i", "pair"_a = 0)

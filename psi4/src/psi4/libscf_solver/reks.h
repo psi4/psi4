@@ -97,9 +97,6 @@ class REKS : public HF {
     /// global-L membership authority for active-only allocation. NO remap.
     reks::studio::CallSheet call_sheet_;
 
-    std::vector<double> compute_target_gradient(const std::vector<double>& E_L);
-    std::vector<double> compute_target_hessian(const std::vector<double>& E_L);
-
     void assemble_F_reks_MO();
 
     /// Host adapter for the base-density build: delegates to
@@ -410,10 +407,6 @@ class REKS : public HF {
     /// m-FON twin of guess_fon_; absent for old .npy or n_m_geminals()==0.
     SharedMatrix guess_m_fon_;
 
-    /// Previous epsilon_a (= diag(Fa_MO)); Fa eigenvalues split mirror GVB pairs
-    /// where H_core eigenvalues are degenerate.
-    std::shared_ptr<Vector> guess_epsilon_;
-
     /// REKS-specific initialization
     void reks_common_init();
 
@@ -576,10 +569,6 @@ class REKS : public HF {
 
     /// Read-only access to the READ-guess m-FON vector (nullptr if not set).
     SharedMatrix guess_m_fon() const { return guess_m_fon_; }
-
-    /// Seed orbital energies for the Jacobi projection drift correction.
-    void guess_epsilon(std::shared_ptr<Vector> eps) { guess_epsilon_ = eps; }
-    std::shared_ptr<Vector> guess_epsilon() const { return guess_epsilon_; }
 
     /// Total microstate count (Catalog basis).
     [[nodiscard]] int n_microstates() const {

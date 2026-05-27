@@ -91,8 +91,7 @@ class GVBDIISEngine {
     /// @param F_MO_alpha_L   Per-microstate alpha Fock in MO basis
     /// @param F_MO_beta_L    Per-microstate beta Fock in MO basis
     /// @param C_L         SA microstate weights
-    /// @param catalog          Catalog reference (microstate occupations)
-    /// @param sa_cassette         Active cassette (iterates microstates_active)
+    /// @param sa_cassette         Active cassette (microstate occupations, iterates microstates_active)
     /// @param active_mo_indices Active orbital MO indices
     /// @param Ncore           Number of core orbitals
     /// @param nmo             Total MO count
@@ -107,7 +106,6 @@ class GVBDIISEngine {
         const std::vector<SharedMatrix>& F_MO_alpha_L,
         const std::vector<SharedMatrix>& F_MO_beta_L,
         const std::vector<double>& C_L,
-        const studio::Catalog& catalog,
         const studio::Cassette& sa_cassette,
         const std::vector<int>& active_mo_indices,
         int Ncore, int nmo,
@@ -123,7 +121,7 @@ class GVBDIISEngine {
         double** Freks = F_reks_MO->pointer(0);
 
         int n_act = static_cast<int>(active_mo_indices.size());
-        const auto* microstates = catalog.data->microstates;
+        const auto* microstates = sa_cassette.microstate_table();
 
         // ---- Diagonal: F^g[i][i] = i * level_shift (artificial F^D) ----
         double ls = config_.level_shift;

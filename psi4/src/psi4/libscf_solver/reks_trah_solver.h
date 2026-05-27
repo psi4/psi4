@@ -146,12 +146,12 @@ class TrustRegionSolver {
 
         if (N == 0 || state.trust_radius < 1e-14) return result;
 
-        // Phase 1: solve unconstrained TRS for all N variables
+        // Unconstrained TRS solve over all N variables.
         double mu_val = 0.0;
         solve_ah(g.data(), H.data(), N, state.trust_radius, result.step.data(), mu_val);
         result.mu = mu_val;
 
-        // Phase 2: check box constraints, identify violations
+        // Box-constraint check: clamp steps that exit [lower, upper].
         std::vector<bool> fixed(N, false);
         for (int i = 0; i < N; ++i) {
             double x_new = x[i] + result.step[i];
@@ -170,8 +170,7 @@ class TrustRegionSolver {
         }
         result.n_active_bounds = n_fixed;
 
-        // Phase 3: if any variables fixed at bounds, re-solve for free variables
-        // with coupling to fixed variables accounted for in effective gradient
+        // Re-solve on the free subspace, folding fixed-variable coupling into the gradient.
         if (n_fixed > 0 && n_fixed < N) {
             std::vector<int> free_idx;
             for (int i = 0; i < N; ++i) {

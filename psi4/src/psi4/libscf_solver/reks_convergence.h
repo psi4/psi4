@@ -193,8 +193,6 @@ class OrbitalGuard {
     /// Caller uses for exact eps undo via |U|^2 projection. Stable until next pre_diag.
     const std::vector<double>& applied_shifts() const { return last_all_shifts_; }
 
-    double adaptive_shift() const { return adaptive_shift_; }
-
     /// LEVEL_SHIFT_ADAPT off: hold staircase at user_shift (no decay/inflate).
     void set_adaptive(bool enabled) { adaptive_enabled_ = enabled; }
 

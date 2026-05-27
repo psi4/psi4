@@ -55,26 +55,6 @@ constexpr double DELTA = 0.4;
 namespace constants {
 constexpr double ENERGY_THRESHOLD = 1e-10;   ///< Energy comparison threshold
 constexpr double FON_THRESHOLD = 1e-10;      ///< FON value threshold
-constexpr double HESSIAN_THRESHOLD = 1e-10;  ///< Hessian singularity threshold
-constexpr double NORM_THRESHOLD = 1e-14;     ///< Eigenvector normalization threshold
-constexpr int FON_MAX_ITER = 50;             ///< Maximum FON optimization iterations
-constexpr double FON_TOL = 1e-10;            ///< FON convergence tolerance
-constexpr double FON_MAX_STEP = 0.2;         ///< Maximum FON update step size
-
-constexpr double OSCILLATION_THRESHOLD = 0.02;  ///< Oscillation detection threshold
-
-constexpr double GOLDEN_RATIO = 1.6180339887498949;
-constexpr int LINE_SEARCH_MAX_ITER = 20;
-
-// Trust-region constants (TRAH method).
-constexpr double TR_DELTA_INIT = 0.2;      ///< Initial trust region radius
-constexpr double TR_DELTA_MIN = 1e-4;      ///< Minimum trust region radius
-constexpr double TR_DELTA_MAX = 1.0;       ///< Maximum trust region radius
-constexpr double TR_ETA_ACCEPT = 0.0;      ///< Threshold for step acceptance (rho > eta_accept)
-constexpr double TR_ETA_GOOD = 0.25;       ///< Threshold for good step (radius unchanged)
-constexpr double TR_ETA_VERY_GOOD = 0.75;  ///< Threshold for very good step (radius increases)
-constexpr int TR_MAX_SECULAR_ITER = 50;    ///< Max iterations for secular equation solver
-constexpr double TR_SECULAR_TOL = 1e-12;   ///< Tolerance for secular equation convergence
 
 /// FON box-constraint slack: keep strictly inside [eps, 2-eps].
 constexpr double FON_BOUNDARY_EPS = 0.0;

@@ -87,6 +87,8 @@ void allocate_reel(Reel& reel,
 
     reel.J_buffer    = std::make_shared<Matrix>("J_buffer",    nsopi, nsopi);
     reel.temp_buffer = std::make_shared<Matrix>("temp_buffer", nso,   nso);
+    reel.K_pat_a_buffer = std::make_shared<Matrix>("K_pat_a_buffer", nsopi, nsopi);
+    reel.K_pat_b_buffer = std::make_shared<Matrix>("K_pat_b_buffer", nsopi, nsopi);
 
     // JK cache (J_core/J_act/...) is allocated on the first build_sa_focks call.
 }

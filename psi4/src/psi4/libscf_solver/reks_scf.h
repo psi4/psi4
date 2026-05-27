@@ -52,20 +52,6 @@ void compute_weights(const studio::Reel&       reel,
                      const studio::Cassette&   sa_cassette,
                      std::vector<double>&    C_L);
 
-/// n-FON gradient g[p] = sum_L (dC_L/dn_p) * E_L[L] over sa_cassette.K_indices.
-/// HS contributes zero (HS FONs are constants by construction).
-void compute_n_target_gradient(const studio::Reel&          reel,
-                               const studio::Cassette&      sa_cassette,
-                               const std::vector<double>& E_L,
-                               std::vector<double>&       grad);
-
-/// n-FON Hessian: diagonal from compute_n_weight_derivs, off-diagonal from
-/// compute_n_mixed_weight_derivs. Row-major n_p x n_p. HS contributes zero.
-void compute_n_target_hessian(const studio::Reel&          reel,
-                              const studio::Cassette&      sa_cassette,
-                              const std::vector<double>& E_L,
-                              std::vector<double>&       H);
-
 /// State-averaged energy scalar, summed over the SCF pool:
 ///   E_SA = sum_{L in sa_cassette.microstates()} C_L[L] * E_L[L]
 /// (C_L produced by scf::compute_weights). An inactive microstate

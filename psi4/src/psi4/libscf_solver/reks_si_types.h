@@ -77,7 +77,6 @@ class ActiveEriTiles {
     bool empty() const { return tiles_.empty(); }
     int n_active() const { return N_; }
     int n_pairs() const { return static_cast<int>(keys_.size()); }
-    const std::vector<std::pair<int,int>>& keys() const { return keys_; }
 
     /// Read (ij|kl). Accepts either canonical or non-canonical (k,l); internally
     /// normalizes to (min,max). Throws std::out_of_range if pair not registered.

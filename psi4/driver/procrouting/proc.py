@@ -2027,16 +2027,6 @@ def scf_helper(name, post_scf=True, **kwargs):
                             m_fon_flat = old_m_fon_mat.to_array().flatten().tolist()
                             core.print_out(
                                 f"  REKS READ: transporting m-FON {m_fon_flat} from saved wavefunction\n")
-                        # epsilon_a for the Jacobi degeneracy criterion in REKS::guess.
-                        try:
-                            old_eps = old_wfn.epsilon_a()
-                            if old_eps is not None:
-                                scf_wfn.guess_epsilon(old_eps)
-                                core.print_out(
-                                    f"  REKS READ: transporting epsilon_a for Jacobi drift correction\n")
-                        except Exception as _eps_err:
-                            core.print_out(
-                                f"  REKS READ: epsilon_a transport failed: {_eps_err}\n")
                     else:
                         core.print_out(
                             f"  REKS READ: active space mismatch "
