@@ -120,6 +120,7 @@ foreach(test_name aediis-1
                   reks-h2_g1_2sa_3si_scfooc
                   reks-h2_g2_2sa_3si
                   reks-h4-debug_g0_3sa_18si
+                  reks-h4-names_g0_3sa_9si_names
                   reks-h4-subset_g0_3sa_18si_subset_9like
                   reks-h4_g0_3sa_18si
                   reks-h4_g0_3sa_9si

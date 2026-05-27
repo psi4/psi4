@@ -1680,11 +1680,10 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             shape the SA pool, SI edit_lists, and weights.
             Example: set reks [4, 4, 0, 0]. -*/
         options.add("REKS", new ArrayType());
-        /*- SA-REKS configurations: list of K-indices to include in SA-averaging.
-            Indices must be in [0, n_configs) and unique.
-            Defaults per variant (CONFIG_KINDS semantic filter:
-            family!=2 AND excitation==0 AND scheme==0):
-            REKS(2,2)=[0,1], REKS(4,4)=[0,1,2], REKS(6,6)=[0,1,2,3].
+        /*- SA-REKS configurations for SA-averaging. Each entry is a config index
+            (in [0, n_configs), unique) or a config name (e.g. PPS1, OSS1).
+            Default per variant: REKS(2,2)=[PPS1,OSS1], REKS(4,4)=[PPS1,OSS1,OSS2],
+            REKS(6,6)=[PPS1,OSS1,OSS2,OSS3].
             Alias: REKS_SA_CONFIGS (specify only one of the two; throws if both set). -*/
         options.add("SA_REKS_CONFIGS", new ArrayType());
         /*- Alias for SA_REKS_CONFIGS. Specify only one of the two. -*/
@@ -1697,9 +1696,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("SA_REKS_WEIGHTS", new ArrayType());
         /*- Alias for SA_REKS_WEIGHTS. Specify only one of the two. -*/
         options.add("REKS_SA_WEIGHTS", new ArrayType());
-        /*- SI-REKS configurations: list-of-lists. Each inner list = K-indices
-            for one SI edit_list cassette.
-            Default per variant: single edit_list with all configurations
+        /*- SI-REKS configurations: list-of-lists. Each inner list = config
+            indices or names (e.g. PPS1, OSS1) for one SI cassette.
+            Default per variant: single cassette with all configurations
             ([[0,1,...,n_configs-1]]). Top-level [] OR all-inner-empty inner lists
             collapse to "SA-only run" (no SI Hamiltonian).
             Alias: REKS_SI_CONFIGS (specify only one of the two; throws if both set). -*/

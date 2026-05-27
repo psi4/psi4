@@ -86,20 +86,17 @@ class ScopedStage {
     std::chrono::steady_clock::time_point start_;
 };
 
-// Default SA pool indices, used when the user does not set SA_REKS_CONFIGS.
-// Pool selection is a host policy (the run decides its default pool), not catalog
-// knowledge, so it lives here rather than in Layer 0. The count is variant-fixed
-// (REKS22: 2, REKS44: 3, REKS66: 4); the prefix {0,1,...} matches the codegen
-// K-ordering that places the SA configurations first.
-std::vector<int> default_sa_indices(const reks::studio::Catalog& s) {
+// Default SA pool (host policy) as config names; resolved to K by name so the
+// default survives codegen renumbering. Used when SA_REKS_CONFIGS is unset.
+std::vector<std::string> default_sa_config_names(const reks::studio::Catalog& s) {
     using reks::studio::Variant;
     switch (s.variant) {
-        case Variant::Reks22_Scheme0_Spin0: return {0, 1};
-        case Variant::Reks44_Scheme0_Spin0: return {0, 1, 2};
-        case Variant::Reks44_Scheme1_Spin0: return {0, 1, 2};
-        case Variant::Reks66_Scheme0_Spin0: return {0, 1, 2, 3};
+        case Variant::Reks22_Scheme0_Spin0: return {"PPS1", "OSS1"};
+        case Variant::Reks44_Scheme0_Spin0: return {"PPS1", "OSS1", "OSS2"};
+        case Variant::Reks44_Scheme1_Spin0: return {"PPS1", "OSS1", "OSS2"};
+        case Variant::Reks66_Scheme0_Spin0: return {"PPS1", "OSS1", "OSS2", "OSS3"};
     }
-    throw PSIEXCEPTION("default_sa_indices: unknown Catalog::variant");
+    throw PSIEXCEPTION("default_sa_config_names: unknown Catalog::variant");
 }
 
 // Returns true iff user assigned a value to either form of an alias pair.
@@ -122,6 +119,23 @@ Data& read_alias(Options& opts,
                            "' and '" + alias + "' (both set).");
     }
     return a ? opts[alias] : opts[primary];
+}
+
+// One config-pool array (flat SA list or one SI row) -> global K indices.
+// Element is a name (resolved) or an int index. Range/dup checked downstream.
+std::vector<int> parse_config_indices(Data& arr, const reks::studio::Catalog& cat) {
+    std::vector<int> out;
+    const int n = (int)arr.size();
+    out.reserve(n);
+    for (int i = 0; i < n; ++i) {
+        const std::string t = arr[i].type();
+        if (t == "string" || t == "istring") {
+            out.push_back(reks::studio::config_index_by_name(cat, arr[i].to_string()));
+        } else {
+            out.push_back((int)arr[i].to_double());
+        }
+    }
+    return out;
 }
 
 }  // anonymous namespace
@@ -2239,16 +2253,15 @@ void REKS::reks_common_init() {
     }
     catalog_ = reks::studio::make_catalog(reks_N, reks_M, reks_scheme, reks_S);
 
-    // SA configurations: K-indices for SA-averaging. Default = canonical
-    // semantic-filter pool (CONFIG_KINDS family!=2 && excitation==0 && scheme==0).
+    // SA configs: each entry an index or a name (PPS1, ...). Default = name list.
     std::vector<int> sa_Ks;
     if (alias_changed(options_, "SA_REKS_CONFIGS", "REKS_SA_CONFIGS")) {
         Data& src = read_alias(options_, "SA_REKS_CONFIGS", "REKS_SA_CONFIGS");
-        const int n = (int)src.size();
-        sa_Ks.reserve(n);
-        for (int i = 0; i < n; ++i) sa_Ks.push_back((int)src[i].to_double());
+        sa_Ks = parse_config_indices(src, catalog_);
     } else {
-        sa_Ks = default_sa_indices(catalog_);
+        for (const std::string& nm : default_sa_config_names(catalog_)) {
+            sa_Ks.push_back(reks::studio::config_index_by_name(catalog_, nm));
+        }
     }
     {
         std::set<int> seen;
@@ -2296,18 +2309,14 @@ void REKS::reks_common_init() {
         sa_weights = reks::studio::uniform_weights(n_total_sa);
     }
 
-    // SI si_cassettes: list-of-lists of K-indices. Empty inner lists silently dropped.
+    // SI si_cassettes: list-of-lists of indices or names. Empty inner lists dropped.
     std::vector<std::vector<int>> si_lists_raw;
     if (alias_changed(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS")) {
         Data& src = read_alias(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS");
         const int n = (int)src.size();
         si_lists_raw.reserve(n);
         for (int i = 0; i < n; ++i) {
-            Data& row = src[i];
-            const int m = (int)row.size();
-            std::vector<int> sl(m);
-            for (int j = 0; j < m; ++j) sl[j] = (int)row[j].to_double();
-            si_lists_raw.push_back(std::move(sl));
+            si_lists_raw.push_back(parse_config_indices(src[i], catalog_));
         }
     } else {
         si_lists_raw = reks::studio::default_si_indices(catalog_);
@@ -5246,7 +5255,7 @@ REKS::SIProperties REKS::compute_state_properties(
 void REKS::print_state_properties_header(int K) const {
     const std::string ml = reks::report::method_label(
         sa_cassette_,
-        static_cast<int>(default_sa_indices(catalog_).size()),
+        static_cast<int>(default_sa_config_names(catalog_).size()),
         sa_cassette_.n_configs());
     outfile->Printf("\n  ==> %s State Properties (K=%d) <==\n\n", ml.c_str(), K);
 }
@@ -5457,7 +5466,7 @@ void REKS::print_state_natural(
 
     const std::string ml = reks::report::method_label(
         sa_cassette_,
-        static_cast<int>(default_sa_indices(catalog_).size()),
+        static_cast<int>(default_sa_config_names(catalog_).size()),
         sa_cassette_.n_configs());
 
     const std::vector<int>& slice_K = cassette.K_indices;

@@ -37,6 +37,7 @@
 #include "psi4/libpsi4util/exception.h"
 
 #include <algorithm>
+#include <cctype>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -100,6 +101,23 @@ std::vector<std::vector<int>> default_si_indices(const Catalog& s) {
 std::vector<double> uniform_weights(int n) {
     if (n <= 0) return {};
     return std::vector<double>(static_cast<size_t>(n), 1.0 / static_cast<double>(n));
+}
+
+int config_index_by_name(const Catalog& s, const std::string& name) {
+    std::string upper = name;
+    std::transform(upper.begin(), upper.end(), upper.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    const int n = s.data->n_configs;
+    for (int K = 0; K < n; ++K) {
+        if (upper == s.data->si_config_names[K]) return K;
+    }
+    std::string valid;
+    for (int K = 0; K < n; ++K) {
+        if (K) valid += ", ";
+        valid += s.data->si_config_names[K];
+    }
+    throw PSIEXCEPTION("REKS config pool: unknown config name '" + name +
+                       "'. Valid names: " + valid);
 }
 
 bool has_diabatic_rdm(Variant v) {

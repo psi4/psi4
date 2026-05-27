@@ -30,6 +30,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -217,6 +218,10 @@ bool variant_supported(int N, int M, int scheme, int spin);
 
 // Default SI si_cassettes: single si_cassette containing all K indices in [0, n_configs).
 std::vector<std::vector<int>> default_si_indices(const Catalog& s);
+
+// si_config_names display name -> global config index K (case-insensitive).
+// Throws with the valid-name list on miss.
+int config_index_by_name(const Catalog& s, const std::string& name);
 
 // Uniform weights vector of length n; each entry = 1.0 / n. Returns empty
 // vector when n <= 0.
