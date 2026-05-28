@@ -2839,8 +2839,8 @@ void REKS::compute_si() {
     // SI-only patterns once here from the live Ca_ -- the SCF loop tail is
     // form_C -> form_D and nothing rotates Ca_ between the converged form_D and this
     // point, so Ca_ is exactly the basis the final form_D used for the SA patterns.
-    // The gap densities are therefore bit-identical to what the unstaged code built
-    // every form_D. fill_missing_si_focks below dereferences them.
+    // The gap densities are therefore bit-identical to a per-iteration form_D build.
+    // fill_missing_si_focks below dereferences them.
     if (!call_sheet_.si_only_bitmask.empty()) {
         reks::scf::build_base_densities(sa_cassette_, call_sheet_.si_only_bitmask,
                                         reel_, Ncore_, active_mo_indices_, Ca_);
@@ -2863,11 +2863,12 @@ void REKS::compute_si() {
             reel_, cassette, sa_cassette_,
             H_, nuclearrep_, needs_xc, reel_.E_L);
 
-        // Stage II: per-K FON optimization (scheme>0 only). Overwrites reel_.fon_state.
+        // Stage II: per-K FON relaxation of the geminals this SI cassette adds
+        // over the SCF pool. Overwrites reel_.fon_state.
         {
             ScopedStage _ss_fr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "fon_relax");
             auto post = reks::fon_relax::optimize(
-                cassette, reel_.fon_state, reel_.E_L, reks_debug_);
+                cassette, sa_cassette_, reel_.fon_state, reel_.E_L, reks_debug_);
             reel_.fon_state.n_fons = std::move(post.n_fons);
             reel_.fon_state.m_fons = std::move(post.m_fons);
         }

@@ -47,11 +47,12 @@ namespace {
 
 constexpr double OUTER_TOL = 1e-7;
 
-// C_K weight expressions for scheme>0 geminals are singular at occupancy = 2.0
-// (closed-shell limit; df_interp denominator -> 0). Keep the NR box strictly
-// inside [LB, 2 - eps] so the solver never evaluates dC/d2C at the singularity.
-// The same bound is used for seed construction in run_nd_group (avoid placing
-// a multistart corner exactly at the singularity).
+// Uniform safety box for every relaxed FON. Required by the scheme>0 C_K weight
+// singularity at occupancy = 2.0 (closed-shell limit; df_interp denominator ->
+// 0): keeping the NR box strictly inside [LB, 2 - eps] stops the solver
+// evaluating dC/d2C at the singularity. Conservative-but-safe for scheme-0
+// SI-only geminals (finite there): the 1e-8 pin below exact-2.0 is < OUTER_TOL,
+// so invisible to convergence. The same bound seeds run_nd_group's corners.
 constexpr double POSTSCF_UPPER_BOUND = 2.0 - 1e-8;
 
 struct SideOps {
@@ -64,8 +65,6 @@ struct SideOps {
     // Pointer-to-member of Cassette for the side's d/d2 C weight-deriv formula.
     decltype(&studio::Cassette::compute_n_weight_derivs)       weight_derivs;
     decltype(&studio::Cassette::compute_n_mixed_weight_derivs) mixed_derivs;
-    // Side's geminal_templates array, read through the cassette.
-    const studio::GeminalTemplate* (*get_templates)(const studio::Cassette&);
     const char* name;
 };
 
@@ -75,7 +74,6 @@ inline const SideOps N_SIDE = {
     [](const studio::DiagDeps& d) -> const std::vector<int>& { return d.n_geminal_reads; },
     &studio::Cassette::compute_n_weight_derivs,
     &studio::Cassette::compute_n_mixed_weight_derivs,
-    [](const studio::Cassette& c) -> const studio::GeminalTemplate* { return c.n_geminal_templates(); },
     "n"
 };
 inline const SideOps M_SIDE = {
@@ -84,7 +82,6 @@ inline const SideOps M_SIDE = {
     [](const studio::DiagDeps& d) -> const std::vector<int>& { return d.m_geminal_reads; },
     &studio::Cassette::compute_m_weight_derivs,
     &studio::Cassette::compute_m_mixed_weight_derivs,
-    [](const studio::Cassette& c) -> const studio::GeminalTemplate* { return c.m_geminal_templates(); },
     "m"
 };
 
@@ -108,18 +105,23 @@ MicroSolverConfig make_microsolver_config(const Config1DNR& preset,
     return mcfg;
 }
 
-// Primary-K lookup: first K in si_cassette.K_indices that reads geminal g on
-// the selected side. The state-specific FON for g is anchored on the
-// indicator-K within the current cassette. If no cassette config reads g, the
-// geminal is not active for this si_cassette and the caller skips it.
+// Primary-K lookup: minimum global config index in si_cassette.K_indices that
+// reads geminal g on the selected side. The catalog emits a geminal's reference
+// config ahead of its excited mirrors, so the minimum index is that reference;
+// its E_K(x) minimum is interior, while excited partners minimize at the FON
+// boundary. Using the minimum makes the anchor invariant under pool reordering.
+// Returns -1 if no config reads g (geminal inactive in this cassette).
 int find_primary_K(const studio::Cassette&  si_cassette,
                    const SideOps&         side,
                    int                    g) {
+    int primary = -1;
     for (int K : si_cassette.K_indices) {
         const auto& reads = side.get_reads(si_cassette.diag_deps(K));
-        if (std::find(reads.begin(), reads.end(), g) != reads.end()) return K;
+        if (std::find(reads.begin(), reads.end(), g) != reads.end()) {
+            if (primary < 0 || K < primary) primary = K;
+        }
     }
-    return -1;
+    return primary;
 }
 
 // N-dimensional NR for one primary-K group (K, gs) on either n- or m-side.
@@ -294,21 +296,26 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     return max_delta;
 }
 
-// Side orchestrator: cassette-active scheme>0 geminals on `side`, grouped by
-// primary K, refined via outer Gauss-Seidel until max_delta < OUTER_TOL.
+// Side orchestrator: relax the geminals this SI cassette adds on top of the
+// SCF pool (SI.active \ SA.active) on `side`, grouped by primary K, refined via
+// outer Gauss-Seidel until max_delta < OUTER_TOL. Pool membership decides what
+// to relax: a geminal in the SA active set keeps its SCF-converged FON
+// (re-relaxing destroys the SA minimum); a geminal only an SI config reads is
+// relaxed here because SCF never touched it.
 // No upper iteration cap: block-coordinate descent over N-D NR blocks with
 // descent guarantee converges by theory; if a variant fails to converge
 // here, that is a physical bug in the solver / Hessian assembly, not a
 // case for cap'ing the loop.
 void optimize_side(const studio::Cassette&      si_cassette,
+                   const studio::Cassette&      sa_cassette,
                    const SideOps&             side,
                    const std::vector<double>& E_L,
                    studio::FONSnapshot&         snap,
                    int                        debug_level) {
     std::map<int, std::vector<int>> groups;
-    const auto* templates = side.get_templates(si_cassette);
+    const std::vector<int>& sa_active = side.get_active(sa_cassette);
     for (int g : side.get_active(si_cassette)) {
-        if (templates[g].scheme == 0) continue;
+        if (std::find(sa_active.begin(), sa_active.end(), g) != sa_active.end()) continue;
         int K = find_primary_K(si_cassette, side, g);
         if (K < 0) continue;
         groups[K].push_back(g);
@@ -334,12 +341,13 @@ void optimize_side(const studio::Cassette&      si_cassette,
 }  // namespace
 
 Result optimize(const studio::Cassette&      si_cassette,
+                           const studio::Cassette&      sa_cassette,
                            const studio::FONSnapshot&   fons_initial,
                            const std::vector<double>& E_L,
                            int                        debug_level) {
     studio::FONSnapshot snap = fons_initial;
-    optimize_side(si_cassette, N_SIDE, E_L, snap, debug_level);
-    optimize_side(si_cassette, M_SIDE, E_L, snap, debug_level);
+    optimize_side(si_cassette, sa_cassette, N_SIDE, E_L, snap, debug_level);
+    optimize_side(si_cassette, sa_cassette, M_SIDE, E_L, snap, debug_level);
     return Result{ std::move(snap.n_fons), std::move(snap.m_fons) };
 }
 

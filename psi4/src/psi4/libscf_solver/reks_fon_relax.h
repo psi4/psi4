@@ -45,11 +45,14 @@ struct Result {
 
 /// State-specific FON relaxation for one si_cassette.
 /// Clones fons_initial, runs per-K-group N-dim NR (multistart corner-points,
-/// outer Gauss-Seidel) on each scheme>0 n- and m-geminal that the cassette
-/// reads, returns the result. fons_initial is not mutated.
+/// outer Gauss-Seidel) on each n- and m-geminal this SI cassette adds on top of
+/// the SCF pool (SI.active \ SA.active), returns the result. Geminals SCF
+/// already moved (in sa_cassette's active set) keep their SA-converged FON.
+/// fons_initial is not mutated.
 /// E_L: per-microstate energy vector in Catalog basis.
 /// debug_level: 0 = silent; >=1 prints per-K-group NR trace + per-outer delta.
 Result optimize(const studio::Cassette&      si_cassette,
+                           const studio::Cassette&      sa_cassette,
                            const studio::FONSnapshot&   fons_initial,
                            const std::vector<double>& E_L,
                            int                        debug_level = 0);
