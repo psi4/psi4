@@ -2175,7 +2175,7 @@ def scf_helper(name, post_scf=True, **kwargs):
             _na = scf_wfn.nalphapi()
             core.print_out(f"  [READ_DBG] SAVE (chk-file): -> {filename}\n")
             core.print_out(f"  [READ_DBG]   reference={core.get_option('SCF','REFERENCE')}  scf_type={core.get_option('SCF','SCF_TYPE')}\n")
-            core.print_out(f"  [READ_DBG]   Ca shape: nirrep={_ca.nirrep()} rowspi={list(_ca.rowspi())} colspi={list(_ca.colspi())}\n")
+            core.print_out(f"  [READ_DBG]   Ca shape: nirrep={_ca.nirrep()} rowspi={list(_ca.rowdim())} colspi={list(_ca.coldim())}\n")
             core.print_out(f"  [READ_DBG]   nalphapi={list(_na)} nbetapi={list(scf_wfn.nbetapi())} nso={list(scf_wfn.nsopi())} nmo={list(scf_wfn.nmopi())}\n")
             core.print_out(f"  [READ_DBG]   to_file() saves the FULL Ca_ (all nmopi cols) + epsilon + nalphapi metadata\n")
         except Exception as _e:
@@ -2190,14 +2190,14 @@ def scf_helper(name, post_scf=True, **kwargs):
             _na = scf_wfn.nalphapi()
             core.print_out(f"  [READ_DBG] SAVE (scratch 180): -> {filename}.npy\n")
             core.print_out(f"  [READ_DBG]   reference={core.get_option('SCF','REFERENCE')}  scf_type={core.get_option('SCF','SCF_TYPE')}\n")
-            core.print_out(f"  [READ_DBG]   Ca shape: nirrep={_ca.nirrep()} rowspi={list(_ca.rowspi())} colspi={list(_ca.colspi())}\n")
+            core.print_out(f"  [READ_DBG]   Ca shape: nirrep={_ca.nirrep()} rowspi={list(_ca.rowdim())} colspi={list(_ca.coldim())}\n")
             core.print_out(f"  [READ_DBG]   nalphapi={list(_na)} nbetapi={list(scf_wfn.nbetapi())} nso={list(scf_wfn.nsopi())} nmo={list(scf_wfn.nmopi())}\n")
             core.print_out(f"  [READ_DBG]   to_file() persists the FULL Ca_ but proc.py LOAD path uses Ca_subset(\"SO\",\"OCC\") which will keep only nalphapi cols\n")
             # cross-check by extracting OCC subset right now
             _ca_occ = scf_wfn.Ca_subset("SO", "OCC")
-            core.print_out(f"  [READ_DBG]   pre-save sanity: Ca_subset(SO,OCC).colspi={list(_ca_occ.colspi())} (this is what LOAD will resurrect)\n")
+            core.print_out(f"  [READ_DBG]   pre-save sanity: Ca_subset(SO,OCC).colspi={list(_ca_occ.coldim())} (this is what LOAD will resurrect)\n")
             _ca_all = scf_wfn.Ca_subset("SO", "ALL")
-            core.print_out(f"  [READ_DBG]   pre-save sanity: Ca_subset(SO,ALL).colspi={list(_ca_all.colspi())}\n")
+            core.print_out(f"  [READ_DBG]   pre-save sanity: Ca_subset(SO,ALL).colspi={list(_ca_all.coldim())}\n")
         except Exception as _e:
             core.print_out(f"  [READ_DBG] SAVE scratch dbg failed: {_e}\n")
         scf_wfn.to_file(filename)

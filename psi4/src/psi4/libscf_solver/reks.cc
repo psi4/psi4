@@ -806,6 +806,21 @@ void REKS::print_orbitals() {
         fon_of_active_pos[q] = reel_.fon_state.n_fons[g].q;
     }
 
+    // Distinct pairing schemes present in the active n-geminals. Each scheme is a
+    // complete geminal partition of the active orbitals, so it defines one
+    // occupation per orbital. The single-vector fon_of_active_pos above is only
+    // well-defined when one scheme is active; with several (e.g. PPS1 + PPS2 in
+    // the SA pool) an orbital carries a distinct occupation per scheme and the
+    // table splits into one column per scheme.
+    std::vector<int> schemes;
+    for (int g : sa_cassette_.n_geminals_active) {
+        const int s = sa_cassette_.n_geminal_templates()[g].scheme;
+        if (std::find(schemes.begin(), schemes.end(), s) == schemes.end())
+            schemes.push_back(s);
+    }
+    std::sort(schemes.begin(), schemes.end());
+    const int n_scheme = static_cast<int>(schemes.size());
+
     std::vector<std::pair<double, int>> orb_e(nmo);
     for (int a = 0; a < nmo; ++a) orb_e[a] = std::make_pair(epsilon_a_->get(h, a), a);
     std::sort(orb_e.begin(), orb_e.end());
@@ -841,36 +856,97 @@ void REKS::print_orbitals() {
                       static_cast<int>(active.size()));
         outfile->Printf("    %-70s\n\n", hdr);
 
-        const int n_pairs = static_cast<int>(sa_cassette_.n_geminals_active.size());
-        if (n_pairs > 1) {
-            std::vector<std::pair<int, int>> pairs;
-            pairs.reserve(n_pairs);
+        if (n_scheme > 1) {
+            // Multiple pairing schemes: one occupation column per scheme, each
+            // column headed by that scheme's geminal pairs. fon_of_active_pos is
+            // ill-defined here (shared orbitals collide), so read per scheme.
+            std::vector<std::vector<double>> fon_by_scheme(
+                n_scheme, std::vector<double>(n_active, std::numeric_limits<double>::quiet_NaN()));
+            std::vector<std::string> scheme_pairs(n_scheme);
             for (int g : sa_cassette_.n_geminals_active) {
-                const auto& orbs = sa_cassette_.n_geminal_templates()[g].orbitals;
-                pairs.emplace_back(orbs[0], orbs[1]);
+                const auto& tpl = sa_cassette_.n_geminal_templates()[g];
+                const int col = static_cast<int>(
+                    std::find(schemes.begin(), schemes.end(), tpl.scheme) - schemes.begin());
+                const int p = tpl.orbitals[0];
+                const int q = tpl.orbitals[1];
+                fon_by_scheme[col][p] = reel_.fon_state.n_fons[g].p;
+                fon_by_scheme[col][q] = reel_.fon_state.n_fons[g].q;
+                if (!scheme_pairs[col].empty()) scheme_pairs[col] += "&";
+                scheme_pairs[col] += "(" + reks::report::orbital_label(p) + ","
+                                         + reks::report::orbital_label(q) + ")";
             }
-            std::sort(pairs.begin(), pairs.end());
 
-            std::string scheme;
-            for (size_t i = 0; i < pairs.size(); ++i) {
-                const int p = pairs[i].first;
-                const int q = pairs[i].second;
-                const std::string lbl_p = reks::report::orbital_label(p);
-                const std::string lbl_q = reks::report::orbital_label(q);
-                if (i > 0) scheme += " & ";
-                scheme += "(" + lbl_p + "," + lbl_q + ")";
+            constexpr int prefix_w = 28;   // "    %4d%-4s%11.6f" (23) + 5-space gap
+            constexpr int data_w   = 16;   // "n0_a =  1.942743"
+            constexpr int col_gap  = 2;
+            std::vector<int> col_w(n_scheme);
+            for (int c = 0; c < n_scheme; ++c)
+                col_w[c] = std::max<int>(data_w, static_cast<int>(scheme_pairs[c].size()));
+
+            std::string header(prefix_w, ' ');
+            for (int c = 0; c < n_scheme; ++c) {
+                header += scheme_pairs[c];
+                header += std::string(col_w[c] - static_cast<int>(scheme_pairs[c].size()) + col_gap, ' ');
             }
-            outfile->Printf("      Geminal Pairs Scheme: %s\n\n", scheme.c_str());
-        }
+            outfile->Printf("      Geminal Pairs Scheme(s):\n");
+            outfile->Printf("%s\n\n", header.c_str());
 
-        for (const auto& it : active) {
-            const double e = std::get<0>(it);
-            const int rk = std::get<1>(it);
-            const int apos = std::get<2>(it);
-            const std::string lbl = reks::report::orbital_label(apos);
-            outfile->Printf("    %4d%-4s%11.6f     n_%s = %9.6f\n",
-                            rk, labels_irrep[h].c_str(), e, lbl.c_str(),
-                            fon_of_active_pos[apos]);
+            for (const auto& it : active) {
+                const double e = std::get<0>(it);
+                const int rk = std::get<1>(it);
+                const int apos = std::get<2>(it);
+                const std::string lbl = reks::report::orbital_label(apos);
+                char prefix[64];
+                std::snprintf(prefix, sizeof(prefix), "    %4d%-4s%11.6f     ",
+                              rk, labels_irrep[h].c_str(), e);
+                std::string row = prefix;
+                for (int c = 0; c < n_scheme; ++c) {
+                    const double v = fon_by_scheme[c][apos];
+                    char cell[64];
+                    if (std::isnan(v)) {
+                        std::snprintf(cell, sizeof(cell), "%-*s", col_w[c] + col_gap, "");
+                    } else {
+                        char body[48];
+                        std::snprintf(body, sizeof(body), "n%d_%s = %9.6f",
+                                      schemes[c], lbl.c_str(), v);
+                        std::snprintf(cell, sizeof(cell), "%-*s", col_w[c] + col_gap, body);
+                    }
+                    row += cell;
+                }
+                outfile->Printf("%s\n", row.c_str());
+            }
+        } else {
+            const int n_pairs = static_cast<int>(sa_cassette_.n_geminals_active.size());
+            if (n_pairs > 1) {
+                std::vector<std::pair<int, int>> pairs;
+                pairs.reserve(n_pairs);
+                for (int g : sa_cassette_.n_geminals_active) {
+                    const auto& orbs = sa_cassette_.n_geminal_templates()[g].orbitals;
+                    pairs.emplace_back(orbs[0], orbs[1]);
+                }
+                std::sort(pairs.begin(), pairs.end());
+
+                std::string scheme;
+                for (size_t i = 0; i < pairs.size(); ++i) {
+                    const int p = pairs[i].first;
+                    const int q = pairs[i].second;
+                    const std::string lbl_p = reks::report::orbital_label(p);
+                    const std::string lbl_q = reks::report::orbital_label(q);
+                    if (i > 0) scheme += " & ";
+                    scheme += "(" + lbl_p + "," + lbl_q + ")";
+                }
+                outfile->Printf("      Geminal Pairs Scheme: %s\n\n", scheme.c_str());
+            }
+
+            for (const auto& it : active) {
+                const double e = std::get<0>(it);
+                const int rk = std::get<1>(it);
+                const int apos = std::get<2>(it);
+                const std::string lbl = reks::report::orbital_label(apos);
+                outfile->Printf("    %4d%-4s%11.6f     n_%s = %9.6f\n",
+                                rk, labels_irrep[h].c_str(), e, lbl.c_str(),
+                                fon_of_active_pos[apos]);
+            }
         }
         outfile->Printf("\n");
     }
@@ -2477,6 +2553,45 @@ void REKS::reks_common_init() {
                                           reks::studio::CassetteRole::SA,
                                           std::move(extra_ms_copy),
                                           std::move(extra_weight_copy));
+
+    // Trace how the SA pool resolves to live FON degrees of freedom: each config's
+    // per-geminal weight dependencies (DiagDeps) and the unioned active n/m-geminal
+    // sets that become the optimized n-FON / m-FON vectors.
+    if (reks_debug_ >= 1) {
+        const auto* ngt = sa_cassette_.n_geminal_templates();
+        const auto* mgt = sa_cassette_.m_geminal_templates();
+        auto print_geminal_set = [&](const std::vector<int>& gset, const auto* tpl) {
+            outfile->Printf("{");
+            for (size_t i = 0; i < gset.size(); ++i) {
+                const int g = gset[i];
+                outfile->Printf("g%d(%c,%c)%s", g, 'a' + tpl[g].orbitals[0],
+                                'a' + tpl[g].orbitals[1], i + 1 < gset.size() ? ", " : "");
+            }
+            outfile->Printf("}");
+        };
+        outfile->Printf("  [POOL] SA pool: %zu configs -> FON dependency union\n",
+                        sa_cassette_.K_indices.size());
+        for (int K : sa_cassette_.K_indices) {
+            const auto& d = sa_cassette_.diag_deps(K);
+            const char* nm = sa_cassette_.si_config_name(K);
+            outfile->Printf("  [POOL]   K=%-2d %-12s n_reads={", K, nm ? nm : "?");
+            for (size_t j = 0; j < d.n_geminal_reads.size(); ++j)
+                outfile->Printf("%d%s", d.n_geminal_reads[j],
+                                j + 1 < d.n_geminal_reads.size() ? "," : "");
+            outfile->Printf("} m_reads={");
+            for (size_t j = 0; j < d.m_geminal_reads.size(); ++j)
+                outfile->Printf("%d%s", d.m_geminal_reads[j],
+                                j + 1 < d.m_geminal_reads.size() ? "," : "");
+            outfile->Printf("}\n");
+        }
+        outfile->Printf("  [POOL]   => n-FON (%zu) active = ",
+                        sa_cassette_.n_geminals_active.size());
+        print_geminal_set(sa_cassette_.n_geminals_active, ngt);
+        outfile->Printf("\n  [POOL]   => m-FON (%zu) active = ",
+                        sa_cassette_.m_geminals_active.size());
+        print_geminal_set(sa_cassette_.m_geminals_active, mgt);
+        outfile->Printf("\n");
+    }
 
     // m-FON seeding reads the SA cassette's active m-geminal pool and writes the
     // global FON snapshot, so both must already exist (sa_cassette_ above, reel_
