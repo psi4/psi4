@@ -154,7 +154,6 @@ class REKS : public HF {
     // RKS XC for the closed-shell SCF density Da_ (Db_ aliases Da_).
     std::shared_ptr<psi::RV> rv_potential_;
 
-    double xc_E_rv_   = 0.0;
     double vv10_E_rv_ = 0.0;
 
     /// Polarized version of functional (from build_polarized())
@@ -583,11 +582,6 @@ class REKS : public HF {
     /// Get microstate energy for index L
     [[nodiscard]] double get_microstate_energy(int L) const {
         return reel_.E_L[L];
-    }
-
-    /// Get weighting factor for microstate L
-    [[nodiscard]] double get_C_L(int L) const {
-        return reel_.C_L[L];
     }
 
     /// Get f_interp value for n-geminal g (default: geminal 0)

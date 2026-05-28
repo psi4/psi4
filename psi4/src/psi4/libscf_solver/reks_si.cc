@@ -65,14 +65,10 @@ std::vector<double> compute_studio_deltas(
     const int n_specs = si_cassette.n_delta_specs();
     std::vector<double> deltas(static_cast<size_t>(n_specs), 0.0);
 
-    // Compute only the deltas THIS cassette's off-diagonal pairs reference
-    // (si_cassette.deltas_active). compute_H_offdiag for the cassette's pairs
-    // reads exactly those spec indices (codegen contract); the rest stay 0.0 and
-    // are never read for this cassette. The ERI tiles in active_eri are likewise
-    // cassette-scoped (collect_eri_pairs), so a K2c_ERI spec outside this set has
-    // no tile -- iterating the catalog would index active_eri out of range.
-    // deltas stays full-size (n_specs) so compute_H_offdiag's spec-indexed reads
-    // land correctly. Full-SI cassettes reference every spec => identical result.
+    // Compute only the deltas this cassette's off-diagonal pairs reference
+    // (si_cassette.deltas_active); the rest stay 0.0. active_eri is cassette-
+    // scoped, so a spec outside this set has no tile. deltas stays full-size
+    // (n_specs) so compute_H_offdiag's spec-indexed reads land correctly.
     for (int i : si_cassette.deltas_active) {
         const studio::DeltaSpec& spec = si_cassette.delta_spec(i);
         switch (spec.kind) {

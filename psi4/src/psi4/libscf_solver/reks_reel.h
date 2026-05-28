@@ -45,8 +45,6 @@ class ActiveEriTiles;
 namespace studio {
 
 struct Reel {
-    Catalog catalog;  // forward reference for sizes
-
     // Orbitals (filled by REKS::form_C; aliased to HF Ca_/Cb_)
     SharedMatrix Ca;
     SharedMatrix Cb;

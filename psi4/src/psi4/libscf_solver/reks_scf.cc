@@ -196,7 +196,6 @@ void build_jk_cache(
     SharedMatrix&                 K_at_c_occ,
     SharedMatrix&                 wK_at_c_occ,
     SharedMatrix                  G_for_DIIS,
-    double&                       xc_E_rv,
     double&                       vv10_E_rv) {
     const int nso       = Ca->rowspi()[0];
     const int n_active  = cassette.n_active_orbitals();
@@ -317,13 +316,11 @@ void build_jk_cache(
     if (needs_xc && rv_potential) {
         rv_potential->set_D({Da});
         rv_potential->compute_V({Va_out});
-        xc_E_rv   = rv_potential->quadrature_values()["FUNCTIONAL"];
         vv10_E_rv = functional.needs_vv10()
                         ? rv_potential->quadrature_values()["VV10"]
                         : 0.0;
         G_for_DIIS->add(Va_out);
     } else {
-        xc_E_rv   = 0.0;
         vv10_E_rv = 0.0;
     }
 }

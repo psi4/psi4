@@ -90,21 +90,9 @@ class OrbitalDIISEngine {
         double B_floor = 0.1;             ///< Newton-step denominator floor
         double c_norm_sq_reject = 100.0;  ///< Hu-Yang 2010 rejection threshold
         double max_step_kappa = 0.5;      ///< Cap on |kappa^opt[i]| (Pade-4 expm safety)
-        // Per-pair 2-level saturation. CFM-DIIS rotates each (p,q) pair via
-        // Fock-diag of a 2-level subblock with diagonal F^D = (p,q)*level_shift
-        // and off-diagonal F^g_off = (A/denom)*gap*level_shift. The eigenvector
-        // angle is theta = 0.5*arctan(2*F^g_off/((q-p)*level_shift))
-        //               = 0.5*arctan(2*A/denom)
-        // (gap and level_shift cancel; matches Helgaker QC ch. 10 / Roothaan-Hall
-        // 2-level rotation). For small raw steps theta ~ raw (Newton). For
-        // large raw, theta saturates at +/- pi/4 (45 deg).
-        //
-        // Without this, ORBITAL DIIS uses bare A/denom which is unbounded
-        // when H_diag is small (e.g. active-virt block at FON near boundary,
-        // observed: kappa = 1.67 rad at iter 5 SAD c2h4_dimer Rx=1.40).
-        // CFM is bounded implicitly by Fock-diag; ORBITAL must do it
-        // analytically. This is NOT a heuristic -- it is the closed-form
-        // 2-level eigenvector formula that CFM uses pair-by-pair.
+        // Per-pair 2-level saturation: rotate each (p,q) by the CFM eigenvector
+        // angle theta = 0.5*arctan(2*A/denom); ~Newton for small steps, saturates
+        // at +/- pi/4 to bound the step when H_diag is small.
         bool two_level_saturation = true;
     };
 
@@ -254,24 +242,33 @@ class OrbitalDIISEngine {
         //                         +(1-nb_L[k])*(Fb_L[c][c]-Fb_L[a][a])]
         // B_1e = -H_diag/2; B_total = B_1e + gamma_ca
         const int o0 = offset_block(0, Ncore, n_act, n_virt);
-        for (int c = 0; c < Ncore; ++c) {
-            for (int k = 0; k < n_act; ++k) {
-                int a = active_mo_indices[k];
-                double H_ca = 0.0;
-                for (int L : sa_cassette.microstates_active) {
-                    if (std::abs(C_L[L]) < 1e-14) continue;
-                    double** Fa = F_MO_alpha_L[L]->pointer(0);
-                    double** Fb = F_MO_beta_L[L]->pointer(0);
-                    const auto& m = sa_cassette.microstate(L);
+        std::vector<double> H_diag_ca(Ncore * n_act, 0.0);
+
+        for (int L : sa_cassette.microstates_active) {
+            if (std::abs(C_L[L]) < 1e-14) continue;
+            double** Fa = F_MO_alpha_L[L]->pointer(0);
+            double** Fb = F_MO_beta_L[L]->pointer(0);
+            const auto& m = sa_cassette.microstate(L);
+            int idx_ca = 0;
+            for (int c = 0; c < Ncore; ++c) {
+                for (int k = 0; k < n_act; ++k) {
+                    int a = active_mo_indices[k];
                     int na_k = m.alpha[k];
                     int nb_k = m.beta[k];
                     double d_na = 1 - na_k;
                     double d_nb = 1 - nb_k;
                     double d_ea = Fa[c][c] - Fa[a][a];
                     double d_eb = Fb[c][c] - Fb[a][a];
-                    H_ca += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
+                    H_diag_ca[idx_ca] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
+                    ++idx_ca;
                 }
-                double B_1e = -H_ca / 2.0;
+            }
+        }
+
+        for (int c = 0; c < Ncore; ++c) {
+            for (int k = 0; k < n_act; ++k) {
+                int a = active_mo_indices[k];
+                double B_1e = -H_diag_ca[c * n_act + k] / 2.0;
                 double gamma = (!gamma_ca.empty()) ? gamma_ca[c * n_act + k] : 0.0;
                 double B_total = B_1e + gamma;
                 double A = Fgen[a][c] - Fgen[c][a];

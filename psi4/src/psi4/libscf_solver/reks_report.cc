@@ -148,11 +148,13 @@ void print_microstate_energies(const studio::Cassette&      cassette,
 }
 
 void print_lagrangian_eri_table(const studio::Cassette&               cassette,
-                                const std::vector<studio::LagrangianPair>& lagrangian_pairs,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris) {
     const int N = cassette.n_active_orbitals();
     if (N < 2) return;
+
+    const std::vector<studio::LagrangianPair> lagrangian_pairs =
+        cassette.lagrangian_pairs_view();
 
     auto orb_label_at = [](int p) { return orbital_label(p); };
 

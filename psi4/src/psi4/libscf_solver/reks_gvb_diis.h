@@ -213,6 +213,32 @@ class GVBDIISEngine {
         if (debug_level >= 2) {
             outfile->Printf("  [Fg-DBG] iter=%d core-active rotations:\n", iteration);
         }
+        // B^{1e}_{ca}: compute from microstate Fock diagonals
+        // H^{ca}_diag = 2*sum_L C_L*[(1-na_L[k])*(Fa_L[c][c]-Fa_L[a][a])
+        //                           +(1-nb_L[k])*(Fb_L[c][c]-Fb_L[a][a])]
+        std::vector<double> H_diag_ca(Ncore * n_act, 0.0);
+
+        for (int L : sa_cassette.microstates_active) {
+            if (std::abs(C_L[L]) < 1e-14) continue;
+            double** Fa = F_MO_alpha_L[L]->pointer(0);
+            double** Fb = F_MO_beta_L[L]->pointer(0);
+            const auto& m = sa_cassette.microstate(L);
+            int idx_ca = 0;
+            for (int c = 0; c < Ncore; ++c) {
+                for (int k = 0; k < n_act; ++k) {
+                    int a = active_mo_indices[k];
+                    int na_k = m.alpha[k];
+                    int nb_k = m.beta[k];
+                    double d_na = 1 - na_k;  // core occ (1) - active occ
+                    double d_nb = 1 - nb_k;
+                    double d_ea = Fa[c][c] - Fa[a][a];
+                    double d_eb = Fb[c][c] - Fb[a][a];
+                    H_diag_ca[idx_ca] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
+                    ++idx_ca;
+                }
+            }
+        }
+
         for (int c = 0; c < Ncore; ++c) {
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
@@ -220,25 +246,7 @@ class GVBDIISEngine {
                 // A_ca = F_gen[a][c] - F_gen[c][a]
                 double A = Fgen[a][c] - Fgen[c][a];
 
-                // B^{1e}_{ca}: compute from microstate Fock diagonals
-                // H^{ca}_diag = 2*sum_L C_L*[(1-na_L[k])*(Fa_L[c][c]-Fa_L[a][a])
-                //                           +(1-nb_L[k])*(Fb_L[c][c]-Fb_L[a][a])]
-                double H_ca = 0.0;
-                for (int L : sa_cassette.microstates_active) {
-                    if (std::abs(C_L[L]) < 1e-14) continue;
-                    double** Fa = F_MO_alpha_L[L]->pointer(0);
-                    double** Fb = F_MO_beta_L[L]->pointer(0);
-                    const auto& m = sa_cassette.microstate(L);
-                    int na_k = m.alpha[k];
-                    int nb_k = m.beta[k];
-                    double d_na = 1 - na_k;  // core occ (1) - active occ
-                    double d_nb = 1 - nb_k;
-                    double d_ea = Fa[c][c] - Fa[a][a];
-                    double d_eb = Fb[c][c] - Fb[a][a];
-                    H_ca += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
-                }
-
-                double B_1e = -H_ca / 2.0;
+                double B_1e = -H_diag_ca[c * n_act + k] / 2.0;
                 double gamma = (!gamma_ca.empty()) ? gamma_ca[c * n_act + k] : 0.0;
                 double B = B_1e + gamma;
 

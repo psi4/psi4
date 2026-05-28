@@ -125,14 +125,14 @@ Data& read_alias(Options& opts,
 // Element is a name (resolved) or an int index. Range/dup checked downstream.
 std::vector<int> parse_config_indices(Data& arr, const reks::studio::Catalog& cat) {
     std::vector<int> out;
-    const int n = (int)arr.size();
+    const int n = static_cast<int>(arr.size());
     out.reserve(n);
     for (int i = 0; i < n; ++i) {
         const std::string t = arr[i].type();
         if (t == "string" || t == "istring") {
             out.push_back(reks::studio::config_index_by_name(cat, arr[i].to_string()));
         } else {
-            out.push_back((int)arr[i].to_double());
+            out.push_back(static_cast<int>(arr[i].to_double()));
         }
     }
     return out;
@@ -527,7 +527,8 @@ void REKS::finalize() {
                             static_cast<double>(sa_cassette_.scheme()));
         set_scalar_variable("REKS G",
                             static_cast<double>(sa_cassette_.n_orbitals_per_geminal()));
-        set_scalar_variable("REKS W_PPS", sa_cassette_.w_configs[0]);
+        set_scalar_variable("REKS W_PPS",
+                            sa_cassette_.w_configs[sa_cassette_.config_index_by_name("PPS1")]);
         if (!sa_cassette_.K_weights.empty()) {
             const auto& saw = sa_cassette_.K_weights;
             auto saw_mat = std::make_shared<Matrix>("REKS SA_WEIGHTS", 1,
@@ -595,8 +596,7 @@ void REKS::finalize() {
                     pair_eris_for_print = compute_active_mo_eri(active_mo_indices_, full_pairs);
                 }
                 reks::report::print_lagrangian_eri_table(
-                    sa_cassette_, reks::studio::lagrangian_pairs_view(*catalog_.data),
-                    reel_.lagrangians, pair_eris_for_print);
+                    sa_cassette_, reel_.lagrangians, pair_eris_for_print);
 
                 print_si_hamiltonian_overlap(cassette, sir);
                 reks::report::print_adiabatic_energies(sir);
@@ -2232,10 +2232,10 @@ void REKS::reks_common_init() {
         throw PSIEXCEPTION("REKS: array must have exactly 4 elements [N, M, S, scheme], got " +
                            std::to_string(options_["REKS"].size()));
     }
-    const int reks_N      = (int)options_["REKS"][0].to_double();
-    const int reks_M      = (int)options_["REKS"][1].to_double();
-    const int reks_S      = (int)options_["REKS"][2].to_double();
-    const int reks_scheme = (int)options_["REKS"][3].to_double();
+    const int reks_N      = static_cast<int>(options_["REKS"][0].to_double());
+    const int reks_M      = static_cast<int>(options_["REKS"][1].to_double());
+    const int reks_S      = static_cast<int>(options_["REKS"][2].to_double());
+    const int reks_scheme = static_cast<int>(options_["REKS"][3].to_double());
 
     if (reks_S + 1 != multiplicity_) {
         throw PSIEXCEPTION("REKS: molecule multiplicity (" + std::to_string(multiplicity_) + ") must match 2S+1 (" +
@@ -2286,11 +2286,11 @@ void REKS::reks_common_init() {
     std::vector<reks::studio::Microstate> extra_microstates;
     if (alias_changed(options_, "SA_REKS_EXTRA", "REKS_SA_EXTRA")) {
         Data& src = read_alias(options_, "SA_REKS_EXTRA", "REKS_SA_EXTRA");
-        const int n = (int)src.size();
+        const int n = static_cast<int>(src.size());
         extra_microstates.reserve(n);
         for (int i = 0; i < n; ++i) {
             Data& occ = src[i];
-            if ((int)occ.size() != 2 * n_active_orb) {
+            if (static_cast<int>(occ.size()) != 2 * n_active_orb) {
                 throw PSIEXCEPTION(
                     "SA_REKS_EXTRA[" + std::to_string(i) + "]: expected " +
                     std::to_string(2 * n_active_orb) +
@@ -2300,7 +2300,7 @@ void REKS::reks_common_init() {
             reks::studio::Microstate m{};
             int n_e = 0;
             for (int j = 0; j < 2 * n_active_orb; ++j) {
-                const int v = (int)occ[j].to_double();
+                const int v = static_cast<int>(occ[j].to_double());
                 if (v != 0 && v != 1) {
                     throw PSIEXCEPTION(
                         "SA_REKS_EXTRA[" + std::to_string(i) + "][" + std::to_string(j) +
@@ -2319,16 +2319,16 @@ void REKS::reks_common_init() {
             extra_microstates.push_back(m);
         }
     }
-    const int n_extra = (int)extra_microstates.size();
+    const int n_extra = static_cast<int>(extra_microstates.size());
 
     // SA weights over the full pool: config weights first, then extra-determinant
     // weights. Length = n_configs_selected + n_extra; non-negative, sum to 1.
-    const int n_pool = (int)sa_Ks.size() + n_extra;
+    const int n_pool = static_cast<int>(sa_Ks.size()) + n_extra;
     std::vector<double> sa_weights;     // config weights (size sa_Ks.size())
     std::vector<double> extra_weights;  // extra weights  (size n_extra)
     if (alias_changed(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS")) {
         Data& src = read_alias(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS");
-        if ((int)src.size() != n_pool) {
+        if (static_cast<int>(src.size()) != n_pool) {
             throw PSIEXCEPTION(
                 "SA_REKS_WEIGHTS: expected " + std::to_string(n_pool) +
                 " values (SA_REKS_CONFIGS=" + std::to_string(sa_Ks.size()) +
@@ -2364,7 +2364,7 @@ void REKS::reks_common_init() {
     std::vector<std::vector<int>> si_lists_raw;
     if (alias_changed(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS")) {
         Data& src = read_alias(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS");
-        const int n = (int)src.size();
+        const int n = static_cast<int>(src.size());
         si_lists_raw.reserve(n);
         for (int i = 0; i < n; ++i) {
             si_lists_raw.push_back(parse_config_indices(src[i], catalog_));
@@ -2560,7 +2560,8 @@ void REKS::reks_common_init() {
             outfile->Printf("  unit %d: (%.6f, %.6f)", u, f0, 2.0 - f0);
         }
         outfile->Printf("\n");
-        outfile->Printf("      SA weight w_PPS:     %.4f\n", sa_cassette_.w_configs[0]);
+        int pps_idx = sa_cassette_.config_index_by_name("PPS1");
+        outfile->Printf("      SA weight w_PPS:     %.4f\n", sa_cassette_.w_configs[pps_idx]);
         outfile->Printf("      Scheme:              %d\n", sa_cassette_.scheme());
         outfile->Printf("      Interpolation delta: %.4f\n", reks::DELTA);
         if (use_gvb_diis_ && !use_trah_) {
@@ -2794,7 +2795,7 @@ void REKS::build_sa_focks() {
     reks::scf::build_jk_cache(
         sa_cassette_, reel_, Ncore_, active_mo_indices_, Ca_, C_occ_cache_,
         *jk_, *functional_, Da_, Va_, rv_potential_,
-        J_, K_, wK_, G_, xc_E_rv_, vv10_E_rv_);
+        J_, K_, wK_, G_, vv10_E_rv_);
 
     reks::scf::build_microstate_xc(
         reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_,
@@ -4111,14 +4112,10 @@ void REKS::form_F() {
             }
         }
 
-        // Pending switch ORBITAL -> CFM (set by limit-cycle detector at the
-        // end of the previous iter's ORBITAL form_F branch). Honored at the
-        // top of this iter so the rest of form_F runs in CFM mode with a
-        // clean DIIS engine. Also rewinds Ca_ to Ca_ref_ (the orbital frame
-        // at ORBITAL activation), so CFM resumes from the same starting
-        // point pure-CFM would have used at this iter -- otherwise CFM
-        // would inherit the cap-saturated rotated state and converge to a
-        // different basin.
+        // Pending switch ORBITAL -> CFM (set by the limit-cycle detector in the
+        // previous iter). Honored here so the rest of form_F runs in CFM mode;
+        // rewinds Ca_/FON to Ca_ref_ (the ORBITAL-activation frame) so CFM
+        // resumes from the point pure-CFM would, not the rotated state.
         if (orbital_pending_switch_to_cfm_) {
             orbital_runtime_active_ = false;
             orbital_pending_switch_to_cfm_ = false;
@@ -6196,8 +6193,8 @@ void REKS::add_ipr_contribution_to_hessian(
                         double ars = a_A[pidx(r, s)][A];
 
                         // H^{(1)} = 8 * a_pq * a_rs * (d_pr + d_qs - d_ps - d_qr)
-                        double sign =
-                            (double)((p == r) - (p == s) + (q == s) - (q == r));
+                        double sign = static_cast<double>(
+                            (p == r) - (p == s) + (q == s) - (q == r));
                         H1 += 8.0 * apq * ars * sign;
 
                         // G_rs(A)_pq = d_ps*M(r,q) - d_pr*M(s,q)

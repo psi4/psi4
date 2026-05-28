@@ -39,8 +39,6 @@ void allocate_reel(Reel& reel,
                    const Dimension& nsopi,
                    int nso,
                    int n_extra) {
-    reel.catalog = catalog;
-
     const int n_micro = catalog.data->n_microstates;
     const int n_micro_total = n_micro + n_extra;  // global-L extent of the calculation
     const int n_act   = catalog.data->n_active_orbitals;

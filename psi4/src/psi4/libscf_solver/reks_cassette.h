@@ -108,6 +108,7 @@ struct Cassette {
     // through this.
     const Microstate&       microstate(int L) const;
     const LagrangianPair&   lagrangian_pair(int p) const;
+    std::vector<LagrangianPair> lagrangian_pairs_view() const;
     const GeminalTemplate*  n_geminal_templates() const;
     const GeminalTemplate*  m_geminal_templates() const;
 
@@ -132,6 +133,9 @@ struct Cassette {
     // SI config display name for config K; nullptr if the variant has no names
     // or K is out of range.
     const char*       si_config_name(int K) const;
+
+    // Config index for a display name (case-insensitive); throws if absent.
+    int               config_index_by_name(const std::string& name) const;
 
     // The recorded pool: the active microstate work list (global L) and O(1)
     // membership. Iterate microstates(), never [0, n_catalog_microstates).

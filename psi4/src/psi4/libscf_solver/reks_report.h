@@ -40,7 +40,7 @@ namespace reks {
 namespace report {
 
 // =============================================================================
-// Display label helpers — algorithmic where possible, catalog-backed (read
+// Display label helpers -- algorithmic where possible, catalog-backed (read
 // through the cassette) otherwise.
 // =============================================================================
 
@@ -77,11 +77,10 @@ void print_microstate_energies(const studio::Cassette&      cassette,
                                const std::vector<double>& E_L);
 
 /// Joint Lagrangian eps_pq + (pq|st) table over canonical orbital pairs.
-/// Reads n_active_orbitals from the cassette; orbital letters via orbital_label(p).
-/// `lagrangian_pairs` lists the pair indexing for `lagrangians`.
+/// Reads n_active_orbitals and the pair indexing for `lagrangians` from the cassette;
+/// orbital letters via orbital_label(p).
 /// Empty `pair_eris` -> ERI columns omitted.
 void print_lagrangian_eri_table(const studio::Cassette&               cassette,
-                                const std::vector<studio::LagrangianPair>& lagrangian_pairs,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris);
 

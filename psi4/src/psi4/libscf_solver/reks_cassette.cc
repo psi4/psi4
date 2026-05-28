@@ -191,6 +191,10 @@ const LagrangianPair& Cassette::lagrangian_pair(int p) const {
     return catalog_.data->lagrangian_pairs[p];
 }
 
+std::vector<LagrangianPair> Cassette::lagrangian_pairs_view() const {
+    return reks::studio::lagrangian_pairs_view(*catalog_.data);
+}
+
 const GeminalTemplate* Cassette::n_geminal_templates() const {
     return catalog_.data->n_geminal_templates;
 }
@@ -219,6 +223,10 @@ const char* Cassette::si_config_name(int K) const {
     if (sd->si_config_names && K >= 0 && K < sd->n_configs)
         return sd->si_config_names[K];
     return nullptr;
+}
+
+int Cassette::config_index_by_name(const std::string& name) const {
+    return reks::studio::config_index_by_name(catalog_, name);
 }
 
 CallSheet build_call_sheet(Catalog                    catalog,

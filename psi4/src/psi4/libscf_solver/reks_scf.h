@@ -130,7 +130,7 @@ void build_base_densities(const studio::Cassette&   cassette,
 ///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated.
 ///   J_at_c_occ/K_at_c_occ/wK_at_c_occ aliased to jk's C_occ slot.
 ///   G_for_DIIS assembled.
-///   xc_E_rv / vv10_E_rv populated when needs_xc, else 0.
+///   vv10_E_rv populated when needs_xc, else 0.
 ///   Va_out populated with closed-shell V_a when needs_xc.
 void build_jk_cache(
     const studio::Cassette&         cassette,
@@ -148,7 +148,6 @@ void build_jk_cache(
     SharedMatrix&                 K_at_c_occ,
     SharedMatrix&                 wK_at_c_occ,
     SharedMatrix                  G_for_DIIS,
-    double&                       xc_E_rv,
     double&                       vv10_E_rv);
 
 /// Per-L UV XC pass for the SA microstate Fock pipeline. UV-XCs over the L
@@ -253,7 +252,7 @@ void fill_missing_si_focks(
 ///
 /// The full Fock pipeline (scf::build_microstate_xc +
 /// scf::build_sa_focks_MO) already builds F_AO/F_MO and computes
-/// V_xc/E_xc/tr_D_Vxc for every L the cassette lists — occupation bitmasks are
+/// V_xc/E_xc/tr_D_Vxc for every L the cassette lists -- occupation bitmasks are
 /// taken from cassette.microstate(L). compute_sa_energies writes
 /// E_L[L] for the sa_cassette (SA) pool; this function writes the remaining
 /// SI portion (cassette \ sa_cassette) using the same cached scalars.
