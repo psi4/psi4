@@ -1088,9 +1088,11 @@ void HF::guess() {
             }
         }
 
-        outfile->Printf("  [READ_DBG] HF::guess READ: Ca_cols=%d Cb=%s nalphapi[0]=%d nbetapi[0]=%d Fa_seed=%s\n",
-                        guess_Ca_->colspi()[0], guess_Cb_ ? "set" : "null",
-                        nalphapi_[0], nbetapi_[0], guess_Fa_ ? "yes" : "no");
+        if (options_.get_int("DEBUG") >= 1) {
+            outfile->Printf("  [READ_DBG] HF::guess READ: Ca_cols=%d Cb=%s nalphapi[0]=%d nbetapi[0]=%d Fa_seed=%s\n",
+                            guess_Ca_->colspi()[0], guess_Cb_ ? "set" : "null",
+                            nalphapi_[0], nbetapi_[0], guess_Fa_ ? "yes" : "no");
+        }
         format_guess();
         form_D();
         // This is a guess iteration: orbital occupations may be reset in SCF

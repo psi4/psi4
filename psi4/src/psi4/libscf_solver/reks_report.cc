@@ -94,6 +94,171 @@ std::string method_label(const studio::Cassette& cassette, int n_sa, int n_si) {
     return s;
 }
 
+// =============================================================================
+// Studio header -- the run masthead (banner + setup + pairing + SA pool + SI pool)
+// =============================================================================
+
+namespace {
+
+// Multiplicity name for total spin S (2S+1). Only the singlet manifold ships.
+std::string spin_name(int spin) {
+    static const char* const names[] = {"singlet", "doublet", "triplet",
+                                         "quartet", "quintet", "sextet", "septet"};
+    const int mult = 2 * spin + 1;
+    if (mult >= 1 && mult <= 7) return names[mult - 1];
+    return "2S+1=" + std::to_string(mult);
+}
+
+// Config wavefunction definition, or empty when the variant carries none.
+std::string config_def(const studio::Cassette& c, int K) {
+    const char* d = c.si_config_def(K);
+    return (d != nullptr) ? std::string(d) : std::string();
+}
+
+}  // namespace
+
+void print_studio_banner() {
+    outfile->Printf(
+        "   =========================================================================\n\n");
+    outfile->Printf("                                REKS Studio\n\n");
+    outfile->Printf("           Spin-Restricted Ensemble-referenced Kohn-Sham DFT\n");
+    outfile->Printf("             State-Averaged (SA) and State-Interaction (SI)\n\n");
+    outfile->Printf("            Konstantin Komarov, Michael Filatov, Seung Kyu Min\n\n");
+    outfile->Printf(
+        "    Ulsan National Institute of Science and Technology (UNIST), South Korea\n");
+    outfile->Printf(
+        "   =========================================================================\n\n");
+}
+
+void print_studio_setup(const studio::Cassette& sa, int spin, int n_core,
+                        const std::vector<int>& active_mo_indices) {
+    const int N = sa.n_electrons();
+    const int M = sa.n_active_orbitals();
+    outfile->Printf("    REKS Studio Setup\n");
+    outfile->Printf("    -----------------\n");
+    outfile->Printf("      Variant            REKS(%d,%d)  scheme %d  spin %d  (%s)\n",
+                    N, M, sa.scheme(), spin, spin_name(spin).c_str());
+    outfile->Printf("      Active space       %d electrons in %d orbitals,  core %d\n",
+                    N, M, n_core);
+    outfile->Printf("      Active MO indices  ");
+    for (int idx : active_mo_indices) outfile->Printf("%d ", idx);
+    outfile->Printf("\n\n");
+}
+
+void print_pairing_schemes(const studio::Cassette& sa) {
+    // Only the singlet manifold ships; the GVB(2,2) legend below is its canonical form.
+    outfile->Printf("    Pairing schemes (GVB(2,2) geminal pairs)\n\n");
+
+    const studio::GeminalTemplate* tpl = sa.n_geminal_templates();
+    const int ng = sa.n_n_geminals();
+    std::vector<int> scheme_order;
+    for (int g = 0; g < ng; ++g) {
+        const int s = tpl[g].scheme;
+        if (std::find(scheme_order.begin(), scheme_order.end(), s) == scheme_order.end())
+            scheme_order.push_back(s);
+    }
+    for (int s : scheme_order) {
+        std::string pairs;
+        bool first = true;
+        for (int g = 0; g < ng; ++g) {
+            if (tpl[g].scheme != s) continue;
+            if (!first) pairs += " & ";
+            pairs += "(" + orbital_label(tpl[g].orbitals[0]) + "," +
+                     orbital_label(tpl[g].orbitals[1]) + ")";
+            first = false;
+        }
+        outfile->Printf("      scheme %d : %s\n", s, pairs.c_str());
+    }
+    outfile->Printf("\n");
+
+    outfile->Printf("        GVB(2,2) wavefunctions for pair (p,q)\n");
+    outfile->Printf("          Singlet closed-shell\n");
+    outfile->Printf("            Psi_0(p,q) = +1/sqrt(2.0) * sqrt(n0_p) * |p,p_|\n");
+    outfile->Printf("                         -1/sqrt(2.0) * sqrt(n0_q) * |q,q_|\n");
+    outfile->Printf("            Psi_2(p,q) = +1/sqrt(2.0) * sqrt(n0_q) * |p,p_|\n");
+    outfile->Printf("                         +1/sqrt(2.0) * sqrt(n0_p) * |q,q_|\n");
+    outfile->Printf("          Singlet open-shell\n");
+    outfile->Printf("            Psi_1(p,q) = +1/sqrt(2.0) * |p,q_|\n");
+    outfile->Printf("                         +1/sqrt(2.0) * |q,p_|\n");
+    outfile->Printf("          FON constraint: n_p + n_q = 2.0\n\n");
+}
+
+void print_sa_pool(const studio::Cassette& sa) {
+    outfile->Printf("    SA pool\n");
+    outfile->Printf("    -------\n\n");
+
+    // Collect rows first so the config column sizes to the widest name in the
+    // pool (SPS names reach 11 chars; sizing keeps any variant aligned).
+    struct Row { std::string k, name, def, ename; double w; };
+    std::vector<Row> rows;
+    double wsum = 0.0;
+    for (int K : sa.K_indices) {
+        const double w = sa.w_configs[K];
+        wsum += w;
+        const std::string name = si_config_name(sa, K);
+        rows.push_back({std::to_string(K), name, config_def(sa, K), name, w});
+    }
+    for (int e = 0; e < sa.n_extra_microstates(); ++e) {
+        const double w = sa.extra_weights[e];
+        wsum += w;
+        const std::string label = microstate_label(sa, sa.n_catalog_microstates() + e);
+        rows.push_back({"", "Extra" + std::to_string(e + 1),
+                        "A[(core) " + label + "]", label, w});
+    }
+
+    int wname = 6;  // at least as wide as the "config" header
+    for (const Row& r : rows) wname = std::max(wname, static_cast<int>(r.name.size()));
+
+    outfile->Printf("      %-4s %-*s %-11s %s\n", "K", wname, "config", "weight", "definition");
+    for (const Row& r : rows)
+        outfile->Printf("      %-4s %-*s %-11.6f %s\n", r.k.c_str(), wname, r.name.c_str(),
+                        r.w, r.def.c_str());
+    outfile->Printf("      %-4s %-*s ------------\n", "", wname, "");
+    outfile->Printf("      %-4s %-*s sum = %.6f\n\n", "", wname, "", wsum);
+
+    for (size_t i = 0; i < rows.size(); ++i)
+        outfile->Printf(i == 0 ? "      E[SA-REKS] = %.6f * E(%s)\n"
+                               : "                 + %.6f * E(%s)\n",
+                        rows[i].w, rows[i].ename.c_str());
+    outfile->Printf("\n");
+}
+
+void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
+                   const studio::Cassette& sa) {
+    const int n_sa = static_cast<int>(sa.K_indices.size());
+    std::vector<int> sa_set(sa.K_indices);
+    std::sort(sa_set.begin(), sa_set.end());
+
+    // A cassette whose config set equals the SA pool merely reproduces the SA
+    // pool block above; print only the genuine SI cassettes.
+    std::vector<size_t> show;
+    for (size_t e = 0; e < si_cassettes.size(); ++e) {
+        std::vector<int> ks(si_cassettes[e].K_indices);
+        std::sort(ks.begin(), ks.end());
+        if (ks != sa_set) show.push_back(e);
+    }
+    if (show.empty()) return;
+
+    outfile->Printf("    SI pool\n");
+    outfile->Printf("    -------\n\n");
+    for (size_t e : show) {
+        const studio::Cassette& c = si_cassettes[e];
+        const int dim = static_cast<int>(c.K_indices.size());
+        outfile->Printf("      cassette  dim  label\n");
+        outfile->Printf("      %-8zu  %-4d %s\n", e, dim,
+                        method_label(c, n_sa, dim).c_str());
+
+        int wname = 6;  // size the config column to the widest pool name
+        for (int K : c.K_indices)
+            wname = std::max(wname, static_cast<int>(si_config_name(c, K).size()));
+        outfile->Printf("\n      %-4s %-*s %s\n", "K", wname, "config", "definition");
+        for (int K : c.K_indices)
+            outfile->Printf("      %-4d %-*s %s\n", K, wname, si_config_name(c, K).c_str(),
+                            config_def(c, K).c_str());
+        outfile->Printf("\n");
+    }
+}
+
 void print_adiabatic_energies(const reks::SIResult& sir) {
     const int n_print = static_cast<int>(sir.energies.size());
     if (n_print < 1) return;

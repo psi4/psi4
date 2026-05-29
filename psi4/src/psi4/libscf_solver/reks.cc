@@ -577,7 +577,7 @@ void REKS::finalize() {
                 }
                 if (reks_debug_ >= 2) print_f_reks_mo_debug();
 
-                print_state_properties_header(si_cassette_pos);
+                print_state_properties_header(cassette, si_cassette_pos);
 
                 reks::report::print_microstate_energies(
                     sa_cassette_, cassette.microstates_active, reel_.E_L);
@@ -2721,41 +2721,15 @@ void REKS::reks_common_init() {
         Vb_ = SharedMatrix(factory_->create_matrix("V beta"));
     }
 
+    reks::report::print_studio_banner();
+    reks::report::print_studio_setup(sa_cassette_, reks_S, Ncore_, active_mo_indices_);
+    reks::report::print_pairing_schemes(sa_cassette_);
+    reks::report::print_sa_pool(sa_cassette_);
+    reks::report::print_si_pool(si_cassettes_, sa_cassette_);
+
     if (reks_debug_ >= 1) {
-        outfile->Printf("\n  ==> REKS(%d,%d) Initialization <==\n\n",
-                        sa_cassette_.n_electrons(), sa_cassette_.n_active_orbitals());
-
-        outfile->Printf("    Method\n");
-        outfile->Printf("    ------\n");
-        outfile->Printf("      REKS(%d,%d) Spin=%d, %zu SI si_cassette(s), GVB(2,%d)\n",
-                        reks_N, reks_M, reks_S, si_cassettes_.size(),
-                        sa_cassette_.n_orbitals_per_geminal());
-        outfile->Printf("      Active space:        %d electrons in %d orbitals\n",
-                        sa_cassette_.n_electrons(), sa_cassette_.n_active_orbitals());
-        outfile->Printf("      Active geminals:     %d\n", static_cast<int>(sa_cassette_.n_geminals_active.size()));
-        outfile->Printf("      Microstates:         %d (SA active) / %d (Catalog)\n",
-                        sa_cassette_.n_microstates_active(), n_microstates());
-        outfile->Printf("      Base densities:      %d\n", (1 << sa_cassette_.n_active_orbitals()));
-        outfile->Printf("      Core orbitals:       %d\n", Ncore_);
-        outfile->Printf("      Active MO indices:   ");
-        for (int idx : active_mo_indices_) {
-            outfile->Printf("%d ", idx);
-        }
-        outfile->Printf("\n");
-
-        outfile->Printf("\n    Initial State\n");
-        outfile->Printf("    -------------\n");
-        outfile->Printf("      Initial FONs:       ");
-        for (int u = 0; u < static_cast<int>(sa_cassette_.n_geminals_active.size()); ++u) {
-            int g = sa_cassette_.n_geminals_active[u];
-            double f0 = reel_.fon_state.n_fons[g].p;
-            outfile->Printf("  unit %d: (%.6f, %.6f)", u, f0, 2.0 - f0);
-        }
-        outfile->Printf("\n");
-        int pps_idx = sa_cassette_.config_index_by_name("PPS1");
-        outfile->Printf("      SA weight w_PPS:     %.4f\n", sa_cassette_.w_configs[pps_idx]);
-        outfile->Printf("      Scheme:              %d\n", sa_cassette_.scheme());
-        outfile->Printf("      Interpolation delta: %.4f\n", reks::DELTA);
+        outfile->Printf("    Run diagnostics\n");
+        outfile->Printf("    ---------------\n");
         if (use_gvb_diis_ && !use_trah_) {
             outfile->Printf("      FON solver:          GVB-DIIS (no TRAH warmup)\n");
         } else if (use_gvb_diis_) {
@@ -2763,9 +2737,15 @@ void REKS::reks_common_init() {
         } else {
             outfile->Printf("      FON solver:          TRAH (combined orbital+FON)\n");
         }
-        if (reks_debug_ > 0) {
-            outfile->Printf("      Debug level:         %d\n", reks_debug_);
+        outfile->Printf("      Interpolation delta: %.4f\n", reks::DELTA);
+        outfile->Printf("      Initial FONs:       ");
+        for (int u = 0; u < static_cast<int>(sa_cassette_.n_geminals_active.size()); ++u) {
+            int g = sa_cassette_.n_geminals_active[u];
+            double f0 = reel_.fon_state.n_fons[g].p;
+            outfile->Printf("  unit %d: (%.6f, %.6f)", u, f0, 2.0 - f0);
         }
+        outfile->Printf("\n");
+        outfile->Printf("      Debug level:         %d\n", reks_debug_);
         outfile->Printf("      f_interp sanity:     f(0)=%.4f f(0.25)=%.4f f(0.5)=%.4f f(1)=%.4f\n",
                         reks::f_interp(0.0), reks::f_interp(0.25), reks::f_interp(0.5), reks::f_interp(1.0));
         outfile->Printf("\n");
@@ -3251,6 +3231,8 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
 }
 
 GvbPairEris REKS::compute_pair_eris() {
+    ScopedStage _ss_cpe(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "compute_pair_eris");
+    timer_on("REKS: compute_pair_eris");
     const int n_act = static_cast<int>(active_mo_indices_.size());
     const int M = Ncore_ + n_act;
     const int nso = Ca_->rowspi()[0];
@@ -3339,6 +3321,7 @@ GvbPairEris REKS::compute_pair_eris() {
     C_right.clear();
     jk_->set_do_K(prev_do_K);
 
+    timer_off("REKS: compute_pair_eris");
     return pe;
 }
 
@@ -3525,7 +3508,7 @@ void REKS::gvb_fon_step() {
                 int j_idx = active_mo_indices_[orbs[1]];
                 double gap = eps[j_idx] - eps[i_idx];
                 if (gap < 0.0) {
-                    if (reks_debug_ >= 0) {
+                    if (reks_debug_ >= 1) {
                         outfile->Printf(
                             "  [GVB-FON] iter=%d INV-SWAP pair %d (fgap=%+.6f -> swap MO %d <-> %d)\n",
                             iteration_, p, gap, i_idx, j_idx);
@@ -3542,6 +3525,17 @@ void REKS::gvb_fon_step() {
                     any_swap = true;
                 }
             }
+        }
+
+        // SA pool with no active n-geminals (OSS-only, extra-determinant-only,
+        // DOSS_SPS-only): no n-FON to seed. A zero-dimension FONMicroSolver would
+        // call LAPACK DSYEV with N=0. Mark initialized and return; the per-geminal
+        // m-FON block runs on subsequent iterations.
+        if (P == 0) {
+            gvb_fon_initialized_ = true;
+            compute_weighting_factors();
+            timer_off("REKS: gvb_fon_step");
+            return;
         }
 
         // Multi-start NR with boundary rejection. Tries {(1,...,1), CI-init},
@@ -3589,7 +3583,7 @@ void REKS::gvb_fon_step() {
             auto res = init_solver.solve(obj_init, starts[s], init_cfg);
             double E_try = obj_init.energy(res.fon);
             bool boundary = is_boundary(res.fon);
-            if (reks_debug_ >= 0) {
+            if (reks_debug_ >= 1) {
                 outfile->Printf("  [GVB-FON] iter=%d multi-start %zu: start=(", iteration_, s);
                 for (int p = 0; p < P; ++p)
                     outfile->Printf("%.4f%s", starts[s][p], p + 1 < P ? "," : "");
@@ -3612,7 +3606,7 @@ void REKS::gvb_fon_step() {
         std::vector<double> best_fon = best_interior_fon.empty() ? best_any_fon : best_interior_fon;
         double best_E = best_interior_fon.empty() ? best_any_E : best_interior_E;
         int best_idx = best_interior_fon.empty() ? best_idx_any : best_idx_int;
-        if (reks_debug_ >= 0 && starts.size() > 1) {
+        if (reks_debug_ >= 1 && starts.size() > 1) {
             outfile->Printf("  [GVB-FON] iter=%d multi-start picked branch %d (E=%.10f, %s)\n",
                             iteration_, best_idx, best_E,
                             best_interior_fon.empty() ? "no interior found, using best E" : "interior preferred");
@@ -3707,18 +3701,24 @@ void REKS::gvb_fon_step() {
         }
     }
 
-    reks::FONMicroSolver solver(P);
-    reks::MicroSolverConfig cfg;
-    cfg.max_nr_iter = 20;
-    cfg.max_ls_iter = 20;
-    cfg.convergence_tol = 1e-12;
-    cfg.lower_bound = 1e-8;
-    cfg.upper_bound = 2.0 - 1e-8;
-    cfg.min_eigenvalue = 1e-8;
-    cfg.two_pass_ls = true;
-    cfg.debug_level = (reks_debug_ >= 2) ? reks_debug_ : 0;
+    // P==0 (SA pool activates no n-geminals): skip the zero-dimension n-FON solver
+    // (DSYEV with N=0); keep the current (empty) FON. The m-FON block below still runs.
+    reks::MicroSolverResult result;
+    result.fon = fon_before;
+    if (P > 0) {
+        reks::FONMicroSolver solver(P);
+        reks::MicroSolverConfig cfg;
+        cfg.max_nr_iter = 20;
+        cfg.max_ls_iter = 20;
+        cfg.convergence_tol = 1e-12;
+        cfg.lower_bound = 1e-8;
+        cfg.upper_bound = 2.0 - 1e-8;
+        cfg.min_eigenvalue = 1e-8;
+        cfg.two_pass_ls = true;
+        cfg.debug_level = (reks_debug_ >= 2) ? reks_debug_ : 0;
 
-    auto result = solver.solve(obj, fon_before, cfg);
+        result = solver.solve(obj, fon_before, cfg);
+    }
 
     constexpr double fon_bnd_margin = 1e-8;
     for (int p = 0; p < P; ++p) {
@@ -3847,7 +3847,7 @@ void REKS::form_D() {
     //    SCF iter (Ca_ does not change between form_D and build_sa_focks).
     C_occ_cache_ = Ca_subset("SO", "OCC");
     // [READ_DBG] trace OCC subset size vs. expected active space
-    if (iteration_ <= 1) {
+    if (reks_debug_ >= 1 && iteration_ <= 1) {
         outfile->Printf("  [READ_DBG] form_D iter=%d: C_occ cols=%d  nalphapi_[0]=%d  Ncore+n_active=%d\n",
                         iteration_, C_occ_cache_->colspi()[0], nalphapi_[0],
                         Ncore_ + sa_cassette_.n_active_orbitals());
@@ -4285,13 +4285,13 @@ void REKS::form_F() {
                 orbital_stall_count_ = 0;
                 orbital_pending_switch_to_cfm_ = false;
                 orbital_cap_fired_this_iter_ = false;
-                if (reks_debug_ >= 0) {
+                if (reks_debug_ >= 1) {
                     outfile->Printf(
                         "  [GVB-DIIS] iter=%d SWITCH: %s -> ORBITAL-DIIS (n_kappa=%d)\n",
                         iteration_, use_trah_ ? "TRAH" : "burn-in",
                         static_cast<int>(orbital_diis_cum_kappa_.size()));
                 }
-            } else if (reks_debug_ >= 0) {
+            } else if (reks_debug_ >= 1) {
                 outfile->Printf("  [GVB-DIIS] iter=%d SWITCH: %s -> GVB-DIIS (gorb=%.3e)\n",
                                 iteration_, use_trah_ ? "TRAH" : "burn-in", gorb_check);
             }
@@ -4344,7 +4344,7 @@ void REKS::form_F() {
             if (!m_fon_ref_.empty()) {
                 set_m_fon_vector(m_fon_ref_);
             }
-            if (reks_debug_ >= 0) {
+            if (reks_debug_ >= 1) {
                 outfile->Printf(
                     "  [ORB-DIIS] iter=%d limit-cycle fall-back: switching to CFM "
                     "(Ca_ + FON rewound to activation snapshot)\n",
@@ -4400,7 +4400,7 @@ void REKS::form_F() {
             orbital_cap_fired_this_iter_ = capped;
             if (capped) {
                 ++orbital_diis_cap_streak_;
-                if (reks_debug_ >= 0) {
+                if (reks_debug_ >= 1) {
                     double max_abs = 0.0;
                     for (double v : kappa_opt) max_abs = std::max(max_abs, std::abs(v));
                     outfile->Printf("  [ORB-DIIS] iter=%d step cap fired (max=%.4f, streak=%d)\n",
@@ -4409,7 +4409,7 @@ void REKS::form_F() {
                 if (orbital_diis_cap_streak_ >= 3) {
                     orbital_diis_.reset();
                     orbital_diis_cap_streak_ = 0;
-                    if (reks_debug_ >= 0) {
+                    if (reks_debug_ >= 1) {
                         outfile->Printf(
                             "  [ORB-DIIS] iter=%d streak threshold reached: reset history\n",
                             iteration_);
@@ -4444,7 +4444,7 @@ void REKS::form_F() {
                 ++orbital_stall_count_;
                 if (orbital_stall_count_ >= orbital_stall_max_) {
                     orbital_pending_switch_to_cfm_ = true;
-                    if (reks_debug_ >= 0) {
+                    if (reks_debug_ >= 1) {
                         outfile->Printf(
                             "  [ORB-DIIS] iter=%d LIMIT-CYCLE detected (err_max=%.3e gorb=%.3e "
                             "stalled %d iters with cap firing): scheduling fall-back to CFM next iter\n",
@@ -4632,7 +4632,7 @@ void REKS::form_F() {
             // at a fixed point flush history so next iter rebuilds clean.
             if (F_opt == nullptr && gvb_diis_.last_max_error() < 1e-3
                 && gvb_diis_.count() > 5) {
-                if (reks_debug_ >= 0) {
+                if (reks_debug_ >= 1) {
                     outfile->Printf(
                         "  [GVB-DIIS] iter=%d RESET: ill-conditioned subspace "
                         "(|c|^2=%.2e, max_err=%.3e)\n",
@@ -5519,11 +5519,11 @@ REKS::SIProperties REKS::compute_state_properties(
     return out;
 }
 
-void REKS::print_state_properties_header(int K) const {
+void REKS::print_state_properties_header(const reks::studio::Cassette& cassette, int K) const {
     const std::string ml = reks::report::method_label(
         sa_cassette_,
-        static_cast<int>(default_sa_config_names(catalog_).size()),
-        sa_cassette_.n_configs());
+        static_cast<int>(sa_cassette_.K_indices.size()),
+        static_cast<int>(cassette.K_indices.size()));
     outfile->Printf("\n  ==> %s State Properties (K=%d) <==\n\n", ml.c_str(), K);
 }
 
@@ -5732,8 +5732,8 @@ void REKS::print_state_natural(
 
     const std::string ml = reks::report::method_label(
         sa_cassette_,
-        static_cast<int>(default_sa_config_names(catalog_).size()),
-        sa_cassette_.n_configs());
+        static_cast<int>(sa_cassette_.K_indices.size()),
+        static_cast<int>(cassette.K_indices.size()));
 
     const std::vector<int>& slice_K = cassette.K_indices;
     auto slice_name = [&](int J) -> std::string {
@@ -6234,6 +6234,7 @@ void REKS::build_ipr_static_data() {
 void REKS::compute_loewdin_populations(
     std::vector<std::vector<double>>& p_A,
     std::vector<std::vector<double>>& a_A) const {
+    timer_on("REKS: compute_loewdin_populations");
 
     int nso    = basisset_->nbf();
     int n_act  = static_cast<int>(active_mo_indices_.size());
@@ -6304,11 +6305,14 @@ void REKS::compute_loewdin_populations(
     for (int i = 0; i < n_act; ++i) {
         double s = 0.0;
         for (int A = 0; A < n_atoms_ipr_; ++A) s += p_A[i][A];
-        if (std::abs(s - 1.0) > 1.0e-6)
+        if (std::abs(s - 1.0) > 1.0e-6) {
+            timer_off("REKS: compute_loewdin_populations");
             throw PSIEXCEPTION(
                 "[IPR] population closure failed for active MO; "
                 "basis or S_half_ is corrupt");
+        }
     }
+    timer_off("REKS: compute_loewdin_populations");
 }
 
 double REKS::compute_ipr_penalty_energy() const {

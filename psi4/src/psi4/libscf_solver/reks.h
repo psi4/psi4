@@ -464,8 +464,9 @@ class REKS : public HF {
     /// Debug-only F_REKS_MO block (off-diag occ/act -> 0 at convergence).
     void print_f_reks_mo_debug() const;
 
-    /// `==> METHOD State Properties (K=N) <==` section banner.
-    void print_state_properties_header(int K) const;
+    /// `==> METHOD State Properties (K=N) <==` section banner. Label reflects the
+    /// SI cassette's own pool dimension (not the variant catalog default).
+    void print_state_properties_header(const reks::studio::Cassette& cassette, int K) const;
 
     /// SI Hamiltonian + Overlap matrices (uses report::print_si_matrix).
     void print_si_hamiltonian_overlap(const reks::studio::Cassette& cassette,

@@ -197,6 +197,7 @@ void build_jk_cache(
     SharedMatrix&                 wK_at_c_occ,
     SharedMatrix                  G_for_DIIS,
     double&                       vv10_E_rv) {
+    timer_on("REKS: build_jk_cache");
     const int nso       = Ca->rowspi()[0];
     const int n_active  = cassette.n_active_orbitals();
 
@@ -247,6 +248,7 @@ void build_jk_cache(
     // 3. Clone JK output into reel per-orbital cache.
     const auto& J_ref = jk.J();
     if (static_cast<int>(J_ref.size()) != c_occ_slot + 1) {
+        timer_off("REKS: build_jk_cache");
         throw PSIEXCEPTION(
             "scf::build_jk_cache: jk J size " +
             std::to_string(J_ref.size()) + " != core_present + n_active + 1 " +
@@ -323,6 +325,7 @@ void build_jk_cache(
     } else {
         vv10_E_rv = 0.0;
     }
+    timer_off("REKS: build_jk_cache");
 }
 
 FockExchangePolicy fock_exchange_policy(const studio::Reel& reel,
@@ -369,6 +372,7 @@ void build_microstate_xc(
     const std::shared_ptr<psi::UV>&  uv_potential,
     const std::shared_ptr<psi::RV>&  rv_potential,
     const SharedMatrix&           C_core_active_buffer) {
+    timer_on("REKS: build_microstate_xc");
     auto& V_xc_alpha_L = reel.V_xc_alpha_L;
     auto& V_xc_beta_L  = reel.V_xc_beta_L;
     auto& E_xc_L       = reel.E_xc_L;
@@ -436,8 +440,10 @@ void build_microstate_xc(
         }
 
         if (!closed_idx.empty()) {
-            if (!rv_potential)
+            if (!rv_potential) {
+                timer_off("REKS: build_microstate_xc");
                 throw PSIEXCEPTION("build_microstate_xc: rv_potential required for closed-shell microstates");
+            }
             std::vector<std::vector<double>> oc;
             std::vector<SharedMatrix> vc;
             std::vector<double> e(closed_idx.size(), 0.0);
@@ -466,6 +472,7 @@ void build_microstate_xc(
                 reel.base_densities[beta_idx]->vector_dot(V_xc_beta_L[L]);
         }
     }
+    timer_off("REKS: build_microstate_xc");
 }
 
 void build_sa_focks_MO(
@@ -476,6 +483,7 @@ void build_sa_focks_MO(
     psi::SuperFunctional&              functional,
     psi::JK&                           jk,
     const SharedMatrix&                H) {
+    timer_on("REKS: SA Fock AO->MO transform");
     const std::vector<SharedMatrix>& V_xc_alpha_L = reel.V_xc_alpha_L;
     const std::vector<SharedMatrix>& V_xc_beta_L  = reel.V_xc_beta_L;
     const int n_active = cassette.n_active_orbitals();
@@ -570,6 +578,7 @@ void build_sa_focks_MO(
                     0.0, Farows_b[0], N);
         }
     }
+    timer_off("REKS: SA Fock AO->MO transform");
 }
 
 void fill_missing_si_focks(

@@ -84,6 +84,35 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris);
 
+// =============================================================================
+// Studio header -- the run masthead printed once at init. Five blocks, each one
+// visible section of the setup output. All ASCII, width <= 75. Pure formatters:
+// every field is read through the cassette (sole Catalog holder); no new state.
+// =============================================================================
+
+/// Static masthead: title, method line, authors, institution.
+void print_studio_banner();
+
+/// "REKS Studio Setup": variant (N,M,scheme,spin), active space + core, active
+/// MO indices. `spin` is the total spin S; `n_core` the doubly-occupied core.
+void print_studio_setup(const studio::Cassette& sa, int spin, int n_core,
+                        const std::vector<int>& active_mo_indices);
+
+/// "Pairing schemes": each scheme's geminal orbital pairs (grouped from the
+/// geminal templates) followed by the canonical GVB(2,2) wavefunction legend.
+void print_pairing_schemes(const studio::Cassette& sa);
+
+/// "SA pool": the K|config|weight|definition table over the SCF pool, runtime
+/// extra determinants as inline rows, weight sum, and the E[SA-REKS] equation.
+void print_sa_pool(const studio::Cassette& sa);
+
+/// "SI pool": per SI cassette, a header (index, pool dim, method label via the
+/// cassette's OWN dim) and its K|config|definition table. A cassette whose config
+/// set equals the SA pool `sa` is skipped (it only reproduces the SA pool block);
+/// the whole section is suppressed if no genuine SI cassette remains.
+void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
+                   const studio::Cassette& sa);
+
 /// Print (nsi x nsi) row-major matrix `M`. Row/col labels via
 /// si_config_name(cassette, K_indices[i]); if K_indices is empty,
 /// labels are si_config_name(cassette, i) for i in [0..nsi).
