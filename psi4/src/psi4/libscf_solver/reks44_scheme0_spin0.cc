@@ -3420,7 +3420,7 @@ constexpr DeltaSpec DELTA_SPECS[N_DELTAS] = {
 constexpr int N_B50_PAIRS = 24;
 constexpr std::pair<int,int> B50_PAIRS[N_B50_PAIRS] = { {0, 16}, {0, 17}, {1, 2}, {1, 10}, {2, 11}, {3, 16}, {3, 17}, {4, 5}, {4, 12}, {5, 13}, {6, 16}, {6, 17}, {7, 16}, {7, 17}, {8, 16}, {8, 17}, {9, 16}, {9, 17}, {10, 11}, {12, 13}, {14, 16}, {14, 17}, {15, 16}, {15, 17} };
 
-// Display labels (catalog-basis indexing, length = N_CONFIGS)
+// Display labels (catalog-basis indexing, length = N_CONFIGS).
 static const char* const SI_CONFIG_NAMES[N_CONFIGS] = {
     "PPS1",
     "OSS1",
@@ -3440,6 +3440,28 @@ static const char* const SI_CONFIG_NAMES[N_CONFIGS] = {
     "DDES2",
     "DOSS_SPS1_0",
     "DOSS_SPS1_1",
+};
+
+// Config def strings, parallel to SI_CONFIG_NAMES (catalog order).
+static const char* const SI_CONFIG_DEFS[N_CONFIGS] = {
+    "A[(core) Psi_0(a,d) * Psi_0(b,c) ]",
+    "A[(core) Psi_1(a,d) * Psi_0(b,c) ]",
+    "A[(core) Psi_0(a,d) * Psi_1(b,c) ]",
+    "A[(core) Psi_0(a,c) * Psi_0(b,d) ]",
+    "A[(core) Psi_1(a,c) * Psi_0(b,d) ]",
+    "A[(core) Psi_0(a,c) * Psi_1(b,d) ]",
+    "A[(core) Psi_2(a,d) * Psi_0(b,c) ]",
+    "A[(core) Psi_0(a,d) * Psi_2(b,c) ]",
+    "A[(core) Psi_2(a,c) * Psi_0(b,d) ]",
+    "A[(core) Psi_0(a,c) * Psi_2(b,d) ]",
+    "A[(core) Psi_2(a,d) * Psi_1(b,c) ]",
+    "A[(core) Psi_1(a,d) * Psi_2(b,c) ]",
+    "A[(core) Psi_2(a,c) * Psi_1(b,d) ]",
+    "A[(core) Psi_1(a,c) * Psi_2(b,d) ]",
+    "A[(core) Psi_2(a,d) * Psi_2(b,c) ]",
+    "A[(core) Psi_2(a,c) * Psi_2(b,d) ]",
+    "A[(core) Psi_1(a,d) * Psi_1(b,c) ] <spin-projected>",
+    "A[(core) Psi_1(a,c) * Psi_1(b,d) ] <spin-projected>",
 };
 
 // ============================================================================
@@ -3466,6 +3488,7 @@ const CatalogData STUDIO_DATA = {
     N_B50_PAIRS,
     B50_PAIRS,
     SI_CONFIG_NAMES,
+    SI_CONFIG_DEFS,
 };
 
 const CatalogFns STUDIO_FNS = {

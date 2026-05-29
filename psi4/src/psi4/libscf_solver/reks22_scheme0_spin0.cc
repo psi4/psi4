@@ -313,11 +313,18 @@ constexpr int N_DELTAS = 0;
 
 constexpr int N_B50_PAIRS = 0;
 
-// Display labels (catalog-basis indexing, length = N_CONFIGS)
+// Display labels (catalog-basis indexing, length = N_CONFIGS).
 static const char* const SI_CONFIG_NAMES[N_CONFIGS] = {
     "PPS1",
     "OSS1",
     "DES1",
+};
+
+// Config def strings, parallel to SI_CONFIG_NAMES (catalog order).
+static const char* const SI_CONFIG_DEFS[N_CONFIGS] = {
+    "A[(core) Psi_0(a,b) ]",
+    "A[(core) Psi_1(a,b) ]",
+    "A[(core) Psi_2(a,b) ]",
 };
 
 // ============================================================================
@@ -344,6 +351,7 @@ const CatalogData STUDIO_DATA = {
     N_B50_PAIRS,
     nullptr,
     SI_CONFIG_NAMES,
+    SI_CONFIG_DEFS,
 };
 
 const CatalogFns STUDIO_FNS = {

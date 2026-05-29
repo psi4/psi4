@@ -37,34 +37,34 @@ namespace studio {
 // REKS(6,6) Scheme 0 Spin 0 Catalog: covers SA + SI subclasses with MAX
 // dimensions (n_micro=351, n_cfg=27, n_n_geminals=18, n_m_geminals=18, n_lagr=15).
 //
-// Config K indices:
-//   0 = PPS1
-//   1 = OSS1
-//   2 = OSS2
-//   3 = OSS3
-//   4 = OSS4
-//   5 = OSS5
-//   6 = OSS6
-//   7 = OSS7
-//   8 = OSS8
-//   9 = OSS9
-//   10 = OSS10
-//   11 = OSS11
-//   12 = OSS12
-//   13 = OSS13
-//   14 = OSS14
-//   15 = OSS15
-//   16 = OSS16
-//   17 = OSS17
-//   18 = OSS18
-//   19 = DES1
-//   20 = DES2
-//   21 = DES3
-//   22 = TOSS_SPS1_0
-//   23 = TOSS_SPS1_1
-//   24 = TOSS_SPS1_2
-//   25 = TOSS_SPS1_3
-//   26 = TOSS_SPS1_4
+// Config K indices (def strings, catalog order):
+//   0   PPS1         A[(core) Psi_0(a,f) * Psi_0(b,e) * Psi_0(c,d) ]
+//   1   OSS1         A[(core) Psi_1(a,f) * Psi_0(b,e) * Psi_0(c,d) ]
+//   2   OSS2         A[(core) Psi_0(a,f) * Psi_1(b,e) * Psi_0(c,d) ]
+//   3   OSS3         A[(core) Psi_0(a,f) * Psi_0(b,e) * Psi_1(c,d) ]
+//   4   OSS4         A[(core) Psi_1(a,f) * Psi_0(b,d) * Psi_0(c,e) ]
+//   5   OSS5         A[(core) Psi_0(a,f) * Psi_1(b,d) * Psi_0(c,e) ]
+//   6   OSS6         A[(core) Psi_0(a,f) * Psi_0(b,d) * Psi_1(c,e) ]
+//   7   OSS7         A[(core) Psi_1(a,e) * Psi_0(b,f) * Psi_0(c,d) ]
+//   8   OSS8         A[(core) Psi_0(a,e) * Psi_1(b,f) * Psi_0(c,d) ]
+//   9   OSS9         A[(core) Psi_0(a,e) * Psi_0(b,f) * Psi_1(c,d) ]
+//   10  OSS10        A[(core) Psi_1(a,e) * Psi_0(b,d) * Psi_0(c,f) ]
+//   11  OSS11        A[(core) Psi_0(a,e) * Psi_1(b,d) * Psi_0(c,f) ]
+//   12  OSS12        A[(core) Psi_0(a,e) * Psi_0(b,d) * Psi_1(c,f) ]
+//   13  OSS13        A[(core) Psi_1(a,d) * Psi_0(b,f) * Psi_0(c,e) ]
+//   14  OSS14        A[(core) Psi_0(a,d) * Psi_1(b,f) * Psi_0(c,e) ]
+//   15  OSS15        A[(core) Psi_0(a,d) * Psi_0(b,f) * Psi_1(c,e) ]
+//   16  OSS16        A[(core) Psi_1(a,d) * Psi_0(b,e) * Psi_0(c,f) ]
+//   17  OSS17        A[(core) Psi_0(a,d) * Psi_1(b,e) * Psi_0(c,f) ]
+//   18  OSS18        A[(core) Psi_0(a,d) * Psi_0(b,e) * Psi_1(c,f) ]
+//   19  DES1         A[(core) Psi_2(a,f) * Psi_0(b,e) * Psi_0(c,d) ]
+//   20  DES2         A[(core) Psi_0(a,f) * Psi_2(b,e) * Psi_0(c,d) ]
+//   21  DES3         A[(core) Psi_0(a,f) * Psi_0(b,e) * Psi_2(c,d) ]
+//   22  TOSS_SPS1_0  A[(core) Psi_1(a,f) * Psi_1(b,e) * Psi_1(c,d) ] <spin-projected>
+//   23  TOSS_SPS1_1  A[(core) Psi_1(a,f) * Psi_1(b,d) * Psi_1(c,e) ] <spin-projected>
+//   24  TOSS_SPS1_2  A[(core) Psi_1(a,e) * Psi_1(b,f) * Psi_1(c,d) ] <spin-projected>
+//   25  TOSS_SPS1_3  A[(core) Psi_1(a,e) * Psi_1(b,d) * Psi_1(c,f) ] <spin-projected>
+//   26  TOSS_SPS1_4  A[(core) Psi_1(a,d) * Psi_1(b,f) * Psi_1(c,e) ] <spin-projected>
 //
 // Microstate L indices:
 //   0 = |a,a_,b,b_,c,c_|  (CS)

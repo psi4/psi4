@@ -37,25 +37,25 @@ namespace studio {
 // REKS(4,4) Scheme 1 Spin 0 Catalog: covers SA + SI subclasses with MAX
 // dimensions (n_micro=37, n_cfg=18, n_n_geminals=4, n_m_geminals=4, n_lagr=6).
 //
-// Config K indices:
-//   0 = PPS1
-//   1 = OSS1
-//   2 = OSS2
-//   3 = PPS2
-//   4 = OSS3
-//   5 = OSS4
-//   6 = DES1
-//   7 = DES2
-//   8 = DES3
-//   9 = DES4
-//   10 = OSS_DES1
-//   11 = OSS_DES2
-//   12 = OSS_DES3
-//   13 = OSS_DES4
-//   14 = DDES1
-//   15 = DDES2
-//   16 = DOSS_SPS1_0
-//   17 = DOSS_SPS1_1
+// Config K indices (def strings, catalog order):
+//   0   PPS1         A[(core) Psi_0(a,c) * Psi_0(b,d) ]
+//   1   OSS1         A[(core) Psi_1(a,c) * Psi_0(b,d) ]
+//   2   OSS2         A[(core) Psi_0(a,c) * Psi_1(b,d) ]
+//   3   PPS2         A[(core) Psi_0(a,d) * Psi_0(b,c) ]
+//   4   OSS3         A[(core) Psi_1(a,d) * Psi_0(b,c) ]
+//   5   OSS4         A[(core) Psi_0(a,d) * Psi_1(b,c) ]
+//   6   DES1         A[(core) Psi_2(a,c) * Psi_0(b,d) ]
+//   7   DES2         A[(core) Psi_0(a,c) * Psi_2(b,d) ]
+//   8   DES3         A[(core) Psi_2(a,d) * Psi_0(b,c) ]
+//   9   DES4         A[(core) Psi_0(a,d) * Psi_2(b,c) ]
+//   10  OSS_DES1     A[(core) Psi_2(a,c) * Psi_1(b,d) ]
+//   11  OSS_DES2     A[(core) Psi_1(a,c) * Psi_2(b,d) ]
+//   12  OSS_DES3     A[(core) Psi_2(a,d) * Psi_1(b,c) ]
+//   13  OSS_DES4     A[(core) Psi_1(a,d) * Psi_2(b,c) ]
+//   14  DDES1        A[(core) Psi_2(a,c) * Psi_2(b,d) ]
+//   15  DDES2        A[(core) Psi_2(a,d) * Psi_2(b,c) ]
+//   16  DOSS_SPS1_0  A[(core) Psi_1(a,c) * Psi_1(b,d) ] <spin-projected>
+//   17  DOSS_SPS1_1  A[(core) Psi_1(a,d) * Psi_1(b,c) ] <spin-projected>
 //
 // Microstate L indices:
 //   0 = |a,a_,b,b_|  (CS)

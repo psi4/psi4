@@ -37,10 +37,10 @@ namespace studio {
 // REKS(2,2) Scheme 0 Spin 0 Catalog: covers SA + SI subclasses with MAX
 // dimensions (n_micro=4, n_cfg=3, n_n_geminals=1, n_m_geminals=1, n_lagr=1).
 //
-// Config K indices:
-//   0 = PPS1
-//   1 = OSS1
-//   2 = DES1
+// Config K indices (def strings, catalog order):
+//   0   PPS1  A[(core) Psi_0(a,b) ]
+//   1   OSS1  A[(core) Psi_1(a,b) ]
+//   2   DES1  A[(core) Psi_2(a,b) ]
 //
 // Microstate L indices:
 //   0 = |a,a_|  (CS)
