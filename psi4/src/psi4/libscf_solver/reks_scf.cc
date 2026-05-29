@@ -325,6 +325,41 @@ void build_jk_cache(
     }
 }
 
+FockExchangePolicy fock_exchange_policy(const studio::Reel& reel,
+                                        psi::SuperFunctional& functional,
+                                        psi::JK& jk) {
+    const bool is_x_lrc = functional.is_x_lrc();
+    const bool wcombine = is_x_lrc && jk.get_wcombine();
+    FockExchangePolicy pol;
+    pol.apply_K  = functional.is_x_hybrid() && !reel.K_act.empty() && !wcombine;
+    pol.k_scale  = functional.x_alpha();
+    pol.apply_wK = is_x_lrc && !reel.wK_act.empty();
+    pol.wk_scale = wcombine ? 1.0 : (is_x_lrc ? functional.x_beta() : 0.0);
+    return pol;
+}
+
+void add_coulomb_pattern(SharedMatrix out, const studio::Reel& reel,
+                         int Ncore, int n_active, double wJcore, const double* wJ) {
+    if (Ncore > 0 && reel.J_core) out->axpy(wJcore, reel.J_core);
+    for (int i = 0; i < n_active; ++i)
+        if (wJ[i] != 0.0) out->axpy(wJ[i], reel.J_act[i]);
+}
+
+void add_exchange_pattern(SharedMatrix out, const studio::Reel& reel,
+                          int Ncore, int n_active,
+                          const FockExchangePolicy& pol, double wKcore, const double* wK) {
+    if (pol.apply_K) {
+        if (Ncore > 0 && reel.K_core) out->axpy(-pol.k_scale * wKcore, reel.K_core);
+        for (int i = 0; i < n_active; ++i)
+            if (wK[i] != 0.0) out->axpy(-pol.k_scale * wK[i], reel.K_act[i]);
+    }
+    if (pol.apply_wK) {
+        if (Ncore > 0 && reel.wK_core) out->axpy(-pol.wk_scale * wKcore, reel.wK_core);
+        for (int i = 0; i < n_active; ++i)
+            if (wK[i] != 0.0) out->axpy(-pol.wk_scale * wK[i], reel.wK_act[i]);
+    }
+}
+
 void build_microstate_xc(
     studio::Reel&                   reel,
     const studio::Cassette&         cassette,
@@ -333,8 +368,7 @@ void build_microstate_xc(
     psi::SuperFunctional&         functional,
     const std::shared_ptr<psi::UV>&  uv_potential,
     const std::shared_ptr<psi::RV>&  rv_potential,
-    const SharedMatrix&           C_core_active_buffer,
-    const Dimension&              nsopi) {
+    const SharedMatrix&           C_core_active_buffer) {
     auto& V_xc_alpha_L = reel.V_xc_alpha_L;
     auto& V_xc_beta_L  = reel.V_xc_beta_L;
     auto& E_xc_L       = reel.E_xc_L;
@@ -365,19 +399,9 @@ void build_microstate_xc(
             }
         }
 
-        // Pointer vectors are sized once by allocate_reel; make_shared the
-        // active-only misses here. compute_V_microstates zeroes each output V
-        // before accumulating, so no caller-side zero of a reused slot is needed.
-        for (int idx = 0; idx < n_L; ++idx) {
-            const int L = L_list[idx];
-            if (!V_xc_alpha_L[L]) {
-                std::string suffix = " L=" + std::to_string(L);
-                V_xc_alpha_L[L] = std::make_shared<Matrix>(
-                    "V_xc_alpha" + suffix, nsopi, nsopi);
-                V_xc_beta_L[L]  = std::make_shared<Matrix>(
-                    "V_xc_beta"  + suffix, nsopi, nsopi);
-            }
-        }
+        // V_xc slots are allocated active-only at init (allocate_active_matrices,
+        // si_sa_active). compute_V_microstates zeroes each output V before
+        // accumulating, so no caller-side zero of a reused slot is needed.
 
         // L-set-sized aliases for compute_V_microstates output, mapped to the
         // catalog-indexed slots.
@@ -468,78 +492,45 @@ void build_sa_focks_MO(
     const int N            = Ca->rowspi()[0];
     const int Mn           = Ca->colspi()[0];
 
-    // K-pattern scratch: persistent Reel buffers (nso x nso, run-constant shape),
-    // fully overwritten by assemble_K_pat/assemble_wK_pat (copy/zero) before use.
-    const SharedMatrix& K_tmp_alpha = reel.K_pat_a_buffer;
-    const SharedMatrix& K_tmp_beta  = reel.K_pat_b_buffer;
-
     double** Cp = Ca->pointer(0);
     double** Tp = reel.temp_buffer->pointer(0);
 
-    const bool is_x_hybrid = functional.is_x_hybrid();
-    const bool is_x_lrc    = functional.is_x_lrc();
-    const bool wcombine    = is_x_lrc && jk.get_wcombine();
-    const double alpha     = functional.x_alpha();
-    const double beta_lrc  = is_x_lrc ? functional.x_beta() : 0.0;
-    const bool needs_xc    = functional.needs_xc();
+    const bool needs_xc = functional.needs_xc();
+    const FockExchangePolicy pol = fock_exchange_policy(reel, functional, jk);
 
     if (static_cast<int>(reel.E_Fa_L.size()) != n_micro_total) {
         reel.E_Fa_L.assign(n_micro_total, 0.0);
         reel.E_Fb_L.assign(n_micro_total, 0.0);
     }
 
-    auto assemble_K_pat = [&](int p, SharedMatrix out) {
-        if (Ncore > 0 && reel.K_core) out->copy(reel.K_core);
-        else                          out->zero();
-        for (int i = 0; i < n_active; ++i) {
-            if (p & (1 << i)) out->add(reel.K_act[i]);
-        }
-    };
-    auto assemble_wK_pat = [&](int p, SharedMatrix out) {
-        if (Ncore > 0 && reel.wK_core) out->copy(reel.wK_core);
-        else                           out->zero();
-        for (int i = 0; i < n_active; ++i) {
-            if (p & (1 << i)) out->add(reel.wK_act[i]);
-        }
-    };
+    // Spin active-occupation weight scratch (0/1), refilled per microstate.
+    std::vector<double> w_a(n_active), w_b(n_active), w_ab(n_active);
 
     for (int L : microstate_Ls) {
         const auto& m = cassette.microstate(L);
         const int alpha_idx = studio::base_density_index(m, n_active, /*beta=*/false);
         const int beta_idx  = studio::base_density_index(m, n_active, /*beta=*/true);
 
-        // J pattern: 2*J_core + sum_{i: alpha_idx>>i & 1} J_act[i]
-        //                    + sum_{i: beta_idx >>i & 1} J_act[i].
-        reel.J_buffer->zero();
-        if (Ncore > 0 && reel.J_core) reel.J_buffer->axpy(2.0, reel.J_core);
+        // Spin weights (0/1): Coulomb is spin-shared (total density), exchange
+        // is spin-resolved (alpha reads na, beta reads nb).
         for (int i = 0; i < n_active; ++i) {
-            if (alpha_idx & (1 << i)) reel.J_buffer->add(reel.J_act[i]);
-            if (beta_idx  & (1 << i)) reel.J_buffer->add(reel.J_act[i]);
+            w_a[i]  = static_cast<double>(m.alpha[i]);
+            w_b[i]  = static_cast<double>(m.beta[i]);
+            w_ab[i] = w_a[i] + w_b[i];
         }
+
+        // J pattern (spin-shared): 2*J_core + sum_i (na_i+nb_i) J_act[i].
+        reel.J_buffer->zero();
+        add_coulomb_pattern(reel.J_buffer, reel, Ncore, n_active, 2.0, w_ab.data());
 
         reel.F_alpha_AO_buffer->copy(H);
         reel.F_alpha_AO_buffer->add(reel.J_buffer);
         reel.F_beta_AO_buffer ->copy(H);
         reel.F_beta_AO_buffer ->add(reel.J_buffer);
 
-        // wcombine: K is merged into wK; skip the separate K term.
-        if (is_x_hybrid && !reel.K_act.empty() && !wcombine) {
-            assemble_K_pat(alpha_idx, K_tmp_alpha);
-            assemble_K_pat(beta_idx,  K_tmp_beta);
-            reel.F_alpha_AO_buffer->axpy(-alpha, K_tmp_alpha);
-            reel.F_beta_AO_buffer ->axpy(-alpha, K_tmp_beta);
-        }
-        if (is_x_lrc && !reel.wK_act.empty()) {
-            assemble_wK_pat(alpha_idx, K_tmp_alpha);
-            assemble_wK_pat(beta_idx,  K_tmp_beta);
-            if (wcombine) {
-                reel.F_alpha_AO_buffer->axpy(-1.0, K_tmp_alpha);
-                reel.F_beta_AO_buffer ->axpy(-1.0, K_tmp_beta);
-            } else {
-                reel.F_alpha_AO_buffer->axpy(-beta_lrc, K_tmp_alpha);
-                reel.F_beta_AO_buffer ->axpy(-beta_lrc, K_tmp_beta);
-            }
-        }
+        add_exchange_pattern(reel.F_alpha_AO_buffer, reel, Ncore, n_active, pol, 1.0, w_a.data());
+        add_exchange_pattern(reel.F_beta_AO_buffer,  reel, Ncore, n_active, pol, 1.0, w_b.data());
+
         if (needs_xc && !V_xc_alpha_L.empty()) {
             reel.F_alpha_AO_buffer->add(V_xc_alpha_L[L]);
             reel.F_beta_AO_buffer ->add(V_xc_beta_L[L]);
@@ -551,22 +542,32 @@ void build_sa_focks_MO(
         reel.E_Fb_L[L] =
             reel.base_densities[beta_idx ]->vector_dot(reel.F_beta_AO_buffer);
 
-        // AO -> MO: F_MO = C^T F_AO C (Tp scratch).
+        // AO -> MO compact store: consumers read only the full MO diagonal and
+        // the active rows of F_MO = C^T F_AO C. Form G = F_AO C once (Tp scratch),
+        // then diagonal_q = sum_mu C[mu,q]*G[mu,q] and active rows = C_active^T G.
+        // The off-diagonal bulk is never materialized (its uniform-weight L-sum is
+        // supplied by F_acc_MO in REKS::build_F_acc_MO). Active rows are stored in
+        // active-orbital order: row i = MO Ncore+i = active_mo_indices[i]. The
+        // per-L slots are allocated by allocate_active_matrices (si_sa_active).
         {
-            double** Fa_AO = reel.F_alpha_AO_buffer->pointer(0);
-            double** Fa_MO = reel.F_MO_alpha_L[L]->pointer(0);
-            C_DGEMM('N', 'N', N, N, N, 1.0, Fa_AO[0], N, Cp[0], Mn, 0.0,
-                    Tp[0], N);
-            C_DGEMM('T', 'N', N, N, N, 1.0, Cp[0], Mn, Tp[0], N, 0.0,
-                    Fa_MO[0], N);
+            double** Fa_AO    = reel.F_alpha_AO_buffer->pointer(0);
+            double*  Fdiag_a  = reel.F_MO_diag_a_L[L].data();
+            double** Farows_a = reel.F_MO_arows_a_L[L]->pointer(0);
+            C_DGEMM('N', 'N', N, N, N, 1.0, Fa_AO[0], N, Cp[0], Mn, 0.0, Tp[0], N);
+            for (int q = 0; q < N; ++q)
+                Fdiag_a[q] = C_DDOT(N, &Cp[0][q], Mn, &Tp[0][q], N);
+            C_DGEMM('T', 'N', n_active, N, N, 1.0, &Cp[0][Ncore], Mn, Tp[0], N,
+                    0.0, Farows_a[0], N);
         }
         {
-            double** Fb_AO = reel.F_beta_AO_buffer->pointer(0);
-            double** Fb_MO = reel.F_MO_beta_L[L]->pointer(0);
-            C_DGEMM('N', 'N', N, N, N, 1.0, Fb_AO[0], N, Cp[0], Mn, 0.0,
-                    Tp[0], N);
-            C_DGEMM('T', 'N', N, N, N, 1.0, Cp[0], Mn, Tp[0], N, 0.0,
-                    Fb_MO[0], N);
+            double** Fb_AO    = reel.F_beta_AO_buffer->pointer(0);
+            double*  Fdiag_b  = reel.F_MO_diag_b_L[L].data();
+            double** Farows_b = reel.F_MO_arows_b_L[L]->pointer(0);
+            C_DGEMM('N', 'N', N, N, N, 1.0, Fb_AO[0], N, Cp[0], Mn, 0.0, Tp[0], N);
+            for (int q = 0; q < N; ++q)
+                Fdiag_b[q] = C_DDOT(N, &Cp[0][q], Mn, &Tp[0][q], N);
+            C_DGEMM('T', 'N', n_active, N, N, 1.0, &Cp[0][Ncore], Mn, Tp[0], N,
+                    0.0, Farows_b[0], N);
         }
     }
 }
@@ -580,7 +581,6 @@ void fill_missing_si_focks(
     const std::shared_ptr<psi::UV>&    uv_potential,
     const std::shared_ptr<psi::RV>&    rv_potential,
     const SharedMatrix&                C_core_active_buffer,
-    const Dimension&                   nsopi,
     psi::JK&                           jk,
     const SharedMatrix&                H) {
     // Build the post-SCF gap: microstates each SI cassette's Hamiltonian reads
@@ -598,7 +598,7 @@ void fill_missing_si_focks(
         if (L_to_build.empty()) continue;
 
         build_microstate_xc(reel, si_cassette, L_to_build, Ncore, functional,
-                                  uv_potential, rv_potential, C_core_active_buffer, nsopi);
+                                  uv_potential, rv_potential, C_core_active_buffer);
         build_sa_focks_MO(reel, si_cassette, L_to_build, Ncore, functional, jk, H);
     }
 }
@@ -627,8 +627,6 @@ void build_si_microstate_focks(const studio::Reel&                  reel,
 void assemble_F_reks_MO(studio::Reel&                        reel,
                         const studio::Cassette&              sa_cassette,
                         const std::vector<double>&         C_L,
-                        const std::vector<SharedMatrix>&   F_MO_alpha_L,
-                        const std::vector<SharedMatrix>&   F_MO_beta_L,
                         const std::vector<int>&            active_mo,
                         int                                Ncore,
                         int                                N,
@@ -667,8 +665,12 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
     for (int L : sa_cassette.microstates()) {
         const auto&   micro = sa_cassette.microstate(L);
         const double  Cl    = C_L[L];
-        double**      Fa    = F_MO_alpha_L[L]->pointer(0);
-        double**      Fb    = F_MO_beta_L[L]->pointer(0);
+        // Compact per-L store: full diagonal + active rows (row i = MO Ncore+i).
+        // F_MO is symmetric, so core-active F_MO(c,ai) = Farows_a[i][c].
+        const double* Fdiag_a  = reel.F_MO_diag_a_L[L].data();
+        const double* Fdiag_b  = reel.F_MO_diag_b_L[L].data();
+        double**      Farows_a = reel.F_MO_arows_a_L[L]->pointer(0);
+        double**      Farows_b = reel.F_MO_arows_b_L[L]->pointer(0);
 
         for (int i = 0; i < n_active; ++i) {
             n_alpha[i] = micro.alpha[i];
@@ -678,30 +680,14 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
             W_diag_b[i] = (f_eff[i] > constants::FON_THRESHOLD)
                               ? 0.5 * Cl * n_beta[i]  / f_eff[i] : 0.0;
         }
-        const double Wc = 0.5 * Cl;
+        // Bulk off-diagonal blocks (core-core, virt-virt, core-virt) are read at
+        // the uniform weight 0.5*C_L; their L-sum is 0.5 * F_acc_MO (added once
+        // after this loop), not accumulated per-L here.
 
-        // Core-core
-        for (int i = 0; i < Ncore; ++i) {
-            for (int j = i; j < Ncore; ++j) {
-                F[i][j] += Wc * (Fa[i][j] + Fb[i][j]);
-            }
-        }
-        // Virtual-virtual
-        for (int i = last_active + 1; i < N; ++i) {
-            for (int j = i; j < N; ++j) {
-                F[i][j] += Wc * (Fa[i][j] + Fb[i][j]);
-            }
-        }
-        // Core-virtual
-        for (int i = 0; i < Ncore; ++i) {
-            for (int j = last_active + 1; j < N; ++j) {
-                F[i][j] += Wc * (Fa[i][j] + Fb[i][j]);
-            }
-        }
         // Active diagonal
         for (int i = 0; i < n_active; ++i) {
             int ai = act[i];
-            F[ai][ai] += W_diag_a[i] * Fa[ai][ai] + W_diag_b[i] * Fb[ai][ai];
+            F[ai][ai] += W_diag_a[i] * Fdiag_a[ai] + W_diag_b[i] * Fdiag_b[ai];
         }
         // Core-active coupling
         for (int i = 0; i < n_active; ++i) {
@@ -712,14 +698,14 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
             double Wca_b = (omf > constants::FON_THRESHOLD)
                               ? 0.5 * Cl * (1 - n_beta[i])  / omf : 0.0;
             for (int c = 0; c < Ncore; ++c) {
-                F[c][ai] += Wca_a * Fa[c][ai] + Wca_b * Fb[c][ai];
+                F[c][ai] += Wca_a * Farows_a[i][c] + Wca_b * Farows_b[i][c];
             }
         }
         // Active-virtual coupling
         for (int i = 0; i < n_active; ++i) {
             int ai = act[i];
             for (int v = last_active + 1; v < N; ++v) {
-                F[ai][v] += W_diag_a[i] * Fa[ai][v] + W_diag_b[i] * Fb[ai][v];
+                F[ai][v] += W_diag_a[i] * Farows_a[i][v] + W_diag_b[i] * Farows_b[i][v];
             }
         }
         // Active-active coupling (all pairs i<j)
@@ -731,19 +717,33 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
                               : ((f_eff[i] < f_eff[j]) ? -1 : 0);
                 double Wij_a = Cl * (n_alpha[i] - n_alpha[j]) * sign_ij;
                 double Wij_b = Cl * (n_beta[i]  - n_beta[j])  * sign_ij;
-                F[ai][aj] += Wij_a * Fa[ai][aj] + Wij_b * Fb[ai][aj];
+                F[ai][aj] += Wij_a * Farows_a[i][aj] + Wij_b * Farows_b[i][aj];
             }
         }
 
         // Accumulate Lagrange multipliers.
         for (int p = 0; p < n_pairs; ++p) {
             const auto& pr = sa_cassette.lagrangian_pair(p);
-            int ai = act[pr.orb_from];
             int aj = act[pr.orb_to];
             reel.lagrangians[p] +=
-                Cl * (n_alpha[pr.orb_from] * Fa[ai][aj]
-                    + n_beta [pr.orb_from] * Fb[ai][aj]);
+                Cl * (n_alpha[pr.orb_from] * Farows_a[pr.orb_from][aj]
+                    + n_beta [pr.orb_from] * Farows_b[pr.orb_from][aj]);
         }
+    }
+
+    // Uniform-weight bulk (core-core, virt-virt, core-virt) = 0.5 * F_acc_MO,
+    // F_acc_MO = transform of Sum_L C_L (Fa_AO_L + Fb_AO_L) (build_F_acc_MO).
+    {
+        double** Facc = reel.F_acc_MO->pointer(0);
+        for (int i = 0; i < Ncore; ++i)
+            for (int j = i; j < Ncore; ++j)
+                F[i][j] += 0.5 * Facc[i][j];
+        for (int i = last_active + 1; i < N; ++i)
+            for (int j = i; j < N; ++j)
+                F[i][j] += 0.5 * Facc[i][j];
+        for (int i = 0; i < Ncore; ++i)
+            for (int j = last_active + 1; j < N; ++j)
+                F[i][j] += 0.5 * Facc[i][j];
     }
 
     // Symmetrize upper -> lower.

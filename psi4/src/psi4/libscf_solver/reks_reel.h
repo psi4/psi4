@@ -56,8 +56,23 @@ struct Reel {
     // Per-microstate runtime
     std::vector<double>       E_L;
     std::vector<double>       C_L;
-    std::vector<SharedMatrix> F_MO_alpha_L;
-    std::vector<SharedMatrix> F_MO_beta_L;
+
+    // Compact per-microstate MO Fock: consumers read only the full diagonal and
+    // the active rows of F_MO_*_L; the off-diagonal bulk is consumed only at a
+    // uniform weight and comes from F_acc_MO (single transform of the C_L-weighted
+    // AO Fock sum). Allocated active-only for the si_sa_active ceiling.
+    //   F_MO_diag_*_L[L]  : length nmo (full MO diagonal).
+    //   F_MO_arows_*_L[L] : n_active x nmo (active rows, all columns).
+    std::vector<std::vector<double>> F_MO_diag_a_L;
+    std::vector<std::vector<double>> F_MO_diag_b_L;
+    std::vector<SharedMatrix>        F_MO_arows_a_L;
+    std::vector<SharedMatrix>        F_MO_arows_b_L;
+
+    // C_L-weighted accumulated MO Fock, Sum_L C_L (Fa_MO_L + Fb_MO_L). Supplies
+    // the uniform-weight off-diagonal blocks (assemble_F_reks_MO bulk = 0.5x,
+    // build_generalized_fock core rows = 1x). Rebuilt once per form_F.
+    SharedMatrix F_acc_AO;   // reusable AO accumulator (nso x nso)
+    SharedMatrix F_acc_MO;   // transform of F_acc_AO (nso x nso)
 
     // Reusable per-L AO Fock buffers
     SharedMatrix F_alpha_AO_buffer;
@@ -69,8 +84,9 @@ struct Reel {
     std::vector<double> tr_D_Vxc_a_L;
     std::vector<double> tr_D_Vxc_b_L;
 
-    // Per-microstate XC potentials/energies (catalog-indexed slots; only the
-    // cassette L's are written per build_microstate_xc call).
+    // Per-microstate XC potentials/energies (global-L slots; matrices allocated
+    // active-only at init by allocate_active_matrices when needs_xc, null for HF;
+    // only the cassette L's are written per build_microstate_xc call).
     std::vector<SharedMatrix> V_xc_alpha_L;
     std::vector<SharedMatrix> V_xc_beta_L;
     std::vector<double>       E_xc_L;
@@ -99,8 +115,6 @@ struct Reel {
     // Scratch
     SharedMatrix J_buffer;
     SharedMatrix temp_buffer;
-    SharedMatrix K_pat_a_buffer;   // build_sa_focks_MO K-pattern scratch (nso x nso)
-    SharedMatrix K_pat_b_buffer;
     SharedMatrix C_core_buffer;              // build_jk_cache: Ncore cols of Ca (nso x Ncore)
     std::vector<SharedMatrix> c_act_buffer;  // build_jk_cache: one MO column each (nso x 1)
 };
@@ -116,30 +130,22 @@ void allocate_reel(Reel& reel,
                    int nso,
                    int n_extra = 0);
 
-/// Allocate the expensive per-microstate objects for the SCF live set, before
-/// SCF (staged allocation):
-///   - F_MO_alpha_L[L], F_MO_beta_L[L] (nso x nso) for L in plan.sa_active
+/// Allocate the active-only per-microstate objects, keyed on the CallSheet, for
+/// L in plan.si_sa_active (the run ceiling). Contents are filled in stages by the
+/// Crew (SA set each SCF iter, SI gap at the PostSCF boundary):
+///   - compact MO Fock (F_MO_diag_*_L length nso, F_MO_arows_*_L n_active x nso)
+///   - V_xc_*_L (nsopi x nsopi) only when needs_xc (DFT); HF leaves them null
 ///   - base_densities[p] (nsopi x nsopi) for p in plan.referenced_bitmask and
 ///     for the core-only seed p=0 (always, since it seeds every pattern)
 /// Inactive L and unreferenced bitmasks stay null. Indices stay global; no remap.
-/// Called once at init after the CallSheet is built, before allocate_reel's aliases
-/// are captured by the host.
+/// Called once at init after the CallSheet is built, before allocate_reel's
+/// aliases are captured.
 void allocate_active_matrices(Reel&            reel,
                               const CallSheet&   plan,
                               const Dimension& nsopi,
-                              int              nso);
-
-/// Allocate the SI-only Fock matrices at the SCF->PostSCF boundary: F_MO_alpha_L[L],
-/// F_MO_beta_L[L] (nso x nso) for L in plan.si_sa_active that are NOT in
-/// plan.sa_active (the gap). These need the converged SCF orbitals and so cannot
-/// be filled earlier. Base densities are allocated up front (allocate_active_matrices,
-/// 2^M patterns) but their FILL is staged the same way: form_D builds the
-/// sa_referenced_bitmask patterns each SCF iteration; the si_only_bitmask gap is
-/// built once at the PostSCF boundary from the converged orbitals (the live Ca_,
-/// which the loop-tail form_D left as the SA-pattern basis).
-void allocate_si_gap(Reel&          reel,
-                     const CallSheet& plan,
-                     int            nso);
+                              int              n_active,
+                              int              nso,
+                              bool             needs_xc);
 
 }  // namespace studio
 }  // namespace reks

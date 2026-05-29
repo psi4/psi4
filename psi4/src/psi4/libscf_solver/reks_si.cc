@@ -50,16 +50,19 @@ namespace {
 // empty when the variant has no off-diagonal delta integrals (e.g. REKS(2,2)).
 //
 // K2b_Fock: 0.5 * (sign * D[L1] + D[L2])(p, q)
-//     where D[L] = F_beta_MO[L] - F_alpha_MO[L] in MO basis,
+//     where D[L] = F_beta_MO[L] - F_alpha_MO[L] (MO basis), read from the active
+//     rows: arows[fock_orbs[0]][q] = F_MO(p, q),
 //     (p, q) = (active_mo_indices[fock_orbs[0]], active_mo_indices[fock_orbs[1]]),
 //     sign = +1 when the common active orbital lives in alpha of L1,
 //            -1 when it lives in beta. See Filatov 2017 eqs. B2 + B38-B49.
 //
 // K2c_ERI: active_eri.at(eri_idx[0], eri_idx[1], eri_idx[2], eri_idx[3]).
+// F_arows_*_L hold the active rows of the per-L MO Fock (row a_idx = MO
+// active_mo_indices[a_idx]). K2b_Fock deltas read only active x active elements.
 std::vector<double> compute_studio_deltas(
     const studio::Cassette&             si_cassette,
-    const std::vector<SharedMatrix>&  F_alpha_MO,
-    const std::vector<SharedMatrix>&  F_beta_MO,
+    const std::vector<SharedMatrix>&  F_arows_a_L,
+    const std::vector<SharedMatrix>&  F_arows_b_L,
     const std::vector<int>&           active_mo_indices,
     const ActiveEriTiles&             active_eri) {
     const int n_specs = si_cassette.n_delta_specs();
@@ -73,12 +76,15 @@ std::vector<double> compute_studio_deltas(
         const studio::DeltaSpec& spec = si_cassette.delta_spec(i);
         switch (spec.kind) {
             case studio::DeltaKind::K2b_Fock: {
-                const int p = active_mo_indices[spec.fock_orbs[0]];
-                const int q = active_mo_indices[spec.fock_orbs[1]];
+                // Active-row index = fock_orbs[0] (active order); column = MO
+                // index of active orbital fock_orbs[1]. F_MO is symmetric, so
+                // arows[fock_orbs[0]][q] = F_MO(p, q) with p = MO of fock_orbs[0].
+                const int r  = spec.fock_orbs[0];
+                const int q  = active_mo_indices[spec.fock_orbs[1]];
                 const int L1 = spec.L1;
                 const int L2 = spec.L2;
-                const double D_L1 = (*F_beta_MO[L1])(p, q) - (*F_alpha_MO[L1])(p, q);
-                const double D_L2 = (*F_beta_MO[L2])(p, q) - (*F_alpha_MO[L2])(p, q);
+                const double D_L1 = (*F_arows_b_L[L1])(r, q) - (*F_arows_a_L[L1])(r, q);
+                const double D_L2 = (*F_arows_b_L[L2])(r, q) - (*F_arows_a_L[L2])(r, q);
                 deltas[i] = 0.5 * (spec.sign * D_L1 + D_L2);
                 break;
             }
@@ -103,8 +109,8 @@ std::vector<double> compute_studio_deltas(
 void build_hamiltonian(const studio::Reel&                 reel,
                             const studio::Cassette&             si_cassette,
                             const std::vector<double>&        E_L,
-                            const std::vector<SharedMatrix>&  F_alpha_MO,
-                            const std::vector<SharedMatrix>&  F_beta_MO,
+                            const std::vector<SharedMatrix>&  F_arows_a_L,
+                            const std::vector<SharedMatrix>&  F_arows_b_L,
                             const std::vector<double>&        lagrangians,
                             const std::vector<int>&           active_mo_indices,
                             const ActiveEriTiles&             active_eri,
@@ -129,7 +135,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
     }
 
     const std::vector<double> deltas = compute_studio_deltas(
-        si_cassette, F_alpha_MO, F_beta_MO, active_mo_indices, active_eri);
+        si_cassette, F_arows_a_L, F_arows_b_L, active_mo_indices, active_eri);
 
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];

@@ -181,20 +181,46 @@ void build_microstate_xc(
     psi::SuperFunctional&         functional,
     const std::shared_ptr<psi::UV>&  uv_potential,
     const std::shared_ptr<psi::RV>&  rv_potential,
-    const SharedMatrix&           C_core_active_buffer,
-    const Dimension&              nsopi);
+    const SharedMatrix&           C_core_active_buffer);
 
-/// Per-microstate AO Fock assembly + AO->MO transform for the SA pipeline.
-/// For each L in cassette.microstates_active:
+/// Which exchange terms enter the Fock and at what scale, read from the
+/// functional + JK.
+struct FockExchangePolicy {
+    bool   apply_K  = false;   // is_x_hybrid && !reel.K_act.empty() && !wcombine
+    double k_scale  = 0.0;     // functional.x_alpha()
+    bool   apply_wK = false;   // is_x_lrc && !reel.wK_act.empty()
+    double wk_scale = 0.0;     // wcombine ? 1.0 : functional.x_beta()
+};
+FockExchangePolicy fock_exchange_policy(const studio::Reel& reel,
+                                        psi::SuperFunctional& functional,
+                                        psi::JK& jk);
+
+/// Add the Coulomb pattern to out: out += wJcore*J_core + sum_i wJ[i]*J_act[i].
+/// J_core added only when Ncore>0 and present; wJ has length n_active.
+void add_coulomb_pattern(SharedMatrix out, const studio::Reel& reel,
+                         int Ncore, int n_active, double wJcore, const double* wJ);
+
+/// Subtract the exchange pattern from out, per policy:
+///   out -= k_scale *(wKcore*K_core  + sum_i wK[i]*K_act[i])   when pol.apply_K
+///   out -= wk_scale*(wKcore*wK_core + sum_i wK[i]*wK_act[i])  when pol.apply_wK.
+/// wK has length n_active; core terms added only when Ncore>0 and present.
+void add_exchange_pattern(SharedMatrix out, const studio::Reel& reel,
+                          int Ncore, int n_active,
+                          const FockExchangePolicy& pol, double wKcore, const double* wK);
+
+/// Per-microstate AO Fock assembly + compact AO->MO transform for the SA pipeline.
+/// For each L in microstate_Ls:
 ///   - assembles F_AO = H + J_pattern + (hybrid)*K_pattern + (lrc)*wK_pattern + V_xc[L]
 ///   - caches reel.E_Fa/Fb_L[L] = D_a/b . F_AO
-///   - transforms AO -> MO into reel.F_MO_alpha_L/beta[L]
-/// The AO->MO transform reads reel.Ca_fock_transform; the caller is responsible
-/// for setting reel.Ca_fock_transform (a clone of the Fock-basis Ca) once before
-/// the call. Allocations stay sized to catalog (stable slots); only
-/// microstate_Ls-listed slots are written per call. `microstate_Ls` is the
-/// explicit work set (global catalog L); `cassette` supplies catalog
-/// capabilities only.
+///   - extracts the compact MO Fock (full diagonal + active rows) into
+///     reel.F_MO_diag_*_L[L] / reel.F_MO_arows_*_L[L].
+/// Consumers read only the diagonal and active rows of F_MO; the off-diagonal
+/// bulk (uniform-weight) is supplied separately by REKS::build_F_acc_MO, so it
+/// is never materialized here. The transform reads reel.Ca_fock_transform; the
+/// caller sets it (a clone of the Fock-basis Ca) once before the call.
+/// `microstate_Ls` is the explicit work set (global catalog L); `cassette`
+/// supplies catalog capabilities only. SI-gap microstates also need their active
+/// rows (read by si::compute_studio_deltas), so the MO step runs for every L.
 ///
 /// Pre:
 ///   reel.Ca_fock_transform = clone of the Fock-basis Ca (set by caller).
@@ -204,8 +230,8 @@ void build_microstate_xc(
 ///   reel.V_xc_alpha_L / reel.V_xc_beta_L populated for those L's by
 ///     build_microstate_xc when functional.needs_xc().
 /// Post:
-///   reel.F_MO_alpha_L[L] / reel.F_MO_beta_L[L] populated for the L's.
 ///   reel.E_Fa_L[L] / reel.E_Fb_L[L] populated for the L's.
+///   reel.F_MO_diag_*_L[L] / reel.F_MO_arows_*_L[L] populated for the L's.
 void build_sa_focks_MO(
     studio::Reel&                        reel,
     const studio::Cassette&              cassette,
@@ -241,7 +267,6 @@ void fill_missing_si_focks(
     const std::shared_ptr<psi::UV>&    uv_potential,
     const std::shared_ptr<psi::RV>&    rv_potential,
     const SharedMatrix&                C_core_active_buffer,
-    const Dimension&                   nsopi,
     psi::JK&                           jk,
     const SharedMatrix&                H);
 
@@ -279,7 +304,8 @@ void build_si_microstate_focks(const studio::Reel&                  reel,
 ///
 /// Pre:
 ///   reel.fon_state is current (set via host set_n_fon_vector / set_m_fon_vector).
-///   F_MO_alpha_L[L], F_MO_beta_L[L] populated by scf::build_sa_focks_MO.
+///   reel.F_MO_diag_*_L[L] / F_MO_arows_*_L[L] populated by scf::build_sa_focks_MO,
+///   reel.F_acc_MO populated by REKS::build_F_acc_MO (supplies the uniform bulk).
 ///   C_L[L] populated by scf::compute_weights; size = catalog.data->n_microstates.
 /// Post:
 ///   F_reks_MO is symmetric, MO-basis coupling Fock.
@@ -287,8 +313,6 @@ void build_si_microstate_focks(const studio::Reel&                  reel,
 void assemble_F_reks_MO(studio::Reel&                        reel,
                         const studio::Cassette&              sa_cassette,
                         const std::vector<double>&         C_L,
-                        const std::vector<SharedMatrix>&   F_MO_alpha_L,
-                        const std::vector<SharedMatrix>&   F_MO_beta_L,
                         const std::vector<int>&            active_mo,
                         int                                Ncore,
                         int                                N,

@@ -110,7 +110,7 @@ class REKS : public HF {
     ///   scf::build_microstate_xc  -- per-L UV XC for the sa_cassette L set,
     ///   scf::build_sa_focks_MO    -- per-L AO Fock + AO->MO for the sa_cassette
     ///                                     L set,
-    /// populating reel.J_core/.K_core/.J_act/.K_act/.wK_*/.F_MO_alpha_L/.F_MO_beta_L/
+    /// populating reel.J_core/.K_core/.J_act/.K_act/.wK_*/.F_MO_diag_*_L/.F_MO_arows_*_L/
     /// .E_F*_L/.tr_D_Vxc_*_L/.V_xc_*_L/.E_xc_L. build_sa_focks_MO assembles the
     /// per-L J/K/wK patterns inline off these Reel caches. SI L's outside the sa_cassette set
     /// are filled post-SCF by scf::fill_missing_si_focks (compute_si).
@@ -540,6 +540,14 @@ class REKS : public HF {
     /// Asymmetric because row occupation weights differ across core/active/virt;
     /// distinct from the symmetrized reel_.F_reks_MO used for diagonalization.
     SharedMatrix build_generalized_fock() const;
+
+    /// Build reel_.F_acc_MO = transform of Sum_L C_L (Fa_AO_L + Fb_AO_L), the
+    /// C_L-weighted accumulated MO Fock. Reconstructed from the persisted JK/XC
+    /// pattern components (not from per-L matrices) because the current-iteration
+    /// C_L is finalized in form_G after build_sa_focks_MO runs. Supplies the
+    /// uniform-weight off-diagonal blocks: assemble_F_reks_MO bulk (0.5x) and
+    /// build_generalized_fock core rows (1x). Called once at form_F entry.
+    void build_F_acc_MO();
 
    public:
     REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> functional);

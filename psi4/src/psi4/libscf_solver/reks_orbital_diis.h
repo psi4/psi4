@@ -193,8 +193,8 @@ class OrbitalDIISEngine {
     /// Layout matches unpack_kappa_to_K().
     ///
     /// @param F_gen           Asymmetric generalized Fock (nmo x nmo, MO basis)
-    /// @param F_MO_alpha_L   Per-microstate alpha Fock in MO basis
-    /// @param F_MO_beta_L    Per-microstate beta Fock in MO basis
+    /// @param F_MO_diag_a_L  Per-microstate alpha MO Fock diagonal (length nmo)
+    /// @param F_MO_diag_b_L  Per-microstate beta  MO Fock diagonal (length nmo)
     /// @param C_L         SA microstate weights
     /// @param sa_cassette  Active pool (microstate occupations, iterates microstates_active)
     /// @param active_mo_indices  Active orbital MO indices
@@ -206,8 +206,8 @@ class OrbitalDIISEngine {
     /// @param iteration       Iter number for tagging output
     std::vector<double> compute_newton_rotation(
         SharedMatrix F_gen,
-        const std::vector<SharedMatrix>& F_MO_alpha_L,
-        const std::vector<SharedMatrix>& F_MO_beta_L,
+        const std::vector<std::vector<double>>& F_MO_diag_a_L,
+        const std::vector<std::vector<double>>& F_MO_diag_b_L,
         const std::vector<double>& C_L,
         const studio::Cassette& sa_cassette,
         const std::vector<int>& active_mo_indices,
@@ -246,8 +246,8 @@ class OrbitalDIISEngine {
 
         for (int L : sa_cassette.microstates_active) {
             if (std::abs(C_L[L]) < 1e-14) continue;
-            double** Fa = F_MO_alpha_L[L]->pointer(0);
-            double** Fb = F_MO_beta_L[L]->pointer(0);
+            const double* Fdiag_a = F_MO_diag_a_L[L].data();
+            const double* Fdiag_b = F_MO_diag_b_L[L].data();
             const auto& m = sa_cassette.microstate(L);
             int idx_ca = 0;
             for (int c = 0; c < Ncore; ++c) {
@@ -257,8 +257,8 @@ class OrbitalDIISEngine {
                     int nb_k = m.beta[k];
                     double d_na = 1 - na_k;
                     double d_nb = 1 - nb_k;
-                    double d_ea = Fa[c][c] - Fa[a][a];
-                    double d_eb = Fb[c][c] - Fb[a][a];
+                    double d_ea = Fdiag_a[c] - Fdiag_a[a];
+                    double d_eb = Fdiag_b[c] - Fdiag_b[a];
                     H_diag_ca[idx_ca] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
                     ++idx_ca;
                 }
@@ -287,14 +287,14 @@ class OrbitalDIISEngine {
 
         for (int L : sa_cassette.microstates_active) {
             if (std::abs(C_L[L]) < 1e-14) continue;
-            double** Fa = F_MO_alpha_L[L]->pointer(0);
-            double** Fb = F_MO_beta_L[L]->pointer(0);
+            const double* Fdiag_a = F_MO_diag_a_L[L].data();
+            const double* Fdiag_b = F_MO_diag_b_L[L].data();
             const auto& m = sa_cassette.microstate(L);
             int idx_cv = 0;
             for (int c = 0; c < Ncore; ++c) {
                 for (int v = first_virt; v < nmo; ++v) {
-                    double d_ea = Fa[c][c] - Fa[v][v];
-                    double d_eb = Fb[c][c] - Fb[v][v];
+                    double d_ea = Fdiag_a[c] - Fdiag_a[v];
+                    double d_eb = Fdiag_b[c] - Fdiag_b[v];
                     H_diag_cv[idx_cv] += 2.0 * C_L[L] * (d_ea + d_eb);
                     ++idx_cv;
                 }
@@ -305,8 +305,8 @@ class OrbitalDIISEngine {
                 int na_k = m.alpha[k];
                 int nb_k = m.beta[k];
                 for (int v = first_virt; v < nmo; ++v) {
-                    double d_ea = Fa[a][a] - Fa[v][v];
-                    double d_eb = Fb[a][a] - Fb[v][v];
+                    double d_ea = Fdiag_a[a] - Fdiag_a[v];
+                    double d_eb = Fdiag_b[a] - Fdiag_b[v];
                     H_diag_av[idx_av] += 2.0 * C_L[L] * (na_k * d_ea + nb_k * d_eb);
                     ++idx_av;
                 }
@@ -351,8 +351,8 @@ class OrbitalDIISEngine {
 
         for (int L : sa_cassette.microstates_active) {
             if (std::abs(C_L[L]) < 1e-14) continue;
-            double** Fa = F_MO_alpha_L[L]->pointer(0);
-            double** Fb = F_MO_beta_L[L]->pointer(0);
+            const double* Fdiag_a = F_MO_diag_a_L[L].data();
+            const double* Fdiag_b = F_MO_diag_b_L[L].data();
             const auto& m = sa_cassette.microstate(L);
             int idx = 0;
             for (int i = 0; i < n_act; ++i) {
@@ -365,8 +365,8 @@ class OrbitalDIISEngine {
                     int nb_j = m.beta[j];
                     double d_na = na_i - na_j;
                     double d_nb = nb_i - nb_j;
-                    double d_ea = Fa[ai][ai] - Fa[aj][aj];
-                    double d_eb = Fb[ai][ai] - Fb[aj][aj];
+                    double d_ea = Fdiag_a[ai] - Fdiag_a[aj];
+                    double d_eb = Fdiag_b[ai] - Fdiag_b[aj];
                     H_diag_aa[idx] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
                     ++idx;
                 }

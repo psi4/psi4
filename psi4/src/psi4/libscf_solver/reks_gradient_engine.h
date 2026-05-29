@@ -138,8 +138,10 @@ class REKSGradientEngine {
     ///
     /// @return H_of as flat vector (n_rot * n_fon), row-major:
     ///         H_of[rot_idx * n_fon + fon_idx]
-    static std::vector<double> compute_cross_hessian(const std::vector<SharedMatrix>& F_MO_alpha_L,
-                                                     const std::vector<SharedMatrix>& F_MO_beta_L,
+    // F_MO_arows_*_L hold the active rows of the per-L MO Fock (row a_idx = MO
+    // active[a_idx]); only active x active elements are read here.
+    static std::vector<double> compute_cross_hessian(const std::vector<SharedMatrix>& F_MO_arows_a_L,
+                                                     const std::vector<SharedMatrix>& F_MO_arows_b_L,
                                                      const studio::Cassette& sa_cassette,
                                                      const studio::FONSnapshot& fons,
                                                      const std::vector<int>& active) {
@@ -171,8 +173,8 @@ class REKSGradientEngine {
 
             for (int L : sa_cassette.microstates_active) {
                 if (std::abs(dC_acc[L]) < 1e-14) continue;
-                double** Fa = F_MO_alpha_L[L]->pointer(0);
-                double** Fb = F_MO_beta_L[L]->pointer(0);
+                double** Farows_a = F_MO_arows_a_L[L]->pointer(0);
+                double** Farows_b = F_MO_arows_b_L[L]->pointer(0);
                 const auto& m     = sa_cassette.microstate(L);
                 const auto& alpha = m.alpha;
                 const auto& beta  = m.beta;
@@ -187,8 +189,8 @@ class REKSGradientEngine {
                         const int na_j = alpha[j];
                         const int nb_j = beta[j];
 
-                        const double G_L = na_i * Fa[ai][aj] + nb_i * Fb[ai][aj]
-                                         - na_j * Fa[aj][ai] - nb_j * Fb[aj][ai];
+                        const double G_L = na_i * Farows_a[i][aj] + nb_i * Farows_b[i][aj]
+                                         - na_j * Farows_a[j][ai] - nb_j * Farows_b[j][ai];
 
                         H_of[idx * n_fon + fi] += -2.0 * dC_acc[L] * G_L;
                         ++idx;
@@ -208,8 +210,8 @@ class REKSGradientEngine {
     /// H_oo[(i,j),(i,j)] ~ 2 * sum_L C_L *
     ///     [ (n_alpha_Li - n_alpha_Lj) * (Fa_L[ai][ai] - Fa_L[aj][aj])
     ///     + (n_beta_Li  - n_beta_Lj)  * (Fb_L[ai][ai] - Fb_L[aj][aj]) ]
-    static std::vector<double> compute_orbital_hessian_diag(const std::vector<SharedMatrix>& F_MO_alpha_L,
-                                                            const std::vector<SharedMatrix>& F_MO_beta_L,
+    static std::vector<double> compute_orbital_hessian_diag(const std::vector<SharedMatrix>& F_MO_arows_a_L,
+                                                            const std::vector<SharedMatrix>& F_MO_arows_b_L,
                                                             const std::vector<double>& C_L,
                                                             const studio::Cassette& sa_cassette,
                                                             const std::vector<int>& active) {
@@ -221,8 +223,8 @@ class REKSGradientEngine {
         for (int L : sa_cassette.microstates_active) {
             if (std::abs(C_L[L]) < 1e-14) continue;
 
-            double** Fa = F_MO_alpha_L[L]->pointer(0);
-            double** Fb = F_MO_beta_L[L]->pointer(0);
+            double** Farows_a = F_MO_arows_a_L[L]->pointer(0);
+            double** Farows_b = F_MO_arows_b_L[L]->pointer(0);
             const auto& m     = sa_cassette.microstate(L);
             const auto& alpha = m.alpha;
             const auto& beta  = m.beta;
@@ -239,8 +241,8 @@ class REKSGradientEngine {
 
                     const double d_na = na_i - na_j;
                     const double d_nb = nb_i - nb_j;
-                    const double d_ea = Fa[ai][ai] - Fa[aj][aj];
-                    const double d_eb = Fb[ai][ai] - Fb[aj][aj];
+                    const double d_ea = Farows_a[i][ai] - Farows_a[j][aj];
+                    const double d_eb = Farows_b[i][ai] - Farows_b[j][aj];
 
                     H_diag[idx] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
                     ++idx;
@@ -261,8 +263,8 @@ class REKSGradientEngine {
     ///     (delta_ip * F_sigma_L[aq][aj] - delta_iq * F_sigma_L[ap][aj]
     ///     - delta_jq * F_sigma_L[ai][ap] + delta_jp * F_sigma_L[ai][aq])
     static std::vector<double> compute_orbital_hessian_full(
-        const std::vector<SharedMatrix>& F_MO_alpha_L,
-        const std::vector<SharedMatrix>& F_MO_beta_L,
+        const std::vector<SharedMatrix>& F_MO_arows_a_L,
+        const std::vector<SharedMatrix>& F_MO_arows_b_L,
         const std::vector<double>& C_L,
         const studio::Cassette& sa_cassette,
         const std::vector<int>& active) {
@@ -283,15 +285,15 @@ class REKSGradientEngine {
         for (int L : sa_cassette.microstates_active) {
             if (std::abs(C_L[L]) < 1e-14) continue;
             const double CL   = C_L[L];
-            double** Fa       = F_MO_alpha_L[L]->pointer(0);
-            double** Fb       = F_MO_beta_L[L]->pointer(0);
+            double** Farows_a = F_MO_arows_a_L[L]->pointer(0);
+            double** Farows_b = F_MO_arows_b_L[L]->pointer(0);
             const auto& m     = sa_cassette.microstate(L);
             const auto& alpha = m.alpha;
             const auto& beta  = m.beta;
 
             for (int r1 = 0; r1 < n_rot; ++r1) {
                 auto [i, j] = rot_pairs[r1];
-                const int ai = active[i], aj = active[j];
+                const int aj = active[j];
                 const int dna = static_cast<int>(alpha[i]) - static_cast<int>(alpha[j]);
                 const int dnb = static_cast<int>(beta[i])  - static_cast<int>(beta[j]);
 
@@ -301,21 +303,22 @@ class REKSGradientEngine {
 
                     double val = 0.0;
 
+                    // arows row index = active order; first MO index -> its active order.
                     if (dna != 0) {
                         double fa = 0.0;
-                        if (i == p) fa += Fa[aq][aj];
-                        if (i == q) fa -= Fa[ap][aj];
-                        if (j == q) fa -= Fa[ai][ap];
-                        if (j == p) fa += Fa[ai][aq];
+                        if (i == p) fa += Farows_a[q][aj];
+                        if (i == q) fa -= Farows_a[p][aj];
+                        if (j == q) fa -= Farows_a[i][ap];
+                        if (j == p) fa += Farows_a[i][aq];
                         val += dna * fa;
                     }
 
                     if (dnb != 0) {
                         double fb = 0.0;
-                        if (i == p) fb += Fb[aq][aj];
-                        if (i == q) fb -= Fb[ap][aj];
-                        if (j == q) fb -= Fb[ai][ap];
-                        if (j == p) fb += Fb[ai][aq];
+                        if (i == p) fb += Farows_b[q][aj];
+                        if (i == q) fb -= Farows_b[p][aj];
+                        if (j == q) fb -= Farows_b[i][ap];
+                        if (j == p) fb += Farows_b[i][aq];
                         val += dnb * fb;
                     }
 
@@ -341,8 +344,8 @@ class REKSGradientEngine {
     ///
     /// @return H_om as flat vector (n_rot * n_mfon), row-major.
     static std::vector<double> compute_m_cross_hessian(
-        const std::vector<SharedMatrix>& F_MO_alpha_L,
-        const std::vector<SharedMatrix>& F_MO_beta_L,
+        const std::vector<SharedMatrix>& F_MO_arows_a_L,
+        const std::vector<SharedMatrix>& F_MO_arows_b_L,
         const studio::Cassette& sa_cassette,
         const studio::FONSnapshot& fons,
         const std::vector<int>& active) {
@@ -370,8 +373,8 @@ class REKSGradientEngine {
                 // m-FON dependence and are excluded by construction).
                 for (int L : sa_cassette.diag_deps(K).microstate_writes) {
                     if (std::abs(dC_K[L]) < 1e-14) continue;
-                    double** Fa = F_MO_alpha_L[L]->pointer(0);
-                    double** Fb = F_MO_beta_L[L]->pointer(0);
+                    double** Farows_a = F_MO_arows_a_L[L]->pointer(0);
+                    double** Farows_b = F_MO_arows_b_L[L]->pointer(0);
                     const auto& m     = sa_cassette.microstate(L);
                     const auto& alpha = m.alpha;
                     const auto& beta  = m.beta;
@@ -386,8 +389,8 @@ class REKSGradientEngine {
                             const int na_j = alpha[j];
                             const int nb_j = beta[j];
 
-                            const double G_L = na_i * Fa[ai][aj] + nb_i * Fb[ai][aj]
-                                             - na_j * Fa[aj][ai] - nb_j * Fb[aj][ai];
+                            const double G_L = na_i * Farows_a[i][aj] + nb_i * Farows_b[i][aj]
+                                             - na_j * Farows_a[j][ai] - nb_j * Farows_b[j][ai];
 
                             H_om[idx * n_mfon + gi] += -2.0 * w_K * dC_K[L] * G_L;
                             ++idx;
@@ -577,16 +580,16 @@ class REKSGradientEngine {
     /// @param reel              Reel (provides FON snapshot)
     /// @param sa_cassette           Active cassette (K_indices, K_weights, active subsets;
     ///                              sole holder of catalog tables and stateless formulas)
-    /// @param F_MO_alpha_L     Per-microstate alpha MO Fock matrices
-    /// @param F_MO_beta_L      Per-microstate beta MO Fock matrices
+    /// @param F_MO_arows_a_L   Per-microstate alpha MO Fock active rows
+    /// @param F_MO_arows_b_L   Per-microstate beta MO Fock active rows
     /// @param E_L           Microstate energies
     /// @param C_L           Microstate weights
     /// @param active            Active MO indices (absolute, 0-based)
     static CombinedGradient compute(SharedMatrix                       F_gen,
                                     studio::Reel&                        reel,
                                     const studio::Cassette&              sa_cassette,
-                                    const std::vector<SharedMatrix>&   F_MO_alpha_L,
-                                    const std::vector<SharedMatrix>&   F_MO_beta_L,
+                                    const std::vector<SharedMatrix>&   F_MO_arows_a_L,
+                                    const std::vector<SharedMatrix>&   F_MO_arows_b_L,
                                     const std::vector<double>&         E_L,
                                     const std::vector<double>&         C_L,
                                     const std::vector<int>&            active) {
@@ -618,7 +621,7 @@ class REKSGradientEngine {
         // H_oo diagonal (regularized): max(|h|, H_oo_min) to flip sign of the
         // frozen-Fock 1e Hessian for bonding-antibonding pairs and provide a
         // lower bound on curvature magnitude.
-        auto H_oo_diag = compute_orbital_hessian_diag(F_MO_alpha_L, F_MO_beta_L,
+        auto H_oo_diag = compute_orbital_hessian_diag(F_MO_arows_a_L, F_MO_arows_b_L,
                                                       C_L, sa_cassette, active);
         constexpr double H_oo_min = 0.1;
         for (int i = 0; i < n_rot; ++i) {
@@ -626,7 +629,7 @@ class REKSGradientEngine {
             result.H[i * N + i] = std::max(std::abs(h), H_oo_min);
         }
         if (n_rot > 1) {
-            auto H_oo_full = compute_orbital_hessian_full(F_MO_alpha_L, F_MO_beta_L,
+            auto H_oo_full = compute_orbital_hessian_full(F_MO_arows_a_L, F_MO_arows_b_L,
                                                           C_L, sa_cassette, active);
             std::vector<double> evals, evecs;
             jacobi_diagonalize(H_oo_full.data(), n_rot, evals, evecs);
@@ -651,7 +654,7 @@ class REKSGradientEngine {
         }
 
         // H_of: orbital-n-FON cross-coupling (symmetric: H_of^T in lower-left).
-        auto H_of = compute_cross_hessian(F_MO_alpha_L, F_MO_beta_L,
+        auto H_of = compute_cross_hessian(F_MO_arows_a_L, F_MO_arows_b_L,
                                           sa_cassette, fons, active);
         for (int i = 0; i < n_rot; ++i) {
             for (int k = 0; k < n_fon; ++k) {
@@ -682,7 +685,7 @@ class REKSGradientEngine {
                 }
             }
 
-            auto H_om = compute_m_cross_hessian(F_MO_alpha_L, F_MO_beta_L,
+            auto H_om = compute_m_cross_hessian(F_MO_arows_a_L, F_MO_arows_b_L,
                                                 sa_cassette, fons, active);
             for (int i = 0; i < n_rot; ++i) {
                 for (int g = 0; g < n_mfon; ++g) {
