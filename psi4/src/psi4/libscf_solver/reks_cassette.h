@@ -134,6 +134,10 @@ struct Cassette {
     // or K is out of range.
     const char*       si_config_name(int K) const;
 
+    // SI config wavefunction def string for config K; nullptr if the variant
+    // has no def strings (not regenerated) or K is out of range.
+    const char*       si_config_def(int K) const;
+
     // Config index for a display name (case-insensitive); throws if absent.
     int               config_index_by_name(const std::string& name) const;
 

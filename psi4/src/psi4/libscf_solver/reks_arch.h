@@ -156,6 +156,10 @@ struct CatalogData {
 
     // SI config display names, length = n_configs.
     const char* const* si_config_names;
+
+    // SI config wavefunction def strings, parallel to si_config_names
+    // (length = n_configs). nullptr for variants not yet regenerated.
+    const char* const* si_config_defs;
 };
 
 struct CatalogFns {

@@ -225,6 +225,13 @@ const char* Cassette::si_config_name(int K) const {
     return nullptr;
 }
 
+const char* Cassette::si_config_def(int K) const {
+    const CatalogData* sd = catalog_.data;
+    if (sd->si_config_defs && K >= 0 && K < sd->n_configs)
+        return sd->si_config_defs[K];
+    return nullptr;
+}
+
 int Cassette::config_index_by_name(const std::string& name) const {
     return reks::studio::config_index_by_name(catalog_, name);
 }
