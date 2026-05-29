@@ -60,6 +60,20 @@ namespace psi {
 namespace scf {
 
 
+/// Compact pair-ERI store for GVB-DIIS Phase B. Holds only the blocks
+/// compute_gamma_vectors consumes -- active-active and core-active -- never
+/// core-core. J[p,q] = (pp|qq), K[p,q] = (pq|pq) (Mulliken), with active
+/// orbital a_i = active_mo_indices_[i].
+///   J_aa/K_aa : n_act x n_act, indexed [i*n_act + j]   (a_i, a_j)
+///   J_ca/K_ca : Ncore x n_act, indexed [c*n_act + k]   (core c, active a_k)
+struct GvbPairEris {
+    int Ncore = 0;
+    int n_act = 0;
+    std::vector<double> J_aa, K_aa;
+    std::vector<double> J_ca, K_ca;
+};
+
+
 /**
  * @class REKS
  * @brief Restricted Ensemble Kohn-Sham (REKS) SCF engine.
@@ -522,16 +536,17 @@ class REKS : public HF {
         const std::vector<int>& active_mo_indices,
         const std::vector<std::pair<int,int>>& rank1_pairs);
 
-    /// Pair-only ERIs for GVB-DIIS Phase B. Layout [J | K], size 2*M*M
-    /// (M = Ncore + n_act):
-    ///   J[p,q] = (pp|qq),  K[p,q] = (pq|pq)  (Mulliken).
-    std::vector<double> compute_pair_eris() const;
+    /// Pair-only ERIs for GVB-DIIS Phase B. Builds JK for the n_act active
+    /// densities only (M-scaled, per blue paper Section 5) and contracts the
+    /// active-active + core-active blocks consumed by compute_gamma_vectors;
+    /// the core-core block is never formed. Non-const: refills the persistent
+    /// pair_eri_* scratch buffers on the Reel (same pattern as build_F_acc_MO).
+    GvbPairEris compute_pair_eris();
 
     /// Compute two-electron Hessian corrections gamma_aa and gamma_ca
     /// for GVB-DIIS (Phase B, Eq 2.19 in Muller 1994).
-    /// pair_eris layout: see compute_pair_eris() (size 2*M*M).
     void compute_gamma_vectors(
-        const std::vector<double>& pair_eris, int M,
+        const GvbPairEris& pe,
         std::vector<double>& gamma_aa,
         std::vector<double>& gamma_ca) const;
 

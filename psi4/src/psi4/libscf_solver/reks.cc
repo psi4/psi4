@@ -1981,30 +1981,52 @@ void REKS::combined_step() {
     // weighting factors are recomputed by form_D() after form_C().
 
     // 9. Apply orbital rotation Ca_ <- Ca_ * exp(K) (antisymmetric K).
+    // K is nonzero only in the active x active block, so exp(K) is identity
+    // outside it and the rotation only mixes the n_act active columns of Ca_.
+    // Work the n_act x n_act block directly: O(nso*n_act^2), not O(nso^3).
     if (n_rot > 0) {
-        int nmo = nsopi_[0];
-        auto K = std::make_shared<Matrix>("K rotation", nmo, nmo);
-        K->zero();
-        double** Kp = K->pointer(0);
+        int nso = Ca_->rowspi()[0];
+
+        // Persistent scratch (run-constant shapes).
+        if (!reel_.trah_K)
+            reel_.trah_K = std::make_shared<Matrix>("trah K", n_act, n_act);
+        if (!reel_.trah_Ca_act)
+            reel_.trah_Ca_act = std::make_shared<Matrix>("trah Ca_act", nso, n_act);
+        if (!reel_.trah_Ca_act_rot)
+            reel_.trah_Ca_act_rot = std::make_shared<Matrix>("trah Ca_act_rot", nso, n_act);
+
+        double** Kp = reel_.trah_K->pointer(0);
+        reel_.trah_K->zero();
 
         int idx = 0;
         double max_kappa = 0.0;
         for (int i = 0; i < n_act; ++i) {
             for (int j = i + 1; j < n_act; ++j) {
-                int ai = active_mo_indices_[i];
-                int aj = active_mo_indices_[j];
                 double kappa_ij = step_result.step[idx];
-                Kp[ai][aj] = kappa_ij;
-                Kp[aj][ai] = -kappa_ij;
+                Kp[i][j] = kappa_ij;
+                Kp[j][i] = -kappa_ij;
                 if (std::abs(kappa_ij) > max_kappa) max_kappa = std::abs(kappa_ij);
                 ++idx;
             }
         }
 
-        K->expm(4, true);
+        reel_.trah_K->expm(4, true);  // K_act -> U = exp(K_act)
 
-        auto Ca_rotated = linalg::doublet(Ca_, K, false, false);
-        Ca_->copy(Ca_rotated);
+        // Gather active columns, rotate (Ca_act * U), scatter back.
+        double** Cap = Ca_->pointer(0);
+        double** Aa = reel_.trah_Ca_act->pointer(0);
+        for (int i = 0; i < n_act; ++i) {
+            int ai = active_mo_indices_[i];
+            for (int mu = 0; mu < nso; ++mu) Aa[mu][i] = Cap[mu][ai];
+        }
+
+        double** Rp = reel_.trah_Ca_act_rot->pointer(0);
+        C_DGEMM('N', 'N', nso, n_act, n_act, 1.0, Aa[0], n_act, Kp[0], n_act, 0.0, Rp[0], n_act);
+
+        for (int j = 0; j < n_act; ++j) {
+            int aj = active_mo_indices_[j];
+            for (int mu = 0; mu < nso; ++mu) Cap[mu][aj] = Rp[mu][j];
+        }
         Cb_->copy(Ca_);
 
         if (reks_debug_ >= 1) {
@@ -3228,32 +3250,40 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
     return result;
 }
 
-std::vector<double> REKS::compute_pair_eris() const {
-    int n_act = static_cast<int>(active_mo_indices_.size());
-    int M = Ncore_ + n_act;
-    int nso = Ca_->rowspi()[0];
+GvbPairEris REKS::compute_pair_eris() {
+    const int n_act = static_cast<int>(active_mo_indices_.size());
+    const int M = Ncore_ + n_act;
+    const int nso = Ca_->rowspi()[0];
 
     auto C_source = reel_.Ca_fock_transform ? reel_.Ca_fock_transform : Ca_;
-    auto C_ext = std::make_shared<Matrix>("C_ext", nso, M);
-    for (int c = 0; c < Ncore_; ++c) {
-        for (int mu = 0; mu < nso; ++mu) {
-            C_ext->set(mu, c, C_source->get(mu, c));
-        }
-    }
-    for (int k = 0; k < n_act; ++k) {
-        int mo = active_mo_indices_[k];
-        for (int mu = 0; mu < nso; ++mu) {
-            C_ext->set(mu, Ncore_ + k, C_source->get(mu, mo));
-        }
-    }
-    double** Cext_p = C_ext->pointer();
 
-    // c_p single-column matrices; JK builds D_p = c_p c_p^T.
-    std::vector<SharedMatrix> col_p(M);
-    for (int p = 0; p < M; ++p) {
-        auto col = std::make_shared<Matrix>("c_p", nso, 1);
-        for (int mu = 0; mu < nso; ++mu) col->set(mu, 0, Cext_p[mu][p]);
-        col_p[p] = col;
+    // Persistent scratch (run-constant shapes), refilled from Ca each iteration.
+    if (!reel_.pair_eri_C_ext)
+        reel_.pair_eri_C_ext = std::make_shared<Matrix>("pair_eri C_ext", nso, M);
+    if (!reel_.pair_eri_T)
+        reel_.pair_eri_T = std::make_shared<Matrix>("pair_eri T", nso, M);
+    if (static_cast<int>(reel_.pair_eri_col_act.size()) != n_act)
+        reel_.pair_eri_col_act.resize(n_act);
+
+    // C_ext = [core columns | active columns], the targets we contract against.
+    // J(D_k) contracted with column q gives (qq|kk); K(D_k) gives (qk|qk).
+    SharedMatrix C_ext = reel_.pair_eri_C_ext;
+    double** Cext_p = C_ext->pointer();
+    double** Csrc_p = C_source->pointer();
+    for (int c = 0; c < Ncore_; ++c)
+        for (int mu = 0; mu < nso; ++mu) Cext_p[mu][c] = Csrc_p[mu][c];
+    for (int k = 0; k < n_act; ++k) {
+        const int mo = active_mo_indices_[k];
+        for (int mu = 0; mu < nso; ++mu) Cext_p[mu][Ncore_ + k] = Csrc_p[mu][mo];
+    }
+
+    // JK over the n_act active densities only (M-scaled, blue paper Section 5).
+    // D_k = c_{a_k} c_{a_k}^T; the core-core block is never built.
+    std::vector<SharedMatrix>& col_k = reel_.pair_eri_col_act;
+    for (int k = 0; k < n_act; ++k) {
+        if (!col_k[k]) col_k[k] = std::make_shared<Matrix>("c_act", nso, 1);
+        double** cp = col_k[k]->pointer();
+        for (int mu = 0; mu < nso; ++mu) cp[mu][0] = Cext_p[mu][Ncore_ + k];
     }
 
     bool prev_do_K = functional_->is_x_hybrid() || functional_->is_x_lrc();
@@ -3262,9 +3292,9 @@ std::vector<double> REKS::compute_pair_eris() const {
     auto& C_right = jk_->C_right();
     C_left.clear();
     C_right.clear();
-    for (int p = 0; p < M; ++p) {
-        C_left.push_back(col_p[p]);
-        C_right.push_back(col_p[p]);
+    for (int k = 0; k < n_act; ++k) {
+        C_left.push_back(col_k[k]);
+        C_right.push_back(col_k[k]);
     }
 
     jk_->set_do_J(true);
@@ -3274,31 +3304,34 @@ std::vector<double> REKS::compute_pair_eris() const {
     const std::vector<SharedMatrix>& Jvec = jk_->J();
     const std::vector<SharedMatrix>& Kvec = jk_->K();
 
-    // J[p,q] = (pp|qq), K[p,q] = (pq|pq).
-    std::vector<double> result(static_cast<size_t>(2) * M * M);
-    double* Jout = result.data();
-    double* Kout = result.data() + static_cast<size_t>(M) * M;
+    GvbPairEris pe;
+    pe.Ncore = Ncore_;
+    pe.n_act = n_act;
+    pe.J_aa.assign(static_cast<size_t>(n_act) * n_act, 0.0);
+    pe.K_aa.assign(static_cast<size_t>(n_act) * n_act, 0.0);
+    pe.J_ca.assign(static_cast<size_t>(Ncore_) * n_act, 0.0);
+    pe.K_ca.assign(static_cast<size_t>(Ncore_) * n_act, 0.0);
 
-    for (int p = 0; p < M; ++p) {
-        double** Jp = Jvec[p]->pointer();
-        double** Kp = Kvec[p]->pointer();
-        for (int q = 0; q < M; ++q) {
-            double j_pq = 0.0;
-            double k_pq = 0.0;
-            for (int mu = 0; mu < nso; ++mu) {
-                double cmuq = Cext_p[mu][q];
-                double j_row = 0.0;
-                double k_row = 0.0;
-                for (int nu = 0; nu < nso; ++nu) {
-                    double cnuq = Cext_p[nu][q];
-                    j_row += Jp[mu][nu] * cnuq;
-                    k_row += Kp[mu][nu] * cnuq;
-                }
-                j_pq += cmuq * j_row;
-                k_pq += cmuq * k_row;
+    // Per active density k: T = J_k C_ext (one DGEMM), then val[q] = c_q . T[:,q]
+    // = c_q^T J_k c_q = (qq|kk). Same for K_k -> (qk|qk). O(n_act*M*N^2).
+    double** Tp = reel_.pair_eri_T->pointer();
+    for (int k = 0; k < n_act; ++k) {
+        for (int chan = 0; chan < 2; ++chan) {
+            SharedMatrix Mat = (chan == 0) ? Jvec[k] : Kvec[k];
+            double* aa_out = (chan == 0) ? pe.J_aa.data() : pe.K_aa.data();
+            double* ca_out = (chan == 0) ? pe.J_ca.data() : pe.K_ca.data();
+
+            C_DGEMM('N', 'N', nso, M, nso, 1.0, Mat->pointer()[0], nso,
+                    Cext_p[0], M, 0.0, Tp[0], M);
+
+            // val[q] = c_q . T[:,q] (column dot, stride M over the nso rows).
+            for (int q = 0; q < M; ++q) {
+                double val = C_DDOT(nso, &Cext_p[0][q], M, &Tp[0][q], M);
+                if (q < Ncore_)
+                    ca_out[q * n_act + k] = val;            // (cc|kk) / (ck|ck)
+                else
+                    aa_out[(q - Ncore_) * n_act + k] = val;  // (a_i a_i|kk) / (a_i k|a_i k)
             }
-            Jout[p * M + q] = j_pq;
-            Kout[p * M + q] = k_pq;
         }
     }
 
@@ -3306,13 +3339,12 @@ std::vector<double> REKS::compute_pair_eris() const {
     C_right.clear();
     jk_->set_do_K(prev_do_K);
 
-    return result;
+    return pe;
 }
 
-void REKS::compute_gamma_vectors(const std::vector<double>& pair_eris, int M, std::vector<double>& gamma_aa,
+void REKS::compute_gamma_vectors(const GvbPairEris& pe, std::vector<double>& gamma_aa,
                                  std::vector<double>& gamma_ca) const {
-    int n_act = static_cast<int>(active_mo_indices_.size());
-    const int M2 = M * M;
+    const int n_act = static_cast<int>(active_mo_indices_.size());
 
     // loc < Ncore -> core (1,1); else active occupations.
     auto get_occ = [&](int L, int loc) -> std::pair<int, int> {
@@ -3321,10 +3353,8 @@ void REKS::compute_gamma_vectors(const std::vector<double>& pair_eris, int M, st
         return {sa_cassette_.microstate(L).alpha[act], sa_cassette_.microstate(L).beta[act]};
     };
 
-    auto compute_gamma = [&](int i_loc, int j_loc) -> double {
-        double J_ij = pair_eris[i_loc * M + j_loc];
-        double K_ij = pair_eris[M2 + i_loc * M + j_loc];
-
+    // ERI values (J_ij, K_ij) are supplied by the caller from the compact store.
+    auto compute_gamma = [&](int i_loc, int j_loc, double J_ij, double K_ij) -> double {
         double a_ii = 0, a_jj = 0, a_ij = 0;
         double b_ii = 0, b_jj = 0, b_ij = 0;
 
@@ -3354,7 +3384,8 @@ void REKS::compute_gamma_vectors(const std::vector<double>& pair_eris, int M, st
         int idx = 0;
         for (int i = 0; i < n_act; ++i) {
             for (int j = i + 1; j < n_act; ++j) {
-                gamma_aa[idx++] = compute_gamma(Ncore_ + i, Ncore_ + j);
+                gamma_aa[idx++] = compute_gamma(Ncore_ + i, Ncore_ + j,
+                                                pe.J_aa[i * n_act + j], pe.K_aa[i * n_act + j]);
             }
         }
     }
@@ -3362,7 +3393,8 @@ void REKS::compute_gamma_vectors(const std::vector<double>& pair_eris, int M, st
     gamma_ca.resize(Ncore_ * n_act);
     for (int c = 0; c < Ncore_; ++c) {
         for (int k = 0; k < n_act; ++k) {
-            gamma_ca[c * n_act + k] = compute_gamma(c, Ncore_ + k);
+            gamma_ca[c * n_act + k] = compute_gamma(c, Ncore_ + k,
+                                                    pe.J_ca[c * n_act + k], pe.K_ca[c * n_act + k]);
         }
     }
 
@@ -4341,10 +4373,9 @@ void REKS::form_F() {
         // ORBITAL-DIIS path (Sano 1995 / Brorsen 2024): cumulative kappa
         // drives Ca_ via expm(K)*Ca_ref_, bypassing Fock diagonalization.
         if (orbital_runtime_active_) {
-            int M = Ncore_ + static_cast<int>(active_mo_indices_.size());
             auto pair_eris = compute_pair_eris();
             std::vector<double> gamma_aa, gamma_ca;
-            compute_gamma_vectors(pair_eris, M, gamma_aa, gamma_ca);
+            compute_gamma_vectors(pair_eris, gamma_aa, gamma_ca);
 
             auto error = orbital_diis_.compute_newton_rotation(
                 F_gen_, reel_.F_MO_diag_a_L, reel_.F_MO_diag_b_L, reel_.C_L, sa_cassette_,
@@ -4433,10 +4464,9 @@ void REKS::form_F() {
             Fb_->copy(Fa_);
         } else {
         // CFM (Muller) GVB-DIIS: F^g + error vector + history.
-        int M = Ncore_ + static_cast<int>(active_mo_indices_.size());
         auto pair_eris = compute_pair_eris();
         std::vector<double> gamma_aa, gamma_ca;
-        compute_gamma_vectors(pair_eris, M, gamma_aa, gamma_ca);
+        compute_gamma_vectors(pair_eris, gamma_aa, gamma_ca);
 
         auto F_g_MO =
             gvb_diis_.build_multishell_fock(F_gen_, reel_.F_reks_MO, reel_.F_MO_diag_a_L, reel_.F_MO_diag_b_L, reel_.C_L,

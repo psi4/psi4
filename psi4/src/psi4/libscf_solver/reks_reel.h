@@ -117,6 +117,16 @@ struct Reel {
     SharedMatrix temp_buffer;
     SharedMatrix C_core_buffer;              // build_jk_cache: Ncore cols of Ca (nso x Ncore)
     std::vector<SharedMatrix> c_act_buffer;  // build_jk_cache: one MO column each (nso x 1)
+
+    // compute_pair_eris (GVB-DIIS): run-constant shapes, refilled from Ca each iter.
+    SharedMatrix              pair_eri_C_ext;     // [core | active] cols (nso x M)
+    SharedMatrix              pair_eri_T;         // contraction buffer J_k*C_ext (nso x M)
+    std::vector<SharedMatrix> pair_eri_col_act;   // active densities, one MO column each (nso x 1)
+
+    // combined_step TRAH rotation: active-block rotation, run-constant shapes.
+    SharedMatrix trah_K;           // antisymmetric K then exp(K_act) in place (n_act x n_act)
+    SharedMatrix trah_Ca_act;      // gathered active columns of Ca (nso x n_act)
+    SharedMatrix trah_Ca_act_rot;  // rotated active columns Ca_act * U (nso x n_act)
 };
 
 // n_extra extends every per-L runtime array to n_microstates + n_extra so the
