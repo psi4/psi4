@@ -48,8 +48,10 @@
 namespace psi {
 namespace reks {
 
-/// Interpolation parameter,
-constexpr double DELTA = 0.4;
+/// Interpolation parameter delta for the FON interpolant f(x). Process-wide,
+/// set once from the REKS_FON_INTERP_DELTA input option in REKS::reks_common_init.
+/// Default 0.4 reproduces the historical hard-coded value.
+inline double delta_interp = 0.4;
 
 /// Numerical thresholds for FON optimization and convergence checks.
 namespace constants {
@@ -65,8 +67,8 @@ inline double f_interp(double x) {
     if (x <= 0.0) return 0.0;
     if (x >= 1.0) return 1.0;
 
-    const double c = 0.5 / (1.0 + DELTA);
-    const double exponent = 1.0 - c * (x + DELTA);
+    const double c = 0.5 / (1.0 + delta_interp);
+    const double exponent = 1.0 - c * (x + delta_interp);
 
     return std::pow(x, exponent);
 }
@@ -76,8 +78,8 @@ inline double df_interp(double x) {
     if (x <= 1e-14) return 0.0;
     if (x >= 1.0) return 0.0;
 
-    const double c = 0.5 / (1.0 + DELTA);
-    const double exponent = 1.0 - c * (x + DELTA);
+    const double c = 0.5 / (1.0 + delta_interp);
+    const double exponent = 1.0 - c * (x + delta_interp);
     const double f = std::pow(x, exponent);
     const double log_x = std::log(x);
 
@@ -89,8 +91,8 @@ inline double d2f_interp(double x) {
     if (x <= 1e-14) return 0.0;
     if (x >= 1.0) return 0.0;
 
-    const double c = 0.5 / (1.0 + DELTA);
-    const double exponent = 1.0 - c * (x + DELTA);
+    const double c = 0.5 / (1.0 + delta_interp);
+    const double exponent = 1.0 - c * (x + delta_interp);
     const double f = std::pow(x, exponent);
     const double log_x = std::log(x);
 

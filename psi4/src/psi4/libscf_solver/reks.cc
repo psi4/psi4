@@ -2370,6 +2370,11 @@ void REKS::reks_common_init() {
 
     si_computed_ = false;
 
+    // FON interpolant delta (process-wide; read by reks::f_interp and derivatives).
+    reks::delta_interp = options_.get_double("REKS_FON_INTERP_DELTA");
+    if (reks::delta_interp < 0.0)
+        throw PSIEXCEPTION("REKS_FON_INTERP_DELTA must be >= 0");
+
     if (options_["REKS_INITIAL_M_FON"].has_changed()) {
         int n_mfon = options_["REKS_INITIAL_M_FON"].size();
         reks_initial_m_fons_.resize(n_mfon);
@@ -2780,7 +2785,7 @@ void REKS::reks_common_init() {
         } else {
             outfile->Printf("      FON solver:          TRAH (combined orbital+FON)\n");
         }
-        outfile->Printf("      Interpolation delta: %.4f\n", reks::DELTA);
+        outfile->Printf("      Interpolation delta: %.4f\n", reks::delta_interp);
         outfile->Printf("      Initial FONs:       ");
         for (int u = 0; u < static_cast<int>(sa_cassette_.n_geminals_active.size()); ++u) {
             int g = sa_cassette_.n_geminals_active[u];

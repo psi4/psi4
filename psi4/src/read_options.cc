@@ -1718,6 +1718,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("REKS_SA_EXTRA", new ArrayType());
         /*- Threshold for coupling (Wrs) to be considered significant. -*/
         options.add_double("REKS_COUPLING_THRESHOLD", 0.0);
+        /*- Interpolation parameter delta for the REKS FON interpolant
+            f(x) = x^(1 - (x+delta)/(2(1+delta))), x = n_p*n_q in [0,1], which smoothly
+            bridges the closed-shell (x=1) and open-shell (x=0) limits of each geminal.
+            Larger delta flattens the interpolant near x=1. Must be >= 0.
+            Default 0.4 (Filatov). -*/
+        options.add_double("REKS_FON_INTERP_DELTA", 0.4);
         /*- Initial m-FON (inter-pair coupling) values per m-geminal.
             Seeds m_geminals_ before SCF. Leave empty (default) to use the
             constructor default (1.0 for every m-geminal).
