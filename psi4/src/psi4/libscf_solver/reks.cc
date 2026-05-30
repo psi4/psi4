@@ -3079,23 +3079,52 @@ void REKS::compute_si() {
         reel_, sa_cassette_, si_cassettes_, Ncore_, *functional_,
         uv_potential_, rv_potential_, C_core_active_buffer_, *jk_, H_);
 
-    for (size_t k = 0; k < si_cassettes_.size(); ++k) {
-        const reks::studio::Cassette& cassette = si_cassettes_[k];
-
-        // Stage I: populate E_L for SI L's from cached SA Fock pipeline scalars.
+    // E_L for the SI L's: populated from the cached SA Fock pipeline scalars over
+    // the REAL-cassette union (each cassette's L's outside the SCF live set).
+    // E_L[L] is FON-independent and L-keyed, so filling it per real cassette is
+    // order- and dedup-safe (a shared L gets the same value from any cassette),
+    // and the union FON relaxation below needs every union config's diagonal E_L.
+    // Driven by the real cassettes -- never the union cassette, whose
+    // cross-cassette off-diagonal pairs reference microstates outside si_sa_active
+    // (unallocated per-L Fock).
+    for (const reks::studio::Cassette& cassette : si_cassettes_) {
         reks::scf::build_si_microstate_focks(
             reel_, cassette, sa_cassette_,
             H_, nuclearrep_, needs_xc, reel_.E_L);
+    }
 
-        // Stage II: per-K FON relaxation of the geminals this SI cassette adds
-        // over the SCF pool. Overwrites reel_.fon_state.
-        {
-            ScopedStage _ss_fr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "fon_relax");
-            auto post = reks::fon_relax::optimize(
-                cassette, sa_cassette_, reel_.fon_state, reel_.E_L, reks_debug_);
-            reel_.fon_state.n_fons = std::move(post.n_fons);
-            reel_.fon_state.m_fons = std::move(post.m_fons);
-        }
+    // One global SI FON. The union of all SI cassettes' configs forms a single SI
+    // cassette (the diabatic-basis authority); its FON is relaxed ONCE so every
+    // real cassette assembles its H / overlap / 1-RDM from one global FON. The
+    // primary-K attribution is the global min config index (find_primary_K), so
+    // the result is order-invariant and independent of how the SI pool is
+    // partitioned into cassettes. The relaxation reads only diagonal E_L scalars
+    // (config_microstate_writes), all in si_sa_active, so the union cassette's
+    // cross-cassette phantom microstates are never dereferenced.
+    {
+        std::vector<int> union_K;
+        for (const reks::studio::Cassette& cassette : si_cassettes_)
+            union_K.insert(union_K.end(),
+                           cassette.K_indices.begin(), cassette.K_indices.end());
+        std::sort(union_K.begin(), union_K.end());
+        union_K.erase(std::unique(union_K.begin(), union_K.end()), union_K.end());
+
+        reks::studio::Cassette union_cassette = reks::studio::make_cassette(
+            catalog_, std::move(union_K), {}, reks::studio::CassetteRole::SI);
+
+        // Seed from the pristine SA-converged FON (reel_.fon_state is untouched
+        // since SCF -- the per-cassette overwrite is gone), relax once, write the
+        // single global FON back. Every reader below + the post-loop properties
+        // read this one FON.
+        ScopedStage _ss_fr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "fon_relax");
+        auto post = reks::fon_relax::optimize(
+            union_cassette, sa_cassette_, reel_.fon_state, reel_.E_L, reks_debug_);
+        reel_.fon_state.n_fons = std::move(post.n_fons);
+        reel_.fon_state.m_fons = std::move(post.m_fons);
+    }
+
+    for (size_t k = 0; k < si_cassettes_.size(); ++k) {
+        const reks::studio::Cassette& cassette = si_cassettes_[k];
 
         // Stage III: collect active-orbital ERI tiles needed by K2c_ERI deltas
         // for this cassette's K pairs.

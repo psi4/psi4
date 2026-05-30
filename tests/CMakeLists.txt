@@ -122,6 +122,8 @@ foreach(test_name aediis-1
                   reks-h2_g1_3sa_3si
                   reks-h2_g2_2sa_3si
                   reks-h2_g2_3sa_3si
+                  reks-h4-2cass_g0_3sa_2cass_ab
+                  reks-h4-2cass_g0_3sa_2cass_ba
                   reks-h4-debug_g0_3sa_18si
                   reks-h4-names_g0_3sa_9si_names
                   reks-h4-nonprefix_g0_3sa_nonprefix_s1
