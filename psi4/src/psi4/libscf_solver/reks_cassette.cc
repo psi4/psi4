@@ -78,9 +78,9 @@ Cassette make_cassette(Catalog                 catalog,
     if (role == CassetteRole::SI) {
         const int n = static_cast<int>(c.K_indices.size());
         for (int i = 0; i < n; ++i) {
-            for (int j = 0; j < n; ++j) {
-                if (i == j) continue;
-                // Ordered pairs (K_i, K_j); pair_deps_lookup is null for sparse pairs.
+            for (int j = i + 1; j < n; ++j) {
+                // pair_deps_lookup canonicalizes (a<b), so each unordered pair is
+                // visited once; it returns null for sparse pairs.
                 const PairDeps* p = catalog.fns->pair_deps_lookup(c.K_indices[i],
                                                                   c.K_indices[j]);
                 if (!p) continue;
@@ -236,10 +236,9 @@ int Cassette::config_index_by_name(const std::string& name) const {
     return reks::studio::config_index_by_name(catalog_, name);
 }
 
-CallSheet build_call_sheet(Catalog                    catalog,
-                       const Cassette&              sa_cassette,
+CallSheet build_call_sheet(const Cassette&              sa_cassette,
                        const std::vector<Cassette>& si_cassettes) {
-    const int n_active = catalog.data->n_active_orbitals;
+    const int n_active = sa_cassette.n_active_orbitals();
 
     CallSheet plan;
     plan.sa_active = sa_cassette.microstates_active;  // already sorted-unique

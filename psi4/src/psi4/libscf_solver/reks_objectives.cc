@@ -209,23 +209,28 @@ build_m_geminal_objective(const studio::Cassette& sa_cassette,
         write(x);
         return m_geminal_target_energy(sa_cassette, *snap, E_L, *C_K_buf);
     };
-    obj.gradient = [snap, &sa_cassette, g_abs, &E_L, write,
-                    dC_K_buf, d2C_K_buf]
+
+    // m_geminal_target_grad_hess fills BOTH dE and d2E per call. A 1D-NR step calls
+    // gradient(x) then hessian(x) on the same x; the cache evaluates once per point
+    // and serves both.
+    struct GradHessCache { double x; double dE; double d2E; bool valid; };
+    auto cache = std::make_shared<GradHessCache>(GradHessCache{0.0, 0.0, 0.0, false});
+    auto eval_at = [snap, &sa_cassette, g_abs, &E_L, write, dC_K_buf, d2C_K_buf, cache]
                    (const std::vector<double>& x) {
+        if (cache->valid && cache->x == x[0]) return;
         write(x);
         double dE = 0.0, d2E = 0.0;
         m_geminal_target_grad_hess(sa_cassette, g_abs, *snap, E_L,
                                    *dC_K_buf, *d2C_K_buf, dE, d2E);
-        return std::vector<double>{ dE };
+        cache->x = x[0]; cache->dE = dE; cache->d2E = d2E; cache->valid = true;
     };
-    obj.hessian = [snap, &sa_cassette, g_abs, &E_L, write,
-                   dC_K_buf, d2C_K_buf]
-                  (const std::vector<double>& x) {
-        write(x);
-        double dE = 0.0, d2E = 0.0;
-        m_geminal_target_grad_hess(sa_cassette, g_abs, *snap, E_L,
-                                   *dC_K_buf, *d2C_K_buf, dE, d2E);
-        return std::vector<double>{ d2E };
+    obj.gradient = [eval_at, cache](const std::vector<double>& x) {
+        eval_at(x);
+        return std::vector<double>{ cache->dE };
+    };
+    obj.hessian = [eval_at, cache](const std::vector<double>& x) {
+        eval_at(x);
+        return std::vector<double>{ cache->d2E };
     };
     return obj;
 }

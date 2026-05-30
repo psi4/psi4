@@ -213,7 +213,8 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         }
 
         outfile->Printf("\n  SI Eigenproblem: generalized (S != I), dimension %d\n", n);
-        outfile->Printf("  Regularization: Tikhonov + penalty (sigma = %.0e, mu = %.0e, E_penalty = %.0f)\n",
+        outfile->Printf("  Regularization: rank-revealing Lowdin, null-space truncation + sentinel "
+                        "penalty (sigma = %.0e, mu = %.0e, E_penalty = %.0f)\n",
                         sigma, mu, mu / sigma);
         outfile->Printf("  Overlap S eigenvalues:\n");
         for (int i = 0; i < n; ++i) {

@@ -585,6 +585,9 @@ class REKSGradientEngine {
     /// @param E_L           Microstate energies
     /// @param C_L           Microstate weights
     /// @param active            Active MO indices (absolute, 0-based)
+    /// @param want_diagnostics  Fill the raw Hessian eigenvalue arrays
+    ///                          (hoo_evals_raw / hff_evals_raw / hff_raw) read by the
+    ///                          debug prints. Off by default; the step never reads them.
     static CombinedGradient compute(SharedMatrix                       F_gen,
                                     studio::Reel&                        reel,
                                     const studio::Cassette&              sa_cassette,
@@ -592,7 +595,8 @@ class REKSGradientEngine {
                                     const std::vector<SharedMatrix>&   F_MO_arows_b_L,
                                     const std::vector<double>&         E_L,
                                     const std::vector<double>&         C_L,
-                                    const std::vector<int>&            active) {
+                                    const std::vector<int>&            active,
+                                    bool                               want_diagnostics = false) {
         const int n_act  = static_cast<int>(active.size());
         const int n_rot  = n_act * (n_act - 1) / 2;
         const int n_fon  = static_cast<int>(sa_cassette.n_geminals_active.size());
@@ -628,19 +632,23 @@ class REKSGradientEngine {
             const double h = H_oo_diag[i];
             result.H[i * N + i] = std::max(std::abs(h), H_oo_min);
         }
-        if (n_rot > 1) {
-            auto H_oo_full = compute_orbital_hessian_full(F_MO_arows_a_L, F_MO_arows_b_L,
-                                                          C_L, sa_cassette, active);
-            std::vector<double> evals, evecs;
-            jacobi_diagonalize(H_oo_full.data(), n_rot, evals, evecs);
-            result.hoo_evals_raw = std::move(evals);
-        } else if (n_rot == 1) {
-            result.hoo_evals_raw = {H_oo_diag[0]};
+        // Orbital-Hessian spectrum for diagnostics; the step uses the diagonal above.
+        if (want_diagnostics) {
+            if (n_rot > 1) {
+                auto H_oo_full = compute_orbital_hessian_full(F_MO_arows_a_L, F_MO_arows_b_L,
+                                                              C_L, sa_cassette, active);
+                std::vector<double> evals, evecs;
+                jacobi_diagonalize(H_oo_full.data(), n_rot, evals, evecs);
+                result.hoo_evals_raw = std::move(evals);
+            } else if (n_rot == 1) {
+                result.hoo_evals_raw = {H_oo_diag[0]};
+            }
         }
 
         // H_ff (n-FON x n-FON) over active subset.
         auto H_ff = compute_n_fon_hessian(sa_cassette, fons, E_L);
-        if (n_fon > 0) {
+        if (want_diagnostics && n_fon > 0) {
+            // n-FON Hessian spectrum + matrix for diagnostics.
             std::vector<double> H_work(H_ff);
             std::vector<double> evals, evecs;
             jacobi_diagonalize(H_work.data(), n_fon, evals, evecs);

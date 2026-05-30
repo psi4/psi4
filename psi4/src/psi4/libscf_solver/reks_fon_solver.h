@@ -225,7 +225,12 @@ public:
                 result.history.push_back(info);
             }
 
-            if (cfg.convergence_tol > 0.0 && actual_step_norm <= cfg.convergence_tol) {
+            // A real step below tolerance means convergence. A zero-norm step is a
+            // stalled line search (no descent in either pass) at a non-stationary
+            // point -- the gradient test above did not fire -- so it must NOT be
+            // reported as converged; fall through and exit with converged=false.
+            if (cfg.convergence_tol > 0.0 && actual_step_norm > 0.0 &&
+                actual_step_norm <= cfg.convergence_tol) {
                 result.energy = E_current;
                 result.converged = true;
                 result.nr_iterations = iter + 1;

@@ -80,6 +80,12 @@ namespace reks {
 /// predicted_decrease (H_nm = 0 by the separability theorem, so there is no
 /// pred_cross_nm term). The split lets the AHC controller respond to the
 /// actual block scales instead of lumping n-FON and m-FON into one mean.
+///
+/// compute_step does NOT fill the pred_* decomposition (they stay 0.0); it sets
+/// only step, predicted_decrease, mu, n_active_bounds, step_on_boundary. The host
+/// (combined_step in reks.cc) back-fills pred_orb/pred_nfon/pred_mfon/
+/// pred_cross_on/pred_cross_om once the block-resolved step is assembled, then
+/// feeds the AHC controller.
 struct TRAHResult {
     std::vector<double> step;       ///< Step vector (size N)
     double predicted_decrease;      ///< Predicted energy decrease (positive = good)
@@ -235,9 +241,8 @@ class TrustRegionSolver {
     ///   0 <= rho <= 0.25                 :  TR *= 0.7  (poor model, shrink)
     ///   rho < 0                          :  TR *= 0.5, step always accepted (no-reject policy)
     ///
-    /// No-reject rationale: rejection wastes a full SCF iteration; observed energy
-    /// increases are tiny (median 0.048 mHa) and TR shrinkage alone is sufficient
-    /// safety. Accepting lets BFGS learn from the secant pair.
+    /// No-reject: a rejected step wastes an SCF iteration; TR shrinkage alone is
+    /// sufficient safety and the accepted step still feeds the BFGS secant pair.
     ///
     /// @param actual_energy  Current E_SA = sum(C_L * E_L)
     /// @param state          Modified: trust_radius updated, prev_energy stored

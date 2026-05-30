@@ -37,19 +37,6 @@
 namespace psi {
 namespace reks {
 
-/// Read-only SCF iteration snapshot consumed by OrbitalGuard.
-struct ConvergenceState {
-    int iteration = 0;
-    double E_SA = 0.0;
-    double dE = 0.0;
-    int energy_oscillation_count = 0;        ///< cumulative dE sign-flip count
-    double min_microstate_gap = 1e10;        ///< min |E_L[i] - E_L[j]|
-    double active_virtual_gap = 0.0;         ///< eps[first_virt] - eps[last_active]
-    double max_active_mixing = 0.0;          ///< largest off-diag |U[a][j]| for active a
-    int max_mixing_target = -1;
-    bool mixing_is_virtual = false;
-};
-
 /// Staircase level-shift of F_MO diag + MOM-style reorder of U columns (max |U[i][j]| picks slot).
 class OrbitalGuard {
    public:
@@ -67,15 +54,14 @@ class OrbitalGuard {
     struct MixingResult {
         double max_active_mixing = 0.0;
         int max_mixing_target = -1;
-        bool mixing_is_virtual = false;
         int n_swaps = 0;
     };
 
     /// Apply staircase shift to F_MO active/virt diag; record per-position shifts for caller's eps undo.
     inline double pre_diag(double** F_MO, int N, int Ncore, const std::vector<int>& active_indices,
-                           const std::vector<std::pair<int, int>>& pairs, const ConvergenceState& state, int debug,
+                           const std::vector<std::pair<int, int>>& pairs, int iteration, int debug,
                            double user_shift = 0.0) {
-        double shift = compute_adaptive_shift(state.iteration, user_shift);
+        double shift = compute_adaptive_shift(iteration, user_shift);
 
         last_shift_ = shift;
         if (shift <= 0.0) return 0.0;
@@ -115,7 +101,7 @@ class OrbitalGuard {
 
     /// Phase fix + MOM reorder: for slot i, pick column j with max |U[i][j]| = max overlap (new MO j with old slot i).
     inline MixingResult post_diag(double** U, double* eps, int N, int Ncore, const std::vector<int>& active_indices,
-                                  const ConvergenceState& /*state*/, int debug) {
+                                  int debug) {
         // Phase fix: make each diagonal positive so signs are stable across iters.
         for (int j = 0; j < N; ++j) {
             if (U[j][j] < 0.0) {
@@ -172,7 +158,6 @@ class OrbitalGuard {
             if (max_mix > result.max_active_mixing) {
                 result.max_active_mixing = max_mix;
                 result.max_mixing_target = max_j;
-                result.mixing_is_virtual = (max_j >= first_virt);
             }
             if (debug >= 1 && max_mix > 0.1) {
                 const char* block = (max_j < Ncore) ? "core" : (max_j >= first_virt) ? "virt" : "active";
@@ -247,7 +232,6 @@ class OrbitalGuard {
     double last_shift_ = 0.0;
     std::vector<double> last_all_shifts_;
     std::vector<InvertedPair> last_inverted_pairs_;
-    bool inversion_ever_detected_ = false;
 
     double adaptive_shift_ = 0.0;
     bool adaptive_initialized_ = false;

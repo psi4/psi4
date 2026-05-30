@@ -51,12 +51,13 @@ std::vector<double> diabatic(const studio::Reel&      reel,
 
 /// Adiabatic cross-state 1-RDM tensor in the active orbital basis. Layout
 ///   rho_adiab[((I*n_si + J)*n_active + p)*n_active + q]
-/// built by contracting the diabatic tensor with SI eigenvectors:
+/// built by contracting the prebuilt diabatic tensor (rho_diab, from diabatic())
+/// with SI eigenvectors:
 ///   rho_adiab[I,J,p,q] = sum_{K,L} c_I^K c_J^L rho_diab[K,L,p,q]
 /// where sir.coeffs is row-major c_I^K = coeffs[I*n_si + K]. Diagonal
 /// blocks I == J are the per-state active-block 1-RDM rho^(I).
 /// Returns empty vector when sir.n_states < 1.
-std::vector<double> adiabatic(const studio::Reel&      reel,
+std::vector<double> adiabatic(const std::vector<double>& rho_diab,
                                   const studio::Cassette&  si_cassette,
                                   const reks::SIResult& sir);
 

@@ -302,10 +302,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
 // to relax: a geminal in the SA active set keeps its SCF-converged FON
 // (re-relaxing destroys the SA minimum); a geminal only an SI config reads is
 // relaxed here because SCF never touched it.
-// No upper iteration cap: block-coordinate descent over N-D NR blocks with
-// descent guarantee converges by theory; if a variant fails to converge
-// here, that is a physical bug in the solver / Hessian assembly, not a
-// case for cap'ing the loop.
+// No iteration cap: block-coordinate descent with a descent guarantee converges.
 void optimize_side(const studio::Cassette&      si_cassette,
                    const studio::Cassette&      sa_cassette,
                    const SideOps&             side,

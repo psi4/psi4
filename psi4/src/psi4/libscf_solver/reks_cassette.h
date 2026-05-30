@@ -208,8 +208,7 @@ struct CallSheet {
 /// function: walks each cassette's microstates_active and decodes occupation
 /// bitmasks through sa_cassette.microstate(L) (dispatches extra determinants).
 /// No allocation, no side effects.
-CallSheet build_call_sheet(Catalog                    catalog,
-                       const Cassette&              sa_cassette,
+CallSheet build_call_sheet(const Cassette&              sa_cassette,
                        const std::vector<Cassette>& si_cassettes);
 
 }  // namespace studio

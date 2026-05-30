@@ -40,7 +40,7 @@ namespace reks {
 namespace naturals {
 
 reks::StateNaturalOrbitals
-compute(const studio::Reel&      reel,
+compute(const std::vector<double>& rho_IJ,
         const studio::Cassette&  si_cassette,
         const reks::SIResult& sir) {
     reks::StateNaturalOrbitals out;
@@ -56,11 +56,7 @@ compute(const studio::Reel&      reel,
     out.orbitals  .assign(static_cast<size_t>(n_si) * N2, 0.0);
     out.rdm       .assign(static_cast<size_t>(n_si) * N2, 0.0);
 
-    // Diabatic rho^(IJ).
-    std::vector<double> rho_IJ =
-        rdm::diabatic(reel, si_cassette);
-
-    // Per-state rho^(k) = sum_{I,J} c_I^(k) c_J^(k) rho^(IJ).
+    // Per-state rho^(k) = sum_{I,J} c_I^(k) c_J^(k) rho^(IJ) (prebuilt diabatic).
     for (int k = 0; k < n_si; ++k) {
         const double* c =
             &sir.coeffs[static_cast<size_t>(k) * n_si];

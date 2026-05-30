@@ -60,8 +60,8 @@ namespace reks {
  * The artificial diagonal F^D_ii = i ensures well-conditioned denominators
  * (all orbital pairs have gap >= 1.0).
  *
- * Phase A: one-electron Hessian only (gamma = 0).
- * Phase B: full Hessian with two-electron gamma correction.
+ * gamma = 0: one-electron Hessian only. gamma != 0: adds the two-electron gamma
+ * correction to the Hessian.
  */
 class GVBDIISEngine {
    public:
@@ -95,8 +95,8 @@ class GVBDIISEngine {
     /// @param active_mo_indices Active orbital MO indices
     /// @param Ncore           Number of core orbitals
     /// @param nmo             Total MO count
-    /// @param gamma_aa        Two-electron gamma for active-active pairs (Phase B)
-    /// @param gamma_ca        Two-electron gamma for core-active pairs (Phase B)
+    /// @param gamma_aa        Two-electron gamma for active-active pairs (0 = off)
+    /// @param gamma_ca        Two-electron gamma for core-active pairs (0 = off)
     /// @param debug_level     Print diagnostic info (0=none, 1=summary, 2=detailed)
     /// @param iteration       SCF iteration number for tagging output
     /// @return F^g in MO basis (nmo x nmo, symmetric)
@@ -461,7 +461,7 @@ class GVBDIISEngine {
         entry.error = error_AO;
         entry.q = 0.0;
 
-        if (count_ < config_.max_vectors) {
+        if (static_cast<int>(history_.size()) < config_.max_vectors) {
             history_.push_back(std::move(entry));
         } else {
             // Overwrite entry with smallest |q| from previous DIIS solve
@@ -476,7 +476,6 @@ class GVBDIISEngine {
             }
             history_[min_idx] = std::move(entry);
         }
-        ++count_;
     }
 
     // ====================================================================
@@ -561,11 +560,10 @@ class GVBDIISEngine {
     /// Reset DIIS history (call at start of each SCF run).
     void reset() {
         history_.clear();
-        count_ = 0;
         last_max_error_ = 0.0;
     }
 
-    int count() const { return count_; }
+    int count() const { return static_cast<int>(history_.size()); }
     double last_max_error() const { return last_max_error_; }
     double last_c_norm_sq() const { return last_c_norm_sq_; }
 
@@ -586,7 +584,6 @@ class GVBDIISEngine {
 
     Config config_;
     std::vector<Entry> history_;
-    int count_ = 0;
     double last_max_error_ = 0.0;
     double last_c_norm_sq_ = 0.0;
 };

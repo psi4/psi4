@@ -321,8 +321,6 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
     const std::vector<studio::LagrangianPair> lagrangian_pairs =
         cassette.lagrangian_pairs_view();
 
-    auto orb_label_at = [](int p) { return orbital_label(p); };
-
     std::vector<std::pair<int,int>> pairs;
     pairs.reserve(static_cast<size_t>(N) * (N - 1) / 2);
     for (int p = 0; p < N; ++p)
@@ -331,7 +329,7 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
 
     std::vector<std::string> pair_label(M);
     for (int i = 0; i < M; ++i)
-        pair_label[i] = orb_label_at(pairs[i].first) + orb_label_at(pairs[i].second);
+        pair_label[i] = orbital_label(pairs[i].first) + orbital_label(pairs[i].second);
 
     std::vector<double> eps_orb(static_cast<size_t>(N) * N, 0.0);
     if (lagrangian_pairs.size() != lagrangians.size())

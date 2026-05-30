@@ -60,14 +60,6 @@ double compute_E_SA(const studio::Cassette&      sa_cassette,
                     const std::vector<double>& E_L,
                     const std::vector<double>& C_L);
 
-/// Effective FON for every active orbital, exact from the SA ensemble:
-///   f_i = (1/2) * sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
-/// `f_eff` is resized to n_active_orbitals. C_L^(K) is evaluated once per config
-/// and reused across orbitals.
-void compute_all_f_eff(const studio::Cassette&     sa_cassette,
-                       const studio::FONSnapshot&  fons,
-                       std::vector<double>&        f_eff);
-
 /// Per-microstate energy decomposition, returned in full so callers can both
 /// store the total and report the breakdown.
 struct MicrostateEnergy {

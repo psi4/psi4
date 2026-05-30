@@ -82,7 +82,7 @@ std::vector<double> diabatic(const studio::Reel&      reel,
     return rho;
 }
 
-std::vector<double> adiabatic(const studio::Reel&      reel,
+std::vector<double> adiabatic(const std::vector<double>& rho_diab,
                                   const studio::Cassette&  si_cassette,
                                   const reks::SIResult& sir) {
     if (sir.n_states < 1) return {};
@@ -91,7 +91,6 @@ std::vector<double> adiabatic(const studio::Reel&      reel,
     const int    N_act = si_cassette.n_active_orbitals();
     const size_t N2    = static_cast<size_t>(N_act) * static_cast<size_t>(N_act);
 
-    std::vector<double> rho_diab = diabatic(reel, si_cassette);
     if (static_cast<int>(si_cassette.K_indices.size()) != n_si) {
         throw PSIEXCEPTION(
             "rdm::adiabatic: si_cassette.K_indices size (" +

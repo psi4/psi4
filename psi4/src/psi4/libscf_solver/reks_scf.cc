@@ -79,9 +79,13 @@ double compute_E_SA(const studio::Cassette&      sa_cassette,
     return E_SA;
 }
 
-void compute_all_f_eff(const studio::Cassette&     sa_cassette,
-                       const studio::FONSnapshot&  fons,
-                       std::vector<double>&        f_eff) {
+/// Effective FON for every active orbital, exact from the SA ensemble:
+///   f_i = (1/2) * sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
+/// `f_eff` is resized to n_active_orbitals. C_L^(K) is evaluated once per config
+/// and reused across orbitals. File-local: only assemble_F_reks_MO calls it.
+static void compute_all_f_eff(const studio::Cassette&     sa_cassette,
+                              const studio::FONSnapshot&  fons,
+                              std::vector<double>&        f_eff) {
     const int n_micro  = sa_cassette.n_catalog_microstates();
     const int n_active = sa_cassette.n_active_orbitals();
     const int n_K      = static_cast<int>(sa_cassette.K_indices.size());
@@ -487,11 +491,6 @@ void build_sa_focks_MO(
     const std::vector<SharedMatrix>& V_xc_alpha_L = reel.V_xc_alpha_L;
     const std::vector<SharedMatrix>& V_xc_beta_L  = reel.V_xc_beta_L;
     const int n_active = cassette.n_active_orbitals();
-    // Companion scalars are indexed by global L (catalog + extra). Size to the
-    // reel's calculation extent, not the catalog count: build_sa_focks_MO is
-    // also called with SI cassettes (no extra) sharing this reel, so a catalog-
-    // count guard would shrink the array and OOB on the SA pool's extra L.
-    const int n_micro_total = static_cast<int>(reel.E_L.size());
 
     // Fock-basis MOs for the AO->MO transform; the caller snapshots these into
     // reel.Ca_fock_transform once per SCF iter so compute_si() reuses the same
@@ -505,11 +504,6 @@ void build_sa_focks_MO(
 
     const bool needs_xc = functional.needs_xc();
     const FockExchangePolicy pol = fock_exchange_policy(reel, functional, jk);
-
-    if (static_cast<int>(reel.E_Fa_L.size()) != n_micro_total) {
-        reel.E_Fa_L.assign(n_micro_total, 0.0);
-        reel.E_Fb_L.assign(n_micro_total, 0.0);
-    }
 
     // Spin active-occupation weight scratch (0/1), refilled per microstate.
     std::vector<double> w_a(n_active), w_b(n_active), w_ab(n_active);
@@ -539,7 +533,7 @@ void build_sa_focks_MO(
         add_exchange_pattern(reel.F_alpha_AO_buffer, reel, Ncore, n_active, pol, 1.0, w_a.data());
         add_exchange_pattern(reel.F_beta_AO_buffer,  reel, Ncore, n_active, pol, 1.0, w_b.data());
 
-        if (needs_xc && !V_xc_alpha_L.empty()) {
+        if (needs_xc) {
             reel.F_alpha_AO_buffer->add(V_xc_alpha_L[L]);
             reel.F_beta_AO_buffer ->add(V_xc_beta_L[L]);
         }

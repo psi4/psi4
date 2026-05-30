@@ -57,6 +57,7 @@
 #include <string>
 
 namespace psi {
+namespace reks { struct FONObjective; }
 namespace scf {
 
 
@@ -208,6 +209,15 @@ class REKS : public HF {
     mutable double last_ipr_epen_  = 0.0;
     mutable double last_ipr_gmax_  = 0.0;
 
+    // Lowdin-population memo: the energy/F_gen/Hessian IPR terms call
+    // compute_loewdin_populations on the same orbitals within one combined_step.
+    // The result depends only on the active columns of Ca_, so it is cached against
+    // a clone of those columns and reused while they are unchanged (exact compare,
+    // recomputed the moment Ca_ rotates -- no staleness).
+    mutable SharedMatrix                          ipr_pop_Ca_act_;
+    mutable std::vector<std::vector<double>>      ipr_pop_p_A_;
+    mutable std::vector<std::vector<double>>      ipr_pop_a_A_;
+
     // Rolling IPR history (2-slot) for the DIIS-aliasing guard in form_F.
     double ipr_prev_     = -1.0;
     double ipr_prevprev_ = -1.0;
@@ -270,15 +280,6 @@ class REKS : public HF {
     double prev_dE_ = 0.0;               ///< prev dE for sign-flip detection
     double last_computed_dE_ = 0.0;      ///< dE computed in print_sa_diagnostics before prev_E_total_ update
     int energy_oscillation_count_ = 0;   ///< cumulative dE sign-flip count
-
-    /// Read-only convergence snapshot, refreshed each SCF iteration. Consumed by OrbitalGuard.
-    reks::ConvergenceState convergence_state_;
-    void populate_convergence_state();
-
-    /// Last form_C OrbitalGuard mixing diagnostic; carried into next populate_convergence_state.
-    double last_max_active_mixing_ = 0.0;
-    int last_max_mixing_target_ = -1;
-    bool last_mixing_is_virtual_ = false;
 
     /// Adaptive level-shift + MOM-style reorder applied around F_MO diag in form_C.
     reks::OrbitalGuard orbital_guard_;
@@ -406,6 +407,12 @@ class REKS : public HF {
     /// Single NR step for FON with trust region + boundary guard (GVB-DIIS mode).
     void gvb_fon_step();
 
+    /// Diagnostic: dump the n-FON energy landscape (per-pair 1D scans + a 2D
+    /// f0-f1 slice) to a .dat file when env REKS_LANDSCAPE_DUMP_ITER lists the
+    /// current iteration. No-op otherwise. Off the production path.
+    void dump_fon_landscape(const reks::FONObjective&  obj,
+                            const std::vector<double>& fon_before, int P);
+
     /// Print detailed microstate diagnostics each iteration
     void print_sa_diagnostics();
 
@@ -442,9 +449,11 @@ class REKS : public HF {
     /// Compute weighting factors C_L (delegates to scf::compute_weights)
     void compute_weighting_factors();
 
-    /// Compute SI-only microstates post-SCF and build SI Hamiltonian.
-    /// Uses local arrays for SI Fock/energy/F_MO (not stored in member arrays).
-    /// Stores results in si_result_ and fills reel_.E_L[n_sa..n_total-1].
+    /// Build each SI cassette's Hamiltonian post-SCF. Fills the SI-only gap of the
+    /// Reel caches (reel_.F_MO_arows_*_L, base densities, reel_.E_L) from the
+    /// converged orbitals over each cassette's microstates_active (global L, sparse),
+    /// relaxes one global SI FON over the cassette union, then diagonalizes per
+    /// cassette into si_results_ (si_result_ aliases si_results_[0]).
     void compute_si();
 
     /// Pure result of state-property computation; print + register live elsewhere.
@@ -455,9 +464,11 @@ class REKS : public HF {
     };
 
     /// Pure: permanent + transition dipoles + oscillator strengths for the given
-    /// SI cassette and its diagonalized result.
+    /// SI cassette and its diagonalized result. rho_diab is the prebuilt diabatic
+    /// 1-RDM tensor (rdm::diabatic), shared across the PostSCF consumers.
     SIProperties compute_state_properties(const reks::studio::Cassette& cassette,
-                                          const reks::SIResult& sir) const;
+                                          const reks::SIResult& sir,
+                                          const std::vector<double>& rho_diab) const;
 
     /// Always-on MO-consistency block (Ca vs Ca_fock_transform; window around active).
     void print_mo_consistency() const;
@@ -487,18 +498,21 @@ class REKS : public HF {
                                    const reks::SIResult& sir,
                                    const SIProperties& props,
                                    bool primary_alias,
-                                   const reks::studio::Cassette& cassette);
+                                   const std::vector<double>& rho_diab);
 
     // State-resolved natural orbitals / 1-RDM: compute, print, register.
 
     /// Pure delegate; empty when SI data is missing or fill_diabatic_RDM unavailable.
+    /// rho_diab is the prebuilt diabatic 1-RDM tensor (rdm::diabatic).
     reks::StateNaturalOrbitals compute_state_natural(
-        const reks::studio::Cassette& cassette, const reks::SIResult& sir) const;
+        const reks::studio::Cassette& cassette, const reks::SIResult& sir,
+        const std::vector<double>& rho_diab) const;
 
     /// Tables A (full SI eigenvector) + B (per-state FONs / NOs) + integrity block.
     void print_state_natural(const reks::StateNaturalOrbitals& nos, int K,
                              const reks::studio::Cassette& cassette,
-                             const reks::SIResult& sir) const;
+                             const reks::SIResult& sir,
+                             const std::vector<double>& rho_diab) const;
 
     /// Register NO data as wfn variables: " K=<K>" per module, " STATE=<k>" per state;
     /// also bare aliases when primary_alias.
@@ -578,9 +592,10 @@ class REKS : public HF {
     std::shared_ptr<VBase> V_potential() const override { return rv_potential_; }
 
     /// Seed active-space FON from a saved wavefunction (READ-guess path).
-    /// Matrix must have n_n_geminals() entries; values within 1e-8 of {0,2}
-    /// are clamped inside to avoid boundary traps. When unset (e.g. RHF->REKS
-    /// cross-read or pre-FON .npy), form_C iter=0 falls back to blind-diag.
+    /// Matrix must have sa_cassette_.n_geminals_active.size() entries (the SA pool's
+    /// active n-geminals); values within 1e-8 of {0,2} are clamped inside to avoid
+    /// boundary traps. When unset (e.g. RHF->REKS cross-read or pre-FON .npy),
+    /// form_C iter=0 diagonalizes without an active-active freeze.
     void guess_fon(SharedMatrix fon) { guess_fon_ = fon; }
 
     /// Read-only access to the READ-guess FON vector (nullptr if not set).
