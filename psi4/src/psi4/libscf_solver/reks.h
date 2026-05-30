@@ -304,6 +304,7 @@ class REKS : public HF {
     bool pgc_boundary_stationary_ = false;      ///< All FON at KKT boundary
     double pgc_gorb_norm_ = 1.0;               ///< ||g_orb|| at boundary
     double prev_gorb_at_boundary_ = -1.0;      ///< ||g_orb|| at previous boundary iter (-1 = not set)
+    std::vector<double> prev_orb_step_;        ///< previous raw TRS orbital step (Aitken soft-mode extrapolation)
 
     // READ guess with all FON pinned at boundary -> zero TRAH step (KKT-OK but
     // wrong basin). On detection, CI-init restarts FON to escape the trap.

@@ -1618,6 +1618,7 @@ void REKS::combined_step() {
     // 6a. kDIIS: orbital-gradient DIIS on kappa only at boundary stagnation
     //     (Fischer-Almlof 1992 SO/DIIS, simplified for kappa-reset basis).
     bool kdiis_used = false;
+    bool aitken_fired_step = false;
     if (kdiis_stag_count_ >= KDIIS_TRIGGER && kdiis_count_ >= KDIIS_MIN_VEC && n_rot > 0 && !trah_kappa_disabled_) {
         kdiis_active_ = true;
         int m = kdiis_count_;
@@ -1797,6 +1798,45 @@ void REKS::combined_step() {
         }
     }
 
+    // 6a'. Aitken/secant extrapolation of the orbital step along a single soft
+    //      mode. In the dissociation tail the TRS step under-shoots one
+    //      near-degenerate rotation; the raw step sequence is then ~collinear and
+    //      geometric (kappa_n ~ rho*kappa_{n-1}) -- the regime where residual
+    //      kDIIS is rank-deficient and cannot help. Sum the remaining geometric
+    //      series: kappa_inf = kappa_n / (1 - rho). Gated on tight collinearity so
+    //      it only completes a step already heading to the same stationary point.
+    std::vector<double> cur_raw_orb;
+    if (n_rot > 0) cur_raw_orb.assign(step_result.step.begin(), step_result.step.begin() + n_rot);
+    if (!kdiis_used && !trah_kappa_disabled_ && n_rot > 0 &&
+        static_cast<int>(prev_orb_step_.size()) == n_rot) {
+        double dot = 0.0, np2 = 0.0, nn2 = 0.0;
+        for (int i = 0; i < n_rot; ++i) {
+            dot += cur_raw_orb[i] * prev_orb_step_[i];
+            np2 += prev_orb_step_[i] * prev_orb_step_[i];
+            nn2 += cur_raw_orb[i] * cur_raw_orb[i];
+        }
+        if (np2 > 1e-20 && nn2 > 1e-20) {
+            double rho = dot / np2;
+            double cosang = dot / std::sqrt(nn2 * np2);
+            if (cosang > 0.99 && rho > 0.6 && rho < 0.999) {
+                double factor = std::min(1.0 / (1.0 - rho), 50.0);
+                for (int i = 0; i < n_rot; ++i) step_result.step[i] *= factor;
+                aitken_fired_step = true;
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [AITKEN] iter=%d cos=%.4f rho=%.4f factor=%.2f soft-mode step extrapolation\n",
+                                    iteration_, cosang, rho, factor);
+                }
+            }
+        }
+    }
+    // Store the RAW (pre-extrapolation) orbital step for the next secant. Reset
+    // when kDIIS/DIIS-takeover broke the natural step sequence.
+    if (kdiis_used || trah_kappa_disabled_) {
+        prev_orb_step_.clear();
+    } else if (n_rot > 0) {
+        prev_orb_step_ = cur_raw_orb;
+    }
+
     // 6b. trah_kappa_disabled (DIIS takeover): kappa zeroed, FON-only step.
     if (trah_kappa_disabled_) {
         for (int k = 0; k < n_rot; ++k) {
@@ -1880,6 +1920,10 @@ void REKS::combined_step() {
         trah_state_.prev_energy = reks::scf::compute_E_SA(sa_cassette_, reel_.E_L, reel_.C_L);
         trah_state_.initialized = true;
     }
+    // Aitken-extrapolated step breaks the quadratic model (the model curvature is
+    // the over-stiff one that caused the under-shoot); signal "skip TR/AHC update
+    // next iter" via sub-threshold predicted decrease, as done for kDIIS-dominated steps.
+    if (aitken_fired_step) step_result.predicted_decrease = 0.0;
     trah_state_.prev_predicted = step_result.predicted_decrease;
 
     // Decompose predicted decrease by subspace blocks (orb, n-FON, m-FON,
