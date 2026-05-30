@@ -14,6 +14,7 @@ MODES      = ["cold", "read"]
 ATOL_E    = 1e-07
 ATOL_E_SI = 1e-05
 ATOL_FON  = 1e-05
+PENALTY_TOL = 0.05
 
 REF = {'cold': {'R=1.6000': {'E_sa': -0.9003024766361383, 'n_iter': 12, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.8093994548737942}, 'E_si': {'K0_S0': -1.0361127540886312, 'K0_S1': -0.7644921992028211, 'K0_S2': -0.6635737102013655}}, 'R=1.6500': {'E_sa': -0.8983819124637631, 'n_iter': 11, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.7769924330812596}, 'E_si': {'K0_S0': -1.0312769733404556, 'K0_S1': -0.7654868516218725, 'K0_S2': -0.6750817914647431}}}, 'read': {'R=1.6500': {'E_sa': -0.8983819125236452, 'n_iter': 8, 'fon': {'m0_0_1': 1.0, 'n0_0_1': 1.7770009961383888}, 'E_si': {'K0_S0': -1.0312761546563334, 'K0_S1': -0.765487670399148, 'K0_S2': -0.675080767079914}}}}
 
@@ -30,6 +31,23 @@ def _si_K_list(wfn):
     if not wfn.has_array_variable("SSR SI LIST"):
         return []
     return [int(round(x)) for x in wfn.array_variable("SSR SI LIST").np.flatten()]
+
+
+def _physical_mask(wfn, K, n_si):
+    """State I is physical iff every natural occupation lies within
+    [-PENALTY_TOL, 2 + PENALTY_TOL]. Mirrors zvalide/test.py so the ctest
+    physical-state set is identical to the one stored in REF. Without per-state
+    nat-occ every state is physical."""
+    name = f"SSR NATURAL OCCUPATIONS K={K}"
+    if not wfn.has_array_variable(name):
+        return [True] * n_si
+    occ = wfn.array_variable(name).np
+    mask = []
+    for I in range(occ.shape[0]):
+        n_min = float(occ[I].min())
+        n_max = float(occ[I].max())
+        mask.append((n_min >= -PENALTY_TOL) and (n_max <= 2.0 + PENALTY_TOL))
+    return mask
 
 
 def _read_fon_block(wfn, val_name, meta_name, prefix):
@@ -69,8 +87,11 @@ def _collect_e_si(wfn):
         if not wfn.has_array_variable(name):
             continue
         E = wfn.array_variable(name).np.flatten()
-        for I in range(len(E)):
-            out[f"K{K}_S{I}"] = float(E[I])
+        n_si = len(E)
+        mask = _physical_mask(wfn, K, n_si)
+        for I in range(n_si):
+            if mask[I]:
+                out[f"K{K}_S{I}"] = float(E[I])
     return out
 
 
@@ -116,11 +137,21 @@ def _check(prefix, rec, ref):
         if got is None:
             raise AssertionError(f"{prefix} fon[{k}] missing")
         compare_values(v, got, ATOL_FON, f"{prefix} fon[{k}]")  #TEST
-    for k, v in ref.get("E_si", {}).items():
+    ref_e_si = ref.get("E_si", {})
+    for k, v in ref_e_si.items():
         got = rec["E_si"].get(k)
         if got is None:
             raise AssertionError(f"{prefix} E_si[{k}] missing")
         compare_values(v, got, ATOL_E_SI, f"{prefix} E_si[{k}]")  #TEST
+    # Set equality: no extra physical SI state may appear (rank-increase
+    # regression). rec E_si uses the same penalty filter as REF, so any key in
+    # rec but not REF is a genuinely new physical eigenstate, not a sentinel.
+    for k in rec["E_si"]:
+        if k not in ref_e_si:
+            raise AssertionError(
+                f"{prefix} E_si[{k}] unexpected: {rec['E_si'][k]:.8f} "
+                f"(physical state absent from reference)"
+            )
 
 
 def main():

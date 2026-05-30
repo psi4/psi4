@@ -177,6 +177,32 @@ foreach(test_name aediis-1
                   reks-hf_h4_3sa_9si_gvbdiis_cfm
                   reks-hf_h4_3sa_9si_gvbdiis_orb
                   reks-hf_h4_3sa_9si_trah
+                  reks-hf_h4_3sa_si10_gvbdiis_orb
+                  reks-hf_h4_3sa_si10rev_gvbdiis_orb
+                  reks-hf_h4_3sa_si12_gvbdiis_orb
+                  reks-hf_h4_3sa_si12rev_gvbdiis_orb
+                  reks-hf_h4_3sa_si16_gvbdiis_orb
+                  reks-hf_h4_3sa_si16rev_gvbdiis_orb
+                  reks-hf_h4_3sa_si18_gvbdiis_orb
+                  reks-hf_h4_3sa_si18rev_gvbdiis_orb
+                  reks-hf_h4_3sa_si2hi_gvbdiis_orb
+                  reks-hf_h4_3sa_si2hirev_gvbdiis_orb
+                  reks-hf_h4_3sa_si2lo_gvbdiis_orb
+                  reks-hf_h4_3sa_si2lorev_gvbdiis_orb
+                  reks-hf_h4_3sa_si3a_gvbdiis_orb
+                  reks-hf_h4_3sa_si3arev_gvbdiis_orb
+                  reks-hf_h4_3sa_si3b_gvbdiis_orb
+                  reks-hf_h4_3sa_si3brev_gvbdiis_orb
+                  reks-hf_h4_3sa_si4a_gvbdiis_orb
+                  reks-hf_h4_3sa_si4arev_gvbdiis_orb
+                  reks-hf_h4_3sa_si4b_gvbdiis_orb
+                  reks-hf_h4_3sa_si4brev_gvbdiis_orb
+                  reks-hf_h4_3sa_si5_gvbdiis_orb
+                  reks-hf_h4_3sa_si5rev_gvbdiis_orb
+                  reks-hf_h4_3sa_si6_gvbdiis_orb
+                  reks-hf_h4_3sa_si6rev_gvbdiis_orb
+                  reks-hf_h4_3sa_si8_gvbdiis_orb
+                  reks-hf_h4_3sa_si8rev_gvbdiis_orb
                   reks-hf_h6_4sa_27si_gvbdiis_cfm
                   reks-hf_h6_4sa_27si_gvbdiis_orb
                   reks-hf_h6_4sa_27si_trah

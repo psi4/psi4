@@ -14,6 +14,7 @@ MODES      = ["cold", "read"]
 ATOL_E    = 1e-07
 ATOL_E_SI = 1e-05
 ATOL_FON  = 1e-05
+PENALTY_TOL = 0.05
 
 REF = {'cold': {'R=2.3000': {'E_sa': -1.8333172593937865, 'n_iter': 13, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.6444752094850932, 'm1_1_3': 1.6980009019907605, 'n0_0_3': 1.8712667624907742, 'n0_1_2': 1.5430362999210154, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0102145690732893, 'K0_S1': -1.7874772497927431, 'K0_S2': -1.7638188998909352, 'K0_S3': -1.751310077875958, 'K0_S4': -1.7158632917536363, 'K0_S5': -1.6931823169821658, 'K0_S6': -1.6929533718254253, 'K0_S7': -1.578292318538486, 'K0_S8': -1.3890898664246718}}, 'R=2.3500': {'E_sa': -1.8297163441390385, 'n_iter': 12, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.6215680872172096, 'm1_1_3': 1.6703959002319853, 'n0_0_3': 1.8395085465703487, 'n0_1_2': 1.5224376804061392, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.008879742580019, 'K0_S1': -1.7815020317330006, 'K0_S2': -1.7571906564889004, 'K0_S3': -1.7488990962736537, 'K0_S4': -1.7138852071704584, 'K0_S5': -1.694489493260766, 'K0_S6': -1.6898545723849148, 'K0_S7': -1.5778709755683953, 'K0_S8': -1.3906836919385739}}, 'R=2.4000': {'E_sa': -1.8262344794935468, 'n_iter': 12, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.5990006567683641, 'm1_1_3': 1.6433998978376936, 'n0_0_3': 1.8089350756204896, 'n0_1_2': 1.502232088948845, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0075189062943406, 'K0_S1': -1.7760057433223377, 'K0_S2': -1.750963062580878, 'K0_S3': -1.7465452302795883, 'K0_S4': -1.7120451453780918, 'K0_S5': -1.695694017881598, 'K0_S6': -1.6865418408815616, 'K0_S7': -1.5772843964814103, 'K0_S8': -1.3915906681618593}}, 'R=2.4500': {'E_sa': -1.8228734333751069, 'n_iter': 13, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.5767491437266234, 'm1_1_3': 1.616948418432591, 'n0_0_3': 1.7795032269535285, 'n0_1_2': 1.48241358991097, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.006176354413602, 'K0_S1': -1.7709176620626506, 'K0_S2': -1.745140218440078, 'K0_S3': -1.7442450987744942, 'K0_S4': -1.7104116973312713, 'K0_S5': -1.6966431553986199, 'K0_S6': -1.6830366599382516, 'K0_S7': -1.5765688837385239, 'K0_S8': -1.3919612408836224}}}, 'read': {'R=2.3500': {'E_sa': -1.8297163441838453, 'n_iter': 12, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.6215707591346031, 'm1_1_3': 1.6703943996469341, 'n0_0_3': 1.8395082904162263, 'n0_1_2': 1.5224366731733423, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0088802048998975, 'K0_S1': -1.7815018825601665, 'K0_S2': -1.7571907115203158, 'K0_S3': -1.748899026497893, 'K0_S4': -1.7138852139781717, 'K0_S5': -1.6944890768404777, 'K0_S6': -1.6898544041622385, 'K0_S7': -1.577870920700058, 'K0_S8': -1.390683359110719}}, 'R=2.4000': {'E_sa': -1.8262344795426304, 'n_iter': 12, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.5990057226316374, 'm1_1_3': 1.6433974265095512, 'n0_0_3': 1.8089350847301333, 'n0_1_2': 1.5022310286489013, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0075193677578427, 'K0_S1': -1.7760054869258697, 'K0_S2': -1.750963453248841, 'K0_S3': -1.7465447430038128, 'K0_S4': -1.7120454702760162, 'K0_S5': -1.6956934476585375, 'K0_S6': -1.6865417094205755, 'K0_S7': -1.5772848264684627, 'K0_S8': -1.3915900598004978}}, 'R=2.4500': {'E_sa': -1.8228734333871777, 'n_iter': 12, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.576743061194931, 'm1_1_3': 1.616955059697008, 'n0_0_3': 1.7795027944498187, 'n0_1_2': 1.48241383666394, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0061762124501783, 'K0_S1': -1.7709194086709934, 'K0_S2': -1.7451392259931355, 'K0_S3': -1.7442456431628646, 'K0_S4': -1.7104106759832056, 'K0_S5': -1.6966437334220414, 'K0_S6': -1.6830366793563094, 'K0_S7': -1.5765675820140002, 'K0_S8': -1.3919623307181686}}}}
 
@@ -30,6 +31,23 @@ def _si_K_list(wfn):
     if not wfn.has_array_variable("SSR SI LIST"):
         return []
     return [int(round(x)) for x in wfn.array_variable("SSR SI LIST").np.flatten()]
+
+
+def _physical_mask(wfn, K, n_si):
+    """State I is physical iff every natural occupation lies within
+    [-PENALTY_TOL, 2 + PENALTY_TOL]. Mirrors zvalide/test.py so the ctest
+    physical-state set is identical to the one stored in REF. Without per-state
+    nat-occ every state is physical."""
+    name = f"SSR NATURAL OCCUPATIONS K={K}"
+    if not wfn.has_array_variable(name):
+        return [True] * n_si
+    occ = wfn.array_variable(name).np
+    mask = []
+    for I in range(occ.shape[0]):
+        n_min = float(occ[I].min())
+        n_max = float(occ[I].max())
+        mask.append((n_min >= -PENALTY_TOL) and (n_max <= 2.0 + PENALTY_TOL))
+    return mask
 
 
 def _read_fon_block(wfn, val_name, meta_name, prefix):
@@ -69,8 +87,11 @@ def _collect_e_si(wfn):
         if not wfn.has_array_variable(name):
             continue
         E = wfn.array_variable(name).np.flatten()
-        for I in range(len(E)):
-            out[f"K{K}_S{I}"] = float(E[I])
+        n_si = len(E)
+        mask = _physical_mask(wfn, K, n_si)
+        for I in range(n_si):
+            if mask[I]:
+                out[f"K{K}_S{I}"] = float(E[I])
     return out
 
 
@@ -116,11 +137,21 @@ def _check(prefix, rec, ref):
         if got is None:
             raise AssertionError(f"{prefix} fon[{k}] missing")
         compare_values(v, got, ATOL_FON, f"{prefix} fon[{k}]")  #TEST
-    for k, v in ref.get("E_si", {}).items():
+    ref_e_si = ref.get("E_si", {})
+    for k, v in ref_e_si.items():
         got = rec["E_si"].get(k)
         if got is None:
             raise AssertionError(f"{prefix} E_si[{k}] missing")
         compare_values(v, got, ATOL_E_SI, f"{prefix} E_si[{k}]")  #TEST
+    # Set equality: no extra physical SI state may appear (rank-increase
+    # regression). rec E_si uses the same penalty filter as REF, so any key in
+    # rec but not REF is a genuinely new physical eigenstate, not a sentinel.
+    for k in rec["E_si"]:
+        if k not in ref_e_si:
+            raise AssertionError(
+                f"{prefix} E_si[{k}] unexpected: {rec['E_si'][k]:.8f} "
+                f"(physical state absent from reference)"
+            )
 
 
 def main():

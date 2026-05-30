@@ -14,6 +14,7 @@ MODES      = ["cold", "read"]
 ATOL_E    = 1e-07
 ATOL_E_SI = 1e-05
 ATOL_FON  = 1e-05
+PENALTY_TOL = 0.05
 
 REF = {'cold': {'R=4.5000': {'E_sa': -1.6884212714603273, 'n_iter': 19, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.0275434269959511, 'm1_1_3': 1.0274342238083716, 'n0_0_3': 1.0470211029431642, 'n0_1_2': 1.0214206658146534, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -1.9857130043058346, 'K0_S1': -1.7054666066266748, 'K0_S2': -1.6870839378589157, 'K0_S3': -1.6818685637140152, 'K0_S4': -1.670792400797525, 'K0_S5': -1.664391595566177, 'K0_S6': -1.5672527196765211, 'K0_S7': -1.5485852700146563, 'K0_S8': -1.347608968586512}}, 'R=4.5500': {'E_sa': -1.687747363162701, 'n_iter': 20, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.0247162737457152, 'm1_1_3': 1.0246266978853529, 'n0_0_3': 1.0421346091643116, 'n0_1_2': 1.0191150424824662, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -1.9857140352670513, 'K0_S1': -1.7047400851711436, 'K0_S2': -1.6865444318147569, 'K0_S3': -1.6813885978303613, 'K0_S4': -1.6703290341817918, 'K0_S5': -1.664034484937295, 'K0_S6': -1.5658926345055726, 'K0_S7': -1.54774204850125, 'K0_S8': -1.346923662115989}}}, 'read': {'R=4.5500': {'E_sa': -1.6877473631144848, 'n_iter': 10, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.0246122730726994, 'm1_1_3': 1.0246441957978871, 'n0_0_3': 1.0421346630528137, 'n0_1_2': 1.0191151332143762, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -1.985713556652802, 'K0_S1': -1.704737236447456, 'K0_S2': -1.686544472612328, 'K0_S3': -1.681391818763461, 'K0_S4': -1.6703286877836063, 'K0_S5': -1.6640358394542194, 'K0_S6': -1.565892665850352, 'K0_S7': -1.5477410136723562, 'K0_S8': -1.3469233365767803}}}}
 
@@ -30,6 +31,23 @@ def _si_K_list(wfn):
     if not wfn.has_array_variable("SSR SI LIST"):
         return []
     return [int(round(x)) for x in wfn.array_variable("SSR SI LIST").np.flatten()]
+
+
+def _physical_mask(wfn, K, n_si):
+    """State I is physical iff every natural occupation lies within
+    [-PENALTY_TOL, 2 + PENALTY_TOL]. Mirrors zvalide/test.py so the ctest
+    physical-state set is identical to the one stored in REF. Without per-state
+    nat-occ every state is physical."""
+    name = f"SSR NATURAL OCCUPATIONS K={K}"
+    if not wfn.has_array_variable(name):
+        return [True] * n_si
+    occ = wfn.array_variable(name).np
+    mask = []
+    for I in range(occ.shape[0]):
+        n_min = float(occ[I].min())
+        n_max = float(occ[I].max())
+        mask.append((n_min >= -PENALTY_TOL) and (n_max <= 2.0 + PENALTY_TOL))
+    return mask
 
 
 def _read_fon_block(wfn, val_name, meta_name, prefix):
@@ -69,8 +87,11 @@ def _collect_e_si(wfn):
         if not wfn.has_array_variable(name):
             continue
         E = wfn.array_variable(name).np.flatten()
-        for I in range(len(E)):
-            out[f"K{K}_S{I}"] = float(E[I])
+        n_si = len(E)
+        mask = _physical_mask(wfn, K, n_si)
+        for I in range(n_si):
+            if mask[I]:
+                out[f"K{K}_S{I}"] = float(E[I])
     return out
 
 
@@ -116,11 +137,21 @@ def _check(prefix, rec, ref):
         if got is None:
             raise AssertionError(f"{prefix} fon[{k}] missing")
         compare_values(v, got, ATOL_FON, f"{prefix} fon[{k}]")  #TEST
-    for k, v in ref.get("E_si", {}).items():
+    ref_e_si = ref.get("E_si", {})
+    for k, v in ref_e_si.items():
         got = rec["E_si"].get(k)
         if got is None:
             raise AssertionError(f"{prefix} E_si[{k}] missing")
         compare_values(v, got, ATOL_E_SI, f"{prefix} E_si[{k}]")  #TEST
+    # Set equality: no extra physical SI state may appear (rank-increase
+    # regression). rec E_si uses the same penalty filter as REF, so any key in
+    # rec but not REF is a genuinely new physical eigenstate, not a sentinel.
+    for k in rec["E_si"]:
+        if k not in ref_e_si:
+            raise AssertionError(
+                f"{prefix} E_si[{k}] unexpected: {rec['E_si'][k]:.8f} "
+                f"(physical state absent from reference)"
+            )
 
 
 def main():
