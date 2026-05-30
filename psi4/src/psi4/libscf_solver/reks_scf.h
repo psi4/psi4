@@ -220,7 +220,7 @@ void add_exchange_pattern(SharedMatrix out, const studio::Reel& reel,
 /// caller sets it (a clone of the Fock-basis Ca) once before the call.
 /// `microstate_Ls` is the explicit work set (global catalog L); `cassette`
 /// supplies catalog capabilities only. SI-gap microstates also need their active
-/// rows (read by si::compute_studio_deltas), so the MO step runs for every L.
+/// rows (read by si::build_delta_pool), so the MO step runs for every L.
 ///
 /// Pre:
 ///   reel.Ca_fock_transform = clone of the Fock-basis Ca (set by caller).

@@ -3117,10 +3117,10 @@ void REKS::compute_si() {
         reks::studio::Cassette union_cassette = reks::studio::make_cassette(
             catalog_, std::move(union_K), {}, reks::studio::CassetteRole::SI);
 
-        // Seed from the pristine SA-converged FON (reel_.fon_state is untouched
-        // since SCF -- the per-cassette overwrite is gone), relax once, write the
-        // single global FON back. Every reader below + the post-loop properties
-        // read this one FON.
+        // Seed from the SA-converged FON, relax once, write the single global
+        // FON back. fon_relax moves only the SI-only geminals; the SA geminals
+        // keep their SA-converged value. Every reader below + the post-loop
+        // properties read this one global FON.
         ScopedStage _ss_fr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "fon_relax");
         auto post = reks::fon_relax::optimize(
             union_cassette, sa_cassette_, reel_.fon_state, reel_.E_L, reks_debug_);
@@ -3128,27 +3128,33 @@ void REKS::compute_si() {
         reel_.fon_state.m_fons = std::move(post.m_fons);
     }
 
+    // FON-independent element pool, built once over the cassette union
+    // (call_sheet_ eri_pairs / delta_keys). The active-orbital ERI tiles and the
+    // deltas depend only on the converged orbitals, so every SI cassette
+    // assembles its Hamiltonian from this single pool; each cassette's
+    // compute_H_offdiag reads only its own subset of the union entries.
+    reks::ActiveEriTiles active_eri_pool;
+    if (!call_sheet_.eri_pairs.empty())
+        active_eri_pool = compute_active_mo_eri(active_mo_indices_, call_sheet_.eri_pairs);
+    std::vector<double> deltas_pool;
+    if (!si_cassettes_.empty())
+        deltas_pool = reks::si::build_delta_pool(
+            si_cassettes_.front(), call_sheet_.delta_keys,
+            reel_.F_MO_arows_a_L, reel_.F_MO_arows_b_L,
+            active_mo_indices_, active_eri_pool);
+
     for (size_t k = 0; k < si_cassettes_.size(); ++k) {
         const reks::studio::Cassette& cassette = si_cassettes_[k];
 
-        // Stage III: collect active-orbital ERI tiles needed by K2c_ERI deltas
-        // for this cassette's K pairs.
-        const auto eri_pairs = reks::studio::collect_eri_pairs(cassette);
-        reks::ActiveEriTiles active_eri;
-        if (!eri_pairs.empty()) {
-            active_eri = compute_active_mo_eri(active_mo_indices_, eri_pairs);
-        }
-
-        // Stage IV: assemble SI Hamiltonian + overlap, then diagonalize.
+        // Assemble this cassette's SI Hamiltonian + overlap from the global FON
+        // and the shared pool, then diagonalize.
         std::vector<double> H_si, S_si;
         int n_out = 0, n_overlap = 0;
         {
             ScopedStage _ss_cse(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "compute_SI_energies");
             reks::si::build_hamiltonian(
-                reel_, cassette, reel_.E_L,
-                reel_.F_MO_arows_a_L, reel_.F_MO_arows_b_L,
-                reel_.lagrangians, active_mo_indices_, active_eri,
-                functional_->x_alpha(), H_si, n_out);
+                reel_, cassette, reel_.E_L, deltas_pool,
+                reel_.lagrangians, functional_->x_alpha(), H_si, n_out);
             reks::si::build_overlap(
                 reel_, cassette, S_si, n_overlap);
             si_results_[k] = reks::si::diagonalize(

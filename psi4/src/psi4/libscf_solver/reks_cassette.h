@@ -196,6 +196,12 @@ struct CallSheet {
     // patterns each form_D; the gap is filled once at the PostSCF boundary.
     std::vector<int>  sa_referenced_bitmask;
     std::vector<int>  si_only_bitmask;
+    // Union over the SI cassettes of the FON-independent inputs their SI
+    // Hamiltonians dereference: active-orbital ERI pairs (canonical k<=l,
+    // sorted-unique, the compute_active_mo_eri invariant) and delta-spec keys.
+    // The PostSCF si crew builds the ERI/delta pool once over these unions.
+    std::vector<std::pair<int,int>>  eri_pairs;
+    std::vector<int>                 delta_keys;
 };
 
 /// Build the CallSheet from the SA cassette and the SI cassettes. Pure

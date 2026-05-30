@@ -280,6 +280,20 @@ CallSheet build_call_sheet(Catalog                    catalog,
     for (int p : plan.referenced_bitmask)
         if (!sa_bm_set.count(p)) plan.si_only_bitmask.push_back(p);
 
+    // FON-independent input unions for the PostSCF SI pool: every active-orbital
+    // ERI pair and delta-spec key any SI cassette's Hamiltonian dereferences.
+    // collect_eri_pairs/deltas_active are FON-independent metadata (K2c specs +
+    // delta carriers), so the union is fixed at init and the pool's ERI tiles /
+    // deltas are computed once over it.
+    std::set<std::pair<int,int>> eri_set;
+    std::set<int>                delta_set;
+    for (const Cassette& e : si_cassettes) {
+        for (const std::pair<int,int>& p : collect_eri_pairs(e)) eri_set.insert(p);
+        for (DeltaKey d : e.deltas_active) delta_set.insert(d);
+    }
+    plan.eri_pairs  = std::vector<std::pair<int,int>>(eri_set.begin(), eri_set.end());
+    plan.delta_keys = sorted_unique_from_set(delta_set);
+
     return plan;
 }
 

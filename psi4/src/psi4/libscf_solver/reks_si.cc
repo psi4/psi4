@@ -44,8 +44,6 @@ namespace psi {
 namespace reks {
 namespace si {
 
-namespace {
-
 // Build the deltas vector in DELTA_SPECS order. Length = n_delta_specs;
 // empty when the variant has no off-diagonal delta integrals (e.g. REKS(2,2)).
 //
@@ -59,21 +57,23 @@ namespace {
 // K2c_ERI: active_eri.at(eri_idx[0], eri_idx[1], eri_idx[2], eri_idx[3]).
 // F_arows_*_L hold the active rows of the per-L MO Fock (row a_idx = MO
 // active_mo_indices[a_idx]). K2b_Fock deltas read only active x active elements.
-std::vector<double> compute_studio_deltas(
-    const studio::Cassette&             si_cassette,
+std::vector<double> build_delta_pool(
+    const studio::Cassette&             spec_cassette,
+    const std::vector<int>&           delta_keys,
     const std::vector<SharedMatrix>&  F_arows_a_L,
     const std::vector<SharedMatrix>&  F_arows_b_L,
     const std::vector<int>&           active_mo_indices,
     const ActiveEriTiles&             active_eri) {
-    const int n_specs = si_cassette.n_delta_specs();
+    const int n_specs = spec_cassette.n_delta_specs();
     std::vector<double> deltas(static_cast<size_t>(n_specs), 0.0);
 
-    // Compute only the deltas this cassette's off-diagonal pairs reference
-    // (si_cassette.deltas_active); the rest stay 0.0. active_eri is cassette-
-    // scoped, so a spec outside this set has no tile. deltas stays full-size
-    // (n_specs) so compute_H_offdiag's spec-indexed reads land correctly.
-    for (int i : si_cassette.deltas_active) {
-        const studio::DeltaSpec& spec = si_cassette.delta_spec(i);
+    // Compute only the deltas listed in delta_keys (the cassette-union of
+    // deltas_active); the rest stay 0.0. active_eri is scoped to the union ERI
+    // pairs, so every K2c spec here has a tile. deltas stays full-size (n_specs)
+    // so compute_H_offdiag's spec-indexed reads land correctly. The spec table
+    // is variant-global, so spec_cassette may be any cassette of the run.
+    for (int i : delta_keys) {
+        const studio::DeltaSpec& spec = spec_cassette.delta_spec(i);
         switch (spec.kind) {
             case studio::DeltaKind::K2b_Fock: {
                 // Active-row index = fock_orbs[0] (active order); column = MO
@@ -95,7 +95,7 @@ std::vector<double> compute_studio_deltas(
             }
             case studio::DeltaKind::K2b_ERI: {
                 throw std::runtime_error(
-                    "REKS Studio si::compute_studio_deltas: K2b_ERI kind "
+                    "REKS Studio si::build_delta_pool: K2b_ERI kind "
                     "is not emitted by any registered variant; spec label='" +
                     std::string(spec.label ? spec.label : "?") + "'");
             }
@@ -104,16 +104,11 @@ std::vector<double> compute_studio_deltas(
     return deltas;
 }
 
-}  // namespace
-
 void build_hamiltonian(const studio::Reel&                 reel,
                             const studio::Cassette&             si_cassette,
                             const std::vector<double>&        E_L,
-                            const std::vector<SharedMatrix>&  F_arows_a_L,
-                            const std::vector<SharedMatrix>&  F_arows_b_L,
+                            const std::vector<double>&        deltas,
                             const std::vector<double>&        lagrangians,
-                            const std::vector<int>&           active_mo_indices,
-                            const ActiveEriTiles&             active_eri,
                             double                            hf_exchange_fraction,
                             std::vector<double>&              H,
                             int&                              n_out) {
@@ -133,9 +128,6 @@ void build_hamiltonian(const studio::Reel&                 reel,
             E_K += C_K[L] * E_L[L];
         H[i * n + i] = E_K;
     }
-
-    const std::vector<double> deltas = compute_studio_deltas(
-        si_cassette, F_arows_a_L, F_arows_b_L, active_mo_indices, active_eri);
 
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
