@@ -260,7 +260,7 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
 }
 
 void print_adiabatic_energies(const reks::SIResult& sir) {
-    const int n_print = static_cast<int>(sir.energies.size());
+    const int n_print = sir.n_physical;  // physical states only; null-space suffix is non-physical
     if (n_print < 1) return;
 
     outfile->Printf("\n    Adiabatic State Energies\n");
@@ -268,11 +268,17 @@ void print_adiabatic_energies(const reks::SIResult& sir) {
     for (int i = 0; i < n_print; ++i) {
         outfile->Printf("      SSR State S%-2d  %20.12f Ha\n", i, sir.energies[i]);
     }
+    const int n_null = sir.n_states - sir.n_physical;
+    if (n_null > 0) {
+        outfile->Printf("\n      Note: %d of %d SI configurations linearly dependent "
+                        "(overlap null-space); %d root(s) removed, %d physical state(s) shown.\n",
+                        n_null, sir.n_states, n_null, sir.n_physical);
+    }
     outfile->Printf("    ------------------------\n");
 }
 
 void print_excitation_energies(const reks::SIResult& sir) {
-    const int n_print = static_cast<int>(sir.energies.size());
+    const int n_print = sir.n_physical;  // physical states only; null-space suffix is non-physical
     if (n_print < 2) return;
 
     outfile->Printf("\n    Excitation Energies (from S0)\n");

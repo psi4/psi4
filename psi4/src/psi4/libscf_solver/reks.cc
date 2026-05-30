@@ -4216,10 +4216,11 @@ void REKS::form_F() {
         outfile->Printf("\n  form_F: REKS iteration %d\n", iteration_);
     }
 
-    // F_reks: fock_sa_to_macro in MO -> back to AO. The per-L AO->MO Fock
-    // transform lives in scf::build_sa_focks_MO; F_MO_*_L[L] is already
-    // populated and reel_.Ca_fock_transform was snapshotted there. reel_.F_reks zero +
-    // lagrangian reset + per-L assembly + symmetrize live in the dispatcher.
+    // F_reks is assembled in MO, then transformed back to AO (Fa_). The per-L
+    // AO->MO microstate Focks come from scf::build_sa_focks_MO (F_MO_*_L[L]
+    // populated, reel_.Ca_fock_transform snapshotted there); assemble_F_reks_MO
+    // below zeroes reel_.F_reks, resets the lagrangians, sums the per-L Focks,
+    // and symmetrizes.
 
     int N = nsopi_[0];
 
@@ -5425,7 +5426,7 @@ SharedMatrix REKS::SI_hamiltonian() const {
 }
 
 SharedVector REKS::SI_energies() const {
-    int n = si_result_.n_states;
+    int n = si_result_.n_physical;  // physical eigenstates only; null-space suffix excluded
     auto E = std::make_shared<Vector>("SI Energies", n);
     for (int i = 0; i < n; i++) E->set(0, i, si_result_.energies[i]);
     return E;
@@ -5468,9 +5469,10 @@ REKS::SIProperties REKS::compute_state_properties(
         return out;
     }
 
-    const int n_si    = sir.n_states;
+    const int n_si    = sir.n_states;      // config-space dimension (rho_adiab / coeffs stride)
+    const int n_phys  = sir.n_physical;    // physical states; null-space suffix carries no dipole
     const int N_act   = sa_cassette_.n_active_orbitals();
-    const int n_pairs = n_si * (n_si - 1) / 2;
+    const int n_pairs = n_phys * (n_phys - 1) / 2;
     const size_t N2   = static_cast<size_t>(N_act) * N_act;
 
     // --- AO dipole integrals + nuclear dipole ---
@@ -5518,24 +5520,8 @@ REKS::SIProperties REKS::compute_state_properties(
                                       active_mo_indices_[q]);
     }
 
-    // c^T S c per state -- null-space gate (~0 = Tikhonov artifact, ~1 = physical).
-    std::vector<double> cTSc(n_si, 0.0);
-    {
-        const auto& S = sir.overlap;
-        const auto& c = sir.coeffs;
-        std::vector<double> Sc(n_si);
-        for (int I = 0; I < n_si; ++I) {
-            std::fill(Sc.begin(), Sc.end(), 0.0);
-            for (int K = 0; K < n_si; ++K)
-                for (int L = 0; L < n_si; ++L)
-                    Sc[K] += S[K * n_si + L] * c[I * n_si + L];
-            for (int K = 0; K < n_si; ++K)
-                cTSc[I] += c[I * n_si + K] * Sc[K];
-        }
-    }
-
-    // --- Output buffers ---
-    out.perm_dipole.assign(n_si, {0.0, 0.0, 0.0});
+    // --- Output buffers (physical states only) ---
+    out.perm_dipole.assign(n_phys, {0.0, 0.0, 0.0});
     out.trans_dipole.assign(n_pairs, {0.0, 0.0, 0.0});
     out.osc_str.assign(n_pairs, 0.0);
 
@@ -5546,35 +5532,23 @@ REKS::SIProperties REKS::compute_state_properties(
         return s;
     };
 
-    constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
-
-    // Permanent dipoles: mu_nuc + mu_core + Tr[rho^(II) d_active]; null-space rows -> NaN.
-    for (int I = 0; I < n_si; ++I) {
-        if (std::abs(cTSc[I]) < 0.5) {
-            out.perm_dipole[I] = {NaN, NaN, NaN};
-            continue;
-        }
+    // Permanent dipoles: mu_nuc + mu_core + Tr[rho^(II) d_active].
+    for (int I = 0; I < n_phys; ++I)
         for (int axis = 0; axis < 3; ++axis)
             out.perm_dipole[I][axis] =
                 mu_nuc[axis] + mu_core[axis] + contract_axis(I, I, axis);
-    }
 
     // Transition dipoles + oscillator strengths.
     int idx = 0;
-    for (int I = 0; I < n_si; ++I) {
-        for (int J = I + 1; J < n_si; ++J) {
-            if (std::abs(cTSc[I]) < 0.5 || std::abs(cTSc[J]) < 0.5) {
-                out.trans_dipole[idx] = {NaN, NaN, NaN};
-                out.osc_str[idx]      = NaN;
-            } else {
-                for (int axis = 0; axis < 3; ++axis)
-                    out.trans_dipole[idx][axis] = contract_axis(I, J, axis);
-                double dE  = sir.energies[J] - sir.energies[I];
-                double mu2 = 0.0;
-                for (int a = 0; a < 3; ++a)
-                    mu2 += out.trans_dipole[idx][a] * out.trans_dipole[idx][a];
-                out.osc_str[idx] = (2.0 / 3.0) * dE * mu2;
-            }
+    for (int I = 0; I < n_phys; ++I) {
+        for (int J = I + 1; J < n_phys; ++J) {
+            for (int axis = 0; axis < 3; ++axis)
+                out.trans_dipole[idx][axis] = contract_axis(I, J, axis);
+            double dE  = sir.energies[J] - sir.energies[I];
+            double mu2 = 0.0;
+            for (int a = 0; a < 3; ++a)
+                mu2 += out.trans_dipole[idx][a] * out.trans_dipole[idx][a];
+            out.osc_str[idx] = (2.0 / 3.0) * dE * mu2;
             ++idx;
         }
     }
@@ -5641,7 +5615,8 @@ void REKS::register_si_wfn_variables(int K,
     // Per-module key "<BASE> K=<K>"; primary_alias also aliases the bare base name.
     // Names must not end with "DIPOLE" (Psi4 reshapes to (3,)) -- use "DIPOLES".
     const std::string suf = " K=" + std::to_string(K);
-    const int n = sir.n_states;
+    const int n    = sir.n_states;     // config-space dimension (C/H/S matrices, diabatic RDM)
+    const int n_st = sir.n_physical;   // physical states (per-state exports: energies, dipoles, osc)
     if (n < 1) return;
 
     auto record = [&](const std::string& base, SharedMatrix M) {
@@ -5650,8 +5625,8 @@ void REKS::register_si_wfn_variables(int K,
     };
 
     // --- SI eigensystem ---
-    auto E = std::make_shared<Matrix>("SSR ENERGIES" + suf, 1, n);
-    for (int i = 0; i < n; ++i) E->set(0, 0, i, sir.energies[i]);
+    auto E = std::make_shared<Matrix>("SSR ENERGIES" + suf, 1, n_st);
+    for (int i = 0; i < n_st; ++i) E->set(0, 0, i, sir.energies[i]);
     record("SSR ENERGIES", E);
 
     auto make_sq = [&](const std::string& name, const std::vector<double>& flat) {
@@ -5664,26 +5639,26 @@ void REKS::register_si_wfn_variables(int K,
     record("SSR HAMILTONIAN", make_sq("SSR HAMILTONIAN", sir.hamiltonian));  // pre-diagonalization
     record("SSR OVERLAP", make_sq("SSR OVERLAP", sir.overlap));              // pre-diagonalization
 
-    // --- State properties ---
+    // --- State properties (physical states only) ---
     {
-        auto pdm = std::make_shared<Matrix>("SSR PERMANENT DIPOLES" + suf, n, 3);
-        for (int I = 0; I < n; ++I)
+        auto pdm = std::make_shared<Matrix>("SSR PERMANENT DIPOLES" + suf, n_st, 3);
+        for (int I = 0; I < n_st; ++I)
             for (int a = 0; a < 3; ++a)
                 pdm->set(0, I, a, props.perm_dipole[I][a] * pc_dipmom_au2debye);
         record("SSR PERMANENT DIPOLES", pdm);
     }
 
-    const int n_pairs = n * (n - 1) / 2;
+    const int n_pairs = n_st * (n_st - 1) / 2;
     if (n_pairs > 0) {
         auto tdm = std::make_shared<Matrix>("SSR TRANSITION DIPOLES" + suf, n_pairs, 3);
         for (int idx = 0; idx < n_pairs; ++idx)
             for (int a = 0; a < 3; ++a) tdm->set(0, idx, a, props.trans_dipole[idx][a]);
         record("SSR TRANSITION DIPOLES", tdm);
 
-        auto osc = std::make_shared<Matrix>("SSR OSCILLATOR STRENGTHS" + suf, n, n);
+        auto osc = std::make_shared<Matrix>("SSR OSCILLATOR STRENGTHS" + suf, n_st, n_st);
         int idx = 0;
-        for (int I = 0; I < n; ++I)
-            for (int J = I + 1; J < n; ++J) {
+        for (int I = 0; I < n_st; ++I)
+            for (int J = I + 1; J < n_st; ++J) {
                 osc->set(0, I, J, props.osc_str[idx]);
                 osc->set(0, J, I, props.osc_str[idx]);
                 ++idx;
@@ -5691,9 +5666,9 @@ void REKS::register_si_wfn_variables(int K,
         record("SSR OSCILLATOR STRENGTHS", osc);
     }
 
-    if (n > 1) {
-        auto ddm = std::make_shared<Matrix>("SSR DIFFERENCE DIPOLES" + suf, n - 1, 3);
-        for (int I = 1; I < n; ++I)
+    if (n_st > 1) {
+        auto ddm = std::make_shared<Matrix>("SSR DIFFERENCE DIPOLES" + suf, n_st - 1, 3);
+        for (int I = 1; I < n_st; ++I)
             for (int a = 0; a < 3; ++a)
                 ddm->set(0, I - 1, a,
                         (props.perm_dipole[I][a] - props.perm_dipole[0][a]) * pc_dipmom_au2debye);
@@ -5792,9 +5767,10 @@ void REKS::print_state_natural(
     const reks::StateNaturalOrbitals& nos, int K,
     const reks::studio::Cassette& cassette, const reks::SIResult& sir,
     const std::vector<double>& rho_diab) const {
-    const int n_si = nos.n_states;
+    const int n_st  = nos.n_states;   // physical states (Table A/B rows, integrity)
+    const int n_cfg = sir.n_states;   // config-space dimension (Table A columns, coeffs/rho_diab stride)
     const int N    = nos.n_active;
-    if (n_si < 1 || N < 1) return;
+    if (n_st < 1 || N < 1) return;
 
     const std::string ml = reks::report::method_label(
         sa_cassette_,
@@ -5803,15 +5779,15 @@ void REKS::print_state_natural(
 
     const std::vector<int>& slice_K = cassette.K_indices;
     auto slice_name = [&](int J) -> std::string {
-        const int idx = (static_cast<int>(slice_K.size()) == n_si) ? slice_K[J] : J;
+        const int idx = (static_cast<int>(slice_K.size()) == n_cfg) ? slice_K[J] : J;
         return reks::report::si_config_name(sa_cassette_, idx);
     };
 
     // Block boundary width tied to widest content row in this section:
-    //  Table A row = 31 char label + n_si * 14 per coeff cell.
+    //  Table A row = 31 char label + n_cfg * 14 per coeff cell.
     //  Cap at kSIBlockColumns columns per block so REKS(4,4)-18SI fits and
     //  REKS(6,6)-27SI wraps onto a second block.
-    const int ncol_si = std::min(n_si, reks::kSIBlockColumns);
+    const int ncol_si = std::min(n_cfg, reks::kSIBlockColumns);
     const int frame_w = std::max(60, 31 + ncol_si * 14);
     const std::string heq(static_cast<size_t>(frame_w), '=');
     const std::string hdh(static_cast<size_t>(frame_w), '-');
@@ -5821,30 +5797,29 @@ void REKS::print_state_natural(
                     K, ml.c_str());
     outfile->Printf("  %s\n", hdh.c_str());
 
-    // Table A: full SI eigenvector composition (full audit trail; the >5% subset
-    // is already printed by diagonalize_hamiltonian).
+    // Table A: every SI eigenvector coefficient (rows = states, cols = configs).
     if (!sir.coeffs.empty() &&
-        static_cast<int>(sir.coeffs.size()) == n_si * n_si) {
+        static_cast<int>(sir.coeffs.size()) == n_cfg * n_cfg) {
         outfile->Printf("\n    Table A: SI eigenvector composition (full)\n");
         outfile->Printf("    ------------------------------------------\n");
 
         // Sized so 18SI fits as one block; 27SI wraps to (18 + 9).
         const int ncol = std::max(1, reks::kSIBlockColumns);
-        const int nblocks = (n_si + ncol - 1) / ncol;
+        const int nblocks = (n_cfg + ncol - 1) / ncol;
         for (int b = 0; b < nblocks; ++b) {
             const int j0 = b * ncol;
-            const int j1 = std::min(j0 + ncol, n_si);
+            const int j1 = std::min(j0 + ncol, n_cfg);
             outfile->Printf("      %-3s  %-20s", "k", "E_k (Ha)");
             for (int J = j0; J < j1; ++J) {
                 outfile->Printf("  %12s", slice_name(J).c_str());
             }
             outfile->Printf("\n");
-            for (int k = 0; k < n_si; ++k) {
+            for (int k = 0; k < n_st; ++k) {
                 const double E_k =
                     (k < static_cast<int>(sir.energies.size())) ? sir.energies[k] : 0.0;
                 outfile->Printf("      %-3d  %+20.12f", k, E_k);
                 for (int J = j0; J < j1; ++J) {
-                    outfile->Printf("  %+12.6f", sir.coeffs[k * n_si + J]);
+                    outfile->Printf("  %+12.6f", sir.coeffs[k * n_cfg + J]);
                 }
                 outfile->Printf("\n");
             }
@@ -5857,7 +5832,7 @@ void REKS::print_state_natural(
     outfile->Printf("\n    Table B: per-state FONs and natural orbitals\n");
     outfile->Printf("    --------------------------------------------\n");
     outfile->Printf("    (u_alpha rows = expansion of NO alpha in active SCF MOs)\n");
-    for (int k = 0; k < n_si; ++k) {
+    for (int k = 0; k < n_st; ++k) {
         outfile->Printf("\n      SSR state %d:\n", k);
 
         outfile->Printf("        n_alpha:    ");
@@ -5881,7 +5856,7 @@ void REKS::print_state_natural(
     // Pre-diagonalization rho^(k) and diabatic rho^(IJ) dump.
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  [DEBUG rho^(k) before diag, K=%d]\n", K);
-        for (int k = 0; k < n_si; ++k) {
+        for (int k = 0; k < n_st; ++k) {
             outfile->Printf("    state %2d:\n", k);
             for (int p = 0; p < N; ++p) {
                 outfile->Printf("     ");
@@ -5895,10 +5870,10 @@ void REKS::print_state_natural(
 
         outfile->Printf("\n  [DEBUG diabatic rho^(IJ), nonzero blocks, K=%d]\n", K);
         const size_t N2 = static_cast<size_t>(N) * N;
-        for (int I = 0; I < n_si; ++I) {
-            for (int J = 0; J < n_si; ++J) {
+        for (int I = 0; I < n_cfg; ++I) {
+            for (int J = 0; J < n_cfg; ++J) {
                 const double* blk =
-                    &rho_diab[(static_cast<size_t>(I) * n_si + J) * N2];
+                    &rho_diab[(static_cast<size_t>(I) * n_cfg + J) * N2];
                 double bmax = 0.0;
                 for (size_t pq = 0; pq < N2; ++pq)
                     bmax = std::max(bmax, std::abs(blk[pq]));
@@ -5920,7 +5895,7 @@ void REKS::print_state_natural(
     outfile->Printf("\n    Integrity check\n");
     outfile->Printf("    ---------------\n");
     const double n_act_e = static_cast<double>(sa_cassette_.n_electrons());
-    for (int k = 0; k < n_si; ++k) {
+    for (int k = 0; k < n_st; ++k) {
         double trace = 0.0;
         for (int p = 0; p < N; ++p) trace += nos.rdm[k * N * N + p * N + p];
 

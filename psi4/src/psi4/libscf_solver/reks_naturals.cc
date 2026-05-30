@@ -46,27 +46,28 @@ compute(const std::vector<double>& rho_IJ,
     reks::StateNaturalOrbitals out;
     if (sir.n_states < 1) return out;
 
-    const int n_si = sir.n_states;
+    const int n_cfg = sir.n_states;     // config-space dimension (coeffs / rho_IJ stride)
+    const int n_st  = sir.n_physical;   // physical states only; null-space suffix dropped
     const int N    = si_cassette.n_active_orbitals();
     const int N2   = N * N;
 
-    out.n_states = n_si;
+    out.n_states = n_st;
     out.n_active = N;
-    out.occupations.assign(static_cast<size_t>(n_si) * N,  0.0);
-    out.orbitals  .assign(static_cast<size_t>(n_si) * N2, 0.0);
-    out.rdm       .assign(static_cast<size_t>(n_si) * N2, 0.0);
+    out.occupations.assign(static_cast<size_t>(n_st) * N,  0.0);
+    out.orbitals  .assign(static_cast<size_t>(n_st) * N2, 0.0);
+    out.rdm       .assign(static_cast<size_t>(n_st) * N2, 0.0);
 
     // Per-state rho^(k) = sum_{I,J} c_I^(k) c_J^(k) rho^(IJ) (prebuilt diabatic).
-    for (int k = 0; k < n_si; ++k) {
+    for (int k = 0; k < n_st; ++k) {
         const double* c =
-            &sir.coeffs[static_cast<size_t>(k) * n_si];
+            &sir.coeffs[static_cast<size_t>(k) * n_cfg];
         double* rho_k = &out.rdm[static_cast<size_t>(k) * N2];
-        for (int I = 0; I < n_si; ++I) {
-            for (int J = 0; J < n_si; ++J) {
+        for (int I = 0; I < n_cfg; ++I) {
+            for (int J = 0; J < n_cfg; ++J) {
                 const double w = c[I] * c[J];
                 if (w == 0.0) continue;
                 const double* blk =
-                    &rho_IJ[(static_cast<size_t>(I) * n_si + J) * N2];
+                    &rho_IJ[(static_cast<size_t>(I) * n_cfg + J) * N2];
                 for (int pq = 0; pq < N2; ++pq) {
                     rho_k[pq] += w * blk[pq];
                 }
@@ -78,7 +79,7 @@ compute(const std::vector<double>& rho_IJ,
     std::vector<double> work(static_cast<size_t>(N2));
     std::vector<double> evals;
     std::vector<double> evecs;
-    for (int k = 0; k < n_si; ++k) {
+    for (int k = 0; k < n_st; ++k) {
         std::memcpy(work.data(),
                     &out.rdm[static_cast<size_t>(k) * N2],
                     static_cast<size_t>(N2) * sizeof(double));

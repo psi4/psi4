@@ -87,7 +87,8 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
                                   const reks::SIResult& sir) {
     if (sir.n_states < 1) return {};
 
-    const int    n_si  = sir.n_states;
+    const int    n_si  = sir.n_states;      // config-space dimension (coeffs / block stride)
+    const int    n_phys = sir.n_physical;   // physical states; null-space blocks not contracted
     const int    N_act = si_cassette.n_active_orbitals();
     const size_t N2    = static_cast<size_t>(N_act) * static_cast<size_t>(N_act);
 
@@ -98,11 +99,13 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
             ") must match sir.n_states (" + std::to_string(n_si) + ")");
     }
 
-    // rho_adiab[I,J] = sum_{K,L} c_I^K c_J^L rho_diab[K,L]
+    // rho_adiab[I,J] = sum_{K,L} c_I^K c_J^L rho_diab[K,L]. State indices (I,J) span the
+    // physical prefix only; block stride stays n_si so the null-space suffix blocks remain
+    // zero and consumers read with the same n_si stride.
     std::vector<double> rho_adiab(
         static_cast<size_t>(n_si) * n_si * N2, 0.0);
-    for (int I = 0; I < n_si; ++I) {
-        for (int J = 0; J < n_si; ++J) {
+    for (int I = 0; I < n_phys; ++I) {
+        for (int J = 0; J < n_phys; ++J) {
             double* out_blk =
                 &rho_adiab[(static_cast<size_t>(I) * n_si + J) * N2];
             for (int K = 0; K < n_si; ++K) {

@@ -198,6 +198,7 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     if (max_offdiag < 1e-12) {
         outfile->Printf("\n  SI Eigenproblem: standard (S = I), dimension %d\n", n);
         jacobi_diagonalize(H.data(), n, evals, evecs);
+        result.n_physical = n;  // S == I: full rank, every state physical.
     } else {
         std::vector<double> S_diag(S);
         std::vector<double> s_evals, s_evecs;
@@ -225,10 +226,31 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                         n - n_near_null, n, n_near_null);
         outfile->Printf("  s_min = %.6e, s_max = %.6e\n", s_min, s_max);
 
+        // Physical states = rank of S; null-space roots get the mu/sigma sentinel
+        // energy and occupy the suffix [n_physical, n_states) (generalized_diagonalize
+        // sorts physical roots first).
+        result.n_physical = n - n_near_null;
+
         generalized_diagonalize(H.data(), S.data(), n, evals, evecs, sigma, mu);
     }
 
     result.energies = std::move(evals);
+
+    // Invariant: physical roots occupy the prefix [0, n_physical); the suffix carries
+    // the mu/sigma sentinel. Per-state consumers truncate on n_physical, so a broken
+    // ordering would silently clip or leak states -- fail loud instead.
+    {
+        constexpr double kSentinelFloor = 1e10;  // physical SI energies ~ -2 Ha; sentinel = mu/sigma = 1e11.
+        for (int i = 0; i < result.n_physical; ++i)
+            if (!(result.energies[i] < kSentinelFloor))
+                throw std::runtime_error("reks::si::diagonalize: physical state " +
+                    std::to_string(i) + " carries sentinel energy -- ordering invariant broken");
+        for (int i = result.n_physical; i < n; ++i)
+            if (!(result.energies[i] > kSentinelFloor))
+                throw std::runtime_error("reks::si::diagonalize: null-space state " +
+                    std::to_string(i) + " lacks sentinel energy -- ordering invariant broken");
+    }
+
     // Transpose evecs (columns) to row-major rows.
     result.coeffs.resize(static_cast<size_t>(n) * n);
     for (int i = 0; i < n; ++i)
