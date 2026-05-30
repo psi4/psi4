@@ -439,17 +439,16 @@ void REKS::guess() {
     }
 
     if (S_) {
-        const int nso = Ca_->rowspi()[0];
-        const int nmo = Ca_->colspi()[0];
-        double** Cp = Ca_->pointer(0);
-        double** Sp = S_->pointer(0);
+        // Orthonormality in the AO metric: G = C^T S C must equal I.
+        // Diagnostic only (feeds the warning below, no side effects); the BLAS
+        // triplet keeps it O(nso^3) instead of a naive O(nso^4) element loop.
+        auto G_ortho = linalg::triplet(Ca_, S_, Ca_, true, false, false);
+        const int nmo = G_ortho->colspi()[0];
+        double** Gp = G_ortho->pointer(0);
         double max_diag_err = 0.0, max_offdiag = 0.0;
         for (int i = 0; i < nmo; ++i) {
             for (int j = 0; j < nmo; ++j) {
-                double s = 0.0;
-                for (int mu = 0; mu < nso; ++mu)
-                    for (int nu = 0; nu < nso; ++nu)
-                        s += Cp[mu][i] * Sp[mu][nu] * Cp[nu][j];
+                const double s = Gp[i][j];
                 if (i == j) max_diag_err = std::max(max_diag_err, std::abs(s - 1.0));
                 else max_offdiag = std::max(max_offdiag, std::abs(s));
             }
