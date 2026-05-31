@@ -121,7 +121,6 @@ struct Reel {
     // compute_pair_eris (GVB-DIIS): run-constant shapes, refilled from Ca each iter.
     SharedMatrix              pair_eri_C_ext;     // [core | active] cols (nso x M)
     SharedMatrix              pair_eri_T;         // contraction buffer J_k*C_ext (nso x M)
-    std::vector<SharedMatrix> pair_eri_col_act;   // active densities, one MO column each (nso x 1)
 
     // combined_step TRAH rotation: active-block rotation, run-constant shapes.
     SharedMatrix trah_K;           // antisymmetric K then exp(K_act) in place (n_act x n_act)

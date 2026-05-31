@@ -3334,8 +3334,6 @@ GvbPairEris REKS::compute_pair_eris() {
         reel_.pair_eri_C_ext = std::make_shared<Matrix>("pair_eri C_ext", nso, M);
     if (!reel_.pair_eri_T)
         reel_.pair_eri_T = std::make_shared<Matrix>("pair_eri T", nso, M);
-    if (static_cast<int>(reel_.pair_eri_col_act.size()) != n_act)
-        reel_.pair_eri_col_act.resize(n_act);
 
     // C_ext = [core columns | active columns], the targets we contract against.
     // J(D_k) contracted with column q gives (qq|kk); K(D_k) gives (qk|qk).
@@ -3349,32 +3347,16 @@ GvbPairEris REKS::compute_pair_eris() {
         for (int mu = 0; mu < nso; ++mu) Cext_p[mu][Ncore_ + k] = Csrc_p[mu][mo];
     }
 
-    // JK over the n_act active densities only (M-scaled, blue paper Section 5).
-    // D_k = c_{a_k} c_{a_k}^T; the core-core block is never built.
-    std::vector<SharedMatrix>& col_k = reel_.pair_eri_col_act;
-    for (int k = 0; k < n_act; ++k) {
-        if (!col_k[k]) col_k[k] = std::make_shared<Matrix>("c_act", nso, 1);
-        double** cp = col_k[k]->pointer();
-        for (int mu = 0; mu < nso; ++mu) cp[mu][0] = Cext_p[mu][Ncore_ + k];
-    }
-
-    bool prev_do_K = functional_->is_x_hybrid() || functional_->is_x_lrc();
-
-    auto& C_left = jk_->C_left();
-    auto& C_right = jk_->C_right();
-    C_left.clear();
-    C_right.clear();
-    for (int k = 0; k < n_act; ++k) {
-        C_left.push_back(col_k[k]);
-        C_right.push_back(col_k[k]);
-    }
-
-    jk_->set_do_J(true);
-    jk_->set_do_K(true);
-    jk_->compute();
-
-    const std::vector<SharedMatrix>& Jvec = jk_->J();
-    const std::vector<SharedMatrix>& Kvec = jk_->K();
+    // Reuse the per-active J(c_k c_k^T)/K(c_k c_k^T) cached by build_jk_cache this same
+    // SCF iteration (form_G runs before form_F; Ca unchanged until form_C) -- bitwise
+    // identical to a fresh PK build of the same densities, so no second jk_->compute().
+    if (reel_.K_act.empty() || static_cast<int>(reel_.J_act.size()) != n_act)
+        throw PSIEXCEPTION(
+            "compute_pair_eris: active J/K cache absent. GVB-DIIS needs exact exchange; "
+            "build_jk_cache caches K_act only for hybrid/HF functionals. Pure-DFT REKS + "
+            "GVB-DIIS is not supported.");
+    const std::vector<SharedMatrix>& Jvec = reel_.J_act;
+    const std::vector<SharedMatrix>& Kvec = reel_.K_act;
 
     GvbPairEris pe;
     pe.Ncore = Ncore_;
@@ -3406,10 +3388,6 @@ GvbPairEris REKS::compute_pair_eris() {
             }
         }
     }
-
-    C_left.clear();
-    C_right.clear();
-    jk_->set_do_K(prev_do_K);
 
     timer_off("REKS: compute_pair_eris");
     return pe;
