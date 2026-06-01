@@ -142,29 +142,31 @@ void build_jk_cache(
     SharedMatrix                  G_for_DIIS,
     double&                       vv10_E_rv);
 
-/// Per-L UV XC pass for the SA microstate Fock pipeline. UV-XCs over the L
-/// set cassette.microstates_active using occupations derived from
-/// catalog.data->microstates, writing reel.V_xc_alpha_L[L] / reel.V_xc_beta_L[L]
-/// / reel.E_xc_L[L] for those L's. Caches reel.tr_D_Vxc_a/b_L[L] = D_a/b . V_xc.
+/// Per-L grid-direct microstate XC for the SA Fock pipeline. Sweeps the grid ONCE
+/// (shared chi) over microstate_Ls and emits, per L, the MO quantities the SCF
+/// consumes WITHOUT forming a per-L AO V_xc: reel.Vxc_arows_a/b_L (active rows of
+/// C^T V_xc^L C), reel.Vxc_diag_a/b_L (MO diagonal, need_diag only), reel.E_xc_L,
+/// and reel.tr_D_Vxc_a/b_L = tr(rho^L_s V_xc^L_s). Accumulates the single
+/// C_L-weighted AO back-projection Sum_L C_L V_xc^L into reel.V_acc_xc_a/b for the
+/// F_acc bulk (build_F_acc_MO). need_diag=true (GVB-DIIS) fills the full nmo
+/// diagonal; the TRAH path (need_diag=false) fills only the active diagonal.
 /// L-independent closed-shell RV is handled by scf::build_jk_cache (SCF-only).
 ///
-/// Allocations of reel.V_xc_alpha_L/V_xc_beta_L/E_xc_L/tr_D_Vxc_*_L
-/// stay sized to catalog.data->n_microstates (stable slot indexing); only the
-/// cassette-listed slots are filled per call. Post-SCF calls reuse the SCF
-/// JK cache and call this directly to fill missing L's.
+/// Allocations of reel.Vxc_arows_*_L/Vxc_diag_*_L/E_xc_L/tr_D_Vxc_*_L stay sized to
+/// catalog.data->n_microstates (stable slot indexing); only the cassette-listed slots
+/// are filled per call. Post-SCF calls reuse the SCF JK cache to fill missing L's.
 ///
 /// Pre:
 ///   reel.base_densities populated by scf::build_base_densities.
-///   C_core_active_buffer: filled by REKS::fill_C_core_active() before call.
+///   Ca_full: Fock-basis MOs (reel.Ca_fock_transform); active_mo contiguous (Ncore+i).
 /// `microstate_Ls` is the explicit work set (global catalog L), a subset of
 /// `cassette`'s own pool; occupation is read via cassette.microstate(L), so the
 /// owning cassette drives the build (the post-SCF gap passes each si_cassette its
 /// own out-of-SCF-live-set L's).
 /// Post:
-///   reel.V_xc_alpha_L[L] / V_xc_beta_L[L] / E_xc_L[L] populated for L in
-///     microstate_Ls when needs_xc.
-///   reel.tr_D_Vxc_a/b_L populated for those L's; zeroed (whole array)
-///     when !needs_xc and not yet allocated.
+///   reel.Vxc_arows_a/b_L[L] / Vxc_diag_a/b_L[L] / E_xc_L[L] / tr_D_Vxc_a/b_L[L]
+///     populated for L in microstate_Ls when needs_xc; reel.V_acc_xc_a/b accumulated.
+///   reel.tr_D_Vxc_a/b_L zeroed (whole array) when !needs_xc and not yet allocated.
 void build_microstate_xc(
     studio::Reel&                   reel,
     const studio::Cassette&         cassette,
@@ -221,7 +223,7 @@ void add_exchange_pattern(SharedMatrix out, const studio::Reel& reel,
 ///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated by
 ///     scf::build_jk_cache.
 ///   reel.base_densities populated by scf::build_base_densities.
-///   reel.V_xc_alpha_L / reel.V_xc_beta_L populated for those L's by
+///   reel.Vxc_arows_a/b_L / Vxc_diag_a/b_L populated for those L's by
 ///     build_microstate_xc when functional.needs_xc().
 /// Post:
 ///   reel.E_Fa_L[L] / reel.E_Fb_L[L] populated for the L's.
