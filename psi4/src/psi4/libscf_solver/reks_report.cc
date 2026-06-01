@@ -82,11 +82,16 @@ std::string si_config_name(const studio::Cassette& cassette, int K) {
     return "cfg" + std::to_string(K);
 }
 
-std::string method_label(const studio::Cassette& cassette, int n_sa, int n_si) {
+std::string method_label(const studio::Cassette& sa_pool, int n_si) {
+    // n_sa = SA-ensemble size = configs + runtime extra determinants. An extra
+    // bare determinant carries an SA weight and contributes to E[SA-REKS], so it
+    // counts as an SA state (e.g. 4 configs + |a,b,c,d,e,f| -> 5SA).
+    const int n_sa = static_cast<int>(sa_pool.K_indices.size())
+                   + sa_pool.n_extra_microstates();
     // Assumes REKS(N,N): n_electrons == n_active_orbitals. True for all current
     // variants. If future REKS(N,M) with N != M is added, CatalogData must
     // expose n_electrons explicitly (single int field, generator extension).
-    const int M = cassette.n_active_orbitals();
+    const int M = sa_pool.n_active_orbitals();
     std::string s;
     if (n_si > 0 && n_si != n_sa) s = std::to_string(n_si) + "SI-";
     s += std::to_string(n_sa) + "SA-REKS(" + std::to_string(M) + "," +
@@ -223,9 +228,57 @@ void print_sa_pool(const studio::Cassette& sa) {
     outfile->Printf("\n");
 }
 
+void print_sa_energy_decomposition(const studio::Cassette&    sa,
+                                   const std::vector<double>& e_config,
+                                   const std::vector<double>& e_extra,
+                                   double e_sa, double e_pen, double e_vv10) {
+    // Rows in the same order as print_sa_pool: configs (by K_indices) then extras.
+    struct Row { std::string name; double w, e; };
+    std::vector<Row> rows;
+    for (size_t i = 0; i < sa.K_indices.size(); ++i) {
+        const int K = sa.K_indices[i];
+        rows.push_back({si_config_name(sa, K), sa.w_configs[K],
+                        i < e_config.size() ? e_config[i] : 0.0});
+    }
+    for (int e = 0; e < sa.n_extra_microstates(); ++e) {
+        const std::string label = microstate_label(sa, sa.n_catalog_microstates() + e);
+        rows.push_back({label, sa.extra_weights[e],
+                        e < static_cast<int>(e_extra.size()) ? e_extra[e] : 0.0});
+    }
+    if (rows.empty()) return;
+
+    int wname = 6;  // at least as wide as the "config" header
+    for (const Row& r : rows) wname = std::max(wname, static_cast<int>(r.name.size()));
+
+    // Field widths: name(wname) sp weight(11) sp E(20) sp w*E(20).
+    const int prefix_w = wname + 1 + 11 + 1 + 20 + 1;  // columns before the final value
+    const int rule_w   = prefix_w + 20;
+    const std::string rule(rule_w, '-');
+
+    outfile->Printf("\n   => SA-REKS Energy Decomposition <=\n\n");
+    outfile->Printf("    %-*s %11s %20s %20s\n", wname, "config", "weight",
+                    "E(config) [Eh]", "w * E(config)");
+    outfile->Printf("    %s\n", rule.c_str());
+    for (const Row& r : rows)
+        outfile->Printf("    %-*s %11.6f %20.12f %20.12f\n", wname, r.name.c_str(),
+                        r.w, r.e, r.w * r.e);
+    outfile->Printf("    %s\n", rule.c_str());
+    outfile->Printf("    %-*s%20.12f\n", prefix_w, "E[SA-REKS]", e_sa);
+
+    if (e_pen != 0.0 || e_vv10 != 0.0) {
+        if (e_pen != 0.0)
+            outfile->Printf("    %-*s%20.12f\n", prefix_w, "IPR Penalty Energy", e_pen);
+        if (e_vv10 != 0.0)
+            outfile->Printf("    %-*s%20.12f\n", prefix_w, "VV10 Nonlocal Energy", e_vv10);
+        outfile->Printf("    %s\n", rule.c_str());
+        outfile->Printf("    %-*s%20.12f\n", prefix_w, "Total Energy",
+                        e_sa + e_pen + e_vv10);
+    }
+    outfile->Printf("\n");
+}
+
 void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
                    const studio::Cassette& sa) {
-    const int n_sa = static_cast<int>(sa.K_indices.size());
     std::vector<int> sa_set(sa.K_indices);
     std::sort(sa_set.begin(), sa_set.end());
 
@@ -246,7 +299,7 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
         const int dim = static_cast<int>(c.K_indices.size());
         outfile->Printf("      cassette  dim  label\n");
         outfile->Printf("      %-8zu  %-4d %s\n", e, dim,
-                        method_label(c, n_sa, dim).c_str());
+                        method_label(sa, dim).c_str());
 
         int wname = 6;  // size the config column to the widest pool name
         for (int K : c.K_indices)

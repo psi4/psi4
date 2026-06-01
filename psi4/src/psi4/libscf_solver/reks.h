@@ -485,8 +485,9 @@ class REKS : public HF {
                                       const reks::SIResult& sir) const;
 
     /// Per-active-orbital occupations from n-/m-geminals plus orbital energies
-    /// and the geminal pair partitioning of every available scheme.
-    void print_fon_table() const;
+    /// and the geminal pair partitioning of every scheme the cassette spans.
+    /// n-FON rows for n-layer schemes, m-FON rows for every m-layer scheme.
+    void print_fon_table(const reks::studio::Cassette& cassette) const;
 
     /// Trans dipoles + oscillator strengths (K labels module).
     void print_state_dipoles(const SIProperties& props, int K,

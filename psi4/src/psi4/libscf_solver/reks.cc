@@ -483,6 +483,22 @@ void REKS::form_V() {
 }
 
 void REKS::finalize() {
+    // Converged numeric form of the header's E[SA-REKS] equation, printed right
+    // after the Energetics block (finalize runs after scf_print_energies).
+    if (catalog_.data && !sa_cassette_.K_indices.empty()) {
+        std::vector<double> e_config;
+        e_config.reserve(sa_cassette_.K_indices.size());
+        for (int K : sa_cassette_.K_indices) e_config.push_back(get_config_energy(K));
+        std::vector<double> e_extra;
+        const int n_extra = sa_cassette_.n_extra_microstates();
+        e_extra.reserve(n_extra);
+        for (int e = 0; e < n_extra; ++e)
+            e_extra.push_back(reel_.E_L[sa_cassette_.n_catalog_microstates() + e]);
+        reks::report::print_sa_energy_decomposition(
+            sa_cassette_, e_config, e_extra,
+            energies_["REKS SA"], energies_["IPR Penalty"], energies_["VV10"]);
+    }
+
     print_ipr_final_diagnostic();
 
     reel_.lagrangians_frozen = true;
@@ -587,7 +603,7 @@ void REKS::finalize() {
 
                 reks::report::print_microstate_energies(
                     sa_cassette_, cassette.microstates_active, reel_.E_L);
-                print_fon_table();
+                print_fon_table(cassette);
 
                 // Per-cassette pair_eris over all canonical active orbital pairs
                 // (k<l). The full set covers any (p,q,s,t) pq printed in the
@@ -5554,7 +5570,6 @@ REKS::SIProperties REKS::compute_state_properties(
 void REKS::print_state_properties_header(const reks::studio::Cassette& cassette, int K) const {
     const std::string ml = reks::report::method_label(
         sa_cassette_,
-        static_cast<int>(sa_cassette_.K_indices.size()),
         static_cast<int>(cassette.K_indices.size()));
     outfile->Printf("\n  ==> %s State Properties (K=%d) <==\n\n", ml.c_str(), K);
 }
@@ -5766,7 +5781,6 @@ void REKS::print_state_natural(
 
     const std::string ml = reks::report::method_label(
         sa_cassette_,
-        static_cast<int>(sa_cassette_.K_indices.size()),
         static_cast<int>(cassette.K_indices.size()));
 
     const std::vector<int>& slice_K = cassette.K_indices;
@@ -6078,27 +6092,45 @@ void REKS::print_si_hamiltonian_overlap(const reks::studio::Cassette& cassette,
     }
 }
 
-void REKS::print_fon_table() const {
+void REKS::print_fon_table(const reks::studio::Cassette& cassette) const {
     const int n_active = static_cast<int>(active_mo_indices_.size());
     if (n_active <= 0 || !epsilon_a_) return;
 
-    // Distinct geminal scheme tags over the active n-geminal pool, in first-seen
-    // order. Each tag is one scheme to display; pairs and FONs come from the
-    // active n-/m-geminal pools filtered on the tag.
-    std::vector<int> scheme_tags;
-    for (int g : sa_cassette_.n_geminals_active) {
-        const int tag = sa_cassette_.n_geminal_templates()[g].scheme;
-        if (std::find(scheme_tags.begin(), scheme_tags.end(), tag) == scheme_tags.end()) {
-            scheme_tags.push_back(tag);
-        }
-    }
+    // Distinct geminal scheme tags over BOTH the active n- and m-geminal pools of
+    // the reported cassette. The n-layer (PPS) is typically one scheme (optimized
+    // in SCF); the m-layer (OSS) spans every scheme the cassette's configs read,
+    // each relaxed post-SCF into the global FON. A tag is shown if either layer
+    // has a geminal in it; n-FON / m-FON rows below are gated per layer.
+    auto add_unique = [](std::vector<int>& v, int x) {
+        if (std::find(v.begin(), v.end(), x) == v.end()) v.push_back(x);
+    };
+    std::vector<int> n_tags, m_tags;
+    for (int g : cassette.n_geminals_active)
+        add_unique(n_tags, cassette.n_geminal_templates()[g].scheme);
+    for (int g : cassette.m_geminals_active)
+        add_unique(m_tags, cassette.m_geminal_templates()[g].scheme);
+    std::vector<int> scheme_tags = n_tags;
+    for (int t : m_tags) add_unique(scheme_tags, t);
+    std::sort(scheme_tags.begin(), scheme_tags.end());
 
+    auto has_tag = [](const std::vector<int>& v, int tag) {
+        return std::find(v.begin(), v.end(), tag) != v.end();
+    };
+
+    enum class GeminalLayer { N, M };
     auto orb_letter = [&](int p) { return reks::report::orbital_label(p); };
+    // A scheme's pair partition is layer-independent (the same orbital pairing
+    // defines both its n- and m-geminals); read it from whichever layer the
+    // cassette activates for this tag, n-layer preferred.
     auto pair_partition_label = [&](int tag) {
         std::string out;
         bool first = true;
-        for (int g : sa_cassette_.n_geminals_active) {
-            const auto& gem = sa_cassette_.n_geminal_templates()[g];
+        const bool from_n = has_tag(n_tags, tag);
+        const auto& gems = from_n ? cassette.n_geminals_active
+                                  : cassette.m_geminals_active;
+        for (int g : gems) {
+            const auto& gem = from_n ? cassette.n_geminal_templates()[g]
+                                     : cassette.m_geminal_templates()[g];
             if (gem.scheme != tag) continue;
             if (!first) out += " & ";
             out += "(" + orb_letter(gem.orbitals[0]) + "," + orb_letter(gem.orbitals[1]) + ")";
@@ -6109,17 +6141,18 @@ void REKS::print_fon_table() const {
 
     // Geminal -> FONs by orbital position, filtered to the requested scheme tag.
     // `filled[k]` flags orbitals that participate in any pair of the scheme.
-    enum class GeminalLayer { N, M };
+    // FONs come from the global reel_.fon_state by catalog geminal index g:
+    // SA geminals hold their SCF value, SI-only geminals their post-SCF relaxation.
     auto build_fon = [&](GeminalLayer layer, int tag) {
         std::vector<double> fon(n_active, 0.0);
         std::vector<int> filled(n_active, 0);
         const auto& active_gems = (layer == GeminalLayer::N)
-                                      ? sa_cassette_.n_geminals_active
-                                      : sa_cassette_.m_geminals_active;
+                                      ? cassette.n_geminals_active
+                                      : cassette.m_geminals_active;
         for (int g : active_gems) {
             const auto& tmpl = (layer == GeminalLayer::N)
-                                   ? sa_cassette_.n_geminal_templates()[g]
-                                   : sa_cassette_.m_geminal_templates()[g];
+                                   ? cassette.n_geminal_templates()[g]
+                                   : cassette.m_geminal_templates()[g];
             if (tmpl.scheme != tag) continue;
             const int p = tmpl.orbitals[0];
             const int q = tmpl.orbitals[1];
@@ -6143,7 +6176,7 @@ void REKS::print_fon_table() const {
     outfile->Printf("\n    Fractional Occupation Numbers (active orbitals)\n");
     outfile->Printf("    %s\n", rule.c_str());
 
-    // One header line per scheme tag present in n_geminals_.
+    // One header line per scheme tag spanned by the cassette's geminals.
     for (size_t i = 0; i < scheme_tags.size(); ++i) {
         outfile->Printf("      %-14s Scheme %d: %s\n",
                         i == 0 ? "Geminal Pairs" : "",
@@ -6176,10 +6209,11 @@ void REKS::print_fon_table() const {
     }
     outfile->Printf("\n");
 
-    // One n-FON / m-FON pair of rows per scheme tag.
-    const bool have_m = static_cast<int>(sa_cassette_.m_geminals_active.size()) > 0;
+    // Per scheme tag: an n-FON row iff the cassette activates n-geminals in it
+    // (the SCF-optimized PPS layer), an m-FON row iff it activates m-geminals
+    // (the OSS layer, one row per scheme it spans).
     for (int tag : scheme_tags) {
-        {
+        if (has_tag(n_tags, tag)) {
             auto [n_fon, filled] = build_fon(GeminalLayer::N, tag);
             char header[32];
             std::snprintf(header, sizeof(header), "n-FON (Scheme%d)", tag);
@@ -6190,7 +6224,7 @@ void REKS::print_fon_table() const {
             }
             outfile->Printf("\n");
         }
-        if (have_m) {
+        if (has_tag(m_tags, tag)) {
             auto [m_fon, filled] = build_fon(GeminalLayer::M, tag);
             char header[32];
             std::snprintf(header, sizeof(header), "m-FON (Scheme%d)", tag);

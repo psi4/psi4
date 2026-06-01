@@ -57,9 +57,10 @@ std::string microstate_label(const studio::Cassette& cassette, int L);
 std::string si_config_name(const studio::Cassette& cassette, int K);
 
 /// Compound method label "<K>SI-<L>SA-REKS(N,M)", e.g. "18SI-3SA-REKS(4,4)".
-/// Drops SI prefix when n_si == 0 or n_si == n_sa.
-/// n_sa = SA configuration count (pool-specific), n_si = SI state count.
-std::string method_label(const studio::Cassette& cassette, int n_sa, int n_si);
+/// n_sa is derived from sa_pool: configs + runtime extra determinants (extras
+/// carry an SA weight, so they count as SA states). Drops SI prefix when
+/// n_si == 0 or n_si == n_sa. n_si = SI state count (the SI cassette dimension).
+std::string method_label(const studio::Cassette& sa_pool, int n_si);
 
 /// Adiabatic SI eigenstate energies (S0..S_{n-1}), one per line.
 /// No-op when sir.energies.empty().
@@ -105,6 +106,17 @@ void print_pairing_schemes(const studio::Cassette& sa);
 /// "SA pool": the K|config|weight|definition table over the SCF pool, runtime
 /// extra determinants as inline rows, weight sum, and the E[SA-REKS] equation.
 void print_sa_pool(const studio::Cassette& sa);
+
+/// "=> SA-REKS Energy Decomposition <=": the converged numeric counterpart of the
+/// header's E[SA-REKS] equation. One row per config (and per runtime extra
+/// determinant) with weight, E(config) = sum_L C_L^{K} E_L, and w * E(config);
+/// the contributions sum to E[SA-REKS] = e_sa. `e_config` is parallel to
+/// sa.K_indices, `e_extra` parallel to the extra determinants. When e_pen or
+/// e_vv10 is nonzero, appends IPR-penalty / VV10 / Total-Energy reconciliation rows.
+void print_sa_energy_decomposition(const studio::Cassette&    sa,
+                                   const std::vector<double>& e_config,
+                                   const std::vector<double>& e_extra,
+                                   double e_sa, double e_pen, double e_vv10);
 
 /// "SI pool": per SI cassette, a header (index, pool dim, method label via the
 /// cassette's OWN dim) and its K|config|definition table. A cassette whose config

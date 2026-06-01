@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <map>
 #include <string>
@@ -250,6 +251,17 @@ double run_nd_group(const studio::Cassette&      si_cassette,
         }
         return s;
     };
+    // Comma-joined FON vector at .8f -- resolves the near-boundary regime (UB = 2 - 1e-8).
+    auto fmt_vec = [](const std::vector<double>& v) {
+        std::string s;
+        char buf[32];
+        for (size_t i = 0; i < v.size(); ++i) {
+            if (i) s += ",";
+            std::snprintf(buf, sizeof(buf), "%.8f", v[i]);
+            s += buf;
+        }
+        return s;
+    };
 
     double best_E = std::numeric_limits<double>::infinity();
     std::vector<double> best_x = x_old;
@@ -263,25 +275,22 @@ double run_nd_group(const studio::Cassette&      si_cassette,
             best_x = result.fon;
         }
         if (debug_level >= 1) {
-            std::string seed_str;
-            for (int i = 0; i < N; ++i) {
-                if (i) seed_str += ",";
-                seed_str += std::to_string(seed[i]);
-            }
+            const std::string seed_str = fmt_vec(seed);
             const std::string g_str = fmt_g_list();
             // Per-NR-iter trace. result.history populated by
             // FONMicroSolver when cfg.debug_level >= 1.
             for (const auto& it : result.history) {
                 outfile->Printf("  fon_relax %s K=%d g=[%s] seed=[%s] "
-                                "iter=%d energy=%.10f grad_norm=%.2e step_norm=%.2e\n",
+                                "iter=%d fon=[%s] energy=%.10f grad_norm=%.2e step_norm=%.2e\n",
                                 side.name, K, g_str.c_str(), seed_str.c_str(),
-                                it.iter, it.energy, it.grad_norm, it.step_norm);
+                                it.iter, fmt_vec(it.fon).c_str(), it.energy,
+                                it.grad_norm, it.step_norm);
             }
             outfile->Printf("  fon_relax %s K=%d g=[%s] seed=[%s] "
-                            "FINAL iter=%d energy=%.10f conv=%d\n",
+                            "FINAL iter=%d fon=[%s] energy=%.10f conv=%d\n",
                             side.name, K, g_str.c_str(), seed_str.c_str(),
-                            result.nr_iterations, result.energy,
-                            result.converged ? 1 : 0);
+                            result.nr_iterations, fmt_vec(result.fon).c_str(),
+                            result.energy, result.converged ? 1 : 0);
         }
     }
     // Commit best_x to snap and compute delta.
