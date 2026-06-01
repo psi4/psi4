@@ -84,12 +84,20 @@ struct Reel {
     std::vector<double> tr_D_Vxc_a_L;
     std::vector<double> tr_D_Vxc_b_L;
 
-    // Per-microstate XC potentials/energies (global-L slots; matrices allocated
-    // active-only at init by allocate_active_matrices when needs_xc, null for HF;
-    // only the cassette L's are written per build_microstate_xc call).
-    std::vector<SharedMatrix> V_xc_alpha_L;
-    std::vector<SharedMatrix> V_xc_beta_L;
+    // Per-microstate XC (grid-direct). The full AO V_xc^L is never formed:
+    // the kernel UV::compute_V_microstates_mo emits only the MO quantities the SCF
+    // consumes -- active rows (n_active x nmo) + diagonal (nmo) of C^T V_xc^L C --
+    // plus the energy and self-trace scalars. Allocated active-only when needs_xc.
+    std::vector<SharedMatrix>        Vxc_arows_a_L;  // [L] n_active x nmo
+    std::vector<SharedMatrix>        Vxc_arows_b_L;
+    std::vector<std::vector<double>> Vxc_diag_a_L;   // [L] length nmo
+    std::vector<std::vector<double>> Vxc_diag_b_L;
     std::vector<double>       E_xc_L;
+
+    // E1 accumulators: the single C_L-weighted AO back-projection Sum_L C_L V_xc^L_{a,b},
+    // built once per build_microstate_xc, consumed by build_F_acc_MO for the F_acc bulk.
+    SharedMatrix V_acc_xc_a;  // nso x nso
+    SharedMatrix V_acc_xc_b;
 
     // Coupling Fock
     SharedMatrix F_reks;

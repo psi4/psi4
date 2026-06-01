@@ -172,8 +172,10 @@ void build_microstate_xc(
     int                           Ncore,
     psi::SuperFunctional&         functional,
     const std::shared_ptr<psi::UV>&  uv_potential,
-    const std::shared_ptr<psi::RV>&  rv_potential,
-    const SharedMatrix&           C_core_active_buffer);
+    const SharedMatrix&           Ca_full,
+    const std::vector<int>&       active_mo,
+    const std::vector<double>&    C_L,
+    bool                          need_diag);
 
 /// Which exchange terms enter the Fock and at what scale, read from the
 /// functional + JK.
@@ -257,8 +259,8 @@ void fill_missing_si_focks(
     int                                Ncore,
     psi::SuperFunctional&              functional,
     const std::shared_ptr<psi::UV>&    uv_potential,
-    const std::shared_ptr<psi::RV>&    rv_potential,
-    const SharedMatrix&                C_core_active_buffer,
+    const SharedMatrix&                Ca_full,
+    const std::vector<int>&            active_mo,
     psi::JK&                           jk,
     const SharedMatrix&                H);
 

@@ -71,12 +71,17 @@ void allocate_reel(Reel& reel,
     reel.tr_D_Vxc_a_L.assign(n_micro_total, 0.0);
     reel.tr_D_Vxc_b_L.assign(n_micro_total, 0.0);
 
-    // Per-microstate XC: full-size global-L pointer vectors (matrices are
-    // make_shared'd active-only on first build_microstate_xc), and the scalar
-    // XC energies. allocate_reel is the single sizing authority for all three.
-    reel.V_xc_alpha_L.assign(n_micro_total, SharedMatrix{});
-    reel.V_xc_beta_L .assign(n_micro_total, SharedMatrix{});
-    reel.E_xc_L      .assign(n_micro_total, 0.0);
+    // Per-microstate XC (grid-direct): full-size global-L vectors; the MO
+    // arows/diag are make_shared'd / sized active-only by allocate_active_matrices.
+    // allocate_reel is the single sizing authority.
+    reel.Vxc_arows_a_L.assign(n_micro_total, SharedMatrix{});
+    reel.Vxc_arows_b_L.assign(n_micro_total, SharedMatrix{});
+    reel.Vxc_diag_a_L .assign(n_micro_total, std::vector<double>{});
+    reel.Vxc_diag_b_L .assign(n_micro_total, std::vector<double>{});
+    reel.E_xc_L       .assign(n_micro_total, 0.0);
+    // E1 weighted-AO accumulators (single matrices, not per-L).
+    reel.V_acc_xc_a = std::make_shared<Matrix>("V_acc_xc_a", nsopi, nsopi);
+    reel.V_acc_xc_b = std::make_shared<Matrix>("V_acc_xc_b", nsopi, nsopi);
 
     reel.F_reks = std::make_shared<Matrix>("F_REKS (coupling)", nsopi, nsopi);
     // reel.F_reks_MO is lazy: nso x nso, created on first form_F.
@@ -112,12 +117,14 @@ void allocate_active_matrices(Reel&            reel,
             reel.F_MO_arows_b_L[L] = std::make_shared<Matrix>(
                 "F_MO_arows_b L=" + std::to_string(L), n_active, nso);
         }
-        // XC potentials: only for DFT; HF leaves them null.
-        if (needs_xc && !reel.V_xc_alpha_L[L]) {
-            reel.V_xc_alpha_L[L] = std::make_shared<Matrix>(
-                "V_xc_alpha L=" + std::to_string(L), nsopi, nsopi);
-            reel.V_xc_beta_L[L]  = std::make_shared<Matrix>(
-                "V_xc_beta L=" + std::to_string(L), nsopi, nsopi);
+        // XC MO arows/diag (grid-direct): only for DFT; HF leaves them null.
+        if (needs_xc && !reel.Vxc_arows_a_L[L]) {
+            reel.Vxc_arows_a_L[L] = std::make_shared<Matrix>(
+                "Vxc_arows_a L=" + std::to_string(L), n_active, nso);
+            reel.Vxc_arows_b_L[L] = std::make_shared<Matrix>(
+                "Vxc_arows_b L=" + std::to_string(L), n_active, nso);
+            reel.Vxc_diag_a_L[L].assign(nso, 0.0);
+            reel.Vxc_diag_b_L[L].assign(nso, 0.0);
         }
     }
 

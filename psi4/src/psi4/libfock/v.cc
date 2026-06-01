@@ -3461,6 +3461,387 @@ void UV::compute_V_microstates(SharedMatrix C_subset,
 
     timer_off("UV: Form V");
 }
+
+void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
+                                  int Ncore, int n_active,
+                                  const std::vector<int>& active_mo,
+                                  const std::vector<std::vector<double>>& occ_alpha,
+                                  const std::vector<std::vector<double>>& occ_beta,
+                                  const std::vector<double>& C_L,
+                                  std::vector<SharedMatrix>& arows_a,
+                                  std::vector<SharedMatrix>& arows_b,
+                                  std::vector<std::vector<double>>& diag_a,
+                                  std::vector<std::vector<double>>& diag_b,
+                                  std::vector<double>& tr_a,
+                                  std::vector<double>& tr_b,
+                                  std::vector<double>& E_xc,
+                                  SharedMatrix V_acc_a,
+                                  SharedMatrix V_acc_b,
+                                  bool need_diag) {
+    timer_on("UV: Form V mo");
+
+    const int n_micro = static_cast<int>(occ_alpha.size());
+    if (n_micro == 0) { timer_off("UV: Form V mo"); return; }
+    if (AO2USO_) throw PSIEXCEPTION("UV::compute_V_microstates_mo: symmetry (AO2USO_) not supported; REKS runs C1.");
+    if (functional_->needs_grac()) throw PSIEXCEPTION("UV::compute_V_microstates_mo: GRAC not supported.");
+
+    const int nmo   = Ca_full->colspi()[0];
+    const int n_p   = Ncore + n_active;        // occupied+active columns participating in rho
+    const int nact  = n_active;
+    const int ansatz = functional_->ansatz();
+    const int max_functions = grid_->max_functions();
+    const int max_points = grid_->max_points();
+    if (Ca_full->rowspi()[0] != nbf_)
+        throw PSIEXCEPTION("UV::compute_V_microstates_mo: Ca_full row count must equal nbf.");
+    for (int L = 0; L < n_micro; ++L)
+        if ((int)occ_alpha[L].size() != n_p || (int)occ_beta[L].size() != n_p)
+            throw PSIEXCEPTION("UV::compute_V_microstates_mo: occupation length must equal Ncore+n_active.");
+    // The active-row contraction reads chi columns [Ncore, Ncore+n_active); that requires
+    // the active MOs to be exactly the contiguous block after the core.
+    for (int i = 0; i < n_active; ++i)
+        if (active_mo[i] != Ncore + i)
+            throw PSIEXCEPTION("UV::compute_V_microstates_mo: active MOs must be contiguous (active_mo[i]==Ncore+i).");
+
+    // Zero outputs and E1 accumulators.
+    for (int L = 0; L < n_micro; ++L) {
+        arows_a[L]->zero(); arows_b[L]->zero();
+        diag_a[L].assign(nmo, 0.0); diag_b[L].assign(nmo, 0.0);
+        tr_a[L] = tr_b[L] = E_xc[L] = 0.0;
+    }
+    V_acc_a->zero(); V_acc_b->zero();
+
+    // Per-thread scratch.
+    std::vector<SharedMatrix> Cloc_T(num_threads_);
+    std::vector<SharedMatrix> Chi_T(num_threads_), Chx_T(num_threads_), Chy_T(num_threads_), Chz_T(num_threads_);
+    std::vector<SharedMatrix> TAPa_T(num_threads_), TAPb_T(num_threads_), Td_T(num_threads_);
+    std::vector<SharedMatrix> TapAcc_a_T(num_threads_), TapAcc_b_T(num_threads_);
+    std::vector<SharedMatrix> Vacc_a_T(num_threads_), Vacc_b_T(num_threads_);
+    std::vector<SharedMatrix> Vloc_T(num_threads_), MbpT_T(num_threads_);  // E1 back-proj scratch
+    // Cheap-arows scratch (no full-MO TAP): M1 = chi_act^T Tap (nact x nlocal),
+    // TAP_act = Tap @ Cloc_act (npoints x nact).
+    std::vector<SharedMatrix> M1a_T(num_threads_), M1b_T(num_threads_), TAa_T(num_threads_), TAb_T(num_threads_);
+    // Per-thread per-L MO accumulators (flat): arows n_micro*nact*nmo, diag n_micro*nmo.
+    std::vector<std::vector<double>> arA_T(num_threads_), arB_T(num_threads_), diA_T(num_threads_), diB_T(num_threads_);
+    std::vector<std::vector<double>> trA_T(num_threads_), trB_T(num_threads_), excT(num_threads_);
+    std::vector<std::vector<double>> stauA_T(num_threads_), stauB_T(num_threads_);  // meta E1 per-point
+    for (size_t t = 0; t < num_threads_; ++t) {
+        Cloc_T[t] = std::make_shared<Matrix>("Cloc", max_functions, nmo);
+        Chi_T[t] = std::make_shared<Matrix>("chi", max_points, nmo);
+        M1a_T[t] = std::make_shared<Matrix>("M1a", n_active, max_functions);
+        M1b_T[t] = std::make_shared<Matrix>("M1b", n_active, max_functions);
+        TAa_T[t] = std::make_shared<Matrix>("TAa", max_points, n_active);
+        TAb_T[t] = std::make_shared<Matrix>("TAb", max_points, n_active);
+        // Full-MO TAP only needed for the per-L diagonal (GVB-DIIS); skipped on the TRAH path.
+        if (need_diag) {
+            TAPa_T[t] = std::make_shared<Matrix>("TAPa", max_points, nmo);
+            TAPb_T[t] = std::make_shared<Matrix>("TAPb", max_points, nmo);
+        }
+        TapAcc_a_T[t] = std::make_shared<Matrix>("TapAcc_a", max_points, max_functions);
+        TapAcc_b_T[t] = std::make_shared<Matrix>("TapAcc_b", max_points, max_functions);
+        Vacc_a_T[t] = std::make_shared<Matrix>("Vacc_a", nbf_, nbf_);
+        Vacc_b_T[t] = std::make_shared<Matrix>("Vacc_b", nbf_, nbf_);
+        Vloc_T[t] = std::make_shared<Matrix>("Vloc", max_functions, max_functions);
+        if (ansatz >= 2) MbpT_T[t] = std::make_shared<Matrix>("MbpT", max_points, max_functions);
+        if (ansatz >= 1) {
+            Chx_T[t] = std::make_shared<Matrix>("chix", max_points, nmo);
+            Chy_T[t] = std::make_shared<Matrix>("chiy", max_points, nmo);
+            Chz_T[t] = std::make_shared<Matrix>("chiz", max_points, nmo);
+        }
+        if (ansatz >= 2) Td_T[t] = std::make_shared<Matrix>("Td", max_points, nmo);
+        arA_T[t].assign((size_t)n_micro * nact * nmo, 0.0);
+        arB_T[t].assign((size_t)n_micro * nact * nmo, 0.0);
+        diA_T[t].assign((size_t)n_micro * nmo, 0.0);
+        diB_T[t].assign((size_t)n_micro * nmo, 0.0);
+        trA_T[t].assign(n_micro, 0.0);
+        trB_T[t].assign(n_micro, 0.0);
+        excT[t].assign(n_micro, 0.0);
+        if (ansatz >= 2) { stauA_T[t].assign(max_points, 0.0); stauB_T[t].assign(max_points, 0.0); }
+    }
+
+    double** Ca_p = Ca_full->pointer();
+
+#pragma omp parallel num_threads(num_threads_)
+    {
+        int rank = 0;
+#ifdef _OPENMP
+        rank = omp_get_thread_num();
+#endif
+        auto pworker = point_workers_[rank];
+        auto fworker = functional_workers_[rank];
+        double** Cloc = Cloc_T[rank]->pointer();
+        double** chi  = Chi_T[rank]->pointer();
+        double** chix = (ansatz >= 1) ? Chx_T[rank]->pointer() : nullptr;
+        double** chiy = (ansatz >= 1) ? Chy_T[rank]->pointer() : nullptr;
+        double** chiz = (ansatz >= 1) ? Chz_T[rank]->pointer() : nullptr;
+        double** TAPa = need_diag ? TAPa_T[rank]->pointer() : nullptr;
+        double** TAPb = need_diag ? TAPb_T[rank]->pointer() : nullptr;
+        double** M1a  = M1a_T[rank]->pointer();
+        double** M1b  = M1b_T[rank]->pointer();
+        double** TAa  = TAa_T[rank]->pointer();
+        double** TAb  = TAb_T[rank]->pointer();
+        double** Td   = (ansatz >= 2) ? Td_T[rank]->pointer() : nullptr;
+        double** TapAcc_a = TapAcc_a_T[rank]->pointer();
+        double** TapAcc_b = TapAcc_b_T[rank]->pointer();
+        double** Vacc_a_p = Vacc_a_T[rank]->pointer();
+        double** Vacc_b_p = Vacc_b_T[rank]->pointer();
+        double** Vloc_p   = Vloc_T[rank]->pointer();
+        double** MbpT     = (ansatz >= 2) ? MbpT_T[rank]->pointer() : nullptr;
+        double* arA = arA_T[rank].data();
+        double* arB = arB_T[rank].data();
+        double* diA = diA_T[rank].data();
+        double* diB = diB_T[rank].data();
+        double* trAr = trA_T[rank].data();
+        double* trBr = trB_T[rank].data();
+        double* excr = excT[rank].data();
+        double* stauA = (ansatz >= 2) ? stauA_T[rank].data() : nullptr;
+        double* stauB = (ansatz >= 2) ? stauB_T[rank].data() : nullptr;
+        // AO-basis per-microstate weighted potential (LSDA+GGA symmetric part).
+        auto Tap_a_mat = pworker->scratch()[0];
+        auto Tap_b_mat = pworker->scratch()[1];
+        double** Tap_a = Tap_a_mat->pointer();
+        double** Tap_b = Tap_b_mat->pointer();
+
+#pragma omp for schedule(guided)
+        for (size_t Q = 0; Q < grid_->blocks().size(); ++Q) {
+            auto block = grid_->blocks()[Q];
+            const int npoints = block->npoints();
+            const double* w = block->w();
+            const auto& function_map = block->functions_local_to_global();
+            const int nlocal = static_cast<int>(function_map.size());
+
+            pworker->prepare_basis_only(block, false);
+            auto phi_mat = pworker->basis_value("PHI");
+            const int coll_funcs = phi_mat->ncol();
+            double** phi = phi_mat->pointer();
+            double** phix = nullptr; double** phiy = nullptr; double** phiz = nullptr;
+            if (ansatz >= 1) {
+                phix = pworker->basis_value("PHI_X")->pointer();
+                phiy = pworker->basis_value("PHI_Y")->pointer();
+                phiz = pworker->basis_value("PHI_Z")->pointer();
+            }
+            // chi = phi @ Cloc over ALL nmo MO columns (Cloc = local AO rows of Ca_full).
+            build_microstate_chi(npoints, nlocal, nmo, ansatz, coll_funcs, Ca_p, function_map,
+                                 phi, phix, phiy, phiz, Cloc, chi, chix, chiy, chiz);
+
+            // Per-block E1 weighted-AO accumulator (reset).
+            for (int P = 0; P < npoints; ++P) {
+                std::fill(TapAcc_a[P], TapAcc_a[P] + nlocal, 0.0);
+                std::fill(TapAcc_b[P], TapAcc_b[P] + nlocal, 0.0);
+            }
+            if (ansatz >= 2) { std::fill(stauA, stauA + npoints, 0.0); std::fill(stauB, stauB + npoints, 0.0); }
+
+            auto& point_values = pworker->point_values();
+            double* rho_a = point_values["RHO_A"]->pointer();
+            double* rho_b = point_values["RHO_B"]->pointer();
+            double* rho_ax=nullptr;double* rho_ay=nullptr;double* rho_az=nullptr;
+            double* rho_bx=nullptr;double* rho_by=nullptr;double* rho_bz=nullptr;
+            double* gamma_aa=nullptr;double* gamma_ab=nullptr;double* gamma_bb=nullptr;
+            double* tau_a=nullptr;double* tau_b=nullptr;
+            if (ansatz >= 1) {
+                rho_ax=point_values["RHO_AX"]->pointer(); rho_ay=point_values["RHO_AY"]->pointer(); rho_az=point_values["RHO_AZ"]->pointer();
+                rho_bx=point_values["RHO_BX"]->pointer(); rho_by=point_values["RHO_BY"]->pointer(); rho_bz=point_values["RHO_BZ"]->pointer();
+                gamma_aa=point_values["GAMMA_AA"]->pointer(); gamma_ab=point_values["GAMMA_AB"]->pointer(); gamma_bb=point_values["GAMMA_BB"]->pointer();
+            }
+            if (ansatz >= 2) { tau_a=point_values["TAU_A"]->pointer(); tau_b=point_values["TAU_B"]->pointer(); }
+
+            for (int L = 0; L < n_micro; ++L) {
+                const double* fa = occ_alpha[L].data();
+                const double* fb = occ_beta[L].data();
+                const double cl = C_L[L];
+
+                accumulate_microstate_rho_channel(npoints, n_p, ansatz, 1.0, fa, chi, chix, chiy, chiz,
+                                                  rho_a, rho_ax, rho_ay, rho_az, gamma_aa, tau_a);
+                accumulate_microstate_rho_channel(npoints, n_p, ansatz, 1.0, fb, chi, chix, chiy, chiz,
+                                                  rho_b, rho_bx, rho_by, rho_bz, gamma_bb, tau_b);
+                if (ansatz >= 1)
+                    for (int P = 0; P < npoints; ++P)
+                        gamma_ab[P] = rho_ax[P]*rho_bx[P] + rho_ay[P]*rho_by[P] + rho_az[P]*rho_bz[P];
+
+                auto& vals = fworker->compute_functional(point_values, npoints);
+                double* zk = vals["V"]->pointer();
+                excr[L] += C_DDOT(npoints, w, 1, zk, 1);
+
+                double* v_rho_a = vals["V_RHO_A"]->pointer();
+                double* v_rho_b = vals["V_RHO_B"]->pointer();
+                double* v_gamma_aa=nullptr;double* v_gamma_ab=nullptr;double* v_gamma_bb=nullptr;
+                double* v_tau_a=nullptr;double* v_tau_b=nullptr;
+                if (ansatz >= 1) { v_gamma_aa=vals["V_GAMMA_AA"]->pointer(); v_gamma_ab=vals["V_GAMMA_AB"]->pointer(); v_gamma_bb=vals["V_GAMMA_BB"]->pointer(); }
+                if (ansatz >= 2) { v_tau_a=vals["V_TAU_A"]->pointer(); v_tau_b=vals["V_TAU_B"]->pointer(); }
+
+                // trace tr(D_base^s V_xc^s) = sum_P w[v_rho rho + 2 v_gamma_ss|grad|^2 + v_gamma_os grad.grad + 2 v_tau tau].
+                // meta factor 2: tau = 0.5 sum_d D phid phid, so tr(D V^tau) = sum_P v_tau w (2 tau).
+                double ta = 0.0, tb = 0.0;
+                for (int P = 0; P < npoints; ++P) { ta += w[P]*v_rho_a[P]*rho_a[P]; tb += w[P]*v_rho_b[P]*rho_b[P]; }
+                if (ansatz >= 1) {
+                    for (int P = 0; P < npoints; ++P) {
+                        const double ga = rho_ax[P]*rho_ax[P]+rho_ay[P]*rho_ay[P]+rho_az[P]*rho_az[P];
+                        const double gb = rho_bx[P]*rho_bx[P]+rho_by[P]*rho_by[P]+rho_bz[P]*rho_bz[P];
+                        const double gab = rho_ax[P]*rho_bx[P]+rho_ay[P]*rho_by[P]+rho_az[P]*rho_bz[P];
+                        ta += w[P]*(2.0*v_gamma_aa[P]*ga + v_gamma_ab[P]*gab);
+                        tb += w[P]*(2.0*v_gamma_bb[P]*gb + v_gamma_ab[P]*gab);
+                    }
+                }
+                if (ansatz >= 2)
+                    for (int P = 0; P < npoints; ++P) { ta += 2.0*w[P]*v_tau_a[P]*tau_a[P]; tb += 2.0*w[P]*v_tau_b[P]*tau_b[P]; }
+                trAr[L] += ta; trBr[L] += tb;
+
+                // Build AO weighted potential Tap_a/Tap_b (LSDA + GGA symmetric part), as in compute_V_microstates.
+                for (int P = 0; P < npoints; ++P) {
+                    std::fill(Tap_a[P], Tap_a[P] + nlocal, 0.0);
+                    std::fill(Tap_b[P], Tap_b[P] + nlocal, 0.0);
+                    C_DAXPY(nlocal, 0.5*v_rho_a[P]*w[P], phi[P], 1, Tap_a[P], 1);
+                    C_DAXPY(nlocal, 0.5*v_rho_b[P]*w[P], phi[P], 1, Tap_b[P], 1);
+                }
+                if (ansatz >= 1) {
+                    for (int P = 0; P < npoints; ++P) {
+                        const double ax = w[P]*(2.0*v_gamma_aa[P]*rho_ax[P]+v_gamma_ab[P]*rho_bx[P]);
+                        const double ay = w[P]*(2.0*v_gamma_aa[P]*rho_ay[P]+v_gamma_ab[P]*rho_by[P]);
+                        const double az = w[P]*(2.0*v_gamma_aa[P]*rho_az[P]+v_gamma_ab[P]*rho_bz[P]);
+                        const double bx = w[P]*(2.0*v_gamma_bb[P]*rho_bx[P]+v_gamma_ab[P]*rho_ax[P]);
+                        const double by = w[P]*(2.0*v_gamma_bb[P]*rho_by[P]+v_gamma_ab[P]*rho_ay[P]);
+                        const double bz = w[P]*(2.0*v_gamma_bb[P]*rho_bz[P]+v_gamma_ab[P]*rho_az[P]);
+                        C_DAXPY(nlocal, ax, phix[P], 1, Tap_a[P], 1);
+                        C_DAXPY(nlocal, ay, phiy[P], 1, Tap_a[P], 1);
+                        C_DAXPY(nlocal, az, phiz[P], 1, Tap_a[P], 1);
+                        C_DAXPY(nlocal, bx, phix[P], 1, Tap_b[P], 1);
+                        C_DAXPY(nlocal, by, phiy[P], 1, Tap_b[P], 1);
+                        C_DAXPY(nlocal, bz, phiz[P], 1, Tap_b[P], 1);
+                    }
+                }
+                // E1 accumulation: weighted AO potential (linear in C_L).
+                for (int P = 0; P < npoints; ++P) {
+                    C_DAXPY(nlocal, cl, Tap_a[P], 1, TapAcc_a[P], 1);
+                    C_DAXPY(nlocal, cl, Tap_b[P], 1, TapAcc_b[P], 1);
+                }
+
+                double* arAL = arA + (size_t)L*nact*nmo;
+                double* arBL = arB + (size_t)L*nact*nmo;
+
+                // arows[i][q] = (C^T V_xc^L C)[Ncore+i][q] over all nmo, WITHOUT the full-MO
+                // TAP (npoints*nmo*nlocal). With TAP = Tap @ Cloc:
+                //   chi_act^T TAP = (chi_act^T Tap) @ Cloc        [M1 (nact x nlocal) @ Cloc]
+                //   TAP_act^T chi = (Tap @ Cloc_act)^T @ chi      [TAP_act = npoints x nact]
+                // both O(nact*(nmo+npoints)*nlocal) << npoints*nmo*nlocal.
+                C_DGEMM('T','N', nact, nlocal, npoints, 1.0, &chi[0][Ncore], nmo, Tap_a[0], max_functions, 0.0, M1a[0], max_functions);
+                C_DGEMM('N','N', nact, nmo, nlocal, 1.0, M1a[0], max_functions, Cloc[0], nmo, 1.0, arAL, nmo);
+                C_DGEMM('N','N', npoints, nact, nlocal, 1.0, Tap_a[0], max_functions, &Cloc[0][Ncore], nmo, 0.0, TAa[0], n_active);
+                C_DGEMM('T','N', nact, nmo, npoints, 1.0, TAa[0], n_active, chi[0], nmo, 1.0, arAL, nmo);
+                C_DGEMM('T','N', nact, nlocal, npoints, 1.0, &chi[0][Ncore], nmo, Tap_b[0], max_functions, 0.0, M1b[0], max_functions);
+                C_DGEMM('N','N', nact, nmo, nlocal, 1.0, M1b[0], max_functions, Cloc[0], nmo, 1.0, arBL, nmo);
+                C_DGEMM('N','N', npoints, nact, nlocal, 1.0, Tap_b[0], max_functions, &Cloc[0][Ncore], nmo, 0.0, TAb[0], n_active);
+                C_DGEMM('T','N', nact, nmo, npoints, 1.0, TAb[0], n_active, chi[0], nmo, 1.0, arBL, nmo);
+
+                // Per-L MO diagonal over all nmo: needs the full-MO TAP. Consumed only by
+                // GVB-DIIS; skipped on the default TRAH path (need_diag=false).
+                if (need_diag) {
+                    double* diAL = diA + (size_t)L*nmo;
+                    double* diBL = diB + (size_t)L*nmo;
+                    C_DGEMM('N','N', npoints, nmo, nlocal, 1.0, Tap_a[0], max_functions, Cloc[0], nmo, 0.0, TAPa[0], nmo);
+                    C_DGEMM('N','N', npoints, nmo, nlocal, 1.0, Tap_b[0], max_functions, Cloc[0], nmo, 0.0, TAPb[0], nmo);
+                    for (int P = 0; P < npoints; ++P)
+                        for (int q = 0; q < nmo; ++q) { diAL[q] += 2.0*chi[P][q]*TAPa[P][q]; diBL[q] += 2.0*chi[P][q]*TAPb[P][q]; }
+                }
+
+                // meta contribution: sum_d (v_tau w) chi_d_i chi_d_q. Td = (v_tau w) chi_d
+                // (npoints x nmo) feeds the active-row GEMM; the diagonal (need_diag only)
+                // reuses Td. No full-MO TAP needed for the meta active rows.
+                if (ansatz >= 2) {
+                    double** chid_arr[3] = {chix, chiy, chiz};
+                    double* diAL = need_diag ? (diA + (size_t)L*nmo) : nullptr;
+                    double* diBL = need_diag ? (diB + (size_t)L*nmo) : nullptr;
+                    for (int d = 0; d < 3; ++d) {
+                        double** chid = chid_arr[d];
+                        for (int P = 0; P < npoints; ++P) {
+                            const double s = v_tau_a[P]*w[P];
+                            for (int q = 0; q < nmo; ++q) Td[P][q] = s*chid[P][q];
+                        }
+                        C_DGEMM('T','N', nact, nmo, npoints, 1.0, &chid[0][Ncore], nmo, Td[0], nmo, 1.0, arAL, nmo);
+                        if (need_diag)
+                            for (int P = 0; P < npoints; ++P) for (int q = 0; q < nmo; ++q) diAL[q] += chid[P][q]*Td[P][q];
+                    }
+                    for (int d = 0; d < 3; ++d) {
+                        double** chid = chid_arr[d];
+                        for (int P = 0; P < npoints; ++P) {
+                            const double s = v_tau_b[P]*w[P];
+                            for (int q = 0; q < nmo; ++q) Td[P][q] = s*chid[P][q];
+                        }
+                        C_DGEMM('T','N', nact, nmo, npoints, 1.0, &chid[0][Ncore], nmo, Td[0], nmo, 1.0, arBL, nmo);
+                        if (need_diag)
+                            for (int P = 0; P < npoints; ++P) for (int q = 0; q < nmo; ++q) diBL[q] += chid[P][q]*Td[P][q];
+                    }
+                    // E1 meta: STau += C_L v_tau w
+                    for (int P = 0; P < npoints; ++P) { stauA[P] += cl*v_tau_a[P]*w[P]; stauB[P] += cl*v_tau_b[P]*w[P]; }
+                }
+            }  // end L
+
+            // E1 back-projection of the C_L-weighted AO potential (ONE per block).
+            // V_acc += sym(phi^T TapAcc) + meta(phid^T diag(STau) phid).
+            for (int sp = 0; sp < 2; ++sp) {
+                double** TapAcc = (sp == 0) ? TapAcc_a : TapAcc_b;
+                double** Vp = (sp == 0) ? Vacc_a_p : Vacc_b_p;
+                double* stau = (sp == 0) ? stauA : stauB;
+                // V_loc = sym(phi^T TapAcc) (LSDA+GGA) + sum_d phid^T diag(STau) phid (meta).
+                C_DGEMM('T','N', nlocal, nlocal, npoints, 1.0, phi[0], coll_funcs, TapAcc[0], max_functions, 0.0, Vloc_p[0], max_functions);
+                for (int m = 0; m < nlocal; ++m)
+                    for (int n = 0; n <= m; ++n) { Vloc_p[m][n] = Vloc_p[n][m] = Vloc_p[m][n] + Vloc_p[n][m]; }
+                if (ansatz >= 2) {
+                    double** phid_arr[3] = {phix, phiy, phiz};
+                    for (int d = 0; d < 3; ++d) {
+                        double** phid = phid_arr[d];
+                        for (int P = 0; P < npoints; ++P)
+                            for (int ml = 0; ml < nlocal; ++ml) MbpT[P][ml] = stau[P]*phid[P][ml];
+                        C_DGEMM('T','N', nlocal, nlocal, npoints, 1.0, phid[0], coll_funcs, MbpT[0], max_functions, 1.0, Vloc_p[0], max_functions);
+                    }
+                }
+                for (int ml = 0; ml < nlocal; ++ml) {
+                    const int mg = function_map[ml];
+                    for (int nl = 0; nl < nlocal; ++nl) Vp[mg][function_map[nl]] += Vloc_p[ml][nl];
+                }
+            }
+        }  // end blocks
+
+#pragma omp critical
+        {
+            for (int L = 0; L < n_micro; ++L) {
+                E_xc[L] += excr[L]; tr_a[L] += trAr[L]; tr_b[L] += trBr[L];
+                double** ara = arows_a[L]->pointer(); double** arb = arows_b[L]->pointer();
+                const double* arAL = arA + (size_t)L*nact*nmo;
+                const double* arBL = arB + (size_t)L*nact*nmo;
+                for (int i = 0; i < nact; ++i)
+                    for (int q = 0; q < nmo; ++q) { ara[i][q] += arAL[(size_t)i*nmo+q]; arb[i][q] += arBL[(size_t)i*nmo+q]; }
+                const double* diAL = diA + (size_t)L*nmo;
+                const double* diBL = diB + (size_t)L*nmo;
+                for (int q = 0; q < nmo; ++q) { diag_a[L][q] += diAL[q]; diag_b[L][q] += diBL[q]; }
+            }
+            double** Va = V_acc_a->pointer(); double** Vb = V_acc_b->pointer();
+            double** va = Vacc_a_T[rank]->pointer(); double** vb = Vacc_b_T[rank]->pointer();
+            for (int m = 0; m < nbf_; ++m)
+                for (int n = 0; n < nbf_; ++n) { Va[m][n] += va[m][n]; Vb[m][n] += vb[m][n]; }
+        }
+    }  // end omp parallel
+
+    // The active-orbital XC diagonal (C^T V_xc C)[Ncore+i][Ncore+i] is consumed by the
+    // SCF effective-Fock diagonal even on the TRAH path. It equals arows[i][Ncore+i], so
+    // populate it from the active rows without the full-MO TAP. (need_diag=true already
+    // filled the full nmo diagonal via TAP.)
+    if (!need_diag) {
+        for (int L = 0; L < n_micro; ++L) {
+            double** ara = arows_a[L]->pointer();
+            double** arb = arows_b[L]->pointer();
+            for (int i = 0; i < nact; ++i) {
+                diag_a[L][Ncore + i] = ara[i][Ncore + i];
+                diag_b[L][Ncore + i] = arb[i][Ncore + i];
+            }
+        }
+    }
+
+    for (int L = 0; L < n_micro; ++L)
+        if (std::isnan(E_xc[L]))
+            throw PSIEXCEPTION("UV::compute_V_microstates_mo: XC energy NaN.");
+
+    timer_off("UV: Form V mo");
+}
+
 std::vector<SharedMatrix> UV::compute_fock_derivatives() {
     timer_on("UV: Form Fx");
 

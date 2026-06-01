@@ -255,6 +255,32 @@ class UV : public VBase {
                                std::vector<SharedMatrix>& V_beta,
                                std::vector<double>& E_xc);
 
+    /// Grid-direct microstate XC. For K microstates sharing the MO basis Ca_full
+    /// (all nmo columns), computes WITHOUT materializing a per-microstate AO V_xc:
+    ///   - E_xc[L], tr_a[L]=tr(rho^L_a V_xc^L_a), tr_b[L]   (self-trace, grid form);
+    ///   - arows_{a,b}[L] [n_active x nmo]: active MO rows of C^T V_xc^L C;
+    ///   - diag_{a,b}[L]  [nmo]:            diagonal of C^T V_xc^L C;
+    ///   - V_acc_{a,b} [nbf x nbf]: ONE C_L-weighted AO back-projection Sum_L C_L V_xc^L_{a,b}
+    ///     (E1) for the F_acc bulk.
+    /// occ over the first n_p = Ncore+n_active columns (active contiguous: active_mo[i]=Ncore+i).
+    /// Exact reorganization of the per-L back-projection.
+    void compute_V_microstates_mo(SharedMatrix Ca_full,
+                                  int Ncore, int n_active,
+                                  const std::vector<int>& active_mo,
+                                  const std::vector<std::vector<double>>& occ_alpha,
+                                  const std::vector<std::vector<double>>& occ_beta,
+                                  const std::vector<double>& C_L,
+                                  std::vector<SharedMatrix>& arows_a,
+                                  std::vector<SharedMatrix>& arows_b,
+                                  std::vector<std::vector<double>>& diag_a,
+                                  std::vector<std::vector<double>>& diag_b,
+                                  std::vector<double>& tr_a,
+                                  std::vector<double>& tr_b,
+                                  std::vector<double>& E_xc,
+                                  SharedMatrix V_acc_a,
+                                  SharedMatrix V_acc_b,
+                                  bool need_diag);
+
     void print_header() const override;
 };
 }

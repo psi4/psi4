@@ -782,11 +782,11 @@ void REKS::build_F_acc_MO() {
     reks::scf::add_coulomb_pattern(F_acc_AO, reel_, Ncore_, n_active, 4.0 * sumC, wJ2.data());
     reks::scf::add_exchange_pattern(F_acc_AO, reel_, Ncore_, n_active, pol, 2.0 * sumC, wJ.data());
     if (needs_xc) {
-        for (int L : sa_cassette_.microstates()) {
-            const double C_L = reel_.C_L[L];
-            F_acc_AO->axpy(C_L, reel_.V_xc_alpha_L[L]);
-            F_acc_AO->axpy(C_L, reel_.V_xc_beta_L[L]);
-        }
+        // Grid-direct E1: Sum_L C_L (V_xc_a^L + V_xc_b^L) was accumulated as a single
+        // AO back-projection by build_microstate_xc (reel_.V_acc_xc_{a,b}), using the same
+        // reel_.C_L refreshed at the top of build_sa_focks. No per-L AO V_xc to sum here.
+        F_acc_AO->add(reel_.V_acc_xc_a);
+        F_acc_AO->add(reel_.V_acc_xc_b);
     }
 
     // AO -> MO: F_acc_MO = C^T F_acc_AO C (single transform, both spins folded in).
@@ -2863,8 +2863,10 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     const std::size_t e_F_MO_b = vec_elems(reel_.F_MO_arows_b_L)
                                + diag_elems(reel_.F_MO_diag_b_L);
     const std::size_t e_F_acc  = mat_elems(reel_.F_acc_AO) + mat_elems(reel_.F_acc_MO);
-    const std::size_t e_Vxc_a  = vec_elems(reel_.V_xc_alpha_L);
-    const std::size_t e_Vxc_b  = vec_elems(reel_.V_xc_beta_L);
+    const std::size_t e_Vxc_a  = vec_elems(reel_.Vxc_arows_a_L) + diag_elems(reel_.Vxc_diag_a_L)
+                               + mat_elems(reel_.V_acc_xc_a);
+    const std::size_t e_Vxc_b  = vec_elems(reel_.Vxc_arows_b_L) + diag_elems(reel_.Vxc_diag_b_L)
+                               + mat_elems(reel_.V_acc_xc_b);
     const std::size_t e_Dbase  = vec_elems(reel_.base_densities);
     const std::size_t e_J_act  = vec_elems(reel_.J_act);
     const std::size_t e_K_act  = vec_elems(reel_.K_act);
@@ -2918,8 +2920,8 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     row_vec("F_MO_arows_a (MO)",     reel_.F_MO_arows_a_L, e_F_MO_a);
     row_vec("F_MO_arows_b (MO)",     reel_.F_MO_arows_b_L, e_F_MO_b);
     row_mat("reel_.F_acc_MO",        reel_.F_acc_MO,       e_F_acc);
-    row_vec("V_xc_alpha_L",       reel_.V_xc_alpha_L, e_Vxc_a);
-    row_vec("V_xc_beta_L",        reel_.V_xc_beta_L,  e_Vxc_b);
+    row_vec("Vxc_arows_a (MO)",   reel_.Vxc_arows_a_L, e_Vxc_a);
+    row_vec("Vxc_arows_b (MO)",   reel_.Vxc_arows_b_L, e_Vxc_b);
     row_vec("reel_.base_densities",    reel_.base_densities, e_Dbase);
     row_vec("reel_.J_act",              reel_.J_act,  e_J_act);
     row_vec("reel_.K_act",              reel_.K_act,  e_K_act);
@@ -3027,18 +3029,21 @@ void REKS::build_sa_focks() {
     }
     fill_C_core_active();
 
+    // Refresh microstate weights from the current FON BEFORE the XC build, so the
+    // C_L the grid-direct E1 accumulator folds into Sum_L C_L V_xc^L matches the C_L
+    // build_F_acc_MO consumes (FON is stable until form_F's combined_step).
+    // compute_weights is FON-only; compute_weighting_factors recomputes the same C_L later.
+    reks::scf::compute_weights(reel_, sa_cassette_, reel_.C_L);
+
     reks::scf::build_jk_cache(
         sa_cassette_, reel_, Ncore_, active_mo_indices_, Ca_, C_occ_cache_,
         *jk_, *functional_, Da_, Va_, rv_potential_,
         J_, K_, wK_, G_, vv10_E_rv_);
 
-    reks::scf::build_microstate_xc(
-        reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_,
-        uv_potential_, rv_potential_, C_core_active_buffer_);
-
-    // Snapshot the Fock-basis Ca once per SCF iter; build_sa_focks_MO and the
-    // post-SCF compute_si() reuse this basis (form_C may rotate Ca_ later).
-    // Shape is stable across iterations: allocate once, then copy in place.
+    // Snapshot the Fock-basis Ca once per SCF iter; the grid-direct XC kernel,
+    // build_sa_focks_MO, and the post-SCF compute_si() all reuse this basis (form_C
+    // may rotate Ca_ later). Snapshotted BEFORE build_microstate_xc so the kernel's
+    // chi tensor and the AO->MO transform share one MO basis. Shape stable: copy in place.
     if (!reel_.Ca_fock_transform ||
         reel_.Ca_fock_transform->rowspi() != Ca_->rowspi() ||
         reel_.Ca_fock_transform->colspi() != Ca_->colspi()) {
@@ -3046,6 +3051,15 @@ void REKS::build_sa_focks() {
     } else {
         reel_.Ca_fock_transform->copy(Ca_);
     }
+
+    // The per-L MO diagonal of V_xc is consumed only by the GVB-DIIS multishell Fock;
+    // the default TRAH path reads only the active rows. Build the diagonal (and its
+    // costly full-MO projection) only when GVB-DIIS is in use.
+    reks::scf::build_microstate_xc(
+        reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_,
+        uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, reel_.C_L,
+        /*need_diag=*/use_gvb_diis_);
+
     reks::scf::build_sa_focks_MO(
         reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_, *jk_, H_);
 
@@ -3089,7 +3103,7 @@ void REKS::compute_si() {
     // reel_.Ca_fock_transform.
     reks::scf::fill_missing_si_focks(
         reel_, sa_cassette_, si_cassettes_, Ncore_, *functional_,
-        uv_potential_, rv_potential_, C_core_active_buffer_, *jk_, H_);
+        uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, *jk_, H_);
 
     // E_L for the SI L's: populated from the cached SA Fock pipeline scalars over
     // the REAL-cassette union (each cassette's L's outside the SCF live set).

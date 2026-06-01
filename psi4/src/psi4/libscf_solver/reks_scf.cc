@@ -374,108 +374,57 @@ void build_microstate_xc(
     int                           Ncore,
     psi::SuperFunctional&         functional,
     const std::shared_ptr<psi::UV>&  uv_potential,
-    const std::shared_ptr<psi::RV>&  rv_potential,
-    const SharedMatrix&           C_core_active_buffer) {
+    const SharedMatrix&           Ca_full,
+    const std::vector<int>&       active_mo,
+    const std::vector<double>&    C_L,
+    bool                          need_diag) {
     timer_on("REKS: build_microstate_xc");
-    auto& V_xc_alpha_L = reel.V_xc_alpha_L;
-    auto& V_xc_beta_L  = reel.V_xc_beta_L;
-    auto& E_xc_L       = reel.E_xc_L;
-    const int n_active     = cassette.n_active_orbitals();
-    const auto& L_list     = microstate_Ls;
-    const int n_L          = static_cast<int>(L_list.size());
-
+    const int n_active = cassette.n_active_orbitals();
+    const int n_L      = static_cast<int>(microstate_Ls.size());
     const bool needs_xc = functional.needs_xc();
-    if (needs_xc && uv_potential) {
-        // Per-L occupation vectors (Ncore doubly + active) sized to the
-        // cassette L set; compute_V_microstates is subset-aware (its n_micro
-        // = occ_alpha.size()).
-        const int n_p = Ncore + n_active;
-        std::vector<std::vector<double>> occ_alpha(n_L,
-            std::vector<double>(n_p, 0.0));
-        std::vector<std::vector<double>> occ_beta(n_L,
-            std::vector<double>(n_p, 0.0));
-        for (int idx = 0; idx < n_L; ++idx) {
-            const int L = L_list[idx];
-            const auto& m = cassette.microstate(L);
-            for (int i = 0; i < Ncore; ++i) {
-                occ_alpha[idx][i] = 1.0;
-                occ_beta[idx][i]  = 1.0;
-            }
-            for (int i = 0; i < n_active; ++i) {
-                occ_alpha[idx][Ncore + i] = static_cast<double>(m.alpha[i]);
-                occ_beta[idx][Ncore + i]  = static_cast<double>(m.beta[i]);
-            }
-        }
-
-        // V_xc slots are allocated active-only at init (allocate_active_matrices,
-        // si_sa_active). compute_V_microstates zeroes each output V before
-        // accumulating, so no caller-side zero of a reused slot is needed.
-
-        // L-set-sized aliases for compute_V_microstates output, mapped to the
-        // catalog-indexed slots.
-        std::vector<SharedMatrix> V_xc_alpha_local(n_L);
-        std::vector<SharedMatrix> V_xc_beta_local(n_L);
-        std::vector<double>       E_xc_local(n_L, 0.0);
-        for (int idx = 0; idx < n_L; ++idx) {
-            const int L = L_list[idx];
-            V_xc_alpha_local[idx] = V_xc_alpha_L[L];
-            V_xc_beta_local[idx]  = V_xc_beta_L[L];
-        }
-
-        // Partition by closed-shell (occ_alpha == occ_beta, core always equal):
-        // closed -> restricted RV (half libxc, single back-projection, V_beta = V_alpha),
-        // open -> unrestricted UV (both channels).
-        std::vector<int> open_idx, closed_idx;
-        for (int idx = 0; idx < n_L; ++idx)
-            (occ_alpha[idx] == occ_beta[idx] ? closed_idx : open_idx).push_back(idx);
-
-        if (!open_idx.empty()) {
-            std::vector<std::vector<double>> oa, ob;
-            std::vector<SharedMatrix> va, vb;
-            std::vector<double> e(open_idx.size(), 0.0);
-            for (int idx : open_idx) {
-                oa.push_back(occ_alpha[idx]);
-                ob.push_back(occ_beta[idx]);
-                va.push_back(V_xc_alpha_local[idx]);
-                vb.push_back(V_xc_beta_local[idx]);
-            }
-            uv_potential->compute_V_microstates(C_core_active_buffer, oa, ob, va, vb, e);
-            for (size_t j = 0; j < open_idx.size(); ++j) E_xc_local[open_idx[j]] = e[j];
-        }
-
-        if (!closed_idx.empty()) {
-            if (!rv_potential) {
-                timer_off("REKS: build_microstate_xc");
-                throw PSIEXCEPTION("build_microstate_xc: rv_potential required for closed-shell microstates");
-            }
-            std::vector<std::vector<double>> oc;
-            std::vector<SharedMatrix> vc;
-            std::vector<double> e(closed_idx.size(), 0.0);
-            for (int idx : closed_idx) {
-                oc.push_back(occ_alpha[idx]);
-                vc.push_back(V_xc_alpha_local[idx]);
-            }
-            rv_potential->compute_V_microstates(C_core_active_buffer, oc, vc, e);
-            for (size_t j = 0; j < closed_idx.size(); ++j) {
-                const int idx = closed_idx[j];
-                E_xc_local[idx] = e[j];
-                V_xc_beta_local[idx]->copy(V_xc_alpha_local[idx]);
-            }
-        }
-
-        // Remap E_xc and cache tr(D . V_xc) for cassette L's.
-        for (int idx = 0; idx < n_L; ++idx) {
-            const int L = L_list[idx];
-            E_xc_L[L] = E_xc_local[idx];
-            const auto& m = cassette.microstate(L);
-            const int alpha_idx = studio::base_density_index(m, n_active, /*beta=*/false);
-            const int beta_idx  = studio::base_density_index(m, n_active, /*beta=*/true);
-            reel.tr_D_Vxc_a_L[L] =
-                reel.base_densities[alpha_idx]->vector_dot(V_xc_alpha_L[L]);
-            reel.tr_D_Vxc_b_L[L] =
-                reel.base_densities[beta_idx]->vector_dot(V_xc_beta_L[L]);
-        }
+    if (!needs_xc || !uv_potential || n_L == 0) {
+        timer_off("REKS: build_microstate_xc");
+        return;
     }
+
+    // Per-L occupations (Ncore doubly + active) and weights, in L-set order.
+    const int n_p = Ncore + n_active;
+    std::vector<std::vector<double>> occ_a(n_L, std::vector<double>(n_p, 0.0));
+    std::vector<std::vector<double>> occ_b(n_L, std::vector<double>(n_p, 0.0));
+    std::vector<double> cl(n_L, 0.0);
+    std::vector<SharedMatrix> ar_a(n_L), ar_b(n_L);
+    std::vector<std::vector<double>> di_a(n_L), di_b(n_L);
+    std::vector<double> tra(n_L, 0.0), trb(n_L, 0.0), exc(n_L, 0.0);
+    for (int idx = 0; idx < n_L; ++idx) {
+        const int L = microstate_Ls[idx];
+        const auto& m = cassette.microstate(L);
+        for (int i = 0; i < Ncore; ++i) { occ_a[idx][i] = 1.0; occ_b[idx][i] = 1.0; }
+        for (int i = 0; i < n_active; ++i) {
+            occ_a[idx][Ncore + i] = static_cast<double>(m.alpha[i]);
+            occ_b[idx][Ncore + i] = static_cast<double>(m.beta[i]);
+        }
+        cl[idx]   = C_L[L];
+        ar_a[idx] = reel.Vxc_arows_a_L[L];
+        ar_b[idx] = reel.Vxc_arows_b_L[L];
+    }
+
+    // Grid-direct microstate XC: MO active-rows/diagonal/energy/self-trace per L, and
+    // the single C_L-weighted AO back-projection Sum_L C_L V_xc^L for the F_acc bulk (E1).
+    // Closed-shell microstates pass through unrestricted (alpha==beta) -- numerically
+    // identical to the restricted KS potential, one code path.
+    uv_potential->compute_V_microstates_mo(
+        Ca_full, Ncore, n_active, active_mo, occ_a, occ_b, cl,
+        ar_a, ar_b, di_a, di_b, tra, trb, exc, reel.V_acc_xc_a, reel.V_acc_xc_b, need_diag);
+
+    for (int idx = 0; idx < n_L; ++idx) {
+        const int L = microstate_Ls[idx];
+        reel.Vxc_diag_a_L[L] = std::move(di_a[idx]);
+        reel.Vxc_diag_b_L[L] = std::move(di_b[idx]);
+        reel.E_xc_L[L]       = exc[idx];
+        reel.tr_D_Vxc_a_L[L] = tra[idx];
+        reel.tr_D_Vxc_b_L[L] = trb[idx];
+    }
+
     timer_off("REKS: build_microstate_xc");
 }
 
@@ -488,8 +437,6 @@ void build_sa_focks_MO(
     psi::JK&                           jk,
     const SharedMatrix&                H) {
     timer_on("REKS: SA Fock AO->MO transform");
-    const std::vector<SharedMatrix>& V_xc_alpha_L = reel.V_xc_alpha_L;
-    const std::vector<SharedMatrix>& V_xc_beta_L  = reel.V_xc_beta_L;
     const int n_active = cassette.n_active_orbitals();
 
     // Fock-basis MOs for the AO->MO transform; the caller snapshots these into
@@ -533,16 +480,18 @@ void build_sa_focks_MO(
         add_exchange_pattern(reel.F_alpha_AO_buffer, reel, Ncore, n_active, pol, 1.0, w_a.data());
         add_exchange_pattern(reel.F_beta_AO_buffer,  reel, Ncore, n_active, pol, 1.0, w_b.data());
 
-        if (needs_xc) {
-            reel.F_alpha_AO_buffer->add(V_xc_alpha_L[L]);
-            reel.F_beta_AO_buffer ->add(V_xc_beta_L[L]);
-        }
-
-        // Cache tr(D . F_AO) before the AO buffer is overwritten.
+        // Grid-direct: V_xc is NOT added to the AO Fock (no per-L AO matrix). The
+        // XC enters the compact MO Fock as the grid-direct arows/diag below, and the
+        // tr(D.V_xc) term is added to E_F* here so the microstate energy is unchanged.
+        // Cache tr(D . (H+J-K)) before the AO buffer is overwritten, then fold in tr(D.V_xc).
         reel.E_Fa_L[L] =
             reel.base_densities[alpha_idx]->vector_dot(reel.F_alpha_AO_buffer);
         reel.E_Fb_L[L] =
             reel.base_densities[beta_idx ]->vector_dot(reel.F_beta_AO_buffer);
+        if (needs_xc) {
+            reel.E_Fa_L[L] += reel.tr_D_Vxc_a_L[L];
+            reel.E_Fb_L[L] += reel.tr_D_Vxc_b_L[L];
+        }
 
         // AO -> MO compact store: consumers read only the full MO diagonal and
         // the active rows of F_MO = C^T F_AO C. Form G = F_AO C once (Tp scratch),
@@ -571,6 +520,23 @@ void build_sa_focks_MO(
             C_DGEMM('T', 'N', n_active, N, N, 1.0, &Cp[0][Ncore], Mn, Tp[0], N,
                     0.0, Farows_b[0], N);
         }
+
+        // Grid-direct XC: add the per-microstate MO diagonal + active rows of
+        // C^T V_xc^L C (computed on the grid by build_microstate_xc) into the
+        // compact MO Fock. The (H+J-K) part came from the transform above.
+        if (needs_xc) {
+            const double* vda = reel.Vxc_diag_a_L[L].data();
+            const double* vdb = reel.Vxc_diag_b_L[L].data();
+            double* Fdiag_a = reel.F_MO_diag_a_L[L].data();
+            double* Fdiag_b = reel.F_MO_diag_b_L[L].data();
+            for (int q = 0; q < N; ++q) { Fdiag_a[q] += vda[q]; Fdiag_b[q] += vdb[q]; }
+            double** Fara = reel.F_MO_arows_a_L[L]->pointer(0);
+            double** Farb = reel.F_MO_arows_b_L[L]->pointer(0);
+            double** vara = reel.Vxc_arows_a_L[L]->pointer(0);
+            double** varb = reel.Vxc_arows_b_L[L]->pointer(0);
+            for (int i = 0; i < n_active; ++i)
+                for (int q = 0; q < N; ++q) { Fara[i][q] += vara[i][q]; Farb[i][q] += varb[i][q]; }
+        }
     }
     timer_off("REKS: SA Fock AO->MO transform");
 }
@@ -582,8 +548,8 @@ void fill_missing_si_focks(
     int                                Ncore,
     psi::SuperFunctional&              functional,
     const std::shared_ptr<psi::UV>&    uv_potential,
-    const std::shared_ptr<psi::RV>&    rv_potential,
-    const SharedMatrix&                C_core_active_buffer,
+    const SharedMatrix&                Ca_full,
+    const std::vector<int>&            active_mo,
     psi::JK&                           jk,
     const SharedMatrix&                H) {
     // Build the post-SCF gap: microstates each SI cassette's Hamiltonian reads
@@ -600,8 +566,11 @@ void fill_missing_si_focks(
         }
         if (L_to_build.empty()) continue;
 
+        // Post-SCF gap: V_acc_xc is written but discarded (F_acc is SCF-only); the
+        // weights passed are the live reel.C_L (irrelevant to the per-L MO outputs).
+        // SI Hamiltonian never reads the per-L MO diagonal -> need_diag=false.
         build_microstate_xc(reel, si_cassette, L_to_build, Ncore, functional,
-                                  uv_potential, rv_potential, C_core_active_buffer);
+                                  uv_potential, Ca_full, active_mo, reel.C_L, /*need_diag=*/false);
         build_sa_focks_MO(reel, si_cassette, L_to_build, Ncore, functional, jk, H);
     }
 }
