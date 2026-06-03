@@ -465,12 +465,24 @@ class REKS : public HF {
         std::vector<double> osc_str;                      ///< [n_pairs]
     };
 
+    /// Cassette-independent dipole data for compute_state_properties: nuclear + core
+    /// dipole and the active-block MO dipole over the frozen orbitals (Ca_fock_transform).
+    struct DipoleIntegralCache {
+        std::array<double, 3> mu_nuc  = {0.0, 0.0, 0.0};
+        std::array<double, 3> mu_core = {0.0, 0.0, 0.0};
+        std::array<std::vector<double>, 3> d_act;   ///< [axis][p*N_act+q]
+    };
+
+    /// Build the cassette-independent dipole integrals (see DipoleIntegralCache).
+    DipoleIntegralCache build_dipole_integral_cache() const;
+
     /// Pure: permanent + transition dipoles + oscillator strengths for the given
     /// SI cassette and its diagonalized result. rho_diab is the prebuilt diabatic
-    /// 1-RDM tensor (rdm::diabatic), shared across the PostSCF consumers.
+    /// 1-RDM tensor (rdm::diabatic); dip is the cassette-independent dipole cache.
     SIProperties compute_state_properties(const reks::studio::Cassette& cassette,
                                           const reks::SIResult& sir,
-                                          const std::vector<double>& rho_diab) const;
+                                          const std::vector<double>& rho_diab,
+                                          const DipoleIntegralCache& dip) const;
 
     /// Always-on MO-consistency block (Ca vs Ca_fock_transform; window around active).
     void print_mo_consistency() const;

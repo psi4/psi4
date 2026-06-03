@@ -93,11 +93,7 @@ struct MicroSolverIterInfo {
     double energy;
     double grad_norm;
     double step_norm;
-    int ls_iterations;
     std::vector<double> fon;
-    std::vector<double> grad;
-    std::vector<double> hess;
-    std::vector<double> dx;
 };
 
 struct MicroSolverConfig {
@@ -151,7 +147,6 @@ public:
 
         for (int iter = 0; iter < cfg.max_nr_iter; ++iter) {
             auto grad = obj.gradient(result.fon);
-            auto hess = obj.hessian(result.fon);
 
             // Boundary masking: convergence check only; Newton step uses unmasked grad.
             double gnorm;
@@ -175,6 +170,9 @@ public:
                 result.total_ls_iterations = total_ls;
                 return result;
             }
+
+            // Hessian only needed for the Newton step; skip it on the converged iter.
+            auto hess = obj.hessian(result.fon);
 
             std::vector<double> dx;
             if (cfg.use_line_search) {
@@ -217,11 +215,7 @@ public:
                 info.energy = E_current;
                 info.grad_norm = gnorm;
                 info.step_norm = actual_step_norm;
-                info.ls_iterations = cfg.use_line_search ? total_ls : 0;
                 info.fon = result.fon;
-                info.grad = grad;
-                info.hess = hess;
-                info.dx = dx;
                 result.history.push_back(info);
             }
 
