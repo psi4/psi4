@@ -154,8 +154,8 @@ void print_pairing_schemes(const studio::Cassette& sa) {
     // Only the singlet manifold ships; the GVB(2,2) legend below is its canonical form.
     outfile->Printf("    Pairing schemes (GVB(2,2) geminal pairs)\n\n");
 
-    const studio::GeminalTemplate* tpl = sa.n_geminal_templates();
-    const int ng = sa.n_n_geminals();
+    const studio::GeminalTemplate* tpl = sa.geminal_templates();
+    const int ng = sa.n_geminals();
     std::vector<int> scheme_order;
     for (int g = 0; g < ng; ++g) {
         const int s = tpl[g].scheme;

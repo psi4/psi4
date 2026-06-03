@@ -38,9 +38,9 @@ namespace reks {
 namespace fon_relax {
 
 /// Per-SI-cassette FON output. Returned by value; caller writes it where needed.
+/// layers[gen] is the relaxed FON vector of generation gen (n, m, u, ...).
 struct Result {
-    std::vector<studio::GeminalFON> n_fons;
-    std::vector<studio::GeminalFON> m_fons;
+    std::array<std::vector<studio::GeminalFON>, studio::kMaxGen> layers;
 };
 
 /// State-specific FON relaxation for one si_cassette.

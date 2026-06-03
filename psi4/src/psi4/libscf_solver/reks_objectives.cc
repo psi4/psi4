@@ -47,11 +47,14 @@ namespace reks {
 // no external TU can evaluate energy/gradient at a stale FON snapshot.
 namespace {
 
-double n_geminal_target_energy(const studio::Cassette& sa_cassette,
-                               const studio::FONSnapshot& fons,
-                               const std::vector<double>& E_L,
-                               std::vector<double>& C_K_buf,
-                               std::vector<double>& C_L_buf) {
+// Generation-agnostic SA energy at a trial FON snapshot. E_SA = sum_L C_L E_L with
+// C_L = sum_K w_K C_L^(K)(fons); the snapshot already carries the trial FONs of every
+// generation, so one evaluator serves all of them.
+double geminal_target_energy(const studio::Cassette& sa_cassette,
+                             const studio::FONSnapshot& fons,
+                             const std::vector<double>& E_L,
+                             std::vector<double>& C_K_buf,
+                             std::vector<double>& C_L_buf) {
     const int n_micro = static_cast<int>(E_L.size());
     const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
 
@@ -75,162 +78,44 @@ double n_geminal_target_energy(const studio::Cassette& sa_cassette,
     return E;
 }
 
-std::vector<double>
-n_geminal_target_gradient(const studio::Cassette& sa_cassette,
-                          const studio::FONSnapshot& fons,
-                          const std::vector<double>& E_L) {
-    return REKSGradientEngine::compute_n_fon_gradient(sa_cassette, fons, E_L);
-}
-
-std::vector<double>
-n_geminal_target_hessian(const studio::Cassette& sa_cassette,
-                         const studio::FONSnapshot& fons,
-                         const std::vector<double>& E_L) {
-    return REKSGradientEngine::compute_n_fon_hessian(sa_cassette, fons, E_L);
-}
-
-double m_geminal_target_energy(const studio::Cassette& sa_cassette,
-                               const studio::FONSnapshot& fons,
-                               const std::vector<double>& E_L,
-                               std::vector<double>& C_K_buf) {
-    const int n_micro = static_cast<int>(E_L.size());
-    const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
-
-    if (static_cast<int>(C_K_buf.size()) < n_micro) C_K_buf.resize(n_micro);
-    double E = 0.0;
-    for (int k = 0; k < n_K; ++k) {
-        const int    K   = sa_cassette.K_indices[k];
-        const double w_K = sa_cassette.K_weights[k];
-        if (w_K == 0.0) continue;
-        sa_cassette.compute_C_L(K, fons, C_K_buf);
-        double E_K = 0.0;
-        for (int L : sa_cassette.diag_deps(K).microstate_writes)
-            E_K += C_K_buf[L] * E_L[L];
-        E += w_K * E_K;
-    }
-    // Extra determinants enter E_SA at their fixed, m-FON-independent weight
-    // (a constant offset to this objective; matches compute_E_SA/compute_weights).
-    const int n_catalog = sa_cassette.n_catalog_microstates();
-    const int n_extra   = sa_cassette.n_extra_microstates();
-    for (int e = 0; e < n_extra; ++e)
-        E += sa_cassette.extra_weights[e] * E_L[n_catalog + e];
-    return E;
-}
-
-void m_geminal_target_grad_hess(const studio::Cassette& sa_cassette,
-                                int g_abs,
-                                const studio::FONSnapshot& fons,
-                                const std::vector<double>& E_L,
-                                std::vector<double>& dC_K_buf,
-                                std::vector<double>& d2C_K_buf,
-                                double& dE_out, double& d2E_out) {
-    const int n_micro = static_cast<int>(E_L.size());
-    const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
-
-    if (static_cast<int>(dC_K_buf.size())  < n_micro) dC_K_buf.resize(n_micro);
-    if (static_cast<int>(d2C_K_buf.size()) < n_micro) d2C_K_buf.resize(n_micro);
-    double dE = 0.0, d2E = 0.0;
-    for (int k = 0; k < n_K; ++k) {
-        const int    K   = sa_cassette.K_indices[k];
-        const double w_K = sa_cassette.K_weights[k];
-        sa_cassette.compute_m_weight_derivs(K, g_abs, fons, dC_K_buf, d2C_K_buf);
-        for (int L : sa_cassette.diag_deps(K).microstate_writes) {
-            dE  += w_K * dC_K_buf[L]  * E_L[L];
-            d2E += w_K * d2C_K_buf[L] * E_L[L];
-        }
-    }
-    dE_out  = dE;
-    d2E_out = d2E;
-}
-
 }  // anonymous namespace
 
 FONObjective
-build_n_geminal_objective(const studio::Cassette& sa_cassette,
-                          std::shared_ptr<studio::FONSnapshot> snap,
-                          const std::vector<double>& E_L) {
+build_geminal_objective(int gen,
+                        const studio::Cassette& sa_cassette,
+                        std::shared_ptr<studio::FONSnapshot> snap,
+                        const std::vector<double>& E_L) {
     FONObjective obj;
-    obj.ndim = static_cast<int>(sa_cassette.n_geminals_active.size());
+    obj.ndim = static_cast<int>(sa_cassette.geminals_active_gen(gen).size());
 
-    // Scratch buffers shared across all callback invocations; energy/gradient/
-    // hessian write into these, no per-call alloc. Wrapped in shared_ptr so the
-    // three lambdas can copy-capture without losing the storage when this
-    // builder returns.
+    // Scratch buffers shared across all callback invocations; the energy
+    // evaluator writes into these, no per-call alloc. Wrapped in shared_ptr so
+    // the lambdas can copy-capture without losing the storage when this builder
+    // returns. (gradient/hessian use the engine's own thread-local scratch.)
     const int n_micro = sa_cassette.n_catalog_microstates();
     auto C_K_buf = std::make_shared<std::vector<double>>(n_micro);
     auto C_L_buf = std::make_shared<std::vector<double>>(n_micro);
 
-    auto write = [snap, &sa_cassette](const std::vector<double>& x) {
-        const size_t N = sa_cassette.n_geminals_active.size();
-        for (size_t i = 0; i < N; ++i) {
-            const int g = sa_cassette.n_geminals_active[i];
-            snap->n_fons[g] = { x[i], 2.0 - x[i] };
-        }
+    auto write = [snap, &sa_cassette, gen](const std::vector<double>& x) {
+        const auto& act = sa_cassette.geminals_active_gen(gen);
+        for (size_t i = 0; i < act.size(); ++i)
+            snap->layers[gen][act[i]] = { x[i], 2.0 - x[i] };
     };
 
     obj.energy = [snap, &sa_cassette, &E_L, write, C_K_buf, C_L_buf]
                  (const std::vector<double>& x) {
         write(x);
-        return n_geminal_target_energy(sa_cassette, *snap, E_L,
-                                       *C_K_buf, *C_L_buf);
+        return geminal_target_energy(sa_cassette, *snap, E_L, *C_K_buf, *C_L_buf);
     };
-    obj.gradient = [snap, &sa_cassette, &E_L, write]
+    obj.gradient = [snap, &sa_cassette, &E_L, write, gen]
                    (const std::vector<double>& x) {
         write(x);
-        return n_geminal_target_gradient(sa_cassette, *snap, E_L);
+        return REKSGradientEngine::compute_fon_gradient(gen, sa_cassette, *snap, E_L);
     };
-    obj.hessian = [snap, &sa_cassette, &E_L, write]
+    obj.hessian = [snap, &sa_cassette, &E_L, write, gen]
                   (const std::vector<double>& x) {
         write(x);
-        return n_geminal_target_hessian(sa_cassette, *snap, E_L);
-    };
-    return obj;
-}
-
-FONObjective
-build_m_geminal_objective(const studio::Cassette& sa_cassette,
-                          int g_abs,
-                          std::shared_ptr<studio::FONSnapshot> snap,
-                          const std::vector<double>& E_L) {
-    FONObjective obj;
-    obj.ndim = 1;
-
-    const int n_micro = sa_cassette.n_catalog_microstates();
-    auto C_K_buf   = std::make_shared<std::vector<double>>(n_micro);
-    auto dC_K_buf  = std::make_shared<std::vector<double>>(n_micro);
-    auto d2C_K_buf = std::make_shared<std::vector<double>>(n_micro);
-
-    auto write = [snap, g_abs](const std::vector<double>& x) {
-        snap->m_fons[g_abs] = { x[0], 2.0 - x[0] };
-    };
-
-    obj.energy = [snap, &sa_cassette, &E_L, write, C_K_buf]
-                 (const std::vector<double>& x) {
-        write(x);
-        return m_geminal_target_energy(sa_cassette, *snap, E_L, *C_K_buf);
-    };
-
-    // m_geminal_target_grad_hess fills BOTH dE and d2E per call. A 1D-NR step calls
-    // gradient(x) then hessian(x) on the same x; the cache evaluates once per point
-    // and serves both.
-    struct GradHessCache { double x; double dE; double d2E; bool valid; };
-    auto cache = std::make_shared<GradHessCache>(GradHessCache{0.0, 0.0, 0.0, false});
-    auto eval_at = [snap, &sa_cassette, g_abs, &E_L, write, dC_K_buf, d2C_K_buf, cache]
-                   (const std::vector<double>& x) {
-        if (cache->valid && cache->x == x[0]) return;
-        write(x);
-        double dE = 0.0, d2E = 0.0;
-        m_geminal_target_grad_hess(sa_cassette, g_abs, *snap, E_L,
-                                   *dC_K_buf, *d2C_K_buf, dE, d2E);
-        cache->x = x[0]; cache->dE = dE; cache->d2E = d2E; cache->valid = true;
-    };
-    obj.gradient = [eval_at, cache](const std::vector<double>& x) {
-        eval_at(x);
-        return std::vector<double>{ cache->dE };
-    };
-    obj.hessian = [eval_at, cache](const std::vector<double>& x) {
-        eval_at(x);
-        return std::vector<double>{ cache->d2E };
+        return REKSGradientEngine::compute_fon_hessian(gen, sa_cassette, *snap, E_L);
     };
     return obj;
 }
@@ -241,14 +126,14 @@ std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
     // GVB-PP CI Hamiltonian: CS microstates on the diagonal, OS energy diffs as
     // off-diagonal couplings. FON is read from the ground-state eigenvector.
     // Units-free: every active n-geminal is a 2-electron, 2-orbital GVB pair
-    // (no SOMO), so U = |n_geminals_active| FON degrees of freedom, N = 2^U
+    // (no SOMO), so U = |geminals_active[0]| FON degrees of freedom, N = 2^U
     // closed-shell configurations.
-    const int U = static_cast<int>(sa_cassette.n_geminals_active.size());
+    const int U = static_cast<int>(sa_cassette.geminals_active[0].size());
     const int M = sa_cassette.n_active_orbitals();
 
     if (U == 0) return std::vector<double>(0, 1.0);
 
-    const auto* n_geminals  = sa_cassette.n_geminal_templates();
+    const auto* n_geminals  = sa_cassette.geminal_templates();
     // The CI-init guesses FON from the catalog's GVB-PP structure only; runtime
     // extra determinants carry no FON and are excluded from the loops below.
     const int n_catalog = sa_cassette.n_catalog_microstates();
@@ -272,7 +157,7 @@ std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
     };
     // Absolute orbital index j (0 or 1) of active n-geminal gi (pool position).
     auto gem_orb = [&](int gi, int j) {
-        return n_geminals[sa_cassette.n_geminals_active[gi]].orbitals[j];
+        return n_geminals[sa_cassette.geminals_active[0][gi]].orbitals[j];
     };
 
     const int N = 1 << U;

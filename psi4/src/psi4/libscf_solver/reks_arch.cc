@@ -55,24 +55,42 @@ bool variant_supported(int N, int M, int scheme, int spin) {
     return false;
 }
 
-// The joint FON Hessian leaves the n-FON / m-FON cross block H_nm at zero
-// (reks_gradient_engine.h). That is exact only if no configuration's weight
-// couples the two layers: each C_L^(K) must read n-geminals XOR m-geminals, so
-// d2 w_K / (dn dm) == 0 and the cross block vanishes term by term. Validate the
-// catalog once at load -- a config that reads both layers makes H_nm nonzero and
-// silently corrupts the optimizer. Always on: O(n_configs), and the gradient
-// engine relies on this for every step.
+// The joint FON Hessian is block-diagonal across generations: the cross block
+// H between any two distinct generations is left at zero (reks_gradient_engine.h).
+// That is exact only if no configuration's weight couples two generations: each
+// C_L^(K) must read geminals from a SINGLE generation, so the mixed second
+// derivative across generations vanishes term by term. Validate the catalog once
+// at load -- a config that reads two generations makes a cross block nonzero and
+// silently corrupts the optimizer. Always on: O(n_configs * kMaxGen), and the
+// gradient engine relies on this for every step.
 static void assert_fon_layer_separability(const Catalog& s) {
     const CatalogData* d = s.data;
     for (int K = 0; K < d->n_configs; ++K) {
         const DiagDeps& dd = d->diag_deps[K];
-        if (!dd.n_geminal_reads.empty() && !dd.m_geminal_reads.empty())
+        int n_nonempty = 0;
+        for (int gen = 0; gen < kMaxGen; ++gen)
+            if (!dd.geminal_reads[gen].empty()) ++n_nonempty;
+        if (n_nonempty > 1)
             throw PSIEXCEPTION(
                 "make_catalog: config K=" + std::to_string(K) +
-                " reads both n- and m-geminals; the H_nm == 0 separability invariant "
-                "the FON Hessian depends on (reks_gradient_engine) does not hold for "
-                "this catalog");
+                " reads geminals from more than one FON generation; the block-diagonal "
+                "FON Hessian invariant the gradient engine (reks_gradient_engine) "
+                "depends on does not hold for this catalog");
     }
+}
+
+char generation_letter(int gen) {
+    static const char letters[kMaxGen] = {'n', 'm', 'u', 'v', 'w'};
+    if (gen < 0 || gen >= kMaxGen)
+        throw PSIEXCEPTION("generation_letter: gen " + std::to_string(gen) +
+                           " out of range [0," + std::to_string(kMaxGen) + ")");
+    return letters[gen];
+}
+
+std::string fon_array_name(int gen) {
+    if (gen == 0) return "REKS FON";
+    const char up = static_cast<char>(generation_letter(gen) - 'a' + 'A');
+    return std::string("REKS ") + up + "_FON";
 }
 
 Catalog make_catalog(int N, int M, int scheme, int spin) {

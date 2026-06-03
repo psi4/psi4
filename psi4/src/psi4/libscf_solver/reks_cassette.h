@@ -50,8 +50,10 @@ struct Cassette {
 
     // Derived deps unions (built once by make_cassette)
     std::vector<int>           microstates_active;
-    std::vector<int>           n_geminals_active;
-    std::vector<int>           m_geminals_active;
+    // Active geminal slots per FON generation: geminals_active[gen] are the
+    // slots this pool varies in generation gen (gen=0 n, 1 m, 2 u, ...). Only
+    // [0, n_generations()) are populated.
+    std::array<std::vector<int>, kMaxGen>  geminals_active;
     std::vector<DeltaKey>      deltas_active;
 
     // Convenience views
@@ -74,18 +76,15 @@ struct Cassette {
     // Stateless value formulas (the catalog's "how").
     void compute_C_L(int K, const FONSnapshot& fons,
                      std::vector<double>& C_L) const;
-    void compute_n_weight_derivs(int K, int g, const FONSnapshot& fons,
-                                 std::vector<double>& dC,
-                                 std::vector<double>& d2C) const;
-    void compute_n_mixed_weight_derivs(int K, int g_i, int g_j,
-                                       const FONSnapshot& fons,
-                                       std::vector<double>& d2C_mixed) const;
-    void compute_m_weight_derivs(int K, int g, const FONSnapshot& fons,
-                                 std::vector<double>& dC,
-                                 std::vector<double>& d2C) const;
-    void compute_m_mixed_weight_derivs(int K, int g_i, int g_j,
-                                       const FONSnapshot& fons,
-                                       std::vector<double>& d2C_mixed) const;
+    // dC_L/dx_g and d2C_L/dx_g^2 within generation gen (x = that generation's
+    // FON). The named per-generation leaf dispatchers are reached through the
+    // catalog's per-gen function array.
+    void compute_weight_derivs(int gen, int K, int g, const FONSnapshot& fons,
+                               std::vector<double>& dC,
+                               std::vector<double>& d2C) const;
+    void compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
+                                     const FONSnapshot& fons,
+                                     std::vector<double>& d2C_mixed) const;
 
     // SI per-pair formulas (PostSCF). Valid for any (K_i, K_j); the si crew
     // iterates an SI cassette's K_indices to assemble the n x n H / overlap.
@@ -109,21 +108,36 @@ struct Cassette {
     const Microstate&       microstate(int L) const;
     const LagrangianPair&   lagrangian_pair(int p) const;
     std::vector<LagrangianPair> lagrangian_pairs_view() const;
-    const GeminalTemplate*  n_geminal_templates() const;
-    const GeminalTemplate*  m_geminal_templates() const;
+    // Geminal templates: one table shared across all FON generations (geometry
+    // is generation-independent). Length n_geminals().
+    const GeminalTemplate*  geminal_templates() const;
 
     // Catalog dimensions. n_catalog_microstates sizes global-L bookkeeping
     // buffers (KB, full-size by design); it is NOT a work-
     // loop bound (those iterate microstates()).
     int n_catalog_microstates() const;
     int n_active_orbitals()     const;
-    int n_n_geminals()          const;
-    int n_m_geminals()          const;
+    int n_geminals()            const;   // geminal slots per generation
+    int n_generations()         const;   // FON generations = pairs M/2 (reks22:1, reks44:2, reks66:3)
     int n_lagrangian_pairs()    const;
     int n_configs()             const;
     int n_electrons()           const;
     int scheme()                const;
     int n_orbitals_per_geminal() const;
+
+    // Active geminal slots in generation gen (the slots this pool varies in
+    // that generation). Empty for gen >= n_generations().
+    const std::vector<int>& geminals_active_gen(int gen) const {
+        return geminals_active[gen];
+    }
+    // Total active FON degrees of freedom = sum over generations of the active
+    // slot count. This is the FON contribution to the joint optimizer vector.
+    int n_active_geminals() const {
+        int total = 0;
+        for (int gen = 0; gen < n_generations(); ++gen)
+            total += static_cast<int>(geminals_active[gen].size());
+        return total;
+    }
 
     // Off-diagonal delta-integral specs (PostSCF si crew); n_delta_specs() == 0
     // for variants with no off-diagonal delta integrals.

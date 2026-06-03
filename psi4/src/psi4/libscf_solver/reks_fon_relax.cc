@@ -56,34 +56,24 @@ constexpr double OUTER_TOL = 1e-7;
 // so invisible to convergence. The same bound seeds run_nd_group's corners.
 constexpr double POSTSCF_UPPER_BOUND = 2.0 - 1e-8;
 
+// One FON generation's accessors into the generation-indexed snapshot / cassette
+// / DiagDeps storage. The whole side is identified by its generation index; the
+// storage (snap.layers[gen], cassette.geminals_active[gen], DiagDeps.geminal_reads[gen])
+// and the weight-deriv formulas (Cassette::compute_*_weight_derivs(gen, ...)) are
+// all indexed by it. `name` is the generation letter for trace output.
 struct SideOps {
-    // Storage accessor: returns the side's GeminalFON vector inside a snapshot.
-    std::vector<studio::GeminalFON>& (*get_fons)(studio::FONSnapshot&);
-    // Cassette-active geminals on this side.
-    const std::vector<int>& (*get_active)(const studio::Cassette&);
-    // Side's geminal_reads list in a DiagDeps row.
-    const std::vector<int>& (*get_reads)(const studio::DiagDeps&);
-    // Pointer-to-member of Cassette for the side's d/d2 C weight-deriv formula.
-    decltype(&studio::Cassette::compute_n_weight_derivs)       weight_derivs;
-    decltype(&studio::Cassette::compute_n_mixed_weight_derivs) mixed_derivs;
-    const char* name;
-};
+    int  gen;
+    char name;
 
-inline const SideOps N_SIDE = {
-    [](studio::FONSnapshot& s) -> std::vector<studio::GeminalFON>& { return s.n_fons; },
-    [](const studio::Cassette& c) -> const std::vector<int>& { return c.n_geminals_active; },
-    [](const studio::DiagDeps& d) -> const std::vector<int>& { return d.n_geminal_reads; },
-    &studio::Cassette::compute_n_weight_derivs,
-    &studio::Cassette::compute_n_mixed_weight_derivs,
-    "n"
-};
-inline const SideOps M_SIDE = {
-    [](studio::FONSnapshot& s) -> std::vector<studio::GeminalFON>& { return s.m_fons; },
-    [](const studio::Cassette& c) -> const std::vector<int>& { return c.m_geminals_active; },
-    [](const studio::DiagDeps& d) -> const std::vector<int>& { return d.m_geminal_reads; },
-    &studio::Cassette::compute_m_weight_derivs,
-    &studio::Cassette::compute_m_mixed_weight_derivs,
-    "m"
+    std::vector<studio::GeminalFON>& fons(studio::FONSnapshot& s) const {
+        return s.layers[gen];
+    }
+    const std::vector<int>& active(const studio::Cassette& c) const {
+        return c.geminals_active[gen];
+    }
+    const std::vector<int>& reads(const studio::DiagDeps& d) const {
+        return d.geminal_reads[gen];
+    }
 };
 
 MicroSolverConfig make_microsolver_config(const Config1DNR& preset,
@@ -117,7 +107,7 @@ int find_primary_K(const studio::Cassette&  si_cassette,
                    int                    g) {
     int primary = -1;
     for (int K : si_cassette.K_indices) {
-        const auto& reads = side.get_reads(si_cassette.diag_deps(K));
+        const auto& reads = side.reads(si_cassette.diag_deps(K));
         if (std::find(reads.begin(), reads.end(), g) != reads.end()) {
             if (primary < 0 || K < primary) primary = K;
         }
@@ -147,16 +137,17 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     // compute_C_L / weight_derivs touch only diag_deps[K].microstate_writes;
     // elsewhere outputs are 0. Sum only over that set.
     const std::vector<int>& Ls = si_cassette.config_microstate_writes(K);
-    auto weight_derivs = [&si_cassette, &side](int Kc, int g,
+    const int gen = side.gen;
+    auto weight_derivs = [&si_cassette, gen](int Kc, int g,
                                              const studio::FONSnapshot& f,
                                              std::vector<double>& dC_,
                                              std::vector<double>& d2C_) {
-        (si_cassette.*(side.weight_derivs))(Kc, g, f, dC_, d2C_);
+        si_cassette.compute_weight_derivs(gen, Kc, g, f, dC_, d2C_);
     };
-    auto mixed_derivs = [&si_cassette, &side](int Kc, int gi, int gj,
+    auto mixed_derivs = [&si_cassette, gen](int Kc, int gi, int gj,
                                             const studio::FONSnapshot& f,
                                             std::vector<double>& d2Cm) {
-        (si_cassette.*(side.mixed_derivs))(Kc, gi, gj, f, d2Cm);
+        si_cassette.compute_mixed_weight_derivs(gen, Kc, gi, gj, f, d2Cm);
     };
 
     // Pre-allocated work buffers shared across all objective evaluations of
@@ -167,7 +158,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     std::vector<double> d2C_mixed(n_micro);
 
     auto write_x = [&side, &gs, &snap, N](const std::vector<double>& x) {
-        auto& fons = side.get_fons(snap);
+        auto& fons = side.fons(snap);
         for (int i = 0; i < N; ++i) fons[gs[i]] = { x[i], 2.0 - x[i] };
     };
 
@@ -218,7 +209,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     // Snapshot old values for delta computation.
     std::vector<double> x_old(N);
     {
-        auto& fons = side.get_fons(snap);
+        auto& fons = side.fons(snap);
         for (int i = 0; i < N; ++i) x_old[i] = fons[gs[i]].p;
     }
 
@@ -280,13 +271,13 @@ double run_nd_group(const studio::Cassette&      si_cassette,
             // Per-NR-iter trace. result.history populated by
             // FONMicroSolver when cfg.debug_level >= 1.
             for (const auto& it : result.history) {
-                outfile->Printf("  fon_relax %s K=%d g=[%s] seed=[%s] "
+                outfile->Printf("  fon_relax %c K=%d g=[%s] seed=[%s] "
                                 "iter=%d fon=[%s] energy=%.10f grad_norm=%.2e step_norm=%.2e\n",
                                 side.name, K, g_str.c_str(), seed_str.c_str(),
                                 it.iter, fmt_vec(it.fon).c_str(), it.energy,
                                 it.grad_norm, it.step_norm);
             }
-            outfile->Printf("  fon_relax %s K=%d g=[%s] seed=[%s] "
+            outfile->Printf("  fon_relax %c K=%d g=[%s] seed=[%s] "
                             "FINAL iter=%d fon=[%s] energy=%.10f conv=%d\n",
                             side.name, K, g_str.c_str(), seed_str.c_str(),
                             result.nr_iterations, fmt_vec(result.fon).c_str(),
@@ -319,8 +310,8 @@ void optimize_side(const studio::Cassette&      si_cassette,
                    studio::FONSnapshot&         snap,
                    int                        debug_level) {
     std::map<int, std::vector<int>> groups;
-    const std::vector<int>& sa_active = side.get_active(sa_cassette);
-    for (int g : side.get_active(si_cassette)) {
+    const std::vector<int>& sa_active = side.active(sa_cassette);
+    for (int g : side.active(si_cassette)) {
         if (std::find(sa_active.begin(), sa_active.end(), g) != sa_active.end()) continue;
         int K = find_primary_K(si_cassette, side, g);
         if (K < 0) continue;
@@ -337,7 +328,7 @@ void optimize_side(const studio::Cassette&      si_cassette,
                              E_L, preset, snap, debug_level));
         }
         if (debug_level >= 1) {
-            outfile->Printf("  fon_relax %s outer=%d max_delta=%.2e\n",
+            outfile->Printf("  fon_relax %c outer=%d max_delta=%.2e\n",
                             side.name, outer, max_delta);
         }
         if (max_delta < OUTER_TOL) break;
@@ -352,9 +343,13 @@ Result optimize(const studio::Cassette&      si_cassette,
                            const std::vector<double>& E_L,
                            int                        debug_level) {
     studio::FONSnapshot snap = fons_initial;
-    optimize_side(si_cassette, sa_cassette, N_SIDE, E_L, snap, debug_level);
-    optimize_side(si_cassette, sa_cassette, M_SIDE, E_L, snap, debug_level);
-    return Result{ std::move(snap.n_fons), std::move(snap.m_fons) };
+    // Relax every FON generation the SI cassette carries (n, m, u, ...): each is
+    // an independent block-coordinate side, all driven by the same N-dim NR.
+    for (int gen = 0; gen < si_cassette.n_generations(); ++gen) {
+        SideOps side{ gen, studio::generation_letter(gen) };
+        optimize_side(si_cassette, sa_cassette, side, E_L, snap, debug_level);
+    }
+    return Result{ std::move(snap.layers) };
 }
 
 }  // namespace fon_relax

@@ -47,14 +47,20 @@ enum class Variant {
     Reks66_Scheme0_Spin0
 };
 
+// Maximum number of FON generations (openness orders) the runtime stores:
+// n, m, u, v, w -> REKS up to (10,10). Beyond this raises at catalog build.
+inline constexpr int kMaxGen = 5;
+
 struct GeminalFON {
     double p = 1.0;   // occupation of orbital p of the geminal pair
     double q = 1.0;   // occupation of orbital q of the geminal pair
 };
 
 struct FONSnapshot {
-    std::vector<GeminalFON> n_fons;   // size = n_n_geminals (PPS layer)
-    std::vector<GeminalFON> m_fons;   // size = n_m_geminals (OSS layer)
+    // Generation-indexed FON storage: layers[gen][g] is the FON of geminal slot
+    // g in generation gen (gen = openness order: 0=n PPS, 1=m OSS, 2=u DOSS, ...).
+    // Each generation is an independent variational set on the same geminal slots.
+    std::array<std::vector<GeminalFON>, kMaxGen> layers;
 };
 
 using DeltaKey      = int;
@@ -69,17 +75,15 @@ inline constexpr bool operator==(const EriPair& a, const EriPair& b) {
 }
 
 struct DiagDeps {
-    std::vector<int> microstate_writes;
-    std::vector<int> n_geminal_reads;
-    std::vector<int> m_geminal_reads;
+    std::vector<int>                          microstate_writes;
+    std::array<std::vector<int>, kMaxGen>     geminal_reads;   // [gen] -> slots read
 };
 
 struct PairDeps {
     // Complete F_MO[L] footprint of this pair's off-diagonal element: the L read from
     // E_L[L] plus the L1/L2 carriers of its K2b_Fock deltas, pre-unioned by codegen.
-    std::vector<int>           fock_footprint;
-    std::vector<int>           n_geminal_reads;
-    std::vector<int>           m_geminal_reads;
+    std::vector<int>                       fock_footprint;
+    std::array<std::vector<int>, kMaxGen>  geminal_reads;   // [gen] -> slots read
     std::vector<DeltaKey>      delta_reads;
     std::vector<LagrangianKey> lagrangian_reads;
     std::vector<EriPair>       eri_reads;          // active-orbital ERI pairs (i<=j)
@@ -133,8 +137,8 @@ struct DeltaSpec {
 struct CatalogData {
     int n_microstates;
     int n_configs;
-    int n_n_geminals;
-    int n_m_geminals;
+    int n_geminals;              // geminal slots per generation (templates are generation-independent)
+    int n_generations;           // number of FON generations = pairs M/2 (reks22:1 n, reks44:2 n,m, reks66:3 n,m,u)
     int n_lagrangian_pairs;
     int n_active_orbitals;
     int n_electrons;             // active electrons; N==M variants have n_electrons == n_active_orbitals
@@ -142,8 +146,7 @@ struct CatalogData {
     int n_orbitals_per_geminal;  // 2 for all current N/M-geminal variants; future 3-orbital codegen sets 3
 
     const Microstate*       microstates;
-    const GeminalTemplate*  n_geminal_templates;
-    const GeminalTemplate*  m_geminal_templates;
+    const GeminalTemplate*  geminal_templates;   // length n_geminals; shared across generations
     const LagrangianPair*   lagrangian_pairs;
     const DiagDeps*         diag_deps;
 
@@ -167,15 +170,12 @@ struct CatalogFns {
                           const FONSnapshot& fons,
                           std::vector<double>& C_L);
 
-    void   (*compute_n_weight_derivs)(int K, int g,
-                                      const FONSnapshot& fons,
-                                      std::vector<double>& dC,
-                                      std::vector<double>& d2C);
-
-    void   (*compute_m_weight_derivs)(int K, int g,
-                                      const FONSnapshot& fons,
-                                      std::vector<double>& dC,
-                                      std::vector<double>& d2C);
+    // dC_L/dn_g and d2C_L/dn_g^2 within generation gen; slot gen is the
+    // generation index (0=n, 1=m, 2=u, ...). Slots >= n_generations are nullptr.
+    void   (*compute_weight_derivs[kMaxGen])(int K, int g,
+                                             const FONSnapshot& fons,
+                                             std::vector<double>& dC,
+                                             std::vector<double>& d2C);
 
     const PairDeps* (*pair_deps_lookup)(int K_i, int K_j);
 
@@ -198,14 +198,13 @@ struct CatalogFns {
     double (*compute_S_overlap)(int K_i, int K_j,
                                 const FONSnapshot& fons);
 
-    // d^2 C_L[K] / (dn_{g_i} dn_{g_j}) within the n-layer; zero when g_i == g_j.
-    void   (*compute_n_mixed_weight_derivs)(int K, int g_i, int g_j,
-                                            const FONSnapshot& fons,
-                                            std::vector<double>& d2C_mixed);
-    // d^2 C_L[K] / (dm_{g_i} dm_{g_j}) within the m-layer; zero when g_i == g_j.
-    void   (*compute_m_mixed_weight_derivs)(int K, int g_i, int g_j,
-                                            const FONSnapshot& fons,
-                                            std::vector<double>& d2C_mixed);
+    // d^2 C_L[K] / (dx_{g_i} dx_{g_j}) within generation gen (x = that
+    // generation's FON); zero when g_i == g_j. Cross-generation mixed second
+    // derivatives are identically zero (block-diagonal Hessian), so there is one
+    // builder per generation, indexed by gen; slots >= n_generations are nullptr.
+    void   (*compute_mixed_weight_derivs[kMaxGen])(int K, int g_i, int g_j,
+                                                   const FONSnapshot& fons,
+                                                   std::vector<double>& d2C_mixed);
 };
 
 struct Catalog {
@@ -215,6 +214,16 @@ struct Catalog {
 };
 
 Catalog make_catalog(int N, int M, int scheme, int spin);
+
+// Display letter for a FON generation index: 0->'n', 1->'m', 2->'u', 3->'v',
+// 4->'w'. Storage and logic are generation-indexed; this is for printers/labels
+// only. Throws if gen is outside [0, kMaxGen).
+char generation_letter(int gen);
+
+// Wavefunction array-variable base name for a FON generation, used by READ-guess
+// persistence/restore and the per-SI-state FON export: gen 0 -> "REKS FON",
+// gen >= 1 -> "REKS <LETTER>_FON" (M_FON, U_FON, V_FON, W_FON).
+std::string fon_array_name(int gen);
 
 // Driver-side gate: returns true iff make_catalog(N,M,scheme,spin) is registered.
 // The driver consults this before make_catalog and throws on an unregistered variant.

@@ -58,16 +58,18 @@ Cassette make_cassette(Catalog                 catalog,
     c.extra_microstates = std::move(extra_microstates);
     c.extra_weights     = std::move(extra_weights);
 
-    std::set<int>      ms_set, ngem_set, mgem_set;
+    std::set<int>      ms_set;
+    std::array<std::set<int>, kMaxGen> gem_sets;
     std::set<DeltaKey> delta_set;
 
     // Diagonal contributions: every K in K_indices participates as H[K, K].
     // Both roles need this; the SCF ensemble needs nothing else.
     for (int K : c.K_indices) {
         const auto& d = catalog.data->diag_deps[K];
-        ms_set  .insert(d.microstate_writes.begin(), d.microstate_writes.end());
-        ngem_set.insert(d.n_geminal_reads .begin(), d.n_geminal_reads .end());
-        mgem_set.insert(d.m_geminal_reads .begin(), d.m_geminal_reads .end());
+        ms_set.insert(d.microstate_writes.begin(), d.microstate_writes.end());
+        for (int gen = 0; gen < kMaxGen; ++gen)
+            gem_sets[gen].insert(d.geminal_reads[gen].begin(),
+                                 d.geminal_reads[gen].end());
     }
 
     // Off-diagonal contributions belong to the SI role only: the pair entries
@@ -84,17 +86,18 @@ Cassette make_cassette(Catalog                 catalog,
                 const PairDeps* p = catalog.fns->pair_deps_lookup(c.K_indices[i],
                                                                   c.K_indices[j]);
                 if (!p) continue;
-                ms_set   .insert(p->fock_footprint  .begin(), p->fock_footprint  .end());
-                ngem_set .insert(p->n_geminal_reads.begin(), p->n_geminal_reads.end());
-                mgem_set .insert(p->m_geminal_reads.begin(), p->m_geminal_reads.end());
-                delta_set.insert(p->delta_reads    .begin(), p->delta_reads    .end());
+                ms_set   .insert(p->fock_footprint.begin(), p->fock_footprint.end());
+                for (int gen = 0; gen < kMaxGen; ++gen)
+                    gem_sets[gen].insert(p->geminal_reads[gen].begin(),
+                                         p->geminal_reads[gen].end());
+                delta_set.insert(p->delta_reads.begin(), p->delta_reads.end());
             }
         }
     }
 
     c.microstates_active = sorted_unique_from_set(ms_set);
-    c.n_geminals_active  = sorted_unique_from_set(ngem_set);
-    c.m_geminals_active  = sorted_unique_from_set(mgem_set);
+    for (int gen = 0; gen < kMaxGen; ++gen)
+        c.geminals_active[gen] = sorted_unique_from_set(gem_sets[gen]);
     c.deltas_active      = sorted_unique_from_set(delta_set);
 
     // Runtime extra determinants occupy global L in [n_catalog, n_micro_total) and are
@@ -127,28 +130,17 @@ void Cassette::compute_C_L(int K, const FONSnapshot& fons,
     catalog_.fns->compute_C_L(K, fons, C_L);
 }
 
-void Cassette::compute_n_weight_derivs(int K, int g, const FONSnapshot& fons,
-                                       std::vector<double>& dC,
-                                       std::vector<double>& d2C) const {
-    catalog_.fns->compute_n_weight_derivs(K, g, fons, dC, d2C);
+void Cassette::compute_weight_derivs(int gen, int K, int g,
+                                     const FONSnapshot& fons,
+                                     std::vector<double>& dC,
+                                     std::vector<double>& d2C) const {
+    catalog_.fns->compute_weight_derivs[gen](K, g, fons, dC, d2C);
 }
 
-void Cassette::compute_n_mixed_weight_derivs(int K, int g_i, int g_j,
-                                             const FONSnapshot& fons,
-                                             std::vector<double>& d2C_mixed) const {
-    catalog_.fns->compute_n_mixed_weight_derivs(K, g_i, g_j, fons, d2C_mixed);
-}
-
-void Cassette::compute_m_weight_derivs(int K, int g, const FONSnapshot& fons,
-                                       std::vector<double>& dC,
-                                       std::vector<double>& d2C) const {
-    catalog_.fns->compute_m_weight_derivs(K, g, fons, dC, d2C);
-}
-
-void Cassette::compute_m_mixed_weight_derivs(int K, int g_i, int g_j,
-                                             const FONSnapshot& fons,
-                                             std::vector<double>& d2C_mixed) const {
-    catalog_.fns->compute_m_mixed_weight_derivs(K, g_i, g_j, fons, d2C_mixed);
+void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
+                                           const FONSnapshot& fons,
+                                           std::vector<double>& d2C_mixed) const {
+    catalog_.fns->compute_mixed_weight_derivs[gen](K, g_i, g_j, fons, d2C_mixed);
 }
 
 double Cassette::compute_H_offdiag(int K_i, int K_j, const FONSnapshot& fons,
@@ -195,18 +187,14 @@ std::vector<LagrangianPair> Cassette::lagrangian_pairs_view() const {
     return reks::studio::lagrangian_pairs_view(*catalog_.data);
 }
 
-const GeminalTemplate* Cassette::n_geminal_templates() const {
-    return catalog_.data->n_geminal_templates;
-}
-
-const GeminalTemplate* Cassette::m_geminal_templates() const {
-    return catalog_.data->m_geminal_templates;
+const GeminalTemplate* Cassette::geminal_templates() const {
+    return catalog_.data->geminal_templates;
 }
 
 int Cassette::n_catalog_microstates() const { return catalog_.data->n_microstates; }
 int Cassette::n_active_orbitals()     const { return catalog_.data->n_active_orbitals; }
-int Cassette::n_n_geminals()          const { return catalog_.data->n_n_geminals; }
-int Cassette::n_m_geminals()          const { return catalog_.data->n_m_geminals; }
+int Cassette::n_geminals()            const { return catalog_.data->n_geminals; }
+int Cassette::n_generations()         const { return catalog_.data->n_generations; }
 int Cassette::n_lagrangian_pairs()    const { return catalog_.data->n_lagrangian_pairs; }
 int Cassette::n_configs()             const { return catalog_.data->n_configs; }
 int Cassette::n_electrons()           const { return catalog_.data->n_electrons; }

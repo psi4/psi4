@@ -222,7 +222,8 @@ class OrbitalGuard {
             adaptive_shift_ = std::min(adaptive_shift_ * 1.5, user_shift);
         }
 
-        const double shift_floor = 0.01;
+        // Lower bound on the decaying level shift.
+        constexpr double shift_floor = 0.01;
         adaptive_shift_ = std::max(adaptive_shift_, shift_floor);
         adaptive_shift_ = std::min(adaptive_shift_, user_shift);
 

@@ -2017,16 +2017,21 @@ def scf_helper(name, post_scf=True, **kwargs):
                         fon_flat = old_fon_mat.to_array().flatten().tolist()
                         core.print_out(
                             f"  REKS READ: transporting FON {fon_flat} from saved wavefunction\n")
-                        # Inter-pair coupling. Absent for older .npy or n_m_geminals()==0.
-                        try:
-                            old_m_fon_mat = old_wfn.array_variable("REKS M_FON")
-                        except Exception:
-                            old_m_fon_mat = None
-                        if old_m_fon_mat is not None:
-                            scf_wfn.guess_m_fon(old_m_fon_mat)
-                            m_fon_flat = old_m_fon_mat.to_array().flatten().tolist()
-                            core.print_out(
-                                f"  REKS READ: transporting m-FON {m_fon_flat} from saved wavefunction\n")
+                        # Higher FON generations (m, u, v, w): each restored if
+                        # present. Absent for older .npy or pools that activate no
+                        # geminals in that generation.
+                        for gen, name in ((1, "REKS M_FON"), (2, "REKS U_FON"),
+                                          (3, "REKS V_FON"), (4, "REKS W_FON")):
+                            try:
+                                upper_mat = old_wfn.array_variable(name)
+                            except Exception:
+                                upper_mat = None
+                            if upper_mat is not None:
+                                scf_wfn.guess_fon_upper(gen, upper_mat)
+                                upper_flat = upper_mat.to_array().flatten().tolist()
+                                core.print_out(
+                                    f"  REKS READ: transporting {name} {upper_flat} "
+                                    f"from saved wavefunction\n")
                     else:
                         core.print_out(
                             f"  REKS READ: active space mismatch "

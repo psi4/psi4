@@ -264,13 +264,13 @@ class REKS : public HF {
 
     /// Initial m-FON (inter-pair coupling) values per m-geminal. Empty =
     /// leave constructor defaults (1.0). Read from REKS_INITIAL_M_FON array
-    /// option. Size must equal sa_cassette_.m_geminals_active.size() if provided.
+    /// option. Size must equal sa_cassette_.geminals_active[1].size() if provided.
     std::vector<double> reks_initial_m_fons_;
 
     /// Experimental m-FON lower bound. < 0 = disabled.
     /// When >= 0, constrains every effective m-geminal FON to
     /// [reks_m_fon_lower_, 2.0] in TRAH and GVB-DIIS SCF paths.
-    /// "Effective" = geminals with non-empty compute_m_weight_derivs.
+    /// "Effective" = geminals with non-empty generation-1 weight derivs.
     /// Read from REKS_M_FON option.
     double reks_m_fon_lower_ = -1.0;
 
@@ -294,8 +294,9 @@ class REKS : public HF {
     // separate the blocks because their scales differ by ~O(10) at boundary.
     double ahc_rho_smooth_ = 1.0;                 ///< EMA of step quality rho
     double ahc_pred_orb_frac_smooth_ = 0.5;       ///< EMA orbital fraction of pred dE
-    double ahc_pred_nfon_frac_smooth_ = 0.5;      ///< EMA n-FON fraction of pred dE
-    double ahc_pred_mfon_frac_smooth_ = 0.0;      ///< EMA m-FON fraction of pred dE (0 when inactive)
+    /// EMA FON fraction of pred dE, per generation. gen 0 (n) seeds at 0.5,
+    /// higher generations at 0.0 (inactive until they carry prediction weight).
+    std::array<double, reks::studio::kMaxGen> ahc_pred_fon_frac_smooth_{0.5};
     double ahc_integral_ = 0.0;                   ///< Accumulated I-term for AHC
     static constexpr double AHC_BETA_ = 0.3;      ///< EMA smoothing coefficient
     static constexpr double AHC_I_RATE_ = 0.15;   ///< I-term accumulation rate
@@ -339,30 +340,28 @@ class REKS : public HF {
     // Active n/m-FON working vectors (joint-position-indexed): map the active
     // geminal pool (sa_cassette_.{n,m}_geminals_active, the optimizer's FON layout)
     // to/from reel_.fon_state. Position i <-> absolute geminal {n,m}_geminals_active[i].
-    std::vector<double> n_fon_vector() const {
+    // Generic per-generation FON working vector (joint-position-indexed within
+    // generation gen): maps gen's active geminal pool to/from reel_.fon_state.
+    std::vector<double> fon_vector(int gen) const {
+        const auto& act = sa_cassette_.geminals_active[gen];
         std::vector<double> v;
-        v.reserve(sa_cassette_.n_geminals_active.size());
-        for (int g : sa_cassette_.n_geminals_active) v.push_back(reel_.fon_state.n_fons[g].p);
+        v.reserve(act.size());
+        for (int g : act) v.push_back(reel_.fon_state.layers[gen][g].p);
         return v;
     }
-    void set_n_fon_vector(const std::vector<double>& fons) {
-        if (fons.size() != sa_cassette_.n_geminals_active.size())
-            throw PSIEXCEPTION("set_n_fon_vector: size does not match active n-geminal pool");
-        for (size_t i = 0; i < sa_cassette_.n_geminals_active.size(); ++i)
-            reel_.fon_state.n_fons[sa_cassette_.n_geminals_active[i]] = {fons[i], 2.0 - fons[i]};
+    void set_fon_vector(int gen, const std::vector<double>& fons) {
+        const auto& act = sa_cassette_.geminals_active[gen];
+        if (fons.size() != act.size())
+            throw PSIEXCEPTION("set_fon_vector: size does not match active geminal pool");
+        for (size_t i = 0; i < act.size(); ++i)
+            reel_.fon_state.layers[gen][act[i]] = {fons[i], 2.0 - fons[i]};
     }
-    std::vector<double> m_fon_vector() const {
-        std::vector<double> v;
-        v.reserve(sa_cassette_.m_geminals_active.size());
-        for (int g : sa_cassette_.m_geminals_active) v.push_back(reel_.fon_state.m_fons[g].p);
-        return v;
-    }
-    void set_m_fon_vector(const std::vector<double>& fons) {
-        if (fons.size() != sa_cassette_.m_geminals_active.size())
-            throw PSIEXCEPTION("set_m_fon_vector: size does not match active m-geminal pool");
-        for (size_t i = 0; i < sa_cassette_.m_geminals_active.size(); ++i)
-            reel_.fon_state.m_fons[sa_cassette_.m_geminals_active[i]] = {fons[i], 2.0 - fons[i]};
-    }
+    // gen 0 (n) and gen 1 (m) named convenience wrappers for the GVB-DIIS /
+    // fon-relax paths that name the two lowest generations explicitly.
+    std::vector<double> n_fon_vector() const { return fon_vector(0); }
+    void set_n_fon_vector(const std::vector<double>& fons) { set_fon_vector(0, fons); }
+    std::vector<double> m_fon_vector() const { return fon_vector(1); }
+    void set_m_fon_vector(const std::vector<double>& fons) { set_fon_vector(1, fons); }
 
     // GVB-DIIS (Muller et al., JCP 100, 1226, 1994).
     bool use_gvb_diis_ = false;                ///< Use GVB-DIIS convergence accelerator
@@ -423,10 +422,13 @@ class REKS : public HF {
     // common_init, so saved FON is shuttled through guess_fon_ (set by proc.py)
     // and applied in REKS::guess(). Presence of guess_fon_ + guess_Ca_ marks
     // the loaded basis as trusted (form_C/form_G/combined_step skip resets).
+    /// Generation-0 (n) READ guess + READ-restart sentinel.
     SharedMatrix guess_fon_;
 
-    /// m-FON twin of guess_fon_; absent for old .npy or n_m_geminals()==0.
-    SharedMatrix guess_m_fon_;
+    /// READ guesses for the higher FON generations (gen >= 1: m, u, v, w);
+    /// slot gen holds that generation's saved FON, null when absent. Generalizes
+    /// the former single m-FON twin to every generation the SA pool may activate.
+    std::array<SharedMatrix, reks::studio::kMaxGen> guess_fon_upper_;
 
     /// REKS-specific initialization
     void reks_common_init();
@@ -592,23 +594,23 @@ class REKS : public HF {
 
     std::shared_ptr<VBase> V_potential() const override { return rv_potential_; }
 
-    /// Seed active-space FON from a saved wavefunction (READ-guess path).
-    /// Matrix must have sa_cassette_.n_geminals_active.size() entries (the SA pool's
-    /// active n-geminals); values within 1e-8 of {0,2} are clamped inside to avoid
-    /// boundary traps. When unset (e.g. RHF->REKS cross-read or pre-FON .npy),
-    /// form_C iter=0 diagonalizes without an active-active freeze.
+    /// Seed the generation-0 (n) active-space FON from a saved wavefunction
+    /// (READ-guess path). Matrix must have sa_cassette_.geminals_active[0].size()
+    /// entries; values within 1e-8 of {0,2} are clamped inside to avoid boundary
+    /// traps. When unset (e.g. RHF->REKS cross-read or pre-FON .npy), form_C iter=0
+    /// diagonalizes without an active-active freeze.
     void guess_fon(SharedMatrix fon) { guess_fon_ = fon; }
 
     /// Read-only access to the READ-guess FON vector (nullptr if not set).
     SharedMatrix guess_fon() const { return guess_fon_; }
 
-    /// Seed the active m-FON vector from a saved wavefunction.
-    /// Companion to guess_fon(); applied alongside n-FON in REKS::guess().
-    /// Size must equal sa_cassette_.m_geminals_active.size() (row or column layout).
-    void guess_m_fon(SharedMatrix m_fon) { guess_m_fon_ = m_fon; }
+    /// Seed a higher-generation (gen >= 1: m, u, v, w) active FON from a saved
+    /// wavefunction. Companion to guess_fon(); applied alongside generation 0 in
+    /// REKS::guess(). Size must equal sa_cassette_.geminals_active[gen].size().
+    void guess_fon_upper(int gen, SharedMatrix fon) { guess_fon_upper_[gen] = fon; }
 
-    /// Read-only access to the READ-guess m-FON vector (nullptr if not set).
-    SharedMatrix guess_m_fon() const { return guess_m_fon_; }
+    /// Read-only access to a higher-generation READ-guess FON (nullptr if not set).
+    SharedMatrix guess_fon_upper(int gen) const { return guess_fon_upper_[gen]; }
 
     /// Total microstate count (Catalog basis).
     [[nodiscard]] int n_microstates() const {
@@ -627,9 +629,9 @@ class REKS : public HF {
 
     /// Get f_interp value for n-geminal g (default: geminal 0)
     [[nodiscard]] double get_f_value(int g = 0) const {
-        const int n_pp = sa_cassette_.n_n_geminals();
-        if (g < 0 || g >= n_pp) return 0.0;
-        const auto& fon = reel_.fon_state.n_fons[g];
+        const auto& layer = reel_.fon_state.layers[0];
+        if (g < 0 || g >= static_cast<int>(layer.size())) return 0.0;
+        const auto& fon = layer[g];
         return reks::f_interp(fon.p * fon.q);
     }
 
@@ -642,16 +644,18 @@ class REKS : public HF {
     /// Get SI overlap matrix
     [[nodiscard]] SharedMatrix SI_overlap() const;
 
-    /// Get FON for bonding orbital of n-geminal g
-    [[nodiscard]] double get_fon_p(int g) const {
-        return (g >= 0 && g < sa_cassette_.n_n_geminals())
-            ? reel_.fon_state.n_fons[g].p : 0.0;
+    /// Bonding-orbital FON of geminal g in generation gen (0=n, 1=m, 2=u, ...).
+    [[nodiscard]] double get_fon_p(int g, int gen = 0) const {
+        if (gen < 0 || gen >= reks::studio::kMaxGen) return 0.0;
+        const auto& layer = reel_.fon_state.layers[gen];
+        return (g >= 0 && g < static_cast<int>(layer.size())) ? layer[g].p : 0.0;
     }
 
-    /// Get FON for antibonding orbital of n-geminal g
-    [[nodiscard]] double get_fon_q(int g) const {
-        return (g >= 0 && g < sa_cassette_.n_n_geminals())
-            ? reel_.fon_state.n_fons[g].q : 0.0;
+    /// Antibonding-orbital FON of geminal g in generation gen (0=n, 1=m, 2=u, ...).
+    [[nodiscard]] double get_fon_q(int g, int gen = 0) const {
+        if (gen < 0 || gen >= reks::studio::kMaxGen) return 0.0;
+        const auto& layer = reel_.fon_state.layers[gen];
+        return (g >= 0 && g < static_cast<int>(layer.size())) ? layer[g].q : 0.0;
     }
 
     /// Get Lagrangian element by index
@@ -671,34 +675,13 @@ class REKS : public HF {
         return E;
     }
 
-    /// Number of n-geminals (PPS layer).
-    [[nodiscard]] int n_pairs() const { return sa_cassette_.n_n_geminals(); }
+    /// Number of n-geminals (PPS layer == geminal slots per generation).
+    [[nodiscard]] int n_pairs() const { return sa_cassette_.n_geminals(); }
 
     /// Scheme tag of n-geminal g (0 = SCF-optimized, >0 = post-SCF).
     [[nodiscard]] int get_n_scheme(int g) const {
-        return (g >= 0 && g < sa_cassette_.n_n_geminals())
-            ? sa_cassette_.n_geminal_templates()[g].scheme : -1;
-    }
-
-    /// Get FON for bonding orbital of m-geminal g
-    [[nodiscard]] double get_m_fon_p(int g) const {
-        return (g >= 0 && g < sa_cassette_.n_m_geminals())
-            ? reel_.fon_state.m_fons[g].p : 0.0;
-    }
-
-    /// Get FON for antibonding orbital of m-geminal g
-    [[nodiscard]] double get_m_fon_q(int g) const {
-        return (g >= 0 && g < sa_cassette_.n_m_geminals())
-            ? reel_.fon_state.m_fons[g].q : 0.0;
-    }
-
-    /// Number of m-geminals (OSS layer).
-    [[nodiscard]] int n_m_pairs() const { return sa_cassette_.n_m_geminals(); }
-
-    /// Scheme tag of m-geminal g (0 = SCF-optimized, >0 = post-SCF).
-    [[nodiscard]] int get_m_scheme(int g) const {
-        return (g >= 0 && g < sa_cassette_.n_m_geminals())
-            ? sa_cassette_.m_geminal_templates()[g].scheme : -1;
+        return (g >= 0 && g < sa_cassette_.n_geminals())
+            ? sa_cassette_.geminal_templates()[g].scheme : -1;
     }
 
     /// Total configuration count (variant-global codegen constant).

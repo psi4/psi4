@@ -44,8 +44,8 @@ namespace {
 
 constexpr int N_MICROSTATES          = 4;
 constexpr int N_CONFIGS              = 3;
-constexpr int N_N_GEMINALS           = 1;
-constexpr int N_M_GEMINALS           = 1;
+constexpr int N_GEMINALS             = 1;
+constexpr int N_GENERATIONS          = 1;
 constexpr int N_LAGRANGIAN_PAIRS     = 1;
 constexpr int N_ACTIVE_ORBITALS      = 2;
 constexpr int N_ELECTRONS            = 2;
@@ -63,11 +63,7 @@ constexpr Microstate MICROSTATES[N_MICROSTATES] = {
     {{1, 1}, {0, 0}, "|a,b|"},
 };
 
-constexpr GeminalTemplate N_GEMINAL_TEMPLATES[N_N_GEMINALS] = {
-    {0, {0, 1}},
-};
-
-constexpr GeminalTemplate M_GEMINAL_TEMPLATES[N_M_GEMINALS] = {
+constexpr GeminalTemplate GEMINAL_TEMPLATES[N_GEMINALS] = {
     {0, {0, 1}},
 };
 
@@ -76,9 +72,9 @@ constexpr LagrangianPair LAGRANGIAN_PAIRS[N_LAGRANGIAN_PAIRS] = {
 };
 
 static const DiagDeps DIAG_DEPS[N_CONFIGS] = {
-    /* K=0 PPS1 */ {{0, 1, 2, 3}, {0}, {} },
-    /* K=1 OSS1 */ {{2, 3}, {}, {} },
-    /* K=2 DES1 */ {{0, 1, 2, 3}, {0}, {} },
+    /* K=0 PPS1 */ {{0, 1, 2, 3}, {{{0}, {}}} },
+    /* K=1 OSS1 */ {{2, 3}, {{{}, {}}} },
+    /* K=2 DES1 */ {{0, 1, 2, 3}, {{{0}, {}}} },
 };
 
 // ============================================================================
@@ -88,8 +84,8 @@ static const DiagDeps DIAG_DEPS[N_CONFIGS] = {
 inline void weights_PPS1(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[0].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][0].q;
     const double f_interp_ab = ::psi::reks::f_interp(n0_a * n0_b);
 
     C_L[0] = 0.5 * n0_a;
@@ -104,8 +100,8 @@ inline void derivs_PPS1_n_g0(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[0].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][0].q;
 
     const double fon_prod_ab    = n0_a * n0_b;
     const double df_interp_ab   = ::psi::reks::df_interp(fon_prod_ab);
@@ -134,8 +130,8 @@ inline void weights_OSS1(const FONSnapshot& /*fons*/, std::vector<double>& C_L) 
 inline void weights_DES1(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[0].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][0].q;
     const double f_interp_ab = ::psi::reks::f_interp(n0_a * n0_b);
 
     C_L[0] = 0.5 * n0_b;
@@ -150,8 +146,8 @@ inline void derivs_DES1_n_g0(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[0].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][0].q;
 
     const double fon_prod_ab    = n0_a * n0_b;
     const double df_interp_ab   = ::psi::reks::df_interp(fon_prod_ab);
@@ -227,8 +223,8 @@ void compute_m_mixed_weight_derivs(int K, int g_i, int g_j,
     (void)K; (void)a; (void)b; (void)fons;
 }
 
-static const PairDeps PAIR_DEPS_0_1 = { {}, {0}, {}, {}, {0}, {} };
-static const PairDeps PAIR_DEPS_1_2 = { {}, {0}, {}, {}, {0}, {} };
+static const PairDeps PAIR_DEPS_0_1 = { {}, {{{0}, {}}}, {}, {0}, {} };
+static const PairDeps PAIR_DEPS_1_2 = { {}, {{{0}, {}}}, {}, {0}, {} };
 
 const PairDeps* pair_deps_lookup(int K_i, int K_j) {
     int a = K_i, b = K_j;
@@ -247,8 +243,8 @@ double compute_H_offdiag(int K_i, int K_j,
     int a = K_i, b = K_j;
     if (a > b) std::swap(a, b);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[0].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][0].q;
 
     const double W_ab = lagrangians[0];
 
@@ -269,8 +265,8 @@ void compute_RDM_block(int K_i, int K_j,
     int a = K_i, b = K_j;
     if (a > b) std::swap(a, b);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[0].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][0].q;
 
     if (a == 0 && b == 1) {
         const double t = 0.5 * std::sqrt(n0_a) - 0.5 * std::sqrt(n0_b);
@@ -289,8 +285,8 @@ double compute_S_overlap(int K_i, int K_j, const FONSnapshot& fons) {
     int a = K_i, b = K_j;
     if (a > b) std::swap(a, b);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[0].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][0].q;
 
     if (a == 0 && b == 0) return 0.5 * n0_a + 0.5 * n0_b;  // PPS1
     if (a == 1 && b == 1) return 1.0;  // OSS1
@@ -334,16 +330,15 @@ static const char* const SI_CONFIG_DEFS[N_CONFIGS] = {
 const CatalogData STUDIO_DATA = {
     N_MICROSTATES,
     N_CONFIGS,
-    N_N_GEMINALS,
-    N_M_GEMINALS,
+    N_GEMINALS,
+    N_GENERATIONS,
     N_LAGRANGIAN_PAIRS,
     N_ACTIVE_ORBITALS,
     N_ELECTRONS,
     SCHEME,
     N_ORBITALS_PER_GEMINAL,
     MICROSTATES,
-    N_GEMINAL_TEMPLATES,
-    M_GEMINAL_TEMPLATES,
+    GEMINAL_TEMPLATES,
     LAGRANGIAN_PAIRS,
     DIAG_DEPS,
     N_DELTAS,
@@ -356,15 +351,13 @@ const CatalogData STUDIO_DATA = {
 
 const CatalogFns STUDIO_FNS = {
     &compute_C_L,
-    &compute_n_weight_derivs,
-    &compute_m_weight_derivs,
+    { &compute_n_weight_derivs, &compute_m_weight_derivs, nullptr, nullptr, nullptr },
     &pair_deps_lookup,
     &compute_H_offdiag,
     &compute_RDM_block,
     &has_b50_pair,
     &compute_S_overlap,
-    &compute_n_mixed_weight_derivs,
-    &compute_m_mixed_weight_derivs,
+    { &compute_n_mixed_weight_derivs, &compute_m_mixed_weight_derivs, nullptr, nullptr, nullptr },
 };
 
 }  // namespace

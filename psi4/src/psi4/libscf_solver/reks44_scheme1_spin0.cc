@@ -44,8 +44,8 @@ namespace {
 
 constexpr int N_MICROSTATES          = 37;
 constexpr int N_CONFIGS              = 18;
-constexpr int N_N_GEMINALS           = 4;
-constexpr int N_M_GEMINALS           = 4;
+constexpr int N_GEMINALS             = 4;
+constexpr int N_GENERATIONS          = 2;
 constexpr int N_LAGRANGIAN_PAIRS     = 6;
 constexpr int N_ACTIVE_ORBITALS      = 4;
 constexpr int N_ELECTRONS            = 4;
@@ -96,14 +96,7 @@ constexpr Microstate MICROSTATES[N_MICROSTATES] = {
     {{0, 1, 0, 1}, {0, 0, 1, 1}, "|b,c_,d,d_|"},
 };
 
-constexpr GeminalTemplate N_GEMINAL_TEMPLATES[N_N_GEMINALS] = {
-    {0, {0, 2}},
-    {0, {1, 3}},
-    {1, {0, 3}},
-    {1, {1, 2}},
-};
-
-constexpr GeminalTemplate M_GEMINAL_TEMPLATES[N_M_GEMINALS] = {
+constexpr GeminalTemplate GEMINAL_TEMPLATES[N_GEMINALS] = {
     {0, {0, 2}},
     {0, {1, 3}},
     {1, {0, 3}},
@@ -120,24 +113,24 @@ constexpr LagrangianPair LAGRANGIAN_PAIRS[N_LAGRANGIAN_PAIRS] = {
 };
 
 static const DiagDeps DIAG_DEPS[N_CONFIGS] = {
-    /* K=0 PPS1 */ {{0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 17}, {0, 1}, {} },
-    /* K=1 OSS1 */ {{6, 7, 9, 10, 12, 13, 14, 15}, {}, {1} },
-    /* K=2 OSS2 */ {{4, 5, 8, 9, 11, 13, 16, 17}, {}, {0} },
-    /* K=3 PPS2 */ {{0, 3, 18, 19, 20, 21, 24, 25, 31, 32, 35, 36}, {2, 3}, {} },
-    /* K=4 OSS3 */ {{8, 9, 12, 24, 25, 29, 31, 32}, {}, {3} },
-    /* K=5 OSS4 */ {{9, 10, 11, 20, 21, 29, 35, 36}, {}, {2} },
-    /* K=6 DES1 */ {{0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 17}, {0, 1}, {} },
-    /* K=7 DES2 */ {{0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 17}, {0, 1}, {} },
-    /* K=8 DES3 */ {{0, 3, 18, 19, 20, 21, 24, 25, 31, 32, 35, 36}, {2, 3}, {} },
-    /* K=9 DES4 */ {{0, 3, 18, 19, 20, 21, 24, 25, 31, 32, 35, 36}, {2, 3}, {} },
-    /* K=10 OSS_DES1 */ {{4, 5, 8, 9, 11, 13, 16, 17}, {}, {0} },
-    /* K=11 OSS_DES2 */ {{6, 7, 9, 10, 12, 13, 14, 15}, {}, {1} },
-    /* K=12 OSS_DES3 */ {{9, 10, 11, 20, 21, 29, 35, 36}, {}, {2} },
-    /* K=13 OSS_DES4 */ {{8, 9, 12, 24, 25, 29, 31, 32}, {}, {3} },
-    /* K=14 DDES1 */ {{0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 17}, {0, 1}, {} },
-    /* K=15 DDES2 */ {{0, 3, 18, 19, 20, 21, 24, 25, 31, 32, 35, 36}, {2, 3}, {} },
-    /* K=16 DOSS_SPS1_0 */ {{8, 9, 10, 11, 12, 13}, {}, {} },
-    /* K=17 DOSS_SPS1_1 */ {{8, 9, 10, 11, 12, 13, 29}, {}, {} },
+    /* K=0 PPS1 */ {{0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 17}, {{{0, 1}, {}}} },
+    /* K=1 OSS1 */ {{6, 7, 9, 10, 12, 13, 14, 15}, {{{}, {1}}} },
+    /* K=2 OSS2 */ {{4, 5, 8, 9, 11, 13, 16, 17}, {{{}, {0}}} },
+    /* K=3 PPS2 */ {{0, 3, 18, 19, 20, 21, 24, 25, 31, 32, 35, 36}, {{{2, 3}, {}}} },
+    /* K=4 OSS3 */ {{8, 9, 12, 24, 25, 29, 31, 32}, {{{}, {3}}} },
+    /* K=5 OSS4 */ {{9, 10, 11, 20, 21, 29, 35, 36}, {{{}, {2}}} },
+    /* K=6 DES1 */ {{0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 17}, {{{0, 1}, {}}} },
+    /* K=7 DES2 */ {{0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 17}, {{{0, 1}, {}}} },
+    /* K=8 DES3 */ {{0, 3, 18, 19, 20, 21, 24, 25, 31, 32, 35, 36}, {{{2, 3}, {}}} },
+    /* K=9 DES4 */ {{0, 3, 18, 19, 20, 21, 24, 25, 31, 32, 35, 36}, {{{2, 3}, {}}} },
+    /* K=10 OSS_DES1 */ {{4, 5, 8, 9, 11, 13, 16, 17}, {{{}, {0}}} },
+    /* K=11 OSS_DES2 */ {{6, 7, 9, 10, 12, 13, 14, 15}, {{{}, {1}}} },
+    /* K=12 OSS_DES3 */ {{9, 10, 11, 20, 21, 29, 35, 36}, {{{}, {2}}} },
+    /* K=13 OSS_DES4 */ {{8, 9, 12, 24, 25, 29, 31, 32}, {{{}, {3}}} },
+    /* K=14 DDES1 */ {{0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 17}, {{{0, 1}, {}}} },
+    /* K=15 DDES2 */ {{0, 3, 18, 19, 20, 21, 24, 25, 31, 32, 35, 36}, {{{2, 3}, {}}} },
+    /* K=16 DOSS_SPS1_0 */ {{8, 9, 10, 11, 12, 13}, {{{}, {}}} },
+    /* K=17 DOSS_SPS1_1 */ {{8, 9, 10, 11, 12, 13, 29}, {{{}, {}}} },
 };
 
 // ============================================================================
@@ -147,10 +140,10 @@ static const DiagDeps DIAG_DEPS[N_CONFIGS] = {
 inline void weights_PPS1(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
     const double f_interp_ac = ::psi::reks::f_interp(n0_a * n0_c);
     const double f_interp_bd = ::psi::reks::f_interp(n0_b * n0_d);
 
@@ -174,10 +167,10 @@ inline void derivs_PPS1_n_g0(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
 
     const double fon_prod_ac    = n0_a * n0_c;
     const double df_interp_ac   = ::psi::reks::df_interp(fon_prod_ac);
@@ -215,10 +208,10 @@ inline void derivs_PPS1_n_g1(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
 
     const double fon_prod_bd    = n0_b * n0_d;
     const double df_interp_bd   = ::psi::reks::df_interp(fon_prod_bd);
@@ -254,10 +247,10 @@ inline void derivs_PPS1_n_g1(const FONSnapshot& fons,
                                                       std::vector<double>& d2C_mixed) {
     d2C_mixed.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
 
     const double fon_prod_ac    = n0_a * n0_c;
     const double df_interp_ac   = ::psi::reks::df_interp(fon_prod_ac);
@@ -286,8 +279,8 @@ inline void derivs_PPS1_n_g1(const FONSnapshot& fons,
 inline void weights_OSS1(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double m0_b = fons.m_fons[1].p;
-    const double m0_d = fons.m_fons[1].q;
+    const double m0_b = fons.layers[1][1].p;
+    const double m0_d = fons.layers[1][1].q;
     const double f_interp_bd = ::psi::reks::f_interp(m0_b * m0_d);
 
     C_L[6] = 1.0 * m0_b;
@@ -306,8 +299,8 @@ inline void derivs_OSS1_m_g1(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double m0_b = fons.m_fons[1].p;
-    const double m0_d = fons.m_fons[1].q;
+    const double m0_b = fons.layers[1][1].p;
+    const double m0_d = fons.layers[1][1].q;
 
     const double fon_prod_bd    = m0_b * m0_d;
     const double df_interp_bd   = ::psi::reks::df_interp(fon_prod_bd);
@@ -336,8 +329,8 @@ inline void derivs_OSS1_m_g1(const FONSnapshot& fons,
 inline void weights_OSS2(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double m0_a = fons.m_fons[0].p;
-    const double m0_c = fons.m_fons[0].q;
+    const double m0_a = fons.layers[1][0].p;
+    const double m0_c = fons.layers[1][0].q;
     const double f_interp_ac = ::psi::reks::f_interp(m0_a * m0_c);
 
     C_L[4] = 1.0 * m0_a;
@@ -356,8 +349,8 @@ inline void derivs_OSS2_m_g0(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double m0_a = fons.m_fons[0].p;
-    const double m0_c = fons.m_fons[0].q;
+    const double m0_a = fons.layers[1][0].p;
+    const double m0_c = fons.layers[1][0].q;
 
     const double fon_prod_ac    = m0_a * m0_c;
     const double df_interp_ac   = ::psi::reks::df_interp(fon_prod_ac);
@@ -386,10 +379,10 @@ inline void derivs_OSS2_m_g0(const FONSnapshot& fons,
 inline void weights_PPS2(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
     const double f_interp_ad = ::psi::reks::f_interp(n1_a * n1_d);
     const double f_interp_bc = ::psi::reks::f_interp(n1_b * n1_c);
 
@@ -413,10 +406,10 @@ inline void derivs_PPS2_n_g2(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
 
     const double fon_prod_ad    = n1_a * n1_d;
     const double df_interp_ad   = ::psi::reks::df_interp(fon_prod_ad);
@@ -454,10 +447,10 @@ inline void derivs_PPS2_n_g3(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
 
     const double fon_prod_bc    = n1_b * n1_c;
     const double df_interp_bc   = ::psi::reks::df_interp(fon_prod_bc);
@@ -493,10 +486,10 @@ inline void derivs_PPS2_n_g3(const FONSnapshot& fons,
                                                       std::vector<double>& d2C_mixed) {
     d2C_mixed.assign(N_MICROSTATES, 0.0);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
 
     const double fon_prod_ad    = n1_a * n1_d;
     const double df_interp_ad   = ::psi::reks::df_interp(fon_prod_ad);
@@ -525,8 +518,8 @@ inline void derivs_PPS2_n_g3(const FONSnapshot& fons,
 inline void weights_OSS3(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double m1_b = fons.m_fons[3].p;
-    const double m1_c = fons.m_fons[3].q;
+    const double m1_b = fons.layers[1][3].p;
+    const double m1_c = fons.layers[1][3].q;
     const double f_interp_bc = ::psi::reks::f_interp(m1_b * m1_c);
 
     C_L[8] = 0.5 * f_interp_bc;
@@ -545,8 +538,8 @@ inline void derivs_OSS3_m_g3(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double m1_b = fons.m_fons[3].p;
-    const double m1_c = fons.m_fons[3].q;
+    const double m1_b = fons.layers[1][3].p;
+    const double m1_c = fons.layers[1][3].q;
 
     const double fon_prod_bc    = m1_b * m1_c;
     const double df_interp_bc   = ::psi::reks::df_interp(fon_prod_bc);
@@ -575,8 +568,8 @@ inline void derivs_OSS3_m_g3(const FONSnapshot& fons,
 inline void weights_OSS4(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double m1_a = fons.m_fons[2].p;
-    const double m1_d = fons.m_fons[2].q;
+    const double m1_a = fons.layers[1][2].p;
+    const double m1_d = fons.layers[1][2].q;
     const double f_interp_ad = ::psi::reks::f_interp(m1_a * m1_d);
 
     C_L[9] = -0.5 * f_interp_ad;
@@ -595,8 +588,8 @@ inline void derivs_OSS4_m_g2(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double m1_a = fons.m_fons[2].p;
-    const double m1_d = fons.m_fons[2].q;
+    const double m1_a = fons.layers[1][2].p;
+    const double m1_d = fons.layers[1][2].q;
 
     const double fon_prod_ad    = m1_a * m1_d;
     const double df_interp_ad   = ::psi::reks::df_interp(fon_prod_ad);
@@ -625,10 +618,10 @@ inline void derivs_OSS4_m_g2(const FONSnapshot& fons,
 inline void weights_DES1(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
     const double f_interp_ac = ::psi::reks::f_interp(n0_a * n0_c);
     const double f_interp_bd = ::psi::reks::f_interp(n0_b * n0_d);
 
@@ -652,10 +645,10 @@ inline void derivs_DES1_n_g0(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
 
     const double fon_prod_ac    = n0_a * n0_c;
     const double df_interp_ac   = ::psi::reks::df_interp(fon_prod_ac);
@@ -693,10 +686,10 @@ inline void derivs_DES1_n_g1(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
 
     const double fon_prod_bd    = n0_b * n0_d;
     const double df_interp_bd   = ::psi::reks::df_interp(fon_prod_bd);
@@ -732,10 +725,10 @@ inline void derivs_DES1_n_g1(const FONSnapshot& fons,
                                                       std::vector<double>& d2C_mixed) {
     d2C_mixed.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
 
     const double fon_prod_ac    = n0_a * n0_c;
     const double df_interp_ac   = ::psi::reks::df_interp(fon_prod_ac);
@@ -764,10 +757,10 @@ inline void derivs_DES1_n_g1(const FONSnapshot& fons,
 inline void weights_DES2(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
     const double f_interp_ac = ::psi::reks::f_interp(n0_a * n0_c);
     const double f_interp_bd = ::psi::reks::f_interp(n0_b * n0_d);
 
@@ -791,10 +784,10 @@ inline void derivs_DES2_n_g0(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
 
     const double fon_prod_ac    = n0_a * n0_c;
     const double df_interp_ac   = ::psi::reks::df_interp(fon_prod_ac);
@@ -832,10 +825,10 @@ inline void derivs_DES2_n_g1(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
 
     const double fon_prod_bd    = n0_b * n0_d;
     const double df_interp_bd   = ::psi::reks::df_interp(fon_prod_bd);
@@ -871,10 +864,10 @@ inline void derivs_DES2_n_g1(const FONSnapshot& fons,
                                                       std::vector<double>& d2C_mixed) {
     d2C_mixed.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
 
     const double fon_prod_ac    = n0_a * n0_c;
     const double df_interp_ac   = ::psi::reks::df_interp(fon_prod_ac);
@@ -903,10 +896,10 @@ inline void derivs_DES2_n_g1(const FONSnapshot& fons,
 inline void weights_DES3(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
     const double f_interp_ad = ::psi::reks::f_interp(n1_a * n1_d);
     const double f_interp_bc = ::psi::reks::f_interp(n1_b * n1_c);
 
@@ -930,10 +923,10 @@ inline void derivs_DES3_n_g2(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
 
     const double fon_prod_ad    = n1_a * n1_d;
     const double df_interp_ad   = ::psi::reks::df_interp(fon_prod_ad);
@@ -971,10 +964,10 @@ inline void derivs_DES3_n_g3(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
 
     const double fon_prod_bc    = n1_b * n1_c;
     const double df_interp_bc   = ::psi::reks::df_interp(fon_prod_bc);
@@ -1010,10 +1003,10 @@ inline void derivs_DES3_n_g3(const FONSnapshot& fons,
                                                       std::vector<double>& d2C_mixed) {
     d2C_mixed.assign(N_MICROSTATES, 0.0);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
 
     const double fon_prod_ad    = n1_a * n1_d;
     const double df_interp_ad   = ::psi::reks::df_interp(fon_prod_ad);
@@ -1042,10 +1035,10 @@ inline void derivs_DES3_n_g3(const FONSnapshot& fons,
 inline void weights_DES4(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
     const double f_interp_ad = ::psi::reks::f_interp(n1_a * n1_d);
     const double f_interp_bc = ::psi::reks::f_interp(n1_b * n1_c);
 
@@ -1069,10 +1062,10 @@ inline void derivs_DES4_n_g2(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
 
     const double fon_prod_ad    = n1_a * n1_d;
     const double df_interp_ad   = ::psi::reks::df_interp(fon_prod_ad);
@@ -1110,10 +1103,10 @@ inline void derivs_DES4_n_g3(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
 
     const double fon_prod_bc    = n1_b * n1_c;
     const double df_interp_bc   = ::psi::reks::df_interp(fon_prod_bc);
@@ -1149,10 +1142,10 @@ inline void derivs_DES4_n_g3(const FONSnapshot& fons,
                                                       std::vector<double>& d2C_mixed) {
     d2C_mixed.assign(N_MICROSTATES, 0.0);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
 
     const double fon_prod_ad    = n1_a * n1_d;
     const double df_interp_ad   = ::psi::reks::df_interp(fon_prod_ad);
@@ -1181,8 +1174,8 @@ inline void derivs_DES4_n_g3(const FONSnapshot& fons,
 inline void weights_OSS_DES1(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double m0_a = fons.m_fons[0].p;
-    const double m0_c = fons.m_fons[0].q;
+    const double m0_a = fons.layers[1][0].p;
+    const double m0_c = fons.layers[1][0].q;
     const double f_interp_ac = ::psi::reks::f_interp(m0_a * m0_c);
 
     C_L[4] = 1.0 * m0_c;
@@ -1201,8 +1194,8 @@ inline void derivs_OSS_DES1_m_g0(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double m0_a = fons.m_fons[0].p;
-    const double m0_c = fons.m_fons[0].q;
+    const double m0_a = fons.layers[1][0].p;
+    const double m0_c = fons.layers[1][0].q;
 
     const double fon_prod_ac    = m0_a * m0_c;
     const double df_interp_ac   = ::psi::reks::df_interp(fon_prod_ac);
@@ -1231,8 +1224,8 @@ inline void derivs_OSS_DES1_m_g0(const FONSnapshot& fons,
 inline void weights_OSS_DES2(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double m0_b = fons.m_fons[1].p;
-    const double m0_d = fons.m_fons[1].q;
+    const double m0_b = fons.layers[1][1].p;
+    const double m0_d = fons.layers[1][1].q;
     const double f_interp_bd = ::psi::reks::f_interp(m0_b * m0_d);
 
     C_L[6] = 1.0 * m0_d;
@@ -1251,8 +1244,8 @@ inline void derivs_OSS_DES2_m_g1(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double m0_b = fons.m_fons[1].p;
-    const double m0_d = fons.m_fons[1].q;
+    const double m0_b = fons.layers[1][1].p;
+    const double m0_d = fons.layers[1][1].q;
 
     const double fon_prod_bd    = m0_b * m0_d;
     const double df_interp_bd   = ::psi::reks::df_interp(fon_prod_bd);
@@ -1281,8 +1274,8 @@ inline void derivs_OSS_DES2_m_g1(const FONSnapshot& fons,
 inline void weights_OSS_DES3(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double m1_a = fons.m_fons[2].p;
-    const double m1_d = fons.m_fons[2].q;
+    const double m1_a = fons.layers[1][2].p;
+    const double m1_d = fons.layers[1][2].q;
     const double f_interp_ad = ::psi::reks::f_interp(m1_a * m1_d);
 
     C_L[9] = 0.5 * f_interp_ad;
@@ -1301,8 +1294,8 @@ inline void derivs_OSS_DES3_m_g2(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double m1_a = fons.m_fons[2].p;
-    const double m1_d = fons.m_fons[2].q;
+    const double m1_a = fons.layers[1][2].p;
+    const double m1_d = fons.layers[1][2].q;
 
     const double fon_prod_ad    = m1_a * m1_d;
     const double df_interp_ad   = ::psi::reks::df_interp(fon_prod_ad);
@@ -1331,8 +1324,8 @@ inline void derivs_OSS_DES3_m_g2(const FONSnapshot& fons,
 inline void weights_OSS_DES4(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double m1_b = fons.m_fons[3].p;
-    const double m1_c = fons.m_fons[3].q;
+    const double m1_b = fons.layers[1][3].p;
+    const double m1_c = fons.layers[1][3].q;
     const double f_interp_bc = ::psi::reks::f_interp(m1_b * m1_c);
 
     C_L[8] = -0.5 * f_interp_bc;
@@ -1351,8 +1344,8 @@ inline void derivs_OSS_DES4_m_g3(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double m1_b = fons.m_fons[3].p;
-    const double m1_c = fons.m_fons[3].q;
+    const double m1_b = fons.layers[1][3].p;
+    const double m1_c = fons.layers[1][3].q;
 
     const double fon_prod_bc    = m1_b * m1_c;
     const double df_interp_bc   = ::psi::reks::df_interp(fon_prod_bc);
@@ -1381,10 +1374,10 @@ inline void derivs_OSS_DES4_m_g3(const FONSnapshot& fons,
 inline void weights_DDES1(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
     const double f_interp_ac = ::psi::reks::f_interp(n0_a * n0_c);
     const double f_interp_bd = ::psi::reks::f_interp(n0_b * n0_d);
 
@@ -1408,10 +1401,10 @@ inline void derivs_DDES1_n_g0(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
 
     const double fon_prod_ac    = n0_a * n0_c;
     const double df_interp_ac   = ::psi::reks::df_interp(fon_prod_ac);
@@ -1449,10 +1442,10 @@ inline void derivs_DDES1_n_g1(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
 
     const double fon_prod_bd    = n0_b * n0_d;
     const double df_interp_bd   = ::psi::reks::df_interp(fon_prod_bd);
@@ -1488,10 +1481,10 @@ inline void derivs_DDES1_n_g1(const FONSnapshot& fons,
                                                        std::vector<double>& d2C_mixed) {
     d2C_mixed.assign(N_MICROSTATES, 0.0);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
 
     const double fon_prod_ac    = n0_a * n0_c;
     const double df_interp_ac   = ::psi::reks::df_interp(fon_prod_ac);
@@ -1520,10 +1513,10 @@ inline void derivs_DDES1_n_g1(const FONSnapshot& fons,
 inline void weights_DDES2(const FONSnapshot& fons, std::vector<double>& C_L) {
     if (C_L.size() < N_MICROSTATES) C_L.resize(N_MICROSTATES);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
     const double f_interp_ad = ::psi::reks::f_interp(n1_a * n1_d);
     const double f_interp_bc = ::psi::reks::f_interp(n1_b * n1_c);
 
@@ -1547,10 +1540,10 @@ inline void derivs_DDES2_n_g2(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
 
     const double fon_prod_ad    = n1_a * n1_d;
     const double df_interp_ad   = ::psi::reks::df_interp(fon_prod_ad);
@@ -1588,10 +1581,10 @@ inline void derivs_DDES2_n_g3(const FONSnapshot& fons,
     dC.assign(N_MICROSTATES, 0.0);
     d2C.assign(N_MICROSTATES, 0.0);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
 
     const double fon_prod_bc    = n1_b * n1_c;
     const double df_interp_bc   = ::psi::reks::df_interp(fon_prod_bc);
@@ -1627,10 +1620,10 @@ inline void derivs_DDES2_n_g3(const FONSnapshot& fons,
                                                        std::vector<double>& d2C_mixed) {
     d2C_mixed.assign(N_MICROSTATES, 0.0);
 
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
 
     const double fon_prod_ad    = n1_a * n1_d;
     const double df_interp_ad   = ::psi::reks::df_interp(fon_prod_ad);
@@ -1776,147 +1769,147 @@ void compute_m_mixed_weight_derivs(int K, int g_i, int g_j,
     (void)K; (void)a; (void)b; (void)fons;
 }
 
-static const PairDeps PAIR_DEPS_0_1 = { {}, {0, 1}, {1}, {}, {0}, {} };
-static const PairDeps PAIR_DEPS_0_2 = { {}, {0, 1}, {0}, {}, {1}, {} };
-static const PairDeps PAIR_DEPS_0_3 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_0_4 = { {4, 5, 6, 7}, {0, 1}, {3}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_0_5 = { {4, 5, 6, 7}, {0, 1}, {2}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_0_8 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_0_9 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_0_10 = { {}, {0, 1}, {0}, {}, {1}, {} };
-static const PairDeps PAIR_DEPS_0_11 = { {}, {0, 1}, {1}, {}, {0}, {} };
-static const PairDeps PAIR_DEPS_0_12 = { {4, 5, 6, 7}, {0, 1}, {2}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_0_13 = { {4, 5, 6, 7}, {0, 1}, {3}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_0_15 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_0_16 = { {}, {0, 1}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_0_17 = { {}, {0, 1}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_1_2 = { {}, {}, {0, 1}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_1_3 = { {4, 5}, {2, 3}, {1}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_1_4 = { {4, 5, 6, 7}, {}, {1, 3}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_1_5 = { {4, 5, 6, 7}, {}, {1, 2}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_1_6 = { {}, {0, 1}, {1}, {}, {0}, {} };
-static const PairDeps PAIR_DEPS_1_7 = { {}, {0, 1}, {1}, {}, {0}, {} };
-static const PairDeps PAIR_DEPS_1_8 = { {4, 5}, {2, 3}, {1}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_1_9 = { {4, 5}, {2, 3}, {1}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_1_10 = { {}, {}, {0, 1}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_1_11 = { {6, 7, 9, 10, 12, 13, 14, 15}, {}, {1}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_1_12 = { {4, 5, 6, 7}, {}, {1, 2}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_1_13 = { {4, 5, 6, 7}, {}, {1, 3}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_1_14 = { {}, {0, 1}, {1}, {}, {0}, {} };
-static const PairDeps PAIR_DEPS_1_15 = { {4, 5}, {2, 3}, {1}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_1_16 = { {}, {}, {1}, {}, {1}, {} };
-static const PairDeps PAIR_DEPS_1_17 = { {6, 7}, {}, {1}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_2_3 = { {6, 7}, {2, 3}, {0}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_2_4 = { {4, 5, 6, 7}, {}, {0, 3}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_2_5 = { {4, 5, 6, 7}, {}, {0, 2}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_2_6 = { {}, {0, 1}, {0}, {}, {1}, {} };
-static const PairDeps PAIR_DEPS_2_7 = { {}, {0, 1}, {0}, {}, {1}, {} };
-static const PairDeps PAIR_DEPS_2_8 = { {6, 7}, {2, 3}, {0}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_2_9 = { {6, 7}, {2, 3}, {0}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_2_10 = { {4, 5, 8, 9, 11, 13, 16, 17}, {}, {0}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_2_11 = { {}, {}, {0, 1}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_2_12 = { {4, 5, 6, 7}, {}, {0, 2}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_2_13 = { {4, 5, 6, 7}, {}, {0, 3}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_2_14 = { {}, {0, 1}, {0}, {}, {1}, {} };
-static const PairDeps PAIR_DEPS_2_15 = { {6, 7}, {2, 3}, {0}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_2_16 = { {}, {}, {0}, {}, {0}, {} };
-static const PairDeps PAIR_DEPS_2_17 = { {4, 5}, {}, {0}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_3_4 = { {}, {2, 3}, {3}, {}, {2}, {} };
-static const PairDeps PAIR_DEPS_3_5 = { {}, {2, 3}, {2}, {}, {3}, {} };
-static const PairDeps PAIR_DEPS_3_6 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_3_7 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_3_10 = { {6, 7}, {2, 3}, {0}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_3_11 = { {4, 5}, {2, 3}, {1}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_3_12 = { {}, {2, 3}, {2}, {}, {3}, {} };
-static const PairDeps PAIR_DEPS_3_13 = { {}, {2, 3}, {3}, {}, {2}, {} };
-static const PairDeps PAIR_DEPS_3_14 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_3_16 = { {}, {2, 3}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_3_17 = { {}, {2, 3}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_4_5 = { {}, {}, {2, 3}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_4_6 = { {4, 5, 6, 7}, {0, 1}, {3}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_4_7 = { {4, 5, 6, 7}, {0, 1}, {3}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_4_8 = { {}, {2, 3}, {3}, {}, {2}, {} };
-static const PairDeps PAIR_DEPS_4_9 = { {}, {2, 3}, {3}, {}, {2}, {} };
-static const PairDeps PAIR_DEPS_4_10 = { {4, 5, 6, 7}, {}, {0, 3}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_4_11 = { {4, 5, 6, 7}, {}, {1, 3}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_4_12 = { {}, {}, {2, 3}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_4_13 = { {8, 9, 12, 24, 25, 29, 31, 32}, {}, {3}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_4_14 = { {4, 5, 6, 7}, {0, 1}, {3}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_4_15 = { {}, {2, 3}, {3}, {}, {2}, {} };
-static const PairDeps PAIR_DEPS_4_16 = { {4, 5, 6, 7}, {}, {3}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_4_17 = { {4, 5, 6, 7}, {}, {3}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_5_6 = { {4, 5, 6, 7}, {0, 1}, {2}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_5_7 = { {4, 5, 6, 7}, {0, 1}, {2}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_5_8 = { {}, {2, 3}, {2}, {}, {3}, {} };
-static const PairDeps PAIR_DEPS_5_9 = { {}, {2, 3}, {2}, {}, {3}, {} };
-static const PairDeps PAIR_DEPS_5_10 = { {4, 5, 6, 7}, {}, {0, 2}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_5_11 = { {4, 5, 6, 7}, {}, {1, 2}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_5_12 = { {9, 10, 11, 20, 21, 29, 35, 36}, {}, {2}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_5_13 = { {}, {}, {2, 3}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_5_14 = { {4, 5, 6, 7}, {0, 1}, {2}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_5_15 = { {}, {2, 3}, {2}, {}, {3}, {} };
-static const PairDeps PAIR_DEPS_5_16 = { {4, 5, 6, 7}, {}, {2}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_5_17 = { {4, 5, 6, 7}, {}, {2}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_6_8 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_6_9 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_6_10 = { {}, {0, 1}, {0}, {}, {1}, {} };
-static const PairDeps PAIR_DEPS_6_11 = { {}, {0, 1}, {1}, {}, {0}, {} };
-static const PairDeps PAIR_DEPS_6_12 = { {4, 5, 6, 7}, {0, 1}, {2}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_6_13 = { {4, 5, 6, 7}, {0, 1}, {3}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_6_15 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_6_16 = { {}, {0, 1}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_6_17 = { {}, {0, 1}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_7_8 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_7_9 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_7_10 = { {}, {0, 1}, {0}, {}, {1}, {} };
-static const PairDeps PAIR_DEPS_7_11 = { {}, {0, 1}, {1}, {}, {0}, {} };
-static const PairDeps PAIR_DEPS_7_12 = { {4, 5, 6, 7}, {0, 1}, {2}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_7_13 = { {4, 5, 6, 7}, {0, 1}, {3}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_7_15 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_7_16 = { {}, {0, 1}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_7_17 = { {}, {0, 1}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_8_10 = { {6, 7}, {2, 3}, {0}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_8_11 = { {4, 5}, {2, 3}, {1}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_8_12 = { {}, {2, 3}, {2}, {}, {3}, {} };
-static const PairDeps PAIR_DEPS_8_13 = { {}, {2, 3}, {3}, {}, {2}, {} };
-static const PairDeps PAIR_DEPS_8_14 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_8_16 = { {}, {2, 3}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_8_17 = { {}, {2, 3}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_9_10 = { {6, 7}, {2, 3}, {0}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_9_11 = { {4, 5}, {2, 3}, {1}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_9_12 = { {}, {2, 3}, {2}, {}, {3}, {} };
-static const PairDeps PAIR_DEPS_9_13 = { {}, {2, 3}, {3}, {}, {2}, {} };
-static const PairDeps PAIR_DEPS_9_14 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_9_16 = { {}, {2, 3}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_9_17 = { {}, {2, 3}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_10_11 = { {}, {}, {0, 1}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_10_12 = { {4, 5, 6, 7}, {}, {0, 2}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_10_13 = { {4, 5, 6, 7}, {}, {0, 3}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_10_14 = { {}, {0, 1}, {0}, {}, {1}, {} };
-static const PairDeps PAIR_DEPS_10_15 = { {6, 7}, {2, 3}, {0}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_10_16 = { {}, {}, {0}, {}, {0}, {} };
-static const PairDeps PAIR_DEPS_10_17 = { {4, 5}, {}, {0}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_11_12 = { {4, 5, 6, 7}, {}, {1, 2}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_11_13 = { {4, 5, 6, 7}, {}, {1, 3}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
-static const PairDeps PAIR_DEPS_11_14 = { {}, {0, 1}, {1}, {}, {0}, {} };
-static const PairDeps PAIR_DEPS_11_15 = { {4, 5}, {2, 3}, {1}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_11_16 = { {}, {}, {1}, {}, {1}, {} };
-static const PairDeps PAIR_DEPS_11_17 = { {6, 7}, {}, {1}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_12_13 = { {}, {}, {2, 3}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_12_14 = { {4, 5, 6, 7}, {0, 1}, {2}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_12_15 = { {}, {2, 3}, {2}, {}, {3}, {} };
-static const PairDeps PAIR_DEPS_12_16 = { {4, 5, 6, 7}, {}, {2}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_12_17 = { {4, 5, 6, 7}, {}, {2}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_13_14 = { {4, 5, 6, 7}, {0, 1}, {3}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_13_15 = { {}, {2, 3}, {3}, {}, {2}, {} };
-static const PairDeps PAIR_DEPS_13_16 = { {4, 5, 6, 7}, {}, {3}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_13_17 = { {4, 5, 6, 7}, {}, {3}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_14_15 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {0, 1, 2, 3}, {}, {}, {}, {} };
-static const PairDeps PAIR_DEPS_14_16 = { {}, {0, 1}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_14_17 = { {}, {0, 1}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_15_16 = { {}, {2, 3}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_15_17 = { {}, {2, 3}, {}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
-static const PairDeps PAIR_DEPS_16_17 = { {9, 13}, {}, {}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_0_1 = { {}, {{{0, 1}, {1}}}, {}, {0}, {} };
+static const PairDeps PAIR_DEPS_0_2 = { {}, {{{0, 1}, {0}}}, {}, {1}, {} };
+static const PairDeps PAIR_DEPS_0_3 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_0_4 = { {4, 5, 6, 7}, {{{0, 1}, {3}}}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_0_5 = { {4, 5, 6, 7}, {{{0, 1}, {2}}}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_0_8 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_0_9 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_0_10 = { {}, {{{0, 1}, {0}}}, {}, {1}, {} };
+static const PairDeps PAIR_DEPS_0_11 = { {}, {{{0, 1}, {1}}}, {}, {0}, {} };
+static const PairDeps PAIR_DEPS_0_12 = { {4, 5, 6, 7}, {{{0, 1}, {2}}}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_0_13 = { {4, 5, 6, 7}, {{{0, 1}, {3}}}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_0_15 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_0_16 = { {}, {{{0, 1}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_0_17 = { {}, {{{0, 1}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_1_2 = { {}, {{{}, {0, 1}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_1_3 = { {4, 5}, {{{2, 3}, {1}}}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_1_4 = { {4, 5, 6, 7}, {{{}, {1, 3}}}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_1_5 = { {4, 5, 6, 7}, {{{}, {1, 2}}}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_1_6 = { {}, {{{0, 1}, {1}}}, {}, {0}, {} };
+static const PairDeps PAIR_DEPS_1_7 = { {}, {{{0, 1}, {1}}}, {}, {0}, {} };
+static const PairDeps PAIR_DEPS_1_8 = { {4, 5}, {{{2, 3}, {1}}}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_1_9 = { {4, 5}, {{{2, 3}, {1}}}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_1_10 = { {}, {{{}, {0, 1}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_1_11 = { {6, 7, 9, 10, 12, 13, 14, 15}, {{{}, {1}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_1_12 = { {4, 5, 6, 7}, {{{}, {1, 2}}}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_1_13 = { {4, 5, 6, 7}, {{{}, {1, 3}}}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_1_14 = { {}, {{{0, 1}, {1}}}, {}, {0}, {} };
+static const PairDeps PAIR_DEPS_1_15 = { {4, 5}, {{{2, 3}, {1}}}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_1_16 = { {}, {{{}, {1}}}, {}, {1}, {} };
+static const PairDeps PAIR_DEPS_1_17 = { {6, 7}, {{{}, {1}}}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_2_3 = { {6, 7}, {{{2, 3}, {0}}}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_2_4 = { {4, 5, 6, 7}, {{{}, {0, 3}}}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_2_5 = { {4, 5, 6, 7}, {{{}, {0, 2}}}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_2_6 = { {}, {{{0, 1}, {0}}}, {}, {1}, {} };
+static const PairDeps PAIR_DEPS_2_7 = { {}, {{{0, 1}, {0}}}, {}, {1}, {} };
+static const PairDeps PAIR_DEPS_2_8 = { {6, 7}, {{{2, 3}, {0}}}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_2_9 = { {6, 7}, {{{2, 3}, {0}}}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_2_10 = { {4, 5, 8, 9, 11, 13, 16, 17}, {{{}, {0}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_2_11 = { {}, {{{}, {0, 1}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_2_12 = { {4, 5, 6, 7}, {{{}, {0, 2}}}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_2_13 = { {4, 5, 6, 7}, {{{}, {0, 3}}}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_2_14 = { {}, {{{0, 1}, {0}}}, {}, {1}, {} };
+static const PairDeps PAIR_DEPS_2_15 = { {6, 7}, {{{2, 3}, {0}}}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_2_16 = { {}, {{{}, {0}}}, {}, {0}, {} };
+static const PairDeps PAIR_DEPS_2_17 = { {4, 5}, {{{}, {0}}}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_3_4 = { {}, {{{2, 3}, {3}}}, {}, {2}, {} };
+static const PairDeps PAIR_DEPS_3_5 = { {}, {{{2, 3}, {2}}}, {}, {3}, {} };
+static const PairDeps PAIR_DEPS_3_6 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_3_7 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_3_10 = { {6, 7}, {{{2, 3}, {0}}}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_3_11 = { {4, 5}, {{{2, 3}, {1}}}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_3_12 = { {}, {{{2, 3}, {2}}}, {}, {3}, {} };
+static const PairDeps PAIR_DEPS_3_13 = { {}, {{{2, 3}, {3}}}, {}, {2}, {} };
+static const PairDeps PAIR_DEPS_3_14 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_3_16 = { {}, {{{2, 3}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_3_17 = { {}, {{{2, 3}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_4_5 = { {}, {{{}, {2, 3}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_4_6 = { {4, 5, 6, 7}, {{{0, 1}, {3}}}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_4_7 = { {4, 5, 6, 7}, {{{0, 1}, {3}}}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_4_8 = { {}, {{{2, 3}, {3}}}, {}, {2}, {} };
+static const PairDeps PAIR_DEPS_4_9 = { {}, {{{2, 3}, {3}}}, {}, {2}, {} };
+static const PairDeps PAIR_DEPS_4_10 = { {4, 5, 6, 7}, {{{}, {0, 3}}}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_4_11 = { {4, 5, 6, 7}, {{{}, {1, 3}}}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_4_12 = { {}, {{{}, {2, 3}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_4_13 = { {8, 9, 12, 24, 25, 29, 31, 32}, {{{}, {3}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_4_14 = { {4, 5, 6, 7}, {{{0, 1}, {3}}}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_4_15 = { {}, {{{2, 3}, {3}}}, {}, {2}, {} };
+static const PairDeps PAIR_DEPS_4_16 = { {4, 5, 6, 7}, {{{}, {3}}}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_4_17 = { {4, 5, 6, 7}, {{{}, {3}}}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_5_6 = { {4, 5, 6, 7}, {{{0, 1}, {2}}}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_5_7 = { {4, 5, 6, 7}, {{{0, 1}, {2}}}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_5_8 = { {}, {{{2, 3}, {2}}}, {}, {3}, {} };
+static const PairDeps PAIR_DEPS_5_9 = { {}, {{{2, 3}, {2}}}, {}, {3}, {} };
+static const PairDeps PAIR_DEPS_5_10 = { {4, 5, 6, 7}, {{{}, {0, 2}}}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_5_11 = { {4, 5, 6, 7}, {{{}, {1, 2}}}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_5_12 = { {9, 10, 11, 20, 21, 29, 35, 36}, {{{}, {2}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_5_13 = { {}, {{{}, {2, 3}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_5_14 = { {4, 5, 6, 7}, {{{0, 1}, {2}}}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_5_15 = { {}, {{{2, 3}, {2}}}, {}, {3}, {} };
+static const PairDeps PAIR_DEPS_5_16 = { {4, 5, 6, 7}, {{{}, {2}}}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_5_17 = { {4, 5, 6, 7}, {{{}, {2}}}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_6_8 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_6_9 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_6_10 = { {}, {{{0, 1}, {0}}}, {}, {1}, {} };
+static const PairDeps PAIR_DEPS_6_11 = { {}, {{{0, 1}, {1}}}, {}, {0}, {} };
+static const PairDeps PAIR_DEPS_6_12 = { {4, 5, 6, 7}, {{{0, 1}, {2}}}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_6_13 = { {4, 5, 6, 7}, {{{0, 1}, {3}}}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_6_15 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_6_16 = { {}, {{{0, 1}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_6_17 = { {}, {{{0, 1}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_7_8 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_7_9 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_7_10 = { {}, {{{0, 1}, {0}}}, {}, {1}, {} };
+static const PairDeps PAIR_DEPS_7_11 = { {}, {{{0, 1}, {1}}}, {}, {0}, {} };
+static const PairDeps PAIR_DEPS_7_12 = { {4, 5, 6, 7}, {{{0, 1}, {2}}}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_7_13 = { {4, 5, 6, 7}, {{{0, 1}, {3}}}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_7_15 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_7_16 = { {}, {{{0, 1}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_7_17 = { {}, {{{0, 1}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_8_10 = { {6, 7}, {{{2, 3}, {0}}}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_8_11 = { {4, 5}, {{{2, 3}, {1}}}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_8_12 = { {}, {{{2, 3}, {2}}}, {}, {3}, {} };
+static const PairDeps PAIR_DEPS_8_13 = { {}, {{{2, 3}, {3}}}, {}, {2}, {} };
+static const PairDeps PAIR_DEPS_8_14 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_8_16 = { {}, {{{2, 3}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_8_17 = { {}, {{{2, 3}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_9_10 = { {6, 7}, {{{2, 3}, {0}}}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_9_11 = { {4, 5}, {{{2, 3}, {1}}}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_9_12 = { {}, {{{2, 3}, {2}}}, {}, {3}, {} };
+static const PairDeps PAIR_DEPS_9_13 = { {}, {{{2, 3}, {3}}}, {}, {2}, {} };
+static const PairDeps PAIR_DEPS_9_14 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_9_16 = { {}, {{{2, 3}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_9_17 = { {}, {{{2, 3}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_10_11 = { {}, {{{}, {0, 1}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_10_12 = { {4, 5, 6, 7}, {{{}, {0, 2}}}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_10_13 = { {4, 5, 6, 7}, {{{}, {0, 3}}}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_10_14 = { {}, {{{0, 1}, {0}}}, {}, {1}, {} };
+static const PairDeps PAIR_DEPS_10_15 = { {6, 7}, {{{2, 3}, {0}}}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_10_16 = { {}, {{{}, {0}}}, {}, {0}, {} };
+static const PairDeps PAIR_DEPS_10_17 = { {4, 5}, {{{}, {0}}}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_11_12 = { {4, 5, 6, 7}, {{{}, {1, 2}}}, {11, 12}, {4}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_11_13 = { {4, 5, 6, 7}, {{{}, {1, 3}}}, {9, 10}, {5}, {EriPair{1, 2}, EriPair{1, 3}} };
+static const PairDeps PAIR_DEPS_11_14 = { {}, {{{0, 1}, {1}}}, {}, {0}, {} };
+static const PairDeps PAIR_DEPS_11_15 = { {4, 5}, {{{2, 3}, {1}}}, {7, 8}, {0}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_11_16 = { {}, {{{}, {1}}}, {}, {1}, {} };
+static const PairDeps PAIR_DEPS_11_17 = { {6, 7}, {{{}, {1}}}, {13, 14}, {1}, {EriPair{1, 2}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_12_13 = { {}, {{{}, {2, 3}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_12_14 = { {4, 5, 6, 7}, {{{0, 1}, {2}}}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_12_15 = { {}, {{{2, 3}, {2}}}, {}, {3}, {} };
+static const PairDeps PAIR_DEPS_12_16 = { {4, 5, 6, 7}, {{{}, {2}}}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_12_17 = { {4, 5, 6, 7}, {{{}, {2}}}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_13_14 = { {4, 5, 6, 7}, {{{0, 1}, {3}}}, {0, 1}, {2}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_13_15 = { {}, {{{2, 3}, {3}}}, {}, {2}, {} };
+static const PairDeps PAIR_DEPS_13_16 = { {4, 5, 6, 7}, {{{}, {3}}}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_13_17 = { {4, 5, 6, 7}, {{{}, {3}}}, {2, 3}, {3}, {EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_14_15 = { {0, 3, 4, 5, 6, 7, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36}, {{{0, 1, 2, 3}, {}}}, {}, {}, {} };
+static const PairDeps PAIR_DEPS_14_16 = { {}, {{{0, 1}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_14_17 = { {}, {{{0, 1}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_15_16 = { {}, {{{2, 3}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_15_17 = { {}, {{{2, 3}, {}}}, {4, 5, 6}, {}, {EriPair{1, 2}, EriPair{1, 3}, EriPair{2, 3}} };
+static const PairDeps PAIR_DEPS_16_17 = { {9, 13}, {{{}, {}}}, {}, {}, {} };
 
 const PairDeps* pair_deps_lookup(int K_i, int K_j) {
     int a = K_i, b = K_j;
@@ -2074,22 +2067,22 @@ double compute_H_offdiag(int K_i, int K_j,
     int a = K_i, b = K_j;
     if (a > b) std::swap(a, b);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_d = fons.n_fons[1].q;
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_d = fons.n_fons[2].q;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double m0_a = fons.m_fons[0].p;
-    const double m0_c = fons.m_fons[0].q;
-    const double m0_b = fons.m_fons[1].p;
-    const double m0_d = fons.m_fons[1].q;
-    const double m1_a = fons.m_fons[2].p;
-    const double m1_d = fons.m_fons[2].q;
-    const double m1_b = fons.m_fons[3].p;
-    const double m1_c = fons.m_fons[3].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_d = fons.layers[0][1].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_d = fons.layers[0][2].q;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double m0_a = fons.layers[1][0].p;
+    const double m0_c = fons.layers[1][0].q;
+    const double m0_b = fons.layers[1][1].p;
+    const double m0_d = fons.layers[1][1].q;
+    const double m1_a = fons.layers[1][2].p;
+    const double m1_d = fons.layers[1][2].q;
+    const double m1_b = fons.layers[1][3].p;
+    const double m1_c = fons.layers[1][3].q;
 
     const double W_ac = lagrangians[0];
     const double W_bd = lagrangians[1];
@@ -2532,22 +2525,22 @@ void compute_RDM_block(int K_i, int K_j,
     int a = K_i, b = K_j;
     if (a > b) std::swap(a, b);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_d = fons.n_fons[1].q;
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_d = fons.n_fons[2].q;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double m0_a = fons.m_fons[0].p;
-    const double m0_c = fons.m_fons[0].q;
-    const double m0_b = fons.m_fons[1].p;
-    const double m0_d = fons.m_fons[1].q;
-    const double m1_a = fons.m_fons[2].p;
-    const double m1_d = fons.m_fons[2].q;
-    const double m1_b = fons.m_fons[3].p;
-    const double m1_c = fons.m_fons[3].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_d = fons.layers[0][1].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_d = fons.layers[0][2].q;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double m0_a = fons.layers[1][0].p;
+    const double m0_c = fons.layers[1][0].q;
+    const double m0_b = fons.layers[1][1].p;
+    const double m0_d = fons.layers[1][1].q;
+    const double m1_a = fons.layers[1][2].p;
+    const double m1_d = fons.layers[1][2].q;
+    const double m1_b = fons.layers[1][3].p;
+    const double m1_c = fons.layers[1][3].q;
 
     if (a == 0 && b == 1) {
         const double t = 0.25 * std::sqrt(m0_b) * std::sqrt(n0_a * n0_b) - 0.25 * std::sqrt(m0_b) * std::sqrt(n0_b * n0_c) + 0.25 * std::sqrt(m0_d) * std::sqrt(n0_a * n0_d) - 0.25 * std::sqrt(m0_d) * std::sqrt(n0_c * n0_d);
@@ -3310,22 +3303,22 @@ double compute_S_overlap(int K_i, int K_j, const FONSnapshot& fons) {
     int a = K_i, b = K_j;
     if (a > b) std::swap(a, b);
 
-    const double n0_a = fons.n_fons[0].p;
-    const double n0_b = fons.n_fons[1].p;
-    const double n0_c = fons.n_fons[0].q;
-    const double n0_d = fons.n_fons[1].q;
-    const double n1_a = fons.n_fons[2].p;
-    const double n1_b = fons.n_fons[3].p;
-    const double n1_c = fons.n_fons[3].q;
-    const double n1_d = fons.n_fons[2].q;
-    const double m0_a = fons.m_fons[0].p;
-    const double m0_b = fons.m_fons[1].p;
-    const double m0_c = fons.m_fons[0].q;
-    const double m0_d = fons.m_fons[1].q;
-    const double m1_a = fons.m_fons[2].p;
-    const double m1_b = fons.m_fons[3].p;
-    const double m1_c = fons.m_fons[3].q;
-    const double m1_d = fons.m_fons[2].q;
+    const double n0_a = fons.layers[0][0].p;
+    const double n0_b = fons.layers[0][1].p;
+    const double n0_c = fons.layers[0][0].q;
+    const double n0_d = fons.layers[0][1].q;
+    const double n1_a = fons.layers[0][2].p;
+    const double n1_b = fons.layers[0][3].p;
+    const double n1_c = fons.layers[0][3].q;
+    const double n1_d = fons.layers[0][2].q;
+    const double m0_a = fons.layers[1][0].p;
+    const double m0_b = fons.layers[1][1].p;
+    const double m0_c = fons.layers[1][0].q;
+    const double m0_d = fons.layers[1][1].q;
+    const double m1_a = fons.layers[1][2].p;
+    const double m1_b = fons.layers[1][3].p;
+    const double m1_c = fons.layers[1][3].q;
+    const double m1_d = fons.layers[1][2].q;
 
     if (a == 0 && b == 0) return 0.25 * n0_a * n0_b + 0.25 * n0_a * n0_d + 0.25 * n0_b * n0_c + 0.25 * n0_c * n0_d;  // PPS1
     if (a == 0 && b == 3) return 0.25 * std::sqrt(n0_a * n0_b) * std::sqrt(n1_a * n1_b) + 0.25 * std::sqrt(n0_c * n0_d) * std::sqrt(n1_c * n1_d);  // PPS1-PPS2
@@ -3471,16 +3464,15 @@ static const char* const SI_CONFIG_DEFS[N_CONFIGS] = {
 const CatalogData STUDIO_DATA = {
     N_MICROSTATES,
     N_CONFIGS,
-    N_N_GEMINALS,
-    N_M_GEMINALS,
+    N_GEMINALS,
+    N_GENERATIONS,
     N_LAGRANGIAN_PAIRS,
     N_ACTIVE_ORBITALS,
     N_ELECTRONS,
     SCHEME,
     N_ORBITALS_PER_GEMINAL,
     MICROSTATES,
-    N_GEMINAL_TEMPLATES,
-    M_GEMINAL_TEMPLATES,
+    GEMINAL_TEMPLATES,
     LAGRANGIAN_PAIRS,
     DIAG_DEPS,
     N_DELTAS,
@@ -3493,15 +3485,13 @@ const CatalogData STUDIO_DATA = {
 
 const CatalogFns STUDIO_FNS = {
     &compute_C_L,
-    &compute_n_weight_derivs,
-    &compute_m_weight_derivs,
+    { &compute_n_weight_derivs, &compute_m_weight_derivs, nullptr, nullptr, nullptr },
     &pair_deps_lookup,
     &compute_H_offdiag,
     &compute_RDM_block,
     &has_b50_pair,
     &compute_S_overlap,
-    &compute_n_mixed_weight_derivs,
-    &compute_m_mixed_weight_derivs,
+    { &compute_n_mixed_weight_derivs, &compute_m_mixed_weight_derivs, nullptr, nullptr, nullptr },
 };
 
 }  // namespace

@@ -35,7 +35,7 @@ namespace reks {
 namespace studio {
 
 // REKS(2,2) Scheme 0 Spin 0 Catalog: covers SA + SI subclasses with MAX
-// dimensions (n_micro=4, n_cfg=3, n_n_geminals=1, n_m_geminals=1, n_lagr=1).
+// dimensions (n_micro=4, n_cfg=3, n_geminals=1, n_generations=2, n_lagr=1).
 //
 // Config K indices (def strings, catalog order):
 //   0   PPS1  A[(core) Psi_0(a,b) ]

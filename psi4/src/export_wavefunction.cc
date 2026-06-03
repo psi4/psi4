@@ -462,25 +462,22 @@ void export_wavefunction(py::module& m) {
              "Matrix must have n_fon_variables entries in (1, n_fon) or (n_fon, 1) layout. "
              "Values within 1e-8 of 0.0 or 2.0 are clamped away from the boundary.",
              "fon"_a)
-        .def("guess_m_fon",
-             py::overload_cast<SharedMatrix>(&scf::REKS::guess_m_fon),
-             "Seed the REKS m-FON (inter-pair coupling) vector from a saved wavefunction. "
-             "Parallel to guess_fon; matrix must have n_m_geminals entries. "
-             "Boundary clamping identical to guess_fon.",
-             "m_fon"_a)
+        .def("guess_fon_upper",
+             py::overload_cast<int, SharedMatrix>(&scf::REKS::guess_fon_upper),
+             "Seed a higher REKS FON generation (gen >= 1: m, u, v, w) from a saved "
+             "wavefunction. Parallel to guess_fon; matrix must have that generation's "
+             "active-geminal entries. Boundary clamping identical to guess_fon.",
+             "gen"_a, "fon"_a)
         .def("get_microstate_energy", &scf::REKS::get_microstate_energy,
              "Returns the microstate energy for index L", "L"_a)
         .def("get_f_value", &scf::REKS::get_f_value, "Returns f_interp value for n-geminal i", "pair"_a = 0)
-        // Generic indexed accessors (for any REKS(N,N))
-        .def("get_fon_p", &scf::REKS::get_fon_p, "Returns FON for bonding orbital of n-geminal i", "pair"_a)
-        .def("get_fon_q", &scf::REKS::get_fon_q, "Returns FON for antibonding orbital of n-geminal i", "pair"_a)
-        .def("get_m_fon_p", &scf::REKS::get_m_fon_p, "Returns m-FON for bonding orbital of m-geminal g", "g"_a)
-        .def("get_m_fon_q", &scf::REKS::get_m_fon_q, "Returns m-FON for antibonding orbital of m-geminal g", "g"_a)
+        // Generation-indexed FON accessors (gen 0=n, 1=m, 2=u, ...; defaults to n).
+        .def("get_fon_p", &scf::REKS::get_fon_p,
+             "Returns bonding-orbital FON of geminal g in generation gen", "pair"_a, "gen"_a = 0)
+        .def("get_fon_q", &scf::REKS::get_fon_q,
+             "Returns antibonding-orbital FON of geminal g in generation gen", "pair"_a, "gen"_a = 0)
         .def("get_n_scheme", &scf::REKS::get_n_scheme,
-             "Returns scheme tag of n-geminal g (0 = SCF-optimized, >0 = post-SCF)", "g"_a)
-        .def("get_m_scheme", &scf::REKS::get_m_scheme,
-             "Returns scheme tag of m-geminal g (0 = SCF-optimized, >0 = post-SCF)", "g"_a)
-        .def("n_m_pairs", &scf::REKS::n_m_pairs, "Returns number of m-geminals")
+             "Returns scheme tag of geminal g (0 = SCF-optimized, >0 = post-SCF)", "g"_a)
         .def("get_lagrangian", &scf::REKS::get_lagrangian, "Returns Lagrangian element by index", "idx"_a)
         .def("get_config_energy", &scf::REKS::get_config_energy, "Returns configuration energy by index K", "K"_a)
         .def("n_pairs", &scf::REKS::n_pairs, "Returns number of n-geminals")
