@@ -178,6 +178,33 @@ inline void jacobi_diagonalize(double* H, int n, std::vector<double>& eigenvalue
 }
 
 /**
+ * Diagonalize a real symmetric matrix via LAPACK C_DSYEV.
+ * Eigenvalues ascending; eigenvectors[i*n + j] = i-th component of the j-th eigenvector.
+ * Input A is not modified. Throws on LAPACK failure.
+ */
+inline void lapack_diagonalize(const double* A, int n,
+                               std::vector<double>& eigenvalues,
+                               std::vector<double>& eigenvectors) {
+    eigenvalues.assign(n, 0.0);
+    eigenvectors.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
+    if (n == 0) return;
+
+    // C_DSYEV overwrites its input; A is symmetric, so the row-major copy needs no transpose.
+    std::vector<double> a(A, A + static_cast<size_t>(n) * static_cast<size_t>(n));
+    int lwork = std::max(1, 3 * n);
+    std::vector<double> work(lwork);
+    int info = C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork);
+    if (info != 0)
+        throw std::runtime_error("reks::lapack_diagonalize: C_DSYEV failed, info=" +
+                                 std::to_string(info));
+
+    // On exit a holds eigenvectors as column-major columns: a[j*n + i] = i-th comp of eigvec j.
+    for (int j = 0; j < n; ++j)
+        for (int i = 0; i < n; ++i)
+            eigenvectors[static_cast<size_t>(i) * n + j] = a[static_cast<size_t>(j) * n + i];
+}
+
+/**
  * Solve H*c = E*S*c via rank-revealing Lowdin (canonical orthogonalization
  * with truncation of S-null modes).
  *
@@ -202,11 +229,10 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
                                      std::vector<double>& eigenvectors,
                                      double sigma = 1e-10,
                                      double mu = 10.0) {
-    std::vector<double> S_copy(S_in, S_in + n * n);
     std::vector<double> s_evals, s_evecs;  // s_evecs[i*n+k] = i-th comp of k-th S-eigvec
-    jacobi_diagonalize(S_copy.data(), n, s_evals, s_evecs);
+    lapack_diagonalize(S_in, n, s_evals, s_evecs);
 
-    // jacobi sorts ascending: nulls at front, physicals at back.
+    // ascending: nulls at front, physicals at back.
     std::vector<int> active_idx;
     std::vector<int> null_idx;
     for (int k = 0; k < n; ++k) {
@@ -253,7 +279,7 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
             }
 
         std::vector<double> hp_evals, hp_evecs;
-        jacobi_diagonalize(Hp.data(), na, hp_evals, hp_evecs);
+        lapack_diagonalize(Hp.data(), na, hp_evals, hp_evecs);
 
         // c = X * cp; column j of phys_eigvec is j-th physical eigvec, components in n-dim.
         for (int j = 0; j < na; ++j) {

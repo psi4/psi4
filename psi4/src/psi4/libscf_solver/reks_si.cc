@@ -197,12 +197,11 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     std::vector<double> evals, evecs;
     if (max_offdiag < 1e-12) {
         outfile->Printf("\n  SI Eigenproblem: standard (S = I), dimension %d\n", n);
-        jacobi_diagonalize(H.data(), n, evals, evecs);
+        lapack_diagonalize(H.data(), n, evals, evecs);
         result.n_physical = n;  // S == I: full rank, every state physical.
     } else {
-        std::vector<double> S_diag(S);
         std::vector<double> s_evals, s_evecs;
-        jacobi_diagonalize(S_diag.data(), n, s_evals, s_evecs);
+        lapack_diagonalize(S.data(), n, s_evals, s_evecs);
 
         constexpr double sigma = 1e-10;
         constexpr double mu    = 10.0;
