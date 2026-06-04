@@ -68,15 +68,9 @@ def _read_fon_block(wfn, val_name, meta_name, prefix):
 
 def _collect_fons(wfn):
     fon = {}
-    fon.update(_read_fon_block(wfn, "REKS FON",   "REKS FON META",   "n"))
-    fon.update(_read_fon_block(wfn, "REKS M_FON", "REKS M_FON META", "m"))
+    fon.update(_read_fon_block(wfn, "REKS FON", "REKS FON META", "n"))
     for K in _si_K_list(wfn):
-        fon.update(_read_fon_block(
-            wfn, f"REKS FON K={K}",   f"REKS FON META K={K}",   "n"
-        ))
-        fon.update(_read_fon_block(
-            wfn, f"REKS M_FON K={K}", f"REKS M_FON META K={K}", "m"
-        ))
+        fon.update(_read_fon_block(wfn, f"REKS FON K={K}", f"REKS FON META K={K}", "n"))
     return fon
 
 

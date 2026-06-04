@@ -504,7 +504,7 @@ class REKSGradientEngine {
                 auto H_oo_full = compute_orbital_hessian_full(F_MO_arows_a_L, F_MO_arows_b_L,
                                                               C_L, sa_cassette, active);
                 std::vector<double> evals, evecs;
-                jacobi_diagonalize(H_oo_full.data(), n_rot, evals, evecs);
+                lapack_diagonalize(H_oo_full.data(), n_rot, evals, evecs);
                 result.hoo_evals_raw = std::move(evals);
             } else if (n_rot == 1) {
                 result.hoo_evals_raw = {H_oo_diag[0]};
@@ -541,7 +541,7 @@ class REKSGradientEngine {
             if (want_diagnostics) {
                 std::vector<double> H_work(H_ff);
                 std::vector<double> evals, evecs;
-                jacobi_diagonalize(H_work.data(), nf, evals, evecs);
+                lapack_diagonalize(H_work.data(), nf, evals, evecs);
                 result.fon_hess_evals[gen] = std::move(evals);
                 result.fon_hess_block[gen] = std::move(H_ff);
             }

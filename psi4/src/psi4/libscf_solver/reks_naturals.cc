@@ -75,15 +75,11 @@ compute(const std::vector<double>& rho_IJ,
         }
     }
 
-    // Jacobi sorts ascending; reverse so occupations are descending.
-    std::vector<double> work(static_cast<size_t>(N2));
+    // Eigenvalues ascending; reverse so occupations are descending.
     std::vector<double> evals;
     std::vector<double> evecs;
     for (int k = 0; k < n_st; ++k) {
-        std::memcpy(work.data(),
-                    &out.rdm[static_cast<size_t>(k) * N2],
-                    static_cast<size_t>(N2) * sizeof(double));
-        jacobi_diagonalize(work.data(), N, evals, evecs);
+        lapack_diagonalize(&out.rdm[static_cast<size_t>(k) * N2], N, evals, evecs);
         for (int alpha = 0; alpha < N; ++alpha) {
             const int src = N - 1 - alpha;
             out.occupations[static_cast<size_t>(k) * N + alpha] = evals[src];

@@ -325,10 +325,9 @@ class TrustRegionSolver {
             return;
         }
 
-        // Eigendecompose H
-        std::vector<double> H_work(H, H + N * N);
+        // Eigendecompose H via LAPACK dsyev.
         std::vector<double> lambda, V;
-        jacobi_diagonalize(H_work.data(), N, lambda, V);
+        lapack_diagonalize(H, N, lambda, V);
         // lambda: eigenvalues sorted ascending
         // V[k*N+i] = k-th component of i-th eigenvector
 

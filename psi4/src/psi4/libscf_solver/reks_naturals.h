@@ -41,7 +41,7 @@ namespace naturals {
 ///   rho^(k) = sum_{I,J} c_I^(k) c_J^(k) rho_diab[I,J]
 /// where sir.coeffs is row-major (c_I^(k) = coeffs[k*n_si + I]) and rho_diab is
 /// the prebuilt diabatic tensor (from rdm::diabatic); the matrix is then
-/// Jacobi-diagonalized and sorted with descending occupations.
+/// LAPACK-diagonalized and sorted with descending occupations.
 ///
 /// Returns an empty result when sir.n_states < 1. Output uses the
 /// StateNaturalOrbitals struct consumed by the print_state_natural /

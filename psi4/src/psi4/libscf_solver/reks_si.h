@@ -79,9 +79,9 @@ void build_overlap(const studio::Reel&      reel,
                         std::vector<double>&   S,
                         int&                   n_out);
 
-/// Solve the n x n SI eigenproblem H c = E S c. Branches to standard Jacobi
-/// when S == I (off-diagonal magnitude below 1e-12) and to regularized
-/// generalized diagonalization (Tikhonov + penalty) otherwise. Logs the
+/// Solve the n x n SI eigenproblem H c = E S c. Branches to standard LAPACK
+/// diagonalization when S == I (off-diagonal magnitude below 1e-12) and to
+/// regularized generalized diagonalization (Tikhonov + penalty) otherwise. Logs the
 /// SI eigenvalue composition (|w_j| > 5%, w_j = c_j*(Sc)_j) using
 /// si_cassette.si_config_name(K) when available, with si_cassette.K_indices
 /// providing the j -> config index mapping (J selects K = si_cassette.K_indices[j]).

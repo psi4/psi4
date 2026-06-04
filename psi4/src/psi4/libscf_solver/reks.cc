@@ -5018,8 +5018,7 @@ void REKS::form_C(double shift) {
     }
 
     // Apply rotation: Ca_ <- Ca_ * U.
-    auto C_old = Ca_->clone();
-    auto C_new = linalg::doublet(C_old, U, false, false);
+    auto C_new = linalg::doublet(Ca_, U, false, false);
     Ca_->copy(C_new);
     Cb_->copy(Ca_);
 
