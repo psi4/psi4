@@ -46,10 +46,9 @@ namespace si {
 
 // Delta entries by spec kind:
 //
-// K2b_Fock: 0.5 * (sign * D[L1] + D[L2])(p, q)
-//     where D[L] = F_beta_MO[L] - F_alpha_MO[L] (MO basis), read from the active
-//     rows: arows[fock_orbs[0]][q] = F_MO(p, q),
-//     (p, q) = (active_mo_indices[fock_orbs[0]], active_mo_indices[fock_orbs[1]]),
+// K2b_Fock: deltas[i] = 0.5 * (sign * D[L1] + D[L2]) at arows(r, q),
+//     r = active-order row fock_orbs[0], q = MO column
+//     active_mo_indices[fock_orbs[1]]. D[L] = F_beta_MO[L] - F_alpha_MO[L].
 //     sign = +1 when the common active orbital lives in alpha of L1,
 //            -1 when it lives in beta. See Filatov 2017 eqs. B2 + B38-B49.
 //
@@ -252,7 +251,7 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
             result.coeffs[i * n + j] = evecs[j * n + i];
 
     // SI composition with Mulliken weights w_j = c_j*(Sc)_j; |c^T S c|~1 = physical
-    // eigenvector, ~0 = null-space artifact (positive E is OK on its own).
+    // eigenvector, ~0 = null-space artifact.
     outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
     std::vector<double> Sc(n);
     for (int i = 0; i < n; ++i) {

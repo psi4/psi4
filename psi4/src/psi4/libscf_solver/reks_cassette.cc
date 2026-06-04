@@ -257,9 +257,9 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
     for (int p : plan.referenced_bitmask)
         if (!sa_bm_set.count(p)) plan.si_only_bitmask.push_back(p);
 
-    // FON-independent input unions for the PostSCF SI pool: every active-orbital
-    // ERI pair (K2c specs) and delta-spec key (delta carriers) any SI cassette's
-    // Hamiltonian dereferences.
+    // FON-independent input unions: every active-orbital ERI pair (K2c specs)
+    // and delta-spec key (delta carriers) any SI cassette's Hamiltonian
+    // dereferences.
     std::set<std::pair<int,int>> eri_set;
     std::set<int>                delta_set;
     for (const Cassette& e : si_cassettes) {

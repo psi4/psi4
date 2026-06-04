@@ -281,7 +281,7 @@ class TrustRegionSolver {
     /// @param N     Problem dimension
     /// @param h     Trust radius
     /// @param step  Output: step vector (size N, caller-allocated)
-    /// @param mu    Output: level shift (mu=0 for Newton, mu<0 otherwise)
+    /// @param mu    Output: level shift (mu=0 for Newton, else mu < lambda_min(H))
     static void solve_ah(const double* g, const double* H, int N, double h, double* step, double& mu) {
         double g_norm_sq = 0.0;
         for (int i = 0; i < N; ++i) g_norm_sq += g[i] * g[i];

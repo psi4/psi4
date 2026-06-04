@@ -1716,8 +1716,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("SA_REKS_EXTRA", new ArrayType());
         /*- Alias for SA_REKS_EXTRA. Specify only one of the two. -*/
         options.add("REKS_SA_EXTRA", new ArrayType());
-        /*- Threshold for coupling (Wrs) to be considered significant. -*/
-        options.add_double("REKS_COUPLING_THRESHOLD", 0.0);
         /*- Interpolation parameter delta for the REKS FON interpolant
             f(x) = x^(1 - (x+delta)/(2(1+delta))), x = n_p*n_q in [0,1], which smoothly
             bridges the closed-shell (x=1) and open-shell (x=0) limits of each geminal.
@@ -1741,8 +1739,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             energy, generalized Fock (gradient), and TRAH Hessian. Prevents
             SCF from converging to artificially localized active orbitals.
             Set to 0.0 for backward-compatibility with non-penalty references.
-            Default 3.0e-3 Ha. -*/
-        options.add_double("REKS_DELOC_IPR_PENALTY", 0.0e-3);
+            Default 0.0 Ha (penalty off). -*/
+        options.add_double("REKS_DELOC_IPR_PENALTY", 0.0);
         /*- Population analysis method for IPR penalty. LOWDIN uses S^{1/2}
             transformation, robust to diffuse basis. MULLIKEN is faster but
             fails for basis sets with near-singular S. Default LOWDIN. -*/
@@ -1752,13 +1750,14 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_int("REKS_DEBUG", -1);
         /*- Trust-Region Augmented Hessian (TRAH) combined solver: orbital
             rotations and FON optimized jointly via a trust-region step.
-            Default true. Set false only when REKS_GVB_DIIS=true is used as
-            the primary FON solver (no TRAH warmup). -*/
-        options.add_bool("REKS_USE_TRAH", true);
+            Default false: GVB-DIIS is the primary FON solver. Set true to
+            use TRAH (optionally as a warmup before REKS_GVB_DIIS). -*/
+        options.add_bool("REKS_USE_TRAH", false);
         /*- Use GVB-DIIS convergence accelerator (Muller et al. JCP 100, 1226, 1994)
-            instead of TRAH for orbital optimization. Builds a multishell Fock
-            operator F^g with artificial diagonal and extrapolates via Pulay DIIS. -*/
-        options.add_bool("REKS_GVB_DIIS", false);
+            for orbital optimization. Builds a multishell Fock operator F^g with
+            artificial diagonal and extrapolates via Pulay DIIS. Default true
+            (primary REKS solver); set REKS_USE_TRAH=true to switch to TRAH. -*/
+        options.add_bool("REKS_GVB_DIIS", true);
         /*- Level shift (gap between adjacent shells) for GVB-DIIS F^D diagonal.
             Default 1.0. Smaller values (e.g., 0.6) reduce step damping. -*/
         options.add_double("REKS_GVB_LEVEL_SHIFT", 1.0);
@@ -1769,12 +1768,13 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             fixed at the user LEVEL_SHIFT for every SCF iteration. -*/
         options.add_bool("LEVEL_SHIFT_ADAPT", true);
         /*- Iteration to start GVB-DIIS. Before this, standard F_reks is used (burn-in). -*/
-        options.add_int("REKS_GVB_DIIS_START", 5);
+        options.add_int("REKS_GVB_DIIS_START", 3);
         /*- DIIS formulation for REKS_GVB_DIIS. CFM = Muller 1994 multishell-Fock
-            (default, backwards compatible). ORBITAL = Sano 1995 / Ionova-Carter
+            (backwards compatible). ORBITAL = Sano 1995 / Ionova-Carter
             orbital-rotation DIIS: extrapolates skew-symmetric kappa generators
-            in MO basis, bypasses Fock diagonalization for the orbital update. -*/
-        options.add_str("REKS_DIIS_FORMULATION", "CFM", "CFM ORBITAL");
+            in MO basis, bypasses Fock diagonalization for the orbital update.
+            Default ORBITAL. -*/
+        options.add_str("REKS_DIIS_FORMULATION", "ORBITAL", "CFM ORBITAL");
         /*- SUBSECTION Fractional Occupation UHF/UKS -*/
 
         /*- The iteration to start fractionally occupying orbitals (or 0 for no fractional occupation) -*/

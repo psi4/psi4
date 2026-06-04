@@ -135,13 +135,13 @@ struct DeltaSpec {
 struct CatalogData {
     int n_microstates;
     int n_configs;
-    int n_geminals;              ///< geminal slots per generation (templates are generation-independent)
+    int n_geminals;              ///< total geminal slots in the catalog; slot g names a (scheme, pair), generation-independent
     int n_generations;           ///< number of FON generations = active pairs M/2
     int n_lagrangian_pairs;
     int n_active_orbitals;
     int n_electrons;             ///< active electrons; N==M variants have n_electrons == n_active_orbitals
-    int scheme;                  ///< variant scheme selector (0 = default); reks44 has scheme 0 and 1
-    int n_orbitals_per_geminal;  ///< orbitals spanned by one geminal slot
+    int scheme;                  ///< variant scheme selector (0 = default; multi-scheme variants use higher values)
+    int n_orbitals_per_geminal;
 
     const Microstate*       microstates;
     const GeminalTemplate*  geminal_templates;   ///< length n_geminals; shared across generations
@@ -168,8 +168,9 @@ struct CatalogFns {
                           const FONSnapshot& fons,
                           std::vector<double>& C_L);
 
-    /// dC_L/dn_g and d2C_L/dn_g^2 within generation gen; slot gen is the
-    /// generation index (0=n, 1=m, 2=u, ...). Slots >= n_generations are nullptr.
+    /// dC_L/dx_g and d2C_L/dx_g^2 within generation gen (x = that generation's
+    /// FON); slot gen is the generation index (0=n, 1=m, 2=u, ...). Slots >=
+    /// n_generations are nullptr.
     void   (*compute_weight_derivs[kMaxGen])(int K, int g,
                                              const FONSnapshot& fons,
                                              std::vector<double>& dC,
@@ -211,8 +212,7 @@ struct Catalog {
 Catalog make_catalog(int N, int M, int scheme, int spin);
 
 /// Display letter for a FON generation index: 0->'n', 1->'m', 2->'u', 3->'v',
-/// 4->'w'. Storage and logic are generation-indexed; this is for printers/labels
-/// only. Throws if gen is outside [0, kMaxGen).
+/// 4->'w'. Throws if gen is outside [0, kMaxGen).
 char generation_letter(int gen);
 
 /// Wavefunction array-variable base name for a FON generation: gen 0 -> "REKS FON",

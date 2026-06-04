@@ -53,7 +53,7 @@ void allocate_reel(Reel& reel,
     reel.E_L.assign(n_micro_total, 0.0);
     reel.C_L.assign(n_micro_total, 0.0);
 
-    // Outer global-L vectors only; per-L contents stay empty until active-only alloc.
+    // Outer global-L vectors only; per-L contents stay empty here.
     reel.F_MO_diag_a_L .assign(n_micro_total, std::vector<double>{});
     reel.F_MO_diag_b_L .assign(n_micro_total, std::vector<double>{});
     reel.F_MO_arows_a_L.assign(n_micro_total, SharedMatrix{});
@@ -73,7 +73,7 @@ void allocate_reel(Reel& reel,
     reel.tr_D_Vxc_b_L.assign(n_micro_total, 0.0);
 
     // Per-microstate XC: outer global-L vectors only; per-L MO arows/diag stay
-    // null until active-only alloc.
+    // null here.
     reel.Vxc_arows_a_L.assign(n_micro_total, SharedMatrix{});
     reel.Vxc_arows_b_L.assign(n_micro_total, SharedMatrix{});
     reel.Vxc_diag_a_L .assign(n_micro_total, std::vector<double>{});

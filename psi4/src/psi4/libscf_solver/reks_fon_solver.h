@@ -41,8 +41,8 @@
 namespace psi {
 namespace reks {
 
-/// FON optimization objective. Each callback must set FON state internally
-/// before evaluating; solver passes trial points but does not manage state.
+/// FON optimization objective. Each callback sets FON state from its trial
+/// point internally before evaluating; the solver holds no FON state.
 struct FONObjective {
     int ndim;
     std::function<double(const std::vector<double>&)> energy;
@@ -51,7 +51,6 @@ struct FONObjective {
 };
 
 
-/// Newton-Raphson FON config.
 struct Config1DNR {
     double lower_bound = 0.0;
     double upper_bound = 2.0;
@@ -132,6 +131,10 @@ class FONMicroSolver {
 public:
     explicit FONMicroSolver(int ndim) : ndim_(ndim) {}
 
+    // Single-start Newton descent on the box [LB, UB]^ndim. Per iter:
+    //   g = grad(x),  dx = -H_reg^{-1} g  (eigenvalue-regularized, or raw NR),
+    //   x <- clamp(x + alpha dx)          (alpha from line search, or alpha = 1).
+    // Converge on masked ||g|| < gradient_tol or ||dx|| < convergence_tol.
     MicroSolverResult solve(const FONObjective& obj,
                             const std::vector<double>& start,
                             const MicroSolverConfig& cfg) {

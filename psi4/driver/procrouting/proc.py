@@ -1714,6 +1714,9 @@ def scf_helper(name, post_scf=True, **kwargs):
         ['SCF', 'GUESS'],
         ['SCF', 'DF_INTS_IO'],
         ['SCF', 'ORBITALS_WRITE'],
+        ['SCF', 'DIIS'],
+        ['SCF', 'SOSCF'],
+        ['SCF', 'SCF_INITIAL_ACCELERATOR'],
         ['SCF_TYPE'],  # Hack: scope gets changed internally with the Andy trick
     )
 
@@ -1726,6 +1729,14 @@ def scf_helper(name, post_scf=True, **kwargs):
 
     # Make sure we grab the correctly scoped integral threshold for SCF
     core.set_global_option('INTS_TOLERANCE', core.get_option('SCF', 'INTS_TOLERANCE'))
+
+    # REKS drives orbital/FON optimization with its own solver (GVB-DIIS or TRAH).
+    # The base SCF accelerators operate on the single-determinant Fock and would
+    # corrupt the REKS multishell update, so force them off for a REKS reference.
+    if core.get_option('SCF', 'REFERENCE') == "REKS":
+        core.set_local_option("SCF", "DIIS", False)
+        core.set_local_option("SCF", "SOSCF", False)
+        core.set_local_option("SCF", "SCF_INITIAL_ACCELERATOR", "NONE")
 
     # Grab a few kwargs
     use_c1 = kwargs.get('use_c1', False)

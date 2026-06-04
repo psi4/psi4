@@ -51,15 +51,13 @@ namespace reks {
 /// @class OrbitalDIISEngine
 /// @brief Orbital-rotation DIIS for REKS SCF (Sano 1995 / Brorsen 2024).
 ///
-/// Extrapolates non-redundant skew-symmetric rotation generators kappa instead
-/// of CFM-style F^g matrices. Eliminates virt-virt and core-core gauge noise
-/// from the DIIS error space.
+/// Extrapolates non-redundant skew-symmetric rotation generators kappa. The
+/// error space has no virt-virt or core-core blocks (gauge-free).
 ///
 /// Conventions (matched to REKSGradientEngine and TRAH in this codebase):
 ///   - C_new = C_old * exp(K), K antisym, K[i][j] = +kappa for i<j
 ///   - g_pq  = -2 * (F_gen[p][q] - F_gen[q][p])           for p < q
 ///   - H_diag_pq is the diagonal one-electron orbital Hessian element
-///     (same formulas as build_multishell_fock in reks_gvb_diis.h).
 ///
 /// Index layout of kappa vector (store and apply MUST agree on this layout):
 ///   block 0: core-active        size Ncore * n_act
@@ -75,7 +73,8 @@ namespace reks {
 ///
 /// Newton step:
 ///   A_pq   = F_gen[q][p] - F_gen[p][q]
-///   B_pq   = -H_diag_pq/2 + gamma_pq            // active-active and core-active
+///   B_pq   = -H_diag_pq/2 + gamma_pq + ipr_pq   // active-active
+///   B_pq   = -H_diag_pq/2 + gamma_pq            // core-active
 ///   B_pq   = -H_diag_pq/2                       // core-virt and active-virt
 ///   denom  = -max(|B_pq|, B_floor)
 ///   e_pq   = A_pq / denom                       // Newton step in kappa
@@ -192,6 +191,7 @@ class OrbitalDIISEngine {
     /// @param gamma_ca        Two-electron Hessian correction, core-active pairs
     /// @param debug_level     0=none, 1=block norms, 2=per-pair detail
     /// @param iteration       Iter number for tagging output
+    /// @param ipr_diag_aa     IPR Hessian diagonal, active-active pairs (0 = off)
     std::vector<double> compute_newton_rotation(
         SharedMatrix F_gen,
         const std::vector<std::vector<double>>& F_MO_diag_a_L,
@@ -203,7 +203,8 @@ class OrbitalDIISEngine {
         const std::vector<double>& gamma_aa = {},
         const std::vector<double>& gamma_ca = {},
         int debug_level = 0,
-        int iteration = -1) const {
+        int iteration = -1,
+        const std::vector<double>& ipr_diag_aa = {}) const {
 
         const int n_act = static_cast<int>(active_mo_indices.size());
         const int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
@@ -219,7 +220,7 @@ class OrbitalDIISEngine {
         auto step_value = [&](double A, double B_total) -> double {
             double denom = -std::max(std::abs(B_total), B_floor);
             double raw = A / denom;
-            // 2-level eigenvector angle (CFM analog, see Config doc).
+            // 2-level eigenvector angle: bounds the step when B_total is small.
             //   small raw:    0.5*atan(2x) ~= x - 4x^3/3 + ...   (Newton recovers)
             //   large raw:    0.5*atan(2x) -> sign(x) * pi/4    (saturates)
             return sat ? 0.5 * std::atan(2.0 * raw) : raw;
@@ -371,7 +372,10 @@ class OrbitalDIISEngine {
                     double B_1e = -H_diag_aa[idx] / 2.0;
                     double gamma = (!gamma_aa.empty() && idx < static_cast<int>(gamma_aa.size()))
                                        ? gamma_aa[idx] : 0.0;
-                    double B_total = B_1e + gamma;
+                    // B = -H_total/2 convention -> IPR diagonal enters as -H_ipr/2.
+                    double ipr = (!ipr_diag_aa.empty() && idx < static_cast<int>(ipr_diag_aa.size()))
+                                     ? -0.5 * ipr_diag_aa[idx] : 0.0;
+                    double B_total = B_1e + gamma + ipr;
                     kappa[o3 + idx] = step_value(A, B_total);
                     ++idx;
                 }
@@ -504,7 +508,7 @@ class OrbitalDIISEngine {
                                 int Ncore, int nmo) const {
         auto K = std::make_shared<Matrix>("K_cum (orbital DIIS)", nmo, nmo);
         unpack_kappa_to_K(kappa, K, active_mo_indices, Ncore, nmo);
-        // K -> exp(K) in place; K now holds the orthogonal rotation U.
+        // K -> exp(K) in place; K becomes the orthogonal rotation.
         K->expm(4, true);
         auto Ca_new = linalg::doublet(Ca_ref, K, false, false);
         Ca_new->set_name("Ca (orbital DIIS)");

@@ -58,7 +58,7 @@ std::vector<double> build_delta_pool(
 /// capability formulas. Diagonal H[i,i] = sum_L C_L(K_i) * E_L[L];
 /// off-diagonal via compute_H_offdiag, reading the precomputed delta pool
 /// (full-size n_delta_specs(); empty for variants without off-diagonal delta
-/// integrals such as REKS(2,2)). B50 scaling fires when hf_exchange_fraction is
+/// integrals). B50 scaling fires when hf_exchange_fraction is
 /// below 1. H is resized to n*n; n_out returns si_cassette.K_indices.size().
 void build_hamiltonian(const studio::Reel&                 reel,
                             const studio::Cassette&             si_cassette,
@@ -79,10 +79,7 @@ void build_overlap(const studio::Reel&      reel,
 
 /// Solve the n x n SI eigenproblem H c = E S c. Branches to standard LAPACK
 /// diagonalization when S == I (off-diagonal magnitude below 1e-12) and to
-/// rank-revealing Lowdin generalized diagonalization otherwise. Logs the
-/// SI eigenvalue composition (|w_j| > 5%, w_j = c_j*(Sc)_j) using
-/// si_cassette.si_config_name(K) when available, with si_cassette.K_indices
-/// providing the j -> config index mapping (K = si_cassette.K_indices[j]).
+/// rank-revealing Lowdin generalized diagonalization otherwise.
 ///
 /// H and S are consumed; the returned SIResult retains copies in
 /// .hamiltonian / .overlap.

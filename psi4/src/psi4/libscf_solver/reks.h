@@ -108,7 +108,7 @@ class REKS : public HF {
     reks::studio::CallSheet call_sheet_;
 
     /// Assemble the symmetrized F_REKS_MO = sum_L C_L-weighted microstate Focks
-    /// into reel_.F_reks (the Fock diagonalized in form_C; not build_generalized_fock).
+    /// into reel_.F_reks (symmetric; distinct from the asymmetric build_generalized_fock).
     void assemble_F_reks_MO();
 
     /// Build the per-microstate base densities into reel_.base_densities.
@@ -230,7 +230,11 @@ class REKS : public HF {
     void add_ipr_contribution_to_hessian(
         std::vector<double>& hess, int N) const;
 
-    /// One-line per-iteration IPR diagnostic.
+    /// Diagonal of the active-active IPR Hessian, one entry per rotation pair
+    /// (p<q), in the same units as add_ipr_contribution_to_hessian.
+    void ipr_hessian_diag_aa(std::vector<double>& diag_out) const;
+
+    /// Per-iteration IPR diagnostic: summary line, plus n/m-FON line and (debug>=2) per-pair gradient dump.
     void print_ipr_iteration_diagnostic(int iter, double g_orb_max) const;
 
     /// Final summary after SCF convergence.
@@ -347,9 +351,9 @@ class REKS : public HF {
     bool gvb_fon_initialized_ = false;         ///< First gvb_fon_step() call sets FON=1.0
 
     /// Orbital-rotation DIIS (Sano 1995 / Brorsen 2024); coexists with CFM,
-    /// selected by REKS_DIIS_FORMULATION = CFM (default) or ORBITAL.
+    /// selected by REKS_DIIS_FORMULATION = ORBITAL (default) or CFM.
     enum class DIISFormulation { CFM, ORBITAL };
-    DIISFormulation diis_formulation_ = DIISFormulation::CFM;
+    DIISFormulation diis_formulation_ = DIISFormulation::ORBITAL;
     reks::OrbitalDIISEngine orbital_diis_;         ///< Orbital-rotation DIIS engine
     SharedMatrix Ca_ref_;                          ///< Frozen baseline for cumulative kappa
     std::vector<double> orbital_diis_cum_kappa_;   ///< Current cumulative kappa (size n_nonred)
@@ -377,16 +381,10 @@ class REKS : public HF {
     /// Single NR step for FON with trust region + boundary guard (GVB-DIIS mode).
     void gvb_fon_step();
 
-    /// Diagnostic: dump the n-FON energy landscape (per-pair 1D scans + a 2D
-    /// f0-f1 slice) to a .dat file when env REKS_LANDSCAPE_DUMP_ITER lists the
-    /// current iteration. No-op otherwise.
-    void dump_fon_landscape(const reks::FONObjective&  obj,
-                            const std::vector<double>& fon_before, int P);
-
-    /// Print detailed microstate diagnostics each iteration
+    /// Track E_SA across iterations: update last_computed_dE_, flag sign-flip oscillations.
     void print_sa_diagnostics();
 
-    /// One-line per-iter diagnostic: "[REKS_DIAG] key=value ..." (grep/awk-friendly).
+    /// One-line per-iter diagnostic: "[REKS] iter=.. E_SA=.. dE=.." + FON + Fock gaps (grep-friendly).
     void print_iteration_diagnostics();
 
     /// READ-guess FON channel: reel_.fon_state resets to FON=1.0 each common_init,
@@ -641,10 +639,10 @@ class REKS : public HF {
         return E;
     }
 
-    /// Number of n-geminals (PPS layer == geminal slots per generation).
+    /// Total geminal slots in the catalog (generation-independent).
     [[nodiscard]] int n_pairs() const { return sa_cassette_.n_geminals(); }
 
-    /// Scheme tag of n-geminal g (0 = SCF-optimized, >0 = post-SCF).
+    /// Scheme tag of geminal slot g (0 = SCF-optimized, >0 = post-SCF).
     [[nodiscard]] int get_n_scheme(int g) const {
         return (g >= 0 && g < sa_cassette_.n_geminals())
             ? sa_cassette_.geminal_templates()[g].scheme : -1;

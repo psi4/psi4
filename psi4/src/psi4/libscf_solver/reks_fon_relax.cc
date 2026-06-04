@@ -112,15 +112,14 @@ int find_primary_K(const studio::Cassette&  si_cassette,
     return primary;
 }
 
-// N-dimensional NR for one primary-K group (K, gs) on either n- or m-side.
+// N-dimensional NR for one primary-K group (K, gs) on generation side.gen.
 // Minimises E_K(x) = sum_L C_L^{K}(x) * E_L[L] over x in [LB, UB]^N where
 // x[i] = side_fons[gs[i]].p. Multistart from 2^N corner-points + start point;
 // keeps the lowest-energy result. Returns max_i |x_new[i] - x_old[i]| as the
 // outer-GS termination delta.
 //
-// Generic N: 1D / 2D / 3D / ... all go through this function. FONMicroSolver
-// is N-dim natively; Hessian diag uses compute_weight_derivs, off-diag uses
-// compute_mixed_weight_derivs (zero when gs[i] == gs[j]).
+// Hessian diag d2E/dx_i^2 via compute_weight_derivs, off-diag d2E/dx_i dx_j
+// via compute_mixed_weight_derivs.
 double run_nd_group(const studio::Cassette&      si_cassette,
                     int                        K,
                     const std::vector<int>&    gs,

@@ -42,16 +42,15 @@ namespace reks {
 /// Every active n-geminal is a 2-electron GVB pair (no SOMO); U = active
 /// n-geminals, N = 2^U closed-shell configurations. Returns a vector sized
 /// sa_cassette.geminals_active[0].size() (entry i = FON of active geminal
-/// sa_cassette.geminals_active[0][i]) in [eps, 2-eps]; diradical / weak-coupling
-/// / failure paths return all-1.0.
+/// sa_cassette.geminals_active[0][i]) in [eps, 2-eps]; diradical (all couplings
+/// weak) and failure paths return all-1.0.
 std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
                                      const std::vector<double>& E_L,
                                      int debug_level, int iteration);
 
 /// Multi-dim FON objective for generation gen (n=0, m=1, u=2, ...).
 /// ndim = sa_cassette.geminals_active_gen(gen).size(); a trial x[i] writes into
-/// snap->layers[gen][sa_cassette.geminals_active_gen(gen)[i]]. The joint solve
-/// carries the within-generation off-diagonal FON-FON coupling.
+/// snap->layers[gen][sa_cassette.geminals_active_gen(gen)[i]].
 /// Precondition: sa_cassette, E_L must outlive the returned objective (captured
 /// by reference); snap must outlive it (shared).
 FONObjective

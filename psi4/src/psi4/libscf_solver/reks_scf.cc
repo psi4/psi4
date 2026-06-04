@@ -80,7 +80,8 @@ double compute_E_SA(const studio::Cassette&      sa_cassette,
 }
 
 /// Effective FON for every active orbital, exact from the SA ensemble:
-///   f_i = (1/2) * sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
+///   f_i = (1/2) * [ sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
+///                 + sum_e w_e^extra * (alpha[i] + beta[i]) ]
 /// `f_eff` is resized to n_active_orbitals. C_L^(K) is evaluated once per config
 /// and reused across orbitals.
 static void compute_all_f_eff(const studio::Cassette&     sa_cassette,
@@ -429,8 +430,7 @@ void build_sa_focks_MO(
     timer_on("REKS: SA Fock AO->MO transform");
     const int n_active = cassette.n_active_orbitals();
 
-    // Fixed Fock-basis MOs for the AO->MO transform; not the live Ca_, which
-    // form_C rotates mid-iteration.
+    // Fixed Fock-basis MOs snapshot for the AO->MO transform, not the live Ca_.
     const SharedMatrix& Ca = reel.Ca_fock_transform;
     const int N            = Ca->rowspi()[0];
     const int Mn           = Ca->colspi()[0];
@@ -469,10 +469,9 @@ void build_sa_focks_MO(
         add_exchange_pattern(reel.F_alpha_AO_buffer, reel, Ncore, n_active, pol, 1.0, w_a.data());
         add_exchange_pattern(reel.F_beta_AO_buffer,  reel, Ncore, n_active, pol, 1.0, w_b.data());
 
-        // Grid-direct: V_xc is NOT added to the AO Fock (no per-L AO matrix). The
-        // XC enters the MO Fock as the grid-direct arows/diag below, and the
-        // tr(D.V_xc) term is added to E_F* here so the microstate energy is unchanged.
-        // Cache tr(D . (H+J-K)) before the AO buffer is overwritten, then fold in tr(D.V_xc).
+        // Cache E_F* = tr(D . (H+J-K)) before the AO buffer is overwritten by the
+        // transform below; fold in tr(D.V_xc) so E_F* carries the full XC trace
+        // (V_xc never enters the AO Fock, only the MO diagonal/arows).
         reel.E_Fa_L[L] =
             reel.base_densities[alpha_idx]->vector_dot(reel.F_alpha_AO_buffer);
         reel.E_Fb_L[L] =

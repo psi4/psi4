@@ -61,7 +61,8 @@ std::vector<double> diabatic(const studio::Reel&      reel,
         }
     }
 
-    // Diagonal blocks: rho^(KK)_{pp} = sum_M C_M^(K) * (alpha + beta).
+    // Diagonal blocks: only p==p written (off-diagonal stays at the 0.0 init);
+    // the M sum runs over config_microstate_writes(K), not all n_mic microstates.
     std::vector<double> C_K(static_cast<size_t>(n_mic));
     for (int i = 0; i < n_si; ++i) {
         const int K = si_cassette.K_indices[i];
@@ -86,8 +87,8 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
                                   const reks::SIResult& sir) {
     if (sir.n_states < 1) return {};
 
-    const int    n_si  = sir.n_states;      // config-space dimension (coeffs / block stride)
-    const int    n_phys = sir.n_physical;   // physical states; null-space blocks not contracted
+    const int    n_si  = sir.n_states;
+    const int    n_phys = sir.n_physical;
     const int    N_act = si_cassette.n_active_orbitals();
     const size_t N2    = static_cast<size_t>(N_act) * static_cast<size_t>(N_act);
 
@@ -98,8 +99,7 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
             ") must match sir.n_states (" + std::to_string(n_si) + ")");
     }
 
-    // rho_adiab[I,J] = sum_{K,L} c_I^K c_J^L rho_diab[K,L]. State indices (I,J) span the
-    // physical prefix only; block stride stays n_si so the null-space suffix blocks stay zero.
+    // Sparse contraction: skip K,L whose coefficient is exactly zero.
     std::vector<double> rho_adiab(
         static_cast<size_t>(n_si) * n_si * N2, 0.0);
     for (int I = 0; I < n_phys; ++I) {

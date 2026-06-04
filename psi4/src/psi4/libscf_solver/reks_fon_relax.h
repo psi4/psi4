@@ -49,7 +49,7 @@ struct Result {
 /// SA-converged FON (re-relaxing destroys the SA minimum). fons_initial is not
 /// mutated.
 /// E_L: per-microstate energy vector in Catalog basis.
-/// debug_level: 0 = silent; >=1 prints per-K-group NR trace + per-outer delta.
+/// debug_level: 0 = silent; >=1 prints the NR relaxation trace.
 Result optimize(const studio::Cassette&      si_cassette,
                            const studio::Cassette&      sa_cassette,
                            const studio::FONSnapshot&   fons_initial,

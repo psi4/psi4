@@ -309,8 +309,8 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
     std::vector<int> sa_set(sa.K_indices);
     std::sort(sa_set.begin(), sa_set.end());
 
-    // A cassette whose config set equals the SA pool merely reproduces the SA
-    // pool block above; print only the genuine SI cassettes.
+    // A cassette whose config set equals the SA pool merely reproduces it;
+    // print only the genuine SI cassettes.
     std::vector<size_t> show;
     for (size_t e = 0; e < si_cassettes.size(); ++e) {
         std::vector<int> ks(si_cassettes[e].K_indices);

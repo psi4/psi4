@@ -50,8 +50,8 @@ std::string input_usage_examples();
 /// Letter for active-orbital index p (0-based): 'a' + p. Uniform across variants.
 std::string orbital_label(int p);
 
-/// Determinant string for catalog microstate L, e.g. "|a,b_|".
-/// No-op (returns "") if L is out of range.
+/// Determinant string for global microstate L (catalog then runtime extras),
+/// e.g. "|a,b_|". Returns "" when L is outside [0, n_total_microstates).
 std::string microstate_label(const studio::Cassette& cassette, int L);
 
 /// Catalog SI config display name for global config index K, else "cfg<K>".
@@ -90,16 +90,15 @@ void print_studio_banner();
 void print_studio_setup(const studio::Cassette& sa, int spin, int n_core,
                         const std::vector<int>& active_mo_indices);
 
-/// "Pairing schemes": each scheme's geminal orbital pairs (grouped from the
-/// geminal templates) followed by the canonical GVB(2,2) wavefunction legend.
+/// "Pairing schemes": each scheme's geminal orbital pairs followed by the
+/// canonical GVB(2,2) wavefunction legend.
 void print_pairing_schemes(const studio::Cassette& sa);
 
 /// "SA pool": the K|config|weight|definition table over the SCF pool, runtime
 /// extra determinants as inline rows, weight sum, and the E[SA-REKS] equation.
 void print_sa_pool(const studio::Cassette& sa);
 
-/// "=> SA-REKS Energy Decomposition <=": the converged numeric counterpart of the
-/// header's E[SA-REKS] equation. One row per config (and per runtime extra
+/// "=> SA-REKS Energy Decomposition <=": one row per config (and per runtime extra
 /// determinant) with weight, E(config) = sum_L C_L^{K} E_L, and w * E(config);
 /// the contributions sum to E[SA-REKS] = e_sa. `e_config` is parallel to
 /// sa.K_indices, `e_extra` parallel to the extra determinants. When e_pen or
@@ -116,9 +115,9 @@ void print_sa_energy_decomposition(const studio::Cassette&    sa,
 void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
                    const studio::Cassette& sa);
 
-/// Print (nsi x nsi) row-major matrix `M`. Row/col labels via
-/// si_config_name(cassette, K_indices[i]); if K_indices is empty,
-/// labels are si_config_name(cassette, i) for i in [0..nsi).
+/// Print (nsi x nsi) row-major matrix `M`. When K_indices.size() == nsi, row/col
+/// labels are si_config_name(cassette, K_indices[i]); otherwise (including the
+/// empty default) labels are si_config_name(cassette, i) for i in [0..nsi).
 void print_si_matrix(const studio::Cassette&      cassette,
                      const char*                title,
                      const std::vector<double>& M,

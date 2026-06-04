@@ -414,7 +414,7 @@ class REKSGradientEngine {
     /// (generation gen starts at result.fon_offset[gen], length result.n_fon_gen[gen]
     /// = sa_cassette.geminals_active_gen(gen).size()).
     ///
-    /// @param F_gen             Generalized Fock matrix from build_generalized_fock()
+    /// @param F_gen             Generalized Fock matrix
     /// @param reel              Reel (provides FON snapshot)
     /// @param sa_cassette           Active cassette (K_indices, K_weights, active subsets)
     /// @param F_MO_arows_a_L   Per-microstate alpha MO Fock active rows
@@ -458,8 +458,9 @@ class REKSGradientEngine {
         auto g_orb = extract_orbital_gradient(F_gen, active);
         for (int i = 0; i < n_rot; ++i) result.g[i] = g_orb[i];
 
-        // H_oo diagonal: max(|h|, H_oo_min) flips the sign of the frozen-Fock 1e
-        // Hessian for bonding-antibonding pairs and bounds curvature magnitude below.
+        // H_oo diagonal: max(|h|, H_oo_min). Taking |h| forces positive curvature
+        // (the frozen-Fock 1e Hessian is negative for bonding-antibonding pairs);
+        // the floor bounds curvature magnitude below.
         auto H_oo_diag = compute_orbital_hessian_diag(F_MO_arows_a_L, F_MO_arows_b_L,
                                                       C_L, sa_cassette, active);
         constexpr double H_oo_min = 0.1;

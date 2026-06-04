@@ -42,8 +42,8 @@
 namespace psi {
 namespace reks {
 
-// File-local FON evaluators. They read whatever FONs the snapshot currently
-// holds; the trial values must be written into it before any call.
+// File-local FON evaluators. They read the FONs the snapshot holds; the trial
+// values must be written into it before any call.
 namespace {
 
 // SA energy at a trial FON snapshot, over all generations the snapshot carries.

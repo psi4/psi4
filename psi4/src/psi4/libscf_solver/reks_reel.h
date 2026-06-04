@@ -29,7 +29,7 @@
 #pragma once
 
 #include "reks_arch.h"
-#include "reks_cassette.h"  // CallSheet (active-only allocation)
+#include "reks_cassette.h"
 
 #include "psi4/libmints/dimension.h"
 #include "psi4/libmints/matrix.h"
@@ -45,20 +45,16 @@ class ActiveEriTiles;
 namespace studio {
 
 struct Reel {
-    /// Orbitals: aliases of HF Ca_/Cb_, not owned copies.
-    SharedMatrix Ca;
-    SharedMatrix Cb;
+    /// Owned SCF-MO snapshot (clone/copy of Ca_).
     SharedMatrix Ca_fock_transform;
 
-    /// FON state (global geminal g; KB-scale)
     FONSnapshot fon_state;
 
     /// Per-microstate runtime
     std::vector<double>       E_L;
     std::vector<double>       C_L;
 
-    /// Per-microstate MO Fock, stored as diagonal + active rows only (the
-    /// off-diagonal bulk lives in F_acc_MO at uniform weight). Active-only alloc.
+    /// Per-microstate MO Fock, stored as diagonal + active rows only. Active-only alloc.
     ///   F_MO_diag_*_L[L]  : length nso (full MO diagonal).
     ///   F_MO_arows_*_L[L] : n_active x nso (active rows, all columns).
     std::vector<std::vector<double>> F_MO_diag_a_L;
@@ -66,10 +62,9 @@ struct Reel {
     std::vector<SharedMatrix>        F_MO_arows_a_L;
     std::vector<SharedMatrix>        F_MO_arows_b_L;
 
-    /// C_L-weighted accumulated MO Fock, Sum_L C_L (Fa_MO_L + Fb_MO_L); the
-    /// uniform-weight off-diagonal blocks.
+    /// C_L-weighted accumulated AO Fock, Sum_L C_L (Fa_AO_L + Fb_AO_L).
     SharedMatrix F_acc_AO;   ///< AO accumulator (nso x nso)
-    SharedMatrix F_acc_MO;   ///< transform of F_acc_AO (nso x nso)
+    SharedMatrix F_acc_MO;   ///< C^T F_acc_AO C (nso x nso)
 
     /// AO Fock buffers, reused each L.
     SharedMatrix F_alpha_AO_buffer;
@@ -96,7 +91,7 @@ struct Reel {
 
     /// Coupling Fock
     SharedMatrix F_reks;
-    SharedMatrix F_reks_MO;     ///< lazy: null until first form_F
+    SharedMatrix F_reks_MO;     ///< lazy: null until first use
 
     /// Base densities (bitmask-indexed; size = 2^M)
     std::vector<SharedMatrix> base_densities;
@@ -143,15 +138,15 @@ void allocate_reel(Reel& reel,
                    int n_extra = 0);
 
 /// Allocate the active-only per-microstate objects, keyed on the CallSheet, for
-/// L in plan.si_sa_active (the run ceiling). Contents are filled in stages (SA
-/// set each SCF iter, SI gap at the PostSCF boundary):
+/// L in plan.si_sa_active (the run ceiling):
 ///   - MO Fock (F_MO_diag_*_L length nso, F_MO_arows_*_L n_active x nso)
 ///   - Vxc_arows_*_L (n_active x nso) + Vxc_diag_*_L (length nso), DFT only;
 ///     HF leaves them null
 ///   - base_densities[p] (nsopi x nsopi) for p in plan.referenced_bitmask and
 ///     for the core-only seed p=0 (always, since it seeds every pattern)
 /// Inactive L and unreferenced bitmasks stay null. Indices stay global; no remap.
-/// Precondition: run before allocate_reel captures its Ca/Cb aliases.
+/// Precondition: allocate_reel has run; the outer global-L vectors and the
+/// 2^M base_densities pointer table this indexes into already exist.
 void allocate_active_matrices(Reel&            reel,
                               const CallSheet&   plan,
                               const Dimension& nsopi,

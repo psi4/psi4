@@ -39,8 +39,7 @@ namespace studio {
 
 /// The two pool roles, fixed at make_cassette time. SA = the SCF ensemble
 /// (diagonal H[K,K] only); SI = a PostSCF state-interaction pool (also the
-/// off-diagonal H[K_i,K_j] entries). The role is given explicitly, never
-/// inferred from "are the weights empty?".
+/// off-diagonal H[K_i,K_j] entries).
 enum class CassetteRole { SA, SI };
 
 struct Cassette {
@@ -65,10 +64,6 @@ struct Cassette {
     std::vector<Microstate>    extra_microstates;
     std::vector<double>        extra_weights;
 
-    /// Forwarders to the bound catalog's stateless value formulas and dimensions.
-    /// No runtime membership asserts: out-of-pool access is caught structurally
-    /// (null inactive storage), not by a baked check.
-
     void compute_C_L(int K, const FONSnapshot& fons,
                      std::vector<double>& C_L) const;
     /// dC_L/dx_g and d2C_L/dx_g^2 within generation gen (x = that generation's
@@ -80,7 +75,7 @@ struct Cassette {
                                      const FONSnapshot& fons,
                                      std::vector<double>& d2C_mixed) const;
 
-    /// SI per-pair formulas (PostSCF). Valid for any (K_i, K_j).
+    /// SI per-pair formulas. Valid for any (K_i, K_j).
     double compute_H_offdiag(int K_i, int K_j, const FONSnapshot& fons,
                              const std::vector<double>& E_L,
                              const std::vector<double>& deltas,
@@ -90,8 +85,8 @@ struct Cassette {
                              double* block_out, int N_active) const;
     bool   has_b50_pair(int K_i, int K_j) const;
 
-    /// Catalog structure the pool was built from: per-config microstate support
-    /// and microstate records.
+    /// Diagonal H[K,K] dependencies of config K: the microstate-write indices
+    /// (global L) and, via diag_deps, also the per-generation geminal-read slots.
     const std::vector<int>& config_microstate_writes(int K) const;
     const DiagDeps&         diag_deps(int K) const;
     /// Sole occupation dispatcher over the global-L space: catalog records for
@@ -104,10 +99,10 @@ struct Cassette {
     const GeminalTemplate*  geminal_templates() const;
 
     /// Catalog dimensions. n_catalog_microstates sizes global-L bookkeeping
-    /// buffers; it is NOT a work-loop bound (work loops iterate microstates()).
+    /// buffers; it is a sizing dimension, not a work-loop bound.
     int n_catalog_microstates() const;
     int n_active_orbitals()     const;
-    int n_geminals()            const;   ///< geminal slots per generation
+    int n_geminals()            const;   ///< total geminal slots in the catalog, generation-independent
     int n_generations()         const;   ///< FON generations = active pairs = M/2
     int n_lagrangian_pairs()    const;
     int n_configs()             const;
@@ -115,8 +110,6 @@ struct Cassette {
     int scheme()                const;
     int n_orbitals_per_geminal() const;
 
-    /// Active geminal slots in generation gen (the slots this pool varies in
-    /// that generation). Empty for gen >= n_generations().
     const std::vector<int>& geminals_active_gen(int gen) const {
         return geminals_active[gen];
     }
@@ -145,8 +138,7 @@ struct Cassette {
     /// Config index for a display name (case-insensitive); throws if absent.
     int               config_index_by_name(const std::string& name) const;
 
-    /// The recorded pool: the active microstate work list (global L) and O(1)
-    /// membership. Iterate microstates(), never [0, n_catalog_microstates).
+    /// The active-microstate work list (global L).
     const std::vector<int>& microstates()  const { return microstates_active; }
     int                     n_microstates_active() const {
         return static_cast<int>(microstates_active.size());

@@ -56,8 +56,8 @@ namespace reks {
 /// from Muller et al., J. Chem. Phys. 100, 1226 (1994).
 ///
 /// Each active orbital is its own shell. Core = 1 shell, virtual = 1 shell.
-/// The artificial diagonal F^D_ii = i ensures well-conditioned denominators
-/// (all orbital pairs have gap >= 1.0).
+/// The artificial diagonal F^D_ii = i * level_shift ensures well-conditioned
+/// denominators (adjacent shells gap by level_shift).
 ///
 /// gamma = 0: one-electron Hessian only. gamma != 0: adds the two-electron gamma
 /// correction to the Hessian.
@@ -75,17 +75,19 @@ class GVBDIISEngine {
 
     /// Build multishell Fock F^g in MO basis.
     ///
-    /// Diagonal: F^g[i][i] = i (artificial, 0-based MO index).
+    /// Diagonal: F^g[i][i] = i * level_shift (artificial, 0-based MO index).
     /// Same-shell off-diag: 0.
-    /// Different occupied shells: Eq 3.15b' with A/B scaling.
-    /// Occupied-virtual: Eq 3.15b' Hessian-based (A = -F_gen, B = B^{1e}).
+    /// Off-diag pair (i,j), Eq 3.15b': F^g[i][j] = (A_ij / denom_ij) * gap_ij,
+    ///   A_ij = F_gen[j][i] - F_gen[i][j], denom_ij = -|B^{1e}_ij + gamma_ij + ipr_ij|,
+    ///   gap_ij = (j - i) * level_shift. For occupied-virtual F_gen[v][.] = 0 so
+    ///   A = -F_gen[i][v]; B^{1e} from per-microstate Fock diagonals throughout.
     ///
     /// @param F_gen           Asymmetric generalized Fock (nmo x nmo)
     /// @param F_reks_MO       Symmetrized coupling Fock in MO basis
     /// @param F_MO_diag_a_L  Per-microstate alpha MO Fock diagonal (length nmo)
     /// @param F_MO_diag_b_L  Per-microstate beta  MO Fock diagonal (length nmo)
     /// @param C_L         SA microstate weights
-    /// @param sa_cassette         Active cassette (microstate occupations, iterates microstates_active)
+    /// @param sa_cassette     Active cassette (microstate occupations and weights)
     /// @param active_mo_indices Active orbital MO indices
     /// @param Ncore           Number of core orbitals
     /// @param nmo             Total MO count
@@ -93,6 +95,7 @@ class GVBDIISEngine {
     /// @param gamma_ca        Two-electron gamma for core-active pairs (0 = off)
     /// @param debug_level     Print diagnostic info (0=none, 1=summary, 2=detailed)
     /// @param iteration       SCF iteration number for tagging output
+    /// @param ipr_diag_aa     IPR Hessian diagonal, active-active pairs (0 = off)
     /// @return F^g in MO basis (nmo x nmo, symmetric)
     SharedMatrix build_multishell_fock(
         SharedMatrix F_gen,
@@ -106,7 +109,8 @@ class GVBDIISEngine {
         const std::vector<double>& gamma_aa = {},
         const std::vector<double>& gamma_ca = {},
         int debug_level = 0,
-        int iteration = -1) const {
+        int iteration = -1,
+        const std::vector<double>& ipr_diag_aa = {}) const {
 
         auto F_g = std::make_shared<Matrix>("F^g MO", nmo, nmo);
         F_g->zero();
@@ -116,7 +120,6 @@ class GVBDIISEngine {
 
         int n_act = static_cast<int>(active_mo_indices.size());
 
-        // Diagonal: F^g[i][i] = i * level_shift (artificial F^D).
         double ls = config_.level_shift;
         for (int i = 0; i < nmo; ++i) {
             Fg[i][i] = static_cast<double>(i) * ls;
@@ -170,23 +173,23 @@ class GVBDIISEngine {
                     int ai = active_mo_indices[i];
                     int aj = active_mo_indices[j];
 
-                    // A_ij = F_gen[aj][ai] - F_gen[ai][aj]
                     double A = Fgen[aj][ai] - Fgen[ai][aj];
 
-                    // B = B^{1e} + gamma
                     double B_1e = -H_diag_aa[idx] / 2.0;
                     double gamma = (!gamma_aa.empty() && idx < static_cast<int>(gamma_aa.size()))
                                        ? gamma_aa[idx] : 0.0;
-                    double B = B_1e + gamma;
+                    // B = -H_total/2 convention -> IPR diagonal enters as -H_ipr/2.
+                    double ipr = (!ipr_diag_aa.empty() && idx < static_cast<int>(ipr_diag_aa.size()))
+                                     ? -0.5 * ipr_diag_aa[idx] : 0.0;
+                    double B = B_1e + gamma + ipr;
 
-                    // denom = -|B| (correct Newton direction for both signs)
+                    // -|B| keeps the Newton direction correct for either sign of B.
                     double denom = -std::abs(B);
                     bool clamped = (std::abs(denom) < config_.B_floor);
                     if (clamped) {
                         denom = -config_.B_floor;
                     }
 
-                    // F^g[ai][aj] = (A / denom) * gap
                     double gap = static_cast<double>(aj - ai) * ls;
                     Fg[ai][aj] = (A / denom) * gap;
                     Fg[aj][ai] = Fg[ai][aj];
@@ -237,7 +240,6 @@ class GVBDIISEngine {
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
 
-                // A_ca = F_gen[a][c] - F_gen[c][a]
                 double A = Fgen[a][c] - Fgen[c][a];
 
                 double B_1e = -H_diag_ca[c * n_act + k] / 2.0;
@@ -262,8 +264,8 @@ class GVBDIISEngine {
         }
 
         // Occupied-virtual orbital Hessian diagonals (B^{1e}) from microstate
-        // Fock diagonals (same source as active-active); needed because in the
-        // REKS generalized Fock F_gen[i][i] is not an orbital energy.
+        // Fock diagonals; in the REKS generalized Fock F_gen[i][i] is not an
+        // orbital energy.
         int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
         int n_virt = nmo - first_virt;
 
@@ -371,7 +373,6 @@ class GVBDIISEngine {
             }
         }
 
-        // Debug: print F^g active block and F_gen active block.
         if (debug_level >= 1) {
             outfile->Printf("  [Fg-DBG] iter=%d F_gen active block (asymmetric):\n", iteration);
             for (int i = 0; i < n_act; ++i) {
