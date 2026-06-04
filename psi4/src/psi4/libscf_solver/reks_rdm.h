@@ -41,18 +41,14 @@ namespace rdm {
 
 /// Diabatic 1-RDM tensor in the active orbital basis. Layout
 ///   rho[((i*n_si + j)*n_active + p)*n_active + q]
-/// where (i, j) index into si_cassette.K_indices. Off-diagonal blocks come
-/// from si_cassette.compute_RDM_block called per (K_i, K_j) pair with
-/// LOCAL (i, j) storage. Diagonal blocks fill
-/// rho^(KK)_{pp} = sum_M C_M^(K)(fons) * (alpha[p] + beta[p]); p != q
-/// entries inside K = L are identically zero in REKS.
+/// where (i, j) index into si_cassette.K_indices. Diagonal blocks are
+///   rho^(KK)_{pp} = sum_M C_M^(K)(fons) * (alpha[p] + beta[p]),
+/// with p != q entries inside K = L identically zero in REKS.
 std::vector<double> diabatic(const studio::Reel&      reel,
                                  const studio::Cassette&  si_cassette);
 
 /// Adiabatic cross-state 1-RDM tensor in the active orbital basis. Layout
 ///   rho_adiab[((I*n_si + J)*n_active + p)*n_active + q]
-/// built by contracting the prebuilt diabatic tensor (rho_diab, from diabatic())
-/// with SI eigenvectors:
 ///   rho_adiab[I,J,p,q] = sum_{K,L} c_I^K c_J^L rho_diab[K,L,p,q]
 /// where sir.coeffs is row-major c_I^K = coeffs[I*n_si + K]. Diagonal
 /// blocks I == J are the per-state active-block 1-RDM rho^(I).

@@ -29,36 +29,34 @@
 #ifndef REKS_TRAH_SOLVER_H
 #define REKS_TRAH_SOLVER_H
 
-/**
- * @file reks_trah_solver.h
- * @brief Trust-Region solver via level-shift on H eigendecomposition -- pure math
- *
- * Solves the box-constrained trust-region subproblem:
- *
- *     min_s   g^T s + 0.5 s^T H s
- *     s.t.    ||s|| <= trust_radius
- *             lower <= x + s <= upper
- *
- * Algorithm:
- *   1. Eigendecompose H = V diag(lambda) V^T
- *   2. If H is positive definite and Newton step fits: use Newton (mu = 0)
- *   3. Otherwise: bisect on level shift mu < min(lambda) such that
- *      ||s(mu)|| = trust_radius, where s(mu) = -(H - mu*I)^{-1} g
- *
- * The step s(mu) is ALWAYS a descent direction (g^T s < 0) because
- * (H - mu*I) is positive definite for mu < min(lambda).
- * ||s(mu)|| is monotonically increasing in mu (as mu -> min(lambda)),
- * guaranteeing bisection convergence.
- *
- * Box constraints handled by single-pass active-set: fix violated variables
- * at their bounds, adjust effective gradient for coupling, re-solve reduced TRS.
- *
- * References:
- *   Nocedal & Wright, Numerical Optimization, 2nd ed., Ch. 4 (trust region)
- *   More & Sorensen, SIAM J. Sci. Stat. Comput. 4, 553 (1983) (level shift for TRS)
- *   Helmich-Paris, J. Chem. Phys. 154, 164104 (2021)
- *   Helmich-Paris, J. Chem. Phys. 156, 204104 (2022)
- */
+/// @file reks_trah_solver.h
+/// @brief Trust-Region solver via level-shift on H eigendecomposition -- pure math
+///
+/// Solves the box-constrained trust-region subproblem:
+///
+///     min_s   g^T s + 0.5 s^T H s
+///     s.t.    ||s|| <= trust_radius
+///             lower <= x + s <= upper
+///
+/// Algorithm:
+///   1. Eigendecompose H = V diag(lambda) V^T
+///   2. If H is positive definite and Newton step fits: use Newton (mu = 0)
+///   3. Otherwise: bisect on level shift mu < min(lambda) such that
+///      ||s(mu)|| = trust_radius, where s(mu) = -(H - mu*I)^{-1} g
+///
+/// The step s(mu) is ALWAYS a descent direction (g^T s < 0) because
+/// (H - mu*I) is positive definite for mu < min(lambda).
+/// ||s(mu)|| is monotonically increasing in mu (as mu -> min(lambda)),
+/// guaranteeing bisection convergence.
+///
+/// Box constraints handled by single-pass active-set: fix violated variables
+/// at their bounds, adjust effective gradient for coupling, re-solve reduced TRS.
+///
+/// References:
+///   Nocedal & Wright, Numerical Optimization, 2nd ed., Ch. 4 (trust region)
+///   More & Sorensen, SIAM J. Sci. Stat. Comput. 4, 553 (1983) (level shift for TRS)
+///   Helmich-Paris, J. Chem. Phys. 154, 164104 (2021)
+///   Helmich-Paris, J. Chem. Phys. 156, 204104 (2022)
 
 #include <array>
 #include <vector>
@@ -72,23 +70,13 @@
 namespace psi {
 namespace reks {
 
-// ============================================================================
-// Data structures
-// ============================================================================
-
 /// Result of a single TRAH step computation.
 ///
 /// Predicted decrease is decomposed into per-subspace independent pieces that
 /// sum to predicted_decrease: one orbital term, one FON term per generation, and
 /// one orbital x FON cross term per generation. The cross-generation FON x FON
 /// blocks are identically zero (block-diagonal Hessian, separability theorem),
-/// so there are no cross-generation terms. The split lets the AHC controller
-/// respond to the actual block scales instead of lumping generations into one mean.
-///
-/// compute_step does NOT fill the pred_* decomposition (they stay 0.0); it sets
-/// only step, predicted_decrease, mu, n_active_bounds, step_on_boundary. The host
-/// (combined_step in reks.cc) back-fills pred_orb/pred_fon[gen]/pred_cross[gen]
-/// once the block-resolved step is assembled, then feeds the AHC controller.
+/// so there are no cross-generation terms.
 struct TRAHResult {
     std::vector<double> step;       ///< Step vector (size N)
     double predicted_decrease;      ///< Predicted energy decrease (positive = good)
@@ -116,18 +104,10 @@ struct TRAHState {
     static constexpr double TR_MAX = 2.0;   ///< Maximum trust radius
 };
 
-// ============================================================================
-// TrustRegionSolver
-// ============================================================================
-
 /// Pure-math trust-region augmented Hessian solver.
-/// All methods are static. Cost: O(N^3) for eigendecomposition. For N<=9: microseconds.
+/// All methods are static. Cost: O(N^3) for the eigendecomposition.
 class TrustRegionSolver {
    public:
-    // --------------------------------------------------------------------
-    // Public interface
-    // --------------------------------------------------------------------
-
     /// Compute trust-region step with box constraints.
     ///
     /// @param g       Gradient vector (size N)
@@ -220,12 +200,11 @@ class TrustRegionSolver {
             }
         }
 
-        // Compute final step norm and boundary flag
         double step_norm_sq = 0.0;
         for (int i = 0; i < N; ++i) step_norm_sq += result.step[i] * result.step[i];
         result.step_on_boundary = (std::sqrt(step_norm_sq) >= 0.99 * state.trust_radius);
 
-        // Compute predicted decrease with actual (possibly clipped) step
+        // Predicted decrease on the actual (post-clamp) step, so rho stays meaningful.
         result.predicted_decrease = predicted_decrease(g.data(), H.data(), result.step.data(), N);
 
         return result;
@@ -241,13 +220,12 @@ class TrustRegionSolver {
     ///   rho < 0                          :  TR *= 0.5, step always accepted (no-reject policy)
     ///
     /// No-reject: a rejected step wastes an SCF iteration; TR shrinkage alone is
-    /// sufficient safety and the accepted step still feeds the BFGS secant pair.
+    /// sufficient safety.
     ///
     /// @param actual_energy  Current E_SA = sum(C_L * E_L)
     /// @param state          Modified: trust_radius updated, prev_energy stored
     static void update_trust_radius(double actual_energy, TRAHState& state) {
         if (!state.initialized) {
-            // First call: just store the energy, no comparison possible
             state.prev_energy = actual_energy;
             state.initialized = true;
             return;
@@ -259,15 +237,8 @@ class TrustRegionSolver {
             double rho = actual_decrease / state.prev_predicted;
 
             if (rho > 0.75) {
-                // Boundary-aware: expand aggressively only when previous step was
-                // binding on the TR boundary. Interior steps mean Newton was
-                // already free, so growing TR doesn't help and risks overshoot
-                // when entering the quadratic regime.
                 state.trust_radius *= state.prev_step_on_boundary ? 2.0 : 1.2;
             } else if (rho > 0.25) {
-                // Moderate model quality: gentle TR growth.
-                // Without this, DFT with persistent rho ~ 0.3-0.5 gets
-                // TR permanently stuck, forcing steepest-descent steps.
                 state.trust_radius *= 1.05;
             } else if (rho >= 0.0) {
                 state.trust_radius *= 0.7;
@@ -296,10 +267,6 @@ class TrustRegionSolver {
     }
 
    private:
-    // --------------------------------------------------------------------
-    // Internal: level-shift trust-region solver
-    // --------------------------------------------------------------------
-
     /// Solve unconstrained trust-region subproblem via level-shift on H eigendecomposition.
     ///
     /// The step s(mu) = -(H - mu*I)^{-1} g satisfies:
@@ -316,7 +283,6 @@ class TrustRegionSolver {
     /// @param step  Output: step vector (size N, caller-allocated)
     /// @param mu    Output: level shift (mu=0 for Newton, mu<0 otherwise)
     static void solve_ah(const double* g, const double* H, int N, double h, double* step, double& mu) {
-        // Check trivial case: zero gradient
         double g_norm_sq = 0.0;
         for (int i = 0; i < N; ++i) g_norm_sq += g[i] * g[i];
         if (g_norm_sq < 1e-28) {
@@ -325,7 +291,6 @@ class TrustRegionSolver {
             return;
         }
 
-        // Eigendecompose H via LAPACK dsyev.
         std::vector<double> lambda, V;
         lapack_diagonalize(H, N, lambda, V);
         // lambda: eigenvalues sorted ascending
@@ -348,7 +313,6 @@ class TrustRegionSolver {
                 newton_norm_sq += gt[i] * gt[i] / (lambda[i] * lambda[i]);
             }
             if (std::sqrt(newton_norm_sq) <= h) {
-                // Newton step fits inside trust region
                 mu = 0.0;
                 build_step_from_eigdecomp(gt, lambda, V, N, 0.0, step);
                 return;
@@ -370,7 +334,6 @@ class TrustRegionSolver {
             return std::sqrt(norm_sq);
         };
 
-        // Bisection bounds
         double mu_hi = lambda_min - 1e-8;  // Just below lambda_min: large step
         double mu_lo = lambda_min - 10.0;  // Far below: small step
 
@@ -387,7 +350,6 @@ class TrustRegionSolver {
             return;
         }
 
-        // Bisect on mu
         mu = mu_lo;
         static constexpr int MAX_BISECT = 50;
 
@@ -407,7 +369,6 @@ class TrustRegionSolver {
             if (std::abs(sn / h - 1.0) < 1e-3) break;
         }
 
-        // Compute step at the found mu
         build_step_from_eigdecomp(gt, lambda, V, N, mu, step);
     }
 

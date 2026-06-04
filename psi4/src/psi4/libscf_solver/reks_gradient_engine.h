@@ -29,31 +29,29 @@
 #ifndef REKS_GRADIENT_ENGINE_H
 #define REKS_GRADIENT_ENGINE_H
 
-/**
- * @file reks_gradient_engine.h
- * @brief Assemble combined gradient g(N) and Hessian H(NxN) for TRAH solver
- *
- * N = n_rot + sum_gen n_fon_gen[gen], where:
- *   n_rot         = n_act*(n_act-1)/2
- *   n_fon_gen[gen]= sa_cassette.geminals_active_gen(gen).size()  (FONs of generation
- *                   gen in the active cassette; gen in [0, n_generations))
- *
- * Combined vector layout: [kappa_01, ..., kappa_{n-1,n}, gen0 FONs, gen1 FONs, ...]
- *   fon_offset[gen] = n_rot + sum_{g<gen} n_fon_gen[g] is the start of gen's block.
- *
- * Components:
- *   g = [g_orb; g_fon[0]; g_fon[1]; ...]
- *   H block layout (block-diagonal across generations):
- *       [ H_oo    H_of[0]  H_of[1] ... ]
- *       [ H_fo[0] H_ff[0]  0       ... ]   (cross-generation FON x FON == 0
- *       [ H_fo[1] 0        H_ff[1] ... ]    by the separability invariant)
- *
- * - g_orb:    orbital gradient from generalized Fock asymmetry
- * - g_fon[g]: generation-g FON gradient via compute_weight_derivs[g] accumulated
- * - H_oo:     orbital-orbital Hessian (diagonal regularized; full A^{1e} for diagnostics)
- * - H_ff[g]:  generation-g FON x FON Hessian (diagonal via d2C, off-diag via mixed derivs)
- * - H_of[g]:  orbital x generation-g-FON cross-coupling (critical for quadratic convergence)
- */
+/// @file reks_gradient_engine.h
+/// @brief Assemble combined gradient g(N) and Hessian H(NxN) for TRAH solver
+///
+/// N = n_rot + sum_gen n_fon_gen[gen], where:
+///   n_rot         = n_act*(n_act-1)/2
+///   n_fon_gen[gen]= sa_cassette.geminals_active_gen(gen).size()  (FONs of generation
+///                   gen in the active cassette; gen in [0, n_generations))
+///
+/// Combined vector layout: [kappa_01, ..., kappa_{n-1,n}, gen0 FONs, gen1 FONs, ...]
+///   fon_offset[gen] = n_rot + sum_{g<gen} n_fon_gen[g] is the start of gen's block.
+///
+/// Components:
+///   g = [g_orb; g_fon[0]; g_fon[1]; ...]
+///   H block layout (block-diagonal across generations):
+///       [ H_oo    H_of[0]  H_of[1] ... ]
+///       [ H_fo[0] H_ff[0]  0       ... ]   (cross-generation FON x FON == 0
+///       [ H_fo[1] 0        H_ff[1] ... ]    by the separability invariant)
+///
+/// - g_orb:    orbital gradient from generalized Fock asymmetry
+/// - g_fon[g]: generation-g FON gradient via compute_weight_derivs[g] accumulated
+/// - H_oo:     orbital-orbital Hessian (diagonal regularized; full A^{1e} for diagnostics)
+/// - H_ff[g]:  generation-g FON x FON Hessian (diagonal via d2C, off-diag via mixed derivs)
+/// - H_of[g]:  orbital x generation-g-FON cross-coupling
 
 #include <algorithm>
 #include <cmath>
@@ -86,7 +84,7 @@ struct CombinedGradient {
     int N = 0;                                  ///< n_rot + n_fon_total
     std::vector<double> g;      ///< Combined gradient (size N)
     std::vector<double> H;      ///< Combined Hessian (size N*N, row-major)
-    // Diagnostics (filled only when want_diagnostics), one slot per generation.
+    /// Diagnostics (filled only when want_diagnostics), one slot per generation.
     std::vector<double> hoo_evals_raw;  ///< H_oo eigenvalues
     std::array<std::vector<double>, studio::kMaxGen> fon_hess_evals;  ///< [gen] FON-Hessian eigenvalues
     std::array<std::vector<double>, studio::kMaxGen> fon_hess_block;  ///< [gen] FON-Hessian block (n_fon_gen[gen]^2)
@@ -95,10 +93,6 @@ struct CombinedGradient {
 /// Static methods assembling gradient and Hessian for TRAH from REKS quantities.
 class REKSGradientEngine {
    public:
-    // ========================================================================
-    // Orbital gradient from generalized Fock matrix
-    // ========================================================================
-
     /// Extract active-active orbital gradient from generalized Fock matrix.
     ///
     /// g_orb(i,j) = -2 * (F_gen[ai][aj] - F_gen[aj][ai])
@@ -124,10 +118,6 @@ class REKSGradientEngine {
         return g_orb;
     }
 
-    // ========================================================================
-    // Orbital-FON cross-Hessian (the critical coupling piece)
-    // ========================================================================
-
     /// Compute orbital x generation-gen-FON cross-Hessian H_of[gen].
     ///
     /// H_{(p,q), i} = -2 * sum_L (dC_L / dx_{g_i}) * G_L(p,q)
@@ -138,8 +128,8 @@ class REKSGradientEngine {
     ///
     /// @return H_of as flat vector (n_rot * n_fon_gen), row-major:
     ///         H_of[rot_idx * n_fon_gen + fon_idx]
-    // F_MO_arows_*_L hold the active rows of the per-L MO Fock (row a_idx = MO
-    // active[a_idx]); only active x active elements are read here.
+    /// F_MO_arows_*_L hold the active rows of the per-L MO Fock (row a_idx = MO
+    /// active[a_idx]); only active x active elements are read here.
     static std::vector<double> compute_cross_hessian(int gen,
                                                      const std::vector<SharedMatrix>& F_MO_arows_a_L,
                                                      const std::vector<SharedMatrix>& F_MO_arows_b_L,
@@ -203,10 +193,6 @@ class REKSGradientEngine {
         return H_of;
     }
 
-    // ========================================================================
-    // Orbital-orbital Hessian (diagonal approximation)
-    // ========================================================================
-
     /// Diagonal approximation to active-active orbital Hessian.
     ///
     /// H_oo[(i,j),(i,j)] ~ 2 * sum_L C_L *
@@ -253,10 +239,6 @@ class REKSGradientEngine {
         }
         return H_diag;
     }
-
-    // ========================================================================
-    // Full orbital-orbital Hessian matrix
-    // ========================================================================
 
     /// Full active-active orbital Hessian matrix.
     ///
@@ -334,10 +316,6 @@ class REKSGradientEngine {
         return H_oo;
     }
 
-    // ========================================================================
-    // Generation-gen FON gradient and Hessian (active subset)
-    // ========================================================================
-
     /// g_fon[i] = sum_L (sum_K w_K * dC_L^K / dx_g_i) * E_L[L]
     ///   where g_i = sa_cassette.geminals_active_gen(gen)[i], x is generation gen's
     ///   FON, and K runs over sa_cassette.K_indices. The K loop accumulates dC[L]
@@ -351,7 +329,6 @@ class REKSGradientEngine {
         const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
         const int n_micro = static_cast<int>(E_L.size());
 
-        // Thread-local scratch -- one allocation per thread, reused across calls.
         thread_local std::vector<double> dC_K, d2C_K, dC_acc;
         if (static_cast<int>(dC_K.size())   < n_micro) dC_K.resize(n_micro);
         if (static_cast<int>(d2C_K.size())  < n_micro) d2C_K.resize(n_micro);
@@ -431,10 +408,6 @@ class REKSGradientEngine {
         return H_ff;
     }
 
-    // ========================================================================
-    // Assembly -- combined gradient g(N) and Hessian H(NxN)
-    // ========================================================================
-
     /// Assemble combined gradient and Hessian for the TRAH solver.
     ///
     /// Layout: first n_rot orbital rotations, then one FON block per generation
@@ -443,16 +416,14 @@ class REKSGradientEngine {
     ///
     /// @param F_gen             Generalized Fock matrix from build_generalized_fock()
     /// @param reel              Reel (provides FON snapshot)
-    /// @param sa_cassette           Active cassette (K_indices, K_weights, active subsets;
-    ///                              sole holder of catalog tables and stateless formulas)
+    /// @param sa_cassette           Active cassette (K_indices, K_weights, active subsets)
     /// @param F_MO_arows_a_L   Per-microstate alpha MO Fock active rows
     /// @param F_MO_arows_b_L   Per-microstate beta MO Fock active rows
     /// @param E_L           Microstate energies
     /// @param C_L           Microstate weights
     /// @param active            Active MO indices (absolute, 0-based)
     /// @param want_diagnostics  Fill the raw Hessian arrays (hoo_evals_raw and the
-    ///                          per-generation fon_hess_evals/fon_hess_block) read by the
-    ///                          debug prints. Off by default; the step never reads them.
+    ///                          per-generation fon_hess_evals/fon_hess_block). Off by default.
     static CombinedGradient compute(SharedMatrix                       F_gen,
                                     studio::Reel&                        reel,
                                     const studio::Cassette&              sa_cassette,
@@ -484,13 +455,11 @@ class REKSGradientEngine {
 
         const studio::FONSnapshot& fons = reel.fon_state;
 
-        // --- Gradient (orbital) ---
         auto g_orb = extract_orbital_gradient(F_gen, active);
         for (int i = 0; i < n_rot; ++i) result.g[i] = g_orb[i];
 
-        // --- Hessian: H_oo diagonal (regularized) ---
-        // max(|h|, H_oo_min) flips the sign of the frozen-Fock 1e Hessian for
-        // bonding-antibonding pairs and bounds curvature magnitude below.
+        // H_oo diagonal: max(|h|, H_oo_min) flips the sign of the frozen-Fock 1e
+        // Hessian for bonding-antibonding pairs and bounds curvature magnitude below.
         auto H_oo_diag = compute_orbital_hessian_diag(F_MO_arows_a_L, F_MO_arows_b_L,
                                                       C_L, sa_cassette, active);
         constexpr double H_oo_min = 0.1;
@@ -498,7 +467,7 @@ class REKSGradientEngine {
             const double h = H_oo_diag[i];
             result.H[i * N + i] = std::max(std::abs(h), H_oo_min);
         }
-        // Orbital-Hessian spectrum for diagnostics; the step uses the diagonal above.
+        // Orbital-Hessian spectrum for diagnostics.
         if (want_diagnostics) {
             if (n_rot > 1) {
                 auto H_oo_full = compute_orbital_hessian_full(F_MO_arows_a_L, F_MO_arows_b_L,
@@ -511,9 +480,9 @@ class REKSGradientEngine {
             }
         }
 
-        // --- Per-generation FON blocks: g_fon[gen], H_ff[gen] diagonal block,
-        //     H_of[gen] orbital cross-coupling. Cross-generation FON x FON blocks
-        //     are identically zero (block-diagonal Hessian) and never written. ---
+        // Per-generation FON blocks: g_fon[gen], H_ff[gen] diagonal block,
+        // H_of[gen] orbital cross-coupling. Cross-generation FON x FON blocks
+        // are identically zero (block-diagonal Hessian) and never written.
         for (int gen = 0; gen < n_gen; ++gen) {
             const int nf  = result.n_fon_gen[gen];
             if (nf == 0) continue;

@@ -39,21 +39,22 @@ namespace psi {
 namespace reks {
 namespace report {
 
-// =============================================================================
-// Display label helpers -- algorithmic where possible, catalog-backed (read
-// through the cassette) otherwise.
-// =============================================================================
+/// REKS input templates for the Python API and the PSithon (.dat) front-ends.
+std::string input_usage_examples();
+
+/// Print detail to outfile in a framed banner, then throw PsiException; never
+/// returns. show_usage appends input_usage_examples(); set false when the fix is
+/// unrelated to the active space / config pool (symmetry, scalar option ranges).
+[[noreturn]] void input_error(const std::string& detail, bool show_usage = true);
 
 /// Letter for active-orbital index p (0-based): 'a' + p. Uniform across variants.
 std::string orbital_label(int p);
 
 /// Determinant string for catalog microstate L, e.g. "|a,b_|".
-/// Reads alpha/beta bits via cassette.microstate(L) and uses orbital_label(p)
-/// per active-orbital index. No-op (returns "") if L is out of range.
+/// No-op (returns "") if L is out of range.
 std::string microstate_label(const studio::Cassette& cassette, int L);
 
-/// Catalog SI config display name for global config index K. Returns the
-/// catalog name (cassette.si_config_name(K)) if available, else "cfg<K>".
+/// Catalog SI config display name for global config index K, else "cfg<K>".
 std::string si_config_name(const studio::Cassette& cassette, int K);
 
 /// Compound method label "<K>SI-<L>SA-REKS(N,M)", e.g. "18SI-3SA-REKS(4,4)".
@@ -62,34 +63,24 @@ std::string si_config_name(const studio::Cassette& cassette, int K);
 /// n_si == 0 or n_si == n_sa. n_si = SI state count (the SI cassette dimension).
 std::string method_label(const studio::Cassette& sa_pool, int n_si);
 
-/// Adiabatic SI eigenstate energies (S0..S_{n-1}), one per line.
-/// No-op when sir.energies.empty().
+/// Adiabatic SI eigenstate energies (S0..S_{n-1}), one per physical state.
+/// No-op when sir.n_physical < 1.
 void print_adiabatic_energies(const reks::SIResult& sir);
 
-/// S0 -> Si excitation energies (Ha + eV). No-op when n_states < 2.
+/// S0 -> Si excitation energies (Ha + eV). No-op when sir.n_physical < 2.
 void print_excitation_energies(const reks::SIResult& sir);
 
-/// Microstate energies sorted ascending. Labels via
-/// report::microstate_label(cassette, studio_L_indices[k]) for k-th row.
-/// E_L is the global microstate energy array (indexed by global L); each row
-/// reads E_L[studio_L_indices[k]].
+/// Microstate energies sorted ascending. E_L is the global microstate energy
+/// array (indexed by global L); the k-th row reads E_L[studio_L_indices[k]].
 void print_microstate_energies(const studio::Cassette&      cassette,
                                const std::vector<int>&    studio_L_indices,
                                const std::vector<double>& E_L);
 
 /// Joint Lagrangian eps_pq + (pq|st) table over canonical orbital pairs.
-/// Reads n_active_orbitals and the pair indexing for `lagrangians` from the cassette;
-/// orbital letters via orbital_label(p).
 /// Empty `pair_eris` -> ERI columns omitted.
 void print_lagrangian_eri_table(const studio::Cassette&               cassette,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris);
-
-// =============================================================================
-// Studio header -- the run masthead printed once at init. Five blocks, each one
-// visible section of the setup output. All ASCII, width <= 75. Pure formatters:
-// every field is read through the cassette (sole Catalog holder); no new state.
-// =============================================================================
 
 /// Static masthead: title, method line, authors, institution.
 void print_studio_banner();
@@ -120,8 +111,8 @@ void print_sa_energy_decomposition(const studio::Cassette&    sa,
 
 /// "SI pool": per SI cassette, a header (index, pool dim, method label via the
 /// cassette's OWN dim) and its K|config|definition table. A cassette whose config
-/// set equals the SA pool `sa` is skipped (it only reproduces the SA pool block);
-/// the whole section is suppressed if no genuine SI cassette remains.
+/// set equals the SA pool `sa` is skipped; the whole section is suppressed when no
+/// genuine SI cassette remains.
 void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
                    const studio::Cassette& sa);
 

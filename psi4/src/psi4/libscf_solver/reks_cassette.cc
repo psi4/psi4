@@ -73,10 +73,7 @@ Cassette make_cassette(Catalog                 catalog,
     }
 
     // Off-diagonal contributions belong to the SI role only: the pair entries
-    // H[K_i, K_j] dereference fock_footprint microstates and assemble the pair's
-    // deltas. The SCF (SA) pool builds only the diagonal ensemble, so it skips
-    // this union -- microstates_active and the geminal sets then come purely
-    // from DiagDeps, by construction rather than by coincidence.
+    // H[K_i, K_j] dereference fock_footprint microstates and the pair's deltas.
     if (role == CassetteRole::SI) {
         const int n = static_cast<int>(c.K_indices.size());
         for (int i = 0; i < n; ++i) {
@@ -100,10 +97,10 @@ Cassette make_cassette(Catalog                 catalog,
         c.geminals_active[gen] = sorted_unique_from_set(gem_sets[gen]);
     c.deltas_active      = sorted_unique_from_set(delta_set);
 
-    // Runtime extra determinants occupy global L in [n_catalog, n_micro_total) and are
-    // always active in the SA pool. They are appended at the tail (every extra L
-    // exceeds any catalog L) so microstates_active stays sorted-unique. Empty
-    // for SI pools, so this is a no-op there.
+    // Runtime extra determinants occupy global L in [n_catalog, n_catalog +
+    // n_extra) and are always active in the SA pool. They are appended at the
+    // tail (every extra L exceeds any catalog L) so microstates_active stays
+    // sorted-unique. Empty for SI pools, so this is a no-op there.
     const int n_catalog = catalog.data->n_microstates;
     const int n_extra   = static_cast<int>(c.extra_microstates.size());
     for (int e = 0; e < n_extra; ++e)
@@ -120,10 +117,6 @@ Cassette make_cassette(Catalog                 catalog,
 
     return c;
 }
-
-// ----- Capability forwarders --------------------------------------------------
-// Plain pass-throughs to the bound Catalog. No membership asserts: out-of-pool
-// access is caught structurally (null inactive storage), not by a baked check.
 
 void Cassette::compute_C_L(int K, const FONSnapshot& fons,
                            std::vector<double>& C_L) const {
@@ -231,10 +224,9 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
     CallSheet plan;
     plan.sa_active = sa_cassette.microstates_active;  // already sorted-unique
 
-    // si_sa_active is the pure union of each cassette's own coverage. Each
-    // cassette already folds its K2b_Fock delta F_MO carriers into
-    // microstates_active (make_cassette), so the union needs no catalog-
-    // wide term: a pool allocates exactly the F_MO it dereferences, never more.
+    // si_sa_active = union of each cassette's microstates_active. Each cassette
+    // already folds its K2b_Fock delta F_MO carriers into microstates_active, so
+    // the union is complete.
     std::set<int> union_set(plan.sa_active.begin(), plan.sa_active.end());
     for (const Cassette& e : si_cassettes)
         union_set.insert(e.microstates_active.begin(),
@@ -243,9 +235,8 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
     plan.si_sa_active = sorted_unique_from_set(union_set);
 
     // referenced_bitmask = union over active L of {alpha_bitmask, beta_bitmask},
-    // where bitmask = sum_i occ[i] << i over the M active orbitals. These are the
-    // base-density patterns build_*_focks actually dereference (base_densities
-    // is indexed by occupation bitmask, one alpha + one beta per microstate).
+    // where bitmask = sum_i occ[i] << i over the M active orbitals. base_densities
+    // is indexed by this occupation bitmask, one alpha + one beta per microstate.
     std::set<int> bm_set;
     for (int L : plan.si_sa_active) {
         const auto& m = sa_cassette.microstate(L);
@@ -254,9 +245,8 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
     }
     plan.referenced_bitmask = sorted_unique_from_set(bm_set);
 
-    // SCF live patterns: bitmasks over the SA active set only -- what form_D
-    // builds every iteration. The SI-only gap (referenced \ sa_referenced) is
-    // filled once at the PostSCF boundary from the converged orbitals.
+    // sa_referenced_bitmask: bitmasks over the SA active set only; si_only_bitmask
+    // is the set difference referenced \ sa_referenced.
     std::set<int> sa_bm_set;
     for (int L : plan.sa_active) {
         const auto& m = sa_cassette.microstate(L);
@@ -268,10 +258,8 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
         if (!sa_bm_set.count(p)) plan.si_only_bitmask.push_back(p);
 
     // FON-independent input unions for the PostSCF SI pool: every active-orbital
-    // ERI pair and delta-spec key any SI cassette's Hamiltonian dereferences.
-    // collect_eri_pairs/deltas_active are FON-independent metadata (K2c specs +
-    // delta carriers), so the union is fixed at init and the pool's ERI tiles /
-    // deltas are computed once over it.
+    // ERI pair (K2c specs) and delta-spec key (delta carriers) any SI cassette's
+    // Hamiltonian dereferences.
     std::set<std::pair<int,int>> eri_set;
     std::set<int>                delta_set;
     for (const Cassette& e : si_cassettes) {

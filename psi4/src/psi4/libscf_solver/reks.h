@@ -61,10 +61,7 @@ namespace reks { struct FONObjective; }
 namespace scf {
 
 
-/// Compact pair-ERI store for GVB-DIIS Phase B. Holds only the blocks
-/// compute_gamma_vectors consumes -- active-active and core-active -- never
-/// core-core. J[p,q] = (pp|qq), K[p,q] = (pq|pq) (Mulliken), with active
-/// orbital a_i = active_mo_indices_[i].
+/// J[p,q] = (pp|qq), K[p,q] = (pq|pq) (Mulliken); a_i = active_mo_indices_[i].
 ///   J_aa/K_aa : n_act x n_act, indexed [i*n_act + j]   (a_i, a_j)
 ///   J_ca/K_ca : Ncore x n_act, indexed [c*n_act + k]   (core c, active a_k)
 struct GvbPairEris {
@@ -75,13 +72,11 @@ struct GvbPairEris {
 };
 
 
-/**
- * @class REKS
- * @brief Restricted Ensemble Kohn-Sham (REKS) SCF engine.
- *
- * SCF over the Catalog/Cassette/Reel active space; the SCF flow is
- * the same for REKS(2,2), (4,4), etc.
- */
+/// @class REKS
+/// @brief Restricted Ensemble Kohn-Sham (REKS) SCF engine.
+///
+/// SCF over the Catalog/Cassette/Reel active space; the SCF flow is
+/// the same for REKS(2,2), (4,4), etc.
 class REKS : public HF {
    protected:
     SharedMatrix Dold_;
@@ -95,7 +90,7 @@ class REKS : public HF {
 
     /// Mutable runtime state owned by REKS for the Catalog path (FONs,
     /// per-microstate Focks/energies, lagrangians, base densities, ...).
-    /// Allocated by allocate_reel; sized from catalog_ + nsopi_/nso_.
+    /// Sized from catalog_ + nsopi_/nso_.
     reks::studio::Reel reel_;
 
     /// SA cassette: the SCF pool's K_indices and per-K
@@ -104,7 +99,7 @@ class REKS : public HF {
 
     /// SI cassettes: one per user SI_REKS_CONFIGS entry, in order.
     /// Each carries K_indices for that si_cassette; empty K_weights (SI does not
-    /// average). compute_si() iterates these over si:: free functions.
+    /// average).
     std::vector<reks::studio::Cassette> si_cassettes_;
 
     /// Run-wide active set: union of sa_cassette_ and all
@@ -112,23 +107,15 @@ class REKS : public HF {
     /// global-L membership authority for active-only allocation. NO remap.
     reks::studio::CallSheet call_sheet_;
 
+    /// Assemble the symmetrized F_REKS_MO = sum_L C_L-weighted microstate Focks
+    /// into reel_.F_reks (the Fock diagonalized in form_C; not build_generalized_fock).
     void assemble_F_reks_MO();
 
-    /// Host adapter for the base-density build: delegates to
-    /// scf::build_base_densities, writing reel_.base_densities.
+    /// Build the per-microstate base densities into reel_.base_densities.
     void build_base_densities();
 
-    /// Member-context adapter from the HF SCF driver (form_G) into the scf crew
-    /// free-function pipeline for the SA per-L Focks. Runs, in order:
-    ///   scf::build_jk_cache       -- L-independent JK batch + per-orbital
-    ///                                     cache + closed-shell RV + DIIS G,
-    ///   scf::build_microstate_xc  -- per-L UV XC for the sa_cassette L set,
-    ///   scf::build_sa_focks_MO    -- per-L AO Fock + AO->MO for the sa_cassette
-    ///                                     L set,
-    /// populating reel.J_core/.K_core/.J_act/.K_act/.wK_*/.F_MO_diag_*_L/.F_MO_arows_*_L/
-    /// .E_F*_L/.tr_D_Vxc_*_L/.V_xc_*_L/.E_xc_L. build_sa_focks_MO assembles the
-    /// per-L J/K/wK patterns inline off these Reel caches. SI L's outside the sa_cassette set
-    /// are filled post-SCF by scf::fill_missing_si_focks (compute_si).
+    /// Build the SA per-L Focks (AO + MO) for the sa_cassette microstate set.
+    /// SI-only L's outside that set are left unfilled until post-SCF.
     void build_sa_focks();
 
     /// Alpha/beta base-density bitmask for microstate L: sum_i occ[i] << i over
@@ -140,43 +127,41 @@ class REKS : public HF {
 
     bool si_computed_ = false;  ///< Flag: compute_si() has run (post-SCF)
 
-    /// Stored SI Hamiltonian result from compute_si() (for getters).
+    /// Stored SI Hamiltonian result from compute_si().
     /// In multi-SI mode, this is the primary (first) SI result.
     reks::SIResult si_result_;
 
     std::vector<reks::SIResult> si_results_;
 
-    // Refill C_core_active_buffer_ with [Ca_(:,0..Ncore_), Ca_(:,active_mo_indices_)].
-    // Lazy-allocates if shape mismatch.
+    /// Refill C_core_active_buffer_ with [Ca_(:,0..Ncore_), Ca_(:,active_mo_indices_)].
+    /// Lazy-allocates if shape mismatch.
     void fill_C_core_active();
 
-    // Persistent workspace for build_generalized_fock(). Aliased to its return
-    // value. Callers must not hold the SharedMatrix across another call.
+    /// Persistent workspace for build_generalized_fock(). Aliased to its return
+    /// value. Callers must not hold the SharedMatrix across another call.
     mutable SharedMatrix F_gen_workspace_;
 
-    // Per-iter Ca_subset("SO","OCC") cache. Filled in form_D, read in
-    // build_sa_focks within the same SCF iter (Ca_ does not change between
-    // them).
+    /// Per-iter Ca_subset("SO","OCC") cache, valid within one SCF iter (Ca_ does
+    /// not change between fill and use).
     SharedMatrix C_occ_cache_;
 
-    // (Ncore + n_active) column subset of Ca_, refilled at each use site.
-    // Avoids per-iter make_shared in build_sa_focks/compute_si.
+    /// (Ncore + n_active) column subset of Ca_, refilled at each use site.
     SharedMatrix C_core_active_buffer_;
 
-    // UKS XC for microstates whose D_alpha may differ from D_beta.
+    /// UKS XC for microstates whose D_alpha may differ from D_beta.
     std::shared_ptr<psi::UV> uv_potential_;
 
-    // RKS XC for the closed-shell SCF density Da_ (Db_ aliases Da_).
+    /// RKS XC for the closed-shell SCF density Da_ (Db_ aliases Da_).
     std::shared_ptr<psi::RV> rv_potential_;
 
     double vv10_E_rv_ = 0.0;
 
-    /// Polarized version of functional (from build_polarized())
+    /// Polarized (spin-unrestricted) version of the functional.
     std::shared_ptr<SuperFunctional> polarized_functional_;
 
     int reks_debug_ = 0;           ///< 0=none, 1=energies, 2=matrices, 3=all
 
-    // Stage timing (parallel to timer_on/off; gated by reks_debug_>=1).
+    /// Stage timing (parallel to timer_on/off; gated by reks_debug_>=1).
     mutable std::map<std::string, double> scf_iter_times_;
     mutable std::map<std::string, double> scf_total_times_;  ///< sum over all SCF iterations
     mutable std::map<std::string, double> post_scf_times_;   ///< post-SCF accumulator (compute_si etc.)
@@ -193,9 +178,6 @@ class REKS : public HF {
                             const std::map<std::string, double>& bucket,
                             double phase_total_seconds) const;
 
-    // IPR delocalization penalty (always-on; adds Loewdin IPR to E_tot, F_gen
-    // active block, and TRAH Hessian).
-
     SharedMatrix                      S_half_;           ///< S^{1/2}, built in common_init
     std::vector<int>                  ao2atom_;          ///< AO -> atom center
     std::vector<std::vector<int>>     atom_to_ao_;       ///< inverse map
@@ -204,25 +186,22 @@ class REKS : public HF {
     double      lambda_ipr_ = 0.0;       ///< REKS_DELOC_IPR_PENALTY (constant over SCF)
     std::string ipr_method_ = "LOWDIN";  ///< LOWDIN | MULLIKEN
 
-    // Diagnostic caches, populated inside the compute_ipr_* routines.
+    /// Last-computed IPR diagnostics: total penalty, energy term, max gradient.
     mutable double last_ipr_total_ = 0.0;
     mutable double last_ipr_epen_  = 0.0;
     mutable double last_ipr_gmax_  = 0.0;
 
-    // Lowdin-population memo: the energy/F_gen/Hessian IPR terms call
-    // compute_loewdin_populations on the same orbitals within one combined_step.
-    // The result depends only on the active columns of Ca_, so it is cached against
-    // a clone of those columns and reused while they are unchanged (exact compare,
-    // recomputed the moment Ca_ rotates -- no staleness).
+    /// Lowdin-population memo keyed on a clone of the active columns of Ca_:
+    /// p_A/a_A reused while those columns compare equal, recomputed when Ca_ rotates.
     mutable SharedMatrix                          ipr_pop_Ca_act_;
     mutable std::vector<std::vector<double>>      ipr_pop_p_A_;
     mutable std::vector<std::vector<double>>      ipr_pop_a_A_;
 
-    // Rolling IPR history (2-slot) for the DIIS-aliasing guard in form_F.
+    /// Rolling IPR history (2-slot): previous and previous-previous iteration.
     double ipr_prev_     = -1.0;
     double ipr_prevprev_ = -1.0;
 
-    // Streak fail-safe: guard disables itself when target basin is unreachable.
+    /// Streak fail-safe: guard disables itself when target basin is unreachable.
     int    ipr_guard_streak_           = 0;
     double ipr_guard_streak_start_ipr_ = -1.0;
     bool   ipr_guard_disabled_         = false;
@@ -243,7 +222,6 @@ class REKS : public HF {
 
     /// Add IPR contribution to the MO-basis generalized Fock active-active
     /// block:  F_gen[p,q] += 2*lambda * sum_A p_A(p) * a_A(p,q).
-    /// Single gradient-injection point; TRAH and GVB-DIIS both consume F_gen.
     void add_ipr_contribution_to_F_gen(SharedMatrix F_gen) const;
 
     /// Add full IPR Hessian contribution (on- and off-diagonal) into hess
@@ -257,10 +235,6 @@ class REKS : public HF {
 
     /// Final summary after SCF convergence.
     void print_ipr_final_diagnostic() const;
-
-    // ========================================================================
-    // FON Optimization Config (read from options)
-    // ========================================================================
 
     /// Initial m-FON (inter-pair coupling) values per m-geminal. Empty =
     /// leave constructor defaults (1.0). Read from REKS_INITIAL_M_FON array
@@ -278,20 +252,20 @@ class REKS : public HF {
     std::vector<double> prev_fon_;       ///< prev-iter FON for delta tracking
     double prev_E_total_ = 0.0;          ///< prev-iter E_SA for dE / oscillation
     double prev_dE_ = 0.0;               ///< prev dE for sign-flip detection
-    double last_computed_dE_ = 0.0;      ///< dE computed in print_sa_diagnostics before prev_E_total_ update
+    double last_computed_dE_ = 0.0;      ///< dE before prev_E_total_ is updated
     int energy_oscillation_count_ = 0;   ///< cumulative dE sign-flip count
 
-    /// Adaptive level-shift + MOM-style reorder applied around F_MO diag in form_C.
+    /// Adaptive level-shift + MOM-style reorder applied around the F_MO diagonalization.
     reks::OrbitalGuard orbital_guard_;
 
-    // TRAH combined solver (joint orbital+FON).
+    /// TRAH combined solver (joint orbital+FON).
     bool use_trah_ = false;                    ///< Use TRAH combined solver
     reks::TRAHState trah_state_;               ///< Trust region persistent state
     bool trah_kappa_disabled_ = false;         ///< Kappa rotations disabled after persistent cycle
 
-    // AHC (Adaptive Hessian Correction): PI-controller from rho feedback adds
-    // per-block diagonal shifts to H_oo / H_ff / H_mm; three EMA fractions
-    // separate the blocks because their scales differ by ~O(10) at boundary.
+    /// AHC (Adaptive Hessian Correction): PI-controller from rho feedback adds
+    /// per-block diagonal shifts to H_oo / H_ff / H_mm; three EMA fractions
+    /// separate the blocks because their scales differ by ~O(10) at boundary.
     double ahc_rho_smooth_ = 1.0;                 ///< EMA of step quality rho
     double ahc_pred_orb_frac_smooth_ = 0.5;       ///< EMA orbital fraction of pred dE
     /// EMA FON fraction of pred dE, per generation. gen 0 (n) seeds at 0.5,
@@ -302,18 +276,18 @@ class REKS : public HF {
     static constexpr double AHC_I_RATE_ = 0.15;   ///< I-term accumulation rate
     static constexpr double AHC_I_MAX_ = 20.0;    ///< I-term anti-windup cap
 
-    // PGC: Projected Gradient Convergence (diagnostic only)
+    /// KKT-boundary convergence state (PGC) and the previous orbital step.
     bool pgc_boundary_stationary_ = false;      ///< All FON at KKT boundary
     double pgc_gorb_norm_ = 1.0;               ///< ||g_orb|| at boundary
     double prev_gorb_at_boundary_ = -1.0;      ///< ||g_orb|| at previous boundary iter (-1 = not set)
     std::vector<double> prev_orb_step_;        ///< previous raw TRS orbital step (Aitken soft-mode extrapolation)
 
-    // READ guess with all FON pinned at boundary -> zero TRAH step (KKT-OK but
-    // wrong basin). On detection, CI-init restarts FON to escape the trap.
+    /// READ guess with all FON pinned at boundary -> zero TRAH step (KKT-OK but
+    /// wrong basin). On detection, CI-init restarts FON to escape the trap.
     bool read_boundary_trap_ = false;
 
-    // BFGS H_oo: rank-2 quasi-Newton update with Powell damping (PD-preserving),
-    // initialized from REKSGradientEngine diagonal. Active for all variants.
+    /// BFGS H_oo: rank-2 quasi-Newton update with Powell damping (PD-preserving),
+    /// initialized from REKSGradientEngine diagonal.
     std::vector<double> bfgs_B_;           ///< H_oo Hessian approximation (n_rot*n_rot, row-major)
     std::vector<double> bfgs_prev_g_;      ///< Previous combined gradient (N)
     std::vector<double> bfgs_prev_step_;   ///< Previous applied step (N)
@@ -321,8 +295,8 @@ class REKS : public HF {
     int bfgs_update_count_ = 0;            ///< Number of successful BFGS updates
     int consecutive_bad_rho_ = 0;          ///< Consecutive rho < 0 events (triggers BFGS reset at 2)
 
-    // kDIIS: orbital-gradient DIIS at boundary stagnation (FON locked, kappa
-    // converging slowly). Ref: Fischer-Almlof 1992 SO/DIIS, kappa-reset variant.
+    /// kDIIS: orbital-gradient DIIS at boundary stagnation (FON locked, kappa
+    /// converging slowly). Ref: Fischer-Almlof 1992 SO/DIIS, kappa-reset variant.
     std::vector<std::vector<double>> kdiis_g_history_;  ///< Ring buffer of orbital gradients (each n_rot)
     int kdiis_count_ = 0;              ///< Stored gradients in ring buffer (up to KDIIS_MAX_VEC)
     int kdiis_oldest_ = 0;             ///< Index of oldest entry in ring buffer
@@ -334,14 +308,12 @@ class REKS : public HF {
     static constexpr int KDIIS_MIN_VEC = 3;    ///< Min vectors before extrapolation
     static constexpr int KDIIS_TRIGGER = 3;    ///< Stagnation iterations before kDIIS activates
 
-    /// TRAH combined FON+orbital step (called from form_C)
+    /// TRAH combined FON+orbital step.
     void combined_step();
 
-    // Active n/m-FON working vectors (joint-position-indexed): map the active
-    // geminal pool (sa_cassette_.{n,m}_geminals_active, the optimizer's FON layout)
-    // to/from reel_.fon_state. Position i <-> absolute geminal {n,m}_geminals_active[i].
-    // Generic per-generation FON working vector (joint-position-indexed within
-    // generation gen): maps gen's active geminal pool to/from reel_.fon_state.
+    /// Per-generation FON working vector (joint-position-indexed within generation
+    /// gen): maps gen's active geminal pool to/from reel_.fon_state. Position i <->
+    /// absolute geminal sa_cassette_.geminals_active[gen][i].
     std::vector<double> fon_vector(int gen) const {
         const auto& act = sa_cassette_.geminals_active[gen];
         std::vector<double> v;
@@ -356,35 +328,34 @@ class REKS : public HF {
         for (size_t i = 0; i < act.size(); ++i)
             reel_.fon_state.layers[gen][act[i]] = {fons[i], 2.0 - fons[i]};
     }
-    // gen 0 (n) and gen 1 (m) named convenience wrappers for the GVB-DIIS /
-    // fon-relax paths that name the two lowest generations explicitly.
+    /// Named wrappers for the two lowest generations: n = gen 0, m = gen 1.
     std::vector<double> n_fon_vector() const { return fon_vector(0); }
     void set_n_fon_vector(const std::vector<double>& fons) { set_fon_vector(0, fons); }
     std::vector<double> m_fon_vector() const { return fon_vector(1); }
     void set_m_fon_vector(const std::vector<double>& fons) { set_fon_vector(1, fons); }
 
-    // GVB-DIIS (Muller et al., JCP 100, 1226, 1994).
+    /// GVB-DIIS (Muller et al., JCP 100, 1226, 1994).
     bool use_gvb_diis_ = false;                ///< Use GVB-DIIS convergence accelerator
     bool gvb_diis_active_ = false;             ///< GVB-DIIS active (vs TRAH warmup)
     reks::GVBDIISEngine gvb_diis_;             ///< DIIS engine (F^g storage + extrapolation)
-    SharedMatrix F_gen_;                       ///< Generalized Fock, set in form_F() for reuse
+    SharedMatrix F_gen_;                       ///< Cached generalized Fock for reuse within the iter
     double gvb_diis_gorb_norm_ = 0.0;          ///< Full orbital gradient norm for convergence
     double gvb_diis_gorb_prev_ = 0.0;          ///< Previous gorb for stall detection
     int gvb_diis_stall_count_ = 0;             ///< Consecutive iterations without gorb improvement
-    bool gvb_diis_had_swaps_ = false;          ///< Orbital swaps in previous form_C (reset DIIS)
+    bool gvb_diis_had_swaps_ = false;          ///< Prev-iter orbital swaps occurred; triggers DIIS reset
     int gvb_diis_start_ = 5;                   ///< First iteration to use F^g (burn-in with F_reks)
     bool gvb_fon_initialized_ = false;         ///< First gvb_fon_step() call sets FON=1.0
 
-    // Orbital-rotation DIIS (Sano 1995 / Brorsen 2024); coexists with CFM,
-    // selected by REKS_DIIS_FORMULATION = CFM (default) or ORBITAL.
+    /// Orbital-rotation DIIS (Sano 1995 / Brorsen 2024); coexists with CFM,
+    /// selected by REKS_DIIS_FORMULATION = CFM (default) or ORBITAL.
     enum class DIISFormulation { CFM, ORBITAL };
     DIISFormulation diis_formulation_ = DIISFormulation::CFM;
     reks::OrbitalDIISEngine orbital_diis_;         ///< Orbital-rotation DIIS engine
     SharedMatrix Ca_ref_;                          ///< Frozen baseline for cumulative kappa
     std::vector<double> orbital_diis_cum_kappa_;   ///< Current cumulative kappa (size n_nonred)
     int orbital_diis_cap_streak_ = 0;              ///< Consecutive iters where step cap fired
-    // ORBITAL active flag + limit-cycle detector (cap-saturated stall in
-    // err_max/gorb -> one-iter-delayed rollback to CFM).
+    /// ORBITAL active flag + limit-cycle detector (cap-saturated stall in
+    /// err_max/gorb -> one-iter-delayed rollback to CFM).
     bool orbital_runtime_active_ = false;
     double orbital_last_err_max_ = -1.0;
     double orbital_last_gorb_ = -1.0;
@@ -408,7 +379,7 @@ class REKS : public HF {
 
     /// Diagnostic: dump the n-FON energy landscape (per-pair 1D scans + a 2D
     /// f0-f1 slice) to a .dat file when env REKS_LANDSCAPE_DUMP_ITER lists the
-    /// current iteration. No-op otherwise. Off the production path.
+    /// current iteration. No-op otherwise.
     void dump_fon_landscape(const reks::FONObjective&  obj,
                             const std::vector<double>& fon_before, int P);
 
@@ -418,37 +389,34 @@ class REKS : public HF {
     /// One-line per-iter diagnostic: "[REKS_DIAG] key=value ..." (grep/awk-friendly).
     void print_iteration_diagnostics();
 
-    // READ-guess FON channel: reel_.fon_state is reset to FON=1.0 each
-    // common_init, so saved FON is shuttled through guess_fon_ (set by proc.py)
-    // and applied in REKS::guess(). Presence of guess_fon_ + guess_Ca_ marks
-    // the loaded basis as trusted (form_C/form_G/combined_step skip resets).
+    /// READ-guess FON channel: reel_.fon_state resets to FON=1.0 each common_init,
+    /// so saved FON is shuttled separately through guess_fon_. Presence of
+    /// guess_fon_ + guess_Ca_ marks the loaded basis as trusted (resets skipped).
     /// Generation-0 (n) READ guess + READ-restart sentinel.
     SharedMatrix guess_fon_;
 
     /// READ guesses for the higher FON generations (gen >= 1: m, u, v, w);
-    /// slot gen holds that generation's saved FON, null when absent. Generalizes
-    /// the former single m-FON twin to every generation the SA pool may activate.
+    /// slot gen holds that generation's saved FON, null when absent.
     std::array<SharedMatrix, reks::studio::kMaxGen> guess_fon_upper_;
 
     /// REKS-specific initialization
     void reks_common_init();
 
     /// iter<=0 form_C on a trusted READ guess: no-op on Ca_, copies F_MO diagonal
-    /// into epsilon_a_. Joint kappa+FON correction is left to combined_step at iter>=1.
+    /// into epsilon_a_.
     void form_C_read_guess_update();
 
     /// Allocate all REKS-specific matrices
     void allocate_reks_matrices();
 
     /// Print per-pool memory footprint of REKS-owned matrices.
-    /// `tag` is appended to the header so the same routine can be called at
-    /// different sa_cassette points (e.g. "after allocate", "after sa_focks").
+    /// `tag` is appended to the header.
     void print_memory_footprint(const std::string& tag) const;
 
     /// Compute microstate energies E_L
     void compute_sa_energies();
 
-    /// Compute weighting factors C_L (delegates to scf::compute_weights)
+    /// Compute the per-microstate weighting factors C_L.
     void compute_weighting_factors();
 
     /// Build each SI cassette's Hamiltonian post-SCF. Fills the SI-only gap of the
@@ -458,15 +426,15 @@ class REKS : public HF {
     /// cassette into si_results_ (si_result_ aliases si_results_[0]).
     void compute_si();
 
-    /// Pure result of state-property computation; print + register live elsewhere.
+    /// Result of state-property computation: permanent/transition dipoles + osc strengths.
     struct SIProperties {
         std::vector<std::array<double, 3>> perm_dipole;   ///< [n_si], atomic units
         std::vector<std::array<double, 3>> trans_dipole;  ///< [n_pairs], atomic units
         std::vector<double> osc_str;                      ///< [n_pairs]
     };
 
-    /// Cassette-independent dipole data for compute_state_properties: nuclear + core
-    /// dipole and the active-block MO dipole over the frozen orbitals (Ca_fock_transform).
+    /// Cassette-independent dipole data: nuclear + core dipole and the active-block
+    /// MO dipole over the frozen orbitals (Ca_fock_transform).
     struct DipoleIntegralCache {
         std::array<double, 3> mu_nuc  = {0.0, 0.0, 0.0};
         std::array<double, 3> mu_core = {0.0, 0.0, 0.0};
@@ -477,8 +445,7 @@ class REKS : public HF {
     DipoleIntegralCache build_dipole_integral_cache() const;
 
     /// Pure: permanent + transition dipoles + oscillator strengths for the given
-    /// SI cassette and its diagonalized result. rho_diab is the prebuilt diabatic
-    /// 1-RDM tensor (rdm::diabatic); dip is the cassette-independent dipole cache.
+    /// SI cassette and its diagonalized result. rho_diab is the diabatic 1-RDM tensor.
     SIProperties compute_state_properties(const reks::studio::Cassette& cassette,
                                           const reks::SIResult& sir,
                                           const std::vector<double>& rho_diab,
@@ -494,7 +461,7 @@ class REKS : public HF {
     /// SI cassette's own pool dimension (not the variant catalog default).
     void print_state_properties_header(const reks::studio::Cassette& cassette, int K) const;
 
-    /// SI Hamiltonian + Overlap matrices (uses report::print_si_matrix).
+    /// Print the SI Hamiltonian + Overlap matrices.
     void print_si_hamiltonian_overlap(const reks::studio::Cassette& cassette,
                                       const reks::SIResult& sir) const;
 
@@ -508,17 +475,15 @@ class REKS : public HF {
                              const reks::SIResult& sir) const;
 
     /// Register SI-module data as wfn variables under "<BASE> K=<K>" (and bare
-    /// base when primary_alias). Sole call site of set_array_variable for SI data.
+    /// base when primary_alias).
     void register_si_wfn_variables(int K,
                                    const reks::SIResult& sir,
                                    const SIProperties& props,
                                    bool primary_alias,
                                    const std::vector<double>& rho_diab);
 
-    // State-resolved natural orbitals / 1-RDM: compute, print, register.
-
-    /// Pure delegate; empty when SI data is missing or fill_diabatic_RDM unavailable.
-    /// rho_diab is the prebuilt diabatic 1-RDM tensor (rdm::diabatic).
+    /// Pure; returns empty when SI data is missing or fill_diabatic_RDM unavailable.
+    /// rho_diab is the diabatic 1-RDM tensor.
     reks::StateNaturalOrbitals compute_state_natural(
         const reks::studio::Cassette& cassette, const reks::SIResult& sir,
         const std::vector<double>& rho_diab) const;
@@ -558,24 +523,19 @@ class REKS : public HF {
     void finalize() override;         ///< Clean up UV potential
     void print_orbitals() override;   ///< 3-section print: Core / Active (with FON) / Virtual
 
-    /// Pair-driven active-space MO ERI build. Builds (ij|kl) tiles only for the
-    /// canonical pairs (k<=l) listed in rank1_pairs. Each off-diagonal pair triggers
-    /// 2 rank-1 J-builds via the +/- trick u_+/- = (c_k +/- c_l)/sqrt(2);
-    /// diagonal (k==l) triggers 1. Universal across JK backends (Disk/Direct/DF/CD/MemDF)
-    /// via jk_->compute().
+    /// (ij|kl) MO ERI tiles for the canonical pairs (k<=l) in rank1_pairs.
+    /// Precondition: rank1_pairs canonical and strictly sorted.
     [[nodiscard]] reks::ActiveEriTiles compute_active_mo_eri(
         const std::vector<int>& active_mo_indices,
         const std::vector<std::pair<int,int>>& rank1_pairs);
 
-    /// Pair-only ERIs for GVB-DIIS Phase B. Builds JK for the n_act active
-    /// densities only (M-scaled, per blue paper Section 5) and contracts the
-    /// active-active + core-active blocks consumed by compute_gamma_vectors;
-    /// the core-core block is never formed. Non-const: refills the persistent
-    /// pair_eri_* scratch buffers on the Reel (same pattern as build_F_acc_MO).
+    /// Pair-only ERIs: builds JK for the n_act active densities only (M-scaled)
+    /// and contracts the active-active + core-active blocks; the core-core block
+    /// is never formed. Non-const: refills the persistent pair_eri_* scratch
+    /// buffers on the Reel.
     GvbPairEris compute_pair_eris();
 
-    /// Compute two-electron Hessian corrections gamma_aa and gamma_ca
-    /// for GVB-DIIS (Phase B, Eq 2.19 in Muller 1994).
+    /// Two-electron Hessian corrections gamma_aa and gamma_ca (Eq 2.19, Muller 1994).
     void compute_gamma_vectors(
         const GvbPairEris& pe,
         std::vector<double>& gamma_aa,
@@ -589,10 +549,7 @@ class REKS : public HF {
 
     /// Build reel_.F_acc_MO = transform of Sum_L C_L (Fa_AO_L + Fb_AO_L), the
     /// C_L-weighted accumulated MO Fock. Reconstructed from the persisted JK/XC
-    /// pattern components (not from per-L matrices) because the current-iteration
-    /// C_L is finalized in form_G after build_sa_focks_MO runs. Supplies the
-    /// uniform-weight off-diagonal blocks: assemble_F_reks_MO bulk (0.5x) and
-    /// build_generalized_fock core rows (1x). Called once at form_F entry.
+    /// pattern components, not from per-L matrices.
     void build_F_acc_MO();
 
    public:
@@ -634,7 +591,6 @@ class REKS : public HF {
         return static_cast<int>(sa_cassette_.microstates_active.size());
     }
 
-    /// Get microstate energy for index L
     [[nodiscard]] double get_microstate_energy(int L) const {
         return reel_.E_L[L];
     }
@@ -653,7 +609,6 @@ class REKS : public HF {
     [[nodiscard]] SharedVector SI_energies() const;
     /// Get SI eigenvectors (rows = states)
     [[nodiscard]] SharedMatrix SI_coefficients() const;
-    /// Get SI overlap matrix
     [[nodiscard]] SharedMatrix SI_overlap() const;
 
     /// Bonding-orbital FON of geminal g in generation gen (0=n, 1=m, 2=u, ...).
@@ -670,7 +625,6 @@ class REKS : public HF {
         return (g >= 0 && g < static_cast<int>(layer.size())) ? layer[g].q : 0.0;
     }
 
-    /// Get Lagrangian element by index
     [[nodiscard]] double get_lagrangian(int idx) const {
         const auto& l = reel_.lagrangians;
         return (idx >= 0 && idx < static_cast<int>(l.size())) ? l[idx] : 0.0;
@@ -699,13 +653,12 @@ class REKS : public HF {
     /// Total configuration count (variant-global codegen constant).
     [[nodiscard]] int n_configs() const { return sa_cassette_.n_configs(); }
 
-    /// Number of Lagrangian elements (variant-global; SCF accumulates into reel_.lagrangians).
+    /// Number of Lagrangian elements (variant-global).
     [[nodiscard]] int n_lagrangians() const {
         return sa_cassette_.n_lagrangian_pairs();
     }
 
     /// Dimension of the SI Hamiltonian (variant config count, HS excluded).
-    /// Exposed to the Python API and the jtests SI-energy harness.
     [[nodiscard]] int n_si_states() const { return sa_cassette_.n_configs(); }
 
     /// Number of doubly-occupied core orbitals (MOs below the active space).

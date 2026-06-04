@@ -39,8 +39,8 @@
 #include <cmath>
 #include <algorithm>
 
-// Forward-declare LAPACK wrapper (defined in libqt/lapack_intfc.h, cannot include
-// because it contains non-inline function definitions that cause ODR violations).
+/// Forward-declare LAPACK wrapper (defined in libqt/lapack_intfc.h, cannot include
+/// because it contains non-inline function definitions that cause ODR violations).
 namespace psi {
 int C_DGESV(int n, int nrhs, double* a, int lda, int* ipiv, double* b, int ldb);
 }
@@ -48,40 +48,37 @@ int C_DGESV(int n, int nrhs, double* a, int lda, int* ipiv, double* b, int ldb);
 namespace psi {
 namespace reks {
 
-/**
- * @class OrbitalDIISEngine
- * @brief Orbital-rotation DIIS for REKS SCF (Sano 1995 / Brorsen 2024).
- *
- * Extrapolates non-redundant skew-symmetric rotation generators kappa instead
- * of CFM-style F^g matrices. Eliminates virt-virt and core-core gauge noise
- * from DIIS error space; works regardless of guess proximity to the solution
- * (Sano 1995 headline: converges where CFM-DIIS cannot be applied at all).
- *
- * Conventions (matched to REKSGradientEngine and TRAH in this codebase):
- *   - C_new = C_old * exp(K), K antisym, K[i][j] = +kappa for i<j
- *   - g_pq  = -2 * (F_gen[p][q] - F_gen[q][p])           for p < q
- *   - H_diag_pq is the diagonal one-electron orbital Hessian element
- *     (same formulas as build_multishell_fock in reks_gvb_diis.h).
- *
- * Index layout of kappa vector (store and apply MUST agree on this layout):
- *   block 0: core-active        size Ncore * n_act
- *            idx = c*n_act + k                       c<Ncore, k<n_act
- *   block 1: core-virt          size Ncore * n_virt
- *            idx = off1 + c*n_virt + (v - first_virt)
- *   block 2: active-virt        size n_act * n_virt
- *            idx = off2 + k*n_virt + (v - first_virt)
- *   block 3: active-active      size n_act*(n_act-1)/2 (i<j only)
- *            idx = off3 + canonical_pair_index(i, j)
- *
- *   first_virt = active_mo_indices.back() + 1
- *
- * Newton step:
- *   A_pq   = F_gen[q][p] - F_gen[p][q]          // matches Muller's A
- *   B_pq   = -H_diag_pq/2 + gamma_pq            // active-active and core-active
- *   B_pq   = -H_diag_pq/2                       // core-virt and active-virt
- *   denom  = -max(|B_pq|, B_floor)
- *   e_pq   = A_pq / denom                       // Newton step in kappa
- */
+/// @class OrbitalDIISEngine
+/// @brief Orbital-rotation DIIS for REKS SCF (Sano 1995 / Brorsen 2024).
+///
+/// Extrapolates non-redundant skew-symmetric rotation generators kappa instead
+/// of CFM-style F^g matrices. Eliminates virt-virt and core-core gauge noise
+/// from the DIIS error space.
+///
+/// Conventions (matched to REKSGradientEngine and TRAH in this codebase):
+///   - C_new = C_old * exp(K), K antisym, K[i][j] = +kappa for i<j
+///   - g_pq  = -2 * (F_gen[p][q] - F_gen[q][p])           for p < q
+///   - H_diag_pq is the diagonal one-electron orbital Hessian element
+///     (same formulas as build_multishell_fock in reks_gvb_diis.h).
+///
+/// Index layout of kappa vector (store and apply MUST agree on this layout):
+///   block 0: core-active        size Ncore * n_act
+///            idx = c*n_act + k                       c<Ncore, k<n_act
+///   block 1: core-virt          size Ncore * n_virt
+///            idx = off1 + c*n_virt + (v - first_virt)
+///   block 2: active-virt        size n_act * n_virt
+///            idx = off2 + k*n_virt + (v - first_virt)
+///   block 3: active-active      size n_act*(n_act-1)/2 (i<j only)
+///            idx = off3 + canonical_pair_index(i, j)
+///
+///   first_virt = active_mo_indices.back() + 1
+///
+/// Newton step:
+///   A_pq   = F_gen[q][p] - F_gen[p][q]
+///   B_pq   = -H_diag_pq/2 + gamma_pq            // active-active and core-active
+///   B_pq   = -H_diag_pq/2                       // core-virt and active-virt
+///   denom  = -max(|B_pq|, B_floor)
+///   e_pq   = A_pq / denom                       // Newton step in kappa
 class OrbitalDIISEngine {
    public:
     struct Config {
@@ -90,27 +87,22 @@ class OrbitalDIISEngine {
         double B_floor = 0.1;             ///< Newton-step denominator floor
         double c_norm_sq_reject = 100.0;  ///< Hu-Yang 2010 rejection threshold
         double max_step_kappa = 0.5;      ///< Cap on |kappa^opt[i]| (Pade-4 expm safety)
-        // Per-pair 2-level saturation: rotate each (p,q) by the CFM eigenvector
-        // angle theta = 0.5*arctan(2*A/denom); ~Newton for small steps, saturates
-        // at +/- pi/4 to bound the step when H_diag is small.
+        /// Per-pair 2-level saturation: rotate each (p,q) by the CFM eigenvector
+        /// angle theta = 0.5*arctan(2*A/denom); ~Newton for small steps, saturates
+        /// at +/- pi/4 to bound the step when H_diag is small.
         bool two_level_saturation = true;
     };
 
     OrbitalDIISEngine() = default;
     explicit OrbitalDIISEngine(Config cfg) : config_(cfg) {}
 
-    // ====================================================================
-    // Layout helpers (FROZEN -- store/apply MUST agree)
-    // ====================================================================
+    /// Kappa-vector layout helpers: store and apply MUST agree on this packing.
 
     static int n_nonred(int Ncore, int n_act, int n_virt) {
         return Ncore * n_act + Ncore * n_virt + n_act * n_virt + n_act * (n_act - 1) / 2;
     }
 
-    /// Block 0 offset = 0
-    /// Block 1 offset = Ncore * n_act
-    /// Block 2 offset = Ncore * n_act + Ncore * n_virt
-    /// Block 3 offset = Ncore * n_act + Ncore * n_virt + n_act * n_virt
+    /// Start index of block b in the packed kappa vector.
     static int offset_block(int b, int Ncore, int n_act, int n_virt) {
         int o0 = 0;
         int o1 = o0 + Ncore * n_act;
@@ -185,10 +177,6 @@ class OrbitalDIISEngine {
         }
     }
 
-    // ====================================================================
-    // Newton-step error vector (per-iter)
-    // ====================================================================
-
     /// Compute Newton-step rotation in kappa basis (size = n_nonred).
     /// Layout matches unpack_kappa_to_K().
     ///
@@ -237,7 +225,7 @@ class OrbitalDIISEngine {
             return sat ? 0.5 * std::atan(2.0 * raw) : raw;
         };
 
-        // ---- Block 0: core-active ----
+        // Block 0: core-active
         // H_diag_ca = 2*sum_L C_L*[(1-na_L[k])*(Fa_L[c][c]-Fa_L[a][a])
         //                         +(1-nb_L[k])*(Fb_L[c][c]-Fb_L[a][a])]
         // B_1e = -H_diag/2; B_total = B_1e + gamma_ca
@@ -276,7 +264,7 @@ class OrbitalDIISEngine {
             }
         }
 
-        // ---- Blocks 1 and 2: core-virt and active-virt ----
+        // Blocks 1 and 2: core-virt and active-virt
         // H_diag_cv = 2*sum_L C_L*[(Fa_L[c][c]-Fa_L[v][v]) + (Fb_L[c][c]-Fb_L[v][v])]
         // H_diag_av = 2*sum_L C_L*[na_L[k]*(Fa_L[a][a]-Fa_L[v][v]) + nb_L[k]*...]
         const int o1 = offset_block(1, Ncore, n_act, n_virt);
@@ -341,7 +329,7 @@ class OrbitalDIISEngine {
             }
         }
 
-        // ---- Block 3: active-active i<j ----
+        // Block 3: active-active i<j
         // H_diag_aa = 2*sum_L C_L*[(na_i-na_j)*(Fa[ai,ai]-Fa[aj,aj])
         //                         +(nb_i-nb_j)*(Fb[ai,ai]-Fb[aj,aj])]
         // B_1e = -H_diag/2; B_total = B_1e + gamma_aa[idx]
@@ -408,10 +396,6 @@ class OrbitalDIISEngine {
         return kappa;
     }
 
-    // ====================================================================
-    // History storage and Pulay extrapolation
-    // ====================================================================
-
     /// Store one (cumulative_kappa, error) pair. Updates last_max_error_.
     /// cumulative_kappa = total rotation accumulated since DIIS activation
     /// error            = per-iter Newton step at this iterate
@@ -453,6 +437,10 @@ class OrbitalDIISEngine {
         if (n < 2) return {};
         if (last_max_error_ > config_.e_max) return {};
 
+        // Pulay system, bordered (dim = n+1):
+        //   [ B   -1 ][ c      ]   [ 0  ]      B[i][j] = <e_i|e_j>
+        //   [ -1   0 ][ lambda ] = [ -1 ]      sum_i c_i = 1
+        // then kappa^opt = sum_i c_i cum_kappa_i.
         const int dim = n + 1;
         std::vector<double> B(dim * dim, 0.0);
         std::vector<double> rhs(dim, 0.0);
@@ -509,28 +497,19 @@ class OrbitalDIISEngine {
         return false;
     }
 
-    // ====================================================================
-    // Apply: rotate Ca via Pade exp(-K) of cumulative kappa
-    // ====================================================================
-
     /// Build Ca_new = Ca_ref * exp(K_cum) using Pade-4 with scaling/squaring.
-    /// (TRAH uses the same primitive at reks.cc:2021.)
     SharedMatrix apply_rotation(SharedMatrix Ca_ref,
                                 const std::vector<double>& kappa,
                                 const std::vector<int>& active_mo_indices,
                                 int Ncore, int nmo) const {
         auto K = std::make_shared<Matrix>("K_cum (orbital DIIS)", nmo, nmo);
         unpack_kappa_to_K(kappa, K, active_mo_indices, Ncore, nmo);
-        // K -> exp(K) in place. K_out is the orthogonal rotation U.
+        // K -> exp(K) in place; K now holds the orthogonal rotation U.
         K->expm(4, true);
         auto Ca_new = linalg::doublet(Ca_ref, K, false, false);
         Ca_new->set_name("Ca (orbital DIIS)");
         return Ca_new;
     }
-
-    // ====================================================================
-    // Lifecycle / introspection
-    // ====================================================================
 
     void reset() {
         history_.clear();

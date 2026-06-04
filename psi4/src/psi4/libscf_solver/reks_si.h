@@ -45,9 +45,7 @@ namespace si {
 /// (spec_cassette is any cassette of the run -- delta specs are variant-global)
 /// with the entries listed in delta_keys computed from the converged orbitals
 /// (K2b_Fock from the per-L active Fock rows, K2c_ERI from active_eri); all
-/// other entries stay 0.0. delta_keys is the cassette-union of deltas_active, so
-/// the single pool covers every cassette's off-diagonal reads. FON-independent:
-/// the result is shared across all SI cassettes (deltas carry no FON weight).
+/// other entries stay 0.0. delta_keys is the cassette-union of deltas_active.
 std::vector<double> build_delta_pool(
                             const studio::Cassette&             spec_cassette,
                             const std::vector<int>&           delta_keys,
@@ -72,8 +70,8 @@ void build_hamiltonian(const studio::Reel&                 reel,
                             int&                              n_out);
 
 /// Build the n x n SI overlap over si_cassette.K_indices via per-pair
-/// compute_S_overlap (mirrors build_hamiltonian). S is resized
-/// to n*n; n_out returns si_cassette.K_indices.size().
+/// compute_S_overlap. S is resized to n*n; n_out returns
+/// si_cassette.K_indices.size().
 void build_overlap(const studio::Reel&      reel,
                         const studio::Cassette&  si_cassette,
                         std::vector<double>&   S,
@@ -81,10 +79,10 @@ void build_overlap(const studio::Reel&      reel,
 
 /// Solve the n x n SI eigenproblem H c = E S c. Branches to standard LAPACK
 /// diagonalization when S == I (off-diagonal magnitude below 1e-12) and to
-/// regularized generalized diagonalization (Tikhonov + penalty) otherwise. Logs the
+/// rank-revealing Lowdin generalized diagonalization otherwise. Logs the
 /// SI eigenvalue composition (|w_j| > 5%, w_j = c_j*(Sc)_j) using
 /// si_cassette.si_config_name(K) when available, with si_cassette.K_indices
-/// providing the j -> config index mapping (J selects K = si_cassette.K_indices[j]).
+/// providing the j -> config index mapping (K = si_cassette.K_indices[j]).
 ///
 /// H and S are consumed; the returned SIResult retains copies in
 /// .hamiltonian / .overlap.

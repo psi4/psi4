@@ -35,10 +35,10 @@
 namespace psi {
 namespace reks {
 
-/// Max columns per block when printing wide SI matrices (report::print_si_matrix).
+/// Max columns per block when printing wide SI matrices.
 inline constexpr int kSIBlockColumns = 18;
 
-/// SI Hamiltonian result. 2SI-2SA: 2x2 (PPS, OSS); 3SI-2SA: 3x3 (+ DES); etc.
+/// SI Hamiltonian result. Square n_states x n_states, one row/col per SI config.
 struct SIResult {
     int n_states;                    ///< Config-space dimension (= number of SI configs); stride of coeffs/H/S
     int n_physical = 0;              ///< Number of physical eigenstates (= rank of S). Physical roots
@@ -63,8 +63,7 @@ struct StateNaturalOrbitals {
 };
 
 /// Sparse-by-pair, dense-within-tile storage for active-space (ij|kl) tiles.
-/// Each canonical pair (k <= l) owns one contiguous N*N row-major tile;
-/// at(i,j,k,l) normalizes (k,l) -> (min,max) and binary-searches keys_.
+/// Each canonical pair (k <= l) owns one contiguous N*N row-major tile.
 /// Default-constructed instance is empty (n_pairs()==0).
 class ActiveEriTiles {
     int N_ = 0;

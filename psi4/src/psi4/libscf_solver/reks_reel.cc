@@ -40,7 +40,7 @@ void allocate_reel(Reel& reel,
                    int nso,
                    int n_extra) {
     const int n_micro = catalog.data->n_microstates;
-    const int n_micro_total = n_micro + n_extra;  // global-L extent of the calculation
+    const int n_micro_total = n_micro + n_extra;
     const int n_act   = catalog.data->n_active_orbitals;
     const int n_base  = 1 << n_act;  // 2^M base densities
 
@@ -53,9 +53,7 @@ void allocate_reel(Reel& reel,
     reel.E_L.assign(n_micro_total, 0.0);
     reel.C_L.assign(n_micro_total, 0.0);
 
-    // Compact per-L MO Fock (diagonal + active rows): global-L pointer/array
-    // vectors sized here, per-L contents allocated active-only by
-    // allocate_active_matrices (inactive L stay empty/null).
+    // Outer global-L vectors only; per-L contents stay empty until active-only alloc.
     reel.F_MO_diag_a_L .assign(n_micro_total, std::vector<double>{});
     reel.F_MO_diag_b_L .assign(n_micro_total, std::vector<double>{});
     reel.F_MO_arows_a_L.assign(n_micro_total, SharedMatrix{});
@@ -74,23 +72,21 @@ void allocate_reel(Reel& reel,
     reel.tr_D_Vxc_a_L.assign(n_micro_total, 0.0);
     reel.tr_D_Vxc_b_L.assign(n_micro_total, 0.0);
 
-    // Per-microstate XC (grid-direct): full-size global-L vectors; the MO
-    // arows/diag are make_shared'd / sized active-only by allocate_active_matrices.
-    // allocate_reel is the single sizing authority.
+    // Per-microstate XC: outer global-L vectors only; per-L MO arows/diag stay
+    // null until active-only alloc.
     reel.Vxc_arows_a_L.assign(n_micro_total, SharedMatrix{});
     reel.Vxc_arows_b_L.assign(n_micro_total, SharedMatrix{});
     reel.Vxc_diag_a_L .assign(n_micro_total, std::vector<double>{});
     reel.Vxc_diag_b_L .assign(n_micro_total, std::vector<double>{});
     reel.E_xc_L       .assign(n_micro_total, 0.0);
-    // E1 weighted-AO accumulators (single matrices, not per-L).
+    // Weighted-AO accumulators: single matrices, not per-L.
     reel.V_acc_xc_a = std::make_shared<Matrix>("V_acc_xc_a", nsopi, nsopi);
     reel.V_acc_xc_b = std::make_shared<Matrix>("V_acc_xc_b", nsopi, nsopi);
 
     reel.F_reks = std::make_shared<Matrix>("F_REKS (coupling)", nsopi, nsopi);
-    // reel.F_reks_MO is lazy: nso x nso, created on first form_F.
+    // reel.F_reks_MO is lazy: not allocated here.
 
-    // Bitmask-indexed pointer vector stays full-size (2^M); only referenced
-    // bitmasks are allocated by allocate_active_matrices, the rest stay null.
+    // Full-size (2^M) bitmask-indexed pointer vector; contents stay null here.
     reel.base_densities.assign(n_base, SharedMatrix{});
 
     reel.lagrangians.assign(catalog.data->n_lagrangian_pairs, 0.0);
@@ -99,7 +95,7 @@ void allocate_reel(Reel& reel,
     reel.J_buffer    = std::make_shared<Matrix>("J_buffer",    nsopi, nsopi);
     reel.temp_buffer = std::make_shared<Matrix>("temp_buffer", nso,   nso);
 
-    // JK cache (J_core/J_act/...) is allocated on the first build_sa_focks call.
+    // JK cache (J_core/J_act/...) is lazy: not allocated here.
 }
 
 void allocate_active_matrices(Reel&            reel,
@@ -108,10 +104,8 @@ void allocate_active_matrices(Reel&            reel,
                               int              n_active,
                               int              nso,
                               bool             needs_xc) {
-    // Per-microstate matrices for the si_sa_active ceiling. Contents filled in
-    // stages by the Crew (SA set each SCF iter, SI gap at the PostSCF boundary).
     for (int L : plan.si_sa_active) {
-        // Compact MO Fock: full diagonal (length nso) + active rows (n_active x nso).
+        // MO Fock: full diagonal (length nso) + active rows (n_active x nso).
         if (!reel.F_MO_arows_a_L[L]) {
             reel.F_MO_diag_a_L[L].assign(nso, 0.0);
             reel.F_MO_diag_b_L[L].assign(nso, 0.0);
@@ -132,8 +126,7 @@ void allocate_active_matrices(Reel&            reel,
     }
 
     // Base densities for every referenced bitmask, plus the core-only seed p=0
-    // (allocated unconditionally: build_base_densities copies it into every
-    // other pattern whether or not 0 is itself referenced).
+    // (allocated unconditionally: it seeds every other pattern, referenced or not).
     if (!reel.base_densities[0]) {
         reel.base_densities[0] =
             std::make_shared<Matrix>("D_base_0", nsopi, nsopi);

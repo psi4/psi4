@@ -50,14 +50,14 @@ class OrbitalGuard {
 
     const std::vector<InvertedPair>& inverted_pairs() const { return last_inverted_pairs_; }
 
-    /// Mixing diagnostic returned by post_diag: largest off-diag for any active row.
+    /// Mixing diagnostic: max_active_mixing = largest off-diag for any active row.
     struct MixingResult {
         double max_active_mixing = 0.0;
         int max_mixing_target = -1;
         int n_swaps = 0;
     };
 
-    /// Apply staircase shift to F_MO active/virt diag; record per-position shifts for caller's eps undo.
+    /// Apply staircase shift to F_MO active/virt diag in place; record the per-position shifts applied.
     inline double pre_diag(double** F_MO, int N, int Ncore, const std::vector<int>& active_indices,
                            const std::vector<std::pair<int, int>>& pairs, int iteration, int debug,
                            double user_shift = 0.0) {
@@ -93,7 +93,6 @@ class OrbitalGuard {
         double virt_shift = (n_active + 1) * shift;
         for (int v = first_virt; v < N; ++v) last_all_shifts_[v] = virt_shift;
 
-        // Burn shifts into F_MO diag in place.
         for (int i = 0; i < N; ++i) F_MO[i][i] += last_all_shifts_[i];
 
         return shift;
@@ -131,9 +130,8 @@ class OrbitalGuard {
                     U[k][best_j] = tmp;
                 }
                 std::swap(eps[i], eps[best_j]);
-                // last_all_shifts_ is by POSITION (burned into F_MO[i][i] in pre_diag).
-                // Must NOT be swapped here: caller's eps undo relies on shift[i] matching
-                // the value F_MO[i][i] saw, regardless of SwapOrbs reorder.
+                // last_all_shifts_ is by POSITION (burned into F_MO[i][i] in pre_diag);
+                // NOT swapped here, so shift[i] stays aligned with the value F_MO[i][i] saw.
 
                 ++result.n_swaps;
             }
@@ -159,13 +157,8 @@ class OrbitalGuard {
                 result.max_active_mixing = max_mix;
                 result.max_mixing_target = max_j;
             }
-            if (debug >= 1 && max_mix > 0.1) {
-                const char* block = (max_j < Ncore) ? "core" : (max_j >= first_virt) ? "virt" : "active";
-                (void)block;
-            }
         }
 
-        // Eps staircase undo is done by caller via eps[j] -= sum_i |U[i][j]|^2 * shift[i].
         last_shift_ = 0.0;
 
         prev_max_mix_ = result.max_active_mixing;
@@ -175,7 +168,7 @@ class OrbitalGuard {
     }
 
     /// Per-position shifts burned into F_MO by last pre_diag (post pair-swap, virt staircase).
-    /// Caller uses for exact eps undo via |U|^2 projection. Stable until next pre_diag.
+    /// Valid until the next pre_diag.
     const std::vector<double>& applied_shifts() const { return last_all_shifts_; }
 
     /// LEVEL_SHIFT_ADAPT off: hold staircase at user_shift (no decay/inflate).
@@ -222,7 +215,6 @@ class OrbitalGuard {
             adaptive_shift_ = std::min(adaptive_shift_ * 1.5, user_shift);
         }
 
-        // Lower bound on the decaying level shift.
         constexpr double shift_floor = 0.01;
         adaptive_shift_ = std::max(adaptive_shift_, shift_floor);
         adaptive_shift_ = std::min(adaptive_shift_, user_shift);

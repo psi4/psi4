@@ -38,38 +38,22 @@
 namespace psi {
 namespace reks {
 
-// ============================================================================
-// FON objective builders. The per-evaluator helpers (n/m-geminal energy,
-// gradient, hessian) are file-local in reks_objectives.cc -- only the objective
-// builders below and the CI initializer are exposed, so callers cannot evaluate
-// energy/gradient outside the snapshot-write protocol the builders enforce.
-// ============================================================================
-
 /// CI-based FON initialization (GVB-PP CI Hamiltonian over the SA microstates).
-/// Units-free: every active n-geminal is a 2-electron GVB pair (no SOMO). Builds CS microstate
-/// configurations, a per-pair coupling matrix from OS energy differences, the
-/// N x N CI Hamiltonian (N = 2^U where U = active n-geminals), diagonalizes, and
-/// reads per-orbital FON from the ground-state eigenvector. Returns a vector
-/// sized sa_cassette.geminals_active[0].size() (entry i = FON of active geminal
-/// sa_cassette.geminals_active[0][i]); diradical / weak-coupling / failure paths
-/// return all-1.0.
+/// Every active n-geminal is a 2-electron GVB pair (no SOMO); U = active
+/// n-geminals, N = 2^U closed-shell configurations. Returns a vector sized
+/// sa_cassette.geminals_active[0].size() (entry i = FON of active geminal
+/// sa_cassette.geminals_active[0][i]) in [eps, 2-eps]; diradical / weak-coupling
+/// / failure paths return all-1.0.
 std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
                                      const std::vector<double>& E_L,
                                      int debug_level, int iteration);
 
-// ============================================================================
-// FONObjective builders. Closure owns a shared FONSnapshot; callbacks write
-// trial values into snap and dispatch via the free evaluators above. Reel is
-// not touched by trial evaluations -- caller commits final FON via
-// REKS::set_*_fon_vector (into reel_.fon_state) after solver.solve returns.
-// ============================================================================
-
-/// Multi-dim generation-gen FON objective. ndim = sa_cassette.geminals_active_gen(gen).size().
-/// Closure writes trial x[i] into snap->layers[gen][sa_cassette.geminals_active_gen(gen)[i]].
-/// gradient/hessian dispatch to REKSGradientEngine::compute_fon_{gradient,hessian}(gen, ...),
-/// so a single builder serves every generation (n=0, m=1, u=2, ...): the joint multidim solve
-/// carries the within-generation off-diagonal FON-FON coupling (compute_mixed_weight_derivs[gen]).
-/// Captures by reference: sa_cassette, E_L must outlive the objective.
+/// Multi-dim FON objective for generation gen (n=0, m=1, u=2, ...).
+/// ndim = sa_cassette.geminals_active_gen(gen).size(); a trial x[i] writes into
+/// snap->layers[gen][sa_cassette.geminals_active_gen(gen)[i]]. The joint solve
+/// carries the within-generation off-diagonal FON-FON coupling.
+/// Precondition: sa_cassette, E_L must outlive the returned objective (captured
+/// by reference); snap must outlive it (shared).
 FONObjective
 build_geminal_objective(int                                gen,
                         const studio::Cassette&              sa_cassette,

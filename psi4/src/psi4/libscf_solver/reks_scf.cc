@@ -82,7 +82,7 @@ double compute_E_SA(const studio::Cassette&      sa_cassette,
 /// Effective FON for every active orbital, exact from the SA ensemble:
 ///   f_i = (1/2) * sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
 /// `f_eff` is resized to n_active_orbitals. C_L^(K) is evaluated once per config
-/// and reused across orbitals. File-local: only assemble_F_reks_MO calls it.
+/// and reused across orbitals.
 static void compute_all_f_eff(const studio::Cassette&     sa_cassette,
                               const studio::FONSnapshot&  fons,
                               std::vector<double>&        f_eff) {
@@ -91,8 +91,7 @@ static void compute_all_f_eff(const studio::Cassette&     sa_cassette,
     const int n_K      = static_cast<int>(sa_cassette.K_indices.size());
 
     // C_K[K] depends only on fons, not on the orbital, so compute it once per
-    // config and reuse across all orbitals (otherwise compute_C_L would run
-    // n_active times more than needed).
+    // config and reuse across all orbitals.
     thread_local std::vector<std::vector<double>> C_K_cache;
     if (static_cast<int>(C_K_cache.size()) < n_K) C_K_cache.resize(n_K);
     for (int i = 0; i < n_K; ++i) {
@@ -117,8 +116,7 @@ static void compute_all_f_eff(const studio::Cassette&     sa_cassette,
             }
             fe += w_K * occ;
         }
-        // Extra determinants enter the ensemble occupation at their fixed weight
-        // (same f_eff = 0.5 * sum_L C_L * occ_L form, extended to all C_L != 0).
+        // Extra determinants enter the ensemble occupation at their fixed weight.
         for (int e = 0; e < n_extra; ++e) {
             const auto& m = sa_cassette.microstate(n_micro + e);
             fe += sa_cassette.extra_weights[e] * static_cast<double>(
@@ -156,8 +154,7 @@ void build_base_densities(const studio::Cassette&   cassette,
     const int n_active = cassette.n_active_orbitals();
     double**  Cp       = Ca->pointer(0);
 
-    // Pattern 0 = core only (D = C_core C_core^T). Always built: it is the seed
-    // copied into every other pattern, whether or not 0 is itself referenced.
+    // Pattern 0 always built: it seeds every other pattern, referenced or not.
     reel.base_densities[0]->zero();
     if (Ncore > 0) {
         double** Dp = reel.base_densities[0]->pointer(0);
@@ -165,11 +162,7 @@ void build_base_densities(const studio::Cassette&   cassette,
                 Dp[0], nso);
     }
 
-    // Pattern p>0: copy core, then add c_i c_i^T for each active orbital i with
-    // bit i set in p. Built ONLY for bitmasks the active pool references (base
-    // density p is populated iff bitmask p is referenced); the rest
-    // are never dereferenced. The full 2^M pattern set is built only when the
-    // pool references it (e.g. full SI).
+    // Bit i of pattern p set -> active orbital i is occupied (rank-1 add).
     for (int p : referenced_bitmasks) {
         if (p == 0) continue;  // core-only seed already built above
         reel.base_densities[p]->copy(reel.base_densities[0]);
@@ -205,7 +198,7 @@ void build_jk_cache(
     const int nso       = Ca->rowspi()[0];
     const int n_active  = cassette.n_active_orbitals();
 
-    // 1. Build C_core (Ncore cols of Ca) and c_act_i (1 col each).
+    // Build C_core (Ncore cols of Ca) and c_act_i (1 col each).
     double** Cp = Ca->pointer(0);
     // Persistent Reel buffers (run-constant shapes), refilled from Ca each iter.
     SharedMatrix C_core;
@@ -236,7 +229,7 @@ void build_jk_cache(
     const int core_present = (Ncore > 0) ? 1 : 0;
     const int c_occ_slot   = core_present + n_active;
 
-    // 2. JK push and compute over [C_core?, c_act_*, C_occ].
+    // JK push and compute over [C_core?, c_act_*, C_occ].
     auto& C_left  = jk.C_left();
     auto& C_right = jk.C_right();
     C_left.clear();
@@ -249,7 +242,7 @@ void build_jk_cache(
     const bool needs_K  = functional.is_x_hybrid() || functional.is_x_lrc();
     const bool is_x_lrc = functional.is_x_lrc();
 
-    // 3. Clone JK output into reel per-orbital cache.
+    // Clone JK output into reel per-orbital cache.
     const auto& J_ref = jk.J();
     if (static_cast<int>(J_ref.size()) != c_occ_slot + 1) {
         timer_off("REKS: build_jk_cache");
@@ -258,11 +251,8 @@ void build_jk_cache(
             std::to_string(J_ref.size()) + " != core_present + n_active + 1 " +
             std::to_string(c_occ_slot + 1));
     }
-    // Reuse per-orbital cache storage across SCF iterations: clone() on first use
-    // captures the exact JK output shape, copy() thereafter reuses the buffer (no
-    // per-iteration nso^2 allocation). copy() deep-copies values into our own
-    // storage, so the next jk.compute() cannot alias the cache. needs_K / is_x_lrc
-    // are run-constant, so cache shape/presence is fixed after iteration 1.
+    // clone() on first use, copy() thereafter: copy() deep-copies so the next
+    // jk.compute() cannot alias the cache.
     auto refresh_one = [](SharedMatrix& dst, const SharedMatrix& src) {
         if (!dst) dst = src->clone();
         else      dst->copy(src);
@@ -297,7 +287,7 @@ void build_jk_cache(
         reel.wK_act.clear();
     }
 
-    // 4. HF DIIS slot aliases (closed-shell C_occ).
+    // HF DIIS slot aliases (closed-shell C_occ).
     const double alpha = functional.x_alpha();
     J_at_c_occ = J_ref[c_occ_slot];
     if (needs_K) K_at_c_occ = jk.K()[c_occ_slot];
@@ -305,7 +295,7 @@ void build_jk_cache(
     if (is_x_lrc) wK_at_c_occ = jk.wK()[c_occ_slot];
     else          wK_at_c_occ.reset();
 
-    // 5. Build closed-shell RHF G for DIIS.
+    // Build closed-shell RHF G for DIIS.
     G_for_DIIS->zero();
     G_for_DIIS->axpy(2.0, J_at_c_occ);
     if (functional.is_x_hybrid() && !(is_x_lrc && jk.get_wcombine())) {
@@ -317,7 +307,7 @@ void build_jk_cache(
         else                   G_for_DIIS->axpy(-beta, wK_at_c_occ);
     }
 
-    // 6. Closed-shell RV (DFT) -> Va_out, fold into G_for_DIIS.
+    // Closed-shell RV (DFT) -> Va_out, fold into G_for_DIIS.
     const bool needs_xc = functional.needs_xc();
     if (needs_xc && rv_potential) {
         rv_potential->set_D({Da});
@@ -409,7 +399,7 @@ void build_microstate_xc(
     }
 
     // Grid-direct microstate XC: MO active-rows/diagonal/energy/self-trace per L, and
-    // the single C_L-weighted AO back-projection Sum_L C_L V_xc^L for the F_acc bulk (E1).
+    // the single C_L-weighted AO back-projection Sum_L C_L V_xc^L for the F_acc bulk.
     // Closed-shell microstates pass through unrestricted (alpha==beta) -- numerically
     // identical to the restricted KS potential, one code path.
     uv_potential->compute_V_microstates_mo(
@@ -439,9 +429,8 @@ void build_sa_focks_MO(
     timer_on("REKS: SA Fock AO->MO transform");
     const int n_active = cassette.n_active_orbitals();
 
-    // Fock-basis MOs for the AO->MO transform; the caller snapshots these into
-    // reel.Ca_fock_transform once per SCF iter so compute_si() reuses the same
-    // basis even after form_C rotates the live Ca_.
+    // Fixed Fock-basis MOs for the AO->MO transform; not the live Ca_, which
+    // form_C rotates mid-iteration.
     const SharedMatrix& Ca = reel.Ca_fock_transform;
     const int N            = Ca->rowspi()[0];
     const int Mn           = Ca->colspi()[0];
@@ -481,7 +470,7 @@ void build_sa_focks_MO(
         add_exchange_pattern(reel.F_beta_AO_buffer,  reel, Ncore, n_active, pol, 1.0, w_b.data());
 
         // Grid-direct: V_xc is NOT added to the AO Fock (no per-L AO matrix). The
-        // XC enters the compact MO Fock as the grid-direct arows/diag below, and the
+        // XC enters the MO Fock as the grid-direct arows/diag below, and the
         // tr(D.V_xc) term is added to E_F* here so the microstate energy is unchanged.
         // Cache tr(D . (H+J-K)) before the AO buffer is overwritten, then fold in tr(D.V_xc).
         reel.E_Fa_L[L] =
@@ -493,13 +482,11 @@ void build_sa_focks_MO(
             reel.E_Fb_L[L] += reel.tr_D_Vxc_b_L[L];
         }
 
-        // AO -> MO compact store: consumers read only the full MO diagonal and
-        // the active rows of F_MO = C^T F_AO C. Form G = F_AO C once (Tp scratch),
-        // then diagonal_q = sum_mu C[mu,q]*G[mu,q] and active rows = C_active^T G.
-        // The off-diagonal bulk is never materialized (its uniform-weight L-sum is
-        // supplied by F_acc_MO in REKS::build_F_acc_MO). Active rows are stored in
-        // active-orbital order: row i = MO Ncore+i = active_mo_indices[i]. The
-        // per-L slots are allocated by allocate_active_matrices (si_sa_active).
+        // AO -> MO store: form only the full MO diagonal and the active
+        // rows of F_MO = C^T F_AO C. Form G = F_AO C once (Tp scratch), then
+        // diagonal_q = sum_mu C[mu,q]*G[mu,q] and active rows = C_active^T G.
+        // The off-diagonal bulk is never materialized. Active rows are stored in
+        // active-orbital order: row i = MO Ncore+i = active_mo_indices[i].
         {
             double** Fa_AO    = reel.F_alpha_AO_buffer->pointer(0);
             double*  Fdiag_a  = reel.F_MO_diag_a_L[L].data();
@@ -523,7 +510,7 @@ void build_sa_focks_MO(
 
         // Grid-direct XC: add the per-microstate MO diagonal + active rows of
         // C^T V_xc^L C (computed on the grid by build_microstate_xc) into the
-        // compact MO Fock. The (H+J-K) part came from the transform above.
+        // MO Fock. The (H+J-K) part came from the transform above.
         if (needs_xc) {
             const double* vda = reel.Vxc_diag_a_L[L].data();
             const double* vdb = reel.Vxc_diag_b_L[L].data();
@@ -553,9 +540,8 @@ void fill_missing_si_focks(
     psi::JK&                           jk,
     const SharedMatrix&                H) {
     // Build the post-SCF gap: microstates each SI cassette's Hamiltonian reads
-    // that the SCF live set (sa_cassette) did not build. Each cassette is driven
-    // by its own pool -- the crew reads occupation through the cassette that owns
-    // the microstate -- and a microstate shared by two SI cassettes is built once.
+    // that the SCF live set (sa_cassette) did not build. Occupation is read
+    // through the cassette that owns the microstate.
     std::set<int> built;  // L's already built in this gap-fill pass (cross-cassette dedup)
     for (const studio::Cassette& si_cassette : si_cassettes) {
         std::vector<int> L_to_build;
@@ -631,13 +617,21 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
     std::vector<int>    n_alpha(n_active), n_beta(n_active);
     std::vector<double> W_diag_a(n_active), W_diag_b(n_active);
 
+    // REKS coupling Fock: per microstate L, accumulate block-weighted F_MO_L rows,
+    // weights from C_L, occupations n_a/n_b, and effective FON f_eff (omf=1-f_eff):
+    //   active diag (i)      : 0.5 C_L n_s[i]/f_eff[i]                 * F_diag_s
+    //   core-active (c,i)    : 0.5 C_L (1-n_s[i])/omf[i]              * F_arows_s[i][c]
+    //   active-virt (i,v)    : 0.5 C_L n_s[i]/f_eff[i]                * F_arows_s[i][v]
+    //   active-active (i<j)  : C_L (n_s[i]-n_s[j]) sign(f_eff[i]-f_eff[j]) * F_arows_s[i][aj]
+    // summed over spin s in {a,b}. Singular 1/f_eff and 1/omf gated at FON_THRESHOLD.
+    //
     // Iterate the active pool's microstates, not the catalog. An inactive L
     // cannot contribute (its C_L is zero by construction); dropping the
     // catalog-bound tail is exact identity.
     for (int L : sa_cassette.microstates()) {
         const auto&   micro = sa_cassette.microstate(L);
         const double  Cl    = C_L[L];
-        // Compact per-L store: full diagonal + active rows (row i = MO Ncore+i).
+        // Per-L store: full diagonal + active rows (row i = MO Ncore+i).
         // F_MO is symmetric, so core-active F_MO(c,ai) = Farows_a[i][c].
         const double* Fdiag_a  = reel.F_MO_diag_a_L[L].data();
         const double* Fdiag_b  = reel.F_MO_diag_b_L[L].data();
@@ -693,7 +687,8 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
             }
         }
 
-        // Accumulate Lagrange multipliers.
+        // Lagrange multiplier per pair (orb_from -> orb_to):
+        //   lambda_p += sum_s C_L n_s[orb_from] * F_arows_s[orb_from][act[orb_to]]
         for (int p = 0; p < n_pairs; ++p) {
             const auto& pr = sa_cassette.lagrangian_pair(p);
             int aj = act[pr.orb_to];
@@ -718,7 +713,6 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
                 F[i][j] += 0.5 * Facc[i][j];
     }
 
-    // Symmetrize upper -> lower.
     for (int i = 0; i < N; ++i) {
         for (int j = i + 1; j < N; ++j) {
             F[j][i] = F[i][j];

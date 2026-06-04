@@ -40,8 +40,8 @@
 #include <algorithm>
 #include <numeric>
 
-// Forward-declare LAPACK wrapper (defined in libqt/lapack_intfc.h, cannot include
-// because it contains non-inline function definitions that cause ODR violations).
+/// Forward-declare LAPACK wrapper (defined in libqt/lapack_intfc.h, cannot include
+/// because it contains non-inline function definitions that cause ODR violations).
 namespace psi {
 int C_DGESV(int n, int nrhs, double* a, int lda, int* ipiv, double* b, int ldb);
 }
@@ -49,20 +49,18 @@ int C_DGESV(int n, int nrhs, double* a, int lda, int* ipiv, double* b, int ldb);
 namespace psi {
 namespace reks {
 
-/**
- * @class GVBDIISEngine
- * @brief GVB-DIIS convergence accelerator for REKS SCF.
- *
- * Implements the multishell Fock operator F^g and DIIS extrapolation
- * from Muller et al., J. Chem. Phys. 100, 1226 (1994).
- *
- * Each active orbital is its own shell. Core = 1 shell, virtual = 1 shell.
- * The artificial diagonal F^D_ii = i ensures well-conditioned denominators
- * (all orbital pairs have gap >= 1.0).
- *
- * gamma = 0: one-electron Hessian only. gamma != 0: adds the two-electron gamma
- * correction to the Hessian.
- */
+/// @class GVBDIISEngine
+/// @brief GVB-DIIS convergence accelerator for REKS SCF.
+///
+/// Implements the multishell Fock operator F^g and DIIS extrapolation
+/// from Muller et al., J. Chem. Phys. 100, 1226 (1994).
+///
+/// Each active orbital is its own shell. Core = 1 shell, virtual = 1 shell.
+/// The artificial diagonal F^D_ii = i ensures well-conditioned denominators
+/// (all orbital pairs have gap >= 1.0).
+///
+/// gamma = 0: one-electron Hessian only. gamma != 0: adds the two-electron gamma
+/// correction to the Hessian.
 class GVBDIISEngine {
    public:
     struct Config {
@@ -75,16 +73,12 @@ class GVBDIISEngine {
     GVBDIISEngine() = default;
     explicit GVBDIISEngine(Config cfg) : config_(cfg) {}
 
-    // ====================================================================
-    // F^g construction (Eq 3.15a-c)
-    // ====================================================================
-
     /// Build multishell Fock F^g in MO basis.
     ///
     /// Diagonal: F^g[i][i] = i (artificial, 0-based MO index).
     /// Same-shell off-diag: 0.
     /// Different occupied shells: Eq 3.15b' with A/B scaling.
-    /// Occupied-virtual: Eq 3.15c with F_reks ratio.
+    /// Occupied-virtual: Eq 3.15b' Hessian-based (A = -F_gen, B = B^{1e}).
     ///
     /// @param F_gen           Asymmetric generalized Fock (nmo x nmo)
     /// @param F_reks_MO       Symmetrized coupling Fock in MO basis
@@ -122,13 +116,13 @@ class GVBDIISEngine {
 
         int n_act = static_cast<int>(active_mo_indices.size());
 
-        // ---- Diagonal: F^g[i][i] = i * level_shift (artificial F^D) ----
+        // Diagonal: F^g[i][i] = i * level_shift (artificial F^D).
         double ls = config_.level_shift;
         for (int i = 0; i < nmo; ++i) {
             Fg[i][i] = static_cast<double>(i) * ls;
         }
 
-        // ---- Compute active-active orbital Hessian diagonal (B^{1e}) ----
+        // Active-active orbital Hessian diagonal (B^{1e}):
         // H_diag[idx] = 2*sum_L C_L*[(na_i-na_j)*(Fa[ai][ai]-Fa[aj][aj])
         //                            +(nb_i-nb_j)*(Fb[ai][ai]-Fb[aj][aj])]
         // B^{1e} = -H_diag/2
@@ -162,7 +156,7 @@ class GVBDIISEngine {
             }
         }
 
-        // ---- Active-active off-diag (Eq 3.15b') ----
+        // Active-active off-diag (Eq 3.15b').
         {
             if (debug_level >= 1) {
                 outfile->Printf("  [Fg-DBG] iter=%d active-active rotations:\n", iteration);
@@ -195,7 +189,7 @@ class GVBDIISEngine {
                     // F^g[ai][aj] = (A / denom) * gap
                     double gap = static_cast<double>(aj - ai) * ls;
                     Fg[ai][aj] = (A / denom) * gap;
-                    Fg[aj][ai] = Fg[ai][aj];  // symmetric
+                    Fg[aj][ai] = Fg[ai][aj];
 
                     if (debug_level >= 1) {
                         outfile->Printf("  %4d %4d  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %s\n",
@@ -209,11 +203,11 @@ class GVBDIISEngine {
             }
         }
 
-        // ---- Core-active off-diag (Eq 3.15b') ----
+        // Core-active off-diag (Eq 3.15b').
         if (debug_level >= 2) {
             outfile->Printf("  [Fg-DBG] iter=%d core-active rotations:\n", iteration);
         }
-        // B^{1e}_{ca}: compute from microstate Fock diagonals
+        // B^{1e}_{ca} from microstate Fock diagonals:
         // H^{ca}_diag = 2*sum_L C_L*[(1-na_L[k])*(Fa_L[c][c]-Fa_L[a][a])
         //                           +(1-nb_L[k])*(Fb_L[c][c]-Fb_L[a][a])]
         std::vector<double> H_diag_ca(Ncore * n_act, 0.0);
@@ -258,7 +252,7 @@ class GVBDIISEngine {
 
                 double gap = static_cast<double>(a - c) * ls;
                 Fg[c][a] = (A / denom) * gap;
-                Fg[a][c] = Fg[c][a];  // symmetric
+                Fg[a][c] = Fg[c][a];
 
                 if (debug_level >= 2) {
                     outfile->Printf("    c=%d a=%d: A=%.6e B_1e=%.6e gamma=%.6e B=%.6e denom=%.6e Fg=%.6e %s\n",
@@ -267,17 +261,14 @@ class GVBDIISEngine {
             }
         }
 
-        // ---- Compute occupied-virtual orbital Hessian diagonals (B^{1e}) ----
-        // Built from microstate Fock diagonals (same source as active-active),
-        // valid for the REKS generalized Fock where F_gen[i][i] is not an
-        // orbital energy.
+        // Occupied-virtual orbital Hessian diagonals (B^{1e}) from microstate
+        // Fock diagonals (same source as active-active); needed because in the
+        // REKS generalized Fock F_gen[i][i] is not an orbital energy.
         int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
         int n_virt = nmo - first_virt;
 
-        // Core-virtual Hessian: core occupation = (1,1) in all microstates
         int n_rot_cv = Ncore * n_virt;
         std::vector<double> H_diag_cv(n_rot_cv, 0.0);
-        // Active-virtual Hessian
         int n_rot_av = n_act * n_virt;
         std::vector<double> H_diag_av(n_rot_av, 0.0);
 
@@ -313,7 +304,7 @@ class GVBDIISEngine {
             }
         }
 
-        // ---- Core-virtual off-diag (Eq 3.15b', Hessian-based) ----
+        // Core-virtual off-diag (Eq 3.15b', Hessian-based).
         {
             if (debug_level >= 2) {
                 outfile->Printf("  [Fg-DBG] iter=%d core-virtual rotations:\n", iteration);
@@ -346,7 +337,7 @@ class GVBDIISEngine {
             }
         }
 
-        // ---- Active-virtual off-diag (Eq 3.15b', Hessian-based) ----
+        // Active-virtual off-diag (Eq 3.15b', Hessian-based).
         {
             if (debug_level >= 2) {
                 outfile->Printf("  [Fg-DBG] iter=%d active-virtual rotations:\n", iteration);
@@ -380,7 +371,7 @@ class GVBDIISEngine {
             }
         }
 
-        // ---- Debug: print F^g active block and F_gen active block ----
+        // Debug: print F^g active block and F_gen active block.
         if (debug_level >= 1) {
             outfile->Printf("  [Fg-DBG] iter=%d F_gen active block (asymmetric):\n", iteration);
             for (int i = 0; i < n_act; ++i) {
@@ -428,10 +419,6 @@ class GVBDIISEngine {
         return F_g;
     }
 
-    // ====================================================================
-    // Error vector and DIIS storage
-    // ====================================================================
-
     /// Flatten STRICT upper triangle (i < j, NO diagonal) of symmetric matrix.
     /// Size: nmo*(nmo-1)/2.
     static std::vector<double> flatten_upper_triangle(SharedMatrix M, int nmo) {
@@ -449,7 +436,6 @@ class GVBDIISEngine {
 
     /// Store F^g (AO) and error vector. Computes last_max_error_.
     void store(SharedMatrix F_g_AO, const std::vector<double>& error_AO) {
-        // Compute max absolute error
         last_max_error_ = 0.0;
         for (double e : error_AO) {
             double ae = std::abs(e);
@@ -478,18 +464,13 @@ class GVBDIISEngine {
         }
     }
 
-    // ====================================================================
-    // DIIS extrapolation (Pulay B-matrix)
-    // ====================================================================
-
     /// DIIS extrapolation. Returns nullptr if < 2 vectors or max error > e_max.
     SharedMatrix extrapolate() {
         int n = static_cast<int>(history_.size());
 
-        // Need at least 2 vectors for meaningful extrapolation
         if (n < 2) return nullptr;
 
-        // Skip DIIS if error is too large (outside convergence radius)
+        // Outside the convergence radius DIIS extrapolation is unreliable.
         if (last_max_error_ > config_.e_max) return nullptr;
 
         // Build bordered B-matrix (Pulay equations)
@@ -501,14 +482,12 @@ class GVBDIISEngine {
         std::vector<double> rhs(dim, 0.0);
         std::vector<int> ipiv(dim);
 
-        // Bordered row/col
         for (int i = 1; i <= n; ++i) {
             B[0 * dim + i] = -1.0;
             B[i * dim + 0] = -1.0;
         }
         rhs[0] = -1.0;
 
-        // Error dot products
         int err_size = static_cast<int>(history_[0].error.size());
         for (int i = 0; i < n; ++i) {
             for (int j = i; j < n; ++j) {
@@ -528,12 +507,9 @@ class GVBDIISEngine {
             return nullptr;
         }
 
-        // Hu-Yang 2010 (JCP 132, 054109) ill-conditioning guard:
-        // when error vectors collapse to integral/quadrature noise, B-matrix
-        // becomes near-rank-deficient, DGESV passes but pseudo-inverse
-        // amplifies noise into giant cancelling coefficients. Reject when
-        // sum c_i^2 exceeds the literature threshold of 100. Caller is
-        // responsible for resetting history if this fires.
+        // Hu-Yang ill-conditioning guard (JCP 132, 054109): near-rank-deficient
+        // B passes DGESV but yields giant cancelling coefficients. Reject when
+        // sum c_i^2 > 100 (literature threshold).
         double c_norm_sq = 0.0;
         for (int i = 0; i < n; ++i) c_norm_sq += rhs[i + 1] * rhs[i + 1];
         last_c_norm_sq_ = c_norm_sq;
@@ -542,7 +518,6 @@ class GVBDIISEngine {
         }
 
         // rhs[1..n] = DIIS coefficients q_i
-        // Store q values for ring buffer replacement policy
         for (int i = 0; i < n; ++i) {
             history_[i].q = rhs[i + 1];
         }
@@ -557,7 +532,7 @@ class GVBDIISEngine {
         return F_opt;
     }
 
-    /// Reset DIIS history (call at start of each SCF run).
+    /// Clear DIIS history and reset last_max_error_.
     void reset() {
         history_.clear();
         last_max_error_ = 0.0;
@@ -567,7 +542,7 @@ class GVBDIISEngine {
     double last_max_error() const { return last_max_error_; }
     double last_c_norm_sq() const { return last_c_norm_sq_; }
 
-    /// Get DIIS coefficients from last extrapolation (for debug output)
+    /// DIIS coefficients q_i from the last extrapolate() call, in history order.
     std::vector<double> last_coefficients() const {
         std::vector<double> q;
         q.reserve(history_.size());

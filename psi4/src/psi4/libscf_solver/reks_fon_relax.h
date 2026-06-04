@@ -37,18 +37,17 @@ namespace psi {
 namespace reks {
 namespace fon_relax {
 
-/// Per-SI-cassette FON output. Returned by value; caller writes it where needed.
+/// Per-SI-cassette FON output.
 /// layers[gen] is the relaxed FON vector of generation gen (n, m, u, ...).
 struct Result {
     std::array<std::vector<studio::GeminalFON>, studio::kMaxGen> layers;
 };
 
 /// State-specific FON relaxation for one si_cassette.
-/// Clones fons_initial, runs per-K-group N-dim NR (multistart corner-points,
-/// outer Gauss-Seidel) on each n- and m-geminal this SI cassette adds on top of
-/// the SCF pool (SI.active \ SA.active), returns the result. Geminals SCF
-/// already moved (in sa_cassette's active set) keep their SA-converged FON.
-/// fons_initial is not mutated.
+/// Relaxes every geminal this SI cassette adds on top of the SCF pool
+/// (SI.active \ SA.active). Geminals in sa_cassette's active set keep their
+/// SA-converged FON (re-relaxing destroys the SA minimum). fons_initial is not
+/// mutated.
 /// E_L: per-microstate energy vector in Catalog basis.
 /// debug_level: 0 = silent; >=1 prints per-K-group NR trace + per-outer delta.
 Result optimize(const studio::Cassette&      si_cassette,

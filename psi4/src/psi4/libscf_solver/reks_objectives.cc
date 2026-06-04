@@ -42,14 +42,12 @@
 namespace psi {
 namespace reks {
 
-// File-local FON evaluators. Used only by the build_*_objective closures below,
-// which enforce the snapshot-write protocol before calling them; not exposed so
-// no external TU can evaluate energy/gradient at a stale FON snapshot.
+// File-local FON evaluators. They read whatever FONs the snapshot currently
+// holds; the trial values must be written into it before any call.
 namespace {
 
-// Generation-agnostic SA energy at a trial FON snapshot. E_SA = sum_L C_L E_L with
-// C_L = sum_K w_K C_L^(K)(fons); the snapshot already carries the trial FONs of every
-// generation, so one evaluator serves all of them.
+// SA energy at a trial FON snapshot, over all generations the snapshot carries.
+//   E_SA = sum_L C_L E_L,  C_L = sum_K w_K C_L^(K)(fons)
 double geminal_target_energy(const studio::Cassette& sa_cassette,
                              const studio::FONSnapshot& fons,
                              const std::vector<double>& E_L,
@@ -68,7 +66,7 @@ double geminal_target_energy(const studio::Cassette& sa_cassette,
             C_L_buf[L] += w_K * C_K_buf[L];
     }
     // Extra determinants enter E_SA at their fixed, FON-independent weight
-    // (a constant offset to this objective; matches compute_E_SA/compute_weights).
+    // (a constant offset to this objective).
     const int n_catalog = sa_cassette.n_catalog_microstates();
     const int n_extra   = sa_cassette.n_extra_microstates();
     for (int e = 0; e < n_extra; ++e)
@@ -88,10 +86,9 @@ build_geminal_objective(int gen,
     FONObjective obj;
     obj.ndim = static_cast<int>(sa_cassette.geminals_active_gen(gen).size());
 
-    // Scratch buffers shared across all callback invocations; the energy
-    // evaluator writes into these, no per-call alloc. Wrapped in shared_ptr so
-    // the lambdas can copy-capture without losing the storage when this builder
-    // returns. (gradient/hessian use the engine's own thread-local scratch.)
+    // Energy-evaluator scratch, shared_ptr so the lambdas copy-capture the
+    // storage and it outlives this builder's return. Gradient/hessian use the
+    // engine's own scratch.
     const int n_micro = sa_cassette.n_catalog_microstates();
     auto C_K_buf = std::make_shared<std::vector<double>>(n_micro);
     auto C_L_buf = std::make_shared<std::vector<double>>(n_micro);
@@ -123,19 +120,18 @@ build_geminal_objective(int gen,
 std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
                                      const std::vector<double>& E_L,
                                      int debug_level, int iteration) {
-    // GVB-PP CI Hamiltonian: CS microstates on the diagonal, OS energy diffs as
-    // off-diagonal couplings. FON is read from the ground-state eigenvector.
-    // Units-free: every active n-geminal is a 2-electron, 2-orbital GVB pair
-    // (no SOMO), so U = |geminals_active[0]| FON degrees of freedom, N = 2^U
-    // closed-shell configurations.
+    // GVB-PP CI Hamiltonian H (N x N): CS microstate energies on the diagonal,
+    // OS energy differences as off-diagonal couplings between CS states that
+    // differ in one geminal. FON is read from the ground-state eigenvector.
+    // U = active n-geminals (FON DOF), N = 2^U CS configurations.
     const int U = static_cast<int>(sa_cassette.geminals_active[0].size());
     const int M = sa_cassette.n_active_orbitals();
 
     if (U == 0) return std::vector<double>(0, 1.0);
 
     const auto* n_geminals  = sa_cassette.geminal_templates();
-    // The CI-init guesses FON from the catalog's GVB-PP structure only; runtime
-    // extra determinants carry no FON and are excluded from the loops below.
+    // Runtime extra determinants (index >= n_catalog) carry no FON; the loops
+    // below run over the catalog GVB-PP structure only.
     const int n_catalog = sa_cassette.n_catalog_microstates();
 
     // POD-microstate helpers over active orbitals [0, M).
@@ -279,7 +275,6 @@ std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
         }
     }
 
-    // Diagonalize.
     std::vector<double> w(N);
     int lwork = std::max(3 * N - 1, 1);
     std::vector<double> work(lwork);

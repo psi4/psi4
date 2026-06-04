@@ -51,16 +51,13 @@ constexpr double OUTER_TOL = 1e-7;
 // Uniform safety box for every relaxed FON. Required by the scheme>0 C_K weight
 // singularity at occupancy = 2.0 (closed-shell limit; df_interp denominator ->
 // 0): keeping the NR box strictly inside [LB, 2 - eps] stops the solver
-// evaluating dC/d2C at the singularity. Conservative-but-safe for scheme-0
-// SI-only geminals (finite there): the 1e-8 pin below exact-2.0 is < OUTER_TOL,
-// so invisible to convergence. The same bound seeds run_nd_group's corners.
+// evaluating dC/d2C at the singularity. The 1e-8 pin below exact-2.0 is
+// < OUTER_TOL, so invisible to convergence.
 constexpr double POSTSCF_UPPER_BOUND = 2.0 - 1e-8;
 
 // One FON generation's accessors into the generation-indexed snapshot / cassette
-// / DiagDeps storage. The whole side is identified by its generation index; the
-// storage (snap.layers[gen], cassette.geminals_active[gen], DiagDeps.geminal_reads[gen])
-// and the weight-deriv formulas (Cassette::compute_*_weight_derivs(gen, ...)) are
-// all indexed by it. `name` is the generation letter for trace output.
+// / DiagDeps storage. A single `gen` keys every accessor below. `name` is the
+// generation letter (n, m, u, ...).
 struct SideOps {
     int  gen;
     char name;
@@ -122,8 +119,8 @@ int find_primary_K(const studio::Cassette&  si_cassette,
 // outer-GS termination delta.
 //
 // Generic N: 1D / 2D / 3D / ... all go through this function. FONMicroSolver
-// is N-dim natively; Hessian uses side.weight_derivs for diag and
-// side.mixed_derivs for off-diag (zero when gs[i] == gs[j]).
+// is N-dim natively; Hessian diag uses compute_weight_derivs, off-diag uses
+// compute_mixed_weight_derivs (zero when gs[i] == gs[j]).
 double run_nd_group(const studio::Cassette&      si_cassette,
                     int                        K,
                     const std::vector<int>&    gs,
@@ -150,9 +147,10 @@ double run_nd_group(const studio::Cassette&      si_cassette,
         si_cassette.compute_mixed_weight_derivs(gen, Kc, gi, gj, f, d2Cm);
     };
 
-    // Pre-allocated work buffers shared across all objective evaluations of
-    // this group (one run_nd_group call = multistart * NR iters * 3 lambdas).
-    // weights_K re-sizes-or-zeros them per call; no realloc once at n_micro.
+    // Work buffers hoisted out of the objective lambdas so the many per-eval
+    // calls (multistart * NR iters * 3 lambdas) reuse one n_micro allocation:
+    // compute_C_L / compute_weight_derivs / compute_mixed_weight_derivs write
+    // into them by reference, no realloc.
     std::vector<double> C_K(n_micro);
     std::vector<double> dC(n_micro), d2C(n_micro);
     std::vector<double> d2C_mixed(n_micro);
@@ -259,7 +257,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     for (const auto& seed : seeds) {
         FONMicroSolver solver(N);
         auto result = solver.solve(obj, seed, mcfg);
-        // res.energy holds the energy at result.fon -- no need to call
+        // result.energy holds the energy at result.fon -- no need to call
         // obj.energy() again (avoids one extra compute_C_L per multistart).
         if (result.energy < best_E) {
             best_E = result.energy;
@@ -268,8 +266,6 @@ double run_nd_group(const studio::Cassette&      si_cassette,
         if (debug_level >= 1) {
             const std::string seed_str = fmt_vec(seed);
             const std::string g_str = fmt_g_list();
-            // Per-NR-iter trace. result.history populated by
-            // FONMicroSolver when cfg.debug_level >= 1.
             for (const auto& it : result.history) {
                 outfile->Printf("  fon_relax %c K=%d g=[%s] seed=[%s] "
                                 "iter=%d fon=[%s] energy=%.10f grad_norm=%.2e step_norm=%.2e\n",
@@ -284,7 +280,6 @@ double run_nd_group(const studio::Cassette&      si_cassette,
                             result.energy, result.converged ? 1 : 0);
         }
     }
-    // Commit best_x to snap and compute delta.
     {
         std::vector<double> tmp = best_x;
         write_x(tmp);
@@ -296,12 +291,9 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     return max_delta;
 }
 
-// Side orchestrator: relax the geminals this SI cassette adds on top of the
-// SCF pool (SI.active \ SA.active) on `side`, grouped by primary K, refined via
-// outer Gauss-Seidel until max_delta < OUTER_TOL. Pool membership decides what
-// to relax: a geminal in the SA active set keeps its SCF-converged FON
-// (re-relaxing destroys the SA minimum); a geminal only an SI config reads is
-// relaxed here because SCF never touched it.
+// One side (generation): relax the SI.active \ SA.active geminals, grouped by
+// primary K, by outer Gauss-Seidel sweeps over the groups until
+// max_delta < OUTER_TOL. SA-active geminals are skipped (keep their SCF FON).
 // No iteration cap: block-coordinate descent with a descent guarantee converges.
 void optimize_side(const studio::Cassette&      si_cassette,
                    const studio::Cassette&      sa_cassette,

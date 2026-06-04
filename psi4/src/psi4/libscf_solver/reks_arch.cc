@@ -55,14 +55,15 @@ bool variant_supported(int N, int M, int scheme, int spin) {
     return false;
 }
 
-// The joint FON Hessian is block-diagonal across generations: the cross block
-// H between any two distinct generations is left at zero (reks_gradient_engine.h).
-// That is exact only if no configuration's weight couples two generations: each
-// C_L^(K) must read geminals from a SINGLE generation, so the mixed second
-// derivative across generations vanishes term by term. Validate the catalog once
-// at load -- a config that reads two generations makes a cross block nonzero and
-// silently corrupts the optimizer. Always on: O(n_configs * kMaxGen), and the
-// gradient engine relies on this for every step.
+std::string supported_variants_str() {
+    return "[2,2,0,0], [4,4,0,0], [4,4,0,1], [6,6,0,0]";
+}
+
+// The joint FON Hessian is block-diagonal across generations only if no config's
+// weight couples two generations: each C_L^(K) must read geminals from a SINGLE
+// generation, so the cross-generation mixed second derivative vanishes term by
+// term. A config reading two generations makes a cross block nonzero and silently
+// corrupts the optimizer; reject such a catalog at load.
 static void assert_fon_layer_separability(const Catalog& s) {
     const CatalogData* d = s.data;
     for (int K = 0; K < d->n_configs; ++K) {
@@ -121,7 +122,7 @@ std::vector<double> uniform_weights(int n) {
     return std::vector<double>(static_cast<size_t>(n), 1.0 / static_cast<double>(n));
 }
 
-int config_index_by_name(const Catalog& s, const std::string& name) {
+int find_config_index(const Catalog& s, const std::string& name) {
     std::string upper = name;
     std::transform(upper.begin(), upper.end(), upper.begin(),
                    [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
@@ -129,13 +130,24 @@ int config_index_by_name(const Catalog& s, const std::string& name) {
     for (int K = 0; K < n; ++K) {
         if (upper == s.data->si_config_names[K]) return K;
     }
-    std::string valid;
-    for (int K = 0; K < n; ++K) {
-        if (K) valid += ", ";
-        valid += s.data->si_config_names[K];
+    return -1;
+}
+
+std::string config_names_csv(const Catalog& s) {
+    std::string out;
+    for (int K = 0; K < s.data->n_configs; ++K) {
+        if (K) out += ", ";
+        out += s.data->si_config_names[K];
     }
-    throw PSIEXCEPTION("REKS config pool: unknown config name '" + name +
-                       "'. Valid names: " + valid);
+    return out;
+}
+
+int config_index_by_name(const Catalog& s, const std::string& name) {
+    const int K = find_config_index(s, name);
+    if (K < 0)
+        throw PSIEXCEPTION("Unknown REKS config name '" + name +
+                           "'. Valid names: " + config_names_csv(s) + ".");
+    return K;
 }
 
 bool has_diabatic_rdm(Variant v) {

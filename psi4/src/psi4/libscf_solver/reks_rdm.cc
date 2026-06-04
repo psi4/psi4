@@ -48,8 +48,7 @@ std::vector<double> diabatic(const studio::Reel&      reel,
     std::vector<double> rho(n_pair * N2, 0.0);
     if (n_si < 1) return rho;
 
-    // Off-diagonal blocks (K_i != K_j) via the per-pair cassette formula,
-    // iterating si_cassette.K_indices as si::build_overlap does.
+    // Off-diagonal blocks (K_i != K_j).
     for (int i = 0; i < n_si; ++i) {
         const int K_i = si_cassette.K_indices[i];
         for (int j = 0; j < n_si; ++j) {
@@ -100,8 +99,7 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
     }
 
     // rho_adiab[I,J] = sum_{K,L} c_I^K c_J^L rho_diab[K,L]. State indices (I,J) span the
-    // physical prefix only; block stride stays n_si so the null-space suffix blocks remain
-    // zero and consumers read with the same n_si stride.
+    // physical prefix only; block stride stays n_si so the null-space suffix blocks stay zero.
     std::vector<double> rho_adiab(
         static_cast<size_t>(n_si) * n_si * N2, 0.0);
     for (int I = 0; I < n_phys; ++I) {

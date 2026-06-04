@@ -44,8 +44,7 @@ namespace psi {
 namespace reks {
 namespace si {
 
-// Build the deltas vector in DELTA_SPECS order. Length = n_delta_specs;
-// empty when the variant has no off-diagonal delta integrals (e.g. REKS(2,2)).
+// Delta entries by spec kind:
 //
 // K2b_Fock: 0.5 * (sign * D[L1] + D[L2])(p, q)
 //     where D[L] = F_beta_MO[L] - F_alpha_MO[L] (MO basis), read from the active
@@ -67,18 +66,14 @@ std::vector<double> build_delta_pool(
     const int n_specs = spec_cassette.n_delta_specs();
     std::vector<double> deltas(static_cast<size_t>(n_specs), 0.0);
 
-    // Compute only the deltas listed in delta_keys (the cassette-union of
-    // deltas_active); the rest stay 0.0. active_eri is scoped to the union ERI
-    // pairs, so every K2c spec here has a tile. deltas stays full-size (n_specs)
-    // so compute_H_offdiag's spec-indexed reads land correctly. The spec table
-    // is variant-global, so spec_cassette may be any cassette of the run.
+    // deltas stays full-size (n_specs) so spec-indexed reads land at the right
+    // slot. active_eri is scoped to the union ERI pairs, so every K2c spec here
+    // has a tile.
     for (int i : delta_keys) {
         const studio::DeltaSpec& spec = spec_cassette.delta_spec(i);
         switch (spec.kind) {
             case studio::DeltaKind::K2b_Fock: {
-                // Active-row index = fock_orbs[0] (active order); column = MO
-                // index of active orbital fock_orbs[1]. F_MO is symmetric, so
-                // arows[fock_orbs[0]][q] = F_MO(p, q) with p = MO of fock_orbs[0].
+                // F_MO symmetric: row by active-order index, column by MO index.
                 const int r  = spec.fock_orbs[0];
                 const int q  = active_mo_indices[spec.fock_orbs[1]];
                 const int L1 = spec.L1;
@@ -140,8 +135,8 @@ void build_hamiltonian(const studio::Reel&                 reel,
         }
     }
 
-    // B50 scaling: applied only for fractional HF exchange and only for pairs
-    // flagged by has_b50_pair.
+    // B50 off-diagonal damping for has_b50_pair couplings under fractional HF
+    // exchange: H_ij *= p1 * exp(-p2 * dE^4), dE = H_ii - H_jj.
     if (hf_exchange_fraction < 1.0 - 1e-10) {
         constexpr double p1 = 0.619;
         constexpr double p2 = 3.27;
@@ -236,8 +231,8 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     result.energies = std::move(evals);
 
     // Invariant: physical roots occupy the prefix [0, n_physical); the suffix carries
-    // the mu/sigma sentinel. Per-state consumers truncate on n_physical, so a broken
-    // ordering would silently clip or leak states -- fail loud instead.
+    // the mu/sigma sentinel. A broken ordering would silently clip or leak states --
+    // fail loud instead.
     {
         constexpr double kSentinelFloor = 1e10;  // physical SI energies ~ -2 Ha; sentinel = mu/sigma = 1e11.
         for (int i = 0; i < result.n_physical; ++i)
@@ -257,7 +252,7 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
             result.coeffs[i * n + j] = evecs[j * n + i];
 
     // SI composition with Mulliken weights w_j = c_j*(Sc)_j; |c^T S c|~1 = physical
-    // eigenvector, ~0 = Tikhonov null-space artifact (positive E is OK on its own).
+    // eigenvector, ~0 = null-space artifact (positive E is OK on its own).
     outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
     std::vector<double> Sc(n);
     for (int i = 0; i < n; ++i) {

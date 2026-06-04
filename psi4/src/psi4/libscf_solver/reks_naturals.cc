@@ -57,7 +57,7 @@ compute(const std::vector<double>& rho_IJ,
     out.orbitals  .assign(static_cast<size_t>(n_st) * N2, 0.0);
     out.rdm       .assign(static_cast<size_t>(n_st) * N2, 0.0);
 
-    // Per-state rho^(k) = sum_{I,J} c_I^(k) c_J^(k) rho^(IJ) (prebuilt diabatic).
+    // Per-state rho^(k) = sum_{I,J} c_I^(k) c_J^(k) rho^(IJ)  (rho^(IJ): diabatic 1-RDM block).
     for (int k = 0; k < n_st; ++k) {
         const double* c =
             &sir.coeffs[static_cast<size_t>(k) * n_cfg];

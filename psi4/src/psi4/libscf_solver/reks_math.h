@@ -29,11 +29,9 @@
 #ifndef REKS_MATH_H
 #define REKS_MATH_H
 
-/**
- * @file reks_math.h
- * @brief Pure math primitives for REKS(N,M): f(x) interpolant +
- * derivatives. All functions inline.
- */
+/// @file reks_math.h
+/// @brief Pure math primitives for REKS(N,M): f(x) interpolant +
+/// derivatives. All functions inline.
 
 #include <vector>
 #include <cmath>
@@ -48,9 +46,7 @@
 namespace psi {
 namespace reks {
 
-/// Interpolation parameter delta for the FON interpolant f(x). Process-wide,
-/// set once from the REKS_FON_INTERP_DELTA input option in REKS::reks_common_init.
-/// Default 0.4 reproduces the historical hard-coded value.
+/// Interpolation parameter delta for the FON interpolant f(x). Process-wide.
 inline double delta_interp = 0.4;
 
 /// Numerical thresholds for FON optimization and convergence checks.
@@ -58,7 +54,7 @@ namespace constants {
 constexpr double ENERGY_THRESHOLD = 1e-10;   ///< Energy comparison threshold
 constexpr double FON_THRESHOLD = 1e-10;      ///< FON value threshold
 
-/// FON box-constraint slack: keep strictly inside [eps, 2-eps].
+/// FON box-constraint slack: FON clamped to [eps, 2-eps]. 0.0 = full [0,2] box.
 constexpr double FON_BOUNDARY_EPS = 0.0;
 }  // namespace constants
 
@@ -102,11 +98,9 @@ inline double d2f_interp(double x) {
     return f * (term1 * term1 + term2);
 }
 
-/**
- * Diagonalize a real symmetric matrix via LAPACK C_DSYEV.
- * Eigenvalues ascending; eigenvectors[i*n + j] = i-th component of the j-th eigenvector.
- * Input A is not modified. Throws on LAPACK failure.
- */
+/// Diagonalize a real symmetric matrix via LAPACK C_DSYEV.
+/// Eigenvalues ascending; eigenvectors[i*n + j] = i-th component of the j-th eigenvector.
+/// Input A is not modified. Throws on LAPACK failure.
 inline void lapack_diagonalize(const double* A, int n,
                                std::vector<double>& eigenvalues,
                                std::vector<double>& eigenvectors) {
@@ -129,26 +123,19 @@ inline void lapack_diagonalize(const double* A, int n,
             eigenvectors[static_cast<size_t>(i) * n + j] = a[static_cast<size_t>(j) * n + i];
 }
 
-/**
- * Solve H*c = E*S*c via rank-revealing Lowdin (canonical orthogonalization
- * with truncation of S-null modes).
- *
- * Diagonalize S = U diag(s) U^T. Partition s_i into active (s_i > sigma) and
- * null (s_i <= sigma). Build X = U_active diag(1/sqrt(s_active)). Project
- * Hp = X^T H X (size na x na) and diagonalize Hp.
- *
- * Output eigvecs: column j of eigenvectors[i*n+j] is the j-th eigvec.
- * First na entries: physical eigvals (sorted ascending); last n-na entries:
- * sentinel value (mu/sigma) with eigvec set to the S-null direction so
- * c^T S c ~ 0 marks them as non-physical via the standard Mulliken test.
- *
- * Unlike Tikhonov regularization (h/sqrt((s+sigma)(s+sigma)) with
- * mu*sigma/(s+sigma)^2 penalty), this scheme has no 1/sqrt(sigma) amplification
- * of FP noise into physical eigvals: identical-to-machine-precision (H, S)
- * inputs produce identical-to-machine-precision physical eigvals.
- *
- * H_in, S_in: row-major n*n symmetric (not destroyed). Outputs sized n / n*n.
- */
+/// Solve H*c = E*S*c via rank-revealing Lowdin (canonical orthogonalization
+/// with truncation of S-null modes).
+///
+/// Diagonalize S = U diag(s) U^T. Partition s_i into active (s_i > sigma) and
+/// null (s_i <= sigma). Build X = U_active diag(1/sqrt(s_active)). Project
+/// Hp = X^T H X (size na x na) and diagonalize Hp.
+///
+/// Output eigvecs: column j of eigenvectors[i*n+j] is the j-th eigvec.
+/// First na entries: physical eigvals (sorted ascending); last n-na entries:
+/// sentinel value (mu/sigma) with eigvec set to the S-null direction so
+/// c^T S c ~ 0 marks them as non-physical via the standard Mulliken test.
+///
+/// H_in, S_in: row-major n*n symmetric (not destroyed). Outputs sized n / n*n.
 inline void generalized_diagonalize(double* H_in, double* S_in, int n,
                                      std::vector<double>& eigenvalues,
                                      std::vector<double>& eigenvectors,
@@ -218,7 +205,7 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
     }
 
     // Null states: column = original S-null eigvec; eigval = sentinel mu/sigma.
-    // c^T S c = s_null ~ 0, flagged [null-space] in the SI composition print.
+    // c^T S c = s_null ~ 0 marks them non-physical.
     const double sentinel = mu / sigma;
     for (int kn = 0; kn < nn; ++kn) {
         const int j = na + kn;

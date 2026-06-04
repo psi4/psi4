@@ -42,9 +42,48 @@ namespace psi {
 namespace reks {
 namespace report {
 
-// =============================================================================
-// Display label helpers
-// =============================================================================
+std::string input_usage_examples() {
+    return
+"\n"
+"  How to set up a REKS calculation ([N, M, S, scheme] = active electrons,\n"
+"  active orbitals, 2*total spin, method variant):\n"
+"\n"
+"  Python API:\n"
+"      psi4.set_options({\n"
+"          'reference':       'reks',\n"
+"          'reks':            [4, 4, 0, 0],\n"
+"          'sa_reks_configs': ['PPS1', 'OSS1', 'OSS2'],\n"
+"          'sa_reks_weights': [0.5, 0.25, 0.25],\n"
+"          'si_reks_configs': [['PPS1', 'OSS1'], ['PPS2', 'OSS3']],\n"
+"      })\n"
+"      psi4.energy('scf')\n"
+"\n"
+"  PSithon (.dat) input:\n"
+"      set {\n"
+"          reference        reks\n"
+"          reks             [ 4, 4, 0, 0 ]\n"
+"          sa_reks_configs  [ PPS1, OSS1, OSS2 ]\n"
+"          sa_reks_weights  [ 0.5, 0.25, 0.25 ]\n"
+"          si_reks_configs  [ [PPS1, OSS1], [PPS2, OSS3] ]\n"
+"      }\n"
+"      energy('scf')\n"
+"\n"
+"  Optional: sa_reks_configs and si_reks_configs default to the variant's\n"
+"  built-in pool; sa_reks_weights defaults to a uniform average; sa_reks_extra\n"
+"  adds raw determinants [alpha(M)|beta(M)] to the SA ensemble only.\n";
+}
+
+void input_error(const std::string& detail, bool show_usage) {
+    const std::string usage = show_usage ? input_usage_examples() : std::string();
+    outfile->Printf("\n");
+    outfile->Printf(
+        "  ========================= REKS INPUT ERROR =========================\n");
+    outfile->Printf("  %s\n", detail.c_str());
+    if (show_usage) outfile->Printf("%s", usage.c_str());
+    outfile->Printf(
+        "  ====================================================================\n\n");
+    throw PSIEXCEPTION("REKS input error: " + detail + usage);
+}
 
 std::string orbital_label(int p) {
     if (p < 0) return "?";
@@ -83,14 +122,9 @@ std::string si_config_name(const studio::Cassette& cassette, int K) {
 }
 
 std::string method_label(const studio::Cassette& sa_pool, int n_si) {
-    // n_sa = SA-ensemble size = configs + runtime extra determinants. An extra
-    // bare determinant carries an SA weight and contributes to E[SA-REKS], so it
-    // counts as an SA state (e.g. 4 configs + |a,b,c,d,e,f| -> 5SA).
     const int n_sa = static_cast<int>(sa_pool.K_indices.size())
                    + sa_pool.n_extra_microstates();
-    // Assumes REKS(N,N): n_electrons == n_active_orbitals. True for all current
-    // variants. If future REKS(N,M) with N != M is added, CatalogData must
-    // expose n_electrons explicitly (single int field, generator extension).
+    // Assumes REKS(N,N): the (M,M) label uses n_active_orbitals as electron count.
     const int M = sa_pool.n_active_orbitals();
     std::string s;
     if (n_si > 0 && n_si != n_sa) s = std::to_string(n_si) + "SI-";
@@ -99,13 +133,9 @@ std::string method_label(const studio::Cassette& sa_pool, int n_si) {
     return s;
 }
 
-// =============================================================================
-// Studio header -- the run masthead (banner + setup + pairing + SA pool + SI pool)
-// =============================================================================
-
 namespace {
 
-// Multiplicity name for total spin S (2S+1). Only the singlet manifold ships.
+// Multiplicity name for total spin S (2S+1).
 std::string spin_name(int spin) {
     static const char* const names[] = {"singlet", "doublet", "triplet",
                                          "quartet", "quintet", "sextet", "septet"};
@@ -151,7 +181,6 @@ void print_studio_setup(const studio::Cassette& sa, int spin, int n_core,
 }
 
 void print_pairing_schemes(const studio::Cassette& sa) {
-    // Only the singlet manifold ships; the GVB(2,2) legend below is its canonical form.
     outfile->Printf("    Pairing schemes (GVB(2,2) geminal pairs)\n\n");
 
     const studio::GeminalTemplate* tpl = sa.geminal_templates();
@@ -192,8 +221,7 @@ void print_sa_pool(const studio::Cassette& sa) {
     outfile->Printf("    SA pool\n");
     outfile->Printf("    -------\n\n");
 
-    // Collect rows first so the config column sizes to the widest name in the
-    // pool (SPS names reach 11 chars; sizing keeps any variant aligned).
+    // Collect rows first so the config column sizes to the widest name in the pool.
     struct Row { std::string k, name, def, ename; double w; };
     std::vector<Row> rows;
     double wsum = 0.0;
@@ -232,7 +260,6 @@ void print_sa_energy_decomposition(const studio::Cassette&    sa,
                                    const std::vector<double>& e_config,
                                    const std::vector<double>& e_extra,
                                    double e_sa, double e_pen, double e_vv10) {
-    // Rows in the same order as print_sa_pool: configs (by K_indices) then extras.
     struct Row { std::string name; double w, e; };
     std::vector<Row> rows;
     for (size_t i = 0; i < sa.K_indices.size(); ++i) {

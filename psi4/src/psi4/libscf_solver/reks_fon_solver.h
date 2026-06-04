@@ -51,8 +51,7 @@ struct FONObjective {
 };
 
 
-/// Newton-Raphson FON config. Used via post_scf_preset for post-SCF
-/// Stage II m/n-FON optimization driven by fon_relax::optimize.
+/// Newton-Raphson FON config.
 struct Config1DNR {
     double lower_bound = 0.0;
     double upper_bound = 2.0;
@@ -124,12 +123,11 @@ struct MicroSolverResult {
     bool converged = false;
     int nr_iterations = 0;
     int total_ls_iterations = 0;
-    std::vector<MicroSolverIterInfo> history;  // populated if debug_level >= 1
+    std::vector<MicroSolverIterInfo> history;  ///< populated if debug_level >= 1
 };
 
 /// N-dim Newton-Raphson + golden-ratio line search FON solver: drives the
-/// FON state to local-min within a single call (used by GVB-DIIS multi-start
-/// and by post-SCF Stage II m/n-FON optimisation).
+/// FON state to local-min within a single call.
 class FONMicroSolver {
 public:
     explicit FONMicroSolver(int ndim) : ndim_(ndim) {}
@@ -219,10 +217,8 @@ public:
                 result.history.push_back(info);
             }
 
-            // A real step below tolerance means convergence. A zero-norm step is a
-            // stalled line search (no descent in either pass) at a non-stationary
-            // point -- the gradient test above did not fire -- so it must NOT be
-            // reported as converged; fall through and exit with converged=false.
+            // Zero-norm step is a stalled line search at a non-stationary point, not
+            // convergence; the actual_step_norm > 0.0 guard excludes it.
             if (cfg.convergence_tol > 0.0 && actual_step_norm > 0.0 &&
                 actual_step_norm <= cfg.convergence_tol) {
                 result.energy = E_current;
@@ -246,7 +242,6 @@ private:
     static constexpr double GOLDEN = 1.6180339887498948482;
     static constexpr double GOLDEN_SQ = GOLDEN * GOLDEN;
 
-    // Line search result (internal)
     struct LSResult {
         std::vector<double> fon;
         double energy;
@@ -290,6 +285,7 @@ private:
             if (w[i] < min_eigenvalue) w[i] = min_eigenvalue;
         }
 
+        // dx = V diag(-1/w) V^T g in the eigenbasis: g_e = V^T g, dx_e = -g_e/w, dx = V dx_e.
         std::vector<double> g_e(ndim_, 0.0);
         for (int i = 0; i < ndim_; ++i) {
             for (int j = 0; j < ndim_; ++j) {
@@ -313,7 +309,7 @@ private:
     }
 
     /// Raw Newton dx = -H^{-1} g; falls back to gradient step on singular H or
-    /// (with reject_positive_hess) convex H. N-dim generalization of the 1D path.
+    /// (with reject_positive_hess) convex H.
     std::vector<double> compute_raw_nr_step(
         const std::vector<double>& grad,
         const std::vector<double>& hess,
@@ -343,6 +339,7 @@ private:
             return compute_fallback_step(grad, cfg);
         }
 
+        // dx = V diag(-1/w) V^T g in the eigenbasis: g_e = V^T g, dx_e = -g_e/w, dx = V dx_e.
         std::vector<double> g_e(ndim_, 0.0);
         for (int i = 0; i < ndim_; ++i)
             for (int j = 0; j < ndim_; ++j)
