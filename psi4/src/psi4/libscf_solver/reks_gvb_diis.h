@@ -83,7 +83,6 @@ class GVBDIISEngine {
     ///   A = -F_gen[i][v]; B^{1e} from per-microstate Fock diagonals throughout.
     ///
     /// @param F_gen           Asymmetric generalized Fock (nmo x nmo)
-    /// @param F_reks_MO       Symmetrized coupling Fock in MO basis
     /// @param F_MO_diag_a_L  Per-microstate alpha MO Fock diagonal (length nmo)
     /// @param F_MO_diag_b_L  Per-microstate beta  MO Fock diagonal (length nmo)
     /// @param C_L         SA microstate weights
@@ -99,7 +98,6 @@ class GVBDIISEngine {
     /// @return F^g in MO basis (nmo x nmo, symmetric)
     SharedMatrix build_multishell_fock(
         SharedMatrix F_gen,
-        SharedMatrix F_reks_MO,
         const std::vector<std::vector<double>>& F_MO_diag_a_L,
         const std::vector<std::vector<double>>& F_MO_diag_b_L,
         const std::vector<double>& C_L,
@@ -116,7 +114,6 @@ class GVBDIISEngine {
         F_g->zero();
         double** Fg = F_g->pointer(0);
         double** Fgen = F_gen->pointer(0);
-        double** Freks = F_reks_MO->pointer(0);
 
         int n_act = static_cast<int>(active_mo_indices.size());
 
@@ -508,9 +505,8 @@ class GVBDIISEngine {
             return nullptr;
         }
 
-        // Hu-Yang ill-conditioning guard (JCP 132, 054109): near-rank-deficient
-        // B passes DGESV but yields giant cancelling coefficients. Reject when
-        // sum c_i^2 > 100 (literature threshold).
+        // DIIS ill-conditioning guard: near-rank-deficient B passes DGESV but
+        // yields giant cancelling coefficients. Reject when sum c_i^2 > 100.
         double c_norm_sq = 0.0;
         for (int i = 0; i < n; ++i) c_norm_sq += rhs[i + 1] * rhs[i + 1];
         last_c_norm_sq_ = c_norm_sq;
@@ -533,10 +529,11 @@ class GVBDIISEngine {
         return F_opt;
     }
 
-    /// Clear DIIS history and reset last_max_error_.
+    /// Clear DIIS history and the per-cycle error/norm diagnostics.
     void reset() {
         history_.clear();
         last_max_error_ = 0.0;
+        last_c_norm_sq_ = 0.0;
     }
 
     int count() const { return static_cast<int>(history_.size()); }

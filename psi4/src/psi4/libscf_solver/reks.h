@@ -76,7 +76,7 @@ struct GvbPairEris {
 /// @brief Restricted Ensemble Kohn-Sham (REKS) SCF engine.
 ///
 /// SCF over the Catalog/Cassette/Reel active space; the SCF flow is
-/// the same for REKS(2,2), (4,4), etc.
+/// the same across all REKS(N,N) variants.
 class REKS : public HF {
    protected:
     SharedMatrix Dold_;
@@ -93,8 +93,7 @@ class REKS : public HF {
     /// Sized from catalog_ + nsopi_/nso_.
     reks::studio::Reel reel_;
 
-    /// SA cassette: the SCF pool's K_indices and per-K
-    /// SA weights; sole authority on the active set and pool sizes.
+    /// SA cassette: the SCF pool's K_indices and per-K SA weights.
     reks::studio::Cassette sa_cassette_;
 
     /// SI cassettes: one per user SI_REKS_CONFIGS entry, in order.
@@ -103,12 +102,11 @@ class REKS : public HF {
     std::vector<reks::studio::Cassette> si_cassettes_;
 
     /// Run-wide active set: union of sa_cassette_ and all
-    /// si_cassettes_ coverage, computed once at init. The allocation ceiling and
-    /// global-L membership authority for active-only allocation. NO remap.
+    /// si_cassettes_ coverage, computed once at init. Indices stay global, NO remap.
     reks::studio::CallSheet call_sheet_;
 
     /// Assemble the symmetrized F_REKS_MO = sum_L C_L-weighted microstate Focks
-    /// into reel_.F_reks (symmetric; distinct from the asymmetric build_generalized_fock).
+    /// into reel_.F_reks (symmetric).
     void assemble_F_reks_MO();
 
     /// Build the per-microstate base densities into reel_.base_densities.
@@ -247,7 +245,7 @@ class REKS : public HF {
 
     /// Experimental m-FON lower bound. < 0 = disabled.
     /// When >= 0, constrains every effective m-geminal FON to
-    /// [reks_m_fon_lower_, 2.0] in TRAH and GVB-DIIS SCF paths.
+    /// [reks_m_fon_lower_, 2.0].
     /// "Effective" = geminals with non-empty generation-1 weight derivs.
     /// Read from REKS_M_FON option.
     double reks_m_fon_lower_ = -1.0;
@@ -346,12 +344,12 @@ class REKS : public HF {
     double gvb_diis_gorb_norm_ = 0.0;          ///< Full orbital gradient norm for convergence
     double gvb_diis_gorb_prev_ = 0.0;          ///< Previous gorb for stall detection
     int gvb_diis_stall_count_ = 0;             ///< Consecutive iterations without gorb improvement
-    bool gvb_diis_had_swaps_ = false;          ///< Prev-iter orbital swaps occurred; triggers DIIS reset
+    bool gvb_diis_had_swaps_ = false;          ///< Prev-iter orbital swaps occurred
     int gvb_diis_start_ = 5;                   ///< First iteration to use F^g (burn-in with F_reks)
     bool gvb_fon_initialized_ = false;         ///< First gvb_fon_step() call sets FON=1.0
 
-    /// Orbital-rotation DIIS (Sano 1995 / Brorsen 2024); coexists with CFM,
-    /// selected by REKS_DIIS_FORMULATION = ORBITAL (default) or CFM.
+    /// Orbital-rotation DIIS (Ionova & Carter 1995; Sethio et al. 2024); coexists with
+    /// CFM (composite Fock matrix), selected by REKS_DIIS_FORMULATION = ORBITAL (default) or CFM.
     enum class DIISFormulation { CFM, ORBITAL };
     DIISFormulation diis_formulation_ = DIISFormulation::ORBITAL;
     reks::OrbitalDIISEngine orbital_diis_;         ///< Orbital-rotation DIIS engine
@@ -365,13 +363,11 @@ class REKS : public HF {
     double orbital_last_gorb_ = -1.0;
     int orbital_stall_count_ = 0;
     bool orbital_pending_switch_to_cfm_ = false;
-    /// Step cap fired in this form_F's ORBITAL branch (separate signal from
-    /// orbital_diis_cap_streak_ so engine self-reset cannot mask detection).
+    /// Step cap fired in this form_F's ORBITAL branch.
     bool orbital_cap_fired_this_iter_ = false;
     double orbital_stall_tol_ = 1e-7;
     int orbital_stall_max_ = 5;
-    /// FON snapshot at ORBITAL activation; restored on limit-cycle fall-back
-    /// so CFM resumes from the activation (Ca, FON) instead of the trapped one.
+    /// FON snapshot at ORBITAL activation; restored on limit-cycle fall-back.
     std::vector<double> n_fon_ref_;
     std::vector<double> m_fon_ref_;
 
@@ -463,9 +459,9 @@ class REKS : public HF {
     void print_si_hamiltonian_overlap(const reks::studio::Cassette& cassette,
                                       const reks::SIResult& sir) const;
 
-    /// Per-active-orbital occupations from n-/m-geminals plus orbital energies
-    /// and the geminal pair partitioning of every scheme the cassette spans.
-    /// n-FON rows for n-layer schemes, m-FON rows for every m-layer scheme.
+    /// Per-active-orbital occupations plus orbital energies and the geminal pair
+    /// partitioning of every scheme the cassette spans. One FON row per (active
+    /// generation, scheme) the cassette populates, labelled by generation_letter.
     void print_fon_table(const reks::studio::Cassette& cassette) const;
 
     /// Trans dipoles + oscillator strengths (K labels module).
@@ -541,13 +537,11 @@ class REKS : public HF {
 
     /// Asymmetric generalized Fock for orbital gradient G[i,a] = 2*(F_gen[i,a]-F_gen[a,i]):
     ///   F_gen[p,q] = sum_L C_L * (n_alpha_L[p] * Fa_L[p,q] + n_beta_L[p] * Fb_L[p,q]).
-    /// Asymmetric because row occupation weights differ across core/active/virt;
-    /// distinct from the symmetrized reel_.F_reks_MO used for diagonalization.
+    /// Asymmetric because row occupation weights differ across core/active/virt.
     SharedMatrix build_generalized_fock() const;
 
     /// Build reel_.F_acc_MO = transform of Sum_L C_L (Fa_AO_L + Fb_AO_L), the
-    /// C_L-weighted accumulated MO Fock. Reconstructed from the persisted JK/XC
-    /// pattern components, not from per-L matrices.
+    /// C_L-weighted accumulated MO Fock.
     void build_F_acc_MO();
 
    public:
@@ -572,8 +566,7 @@ class REKS : public HF {
     SharedMatrix guess_fon() const { return guess_fon_; }
 
     /// Seed a higher-generation (gen >= 1: m, u, v, w) active FON from a saved
-    /// wavefunction. Companion to guess_fon(); applied alongside generation 0 in
-    /// REKS::guess(). Size must equal sa_cassette_.geminals_active[gen].size().
+    /// wavefunction. Size must equal sa_cassette_.geminals_active[gen].size().
     void guess_fon_upper(int gen, SharedMatrix fon) { guess_fon_upper_[gen] = fon; }
 
     /// Read-only access to a higher-generation READ-guess FON (nullptr if not set).

@@ -53,7 +53,6 @@ struct FONObjective {
 
 struct Config1DNR {
     double lower_bound = 0.0;
-    double upper_bound = 2.0;
     double grad_tol = 1e-10;
     double hess_threshold = 1e-10;
     bool reject_positive_hess = false;
@@ -64,13 +63,10 @@ struct Config1DNR {
     bool check_step_convergence = false;
     bool proportional_fallback = false;
     double fallback_fraction = 0.5;
-    int debug_level = 0;
-    const char* label = "";
 
     static Config1DNR post_scf_preset() {
         Config1DNR c;
         c.lower_bound = 1.0;
-        c.upper_bound = 2.0;
         c.grad_tol = 1e-10;
         c.hess_threshold = 1e-12;
         c.reject_positive_hess = false;
@@ -80,8 +76,6 @@ struct Config1DNR {
         c.check_step_convergence = false;
         c.proportional_fallback = true;
         c.fallback_fraction = 0.1;
-        c.debug_level = 0;
-        c.label = "";
         return c;
     }
 };

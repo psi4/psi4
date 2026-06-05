@@ -508,8 +508,7 @@ void build_sa_focks_MO(
         }
 
         // Grid-direct XC: add the per-microstate MO diagonal + active rows of
-        // C^T V_xc^L C (computed on the grid by build_microstate_xc) into the
-        // MO Fock. The (H+J-K) part came from the transform above.
+        // C^T V_xc^L C into the MO Fock, which already holds the (H+J-K) part.
         if (needs_xc) {
             const double* vda = reel.Vxc_diag_a_L[L].data();
             const double* vdb = reel.Vxc_diag_b_L[L].data();
@@ -698,7 +697,7 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
     }
 
     // Uniform-weight bulk (core-core, virt-virt, core-virt) = 0.5 * F_acc_MO,
-    // F_acc_MO = transform of Sum_L C_L (Fa_AO_L + Fb_AO_L) (build_F_acc_MO).
+    // F_acc_MO = transform of Sum_L C_L (Fa_AO_L + Fb_AO_L).
     {
         double** Facc = reel.F_acc_MO->pointer(0);
         for (int i = 0; i < Ncore; ++i)

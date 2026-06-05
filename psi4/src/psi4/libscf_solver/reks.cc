@@ -1145,7 +1145,7 @@ void REKS::combined_step() {
     // occupancy); the CI-Hamiltonian-diag seed is computed for debug print only.
     if (!trah_state_.initialized) {
         if (guess_Ca_ && guess_fon_ && !read_boundary_trap_) {
-            // FON was restored by REKS::guess(); keep as-is.
+            // FON already holds the restored READ guess; keep as-is.
             if (reks_debug_ >= 1) {
                 outfile->Printf(
                     "  [TRAH] iter=%d CI-init SKIPPED: FON restored from READ guess, keeping",
@@ -1321,6 +1321,8 @@ void REKS::combined_step() {
     // per block (orbital, then per FON generation):
     //   P = max(0, 1/rho_smooth - 1),  correction = P + I (= ahc_integral_)
     //   lambda_block = mean(block's H diagonal) * correction * frac_block
+    //   orbital block: signed mean (curvature stays > 0); FON block: abs mean
+    //   (H_ff diagonal can go negative at a saddle)
     //   H_diag[block] += lambda_block      (applied only when correction > 1e-4)
     {
         double ahc_p = std::max(0.0, 1.0 / std::max(ahc_rho_smooth_, 0.01) - 1.0);
@@ -1865,7 +1867,6 @@ void REKS::combined_step() {
     }
 
     // READ boundary trap: zero step + all-FON KKT-locked = wrong basin.
-    // Flag triggers CI-init reset on next call.
     if (guess_Ca_ && guess_fon_ && !trah_state_.initialized) {
         double step_norm_trap = 0.0;
         for (int i = 0; i < N; ++i) step_norm_trap += step_result.step[i] * step_result.step[i];
@@ -1885,7 +1886,7 @@ void REKS::combined_step() {
         }
     }
 
-    // Snapshot predicted decrease + initial energy for next-iter TR update.
+    // Snapshot predicted decrease + initial energy into trah_state_.
     if (!trah_state_.initialized) {
         trah_state_.prev_energy = reks::scf::compute_E_SA(sa_cassette_, reel_.E_L, reel_.C_L);
         trah_state_.initialized = true;
@@ -2572,7 +2573,7 @@ void REKS::reks_common_init() {
         gvb_diis_.reset();
         gvb_diis_start_ = options_.get_int("REKS_GVB_DIIS_START");
 
-        // ORBITAL (default, Sano 1995 / Brorsen 2024) vs CFM (Muller 1994).
+        // ORBITAL (default, Ionova & Carter 1995; Sethio et al. 2024) vs CFM (Muller 1994).
         std::string diis_form = options_.get_str("REKS_DIIS_FORMULATION");
         diis_formulation_ = (diis_form == "ORBITAL") ? DIISFormulation::ORBITAL
                                                      : DIISFormulation::CFM;
@@ -2585,7 +2586,7 @@ void REKS::reks_common_init() {
         n_fon_ref_.clear();
         m_fon_ref_.clear();
         if (diis_formulation_ == DIISFormulation::ORBITAL) {
-            outfile->Printf("  GVB-DIIS formulation: ORBITAL (Sano 1995 / Brorsen 2024) "
+            outfile->Printf("  GVB-DIIS formulation: ORBITAL (Ionova & Carter 1995; Sethio et al. 2024) "
                             "with limit-cycle fall-back to CFM\n");
             reks::OrbitalDIISEngine::Config ocfg;
             ocfg.max_vectors = options_.get_int("DIIS_MAX_VECS");
@@ -2959,9 +2960,8 @@ void REKS::build_sa_focks() {
         *jk_, *functional_, Da_, Va_, rv_potential_,
         J_, K_, wK_, G_, vv10_E_rv_);
 
-    // Snapshot the Fock-basis Ca once per SCF iter (form_C may rotate Ca_ later).
-    // Snapshotted before build_microstate_xc so the kernel's chi tensor and the
-    // AO->MO transform share one MO basis.
+    // Snapshot the Fock-basis Ca once per SCF iter, before build_microstate_xc, so
+    // the kernel's chi tensor and the AO->MO transform share one MO basis.
     if (!reel_.Ca_fock_transform ||
         reel_.Ca_fock_transform->rowspi() != Ca_->rowspi() ||
         reel_.Ca_fock_transform->colspi() != Ca_->colspi()) {
@@ -4106,7 +4106,7 @@ void REKS::form_F() {
     auto SC = linalg::doublet(S_, Ca_, false, false);
 
     // GVB-DIIS gating: CFM needs gorb < gorb_thresh with TRAH active; ORBITAL
-    // (Sano) activates immediately with limit-cycle CFM fall-back.
+    // (Ionova-Carter) activates immediately with limit-cycle CFM fall-back.
     if (use_gvb_diis_ && !gvb_diis_active_ && iteration_ >= gvb_diis_start_) {
         bool gate_passes = false;
         double gorb_check = 0.0;
@@ -4231,7 +4231,7 @@ void REKS::form_F() {
             print_ipr_iteration_diagnostic(iteration_, g_orb_max);
         }
 
-        // ORBITAL-DIIS path (Sano 1995 / Brorsen 2024): cumulative kappa
+        // ORBITAL-DIIS path (Ionova & Carter 1995; Sethio et al. 2024): cumulative kappa
         // drives Ca_ via expm(K)*Ca_ref_, bypassing Fock diagonalization.
         if (orbital_runtime_active_) {
             auto pair_eris = compute_pair_eris();
@@ -4245,7 +4245,7 @@ void REKS::form_F() {
                 active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca, reks_debug_, iteration_,
                 ipr_diag_aa);
 
-            // Brorsen Eq. 5: cum_trial = previous cumulative + Newton.
+            // r-GDIIS (Sethio et al. 2024): cum_trial = previous cumulative + Newton.
             std::vector<double> cum_trial = orbital_diis_cum_kappa_;
             const int n_kappa = static_cast<int>(error.size());
             if (static_cast<int>(cum_trial.size()) != n_kappa) {
@@ -4335,7 +4335,7 @@ void REKS::form_F() {
         ipr_hessian_diag_aa(ipr_diag_aa);
 
         auto F_g_MO =
-            gvb_diis_.build_multishell_fock(F_gen_, reel_.F_reks_MO, reel_.F_MO_diag_a_L, reel_.F_MO_diag_b_L, reel_.C_L,
+            gvb_diis_.build_multishell_fock(F_gen_, reel_.F_MO_diag_a_L, reel_.F_MO_diag_b_L, reel_.C_L,
                                             sa_cassette_, active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca,
                                             reks_debug_, iteration_, ipr_diag_aa);
 
@@ -4493,7 +4493,7 @@ void REKS::form_F() {
             }
         } else {
             F_opt = gvb_diis_.extrapolate();
-            // Subspace ill-conditioning (Hu-Yang 2010): nullptr when sum c_i^2 > 100;
+            // Subspace ill-conditioning: nullptr when sum c_i^2 > 100;
             // at a fixed point flush history so next iter rebuilds clean.
             if (F_opt == nullptr && gvb_diis_.last_max_error() < 1e-3
                 && gvb_diis_.count() > 5) {
@@ -4690,7 +4690,7 @@ void REKS::form_C(double shift) {
         return;
     }
 
-    // ORBITAL-DIIS path (Sano): cumulative kappa rotates Ca_, bypassing Fock-diag.
+    // ORBITAL-DIIS path (Ionova-Carter): cumulative kappa rotates Ca_, bypassing Fock-diag.
     if (gvb_diis_active_ && orbital_runtime_active_) {
         const int N_orb = Ca_->colspi()[0];
         auto Ca_new = orbital_diis_.apply_rotation(
@@ -4768,7 +4768,7 @@ void REKS::form_C(double shift) {
         gvb_pairs.emplace_back(orbs[0], orbs[1]);
     }
     double applied_shift = orbital_guard_.pre_diag(Fmo_guard, N, Ncore_, active_mo_indices_, gvb_pairs,
-                                                   iteration_, reks_debug_, shift);
+                                                   iteration_, shift);
 
     if (reks_debug_ >= 1) {
         ls_print_diag("after_shift  F_diag:", nullptr, false);
@@ -4833,7 +4833,7 @@ void REKS::form_C(double shift) {
     }
 
     // MOM: assign each slot to U column with max |U[i][j]| (max overlap with old MO).
-    auto mixing = orbital_guard_.post_diag(Up, eps_raw, N, Ncore_, active_mo_indices_, reks_debug_);
+    auto mixing = orbital_guard_.post_diag(Up, eps_raw, N, Ncore_, active_mo_indices_);
 
     if (reks_debug_ >= 1) {
         outfile->Printf("  [LEVEL_SHIFT] iter=%d after_reorder eps:", iteration_);
@@ -5232,7 +5232,7 @@ REKS::DipoleIntegralCache REKS::build_dipole_integral_cache() const {
         mo_dip[axis]->gemm(true, false, 1.0, C, temp, 0.0);
     }
 
-    // Core contribution: 2 * sum_{p<Ncore_} d_pp; active part comes from rho^(II).
+    // Core contribution: 2 * sum_{p<Ncore_} d_pp.
     for (int axis = 0; axis < 3; ++axis)
         for (int p = 0; p < Ncore_; ++p)
             dip.mu_core[axis] += 2.0 * mo_dip[axis]->get(p, p);
@@ -5433,7 +5433,6 @@ void REKS::register_si_wfn_variables(int K,
     }
 
     // Cross-state diabatic 1-RDM rho^(KL): rows K*n_si+L, cols p*N_act+q.
-    // Off-diag from codegen fill_diabatic_RDM, diagonal from microstate occupations.
     if (reks::studio::has_diabatic_rdm(catalog_.variant)) {
         const int N_act = sa_cassette_.n_active_orbitals();
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
@@ -5456,9 +5455,8 @@ void REKS::register_si_wfn_variables(int K,
     }
 
     // K-suffixed FON + META rows (scheme / orb_p / orb_q), one array per FON
-    // generation the variant carries. reel_.fon_state holds the optimized values
-    // (SA SCF for the n generation, PostSCF relaxation for SI-only m/u/... ); the
-    // geminal template table is variant-global (sa_cassette_).
+    // generation the variant carries. The geminal template table is
+    // variant-global (sa_cassette_).
     {
         const int ng = sa_cassette_.n_geminals();
         for (int gen = 0; ng > 0 && gen < sa_cassette_.n_generations(); ++gen) {
@@ -5865,8 +5863,7 @@ void REKS::print_fon_table(const reks::studio::Cassette& cassette) const {
 
     // Geminal -> FONs by orbital position for one (generation, scheme tag).
     // `filled[k]` flags orbitals that participate in any pair of the scheme. FONs
-    // come from the global reel_.fon_state by catalog geminal index g: SA geminals
-    // hold their SCF value, SI-only geminals their post-SCF relaxation.
+    // read from the global reel_.fon_state by catalog geminal index g.
     auto build_fon = [&](int gen, int tag) {
         std::vector<double> fon(n_active, 0.0);
         std::vector<int> filled(n_active, 0);
@@ -5947,7 +5944,7 @@ std::shared_ptr<REKS> REKS::c1_deep_copy(std::shared_ptr<BasisSet> basis) {
     auto wfn = Wavefunction::c1_deep_copy(basis);
     auto reks_wfn = std::make_shared<REKS>(wfn, functional_, wfn->options(), wfn->psio());
 
-    // Copy persistent REKS/RHF matrices (skip those deleted in finalize()).
+    // Copy persistent REKS/RHF matrices.
     if (Ca_) {
         reks_wfn->Ca_ = Ca_subset("AO", "ALL");
         reks_wfn->Cb_ = reks_wfn->Ca_;
@@ -5965,7 +5962,7 @@ std::shared_ptr<REKS> REKS::c1_deep_copy(std::shared_ptr<BasisSet> basis) {
         reks_wfn->epsilon_b_ = reks_wfn->epsilon_a_;
     }
 
-    // H_ and X_ are reset in HF ctor; restore them.
+    // H_ and X_ come back empty from base construction; restore them.
     auto SO2AO = aotoso()->transpose();
     if (H_) reks_wfn->H_->remove_symmetry(H_, SO2AO);
     if (X_) reks_wfn->X_->remove_symmetry(X_, SO2AO);

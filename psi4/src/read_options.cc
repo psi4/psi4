@@ -1748,10 +1748,11 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Debug level for REKS output. 0=none, 1=energies/diagnostics per iteration,
             2=matrices, 3=all. If not set (default -1), falls back to the global DEBUG option. -*/
         options.add_int("REKS_DEBUG", -1);
-        /*- Trust-Region Augmented Hessian (TRAH) combined solver: orbital
-            rotations and FON optimized jointly via a trust-region step.
-            Default false: GVB-DIIS is the primary FON solver. Set true to
-            use TRAH (optionally as a warmup before REKS_GVB_DIIS). -*/
+        /*- Trust-Region Augmented Hessian (TRAH) combined solver (Helmich-Paris,
+            JCP 154, 164104 (2021); 156, 204104 (2022)): orbital rotations and FON
+            optimized jointly via a trust-region step. Default false: GVB-DIIS is the
+            primary FON solver. Set true to use TRAH (optionally as a warmup before
+            REKS_GVB_DIIS). -*/
         options.add_bool("REKS_USE_TRAH", false);
         /*- Use GVB-DIIS convergence accelerator (Muller et al. JCP 100, 1226, 1994)
             for orbital optimization. Builds a multishell Fock operator F^g with
@@ -1769,9 +1770,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_bool("LEVEL_SHIFT_ADAPT", true);
         /*- Iteration to start GVB-DIIS. Before this, standard F_reks is used (burn-in). -*/
         options.add_int("REKS_GVB_DIIS_START", 3);
-        /*- DIIS formulation for REKS_GVB_DIIS. CFM = Muller 1994 multishell-Fock
-            (backwards compatible). ORBITAL = Sano 1995 / Ionova-Carter
-            orbital-rotation DIIS: extrapolates skew-symmetric kappa generators
+        /*- DIIS formulation for REKS_GVB_DIIS. CFM = Muller 1994 composite
+            (multishell) Fock matrix (backwards compatible). ORBITAL = Ionova &
+            Carter 1995 + Sethio et al. 2024 r-GDIIS: extrapolates skew-symmetric kappa generators
             in MO basis, bypasses Fock diagonalization for the orbital update.
             Default ORBITAL. -*/
         options.add_str("REKS_DIIS_FORMULATION", "ORBITAL", "CFM ORBITAL");

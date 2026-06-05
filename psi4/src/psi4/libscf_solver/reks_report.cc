@@ -278,7 +278,7 @@ void print_sa_energy_decomposition(const studio::Cassette&    sa,
     for (const Row& r : rows) wname = std::max(wname, static_cast<int>(r.name.size()));
 
     // Field widths: name(wname) sp weight(11) sp E(20) sp w*E(20).
-    const int prefix_w = wname + 1 + 11 + 1 + 20 + 1;  // columns before the final value
+    const int prefix_w = wname + 1 + 11 + 1 + 20 + 1;
     const int rule_w   = prefix_w + 20;
     const std::string rule(rule_w, '-');
 

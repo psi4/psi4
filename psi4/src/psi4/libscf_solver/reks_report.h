@@ -77,7 +77,8 @@ void print_microstate_energies(const studio::Cassette&      cassette,
                                const std::vector<double>& E_L);
 
 /// Joint Lagrangian eps_pq + (pq|st) table over canonical orbital pairs.
-/// Empty `pair_eris` -> ERI columns omitted.
+/// ERI cells render as "-" placeholders when pair_eris is empty or its active
+/// count != N (the eps_pq column always prints).
 void print_lagrangian_eri_table(const studio::Cassette&               cassette,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris);

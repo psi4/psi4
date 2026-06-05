@@ -48,7 +48,7 @@ struct Result {
 /// (SI.active \ SA.active). Geminals in sa_cassette's active set keep their
 /// SA-converged FON (re-relaxing destroys the SA minimum). fons_initial is not
 /// mutated.
-/// E_L: per-microstate energy vector in Catalog basis.
+/// E_L: per-microstate energy vector, global-L indexed.
 /// debug_level: 0 = silent; >=1 prints the NR relaxation trace.
 Result optimize(const studio::Cassette&      si_cassette,
                            const studio::Cassette&      sa_cassette,

@@ -84,7 +84,6 @@ void allocate_reel(Reel& reel,
     reel.V_acc_xc_b = std::make_shared<Matrix>("V_acc_xc_b", nsopi, nsopi);
 
     reel.F_reks = std::make_shared<Matrix>("F_REKS (coupling)", nsopi, nsopi);
-    // reel.F_reks_MO is lazy: not allocated here.
 
     // Full-size (2^M) bitmask-indexed pointer vector; contents stay null here.
     reel.base_densities.assign(n_base, SharedMatrix{});
@@ -94,8 +93,6 @@ void allocate_reel(Reel& reel,
 
     reel.J_buffer    = std::make_shared<Matrix>("J_buffer",    nsopi, nsopi);
     reel.temp_buffer = std::make_shared<Matrix>("temp_buffer", nso,   nso);
-
-    // JK cache (J_core/J_act/...) is lazy: not allocated here.
 }
 
 void allocate_active_matrices(Reel&            reel,
@@ -105,7 +102,6 @@ void allocate_active_matrices(Reel&            reel,
                               int              nso,
                               bool             needs_xc) {
     for (int L : plan.si_sa_active) {
-        // MO Fock: full diagonal (length nso) + active rows (n_active x nso).
         if (!reel.F_MO_arows_a_L[L]) {
             reel.F_MO_diag_a_L[L].assign(nso, 0.0);
             reel.F_MO_diag_b_L[L].assign(nso, 0.0);
@@ -114,7 +110,6 @@ void allocate_active_matrices(Reel&            reel,
             reel.F_MO_arows_b_L[L] = std::make_shared<Matrix>(
                 "F_MO_arows_b L=" + std::to_string(L), n_active, nso);
         }
-        // XC MO arows/diag (grid-direct): only for DFT; HF leaves them null.
         if (needs_xc && !reel.Vxc_arows_a_L[L]) {
             reel.Vxc_arows_a_L[L] = std::make_shared<Matrix>(
                 "Vxc_arows_a L=" + std::to_string(L), n_active, nso);
@@ -125,8 +120,6 @@ void allocate_active_matrices(Reel&            reel,
         }
     }
 
-    // Base densities for every referenced bitmask, plus the core-only seed p=0
-    // (allocated unconditionally: it seeds every other pattern, referenced or not).
     if (!reel.base_densities[0]) {
         reel.base_densities[0] =
             std::make_shared<Matrix>("D_base_0", nsopi, nsopi);

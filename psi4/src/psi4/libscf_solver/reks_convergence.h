@@ -59,11 +59,10 @@ class OrbitalGuard {
 
     /// Apply staircase shift to F_MO active/virt diag in place; record the per-position shifts applied.
     inline double pre_diag(double** F_MO, int N, int Ncore, const std::vector<int>& active_indices,
-                           const std::vector<std::pair<int, int>>& pairs, int iteration, int debug,
+                           const std::vector<std::pair<int, int>>& pairs, int iteration,
                            double user_shift = 0.0) {
         double shift = compute_adaptive_shift(iteration, user_shift);
 
-        last_shift_ = shift;
         if (shift <= 0.0) return 0.0;
 
         int n_active = static_cast<int>(active_indices.size());
@@ -99,8 +98,7 @@ class OrbitalGuard {
     }
 
     /// Phase fix + MOM reorder: for slot i, pick column j with max |U[i][j]| = max overlap (new MO j with old slot i).
-    inline MixingResult post_diag(double** U, double* eps, int N, int Ncore, const std::vector<int>& active_indices,
-                                  int debug) {
+    inline MixingResult post_diag(double** U, double* eps, int N, int Ncore, const std::vector<int>& active_indices) {
         // Phase fix: make each diagonal positive so signs are stable across iters.
         for (int j = 0; j < N; ++j) {
             if (U[j][j] < 0.0) {
@@ -158,8 +156,6 @@ class OrbitalGuard {
                 result.max_mixing_target = max_j;
             }
         }
-
-        last_shift_ = 0.0;
 
         prev_max_mix_ = result.max_active_mixing;
         prev_n_swaps_ = result.n_swaps;
@@ -222,7 +218,6 @@ class OrbitalGuard {
         return adaptive_shift_;
     }
 
-    double last_shift_ = 0.0;
     std::vector<double> last_all_shifts_;
     std::vector<InvertedPair> last_inverted_pairs_;
 

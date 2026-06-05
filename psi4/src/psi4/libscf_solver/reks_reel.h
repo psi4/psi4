@@ -50,7 +50,7 @@ struct Reel {
 
     FONSnapshot fon_state;
 
-    /// Per-microstate runtime
+    /// Per-microstate energy E_L[L] and weight C_L[L]; E_SA = sum_L C_L[L] E_L[L].
     std::vector<double>       E_L;
     std::vector<double>       C_L;
 

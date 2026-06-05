@@ -142,7 +142,7 @@ void build_jk_cache(
 /// need_diag=false fills only the active diagonal.
 ///
 /// Allocations of reel.Vxc_arows_*_L/Vxc_diag_*_L/E_xc_L/tr_D_Vxc_*_L stay sized to
-/// catalog.data->n_microstates (stable slot indexing); only the cassette-listed slots
+/// n_total_microstates (stable slot indexing); only the cassette-listed slots
 /// are filled per call.
 ///
 /// Pre:
@@ -281,7 +281,7 @@ void build_si_microstate_focks(const studio::Reel&                  reel,
 ///   reel.fon_state is current.
 ///   reel.F_MO_diag_*_L[L] / F_MO_arows_*_L[L] populated by scf::build_sa_focks_MO,
 ///   reel.F_acc_MO populated by REKS::build_F_acc_MO (supplies the uniform bulk).
-///   C_L[L] populated by scf::compute_weights; size = catalog.data->n_microstates.
+///   C_L[L] populated by scf::compute_weights; size = n_total_microstates.
 /// Post:
 ///   F_reks_MO is symmetric, MO-basis coupling Fock.
 ///   reel.lagrangians resized to catalog.data->n_lagrangian_pairs and filled.

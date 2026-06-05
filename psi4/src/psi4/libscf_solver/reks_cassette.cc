@@ -224,9 +224,8 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
     CallSheet plan;
     plan.sa_active = sa_cassette.microstates_active;  // already sorted-unique
 
-    // si_sa_active = union of each cassette's microstates_active. Each cassette
-    // already folds its K2b_Fock delta F_MO carriers into microstates_active, so
-    // the union is complete.
+    // Each cassette already folds its K2b_Fock delta F_MO carriers into
+    // microstates_active, so the plain union covers every dereferenced microstate.
     std::set<int> union_set(plan.sa_active.begin(), plan.sa_active.end());
     for (const Cassette& e : si_cassettes)
         union_set.insert(e.microstates_active.begin(),
@@ -234,9 +233,6 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
 
     plan.si_sa_active = sorted_unique_from_set(union_set);
 
-    // referenced_bitmask = union over active L of {alpha_bitmask, beta_bitmask},
-    // where bitmask = sum_i occ[i] << i over the M active orbitals. base_densities
-    // is indexed by this occupation bitmask, one alpha + one beta per microstate.
     std::set<int> bm_set;
     for (int L : plan.si_sa_active) {
         const auto& m = sa_cassette.microstate(L);
@@ -245,8 +241,6 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
     }
     plan.referenced_bitmask = sorted_unique_from_set(bm_set);
 
-    // sa_referenced_bitmask: bitmasks over the SA active set only; si_only_bitmask
-    // is the set difference referenced \ sa_referenced.
     std::set<int> sa_bm_set;
     for (int L : plan.sa_active) {
         const auto& m = sa_cassette.microstate(L);
@@ -257,9 +251,6 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
     for (int p : plan.referenced_bitmask)
         if (!sa_bm_set.count(p)) plan.si_only_bitmask.push_back(p);
 
-    // FON-independent input unions: every active-orbital ERI pair (K2c specs)
-    // and delta-spec key (delta carriers) any SI cassette's Hamiltonian
-    // dereferences.
     std::set<std::pair<int,int>> eri_set;
     std::set<int>                delta_set;
     for (const Cassette& e : si_cassettes) {

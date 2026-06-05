@@ -49,7 +49,7 @@ namespace psi {
 namespace reks {
 
 /// @class OrbitalDIISEngine
-/// @brief Orbital-rotation DIIS for REKS SCF (Sano 1995 / Brorsen 2024).
+/// @brief Orbital-rotation DIIS for REKS SCF (Ionova & Carter 1995; r-GDIIS: Sethio et al. 2024).
 ///
 /// Extrapolates non-redundant skew-symmetric rotation generators kappa. The
 /// error space has no virt-virt or core-core blocks (gauge-free).
@@ -84,9 +84,9 @@ class OrbitalDIISEngine {
         int max_vectors = 10;             ///< Ring buffer capacity
         double e_max = 1e10;              ///< Skip DIIS if max|error| > e_max
         double B_floor = 0.1;             ///< Newton-step denominator floor
-        double c_norm_sq_reject = 100.0;  ///< Hu-Yang 2010 rejection threshold
+        double c_norm_sq_reject = 100.0;  ///< DIIS coeff ill-conditioning reject: |c|^2 > this
         double max_step_kappa = 0.5;      ///< Cap on |kappa^opt[i]| (Pade-4 expm safety)
-        /// Per-pair 2-level saturation: rotate each (p,q) by the CFM eigenvector
+        /// Per-pair 2-level saturation: rotate each (p,q) by the 2x2 eigenvector
         /// angle theta = 0.5*arctan(2*A/denom); ~Newton for small steps, saturates
         /// at +/- pi/4 to bound the step when H_diag is small.
         bool two_level_saturation = true;

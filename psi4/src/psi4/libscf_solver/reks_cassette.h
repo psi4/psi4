@@ -38,7 +38,7 @@ namespace reks {
 namespace studio {
 
 /// The two pool roles, fixed at make_cassette time. SA = the SCF ensemble
-/// (diagonal H[K,K] only); SI = a PostSCF state-interaction pool (also the
+/// (diagonal H[K,K] only); SI = a state-interaction pool (also the
 /// off-diagonal H[K_i,K_j] entries).
 enum class CassetteRole { SA, SI };
 

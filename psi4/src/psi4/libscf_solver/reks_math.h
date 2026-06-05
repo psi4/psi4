@@ -30,8 +30,8 @@
 #define REKS_MATH_H
 
 /// @file reks_math.h
-/// @brief Pure math primitives for REKS(N,M): f(x) interpolant +
-/// derivatives. All functions inline.
+/// @brief Pure math primitives for REKS(N,M): f(x) interpolant + derivatives,
+/// symmetric and generalized (Lowdin) eigensolvers. All functions inline.
 
 #include <vector>
 #include <cmath>

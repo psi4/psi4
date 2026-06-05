@@ -37,7 +37,6 @@
 #include <vector>
 
 namespace psi {
-namespace reks { class ActiveEriTiles; }
 namespace reks {
 namespace si {
 
