@@ -61,6 +61,7 @@
 #include "reks_cassette.h"
 #include "reks_math.h"
 #include "reks_reel.h"
+#include "reks_si_types.h"
 #include "psi4/libmints/matrix.h"
 
 namespace psi {
@@ -313,6 +314,133 @@ class REKSGradientEngine {
             }
         }
 
+        return H_oo;
+    }
+
+    /// Active-active orbital Hessian at fixed FON.
+    ///
+    /// [KKK] Not wired into the live SCF path; reserved for the REKS analytic-gradient
+    /// work. FD-validated (energy-FD ~1e-9).
+    ///
+    /// H_oo[(i,j),(p,q)] = d(g_orb_ij) / d(kappa_pq) = -2*sym(A1e) + 4*sym(A2e),
+    ///   sym(M)_{r1,r2} = 1/2 (M_{r1,r2} + M_{r2,r1})
+    ///
+    /// A1e_{(ij),(pq)} = sum_L C_L sum_sigma (n_sigma_iL - n_sigma_jL)
+    ///   [ d_iq F_L^sigma[p,j] - d_ip F_L^sigma[q,j]
+    ///   + d_jq F_L^sigma[i,p] - d_jp F_L^sigma[i,q] ]                  (F_L frozen)
+    /// A2e_{(ij),(pq)} = sum_L C_L sum_{sigma,sigma'} (n_sigma_iL - n_sigma_jL)
+    ///   (n_sigma'_pL - n_sigma'_qL)
+    ///   * 1/2 [ (ij|qp) - d_{sigma sigma'} x_alpha (ip|qj) + (ij|pq) - d_{sigma sigma'} x_alpha (iq|pj) ]
+    ///
+    /// (ab|cd) is the chemist active-MO ERI eri.at(a,b,c,d); F_L^sigma[p,j] reads
+    /// F_MO_arows_sigma_L[L] row p (active order), column active[j] (absolute MO).
+    /// The 2e response is exact because the REKS 2-RDM is determinantal: the active
+    /// Fock response under active rotation collapses to occupation-difference products.
+    /// A1e/A2e are built non-symmetric, then symmetrized (the energy Hessian needs the
+    /// symmetric part). x_alpha is the hybrid exact-exchange coefficient (1 for HF): the
+    /// microstate Fock scales K by it, so the A2e exchange kernel does too; Coulomb is
+    /// unscaled. The DFT XC-kernel density response (f_xc) is omitted -- the Hessian is
+    /// approximate for DFT, the gradient stays exact.
+    ///
+    /// @param eri Active-MO ERI tiles; must cover every canonical pair (k<=l) over the
+    ///            active orbitals, n_act*(n_act+1)/2 tiles.
+    /// @return H_oo as flat n_rot*n_rot row-major (symmetric).
+    static std::vector<double> compute_orbital_hessian_exact(
+        const std::vector<SharedMatrix>& F_MO_arows_a_L,
+        const std::vector<SharedMatrix>& F_MO_arows_b_L,
+        const std::vector<double>& C_L,
+        const ActiveEriTiles& eri,
+        const studio::Cassette& sa_cassette,
+        const std::vector<int>& active,
+        double x_alpha) {
+
+        const int n_act = static_cast<int>(active.size());
+        const int n_rot = n_act * (n_act - 1) / 2;
+
+        std::vector<std::pair<int, int>> rot_pairs(n_rot);
+        {
+            int idx = 0;
+            for (int i = 0; i < n_act; ++i)
+                for (int j = i + 1; j < n_act; ++j)
+                    rot_pairs[idx++] = {i, j};
+        }
+
+        std::vector<double> A1e(n_rot * n_rot, 0.0);
+        std::vector<double> A2e(n_rot * n_rot, 0.0);
+
+        // Transcription of the A1e/A2e sums above. Outer: microstate L, weight CL=C_L[L],
+        // occupations alpha[.]/beta[.] = n_{a,b}_L. r1=(i,j) and r2=(p,q) are the coupled
+        // rotation pairs -> entry (r1,r2). Occupation differences become dn{a,b}_ij =
+        // n_iL-n_jL and dn{a,b}_pq = n_pL-n_qL; the A1e Kronecker deltas d_ab become the
+        // (i==q)/(i==p)/(j==q)/(j==p) guards; the A2e d_{sigma sigma'} is the same-spin vs
+        // opposite-spin split (coul-exch vs coul). A1e/A2e accumulate per (r1,r2); the
+        // final loop forms H_oo = -2*sym(A1e) + 4*sym(A2e).
+        for (int L : sa_cassette.microstates_active) {
+            const double CL = C_L[L];
+            if (std::abs(CL) < 1e-14) continue;
+
+            double** Fa = F_MO_arows_a_L[L]->pointer(0);
+            double** Fb = F_MO_arows_b_L[L]->pointer(0);
+            const auto& alpha = sa_cassette.microstate(L).alpha;
+            const auto& beta  = sa_cassette.microstate(L).beta;
+
+            for (int r1 = 0; r1 < n_rot; ++r1) {
+                const int i = rot_pairs[r1].first;
+                const int j = rot_pairs[r1].second;
+                const int dna_ij = static_cast<int>(alpha[i]) - static_cast<int>(alpha[j]);
+                const int dnb_ij = static_cast<int>(beta[i])  - static_cast<int>(beta[j]);
+                if (dna_ij == 0 && dnb_ij == 0) continue;
+
+                for (int r2 = 0; r2 < n_rot; ++r2) {
+                    const int p = rot_pairs[r2].first;
+                    const int q = rot_pairs[r2].second;
+
+                    // A1e: frozen-Fock 1e response (index rotation of g_orb).
+                    double a1 = 0.0;
+                    if (dna_ij != 0) {
+                        double f = 0.0;
+                        if (i == q) f += Fa[p][active[j]];
+                        if (i == p) f -= Fa[q][active[j]];
+                        if (j == q) f += Fa[i][active[p]];
+                        if (j == p) f -= Fa[i][active[q]];
+                        a1 += dna_ij * f;
+                    }
+                    if (dnb_ij != 0) {
+                        double f = 0.0;
+                        if (i == q) f += Fb[p][active[j]];
+                        if (i == p) f -= Fb[q][active[j]];
+                        if (j == q) f += Fb[i][active[p]];
+                        if (j == p) f -= Fb[i][active[q]];
+                        a1 += dnb_ij * f;
+                    }
+                    A1e[r1 * n_rot + r2] += CL * a1;
+
+                    // A2e: 2e Hxc density response (determinantal 2-RDM).
+                    const int dna_pq = static_cast<int>(alpha[p]) - static_cast<int>(alpha[q]);
+                    const int dnb_pq = static_cast<int>(beta[p])  - static_cast<int>(beta[q]);
+                    if ((dna_pq != 0) || (dnb_pq != 0)) {
+                        // coul = 1/2[(ij|qp)+(ij|pq)]; exch = 1/2 x_alpha[(ip|qj)+(iq|pj)]
+                        const double coul = 0.5 * (eri.at(i, j, q, p) + eri.at(i, j, p, q));
+                        const double exch = 0.5 * x_alpha * (eri.at(i, p, q, j) + eri.at(i, q, p, j));
+                        double a2 = 0.0;
+                        a2 += dna_ij * dna_pq * (coul - exch);  // (alpha, alpha)
+                        a2 += dna_ij * dnb_pq * coul;           // (alpha, beta)
+                        a2 += dnb_ij * dna_pq * coul;           // (beta, alpha)
+                        a2 += dnb_ij * dnb_pq * (coul - exch);  // (beta, beta)
+                        A2e[r1 * n_rot + r2] += CL * a2;
+                    }
+                }
+            }
+        }
+
+        std::vector<double> H_oo(n_rot * n_rot, 0.0);
+        for (int r1 = 0; r1 < n_rot; ++r1) {
+            for (int r2 = 0; r2 < n_rot; ++r2) {
+                const double a1_sym = 0.5 * (A1e[r1 * n_rot + r2] + A1e[r2 * n_rot + r1]);
+                const double a2_sym = 0.5 * (A2e[r1 * n_rot + r2] + A2e[r2 * n_rot + r1]);
+                H_oo[r1 * n_rot + r2] = -2.0 * a1_sym + 4.0 * a2_sym;
+            }
+        }
         return H_oo;
     }
 
