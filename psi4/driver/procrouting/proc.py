@@ -1717,6 +1717,8 @@ def scf_helper(name, post_scf=True, **kwargs):
         ['SCF', 'DIIS'],
         ['SCF', 'SOSCF'],
         ['SCF', 'SCF_INITIAL_ACCELERATOR'],
+        ['SCF', 'LEVEL_SHIFT'],
+        ['SCF', 'LEVEL_SHIFT_CUTOFF'],
         ['SCF_TYPE'],  # Hack: scope gets changed internally with the Andy trick
     )
 
@@ -1737,6 +1739,13 @@ def scf_helper(name, post_scf=True, **kwargs):
         core.set_local_option("SCF", "DIIS", False)
         core.set_local_option("SCF", "SOSCF", False)
         core.set_local_option("SCF", "SCF_INITIAL_ACCELERATOR", "NONE")
+        # REKS needs the level shift held through convergence; the base SCF iterator
+        # drops it once Dnorm <= LEVEL_SHIFT_CUTOFF, destabilizing the FON/orbital
+        # update near convergence. Default the shift on with no cutoff (overridable).
+        if not core.has_option_changed("SCF", "LEVEL_SHIFT"):
+            core.set_local_option("SCF", "LEVEL_SHIFT", 0.6)
+        if not core.has_option_changed("SCF", "LEVEL_SHIFT_CUTOFF"):
+            core.set_local_option("SCF", "LEVEL_SHIFT_CUTOFF", 0.0)
 
     # Grab a few kwargs
     use_c1 = kwargs.get('use_c1', False)
@@ -2065,6 +2074,35 @@ def scf_helper(name, post_scf=True, **kwargs):
             scf_wfn.reset_occ_ = True
 
     elif (core.get_option('SCF', 'GUESS') == 'READ') and not os.path.isfile(read_filename):
+        if isinstance(scf_wfn, core.REKS):
+            raise ValidationError(
+                f"REKS GUESS=READ: no saved orbitals to read.\n"
+                f"  looked for: {read_filename}\n"
+                "Pick one:\n"
+                "\n"
+                "# A. two calls in one run: 1st saves, 2nd reads\n"
+                "    psi4.set_options({'guess': 'sad'})\n"
+                f"    psi4.energy('{name}')\n"
+                "    psi4.set_options({'guess': 'read'})\n"
+                f"    psi4.energy('{name}')\n"
+                "\n"
+                "# B. save to a file, restart in a later run\n"
+                "    psi4.set_options({'guess': 'sad'})\n"
+                f"    e, wfn = psi4.energy('{name}', return_wfn=True)\n"
+                "    wfn.to_file('orbitals.npy')\n"
+                f"    psi4.energy('{name}', restart_file='orbitals.npy')\n"
+                "\n"
+                "# C. Psithon input deck\n"
+                "    set guess sad\n"
+                f"    energy('{name}')\n"
+                "    set guess read\n"
+                f"    energy('{name}')\n"
+                "\n"
+                "# D. optimization from the file saved in B\n"
+                f"    psi4.optimize('{name}', restart_file='orbitals.npy')\n"
+                "\n"
+                "# Tip. Reorder MOs into the active space\n"
+                "    psi4.set_options({'guess_mo_swaps': 'LUMO LUMO+1'})")
         core.print_out(f"\n !!!  Unable to find file {read_filename}, defaulting to SAD guess. !!!\n\n")
         core.set_local_option('SCF', 'GUESS', 'SAD')
         sad_basis_list = core.BasisSet.build(scf_wfn.molecule(), "ORBITAL",
@@ -2185,38 +2223,9 @@ def scf_helper(name, post_scf=True, **kwargs):
     # Write checkpoint file (orbitals and basis); Can be disabled, e.g., for findif displacements
     if write_checkpoint_file and isinstance(_chkfile, str):
         filename = kwargs['write_orbitals']
-        # [READ_DBG] save trace
-        try:
-            _ca = scf_wfn.Ca()
-            _na = scf_wfn.nalphapi()
-            core.print_out(f"  [READ_DBG] SAVE (chk-file): -> {filename}\n")
-            core.print_out(f"  [READ_DBG]   reference={core.get_option('SCF','REFERENCE')}  scf_type={core.get_option('SCF','SCF_TYPE')}\n")
-            core.print_out(f"  [READ_DBG]   Ca shape: nirrep={_ca.nirrep()} rowspi={list(_ca.rowdim())} colspi={list(_ca.coldim())}\n")
-            core.print_out(f"  [READ_DBG]   nalphapi={list(_na)} nbetapi={list(scf_wfn.nbetapi())} nso={list(scf_wfn.nsopi())} nmo={list(scf_wfn.nmopi())}\n")
-            core.print_out(f"  [READ_DBG]   to_file() saves the FULL Ca_ (all nmopi cols) + epsilon + nalphapi metadata\n")
-        except Exception as _e:
-            core.print_out(f"  [READ_DBG] SAVE chk-file dbg failed: {_e}\n")
         scf_wfn.to_file(filename)
-        # core.set_local_option("SCF", "ORBITALS_WRITE", filename)
     elif write_checkpoint_file:
         filename = scf_wfn.get_scratch_filename(180)
-        if core.get_option("SCF", "REKS_DEBUG") >= 1:
-            # [READ_DBG] save trace
-            try:
-                _ca = scf_wfn.Ca()
-                _na = scf_wfn.nalphapi()
-                core.print_out(f"  [READ_DBG] SAVE (scratch 180): -> {filename}.npy\n")
-                core.print_out(f"  [READ_DBG]   reference={core.get_option('SCF','REFERENCE')}  scf_type={core.get_option('SCF','SCF_TYPE')}\n")
-                core.print_out(f"  [READ_DBG]   Ca shape: nirrep={_ca.nirrep()} rowspi={list(_ca.rowdim())} colspi={list(_ca.coldim())}\n")
-                core.print_out(f"  [READ_DBG]   nalphapi={list(_na)} nbetapi={list(scf_wfn.nbetapi())} nso={list(scf_wfn.nsopi())} nmo={list(scf_wfn.nmopi())}\n")
-                core.print_out(f"  [READ_DBG]   to_file() persists the FULL Ca_ but proc.py LOAD path uses Ca_subset(\"SO\",\"OCC\") which will keep only nalphapi cols\n")
-                # cross-check by extracting OCC subset right now
-                _ca_occ = scf_wfn.Ca_subset("SO", "OCC")
-                core.print_out(f"  [READ_DBG]   pre-save sanity: Ca_subset(SO,OCC).colspi={list(_ca_occ.coldim())} (this is what LOAD will resurrect)\n")
-                _ca_all = scf_wfn.Ca_subset("SO", "ALL")
-                core.print_out(f"  [READ_DBG]   pre-save sanity: Ca_subset(SO,ALL).colspi={list(_ca_all.coldim())}\n")
-            except Exception as _e:
-                core.print_out(f"  [READ_DBG] SAVE scratch dbg failed: {_e}\n")
         scf_wfn.to_file(filename)
         extras.register_numpy_file(filename) # retain with -m (messy) option
 

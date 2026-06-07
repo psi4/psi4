@@ -629,16 +629,14 @@ def set_options(options_dict: Dict[str, Any], verbose: int = 1):
         option = mobj.group('option').upper()
 
         if module:
-            if ((module, option, v) not in [('SCF', 'GUESS', 'READ')]) and ((module, option) not in [('PCM', 'INPUT')]):
-                # TODO guess/read exception is for distributed driver. should be handled differently.
+            if (module, option) != ("PCM", "INPUT"):
                 try:
                     core.set_local_option(module, option, v)
                 except RuntimeError as err:
                     rejected[k] = (v, err)
                 if verbose > 1:
                     print('Setting: core.set_local_option', module, option, v)
-
-            if (module, option) == ("PCM", "INPUT"):
+            else:
                 pcm_helper(v)
 
         else:
