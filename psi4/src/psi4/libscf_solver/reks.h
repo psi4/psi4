@@ -425,6 +425,10 @@ class REKS : public HF {
         std::vector<std::array<double, 3>> perm_dipole;   ///< [n_si], atomic units
         std::vector<std::array<double, 3>> trans_dipole;  ///< [n_pairs], atomic units
         std::vector<double> osc_str;                      ///< [n_pairs]
+        /// Adiabatic 1-RDM tensor over physical states, config-space stride n_si:
+        /// block [I*n_si+J]*N_act^2. Diagonal (I=J) = permanent state density;
+        /// off-diagonal (I!=J) = transition 1-RDM. Empty when no diabatic RDM.
+        std::vector<double> rho_adiab;
     };
 
     /// Cassette-independent dipole data: nuclear + core dipole and the active-block

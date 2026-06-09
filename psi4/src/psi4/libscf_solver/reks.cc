@@ -5311,6 +5311,8 @@ REKS::SIProperties REKS::compute_state_properties(
         }
     }
 
+    out.rho_adiab = std::move(rho_adiab);
+
     timer_off("REKS: compute_state_properties");
     _ss_csp.release();
     if (reks_debug_ >= 1) log_post_scf_summary_("state_properties");
@@ -5437,12 +5439,29 @@ void REKS::register_si_wfn_variables(int K,
         const int N_act = sa_cassette_.n_active_orbitals();
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
         auto rho_mat = std::make_shared<Matrix>(
-            "SSR ONE-RDM DIABATIC" + suf, n * n, N_act * N_act);
+            "SSR 1-RDM DIABATIC" + suf, n * n, N_act * N_act);
         for (int KL = 0; KL < n * n; ++KL)
             for (size_t pq = 0; pq < N2; ++pq)
                 rho_mat->set(0, KL, static_cast<int>(pq),
                              rho_diab[static_cast<size_t>(KL) * N2 + pq]);
-        record("SSR ONE-RDM DIABATIC", rho_mat);
+        record("SSR 1-RDM DIABATIC", rho_mat);
+    }
+
+    // Adiabatic 1-RDM rho^(IJ): rows I*n_st+J, cols p*N_act+q. Physical states
+    // only; source stride is config-space n, destination stride n_st.
+    if (reks::studio::has_diabatic_rdm(catalog_.variant) && !props.rho_adiab.empty()) {
+        const int N_act = sa_cassette_.n_active_orbitals();
+        const size_t N2 = static_cast<size_t>(N_act) * N_act;
+        auto rho_mat = std::make_shared<Matrix>(
+            "SSR 1-RDM ADIABATIC" + suf, n_st * n_st, N_act * N_act);
+        for (int I = 0; I < n_st; ++I)
+            for (int J = 0; J < n_st; ++J) {
+                const size_t src = (static_cast<size_t>(I) * n + J) * N2;
+                for (size_t pq = 0; pq < N2; ++pq)
+                    rho_mat->set(0, I * n_st + J, static_cast<int>(pq),
+                                 props.rho_adiab[src + pq]);
+            }
+        record("SSR 1-RDM ADIABATIC", rho_mat);
     }
 
     // Path B MOs (reel_.Ca_fock_transform) + Ncore.
@@ -5700,11 +5719,11 @@ void REKS::register_natural_wfn_variables(
 
         // rho^(k): active-basis pre-diag, symmetric.
         auto rho_k = std::make_shared<Matrix>(
-            "SSR ONE-RDM ACTIVE" + suf_K + suf_S, N, N);
+            "SSR 1-RDM ACTIVE" + suf_K + suf_S, N, N);
         for (int p = 0; p < N; ++p)
             for (int q = 0; q < N; ++q)
                 rho_k->set(0, p, q, nos.rdm[k * N * N + p * N + q]);
-        record("SSR ONE-RDM ACTIVE" + suf_S, rho_k);
+        record("SSR 1-RDM ACTIVE" + suf_S, rho_k);
 
         // U^(k): natural orbitals in active MO basis.
         auto Uk = std::make_shared<Matrix>(
