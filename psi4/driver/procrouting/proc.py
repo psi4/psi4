@@ -1472,9 +1472,10 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
     Ca_np = np.asarray(Ca_in)
     active_cols = list(range(Ncore, Ncore + n_act))
 
-    core.print_out(
-        f"  REKS block projection: Ncore={Ncore} n_active={n_act} n_pairs={n_pairs} "
-        f"n_virtual={n_virt}\n")
+    if core.get_option("SCF", "REKS_DEBUG") >= 1:
+        core.print_out(
+            f"  REKS block projection: Ncore={Ncore} n_active={n_act} n_pairs={n_pairs} "
+            f"n_virtual={n_virt}\n")
 
     # ---- Phase 1: per-block Werner projection (core / active / virtual) ----
     # Each block is projected independently through Wavefunction.basis_projection
@@ -2034,9 +2035,10 @@ def scf_helper(name, post_scf=True, **kwargs):
                     new_n_o = int(round(new_reks_spec[1]))
                     if (old_n_e, old_n_o) == (new_n_e, new_n_o):
                         scf_wfn.guess_fon(old_fon_mat)
-                        fon_flat = old_fon_mat.to_array().flatten().tolist()
-                        core.print_out(
-                            f"  REKS READ: transporting FON {fon_flat} from saved wavefunction\n")
+                        if core.get_option("SCF", "REKS_DEBUG") >= 1:
+                            fon_flat = old_fon_mat.to_array().flatten().tolist()
+                            core.print_out(
+                                f"  REKS READ: transporting FON {fon_flat} from saved wavefunction\n")
                         # Higher FON generations (m, u, v, w): each restored if
                         # present. Absent for older .npy or pools that activate no
                         # geminals in that generation.
@@ -2048,10 +2050,11 @@ def scf_helper(name, post_scf=True, **kwargs):
                                 upper_mat = None
                             if upper_mat is not None:
                                 scf_wfn.guess_fon_upper(gen, upper_mat)
-                                upper_flat = upper_mat.to_array().flatten().tolist()
-                                core.print_out(
-                                    f"  REKS READ: transporting {name} {upper_flat} "
-                                    f"from saved wavefunction\n")
+                                if core.get_option("SCF", "REKS_DEBUG") >= 1:
+                                    upper_flat = upper_mat.to_array().flatten().tolist()
+                                    core.print_out(
+                                        f"  REKS READ: transporting {name} {upper_flat} "
+                                        f"from saved wavefunction\n")
                     else:
                         core.print_out(
                             f"  REKS READ: active space mismatch "

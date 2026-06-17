@@ -1776,6 +1776,13 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             in MO basis, bypasses Fock diagonalization for the orbital update.
             Default ORBITAL. -*/
         options.add_str("REKS_DIIS_FORMULATION", "ORBITAL", "CFM ORBITAL");
+        /*- Restrict the REKS SCF to the molecule's spatial point-group symmetry. When
+            true, the orbitals are projected onto the real point-group irreps at the top
+            of every SCF iteration, removing the spurious symmetry-breaking mode (e.g.
+            pi_x<->pi_y in linear molecules) so the SCF converges on the symmetric
+            solution. Requires REKS_DIIS_FORMULATION=CFM and is not compatible with
+            REKS_USE_TRAH. Default false. -*/
+        options.add_bool("REKS_SYMMETRIZE", false);
         /*- SUBSECTION Fractional Occupation UHF/UKS -*/
 
         /*- The iteration to start fractionally occupying orbitals (or 0 for no fractional occupation) -*/

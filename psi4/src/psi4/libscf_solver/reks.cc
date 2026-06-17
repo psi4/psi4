@@ -178,10 +178,12 @@ void REKS::setup_potential() {
 
         uv_potential_->share_collocation_cache_from(*rv_potential_);
 
-        outfile->Printf("\n  REKS: Initialized UV potential for spin-polarized XC\n");
-        outfile->Printf("        Functional: %s -> %s (polarized)\n", functional_->name().c_str(),
-                        polarized_functional_->name().c_str());
-        outfile->Printf("  REKS: Initialized RV potential for closed-shell XC on Da_\n");
+        if (reks_debug_ >= 1) {
+            outfile->Printf("\n  REKS: Initialized UV potential for spin-polarized XC\n");
+            outfile->Printf("        Functional: %s -> %s (polarized)\n", functional_->name().c_str(),
+                            polarized_functional_->name().c_str());
+            outfile->Printf("  REKS: Initialized RV potential for closed-shell XC on Da_\n");
+        }
     }
 }
 
@@ -864,7 +866,12 @@ void REKS::print_orbitals() {
     }
     std::sort(core.begin(), core.end());
     std::sort(vir.begin(), vir.end());
-    std::sort(active.begin(), active.end());
+    // Order active rows by active-window slot (apos), not energy, so labels
+    // a,b,c,... track the fixed geminal slots; the energy rank is still shown.
+    std::sort(active.begin(), active.end(),
+              [](const std::tuple<double, int, int>& x, const std::tuple<double, int, int>& y) {
+                  return std::get<2>(x) < std::get<2>(y);
+              });
 
     outfile->Printf("    Orbital Energies [Eh]\n    ---------------------\n\n");
 
@@ -2269,13 +2276,14 @@ void REKS::reks_common_init() {
     same_a_b_orbs_ = true;
     same_a_b_dens_ = true;
 
+    // REKS_DEBUG takes priority over the global DEBUG option. Set before subclass_init()
+    // so setup_potential()'s diagnostics honor it.
+    int reks_dbg = options_.get_int("REKS_DEBUG");
+    reks_debug_ = (reks_dbg >= 0) ? reks_dbg : options_.get_int("DEBUG");
+
     subclass_init();
 
     name_ = "REKS";
-
-    // REKS_DEBUG takes priority over the global DEBUG option.
-    int reks_dbg = options_.get_int("REKS_DEBUG");
-    reks_debug_ = (reks_dbg >= 0) ? reks_dbg : options_.get_int("DEBUG");
 
     si_computed_ = false;
 
@@ -2560,11 +2568,13 @@ void REKS::reks_common_init() {
     }
     if (use_gvb_diis_) {
         if (use_trah_) {
-            outfile->Printf("  GVB-DIIS hybrid: TRAH warmup, switching to GVB-DIIS at iteration %d.\n",
-                            options_.get_int("REKS_GVB_DIIS_START"));
+            if (reks_debug_ >= 1)
+                outfile->Printf("  GVB-DIIS hybrid: TRAH warmup, switching to GVB-DIIS at iteration %d.\n",
+                                options_.get_int("REKS_GVB_DIIS_START"));
             gvb_diis_active_ = false;
         } else {
-            outfile->Printf("  GVB-DIIS: pure mode (no TRAH warmup).\n");
+            if (reks_debug_ >= 1)
+                outfile->Printf("  GVB-DIIS: pure mode (no TRAH warmup).\n");
             gvb_diis_active_ = false;
         }
         reks::GVBDIISEngine::Config cfg;
@@ -2596,6 +2606,22 @@ void REKS::reks_common_init() {
             orbital_diis_cap_streak_ = 0;
             Ca_ref_.reset();
         }
+    }
+
+    // Opt-in spatial-symmetry restriction: build the AO->SO projector once. Rejected for
+    // the accelerators that bypass the form_D projection -- ORBITAL GVB-DIIS rebuilds Ca_
+    // from an expm(K) snapshot, TRAH rotates the active block directly.
+    symmetrize_ = options_.get_bool("REKS_SYMMETRIZE");
+    if (symmetrize_) {
+        if (use_trah_)
+            reks::report::input_error(
+                "REKS_SYMMETRIZE is not supported with REKS_USE_TRAH. Use GVB-DIIS with "
+                "REKS_DIIS_FORMULATION=CFM.", false);
+        if (use_gvb_diis_ && diis_formulation_ == DIISFormulation::ORBITAL)
+            reks::report::input_error(
+                "REKS_SYMMETRIZE requires REKS_DIIS_FORMULATION=CFM; the ORBITAL GVB-DIIS "
+                "update bypasses the symmetry projection.", false);
+        symmetrizer_ = std::make_unique<reks::OrbitalSymmetrizer>(basisset_, S_, options_, reks_debug_);
     }
 
     active_mo_indices_.resize(catalog_.data->n_active_orbitals);
@@ -2986,6 +3012,10 @@ void REKS::build_sa_focks() {
 void REKS::compute_si() {
     if (si_computed_) return;
     timer_on("REKS: compute_si");
+    // build_sa_focks snapshots reel_.Ca_fock_transform before form_D projects Ca_, so the
+    // snapshot lags by one projection; refresh it to the final projected Ca_.
+    if (symmetrize_ && symmetrizer_ && symmetrizer_->active() && reel_.Ca_fock_transform)
+        reel_.Ca_fock_transform->copy(Ca_);
     // SCF is finished here; flush the SCF [TIME] summary once.
     if (reks_debug_ >= 1 && !scf_summary_printed_) {
         log_scf_summary_();
@@ -3717,6 +3747,13 @@ void REKS::gvb_fon_step() {
 void REKS::form_D() {
     timer_on("REKS: form_D");
     ScopedStage _ss_form_D(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_D");
+    // Spatial-symmetry restriction (REKS_SYMMETRIZE): project Ca_ onto the point-group
+    // irreps here so Da_ -- and the Fock built from it next iteration -- stay symmetric.
+    if (symmetrize_ && symmetrizer_ && symmetrizer_->active()) {
+        // Cb_ aliases Ca_ (projected in place); epsilon_a_ is kept as form_C set it -- Fa_
+        // here is the CFM composite F^g with an artificial i*ls diagonal, not the physical Fock.
+        symmetrizer_->project(Ca_, Ncore_, sa_cassette_.n_active_orbitals());
+    }
     // Da_ = C_occ * C_occ^T. C_occ_cache_ stays valid for the rest of this SCF
     // iter: Ca_ does not change between form_D and build_sa_focks.
     C_occ_cache_ = Ca_subset("SO", "OCC");

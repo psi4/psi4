@@ -45,6 +45,7 @@
 #include "reks_naturals.h"
 #include "reks_report.h"
 #include "reks_fon_relax.h"
+#include "reks_symmetry.h"
 #include "psi4/libfock/v.h"
 #include <vector>
 #include <memory>
@@ -259,6 +260,11 @@ class REKS : public HF {
 
     /// Adaptive level-shift + MOM-style reorder applied around the F_MO diagonalization.
     reks::OrbitalGuard orbital_guard_;
+
+    /// REKS_SYMMETRIZE: project the MOs onto the molecule's real point-group irreps.
+    /// symmetrizer_ is built only when symmetrize_ and the geometry is not C1.
+    bool symmetrize_ = false;
+    std::unique_ptr<reks::OrbitalSymmetrizer> symmetrizer_;
 
     /// TRAH combined solver (joint orbital+FON).
     bool use_trah_ = false;                    ///< Use TRAH combined solver
