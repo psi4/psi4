@@ -49,11 +49,14 @@ struct Result {
 /// SA-converged FON (re-relaxing destroys the SA minimum). fons_initial is not
 /// mutated.
 /// E_L: per-microstate energy vector, global-L indexed.
+/// symmetrize: when true, fold symmetry-partner geminal FONs (E_K swap-invariant)
+/// onto one shared value; when false, each geminal FON is minimised per config.
 /// debug_level: 0 = silent; >=1 prints the NR relaxation trace.
 Result optimize(const studio::Cassette&      si_cassette,
                            const studio::Cassette&      sa_cassette,
                            const studio::FONSnapshot&   fons_initial,
                            const std::vector<double>& E_L,
+                           bool                       symmetrize,
                            int                        debug_level = 0);
 
 }  // namespace fon_relax

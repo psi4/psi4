@@ -114,9 +114,11 @@ int find_primary_K(const studio::Cassette&  si_cassette,
 
 // N-dimensional NR for one primary-K group (K, gs) on generation side.gen.
 // Minimises E_K(x) = sum_L C_L^{K}(x) * E_L[L] over x in [LB, UB]^N where
-// x[i] = side_fons[gs[i]].p. Multistart from 2^N corner-points + start point;
-// keeps the lowest-energy result. Returns max_i |x_new[i] - x_old[i]| as the
-// outer-GS termination delta.
+// x[i] = side_fons[gs[i]].p. When symmetrize is set, symmetry-partner coords (E_K
+// invariant under their swap) are folded to one shared FON, so the minimisation
+// runs on the swap-symmetric manifold (n_red <= N classes); off -> n_red == N.
+// Multistart from 2^n_red corner-points + start point; keeps the lowest-energy
+// result. Returns max_i |x_new[i] - x_old[i]| as the outer-GS termination delta.
 //
 // Hessian diag d2E/dx_i^2 via compute_weight_derivs, off-diag d2E/dx_i dx_j
 // via compute_mixed_weight_derivs.
@@ -127,6 +129,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
                     const std::vector<double>& E_L,
                     const Config1DNR&          preset,
                     studio::FONSnapshot&         snap,
+                    bool                       symmetrize,
                     int                        debug_level) {
     const int N       = static_cast<int>(gs.size());
     const int n_micro = static_cast<int>(E_L.size());
@@ -146,10 +149,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
         si_cassette.compute_mixed_weight_derivs(gen, Kc, gi, gj, f, d2Cm);
     };
 
-    // Work buffers hoisted out of the objective lambdas so the many per-eval
-    // calls (multistart * NR iters * 3 lambdas) reuse one n_micro allocation:
-    // compute_C_L / compute_weight_derivs / compute_mixed_weight_derivs write
-    // into them by reference, no realloc.
+    // Scratch (n_micro) for compute_C_L / weight_derivs / mixed_derivs.
     std::vector<double> C_K(n_micro);
     std::vector<double> dC(n_micro), d2C(n_micro);
     std::vector<double> d2C_mixed(n_micro);
@@ -210,25 +210,104 @@ double run_nd_group(const studio::Cassette&      si_cassette,
         for (int i = 0; i < N; ++i) x_old[i] = fons[gs[i]].p;
     }
 
-    // Multistart seeds: 2^N corner-points of [LB, UB]^N plus the entry FON
-    // x_old. Same construction for every N (no piecewise branching on N).
-    // UB matches POSTSCF_UPPER_BOUND (the solver's box) so no corner sits
-    // exactly at the C_K singularity.
-    std::vector<std::vector<double>> seeds;
     const double lb = preset.lower_bound;
     const double ub = POSTSCF_UPPER_BOUND;
-    const int n_corners = 1 << N;
+
+    // Symmetry-partner classes: coords i,j are partners iff E_K is invariant under
+    // swapping x_i,x_j -- holds only when the swapped geminals' microstates are
+    // energy-degenerate (E_K carries E_L), so coords stay singletons absent such
+    // degeneracy. cls[i] = class index of coord i; n_red = number of classes.
+    std::vector<int> uf(N);
+    for (int i = 0; i < N; ++i) uf[i] = i;
+    auto uf_find = [&uf](int a) {
+        while (uf[a] != a) { uf[a] = uf[uf[a]]; a = uf[a]; }
+        return a;
+    };
+    if (symmetrize) {
+        const double span = ub - lb;
+        const double vlo[2] = { lb + 0.20 * span, lb + 0.45 * span };
+        const double vhi[2] = { lb + 0.75 * span, lb + 0.95 * span };
+        // Probe E_K at two generic in-box points and their x_i<->x_j swap; tol sits
+        // between the SCF symmetry residual (~1e-9) and real asymmetry (~1e-2).
+        for (int i = 0; i < N; ++i) {
+            for (int j = i + 1; j < N; ++j) {
+                if (uf_find(i) == uf_find(j)) continue;
+                bool symmetric = true;
+                for (int t = 0; t < 2 && symmetric; ++t) {
+                    std::vector<double> xp(N);
+                    for (int k = 0; k < N; ++k) xp[k] = ((k + t) & 1) ? vhi[t] : vlo[t];
+                    xp[i] = vlo[t];
+                    xp[j] = vhi[t];
+                    const double e0 = obj.energy(xp);
+                    std::swap(xp[i], xp[j]);
+                    const double e1 = obj.energy(xp);
+                    if (std::abs(e0 - e1) > 1e-7 * std::max(1.0, std::abs(e0)))
+                        symmetric = false;
+                }
+                if (symmetric) uf[uf_find(i)] = uf_find(j);
+            }
+        }
+    }
+    std::vector<int> cls(N);
+    std::vector<int> root_to_cls(N, -1);
+    int n_red = 0;
+    for (int i = 0; i < N; ++i) {
+        const int r = uf_find(i);
+        if (root_to_cls[r] < 0) root_to_cls[r] = n_red++;
+        cls[i] = root_to_cls[r];
+    }
+
+    // Expand a per-class coordinate vector to the full N FONs (x_i = y_cls[i]).
+    auto expand = [&cls, N](const std::vector<double>& y) {
+        std::vector<double> x(N);
+        for (int i = 0; i < N; ++i) x[i] = y[cls[i]];
+        return x;
+    };
+
+    // Reduced objective on the class coords (x_i = y_cls[i]); the fold is
+    // g_c = sum_{i in c} g_i,  H_cd = sum_{i in c, j in d} H_ij.
+    FONObjective obj_red;
+    obj_red.ndim = n_red;
+    obj_red.energy = [&obj, expand](const std::vector<double>& y) {
+        return obj.energy(expand(y));
+    };
+    obj_red.gradient = [&obj, expand, &cls, N, n_red](const std::vector<double>& y) {
+        const std::vector<double> gx = obj.gradient(expand(y));
+        std::vector<double> g(n_red, 0.0);
+        for (int i = 0; i < N; ++i) g[cls[i]] += gx[i];
+        return g;
+    };
+    obj_red.hessian = [&obj, expand, &cls, N, n_red](const std::vector<double>& y) {
+        const std::vector<double> Hx = obj.hessian(expand(y));
+        std::vector<double> H(static_cast<size_t>(n_red) * n_red, 0.0);
+        for (int i = 0; i < N; ++i)
+            for (int j = 0; j < N; ++j)
+                H[cls[i] * n_red + cls[j]] += Hx[i * N + j];
+        return H;
+    };
+
+    // Reduced entry point: project x_old onto the symmetric manifold (class mean).
+    std::vector<double> y_old(n_red, 0.0);
+    std::vector<int> csize(n_red, 0);
+    for (int i = 0; i < N; ++i) { y_old[cls[i]] += x_old[i]; ++csize[cls[i]]; }
+    for (int c = 0; c < n_red; ++c) y_old[c] /= csize[c];
+
+    // Multistart seeds: 2^n_red corner-points of [LB, UB]^n_red plus y_old; every
+    // seed lies on the symmetric manifold. UB matches POSTSCF_UPPER_BOUND (the
+    // solver's box) so no corner sits exactly at the C_K singularity.
+    std::vector<std::vector<double>> seeds;
+    const int n_corners = 1 << n_red;
     seeds.reserve(static_cast<size_t>(n_corners) + 1);
     for (int mask = 0; mask < n_corners; ++mask) {
-        std::vector<double> s(N);
-        for (int i = 0; i < N; ++i) s[i] = ((mask >> i) & 1) ? ub : lb;
+        std::vector<double> s(n_red);
+        for (int c = 0; c < n_red; ++c) s[c] = ((mask >> c) & 1) ? ub : lb;
         seeds.push_back(std::move(s));
     }
-    seeds.push_back(x_old);
+    seeds.push_back(y_old);
 
     // 1D uses raw NR + clamp; 2D+ uses line-search.
     auto mcfg = make_microsolver_config(preset,
-                                        /*use_line_search=*/(N >= 2),
+                                        /*use_line_search=*/(n_red >= 2),
                                         debug_level);
 
     auto fmt_g_list = [&gs, N]() {
@@ -252,33 +331,32 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     };
 
     double best_E = std::numeric_limits<double>::infinity();
-    std::vector<double> best_x = x_old;
+    std::vector<double> best_y = y_old;
     for (const auto& seed : seeds) {
-        FONMicroSolver solver(N);
-        auto result = solver.solve(obj, seed, mcfg);
-        // result.energy holds the energy at result.fon -- no need to call
-        // obj.energy() again (avoids one extra compute_C_L per multistart).
+        FONMicroSolver solver(n_red);
+        auto result = solver.solve(obj_red, seed, mcfg);
         if (result.energy < best_E) {
             best_E = result.energy;
-            best_x = result.fon;
+            best_y = result.fon;
         }
         if (debug_level >= 1) {
-            const std::string seed_str = fmt_vec(seed);
+            const std::string seed_str = fmt_vec(expand(seed));
             const std::string g_str = fmt_g_list();
             for (const auto& it : result.history) {
                 outfile->Printf("  fon_relax %c K=%d g=[%s] seed=[%s] "
                                 "iter=%d fon=[%s] energy=%.10f grad_norm=%.2e step_norm=%.2e\n",
                                 side.name, K, g_str.c_str(), seed_str.c_str(),
-                                it.iter, fmt_vec(it.fon).c_str(), it.energy,
+                                it.iter, fmt_vec(expand(it.fon)).c_str(), it.energy,
                                 it.grad_norm, it.step_norm);
             }
             outfile->Printf("  fon_relax %c K=%d g=[%s] seed=[%s] "
                             "FINAL iter=%d fon=[%s] energy=%.10f conv=%d\n",
                             side.name, K, g_str.c_str(), seed_str.c_str(),
-                            result.nr_iterations, fmt_vec(result.fon).c_str(),
+                            result.nr_iterations, fmt_vec(expand(result.fon)).c_str(),
                             result.energy, result.converged ? 1 : 0);
         }
     }
+    const std::vector<double> best_x = expand(best_y);
     {
         std::vector<double> tmp = best_x;
         write_x(tmp);
@@ -299,6 +377,7 @@ void optimize_side(const studio::Cassette&      si_cassette,
                    const SideOps&             side,
                    const std::vector<double>& E_L,
                    studio::FONSnapshot&         snap,
+                   bool                       symmetrize,
                    int                        debug_level) {
     std::map<int, std::vector<int>> groups;
     const std::vector<int>& sa_active = side.active(sa_cassette);
@@ -316,7 +395,7 @@ void optimize_side(const studio::Cassette&      si_cassette,
         for (const auto& kv : groups) {
             max_delta = std::max(max_delta,
                 run_nd_group(si_cassette, kv.first, kv.second, side,
-                             E_L, preset, snap, debug_level));
+                             E_L, preset, snap, symmetrize, debug_level));
         }
         if (debug_level >= 1) {
             outfile->Printf("  fon_relax %c outer=%d max_delta=%.2e\n",
@@ -332,13 +411,14 @@ Result optimize(const studio::Cassette&      si_cassette,
                            const studio::Cassette&      sa_cassette,
                            const studio::FONSnapshot&   fons_initial,
                            const std::vector<double>& E_L,
+                           bool                       symmetrize,
                            int                        debug_level) {
     studio::FONSnapshot snap = fons_initial;
     // Relax every FON generation the SI cassette carries (n, m, u, ...): each is
     // an independent block-coordinate side, all driven by the same N-dim NR.
     for (int gen = 0; gen < si_cassette.n_generations(); ++gen) {
         SideOps side{ gen, studio::generation_letter(gen) };
-        optimize_side(si_cassette, sa_cassette, side, E_L, snap, debug_level);
+        optimize_side(si_cassette, sa_cassette, side, E_L, snap, symmetrize, debug_level);
     }
     return Result{ std::move(snap.layers) };
 }

@@ -3074,7 +3074,7 @@ void REKS::compute_si() {
         // keep their SA-converged value.
         ScopedStage _ss_fr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "fon_relax");
         auto post = reks::fon_relax::optimize(
-            union_cassette, sa_cassette_, reel_.fon_state, reel_.E_L, reks_debug_);
+            union_cassette, sa_cassette_, reel_.fon_state, reel_.E_L, symmetrize_, reks_debug_);
         reel_.fon_state.layers = std::move(post.layers);
     }
 
