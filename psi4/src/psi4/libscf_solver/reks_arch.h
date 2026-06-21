@@ -47,8 +47,7 @@ enum class Variant {
     Reks66_Scheme0_Spin0
 };
 
-/// Maximum number of FON generations (openness orders) the runtime stores:
-/// n, m, u, v, w -> REKS up to (10,10). Beyond this raises at catalog build.
+/// Maximum FON generations (openness orders): n, m, u, v, w; covers REKS up to (10,10).
 inline constexpr int kMaxGen = 5;
 
 struct GeminalFON {
@@ -59,34 +58,31 @@ struct GeminalFON {
 struct FONSnapshot {
     /// Generation-indexed FON storage: layers[gen][g] is the FON of geminal slot
     /// g in generation gen (gen = openness order: 0=n PPS, 1=m OSS, 2=u DOSS, ...).
-    /// Each generation is an independent variational set on the same geminal slots.
     std::array<std::vector<GeminalFON>, kMaxGen> layers;
 };
 
-using DeltaKey      = int;
-using LagrangianKey = int;
-
-struct EriPair {
-    int p = -1;
-    int q = -1;
-};
-inline constexpr bool operator==(const EriPair& a, const EriPair& b) {
-    return a.p == b.p && a.q == b.q;
-}
+using DeltaKey = int;
 
 struct DiagDeps {
     std::vector<int>                          microstate_writes;
     std::array<std::vector<int>, kMaxGen>     geminal_reads;   ///< [gen] -> slots read
 };
 
+/// Non-owning view of a run of ints.
+struct IntSpan {
+    const int* data = nullptr;
+    int        n    = 0;
+    constexpr const int* begin() const noexcept { return data; }
+    constexpr const int* end()   const noexcept { return data + n; }
+    constexpr bool       empty() const noexcept { return n == 0; }
+    constexpr int        size()  const noexcept { return n; }
+};
+
 struct PairDeps {
-    /// Complete F_MO[L] footprint of this pair's off-diagonal element: the L read from
-    /// E_L[L] plus the L1/L2 carriers of its K2b_Fock deltas, already unioned.
-    std::vector<int>                       fock_footprint;
-    std::array<std::vector<int>, kMaxGen>  geminal_reads;   ///< [gen] -> slots read
-    std::vector<DeltaKey>      delta_reads;
-    std::vector<LagrangianKey> lagrangian_reads;
-    std::vector<EriPair>       eri_reads;          ///< active-orbital ERI pairs (i<=j)
+    /// Microstate indices L whose F_MO[L] this off-diagonal element reads.
+    IntSpan fock_footprint;
+    IntSpan geminal_reads[kMaxGen];   ///< [gen] -> slots read; index == absolute FON generation
+    IntSpan delta_reads;
 };
 
 inline constexpr int kMaxActiveOrb = 8;  ///< covers REKS up to (8,8)
@@ -116,8 +112,10 @@ struct LagrangianPair {
     int orb_to   = 0;
 };
 
+// Off-diagonal integral forms. Equation/appendix numbers refer to M. Filatov,
+// T. J. Martinez, K. S. Kim, J. Chem. Phys. 147, 064104 (2017).
 enum class DeltaKind : int {
-    K2b_Fock = 0,   ///< Filatov 2017 eqs. B2 + B38-B49 Fock-difference form
+    K2b_Fock = 0,   ///< Fock-difference form, Eqs. B2 + B38-B49
     K2b_ERI  = 1,   ///< ERI fallback when no clean (L1, L2) microstate pair exists
     K2c_ERI  = 2    ///< 4-distinct-orbital ERI
 };
@@ -129,13 +127,83 @@ struct DeltaSpec {
     int         L2;            ///< clean Ms=+1 microstate (K2b_Fock); else -1
     int         sign;          ///< +1 if common in alpha of L1; -1 if in beta; 0 for ERI kinds
     int         eri_idx[4];    ///< (i1, i2, i3, i4) active-orbital indices for ERI kinds; else {-1, -1, -1, -1}
-    const char* label;         ///< canonical "<pair1>_<pair2>", e.g. "ab_ad"; debug/diff only
+    const char* label;         ///< canonical "<pair1>_<pair2>", e.g. "ab_ad"
 };
+
+// Unified data-form IR. Every per-element REKS value formula -- an off-diagonal
+// Hamiltonian element, a diabatic 1-RDM block cell, an overlap, a config weight
+// C_L -- is one shape: a signed sum of terms, each coeff * product(FON factors)
+// * optional payload.
+//
+// kFonSqrtGroup forms the LINEAR product of its radicand window first, then takes
+// ONE std::sqrt of the group: sqrt(a*b*c).
+
+enum FonKind : int {
+    kFonLinear    = 0,   // * (use_q ? q : p)
+    kFonSqrtGroup = 1,   // * sqrt( prod over radicand window of (use_q ? q : p) )
+    kFonFinterp   = 2    // * f_interp(p * q)
+};
+
+struct FonSlot {         // one geminal read: fons.layers[gen][g].p (or .q)
+    int gen;             // FON generation (n=0, m=1, u=2, v=3, w=4)
+    int g;               // global geminal slot
+    int use_q;           // read .q instead of .p (LINEAR / SQRT radicand only)
+};
+
+struct FonFactor {       // one multiplicative factor of a term
+    int kind;            // FonKind
+    int slot;            // kFonLinear / kFonFinterp: index into the shard FonSlot pool
+    int rad_off;         // kFonSqrtGroup: window [rad_off, rad_off+rad_n) into FonSlot pool
+    int rad_n;           // kFonSqrtGroup: radicand length (>=1); 0 for non-group kinds
+};
+
+enum PayloadKind : int {
+    kPayNone   = 0,      // pure FON product (S-overlap, RDM cell, weight)
+    kPayEnergy = 1,      // * E_L[idx]
+    kPayLagr   = 2,      // * lagrangians[idx]
+    kPayDelta  = 3,      // * deltas[idx]
+    kPayEri    = 4       // * (p,q|r,s);  idx -> ERI_AUX[] (4 orbital ints + is_k2b)
+};
+
+struct Term {            // coeff * prod(fon[fon_off .. fon_off+fon_n]) * payload
+    double coeff;
+    int    fon_off;      // window into the shard FonFactor pool
+    int    fon_n;
+    int    payload;      // PayloadKind
+    int    idx;          // L / w / delta index;  kPayEri: row index into ERI_AUX[]
+};
+
+// Scalar element: one (K_i,K_j) of H or S.
+struct ElemRow {
+    int key_i, key_j;            // pair key. H: key_i < key_j (off-diagonal-only).
+                                 // S: key_i <= key_j -- carries DIAGONAL rows (key_i==key_j).
+    int term_off, term_n;        // window into shard Term pool
+    const FonFactor* fon_pool;   // shard-local bases, bound at catalog assembly
+    const FonSlot*   slot_pool;
+    const Term*      terms;
+    int  has_scaling;            // 1 if this element carries the empirical scaling
+                                 // H_kl <- p1 H_kl exp(-p2 (E_k - E_l)^4); Eq. B50 of
+                                 // Filatov, Martinez, Kim, J. Chem. Phys. 147, 064104 (2017)
+};
+
+// Block / vector output: RDM (cells over (p,q)) AND weights (cells over (config, L)).
+struct Cell   { int p, q; int term_off, term_n; };   // RDM: out[p*N+q]; weight: p=L, q=-1
+struct BlockRow {
+    int key_i, key_j;            // RDM: (K_i,K_j);  weight: key_i=K, key_j=-1
+    int cell_off, cell_n;        // window into shard Cell pool
+    const FonFactor* fon_pool;
+    const FonSlot*   slot_pool;
+    const Cell*      cells;
+    const Term*      terms;
+};
+
+// ERI auxiliary table (H-only; one row per kPayEri term); Term.idx indexes it.
+struct EriAux { int p, q, r, s; int is_k2b; };   // shard-local
 
 struct CatalogData {
     int n_microstates;
     int n_configs;
-    int n_geminals;              ///< total geminal slots in the catalog; slot g names a (scheme, pair), generation-independent
+    int n_geminals;              ///< slot g names a (scheme, pair), generation-independent
     int n_generations;           ///< number of FON generations = active pairs M/2
     int n_lagrangian_pairs;
     int n_active_orbitals;
@@ -151,7 +219,8 @@ struct CatalogData {
     int                     n_delta_specs;            ///< 0 if the variant has no off-diagonal delta integrals
     const DeltaSpec*        delta_specs;              ///< length n_delta_specs
 
-    /// (K_i, K_j) pairs (K_i < K_j) that need a B50 ERI tile.
+    /// (K_i, K_j) pairs (K_i < K_j) that need an Eq. B50 ERI tile (empirical scaling
+    /// of Filatov, Martinez, Kim, J. Chem. Phys. 147, 064104 (2017)).
     int                     n_b50_pairs;
     const std::pair<int,int>* b50_pairs;
 

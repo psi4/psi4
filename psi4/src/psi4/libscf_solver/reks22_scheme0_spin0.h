@@ -34,19 +34,8 @@ namespace psi {
 namespace reks {
 namespace studio {
 
-// REKS(2,2) Scheme 0 Spin 0 Catalog: covers SA + SI subclasses with MAX
-// dimensions (n_micro=4, n_cfg=3, n_geminals=1, n_generations=2, n_lagr=1).
-//
-// Config K indices (def strings, catalog order):
-//   0   PPS1  A[(core) Psi_0(a,b) ]
-//   1   OSS1  A[(core) Psi_1(a,b) ]
-//   2   DES1  A[(core) Psi_2(a,b) ]
-//
-// Microstate L indices:
-//   0 = |a,a_|  (CS)
-//   1 = |b,b_|  (CS)
-//   2 = |a,b_|  (OS)
-//   3 = |a,b|  (OS)
+// REKS(2,2) scheme 0 spin 0 catalog. n_micro=4, n_cfg=3, n_geminals=1,
+// n_generations=2, n_lagr=1.
 
 Catalog make_studio_reks22_scheme0_spin0();
 
