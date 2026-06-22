@@ -527,6 +527,14 @@ class REKS : public HF {
     void finalize() override;         ///< Clean up UV potential
     void print_orbitals() override;   ///< 3-section print: Core / Active (with FON) / Virtual
 
+    /// Global 0-based energy rank of every MO (irrep 0; REKS is C1). Single source
+    /// of truth for the energy-rank labels shared by the orbital-energy block, the
+    /// FON table, and Table B.
+    std::vector<int> mo_energy_rank() const;
+
+    /// Energy-rank symmetry label ("5A","10A",...) for each active slot k = 0..M-1.
+    std::vector<std::string> active_orbital_labels() const;
+
     /// (ij|kl) MO ERI tiles for the canonical pairs (k<=l) in rank1_pairs.
     /// Precondition: rank1_pairs canonical and strictly sorted.
     [[nodiscard]] reks::ActiveEriTiles compute_active_mo_eri(

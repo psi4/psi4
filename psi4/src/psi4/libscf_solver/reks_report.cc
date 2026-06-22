@@ -175,8 +175,9 @@ void print_studio_setup(const studio::Cassette& sa, int spin, int n_core,
                     N, M, sa.scheme(), spin, spin_name(spin).c_str());
     outfile->Printf("      Active space       %d electrons in %d orbitals,  core %d\n",
                     N, M, n_core);
+    // 1-based MO index + irrep ("A": REKS forces C1).
     outfile->Printf("      Active MO indices  ");
-    for (int idx : active_mo_indices) outfile->Printf("%d ", idx);
+    for (int idx : active_mo_indices) outfile->Printf("%dA ", idx + 1);
     outfile->Printf("\n\n");
 }
 
