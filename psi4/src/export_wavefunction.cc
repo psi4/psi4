@@ -505,8 +505,8 @@ void export_wavefunction(py::module& m) {
 
     m.def(
         "reks_config_catalog",
-        [](int N, int M, int scheme, int spin) {
-            const auto cat = reks::studio::make_catalog(N, M, scheme, spin);
+        [](int N, int M, int spin) {
+            const auto cat = reks::studio::make_catalog(N, M, spin);
             const auto* d = cat.data;
             py::list out;
             for (int i = 0; i < d->n_configs; ++i) {
@@ -517,8 +517,8 @@ void export_wavefunction(py::module& m) {
             return out;
         },
         "REKS catalog as a list of (config_index, name, definition) for variant "
-        "(N, M, scheme, spin). Names match the SI report config labels.",
-        "N"_a, "M"_a, "scheme"_a = 0, "spin"_a = 0);
+        "(N, M, spin). Names match the SI report config labels.",
+        "N"_a, "M"_a, "spin"_a = 0);
 
     /// EP2 functions
     py::class_<dfep2::DFEP2Wavefunction, std::shared_ptr<dfep2::DFEP2Wavefunction>, Wavefunction>(

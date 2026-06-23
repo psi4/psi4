@@ -91,10 +91,9 @@ class ScopedStage {
 std::vector<std::string> default_sa_config_names(const reks::studio::Catalog& s) {
     using reks::studio::Variant;
     switch (s.variant) {
-        case Variant::Reks22_Scheme0_Spin0: return {"PPS1", "OSS1"};
-        case Variant::Reks44_Scheme0_Spin0: return {"PPS1", "OSS1", "OSS2"};
-        case Variant::Reks44_Scheme1_Spin0: return {"PPS1", "OSS1", "OSS2"};
-        case Variant::Reks66_Scheme0_Spin0: return {"PPS1", "OSS1", "OSS2", "OSS3"};
+        case Variant::Reks22_Spin0: return {"PPS1", "OSS1"};
+        case Variant::Reks44_Spin0: return {"PPS1", "OSS1", "OSS2"};
+        case Variant::Reks66_Spin0: return {"PPS1", "OSS1", "OSS2", "OSS3"};
     }
     throw PSIEXCEPTION("default_sa_config_names: unknown Catalog::variant");
 }
@@ -2378,17 +2377,16 @@ void REKS::reks_common_init() {
 
     if (!options_["REKS"].has_changed()) {
         reks::report::input_error(
-            "REKS active space not specified: set the 'reks' option to [N, M, S, scheme].");
+            "REKS active space not specified: set the 'reks' option to [N, M, S].");
     }
-    if (options_["REKS"].size() != 4) {
+    if (options_["REKS"].size() != 3) {
         reks::report::input_error(
-            "REKS: the 'reks' option must have exactly 4 elements [N, M, S, scheme], got " +
+            "REKS: the 'reks' option must have exactly 3 elements [N, M, S], got " +
             std::to_string(options_["REKS"].size()) + ".");
     }
     const int reks_N      = static_cast<int>(options_["REKS"][0].to_double());
     const int reks_M      = static_cast<int>(options_["REKS"][1].to_double());
     const int reks_S      = static_cast<int>(options_["REKS"][2].to_double());
-    const int reks_scheme = static_cast<int>(options_["REKS"][3].to_double());
 
     if (reks_S + 1 != multiplicity_) {
         reks::report::input_error(
@@ -2397,14 +2395,14 @@ void REKS::reks_common_init() {
             ", but the molecule multiplicity is " + std::to_string(multiplicity_) + ".");
     }
 
-    if (!reks::studio::variant_supported(reks_N, reks_M, reks_scheme, reks_S)) {
+    if (!reks::studio::variant_supported(reks_N, reks_M, reks_S)) {
         reks::report::input_error(
             "REKS variant [N=" + std::to_string(reks_N) + ", M=" + std::to_string(reks_M) +
-            ", S=" + std::to_string(reks_S) + ", scheme=" + std::to_string(reks_scheme) +
-            "] is not registered. Registered [N,M,S,scheme] variants: " +
+            ", S=" + std::to_string(reks_S) +
+            "] is not registered. Registered [N,M,S] variants: " +
             reks::studio::supported_variants_str() + ".");
     }
-    catalog_ = reks::studio::make_catalog(reks_N, reks_M, reks_scheme, reks_S);
+    catalog_ = reks::studio::make_catalog(reks_N, reks_M, reks_S);
 
     // Core = Ncore doubly occupied orbitals holding nelectron - N electrons:
     // require (nelectron - N) even and >= 0, and Ncore + M <= nmo.
@@ -2744,9 +2742,9 @@ void REKS::reks_common_init() {
                                            functional_->needs_xc());
 
     if (reks_debug_ >= 1) {
-        outfile->Printf("  [REKS_INIT] N=%d M=%d S=%d scheme=%d | "
+        outfile->Printf("  [REKS_INIT] N=%d M=%d S=%d | "
                         "sa_Ks.size=%zu si_cassettes=%zu G=%d\n",
-                        reks_N, reks_M, reks_S, reks_scheme,
+                        reks_N, reks_M, reks_S,
                         sa_cassette_.K_indices.size(), si_cassettes_.size(),
                         sa_cassette_.n_orbitals_per_geminal());
     }
@@ -3114,18 +3112,13 @@ void REKS::compute_si() {
     }
 
     // FON-independent element pool, built once over the cassette union. The
-    // active-orbital ERI tiles and the deltas depend only on the converged
-    // orbitals, so they are shared across all SI cassettes.
+    // active-orbital ERI tiles depend only on the converged orbitals, so they
+    // are shared across all SI cassettes.
     reks::ActiveEriTiles active_eri_pool;
     if (!call_sheet_.eri_pairs.empty())
         active_eri_pool = compute_active_mo_eri(active_mo_indices_, call_sheet_.eri_pairs);
-    std::vector<double> deltas_pool;
-    if (!si_cassettes_.empty())
-        deltas_pool = reks::si::build_delta_pool(
-            si_cassettes_.front(), call_sheet_.delta_keys,
-            reel_.F_MO_arows_a_L, reel_.F_MO_arows_b_L,
-            active_mo_indices_, active_eri_pool);
 
+    // SI H/S built from SCF-catalog coupling tables via cassette.pairs()/fon_pool().
     for (size_t k = 0; k < si_cassettes_.size(); ++k) {
         const reks::studio::Cassette& cassette = si_cassettes_[k];
 
@@ -3134,8 +3127,10 @@ void REKS::compute_si() {
         {
             ScopedStage _ss_cse(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "compute_SI_energies");
             reks::si::build_hamiltonian(
-                reel_, cassette, reel_.E_L, deltas_pool,
-                reel_.lagrangians, functional_->x_alpha(), H_si, n_out);
+                reel_, cassette, reel_.E_L,
+                reel_.lagrangians, functional_->x_alpha(), H_si, n_out,
+                &reel_.F_MO_arows_a_L, &reel_.F_MO_arows_b_L,
+                &active_mo_indices_, &active_eri_pool);
             reks::si::build_overlap(
                 reel_, cassette, S_si, n_overlap);
             si_results_[k] = reks::si::diagonalize(

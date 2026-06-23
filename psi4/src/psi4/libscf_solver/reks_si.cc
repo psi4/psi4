@@ -29,6 +29,7 @@
 #include "reks_si.h"
 #include "reks_si_types.h"
 #include "reks_math.h"
+#include "reks_studio_eval.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
 
@@ -44,68 +45,17 @@ namespace psi {
 namespace reks {
 namespace si {
 
-// Delta entries by spec kind:
-//
-// K2b_Fock: deltas[i] = 0.5 * (sign * D[L1] + D[L2]) at arows(r, q),
-//     r = active-order row fock_orbs[0], q = MO column
-//     active_mo_indices[fock_orbs[1]]. D[L] = F_beta_MO[L] - F_alpha_MO[L].
-//     sign = +1 when the common active orbital lives in alpha of L1,
-//            -1 when it lives in beta. See Filatov 2017 eqs. B2 + B38-B49.
-//
-// K2c_ERI: active_eri.at(eri_idx[0], eri_idx[1], eri_idx[2], eri_idx[3]).
-// F_arows_*_L hold the active rows of the per-L MO Fock (row a_idx = MO
-// active_mo_indices[a_idx]). K2b_Fock deltas read only active x active elements.
-std::vector<double> build_delta_pool(
-    const studio::Cassette&             spec_cassette,
-    const std::vector<int>&           delta_keys,
-    const std::vector<SharedMatrix>&  F_arows_a_L,
-    const std::vector<SharedMatrix>&  F_arows_b_L,
-    const std::vector<int>&           active_mo_indices,
-    const ActiveEriTiles&             active_eri) {
-    const int n_specs = spec_cassette.n_delta_specs();
-    std::vector<double> deltas(static_cast<size_t>(n_specs), 0.0);
-
-    // deltas stays full-size (n_specs) so spec-indexed reads land at the right
-    // slot. active_eri is scoped to the union ERI pairs, so every K2c spec here
-    // has a tile.
-    for (int i : delta_keys) {
-        const studio::DeltaSpec& spec = spec_cassette.delta_spec(i);
-        switch (spec.kind) {
-            case studio::DeltaKind::K2b_Fock: {
-                // F_MO symmetric: row by active-order index, column by MO index.
-                const int r  = spec.fock_orbs[0];
-                const int q  = active_mo_indices[spec.fock_orbs[1]];
-                const int L1 = spec.L1;
-                const int L2 = spec.L2;
-                const double D_L1 = (*F_arows_b_L[L1])(r, q) - (*F_arows_a_L[L1])(r, q);
-                const double D_L2 = (*F_arows_b_L[L2])(r, q) - (*F_arows_a_L[L2])(r, q);
-                deltas[i] = 0.5 * (spec.sign * D_L1 + D_L2);
-                break;
-            }
-            case studio::DeltaKind::K2c_ERI: {
-                deltas[i] = active_eri.at(spec.eri_idx[0], spec.eri_idx[1],
-                                          spec.eri_idx[2], spec.eri_idx[3]);
-                break;
-            }
-            case studio::DeltaKind::K2b_ERI: {
-                throw std::runtime_error(
-                    "REKS Studio si::build_delta_pool: K2b_ERI kind "
-                    "is not emitted by any registered variant; spec label='" +
-                    std::string(spec.label ? spec.label : "?") + "'");
-            }
-        }
-    }
-    return deltas;
-}
-
 void build_hamiltonian(const studio::Reel&                 reel,
                             const studio::Cassette&             si_cassette,
                             const std::vector<double>&        E_L,
-                            const std::vector<double>&        deltas,
                             const std::vector<double>&        lagrangians,
                             double                            hf_exchange_fraction,
                             std::vector<double>&              H,
-                            int&                              n_out) {
+                            int&                              n_out,
+                            const std::vector<SharedMatrix>*  F_arows_a_L,
+                            const std::vector<SharedMatrix>*  F_arows_b_L,
+                            const std::vector<int>*           active_mo_indices,
+                            const ActiveEriTiles*             active_eri) {
     const int n = static_cast<int>(si_cassette.K_indices.size());
     n_out = n;
     H.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
@@ -123,12 +73,28 @@ void build_hamiltonian(const studio::Reel&                 reel,
         H[i * n + i] = E_K;
     }
 
+    // Pair lookup by global (K_lo, K_hi); -1 = no coupling tables (H_ij = 0).
+    const int n_configs = si_cassette.n_configs();
+    std::vector<int> pair_of(
+        static_cast<size_t>(n_configs) * n_configs, -1);
+    for (int p = 0; p < si_cassette.n_pairs(); ++p) {
+        const studio::coupling::PairCoupling& pe = si_cassette.pairs()[p];
+        pair_of[static_cast<size_t>(pe.K_i) * n_configs + pe.K_j] = p;
+    }
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
         for (int j = i + 1; j < n; ++j) {
             const int K_j = si_cassette.K_indices[j];
-            const double H_ij = si_cassette.compute_H_offdiag(
-                K_i, K_j, reel.fon_state, E_L, deltas, lagrangians);
+            const int lo = (K_i < K_j) ? K_i : K_j;
+            const int hi = (K_i < K_j) ? K_j : K_i;
+            const int p = pair_of[static_cast<size_t>(lo) * n_configs + hi];
+            double H_ij = 0.0;
+            if (p >= 0) {
+                H_ij = studio::coupling::eval_pair_H(
+                    si_cassette.pairs()[p], si_cassette.fon_pool(), reel.fon_state, E_L,
+                    *F_arows_a_L, *F_arows_b_L, *active_mo_indices,
+                    *active_eri, lagrangians);
+            }
             H[i * n + j] = H_ij;
             H[j * n + i] = H_ij;
         }

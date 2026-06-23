@@ -29,11 +29,14 @@
 #include "reks_arch.h"
 
 #include "reks_cassette.h"
-#include "reks22_scheme0_spin0.h"
-#include "reks44_scheme0_spin0.h"
-#include "reks44_scheme1_spin0.h"
-#include "reks66_scheme0_spin0.h"
+#include "reks_studio_eval.h"
+#include "reks_si_types.h"
+#include "reks_math.h"
+#include "reks_catalog/reks22_spin0.h"
+#include "reks_catalog/reks44_spin0.h"
+#include "reks_catalog/reks66_spin0.h"
 
+#include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/exception.h"
 
 #include <algorithm>
@@ -47,16 +50,15 @@ namespace psi {
 namespace reks {
 namespace studio {
 
-bool variant_supported(int N, int M, int scheme, int spin) {
-    if (N == 2 && M == 2 && scheme == 0 && spin == 0) return true;
-    if (N == 4 && M == 4 && scheme == 0 && spin == 0) return true;
-    if (N == 4 && M == 4 && scheme == 1 && spin == 0) return true;
-    if (N == 6 && M == 6 && scheme == 0 && spin == 0) return true;
+bool variant_supported(int N, int M, int spin) {
+    if (N == 2 && M == 2 && spin == 0) return true;
+    if (N == 4 && M == 4 && spin == 0) return true;
+    if (N == 6 && M == 6 && spin == 0) return true;
     return false;
 }
 
 std::string supported_variants_str() {
-    return "[2,2,0,0], [4,4,0,0], [4,4,0,1], [6,6,0,0]";
+    return "[2,2,0], [4,4,0], [6,6,0]";
 }
 
 // The joint FON Hessian is block-diagonal across generations only if no config's
@@ -94,17 +96,15 @@ std::string fon_array_name(int gen) {
     return std::string("REKS ") + up + "_FON";
 }
 
-Catalog make_catalog(int N, int M, int scheme, int spin) {
+Catalog make_catalog(int N, int M, int spin) {
     Catalog s;
-    if (N == 2 && M == 2 && scheme == 0 && spin == 0) s = make_studio_reks22_scheme0_spin0();
-    else if (N == 4 && M == 4 && scheme == 0 && spin == 0) s = make_studio_reks44_scheme0_spin0();
-    else if (N == 4 && M == 4 && scheme == 1 && spin == 0) s = make_studio_reks44_scheme1_spin0();
-    else if (N == 6 && M == 6 && scheme == 0 && spin == 0) s = make_studio_reks66_scheme0_spin0();
+    if (N == 2 && M == 2 && spin == 0) s = make_studio_reks22_spin0();
+    else if (N == 4 && M == 4 && spin == 0) s = make_studio_reks44_spin0();
+    else if (N == 6 && M == 6 && spin == 0) s = make_studio_reks66_spin0();
     else
         throw std::runtime_error(
             "make_catalog: variant (N=" + std::to_string(N) +
             ",M=" + std::to_string(M) +
-            ",scheme=" + std::to_string(scheme) +
             ",spin=" + std::to_string(spin) + ") not registered");
     assert_fon_layer_separability(s);
     return s;
@@ -152,10 +152,9 @@ int config_index_by_name(const Catalog& s, const std::string& name) {
 
 bool has_diabatic_rdm(Variant v) {
     switch (v) {
-        case Variant::Reks22_Scheme0_Spin0: return true;
-        case Variant::Reks44_Scheme0_Spin0: return true;
-        case Variant::Reks44_Scheme1_Spin0: return true;
-        case Variant::Reks66_Scheme0_Spin0: return true;
+        case Variant::Reks22_Spin0: return true;
+        case Variant::Reks44_Spin0: return true;
+        case Variant::Reks66_Spin0: return true;
     }
     throw PSIEXCEPTION("studio::has_diabatic_rdm: unknown variant");
 }
@@ -179,6 +178,55 @@ std::vector<LagrangianPair> lagrangian_pairs_view(const CatalogData& sd) {
     return std::vector<LagrangianPair>(
         sd.lagrangian_pairs, sd.lagrangian_pairs + sd.n_lagrangian_pairs);
 }
+
+namespace coupling {
+
+double eval_pair_H(const PairCoupling& pair,
+                   const FonFactor* fon_pool,
+                   const FONSnapshot& fons,
+                   const std::vector<double>& E_L,
+                   const std::vector<SharedMatrix>& F_arows_a_L,
+                   const std::vector<SharedMatrix>& F_arows_b_L,
+                   const std::vector<int>& active_mo_indices,
+                   const reks::ActiveEriTiles& active_eri,
+                   const std::vector<double>& lagrangians) {
+    double v = 0.0;
+    for (int t = 0; t < pair.n_e; ++t) {
+        const ETerm& e = pair.e_terms[t];
+        v += e.coeff * fon_product(fon_pool, e.fon_off, e.fon_n, fons, &f_interp)
+               * E_L[e.L];
+    }
+    for (int t = 0; t < pair.n_fock; ++t) {
+        const FockTerm& f = pair.fock_terms[t];
+        // F_MO symmetric: row by active-order index, column by MO index.
+        const SharedMatrix& F = (f.spin == 0) ? F_arows_a_L[f.L] : F_arows_b_L[f.L];
+        v += f.coeff * fon_product(fon_pool, f.fon_off, f.fon_n, fons, &f_interp)
+               * (*F)(f.p, active_mo_indices[f.q]);
+    }
+    for (int t = 0; t < pair.n_lagr; ++t) {
+        const LagrTerm& w = pair.lagr_terms[t];
+        v += w.coeff * fon_product(fon_pool, w.fon_off, w.fon_n, fons, &f_interp)
+               * lagrangians[w.w];
+    }
+    for (int t = 0; t < pair.n_eri; ++t) {
+        const EriTerm& g = pair.eri_terms[t];
+        v += g.coeff * fon_product(fon_pool, g.fon_off, g.fon_n, fons, &f_interp)
+               * active_eri.at(g.p, g.q, g.r, g.s);
+    }
+    return v;
+}
+
+double eval_pair_S(const PairCoupling& pair, const FonFactor* fon_pool,
+                   const FONSnapshot& fons) {
+    double v = 0.0;
+    for (int t = 0; t < pair.n_s; ++t) {
+        const STerm& s = pair.s_terms[t];
+        v += s.coeff * fon_product(fon_pool, s.fon_off, s.fon_n, fons, &f_interp);
+    }
+    return v;
+}
+
+}  // namespace coupling
 
 }  // namespace studio
 }  // namespace reks

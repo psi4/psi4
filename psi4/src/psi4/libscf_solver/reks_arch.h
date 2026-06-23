@@ -41,10 +41,9 @@ namespace studio {
 struct Cassette;
 
 enum class Variant {
-    Reks22_Scheme0_Spin0,
-    Reks44_Scheme0_Spin0,
-    Reks44_Scheme1_Spin0,
-    Reks66_Scheme0_Spin0
+    Reks22_Spin0,
+    Reks44_Spin0,
+    Reks66_Spin0
 };
 
 /// Maximum FON generations (openness orders): n, m, u, v, w; covers REKS up to (10,10).
@@ -157,33 +156,10 @@ struct FonFactor {       // one multiplicative factor of a term
     int rad_n;           // kFonSqrtGroup: radicand length (>=1); 0 for non-group kinds
 };
 
-enum PayloadKind : int {
-    kPayNone   = 0,      // pure FON product (S-overlap, RDM cell, weight)
-    kPayEnergy = 1,      // * E_L[idx]
-    kPayLagr   = 2,      // * lagrangians[idx]
-    kPayDelta  = 3,      // * deltas[idx]
-    kPayEri    = 4       // * (p,q|r,s);  idx -> ERI_AUX[] (4 orbital ints + is_k2b)
-};
-
-struct Term {            // coeff * prod(fon[fon_off .. fon_off+fon_n]) * payload
+struct Term {            // coeff * prod(fon[fon_off .. fon_off+fon_n])
     double coeff;
     int    fon_off;      // window into the shard FonFactor pool
     int    fon_n;
-    int    payload;      // PayloadKind
-    int    idx;          // L / w / delta index;  kPayEri: row index into ERI_AUX[]
-};
-
-// Scalar element: one (K_i,K_j) of H or S.
-struct ElemRow {
-    int key_i, key_j;            // pair key. H: key_i < key_j (off-diagonal-only).
-                                 // S: key_i <= key_j -- carries DIAGONAL rows (key_i==key_j).
-    int term_off, term_n;        // window into shard Term pool
-    const FonFactor* fon_pool;   // shard-local bases, bound at catalog assembly
-    const FonSlot*   slot_pool;
-    const Term*      terms;
-    int  has_scaling;            // 1 if this element carries the empirical scaling
-                                 // H_kl <- p1 H_kl exp(-p2 (E_k - E_l)^4); Eq. B50 of
-                                 // Filatov, Martinez, Kim, J. Chem. Phys. 147, 064104 (2017)
 };
 
 // Block / vector output: RDM (cells over (p,q)) AND weights (cells over (config, L)).
@@ -197,8 +173,44 @@ struct BlockRow {
     const Term*      terms;
 };
 
-// ERI auxiliary table (H-only; one row per kPayEri term); Term.idx indexes it.
-struct EriAux { int p, q, r, s; int is_k2b; };   // shard-local
+// Off-diagonal H_ij = <K_i|H|K_j> coupling IR: 5-channel decomposition
+// (energy, Fock, Lagrangian, ERI, overlap-FON), distinct from the diagonal Term/BlockRow IR above.
+namespace coupling {
+
+enum FonKind { kFonLinear = 0, kFonSqrt = 1, kFonFinterp = 2 };
+
+struct FonFactor {
+    int kind;    // FonKind
+    int gen;     // FON generation (n=0, m=1, u=2, ...)
+    int g;       // global geminal slot
+    int use_q;   // LINEAR/SQRT: read .q; FINTERP reads p*q (field unused)
+};
+
+// coeff * prod(fons) * E_L[L]
+struct ETerm   { int L; double coeff; int fon_off; int fon_n; };
+// coeff * prod(fons) * F^spin_L[p, q]   (spin: 0 = alpha, 1 = beta)
+struct FockTerm{ int L; int spin; int p; int q;
+                 double coeff; int fon_off; int fon_n; };
+// coeff * prod(fons) * W[w]   (SA-ensemble lagrangian read; w indexes
+// reel.lagrangians / lagrangian_pair(w)).
+struct LagrTerm{ int w; double coeff; int fon_off; int fon_n; };
+// coeff * prod(fons) * (p,q|r,s)   spatial Mulliken active-orbital ERI.
+struct EriTerm { int p; int q; int r; int s;
+                 double coeff; int fon_off; int fon_n; };
+// coeff * prod(fons)   (pure-FON overlap term)
+struct STerm   { double coeff; int fon_off; int fon_n; };
+
+struct PairCoupling {
+    int K_i, K_j;            // config pair, energy-catalog K-order, K_i < K_j
+    int has_scaling;         // element carries an empirical damping header
+    const ETerm*    e_terms;    int n_e;
+    const FockTerm* fock_terms; int n_fock;
+    const LagrTerm* lagr_terms; int n_lagr;
+    const EriTerm*  eri_terms;  int n_eri;
+    const STerm*    s_terms;    int n_s;
+};
+
+}  // namespace coupling
 
 struct CatalogData {
     int n_microstates;
@@ -230,6 +242,14 @@ struct CatalogData {
     /// SI config wavefunction def strings, parallel to si_config_names
     /// (length = n_configs); nullptr when the variant supplies none.
     const char* const* si_config_defs;
+
+    /// Off-diagonal (K_i < K_j) coupling entries for the SI-Hamiltonian VALUE.
+    int                            n_pairs;
+    const coupling::PairCoupling*  pairs;       // length n_pairs
+    /// Global product-interned FON-factor pool; coupling terms index it via
+    /// (fon_off, fon_n). Variants with no off-diagonal coupling: {0, nullptr}.
+    int                            n_fon_pool;
+    const coupling::FonFactor*     fon_pool;     // length n_fon_pool
 };
 
 struct CatalogFns {
@@ -246,12 +266,6 @@ struct CatalogFns {
                                              std::vector<double>& d2C);
 
     const PairDeps* (*pair_deps_lookup)(int K_i, int K_j);
-
-    double (*compute_H_offdiag)(int K_i, int K_j,
-                                const FONSnapshot& fons,
-                                const std::vector<double>& E_L,
-                                const std::vector<double>& deltas,
-                                const std::vector<double>& lagrangians);
 
     void   (*compute_RDM_block)(int K_i, int K_j,
                                 const FONSnapshot& fons,
@@ -278,7 +292,7 @@ struct Catalog {
     const CatalogFns*   fns;
 };
 
-Catalog make_catalog(int N, int M, int scheme, int spin);
+Catalog make_catalog(int N, int M, int spin);
 
 /// Display letter for a FON generation index: 0->'n', 1->'m', 2->'u', 3->'v',
 /// 4->'w'. Throws if gen is outside [0, kMaxGen).
@@ -288,10 +302,10 @@ char generation_letter(int gen);
 /// gen >= 1 -> "REKS <LETTER>_FON" (M_FON, U_FON, V_FON, W_FON).
 std::string fon_array_name(int gen);
 
-/// True iff make_catalog(N, M, scheme, spin) is a registered variant.
-bool variant_supported(int N, int M, int scheme, int spin);
+/// True iff make_catalog(N, M, spin) is a registered variant.
+bool variant_supported(int N, int M, int spin);
 
-/// Registered variants formatted as "[N,M,S,scheme], ...".
+/// Registered variants formatted as "[N,M,S], ...".
 std::string supported_variants_str();
 
 /// Default SI si_cassettes: single si_cassette containing all K indices in [0, n_configs).

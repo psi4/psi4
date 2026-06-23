@@ -32,9 +32,15 @@
 #include <vector>
 
 #include "reks_arch.h"
+#include "psi4/libmints/typedefs.h"   // SharedMatrix
 
 namespace psi {
 namespace reks {
+
+// Forward-declared in namespace reks (not coupling) so eval_pair_H/S below
+// reference psi::reks::ActiveEriTiles without a full include.
+class ActiveEriTiles;
+
 namespace studio {
 
 // Variant-independent IR evaluator.
@@ -75,41 +81,13 @@ inline double fon_product(const FonFactor* fp, const FonSlot* sp, int off, int n
 }
 
 struct EvalCtx {
-    const std::vector<double>* E_L;        // null for S / RDM / weights
-    const std::vector<double>* deltas;     // null for S / RDM / weights
-    const std::vector<double>* lagrangians;// null for S / RDM / weights
-    const EriAux* eri_aux;                 // H only; null otherwise
-    const double* eri;                     // active-ERI accessor (H only)
     double (*f_interp)(double);
 };
-
-// Active ERI value at row idx.
-inline double eval_eri(const EvalCtx& ctx, int idx) {
-    const EriAux& a = ctx.eri_aux[idx];
-    (void)a;
-    return ctx.eri[idx];
-}
 
 template <typename FonsT>
 inline double eval_term(const Term& tm, const FonFactor* fp, const FonSlot* sp,
                         const FonsT& fons, const EvalCtx& ctx) {
-    double v = tm.coeff * fon_product(fp, sp, tm.fon_off, tm.fon_n, fons, ctx.f_interp);
-    switch (tm.payload) {
-        case kPayNone:                                          break;
-        case kPayEnergy: v *= (*ctx.E_L)[tm.idx];               break;
-        case kPayLagr:   v *= (*ctx.lagrangians)[tm.idx];       break;
-        case kPayDelta:  v *= (*ctx.deltas)[tm.idx];            break;
-        case kPayEri:    v *= eval_eri(ctx, tm.idx);            break;
-    }
-    return v;
-}
-
-template <typename FonsT>
-inline double eval_element(const ElemRow& e, const FonsT& fons, const EvalCtx& ctx) {
-    double acc = 0.0;
-    for (int t = 0; t < e.term_n; ++t)
-        acc += eval_term(e.terms[e.term_off + t], e.fon_pool, e.slot_pool, fons, ctx);
-    return acc;                          // fixed left-to-right summation order (bitwise reproducible)
+    return tm.coeff * fon_product(fp, sp, tm.fon_off, tm.fon_n, fons, ctx.f_interp);
 }
 
 template <typename FonsT>
@@ -267,6 +245,47 @@ inline void eval_weight_mixed_deriv(const BlockRow& w, const FonsT& fons, const 
         d2C_mixed[cell.p] = acc;
     }
 }
+
+// Off-diagonal SI-Hamiltonian coupling VALUE evaluators.
+namespace coupling {
+
+// FonsT must provide layers[gen][g].p / .q.
+template <typename FonsT>
+inline double fon_value(const FonFactor& f, const FonsT& fons,
+                        double (*f_interp)(double)) {
+    const double p = fons.layers[f.gen][f.g].p;
+    const double q = fons.layers[f.gen][f.g].q;
+    switch (f.kind) {
+        case kFonLinear:  return f.use_q ? q : p;
+        case kFonSqrt:    return std::sqrt(f.use_q ? q : p);
+        default:          return f_interp(p * q);
+    }
+}
+
+template <typename FonsT>
+inline double fon_product(const FonFactor* pool, int off, int n,
+                          const FonsT& fons, double (*f_interp)(double)) {
+    double v = 1.0;
+    for (int i = 0; i < n; ++i) v *= fon_value(pool[off + i], fons, f_interp);
+    return v;
+}
+
+// H_ij = <K_i|H|K_j> off-diagonal SI-Hamiltonian element.
+double eval_pair_H(const PairCoupling& pair,
+                   const FonFactor* fon_pool,
+                   const FONSnapshot& fons,
+                   const std::vector<double>& E_L,
+                   const std::vector<SharedMatrix>& F_arows_a_L,
+                   const std::vector<SharedMatrix>& F_arows_b_L,
+                   const std::vector<int>& active_mo_indices,
+                   const reks::ActiveEriTiles& active_eri,
+                   const std::vector<double>& lagrangians);
+
+// S_ij = <K_i|K_j> pure-FON SI overlap.
+double eval_pair_S(const PairCoupling& pair, const FonFactor* fon_pool,
+                   const FONSnapshot& fons);
+
+}  // namespace coupling
 
 }  // namespace studio
 }  // namespace reks

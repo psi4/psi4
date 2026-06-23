@@ -21,11 +21,10 @@ list(APPEND sources
   sad.cc
   uhf.cc
   )
-include(${CMAKE_CURRENT_SOURCE_DIR}/reks22_scheme0_spin0_sources.cmake)
-include(${CMAKE_CURRENT_SOURCE_DIR}/reks44_scheme0_spin0_sources.cmake)
-include(${CMAKE_CURRENT_SOURCE_DIR}/reks44_scheme1_spin0_sources.cmake)
-include(${CMAKE_CURRENT_SOURCE_DIR}/reks66_scheme0_spin0_sources.cmake)
+file(GLOB _reks_catalog_cc CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/reks_catalog/*.cc)
+list(APPEND sources ${_reks_catalog_cc})
 psi4_add_module(lib scf_solver sources)
+target_include_directories(scf_solver PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 if(ENABLE_GTFOCK)
     add_dependencies(scf_solver INTERFACE GTFockInt GTFockCInt)

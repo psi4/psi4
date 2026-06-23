@@ -136,14 +136,6 @@ void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
     catalog_.fns->compute_mixed_weight_derivs[gen](K, g_i, g_j, fons, d2C_mixed);
 }
 
-double Cassette::compute_H_offdiag(int K_i, int K_j, const FONSnapshot& fons,
-                                   const std::vector<double>& E_L,
-                                   const std::vector<double>& deltas,
-                                   const std::vector<double>& lagrangians) const {
-    return catalog_.fns->compute_H_offdiag(K_i, K_j, fons, E_L, deltas,
-                                          lagrangians);
-}
-
 double Cassette::compute_S_overlap(int K_i, int K_j,
                                    const FONSnapshot& fons) const {
     return catalog_.fns->compute_S_overlap(K_i, K_j, fons);
@@ -193,6 +185,10 @@ int Cassette::n_configs()             const { return catalog_.data->n_configs; }
 int Cassette::n_electrons()           const { return catalog_.data->n_electrons; }
 int Cassette::scheme()                const { return catalog_.data->scheme; }
 int Cassette::n_orbitals_per_geminal() const { return catalog_.data->n_orbitals_per_geminal; }
+
+int Cassette::n_pairs() const { return catalog_.data->n_pairs; }
+const coupling::PairCoupling* Cassette::pairs() const { return catalog_.data->pairs; }
+const coupling::FonFactor* Cassette::fon_pool() const { return catalog_.data->fon_pool; }
 
 int Cassette::n_delta_specs() const { return catalog_.data->n_delta_specs; }
 const DeltaSpec& Cassette::delta_spec(int i) const {
@@ -252,13 +248,10 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
         if (!sa_bm_set.count(p)) plan.si_only_bitmask.push_back(p);
 
     std::set<std::pair<int,int>> eri_set;
-    std::set<int>                delta_set;
     for (const Cassette& e : si_cassettes) {
         for (const std::pair<int,int>& p : collect_eri_pairs(e)) eri_set.insert(p);
-        for (DeltaKey d : e.deltas_active) delta_set.insert(d);
     }
     plan.eri_pairs  = std::vector<std::pair<int,int>>(eri_set.begin(), eri_set.end());
-    plan.delta_keys = sorted_unique_from_set(delta_set);
 
     return plan;
 }
