@@ -187,14 +187,18 @@ struct EriTerm { int p; int q; int r; int s;
 // coeff * prod(fons)   (pure-FON overlap term)
 struct STerm   { double coeff; int fon_off; int fon_n; };
 
+// e_terms / s_terms are inline per-pair typed Term* arrays; fock_idx / lagr_idx /
+// eri_idx are int* windows of indices into the per-family DISTINCT-row pools
+// (CatalogData.fock_row_pool / lagr_row_pool / eri_row_pool).
 struct PairCoupling {
     int K_i, K_j;            // config pair, energy-catalog K-order, K_i < K_j
     int has_scaling;         // element carries an empirical damping header
-    const ETerm*    e_terms;    int n_e;
-    const FockTerm* fock_terms; int n_fock;
-    const LagrTerm* lagr_terms; int n_lagr;
-    const EriTerm*  eri_terms;  int n_eri;
-    const STerm*    s_terms;    int n_s;
+    const ETerm*    e_terms;  int n_e;
+    const int*      fock_idx; int n_fock;
+    const int*      lagr_idx; int n_lagr;
+    const int*      eri_idx;  int n_eri;
+    const STerm*    s_terms;  int n_s;
+    PairDeps        deps;     // SI active-set footprint: fock/geminal/delta reads
 };
 
 }  // namespace coupling
@@ -239,6 +243,16 @@ struct CatalogData {
     int                            n_fon_pool;
     const FonFactor*               fon_pool;     // length n_fon_pool
 
+    /// Global per-family DISTINCT-row pools for the interned coupling channels;
+    /// PairCoupling.fock_idx / eri_idx / lagr_idx index these. {0, nullptr} when
+    /// the variant has no terms of that family.
+    int                            n_fock_pool;
+    const coupling::FockTerm*      fock_row_pool;   // length n_fock_pool
+    int                            n_eri_pool;
+    const coupling::EriTerm*       eri_row_pool;    // length n_eri_pool
+    int                            n_lagr_pool;
+    const coupling::LagrTerm*      lagr_row_pool;   // length n_lagr_pool
+
     /// Config weights and diabatic 1-RDM blocks; each BlockRow carries its own
     /// fon_pool/slot_pool/cells/terms inline (not the CatalogData-level shared pools).
     const BlockRow*                weight_elems;   // length n_weight_elems
@@ -249,12 +263,6 @@ struct CatalogData {
     /// FonSlot pool indexed by FonFactor.slot in coupling terms. {nullptr, 0} when no coupling.
     const FonSlot*                 fon_slot_pool;  // length n_fon_slot_pool
     int                            n_fon_slot_pool;
-
-    /// Per-(K_i<=K_j) SI-coupling dependency footprint: pair_deps rows parallel to
-    /// the sorted pair_deps_keys lookup index. {nullptr, nullptr, 0} when no coupling.
-    const PairDeps*                pair_deps;        // length n_pair_deps
-    const std::pair<int,int>*      pair_deps_keys;   // length n_pair_deps
-    int                            n_pair_deps;
 };
 
 struct Catalog {

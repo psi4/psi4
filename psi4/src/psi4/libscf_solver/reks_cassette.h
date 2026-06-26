@@ -113,6 +113,12 @@ struct Cassette {
     const FonFactor*              fon_pool() const;
     const FonSlot* fon_slot_pool() const { return catalog_.data->fon_slot_pool; }
 
+    /// Global per-family DISTINCT-row pools; PairCoupling.fock_idx/eri_idx/lagr_idx
+    /// index these. nullptr when the variant has no terms of that family.
+    const coupling::FockTerm* fock_row_pool() const { return catalog_.data->fock_row_pool; }
+    const coupling::EriTerm*  eri_row_pool()  const { return catalog_.data->eri_row_pool; }
+    const coupling::LagrTerm* lagr_row_pool() const { return catalog_.data->lagr_row_pool; }
+
     const std::vector<int>& geminals_active_gen(int gen) const {
         return geminals_active[gen];
     }

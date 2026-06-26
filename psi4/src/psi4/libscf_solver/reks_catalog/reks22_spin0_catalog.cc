@@ -89,9 +89,16 @@ static const char* const SI_CONFIG_DEFS[N_CONFIGS] = {
     "A[(core) Psi_2(a,b) ]",
 };
 
+static const int PAIR_DEPS_INTS[1] = {
+    0,
+};
+
 constexpr int N_PAIRS = 2;
 constexpr int N_FON_POOL = 2;
 constexpr int N_FON_SLOT_POOL = 2;
+constexpr int N_FOCK_POOL = 0;
+constexpr int N_ERI_POOL = 0;
+constexpr int N_LAGR_POOL = 3;
 
 // Global FonSlot pool: the (gen, g, use_q) geminal reads indexed by
 // every diagonal BlockRow's slot_pool AND the coupling FON_POOL below.
@@ -100,65 +107,34 @@ constexpr FonSlot FON_SLOT_POOL[] = {
     {0, 0, 1},
 };
 
-// Global product-interned coupling FON pool: every coupling term's (fon_off, fon_n)
-// indexes a contiguous window of this array; each factor reads FON_SLOT_POOL.
-constexpr FonFactor FON_POOL[] = {
-    {kFonSqrtGroup, 0, 0, 1},
-    {kFonSqrtGroup, 0, 1, 1},
+extern const FonFactor FON_POOL[];
+extern const coupling::LagrTerm LAGR_ROW_POOL[];
+extern const int LAGR_IDX_INTS[];
+
+const coupling::PairCoupling PAIRS[] = {
+    {0, 1, 0, nullptr, 0, nullptr, 0, &LAGR_IDX_INTS[0], 2, nullptr, 0, nullptr, 0, { {nullptr, 0}, {{&PAIR_DEPS_INTS[0], 1}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}}, {nullptr, 0} }},
+    {1, 2, 0, nullptr, 0, nullptr, 0, &LAGR_IDX_INTS[2], 2, nullptr, 0, nullptr, 0, { {nullptr, 0}, {{&PAIR_DEPS_INTS[0], 1}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}}, {nullptr, 0} }},
 };
 
-// -- H[0,1]  PPS1 | OSS1
-constexpr coupling::LagrTerm LAGR_0_1[] = {
-    {0, 1.0, 0, 1},
-    {0, -1.0, 1, 1},
-};
-
-// -- H[1,2]  OSS1 | DES1
-constexpr coupling::LagrTerm LAGR_1_2[] = {
-    {0, 1.0, 1, 1},
-    {0, 1.0, 0, 1},
-};
-
-constexpr coupling::PairCoupling PAIRS[] = {
-    {0, 1, 0, nullptr, 0, nullptr, 0, LAGR_0_1, 2, nullptr, 0, nullptr, 0},
-    {1, 2, 0, nullptr, 0, nullptr, 0, LAGR_1_2, 2, nullptr, 0, nullptr, 0},
-};
-
-extern const Term TERM_POOL_00[];
-extern const Cell CELL_POOL_00[];
+extern const Term TERM_POOL[];
+extern const Cell CELL_POOL[];
 extern const FonFactor DIAG_FON_POOL[];
 
 namespace {
 
 constexpr int RDM_ELEMS_N = 2;
 const BlockRow RDM_ELEMS[RDM_ELEMS_N] = {
-    {0, 1, 0, 1, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
-    {1, 2, 1, 1, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
+    {0, 1, 10, 1, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL, TERM_POOL},
+    {1, 2, 11, 1, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL, TERM_POOL},
 };
 
 constexpr int WEIGHT_ELEMS_N = 3;
 const BlockRow WEIGHT_ELEMS[WEIGHT_ELEMS_N] = {
-    {0, -1, 2, 4, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
-    {1, -1, 6, 2, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
-    {2, -1, 8, 4, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
+    {0, -1, 0, 4, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL, TERM_POOL},
+    {1, -1, 4, 2, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL, TERM_POOL},
+    {2, -1, 6, 4, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL, TERM_POOL},
 };
 
-}  // namespace
-
-namespace {
-// PAIR_DEPS_TABLE rows hold IntSpan windows into the flat PAIR_DEPS_INTS[] blob;
-// PAIR_DEPS_KEYS is the sorted (K_i<=K_j) index for shared find_pair_deps lookup.
-static const int PAIR_DEPS_INTS[2] = {
-    0, 0,
-};
-static const PairDeps PAIR_DEPS_TABLE[2] = {
-    /* [0,1] */ { {nullptr, 0}, {{&PAIR_DEPS_INTS[0], 1}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}}, {nullptr, 0} },
-    /* [1,2] */ { {nullptr, 0}, {{&PAIR_DEPS_INTS[1], 1}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}}, {nullptr, 0} },
-};
-static const std::pair<int,int> PAIR_DEPS_KEYS[2] = {
-    {0, 1},
-    {1, 2},
-};
 }  // namespace
 
 const CatalogData STUDIO_DATA = {
@@ -170,9 +146,9 @@ const CatalogData STUDIO_DATA = {
     N_B50_PAIRS, nullptr,
     SI_CONFIG_NAMES, SI_CONFIG_DEFS,
     N_PAIRS, PAIRS, N_FON_POOL, FON_POOL,
+    N_FOCK_POOL, nullptr, N_ERI_POOL, nullptr, N_LAGR_POOL, LAGR_ROW_POOL,
     WEIGHT_ELEMS, WEIGHT_ELEMS_N, RDM_ELEMS, RDM_ELEMS_N,
     FON_SLOT_POOL, N_FON_SLOT_POOL,
-    PAIR_DEPS_TABLE, PAIR_DEPS_KEYS, 2,
 };
 
 }  // namespace reks22_spin0

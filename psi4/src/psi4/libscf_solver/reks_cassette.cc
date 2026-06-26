@@ -81,16 +81,19 @@ Cassette make_cassette(Catalog                 catalog,
         const int n = static_cast<int>(c.K_indices.size());
         for (int i = 0; i < n; ++i) {
             for (int j = i + 1; j < n; ++j) {
-                // find_pair_deps canonicalizes to a<b; returns null for sparse pairs.
-                const PairDeps* p = find_pair_deps(
-                    catalog.data->pair_deps_keys, catalog.data->pair_deps,
-                    catalog.data->n_pair_deps, c.K_indices[i], c.K_indices[j]);
+                // find_pair takes canonical (a<b); K_indices[i],[j] order is arbitrary.
+                int a = c.K_indices[i], b = c.K_indices[j];
+                if (a > b) std::swap(a, b);
+                const coupling::PairCoupling* p = find_pair(
+                    catalog.data->pairs, catalog.data->n_pairs, a, b);
                 if (!p) continue;
-                ms_set   .insert(p->fock_footprint.begin(), p->fock_footprint.end());
+                ms_set   .insert(p->deps.fock_footprint.begin(),
+                                 p->deps.fock_footprint.end());
                 for (int gen = 0; gen < kMaxGen; ++gen)
-                    gem_sets[gen].insert(p->geminal_reads[gen].begin(),
-                                         p->geminal_reads[gen].end());
-                delta_set.insert(p->delta_reads.begin(), p->delta_reads.end());
+                    gem_sets[gen].insert(p->deps.geminal_reads[gen].begin(),
+                                         p->deps.geminal_reads[gen].end());
+                delta_set.insert(p->deps.delta_reads.begin(),
+                                 p->deps.delta_reads.end());
             }
         }
     }

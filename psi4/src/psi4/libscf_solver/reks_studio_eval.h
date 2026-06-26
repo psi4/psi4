@@ -142,21 +142,6 @@ inline const coupling::PairCoupling* find_pair(const coupling::PairCoupling* pai
     return nullptr;
 }
 
-// Binary search over the sorted-(ki<=kj) PairDeps index; nullptr if the pair is sparse.
-inline const PairDeps* find_pair_deps(const std::pair<int,int>* keys,
-                                      const PairDeps* deps, int n, int ki, int kj) {
-    int a = ki, b = kj;
-    if (a > b) { int t = a; a = b; b = t; }
-    int lo = 0, hi = n;
-    while (lo < hi) {
-        int mid = (lo + hi) / 2;
-        if (keys[mid].first < a || (keys[mid].first == a && keys[mid].second < b)) lo = mid + 1;
-        else hi = mid;
-    }
-    if (lo < n && keys[lo].first == a && keys[lo].second == b) return &deps[lo];
-    return nullptr;
-}
-
 // Binary search over a sorted-(ki<=kj) pair set: true iff (ki,kj) is present.
 inline bool has_b50(const std::pair<int,int>* pairs, int n, int ki, int kj) {
     int a = ki, b = kj;
@@ -308,6 +293,9 @@ namespace coupling {
 double eval_pair_H(const PairCoupling& pair,
                    const FonFactor* fon_pool,
                    const FonSlot* slot_pool,
+                   const FockTerm* fock_row_pool,
+                   const EriTerm* eri_row_pool,
+                   const LagrTerm* lagr_row_pool,
                    const FONSnapshot& fons,
                    const std::vector<double>& E_L,
                    const std::vector<SharedMatrix>& F_arows_a_L,

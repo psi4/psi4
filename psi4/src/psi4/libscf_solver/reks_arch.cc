@@ -186,6 +186,9 @@ namespace coupling {
 double eval_pair_H(const PairCoupling& pair,
                    const FonFactor* fon_pool,
                    const FonSlot* slot_pool,
+                   const FockTerm* fock_row_pool,
+                   const EriTerm* eri_row_pool,
+                   const LagrTerm* lagr_row_pool,
                    const FONSnapshot& fons,
                    const std::vector<double>& E_L,
                    const std::vector<SharedMatrix>& F_arows_a_L,
@@ -200,19 +203,19 @@ double eval_pair_H(const PairCoupling& pair,
                * E_L[e.L];
     }
     for (int t = 0; t < pair.n_fock; ++t) {
-        const FockTerm& f = pair.fock_terms[t];
+        const FockTerm& f = fock_row_pool[pair.fock_idx[t]];
         // F_MO symmetric: row by active-order index, column by MO index.
         const SharedMatrix& F = (f.spin == 0) ? F_arows_a_L[f.L] : F_arows_b_L[f.L];
         v += f.coeff * studio::fon_product(fon_pool, slot_pool, f.fon_off, f.fon_n, fons, &f_interp)
                * (*F)(f.p, active_mo_indices[f.q]);
     }
     for (int t = 0; t < pair.n_lagr; ++t) {
-        const LagrTerm& w = pair.lagr_terms[t];
+        const LagrTerm& w = lagr_row_pool[pair.lagr_idx[t]];
         v += w.coeff * studio::fon_product(fon_pool, slot_pool, w.fon_off, w.fon_n, fons, &f_interp)
                * lagrangians[w.w];
     }
     for (int t = 0; t < pair.n_eri; ++t) {
-        const EriTerm& g = pair.eri_terms[t];
+        const EriTerm& g = eri_row_pool[pair.eri_idx[t]];
         v += g.coeff * studio::fon_product(fon_pool, slot_pool, g.fon_off, g.fon_n, fons, &f_interp)
                * active_eri.at(g.p, g.q, g.r, g.s);
     }
