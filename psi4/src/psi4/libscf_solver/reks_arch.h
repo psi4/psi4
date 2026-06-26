@@ -218,8 +218,9 @@ struct CatalogData {
     int                     n_delta_specs;            ///< 0 if the variant has no off-diagonal delta integrals
     const DeltaSpec*        delta_specs;              ///< length n_delta_specs
 
-    /// (K_i, K_j) pairs (K_i < K_j) that need an Eq. B50 ERI tile (empirical scaling
-    /// of Filatov, Martinez, Kim, J. Chem. Phys. 147, 064104 (2017)).
+    /// Sorted (K_i <= K_j) pairs taking the Eq. B50 empirical off-diagonal damping
+    /// under fractional HF exchange (Filatov, Martinez, Kim, J. Chem. Phys. 147,
+    /// 064104 (2017)).
     int                     n_b50_pairs;
     const std::pair<int,int>* b50_pairs;
 
@@ -248,19 +249,17 @@ struct CatalogData {
     /// FonSlot pool indexed by FonFactor.slot in coupling terms. {nullptr, 0} when no coupling.
     const FonSlot*                 fon_slot_pool;  // length n_fon_slot_pool
     int                            n_fon_slot_pool;
-};
 
-// Per-variant structural lookup functions: pair-dependency footprint and B50-scaling
-// pair predicate.
-struct CatalogFns {
-    const PairDeps* (*pair_deps_lookup)(int K_i, int K_j);
-    bool   (*has_b50_pair)(int K_i, int K_j);
+    /// Per-(K_i<=K_j) SI-coupling dependency footprint: pair_deps rows parallel to
+    /// the sorted pair_deps_keys lookup index. {nullptr, nullptr, 0} when no coupling.
+    const PairDeps*                pair_deps;        // length n_pair_deps
+    const std::pair<int,int>*      pair_deps_keys;   // length n_pair_deps
+    int                            n_pair_deps;
 };
 
 struct Catalog {
     Variant            variant;
-    const CatalogData*  data;
-    const CatalogFns*   fns;
+    const CatalogData* data;
 };
 
 Catalog make_catalog(int N, int M, int spin);

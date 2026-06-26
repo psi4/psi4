@@ -29,6 +29,7 @@
 #pragma once
 
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include "reks_arch.h"
@@ -139,6 +140,34 @@ inline const coupling::PairCoupling* find_pair(const coupling::PairCoupling* pai
     }
     if (lo < n && pairs[lo].K_i == K_i && pairs[lo].K_j == K_j) return &pairs[lo];
     return nullptr;
+}
+
+// Binary search over the sorted-(ki<=kj) PairDeps index; nullptr if the pair is sparse.
+inline const PairDeps* find_pair_deps(const std::pair<int,int>* keys,
+                                      const PairDeps* deps, int n, int ki, int kj) {
+    int a = ki, b = kj;
+    if (a > b) { int t = a; a = b; b = t; }
+    int lo = 0, hi = n;
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        if (keys[mid].first < a || (keys[mid].first == a && keys[mid].second < b)) lo = mid + 1;
+        else hi = mid;
+    }
+    if (lo < n && keys[lo].first == a && keys[lo].second == b) return &deps[lo];
+    return nullptr;
+}
+
+// Binary search over a sorted-(ki<=kj) pair set: true iff (ki,kj) is present.
+inline bool has_b50(const std::pair<int,int>* pairs, int n, int ki, int kj) {
+    int a = ki, b = kj;
+    if (a > b) { int t = a; a = b; b = t; }
+    int lo = 0, hi = n;
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        if (pairs[mid].first < a || (pairs[mid].first == a && pairs[mid].second < b)) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo < n && pairs[lo].first == a && pairs[lo].second == b;
 }
 
 // Weight-derivative kernel: 1st/2nd derivatives of a config weight C_L w.r.t. a

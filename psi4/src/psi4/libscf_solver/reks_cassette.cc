@@ -81,10 +81,10 @@ Cassette make_cassette(Catalog                 catalog,
         const int n = static_cast<int>(c.K_indices.size());
         for (int i = 0; i < n; ++i) {
             for (int j = i + 1; j < n; ++j) {
-                // pair_deps_lookup canonicalizes (a<b), so each unordered pair is
-                // visited once; it returns null for sparse pairs.
-                const PairDeps* p = catalog.fns->pair_deps_lookup(c.K_indices[i],
-                                                                  c.K_indices[j]);
+                // find_pair_deps canonicalizes to a<b; returns null for sparse pairs.
+                const PairDeps* p = find_pair_deps(
+                    catalog.data->pair_deps_keys, catalog.data->pair_deps,
+                    catalog.data->n_pair_deps, c.K_indices[i], c.K_indices[j]);
                 if (!p) continue;
                 ms_set   .insert(p->fock_footprint.begin(), p->fock_footprint.end());
                 for (int gen = 0; gen < kMaxGen; ++gen)
@@ -185,7 +185,8 @@ void Cassette::compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
 }
 
 bool Cassette::has_b50_pair(int K_i, int K_j) const {
-    return catalog_.fns->has_b50_pair(K_i, K_j);
+    return has_b50(catalog_.data->b50_pairs,
+                   catalog_.data->n_b50_pairs, K_i, K_j);
 }
 
 const std::vector<int>& Cassette::config_microstate_writes(int K) const {

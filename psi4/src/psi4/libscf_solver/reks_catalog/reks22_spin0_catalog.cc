@@ -93,14 +93,14 @@ constexpr int N_PAIRS = 2;
 constexpr int N_FON_POOL = 2;
 constexpr int N_FON_SLOT_POOL = 2;
 
-// Coupling FonSlot pool: the geminal reads (gen, g, use_q)
-// the unified FON_POOL factors below index.
+// Global FonSlot pool: the (gen, g, use_q) geminal reads indexed by
+// every diagonal BlockRow's slot_pool AND the coupling FON_POOL below.
 constexpr FonSlot FON_SLOT_POOL[] = {
     {0, 0, 0},
     {0, 0, 1},
 };
 
-// Global product-interned FON pool: every coupling term's (fon_off, fon_n)
+// Global product-interned coupling FON pool: every coupling term's (fon_off, fon_n)
 // indexes a contiguous window of this array; each factor reads FON_SLOT_POOL.
 constexpr FonFactor FON_POOL[] = {
     {kFonSqrtGroup, 0, 0, 1},
@@ -124,7 +124,6 @@ constexpr coupling::PairCoupling PAIRS[] = {
     {1, 2, 0, nullptr, 0, nullptr, 0, LAGR_1_2, 2, nullptr, 0, nullptr, 0},
 };
 
-extern const FonSlot FON_SLOT_POOL_00[];
 extern const FonFactor FON_POOL_00[];
 extern const Term TERM_POOL_00[];
 extern const Cell CELL_POOL_00[];
@@ -133,28 +132,22 @@ namespace {
 
 constexpr int RDM_ELEMS_N = 2;
 const BlockRow RDM_ELEMS[RDM_ELEMS_N] = {
-    {0, 1, 0, 1, FON_POOL_00, FON_SLOT_POOL_00, CELL_POOL_00, TERM_POOL_00},
-    {1, 2, 1, 1, FON_POOL_00, FON_SLOT_POOL_00, CELL_POOL_00, TERM_POOL_00},
+    {0, 1, 0, 1, FON_POOL_00, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
+    {1, 2, 1, 1, FON_POOL_00, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
 };
 
 constexpr int WEIGHT_ELEMS_N = 3;
 const BlockRow WEIGHT_ELEMS[WEIGHT_ELEMS_N] = {
-    {0, -1, 2, 4, FON_POOL_00, FON_SLOT_POOL_00, CELL_POOL_00, TERM_POOL_00},
-    {1, -1, 6, 2, FON_POOL_00, FON_SLOT_POOL_00, CELL_POOL_00, TERM_POOL_00},
-    {2, -1, 8, 4, FON_POOL_00, FON_SLOT_POOL_00, CELL_POOL_00, TERM_POOL_00},
+    {0, -1, 2, 4, FON_POOL_00, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
+    {1, -1, 6, 2, FON_POOL_00, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
+    {2, -1, 8, 4, FON_POOL_00, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
 };
-
-bool has_b50_pair(int K_i, int K_j) {
-    int a = K_i, b = K_j;
-    if (a > b) std::swap(a, b);
-    (void)a; (void)b;
-    return false;
-}
 
 }  // namespace
 
 namespace {
-// PAIR_DEPS_TABLE rows hold IntSpan windows into the flat PAIR_DEPS_INTS[] blob.
+// PAIR_DEPS_TABLE rows hold IntSpan windows into the flat PAIR_DEPS_INTS[] blob;
+// PAIR_DEPS_KEYS is the sorted (K_i<=K_j) index for shared find_pair_deps lookup.
 static const int PAIR_DEPS_INTS[2] = {
     0, 0,
 };
@@ -162,25 +155,10 @@ static const PairDeps PAIR_DEPS_TABLE[2] = {
     /* [0,1] */ { {nullptr, 0}, {{&PAIR_DEPS_INTS[0], 1}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}}, {nullptr, 0} },
     /* [1,2] */ { {nullptr, 0}, {{&PAIR_DEPS_INTS[1], 1}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}}, {nullptr, 0} },
 };
-static const int PAIR_DEPS_KEYS[2][2] = {
+static const std::pair<int,int> PAIR_DEPS_KEYS[2] = {
     {0, 1},
     {1, 2},
 };
-
-const PairDeps* pair_deps_lookup(int K_i, int K_j) {
-    int a = K_i, b = K_j;
-    if (a > b) std::swap(a, b);
-    int lo = 0, hi = 2;
-    while (lo < hi) {
-        int mid = (lo + hi) / 2;
-        int kj = PAIR_DEPS_KEYS[mid][0], kk = PAIR_DEPS_KEYS[mid][1];
-        if (kj < a || (kj == a && kk < b)) lo = mid + 1;
-        else hi = mid;
-    }
-    if (lo < 2 && PAIR_DEPS_KEYS[lo][0] == a && PAIR_DEPS_KEYS[lo][1] == b)
-        return &PAIR_DEPS_TABLE[lo];
-    return nullptr;
-}
 }  // namespace
 
 const CatalogData STUDIO_DATA = {
@@ -194,17 +172,13 @@ const CatalogData STUDIO_DATA = {
     N_PAIRS, PAIRS, N_FON_POOL, FON_POOL,
     WEIGHT_ELEMS, WEIGHT_ELEMS_N, RDM_ELEMS, RDM_ELEMS_N,
     FON_SLOT_POOL, N_FON_SLOT_POOL,
-};
-
-const CatalogFns STUDIO_FNS = {
-    &pair_deps_lookup,
-    &has_b50_pair,
+    PAIR_DEPS_TABLE, PAIR_DEPS_KEYS, 2,
 };
 
 }  // namespace reks22_spin0
 
 Catalog make_studio_reks22_spin0() {
-    return Catalog{ Variant::Reks22_Spin0, &reks22_spin0::STUDIO_DATA, &reks22_spin0::STUDIO_FNS };
+    return Catalog{ Variant::Reks22_Spin0, &reks22_spin0::STUDIO_DATA };
 }
 
 }  // namespace studio

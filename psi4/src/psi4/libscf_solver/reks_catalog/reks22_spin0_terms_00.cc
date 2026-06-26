@@ -7,26 +7,19 @@ namespace reks {
 namespace studio {
 namespace reks22_spin0 {
 
-extern const FonSlot FON_SLOT_POOL_00[] = {
-    {0, 0, 0},
-    {0, 0, 1},
-    {0, 0, 0},
-    {0, 0, 1},
-};
-
 extern const FonFactor FON_POOL_00[] = {
     {kFonSqrtGroup, 0, 0, 1},
     {kFonSqrtGroup, 0, 1, 1},
     {kFonSqrtGroup, 0, 0, 1},
     {kFonSqrtGroup, 0, 1, 1},
-    {kFonLinear, 2, 0, 0},
-    {kFonLinear, 3, 0, 0},
-    {kFonFinterp, 2, 0, 0},
-    {kFonFinterp, 2, 0, 0},
-    {kFonLinear, 3, 0, 0},
-    {kFonLinear, 2, 0, 0},
-    {kFonFinterp, 2, 0, 0},
-    {kFonFinterp, 2, 0, 0},
+    {kFonLinear, 0, 0, 0},
+    {kFonLinear, 1, 0, 0},
+    {kFonFinterp, 0, 0, 0},
+    {kFonFinterp, 0, 0, 0},
+    {kFonLinear, 1, 0, 0},
+    {kFonLinear, 0, 0, 0},
+    {kFonFinterp, 0, 0, 0},
+    {kFonFinterp, 0, 0, 0},
 };
 
 extern const Term TERM_POOL_00[] = {
