@@ -28,6 +28,9 @@
 
 #include "reks_cassette.h"
 
+#include "reks_studio_eval.h"
+#include "reks_math.h"
+
 #include <set>
 #include <utility>
 
@@ -120,30 +123,65 @@ Cassette make_cassette(Catalog                 catalog,
 
 void Cassette::compute_C_L(int K, const FONSnapshot& fons,
                            std::vector<double>& C_L) const {
-    catalog_.fns->compute_C_L(K, fons, C_L);
+    C_L.assign(catalog_.data->n_microstates, 0.0);
+    const BlockRow* w = find_block(catalog_.data->weight_elems,
+                                   catalog_.data->n_weight_elems, K, -1);
+    if (!w) return;
+    EvalCtx ctx{ ::psi::reks::f_interp };
+    eval_weight(*w, fons, ctx, C_L);
 }
 
 void Cassette::compute_weight_derivs(int gen, int K, int g,
                                      const FONSnapshot& fons,
                                      std::vector<double>& dC,
                                      std::vector<double>& d2C) const {
-    catalog_.fns->compute_weight_derivs[gen](K, g, fons, dC, d2C);
+    dC.assign(catalog_.data->n_microstates, 0.0);
+    d2C.assign(catalog_.data->n_microstates, 0.0);
+    const BlockRow* w = find_block(catalog_.data->weight_elems,
+                                   catalog_.data->n_weight_elems, K, -1);
+    if (!w) return;
+    DerivCtx dctx{ ::psi::reks::f_interp, ::psi::reks::df_interp,
+                   ::psi::reks::d2f_interp };
+    eval_weight_deriv(*w, fons, dctx, gen, g, dC, d2C);
 }
 
 void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
                                            const FONSnapshot& fons,
                                            std::vector<double>& d2C_mixed) const {
-    catalog_.fns->compute_mixed_weight_derivs[gen](K, g_i, g_j, fons, d2C_mixed);
+    d2C_mixed.assign(catalog_.data->n_microstates, 0.0);
+    if (g_i == g_j) return;
+    const BlockRow* w = find_block(catalog_.data->weight_elems,
+                                   catalog_.data->n_weight_elems, K, -1);
+    if (!w) return;
+    DerivCtx dctx{ ::psi::reks::f_interp, ::psi::reks::df_interp,
+                   ::psi::reks::d2f_interp };
+    eval_weight_mixed_deriv(*w, fons, dctx, gen, g_i, g_j, d2C_mixed);
 }
 
 double Cassette::compute_S_overlap(int K_i, int K_j,
                                    const FONSnapshot& fons) const {
-    return catalog_.fns->compute_S_overlap(K_i, K_j, fons);
+    // S_KK = 1 by normalization; find_pair(a,a) is null so diagonal is explicit.
+    // Swap to a < b: pairs indexed ascending, S symmetric.
+    int a = K_i, b = K_j;
+    if (a > b) std::swap(a, b);
+    if (a == b) return 1.0;
+    const coupling::PairCoupling* p = find_pair(catalog_.data->pairs,
+                                                catalog_.data->n_pairs, a, b);
+    return p ? coupling::eval_pair_S(*p, catalog_.data->fon_pool,
+                                     catalog_.data->fon_slot_pool, fons)
+             : 0.0;
 }
 
 void Cassette::compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
                                  double* block_out, int N_active) const {
-    catalog_.fns->compute_RDM_block(K_i, K_j, fons, block_out, N_active);
+    for (int i = 0; i < N_active * N_active; ++i) block_out[i] = 0.0;
+    int a = K_i, b = K_j;
+    if (a > b) std::swap(a, b);
+    const BlockRow* r = find_block(catalog_.data->rdm_elems,
+                                   catalog_.data->n_rdm_elems, a, b);
+    if (!r) return;
+    EvalCtx ctx{ ::psi::reks::f_interp };
+    eval_rdm_block(*r, fons, ctx, block_out, N_active);
 }
 
 bool Cassette::has_b50_pair(int K_i, int K_j) const {
@@ -188,7 +226,7 @@ int Cassette::n_orbitals_per_geminal() const { return catalog_.data->n_orbitals_
 
 int Cassette::n_pairs() const { return catalog_.data->n_pairs; }
 const coupling::PairCoupling* Cassette::pairs() const { return catalog_.data->pairs; }
-const coupling::FonFactor* Cassette::fon_pool() const { return catalog_.data->fon_pool; }
+const FonFactor* Cassette::fon_pool() const { return catalog_.data->fon_pool; }
 
 int Cassette::n_delta_specs() const { return catalog_.data->n_delta_specs; }
 const DeltaSpec& Cassette::delta_spec(int i) const {

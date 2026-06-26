@@ -37,8 +37,7 @@
 namespace psi {
 namespace reks {
 
-// Forward-declared in namespace reks (not coupling) so eval_pair_H/S below
-// reference psi::reks::ActiveEriTiles without a full include.
+// Forward-declared in reks (not coupling): ActiveEriTiles is defined in psi::reks.
 class ActiveEriTiles;
 
 namespace studio {
@@ -113,6 +112,33 @@ inline void eval_weight(const BlockRow& w, const FonsT& fons, const EvalCtx& ctx
             acc += eval_term(w.terms[cell.term_off + t], w.fon_pool, w.slot_pool, fons, ctx);
         C_L[cell.p] = acc;               // cell.p == microstate L
     }
+}
+
+// Binary search over a sorted-(key_i,key_j) BlockRow index.
+inline const BlockRow* find_block(const BlockRow* rows, int n, int ki, int kj) {
+    int lo = 0, hi = n;
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        const BlockRow& r = rows[mid];
+        if (r.key_i < ki || (r.key_i == ki && r.key_j < kj)) lo = mid + 1;
+        else hi = mid;
+    }
+    if (lo < n && rows[lo].key_i == ki && rows[lo].key_j == kj) return &rows[lo];
+    return nullptr;
+}
+
+// Binary search over the sorted-(K_i,K_j) off-diagonal coupling PairCoupling index.
+inline const coupling::PairCoupling* find_pair(const coupling::PairCoupling* pairs,
+                                               int n, int K_i, int K_j) {
+    int lo = 0, hi = n;
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        const coupling::PairCoupling& r = pairs[mid];
+        if (r.K_i < K_i || (r.K_i == K_i && r.K_j < K_j)) lo = mid + 1;
+        else hi = mid;
+    }
+    if (lo < n && pairs[lo].K_i == K_i && pairs[lo].K_j == K_j) return &pairs[lo];
+    return nullptr;
 }
 
 // Weight-derivative kernel: 1st/2nd derivatives of a config weight C_L w.r.t. a
@@ -246,33 +272,13 @@ inline void eval_weight_mixed_deriv(const BlockRow& w, const FonsT& fons, const 
     }
 }
 
-// Off-diagonal SI-Hamiltonian coupling VALUE evaluators.
+// Off-diagonal SI coupling evaluators (H_ij, S_ij).
 namespace coupling {
-
-// FonsT must provide layers[gen][g].p / .q.
-template <typename FonsT>
-inline double fon_value(const FonFactor& f, const FonsT& fons,
-                        double (*f_interp)(double)) {
-    const double p = fons.layers[f.gen][f.g].p;
-    const double q = fons.layers[f.gen][f.g].q;
-    switch (f.kind) {
-        case kFonLinear:  return f.use_q ? q : p;
-        case kFonSqrt:    return std::sqrt(f.use_q ? q : p);
-        default:          return f_interp(p * q);
-    }
-}
-
-template <typename FonsT>
-inline double fon_product(const FonFactor* pool, int off, int n,
-                          const FonsT& fons, double (*f_interp)(double)) {
-    double v = 1.0;
-    for (int i = 0; i < n; ++i) v *= fon_value(pool[off + i], fons, f_interp);
-    return v;
-}
 
 // H_ij = <K_i|H|K_j> off-diagonal SI-Hamiltonian element.
 double eval_pair_H(const PairCoupling& pair,
                    const FonFactor* fon_pool,
+                   const FonSlot* slot_pool,
                    const FONSnapshot& fons,
                    const std::vector<double>& E_L,
                    const std::vector<SharedMatrix>& F_arows_a_L,
@@ -283,7 +289,7 @@ double eval_pair_H(const PairCoupling& pair,
 
 // S_ij = <K_i|K_j> pure-FON SI overlap.
 double eval_pair_S(const PairCoupling& pair, const FonFactor* fon_pool,
-                   const FONSnapshot& fons);
+                   const FonSlot* slot_pool, const FONSnapshot& fons);
 
 }  // namespace coupling
 
