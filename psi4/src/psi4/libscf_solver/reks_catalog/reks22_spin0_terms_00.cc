@@ -7,36 +7,21 @@ namespace reks {
 namespace studio {
 namespace reks22_spin0 {
 
-extern const FonFactor FON_POOL_00[] = {
-    {kFonSqrtGroup, 0, 0, 1},
-    {kFonSqrtGroup, 0, 1, 1},
-    {kFonSqrtGroup, 0, 0, 1},
-    {kFonSqrtGroup, 0, 1, 1},
-    {kFonLinear, 0, 0, 0},
-    {kFonLinear, 1, 0, 0},
-    {kFonFinterp, 0, 0, 0},
-    {kFonFinterp, 0, 0, 0},
-    {kFonLinear, 1, 0, 0},
-    {kFonLinear, 0, 0, 0},
-    {kFonFinterp, 0, 0, 0},
-    {kFonFinterp, 0, 0, 0},
-};
-
 extern const Term TERM_POOL_00[] = {
     {0.5, 0, 1},
     {-0.5, 1, 1},
+    {0.5, 0, 1},
+    {0.5, 1, 1},
     {0.5, 2, 1},
     {0.5, 3, 1},
-    {0.5, 4, 1},
-    {0.5, 5, 1},
-    {-1.0, 6, 1},
-    {1.0, 7, 1},
-    {2.0, 8, 0},
-    {-1.0, 8, 0},
-    {0.5, 8, 1},
-    {0.5, 9, 1},
-    {1.0, 10, 1},
-    {-1.0, 11, 1},
+    {-1.0, 4, 1},
+    {1.0, 4, 1},
+    {2.0, 5, 0},
+    {-1.0, 5, 0},
+    {0.5, 3, 1},
+    {0.5, 2, 1},
+    {1.0, 4, 1},
+    {-1.0, 4, 1},
 };
 
 extern const Cell CELL_POOL_00[] = {

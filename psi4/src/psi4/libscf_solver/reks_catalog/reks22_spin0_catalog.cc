@@ -124,23 +124,23 @@ constexpr coupling::PairCoupling PAIRS[] = {
     {1, 2, 0, nullptr, 0, nullptr, 0, LAGR_1_2, 2, nullptr, 0, nullptr, 0},
 };
 
-extern const FonFactor FON_POOL_00[];
 extern const Term TERM_POOL_00[];
 extern const Cell CELL_POOL_00[];
+extern const FonFactor DIAG_FON_POOL[];
 
 namespace {
 
 constexpr int RDM_ELEMS_N = 2;
 const BlockRow RDM_ELEMS[RDM_ELEMS_N] = {
-    {0, 1, 0, 1, FON_POOL_00, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
-    {1, 2, 1, 1, FON_POOL_00, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
+    {0, 1, 0, 1, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
+    {1, 2, 1, 1, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
 };
 
 constexpr int WEIGHT_ELEMS_N = 3;
 const BlockRow WEIGHT_ELEMS[WEIGHT_ELEMS_N] = {
-    {0, -1, 2, 4, FON_POOL_00, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
-    {1, -1, 6, 2, FON_POOL_00, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
-    {2, -1, 8, 4, FON_POOL_00, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
+    {0, -1, 2, 4, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
+    {1, -1, 6, 2, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
+    {2, -1, 8, 4, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL_00, TERM_POOL_00},
 };
 
 }  // namespace

@@ -1,6 +1,7 @@
 # Auto-generated REKS Studio data-form source list -- do not edit.
 list(APPEND sources
     reks66_spin0_catalog.cc
+    reks66_spin0_fonpool.cc
     reks66_spin0_terms_000.cc
     reks66_spin0_terms_001.cc
     reks66_spin0_terms_002.cc
