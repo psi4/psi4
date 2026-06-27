@@ -111,13 +111,25 @@ struct Cassette {
     int n_pairs() const;
     const coupling::PairCoupling* pairs() const;
     const FonFactor*              fon_pool() const;
+    const int*                    fon_idx() const { return catalog_.data->fon_idx; }
     const FonSlot* fon_slot_pool() const { return catalog_.data->fon_slot_pool; }
+    const int*     fon_slot_idx()  const { return catalog_.data->fon_slot_idx; }
 
     /// Global per-family DISTINCT-row pools; PairCoupling.fock_idx/eri_idx/lagr_idx
     /// index these. nullptr when the variant has no terms of that family.
-    const coupling::FockTerm* fock_row_pool() const { return catalog_.data->fock_row_pool; }
-    const coupling::EriTerm*  eri_row_pool()  const { return catalog_.data->eri_row_pool; }
+    /// FOCK and ERI are column-decomposed into idx/val sub-pools + a per-row pack
+    /// (gather_fock / gather_eri reassemble the term).
+    const coupling::FockIdxPart* fock_idxpart() const { return catalog_.data->fock_idxpart; }
+    const coupling::FockValPart* fock_valpart() const { return catalog_.data->fock_valpart; }
+    const int*                   fock_pack()    const { return catalog_.data->fock_pack; }
+    const coupling::EriIdxPart*  eri_idxpart()  const { return catalog_.data->eri_idxpart; }
+    const coupling::EriValPart*  eri_valpart()  const { return catalog_.data->eri_valpart; }
+    const int*                   eri_pack()     const { return catalog_.data->eri_pack; }
     const coupling::LagrTerm* lagr_row_pool() const { return catalog_.data->lagr_row_pool; }
+    /// E channel global value pool; PairCoupling.e_pack holds (L, val_id) pairs into it.
+    const coupling::ETermVal*    e_val_pool()   const { return catalog_.data->e_val_pool; }
+    /// S channel global DISTINCT-row pool; PairCoupling.s_idx indexes it.
+    const coupling::STerm*       s_row_pool()   const { return catalog_.data->s_row_pool; }
 
     const std::vector<int>& geminals_active_gen(int gen) const {
         return geminals_active[gen];

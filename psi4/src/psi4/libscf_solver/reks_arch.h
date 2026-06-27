@@ -157,29 +157,63 @@ struct Term {            // coeff * prod(fon[fon_off .. fon_off+fon_n])
     int    fon_n;
 };
 
+// TERM_POOL column-store: Term splits into coeff (TermCoeff) and window (TermWin),
+// each a distinct-value sub-pool; the row is a (coeff_id, win_id) pack entry.
+struct TermCoeff { double coeff; };
+struct TermWin   { int fon_off, fon_n; };
+
 // Block / vector output: RDM (cells over (p,q)) AND weights (cells over (config, L)).
 struct Cell   { int p, q; int term_off, term_n; };   // RDM: out[p*N+q]; weight: p=L, q=-1
+
+// CELL_POOL column-store: a distinct Cell splits into its leading (p, q) index part and
+// the (term_off, term_n) window, each interned into its own distinct-value sub-pool;
+// the row is a (pq_id, win_id) pack entry.
+struct CellPq  { int p, q; };
+struct CellWin { int term_off, term_n; };
+
 struct BlockRow {
     int key_i, key_j;            // RDM: (K_i,K_j);  weight: key_i=K, key_j=-1
     int cell_off, cell_n;        // window into the Cell pool
-    const FonFactor* fon_pool;
-    const FonSlot*   slot_pool;
-    const Cell*      cells;
-    const Term*      terms;
+    const FonFactor* fon_pool;   // shared FON_VALUE_POOL; fon_idx selects the row
+    const int*       fon_idx;    // FON_VALUE_POOL row selector (offset-preserving)
+    const FonSlot*   slot_pool;  // shared FON_SLOT_VALUE_POOL; fon_slot_idx selects the row
+    const int*       fon_slot_idx;  // FON_SLOT_VALUE_POOL row selector (offset-preserving)
+    const CellPq*    cell_pq;     // CELL_POOL column-store: (p, q) sub-pool
+    const CellWin*   cell_win;    //                        (term_off, term_n) sub-pool
+    const int*       cell_pack;   //                        (pq_id, win_id) per cell
+    const TermCoeff* term_coeff;  // TERM_POOL column-store: coeff sub-pool
+    const TermWin*   term_win;    //                        (fon_off, fon_n) sub-pool
+    const int*       term_pack;   //                        (coeff_id, win_id) per term
 };
 
+// Reassemble Cell c from the BlockRow's CELL_POOL sub-pools: (p, q) from
+// cell_pq, the (term_off, term_n) window from cell_win, selected by the
+// (pq_id, win_id) pack entry.
+inline Cell load_cell(const BlockRow& w, int c) {
+    const CellPq&  pq = w.cell_pq[w.cell_pack[2 * c]];
+    const CellWin& wn = w.cell_win[w.cell_pack[2 * c + 1]];
+    return Cell{pq.p, pq.q, wn.term_off, wn.term_n};
+}
+
+// Reassemble Term t from the BlockRow's TERM_POOL sub-pools: coeff from term_coeff,
+// the (fon_off, fon_n) window from term_win, selected by the (coeff_id, win_id) pack entry.
+inline Term load_term(const BlockRow& w, int t) {
+    const TermCoeff& cf = w.term_coeff[w.term_pack[2 * t]];
+    const TermWin&   wn = w.term_win[w.term_pack[2 * t + 1]];
+    return Term{cf.coeff, wn.fon_off, wn.fon_n};
+}
+
 // Off-diagonal H_ij = <K_i|H|K_j> coupling IR: 5-channel decomposition
-// (energy, Fock, Lagrangian, ERI, overlap-FON). fon_off/fon_n window into
-// CatalogData fon_pool; FonFactor.slot indexes CatalogData fon_slot_pool.
+// (energy, Fock, Lagrangian, ERI, overlap-FON).
 namespace coupling {
 
-// coeff * prod(fons) * E_L[L]
-struct ETerm   { int L; double coeff; int fon_off; int fon_n; };
-// coeff * prod(fons) * F^spin_L[p, q]   (spin: 0 = alpha, 1 = beta)
-struct FockTerm{ int L; int spin; int p; int q;
+// Value part of an E row; L stays inline in E_PACK_INTS (one (L, val_id) pack
+// entry per row, into ETERM_VAL_POOL).
+struct ETermVal{ double coeff; int fon_off; int fon_n; };
+// coeff * prod(fons) * (F^alpha_L - F^beta_L)[p, q]
+struct FockTerm{ int L; int p; int q;
                  double coeff; int fon_off; int fon_n; };
-// coeff * prod(fons) * W[w]   (SA-ensemble lagrangian read; w indexes
-// reel.lagrangians / lagrangian_pair(w)).
+// coeff * prod(fons) * W[w];  w = lagrangian_pairs index.
 struct LagrTerm{ int w; double coeff; int fon_off; int fon_n; };
 // coeff * prod(fons) * (p,q|r,s)   spatial Mulliken active-orbital ERI.
 struct EriTerm { int p; int q; int r; int s;
@@ -187,17 +221,42 @@ struct EriTerm { int p; int q; int r; int s;
 // coeff * prod(fons)   (pure-FON overlap term)
 struct STerm   { double coeff; int fon_off; int fon_n; };
 
-// e_terms / s_terms are inline per-pair typed Term* arrays; fock_idx / lagr_idx /
-// eri_idx are int* windows of indices into the per-family DISTINCT-row pools
-// (CatalogData.fock_row_pool / lagr_row_pool / eri_row_pool).
+// FockTerm split: (L,p,q) -> FockIdxPart, (coeff,fon_off,fon_n) -> FockValPart; each distinct-value interned; row = (idxpart_id, valpart_id).
+struct FockIdxPart { int L; int p; int q; };
+struct FockValPart { double coeff; int fon_off; int fon_n; };
+
+inline FockTerm gather_fock(const FockIdxPart* idxpart, const FockValPart* valpart,
+                            const int* pack, int t) {
+    const FockIdxPart& ip = idxpart[pack[2 * t]];
+    const FockValPart& vp = valpart[pack[2 * t + 1]];
+    return FockTerm{ip.L, ip.p, ip.q, vp.coeff, vp.fon_off, vp.fon_n};
+}
+
+// ERI row column-store: a distinct EriTerm row splits into an index part
+// (p, q, r, s) and a value part (coeff, fon_off, fon_n), each interned into its
+// own distinct-value sub-pool; the row is a (idxpart_id, valpart_id) pack entry.
+struct EriIdxPart { int p; int q; int r; int s; };
+struct EriValPart { double coeff; int fon_off; int fon_n; };
+
+inline EriTerm gather_eri(const EriIdxPart* idxpart, const EriValPart* valpart,
+                          const int* pack, int t) {
+    const EriIdxPart& ip = idxpart[pack[2 * t]];
+    const EriValPart& vp = valpart[pack[2 * t + 1]];
+    return EriTerm{ip.p, ip.q, ip.r, ip.s, vp.coeff, vp.fon_off, vp.fon_n};
+}
+
+// e_pack / fock_idx / lagr_idx / eri_idx / s_idx are int* windows.  e_pack holds
+// n_e (L, val_id) pairs into ETERM_VAL_POOL; fock_idx / eri_idx select a row t
+// gathered from the FOCK / ERI sub-pools (idxpart/valpart via the pack); lagr_idx /
+// s_idx index CatalogData.lagr_row_pool / s_row_pool.
 struct PairCoupling {
     int K_i, K_j;            // config pair, energy-catalog K-order, K_i < K_j
     int has_scaling;         // element carries an empirical damping header
-    const ETerm*    e_terms;  int n_e;
+    const int*      e_pack;   int n_e;   // n_e (L, val_id) pairs into E_PACK_INTS
     const int*      fock_idx; int n_fock;
     const int*      lagr_idx; int n_lagr;
     const int*      eri_idx;  int n_eri;
-    const STerm*    s_terms;  int n_s;
+    const int*      s_idx;    int n_s;
     PairDeps        deps;     // SI active-set footprint: fock/geminal/delta reads
 };
 
@@ -238,20 +297,42 @@ struct CatalogData {
     /// Off-diagonal (K_i < K_j) coupling entries for the SI-Hamiltonian VALUE.
     int                            n_pairs;
     const coupling::PairCoupling*  pairs;       // length n_pairs
-    /// Global product-interned FON-factor pool; coupling terms index it via
-    /// (fon_off, fon_n). Variants with no off-diagonal coupling: {0, nullptr}.
+    /// Global distinct-row FonFactor VALUE pool (FON_VALUE_POOL). Access:
+    /// fon_pool[fon_idx[fon_off + k]]; fon_idx (FON_IDX) is the per-element row
+    /// selector (offset-preserving). n_fon_pool = pool length (never iterated).
     int                            n_fon_pool;
-    const FonFactor*               fon_pool;     // length n_fon_pool
+    const FonFactor*               fon_pool;     // length n_fon_pool (FON_VALUE_POOL)
+    int                            n_fon_idx;
+    const int*                     fon_idx;      // length n_fon_idx (coupling row selector)
 
-    /// Global per-family DISTINCT-row pools for the interned coupling channels;
-    /// PairCoupling.fock_idx / eri_idx / lagr_idx index these. {0, nullptr} when
-    /// the variant has no terms of that family.
-    int                            n_fock_pool;
-    const coupling::FockTerm*      fock_row_pool;   // length n_fock_pool
-    int                            n_eri_pool;
-    const coupling::EriTerm*       eri_row_pool;    // length n_eri_pool
+    /// Global per-family distinct-row pools for the interned coupling channels.
+    /// {0, nullptr} when the variant has no terms of that family.
+    /// FOCK and ERI are column-decomposed: *_idx selects row t; pack entry
+    /// (*_pack[2t], *_pack[2t+1]) names the idx/val sub-pool rows. n_*_pack == 2 * n_*_rows.
+    int                            n_fock_idxpart;
+    const coupling::FockIdxPart*   fock_idxpart;    // length n_fock_idxpart
+    int                            n_fock_valpart;
+    const coupling::FockValPart*   fock_valpart;    // length n_fock_valpart
+    int                            n_fock_pack;
+    const int*                     fock_pack;       // length n_fock_pack (2 ints/row)
+    int                            n_eri_idxpart;
+    const coupling::EriIdxPart*    eri_idxpart;     // length n_eri_idxpart
+    int                            n_eri_valpart;
+    const coupling::EriValPart*    eri_valpart;     // length n_eri_valpart
+    int                            n_eri_pack;
+    const int*                     eri_pack;        // length n_eri_pack (2 ints/row)
     int                            n_lagr_pool;
     const coupling::LagrTerm*      lagr_row_pool;   // length n_lagr_pool
+
+    /// E channel global value pool; val_id from (L, val_id) e_pack entries indexes this.
+    /// {0, nullptr} when the variant has no E terms.
+    int                            n_e_val_pool;
+    const coupling::ETermVal*      e_val_pool;      // length n_e_val_pool
+
+    /// S channel global distinct-row pool; plain whole-row intern, no column-store.
+    /// {0, nullptr} when the variant has no S terms.
+    int                            n_s_row_pool;
+    const coupling::STerm*         s_row_pool;      // length n_s_row_pool
 
     /// Config weights and diabatic 1-RDM blocks; each BlockRow carries its own
     /// fon_pool/slot_pool/cells/terms inline (not the CatalogData-level shared pools).
@@ -260,9 +341,14 @@ struct CatalogData {
     const BlockRow*                rdm_elems;      // length n_rdm_elems
     int                            n_rdm_elems;
 
-    /// FonSlot pool indexed by FonFactor.slot in coupling terms. {nullptr, 0} when no coupling.
-    const FonSlot*                 fon_slot_pool;  // length n_fon_slot_pool
+    /// Global distinct-row FonSlot VALUE pool (FON_SLOT_VALUE_POOL): distinct {gen,g,use_q}
+    /// rows. Access: sp[fon_slot_idx[slot]] (LINEAR/FINTERP) or sp[fon_slot_idx[rad_off+j]]
+    /// (SQRT radicand). n_fon_slot_pool = pool length (never iterated);
+    /// n_fon_slot_idx = row-selector length (offset-preserving).
+    const FonSlot*                 fon_slot_pool;  // length n_fon_slot_pool (FON_SLOT_VALUE_POOL)
     int                            n_fon_slot_pool;
+    const int*                     fon_slot_idx;   // length n_fon_slot_idx (row selector)
+    int                            n_fon_slot_idx;
 };
 
 struct Catalog {

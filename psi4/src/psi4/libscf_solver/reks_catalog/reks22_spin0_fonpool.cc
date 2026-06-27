@@ -7,7 +7,7 @@ namespace reks {
 namespace studio {
 namespace reks22_spin0 {
 
-extern const FonFactor DIAG_FON_POOL[] = {
+extern const FonFactor FON_VALUE_POOL[] = {
     {kFonSqrtGroup, 0, 0, 1},
     {kFonSqrtGroup, 0, 1, 1},
     {kFonLinear, 0, 0, 0},
@@ -15,9 +15,12 @@ extern const FonFactor DIAG_FON_POOL[] = {
     {kFonFinterp, 0, 0, 0},
 };
 
-extern const FonFactor FON_POOL[] = {
-    {kFonSqrtGroup, 0, 0, 1},
-    {kFonSqrtGroup, 0, 1, 1},
+extern const int DIAG_FON_IDX[] = {
+    0, 1, 2, 3, 4,
+};
+
+extern const int FON_IDX[] = {
+    0, 1,
 };
 
 }  // namespace reks22_spin0

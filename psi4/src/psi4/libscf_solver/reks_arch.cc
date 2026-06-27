@@ -185,9 +185,16 @@ namespace coupling {
 //   each term c_t * prod(FONs_t) * X_t, X_t in {E_L, F_pq, lagrangian, (pq|rs)}.
 double eval_pair_H(const PairCoupling& pair,
                    const FonFactor* fon_pool,
+                   const int* fon_idx,
                    const FonSlot* slot_pool,
-                   const FockTerm* fock_row_pool,
-                   const EriTerm* eri_row_pool,
+                   const int* slot_idx,
+                   const ETermVal* e_val_pool,
+                   const FockIdxPart* fock_idxpart,
+                   const FockValPart* fock_valpart,
+                   const int* fock_pack,
+                   const EriIdxPart* eri_idxpart,
+                   const EriValPart* eri_valpart,
+                   const int* eri_pack,
                    const LagrTerm* lagr_row_pool,
                    const FONSnapshot& fons,
                    const std::vector<double>& E_L,
@@ -198,36 +205,40 @@ double eval_pair_H(const PairCoupling& pair,
                    const std::vector<double>& lagrangians) {
     double v = 0.0;
     for (int t = 0; t < pair.n_e; ++t) {
-        const ETerm& e = pair.e_terms[t];
-        v += e.coeff * studio::fon_product(fon_pool, slot_pool, e.fon_off, e.fon_n, fons, &f_interp)
-               * E_L[e.L];
+        const int L = pair.e_pack[2 * t];
+        const ETermVal& e = e_val_pool[pair.e_pack[2 * t + 1]];
+        v += e.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, e.fon_off, e.fon_n, fons, &f_interp)
+               * E_L[L];
     }
     for (int t = 0; t < pair.n_fock; ++t) {
-        const FockTerm& f = fock_row_pool[pair.fock_idx[t]];
-        // F_MO symmetric: row by active-order index, column by MO index.
-        const SharedMatrix& F = (f.spin == 0) ? F_arows_a_L[f.L] : F_arows_b_L[f.L];
-        v += f.coeff * studio::fon_product(fon_pool, slot_pool, f.fon_off, f.fon_n, fons, &f_interp)
-               * (*F)(f.p, active_mo_indices[f.q]);
+        const FockTerm f = gather_fock(fock_idxpart, fock_valpart, fock_pack,
+                                       pair.fock_idx[t]);
+        // beta = -f.coeff; F_arows: row = f.p (active order), col = active_mo_indices[f.q].
+        const double fval = (*F_arows_a_L[f.L])(f.p, active_mo_indices[f.q])
+                          - (*F_arows_b_L[f.L])(f.p, active_mo_indices[f.q]);
+        v += f.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, f.fon_off, f.fon_n, fons, &f_interp) * fval;
     }
     for (int t = 0; t < pair.n_lagr; ++t) {
         const LagrTerm& w = lagr_row_pool[pair.lagr_idx[t]];
-        v += w.coeff * studio::fon_product(fon_pool, slot_pool, w.fon_off, w.fon_n, fons, &f_interp)
+        v += w.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, w.fon_off, w.fon_n, fons, &f_interp)
                * lagrangians[w.w];
     }
     for (int t = 0; t < pair.n_eri; ++t) {
-        const EriTerm& g = eri_row_pool[pair.eri_idx[t]];
-        v += g.coeff * studio::fon_product(fon_pool, slot_pool, g.fon_off, g.fon_n, fons, &f_interp)
+        const EriTerm g = gather_eri(eri_idxpart, eri_valpart, eri_pack,
+                                     pair.eri_idx[t]);
+        v += g.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, g.fon_off, g.fon_n, fons, &f_interp)
                * active_eri.at(g.p, g.q, g.r, g.s);
     }
     return v;
 }
 
 double eval_pair_S(const PairCoupling& pair, const FonFactor* fon_pool,
-                   const FonSlot* slot_pool, const FONSnapshot& fons) {
+                   const int* fon_idx, const FonSlot* slot_pool, const int* slot_idx,
+                   const STerm* s_row_pool, const FONSnapshot& fons) {
     double v = 0.0;
     for (int t = 0; t < pair.n_s; ++t) {
-        const STerm& s = pair.s_terms[t];
-        v += s.coeff * studio::fon_product(fon_pool, slot_pool, s.fon_off, s.fon_n, fons, &f_interp);
+        const STerm& s = s_row_pool[pair.s_idx[t]];
+        v += s.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, s.fon_off, s.fon_n, fons, &f_interp);
     }
     return v;
 }

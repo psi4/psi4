@@ -171,7 +171,10 @@ double Cassette::compute_S_overlap(int K_i, int K_j,
     const coupling::PairCoupling* p = find_pair(catalog_.data->pairs,
                                                 catalog_.data->n_pairs, a, b);
     return p ? coupling::eval_pair_S(*p, catalog_.data->fon_pool,
-                                     catalog_.data->fon_slot_pool, fons)
+                                     catalog_.data->fon_idx,
+                                     catalog_.data->fon_slot_pool,
+                                     catalog_.data->fon_slot_idx,
+                                     catalog_.data->s_row_pool, fons)
              : 0.0;
 }
 

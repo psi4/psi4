@@ -94,20 +94,30 @@ static const int PAIR_DEPS_INTS[1] = {
 };
 
 constexpr int N_PAIRS = 2;
-constexpr int N_FON_POOL = 2;
+constexpr int N_FON_POOL = 5;
+constexpr int N_FON_IDX = 2;
 constexpr int N_FON_SLOT_POOL = 2;
-constexpr int N_FOCK_POOL = 0;
-constexpr int N_ERI_POOL = 0;
+constexpr int N_FON_SLOT_IDX = 2;
+constexpr int N_FOCK_IDXPART = 0;
+constexpr int N_FOCK_VALPART = 0;
+constexpr int N_FOCK_PACK = 0;
+constexpr int N_ERI_IDXPART = 0;
+constexpr int N_ERI_VALPART = 0;
+constexpr int N_ERI_PACK = 0;
 constexpr int N_LAGR_POOL = 3;
+constexpr int N_E_VAL_POOL = 0;
+constexpr int N_S_ROW_POOL = 0;
 
-// Global FonSlot pool: the (gen, g, use_q) geminal reads indexed by
-// every diagonal BlockRow's slot_pool AND the coupling FON_POOL below.
-constexpr FonSlot FON_SLOT_POOL[] = {
+constexpr FonSlot FON_SLOT_VALUE_POOL[] = {
     {0, 0, 0},
     {0, 0, 1},
 };
+constexpr int FON_SLOT_IDX[] = {
+    0, 1,
+};
 
-extern const FonFactor FON_POOL[];
+extern const FonFactor FON_VALUE_POOL[];
+extern const int FON_IDX[];
 extern const coupling::LagrTerm LAGR_ROW_POOL[];
 extern const int LAGR_IDX_INTS[];
 
@@ -116,23 +126,27 @@ const coupling::PairCoupling PAIRS[] = {
     {1, 2, 0, nullptr, 0, nullptr, 0, &LAGR_IDX_INTS[2], 2, nullptr, 0, nullptr, 0, { {nullptr, 0}, {{&PAIR_DEPS_INTS[0], 1}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}}, {nullptr, 0} }},
 };
 
-extern const Term TERM_POOL[];
-extern const Cell CELL_POOL[];
-extern const FonFactor DIAG_FON_POOL[];
+extern const TermCoeff TERM_COEFF_POOL[];
+extern const TermWin TERM_WIN_POOL[];
+extern const int TERM_PACK_INTS[];
+extern const CellPq CELL_PQ_POOL[];
+extern const CellWin CELL_WIN_POOL[];
+extern const int CELL_PACK_INTS[];
+extern const int DIAG_FON_IDX[];
 
 namespace {
 
 constexpr int RDM_ELEMS_N = 2;
 const BlockRow RDM_ELEMS[RDM_ELEMS_N] = {
-    {0, 1, 10, 1, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL, TERM_POOL},
-    {1, 2, 11, 1, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL, TERM_POOL},
+    {0, 1, 10, 1, FON_VALUE_POOL, DIAG_FON_IDX, FON_SLOT_VALUE_POOL, FON_SLOT_IDX, CELL_PQ_POOL, CELL_WIN_POOL, CELL_PACK_INTS, TERM_COEFF_POOL, TERM_WIN_POOL, TERM_PACK_INTS},
+    {1, 2, 11, 1, FON_VALUE_POOL, DIAG_FON_IDX, FON_SLOT_VALUE_POOL, FON_SLOT_IDX, CELL_PQ_POOL, CELL_WIN_POOL, CELL_PACK_INTS, TERM_COEFF_POOL, TERM_WIN_POOL, TERM_PACK_INTS},
 };
 
 constexpr int WEIGHT_ELEMS_N = 3;
 const BlockRow WEIGHT_ELEMS[WEIGHT_ELEMS_N] = {
-    {0, -1, 0, 4, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL, TERM_POOL},
-    {1, -1, 4, 2, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL, TERM_POOL},
-    {2, -1, 6, 4, DIAG_FON_POOL, FON_SLOT_POOL, CELL_POOL, TERM_POOL},
+    {0, -1, 0, 4, FON_VALUE_POOL, DIAG_FON_IDX, FON_SLOT_VALUE_POOL, FON_SLOT_IDX, CELL_PQ_POOL, CELL_WIN_POOL, CELL_PACK_INTS, TERM_COEFF_POOL, TERM_WIN_POOL, TERM_PACK_INTS},
+    {1, -1, 4, 2, FON_VALUE_POOL, DIAG_FON_IDX, FON_SLOT_VALUE_POOL, FON_SLOT_IDX, CELL_PQ_POOL, CELL_WIN_POOL, CELL_PACK_INTS, TERM_COEFF_POOL, TERM_WIN_POOL, TERM_PACK_INTS},
+    {2, -1, 6, 4, FON_VALUE_POOL, DIAG_FON_IDX, FON_SLOT_VALUE_POOL, FON_SLOT_IDX, CELL_PQ_POOL, CELL_WIN_POOL, CELL_PACK_INTS, TERM_COEFF_POOL, TERM_WIN_POOL, TERM_PACK_INTS},
 };
 
 }  // namespace
@@ -145,10 +159,14 @@ const CatalogData STUDIO_DATA = {
     N_DELTAS, nullptr,
     N_B50_PAIRS, nullptr,
     SI_CONFIG_NAMES, SI_CONFIG_DEFS,
-    N_PAIRS, PAIRS, N_FON_POOL, FON_POOL,
-    N_FOCK_POOL, nullptr, N_ERI_POOL, nullptr, N_LAGR_POOL, LAGR_ROW_POOL,
+    N_PAIRS, PAIRS, N_FON_POOL, FON_VALUE_POOL, N_FON_IDX, FON_IDX,
+    N_FOCK_IDXPART, nullptr, N_FOCK_VALPART, nullptr, N_FOCK_PACK, nullptr,
+    N_ERI_IDXPART, nullptr, N_ERI_VALPART, nullptr, N_ERI_PACK, nullptr,
+    N_LAGR_POOL, LAGR_ROW_POOL,
+    N_E_VAL_POOL, nullptr,
+    N_S_ROW_POOL, nullptr,
     WEIGHT_ELEMS, WEIGHT_ELEMS_N, RDM_ELEMS, RDM_ELEMS_N,
-    FON_SLOT_POOL, N_FON_SLOT_POOL,
+    FON_SLOT_VALUE_POOL, N_FON_SLOT_POOL, FON_SLOT_IDX, N_FON_SLOT_IDX,
 };
 
 }  // namespace reks22_spin0
