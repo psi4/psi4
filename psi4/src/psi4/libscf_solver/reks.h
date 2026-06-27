@@ -304,7 +304,7 @@ class REKS : public HF {
     int consecutive_bad_rho_ = 0;          ///< Consecutive rho < 0 events (triggers BFGS reset at 2)
 
     /// kDIIS: orbital-gradient DIIS at boundary stagnation (FON locked, kappa
-    /// converging slowly). Ref: Fischer-Almlof 1992 SO/DIIS, kappa-reset variant.
+    /// converging slowly). Ref: Fischer, Almlof, J. Phys. Chem. 96, 9768 (1992) SO/DIIS, kappa-reset variant.
     std::vector<std::vector<double>> kdiis_g_history_;  ///< Ring buffer of orbital gradients (each n_rot)
     int kdiis_count_ = 0;              ///< Stored gradients in ring buffer (up to KDIIS_MAX_VEC)
     int kdiis_oldest_ = 0;             ///< Index of oldest entry in ring buffer
@@ -342,7 +342,7 @@ class REKS : public HF {
     std::vector<double> m_fon_vector() const { return fon_vector(1); }
     void set_m_fon_vector(const std::vector<double>& fons) { set_fon_vector(1, fons); }
 
-    /// GVB-DIIS (Muller et al., JCP 100, 1226, 1994).
+    /// GVB-DIIS (Muller et al., J. Chem. Phys. 100, 1226 (1994)).
     bool use_gvb_diis_ = false;                ///< Use GVB-DIIS convergence accelerator
     bool gvb_diis_active_ = false;             ///< GVB-DIIS active (vs TRAH warmup)
     reks::GVBDIISEngine gvb_diis_;             ///< DIIS engine (F^g storage + extrapolation)
@@ -633,6 +633,9 @@ class REKS : public HF {
         const auto& layer = reel_.fon_state.layers[gen];
         return (g >= 0 && g < static_cast<int>(layer.size())) ? layer[g].q : 0.0;
     }
+
+    /// Per-spin MO occupations (alpha=beta) with n-FON written onto active n-geminal orbitals.
+    [[nodiscard]] SharedVector fon_occupation() const;
 
     [[nodiscard]] double get_lagrangian(int idx) const {
         const auto& l = reel_.lagrangians;

@@ -478,6 +478,10 @@ void export_wavefunction(py::module& m) {
              "Returns antibonding-orbital FON of geminal g in generation gen", "pair"_a, "gen"_a = 0)
         .def("get_n_scheme", &scf::REKS::get_n_scheme,
              "Returns scheme tag of geminal g (0 = SCF-optimized, >0 = post-SCF)", "g"_a)
+        .def("fon_occupation", &scf::REKS::fon_occupation,
+             "MO occupations (alpha=beta) with FON weights on n-geminal actives; "
+             "equals occupation_a() if no active n-geminals. "
+             "Antibonding FON visible only with MOLDEN_WITH_VIRTUAL=True.")
         .def("get_lagrangian", &scf::REKS::get_lagrangian, "Returns Lagrangian element by index", "idx"_a)
         .def("get_config_energy", &scf::REKS::get_config_energy, "Returns configuration energy by index K", "K"_a)
         .def("n_pairs", &scf::REKS::n_pairs, "Returns number of n-geminals")

@@ -49,7 +49,8 @@ namespace psi {
 namespace reks {
 
 /// @class OrbitalDIISEngine
-/// @brief Orbital-rotation DIIS for REKS SCF (Ionova & Carter 1995; r-GDIIS: Sethio et al. 2024).
+/// @brief Orbital-rotation DIIS for REKS SCF (Ionova, Carter, J. Chem. Phys. 102, 1251 (1995);
+///        r-GDIIS: Sethio, Azzopardi, Fdez. Galvan, Lindh, J. Phys. Chem. A 128, 2472 (2024)).
 ///
 /// Extrapolates non-redundant skew-symmetric rotation generators kappa. The
 /// error space has no virt-virt or core-core blocks (gauge-free).

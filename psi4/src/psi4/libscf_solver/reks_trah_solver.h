@@ -53,7 +53,7 @@
 /// at their bounds, adjust effective gradient for coupling, re-solve reduced TRS.
 ///
 /// References:
-///   Nocedal & Wright, Numerical Optimization, 2nd ed., Ch. 4 (trust region)
+///   Nocedal, Wright, Numerical Optimization, 2nd ed., Springer (2006), Ch. 4 (trust region)
 ///   More & Sorensen, SIAM J. Sci. Stat. Comput. 4, 553 (1983) (level shift for TRS)
 ///   Helmich-Paris, J. Chem. Phys. 154, 164104 (2021)
 ///   Helmich-Paris, J. Chem. Phys. 156, 204104 (2022)

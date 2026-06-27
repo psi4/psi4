@@ -1405,7 +1405,8 @@ void REKS::combined_step() {
     }
 
     // BFGS quasi-Newton update for H_oo only. Activation max|g_orb| < 0.25
-    // (Chaban 1997). Powell-damped rank-2; H_ff / H_of recomputed exactly.
+    // (Chaban, Schmidt, Gordon, Theor. Chem. Acc. 97, 88 (1997)).
+    // Powell-damped rank-2; H_ff / H_of recomputed exactly.
     {
         double g_orb_max = 0.0;
         for (int i = 0; i < n_rot; ++i) g_orb_max = std::max(g_orb_max, std::abs(gh.g[i]));
@@ -1630,7 +1631,7 @@ void REKS::combined_step() {
     }
 
     // kDIIS: orbital-gradient DIIS on kappa only at boundary stagnation
-    // (Fischer-Almlof 1992 SO/DIIS, simplified for kappa-reset basis).
+    // (Fischer, Almlof, J. Phys. Chem. 96, 9768 (1992) SO/DIIS, simplified for kappa-reset basis).
     bool kdiis_used = false;
     bool aitken_fired_step = false;
     if (kdiis_stag_count_ >= KDIIS_TRIGGER && kdiis_count_ >= KDIIS_MIN_VEC && n_rot > 0 && !trah_kappa_disabled_) {
@@ -2592,7 +2593,7 @@ void REKS::reks_common_init() {
         trah_state_.trust_radius = 0.1;
     }
 
-    // GVB-DIIS (Muller et al., JCP 100, 1226, 1994).
+    // GVB-DIIS (Muller et al., J. Chem. Phys. 100, 1226 (1994)).
     use_gvb_diis_ = options_.get_bool("REKS_GVB_DIIS");
     if (!use_trah_ && !use_gvb_diis_) {
         reks::report::input_error(
@@ -5237,6 +5238,19 @@ void REKS::print_iteration_diagnostics() {
 
     prev_fon_.resize(np);
     for (int p = 0; p < np; ++p) prev_fon_[p] = reel_.fon_state.layers[0][sa_cassette_.geminals_active[0][p]].p;
+}
+
+SharedVector REKS::fon_occupation() const {
+    SharedVector occ = occupation_a();
+    for (int g : sa_cassette_.geminals_active[0]) {    // gen 0 = n
+        const auto& tpl = sa_cassette_.geminal_templates()[g];
+        if (tpl.scheme != 0) continue;                 // scheme 0 = canonical SCF pairs
+        const int mo_p = active_mo_indices_[tpl.orbitals[0]];
+        const int mo_q = active_mo_indices_[tpl.orbitals[1]];
+        occ->set(0, mo_p, 0.5 * reel_.fon_state.layers[0][g].p);
+        occ->set(0, mo_q, 0.5 * reel_.fon_state.layers[0][g].q);
+    }
+    return occ;
 }
 
 SharedMatrix REKS::SI_hamiltonian() const {

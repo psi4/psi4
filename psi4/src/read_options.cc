@@ -1673,12 +1673,13 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
 
         /*- SUBSECTION REKS (Restricted Ensemble Kohn-Sham) -*/
 
-        /*- REKS active space tuple: [N, M, S, scheme] (4 entries).
+        /*- REKS active space tuple: [N, M, S] (3 entries).
             0 (N=active electrons), 1 (M=active orbitals),
-            2 (S=2*total spin, 0=singlet), 3 (scheme=method variant).
+            2 (S=2*total spin, 0=singlet).
+            The geminal-pairing scheme is fixed by the generated catalog, not an option.
             Use SA_REKS_CONFIGS, SI_REKS_CONFIGS, and SA_REKS_WEIGHTS to
             shape the SA pool, SI edit_lists, and weights.
-            Example: set reks [4, 4, 0, 0]. -*/
+            Example: set reks [4, 4, 0]. -*/
         options.add("REKS", new ArrayType());
         /*- SA-REKS configurations for SA-averaging. Each entry is a config index
             (in [0, n_configs), unique) or a config name (e.g. PPS1, OSS1).
@@ -1749,12 +1750,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             2=matrices, 3=all. If not set (default -1), falls back to the global DEBUG option. -*/
         options.add_int("REKS_DEBUG", -1);
         /*- Trust-Region Augmented Hessian (TRAH) combined solver (Helmich-Paris,
-            JCP 154, 164104 (2021); 156, 204104 (2022)): orbital rotations and FON
+            J. Chem. Phys. 154, 164104 (2021); 156, 204104 (2022)): orbital rotations and FON
             optimized jointly via a trust-region step. Default false: GVB-DIIS is the
             primary FON solver. Set true to use TRAH (optionally as a warmup before
             REKS_GVB_DIIS). -*/
         options.add_bool("REKS_USE_TRAH", false);
-        /*- Use GVB-DIIS convergence accelerator (Muller et al. JCP 100, 1226, 1994)
+        /*- Use GVB-DIIS convergence accelerator (Muller et al., J. Chem. Phys. 100, 1226 (1994))
             for orbital optimization. Builds a multishell Fock operator F^g with
             artificial diagonal and extrapolates via Pulay DIIS. Default true
             (primary REKS solver); set REKS_USE_TRAH=true to switch to TRAH. -*/
@@ -1770,10 +1771,11 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_bool("LEVEL_SHIFT_ADAPT", true);
         /*- Iteration to start GVB-DIIS. Before this, standard F_reks is used (burn-in). -*/
         options.add_int("REKS_GVB_DIIS_START", 3);
-        /*- DIIS formulation for REKS_GVB_DIIS. CFM = Muller 1994 composite
-            (multishell) Fock matrix (backwards compatible). ORBITAL = Ionova &
-            Carter 1995 + Sethio et al. 2024 r-GDIIS: extrapolates skew-symmetric kappa generators
-            in MO basis, bypasses Fock diagonalization for the orbital update.
+        /*- DIIS formulation for REKS_GVB_DIIS. CFM = Muller et al., J. Chem. Phys. 100,
+            1226 (1994) composite (multishell) Fock matrix (backwards compatible).
+            ORBITAL = Ionova, Carter, J. Chem. Phys. 102, 1251 (1995) + Sethio et al.,
+            J. Phys. Chem. A 128, 2472 (2024) r-GDIIS: extrapolates skew-symmetric kappa
+            generators in MO basis, bypasses Fock diagonalization for the orbital update.
             Default ORBITAL. -*/
         options.add_str("REKS_DIIS_FORMULATION", "ORBITAL", "CFM ORBITAL");
         /*- Restrict the REKS SCF to the molecule's spatial point-group symmetry. When
