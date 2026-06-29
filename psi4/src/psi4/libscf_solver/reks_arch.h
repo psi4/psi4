@@ -29,8 +29,10 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -39,12 +41,6 @@ namespace reks {
 namespace studio {
 
 struct Cassette;
-
-enum class Variant {
-    Reks22_Spin0,
-    Reks44_Spin0,
-    Reks66_Spin0
-};
 
 /// Maximum FON generations (openness orders): n, m, u, v, w; covers REKS up to (10,10).
 inline constexpr int kMaxGen = 5;
@@ -62,9 +58,11 @@ struct FONSnapshot {
 
 using DeltaKey = int;
 
+/// Serialized diagonal-block dependency record: (byte_offset, count) windows into a
+/// shared int pool. Resolved to a DiagDepsView via the blob base (see below).
 struct DiagDeps {
-    std::vector<int>                          microstate_writes;
-    std::array<std::vector<int>, kMaxGen>     geminal_reads;   ///< [gen] -> slots read
+    uint32_t mw_off, mw_n;                        ///< microstate_writes window
+    struct { uint32_t off, n; } gem[kMaxGen];     ///< [gen] -> geminal_reads window
 };
 
 /// Non-owning view of a run of ints.
@@ -75,21 +73,59 @@ struct IntSpan {
     constexpr const int* end()   const noexcept { return data + n; }
     constexpr bool       empty() const noexcept { return n == 0; }
     constexpr int        size()  const noexcept { return n; }
+    constexpr int        operator[](int i) const noexcept { return data[i]; }
 };
 
+/// Serialized off-diagonal dependency record: (byte_offset, count) windows into a
+/// shared int pool. Resolved to a PairDepsView via the blob base.
 struct PairDeps {
-    /// Microstate indices L whose F_MO[L] this off-diagonal element reads.
-    IntSpan fock_footprint;
-    IntSpan geminal_reads[kMaxGen];   ///< [gen] -> slots read; index == absolute FON generation
+    uint32_t fock_off, fock_n;                    ///< fock_footprint window
+    struct { uint32_t off, n; } gem[kMaxGen];     ///< [gen] -> geminal_reads window
+    uint32_t delta_off, delta_n;                  ///< delta_reads window
+};
+
+/// Base-resolved view of a DiagDeps record; IntSpans point into the mapped blob.
+struct DiagDepsView {
+    IntSpan microstate_writes;
+    IntSpan geminal_reads[kMaxGen];
+};
+
+/// Base-resolved view of a PairDeps record; IntSpans point into the mapped blob.
+struct PairDepsView {
+    IntSpan fock_footprint;            ///< microstate indices L whose F_MO[L] is read
+    IntSpan geminal_reads[kMaxGen];    ///< [gen] -> slots read; index == FON generation
     IntSpan delta_reads;
 };
+
+inline DiagDepsView resolve_diag_deps(const uint8_t* base, const DiagDeps& d) {
+    auto span = [base](uint32_t off, uint32_t n) {
+        return IntSpan{ n ? reinterpret_cast<const int*>(base + off) : nullptr,
+                        static_cast<int>(n) };
+    };
+    DiagDepsView v;
+    v.microstate_writes = span(d.mw_off, d.mw_n);
+    for (int g = 0; g < kMaxGen; ++g) v.geminal_reads[g] = span(d.gem[g].off, d.gem[g].n);
+    return v;
+}
+
+inline PairDepsView resolve_pair_deps(const uint8_t* base, const PairDeps& d) {
+    auto span = [base](uint32_t off, uint32_t n) {
+        return IntSpan{ n ? reinterpret_cast<const int*>(base + off) : nullptr,
+                        static_cast<int>(n) };
+    };
+    PairDepsView v;
+    v.fock_footprint = span(d.fock_off, d.fock_n);
+    for (int g = 0; g < kMaxGen; ++g) v.geminal_reads[g] = span(d.gem[g].off, d.gem[g].n);
+    v.delta_reads = span(d.delta_off, d.delta_n);
+    return v;
+}
 
 inline constexpr int kMaxActiveOrb = 8;  ///< covers REKS up to (8,8)
 
 struct Microstate {
     std::array<int8_t, kMaxActiveOrb> alpha{};
     std::array<int8_t, kMaxActiveOrb> beta{};
-    const char* label = nullptr;
+    uint32_t label_off = 0;   ///< byte offset RELATIVE to the string-table base
 };
 
 /// Occupation bitmask of a microstate's alpha (beta=false) or beta string:
@@ -126,8 +162,12 @@ struct DeltaSpec {
     int         L2;            ///< clean Ms=+1 microstate (K2b_Fock); else -1
     int         sign;          ///< +1 if common in alpha of L1; -1 if in beta; 0 for ERI kinds
     int         eri_idx[4];    ///< (i1, i2, i3, i4) active-orbital indices for ERI kinds; else {-1, -1, -1, -1}
-    const char* label;         ///< canonical "<pair1>_<pair2>", e.g. "ab_ad"
+    uint32_t    label_off;     ///< canonical "<pair1>_<pair2>" string, byte offset RELATIVE to string-table base
 };
+
+/// Sorted (i <= j) config pair taking the Eq. B50 empirical off-diagonal damping.
+/// POD (std::pair is not trivially-copyable, so cannot be serialized verbatim).
+struct B50Pair { int i, j; };
 
 // Value-formula IR: each element (H off-diagonal, 1-RDM cell, overlap, config weight)
 // is a signed sum of terms, each coeff * product(FON factors) * optional payload.
@@ -172,34 +212,38 @@ struct CellPq  { int p, q; };
 struct CellWin { int term_off, term_n; };
 
 struct BlockRow {
-    int key_i, key_j;            // RDM: (K_i,K_j);  weight: key_i=K, key_j=-1
-    int cell_off, cell_n;        // window into the Cell pool
-    const FonFactor* fon_pool;   // shared FON_VALUE_POOL; fon_idx selects the row
-    const int*       fon_idx;    // FON_VALUE_POOL row selector (offset-preserving)
-    const FonSlot*   slot_pool;  // shared FON_SLOT_VALUE_POOL; fon_slot_idx selects the row
-    const int*       fon_slot_idx;  // FON_SLOT_VALUE_POOL row selector (offset-preserving)
-    const CellPq*    cell_pq;     // CELL_POOL column-store: (p, q) sub-pool
-    const CellWin*   cell_win;    //                        (term_off, term_n) sub-pool
-    const int*       cell_pack;   //                        (pq_id, win_id) per cell
-    const TermCoeff* term_coeff;  // TERM_POOL column-store: coeff sub-pool
-    const TermWin*   term_win;    //                        (fon_off, fon_n) sub-pool
-    const int*       term_pack;   //                        (coeff_id, win_id) per term
+    int key_i, key_j;     // RDM: (K_i,K_j);  weight: key_i=K, key_j=-1
+    int cell_off, cell_n; // window into the Cell pool (KIND-2 element indices)
 };
 
-// Reassemble Cell c from the BlockRow's CELL_POOL sub-pools: (p, q) from
-// cell_pq, the (term_off, term_n) window from cell_win, selected by the
-// (pq_id, win_id) pack entry.
-inline Cell load_cell(const BlockRow& w, int c) {
-    const CellPq&  pq = w.cell_pq[w.cell_pack[2 * c]];
-    const CellWin& wn = w.cell_win[w.cell_pack[2 * c + 1]];
+// Pools shared by every BlockRow; fon_idx is the DIAG_FON_IDX block row selector
+// (distinct from the coupling FON_IDX).
+struct BlockPools {
+    const CellPq*    cell_pq;
+    const CellWin*   cell_win;
+    const int*       cell_pack;
+    const TermCoeff* term_coeff;
+    const TermWin*   term_win;
+    const int*       term_pack;
+    const FonFactor* fon_pool;
+    const FonSlot*   fon_slot_pool;
+    const int*       fon_idx;
+    const int*       fon_slot_idx;
+};
+
+// Reassemble Cell c from the CELL_POOL sub-pools: (p, q) from cell_pq, the
+// (term_off, term_n) window from cell_win, selected by the (pq_id, win_id) pack entry.
+inline Cell load_cell(const BlockPools& bp, int c) {
+    const CellPq&  pq = bp.cell_pq[bp.cell_pack[2 * c]];
+    const CellWin& wn = bp.cell_win[bp.cell_pack[2 * c + 1]];
     return Cell{pq.p, pq.q, wn.term_off, wn.term_n};
 }
 
-// Reassemble Term t from the BlockRow's TERM_POOL sub-pools: coeff from term_coeff,
-// the (fon_off, fon_n) window from term_win, selected by the (coeff_id, win_id) pack entry.
-inline Term load_term(const BlockRow& w, int t) {
-    const TermCoeff& cf = w.term_coeff[w.term_pack[2 * t]];
-    const TermWin&   wn = w.term_win[w.term_pack[2 * t + 1]];
+// Reassemble Term t from the TERM_POOL sub-pools: coeff from term_coeff, the
+// (fon_off, fon_n) window from term_win, selected by the (coeff_id, win_id) pack entry.
+inline Term load_term(const BlockPools& bp, int t) {
+    const TermCoeff& cf = bp.term_coeff[bp.term_pack[2 * t]];
+    const TermWin&   wn = bp.term_win[bp.term_pack[2 * t + 1]];
     return Term{cf.coeff, wn.fon_off, wn.fon_n};
 }
 
@@ -250,18 +294,22 @@ inline EriTerm gather_eri(const EriIdxPart* idxpart, const EriValPart* valpart,
 // gathered from the FOCK / ERI sub-pools (idxpart/valpart via the pack); lagr_idx /
 // s_idx index CatalogData.lagr_row_pool / s_row_pool.
 struct PairCoupling {
-    int K_i, K_j;            // config pair, energy-catalog K-order, K_i < K_j
-    int has_scaling;         // element carries an empirical damping header
-    const int*      e_pack;   int n_e;   // n_e (L, val_id) pairs into E_PACK_INTS
-    const int*      fock_idx; int n_fock;
-    const int*      lagr_idx; int n_lagr;
-    const int*      eri_idx;  int n_eri;
-    const int*      s_idx;    int n_s;
-    PairDeps        deps;     // SI active-set footprint: fock/geminal/delta reads
+    int K_i, K_j;             // config pair, energy-catalog K-order, K_i < K_j
+    int has_scaling;          // element carries an empirical damping header
+    uint32_t e_off;    int n_e;     // n_e (L, val_id) pairs; 2*n_e ints in the window
+    uint32_t fock_off; int n_fock;
+    uint32_t lagr_off; int n_lagr;
+    uint32_t eri_off;  int n_eri;
+    uint32_t s_off;    int n_s;
+    PairDeps deps;            // SI active-set footprint: fock/geminal/delta reads (serialized)
 };
 
 }  // namespace coupling
 
+// Offset-ABI catalog header (POD, trivially-copyable). Pool MEMBERS are u32 ABSOLUTE
+// byte offsets from the blob base (KIND-1); resolve via the Catalog accessors below.
+// Counts reuse the scalar dimensions where one exists; pools without one carry their
+// own n_* field.
 struct CatalogData {
     int n_microstates;
     int n_configs;
@@ -273,87 +321,108 @@ struct CatalogData {
     int scheme;                  ///< variant scheme selector (0 = default; multi-scheme variants use higher values)
     int n_orbitals_per_geminal;
 
-    const Microstate*       microstates;
-    const GeminalTemplate*  geminal_templates;   ///< length n_geminals; shared across generations
-    const LagrangianPair*   lagrangian_pairs;
-    const DiagDeps*         diag_deps;
+    uint32_t string_table_off;   ///< byte offset of the string table (KIND-1); labels relative to it
+    int      has_si_config_defs; ///< 1 if si_config_defs present, else 0
 
-    int                     n_delta_specs;            ///< 0 if the variant has no off-diagonal delta integrals
-    const DeltaSpec*        delta_specs;              ///< length n_delta_specs
+    uint32_t off_microstates;        // count n_microstates
+    uint32_t off_geminal_templates;  // count n_geminals
+    uint32_t off_lagrangian_pairs;   // count n_lagrangian_pairs
+    uint32_t off_diag_deps;          // count n_configs (DiagDeps records)
+    uint32_t off_si_config_names;    // count n_configs (u32[] of relative string offsets)
+    uint32_t off_si_config_defs;     // count n_configs (u32[]); valid iff has_si_config_defs
 
-    /// Sorted (K_i <= K_j) pairs taking the Eq. B50 empirical off-diagonal damping
-    /// under fractional HF exchange (Filatov, Martinez, Kim, J. Chem. Phys. 147,
-    /// 064104 (2017)).
-    int                     n_b50_pairs;
-    const std::pair<int,int>* b50_pairs;
+    int n_delta_specs;   uint32_t off_delta_specs;
+    int n_b50_pairs;     uint32_t off_b50_pairs;
+    int n_pairs;         uint32_t off_pairs;
+    int n_fon_pool;      uint32_t off_fon_pool;     // FON_VALUE_POOL (coupling + block fon_idx select)
+    int n_fon_idx;       uint32_t off_fon_idx;      // FON_IDX coupling row selector
+    int n_fock_idxpart;  uint32_t off_fock_idxpart;
+    int n_fock_valpart;  uint32_t off_fock_valpart;
+    int n_fock_pack;     uint32_t off_fock_pack;
+    int n_eri_idxpart;   uint32_t off_eri_idxpart;
+    int n_eri_valpart;   uint32_t off_eri_valpart;
+    int n_eri_pack;      uint32_t off_eri_pack;
+    int n_lagr_pool;     uint32_t off_lagr_row_pool;
+    int n_e_val_pool;    uint32_t off_e_val_pool;
+    int n_s_row_pool;    uint32_t off_s_row_pool;
+    int n_weight_elems;  uint32_t off_weight_elems;
+    int n_rdm_elems;     uint32_t off_rdm_elems;
+    int n_fon_slot_pool; uint32_t off_fon_slot_pool;
+    int n_fon_slot_idx;  uint32_t off_fon_slot_idx;
 
-    /// SI config display names, length = n_configs.
-    const char* const* si_config_names;
-
-    /// SI config wavefunction def strings, parallel to si_config_names
-    /// (length = n_configs); nullptr when the variant supplies none.
-    const char* const* si_config_defs;
-
-    /// Off-diagonal (K_i < K_j) coupling entries for the SI-Hamiltonian VALUE.
-    int                            n_pairs;
-    const coupling::PairCoupling*  pairs;       // length n_pairs
-    /// Global distinct-row FonFactor VALUE pool (FON_VALUE_POOL). Access:
-    /// fon_pool[fon_idx[fon_off + k]]; fon_idx (FON_IDX) is the per-element row
-    /// selector (offset-preserving). n_fon_pool = pool length (never iterated).
-    int                            n_fon_pool;
-    const FonFactor*               fon_pool;     // length n_fon_pool (FON_VALUE_POOL)
-    int                            n_fon_idx;
-    const int*                     fon_idx;      // length n_fon_idx (coupling row selector)
-
-    /// Global per-family distinct-row pools for the interned coupling channels.
-    /// {0, nullptr} when the variant has no terms of that family.
-    /// FOCK and ERI are column-decomposed: *_idx selects row t; pack entry
-    /// (*_pack[2t], *_pack[2t+1]) names the idx/val sub-pool rows. n_*_pack == 2 * n_*_rows.
-    int                            n_fock_idxpart;
-    const coupling::FockIdxPart*   fock_idxpart;    // length n_fock_idxpart
-    int                            n_fock_valpart;
-    const coupling::FockValPart*   fock_valpart;    // length n_fock_valpart
-    int                            n_fock_pack;
-    const int*                     fock_pack;       // length n_fock_pack (2 ints/row)
-    int                            n_eri_idxpart;
-    const coupling::EriIdxPart*    eri_idxpart;     // length n_eri_idxpart
-    int                            n_eri_valpart;
-    const coupling::EriValPart*    eri_valpart;     // length n_eri_valpart
-    int                            n_eri_pack;
-    const int*                     eri_pack;        // length n_eri_pack (2 ints/row)
-    int                            n_lagr_pool;
-    const coupling::LagrTerm*      lagr_row_pool;   // length n_lagr_pool
-
-    /// E channel global value pool; val_id from (L, val_id) e_pack entries indexes this.
-    /// {0, nullptr} when the variant has no E terms.
-    int                            n_e_val_pool;
-    const coupling::ETermVal*      e_val_pool;      // length n_e_val_pool
-
-    /// S channel global distinct-row pool; plain whole-row intern, no column-store.
-    /// {0, nullptr} when the variant has no S terms.
-    int                            n_s_row_pool;
-    const coupling::STerm*         s_row_pool;      // length n_s_row_pool
-
-    /// Config weights and diabatic 1-RDM blocks; each BlockRow carries its own
-    /// fon_pool/slot_pool/cells/terms inline (not the CatalogData-level shared pools).
-    const BlockRow*                weight_elems;   // length n_weight_elems
-    int                            n_weight_elems;
-    const BlockRow*                rdm_elems;      // length n_rdm_elems
-    int                            n_rdm_elems;
-
-    /// Global distinct-row FonSlot VALUE pool (FON_SLOT_VALUE_POOL): distinct {gen,g,use_q}
-    /// rows. Access: sp[fon_slot_idx[slot]] (LINEAR/FINTERP) or sp[fon_slot_idx[rad_off+j]]
-    /// (SQRT radicand). n_fon_slot_pool = pool length (never iterated);
-    /// n_fon_slot_idx = row-selector length (offset-preserving).
-    const FonSlot*                 fon_slot_pool;  // length n_fon_slot_pool (FON_SLOT_VALUE_POOL)
-    int                            n_fon_slot_pool;
-    const int*                     fon_slot_idx;   // length n_fon_slot_idx (row selector)
-    int                            n_fon_slot_idx;
+    // Block-evaluator pools (DIAG path); counts derived by transitive reachability from BlockRows.
+    int n_diag_fon_idx;  uint32_t off_diag_fon_idx;  // DIAG_FON_IDX block row selector
+    int n_cell_pq;       uint32_t off_cell_pq;
+    int n_cell_win;      uint32_t off_cell_win;
+    int n_cell_pack;     uint32_t off_cell_pack;
+    int n_term_coeff;    uint32_t off_term_coeff;
+    int n_term_win;      uint32_t off_term_win;
+    int n_term_pack;     uint32_t off_term_pack;
 };
 
 struct Catalog {
-    Variant            variant;
-    const CatalogData* data;
+    const uint8_t*     base = nullptr;   ///< mapped blob root (KIND-1 offset resolution)
+    const CatalogData* data = nullptr;   ///< catalog header; owned copy, not a blob alias
+
+    template <class T>
+    const T* pool_(const uint8_t* b, uint32_t off, int count) const {
+        return count > 0 ? reinterpret_cast<const T*>(b + off) : nullptr;  // null sentinel
+    }
+
+    const Microstate*      microstates(const uint8_t* b)       const { return pool_<Microstate>(b, data->off_microstates, data->n_microstates); }
+    const GeminalTemplate* geminal_templates(const uint8_t* b) const { return pool_<GeminalTemplate>(b, data->off_geminal_templates, data->n_geminals); }
+    const LagrangianPair*  lagrangian_pairs(const uint8_t* b)  const { return pool_<LagrangianPair>(b, data->off_lagrangian_pairs, data->n_lagrangian_pairs); }
+    const DiagDeps*        diag_deps(const uint8_t* b)         const { return pool_<DiagDeps>(b, data->off_diag_deps, data->n_configs); }
+    const DeltaSpec*       delta_specs(const uint8_t* b)       const { return pool_<DeltaSpec>(b, data->off_delta_specs, data->n_delta_specs); }
+    const B50Pair*         b50_pairs(const uint8_t* b)         const { return pool_<B50Pair>(b, data->off_b50_pairs, data->n_b50_pairs); }
+    const coupling::PairCoupling* pairs(const uint8_t* b)      const { return pool_<coupling::PairCoupling>(b, data->off_pairs, data->n_pairs); }
+    const FonFactor*       fon_pool(const uint8_t* b)          const { return pool_<FonFactor>(b, data->off_fon_pool, data->n_fon_pool); }
+    const int*             fon_idx(const uint8_t* b)           const { return pool_<int>(b, data->off_fon_idx, data->n_fon_idx); }
+    const coupling::FockIdxPart* fock_idxpart(const uint8_t* b) const { return pool_<coupling::FockIdxPart>(b, data->off_fock_idxpart, data->n_fock_idxpart); }
+    const coupling::FockValPart* fock_valpart(const uint8_t* b) const { return pool_<coupling::FockValPart>(b, data->off_fock_valpart, data->n_fock_valpart); }
+    const int*             fock_pack(const uint8_t* b)         const { return pool_<int>(b, data->off_fock_pack, data->n_fock_pack); }
+    const coupling::EriIdxPart* eri_idxpart(const uint8_t* b)  const { return pool_<coupling::EriIdxPart>(b, data->off_eri_idxpart, data->n_eri_idxpart); }
+    const coupling::EriValPart* eri_valpart(const uint8_t* b)  const { return pool_<coupling::EriValPart>(b, data->off_eri_valpart, data->n_eri_valpart); }
+    const int*             eri_pack(const uint8_t* b)          const { return pool_<int>(b, data->off_eri_pack, data->n_eri_pack); }
+    const coupling::LagrTerm* lagr_row_pool(const uint8_t* b)  const { return pool_<coupling::LagrTerm>(b, data->off_lagr_row_pool, data->n_lagr_pool); }
+    const coupling::ETermVal* e_val_pool(const uint8_t* b)     const { return pool_<coupling::ETermVal>(b, data->off_e_val_pool, data->n_e_val_pool); }
+    const coupling::STerm* s_row_pool(const uint8_t* b)        const { return pool_<coupling::STerm>(b, data->off_s_row_pool, data->n_s_row_pool); }
+    const BlockRow*        weight_elems(const uint8_t* b)      const { return pool_<BlockRow>(b, data->off_weight_elems, data->n_weight_elems); }
+    const BlockRow*        rdm_elems(const uint8_t* b)         const { return pool_<BlockRow>(b, data->off_rdm_elems, data->n_rdm_elems); }
+    const FonSlot*         fon_slot_pool(const uint8_t* b)     const { return pool_<FonSlot>(b, data->off_fon_slot_pool, data->n_fon_slot_pool); }
+    const int*             fon_slot_idx(const uint8_t* b)      const { return pool_<int>(b, data->off_fon_slot_idx, data->n_fon_slot_idx); }
+    const int*             diag_fon_idx(const uint8_t* b)      const { return pool_<int>(b, data->off_diag_fon_idx, data->n_diag_fon_idx); }
+    const CellPq*          cell_pq(const uint8_t* b)           const { return pool_<CellPq>(b, data->off_cell_pq, data->n_cell_pq); }
+    const CellWin*         cell_win(const uint8_t* b)          const { return pool_<CellWin>(b, data->off_cell_win, data->n_cell_win); }
+    const int*             cell_pack(const uint8_t* b)         const { return pool_<int>(b, data->off_cell_pack, data->n_cell_pack); }
+    const TermCoeff*       term_coeff(const uint8_t* b)        const { return pool_<TermCoeff>(b, data->off_term_coeff, data->n_term_coeff); }
+    const TermWin*         term_win(const uint8_t* b)          const { return pool_<TermWin>(b, data->off_term_win, data->n_term_win); }
+    const int*             term_pack(const uint8_t* b)         const { return pool_<int>(b, data->off_term_pack, data->n_term_pack); }
+
+    // Resolves all block-evaluator pools from b into a BlockPools.
+    BlockPools block_pools(const uint8_t* b) const {
+        return BlockPools{ cell_pq(b), cell_win(b), cell_pack(b), term_coeff(b),
+                           term_win(b), term_pack(b), fon_pool(b), fon_slot_pool(b),
+                           diag_fon_idx(b), fon_slot_idx(b) };
+    }
+    DiagDepsView diag_deps_view(const uint8_t* b, int K) const {
+        return resolve_diag_deps(b, diag_deps(b)[K]);
+    }
+
+    // String accessors (RELATIVE scheme): rel is a byte offset RELATIVE to string_table_off.
+    const char* string_at(uint32_t rel) const {
+        return reinterpret_cast<const char*>(base + data->string_table_off + rel);
+    }
+    const char* si_config_name(int K) const {
+        if (!base || K < 0 || K >= data->n_configs) return nullptr;
+        const uint32_t* idx = reinterpret_cast<const uint32_t*>(base + data->off_si_config_names);
+        return string_at(idx[K]);
+    }
+    const char* si_config_def(int K) const {
+        if (!base || !data->has_si_config_defs || K < 0 || K >= data->n_configs) return nullptr;
+        const uint32_t* idx = reinterpret_cast<const uint32_t*>(base + data->off_si_config_defs);
+        return string_at(idx[K]);
+    }
 };
 
 Catalog make_catalog(int N, int M, int spin);
@@ -389,15 +458,48 @@ int config_index_by_name(const Catalog& s, const std::string& name);
 /// vector when n <= 0.
 std::vector<double> uniform_weights(int n);
 
-/// True iff the variant provides a diabatic RDM.
-bool has_diabatic_rdm(Variant v);
+/// True iff the catalog provides a diabatic RDM (n_rdm_elems > 0).
+bool has_diabatic_rdm(const Catalog& cat);
 
 /// Active-orbital ERI pairs of the cassette's K2c_ERI deltas, canonical (k<=l)
 /// and sorted lexicographically. Empty when the cassette references no K2c_ERI specs.
 std::vector<std::pair<int,int>> collect_eri_pairs(const Cassette&   cassette);
 
-/// Owning-vector copy of sd.lagrangian_pairs (length sd.n_lagrangian_pairs).
-std::vector<LagrangianPair> lagrangian_pairs_view(const CatalogData& sd);
+/// Owning-vector copy of the catalog's lagrangian_pairs (length n_lagrangian_pairs).
+std::vector<LagrangianPair> lagrangian_pairs_view(const Catalog& cat);
+
+// Compile-time ABI lock: serialized struct geometry + semantic constants must equal the
+// reks_layout.json single source (drives the runtime layout_hash; a drift breaks the build).
+static_assert(sizeof(FonFactor) == 16 && alignof(FonFactor) == 4, "FonFactor");
+static_assert(sizeof(FonSlot) == 12 && alignof(FonSlot) == 4, "FonSlot");
+static_assert(sizeof(TermCoeff) == 8 && alignof(TermCoeff) == 8, "TermCoeff");
+static_assert(sizeof(TermWin) == 8 && alignof(TermWin) == 4, "TermWin");
+static_assert(sizeof(CellPq) == 8 && alignof(CellPq) == 4, "CellPq");
+static_assert(sizeof(CellWin) == 8 && alignof(CellWin) == 4, "CellWin");
+static_assert(sizeof(GeminalTemplate) == 12 && alignof(GeminalTemplate) == 4, "GeminalTemplate");
+static_assert(sizeof(LagrangianPair) == 8 && alignof(LagrangianPair) == 4, "LagrangianPair");
+static_assert(sizeof(coupling::FockIdxPart) == 12 && alignof(coupling::FockIdxPart) == 4, "FockIdxPart");
+static_assert(sizeof(coupling::FockValPart) == 16 && alignof(coupling::FockValPart) == 8, "FockValPart");
+static_assert(sizeof(coupling::EriIdxPart) == 16 && alignof(coupling::EriIdxPart) == 4, "EriIdxPart");
+static_assert(sizeof(coupling::EriValPart) == 16 && alignof(coupling::EriValPart) == 8, "EriValPart");
+static_assert(sizeof(coupling::ETermVal) == 16 && alignof(coupling::ETermVal) == 8, "ETermVal");
+static_assert(sizeof(coupling::STerm) == 16 && alignof(coupling::STerm) == 8, "STerm");
+static_assert(sizeof(coupling::LagrTerm) == 24 && alignof(coupling::LagrTerm) == 8, "LagrTerm");
+static_assert(sizeof(BlockRow) == 16 && alignof(BlockRow) == 4, "BlockRow");
+static_assert(sizeof(B50Pair) == 8 && alignof(B50Pair) == 4, "B50Pair");
+static_assert(sizeof(Microstate) == 20 && alignof(Microstate) == 4, "Microstate");
+static_assert(offsetof(Microstate, beta) == 8 && offsetof(Microstate, label_off) == 16, "Microstate offs");
+static_assert(sizeof(DeltaSpec) == 44 && alignof(DeltaSpec) == 4, "DeltaSpec");
+static_assert(offsetof(DeltaSpec, label_off) == 40, "DeltaSpec.label_off");
+// make_catalog memcpy's the header out of the blob by sizeof, so its size/layout is ABI.
+static_assert(sizeof(CatalogData) == 268 && alignof(CatalogData) == 4, "CatalogData");
+static_assert(std::is_trivially_copyable<CatalogData>::value, "CatalogData trivially copyable");
+static_assert(kMaxGen == 5, "kMaxGen");
+static_assert(kMaxActiveOrb == 8, "kMaxActiveOrb");
+static_assert(kFonLinear == 0 && kFonSqrtGroup == 1 && kFonFinterp == 2, "FonKind values");
+static_assert(static_cast<int>(DeltaKind::K2b_Fock) == 0 &&
+              static_cast<int>(DeltaKind::K2b_ERI) == 1 &&
+              static_cast<int>(DeltaKind::K2c_ERI) == 2, "DeltaKind values");
 
 }  // namespace studio
 }  // namespace reks

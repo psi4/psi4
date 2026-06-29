@@ -91,7 +91,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
             double H_ij = 0.0;
             if (p >= 0) {
                 H_ij = studio::coupling::eval_pair_H(
-                    si_cassette.pairs()[p], si_cassette.fon_pool(),
+                    si_cassette.pairs()[p], si_cassette.base(), si_cassette.fon_pool(),
                     si_cassette.fon_idx(),
                     si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
                     si_cassette.e_val_pool(),

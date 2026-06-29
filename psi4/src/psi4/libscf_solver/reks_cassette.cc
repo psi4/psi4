@@ -55,29 +55,29 @@ Cassette make_cassette(Catalog                 catalog,
                        std::vector<double>       extra_weights) {
     Cassette c;
     c.catalog_   = catalog;
-    c.variant   = catalog.variant;
     c.K_indices = std::move(K_indices);
     c.K_weights = std::move(K_weights);
     c.extra_microstates = std::move(extra_microstates);
     c.extra_weights     = std::move(extra_weights);
 
+    const uint8_t* base = catalog.base;
+
     std::set<int>      ms_set;
     std::array<std::set<int>, kMaxGen> gem_sets;
     std::set<DeltaKey> delta_set;
 
-    // Diagonal contributions: every K in K_indices participates as H[K, K].
-    // Both roles need this; the SCF ensemble needs nothing else.
+    // Diagonal contributions: every K in K_indices participates as H[K,K].
     for (int K : c.K_indices) {
-        const auto& d = catalog.data->diag_deps[K];
+        const DiagDepsView d = catalog.diag_deps_view(base, K);
         ms_set.insert(d.microstate_writes.begin(), d.microstate_writes.end());
         for (int gen = 0; gen < kMaxGen; ++gen)
             gem_sets[gen].insert(d.geminal_reads[gen].begin(),
                                  d.geminal_reads[gen].end());
     }
 
-    // Off-diagonal contributions belong to the SI role only: the pair entries
-    // H[K_i, K_j] dereference fock_footprint microstates and the pair's deltas.
+    // SI role: pair entries H[K_i,K_j] dereference fock_footprint microstates and pair deltas.
     if (role == CassetteRole::SI) {
+        const coupling::PairCoupling* pairs = catalog.pairs(base);
         const int n = static_cast<int>(c.K_indices.size());
         for (int i = 0; i < n; ++i) {
             for (int j = i + 1; j < n; ++j) {
@@ -85,15 +85,16 @@ Cassette make_cassette(Catalog                 catalog,
                 int a = c.K_indices[i], b = c.K_indices[j];
                 if (a > b) std::swap(a, b);
                 const coupling::PairCoupling* p = find_pair(
-                    catalog.data->pairs, catalog.data->n_pairs, a, b);
+                    pairs, catalog.data->n_pairs, a, b);
                 if (!p) continue;
-                ms_set   .insert(p->deps.fock_footprint.begin(),
-                                 p->deps.fock_footprint.end());
+                const PairDepsView pd = resolve_pair_deps(base, p->deps);
+                ms_set   .insert(pd.fock_footprint.begin(),
+                                 pd.fock_footprint.end());
                 for (int gen = 0; gen < kMaxGen; ++gen)
-                    gem_sets[gen].insert(p->deps.geminal_reads[gen].begin(),
-                                         p->deps.geminal_reads[gen].end());
-                delta_set.insert(p->deps.delta_reads.begin(),
-                                 p->deps.delta_reads.end());
+                    gem_sets[gen].insert(pd.geminal_reads[gen].begin(),
+                                         pd.geminal_reads[gen].end());
+                delta_set.insert(pd.delta_reads.begin(),
+                                 pd.delta_reads.end());
             }
         }
     }
@@ -103,10 +104,8 @@ Cassette make_cassette(Catalog                 catalog,
         c.geminals_active[gen] = sorted_unique_from_set(gem_sets[gen]);
     c.deltas_active      = sorted_unique_from_set(delta_set);
 
-    // Runtime extra determinants occupy global L in [n_catalog, n_catalog +
-    // n_extra) and are always active in the SA pool. They are appended at the
-    // tail (every extra L exceeds any catalog L) so microstates_active stays
-    // sorted-unique. Empty for SI pools, so this is a no-op there.
+    // Extra determinants: global L in [n_catalog, n_catalog + n_extra).
+    // Appended at tail (every extra L exceeds any catalog L) so microstates_active stays sorted-unique.
     const int n_catalog = catalog.data->n_microstates;
     const int n_extra   = static_cast<int>(c.extra_microstates.size());
     for (int e = 0; e < n_extra; ++e)
@@ -126,39 +125,45 @@ Cassette make_cassette(Catalog                 catalog,
 
 void Cassette::compute_C_L(int K, const FONSnapshot& fons,
                            std::vector<double>& C_L) const {
+    const uint8_t* base = catalog_.base;
     C_L.assign(catalog_.data->n_microstates, 0.0);
-    const BlockRow* w = find_block(catalog_.data->weight_elems,
+    const BlockRow* w = find_block(catalog_.weight_elems(base),
                                    catalog_.data->n_weight_elems, K, -1);
     if (!w) return;
+    const BlockPools bp = catalog_.block_pools(base);
     EvalCtx ctx{ ::psi::reks::f_interp };
-    eval_weight(*w, fons, ctx, C_L);
+    eval_weight(bp, *w, fons, ctx, C_L);
 }
 
 void Cassette::compute_weight_derivs(int gen, int K, int g,
                                      const FONSnapshot& fons,
                                      std::vector<double>& dC,
                                      std::vector<double>& d2C) const {
+    const uint8_t* base = catalog_.base;
     dC.assign(catalog_.data->n_microstates, 0.0);
     d2C.assign(catalog_.data->n_microstates, 0.0);
-    const BlockRow* w = find_block(catalog_.data->weight_elems,
+    const BlockRow* w = find_block(catalog_.weight_elems(base),
                                    catalog_.data->n_weight_elems, K, -1);
     if (!w) return;
+    const BlockPools bp = catalog_.block_pools(base);
     DerivCtx dctx{ ::psi::reks::f_interp, ::psi::reks::df_interp,
                    ::psi::reks::d2f_interp };
-    eval_weight_deriv(*w, fons, dctx, gen, g, dC, d2C);
+    eval_weight_deriv(bp, *w, fons, dctx, gen, g, dC, d2C);
 }
 
 void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
                                            const FONSnapshot& fons,
                                            std::vector<double>& d2C_mixed) const {
+    const uint8_t* base = catalog_.base;
     d2C_mixed.assign(catalog_.data->n_microstates, 0.0);
     if (g_i == g_j) return;
-    const BlockRow* w = find_block(catalog_.data->weight_elems,
+    const BlockRow* w = find_block(catalog_.weight_elems(base),
                                    catalog_.data->n_weight_elems, K, -1);
     if (!w) return;
+    const BlockPools bp = catalog_.block_pools(base);
     DerivCtx dctx{ ::psi::reks::f_interp, ::psi::reks::df_interp,
                    ::psi::reks::d2f_interp };
-    eval_weight_mixed_deriv(*w, fons, dctx, gen, g_i, g_j, d2C_mixed);
+    eval_weight_mixed_deriv(bp, *w, fons, dctx, gen, g_i, g_j, d2C_mixed);
 }
 
 double Cassette::compute_S_overlap(int K_i, int K_j,
@@ -168,13 +173,14 @@ double Cassette::compute_S_overlap(int K_i, int K_j,
     int a = K_i, b = K_j;
     if (a > b) std::swap(a, b);
     if (a == b) return 1.0;
-    const coupling::PairCoupling* p = find_pair(catalog_.data->pairs,
+    const uint8_t* base = catalog_.base;
+    const coupling::PairCoupling* p = find_pair(catalog_.pairs(base),
                                                 catalog_.data->n_pairs, a, b);
-    return p ? coupling::eval_pair_S(*p, catalog_.data->fon_pool,
-                                     catalog_.data->fon_idx,
-                                     catalog_.data->fon_slot_pool,
-                                     catalog_.data->fon_slot_idx,
-                                     catalog_.data->s_row_pool, fons)
+    return p ? coupling::eval_pair_S(*p, base, catalog_.fon_pool(base),
+                                     catalog_.fon_idx(base),
+                                     catalog_.fon_slot_pool(base),
+                                     catalog_.fon_slot_idx(base),
+                                     catalog_.s_row_pool(base), fons)
              : 0.0;
 }
 
@@ -183,42 +189,44 @@ void Cassette::compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
     for (int i = 0; i < N_active * N_active; ++i) block_out[i] = 0.0;
     int a = K_i, b = K_j;
     if (a > b) std::swap(a, b);
-    const BlockRow* r = find_block(catalog_.data->rdm_elems,
+    const uint8_t* base = catalog_.base;
+    const BlockRow* r = find_block(catalog_.rdm_elems(base),
                                    catalog_.data->n_rdm_elems, a, b);
     if (!r) return;
+    const BlockPools bp = catalog_.block_pools(base);
     EvalCtx ctx{ ::psi::reks::f_interp };
-    eval_rdm_block(*r, fons, ctx, block_out, N_active);
+    eval_rdm_block(bp, *r, fons, ctx, block_out, N_active);
 }
 
 bool Cassette::has_b50_pair(int K_i, int K_j) const {
-    return has_b50(catalog_.data->b50_pairs,
+    return has_b50(catalog_.b50_pairs(catalog_.base),
                    catalog_.data->n_b50_pairs, K_i, K_j);
 }
 
-const std::vector<int>& Cassette::config_microstate_writes(int K) const {
-    return catalog_.data->diag_deps[K].microstate_writes;
+IntSpan Cassette::config_microstate_writes(int K) const {
+    return catalog_.diag_deps_view(catalog_.base, K).microstate_writes;
 }
 
-const DiagDeps& Cassette::diag_deps(int K) const {
-    return catalog_.data->diag_deps[K];
+DiagDepsView Cassette::diag_deps(int K) const {
+    return catalog_.diag_deps_view(catalog_.base, K);
 }
 
 const Microstate& Cassette::microstate(int L) const {
     const int n_catalog = catalog_.data->n_microstates;
-    return L < n_catalog ? catalog_.data->microstates[L]
+    return L < n_catalog ? catalog_.microstates(catalog_.base)[L]
                          : extra_microstates[L - n_catalog];
 }
 
 const LagrangianPair& Cassette::lagrangian_pair(int p) const {
-    return catalog_.data->lagrangian_pairs[p];
+    return catalog_.lagrangian_pairs(catalog_.base)[p];
 }
 
 std::vector<LagrangianPair> Cassette::lagrangian_pairs_view() const {
-    return reks::studio::lagrangian_pairs_view(*catalog_.data);
+    return reks::studio::lagrangian_pairs_view(catalog_);
 }
 
 const GeminalTemplate* Cassette::geminal_templates() const {
-    return catalog_.data->geminal_templates;
+    return catalog_.geminal_templates(catalog_.base);
 }
 
 int Cassette::n_catalog_microstates() const { return catalog_.data->n_microstates; }
@@ -232,26 +240,20 @@ int Cassette::scheme()                const { return catalog_.data->scheme; }
 int Cassette::n_orbitals_per_geminal() const { return catalog_.data->n_orbitals_per_geminal; }
 
 int Cassette::n_pairs() const { return catalog_.data->n_pairs; }
-const coupling::PairCoupling* Cassette::pairs() const { return catalog_.data->pairs; }
-const FonFactor* Cassette::fon_pool() const { return catalog_.data->fon_pool; }
+const coupling::PairCoupling* Cassette::pairs() const { return catalog_.pairs(catalog_.base); }
+const FonFactor* Cassette::fon_pool() const { return catalog_.fon_pool(catalog_.base); }
 
 int Cassette::n_delta_specs() const { return catalog_.data->n_delta_specs; }
 const DeltaSpec& Cassette::delta_spec(int i) const {
-    return catalog_.data->delta_specs[i];
+    return catalog_.delta_specs(catalog_.base)[i];
 }
 
 const char* Cassette::si_config_name(int K) const {
-    const CatalogData* sd = catalog_.data;
-    if (sd->si_config_names && K >= 0 && K < sd->n_configs)
-        return sd->si_config_names[K];
-    return nullptr;
+    return catalog_.si_config_name(K);
 }
 
 const char* Cassette::si_config_def(int K) const {
-    const CatalogData* sd = catalog_.data;
-    if (sd->si_config_defs && K >= 0 && K < sd->n_configs)
-        return sd->si_config_defs[K];
-    return nullptr;
+    return catalog_.si_config_def(K);
 }
 
 int Cassette::config_index_by_name(const std::string& name) const {

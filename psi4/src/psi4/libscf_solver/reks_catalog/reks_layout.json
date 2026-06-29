@@ -1,0 +1,52 @@
+{
+  "_doc": "Single source of truth for the REKS catalog BLOB ABI (plan _PLAN_REKS_CATALOG_BLOB.md). Describes the SERIALIZED struct layouts (post offset-ABI: pointers -> u32 absolute byte offsets). The Python packer derives struct.pack formats + layout_hash from this; reks_arch.h static_asserts lock the compiled structs to it; a build step emits constexpr REKS_LAYOUT_HASH. Element sizes/formats compile-probe-verified against reks_arch.h (arm64, c++17).",
+  "format_version": 1,
+  "consts": { "kMaxGen": 5, "kMaxActiveOrb": 8 },
+  "enums": {
+    "FonKind":   { "kFonLinear": 0, "kFonSqrtGroup": 1, "kFonFinterp": 2 },
+    "DeltaKind": { "K2b_Fock": 0, "K2b_ERI": 1, "K2c_ERI": 2 }
+  },
+  "header": {
+    "_doc": "The CatalogData header struct, embedded at blob offset 24 (after the 24B preamble) and read in place. sizeof=268, align=4, NO padding (67 contiguous 4-byte fields). The Python packer writes these 67 little-endian 4-byte values in this order; int fields signed, off_*/string_table_off/has_si_config_defs unsigned. Field order MUST match the CatalogData struct in reks_arch.h (memcpy'd in place by make_catalog).",
+    "size": 268, "align": 4,
+    "fields": [
+      "n_microstates","n_configs","n_geminals","n_generations","n_lagrangian_pairs",
+      "n_active_orbitals","n_electrons","scheme","n_orbitals_per_geminal",
+      "string_table_off","has_si_config_defs",
+      "off_microstates","off_geminal_templates","off_lagrangian_pairs","off_diag_deps",
+      "off_si_config_names","off_si_config_defs",
+      "n_delta_specs","off_delta_specs","n_b50_pairs","off_b50_pairs","n_pairs","off_pairs",
+      "n_fon_pool","off_fon_pool","n_fon_idx","off_fon_idx",
+      "n_fock_idxpart","off_fock_idxpart","n_fock_valpart","off_fock_valpart","n_fock_pack","off_fock_pack",
+      "n_eri_idxpart","off_eri_idxpart","n_eri_valpart","off_eri_valpart","n_eri_pack","off_eri_pack",
+      "n_lagr_pool","off_lagr_row_pool","n_e_val_pool","off_e_val_pool","n_s_row_pool","off_s_row_pool",
+      "n_weight_elems","off_weight_elems","n_rdm_elems","off_rdm_elems",
+      "n_fon_slot_pool","off_fon_slot_pool","n_fon_slot_idx","off_fon_slot_idx",
+      "n_diag_fon_idx","off_diag_fon_idx","n_cell_pq","off_cell_pq","n_cell_win","off_cell_win",
+      "n_cell_pack","off_cell_pack","n_term_coeff","off_term_coeff","n_term_win","off_term_win",
+      "n_term_pack","off_term_pack"
+    ]
+  },
+  "structs": {
+    "FonFactor":       { "pack": "<4i",     "size": 16, "align": 4, "fields": ["kind","slot","rad_off","rad_n"] },
+    "FonSlot":         { "pack": "<3i",     "size": 12, "align": 4, "fields": ["gen","g","use_q"] },
+    "TermCoeff":       { "pack": "<d",      "size": 8,  "align": 8, "fields": ["coeff"] },
+    "TermWin":         { "pack": "<2i",     "size": 8,  "align": 4, "fields": ["fon_off","fon_n"] },
+    "CellPq":          { "pack": "<2i",     "size": 8,  "align": 4, "fields": ["p","q"] },
+    "CellWin":         { "pack": "<2i",     "size": 8,  "align": 4, "fields": ["term_off","term_n"] },
+    "GeminalTemplate": { "pack": "<3i",     "size": 12, "align": 4, "fields": ["scheme","orb0","orb1"] },
+    "LagrangianPair":  { "pack": "<2i",     "size": 8,  "align": 4, "fields": ["orb_from","orb_to"] },
+    "FockIdxPart":     { "pack": "<3i",     "size": 12, "align": 4, "fields": ["L","p","q"] },
+    "FockValPart":     { "pack": "<d2i",    "size": 16, "align": 8, "fields": ["coeff","fon_off","fon_n"] },
+    "EriIdxPart":      { "pack": "<4i",     "size": 16, "align": 4, "fields": ["p","q","r","s"] },
+    "EriValPart":      { "pack": "<d2i",    "size": 16, "align": 8, "fields": ["coeff","fon_off","fon_n"] },
+    "ETermVal":        { "pack": "<d2i",    "size": 16, "align": 8, "fields": ["coeff","fon_off","fon_n"] },
+    "STerm":           { "pack": "<d2i",    "size": 16, "align": 8, "fields": ["coeff","fon_off","fon_n"] },
+    "LagrTerm":        { "pack": "<i4xd2i", "size": 24, "align": 8, "fields": ["w","coeff","fon_off","fon_n"] },
+    "BlockRow":        { "pack": "<4i",     "size": 16, "align": 4, "fields": ["key_i","key_j","cell_off","cell_n"] },
+    "B50Pair":         { "pack": "<2i",     "size": 8,  "align": 4, "fields": ["i","j"] },
+    "Microstate":      { "pack": "<8b8bI",  "size": 20, "align": 4, "fields": ["alpha[8]","beta[8]","label_off"] },
+    "DeltaSpec":       { "pack": "<10iI",   "size": 44, "align": 4, "fields": ["kind","fock_orbs[2]","L1","L2","sign","eri_idx[4]","label_off"] }
+  },
+  "_runtime_note": "POD pools (FonFactor..LagrTerm) are serialized identically to their runtime struct (no pointers); these sizes were compile-probe-verified against the CURRENT reks_arch.h. Microstate/DeltaSpec/BlockRow/PairCoupling/PairDeps/DiagDeps/CatalogData carry pointers TODAY (Microstate 24B, DeltaSpec 48B, BlockRow 96B); the offset-ABI refactor (plan 4-B/4-D) turns pointers into u32, after which the compiled structs match the SERIALIZED sizes above and the static_asserts will hold."
+}

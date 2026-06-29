@@ -37,17 +37,14 @@ namespace psi {
 namespace reks {
 namespace studio {
 
-/// The two pool roles, fixed at make_cassette time. SA = the SCF ensemble
-/// (diagonal H[K,K] only); SI = a state-interaction pool (also the
-/// off-diagonal H[K_i,K_j] entries).
+/// SA = SCF ensemble (diagonal H[K,K] only); SI = state-interaction pool (off-diagonal H[K_i,K_j]).
 enum class CassetteRole { SA, SI };
 
 struct Cassette {
-    Variant                    variant;
     std::vector<int>           K_indices;
     std::vector<double>        K_weights;     ///< SCF ensemble weights; empty for an SI pool
 
-    /// Derived dependency unions over K_indices.
+    /// Dependency union of microstates over K_indices (global L).
     std::vector<int>           microstates_active;
     /// Active geminal slots per FON generation: geminals_active[gen] are the
     /// slots this pool varies in generation gen (gen=0 n, 1 m, 2 u, ...). Only
@@ -83,8 +80,9 @@ struct Cassette {
 
     /// Diagonal H[K,K] dependencies of config K: the microstate-write indices
     /// (global L) and, via diag_deps, also the per-generation geminal-read slots.
-    const std::vector<int>& config_microstate_writes(int K) const;
-    const DiagDeps&         diag_deps(int K) const;
+    /// Both views point into the mapped blob (process lifetime).
+    IntSpan      config_microstate_writes(int K) const;
+    DiagDepsView diag_deps(int K) const;
     /// Sole occupation dispatcher over the global-L space: catalog records for
     /// L < n_catalog_microstates, runtime extra determinants beyond.
     const Microstate&       microstate(int L) const;
@@ -108,28 +106,30 @@ struct Cassette {
 
     /// Off-diagonal SI-Hamiltonian coupling tables: pair coupling records,
     /// FON-factor pool, and the FonSlot pool indexed by the factors.
+    /// Mapped blob root for KIND-1 offset resolution.
+    const uint8_t* base() const { return catalog_.base; }
+
     int n_pairs() const;
     const coupling::PairCoupling* pairs() const;
     const FonFactor*              fon_pool() const;
-    const int*                    fon_idx() const { return catalog_.data->fon_idx; }
-    const FonSlot* fon_slot_pool() const { return catalog_.data->fon_slot_pool; }
-    const int*     fon_slot_idx()  const { return catalog_.data->fon_slot_idx; }
+    const int*                    fon_idx() const { return catalog_.fon_idx(catalog_.base); }
+    const FonSlot* fon_slot_pool() const { return catalog_.fon_slot_pool(catalog_.base); }
+    const int*     fon_slot_idx()  const { return catalog_.fon_slot_idx(catalog_.base); }
 
-    /// Global per-family DISTINCT-row pools; PairCoupling.fock_idx/eri_idx/lagr_idx
-    /// index these. nullptr when the variant has no terms of that family.
-    /// FOCK and ERI are column-decomposed into idx/val sub-pools + a per-row pack
-    /// (gather_fock / gather_eri reassemble the term).
-    const coupling::FockIdxPart* fock_idxpart() const { return catalog_.data->fock_idxpart; }
-    const coupling::FockValPart* fock_valpart() const { return catalog_.data->fock_valpart; }
-    const int*                   fock_pack()    const { return catalog_.data->fock_pack; }
-    const coupling::EriIdxPart*  eri_idxpart()  const { return catalog_.data->eri_idxpart; }
-    const coupling::EriValPart*  eri_valpart()  const { return catalog_.data->eri_valpart; }
-    const int*                   eri_pack()     const { return catalog_.data->eri_pack; }
-    const coupling::LagrTerm* lagr_row_pool() const { return catalog_.data->lagr_row_pool; }
-    /// E channel global value pool; PairCoupling.e_pack holds (L, val_id) pairs into it.
-    const coupling::ETermVal*    e_val_pool()   const { return catalog_.data->e_val_pool; }
-    /// S channel global DISTINCT-row pool; PairCoupling.s_idx indexes it.
-    const coupling::STerm*       s_row_pool()   const { return catalog_.data->s_row_pool; }
+    /// Global per-family DISTINCT-row pools, nullptr when the variant has no terms
+    /// of that family. FOCK and ERI are column-decomposed into idx/val sub-pools
+    /// plus a per-row pack.
+    const coupling::FockIdxPart* fock_idxpart() const { return catalog_.fock_idxpart(catalog_.base); }
+    const coupling::FockValPart* fock_valpart() const { return catalog_.fock_valpart(catalog_.base); }
+    const int*                   fock_pack()    const { return catalog_.fock_pack(catalog_.base); }
+    const coupling::EriIdxPart*  eri_idxpart()  const { return catalog_.eri_idxpart(catalog_.base); }
+    const coupling::EriValPart*  eri_valpart()  const { return catalog_.eri_valpart(catalog_.base); }
+    const int*                   eri_pack()     const { return catalog_.eri_pack(catalog_.base); }
+    const coupling::LagrTerm* lagr_row_pool() const { return catalog_.lagr_row_pool(catalog_.base); }
+    /// E channel global value pool of ETermVal rows.
+    const coupling::ETermVal*    e_val_pool()   const { return catalog_.e_val_pool(catalog_.base); }
+    /// S channel global DISTINCT-row pool of STerm rows.
+    const coupling::STerm*       s_row_pool()   const { return catalog_.s_row_pool(catalog_.base); }
 
     const std::vector<int>& geminals_active_gen(int gen) const {
         return geminals_active[gen];
@@ -191,35 +191,27 @@ Cassette make_cassette(Catalog                 catalog,
                        std::vector<Microstate>   extra_microstates = {},
                        std::vector<double>       extra_weights     = {});
 
-/// Run-wide active set, computed once at init from the cassettes' dependency
-/// unions. Indices are GLOBAL catalog L; there is no remap. This is the
-/// allocation ceiling: matrices are allocated for active L, base densities for
-/// referenced bitmasks, and the rest stay null.
+/// Run-wide active set. Indices are GLOBAL catalog L; no remap.
 ///
-///   sa_active     = sa_cassette.microstates_active                       (SCF live set)
-///   si_sa_active  = sort_unique(sa_active U_e si_cassettes[e].microstates_active)
+///   sa_active          = sa_cassette.microstates_active
+///   si_sa_active       = sort_unique(sa_active U_e si_cassettes[e].microstates_active)
 ///   referenced_bitmask = sort_unique{ alpha_bitmask(L), beta_bitmask(L)
 ///                                     : L in si_sa_active }       (<= 2^M)
 ///
-/// si_sa_active never grows after init; its SI-only matrices are filled at the
-/// SCF->PostSCF boundary (staged allocation), but the SET is fixed here.
+/// si_sa_active is fixed at construction.
 struct CallSheet {
     std::vector<int>  sa_active;
     std::vector<int>  si_sa_active;
     std::vector<int>  referenced_bitmask;
-    /// SCF live base-density patterns (over sa_active only) and the SI-only gap
-    /// (referenced_bitmask \ sa_referenced_bitmask). SCF iterations fill the SA
-    /// patterns each form_D; the gap is filled once at the PostSCF boundary.
+    /// sa_referenced_bitmask: bitmask patterns over sa_active;
+    /// si_only_bitmask = referenced_bitmask \ sa_referenced_bitmask.
     std::vector<int>  sa_referenced_bitmask;
     std::vector<int>  si_only_bitmask;
-    /// Union over the SI cassettes of the FON-independent inputs their SI
-    /// Hamiltonians dereference: active-orbital ERI pairs (canonical k<=l,
-    /// sorted-unique).
+    /// Active-orbital ERI pairs: union over SI cassettes, canonical k<=l, sorted-unique.
     std::vector<std::pair<int,int>>  eri_pairs;
 };
 
-/// Build the CallSheet from the SA cassette and the SI cassettes. Pure
-/// function: no allocation, no side effects.
+/// Builds the CallSheet. Pure: no allocation, no side effects.
 CallSheet build_call_sheet(const Cassette&              sa_cassette,
                        const std::vector<Cassette>& si_cassettes);
 

@@ -514,8 +514,8 @@ void export_wavefunction(py::module& m) {
             const auto* d = cat.data;
             py::list out;
             for (int i = 0; i < d->n_configs; ++i) {
-                const char* nm = d->si_config_names ? d->si_config_names[i] : nullptr;
-                const char* df = d->si_config_defs ? d->si_config_defs[i] : nullptr;
+                const char* nm = cat.si_config_name(i);
+                const char* df = cat.si_config_def(i);
                 out.append(py::make_tuple(i, std::string(nm ? nm : ""), std::string(df ? df : "")));
             }
             return out;

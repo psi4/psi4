@@ -68,7 +68,7 @@ struct SideOps {
     const std::vector<int>& active(const studio::Cassette& c) const {
         return c.geminals_active[gen];
     }
-    const std::vector<int>& reads(const studio::DiagDeps& d) const {
+    studio::IntSpan reads(const studio::DiagDepsView& d) const {
         return d.geminal_reads[gen];
     }
 };
@@ -135,7 +135,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     const int n_micro = static_cast<int>(E_L.size());
     // compute_C_L / weight_derivs touch only diag_deps[K].microstate_writes;
     // elsewhere outputs are 0. Sum only over that set.
-    const std::vector<int>& Ls = si_cassette.config_microstate_writes(K);
+    const studio::IntSpan Ls = si_cassette.config_microstate_writes(K);
     const int gen = side.gen;
     auto weight_derivs = [&si_cassette, gen](int Kc, int g,
                                              const studio::FONSnapshot& f,

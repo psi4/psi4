@@ -48,8 +48,8 @@ inline double fon_slot_value(const FonSlot& s, const FonsT& fons) {
     return s.use_q ? cell.q : cell.p;
 }
 
-// Grouped sqrt: accumulate the LINEAR product of the radicand window, then take
-// ONE std::sqrt. A single-slot group (rad_n==1) is sqrt(p) exactly.
+// Product of n FON factors at [off, off+n); sqrt-group accumulates its radicand
+// under one sqrt (rad_n==1 gives sqrt(p) exactly).
 template <typename FonsT>
 inline double fon_product(const FonFactor* fp, const FonSlot* sp,
                           const int* fon_idx, const int* slot_idx,
@@ -92,28 +92,28 @@ inline double eval_term(const Term& tm, const FonFactor* fp, const FonSlot* sp,
 }
 
 template <typename FonsT>
-inline void eval_rdm_block(const BlockRow& r, const FonsT& fons, const EvalCtx& ctx,
-                           double* out, int N) {
+inline void eval_rdm_block(const BlockPools& bp, const BlockRow& r, const FonsT& fons,
+                           const EvalCtx& ctx, double* out, int N) {
     for (int c = 0; c < r.cell_n; ++c) {
-        const Cell cell = load_cell(r, r.cell_off + c);
+        const Cell cell = load_cell(bp, r.cell_off + c);
         double acc = 0.0;
         for (int t = 0; t < cell.term_n; ++t)
-            acc += eval_term(load_term(r, cell.term_off + t), r.fon_pool, r.slot_pool,
-                             r.fon_idx, r.fon_slot_idx, fons, ctx);
+            acc += eval_term(load_term(bp, cell.term_off + t), bp.fon_pool, bp.fon_slot_pool,
+                             bp.fon_idx, bp.fon_slot_idx, fons, ctx);
         out[cell.p * N + cell.q] = acc;
         out[cell.q * N + cell.p] = acc;
     }
 }
 
 template <typename FonsT>
-inline void eval_weight(const BlockRow& w, const FonsT& fons, const EvalCtx& ctx,
-                        std::vector<double>& C_L) {
+inline void eval_weight(const BlockPools& bp, const BlockRow& w, const FonsT& fons,
+                        const EvalCtx& ctx, std::vector<double>& C_L) {
     for (int c = 0; c < w.cell_n; ++c) {
-        const Cell cell = load_cell(w, w.cell_off + c);
+        const Cell cell = load_cell(bp, w.cell_off + c);
         double acc = 0.0;
         for (int t = 0; t < cell.term_n; ++t)
-            acc += eval_term(load_term(w, cell.term_off + t), w.fon_pool, w.slot_pool,
-                             w.fon_idx, w.fon_slot_idx, fons, ctx);
+            acc += eval_term(load_term(bp, cell.term_off + t), bp.fon_pool, bp.fon_slot_pool,
+                             bp.fon_idx, bp.fon_slot_idx, fons, ctx);
         C_L[cell.p] = acc;               // cell.p == microstate L
     }
 }
@@ -146,22 +146,21 @@ inline const coupling::PairCoupling* find_pair(const coupling::PairCoupling* pai
 }
 
 // Binary search over a sorted-(ki<=kj) pair set: true iff (ki,kj) is present.
-inline bool has_b50(const std::pair<int,int>* pairs, int n, int ki, int kj) {
+inline bool has_b50(const B50Pair* pairs, int n, int ki, int kj) {
     int a = ki, b = kj;
     if (a > b) { int t = a; a = b; b = t; }
     int lo = 0, hi = n;
     while (lo < hi) {
         int mid = (lo + hi) / 2;
-        if (pairs[mid].first < a || (pairs[mid].first == a && pairs[mid].second < b)) lo = mid + 1;
+        if (pairs[mid].i < a || (pairs[mid].i == a && pairs[mid].j < b)) lo = mid + 1;
         else hi = mid;
     }
-    return lo < n && pairs[lo].first == a && pairs[lo].second == b;
+    return lo < n && pairs[lo].i == a && pairs[lo].j == b;
 }
 
-// Weight-derivative kernel: 1st/2nd derivatives of a config weight C_L w.r.t. a
-// FON degree of freedom, by differentiating the SAME weight Term IR the value
-// path walks. The DOF of geminal (gen,g) is the p-occupation x; q = 2 - x, so
-// dp/dx = +1, dq/dx = -1, d2q/dx2 = 0. Product rule (Leibniz) folded over factors.
+// Weight-derivative kernel: d/dx and d2/dx2 of C_L; x = p-occupation of geminal (gen,g),
+// q = 2 - x, dp/dx = +1, dq/dx = -1, d2/dx2 = 0 for linear slots.
+// Leibniz product rule over Term factors.
 
 struct DerivCtx {
     double (*f_interp)(double);
@@ -187,7 +186,7 @@ inline FacJet fon_factor_jet(const FonFactor& f, const FonSlot* sp, const int* s
             double d1 = fon_slot_lin_deriv(s, gt, ggt);
             return { v, d1, 0.0 };
         }
-        case kFonSqrtGroup: {                       // grouped sqrt: ONE sqrt of the group; chain rule on R
+        case kFonSqrtGroup: {                       // grouped sqrt: one sqrt of the group; chain rule on R
             double R = 1.0, dR = 0.0, d2R = 0.0;    // R, dR/dx, d2R/dx2 by Horner fold (sub-factors linear)
             for (int j = 0; j < f.rad_n; ++j) {
                 const FonSlot& s = sp[slot_idx[f.rad_off + j]];
@@ -216,9 +215,8 @@ inline FacJet fon_factor_jet(const FonFactor& f, const FonSlot* sp, const int* s
     }
 }
 
-// Same-factor MIXED 2nd derivative d2/(dx_i dx_j) of one factor. Single-geminal
-// factors (kFonLinear / kFonFinterp) are zero; only a kFonSqrtGroup whose radicand
-// window spans both target geminals is nonzero (never occurs in weights).
+// Mixed 2nd derivative d2f/(dx_i dx_j) of one FonFactor; nonzero only for
+// kFonSqrtGroup whose radicand spans both geminals (gen,g_i) and (gen,g_j).
 template <typename FonsT>
 inline double fon_factor_mixed2(const FonFactor& f, const FonSlot* sp, const int* slot_idx,
                                 const FonsT& fons, int gt, int gi, int gj) {
@@ -241,16 +239,17 @@ inline double fon_factor_mixed2(const FonFactor& f, const FonSlot* sp, const int
 
 // dC_L/dx and d2C_L/dx2 over a weight BlockRow; x = FON DOF of geminal (gen,g).
 template <typename FonsT>
-inline void eval_weight_deriv(const BlockRow& w, const FonsT& fons, const DerivCtx& ctx,
-                              int gen, int g, std::vector<double>& dC, std::vector<double>& d2C) {
+inline void eval_weight_deriv(const BlockPools& bp, const BlockRow& w, const FonsT& fons,
+                              const DerivCtx& ctx, int gen, int g,
+                              std::vector<double>& dC, std::vector<double>& d2C) {
     for (int c = 0; c < w.cell_n; ++c) {
-        const Cell cell = load_cell(w, w.cell_off + c);
+        const Cell cell = load_cell(bp, w.cell_off + c);
         double dacc = 0.0, d2acc = 0.0;
         for (int t = 0; t < cell.term_n; ++t) {
-            const Term tm = load_term(w, cell.term_off + t);
+            const Term tm = load_term(bp, cell.term_off + t);
             double P = 1.0, dP = 0.0, d2P = 0.0;     // product, d/dx, d2/dx2 by Horner fold
             for (int k = 0; k < tm.fon_n; ++k) {
-                FacJet j = fon_factor_jet(w.fon_pool[w.fon_idx[tm.fon_off + k]], w.slot_pool, w.fon_slot_idx, fons, gen, g, ctx);
+                FacJet j = fon_factor_jet(bp.fon_pool[bp.fon_idx[tm.fon_off + k]], bp.fon_slot_pool, bp.fon_slot_idx, fons, gen, g, ctx);
                 d2P = d2P * j.v + 2.0 * dP * j.d1 + P * j.d2;
                 dP  = dP  * j.v + P * j.d1;
                 P   = P   * j.v;
@@ -265,19 +264,20 @@ inline void eval_weight_deriv(const BlockRow& w, const FonsT& fons, const DerivC
 
 // d2C_L/(dx_i dx_j) over a weight BlockRow; x_i,x_j = FON DOFs of geminals (gen,g_i),(gen,g_j).
 template <typename FonsT>
-inline void eval_weight_mixed_deriv(const BlockRow& w, const FonsT& fons, const DerivCtx& ctx,
-                                    int gen, int g_i, int g_j, std::vector<double>& d2C_mixed) {
+inline void eval_weight_mixed_deriv(const BlockPools& bp, const BlockRow& w, const FonsT& fons,
+                                    const DerivCtx& ctx, int gen, int g_i, int g_j,
+                                    std::vector<double>& d2C_mixed) {
     for (int c = 0; c < w.cell_n; ++c) {
-        const Cell cell = load_cell(w, w.cell_off + c);
+        const Cell cell = load_cell(bp, w.cell_off + c);
         double acc = 0.0;
         for (int t = 0; t < cell.term_n; ++t) {
-            const Term tm = load_term(w, cell.term_off + t);
+            const Term tm = load_term(bp, cell.term_off + t);
             double P = 1.0, dPi = 0.0, dPj = 0.0, d2Pij = 0.0;
             for (int k = 0; k < tm.fon_n; ++k) {
-                const FonFactor& f = w.fon_pool[w.fon_idx[tm.fon_off + k]];
-                FacJet ji = fon_factor_jet(f, w.slot_pool, w.fon_slot_idx, fons, gen, g_i, ctx);
-                double dj = fon_factor_jet(f, w.slot_pool, w.fon_slot_idx, fons, gen, g_j, ctx).d1;
-                double dij = fon_factor_mixed2(f, w.slot_pool, w.fon_slot_idx, fons, gen, g_i, g_j);
+                const FonFactor& f = bp.fon_pool[bp.fon_idx[tm.fon_off + k]];
+                FacJet ji = fon_factor_jet(f, bp.fon_slot_pool, bp.fon_slot_idx, fons, gen, g_i, ctx);
+                double dj = fon_factor_jet(f, bp.fon_slot_pool, bp.fon_slot_idx, fons, gen, g_j, ctx).d1;
+                double dij = fon_factor_mixed2(f, bp.fon_slot_pool, bp.fon_slot_idx, fons, gen, g_i, g_j);
                 d2Pij = d2Pij * ji.v + dPi * dj + dPj * ji.d1 + P * dij;
                 dPi   = dPi   * ji.v + P * ji.d1;
                 dPj   = dPj   * ji.v + P * dj;
@@ -292,8 +292,10 @@ inline void eval_weight_mixed_deriv(const BlockRow& w, const FonsT& fons, const 
 // Off-diagonal SI coupling evaluators (H_ij, S_ij).
 namespace coupling {
 
-// H_ij = <K_i|H|K_j> off-diagonal SI-Hamiltonian element.
+// H_ij = <K_i|H|K_j> off-diagonal SI-Hamiltonian element. base resolves the pair's
+// per-channel int windows (e/fock/lagr/eri/s) by KIND-1 byte offset.
 double eval_pair_H(const PairCoupling& pair,
+                   const uint8_t* base,
                    const FonFactor* fon_pool,
                    const int* fon_idx,
                    const FonSlot* slot_pool,
@@ -315,7 +317,7 @@ double eval_pair_H(const PairCoupling& pair,
                    const std::vector<double>& lagrangians);
 
 // S_ij = <K_i|K_j> pure-FON SI overlap.
-double eval_pair_S(const PairCoupling& pair, const FonFactor* fon_pool,
+double eval_pair_S(const PairCoupling& pair, const uint8_t* base, const FonFactor* fon_pool,
                    const int* fon_idx, const FonSlot* slot_pool, const int* slot_idx,
                    const STerm* s_row_pool, const FONSnapshot& fons);
 

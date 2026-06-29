@@ -86,7 +86,7 @@ class REKS : public HF {
     SharedMatrix K_;
     SharedMatrix wK_;
 
-    /// Variant-specific dispatch tables (fn pointers + static data).
+    /// Offset-ABI view of the loaded catalog blob (base pointer + header).
     reks::studio::Catalog catalog_{};
 
     /// Mutable runtime state owned by REKS for the Catalog path (FONs,

@@ -319,9 +319,6 @@ class REKSGradientEngine {
 
     /// Active-active orbital Hessian at fixed FON.
     ///
-    /// [KKK] Not wired into the live SCF path; reserved for the REKS analytic-gradient
-    /// work. FD-validated (energy-FD ~1e-9).
-    ///
     /// H_oo[(i,j),(p,q)] = d(g_orb_ij) / d(kappa_pq) = -2*sym(A1e) + 4*sym(A2e),
     ///   sym(M)_{r1,r2} = 1/2 (M_{r1,r2} + M_{r2,r1})
     ///
