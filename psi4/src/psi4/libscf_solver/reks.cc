@@ -5600,8 +5600,8 @@ void REKS::print_state_natural(
     const reks::StateNaturalOrbitals& nos, int K,
     const reks::studio::Cassette& cassette, const reks::SIResult& sir,
     const std::vector<double>& rho_diab) const {
-    const int n_st  = nos.n_states;   // physical states (Table A/B rows, integrity)
-    const int n_cfg = sir.n_states;   // config-space dimension (Table A columns, coeffs/rho_diab stride)
+    const int n_st  = nos.n_states;   // physical states (null-space roots excluded)
+    const int n_cfg = sir.n_states;   // config-space dimension; stride of coeffs and rho_diab
     const int N    = nos.n_active;
     if (n_st < 1 || N < 1) return;
     // active_orbital_labels() dereferences epsilon_a_.
@@ -5662,34 +5662,34 @@ void REKS::print_state_natural(
 
     outfile->Printf("\n    Table B: per-state FONs and natural orbitals\n");
     outfile->Printf("    --------------------------------------------\n");
-    outfile->Printf("    (u_alpha rows = NO expansion in active SCF MOs; columns = active SCF MO by energy-rank label)\n");
+    outfile->Printf("      columns = natural orbitals alpha with occupation n_alpha\n");
+    outfile->Printf("      rows = coefficient on each active SCF MO by energy-rank label\n");
     // Slot-letter -> energy-rank key; state-independent, printed once.
     const std::vector<std::string> rk_lab = active_orbital_labels();
-    outfile->Printf("      active SCF MO columns: ");
+    outfile->Printf("      active SCF MO rows: ");
     for (int p = 0; p < N; ++p)
         outfile->Printf(" %s=%s", reks::report::orbital_label(p).c_str(), rk_lab[p].c_str());
     outfile->Printf("\n");
     for (int k = 0; k < n_st; ++k) {
         outfile->Printf("\n      SSR state %d:\n", k);
 
-        outfile->Printf("        n_alpha:    ");
-        for (int alpha = 0; alpha < N; ++alpha) {
+        outfile->Printf("        %-12s", "n_alpha:");
+        for (int alpha = 0; alpha < N; ++alpha)
             outfile->Printf("  %10.6f", nos.occupations[k * N + alpha]);
-        }
         outfile->Printf("\n");
 
-        for (int alpha = 0; alpha < N; ++alpha) {
-            outfile->Printf("        u_alpha[%d]:", alpha);
-            for (int p = 0; p < N; ++p) {
+        // Row p = active SCF MO; column alpha = natural orbital (occupation n_alpha above).
+        for (int p = 0; p < N; ++p) {
+            outfile->Printf("        MO %-9s", rk_lab[p].c_str());
+            for (int alpha = 0; alpha < N; ++alpha) {
                 const double cpa = nos.orbitals[k * N * N + p * N + alpha];
-                outfile->Printf("  %+8.4f %-3s", cpa, rk_lab[p].c_str());
+                outfile->Printf("  %+10.4f", cpa);
             }
             outfile->Printf("\n");
         }
     }
     outfile->Printf("    --------------------------------------------\n");
 
-    // Pre-diagonalization rho^(k) and diabatic rho^(IJ) dump.
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  [DEBUG rho^(k) before diag, K=%d]\n", K);
         for (int k = 0; k < n_st; ++k) {
