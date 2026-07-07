@@ -219,7 +219,6 @@ class UV : public VBase {
     ///   - V_acc_{a,b} [nbf x nbf]: ONE C_L-weighted AO back-projection Sum_L C_L V_xc^L_{a,b}
     ///     (E1) for the F_acc bulk.
     /// occ over the first n_p = Ncore+n_active columns (active contiguous: active_mo[i]=Ncore+i).
-    /// Exact reorganization of the per-L back-projection.
     void compute_V_microstates_mo(SharedMatrix Ca_full,
                                   int Ncore, int n_active,
                                   const std::vector<int>& active_mo,
