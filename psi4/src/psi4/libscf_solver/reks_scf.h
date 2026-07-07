@@ -98,12 +98,12 @@ void build_base_densities(const studio::Cassette&   cassette,
                           const std::vector<int>& active_mo,
                           const SharedMatrix&     Ca);
 
-/// JK build + per-orbital cache + closed-shell HF/DFT DIIS G assembly.
+/// JK build + per-orbital cache + closed-shell HF G assembly.
 /// Pushes [C_core?, c_act_0..N-1, C_occ] through jk, clones outputs into
 /// reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act, aliases the closed-shell
-/// HF DIIS slot (J_at_c_occ / K_at_c_occ / wK_at_c_occ), and writes
-///   G_for_DIIS = 2 J_at_c_occ - alpha K_at_c_occ - beta wK_at_c_occ + Va_RV
-/// (Va_RV = closed-shell RV potential of Da; added only when needs_xc).
+/// HF slot (J_at_c_occ / K_at_c_occ / wK_at_c_occ), and writes
+///   G_out = 2 J_at_c_occ - alpha K_at_c_occ - beta wK_at_c_occ
+/// (HF part only; the caller folds in the closed-shell RV XC).
 ///
 /// Pre:
 ///   reel.base_densities populated by scf::build_base_densities.
@@ -111,9 +111,7 @@ void build_base_densities(const studio::Cassette&   cassette,
 /// Post:
 ///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated.
 ///   J_at_c_occ/K_at_c_occ/wK_at_c_occ aliased to jk's C_occ slot.
-///   G_for_DIIS assembled.
-///   vv10_E_rv populated when needs_xc, else 0.
-///   Va_out populated with closed-shell V_a when needs_xc.
+///   G_out assembled.
 void build_jk_cache(
     const studio::Cassette&         cassette,
     studio::Reel&                   reel,
@@ -123,14 +121,10 @@ void build_jk_cache(
     const SharedMatrix&           C_occ_cache,
     psi::JK&                      jk,
     psi::SuperFunctional&         functional,
-    const SharedMatrix&           Da,
-    SharedMatrix                  Va_out,
-    const std::shared_ptr<psi::RV>&  rv_potential,
     SharedMatrix&                 J_at_c_occ,
     SharedMatrix&                 K_at_c_occ,
     SharedMatrix&                 wK_at_c_occ,
-    SharedMatrix                  G_for_DIIS,
-    double&                       vv10_E_rv);
+    SharedMatrix                  G_out);
 
 /// Per-L grid-direct microstate XC. Sweeps the grid ONCE (shared chi) over
 /// microstate_Ls and emits, per L, the MO quantities WITHOUT forming a per-L AO
@@ -154,6 +148,8 @@ void build_jk_cache(
 /// Post:
 ///   reel.Vxc_arows_a/b_L[L] / Vxc_diag_a/b_L[L] / E_xc_L[L] / tr_D_Vxc_a/b_L[L]
 ///     populated for L in microstate_Ls when needs_xc; reel.V_acc_xc_a/b accumulated.
+///   uv_potential->quadrature_values() RHO_A/RHO_B refreshed with the C_L-weighted
+///     density integral (grid-electron diagnostic).
 ///   no-op (early return, nothing written) when !needs_xc, uv_potential null, or empty L set.
 void build_microstate_xc(
     studio::Reel&                   reel,
@@ -231,7 +227,7 @@ void build_sa_focks_MO(
 /// microstates not in the SCF live set (Cassette::active on sa_cassette) and not
 /// yet built this pass are passed as the work set to build_microstate_xc +
 /// build_sa_focks_MO, driven by that si_cassette's own pool (no out-of-pool
-/// occupation reads). The JK / RV cache from the last SCF iter is reused (no
+/// occupation reads). The JK cache from the last SCF iter is reused (no
 /// build_jk_cache call) since Ca / Da are unchanged.
 ///
 /// Pre:

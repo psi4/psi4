@@ -187,14 +187,10 @@ void build_jk_cache(
     const SharedMatrix&           C_occ_cache,
     psi::JK&                      jk,
     psi::SuperFunctional&         functional,
-    const SharedMatrix&           Da,
-    SharedMatrix                  Va_out,
-    const std::shared_ptr<psi::RV>&  rv_potential,
     SharedMatrix&                 J_at_c_occ,
     SharedMatrix&                 K_at_c_occ,
     SharedMatrix&                 wK_at_c_occ,
-    SharedMatrix                  G_for_DIIS,
-    double&                       vv10_E_rv) {
+    SharedMatrix                  G_out) {
     timer_on("REKS: build_jk_cache");
     const int nso       = Ca->rowspi()[0];
     const int n_active  = cassette.n_active_orbitals();
@@ -288,7 +284,7 @@ void build_jk_cache(
         reel.wK_act.clear();
     }
 
-    // HF DIIS slot aliases (closed-shell C_occ).
+    // Closed-shell C_occ slot: alias jk's J/K/wK outputs (not cloned).
     const double alpha = functional.x_alpha();
     J_at_c_occ = J_ref[c_occ_slot];
     if (needs_K) K_at_c_occ = jk.K()[c_occ_slot];
@@ -296,29 +292,16 @@ void build_jk_cache(
     if (is_x_lrc) wK_at_c_occ = jk.wK()[c_occ_slot];
     else          wK_at_c_occ.reset();
 
-    // Build closed-shell RHF G for DIIS.
-    G_for_DIIS->zero();
-    G_for_DIIS->axpy(2.0, J_at_c_occ);
+    // Build closed-shell RHF G (HF part; RV XC folded in by the caller when live).
+    G_out->zero();
+    G_out->axpy(2.0, J_at_c_occ);
     if (functional.is_x_hybrid() && !(is_x_lrc && jk.get_wcombine())) {
-        G_for_DIIS->axpy(-alpha, K_at_c_occ);
+        G_out->axpy(-alpha, K_at_c_occ);
     }
     if (is_x_lrc) {
         const double beta = functional.x_beta();
-        if (jk.get_wcombine()) G_for_DIIS->axpy(-1.0, wK_at_c_occ);
-        else                   G_for_DIIS->axpy(-beta, wK_at_c_occ);
-    }
-
-    // Closed-shell RV (DFT) -> Va_out, fold into G_for_DIIS.
-    const bool needs_xc = functional.needs_xc();
-    if (needs_xc && rv_potential) {
-        rv_potential->set_D({Da});
-        rv_potential->compute_V({Va_out});
-        vv10_E_rv = functional.needs_vv10()
-                        ? rv_potential->quadrature_values()["VV10"]
-                        : 0.0;
-        G_for_DIIS->add(Va_out);
-    } else {
-        vv10_E_rv = 0.0;
+        if (jk.get_wcombine()) G_out->axpy(-1.0, wK_at_c_occ);
+        else                   G_out->axpy(-beta, wK_at_c_occ);
     }
     timer_off("REKS: build_jk_cache");
 }

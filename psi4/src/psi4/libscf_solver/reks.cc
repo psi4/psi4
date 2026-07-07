@@ -553,10 +553,12 @@ void REKS::finalize() {
             const reks::SIResult&         sir      = si_results_[i];
             const int si_cassette_pos = static_cast<int>(i);
 
-            // Diabatic 1-RDM tensor, built once per cassette.
             std::vector<double> rho_diab;
-            if (reks::studio::has_diabatic_rdm(catalog_))
+            if (reks::studio::has_diabatic_rdm(catalog_)) {
+                ScopedStage _ss_bdr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr,
+                                    "build_diabatic_rdm");
                 rho_diab = reks::rdm::diabatic(reel_, cassette);
+            }
 
             SIProperties props = compute_state_properties(cassette, sir, rho_diab, dip_cache);
 
@@ -3013,10 +3015,33 @@ void REKS::build_sa_focks() {
     // Fock build uses (FON is stable until form_F's combined_step).
     reks::scf::compute_weights(reel_, sa_cassette_, reel_.C_L);
 
-    reks::scf::build_jk_cache(
-        sa_cassette_, reel_, Ncore_, active_mo_indices_, Ca_, C_occ_cache_,
-        *jk_, *functional_, Da_, Va_, rv_potential_,
-        J_, K_, wK_, G_, vv10_E_rv_);
+    {
+        ScopedStage _ss_jk(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "jk_compute_sa");
+        reks::scf::build_jk_cache(
+            sa_cassette_, reel_, Ncore_, active_mo_indices_, Ca_, C_occ_cache_,
+            *jk_, *functional_, J_, K_, wK_, G_);
+    }
+
+    // Closed-shell RV grid sweep, live only for its two disjoint consumers:
+    //   pure-GGA (x_alpha < 0.01): form_F folds Va_ into G_ as the virt-virt XC;
+    //   VV10: the nonlocal energy vv10_E_rv_ enters E_total.
+    // A hybrid without VV10 reads neither, so the sweep is skipped.
+    const bool rv_G_gga = functional_->is_gga() && functional_->x_alpha() < 0.01;
+    const bool rv_xc_live = functional_->needs_xc() && rv_potential_ &&
+        (rv_G_gga || functional_->needs_vv10());
+    if (rv_xc_live) {
+        timer_on("REKS: xc_compute (sa rv)");
+        ScopedStage _ss_rv(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "xc_compute_sa_rv");
+        rv_potential_->set_D({Da_});
+        rv_potential_->compute_V({Va_});
+        vv10_E_rv_ = functional_->needs_vv10()
+                         ? rv_potential_->quadrature_values()["VV10"]
+                         : 0.0;
+        if (rv_G_gga) G_->add(Va_);
+        timer_off("REKS: xc_compute (sa rv)");
+    } else {
+        vv10_E_rv_ = 0.0;
+    }
 
     // Snapshot the Fock-basis Ca once per SCF iter, before build_microstate_xc, so
     // the kernel's chi tensor and the AO->MO transform share one MO basis.
@@ -3030,10 +3055,27 @@ void REKS::build_sa_focks() {
 
     // need_diag gates the per-L V_xc MO diagonal and its costly full-MO projection;
     // only GVB-DIIS needs it, the default path reads only the active rows.
-    reks::scf::build_microstate_xc(
-        reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_,
-        uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, reel_.C_L,
-        /*need_diag=*/use_gvb_diis_);
+    {
+        ScopedStage _ss_uv(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "xc_compute_sa_uv");
+        reks::scf::build_microstate_xc(
+            reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_,
+            uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, reel_.C_L,
+            /*need_diag=*/use_gvb_diis_);
+    }
+
+    // Python finalize print "Electrons on quadrature grid" reads RV's
+    // V_potential()->quadrature_values(); mirror the UV sweep's C_L-weighted
+    // density integral there each iteration, so it holds converged values
+    // even when the RV grid sweep above is skipped.
+    if (functional_->needs_xc() && uv_potential_ && rv_potential_) {
+        const auto& uvq = uv_potential_->quadrature_values();
+        const auto it = uvq.find("RHO_A");
+        if (it != uvq.end()) {
+            auto& rvq = rv_potential_->quadrature_values();
+            rvq["RHO_A"] = it->second;
+            rvq["RHO_B"] = uvq.at("RHO_B");
+        }
+    }
 
     reks::scf::build_sa_focks_MO(
         reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_, *jk_, H_);
@@ -3069,10 +3111,15 @@ void REKS::compute_si() {
 
     // SCF built the per-L Fock cache only for the SA cassette's L set; each SI
     // cassette's Hamiltonian reads L's outside it. Fill those once, reusing the
-    // still-valid SCF JK/RV cache and the SCF-snapshot Ca in Ca_fock_transform.
-    reks::scf::fill_missing_si_focks(
-        reel_, sa_cassette_, si_cassettes_, Ncore_, *functional_,
-        uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, *jk_, H_);
+    // still-valid SCF JK cache and the SCF-snapshot Ca in Ca_fock_transform.
+    // Stage label covers the gap-L grid sweep plus its AO->MO Fock transform
+    // (the latter is ms-scale next to the grid).
+    {
+        ScopedStage _ss_xsi(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "xc_compute_si");
+        reks::scf::fill_missing_si_focks(
+            reel_, sa_cassette_, si_cassettes_, Ncore_, *functional_,
+            uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, *jk_, H_);
+    }
 
     // E_L for the SI L's, from the cached SA Fock scalars. E_L[L] is FON-independent
     // and L-keyed, so filling it per real cassette is dedup-safe (a shared L gets the

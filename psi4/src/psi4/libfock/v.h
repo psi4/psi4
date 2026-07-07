@@ -217,7 +217,9 @@ class UV : public VBase {
     ///   - arows_{a,b}[L] [n_active x nmo]: active MO rows of C^T V_xc^L C;
     ///   - diag_{a,b}[L]  [nmo]:            diagonal of C^T V_xc^L C;
     ///   - V_acc_{a,b} [nbf x nbf]: ONE C_L-weighted AO back-projection Sum_L C_L V_xc^L_{a,b}
-    ///     (E1) for the F_acc bulk.
+    ///     (E1) for the F_acc bulk;
+    ///   - quad_values_["RHO_A"/"RHO_B"] = quadrature integral of the C_L-weighted
+    ///     total density (grid-electron diagnostic, closed-shell RHO convention).
     /// occ over the first n_p = Ncore+n_active columns (active contiguous: active_mo[i]=Ncore+i).
     void compute_V_microstates_mo(SharedMatrix Ca_full,
                                   int Ncore, int n_active,

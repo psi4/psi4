@@ -3105,6 +3105,7 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
     std::vector<std::vector<double>> arA_T(num_threads_), arB_T(num_threads_), diA_T(num_threads_), diB_T(num_threads_);
     std::vector<std::vector<double>> trA_T(num_threads_), trB_T(num_threads_), excT(num_threads_);
     std::vector<std::vector<double>> stauA_T(num_threads_), stauB_T(num_threads_);  // meta E1 per-point
+    std::vector<double> nqT(num_threads_, 0.0);  // C_L-weighted quadrature electron count
     for (size_t t = 0; t < num_threads_; ++t) {
         Cloc_T[t] = std::make_shared<Matrix>("Cloc", max_functions, nmo);
         Chi_T[t] = std::make_shared<Matrix>("chi", max_points, nmo);
@@ -3332,6 +3333,11 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
                     }
                     trAr[L] += ta; trBr[L] += tb;
 
+                    // nqT[rank] += C_L sum_P w (rho_a + rho_b).
+                    double nq = 0.0;
+                    for (int P = 0; P < npoints; ++P) nq += w[P]*(ra[P] + rb[P]);
+                    nqT[rank] += cl * nq;
+
                     // Per channel slice, one fused pass over points: the weighted AO potential
                     //   Tap[P][k] = 0.5 v_rho w phi_k + [w(2 v_gamma_ss grad rho_s + v_gamma_os grad rho_os)].grad phi_k
                     // written into its TapWide slice, the E1 accumulation TapAcc += C_L Tap, and
@@ -3546,6 +3552,11 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
                 for (int n = 0; n < nbf_; ++n) { Va[m][n] += va[m][n]; Vb[m][n] += vb[m][n]; }
         }
     }  // end omp parallel
+
+    // Closed-shell RHO convention: RHO_A = RHO_B = nq_total, reader halves each.
+    const double nq_total = std::accumulate(nqT.begin(), nqT.end(), 0.0);
+    quad_values_["RHO_A"] = nq_total;
+    quad_values_["RHO_B"] = nq_total;
 
     // Closed-shell microstates: mirror beta arows = alpha (and the full MO diagonal when need_diag).
     for (int L = 0; L < n_micro; ++L) {
