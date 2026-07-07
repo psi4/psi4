@@ -166,6 +166,7 @@ class REKS : public HF {
     mutable std::map<std::string, double> post_scf_times_;   ///< post-SCF accumulator (compute_si etc.)
     mutable std::chrono::steady_clock::time_point iter_start_time_;
     mutable std::chrono::steady_clock::time_point scf_start_time_;
+    mutable std::chrono::steady_clock::time_point post_scf_start_time_;  ///< post-SCF span anchor
     mutable int last_logged_iter_ = -1;
     mutable int n_iters_logged_ = 0;
     mutable bool scf_summary_printed_ = false;

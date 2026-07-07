@@ -1990,7 +1990,9 @@ def scf_helper(name, post_scf=True, **kwargs):
                     "  preserve orthonormality in the new AO metric (Werner, Mol. Phys. 102, 2311).\n\n")
 
             if reks_guess and old_is_reks:
+                core.timer_on("REKS: guess basis projection")
                 pCa = _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn)
+                core.timer_off("REKS: guess basis projection")
                 pCb = pCa
             else:
                 # REKS subset is "ALL" -> project all columns; else only OCC.

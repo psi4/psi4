@@ -529,8 +529,11 @@ void REKS::finalize() {
         // Cassette-independent data built once: dipole integrals and the
         // active-orbital pair ERIs (frozen orbitals/active space).
         DipoleIntegralCache dip_cache;
-        if (reks::studio::has_diabatic_rdm(catalog_))
+        if (reks::studio::has_diabatic_rdm(catalog_)) {
+            timer_on("REKS: dipole_mo_cache");
             dip_cache = build_dipole_integral_cache();
+            timer_off("REKS: dipole_mo_cache");
+        }
 
         reks::ActiveEriTiles pair_eris_for_print;
         {
@@ -555,9 +558,11 @@ void REKS::finalize() {
 
             std::vector<double> rho_diab;
             if (reks::studio::has_diabatic_rdm(catalog_)) {
+                timer_on("REKS: build_diabatic_rdm");
                 ScopedStage _ss_bdr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr,
                                     "build_diabatic_rdm");
                 rho_diab = reks::rdm::diabatic(reel_, cassette);
+                timer_off("REKS: build_diabatic_rdm");
             }
 
             SIProperties props = compute_state_properties(cassette, sir, rho_diab, dip_cache);
@@ -2403,7 +2408,9 @@ void REKS::reks_common_init() {
             "] is not registered. Registered [N,M,S] variants: " +
             reks::studio::supported_variants_str() + ".");
     }
+    timer_on("REKS: make_catalog");
     catalog_ = reks::studio::make_catalog(reks_N, reks_M, reks_S);
+    timer_off("REKS: make_catalog");
 
     // Core = Ncore doubly occupied orbitals holding nelectron - N electrons:
     // require (nelectron - N) even and >= 0, and Ncore + M <= nmo.
@@ -3095,6 +3102,7 @@ void REKS::compute_si() {
         log_scf_summary_();
         scf_summary_printed_ = true;
         post_scf_times_.clear();
+        post_scf_start_time_ = std::chrono::steady_clock::now();
     }
     ScopedStage _ss_csi(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "compute_si");
 
@@ -3151,10 +3159,12 @@ void REKS::compute_si() {
         // Seed from the SA-converged FON, relax once, write the single global
         // FON back. fon_relax moves only the SI-only geminals; the SA geminals
         // keep their SA-converged value.
+        timer_on("REKS: fon_relax");
         ScopedStage _ss_fr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "fon_relax");
         auto post = reks::fon_relax::optimize(
             union_cassette, sa_cassette_, reel_.fon_state, reel_.E_L, symmetrize_, reks_debug_);
         reel_.fon_state.layers = std::move(post.layers);
+        timer_off("REKS: fon_relax");
     }
 
     // FON-independent element pool, built once over the cassette union. The
@@ -3171,6 +3181,7 @@ void REKS::compute_si() {
         std::vector<double> H_si, S_si;
         int n_out = 0, n_overlap = 0;
         {
+            timer_on("REKS: compute_SI_energies");
             ScopedStage _ss_cse(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "compute_SI_energies");
             reks::si::build_hamiltonian(
                 reel_, cassette, reel_.E_L,
@@ -3181,6 +3192,7 @@ void REKS::compute_si() {
                 reel_, cassette, S_si, n_overlap);
             si_results_[k] = reks::si::diagonalize(
                 cassette, std::move(H_si), std::move(S_si), n_out);
+            timer_off("REKS: compute_SI_energies");
         }
     }
 
@@ -3219,6 +3231,7 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
         }
     }
 
+    timer_on("REKS: compute_active_mo_eri");
     reks::ActiveEriTiles result(N, rank1_pairs);
 
     const int nso = Ca_->rowspi()[0];
@@ -3330,6 +3343,7 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
     C_left.clear();
     C_right.clear();
     jk_->set_do_K(prev_do_K);
+    timer_off("REKS: compute_active_mo_eri");
 
     return result;
 }
@@ -3828,7 +3842,9 @@ void REKS::form_D() {
     if (symmetrize_ && symmetrizer_ && symmetrizer_->active()) {
         // Cb_ aliases Ca_ (projected in place); epsilon_a_ is kept as form_C set it -- Fa_
         // here is the CFM composite F^g with an artificial i*ls diagonal, not the physical Fock.
+        timer_on("REKS: symmetrize");
         symmetrizer_->project(Ca_, Ncore_, sa_cassette_.n_active_orbitals());
+        timer_off("REKS: symmetrize");
     }
     // Da_ = C_occ * C_occ^T. C_occ_cache_ stays valid for the rest of this SCF
     // iter: Ca_ does not change between form_D and build_sa_focks.
@@ -4275,6 +4291,7 @@ void REKS::form_F() {
     }
 
     if (gvb_diis_active_) {
+        timer_on("REKS: gvb_diis_step");
         // Orbital swaps change MO ordering, making stored AO/MO error vectors and
         // cumulative kappa inconsistent: flush DIIS history. ORBITAL mode also
         // re-baselines Ca_ref_ to current Ca_ (else cumulative kappa is read in a
@@ -4635,6 +4652,7 @@ void REKS::form_F() {
             }
         }
         }
+        timer_off("REKS: gvb_diis_step");
     } else {
         auto F_reks_AO = linalg::triplet(SC, reel_.F_reks, SC, false, false, true);
         reel_.F_reks->copy(F_reks_AO);
@@ -6513,8 +6531,7 @@ const char* const kScfStageOrder[] = {
 };
 
 const char* const kPostScfStageOrder[] = {
-    "compute_si",        "compute_SI_energies",
-    "optimize_m_post",   "optimize_n_post",
+    "compute_si",        "fon_relax",         "compute_SI_energies",
     "state_properties",  "state_natural",     "build_diabatic_rdm",
     "jk_compute_active_eri", "xc_compute_si",
 };
@@ -6570,8 +6587,10 @@ void REKS::log_scf_summary_() const {
 }
 
 void REKS::log_post_scf_summary_(const char* phase_label) const {
-    double total = 0.0;
-    for (const auto& kv : post_scf_times_) total += kv.second;
+    // total = wall span since post-SCF start; stages below are nested and do not sum to it.
+    double total = std::chrono::duration<double>(
+                       std::chrono::steady_clock::now() - post_scf_start_time_)
+                       .count();
     outfile->Printf("[TIME] POST-SCF (%s done)  total=%.3fms", phase_label, total * 1000.0);
     print_breakdown(post_scf_times_,
                     kPostScfStageOrder,
