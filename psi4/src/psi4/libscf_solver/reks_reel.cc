@@ -65,7 +65,8 @@ void allocate_reel(Reel& reel,
         "F_beta_AO_buffer", nsopi, nsopi);
 
     reel.F_acc_AO = std::make_shared<Matrix>("F_acc_AO", nsopi, nsopi);
-    reel.F_acc_MO = std::make_shared<Matrix>("F_acc_MO", nso,   nso);
+    // F_acc_MO is MO-sized (nmo x nmo): sized lazily at first Fock build, since
+    // nmo is set only after form_Shalf.
 
     reel.E_Fa_L      .assign(n_micro_total, 0.0);
     reel.E_Fb_L      .assign(n_micro_total, 0.0);
@@ -97,28 +98,10 @@ void allocate_reel(Reel& reel,
 
 void allocate_active_matrices(Reel&            reel,
                               const CallSheet&   plan,
-                              const Dimension& nsopi,
-                              int              n_active,
-                              int              nso,
-                              bool             needs_xc) {
-    for (int L : plan.si_sa_active) {
-        if (!reel.F_MO_arows_a_L[L]) {
-            reel.F_MO_diag_a_L[L].assign(nso, 0.0);
-            reel.F_MO_diag_b_L[L].assign(nso, 0.0);
-            reel.F_MO_arows_a_L[L] = std::make_shared<Matrix>(
-                "F_MO_arows_a L=" + std::to_string(L), n_active, nso);
-            reel.F_MO_arows_b_L[L] = std::make_shared<Matrix>(
-                "F_MO_arows_b L=" + std::to_string(L), n_active, nso);
-        }
-        if (needs_xc && !reel.Vxc_arows_a_L[L]) {
-            reel.Vxc_arows_a_L[L] = std::make_shared<Matrix>(
-                "Vxc_arows_a L=" + std::to_string(L), n_active, nso);
-            reel.Vxc_arows_b_L[L] = std::make_shared<Matrix>(
-                "Vxc_arows_b L=" + std::to_string(L), n_active, nso);
-            reel.Vxc_diag_a_L[L].assign(nso, 0.0);
-            reel.Vxc_diag_b_L[L].assign(nso, 0.0);
-        }
-    }
+                              const Dimension& nsopi) {
+    // Per-L MO Fock (F_MO_diag/arows) and Vxc_arows/diag are MO-sized (nmo): sized
+    // lazily per-L at first Fock build, since nmo is set only after form_Shalf.
+    // Only the AO base densities allocate here.
 
     if (!reel.base_densities[0]) {
         reel.base_densities[0] =

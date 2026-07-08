@@ -54,9 +54,10 @@ struct Reel {
     std::vector<double>       E_L;
     std::vector<double>       C_L;
 
-    /// Per-microstate MO Fock, stored as diagonal + active rows only. Active-only alloc.
-    ///   F_MO_diag_*_L[L]  : length nso (full MO diagonal).
-    ///   F_MO_arows_*_L[L] : n_active x nso (active rows, all columns).
+    /// Per-microstate MO Fock, stored as diagonal + active rows only. Sized lazily
+    /// per-L to nmo at first Fock build.
+    ///   F_MO_diag_*_L[L]  : length nmo (full MO diagonal).
+    ///   F_MO_arows_*_L[L] : n_active x nmo (active rows, all columns).
     std::vector<std::vector<double>> F_MO_diag_a_L;
     std::vector<std::vector<double>> F_MO_diag_b_L;
     std::vector<SharedMatrix>        F_MO_arows_a_L;
@@ -64,7 +65,7 @@ struct Reel {
 
     /// C_L-weighted accumulated AO Fock, Sum_L C_L (Fa_AO_L + Fb_AO_L).
     SharedMatrix F_acc_AO;   ///< AO accumulator (nso x nso)
-    SharedMatrix F_acc_MO;   ///< C^T F_acc_AO C (nso x nso)
+    SharedMatrix F_acc_MO;   ///< C^T F_acc_AO C (nmo x nmo); sized lazily to nmo
 
     /// AO Fock buffers, reused each L.
     SharedMatrix F_alpha_AO_buffer;
@@ -77,11 +78,12 @@ struct Reel {
     std::vector<double> tr_D_Vxc_b_L;
 
     /// Per-microstate XC (grid-direct): the MO quantities of C^T V_xc^L C, active
-    /// rows + diagonal only; the full AO V_xc^L is never formed. Active-only alloc
-    /// when needs_xc.
-    std::vector<SharedMatrix>        Vxc_arows_a_L;  ///< [L] n_active x nso
+    /// rows + diagonal only; the full AO V_xc^L is never formed. Vxc_arows sized
+    /// lazily per-L to nmo at first Fock build; Vxc_diag is move-assigned from the
+    /// engine output.
+    std::vector<SharedMatrix>        Vxc_arows_a_L;  ///< [L] n_active x nmo
     std::vector<SharedMatrix>        Vxc_arows_b_L;
-    std::vector<std::vector<double>> Vxc_diag_a_L;   ///< [L] length nso
+    std::vector<std::vector<double>> Vxc_diag_a_L;   ///< [L] length nmo
     std::vector<std::vector<double>> Vxc_diag_b_L;
     std::vector<double>       E_xc_L;
 
@@ -137,22 +139,17 @@ void allocate_reel(Reel& reel,
                    int nso,
                    int n_extra = 0);
 
-/// Allocate the active-only per-microstate objects, keyed on the CallSheet, for
-/// L in plan.si_sa_active (the run ceiling):
-///   - MO Fock (F_MO_diag_*_L length nso, F_MO_arows_*_L n_active x nso)
-///   - Vxc_arows_*_L (n_active x nso) + Vxc_diag_*_L (length nso), DFT only;
-///     HF leaves them null
-///   - base_densities[p] (nsopi x nsopi) for p in plan.referenced_bitmask and
-///     for the core-only seed p=0 (always, since it seeds every pattern)
-/// Inactive L and unreferenced bitmasks stay null. Indices stay global; no remap.
-/// Precondition: allocate_reel has run; the outer global-L vectors and the
-/// 2^M base_densities pointer table this indexes into already exist.
+/// Allocate the AO base densities, keyed on the CallSheet:
+///   base_densities[p] (nsopi x nsopi) for p in plan.referenced_bitmask and for
+///   the core-only seed p=0 (always, since it seeds every pattern).
+/// The MO-sized per-L objects (F_MO_diag/arows, Vxc_arows/diag) are sized lazily
+/// at first Fock build (nmo is set only after form_Shalf), not here.
+/// Unreferenced bitmasks stay null. Indices stay global; no remap.
+/// Precondition: allocate_reel has run; the 2^M base_densities pointer table
+/// this indexes into already exists.
 void allocate_active_matrices(Reel&            reel,
                               const CallSheet&   plan,
-                              const Dimension& nsopi,
-                              int              n_active,
-                              int              nso,
-                              bool             needs_xc);
+                              const Dimension& nsopi);
 
 }  // namespace studio
 }  // namespace reks

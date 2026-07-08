@@ -636,7 +636,7 @@ SharedMatrix REKS::build_generalized_fock() const {
 
     timer_on("REKS: build_generalized_fock");
 
-    int nmo = nsopi_[0];
+    int nmo = Ca_->colspi()[0];
     int n_active = sa_cassette_.n_active_orbitals();
 
     if (!F_gen_workspace_ || F_gen_workspace_->rowdim(0) != nmo ||
@@ -770,14 +770,18 @@ void REKS::build_F_acc_MO() {
 
     // AO -> MO: F_acc_MO = C^T F_acc_AO C (single transform, both spins folded in).
     const SharedMatrix& Ca = reel_.Ca_fock_transform;
-    const int N  = Ca->rowspi()[0];
-    const int Mn = Ca->colspi()[0];
+    const int N  = Ca->rowspi()[0];   // nso (AO extent)
+    const int Mn = Ca->colspi()[0];   // nmo (MO extent, reduced after form_Shalf)
+    if (!reel_.F_acc_MO || reel_.F_acc_MO->coldim(0) != Mn) {
+        reel_.F_acc_MO = std::make_shared<Matrix>("F_acc_MO", Mn, Mn);
+    }
     double** Cp  = Ca->pointer(0);
     double** Tp  = reel_.temp_buffer->pointer(0);
     double** Aap = F_acc_AO->pointer(0);
     double** Amp = reel_.F_acc_MO->pointer(0);
-    C_DGEMM('N', 'N', N, N, N, 1.0, Aap[0], N, Cp[0], Mn, 0.0, Tp[0], N);
-    C_DGEMM('T', 'N', N, N, N, 1.0, Cp[0], Mn, Tp[0], N, 0.0, Amp[0], N);
+    // T(nso x nmo) = F_AO(nso x nso) C(nso x nmo); F_acc_MO(nmo x nmo) = C^T T.
+    C_DGEMM('N', 'N', N, Mn, N, 1.0, Aap[0], N, Cp[0], Mn, 0.0, Tp[0], N);
+    C_DGEMM('T', 'N', Mn, Mn, N, 1.0, Cp[0], Mn, Tp[0], N, 0.0, Amp[0], Mn);
 
     timer_off("REKS: build_F_acc_MO");
 }
@@ -785,7 +789,7 @@ void REKS::build_F_acc_MO() {
 double REKS::compute_full_gradient_norm(SharedMatrix F_gen) const {
     // ||g|| over the aa, ca, cv, av rotation blocks, g[p,q] = -2*(F_gen[p,q]-F_gen[q,p]).
     double** Fg = F_gen->pointer(0);
-    int nmo = nsopi_[0];
+    int nmo = nmopi_[0];
     int n_act = static_cast<int>(active_mo_indices_.size());
     int first_virt = active_mo_indices_.back() + 1;
     double norm_sq = 0.0;
@@ -2745,9 +2749,7 @@ void REKS::reks_common_init() {
     // Active-only allocation: the compact per-L MO Fock (diagonal + active rows)
     // and the referenced base densities are allocated here for the si_sa_active
     // ceiling. Inactive entries stay null.
-    reks::studio::allocate_active_matrices(reel_, call_sheet_, nsopi_,
-                                           catalog_.data->n_active_orbitals, nso_,
-                                           functional_->needs_xc());
+    reks::studio::allocate_active_matrices(reel_, call_sheet_, nsopi_);
 
     if (reks_debug_ >= 1) {
         outfile->Printf("  [REKS_INIT] N=%d M=%d S=%d | "
@@ -2946,11 +2948,16 @@ int REKS::base_idx(int L, bool alpha) const {
 }
 
 void REKS::assemble_F_reks_MO() {
-    const int N = nsopi_[0];
+    const int nmo = Ca_->colspi()[0];
+    // F_reks_MO is the MO-space coupling Fock (nmo x nmo); sized lazily here at
+    // its first touch, since nmo is set only after form_Shalf.
+    if (!reel_.F_reks_MO || reel_.F_reks_MO->coldim(0) != nmo) {
+        reel_.F_reks_MO = std::make_shared<Matrix>("F_REKS_MO", nmo, nmo);
+    }
 
     reks::scf::assemble_F_reks_MO(
         reel_, sa_cassette_,
-        reel_.C_L, active_mo_indices_, Ncore_, N, reel_.F_reks);
+        reel_.C_L, active_mo_indices_, Ncore_, nmo, reel_.F_reks_MO);
 }
 
 void REKS::compute_weighting_factors() {
@@ -4110,7 +4117,7 @@ void REKS::form_F() {
         outfile->Printf("\n  form_F: REKS iteration %d\n", iteration_);
     }
 
-    int N = nsopi_[0];
+    int N = nmopi_[0];
 
     // C_L-weighted accumulated MO Fock for the uniform off-diagonal blocks.
     build_F_acc_MO();
@@ -4218,18 +4225,12 @@ void REKS::form_F() {
 
             auto Fvv = linalg::triplet(Cv, F_rhf_AO, Cv, true, false, false);  // n_virt x n_virt
             double** Fvvp = Fvv->pointer(0);
-            double** Freks = reel_.F_reks->pointer(0);
+            double** Freks = reel_.F_reks_MO->pointer(0);
             for (int v1 = 0; v1 < n_virt; ++v1)
                 for (int v2 = 0; v2 < n_virt; ++v2)
                     Freks[first_virt + v1][first_virt + v2] = Fvvp[v1][v2];
         }
     }
-
-    if (!reel_.F_reks_MO || reel_.F_reks_MO->rowdim(0) != reel_.F_reks->rowdim(0) ||
-        reel_.F_reks_MO->coldim(0) != reel_.F_reks->coldim(0)) {
-        reel_.F_reks_MO = std::make_shared<Matrix>("F_REKS_MO", nsopi_, nsopi_);
-    }
-    reel_.F_reks_MO->copy(reel_.F_reks);
 
     // SC = S*Ca, the AO<-MO map: F_AO = SC F_MO SC^T.
     auto SC = linalg::doublet(S_, Ca_, false, false);
@@ -4452,7 +4453,7 @@ void REKS::form_F() {
             orbital_last_gorb_ = gvb_diis_gorb_norm_;
 
             // Placeholder Fa_ for SCF monitor; actual orbital update via expm.
-            auto F_reks_AO = linalg::triplet(SC, reel_.F_reks, SC, false, false, true);
+            auto F_reks_AO = linalg::triplet(SC, reel_.F_reks_MO, SC, false, false, true);
             reel_.F_reks->copy(F_reks_AO);
             Fa_->copy(reel_.F_reks);
             Fb_->copy(Fa_);
@@ -4486,7 +4487,7 @@ void REKS::form_F() {
             }
 
         auto E_AO = linalg::triplet(SC, E_MO, SC, false, false, true);
-        auto error = reks::GVBDIISEngine::flatten_upper_triangle(E_AO, nmo);
+        auto error = reks::GVBDIISEngine::flatten_upper_triangle(E_AO, E_AO->rowdim(0));
         auto F_g_AO = linalg::triplet(SC, F_g_MO, SC, false, false, true);
 
         if (reks_debug_ >= 1) {
@@ -4654,7 +4655,7 @@ void REKS::form_F() {
         }
         timer_off("REKS: gvb_diis_step");
     } else {
-        auto F_reks_AO = linalg::triplet(SC, reel_.F_reks, SC, false, false, true);
+        auto F_reks_AO = linalg::triplet(SC, reel_.F_reks_MO, SC, false, false, true);
         reel_.F_reks->copy(F_reks_AO);
         Fa_->copy(reel_.F_reks);
         Fb_->copy(Fa_);
@@ -4805,7 +4806,7 @@ void REKS::form_C(double shift) {
         find_occupation();
 
         if (reks_debug_ >= 1) {
-            int N_guess = nsopi_[0];
+            int N_guess = nmopi_[0];
             int first_virt_g = active_mo_indices_.empty() ? Ncore_ : (active_mo_indices_.back() + 1);
             double* eps_g = epsilon_a_->pointer(0);
             outfile->Printf("  [LEVEL_SHIFT] iter=%d GUESS eps:", iteration_);
@@ -4852,7 +4853,7 @@ void REKS::form_C(double shift) {
         combined_step();
     }
 
-    int N = nsopi_[0];
+    int N = nmopi_[0];
 
     // F_MO = Ca^T Fa Ca: diagonalize in current MO basis (numerical stability vs raw Fa).
     auto F_MO_diis = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
@@ -5082,7 +5083,7 @@ void REKS::form_C(double shift) {
 void REKS::form_C_read_guess_update() {
     timer_on("REKS: form_C_read_guess_update");
     ScopedStage _ss_fcrgu(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_C_read_guess_update");
-    const int N = nsopi_[0];
+    const int N = nmopi_[0];
     const int n_act = static_cast<int>(active_mo_indices_.size());
 
     // F_MO is built only for diagnostics + epsilon_a_ estimate; Ca_ untouched.

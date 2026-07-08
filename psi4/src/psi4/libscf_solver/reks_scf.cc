@@ -369,8 +369,16 @@ void build_microstate_xc(
     std::vector<SharedMatrix> ar_a(n_L), ar_b(n_L);
     std::vector<std::vector<double>> di_a(n_L), di_b(n_L);
     std::vector<double> tra(n_L, 0.0), trb(n_L, 0.0), exc(n_L, 0.0);
+    const int Mn = Ca_full->colspi()[0];   // nmo (MO extent, reduced after form_Shalf)
     for (int idx = 0; idx < n_L; ++idx) {
         const int L = microstate_Ls[idx];
+        // Lazy per-L size to nmo at first touch; nmo is set only after form_Shalf.
+        if (!reel.Vxc_arows_a_L[L] || reel.Vxc_arows_a_L[L]->coldim(0) != Mn) {
+            reel.Vxc_arows_a_L[L] = std::make_shared<Matrix>(
+                "Vxc_arows_a L=" + std::to_string(L), n_active, Mn);
+            reel.Vxc_arows_b_L[L] = std::make_shared<Matrix>(
+                "Vxc_arows_b L=" + std::to_string(L), n_active, Mn);
+        }
         const auto& m = cassette.microstate(L);
         for (int i = 0; i < Ncore; ++i) { occ_a[idx][i] = 1.0; occ_b[idx][i] = 1.0; }
         for (int i = 0; i < n_active; ++i) {
@@ -428,6 +436,16 @@ void build_sa_focks_MO(
     std::vector<double> w_a(n_active), w_b(n_active), w_ab(n_active);
 
     for (int L : microstate_Ls) {
+        // Lazy per-L size to nmo (Mn) at first touch; nmo is set only after form_Shalf.
+        if (!reel.F_MO_arows_a_L[L] || reel.F_MO_arows_a_L[L]->coldim(0) != Mn) {
+            reel.F_MO_arows_a_L[L] = std::make_shared<Matrix>(
+                "F_MO_arows_a L=" + std::to_string(L), n_active, Mn);
+            reel.F_MO_arows_b_L[L] = std::make_shared<Matrix>(
+                "F_MO_arows_b L=" + std::to_string(L), n_active, Mn);
+            reel.F_MO_diag_a_L[L].assign(Mn, 0.0);
+            reel.F_MO_diag_b_L[L].assign(Mn, 0.0);
+        }
+
         const auto& m = cassette.microstate(L);
         const int alpha_idx = studio::base_density_index(m, n_active, /*beta=*/false);
         const int beta_idx  = studio::base_density_index(m, n_active, /*beta=*/true);
@@ -473,21 +491,21 @@ void build_sa_focks_MO(
             double** Fa_AO    = reel.F_alpha_AO_buffer->pointer(0);
             double*  Fdiag_a  = reel.F_MO_diag_a_L[L].data();
             double** Farows_a = reel.F_MO_arows_a_L[L]->pointer(0);
-            C_DGEMM('N', 'N', N, N, N, 1.0, Fa_AO[0], N, Cp[0], Mn, 0.0, Tp[0], N);
-            for (int q = 0; q < N; ++q)
+            C_DGEMM('N', 'N', N, Mn, N, 1.0, Fa_AO[0], N, Cp[0], Mn, 0.0, Tp[0], N);
+            for (int q = 0; q < Mn; ++q)
                 Fdiag_a[q] = C_DDOT(N, &Cp[0][q], Mn, &Tp[0][q], N);
-            C_DGEMM('T', 'N', n_active, N, N, 1.0, &Cp[0][Ncore], Mn, Tp[0], N,
-                    0.0, Farows_a[0], N);
+            C_DGEMM('T', 'N', n_active, Mn, N, 1.0, &Cp[0][Ncore], Mn, Tp[0], N,
+                    0.0, Farows_a[0], Mn);
         }
         {
             double** Fb_AO    = reel.F_beta_AO_buffer->pointer(0);
             double*  Fdiag_b  = reel.F_MO_diag_b_L[L].data();
             double** Farows_b = reel.F_MO_arows_b_L[L]->pointer(0);
-            C_DGEMM('N', 'N', N, N, N, 1.0, Fb_AO[0], N, Cp[0], Mn, 0.0, Tp[0], N);
-            for (int q = 0; q < N; ++q)
+            C_DGEMM('N', 'N', N, Mn, N, 1.0, Fb_AO[0], N, Cp[0], Mn, 0.0, Tp[0], N);
+            for (int q = 0; q < Mn; ++q)
                 Fdiag_b[q] = C_DDOT(N, &Cp[0][q], Mn, &Tp[0][q], N);
-            C_DGEMM('T', 'N', n_active, N, N, 1.0, &Cp[0][Ncore], Mn, Tp[0], N,
-                    0.0, Farows_b[0], N);
+            C_DGEMM('T', 'N', n_active, Mn, N, 1.0, &Cp[0][Ncore], Mn, Tp[0], N,
+                    0.0, Farows_b[0], Mn);
         }
 
         // Grid-direct XC: add the per-microstate MO diagonal + active rows of
@@ -497,13 +515,13 @@ void build_sa_focks_MO(
             const double* vdb = reel.Vxc_diag_b_L[L].data();
             double* Fdiag_a = reel.F_MO_diag_a_L[L].data();
             double* Fdiag_b = reel.F_MO_diag_b_L[L].data();
-            for (int q = 0; q < N; ++q) { Fdiag_a[q] += vda[q]; Fdiag_b[q] += vdb[q]; }
+            for (int q = 0; q < Mn; ++q) { Fdiag_a[q] += vda[q]; Fdiag_b[q] += vdb[q]; }
             double** Fara = reel.F_MO_arows_a_L[L]->pointer(0);
             double** Farb = reel.F_MO_arows_b_L[L]->pointer(0);
             double** vara = reel.Vxc_arows_a_L[L]->pointer(0);
             double** varb = reel.Vxc_arows_b_L[L]->pointer(0);
             for (int i = 0; i < n_active; ++i)
-                for (int q = 0; q < N; ++q) { Fara[i][q] += vara[i][q]; Farb[i][q] += varb[i][q]; }
+                for (int q = 0; q < Mn; ++q) { Fara[i][q] += vara[i][q]; Farb[i][q] += varb[i][q]; }
         }
     }
     timer_off("REKS: SA Fock AO->MO transform");

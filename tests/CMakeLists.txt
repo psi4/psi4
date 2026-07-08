@@ -206,6 +206,7 @@ foreach(test_name aediis-1
                   reks-h2_g0_2sa_3si_m06l
                   reks-rv-uv-equivalence
                   reks-guess-reorder
+                  reks-lindep-nmo
                   )
     add_subdirectory(${test_name})
 endforeach()
