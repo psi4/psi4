@@ -346,6 +346,7 @@ class REKS : public HF {
     /// GVB-DIIS (Muller et al., J. Chem. Phys. 100, 1226 (1994)).
     bool use_gvb_diis_ = false;                ///< Use GVB-DIIS convergence accelerator
     bool gvb_diis_active_ = false;             ///< GVB-DIIS active (vs TRAH warmup)
+    bool use_plain_ = false;                   ///< No accelerator: plain F_reks diag + FON Newton
     reks::GVBDIISEngine gvb_diis_;             ///< DIIS engine (F^g storage + extrapolation)
     SharedMatrix F_gen_;                       ///< Cached generalized Fock for reuse within the iter
     double gvb_diis_gorb_norm_ = 0.0;          ///< Full orbital gradient norm for convergence

@@ -2606,10 +2606,11 @@ void REKS::reks_common_init() {
 
     // GVB-DIIS (Muller et al., J. Chem. Phys. 100, 1226 (1994)).
     use_gvb_diis_ = options_.get_bool("REKS_GVB_DIIS");
-    if (!use_trah_ && !use_gvb_diis_) {
-        reks::report::input_error(
-            "REKS: no FON solver selected. Set REKS_GVB_DIIS=true (default) "
-            "or REKS_USE_TRAH=true.", false);
+
+    // Plain solver: no accelerator, plain F_reks diag + FON Newton.
+    use_plain_ = !use_trah_ && !use_gvb_diis_;
+    if (use_plain_) {
+        outfile->Printf("  REKS: plain solver (no GVB-DIIS/TRAH).\n");
     }
     if (use_gvb_diis_) {
         if (use_trah_) {
@@ -2775,7 +2776,9 @@ void REKS::reks_common_init() {
     if (reks_debug_ >= 1) {
         outfile->Printf("    Run diagnostics\n");
         outfile->Printf("    ---------------\n");
-        if (use_gvb_diis_ && !use_trah_) {
+        if (use_plain_) {
+            outfile->Printf("      FON solver:          plain F_reks + FON Newton (no accelerator)\n");
+        } else if (use_gvb_diis_ && !use_trah_) {
             outfile->Printf("      FON solver:          GVB-DIIS (no TRAH warmup)\n");
         } else if (use_gvb_diis_) {
             outfile->Printf("      FON solver:          TRAH warmup + GVB-DIIS\n");
@@ -3976,14 +3979,13 @@ void REKS::form_G() {
         print_sa_diagnostics();
     }
 
-    // FON dispatch: GVB-DIIS relaxes the FON when it has activated, or when
-    // configured without a TRAH warmup. Otherwise only refresh microstate weights
-    // from the current FON (TRAH owns the FON in that mode).
-    const bool gvb_diis_step = use_gvb_diis_ && (gvb_diis_active_ || !use_trah_);
-    if (gvb_diis_step) {
-        gvb_fon_step();
-    } else {
+    // FON relaxation: TRAH already moved it in combined_step -> refresh weights only;
+    // otherwise gvb_fon_step (a Newton solver despite the GVB name) relaxes it.
+    const bool trah_owns_fon = use_trah_ && !gvb_diis_active_;
+    if (trah_owns_fon) {
         compute_weighting_factors();
+    } else {
+        gvb_fon_step();
     }
 
     if (use_gvb_diis_ && reks_debug_ >= 1) {
@@ -6644,6 +6646,8 @@ std::vector<std::string> REKS::get_iter_accel_labels() const {
                                 : "CFM-GVB-DIIS");
     } else if (use_trah_) {
         labels.emplace_back("TRAH");
+    } else if (use_plain_) {
+        labels.emplace_back("PLAIN");
     }
     if (kdiis_active_) {
         labels.emplace_back("kDIIS");
