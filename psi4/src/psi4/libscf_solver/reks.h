@@ -371,6 +371,9 @@ class REKS : public HF {
     double orbital_last_gorb_ = -1.0;
     int orbital_stall_count_ = 0;
     bool orbital_pending_switch_to_cfm_ = false;
+    /// Iteration at which the ORBITAL->CFM fall-back fired (-1 = never); labels the
+    /// transition once in the SCF table.
+    int orbital_fallback_iter_ = -1;
     /// Step cap fired in this form_F's ORBITAL branch.
     bool orbital_cap_fired_this_iter_ = false;
     double orbital_stall_tol_ = 1e-7;

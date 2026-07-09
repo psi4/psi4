@@ -4325,6 +4325,7 @@ void REKS::form_F() {
         if (orbital_pending_switch_to_cfm_) {
             orbital_runtime_active_ = false;
             orbital_pending_switch_to_cfm_ = false;
+            orbital_fallback_iter_ = iteration_;
             gvb_diis_.reset();
             gvb_diis_gorb_prev_ = 0.0;
             gvb_diis_stall_count_ = 0;
@@ -5030,9 +5031,10 @@ void REKS::form_C(double shift) {
     // eps already shift-clean: level-shift undo + reorder applied.
     double* eps_p = eps->pointer();
     double* eps_a = epsilon_a_->pointer(0);
-    if (gvb_diis_active_ && diis_formulation_ == DIISFormulation::CFM && reel_.F_reks_MO) {
-        // CFM-DIIS Fa_=F^g (artificial diag i*ls); take eps from F_reks projected to
-        // new MO basis: F_phys_new = U^T reel_.F_reks_MO U.
+    if (gvb_diis_active_ && !orbital_runtime_active_ && reel_.F_reks_MO) {
+        // CFM runtime (native CFM or ORBITAL fallen back to CFM): Fa_=F^g carries an
+        // artificial diag i*ls, so take eps from F_reks projected to the new MO basis:
+        // F_phys_new = U^T reel_.F_reks_MO U.
         auto F_phys_new = linalg::triplet(U, reel_.F_reks_MO, U, true, false, false);
         double** Fp = F_phys_new->pointer(0);
         for (int i = 0; i < N; ++i) {
@@ -6641,9 +6643,16 @@ std::vector<std::string> REKS::get_iter_accel_labels() const {
     if (iteration_ <= 0) return labels;
 
     if (gvb_diis_active_) {
-        labels.emplace_back(diis_formulation_ == DIISFormulation::ORBITAL
-                                ? "ORB-GVB-DIIS"
-                                : "CFM-GVB-DIIS");
+        if (diis_formulation_ != DIISFormulation::ORBITAL) {
+            labels.emplace_back("CFM-GVB-DIIS");
+        } else if (orbital_runtime_active_) {
+            labels.emplace_back("ORB-GVB-DIIS");
+        } else if (iteration_ == orbital_fallback_iter_) {
+            // Mark the ORBITAL->CFM limit-cycle fall-back once, on its iteration.
+            labels.emplace_back("ORB->CFM-GVB-DIIS");
+        } else {
+            labels.emplace_back("CFM-GVB-DIIS");
+        }
     } else if (use_trah_) {
         labels.emplace_back("TRAH");
     } else if (use_plain_) {
