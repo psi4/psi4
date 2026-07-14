@@ -1728,12 +1728,24 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             constructor default (1.0 for every m-geminal).
             Example for REKS(4,4): set reks_initial_m_fon [0.9, 0.9] -*/
         options.add("REKS_INITIAL_M_FON", new ArrayType());
-        /*- Experimental lower bound for m-FON in SA-REKS SCF. When >= 0,
-            constrains every effective m-geminal FON to [REKS_M_FON, 2.0].
-            "Effective" = geminals where the generation-1 (m) weight derivs are
-            non-empty (REKS(4,4), REKS(6,6)); silent no-op for REKS(2,2).
-            Applies to TRAH and GVB-DIIS paths. Default -1.0 (disabled). -*/
+        /*- Experimental per-generation FON lower bound in SA-REKS SCF
+            (generation 0, n-geminals). When >= 0, pins every active n-geminal
+            FON to [REKS_N_FON, 2.0], fixing that generation's relaxation floor;
+            silent no-op when the generation has no active geminals. Applies to
+            TRAH and GVB-DIIS paths. Default -1.0 (disabled). -*/
+        options.add_double("REKS_N_FON", -1.0);
+        /*- Generation-1 (m-geminal) FON lower bound; semantics as REKS_N_FON.
+            Default -1.0 (disabled). -*/
         options.add_double("REKS_M_FON", -1.0);
+        /*- Generation-2 (u-geminal) FON lower bound; semantics as REKS_N_FON.
+            Default -1.0 (disabled). -*/
+        options.add_double("REKS_U_FON", -1.0);
+        /*- Generation-3 (v-geminal) FON lower bound; semantics as REKS_N_FON.
+            Default -1.0 (disabled). -*/
+        options.add_double("REKS_V_FON", -1.0);
+        /*- Generation-4 (w-geminal) FON lower bound; semantics as REKS_N_FON.
+            Default -1.0 (disabled). -*/
+        options.add_double("REKS_W_FON", -1.0);
         /*- IPR-based delocalization penalty on REKS active orbitals.
             E_pen = lambda * sum_i sum_A p_A(i)^2, where p_A(i) is the Lowdin
             atomic population of active MO i on atom A. Added to SCF total

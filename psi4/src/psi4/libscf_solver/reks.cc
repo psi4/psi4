@@ -839,19 +839,6 @@ void REKS::print_orbitals() {
         if (mo >= 0 && mo < nmo) mo_to_active[mo] = k;
     }
 
-    // Distinct pairing schemes in the active n-geminals. Each scheme is a complete
-    // geminal partition, defining one occupation per orbital. With one scheme a
-    // single occupation vector suffices; with several an orbital carries a distinct
-    // occupation per scheme, so the table splits into one column per scheme.
-    std::vector<int> schemes;
-    for (int g : sa_cassette_.geminals_active[0]) {
-        const int s = sa_cassette_.geminal_templates()[g].scheme;
-        if (std::find(schemes.begin(), schemes.end(), s) == schemes.end())
-            schemes.push_back(s);
-    }
-    std::sort(schemes.begin(), schemes.end());
-    const int n_scheme = static_cast<int>(schemes.size());
-
     const std::vector<int> rank = mo_energy_rank();
 
     using OrbEntry = std::pair<double, std::pair<std::string, int>>;
@@ -888,72 +875,138 @@ void REKS::print_orbitals() {
                       static_cast<int>(active.size()));
         outfile->Printf("    %-70s\n\n", hdr);
 
-        if (n_scheme > 1) {
-            // Multiple pairing schemes: one occupation column per scheme, each
-            // column headed by that scheme's geminal pairs. Shared orbitals collide
-            // across schemes, so occupation is read per scheme.
-            std::vector<std::vector<double>> fon_by_scheme(
-                n_scheme, std::vector<double>(n_active, std::numeric_limits<double>::quiet_NaN()));
-            std::vector<std::string> scheme_pairs(n_scheme);
-            std::vector<std::string> scheme_ranks(n_scheme);
-            for (int g : sa_cassette_.geminals_active[0]) {
-                const auto& tpl = sa_cassette_.geminal_templates()[g];
-                const int col = static_cast<int>(
-                    std::find(schemes.begin(), schemes.end(), tpl.scheme) - schemes.begin());
-                const int p = tpl.orbitals[0];
-                const int q = tpl.orbitals[1];
-                fon_by_scheme[col][p] = reel_.fon_state.layers[0][g].p;
-                fon_by_scheme[col][q] = reel_.fon_state.layers[0][g].q;
-                if (!scheme_pairs[col].empty()) scheme_pairs[col] += "&";
-                scheme_pairs[col] += "(" + reks::report::orbital_label(p) + ","
-                                         + reks::report::orbital_label(q) + ")";
-                // Energy-rank twin of the slot-letter pair, same column.
-                const std::string r_p = std::to_string(rank[active_mo_indices_[p]] + 1) + labels_irrep[h];
-                const std::string r_q = std::to_string(rank[active_mo_indices_[q]] + 1) + labels_irrep[h];
-                if (!scheme_ranks[col].empty()) scheme_ranks[col] += "&";
-                scheme_ranks[col] += "(" + r_p + "," + r_q + ")";
+        // One occupation column per (FON generation, pairing scheme) the SA
+        // cassette varied. A generation with no active geminals was not used in
+        // SCF and yields no column; a single scheme collapses each generation to
+        // one column (n, m, u, ...). Orbitals absent from a partition read NaN.
+        struct FonColumn {
+            char letter;
+            int scheme;
+            std::vector<double> fon;
+        };
+        std::vector<FonColumn> cols;
+        for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
+            const auto& act = sa_cassette_.geminals_active[gen];
+            if (act.empty()) continue;
+            std::vector<int> gen_schemes;
+            for (int g : act) {
+                const int s = sa_cassette_.geminal_templates()[g].scheme;
+                if (std::find(gen_schemes.begin(), gen_schemes.end(), s) == gen_schemes.end())
+                    gen_schemes.push_back(s);
             }
-            // Fold the rank translation into each column header so col_w covers it.
-            for (int c = 0; c < n_scheme; ++c)
-                scheme_pairs[c] += " = " + scheme_ranks[c];
-
-            constexpr int prefix_w = 28;   // "    %4d%-4s(%s) %9.6f" (25) + 3-space gap, lbl 1 char
-            constexpr int data_w   = 16;   // "n0_a =  1.942743"
-            constexpr int col_gap  = 2;
-            std::vector<int> col_w(n_scheme);
-            for (int c = 0; c < n_scheme; ++c)
-                col_w[c] = std::max<int>(data_w, static_cast<int>(scheme_pairs[c].size()));
-
-            std::string header(prefix_w, ' ');
-            for (int c = 0; c < n_scheme; ++c) {
-                header += scheme_pairs[c];
-                header += std::string(col_w[c] - static_cast<int>(scheme_pairs[c].size()) + col_gap, ' ');
+            std::sort(gen_schemes.begin(), gen_schemes.end());
+            for (int s : gen_schemes) {
+                FonColumn col;
+                col.letter = reks::studio::generation_letter(gen);
+                col.scheme = s;
+                col.fon.assign(n_active, std::numeric_limits<double>::quiet_NaN());
+                for (int g : act) {
+                    const auto& tpl = sa_cassette_.geminal_templates()[g];
+                    if (tpl.scheme != s) continue;
+                    col.fon[tpl.orbitals[0]] = reel_.fon_state.layers[gen][g].p;
+                    col.fon[tpl.orbitals[1]] = reel_.fon_state.layers[gen][g].q;
+                }
+                cols.push_back(std::move(col));
             }
-            outfile->Printf("      Geminal Pairs Scheme(s):\n");
-            outfile->Printf("%s\n\n", header.c_str());
+        }
 
+        std::vector<int> all_schemes;
+        for (const auto& c : cols)
+            if (std::find(all_schemes.begin(), all_schemes.end(), c.scheme) == all_schemes.end())
+                all_schemes.push_back(c.scheme);
+        std::sort(all_schemes.begin(), all_schemes.end());
+        const bool multi_scheme = all_schemes.size() > 1;
+        const int ncol = static_cast<int>(cols.size());
+
+        // Slot-letter partition "(a,f) & ..." of one scheme and its energy-rank
+        // twin. Pairs are collected over every generation (the partition is
+        // generation-independent) and deduplicated. Returns the pair count.
+        auto partition_strings = [&](int s, std::string& slots, std::string& ranks) {
+            std::vector<std::pair<int, int>> pairs;
+            for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen)
+                for (int g : sa_cassette_.geminals_active[gen]) {
+                    const auto& tpl = sa_cassette_.geminal_templates()[g];
+                    if (tpl.scheme != s) continue;
+                    std::pair<int, int> pr{tpl.orbitals[0], tpl.orbitals[1]};
+                    if (std::find(pairs.begin(), pairs.end(), pr) == pairs.end())
+                        pairs.push_back(pr);
+                }
+            std::sort(pairs.begin(), pairs.end());
+            slots.clear();
+            ranks.clear();
+            for (size_t i = 0; i < pairs.size(); ++i) {
+                const int p = pairs[i].first;
+                const int q = pairs[i].second;
+                if (i) { slots += " & "; ranks += " & "; }
+                slots += "(" + reks::report::orbital_label(p) + ","
+                             + reks::report::orbital_label(q) + ")";
+                const std::string r_p =
+                    std::to_string(rank[active_mo_indices_[p]] + 1) + labels_irrep[h];
+                const std::string r_q =
+                    std::to_string(rank[active_mo_indices_[q]] + 1) + labels_irrep[h];
+                ranks += "(" + r_p + "," + r_q + ")";
+            }
+            return pairs.size();
+        };
+
+        if (ncol > 1) {
+            // Header: one shared scheme line when a single pairing scheme spans
+            // all generations, else a per-scheme legend.
+            if (!multi_scheme) {
+                std::string slots, ranks;
+                if (partition_strings(all_schemes[0], slots, ranks) > 1)
+                    outfile->Printf("      Geminal Pairs Scheme: %s  =  %s\n\n",
+                                    slots.c_str(), ranks.c_str());
+            } else {
+                for (size_t i = 0; i < all_schemes.size(); ++i) {
+                    std::string slots, ranks;
+                    partition_strings(all_schemes[i], slots, ranks);
+                    outfile->Printf("      %-14s Scheme %d: %s\n",
+                                    i == 0 ? "Geminal Pairs" : "", all_schemes[i], slots.c_str());
+                }
+                outfile->Printf("\n");
+            }
+
+            // Cell body "<label> = <fon>"; label carries a scheme index only when
+            // more than one pairing scheme is present.
+            auto make_body = [&](const FonColumn& c, const std::string& orb, double v) {
+                std::string lab(1, c.letter);
+                if (multi_scheme) lab += std::to_string(c.scheme);
+                lab += "_" + orb;
+                char buf[64];
+                std::snprintf(buf, sizeof(buf), "%s = %9.6f", lab.c_str(), v);
+                return std::string(buf);
+            };
+
+            // Uniform value-cell width so the columns line up.
+            size_t body_w = 0;
+            for (const auto& it : active) {
+                const int apos = std::get<2>(it);
+                const std::string orb = reks::report::orbital_label(apos);
+                for (const auto& c : cols)
+                    if (!std::isnan(c.fon[apos]))
+                        body_w = std::max(body_w, make_body(c, orb, c.fon[apos]).size());
+            }
+
+            constexpr int col_gap = 4;
             for (const auto& it : active) {
                 const double e = std::get<0>(it);
                 const int rk = std::get<1>(it);
                 const int apos = std::get<2>(it);
-                const std::string lbl = reks::report::orbital_label(apos);
+                const std::string orb = reks::report::orbital_label(apos);
                 char prefix[64];
-                std::snprintf(prefix, sizeof(prefix), "    %4d%-4s(%s) %9.6f   ",
-                              rk, labels_irrep[h].c_str(), lbl.c_str(), e);
+                std::snprintf(prefix, sizeof(prefix), "    %4d%-4s(%s) %9.6f",
+                              rk, labels_irrep[h].c_str(), orb.c_str(), e);
                 std::string row = prefix;
-                for (int c = 0; c < n_scheme; ++c) {
-                    const double v = fon_by_scheme[c][apos];
-                    char cell[64];
-                    if (std::isnan(v)) {
-                        std::snprintf(cell, sizeof(cell), "%-*s", col_w[c] + col_gap, "");
-                    } else {
-                        char body[48];
-                        std::snprintf(body, sizeof(body), "n%d_%s = %9.6f",
-                                      schemes[c], lbl.c_str(), v);
-                        std::snprintf(cell, sizeof(cell), "%-*s", col_w[c] + col_gap, body);
-                    }
-                    row += cell;
+                for (const auto& c : cols) {
+                    row += std::string(col_gap, ' ');
+                    std::string body = std::isnan(c.fon[apos])
+                                           ? std::string()
+                                           : make_body(c, orb, c.fon[apos]);
+                    body.resize(body_w, ' ');
+                    row += body;
                 }
+                while (!row.empty() && row.back() == ' ') row.pop_back();
                 outfile->Printf("%s\n", row.c_str());
             }
         } else {
@@ -1050,9 +1103,9 @@ void REKS::combined_step() {
         off_gen[gen]  = N;
         N += nfon_gen[gen];
     }
-    // Generation 1 (m, OSS) honours the REKS_M_FON floor; others use [0, 2].
+    // Per-generation FON floor: REKS_<G>_FON if set (>= 0), else open lower 0.
     auto fon_lower = [&](int gen) {
-        return (gen == 1 && reks_m_fon_lower_ >= 0.0) ? reks_m_fon_lower_ : 0.0;
+        return reks_fon_lower_[gen] >= 0.0 ? reks_fon_lower_[gen] : 0.0;
     };
     // gen 0 (n, PPS) FON count.
     const int n_fon = nfon_gen[0];
@@ -2343,18 +2396,23 @@ void REKS::reks_common_init() {
             reks_initial_m_fons_[i] = options_["REKS_INITIAL_M_FON"][i].to_double();
         }
     }
-    reks_m_fon_lower_ = options_.get_double("REKS_M_FON");
-    // Tightest valid m-FON upper bound (below the closed-shell limit of 2).
-    constexpr double m_fon_floor_max = 2.0 - 1e-8;
-    if (reks_m_fon_lower_ > m_fon_floor_max) {
-        outfile->Printf("  [REKS] WARNING: REKS_M_FON=%.8f exceeds maximum valid floor "
-                        "%.8f; clamped (m-FON frozen at upper boundary).\n",
-                        reks_m_fon_lower_, m_fon_floor_max);
-        reks_m_fon_lower_ = m_fon_floor_max;
-    }
-    if (reks_m_fon_lower_ >= 0.0 && reks_debug_ >= 1) {
-        outfile->Printf("  [REKS] m-FON lower bound = %.8f (experimental limiter active)\n",
-                        reks_m_fon_lower_);
+    // Per-generation FON floor from REKS_<G>_FON (G = N/M/U/V/W for gen 0..4).
+    // floor >= 0 pins generation g FONs to [floor, fon_floor_max]; -1 disables.
+    constexpr double fon_floor_max = 2.0 - 1e-8;
+    for (int gen = 0; gen < reks::studio::kMaxGen; ++gen) {
+        char up = static_cast<char>(reks::studio::generation_letter(gen) - 'a' + 'A');
+        std::string opt = std::string("REKS_") + up + "_FON";
+        double floor = options_.get_double(opt);
+        if (floor > fon_floor_max) {
+            outfile->Printf("  [REKS] WARNING: %s=%.8f exceeds maximum valid floor "
+                            "%.8f; clamped (FON frozen at upper boundary).\n",
+                            opt.c_str(), floor, fon_floor_max);
+            floor = fon_floor_max;
+        }
+        reks_fon_lower_[gen] = floor;
+        if (floor >= 0.0 && reks_debug_ >= 1)
+            outfile->Printf("  [REKS] %s lower bound = %.8f (experimental limiter active)\n",
+                            opt.c_str(), floor);
     }
     if (nirrep_ != 1)
         reks::report::input_error(
@@ -3734,9 +3792,9 @@ void REKS::gvb_fon_step() {
 
     const int n_gen = sa_cassette_.n_generations();
     constexpr double fon_bnd_margin = 1e-8;
-    // Generation 1 (m, OSS) honours the REKS_M_FON floor; others use [1e-8, 2].
+    // Per-generation FON floor: REKS_<G>_FON if set (>= 0), else open lower 1e-8.
     auto fon_lower = [&](int gen) {
-        return (gen == 1 && reks_m_fon_lower_ >= 0.0) ? reks_m_fon_lower_ : 1e-8;
+        return reks_fon_lower_[gen] >= 0.0 ? reks_fon_lower_[gen] : 1e-8;
     };
 
     // gen-0 (n) relaxed FON.

@@ -245,12 +245,11 @@ class REKS : public HF {
     /// option. Size must equal sa_cassette_.geminals_active[1].size() if provided.
     std::vector<double> reks_initial_m_fons_;
 
-    /// Experimental m-FON lower bound. < 0 = disabled.
-    /// When >= 0, constrains every effective m-geminal FON to
-    /// [reks_m_fon_lower_, 2.0].
-    /// "Effective" = geminals with non-empty generation-1 weight derivs.
-    /// Read from REKS_M_FON option.
-    double reks_m_fon_lower_ = -1.0;
+    /// Per-generation FON lower bound, indexed by generation (n/m/u/v/w = 0..4).
+    /// reks_fon_lower_[g] >= 0 pins active generation-g geminal FONs to
+    /// [reks_fon_lower_[g], 2]; < 0 disables. Set from REKS_<G>_FON options,
+    /// each defaulting to -1.
+    std::array<double, reks::studio::kMaxGen> reks_fon_lower_{};
 
 
     std::vector<double> prev_fon_;       ///< prev-iter FON for delta tracking

@@ -1427,7 +1427,8 @@ def build_functional_and_disp(name, restricted, save_pairwise_disp=False, **kwar
 def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
     """Block-wise Werner-Knowles projection preserving REKS orbital pair structure.
 
-    The standard single-call basis_projection (Werner, Mol. Phys. 102, 2311)
+    The standard single-call basis_projection (R. Polly, H.-J. Werner,
+    F. R. Manby and P. J. Knowles, Mol. Phys. 102 (21-22), 2311-2321 (2004))
     applies a global Lowdin T^{-1/2} across ALL MOs at once. For REKS that
     mixes active MOs from different GVB pairs and destroys the pair structure
     the FON solver depends on.
@@ -1479,8 +1480,8 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
 
     # ---- Phase 1: per-block Werner projection (core / active / virtual) ----
     # Each block is projected independently through Wavefunction.basis_projection
-    # (Werner, Mol. Phys. 102, 2311), so the global Lowdin T^{-1/2} cannot mix
-    # orbitals across blocks. Internal orthonormality is exact within each block;
+    # (Polly et al., Mol. Phys. 102, 2311 (2004)), so the global Lowdin T^{-1/2}
+    # cannot mix orbitals across blocks. Internal orthonormality is exact within each block;
     # cross-block orthogonality is restored in Phase 2.
     blocks = []
     if Ncore > 0:
@@ -1569,6 +1570,41 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
             f"sigma = [{' '.join(f'{s:.8f}' for s in sigma)}]\n")
 
     return core.Matrix.from_array(C_proj)
+
+
+def _geometry_follow_projection(Ca_in, target_wfn, n_low=None):
+    """Diabatic transport: fixed MO coefficients, block Lowdin vs new S.
+
+        C_low  -> C_low (C_low^T S_new C_low)^{-1/2}
+        C_virt -> orthonormal complement of C_low in S_new
+
+    Lowdin is confined to [0, n_low) so near-linearly-dependent diffuse
+    virtuals (large AO coefficients) cannot mix into the low orbitals.
+
+    Args:
+      Ca_in:      MO coefficients (nso x nmo), current basis
+      target_wfn: wavefunction supplying S() as AO metric
+      n_low:      size of the occupied+active block; None applies Lowdin globally
+    """
+    S_new = np.asarray(target_wfn.S())
+    C = np.asarray(Ca_in)
+    nmo = C.shape[1]
+    if n_low is None or n_low <= 0 or n_low >= nmo:
+        n_low = nmo
+
+    def _sym_lowdin(block):
+        T = block.T @ S_new @ block
+        w, V = np.linalg.eigh(T)
+        w = np.maximum(w, 1e-10)
+        return block @ (V @ np.diag(1.0 / np.sqrt(w)) @ V.T)
+
+    C_low = _sym_lowdin(C[:, :n_low])
+    if n_low >= nmo:
+        return core.Matrix.from_array(C_low)
+    C_virt = C[:, n_low:]
+    C_virt = C_virt - C_low @ (C_low.T @ S_new @ C_virt)
+    C_virt = _sym_lowdin(C_virt)
+    return core.Matrix.from_array(np.hstack([C_low, C_virt]))
 
 
 def scf_wavefunction_factory(name, ref_wfn, reference, **kwargs):
@@ -1972,10 +2008,46 @@ def scf_helper(name, post_scf=True, **kwargs):
         same_geometry = (old_geom.shape == new_geom.shape
                          and np.allclose(old_geom, new_geom, atol=1e-12, rtol=0.0))
 
+        # Dispatch on (same basis?, same geometry?) x REKS: copy, transport, project, or both.
         if same_basis_name and same_geometry:
             core.print_out(f"  Reading orbitals from file {read_filename}, no projection.\n\n")
-            scf_wfn.guess_Ca(Ca_in)
-            scf_wfn.guess_Cb(Cb_in)
+            pCa, pCb = Ca_in, Cb_in
+
+        elif reks_guess and old_is_reks and same_basis_name and not same_geometry:
+            core.print_out(
+                f"  Reading orbitals from file {read_filename}, following orbitals to the new\n"
+                "  geometry (diabatic transport: fixed MO coefficients + block Lowdin).\n\n")
+            core.timer_on("REKS: guess geometry follow")
+            n_low = scf_wfn.get_Ncore() + scf_wfn.n_active_orbitals()
+            pCa = _geometry_follow_projection(Ca_in, scf_wfn, n_low)
+            core.timer_off("REKS: guess geometry follow")
+            pCb = pCa
+
+        elif reks_guess and old_is_reks and same_geometry:
+            # Pair-preserving Werner projection.
+            core.print_out(
+                f"  Reading orbitals from file {read_filename}, projecting to new basis.\n")
+            core.print_out("  Computing basis projection from %s to %s\n\n" % (
+                old_wfn.basisset().name(), scf_wfn.basisset().name()))
+            core.timer_on("REKS: guess basis projection")
+            pCa = _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn)
+            core.timer_off("REKS: guess basis projection")
+            pCb = pCa
+
+        elif reks_guess and old_is_reks:
+            # Project at old geometry, then transport.
+            core.print_out(
+                f"  Reading orbitals from file {read_filename}, projecting to new basis then\n"
+                "  following to new geometry.\n\n")
+            core.timer_on("REKS: guess basis+geometry projection")
+            old_geom_new_basis = core.Wavefunction.build(
+                old_wfn.molecule(), core.get_global_option('BASIS'))
+            pCa_old_geom = _reks_block_basis_projection(Ca_in, old_wfn, old_geom_new_basis)
+            n_low = scf_wfn.get_Ncore() + scf_wfn.n_active_orbitals()
+            pCa = _geometry_follow_projection(pCa_old_geom, scf_wfn, n_low)
+            core.timer_off("REKS: guess basis+geometry projection")
+            pCb = pCa
+
         else:
             if not same_basis_name:
                 core.print_out(
@@ -1986,26 +2058,20 @@ def scf_helper(name, post_scf=True, **kwargs):
                 core.print_out(
                     f"  Reading orbitals from file {read_filename}, projecting to new geometry.\n")
                 core.print_out(
-                    "  Same basis name but atoms moved; cross-geometry basis_projection required to\n"
-                    "  preserve orthonormality in the new AO metric (Werner, Mol. Phys. 102, 2311).\n\n")
-
-            if reks_guess and old_is_reks:
-                core.timer_on("REKS: guess basis projection")
-                pCa = _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn)
-                core.timer_off("REKS: guess basis projection")
-                pCb = pCa
+                    "  Same basis name but atoms moved; cross-geometry basis_projection\n"
+                    "  (Polly et al., Mol. Phys. 102, 2311 (2004)).\n\n")
+            # REKS: full MO set; else OCC subset.
+            if reks_guess:
+                noccpi_a = old_wfn.nmopi()
+                noccpi_b = old_wfn.nmopi()
             else:
-                # REKS subset is "ALL" -> project all columns; else only OCC.
-                if reks_guess:
-                    noccpi_a = old_wfn.nmopi()
-                    noccpi_b = old_wfn.nmopi()
-                else:
-                    noccpi_a = old_wfn.nalphapi()
-                    noccpi_b = old_wfn.nbetapi()
-                pCa = scf_wfn.basis_projection(Ca_in, noccpi_a, old_wfn.basisset(), scf_wfn.basisset())
-                pCb = scf_wfn.basis_projection(Cb_in, noccpi_b, old_wfn.basisset(), scf_wfn.basisset())
-            scf_wfn.guess_Ca(pCa)
-            scf_wfn.guess_Cb(pCb)
+                noccpi_a = old_wfn.nalphapi()
+                noccpi_b = old_wfn.nbetapi()
+            pCa = scf_wfn.basis_projection(Ca_in, noccpi_a, old_wfn.basisset(), scf_wfn.basisset())
+            pCb = scf_wfn.basis_projection(Cb_in, noccpi_b, old_wfn.basisset(), scf_wfn.basisset())
+
+        scf_wfn.guess_Ca(pCa)
+        scf_wfn.guess_Cb(pCb)
 
         # Seed Fa_/Fb_ for same-reference reads.
         old_ref_for_fock = old_wfn.name().replace("KS", "").replace("HF", "")

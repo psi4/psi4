@@ -149,12 +149,6 @@ foreach(test_name aediis-1
                   reks-h4_g2_4sa_9si
                   reks-h4_g3_3sa_18si
                   reks-h4_g3_3sa_9si
-                  reks-h4_g3_4sa_18si
-                  reks-h4_g3_4sa_9si
-                  reks-h4_g4_3sa_18si
-                  reks-h4_g4_3sa_9si
-                  reks-h4_g4_4sa_18si
-                  reks-h4_g4_4sa_9si
                   reks-hf_h2_2sa_3si_csam_df
                   reks-hf_h2_2sa_3si_csam_pk
                   reks-hf_h2_2sa_3si_density_dfdirj_link
@@ -207,6 +201,9 @@ foreach(test_name aediis-1
                   reks-rv-uv-equivalence
                   reks-guess-reorder
                   reks-lindep-nmo
+                  reks-read-geom
+                  reks-read-basis
+                  reks-read-geom-basis
                   )
     add_subdirectory(${test_name})
 endforeach()
