@@ -39,6 +39,9 @@
 #include "reks_gradient_engine.h"
 #include "reks_gvb_diis.h"
 #include "reks_orbital_diis.h"
+#include "reks_diis_adapters.h"
+#include "reks_diis_controller.h"
+#include "reks_diis_outcome.h"
 #include "reks_scf.h"
 #include "reks_si.h"
 #include "reks_rdm.h"
@@ -237,6 +240,10 @@ class REKS : public HF {
     /// Per-iteration IPR diagnostic: summary line, plus n/m-FON line and (debug>=2) per-pair gradient dump.
     void print_ipr_iteration_diagnostic(int iter, double g_orb_max) const;
 
+    /// Pre-step IPR basin guard (opt-in, lambda_ipr>0): updates the IPR streak/history and returns
+    /// whether a DIIS history flush + raw base map is demanded this iteration.
+    bool ipr_basin_guard_prestep();
+
     /// Final summary after SCF convergence.
     void print_ipr_final_diagnostic() const;
 
@@ -342,6 +349,16 @@ class REKS : public HF {
     std::vector<double> m_fon_vector() const { return fon_vector(1); }
     void set_m_fon_vector(const std::vector<double>& fons) { set_fon_vector(1, fons); }
 
+    /// Snapshot / restore FONs across ALL active generations (n, m, u, ...).
+    std::vector<std::vector<double>> capture_all_fons() const {
+        std::vector<std::vector<double>> out(sa_cassette_.n_generations());
+        for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) out[gen] = fon_vector(gen);
+        return out;
+    }
+    void restore_all_fons(const std::vector<std::vector<double>>& fons) {
+        for (int gen = 0; gen < static_cast<int>(fons.size()); ++gen) set_fon_vector(gen, fons[gen]);
+    }
+
     /// GVB-DIIS (Muller et al., J. Chem. Phys. 100, 1226 (1994)).
     bool use_gvb_diis_ = false;                ///< Use GVB-DIIS convergence accelerator
     bool gvb_diis_active_ = false;             ///< GVB-DIIS active (vs TRAH warmup)
@@ -349,35 +366,64 @@ class REKS : public HF {
     reks::GVBDIISEngine gvb_diis_;             ///< DIIS engine (F^g storage + extrapolation)
     SharedMatrix F_gen_;                       ///< Cached generalized Fock for reuse within the iter
     double gvb_diis_gorb_norm_ = 0.0;          ///< Full orbital gradient norm for convergence
-    double gvb_diis_gorb_prev_ = 0.0;          ///< Previous gorb for stall detection
-    int gvb_diis_stall_count_ = 0;             ///< Consecutive iterations without gorb improvement
     bool gvb_diis_had_swaps_ = false;          ///< Prev-iter orbital swaps occurred
     int gvb_diis_start_ = 5;                   ///< First iteration to use F^g (burn-in with F_reks)
     bool gvb_fon_initialized_ = false;         ///< First gvb_fon_step() call sets FON=1.0
+
+    /// Best-iterate memento (lowest gorb this SCF): the target of the A9 rewind verdict, owned by
+    /// the driver and exposed to the controller through TrajectoryView. The trajectory-control
+    /// decision (A9 verdict, limit-cycle restart, formulation switch) lives in diis_controller_.
+    SharedMatrix gvb_best_Ca_;                     ///< Orbitals at the lowest gorb seen this SCF
+    std::vector<std::vector<double>> gvb_best_fons_;  ///< FONs (all gens) at that best point
+    reks::EngineMemento gvb_best_engine_memento_;  ///< DIIS frame at that best point (ORB Ca_ref/cum)
+    double gvb_best_gorb_ = -1.0;                  ///< Lowest gorb seen this SCF (-1 = unset)
+    double gvb_prev_gorb_ = -1.0;                  ///< gorb at the previous iteration's point
+    bool gvb_prev_did_extrap_ = false;             ///< Previous iter took an extrapolated step
+    int gvb_last_rollback_iter_ = -100;            ///< No two rollbacks on consecutive iters (anti-ping-pong)
+    int gvb_verdict_trips_ = 0;                     ///< Telemetry: rollback count this SCF
+    bool gvb_null_step_ = false;                   ///< Rewind = rejected step: form_C skips the update
+    double gvb_activation_gorb_ = -1.0;            ///< gorb at the ORBITAL activation frame (-1 = unset)
+    double gvb_best_E_ = 0.0;                      ///< E_SA at the best iterate (valid when best is set)
+
+    /// Reported-pair witness: the (E, Dnorm) pair handed to the SCF gate describes ONE coherent
+    /// iterate -- CURRENT normally, REJECTED (bad/bad) on a null-step rewind, BEST (best/best) on
+    /// stand-on-best paths.
+    enum class GvbReportWitness { CURRENT, REJECTED, BEST };
+    GvbReportWitness gvb_report_witness_ = GvbReportWitness::CURRENT;
+    bool gvb_report_E_override_armed_ = false;     ///< One-shot compute_E return override (BEST pair)
+    double gvb_report_E_override_ = 0.0;           ///< Override value; cleared by the next form_G
+
+    /// Landed rewind shared by every rewind path: restore the best iterate (orbitals, FONs, engine
+    /// frame), flag the null step, set the next verdict reference to best_gorb, record the witness.
+    void execute_landed_rewind(GvbReportWitness witness);
+    /// Single selection point for the reported (E, Dnorm) pair at the end of the gvb block.
+    void gvb_report_pair(GvbReportWitness witness);
+
+    reks::DiisController diis_controller_;         ///< Axis-B monitors + verdict composition
+    reks::OutcomeGuard outcome_guard_;             ///< Energy-band departure adjudicator + veto + budget
+    double gvb_d_conv_ = 1e-5;                     ///< D_CONVERGENCE (terminal S adjudication gate)
+    int gvb_scf_maxiter_ = 0;                      ///< MAXITER (terminal land-on-best)
+    bool gvb_quiesce_landed_ = false;              ///< Final quiesce rewind-to-best done (reset on B)
+    double diis_orb_base_map_damp_ = 0.6;          ///< ORB re-anchored base-map damping alpha [D5]
 
     /// Orbital-rotation DIIS (Ionova & Carter 1995; Sethio et al. 2024); coexists with
     /// CFM (composite Fock matrix), selected by REKS_DIIS_FORMULATION = ORBITAL (default) or CFM.
     enum class DIISFormulation { CFM, ORBITAL };
     DIISFormulation diis_formulation_ = DIISFormulation::ORBITAL;
     reks::OrbitalDIISEngine orbital_diis_;         ///< Orbital-rotation DIIS engine
+    /// Engine ports; diis_controller_ selects the active one per iteration and runs the solve.
+    reks::CfmAdapter cfm_adapter_{&gvb_diis_};
+    reks::OrbAdapter orb_adapter_{&orbital_diis_};
     SharedMatrix Ca_ref_;                          ///< Frozen baseline for cumulative kappa
     std::vector<double> orbital_diis_cum_kappa_;   ///< Current cumulative kappa (size n_nonred)
-    int orbital_diis_cap_streak_ = 0;              ///< Consecutive iters where step cap fired
-    /// ORBITAL active flag + limit-cycle detector (cap-saturated stall in
-    /// err_max/gorb -> one-iter-delayed rollback to CFM).
-    bool orbital_runtime_active_ = false;
-    double orbital_last_err_max_ = -1.0;
-    double orbital_last_gorb_ = -1.0;
-    int orbital_stall_count_ = 0;
-    bool orbital_pending_switch_to_cfm_ = false;
+    bool orbital_runtime_active_ = false;          ///< ORBITAL formulation live (vs CFM fall-back)
     /// Iteration at which the ORBITAL->CFM fall-back fired (-1 = never); labels the
     /// transition once in the SCF table.
     int orbital_fallback_iter_ = -1;
-    /// Step cap fired in this form_F's ORBITAL branch.
+    /// Previous ORBITAL step's cap-fire flag + Newton err_max, fed to the CycleMonitor.
     bool orbital_cap_fired_this_iter_ = false;
-    double orbital_stall_tol_ = 1e-7;
-    int orbital_stall_max_ = 5;
-    /// FON snapshot at ORBITAL activation; restored on limit-cycle fall-back.
+    double orbital_step_err_max_ = 0.0;
+    /// FON snapshot at ORBITAL activation; restored on formulation switch.
     std::vector<double> n_fon_ref_;
     std::vector<double> m_fon_ref_;
 
@@ -516,6 +562,9 @@ class REKS : public HF {
     /// REKS-specific guess: READ propagates full Ca (incl. active virtuals)
     /// without touching nalphapi_/nalpha_; all other types delegate to HF::guess().
     void guess() override;
+    /// S>0: symmetric occupation proxy nalphapi_=nbetapi_=Ncore+M (Ms=0 densities
+    /// are spin-symmetric); S=0 delegates to the HF aufbau.
+    void find_occupation() override;
     /// Schmidt-extend C to a full S-orthonormal basis on irrep h, keeping cols
     /// 0..n_loaded-1 fixed and seeding the rest from X. Repairs half-empty Ca_
     /// from non-REKS sources (active virtuals zero in proc.py output).

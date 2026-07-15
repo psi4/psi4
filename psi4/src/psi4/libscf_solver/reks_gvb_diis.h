@@ -31,6 +31,9 @@
 
 #include "reks_arch.h"
 #include "reks_cassette.h"
+#include "reks_math.h"
+#include "reks_diis_config.h"
+#include "reks_diis_core.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
 
@@ -63,15 +66,11 @@ namespace reks {
 /// correction to the Hessian.
 class GVBDIISEngine {
    public:
-    struct Config {
-        int max_vectors = 10;    ///< Ring buffer capacity
-        double e_max = 1e10;     ///< Skip DIIS if max|error| > e_max (effectively disabled)
-        double B_floor = 0.1;    ///< Min |B_ij,ij| to prevent divergence
-        double level_shift = 1.0; ///< Gap between adjacent shells in F^D diagonal
-    };
-
-    GVBDIISEngine() = default;
-    explicit GVBDIISEngine(Config cfg) : config_(cfg) {}
+    GVBDIISEngine() : GVBDIISEngine(DiisConfig{}) {}
+    explicit GVBDIISEngine(DiisConfig cfg)
+        : config_(cfg),
+          core_(cfg.max_vectors, cfg.e_max),
+          chain_(assemble_conditioning_chain(cfg)) {}
 
     /// Build multishell Fock F^g in MO basis.
     ///
@@ -432,133 +431,59 @@ class GVBDIISEngine {
         return v;
     }
 
-    /// Store F^g (AO) and error vector. Computes last_max_error_.
+    /// Store F^g (AO) payload with its error vector. The core owns error/seq/q; the F_AO
+    /// payload mirrors the core ring on the slot the store wrote (append or in-place overwrite).
     void store(SharedMatrix F_g_AO, const std::vector<double>& error_AO) {
-        last_max_error_ = 0.0;
-        for (double e : error_AO) {
-            double ae = std::abs(e);
-            if (ae > last_max_error_) last_max_error_ = ae;
-        }
+        DiisCore::StoreResult sr = core_.store(error_AO);
+        if (sr.wrote == static_cast<int>(F_AO_.size()))
+            F_AO_.push_back(F_g_AO->clone());
+        else
+            F_AO_[sr.wrote] = F_g_AO->clone();
+    }
 
-        Entry entry;
-        entry.F_AO = F_g_AO->clone();
-        entry.error = error_AO;
-        entry.q = 0.0;
-
-        if (static_cast<int>(history_.size()) < config_.max_vectors) {
-            history_.push_back(std::move(entry));
-        } else {
-            // Overwrite entry with smallest |q| from previous DIIS solve
-            int min_idx = 0;
-            double min_q = std::abs(history_[0].q);
-            for (int i = 1; i < static_cast<int>(history_.size()); ++i) {
-                double qi = std::abs(history_[i].q);
-                if (qi < min_q) {
-                    min_q = qi;
-                    min_idx = i;
-                }
-            }
-            history_[min_idx] = std::move(entry);
-        }
+    /// Remove the most recently stored entry (the one written by the last store()).
+    /// Exact under smallest-|q| eviction; no-op if nothing tracked.
+    void drop_newest() {
+        int dropped = core_.drop_newest();
+        if (dropped >= 0 && dropped < static_cast<int>(F_AO_.size()))
+            F_AO_.erase(F_AO_.begin() + dropped);
     }
 
     /// DIIS extrapolation. Returns nullptr if < 2 vectors or max error > e_max.
+    ///
+    /// The core solves through the Axis-A ConditioningChain (bypass -> bordered_B on a healthy
+    /// Gram; engaged -> SVD-on-F otherwise) and dispatches the CFM combine
+    /// F^opt = sum c_i F^g_AO_i (dropped vectors have c_i = 0).
     SharedMatrix extrapolate() {
-        int n = static_cast<int>(history_.size());
-
-        if (n < 2) return nullptr;
-
-        // Outside the convergence radius DIIS extrapolation is unreliable.
-        if (last_max_error_ > config_.e_max) return nullptr;
-
-        // Build bordered B-matrix (Pulay equations)
-        // Size (n+1) x (n+1):
-        //   B[0][0] = 0,    B[0][i] = B[i][0] = -1  for i=1..n
-        //   B[i][j] = dot(error_i, error_j)          for i,j=1..n
-        int dim = n + 1;
-        std::vector<double> B(dim * dim, 0.0);
-        std::vector<double> rhs(dim, 0.0);
-        std::vector<int> ipiv(dim);
-
-        for (int i = 1; i <= n; ++i) {
-            B[0 * dim + i] = -1.0;
-            B[i * dim + 0] = -1.0;
-        }
-        rhs[0] = -1.0;
-
-        int err_size = static_cast<int>(history_[0].error.size());
-        for (int i = 0; i < n; ++i) {
-            for (int j = i; j < n; ++j) {
-                double dot = 0.0;
-                for (int k = 0; k < err_size; ++k) {
-                    dot += history_[i].error[k] * history_[j].error[k];
-                }
-                B[(i + 1) * dim + (j + 1)] = dot;
-                B[(j + 1) * dim + (i + 1)] = dot;
-            }
-        }
-
-        // Solve B * q = rhs
-        int info = C_DGESV(dim, 1, B.data(), dim, ipiv.data(), rhs.data(), dim);
-        if (info != 0) {
-            // Singular matrix: fall back to non-extrapolated
-            return nullptr;
-        }
-
-        // DIIS ill-conditioning guard: near-rank-deficient B passes DGESV but
-        // yields giant cancelling coefficients. Reject when sum c_i^2 > 100.
-        double c_norm_sq = 0.0;
-        for (int i = 0; i < n; ++i) c_norm_sq += rhs[i + 1] * rhs[i + 1];
-        last_c_norm_sq_ = c_norm_sq;
-        if (c_norm_sq > 100.0) {
-            return nullptr;
-        }
-
-        // rhs[1..n] = DIIS coefficients q_i
-        for (int i = 0; i < n; ++i) {
-            history_[i].q = rhs[i + 1];
-        }
-
-        // F^opt = sum q_i * F^g_AO_i
-        auto F_opt = history_[0].F_AO->clone();
-        F_opt->zero();
-        for (int i = 0; i < n; ++i) {
-            F_opt->axpy(rhs[i + 1], history_[i].F_AO);
-        }
-
-        return F_opt;
+        auto combine = [this](const std::vector<double>& c) -> SharedMatrix {
+            const int n = core_.count();
+            auto F_opt = F_AO_[0]->clone();
+            F_opt->zero();
+            for (int i = 0; i < n; ++i)
+                if (c[i] != 0.0) F_opt->axpy(c[i], F_AO_[i]);
+            return F_opt;
+        };
+        return core_.extrapolate(chain_, "GVB-DIIS", combine);
     }
 
-    /// Clear DIIS history and the per-cycle error/norm diagnostics.
+    /// Clear DIIS history and the payload ring.
     void reset() {
-        history_.clear();
-        last_max_error_ = 0.0;
-        last_c_norm_sq_ = 0.0;
+        core_.reset();
+        F_AO_.clear();
     }
 
-    int count() const { return static_cast<int>(history_.size()); }
-    double last_max_error() const { return last_max_error_; }
-    double last_c_norm_sq() const { return last_c_norm_sq_; }
+    int count() const { return core_.count(); }
+    double last_max_error() const { return core_.last_max_error(); }
+    double last_c_norm_sq() const { return core_.last_c_norm_sq(); }
 
     /// DIIS coefficients q_i from the last extrapolate() call, in history order.
-    std::vector<double> last_coefficients() const {
-        std::vector<double> q;
-        q.reserve(history_.size());
-        for (const auto& e : history_) q.push_back(e.q);
-        return q;
-    }
+    std::vector<double> last_coefficients() const { return core_.last_coefficients(); }
 
    private:
-    struct Entry {
-        SharedMatrix F_AO;
-        std::vector<double> error;
-        double q = 0.0;
-    };
-
-    Config config_;
-    std::vector<Entry> history_;
-    double last_max_error_ = 0.0;
-    double last_c_norm_sq_ = 0.0;
+    DiisConfig config_;
+    DiisCore core_;                        ///< payload-free error/seq/q history + solve
+    ConditioningChain chain_;              ///< Axis-A conditioning chain (default solve path)
+    std::vector<SharedMatrix> F_AO_;       ///< F^g (AO) payload, keyed by core slot
 };
 
 }  // namespace reks

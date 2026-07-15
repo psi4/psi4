@@ -332,7 +332,7 @@ class HF : public Wavefunction {
     virtual int soscf_update(double soscf_conv, int soscf_min_iter, int soscf_max_iter, bool soscf_print);
 
     /// Figure out how to occupy the orbitals in the absence of DOCC and SOCC
-    void find_occupation();
+    virtual void find_occupation();
 
     /** Performs DIIS extrapolation */
     virtual bool diis(double dnorm) { return false; }
