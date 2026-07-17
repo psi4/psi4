@@ -149,13 +149,17 @@ foreach(test_name aediis-1
                   reks-h4_g2_4sa_9si
                   reks-h4_g3_3sa_18si
                   reks-h4_g3_3sa_9si
+                  reks-hf_h2_1sa_1si_2s2_trah
                   reks-hf_h2_2sa_3si_csam_df
                   reks-hf_h2_2sa_3si_csam_pk
                   reks-hf_h2_2sa_3si_density_dfdirj_link
                   reks-hf_h2_2sa_3si_density_direct
                   reks-hf_h2_2sa_3si_gvbdiis_cfm
                   reks-hf_h2_2sa_3si_gvbdiis_orb
+                  reks-hf_h2_2sa_3si_sigrad1
                   reks-hf_h2_2sa_3si_trah
+                  reks-hf_h4_1sa_1si_2s4_trah
+                  reks-hf_h4_2sa_11si_2s2_trah
                   reks-hf_h4_3sa_18si_csam_df
                   reks-hf_h4_3sa_18si_csam_pk
                   reks-hf_h4_3sa_18si_density_dfdirj_link
@@ -165,6 +169,7 @@ foreach(test_name aediis-1
                   reks-hf_h4_3sa_18si_trah
                   reks-hf_h4_3sa_9si_gvbdiis_cfm
                   reks-hf_h4_3sa_9si_gvbdiis_orb
+                  reks-hf_h4_3sa_9si_sigrad1
                   reks-hf_h4_3sa_9si_trah
                   reks-hf_h4_3sa_si10_gvbdiis_orb
                   reks-hf_h4_3sa_si10rev_gvbdiis_orb
@@ -192,6 +197,8 @@ foreach(test_name aediis-1
                   reks-hf_h4_3sa_si6rev_gvbdiis_orb
                   reks-hf_h4_3sa_si8_gvbdiis_orb
                   reks-hf_h4_3sa_si8rev_gvbdiis_orb
+                  reks-hf_h6_1sa_1si_2s6_trah
+                  reks-hf_h6_3sa_153si_2s2_trah
                   reks-hf_h6_4sa_27si_gvbdiis_cfm
                   reks-hf_h6_4sa_27si_gvbdiis_orb
                   reks-hf_h6_4sa_27si_trah

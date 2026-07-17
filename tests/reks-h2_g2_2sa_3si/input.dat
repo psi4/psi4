@@ -14,13 +14,15 @@ MODES      = ["cold", "read"]
 ATOL_E    = 1e-07
 ATOL_E_SI = 1e-05
 ATOL_FON  = 1e-05
+ATOL_GRAD = 1e-05
 PENALTY_TOL = 0.05
 
 REF = {'cold': {'R=4.5000': {'E_sa': -0.8484299559991686, 'n_iter': 10, 'fon': {'n0_0_1': 1.0145987970837347}, 'E_si': {'K0_S0': -0.9873732136781703, 'K0_S1': -0.7094866983201668, 'K0_S2': -0.7094741245428834}}, 'R=4.5500': {'E_sa': -0.8481081759931128, 'n_iter': 10, 'fon': {'n0_0_1': 1.0131056191726384}, 'E_si': {'K0_S0': -0.9873735170985806, 'K0_S1': -0.7088428348876451, 'K0_S2': -0.708833032360306}}}, 'read': {'R=4.5500': {'E_sa': -0.8481081760028275, 'n_iter': 8, 'fon': {'n0_0_1': 1.0131056163486147}, 'E_si': {'K0_S0': -0.9873735651733632, 'K0_S1': -0.708842786832292, 'K0_S2': -0.7088329887279905}}}}
 
 
 def make_mol(R):
-    lines = ["0 1"]
+    # charge 0, multiplicity 2S+1 from the REKS option triple [N, M, 2S]
+    lines = [f"0 {OPTS['reks'][2] + 1}"]
     for i in range(N_ATOMS):
         lines.append(f"H  0.0  0.0  {i * R:.6f}")
     lines.append("symmetry c1")
@@ -104,13 +106,26 @@ def run_point(R, mode, prev_backup):
     else:
         opts["guess"] = "sad"
     psi4.set_options(opts)
-    E, wfn = psi4.energy(FUNCTIONAL, return_wfn=True)
+    if any(OPTS.get("si_reks_grad", [])):
+        # SI-gradient test: gradient() routes to the analytic per-state
+        # response gradient (SI_REKS_GRAD orders). E_sa stays the ensemble.
+        G, wfn = psi4.gradient(FUNCTIONAL, return_wfn=True)
+        E = wfn.scalar_variable("SCF TOTAL ENERGY")
+        grad = {}
+        for a in range(G.rows(0)):
+            for x, ax in enumerate("xyz"):
+                grad[f"a{a}_{ax}"] = float(G.get(a, x))
+    else:
+        E, wfn = psi4.energy(FUNCTIONAL, return_wfn=True)
+        grad = {}
     rec = {
         "E_sa":   float(E),
         "n_iter": int(wfn.iteration_),
         "fon":    _collect_fons(wfn),
         "E_si":   _collect_e_si(wfn),
     }
+    if grad:
+        rec["grad"] = grad
     src_npy = wfn.get_scratch_filename(180) + ".npy"
     backup = None
     if os.path.exists(src_npy):
@@ -137,6 +152,11 @@ def _check(prefix, rec, ref):
         if got is None:
             raise AssertionError(f"{prefix} E_si[{k}] missing")
         compare_values(v, got, ATOL_E_SI, f"{prefix} E_si[{k}]")  #TEST
+    for k, v in ref.get("grad", {}).items():
+        got = rec.get("grad", {}).get(k)
+        if got is None:
+            raise AssertionError(f"{prefix} grad[{k}] missing")
+        compare_values(v, got, ATOL_GRAD, f"{prefix} grad[{k}]")  #TEST
     # Set equality: no extra physical SI state may appear (rank-increase
     # regression). rec E_si uses the same penalty filter as REF, so any key in
     # rec but not REF is a genuinely new physical eigenstate, not a sentinel.

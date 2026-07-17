@@ -21,7 +21,8 @@ REF = {'cold': {'R=2.0000': {'E_sa': -2.5698719130921974, 'n_iter': 27, 'fon': {
 
 
 def make_mol(R):
-    lines = ["0 1"]
+    # charge 0, multiplicity 2S+1 from the REKS option triple [N, M, 2S]
+    lines = [f"0 {OPTS['reks'][2] + 1}"]
     for i in range(N_ATOMS):
         lines.append(f"H  0.0  0.0  {i * R:.6f}")
     lines.append("symmetry c1")

@@ -358,6 +358,9 @@ struct CatalogData {
     int n_term_coeff;    uint32_t off_term_coeff;
     int n_term_win;      uint32_t off_term_win;
     int n_term_pack;     uint32_t off_term_pack;
+
+    int spin2;           ///< total spin as 2S; canonical Ms=0 sector
+    int n_sa_default;    uint32_t off_sa_default;  ///< default SA pool (config indices)
 };
 
 struct Catalog {
@@ -398,6 +401,7 @@ struct Catalog {
     const TermCoeff*       term_coeff(const uint8_t* b)        const { return pool_<TermCoeff>(b, data->off_term_coeff, data->n_term_coeff); }
     const TermWin*         term_win(const uint8_t* b)          const { return pool_<TermWin>(b, data->off_term_win, data->n_term_win); }
     const int*             term_pack(const uint8_t* b)         const { return pool_<int>(b, data->off_term_pack, data->n_term_pack); }
+    const int*             sa_default(const uint8_t* b)        const { return pool_<int>(b, data->off_sa_default, data->n_sa_default); }
 
     // Resolves all block-evaluator pools from b into a BlockPools.
     BlockPools block_pools(const uint8_t* b) const {
@@ -492,7 +496,7 @@ static_assert(offsetof(Microstate, beta) == 8 && offsetof(Microstate, label_off)
 static_assert(sizeof(DeltaSpec) == 44 && alignof(DeltaSpec) == 4, "DeltaSpec");
 static_assert(offsetof(DeltaSpec, label_off) == 40, "DeltaSpec.label_off");
 // make_catalog memcpy's the header out of the blob by sizeof, so its size/layout is ABI.
-static_assert(sizeof(CatalogData) == 268 && alignof(CatalogData) == 4, "CatalogData");
+static_assert(sizeof(CatalogData) == 280 && alignof(CatalogData) == 4, "CatalogData");
 static_assert(std::is_trivially_copyable<CatalogData>::value, "CatalogData trivially copyable");
 static_assert(kMaxGen == 5, "kMaxGen");
 static_assert(kMaxActiveOrb == 8, "kMaxActiveOrb");

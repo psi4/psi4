@@ -1,13 +1,13 @@
 {
   "_doc": "REKS Studio catalog ABI for Psi4 (reksMM_spinS.bin); hashed into REKS_LAYOUT_HASH, loader fails closed on mismatch.",
-  "format_version": 1,
+  "format_version": 2,
   "consts": { "kMaxGen": 5, "kMaxActiveOrb": 8 },
   "enums": {
     "FonKind":   { "kFonLinear": 0, "kFonSqrtGroup": 1, "kFonFinterp": 2 },
     "DeltaKind": { "K2b_Fock": 0, "K2b_ERI": 1, "K2c_ERI": 2 }
   },
   "header": {
-    "size": 268, "align": 4,
+    "size": 280, "align": 4,
     "fields": [
       "n_microstates","n_configs","n_geminals","n_generations","n_lagrangian_pairs",
       "n_active_orbitals","n_electrons","scheme","n_orbitals_per_geminal",
@@ -23,7 +23,8 @@
       "n_fon_slot_pool","off_fon_slot_pool","n_fon_slot_idx","off_fon_slot_idx",
       "n_diag_fon_idx","off_diag_fon_idx","n_cell_pq","off_cell_pq","n_cell_win","off_cell_win",
       "n_cell_pack","off_cell_pack","n_term_coeff","off_term_coeff","n_term_win","off_term_win",
-      "n_term_pack","off_term_pack"
+      "n_term_pack","off_term_pack",
+      "spin2","n_sa_default","off_sa_default"
     ]
   },
   "structs": {

@@ -135,11 +135,11 @@ std::string method_label(const studio::Cassette& sa_pool, int n_si) {
 
 namespace {
 
-// Multiplicity name for total spin S (2S+1).
-std::string spin_name(int spin) {
+// Multiplicity name for total spin given as 2S (mult = 2S + 1).
+std::string spin_name(int spin2) {
     static const char* const names[] = {"singlet", "doublet", "triplet",
                                          "quartet", "quintet", "sextet", "septet"};
-    const int mult = 2 * spin + 1;
+    const int mult = spin2 + 1;
     if (mult >= 1 && mult <= 7) return names[mult - 1];
     return "2S+1=" + std::to_string(mult);
 }

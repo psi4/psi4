@@ -106,7 +106,7 @@ namespace {
 
 // Blob preamble constants; the loader validates them and fails closed on mismatch.
 constexpr uint32_t kBlobMagic     = 0x31534B52u;  // 'RKS1'
-constexpr uint32_t kBlobVersion   = 1u;
+constexpr uint32_t kBlobVersion   = 2u;
 constexpr uint32_t kEndianTag     = 0x04030201u;
 // Layout hash from reks_layout.json (build-generated into reks_layout_hash.h).
 constexpr uint64_t kReksLayoutHash = REKS_LAYOUT_HASH;
@@ -174,6 +174,7 @@ void validate_blob_offsets(const uint8_t* base, uint32_t blob_size, const Catalo
     span(h->off_term_coeff,        h->n_term_coeff,       sizeof(TermCoeff),             "term_coeff");
     span(h->off_term_win,          h->n_term_win,         sizeof(TermWin),               "term_win");
     span(h->off_term_pack,         h->n_term_pack,        sizeof(int),                   "term_pack");
+    span(h->off_sa_default,        h->n_sa_default,       sizeof(int),                   "sa_default");
 
     // Nested KIND-1 int windows inside the PairCoupling / DiagDeps records (read only after
     // their parent pool spans above are validated, so these dereferences are in-bounds).
@@ -283,12 +284,21 @@ Catalog make_catalog(int N, int M, int spin) {
         // Fail-closed: reject any magic/version/endian/layout-hash/size mismatch.
         validate_preamble(entry.buf.data(), entry.buf.size());
         std::memcpy(&entry.hdr, entry.buf.data() + kPreambleSize, sizeof(CatalogData));
-        // The filename is the only binding of bytes to variant; cross-check the active
-        // space so a mislabeled blob fails closed instead of loading wrong dimensions.
+        // The filename is the only binding of bytes to variant; cross-check the full
+        // (N, M, 2S) identity so a mislabeled blob fails closed instead of loading
+        // wrong dimensions or the wrong spin sector.
+        if (entry.hdr.n_electrons != N)
+            throw PSIEXCEPTION("REKS catalog blob: electron-count mismatch for " + path.string() +
+                               " (header n_electrons=" + std::to_string(entry.hdr.n_electrons) +
+                               ", requested N=" + std::to_string(N) + ")");
         if (entry.hdr.n_active_orbitals != M)
             throw PSIEXCEPTION("REKS catalog blob: active-space mismatch for " + path.string() +
                                " (header n_active_orbitals=" + std::to_string(entry.hdr.n_active_orbitals) +
                                ", requested M=" + std::to_string(M) + ")");
+        if (entry.hdr.spin2 != spin)
+            throw PSIEXCEPTION("REKS catalog blob: spin mismatch for " + path.string() +
+                               " (header 2S=" + std::to_string(entry.hdr.spin2) +
+                               ", requested 2S=" + std::to_string(spin) + ")");
         it = registry.emplace(key, std::move(entry)).first;
 
         // Fail-closed: every offset reachable from the header must stay inside the blob.
