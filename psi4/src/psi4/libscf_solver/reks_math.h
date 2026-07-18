@@ -38,7 +38,6 @@
 #include <string>
 #include <stdexcept>
 #include "psi4/libqt/qt.h"
-#include <sstream>
 #include <algorithm>
 #include <utility>
 #include <limits>
@@ -123,21 +122,23 @@ inline void lapack_diagonalize(const double* A, int n,
             eigenvectors[static_cast<size_t>(i) * n + j] = a[static_cast<size_t>(j) * n + i];
 }
 
-/// Bordered-B constrained-least-squares DIIS coefficients (Pulay equations).
+/// Bordered constrained-least-squares DIIS coefficients (Pulay equations).
 ///
 /// Solves  min_c c^T G c  s.t.  1^T c = 1,  G the error-Gram (G_ij = <e_i,e_j>),
-/// via the (m+1) x (m+1) bordered linear system solved by C_DGESV:
-///     [  0  -1^T ] [ c ]   [ -1 ]
-///     [ -1   G   ] [ l ] = [  0 ]
-/// Returns false if DGESV reports the system singular. At m == 1 the 2x2 border has
-/// det = -1 (nonsingular for any G00), giving c = [1].
+/// dense m x m as G[i*m + j], via the (m+1) x (m+1) bordered system solved by C_DGESV:
+///     [  0  -1^T ] [ l ]   [ -1 ]
+///     [ -1   G   ] [ c ] = [  0 ]
+/// l the Lagrange multiplier. c is sized m and c_norm_sq set on every path; false (c all-zero)
+/// if the system is singular or m <= 0. Throws on an illegal DGESV argument.
 ///
 /// Ref: Pulay, Chem. Phys. Lett. 73, 393 (1980); J. Comput. Chem. 3, 556 (1982).
 inline bool diis_bordered_coefficients(const double* G, int m,
                                        std::vector<double>& c, double& c_norm_sq) {
+    c.assign(std::max(m, 0), 0.0);
+    c_norm_sq = 0.0;
     if (m <= 0) return false;
-    if (m == 1) {
-        c.assign(1, 1.0);
+    if (m == 1) {  // constraint forces c = [1]
+        c[0] = 1.0;
         c_norm_sq = 1.0;
         return true;
     }
@@ -156,10 +157,11 @@ inline bool diis_bordered_coefficients(const double* G, int m,
             A[static_cast<size_t>(i + 1) * dim + (j + 1)] = G[static_cast<size_t>(i) * m + j];
 
     int info = C_DGESV(dim, 1, A.data(), dim, ipiv.data(), rhs.data(), dim);
-    if (info != 0) return false;
+    if (info < 0)
+        throw std::runtime_error("reks::diis_bordered_coefficients: C_DGESV illegal argument, "
+                                 "info=" + std::to_string(info));
+    if (info > 0) return false;
 
-    c.assign(m, 0.0);
-    c_norm_sq = 0.0;
     for (int i = 0; i < m; ++i) {
         c[i] = rhs[i + 1];
         c_norm_sq += c[i] * c[i];
@@ -174,16 +176,14 @@ inline bool diis_bordered_coefficients(const double* G, int m,
 ///
 /// Swept newest-first (largest seq); the newest vector is the anchor, always kept
 /// (Pollock-Rebholz Thm 3.1 -> survivor Gram condition bounded). A vector whose norm
-/// exceeds 1/sqrt(stale_delta) times the newest is dropped first (Chupin stale-drop).
-/// survivors are returned in ascending physical-index order with co-sorted sigmas
-/// (anchor sigma = +inf, so the caller's drop loop never removes it). Empty survivors
-/// signals a pathological zero-norm anchor -> caller should take a plain step.
+/// exceeds 1/sqrt(stale_delta) times the newest is dropped before the angle test
+/// (Chupin stale-drop). survivors are returned in ascending physical-index order with
+/// co-sorted sigmas (anchor sigma = +inf). Empty survivors signals a zero-norm anchor.
 ///
 /// E: row-major n x err_size (E[i*err_size + k]); seq[i]: store sequence of slot i.
 ///
 /// Ref: Pollock, Rebholz, SIAM J. Sci. Comput. 45, A1571 (2023) (angle filter, Alg 2.4);
-///      Chupin, Dupuy, Legendre, Sere, ESAIM M2AN 55, 2785 (2021) (stale-drop, Alg 4);
-///      Walker, Ni, SIAM J. Numer. Anal. 49, 1715 (2011) (depth reduction).
+///      Chupin, Dupuy, Legendre, Sere, ESAIM M2AN 55, 2785 (2021) (stale-drop, Alg 4).
 inline void diis_angle_filter(const double* E, const long* seq, int n, int err_size,
                               double angle_tol, double stale_delta,
                               std::vector<int>& survivors, std::vector<double>& sigmas) {
@@ -209,11 +209,11 @@ inline void diis_angle_filter(const double* E, const long* seq, int n, int err_s
     for (int idx : ord) {
         const double enorm = std::sqrt(norm2(idx));
         if (idx == anchor && !(enorm > 0.0)) {
-            survivors.clear();  // zero-norm anchor: signal plain step
+            survivors.clear();
             sigmas.clear();
             return;
         }
-        if (idx != anchor && !(enorm > 0.0)) continue;                           // drop exact-zero
+        if (idx != anchor && !(enorm > 0.0)) continue;
         if (!survivors.empty() && stale_delta * enorm * enorm >= enew2) continue;  // Chupin stale-drop
 
         const double* ei = E + static_cast<size_t>(idx) * err_size;
@@ -239,10 +239,9 @@ inline void diis_angle_filter(const double* E, const long* seq, int n, int err_s
             survivors.push_back(idx);
             sigmas.push_back(sigma);
         }
-        // else drop: near-collinear with a kept newer vector
     }
 
-    // Co-sort (survivors, sigmas) by ascending physical index for Gram assembly.
+    // Co-sort (survivors, sigmas) to ascending physical index.
     std::vector<int> perm(survivors.size());
     for (size_t i = 0; i < perm.size(); ++i) perm[i] = static_cast<int>(i);
     std::sort(perm.begin(), perm.end(),
@@ -258,19 +257,22 @@ inline void diis_angle_filter(const double* E, const long* seq, int n, int err_s
 }
 
 /// Constrained-least-squares DIIS coefficients by NULL-SPACE elimination on the residual
-/// matrix F (columns = error vectors), solved via SVD (C_DGELSS) so the system conditions on
-/// cond(F), NOT cond(F)^2 (the Gram/bordered-B path would square it and lose all digits).
+/// matrix F (columns = error vectors), solved via SVD (C_DGELSS): the solve conditions on
+/// cond(F).
 ///
-/// Solves  min_c || F diag(w) c ||_2  s.t.  1^T c = 1,  by eliminating the constraint:
-///   c0 = e_anchor (unit at the newest-seq column);  Z = orthonormal basis of {z : 1^T z = 0}
+/// Solves  min_c || F_w c ||_2  s.t.  1^T c = 1,  F_w = F diag(w),  by eliminating the
+/// constraint:
+///   c0 = e_anchor (unit at column anchor);  Z = orthonormal basis of {z : 1^T z = 0}
 ///   (a fixed Householder from the all-ones vector);  c = c0 + Z y with y from the unconstrained
 ///   LS  min_y || (F_w Z) y - (-F_w c0) ||_2.  delta > 0 ridges via [F_w Z; delta I] over
-///   [-F_w c0; 0] (augmented-LS Tikhonov). Truncation drops sigma_k/sigma_max < svd_rcond.
+///   [-F_w c0; 0] (augmented-LS Tikhonov). Truncation drops singular values with
+///   sigma_k/sigma_max < svd_rcond.
+///   Z orthonormal => |y| = |c - c0|: ridge and rank truncation pull c toward c0.
 ///
 ///   Fcol: column-major es x m (Fcol[a*es + k] = component k of survivor column a).
-///   weights: size m COLUMN scale of F (shipped chain leaves weights = 1).
-///   anchor: local column index of the newest-seq survivor (c0 = e_anchor).
-///   c_out: size-m coefficients (survivor-indexed); c_norm_sq = |c|^2 (telemetry only).
+///   weights: size m COLUMN scale of F.
+///   anchor: local column index setting c0 = e_anchor.
+///   c_out: size-m coefficients (survivor-indexed); c_norm_sq = |c|^2.
 ///
 /// Ref: Pollock, Rebholz, SIAM J. Sci. Comput. 45, A1571 (2023) Thm 3.1;
 ///      Golub, Van Loan, Matrix Computations, constrained LS via null-space basis.
@@ -293,7 +295,6 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
     hv[0] = 1.0 + alpha;  // ones + sign(ones[0])*alpha*e1, sign = +1
     double vtv = 0.0;
     for (int i = 0; i < m; ++i) vtv += hv[i] * hv[i];
-    // Z(i, t) = e_{t+1}(i) - 2 hv[i] hv[t+1] / vtv,  t = 0..m-2.
     auto Z = [&](int i, int t) {
         double e = (i == t + 1) ? 1.0 : 0.0;
         return e - 2.0 * hv[i] * hv[t + 1] / vtv;
@@ -301,12 +302,12 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
 
     const int ncol = m - 1;
     const bool ridge = (tikhonov_delta > 0.0);
-    const int la_m = ridge ? (es + ncol) : es;  // LAPACK rows
-    const int la_n = ncol;                        // LAPACK cols
+    const int la_m = ridge ? (es + ncol) : es;
+    const int la_n = ncol;
     const int lda = la_m;
     const int ldb = std::max(la_m, la_n);
 
-    // A = (F diag(w)) Z, column-major, la_m x ncol (bottom ncol rows = delta*I when ridged).
+    // A = F_w Z, column-major, la_m x ncol (bottom ncol rows = delta*I when ridged).
     std::vector<double> A(static_cast<size_t>(lda) * la_n, 0.0);
     for (int t = 0; t < ncol; ++t) {
         double* col = A.data() + static_cast<size_t>(t) * lda;
@@ -319,7 +320,7 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
         if (ridge) col[es + t] = tikhonov_delta;
     }
 
-    // rhs = -(F diag(w)) c0 = -weights[anchor] * F[:,anchor]; ridge tail = 0.
+    // rhs = -F_w c0 = -weights[anchor] * F[:,anchor]; ridge tail = 0.
     std::vector<double> b(ldb, 0.0);
     for (int k = 0; k < es; ++k)
         b[k] = -weights[anchor] * Fcol[static_cast<size_t>(anchor) * es + k];
@@ -327,7 +328,6 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
     std::vector<double> s(std::min(la_m, la_n), 0.0);
     int rank = 0;
 
-    // Workspace query, then solve.
     double wkopt = 0.0;
     C_DGELSS(la_m, la_n, 1, A.data(), lda, b.data(), ldb, s.data(), svd_rcond, &rank, &wkopt, -1);
     int lwork = std::max(1, static_cast<int>(wkopt));
@@ -335,7 +335,7 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
     C_DGELSS(la_m, la_n, 1, A.data(), lda, b.data(), ldb, s.data(), svd_rcond, &rank, work.data(),
              lwork);
 
-    // c = c0 + Z y,  c0 = e_anchor,  y = b[0..ncol-1].
+    // c = c0 + Z y,  y = b[0..ncol-1] (DGELSS solution, in place).
     for (int a = 0; a < m; ++a) {
         double val = (a == anchor) ? 1.0 : 0.0;
         for (int t = 0; t < ncol; ++t) val += Z(a, t) * b[t];

@@ -31,7 +31,6 @@
 
 #include "reks_arch.h"
 #include "reks_cassette.h"
-#include "reks_math.h"
 #include "reks_diis_config.h"
 #include "reks_diis_core.h"
 #include "psi4/libmints/matrix.h"
@@ -40,14 +39,6 @@
 #include <vector>
 #include <memory>
 #include <cmath>
-#include <algorithm>
-#include <numeric>
-
-/// Forward-declare LAPACK wrapper (defined in libqt/lapack_intfc.h, cannot include
-/// because it contains non-inline function definitions that cause ODR violations).
-namespace psi {
-int C_DGESV(int n, int nrhs, double* a, int lda, int* ipiv, double* b, int ldb);
-}
 
 namespace psi {
 namespace reks {
@@ -59,11 +50,6 @@ namespace reks {
 /// from Muller et al., J. Chem. Phys. 100, 1226 (1994).
 ///
 /// Each active orbital is its own shell. Core = 1 shell, virtual = 1 shell.
-/// The artificial diagonal F^D_ii = i * level_shift ensures well-conditioned
-/// denominators (adjacent shells gap by level_shift).
-///
-/// gamma = 0: one-electron Hessian only. gamma != 0: adds the two-electron gamma
-/// correction to the Hessian.
 class GVBDIISEngine {
    public:
     GVBDIISEngine() : GVBDIISEngine(DiisConfig{}) {}
@@ -77,23 +63,25 @@ class GVBDIISEngine {
     /// Diagonal: F^g[i][i] = i * level_shift (artificial, 0-based MO index).
     /// Same-shell off-diag: 0.
     /// Off-diag pair (i,j), Eq 3.15b': F^g[i][j] = (A_ij / denom_ij) * gap_ij,
-    ///   A_ij = F_gen[j][i] - F_gen[i][j], denom_ij = -|B^{1e}_ij + gamma_ij + ipr_ij|,
-    ///   gap_ij = (j - i) * level_shift. For occupied-virtual F_gen[v][.] = 0 so
-    ///   A = -F_gen[i][v]; B^{1e} from per-microstate Fock diagonals throughout.
+    ///   A_ij     = F_gen[j][i] - F_gen[i][j]
+    ///   B_ij     = B^{1e}_ij + gamma_ij + ipr_ij     active-active
+    ///   B_ij     = B^{1e}_ij + gamma_ij              core-active
+    ///   B_ij     = B^{1e}_ij                         core-virtual, active-virtual
+    ///   denom_ij = -max(|B_ij|, B_floor)
+    ///   gap_ij   = (j - i) * level_shift
+    /// B^{1e} = -H_diag/2, H_diag from the per-microstate Fock diagonals throughout;
+    /// ipr_ij = -ipr_diag_aa/2 (same -H/2 convention); gamma_ij = gamma_aa / gamma_ca as passed.
     ///
     /// @param F_gen           Asymmetric generalized Fock (nmo x nmo)
-    /// @param F_MO_diag_a_L  Per-microstate alpha MO Fock diagonal (length nmo)
-    /// @param F_MO_diag_b_L  Per-microstate beta  MO Fock diagonal (length nmo)
-    /// @param C_L         SA microstate weights
-    /// @param sa_cassette     Active cassette (microstate occupations and weights)
-    /// @param active_mo_indices Active orbital MO indices
-    /// @param Ncore           Number of core orbitals
-    /// @param nmo             Total MO count
-    /// @param gamma_aa        Two-electron gamma for active-active pairs (0 = off)
-    /// @param gamma_ca        Two-electron gamma for core-active pairs (0 = off)
+    /// @param F_MO_diag_a_L   Per-microstate alpha MO Fock diagonal, [global L][nmo]
+    /// @param F_MO_diag_b_L   Per-microstate beta  MO Fock diagonal, [global L][nmo]
+    /// @param C_L             SA microstate weights, indexed by global L
+    /// @param sa_cassette     Supplies the microstate work list and their occupations
+    /// @param gamma_aa        Two-electron gamma, active-active (empty = off); i<j pair index
+    /// @param gamma_ca        Two-electron gamma, core-active (empty = off); [c*n_act + k]
     /// @param debug_level     Print diagnostic info (0=none, 1=summary, 2=detailed)
     /// @param iteration       SCF iteration number for tagging output
-    /// @param ipr_diag_aa     IPR Hessian diagonal, active-active pairs (0 = off)
+    /// @param ipr_diag_aa     IPR Hessian diagonal, active-active (empty = off); i<j pair index
     /// @return F^g in MO basis (nmo x nmo, symmetric)
     SharedMatrix build_multishell_fock(
         SharedMatrix F_gen,
@@ -121,7 +109,8 @@ class GVBDIISEngine {
             Fg[i][i] = static_cast<double>(i) * ls;
         }
 
-        // Active-active orbital Hessian diagonal (B^{1e}):
+        // Active-active orbital Hessian diagonal (B^{1e}); ai = active_mo_indices[i],
+        // na_i/nb_i = occupations of active slot i in microstate L, idx = i<j pair counter:
         // H_diag[idx] = 2*sum_L C_L*[(na_i-na_j)*(Fa[ai][ai]-Fa[aj][aj])
         //                            +(nb_i-nb_j)*(Fb[ai][ai]-Fb[aj][aj])]
         // B^{1e} = -H_diag/2
@@ -202,13 +191,12 @@ class GVBDIISEngine {
             }
         }
 
-        // Core-active off-diag (Eq 3.15b').
         if (debug_level >= 2) {
             outfile->Printf("  [Fg-DBG] iter=%d core-active rotations:\n", iteration);
         }
-        // B^{1e}_{ca} from microstate Fock diagonals:
-        // H^{ca}_diag = 2*sum_L C_L*[(1-na_L[k])*(Fa_L[c][c]-Fa_L[a][a])
-        //                           +(1-nb_L[k])*(Fb_L[c][c]-Fb_L[a][a])]
+        // B^{1e}_{ca} from microstate Fock diagonals; c = core MO, a = active_mo_indices[k]:
+        // H^{ca}_diag[c*n_act + k] = 2*sum_L C_L*[(1-na_L[k])*(Fa_L[c][c]-Fa_L[a][a])
+        //                                        +(1-nb_L[k])*(Fb_L[c][c]-Fb_L[a][a])]
         std::vector<double> H_diag_ca(Ncore * n_act, 0.0);
 
         for (int L : sa_cassette.microstates_active) {
@@ -232,6 +220,7 @@ class GVBDIISEngine {
             }
         }
 
+        // Core-active off-diag (Eq 3.15b').
         for (int c = 0; c < Ncore; ++c) {
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
@@ -302,7 +291,7 @@ class GVBDIISEngine {
             }
         }
 
-        // Core-virtual off-diag (Eq 3.15b', Hessian-based).
+        // Core-virtual off-diag (Eq 3.15b').
         {
             if (debug_level >= 2) {
                 outfile->Printf("  [Fg-DBG] iter=%d core-virtual rotations:\n", iteration);
@@ -335,7 +324,7 @@ class GVBDIISEngine {
             }
         }
 
-        // Active-virtual off-diag (Eq 3.15b', Hessian-based).
+        // Active-virtual off-diag (Eq 3.15b').
         {
             if (debug_level >= 2) {
                 outfile->Printf("  [Fg-DBG] iter=%d active-virtual rotations:\n", iteration);
@@ -392,7 +381,6 @@ class GVBDIISEngine {
                 outfile->Printf("\n");
             }
 
-            // Print F^g norms by block type
             double fg_core_act = 0, fg_act_virt = 0, fg_core_virt = 0;
             for (int c = 0; c < Ncore; ++c)
                 for (int k = 0; k < n_act; ++k) {
@@ -431,8 +419,8 @@ class GVBDIISEngine {
         return v;
     }
 
-    /// Store F^g (AO) payload with its error vector. The core owns error/seq/q; the F_AO
-    /// payload mirrors the core ring on the slot the store wrote (append or in-place overwrite).
+    /// Store F^g (AO) payload with its error vector; the payload mirrors the core ring on the
+    /// slot the store wrote (append, or in-place overwrite once the ring is full).
     void store(SharedMatrix F_g_AO, const std::vector<double>& error_AO) {
         DiisCore::StoreResult sr = core_.store(error_AO);
         if (sr.wrote == static_cast<int>(F_AO_.size()))
@@ -441,19 +429,17 @@ class GVBDIISEngine {
             F_AO_[sr.wrote] = F_g_AO->clone();
     }
 
-    /// Remove the most recently stored entry (the one written by the last store()).
-    /// Exact under smallest-|q| eviction; no-op if nothing tracked.
+    /// Removes the entry written by the last store(); no-op if no store is tracked.
     void drop_newest() {
         int dropped = core_.drop_newest();
-        if (dropped >= 0 && dropped < static_cast<int>(F_AO_.size()))
+        if (dropped >= 0)
             F_AO_.erase(F_AO_.begin() + dropped);
     }
 
-    /// DIIS extrapolation. Returns nullptr if < 2 vectors or max error > e_max.
-    ///
-    /// The core solves through the Axis-A ConditioningChain (bypass -> bordered_B on a healthy
-    /// Gram; engaged -> SVD-on-F otherwise) and dispatches the CFM combine
-    /// F^opt = sum c_i F^g_AO_i (dropped vectors have c_i = 0).
+    /// DIIS extrapolation over the stored F^g (AO) payloads:
+    ///   F^opt = sum_i c_i F^g_AO_i,  c slot-indexed (slots the chain pruned carry c_i = 0).
+    /// Returns nullptr when the core declines to extrapolate: < 2 vectors, max|error| > e_max,
+    /// or < 2 survivors left by the conditioning chain.
     SharedMatrix extrapolate() {
         auto combine = [this](const std::vector<double>& c) -> SharedMatrix {
             const int n = core_.count();
@@ -476,13 +462,13 @@ class GVBDIISEngine {
     double last_max_error() const { return core_.last_max_error(); }
     double last_c_norm_sq() const { return core_.last_c_norm_sq(); }
 
-    /// DIIS coefficients q_i from the last extrapolate() call, in history order.
+    /// DIIS coefficients q_i from the last extrapolate() call, slot-indexed.
     std::vector<double> last_coefficients() const { return core_.last_coefficients(); }
 
    private:
     DiisConfig config_;
-    DiisCore core_;                        ///< payload-free error/seq/q history + solve
-    ConditioningChain chain_;              ///< Axis-A conditioning chain (default solve path)
+    DiisCore core_;
+    ConditioningChain chain_;
     std::vector<SharedMatrix> F_AO_;       ///< F^g (AO) payload, keyed by core slot
 };
 

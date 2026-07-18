@@ -32,53 +32,39 @@
 namespace psi {
 namespace reks {
 
-/// Shared GVB-DIIS configuration, read ONCE from options. The invariant core, per-adapter, and
-/// Axis-A fields are handed to BOTH engines (CFM + ORBITAL); the Axis-B monitor fields configure
-/// the controller's monitors; the outcome fields (mon_grace, mon_progress_eps, fon_branch_tol,
-/// restart_budget) are also consumed by the driver's OutcomeGuard. read_options.cc is the single
-/// source of user intent; each option overwrites the matching field, then
-/// assemble_conditioning_chain() instantiates only the enabled Axis-A policies.
 struct DiisConfig {
-    // --- invariant core ---
     int    max_vectors   = 10;      ///< ring buffer capacity (DIIS_MAX_VECS)
     double e_max         = 1e10;    ///< skip DIIS if max|error| > e_max (effectively off)
-    int    gvb_diis_start = 3;      ///< SCF iteration to start GVB-DIIS (burn-in before)
-    enum class Formulation { CFM, ORBITAL } formulation = Formulation::ORBITAL;
 
-    // --- per-adapter (engine-specific) ---
-    double level_shift   = 1.0;     ///< CFM: gap between adjacent shells in F^D diagonal
-    double B_floor       = 0.1;     ///< Newton-step denominator floor (both engines)
+    double level_shift   = 1.0;     ///< CFM: F^g[i][i] = i * level_shift, 0-based MO index
+    double B_floor       = 0.1;     ///< Newton-step denominator floor: denom = -max(|B|, B_floor)
 
-    // --- Axis A: conditioning chain (all ON; identity on a healthy Gram) ---
-    bool   cond_angle_filter = true;  ///< enable Pollock-Rebholz angle filter (+ Chupin stale)
+    // Conditioning chain.
+    bool   cond_angle_filter = true;  ///< Pollock-Rebholz angle filter (+ Chupin stale-drop)
     double angle_tol     = 0.1;       ///< c_s: min sin(angle to kept span) to keep a vector
-    double stale_delta   = 1e-4;      ///< Chupin stale-drop: drop error >= 1/delta x newest (0 off)
+    double stale_delta   = 1e-4;      ///< Chupin stale-drop: drop error >= newest/sqrt(delta) (0 off)
     double kappa_bypass  = 1e9;       ///< cond(F) bit-identity bypass boundary; above it -> engaged
-    double svd_rcond     = 1e-8;      ///< engaged SVD-on-F singular-value truncation
+    double svd_rcond     = 1e-8;      ///< engaged SVD on F: drops sigma_k/sigma_max < svd_rcond
     double coeff_norm_max = 1e3;      ///< |c|^2 length bound; above it a bypassed solve re-conditions
-    bool   cond_tikhonov = true;      ///< enable Tikhonov ridge policy on the engaged SVD path
-    double tikhonov_scale = 0.0;      ///< engaged ridge magnitude (0 = off; self-gating, no ridge)
+    bool   cond_tikhonov = true;      ///< Tikhonov ridge policy on the engaged SVD path
+    double tikhonov_scale = 0.0;      ///< engaged ridge magnitude; 0 -> delta = 0 (no ridge)
 
-    // --- ORB step safety (Pade-expm bounds; carried verbatim) ---
+    // ORB step bounds.
     double max_step_kappa = 0.5;      ///< cap on |kappa^opt[i]|
-    bool   two_level_saturation = true;  ///< per-pair 2-level eigenvector-angle step bound
+    bool   two_level_saturation = true;  ///< per-rotation 2-level eigenvector-angle step bound
 
-    // --- Axis B + A9: restart monitors (PROVISIONAL defaults, preserve current behavior; the
-    //     production default is an OUTPUT of measurement stage M-B, NOT asserted here) ---
+    // Restart monitors.
     bool   mon_verdict     = true;    ///< A9 post-hoc verdict (REKS_GVB_ROBUST_VERDICT)
-    double verdict_rho     = 1.5;     ///< A9 trip ratio: rewind if gorb > rho * prev_gorb
-    int    verdict_rewind_streak = 3; ///< consecutive A9 rewinds w/o a new best before escalate-restart
+    double verdict_rho     = 1.5;     ///< A9 trip ratio: rewind if gorb > rho * max(gorb over last mon_grace iters)
+    int    verdict_rewind_streak = 3; ///< consecutive A9 trips w/o sufficient decrease -> escalate-restart
     int    mon_grace       = 3;       ///< verdict grace after any event + nonmonotone reference depth M
     double mon_progress_eps = 1e-2;   ///< sufficient-decrease progress: gorb <= (1-eps) * best_gorb
-    double fon_branch_tol   = 0.1;    ///< theta_f: endpoint FON displacement of a branch transition
+    double fon_branch_tol   = 0.1;    ///< theta_f: min FON displacement (vs best) of a branch transition
     int    restart_budget   = 2;      ///< monitor restarts without sufficient improvement before quiesce
-    bool   floor_accept     = false;  ///< stationary-floor acceptance channel (path not implemented)
     bool   mon_cycle       = true;    ///< no-progress / cap-streak restart monitor
-    int    cycle_window    = 12;      ///< no-progress window: iters without a new best before restart
-    double cycle_stall_tol = 1e-7;    ///< superseded by cycle_window (exposed; unused by the monitor)
-    int    cycle_stall_max = 5;       ///< superseded by cycle_window (exposed; unused by the monitor)
+    int    cycle_window    = 12;      ///< no-progress window: iters without sufficient decrease before restart
     int    cycle_cap_streak = 3;      ///< consecutive step-cap fires before restart
-    double orb_base_map_damp = 0.6;   ///< ORB re-anchored base-map damping alpha [D5]
+    double orb_base_map_damp = 0.6;   ///< ORB re-anchored base-map damping alpha
 };
 
 }  // namespace reks

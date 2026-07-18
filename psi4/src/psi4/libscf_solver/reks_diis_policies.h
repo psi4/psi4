@@ -38,35 +38,31 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <string>
 
 namespace psi {
 namespace reks {
 
-/// Read-only history-algebra view handed to conditioning policies. No energy, no gorb field:
-/// an energy criterion in the solve is structurally unrepresentable.
+/// Read-only view of the DIIS history algebra. e_i = the Pulay error vector of slot i.
 struct DiisView {
     int n = 0;
     int err_size = 0;
-    const double* E = nullptr;    ///< n x err_size, row-major residual matrix
-    const long*   seq = nullptr;  ///< store sequence per slot
-    const double* G = nullptr;    ///< n x n error-Gram
+    const double* E = nullptr;    ///< n x err_size, row-major; row i = e_i
+    const long*   seq = nullptr;  ///< store sequence per slot (larger = newer)
+    const double* G = nullptr;    ///< n x n error-Gram, G[i*n + j] = <e_i, e_j>
 };
 
-/// The conditioned linear system the chain hands back to the core.
-///   engaged=false -> BYPASS: the core solves the full-Gram bordered_B (bit-identical to v22).
-///   engaged=true  -> the core solves constrained_lstsq_svd on the survivor residual matrix F.
+/// The conditioned linear system: F = survivor residual matrix, column a = e_{survivors[a]},
+/// column-scaled by weights.
 struct ConditionedSystem {
     std::vector<int>    survivors;          ///< kept slots, ASCENDING physical order
     std::vector<double> weights;            ///< per-survivor column scale, INDEX-PARALLEL to survivors
     double tikhonov_delta = 0.0;            ///< ridge on the engaged SVD (0 = none)
     bool   engaged = false;                 ///< false = bypass, true = SVD-on-F
     double cond_before = 0.0;               ///< cond(F) at entry (telemetry)
-    double cond_after = 0.0;                ///< cond(F) of the survivor system (telemetry)
 };
 
 /// A chainable conditioning stage. MUST be the identity (return `in` unchanged) when its own
-/// criterion is not tripped. Sees only DiisView (history algebra) -- never the trajectory.
+/// criterion is not tripped.
 class IConditioningPolicy {
    public:
     virtual ~IConditioningPolicy() = default;
@@ -75,8 +71,8 @@ class IConditioningPolicy {
     virtual const char* name() const = 0;
 };
 
-/// Pollock-Rebholz angle filter with folded Chupin stale-drop [D4]. Prunes near-collinear
-/// survivors on the error subspace (MGS-on-E), co-pruning the matching weights.
+/// Pollock-Rebholz angle filter with folded Chupin stale-drop. Prunes near-collinear survivors
+/// on the error subspace (MGS-on-E), co-pruning the matching weights.
 class AngleFilterPolicy : public IConditioningPolicy {
    public:
     AngleFilterPolicy(double angle_tol, double stale_delta)
@@ -120,10 +116,7 @@ class AngleFilterPolicy : public IConditioningPolicy {
     double stale_delta_;
 };
 
-/// Tikhonov ridge on the engaged SVD small singular values (Hamilton-Pulay-type). Self-gating:
-/// refine runs only on the engaged path, so delta is 0 whenever the system bypasses [D3]. Ships
-/// NO fixed number: tikhonov_scale = 0 -> delta = 0 (identity); a calibrated scale > 0 sets the
-/// augmented-LS ridge magnitude.
+/// Sets the augmented-LS ridge delta = tikhonov_scale on the engaged SVD; scale <= 0 -> identity.
 class TikhonovPolicy : public IConditioningPolicy {
    public:
     explicit TikhonovPolicy(double tikhonov_scale) : scale_(tikhonov_scale) {}
@@ -140,10 +133,9 @@ class TikhonovPolicy : public IConditioningPolicy {
     double scale_;
 };
 
-/// Axis-A conditioning chain. Composes policies in fixed priority order behind the load-bearing
-/// bit-identity short-circuit: cond(F) <= kappa_bypass returns the identity system (bypass ->
-/// full-Gram bordered_B, per-solve identical to v22); above it the stages run and the engaged
-/// SVD-on-F solve conditions on cond(F), not cond(F)^2.
+/// Composes the conditioning stages in ascending priority order behind the bypass short-circuit:
+/// cond(F) <= kappa_bypass returns the identity system with no stage run; above it every stage
+/// refines and the system comes back engaged.
 class ConditioningChain {
    public:
     ConditioningChain() = default;
@@ -161,11 +153,10 @@ class ConditioningChain {
     }
 
     double svd_rcond() const { return svd_rcond_; }
-    double kappa_bypass() const { return kappa_bypass_; }
     double coeff_norm_max() const { return coeff_norm_max_; }
 
-    /// cond(F) = sqrt(lambda_max/lambda_min(G)) via the non-destructive lapack_diagonalize on a
-    /// COPY of G. lambda_min <= 0 (roundoff) -> inf (engaged, the safe direction), never NaN.
+    /// cond(A) = sqrt(lambda_max/lambda_min(G)) for a Gram G = A^T A.
+    /// lambda_min <= 0 (roundoff) -> +inf, never NaN.
     static double cond_res(const double* G, int n) {
         if (n <= 0) return 0.0;
         std::vector<double> evals, evecs;
@@ -179,24 +170,20 @@ class ConditioningChain {
     ConditionedSystem apply(const DiisView& v) const {
         ConditionedSystem s = identity_system(v);
         s.cond_before = cond_res(v.G, v.n);
-        s.cond_after = s.cond_before;
-        if (s.cond_before <= kappa_bypass_) {  // BYPASS: healthy Gram, bit-identical
+        if (s.cond_before <= kappa_bypass_) {
             s.engaged = false;
             return s;
         }
         return run_stages(v);
     }
 
-    /// Force the conditioning stages irrespective of the bypass short-circuit. The core's length
-    /// filter calls this to condition a bypassed near-collinear solve whose coefficient norm
-    /// exceeded the bound, so |c| is bounded on the pruned set independent of cond(F).
+    /// Run the stages irrespective of the bypass short-circuit; the result is always engaged.
     ConditionedSystem apply_engaged(const DiisView& v) const { return run_stages(v); }
 
    private:
     ConditionedSystem run_stages(const DiisView& v) const {
         ConditionedSystem s = identity_system(v);
         s.cond_before = cond_res(v.G, v.n);
-        s.cond_after = s.cond_before;
         for (const auto& st : stages_) s = st->refine(v, std::move(s));
         s.engaged = true;
         return s;
@@ -216,10 +203,6 @@ class ConditioningChain {
     double coeff_norm_max_ = 1e3;
 };
 
-/// Build the Axis-A chain from the shared config, instantiating ONLY the enabled policies:
-/// cond_angle_filter off -> no AngleFilterPolicy; cond_tikhonov off -> no TikhonovPolicy.
-/// "Off" removes the policy from the chain, never a symptom-mask. Both are the identity on a
-/// healthy Gram (the chain bypasses before any stage runs), so all-on preserves bit-identity.
 inline ConditioningChain assemble_conditioning_chain(const DiisConfig& cfg) {
     ConditioningChain chain(cfg.kappa_bypass, cfg.svd_rcond, cfg.coeff_norm_max);
     if (cfg.cond_angle_filter)
@@ -229,30 +212,29 @@ inline ConditioningChain assemble_conditioning_chain(const DiisConfig& cfg) {
     return chain;
 }
 
-/// B1-SPEC self-check: on a synthetic ill-conditioned F (orthogonal columns, singular values
-/// 10^0..10^-(m-1), so cond(F) = 10^(m-1) and the constrained min-residual solution is the exact
-/// diagonal-Gram reference c_i proportional to 1/sigma_i^2), assert (a) the SOLVED system's
-/// condition number ~ cond(F), NOT cond(F)^2; (b) the returned c matches the reference; (c) the
-/// lambda_min <= 0 NaN-guard returns inf. Prints one PASS/FAIL line. Returns true on all-pass.
+/// Self-check on a synthetic F = diag(sigma), sigma_i = 10^-i (i = 0..m-1), so cond(F) = 10^(m-1)
+/// and the constrained min-residual solution has an exact closed form c_ref. Asserts (a) the cond
+/// of the SOLVED matrix ~ cond(F), not cond(F)^2; (b) c == c_ref and sums to 1; (c) the
+/// lambda_min <= 0 guard of cond_res returns inf, not NaN. Prints one PASS/FAIL line.
 inline bool diis_b1_spec_selfcheck() {
     const int m = 9;              // cond(F) = 1e8
-    const int es = m;             // F = diag(sigma), es = m
+    const int es = m;
     std::vector<double> sigma(m);
     for (int i = 0; i < m; ++i) sigma[i] = std::pow(10.0, -static_cast<double>(i));
-    const double cond_F = sigma.front() / sigma.back();  // 1e8
+    const double cond_F = sigma.front() / sigma.back();
 
     // F column-major es x m: F[:,a] = sigma_a * e_a.
     std::vector<double> Fcol(static_cast<size_t>(m) * es, 0.0);
     for (int a = 0; a < m; ++a) Fcol[static_cast<size_t>(a) * es + a] = sigma[a];
     std::vector<double> weights(m, 1.0);
 
-    // Exact reference: c_i = (1/sigma_i^2) / sum_j(1/sigma_j^2).
+    // c_ref[i] = (1/sigma_i^2) / sum_j (1/sigma_j^2)   (exact diagonal-Gram solution)
     std::vector<double> c_ref(m);
     double zsum = 0.0;
     for (int i = 0; i < m; ++i) zsum += 1.0 / (sigma[i] * sigma[i]);
     for (int i = 0; i < m; ++i) c_ref[i] = (1.0 / (sigma[i] * sigma[i])) / zsum;
 
-    // Anchor = column 0 (newest); does not change the (unique) constrained solution.
+    // Anchor = column 0; does not change the (unique) constrained solution.
     std::vector<double> c;
     double c_norm_sq = 0.0;
     diis_constrained_lstsq_svd(Fcol.data(), es, m, weights.data(), 0, 0.0, 1e-12, c, c_norm_sq);
@@ -262,8 +244,9 @@ inline bool diis_b1_spec_selfcheck() {
     double csum = 0.0;
     for (int i = 0; i < m; ++i) csum += c[i];
 
-    // cond of the SOLVED matrix M = F diag(w) Z, via its singular values (recompute exactly as
-    // the solver forms M, then C_DGELSS returns s; here we cross-check through the Gram of M).
+    // cond of the SOLVED matrix M = F diag(w) Z, rebuilt exactly as diis_constrained_lstsq_svd
+    // forms it. Z = columns 1..m-1 of the Householder H = I - 2 h h^T / (h^T h), h = ones +
+    // sqrt(m) e_0: an orthonormal basis of {z : 1^T z = 0}.
     const double alpha = std::sqrt(static_cast<double>(m));
     std::vector<double> hv(m, 1.0);
     hv[0] = 1.0 + alpha;
@@ -281,7 +264,6 @@ inline bool diis_b1_spec_selfcheck() {
             for (int a = 0; a < m; ++a) acc += weights[a] * Fcol[static_cast<size_t>(a) * es + k] * Z(a, t);
             M[static_cast<size_t>(t) * es + k] = acc;
         }
-    // MtM (ncol x ncol) -> eigenvalues -> cond(M) = sqrt(lmax/lmin).
     std::vector<double> MtM(static_cast<size_t>(ncol) * ncol, 0.0);
     for (int a = 0; a < ncol; ++a)
         for (int b = 0; b < ncol; ++b) {
@@ -292,13 +274,13 @@ inline bool diis_b1_spec_selfcheck() {
         }
     const double cond_M = ConditioningChain::cond_res(MtM.data(), ncol);
 
-    // NaN guard: rank-deficient Gram (repeated column -> zero eigenvalue) -> inf, not NaN.
-    std::vector<double> Gsing(4, 0.0);  // 2x2 with a zero eigenvalue: [[1,1],[1,1]]
+    // NaN guard: the Gram [[1,1],[1,1]] of a repeated column has a zero eigenvalue -> inf, not NaN.
+    std::vector<double> Gsing(4, 0.0);
     Gsing[0] = Gsing[1] = Gsing[2] = Gsing[3] = 1.0;
     const double cond_sing = ConditioningChain::cond_res(Gsing.data(), 2);
 
     const bool ok_c = (max_c_err < 1e-4) && (std::abs(csum - 1.0) < 1e-10);
-    const bool ok_cond = (cond_M < cond_F * 1e2) && (cond_M > cond_F * 1e-2);  // ~cond(F), not ^2
+    const bool ok_cond = (cond_M < cond_F * 1e2) && (cond_M > cond_F * 1e-2);
     const bool ok_nan = std::isinf(cond_sing) && !std::isnan(cond_sing);
     const bool pass = ok_c && ok_cond && ok_nan;
 

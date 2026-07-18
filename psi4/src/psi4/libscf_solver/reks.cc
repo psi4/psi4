@@ -50,7 +50,6 @@
 #include <string>
 #include <array>
 #include <limits>
-#include <numeric>
 #include <set>
 #include <chrono>
 #include <tuple>
@@ -251,9 +250,7 @@ void REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X
     }
 }
 
-// S>0: symmetric occupation proxy nalphapi_=nbetapi_=Ncore+M in irrep 0 (REKS is
-// C1-only) so proxy densities stay spin-symmetric at Ms=0; the HF aufbau would
-// split nalpha_/nbeta_ asymmetrically. S=0 delegates to the HF aufbau.
+// The whole proxy occupation lands in irrep 0: REKS forces C1.
 void REKS::find_occupation() {
     if (multiplicity_ > 1) {
         const int n_occ_proxy = Ncore_ + catalog_.data->n_active_orbitals;
@@ -474,7 +471,6 @@ void REKS::finalize() {
     reel_.lagrangians_frozen = true;
 
     // Persist each active FON generation + active-space metadata.
-    // Generation 0 uses "REKS FON"; higher generations "REKS M_FON"/"REKS U_FON"/...
     if (catalog_.data) {
         for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
             const auto& act = sa_cassette_.geminals_active[gen];
@@ -2537,9 +2533,9 @@ void REKS::reks_common_init() {
         }
     }
 
-    // SA extra determinants: arbitrary runtime Slater determinants added to the
-    // SA ensemble (orbital optimization only; absent from SI). Each is a single
-    // microstate with occupation [alpha(M) | beta(M)] and a fixed weight.
+    // SA extra determinants: runtime Slater determinants added to the SA ensemble
+    // (orbital optimization only; absent from SI). One microstate each, occupation
+    // vector [alpha(M) | beta(M)].
     const int n_active_orb = catalog_.data->n_active_orbitals;
     const int n_active_elec = catalog_.data->n_electrons;
     std::vector<reks::studio::Microstate> extra_microstates;
@@ -2589,8 +2585,8 @@ void REKS::reks_common_init() {
             "The REKS SA ensemble is empty: SA_REKS_CONFIGS selected no configurations "
             "and SA_REKS_EXTRA supplied no determinants. The SA ensemble needs at least one.");
     }
-    std::vector<double> sa_weights;     // config weights (size sa_Ks.size())
-    std::vector<double> extra_weights;  // extra weights  (size n_extra)
+    std::vector<double> sa_weights;
+    std::vector<double> extra_weights;
     if (alias_changed(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS")) {
         Data& src = read_alias(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS");
         if (static_cast<int>(src.size()) != n_pool) {
@@ -2665,7 +2661,6 @@ void REKS::reks_common_init() {
             std::to_string(reks_S) + "): occupations are fixed by the symmetric "
             "Ms=0 proxy. Remove DOCC/SOCC.");
     }
-    // S!=0: install the symmetric occupation proxy (REKS::find_occupation).
     if (reks_S > 0) find_occupation();
 
     use_trah_ = options_.get_bool("REKS_USE_TRAH");
@@ -2674,7 +2669,6 @@ void REKS::reks_common_init() {
         trah_state_.trust_radius = 0.1;
     }
 
-    // GVB-DIIS (Muller et al., J. Chem. Phys. 100, 1226 (1994)).
     use_gvb_diis_ = options_.get_bool("REKS_GVB_DIIS");
 
     // Plain solver: no accelerator, plain F_reks diag + FON Newton.
@@ -2693,15 +2687,9 @@ void REKS::reks_common_init() {
                 outfile->Printf("  GVB-DIIS: pure mode (no TRAH warmup).\n");
             gvb_diis_active_ = false;
         }
-        // One shared config, read once from options_, hands BOTH engines (CFM + ORBITAL) the
-        // same invariant core, per-adapter, and Axis-A conditioning-chain settings.
         reks::DiisConfig dcfg;
         dcfg.max_vectors       = options_.get_int("DIIS_MAX_VECS");
-        dcfg.gvb_diis_start    = options_.get_int("REKS_GVB_DIIS_START");
         dcfg.level_shift       = options_.get_double("REKS_GVB_LEVEL_SHIFT");
-        dcfg.formulation       = (options_.get_str("REKS_DIIS_FORMULATION") == "ORBITAL")
-                                     ? reks::DiisConfig::Formulation::ORBITAL
-                                     : reks::DiisConfig::Formulation::CFM;
         dcfg.cond_angle_filter = options_.get_bool("REKS_DIIS_COND_ANGLE_FILTER");
         dcfg.angle_tol         = options_.get_double("REKS_DIIS_COND_ANGLE_TOL");
         dcfg.stale_delta       = options_.get_double("REKS_DIIS_COND_STALE_DELTA");
@@ -2709,8 +2697,6 @@ void REKS::reks_common_init() {
         dcfg.svd_rcond         = options_.get_double("REKS_DIIS_COND_SVD_RCOND");
         dcfg.coeff_norm_max    = options_.get_double("REKS_DIIS_COND_COEFF_NORM_MAX");
         dcfg.cond_tikhonov     = options_.get_bool("REKS_DIIS_COND_TIKHONOV");
-        // Axis-B restart monitors (PROVISIONAL defaults, behavior-preserving; production defaults
-        // set by measurement stage M-B). REKS_GVB_ROBUST_VERDICT keeps its name as the A9 toggle.
         dcfg.mon_verdict       = options_.get_bool("REKS_GVB_ROBUST_VERDICT");
         dcfg.verdict_rho       = options_.get_double("REKS_DIIS_MON_VERDICT_RHO");
         dcfg.verdict_rewind_streak = options_.get_int("REKS_DIIS_MON_VERDICT_STREAK");
@@ -2718,11 +2704,8 @@ void REKS::reks_common_init() {
         dcfg.mon_progress_eps  = options_.get_double("REKS_DIIS_MON_PROGRESS_EPS");
         dcfg.fon_branch_tol    = options_.get_double("REKS_DIIS_FON_BRANCH_TOL");
         dcfg.restart_budget    = options_.get_int("REKS_DIIS_RESTART_BUDGET");
-        dcfg.floor_accept      = options_.get_bool("REKS_GVB_FLOOR_ACCEPT");
         dcfg.mon_cycle         = options_.get_bool("REKS_DIIS_MON_CYCLE");
         dcfg.cycle_window      = options_.get_int("REKS_DIIS_MON_CYCLE_WINDOW");
-        dcfg.cycle_stall_tol   = options_.get_double("REKS_DIIS_MON_CYCLE_STALL_TOL");
-        dcfg.cycle_stall_max   = options_.get_int("REKS_DIIS_MON_CYCLE_STALL_MAX");
         dcfg.cycle_cap_streak  = options_.get_int("REKS_DIIS_MON_CYCLE_CAP_STREAK");
         dcfg.orb_base_map_damp = options_.get_double("REKS_DIIS_ORB_BASE_MAP_DAMP");
         gvb_diis_ = reks::GVBDIISEngine(dcfg);
@@ -2731,7 +2714,6 @@ void REKS::reks_common_init() {
         diis_orb_base_map_damp_ = dcfg.orb_base_map_damp;
         diis_controller_.configure(dcfg);
         diis_controller_.bind(&cfm_adapter_, &orb_adapter_);
-        // Outcome guard: tau_E = the run's E-gate, theta_f/B_floor/grace/budget/eps from dcfg.
         gvb_d_conv_ = options_.get_double("D_CONVERGENCE");
         gvb_scf_maxiter_ = options_.get_int("MAXITER");
         outcome_guard_.configure(options_.get_double("E_CONVERGENCE"), dcfg.fon_branch_tol,
@@ -2744,7 +2726,6 @@ void REKS::reks_common_init() {
                                                      : DIISFormulation::CFM;
         orbital_runtime_active_ = false;
         orbital_cap_fired_this_iter_ = false;
-        orbital_step_err_max_ = 0.0;
         n_fon_ref_.clear();
         m_fon_ref_.clear();
         if (diis_formulation_ == DIISFormulation::ORBITAL) {
@@ -2756,11 +2737,13 @@ void REKS::reks_common_init() {
             Ca_ref_.reset();
         }
 
-        // Lockstep-contract self-check for the Stage-1 adapters; env-gated, no-op by default.
         if (std::getenv("REKS_DIIS_ADAPTER_SELFCHECK")) {
             const bool ok = reks::reks_diis_adapter_lockstep_selfcheck();
             outfile->Printf("  [DIIS-ADAPTER-SELFCHECK] lockstep contract: %s\n", ok ? "PASS" : "FAIL");
             if (!ok) throw PSIEXCEPTION("REKS DIIS adapter lockstep self-check FAILED");
+            const bool bok = reks::reks_diis_core_bordered_selfcheck();
+            outfile->Printf("  [DIIS-CORE-SELFCHECK] bordered solve contract: %s\n", bok ? "PASS" : "FAIL");
+            if (!bok) throw PSIEXCEPTION("REKS DIIS core bordered-solve self-check FAILED");
         }
     }
 
@@ -4030,7 +4013,7 @@ void REKS::form_D() {
 
 void REKS::form_G() {
     timer_on("REKS: form_G");
-    // A stand-on-best reported pair lives exactly one iteration (one-shot compute_E override).
+    // One-shot: a stand-on-best reported pair lives exactly one iteration.
     gvb_report_E_override_armed_ = false;
     // SCF-iter boundary: reset per-iter timer.
     if (reks_debug_ >= 1 && iteration_ > 0 && iteration_ != last_logged_iter_) {
@@ -4135,9 +4118,7 @@ void REKS::form_G() {
     timer_off("REKS: form_G");
 }
 
-// Landed rewind (Conn-Gould-Toint rejected step = null step): restore the best iterate, take no
-// step this iteration; the next form_G rebuilds the Reel from the restored orbitals/FONs, so the
-// map is evaluated AT the restored point. The reported (E, Dnorm) pair follows `witness`.
+// Rejected step = null step (Conn-Gould-Toint).
 void REKS::execute_landed_rewind(GvbReportWitness witness) {
     Ca_->copy(gvb_best_Ca_);
     Cb_->copy(gvb_best_Ca_);
@@ -4154,10 +4135,6 @@ void REKS::execute_landed_rewind(GvbReportWitness witness) {
     gvb_report_witness_ = witness;
 }
 
-// Reported-pair invariant: one coherent (E, Dnorm) pair per iteration, chosen so the SCF gate
-// cannot spuriously pass. CURRENT = live iterate. REJECTED = the bad iterate's pair (Dnorm kept at
-// the pre-rewind value; E follows from the bad-frame Reel in compute_E). BEST =
-// (gvb_best_E_, gvb_best_gorb_) via the one-shot compute_E override, cleared by the next form_G.
 void REKS::gvb_report_pair(GvbReportWitness witness) {
     switch (witness) {
         case GvbReportWitness::CURRENT:
@@ -4386,8 +4363,8 @@ void REKS::form_F() {
     // SC = S*Ca, the AO<-MO map: F_AO = SC F_MO SC^T.
     auto SC = linalg::doublet(S_, Ca_, false, false);
 
-    // GVB-DIIS gating: CFM needs gorb < gorb_thresh with TRAH active; ORBITAL
-    // (Ionova-Carter) activates immediately with limit-cycle CFM fall-back.
+    // Activation gate: ORBITAL activates immediately; CFM waits for gorb < gorb_thresh
+    // unless TRAH is off.
     if (use_gvb_diis_ && !gvb_diis_active_ && iteration_ >= gvb_diis_start_) {
         bool gate_passes = false;
         double gorb_check = 0.0;
@@ -4438,7 +4415,6 @@ void REKS::form_F() {
                     reks::OrbAdapter::n_nonred(Ncore_, n_act, n_virt), 0.0);
                 orbital_runtime_active_ = true;
                 orbital_cap_fired_this_iter_ = false;
-                orbital_step_err_max_ = 0.0;
                 if (reks_debug_ >= 1) {
                     outfile->Printf(
                         "  [GVB-DIIS] iter=%d SWITCH: %s -> ORBITAL-DIIS (n_kappa=%d)\n",
@@ -4454,39 +4430,34 @@ void REKS::form_F() {
 
     if (gvb_diis_active_) {
         timer_on("REKS: gvb_diis_step");
-        // Orbital swaps change MO ordering, making the stored error vectors + cumulative kappa
-        // inconsistent. Routed through the pre-step directive below (idempotent history flush + ORB
-        // re-anchor via adapter.restart), composed with the monitor review.
+        // Orbital swaps change MO ordering, invalidating the stored error vectors and the
+        // cumulative kappa.
         const bool swap_detected = gvb_diis_had_swaps_;
         gvb_diis_had_swaps_ = false;
         if (swap_detected && reks_debug_ >= 1)
             outfile->Printf("  [GVB-DIIS] iter=%d RESET: orbital swap detected\n", iteration_);
 
-        // Active adapter for this iteration's solve (CFM vs ORBITAL).
         diis_controller_.select(orbital_runtime_active_);
 
-        // GVB-DIIS body: build F^g, error vector, store, extrapolate.
         F_gen_ = build_generalized_fock();
         int nmo = Ca_->colspi()[0];
 
-        // Orbital gradient at the current point (= result of the previous step). Drives the
-        // trajectory verdict and best-iterate capture.
+        // Orbital gradient at the current point (= the result of the previous step).
         gvb_diis_gorb_norm_ = compute_full_gradient_norm(F_gen_);
         gvb_report_witness_ = GvbReportWitness::CURRENT;
         // First gvb iteration measures the activation frame (Ca_ == Ca_ref_, kappa = 0).
         if (gvb_activation_gorb_ < 0.0) gvb_activation_gorb_ = gvb_diis_gorb_norm_;
 
-        // Context handed to the active adapter for the collapsed solve + the Axis-B landing calls.
-        // Frame handles are set now (restart/restore/on_rewind read them); the build inputs are
-        // filled after the verdict resolves (F_gen_ may be rebuilt by a rewind/switch).
+        // Frame handles only: the verdict path passes ctx to restart(). The build inputs are
+        // filled in the solve branch, which a null step skips.
         reks::StepContext ctx;
         ctx.Ca = &Ca_;
         ctx.Ca_ref = &Ca_ref_;
         ctx.cum_kappa = &orbital_diis_cum_kappa_;
         ctx.orb_base_map_damp = diis_orb_base_map_damp_;
 
-        // Outcome-guard observation: SA energy of the current frame + max-norm FON displacement
-        // from the best iterate (all generations, all pools).
+        // e_sa_cur = SA energy of the current frame;
+        // fon_disp = max_{gen,i} |fon_cur[gen][i] - fon_best[gen][i]|, 0 until a best exists.
         const double e_sa_cur = reks::scf::compute_E_SA(sa_cassette_, reel_.E_L, reel_.C_L);
         double fon_disp = 0.0;
         if (gvb_best_gorb_ >= 0.0) {
@@ -4496,18 +4467,17 @@ void REKS::form_F() {
                     fon_disp =
                         std::max(fon_disp, std::abs(fons_cur[gen][i] - gvb_best_fons_[gen][i]));
         }
-        outcome_guard_.observe(e_sa_cur, fon_disp, gvb_diis_gorb_norm_, iteration_);
+        outcome_guard_.observe(e_sa_cur, fon_disp);
 
-        // Terminal adjudication (S branch): where the D-gate would pass at a FON-silent lower
-        // well against a stationary-grade best, convergence is REFUSED -- land on best (null
-        // step; the gate then sees the best pair) and restart the accelerator. The monitor
-        // review is skipped: the iterate is superseded.
+        // Convergence refusal: the D-gate would pass at a localization signature (a FON-silent
+        // lower well against a stationary-grade best) -- land on best (null step) and restart the
+        // accelerator instead. Supersedes the iterate, so the monitor review below is skipped.
         bool s_adjudicated = false;
         if (gvb_diis_gorb_norm_ < gvb_d_conv_ && outcome_guard_.localization_signature()) {
             const double gorb_refused = gvb_diis_gorb_norm_;
             execute_landed_rewind(GvbReportWitness::BEST);
-            // Post-budget the refusal keeps the landed rewind and drops only the accelerator
-            // restart and the budget count ("MAXITER on best" holds literally).
+            // Past the restart budget the refusal keeps the rewind but drops the accelerator
+            // restart and the budget count.
             if (!outcome_guard_.budget_exhausted()) {
                 diis_controller_.active()->restart(ctx);
                 outcome_guard_.on_monitor_restart();
@@ -4519,10 +4489,9 @@ void REKS::form_F() {
                 iteration_, gorb_refused, e_sa_cur, gvb_best_E_, fon_disp);
         }
 
-        // Basin-transition re-baseline (B branch): the point's own physics rejected the tracked
-        // branch -- invalidate best (capture re-seeds on the current iterate this iteration),
-        // re-arm detection, and restart the base map from the CURRENT frame (structural
-        // directive, no rewind).
+        // Basin transition: the FON branch moved off the tracked one -- invalidate best (capture
+        // re-seeds on the current iterate this iteration) and re-arm detection. Structural
+        // directive: the base map restarts from the current frame, with no rewind.
         bool basin_fire = false;
         if (!s_adjudicated && outcome_guard_.basin_transition_fire()) {
             basin_fire = true;
@@ -4540,41 +4509,35 @@ void REKS::form_F() {
                 iteration_, outcome_guard_.b_fire_count(), fon_disp);
         }
 
-        // Trajectory verdict: judge the step just applied. VerdictMonitor (A9) rewinds to the best
-        // iterate on a ||g_orb|| increase beyond rho and escalates a rewind streak to a restart;
+        // Trajectory verdict on the step just applied: VerdictMonitor rewinds to the best iterate
+        // on a ||g_orb|| increase beyond rho and escalates a rewind streak to a restart;
         // CycleMonitor restarts the base map on a no-progress stall or an ORB cap-streak.
-        // SWITCH_FORMULATION (ORB->CFM) is present-but-unreached until measured to be needed (M-B).
-        // Pre-step directives (basin transition + orbital-swap +
-        // IPR basin guard) are evaluated BEFORE the review and compose under rewind-before-restart.
+        // Pre-step directives (basin transition, orbital swap, IPR basin guard) are evaluated
+        // before the review and compose rewind-before-restart.
         if (!s_adjudicated) {
             reks::TrajectoryView traj;
             traj.iteration = iteration_;
             traj.gorb = gvb_diis_gorb_norm_;
-            traj.prev_gorb = gvb_prev_gorb_;
             traj.best_gorb = gvb_best_gorb_;
-            traj.err_max = orbital_step_err_max_;
             traj.prev_did_extrap = gvb_prev_did_extrap_;
             traj.best_available = (gvb_best_Ca_ != nullptr);
             traj.cap_fired = orbital_runtime_active_ && orbital_cap_fired_this_iter_;
             traj.last_rollback_iter = gvb_last_rollback_iter_;
-            traj.orbital_active = orbital_runtime_active_;
             traj.energy_descent = outcome_guard_.energy_descent();
 
             reks::MonitorAction pre = diis_controller_.pre_step_directive(
                 swap_detected, ipr_basin_guard_prestep(), basin_fire);
             reks::ResolvedAction act = diis_controller_.review(traj);
             // Safeguarded restart (Toth-Kelley 2015): a monitor-driven restart re-anchors from the
-            // best iterate. Co-fire a rewind-to-best first when best is strictly below the current
-            // frame so the re-anchor lands on best. Structural pre-step restarts (executed
-            // unconditionally below) instead re-anchor from the current frame and carry no rewind.
+            // best iterate, so co-fire a rewind-to-best when best is strictly below the current
+            // frame.
             if (act.restart && !act.switch_formulation && traj.best_available &&
                 traj.best_gorb >= 0.0 && traj.best_gorb < traj.gorb) {
                 act.rewind = true;
             }
 
-            // F4 quiescence: past the restart budget, monitor verdicts are telemetry only --
-            // one final landing on best, then the run proceeds to its terminal evaluation.
-            // Structural directives (basin transition, swap, IPR) stay live.
+            // Quiescence: past the restart budget, monitor verdicts are telemetry only -- one
+            // final landing on best. Structural directives (basin transition, swap, IPR) stay live.
             const bool quiesced = outcome_guard_.budget_exhausted();
             if (quiesced && (act.switch_formulation || act.rewind || act.restart)) {
                 if (!gvb_quiesce_landed_) {
@@ -4590,7 +4553,7 @@ void REKS::form_F() {
                 }
             } else if (act.switch_formulation) {
                 // Permanent ORBITAL -> CFM handoff: rewind Ca_/FON to the activation frame so CFM
-                // resumes from where pure-CFM would, then take over.
+                // resumes where pure-CFM would have.
                 orbital_runtime_active_ = false;
                 orbital_fallback_iter_ = iteration_;
                 diis_controller_.select(false);
@@ -4632,8 +4595,8 @@ void REKS::form_F() {
                 }
             }
 
-            // Structural directives execute UNCONDITIONALLY (provenance by code path, never a
-            // monitor verdict): idempotent history flush + re-anchor from the current frame.
+            // Structural directives run regardless of the monitor verdict: idempotent history
+            // flush + re-anchor from the current frame.
             if (pre.verdict == reks::MonitorVerdict::RESTART_BASE_MAP) {
                 diis_controller_.active()->restart(ctx);
                 gvb_last_rollback_iter_ = iteration_;
@@ -4643,8 +4606,8 @@ void REKS::form_F() {
             }
         }
 
-        // Terminal MAXITER landing: exhaustion without convergence ends ON the best iterate in a
-        // consistent frame; the gate sees the best pair (stand-on-best reporting).
+        // Terminal MAXITER landing: exhaustion without convergence ends on the best iterate in a
+        // consistent frame.
         if (iteration_ >= gvb_scf_maxiter_ && gvb_diis_gorb_norm_ >= gvb_d_conv_ && gvb_best_Ca_ &&
             gvb_best_gorb_ >= 0.0) {
             if (gvb_null_step_) {
@@ -4657,9 +4620,8 @@ void REKS::form_F() {
             }
         }
 
-        // Best-iterate capture (lowest gorb seen this SCF): the rollback target. Skipped on a
-        // null step (the reported gorb belongs to the rejected iterate, not the restored frame)
-        // and refused by the outcome guard at localization candidates / latched B-true iterates.
+        // Best-iterate capture (lowest gorb seen this SCF): the rewind target. Skipped on a null
+        // step -- the reported gorb belongs to the rejected iterate, not the restored frame.
         if (!gvb_null_step_ && !outcome_guard_.refuse_capture() &&
             (gvb_best_gorb_ < 0.0 || gvb_diis_gorb_norm_ < gvb_best_gorb_)) {
             gvb_best_gorb_ = gvb_diis_gorb_norm_;
@@ -4688,10 +4650,9 @@ void REKS::form_F() {
         }
 
         if (!gvb_null_step_) {
-            // Collapsed solve: build payload + error, store, extrapolate (else base map), apply --
-            // through the active adapter (CFM F^opt diagonalization vs ORB cumulative kappa + the
-            // deferred expm rotation). The shared build inputs are computed once; the driver is
-            // engine-blind (the CFM/ORB asymmetry lives entirely in the adapter).
+            // Collapsed solve through the active adapter: build payload + error, store,
+            // extrapolate (else base map), apply -- CFM diagonalizes F^opt, ORB accumulates
+            // kappa for the deferred expm rotation.
             auto pair_eris = compute_pair_eris();
             std::vector<double> gamma_aa, gamma_ca;
             compute_gamma_vectors(pair_eris, gamma_aa, gamma_ca);
@@ -4725,17 +4686,13 @@ void REKS::form_F() {
             reks::StepResult sr = diis_controller_.step(ctx);
             gvb_prev_did_extrap_         = sr.extrap_ok;
             orbital_cap_fired_this_iter_ = sr.cap_fired;
-            orbital_step_err_max_        = sr.err_max;
-            // Record this iteration's point-gorb and step type for the next A9 verdict.
             gvb_prev_gorb_ = gvb_diis_gorb_norm_;
         } else {
-            // Null step: no solve; gvb_prev_gorb_ was set to the restored frame's gradient by the
-            // rewind/switch path. The next iteration rebuilds the Reel at the restored point.
+            // Null step: no solve; gvb_prev_gorb_ already holds the restored frame's gradient
+            // from the rewind/switch path.
             gvb_prev_did_extrap_ = false;
             orbital_cap_fired_this_iter_ = false;
-            orbital_step_err_max_ = 0.0;
         }
-        // Single selection point of the reported (E, Dnorm) pair for this iteration.
         gvb_report_pair(gvb_report_witness_);
         timer_off("REKS: gvb_diis_step");
     } else {
@@ -4906,8 +4863,7 @@ void REKS::form_C(double shift) {
         return;
     }
 
-    // Null step: the rewind restored the state in form_F; hold Ca_/Cb_/epsilons untouched so the
-    // next form_G rebuilds the frame at the restored point (engine-uniform: precedes the ORB path).
+    // Null step: form_F already restored the state -- hold Ca_/Cb_/epsilons untouched.
     if (gvb_diis_active_ && gvb_null_step_) {
         gvb_null_step_ = false;
         if (reks_debug_ >= 1)
@@ -5343,8 +5299,8 @@ double REKS::compute_E() {
         outfile->Printf("  E_total = %20.12f\n", E_total);
     }
 
-    // Stand-on-best reported pair: return the best iterate's energy so the SCF gate sees one
-    // coherent (E, Dnorm) pair. Armed by gvb_report_pair(BEST); cleared by the next form_G.
+    // Stand-on-best: report the best iterate's energy so the SCF gate sees one coherent
+    // (E, Dnorm) pair.
     if (gvb_report_E_override_armed_) return gvb_report_E_override_;
 
     return E_total;
@@ -5642,8 +5598,7 @@ void REKS::register_si_wfn_variables(int K,
     record("SSR HAMILTONIAN", make_sq("SSR HAMILTONIAN", sir.hamiltonian));  // pre-diagonalization
     record("SSR OVERLAP", make_sq("SSR OVERLAP", sir.overlap));              // pre-diagonalization
 
-    // State properties (physical states only). Empty for no-RDM catalogs:
-    // compute_state_properties returns a default SIProperties without dipoles.
+    // State properties (physical states only); empty for catalogs without a diabatic RDM.
     const bool have_props = !props.perm_dipole.empty();
     if (have_props) {
         auto pdm = std::make_shared<Matrix>("SSR PERMANENT DIPOLES" + suf, n_st, 3);
@@ -5680,7 +5635,7 @@ void REKS::register_si_wfn_variables(int K,
         record("SSR DIFFERENCE DIPOLES", ddm);
     }
 
-    // Cross-state diabatic 1-RDM rho^(KL): rows K*n_si+L, cols p*N_act+q.
+    // Cross-state diabatic 1-RDM rho^(KL), K/L over config space: rows K*n+L, cols p*N_act+q.
     if (reks::studio::has_diabatic_rdm(catalog_)) {
         const int N_act = sa_cassette_.n_active_orbitals();
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
@@ -6595,10 +6550,11 @@ void REKS::print_ipr_iteration_diagnostic(int iter, double g_orb_max) const {
     }
 }
 
+// IPR basin guard: IPR rising across three consecutive iterations, with the IPR past drift_lim,
+// means the accelerator is crossing the basin divide.
+//   can_ref = n_act / n_atoms   (IPR of fully delocalized active MOs)
+//   loc_ref = n_act / 2         (IPR of active MOs each localized on 2 atoms)
 bool REKS::ipr_basin_guard_prestep() {
-    // IPR aliasing guard (opt-in, lambda_ipr>0 only; magic constants deliberately NOT promoted to
-    // options): 3 consecutive IPR rises past 60% of the canonical->midpoint distance means DIIS is
-    // crossing the basin divide -> flush history + raw base map (routed as a pre-step directive).
     bool ipr_guard_fires = false;
     if (lambda_ipr_ > 0.0 && n_atoms_ipr_ > 0 && ipr_prevprev_ > 0.0 && !ipr_guard_disabled_) {
         int    n_act_g   = static_cast<int>(active_mo_indices_.size());
@@ -6638,7 +6594,6 @@ bool REKS::ipr_basin_guard_prestep() {
             "flushing DIIS history and using the raw base map\n",
             iteration_, ipr_prevprev_, ipr_prev_, last_ipr_total_);
 
-    // IPR history shift (relocated from the post-solve CFM arm to this pre-step hook).
     ipr_prevprev_ = ipr_prev_;
     ipr_prev_     = last_ipr_total_;
     return ipr_guard_fires;

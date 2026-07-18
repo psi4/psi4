@@ -39,8 +39,8 @@
 namespace psi {
 namespace reks {
 
-/// The trajectory verdicts, composed under the fixed rewind-before-restart rule (Section 2.3).
-/// SWITCH_FORMULATION is exclusive: it suppresses REWIND/RESTART for the iteration it fires.
+/// Composed monitor verdict: rewind and restart may co-fire (rewind first);
+/// switch_formulation excludes both.
 struct ResolvedAction {
     bool        switch_formulation = false;
     bool        rewind = false;
@@ -48,12 +48,10 @@ struct ResolvedAction {
     const char* reason = "";
 };
 
-/// Owns the Axis-B monitor list + the engine adapters, selects the active adapter by formulation,
-/// and runs the collapsed solve (build/store/solve/apply through the active adapter). The driver is
-/// engine-blind: it hands over a StepContext and reads back a StepResult / ResolvedAction.
+/// Owns the Axis-B monitors; routes each iteration's solve through the engine adapter selected
+/// by formulation (CFM vs ORBITAL).
 class DiisController {
    public:
-    /// (Re)build the monitor list from config. mon_verdict carries REKS_GVB_ROBUST_VERDICT.
     void configure(const DiisConfig& cfg) {
         monitors_.clear();
         monitors_.add(std::make_unique<VerdictMonitor>(cfg.mon_verdict, cfg.verdict_rho,
@@ -63,25 +61,20 @@ class DiisController {
                                                      cfg.cycle_cap_streak, cfg.mon_progress_eps));
     }
 
-    /// Bind the two engine adapters (owned by the driver, stable member addresses).
+    /// Non-owning: both adapters must outlive the controller.
     void bind(CfmAdapter* cfm, OrbAdapter* orb) {
         cfm_ = cfm;
         orb_ = orb;
         active_ = cfm;
     }
 
-    /// Select the active adapter for this iteration's solve (ORBITAL vs CFM).
     void select(bool orbital) {
         active_ = orbital ? static_cast<IEngineAdapter*>(orb_) : static_cast<IEngineAdapter*>(cfm_);
     }
 
-    /// The active adapter -- for the driver's wavefunction landing (snapshot/restore/on_rewind/restart).
     IEngineAdapter* active() const { return active_; }
 
-    /// Structural pre-step directive (Section 2.4): an orbital swap, the IPR basin guard, and the
-    /// outcome guard's basin-transition re-baseline all demand an idempotent history flush +
-    /// re-anchor. Evaluated BEFORE the monitor review; structural provenance is this code path,
-    /// never a monitor verdict.
+    /// RESTART_BASE_MAP if any structural trigger fires; the check order sets only the reason label.
     MonitorAction pre_step_directive(bool swap_detected, bool ipr_guard_fires,
                                      bool basin_transition) const {
         if (basin_transition) return {MonitorVerdict::RESTART_BASE_MAP, "basin-transition"};
@@ -90,14 +83,11 @@ class DiisController {
         return {};
     }
 
-    /// The collapsed solve: build payload + error, store, solve, apply through the active adapter.
     StepResult step(const StepContext& ctx) { return active_->run_step(ctx); }
 
-    /// Re-init per-SCF monitor detection state at DIIS activation.
     void arm() { monitors_.arm_all(); }
 
-    /// Run every monitor and compose the verdicts. SWITCH is exclusive and highest; otherwise a
-    /// REWIND is scheduled before a RESTART so a co-fire rewinds-to-best then restarts from there.
+    /// reason keeps the first verdict fired; SWITCH_FORMULATION overrides it.
     ResolvedAction review(const TrajectoryView& t) {
         ResolvedAction r;
         for (const MonitorAction& a : monitors_.review(t)) {

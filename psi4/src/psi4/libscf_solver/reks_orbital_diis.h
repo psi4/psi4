@@ -29,9 +29,7 @@
 #ifndef REKS_ORBITAL_DIIS_H
 #define REKS_ORBITAL_DIIS_H
 
-#include "reks_arch.h"
 #include "reks_cassette.h"
-#include "reks_math.h"
 #include "reks_diis_config.h"
 #include "reks_diis_core.h"
 #include "psi4/libmints/matrix.h"
@@ -41,12 +39,6 @@
 #include <memory>
 #include <cmath>
 #include <algorithm>
-
-/// Forward-declare LAPACK wrapper (defined in libqt/lapack_intfc.h, cannot include
-/// because it contains non-inline function definitions that cause ODR violations).
-namespace psi {
-int C_DGESV(int n, int nrhs, double* a, int lda, int* ipiv, double* b, int ldb);
-}
 
 namespace psi {
 namespace reks {
@@ -89,8 +81,6 @@ class OrbitalDIISEngine {
         : config_(cfg),
           core_(cfg.max_vectors, cfg.e_max),
           chain_(assemble_conditioning_chain(cfg)) {}
-
-    /// Kappa-vector layout helpers: store and apply MUST agree on this packing.
 
     static int n_nonred(int Ncore, int n_act, int n_virt) {
         return Ncore * n_act + Ncore * n_virt + n_act * n_virt + n_act * (n_act - 1) / 2;
@@ -395,10 +385,8 @@ class OrbitalDIISEngine {
         return kappa;
     }
 
-    /// Store one (cumulative_kappa, error) pair. The core owns error/seq/q; the cum_kappa
-    /// payload mirrors the core ring on the slot the store wrote (append or in-place overwrite).
-    /// cumulative_kappa = total rotation accumulated since DIIS activation
-    /// error            = per-iter Newton step at this iterate
+    /// cum_kappa = total rotation from the frame anchor Ca_ref; error = Newton step at this
+    /// iterate. Mirrors the core store, keeping cum_kappa_ keyed by core slot.
     void store(const std::vector<double>& cum_kappa,
                const std::vector<double>& error) {
         DiisCore::StoreResult sr = core_.store(error);
@@ -408,20 +396,16 @@ class OrbitalDIISEngine {
             cum_kappa_[sr.wrote] = cum_kappa;
     }
 
-    /// Remove the most recently stored entry (the one written by the last store()).
-    /// Exact under smallest-|q| eviction; no-op if nothing tracked.
+    /// Removes the entry written by the last store(); no-op if no store is tracked.
     void drop_newest() {
         int dropped = core_.drop_newest();
         if (dropped >= 0 && dropped < static_cast<int>(cum_kappa_.size()))
             cum_kappa_.erase(cum_kappa_.begin() + dropped);
     }
 
-    /// Pulay DIIS extrapolation -> kappa^opt = sum_i c_i cum_kappa_i.
-    /// Returns empty vector when < 2 vectors, |error| > e_max, or a zero-norm newest error.
-    ///
-    /// The core solves through the Axis-A ConditioningChain (bypass -> bordered_B on a healthy
-    /// Gram; engaged -> SVD-on-F otherwise) and dispatches the ORBITAL combine
-    /// kappa^opt = sum_i c_i cum_kappa_i (dropped vectors have c_i = 0).
+    /// Pulay DIIS extrapolation: kappa^opt = sum_i c_i cum_kappa_i, c_i from the core solve
+    /// (c_i = 0 on the slots the conditioning chain pruned).
+    /// Returns an empty vector when the core declines to extrapolate.
     std::vector<double> extrapolate() {
         auto combine = [this](const std::vector<double>& c) -> std::vector<double> {
             const int n = core_.count();
@@ -437,8 +421,8 @@ class OrbitalDIISEngine {
         return core_.extrapolate(chain_, "ORB-DIIS", combine);
     }
 
-    /// Apply step cap to extrapolated kappa.
-    /// Returns true if cap fired (vector was scaled down).
+    /// Rescales kappa_opt uniformly to max_i |kappa_opt[i]| <= max_step_kappa; true if the
+    /// cap fired.
     bool apply_step_cap(std::vector<double>& kappa_opt) const {
         double max_abs = 0.0;
         for (double v : kappa_opt) max_abs = std::max(max_abs, std::abs(v));
@@ -457,7 +441,6 @@ class OrbitalDIISEngine {
                                 int Ncore, int nmo) const {
         auto K = std::make_shared<Matrix>("K_cum (orbital DIIS)", nmo, nmo);
         unpack_kappa_to_K(kappa, K, active_mo_indices, Ncore, nmo);
-        // K -> exp(K) in place; K becomes the orthogonal rotation.
         K->expm(4, true);
         auto Ca_new = linalg::doublet(Ca_ref, K, false, false);
         Ca_new->set_name("Ca (orbital DIIS)");
@@ -470,17 +453,15 @@ class OrbitalDIISEngine {
     }
 
     int count() const { return core_.count(); }
-    double last_max_error() const { return core_.last_max_error(); }
     double last_c_norm_sq() const { return core_.last_c_norm_sq(); }
-    const DiisConfig& config() const { return config_; }
 
     std::vector<double> last_coefficients() const { return core_.last_coefficients(); }
 
    private:
     DiisConfig config_;
-    DiisCore core_;                             ///< payload-free error/seq/q history + solve
-    ConditioningChain chain_;                   ///< Axis-A conditioning chain (default solve path)
-    std::vector<std::vector<double>> cum_kappa_; ///< cumulative-kappa payload, keyed by core slot
+    DiisCore core_;
+    ConditioningChain chain_;
+    std::vector<std::vector<double>> cum_kappa_;  ///< cumulative-kappa payload, keyed by core slot
 };
 
 }  // namespace reks

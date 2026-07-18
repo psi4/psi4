@@ -37,24 +37,21 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
-#include <utility>
 #include <vector>
 
 namespace psi {
 namespace reks {
 
-/// Everything the (only) wavefunction-touching component -- the adapter -- needs for one collapsed
-/// DIIS step: build payload+error, store, solve, apply. Non-owning pointers into the driver's
-/// members; valid only for the call. The build inputs are identical for both engines; the frame
-/// handles and apply targets are consumed per formulation.
+/// Inputs and targets for one collapsed DIIS step.
+/// Handles into caller storage; valid only for the duration of the call.
 struct StepContext {
-    // --- frame handles (Axis-B landing + ORB rotation) ---
+    // Frame handles: ORB only (CFM is frame-free).
     SharedMatrix*        Ca = nullptr;          ///< live orbitals
     SharedMatrix*        Ca_ref = nullptr;      ///< ORB DIIS frame anchor
     std::vector<double>* cum_kappa = nullptr;   ///< ORB cumulative kappa
     double               orb_base_map_damp = 0.6;  ///< ORB re-anchored base-map damping alpha
 
-    // --- shared build inputs (F^g / Newton step) ---
+    // Shared build inputs (F^g / Newton step).
     SharedMatrix F_gen;                                         ///< generalized Fock (nmo x nmo, MO)
     const std::vector<std::vector<double>>* F_MO_diag_a_L = nullptr;
     const std::vector<std::vector<double>>* F_MO_diag_b_L = nullptr;
@@ -63,58 +60,55 @@ struct StepContext {
     const std::vector<int>*                 active_mo_indices = nullptr;
     int Ncore = 0;
     int nmo = 0;
+    // Optional Hessian corrections; null = off.
     const std::vector<double>* gamma_aa = nullptr;
     const std::vector<double>* gamma_ca = nullptr;
     const std::vector<double>* ipr_diag_aa = nullptr;
 
-    // --- apply targets / AO transform ---
+    // Apply targets / AO transform.
     SharedMatrix  SC;            ///< AO<-MO map S*Ca for the error/payload transforms
     SharedMatrix  F_reks_MO;     ///< ORB placeholder Fock (MO)
     SharedMatrix  reel_F_reks;   ///< ORB placeholder Fock (AO), written for the SCF monitor
     SharedMatrix* Fa = nullptr;  ///< SCF alpha Fock target
     SharedMatrix* Fb = nullptr;  ///< SCF beta Fock target
 
-    // --- diagnostics ---
+    // Diagnostics.
     int    debug_level = 0;
     int    iteration = -1;
     double gorb = 0.0;                            ///< ||g_orb|| at this iterate (debug print only)
     const std::vector<double>* n_fon_dbg = nullptr;  ///< n-FON snapshot for the debug echo (may be null)
 };
 
-/// Outcome of one collapsed step, consumed by the driver's trajectory bookkeeping.
+/// Outcome of one collapsed DIIS step.
 struct StepResult {
     bool   extrap_ok = false;  ///< an extrapolated step was taken (vs the base map)
-    double err_max = 0.0;      ///< max |error component| this step (ORB CycleMonitor merit)
+    double err_max = 0.0;      ///< max |error component| this step; 0 for CFM
     bool   cap_fired = false;  ///< ORB step cap fired this step
 };
 
-/// Frame memento for A9 rewind. Trivial for CFM (frame-free AO history); ORB carries the DIIS
-/// frame (Ca_ref anchor + cumulative kappa) so a rewind lands on a consistent frame.
+/// Frame captured for an A9 rewind, so the rewind lands on a consistent frame. Empty for CFM,
+/// whose AO history is frame-free.
 struct EngineMemento {
     SharedMatrix        Ca_ref;      ///< ORB frame anchor; null for CFM
     std::vector<double> cum_kappa;   ///< ORB cumulative kappa
 };
 
-/// Port isolating the CFM/ORBITAL engine asymmetry from the driver. The driver is engine-blind:
-/// run_step owns the whole build/store/solve/apply for the active formulation; the Axis-B landing
-/// methods own restart/rewind. Payload, base map, and apply are adapter-internal.
+/// Port isolating the CFM/ORBITAL engine asymmetry: one implementation per formulation.
 class IEngineAdapter {
    public:
     virtual ~IEngineAdapter() = default;
 
     /// One collapsed DIIS step: build the payload + error, store, solve (extrapolate else base
-    /// map), and apply the result to the SCF Fock / cumulative rotation. Returns the step outcome.
+    /// map), and apply the result to the SCF Fock / cumulative rotation.
     virtual StepResult run_step(const StepContext& ctx) = 0;
 
-    // --- Axis-B landing methods (Section 2.5): the CFM/ORB asymmetry lives here ---
-    /// Abandon extrapolation and re-establish the base map (Axis-B restart target).
+    /// Abandon extrapolation and re-establish the base map.
     virtual void restart(const StepContext& ctx) = 0;
-    /// A9 rewind companion: reconcile history/frame after the driver rewinds Ca_/FONs to best.
+    /// A9 rewind companion: reconcile history/frame after Ca_/FONs are rewound to best.
     virtual void on_rewind(const StepContext& ctx) = 0;
     /// Capture / restore the frame memento for a best-iterate rewind.
     virtual EngineMemento snapshot(const StepContext& ctx) const = 0;
     virtual void restore(const EngineMemento& m, const StepContext& ctx) = 0;
-    virtual const char* name() const = 0;
 };
 
 /// CFM (Muller composite-Fock) engine wrapper. Payload = F^g in AO basis.
@@ -127,39 +121,18 @@ class CfmAdapter final : public IEngineAdapter {
         return GVBDIISEngine::flatten_upper_triangle(M, nmo);
     }
 
-    /// Build the multishell Fock F^g in MO basis (Muller Eq 3.15b').
-    SharedMatrix build_multishell_fock(
-        SharedMatrix F_gen,
-        const std::vector<std::vector<double>>& F_MO_diag_a_L,
-        const std::vector<std::vector<double>>& F_MO_diag_b_L,
-        const std::vector<double>& C_L,
-        const studio::Cassette& sa_cassette,
-        const std::vector<int>& active_mo_indices,
-        int Ncore, int nmo,
-        const std::vector<double>& gamma_aa = {},
-        const std::vector<double>& gamma_ca = {},
-        int debug_level = 0,
-        int iteration = -1,
-        const std::vector<double>& ipr_diag_aa = {}) const {
-        return engine_->build_multishell_fock(F_gen, F_MO_diag_a_L, F_MO_diag_b_L, C_L,
-                                              sa_cassette, active_mo_indices, Ncore, nmo,
-                                              gamma_aa, gamma_ca, debug_level, iteration,
-                                              ipr_diag_aa);
-    }
-
     /// Store F^g (AO) payload with its off-diagonal error vector.
     void store(SharedMatrix F_g_AO, const std::vector<double>& error_AO) {
         engine_->store(F_g_AO, error_AO);
     }
 
-    /// Concrete history ops (driver activation resets + lockstep self-check).
     void reset() { engine_->reset(); }
     void drop_newest() { engine_->drop_newest(); }
     int  count() const { return engine_->count(); }
     std::vector<double> last_coefficients() const { return engine_->last_coefficients(); }
 
     /// Build F^g + occupied-row error, store, extrapolate (else the raw F^g base map), and copy
-    /// F^opt into the SCF Fock for diagonalization.
+    /// F^opt into the SCF Fock.
     StepResult run_step(const StepContext& ctx) override {
         const int nmo = ctx.nmo;
         auto F_g_MO = engine_->build_multishell_fock(
@@ -167,7 +140,10 @@ class CfmAdapter final : public IEngineAdapter {
             *ctx.active_mo_indices, ctx.Ncore, nmo, deref(ctx.gamma_aa), deref(ctx.gamma_ca),
             ctx.debug_level, ctx.iteration, deref(ctx.ipr_diag_aa));
 
-        // Error matrix: off-diagonal of the occupied rows in MO basis.
+        // DIIS error = F^g masked to the occupied rows (core + active), taken to AO. The mask
+        // drops the diagonal (artificial: F^g[i,i] = i*level_shift) and the virt-virt block:
+        //   E_MO[o,j] = E_MO[j,o] = F^g[o,j]   for o in core + active, j > o;  0 elsewhere
+        //   E_AO = SC * E_MO * SC^T,  F^g_AO = SC * F^g_MO * SC^T     (SC = S*Ca)
         auto E_MO = std::make_shared<Matrix>("Error MO", nmo, nmo);
         E_MO->zero();
         double** Eg = E_MO->pointer(0);
@@ -191,7 +167,6 @@ class CfmAdapter final : public IEngineAdapter {
         SharedMatrix F_extrap = engine_->extrapolate();
         const bool extrap_ok = (F_extrap != nullptr);
 
-        // Base map when no extrapolation: the fresh composite-Fock diagonalization on the raw F^g.
         apply(extrap_ok ? F_extrap : F_g_AO, ctx);
 
         if (ctx.debug_level >= 1) {
@@ -207,14 +182,12 @@ class CfmAdapter final : public IEngineAdapter {
         return {extrap_ok, 0.0, false};
     }
 
-    /// AO error frame-independent: a restart is a plain history clear.
+    /// AO error is frame-independent: a restart is a plain history clear.
     void restart(const StepContext&) override { engine_->reset(); }
-    /// AO history is frame-independent: keep the well-conditioned vectors, drop only the offender.
     void on_rewind(const StepContext&) override { engine_->drop_newest(); }
     /// Frame-free: no memento.
     EngineMemento snapshot(const StepContext&) const override { return {}; }
     void restore(const EngineMemento&, const StepContext&) override {}
-    const char* name() const override { return "CFM"; }
 
    private:
     static const std::vector<double>& deref(const std::vector<double>* p) {
@@ -222,7 +195,6 @@ class CfmAdapter final : public IEngineAdapter {
         return p ? *p : empty;
     }
 
-    /// F^opt -> SCF Fock (SCF diagonalizes).
     void apply(SharedMatrix F_opt, const StepContext& ctx) {
         (*ctx.Fa)->copy(F_opt);
         (*ctx.Fb)->copy(*ctx.Fa);
@@ -255,7 +227,9 @@ class CfmAdapter final : public IEngineAdapter {
         }
     }
 
-    /// Orbital-gradient norm split by rotation-block type.
+    /// ||g_orb|| per rotation block (aa, ca, cv, av):
+    ///   g_pq = -2 (F_gen[p,q] - F_gen[q,p]); F_gen has zero virtual rows, so the virtual
+    ///   blocks collapse to g_cv = -2 F_gen[c,v] and g_av = -2 F_gen[a,v].
     void print_gradient_breakdown(const StepContext& ctx) const {
         double** Fgp = ctx.F_gen->pointer(0);
         const auto& act = *ctx.active_mo_indices;
@@ -290,7 +264,8 @@ class CfmAdapter final : public IEngineAdapter {
     GVBDIISEngine* engine_;
 };
 
-/// ORBITAL (Ionova-Carter r-GDIIS) engine wrapper. Payload = cumulative kappa.
+/// ORBITAL (Ionova-Carter rotation DIIS + Sethio r-GDIIS) engine wrapper. Payload = cumulative
+/// kappa.
 class OrbAdapter final : public IEngineAdapter {
    public:
     explicit OrbAdapter(OrbitalDIISEngine* engine) : engine_(engine) {}
@@ -300,34 +275,9 @@ class OrbAdapter final : public IEngineAdapter {
         return OrbitalDIISEngine::n_nonred(Ncore, n_act, n_virt);
     }
 
-    /// Newton step in the packed kappa basis at the current iterate.
-    std::vector<double> compute_newton_rotation(
-        SharedMatrix F_gen,
-        const std::vector<std::vector<double>>& F_MO_diag_a_L,
-        const std::vector<std::vector<double>>& F_MO_diag_b_L,
-        const std::vector<double>& C_L,
-        const studio::Cassette& sa_cassette,
-        const std::vector<int>& active_mo_indices,
-        int Ncore, int nmo,
-        const std::vector<double>& gamma_aa = {},
-        const std::vector<double>& gamma_ca = {},
-        int debug_level = 0,
-        int iteration = -1,
-        const std::vector<double>& ipr_diag_aa = {}) const {
-        return engine_->compute_newton_rotation(F_gen, F_MO_diag_a_L, F_MO_diag_b_L, C_L,
-                                                sa_cassette, active_mo_indices, Ncore, nmo,
-                                                gamma_aa, gamma_ca, debug_level, iteration,
-                                                ipr_diag_aa);
-    }
-
     /// Store cumulative-kappa payload with its per-iter Newton-step error.
     void store(const std::vector<double>& cum_kappa, const std::vector<double>& error) {
         engine_->store(cum_kappa, error);
-    }
-
-    /// Cap |kappa^opt| for Pade-expm safety; returns true if the cap fired.
-    bool apply_step_cap(std::vector<double>& kappa_opt) const {
-        return engine_->apply_step_cap(kappa_opt);
     }
 
     /// Ca_new = Ca_ref * exp(K(kappa)).
@@ -338,15 +288,13 @@ class OrbAdapter final : public IEngineAdapter {
         return engine_->apply_rotation(Ca_ref, kappa, active_mo_indices, Ncore, nmo);
     }
 
-    /// Concrete history ops (driver activation resets + lockstep self-check).
     void reset() { engine_->reset(); }
     void drop_newest() { engine_->drop_newest(); }
     int  count() const { return engine_->count(); }
     std::vector<double> last_coefficients() const { return engine_->last_coefficients(); }
 
-    /// Newton step + r-GDIIS cumulative trial, store, extrapolate (else the re-anchored base map),
-    /// cap, commit the cumulative kappa, and set the SCF placeholder Fock (the actual expm(K)
-    /// rotation is deferred to form_C).
+    /// Newton step + r-GDIIS cumulative trial, store, extrapolate (else the base map), cap, and
+    /// commit the cumulative kappa. Sets the SCF placeholder Fock; rotates nothing.
     StepResult run_step(const StepContext& ctx) override {
         auto error = engine_->compute_newton_rotation(
             ctx.F_gen, *ctx.F_MO_diag_a_L, *ctx.F_MO_diag_b_L, *ctx.C_L, *ctx.sa_cassette,
@@ -388,7 +336,6 @@ class OrbAdapter final : public IEngineAdapter {
             }
         }
 
-        // Placeholder Fock for the SCF monitor; the orbital update is expm(K)*Ca_ref_ in form_C.
         auto F_reks_AO = linalg::triplet(ctx.SC, ctx.F_reks_MO, ctx.SC, false, false, true);
         ctx.reel_F_reks->copy(F_reks_AO);
         (*ctx.Fa)->copy(ctx.reel_F_reks);
@@ -397,16 +344,15 @@ class OrbAdapter final : public IEngineAdapter {
     }
 
     /// cum_kappa is frame-relative: restart clears history AND re-anchors the frame to the current
-    /// orbitals with zero cumulative rotation. The next base map is then damped (arm=damp_next_).
+    /// orbitals with zero cumulative rotation. The next base map is then damped.
     void restart(const StepContext& ctx) override {
         engine_->reset();
         reanchor(ctx);
         damp_next_ = true;
     }
-    const char* name() const override { return "ORBITAL"; }
 
-    /// A9 rewind companion: the frame-relative history is stale once Ca_ is rewound, so flush it.
-    /// The frame itself is set by restore() from the best-iterate memento (paired in the pipeline).
+    /// The frame-relative history is stale once Ca_ is rewound, so flush it. History only;
+    /// restore() sets the frame.
     void on_rewind(const StepContext&) override { engine_->reset(); }
 
     /// Frame memento = the Ca_ref anchor + cumulative kappa.
@@ -430,7 +376,7 @@ class OrbAdapter final : public IEngineAdapter {
         return p ? *p : empty;
     }
 
-    /// Base map on the re-anchored frame. After a restart, a damped Newton step (alpha*Newton);
+    /// After a restart, a damped Newton step (alpha*Newton, alpha = orb_base_map_damp);
     /// otherwise the r-GDIIS cumulative trial (previous cumulative + Newton).
     std::vector<double> base_map(const std::vector<double>& nw, const StepContext& ctx) {
         std::vector<double> kappa(nw.size(), 0.0);
@@ -457,11 +403,9 @@ class OrbAdapter final : public IEngineAdapter {
     bool damp_next_ = false;  ///< the next base map after a restart is damped
 };
 
-/// Lockstep-contract self-check (plan Section 2.2). Pure delegation means the adapter's
-/// live-slot view IS the wrapped engine's history: this drives a full ring cycle
-/// (store past capacity -> smallest-|q| eviction), then drop_newest and reset, asserting
-/// count() and the coefficient-vector size stay in lockstep with the engine on both
-/// adapters. Returns true on pass. Exercised via the REKS_DIIS_ADAPTER_SELFCHECK env gate.
+/// Lockstep-contract self-check: drives a full ring cycle on both adapters (store past capacity
+/// -> eviction, then drop_newest and reset), asserting count() and the coefficient-vector size
+/// stay in lockstep with the wrapped engine.
 inline bool reks_diis_adapter_lockstep_selfcheck() {
     const int cap = 4;
 

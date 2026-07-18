@@ -1805,8 +1805,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             kept span for the vector to be retained. Default 0.1. -*/
         options.add_double("REKS_DIIS_COND_ANGLE_TOL", 0.1);
         /*- Chupin stale-drop threshold delta for the GVB-DIIS angle filter: drop any error
-            vector whose norm exceeds (1/delta) times the newest error norm (0 = off).
-            Default 1e-4. -*/
+            vector whose norm exceeds (1/sqrt(delta)) times the newest error norm (0 = off).
+            Default 1e-4, i.e. drop at 100 times the newest norm. -*/
         options.add_double("REKS_DIIS_COND_STALE_DELTA", 1e-4);
         /*- Bit-identity bypass boundary on cond(F) for the GVB-DIIS conditioning chain: at or
             below it the solve is bit-identical to the bare bordered-B; above it the SVD-on-F
@@ -1815,11 +1815,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Singular-value truncation rcond for the engaged SVD-on-F GVB-DIIS solve. Default
             1e-8. -*/
         options.add_double("REKS_DIIS_COND_SVD_RCOND", 1e-8);
-        /*- Coefficient-length bound |c|^2 for the GVB-DIIS conditioning chain (Pollock-Rebholz 2023
-            Thm 3.1). When a bypassed near-collinear solve returns |c|^2 above this bound the engaged
-            angle-filter + SVD-on-F path re-conditions the pruned set so |c| is bounded independent
-            of cond(F). Inert while |c|^2 stays within the bound. Default 1e3 (provisional; calibrated
-            at M-B against the real-molecule cond(F)/|c| measurement). -*/
+        /*- Coefficient-length bound |c|^2 for the GVB-DIIS conditioning chain. When a bypassed
+            near-collinear solve returns |c|^2 above this bound, the engaged angle-filter +
+            SVD-on-F path re-solves on the pruned set, whose rank-revealing solve suppresses the
+            large cancelling coefficients the bypassed Gram admits. Inert while |c|^2 stays within
+            the bound. Default 1e3 (provisional; calibrated at M-B against the real-molecule
+            cond(F)/|c| measurement). -*/
         options.add_double("REKS_DIIS_COND_COEFF_NORM_MAX", 1e3);
         /*- Enable the Tikhonov ridge policy on the engaged GVB-DIIS SVD path. Self-gating: the
             ridge is inert while the system bypasses. Default true. -*/
@@ -1858,13 +1859,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             replays the identical trajectory, so restarts beyond the first true one plus one
             confirmation are provably futile. Default 2. -*/
         options.add_int("REKS_DIIS_RESTART_BUDGET", 2);
-        /*- Stationary-floor acceptance channel for GVB-DIIS terminal evaluation: accept SCF
-            convergence at a quiesced, landed-on-best stationary floor whose residual gradient
-            cannot buy more than the energy tolerance (Newton decrement gorb^2/(2*B_floor) <=
-            E_CONVERGENCE; Boyd, Vandenberghe, Convex Optimization Sec. 9.5.3). The acceptance
-            path is not implemented; the option reserves the channel and has no effect.
-            Default false. -*/
-        options.add_bool("REKS_GVB_FLOOR_ACCEPT", false);
         /*- Enable the GVB-DIIS no-progress / cap-streak restart monitor. On a stalled fixed point
             (no new best gorb for the no-progress window) or a run of ORB step-cap fires it restarts
             the base map on a re-anchored best frame. Fires for CFM and ORB. Default true
@@ -1874,12 +1868,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             restarts the base map from best. Default 12 (Toth-Kelley 2015 bounded-progress window;
             calibrated at M-B). -*/
         options.add_int("REKS_DIIS_MON_CYCLE_WINDOW", 12);
-        /*- Superseded by REKS_DIIS_MON_CYCLE_WINDOW; exposed but unused by the cycle monitor.
-            Default 1e-7. -*/
-        options.add_double("REKS_DIIS_MON_CYCLE_STALL_TOL", 1e-7);
-        /*- Superseded by REKS_DIIS_MON_CYCLE_WINDOW; exposed but unused by the cycle monitor.
-            Default 5. -*/
-        options.add_int("REKS_DIIS_MON_CYCLE_STALL_MAX", 5);
         /*- Consecutive ORB step-cap fires before the GVB-DIIS cycle monitor restarts. Default 3. -*/
         options.add_int("REKS_DIIS_MON_CYCLE_CAP_STREAK", 3);
         /*- Damping factor alpha for the ORB GVB-DIIS re-anchored base-map step after a restart

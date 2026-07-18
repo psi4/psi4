@@ -38,13 +38,11 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
-#include <limits>
 
 namespace psi {
 namespace reks {
 
-/// Per-solve conditioning telemetry: env REKS_DIIS_CHAIN_TRACE != 0 prints a bypass/engaged line
-/// per solve (measurement of the bypass/engaged partition), independent of the debug level.
+/// True when REKS_DIIS_CHAIN_TRACE is set nonzero; read once, at the first call.
 inline bool diis_chain_trace() {
     static const bool v = [] {
         const char* e = std::getenv("REKS_DIIS_CHAIN_TRACE");
@@ -53,8 +51,7 @@ inline bool diis_chain_trace() {
     return v;
 }
 
-/// B1-SPEC self-check gate: env REKS_DIIS_B1_SELFCHECK != 0 runs the synthetic ill-conditioned
-/// check once at the first chain solve.
+/// True when REKS_DIIS_B1_SELFCHECK is set nonzero; read once, at the first call.
 inline bool diis_b1_selfcheck_enabled() {
     static const bool v = [] {
         const char* e = std::getenv("REKS_DIIS_B1_SELFCHECK");
@@ -64,28 +61,23 @@ inline bool diis_b1_selfcheck_enabled() {
 }
 
 /// @class DiisCore
-/// @brief Payload-agnostic DIIS history + solve core shared by the CFM and ORBITAL engines.
+/// @brief Payload-agnostic DIIS history and solve core.
 ///
-/// Owns ONLY the error vector, store sequence, and coefficient per slot (NO payload -- the
-/// payload SharedMatrix/kappa vector stays adapter-owned, keyed by the same physical slot and
-/// evicted in lockstep with the {wrote,evicted} StoreResult). Provides the store ring buffer
-/// (smallest-|q| eviction), the v22-order error Gram, the full-Gram bordered-B solve, and the
-/// Axis-A ConditioningChain solve + combine-dispatch.
+/// Owns only the error vector, store sequence, and coefficient per slot. The payload is
+/// owner-held, keyed by the same physical slot.
 class DiisCore {
    public:
-    /// Physical slots touched by the last store(): wrote = written slot; evicted = -1 unless a
-    /// slot was overwritten (ring full), in which case evicted == wrote (in-place overwrite).
+    /// Physical slots touched by the last store(): wrote = written slot.
     struct StoreResult {
         int wrote = -1;
-        int evicted = -1;
     };
 
     DiisCore() = default;
     DiisCore(int max_vectors, double e_max) : max_vectors_(max_vectors), e_max_(e_max) {}
 
-    /// Append the error vector to the ring. Computes last_max_error_ and assigns a monotone
-    /// sequence. When full, overwrites the smallest-|q| slot. Returns wrote/evicted slots so
-    /// the adapter mirrors its payload.
+    /// Appends error to the ring, setting last_max_error_ = max_k |error[k]|. Once the ring holds
+    /// max_vectors_ entries, overwrites the smallest-|q| slot. Precondition: every stored error
+    /// has the same length; err_size_ is taken from the last store and indexes every slot.
     StoreResult store(const std::vector<double>& error) {
         last_max_error_ = 0.0;
         for (double e : error) {
@@ -103,7 +95,6 @@ class DiisCore {
         if (static_cast<int>(hist_.size()) < max_vectors_) {
             hist_.push_back(std::move(slot));
             sr.wrote = static_cast<int>(hist_.size()) - 1;
-            sr.evicted = -1;
         } else {
             int min_idx = 0;
             double min_q = std::abs(hist_[0].q);
@@ -116,14 +107,13 @@ class DiisCore {
             }
             hist_[min_idx] = std::move(slot);
             sr.wrote = min_idx;
-            sr.evicted = min_idx;
         }
         last_store_idx_ = sr.wrote;
         return sr;
     }
 
-    /// Erase the most recently stored slot (target of the last store()). Returns the erased
-    /// physical slot so the adapter mirrors its payload; -1 if nothing was tracked.
+    /// Erases the slot written by the last store(), shifting the slots above it down. Returns the
+    /// erased index, or -1 if no store is tracked.
     int drop_newest() {
         int dropped = -1;
         if (last_store_idx_ >= 0 && last_store_idx_ < static_cast<int>(hist_.size())) {
@@ -142,7 +132,6 @@ class DiisCore {
     }
 
     int    count() const { return static_cast<int>(hist_.size()); }
-    int    err_size() const { return err_size_; }
     double last_max_error() const { return last_max_error_; }
     double last_c_norm_sq() const { return last_c_norm_sq_; }
 
@@ -153,7 +142,7 @@ class DiisCore {
         return q;
     }
 
-    /// Full error-Gram G_ij = <e_i, e_j> (v22 accumulation order; bit-identical).
+    /// Full error-Gram G_ij = <e_i, e_j>; the accumulation order is fixed (bit-reproducibility).
     std::vector<double> build_gram() const {
         const int n = count();
         const int es = err_size_;
@@ -168,18 +157,15 @@ class DiisCore {
         return G;
     }
 
-    /// Full-Gram bordered-B coefficients over all live slots (bypass path, Stage 3+).
-    std::pair<std::vector<double>, double> bordered_B() const {
-        std::vector<double> G = build_gram();
-        std::vector<double> c;
-        double c_norm_sq = 0.0;
-        diis_bordered_coefficients(G.data(), count(), c, c_norm_sq);
-        return {std::move(c), c_norm_sq};
+    /// Bordered-B coefficients over all live slots, unpruned. False on a singular system.
+    bool bordered_B(std::vector<double>& c, double& c_norm_sq) const {
+        const std::vector<double> G = build_gram();
+        return diis_bordered_coefficients(G.data(), count(), c, c_norm_sq);
     }
 
-    /// Engaged solve: constrained least squares by null-space elimination on the survivor
-    /// residual matrix F (SVD via C_DGELSS -> conditions on cond(F), not cond(F)^2). Returns the
-    /// survivor-indexed coefficients (size = survivors.size()) and |c|^2.
+    /// Constrained least squares over the survivor slots: their error vectors form the columns of
+    /// the residual matrix F, anchored on the newest-seq survivor. Returns c indexed by survivor
+    /// (size survivors.size()) and |c|^2.
     std::pair<std::vector<double>, double> constrained_lstsq_svd(
         const std::vector<int>& survivors, const std::vector<double>& weights,
         double tikhonov_delta, double svd_rcond) const {
@@ -203,12 +189,14 @@ class DiisCore {
         return {std::move(c), c_norm_sq};
     }
 
-    /// Solve through the Axis-A ConditioningChain, then dispatch the adapter-supplied combine.
-    /// Healthy Gram (cond(F) <= kappa_bypass) BYPASSES to the full-Gram bordered_B (bit-identical
-    /// to the bare v22 solve); an ill-conditioned Gram takes the SVD-on-F engaged solve. The
-    /// scattered size-n coefficient vector is uniform across both paths, so combine never sees
-    /// which path produced it. Returns a default-constructed payload (null/empty) when there are
-    /// < 2 vectors, the error is outside the radius, or the angle filter collapses to a plain step.
+    /// Solves for the coefficients through the ConditioningChain, then returns combine(c).
+    ///   cond(F) <= kappa_bypass -> BYPASS: bordered_B over all slots, no conditioning applied.
+    ///   otherwise               -> ENGAGED: constrained_lstsq_svd on the survivors.
+    /// A bypassed solve that is singular, or that returns |c|^2 > coeff_norm_max, is re-solved on
+    /// the engaged path.
+    /// c is size-n and slot-indexed on both paths, 0 on the slots the chain pruned. Returns a
+    /// default-constructed payload (no extrapolation) when n < 2, max|e| > e_max_, or the chain
+    /// leaves < 2 survivors.
     template <class CombineFn>
     auto extrapolate(const ConditioningChain& chain, const char* tag, CombineFn&& combine)
         -> decltype(combine(std::declval<const std::vector<double>&>())) {
@@ -232,7 +220,7 @@ class DiisCore {
         DiisView view{n, es, E.data(), seq.data(), G.data()};
         ConditionedSystem sys = chain.apply(view);
 
-        if (static_cast<int>(sys.survivors.size()) < 2) {  // angle filter collapsed -> plain step
+        if (static_cast<int>(sys.survivors.size()) < 2) {
             if (diis_chain_trace())
                 outfile->Printf("  [%s-CHAIN] n=%d path=PLAIN condF=%.6e surv=%d\n", tag, n,
                                 sys.cond_before, static_cast<int>(sys.survivors.size()));
@@ -241,38 +229,49 @@ class DiisCore {
 
         std::vector<double> c(n, 0.0);
         double c_norm_sq = 0.0;
-        if (!sys.engaged) {  // BYPASS: exact full-Gram bordered_B (bit-identical to v22)
-            auto rb = bordered_B();
-            c = std::move(rb.first);
-            c_norm_sq = rb.second;
+        if (!sys.engaged) {
+            const bool solved = bordered_B(c, c_norm_sq);
 
-            // Pollock-Rebholz length criterion (Thm 3.1): a bypassed near-collinear Gram can return
-            // an unbounded coefficient norm at healthy-looking cond(F). When |c|^2 exceeds the
-            // bound, re-condition on the engaged angle-filter + SVD-on-F path -- the pruned
-            // near-parallel set bounds |c| independent of cond(F). Inert while |c|^2 stays within
-            // the bound (bit-identical bypass preserved).
-            if (c_norm_sq > chain.coeff_norm_max()) {
-                const double c2_bypass = c_norm_sq;
-                ConditionedSystem esys = chain.apply_engaged(view);
-                if (static_cast<int>(esys.survivors.size()) < 2) {  // subspace degenerate -> base map
-                    if (diis_chain_trace())
-                        outfile->Printf("  [%s-CHAIN] n=%d path=LENGTH-COLLAPSE condF=%.6e c2=%.6e\n",
-                                        tag, n, esys.cond_before, c2_bypass);
-                    return Ret{};
-                }
-                auto re = constrained_lstsq_svd(esys.survivors, esys.weights, esys.tikhonov_delta,
-                                                chain.svd_rcond());
-                std::fill(c.begin(), c.end(), 0.0);
-                for (size_t a = 0; a < esys.survivors.size(); ++a) c[esys.survivors[a]] = re.first[a];
-                c_norm_sq = re.second;
-                sys = std::move(esys);
-                if (diis_chain_trace())
-                    outfile->Printf("  [%s-CHAIN] n=%d path=LENGTH-FILTER condF=%.6e c2 %.6e->%.6e "
-                                    "surv=%d\n",
-                                    tag, n, sys.cond_before, c2_bypass, c_norm_sq,
-                                    static_cast<int>(sys.survivors.size()));
+            // A bypassed solve is trusted only while both its preconditions hold: DGESV must
+            // factor the bordered system, and cond(F) <= kappa_bypass does not bound |c|, so a
+            // near-collinear Gram can still return |c|^2 > coeff_norm_max. Either failure routes
+            // to the pruned survivor set, which bounds |c| independent of cond(F).
+            if (!solved || c_norm_sq > chain.coeff_norm_max()) {
+                // Re-solve on the survivors; false if the chain leaves too few to extrapolate.
+                auto resolve_engaged = [&](const char* why, bool report_from) -> bool {
+                    const double c2_bypass = c_norm_sq;
+                    ConditionedSystem esys = chain.apply_engaged(view);
+                    if (static_cast<int>(esys.survivors.size()) < 2) {
+                        if (diis_chain_trace())
+                            outfile->Printf("  [%s-CHAIN] n=%d path=%s-COLLAPSE condF=%.6e\n",
+                                            tag, n, why, esys.cond_before);
+                        return false;
+                    }
+                    auto re = constrained_lstsq_svd(esys.survivors, esys.weights,
+                                                    esys.tikhonov_delta, chain.svd_rcond());
+                    std::fill(c.begin(), c.end(), 0.0);
+                    for (size_t a = 0; a < esys.survivors.size(); ++a)
+                        c[esys.survivors[a]] = re.first[a];
+                    c_norm_sq = re.second;
+                    sys = std::move(esys);
+                    if (diis_chain_trace()) {
+                        if (report_from)
+                            outfile->Printf("  [%s-CHAIN] n=%d path=%s-FILTER condF=%.6e "
+                                            "c2 %.6e->%.6e surv=%d\n",
+                                            tag, n, why, sys.cond_before, c2_bypass, c_norm_sq,
+                                            static_cast<int>(sys.survivors.size()));
+                        else
+                            outfile->Printf("  [%s-CHAIN] n=%d path=%s-FILTER condF=%.6e "
+                                            "c2=%.6e surv=%d\n",
+                                            tag, n, why, sys.cond_before, c_norm_sq,
+                                            static_cast<int>(sys.survivors.size()));
+                    }
+                    return true;
+                };
+                // Singular carries no |c|^2 to report: c is all-zero, not a measured norm.
+                if (!resolve_engaged(solved ? "LENGTH" : "SINGULAR", solved)) return Ret{};
             }
-        } else {             // ENGAGED: SVD-on-F, scatter survivor coeffs to full size-n
+        } else {
             auto re = constrained_lstsq_svd(sys.survivors, sys.weights, sys.tikhonov_delta,
                                             chain.svd_rcond());
             for (size_t a = 0; a < sys.survivors.size(); ++a) c[sys.survivors[a]] = re.first[a];
@@ -290,7 +289,6 @@ class DiisCore {
     }
 
    private:
-    /// One-shot B1-SPEC self-check when REKS_DIIS_B1_SELFCHECK is set.
     static void run_b1_selfcheck_once() {
         static const bool done = [] { return diis_b1_spec_selfcheck(); }();
         (void)done;
@@ -298,8 +296,8 @@ class DiisCore {
 
     struct Slot {
         std::vector<double> error;
-        double q = 0.0;
-        long   seq = 0;  ///< monotone store sequence (larger = newer); survives min-|q| eviction
+        double q = 0.0;  ///< coefficient from the last extrapolate(), 0 until then
+        long   seq = 0;  ///< store order (larger = newer); not the slot order once eviction starts
     };
 
     int    max_vectors_ = 10;
@@ -311,6 +309,52 @@ class DiisCore {
     double last_max_error_ = 0.0;
     double last_c_norm_sq_ = 0.0;
 };
+
+/// Bordered-solve contract self-check: c is sized count() on every path, and a singular Gram is
+/// reported rather than silently returning an unsized c.
+///   healthy : n = 2..10 diagonally dominant errors -> solve succeeds, sum_i c_i = 1
+///   singular: a bitwise-duplicated error vector makes two Gram rows bitwise equal, so LU
+///             subtracts them to exact zeros and DGESV reports an exactly singular factor
+inline bool reks_diis_core_bordered_selfcheck() {
+    const int es = 12;
+    auto make_error = [es](int i) {
+        std::vector<double> e(es, 0.0);
+        for (int k = 0; k < es; ++k) e[k] = 0.01 * (i + 1) * (k + 1);
+        e[i % es] += 1.0 + 0.1 * i;
+        return e;
+    };
+
+    for (int n = 2; n <= 10; ++n) {
+        DiisCore core(n, 1e30);
+        for (int i = 0; i < n; ++i) core.store(make_error(i));
+        std::vector<double> c;
+        double c_norm_sq = -1.0;
+        const bool solved = core.bordered_B(c, c_norm_sq);
+        if (static_cast<int>(c.size()) != core.count()) return false;
+        if (!solved || c_norm_sq < 0.0) return false;
+        double sum = 0.0;
+        for (double ci : c) sum += ci;
+        if (std::abs(sum - 1.0) > 1e-8) return false;
+    }
+
+    {
+        DiisCore core(4, 1e30);
+        std::vector<double> dup(es, 0.0);
+        dup[0] = 0.3; dup[1] = -0.2; dup[2] = 0.5;
+        std::vector<double> other(es, 0.0);
+        other[0] = 0.7; other[1] = 0.1; other[2] = -0.4;
+        core.store(dup);
+        core.store(other);
+        core.store(dup);
+        std::vector<double> c;
+        double c_norm_sq = -1.0;
+        const bool solved = core.bordered_B(c, c_norm_sq);
+        if (static_cast<int>(c.size()) != core.count()) return false;
+        if (solved) return false;
+    }
+
+    return true;
+}
 
 }  // namespace reks
 }  // namespace psi

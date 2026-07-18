@@ -36,14 +36,12 @@
 namespace psi {
 namespace reks {
 
-/// Outcome-state authority for the GVB-DIIS driver: the per-step energy-descent veto input
-/// (Fletcher-Leyffer 2002 filter acceptance; Host et al. 2008 SCF energy acceptance), the
-/// energy-band departure adjudicator (basin transition B vs localization signature S), and the
-/// restart budget (determinism argument). Queries only -- it emits no directives; the controller
-/// stays the trajectory-decision authority, the driver the execution authority. S and B are
-/// COMPUTED predicates on the current observation, never stored state.
+/// Outcome-state adjudicator: energy descent, the energy-band departure verdicts (basin
+/// transition B vs localization signature S), and the restart budget. E_sa and fon_disp (FON
+/// displacement from the best iterate) enter through observe(); E_best and g_best are the
+/// on_capture() mirrors; tau_E, theta_f and B_floor come from configure().
 ///
-///   band = max(tau_E, g_best^2 / (2 B_floor))   energy resolution of the floor
+///   band = max(tau_E, g_best^2 / (2 B_floor))   [g^2/(2B): quadratic-model energy at curvature B]
 ///   B    = (E_sa <= E_best - band) AND (fon_disp >= theta_f)
 ///   S    = (E_sa <  E_best - band) AND (fon_disp <  theta_f)
 ///          AND (g_best^2 / (2 B_floor) <= tau_E)          [stationary-grade best]
@@ -60,7 +58,6 @@ class OutcomeGuard {
         progress_eps_ = progress_eps;
     }
 
-    /// Re-init at GVB-DIIS activation.
     void arm() {
         prev_e_sa_ = nan_();
         best_e_sa_ = 0.0;
@@ -72,18 +69,14 @@ class OutcomeGuard {
         have_cur_ = false;
         cur_e_sa_ = nan_();
         cur_fon_disp_ = 0.0;
-        cur_gorb_ = 0.0;
-        iteration_ = 0;
     }
 
-    /// Per-iteration observation (null steps included): rolls prev_e_sa_ to the previous frame's
-    /// E_SA and advances the latch clock (latch clears after B false for latch_grace iterations).
-    void observe(double E_sa, double fon_disp, double gorb, int iteration) {
+    /// Must be called every iteration, null steps included, else energy_descent() compares
+    /// non-adjacent frames. Latch clears after latch_grace consecutive B-false iterations.
+    void observe(double E_sa, double fon_disp) {
         if (have_cur_) prev_e_sa_ = cur_e_sa_;
         cur_e_sa_ = E_sa;
         cur_fon_disp_ = fon_disp;
-        cur_gorb_ = gorb;
-        iteration_ = iteration;
         have_cur_ = true;
         if (basin_latch_) {
             if (b_raw()) {
@@ -95,8 +88,6 @@ class OutcomeGuard {
         }
     }
 
-    /// Best mirrors + the improvement clock: a sufficient decrease of best (F2 test) resets the
-    /// restart budget.
     void on_capture(double E_sa, double gorb) {
         if (best_gorb_mirror_ >= 0.0 && gorb <= (1.0 - progress_eps_) * best_gorb_mirror_)
             restarts_since_improvement_ = 0;
@@ -104,8 +95,7 @@ class OutcomeGuard {
         best_gorb_mirror_ = gorb;
     }
 
-    /// B-execution notification: best invalidated, latch set, budget reset (the new basin gets
-    /// the full recovery machinery).
+    /// Precondition: an executed basin transition (B) -- b_fire_count_ counts these.
     void on_best_invalidated() {
         best_e_sa_ = 0.0;
         best_gorb_mirror_ = -1.0;
@@ -115,25 +105,19 @@ class OutcomeGuard {
         restarts_since_improvement_ = 0;
     }
 
-    /// A monitor-driven restart executed without sufficient improvement of best (S-refusal
-    /// restarts count too).
     void on_monitor_restart() { ++restarts_since_improvement_; }
 
-    /// F4 quiescence: monitor verdicts are silenced once the budget is exhausted.
     bool budget_exhausted() const { return restarts_since_improvement_ >= restart_budget_; }
 
-    /// Veto input: genuine SA-energy descent beyond the gate resolution vs the previous frame.
+    /// False on the first observation (no previous frame).
     bool energy_descent() const {
         return have_cur_ && !std::isnan(prev_e_sa_) && cur_e_sa_ <= prev_e_sa_ - tau_e_;
     }
 
-    /// B AND latch clear: execute the basin-transition re-baseline.
     bool basin_transition_fire() const { return b_raw() && !basin_latch_; }
 
-    /// S: FON-silent departure below a stationary-grade best.
     bool localization_signature() const { return s_raw(); }
 
-    /// Capture refusal: S holds, or a B-true iteration of a latched transition.
     bool refuse_capture() const { return s_raw() || (basin_latch_ && b_raw()); }
 
     int b_fire_count() const { return b_fire_count_; }
@@ -144,8 +128,6 @@ class OutcomeGuard {
 
     bool best_set() const { return best_gorb_mirror_ >= 0.0; }
 
-    /// Energy resolution of the floor: quadratic-model content of the best residual gradient
-    /// with the solver's own floored curvature.
     double band() const {
         return std::max(tau_e_, best_gorb_mirror_ * best_gorb_mirror_ / (2.0 * b_floor_));
     }
@@ -161,7 +143,6 @@ class OutcomeGuard {
                best_gorb_mirror_ * best_gorb_mirror_ / (2.0 * b_floor_) <= tau_e_;
     }
 
-    // configuration
     double tau_e_ = 1e-7;
     double theta_f_ = 0.1;
     double b_floor_ = 0.1;
@@ -169,21 +150,17 @@ class OutcomeGuard {
     int    restart_budget_ = 2;
     double progress_eps_ = 1e-2;
 
-    // outcome state
     double prev_e_sa_ = std::numeric_limits<double>::quiet_NaN();
     double best_e_sa_ = 0.0;
-    double best_gorb_mirror_ = -1.0;
+    double best_gorb_mirror_ = -1.0;  ///< < 0 marks best unset; best_e_sa_ is meaningless then
     bool   basin_latch_ = false;
     int    latch_clear_streak_ = 0;
     int    b_fire_count_ = 0;
     int    restarts_since_improvement_ = 0;
 
-    // current observation
     bool   have_cur_ = false;
     double cur_e_sa_ = std::numeric_limits<double>::quiet_NaN();
     double cur_fon_disp_ = 0.0;
-    double cur_gorb_ = 0.0;
-    int    iteration_ = 0;
 };
 
 }  // namespace reks
