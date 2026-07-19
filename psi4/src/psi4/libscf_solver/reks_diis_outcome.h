@@ -66,6 +66,9 @@ class OutcomeGuard {
         latch_clear_streak_ = 0;
         b_fire_count_ = 0;
         restarts_since_improvement_ = 0;
+        landing_set_ = false;
+        landing_e_ = 0.0;
+        landing_g_ = -1.0;
         have_cur_ = false;
         cur_e_sa_ = nan_();
         cur_fon_disp_ = 0.0;
@@ -103,9 +106,27 @@ class OutcomeGuard {
         latch_clear_streak_ = 0;
         ++b_fire_count_;
         restarts_since_improvement_ = 0;
+        landing_set_ = false;
+        landing_e_ = 0.0;
+        landing_g_ = -1.0;
     }
 
     void on_monitor_restart() { ++restarts_since_improvement_; }
+
+    /// True when (E_best, gorb_best) matches the previously recorded landing within relative
+    /// tolerance 1e-12 (post-rewind re-measures recapture noise-twin bests ~1e-13 apart).
+    bool landing_repeat(double E_best, double gorb_best) const {
+        return landing_set_ &&
+               std::abs(E_best - landing_e_) <= 1e-12 * std::max(1.0, std::abs(E_best)) &&
+               std::abs(gorb_best - landing_g_) <= 1e-12 * gorb_best;
+    }
+
+    /// Record a rewind-landing fingerprint (stored best E_SA + gorb).
+    void record_landing(double E_best, double gorb_best) {
+        landing_set_ = true;
+        landing_e_ = E_best;
+        landing_g_ = gorb_best;
+    }
 
     bool budget_exhausted() const { return restarts_since_improvement_ >= restart_budget_; }
 
@@ -157,6 +178,9 @@ class OutcomeGuard {
     int    latch_clear_streak_ = 0;
     int    b_fire_count_ = 0;
     int    restarts_since_improvement_ = 0;
+    bool   landing_set_ = false;   ///< a rewind-landing fingerprint is recorded
+    double landing_e_ = 0.0;       ///< best E_SA at the last recorded landing
+    double landing_g_ = -1.0;      ///< best gorb at the last recorded landing
 
     bool   have_cur_ = false;
     double cur_e_sa_ = std::numeric_limits<double>::quiet_NaN();

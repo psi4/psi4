@@ -404,7 +404,10 @@ class REKS : public HF {
 
     /// Restore the best iterate (orbitals, FONs, engine frame), flush the engine's DIIS history,
     /// flag the null step, set the next verdict reference to gvb_best_gorb_, record the witness.
-    void execute_landed_rewind(GvbReportWitness witness);
+    /// retain_history keeps the subspace minus its newest vector instead of flushing; for the
+    /// frame-relative ORB history it holds only when the best memento anchor bitwise-matches
+    /// the current anchor.
+    void execute_landed_rewind(GvbReportWitness witness, bool retain_history = false);
     /// Apply the witness to the reported (E, Dnorm) pair: BEST publishes gvb_best_gorb_ through
     /// gvb_diis_gorb_norm_ and arms the one-shot compute_E override with gvb_best_E_;
     /// CURRENT/REJECTED disarm the override.
@@ -415,7 +418,11 @@ class REKS : public HF {
     double gvb_d_conv_ = 1e-5;                     ///< D_CONVERGENCE option
     double gvb_e_conv_ = 1e-6;                     ///< E_CONVERGENCE option
     int gvb_scf_maxiter_ = 0;                      ///< MAXITER option
-    bool gvb_quiesce_landed_ = false;              ///< Quiesce rewind-to-best done (reset on basin transition)
+    /// Anti-cycling ladder past the restart budget: ARMED -> RETAIN (rewind to best keeping
+    /// the DIIS subspace, damped base map) -> FALLBACK (live DIIS, monitor verdicts
+    /// discarded). Reset at activation and on basin transition.
+    enum class QuiesceLadder { ARMED, RETAIN, FALLBACK };
+    QuiesceLadder gvb_quiesce_ladder_ = QuiesceLadder::ARMED;
     double diis_orb_base_map_damp_ = 0.6;          ///< ORB re-anchored base-map damping alpha
 
     /// Orbital-rotation DIIS (Ionova & Carter 1995; Sethio et al. 2024); coexists with

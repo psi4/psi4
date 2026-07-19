@@ -55,6 +55,7 @@
 #include <tuple>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace psi {
 namespace scf {
@@ -4120,8 +4121,21 @@ void REKS::form_G() {
     timer_off("REKS: form_G");
 }
 
+// Bitwise equality of two matrices (dims + payload).
+static bool matrix_bitwise_equal(const SharedMatrix& A, const SharedMatrix& B) {
+    if (!A || !B) return false;
+    if (A->nirrep() != B->nirrep()) return false;
+    for (int h = 0; h < A->nirrep(); ++h) {
+        if (A->rowdim(h) != B->rowdim(h) || A->coldim(h) != B->coldim(h)) return false;
+        const size_t n = static_cast<size_t>(A->rowdim(h)) * A->coldim(h);
+        if (n && std::memcmp(A->pointer(h)[0], B->pointer(h)[0], n * sizeof(double)) != 0)
+            return false;
+    }
+    return true;
+}
+
 // Rejected step = null step (Conn-Gould-Toint).
-void REKS::execute_landed_rewind(GvbReportWitness witness) {
+void REKS::execute_landed_rewind(GvbReportWitness witness, bool retain_history) {
     Ca_->copy(gvb_best_Ca_);
     Cb_->copy(gvb_best_Ca_);
     restore_all_fons(gvb_best_fons_);
@@ -4129,8 +4143,16 @@ void REKS::execute_landed_rewind(GvbReportWitness witness) {
     ctx.Ca = &Ca_;
     ctx.Ca_ref = &Ca_ref_;
     ctx.cum_kappa = &orbital_diis_cum_kappa_;
+    // Frame guard: a frame-relative (ORB) history survives only in its own anchor frame.
+    bool retain = retain_history;
+    if (retain && gvb_best_engine_memento_.Ca_ref &&
+        !matrix_bitwise_equal(gvb_best_engine_memento_.Ca_ref, Ca_ref_))
+        retain = false;
     diis_controller_.active()->restore(gvb_best_engine_memento_, ctx);
-    diis_controller_.active()->on_rewind(ctx);
+    if (retain)
+        diis_controller_.active()->on_rewind_retain(ctx);
+    else
+        diis_controller_.active()->on_rewind(ctx);
     gvb_last_rollback_iter_ = iteration_;
     gvb_null_step_ = true;
     gvb_prev_gorb_ = gvb_best_gorb_;
@@ -4401,7 +4423,7 @@ void REKS::form_F() {
             gvb_activation_gorb_ = -1.0;
             gvb_report_witness_ = GvbReportWitness::CURRENT;
             gvb_report_E_override_armed_ = false;
-            gvb_quiesce_landed_ = false;
+            gvb_quiesce_ladder_ = QuiesceLadder::ARMED;
             gvb_gate_streak_ = 0;
             diis_controller_.arm();
             outcome_guard_.arm();
@@ -4507,7 +4529,7 @@ void REKS::form_F() {
             gvb_best_engine_memento_ = reks::EngineMemento{};
             outcome_guard_.on_best_invalidated();
             diis_controller_.arm();
-            gvb_quiesce_landed_ = false;
+            gvb_quiesce_ladder_ = QuiesceLadder::ARMED;
             outfile->Printf(
                 "  [DIIS-CTRL] iter=%d BASIN TRANSITION #%d: FON branch moved (fon_disp %.3e), "
                 "re-baseline from current frame\n",
@@ -4541,26 +4563,55 @@ void REKS::form_F() {
                 act.rewind = true;
             }
 
-            // Quiescence: past the restart budget, monitor verdicts are telemetry only -- one
-            // final landing on best. Structural directives (basin transition, swap, IPR) stay live.
+            // Quiescence ladder: past the restart budget, monitor verdicts escalate
+            // deterministically. RETAIN: rewind to best keeping the DIIS subspace minus its
+            // newest vector (damped base map) -- the surviving history breaks the rewind
+            // replay. FALLBACK: once a landing recurs on an unchanged best in RETAIN, DIIS
+            // keeps running with monitor verdicts discarded until convergence or MAXITER.
+            // Structural directives (basin transition, swap, IPR) stay live throughout.
             const bool quiesced = outcome_guard_.budget_exhausted();
-            if (quiesced && (act.rewind || act.restart)) {
-                if (!gvb_quiesce_landed_) {
-                    gvb_quiesce_landed_ = true;
+            if (gvb_quiesce_ladder_ == QuiesceLadder::FALLBACK) {
+                // Verdicts discarded.
+            } else if (quiesced && (act.rewind || act.restart)) {
+                if (gvb_quiesce_ladder_ == QuiesceLadder::RETAIN &&
+                    outcome_guard_.landing_repeat(gvb_best_E_, gvb_best_gorb_)) {
+                    gvb_quiesce_ladder_ = QuiesceLadder::FALLBACK;
+                    outfile->Printf(
+                        "  [DIIS-CTRL] iter=%d QUIESCE FALLBACK: retain restart landed on an "
+                        "unchanged best; monitor verdicts discarded until convergence or "
+                        "MAXITER (%s)\n",
+                        iteration_, act.reason);
+                } else {
+                    gvb_quiesce_ladder_ = QuiesceLadder::RETAIN;
                     if (gvb_best_Ca_ && gvb_best_gorb_ >= 0.0 &&
                         gvb_best_gorb_ < gvb_diis_gorb_norm_) {
-                        execute_landed_rewind(GvbReportWitness::BEST);
+                        execute_landed_rewind(GvbReportWitness::BEST, /*retain_history=*/true);
+                        outcome_guard_.record_landing(gvb_best_E_, gvb_best_gorb_);
                     }
                     outfile->Printf(
-                        "  [DIIS-CTRL] iter=%d QUIESCE: restart budget exhausted (%d without "
-                        "sufficient improvement); monitor verdicts suppressed (%s)\n",
+                        "  [DIIS-CTRL] iter=%d QUIESCE RETAIN: restart budget exhausted (%d); "
+                        "rewind to best keeping DIIS history (%s)\n",
                         iteration_, outcome_guard_.restarts_since_improvement(), act.reason);
                 }
             } else {
                 if (act.rewind) {
                     const double gorb_bad = gvb_diis_gorb_norm_;
                     const double prev_ref = gvb_prev_gorb_;
+                    // A rewind-only landing on the same best as the previous landing replays a
+                    // deterministic transient: count it toward the restart budget. A co-fired
+                    // restart already counts below; the first landing on a given best is free.
+                    const bool repeat_landing =
+                        !act.restart && outcome_guard_.landing_repeat(gvb_best_E_, gvb_best_gorb_);
                     execute_landed_rewind(GvbReportWitness::REJECTED);
+                    outcome_guard_.record_landing(gvb_best_E_, gvb_best_gorb_);
+                    if (repeat_landing) {
+                        outcome_guard_.on_monitor_restart();
+                        outfile->Printf(
+                            "  [DIIS-CTRL] iter=%d REWIND_REPEAT: landing on unchanged best "
+                            "(gorb %.3e) counted toward restart budget (%d)\n",
+                            iteration_, gvb_best_gorb_,
+                            outcome_guard_.restarts_since_improvement());
+                    }
                     ++gvb_verdict_trips_;
                     if (reks_debug_ >= 1)
                         outfile->Printf(

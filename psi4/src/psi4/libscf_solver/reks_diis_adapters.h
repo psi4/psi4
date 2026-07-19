@@ -106,6 +106,9 @@ class IEngineAdapter {
     virtual void restart(const StepContext& ctx) = 0;
     /// A9 rewind companion: reconcile history/frame after Ca_/FONs are rewound to best.
     virtual void on_rewind(const StepContext& ctx) = 0;
+    /// Retain-mode rewind: keep the extrapolation subspace across the rewind. Caller
+    /// guarantees the frame matches the retained history.
+    virtual void on_rewind_retain(const StepContext& ctx) { on_rewind(ctx); }
     /// Capture / restore the frame memento for a best-iterate rewind.
     virtual EngineMemento snapshot(const StepContext& ctx) const = 0;
     virtual void restore(const EngineMemento& m, const StepContext& ctx) = 0;
@@ -354,6 +357,12 @@ class OrbAdapter final : public IEngineAdapter {
     /// The frame-relative history is stale once Ca_ is rewound, so flush it. History only;
     /// restore() sets the frame.
     void on_rewind(const StepContext&) override { engine_->reset(); }
+    /// Retain rewind (caller verified the anchor frame matches): keep the subspace, drop only
+    /// the newest vector; the next base map is damped.
+    void on_rewind_retain(const StepContext&) override {
+        engine_->drop_newest();
+        damp_next_ = true;
+    }
 
     /// Frame memento = the Ca_ref anchor + cumulative kappa.
     EngineMemento snapshot(const StepContext& ctx) const override {
