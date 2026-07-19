@@ -7,7 +7,7 @@ TEST_NAME  = 'hf_h2_2sa_3si_gvbdiis_orb'
 R_VALUES   = [1.6]
 N_ATOMS    = 2
 OUT_DIR    = os.getcwd()
-OPTS       = {'basis': '6-31g(d)', 'scf_type': 'pk', 'reference': 'reks', 'df_scf_guess': False, 'maxiter': 150, 'e_convergence': 8, 'd_convergence': 6, 'dft_grid_name': 'SG1', 'scf_initial_accelerator': 'NONE', 'scf_initial_start_diis_transition': 0.1, 'scf_initial_finish_diis_transition': 0.0001, 'diis': False, 'diis_start': 1, 'diis_max_vecs': 10, 'diis_rms_error': True, 'soscf': False, 'soscf_start_convergence': 0.01, 'damping_percentage': 0.0, 'level_shift_cutoff': 0.0, 'reks_debug': 1, 'fail_on_maxiter': False, 'level_shift': 0.6, 'level_shift_adapt': True, 'reks_use_trah': False, 'reks_gvb_diis': True, 'guess': 'SAD', 'reks': [2, 2, 0], 'reks_sa_weights': [0.5, 0.5], 'reks_diis_formulation': 'ORBITAL'}
+OPTS       = {'basis': '6-31g(d)', 'scf_type': 'pk', 'reference': 'reks', 'df_scf_guess': False, 'maxiter': 150, 'e_convergence': 8, 'd_convergence': 8, 'dft_grid_name': 'SG1', 'scf_initial_accelerator': 'NONE', 'scf_initial_start_diis_transition': 0.1, 'scf_initial_finish_diis_transition': 0.0001, 'diis': False, 'diis_start': 1, 'diis_max_vecs': 10, 'diis_rms_error': True, 'soscf': False, 'soscf_start_convergence': 0.01, 'damping_percentage': 0.0, 'level_shift_cutoff': 0.0, 'reks_debug': 1, 'fail_on_maxiter': False, 'level_shift': 0.6, 'level_shift_adapt': True, 'reks_use_trah': False, 'reks_gvb_diis': True, 'guess': 'SAD', 'reks': [2, 2, 0], 'reks_sa_weights': [0.5, 0.5], 'reks_diis_formulation': 'ORBITAL'}
 FUNCTIONAL = 'hf'
 MODES      = ["cold", "read"]
 
@@ -17,7 +17,7 @@ ATOL_FON  = 1e-05
 ATOL_GRAD = 1e-05
 PENALTY_TOL = 0.05
 
-REF = {'cold': {'R=1.6000': {'E_sa': -0.8365558598934775, 'n_iter': 8, 'fon': {'n0_0_1': 1.6637064166496178}, 'E_si': {'K0_S0': -1.018313120130649, 'K0_S1': -0.6547985996563058, 'K0_S2': -0.5664970731166782}}}}
+REF = {'cold': {'R=1.6000': {'E_sa': -0.8365558598934768, 'n_iter': 12, 'fon': {'n0_0_1': 1.6637064057131719}, 'E_si': {'K0_S0': -1.0183131230781153, 'K0_S1': -0.6547985967088382, 'K0_S2': -0.5664970726705535}}}}
 
 
 def make_mol(R):

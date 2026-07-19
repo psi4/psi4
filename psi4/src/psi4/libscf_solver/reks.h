@@ -363,7 +363,7 @@ class REKS : public HF {
     bool use_plain_ = false;                   ///< No accelerator: plain F_reks diag + FON Newton
     reks::GVBDIISEngine gvb_diis_;             ///< DIIS engine (F^g storage + extrapolation)
     SharedMatrix F_gen_;                       ///< Cached generalized Fock for reuse within the iter
-    double gvb_diis_gorb_norm_ = 0.0;          ///< Full orbital gradient norm for convergence
+    double gvb_diis_gorb_norm_ = 0.0;          ///< Orbital gradient Frobenius norm ||g_orb||_F (not rms)
     bool gvb_diis_had_swaps_ = false;          ///< Prev-iter orbital swaps occurred
     int gvb_diis_start_ = 5;                   ///< First iteration to use F^g (burn-in with F_reks)
     bool gvb_fon_initialized_ = false;         ///< First gvb_fon_step() call sets FON=1.0
@@ -389,6 +389,19 @@ class REKS : public HF {
     bool gvb_report_E_override_armed_ = false;     ///< One-shot compute_E return override (BEST pair)
     double gvb_report_E_override_ = 0.0;
 
+    /// Frobenius orbital gradient -> rms per matrix element (D_CONVERGENCE units).
+    double gorb_rms(double gorb_fro) const { return gorb_fro / nmopi_[0]; }
+
+    /// Persistence latch: streak of consecutive iterations where both
+    /// |dE| < E_CONVERGENCE and rms < D_CONVERGENCE hold.
+    int gvb_gate_streak_ = 0;                      ///< Consecutive joint-pass iterations
+    int gvb_gate_streak_iter_ = -1;                ///< iteration_ of the last streak update
+    double gvb_gate_E_cur_ = 0.0;                  ///< compute_E return this iteration
+    double gvb_gate_E_prev_ = 0.0;                 ///< compute_E return the previous iteration
+    double gvb_gate_dE_ = 0.0;                     ///< gvb_gate_E_cur_ - gvb_gate_E_prev_
+    bool gvb_gate_dE_valid_ = false;               ///< A previous-iteration energy exists
+    int gvb_gate_E_iter_ = -1;                     ///< iteration_ of the last energy record
+
     /// Restore the best iterate (orbitals, FONs, engine frame), flush the engine's DIIS history,
     /// flag the null step, set the next verdict reference to gvb_best_gorb_, record the witness.
     void execute_landed_rewind(GvbReportWitness witness);
@@ -400,6 +413,7 @@ class REKS : public HF {
     reks::DiisController diis_controller_;
     reks::OutcomeGuard outcome_guard_;
     double gvb_d_conv_ = 1e-5;                     ///< D_CONVERGENCE option
+    double gvb_e_conv_ = 1e-6;                     ///< E_CONVERGENCE option
     int gvb_scf_maxiter_ = 0;                      ///< MAXITER option
     bool gvb_quiesce_landed_ = false;              ///< Quiesce rewind-to-best done (reset on basin transition)
     double diis_orb_base_map_damp_ = 0.6;          ///< ORB re-anchored base-map damping alpha
@@ -416,8 +430,6 @@ class REKS : public HF {
     SharedMatrix Ca_ref_;
     std::vector<double> orbital_diis_cum_kappa_;   ///< Packed non-redundant pairs (size n_nonred)
     bool orbital_runtime_active_ = false;          ///< ORBITAL formulation live (vs CFM fall-back)
-    /// Iteration at which the ORBITAL->CFM fall-back fired (-1 = never).
-    int orbital_fallback_iter_ = -1;
     /// Previous ORBITAL step's cap-fire flag.
     bool orbital_cap_fired_this_iter_ = false;
     /// FON snapshot at ORBITAL activation; restored on formulation switch.

@@ -2697,6 +2697,7 @@ void REKS::reks_common_init() {
         dcfg.svd_rcond         = options_.get_double("REKS_DIIS_COND_SVD_RCOND");
         dcfg.coeff_norm_max    = options_.get_double("REKS_DIIS_COND_COEFF_NORM_MAX");
         dcfg.cond_tikhonov     = options_.get_bool("REKS_DIIS_COND_TIKHONOV");
+        dcfg.tikhonov_scale    = options_.get_double("REKS_DIIS_COND_TIKHONOV_SCALE");
         dcfg.mon_verdict       = options_.get_bool("REKS_GVB_ROBUST_VERDICT");
         dcfg.verdict_rho       = options_.get_double("REKS_DIIS_MON_VERDICT_RHO");
         dcfg.verdict_rewind_streak = options_.get_int("REKS_DIIS_MON_VERDICT_STREAK");
@@ -2715,6 +2716,7 @@ void REKS::reks_common_init() {
         diis_controller_.configure(dcfg);
         diis_controller_.bind(&cfm_adapter_, &orb_adapter_);
         gvb_d_conv_ = options_.get_double("D_CONVERGENCE");
+        gvb_e_conv_ = options_.get_double("E_CONVERGENCE");
         gvb_scf_maxiter_ = options_.get_int("MAXITER");
         outcome_guard_.configure(options_.get_double("E_CONVERGENCE"), dcfg.fon_branch_tol,
                                  dcfg.B_floor, dcfg.mon_grace, dcfg.restart_budget,
@@ -4133,6 +4135,7 @@ void REKS::execute_landed_rewind(GvbReportWitness witness) {
     gvb_null_step_ = true;
     gvb_prev_gorb_ = gvb_best_gorb_;
     gvb_report_witness_ = witness;
+    gvb_gate_streak_ = 0;
 }
 
 void REKS::gvb_report_pair(GvbReportWitness witness) {
@@ -4284,7 +4287,8 @@ void REKS::form_F() {
     // PGC: KKT boundary stationarity check. all_boundary holds when every pool
     // FON is pinned at a bound with the gradient pointing into the wall:
     //   FON >= 2 - eps and g < 0 (upper), or FON <= eps and g > 0 (lower).
-    if (use_trah_ && iteration_ > 0) {
+    // Suppressed once GVB-DIIS is active: its form_FDSmSDF branch owns the reported rms.
+    if (use_trah_ && !gvb_diis_active_ && iteration_ > 0) {
         int n_fon_pgc = static_cast<int>(sa_cassette_.geminals_active[0].size());
         // Pool-sized engine gradient: g_fon_pgc[k] is geminal geminals_active[0][k].
         auto g_fon_pgc = reks::REKSGradientEngine::compute_fon_gradient(
@@ -4398,6 +4402,7 @@ void REKS::form_F() {
             gvb_report_witness_ = GvbReportWitness::CURRENT;
             gvb_report_E_override_armed_ = false;
             gvb_quiesce_landed_ = false;
+            gvb_gate_streak_ = 0;
             diis_controller_.arm();
             outcome_guard_.arm();
 
@@ -4473,7 +4478,7 @@ void REKS::form_F() {
         // lower well against a stationary-grade best) -- land on best (null step) and restart the
         // accelerator instead. Supersedes the iterate, so the monitor review below is skipped.
         bool s_adjudicated = false;
-        if (gvb_diis_gorb_norm_ < gvb_d_conv_ && outcome_guard_.localization_signature()) {
+        if (gorb_rms(gvb_diis_gorb_norm_) < gvb_d_conv_ && outcome_guard_.localization_signature()) {
             const double gorb_refused = gvb_diis_gorb_norm_;
             execute_landed_rewind(GvbReportWitness::BEST);
             // Past the restart budget the refusal keeps the rewind but drops the accelerator
@@ -4531,7 +4536,7 @@ void REKS::form_F() {
             // Safeguarded restart (Toth-Kelley 2015): a monitor-driven restart re-anchors from the
             // best iterate, so co-fire a rewind-to-best when best is strictly below the current
             // frame.
-            if (act.restart && !act.switch_formulation && traj.best_available &&
+            if (act.restart && traj.best_available &&
                 traj.best_gorb >= 0.0 && traj.best_gorb < traj.gorb) {
                 act.rewind = true;
             }
@@ -4539,7 +4544,7 @@ void REKS::form_F() {
             // Quiescence: past the restart budget, monitor verdicts are telemetry only -- one
             // final landing on best. Structural directives (basin transition, swap, IPR) stay live.
             const bool quiesced = outcome_guard_.budget_exhausted();
-            if (quiesced && (act.switch_formulation || act.rewind || act.restart)) {
+            if (quiesced && (act.rewind || act.restart)) {
                 if (!gvb_quiesce_landed_) {
                     gvb_quiesce_landed_ = true;
                     if (gvb_best_Ca_ && gvb_best_gorb_ >= 0.0 &&
@@ -4551,28 +4556,6 @@ void REKS::form_F() {
                         "sufficient improvement); monitor verdicts suppressed (%s)\n",
                         iteration_, outcome_guard_.restarts_since_improvement(), act.reason);
                 }
-            } else if (act.switch_formulation) {
-                // Permanent ORBITAL -> CFM handoff: rewind Ca_/FON to the activation frame so CFM
-                // resumes where pure-CFM would have.
-                orbital_runtime_active_ = false;
-                orbital_fallback_iter_ = iteration_;
-                diis_controller_.select(false);
-                diis_controller_.active()->restart(ctx);
-                if (Ca_ref_) {
-                    Ca_->copy(Ca_ref_);
-                    Cb_->copy(Ca_ref_);
-                }
-                if (!n_fon_ref_.empty()) set_n_fon_vector(n_fon_ref_);
-                if (!m_fon_ref_.empty()) set_m_fon_vector(m_fon_ref_);
-                // Null step: reported Dnorm keeps the pre-switch value (rejected-pair rule); the
-                // next verdict reference is the activation frame's own gorb.
-                gvb_null_step_ = true;
-                gvb_prev_gorb_ = gvb_activation_gorb_;
-                gvb_report_witness_ = GvbReportWitness::REJECTED;
-                gvb_last_rollback_iter_ = iteration_;
-                if (reks_debug_ >= 1)
-                    outfile->Printf("  [DIIS-CTRL] iter=%d SWITCH_FORMULATION (%s): ORBITAL -> CFM\n",
-                                    iteration_, act.reason);
             } else {
                 if (act.rewind) {
                     const double gorb_bad = gvb_diis_gorb_norm_;
@@ -4588,6 +4571,7 @@ void REKS::form_F() {
                 if (act.restart) {
                     diis_controller_.active()->restart(ctx);
                     gvb_last_rollback_iter_ = iteration_;
+                    gvb_gate_streak_ = 0;
                     outcome_guard_.on_monitor_restart();
                     if (reks_debug_ >= 1)
                         outfile->Printf("  [DIIS-CTRL] iter=%d RESTART_BASE_MAP (%s)\n", iteration_,
@@ -4600,6 +4584,7 @@ void REKS::form_F() {
             if (pre.verdict == reks::MonitorVerdict::RESTART_BASE_MAP) {
                 diis_controller_.active()->restart(ctx);
                 gvb_last_rollback_iter_ = iteration_;
+                gvb_gate_streak_ = 0;
                 if (reks_debug_ >= 1)
                     outfile->Printf("  [DIIS-CTRL] iter=%d RESTART_BASE_MAP (%s)\n", iteration_,
                                     pre.reason);
@@ -4608,8 +4593,8 @@ void REKS::form_F() {
 
         // Terminal MAXITER landing: exhaustion without convergence ends on the best iterate in a
         // consistent frame.
-        if (iteration_ >= gvb_scf_maxiter_ && gvb_diis_gorb_norm_ >= gvb_d_conv_ && gvb_best_Ca_ &&
-            gvb_best_gorb_ >= 0.0) {
+        if (iteration_ >= gvb_scf_maxiter_ && gorb_rms(gvb_diis_gorb_norm_) >= gvb_d_conv_ &&
+            gvb_best_Ca_ && gvb_best_gorb_ >= 0.0) {
             if (gvb_null_step_) {
                 gvb_report_witness_ = GvbReportWitness::BEST;
             } else if (gvb_best_gorb_ < gvb_diis_gorb_norm_) {
@@ -4797,12 +4782,25 @@ void REKS::form_F() {
 SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     auto result = HF::form_FDSmSDF(Fso, Dso);
 
-    // GVB-DIIS: rescale the commutator RMS so the returned norm equals the
-    // true orbital gradient ||g_orb||.
+    // GVB-DIIS: rescale the commutator so rms(result) == ||g_orb||_F / nmo
+    // (stock D_CONVERGENCE units).
     if (gvb_diis_active_ && gvb_diis_gorb_norm_ > 0.0) {
+        set_scalar_variable("REKS GORB FRO", gvb_diis_gorb_norm_);
+        const double true_rms = gorb_rms(gvb_diis_gorb_norm_);
+        // Streak advances once per iteration_; repeat calls this iteration_ are no-ops.
+        if (gvb_gate_streak_iter_ != iteration_) {
+            gvb_gate_streak_iter_ = iteration_;
+            const bool joint = gvb_gate_dE_valid_ && std::abs(gvb_gate_dE_) < gvb_e_conv_ &&
+                               true_rms < gvb_d_conv_;
+            gvb_gate_streak_ = joint ? gvb_gate_streak_ + 1 : 0;
+        }
+        // Until the 2-streak confirms, the reported rms is clamped just above the D-gate.
+        const double target_rms =
+            (gvb_gate_streak_ >= 2) ? true_rms : std::max(true_rms, gvb_d_conv_ * 1.01);
+        set_scalar_variable("REKS GATE RMS", target_rms);
         double current_rms = result->rms();
         if (current_rms > 1e-15) {
-            result->scale(gvb_diis_gorb_norm_ / current_rms);
+            result->scale(target_rms / current_rms);
         }
     }
 
@@ -5301,9 +5299,18 @@ double REKS::compute_E() {
 
     // Stand-on-best: report the best iterate's energy so the SCF gate sees one coherent
     // (E, Dnorm) pair.
-    if (gvb_report_E_override_armed_) return gvb_report_E_override_;
+    const double E_report = gvb_report_E_override_armed_ ? gvb_report_E_override_ : E_total;
 
-    return E_total;
+    // dE latch: shifts prev <- cur only on the first compute_E() call of a new iteration_.
+    if (gvb_gate_E_iter_ != iteration_) {
+        gvb_gate_dE_valid_ = (gvb_gate_E_iter_ >= 0);
+        gvb_gate_E_prev_ = gvb_gate_E_cur_;
+        gvb_gate_E_iter_ = iteration_;
+    }
+    gvb_gate_E_cur_ = E_report;
+    if (gvb_gate_dE_valid_) gvb_gate_dE_ = E_report - gvb_gate_E_prev_;
+
+    return E_report;
 }
 
 void REKS::print_sa_diagnostics() {
@@ -6748,9 +6755,6 @@ std::vector<std::string> REKS::get_iter_accel_labels() const {
             labels.emplace_back("CFM-GVB-DIIS");
         } else if (orbital_runtime_active_) {
             labels.emplace_back("ORB-GVB-DIIS");
-        } else if (iteration_ == orbital_fallback_iter_) {
-            // Mark the ORBITAL->CFM limit-cycle fall-back once, on its iteration.
-            labels.emplace_back("ORB->CFM-GVB-DIIS");
         } else {
             labels.emplace_back("CFM-GVB-DIIS");
         }

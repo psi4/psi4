@@ -36,7 +36,7 @@
 namespace psi {
 namespace reks {
 
-enum class MonitorVerdict { CONTINUE, REWIND_TO_BEST, RESTART_BASE_MAP, SWITCH_FORMULATION };
+enum class MonitorVerdict { CONTINUE, REWIND_TO_BEST, RESTART_BASE_MAP };
 
 /// One monitor's decision; reason must have static storage duration (a string literal).
 struct MonitorAction {

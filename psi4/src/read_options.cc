@@ -1808,23 +1808,28 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             vector whose norm exceeds (1/sqrt(delta)) times the newest error norm (0 = off).
             Default 1e-4, i.e. drop at 100 times the newest norm. -*/
         options.add_double("REKS_DIIS_COND_STALE_DELTA", 1e-4);
-        /*- Bit-identity bypass boundary on cond(F) for the GVB-DIIS conditioning chain: at or
-            below it the solve is bit-identical to the bare bordered-B; above it the SVD-on-F
-            engaged path runs. Default 1e9. -*/
+        /*- Bypass boundary on the decision-time cond(E) of the raw GVB-DIIS error matrix
+            (values-only thin SVD; the Gram-sqrt estimate is telemetry only): at or below it the
+            solve is bit-identical to the bare bordered-B; above it the SVD-on-F engaged path
+            runs. Default 1e9. -*/
         options.add_double("REKS_DIIS_COND_KAPPA_BYPASS", 1e9);
         /*- Singular-value truncation rcond for the engaged SVD-on-F GVB-DIIS solve. Default
             1e-8. -*/
         options.add_double("REKS_DIIS_COND_SVD_RCOND", 1e-8);
-        /*- Coefficient-length bound |c|^2 for the GVB-DIIS conditioning chain. When a bypassed
-            near-collinear solve returns |c|^2 above this bound, the engaged angle-filter +
-            SVD-on-F path re-solves on the pruned set, whose rank-revealing solve suppresses the
-            large cancelling coefficients the bypassed Gram admits. Inert while |c|^2 stays within
-            the bound. Default 1e3 (provisional; calibrated at M-B against the real-molecule
-            cond(F)/|c| measurement). -*/
+        /*- Universal coefficient-length bound |c|^2 for the GVB-DIIS solve, applied to every
+            path (bypassed and engaged). A trip escalates: engaged angle-filter + SVD-on-F
+            re-solve, then transient removal of the oldest-seq survivor with re-solve down to two
+            survivors, then the raw base map for the iteration -- an over-long solution is never
+            accepted. Inert while |c|^2 stays within the bound. Default 1e3, corpus-measured
+            (0/182 converged GVB-DIIS runs trip; every lower decade false-trips). -*/
         options.add_double("REKS_DIIS_COND_COEFF_NORM_MAX", 1e3);
         /*- Enable the Tikhonov ridge policy on the engaged GVB-DIIS SVD path. Self-gating: the
             ridge is inert while the system bypasses. Default true. -*/
         options.add_bool("REKS_DIIS_COND_TIKHONOV", true);
+        /*- Tikhonov ridge magnitude delta for the engaged GVB-DIIS SVD solve (augmented-LS
+            ridge on F_w Z). 0.0 disables the ridge exactly. Takes effect only with
+            REKS_DIIS_COND_TIKHONOV enabled. Default 0.0. -*/
+        options.add_double("REKS_DIIS_COND_TIKHONOV_SCALE", 0.0);
         /*- A9 verdict trip ratio for GVB-DIIS: rewind orbitals + FONs to the best iterate when an
             extrapolated step raises the orbital gradient norm above this multiple of the previous
             norm. Paired with REKS_GVB_ROBUST_VERDICT. Default 1.5 (provisional; blessed by M-B). -*/

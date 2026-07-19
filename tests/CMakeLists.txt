@@ -208,6 +208,7 @@ foreach(test_name aediis-1
                   reks-rv-uv-equivalence
                   reks-guess-reorder
                   reks-lindep-nmo
+                  reks-diis-gate-units
                   reks-read-geom
                   reks-read-basis
                   reks-read-geom-basis

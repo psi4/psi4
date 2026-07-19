@@ -39,10 +39,8 @@
 namespace psi {
 namespace reks {
 
-/// Composed monitor verdict: rewind and restart may co-fire (rewind first);
-/// switch_formulation excludes both.
+/// Composed monitor verdict: rewind and restart may co-fire (rewind first).
 struct ResolvedAction {
-    bool        switch_formulation = false;
     bool        rewind = false;
     bool        restart = false;
     const char* reason = "";
@@ -87,15 +85,11 @@ class DiisController {
 
     void arm() { monitors_.arm_all(); }
 
-    /// reason keeps the first verdict fired; SWITCH_FORMULATION overrides it.
+    /// reason keeps the first verdict fired.
     ResolvedAction review(const TrajectoryView& t) {
         ResolvedAction r;
         for (const MonitorAction& a : monitors_.review(t)) {
             switch (a.verdict) {
-                case MonitorVerdict::SWITCH_FORMULATION:
-                    r.switch_formulation = true;
-                    r.reason = a.reason;
-                    break;
                 case MonitorVerdict::REWIND_TO_BEST:
                     r.rewind = true;
                     if (r.reason[0] == '\0') r.reason = a.reason;
@@ -107,10 +101,6 @@ class DiisController {
                 case MonitorVerdict::CONTINUE:
                     break;
             }
-        }
-        if (r.switch_formulation) {
-            r.rewind = false;
-            r.restart = false;
         }
         return r;
     }

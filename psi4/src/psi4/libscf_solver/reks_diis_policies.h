@@ -58,7 +58,8 @@ struct ConditionedSystem {
     std::vector<double> weights;            ///< per-survivor column scale, INDEX-PARALLEL to survivors
     double tikhonov_delta = 0.0;            ///< ridge on the engaged SVD (0 = none)
     bool   engaged = false;                 ///< false = bypass, true = SVD-on-F
-    double cond_before = 0.0;               ///< cond(F) at entry (telemetry)
+    double cond_before = 0.0;               ///< decision cond(E): raw-E SVD at entry
+    double cond_gram = 0.0;                 ///< Gram-sqrt estimate (telemetry only, saturates ~1/sqrt(eps))
 };
 
 /// A chainable conditioning stage. MUST be the identity (return `in` unchanged) when its own
@@ -134,8 +135,8 @@ class TikhonovPolicy : public IConditioningPolicy {
 };
 
 /// Composes the conditioning stages in ascending priority order behind the bypass short-circuit:
-/// cond(F) <= kappa_bypass returns the identity system with no stage run; above it every stage
-/// refines and the system comes back engaged.
+/// decision cond(E) <= kappa_bypass returns the identity system with no stage run; above it every
+/// stage refines and the system comes back engaged.
 class ConditioningChain {
    public:
     ConditioningChain() = default;
@@ -155,7 +156,8 @@ class ConditioningChain {
     double svd_rcond() const { return svd_rcond_; }
     double coeff_norm_max() const { return coeff_norm_max_; }
 
-    /// cond(A) = sqrt(lambda_max/lambda_min(G)) for a Gram G = A^T A.
+    /// Gram-sqrt cond estimate, TELEMETRY ONLY: cond(A) = sqrt(lambda_max/lambda_min(G)) for
+    /// G = A^T A squares the condition number, so the estimate saturates near 1/sqrt(eps) ~ 6.7e7.
     /// lambda_min <= 0 (roundoff) -> +inf, never NaN.
     static double cond_res(const double* G, int n) {
         if (n <= 0) return 0.0;
@@ -167,9 +169,38 @@ class ConditioningChain {
         return std::sqrt(lmax / lmin);
     }
 
+    /// Decision cond(E): sigma_max/sigma_min from a values-only thin SVD (C_DGESDD) of the RAW,
+    /// unweighted error matrix (es x n). The row-major n x es view IS the column-major es x n
+    /// matrix, copied because DGESDD destroys its input. sigma_min <= 0 or an SVD failure ->
+    /// +inf (engaged is the safe side), never NaN.
+    static double cond_raw(const DiisView& v) {
+        if (v.n <= 0 || v.err_size <= 0) return 0.0;
+        const int m = v.err_size;
+        const int n = v.n;
+        std::vector<double> A(v.E, v.E + static_cast<size_t>(n) * m);
+        const int k = std::min(m, n);
+        std::vector<double> s(k, 0.0);
+        std::vector<int> iwork(8 * k);
+        double wkopt = 0.0;
+        int info = C_DGESDD('N', m, n, A.data(), m, s.data(), nullptr, 1, nullptr, 1, &wkopt, -1,
+                            iwork.data());
+        if (info == 0) {
+            const int lwork = std::max(1, static_cast<int>(wkopt));
+            std::vector<double> work(lwork);
+            info = C_DGESDD('N', m, n, A.data(), m, s.data(), nullptr, 1, nullptr, 1, work.data(),
+                            lwork, iwork.data());
+        }
+        if (info != 0) return std::numeric_limits<double>::infinity();
+        const double smax = s.front();
+        const double smin = s.back();
+        if (!(smin > 0.0)) return std::numeric_limits<double>::infinity();
+        return smax / smin;
+    }
+
     ConditionedSystem apply(const DiisView& v) const {
         ConditionedSystem s = identity_system(v);
-        s.cond_before = cond_res(v.G, v.n);
+        s.cond_before = cond_raw(v);
+        s.cond_gram = cond_res(v.G, v.n);
         if (s.cond_before <= kappa_bypass_) {
             s.engaged = false;
             return s;
@@ -183,7 +214,8 @@ class ConditioningChain {
    private:
     ConditionedSystem run_stages(const DiisView& v) const {
         ConditionedSystem s = identity_system(v);
-        s.cond_before = cond_res(v.G, v.n);
+        s.cond_before = cond_raw(v);
+        s.cond_gram = cond_res(v.G, v.n);
         for (const auto& st : stages_) s = st->refine(v, std::move(s));
         s.engaged = true;
         return s;

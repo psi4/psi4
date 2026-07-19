@@ -43,9 +43,9 @@ struct DiisConfig {
     bool   cond_angle_filter = true;  ///< Pollock-Rebholz angle filter (+ Chupin stale-drop)
     double angle_tol     = 0.1;       ///< c_s: min sin(angle to kept span) to keep a vector
     double stale_delta   = 1e-4;      ///< Chupin stale-drop: drop error >= newest/sqrt(delta) (0 off)
-    double kappa_bypass  = 1e9;       ///< cond(F) bit-identity bypass boundary; above it -> engaged
+    double kappa_bypass  = 1e9;       ///< decision cond(E) bypass boundary (raw-E SVD); above it -> engaged
     double svd_rcond     = 1e-8;      ///< engaged SVD on F: drops sigma_k/sigma_max < svd_rcond
-    double coeff_norm_max = 1e3;      ///< |c|^2 length bound; above it a bypassed solve re-conditions
+    double coeff_norm_max = 1e3;      ///< universal |c|^2 bound on every solve; trip -> escalation ladder
     bool   cond_tikhonov = true;      ///< Tikhonov ridge policy on the engaged SVD path
     double tikhonov_scale = 0.0;      ///< engaged ridge magnitude; 0 -> delta = 0 (no ridge)
 
