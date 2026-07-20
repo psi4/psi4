@@ -50,10 +50,8 @@ namespace reks {
 /// Extrapolates non-redundant skew-symmetric rotation generators kappa. The
 /// error space has no virt-virt or core-core blocks (gauge-free).
 ///
-/// Conventions (matched to REKSGradientEngine and TRAH in this codebase):
-///   - C_new = C_old * exp(K), K antisym, K[i][j] = +kappa for i<j
-///   - g_pq  = -2 * (F_gen[p][q] - F_gen[q][p])           for p < q
-///   - H_diag_pq is the diagonal one-electron orbital Hessian element
+/// C_new = C_old * exp(K), K antisym, K[i][j] = +kappa for i<j.
+/// H_diag_pq is the diagonal one-electron orbital Hessian element.
 ///
 /// Index layout of kappa vector (store and apply MUST agree on this layout):
 ///   block 0: core-active        size Ncore * n_act
@@ -165,18 +163,16 @@ class OrbitalDIISEngine {
     /// Layout matches unpack_kappa_to_K().
     ///
     /// @param F_gen           Asymmetric generalized Fock (nmo x nmo, MO basis)
-    /// @param F_MO_diag_a_L  Per-microstate alpha MO Fock diagonal (length nmo)
-    /// @param F_MO_diag_b_L  Per-microstate beta  MO Fock diagonal (length nmo)
-    /// @param C_L         SA microstate weights
+    /// @param F_MO_diag_a_L  Per-microstate alpha MO Fock diagonal, [global L][nmo]
+    /// @param F_MO_diag_b_L  Per-microstate beta  MO Fock diagonal, [global L][nmo]
+    /// @param C_L         SA microstate weights, indexed by global L
     /// @param sa_cassette  Active pool (microstate occupations, iterates microstates_active)
-    /// @param active_mo_indices  Active orbital MO indices
-    /// @param Ncore           Number of core orbitals
-    /// @param nmo             Total MO count
     /// @param gamma_aa        Two-electron Hessian correction, active-active pairs
     /// @param gamma_ca        Two-electron Hessian correction, core-active pairs
     /// @param debug_level     0=none, 1=block norms, 2=per-pair detail
     /// @param iteration       Iter number for tagging output
-    /// @param ipr_diag_aa     IPR Hessian diagonal, active-active pairs (0 = off)
+    /// @param ipr_diag_aa     IPR Hessian diagonal, active-active pairs. Always length
+    ///                        n_rot from the host, zero-filled when IPR is off.
     std::vector<double> compute_newton_rotation(
         SharedMatrix F_gen,
         const std::vector<std::vector<double>>& F_MO_diag_a_L,
@@ -200,92 +196,70 @@ class OrbitalDIISEngine {
 
         double** Fgen = F_gen->pointer(0);
 
-        const double B_floor = config_.B_floor;
+        CurvatureInputs cin;
+        cin.F_MO_diag_a_L = &F_MO_diag_a_L;
+        cin.F_MO_diag_b_L = &F_MO_diag_b_L;
+        cin.C_L = &C_L;
+        cin.sa_cassette = &sa_cassette;
+        cin.active_mo_indices = &active_mo_indices;
+        cin.Ncore = Ncore;
+        cin.nmo = nmo;
+        cin.n_act = n_act;
+        cin.first_virt = first_virt;
+        cin.n_virt = n_virt;
+
+        Composite1eProvider curvature;
+        curvature.prepare(cin);
+
+        BAssemblyInputs corr;
+        corr.gamma_aa = &gamma_aa;
+        corr.gamma_ca = &gamma_ca;
+        corr.ipr_diag_aa = &ipr_diag_aa;
+
+        const DenominatorPolicy denom_policy(config_);
         const bool sat = config_.two_level_saturation;
+
+        // Emission: shared raw step, then the ORB-only 2-level eigenvector angle.
+        //   small raw:    0.5*atan(2x) ~= x - 4x^3/3 + ...   (Newton recovers)
+        //   large raw:    0.5*atan(2x) -> sign(x) * pi/4    (saturates)
         auto step_value = [&](double A, double B_total) -> double {
-            double denom = -std::max(std::abs(B_total), B_floor);
-            double raw = A / denom;
-            // 2-level eigenvector angle: bounds the step when B_total is small.
-            //   small raw:    0.5*atan(2x) ~= x - 4x^3/3 + ...   (Newton recovers)
-            //   large raw:    0.5*atan(2x) -> sign(x) * pi/4    (saturates)
+            double raw = raw_step(A, denom_policy.shape(B_total));
             return sat ? 0.5 * std::atan(2.0 * raw) : raw;
         };
 
-        // Block 0: core-active
-        // H_diag_ca = 2*sum_L C_L*[(1-na_L[k])*(Fa_L[c][c]-Fa_L[a][a])
-        //                         +(1-nb_L[k])*(Fb_L[c][c]-Fb_L[a][a])]
-        // B_1e = -H_diag/2; B_total = B_1e + gamma_ca
-        const int o0 = offset_block(0, Ncore, n_act, n_virt);
-        std::vector<double> H_diag_ca(Ncore * n_act, 0.0);
-
-        for (int L : sa_cassette.microstates_active) {
-            if (std::abs(C_L[L]) < 1e-14) continue;
-            const double* Fdiag_a = F_MO_diag_a_L[L].data();
-            const double* Fdiag_b = F_MO_diag_b_L[L].data();
-            const auto& m = sa_cassette.microstate(L);
-            int idx_ca = 0;
-            for (int c = 0; c < Ncore; ++c) {
-                for (int k = 0; k < n_act; ++k) {
-                    int a = active_mo_indices[k];
-                    int na_k = m.alpha[k];
-                    int nb_k = m.beta[k];
-                    double d_na = 1 - na_k;
-                    double d_nb = 1 - nb_k;
-                    double d_ea = Fdiag_a[c] - Fdiag_a[a];
-                    double d_eb = Fdiag_b[c] - Fdiag_b[a];
-                    H_diag_ca[idx_ca] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
-                    ++idx_ca;
-                }
-            }
+        // Per-rotation debug dump: Newton-step quantities for each (block, p, q).
+        if (debug_level >= 2) {
+            outfile->Printf("  [Kappa-DBG] iter=%d per-rotation Newton steps:\n", iteration);
+            outfile->Printf("  %-4s %5s %5s  %12s  %12s  %12s  %12s  %12s  %12s  %s\n", "blk", "p",
+                            "q", "A", "B_1e", "gamma+ipr", "B_total", "denom", "kappa", "sat?");
         }
+        auto dbg_row = [&](const char* blk, int p, int q, double A, double H, double B_total,
+                           double kap) {
+            if (debug_level < 2) return;
+            const double B_1e = -H / 2.0;
+            const double denom = denom_policy.shape(B_total);
+            outfile->Printf("  %-4s %5d %5d  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %s\n",
+                            blk, p, q, A, B_1e, B_total - B_1e, B_total, denom, kap,
+                            (sat && std::abs(kap) < std::abs(raw_step(A, denom))) ? "YES" : "no");
+        };
+
+        // Block 0: core-active
+        const int o0 = offset_block(0, Ncore, n_act, n_virt);
 
         for (int c = 0; c < Ncore; ++c) {
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
-                double B_1e = -H_diag_ca[c * n_act + k] / 2.0;
-                double gamma = (!gamma_ca.empty()) ? gamma_ca[c * n_act + k] : 0.0;
-                double B_total = B_1e + gamma;
+                int idx = c * n_act + k;
+                double B_total = assemble_B(Block::CA, idx, curvature.ca(idx), corr);
                 double A = Fgen[a][c] - Fgen[c][a];
-                kappa[o0 + c * n_act + k] = step_value(A, B_total);
+                kappa[o0 + idx] = step_value(A, B_total);
+                dbg_row("ca", c, a, A, curvature.ca(idx), B_total, kappa[o0 + idx]);
             }
         }
 
         // Blocks 1 and 2: core-virt and active-virt
-        // H_diag_cv = 2*sum_L C_L*[(Fa_L[c][c]-Fa_L[v][v]) + (Fb_L[c][c]-Fb_L[v][v])]
-        // H_diag_av = 2*sum_L C_L*[na_L[k]*(Fa_L[a][a]-Fa_L[v][v]) + nb_L[k]*...]
         const int o1 = offset_block(1, Ncore, n_act, n_virt);
         const int o2 = offset_block(2, Ncore, n_act, n_virt);
-
-        std::vector<double> H_diag_cv(Ncore * n_virt, 0.0);
-        std::vector<double> H_diag_av(n_act * n_virt, 0.0);
-
-        for (int L : sa_cassette.microstates_active) {
-            if (std::abs(C_L[L]) < 1e-14) continue;
-            const double* Fdiag_a = F_MO_diag_a_L[L].data();
-            const double* Fdiag_b = F_MO_diag_b_L[L].data();
-            const auto& m = sa_cassette.microstate(L);
-            int idx_cv = 0;
-            for (int c = 0; c < Ncore; ++c) {
-                for (int v = first_virt; v < nmo; ++v) {
-                    double d_ea = Fdiag_a[c] - Fdiag_a[v];
-                    double d_eb = Fdiag_b[c] - Fdiag_b[v];
-                    H_diag_cv[idx_cv] += 2.0 * C_L[L] * (d_ea + d_eb);
-                    ++idx_cv;
-                }
-            }
-            int idx_av = 0;
-            for (int k = 0; k < n_act; ++k) {
-                int a = active_mo_indices[k];
-                int na_k = m.alpha[k];
-                int nb_k = m.beta[k];
-                for (int v = first_virt; v < nmo; ++v) {
-                    double d_ea = Fdiag_a[a] - Fdiag_a[v];
-                    double d_eb = Fdiag_b[a] - Fdiag_b[v];
-                    H_diag_av[idx_av] += 2.0 * C_L[L] * (na_k * d_ea + nb_k * d_eb);
-                    ++idx_av;
-                }
-            }
-        }
 
         // Block 1: core-virt
         {
@@ -294,8 +268,9 @@ class OrbitalDIISEngine {
                 for (int v = first_virt; v < nmo; ++v) {
                     // F_gen[v][c] = 0 (virtual rows zero) -> A = -F_gen[c][v]
                     double A = -Fgen[c][v];
-                    double B_1e = -H_diag_cv[idx] / 2.0;
-                    kappa[o1 + idx] = step_value(A, B_1e);
+                    double B_total = assemble_B(Block::CV, idx, curvature.cv(idx), corr);
+                    kappa[o1 + idx] = step_value(A, B_total);
+                    dbg_row("cv", c, v, A, curvature.cv(idx), B_total, kappa[o1 + idx]);
                     ++idx;
                 }
             }
@@ -307,45 +282,19 @@ class OrbitalDIISEngine {
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
                 for (int v = first_virt; v < nmo; ++v) {
+                    // F_gen[v][a] = 0 (virtual rows zero) -> A = -F_gen[a][v]
                     double A = -Fgen[a][v];
-                    double B_1e = -H_diag_av[idx] / 2.0;
-                    kappa[o2 + idx] = step_value(A, B_1e);
+                    double B_total = assemble_B(Block::AV, idx, curvature.av(idx), corr);
+                    kappa[o2 + idx] = step_value(A, B_total);
+                    dbg_row("av", a, v, A, curvature.av(idx), B_total, kappa[o2 + idx]);
                     ++idx;
                 }
             }
         }
 
         // Block 3: active-active i<j
-        // H_diag_aa = 2*sum_L C_L*[(na_i-na_j)*(Fa[ai,ai]-Fa[aj,aj])
-        //                         +(nb_i-nb_j)*(Fb[ai,ai]-Fb[aj,aj])]
-        // B_1e = -H_diag/2; B_total = B_1e + gamma_aa[idx]
         const int o3 = offset_block(3, Ncore, n_act, n_virt);
         const int n_rot_aa = n_act * (n_act - 1) / 2;
-        std::vector<double> H_diag_aa(n_rot_aa, 0.0);
-
-        for (int L : sa_cassette.microstates_active) {
-            if (std::abs(C_L[L]) < 1e-14) continue;
-            const double* Fdiag_a = F_MO_diag_a_L[L].data();
-            const double* Fdiag_b = F_MO_diag_b_L[L].data();
-            const auto& m = sa_cassette.microstate(L);
-            int idx = 0;
-            for (int i = 0; i < n_act; ++i) {
-                for (int j = i + 1; j < n_act; ++j) {
-                    int ai = active_mo_indices[i];
-                    int aj = active_mo_indices[j];
-                    int na_i = m.alpha[i];
-                    int nb_i = m.beta[i];
-                    int na_j = m.alpha[j];
-                    int nb_j = m.beta[j];
-                    double d_na = na_i - na_j;
-                    double d_nb = nb_i - nb_j;
-                    double d_ea = Fdiag_a[ai] - Fdiag_a[aj];
-                    double d_eb = Fdiag_b[ai] - Fdiag_b[aj];
-                    H_diag_aa[idx] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
-                    ++idx;
-                }
-            }
-        }
 
         {
             int idx = 0;
@@ -354,14 +303,9 @@ class OrbitalDIISEngine {
                     int ai = active_mo_indices[i];
                     int aj = active_mo_indices[j];
                     double A = Fgen[aj][ai] - Fgen[ai][aj];
-                    double B_1e = -H_diag_aa[idx] / 2.0;
-                    double gamma = (!gamma_aa.empty() && idx < static_cast<int>(gamma_aa.size()))
-                                       ? gamma_aa[idx] : 0.0;
-                    // B = -H_total/2 convention -> IPR diagonal enters as -H_ipr/2.
-                    double ipr = (!ipr_diag_aa.empty() && idx < static_cast<int>(ipr_diag_aa.size()))
-                                     ? -0.5 * ipr_diag_aa[idx] : 0.0;
-                    double B_total = B_1e + gamma + ipr;
+                    double B_total = assemble_B(Block::AA, idx, curvature.aa(idx), corr);
                     kappa[o3 + idx] = step_value(A, B_total);
+                    dbg_row("aa", ai, aj, A, curvature.aa(idx), B_total, kappa[o3 + idx]);
                     ++idx;
                 }
             }

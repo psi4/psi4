@@ -53,8 +53,8 @@ struct TrajectoryView {
     bool   cap_fired = false;   ///< ORB step cap fired on the previous step (ORB-only signal)
     int    last_rollback_iter = -100;  ///< iteration of the last executed rewind/restart/switch
                                        ///< (-100 = none; far in the past, so no grace suppression)
-    bool   energy_descent = false;  ///< E_SA descent beyond tau_E this step: the outcome guard's
-                                    ///< veto bit (filter acceptance, Fletcher-Leyffer 2002)
+    bool   energy_descent = false;  ///< E_SA descent beyond tau_E this step: a veto bit (filter
+                                    ///< acceptance, Fletcher-Leyffer 2002)
 };
 
 /// Monitor port: review() decides on the trajectory alone -- it never touches orbitals, FONs or

@@ -67,7 +67,7 @@ inline bool diis_b1_selfcheck_enabled() {
 /// owner-held, keyed by the same physical slot.
 class DiisCore {
    public:
-    /// Physical slots touched by the last store(): wrote = written slot.
+    /// Physical (not survivor-local) index written by the last store().
     struct StoreResult {
         int wrote = -1;
     };
@@ -195,8 +195,9 @@ class DiisCore {
     ///   otherwise                        -> ENGAGED: constrained_lstsq_svd on the survivors.
     /// The |c|^2 <= coeff_norm_max guard applies to EVERY solve. On a trip the ladder escalates,
     /// each rung strictly reducing the survivor set:
-    ///   (a) engaged re-solve (rcond pruning + ridge when configured) -- entered from a bypass
-    ///       trip; a solve that was already engaged skips to (b), a repeat would be identical;
+    ///   (a) engaged re-solve (angle-filter survivor pruning + ridge when configured) --
+    ///       entered from a bypass trip; a solve that was already engaged skips to (b), a
+    ///       repeat would be identical;
     ///   (b) transient removal of the oldest-seq SURVIVOR + re-solve, repeating down to m = 2
     ///       (hist_ is never modified);
     ///   (c) raw base map for this iteration (no extrapolation).

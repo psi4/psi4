@@ -32,6 +32,7 @@
 #include "reks_gvb_diis.h"
 #include "reks_orbital_diis.h"
 #include "reks_cassette.h"
+#include "reks_symmetry.h"
 #include "psi4/libmints/matrix.h"
 
 #include <algorithm>
@@ -50,6 +51,9 @@ struct StepContext {
     SharedMatrix*        Ca_ref = nullptr;      ///< ORB DIIS frame anchor
     std::vector<double>* cum_kappa = nullptr;   ///< ORB cumulative kappa
     double               orb_base_map_damp = 0.6;  ///< ORB re-anchored base-map damping alpha
+    /// Non-owning; null when REKS_SYMMETRIZE is off. Projects a newly minted ORB anchor.
+    const OrbitalSymmetrizer* symmetrizer = nullptr;
+    int                       n_active_orbitals = 0;
 
     // Shared build inputs (F^g / Newton step).
     SharedMatrix F_gen;                                         ///< generalized Fock (nmo x nmo, MO)
@@ -66,9 +70,9 @@ struct StepContext {
     const std::vector<double>* ipr_diag_aa = nullptr;
 
     // Apply targets / AO transform.
-    SharedMatrix  SC;            ///< AO<-MO map S*Ca for the error/payload transforms
+    SharedMatrix  SC;            ///< AO<-MO map S*Ca
     SharedMatrix  F_reks_MO;     ///< ORB placeholder Fock (MO)
-    SharedMatrix  reel_F_reks;   ///< ORB placeholder Fock (AO), written for the SCF monitor
+    SharedMatrix  reel_F_reks;   ///< ORB placeholder Fock (AO)
     SharedMatrix* Fa = nullptr;  ///< SCF alpha Fock target
     SharedMatrix* Fb = nullptr;  ///< SCF beta Fock target
 
@@ -91,6 +95,11 @@ struct StepResult {
 struct EngineMemento {
     SharedMatrix        Ca_ref;      ///< ORB frame anchor; null for CFM
     std::vector<double> cum_kappa;   ///< ORB cumulative kappa
+    /// Identity of the anchor frame this memento was taken in. Minted only when a new
+    /// anchor is established, and RESTORED (never bumped) by restore(), so retained
+    /// history is valid exactly when memento.epoch == the adapter's live epoch.
+    /// CFM is frame-free and keeps the single epoch 0.
+    unsigned long       epoch = 0;
 };
 
 /// Port isolating the CFM/ORBITAL engine asymmetry: one implementation per formulation.
@@ -112,6 +121,15 @@ class IEngineAdapter {
     /// Capture / restore the frame memento for a best-iterate rewind.
     virtual EngineMemento snapshot(const StepContext& ctx) const = 0;
     virtual void restore(const EngineMemento& m, const StepContext& ctx) = 0;
+
+    /// Establish a new anchor frame at the current orbitals (activation). Frame-free
+    /// engines do nothing. Routed through the adapter so that every anchor mint --
+    /// activation as well as restart/reanchor -- passes the one epoch owner.
+    virtual void anchor_here(const StepContext&) {}
+
+    /// Identity of the live anchor frame. Retained history is valid iff a memento's
+    /// epoch equals this.
+    virtual unsigned long epoch() const { return 0; }
 };
 
 /// CFM (Muller composite-Fock) engine wrapper. Payload = F^g in AO basis.
@@ -157,10 +175,11 @@ class CfmAdapter final : public IEngineAdapter {
             for (int j = ai + 1; j < nmo; ++j) { Eg[ai][j] = Fg[ai][j]; Eg[j][ai] = Fg[ai][j]; }
 
         auto E_AO = linalg::triplet(ctx.SC, E_MO, ctx.SC, false, false, true);
-        auto error = flatten_upper_triangle(E_AO, E_AO->rowdim(0));
+        const int nso = E_AO->rowdim(0);
+        auto error = flatten_upper_triangle(E_AO, nso);
         auto F_g_AO = linalg::triplet(ctx.SC, F_g_MO, ctx.SC, false, false, true);
 
-        if (ctx.debug_level >= 1) print_error_debug(error, nmo, ctx);
+        if (ctx.debug_level >= 1) print_error_debug(error, nso, ctx);
         engine_->store(F_g_AO, error);
         if (ctx.debug_level >= 2) print_gradient_breakdown(ctx);
         if (ctx.debug_level >= 1)
@@ -187,6 +206,7 @@ class CfmAdapter final : public IEngineAdapter {
 
     /// AO error is frame-independent: a restart is a plain history clear.
     void restart(const StepContext&) override { engine_->reset(); }
+    /// AO payloads are frame-independent: only the diverged (newest) entry needs dropping.
     void on_rewind(const StepContext&) override { engine_->drop_newest(); }
     /// Frame-free: no memento.
     EngineMemento snapshot(const StepContext&) const override { return {}; }
@@ -204,7 +224,9 @@ class CfmAdapter final : public IEngineAdapter {
     }
 
     /// Max/RMS error location + n-FON echo.
-    void print_error_debug(const std::vector<double>& error, int nmo, const StepContext& ctx) const {
+    /// dim = the dimension the error vector was packed with (AO/SO, not MO); decoding
+    /// the flat index with any other dimension mis-recovers (i,j) when nmo != nso.
+    void print_error_debug(const std::vector<double>& error, int dim, const StepContext& ctx) const {
         double err_max = 0.0, err_rms = 0.0;
         int err_max_idx = 0;
         for (int k = 0; k < static_cast<int>(error.size()); ++k) {
@@ -214,8 +236,8 @@ class CfmAdapter final : public IEngineAdapter {
         }
         err_rms = std::sqrt(err_rms / error.size());
         int ei = 0, ej = 1, cnt = 0;
-        for (int ii = 0; ii < nmo && cnt <= err_max_idx; ++ii)
-            for (int jj = ii + 1; jj < nmo && cnt <= err_max_idx; ++jj) {
+        for (int ii = 0; ii < dim && cnt <= err_max_idx; ++ii)
+            for (int jj = ii + 1; jj < dim && cnt <= err_max_idx; ++jj) {
                 if (cnt == err_max_idx) { ei = ii; ej = jj; }
                 ++cnt;
             }
@@ -364,20 +386,28 @@ class OrbAdapter final : public IEngineAdapter {
         damp_next_ = true;
     }
 
-    /// Frame memento = the Ca_ref anchor + cumulative kappa.
+    /// Frame memento = the Ca_ref anchor + cumulative kappa + the frame identity.
     EngineMemento snapshot(const StepContext& ctx) const override {
         EngineMemento m;
         if (ctx.Ca_ref && *ctx.Ca_ref) m.Ca_ref = (*ctx.Ca_ref)->clone();
         if (ctx.cum_kappa) m.cum_kappa = *ctx.cum_kappa;
+        m.epoch = epoch_;
         return m;
     }
+    /// Restores the frame the memento was taken in, epoch included: returning to a frame
+    /// is not the establishment of a new one.
     void restore(const EngineMemento& m, const StepContext& ctx) override {
         if (ctx.Ca_ref && m.Ca_ref) {
             *ctx.Ca_ref = m.Ca_ref->clone();
             (*ctx.Ca_ref)->set_name("Ca_ref (orbital DIIS)");
         }
         if (ctx.cum_kappa) *ctx.cum_kappa = m.cum_kappa;
+        epoch_ = m.epoch;
     }
+
+    void anchor_here(const StepContext& ctx) override { reanchor(ctx); }
+
+    unsigned long epoch() const override { return epoch_; }
 
    private:
     static const std::vector<double>& deref(const std::vector<double>* p) {
@@ -385,8 +415,9 @@ class OrbAdapter final : public IEngineAdapter {
         return p ? *p : empty;
     }
 
-    /// After a restart, a damped Newton step (alpha*Newton, alpha = orb_base_map_damp);
-    /// otherwise the r-GDIIS cumulative trial (previous cumulative + Newton).
+    /// With damp_next_ set (by restart or retain-rewind), a damped Newton step (alpha*Newton,
+    /// alpha = orb_base_map_damp); otherwise the r-GDIIS cumulative trial (previous cumulative +
+    /// Newton).
     std::vector<double> base_map(const std::vector<double>& nw, const StepContext& ctx) {
         std::vector<double> kappa(nw.size(), 0.0);
         if (damp_next_) {
@@ -400,16 +431,25 @@ class OrbAdapter final : public IEngineAdapter {
         return kappa;
     }
 
+    /// Sole mint site for anchor frames: clones the live orbitals into the anchor, zeroes
+    /// the cumulative rotation and issues a fresh epoch. Under REKS_SYMMETRIZE the anchor
+    /// is projected here (anchor purity): form_C rebuilds Ca_ from Ca_ref*expm(K), so an
+    /// unprojected anchor would reintroduce symmetry breaking that the per-iteration
+    /// form_D projection cannot remove.
     void reanchor(const StepContext& ctx) {
         if (ctx.Ca && *ctx.Ca && ctx.Ca_ref) {
             *ctx.Ca_ref = (*ctx.Ca)->clone();
             (*ctx.Ca_ref)->set_name("Ca_ref (orbital DIIS)");
+            if (ctx.symmetrizer)
+                ctx.symmetrizer->project(*ctx.Ca_ref, ctx.Ncore, ctx.n_active_orbitals);
         }
         if (ctx.cum_kappa) std::fill(ctx.cum_kappa->begin(), ctx.cum_kappa->end(), 0.0);
+        ++epoch_;
     }
 
     OrbitalDIISEngine* engine_;
-    bool damp_next_ = false;  ///< the next base map after a restart is damped
+    bool damp_next_ = false;  ///< next base map is damped (set by restart or retain-rewind)
+    unsigned long epoch_ = 0; ///< live anchor-frame identity; owned here, minted in reanchor
 };
 
 /// Lockstep-contract self-check: drives a full ring cycle on both adapters (store past capacity

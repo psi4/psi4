@@ -98,7 +98,7 @@ class OutcomeGuard {
         best_gorb_mirror_ = gorb;
     }
 
-    /// Precondition: an executed basin transition (B) -- b_fire_count_ counts these.
+    /// Precondition: called only after a basin transition (B) has fired.
     void on_best_invalidated() {
         best_e_sa_ = 0.0;
         best_gorb_mirror_ = -1.0;
@@ -114,14 +114,16 @@ class OutcomeGuard {
     void on_monitor_restart() { ++restarts_since_improvement_; }
 
     /// True when (E_best, gorb_best) matches the previously recorded landing within relative
-    /// tolerance 1e-12 (post-rewind re-measures recapture noise-twin bests ~1e-13 apart).
+    /// tolerance rtol = 1e-12 (post-rewind re-measures recapture noise-twin bests ~1e-13 apart):
+    ///   |E_best - landing_e| <= rtol * max(1, |E_best|)
+    ///   |gorb_best - landing_g| <= rtol * gorb_best
     bool landing_repeat(double E_best, double gorb_best) const {
         return landing_set_ &&
                std::abs(E_best - landing_e_) <= 1e-12 * std::max(1.0, std::abs(E_best)) &&
                std::abs(gorb_best - landing_g_) <= 1e-12 * gorb_best;
     }
 
-    /// Record a rewind-landing fingerprint (stored best E_SA + gorb).
+    /// Stores (E_best, gorb_best) as the landing fingerprint.
     void record_landing(double E_best, double gorb_best) {
         landing_set_ = true;
         landing_e_ = E_best;
@@ -139,6 +141,8 @@ class OutcomeGuard {
 
     bool localization_signature() const { return s_raw(); }
 
+    /// True on localization (S), or on a basin transition (B) recurring while the latch is
+    /// still set.
     bool refuse_capture() const { return s_raw() || (basin_latch_ && b_raw()); }
 
     int b_fire_count() const { return b_fire_count_; }
@@ -179,7 +183,7 @@ class OutcomeGuard {
     int    b_fire_count_ = 0;
     int    restarts_since_improvement_ = 0;
     bool   landing_set_ = false;   ///< a rewind-landing fingerprint is recorded
-    double landing_e_ = 0.0;       ///< best E_SA at the last recorded landing
+    double landing_e_ = 0.0;       ///< best E_sa at the last recorded landing
     double landing_g_ = -1.0;      ///< best gorb at the last recorded landing
 
     bool   have_cur_ = false;

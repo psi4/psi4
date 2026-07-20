@@ -33,6 +33,7 @@
 #include "reks_cassette.h"
 #include "reks_diis_config.h"
 #include "reks_diis_core.h"
+#include "reks_diis_step.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
 
@@ -81,7 +82,8 @@ class GVBDIISEngine {
     /// @param gamma_ca        Two-electron gamma, core-active (empty = off); [c*n_act + k]
     /// @param debug_level     Print diagnostic info (0=none, 1=summary, 2=detailed)
     /// @param iteration       SCF iteration number for tagging output
-    /// @param ipr_diag_aa     IPR Hessian diagonal, active-active (empty = off); i<j pair index
+    /// @param ipr_diag_aa     IPR Hessian diagonal, active-active; i<j pair index. Always
+    ///                        length n_rot from the host, zero-filled when IPR is off.
     /// @return F^g in MO basis (nmo x nmo, symmetric)
     SharedMatrix build_multishell_fock(
         SharedMatrix F_gen,
@@ -109,40 +111,30 @@ class GVBDIISEngine {
             Fg[i][i] = static_cast<double>(i) * ls;
         }
 
-        // Active-active orbital Hessian diagonal (B^{1e}); ai = active_mo_indices[i],
-        // na_i/nb_i = occupations of active slot i in microstate L, idx = i<j pair counter:
-        // H_diag[idx] = 2*sum_L C_L*[(na_i-na_j)*(Fa[ai][ai]-Fa[aj][aj])
-        //                            +(nb_i-nb_j)*(Fb[ai][ai]-Fb[aj][aj])]
-        // B^{1e} = -H_diag/2
-        int n_rot_aa = n_act * (n_act - 1) / 2;
-        std::vector<double> H_diag_aa(n_rot_aa, 0.0);
+        int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
+        int n_virt = nmo - first_virt;
 
-        for (int L : sa_cassette.microstates_active) {
-            if (std::abs(C_L[L]) < 1e-14) continue;
-            const double* Fdiag_a = F_MO_diag_a_L[L].data();
-            const double* Fdiag_b = F_MO_diag_b_L[L].data();
-            const auto& m = sa_cassette.microstate(L);
+        CurvatureInputs cin;
+        cin.F_MO_diag_a_L = &F_MO_diag_a_L;
+        cin.F_MO_diag_b_L = &F_MO_diag_b_L;
+        cin.C_L = &C_L;
+        cin.sa_cassette = &sa_cassette;
+        cin.active_mo_indices = &active_mo_indices;
+        cin.Ncore = Ncore;
+        cin.nmo = nmo;
+        cin.n_act = n_act;
+        cin.first_virt = first_virt;
+        cin.n_virt = n_virt;
 
-            int idx = 0;
-            for (int i = 0; i < n_act; ++i) {
-                for (int j = i + 1; j < n_act; ++j) {
-                    int ai = active_mo_indices[i];
-                    int aj = active_mo_indices[j];
-                    int na_i = m.alpha[i];
-                    int nb_i = m.beta[i];
-                    int na_j = m.alpha[j];
-                    int nb_j = m.beta[j];
+        Composite1eProvider curvature;
+        curvature.prepare(cin);
 
-                    double d_na = na_i - na_j;
-                    double d_nb = nb_i - nb_j;
-                    double d_ea = Fdiag_a[ai] - Fdiag_a[aj];
-                    double d_eb = Fdiag_b[ai] - Fdiag_b[aj];
+        BAssemblyInputs corr;
+        corr.gamma_aa = &gamma_aa;
+        corr.gamma_ca = &gamma_ca;
+        corr.ipr_diag_aa = &ipr_diag_aa;
 
-                    H_diag_aa[idx] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
-                    ++idx;
-                }
-            }
-        }
+        const DenominatorPolicy denom_policy(config_);
 
         // Active-active off-diag (Eq 3.15b').
         {
@@ -160,26 +152,19 @@ class GVBDIISEngine {
 
                     double A = Fgen[aj][ai] - Fgen[ai][aj];
 
-                    double B_1e = -H_diag_aa[idx] / 2.0;
-                    double gamma = (!gamma_aa.empty() && idx < static_cast<int>(gamma_aa.size()))
-                                       ? gamma_aa[idx] : 0.0;
-                    // B = -H_total/2 convention -> IPR diagonal enters as -H_ipr/2.
-                    double ipr = (!ipr_diag_aa.empty() && idx < static_cast<int>(ipr_diag_aa.size()))
-                                     ? -0.5 * ipr_diag_aa[idx] : 0.0;
-                    double B = B_1e + gamma + ipr;
+                    double B_1e = -curvature.aa(idx) / 2.0;
+                    double B = assemble_B(Block::AA, idx, curvature.aa(idx), corr);
 
-                    // -|B| keeps the Newton direction correct for either sign of B.
-                    double denom = -std::abs(B);
-                    bool clamped = (std::abs(denom) < config_.B_floor);
-                    if (clamped) {
-                        denom = -config_.B_floor;
-                    }
+                    double denom = denom_policy.shape(B);
+                    bool clamped = denom_policy.clamped(B);
 
                     double gap = static_cast<double>(aj - ai) * ls;
-                    Fg[ai][aj] = (A / denom) * gap;
+                    Fg[ai][aj] = raw_step(A, denom) * gap;
                     Fg[aj][ai] = Fg[ai][aj];
 
                     if (debug_level >= 1) {
+                        double gamma = (!gamma_aa.empty() && idx < static_cast<int>(gamma_aa.size()))
+                                           ? gamma_aa[idx] : 0.0;
                         outfile->Printf("  %4d %4d  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %s\n",
                                         ai, aj, Fgen[aj][ai], Fgen[ai][aj], A,
                                         B_1e, gamma, B, denom, clamped ? "YES" : "no");
@@ -194,99 +179,28 @@ class GVBDIISEngine {
         if (debug_level >= 2) {
             outfile->Printf("  [Fg-DBG] iter=%d core-active rotations:\n", iteration);
         }
-        // B^{1e}_{ca} from microstate Fock diagonals; c = core MO, a = active_mo_indices[k]:
-        // H^{ca}_diag[c*n_act + k] = 2*sum_L C_L*[(1-na_L[k])*(Fa_L[c][c]-Fa_L[a][a])
-        //                                        +(1-nb_L[k])*(Fb_L[c][c]-Fb_L[a][a])]
-        std::vector<double> H_diag_ca(Ncore * n_act, 0.0);
-
-        for (int L : sa_cassette.microstates_active) {
-            if (std::abs(C_L[L]) < 1e-14) continue;
-            const double* Fdiag_a = F_MO_diag_a_L[L].data();
-            const double* Fdiag_b = F_MO_diag_b_L[L].data();
-            const auto& m = sa_cassette.microstate(L);
-            int idx_ca = 0;
-            for (int c = 0; c < Ncore; ++c) {
-                for (int k = 0; k < n_act; ++k) {
-                    int a = active_mo_indices[k];
-                    int na_k = m.alpha[k];
-                    int nb_k = m.beta[k];
-                    double d_na = 1 - na_k;  // core occ (1) - active occ
-                    double d_nb = 1 - nb_k;
-                    double d_ea = Fdiag_a[c] - Fdiag_a[a];
-                    double d_eb = Fdiag_b[c] - Fdiag_b[a];
-                    H_diag_ca[idx_ca] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
-                    ++idx_ca;
-                }
-            }
-        }
-
         // Core-active off-diag (Eq 3.15b').
         for (int c = 0; c < Ncore; ++c) {
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
+                int idx = c * n_act + k;
 
                 double A = Fgen[a][c] - Fgen[c][a];
 
-                double B_1e = -H_diag_ca[c * n_act + k] / 2.0;
-                double gamma = (!gamma_ca.empty()) ? gamma_ca[c * n_act + k] : 0.0;
-                double B = B_1e + gamma;
+                double B_1e = -curvature.ca(idx) / 2.0;
+                double B = assemble_B(Block::CA, idx, curvature.ca(idx), corr);
 
-                double denom = -std::abs(B);
-                bool clamped = (std::abs(denom) < config_.B_floor);
-                if (clamped) {
-                    denom = -config_.B_floor;
-                }
+                double denom = denom_policy.shape(B);
+                bool clamped = denom_policy.clamped(B);
 
                 double gap = static_cast<double>(a - c) * ls;
-                Fg[c][a] = (A / denom) * gap;
+                Fg[c][a] = raw_step(A, denom) * gap;
                 Fg[a][c] = Fg[c][a];
 
                 if (debug_level >= 2) {
+                    double gamma = (!gamma_ca.empty()) ? gamma_ca[idx] : 0.0;
                     outfile->Printf("    c=%d a=%d: A=%.6e B_1e=%.6e gamma=%.6e B=%.6e denom=%.6e Fg=%.6e %s\n",
                                     c, a, A, B_1e, gamma, B, denom, Fg[c][a], clamped ? "CLAMPED" : "");
-                }
-            }
-        }
-
-        // Occupied-virtual orbital Hessian diagonals (B^{1e}) from microstate
-        // Fock diagonals; in the REKS generalized Fock F_gen[i][i] is not an
-        // orbital energy.
-        int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
-        int n_virt = nmo - first_virt;
-
-        int n_rot_cv = Ncore * n_virt;
-        std::vector<double> H_diag_cv(n_rot_cv, 0.0);
-        int n_rot_av = n_act * n_virt;
-        std::vector<double> H_diag_av(n_rot_av, 0.0);
-
-        for (int L : sa_cassette.microstates_active) {
-            if (std::abs(C_L[L]) < 1e-14) continue;
-            const double* Fdiag_a = F_MO_diag_a_L[L].data();
-            const double* Fdiag_b = F_MO_diag_b_L[L].data();
-            const auto& m = sa_cassette.microstate(L);
-
-            // Core-virtual: d_na = 1, d_nb = 1 (core occ 1, virt occ 0)
-            int idx_cv = 0;
-            for (int c = 0; c < Ncore; ++c) {
-                for (int v = first_virt; v < nmo; ++v) {
-                    double d_ea = Fdiag_a[c] - Fdiag_a[v];
-                    double d_eb = Fdiag_b[c] - Fdiag_b[v];
-                    H_diag_cv[idx_cv] += 2.0 * C_L[L] * (d_ea + d_eb);
-                    ++idx_cv;
-                }
-            }
-
-            // Active-virtual: d_na = na_L[k], d_nb = nb_L[k] (virt occ 0)
-            int idx_av = 0;
-            for (int k = 0; k < n_act; ++k) {
-                int a = active_mo_indices[k];
-                int na_k = m.alpha[k];
-                int nb_k = m.beta[k];
-                for (int v = first_virt; v < nmo; ++v) {
-                    double d_ea = Fdiag_a[a] - Fdiag_a[v];
-                    double d_eb = Fdiag_b[a] - Fdiag_b[v];
-                    H_diag_av[idx_av] += 2.0 * C_L[L] * (na_k * d_ea + nb_k * d_eb);
-                    ++idx_av;
                 }
             }
         }
@@ -302,17 +216,14 @@ class GVBDIISEngine {
                     // A_cv = F_gen[v][c] - F_gen[c][v]; F_gen[v][c] = 0 for virtual rows
                     double A = -Fgen[c][v];
 
-                    double B_1e = -H_diag_cv[idx] / 2.0;
-                    double B = B_1e;
+                    double B_1e = -curvature.cv(idx) / 2.0;
+                    double B = assemble_B(Block::CV, idx, curvature.cv(idx), corr);
 
-                    double denom = -std::abs(B);
-                    bool clamped = (std::abs(denom) < config_.B_floor);
-                    if (clamped) {
-                        denom = -config_.B_floor;
-                    }
+                    double denom = denom_policy.shape(B);
+                    bool clamped = denom_policy.clamped(B);
 
                     double gap = static_cast<double>(v - c) * ls;
-                    Fg[c][v] = (A / denom) * gap;
+                    Fg[c][v] = raw_step(A, denom) * gap;
                     Fg[v][c] = Fg[c][v];
 
                     if (debug_level >= 2) {
@@ -336,17 +247,14 @@ class GVBDIISEngine {
                     // A_av = F_gen[v][a] - F_gen[a][v]; F_gen[v][a] = 0 for virtual rows
                     double A = -Fgen[a][v];
 
-                    double B_1e = -H_diag_av[idx] / 2.0;
-                    double B = B_1e;
+                    double B_1e = -curvature.av(idx) / 2.0;
+                    double B = assemble_B(Block::AV, idx, curvature.av(idx), corr);
 
-                    double denom = -std::abs(B);
-                    bool clamped = (std::abs(denom) < config_.B_floor);
-                    if (clamped) {
-                        denom = -config_.B_floor;
-                    }
+                    double denom = denom_policy.shape(B);
+                    bool clamped = denom_policy.clamped(B);
 
                     double gap = static_cast<double>(v - a) * ls;
-                    Fg[a][v] = (A / denom) * gap;
+                    Fg[a][v] = raw_step(A, denom) * gap;
                     Fg[v][a] = Fg[a][v];
 
                     if (debug_level >= 2) {
@@ -405,7 +313,6 @@ class GVBDIISEngine {
     }
 
     /// Flatten STRICT upper triangle (i < j, NO diagonal) of symmetric matrix.
-    /// Size: nmo*(nmo-1)/2.
     static std::vector<double> flatten_upper_triangle(SharedMatrix M, int nmo) {
         int size = nmo * (nmo - 1) / 2;
         std::vector<double> v(size);
@@ -439,7 +346,8 @@ class GVBDIISEngine {
     /// DIIS extrapolation over the stored F^g (AO) payloads:
     ///   F^opt = sum_i c_i F^g_AO_i,  c slot-indexed (slots the chain pruned carry c_i = 0).
     /// Returns nullptr when the core declines to extrapolate: < 2 vectors, max|error| > e_max,
-    /// or < 2 survivors left by the conditioning chain.
+    /// < 2 survivors left by the conditioning chain, or the coeff-norm guard still trips after
+    /// the ladder floor.
     SharedMatrix extrapolate() {
         auto combine = [this](const std::vector<double>& c) -> SharedMatrix {
             const int n = core_.count();

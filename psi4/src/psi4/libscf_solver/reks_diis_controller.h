@@ -32,6 +32,7 @@
 #include "reks_diis_config.h"
 #include "reks_diis_monitors.h"
 #include "reks_diis_adapters.h"
+#include "reks_diis_state.h"
 
 #include <memory>
 #include <vector>
@@ -39,14 +40,42 @@
 namespace psi {
 namespace reks {
 
-/// Composed monitor verdict: rewind and restart may co-fire (rewind first).
+/// Tags why a rewind landed: a rejected monitor verdict, or the quiescence ladder's
+/// retreat to best.
+enum class LandingKind { NONE, VERDICT_REJECTED, QUIESCE_BEST };
+
+/// Composed decision for one iteration: rewind and restart may co-fire, rewind
+/// executing first (Toth-Kelley 2015 safeguarded restart).
+///
+/// Fields past `reason` are an already-made decision: the caller must execute them,
+/// not re-derive them.
 struct ResolvedAction {
     bool        rewind = false;
     bool        restart = false;
     const char* reason = "";
+
+    LandingKind landing = LandingKind::NONE;
+    bool        retain_history = false;       ///< rewind keeps the DIIS subspace (RETAIN rung)
+    bool        record_landing = false;       ///< fingerprint this landing
+    bool        count_toward_budget = false;  ///< charge the restart budget
+    /// The rewind landed on an unchanged best without a co-fired restart. Distinct
+    /// from count_toward_budget, which a co-fired restart also sets.
+    bool        repeat_landing = false;
+    bool        verdict_trip = false;         ///< counts as a monitor-verdict rewind
+    ControllerState::Rung rung_target = ControllerState::Rung::ARMED;
+    bool        set_rung = false;             ///< rung_target is meaningful
 };
 
-/// Owns the Axis-B monitors; routes each iteration's solve through the engine adapter selected
+/// Fields are fixed before review() runs, independent of its output: no ordering
+/// cycle.
+struct QuiesceInputs {
+    ControllerState::Rung rung = ControllerState::Rung::ARMED;
+    bool quiesced = false;            ///< restart budget exhausted
+    bool landing_repeat = false;      ///< best matches the last recorded landing fingerprint
+    bool best_below_current = false;  ///< a best exists and is strictly below the current frame
+};
+
+/// Owns the restart monitors; routes each iteration's solve through the engine adapter selected
 /// by formulation (CFM vs ORBITAL).
 class DiisController {
    public:
@@ -103,6 +132,61 @@ class DiisController {
             }
         }
         return r;
+    }
+
+    /// Quiescence post-transform. Consumes the resolved DECISION (never the executed
+    /// result), so the fold stays acyclic.
+    ///
+    /// Priority, in order:
+    ///   FALLBACK  monitor verdicts are discarded outright until convergence or MAXITER
+    ///   quiesced  past the restart budget, a verdict escalates the ladder instead of
+    ///             acting: RETAIN on a fresh landing, FALLBACK once a landing recurs on
+    ///             an unchanged best
+    ///   otherwise the verdict acts: rewind (fingerprinted; a repeat landing without a
+    ///             co-fired restart is charged to the budget) then restart
+    ///
+    /// Structural directives (basin transition, orbital swap, IPR guard) are NOT part of
+    /// this transform -- they stay live on every rung.
+    ResolvedAction apply_quiescence(ResolvedAction act, const QuiesceInputs& q) const {
+        ResolvedAction out;
+        out.reason = act.reason;
+
+        if (q.rung == ControllerState::Rung::FALLBACK) return out;
+
+        if (q.quiesced && (act.rewind || act.restart)) {
+            if (q.rung == ControllerState::Rung::RETAIN && q.landing_repeat) {
+                out.set_rung = true;
+                out.rung_target = ControllerState::Rung::FALLBACK;
+                return out;
+            }
+            out.set_rung = true;
+            out.rung_target = ControllerState::Rung::RETAIN;
+            // When best is not strictly better nothing executes, yet the rung still
+            // advances: the ladder measures escalation, not work done.
+            if (q.best_below_current) {
+                out.rewind = true;
+                out.retain_history = true;
+                out.record_landing = true;
+                out.landing = LandingKind::QUIESCE_BEST;
+            }
+            return out;
+        }
+
+        if (act.rewind) {
+            out.rewind = true;
+            out.record_landing = true;
+            out.landing = LandingKind::VERDICT_REJECTED;
+            out.verdict_trip = true;
+            // A rewind-only landing on the same best replays a deterministic transient:
+            // charge it. A co-fired restart is charged below instead.
+            out.repeat_landing = !act.restart && q.landing_repeat;
+            out.count_toward_budget = out.repeat_landing;
+        }
+        if (act.restart) {
+            out.restart = true;
+            out.count_toward_budget = true;
+        }
+        return out;
     }
 
    private:

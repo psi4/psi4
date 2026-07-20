@@ -1844,6 +1844,11 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             23, 707 (1986)). Derived from the DIIS history refill: one plain step plus two
             extrapolations re-acquire the subspace. Default 3. -*/
         options.add_int("REKS_DIIS_MON_GRACE", 3);
+        /*- Consecutive basin-false iterations after which the GVB-DIIS OutcomeGuard clears
+            its basin latch. Distinct from REKS_DIIS_MON_GRACE (a VerdictMonitor quantity):
+            that one suspends the A9 verdict after an event, this one governs latch decay in
+            the outcome guard. Default 3. -*/
+        options.add_int("REKS_DIIS_GUARD_LATCH_GRACE", 3);
         /*- Sufficient-decrease progress test for the GVB-DIIS monitors: an iterate counts as
             progress only if gorb <= (1 - eps) * best_gorb (Zhang, O'Donoghue, Boyd, SIAM J.
             Optim. 30, 3170 (2020) sufficient decrease of the residual norm). Two-sided

@@ -1,0 +1,46 @@
+#! ORBITAL GVB-DIIS under REKS_SYMMETRIZE. The orbital-rotation formulation rebuilds
+#! Ca from Ca_ref*expm(K), so the per-iteration form_D projection alone cannot keep the
+#! solution symmetric: the frame anchor itself must be projected at every anchor event.
+#! With anchor purity in place both formulations must land on the same symmetric solution.
+
+molecule h4 {
+  0 1
+  H  0.0  0.0  -2.4
+  H  0.0  0.0  -0.8
+  H  0.0  0.0   0.8
+  H  0.0  0.0   2.4
+  symmetry c1
+}
+
+set basis 6-31g
+set scf_type pk
+set df_scf_guess false
+set reference reks
+set reks [4, 4, 0]
+set dft_grid_name SG1
+set scf_initial_accelerator NONE
+set diis false
+set soscf false
+set damping_percentage 0.0
+set level_shift 0.6
+set level_shift_cutoff 0.0
+set level_shift_adapt true
+set reks_use_trah false
+set reks_gvb_diis true
+set reks_symmetrize true
+set guess SAD
+set e_convergence 8
+set d_convergence 6
+set maxiter 200
+set fail_on_maxiter false
+
+set reks_diis_formulation CFM
+e_cfm = energy('bhhlyp')
+clean()
+
+# ORBITAL + REKS_SYMMETRIZE must survive input parsing; reaching this line is part of
+# what the test asserts.
+set reks_diis_formulation ORBITAL
+e_orb = energy('bhhlyp')
+
+compare_values(e_cfm, e_orb, 7, "ORBITAL+SYM matches CFM+SYM")  #TEST

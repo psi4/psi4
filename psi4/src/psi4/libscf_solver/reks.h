@@ -42,6 +42,7 @@
 #include "reks_diis_adapters.h"
 #include "reks_diis_controller.h"
 #include "reks_diis_outcome.h"
+#include "reks_diis_state.h"
 #include "reks_scf.h"
 #include "reks_si.h"
 #include "reks_rdm.h"
@@ -123,7 +124,7 @@ class REKS : public HF {
     [[nodiscard]] int base_idx(int L, bool alpha) const;
 
     int Ncore_ = -1;                       ///< Number of core (doubly occupied) orbitals
-    std::vector<int> active_mo_indices_;   ///< Active orbital MO indices
+    std::vector<int> active_mo_indices_;
 
     bool si_computed_ = false;  ///< Flag: compute_si() has run (post-SCF)
 
@@ -226,8 +227,8 @@ class REKS : public HF {
     void add_ipr_contribution_to_F_gen(SharedMatrix F_gen) const;
 
     /// Add full IPR Hessian contribution (on- and off-diagonal) into hess
-    /// active-active block. hess is row-major [N x N] with N = n_rot + n_fon +
-    /// n_mfon; only [0..n_rot) x [0..n_rot) is touched.
+    /// active-active block. hess is row-major [N x N] with N = n_rot +
+    /// sum_gen n_fon_gen[gen]; only [0..n_rot) x [0..n_rot) is touched.
     void add_ipr_contribution_to_hessian(
         std::vector<double>& hess, int N) const;
 
@@ -277,8 +278,9 @@ class REKS : public HF {
     bool trah_kappa_disabled_ = false;         ///< Kappa rotations disabled after persistent cycle
 
     /// AHC (Adaptive Hessian Correction): PI-controller from rho feedback adds
-    /// per-block diagonal shifts to H_oo / H_ff / H_mm; three EMA fractions
-    /// separate the blocks because their scales differ by ~O(10) at boundary.
+    /// a diagonal shift to H_oo and to each active generation's H_ff[gen]; one
+    /// EMA fraction per block, kept separate because block scales differ by
+    /// ~O(10) at boundary.
     double ahc_rho_smooth_ = 1.0;                 ///< EMA of step quality rho
     double ahc_pred_orb_frac_smooth_ = 0.5;       ///< EMA orbital fraction of pred dE
     /// EMA FON fraction of pred dE, per generation. gen 0 (n) seeds at 0.5,
@@ -359,7 +361,7 @@ class REKS : public HF {
 
     /// GVB-DIIS (Muller et al., J. Chem. Phys. 100, 1226 (1994)).
     bool use_gvb_diis_ = false;                ///< Use GVB-DIIS convergence accelerator
-    bool gvb_diis_active_ = false;             ///< GVB-DIIS active (vs TRAH warmup)
+    reks::ControllerState ctrl_state_;          ///< Activation x quiescence axes + landing accounting
     bool use_plain_ = false;                   ///< No accelerator: plain F_reks diag + FON Newton
     reks::GVBDIISEngine gvb_diis_;             ///< DIIS engine (F^g storage + extrapolation)
     SharedMatrix F_gen_;                       ///< Cached generalized Fock for reuse within the iter
@@ -376,8 +378,8 @@ class REKS : public HF {
     double gvb_best_gorb_ = -1.0;                  ///< -1 = no best captured yet
     double gvb_prev_gorb_ = -1.0;                  ///< gorb the next verdict compares against
     bool gvb_prev_did_extrap_ = false;
-    int gvb_last_rollback_iter_ = -100;            ///< Iter of the last rewind/restart/switch (-100 = none)
     int gvb_verdict_trips_ = 0;                    ///< Monitor-verdict rewinds this SCF
+    int gvb_landing_count_ = 0;                    ///< Executed landings this SCF (any path)
     bool gvb_null_step_ = false;                   ///< One-shot: this iteration takes no step
     double gvb_activation_gorb_ = -1.0;            ///< gorb at the ORBITAL activation frame (-1 = unset)
     double gvb_best_E_ = 0.0;                      ///< E_SA at the best iterate (valid when best is set)
@@ -393,8 +395,8 @@ class REKS : public HF {
     double gorb_rms(double gorb_fro) const { return gorb_fro / nmopi_[0]; }
 
     /// Persistence latch: streak of consecutive iterations where both
-    /// |dE| < E_CONVERGENCE and rms < D_CONVERGENCE hold.
-    int gvb_gate_streak_ = 0;                      ///< Consecutive joint-pass iterations
+    /// |dE| < E_CONVERGENCE and rms < D_CONVERGENCE hold. The streak counter itself
+    /// lives in ctrl_state_, which every landing/restart path clears.
     int gvb_gate_streak_iter_ = -1;                ///< iteration_ of the last streak update
     double gvb_gate_E_cur_ = 0.0;                  ///< compute_E return this iteration
     double gvb_gate_E_prev_ = 0.0;                 ///< compute_E return the previous iteration
@@ -408,6 +410,9 @@ class REKS : public HF {
     /// frame-relative ORB history it holds only when the best memento anchor bitwise-matches
     /// the current anchor.
     void execute_landed_rewind(GvbReportWitness witness, bool retain_history = false);
+
+    /// Per-run convergence quality: wfn variables + the [QUALITY] trace line.
+    void report_convergence_quality();
     /// Apply the witness to the reported (E, Dnorm) pair: BEST publishes gvb_best_gorb_ through
     /// gvb_diis_gorb_norm_ and arms the one-shot compute_E override with gvb_best_E_;
     /// CURRENT/REJECTED disarm the override.
@@ -420,13 +425,13 @@ class REKS : public HF {
     int gvb_scf_maxiter_ = 0;                      ///< MAXITER option
     /// Anti-cycling ladder past the restart budget: ARMED -> RETAIN (rewind to best keeping
     /// the DIIS subspace, damped base map) -> FALLBACK (live DIIS, monitor verdicts
-    /// discarded). Reset at activation and on basin transition.
-    enum class QuiesceLadder { ARMED, RETAIN, FALLBACK };
-    QuiesceLadder gvb_quiesce_ladder_ = QuiesceLadder::ARMED;
+    /// discarded). Reset at activation and on basin transition. Held in ctrl_state_.
+    using QuiesceLadder = reks::ControllerState::Rung;
     double diis_orb_base_map_damp_ = 0.6;          ///< ORB re-anchored base-map damping alpha
 
-    /// Orbital-rotation DIIS (Ionova & Carter 1995; Sethio et al. 2024); coexists with
-    /// CFM (composite Fock matrix), selected by REKS_DIIS_FORMULATION = ORBITAL (default) or CFM.
+    /// Orbital-rotation DIIS (Ionova & Carter, J. Chem. Phys. 102, 1251 (1995); Sethio et al.,
+    /// J. Phys. Chem. A 128, 2472 (2024)); coexists with CFM (composite Fock matrix), selected
+    /// by REKS_DIIS_FORMULATION = ORBITAL (default) or CFM.
     enum class DIISFormulation { CFM, ORBITAL };
     DIISFormulation diis_formulation_ = DIISFormulation::ORBITAL;
     reks::OrbitalDIISEngine orbital_diis_;
@@ -465,14 +470,16 @@ class REKS : public HF {
     /// slot gen holds that generation's saved FON, null when absent.
     std::array<SharedMatrix, reks::studio::kMaxGen> guess_fon_upper_;
 
-    /// REKS-specific initialization
+    /// Allocates SCF matrices with beta aliased to alpha (REKS is restricted);
+    /// applies the REKS_DEBUG override, then dispatches to subclass_init().
     void reks_common_init();
 
     /// iter<=0 form_C on a trusted READ guess: no-op on Ca_, copies F_MO diagonal
     /// into epsilon_a_.
     void form_C_read_guess_update();
 
-    /// Allocate all REKS-specific matrices
+    /// Validate reel_ array sizes against the catalog (base-density count,
+    /// SA microstate count); throws on mismatch. Allocates nothing.
     void allocate_reks_matrices();
 
     /// Print per-pool memory footprint of REKS-owned matrices.
@@ -595,9 +602,7 @@ class REKS : public HF {
     void finalize() override;         ///< Clean up UV potential
     void print_orbitals() override;   ///< 3-section print: Core / Active (with FON) / Virtual
 
-    /// Global 0-based energy rank of every MO (irrep 0; REKS is C1). Single source
-    /// of truth for the energy-rank labels shared by the orbital-energy block, the
-    /// FON table, and Table B.
+    /// Global 0-based energy rank of every MO (irrep 0; REKS is C1).
     std::vector<int> mo_energy_rank() const;
 
     /// Energy-rank symmetry label ("5A","10A",...) for each active slot k = 0..M-1.
@@ -609,13 +614,17 @@ class REKS : public HF {
         const std::vector<int>& active_mo_indices,
         const std::vector<std::pair<int,int>>& rank1_pairs);
 
-    /// Pair-only ERIs: builds JK for the n_act active densities only (M-scaled)
-    /// and contracts the active-active + core-active blocks; the core-core block
-    /// is never formed. Non-const: refills the persistent pair_eri_* scratch
-    /// buffers on the Reel.
+    /// Pair-only ERIs: contracts the n_act active J_k/K_k already cached by
+    /// build_jk_cache this SCF iteration against the M = Ncore+n_act core+active
+    /// columns, filling the active-active + core-active blocks; the core-core
+    /// block is never formed. Precondition: the active J/K cache is populated
+    /// (throws otherwise; unsupported for pure-DFT REKS, which needs exact
+    /// exchange). Non-const: refills the persistent pair_eri_* scratch buffers
+    /// on the Reel.
     GvbPairEris compute_pair_eris();
 
-    /// Two-electron Hessian corrections gamma_aa and gamma_ca (Eq 2.19, Muller 1994).
+    /// Two-electron Hessian corrections gamma_aa and gamma_ca
+    /// (Muller et al., J. Chem. Phys. 100, 1226 (1994), Eq. 2.19).
     void compute_gamma_vectors(
         const GvbPairEris& pe,
         std::vector<double>& gamma_aa,
@@ -663,7 +672,7 @@ class REKS : public HF {
         return sa_cassette_.n_catalog_microstates();
     }
 
-    /// SA microstate count = cardinality of sa_cassette cassette's F_MO build set.
+    /// SA microstate count = cardinality of sa_cassette_'s F_MO build set.
     [[nodiscard]] int n_sa_microstates() const {
         return static_cast<int>(sa_cassette_.microstates_active.size());
     }
@@ -744,7 +753,6 @@ class REKS : public HF {
     /// Number of doubly-occupied core orbitals (MOs below the active space).
     [[nodiscard]] int get_Ncore() const { return Ncore_; }
 
-    /// Number of active orbitals.
     [[nodiscard]] int n_active_orbitals() const {
         return sa_cassette_.n_active_orbitals();
     }
@@ -755,7 +763,7 @@ class REKS : public HF {
     }
 
     /// Active accelerators this SCF iter for `@REKS iter ...` status string;
-    /// labels in {"CFM-GVB-DIIS","ORB-GVB-DIIS","TRAH","kDIIS"}, empty at iter<=0.
+    /// labels in {"CFM-GVB-DIIS","ORB-GVB-DIIS","TRAH","PLAIN","kDIIS"}, empty at iter<=0.
     [[nodiscard]] std::vector<std::string> get_iter_accel_labels() const;
 
 };
