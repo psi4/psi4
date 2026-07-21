@@ -465,8 +465,9 @@ std::vector<double> uniform_weights(int n);
 /// True iff the catalog provides a diabatic RDM (n_rdm_elems > 0).
 bool has_diabatic_rdm(const Catalog& cat);
 
-/// Active-orbital ERI pairs of the cassette's K2c_ERI deltas, canonical (k<=l)
-/// and sorted lexicographically. Empty when the cassette references no K2c_ERI specs.
+/// Active-orbital ERI pairs (eri_idx[2], eri_idx[3]) of the cassette's K2b_ERI and
+/// K2c_ERI deltas, canonical (k<=l) and sorted lexicographically. Empty when the
+/// cassette references neither.
 std::vector<std::pair<int,int>> collect_eri_pairs(const Cassette&   cassette);
 
 /// Owning-vector copy of the catalog's lagrangian_pairs (length n_lagrangian_pairs).

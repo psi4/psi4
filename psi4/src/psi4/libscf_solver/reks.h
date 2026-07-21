@@ -588,10 +588,11 @@ class REKS : public HF {
     /// S>0: symmetric occupation proxy nalphapi_ = nbetapi_ = Ncore_ + n_active_orbitals()
     /// (Ms=0 densities are spin-symmetric); S=0 delegates to the HF aufbau.
     void find_occupation() override;
-    /// Schmidt-extend C to a full S-orthonormal basis on irrep h, keeping cols
-    /// 0..n_loaded-1 fixed and seeding the rest from X.
-    static void complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
-                                       int n_loaded, int h);
+    /// Makes C a full S-orthonormal basis on irrep h: S-metric MGS over the loaded cols
+    /// 0..n_loaded-1 (dropping linearly dependent ones, survivors compacted to the front
+    /// in order), then seeds the remaining cols from X. Returns the surviving loaded count.
+    static int complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
+                                      int n_loaded, int h);
     void form_D() override;
     void form_G() override;
     void form_V() override;           ///< Use UV for spin-polarized XC

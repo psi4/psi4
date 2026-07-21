@@ -185,11 +185,10 @@ void REKS::damping_update(double damp) {
     Da_->axpy(damp, Dold_);
 }
 
-void REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
-                                   int n_loaded, int h) {
+int REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
+                                  int n_loaded, int h) {
     const int nso = C->rowspi()[h];
     const int nmo = C->colspi()[h];
-    if (n_loaded >= nmo) return;
     if (!S || !X) {
         throw PSIEXCEPTION(
             "REKS::complete_orbital_basis: S_ or X_ is null at guess time");
@@ -199,47 +198,116 @@ void REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X
     double** Sp = S->pointer(h);
     double** Xp = X->pointer(h);
 
-    // SC[k][mu] = sum_nu S[mu, nu] * C[nu, k], grown column-by-column.
-    std::vector<std::vector<double>> SC(nmo, std::vector<double>(nso, 0.0));
-    auto recompute_SC = [&](int k) {
+    constexpr double FILL_TOL = 1.0e-8;
+    // Squared S-norm below which a loaded column is spanned by its predecessors. Looser
+    // than FILL_TOL: normalizing such a column amplifies noise by 1/sqrt(DEP_TOL).
+    constexpr double DEP_TOL = 1.0e-6;
+    // max|Cl^T S Cl - I|, Cl = C[:, 0..n_loaded-1], under which the loaded block needs
+    // no repair.
+    constexpr double SKIP_TOL = 1.0e-10;
+
+    // G = Cl^T S Cl, worst = max|G - I|; the lda=nmo stride selects Cl's columns out of C.
+    bool loaded_ok = false;
+    if (n_loaded > 0) {
+        std::vector<double> T((size_t)nso * n_loaded);
+        std::vector<double> G((size_t)n_loaded * n_loaded);
+        C_DGEMM('N', 'N', nso, n_loaded, nso, 1.0, Sp[0], nso, Cp[0], nmo, 0.0,
+                T.data(), n_loaded);
+        C_DGEMM('T', 'N', n_loaded, n_loaded, nso, 1.0, Cp[0], nmo, T.data(), n_loaded,
+                0.0, G.data(), n_loaded);
+        double worst = 0.0;
+        for (int i = 0; i < n_loaded; ++i)
+            for (int j = 0; j < n_loaded; ++j)
+                worst = std::max(worst,
+                                 std::abs(G[(size_t)i * n_loaded + j] - (i == j ? 1.0 : 0.0)));
+        loaded_ok = (worst <= SKIP_TOL);
+    }
+    if (loaded_ok && n_loaded == nmo) return n_loaded;
+
+    // Column-major scratch: C columns are strided by nmo, MGS inner loops need them
+    // contiguous.
+    std::vector<double> Ck((size_t)nmo * nso);
+    std::vector<double> SCk((size_t)nmo * nso);
+    std::vector<double> c(nso);
+
+    // Accept column k: Ck[k] = c, SCk[k] = S c.
+    auto accept = [&](int k) {
+        double* ck = &Ck[(size_t)k * nso];
+        for (int mu = 0; mu < nso; ++mu) ck[mu] = c[mu];
+        double* sck = &SCk[(size_t)k * nso];
         for (int mu = 0; mu < nso; ++mu) {
+            const double* Srow = Sp[mu];
             double acc = 0.0;
-            for (int nu = 0; nu < nso; ++nu) acc += Sp[mu][nu] * Cp[nu][k];
-            SC[k][mu] = acc;
+            for (int nu = 0; nu < nso; ++nu) acc += Srow[nu] * c[nu];
+            sck[mu] = acc;
         }
     };
-    for (int k = 0; k < n_loaded; ++k) recompute_SC(k);
+    // Modified Gram-Schmidt, two passes, against accepted cols 0..upto-1. Sequential in
+    // k, c updated in place:  c <- c - (sck . c) ck,  sck = S ck.
+    auto orthogonalize = [&](int upto) {
+        for (int pass = 0; pass < 2; ++pass) {
+            for (int k = 0; k < upto; ++k) {
+                const double* sck = &SCk[(size_t)k * nso];
+                double ov = 0.0;
+                for (int mu = 0; mu < nso; ++mu) ov += sck[mu] * c[mu];
+                if (ov == 0.0) continue;
+                const double* ck = &Ck[(size_t)k * nso];
+                for (int mu = 0; mu < nso; ++mu) c[mu] -= ov * ck[mu];
+            }
+        }
+    };
+    auto s_norm_sq = [&]() {
+        double sq = 0.0;
+        for (int mu = 0; mu < nso; ++mu) {
+            const double* Srow = Sp[mu];
+            double sx = 0.0;
+            for (int nu = 0; nu < nso; ++nu) sx += Srow[nu] * c[nu];
+            sq += c[mu] * sx;
+        }
+        return sq;
+    };
+
+    // Loaded columns are S-orthonormalized, not trusted.
+    int kept = 0;
+    if (loaded_ok) {
+        // Already orthonormal; the fill below still needs S times each loaded column.
+        for (int j = 0; j < n_loaded; ++j) {
+            for (int mu = 0; mu < nso; ++mu) c[mu] = Cp[mu][j];
+            accept(j);
+        }
+        kept = n_loaded;
+    } else {
+        for (int j = 0; j < n_loaded; ++j) {
+            for (int mu = 0; mu < nso; ++mu) c[mu] = Cp[mu][j];
+            orthogonalize(kept);
+            const double sq = s_norm_sq();
+            if (sq > DEP_TOL) {
+                const double inv = 1.0 / std::sqrt(sq);
+                for (int mu = 0; mu < nso; ++mu) c[mu] *= inv;
+                accept(kept);
+                ++kept;
+            }
+        }
+    }
 
     int x_cursor = 0;
-    constexpr double FILL_TOL = 1.0e-8;
-
-    for (int j = n_loaded; j < nmo; ++j) {
+    // Fill columns kept..nmo-1 from X, taking successive X columns until one is
+    // independent of the accepted set (squared S-norm > FILL_TOL) via the same MGS
+    // projection.
+    for (int j = kept; j < nmo; ++j) {
         bool placed = false;
 
         while (!placed && x_cursor < X->colspi()[h]) {
-            for (int mu = 0; mu < nso; ++mu) Cp[mu][j] = Xp[mu][x_cursor];
+            for (int mu = 0; mu < nso; ++mu) c[mu] = Xp[mu][x_cursor];
             ++x_cursor;
 
-            // Modified Gram-Schmidt with double-pass against cols 0..j-1.
-            for (int pass = 0; pass < 2; ++pass) {
-                for (int k = 0; k < j; ++k) {
-                    double ov = 0.0;
-                    for (int mu = 0; mu < nso; ++mu) ov += SC[k][mu] * Cp[mu][j];
-                    if (ov == 0.0) continue;
-                    for (int mu = 0; mu < nso; ++mu) Cp[mu][j] -= ov * Cp[mu][k];
-                }
-            }
+            orthogonalize(j);
 
-            double sq = 0.0;
-            for (int mu = 0; mu < nso; ++mu) {
-                double sx = 0.0;
-                for (int nu = 0; nu < nso; ++nu) sx += Sp[mu][nu] * Cp[nu][j];
-                sq += Cp[mu][j] * sx;
-            }
+            const double sq = s_norm_sq();
             if (sq > FILL_TOL) {
-                double inv = 1.0 / std::sqrt(sq);
-                for (int mu = 0; mu < nso; ++mu) Cp[mu][j] *= inv;
-                recompute_SC(j);
+                const double inv = 1.0 / std::sqrt(sq);
+                for (int mu = 0; mu < nso; ++mu) c[mu] *= inv;
+                accept(j);
                 placed = true;
             }
         }
@@ -250,6 +318,11 @@ void REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X
                 "columns before filling Ca_. Possible degenerate AO basis.");
         }
     }
+
+    // Every column 0..nmo-1 is written, so dropped columns leave no stale data.
+    for (int mu = 0; mu < nso; ++mu)
+        for (int j = 0; j < nmo; ++j) Cp[mu][j] = Ck[(size_t)j * nso + mu];
+    return kept;
 }
 
 // The whole proxy occupation lands in irrep 0: REKS forces C1.
@@ -297,12 +370,11 @@ void REKS::guess() {
 
     int n_loaded_a[8] = {0};
     for (int h = 0; h < nirrep_; ++h) {
-        int ncols = std::min(guess_Ca_->colspi()[h], nmopi_[h]);
+        const int ncols = std::min(guess_Ca_->colspi()[h], nmopi_[h]);
         n_loaded_a[h] = ncols;
-        for (int i = 0; i < ncols; ++i) {
-            C_DCOPY(nsopi_[h],
-                    &guess_Ca_->pointer(h)[0][i], guess_Ca_->colspi()[h],
-                    &Ca_->pointer(h)[0][i],      nmopi_[h]);
+        // Both sides are row-major: a row segment of the leading ncols columns is contiguous.
+        for (int mu = 0; mu < nsopi_[h]; ++mu) {
+            C_DCOPY(ncols, guess_Ca_->pointer(h)[mu], 1, Ca_->pointer(h)[mu], 1);
         }
     }
 
@@ -311,24 +383,31 @@ void REKS::guess() {
         Cb_ = Ca_;
     } else {
         for (int h = 0; h < nirrep_; ++h) {
-            int ncols = std::min(guess_Cb_->colspi()[h], nmopi_[h]);
+            const int ncols = std::min(guess_Cb_->colspi()[h], nmopi_[h]);
             n_loaded_b[h] = ncols;
-            for (int i = 0; i < ncols; ++i) {
-                C_DCOPY(nsopi_[h],
-                        &guess_Cb_->pointer(h)[0][i], guess_Cb_->colspi()[h],
-                        &Cb_->pointer(h)[0][i],      nmopi_[h]);
+            for (int mu = 0; mu < nsopi_[h]; ++mu) {
+                C_DCOPY(ncols, guess_Cb_->pointer(h)[mu], 1, Cb_->pointer(h)[mu], 1);
             }
         }
     }
 
+    auto report_dropped = [&](const char* label, int h, int kept, int n_loaded) {
+        if (kept >= n_loaded) return;
+        outfile->Printf(
+            "  REKS READ: WARNING -- %s irrep %d: %d of %d loaded MOs were linearly "
+            "dependent in the current AO metric and were dropped; refilled from the\n"
+            "    canonical orthogonalizer. Columns after the first drop shifted, so the\n"
+            "    active-window layout may no longer match guess_mo_swaps.\n",
+            label, h, n_loaded - kept, n_loaded);
+    };
     for (int h = 0; h < nirrep_; ++h) {
-        if (n_loaded_a[h] >= nmopi_[h]) continue;
-        complete_orbital_basis(Ca_, S_, X_, n_loaded_a[h], h);
+        int kept = complete_orbital_basis(Ca_, S_, X_, n_loaded_a[h], h);
+        report_dropped("Ca", h, kept, n_loaded_a[h]);
     }
     if (!single_orb) {
         for (int h = 0; h < nirrep_; ++h) {
-            if (n_loaded_b[h] >= nmopi_[h]) continue;
-            complete_orbital_basis(Cb_, S_, X_, n_loaded_b[h], h);
+            int kept = complete_orbital_basis(Cb_, S_, X_, n_loaded_b[h], h);
+            report_dropped("Cb", h, kept, n_loaded_b[h]);
         }
     }
 
@@ -356,9 +435,10 @@ void REKS::guess() {
             for (int k = 0; k < n; ++k) {
                 double f_raw = (rows == 1) ? Gp[0][k] : Gp[k][0];
                 double f = f_raw;
-                bool clamped = false;
-                if (f >= 2.0 - fon_bnd_margin) { f = 2.0 - fon_bnd_margin; clamped = true; }
-                if (f <= 0.0 + fon_bnd_margin) { f = 0.0 + fon_bnd_margin; clamped = true; }
+                if (f > 2.0 - fon_bnd_margin) f = 2.0 - fon_bnd_margin;
+                if (f < 0.0 + fon_bnd_margin) f = 0.0 + fon_bnd_margin;
+                // A FON saved at the boundary reloads equal to it; report only real moves.
+                const bool clamped = (f != f_raw);
                 reel_.fon_state.layers[gen][act[k]] = {f, 2.0 - f};
                 if (clamped)
                     outfile->Printf("    %c[%d] = %.12f  (clamped from %.12f)\n", letter, k, f, f_raw);
@@ -421,12 +501,12 @@ void REKS::guess() {
         }
         constexpr double ORTHO_TOL = 1e-8;
         if (max_diag_err > ORTHO_TOL || max_offdiag > ORTHO_TOL) {
-            outfile->Printf("  REKS READ: WARNING -- loaded Ca is NOT orthonormal "
-                            "in current AO metric:\n");
+            outfile->Printf("  REKS READ: WARNING -- Ca is NOT orthonormal in the current "
+                            "AO metric after re-orthonormalization:\n");
             outfile->Printf("    max|diag(C^T S C) - 1| = %.3e\n", max_diag_err);
             outfile->Printf("    max|offdiag(C^T S C)|  = %.3e\n", max_offdiag);
-            outfile->Printf("    This indicates a guess loaded from a different geometry\n"
-                            "    without basis_projection. Convergence may be degraded.\n");
+            outfile->Printf("    complete_orbital_basis failed to repair the guess metric; "
+                            "the SCF cannot recover it.\n");
         } else if (reks_debug_ >= 1) {
             outfile->Printf("  [READ_DBG] REKS::guess() orthonormality check: "
                             "max|diag-1|=%.2e  max|off|=%.2e (OK)\n",
@@ -437,8 +517,6 @@ void REKS::guess() {
     format_guess();
     form_D();
     iteration_ = -1;
-    double guess_E = compute_initial_E();
-    (void)guess_E;
 }
 
 void REKS::form_V() {

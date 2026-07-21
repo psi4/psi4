@@ -378,7 +378,8 @@ std::vector<std::pair<int,int>> collect_eri_pairs(const Cassette&  cassette) {
     for (DeltaKey d : cassette.deltas_active) {
         if (d < 0 || d >= n_specs) continue;
         const DeltaSpec& s = cassette.delta_spec(d);
-        if (s.kind != DeltaKind::K2c_ERI) continue;
+        // K2b_Fock carries the {-1,-1,-1,-1} sentinel; both ERI forms read a tile.
+        if (s.kind == DeltaKind::K2b_Fock) continue;
         int k = s.eri_idx[2];
         int l = s.eri_idx[3];
         if (k > l) std::swap(k, l);
