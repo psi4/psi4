@@ -544,7 +544,7 @@ void REKS::finalize() {
 
     print_ipr_final_diagnostic();
 
-    if (use_gvb_diis_ && gvb_verdict_trips_ > 0)
+    if (use_gvb_diis_ && gvb_verdict_trips_ > 0 && reks_debug_ >= 1)
         outfile->Printf("  [GVB-VERDICT] iter=%d rollbacks=%d best_gorb=%.3e\n", iteration_,
                         gvb_verdict_trips_, gvb_best_gorb_);
 
@@ -4227,12 +4227,14 @@ void REKS::report_convergence_quality() {
                         static_cast<double>(outcome_guard_.b_fire_count()));
     set_scalar_variable("REKS QUALITY GRAZING", grazing ? 1.0 : 0.0);
 
-    static const char* kRung[] = {"ARMED", "RETAIN", "FALLBACK"};
-    outfile->Printf(
-        "  [QUALITY] iter=%d gorb_fro=%.3e gorb_rms=%.3e landings=%d trips=%d rung=%s "
-        "basin_fires=%d crossing=%s\n",
-        iteration_, gorb_fro, rms, gvb_landing_count_, gvb_verdict_trips_, kRung[rung],
-        outcome_guard_.b_fire_count(), grazing ? "GRAZING" : "CLEAN");
+    if (reks_debug_ >= 1) {
+        static const char* kRung[] = {"ARMED", "RETAIN", "FALLBACK"};
+        outfile->Printf(
+            "  [QUALITY] iter=%d gorb_fro=%.3e gorb_rms=%.3e landings=%d trips=%d rung=%s "
+            "basin_fires=%d crossing=%s\n",
+            iteration_, gorb_fro, rms, gvb_landing_count_, gvb_verdict_trips_, kRung[rung],
+            outcome_guard_.b_fire_count(), grazing ? "GRAZING" : "CLEAN");
+    }
 }
 
 // Rejected step = null step (Conn, Gould & Toint, Trust-Region Methods, SIAM, 2000).
@@ -4627,10 +4629,11 @@ void REKS::form_F() {
                 outcome_guard_.on_monitor_restart();
             }
             s_adjudicated = true;
-            outfile->Printf(
-                "  [DIIS-CTRL] iter=%d CONVERGENCE REFUSED: orbital symmetry breaking detected "
-                "(gorb %.3e, E_sa %.10f below stationary best %.10f, fon_disp %.3e)\n",
-                iteration_, gorb_refused, e_sa_cur, gvb_best_E_, fon_disp);
+            if (reks_debug_ >= 1)
+                outfile->Printf(
+                    "  [DIIS-CTRL] iter=%d CONVERGENCE REFUSED: orbital symmetry breaking detected "
+                    "(gorb %.3e, E_sa %.10f below stationary best %.10f, fon_disp %.3e)\n",
+                    iteration_, gorb_refused, e_sa_cur, gvb_best_E_, fon_disp);
         }
 
         // Basin transition: the FON branch moved off the tracked one -- invalidate best (capture
@@ -4647,10 +4650,11 @@ void REKS::form_F() {
             outcome_guard_.on_best_invalidated();
             diis_controller_.arm();
             ctrl_state_.set_rung(QuiesceLadder::ARMED);
-            outfile->Printf(
-                "  [DIIS-CTRL] iter=%d BASIN TRANSITION #%d: FON branch moved (fon_disp %.3e), "
-                "re-baseline from current frame\n",
-                iteration_, outcome_guard_.b_fire_count(), fon_disp);
+            if (reks_debug_ >= 1)
+                outfile->Printf(
+                    "  [DIIS-CTRL] iter=%d BASIN TRANSITION #%d: FON branch moved (fon_disp %.3e), "
+                    "re-baseline from current frame\n",
+                    iteration_, outcome_guard_.b_fire_count(), fon_disp);
         }
 
         // Trajectory verdict on the step just applied: VerdictMonitor rewinds to the best iterate
@@ -4709,18 +4713,20 @@ void REKS::form_F() {
             if (dec.verdict_trip) ++gvb_verdict_trips_;
 
             if (dec.set_rung && dec.rung_target == QuiesceLadder::FALLBACK) {
-                outfile->Printf(
-                    "  [DIIS-CTRL] iter=%d QUIESCE FALLBACK: retain restart landed on an "
-                    "unchanged best; monitor verdicts discarded until convergence or "
-                    "MAXITER (%s)\n",
-                    iteration_, dec.reason);
+                if (reks_debug_ >= 1)
+                    outfile->Printf(
+                        "  [DIIS-CTRL] iter=%d QUIESCE FALLBACK: retain restart landed on an "
+                        "unchanged best; monitor verdicts discarded until convergence or "
+                        "MAXITER (%s)\n",
+                        iteration_, dec.reason);
             } else if (dec.set_rung && dec.rung_target == QuiesceLadder::RETAIN) {
-                outfile->Printf(
-                    "  [DIIS-CTRL] iter=%d QUIESCE RETAIN: restart budget exhausted (%d); "
-                    "rewind to best keeping DIIS history (%s)\n",
-                    iteration_, outcome_guard_.restarts_since_improvement(), dec.reason);
+                if (reks_debug_ >= 1)
+                    outfile->Printf(
+                        "  [DIIS-CTRL] iter=%d QUIESCE RETAIN: restart budget exhausted (%d); "
+                        "rewind to best keeping DIIS history (%s)\n",
+                        iteration_, outcome_guard_.restarts_since_improvement(), dec.reason);
             } else if (dec.rewind) {
-                if (dec.repeat_landing)
+                if (dec.repeat_landing && reks_debug_ >= 1)
                     outfile->Printf(
                         "  [DIIS-CTRL] iter=%d REWIND_REPEAT: landing on unchanged best "
                         "(gorb %.3e) counted toward restart budget (%d)\n",
@@ -4761,8 +4767,9 @@ void REKS::form_F() {
             } else if (gvb_best_gorb_ < gvb_diis_gorb_norm_) {
                 const double gorb_last = gvb_diis_gorb_norm_;
                 execute_landed_rewind(GvbReportWitness::BEST);
-                outfile->Printf("  [DIIS-CTRL] iter=%d MAXITER: landing on best (gorb %.3e -> %.3e)\n",
-                                iteration_, gorb_last, gvb_best_gorb_);
+                if (reks_debug_ >= 1)
+                    outfile->Printf("  [DIIS-CTRL] iter=%d MAXITER: landing on best (gorb %.3e -> %.3e)\n",
+                                    iteration_, gorb_last, gvb_best_gorb_);
             }
         }
 
