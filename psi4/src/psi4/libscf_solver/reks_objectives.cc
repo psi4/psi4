@@ -46,27 +46,29 @@ namespace reks {
 // values must be written into it before any call.
 namespace {
 
-// SA energy at a trial FON snapshot, over all generations the snapshot carries.
-//   E_SA = sum_L C_L E_L,  C_L = sum_K w_K C_L^(K)(fons)
-double geminal_target_energy(const studio::Cassette& sa_cassette,
+// Run sector s's partial SA energy at a trial FON snapshot, over all generations
+// the snapshot carries. The extras constant is FON-independent (offset), so this
+// partial energy shares the minimizer, gradient, and Hessian of the full E_SA
+// within sector s's FON block.
+//   E = sum_L C_L E_L,  C_L = sum_{K in sector s} w_K C_L^(K)(fons)
+double geminal_target_energy(int s,
+                             const studio::Cassette& sa_cassette,
                              const studio::FONSnapshot& fons,
                              const std::vector<double>& E_L,
                              std::vector<double>& C_K_buf,
                              std::vector<double>& C_L_buf) {
     const int n_micro = static_cast<int>(E_L.size());
-    const int n_K     = static_cast<int>(sa_cassette.K_indices.size());
+    const auto& positions = sa_cassette.sector_config_positions(s);
 
     if (static_cast<int>(C_K_buf.size()) < n_micro) C_K_buf.resize(n_micro);
     C_L_buf.assign(n_micro, 0.0);
-    for (int k = 0; k < n_K; ++k) {
-        const int    K   = sa_cassette.K_indices[k];
-        const double w_K = sa_cassette.K_weights[k];
+    for (int pos : positions) {
+        const int    K   = sa_cassette.K_indices[pos];
+        const double w_K = sa_cassette.K_weights[pos];
         sa_cassette.compute_C_L(K, fons, C_K_buf);
         for (int L : sa_cassette.diag_deps(K).microstate_writes)
             C_L_buf[L] += w_K * C_K_buf[L];
     }
-    // Extra determinants enter E_SA at their fixed, FON-independent weight
-    // (a constant offset to this objective).
     const int n_catalog = sa_cassette.n_catalog_microstates();
     const int n_extra   = sa_cassette.n_extra_microstates();
     for (int e = 0; e < n_extra; ++e)
@@ -79,12 +81,13 @@ double geminal_target_energy(const studio::Cassette& sa_cassette,
 }  // anonymous namespace
 
 FONObjective
-build_geminal_objective(int gen,
+build_geminal_objective(int s,
+                        int gen,
                         const studio::Cassette& sa_cassette,
                         std::shared_ptr<studio::FONSnapshot> snap,
                         const std::vector<double>& E_L) {
     FONObjective obj;
-    obj.ndim = static_cast<int>(sa_cassette.geminals_active_gen(gen).size());
+    obj.ndim = static_cast<int>(sa_cassette.geminals_active(s, gen).size());
 
     // Energy-evaluator scratch, shared_ptr so the lambdas copy-capture the
     // storage and it outlives this builder's return. Gradient/hessian use the
@@ -93,38 +96,39 @@ build_geminal_objective(int gen,
     auto C_K_buf = std::make_shared<std::vector<double>>(n_micro);
     auto C_L_buf = std::make_shared<std::vector<double>>(n_micro);
 
-    auto write = [snap, &sa_cassette, gen](const std::vector<double>& x) {
-        const auto& act = sa_cassette.geminals_active_gen(gen);
+    auto write = [snap, &sa_cassette, s, gen](const std::vector<double>& x) {
+        const auto& act = sa_cassette.geminals_active(s, gen);
         for (size_t i = 0; i < act.size(); ++i)
             snap->layers[gen][act[i]] = { x[i], 2.0 - x[i] };
     };
 
-    obj.energy = [snap, &sa_cassette, &E_L, write, C_K_buf, C_L_buf]
+    obj.energy = [snap, &sa_cassette, &E_L, write, s, C_K_buf, C_L_buf]
                  (const std::vector<double>& x) {
         write(x);
-        return geminal_target_energy(sa_cassette, *snap, E_L, *C_K_buf, *C_L_buf);
+        return geminal_target_energy(s, sa_cassette, *snap, E_L, *C_K_buf, *C_L_buf);
     };
-    obj.gradient = [snap, &sa_cassette, &E_L, write, gen]
+    obj.gradient = [snap, &sa_cassette, &E_L, write, s, gen]
                    (const std::vector<double>& x) {
         write(x);
-        return REKSGradientEngine::compute_fon_gradient(gen, sa_cassette, *snap, E_L);
+        return REKSGradientEngine::compute_fon_gradient(s, gen, sa_cassette, *snap, E_L);
     };
-    obj.hessian = [snap, &sa_cassette, &E_L, write, gen]
+    obj.hessian = [snap, &sa_cassette, &E_L, write, s, gen]
                   (const std::vector<double>& x) {
         write(x);
-        return REKSGradientEngine::compute_fon_hessian(gen, sa_cassette, *snap, E_L);
+        return REKSGradientEngine::compute_fon_hessian(s, gen, sa_cassette, *snap, E_L);
     };
     return obj;
 }
 
-std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
+std::vector<double> fon_init_from_ci(int s,
+                                     const studio::Cassette&      sa_cassette,
                                      const std::vector<double>& E_L,
                                      int debug_level, int iteration) {
-    // GVB-PP CI Hamiltonian H (N x N): CS microstate energies on the diagonal,
-    // OS energy differences as off-diagonal couplings between CS states that
-    // differ in one geminal. FON is read from the ground-state eigenvector.
-    // U = active n-geminals (FON DOF), N = 2^U CS configurations.
-    const int U = static_cast<int>(sa_cassette.geminals_active[0].size());
+    // GVB-PP CI Hamiltonian H (N = 2^U x N): CS microstate energies on the
+    // diagonal, OS energy differences as off-diagonal couplings between CS
+    // states that differ in one geminal. FON is read from the ground-state
+    // eigenvector.
+    const int U = static_cast<int>(sa_cassette.geminals_active(s, 0).size());
     const int M = sa_cassette.n_active_orbitals();
 
     if (U == 0) return std::vector<double>(0, 1.0);
@@ -133,6 +137,15 @@ std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
     // Runtime extra determinants (index >= n_catalog) carry no FON; the loops
     // below run over the catalog GVB-PP structure only.
     const int n_catalog = sa_cassette.n_catalog_microstates();
+
+    // Run sector s's catalog microstate set: union of the diagonal microstate
+    // writes over sector s's configs. The CS and coupling scans restrict to it so
+    // a multi-sector run reads only sector s's own determinants.
+    std::vector<char> in_sector(sa_cassette.n_total_microstates(), 0);
+    for (int pos : sa_cassette.sector_config_positions(s)) {
+        const int K = sa_cassette.K_indices[pos];
+        for (int L : sa_cassette.diag_deps(K).microstate_writes) in_sector[L] = 1;
+    }
 
     // POD-microstate helpers over active orbitals [0, M).
     auto occ = [&](int L, int o) {
@@ -153,7 +166,7 @@ std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
     };
     // Absolute orbital index j (0 or 1) of active n-geminal gi (pool position).
     auto gem_orb = [&](int gi, int j) {
-        return n_geminals[sa_cassette.geminals_active[0][gi]].orbitals[j];
+        return n_geminals[sa_cassette.geminals_active(s, 0)[gi]].orbitals[j];
     };
 
     const int N = 1 << U;
@@ -166,6 +179,7 @@ std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
     cs_bits.reserve(N);
     for (int L : sa_cassette.microstates_active) {
         if (L >= n_catalog) continue;  // skip runtime extra determinants
+        if (!in_sector[L]) continue;   // sector s's determinants only
         bool gvb_cs = true;
         std::vector<int> bits(U);
         for (int gi = 0; gi < U; ++gi) {
@@ -220,6 +234,7 @@ std::vector<double> fon_init_from_ci(const studio::Cassette&      sa_cassette,
                 int Sz0_L = -1, Sz1_L = -1;
                 for (int L : sa_cassette.microstates_active) {
                     if (L >= n_catalog) continue;  // skip runtime extra determinants
+                    if (!in_sector[L]) continue;   // sector s's determinants only
                     if (is_cs(L)) continue;
                     if (!matches_coupling_pattern(L, gi, j1, j2)) continue;
                     double s = sz(L);

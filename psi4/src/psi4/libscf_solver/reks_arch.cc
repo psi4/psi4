@@ -61,21 +61,19 @@ namespace {
 std::filesystem::path catalog_dir() {
     return std::filesystem::path(Process::environment.get_datadir()) / "reks_catalog";
 }
-std::filesystem::path catalog_blob_path(int N, int M, int spin) {
-    return catalog_dir() / ("reks" + std::to_string(N) + std::to_string(M) +
-                            "_spin" + std::to_string(spin) + ".bin");
+std::filesystem::path catalog_blob_path(int N, int M) {
+    return catalog_dir() / ("reks" + std::to_string(N) + std::to_string(M) + ".bin");
 }
 
 }  // namespace
 
-// A variant is supported iff its blob file exists. Probes the filesystem only (runs
-// before make_catalog), so it must not map the blob.
-bool variant_supported(int N, int M, int spin) {
+// Filesystem probe only: must not map or validate the blob here.
+bool variant_supported(int N, int M) {
     std::error_code ec;
-    return std::filesystem::exists(catalog_blob_path(N, M, spin), ec);
+    return std::filesystem::exists(catalog_blob_path(N, M), ec);
 }
 
-// List installed variants by scanning reks_catalog/ for reks{N}{M}_spin{S}.bin.
+// List installed active spaces by scanning reks_catalog/ for reks{N}{M}.bin.
 // N == M, so the active-space digits split in half.
 std::string supported_variants_str() {
     std::error_code ec;
@@ -83,15 +81,12 @@ std::string supported_variants_str() {
     for (const auto& entry : std::filesystem::directory_iterator(catalog_dir(), ec)) {
         const std::string name = entry.path().filename().string();
         if (name.rfind("reks", 0) != 0) continue;
-        const auto spin_pos = name.find("_spin");
         const auto bin_pos = name.rfind(".bin");
-        if (spin_pos == std::string::npos || bin_pos == std::string::npos || bin_pos <= spin_pos)
-            continue;
-        const std::string nm = name.substr(4, spin_pos - 4);
-        const std::string s = name.substr(spin_pos + 5, bin_pos - (spin_pos + 5));
+        if (bin_pos == std::string::npos || bin_pos <= 4) continue;
+        const std::string nm = name.substr(4, bin_pos - 4);
         if (nm.size() < 2 || nm.size() % 2 != 0) continue;
-        found.push_back("[" + nm.substr(0, nm.size() / 2) + "," + nm.substr(nm.size() / 2) +
-                        "," + s + "]");
+        if (nm.find_first_not_of("0123456789") != std::string::npos) continue;
+        found.push_back("[" + nm.substr(0, nm.size() / 2) + "," + nm.substr(nm.size() / 2) + "]");
     }
     std::sort(found.begin(), found.end());
     std::string out;
@@ -106,7 +101,7 @@ namespace {
 
 // Blob preamble constants; the loader validates them and fails closed on mismatch.
 constexpr uint32_t kBlobMagic     = 0x31534B52u;  // 'RKS1'
-constexpr uint32_t kBlobVersion   = 2u;
+constexpr uint32_t kBlobVersion   = 3u;
 constexpr uint32_t kEndianTag     = 0x04030201u;
 // Layout hash from reks_layout.json (build-generated into reks_layout_hash.h).
 constexpr uint64_t kReksLayoutHash = REKS_LAYOUT_HASH;
@@ -174,7 +169,12 @@ void validate_blob_offsets(const uint8_t* base, uint32_t blob_size, const Catalo
     span(h->off_term_coeff,        h->n_term_coeff,       sizeof(TermCoeff),             "term_coeff");
     span(h->off_term_win,          h->n_term_win,         sizeof(TermWin),               "term_win");
     span(h->off_term_pack,         h->n_term_pack,        sizeof(int),                   "term_pack");
-    span(h->off_sa_default,        h->n_sa_default,       sizeof(int),                   "sa_default");
+    span(h->off_sectors,           h->n_sectors,          sizeof(SectorEntry),           "sectors");
+
+    // Per-sector sa_default windows (read only after the sectors pool span is validated).
+    const auto* secs = reinterpret_cast<const SectorEntry*>(base + h->off_sectors);
+    for (int b = 0; b < h->n_sectors; ++b)
+        span(secs[b].off_sa_default, secs[b].n_sa_default, sizeof(int), "sector.sa_default");
 
     // Nested KIND-1 int windows inside the PairCoupling / DiagDeps records (read only after
     // their parent pool spans above are validated, so these dereferences are in-bounds).
@@ -258,17 +258,41 @@ std::string fon_array_name(int gen) {
     return std::string("REKS ") + up + "_FON";
 }
 
-Catalog make_catalog(int N, int M, int spin) {
+std::string fon_channel_name(int gen, int run_sector, int scheme) {
+    std::string s(1, generation_letter(gen));
+    if (scheme >= 0) s += std::to_string(scheme);
+    // run_sector 0 adds no suffix: single-sector display stays byte-stable.
+    if (run_sector > 0) s += "t" + std::to_string(run_sector);
+    return s;
+}
+
+// Blob sector index whose spin2 == spin, or throw with the available manifolds.
+static int resolve_sector(const Catalog& cat, const std::filesystem::path& path, int spin) {
+    const SectorEntry* se = cat.sectors(cat.base);
+    std::string avail;
+    for (int b = 0; b < cat.data->n_sectors; ++b) {
+        if (se[b].spin2 == spin) return b;
+        if (b) avail += ", ";
+        avail += std::to_string(se[b].spin2);
+    }
+    throw PSIEXCEPTION("REKS catalog blob " + path.string() + " has no 2S=" +
+                       std::to_string(spin) + " spin manifold (available 2S: " + avail + ").");
+}
+
+// Loads (or returns the cached) merged (N,M) blob as an unbound Catalog
+// (active_sector == -1); caller binds a sector before use.
+static Catalog load_catalog_blob(int N, int M) {
     // std::map nodes are pointer-stable; buf.data()/&hdr stay valid for process
-    // lifetime. Buffer is immutable after init; reads are lock-free.
+    // lifetime. Buffer is immutable after init; reads are lock-free. One merged blob
+    // per (N,M) carries every spin sector, so the registry is keyed by (N,M).
     static std::mutex mtx;
-    static std::map<std::tuple<int, int, int>, CatalogRegistryEntry> registry;
+    static std::map<std::pair<int, int>, CatalogRegistryEntry> registry;
 
     std::lock_guard<std::mutex> lock(mtx);
-    const auto key = std::make_tuple(N, M, spin);
+    const auto key = std::make_pair(N, M);
     auto it = registry.find(key);
+    const std::filesystem::path path = catalog_blob_path(N, M);
     if (it == registry.end()) {
-        const std::filesystem::path path = catalog_blob_path(N, M, spin);
         std::ifstream f(path, std::ios::binary | std::ios::ate);
         if (!f)
             throw PSIEXCEPTION("REKS catalog blob not found: " + path.string() +
@@ -284,9 +308,8 @@ Catalog make_catalog(int N, int M, int spin) {
         // Fail-closed: reject any magic/version/endian/layout-hash/size mismatch.
         validate_preamble(entry.buf.data(), entry.buf.size());
         std::memcpy(&entry.hdr, entry.buf.data() + kPreambleSize, sizeof(CatalogData));
-        // The filename is the only binding of bytes to variant; cross-check the full
-        // (N, M, 2S) identity so a mislabeled blob fails closed instead of loading
-        // wrong dimensions or the wrong spin sector.
+        // The filename is the only binding of bytes to (N,M); cross-check the active-space
+        // identity so a mislabeled blob fails closed instead of loading wrong dimensions.
         if (entry.hdr.n_electrons != N)
             throw PSIEXCEPTION("REKS catalog blob: electron-count mismatch for " + path.string() +
                                " (header n_electrons=" + std::to_string(entry.hdr.n_electrons) +
@@ -295,10 +318,6 @@ Catalog make_catalog(int N, int M, int spin) {
             throw PSIEXCEPTION("REKS catalog blob: active-space mismatch for " + path.string() +
                                " (header n_active_orbitals=" + std::to_string(entry.hdr.n_active_orbitals) +
                                ", requested M=" + std::to_string(M) + ")");
-        if (entry.hdr.spin2 != spin)
-            throw PSIEXCEPTION("REKS catalog blob: spin mismatch for " + path.string() +
-                               " (header 2S=" + std::to_string(entry.hdr.spin2) +
-                               ", requested 2S=" + std::to_string(spin) + ")");
         it = registry.emplace(key, std::move(entry)).first;
 
         // Fail-closed: every offset reachable from the header must stay inside the blob.
@@ -317,20 +336,41 @@ Catalog make_catalog(int N, int M, int spin) {
         check8(hd->off_eri_valpart,  hd->n_eri_valpart);
         check8(hd->off_e_val_pool,   hd->n_e_val_pool);
         check8(hd->off_s_row_pool,   hd->n_s_row_pool);
+
+        // FON-layer separability is a whole-blob property (per-config, spans all sectors);
+        // validate once at load over the merged config list.
+        Catalog whole;
+        whole.base = base;
+        whole.data = hd;
+        assert_fon_layer_separability(whole);
     }
 
     Catalog cat;
     cat.base = it->second.buf.data();
     cat.data = &it->second.hdr;
-    assert_fon_layer_separability(cat);
     return cat;
 }
 
+Catalog make_catalog(int N, int M, int spin) {
+    Catalog cat = load_catalog_blob(N, M);
+    cat.active_sector = resolve_sector(cat, catalog_blob_path(N, M), spin);
+    return cat;
+}
+
+Catalog make_catalog(int N, int M) {
+    Catalog cat = load_catalog_blob(N, M);
+    cat.active_sector = 0;  // lowest available 2S by sector-table order
+    return cat;
+}
+
+// Global config indices of the selected sector's block: [config_start, config_start + count).
 std::vector<std::vector<int>> default_si_indices(const Catalog& s) {
-    std::vector<int> all_Ks;
-    all_Ks.reserve(s.data->n_configs);
-    for (int K = 0; K < s.data->n_configs; ++K) all_Ks.push_back(K);
-    return { std::move(all_Ks) };
+    const int start = s.sector_config_start();
+    const int count = s.sector_config_count();
+    std::vector<int> Ks;
+    Ks.reserve(count);
+    for (int i = 0; i < count; ++i) Ks.push_back(start + i);
+    return { std::move(Ks) };
 }
 
 std::vector<double> uniform_weights(int n) {
@@ -338,12 +378,20 @@ std::vector<double> uniform_weights(int n) {
     return std::vector<double>(static_cast<size_t>(n), 1.0 / static_cast<double>(n));
 }
 
+// Global config range to search for names: the bound sector's block, or the whole
+// catalog when unbound (active_sector < 0). Returns [begin, end).
+static std::pair<int, int> name_scan_range(const Catalog& s) {
+    if (s.active_sector < 0) return {0, s.data->n_configs};
+    const int start = s.sector_config_start();
+    return {start, start + s.sector_config_count()};
+}
+
 int find_config_index(const Catalog& s, const std::string& name) {
     std::string upper = name;
     std::transform(upper.begin(), upper.end(), upper.begin(),
                    [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    const int n = s.data->n_configs;
-    for (int K = 0; K < n; ++K) {
+    const auto [begin, end] = name_scan_range(s);
+    for (int K = begin; K < end; ++K) {
         const char* nm = s.si_config_name(K);
         if (nm && upper == nm) return K;
     }
@@ -351,11 +399,54 @@ int find_config_index(const Catalog& s, const std::string& name) {
 }
 
 std::string config_names_csv(const Catalog& s) {
+    const auto [begin, end] = name_scan_range(s);
     std::string out;
-    for (int K = 0; K < s.data->n_configs; ++K) {
-        if (K) out += ", ";
+    for (int K = begin; K < end; ++K) {
+        if (K > begin) out += ", ";
         const char* nm = s.si_config_name(K);
         out += nm ? nm : "";
+    }
+    return out;
+}
+
+std::string config_type_of(const std::string& name) {
+    size_t end = name.size();
+    while (end > 0 && std::isdigit(static_cast<unsigned char>(name[end - 1]))) --end;
+    if (end > 0 && end < name.size() && name[end - 1] == '_') --end;
+    return name.substr(0, end);
+}
+
+std::string config_types_csv(const Catalog& s) {
+    const auto [begin, end] = name_scan_range(s);
+    std::vector<std::string> seen;
+    for (int K = begin; K < end; ++K) {
+        const char* nm = s.si_config_name(K);
+        if (!nm) continue;
+        std::string ty = config_type_of(nm);
+        if (std::find(seen.begin(), seen.end(), ty) == seen.end()) seen.push_back(ty);
+    }
+    std::string out;
+    for (size_t i = 0; i < seen.size(); ++i) {
+        if (i) out += ", ";
+        out += seen[i];
+    }
+    return out;
+}
+
+std::vector<int> expand_config_token(const Catalog& s, const std::string& token) {
+    std::string up = token;
+    std::transform(up.begin(), up.end(), up.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    const auto [begin, end] = name_scan_range(s);
+    std::vector<int> out;
+    if (up == "FULL") {
+        out.reserve(end - begin);
+        for (int K = begin; K < end; ++K) out.push_back(K);
+        return out;
+    }
+    for (int K = begin; K < end; ++K) {
+        const char* nm = s.si_config_name(K);
+        if (nm && config_type_of(nm) == up) out.push_back(K);
     }
     return out;
 }
@@ -433,7 +524,7 @@ double eval_pair_H(const PairCoupling& pair,
     for (int t = 0; t < pair.n_fock; ++t) {
         const FockTerm f = gather_fock(fock_idxpart, fock_valpart, fock_pack,
                                        fock_idx[t]);
-        // beta = -f.coeff; F_arows: row = f.p (active order), col = active_mo_indices[f.q].
+        // F_arows: row = f.p (active order), col = active_mo_indices[f.q].
         const double fval = (*F_arows_a_L[f.L])(f.p, active_mo_indices[f.q])
                           - (*F_arows_b_L[f.L])(f.p, active_mo_indices[f.q]);
         v += f.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, f.fon_off, f.fon_n, fons, &f_interp) * fval;

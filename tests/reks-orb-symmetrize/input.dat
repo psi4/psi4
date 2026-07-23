@@ -16,7 +16,7 @@ set basis 6-31g
 set scf_type pk
 set df_scf_guess false
 set reference reks
-set reks [4, 4, 0]
+set reks [4, 4]
 set dft_grid_name SG1
 set scf_initial_accelerator NONE
 set diis false

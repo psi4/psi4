@@ -457,33 +457,47 @@ void export_wavefunction(py::module& m) {
              "BasisSet *basis*",
              "basis"_a)
         .def("guess_fon",
-             py::overload_cast<SharedMatrix>(&scf::REKS::guess_fon),
-             "Seed the REKS FON vector from a saved wavefunction for the READ guess path. "
-             "Matrix must have n_fon_variables entries in (1, n_fon) or (n_fon, 1) layout. "
-             "Values within 1e-8 of 0.0 or 2.0 are clamped away from the boundary.",
-             "fon"_a)
+             py::overload_cast<SharedMatrix, int>(&scf::REKS::guess_fon),
+             "Seed run sector s's REKS FON vector from a saved wavefunction for the READ "
+             "guess path (default sector 0). Matrix must have n_fon_variables entries in "
+             "(1, n_fon) or (n_fon, 1) layout. Values within 1e-8 of 0.0 or 2.0 are clamped "
+             "away from the boundary.",
+             "fon"_a, "s"_a = 0)
         .def("guess_fon_upper",
-             py::overload_cast<int, SharedMatrix>(&scf::REKS::guess_fon_upper),
-             "Seed a higher REKS FON generation (gen >= 1: m, u, v, w) from a saved "
-             "wavefunction. Parallel to guess_fon; matrix must have that generation's "
-             "active-geminal entries. Boundary clamping identical to guess_fon.",
-             "gen"_a, "fon"_a)
+             py::overload_cast<int, SharedMatrix, int>(&scf::REKS::guess_fon_upper),
+             "Seed a higher REKS FON generation (gen >= 1: m, u, v, w) of run sector s "
+             "(default sector 0) from a saved wavefunction. Parallel to guess_fon; matrix "
+             "must have that generation's active-geminal entries. Boundary clamping identical "
+             "to guess_fon.",
+             "gen"_a, "fon"_a, "s"_a = 0)
         .def("get_microstate_energy", &scf::REKS::get_microstate_energy,
              "Returns the microstate energy for index L", "L"_a)
-        .def("get_f_value", &scf::REKS::get_f_value, "Returns f_interp value for n-geminal i", "pair"_a = 0)
-        // Generation-indexed FON accessors (gen 0=n, 1=m, 2=u, ...; defaults to n).
+        .def("get_f_value", &scf::REKS::get_f_value,
+             "Returns f_interp value for n-geminal i of run sector s", "pair"_a = 0, "s"_a = 0)
+        // Generation-indexed FON accessors (gen 0=n, 1=m, 2=u, ...; defaults to n, sector 0).
         .def("get_fon_p", &scf::REKS::get_fon_p,
-             "Returns bonding-orbital FON of geminal g in generation gen", "pair"_a, "gen"_a = 0)
+             "Returns bonding-orbital FON of geminal g in generation gen of run sector s",
+             "pair"_a, "gen"_a = 0, "s"_a = 0)
         .def("get_fon_q", &scf::REKS::get_fon_q,
-             "Returns antibonding-orbital FON of geminal g in generation gen", "pair"_a, "gen"_a = 0)
+             "Returns antibonding-orbital FON of geminal g in generation gen of run sector s",
+             "pair"_a, "gen"_a = 0, "s"_a = 0)
         .def("get_n_scheme", &scf::REKS::get_n_scheme,
              "Returns scheme tag of geminal g (0 = SCF-optimized, >0 = post-SCF)", "g"_a)
         .def("fon_occupation", &scf::REKS::fon_occupation,
-             "MO occupations (alpha=beta) with FON weights on n-geminal actives; "
+             "MO occupations (alpha=beta) with run sector s's FON weights on n-geminal actives; "
              "equals occupation_a() if no active n-geminals. "
-             "Antibonding FON visible only with MOLDEN_WITH_VIRTUAL=True.")
+             "Antibonding FON visible only with MOLDEN_WITH_VIRTUAL=True.", "s"_a = 0)
         .def("get_lagrangian", &scf::REKS::get_lagrangian, "Returns Lagrangian element by index", "idx"_a)
-        .def("get_config_energy", &scf::REKS::get_config_energy, "Returns configuration energy by index K", "K"_a)
+        .def("get_config_energy", &scf::REKS::get_config_energy,
+             "Returns configuration energy by index K evaluated against run sector s",
+             "K"_a, "s"_a = 0)
+        .def("fon_vector", &scf::REKS::get_fon_vector,
+             "Active bonding FONs (p) of run sector s, generation gen, ordered by that "
+             "sector's active geminal pool.", "s"_a, "gen"_a)
+        .def("set_fon_vector", &scf::REKS::put_fon_vector,
+             "Set run sector s generation gen active FONs (p; q = 2 - p) from a list "
+             "matching the sector's active geminal pool. Mutates the live snapshot for "
+             "frozen-orbital probing; does not re-run SCF.", "s"_a, "gen"_a, "fons"_a)
         .def("n_pairs", &scf::REKS::n_pairs, "Returns number of n-geminals")
         .def("n_configs", &scf::REKS::n_configs, "Returns number of configurations")
         .def("n_microstates", &scf::REKS::n_microstates, "Returns total number of microstates")

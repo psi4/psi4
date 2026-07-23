@@ -73,16 +73,17 @@ namespace reks {
 /// Result of a single TRAH step computation.
 ///
 /// Predicted decrease is decomposed into per-subspace independent pieces that
-/// sum to predicted_decrease: one orbital term, one FON term per generation, and
-/// one orbital x FON cross term per generation. The cross-generation FON x FON
-/// blocks are identically zero (block-diagonal Hessian, separability theorem),
-/// so there are no cross-generation terms.
+/// sum to predicted_decrease: one orbital term, one FON term per FON block, and
+/// one orbital x FON cross term per FON block. The cross-block FON x FON blocks
+/// are identically zero (block-diagonal Hessian, separability theorem), so there
+/// are no cross-block terms. pred_fon/pred_cross are indexed by FON block, parallel
+/// to CombinedGradient::fon_blocks.
 struct TRAHResult {
     std::vector<double> step;       ///< Step vector (size N)
     double predicted_decrease;      ///< Predicted energy decrease (positive = good)
     double pred_orb = 0.0;          ///< Decomp: orbital subspace contribution
-    std::array<double, studio::kMaxGen> pred_fon{};    ///< Decomp: FON subspace per generation
-    std::array<double, studio::kMaxGen> pred_cross{};  ///< Decomp: orbital x FON cross per generation
+    std::vector<double> pred_fon;     ///< Decomp: FON subspace per FON block
+    std::vector<double> pred_cross;   ///< Decomp: orbital x FON cross per FON block
     double mu;                      ///< AH eigenvalue (level shift)
     int n_active_bounds;            ///< Number of variables fixed at bounds
     bool step_on_boundary;          ///< Step reached trust region boundary
@@ -94,8 +95,8 @@ struct TRAHState {
     double prev_energy = 0.0;      ///< E_SA from previous macro-iteration
     double prev_predicted = 0.0;   ///< Predicted decrease from previous step
     double prev_pred_orb = 0.0;        ///< Previous pred: orbital contribution
-    std::array<double, studio::kMaxGen> prev_pred_fon{};    ///< Previous pred: FON per generation
-    std::array<double, studio::kMaxGen> prev_pred_cross{};  ///< Previous pred: orbital x FON cross per generation
+    std::vector<double> prev_pred_fon;     ///< Previous pred: FON per FON block
+    std::vector<double> prev_pred_cross;   ///< Previous pred: orbital x FON cross per FON block
     bool initialized = false;      ///< Has prev_energy been set?
     double prev_rho = 1.0;         ///< rho from previous step (actual/predicted)
     bool prev_step_on_boundary = false;  ///< Whether previous step hit TR boundary
@@ -267,14 +268,7 @@ class TrustRegionSolver {
     }
 
    private:
-    /// Solve unconstrained trust-region subproblem via level-shift on H eigendecomposition.
-    ///
-    /// The step s(mu) = -(H - mu*I)^{-1} g satisfies:
-    ///   - g^T s < 0 (descent) for any mu < lambda_min(H)
-    ///   - ||s(mu)|| monotonically increases as mu -> lambda_min from below
-    ///
-    /// If H is PD and Newton step fits in trust region: returns Newton (mu=0).
-    /// Otherwise: bisects on mu to find ||s(mu)|| = trust_radius.
+    /// Level-shift solve of the unconstrained TRS (file-level algorithm above).
     ///
     /// @param g     Gradient (size N)
     /// @param H     Hessian (NxN row-major)

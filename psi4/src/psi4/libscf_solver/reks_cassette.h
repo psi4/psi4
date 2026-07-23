@@ -41,15 +41,23 @@ namespace studio {
 enum class CassetteRole { SA, SI };
 
 struct Cassette {
+    /// Run sector ordinal this cassette belongs to (index into the run's declared
+    /// sector list); selects reel_.fon_state[sector()] at every evaluator call.
+    int                        run_sector = 0;
+
     std::vector<int>           K_indices;
     std::vector<double>        K_weights;     ///< SCF ensemble weights; empty for an SI pool
 
-    /// Dependency union of microstates over K_indices (global L).
+    /// Dependency union of microstates over K_indices (global L); extra
+    /// determinants, if any, are appended at the tail.
     std::vector<int>           microstates_active;
-    /// Active geminal slots per FON generation: geminals_active[gen] are the
-    /// slots this pool varies in generation gen (gen=0 n, 1 m, 2 u, ...). Only
-    /// [0, n_generations()) are populated.
-    std::array<std::vector<int>, kMaxGen>  geminals_active;
+    /// Active geminal slots per FON generation, unioned over the WHOLE pool:
+    /// geminals_active_pool_[gen] are the slots any config varies in generation
+    /// gen (gen=0 n, 1 m, 2 u, ...). Only [0, n_generations()) are populated.
+    /// The aggregate view; per-sector slots live in sector_gem_active_.
+    std::array<std::vector<int>, kMaxGen>  geminals_active_pool_;
+    /// Delta-integral indices (into delta_spec) referenced by this pool's SI
+    /// pairs; empty for SA pools.
     std::vector<DeltaKey>      deltas_active;
 
     std::vector<std::int8_t>   active_L;               ///< global-L -> is-active in this pool; size n_total_microstates
@@ -57,10 +65,26 @@ struct Cassette {
 
     /// Runtime SA-only extra determinants: occupation records and constant
     /// weights for global L in [n_catalog_microstates, n_total_microstates).
-    /// Empty for an SI pool (SI never sees extra) and for the default SA pool.
+    /// Empty for SI pools and for the default SA pool.
     std::vector<Microstate>    extra_microstates;
     std::vector<double>        extra_weights;
 
+    /// Per-run-sector partition of the pool's configs: sector_config_pos[s] holds
+    /// the positions into K_indices/K_weights whose config belongs to run sector s.
+    /// Installed via install_sector_partition; a declared sector may hold no positions.
+    std::vector<std::vector<int>>  sector_config_pos;
+
+    /// Per-run-sector active geminal slots: sector_gem_active_[s][gen] are the
+    /// slots sector s's configs vary in generation gen. Empty for a declared
+    /// sector with no SA configs. Installed via install_sector_partition.
+    std::vector<std::array<std::vector<int>, kMaxGen>>  sector_gem_active_;
+
+    /// max over declared sectors of n_generations; -1 = read the catalog's
+    /// active-sector count instead.
+    int  n_generations_agg_ = -1;
+
+    /// C_L[L] = weight of microstate L in config K, as a function of fons; L
+    /// outside K's dependency set stay 0.
     void compute_C_L(int K, const FONSnapshot& fons,
                      std::vector<double>& C_L) const;
     /// dC_L/dx_g and d2C_L/dx_g^2 within generation gen (x = that generation's
@@ -68,11 +92,12 @@ struct Cassette {
     void compute_weight_derivs(int gen, int K, int g, const FONSnapshot& fons,
                                std::vector<double>& dC,
                                std::vector<double>& d2C) const;
+    /// d2C_L/dx_{g_i} dx_{g_j} within generation gen, g_i != g_j (0 when equal).
     void compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
                                      const FONSnapshot& fons,
                                      std::vector<double>& d2C_mixed) const;
 
-    /// SI per-pair formulas. Valid for any (K_i, K_j).
+    /// SI per-pair formulas over any (K_i, K_j).
     double compute_S_overlap(int K_i, int K_j, const FONSnapshot& fons) const;
     void   compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
                              double* block_out, int N_active) const;
@@ -83,8 +108,7 @@ struct Cassette {
     /// Both views point into the mapped blob (process lifetime).
     IntSpan      config_microstate_writes(int K) const;
     DiagDepsView diag_deps(int K) const;
-    /// Sole occupation dispatcher over the global-L space: catalog records for
-    /// L < n_catalog_microstates, runtime extra determinants beyond.
+    /// Catalog record for L < n_catalog_microstates, runtime extra determinant beyond.
     const Microstate&       microstate(int L) const;
     const LagrangianPair&   lagrangian_pair(int p) const;
     std::vector<LagrangianPair> lagrangian_pairs_view() const;
@@ -131,17 +155,32 @@ struct Cassette {
     /// S channel global DISTINCT-row pool of STerm rows.
     const coupling::STerm*       s_row_pool()   const { return catalog_.s_row_pool(catalog_.base); }
 
+    /// Run sector ordinal (selects reel_.fon_state[sector()]).
+    int sector() const { return run_sector; }
+
+    /// Whole-pool active geminals of generation gen (aggregate over sectors).
     const std::vector<int>& geminals_active_gen(int gen) const {
-        return geminals_active[gen];
+        return geminals_active_pool_[gen];
+    }
+    /// Active geminals of run sector s in generation gen (per-sector view).
+    const std::vector<int>& geminals_active(int s, int gen) const {
+        return sector_gem_active_[s][gen];
     }
     /// Total active FON degrees of freedom = sum over generations of the active
     /// slot count.
     int n_active_geminals() const {
         int total = 0;
         for (int gen = 0; gen < n_generations(); ++gen)
-            total += static_cast<int>(geminals_active[gen].size());
+            total += static_cast<int>(geminals_active_pool_[gen].size());
         return total;
     }
+
+    /// Install the multi-sector partition from the host's declared-sector list.
+    /// positions[s] = positions into K_indices belonging to run sector s (empty
+    /// allowed). n_gen_per_sector[s] = that sector's generation count. Rebuilds
+    /// the per-sector active-geminal tables; the whole-pool aggregate is untouched.
+    void install_sector_partition(std::vector<std::vector<int>> positions,
+                                  const std::vector<int>&      n_gen_per_sector);
 
     /// Off-diagonal delta-integral specs; n_delta_specs() == 0 for variants with
     /// no off-diagonal delta integrals.
@@ -159,21 +198,27 @@ struct Cassette {
     /// Config index for a display name (case-insensitive); throws if absent.
     int               config_index_by_name(const std::string& name) const;
 
-    /// The active-microstate work list (global L).
+    /// The active-microstate work list (global L): catalog dependency union then
+    /// the extra determinants at the tail.
     const std::vector<int>& microstates()  const { return microstates_active; }
     int                     n_microstates_active() const {
         return static_cast<int>(microstates_active.size());
     }
     bool active(int L) const { return active_L[L] != 0; }
 
-    /// Runtime extra-determinant counts. n_total_microstates is the calculation's
-    /// global-L extent (catalog + extra). n_catalog_microstates stays the
-    /// immutable catalog dimension.
     int n_extra_microstates() const {
         return static_cast<int>(extra_microstates.size());
     }
     int n_total_microstates() const {
         return n_catalog_microstates() + n_extra_microstates();
+    }
+
+    /// Declared run-sector count of this pool (1 at construction; the host installs
+    /// the multi-sector count from its declared-sector list).
+    int n_sectors() const { return static_cast<int>(sector_config_pos.size()); }
+    /// Positions into K_indices/K_weights whose config belongs to run sector s.
+    const std::vector<int>& sector_config_positions(int s) const {
+        return sector_config_pos[s];
     }
 
    private:
@@ -211,7 +256,7 @@ struct CallSheet {
     std::vector<std::pair<int,int>>  eri_pairs;
 };
 
-/// Builds the CallSheet. Pure: no allocation, no side effects.
+/// Builds the CallSheet. Pure: depends only on its arguments, does not mutate them.
 CallSheet build_call_sheet(const Cassette&              sa_cassette,
                        const std::vector<Cassette>& si_cassettes);
 

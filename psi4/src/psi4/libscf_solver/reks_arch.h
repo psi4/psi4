@@ -56,6 +56,16 @@ struct FONSnapshot {
     std::array<std::vector<GeminalFON>, kMaxGen> layers;
 };
 
+/// One contiguous FON block of the joint optimizer vector, ordered lexicographically
+/// by (s, gen).
+struct FonBlock {
+    int s;        ///< run sector ordinal
+    int gen;      ///< FON generation
+    int offset;   ///< block's start index in the joint vector
+    int count;    ///< number of FON DOF in this block (0 if none active)
+};
+
+/// Index into the delta_specs pool (see DeltaSpec).
 using DeltaKey = int;
 
 /// Serialized diagonal-block dependency record: (byte_offset, count) windows into a
@@ -122,6 +132,8 @@ inline PairDepsView resolve_pair_deps(const uint8_t* base, const PairDeps& d) {
 
 inline constexpr int kMaxActiveOrb = 8;  ///< covers REKS up to (8,8)
 
+/// One Slater microstate over the active space: alpha[i]/beta[i] in {0,1} is the
+/// occupation of active orbital i (i < n_active).
 struct Microstate {
     std::array<int8_t, kMaxActiveOrb> alpha{};
     std::array<int8_t, kMaxActiveOrb> beta{};
@@ -137,6 +149,8 @@ inline int base_density_index(const Microstate& m, int n_active, bool beta) {
     return idx;
 }
 
+/// One geminal slot: scheme tags its coupling group (0 = canonical SCF pairs);
+/// orbitals is the (p, q) active-orbital index pair.
 struct GeminalTemplate {
     int                scheme = 0;
     std::array<int, 2> orbitals{};
@@ -155,6 +169,8 @@ enum class DeltaKind : int {
     K2c_ERI  = 2    ///< 4-distinct-orbital ERI
 };
 
+/// One off-diagonal delta; kind (DeltaKind) selects between the Fock-difference
+/// fields (fock_orbs, L1, L2, sign) and the ERI fields (eri_idx).
 struct DeltaSpec {
     DeltaKind   kind;
     int         fock_orbs[2];  ///< (p_active, q_active) for K2b_Fock; else {-1, -1}
@@ -168,6 +184,17 @@ struct DeltaSpec {
 /// Sorted (i <= j) config pair taking the Eq. B50 empirical off-diagonal damping.
 /// POD (std::pair is not trivially-copyable, so cannot be serialized verbatim).
 struct B50Pair { int i, j; };
+
+/// One spin manifold of the merged (N,M) catalog. Configs of sector b occupy the
+/// global block [config_start, config_start + config_count). sa_default holds GLOBAL
+/// config indices. Sectors are ordered ascending spin2; sector 0 is the lowest 2S.
+struct SectorEntry {
+    int      spin2;          ///< total spin as 2S for this manifold
+    int      config_start;   ///< global config index of the first config in this sector
+    int      config_count;   ///< number of configs in this sector
+    int      n_generations;  ///< FON generations of this sector's configs
+    int      n_sa_default;   uint32_t off_sa_default;  ///< default SA pool (GLOBAL config indices)
+};
 
 // Value-formula IR: each element (H off-diagonal, 1-RDM cell, overlap, config weight)
 // is a signed sum of terms, each coeff * product(FON factors) * optional payload.
@@ -213,7 +240,7 @@ struct CellWin { int term_off, term_n; };
 
 struct BlockRow {
     int key_i, key_j;     // RDM: (K_i,K_j);  weight: key_i=K, key_j=-1
-    int cell_off, cell_n; // window into the Cell pool (KIND-2 element indices)
+    int cell_off, cell_n; // window into the Cell pool, by element index (not byte offset)
 };
 
 // Pools shared by every BlockRow; fon_idx is the DIAG_FON_IDX block row selector
@@ -314,7 +341,7 @@ struct CatalogData {
     int n_microstates;
     int n_configs;
     int n_geminals;              ///< slot g names a (scheme, pair), generation-independent
-    int n_generations;           ///< number of FON generations = active pairs M/2
+    int n_generations;           ///< FON generations, max over sectors (per-sector count in SectorEntry)
     int n_lagrangian_pairs;
     int n_active_orbitals;
     int n_electrons;             ///< active electrons; N==M variants have n_electrons == n_active_orbitals
@@ -359,13 +386,13 @@ struct CatalogData {
     int n_term_win;      uint32_t off_term_win;
     int n_term_pack;     uint32_t off_term_pack;
 
-    int spin2;           ///< total spin as 2S; canonical Ms=0 sector
-    int n_sa_default;    uint32_t off_sa_default;  ///< default SA pool (config indices)
+    int n_sectors;       uint32_t off_sectors;  // SectorEntry table; one per spin manifold
 };
 
 struct Catalog {
     const uint8_t*     base = nullptr;   ///< mapped blob root (KIND-1 offset resolution)
     const CatalogData* data = nullptr;   ///< catalog header; owned copy, not a blob alias
+    int                active_sector = -1;  ///< run's selected blob sector; -1 = unbound (whole catalog)
 
     template <class T>
     const T* pool_(const uint8_t* b, uint32_t off, int count) const {
@@ -401,9 +428,30 @@ struct Catalog {
     const TermCoeff*       term_coeff(const uint8_t* b)        const { return pool_<TermCoeff>(b, data->off_term_coeff, data->n_term_coeff); }
     const TermWin*         term_win(const uint8_t* b)          const { return pool_<TermWin>(b, data->off_term_win, data->n_term_win); }
     const int*             term_pack(const uint8_t* b)         const { return pool_<int>(b, data->off_term_pack, data->n_term_pack); }
-    const int*             sa_default(const uint8_t* b)        const { return pool_<int>(b, data->off_sa_default, data->n_sa_default); }
+    const SectorEntry*     sectors(const uint8_t* b)           const { return pool_<SectorEntry>(b, data->off_sectors, data->n_sectors); }
 
-    // Resolves all block-evaluator pools from b into a BlockPools.
+    int n_sectors_available() const { return data->n_sectors; }
+    // b is a blob sector index in [0, n_sectors_available()).
+    const SectorEntry& sector_entry(int b) const { return sectors(base)[b]; }
+    /// GLOBAL config index K -> its blob sector index; -1 if K is out of range.
+    int sector_of_config(int K) const {
+        const SectorEntry* se = sectors(base);
+        for (int b = 0; b < data->n_sectors; ++b)
+            if (K >= se[b].config_start && K < se[b].config_start + se[b].config_count) return b;
+        return -1;
+    }
+    /// Default SA pool of blob sector b (GLOBAL config indices).
+    const int* sector_sa_default(const uint8_t* b, int sec) const {
+        const SectorEntry& se = sectors(b)[sec];
+        return se.n_sa_default > 0 ? reinterpret_cast<const int*>(b + se.off_sa_default) : nullptr;
+    }
+
+    // Bound-sector convenience: read the run's selected sector (active_sector).
+    int sector_config_start()  const { return sector_entry(active_sector).config_start; }
+    int sector_config_count()  const { return sector_entry(active_sector).config_count; }
+    int sector_n_generations() const { return sector_entry(active_sector).n_generations; }
+    int sector_n_sa_default()  const { return sector_entry(active_sector).n_sa_default; }
+
     BlockPools block_pools(const uint8_t* b) const {
         return BlockPools{ cell_pq(b), cell_win(b), cell_pack(b), term_coeff(b),
                            term_win(b), term_pack(b), fon_pool(b), fon_slot_pool(b),
@@ -429,20 +477,35 @@ struct Catalog {
     }
 };
 
+/// Loads (or returns the cached) merged reks{N}{M}.bin catalog and binds it to the
+/// spin manifold 2S = spin. Throws if the blob is absent, fails validation, or has
+/// no matching sector.
 Catalog make_catalog(int N, int M, int spin);
+
+/// Loads (or returns the cached) merged reks{N}{M}.bin catalog bound to blob
+/// sector 0, the lowest available 2S by sector-table order. Throws if the blob
+/// is absent or fails validation.
+Catalog make_catalog(int N, int M);
 
 /// Display letter for a FON generation index: 0->'n', 1->'m', 2->'u', 3->'v',
 /// 4->'w'. Throws if gen is outside [0, kMaxGen).
 char generation_letter(int gen);
 
+/// Display name of a FON channel: generation_letter(gen), then the scheme
+/// digit if scheme >= 0, then "t<run_sector>" if run_sector > 0.
+/// E.g. gen=1 -> "m"; gen=1,run_sector=1 -> "mt1";
+/// gen=2,run_sector=2,scheme=1 -> "u1t2".
+std::string fon_channel_name(int gen, int run_sector, int scheme = -1);
+
 /// Wavefunction array-variable base name for a FON generation: gen 0 -> "REKS FON",
 /// gen >= 1 -> "REKS <LETTER>_FON" (M_FON, U_FON, V_FON, W_FON).
 std::string fon_array_name(int gen);
 
-/// True iff make_catalog(N, M, spin) is a registered variant.
-bool variant_supported(int N, int M, int spin);
+/// True iff a merged reks{N}{M}.bin is installed (filename probe; the spin
+/// manifold is resolved and checked in make_catalog).
+bool variant_supported(int N, int M);
 
-/// Registered variants formatted as "[N,M,S], ...".
+/// Installed active spaces formatted as "[N,M], ...".
 std::string supported_variants_str();
 
 /// Default SI si_cassettes: single si_cassette containing all K indices in [0, n_configs).
@@ -454,6 +517,20 @@ int find_config_index(const Catalog& s, const std::string& name);
 
 /// si_config_names joined as "NAME1, NAME2, ..." in catalog order.
 std::string config_names_csv(const Catalog& s);
+
+/// Config type of a display name: the name minus its trailing running index
+/// (_?[0-9]+). "PPS1"->"PPS", "DOSS_SPS_0"->"DOSS_SPS".
+std::string config_type_of(const std::string& name);
+
+/// Distinct config types of the bound sector's block, joined "TYPE1, TYPE2, ..."
+/// in first-occurrence catalog order.
+std::string config_types_csv(const Catalog& s);
+
+/// Bulk config-selection token -> the bound sector's matching GLOBAL config
+/// indices, in catalog order. "full" (case-insensitive) selects the whole sector
+/// block; a config-type name selects every config of that type. Empty when the
+/// token is neither "full" nor a type present in the sector.
+std::vector<int> expand_config_token(const Catalog& s, const std::string& token);
 
 /// find_config_index, throwing PsiException with the valid-name list on miss.
 int config_index_by_name(const Catalog& s, const std::string& name);
@@ -496,8 +573,9 @@ static_assert(sizeof(Microstate) == 20 && alignof(Microstate) == 4, "Microstate"
 static_assert(offsetof(Microstate, beta) == 8 && offsetof(Microstate, label_off) == 16, "Microstate offs");
 static_assert(sizeof(DeltaSpec) == 44 && alignof(DeltaSpec) == 4, "DeltaSpec");
 static_assert(offsetof(DeltaSpec, label_off) == 40, "DeltaSpec.label_off");
+static_assert(sizeof(SectorEntry) == 24 && alignof(SectorEntry) == 4, "SectorEntry");
 // make_catalog memcpy's the header out of the blob by sizeof, so its size/layout is ABI.
-static_assert(sizeof(CatalogData) == 280 && alignof(CatalogData) == 4, "CatalogData");
+static_assert(sizeof(CatalogData) == 276 && alignof(CatalogData) == 4, "CatalogData");
 static_assert(std::is_trivially_copyable<CatalogData>::value, "CatalogData trivially copyable");
 static_assert(kMaxGen == 5, "kMaxGen");
 static_assert(kMaxActiveOrb == 8, "kMaxActiveOrb");

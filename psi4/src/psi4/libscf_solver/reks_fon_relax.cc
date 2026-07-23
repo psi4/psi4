@@ -57,16 +57,16 @@ constexpr double POSTSCF_UPPER_BOUND = 2.0 - 1e-8;
 
 // One FON generation's accessors into the generation-indexed snapshot / cassette
 // / DiagDeps storage. A single `gen` keys every accessor below. `name` is the
-// generation letter (n, m, u, ...).
+// FON channel name (n, m, u, ...; nt1/mt1/... for higher-spin run sectors).
 struct SideOps {
     int  gen;
-    char name;
+    std::string name;
 
     std::vector<studio::GeminalFON>& fons(studio::FONSnapshot& s) const {
         return s.layers[gen];
     }
     const std::vector<int>& active(const studio::Cassette& c) const {
-        return c.geminals_active[gen];
+        return c.geminals_active_gen(gen);
     }
     studio::IntSpan reads(const studio::DiagDepsView& d) const {
         return d.geminal_reads[gen];
@@ -343,15 +343,15 @@ double run_nd_group(const studio::Cassette&      si_cassette,
             const std::string seed_str = fmt_vec(expand(seed));
             const std::string g_str = fmt_g_list();
             for (const auto& it : result.history) {
-                outfile->Printf("  fon_relax %c K=%d g=[%s] seed=[%s] "
+                outfile->Printf("  fon_relax %s K=%d g=[%s] seed=[%s] "
                                 "iter=%d fon=[%s] energy=%.10f grad_norm=%.2e step_norm=%.2e\n",
-                                side.name, K, g_str.c_str(), seed_str.c_str(),
+                                side.name.c_str(), K, g_str.c_str(), seed_str.c_str(),
                                 it.iter, fmt_vec(expand(it.fon)).c_str(), it.energy,
                                 it.grad_norm, it.step_norm);
             }
-            outfile->Printf("  fon_relax %c K=%d g=[%s] seed=[%s] "
+            outfile->Printf("  fon_relax %s K=%d g=[%s] seed=[%s] "
                             "FINAL iter=%d fon=[%s] energy=%.10f conv=%d\n",
-                            side.name, K, g_str.c_str(), seed_str.c_str(),
+                            side.name.c_str(), K, g_str.c_str(), seed_str.c_str(),
                             result.nr_iterations, fmt_vec(expand(result.fon)).c_str(),
                             result.energy, result.converged ? 1 : 0);
         }
@@ -374,13 +374,16 @@ double run_nd_group(const studio::Cassette&      si_cassette,
 // No iteration cap: block-coordinate descent with a descent guarantee converges.
 void optimize_side(const studio::Cassette&      si_cassette,
                    const studio::Cassette&      sa_cassette,
+                   int                        sa_sector,
                    const SideOps&             side,
                    const std::vector<double>& E_L,
                    studio::FONSnapshot&         snap,
                    bool                       symmetrize,
                    int                        debug_level) {
     std::map<int, std::vector<int>> groups;
-    const std::vector<int>& sa_active = side.active(sa_cassette);
+    // Frozen set = this sector's SA active geminals only; a geminal SA-active in
+    // another sector must still relax here if it is SI-only for this sector.
+    const std::vector<int>& sa_active = sa_cassette.geminals_active(sa_sector, side.gen);
     for (int g : side.active(si_cassette)) {
         if (std::find(sa_active.begin(), sa_active.end(), g) != sa_active.end()) continue;
         int K = find_primary_K(si_cassette, side, g);
@@ -398,8 +401,8 @@ void optimize_side(const studio::Cassette&      si_cassette,
                              E_L, preset, snap, symmetrize, debug_level));
         }
         if (debug_level >= 1) {
-            outfile->Printf("  fon_relax %c outer=%d max_delta=%.2e\n",
-                            side.name, outer, max_delta);
+            outfile->Printf("  fon_relax %s outer=%d max_delta=%.2e\n",
+                            side.name.c_str(), outer, max_delta);
         }
         if (max_delta < OUTER_TOL) break;
     }
@@ -409,6 +412,7 @@ void optimize_side(const studio::Cassette&      si_cassette,
 
 Result optimize(const studio::Cassette&      si_cassette,
                            const studio::Cassette&      sa_cassette,
+                           int                        sa_sector,
                            const studio::FONSnapshot&   fons_initial,
                            const std::vector<double>& E_L,
                            bool                       symmetrize,
@@ -417,8 +421,8 @@ Result optimize(const studio::Cassette&      si_cassette,
     // Relax every FON generation the SI cassette carries (n, m, u, ...): each is
     // an independent block-coordinate side, all driven by the same N-dim NR.
     for (int gen = 0; gen < si_cassette.n_generations(); ++gen) {
-        SideOps side{ gen, studio::generation_letter(gen) };
-        optimize_side(si_cassette, sa_cassette, side, E_L, snap, symmetrize, debug_level);
+        SideOps side{ gen, studio::fon_channel_name(gen, si_cassette.sector()) };
+        optimize_side(si_cassette, sa_cassette, sa_sector, side, E_L, snap, symmetrize, debug_level);
     }
     return Result{ std::move(snap.layers) };
 }

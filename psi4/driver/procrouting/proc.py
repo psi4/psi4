@@ -2102,27 +2102,55 @@ def scf_helper(name, post_scf=True, **kwargs):
                     new_n_e = int(round(new_reks_spec[0]))
                     new_n_o = int(round(new_reks_spec[1]))
                     if (old_n_e, old_n_o) == (new_n_e, new_n_o):
-                        scf_wfn.guess_fon(old_fon_mat)
-                        if core.get_option("SCF", "REKS_DEBUG") >= 1:
-                            fon_flat = old_fon_mat.to_array().flatten().tolist()
-                            core.print_out(
-                                f"  REKS READ: transporting FON {fon_flat} from saved wavefunction\n")
-                        # Higher FON generations (m, u, v, w): each restored if
-                        # present. Absent for older .npy or pools that activate no
-                        # geminals in that generation.
-                        for gen, name in ((1, "REKS M_FON"), (2, "REKS U_FON"),
-                                          (3, "REKS V_FON"), (4, "REKS W_FON")):
+                        # FON transport is sector-major. Files written by the old
+                        # code carry no "REKS N SECTORS" scalar and restore as one
+                        # implicit sector 0 (unqualified names); sector s > 0 uses
+                        # "REKS SECTOR s <tail>" names (matches sector_psivar_name).
+                        try:
+                            n_sectors = int(round(old_wfn.scalar_variable("REKS N SECTORS")))
+                        except Exception:
+                            n_sectors = 1
+                        if n_sectors < 1:
+                            n_sectors = 1
+
+                        def _sec_psivar(s, reks_name):
+                            # reks_name starts with "REKS "; sector 0 keeps it, s > 0
+                            # inserts "SECTOR s " after the "REKS " prefix.
+                            if s == 0:
+                                return reks_name
+                            tail = reks_name[5:] if reks_name.startswith("REKS ") else reks_name
+                            return f"REKS SECTOR {s} {tail}"
+
+                        for s in range(n_sectors):
+                            # Sector 0 keeps the byte-stable single-sector debug labels.
+                            sec_tag = "" if s == 0 else f"sector {s} "
                             try:
-                                upper_mat = old_wfn.array_variable(name)
+                                sec_fon = old_wfn.array_variable(_sec_psivar(s, "REKS FON"))
                             except Exception:
-                                upper_mat = None
-                            if upper_mat is not None:
-                                scf_wfn.guess_fon_upper(gen, upper_mat)
+                                sec_fon = None
+                            if sec_fon is not None:
+                                scf_wfn.guess_fon(sec_fon, s)
                                 if core.get_option("SCF", "REKS_DEBUG") >= 1:
-                                    upper_flat = upper_mat.to_array().flatten().tolist()
+                                    fon_flat = sec_fon.to_array().flatten().tolist()
                                     core.print_out(
-                                        f"  REKS READ: transporting {name} {upper_flat} "
+                                        f"  REKS READ: transporting {sec_tag}FON {fon_flat} "
                                         f"from saved wavefunction\n")
+                            # Higher FON generations (m, u, v, w): each restored if
+                            # present. Absent for older .npy or pools that activate no
+                            # geminals in that generation.
+                            for gen, name in ((1, "REKS M_FON"), (2, "REKS U_FON"),
+                                              (3, "REKS V_FON"), (4, "REKS W_FON")):
+                                try:
+                                    upper_mat = old_wfn.array_variable(_sec_psivar(s, name))
+                                except Exception:
+                                    upper_mat = None
+                                if upper_mat is not None:
+                                    scf_wfn.guess_fon_upper(gen, upper_mat, s)
+                                    if core.get_option("SCF", "REKS_DEBUG") >= 1:
+                                        upper_flat = upper_mat.to_array().flatten().tolist()
+                                        core.print_out(
+                                            f"  REKS READ: transporting {sec_tag}{name} {upper_flat} "
+                                            f"from saved wavefunction\n")
                     else:
                         core.print_out(
                             f"  REKS READ: active space mismatch "

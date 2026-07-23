@@ -44,11 +44,8 @@ void allocate_reel(Reel& reel,
     const int n_act   = catalog.data->n_active_orbitals;
     const int n_base  = 1 << n_act;  // 2^M base densities
 
-    // One geminal-FON layer per FON generation, all geminal slots default to
-    // (1,1) (closed-shell). Generations >= n_generations stay empty.
-    for (int gen = 0; gen < catalog.data->n_generations; ++gen)
-        reel.fon_state.layers[gen].assign(catalog.data->n_geminals,
-                                          GeminalFON{1.0, 1.0});
+    // fon_state sizing is the host's job, after the SA cassette is built;
+    // allocate_reel does not touch it.
 
     reel.E_L.assign(n_micro_total, 0.0);
     reel.C_L.assign(n_micro_total, 0.0);
@@ -86,7 +83,7 @@ void allocate_reel(Reel& reel,
 
     reel.F_reks = std::make_shared<Matrix>("F_REKS (coupling)", nsopi, nsopi);
 
-    // Full-size (2^M) bitmask-indexed pointer vector; contents stay null here.
+    // Outer bitmask-indexed vector only; base_densities[p] stay null here.
     reel.base_densities.assign(n_base, SharedMatrix{});
 
     reel.lagrangians.assign(catalog.data->n_lagrangian_pairs, 0.0);
@@ -99,10 +96,6 @@ void allocate_reel(Reel& reel,
 void allocate_active_matrices(Reel&            reel,
                               const CallSheet&   plan,
                               const Dimension& nsopi) {
-    // Per-L MO Fock (F_MO_diag/arows) and Vxc_arows/diag are MO-sized (nmo): sized
-    // lazily per-L at first Fock build, since nmo is set only after form_Shalf.
-    // Only the AO base densities allocate here.
-
     if (!reel.base_densities[0]) {
         reel.base_densities[0] =
             std::make_shared<Matrix>("D_base_0", nsopi, nsopi);

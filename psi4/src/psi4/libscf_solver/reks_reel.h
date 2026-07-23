@@ -48,7 +48,10 @@ struct Reel {
     /// Owned SCF-MO snapshot (clone/copy of Ca_).
     SharedMatrix Ca_fock_transform;
 
-    FONSnapshot fon_state;
+    /// One FONSnapshot per run sector, index = sector ordinal. Sized by the host
+    /// from its declared-sector list; each entry's layer count follows that
+    /// sector's n_generations.
+    std::vector<FONSnapshot> fon_state;
 
     /// Per-microstate energy E_L[L] and weight C_L[L]; E_SA = sum_L C_L[L] E_L[L].
     std::vector<double>       E_L;
@@ -71,7 +74,9 @@ struct Reel {
     SharedMatrix F_alpha_AO_buffer;
     SharedMatrix F_beta_AO_buffer;
 
-    /// Cached per-L scalars
+    /// Cached per-L scalars.
+    ///   E_Fa_L/E_Fb_L    : tr(D_a.F_a) / tr(D_b.F_b), incl. tr(D.Vxc) when XC is active.
+    ///   tr_D_Vxc_a_L/b_L : tr(D_a.Vxc_a) / tr(D_b.Vxc_b).
     std::vector<double> E_Fa_L;
     std::vector<double> E_Fb_L;
     std::vector<double> tr_D_Vxc_a_L;
@@ -91,9 +96,9 @@ struct Reel {
     SharedMatrix V_acc_xc_a;  ///< nso x nso
     SharedMatrix V_acc_xc_b;
 
-    /// Coupling Fock
-    SharedMatrix F_reks;
-    SharedMatrix F_reks_MO;     ///< lazy: null until first use
+    /// Coupling Fock.
+    SharedMatrix F_reks;      ///< AO (nso x nso)
+    SharedMatrix F_reks_MO;   ///< MO (nmo x nmo); lazy: null until first use
 
     /// Base densities (bitmask-indexed; size = 2^M)
     std::vector<SharedMatrix> base_densities;
@@ -130,9 +135,9 @@ struct Reel {
 
 /// n_extra extends every per-L runtime array to n_microstates + n_extra so the
 /// runtime SA extra determinants (global L >= n_microstates) get storage. The
-/// catalog-derived sizes (fon_state, base_densities = 2^M, lagrangians) are
-/// unchanged: an extra determinant's occupation bitmask is a valid M-orbital
-/// pattern already within 2^M.
+/// catalog-derived sizes (base_densities = 2^M, lagrangians) are unchanged: an
+/// extra determinant's occupation bitmask is a valid M-orbital pattern already
+/// within 2^M.
 void allocate_reel(Reel& reel,
                    Catalog catalog,
                    const Dimension& nsopi,

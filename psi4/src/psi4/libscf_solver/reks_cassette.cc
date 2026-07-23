@@ -31,6 +31,8 @@
 #include "reks_studio_eval.h"
 #include "reks_math.h"
 
+#include <algorithm>
+#include <numeric>
 #include <set>
 #include <utility>
 
@@ -101,11 +103,11 @@ Cassette make_cassette(Catalog                 catalog,
 
     c.microstates_active = sorted_unique_from_set(ms_set);
     for (int gen = 0; gen < kMaxGen; ++gen)
-        c.geminals_active[gen] = sorted_unique_from_set(gem_sets[gen]);
+        c.geminals_active_pool_[gen] = sorted_unique_from_set(gem_sets[gen]);
     c.deltas_active      = sorted_unique_from_set(delta_set);
 
-    // Extra determinants: global L in [n_catalog, n_catalog + n_extra).
-    // Appended at tail (every extra L exceeds any catalog L) so microstates_active stays sorted-unique.
+    // Extra L = n_catalog + e exceeds every catalog L, so push_back keeps
+    // microstates_active sorted-unique without re-sorting.
     const int n_catalog = catalog.data->n_microstates;
     const int n_extra   = static_cast<int>(c.extra_microstates.size());
     for (int e = 0; e < n_extra; ++e)
@@ -120,7 +122,38 @@ Cassette make_cassette(Catalog                 catalog,
             c.w_configs[c.K_indices[i]] = c.K_weights[i];
     }
 
+    // Default single sector: sector 0 owns every config, in K_indices order.
+    c.sector_config_pos.assign(1, std::vector<int>(c.K_indices.size()));
+    std::iota(c.sector_config_pos[0].begin(), c.sector_config_pos[0].end(), 0);
+
+    // Single-sector per-sector view = the whole-pool aggregate.
+    c.sector_gem_active_.assign(1, c.geminals_active_pool_);
+
     return c;
+}
+
+void Cassette::install_sector_partition(std::vector<std::vector<int>> positions,
+                                        const std::vector<int>&      n_gen_per_sector) {
+    const int n_sec = static_cast<int>(positions.size());
+    sector_config_pos = std::move(positions);
+
+    const uint8_t* base = catalog_.base;
+    sector_gem_active_.assign(n_sec, std::array<std::vector<int>, kMaxGen>{});
+    for (int s = 0; s < n_sec; ++s) {
+        std::array<std::set<int>, kMaxGen> gem_sets;
+        for (int pos : sector_config_pos[s]) {
+            const int K = K_indices[pos];
+            const DiagDepsView d = catalog_.diag_deps_view(base, K);
+            for (int gen = 0; gen < kMaxGen; ++gen)
+                gem_sets[gen].insert(d.geminal_reads[gen].begin(),
+                                     d.geminal_reads[gen].end());
+        }
+        for (int gen = 0; gen < kMaxGen; ++gen)
+            sector_gem_active_[s][gen] = sorted_unique_from_set(gem_sets[gen]);
+    }
+
+    n_generations_agg_ = 0;
+    for (int ng : n_gen_per_sector) n_generations_agg_ = std::max(n_generations_agg_, ng);
 }
 
 void Cassette::compute_C_L(int K, const FONSnapshot& fons,
@@ -232,7 +265,11 @@ const GeminalTemplate* Cassette::geminal_templates() const {
 int Cassette::n_catalog_microstates() const { return catalog_.data->n_microstates; }
 int Cassette::n_active_orbitals()     const { return catalog_.data->n_active_orbitals; }
 int Cassette::n_geminals()            const { return catalog_.data->n_geminals; }
-int Cassette::n_generations()         const { return catalog_.data->n_generations; }
+int Cassette::n_generations()         const {
+    if (n_generations_agg_ >= 0) return n_generations_agg_;
+    return catalog_.active_sector >= 0 ? catalog_.sector_n_generations()
+                                       : catalog_.data->n_generations;
+}
 int Cassette::n_lagrangian_pairs()    const { return catalog_.data->n_lagrangian_pairs; }
 int Cassette::n_configs()             const { return catalog_.data->n_configs; }
 int Cassette::n_electrons()           const { return catalog_.data->n_electrons; }
@@ -265,7 +302,7 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
     const int n_active = sa_cassette.n_active_orbitals();
 
     CallSheet plan;
-    plan.sa_active = sa_cassette.microstates_active;  // already sorted-unique
+    plan.sa_active = sa_cassette.microstates_active;
 
     // Each cassette already folds its K2b_Fock delta F_MO carriers into
     // microstates_active, so the plain union covers every dereferenced microstate.

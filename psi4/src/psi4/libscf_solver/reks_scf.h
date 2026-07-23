@@ -103,7 +103,7 @@ void build_base_densities(const studio::Cassette&   cassette,
 /// reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act, aliases the closed-shell
 /// HF slot (J_at_c_occ / K_at_c_occ / wK_at_c_occ), and writes
 ///   G_out = 2 J_at_c_occ - alpha K_at_c_occ - beta wK_at_c_occ
-/// (HF part only; the caller folds in the closed-shell RV XC).
+/// (HF part only; XC is not included here).
 ///
 /// Pre:
 ///   reel.base_densities populated by scf::build_base_densities.
@@ -142,9 +142,8 @@ void build_jk_cache(
 /// Pre:
 ///   reel.base_densities populated by scf::build_base_densities.
 ///   Ca_full: Fock-basis MOs (reel.Ca_fock_transform); active_mo contiguous (Ncore+i).
-/// `microstate_Ls` is the explicit work set (global catalog L), a subset of
-/// `cassette`'s own pool; occupation is read via cassette.microstate(L), so the
-/// owning cassette drives the build.
+/// `microstate_Ls` is the explicit work set (global L); occupation is read via
+/// sa_cassette.microstate(L) (catalog records + extras tail).
 /// Post:
 ///   reel.Vxc_arows_a/b_L[L] / Vxc_diag_a/b_L[L] / E_xc_L[L] / tr_D_Vxc_a/b_L[L]
 ///     populated for L in microstate_Ls when needs_xc; reel.V_acc_xc_a/b accumulated.
@@ -153,7 +152,7 @@ void build_jk_cache(
 ///   no-op (early return, nothing written) when !needs_xc, uv_potential null, or empty L set.
 void build_microstate_xc(
     studio::Reel&                   reel,
-    const studio::Cassette&         cassette,
+    const studio::Cassette&         sa_cassette,
     const std::vector<int>&         microstate_Ls,
     int                           Ncore,
     psi::SuperFunctional&         functional,
@@ -198,8 +197,8 @@ void add_exchange_pattern(SharedMatrix out, const studio::Reel& reel,
 ///     reel.F_MO_diag_*_L[L] / reel.F_MO_arows_*_L[L].
 /// Only the diagonal and active rows of F_MO are formed; the off-diagonal
 /// (uniform-weight) bulk is never materialized here.
-/// `microstate_Ls` is the explicit work set (global catalog L); `cassette`
-/// supplies catalog capabilities only.
+/// `microstate_Ls` is the explicit work set (global L); `sa_cassette` supplies the
+/// occupation dispatch and catalog capabilities.
 ///
 /// Pre:
 ///   reel.Ca_fock_transform = clone of the Fock-basis Ca (set by caller).
@@ -213,7 +212,7 @@ void add_exchange_pattern(SharedMatrix out, const studio::Reel& reel,
 ///   reel.F_MO_diag_*_L[L] / reel.F_MO_arows_*_L[L] populated for the L's.
 void build_sa_focks_MO(
     studio::Reel&                        reel,
-    const studio::Cassette&              cassette,
+    const studio::Cassette&              sa_cassette,
     const std::vector<int>&              microstate_Ls,
     int                                Ncore,
     psi::SuperFunctional&              functional,
@@ -222,13 +221,12 @@ void build_sa_focks_MO(
 
 /// Post-SCF: fill the per-L Fock cache (reel.F_MO_*, reel.E_Fa/Fb_L,
 /// reel.Vxc_arows/diag_*_L, reel.E_xc_L, reel.tr_D_Vxc_*_L) for the SI microstates the SCF
-/// loop did not build (SCF built only the sa_cassette L set). Iterates
-/// `si_cassettes`: for each, the
-/// microstates not in the SCF live set (Cassette::active on sa_cassette) and not
-/// yet built this pass are passed as the work set to build_microstate_xc +
-/// build_sa_focks_MO, driven by that si_cassette's own pool (no out-of-pool
-/// occupation reads). The JK cache from the last SCF iter is reused (no
-/// build_jk_cache call) since Ca / Da are unchanged.
+/// loop did not build (SCF built only the SA cassette's active L set). Iterates
+/// `si_cassettes`: for each, the microstates not in the SCF live set
+/// (Cassette::active) and not yet built this pass are passed as the work set to
+/// build_microstate_xc + build_sa_focks_MO; the SA cassette dispatches their occupation.
+/// The JK cache from the last SCF iter is reused (no build_jk_cache call) since
+/// Ca / Da are unchanged.
 ///
 /// Pre:
 ///   reel.Ca_fock_transform = SCF-snapshot Ca (set per SCF iter by the caller);
@@ -236,7 +234,7 @@ void build_sa_focks_MO(
 ///   reel JK cache (J_core/J_act/...) valid from the last SCF iter.
 /// Post:
 ///   reel Fock-cache slots filled for each si_cassette's microstates that are not
-///   in sa_cassette (the SI L's referenced by an si_cassette but not built during SCF).
+///   in the SA cassette's active set (SI L's referenced by an si_cassette but not built during SCF).
 void fill_missing_si_focks(
     studio::Reel&                          reel,
     const studio::Cassette&                sa_cassette,
@@ -250,7 +248,7 @@ void fill_missing_si_focks(
     const SharedMatrix&                H);
 
 /// Populate E_L[Ls] for catalog L's listed in cassette.microstates_active
-/// but NOT in sa_cassette.microstates_active. Reads cached per-L Fock scalars
+/// but NOT in the SA cassette's active set. Reads cached per-L Fock scalars
 /// (reel.E_Fa_L / E_Fb_L) and XC scalars (reel.tr_D_Vxc_a/b_L, reel.E_xc_L).
 /// No JK or XC compute calls.
 ///
@@ -260,7 +258,7 @@ void fill_missing_si_focks(
 ///   reel.E_xc_L sized n_total_microstates when needs_xc.
 ///   reel.base_densities indexed by occupation bitmask (size 2^M).
 /// Post:
-///   E_L[Ls] written for Ls in cassette \ sa_cassette.
+///   E_L[Ls] written for Ls in cassette \ SA cassette's active set.
 void build_si_microstate_focks(const studio::Reel&                  reel,
                                const studio::Cassette&              cassette,
                                const studio::Cassette&              sa_cassette,

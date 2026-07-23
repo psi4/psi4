@@ -7,7 +7,7 @@ TEST_NAME  = 'h4_g1_3sa_18si_scfooc'
 R_VALUES   = [1.6, 1.65]
 N_ATOMS    = 4
 OUT_DIR    = os.getcwd()
-OPTS       = {'basis': '6-31g(d)', 'scf_type': 'out_of_core', 'reference': 'reks', 'df_scf_guess': False, 'maxiter': 150, 'e_convergence': 8, 'd_convergence': 6, 'dft_grid_name': 'SG1', 'scf_initial_accelerator': 'NONE', 'scf_initial_start_diis_transition': 0.1, 'scf_initial_finish_diis_transition': 0.0001, 'diis': False, 'diis_start': 1, 'diis_max_vecs': 10, 'diis_rms_error': True, 'soscf': False, 'soscf_start_convergence': 0.01, 'damping_percentage': 0.0, 'level_shift_cutoff': 0.0, 'reks_debug': 1, 'fail_on_maxiter': False, 'level_shift': 0.6, 'level_shift_adapt': True, 'reks_use_trah': True, 'reks_gvb_diis': False, 'guess': 'SAD', 'reks': [4, 4, 0], 'reks_sa_weights': [0.3333333333333333, 0.3333333333333333, 0.3333333333333333], 'reks_m_fon': 1.99999999}
+OPTS       = {'basis': '6-31g(d)', 'scf_type': 'out_of_core', 'reference': 'reks', 'df_scf_guess': False, 'maxiter': 150, 'e_convergence': 8, 'd_convergence': 6, 'dft_grid_name': 'SG1', 'scf_initial_accelerator': 'NONE', 'scf_initial_start_diis_transition': 0.1, 'scf_initial_finish_diis_transition': 0.0001, 'diis': False, 'diis_start': 1, 'diis_max_vecs': 10, 'diis_rms_error': True, 'soscf': False, 'soscf_start_convergence': 0.01, 'damping_percentage': 0.0, 'level_shift_cutoff': 0.0, 'reks_debug': 1, 'fail_on_maxiter': False, 'level_shift': 0.6, 'level_shift_adapt': True, 'reks_use_trah': True, 'reks_gvb_diis': False, 'guess': 'SAD', 'reks': [4, 4], 'reks_sa_weights': [0.3333333333333333, 0.3333333333333333, 0.3333333333333333], 'reks_m_fon': 1.99999999}
 FUNCTIONAL = 'bhhlyp'
 MODES      = ["cold", "read"]
 
@@ -17,16 +17,44 @@ ATOL_FON  = 1e-05
 ATOL_GRAD = 1e-05
 PENALTY_TOL = 0.05
 
-REF = {'cold': {'R=1.6000': {'E_sa': -1.8821582577271696, 'n_iter': 13, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.9928367871381476, 'm1_1_3': 1.9992936901775904, 'n0_0_3': 1.9999528519869965, 'n0_1_2': 1.8712393410424957, 'n1_0_2': 1.998325554601465, 'n1_1_3': 1.999744140879961}, 'E_si': {'K0_S0': -2.0960404377157005, 'K0_S1': -1.9359385151386, 'K0_S10': -1.46360982036533, 'K0_S11': -1.4234839308200942, 'K0_S12': -1.3163186775488072, 'K0_S13': -1.277212010674135, 'K0_S14': -1.2165161810196616, 'K0_S15': -1.1681915463302341, 'K0_S2': -1.8935916075116697, 'K0_S3': -1.8100485896097038, 'K0_S4': -1.7450901816653155, 'K0_S5': -1.7123057063533373, 'K0_S6': -1.707865134767228, 'K0_S7': -1.5835546697744423, 'K0_S8': -1.566487202569701, 'K0_S9': -1.4709348940331983}}, 'R=1.6500': {'E_sa': -1.875734992700229, 'n_iter': 14, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.9864922364806834, 'm1_1_3': 1.99870685581681, 'n0_0_3': 1.9999177446888814, 'n0_1_2': 1.8431006869788644, 'n1_0_2': 1.997402897224849, 'n1_1_3': 1.9995769036336961}, 'E_si': {'K0_S0': -2.085798209285838, 'K0_S1': -1.936451380761817, 'K0_S10': -1.4830464971073616, 'K0_S11': -1.440992976766835, 'K0_S12': -1.3393876677455234, 'K0_S13': -1.3089808164781649, 'K0_S14': -1.2488589953543954, 'K0_S15': -1.1902611708280373, 'K0_S2': -1.8845702678806278, 'K0_S3': -1.8082116629224065, 'K0_S4': -1.7454128620430882, 'K0_S5': -1.7204643583699608, 'K0_S6': -1.713677984416222, 'K0_S7': -1.5986436372524406, 'K0_S8': -1.5797560775159827, 'K0_S9': -1.4878874599003076}}}, 'read': {'R=1.6500': {'E_sa': -1.875734992689465, 'n_iter': 12, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.9864925956809043, 'm1_1_3': 1.9987069187844972, 'n0_0_3': 1.999917746343146, 'n0_1_2': 1.8430997185848432, 'n1_0_2': 1.9974028757269529, 'n1_1_3': 1.999576906139891}, 'E_si': {'K0_S0': -2.0857987281701518, 'K0_S1': -1.9364518220506202, 'K0_S10': -1.4830470392889386, 'K0_S11': -1.4409931176592008, 'K0_S12': -1.3393885777049048, 'K0_S13': -1.3089806897226428, 'K0_S14': -1.2488570599727904, 'K0_S15': -1.1902603360921287, 'K0_S2': -1.88457027761713, 'K0_S3': -1.8082127990982058, 'K0_S4': -1.7454132058995349, 'K0_S5': -1.720463902829327, 'K0_S6': -1.7136779496455419, 'K0_S7': -1.5986434763600625, 'K0_S8': -1.5797566626600619, 'K0_S9': -1.4878875143885448}}}}
+REF = {'cold': {'R=1.6000': {'E_sa': -1.8821582577271703, 'n_iter': 13, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.9928367871381483, 'm1_1_3': 1.9992936901775902, 'n0_0_3': 1.9999528519869965, 'n0_1_2': 1.8712393410424855, 'n1_0_2': 1.9983255545810543, 'n1_1_3': 1.9997441408799548}, 'E_si': {'K0_S0': -2.0960404377154, 'K0_S1': -1.9359385151470432, 'K0_S10': -1.4636098203654746, 'K0_S11': -1.423483930819251, 'K0_S12': -1.3163186775490456, 'K0_S13': -1.2772120106741371, 'K0_S14': -1.2165161810234288, 'K0_S15': -1.1681915463244283, 'K0_S2': -1.8935916075116717, 'K0_S3': -1.8100485896092715, 'K0_S4': -1.7450901816659818, 'K0_S5': -1.7123057063469305, 'K0_S6': -1.7078651347672287, 'K0_S7': -1.5835546697692016, 'K0_S8': -1.5664872025778118, 'K0_S9': -1.4709348940331994}}, 'R=1.6500': {'E_sa': -1.8757349927002285, 'n_iter': 14, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.9864922364811999, 'm1_1_3': 1.9987068558166932, 'n0_0_3': 1.9999177446888614, 'n0_1_2': 1.8431006869543316, 'n1_0_2': 1.9974028967365112, 'n1_1_3': 1.9995769036333753}, 'E_si': {'K0_S0': -2.085798209276119, 'K0_S1': -1.9364513809294999, 'K0_S10': -1.4830464971153252, 'K0_S11': -1.440992976754944, 'K0_S12': -1.3393876677563035, 'K0_S13': -1.3089808164777466, 'K0_S14': -1.2488589953820195, 'K0_S15': -1.190261170763327, 'K0_S2': -1.8845702678804341, 'K0_S3': -1.8082116629019134, 'K0_S4': -1.7454128620565705, 'K0_S5': -1.7204643582434924, 'K0_S6': -1.713677984416273, 'K0_S7': -1.5986436371868518, 'K0_S8': -1.5797560776363127, 'K0_S9': -1.4878874598999867}}}, 'read': {'R=1.6500': {'E_sa': -1.8757349926848241, 'n_iter': 10, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.986492842012476, 'm1_1_3': 1.998706905666025, 'n0_0_3': 1.9999177441141744, 'n0_1_2': 1.8431036400693415, 'n1_0_2': 1.9974028700013977, 'n1_1_3': 1.9995769021280472}, 'E_si': {'K0_S0': -2.085798320453038, 'K0_S1': -1.9364514274674534, 'K0_S10': -1.4830468077060632, 'K0_S11': -1.440993173892717, 'K0_S12': -1.3393881388856832, 'K0_S13': -1.3089812541501982, 'K0_S14': -1.2488576593632368, 'K0_S15': -1.190261124709034, 'K0_S2': -1.8845707232567586, 'K0_S3': -1.8082118004063656, 'K0_S4': -1.7454139028995848, 'K0_S5': -1.7204636801052537, 'K0_S6': -1.7136775543880618, 'K0_S7': -1.5986434213618148, 'K0_S8': -1.5797564955002323, 'K0_S9': -1.487887325879808}}}}
 
 
 def make_mol(R):
-    # charge 0, multiplicity 2S+1 from the REKS option triple [N, M, 2S]
-    lines = [f"0 {OPTS['reks'][2] + 1}"]
+    # charge 0. Multiplicity: canonical Ms (even-N: 1, odd-N: 2).
+    _reks = OPTS['reks']
+    _mult = 1 if _reks[0] % 2 == 0 else 2
+    lines = [f"0 {_mult}"]
     for i in range(N_ATOMS):
         lines.append(f"H  0.0  0.0  {i * R:.6f}")
     lines.append("symmetry c1")
     return psi4.geometry("\n".join(lines))
+
+
+def _n_sectors(wfn):
+    if wfn.has_scalar_variable("REKS N SECTORS"):
+        return int(round(wfn.scalar_variable("REKS N SECTORS")))
+    return 1
+
+
+def _sec_name(s, base):
+    # Mirror of runtime sector_psivar_name: s==0 -> base; s>0 ->
+    # "REKS SECTOR s " + (base minus leading "REKS ").
+    if s == 0:
+        return base
+    tail = base[5:] if base.startswith("REKS ") else base
+    return f"REKS SECTOR {s} {tail}"
+
+
+def _sec_pfx(s, pfx):
+    return pfx if s == 0 else f"s{s}_{pfx}"
+
+
+def _sector_of_K(wfn, K, n_sec):
+    for s in range(n_sec):
+        if wfn.has_array_variable(_sec_name(s, f"SSR ENERGIES K={K}")):
+            return s
+    return 0
 
 
 def _si_K_list(wfn):
@@ -35,12 +63,12 @@ def _si_K_list(wfn):
     return [int(round(x)) for x in wfn.array_variable("SSR SI LIST").np.flatten()]
 
 
-def _physical_mask(wfn, K, n_si):
+def _physical_mask(wfn, K, n_si, s=0):
     """State I is physical iff every natural occupation lies within
     [-PENALTY_TOL, 2 + PENALTY_TOL]. Mirrors zvalide/test.py so the ctest
     physical-state set is identical to the one stored in REF. Without per-state
     nat-occ every state is physical."""
-    name = f"SSR NATURAL OCCUPATIONS K={K}"
+    name = _sec_name(s, f"SSR NATURAL OCCUPATIONS K={K}")
     if not wfn.has_array_variable(name):
         return [True] * n_si
     occ = wfn.array_variable(name).np
@@ -75,18 +103,36 @@ def _collect_fons(wfn):
     for K in _si_K_list(wfn):
         fon.update(_read_fon_block(wfn, f"REKS FON K={K}", f"REKS FON META K={K}", "n"))
         fon.update(_read_fon_block(wfn, f"REKS M_FON K={K}", f"REKS M_FON META K={K}", "m"))
+    # sectors s>0: qualified "REKS SECTOR s <tail>", keys carry s{s}_ prefix.
+    _nsec = _n_sectors(wfn)
+    _GENS = [("REKS FON", "n"), ("REKS M_FON", "m"), ("REKS U_FON", "u"),
+             ("REKS V_FON", "v"), ("REKS W_FON", "w")]
+    for s in range(1, _nsec):
+        for base, pfx in _GENS:
+            nm = _sec_name(s, base)
+            fon.update(_read_fon_block(wfn, nm, nm + " META", _sec_pfx(s, pfx)))
+    for K in _si_K_list(wfn):
+        s = _sector_of_K(wfn, K, _nsec)
+        if s == 0:
+            continue
+        for base, pfx in _GENS:
+            nm = _sec_name(s, f"{base} K={K}")
+            mt = _sec_name(s, f"{base} META K={K}")
+            fon.update(_read_fon_block(wfn, nm, mt, _sec_pfx(s, pfx)))
     return fon
 
 
 def _collect_e_si(wfn):
     out = {}
+    n_sec = _n_sectors(wfn)
     for K in _si_K_list(wfn):
-        name = f"SSR ENERGIES K={K}"
+        s = _sector_of_K(wfn, K, n_sec)
+        name = _sec_name(s, f"SSR ENERGIES K={K}")
         if not wfn.has_array_variable(name):
             continue
         E = wfn.array_variable(name).np.flatten()
         n_si = len(E)
-        mask = _physical_mask(wfn, K, n_si)
+        mask = _physical_mask(wfn, K, n_si, s)
         for I in range(n_si):
             if mask[I]:
                 out[f"K{K}_S{I}"] = float(E[I])

@@ -60,13 +60,16 @@ void build_hamiltonian(const studio::Reel&                 reel,
     n_out = n;
     H.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
 
+    // The SI cassette carries its own run sector; select that sector's FON snapshot.
+    const studio::FONSnapshot& fons = reel.fon_state[si_cassette.sector()];
+
     const int n_micro_studio = si_cassette.n_catalog_microstates();
     thread_local std::vector<double> C_K;
     if (static_cast<int>(C_K.size()) < n_micro_studio) C_K.resize(n_micro_studio);
 
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
-        si_cassette.compute_C_L(K_i, reel.fon_state, C_K);
+        si_cassette.compute_C_L(K_i, fons, C_K);
         double E_K = 0.0;
         for (int L : si_cassette.config_microstate_writes(K_i))
             E_K += C_K[L] * E_L[L];
@@ -99,7 +102,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
                     si_cassette.fock_pack(),
                     si_cassette.eri_idxpart(), si_cassette.eri_valpart(),
                     si_cassette.eri_pack(),
-                    si_cassette.lagr_row_pool(), reel.fon_state, E_L,
+                    si_cassette.lagr_row_pool(), fons, E_L,
                     *F_arows_a_L, *F_arows_b_L, *active_mo_indices,
                     *active_eri, lagrangians);
             }
@@ -136,12 +139,14 @@ void build_overlap(const studio::Reel&      reel,
     n_out = n;
     S.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
 
+    const studio::FONSnapshot& fons = reel.fon_state[si_cassette.sector()];
+
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
-        S[i * n + i] = si_cassette.compute_S_overlap(K_i, K_i, reel.fon_state);
+        S[i * n + i] = si_cassette.compute_S_overlap(K_i, K_i, fons);
         for (int j = i + 1; j < n; ++j) {
             const int K_j = si_cassette.K_indices[j];
-            const double S_ij = si_cassette.compute_S_overlap(K_i, K_j, reel.fon_state);
+            const double S_ij = si_cassette.compute_S_overlap(K_i, K_j, fons);
             S[i * n + j] = S_ij;
             S[j * n + i] = S_ij;
         }

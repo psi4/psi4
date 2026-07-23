@@ -1673,41 +1673,97 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
 
         /*- SUBSECTION REKS (Restricted Ensemble Kohn-Sham) -*/
 
-        /*- REKS active space tuple: [N, M, S] (3 entries).
-            0 (N=active electrons), 1 (M=active orbitals),
-            2 (S=2*total spin, 0=singlet).
-            The geminal-pairing scheme is fixed by the generated catalog, not an option.
-            Use SA_REKS_CONFIGS, SI_REKS_CONFIGS, and SA_REKS_WEIGHTS to
-            shape the SA pool, SI edit_lists, and weights.
-            Example: set reks [4, 4, 0]. -*/
+        /*- REKS active space: exactly 2 entries [N, M] =
+            [active electrons, active orbitals].
+            The molecule multiplicity is always the canonical symmetric-Ms value
+            (even N: 1, odd N: 2). Spin manifolds are selected with
+            SA_REKS_2SPIN / SI_REKS_2SPIN (or the ladder order of nested
+            SA_REKS_CONFIGS / SI_REKS_CONFIGS blocks), never through the molecule
+            multiplicity. The run's sectors are the union of the manifolds
+            declared by SA blocks and SI groups, ordered by ascending 2S; when
+            nothing declares a manifold, the lowest available one runs.
+            The geminal-pairing scheme is fixed by the generated catalog, not an
+            option. Example: set reks [4, 4]. -*/
         options.add("REKS", new ArrayType());
-        /*- SA-REKS configurations for SA-averaging. Each entry is a config index
-            (in [0, n_configs), unique) or a config name (e.g. PPS1, OSS1).
-            Default: the catalog's declared sa_default pool, e.g. S=0
+        /*- SA-REKS configuration pool. Two forms. Flat list = ONE block of
+            config indices or names (e.g. [0, 1, 2] or [PPS1, OSS1]); indices
+            are local to the block's spin manifold, each at most once per block.
+            A string element may also be a bulk token: `full` selects the whole
+            manifold config block, and a config-type name (PPS, OSS, DOSS, ...)
+            selects every config of that type in the manifold.
+            Nested list-of-lists = one block per inner list ([] allowed).
+            Each block belongs to one spin manifold: in ladder mode
+            (SA_REKS_2SPIN absent) block i maps to the i-th available manifold
+            in ascending 2S, and an empty block [] skips its rung; with
+            SA_REKS_2SPIN, block i belongs to the i-th listed manifold.
+            Absent: one default block (the catalog's sa_default pool, e.g. 2S=0
             REKS(2,2)=[PPS1,OSS1], REKS(4,4)=[PPS1,OSS1,OSS2],
-            REKS(6,6)=[PPS1,OSS1,OSS2,OSS3]; S=1 REKS(4,4)=[T1,T2].
+            REKS(6,6)=[PPS1,OSS1,OSS2,OSS3]) on the run's lowest manifold, or
+            on manifold x when SA_REKS_2SPIN = [x].
             Alias: REKS_SA_CONFIGS (specify only one of the two; throws if both set). -*/
         options.add("SA_REKS_CONFIGS", new ArrayType());
         /*- Alias for SA_REKS_CONFIGS. Specify only one of the two. -*/
         options.add("REKS_SA_CONFIGS", new ArrayType());
+        /*- Spin manifolds of the SA blocks: one 2S integer per typed
+            SA_REKS_CONFIGS block (flat form = 1 block), in block order.
+            Entries pairwise distinct, each a manifold of the (N,M) catalog;
+            any 2S order (blocks are permuted into ascending-2S sector order
+            internally). An explicitly labeled empty block [] DECLARES its
+            manifold: that sector participates in the run even with no SA
+            configs. This differs from ladder mode (option absent), where an
+            empty block only skips its rung and declares nothing.
+            With SA_REKS_CONFIGS absent, exactly one label [x] puts the default
+            SA pool on manifold x.
+            Alias: REKS_SA_2SPIN (specify only one of the two; throws if both set). -*/
+        options.add("SA_REKS_2SPIN", new ArrayType());
+        /*- Alias for SA_REKS_2SPIN. Specify only one of the two. -*/
+        options.add("REKS_SA_2SPIN", new ArrayType());
         /*- SA-REKS weights for the SA pool.
-            Length = len(SA_REKS_CONFIGS) + len(SA_REKS_EXTRA); config weights
-            first, then extra-determinant weights.
-            Values must be non-negative and sum to 1.0 (tolerance 1e-8).
+            Length = total SA configs as typed (blocks concatenated in input
+            order) + len(SA_REKS_EXTRA); config weights first in typed order,
+            then extra-determinant weights. When SA_REKS_2SPIN lists manifolds
+            out of ascending 2S order, configs and their weights are permuted
+            together into ascending-2S sector order; the input convention stays
+            as typed. Values must be non-negative and sum to 1.0 (tolerance 1e-8).
             If unset, equal distribution 1/n across all pool entries.
             Alias: REKS_SA_WEIGHTS (specify only one of the two; throws if both set). -*/
         options.add("SA_REKS_WEIGHTS", new ArrayType());
         /*- Alias for SA_REKS_WEIGHTS. Specify only one of the two. -*/
         options.add("REKS_SA_WEIGHTS", new ArrayType());
-        /*- SI-REKS configurations: list-of-lists. Each inner list = config
-            indices or names (e.g. PPS1, OSS1) for one SI cassette.
-            Default per variant: single cassette with all configurations
-            ([[0,1,...,n_configs-1]]). Top-level [] OR all-inner-empty inner lists
-            collapse to "SA-only run" (no SI Hamiltonian).
+        /*- SI-REKS cassettes. Two forms. 2-level [[...], ...]: a list of
+            cassettes forming ONE group; each cassette is a list of config
+            indices (local to the group's manifold) or names (e.g. PPS1, OSS1).
+            A cassette entry may also be a bulk token: `full` fills that cassette
+            with the whole manifold config block (equivalent to listing every
+            index), and a config-type name (PPS, OSS, DOSS, ...) fills it with
+            every config of that type; tokens combine by union within a cassette.
+            3-level [[[...]], ...]: one GROUP of cassettes per outer entry
+            ([] entries allowed). Groups map to spin manifolds like SA blocks:
+            in ladder mode (SI_REKS_2SPIN absent) group i maps to the i-th
+            available manifold and an empty group [] skips its rung; with
+            SI_REKS_2SPIN, group i belongs to the i-th listed manifold. The
+            2-level form is legal only with SI_REKS_2SPIN absent (the group
+            lands on the run's lowest manifold) or of length 1. Empty cassettes
+            are skipped. A present list whose entries are all empty means NO SI
+            anywhere (the default does not apply).
+            Absent: one default cassette spanning the full config block of the
+            run's lowest manifold, or of manifold x when SI_REKS_2SPIN = [x].
             Alias: REKS_SI_CONFIGS (specify only one of the two; throws if both set). -*/
         options.add("SI_REKS_CONFIGS", new ArrayType());
         /*- Alias for SI_REKS_CONFIGS. Specify only one of the two. -*/
         options.add("REKS_SI_CONFIGS", new ArrayType());
+        /*- Spin manifolds of the SI groups: one 2S integer per group, in group
+            order. Entries pairwise distinct, each a manifold of the (N,M)
+            catalog; any 2S order. Length > 1 requires the 3-level
+            SI_REKS_CONFIGS form (one group per label). An explicitly labeled
+            empty group [] DECLARES its manifold (that sector participates,
+            SI-less), while a ladder-mode [] group only skips its rung and
+            declares nothing. With SI_REKS_CONFIGS absent, exactly one label
+            [x] puts the default SI cassette on manifold x.
+            Alias: REKS_SI_2SPIN (specify only one of the two; throws if both set). -*/
+        options.add("SI_REKS_2SPIN", new ArrayType());
+        /*- Alias for SI_REKS_2SPIN. Specify only one of the two. -*/
+        options.add("REKS_SI_2SPIN", new ArrayType());
         /*- SA-REKS extra determinants: list-of-lists. Each inner list is one
             Slater determinant's occupation vector [alpha(M) | beta(M)] of length
             2*M (M = active orbitals), entries 0 or 1, summing to the active
@@ -1724,11 +1780,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             Larger delta flattens the interpolant near x=1. Must be >= 0.
             Default 0.4 (Filatov). -*/
         options.add_double("REKS_FON_INTERP_DELTA", 0.4);
-        /*- Initial m-FON (inter-pair coupling) values per m-geminal.
-            Seeds m_geminals_ before SCF. Leave empty (default) to use the
-            constructor default (1.0 for every m-geminal).
-            Example for REKS(4,4): set reks_initial_m_fon [0.9, 0.9] -*/
-        options.add("REKS_INITIAL_M_FON", new ArrayType());
         /*- Experimental per-generation FON lower bound in SA-REKS SCF
             (generation 0, n-geminals). When >= 0, pins every active n-geminal
             FON to [REKS_N_FON, 2.0], fixing that generation's relaxation floor;

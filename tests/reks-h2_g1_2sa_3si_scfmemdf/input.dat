@@ -7,7 +7,7 @@ TEST_NAME  = 'h2_g1_2sa_3si_scfmemdf'
 R_VALUES   = [1.6, 1.65]
 N_ATOMS    = 2
 OUT_DIR    = os.getcwd()
-OPTS       = {'basis': '6-31g(d)', 'scf_type': 'mem_df', 'reference': 'reks', 'df_scf_guess': False, 'maxiter': 150, 'e_convergence': 8, 'd_convergence': 6, 'dft_grid_name': 'SG1', 'scf_initial_accelerator': 'NONE', 'scf_initial_start_diis_transition': 0.1, 'scf_initial_finish_diis_transition': 0.0001, 'diis': False, 'diis_start': 1, 'diis_max_vecs': 10, 'diis_rms_error': True, 'soscf': False, 'soscf_start_convergence': 0.01, 'damping_percentage': 0.0, 'level_shift_cutoff': 0.0, 'reks_debug': 1, 'fail_on_maxiter': False, 'level_shift': 0.6, 'level_shift_adapt': True, 'reks_use_trah': True, 'reks_gvb_diis': False, 'guess': 'SAD', 'reks': [2, 2, 0], 'reks_sa_weights': [0.5, 0.5]}
+OPTS       = {'basis': '6-31g(d)', 'scf_type': 'mem_df', 'reference': 'reks', 'df_scf_guess': False, 'maxiter': 150, 'e_convergence': 8, 'd_convergence': 6, 'dft_grid_name': 'SG1', 'scf_initial_accelerator': 'NONE', 'scf_initial_start_diis_transition': 0.1, 'scf_initial_finish_diis_transition': 0.0001, 'diis': False, 'diis_start': 1, 'diis_max_vecs': 10, 'diis_rms_error': True, 'soscf': False, 'soscf_start_convergence': 0.01, 'damping_percentage': 0.0, 'level_shift_cutoff': 0.0, 'reks_debug': 1, 'fail_on_maxiter': False, 'level_shift': 0.6, 'level_shift_adapt': True, 'reks_use_trah': True, 'reks_gvb_diis': False, 'guess': 'SAD', 'reks': [2, 2], 'reks_sa_weights': [0.5, 0.5]}
 FUNCTIONAL = 'bhhlyp'
 MODES      = ["cold", "read"]
 
@@ -17,16 +17,44 @@ ATOL_FON  = 1e-05
 ATOL_GRAD = 1e-05
 PENALTY_TOL = 0.05
 
-REF = {'cold': {'R=1.6000': {'E_sa': -0.9003071156149961, 'n_iter': 12, 'fon': {'n0_0_1': 1.8093677960626744}, 'E_si': {'K0_S0': -1.0361213193276118, 'K0_S1': -0.7644929119215395, 'K0_S2': -0.6636147097626988}}, 'R=1.6500': {'E_sa': -0.89838655522892, 'n_iter': 11, 'fon': {'n0_0_1': 1.776963103342051}, 'E_si': {'K0_S0': -1.0312861867655632, 'K0_S1': -0.7654869237269195, 'K0_S2': -0.6751194274759049}}}, 'read': {'R=1.6500': {'E_sa': -0.8983865552883712, 'n_iter': 8, 'fon': {'n0_0_1': 1.7769716597606566}, 'E_si': {'K0_S0': -1.0312853689604469, 'K0_S1': -0.7654877416244954, 'K0_S2': -0.6751184071440628}}}}
+REF = {'cold': {'R=1.6000': {'E_sa': -0.9003071156149973, 'n_iter': 12, 'fon': {'n0_0_1': 1.8093677960626773}, 'E_si': {'K0_S0': -1.0361213193276135, 'K0_S1': -0.7644929119215406, 'K0_S2': -0.6636147097626988}}, 'R=1.6500': {'E_sa': -0.8983865552289202, 'n_iter': 11, 'fon': {'n0_0_1': 1.7769631033420514}, 'E_si': {'K0_S0': -1.031286186765563, 'K0_S1': -0.7654869237269201, 'K0_S2': -0.6751194274759057}}}, 'read': {'R=1.6500': {'E_sa': -0.8983865553238516, 'n_iter': 10, 'fon': {'n0_0_1': 1.7769700056195805}, 'E_si': {'K0_S0': -1.031285491266187, 'K0_S1': -0.7654876193837602, 'K0_S2': -0.6751186647260711}}}}
 
 
 def make_mol(R):
-    # charge 0, multiplicity 2S+1 from the REKS option triple [N, M, 2S]
-    lines = [f"0 {OPTS['reks'][2] + 1}"]
+    # charge 0. Multiplicity: canonical Ms (even-N: 1, odd-N: 2).
+    _reks = OPTS['reks']
+    _mult = 1 if _reks[0] % 2 == 0 else 2
+    lines = [f"0 {_mult}"]
     for i in range(N_ATOMS):
         lines.append(f"H  0.0  0.0  {i * R:.6f}")
     lines.append("symmetry c1")
     return psi4.geometry("\n".join(lines))
+
+
+def _n_sectors(wfn):
+    if wfn.has_scalar_variable("REKS N SECTORS"):
+        return int(round(wfn.scalar_variable("REKS N SECTORS")))
+    return 1
+
+
+def _sec_name(s, base):
+    # Mirror of runtime sector_psivar_name: s==0 -> base; s>0 ->
+    # "REKS SECTOR s " + (base minus leading "REKS ").
+    if s == 0:
+        return base
+    tail = base[5:] if base.startswith("REKS ") else base
+    return f"REKS SECTOR {s} {tail}"
+
+
+def _sec_pfx(s, pfx):
+    return pfx if s == 0 else f"s{s}_{pfx}"
+
+
+def _sector_of_K(wfn, K, n_sec):
+    for s in range(n_sec):
+        if wfn.has_array_variable(_sec_name(s, f"SSR ENERGIES K={K}")):
+            return s
+    return 0
 
 
 def _si_K_list(wfn):
@@ -35,12 +63,12 @@ def _si_K_list(wfn):
     return [int(round(x)) for x in wfn.array_variable("SSR SI LIST").np.flatten()]
 
 
-def _physical_mask(wfn, K, n_si):
+def _physical_mask(wfn, K, n_si, s=0):
     """State I is physical iff every natural occupation lies within
     [-PENALTY_TOL, 2 + PENALTY_TOL]. Mirrors zvalide/test.py so the ctest
     physical-state set is identical to the one stored in REF. Without per-state
     nat-occ every state is physical."""
-    name = f"SSR NATURAL OCCUPATIONS K={K}"
+    name = _sec_name(s, f"SSR NATURAL OCCUPATIONS K={K}")
     if not wfn.has_array_variable(name):
         return [True] * n_si
     occ = wfn.array_variable(name).np
@@ -73,18 +101,36 @@ def _collect_fons(wfn):
     fon.update(_read_fon_block(wfn, "REKS FON", "REKS FON META", "n"))
     for K in _si_K_list(wfn):
         fon.update(_read_fon_block(wfn, f"REKS FON K={K}", f"REKS FON META K={K}", "n"))
+    # sectors s>0: qualified "REKS SECTOR s <tail>", keys carry s{s}_ prefix.
+    _nsec = _n_sectors(wfn)
+    _GENS = [("REKS FON", "n"), ("REKS M_FON", "m"), ("REKS U_FON", "u"),
+             ("REKS V_FON", "v"), ("REKS W_FON", "w")]
+    for s in range(1, _nsec):
+        for base, pfx in _GENS:
+            nm = _sec_name(s, base)
+            fon.update(_read_fon_block(wfn, nm, nm + " META", _sec_pfx(s, pfx)))
+    for K in _si_K_list(wfn):
+        s = _sector_of_K(wfn, K, _nsec)
+        if s == 0:
+            continue
+        for base, pfx in _GENS:
+            nm = _sec_name(s, f"{base} K={K}")
+            mt = _sec_name(s, f"{base} META K={K}")
+            fon.update(_read_fon_block(wfn, nm, mt, _sec_pfx(s, pfx)))
     return fon
 
 
 def _collect_e_si(wfn):
     out = {}
+    n_sec = _n_sectors(wfn)
     for K in _si_K_list(wfn):
-        name = f"SSR ENERGIES K={K}"
+        s = _sector_of_K(wfn, K, n_sec)
+        name = _sec_name(s, f"SSR ENERGIES K={K}")
         if not wfn.has_array_variable(name):
             continue
         E = wfn.array_variable(name).np.flatten()
         n_si = len(E)
-        mask = _physical_mask(wfn, K, n_si)
+        mask = _physical_mask(wfn, K, n_si, s)
         for I in range(n_si):
             if mask[I]:
                 out[f"K{K}_S{I}"] = float(E[I])

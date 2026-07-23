@@ -539,7 +539,8 @@ def energy(name, **kwargs):
                 core.print_out(" Found user provided orbital data. Setting orbital guess to READ")
                 fname = os.path.split(os.path.abspath(core.get_writer_file_prefix(molecule.name())))[1]
                 psi_scratch = core.IOManager.shared_object().get_default_path()
-                file_num = item.split('.')[-2] if "180" in item else "180"
+                # .npy orbital restart is always the SCF MO dump (psi4 file 180).
+                file_num = "180"
                 targetfile = os.path.join(psi_scratch, fname + "." + file_num + ".npy")
                 if not item.endswith(".npy"):
                     item = item + ".npy"

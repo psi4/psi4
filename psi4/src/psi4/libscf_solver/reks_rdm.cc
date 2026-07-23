@@ -49,6 +49,8 @@ std::vector<double> diabatic(const studio::Reel&      reel,
     std::vector<double> rho(n_pair * N2, 0.0);
     if (n_si < 1) return rho;
 
+    const studio::FONSnapshot& fons = reel.fon_state[si_cassette.sector()];
+
     // Off-diagonal blocks (K_i != K_j).
     for (int i = 0; i < n_si; ++i) {
         const int K_i = si_cassette.K_indices[i];
@@ -57,7 +59,7 @@ std::vector<double> diabatic(const studio::Reel&      reel,
             const int K_j = si_cassette.K_indices[j];
             double* block =
                 &rho[(static_cast<size_t>(i) * n_si + j) * N2];
-            si_cassette.compute_RDM_block(K_i, K_j, reel.fon_state,
+            si_cassette.compute_RDM_block(K_i, K_j, fons,
                                           block, N_act);
         }
     }
@@ -67,7 +69,7 @@ std::vector<double> diabatic(const studio::Reel&      reel,
     std::vector<double> C_K(static_cast<size_t>(n_mic));
     for (int i = 0; i < n_si; ++i) {
         const int K = si_cassette.K_indices[i];
-        si_cassette.compute_C_L(K, reel.fon_state, C_K);
+        si_cassette.compute_C_L(K, fons, C_K);
         double* block =
             &rho[(static_cast<size_t>(i) * n_si + i) * N2];
         for (int p = 0; p < N_act; ++p) {
@@ -121,7 +123,7 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
     if (n_phys < 1 || N2 == 0) return rho_adiab;
 
     const int row = n_si * static_cast<int>(N2);
-    double* coeffs = const_cast<double*>(sir.coeffs.data());
+    double* coeffs = const_cast<double*>(sir.coeffs.data());  // C_DGEMM needs non-const; not modified.
     std::vector<double> T(static_cast<size_t>(n_phys) * row);
     C_DGEMM('N', 'N', n_phys, row, n_si, 1.0, coeffs, n_si,
             const_cast<double*>(rho_diab.data()), row, 0.0, T.data(), row);

@@ -6,7 +6,7 @@ import os
 
 REKS = {
     "reference": "reks", "scf_type": "pk", "dft_grid_name": "SG1",
-    "reks": [4, 4, 0], "reks_sa_weights": [0.25, 0.25, 0.25, 0.25],
+    "reks": [4, 4], "reks_sa_weights": [0.25, 0.25, 0.25, 0.25],
     "reks_m_fon": 1.99999999, "sa_reks_extra": [[1, 1, 1, 1, 0, 0, 0, 0]],
     "reks_use_trah": True, "reks_gvb_diis": False,
     "level_shift": 0.6, "level_shift_cutoff": 0.0, "level_shift_adapt": True,

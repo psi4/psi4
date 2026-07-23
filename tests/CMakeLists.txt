@@ -202,11 +202,21 @@ foreach(test_name aediis-1
                   reks-hf_h6_4sa_27si_gvbdiis_cfm
                   reks-hf_h6_4sa_27si_gvbdiis_orb
                   reks-hf_h6_4sa_27si_trah
+                  reks-sec22_02_si
+                  reks-sec22_extrasonly
+                  reks-sec44_02
+                  reks-sec44_02_si
+                  reks-sec44_02_sionly
+                  reks-sec44_defaultpool_2s2
+                  reks-sec44_gdd
+                  reks-sec44_perm
+                  reks-sec66_02
                   # === ZVALIDE END ===
                   reks-h2_g0_2sa_3si_blyp
                   reks-h2_g0_2sa_3si_m06l
                   reks-rv-uv-equivalence
                   reks-guess-reorder
+                  reks-inputval
                   reks-lindep-nmo
                   reks-diis-gate-units
                   reks-orb-symmetrize

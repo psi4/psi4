@@ -1,13 +1,13 @@
 {
-  "_doc": "REKS Studio catalog ABI for Psi4 (reksMM_spinS.bin); hashed into REKS_LAYOUT_HASH, loader fails closed on mismatch.",
-  "format_version": 2,
+  "_doc": "REKS Studio merged multi-sector catalog ABI for Psi4 (reksMM.bin); hashed into REKS_LAYOUT_HASH, loader fails closed on mismatch. v3 carries all spin sectors of one (N,M) in one blob: global deduplicated microstate table, sector-blocked configs, a SectorEntry table. Header spin2/n_sa_default/off_sa_default are removed; they live per sector in SectorEntry.",
+  "format_version": 3,
   "consts": { "kMaxGen": 5, "kMaxActiveOrb": 8 },
   "enums": {
     "FonKind":   { "kFonLinear": 0, "kFonSqrtGroup": 1, "kFonFinterp": 2 },
     "DeltaKind": { "K2b_Fock": 0, "K2b_ERI": 1, "K2c_ERI": 2 }
   },
   "header": {
-    "size": 280, "align": 4,
+    "size": 276, "align": 4,
     "fields": [
       "n_microstates","n_configs","n_geminals","n_generations","n_lagrangian_pairs",
       "n_active_orbitals","n_electrons","scheme","n_orbitals_per_geminal",
@@ -24,7 +24,7 @@
       "n_diag_fon_idx","off_diag_fon_idx","n_cell_pq","off_cell_pq","n_cell_win","off_cell_win",
       "n_cell_pack","off_cell_pack","n_term_coeff","off_term_coeff","n_term_win","off_term_win",
       "n_term_pack","off_term_pack",
-      "spin2","n_sa_default","off_sa_default"
+      "n_sectors","off_sectors"
     ]
   },
   "structs": {
@@ -46,6 +46,7 @@
     "BlockRow":        { "pack": "<4i",     "size": 16, "align": 4, "fields": ["key_i","key_j","cell_off","cell_n"] },
     "B50Pair":         { "pack": "<2i",     "size": 8,  "align": 4, "fields": ["i","j"] },
     "Microstate":      { "pack": "<8b8bI",  "size": 20, "align": 4, "fields": ["alpha[8]","beta[8]","label_off"] },
-    "DeltaSpec":       { "pack": "<10iI",   "size": 44, "align": 4, "fields": ["kind","fock_orbs[2]","L1","L2","sign","eri_idx[4]","label_off"] }
+    "DeltaSpec":       { "pack": "<10iI",   "size": 44, "align": 4, "fields": ["kind","fock_orbs[2]","L1","L2","sign","eri_idx[4]","label_off"] },
+    "SectorEntry":     { "pack": "<5iI",    "size": 24, "align": 4, "fields": ["spin2","config_start","config_count","n_generations","n_sa_default","off_sa_default"] }
   }
 }

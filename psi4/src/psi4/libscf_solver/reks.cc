@@ -52,11 +52,11 @@
 #include <array>
 #include <limits>
 #include <set>
+#include <cassert>
 #include <chrono>
 #include <tuple>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 
 namespace psi {
 namespace scf {
@@ -111,27 +111,60 @@ Data& read_alias(Options& opts,
 }
 
 // One config-pool array (flat SA list or one SI row) -> global K indices.
-// Element is a name (resolved) or an int index; no range/dup validation here.
+// A string element is a bulk token ("full" = whole sector block; a config type =
+// every config of that type) or a single config name; a numeric element is a
+// sector-LOCAL int index (shifted by the selected sector's config_start). No
+// range/dup validation here.
 std::vector<int> parse_config_indices(Data& arr, const reks::studio::Catalog& cat) {
+    const int config_start = cat.sector_config_start();
     std::vector<int> out;
     const int n = static_cast<int>(arr.size());
     out.reserve(n);
     for (int i = 0; i < n; ++i) {
         const std::string t = arr[i].type();
         if (t == "string" || t == "istring") {
-            const std::string nm = arr[i].to_string();
-            const int K = reks::studio::find_config_index(cat, nm);
+            const std::string tok = arr[i].to_string();
+            std::vector<int> bulk = reks::studio::expand_config_token(cat, tok);
+            if (!bulk.empty()) {
+                out.insert(out.end(), bulk.begin(), bulk.end());
+                continue;
+            }
+            const int K = reks::studio::find_config_index(cat, tok);
             if (K < 0)
                 reks::report::input_error(
-                    "Unknown REKS config name '" + nm +
-                    "'. Valid names for this active space: " +
-                    reks::studio::config_names_csv(cat) + ".");
+                    "Unknown REKS config token '" + tok +
+                    "'. Use the keyword 'full', a config type (" +
+                    reks::studio::config_types_csv(cat) +
+                    "), or a config name (" +
+                    reks::studio::config_names_csv(cat) + ").");
             out.push_back(K);
         } else {
-            out.push_back(static_cast<int>(arr[i].to_double()));
+            out.push_back(config_start + static_cast<int>(arr[i].to_double()));
         }
     }
     return out;
+}
+
+// Nesting depth of one option entry: scalar = 0, list of scalars (or empty
+// list) = 1, list of lists = 2, and so on.
+int entry_depth(Data& d) {
+    if (!d.is_array()) return 0;
+    int mx = 0;
+    for (int i = 0; i < static_cast<int>(d.size()); ++i) mx = std::max(mx, entry_depth(d[i]));
+    return 1 + mx;
+}
+
+// Qualify a wavefunction-variable name by run sector s. Sector 0 keeps the exact
+// existing name (byte-stable single-sector output). Sector s > 0 becomes
+// "REKS SECTOR s <tail>", where <tail> drops a leading "REKS " when present so
+// REKS-prefixed names do not stutter ("REKS FON" -> "REKS SECTOR 1 FON"; SSR-
+// prefixed names keep their prefix -> "REKS SECTOR 1 SSR ENERGIES K=0").
+std::string sector_psivar_name(int s, const std::string& name) {
+    if (s == 0) return name;
+    const std::string reks_prefix = "REKS ";
+    const std::string tail =
+        (name.rfind(reks_prefix, 0) == 0) ? name.substr(reks_prefix.size()) : name;
+    return "REKS SECTOR " + std::to_string(s) + " " + tail;
 }
 
 }  // anonymous namespace
@@ -411,27 +444,28 @@ void REKS::guess() {
         }
     }
 
-    // Write the READ guess into reel_.fon_state per FON generation: gen 0 from
-    // guess_fon_, gen >= 1 from guess_fon_upper_[gen]. FONs clamp into (0, 2). A
-    // size mismatch clears that generation's guess.
+    // Write the READ guess into reel_.fon_state[s] per FON generation and run
+    // sector: gen 0 from guess_fon_[s], gen >= 1 from guess_fon_upper_[s][gen].
+    // FONs clamp into (0, 2). A size mismatch clears that generation's guess.
     if (catalog_.data) {
         constexpr double fon_bnd_margin = 1e-8;
-        auto restore_fon_layer = [&](int gen, SharedMatrix& src) {
+        auto restore_fon_layer = [&](int s, int gen, SharedMatrix& src) {
             if (!src) return;
-            const auto& act = sa_cassette_.geminals_active[gen];
+            const auto& act = sa_cassette_.geminals_active(s, gen);
             const int n    = static_cast<int>(act.size());
             const int rows = src->nrow();
             const int got  = rows * src->ncol();
             const char letter = reks::studio::generation_letter(gen);
+            const std::string chan = reks::studio::fon_channel_name(gen, s);
             if (got != n) {
                 outfile->Printf(
-                    "  REKS READ: WARNING -- %c-FON guess size %d does not match active "
-                    "count %d; falling back to default FON=1.0.\n", letter, got, n);
+                    "  REKS READ: WARNING -- %s-FON guess size %d does not match active "
+                    "count %d; falling back to default FON=1.0.\n", chan.c_str(), got, n);
                 src.reset();
                 return;
             }
             double** Gp = src->pointer(0);
-            outfile->Printf("  REKS READ: restoring %c-FON from saved wavefunction:\n", letter);
+            outfile->Printf("  REKS READ: restoring %s-FON from saved wavefunction:\n", chan.c_str());
             for (int k = 0; k < n; ++k) {
                 double f_raw = (rows == 1) ? Gp[0][k] : Gp[k][0];
                 double f = f_raw;
@@ -439,29 +473,35 @@ void REKS::guess() {
                 if (f < 0.0 + fon_bnd_margin) f = 0.0 + fon_bnd_margin;
                 // A FON saved at the boundary reloads equal to it; report only real moves.
                 const bool clamped = (f != f_raw);
-                reel_.fon_state.layers[gen][act[k]] = {f, 2.0 - f};
+                reel_.fon_state[s].layers[gen][act[k]] = {f, 2.0 - f};
                 if (clamped)
                     outfile->Printf("    %c[%d] = %.12f  (clamped from %.12f)\n", letter, k, f, f_raw);
                 else
                     outfile->Printf("    %c[%d] = %.12f\n", letter, k, f);
             }
         };
-        restore_fon_layer(0, guess_fon_);
-        for (int gen = 1; gen < sa_cassette_.n_generations(); ++gen)
-            restore_fon_layer(gen, guess_fon_upper_[gen]);
+        for (int s = 0; s < sa_cassette_.n_sectors(); ++s) {
+            if (s < static_cast<int>(guess_fon_.size()))
+                restore_fon_layer(s, 0, guess_fon_[s]);
+            for (int gen = 1; gen < sa_cassette_.n_generations(); ++gen)
+                if (s < static_cast<int>(guess_fon_upper_.size()))
+                    restore_fon_layer(s, gen, guess_fon_upper_[s][gen]);
+        }
     }
 
     if (reks_debug_ >= 1 && catalog_.data) {
-        for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
-            const auto& act = sa_cassette_.geminals_active[gen];
-            if (act.empty()) continue;
-            const char letter = reks::studio::generation_letter(gen);
-            outfile->Printf("  [READ_DBG] REKS::guess() post-restore %c-FON:", letter);
-            for (int k = 0; k < static_cast<int>(act.size()); ++k)
-                outfile->Printf(" %c%d=%.15f", letter, k,
-                                reel_.fon_state.layers[gen][act[k]].p);
-            outfile->Printf("\n");
-        }
+        for (int s = 0; s < sa_cassette_.n_sectors(); ++s)
+            for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
+                const auto& act = sa_cassette_.geminals_active(s, gen);
+                if (act.empty()) continue;
+                const char letter = reks::studio::generation_letter(gen);
+                const std::string chan = reks::studio::fon_channel_name(gen, s);
+                outfile->Printf("  [READ_DBG] REKS::guess() post-restore %s-FON:", chan.c_str());
+                for (int k = 0; k < static_cast<int>(act.size()); ++k)
+                    outfile->Printf(" %c%d=%.15f", letter, k,
+                                    reel_.fon_state[s].layers[gen][act[k]].p);
+                outfile->Printf("\n");
+            }
     }
 
     // Seed Fa_ from the saved wavefunction; skip on shape mismatch.
@@ -531,7 +571,10 @@ void REKS::finalize() {
     if (catalog_.data && !sa_cassette_.K_indices.empty()) {
         std::vector<double> e_config;
         e_config.reserve(sa_cassette_.K_indices.size());
-        for (int K : sa_cassette_.K_indices) e_config.push_back(get_config_energy(K));
+        // Each config's energy is evaluated against its owning sector's FON snapshot,
+        // resolved through the init-time run-sector map (identity at n_sectors==1).
+        for (int K : sa_cassette_.K_indices)
+            e_config.push_back(get_config_energy(K, run_sector_of_config(K)));
         std::vector<double> e_extra;
         const int n_extra = sa_cassette_.n_extra_microstates();
         e_extra.reserve(n_extra);
@@ -552,25 +595,31 @@ void REKS::finalize() {
 
     reel_.lagrangians_frozen = true;
 
-    // Persist each active FON generation + active-space metadata.
+    // Persists each active FON generation + active-space metadata, and the sector
+    // count as "REKS N SECTORS": sector 0 keeps unqualified names (byte-stable
+    // single-sector output), s > 0 prefixes "SECTOR s ".
     if (catalog_.data) {
-        for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
-            const auto& act = sa_cassette_.geminals_active[gen];
-            const int n = static_cast<int>(act.size());
-            if (n == 0) continue;
-            const std::string base = reks::studio::fon_array_name(gen);
-            auto fon_mat  = std::make_shared<Matrix>(base, 1, n);
-            auto fon_meta = std::make_shared<Matrix>(base + " META", 3, n);
-            for (int k = 0; k < n; ++k) {
-                const int g = act[k];
-                const auto& tmpl = sa_cassette_.geminal_templates()[g];
-                fon_mat->set(0, k, reel_.fon_state.layers[gen][g].p);
-                fon_meta->set(0, 0, k, static_cast<double>(tmpl.scheme));
-                fon_meta->set(0, 1, k, static_cast<double>(tmpl.orbitals[0]));
-                fon_meta->set(0, 2, k, static_cast<double>(tmpl.orbitals[1]));
+        set_scalar_variable("REKS N SECTORS", static_cast<double>(sa_cassette_.n_sectors()));
+        for (int s = 0; s < sa_cassette_.n_sectors(); ++s) {
+            for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
+                const auto& act = sa_cassette_.geminals_active(s, gen);
+                const int n = static_cast<int>(act.size());
+                if (n == 0) continue;
+                const std::string base =
+                    sector_psivar_name(s, reks::studio::fon_array_name(gen));
+                auto fon_mat  = std::make_shared<Matrix>(base, 1, n);
+                auto fon_meta = std::make_shared<Matrix>(base + " META", 3, n);
+                for (int k = 0; k < n; ++k) {
+                    const int g = act[k];
+                    const auto& tmpl = sa_cassette_.geminal_templates()[g];
+                    fon_mat->set(0, k, reel_.fon_state[s].layers[gen][g].p);
+                    fon_meta->set(0, 0, k, static_cast<double>(tmpl.scheme));
+                    fon_meta->set(0, 1, k, static_cast<double>(tmpl.orbitals[0]));
+                    fon_meta->set(0, 2, k, static_cast<double>(tmpl.orbitals[1]));
+                }
+                set_array_variable(base, fon_mat);
+                set_array_variable(base + " META", fon_meta);
             }
-            set_array_variable(base, fon_mat);
-            set_array_variable(base + " META", fon_meta);
         }
         set_scalar_variable("REKS N ACTIVE ELECTRONS",
                             static_cast<double>(sa_cassette_.n_electrons()));
@@ -596,9 +645,9 @@ void REKS::finalize() {
         if (reks_debug_ >= 1) {
             outfile->Printf("  REKS SAVE: persisted FON vectors and active-space metadata (");
             for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen)
-                outfile->Printf("%s%c=%zu", gen ? ", " : "",
-                                reks::studio::generation_letter(gen),
-                                sa_cassette_.geminals_active[gen].size());
+                outfile->Printf("%s%s=%zu", gen ? ", " : "",
+                                reks::studio::fon_channel_name(gen, sa_sector()).c_str(),
+                                sa_cassette_.geminals_active_gen(gen).size());
             outfile->Printf(")\n");
         }
     }
@@ -682,12 +731,12 @@ void REKS::finalize() {
                 print_state_dipoles(props, si_cassette_pos, sir);
             }
 
-            register_si_wfn_variables(si_cassette_pos, sir, props,
+            register_si_wfn_variables(si_cassette_pos, cassette.sector(), sir, props,
                                       /*primary_alias=*/ i == 0, rho_diab);
 
             auto nos = compute_state_natural(cassette, sir, rho_diab);
             print_state_natural(nos, si_cassette_pos, cassette, sir, rho_diab);
-            register_natural_wfn_variables(si_cassette_pos, nos,
+            register_natural_wfn_variables(si_cassette_pos, cassette.sector(), nos,
                                            /*primary_alias=*/ i == 0);
         }
     }
@@ -965,38 +1014,44 @@ void REKS::print_orbitals() {
                       static_cast<int>(active.size()));
         outfile->Printf("    %-70s\n\n", hdr);
 
-        // One occupation column per (FON generation, pairing scheme) the SA
-        // cassette varied. A generation with no active geminals was not used in
-        // SCF and yields no column; a single scheme collapses each generation to
-        // one column (n, m, u, ...). Orbitals absent from a partition read NaN.
+        // One occupation column per (run sector, FON generation, pairing scheme)
+        // the SA cassette varied. A (sector, generation) with no active geminals
+        // yields no column; a single scheme collapses each generation to one
+        // column (n, m, u, ...). Higher-spin sectors carry independent FONs shown
+        // as separate columns (nt1, mt1, ...). Orbitals absent from a partition
+        // read NaN.
         struct FonColumn {
-            char letter;
+            int sector;
+            int gen;
             int scheme;
             std::vector<double> fon;
         };
         std::vector<FonColumn> cols;
-        for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
-            const auto& act = sa_cassette_.geminals_active[gen];
-            if (act.empty()) continue;
-            std::vector<int> gen_schemes;
-            for (int g : act) {
-                const int s = sa_cassette_.geminal_templates()[g].scheme;
-                if (std::find(gen_schemes.begin(), gen_schemes.end(), s) == gen_schemes.end())
-                    gen_schemes.push_back(s);
-            }
-            std::sort(gen_schemes.begin(), gen_schemes.end());
-            for (int s : gen_schemes) {
-                FonColumn col;
-                col.letter = reks::studio::generation_letter(gen);
-                col.scheme = s;
-                col.fon.assign(n_active, std::numeric_limits<double>::quiet_NaN());
+        for (int sec = 0; sec < sa_cassette_.n_sectors(); ++sec) {
+            for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
+                const auto& act = sa_cassette_.geminals_active(sec, gen);
+                if (act.empty()) continue;
+                std::vector<int> gen_schemes;
                 for (int g : act) {
-                    const auto& tpl = sa_cassette_.geminal_templates()[g];
-                    if (tpl.scheme != s) continue;
-                    col.fon[tpl.orbitals[0]] = reel_.fon_state.layers[gen][g].p;
-                    col.fon[tpl.orbitals[1]] = reel_.fon_state.layers[gen][g].q;
+                    const int s = sa_cassette_.geminal_templates()[g].scheme;
+                    if (std::find(gen_schemes.begin(), gen_schemes.end(), s) == gen_schemes.end())
+                        gen_schemes.push_back(s);
                 }
-                cols.push_back(std::move(col));
+                std::sort(gen_schemes.begin(), gen_schemes.end());
+                for (int s : gen_schemes) {
+                    FonColumn col;
+                    col.sector = sec;
+                    col.gen = gen;
+                    col.scheme = s;
+                    col.fon.assign(n_active, std::numeric_limits<double>::quiet_NaN());
+                    for (int g : act) {
+                        const auto& tpl = sa_cassette_.geminal_templates()[g];
+                        if (tpl.scheme != s) continue;
+                        col.fon[tpl.orbitals[0]] = reel_.fon_state[sec].layers[gen][g].p;
+                        col.fon[tpl.orbitals[1]] = reel_.fon_state[sec].layers[gen][g].q;
+                    }
+                    cols.push_back(std::move(col));
+                }
             }
         }
 
@@ -1014,7 +1069,7 @@ void REKS::print_orbitals() {
         auto partition_strings = [&](int s, std::string& slots, std::string& ranks) {
             std::vector<std::pair<int, int>> pairs;
             for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen)
-                for (int g : sa_cassette_.geminals_active[gen]) {
+                for (int g : sa_cassette_.geminals_active_gen(gen)) {
                     const auto& tpl = sa_cassette_.geminal_templates()[g];
                     if (tpl.scheme != s) continue;
                     std::pair<int, int> pr{tpl.orbitals[0], tpl.orbitals[1]};
@@ -1060,8 +1115,8 @@ void REKS::print_orbitals() {
             // Cell body "<label> = <fon>"; label carries a scheme index only when
             // more than one pairing scheme is present.
             auto make_body = [&](const FonColumn& c, const std::string& orb, double v) {
-                std::string lab(1, c.letter);
-                if (multi_scheme) lab += std::to_string(c.scheme);
+                std::string lab = reks::studio::fon_channel_name(
+                    c.gen, c.sector, multi_scheme ? c.scheme : -1);
                 lab += "_" + orb;
                 char buf[64];
                 std::snprintf(buf, sizeof(buf), "%s = %9.6f", lab.c_str(), v);
@@ -1102,16 +1157,16 @@ void REKS::print_orbitals() {
         } else {
             std::vector<double> fon_of_active_pos(
                 n_active, std::numeric_limits<double>::quiet_NaN());
-            for (int g : sa_cassette_.geminals_active[0]) {
+            for (int g : sa_cassette_.geminals_active_gen(0)) {
                 const auto& orbs = sa_cassette_.geminal_templates()[g].orbitals;
-                fon_of_active_pos[orbs[0]] = reel_.fon_state.layers[0][g].p;
-                fon_of_active_pos[orbs[1]] = reel_.fon_state.layers[0][g].q;
+                fon_of_active_pos[orbs[0]] = sa_fons().layers[0][g].p;
+                fon_of_active_pos[orbs[1]] = sa_fons().layers[0][g].q;
             }
-            const int n_pairs = static_cast<int>(sa_cassette_.geminals_active[0].size());
+            const int n_pairs = static_cast<int>(sa_cassette_.geminals_active_gen(0).size());
             if (n_pairs > 1) {
                 std::vector<std::pair<int, int>> pairs;
                 pairs.reserve(n_pairs);
-                for (int g : sa_cassette_.geminals_active[0]) {
+                for (int g : sa_cassette_.geminals_active_gen(0)) {
                     const auto& orbs = sa_cassette_.geminal_templates()[g].orbitals;
                     pairs.emplace_back(orbs[0], orbs[1]);
                 }
@@ -1176,36 +1231,53 @@ std::vector<std::string> REKS::active_orbital_labels() const {
     return out;
 }
 
+void REKS::build_fon_blocks() {
+    // One block per (run sector s, generation gen), lexicographic (s, gen); blocks
+    // with no active geminals (count 0) carry no joint-vector DOF and are skipped.
+    // offset is laid out per optimizer pass, left 0 here.
+    fon_blocks_.clear();
+    for (int s = 0; s < sa_cassette_.n_sectors(); ++s)
+        for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
+            const int count = static_cast<int>(sa_cassette_.geminals_active(s, gen).size());
+            if (count == 0) continue;
+            fon_blocks_.push_back(reks::studio::FonBlock{s, gen, 0, count});
+        }
+
+    // Persistent per-block AHC FON-fraction EMA: gen-0 blocks seed 0.5, higher
+    // generations 0.0. Seeded once; a re-init with the same block layout keeps the EMA.
+    if (ahc_pred_fon_frac_smooth_.size() != fon_blocks_.size()) {
+        ahc_pred_fon_frac_smooth_.assign(fon_blocks_.size(), 0.0);
+        for (size_t b = 0; b < fon_blocks_.size(); ++b)
+            ahc_pred_fon_frac_smooth_[b] = (fon_blocks_[b].gen == 0) ? 0.5 : 0.0;
+    }
+}
+
 void REKS::combined_step() {
     timer_on("REKS: combined_step");
     ScopedStage _ss_cs(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "combined_step");
 
     int n_act = static_cast<int>(active_mo_indices_.size());
     int n_rot = n_act * (n_act - 1) / 2;
-    // Joint vector [n_rot | gen0 FONs | gen1 FONs | ...]; off_gen[gen] is the
-    // start of generation gen's FON block, nfon_gen[gen] its length. N == gh.N.
-    const int n_gen = sa_cassette_.n_generations();
-    std::array<int, reks::studio::kMaxGen> nfon_gen{};
-    std::array<int, reks::studio::kMaxGen> off_gen{};
+    // Joint vector [n_rot | FON blocks in lexicographic (s, gen) order]; each block
+    // spans [blk.offset, blk.offset + blk.count). N == gh.N.
+    std::vector<reks::studio::FonBlock> blocks = fon_blocks_;
     int N = n_rot;
-    for (int gen = 0; gen < n_gen; ++gen) {
-        nfon_gen[gen] = static_cast<int>(sa_cassette_.geminals_active_gen(gen).size());
-        off_gen[gen]  = N;
-        N += nfon_gen[gen];
-    }
+    for (auto& blk : blocks) { blk.offset = N; N += blk.count; }
     // Per-generation FON floor: REKS_<G>_FON if set (>= 0), else open lower 0.
+    // Floors are uniform across sectors, so they key on generation only.
     auto fon_lower = [&](int gen) {
         return reks_fon_lower_[gen] >= 0.0 ? reks_fon_lower_[gen] : 0.0;
     };
-    // gen 0 (n, PPS) FON count.
-    const int n_fon = nfon_gen[0];
+    // SA-sector gen 0 (n, PPS) FON count (READ-guess/CI-seed/boundary-trap channel).
+    const int sa_s = sa_sector();
+    const int n_fon = static_cast<int>(sa_cassette_.geminals_active_gen(0).size());
 
     if (reks_debug_ >= 1 && iteration_ <= 2) {
         int n_sa = n_sa_microstates();
         std::string fon_counts;
-        for (int gen = 0; gen < n_gen; ++gen)
-            fon_counts += " " + std::string(1, reks::studio::generation_letter(gen)) +
-                          "fon=" + std::to_string(nfon_gen[gen]);
+        for (const auto& blk : blocks)
+            fon_counts += " " + reks::studio::fon_channel_name(blk.gen, blk.s) +
+                          "fon=" + std::to_string(blk.count);
         outfile->Printf("  [COMBINED_STEP] entry iter=%d  n_act=%d n_rot=%d%s n_sa=%d N=%d\n",
                         iteration_, n_act, n_rot, fon_counts.c_str(), n_sa, N);
         outfile->Printf("  [COMBINED_STEP]   trah_state_.initialized=%d trust_radius=%.6f bfgs_update_count=%d\n",
@@ -1230,12 +1302,12 @@ void REKS::combined_step() {
           } }
         outfile->Printf("\n");
         outfile->Printf("  [FON] iter=%d", iteration_);
-        for (int gen = 0; gen < n_gen; ++gen) {
-            const char letter = reks::studio::generation_letter(gen);
-            const auto& gem = sa_cassette_.geminals_active_gen(gen);
-            for (int k = 0; k < nfon_gen[gen]; ++k) {
-                const auto& fon = reel_.fon_state.layers[gen][gem[k]];
-                outfile->Printf(" %c-FON%d=(%.8f, %.8f)", letter, k, fon.p, fon.q);
+        for (const auto& blk : blocks) {
+            const std::string chan = reks::studio::fon_channel_name(blk.gen, blk.s);
+            const auto& gem = sa_cassette_.geminals_active(blk.s, blk.gen);
+            for (int k = 0; k < blk.count; ++k) {
+                const auto& fon = reel_.fon_state[blk.s].layers[blk.gen][gem[k]];
+                outfile->Printf(" %s-FON%d=(%.8f, %.8f)", chan.c_str(), k, fon.p, fon.q);
             }
         }
         outfile->Printf("\n");
@@ -1257,12 +1329,12 @@ void REKS::combined_step() {
                                 trah_state_.prev_predicted, rho, (rho < 0.0 ? "E_UP" : "accept"));
                 outfile->Printf("  [TRAH] iter=%d pred_decomp: orb=%+.6f", iteration_,
                                 trah_state_.prev_pred_orb);
-                for (int gen = 0; gen < n_gen; ++gen)
-                    outfile->Printf(" %cfon=%+.6f cross_%c=%+.6f",
-                                    reks::studio::generation_letter(gen),
-                                    trah_state_.prev_pred_fon[gen],
-                                    reks::studio::generation_letter(gen),
-                                    trah_state_.prev_pred_cross[gen]);
+                for (size_t bi = 0; bi < blocks.size() && bi < trah_state_.prev_pred_fon.size(); ++bi) {
+                    const std::string lt = reks::studio::fon_channel_name(blocks[bi].gen, blocks[bi].s);
+                    outfile->Printf(" %sfon=%+.6f cross_%s=%+.6f", lt.c_str(),
+                                    trah_state_.prev_pred_fon[bi], lt.c_str(),
+                                    trah_state_.prev_pred_cross[bi]);
+                }
                 outfile->Printf("\n");
             }
             reks::TrustRegionSolver::update_trust_radius(E_SA_actual, trah_state_);
@@ -1275,14 +1347,15 @@ void REKS::combined_step() {
                 //   when rho_smooth low, decays when rho_smooth high.
                 ahc_rho_smooth_ = (1.0 - AHC_BETA_) * ahc_rho_smooth_ + AHC_BETA_ * rho;
                 double pred_total = std::abs(trah_state_.prev_pred_orb) + 1e-15;
-                for (int gen = 0; gen < n_gen; ++gen)
-                    pred_total += std::abs(trah_state_.prev_pred_fon[gen]);
+                for (size_t bi = 0; bi < blocks.size() && bi < trah_state_.prev_pred_fon.size(); ++bi)
+                    pred_total += std::abs(trah_state_.prev_pred_fon[bi]);
                 double orb_frac  = std::abs(trah_state_.prev_pred_orb)  / pred_total;
                 ahc_pred_orb_frac_smooth_  = (1.0 - AHC_BETA_) * ahc_pred_orb_frac_smooth_  + AHC_BETA_ * orb_frac;
-                for (int gen = 0; gen < n_gen; ++gen) {
-                    double fon_frac = std::abs(trah_state_.prev_pred_fon[gen]) / pred_total;
-                    ahc_pred_fon_frac_smooth_[gen] =
-                        (1.0 - AHC_BETA_) * ahc_pred_fon_frac_smooth_[gen] + AHC_BETA_ * fon_frac;
+                for (size_t bi = 0; bi < blocks.size(); ++bi) {
+                    double fon_frac = (bi < trah_state_.prev_pred_fon.size())
+                        ? std::abs(trah_state_.prev_pred_fon[bi]) / pred_total : 0.0;
+                    ahc_pred_fon_frac_smooth_[bi] =
+                        (1.0 - AHC_BETA_) * ahc_pred_fon_frac_smooth_[bi] + AHC_BETA_ * fon_frac;
                 }
                 if (ahc_rho_smooth_ < 0.4) {
                     ahc_integral_ += AHC_I_RATE_ * (1.0 - ahc_rho_smooth_);
@@ -1337,27 +1410,28 @@ void REKS::combined_step() {
     // First-call FON seed (gen 0): READ guess kept as-is, else set to 1.0 (equal
     // occupancy); the CI-Hamiltonian-diag seed is computed for debug print only.
     if (!trah_state_.initialized) {
-        if (guess_Ca_ && guess_fon_ && !read_boundary_trap_) {
+        const auto& sa_gem0 = sa_cassette_.geminals_active_gen(0);
+        if (guess_Ca_ && has_read_fon_guess() && !read_boundary_trap_) {
             // FON already holds the restored READ guess; keep as-is.
             if (reks_debug_ >= 1) {
                 outfile->Printf(
                     "  [TRAH] iter=%d CI-init SKIPPED: FON restored from READ guess, keeping",
                     iteration_);
                 for (int k = 0; k < n_fon; ++k) {
-                    outfile->Printf(" %.10f", reel_.fon_state.layers[0][sa_cassette_.geminals_active[0][k]].p);
+                    outfile->Printf(" %.10f", reel_.fon_state[sa_s].layers[0][sa_gem0[k]].p);
                 }
                 outfile->Printf("\n");
             }
-        } else if (guess_Ca_ && guess_fon_ && read_boundary_trap_) {
+        } else if (guess_Ca_ && has_read_fon_guess() && read_boundary_trap_) {
             // READ boundary trap escape: prev step was zero (KKT + g_orb=0).
             // Reset FON to 1.0 so TRAH explores the full landscape.
             for (int k = 0; k < n_fon; ++k) {
-                reel_.fon_state.layers[0][sa_cassette_.geminals_active[0][k]] = {1.0, 2.0 - 1.0};
+                reel_.fon_state[sa_s].layers[0][sa_gem0[k]] = {1.0, 2.0 - 1.0};
             }
             read_boundary_trap_ = false;
-            guess_fon_ = nullptr;
+            clear_read_fon_guess();
             if (reks_debug_ >= 1) {
-                auto ci_fon = reks::fon_init_from_ci(sa_cassette_, reel_.E_L, reks_debug_, iteration_);
+                auto ci_fon = reks::fon_init_from_ci(sa_sector(), sa_cassette_, reel_.E_L, reks_debug_, iteration_);
                 outfile->Printf("  [TRAH] iter=%d BOUNDARY TRAP ESCAPE: CI-init FON (raw):", iteration_);
                 for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", ci_fon[k]);
                 outfile->Printf(" -> all set to 1.0 (reset to explore full landscape)\n");
@@ -1366,10 +1440,10 @@ void REKS::combined_step() {
             // Cold path: CI-init from noisy early E_L is unreliable;
             // start FON at 1.0 (equal occupancy) and let gradients find it.
             for (int k = 0; k < n_fon; ++k) {
-                reel_.fon_state.layers[0][sa_cassette_.geminals_active[0][k]] = {1.0, 2.0 - 1.0};
+                reel_.fon_state[sa_s].layers[0][sa_gem0[k]] = {1.0, 2.0 - 1.0};
             }
             if (reks_debug_ >= 1) {
-                auto ci_fon = reks::fon_init_from_ci(sa_cassette_, reel_.E_L, reks_debug_, iteration_);
+                auto ci_fon = reks::fon_init_from_ci(sa_sector(), sa_cassette_, reel_.E_L, reks_debug_, iteration_);
                 outfile->Printf("  [TRAH] iter=%d CI-init FON (raw):", iteration_);
                 for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", ci_fon[k]);
                 outfile->Printf(" -> all set to 1.0 (cold path)\n");
@@ -1379,7 +1453,7 @@ void REKS::combined_step() {
 
     auto F_gen = build_generalized_fock();
 
-    // Joint gradient + Hessian, one FON block per active generation.
+    // Joint gradient + Hessian, one FON block per active (sector, generation).
     // The last arg fills the raw Hessian spectra only when debug printing is on.
     auto gh = reks::REKSGradientEngine::compute(F_gen, reel_, sa_cassette_,
                                                 reel_.F_MO_arows_a_L, reel_.F_MO_arows_b_L,
@@ -1405,10 +1479,10 @@ void REKS::combined_step() {
 
     // READ pair-identity constraint: zero same-role inter-pair orbital
     // gradient (basis-projection coupling pulls FON to symmetric spurious min).
-    if (guess_Ca_ && guess_fon_ && catalog_.data && n_rot > 0) {
+    if (guess_Ca_ && has_read_fon_guess() && catalog_.data && n_rot > 0) {
         std::vector<int> pr_unit(n_act, -1), pr_role(n_act, -1);
-        for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active[0].size()); ++u) {
-            int g = sa_cassette_.geminals_active[0][u];
+        for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active_gen(0).size()); ++u) {
+            int g = sa_cassette_.geminals_active_gen(0)[u];
             const auto& orbs = sa_cassette_.geminal_templates()[g].orbitals;
             for (int r = 0; r < static_cast<int>(orbs.size()); ++r) {
                 pr_unit[orbs[r]] = u;
@@ -1428,12 +1502,12 @@ void REKS::combined_step() {
         }
     }
 
-    // x_current = [kappa=0..., one FON block per generation...].
+    // x_current = [kappa=0..., FON blocks in (s, gen) order...].
     std::vector<double> x_current(N, 0.0);
-    for (int gen = 0; gen < n_gen; ++gen) {
-        const auto& gem = sa_cassette_.geminals_active_gen(gen);
-        for (int k = 0; k < nfon_gen[gen]; ++k)
-            x_current[off_gen[gen] + k] = reel_.fon_state.layers[gen][gem[k]].p;
+    for (const auto& blk : blocks) {
+        const auto& gem = sa_cassette_.geminals_active(blk.s, blk.gen);
+        for (int k = 0; k < blk.count; ++k)
+            x_current[blk.offset + k] = reel_.fon_state[blk.s].layers[blk.gen][gem[k]].p;
     }
 
     // Bounds: kappa in [-max_kappa, max_kappa]; FON in [fon_lower(gen), 2].
@@ -1443,24 +1517,25 @@ void REKS::combined_step() {
         lower[i] = -max_kappa;
         upper[i] = max_kappa;
     }
-    for (int gen = 0; gen < n_gen; ++gen) {
-        const double lo = fon_lower(gen);
-        for (int k = 0; k < nfon_gen[gen]; ++k) {
-            lower[off_gen[gen] + k] = lo;
-            upper[off_gen[gen] + k] = 2.0;
+    for (const auto& blk : blocks) {
+        const double lo = fon_lower(blk.gen);
+        for (int k = 0; k < blk.count; ++k) {
+            lower[blk.offset + k] = lo;
+            upper[blk.offset + k] = 2.0;
         }
     }
 
-    // Boundary stagnation detection. Requires ALL FON pinned at boundary
-    // with gradient pointing further out.
-    bool all_at_boundary = (n_fon > 0);
+    // Boundary stagnation detection. Requires ALL FON (every (s, gen) block)
+    // pinned at boundary with gradient pointing further out.
+    bool all_at_boundary = (N > n_rot);
     bool do_odb = false;
     {
-        for (int gen = 0; gen < n_gen && all_at_boundary; ++gen) {
-            const auto& gem = sa_cassette_.geminals_active_gen(gen);
-            for (int k = 0; k < nfon_gen[gen] && all_at_boundary; ++k) {
-                int idx = off_gen[gen] + k;
-                double fon = reel_.fon_state.layers[gen][gem[k]].p;
+        for (size_t bi = 0; bi < blocks.size() && all_at_boundary; ++bi) {
+            const auto& blk = blocks[bi];
+            const auto& gem = sa_cassette_.geminals_active(blk.s, blk.gen);
+            for (int k = 0; k < blk.count && all_at_boundary; ++k) {
+                int idx = blk.offset + k;
+                double fon = reel_.fon_state[blk.s].layers[blk.gen][gem[k]].p;
                 double g_fon_k = gh.g[idx];
                 bool at_upper = (fon >= upper[idx] - 1e-8) && (g_fon_k < 0);
                 bool at_lower = (fon <= lower[idx] + 1e-8) && (g_fon_k > 0);
@@ -1511,7 +1586,7 @@ void REKS::combined_step() {
     }
 
     // AHC: PI-controller diagonal Hessian shift from rho feedback, one lambda
-    // per block (orbital, then per FON generation):
+    // per block (orbital, then per (sector, generation) FON block):
     //   P = max(0, 1/rho_smooth - 1),  correction = P + I (= ahc_integral_)
     //   lambda_block = mean(block's H diagonal) * correction * frac_block
     //   orbital block: signed mean (curvature stays > 0); FON block: abs mean
@@ -1528,29 +1603,30 @@ void REKS::combined_step() {
             double lambda_orb = h_oo_mean * ahc_correction * ahc_pred_orb_frac_smooth_;
             for (int i = 0; i < n_rot; ++i) gh.H[i * N + i] += lambda_orb;
 
-            // One lambda per generation: H_ff diagonals across generations differ in
+            // One lambda per FON block: H_ff diagonals across generations differ in
             // scale by ~O(10), so a single lumped mean would over-/under-shift.
-            std::array<double, reks::studio::kMaxGen> lambda_fon{};
-            for (int gen = 0; gen < n_gen; ++gen) {
-                const int nf = gh.n_fon_gen[gen];
+            std::vector<double> lambda_fon(blocks.size(), 0.0);
+            for (size_t bi = 0; bi < blocks.size(); ++bi) {
+                const int nf = blocks[bi].count;
                 if (nf == 0) continue;
-                const int off = gh.fon_offset[gen];
+                const int off = blocks[bi].offset;
                 double h_mean = 0.0;
                 for (int k = 0; k < nf; ++k)
                     h_mean += std::abs(gh.H[(off + k) * N + (off + k)]);
                 h_mean /= nf;
-                lambda_fon[gen] = h_mean * ahc_correction * ahc_pred_fon_frac_smooth_[gen];
+                lambda_fon[bi] = h_mean * ahc_correction * ahc_pred_fon_frac_smooth_[bi];
                 for (int k = 0; k < nf; ++k)
-                    gh.H[(off + k) * N + (off + k)] += lambda_fon[gen];
+                    gh.H[(off + k) * N + (off + k)] += lambda_fon[bi];
             }
 
             if (reks_debug_ >= 1) {
                 outfile->Printf(
                     "  [AHC] iter=%d rho_s=%.4f P=%.4f I=%.4f corr=%.4f lam_orb=%.6f",
                     iteration_, ahc_rho_smooth_, ahc_p, ahc_integral_, ahc_correction, lambda_orb);
-                for (int gen = 0; gen < n_gen; ++gen)
-                    outfile->Printf(" lam_%cfon=%.6f", reks::studio::generation_letter(gen),
-                                    lambda_fon[gen]);
+                for (size_t bi = 0; bi < blocks.size(); ++bi)
+                    outfile->Printf(" lam_%sfon=%.6f",
+                                    reks::studio::fon_channel_name(blocks[bi].gen, blocks[bi].s).c_str(),
+                                    lambda_fon[bi]);
                 outfile->Printf("\n");
             }
         }
@@ -1582,7 +1658,7 @@ void REKS::combined_step() {
             for (int i = 0; i < n_rot; ++i) s_norm2 += s_orb[i] * s_orb[i];
 
             // READ curvature correction: scale B_oo by rho before first update.
-            if (bfgs_update_count_ == 0 && guess_Ca_ && guess_fon_) {
+            if (bfgs_update_count_ == 0 && guess_Ca_ && has_read_fon_guess()) {
                 double scale = std::max(trah_state_.prev_rho, 1.0);
                 if (scale > 1.5) {
                     for (int i = 0; i < n_rot; ++i)
@@ -1647,7 +1723,7 @@ void REKS::combined_step() {
                 for (int i = 0; i < n_rot; ++i)
                     for (int j = 0; j < n_rot; ++j) bfgs_B_[i * n_rot + j] = gh.H[i * N + j];
                 constexpr double RHO_SCALE_THRESHOLD_SYNC = 2.0;
-                if (guess_Ca_ && guess_fon_ && trah_state_.prev_rho > RHO_SCALE_THRESHOLD_SYNC) {
+                if (guess_Ca_ && has_read_fon_guess() && trah_state_.prev_rho > RHO_SCALE_THRESHOLD_SYNC) {
                     double scale = trah_state_.prev_rho;
                     for (int i = 0; i < n_rot; ++i) {
                         bfgs_B_[i * n_rot + i] *= scale;
@@ -1667,7 +1743,7 @@ void REKS::combined_step() {
                 for (int j = 0; j < n_rot; ++j) bfgs_B_[i * n_rot + j] = gh.H[i * N + j];
 
             constexpr double RHO_SCALE_THRESHOLD = 2.0;
-            if (guess_Ca_ && guess_fon_ && trah_state_.prev_rho > RHO_SCALE_THRESHOLD) {
+            if (guess_Ca_ && has_read_fon_guess() && trah_state_.prev_rho > RHO_SCALE_THRESHOLD) {
                 double scale = trah_state_.prev_rho;
                 for (int i = 0; i < n_rot; ++i) {
                     bfgs_B_[i * n_rot + i] *= scale;
@@ -1734,10 +1810,10 @@ void REKS::combined_step() {
     // KKT elimination: zero gradient/row/col for boundary-locked FON;
     // prevents phantom leakage through H_of into other variables. Each
     // generation honours its own lower bound (e.g. the REKS_M_FON floor on m).
-    for (int gen = 0; gen < n_gen; ++gen) {
-        const char letter = reks::studio::generation_letter(gen);
-        for (int k = 0; k < nfon_gen[gen]; ++k) {
-            int idx = off_gen[gen] + k;
+    for (const auto& blk : blocks) {
+        const std::string chan = reks::studio::fon_channel_name(blk.gen, blk.s);
+        for (int k = 0; k < blk.count; ++k) {
+            int idx = blk.offset + k;
             double fon_k = x_current[idx];
             double g_fon_k = gh.g[idx];
             bool locked_upper = (fon_k >= upper[idx] - 1e-8) && (g_fon_k < 0);
@@ -1750,8 +1826,8 @@ void REKS::combined_step() {
                 }
                 gh.H[idx * N + idx] = 1.0;
                 if (reks_debug_ >= 1) {
-                    outfile->Printf("  [TRAH] iter=%d KKT-eliminate %cfon%d (f=%.6f, g=%+.6f)\n",
-                                    iteration_, letter, k, fon_k, g_fon_k);
+                    outfile->Printf("  [TRAH] iter=%d KKT-eliminate %sfon%d (f=%.6f, g=%+.6f)\n",
+                                    iteration_, chan.c_str(), k, fon_k, g_fon_k);
                 }
             }
         }
@@ -1761,17 +1837,17 @@ void REKS::combined_step() {
 
     if (reks_debug_ >= 1 && step_result.n_active_bounds > 0) {
         outfile->Printf("  [AUTOPILOT] iter=%d BOUNDS: %d vars clamped.", iteration_, step_result.n_active_bounds);
-        for (int gen = 0; gen < n_gen; ++gen) {
-            const char letter = reks::studio::generation_letter(gen);
-            for (int k = 0; k < nfon_gen[gen]; ++k) {
-                int idx = off_gen[gen] + k;
+        for (const auto& blk : blocks) {
+            const std::string chan = reks::studio::fon_channel_name(blk.gen, blk.s);
+            for (int k = 0; k < blk.count; ++k) {
+                int idx = blk.offset + k;
                 double fon = x_current[idx];
                 double s_fon = step_result.step[idx];
                 double fon_new = fon + s_fon;
                 if (std::abs(s_fon) < 1e-12 && (fon >= 2.0 - 1e-8 || fon <= 1e-8)) {
-                    outfile->Printf(" %cfon%d=%.4f(clamped,delta=0)", letter, k, fon);
+                    outfile->Printf(" %sfon%d=%.4f(clamped,delta=0)", chan.c_str(), k, fon);
                 } else {
-                    outfile->Printf(" %cfon%d=%.4f->%.4f(delta=%+.6f)", letter, k, fon, fon_new, s_fon);
+                    outfile->Printf(" %sfon%d=%.4f->%.4f(delta=%+.6f)", chan.c_str(), k, fon, fon_new, s_fon);
                 }
             }
         }
@@ -2021,8 +2097,8 @@ void REKS::combined_step() {
         bool any_damped = false;
 
         std::vector<int> mo_to_unit(n_act, -1);
-        for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active[0].size()); ++u) {
-            int g = sa_cassette_.geminals_active[0][u];
+        for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active_gen(0).size()); ++u) {
+            int g = sa_cassette_.geminals_active_gen(0)[u];
             for (int orb : sa_cassette_.geminal_templates()[g].orbitals) mo_to_unit[orb] = u;
         }
 
@@ -2061,7 +2137,7 @@ void REKS::combined_step() {
     }
 
     // READ boundary trap: zero step + all-FON KKT-locked = wrong basin.
-    if (guess_Ca_ && guess_fon_ && !trah_state_.initialized) {
+    if (guess_Ca_ && has_read_fon_guess() && !trah_state_.initialized) {
         double step_norm_trap = 0.0;
         for (int i = 0; i < N; ++i) step_norm_trap += step_result.step[i] * step_result.step[i];
         step_norm_trap = std::sqrt(step_norm_trap);
@@ -2091,9 +2167,10 @@ void REKS::combined_step() {
     trah_state_.prev_predicted = step_result.predicted_decrease;
 
     // Decompose the quadratic model -dE = -(g^T s + 0.5 s^T H s) by subspace block:
-    // orb (rotation block), one FON term per generation (its own diagonal block),
-    // and one orbital x FON cross term per generation (s_orb^T H_of s_fon). Cross-
-    // generation FON x FON blocks are identically zero (block-diagonal Hessian).
+    // orb (rotation block), one FON term per (sector, generation) block (its own
+    // diagonal block), and one orbital x FON cross term per block (s_orb^T H_of
+    // s_fon). Cross-block FON x FON entries are identically zero (block-diagonal
+    // Hessian).
     {
         const auto& s = step_result.step;
         const auto& g = gh.g;
@@ -2107,21 +2184,21 @@ void REKS::combined_step() {
             }
         }
 
-        std::array<double, reks::studio::kMaxGen> pred_fon{}, pred_cross{};
-        for (int gen = 0; gen < n_gen; ++gen) {
-            const int b = gh.fon_offset[gen];
-            const int e = b + gh.n_fon_gen[gen];
+        std::vector<double> pred_fon(blocks.size(), 0.0), pred_cross(blocks.size(), 0.0);
+        for (size_t bi = 0; bi < blocks.size(); ++bi) {
+            const int b = blocks[bi].offset;
+            const int e = b + blocks[bi].count;
             for (int i = b; i < e; ++i) {
-                pred_fon[gen] += g[i] * s[i];
+                pred_fon[bi] += g[i] * s[i];
                 for (int j = b; j < e; ++j) {
-                    pred_fon[gen] += 0.5 * s[i] * H[i * N + j] * s[j];
+                    pred_fon[bi] += 0.5 * s[i] * H[i * N + j] * s[j];
                 }
             }
             // Cross orbital-FON predicted-decrease term: debug print only.
             if (reks_debug_ >= 1) {
                 for (int i = 0; i < n_rot; ++i) {
                     for (int j = b; j < e; ++j) {
-                        pred_cross[gen] += s[i] * H[i * N + j] * s[j];
+                        pred_cross[bi] += s[i] * H[i * N + j] * s[j];
                     }
                 }
             }
@@ -2130,36 +2207,41 @@ void REKS::combined_step() {
         // Sign flip: positive = decrease.
         step_result.pred_orb = -pred_orb;
         trah_state_.prev_pred_orb = step_result.pred_orb;
-        for (int gen = 0; gen < n_gen; ++gen) {
-            step_result.pred_fon[gen]   = -pred_fon[gen];
-            step_result.pred_cross[gen] = -pred_cross[gen];
-            trah_state_.prev_pred_fon[gen]   = step_result.pred_fon[gen];
-            trah_state_.prev_pred_cross[gen] = step_result.pred_cross[gen];
+        step_result.pred_fon.assign(blocks.size(), 0.0);
+        step_result.pred_cross.assign(blocks.size(), 0.0);
+        trah_state_.prev_pred_fon.assign(blocks.size(), 0.0);
+        trah_state_.prev_pred_cross.assign(blocks.size(), 0.0);
+        for (size_t bi = 0; bi < blocks.size(); ++bi) {
+            step_result.pred_fon[bi]   = -pred_fon[bi];
+            step_result.pred_cross[bi] = -pred_cross[bi];
+            trah_state_.prev_pred_fon[bi]   = step_result.pred_fon[bi];
+            trah_state_.prev_pred_cross[bi] = step_result.pred_cross[bi];
         }
         trah_state_.prev_step_on_boundary = step_result.step_on_boundary;
     }
 
-    // Apply FON step, one block per generation: fon_post = clamp(fon_pre + step,
-    // [0,2]). Margin guard caps the first entry into the margin zone at
+    // Apply FON step, one block per (sector, generation): fon_post = clamp(fon_pre
+    // + step, [0,2]). Margin guard caps the first entry into the margin zone at
     // +/- fon_bnd_margin from a bound; once inside, small steps reach it naturally.
     constexpr double fon_bnd_margin = 1e-8;
-    std::array<std::vector<double>, reks::studio::kMaxGen> fon_pre, fon_post;
-    for (int gen = 0; gen < n_gen; ++gen) {
-        const auto& gem = sa_cassette_.geminals_active_gen(gen);
-        fon_pre[gen].resize(nfon_gen[gen]);
-        fon_post[gen].resize(nfon_gen[gen]);
-        for (int k = 0; k < nfon_gen[gen]; ++k) {
-            fon_pre[gen][k] = x_current[off_gen[gen] + k];
-            double new_fon = fon_pre[gen][k] + step_result.step[off_gen[gen] + k];
+    std::vector<std::vector<double>> fon_pre(blocks.size()), fon_post(blocks.size());
+    for (size_t bi = 0; bi < blocks.size(); ++bi) {
+        const auto& blk = blocks[bi];
+        const auto& gem = sa_cassette_.geminals_active(blk.s, blk.gen);
+        fon_pre[bi].resize(blk.count);
+        fon_post[bi].resize(blk.count);
+        for (int k = 0; k < blk.count; ++k) {
+            fon_pre[bi][k] = x_current[blk.offset + k];
+            double new_fon = fon_pre[bi][k] + step_result.step[blk.offset + k];
             new_fon = std::max(0.0, std::min(2.0, new_fon));
-            if (new_fon >= 2.0 - fon_bnd_margin && fon_pre[gen][k] < 2.0 - fon_bnd_margin) {
+            if (new_fon >= 2.0 - fon_bnd_margin && fon_pre[bi][k] < 2.0 - fon_bnd_margin) {
                 new_fon = 2.0 - fon_bnd_margin;
             }
-            if (new_fon <= fon_bnd_margin && fon_pre[gen][k] > fon_bnd_margin) {
+            if (new_fon <= fon_bnd_margin && fon_pre[bi][k] > fon_bnd_margin) {
                 new_fon = fon_bnd_margin;
             }
-            fon_post[gen][k] = new_fon;
-            reel_.fon_state.layers[gen][gem[k]] = {new_fon, 2.0 - new_fon};
+            fon_post[bi][k] = new_fon;
+            reel_.fon_state[blk.s].layers[blk.gen][gem[k]] = {new_fon, 2.0 - new_fon};
         }
     }
 
@@ -2220,9 +2302,9 @@ void REKS::combined_step() {
     {
         bfgs_prev_step_.resize(N);
         for (int i = 0; i < n_rot; ++i) bfgs_prev_step_[i] = step_result.step[i];
-        for (int gen = 0; gen < n_gen; ++gen)
-            for (int k = 0; k < nfon_gen[gen]; ++k)
-                bfgs_prev_step_[off_gen[gen] + k] = fon_post[gen][k] - fon_pre[gen][k];
+        for (size_t bi = 0; bi < blocks.size(); ++bi)
+            for (int k = 0; k < blocks[bi].count; ++k)
+                bfgs_prev_step_[blocks[bi].offset + k] = fon_post[bi][k] - fon_pre[bi][k];
     }
 
     kdiis_used_prev_ = kdiis_used;
@@ -2268,16 +2350,17 @@ void REKS::combined_step() {
             outfile->Printf("  [TRAH] iter=%d cos(step,g): total=%+.4f orb=%+.4f", it,
                             denom_total > 1e-15 ? dot_total / denom_total : 0.0,
                             denom_orb   > 1e-15 ? dot_orb   / denom_orb   : 0.0);
-            for (int gen = 0; gen < n_gen; ++gen) {
-                if (nfon_gen[gen] == 0) continue;
+            for (const auto& blk : blocks) {
+                if (blk.count == 0) continue;
                 double dot = 0.0, sn = 0.0, gn = 0.0;
-                for (int i = off_gen[gen]; i < off_gen[gen] + nfon_gen[gen]; ++i) {
+                for (int i = blk.offset; i < blk.offset + blk.count; ++i) {
                     dot += step_result.step[i] * gh.g[i];
                     sn  += step_result.step[i] * step_result.step[i];
                     gn  += gh.g[i] * gh.g[i];
                 }
                 double denom = std::sqrt(sn) * std::sqrt(gn);
-                outfile->Printf(" %cfon=%+.4f", reks::studio::generation_letter(gen),
+                outfile->Printf(" %sfon=%+.4f",
+                                reks::studio::fon_channel_name(blk.gen, blk.s).c_str(),
                                 denom > 1e-15 ? dot / denom : 0.0);
             }
             outfile->Printf("\n");
@@ -2293,12 +2376,12 @@ void REKS::combined_step() {
                     ++idx;
                 }
             }
-            for (int gen = 0; gen < n_gen; ++gen) {
-                const char letter = reks::studio::generation_letter(gen);
-                const auto& gem = sa_cassette_.geminals_active_gen(gen);
-                for (int k = 0; k < nfon_gen[gen]; ++k) {
+            for (const auto& blk : blocks) {
+                const std::string chan = reks::studio::fon_channel_name(blk.gen, blk.s);
+                const auto& gem = sa_cassette_.geminals_active(blk.s, blk.gen);
+                for (int k = 0; k < blk.count; ++k) {
                     const auto& orbs = sa_cassette_.geminal_templates()[gem[k]].orbitals;
-                    labels[off_gen[gen] + k] = std::string(1, letter) + "(" +
+                    labels[blk.offset + k] = chan + "(" +
                         std::to_string(active_mo_indices_[orbs[0]]) + "," +
                         std::to_string(active_mo_indices_[orbs[1]]) + ")";
                 }
@@ -2323,7 +2406,7 @@ void REKS::combined_step() {
 
         outfile->Printf("  [TRAH] iter=%d h_oo_intra:", it);
         for (int k = 0; k < n_fon; ++k) {
-            const auto& orbs = sa_cassette_.geminal_templates()[sa_cassette_.geminals_active[0][k]].orbitals;
+            const auto& orbs = sa_cassette_.geminal_templates()[sa_cassette_.geminals_active_gen(0)[k]].orbitals;
             int p = orbs[0], q = orbs[1];
             int idx = p * (2 * n_act - p - 1) / 2 + (q - p - 1);
             outfile->Printf(" unit%d=%.6f", k, gh.H[idx * N + idx]);
@@ -2355,16 +2438,16 @@ void REKS::combined_step() {
         }
 
         outfile->Printf("  [TRAH] iter=%d h_of_cross:", it);
-        for (int gen = 0; gen < n_gen; ++gen) {
-            const char letter = reks::studio::generation_letter(gen);
-            for (int k = 0; k < nfon_gen[gen]; ++k) {
-                int fon_idx = off_gen[gen] + k;
+        for (const auto& blk : blocks) {
+            const std::string chan = reks::studio::fon_channel_name(blk.gen, blk.s);
+            for (int k = 0; k < blk.count; ++k) {
+                int fon_idx = blk.offset + k;
                 double max_cross = 0.0;
                 for (int r = 0; r < n_rot; ++r) {
                     double v = std::abs(gh.H[r * N + fon_idx]);
                     if (v > max_cross) max_cross = v;
                 }
-                outfile->Printf(" %cfon%d_max=%.6f", letter, k, max_cross);
+                outfile->Printf(" %sfon%d_max=%.6f", chan.c_str(), k, max_cross);
             }
         }
         outfile->Printf("\n");
@@ -2377,27 +2460,28 @@ void REKS::combined_step() {
             outfile->Printf("\n");
         }
 
-        // Per-generation FON-Hessian spectrum + block (n, m, u, ...).
-        for (int gen = 0; gen < gh.n_generations; ++gen) {
-            const char letter = reks::studio::generation_letter(gen);
-            if (!gh.fon_hess_evals[gen].empty()) {
-                outfile->Printf("  [TRAH] iter=%d H_%cf evals:", it, letter);
-                for (double ev : gh.fon_hess_evals[gen]) outfile->Printf(" %.6f", ev);
+        // Per-block FON-Hessian spectrum + block (over (sector, generation)).
+        for (size_t bi = 0; bi < gh.fon_blocks.size(); ++bi) {
+            const auto& fblk = gh.fon_blocks[bi];
+            const std::string chan = reks::studio::fon_channel_name(fblk.gen, fblk.s);
+            if (!gh.fon_hess_evals[bi].empty()) {
+                outfile->Printf("  [TRAH] iter=%d H_%sf evals:", it, chan.c_str());
+                for (double ev : gh.fon_hess_evals[bi]) outfile->Printf(" %.6f", ev);
                 outfile->Printf("\n");
             }
-            if (gh.fon_hess_block[gen].empty()) continue;
-            const int nf  = gh.n_fon_gen[gen];
-            const int off = gh.fon_offset[gen];
-            const std::vector<double>& blk = gh.fon_hess_block[gen];
-            outfile->Printf("  [TRAH] iter=%d H_%cf: %*s", it, letter, lw, "");
+            if (gh.fon_hess_block[bi].empty()) continue;
+            const int nf  = fblk.count;
+            const int off = fblk.offset;
+            const std::vector<double>& hblk = gh.fon_hess_block[bi];
+            outfile->Printf("  [TRAH] iter=%d H_%sf: %*s", it, chan.c_str(), lw, "");
             for (int j = 0; j < nf; ++j) {
                 outfile->Printf(" %*s", lw, labels[off + j].c_str());
             }
             outfile->Printf("\n");
             for (int i = 0; i < nf; ++i) {
-                outfile->Printf("  [TRAH] iter=%d H_%cf: %*s", it, letter, lw, labels[off + i].c_str());
+                outfile->Printf("  [TRAH] iter=%d H_%sf: %*s", it, chan.c_str(), lw, labels[off + i].c_str());
                 for (int j = 0; j < nf; ++j) {
-                    outfile->Printf(" %*.6f", lw, blk[i * nf + j]);
+                    outfile->Printf(" %*.6f", lw, hblk[i * nf + j]);
                 }
                 outfile->Printf("\n");
             }
@@ -2422,14 +2506,16 @@ void REKS::combined_step() {
         for (int i = 0; i < n_rot; ++i) outfile->Printf(" %s=%+.6f", labels[i].c_str(), step_result.step[i]);
         outfile->Printf("\n");
 
-        for (int gen = 0; gen < n_gen; ++gen) {
-            if (nfon_gen[gen] == 0) continue;
-            outfile->Printf("  [TRAH] iter=%d %c-FON:", it, reks::studio::generation_letter(gen));
-            for (int k = 0; k < nfon_gen[gen]; ++k) {
-                int idx = off_gen[gen] + k;
+        for (size_t bi = 0; bi < blocks.size(); ++bi) {
+            const auto& blk = blocks[bi];
+            if (blk.count == 0) continue;
+            outfile->Printf("  [TRAH] iter=%d %s-FON:", it,
+                            reks::studio::fon_channel_name(blk.gen, blk.s).c_str());
+            for (int k = 0; k < blk.count; ++k) {
+                int idx = blk.offset + k;
                 outfile->Printf(" %s=%.6f%+.6f->%.6f(delta=%+.6f)",
-                                labels[idx].c_str(), fon_pre[gen][k], step_result.step[idx],
-                                fon_post[gen][k], fon_post[gen][k] - fon_pre[gen][k]);
+                                labels[idx].c_str(), fon_pre[bi][k], step_result.step[idx],
+                                fon_post[bi][k], fon_post[bi][k] - fon_pre[bi][k]);
             }
             outfile->Printf("\n");
         }
@@ -2479,13 +2565,6 @@ void REKS::reks_common_init() {
     if (reks::delta_interp < 0.0)
         reks::report::input_error("REKS_FON_INTERP_DELTA must be >= 0.", false);
 
-    if (options_["REKS_INITIAL_M_FON"].has_changed()) {
-        int n_mfon = options_["REKS_INITIAL_M_FON"].size();
-        reks_initial_m_fons_.resize(n_mfon);
-        for (int i = 0; i < n_mfon; ++i) {
-            reks_initial_m_fons_[i] = options_["REKS_INITIAL_M_FON"][i].to_double();
-        }
-    }
     // Per-generation FON floor from REKS_<G>_FON (G = N/M/U/V/W for gen 0..4).
     // floor >= 0 pins generation g FONs to [floor, fon_floor_max]; -1 disables.
     constexpr double fon_floor_max = 2.0 - 1e-8;
@@ -2535,33 +2614,47 @@ void REKS::reks_common_init() {
 
     if (!options_["REKS"].has_changed()) {
         reks::report::input_error(
-            "REKS active space not specified: set the 'reks' option to [N, M, S].");
+            "REKS active space not specified: set the 'reks' option to [N, M].");
     }
-    if (options_["REKS"].size() != 3) {
+    // Active space [N, M]. Spin manifolds are declared through SA_REKS_2SPIN /
+    // SI_REKS_2SPIN or the ladder order of nested config blocks; the molecule
+    // multiplicity is always canonical (even N -> 1, odd N -> 2).
+    if (options_["REKS"].size() == 3) {
         reks::report::input_error(
-            "REKS: the 'reks' option must have exactly 3 elements [N, M, S], got " +
+            "REKS: the spin element was removed; 'reks' is [N, M] (2 elements). "
+            "Select spin manifolds with SA_REKS_2SPIN / SI_REKS_2SPIN "
+            "(e.g. a triplet-manifold run: sa_reks_2spin [2]).");
+    }
+    if (options_["REKS"].size() != 2) {
+        reks::report::input_error(
+            "REKS: the 'reks' option must have exactly 2 elements [N, M], got " +
             std::to_string(options_["REKS"].size()) + ".");
     }
-    const int reks_N      = static_cast<int>(options_["REKS"][0].to_double());
-    const int reks_M      = static_cast<int>(options_["REKS"][1].to_double());
-    const int reks_S      = static_cast<int>(options_["REKS"][2].to_double());
-
-    if (reks_S + 1 != multiplicity_) {
+    const int reks_N = static_cast<int>(options_["REKS"][0].to_double());
+    const int reks_M = static_cast<int>(options_["REKS"][1].to_double());
+    const int expected_mult = (reks_N % 2 == 0) ? 1 : 2;
+    if (multiplicity_ != expected_mult) {
         reks::report::input_error(
-            "REKS spin does not match the molecule: parameter 2S=" + std::to_string(reks_S) +
-            " implies multiplicity " + std::to_string(reks_S + 1) +
-            ", but the molecule multiplicity is " + std::to_string(multiplicity_) + ".");
+            "REKS requires the canonical symmetric-Ms reference: N=" + std::to_string(reks_N) +
+            " implies molecule multiplicity " + std::to_string(expected_mult) +
+            " (even N -> 1, odd N -> 2), but the molecule multiplicity is " +
+            std::to_string(multiplicity_) + ". Do not set the multiplicity to 2S+1; keep "
+            "the canonical value and pick spin manifolds via SA_REKS_2SPIN / SI_REKS_2SPIN.");
     }
+    // Build the SCF reference at symmetric Ms for odd-electron active spaces.
+    const bool use_symmetric_proxy = (reks_N % 2 != 0);
 
-    if (!reks::studio::variant_supported(reks_N, reks_M, reks_S)) {
+    if (!reks::studio::variant_supported(reks_N, reks_M)) {
         reks::report::input_error(
-            "REKS variant [N=" + std::to_string(reks_N) + ", M=" + std::to_string(reks_M) +
-            ", S=" + std::to_string(reks_S) +
-            "] is not registered. Registered [N,M,S] variants: " +
+            "REKS active space [N=" + std::to_string(reks_N) + ", M=" + std::to_string(reks_M) +
+            "] is not installed. Installed [N,M] active spaces: " +
             reks::studio::supported_variants_str() + ".");
     }
     timer_on("REKS: make_catalog");
-    catalog_ = reks::studio::make_catalog(reks_N, reks_M, reks_S);
+    // Load the merged (N,M) blob bound to its lowest manifold. Declared 2S labels
+    // resolve against the sector table; the run binding is installed once the run
+    // set is known.
+    catalog_ = reks::studio::make_catalog(reks_N, reks_M);
     timer_off("REKS: make_catalog");
 
     // Core = Ncore doubly occupied orbitals holding nelectron - N electrons:
@@ -2588,29 +2681,432 @@ void REKS::reks_common_init() {
             " molecular orbitals available. Enlarge the basis or shrink the active space.");
     }
 
-    // SA configs: each entry an index or a name (PPS1, ...). Default = the
-    // catalog's declared sa_default pool.
-    std::vector<int> sa_Ks;
-    if (alias_changed(options_, "SA_REKS_CONFIGS", "REKS_SA_CONFIGS")) {
-        Data& src = read_alias(options_, "SA_REKS_CONFIGS", "REKS_SA_CONFIGS");
-        sa_Ks = parse_config_indices(src, catalog_);
-    } else {
-        const int* sa_def = catalog_.sa_default(catalog_.base);
-        for (int i = 0; i < catalog_.data->n_sa_default; ++i) sa_Ks.push_back(sa_def[i]);
-    }
-    {
-        std::set<int> seen;
-        for (int K : sa_Ks) {
-            if (K < 0 || K >= catalog_.data->n_configs) {
+    // Catalog view bound to blob sector b: sector-local config indices and names
+    // resolve within that manifold's config block.
+    auto blob_view = [this](int b) {
+        reks::studio::Catalog c = catalog_;
+        c.active_sector = b;
+        return c;
+    };
+
+    const int n_avail = catalog_.n_sectors_available();
+    // Available manifolds as "0, 2, 4" for error text.
+    auto avail_2s_csv = [&]() {
+        std::string avail;
+        for (int b = 0; b < n_avail; ++b) {
+            if (b) avail += ", ";
+            avail += std::to_string(catalog_.sector_entry(b).spin2);
+        }
+        return avail;
+    };
+    // Ladder assignment as "block 0 -> 2S=0, ..." for error text.
+    auto ladder_map_csv = [&](const char* unit) {
+        std::string s;
+        for (int b = 0; b < n_avail; ++b) {
+            if (b) s += ", ";
+            s += std::string(unit) + " " + std::to_string(b) + " -> 2S=" +
+                 std::to_string(catalog_.sector_entry(b).spin2);
+        }
+        return s;
+    };
+
+    // Label/ladder resolution trace appended to resolution-failure error text.
+    std::string label_trace;
+    auto trace_label = [&](const char* unit, int i, int spin2, bool ladder) {
+        label_trace += std::string("  ") + unit + " " + std::to_string(i) + " -> 2S=" +
+                       std::to_string(spin2) + (ladder ? " (ladder)" : " (explicit)") + "\n";
+    };
+    auto with_trace = [&](const std::string& msg) {
+        return label_trace.empty() ? msg : msg + "\n  Resolved so far:\n" + label_trace;
+    };
+
+    // Form probe: the first non-empty element fixes the nesting depth; every other
+    // non-empty element must match it. Returns -1 when all elements are empty lists
+    // (or the option itself is an empty list).
+    auto probe_form = [&](const char* optname, Data& src, int max_depth) {
+        int form = -1, first_i = -1;
+        for (int i = 0; i < static_cast<int>(src.size()); ++i) {
+            Data& e = src[i];
+            if (e.is_array() && e.size() == 0) continue;
+            const int d = entry_depth(e);
+            if (form < 0) {
+                form = d;
+                first_i = i;
+            } else if (d != form) {
                 reks::report::input_error(
-                    "SA_REKS_CONFIGS: config index K=" + std::to_string(K) +
-                    " is out of range [0, " + std::to_string(catalog_.data->n_configs) +
-                    ") for this active space.");
+                    std::string(optname) + ": mixed nesting depth: element " +
+                    std::to_string(first_i) + " has depth " + std::to_string(form) +
+                    " but element " + std::to_string(i) + " has depth " +
+                    std::to_string(d) + ".");
+            }
+        }
+        if (form > max_depth) {
+            reks::report::input_error(
+                std::string(optname) + ": element " + std::to_string(first_i) +
+                " is nested too deeply (depth " + std::to_string(form) + ", maximum " +
+                std::to_string(max_depth) + " for this option).");
+        }
+        return form;
+    };
+
+    // Flat list of 2S labels: >= 0, pairwise distinct; manifold existence is
+    // checked at blob resolution.
+    auto parse_2spin = [&](const char* optname, Data& src) {
+        const int n = static_cast<int>(src.size());
+        if (n == 0) {
+            reks::report::input_error(std::string(optname) +
+                ": set but empty; omit it or list one 2S value per block/group.");
+        }
+        std::vector<int> labels;
+        std::set<int> seen;
+        for (int i = 0; i < n; ++i) {
+            const int t = static_cast<int>(src[i].to_double());
+            if (t < 0) {
+                reks::report::input_error(std::string(optname) +
+                    ": entries are 2S >= 0; got " + std::to_string(t) + ".");
+            }
+            if (!seen.insert(t).second) {
+                reks::report::input_error(std::string(optname) +
+                    ": entries must be pairwise distinct; 2S=" + std::to_string(t) +
+                    " is repeated.");
+            }
+            labels.push_back(t);
+        }
+        return labels;
+    };
+    // Blob sector whose manifold is 2S=t, fail-closed with the available listing.
+    auto blob_of_2s = [&](const char* optname, int t) {
+        for (int b = 0; b < n_avail; ++b)
+            if (catalog_.sector_entry(b).spin2 == t) return b;
+        reks::report::input_error(with_trace(
+            std::string(optname) + ": active space [" + std::to_string(reks_N) + ", " +
+            std::to_string(reks_M) + "] has no 2S=" + std::to_string(t) +
+            " spin manifold (available 2S: " + avail_2s_csv() + ")."));
+    };
+
+    // Parse+validate one SA block's local-index/name list into global K indices.
+    auto parse_block_sa = [&](Data& list, int b, const std::string& where) {
+        const reks::studio::Catalog cv = blob_view(b);
+        const int start = cv.sector_config_start();
+        const int count = cv.sector_config_count();
+        std::vector<int> Ks = parse_config_indices(list, cv);
+        std::set<int> seen;
+        for (int K : Ks) {
+            if (K < start || K >= start + count) {
+                reks::report::input_error(
+                    "SA_REKS_CONFIGS: config index (local) " + std::to_string(K - start) +
+                    " is out of range [0, " + std::to_string(count) + ") for " + where + ".");
             }
             if (!seen.insert(K).second) {
                 reks::report::input_error(
-                    "SA_REKS_CONFIGS: duplicate config K=" + std::to_string(K) +
-                    " (each config may appear at most once in the SA pool).");
+                    "SA_REKS_CONFIGS: duplicate config (local) " + std::to_string(K - start) +
+                    " in " + where + " (each config at most once per block).");
+            }
+        }
+        return Ks;
+    };
+    // Parse+validate one SI cassette's local-index/name list into global K indices.
+    auto parse_cassette_si = [&](Data& list, int b, const std::string& where) {
+        const reks::studio::Catalog cv = blob_view(b);
+        const int start = cv.sector_config_start();
+        const int count = cv.sector_config_count();
+        std::vector<int> Ks = parse_config_indices(list, cv);
+        std::set<int> seen;
+        for (int K : Ks) {
+            if (K < start || K >= start + count) {
+                reks::report::input_error(
+                    "SI_REKS_CONFIGS: config index (local) " + std::to_string(K - start) +
+                    " is out of range [0, " + std::to_string(count) + ") for " + where + ".");
+            }
+            if (!seen.insert(K).second) {
+                reks::report::input_error(
+                    "SI_REKS_CONFIGS: duplicate config (local) " + std::to_string(K - start) +
+                    " within one SI cassette (" + where + ").");
+            }
+        }
+        return Ks;
+    };
+
+    // Typed SA blocks bound to blob sectors, in typed order. A ladder-mode empty
+    // block skips its rung; an explicitly labeled block declares its manifold even
+    // when empty.
+    struct SaBlockBind {
+        int blob;
+        std::vector<int> Ks;
+    };
+    std::vector<SaBlockBind> sa_blocks;
+    bool sa_default_deferred = false;  // default pool lands on run sector 0 (resolved below)
+
+    const bool have_sa       = alias_changed(options_, "SA_REKS_CONFIGS", "REKS_SA_CONFIGS");
+    const bool have_sa_2spin = alias_changed(options_, "SA_REKS_2SPIN", "REKS_SA_2SPIN");
+    std::vector<int> sa_labels;
+    if (have_sa_2spin)
+        sa_labels = parse_2spin("SA_REKS_2SPIN",
+                                read_alias(options_, "SA_REKS_2SPIN", "REKS_SA_2SPIN"));
+
+    if (have_sa) {
+        Data& src = read_alias(options_, "SA_REKS_CONFIGS", "REKS_SA_CONFIGS");
+        const int form = probe_form("SA_REKS_CONFIGS", src, 1);
+        const bool flat = (form == 0);  // flat list of scalars/names = one block
+        const int n_blocks = flat ? 1 : static_cast<int>(src.size());
+        if (have_sa_2spin) {
+            if (static_cast<int>(sa_labels.size()) != n_blocks) {
+                std::string msg =
+                    "SA_REKS_2SPIN: " + std::to_string(sa_labels.size()) + " label(s) for " +
+                    std::to_string(n_blocks) + " typed SA block(s) in SA_REKS_CONFIGS; "
+                    "lengths must match.";
+                if (n_blocks == 0)
+                    msg += " To request the default pool of manifold x, OMIT sa_reks_configs "
+                           "and set sa_reks_2spin [x].";
+                reks::report::input_error(msg);
+            }
+            for (int i = 0; i < n_blocks; ++i) {
+                const int b = blob_of_2s("SA_REKS_2SPIN", sa_labels[i]);
+                trace_label("SA block", i, sa_labels[i], false);
+                Data& blk = flat ? src : src[i];
+                sa_blocks.push_back({b, parse_block_sa(
+                    blk, b, "SA block " + std::to_string(i) + " (2S=" +
+                    std::to_string(sa_labels[i]) + ")")});
+            }
+        } else {
+            if (n_blocks > n_avail) {
+                reks::report::input_error(
+                    "SA_REKS_CONFIGS: active space [" + std::to_string(reks_N) + ", " +
+                    std::to_string(reks_M) + "] has " + std::to_string(n_avail) +
+                    " spin manifolds, got " + std::to_string(n_blocks) + " SA blocks. "
+                    "Ladder mode maps block i to the i-th available manifold (" +
+                    ladder_map_csv("block") + "); use SA_REKS_2SPIN for explicit labels.");
+            }
+            for (int i = 0; i < n_blocks; ++i) {
+                Data& blk = flat ? src : src[i];
+                if (static_cast<int>(blk.size()) == 0) continue;  // ladder []: skip rung
+                const int spin2 = catalog_.sector_entry(i).spin2;
+                trace_label("SA block", i, spin2, true);
+                sa_blocks.push_back({i, parse_block_sa(
+                    blk, i, "SA block " + std::to_string(i) + " (2S=" +
+                    std::to_string(spin2) + ")")});
+            }
+        }
+    } else if (have_sa_2spin) {
+        if (sa_labels.size() != 1) {
+            reks::report::input_error(
+                "SA_REKS_2SPIN: " + std::to_string(sa_labels.size()) + " labels but "
+                "SA_REKS_CONFIGS is absent (one synthesized default block); a single "
+                "label [x] puts the default SA pool on manifold x.");
+        }
+        const int b = blob_of_2s("SA_REKS_2SPIN", sa_labels[0]);
+        trace_label("SA block", 0, sa_labels[0], false);
+        const reks::studio::Catalog cv = blob_view(b);
+        const int* sa_def = cv.sector_sa_default(cv.base, cv.active_sector);
+        SaBlockBind bind{b, {}};
+        for (int i = 0; i < cv.sector_n_sa_default(); ++i) bind.Ks.push_back(sa_def[i]);
+        sa_blocks.push_back(std::move(bind));
+    } else {
+        sa_default_deferred = true;
+    }
+
+    // SI groups bound to blob sectors. 2-level = one implicit group of cassettes;
+    // 3-level = one group per outer entry. An explicitly labeled empty group
+    // declares its manifold; ladder mode declares only via content.
+    struct SiGroupBind {
+        int blob;
+        std::vector<std::vector<int>> cassettes;
+    };
+    std::vector<SiGroupBind> si_groups;
+    bool si_default_deferred = false;  // default cassette on run sector 0 (resolved below)
+    Data* si_implicit_src = nullptr;   // 2-level form; the group's sector is run sector 0
+
+    const bool have_si       = alias_changed(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS");
+    const bool have_si_2spin = alias_changed(options_, "SI_REKS_2SPIN", "REKS_SI_2SPIN");
+    std::vector<int> si_labels;
+    if (have_si_2spin)
+        si_labels = parse_2spin("SI_REKS_2SPIN",
+                                read_alias(options_, "SI_REKS_2SPIN", "REKS_SI_2SPIN"));
+
+    // One 3-level group entry -> its non-empty cassettes.
+    auto parse_si_group = [&](Data& grp, int b, int gi, int spin2) {
+        std::vector<std::vector<int>> cassettes;
+        for (int j = 0; j < static_cast<int>(grp.size()); ++j) {
+            Data& cass = grp[j];
+            if (!cass.is_array()) {
+                reks::report::input_error(
+                    "SI_REKS_CONFIGS: in the 3-level form, group " + std::to_string(gi) +
+                    "'s entry must be a list of SI cassettes ([[...], ...]); each cassette "
+                    "is itself a list of config indices or names.");
+            }
+            std::vector<int> Ks = parse_cassette_si(
+                cass, b, "SI group " + std::to_string(gi) + " (2S=" +
+                std::to_string(spin2) + ")");
+            if (Ks.empty()) continue;
+            cassettes.push_back(std::move(Ks));
+        }
+        return cassettes;
+    };
+
+    if (have_si) {
+        Data& src = read_alias(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS");
+        const int form = probe_form("SI_REKS_CONFIGS", src, 2);
+        const int n_elems = static_cast<int>(src.size());
+        if (form == 0) {
+            reks::report::input_error(
+                "SI_REKS_CONFIGS: scalar elements are not a cassette form; use a list of "
+                "cassettes [[...], ...] (2-level) or cassette groups [[[...]], ...] "
+                "(3-level).");
+        }
+        if (static_cast<int>(si_labels.size()) > 1 && form == 1) {
+            reks::report::input_error(
+                "SI_REKS_2SPIN has " + std::to_string(si_labels.size()) + " labels (one per "
+                "SI group), which requires the 3-level SI_REKS_CONFIGS form [[[...]], ...] "
+                "(one group of cassettes per label); got a 2-level list of cassettes.");
+        }
+        if (have_si_2spin) {
+            if (form == 1) {
+                // 2-level with one label: the implicit group lands on that manifold.
+                const int b = blob_of_2s("SI_REKS_2SPIN", si_labels[0]);
+                trace_label("SI group", 0, si_labels[0], false);
+                SiGroupBind g{b, {}};
+                for (int j = 0; j < n_elems; ++j) {
+                    std::vector<int> Ks = parse_cassette_si(
+                        src[j], b, "SI group 0 (2S=" + std::to_string(si_labels[0]) + ")");
+                    if (Ks.empty()) continue;
+                    g.cassettes.push_back(std::move(Ks));
+                }
+                si_groups.push_back(std::move(g));
+            } else {
+                // 3-level (or all-empty): one group per outer entry, one label per group.
+                if (static_cast<int>(si_labels.size()) != n_elems) {
+                    std::string msg =
+                        "SI_REKS_2SPIN: " + std::to_string(si_labels.size()) +
+                        " label(s) for " + std::to_string(n_elems) + " SI group(s) in "
+                        "SI_REKS_CONFIGS; lengths must match.";
+                    if (n_elems == 0)
+                        msg += " To request the default SI cassette of manifold x, OMIT "
+                               "si_reks_configs and set si_reks_2spin [x].";
+                    reks::report::input_error(msg);
+                }
+                for (int i = 0; i < n_elems; ++i) {
+                    const int b = blob_of_2s("SI_REKS_2SPIN", si_labels[i]);
+                    trace_label("SI group", i, si_labels[i], false);
+                    si_groups.push_back({b, parse_si_group(src[i], b, i, si_labels[i])});
+                }
+            }
+        } else {
+            if (form < 0) {
+                // Present but all-empty: explicitly no SI anywhere; no default.
+            } else if (form == 1) {
+                si_implicit_src = &src;  // sector known once the run set is built
+            } else {
+                if (n_elems > n_avail) {
+                    reks::report::input_error(
+                        "SI_REKS_CONFIGS: active space [" + std::to_string(reks_N) + ", " +
+                        std::to_string(reks_M) + "] has " + std::to_string(n_avail) +
+                        " spin manifolds, got " + std::to_string(n_elems) + " SI groups. "
+                        "Ladder mode maps group i to the i-th available manifold (" +
+                        ladder_map_csv("group") + "); use SI_REKS_2SPIN for explicit labels.");
+                }
+                for (int i = 0; i < n_elems; ++i) {
+                    Data& grp = src[i];
+                    if (static_cast<int>(grp.size()) == 0) continue;  // ladder []: skip rung
+                    const int spin2 = catalog_.sector_entry(i).spin2;
+                    trace_label("SI group", i, spin2, true);
+                    SiGroupBind g{i, parse_si_group(grp, i, i, spin2)};
+                    if (g.cassettes.empty()) continue;  // content-free: declares nothing
+                    si_groups.push_back(std::move(g));
+                }
+            }
+        }
+    } else if (have_si_2spin) {
+        if (si_labels.size() != 1) {
+            reks::report::input_error(
+                "SI_REKS_2SPIN: " + std::to_string(si_labels.size()) + " labels but "
+                "SI_REKS_CONFIGS is absent (one default cassette); a single label [x] "
+                "puts the default SI cassette on manifold x.");
+        }
+        const int b = blob_of_2s("SI_REKS_2SPIN", si_labels[0]);
+        trace_label("SI group", 0, si_labels[0], false);
+        SiGroupBind g{b, {}};
+        for (auto& sl : reks::studio::default_si_indices(blob_view(b))) {
+            if (sl.empty()) continue;
+            g.cassettes.push_back(std::move(sl));
+        }
+        si_groups.push_back(std::move(g));
+    } else {
+        si_default_deferred = true;
+    }
+
+    // RUN SET: manifolds declared by SA blocks and SI groups; empty -> the lowest
+    // available manifold. Run ordinals ascend in 2S (std::set iterates ascending,
+    // and the blob sector table is ascending in 2S).
+    std::set<int> run_blobs;
+    for (const auto& blk : sa_blocks) run_blobs.insert(blk.blob);
+    for (const auto& g : si_groups) run_blobs.insert(g.blob);
+    if (run_blobs.empty()) run_blobs.insert(0);
+
+    std::vector<int> declared_2S;  // run sector s -> 2S of its manifold
+    const int n_run_sectors = static_cast<int>(run_blobs.size());
+    run_to_blob_.assign(n_run_sectors, -1);
+    blob_to_run_sector_.assign(n_avail, -1);
+    {
+        int s = 0;
+        for (int b : run_blobs) {
+            run_to_blob_[s] = b;
+            blob_to_run_sector_[b] = s;
+            declared_2S.push_back(catalog_.sector_entry(b).spin2);
+            ++s;
+        }
+    }
+    catalog_.active_sector = run_to_blob_[0];
+
+    // Deferred defaults land on run sector 0 (the run's lowest manifold).
+    if (sa_default_deferred) {
+        const reks::studio::Catalog cv = catalog_sector_view(0);
+        const int* sa_def = cv.sector_sa_default(cv.base, cv.active_sector);
+        SaBlockBind bind{run_to_blob_[0], {}};
+        for (int i = 0; i < cv.sector_n_sa_default(); ++i) bind.Ks.push_back(sa_def[i]);
+        sa_blocks.push_back(std::move(bind));
+    }
+    if (si_implicit_src) {
+        const int b = run_to_blob_[0];
+        SiGroupBind g{b, {}};
+        Data& src = *si_implicit_src;
+        for (int j = 0; j < static_cast<int>(src.size()); ++j) {
+            std::vector<int> Ks = parse_cassette_si(
+                src[j], b, "SI group 0 (2S=" + std::to_string(declared_2S[0]) + ")");
+            if (Ks.empty()) continue;
+            g.cassettes.push_back(std::move(Ks));
+        }
+        if (!g.cassettes.empty()) si_groups.push_back(std::move(g));
+    }
+    if (si_default_deferred) {
+        SiGroupBind g{run_to_blob_[0], {}};
+        for (auto& sl : reks::studio::default_si_indices(catalog_sector_view(0))) {
+            if (sl.empty()) continue;
+            g.cassettes.push_back(std::move(sl));
+        }
+        si_groups.push_back(std::move(g));
+    }
+
+    // SA pool in canonical order: blocks sorted by ascending manifold, config order
+    // preserved within each block. weight_perm maps each canonical config position
+    // to its typed position so explicit SA_REKS_WEIGHTS (given as typed) follow.
+    std::vector<int> sa_Ks;
+    std::vector<int> sa_sector_counts(n_run_sectors, 0);
+    std::vector<int> weight_perm;
+    {
+        const int nb = static_cast<int>(sa_blocks.size());
+        std::vector<int> typed_off(nb, 0);
+        for (int j = 1; j < nb; ++j)
+            typed_off[j] = typed_off[j - 1] + static_cast<int>(sa_blocks[j - 1].Ks.size());
+        std::vector<int> order(nb);
+        for (int j = 0; j < nb; ++j) order[j] = j;
+        std::sort(order.begin(), order.end(),
+                  [&](int a, int b) { return sa_blocks[a].blob < sa_blocks[b].blob; });
+        for (int j : order) {
+            const auto& blk = sa_blocks[j];
+            sa_sector_counts[blob_to_run_sector_[blk.blob]] = static_cast<int>(blk.Ks.size());
+            for (int k = 0; k < static_cast<int>(blk.Ks.size()); ++k) {
+                sa_Ks.push_back(blk.Ks[k]);
+                weight_perm.push_back(typed_off[j] + k);
             }
         }
     }
@@ -2695,7 +3191,10 @@ void REKS::reks_common_init() {
                 "SA_REKS_WEIGHTS: weights sum to " + std::to_string(sum) +
                 ", which differs from 1.0 by more than 1e-8.");
         }
-        sa_weights.assign(all.begin(), all.begin() + sa_Ks.size());
+        // Config weights arrive in typed block order; place each at its canonical
+        // position. Extras stay at the tail.
+        sa_weights.resize(sa_Ks.size());
+        for (size_t i = 0; i < sa_Ks.size(); ++i) sa_weights[i] = all[weight_perm[i]];
         extra_weights.assign(all.begin() + sa_Ks.size(), all.end());
     } else {
         std::vector<double> all = reks::studio::uniform_weights(n_pool);
@@ -2703,47 +3202,33 @@ void REKS::reks_common_init() {
         extra_weights.assign(all.begin() + sa_Ks.size(), all.end());
     }
 
-    // SI si_cassettes: list-of-lists of indices or names. Empty inner lists dropped.
-    std::vector<std::vector<int>> si_lists_raw;
-    if (alias_changed(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS")) {
-        Data& src = read_alias(options_, "SI_REKS_CONFIGS", "REKS_SI_CONFIGS");
-        const int n = static_cast<int>(src.size());
-        si_lists_raw.reserve(n);
-        for (int i = 0; i < n; ++i) {
-            si_lists_raw.push_back(parse_config_indices(src[i], catalog_));
-        }
-    } else {
-        si_lists_raw = reks::studio::default_si_indices(catalog_);
-    }
+    // SI cassettes in canonical group order (ascending manifold), cassette order
+    // preserved within each group. si_lists[i] holds cassette i's global-K configs;
+    // si_sectors[i] its run sector for FON dispatch.
     std::vector<std::vector<int>> si_lists;
-    si_lists.reserve(si_lists_raw.size());
-    for (auto& sl : si_lists_raw) {
-        if (sl.empty()) continue;
-        std::set<int> seen;
-        for (int K : sl) {
-            if (K < 0 || K >= catalog_.data->n_configs) {
-                reks::report::input_error(
-                    "SI_REKS_CONFIGS: config index K=" + std::to_string(K) +
-                    " is out of range [0, " + std::to_string(catalog_.data->n_configs) +
-                    ") for this active space.");
-            }
-            if (!seen.insert(K).second) {
-                reks::report::input_error(
-                    "SI_REKS_CONFIGS: duplicate config K=" + std::to_string(K) +
-                    " within one SI cassette.");
+    std::vector<int>              si_sectors;
+    {
+        const int ng = static_cast<int>(si_groups.size());
+        std::vector<int> order(ng);
+        for (int j = 0; j < ng; ++j) order[j] = j;
+        std::sort(order.begin(), order.end(),
+                  [&](int a, int b) { return si_groups[a].blob < si_groups[b].blob; });
+        for (int j : order) {
+            const int s = blob_to_run_sector_[si_groups[j].blob];
+            for (auto& Ks : si_groups[j].cassettes) {
+                si_lists.push_back(std::move(Ks));
+                si_sectors.push_back(s);
             }
         }
-        si_lists.push_back(std::move(sl));
     }
 
-    // S!=0: the symmetric occupation proxy would silently ignore user DOCC/SOCC.
-    if ((input_docc_ || input_socc_) && reks_S > 0) {
+    // Symmetric-Ms proxy: the reference occupation would silently ignore user DOCC/SOCC.
+    if ((input_docc_ || input_socc_) && use_symmetric_proxy) {
         reks::report::input_error(
-            "DOCC/SOCC cannot be combined with a spin-polarized REKS (2S=" +
-            std::to_string(reks_S) + "): occupations are fixed by the symmetric "
-            "Ms=0 proxy. Remove DOCC/SOCC.");
+            "DOCC/SOCC cannot be combined with a symmetric-Ms REKS reference: "
+            "occupations are fixed by the symmetric proxy. Remove DOCC/SOCC.");
     }
-    if (reks_S > 0) find_occupation();
+    if (use_symmetric_proxy) find_occupation();
 
     use_trah_ = options_.get_bool("REKS_USE_TRAH");
     if (use_trah_) {
@@ -2815,11 +3300,11 @@ void REKS::reks_common_init() {
                                                      : DIISFormulation::CFM;
         orbital_runtime_active_ = false;
         orbital_cap_fired_this_iter_ = false;
-        n_fon_ref_.clear();
-        m_fon_ref_.clear();
         if (diis_formulation_ == DIISFormulation::ORBITAL) {
-            outfile->Printf("  GVB-DIIS formulation: ORBITAL (Ionova & Carter 1995; Sethio et al. 2024) "
-                            "with limit-cycle re-anchored restart\n");
+            if (reks_debug_ >= 1) {
+                outfile->Printf("  GVB-DIIS formulation: ORBITAL (Ionova & Carter 1995; Sethio et al. 2024) "
+                                "with limit-cycle re-anchored restart\n");
+            }
             orbital_diis_ = reks::OrbitalDIISEngine(dcfg);
             orbital_diis_.reset();
             orbital_diis_cum_kappa_.clear();
@@ -2855,12 +3340,42 @@ void REKS::reks_common_init() {
 
     si_cassettes_.clear();
 
+    // SA cassette: the SCF ensemble pool with the sector-less extras at the tail.
     // Source vectors are not read again, so move them in.
-    sa_cassette_ = reks::studio::make_cassette(catalog_, std::move(sa_Ks),
-                                          std::move(sa_weights),
-                                          reks::studio::CassetteRole::SA,
-                                          std::move(extra_microstates),
-                                          std::move(extra_weights));
+    sa_cassette_ = reks::studio::make_cassette(
+        catalog_, std::move(sa_Ks), std::move(sa_weights),
+        reks::studio::CassetteRole::SA,
+        std::move(extra_microstates), std::move(extra_weights));
+
+    // Multi-sector: install the host's declared-sector partition. positions[s] are
+    // the contiguous positions into K_indices of sector s's config block (in the
+    // sector-block-first concatenation order); an SA-empty sector has an empty list.
+    // Single-sector keeps make_cassette's construction default (bit-identical).
+    if (n_run_sectors > 1) {
+        std::vector<std::vector<int>> positions(n_run_sectors);
+        std::vector<int> ngen(n_run_sectors);
+        int off = 0;
+        for (int s = 0; s < n_run_sectors; ++s) {
+            positions[s].reserve(sa_sector_counts[s]);
+            for (int i = 0; i < sa_sector_counts[s]; ++i) positions[s].push_back(off + i);
+            off += sa_sector_counts[s];
+            ngen[s] = catalog_.sector_entry(run_to_blob_[s]).n_generations;
+        }
+        sa_cassette_.install_sector_partition(std::move(positions), ngen);
+    }
+
+    // One FON snapshot per run sector; each entry's populated layers span its
+    // sector's generations (shared n_geminals). Reset to closed-shell (1,1) here.
+    // Live even for an SA-empty sector (SI/fon_relax need its snapshot).
+    reel_.fon_state.assign(n_run_sectors, reks::studio::FONSnapshot{});
+    for (int s = 0; s < n_run_sectors; ++s) {
+        const int ngen_s = catalog_.sector_entry(run_to_blob_[s]).n_generations;
+        for (int gen = 0; gen < ngen_s; ++gen)
+            reel_.fon_state[s].layers[gen].assign(
+                catalog_.data->n_geminals, reks::studio::GeminalFON{1.0, 1.0});
+    }
+
+    build_fon_blocks();
 
     // Per-config geminal weight dependencies (DiagDeps) and the unioned active
     // geminal set per FON generation.
@@ -2883,7 +3398,7 @@ void REKS::reks_common_init() {
             outfile->Printf("  [POOL]   K=%-2d %-12s reads", K, nm ? nm : "?");
             for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
                 const auto& reads = d.geminal_reads[gen];
-                outfile->Printf(" %c={", reks::studio::generation_letter(gen));
+                outfile->Printf(" %s={", reks::studio::fon_channel_name(gen, sa_sector()).c_str());
                 for (size_t j = 0; j < reads.size(); ++j)
                     outfile->Printf("%d%s", reads[j], j + 1 < reads.size() ? "," : "");
                 outfile->Printf("}");
@@ -2891,35 +3406,23 @@ void REKS::reks_common_init() {
             outfile->Printf("\n");
         }
         for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
-            const auto& act = sa_cassette_.geminals_active[gen];
-            outfile->Printf("  [POOL]   => %c-FON (%zu) active = ",
-                            reks::studio::generation_letter(gen), act.size());
+            const auto& act = sa_cassette_.geminals_active_gen(gen);
+            outfile->Printf("  [POOL]   => %s-FON (%zu) active = ",
+                            reks::studio::fon_channel_name(gen, sa_sector()).c_str(), act.size());
             print_geminal_set(act, gt);
             outfile->Printf("\n");
         }
     }
 
-    // m-FON seed: one value per active m-geminal of the SA cassette; count must match.
-    if (!reks_initial_m_fons_.empty()) {
-        int expected_m = static_cast<int>(sa_cassette_.geminals_active[1].size());
-        if (static_cast<int>(reks_initial_m_fons_.size()) != expected_m) {
-            reks::report::input_error(
-                "REKS_INITIAL_M_FON: expected " + std::to_string(expected_m) +
-                " values (active m-geminals of the SA pool), got " +
-                std::to_string(reks_initial_m_fons_.size()) + ".");
-        }
-        set_m_fon_vector(reks_initial_m_fons_);
-        outfile->Printf("  REKS: seeded m-FON from REKS_INITIAL_M_FON =");
-        for (double v : reks_initial_m_fons_) outfile->Printf(" %.6f", v);
-        outfile->Printf("\n");
-    }
-
     si_cassettes_.reserve(si_lists.size());
-    for (const auto& sl : si_lists) {
-        std::vector<int> sl_copy(sl);
-        si_cassettes_.push_back(
-            reks::studio::make_cassette(catalog_, std::move(sl_copy), {},
-                                        reks::studio::CassetteRole::SI));
+    for (size_t i = 0; i < si_lists.size(); ++i) {
+        const int s = si_sectors[i];
+        std::vector<int> sl_copy(si_lists[i]);
+        reks::studio::Cassette c = reks::studio::make_cassette(
+            catalog_sector_view(s), std::move(sl_copy), {},
+            reks::studio::CassetteRole::SI);
+        c.run_sector = s;
+        si_cassettes_.push_back(std::move(c));
     }
 
     call_sheet_ = reks::studio::build_call_sheet(sa_cassette_, si_cassettes_);
@@ -2930,11 +3433,22 @@ void REKS::reks_common_init() {
     reks::studio::allocate_active_matrices(reel_, call_sheet_, nsopi_);
 
     if (reks_debug_ >= 1) {
-        outfile->Printf("  [REKS_INIT] N=%d M=%d S=%d | "
-                        "sa_Ks.size=%zu si_cassettes=%zu G=%d\n",
-                        reks_N, reks_M, reks_S,
-                        sa_cassette_.K_indices.size(), si_cassettes_.size(),
-                        sa_cassette_.n_orbitals_per_geminal());
+        if (n_run_sectors == 1) {
+            outfile->Printf("  [REKS_INIT] N=%d M=%d S=%d | "
+                            "sa_Ks.size=%zu si_cassettes=%zu G=%d\n",
+                            reks_N, reks_M, declared_2S[0],
+                            sa_cassette_.K_indices.size(), si_cassettes_.size(),
+                            sa_cassette_.n_orbitals_per_geminal());
+        } else {
+            std::string sec2S;
+            for (int s = 0; s < n_run_sectors; ++s)
+                sec2S += (s ? "," : "") + std::to_string(declared_2S[s]);
+            outfile->Printf("  [REKS_INIT] N=%d M=%d sectors=%d 2S=[%s] | "
+                            "sa_Ks.size=%zu si_cassettes=%zu G=%d\n",
+                            reks_N, reks_M, n_run_sectors, sec2S.c_str(),
+                            sa_cassette_.K_indices.size(), si_cassettes_.size(),
+                            sa_cassette_.n_orbitals_per_geminal());
+        }
     }
 
     allocate_reks_matrices();
@@ -2945,10 +3459,20 @@ void REKS::reks_common_init() {
     }
 
     reks::report::print_studio_banner();
-    reks::report::print_studio_setup(sa_cassette_, reks_S, Ncore_, active_mo_indices_);
-    reks::report::print_pairing_schemes(sa_cassette_);
+    reks::report::print_studio_setup(sa_cassette_, declared_2S[0], Ncore_, active_mo_indices_);
+    if (n_run_sectors > 1) {
+        std::vector<int> si_counts(n_run_sectors, 0);
+        for (int s : si_sectors) ++si_counts[s];
+        std::vector<int> ngen(n_run_sectors);
+        for (int s = 0; s < n_run_sectors; ++s)
+            ngen[s] = catalog_.sector_entry(run_to_blob_[s]).n_generations;
+        reks::report::print_sector_map(declared_2S, sa_sector_counts, si_counts, ngen);
+    }
+    const bool show_triplet =
+        std::any_of(declared_2S.begin(), declared_2S.end(), [](int s2) { return s2 > 0; });
+    reks::report::print_pairing_schemes(sa_cassette_, show_triplet);
     reks::report::print_sa_pool(sa_cassette_);
-    reks::report::print_si_pool(si_cassettes_, sa_cassette_);
+    reks::report::print_si_pool(si_cassettes_, sa_cassette_, declared_2S);
 
     if (reks_debug_ >= 1) {
         outfile->Printf("    Run diagnostics\n");
@@ -2964,9 +3488,9 @@ void REKS::reks_common_init() {
         }
         outfile->Printf("      Interpolation delta: %.4f\n", reks::delta_interp);
         outfile->Printf("      Initial FONs:       ");
-        for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active[0].size()); ++u) {
-            int g = sa_cassette_.geminals_active[0][u];
-            double f0 = reel_.fon_state.layers[0][g].p;
+        for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active_gen(0).size()); ++u) {
+            int g = sa_cassette_.geminals_active_gen(0)[u];
+            double f0 = sa_fons().layers[0][g].p;
             outfile->Printf("  unit %d: (%.6f, %.6f)", u, f0, 2.0 - f0);
         }
         outfile->Printf("\n");
@@ -3147,9 +3671,9 @@ void REKS::compute_weighting_factors() {
 
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === REKS Weighting Factors C_L ===\n");
-        for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active[0].size()); ++u) {
-            int g = sa_cassette_.geminals_active[0][u];
-            double f0 = reel_.fon_state.layers[0][g].p;
+        for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active_gen(0).size()); ++u) {
+            int g = sa_cassette_.geminals_active_gen(0)[u];
+            double f0 = sa_fons().layers[0][g].p;
             double f1 = 2.0 - f0;
             outfile->Printf("  unit %d: fon_p = %.6f, fon_q = %.6f, f = %.6f\n", u, f0, f1, reks::f_interp(f0 * f1));
         }
@@ -3326,31 +3850,41 @@ void REKS::compute_si() {
             H_, nuclearrep_, needs_xc, reel_.E_L);
     }
 
-    // One global SI FON: the union of all SI cassettes' configs forms a single SI
-    // cassette (the diabatic-basis authority), relaxed once so every real cassette
-    // assembles its H / overlap / 1-RDM from the same FON. Order-invariant because
-    // primary-K is the global min config (find_primary_K), independent of how the
-    // pool is partitioned. The relaxation reads only diagonal E_L scalars, all
-    // allocated, so the union's cross-cassette phantom microstates are never read.
+    // Per-sector SI FON. The SI cassettes of one run sector union into a single SI
+    // cassette (that sector's diabatic-basis authority), relaxed once against that
+    // sector's snapshot so every real cassette of the sector assembles its H /
+    // overlap / 1-RDM from the same FON. Order-invariant because primary-K is the
+    // global min config within the sector's block (find_primary_K), independent of
+    // how the pool is partitioned. At frozen orbitals the sectors are exactly
+    // decoupled, so relaxing each sector over its own snapshot is the exact block
+    // decomposition (no cross-sector coupling). The relaxation reads only diagonal
+    // E_L scalars, all allocated, so cross-cassette phantom microstates are never read.
     {
-        std::vector<int> union_K;
-        for (const reks::studio::Cassette& cassette : si_cassettes_)
-            union_K.insert(union_K.end(),
-                           cassette.K_indices.begin(), cassette.K_indices.end());
-        std::sort(union_K.begin(), union_K.end());
-        union_K.erase(std::unique(union_K.begin(), union_K.end()), union_K.end());
-
-        reks::studio::Cassette union_cassette = reks::studio::make_cassette(
-            catalog_, std::move(union_K), {}, reks::studio::CassetteRole::SI);
-
-        // Seed from the SA-converged FON, relax once, write the single global
-        // FON back. fon_relax moves only the SI-only geminals; the SA geminals
-        // keep their SA-converged value.
         timer_on("REKS: fon_relax");
         ScopedStage _ss_fr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "fon_relax");
-        auto post = reks::fon_relax::optimize(
-            union_cassette, sa_cassette_, reel_.fon_state, reel_.E_L, symmetrize_, reks_debug_);
-        reel_.fon_state.layers = std::move(post.layers);
+        const int n_run_sectors = static_cast<int>(reel_.fon_state.size());
+        for (int s = 0; s < n_run_sectors; ++s) {
+            std::vector<int> union_K;
+            for (const reks::studio::Cassette& cassette : si_cassettes_)
+                if (cassette.sector() == s)
+                    union_K.insert(union_K.end(),
+                                   cassette.K_indices.begin(), cassette.K_indices.end());
+            if (union_K.empty()) continue;
+            std::sort(union_K.begin(), union_K.end());
+            union_K.erase(std::unique(union_K.begin(), union_K.end()), union_K.end());
+
+            reks::studio::Cassette union_cassette = reks::studio::make_cassette(
+                catalog_sector_view(s), std::move(union_K), {},
+                reks::studio::CassetteRole::SI);
+            union_cassette.run_sector = s;
+
+            // Seed from the sector's SA-converged FON, relax the sector's SI-only
+            // geminals, write back into its snapshot; SA geminals keep their value.
+            auto post = reks::fon_relax::optimize(
+                union_cassette, sa_cassette_, s, reel_.fon_state[s], reel_.E_L,
+                symmetrize_, reks_debug_);
+            reel_.fon_state[s].layers = std::move(post.layers);
+        }
         timer_off("REKS: fon_relax");
     }
 
@@ -3749,11 +4283,11 @@ void REKS::compute_sa_energies() {
         // FON pairs (fon_p, fon_q) per generation: n (PPS), m (OSS), u (DOSS), ...
         outfile->Printf("  [FON] iter=%d", iteration_);
         for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
-            const char letter = reks::studio::generation_letter(gen);
+            const std::string chan = reks::studio::fon_channel_name(gen, sa_sector());
             const auto& gem = sa_cassette_.geminals_active_gen(gen);
             for (size_t p = 0; p < gem.size(); ++p) {
-                const auto& fon = reel_.fon_state.layers[gen][gem[p]];
-                outfile->Printf(" %c-FON%zu=(%.8f, %.8f)", letter, p, fon.p, fon.q);
+                const auto& fon = sa_fons().layers[gen][gem[p]];
+                outfile->Printf(" %s-FON%zu=(%.8f, %.8f)", chan.c_str(), p, fon.p, fon.q);
             }
         }
         outfile->Printf("\n");
@@ -3761,9 +4295,10 @@ void REKS::compute_sa_energies() {
     timer_off("REKS: compute_sa_energies");
 }
 
-// GVB-DIIS FON relaxation. First entry: multi-start NR over {(1,...,1), CI-init},
-// keep the lowest-E_SA interior candidate (boundary basins rejected). Thereafter:
-// per-generation joint NR from the current FON snapshot.
+// GVB-DIIS FON relaxation. First entry: per-sector multi-start NR over
+// {(1,...,1), CI-init}, keep the lowest-E_SA interior candidate (boundary basins
+// rejected). Thereafter: per-(sector, generation) joint NR from the current FON
+// snapshot.
 void REKS::gvb_fon_step() {
     timer_on("REKS: gvb_fon_step");
     ScopedStage _ss_gfs(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "gvb_fon_step");
@@ -3778,18 +4313,70 @@ void REKS::gvb_fon_step() {
         return;
     }
 
-    int P = static_cast<int>(sa_cassette_.geminals_active[0].size());
-    auto fon_before = n_fon_vector();
+    const int n_sec = sa_cassette_.n_sectors();
+    const int n_gen = sa_cassette_.n_generations();
+    const int P = static_cast<int>(sa_cassette_.geminals_active_gen(0).size());
+    const auto* templ = sa_cassette_.geminal_templates();
+    const auto& gen0_pool = sa_cassette_.geminals_active_gen(0);
+
+    // The swap dedup is per orbital pair, so each gen-0 geminal must own a distinct
+    // pair (union of every sector's gen-0 geminals; templates are M-scoped shared).
+#ifndef NDEBUG
+    {
+        std::set<std::pair<int, int>> seen_pairs;
+        for (int p = 0; p < P; ++p) {
+            const auto& o = templ[gen0_pool[p]].orbitals;
+            auto key = std::minmax(o[0], o[1]);
+            assert(seen_pairs.emplace(key.first, key.second).second &&
+                   "gen-0 geminal <-> orbital-pair is not 1:1");
+        }
+    }
+#endif
+
+    // Energy-preserving relabel of a shared orbital pair: reflect FON -> 2 - FON
+    // for every (sector, generation) geminal on that pair. Reflecting all sectors
+    // is mandatory because the swapped Ca_ columns are shared by all sectors'
+    // configs; gen-0 (the pair itself) reflects silently, higher generations report
+    // their synced value.
+    auto reflect_pair = [&](int orb0, int orb1, int pair_idx) -> int {
+        int count = 0;
+        for (int sec = 0; sec < n_sec; ++sec) {
+            for (int gen = 0; gen < n_gen; ++gen) {
+                for (int gg : sa_cassette_.geminals_active(sec, gen)) {
+                    const auto& go = templ[gg].orbitals;
+                    if (!((go[0] == orb0 && go[1] == orb1) ||
+                          (go[0] == orb1 && go[1] == orb0))) continue;
+                    const double f_new = 2.0 - reel_.fon_state[sec].layers[gen][gg].p;
+                    reel_.fon_state[sec].layers[gen][gg] = {f_new, 2.0 - f_new};
+                    ++count;
+                    if (gen >= 1 && reks_debug_ >= 1)
+                        outfile->Printf("  [GVB-FON] iter=%d %s-geminal %d synced (-> %.6f) with pair %d swap\n",
+                                        iteration_, reks::studio::fon_channel_name(gen, sec).c_str(),
+                                        gg, f_new, pair_idx);
+                }
+            }
+        }
+        return count;
+    };
 
     if (!gvb_fon_initialized_) {
+#ifndef NDEBUG
+        // Site-1 must reflect no FON in a single-sector run: an unconditional
+        // reflect would mutate a pre-SCF-seeded higher-generation FON. Snapshot
+        // before the fgap loop and re-check after.
+        std::vector<std::vector<double>> dbg_fon_pre;
+        if (n_sec == 1) dbg_fon_pre = capture_all_fons();
+#endif
         // Pre-NR fgap inv-swap: if eps[mo_q] < eps[mo_p] for any pair, swap
         // bonding/antibonding columns in Ca_ (READ guess across state boundary).
+        // Multi-sector reflects all sectors' FONs so restart-loaded higher-sector
+        // FONs stay consistent with the shared column swap.
         bool any_swap = false;
         if (epsilon_a_) {
             double* eps = epsilon_a_->pointer(0);
             for (int p = 0; p < P; ++p) {
-                int g = sa_cassette_.geminals_active[0][p];
-                const auto& orbs = sa_cassette_.geminal_templates()[g].orbitals;
+                int g = gen0_pool[p];
+                const auto& orbs = templ[g].orbitals;
                 int i_idx = active_mo_indices_[orbs[0]];
                 int j_idx = active_mo_indices_[orbs[1]];
                 double gap = eps[j_idx] - eps[i_idx];
@@ -3809,9 +4396,15 @@ void REKS::gvb_fon_step() {
                     eps[j_idx] = e_tmp;
                     gvb_diis_had_swaps_ = true;
                     any_swap = true;
+                    if (n_sec > 1) reflect_pair(orbs[0], orbs[1], p);
                 }
             }
         }
+#ifndef NDEBUG
+        if (n_sec == 1)
+            assert(capture_all_fons() == dbg_fon_pre &&
+                   "site-1 fgap swap reflected a FON in a single-sector run");
+#endif
 
         // SA pool with no active n-geminals (OSS-only, extra-determinant-only,
         // DOSS_SPS-only): no n-FON to seed. A zero-dimension FONMicroSolver would
@@ -3823,12 +4416,6 @@ void REKS::gvb_fon_step() {
             return;
         }
 
-        // Boundary basins are typically wrong-character traps before the
-        // orbitals adapt, so the candidate scan below keeps the interior minimum.
-        auto snap_init = std::make_shared<reks::studio::FONSnapshot>(reel_.fon_state);
-        auto obj_init  = reks::build_geminal_objective(0, sa_cassette_,
-                                                       snap_init, reel_.E_L);
-        reks::FONMicroSolver init_solver(P);
         reks::MicroSolverConfig init_cfg;
         init_cfg.max_nr_iter = 20;
         init_cfg.max_ls_iter = 20;
@@ -3839,156 +4426,186 @@ void REKS::gvb_fon_step() {
         init_cfg.two_pass_ls = true;
         init_cfg.debug_level = 0;
 
-        std::vector<std::vector<double>> starts;
-        starts.push_back(std::vector<double>(P, 1.0));
-        auto fon_ci = reks::fon_init_from_ci(sa_cassette_, reel_.E_L, 0, iteration_);
-        if (static_cast<int>(fon_ci.size()) == P) {
-            bool different = false;
-            for (int p = 0; p < P; ++p)
-                if (std::abs(fon_ci[p] - 1.0) > 1e-6) { different = true; break; }
-            if (different) starts.push_back(fon_ci);
-        }
-
         constexpr double bnd_skin = 0.05;
-        auto is_boundary = [&](const std::vector<double>& f) {
-            for (int p = 0; p < P; ++p) {
-                double d = std::min(f[p], 2.0 - f[p]);
-                if (d <= bnd_skin) return true;
-            }
-            return false;
-        };
 
-        std::vector<double> best_interior_fon;
-        double best_interior_E = std::numeric_limits<double>::infinity();
-        std::vector<double> best_any_fon = starts[0];
-        double best_any_E = std::numeric_limits<double>::infinity();
-        int best_idx_any = -1, best_idx_int = -1;
-        for (size_t s = 0; s < starts.size(); ++s) {
-            auto res = init_solver.solve(obj_init, starts[s], init_cfg);
-            double E_try = obj_init.energy(res.fon);
-            bool boundary = is_boundary(res.fon);
+        // Per-sector gen-0 seed: multi-start (all-1.0 vs GVB-PP CI) with an
+        // interior-minimum preference. Boundary basins are typically wrong-character
+        // traps before the orbitals adapt, so the scan keeps the interior minimum.
+        for (int sec = 0; sec < n_sec; ++sec) {
+            const int P_s = static_cast<int>(sa_cassette_.geminals_active(sec, 0).size());
+            if (P_s == 0) continue;
+
+            if (reks_debug_ >= 1 && n_sec > 1)
+                outfile->Printf("  [GVB-FON] iter=%d sector %d init\n", iteration_, sec);
+
+            auto snap = std::make_shared<reks::studio::FONSnapshot>(reel_.fon_state[sec]);
+            auto obj  = reks::build_geminal_objective(sec, 0, sa_cassette_, snap, reel_.E_L);
+            reks::FONMicroSolver init_solver(P_s);
+
+            auto is_boundary = [&](const std::vector<double>& f) {
+                for (int p = 0; p < P_s; ++p)
+                    if (std::min(f[p], 2.0 - f[p]) <= bnd_skin) return true;
+                return false;
+            };
+
+            std::vector<std::vector<double>> starts;
+            starts.push_back(std::vector<double>(P_s, 1.0));
+            auto fon_ci = reks::fon_init_from_ci(sec, sa_cassette_, reel_.E_L, 0, iteration_);
+            if (static_cast<int>(fon_ci.size()) == P_s) {
+                bool different = false;
+                for (int p = 0; p < P_s; ++p)
+                    if (std::abs(fon_ci[p] - 1.0) > 1e-6) { different = true; break; }
+                if (different) starts.push_back(fon_ci);
+            }
+
+            std::vector<double> best_interior_fon;
+            double best_interior_E = std::numeric_limits<double>::infinity();
+            std::vector<double> best_any_fon = starts[0];
+            double best_any_E = std::numeric_limits<double>::infinity();
+            int best_idx_any = -1, best_idx_int = -1;
+            for (size_t st = 0; st < starts.size(); ++st) {
+                auto res = init_solver.solve(obj, starts[st], init_cfg);
+                double E_try = obj.energy(res.fon);
+                bool boundary = is_boundary(res.fon);
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [GVB-FON] iter=%d multi-start %zu: start=(", iteration_, st);
+                    for (int p = 0; p < P_s; ++p)
+                        outfile->Printf("%.4f%s", starts[st][p], p + 1 < P_s ? "," : "");
+                    outfile->Printf(") -> FON=(");
+                    for (int p = 0; p < P_s; ++p)
+                        outfile->Printf("%.6f%s", res.fon[p], p + 1 < P_s ? "," : "");
+                    outfile->Printf(") E=%.10f%s\n", E_try, boundary ? " [boundary]" : "");
+                }
+                if (E_try < best_any_E) {
+                    best_any_E = E_try;
+                    best_any_fon = res.fon;
+                    best_idx_any = static_cast<int>(st);
+                }
+                if (!boundary && E_try < best_interior_E) {
+                    best_interior_E = E_try;
+                    best_interior_fon = res.fon;
+                    best_idx_int = static_cast<int>(st);
+                }
+            }
+            std::vector<double> best_fon = best_interior_fon.empty() ? best_any_fon : best_interior_fon;
+            double best_E = best_interior_fon.empty() ? best_any_E : best_interior_E;
+            int best_idx = best_interior_fon.empty() ? best_idx_any : best_idx_int;
+            if (reks_debug_ >= 1 && starts.size() > 1) {
+                outfile->Printf("  [GVB-FON] iter=%d multi-start picked branch %d (E=%.10f, %s)\n",
+                                iteration_, best_idx, best_E,
+                                best_interior_fon.empty() ? "no interior found, using best E" : "interior preferred");
+            }
+
+            set_fon_vector(sec, 0, best_fon);
             if (reks_debug_ >= 1) {
-                outfile->Printf("  [GVB-FON] iter=%d multi-start %zu: start=(", iteration_, s);
-                for (int p = 0; p < P; ++p)
-                    outfile->Printf("%.4f%s", starts[s][p], p + 1 < P ? "," : "");
-                outfile->Printf(") -> FON=(");
-                for (int p = 0; p < P; ++p)
-                    outfile->Printf("%.6f%s", res.fon[p], p + 1 < P ? "," : "");
-                outfile->Printf(") E=%.10f%s\n", E_try, boundary ? " [boundary]" : "");
+                outfile->Printf("  [GVB-FON] iter=%d init: FON=(", iteration_);
+                for (int p = 0; p < P_s; ++p)
+                    outfile->Printf("%.6f%s", best_fon[p], p + 1 < P_s ? "," : "");
+                outfile->Printf(")%s\n", any_swap ? " (after fgap inv-swap)" : "");
             }
-            if (E_try < best_any_E) {
-                best_any_E = E_try;
-                best_any_fon = res.fon;
-                best_idx_any = static_cast<int>(s);
-            }
-            if (!boundary && E_try < best_interior_E) {
-                best_interior_E = E_try;
-                best_interior_fon = res.fon;
-                best_idx_int = static_cast<int>(s);
-            }
-        }
-        std::vector<double> best_fon = best_interior_fon.empty() ? best_any_fon : best_interior_fon;
-        double best_E = best_interior_fon.empty() ? best_any_E : best_interior_E;
-        int best_idx = best_interior_fon.empty() ? best_idx_any : best_idx_int;
-        if (reks_debug_ >= 1 && starts.size() > 1) {
-            outfile->Printf("  [GVB-FON] iter=%d multi-start picked branch %d (E=%.10f, %s)\n",
-                            iteration_, best_idx, best_E,
-                            best_interior_fon.empty() ? "no interior found, using best E" : "interior preferred");
         }
 
-        set_n_fon_vector(best_fon);
         gvb_fon_initialized_ = true;
-        if (reks_debug_ >= 1) {
-            outfile->Printf("  [GVB-FON] iter=%d init: FON=(", iteration_);
-            for (int p = 0; p < P; ++p)
-                outfile->Printf("%.6f%s", best_fon[p], p + 1 < P ? "," : "");
-            outfile->Printf(")%s\n", any_swap ? " (after fgap inv-swap)" : "");
-        }
         compute_weighting_factors();
         timer_off("REKS: gvb_fon_step");
         return;
     }
 
-    const int n_gen = sa_cassette_.n_generations();
     constexpr double fon_bnd_margin = 1e-8;
     // Per-generation FON floor: REKS_<G>_FON if set (>= 0), else open lower 1e-8.
     auto fon_lower = [&](int gen) {
         return reks_fon_lower_[gen] >= 0.0 ? reks_fon_lower_[gen] : 1e-8;
     };
 
-    // gen-0 (n) relaxed FON.
-    std::vector<double> gen0_after = fon_before;
+    // gen-0 crossing record, keyed by the aggregate pair position (union of all
+    // sectors' gen-0 pairs); ORs across sectors that share the pair.
+    std::vector<int> g0_to_pos(sa_cassette_.n_geminals(), -1);
+    for (int p = 0; p < P; ++p) g0_to_pos[gen0_pool[p]] = p;
+    std::vector<char> crossed(P, 0);
+    std::vector<double> swap_before(P, 0.0), swap_after(P, 0.0);
 
-    // Per-generation joint multidim Newton-Raphson over each generation's active
-    // geminals. One generic solve per generation (n=0, m=1, u=2, ...): the joint
-    // Hessian carries the within-generation off-diagonal FON-FON coupling
-    // (compute_mixed_weight_derivs[gen]). Generations are independent (the FON-FON
-    // Hessian is block-diagonal across generations), so the loop order is irrelevant;
-    // each solve holds the other generations fixed at their current snapshot value.
-    for (int gen = 0; gen < n_gen; ++gen) {
-        const auto& gem = sa_cassette_.geminals_active_gen(gen);
-        const int Pg = static_cast<int>(gem.size());
-        if (Pg == 0) continue;  // no active geminals: skip the zero-dim DSYEV.
+    // Per-(sector, generation) joint multidim Newton-Raphson, mirroring the TRAH
+    // fon_blocks_ walk. The FON-FON Hessian is block-diagonal across (sector,
+    // generation), so the loop order is irrelevant; each solve holds the other
+    // blocks fixed at their current snapshot value. A config's weight depends only
+    // on its own sector's FONs, so each block solves against its sector's snapshot.
+    for (int sec = 0; sec < n_sec; ++sec) {
+        if (reks_debug_ >= 1 && n_sec > 1)
+            outfile->Printf("  [GVB-FON] iter=%d sector %d\n", iteration_, sec);
+        for (int gen = 0; gen < n_gen; ++gen) {
+            const auto& gem = sa_cassette_.geminals_active(sec, gen);
+            const int Pg = static_cast<int>(gem.size());
+            if (Pg == 0) continue;  // no active geminals: skip the zero-dim DSYEV.
 
-        const double lo = fon_lower(gen);
-        std::vector<double> x0 = fon_vector(gen);
+            const double lo = fon_lower(gen);
+            std::vector<double> x0 = fon_vector(sec, gen);
 
-        auto snap = std::make_shared<reks::studio::FONSnapshot>(reel_.fon_state);
-        auto obj  = reks::build_geminal_objective(gen, sa_cassette_, snap, reel_.E_L);
+            auto snap = std::make_shared<reks::studio::FONSnapshot>(reel_.fon_state[sec]);
+            auto obj  = reks::build_geminal_objective(sec, gen, sa_cassette_, snap, reel_.E_L);
 
-        reks::FONMicroSolver solver(Pg);
-        reks::MicroSolverConfig cfg;
-        cfg.max_nr_iter = 20;
-        cfg.max_ls_iter = 20;
-        cfg.convergence_tol = 1e-12;
-        cfg.lower_bound = lo;
-        cfg.upper_bound = 2.0 - 1e-8;
-        cfg.min_eigenvalue = 1e-8;
-        cfg.two_pass_ls = true;
-        cfg.debug_level = (reks_debug_ >= 2) ? reks_debug_ : 0;
+            reks::FONMicroSolver solver(Pg);
+            reks::MicroSolverConfig cfg;
+            cfg.max_nr_iter = 20;
+            cfg.max_ls_iter = 20;
+            cfg.convergence_tol = 1e-12;
+            cfg.lower_bound = lo;
+            cfg.upper_bound = 2.0 - 1e-8;
+            cfg.min_eigenvalue = 1e-8;
+            cfg.two_pass_ls = true;
+            cfg.debug_level = (reks_debug_ >= 2) ? reks_debug_ : 0;
 
-        auto res = solver.solve(obj, x0, cfg);
+            auto res = solver.solve(obj, x0, cfg);
 
-        // Snap to the boundary only on a fresh crossing.
-        for (int k = 0; k < Pg; ++k) {
-            if (res.fon[k] >= 2.0 - fon_bnd_margin && x0[k] < 2.0 - fon_bnd_margin)
-                res.fon[k] = 2.0 - fon_bnd_margin;
-            if (res.fon[k] <= lo && x0[k] > lo)
-                res.fon[k] = lo;
-        }
+            // Snap to the boundary only on a fresh crossing.
+            for (int k = 0; k < Pg; ++k) {
+                if (res.fon[k] >= 2.0 - fon_bnd_margin && x0[k] < 2.0 - fon_bnd_margin)
+                    res.fon[k] = 2.0 - fon_bnd_margin;
+                if (res.fon[k] <= lo && x0[k] > lo)
+                    res.fon[k] = lo;
+            }
 
-        set_fon_vector(gen, res.fon);
-        if (gen == 0) gen0_after = res.fon;
+            set_fon_vector(sec, gen, res.fon);
 
-        if (reks_debug_ >= 1) {
-            const char letter = reks::studio::generation_letter(gen);
-            outfile->Printf("  [GVB-FON] iter=%d %c-NR_iters=%d %c-FON=(",
-                            iteration_, letter, res.nr_iterations, letter);
-            for (int k = 0; k < Pg; ++k)
-                outfile->Printf("%.8f%s", res.fon[k], k + 1 < Pg ? ", " : "");
-            outfile->Printf(") %c-prev=(", letter);
-            for (int k = 0; k < Pg; ++k)
-                outfile->Printf("%.8f%s", x0[k], k + 1 < Pg ? ", " : "");
-            outfile->Printf(")\n");
+            // gen-0 FON crossing 1.0 flags the shared pair for an orbital swap.
+            if (gen == 0) {
+                for (int k = 0; k < Pg; ++k) {
+                    const bool cr =
+                        (x0[k] > 1.0 && res.fon[k] < 1.0) ||
+                        (x0[k] < 1.0 && res.fon[k] > 1.0);
+                    if (!cr) continue;
+                    const int p = g0_to_pos[gem[k]];
+                    crossed[p] = 1;
+                    swap_before[p] = x0[k];
+                    swap_after[p] = res.fon[k];
+                }
+            }
+
+            if (reks_debug_ >= 1) {
+                const std::string chan = reks::studio::fon_channel_name(gen, sec);
+                outfile->Printf("  [GVB-FON] iter=%d %s-NR_iters=%d %s-FON=(",
+                                iteration_, chan.c_str(), res.nr_iterations, chan.c_str());
+                for (int k = 0; k < Pg; ++k)
+                    outfile->Printf("%.8f%s", res.fon[k], k + 1 < Pg ? ", " : "");
+                outfile->Printf(") %s-prev=(", chan.c_str());
+                for (int k = 0; k < Pg; ++k)
+                    outfile->Printf("%.8f%s", x0[k], k + 1 < Pg ? ", " : "");
+                outfile->Printf(")\n");
+            }
         }
     }
 
-    // Orbital swap when a gen-0 (n) FON crosses 1.0: swap the bonding/antibonding
-    // columns and reflect every FON sharing that orbital pair across ALL higher
-    // generations (each (gen, slot) on the pair is an independent FON of value
-    // 2 - FON after the relabel).
+    // Orbital swap when a gen-0 (n) FON crosses 1.0: swap the shared bonding/
+    // antibonding columns once per pair and reflect every (sector, generation) FON
+    // on that pair.
     for (int p = 0; p < P; ++p) {
-        const bool crossed =
-            (fon_before[p] > 1.0 && gen0_after[p] < 1.0) ||
-            (fon_before[p] < 1.0 && gen0_after[p] > 1.0);
-        if (!crossed) continue;
+        if (!crossed[p]) continue;
 
         if (reks_debug_ >= 1) {
             outfile->Printf("  [GVB-FON] iter=%d swap pair %d (FON %.6f -> %.6f)\n",
-                            iteration_, p, fon_before[p], gen0_after[p]);
+                            iteration_, p, swap_before[p], swap_after[p]);
         }
-        const int g0 = sa_cassette_.geminals_active[0][p];
-        const auto& orbs = sa_cassette_.geminal_templates()[g0].orbitals;
+        const int g0 = gen0_pool[p];
+        const auto& orbs = templ[g0].orbitals;
         const int i_idx = active_mo_indices_[orbs[0]];
         const int j_idx = active_mo_indices_[orbs[1]];
         for (int row = 0; row < nso_; ++row) {
@@ -3996,26 +4613,9 @@ void REKS::gvb_fon_step() {
             Ca_->set(row, i_idx, Ca_->get(row, j_idx));
             Ca_->set(row, j_idx, tmp);
         }
-        gen0_after[p] = 2.0 - gen0_after[p];
         gvb_diis_had_swaps_ = true;
-
-        for (int gen = 1; gen < n_gen; ++gen) {
-            for (int gg : sa_cassette_.geminals_active_gen(gen)) {
-                const auto& go = sa_cassette_.geminal_templates()[gg].orbitals;
-                if ((go[0] == orbs[0] && go[1] == orbs[1]) ||
-                    (go[0] == orbs[1] && go[1] == orbs[0])) {
-                    const double f_new = 2.0 - reel_.fon_state.layers[gen][gg].p;
-                    reel_.fon_state.layers[gen][gg] = {f_new, 2.0 - f_new};
-                    if (reks_debug_ >= 1) {
-                        outfile->Printf("  [GVB-FON] iter=%d %c-geminal %d synced (-> %.6f) with pair %d swap\n",
-                                        iteration_, reks::studio::generation_letter(gen),
-                                        gg, f_new, p);
-                    }
-                }
-            }
-        }
+        reflect_pair(orbs[0], orbs[1], p);
     }
-    set_n_fon_vector(gen0_after);
 
     compute_weighting_factors();
     timer_off("REKS: gvb_fon_step");
@@ -4169,29 +4769,36 @@ void REKS::form_G() {
     }
 
     if (use_gvb_diis_ && reks_debug_ >= 1) {
-        auto fon_vec = n_fon_vector();
-        auto fon_grad = reks::REKSGradientEngine::compute_fon_gradient(
-            0, sa_cassette_, reel_.fon_state, reel_.E_L);
-        auto fon_hess = reks::REKSGradientEngine::compute_fon_hessian(
-            0, sa_cassette_, reel_.fon_state, reel_.E_L);
-        int np = static_cast<int>(sa_cassette_.geminals_active[0].size());
-        outfile->Printf("  [GVB-FON] iter=%d FON=(", iteration_);
-        for (int p = 0; p < np; ++p)
-            outfile->Printf("%.8f%s", fon_vec[p], p + 1 < np ? ", " : "");
-        outfile->Printf(") grad=(");
-        for (int p = 0; p < np; ++p)
-            outfile->Printf("%+.6e%s", fon_grad[p], p + 1 < np ? ", " : "");
-        outfile->Printf(") hess_diag=(");
-        for (int p = 0; p < np; ++p)
-            outfile->Printf("%+.6e%s", fon_hess[p * np + p], p + 1 < np ? ", " : "");
-        outfile->Printf(")\n");
+        const int n_sec = sa_cassette_.n_sectors();
+        // Gen-0 (n) FON, gradient, and Hessian diagonal per sector; the sector token
+        // is empty in a single-sector run.
+        for (int sec = 0; sec < n_sec; ++sec) {
+            const int np = static_cast<int>(sa_cassette_.geminals_active(sec, 0).size());
+            if (np == 0) continue;
+            auto fon_vec = fon_vector(sec, 0);
+            auto fon_grad = reks::REKSGradientEngine::compute_fon_gradient(
+                sec, 0, sa_cassette_, reel_.fon_state[sec], reel_.E_L);
+            auto fon_hess = reks::REKSGradientEngine::compute_fon_hessian(
+                sec, 0, sa_cassette_, reel_.fon_state[sec], reel_.E_L);
+            const std::string sec_tok = (n_sec > 1) ? ("sector " + std::to_string(sec) + " ") : "";
+            outfile->Printf("  [GVB-FON] iter=%d %sFON=(", iteration_, sec_tok.c_str());
+            for (int p = 0; p < np; ++p)
+                outfile->Printf("%.8f%s", fon_vec[p], p + 1 < np ? ", " : "");
+            outfile->Printf(") grad=(");
+            for (int p = 0; p < np; ++p)
+                outfile->Printf("%+.6e%s", fon_grad[p], p + 1 < np ? ", " : "");
+            outfile->Printf(") hess_diag=(");
+            for (int p = 0; p < np; ++p)
+                outfile->Printf("%+.6e%s", fon_hess[p * np + p], p + 1 < np ? ", " : "");
+            outfile->Printf(")\n");
 
-        for (int p = 0; p < np; ++p) {
-            if (fon_vec[p] > 1.99 || fon_vec[p] < 1.01) {
-                double newton_step = (std::abs(fon_hess[p * np + p]) > 1e-10)
-                    ? -fon_grad[p] / fon_hess[p * np + p] : 0.0;
-                outfile->Printf("  [GVB-FON] iter=%d BOUNDARY pair %d: f=%.8f g=%+.6e h=%+.6e newton_step=%+.6e\n",
-                                iteration_, p, fon_vec[p], fon_grad[p], fon_hess[p * np + p], newton_step);
+            for (int p = 0; p < np; ++p) {
+                if (fon_vec[p] > 1.99 || fon_vec[p] < 1.01) {
+                    double newton_step = (std::abs(fon_hess[p * np + p]) > 1e-10)
+                        ? -fon_grad[p] / fon_hess[p * np + p] : 0.0;
+                    outfile->Printf("  [GVB-FON] iter=%d %sBOUNDARY pair %d: f=%.8f g=%+.6e h=%+.6e newton_step=%+.6e\n",
+                                    iteration_, sec_tok.c_str(), p, fon_vec[p], fon_grad[p], fon_hess[p * np + p], newton_step);
+                }
             }
         }
     }
@@ -4336,11 +4943,11 @@ void REKS::form_F() {
         outfile->Printf("\n");
         outfile->Printf("  [FON] iter=%d", iteration_);
         for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
-            const char letter = reks::studio::generation_letter(gen);
+            const std::string chan = reks::studio::fon_channel_name(gen, sa_sector());
             const auto& gem = sa_cassette_.geminals_active_gen(gen);
             for (size_t k = 0; k < gem.size(); ++k) {
-                const auto& fon = reel_.fon_state.layers[gen][gem[k]];
-                outfile->Printf(" %c-FON%zu=(%.8f, %.8f)", letter, k, fon.p, fon.q);
+                const auto& fon = sa_fons().layers[gen][gem[k]];
+                outfile->Printf(" %s-FON%zu=(%.8f, %.8f)", chan.c_str(), k, fon.p, fon.q);
             }
         }
         outfile->Printf("\n");
@@ -4401,7 +5008,7 @@ void REKS::form_F() {
         }
 
         auto g_fon = reks::REKSGradientEngine::compute_fon_gradient(
-            0, sa_cassette_, reel_.fon_state, reel_.E_L);
+            0, 0, sa_cassette_, sa_fons(), reel_.E_L);
 
         outfile->Printf("  [TRAH] iter=%d grad_check ||g_orb||=%.5e", iteration_, std::sqrt(g_orb_sq));
         for (size_t k = 0; k < g_fon.size(); ++k) {
@@ -4419,13 +5026,13 @@ void REKS::form_F() {
     //   FON >= 2 - eps and g < 0 (upper), or FON <= eps and g > 0 (lower).
     // Suppressed once GVB-DIIS is active: its form_FDSmSDF branch owns the reported rms.
     if (use_trah_ && !ctrl_state_.is_active() && iteration_ > 0) {
-        int n_fon_pgc = static_cast<int>(sa_cassette_.geminals_active[0].size());
-        // Pool-sized engine gradient: g_fon_pgc[k] is geminal geminals_active[0][k].
+        int n_fon_pgc = static_cast<int>(sa_cassette_.geminals_active_gen(0).size());
+        // Pool-sized engine gradient: g_fon_pgc[k] is geminal geminals_active_gen(0)[k].
         auto g_fon_pgc = reks::REKSGradientEngine::compute_fon_gradient(
-            0, sa_cassette_, reel_.fon_state, reel_.E_L);
+            0, 0, sa_cassette_, sa_fons(), reel_.E_L);
         bool all_boundary = (n_fon_pgc > 0);
         for (int k = 0; k < n_fon_pgc && all_boundary; ++k) {
-            double fon = reel_.fon_state.layers[0][sa_cassette_.geminals_active[0][k]].p;
+            double fon = sa_fons().layers[0][sa_cassette_.geminals_active_gen(0)[k]].p;
             bool at_upper = (fon >= 2.0 - 1e-8) && (g_fon_pgc[k] < 0);
             bool at_lower = (fon <= 1e-8) && (g_fon_pgc[k] > 0);
             if (!at_upper && !at_lower) all_boundary = false;
@@ -4445,7 +5052,7 @@ void REKS::form_F() {
         pgc_gorb_norm_ = std::sqrt(g_orb_sq_pgc);
         // Suppress PGC boundary convergence on un-validated READ guess:
         // converging here would short-circuit the boundary-trap escape.
-        if (all_boundary && guess_Ca_ && guess_fon_ && !trah_state_.initialized) {
+        if (all_boundary && guess_Ca_ && has_read_fon_guess() && !trah_state_.initialized) {
             pgc_boundary_stationary_ = false;
             if (reks_debug_ >= 1) {
                 outfile->Printf("  [AUTOPILOT] iter=%d PGC: boundary detected but SUPPRESSED "
@@ -4540,8 +5147,6 @@ void REKS::form_F() {
                 int n_act = static_cast<int>(active_mo_indices_.size());
                 int first_virt = (n_act > 0) ? active_mo_indices_.back() + 1 : Ncore_;
                 int n_virt = nmo_act - first_virt;
-                n_fon_ref_ = n_fon_vector();
-                m_fon_ref_ = m_fon_vector();
                 orb_adapter_.reset();
                 orbital_diis_cum_kappa_.assign(
                     reks::OrbAdapter::n_nonred(Ncore_, n_act, n_virt), 0.0);
@@ -4603,15 +5208,15 @@ void REKS::form_F() {
         ctx.n_active_orbitals = sa_cassette_.n_active_orbitals();
 
         // e_sa_cur = SA energy of the current frame;
-        // fon_disp = max_{gen,i} |fon_cur[gen][i] - fon_best[gen][i]|, 0 until a best exists.
+        // fon_disp = max_{b,i} |fon_cur[b][i] - fon_best[b][i]|, 0 until a best exists.
         const double e_sa_cur = reks::scf::compute_E_SA(sa_cassette_, reel_.E_L, reel_.C_L);
         double fon_disp = 0.0;
         if (gvb_best_gorb_ >= 0.0) {
             const auto fons_cur = capture_all_fons();
-            for (size_t gen = 0; gen < fons_cur.size() && gen < gvb_best_fons_.size(); ++gen)
-                for (size_t i = 0; i < fons_cur[gen].size() && i < gvb_best_fons_[gen].size(); ++i)
+            for (size_t b = 0; b < fons_cur.size() && b < gvb_best_fons_.size(); ++b)
+                for (size_t i = 0; i < fons_cur[b].size() && i < gvb_best_fons_[b].size(); ++i)
                     fon_disp =
-                        std::max(fon_disp, std::abs(fons_cur[gen][i] - gvb_best_fons_[gen][i]));
+                        std::max(fon_disp, std::abs(fons_cur[b][i] - gvb_best_fons_[b][i]));
         }
         outcome_guard_.observe(e_sa_cur, fon_disp);
 
@@ -4875,10 +5480,10 @@ void REKS::form_F() {
         }
 
         // Pair gaps + max off-diag (active block) + max core-active/active-virt couplings.
-        int np_local = static_cast<int>(sa_cassette_.geminals_active[0].size());
+        int np_local = static_cast<int>(sa_cassette_.geminals_active_gen(0).size());
         outfile->Printf("  [F_REKS] iter=%d", iteration_);
         for (int p = 0; p < np_local; ++p) {
-            int g = sa_cassette_.geminals_active[0][p];
+            int g = sa_cassette_.geminals_active_gen(0)[p];
             const auto& orbs = sa_cassette_.geminal_templates()[g].orbitals;
             int pp = orbs[0];
             int qq = orbs[1];
@@ -4998,7 +5603,7 @@ void REKS::form_C(double shift) {
             if (reks_debug_ >= 1) {
                 outfile->Printf(
                     "  [FORM_C] iter=%d READ-guess path: frozen active block (guess_fon_=%s)\n",
-                    iteration_, guess_fon_ ? "SET" : "nullptr");
+                    iteration_, has_read_fon_guess() ? "SET" : "nullptr");
             }
             form_C_read_guess_update();
             timer_off("REKS: form_C");
@@ -5110,8 +5715,8 @@ void REKS::form_C(double shift) {
 
     // Collect GVB pairs; pre_diag applies staircase shift to F_MO active/virt diag.
     std::vector<std::pair<int, int>> gvb_pairs;
-    for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active[0].size()); ++u) {
-        int g = sa_cassette_.geminals_active[0][u];
+    for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active_gen(0).size()); ++u) {
+        int g = sa_cassette_.geminals_active_gen(0)[u];
         const auto& orbs = sa_cassette_.geminal_templates()[g].orbitals;
         gvb_pairs.emplace_back(orbs[0], orbs[1]);
     }
@@ -5501,26 +6106,39 @@ void REKS::print_sa_diagnostics() {
 }
 
 void REKS::print_iteration_diagnostics() {
-    int np = static_cast<int>(sa_cassette_.geminals_active[0].size());
-
     double E_SA = reks::scf::compute_E_SA(sa_cassette_, reel_.E_L, reel_.C_L);
     double dE = last_computed_dE_;
 
     outfile->Printf("  [REKS] iter=%d E_SA=%.14f dE=%+.6e", iteration_, E_SA, dE);
 
-    // FON value + delta vs previous iteration.
-    for (int p = 0; p < np; ++p) {
-        double fp = reel_.fon_state.layers[0][sa_cassette_.geminals_active[0][p]].p;
-        double prev_fp = (p < static_cast<int>(prev_fon_.size())) ? prev_fon_[p] : fp;
-        outfile->Printf(" f%d=%.8f df%d=%+.4e", p, fp, p, fp - prev_fp);
+    // Per-sector gen-0 FON value + delta vs previous iteration. prev_fon_ stores
+    // every sector's gen-0 FON concatenated in sector order (df is a printed delta
+    // only, no gate); the sector tag is emitted only in a multi-sector run.
+    const int n_sec = sa_cassette_.n_sectors();
+    std::vector<double> cur_fon;
+    int flat = 0;
+    for (int sec = 0; sec < n_sec; ++sec) {
+        const auto& gem0 = sa_cassette_.geminals_active(sec, 0);
+        const int nps = static_cast<int>(gem0.size());
+        if (nps == 0) continue;
+        if (n_sec > 1) outfile->Printf(" sector%d", sec);
+        for (int p = 0; p < nps; ++p) {
+            double fp = reel_.fon_state[sec].layers[0][gem0[p]].p;
+            double prev_fp = (flat < static_cast<int>(prev_fon_.size())) ? prev_fon_[flat] : fp;
+            outfile->Printf(" f%d=%.8f df%d=%+.4e", p, fp, p, fp - prev_fp);
+            cur_fon.push_back(fp);
+            ++flat;
+        }
     }
 
-    // Per-unit Fock eigenvalue gap eps[q] - eps[p].
+    // Fock eigenvalue gap eps[q] - eps[p] over the shared active spectrum; the gen-0
+    // pair union is sector-agnostic (one orbital set).
     {
         double* eps = epsilon_a_->pointer(0);
-        for (int p = 0; p < np; ++p) {
-            int g = sa_cassette_.geminals_active[0][p];
-            const auto& orbs = sa_cassette_.geminal_templates()[g].orbitals;
+        const auto& gen0_pool = sa_cassette_.geminals_active_gen(0);
+        const int npair = static_cast<int>(gen0_pool.size());
+        for (int p = 0; p < npair; ++p) {
+            const auto& orbs = sa_cassette_.geminal_templates()[gen0_pool[p]].orbitals;
             int mo_p = active_mo_indices_[orbs[0]];
             int mo_q = active_mo_indices_[orbs[1]];
             outfile->Printf(" fgap%d=%+.6f", p, eps[mo_q] - eps[mo_p]);
@@ -5530,19 +6148,19 @@ void REKS::print_iteration_diagnostics() {
     if (energy_oscillation_count_ > 0) outfile->Printf(" osc=%d", energy_oscillation_count_);
     outfile->Printf("\n");
 
-    prev_fon_.resize(np);
-    for (int p = 0; p < np; ++p) prev_fon_[p] = reel_.fon_state.layers[0][sa_cassette_.geminals_active[0][p]].p;
+    prev_fon_ = std::move(cur_fon);
 }
 
-SharedVector REKS::fon_occupation() const {
+SharedVector REKS::fon_occupation(int s) const {
     SharedVector occ = occupation_a();
-    for (int g : sa_cassette_.geminals_active[0]) {    // gen 0 = n
+    if (s < 0 || s >= static_cast<int>(reel_.fon_state.size())) return occ;
+    for (int g : sa_cassette_.geminals_active_gen(0)) {    // gen 0 = n
         const auto& tpl = sa_cassette_.geminal_templates()[g];
         if (tpl.scheme != 0) continue;                 // scheme 0 = canonical SCF pairs
         const int mo_p = active_mo_indices_[tpl.orbitals[0]];
         const int mo_q = active_mo_indices_[tpl.orbitals[1]];
-        occ->set(0, mo_p, 0.5 * reel_.fon_state.layers[0][g].p);
-        occ->set(0, mo_q, 0.5 * reel_.fon_state.layers[0][g].q);
+        occ->set(0, mo_p, 0.5 * reel_.fon_state[s].layers[0][g].p);
+        occ->set(0, mo_q, 0.5 * reel_.fon_state[s].layers[0][g].q);
     }
     return occ;
 }
@@ -5695,9 +6313,14 @@ REKS::SIProperties REKS::compute_state_properties(
 }
 
 void REKS::print_state_properties_header(const reks::studio::Cassette& cassette, int K) const {
-    const std::string ml = reks::report::method_label(
+    std::string ml = reks::report::method_label(
         sa_cassette_,
         static_cast<int>(cassette.K_indices.size()));
+    // Multi-sector runs tag the title with the SI section's spin manifold.
+    if (sa_cassette_.n_sectors() > 1) {
+        const int spin2 = catalog_.sector_entry(run_to_blob_[cassette.sector()]).spin2;
+        ml += " " + reks::report::spin_tag(spin2);
+    }
     outfile->Printf("\n  ==> %s State Properties (K=%d) <==\n\n", ml.c_str(), K);
 }
 
@@ -5741,12 +6364,14 @@ void REKS::print_state_dipoles(const SIProperties& props, int K,
     outfile->Printf("\n");
 }
 
-void REKS::register_si_wfn_variables(int K,
+void REKS::register_si_wfn_variables(int K, int s,
                                      const reks::SIResult& sir,
                                      const SIProperties& props,
                                      bool primary_alias,
                                      const std::vector<double>& rho_diab) {
     // Per-module key "<BASE> K=<K>"; primary_alias also aliases the bare base name.
+    // Run sector s qualifies every name for s > 0 (sector_psivar_name); s == 0 keeps
+    // the byte-stable single-sector names.
     // Names must not end with "DIPOLE" (Psi4 reshapes to (3,)) -- use "DIPOLES".
     const std::string suf = " K=" + std::to_string(K);
     const int n    = sir.n_states;     // config-space dimension (C/H/S matrices, diabatic RDM)
@@ -5754,8 +6379,8 @@ void REKS::register_si_wfn_variables(int K,
     if (n < 1) return;
 
     auto record = [&](const std::string& base, SharedMatrix M) {
-        set_array_variable(base + suf, M);
-        if (primary_alias) set_array_variable(base, M);
+        set_array_variable(sector_psivar_name(s, base + suf), M);
+        if (primary_alias) set_array_variable(sector_psivar_name(s, base), M);
     };
 
     // SI eigensystem.
@@ -5850,24 +6475,28 @@ void REKS::register_si_wfn_variables(int K,
     }
 
     // K-suffixed FON + META rows (scheme / orb_p / orb_q), one array per FON
-    // generation the variant carries. The geminal template table is
+    // generation the variant carries, read from this cassette's own run sector
+    // snapshot (the SI-relaxed FON of sector s). The geminal template table is
     // variant-global (sa_cassette_).
     {
         const int ng = sa_cassette_.n_geminals();
+        const reks::studio::FONSnapshot& si_fons = reel_.fon_state[s];
         for (int gen = 0; ng > 0 && gen < sa_cassette_.n_generations(); ++gen) {
+            // Sector s populates only its own generations; skip layers it leaves empty.
+            if (static_cast<int>(si_fons.layers[gen].size()) < ng) continue;
             const std::string base = reks::studio::fon_array_name(gen);
             auto fon_si = std::make_shared<Matrix>(base + suf, 1, ng);
             auto fon_si_meta = std::make_shared<Matrix>(base + " META" + suf, 3, ng);
             for (int g = 0; g < ng; ++g) {
                 const auto& tpl = sa_cassette_.geminal_templates()[g];
-                const auto& fon = reel_.fon_state.layers[gen][g];
+                const auto& fon = si_fons.layers[gen][g];
                 fon_si->set(0, 0, g, fon.p);
                 fon_si_meta->set(0, 0, g, static_cast<double>(tpl.scheme));
                 fon_si_meta->set(0, 1, g, static_cast<double>(tpl.orbitals[0]));
                 fon_si_meta->set(0, 2, g, static_cast<double>(tpl.orbitals[1]));
             }
-            set_array_variable(base + suf, fon_si);
-            set_array_variable(base + " META" + suf, fon_si_meta);
+            set_array_variable(sector_psivar_name(s, base + suf), fon_si);
+            set_array_variable(sector_psivar_name(s, base + " META" + suf), fon_si_meta);
         }
     }
 }
@@ -5904,9 +6533,13 @@ void REKS::print_state_natural(
     // active_orbital_labels() dereferences epsilon_a_.
     if (!epsilon_a_) return;
 
-    const std::string ml = reks::report::method_label(
+    std::string ml = reks::report::method_label(
         sa_cassette_,
         static_cast<int>(cassette.K_indices.size()));
+    if (sa_cassette_.n_sectors() > 1) {
+        const int spin2 = catalog_.sector_entry(run_to_blob_[cassette.sector()]).spin2;
+        ml += "  " + reks::report::spin_tag(spin2);
+    }
 
     const std::vector<int>& slice_K = cassette.K_indices;
     auto slice_name = [&](int J) -> std::string {
@@ -6059,7 +6692,7 @@ void REKS::print_state_natural(
 }
 
 void REKS::register_natural_wfn_variables(
-    int K,
+    int K, int s,
     const reks::StateNaturalOrbitals& nos,
     bool primary_alias) {
     const int n_si = nos.n_states;
@@ -6068,9 +6701,10 @@ void REKS::register_natural_wfn_variables(
 
     const std::string suf_K = " K=" + std::to_string(K);
 
+    // Run sector s qualifies every name for s > 0; s == 0 stays byte-stable.
     auto record = [&](const std::string& base_with_state, SharedMatrix M) {
-        set_array_variable(base_with_state + suf_K, M);
-        if (primary_alias) set_array_variable(base_with_state, M);
+        set_array_variable(sector_psivar_name(s, base_with_state + suf_K), M);
+        if (primary_alias) set_array_variable(sector_psivar_name(s, base_with_state), M);
     };
 
     {
@@ -6233,12 +6867,12 @@ void REKS::print_fon_table(const reks::studio::Cassette& cassette) const {
     // cassette: a tag enters if any generation activates a geminal in it.
     std::vector<int> scheme_tags;
     for (int gen = 0; gen < n_gen; ++gen)
-        for (int g : cassette.geminals_active[gen])
+        for (int g : cassette.geminals_active_gen(gen))
             add_unique(scheme_tags, tpl_tab[g].scheme);
     std::sort(scheme_tags.begin(), scheme_tags.end());
 
     auto gen_has_tag = [&](int gen, int tag) {
-        for (int g : cassette.geminals_active[gen])
+        for (int g : cassette.geminals_active_gen(gen))
             if (tpl_tab[g].scheme == tag) return true;
         return false;
     };
@@ -6250,7 +6884,7 @@ void REKS::print_fon_table(const reks::studio::Cassette& cassette) const {
         std::string out;
         std::vector<std::pair<int, int>> seen;
         for (int gen = 0; gen < n_gen; ++gen) {
-            for (int g : cassette.geminals_active[gen]) {
+            for (int g : cassette.geminals_active_gen(gen)) {
                 const auto& gem = tpl_tab[g];
                 if (gem.scheme != tag) continue;
                 std::pair<int, int> pr{gem.orbitals[0], gem.orbitals[1]};
@@ -6265,17 +6899,18 @@ void REKS::print_fon_table(const reks::studio::Cassette& cassette) const {
 
     // Geminal -> FONs by orbital position for one (generation, scheme tag).
     // `filled[k]` flags orbitals that participate in any pair of the scheme. FONs
-    // read from the global reel_.fon_state by catalog geminal index g.
+    // read from the owning SI cassette's sector snapshot by catalog geminal index g.
     auto build_fon = [&](int gen, int tag) {
         std::vector<double> fon(n_active, 0.0);
         std::vector<int> filled(n_active, 0);
-        for (int g : cassette.geminals_active[gen]) {
+        const auto& cass_fons = reel_.fon_state[cassette.sector()];
+        for (int g : cassette.geminals_active_gen(gen)) {
             const auto& tmpl = tpl_tab[g];
             if (tmpl.scheme != tag) continue;
             const int p = tmpl.orbitals[0];
             const int q = tmpl.orbitals[1];
             if (p < 0 || p >= n_active || q < 0 || q >= n_active) continue;
-            const auto& fon_g = reel_.fon_state.layers[gen][g];
+            const auto& fon_g = cass_fons.layers[gen][g];
             fon[p] = fon_g.p;
             fon[q] = fon_g.q;
             filled[p] = 1;
@@ -6325,9 +6960,9 @@ void REKS::print_fon_table(const reks::studio::Cassette& cassette) const {
         for (int gen = 0; gen < n_gen; ++gen) {
             if (!gen_has_tag(gen, tag)) continue;
             auto [fon, filled] = build_fon(gen, tag);
-            char header[32];
-            std::snprintf(header, sizeof(header), "%c-FON (Scheme%d)",
-                          reks::studio::generation_letter(gen), tag);
+            const std::string chan = reks::studio::fon_channel_name(gen, cassette.sector());
+            char header[40];
+            std::snprintf(header, sizeof(header), "%s-FON (Scheme%d)", chan.c_str(), tag);
             outfile->Printf("      %-13s", header);
             for (int k = 0; k < n_active; ++k) {
                 if (filled[k]) outfile->Printf(" %10.6f ", fon[k]);
@@ -6692,8 +7327,8 @@ void REKS::print_ipr_iteration_diagnostic(int iter, double g_orb_max) const {
 
     if (reks_debug_ >= 2 && catalog_.data) {
         std::vector<int> mo_to_unit(n_act, -1);
-        for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active[0].size()); ++u) {
-            int g = sa_cassette_.geminals_active[0][u];
+        for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active_gen(0).size()); ++u) {
+            int g = sa_cassette_.geminals_active_gen(0)[u];
             for (int orb : sa_cassette_.geminal_templates()[g].orbitals) mo_to_unit[orb] = u;
         }
         int idx = 0;

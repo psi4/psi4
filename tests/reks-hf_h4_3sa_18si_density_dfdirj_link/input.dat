@@ -7,24 +7,54 @@ TEST_NAME  = 'hf_h4_3sa_18si_density_dfdirj_link'
 R_VALUES   = [1.6]
 N_ATOMS    = 4
 OUT_DIR    = os.getcwd()
-OPTS       = {'basis': '6-31g(d)', 'scf_type': 'dfdirj+link', 'reference': 'reks', 'df_scf_guess': False, 'maxiter': 150, 'e_convergence': 8, 'd_convergence': 6, 'dft_grid_name': 'SG1', 'scf_initial_accelerator': 'NONE', 'scf_initial_start_diis_transition': 0.1, 'scf_initial_finish_diis_transition': 0.0001, 'diis': False, 'diis_start': 1, 'diis_max_vecs': 10, 'diis_rms_error': True, 'soscf': False, 'soscf_start_convergence': 0.01, 'damping_percentage': 0.0, 'level_shift_cutoff': 0.0, 'reks_debug': 1, 'fail_on_maxiter': False, 'level_shift': 0.6, 'level_shift_adapt': True, 'reks_use_trah': True, 'reks_gvb_diis': False, 'guess': 'SAD', 'reks': [4, 4, 0], 'reks_sa_weights': [0.3333333333333333, 0.3333333333333333, 0.3333333333333333], 'reks_m_fon': 1.99999999, 'screening': 'density'}
+OPTS       = {'basis': '6-31g(d)', 'scf_type': 'dfdirj+link', 'reference': 'reks', 'df_scf_guess': False, 'maxiter': 150, 'e_convergence': 8, 'd_convergence': 6, 'dft_grid_name': 'SG1', 'scf_initial_accelerator': 'NONE', 'scf_initial_start_diis_transition': 0.1, 'scf_initial_finish_diis_transition': 0.0001, 'diis': False, 'diis_start': 1, 'diis_max_vecs': 10, 'diis_rms_error': True, 'soscf': False, 'soscf_start_convergence': 0.01, 'damping_percentage': 0.0, 'level_shift_cutoff': 0.0, 'reks_debug': 1, 'fail_on_maxiter': False, 'level_shift': 0.6, 'level_shift_adapt': True, 'reks_use_trah': True, 'reks_gvb_diis': False, 'guess': 'SAD', 'reks': [4, 4], 'reks_sa_weights': [0.3333333333333333, 0.3333333333333333, 0.3333333333333333], 'reks_m_fon': 1.99999999, 'screening': 'density'}
 FUNCTIONAL = 'hf'
 MODES      = ["cold", "read"]
 
 ATOL_E    = 1e-07
 ATOL_E_SI = 1e-05
 ATOL_FON  = 1e-05
+ATOL_GRAD = 1e-05
 PENALTY_TOL = 0.05
 
-REF = {'cold': {'R=1.6000': {'E_sa': -1.7505222735976564, 'n_iter': 35, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.8577888253160046, 'm1_1_3': 1.9888095155184442, 'n0_0_3': 1.9998253321157864, 'n0_1_2': 1.8089176363341073, 'n1_0_2': 1.9698315914122555, 'n1_1_3': 1.9978966078765192}, 'E_si': {'K0_S0': -2.056864753330857, 'K0_S1': -1.9071641202364482, 'K0_S10': -1.2929857224841312, 'K0_S11': -1.2132649052605946, 'K0_S12': -1.097937072904729, 'K0_S13': -1.088853335114544, 'K0_S14': -0.9751007813848652, 'K0_S15': -0.7817444153324073, 'K0_S2': -1.7547071428209486, 'K0_S3': -1.6700254361785511, 'K0_S4': -1.5884886277209715, 'K0_S5': -1.5748486436820417, 'K0_S6': -1.5633007181197878, 'K0_S7': -1.417898046529643, 'K0_S8': -1.4009296670295017, 'K0_S9': -1.2972068841590472}}}}
+REF = {'cold': {'R=1.6000': {'E_sa': -1.7505222735976547, 'n_iter': 35, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.8577888253417143, 'm1_1_3': 1.9888095155200285, 'n0_0_3': 1.9998253321158241, 'n0_1_2': 1.8089176363213628, 'n1_0_2': 1.9698315921792775, 'n1_1_3': 1.9978966078785354}, 'E_si': {'K0_S0': -2.056864753362678, 'K0_S1': -1.9071641200769371, 'K0_S10': -1.292985722490548, 'K0_S11': -1.2132649052532782, 'K0_S12': -1.0979370729179794, 'K0_S13': -1.0888533351184968, 'K0_S14': -0.9751007814198123, 'K0_S15': -0.7817444153166342, 'K0_S2': -1.7547071428231857, 'K0_S3': -1.6700254361951106, 'K0_S4': -1.588488627723965, 'K0_S5': -1.5748486437143427, 'K0_S6': -1.5633007181194734, 'K0_S7': -1.417898046572157, 'K0_S8': -1.4009296669257958, 'K0_S9': -1.2972068841589368}}}}
 
 
 def make_mol(R):
-    lines = ["0 1"]
+    # charge 0. Multiplicity: canonical Ms (even-N: 1, odd-N: 2).
+    _reks = OPTS['reks']
+    _mult = 1 if _reks[0] % 2 == 0 else 2
+    lines = [f"0 {_mult}"]
     for i in range(N_ATOMS):
         lines.append(f"H  0.0  0.0  {i * R:.6f}")
     lines.append("symmetry c1")
     return psi4.geometry("\n".join(lines))
+
+
+def _n_sectors(wfn):
+    if wfn.has_scalar_variable("REKS N SECTORS"):
+        return int(round(wfn.scalar_variable("REKS N SECTORS")))
+    return 1
+
+
+def _sec_name(s, base):
+    # Mirror of runtime sector_psivar_name: s==0 -> base; s>0 ->
+    # "REKS SECTOR s " + (base minus leading "REKS ").
+    if s == 0:
+        return base
+    tail = base[5:] if base.startswith("REKS ") else base
+    return f"REKS SECTOR {s} {tail}"
+
+
+def _sec_pfx(s, pfx):
+    return pfx if s == 0 else f"s{s}_{pfx}"
+
+
+def _sector_of_K(wfn, K, n_sec):
+    for s in range(n_sec):
+        if wfn.has_array_variable(_sec_name(s, f"SSR ENERGIES K={K}")):
+            return s
+    return 0
 
 
 def _si_K_list(wfn):
@@ -33,12 +63,12 @@ def _si_K_list(wfn):
     return [int(round(x)) for x in wfn.array_variable("SSR SI LIST").np.flatten()]
 
 
-def _physical_mask(wfn, K, n_si):
+def _physical_mask(wfn, K, n_si, s=0):
     """State I is physical iff every natural occupation lies within
     [-PENALTY_TOL, 2 + PENALTY_TOL]. Mirrors zvalide/test.py so the ctest
     physical-state set is identical to the one stored in REF. Without per-state
     nat-occ every state is physical."""
-    name = f"SSR NATURAL OCCUPATIONS K={K}"
+    name = _sec_name(s, f"SSR NATURAL OCCUPATIONS K={K}")
     if not wfn.has_array_variable(name):
         return [True] * n_si
     occ = wfn.array_variable(name).np
@@ -73,18 +103,36 @@ def _collect_fons(wfn):
     for K in _si_K_list(wfn):
         fon.update(_read_fon_block(wfn, f"REKS FON K={K}", f"REKS FON META K={K}", "n"))
         fon.update(_read_fon_block(wfn, f"REKS M_FON K={K}", f"REKS M_FON META K={K}", "m"))
+    # sectors s>0: qualified "REKS SECTOR s <tail>", keys carry s{s}_ prefix.
+    _nsec = _n_sectors(wfn)
+    _GENS = [("REKS FON", "n"), ("REKS M_FON", "m"), ("REKS U_FON", "u"),
+             ("REKS V_FON", "v"), ("REKS W_FON", "w")]
+    for s in range(1, _nsec):
+        for base, pfx in _GENS:
+            nm = _sec_name(s, base)
+            fon.update(_read_fon_block(wfn, nm, nm + " META", _sec_pfx(s, pfx)))
+    for K in _si_K_list(wfn):
+        s = _sector_of_K(wfn, K, _nsec)
+        if s == 0:
+            continue
+        for base, pfx in _GENS:
+            nm = _sec_name(s, f"{base} K={K}")
+            mt = _sec_name(s, f"{base} META K={K}")
+            fon.update(_read_fon_block(wfn, nm, mt, _sec_pfx(s, pfx)))
     return fon
 
 
 def _collect_e_si(wfn):
     out = {}
+    n_sec = _n_sectors(wfn)
     for K in _si_K_list(wfn):
-        name = f"SSR ENERGIES K={K}"
+        s = _sector_of_K(wfn, K, n_sec)
+        name = _sec_name(s, f"SSR ENERGIES K={K}")
         if not wfn.has_array_variable(name):
             continue
         E = wfn.array_variable(name).np.flatten()
         n_si = len(E)
-        mask = _physical_mask(wfn, K, n_si)
+        mask = _physical_mask(wfn, K, n_si, s)
         for I in range(n_si):
             if mask[I]:
                 out[f"K{K}_S{I}"] = float(E[I])
@@ -106,13 +154,26 @@ def run_point(R, mode, prev_backup):
     else:
         opts["guess"] = "sad"
     psi4.set_options(opts)
-    E, wfn = psi4.energy(FUNCTIONAL, return_wfn=True)
+    if any(OPTS.get("si_reks_grad", [])):
+        # SI-gradient test: gradient() routes to the analytic per-state
+        # response gradient (SI_REKS_GRAD orders). E_sa stays the ensemble.
+        G, wfn = psi4.gradient(FUNCTIONAL, return_wfn=True)
+        E = wfn.scalar_variable("SCF TOTAL ENERGY")
+        grad = {}
+        for a in range(G.rows(0)):
+            for x, ax in enumerate("xyz"):
+                grad[f"a{a}_{ax}"] = float(G.get(a, x))
+    else:
+        E, wfn = psi4.energy(FUNCTIONAL, return_wfn=True)
+        grad = {}
     rec = {
         "E_sa":   float(E),
         "n_iter": int(wfn.iteration_),
         "fon":    _collect_fons(wfn),
         "E_si":   _collect_e_si(wfn),
     }
+    if grad:
+        rec["grad"] = grad
     src_npy = wfn.get_scratch_filename(180) + ".npy"
     backup = None
     if os.path.exists(src_npy):
@@ -139,6 +200,11 @@ def _check(prefix, rec, ref):
         if got is None:
             raise AssertionError(f"{prefix} E_si[{k}] missing")
         compare_values(v, got, ATOL_E_SI, f"{prefix} E_si[{k}]")  #TEST
+    for k, v in ref.get("grad", {}).items():
+        got = rec.get("grad", {}).get(k)
+        if got is None:
+            raise AssertionError(f"{prefix} grad[{k}] missing")
+        compare_values(v, got, ATOL_GRAD, f"{prefix} grad[{k}]")  #TEST
     # Set equality: no extra physical SI state may appear (rank-increase
     # regression). rec E_si uses the same penalty filter as REF, so any key in
     # rec but not REF is a genuinely new physical eigenstate, not a sentinel.

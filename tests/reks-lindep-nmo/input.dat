@@ -18,7 +18,7 @@ set s_tolerance 1.0e-3       # drop the near-null overlap combination -> Nmo < N
 
 reks_opts = {
     'reference':          'reks',
-    'reks':               [2, 2, 0],
+    'reks':               [2, 2],
     'reks_sa_weights':    [0.5, 0.5],
     'dft_grid_name':      'SG1',
     'level_shift':        0.6,

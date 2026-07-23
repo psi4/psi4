@@ -45,13 +45,13 @@ namespace report {
 std::string input_usage_examples() {
     return
 "\n"
-"  How to set up a REKS calculation ([N, M, S] = active electrons,\n"
-"  active orbitals, 2*total spin):\n"
+"  How to set up a REKS calculation ([N, M] = active electrons,\n"
+"  active orbitals):\n"
 "\n"
 "  Python API:\n"
 "      psi4.set_options({\n"
 "          'reference':       'reks',\n"
-"          'reks':            [4, 4, 0],\n"
+"          'reks':            [4, 4],\n"
 "          'sa_reks_configs': ['PPS1', 'OSS1', 'OSS2'],\n"
 "          'sa_reks_weights': [0.5, 0.25, 0.25],\n"
 "          'si_reks_configs': [['PPS1', 'OSS1'], ['PPS2', 'OSS3']],\n"
@@ -61,7 +61,7 @@ std::string input_usage_examples() {
 "  PSithon (.dat) input:\n"
 "      set {\n"
 "          reference        reks\n"
-"          reks             [ 4, 4, 0 ]\n"
+"          reks             [ 4, 4 ]\n"
 "          sa_reks_configs  [ PPS1, OSS1, OSS2 ]\n"
 "          sa_reks_weights  [ 0.5, 0.25, 0.25 ]\n"
 "          si_reks_configs  [ [PPS1, OSS1], [PPS2, OSS3] ]\n"
@@ -70,7 +70,11 @@ std::string input_usage_examples() {
 "\n"
 "  Optional: sa_reks_configs and si_reks_configs default to the variant's\n"
 "  built-in pool; sa_reks_weights defaults to a uniform average; sa_reks_extra\n"
-"  adds raw determinants [alpha(M)|beta(M)] to the SA ensemble only.\n";
+"  adds raw determinants [alpha(M)|beta(M)] to the SA ensemble only.\n"
+"\n"
+"  Bulk tokens (in place of indices/names): 'full' selects the whole manifold\n"
+"  config block, a config type ('PPS', 'OSS', ...) selects every config of that\n"
+"  type, e.g. si_reks_configs [['full']] or [['PPS', 'OSS']].\n";
 }
 
 void input_error(const std::string& detail, bool show_usage) {
@@ -90,10 +94,10 @@ std::string orbital_label(int p) {
     return std::string(1, static_cast<char>('a' + p));
 }
 
-std::string microstate_label(const studio::Cassette& cassette, int L) {
-    if (L < 0 || L >= cassette.n_total_microstates()) return "";
-    const auto& ms = cassette.microstate(L);
-    const int N = cassette.n_active_orbitals();
+std::string microstate_label(const studio::Cassette& sa_cassette, int L) {
+    if (L < 0 || L >= sa_cassette.n_total_microstates()) return "";
+    const auto& ms = sa_cassette.microstate(L);
+    const int N = sa_cassette.n_active_orbitals();
     std::string s = "|";
     bool first = true;
     for (int i = 0; i < N; ++i) {
@@ -121,11 +125,11 @@ std::string si_config_name(const studio::Cassette& cassette, int K) {
     return "cfg" + std::to_string(K);
 }
 
-std::string method_label(const studio::Cassette& sa_pool, int n_si) {
-    const int n_sa = static_cast<int>(sa_pool.K_indices.size())
-                   + sa_pool.n_extra_microstates();
+std::string method_label(const studio::Cassette& sa_cassette, int n_si) {
+    const int n_sa = static_cast<int>(sa_cassette.K_indices.size())
+                   + sa_cassette.n_extra_microstates();
     // Assumes REKS(N,N): the (M,M) label uses n_active_orbitals as electron count.
-    const int M = sa_pool.n_active_orbitals();
+    const int M = sa_cassette.n_active_orbitals();
     std::string s;
     if (n_si > 0 && n_si != n_sa) s = std::to_string(n_si) + "SI-";
     s += std::to_string(n_sa) + "SA-REKS(" + std::to_string(M) + "," +
@@ -133,9 +137,6 @@ std::string method_label(const studio::Cassette& sa_pool, int n_si) {
     return s;
 }
 
-namespace {
-
-// Multiplicity name for total spin given as 2S (mult = 2S + 1).
 std::string spin_name(int spin2) {
     static const char* const names[] = {"singlet", "doublet", "triplet",
                                          "quartet", "quintet", "sextet", "septet"};
@@ -143,6 +144,15 @@ std::string spin_name(int spin2) {
     if (mult >= 1 && mult <= 7) return names[mult - 1];
     return "2S+1=" + std::to_string(mult);
 }
+
+std::string spin_tag(int spin2) {
+    std::string name = spin_name(spin2);
+    if (!name.empty() && name[0] >= 'a' && name[0] <= 'z')
+        name[0] = static_cast<char>(name[0] - 'a' + 'A');
+    return "2S=" + std::to_string(spin2) + " (" + name + ")";
+}
+
+namespace {
 
 // Config wavefunction definition, or empty when the variant carries none.
 std::string config_def(const studio::Cassette& c, int K) {
@@ -181,7 +191,25 @@ void print_studio_setup(const studio::Cassette& sa, int spin, int n_core,
     outfile->Printf("\n\n");
 }
 
-void print_pairing_schemes(const studio::Cassette& sa) {
+void print_sector_map(const std::vector<int>& sector_2S,
+                      const std::vector<int>& sa_counts,
+                      const std::vector<int>& si_counts,
+                      const std::vector<int>& n_generations) {
+    outfile->Printf("    REKS Sector Map\n");
+    outfile->Printf("    ---------------\n");
+    for (size_t s = 0; s < sector_2S.size(); ++s) {
+        const std::string sa = sa_counts[s] > 0
+            ? "SA configs " + std::to_string(sa_counts[s]) : std::string("SA-empty");
+        const std::string si = si_counts[s] > 0 ? std::to_string(si_counts[s])
+                                                : std::string("-");
+        outfile->Printf("      sector %d : 2S=%d  %-13s SI cassettes %-3s generations %d\n",
+                        static_cast<int>(s), sector_2S[s], sa.c_str(), si.c_str(),
+                        n_generations[s]);
+    }
+    outfile->Printf("\n");
+}
+
+void print_pairing_schemes(const studio::Cassette& sa, bool show_triplet) {
     outfile->Printf("    Pairing schemes (GVB(2,2) geminal pairs)\n\n");
 
     const studio::GeminalTemplate* tpl = sa.geminal_templates();
@@ -215,12 +243,19 @@ void print_pairing_schemes(const studio::Cassette& sa) {
     outfile->Printf("          Singlet open-shell\n");
     outfile->Printf("            Psi_1(p,q) = +1/sqrt(2.0) * |p,q_|\n");
     outfile->Printf("                         +1/sqrt(2.0) * |q,p_|\n");
+    if (show_triplet) {
+        outfile->Printf("          Triplet open-shell\n");
+        outfile->Printf("            Psi_To(p,q) = +1/sqrt(2.0) * |p,q_|\n");
+        outfile->Printf("                          -1/sqrt(2.0) * |q,p_|  [ms=0]\n");
+    }
     outfile->Printf("          FON constraint: n_p + n_q = 2.0\n\n");
 }
 
-void print_sa_pool(const studio::Cassette& sa) {
+void print_sa_pool(const studio::Cassette& sa_cassette) {
     outfile->Printf("    SA pool\n");
     outfile->Printf("    -------\n\n");
+
+    const studio::Cassette& sa = sa_cassette;
 
     // Collect rows first so the config column sizes to the widest name in the pool.
     struct Row { std::string k, name, def, ename; double w; };
@@ -232,10 +267,10 @@ void print_sa_pool(const studio::Cassette& sa) {
         const std::string name = si_config_name(sa, K);
         rows.push_back({std::to_string(K), name, config_def(sa, K), name, w});
     }
-    for (int e = 0; e < sa.n_extra_microstates(); ++e) {
-        const double w = sa.extra_weights[e];
+    for (int e = 0; e < sa_cassette.n_extra_microstates(); ++e) {
+        const double w = sa_cassette.extra_weights[e];
         wsum += w;
-        const std::string label = microstate_label(sa, sa.n_catalog_microstates() + e);
+        const std::string label = microstate_label(sa_cassette, sa_cassette.n_catalog_microstates() + e);
         rows.push_back({"", "Extra" + std::to_string(e + 1),
                         "A[(core) " + label + "]", label, w});
     }
@@ -257,10 +292,11 @@ void print_sa_pool(const studio::Cassette& sa) {
     outfile->Printf("\n");
 }
 
-void print_sa_energy_decomposition(const studio::Cassette&    sa,
+void print_sa_energy_decomposition(const studio::Cassette&    sa_cassette,
                                    const std::vector<double>& e_config,
                                    const std::vector<double>& e_extra,
                                    double e_sa, double e_pen, double e_vv10) {
+    const studio::Cassette& sa = sa_cassette;
     struct Row { std::string name; double w, e; };
     std::vector<Row> rows;
     for (size_t i = 0; i < sa.K_indices.size(); ++i) {
@@ -268,9 +304,9 @@ void print_sa_energy_decomposition(const studio::Cassette&    sa,
         rows.push_back({si_config_name(sa, K), sa.w_configs[K],
                         i < e_config.size() ? e_config[i] : 0.0});
     }
-    for (int e = 0; e < sa.n_extra_microstates(); ++e) {
-        const std::string label = microstate_label(sa, sa.n_catalog_microstates() + e);
-        rows.push_back({label, sa.extra_weights[e],
+    for (int e = 0; e < sa_cassette.n_extra_microstates(); ++e) {
+        const std::string label = microstate_label(sa_cassette, sa_cassette.n_catalog_microstates() + e);
+        rows.push_back({label, sa_cassette.extra_weights[e],
                         e < static_cast<int>(e_extra.size()) ? e_extra[e] : 0.0});
     }
     if (rows.empty()) return;
@@ -306,9 +342,11 @@ void print_sa_energy_decomposition(const studio::Cassette&    sa,
 }
 
 void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
-                   const studio::Cassette& sa) {
-    std::vector<int> sa_set(sa.K_indices);
+                   const studio::Cassette& sa_cassette,
+                   const std::vector<int>& sector_2S) {
+    std::vector<int> sa_set(sa_cassette.K_indices);
     std::sort(sa_set.begin(), sa_set.end());
+    const bool multi_sector = sa_cassette.n_sectors() > 1;
 
     // A cassette whose config set equals the SA pool merely reproduces it;
     // print only the genuine SI cassettes.
@@ -325,9 +363,15 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
     for (size_t e : show) {
         const studio::Cassette& c = si_cassettes[e];
         const int dim = static_cast<int>(c.K_indices.size());
+        std::string label = method_label(sa_cassette, dim);
+        if (multi_sector) {
+            const int s = c.sector();
+            const int spin2 = (s >= 0 && s < static_cast<int>(sector_2S.size()))
+                                  ? sector_2S[s] : 0;
+            label += "  " + spin_tag(spin2);
+        }
         outfile->Printf("      cassette  dim  label\n");
-        outfile->Printf("      %-8zu  %-4d %s\n", e, dim,
-                        method_label(sa, dim).c_str());
+        outfile->Printf("      %-8zu  %-4d %s\n", e, dim, label.c_str());
 
         int wname = 6;  // size the config column to the widest pool name
         for (int K : c.K_indices)
@@ -372,7 +416,7 @@ void print_excitation_energies(const reks::SIResult& sir) {
     outfile->Printf("    -----------------------------\n");
 }
 
-void print_microstate_energies(const studio::Cassette&      cassette,
+void print_microstate_energies(const studio::Cassette&      sa_cassette,
                                const std::vector<int>&    studio_L_indices,
                                const std::vector<double>& E_L) {
     const int n = static_cast<int>(studio_L_indices.size());
@@ -381,7 +425,7 @@ void print_microstate_energies(const studio::Cassette&      cassette,
     std::vector<std::string> labels(n);
     int max_w = 0;
     for (int k = 0; k < n; ++k) {
-        labels[k] = microstate_label(cassette, studio_L_indices[k]);
+        labels[k] = microstate_label(sa_cassette, studio_L_indices[k]);
         max_w = std::max(max_w, static_cast<int>(labels[k].size()));
     }
 

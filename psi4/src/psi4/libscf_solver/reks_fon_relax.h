@@ -43,17 +43,21 @@ struct Result {
     std::array<std::vector<studio::GeminalFON>, studio::kMaxGen> layers;
 };
 
-/// State-specific FON relaxation for one si_cassette.
-/// Relaxes every geminal this SI cassette adds on top of the SCF pool
-/// (SI.active \ SA.active). Geminals in sa_cassette's active set keep their
-/// SA-converged FON (re-relaxing destroys the SA minimum). fons_initial is not
-/// mutated.
+/// State-specific FON relaxation for one si_cassette (all its configs in run
+/// sector sa_sector). Relaxes every geminal this SI cassette adds on top of the
+/// SCF pool for that sector (SI.active \ SA.geminals_active[sa_sector]). Geminals
+/// in that sector's SA active set keep their SA-converged FON (re-relaxing
+/// destroys the SA minimum). fons_initial is not mutated.
+/// sa_sector: run sector ordinal whose SA active set is frozen (the SI cassette's
+/// sector). At frozen orbitals the sectors decouple, so each sector's SI-only FONs
+/// relax independently over that sector's snapshot.
 /// E_L: per-microstate energy vector, global-L indexed.
 /// symmetrize: when true, fold symmetry-partner geminal FONs (E_K swap-invariant)
 /// onto one shared value; when false, each geminal FON is minimised per config.
 /// debug_level: 0 = silent; >=1 prints the NR relaxation trace.
 Result optimize(const studio::Cassette&      si_cassette,
                            const studio::Cassette&      sa_cassette,
+                           int                        sa_sector,
                            const studio::FONSnapshot&   fons_initial,
                            const std::vector<double>& E_L,
                            bool                       symmetrize,

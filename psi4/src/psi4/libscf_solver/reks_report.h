@@ -52,16 +52,24 @@ std::string orbital_label(int p);
 
 /// Determinant string for global microstate L (catalog then runtime extras),
 /// e.g. "|a,b_|". Returns "" when L is outside [0, n_total_microstates).
-std::string microstate_label(const studio::Cassette& cassette, int L);
+std::string microstate_label(const studio::Cassette& sa_cassette, int L);
 
 /// Catalog SI config display name for global config index K, else "cfg<K>".
 std::string si_config_name(const studio::Cassette& cassette, int K);
 
 /// Compound method label "<K>SI-<L>SA-REKS(N,M)", e.g. "18SI-3SA-REKS(4,4)".
-/// n_sa is derived from sa_pool: configs + runtime extra determinants (extras
-/// carry an SA weight, so they count as SA states). Drops SI prefix when
-/// n_si == 0 or n_si == n_sa. n_si = SI state count (the SI cassette dimension).
-std::string method_label(const studio::Cassette& sa_pool, int n_si);
+/// n_si = SI cassette dimension; n_sa = SA cassette configs + runtime extra
+/// determinants (extras carry an SA weight, so they count as SA states).
+/// Drops the SI prefix when n_si == 0 or n_si == n_sa.
+std::string method_label(const studio::Cassette& sa_cassette, int n_si);
+
+/// Multiplicity name for total spin given as 2S (mult = 2S + 1): "singlet",
+/// "triplet", ...; "2S+1=<mult>" beyond the named range.
+std::string spin_name(int spin2);
+
+/// Spin tag "2S=<2S> (<Multiplicity>)", multiplicity name capitalized,
+/// e.g. "2S=2 (Triplet)".
+std::string spin_tag(int spin2);
 
 /// Adiabatic SI eigenstate energies (S0..S_{n-1}), one per physical state.
 /// No-op when sir.n_physical < 1.
@@ -72,13 +80,13 @@ void print_excitation_energies(const reks::SIResult& sir);
 
 /// Microstate energies sorted ascending. E_L is the global microstate energy
 /// array (indexed by global L); the k-th row reads E_L[studio_L_indices[k]].
-void print_microstate_energies(const studio::Cassette&      cassette,
+void print_microstate_energies(const studio::Cassette&      sa_cassette,
                                const std::vector<int>&    studio_L_indices,
                                const std::vector<double>& E_L);
 
 /// Joint Lagrangian eps_pq + (pq|st) table over canonical orbital pairs.
 /// ERI cells render as "-" placeholders when pair_eris is empty or its active
-/// count != N (the eps_pq column always prints).
+/// count differs from cassette.n_active_orbitals() (the eps_pq column always prints).
 void print_lagrangian_eri_table(const studio::Cassette&               cassette,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris);
@@ -91,30 +99,41 @@ void print_studio_banner();
 void print_studio_setup(const studio::Cassette& sa, int spin, int n_core,
                         const std::vector<int>& active_mo_indices);
 
+/// "REKS Sector Map": one line per run sector with its 2S, SA config count
+/// ("SA-empty" for 0), SI cassette count ("-" for 0), and FON generations.
+/// All vectors are indexed by run sector ordinal.
+void print_sector_map(const std::vector<int>& sector_2S,
+                      const std::vector<int>& sa_counts,
+                      const std::vector<int>& si_counts,
+                      const std::vector<int>& n_generations);
+
 /// "Pairing schemes": each scheme's geminal orbital pairs followed by the
-/// canonical GVB(2,2) wavefunction legend.
-void print_pairing_schemes(const studio::Cassette& sa);
+/// canonical GVB(2,2) wavefunction legend. `show_triplet` adds the ms=0 triplet
+/// geminal Psi_To legend, printed only when the run carries a 2S>0 sector.
+void print_pairing_schemes(const studio::Cassette& sa, bool show_triplet);
 
 /// "SA pool": the K|config|weight|definition table over the SCF pool, runtime
 /// extra determinants as inline rows, weight sum, and the E[SA-REKS] equation.
-void print_sa_pool(const studio::Cassette& sa);
+void print_sa_pool(const studio::Cassette& sa_cassette);
 
 /// "=> SA-REKS Energy Decomposition <=": one row per config (and per runtime extra
 /// determinant) with weight, E(config) = sum_L C_L^{K} E_L, and w * E(config);
 /// the contributions sum to E[SA-REKS] = e_sa. `e_config` is parallel to
-/// sa.K_indices, `e_extra` parallel to the extra determinants. When e_pen or
+/// sa_cassette.K_indices, `e_extra` parallel to the extra determinants. When e_pen or
 /// e_vv10 is nonzero, appends IPR-penalty / VV10 / Total-Energy reconciliation rows.
-void print_sa_energy_decomposition(const studio::Cassette&    sa,
+void print_sa_energy_decomposition(const studio::Cassette&    sa_cassette,
                                    const std::vector<double>& e_config,
                                    const std::vector<double>& e_extra,
                                    double e_sa, double e_pen, double e_vv10);
 
 /// "SI pool": per SI cassette, a header (index, pool dim, method label via the
 /// cassette's OWN dim) and its K|config|definition table. A cassette whose config
-/// set equals the SA pool `sa` is skipped; the whole section is suppressed when no
-/// genuine SI cassette remains.
+/// set equals the SA pool is skipped; the whole section is suppressed when no
+/// genuine SI cassette remains. `sector_2S` (indexed by run sector) tags each
+/// cassette header with its 2S and multiplicity in multi-sector runs.
 void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
-                   const studio::Cassette& sa);
+                   const studio::Cassette& sa_cassette,
+                   const std::vector<int>& sector_2S);
 
 /// Print (nsi x nsi) row-major matrix `M`. When K_indices.size() == nsi, row/col
 /// labels are si_config_name(cassette, K_indices[i]); otherwise (including the
