@@ -37,6 +37,7 @@
 #include "reks_convergence.h"
 #include "reks_trah_solver.h"
 #include "reks_gradient_engine.h"
+#include "reks_fon_solver.h"
 #include "reks_gvb_diis.h"
 #include "reks_orbital_diis.h"
 #include "reks_diis_adapters.h"
@@ -44,11 +45,6 @@
 #include "reks_diis_outcome.h"
 #include "reks_diis_state.h"
 #include "reks_scf.h"
-#include "reks_si.h"
-#include "reks_rdm.h"
-#include "reks_naturals.h"
-#include "reks_report.h"
-#include "reks_fon_relax.h"
 #include "reks_symmetry.h"
 #include "psi4/libfock/v.h"
 #include <vector>
@@ -245,6 +241,7 @@ class REKS : public HF {
     int    ipr_guard_streak_           = 0;
     double ipr_guard_streak_start_ipr_ = -1.0;
     bool   ipr_guard_disabled_         = false;
+    int    ipr_guard_streak_limit_     = 10;  ///< REKS_DELOC_IPR_GUARD_STREAK_LIMIT
 
     /// Build S^{1/2}, ao2atom, atom_to_ao. Throws on non-c1 or singular S.
     void build_ipr_static_data();
@@ -256,6 +253,10 @@ class REKS : public HF {
     void compute_loewdin_populations(
         std::vector<std::vector<double>>& p_A,
         std::vector<std::vector<double>>& a_A) const;
+
+    /// Smallest active-MO participation ratio, PR_i = 1 / sum_A p_A(i)^2, over the
+    /// populations of compute_loewdin_populations. -1.0 when no active space is set.
+    double active_pr_min() const;
 
     /// Return E_pen = lambda * IPR_total. Populates last_ipr_{total,epen}.
     double compute_ipr_penalty_energy() const;
@@ -345,7 +346,8 @@ class REKS : public HF {
     int consecutive_bad_rho_ = 0;          ///< Consecutive rho < 0 events (triggers BFGS reset at 2)
 
     /// kDIIS: orbital-gradient DIIS at boundary stagnation (FON locked, kappa
-    /// converging slowly). Ref: Fischer, Almlof, J. Phys. Chem. 96, 9768 (1992) SO/DIIS, kappa-reset variant.
+    /// converging slowly). Ref: Fischer, Almlof, J. Phys. Chem. 1992, 96, 9768; SO/DIIS,
+    /// kappa-reset variant.
     std::vector<std::vector<double>> kdiis_g_history_;  ///< Ring buffer of orbital gradients (each n_rot)
     int kdiis_count_ = 0;              ///< Stored gradients in ring buffer (up to KDIIS_MAX_VEC)
     int kdiis_oldest_ = 0;             ///< Index of oldest entry in ring buffer
@@ -402,7 +404,7 @@ class REKS : public HF {
             set_fon_vector(fon_blocks_[b].s, fon_blocks_[b].gen, fons[b]);
     }
 
-    /// GVB-DIIS (Muller et al., J. Chem. Phys. 100, 1226 (1994)).
+    /// GVB-DIIS (Muller, T.; Shepard, R. J. Chem. Phys. 1994, 100, 1226).
     bool use_gvb_diis_ = false;                ///< Use GVB-DIIS convergence accelerator
     reks::ControllerState ctrl_state_;          ///< Activation x quiescence axes + landing accounting
     bool use_plain_ = false;                   ///< No accelerator: plain F_reks diag + FON Newton
@@ -412,6 +414,14 @@ class REKS : public HF {
     bool gvb_diis_had_swaps_ = false;          ///< Prev-iter orbital swaps occurred
     int gvb_diis_start_ = 5;                   ///< First iteration to use F^g (burn-in with F_reks)
     bool gvb_fon_initialized_ = false;         ///< First gvb_fon_step() call sets FON=1.0
+    int gvb_fon_step_swaps_ = 0;               ///< Column swaps made by the last gvb_fon_step()
+
+    /// Settings shared by both gvb_fon_step() micro-solves; block-local overrides are the
+    /// per-generation lower bound and the debug level.
+    reks::MicroSolverConfig fon_micro_cfg_;
+    /// Distance from a FON bound inside which the gen-0 multi-start scan calls a minimum
+    /// boundary-trapped and prefers the interior one.
+    double fon_micro_boundary_skin_ = 0.05;
 
     /// Best-iterate memento: the lowest-gorb iterate seen this SCF. Orbitals, FONs and engine
     /// frame form one consistent snapshot, captured and restored together.
@@ -419,20 +429,19 @@ class REKS : public HF {
     std::vector<std::vector<double>> gvb_best_fons_;  ///< [block][i] as capture_all_fons()
     reks::EngineMemento gvb_best_engine_memento_;
     double gvb_best_gorb_ = -1.0;                  ///< -1 = no best captured yet
-    double gvb_prev_gorb_ = -1.0;                  ///< gorb the next verdict compares against
     bool gvb_prev_did_extrap_ = false;
     int gvb_verdict_trips_ = 0;                    ///< Monitor-verdict rewinds this SCF
     int gvb_landing_count_ = 0;                    ///< Executed landings this SCF (any path)
     bool gvb_null_step_ = false;                   ///< One-shot: this iteration takes no step
-    double gvb_activation_gorb_ = -1.0;            ///< gorb at the ORBITAL activation frame (-1 = unset)
     double gvb_best_E_ = 0.0;                      ///< E_SA at the best iterate (valid when best is set)
 
-    /// Which single iterate the reported (E, Dnorm) pair describes: CURRENT = the live one,
+    /// Which single iterate the reported (E, gorb) pair describes: CURRENT = the live one,
     /// REJECTED (bad/bad) on a null-step rewind, BEST (best/best) on stand-on-best paths.
     enum class GvbReportWitness { CURRENT, REJECTED, BEST };
     GvbReportWitness gvb_report_witness_ = GvbReportWitness::CURRENT;
     bool gvb_report_E_override_armed_ = false;     ///< One-shot compute_E return override (BEST pair)
     double gvb_report_E_override_ = 0.0;
+    double gvb_report_gorb_ = 0.0;                 ///< ||g_orb||_F of the witnessed iterate (reported, not gated)
 
     /// Frobenius orbital gradient -> rms per matrix element (D_CONVERGENCE units).
     double gorb_rms(double gorb_fro) const { return gorb_fro / nmopi_[0]; }
@@ -441,6 +450,7 @@ class REKS : public HF {
     /// |dE| < E_CONVERGENCE and rms < D_CONVERGENCE hold. The streak counter itself
     /// lives in ctrl_state_, which every landing/restart path clears.
     int gvb_gate_streak_iter_ = -1;                ///< iteration_ of the last streak update
+    int gvb_gate_streak_req_ = 2;                  ///< REKS_GVB_GATE_STREAK option: confirmation depth
     double gvb_gate_E_cur_ = 0.0;                  ///< compute_E return this iteration
     double gvb_gate_E_prev_ = 0.0;                 ///< compute_E return the previous iteration
     double gvb_gate_dE_ = 0.0;                     ///< gvb_gate_E_cur_ - gvb_gate_E_prev_
@@ -448,7 +458,7 @@ class REKS : public HF {
     int gvb_gate_E_iter_ = -1;                     ///< iteration_ of the last energy record
 
     /// Restore the best iterate (orbitals, FONs, engine frame), flush the engine's DIIS history,
-    /// flag the null step, set the next verdict reference to gvb_best_gorb_, record the witness.
+    /// flag the null step, record the landing iteration and the witness.
     /// retain_history keeps the subspace minus its newest vector instead of flushing; for the
     /// frame-relative ORB history it holds only when the best memento anchor bitwise-matches
     /// the current anchor.
@@ -456,9 +466,9 @@ class REKS : public HF {
 
     /// Per-run convergence quality: wfn variables + the [QUALITY] trace line.
     void report_convergence_quality();
-    /// Apply the witness to the reported (E, Dnorm) pair: BEST publishes gvb_best_gorb_ through
-    /// gvb_diis_gorb_norm_ and arms the one-shot compute_E override with gvb_best_E_;
-    /// CURRENT/REJECTED disarm the override.
+    /// Apply the witness to the reported pair: gvb_report_gorb_ takes gvb_best_gorb_ under BEST,
+    /// which also arms the one-shot compute_E override with gvb_best_E_, and gvb_diis_gorb_norm_
+    /// under CURRENT/REJECTED, which disarm it. The gated member is never written here.
     void gvb_report_pair(GvbReportWitness witness);
 
     reks::DiisController diis_controller_;
@@ -472,8 +482,8 @@ class REKS : public HF {
     using QuiesceLadder = reks::ControllerState::Rung;
     double diis_orb_base_map_damp_ = 0.6;          ///< ORB re-anchored base-map damping alpha
 
-    /// Orbital-rotation DIIS (Ionova & Carter, J. Chem. Phys. 102, 1251 (1995); Sethio et al.,
-    /// J. Phys. Chem. A 128, 2472 (2024)); coexists with CFM (composite Fock matrix), selected
+    /// Orbital-rotation DIIS (Ionova; Carter, J. Chem. Phys. 1995, 102, 1251; Sethio et al.
+    /// J. Phys. Chem. A 2024, 128, 2472); coexists with CFM (composite Fock matrix), selected
     /// by REKS_DIIS_FORMULATION = ORBITAL (default) or CFM.
     enum class DIISFormulation { CFM, ORBITAL };
     DIISFormulation diis_formulation_ = DIISFormulation::ORBITAL;
@@ -488,10 +498,129 @@ class REKS : public HF {
     /// Previous ORBITAL step's cap-fire flag.
     bool orbital_cap_fired_this_iter_ = false;
 
-    /// Full orbital-gradient norm over all rotation pairs (aa, ca, cv, av).
-    double compute_full_gradient_norm(SharedMatrix F_gen) const;
+    /// Norm of the packed non-redundant generator carrying the orbitals from the previous
+    /// GVB-DIIS iterate to the current one, K1 = (U - U^T)/2 with U = Ca_prev^T S Ca_, masked
+    /// to the ca/cv/av/aa blocks. One definition for both formulations: on CFM the
+    /// diagonalization gives Ca_ = Ca_prev U, so U is recovered exactly; on ORBITAL it is the
+    /// first-order generator of the same movement, read off the orbitals rather than off the
+    /// anchor-relative cumulative kappa, which no epoch then has to guard.
+    double gvb_step_norm(SharedMatrix Ca_prev) const;
 
-    /// Single NR step for FON with trust region + boundary guard (GVB-DIIS mode).
+    SharedMatrix gvb_prev_Ca_;                     ///< previous iterate's orbitals
+    double gvb_step_norm_ = -1.0;                  ///< this iterate's step norm (-1 = no sample)
+    double gvb_prev_step_norm_ = -1.0;             ///< previous sample
+    double gvb_prev_gorb_ = -1.0;                  ///< ||g_orb||_F of the previous sample
+
+    /// Per-block Frobenius norms and max|g| of the orbital gradient, accumulated beside the
+    /// running total of compute_full_gradient_norm().
+    struct GradientBlocks {
+        double aa = 0.0;
+        double ca = 0.0;
+        double cv = 0.0;
+        double av = 0.0;
+        double max_abs = 0.0;
+    };
+
+    /// Full orbital-gradient norm over all rotation pairs (aa, ca, cv, av), with the
+    /// same-role inter-geminal rotations projected out of the aa block. A non-null blocks
+    /// receives the per-block breakdown of the same pass.
+    double compute_full_gradient_norm(SharedMatrix F_gen, GradientBlocks* blocks = nullptr) const;
+
+    /// Determined (non-variational) rotations of the active space, flagged over the
+    /// active-active i<j lexicographic packing: 1 for a pair of orbitals carrying the same
+    /// role in two different geminals, 0 otherwise. Length n_act*(n_act-1)/2, all zero when
+    /// fewer than two geminals are open (a single geminal has no same-role partner).
+    std::vector<char> same_role_aa_frozen() const;
+
+    /// AO Fock of the uniform active density: h + J[2 D_core + q sum_k D_k]
+    /// - x_alpha K[D_core + (q/2) sum_k D_k], q = N_act/n_act. The active part of the
+    /// density is a multiple of the active-space projector, so the operator is invariant
+    /// under every active-active rotation. Reuses the reel J/K cache; no JK build.
+    /// Null when that cache is absent (pre-first-Fock, or no exact exchange).
+    SharedMatrix build_uniform_active_fock() const;
+
+    /// ||V - I||_F of the canonicalizing rotation the live orbitals still owe, measured where
+    /// convergence is reported. Zero at its fixed point, where the role blocks of the
+    /// uniform-density Fock are diagonal in the live orbitals.
+    double canon_residual_ = 0.0;
+
+    /// Block-diagonal active-space rotation V taking the active orbitals to the eigenvectors
+    /// of build_uniform_active_fock() inside each role block (role r = orbitals[r] of every
+    /// geminal), ascending eigenvalue against ascending MO index. This fixes the same-role
+    /// inter-geminal frame as a function of the geometry and the core/active spans alone.
+    /// Null when the reel J/K cache is absent or fewer than two geminals are open.
+    /// eigs / offdiag_norm, when non-null, receive the role-block eigenvalues in role order
+    /// and the Frobenius norm of the role blocks' off-diagonal part.
+    SharedMatrix same_role_canonicalizer(std::vector<double>* eigs = nullptr,
+                                         double* offdiag_norm = nullptr) const;
+
+    /// Rotates the active orbitals of Ca_ (and Ca_ref_ on the ORBITAL-DIIS path) by
+    /// same_role_canonicalizer(). No-op when that returns null.
+    void canonicalize_same_role_frame();
+
+    /// Curvature inputs of the packed Newton denominator, in the OrbitalDIISEngine layout.
+    /// Empty on a gradient-only probe, where the denominator is discarded.
+    struct NKCurvature {
+        std::vector<double> gamma_aa;
+        std::vector<double> gamma_ca;
+        std::vector<double> ipr_diag_aa;
+    };
+
+    /// Packed non-redundant rotation count in the OrbitalDIISEngine layout.
+    int nk_n_rot() const;
+
+    /// Bound state of every FON degree of freedom, ordered as capture_all_fons() flattened:
+    /// -1 at the lower bound, +1 at the upper bound, 0 free.
+    std::vector<int> nk_fon_active_set() const;
+
+    /// Reduced orbital gradient at Ca = nk_Ca_anchor_ * exp(K(kappa)), packed in the
+    /// compute_newton_rotation() layout. Reproduces the shipped form_D -> form_G -> form_F
+    /// chain, then restores Ca_, the FON state and the swap counters.
+    /// A non-null denom_out also harvests the shaped Newton denominator, which requires the
+    /// full-MO XC diagonal; a null one runs the cheaper gradient-only Fock build.
+    /// With commit set the probe keeps its point: Ca_, the relaxed FON and reel_ are left at
+    /// kappa, which is how the episode lands.
+    /// Returns false when a FON column swap or a FON active-set move makes the probe point
+    /// incomparable with the base point.
+    bool reduced_gradient_at(const std::vector<double>& kappa, const NKCurvature& curv,
+                             std::vector<double>& g_out, std::vector<double>* denom_out,
+                             bool commit = false);
+
+    /// H.v by one-sided finite difference of reduced_gradient_at(); v is normalized here,
+    /// g0 is the base-point gradient and is not recomputed.
+    bool nk_Hv(const std::vector<double>& v, const std::vector<double>& g0, double h,
+               const NKCurvature& curv, std::vector<double>& Hv_out);
+
+    SharedMatrix nk_Ca_anchor_;                ///< Rotation anchor of the probe frame
+    bool nk_probe_gradient_only_ = false;      ///< Probe Fock build skips the full-MO XC diagonal
+
+    /// KKT multiplier of every FON pinned at a bound, zero for a free one, ordered as
+    /// capture_all_fons() flattened. The multiplier is the unmasked FON gradient.
+    std::vector<double> nk_fon_kkt_multipliers() const;
+
+    /// miniTRAH episode at the current iterate: measures the finite-difference step, runs the
+    /// outer Newton loop on g(kappa) = 0 in its own rotation frame anchored here, and on a
+    /// non-zero accepted step lands Ca_, epsilon_a_ and reel_ at that point. Returns true
+    /// when it landed.
+    bool nk_run_episode(const NKCurvature& curv, const std::vector<double>& denom_live);
+
+    bool nk_enabled_ = false;                  ///< REKS_GVB_NK
+    int nk_trigger_ = 4;                       ///< REKS_GVB_NK_TRIGGER
+    int nk_min_landings_ = 3;                  ///< REKS_GVB_NK_MIN_LANDINGS
+    int nk_max_reject_ = 1;                    ///< REKS_GVB_NK_MAX_REJECT
+    int nk_fon_micro_ = 1;                     ///< REKS_GVB_NK_FON_MICRO
+    bool nk_require_active_fon_ = false;       ///< REKS_GVB_NK_REQUIRE_ACTIVE_FON
+    int nk_max_grad_ = 150;                    ///< REKS_GVB_NK_MAX_GRAD
+    int nk_max_macro_ = 10;                    ///< REKS_GVB_NK_MAX_MACRO
+    int nk_max_inner_ = 20;                    ///< REKS_GVB_NK_MAX_INNER
+    double nk_fd_h_ = 0.0;                     ///< REKS_GVB_NK_FD_H, 0 = measure at entry
+    double nk_exit_factor_ = 0.5;              ///< REKS_GVB_NK_EXIT_FACTOR
+    int nk_trigger_streak_ = 0;                ///< consecutive stall-signature iterations
+    int nk_trigger_streak_max_ = 0;            ///< longest streak of this SCF
+    bool nk_episode_done_ = false;             ///< an episode already ran this SCF
+    int nk_grad_evals_ = 0;                    ///< gradient evaluations spent by the episode
+
+    /// FON Newton solve with trust region + boundary guard (GVB-DIIS mode).
     void gvb_fon_step();
 
     /// Track E_SA across iterations: update last_computed_dE_, flag sign-flip oscillations.
@@ -511,10 +640,6 @@ class REKS : public HF {
     /// when absent.
     std::vector<std::array<SharedMatrix, reks::studio::kMaxGen>> guess_fon_upper_;
 
-    /// gen-0 READ-guess matrix for run sector s, or nullptr when absent.
-    [[nodiscard]] SharedMatrix guess_fon_sector(int s) const {
-        return (s >= 0 && s < static_cast<int>(guess_fon_.size())) ? guess_fon_[s] : nullptr;
-    }
     /// True when any run sector carries a gen-0 READ FON guess (trusted-basis sentinel).
     [[nodiscard]] bool has_read_fon_guess() const {
         for (const auto& m : guess_fon_) if (m) return true;
@@ -682,7 +807,7 @@ class REKS : public HF {
     GvbPairEris compute_pair_eris();
 
     /// Two-electron Hessian corrections gamma_aa and gamma_ca
-    /// (Muller et al., J. Chem. Phys. 100, 1226 (1994), Eq. 2.19).
+    /// (Muller, T.; Shepard, R. J. Chem. Phys. 1994, 100, 1226, Eq. 2.19).
     void compute_gamma_vectors(
         const GvbPairEris& pe,
         std::vector<double>& gamma_aa,
@@ -718,20 +843,11 @@ class REKS : public HF {
         guess_fon_[s] = fon;
     }
 
-    /// Read-only access to run sector s's READ-guess FON vector (nullptr if not set).
-    SharedMatrix guess_fon(int s = 0) const { return guess_fon_sector(s); }
-
     /// Seed a higher-generation (gen >= 1: m, u, v, w) active FON of run sector s from
     /// a saved wavefunction. Size must equal sa_cassette_.geminals_active_gen(gen).size().
     void guess_fon_upper(int gen, SharedMatrix fon, int s = 0) {
         if (s >= static_cast<int>(guess_fon_upper_.size())) guess_fon_upper_.resize(s + 1);
         guess_fon_upper_[s][gen] = fon;
-    }
-
-    /// Read-only access to run sector s's higher-generation READ-guess FON (nullptr if absent).
-    SharedMatrix guess_fon_upper(int gen, int s = 0) const {
-        return (s >= 0 && s < static_cast<int>(guess_fon_upper_.size()))
-            ? guess_fon_upper_[s][gen] : nullptr;
     }
 
     /// Total microstate count (Catalog basis).
@@ -850,6 +966,13 @@ class REKS : public HF {
     /// Active accelerators this SCF iter for `@REKS iter ...` status string;
     /// labels in {"CFM-GVB-DIIS","ORB-GVB-DIIS","TRAH","PLAIN","kDIIS"}, empty at iter<=0.
     [[nodiscard]] std::vector<std::string> get_iter_accel_labels() const;
+
+    /// True while the GVB-DIIS joint (dE, rms) gate still needs further consecutive iterations
+    /// to reach REKS_GVB_GATE_STREAK. False whenever the controller is inactive, so no non-GVB
+    /// path is ever vetoed.
+    [[nodiscard]] bool gvb_gate_confirm_pending() const {
+        return ctrl_state_.is_active() && ctrl_state_.gate_streak() < gvb_gate_streak_req_;
+    }
 
 };
 

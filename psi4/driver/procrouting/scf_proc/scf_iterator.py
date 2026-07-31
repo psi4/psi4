@@ -611,7 +611,8 @@ def scf_iterate(self, e_conv=None, d_conv=None):
                 break
 
         # Call any postiteration callbacks
-        if not ((self.iteration_ == 0) and self.sad_) and _converged(Ediff, Dnorm, e_conv=e_conv, d_conv=d_conv):
+        if not ((self.iteration_ == 0) and self.sad_) and _converged(Ediff, Dnorm, e_conv=e_conv, d_conv=d_conv) \
+           and not (hasattr(self, "gvb_gate_confirm_pending") and self.gvb_gate_confirm_pending()):
 
             if early_screening:
 

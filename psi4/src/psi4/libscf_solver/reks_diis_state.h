@@ -38,7 +38,7 @@ namespace reks {
 /// Both axes vary independently: the solver can be ACTIVE while the rung is
 /// not ARMED.
 ///
-///   activation  OFF -> BURN_IN -> ACTIVE   (TRAH/burn-in handoff)
+///   activation  inactive -> active        (one-way, at the burn-in handoff)
 ///   rung        ARMED -> RETAIN -> FALLBACK (quiescence escalation, monotone
 ///               within an activation; reset to ARMED by activation and by a
 ///               basin invalidation)
@@ -49,17 +49,13 @@ namespace reks {
 /// runs before adjudication; adjudication before accounting.
 class ControllerState {
    public:
-    enum class Activation { OFF, BURN_IN, ACTIVE };
     enum class Rung { ARMED, RETAIN, FALLBACK };
 
-    bool is_active() const { return activation_ == Activation::ACTIVE; }
+    bool is_active() const { return active_; }
 
-    /// GVB-DIIS configured but not yet switched on (TRAH warmup, or pre-start iterations).
-    void set_burn_in() { activation_ = Activation::BURN_IN; }
-
-    /// BURN_IN -> ACTIVE.
+    /// Burn-in handoff: switches the accelerator on and re-bases the counters.
     void activate() {
-        activation_ = Activation::ACTIVE;
+        active_ = true;
         rung_ = Rung::ARMED;
         last_rollback_iter_ = kNoRollback;
         gate_streak_ = 0;
@@ -67,7 +63,6 @@ class ControllerState {
 
     Rung rung() const { return rung_; }
     void set_rung(Rung r) { rung_ = r; }
-    void rearm_rung() { rung_ = Rung::ARMED; }
 
     /// Idempotent within an iteration: a rewind and a co-fired restart in the
     /// same iteration count once.
@@ -84,7 +79,7 @@ class ControllerState {
    private:
     static constexpr int kNoRollback = -100;
 
-    Activation activation_ = Activation::OFF;
+    bool active_ = false;
     Rung rung_ = Rung::ARMED;
     int last_rollback_iter_ = kNoRollback;
     int gate_streak_ = 0;

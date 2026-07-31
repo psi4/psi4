@@ -58,13 +58,10 @@
 ///   Helmich-Paris, J. Chem. Phys. 154, 164104 (2021)
 ///   Helmich-Paris, J. Chem. Phys. 156, 204104 (2022)
 
-#include <array>
 #include <vector>
 #include <cmath>
 #include <algorithm>
-#include <numeric>
 
-#include "reks_arch.h"   // studio::kMaxGen
 #include "reks_math.h"
 
 namespace psi {

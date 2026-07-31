@@ -1774,17 +1774,13 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("SA_REKS_EXTRA", new ArrayType());
         /*- Alias for SA_REKS_EXTRA. Specify only one of the two. -*/
         options.add("REKS_SA_EXTRA", new ArrayType());
-        /*- Interpolation parameter delta for the REKS FON interpolant
-            f(x) = x^(1 - (x+delta)/(2(1+delta))), x = n_p*n_q in [0,1], which smoothly
-            bridges the closed-shell (x=1) and open-shell (x=0) limits of each geminal.
-            Larger delta flattens the interpolant near x=1. Must be >= 0.
-            Default 0.4 (Filatov). -*/
+        /*- Interpolation parameter delta of the REKS FON interpolant
+            f(x) = x^(1 - (x+delta)/(2(1+delta))), x = n_p*n_q in [0,1], bridging the closed-shell
+            and open-shell limits of each geminal; must be >= 0. Default 0.4. -*/
         options.add_double("REKS_FON_INTERP_DELTA", 0.4);
-        /*- Experimental per-generation FON lower bound in SA-REKS SCF
-            (generation 0, n-geminals). When >= 0, pins every active n-geminal
-            FON to [REKS_N_FON, 2.0], fixing that generation's relaxation floor;
-            silent no-op when the generation has no active geminals. Applies to
-            TRAH and GVB-DIIS paths. Default -1.0 (disabled). -*/
+        /*- Lower bound pinning every active generation-0 (n-geminal) FON in SA-REKS SCF to
+            [REKS_N_FON, 2 - REKS_FON_MICRO_BOUND_MARGIN], the bound itself clamped to 2 - 1e-8
+            with a warning; negative disables. Default -1.0. -*/
         options.add_double("REKS_N_FON", -1.0);
         /*- Generation-1 (m-geminal) FON lower bound; semantics as REKS_N_FON.
             Default -1.0 (disabled). -*/
@@ -1798,34 +1794,47 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Generation-4 (w-geminal) FON lower bound; semantics as REKS_N_FON.
             Default -1.0 (disabled). -*/
         options.add_double("REKS_W_FON", -1.0);
-        /*- IPR-based delocalization penalty on REKS active orbitals.
-            E_pen = lambda * sum_i sum_A p_A(i)^2, where p_A(i) is the Lowdin
-            atomic population of active MO i on atom A. Added to SCF total
-            energy, generalized Fock (gradient), and TRAH Hessian. Prevents
-            SCF from converging to artificially localized active orbitals.
-            Set to 0.0 for backward-compatibility with non-penalty references.
-            Default 0.0 Ha (penalty off). -*/
+        /*- Coefficient lambda in Ha of the IPR delocalization penalty
+            E_pen = lambda * sum_i sum_A p_A(i)^2 on the REKS active orbitals, p_A(i) being the
+            atomic population of active MO i on atom A. Default 0.0 (penalty off). -*/
         options.add_double("REKS_DELOC_IPR_PENALTY", 0.0);
-        /*- Population analysis method for IPR penalty. LOWDIN uses S^{1/2}
-            transformation, robust to diffuse basis. MULLIKEN is faster but
-            fails for basis sets with near-singular S. Default LOWDIN. -*/
+        /*- Population analysis used by the IPR penalty: LOWDIN (S^{1/2} transformation) or
+            MULLIKEN. Default LOWDIN. -*/
         options.add_str("REKS_DELOC_IPR_METHOD", "LOWDIN", "LOWDIN MULLIKEN");
-        /*- Debug level for REKS output. 0=none, 1=energies/diagnostics per iteration,
-            2=matrices, 3=all. If not set (default -1), falls back to the global DEBUG option. -*/
+        /*- Consecutive IPR-basin-guard fires without a net IPR decrease after which the guard
+            disables itself for the rest of the SCF. Default 10. -*/
+        options.add_int("REKS_DELOC_IPR_GUARD_STREAK_LIMIT", 10);
+        /*- Newton-Raphson iteration cap of the FON micro-solver, per geminal block and SCF
+            iteration. Default 20. -*/
+        options.add_int("REKS_FON_MICRO_MAX_NR_ITER", 20);
+        /*- Golden-ratio line-search iteration cap inside one FON micro-solver Newton step.
+            Default 20. -*/
+        options.add_int("REKS_FON_MICRO_MAX_LS_ITER", 20);
+        /*- Step-norm convergence threshold ||dFON|| of the FON micro-solver. Default 1e-12. -*/
+        options.add_double("REKS_FON_MICRO_CONV_TOL", 1e-12);
+        /*- Eigenvalue floor of the FON micro-solver Hessian in line-search mode, below which
+            modes are lifted. Default 1e-8. -*/
+        options.add_double("REKS_FON_MICRO_MIN_EIGENVALUE", 1e-8);
+        /*- Interior margin of the FON micro-solver box: the solver optimizes FONs over
+            [margin, 2 - margin] rather than the closed [0, 2], a generation floor (REKS_N_FON
+            and siblings) overriding its lower end. Default 1e-8. -*/
+        options.add_double("REKS_FON_MICRO_BOUND_MARGIN", 1e-8);
+        /*- Boundary skin of the generation-0 FON multi-start scan: a converged seed whose FONs
+            come within this distance of 0 or 2 counts as boundary-trapped and loses to an
+            interior minimum. Default 0.05. -*/
+        options.add_double("REKS_FON_MICRO_BOUNDARY_SKIN", 0.05);
+        /*- Debug verbosity of the REKS output: 0 = none, 1 = energies/diagnostics per iteration,
+            2 = matrices, 3 = all, -1 = follow the global DEBUG option. Default -1. -*/
         options.add_int("REKS_DEBUG", -1);
-        /*- Trust-Region Augmented Hessian (TRAH) combined solver (Helmich-Paris,
-            J. Chem. Phys. 154, 164104 (2021); 156, 204104 (2022)): orbital rotations and FON
-            optimized jointly via a trust-region step. Default false: GVB-DIIS is the
-            primary FON solver. Set true to use TRAH (optionally as a warmup before
-            REKS_GVB_DIIS). -*/
+        /*- Use the Trust-Region Augmented Hessian solver, which optimizes orbital rotations and
+            FONs jointly by a trust-region step, in place of GVB-DIIS. Default false. -*/
         options.add_bool("REKS_USE_TRAH", false);
-        /*- Use GVB-DIIS convergence accelerator (Muller et al., J. Chem. Phys. 100, 1226 (1994))
-            for orbital optimization. Builds a multishell Fock operator F^g with
-            artificial diagonal and extrapolates via Pulay DIIS. Default true
-            (primary REKS solver); set REKS_USE_TRAH=true to switch to TRAH. -*/
+        /*- Use the GVB-DIIS accelerator for REKS orbital optimization, in the formulation
+            selected by REKS_DIIS_FORMULATION. Default true. -*/
         options.add_bool("REKS_GVB_DIIS", true);
-        /*- Level shift (gap between adjacent shells) for GVB-DIIS F^D diagonal.
-            Default 1.0. Smaller values (e.g., 0.6) reduce step damping. -*/
+        /*- Artificial shell gap of the GVB-DIIS multishell Fock F^g (diagonal
+            F^g[i][i] = i * gap, off-diagonal (i,j) scaled by (j - i) * gap), read only when
+            REKS_DIIS_FORMULATION=CFM. Default 1.0. -*/
         options.add_double("REKS_GVB_LEVEL_SHIFT", 1.0);
         /*- Adaptive REKS staircase level shift. When true (default), the shift
             used in form_C's pair-aware staircase decays toward a floor when
@@ -1833,112 +1842,138 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             when scrambling is detected. When false, the staircase is held
             fixed at the user LEVEL_SHIFT for every SCF iteration. -*/
         options.add_bool("LEVEL_SHIFT_ADAPT", true);
-        /*- Iteration to start GVB-DIIS. Before this, standard F_reks is used (burn-in). -*/
+        /*- SCF iteration at which GVB-DIIS starts, earlier iterations running the plain F_reks
+            burn-in. Default 3. -*/
         options.add_int("REKS_GVB_DIIS_START", 3);
-        /*- Post-hoc acceptance verdict for GVB-DIIS. When an extrapolated step raises
-            the orbital gradient norm by more than 50%, roll the orbitals and FONs back
-            to the best iterate seen and discard the offending DIIS vector. Guards
-            against DIIS over-extrapolation blow-up at strongly-correlated geometries.
-            Default true. -*/
+        /*- Orbital-gradient threshold ||g_orb||_F below which the CFM formulation activates
+            GVB-DIIS once REKS_GVB_DIIS_START is reached, inert without REKS_USE_TRAH and ignored
+            by the ORBITAL formulation. Default 1e-3. -*/
+        options.add_double("REKS_DIIS_CFM_ACTIVATION_GORB", 1e-3);
+        /*- Enable the post-hoc acceptance verdict on extrapolated GVB-DIIS steps, whose trip
+            ratio is REKS_DIIS_MON_VERDICT_RHO. Default true. -*/
         options.add_bool("REKS_GVB_ROBUST_VERDICT", true);
-        /*- DIIS formulation for REKS_GVB_DIIS. CFM = Muller et al., J. Chem. Phys. 100,
-            1226 (1994) composite (multishell) Fock matrix (backwards compatible).
-            ORBITAL = Ionova, Carter, J. Chem. Phys. 102, 1251 (1995) + Sethio et al.,
-            J. Phys. Chem. A 128, 2472 (2024) r-GDIIS: extrapolates skew-symmetric kappa
-            generators in MO basis, bypasses Fock diagonalization for the orbital update.
-            Default ORBITAL. -*/
+        /*- DIIS formulation used by REKS_GVB_DIIS: CFM extrapolates the composite multishell
+            Fock matrix, ORBITAL extrapolates skew-symmetric kappa generators in the MO basis and
+            bypasses Fock diagonalization. Default ORBITAL. -*/
         options.add_str("REKS_DIIS_FORMULATION", "ORBITAL", "CFM ORBITAL");
-        /*- Enable the Pollock-Rebholz angle filter (with Chupin stale-drop) in the GVB-DIIS
-            conditioning chain. Identity on a healthy Gram; only engages an ill-conditioned
-            subspace. Default true. -*/
+        /*- Enable the angle filter with stale-drop in the GVB-DIIS conditioning chain, which is
+            the identity on a well-conditioned Gram. Default true. -*/
         options.add_bool("REKS_DIIS_COND_ANGLE_FILTER", true);
         /*- Angle-filter tolerance c_s: minimum sin(angle) of a candidate error vector to the
             kept span for the vector to be retained. Default 0.1. -*/
         options.add_double("REKS_DIIS_COND_ANGLE_TOL", 0.1);
-        /*- Chupin stale-drop threshold delta for the GVB-DIIS angle filter: drop any error
-            vector whose norm exceeds (1/sqrt(delta)) times the newest error norm (0 = off).
-            Default 1e-4, i.e. drop at 100 times the newest norm. -*/
+        /*- Stale-drop threshold delta of the GVB-DIIS angle filter, dropping any error vector
+            whose norm exceeds (1/sqrt(delta)) times the newest error norm, 0 = off.
+            Default 1e-4 (drop at 100 times the newest norm). -*/
         options.add_double("REKS_DIIS_COND_STALE_DELTA", 1e-4);
-        /*- Bypass boundary on the decision-time cond(E) of the raw GVB-DIIS error matrix
-            (values-only thin SVD; the Gram-sqrt estimate is telemetry only): at or below it the
-            solve is bit-identical to the bare bordered-B; above it the SVD-on-F engaged path
-            runs. Default 1e9. -*/
+        /*- Bypass boundary on the condition number of the raw GVB-DIIS error matrix: at or below
+            it the solve is the bare bordered-B, above it the engaged SVD-on-F path runs.
+            Default 1e9. -*/
         options.add_double("REKS_DIIS_COND_KAPPA_BYPASS", 1e9);
         /*- Singular-value truncation rcond for the engaged SVD-on-F GVB-DIIS solve. Default
             1e-8. -*/
         options.add_double("REKS_DIIS_COND_SVD_RCOND", 1e-8);
-        /*- Universal coefficient-length bound |c|^2 for the GVB-DIIS solve, applied to every
-            path (bypassed and engaged). A trip escalates: engaged angle-filter + SVD-on-F
-            re-solve, then transient removal of the oldest-seq survivor with re-solve down to two
-            survivors, then the raw base map for the iteration -- an over-long solution is never
-            accepted. Inert while |c|^2 stays within the bound. Default 1e3, corpus-measured
-            (0/182 converged GVB-DIIS runs trip; every lower decade false-trips). -*/
+        /*- Upper bound on the GVB-DIIS coefficient length |c|^2, applied on every solve path; a
+            trip escalates to the engaged angle-filter + SVD-on-F re-solve, then transient
+            survivor removal, then the raw base map. Default 1e3. -*/
         options.add_double("REKS_DIIS_COND_COEFF_NORM_MAX", 1e3);
-        /*- Enable the Tikhonov ridge policy on the engaged GVB-DIIS SVD path. Self-gating: the
-            ridge is inert while the system bypasses. Default true. -*/
+        /*- Enable the Tikhonov ridge on the engaged GVB-DIIS SVD path. Default true. -*/
         options.add_bool("REKS_DIIS_COND_TIKHONOV", true);
-        /*- Tikhonov ridge magnitude delta for the engaged GVB-DIIS SVD solve (augmented-LS
-            ridge on F_w Z). 0.0 disables the ridge exactly. Takes effect only with
-            REKS_DIIS_COND_TIKHONOV enabled. Default 0.0. -*/
+        /*- Tikhonov ridge magnitude delta of the engaged GVB-DIIS SVD solve, read only when
+            REKS_DIIS_COND_TIKHONOV is true and disabling the ridge exactly at 0.0.
+            Default 0.0. -*/
         options.add_double("REKS_DIIS_COND_TIKHONOV_SCALE", 0.0);
-        /*- A9 verdict trip ratio for GVB-DIIS: rewind orbitals + FONs to the best iterate when an
-            extrapolated step raises the orbital gradient norm above this multiple of the previous
-            norm. Paired with REKS_GVB_ROBUST_VERDICT. Default 1.5 (provisional; blessed by M-B). -*/
+        /*- Verdict trip ratio for GVB-DIIS: an extrapolated step is rewound to the best iterate
+            when its orbital gradient norm exceeds this multiple of the nonmonotone reference
+            max(gorb over the last REKS_DIIS_MON_NONMONOTONE_M iterates). Default 1.5. -*/
         options.add_double("REKS_DIIS_MON_VERDICT_RHO", 1.5);
-        /*- Consecutive A9 rewinds without a new best-iterate before the GVB-DIIS verdict monitor
-            escalates from another rewind to a base-map restart from best (Pulay 1982 restart-on-
-            error-increase). Default 3 (provisional; blessed by M-B). -*/
+        /*- Consecutive verdict rewinds without a new best iterate after which the GVB-DIIS
+            verdict monitor escalates to a base-map restart from best. Default 3. -*/
         options.add_int("REKS_DIIS_MON_VERDICT_STREAK", 3);
-        /*- Grace window (iterations) after any executed GVB-DIIS rewind/restart/switch during
-            which the A9 verdict is suspended, and the depth M of its nonmonotone reference
-            max(gorb over the last M iterates) (Grippo, Lampariello, Lucidi, SIAM J. Numer. Anal.
-            23, 707 (1986)). Derived from the DIIS history refill: one plain step plus two
-            extrapolations re-acquire the subspace. Default 3. -*/
-        options.add_int("REKS_DIIS_MON_GRACE", 3);
-        /*- Consecutive basin-false iterations after which the GVB-DIIS OutcomeGuard clears
-            its basin latch. Distinct from REKS_DIIS_MON_GRACE (a VerdictMonitor quantity):
-            that one suspends the A9 verdict after an event, this one governs latch decay in
-            the outcome guard. Default 3. -*/
+        /*- Iterations after an executed GVB-DIIS rewind, restart or switch during which the
+            verdict is suspended. Default 3. -*/
+        options.add_int("REKS_DIIS_MON_SUPPRESS_WINDOW", 3);
+        /*- Depth M of the nonmonotone references shared by both GVB-DIIS progress channels, the
+            verdict's max(gorb over the last M iterates) and the no-progress monitor's
+            min(E_SA over the last M observations), 1 making both monotone. Default 3. -*/
+        options.add_int("REKS_DIIS_MON_NONMONOTONE_M", 3);
+        /*- Consecutive iterations on which both |dE| < E_CONVERGENCE and ||g_orb||_F / nmo <
+            D_CONVERGENCE must hold before GVB-DIIS grants SCF convergence, 1 accepting the first
+            crossing. Default 2. -*/
+        options.add_int("REKS_GVB_GATE_STREAK", 2);
+        /*- Consecutive basin-false iterations after which the GVB-DIIS OutcomeGuard clears its
+            basin latch. Default 3. -*/
         options.add_int("REKS_DIIS_GUARD_LATCH_GRACE", 3);
-        /*- Sufficient-decrease progress test for the GVB-DIIS monitors: an iterate counts as
-            progress only if gorb <= (1 - eps) * best_gorb (Zhang, O'Donoghue, Boyd, SIAM J.
-            Optim. 30, 3170 (2020) sufficient decrease of the residual norm). Two-sided
-            derivation: 4 orders above the observed stall creep (8e-7 relative/iter), ~2.5x more
-            permissive than the slowest converging rate that could still reach the gate. Default
-            1e-2. -*/
+        /*- Curvature B of the GVB-DIIS OutcomeGuard adjudication band
+            band = max(E_CONVERGENCE, g_best^2 / (2 B)), below which an energy departure is not a
+            verdict. Default 0.1. -*/
+        options.add_double("REKS_DIIS_GUARD_BAND_B", 0.1);
+        /*- Relative tolerance of the GVB-DIIS rewind-landing fingerprint match: a landing repeats
+            when the best SA energy and the best orbital gradient norm both reproduce the recorded
+            landing to within it. Default 1e-12. -*/
+        options.add_double("REKS_DIIS_GUARD_LANDING_RTOL", 1e-12);
+        /*- Sufficient-decrease fraction eps of the GVB-DIIS monitors, an iterate counting as
+            progress only if gorb <= (1 - eps) * best_gorb. Default 1e-2. -*/
         options.add_double("REKS_DIIS_MON_PROGRESS_EPS", 1e-2);
-        /*- FON branch-transition threshold theta_f for the GVB-DIIS outcome guard: a departure of
-            the SA energy below the best iterate's energy band with max-norm FON displacement at or
-            above theta_f is adjudicated as a basin transition (re-baseline, REKS independence
-            principle); below it, as a localization signature (capture and convergence refusal).
-            Scale-derived: FON branch separation is O(0.5) occupation units, within-basin wobble
-            <= 3.4e-5. Default 0.1. -*/
+        /*- Max-norm FON displacement theta_f at or above which the GVB-DIIS outcome guard reads
+            an energy departure below the best iterate's band as a basin transition rather than a
+            localization signature. Default 0.1. -*/
         options.add_double("REKS_DIIS_FON_BRANCH_TOL", 0.1);
         /*- Monitor-driven GVB-DIIS restarts without sufficient improvement of the best iterate
-            before the monitors quiesce (verdicts become telemetry; one final rewind-to-best).
-            Determinism bound: restarting the identical state into the identical deterministic map
-            replays the identical trajectory, so restarts beyond the first true one plus one
-            confirmation are provably futile. Default 2. -*/
+            allowed before the monitors quiesce to telemetry and rewind to best once.
+            Default 2. -*/
         options.add_int("REKS_DIIS_RESTART_BUDGET", 2);
-        /*- Enable the GVB-DIIS no-progress / cap-streak restart monitor. On a stalled fixed point
-            (no new best gorb for the no-progress window) or a run of ORB step-cap fires it restarts
-            the base map on a re-anchored best frame. Fires for CFM and ORB. Default true
-            (provisional; blessed by M-B). -*/
+        /*- Enable the GVB-DIIS no-progress / cap-streak monitor, which restarts the base map on a
+            re-anchored best frame in the CFM and ORBITAL formulations alike. Default true. -*/
         options.add_bool("REKS_DIIS_MON_CYCLE", true);
-        /*- No-progress window (iterations without a new best gorb) before the GVB-DIIS cycle monitor
-            restarts the base map from best. Default 12 (Toth-Kelley 2015 bounded-progress window;
-            calibrated at M-B). -*/
+        /*- Iterations without a new best gorb before the GVB-DIIS cycle monitor restarts the base
+            map from best. Default 12. -*/
         options.add_int("REKS_DIIS_MON_CYCLE_WINDOW", 12);
-        /*- Consecutive ORB step-cap fires before the GVB-DIIS cycle monitor restarts. Default 3. -*/
+        /*- Consecutive ORBITAL step-cap fires before the GVB-DIIS cycle monitor restarts.
+            Default 3. -*/
         options.add_int("REKS_DIIS_MON_CYCLE_CAP_STREAK", 3);
-        /*- Damping factor alpha for the ORB GVB-DIIS re-anchored base-map step after a restart
-            (alpha * Newton on the re-anchored frame). Default 0.6 (provisional; calibrated at M-B). -*/
+        /*- Damping factor alpha of the ORBITAL GVB-DIIS re-anchored base-map step after a restart
+            (alpha * Newton on the re-anchored frame). Default 0.6. -*/
         options.add_double("REKS_DIIS_ORB_BASE_MAP_DAMP", 0.6);
-        /*- Restrict the REKS SCF to the molecule's spatial point-group symmetry. When
-            true, the orbitals are projected onto the real point-group irreps at the top
-            of every SCF iteration, removing the spurious symmetry-breaking mode (e.g.
-            pi_x<->pi_y in linear molecules) so the SCF converges on the symmetric
-            solution. Requires REKS_DIIS_FORMULATION=CFM and is not compatible with
+        /*- Enable the miniTRAH episode inside GVB-DIIS: a bounded matrix-free Newton-Krylov
+            solve of the reduced orbital-gradient equations g(kappa) = 0, entered on the stall
+            signature and left with the DIIS history re-anchored. Default true. -*/
+        options.add_bool("REKS_GVB_NK", true);
+        /*- Length of the flat-stall streak that opens a miniTRAH episode: consecutive GVB-DIIS
+            iterations on which the applied orbital step collapses geometrically while the
+            orbital gradient does not and the D-gate is unmet. Default 4. -*/
+        options.add_int("REKS_GVB_NK_TRIGGER", 4);
+        /*- Rollback landings that open a miniTRAH episode, the second entry signature.
+            Default 3. -*/
+        options.add_int("REKS_GVB_NK_MIN_LANDINGS", 3);
+        /*- Rejected macro-iterations, counted over the whole episode, that end a miniTRAH
+            episode. Default 1. -*/
+        options.add_int("REKS_GVB_NK_MAX_REJECT", 1);
+        /*- FON Newton steps taken inside one miniTRAH gradient evaluation, stopping early once
+            the FONs stop moving. Default 1. -*/
+        options.add_int("REKS_GVB_NK_FON_MICRO", 1);
+        /*- Require a strictly active FON bound, meaning a KKT multiplier of at least 1e-3, to
+            open a miniTRAH episode; false admits an episode with no active bound but still
+            blocks one carrying a weakly active bound. Default false. -*/
+        options.add_bool("REKS_GVB_NK_REQUIRE_ACTIVE_FON", false);
+        /*- Primary miniTRAH budget: reduced-gradient evaluations per episode, each costing about
+            one SA-Fock build. Default 150. -*/
+        options.add_int("REKS_GVB_NK_MAX_GRAD", 150);
+        /*- Secondary miniTRAH ceiling: outer Newton (macro) iterations per episode.
+            Default 10. -*/
+        options.add_int("REKS_GVB_NK_MAX_MACRO", 10);
+        /*- Lanczos steps per miniTRAH macro-iteration, one operator application each.
+            Default 20. -*/
+        options.add_int("REKS_GVB_NK_MAX_INNER", 20);
+        /*- Finite-difference step of the miniTRAH Hessian action, measured at episode entry from
+            the gradient noise and the second-derivative scale when zero. Default 0.0. -*/
+        options.add_double("REKS_GVB_NK_FD_H", 0.0);
+        /*- miniTRAH success exit: leave the episode once ||g_orb||_F / nmo falls below this
+            multiple of D_CONVERGENCE. Default 0.5. -*/
+        options.add_double("REKS_GVB_NK_EXIT_FACTOR", 0.5);
+        /*- Project the REKS orbitals onto the molecule's spatial point-group irreps at the top of
+            every SCF iteration, removing the spurious symmetry-breaking mode (e.g. pi_x<->pi_y in
+            linear molecules); requires REKS_DIIS_FORMULATION=CFM and is incompatible with
             REKS_USE_TRAH. Default false. -*/
         options.add_bool("REKS_SYMMETRIZE", false);
         /*- SUBSECTION Fractional Occupation UHF/UKS -*/

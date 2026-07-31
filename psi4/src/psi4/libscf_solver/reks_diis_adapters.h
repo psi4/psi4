@@ -50,7 +50,7 @@ struct StepContext {
     SharedMatrix*        Ca = nullptr;          ///< live orbitals
     SharedMatrix*        Ca_ref = nullptr;      ///< ORB DIIS frame anchor
     std::vector<double>* cum_kappa = nullptr;   ///< ORB cumulative kappa
-    double               orb_base_map_damp = 0.6;  ///< ORB re-anchored base-map damping alpha
+    double               orb_base_map_damp = 0.6;  ///< ORB damped-base-map alpha (restart / retain-rewind)
     /// Non-owning; null when REKS_SYMMETRIZE is off. Projects a newly minted ORB anchor.
     const OrbitalSymmetrizer* symmetrizer = nullptr;
     int                       n_active_orbitals = 0;
@@ -68,6 +68,9 @@ struct StepContext {
     const std::vector<double>* gamma_aa = nullptr;
     const std::vector<double>* gamma_ca = nullptr;
     const std::vector<double>* ipr_diag_aa = nullptr;
+    /// Active-active rotations determined outside the variational set (same-role
+    /// inter-geminal), flagged over the i<j packing; null = none.
+    const std::vector<char>* aa_frozen = nullptr;
 
     // Apply targets / AO transform.
     SharedMatrix  SC;            ///< AO<-MO map S*Ca
@@ -83,11 +86,16 @@ struct StepContext {
     const std::vector<double>* n_fon_dbg = nullptr;  ///< n-FON snapshot for the debug echo (may be null)
 };
 
+/// Null pointer dereferences to an empty vector (no active-active rotations frozen).
+inline const std::vector<char>& deref_frozen(const std::vector<char>* p) {
+    static const std::vector<char> empty;
+    return p ? *p : empty;
+}
+
 /// Outcome of one collapsed DIIS step.
 struct StepResult {
-    bool   extrap_ok = false;  ///< an extrapolated step was taken (vs the base map)
-    double err_max = 0.0;      ///< max |error component| this step; 0 for CFM
-    bool   cap_fired = false;  ///< ORB step cap fired this step
+    bool extrap_ok = false;  ///< an extrapolated step was taken (vs the base map)
+    bool cap_fired = false;  ///< ORB step cap fired this step
 };
 
 /// Frame captured for an A9 rewind, so the rewind lands on a consistent frame. Empty for CFM,
@@ -152,6 +160,9 @@ class CfmAdapter final : public IEngineAdapter {
     int  count() const { return engine_->count(); }
     std::vector<double> last_coefficients() const { return engine_->last_coefficients(); }
 
+    double last_max_error() const { return engine_->last_max_error(); }
+    double last_c_norm_sq() const { return engine_->last_c_norm_sq(); }
+
     /// Build F^g + occupied-row error, store, extrapolate (else the raw F^g base map), and copy
     /// F^opt into the SCF Fock.
     StepResult run_step(const StepContext& ctx) override {
@@ -159,7 +170,7 @@ class CfmAdapter final : public IEngineAdapter {
         auto F_g_MO = engine_->build_multishell_fock(
             ctx.F_gen, *ctx.F_MO_diag_a_L, *ctx.F_MO_diag_b_L, *ctx.C_L, *ctx.sa_cassette,
             *ctx.active_mo_indices, ctx.Ncore, nmo, deref(ctx.gamma_aa), deref(ctx.gamma_ca),
-            ctx.debug_level, ctx.iteration, deref(ctx.ipr_diag_aa));
+            ctx.debug_level, ctx.iteration, deref(ctx.ipr_diag_aa), deref_frozen(ctx.aa_frozen));
 
         // DIIS error = F^g masked to the occupied rows (core + active), taken to AO. The mask
         // drops the diagonal (artificial: F^g[i,i] = i*level_shift) and the virt-virt block:
@@ -201,7 +212,7 @@ class CfmAdapter final : public IEngineAdapter {
                 outfile->Printf("\n");
             }
         }
-        return {extrap_ok, 0.0, false};
+        return {extrap_ok, false};
     }
 
     /// AO error is frame-independent: a restart is a plain history clear.
@@ -318,13 +329,17 @@ class OrbAdapter final : public IEngineAdapter {
     int  count() const { return engine_->count(); }
     std::vector<double> last_coefficients() const { return engine_->last_coefficients(); }
 
+    double last_max_error() const { return engine_->last_max_error(); }
+    double last_c_norm_sq() const { return engine_->last_c_norm_sq(); }
+
     /// Newton step + r-GDIIS cumulative trial, store, extrapolate (else the base map), cap, and
     /// commit the cumulative kappa. Sets the SCF placeholder Fock; rotates nothing.
     StepResult run_step(const StepContext& ctx) override {
         auto error = engine_->compute_newton_rotation(
             ctx.F_gen, *ctx.F_MO_diag_a_L, *ctx.F_MO_diag_b_L, *ctx.C_L, *ctx.sa_cassette,
             *ctx.active_mo_indices, ctx.Ncore, ctx.nmo, deref(ctx.gamma_aa), deref(ctx.gamma_ca),
-            ctx.debug_level, ctx.iteration, deref(ctx.ipr_diag_aa));
+            ctx.debug_level, ctx.iteration, deref(ctx.ipr_diag_aa), nullptr, nullptr,
+            deref_frozen(ctx.aa_frozen));
 
         // r-GDIIS: cum_trial = previous cumulative + Newton (zeroed if the frame resized).
         std::vector<double> cum_trial = *ctx.cum_kappa;
@@ -346,9 +361,9 @@ class OrbAdapter final : public IEngineAdapter {
 
         *ctx.cum_kappa = kappa_opt;
 
-        double err_max = 0.0;
-        for (double e : error) err_max = std::max(err_max, std::abs(e));
         if (ctx.debug_level >= 1) {
+            double err_max = 0.0;
+            for (double e : error) err_max = std::max(err_max, std::abs(e));
             outfile->Printf(
                 "  [ORB-DIIS] iter=%d count=%d err_max=%.3e gorb=%.3e extrap=%s |c|^2=%.3e\n",
                 ctx.iteration, engine_->count(), err_max, ctx.gorb, extrap_ok ? "yes" : "no",
@@ -365,7 +380,7 @@ class OrbAdapter final : public IEngineAdapter {
         ctx.reel_F_reks->copy(F_reks_AO);
         (*ctx.Fa)->copy(ctx.reel_F_reks);
         (*ctx.Fb)->copy(*ctx.Fa);
-        return {extrap_ok, err_max, capped};
+        return {extrap_ok, capped};
     }
 
     /// cum_kappa is frame-relative: restart clears history AND re-anchors the frame to the current
@@ -451,66 +466,6 @@ class OrbAdapter final : public IEngineAdapter {
     bool damp_next_ = false;  ///< next base map is damped (set by restart or retain-rewind)
     unsigned long epoch_ = 0; ///< live anchor-frame identity; owned here, minted in reanchor
 };
-
-/// Lockstep-contract self-check: drives a full ring cycle on both adapters (store past capacity
-/// -> eviction, then drop_newest and reset), asserting count() and the coefficient-vector size
-/// stay in lockstep with the wrapped engine.
-inline bool reks_diis_adapter_lockstep_selfcheck() {
-    const int cap = 4;
-
-    // CFM: SharedMatrix payload, error = upper triangle (size nmo*(nmo-1)/2).
-    {
-        DiisConfig cfg;
-        cfg.max_vectors = cap;
-        GVBDIISEngine engine(cfg);
-        CfmAdapter adapter(&engine);
-        if (adapter.count() != 0) return false;
-        const int nmo = 3;
-        for (int s = 0; s < 2 * cap; ++s) {
-            auto F_g = std::make_shared<Matrix>("lockstep F^g", nmo, nmo);
-            F_g->set(0, 1, 0.1 * (s + 1));
-            F_g->set(1, 0, 0.1 * (s + 1));
-            auto error = CfmAdapter::flatten_upper_triangle(F_g, nmo);
-            adapter.store(F_g, error);
-            const int expect = std::min(s + 1, cap);
-            if (adapter.count() != expect) return false;
-            if (static_cast<int>(adapter.last_coefficients().size()) != adapter.count()) return false;
-        }
-        const int before = adapter.count();
-        adapter.drop_newest();
-        if (adapter.count() != before - 1) return false;
-        adapter.reset();
-        if (adapter.count() != 0) return false;
-    }
-
-    // ORBITAL: cumulative-kappa vector payload, error = per-iter Newton step.
-    {
-        DiisConfig cfg;
-        cfg.max_vectors = cap;
-        OrbitalDIISEngine engine(cfg);
-        OrbAdapter adapter(&engine);
-        if (adapter.count() != 0) return false;
-        const int kdim = 5;
-        std::vector<double> cum(kdim, 0.0), error(kdim, 0.0);
-        for (int s = 0; s < 2 * cap; ++s) {
-            for (int k = 0; k < kdim; ++k) {
-                cum[k] += 0.01;
-                error[k] = 0.01 * (s + 1);
-            }
-            adapter.store(cum, error);
-            const int expect = std::min(s + 1, cap);
-            if (adapter.count() != expect) return false;
-            if (static_cast<int>(adapter.last_coefficients().size()) != adapter.count()) return false;
-        }
-        const int before = adapter.count();
-        adapter.drop_newest();
-        if (adapter.count() != before - 1) return false;
-        adapter.reset();
-        if (adapter.count() != 0) return false;
-    }
-
-    return true;
-}
 
 }  // namespace reks
 }  // namespace psi

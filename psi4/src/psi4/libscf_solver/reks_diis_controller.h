@@ -40,10 +40,6 @@
 namespace psi {
 namespace reks {
 
-/// Tags why a rewind landed: a rejected monitor verdict, or the quiescence ladder's
-/// retreat to best.
-enum class LandingKind { NONE, VERDICT_REJECTED, QUIESCE_BEST };
-
 /// Composed decision for one iteration: rewind and restart may co-fire, rewind
 /// executing first (Toth-Kelley 2015 safeguarded restart).
 ///
@@ -54,7 +50,8 @@ struct ResolvedAction {
     bool        restart = false;
     const char* reason = "";
 
-    LandingKind landing = LandingKind::NONE;
+    /// The rewind retreats to best (quiescence ladder) rather than to the rejected iterate.
+    bool        landed_on_best = false;
     bool        retain_history = false;       ///< rewind keeps the DIIS subspace (RETAIN rung)
     bool        record_landing = false;       ///< fingerprint this landing
     bool        count_toward_budget = false;  ///< charge the restart budget
@@ -66,8 +63,8 @@ struct ResolvedAction {
     bool        set_rung = false;             ///< rung_target is meaningful
 };
 
-/// Fields are fixed before review() runs, independent of its output: no ordering
-/// cycle.
+/// Fields are fixed before apply_quiescence() runs, independent of its output: no
+/// ordering cycle.
 struct QuiesceInputs {
     ControllerState::Rung rung = ControllerState::Rung::ARMED;
     bool quiesced = false;            ///< restart budget exhausted
@@ -81,9 +78,9 @@ class DiisController {
    public:
     void configure(const DiisConfig& cfg) {
         monitors_.clear();
-        monitors_.add(std::make_unique<VerdictMonitor>(cfg.mon_verdict, cfg.verdict_rho,
-                                                       cfg.verdict_rewind_streak, cfg.mon_grace,
-                                                       cfg.mon_progress_eps));
+        monitors_.add(std::make_unique<VerdictMonitor>(
+            cfg.mon_verdict, cfg.verdict_rho, cfg.verdict_rewind_streak, cfg.mon_suppress_window,
+            cfg.mon_nonmonotone_m, cfg.mon_progress_eps));
         monitors_.add(std::make_unique<CycleMonitor>(cfg.mon_cycle, cfg.cycle_window,
                                                      cfg.cycle_cap_streak, cfg.mon_progress_eps));
     }
@@ -114,7 +111,9 @@ class DiisController {
 
     void arm() { monitors_.arm_all(); }
 
-    /// reason keeps the first verdict fired.
+    /// reason keeps the first verdict fired. A monitor-driven restart re-anchors from the best
+    /// iterate, so it co-fires a rewind-to-best when best is strictly below the current frame
+    /// (Toth-Kelley 2015 safeguarded restart).
     ResolvedAction review(const TrajectoryView& t) {
         ResolvedAction r;
         for (const MonitorAction& a : monitors_.review(t)) {
@@ -131,6 +130,8 @@ class DiisController {
                     break;
             }
         }
+        if (r.restart && t.best_available && t.best_gorb >= 0.0 && t.best_gorb < t.gorb)
+            r.rewind = true;
         return r;
     }
 
@@ -167,7 +168,7 @@ class DiisController {
                 out.rewind = true;
                 out.retain_history = true;
                 out.record_landing = true;
-                out.landing = LandingKind::QUIESCE_BEST;
+                out.landed_on_best = true;
             }
             return out;
         }
@@ -175,7 +176,6 @@ class DiisController {
         if (act.rewind) {
             out.rewind = true;
             out.record_landing = true;
-            out.landing = LandingKind::VERDICT_REJECTED;
             out.verdict_trip = true;
             // A rewind-only landing on the same best replays a deterministic transient:
             // charge it. A co-fired restart is charged below instead.

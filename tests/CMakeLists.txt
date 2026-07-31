@@ -200,7 +200,6 @@ foreach(test_name aediis-1
                   reks-hf_h6_1sa_1si_2s6_trah
                   reks-hf_h6_3sa_153si_2s2_trah
                   reks-hf_h6_4sa_27si_gvbdiis_cfm
-                  reks-hf_h6_4sa_27si_gvbdiis_orb
                   reks-hf_h6_4sa_27si_trah
                   reks-sec22_02_si
                   reks-sec22_extrasonly

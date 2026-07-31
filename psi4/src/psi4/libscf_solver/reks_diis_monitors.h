@@ -52,9 +52,8 @@ struct TrajectoryView {
     bool   best_available = false;
     bool   cap_fired = false;   ///< ORB step cap fired on the previous step (ORB-only signal)
     int    last_rollback_iter = -100;  ///< iteration of the last executed rewind/restart/switch
-                                       ///< (-100 = none; far in the past, so no grace suppression)
-    bool   energy_descent = false;  ///< E_SA descent beyond tau_E this step: a veto bit (filter
-                                    ///< acceptance, Fletcher-Leyffer 2002)
+                                       ///< (-100 = none; far in the past, so no suppression)
+    bool   energy_descent = false;  ///< E_SA fell beyond tau_E against min(E_SA over the last M)
 };
 
 /// Monitor port: review() decides on the trajectory alone -- it never touches orbitals, FONs or
@@ -64,20 +63,21 @@ class IRestartMonitor {
     virtual ~IRestartMonitor() = default;
     virtual MonitorAction review(const TrajectoryView& t) = 0;
     virtual void arm() {}                       ///< re-init this monitor's detection state
-    virtual const char* name() const = 0;
 };
 
 /// Post-hoc verdict on an extrapolated step (Toth-Kelley 2015 safeguarded acceleration; Pulay 1982
 /// restart-on-error-increase) against a nonmonotone reference (Grippo, Lampariello & Lucidi 1986):
-///   ref  = max(gorb over the last M iterates),  M = grace
+///   ref  = max(gorb over the last M iterates),  M = nonmonotone_m
 ///   trip = previous step extrapolated and gorb > rho * ref  -> REWIND_TO_BEST
 ///   streak_max consecutive trips without gorb <= (1-progress_eps)*best_gorb -> RESTART_BASE_MAP
-/// No verdict within grace iterations of an executed rewind/restart/switch: the error history
-/// refills at one vector per iteration.
+/// No verdict within suppress_window iterations of an executed rewind/restart/switch: the error
+/// history refills at one vector per iteration.
 class VerdictMonitor final : public IRestartMonitor {
    public:
-    VerdictMonitor(bool enabled, double rho, int streak_max, int grace, double progress_eps)
-        : enabled_(enabled), rho_(rho), streak_max_(streak_max), grace_(grace),
+    VerdictMonitor(bool enabled, double rho, int streak_max, int suppress_window, int nonmonotone_m,
+                   double progress_eps)
+        : enabled_(enabled), rho_(rho), streak_max_(streak_max),
+          suppress_window_(suppress_window), nonmonotone_m_(nonmonotone_m),
           progress_eps_(progress_eps) {}
 
     void arm() override {
@@ -87,14 +87,10 @@ class VerdictMonitor final : public IRestartMonitor {
 
     MonitorAction review(const TrajectoryView& t) override {
         if (t.best_available && t.gorb <= (1.0 - progress_eps_) * t.best_gorb) rewind_streak_ = 0;
-        if (t.energy_descent) {
-            push_ring(t.gorb);  // vetoed step still enters the nonmonotone reference
-            return {};
-        }
         double ref = -1.0;
         for (double g : ring_) ref = std::max(ref, g);
         const bool trip = enabled_ && t.prev_did_extrap &&
-                          t.iteration > t.last_rollback_iter + grace_ && ref > 0.0 &&
+                          t.iteration > t.last_rollback_iter + suppress_window_ && ref > 0.0 &&
                           t.best_available && t.gorb > rho_ * ref;
         push_ring(t.gorb);
         if (!trip) return {};
@@ -104,18 +100,18 @@ class VerdictMonitor final : public IRestartMonitor {
         }
         return {MonitorVerdict::REWIND_TO_BEST, "gorb increase beyond rho"};
     }
-    const char* name() const override { return "A9-verdict"; }
 
    private:
     void push_ring(double g) {
         ring_.push_back(g);
-        if (static_cast<int>(ring_.size()) > grace_) ring_.erase(ring_.begin());
+        if (static_cast<int>(ring_.size()) > nonmonotone_m_) ring_.erase(ring_.begin());
     }
 
     bool   enabled_;
     double rho_;
     int    streak_max_;
-    int    grace_;
+    int    suppress_window_;
+    int    nonmonotone_m_;
     double progress_eps_;
     int    rewind_streak_ = 0;
     std::vector<double> ring_;
@@ -124,8 +120,9 @@ class VerdictMonitor final : public IRestartMonitor {
 /// No-progress / cap-streak restart monitor (Toth-Kelley 2015 bounded-progress window; Pratapa-
 /// Suryanarayana 2015 and Zhang-O'Donoghue-Boyd 2020 no-progress restart). Two triggers, both
 /// emitting RESTART_BASE_MAP:
-///   - no-progress: `window` consecutive iterations with no gorb <= (1-progress_eps)*best_gorb
-///     (a stalled fixed point)
+///   - no-progress: `window` consecutive iterations that neither descend in E_SA against its
+///     nonmonotone reference nor reach gorb <= (1-progress_eps)*best_gorb (a stalled fixed point
+///     or a limit cycle)
 ///   - cap-streak: `cap_streak` consecutive ORB step-cap fires (max_i |kappa_i| > max_step_kappa)
 class CycleMonitor final : public IRestartMonitor {
    public:
@@ -141,19 +138,16 @@ class CycleMonitor final : public IRestartMonitor {
     MonitorAction review(const TrajectoryView& t) override {
         if (!enabled_) return {};
 
-        // Descent vetoes both triggers: no-progress resets, cap-streak freezes.
-        if (t.energy_descent) {
-            no_progress_count_ = 0;
-            return {};
-        }
-
         cap_streak_ = t.cap_fired ? cap_streak_ + 1 : 0;
         if (cap_streak_ >= cap_streak_max_) {
             cap_streak_ = 0;
             return {MonitorVerdict::RESTART_BASE_MAP, "cap-streak"};
         }
 
-        const bool progress = !t.best_available || t.gorb <= (1.0 - progress_eps_) * t.best_gorb;
+        // A descending iterate is progressing, however slowly, so it does not feed the
+        // no-progress counter. It does not suppress cap-streak, which counts a different event.
+        const bool progress = t.energy_descent || !t.best_available ||
+                              t.gorb <= (1.0 - progress_eps_) * t.best_gorb;
         no_progress_count_ = progress ? 0 : no_progress_count_ + 1;
         if (no_progress_count_ >= window_) {
             no_progress_count_ = 0;
@@ -161,7 +155,6 @@ class CycleMonitor final : public IRestartMonitor {
         }
         return {};
     }
-    const char* name() const override { return "cycle"; }
 
    private:
     bool   enabled_;

@@ -39,26 +39,26 @@
 namespace psi {
 namespace reks {
 
-/// GVB-DIIS Newton step, in four stages:
-///   1 curvature   CurvatureProvider::prepare  -> per-block tables of H_ii
-///   2 assembly    assemble_B                  -> B = -H/2 + gamma (+ ipr)
-///   3 denominator DenominatorPolicy::shape    -> denom = -max(|B|, B_floor)
-///   4 raw step    raw_step                    -> A / denom
+/// GVB-DIIS Newton step for one rotation, built here in this order:
+///   CurvatureProvider::prepare  -> per-block tables of h_ii
+///   assemble_B                  -> B = -h/2 + gamma (+ ipr)
+///   DenominatorPolicy::shape    -> denom = -max(|B|, B_floor)
+///   raw_step                    -> A / denom
 ///
-/// Sign convention: tables hold the TRUE curvature H_ii (positive = stable
-/// direction); B = -H/2 is applied in stage 2.
+/// Tables hold h_ii = -H_ii, the negated frozen-Fock 1e orbital-Hessian diagonal,
+/// so assemble_B yields B_1e = +H_ii/2.
 
-/// Storage index layout, identical in both engines:
+/// Storage index layout, fixed for every Block-indexed table:
 ///   AA  i<j running pair counter, i outer:  idx = i*n_act - i*(i+1)/2 + (j-i-1)
 ///   CA  c*n_act + k
 ///   CV  c*n_virt + (v - first_virt)
 ///   AV  k*n_virt + (v - first_virt)
-/// Occupations index LOCAL active slots (m.alpha[i]); Fock diagonals and F_gen
-/// index GLOBAL MOs (Fdiag_a[ai], Fgen[ai][aj]).
+/// Occupations index LOCAL active slots (m.alpha[i]); Fock diagonals index
+/// GLOBAL MOs (Fdiag_a[ai], Fdiag_b[ai]).
 enum class Block { AA, CA, CV, AV };
 
 /// Pure-curvature inputs: excludes the additive corrections (gamma, ipr)
-/// assembled in stage 2.
+/// added in assemble_B.
 struct CurvatureInputs {
     const std::vector<std::vector<double>>* F_MO_diag_a_L = nullptr;
     const std::vector<std::vector<double>>* F_MO_diag_b_L = nullptr;
@@ -72,8 +72,8 @@ struct CurvatureInputs {
     int n_virt = 0;
 };
 
-/// Stage 1. prepare() batch-fills all four block tables once per iteration;
-/// accessors are plain O(1) table reads.
+/// prepare() batch-fills all four block tables once per iteration; accessors are
+/// plain O(1) table reads.
 class CurvatureProvider {
    public:
     virtual ~CurvatureProvider() = default;
@@ -91,15 +91,15 @@ class CurvatureProvider {
 };
 
 /// Composite one-electron curvature: the SA-weighted microstate Fock-diagonal
-/// model.
+/// model, tabulated in the negated convention h_ii = -H_ii.
 ///
-///   H_aa[idx]  = 2 sum_L C_L [ (na_i-na_j)(Fa[ai]-Fa[aj]) + (nb_i-nb_j)(Fb[ai]-Fb[aj]) ]
-///   H_ca[idx]  = 2 sum_L C_L [ (1-na_k)(Fa[c]-Fa[a])      + (1-nb_k)(Fb[c]-Fb[a])      ]
-///   H_cv[idx]  = 2 sum_L C_L [ (Fa[c]-Fa[v])              + (Fb[c]-Fb[v])              ]
-///   H_av[idx]  = 2 sum_L C_L [ na_k(Fa[a]-Fa[v])          + nb_k(Fb[a]-Fb[v])          ]
+///   h_aa[idx]  = 2 sum_L C_L [ (na_i-na_j)(Fa[ai]-Fa[aj]) + (nb_i-nb_j)(Fb[ai]-Fb[aj]) ]
+///   h_ca[idx]  = 2 sum_L C_L [ (1-na_k)(Fa[c]-Fa[a])      + (1-nb_k)(Fb[c]-Fb[a])      ]
+///   h_cv[idx]  = 2 sum_L C_L [ (Fa[c]-Fa[v])              + (Fb[c]-Fb[v])              ]
+///   h_av[idx]  = 2 sum_L C_L [ na_k(Fa[a]-Fa[v])          + nb_k(Fb[a]-Fb[v])          ]
 ///
-/// Accumulation order is a bit-identity contract: microstate-outer, block-inner.
-/// Reordering changes floating-point results.
+/// Accumulation order is microstate-outer, block-inner. Reordering changes the
+/// floating-point result.
 class Composite1eProvider final : public CurvatureProvider {
    public:
     void prepare(const CurvatureInputs& in) override {
@@ -186,20 +186,19 @@ class Composite1eProvider final : public CurvatureProvider {
     }
 };
 
-/// Stage 2 corrections, refreshed once per iteration. gamma_aa/gamma_ca may be
-/// null (no correction supplied); ipr_diag_aa is always length n_rot, zero-filled
-/// when IPR is off.
+/// Additive B corrections. gamma_aa/gamma_ca may be null (no correction
+/// supplied); ipr_diag_aa is always length n_rot, zero-filled when IPR is off.
 struct BAssemblyInputs {
     const std::vector<double>* gamma_aa = nullptr;
     const std::vector<double>* gamma_ca = nullptr;
     const std::vector<double>* ipr_diag_aa = nullptr;
 };
 
-/// Stage 2. B = -H/2 plus the per-pair additive corrections.
-/// Association is left-to-right, ((B_1e + gamma) + ipr): a bit-identity contract.
-/// IPR enters as -H_ipr/2 to match the B = -H_total/2 convention.
-inline double assemble_B(Block b, int idx, double H_diag, const BAssemblyInputs& corr) {
-    const double B_1e = -H_diag / 2.0;
+/// B = -h/2 plus the per-pair additive corrections.
+/// Association is left-to-right: ((B_1e + gamma) + ipr). Reordering changes the
+/// floating-point result. AA adds ipr = -ipr_diag_aa/2; gamma enters unscaled.
+inline double assemble_B(Block b, int idx, double h_diag, const BAssemblyInputs& corr) {
+    const double B_1e = -h_diag / 2.0;
     switch (b) {
         case Block::AA: {
             const auto* g = corr.gamma_aa;
@@ -218,28 +217,31 @@ inline double assemble_B(Block b, int idx, double H_diag, const BAssemblyInputs&
     }
 }
 
-/// Stage 3. Sole owner of the Newton-denominator floor.
+/// denom = -max(|B|, B_floor).
 ///
-///   denom = -max(|B|, B_floor)
-///
-/// The -|B| form keeps the Newton direction correct for either sign of B; the
-/// floor bounds the step where the composite curvature model collapses.
-/// floor() exposes B_floor unchanged so other adjudication logic reads the
-/// same threshold instead of re-deriving one that could drift from it.
+/// -|B| gives a descent direction for either sign of B; B_floor bounds |denom|
+/// below. clamped() counts the rotations shaped at the floor.
 class DenominatorPolicy {
    public:
     DenominatorPolicy() = default;
     explicit DenominatorPolicy(const DiisConfig& cfg) : b_floor_(cfg.B_floor) {}
 
     double shape(double B) const { return -std::max(std::abs(B), b_floor_); }
-    bool clamped(double B) const { return std::abs(B) < b_floor_; }
-    double floor() const { return b_floor_; }
+    /// True when |B| is below the floor; counts the rotation as clamped.
+    bool clamped(double B) const {
+        const bool at_floor = std::abs(B) < b_floor_;
+        if (at_floor) ++n_clamped_;
+        return at_floor;
+    }
+    /// Rotations shaped at the floor since this policy was constructed.
+    int n_clamped() const { return n_clamped_; }
 
    private:
     double b_floor_ = DiisConfig{}.B_floor;
+    mutable int n_clamped_ = 0;
 };
 
-/// Stage 4. Last shared arithmetic; everything past this point is engine-owned.
+/// Newton step for one rotation.
 inline double raw_step(double A, double denom) { return A / denom; }
 
 }  // namespace reks

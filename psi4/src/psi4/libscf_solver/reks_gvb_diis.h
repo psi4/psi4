@@ -48,7 +48,7 @@ namespace reks {
 /// @brief GVB-DIIS convergence accelerator for REKS SCF.
 ///
 /// Implements the multishell Fock operator F^g and DIIS extrapolation
-/// from Muller et al., J. Chem. Phys. 100, 1226 (1994).
+/// from Muller, R. P. et al. J. Chem. Phys. 1994, 100, 1226.
 ///
 /// Each active orbital is its own shell. Core = 1 shell, virtual = 1 shell.
 class GVBDIISEngine {
@@ -56,7 +56,7 @@ class GVBDIISEngine {
     GVBDIISEngine() : GVBDIISEngine(DiisConfig{}) {}
     explicit GVBDIISEngine(DiisConfig cfg)
         : config_(cfg),
-          core_(cfg.max_vectors, cfg.e_max),
+          core_(cfg.max_vectors),
           chain_(assemble_conditioning_chain(cfg)) {}
 
     /// Build multishell Fock F^g in MO basis.
@@ -84,6 +84,9 @@ class GVBDIISEngine {
     /// @param iteration       SCF iteration number for tagging output
     /// @param ipr_diag_aa     IPR Hessian diagonal, active-active; i<j pair index. Always
     ///                        length n_rot from the host, zero-filled when IPR is off.
+    /// @param aa_frozen       Active-active rotations determined outside the variational set,
+    ///                        flagged over the i<j packing (empty = none). Their F^g entry
+    ///                        stays zero, so the diagonalization carries no such rotation.
     /// @return F^g in MO basis (nmo x nmo, symmetric)
     SharedMatrix build_multishell_fock(
         SharedMatrix F_gen,
@@ -97,7 +100,8 @@ class GVBDIISEngine {
         const std::vector<double>& gamma_ca = {},
         int debug_level = 0,
         int iteration = -1,
-        const std::vector<double>& ipr_diag_aa = {}) const {
+        const std::vector<double>& ipr_diag_aa = {},
+        const std::vector<char>& aa_frozen = {}) const {
 
         auto F_g = std::make_shared<Matrix>("F^g MO", nmo, nmo);
         F_g->zero();
@@ -147,6 +151,10 @@ class GVBDIISEngine {
             int idx = 0;
             for (int i = 0; i < n_act; ++i) {
                 for (int j = i + 1; j < n_act; ++j) {
+                    if (idx < static_cast<int>(aa_frozen.size()) && aa_frozen[idx]) {
+                        ++idx;
+                        continue;
+                    }
                     int ai = active_mo_indices[i];
                     int aj = active_mo_indices[j];
 
@@ -345,9 +353,8 @@ class GVBDIISEngine {
 
     /// DIIS extrapolation over the stored F^g (AO) payloads:
     ///   F^opt = sum_i c_i F^g_AO_i,  c slot-indexed (slots the chain pruned carry c_i = 0).
-    /// Returns nullptr when the core declines to extrapolate: < 2 vectors, max|error| > e_max,
-    /// < 2 survivors left by the conditioning chain, or the coeff-norm guard still trips after
-    /// the ladder floor.
+    /// Returns nullptr when the core declines to extrapolate: < 2 vectors, < 2 survivors left by
+    /// the conditioning chain, or the coeff-norm guard still trips after the ladder floor.
     SharedMatrix extrapolate() {
         auto combine = [this](const std::vector<double>& c) -> SharedMatrix {
             const int n = core_.count();
@@ -357,7 +364,7 @@ class GVBDIISEngine {
                 if (c[i] != 0.0) F_opt->axpy(c[i], F_AO_[i]);
             return F_opt;
         };
-        return core_.extrapolate(chain_, "GVB-DIIS", combine);
+        return core_.extrapolate(chain_, combine);
     }
 
     /// Clear DIIS history and the payload ring.
@@ -370,7 +377,7 @@ class GVBDIISEngine {
     double last_max_error() const { return core_.last_max_error(); }
     double last_c_norm_sq() const { return core_.last_c_norm_sq(); }
 
-    /// DIIS coefficients q_i from the last extrapolate() call, slot-indexed.
+    /// DIIS coefficients c_i from the last extrapolate() call, slot-indexed.
     std::vector<double> last_coefficients() const { return core_.last_coefficients(); }
 
    private:

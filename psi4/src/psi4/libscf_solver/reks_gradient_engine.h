@@ -37,20 +37,16 @@
 ///   FON blocks   = one per (sector s, generation gen) with active geminals;
 ///                  block.count = sa_cassette.geminals_active(s, gen).size().
 ///
-/// Combined vector layout: [kappa_01, ..., kappa_{n-1,n}, then the FON blocks in
-///   lexicographic (s, gen) order; block.offset is the start of each block].
-///
 /// Components:
 ///   g = [g_orb; g_fon(block 0); g_fon(block 1); ...]
 ///   H block layout (block-diagonal across FON blocks):
 ///       [ H_oo     H_of(b0)  H_of(b1) ... ]
-///       [ H_fo(b0) H_ff(b0)  0        ... ]   (cross-block FON x FON == 0 by the
-///       [ H_fo(b1) 0         H_ff(b1) ... ]    within-sector separability invariant
-///                                              and cross-sector FON independence)
+///       [ H_fo(b0) H_ff(b0)  0        ... ]
+///       [ H_fo(b1) 0         H_ff(b1) ... ]
 ///
 /// - g_orb:      orbital gradient from generalized Fock asymmetry
 /// - g_fon(b):   block b's FON gradient via compute_weight_derivs[gen] accumulated
-/// - H_oo:       orbital-orbital Hessian (diagonal regularized; full A^{1e} for diagnostics)
+/// - H_oo:       orbital-orbital Hessian (diagonal regularized; exact 1e+2e for diagnostics)
 /// - H_ff(b):    block b's FON x FON Hessian (diagonal via d2C, off-diag via mixed derivs)
 /// - H_of(b):    orbital x block-b-FON cross-coupling
 
@@ -78,10 +74,8 @@ namespace reks {
 /// zero: within a sector every config reads geminals of a single generation, and no
 /// config reads another sector's geminals (block-diagonal Hessian).
 struct CombinedGradient {
-    int n_rot = 0;                              ///< Number of orbital rotation parameters
     std::vector<studio::FonBlock> fon_blocks;   ///< FON blocks, lexicographic (s, gen) order
-    int n_fon_total = 0;                        ///< sum_blocks block.count
-    int N = 0;                                  ///< n_rot + n_fon_total
+    int N = 0;                                  ///< n_rot + sum_blocks block.count
     std::vector<double> g;      ///< Combined gradient (size N)
     std::vector<double> H;      ///< Combined Hessian (size N*N, row-major)
     /// Diagnostics (filled only when want_diagnostics), one slot per FON block.
@@ -193,11 +187,12 @@ class REKSGradientEngine {
         return H_of;
     }
 
-    /// Diagonal approximation to active-active orbital Hessian.
+    /// Diagonal of the frozen-Fock 1e active-active orbital Hessian.
     ///
-    /// H_oo[(i,j),(i,j)] ~ 2 * sum_L C_L *
+    /// H_oo[(i,j),(i,j)] ~ -2 * sum_L C_L *
     ///     [ (n_alpha_Li - n_alpha_Lj) * (Fa_L[ai][ai] - Fa_L[aj][aj])
     ///     + (n_beta_Li  - n_beta_Lj)  * (Fb_L[ai][ai] - Fb_L[aj][aj]) ]
+    /// Sign and terms are the r1 == r2 case of compute_orbital_hessian_exact's A1e.
     static std::vector<double> compute_orbital_hessian_diag(const std::vector<SharedMatrix>& F_MO_arows_a_L,
                                                             const std::vector<SharedMatrix>& F_MO_arows_b_L,
                                                             const std::vector<double>& C_L,
@@ -232,88 +227,12 @@ class REKSGradientEngine {
                     const double d_ea = Farows_a[i][ai] - Farows_a[j][aj];
                     const double d_eb = Farows_b[i][ai] - Farows_b[j][aj];
 
-                    H_diag[idx] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
+                    H_diag[idx] += -2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
                     ++idx;
                 }
             }
         }
         return H_diag;
-    }
-
-    /// Full active-active orbital Hessian matrix.
-    ///
-    /// H_oo[idx_ij, idx_pq] = d(g_orb_ij) / d(kappa_pq)
-    ///   = -2 * sum_L C_L * sum_sigma (n_sigma_iL - n_sigma_jL) *
-    ///     (delta_ip * F_sigma_L[aq][aj] - delta_iq * F_sigma_L[ap][aj]
-    ///     - delta_jq * F_sigma_L[ai][ap] + delta_jp * F_sigma_L[ai][aq])
-    static std::vector<double> compute_orbital_hessian_full(
-        const std::vector<SharedMatrix>& F_MO_arows_a_L,
-        const std::vector<SharedMatrix>& F_MO_arows_b_L,
-        const std::vector<double>& C_L,
-        const studio::Cassette& sa_cassette,
-        const std::vector<int>& active) {
-
-        const int n_act = static_cast<int>(active.size());
-        const int n_rot = n_act * (n_act - 1) / 2;
-
-        std::vector<double> H_oo(n_rot * n_rot, 0.0);
-
-        std::vector<std::pair<int, int>> rot_pairs(n_rot);
-        {
-            int idx = 0;
-            for (int i = 0; i < n_act; ++i)
-                for (int j = i + 1; j < n_act; ++j)
-                    rot_pairs[idx++] = {i, j};
-        }
-
-        for (int L : sa_cassette.microstates()) {
-            if (std::abs(C_L[L]) < 1e-14) continue;
-            const double CL   = C_L[L];
-            double** Farows_a = F_MO_arows_a_L[L]->pointer(0);
-            double** Farows_b = F_MO_arows_b_L[L]->pointer(0);
-            const auto& m     = sa_cassette.microstate(L);
-            const auto& alpha = m.alpha;
-            const auto& beta  = m.beta;
-
-            for (int r1 = 0; r1 < n_rot; ++r1) {
-                auto [i, j] = rot_pairs[r1];
-                const int aj = active[j];
-                const int dna = static_cast<int>(alpha[i]) - static_cast<int>(alpha[j]);
-                const int dnb = static_cast<int>(beta[i])  - static_cast<int>(beta[j]);
-
-                for (int r2 = r1; r2 < n_rot; ++r2) {
-                    auto [p, q] = rot_pairs[r2];
-                    const int ap = active[p], aq = active[q];
-
-                    double val = 0.0;
-
-                    // arows row index = active order; first MO index -> its active order.
-                    if (dna != 0) {
-                        double fa = 0.0;
-                        if (i == p) fa += Farows_a[q][aj];
-                        if (i == q) fa -= Farows_a[p][aj];
-                        if (j == q) fa -= Farows_a[i][ap];
-                        if (j == p) fa += Farows_a[i][aq];
-                        val += dna * fa;
-                    }
-
-                    if (dnb != 0) {
-                        double fb = 0.0;
-                        if (i == p) fb += Farows_b[q][aj];
-                        if (i == q) fb -= Farows_b[p][aj];
-                        if (j == q) fb -= Farows_b[i][ap];
-                        if (j == p) fb += Farows_b[i][aq];
-                        val += dnb * fb;
-                    }
-
-                    const double h = -2.0 * CL * val;
-                    H_oo[r1 * n_rot + r2] += h;
-                    if (r1 != r2) H_oo[r2 * n_rot + r1] += h;
-                }
-            }
-        }
-
-        return H_oo;
     }
 
     /// Active-active orbital Hessian at fixed FON.
@@ -534,11 +453,7 @@ class REKSGradientEngine {
         return H_ff;
     }
 
-    /// Assemble combined gradient and Hessian for the TRAH solver.
-    ///
-    /// Layout: first n_rot orbital rotations, then one FON block per (sector,
-    /// generation) with active geminals (block b spans [offset, offset+count) with
-    /// offset = result.fon_blocks[b].offset, count = sa_cassette.geminals_active(s, gen).size()).
+    /// Assemble the combined gradient and Hessian (layout: CombinedGradient).
     ///
     /// @param F_gen             Generalized Fock matrix
     /// @param reel              Reel (provides per-sector FON snapshots)
@@ -549,7 +464,11 @@ class REKSGradientEngine {
     /// @param C_L           Microstate weights
     /// @param active            Active MO indices (absolute, 0-based)
     /// @param want_diagnostics  Fill the raw Hessian arrays (hoo_evals_raw and the
-    ///                          per-block fon_hess_evals/fon_hess_block). Off by default.
+    ///                          per-block fon_hess_evals/fon_hess_block).
+    /// @param active_eri        Active-MO ERI tiles over every canonical pair (k<=l),
+    ///                          needed for the diagnostic H_oo 2e response; null or
+    ///                          empty leaves hoo_evals_raw empty.
+    /// @param x_alpha           Hybrid exact-exchange coefficient.
     static CombinedGradient compute(SharedMatrix                       F_gen,
                                     studio::Reel&                        reel,
                                     const studio::Cassette&              sa_cassette,
@@ -558,12 +477,15 @@ class REKSGradientEngine {
                                     const std::vector<double>&         E_L,
                                     const std::vector<double>&         C_L,
                                     const std::vector<int>&            active,
-                                    bool                               want_diagnostics = false) {
+                                    bool                               want_diagnostics,
+                                    const ActiveEriTiles*              active_eri,
+                                    double                             x_alpha) {
         const int n_act  = static_cast<int>(active.size());
         const int n_rot  = n_act * (n_act - 1) / 2;
 
+        // FON blocks in lexicographic (s, gen) order, skipping empty ones; offsets
+        // accumulate after the n_rot orbital rotations.
         CombinedGradient result;
-        result.n_rot = n_rot;
         int acc_off = n_rot;
         for (int s = 0; s < sa_cassette.n_sectors(); ++s) {
             const int n_gen = sa_cassette.n_generations();
@@ -575,7 +497,6 @@ class REKSGradientEngine {
                 acc_off += cnt;
             }
         }
-        result.n_fon_total = acc_off - n_rot;
         const int N = acc_off;
         result.N = N;
         result.g.assign(N, 0.0);
@@ -586,9 +507,9 @@ class REKSGradientEngine {
         auto g_orb = extract_orbital_gradient(F_gen, active);
         for (int i = 0; i < n_rot; ++i) result.g[i] = g_orb[i];
 
-        // H_oo diagonal: max(|h|, H_oo_min). Taking |h| forces positive curvature
-        // (the frozen-Fock 1e Hessian is negative for bonding-antibonding pairs);
-        // the floor bounds curvature magnitude below.
+        // H_oo diagonal: max(|h|, H_oo_min) over the frozen-Fock 1e diagonal. |h|
+        // makes the solver diagonal positive whatever the curvature sign; the floor
+        // bounds its magnitude below.
         auto H_oo_diag = compute_orbital_hessian_diag(F_MO_arows_a_L, F_MO_arows_b_L,
                                                       C_L, sa_cassette, active);
         constexpr double H_oo_min = 0.1;
@@ -596,17 +517,14 @@ class REKSGradientEngine {
             const double h = H_oo_diag[i];
             result.H[i * N + i] = std::max(std::abs(h), H_oo_min);
         }
-        // Orbital-Hessian spectrum for diagnostics.
-        if (want_diagnostics) {
-            if (n_rot > 1) {
-                auto H_oo_full = compute_orbital_hessian_full(F_MO_arows_a_L, F_MO_arows_b_L,
-                                                              C_L, sa_cassette, active);
-                std::vector<double> evals, evecs;
-                lapack_diagonalize(H_oo_full.data(), n_rot, evals, evecs);
-                result.hoo_evals_raw = std::move(evals);
-            } else if (n_rot == 1) {
-                result.hoo_evals_raw = {H_oo_diag[0]};
-            }
+        // Spectrum of the unregularized orbital Hessian (1e + 2e) for diagnostics.
+        if (want_diagnostics && n_rot > 0 && active_eri && !active_eri->empty()) {
+            auto H_oo_exact = compute_orbital_hessian_exact(F_MO_arows_a_L, F_MO_arows_b_L,
+                                                            C_L, *active_eri, sa_cassette,
+                                                            active, x_alpha);
+            std::vector<double> evals, evecs;
+            lapack_diagonalize(H_oo_exact.data(), n_rot, evals, evecs);
+            result.hoo_evals_raw = std::move(evals);
         }
 
         // Per-block FON contributions: g_fon(b), H_ff(b) diagonal block, H_of(b)

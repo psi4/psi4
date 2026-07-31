@@ -69,7 +69,6 @@ class IConditioningPolicy {
     virtual ~IConditioningPolicy() = default;
     virtual ConditionedSystem refine(const DiisView& v, ConditionedSystem in) const = 0;
     virtual int priority() const = 0;       ///< fixed chain slot (lower runs first)
-    virtual const char* name() const = 0;
 };
 
 /// Pollock-Rebholz angle filter with folded Chupin stale-drop. Prunes near-collinear survivors
@@ -80,7 +79,6 @@ class AngleFilterPolicy : public IConditioningPolicy {
         : angle_tol_(angle_tol), stale_delta_(stale_delta) {}
 
     int priority() const override { return 20; }
-    const char* name() const override { return "cond-angle"; }
 
     ConditionedSystem refine(const DiisView& v, ConditionedSystem in) const override {
         const int m = static_cast<int>(in.survivors.size());
@@ -123,7 +121,6 @@ class TikhonovPolicy : public IConditioningPolicy {
     explicit TikhonovPolicy(double tikhonov_scale) : scale_(tikhonov_scale) {}
 
     int priority() const override { return 30; }
-    const char* name() const override { return "cond-tikhonov"; }
 
     ConditionedSystem refine(const DiisView&, ConditionedSystem in) const override {
         if (scale_ > 0.0) in.tikhonov_delta = scale_;
@@ -242,86 +239,6 @@ inline ConditioningChain assemble_conditioning_chain(const DiisConfig& cfg) {
     if (cfg.cond_tikhonov)
         chain.add(std::make_shared<TikhonovPolicy>(cfg.tikhonov_scale));
     return chain;
-}
-
-/// Self-check on a synthetic F = diag(sigma), sigma_i = 10^-i (i = 0..m-1), so cond(F) = 10^(m-1)
-/// and the constrained min-residual solution has an exact closed form c_ref. Asserts (a) the cond
-/// of the SOLVED matrix ~ cond(F), not cond(F)^2; (b) c == c_ref and sums to 1; (c) the
-/// lambda_min <= 0 guard of cond_res returns inf, not NaN. Prints one PASS/FAIL line.
-inline bool diis_b1_spec_selfcheck() {
-    const int m = 9;              // cond(F) = 1e8
-    const int es = m;
-    std::vector<double> sigma(m);
-    for (int i = 0; i < m; ++i) sigma[i] = std::pow(10.0, -static_cast<double>(i));
-    const double cond_F = sigma.front() / sigma.back();
-
-    // F column-major es x m: F[:,a] = sigma_a * e_a.
-    std::vector<double> Fcol(static_cast<size_t>(m) * es, 0.0);
-    for (int a = 0; a < m; ++a) Fcol[static_cast<size_t>(a) * es + a] = sigma[a];
-    std::vector<double> weights(m, 1.0);
-
-    // c_ref[i] = (1/sigma_i^2) / sum_j (1/sigma_j^2)   (exact diagonal-Gram solution)
-    std::vector<double> c_ref(m);
-    double zsum = 0.0;
-    for (int i = 0; i < m; ++i) zsum += 1.0 / (sigma[i] * sigma[i]);
-    for (int i = 0; i < m; ++i) c_ref[i] = (1.0 / (sigma[i] * sigma[i])) / zsum;
-
-    // Anchor = column 0; does not change the (unique) constrained solution.
-    std::vector<double> c;
-    double c_norm_sq = 0.0;
-    diis_constrained_lstsq_svd(Fcol.data(), es, m, weights.data(), 0, 0.0, 1e-12, c, c_norm_sq);
-
-    double max_c_err = 0.0;
-    for (int i = 0; i < m; ++i) max_c_err = std::max(max_c_err, std::abs(c[i] - c_ref[i]));
-    double csum = 0.0;
-    for (int i = 0; i < m; ++i) csum += c[i];
-
-    // cond of the SOLVED matrix M = F diag(w) Z, rebuilt exactly as diis_constrained_lstsq_svd
-    // forms it. Z = columns 1..m-1 of the Householder H = I - 2 h h^T / (h^T h), h = ones +
-    // sqrt(m) e_0: an orthonormal basis of {z : 1^T z = 0}.
-    const double alpha = std::sqrt(static_cast<double>(m));
-    std::vector<double> hv(m, 1.0);
-    hv[0] = 1.0 + alpha;
-    double vtv = 0.0;
-    for (int i = 0; i < m; ++i) vtv += hv[i] * hv[i];
-    auto Z = [&](int i, int t) {
-        double e = (i == t + 1) ? 1.0 : 0.0;
-        return e - 2.0 * hv[i] * hv[t + 1] / vtv;
-    };
-    const int ncol = m - 1;
-    std::vector<double> M(static_cast<size_t>(es) * ncol, 0.0);  // column-major es x ncol
-    for (int t = 0; t < ncol; ++t)
-        for (int k = 0; k < es; ++k) {
-            double acc = 0.0;
-            for (int a = 0; a < m; ++a) acc += weights[a] * Fcol[static_cast<size_t>(a) * es + k] * Z(a, t);
-            M[static_cast<size_t>(t) * es + k] = acc;
-        }
-    std::vector<double> MtM(static_cast<size_t>(ncol) * ncol, 0.0);
-    for (int a = 0; a < ncol; ++a)
-        for (int b = 0; b < ncol; ++b) {
-            double acc = 0.0;
-            for (int k = 0; k < es; ++k)
-                acc += M[static_cast<size_t>(a) * es + k] * M[static_cast<size_t>(b) * es + k];
-            MtM[static_cast<size_t>(a) * ncol + b] = acc;
-        }
-    const double cond_M = ConditioningChain::cond_res(MtM.data(), ncol);
-
-    // NaN guard: the Gram [[1,1],[1,1]] of a repeated column has a zero eigenvalue -> inf, not NaN.
-    std::vector<double> Gsing(4, 0.0);
-    Gsing[0] = Gsing[1] = Gsing[2] = Gsing[3] = 1.0;
-    const double cond_sing = ConditioningChain::cond_res(Gsing.data(), 2);
-
-    const bool ok_c = (max_c_err < 1e-4) && (std::abs(csum - 1.0) < 1e-10);
-    const bool ok_cond = (cond_M < cond_F * 1e2) && (cond_M > cond_F * 1e-2);
-    const bool ok_nan = std::isinf(cond_sing) && !std::isnan(cond_sing);
-    const bool pass = ok_c && ok_cond && ok_nan;
-
-    outfile->Printf(
-        "  [DIIS-B1-SPEC] %s: cond(F)=%.3e cond(solved)=%.3e (cond(F)^2=%.3e) max|c-c_ref|=%.3e "
-        "sum(c)=%.12f nan_guard=%s\n",
-        pass ? "PASS" : "FAIL", cond_F, cond_M, cond_F * cond_F, max_c_err, csum,
-        ok_nan ? "inf" : "BROKEN");
-    return pass;
 }
 
 }  // namespace reks

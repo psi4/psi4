@@ -456,15 +456,13 @@ void export_wavefunction(py::module& m) {
              "Returns a new wavefunction with internal data converted to C_1 symmetry, using pre-c1-constructed "
              "BasisSet *basis*",
              "basis"_a)
-        .def("guess_fon",
-             py::overload_cast<SharedMatrix, int>(&scf::REKS::guess_fon),
+        .def("guess_fon", &scf::REKS::guess_fon,
              "Seed run sector s's REKS FON vector from a saved wavefunction for the READ "
              "guess path (default sector 0). Matrix must have n_fon_variables entries in "
              "(1, n_fon) or (n_fon, 1) layout. Values within 1e-8 of 0.0 or 2.0 are clamped "
              "away from the boundary.",
              "fon"_a, "s"_a = 0)
-        .def("guess_fon_upper",
-             py::overload_cast<int, SharedMatrix, int>(&scf::REKS::guess_fon_upper),
+        .def("guess_fon_upper", &scf::REKS::guess_fon_upper,
              "Seed a higher REKS FON generation (gen >= 1: m, u, v, w) of run sector s "
              "(default sector 0) from a saved wavefunction. Parallel to guess_fon; matrix "
              "must have that generation's active-geminal entries. Boundary clamping identical "
@@ -514,6 +512,10 @@ void export_wavefunction(py::module& m) {
              "Returns REKS-specific accelerator labels active in the current SCF "
              "iteration (CFM-GVB-DIIS, ORB-GVB-DIIS, TRAH, kDIIS). Consumed by "
              "scf_iterator.py to populate the `@REKS iter ... SHIFT/...` status string.")
+        .def("gvb_gate_confirm_pending", &scf::REKS::gvb_gate_confirm_pending,
+             "True while the GVB-DIIS joint (dE, rms) convergence gate still needs further "
+             "consecutive crossings to reach REKS_GVB_GATE_STREAK. Consumed by scf_iterator.py "
+             "as a veto on the convergence decision; always False when GVB-DIIS is not active.")
         // SI accessors
         .def("SI_hamiltonian", &scf::REKS::SI_hamiltonian, "Returns SI Hamiltonian as Matrix (n x n)")
         .def("SI_energies", &scf::REKS::SI_energies, "Returns physical SI eigenvalues as Vector (n_physical; null-space roots excluded)")
