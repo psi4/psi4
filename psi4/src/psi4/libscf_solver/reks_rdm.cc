@@ -64,8 +64,7 @@ std::vector<double> diabatic(const studio::Reel&      reel,
         }
     }
 
-    // Diagonal blocks: only p==p written (off-diagonal stays at the 0.0 init);
-    // the M sum runs over config_microstate_writes(K), not all n_mic microstates.
+    // Diagonal blocks (p == q only); M restricted to config_microstate_writes(K).
     std::vector<double> C_K(static_cast<size_t>(n_mic));
     for (int i = 0; i < n_si; ++i) {
         const int K = si_cassette.K_indices[i];
@@ -102,7 +101,7 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
             ") must match sir.n_states (" + std::to_string(n_si) + ")");
     }
 
-    // Precondition the GEMMs read on: n_physical <= n_states and coeffs is the
+    // Precondition for the GEMMs below: n_physical <= n_states, and coeffs is the
     // n_states x n_states eigenvector matrix (rows 0..n_phys-1 read at stride n_si).
     if (n_phys > n_si ||
         sir.coeffs.size() != static_cast<size_t>(n_si) * n_si) {
@@ -113,10 +112,10 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
             ", coeffs=" + std::to_string(sir.coeffs.size()) + ")");
     }
 
-    // Two-sided transform rho_adiab^(IJ)_pq = Sum_{K,L} c_I^K c_J^L rho_diab^(KL)_pq
+    // Two-sided transform rho_adiab^(IJ)_pq = sum_{K,L} c_I^K c_J^L rho_diab^(KL)_pq
     // factored into two row-major GEMMs over the flattened (L,pq) / pq trailing axes:
-    //   T[I][L][pq]         = Sum_K c[I][K] rho_diab[K][L][pq]   (one GEMM, rho_diab as n_si x row)
-    //   rho_adiab[I][J][pq] = Sum_L c[J][L] T[I][L][pq]          (one GEMM per I, T_I as n_si x N2)
+    //   T[I][L][pq]         = sum_K c[I][K] rho_diab[K][L][pq]   (one GEMM, rho_diab as n_si x row)
+    //   rho_adiab[I][J][pq] = sum_L c[J][L] T[I][L][pq]          (one GEMM per I, T_I as n_si x N2)
     // Null-space rows/blocks (I or J >= n_phys) stay at the 0.0 init.
     std::vector<double> rho_adiab(
         static_cast<size_t>(n_si) * n_si * N2, 0.0);

@@ -50,8 +50,8 @@ inline double delta_interp = 0.4;
 
 /// Numerical thresholds for FON optimization and convergence checks.
 namespace constants {
-constexpr double ENERGY_THRESHOLD = 1e-10;   ///< Energy comparison threshold
-constexpr double FON_THRESHOLD = 1e-10;      ///< FON value threshold
+constexpr double ENERGY_THRESHOLD = 1e-10;
+constexpr double FON_THRESHOLD = 1e-10;
 
 /// FON box-constraint slack: FON clamped to [eps, 2-eps]. 0.0 = full [0,2] box.
 constexpr double FON_BOUNDARY_EPS = 0.0;
@@ -131,7 +131,7 @@ inline void lapack_diagonalize(const double* A, int n,
 /// l the Lagrange multiplier. c is sized m and c_norm_sq set on every path; false (c all-zero)
 /// if the system is singular or m <= 0. Throws on an illegal DGESV argument.
 ///
-/// Ref: Pulay, Chem. Phys. Lett. 73, 393 (1980); J. Comput. Chem. 3, 556 (1982).
+/// Ref: Pulay, Chem. Phys. Lett. 1980, 73, 393; J. Comput. Chem. 1982, 3, 556.
 inline bool diis_bordered_coefficients(const double* G, int m,
                                        std::vector<double>& c, double& c_norm_sq) {
     c.assign(std::max(m, 0), 0.0);
@@ -182,8 +182,8 @@ inline bool diis_bordered_coefficients(const double* G, int m,
 ///
 /// E: row-major n x err_size (E[i*err_size + k]); seq[i]: store sequence of slot i.
 ///
-/// Ref: Pollock, Rebholz, SIAM J. Sci. Comput. 45, A1571 (2023) (angle filter, Alg 2.4);
-///      Chupin, Dupuy, Legendre, Sere, ESAIM M2AN 55, 2785 (2021) (stale-drop, Alg 4).
+/// Ref: Pollock; Rebholz SIAM J. Sci. Comput. 2023, 45, A1571, Alg. 2.4 (angle filter);
+///      Chupin et al. ESAIM M2AN 2021, 55, 2785, Alg. 4 (stale-drop).
 inline void diis_angle_filter(const double* E, const long* seq, int n, int err_size,
                               double angle_tol, double stale_delta,
                               std::vector<int>& survivors, std::vector<double>& sigmas) {
@@ -274,8 +274,8 @@ inline void diis_angle_filter(const double* E, const long* seq, int n, int err_s
 ///   anchor: local column index setting c0 = e_anchor.
 ///   c_out: size-m coefficients (survivor-indexed); c_norm_sq = |c|^2.
 ///
-/// Ref: Pollock, Rebholz, SIAM J. Sci. Comput. 45, A1571 (2023) Thm 3.1;
-///      Golub, Van Loan, Matrix Computations, constrained LS via null-space basis.
+/// Ref: Pollock; Rebholz SIAM J. Sci. Comput. 2023, 45, A1571, Thm. 3.1;
+///      Golub; Van Loan, Matrix Computations, constrained LS via null-space basis.
 inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
                                        const double* weights, int anchor,
                                        double tikhonov_delta, double svd_rcond,
@@ -414,7 +414,7 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
         std::vector<double> hp_evals, hp_evecs;
         lapack_diagonalize(Hp.data(), na, hp_evals, hp_evecs);
 
-        // c = X * cp; column j of phys_eigvec is j-th physical eigvec, components in n-dim.
+        // c = X * cp; column j of eigenvectors is the j-th physical eigvec, components in n-dim.
         for (int j = 0; j < na; ++j) {
             eigenvalues[j] = hp_evals[j];
             for (int i = 0; i < n; ++i) {
@@ -426,7 +426,6 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
     }
 
     // Null states: column = original S-null eigvec; eigval = sentinel mu/sigma.
-    // c^T S c = s_null ~ 0 marks them non-physical.
     const double sentinel = mu / sigma;
     for (int kn = 0; kn < nn; ++kn) {
         const int j = na + kn;

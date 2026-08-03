@@ -265,11 +265,11 @@ class OrbitalDIISEngine {
         const DenominatorPolicy denom_policy(config_);
         const bool sat = config_.two_level_saturation;
 
-        // Emission: shared raw step, then the ORB-only 2-level eigenvector angle.
-        //   small raw:    0.5*atan(2x) ~= x - 4x^3/3 + ...   (Newton recovers)
-        //   large raw:    0.5*atan(2x) -> sign(x) * pi/4    (saturates)
-        // idx is the packed slot: the emitter harvests 2A and the shaped denominator here,
-        // at the one site where each rotation is shaped.
+        // Raw Newton step x = A/denom; two_level_saturation bounds it with the eigenvector
+        // angle of a 2-level rotation:
+        //   small x: 0.5*atan(2x) ~= x - 4x^3/3 + ...   (Newton recovers)
+        //   large x: 0.5*atan(2x) -> sign(x) * pi/4      (saturates)
+        // idx is this rotation's packed slot in g_packed/denom_packed.
         auto step_value = [&](double A, double B_total, int idx) -> double {
             denom_policy.clamped(B_total);  // counting site: one call per shaped rotation
             const double denom = denom_policy.shape(B_total);
@@ -419,6 +419,7 @@ class OrbitalDIISEngine {
     /// cap fired.
     bool apply_step_cap(std::vector<double>& kappa_opt) const {
         if (kappa_opt.empty()) return false;
+        // C_IDAMAX (psi4 wrapper) returns a 0-based index, unlike Fortran IDAMAX.
         const double max_abs = std::abs(kappa_opt[C_IDAMAX(kappa_opt.size(), kappa_opt.data(), 1)]);
         if (max_abs > config_.max_step_kappa) {
             C_DSCAL(kappa_opt.size(), config_.max_step_kappa / max_abs, kappa_opt.data(), 1);

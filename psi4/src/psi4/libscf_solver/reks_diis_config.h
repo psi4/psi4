@@ -32,9 +32,8 @@
 namespace psi {
 namespace reks {
 
-/// Plain-old-data settings bundle the REKS GVB-DIIS engines, monitors,
-/// policies, and outcome guard are constructed from. Each field's source
-/// option in reks.cc, when it has one, is noted in parentheses.
+/// Tunables for the REKS GVB-DIIS solver. Each field's source option,
+/// when it has one, is noted in parentheses.
 struct DiisConfig {
     int    max_vectors   = 10;      ///< ring buffer capacity (DIIS_MAX_VECS)
 

@@ -47,9 +47,7 @@ namespace reks {
 namespace {
 
 // Run sector s's partial SA energy at a trial FON snapshot, over all generations
-// the snapshot carries. The extras constant is FON-independent (offset), so this
-// partial energy shares the minimizer, gradient, and Hessian of the full E_SA
-// within sector s's FON block.
+// the snapshot carries:
 //   E = sum_L C_L E_L,  C_L = sum_{K in sector s} w_K C_L^(K)(fons)
 double geminal_target_energy(int s,
                              const studio::Cassette& sa_cassette,
@@ -89,9 +87,8 @@ build_geminal_objective(int s,
     FONObjective obj;
     obj.ndim = static_cast<int>(sa_cassette.geminals_active(s, gen).size());
 
-    // Energy-evaluator scratch, shared_ptr so the lambdas copy-capture the
-    // storage and it outlives this builder's return. Gradient/hessian use the
-    // engine's own scratch.
+    // Energy-evaluator scratch; shared_ptr keeps it alive in the returned
+    // lambdas. Gradient/hessian use the engine's own scratch.
     const int n_micro = sa_cassette.n_catalog_microstates();
     auto C_K_buf = std::make_shared<std::vector<double>>(n_micro);
     auto C_L_buf = std::make_shared<std::vector<double>>(n_micro);
@@ -102,6 +99,8 @@ build_geminal_objective(int s,
             snap->layers[gen][act[i]] = { x[i], 2.0 - x[i] };
     };
 
+    // energy, gradient, hessian evaluate the same sector-s partial SA energy;
+    // the extras term is a FON-independent offset, so gradient/hessian omit it.
     obj.energy = [snap, &sa_cassette, &E_L, write, s, C_K_buf, C_L_buf]
                  (const std::vector<double>& x) {
         write(x);
@@ -124,7 +123,7 @@ std::vector<double> fon_init_from_ci(int s,
                                      const studio::Cassette&      sa_cassette,
                                      const std::vector<double>& E_L,
                                      int debug_level, int iteration) {
-    // GVB-PP CI Hamiltonian H (N = 2^U x N): CS microstate energies on the
+    // GVB-PP CI Hamiltonian H (N x N, N = 2^U): CS microstate energies on the
     // diagonal, OS energy differences as off-diagonal couplings between CS
     // states that differ in one geminal. FON is read from the ground-state
     // eigenvector.

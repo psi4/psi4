@@ -60,13 +60,13 @@ void build_hamiltonian(const studio::Reel&                 reel,
     n_out = n;
     H.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
 
-    // The SI cassette carries its own run sector; select that sector's FON snapshot.
     const studio::FONSnapshot& fons = reel.fon_state[si_cassette.sector()];
 
     const int n_micro_studio = si_cassette.n_catalog_microstates();
     thread_local std::vector<double> C_K;
     if (static_cast<int>(C_K.size()) < n_micro_studio) C_K.resize(n_micro_studio);
 
+    // H[i,i] = sum_L C_L(K_i) * E_L[L]; L ranges over config_microstate_writes(K_i).
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
         si_cassette.compute_C_L(K_i, fons, C_K);
@@ -167,6 +167,8 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         for (int j = i + 1; j < n; ++j)
             max_offdiag = std::max(max_offdiag, std::abs(S[i * n + j]));
 
+    // H c = E S c: standard diagonalization when S == I (max_offdiag ~ 0), else
+    // rank-revealing Lowdin generalized diagonalization (reks_math.h).
     std::vector<double> evals, evecs;
     if (max_offdiag < 1e-12) {
         outfile->Printf("\n  SI Eigenproblem: standard (S = I), dimension %d\n", n);
@@ -198,9 +200,7 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                         n - n_near_null, n, n_near_null);
         outfile->Printf("  s_min = %.6e, s_max = %.6e\n", s_min, s_max);
 
-        // Physical states = rank of S; null-space roots get the mu/sigma sentinel
-        // energy and occupy the suffix [n_physical, n_states) (generalized_diagonalize
-        // sorts physical roots first).
+        // n_physical = rank of S (eigenvalues >= sigma).
         result.n_physical = n - n_near_null;
 
         generalized_diagonalize(H.data(), S.data(), n, evals, evecs, sigma, mu);

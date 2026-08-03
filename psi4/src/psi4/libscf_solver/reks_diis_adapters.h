@@ -91,10 +91,9 @@ struct StepResult {
 struct EngineMemento {
     SharedMatrix        Ca_ref;      ///< ORB frame anchor; null for CFM
     std::vector<double> cum_kappa;   ///< ORB cumulative kappa
-    /// Identity of the anchor frame this memento was taken in. Minted only when a new
-    /// anchor is established, and RESTORED (never bumped) by restore(), so retained
-    /// history is valid exactly when memento.epoch == the adapter's live epoch.
-    /// CFM is frame-free and keeps the single epoch 0.
+    /// Anchor-frame identity at capture. Minted only on a new anchor; restore() sets
+    /// it back (never bumps it) -- history is valid iff epoch == the adapter's live
+    /// epoch. CFM has no frames and keeps epoch 0.
     unsigned long       epoch = 0;
 };
 
@@ -118,9 +117,8 @@ class IEngineAdapter {
     virtual EngineMemento snapshot(const StepContext& ctx) const = 0;
     virtual void restore(const EngineMemento& m, const StepContext& ctx) = 0;
 
-    /// Establish a new anchor frame at the current orbitals (activation). Frame-free
-    /// engines do nothing. Routed through the adapter so that every anchor mint --
-    /// activation as well as restart/reanchor -- passes the one epoch owner.
+    /// Establish a new anchor frame at the current orbitals (activation).
+    /// Frame-free engines do nothing.
     virtual void anchor_here(const StepContext&) {}
 
     /// Identity of the live anchor frame. Retained history is valid iff a memento's

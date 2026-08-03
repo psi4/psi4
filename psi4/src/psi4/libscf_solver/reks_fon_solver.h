@@ -115,7 +115,6 @@ struct MicroSolverResult {
     double energy = 0.0;
     bool converged = false;
     int nr_iterations = 0;
-    int total_ls_iterations = 0;
     std::vector<MicroSolverIterInfo> history;  ///< populated if debug_level >= 1
 };
 
@@ -138,7 +137,6 @@ public:
 
         double E_current = obj.energy(result.fon);
         result.energy = E_current;
-        int total_ls = 0;
 
         for (int iter = 0; iter < cfg.max_nr_iter; ++iter) {
             auto grad = obj.gradient(result.fon);
@@ -162,7 +160,6 @@ public:
                 result.energy = E_current;
                 result.converged = true;
                 result.nr_iterations = iter;
-                result.total_ls_iterations = total_ls;
                 return result;
             }
 
@@ -187,7 +184,6 @@ public:
             double actual_step_norm;
             if (cfg.use_line_search) {
                 auto ls = line_search(obj, result.fon, dx, E_current, cfg);
-                total_ls += ls.ls_iterations;
                 result.fon = ls.fon;
                 E_current = ls.energy;
                 actual_step_norm = ls.actual_step_norm;
@@ -221,7 +217,6 @@ public:
                 result.energy = E_current;
                 result.converged = true;
                 result.nr_iterations = iter + 1;
-                result.total_ls_iterations = total_ls;
                 return result;
             }
         }
@@ -229,7 +224,6 @@ public:
         result.energy = E_current;
         result.converged = false;
         result.nr_iterations = cfg.max_nr_iter;
-        result.total_ls_iterations = total_ls;
         return result;
     }
 
@@ -243,7 +237,6 @@ private:
         std::vector<double> fon;
         double energy;
         double actual_step_norm;
-        int ls_iterations;
     };
 
     /// Regularized Newton dx = -H_reg^{-1} g via DSYEV; eigenvalues clamped to
@@ -267,6 +260,7 @@ private:
         std::vector<double> work(lwork);
         int info = C_DSYEV('V', 'L', ndim_, V.data(), ndim_, w.data(), work.data(), lwork);
 
+        // DSYEV failure: fixed-length steepest descent.
         if (info != 0) {
             double gnorm = vec_norm(grad);
             if (gnorm < 1e-14) return std::vector<double>(ndim_, 0.0);
@@ -381,7 +375,6 @@ private:
                          const MicroSolverConfig& cfg) const {
 
         double dx_norm = vec_norm(dx);
-        int total_ls = 0;
 
         int n_passes = cfg.two_pass_ls ? 2 : 1;
 
@@ -390,8 +383,6 @@ private:
             double factor = sign;
 
             for (int ls = 0; ls < cfg.max_ls_iter; ++ls) {
-                ++total_ls;
-
                 std::vector<double> x_trial(ndim_);
                 for (int i = 0; i < ndim_; ++i) {
                     x_trial[i] = x_current[i] + factor * dx[i];
@@ -406,7 +397,7 @@ private:
                         double d = x_trial[i] - x_current[i];
                         actual_norm += d * d;
                     }
-                    return {x_trial, E_trial, std::sqrt(actual_norm), total_ls};
+                    return {x_trial, E_trial, std::sqrt(actual_norm)};
                 }
 
                 double ls_bailout = (cfg.convergence_tol > 0.0) ? cfg.convergence_tol : 1e-14;
@@ -421,7 +412,7 @@ private:
             }
         }
 
-        return {x_current, E_current, 0.0, total_ls};
+        return {x_current, E_current, 0.0};
     }
 
     static void clamp(std::vector<double>& x, double lb, double ub) {

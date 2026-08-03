@@ -63,7 +63,7 @@ class GVBDIISEngine {
     ///
     /// Diagonal: F^g[i][i] = i * level_shift (artificial, 0-based MO index).
     /// Same-shell off-diag: 0.
-    /// Off-diag pair (i,j), Eq 3.15b': F^g[i][j] = (A_ij / denom_ij) * gap_ij,
+    /// Off-diag pair (i,j), Eq. 3.15b': F^g[i][j] = (A_ij / denom_ij) * gap_ij,
     ///   A_ij     = F_gen[j][i] - F_gen[i][j]
     ///   B_ij     = B^{1e}_ij + gamma_ij + ipr_ij     active-active
     ///   B_ij     = B^{1e}_ij + gamma_ij              core-active
@@ -136,7 +136,7 @@ class GVBDIISEngine {
 
         const DenominatorPolicy denom_policy(config_);
 
-        // Active-active off-diag (Eq 3.15b').
+        // Active-active off-diag (Eq. 3.15b').
         {
             if (debug_level >= 1) {
                 outfile->Printf("  [Fg-DBG] iter=%d active-active rotations:\n", iteration);
@@ -179,7 +179,7 @@ class GVBDIISEngine {
         if (debug_level >= 2) {
             outfile->Printf("  [Fg-DBG] iter=%d core-active rotations:\n", iteration);
         }
-        // Core-active off-diag (Eq 3.15b').
+        // Core-active off-diag (Eq. 3.15b').
         for (int c = 0; c < Ncore; ++c) {
             for (int k = 0; k < n_act; ++k) {
                 int a = active_mo_indices[k];
@@ -205,7 +205,7 @@ class GVBDIISEngine {
             }
         }
 
-        // Core-virtual off-diag (Eq 3.15b').
+        // Core-virtual off-diag (Eq. 3.15b').
         {
             if (debug_level >= 2) {
                 outfile->Printf("  [Fg-DBG] iter=%d core-virtual rotations:\n", iteration);
@@ -235,7 +235,7 @@ class GVBDIISEngine {
             }
         }
 
-        // Active-virtual off-diag (Eq 3.15b').
+        // Active-virtual off-diag (Eq. 3.15b').
         {
             if (debug_level >= 2) {
                 outfile->Printf("  [Fg-DBG] iter=%d active-virtual rotations:\n", iteration);

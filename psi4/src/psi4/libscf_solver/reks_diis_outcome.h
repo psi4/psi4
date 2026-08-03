@@ -121,7 +121,7 @@ class OutcomeGuard {
 
     void on_monitor_restart() { ++restarts_since_improvement_; }
 
-    /// True when (E_best, gorb_best) matches the previously recorded landing within relative
+    /// True when (E_best, gorb_best) matches the last recorded landing within relative
     /// tolerance landing_rtol:
     ///   |E_best - landing_e| <= rtol * max(1, |E_best|)
     ///   |gorb_best - landing_g| <= rtol * gorb_best

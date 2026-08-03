@@ -41,8 +41,8 @@ namespace studio {
 enum class CassetteRole { SA, SI };
 
 struct Cassette {
-    /// Run sector ordinal this cassette belongs to (index into the run's declared
-    /// sector list); selects reel_.fon_state[sector()] at every evaluator call.
+    /// Run sector ordinal this cassette belongs to: index into the run's
+    /// declared sector list.
     int                        run_sector = 0;
 
     std::vector<int>           K_indices;
@@ -155,7 +155,6 @@ struct Cassette {
     /// S channel global DISTINCT-row pool of STerm rows.
     const coupling::STerm*       s_row_pool()   const { return catalog_.s_row_pool(catalog_.base); }
 
-    /// Run sector ordinal (selects reel_.fon_state[sector()]).
     int sector() const { return run_sector; }
 
     /// Whole-pool active geminals of generation gen (aggregate over sectors).
@@ -229,6 +228,10 @@ struct Cassette {
                                   std::vector<double>);
 };
 
+/// Builds a Cassette over K_indices from catalog. SA role unions each config's
+/// diagonal H[K,K] dependencies; SI role adds every pairwise off-diagonal
+/// H[K_i,K_j] dependency. extra_microstates/extra_weights append runtime
+/// SA-only determinants beyond the catalog (empty for SI pools).
 Cassette make_cassette(Catalog                 catalog,
                        std::vector<int>          K_indices,
                        std::vector<double>       K_weights,

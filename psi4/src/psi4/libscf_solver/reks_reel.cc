@@ -44,9 +44,6 @@ void allocate_reel(Reel& reel,
     const int n_act   = catalog.data->n_active_orbitals;
     const int n_base  = 1 << n_act;  // 2^M base densities
 
-    // fon_state sizing is the host's job, after the SA cassette is built;
-    // allocate_reel does not touch it.
-
     reel.E_L.assign(n_micro_total, 0.0);
     reel.C_L.assign(n_micro_total, 0.0);
 

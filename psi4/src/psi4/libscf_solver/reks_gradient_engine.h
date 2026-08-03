@@ -529,8 +529,6 @@ class REKSGradientEngine {
 
         // Per-block FON contributions: g_fon(b), H_ff(b) diagonal block, H_of(b)
         // orbital cross-coupling. Each block reads its own sector's FON snapshot.
-        // Cross-block FON x FON blocks are identically zero (block-diagonal
-        // Hessian) and never written.
         for (size_t bi = 0; bi < result.fon_blocks.size(); ++bi) {
             const studio::FonBlock& blk = result.fon_blocks[bi];
             const int nf  = blk.count;
@@ -547,9 +545,9 @@ class REKSGradientEngine {
                 for (int j = 0; j < nf; ++j)
                     result.H[(off + i) * N + (off + j)] = H_ff[i * nf + j];
 
-            // H_of(b): orbital x block-FON cross-coupling (symmetric across diagonal).
             auto H_of = compute_cross_hessian(blk.s, gen, F_MO_arows_a_L, F_MO_arows_b_L,
                                               sa_cassette, fons, active);
+            // Mirrored into the (off+k, i) transpose entry to keep H symmetric.
             for (int i = 0; i < n_rot; ++i)
                 for (int k = 0; k < nf; ++k) {
                     const double v = H_of[i * nf + k];

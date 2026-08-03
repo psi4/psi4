@@ -28,11 +28,9 @@
 
 #include "reks_naturals.h"
 
-#include "reks_rdm.h"
 #include "reks_math.h"
 
 #include <cstddef>
-#include <cstring>
 #include <vector>
 
 namespace psi {
@@ -57,7 +55,8 @@ compute(const std::vector<double>& rho_IJ,
     out.orbitals  .assign(static_cast<size_t>(n_st) * N2, 0.0);
     out.rdm       .assign(static_cast<size_t>(n_st) * N2, 0.0);
 
-    // Skip (I,J) with zero coefficient weight.
+    // rho^(k) = sum_{I,J} c_I^(k) c_J^(k) rho_IJ[I,J], c^(k) = sir.coeffs row k.
+    // Zero-weight (I,J) pairs are skipped.
     for (int k = 0; k < n_st; ++k) {
         const double* c =
             &sir.coeffs[static_cast<size_t>(k) * n_cfg];
@@ -75,7 +74,9 @@ compute(const std::vector<double>& rho_IJ,
         }
     }
 
-    // Eigenvalues ascending; reverse so occupations are descending.
+    // Natural-orbital eigenproblem rho^(k) v_alpha = n_alpha v_alpha: n_alpha is the
+    // natural occupation, v_alpha the natural orbital (active MO basis).
+    // lapack_diagonalize returns n_alpha ascending; reversed here for descending occupations.
     std::vector<double> evals;
     std::vector<double> evecs;
     for (int k = 0; k < n_st; ++k) {

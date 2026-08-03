@@ -46,7 +46,7 @@ struct MonitorAction {
 
 struct TrajectoryView {
     int    iteration = 0;
-    double gorb = 0.0;          ///< ||g_orb|| at the current iterate (result of the previous step)
+    double gorb = 0.0;          ///< ||g_orb||_F at the current iterate (result of the previous step)
     double best_gorb = -1.0;    ///< lowest gorb seen this SCF (-1 = unset)
     bool   prev_did_extrap = false;
     bool   best_available = false;
@@ -65,8 +65,9 @@ class IRestartMonitor {
     virtual void arm() {}                       ///< re-init this monitor's detection state
 };
 
-/// Post-hoc verdict on an extrapolated step (Toth-Kelley 2015 safeguarded acceleration; Pulay 1982
-/// restart-on-error-increase) against a nonmonotone reference (Grippo, Lampariello & Lucidi 1986):
+/// Post-hoc verdict on an extrapolated step (Toth-Kelley 2015 safeguarded acceleration;
+/// restart-on-error-increase per Pulay, P. J. Comput. Chem. 1982, 3, 556) against a
+/// nonmonotone reference (Grippo, L. et al. SIAM J. Numer. Anal. 1986, 23, 707):
 ///   ref  = max(gorb over the last M iterates),  M = nonmonotone_m
 ///   trip = previous step extrapolated and gorb > rho * ref  -> REWIND_TO_BEST
 ///   streak_max consecutive trips without gorb <= (1-progress_eps)*best_gorb -> RESTART_BASE_MAP

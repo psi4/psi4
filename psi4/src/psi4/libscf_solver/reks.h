@@ -167,10 +167,6 @@ class REKS : public HF {
 
     std::vector<reks::SIResult> si_results_;
 
-    /// Refill C_core_active_buffer_ with [Ca_(:,0..Ncore_), Ca_(:,active_mo_indices_)].
-    /// Lazy-allocates if shape mismatch.
-    void fill_C_core_active();
-
     /// Persistent workspace for build_generalized_fock(). Aliased to its return
     /// value. Callers must not hold the SharedMatrix across another call.
     mutable SharedMatrix F_gen_workspace_;
@@ -178,9 +174,6 @@ class REKS : public HF {
     /// Per-iter Ca_subset("SO","OCC") cache, valid within one SCF iter (Ca_ does
     /// not change between fill and use).
     SharedMatrix C_occ_cache_;
-
-    /// (Ncore + n_active) column subset of Ca_, refilled at each use site.
-    SharedMatrix C_core_active_buffer_;
 
     /// UKS XC for microstates whose D_alpha may differ from D_beta.
     std::shared_ptr<psi::UV> uv_potential_;

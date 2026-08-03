@@ -47,7 +47,7 @@ struct Result {
 /// sector sa_sector). Relaxes every geminal this SI cassette adds on top of the
 /// SCF pool for that sector (SI.active \ SA.geminals_active[sa_sector]). Geminals
 /// in that sector's SA active set keep their SA-converged FON (re-relaxing
-/// destroys the SA minimum). fons_initial is not mutated.
+/// destroys the SA minimum).
 /// sa_sector: run sector ordinal whose SA active set is frozen (the SI cassette's
 /// sector). At frozen orbitals the sectors decouple, so each sector's SI-only FONs
 /// relax independently over that sector's snapshot.

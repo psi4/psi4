@@ -101,7 +101,7 @@ namespace {
 
 // Blob preamble constants; the loader validates them and fails closed on mismatch.
 constexpr uint32_t kBlobMagic     = 0x31534B52u;  // 'RKS1'
-constexpr uint32_t kBlobVersion   = 3u;
+constexpr uint32_t kBlobVersion   = 4u;
 constexpr uint32_t kEndianTag     = 0x04030201u;
 // Layout hash from reks_layout.json (build-generated into reks_layout_hash.h).
 constexpr uint64_t kReksLayoutHash = REKS_LAYOUT_HASH;
@@ -126,102 +126,200 @@ void validate_preamble(const uint8_t* base, size_t size) {
     if (blob_size != size)         throw PSIEXCEPTION("REKS catalog blob: size mismatch");
 }
 
-// Bounds-check every offset reachable from the header (pool spans, nested PairCoupling /
-// DiagDeps int windows, and relative string offsets) so a corrupt-but-right-size blob fails
-// closed at load instead of dereferencing out of bounds in the hot loops. Runs once.
-void validate_blob_offsets(const uint8_t* base, uint32_t blob_size, const CatalogData* h) {
-    const uint64_t data_start = kPreambleSize + sizeof(CatalogData);
-    auto span = [&](uint32_t off, long long count, size_t elem, const char* what) {
+// The two dimensions the record strides are computed from. Checked before any stride
+// is taken, so a corrupt value cannot wrap the arithmetic below into a stride that
+// passes the bounds checks.
+void validate_record_dimensions(const CatalogData* h) {
+    if (h->n_active_orbitals < 1 || h->n_active_orbitals > kMaxActiveOrb)
+        throw PSIEXCEPTION("REKS catalog blob: n_active_orbitals=" +
+                           std::to_string(h->n_active_orbitals) + " outside [1, " +
+                           std::to_string(kMaxActiveOrb) + "], this build's bound");
+    if (h->n_generations < 0 || h->n_generations > kMaxGen)
+        throw PSIEXCEPTION("REKS catalog blob: n_generations=" +
+                           std::to_string(h->n_generations) + " outside [0, " +
+                           std::to_string(kMaxGen) + "], this build's bound");
+}
+
+// Byte stride of the three record pools the blob sizes by its own dimensions rather
+// than by a fixed maximum: one occupation byte per active orbital per spin string,
+// one window slot per FON generation. Mirrors reks_layout.json Microstate/DiagDeps/
+// PairDeps.
+size_t microstate_stride(const CatalogData* h) { return 2u * h->n_active_orbitals + 4u; }
+size_t diag_deps_stride(const CatalogData* h)  { return 8u + 8u * h->n_generations; }
+size_t pair_stride(const CatalogData* h)       { return 52u + 8u * (2u + h->n_generations); }
+
+// Fail-closed bounds against the mapped blob: `span` for a pool or nested window of
+// `count` elements at an absolute byte offset, `str` for a string offset relative to
+// the string table. A corrupt-but-right-size blob is rejected at load instead of
+// dereferencing out of bounds in the hot loops.
+struct BlobBounds {
+    uint64_t data_start;
+    uint64_t blob_size;
+    uint64_t str_room;
+
+    void span(uint32_t off, long long count, size_t elem, const char* what) const {
         if (count <= 0) return;  // absent pool: off==0, accessor returns nullptr
         const uint64_t end = static_cast<uint64_t>(off) + static_cast<uint64_t>(count) * elem;
         if (off < data_start || end > blob_size)
             throw PSIEXCEPTION(std::string("REKS catalog blob: pool '") + what + "' out of bounds");
-    };
-    span(h->off_microstates,       h->n_microstates,      sizeof(Microstate),            "microstates");
-    span(h->off_geminal_templates, h->n_geminals,         sizeof(GeminalTemplate),       "geminal_templates");
-    span(h->off_lagrangian_pairs,  h->n_lagrangian_pairs, sizeof(LagrangianPair),        "lagrangian_pairs");
-    span(h->off_diag_deps,         h->n_configs,          sizeof(DiagDeps),              "diag_deps");
-    span(h->off_si_config_names,   h->n_configs,          sizeof(uint32_t),              "si_config_names");
-    span(h->off_si_config_defs,    h->has_si_config_defs ? h->n_configs : 0,
-                                                          sizeof(uint32_t),              "si_config_defs");
-    span(h->off_delta_specs,       h->n_delta_specs,      sizeof(DeltaSpec),             "delta_specs");
-    span(h->off_b50_pairs,         h->n_b50_pairs,        sizeof(B50Pair),               "b50_pairs");
-    span(h->off_pairs,             h->n_pairs,            sizeof(coupling::PairCoupling), "pairs");
-    span(h->off_fon_pool,          h->n_fon_pool,         sizeof(FonFactor),             "fon_pool");
-    span(h->off_fon_idx,           h->n_fon_idx,          sizeof(int),                   "fon_idx");
-    span(h->off_fock_idxpart,      h->n_fock_idxpart,     sizeof(coupling::FockIdxPart), "fock_idxpart");
-    span(h->off_fock_valpart,      h->n_fock_valpart,     sizeof(coupling::FockValPart), "fock_valpart");
-    span(h->off_fock_pack,         h->n_fock_pack,        sizeof(int),                   "fock_pack");
-    span(h->off_eri_idxpart,       h->n_eri_idxpart,      sizeof(coupling::EriIdxPart),  "eri_idxpart");
-    span(h->off_eri_valpart,       h->n_eri_valpart,      sizeof(coupling::EriValPart),  "eri_valpart");
-    span(h->off_eri_pack,          h->n_eri_pack,         sizeof(int),                   "eri_pack");
-    span(h->off_lagr_row_pool,     h->n_lagr_pool,        sizeof(coupling::LagrTerm),    "lagr_row_pool");
-    span(h->off_e_val_pool,        h->n_e_val_pool,       sizeof(coupling::ETermVal),    "e_val_pool");
-    span(h->off_s_row_pool,        h->n_s_row_pool,       sizeof(coupling::STerm),       "s_row_pool");
-    span(h->off_weight_elems,      h->n_weight_elems,     sizeof(BlockRow),              "weight_elems");
-    span(h->off_rdm_elems,         h->n_rdm_elems,        sizeof(BlockRow),              "rdm_elems");
-    span(h->off_fon_slot_pool,     h->n_fon_slot_pool,    sizeof(FonSlot),               "fon_slot_pool");
-    span(h->off_fon_slot_idx,      h->n_fon_slot_idx,     sizeof(int),                   "fon_slot_idx");
-    span(h->off_diag_fon_idx,      h->n_diag_fon_idx,     sizeof(int),                   "diag_fon_idx");
-    span(h->off_cell_pq,           h->n_cell_pq,          sizeof(CellPq),                "cell_pq");
-    span(h->off_cell_win,          h->n_cell_win,         sizeof(CellWin),               "cell_win");
-    span(h->off_cell_pack,         h->n_cell_pack,        sizeof(int),                   "cell_pack");
-    span(h->off_term_coeff,        h->n_term_coeff,       sizeof(TermCoeff),             "term_coeff");
-    span(h->off_term_win,          h->n_term_win,         sizeof(TermWin),               "term_win");
-    span(h->off_term_pack,         h->n_term_pack,        sizeof(int),                   "term_pack");
-    span(h->off_sectors,           h->n_sectors,          sizeof(SectorEntry),           "sectors");
+    }
+    void str(uint32_t rel, const char* what) const {
+        if (rel >= str_room)
+            throw PSIEXCEPTION(std::string("REKS catalog blob: string offset '") + what + "' out of bounds");
+    }
+};
+
+// The string table must be placed before any offset into it can be range-checked.
+BlobBounds make_bounds(uint32_t blob_size, const CatalogData* h) {
+    const uint64_t data_start = kPreambleSize + sizeof(CatalogData);
+    if (h->string_table_off < data_start || h->string_table_off >= blob_size)
+        throw PSIEXCEPTION("REKS catalog blob: string_table out of bounds");
+    return BlobBounds{ data_start, blob_size,
+                       static_cast<uint64_t>(blob_size) - h->string_table_off };
+}
+
+// Every pool span reachable from the header. Runs before the decode, which reads the
+// three variable-stride pools; the windows nested inside those records are checked
+// afterwards, off the decoded copies (validate_decoded_records).
+void validate_blob_offsets(const uint8_t* base, const BlobBounds& bd, const CatalogData* h) {
+    bd.span(h->off_microstates,       h->n_microstates,      microstate_stride(h),          "microstates");
+    bd.span(h->off_geminal_templates, h->n_geminals,         sizeof(GeminalTemplate),       "geminal_templates");
+    bd.span(h->off_lagrangian_pairs,  h->n_lagrangian_pairs, sizeof(LagrangianPair),        "lagrangian_pairs");
+    bd.span(h->off_diag_deps,         h->n_configs,          diag_deps_stride(h),           "diag_deps");
+    bd.span(h->off_si_config_names,   h->n_configs,          sizeof(uint32_t),              "si_config_names");
+    bd.span(h->off_si_config_defs,    h->has_si_config_defs ? h->n_configs : 0,
+                                                             sizeof(uint32_t),              "si_config_defs");
+    bd.span(h->off_delta_specs,       h->n_delta_specs,      sizeof(DeltaSpec),             "delta_specs");
+    bd.span(h->off_b50_pairs,         h->n_b50_pairs,        sizeof(B50Pair),               "b50_pairs");
+    bd.span(h->off_pairs,             h->n_pairs,            pair_stride(h),                "pairs");
+    bd.span(h->off_fon_pool,          h->n_fon_pool,         sizeof(FonFactor),             "fon_pool");
+    bd.span(h->off_fon_idx,           h->n_fon_idx,          sizeof(int),                   "fon_idx");
+    bd.span(h->off_fock_idxpart,      h->n_fock_idxpart,     sizeof(coupling::FockIdxPart), "fock_idxpart");
+    bd.span(h->off_fock_valpart,      h->n_fock_valpart,     sizeof(coupling::FockValPart), "fock_valpart");
+    bd.span(h->off_fock_pack,         h->n_fock_pack,        sizeof(int),                   "fock_pack");
+    bd.span(h->off_eri_idxpart,       h->n_eri_idxpart,      sizeof(coupling::EriIdxPart),  "eri_idxpart");
+    bd.span(h->off_eri_valpart,       h->n_eri_valpart,      sizeof(coupling::EriValPart),  "eri_valpart");
+    bd.span(h->off_eri_pack,          h->n_eri_pack,         sizeof(int),                   "eri_pack");
+    bd.span(h->off_lagr_row_pool,     h->n_lagr_pool,        sizeof(coupling::LagrTerm),    "lagr_row_pool");
+    bd.span(h->off_e_val_pool,        h->n_e_val_pool,       sizeof(coupling::ETermVal),    "e_val_pool");
+    bd.span(h->off_s_row_pool,        h->n_s_row_pool,       sizeof(coupling::STerm),       "s_row_pool");
+    bd.span(h->off_weight_elems,      h->n_weight_elems,     sizeof(BlockRow),              "weight_elems");
+    bd.span(h->off_rdm_elems,         h->n_rdm_elems,        sizeof(BlockRow),              "rdm_elems");
+    bd.span(h->off_fon_slot_pool,     h->n_fon_slot_pool,    sizeof(FonSlot),               "fon_slot_pool");
+    bd.span(h->off_fon_slot_idx,      h->n_fon_slot_idx,     sizeof(int),                   "fon_slot_idx");
+    bd.span(h->off_diag_fon_idx,      h->n_diag_fon_idx,     sizeof(int),                   "diag_fon_idx");
+    bd.span(h->off_cell_pq,           h->n_cell_pq,          sizeof(CellPq),                "cell_pq");
+    bd.span(h->off_cell_win,          h->n_cell_win,         sizeof(CellWin),               "cell_win");
+    bd.span(h->off_cell_pack,         h->n_cell_pack,        sizeof(int),                   "cell_pack");
+    bd.span(h->off_term_coeff,        h->n_term_coeff,       sizeof(TermCoeff),             "term_coeff");
+    bd.span(h->off_term_win,          h->n_term_win,         sizeof(TermWin),               "term_win");
+    bd.span(h->off_term_pack,         h->n_term_pack,        sizeof(int),                   "term_pack");
+    bd.span(h->off_sectors,           h->n_sectors,          sizeof(SectorEntry),           "sectors");
 
     // Per-sector sa_default windows (read only after the sectors pool span is validated).
     const auto* secs = reinterpret_cast<const SectorEntry*>(base + h->off_sectors);
     for (int b = 0; b < h->n_sectors; ++b)
-        span(secs[b].off_sa_default, secs[b].n_sa_default, sizeof(int), "sector.sa_default");
+        bd.span(secs[b].off_sa_default, secs[b].n_sa_default, sizeof(int), "sector.sa_default");
 
-    // Nested KIND-1 int windows inside the PairCoupling / DiagDeps records (read only after
-    // their parent pool spans above are validated, so these dereferences are in-bounds).
-    const auto* pairs = reinterpret_cast<const coupling::PairCoupling*>(base + h->off_pairs);
-    for (int p = 0; p < h->n_pairs; ++p) {
-        const coupling::PairCoupling& pc = pairs[p];
-        span(pc.e_off,    2LL * pc.n_e, sizeof(int), "pair.e_pack");
-        span(pc.fock_off, pc.n_fock,    sizeof(int), "pair.fock_idx");
-        span(pc.lagr_off, pc.n_lagr,    sizeof(int), "pair.lagr_idx");
-        span(pc.eri_off,  pc.n_eri,     sizeof(int), "pair.eri_idx");
-        span(pc.s_off,    pc.n_s,       sizeof(int), "pair.s_idx");
-        span(pc.deps.fock_off,  pc.deps.fock_n,  sizeof(int), "pair.deps.fock");
-        for (int g = 0; g < kMaxGen; ++g)
-            span(pc.deps.gem[g].off, pc.deps.gem[g].n, sizeof(int), "pair.deps.gem");
-        span(pc.deps.delta_off, pc.deps.delta_n, sizeof(int), "pair.deps.delta");
-    }
-    const auto* dd = reinterpret_cast<const DiagDeps*>(base + h->off_diag_deps);
-    for (int K = 0; K < h->n_configs; ++K) {
-        span(dd[K].mw_off, dd[K].mw_n, sizeof(int), "diag.mw");
-        for (int g = 0; g < kMaxGen; ++g)
-            span(dd[K].gem[g].off, dd[K].gem[g].n, sizeof(int), "diag.gem");
-    }
-
-    // String table base, then every relative string offset must land inside the table region.
-    if (h->string_table_off < data_start || h->string_table_off >= blob_size)
-        throw PSIEXCEPTION("REKS catalog blob: string_table out of bounds");
-    const uint64_t str_room = static_cast<uint64_t>(blob_size) - h->string_table_off;
-    auto str = [&](uint32_t rel, const char* what) {
-        if (rel >= str_room)
-            throw PSIEXCEPTION(std::string("REKS catalog blob: string offset '") + what + "' out of bounds");
-    };
-    const auto* ms = reinterpret_cast<const Microstate*>(base + h->off_microstates);
-    for (int i = 0; i < h->n_microstates; ++i) str(ms[i].label_off, "microstate.label");
+    // String offsets of the fixed-stride pools; the microstate labels come with the decode.
     const auto* ds = reinterpret_cast<const DeltaSpec*>(base + h->off_delta_specs);
-    for (int i = 0; i < h->n_delta_specs; ++i) str(ds[i].label_off, "delta.label");
+    for (int i = 0; i < h->n_delta_specs; ++i) bd.str(ds[i].label_off, "delta.label");
     const auto* names = reinterpret_cast<const uint32_t*>(base + h->off_si_config_names);
-    for (int K = 0; K < h->n_configs; ++K) str(names[K], "si_config_name");
+    for (int K = 0; K < h->n_configs; ++K) bd.str(names[K], "si_config_name");
     if (h->has_si_config_defs) {
         const auto* defs = reinterpret_cast<const uint32_t*>(base + h->off_si_config_defs);
-        for (int K = 0; K < h->n_configs; ++K) str(defs[K], "si_config_def");
+        for (int K = 0; K < h->n_configs; ++K) bd.str(defs[K], "si_config_def");
     }
 }
 
 struct CatalogRegistryEntry {
     std::vector<uint8_t> buf;
     CatalogData          hdr;
+    // Decoded copies of the pools the blob sizes by its own dimensions.
+    std::vector<Microstate>             microstates;
+    std::vector<DiagDeps>               diag_deps;
+    std::vector<coupling::PairCoupling> pairs;
 };
+
+// Widen the three variable-stride pools into the fixed-layout records the runtime
+// indexes. The blob carries n_active_orbitals occupations per spin string and one
+// window slot per FON generation it declares; the tail up to kMaxActiveOrb / kMaxGen
+// stays zero, which reads as an empty window everywhere it is looped over.
+void decode_records(CatalogRegistryEntry& e) {
+    const uint8_t*     base = e.buf.data();
+    const CatalogData* h    = &e.hdr;
+    const int n_orb = h->n_active_orbitals;
+    const int n_gen = h->n_generations;
+    const size_t ms_stride = microstate_stride(h);
+    const size_t dd_stride = diag_deps_stride(h);
+    const size_t pc_stride = pair_stride(h);
+
+    e.microstates.assign(h->n_microstates, Microstate{});
+    for (int i = 0; i < h->n_microstates; ++i) {
+        const uint8_t* r = base + h->off_microstates + i * ms_stride;
+        Microstate& m = e.microstates[i];
+        for (int k = 0; k < n_orb; ++k) {
+            m.alpha[k] = static_cast<int8_t>(r[k]);
+            m.beta[k]  = static_cast<int8_t>(r[n_orb + k]);
+        }
+        std::memcpy(&m.label_off, r + 2 * n_orb, sizeof(uint32_t));
+    }
+
+    e.diag_deps.assign(h->n_configs, DiagDeps{});
+    for (int K = 0; K < h->n_configs; ++K) {
+        const uint8_t* r = base + h->off_diag_deps + K * dd_stride;
+        DiagDeps& d = e.diag_deps[K];
+        std::memcpy(&d.mw_off, r, 2 * sizeof(uint32_t));
+        for (int g = 0; g < n_gen; ++g)
+            std::memcpy(&d.gem[g], r + 8 + 8 * g, 2 * sizeof(uint32_t));
+    }
+
+    e.pairs.assign(h->n_pairs, coupling::PairCoupling{});
+    for (int p = 0; p < h->n_pairs; ++p) {
+        const uint8_t* r = base + h->off_pairs + p * pc_stride;
+        coupling::PairCoupling& pc = e.pairs[p];
+        // K_i .. n_s: same 13 four-byte words in the blob and in the struct.
+        std::memcpy(&pc, r, offsetof(coupling::PairCoupling, deps));
+        const uint8_t* d = r + offsetof(coupling::PairCoupling, deps);
+        std::memcpy(&pc.deps.fock_off, d, 2 * sizeof(uint32_t));
+        for (int g = 0; g < n_gen; ++g)
+            std::memcpy(&pc.deps.gem[g], d + 8 + 8 * g, 2 * sizeof(uint32_t));
+        std::memcpy(&pc.deps.delta_off, d + 8 + 8 * n_gen, 2 * sizeof(uint32_t));
+    }
+}
+
+// Unbound Catalog over a registry entry; the decoded pools use the null sentinel of
+// the blob-resolved ones, so an absent pool reads as nullptr either way.
+Catalog bind_catalog(const CatalogRegistryEntry& e) {
+    Catalog cat;
+    cat.base         = e.buf.data();
+    cat.data         = &e.hdr;
+    cat.microstates_ = e.microstates.empty() ? nullptr : e.microstates.data();
+    cat.diag_deps_   = e.diag_deps.empty()   ? nullptr : e.diag_deps.data();
+    cat.pairs_       = e.pairs.empty()       ? nullptr : e.pairs.data();
+    return cat;
+}
+
+// Windows and string offsets carried inside the decoded records.
+void validate_decoded_records(const BlobBounds& bd, const CatalogRegistryEntry& e) {
+    for (const Microstate& m : e.microstates) bd.str(m.label_off, "microstate.label");
+    for (const DiagDeps& d : e.diag_deps) {
+        bd.span(d.mw_off, d.mw_n, sizeof(int), "diag.mw");
+        for (int g = 0; g < kMaxGen; ++g)
+            bd.span(d.gem[g].off, d.gem[g].n, sizeof(int), "diag.gem");
+    }
+    for (const coupling::PairCoupling& pc : e.pairs) {
+        bd.span(pc.e_off,    2LL * pc.n_e, sizeof(int), "pair.e_pack");
+        bd.span(pc.fock_off, pc.n_fock,    sizeof(int), "pair.fock_idx");
+        bd.span(pc.lagr_off, pc.n_lagr,    sizeof(int), "pair.lagr_idx");
+        bd.span(pc.eri_off,  pc.n_eri,     sizeof(int), "pair.eri_idx");
+        bd.span(pc.s_off,    pc.n_s,       sizeof(int), "pair.s_idx");
+        bd.span(pc.deps.fock_off, pc.deps.fock_n, sizeof(int), "pair.deps.fock");
+        for (int g = 0; g < kMaxGen; ++g)
+            bd.span(pc.deps.gem[g].off, pc.deps.gem[g].n, sizeof(int), "pair.deps.gem");
+        bd.span(pc.deps.delta_off, pc.deps.delta_n, sizeof(int), "pair.deps.delta");
+    }
+}
 
 }  // namespace
 
@@ -320,10 +418,15 @@ static Catalog load_catalog_blob(int N, int M) {
                                ", requested M=" + std::to_string(M) + ")");
         it = registry.emplace(key, std::move(entry)).first;
 
-        // Fail-closed: every offset reachable from the header must stay inside the blob.
+        // Fail-closed: every offset reachable from the header must stay inside the blob,
+        // then the same for the windows the decoded records carry.
         const uint8_t* base = it->second.buf.data();
         const CatalogData* hd = &it->second.hdr;
-        validate_blob_offsets(base, static_cast<uint32_t>(it->second.buf.size()), hd);
+        validate_record_dimensions(hd);
+        const BlobBounds bounds = make_bounds(static_cast<uint32_t>(it->second.buf.size()), hd);
+        validate_blob_offsets(base, bounds, hd);
+        decode_records(it->second);
+        validate_decoded_records(bounds, it->second);
 
         // Fail-closed: every 8-aligned (double-bearing) pool start must be aligned.
         auto check8 = [&](uint32_t off, int count) {
@@ -339,16 +442,11 @@ static Catalog load_catalog_blob(int N, int M) {
 
         // FON-layer separability is a whole-blob property (per-config, spans all sectors);
         // validate once at load over the merged config list.
-        Catalog whole;
-        whole.base = base;
-        whole.data = hd;
+        Catalog whole = bind_catalog(it->second);
         assert_fon_layer_separability(whole);
     }
 
-    Catalog cat;
-    cat.base = it->second.buf.data();
-    cat.data = &it->second.hdr;
-    return cat;
+    return bind_catalog(it->second);
 }
 
 Catalog make_catalog(int N, int M, int spin) {
@@ -543,6 +641,7 @@ double eval_pair_H(const PairCoupling& pair,
     return v;
 }
 
+// S_{KL} for one SI overlap pair: sum over pure-FON terms, each term c_t * prod(FONs_t).
 double eval_pair_S(const PairCoupling& pair, const uint8_t* base, const FonFactor* fon_pool,
                    const int* fon_idx, const FonSlot* slot_pool, const int* slot_idx,
                    const STerm* s_row_pool, const FONSnapshot& fons) {

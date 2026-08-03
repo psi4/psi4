@@ -59,7 +59,6 @@ struct ConditionedSystem {
     double tikhonov_delta = 0.0;            ///< ridge on the engaged SVD (0 = none)
     bool   engaged = false;                 ///< false = bypass, true = SVD-on-F
     double cond_before = 0.0;               ///< decision cond(E): raw-E SVD at entry
-    double cond_gram = 0.0;                 ///< Gram-sqrt estimate (telemetry only, saturates ~1/sqrt(eps))
 };
 
 /// A chainable conditioning stage. MUST be the identity (return `in` unchanged) when its own
@@ -153,19 +152,6 @@ class ConditioningChain {
     double svd_rcond() const { return svd_rcond_; }
     double coeff_norm_max() const { return coeff_norm_max_; }
 
-    /// Gram-sqrt cond estimate, TELEMETRY ONLY: cond(A) = sqrt(lambda_max/lambda_min(G)) for
-    /// G = A^T A squares the condition number, so the estimate saturates near 1/sqrt(eps) ~ 6.7e7.
-    /// lambda_min <= 0 (roundoff) -> +inf, never NaN.
-    static double cond_res(const double* G, int n) {
-        if (n <= 0) return 0.0;
-        std::vector<double> evals, evecs;
-        lapack_diagonalize(G, n, evals, evecs);
-        const double lmin = evals.front();
-        const double lmax = evals.back();
-        if (!(lmin > 0.0)) return std::numeric_limits<double>::infinity();
-        return std::sqrt(lmax / lmin);
-    }
-
     /// Decision cond(E): sigma_max/sigma_min from a values-only thin SVD (C_DGESDD) of the RAW,
     /// unweighted error matrix (es x n). The row-major n x es view IS the column-major es x n
     /// matrix, copied because DGESDD destroys its input. sigma_min <= 0 or an SVD failure ->
@@ -197,7 +183,6 @@ class ConditioningChain {
     ConditionedSystem apply(const DiisView& v) const {
         ConditionedSystem s = identity_system(v);
         s.cond_before = cond_raw(v);
-        s.cond_gram = cond_res(v.G, v.n);
         if (s.cond_before <= kappa_bypass_) {
             s.engaged = false;
             return s;
@@ -212,7 +197,6 @@ class ConditioningChain {
     ConditionedSystem run_stages(const DiisView& v) const {
         ConditionedSystem s = identity_system(v);
         s.cond_before = cond_raw(v);
-        s.cond_gram = cond_res(v.G, v.n);
         for (const auto& st : stages_) s = st->refine(v, std::move(s));
         s.engaged = true;
         return s;

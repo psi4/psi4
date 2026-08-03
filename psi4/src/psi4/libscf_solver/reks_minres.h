@@ -221,7 +221,8 @@ inline MinresResult minres_tr(int n, const double* g, const std::function<void(c
         double* vj = &V[static_cast<std::size_t>(j) * ns];
         double* hpj = &HP[static_cast<std::size_t>(j) * ns];
 
-        // p_j = S v_j is the step-space basis vector; store H p_j for the 2-norm residual.
+        // Lanczos step on H_hat = S H S: p_j = S v_j, w = H_hat v_j = S (H p_j) (H p_j stored
+        // in HP for the 2-norm residual), alpha_j = v_j^T w, w <- w - alpha_j v_j - beta_{j-1} v_{j-1}.
         for (int i = 0; i < n; ++i) pj[i] = sq[i] * vj[i];
         Hv(pj.data(), hpj);
         ++res.n_matvec;

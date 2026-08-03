@@ -48,16 +48,14 @@ namespace {
 
 constexpr double OUTER_TOL = 1e-7;
 
-// Uniform safety box for every relaxed FON. Required by the scheme>0 C_K weight
-// singularity at occupancy = 2.0 (closed-shell limit; df_interp denominator ->
-// 0): keeping the NR box strictly inside [LB, 2 - eps] stops the solver
-// evaluating dC/d2C at the singularity. The 1e-8 pin below exact-2.0 is
-// < OUTER_TOL, so invisible to convergence.
+// Stays inside 2.0: scheme>0 C_K weight has a df_interp singularity at
+// occupancy = 2.0 (dC/d2C undefined there). Gap (1e-8) is < OUTER_TOL, so
+// invisible to convergence.
 constexpr double POSTSCF_UPPER_BOUND = 2.0 - 1e-8;
 
-// One FON generation's accessors into the generation-indexed snapshot / cassette
-// / DiagDeps storage. A single `gen` keys every accessor below. `name` is the
-// FON channel name (n, m, u, ...; nt1/mt1/... for higher-spin run sectors).
+// Accessors into the generation-indexed snapshot/cassette/DiagDeps storage,
+// keyed by `gen`. `name` is the FON channel name (n, m, u, ...; nt1/mt1/...
+// for higher-spin run sectors).
 struct SideOps {
     int  gen;
     std::string name;
@@ -200,7 +198,6 @@ double run_nd_group(const studio::Cassette&      si_cassette,
         return H;
     };
 
-    // Snapshot old values for delta computation.
     std::vector<double> x_old(N);
     {
         auto& fons = side.fons(snap);
@@ -210,9 +207,8 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     const double lb = preset.lower_bound;
     const double ub = POSTSCF_UPPER_BOUND;
 
-    // Multistart seeds: 2^N corner-points of [LB, UB]^N plus x_old. UB matches
-    // POSTSCF_UPPER_BOUND (the solver's box) so no corner sits exactly at the
-    // C_K singularity.
+    // Multistart seeds: 2^N corners of [LB, UB]^N plus x_old. UB matches
+    // POSTSCF_UPPER_BOUND so no corner sits at the C_K singularity.
     std::vector<std::vector<double>> seeds;
     const int n_corners = 1 << N;
     seeds.reserve(static_cast<size_t>(n_corners) + 1);

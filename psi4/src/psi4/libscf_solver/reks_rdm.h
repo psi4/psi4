@@ -29,7 +29,6 @@
 #pragma once
 
 #include "reks_si_types.h"
-#include "reks_arch.h"
 #include "reks_cassette.h"
 #include "reks_reel.h"
 

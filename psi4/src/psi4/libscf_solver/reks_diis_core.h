@@ -138,6 +138,8 @@ class DiisCore {
     }
 
     /// Bordered-B coefficients over all live slots, unpruned. False on a singular system.
+    ///   min_c c^T G c  s.t.  1^T c = 1,  G = build_gram(); solved as the bordered
+    ///   linear system in diis_bordered_coefficients (reks_math.h).
     bool bordered_B(std::vector<double>& c, double& c_norm_sq) const {
         const std::vector<double> G = build_gram();
         return diis_bordered_coefficients(G.data(), count(), c, c_norm_sq);

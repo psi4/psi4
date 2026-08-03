@@ -156,7 +156,6 @@ void build_base_densities(const studio::Cassette&   cassette,
     const int n_active = cassette.n_active_orbitals();
     double**  Cp       = Ca->pointer(0);
 
-    // Pattern 0 always built: it seeds every other pattern, referenced or not.
     reel.base_densities[0]->zero();
     if (Ncore > 0) {
         double** Dp = reel.base_densities[0]->pointer(0);
@@ -293,7 +292,6 @@ void build_jk_cache(
     if (is_x_lrc) wK_at_c_occ = jk.wK()[c_occ_slot];
     else          wK_at_c_occ.reset();
 
-    // Build closed-shell RHF G (HF part only; XC is not included here).
     G_out->zero();
     G_out->axpy(2.0, J_at_c_occ);
     if (functional.is_x_hybrid() && !(is_x_lrc && jk.get_wcombine())) {
@@ -539,9 +537,6 @@ void fill_missing_si_focks(
     const std::vector<int>&            active_mo,
     psi::JK&                           jk,
     const SharedMatrix&                H) {
-    // Build the post-SCF gap: microstates each SI cassette's Hamiltonian reads
-    // that the SCF live set (the SA cassette's active set) did not build. The SA
-    // cassette dispatches the occupation of each gap microstate (all catalog records).
     std::set<int> built;  // L's already built in this gap-fill pass (cross-cassette dedup)
     for (const studio::Cassette& si_cassette : si_cassettes) {
         std::vector<int> L_to_build;

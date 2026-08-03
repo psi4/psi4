@@ -42,7 +42,9 @@ namespace studio {
 
 struct Cassette;
 
-/// Maximum FON generations (openness orders): n, m, u, v, w; covers REKS up to (10,10).
+/// Runtime bound on FON generations (openness orders): n, m, u, v, w; covers REKS
+/// up to (10,10). Not an ABI constant: the blob sizes its records by its own
+/// n_generations, and the loader rejects a catalog that exceeds this bound.
 inline constexpr int kMaxGen = 5;
 
 struct GeminalFON {
@@ -68,8 +70,10 @@ struct FonBlock {
 /// Index into the delta_specs pool (see DeltaSpec).
 using DeltaKey = int;
 
-/// Serialized diagonal-block dependency record: (byte_offset, count) windows into a
-/// shared int pool. Resolved to a DiagDepsView via the blob base (see below).
+/// Decoded diagonal-block dependency record: (byte_offset, count) windows into a
+/// shared int pool. The blob carries one gem slot per generation it declares; the
+/// loader widens it to kMaxGen, leaving the unused tail empty. Resolved to a
+/// DiagDepsView via the blob base (see below).
 struct DiagDeps {
     uint32_t mw_off, mw_n;                        ///< microstate_writes window
     struct { uint32_t off, n; } gem[kMaxGen];     ///< [gen] -> geminal_reads window
@@ -86,8 +90,9 @@ struct IntSpan {
     constexpr int        operator[](int i) const noexcept { return data[i]; }
 };
 
-/// Serialized off-diagonal dependency record: (byte_offset, count) windows into a
-/// shared int pool. Resolved to a PairDepsView via the blob base.
+/// Decoded off-diagonal dependency record: (byte_offset, count) windows into a
+/// shared int pool. Widened to kMaxGen like DiagDeps. Resolved to a PairDepsView
+/// via the blob base.
 struct PairDeps {
     uint32_t fock_off, fock_n;                    ///< fock_footprint window
     struct { uint32_t off, n; } gem[kMaxGen];     ///< [gen] -> geminal_reads window
@@ -130,10 +135,14 @@ inline PairDepsView resolve_pair_deps(const uint8_t* base, const PairDeps& d) {
     return v;
 }
 
-inline constexpr int kMaxActiveOrb = 8;  ///< covers REKS up to (8,8)
+/// Runtime bound on active orbitals; covers REKS up to (8,8). Not an ABI constant:
+/// the blob stores n_active_orbitals occupations per string, and the loader rejects
+/// a catalog that exceeds this bound.
+inline constexpr int kMaxActiveOrb = 8;
 
-/// One Slater microstate over the active space: alpha[i]/beta[i] in {0,1} is the
-/// occupation of active orbital i (i < n_active).
+/// One decoded Slater microstate over the active space: alpha[i]/beta[i] in {0,1}
+/// is the occupation of active orbital i (i < n_active); the tail up to
+/// kMaxActiveOrb is zero.
 struct Microstate {
     std::array<int8_t, kMaxActiveOrb> alpha{};
     std::array<int8_t, kMaxActiveOrb> beta{};
@@ -161,8 +170,8 @@ struct LagrangianPair {
     int orb_to   = 0;
 };
 
-// Off-diagonal integral forms. Equation/appendix numbers refer to M. Filatov,
-// T. J. Martinez, K. S. Kim, J. Chem. Phys. 147, 064104 (2017).
+// Off-diagonal integral forms. Equation/appendix numbers refer to
+// Filatov, M.; Martinez, T. J.; Kim, K. S. J. Chem. Phys. 2017, 147, 064104.
 enum class DeltaKind : int {
     K2b_Fock = 0,   ///< Fock-difference form, Eqs. B2 + B38-B49
     K2b_ERI  = 1,   ///< ERI fallback when no clean (L1, L2) microstate pair exists
@@ -394,18 +403,25 @@ struct Catalog {
     const CatalogData* data = nullptr;   ///< catalog header; owned copy, not a blob alias
     int                active_sector = -1;  ///< run's selected blob sector; -1 = unbound (whole catalog)
 
+    // Records the blob sizes by its own dimensions, decoded once at load into
+    // fixed-layout arrays owned alongside the blob buffer (process lifetime).
+    const Microstate*             microstates_ = nullptr;
+    const DiagDeps*               diag_deps_   = nullptr;
+    const coupling::PairCoupling* pairs_       = nullptr;
+
     template <class T>
     const T* pool_(const uint8_t* b, uint32_t off, int count) const {
         return count > 0 ? reinterpret_cast<const T*>(b + off) : nullptr;  // null sentinel
     }
 
-    const Microstate*      microstates(const uint8_t* b)       const { return pool_<Microstate>(b, data->off_microstates, data->n_microstates); }
+    const Microstate*             microstates() const { return microstates_; }
+    const DiagDeps*               diag_deps()   const { return diag_deps_; }
+    const coupling::PairCoupling* pairs()       const { return pairs_; }
+
     const GeminalTemplate* geminal_templates(const uint8_t* b) const { return pool_<GeminalTemplate>(b, data->off_geminal_templates, data->n_geminals); }
     const LagrangianPair*  lagrangian_pairs(const uint8_t* b)  const { return pool_<LagrangianPair>(b, data->off_lagrangian_pairs, data->n_lagrangian_pairs); }
-    const DiagDeps*        diag_deps(const uint8_t* b)         const { return pool_<DiagDeps>(b, data->off_diag_deps, data->n_configs); }
     const DeltaSpec*       delta_specs(const uint8_t* b)       const { return pool_<DeltaSpec>(b, data->off_delta_specs, data->n_delta_specs); }
     const B50Pair*         b50_pairs(const uint8_t* b)         const { return pool_<B50Pair>(b, data->off_b50_pairs, data->n_b50_pairs); }
-    const coupling::PairCoupling* pairs(const uint8_t* b)      const { return pool_<coupling::PairCoupling>(b, data->off_pairs, data->n_pairs); }
     const FonFactor*       fon_pool(const uint8_t* b)          const { return pool_<FonFactor>(b, data->off_fon_pool, data->n_fon_pool); }
     const int*             fon_idx(const uint8_t* b)           const { return pool_<int>(b, data->off_fon_idx, data->n_fon_idx); }
     const coupling::FockIdxPart* fock_idxpart(const uint8_t* b) const { return pool_<coupling::FockIdxPart>(b, data->off_fock_idxpart, data->n_fock_idxpart); }
@@ -458,7 +474,7 @@ struct Catalog {
                            diag_fon_idx(b), fon_slot_idx(b) };
     }
     DiagDepsView diag_deps_view(const uint8_t* b, int K) const {
-        return resolve_diag_deps(b, diag_deps(b)[K]);
+        return resolve_diag_deps(b, diag_deps_[K]);
     }
 
     // String accessors (RELATIVE scheme): rel is a byte offset RELATIVE to string_table_off.
@@ -550,8 +566,10 @@ std::vector<std::pair<int,int>> collect_eri_pairs(const Cassette&   cassette);
 /// Owning-vector copy of the catalog's lagrangian_pairs (length n_lagrangian_pairs).
 std::vector<LagrangianPair> lagrangian_pairs_view(const Catalog& cat);
 
-// Compile-time ABI lock: serialized struct geometry + semantic constants must equal the
+// Compile-time ABI lock: fixed-stride struct geometry + semantic constants must equal the
 // reks_layout.json single source (drives the runtime layout_hash; a drift breaks the build).
+// Microstate, DiagDeps and PairDeps are absent: the blob sizes them by its own dimensions
+// and the loader decodes them, so their C++ geometry is not ABI.
 static_assert(sizeof(FonFactor) == 16 && alignof(FonFactor) == 4, "FonFactor");
 static_assert(sizeof(FonSlot) == 12 && alignof(FonSlot) == 4, "FonSlot");
 static_assert(sizeof(TermCoeff) == 8 && alignof(TermCoeff) == 8, "TermCoeff");
@@ -569,16 +587,14 @@ static_assert(sizeof(coupling::STerm) == 16 && alignof(coupling::STerm) == 8, "S
 static_assert(sizeof(coupling::LagrTerm) == 24 && alignof(coupling::LagrTerm) == 8, "LagrTerm");
 static_assert(sizeof(BlockRow) == 16 && alignof(BlockRow) == 4, "BlockRow");
 static_assert(sizeof(B50Pair) == 8 && alignof(B50Pair) == 4, "B50Pair");
-static_assert(sizeof(Microstate) == 20 && alignof(Microstate) == 4, "Microstate");
-static_assert(offsetof(Microstate, beta) == 8 && offsetof(Microstate, label_off) == 16, "Microstate offs");
 static_assert(sizeof(DeltaSpec) == 44 && alignof(DeltaSpec) == 4, "DeltaSpec");
 static_assert(offsetof(DeltaSpec, label_off) == 40, "DeltaSpec.label_off");
 static_assert(sizeof(SectorEntry) == 24 && alignof(SectorEntry) == 4, "SectorEntry");
 // make_catalog memcpy's the header out of the blob by sizeof, so its size/layout is ABI.
 static_assert(sizeof(CatalogData) == 276 && alignof(CatalogData) == 4, "CatalogData");
 static_assert(std::is_trivially_copyable<CatalogData>::value, "CatalogData trivially copyable");
-static_assert(kMaxGen == 5, "kMaxGen");
-static_assert(kMaxActiveOrb == 8, "kMaxActiveOrb");
+// The decoder memcpy's each pair record's fixed 52-byte prefix (K_i .. n_s) verbatim.
+static_assert(offsetof(coupling::PairCoupling, deps) == 52, "PairCoupling prefix");
 static_assert(kFonLinear == 0 && kFonSqrtGroup == 1 && kFonFinterp == 2, "FonKind values");
 static_assert(static_cast<int>(DeltaKind::K2b_Fock) == 0 &&
               static_cast<int>(DeltaKind::K2b_ERI) == 1 &&

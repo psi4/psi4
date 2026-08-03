@@ -54,9 +54,9 @@
 ///
 /// References:
 ///   Nocedal, Wright, Numerical Optimization, 2nd ed., Springer (2006), Ch. 4 (trust region)
-///   More & Sorensen, SIAM J. Sci. Stat. Comput. 4, 553 (1983) (level shift for TRS)
-///   Helmich-Paris, J. Chem. Phys. 154, 164104 (2021)
-///   Helmich-Paris, J. Chem. Phys. 156, 204104 (2022)
+///   More & Sorensen, SIAM J. Sci. Stat. Comput. 1983, 4, 553 (level shift for TRS)
+///   Helmich-Paris, J. Chem. Phys. 2021, 154, 164104
+///   Helmich-Paris, J. Chem. Phys. 2022, 156, 204104
 
 #include <vector>
 #include <cmath>
@@ -69,18 +69,16 @@ namespace reks {
 
 /// Result of a single TRAH step computation.
 ///
-/// Predicted decrease is decomposed into per-subspace independent pieces that
-/// sum to predicted_decrease: one orbital term, one FON term per FON block, and
-/// one orbital x FON cross term per FON block. The cross-block FON x FON blocks
-/// are identically zero (block-diagonal Hessian, separability theorem), so there
-/// are no cross-block terms. pred_fon/pred_cross are indexed by FON block, parallel
-/// to CombinedGradient::fon_blocks.
+/// predicted_decrease = pred_orb + sum_b pred_fon[b] + sum_b pred_cross[b].
+/// Block-diagonal Hessian (FON blocks decouple) gives zero FON x FON cross
+/// terms. pred_fon/pred_cross indexed by FON block b, parallel to
+/// CombinedGradient::fon_blocks.
 struct TRAHResult {
     std::vector<double> step;       ///< Step vector (size N)
     double predicted_decrease;      ///< Predicted energy decrease (positive = good)
-    double pred_orb = 0.0;          ///< Decomp: orbital subspace contribution
-    std::vector<double> pred_fon;     ///< Decomp: FON subspace per FON block
-    std::vector<double> pred_cross;   ///< Decomp: orbital x FON cross per FON block
+    double pred_orb = 0.0;          ///< Orbital subspace contribution
+    std::vector<double> pred_fon;     ///< FON subspace contribution, per FON block
+    std::vector<double> pred_cross;   ///< Orbital x FON cross contribution, per FON block
     double mu;                      ///< AH eigenvalue (level shift)
     int n_active_bounds;            ///< Number of variables fixed at bounds
     bool step_on_boundary;          ///< Step reached trust region boundary
@@ -173,7 +171,6 @@ class TrustRegionSolver {
                 }
             }
 
-            // Reduced Hessian (free x free block)
             std::vector<double> H_red(M * M);
             for (int a = 0; a < M; ++a) {
                 for (int b = 0; b < M; ++b) {
@@ -181,7 +178,7 @@ class TrustRegionSolver {
                 }
             }
 
-            // Effective trust radius: subtract budget used by fixed steps
+            // h_eff = sqrt(trust_radius^2 - fixed_norm_sq): L2 step budget left for the free block
             double fixed_norm_sq = 0.0;
             for (int i = 0; i < N; ++i) {
                 if (fixed[i]) fixed_norm_sq += result.step[i] * result.step[i];
@@ -297,7 +294,7 @@ class TrustRegionSolver {
 
         double lambda_min = lambda[0];
 
-        // Try Newton (mu=0) if H is PD
+        // Newton step (mu=0) if H is PD and fits: ||s||^2 = sum_i gt[i]^2/lambda[i]^2 <= h^2
         if (lambda_min > 1e-10) {
             double newton_norm_sq = 0.0;
             for (int i = 0; i < N; ++i) {
