@@ -749,17 +749,26 @@ void REKS::finalize() {
         rv_potential_->finalize();
     }
 
-    // L_mn = sum_i eps_i C_mi C_ni  (over occupied orbitals)
+    // L = (C_occ diag(eps_occ)) C_occ^T over the occupied orbitals, i.e.
+    // L_mn = sum_{i < nalphapi_[h]} eps_i C_mi C_ni. C_occ is the leading
+    // nalphapi_[h] columns of Ca_, read in place at row stride nmopi_[h].
+    // C_DGEMM leaves its output untouched at nocc == 0, so the zero comes first.
+    Lagrangian_->zero();
     for (int h = 0; h < nirrep_; ++h) {
-        for (int m = 0; m < Lagrangian_->rowdim(h); ++m) {
-            for (int n = 0; n < Lagrangian_->coldim(h); ++n) {
-                double sum = 0.0;
-                for (int i = 0; i < nalphapi_[h]; ++i) {
-                    sum += epsilon_a_->get(h, i) * Ca_->get(h, m, i) * Ca_->get(h, n, i);
-                }
-                Lagrangian_->set(h, m, n, sum);
-            }
-        }
+        const int nrow = Lagrangian_->rowdim(h);
+        const int ncol = Lagrangian_->coldim(h);
+        const int nocc = nalphapi_[h];
+        if (nrow == 0 || ncol == 0 || nocc == 0) continue;
+
+        double**      Cp  = Ca_->pointer(h);
+        const double* eps = epsilon_a_->pointer(h);
+        std::vector<double> Ceps(static_cast<size_t>(nrow) * nocc);
+        for (int m = 0; m < nrow; ++m)
+            for (int i = 0; i < nocc; ++i)
+                Ceps[static_cast<size_t>(m) * nocc + i] = eps[i] * Cp[m][i];
+
+        C_DGEMM('N', 'T', nrow, ncol, nocc, 1.0, Ceps.data(), nocc, Cp[0],
+                Ca_->coldim(h), 0.0, Lagrangian_->pointer(h)[0], ncol);
     }
 
     Dold_.reset();
@@ -1147,8 +1156,8 @@ bool REKS::reduced_gradient_at(const std::vector<double>& kappa, const NKCurvatu
 
     // form_D: the occupied-column cache and the base densities the Fock build reads.
     C_occ_cache_ = Ca_subset("SO", "OCC");
-    Da_->gemm(false, true, 1.0, C_occ_cache_, C_occ_cache_, 0.0);
     build_base_densities();
+    form_Da_from_core();
 
     // form_G: SA Focks at the displaced orbitals, then the FON re-minimization that makes
     // the gradient reduced. No SA-Fock rebuild follows the FON move.
@@ -3985,11 +3994,6 @@ void REKS::reks_common_init() {
 
     call_sheet_ = reks::studio::build_call_sheet(sa_cassette_, si_cassettes_);
 
-    // Active-only allocation: the compact per-L MO Fock (diagonal + active rows)
-    // and the referenced base densities are allocated here for the si_sa_active
-    // ceiling. Inactive entries stay null.
-    reks::studio::allocate_active_matrices(reel_, call_sheet_, nsopi_);
-
     if (reks_debug_ >= 1) {
         if (n_run_sectors == 1) {
             outfile->Printf("  [REKS_INIT] N=%d M=%d S=%d | "
@@ -4064,10 +4068,10 @@ void REKS::allocate_reks_matrices() {
     int n_sa = n_sa_microstates();
     int n_base = (1 << sa_cassette_.n_active_orbitals());
 
-    if (static_cast<int>(reel_.base_densities.size()) != n_base) {
+    if (static_cast<int>(reel_.base_density_e1.size()) != n_base) {
         throw PSIEXCEPTION(
-            "REKS aliasing: reel_.base_densities size " +
-            std::to_string(reel_.base_densities.size()) +
+            "REKS aliasing: reel_.base_density_e1 size " +
+            std::to_string(reel_.base_density_e1.size()) +
             " != n_base " + std::to_string(n_base));
     }
     if (static_cast<int>(reel_.F_MO_arows_a_L.size()) < n_sa) {
@@ -4109,7 +4113,6 @@ void REKS::print_memory_footprint(const std::string& tag) const {
         return n;
     };
     const std::size_t e_F_AO_a = mat_elems(reel_.F_alpha_AO_buffer);
-    const std::size_t e_F_AO_b = mat_elems(reel_.F_beta_AO_buffer);
     const std::size_t e_F_MO_a = vec_elems(reel_.F_MO_arows_a_L)
                                + diag_elems(reel_.F_MO_diag_a_L);
     const std::size_t e_F_MO_b = vec_elems(reel_.F_MO_arows_b_L)
@@ -4119,7 +4122,7 @@ void REKS::print_memory_footprint(const std::string& tag) const {
                                + mat_elems(reel_.V_acc_xc_a);
     const std::size_t e_Vxc_b  = vec_elems(reel_.Vxc_arows_b_L) + diag_elems(reel_.Vxc_diag_b_L)
                                + mat_elems(reel_.V_acc_xc_b);
-    const std::size_t e_Dbase  = vec_elems(reel_.base_densities);
+    const std::size_t e_Dcore  = mat_elems(reel_.D_core);
     const std::size_t e_J_act  = vec_elems(reel_.J_act);
     const std::size_t e_K_act  = vec_elems(reel_.K_act);
     const std::size_t e_wK_act = vec_elems(reel_.wK_act);
@@ -4127,7 +4130,6 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     const std::size_t e_K_core = mat_elems(reel_.K_core);
     const std::size_t e_wK_core= mat_elems(reel_.wK_core);
     const std::size_t e_Freks  = mat_elems(reel_.F_reks);
-    const std::size_t e_Jwork  = mat_elems(reel_.J_buffer);
     const std::size_t e_Twork  = mat_elems(reel_.temp_buffer);
     const std::size_t e_Ca     = mat_elems(Ca_);
     const std::size_t e_Cb     = mat_elems(Cb_);
@@ -4137,12 +4139,12 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     const std::size_t e_S      = mat_elems(S_);
 
     const std::size_t e_total =
-        e_F_AO_a + e_F_AO_b + e_F_MO_a + e_F_MO_b + e_F_acc +
+        e_F_AO_a + e_F_MO_a + e_F_MO_b + e_F_acc +
         e_Vxc_a  + e_Vxc_b  +
-        e_Dbase  +
+        e_Dcore  +
         e_J_act  + e_K_act  + e_wK_act +
         e_J_core + e_K_core + e_wK_core +
-        e_Freks  + e_Jwork  + e_Twork  +
+        e_Freks  + e_Twork  +
         e_Ca + e_Cb + e_Da + e_Db + e_H + e_S;
 
     outfile->Printf("\n  ==> REKS Memory Footprint (%s) <==\n\n", tag.c_str());
@@ -4168,13 +4170,12 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     };
 
     row_mat("reel_.F_alpha_AO_buffer",  reel_.F_alpha_AO_buffer, e_F_AO_a);
-    row_mat("reel_.F_beta_AO_buffer",   reel_.F_beta_AO_buffer,  e_F_AO_b);
     row_vec("F_MO_arows_a (MO)",     reel_.F_MO_arows_a_L, e_F_MO_a);
     row_vec("F_MO_arows_b (MO)",     reel_.F_MO_arows_b_L, e_F_MO_b);
     row_mat("reel_.F_acc_MO",        reel_.F_acc_MO,       e_F_acc);
     row_vec("Vxc_arows_a (MO)",   reel_.Vxc_arows_a_L, e_Vxc_a);
     row_vec("Vxc_arows_b (MO)",   reel_.Vxc_arows_b_L, e_Vxc_b);
-    row_vec("reel_.base_densities",    reel_.base_densities, e_Dbase);
+    row_mat("reel_.D_core",            reel_.D_core, e_Dcore);
     row_vec("reel_.J_act",              reel_.J_act,  e_J_act);
     row_vec("reel_.K_act",              reel_.K_act,  e_K_act);
     row_vec("reel_.wK_act",             reel_.wK_act, e_wK_act);
@@ -4182,7 +4183,6 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     row_mat("reel_.K_core",             reel_.K_core,  e_K_core);
     row_mat("reel_.wK_core",            reel_.wK_core, e_wK_core);
     row_mat("reel_.F_reks",             reel_.F_reks,  e_Freks);
-    row_mat("reel_.J_buffer",             reel_.J_buffer,  e_Jwork);
     row_mat("reel_.temp_buffer",          reel_.temp_buffer, e_Twork);
     row_mat("Ca_",                 Ca_, e_Ca);
     row_mat("Cb_",                 Cb_, e_Cb);
@@ -4195,12 +4195,28 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     outfile->Printf("\n");
 }
 
+// The occupied MO block is [0, nalphapi_[0]) and its first Ncore_ columns are
+// the core, already contracted into D_core; the remainder enters as rank-1
+// updates. nalphapi_[0] - Ncore_ is the active electron pair count, which is
+// zero-safe.
+void REKS::form_Da_from_core() {
+    const int nso  = Ca_->rowspi()[0];
+    const int nmo  = Ca_->colspi()[0];
+    const int nocc = nalphapi_[0];
+    double**  Cp   = Ca_->pointer(0);
+
+    Da_->copy(reel_.D_core);
+    double** Dp = Da_->pointer(0);
+    for (int i = Ncore_; i < nocc; ++i)
+        C_DGER(nso, nso, 1.0, &Cp[0][i], nmo, &Cp[0][i], nmo, Dp[0], nso);
+}
+
 void REKS::build_base_densities() {
     timer_on("REKS: build_base_densities");
     ScopedStage _ss(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr,
                     "build_base_densities");
     reks::scf::build_base_densities(sa_cassette_, call_sheet_.sa_referenced_bitmask,
-                                         reel_, Ncore_, active_mo_indices_, Ca_);
+                                         reel_, Ncore_, active_mo_indices_, Ca_, H_);
     timer_off("REKS: build_base_densities");
 }
 
@@ -4332,9 +4348,12 @@ void REKS::build_sa_focks() {
 
     {
         ScopedStage _ss_mo(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "build_sa_focks_MO");
+        // Ca_fock_transform is the copy of Ca_ taken above, and D_core is
+        // C_core C_core^T over that same Ca_, so it is the core density of the
+        // transform basis.
         reks::scf::build_sa_focks_MO(
             reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_, *jk_, H_,
-            /*need_full_diag=*/need_full_mo_diag());
+            reel_.D_core, /*need_full_diag=*/need_full_mo_diag());
     }
 
     timer_off("REKS: build_sa_focks");
@@ -4363,7 +4382,7 @@ void REKS::compute_si() {
     // per-iteration form_D build.
     if (!call_sheet_.si_only_bitmask.empty()) {
         reks::scf::build_base_densities(sa_cassette_, call_sheet_.si_only_bitmask,
-                                        reel_, Ncore_, active_mo_indices_, Ca_);
+                                        reel_, Ncore_, active_mo_indices_, Ca_, H_);
     }
 
     // SCF cached per-L Focks only for the SA cassette's L set; SI Hamiltonians
@@ -4383,7 +4402,7 @@ void REKS::compute_si() {
     for (const reks::studio::Cassette& cassette : si_cassettes_) {
         reks::scf::build_si_microstate_focks(
             reel_, cassette, sa_cassette_,
-            H_, nuclearrep_, needs_xc, reel_.E_L);
+            nuclearrep_, needs_xc, reel_.E_L);
     }
 
     // Per-sector SI FON: each sector's SI cassettes union into one cassette,
@@ -4776,13 +4795,14 @@ void REKS::compute_sa_energies() {
         outfile->Printf("  E_nuc = %.10f, needs_xc = %d, alpha = %.4f\n", E_nuc, needs_xc, alpha);
     }
 
-    // Base densities, E_Fa_L/E_Fb_L, reel_.E_L and the XC scalars are indexed by global L.
+    // alpha_idx/beta_idx (from base_idx) key the base-density scalar table;
+    // E_Fa_L/E_Fb_L, reel_.E_L and the XC scalars are indexed directly by L.
     const bool apply_xc = needs_xc && uv_potential_;
     for (int L : sa_cassette_.microstates()) {
         const int alpha_idx = base_idx(L, /*alpha=*/true);
         const int beta_idx  = base_idx(L, /*alpha=*/false);
         const auto e = reks::scf::microstate_energy(
-            reel_, L, alpha_idx, beta_idx, H_, E_nuc, apply_xc);
+            reel_, L, alpha_idx, beta_idx, E_nuc, apply_xc);
         reel_.E_L[L] = e.total;
 
         if (apply_xc && reks_debug_ >= 2) {
@@ -5157,8 +5177,8 @@ void REKS::gvb_fon_step() {
 void REKS::form_D() {
     timer_on("REKS: form_D");
     ScopedStage _ss_form_D(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_D");
-    // Da_ = C_occ * C_occ^T. C_occ_cache_ stays valid for the rest of this SCF
-    // iter: Ca_ does not change between form_D and build_sa_focks.
+    // C_occ_cache_ stays valid for the rest of this SCF iter: Ca_ does not
+    // change between form_D and build_sa_focks.
     C_occ_cache_ = Ca_subset("SO", "OCC");
     if (reks_debug_ >= 1 && iteration_ <= 1) {
         outfile->Printf("  [READ_DBG] form_D iter=%d: C_occ cols=%d  nalphapi_[0]=%d  Ncore+n_active=%d\n",
@@ -5175,9 +5195,8 @@ void REKS::form_D() {
         }
         outfile->Printf("\n");
     }
-    Da_->gemm(false, true, 1.0, C_occ_cache_, C_occ_cache_, 0.0);
-
     build_base_densities();
+    form_Da_from_core();
 
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  === Active Orbitals (after form_D) ===\n");
@@ -6663,10 +6682,8 @@ double REKS::compute_E() {
         if (C_L == 0.0) continue;
         int alpha_idx = base_idx(L, /*alpha=*/true);
         int beta_idx  = base_idx(L, /*alpha=*/false);
-        SharedMatrix Da = reel_.base_densities[alpha_idx];
-        SharedMatrix Db = reel_.base_densities[beta_idx];
 
-        double E_1e_L = Da->vector_dot(H_) + Db->vector_dot(H_);
+        double E_1e_L = reel_.base_density_e1[alpha_idx] + reel_.base_density_e1[beta_idx];
         double E_Fa   = reel_.E_Fa_L[L];
         double E_Fb   = reel_.E_Fb_L[L];
         double E_2e_L_code = 0.5 * (E_Fa + E_Fb - E_1e_L);

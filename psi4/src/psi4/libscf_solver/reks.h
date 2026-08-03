@@ -142,11 +142,17 @@ class REKS : public HF {
     }
 
     /// Assemble the symmetrized F_REKS_MO = sum_L C_L-weighted microstate Focks
-    /// into reel_.F_reks (symmetric).
+    /// into reel_.F_reks_MO (symmetric).
     void assemble_F_reks_MO();
 
-    /// Build the per-microstate base densities into reel_.base_densities.
+    /// Build the core density into reel_.D_core and the one-electron trace of
+    /// every SA-referenced occupation pattern into reel_.base_density_e1.
     void build_base_densities();
+
+    /// Da_ = reel_.D_core + sum_{i in [Ncore_, nalphapi_[0])} c_i c_i^T, the
+    /// aufbau-proxy closed-shell density over the occupied columns of Ca_.
+    /// Requires reel_.D_core current for the same Ca_.
+    void form_Da_from_core();
 
     /// Build the SA per-L Focks (AO + MO) for the SA cassette's active microstate set.
     /// SI-only L's outside that set are left unfilled until post-SCF.

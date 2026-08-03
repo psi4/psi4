@@ -28,8 +28,6 @@
 
 #include "reks_reel.h"
 
-#include <string>
-
 namespace psi {
 namespace reks {
 namespace studio {
@@ -42,7 +40,7 @@ void allocate_reel(Reel& reel,
     const int n_micro = catalog.data->n_microstates;
     const int n_micro_total = n_micro + n_extra;
     const int n_act   = catalog.data->n_active_orbitals;
-    const int n_base  = 1 << n_act;  // 2^M base densities
+    const int n_base  = 1 << n_act;  // 2^M occupation patterns over the active space
 
     reel.E_L.assign(n_micro_total, 0.0);
     reel.C_L.assign(n_micro_total, 0.0);
@@ -55,8 +53,6 @@ void allocate_reel(Reel& reel,
 
     reel.F_alpha_AO_buffer = std::make_shared<Matrix>(
         "F_alpha_AO_buffer", nsopi, nsopi);
-    reel.F_beta_AO_buffer = std::make_shared<Matrix>(
-        "F_beta_AO_buffer", nsopi, nsopi);
 
     reel.F_acc_AO = std::make_shared<Matrix>("F_acc_AO", nsopi, nsopi);
     // F_acc_MO is MO-sized (nmo x nmo): sized lazily at first Fock build, since
@@ -80,29 +76,15 @@ void allocate_reel(Reel& reel,
 
     reel.F_reks = std::make_shared<Matrix>("F_REKS (coupling)", nsopi, nsopi);
 
-    // Outer bitmask-indexed vector only; base_densities[p] stay null here.
-    reel.base_densities.assign(n_base, SharedMatrix{});
+    // Only the core density is materialized; every other occupation pattern is
+    // carried by its one-electron trace, indexed by the same bitmask.
+    reel.D_core = std::make_shared<Matrix>("D_core", nsopi, nsopi);
+    reel.base_density_e1.assign(n_base, 0.0);
 
     reel.lagrangians.assign(catalog.data->n_lagrangian_pairs, 0.0);
     reel.lagrangians_frozen = false;
 
-    reel.J_buffer    = std::make_shared<Matrix>("J_buffer",    nsopi, nsopi);
-    reel.temp_buffer = std::make_shared<Matrix>("temp_buffer", nso,   nso);
-}
-
-void allocate_active_matrices(Reel&            reel,
-                              const CallSheet&   plan,
-                              const Dimension& nsopi) {
-    if (!reel.base_densities[0]) {
-        reel.base_densities[0] =
-            std::make_shared<Matrix>("D_base_0", nsopi, nsopi);
-    }
-    for (int p : plan.referenced_bitmask) {
-        if (!reel.base_densities[p]) {
-            reel.base_densities[p] = std::make_shared<Matrix>(
-                "D_base_" + std::to_string(p), nsopi, nsopi);
-        }
-    }
+    reel.temp_buffer = std::make_shared<Matrix>("temp_buffer", nso, nso);
 }
 
 }  // namespace studio

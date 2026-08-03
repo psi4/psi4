@@ -224,7 +224,7 @@ class UV : public VBase {
             SharedMatrix Cloc, chi, chix, chiy, chiz;
             SharedMatrix Sd, TapAcc_a, TapAcc_b, Vacc_a, Vacc_b, Vloc, MbpT;
             SharedMatrix SDrho, SDgx, SDgy, SDgz, SDgam, SDtau;
-            SharedMatrix TapWide, TAwide, M1w, M2S, M3;
+            SharedMatrix TapWide, TAwide, M1w, M2S, M3, Vcof;
             std::map<std::string, SharedVector> bin;
             std::shared_ptr<SuperFunctional> bworker;
             std::vector<double> waA, waB, diA, diB, trA, trB, exc, stauA, stauB;

@@ -29,7 +29,6 @@
 #pragma once
 
 #include "reks_arch.h"
-#include "reks_cassette.h"
 
 #include "psi4/libmints/dimension.h"
 #include "psi4/libmints/matrix.h"
@@ -70,9 +69,8 @@ struct Reel {
     SharedMatrix F_acc_AO;   ///< AO accumulator (nso x nso)
     SharedMatrix F_acc_MO;   ///< C^T F_acc_AO C (nmo x nmo); sized lazily to nmo
 
-    /// AO Fock buffers, reused each L.
+    /// AO Fock buffer, reused each L.
     SharedMatrix F_alpha_AO_buffer;
-    SharedMatrix F_beta_AO_buffer;
 
     /// Cached per-L scalars.
     ///   E_Fa_L/E_Fb_L    : tr(D_a.F_a) / tr(D_b.F_b), incl. tr(D.Vxc) when XC is active.
@@ -100,8 +98,13 @@ struct Reel {
     SharedMatrix F_reks;      ///< AO (nso x nso)
     SharedMatrix F_reks_MO;   ///< MO (nmo x nmo); lazy: null until first use
 
-    /// Base densities (bitmask-indexed; size = 2^M)
-    std::vector<SharedMatrix> base_densities;
+    /// Core density D_core = sum_{c < Ncore} c_c c_c^T (nso x nso).
+    SharedMatrix D_core;
+
+    /// tr(D_p . H) for the occupation pattern p, with
+    /// D_p = D_core + sum_{i: p >> i & 1} c_act_i c_act_i^T. Bitmask-indexed,
+    /// size = 2^M; only the referenced patterns are filled.
+    std::vector<double> base_density_e1;
 
     /// JK cache (lazy: null until first build)
     SharedMatrix              J_core;
@@ -118,7 +121,6 @@ struct Reel {
     bool lagrangians_frozen = false;
 
     /// Scratch
-    SharedMatrix J_buffer;
     SharedMatrix temp_buffer;
     SharedMatrix C_core_buffer;              ///< Ncore cols of Ca (nso x Ncore)
     std::vector<SharedMatrix> c_act_buffer;  ///< one MO column each (nso x 1)
@@ -135,26 +137,16 @@ struct Reel {
 
 /// n_extra extends every per-L runtime array to n_microstates + n_extra so the
 /// runtime SA extra determinants (global L >= n_microstates) get storage. The
-/// catalog-derived sizes (base_densities = 2^M, lagrangians) are unchanged: an
+/// catalog-derived sizes (base_density_e1 = 2^M, lagrangians) are unchanged: an
 /// extra determinant's occupation bitmask is a valid M-orbital pattern already
 /// within 2^M.
+/// The MO-sized objects (F_MO_diag/arows, Vxc_arows/diag, F_acc_MO, F_reks_MO)
+/// are sized lazily at first Fock build, since nmo is set only after form_Shalf.
 void allocate_reel(Reel& reel,
                    Catalog catalog,
                    const Dimension& nsopi,
                    int nso,
                    int n_extra = 0);
-
-/// Allocate the AO base densities, keyed on the CallSheet:
-///   base_densities[p] (nsopi x nsopi) for p in plan.referenced_bitmask and for
-///   the core-only seed p=0 (always, since it seeds every pattern).
-/// The MO-sized per-L objects (F_MO_diag/arows, Vxc_arows/diag) are sized lazily
-/// at first Fock build (nmo is set only after form_Shalf), not here.
-/// Unreferenced bitmasks stay null. Indices stay global; no remap.
-/// Precondition: allocate_reel has run; the 2^M base_densities pointer table
-/// this indexes into already exists.
-void allocate_active_matrices(Reel&            reel,
-                              const CallSheet&   plan,
-                              const Dimension& nsopi);
 
 }  // namespace studio
 }  // namespace reks

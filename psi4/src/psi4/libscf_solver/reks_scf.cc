@@ -38,6 +38,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <set>
 #include <string>
 
@@ -129,14 +130,10 @@ static void compute_all_f_eff(const studio::Cassette&                 sa_cassett
 }
 
 MicrostateEnergy microstate_energy(const studio::Reel& reel, int L,
-                                   int alpha_idx, int beta_idx,
-                                   const SharedMatrix& H, double E_nuc,
+                                   int alpha_idx, int beta_idx, double E_nuc,
                                    bool apply_xc) {
-    const SharedMatrix& Da = reel.base_densities[alpha_idx];
-    const SharedMatrix& Db = reel.base_densities[beta_idx];
-
     MicrostateEnergy e;
-    e.E_1e = Da->vector_dot(H) + Db->vector_dot(H);
+    e.E_1e = reel.base_density_e1[alpha_idx] + reel.base_density_e1[beta_idx];
     e.E_2e = 0.5 * (reel.E_Fa_L[L] + reel.E_Fb_L[L] - e.E_1e);
     e.xc_correction = apply_xc
         ? reel.E_xc_L[L] - 0.5 * (reel.tr_D_Vxc_a_L[L] + reel.tr_D_Vxc_b_L[L])
@@ -150,31 +147,46 @@ void build_base_densities(const studio::Cassette&   cassette,
                           studio::Reel&             reel,
                           int                     Ncore,
                           const std::vector<int>& active_mo,
-                          const SharedMatrix&     Ca) {
+                          const SharedMatrix&     Ca,
+                          const SharedMatrix&     H) {
     const int nso      = Ca->rowspi()[0];
     const int nmo      = Ca->colspi()[0];
     const int n_active = cassette.n_active_orbitals();
     double**  Cp       = Ca->pointer(0);
 
-    reel.base_densities[0]->zero();
+    // The GEMM writes every element at beta = 0.0; only the coreless case needs
+    // the explicit zero.
     if (Ncore > 0) {
-        double** Dp = reel.base_densities[0]->pointer(0);
+        double** Dp = reel.D_core->pointer(0);
         C_DGEMM('N', 'T', nso, nso, Ncore, 1.0, Cp[0], nmo, Cp[0], nmo, 0.0,
                 Dp[0], nso);
+    } else {
+        reel.D_core->zero();
     }
+    const double e1_core = reel.D_core->vector_dot(H);
+    reel.base_density_e1[0] = e1_core;
 
-    // Bit i of pattern p set -> active orbital i is occupied (rank-1 add).
+    // Active MO columns gathered as a contiguous nso x n_active block, then
+    // T = H C_act, so h[i] = c_i^T H c_i is the dot of matching columns.
+    std::vector<double> C_act(static_cast<size_t>(nso) * n_active);
+    std::vector<double> T(static_cast<size_t>(nso) * n_active);
+    for (int i = 0; i < n_active; ++i)
+        C_DCOPY(nso, &Cp[0][active_mo[i]], nmo, C_act.data() + i, n_active);
+    C_DGEMM('N', 'N', nso, n_active, nso, 1.0, H->pointer(0)[0], nso,
+            C_act.data(), n_active, 0.0, T.data(), n_active);
+    std::vector<double> h(n_active);
+    for (int i = 0; i < n_active; ++i)
+        h[i] = C_DDOT(nso, C_act.data() + i, n_active, T.data() + i, n_active);
+
+    // D_p = D_core + sum_{i in p} c_i c_i^T, so its one-electron trace is the
+    // core trace plus one scalar per occupied active orbital. Bit i of pattern p
+    // set -> active orbital i is occupied.
     for (int p : referenced_bitmasks) {
-        if (p == 0) continue;  // core-only seed already built above
-        reel.base_densities[p]->copy(reel.base_densities[0]);
-        double** Dp = reel.base_densities[p]->pointer(0);
-        for (int i = 0; i < n_active; ++i) {
-            if (p & (1 << i)) {
-                const int mo_idx = active_mo[i];
-                C_DGER(nso, nso, 1.0, &Cp[0][mo_idx], nmo,
-                       &Cp[0][mo_idx], nmo, Dp[0], nso);
-            }
-        }
+        if (p == 0) continue;  // core-only pattern handled above
+        double e1 = e1_core;
+        for (int i = 0; i < n_active; ++i)
+            if (p & (1 << i)) e1 += h[i];
+        reel.base_density_e1[p] = e1;
     }
 }
 
@@ -193,9 +205,9 @@ void build_jk_cache(
     SharedMatrix                  G_out) {
     timer_on("REKS: build_jk_cache");
     const int nso       = Ca->rowspi()[0];
+    const int nmo       = Ca->colspi()[0];
     const int n_active  = cassette.n_active_orbitals();
 
-    // Build C_core (Ncore cols of Ca) and c_act_i (1 col each).
     double** Cp = Ca->pointer(0);
     // Persistent Reel buffers (run-constant shapes), refilled from Ca each iter.
     SharedMatrix C_core;
@@ -204,11 +216,9 @@ void build_jk_cache(
             reel.C_core_buffer = std::make_shared<Matrix>("C_core", nso, Ncore);
         C_core = reel.C_core_buffer;
         double** Ccp = C_core->pointer(0);
-        for (int mu = 0; mu < nso; ++mu) {
-            for (int k = 0; k < Ncore; ++k) {
-                Ccp[mu][k] = Cp[mu][k];
-            }
-        }
+        // Core MOs are Ca columns [0, Ncore), so each row is a contiguous prefix.
+        for (int mu = 0; mu < nso; ++mu)
+            std::memcpy(Ccp[mu], Cp[mu], static_cast<size_t>(Ncore) * sizeof(double));
     }
     if (static_cast<int>(reel.c_act_buffer.size()) != n_active)
         reel.c_act_buffer.resize(n_active);
@@ -216,24 +226,24 @@ void build_jk_cache(
     for (int i = 0; i < n_active; ++i) {
         if (!c_act[i])
             c_act[i] = std::make_shared<Matrix>("c_act_" + std::to_string(i), nso, 1);
-        const int mo_idx = active_mo[i];
-        double** Cap = c_act[i]->pointer(0);
-        for (int mu = 0; mu < nso; ++mu) {
-            Cap[mu][0] = Cp[mu][mo_idx];
-        }
+        // Column active_mo[i] of Ca: row-major stride nmo into a unit-stride column.
+        C_DCOPY(nso, &Cp[0][active_mo[i]], nmo, c_act[i]->pointer(0)[0], 1);
     }
+
+    const bool build_c_occ = functional.needs_xc() && functional.is_gga() &&
+                             functional.x_alpha() < 0.01;
 
     const int core_present = (Ncore > 0) ? 1 : 0;
     const int c_occ_slot   = core_present + n_active;
+    const int n_pushed     = c_occ_slot + (build_c_occ ? 1 : 0);
 
-    // JK push and compute over [C_core?, c_act_*, C_occ].
     auto& C_left  = jk.C_left();
     auto& C_right = jk.C_right();
     C_left.clear();
     C_right.clear();
     if (Ncore > 0) C_left.push_back(C_core);
     for (int i = 0; i < n_active; ++i) C_left.push_back(c_act[i]);
-    C_left.push_back(C_occ_cache);
+    if (build_c_occ) C_left.push_back(C_occ_cache);
     jk.compute();
 
     const bool needs_K  = functional.is_x_hybrid() || functional.is_x_lrc();
@@ -241,12 +251,12 @@ void build_jk_cache(
 
     // Clone JK output into reel per-orbital cache.
     const auto& J_ref = jk.J();
-    if (static_cast<int>(J_ref.size()) != c_occ_slot + 1) {
+    if (static_cast<int>(J_ref.size()) != n_pushed) {
         timer_off("REKS: build_jk_cache");
         throw PSIEXCEPTION(
             "scf::build_jk_cache: jk J size " +
-            std::to_string(J_ref.size()) + " != core_present + n_active + 1 " +
-            std::to_string(c_occ_slot + 1));
+            std::to_string(J_ref.size()) + " != pushed density count " +
+            std::to_string(n_pushed));
     }
     // clone() on first use, copy() thereafter: copy() deep-copies so the next
     // jk.compute() cannot alias the cache.
@@ -285,22 +295,24 @@ void build_jk_cache(
     }
 
     // Closed-shell C_occ slot: alias jk's J/K/wK outputs (not cloned).
-    const double alpha = functional.x_alpha();
-    J_at_c_occ = J_ref[c_occ_slot];
-    if (needs_K) K_at_c_occ = jk.K()[c_occ_slot];
-    else         K_at_c_occ.reset();
-    if (is_x_lrc) wK_at_c_occ = jk.wK()[c_occ_slot];
-    else          wK_at_c_occ.reset();
+    if (build_c_occ) {
+        const double alpha = functional.x_alpha();
+        J_at_c_occ = J_ref[c_occ_slot];
+        if (needs_K) K_at_c_occ = jk.K()[c_occ_slot];
+        else         K_at_c_occ.reset();
+        if (is_x_lrc) wK_at_c_occ = jk.wK()[c_occ_slot];
+        else          wK_at_c_occ.reset();
 
-    G_out->zero();
-    G_out->axpy(2.0, J_at_c_occ);
-    if (functional.is_x_hybrid() && !(is_x_lrc && jk.get_wcombine())) {
-        G_out->axpy(-alpha, K_at_c_occ);
-    }
-    if (is_x_lrc) {
-        const double beta = functional.x_beta();
-        if (jk.get_wcombine()) G_out->axpy(-1.0, wK_at_c_occ);
-        else                   G_out->axpy(-beta, wK_at_c_occ);
+        G_out->zero();
+        G_out->axpy(2.0, J_at_c_occ);
+        if (functional.is_x_hybrid() && !(is_x_lrc && jk.get_wcombine())) {
+            G_out->axpy(-alpha, K_at_c_occ);
+        }
+        if (is_x_lrc) {
+            const double beta = functional.x_beta();
+            if (jk.get_wcombine()) G_out->axpy(-1.0, wK_at_c_occ);
+            else                   G_out->axpy(-beta, wK_at_c_occ);
+        }
     }
     timer_off("REKS: build_jk_cache");
 }
@@ -417,6 +429,7 @@ void build_sa_focks_MO(
     psi::SuperFunctional&              functional,
     psi::JK&                           jk,
     const SharedMatrix&                H,
+    const SharedMatrix&                D_core,
     bool                               need_full_diag) {
     timer_on("REKS: SA Fock AO->MO transform");
     const int n_active = sa_cassette.n_active_orbitals();
@@ -452,10 +465,10 @@ void build_sa_focks_MO(
         need_full_diag ? 0 : static_cast<size_t>(n_active) * N);
 
     // Windowed transform reads the core block of the MO diagonal only as its sum,
-    // tr(D_core M) with D_core = C_core C_core^T over the same MOs. temp_buffer holds
-    // it; the windowed transform has no other use for that nso x nso scratch.
-    if (!need_full_diag && Ncore > 0)
-        C_DGEMM('N', 'T', N, N, Ncore, 1.0, Cp[0], Mn, Cp[0], Mn, 0.0, Tp[0], N);
+    // tr(D_core M), with D_core = C_core C_core^T over the same MOs the transform
+    // uses. Ncore == 0 leaves the core trace zero and D_core unread.
+    const double* Dcp =
+        (!need_full_diag && Ncore > 0) ? D_core->pointer(0)[0] : nullptr;
 
     // MO diagonal_q = sum_mu C[mu,q] (M C)[mu,q], active rows = C_active^T (M C);
     // the off-diagonal bulk is never materialized. need_full_diag=false: active
@@ -477,9 +490,9 @@ void build_sa_focks_MO(
         C_DGEMM('N', 'N', n_active, Mn, N, 1.0, act_scratch.data(), N, Cp[0], Mn, 0.0,
                 arows, Mn);
         // D_core and M are both symmetric AO matrices, so their elementwise dot is
-        // tr(D_core M). Ncore == 0 leaves temp_buffer unwritten and the trace zero.
+        // tr(D_core M).
         slot_core_trace[slot] =
-            (Ncore > 0) ? C_DDOT(static_cast<size_t>(N) * N, Mp[0], 1, Tp[0], 1) : 0.0;
+            Dcp ? C_DDOT(static_cast<size_t>(N) * N, Mp[0], 1, Dcp, 1) : 0.0;
     };
 
     // Slot 0 is the only one that has to be accumulated in AO; the rest are the
@@ -625,14 +638,27 @@ void fill_missing_si_focks(
     // weights passed are the live reel.C_L (irrelevant to the per-L MO outputs).
     build_microstate_xc(reel, sa_cassette, L_to_build, Ncore, functional,
                               uv_potential, Ca_full, active_mo, reel.C_L, /*need_diag=*/false);
+
+    // Core density over Ca_full, the MO snapshot the AO->MO transform reads.
+    // reel.D_core is built from the live Ca_, which is a different matrix here.
+    // temp_buffer is the transform's nso x nso scratch, which the windowed path
+    // leaves unwritten.
+    SharedMatrix D_core;
+    if (!need_full_diag && Ncore > 0) {
+        const int N  = Ca_full->rowspi()[0];
+        const int Mn = Ca_full->colspi()[0];
+        double** Cp = Ca_full->pointer(0);
+        double** Tp = reel.temp_buffer->pointer(0);
+        C_DGEMM('N', 'T', N, N, Ncore, 1.0, Cp[0], Mn, Cp[0], Mn, 0.0, Tp[0], N);
+        D_core = reel.temp_buffer;
+    }
     build_sa_focks_MO(reel, sa_cassette, L_to_build, Ncore, functional, jk, H,
-                      need_full_diag);
+                      D_core, need_full_diag);
 }
 
 void build_si_microstate_focks(const studio::Reel&                  reel,
                                const studio::Cassette&              cassette,
                                const studio::Cassette&              sa_cassette,
-                               const SharedMatrix&                H,
                                double                             nuclear_repulsion,
                                bool                               needs_xc,
                                std::vector<double>&               E_L) {
@@ -645,7 +671,7 @@ void build_si_microstate_focks(const studio::Reel&                  reel,
         const int alpha_idx = studio::base_density_index(m, n_active, /*beta=*/false);
         const int beta_idx  = studio::base_density_index(m, n_active, /*beta=*/true);
 
-        E_L[Ls] = microstate_energy(reel, Ls, alpha_idx, beta_idx, H,
+        E_L[Ls] = microstate_energy(reel, Ls, alpha_idx, beta_idx,
                                     nuclear_repulsion, needs_xc).total;
     }
 }

@@ -68,50 +68,58 @@ struct MicrostateEnergy {
 };
 
 /// Energy of microstate L from the cached Fock scalars (reel.E_Fa_L/E_Fb_L) and
-/// base densities (reel.base_densities[alpha_idx/beta_idx]). xc_correction is
-/// applied iff apply_xc; pass needs_xc && uv_potential present.
+/// one-electron traces (reel.base_density_e1[alpha_idx/beta_idx]). xc_correction
+/// is applied iff apply_xc; pass needs_xc && uv_potential present.
 MicrostateEnergy microstate_energy(const studio::Reel& reel, int L,
-                                   int alpha_idx, int beta_idx,
-                                   const SharedMatrix& H, double E_nuc,
+                                   int alpha_idx, int beta_idx, double E_nuc,
                                    bool apply_xc);
 
-/// Build the base density matrices indexed by occupation bitmask:
-///   D_base[0]   = sum_{c<Ncore} c_c c_c^T  (core-only density; always built)
-///   D_base[p]   = D_base[0] + sum_{i: p>>i & 1} c_act_i c_act_i^T
-/// Only the bitmasks in `referenced_bitmasks` (the patterns the active pool's
-/// microstates actually dereference) are built; the rest are left untouched and
-/// are never read. Pattern 0 is always built since it seeds every other pattern.
-/// Reads only Ca and the active-MO mapping; FON state is not consumed.
+/// Refresh the core density and the one-electron trace of every referenced
+/// occupation pattern:
+///   reel.D_core            = sum_{c<Ncore} c_c c_c^T
+///   D_p                    = D_core + sum_{i: p>>i & 1} c_act_i c_act_i^T
+///   reel.base_density_e1[p] = tr(D_p . H) = tr(D_core . H) + sum_{i in p} c_i^T H c_i
+/// Only D_core is materialized; every other pattern is carried by its scalar
+/// trace, which is the only form the energy path reads. The traces are filled
+/// for the bitmasks in `referenced_bitmasks` (the patterns the active pool's
+/// microstates dereference) plus pattern 0; the rest are left untouched.
+/// Reads only Ca, H and the active-MO mapping; FON state is not consumed.
 ///
 /// Pre:
-///   reel.base_densities sized to 2^n_active_orbitals (allocate_reel).
-///   referenced_bitmasks: the union of alpha/beta occupation bitmasks over the
-///     run-wide active microstate set (CallSheet::referenced_bitmask).
+///   reel.D_core allocated and reel.base_density_e1 sized to
+///     2^n_active_orbitals (allocate_reel).
+///   referenced_bitmasks: a subset of the alpha/beta occupation bitmasks over
+///     the run-wide active microstate set (CallSheet::referenced_bitmask).
 ///   active_mo: MO indices of the active orbitals (size = n_active).
-///   Ca: SO-basis MO coefficients (only first Ncore + n_active columns read).
+///   Ca: SO-basis MO coefficients (only the core columns and active_mo read).
+///   H: one-electron Hamiltonian.
 /// Post:
-///   reel.base_densities[p] populated for p in referenced_bitmasks (and 0).
+///   reel.D_core rebuilt from Ca; reel.base_density_e1[p] populated for p in
+///   referenced_bitmasks (and 0).
 void build_base_densities(const studio::Cassette&   cassette,
                           const std::vector<int>& referenced_bitmasks,
                           studio::Reel&             reel,
                           int                     Ncore,
                           const std::vector<int>& active_mo,
-                          const SharedMatrix&     Ca);
+                          const SharedMatrix&     Ca,
+                          const SharedMatrix&     H);
 
 /// JK build + per-orbital cache + closed-shell HF G assembly.
-/// Pushes [C_core?, c_act_0..N-1, C_occ] through jk, clones outputs into
+/// Pushes [C_core?, c_act_0..N-1, C_occ?] through jk, clones outputs into
 /// reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act, aliases the closed-shell
 /// HF slot (J_at_c_occ / K_at_c_occ / wK_at_c_occ), and writes
 ///   G_out = 2 J_at_c_occ - alpha K_at_c_occ - beta wK_at_c_occ
 /// (HF part only; XC is not included here).
+/// The C_occ slot is pushed only when G_out has a consumer, i.e. when
+/// functional.needs_xc() && functional.is_gga() && functional.x_alpha() < 0.01;
+/// otherwise J/K/wK_at_c_occ and G_out are left untouched.
 ///
 /// Pre:
-///   reel.base_densities populated by scf::build_base_densities.
 ///   C_occ_cache: SO-basis occupied orbital block.
 /// Post:
 ///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated.
-///   J_at_c_occ/K_at_c_occ/wK_at_c_occ aliased to jk's C_occ slot.
-///   G_out assembled.
+///   J_at_c_occ/K_at_c_occ/wK_at_c_occ aliased to jk's C_occ slot and G_out
+///     assembled, when that slot is pushed.
 void build_jk_cache(
     const studio::Cassette&         cassette,
     studio::Reel&                   reel,
@@ -140,7 +148,6 @@ void build_jk_cache(
 /// are filled per call.
 ///
 /// Pre:
-///   reel.base_densities populated by scf::build_base_densities.
 ///   Ca_full: Fock-basis MOs (reel.Ca_fock_transform); active_mo contiguous (Ncore+i).
 /// `microstate_Ls` is the explicit work set (global L); occupation is read via
 /// sa_cassette.microstate(L) (catalog records + extras tail).
@@ -210,12 +217,15 @@ void add_exchange_pattern(SharedMatrix out, const studio::Reel& reel,
 ///     scf::build_jk_cache.
 ///   reel.Vxc_arows_a/b_L / Vxc_diag_a/b_L populated for those L's by
 ///     build_microstate_xc when functional.needs_xc().
+///   D_core = C_core C_core^T over the FIRST Ncore columns of
+///     reel.Ca_fock_transform. Read only when !need_full_diag && Ncore > 0; may
+///     be null otherwise.
 /// Post:
 ///   reel.E_Fa_L[L] / reel.E_Fb_L[L] populated for the L's.
 ///   reel.F_MO_arows_*_L[L] populated for the L's.
 ///   reel.F_MO_diag_*_L[L] sized nmo for the L's, valid over the extent
 ///     `need_full_diag` selects and zero outside it.
-///   reel.temp_buffer clobbered.
+///   reel.temp_buffer clobbered when need_full_diag.
 void build_sa_focks_MO(
     studio::Reel&                        reel,
     const studio::Cassette&              sa_cassette,
@@ -224,6 +234,7 @@ void build_sa_focks_MO(
     psi::SuperFunctional&              functional,
     psi::JK&                           jk,
     const SharedMatrix&                H,
+    const SharedMatrix&                D_core,
     bool                               need_full_diag);
 
 /// Post-SCF: fill the per-L Fock cache (reel.F_MO_*, reel.E_Fa/Fb_L,
@@ -242,6 +253,7 @@ void build_sa_focks_MO(
 /// Post:
 ///   reel Fock-cache slots filled for each si_cassette's microstates that are not
 ///   in the SA cassette's active set (SI L's referenced by an si_cassette but not built during SCF).
+///   reel.temp_buffer clobbered.
 void fill_missing_si_focks(
     studio::Reel&                          reel,
     const studio::Cassette&                sa_cassette,
@@ -264,13 +276,13 @@ void fill_missing_si_focks(
 ///   reel.E_Fa_L / .E_Fb_L / .tr_D_Vxc_a/b_L sized n_total_microstates and
 ///   populated for SI L's by scf::build_sa_focks_MO + build_microstate_xc.
 ///   reel.E_xc_L sized n_total_microstates when needs_xc.
-///   reel.base_densities indexed by occupation bitmask (size 2^M).
+///   reel.base_density_e1 indexed by occupation bitmask (size 2^M), populated by
+///   scf::build_base_densities.
 /// Post:
 ///   E_L[Ls] written for Ls in cassette \ SA cassette's active set.
 void build_si_microstate_focks(const studio::Reel&                  reel,
                                const studio::Cassette&              cassette,
                                const studio::Cassette&              sa_cassette,
-                               const SharedMatrix&                H,
                                double                             nuclear_repulsion,
                                bool                               needs_xc,
                                std::vector<double>&               E_L);
