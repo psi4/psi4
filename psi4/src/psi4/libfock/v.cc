@@ -3083,6 +3083,10 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
     }
     V_acc_a->zero(); V_acc_b->zero();
 
+    // Weighted-AO active rows, reduced over threads; projected to MO once after the sweep.
+    std::vector<double> wa_a_all((size_t)n_micro * nact * nbf_, 0.0);
+    std::vector<double> wa_b_all((size_t)n_micro * nact * nbf_, 0.0);
+
     // Per-thread scratch.
     std::vector<SharedMatrix> Cloc_T(num_threads_);
     std::vector<SharedMatrix> Chi_T(num_threads_), Chx_T(num_threads_), Chy_T(num_threads_), Chz_T(num_threads_);
@@ -3094,17 +3098,22 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
     std::vector<SharedMatrix> SDrho_T(num_threads_), SDgx_T(num_threads_), SDgy_T(num_threads_),
         SDgz_T(num_threads_), SDgam_T(num_threads_), SDtau_T(num_threads_);
     // Chunk scratch: TapWide holds the chunk's channel slices side by side (slice j at column
-    // offset j*nlocal); TAwide/M1w/M1S/ARS/ARS2 carry the batched active-row GEMMs
-    //   ar_s(L) = chi_act^T Tap_s(L) Cloc  +  (Tap_s(L) Cloc_act)^T chi.
+    // offset j*nlocal); TAwide/M1w/M2S carry the batched active-row GEMMs, which stop at the
+    // local AO index:
+    //   wa_s(L)[i][nu] = sum_P chi_act[P][i] Tap_s(L)[P][nu]
+    //                  + sum_P (Tap_s(L) Cloc_act)[P][i] phi[P][nu]
+    // Cloc holds the local AO rows of Ca; wa_s(L) accumulates in global AO and is
+    // projected to MO (multiplied by Ca) once per microstate after the block loop.
     std::vector<SharedMatrix> TapWide_T(num_threads_), TAwide_T(num_threads_), M1w_T(num_threads_),
-        M1S_T(num_threads_), ARS_T(num_threads_), ARS2_T(num_threads_);
+        M2S_T(num_threads_), M3_T(num_threads_);
     // Batched functional evaluation: one compute_functional call per chunk over stacked
     // per-microstate point slices (slot j at offset j*npoints).
     std::vector<std::map<std::string, SharedVector>> bin_T(num_threads_);
     std::vector<std::shared_ptr<SuperFunctional>> bworkers(num_threads_);
     const int bpts = chunk * max_points;
-    // Per-thread per-L MO accumulators (flat): arows n_micro*nact*nmo, diag n_micro*nmo.
-    std::vector<std::vector<double>> arA_T(num_threads_), arB_T(num_threads_), diA_T(num_threads_), diB_T(num_threads_);
+    // Per-thread per-L accumulators (flat): weighted-AO active rows n_micro*nact*nbf,
+    // MO diagonal n_micro*nmo.
+    std::vector<std::vector<double>> waA_T(num_threads_), waB_T(num_threads_), diA_T(num_threads_), diB_T(num_threads_);
     std::vector<std::vector<double>> trA_T(num_threads_), trB_T(num_threads_), excT(num_threads_);
     std::vector<std::vector<double>> stauA_T(num_threads_), stauB_T(num_threads_);  // meta E1 per-point
     std::vector<double> nqT(num_threads_, 0.0);  // C_L-weighted quadrature electron count
@@ -3122,7 +3131,10 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
             Chy_T[t] = std::make_shared<Matrix>("chiy", max_points, nmo);
             Chz_T[t] = std::make_shared<Matrix>("chiz", max_points, nmo);
         }
-        if (ansatz >= 2) Td_T[t] = std::make_shared<Matrix>("Td", max_points, nmo);
+        if (ansatz >= 2) {
+            Td_T[t] = std::make_shared<Matrix>("Td", max_points, max_functions);
+            M3_T[t] = std::make_shared<Matrix>("M3", n_active, max_functions);
+        }
         SDrho_T[t] = std::make_shared<Matrix>("SDrho", n_strings, max_points);
         if (ansatz >= 1) {
             SDgx_T[t] = std::make_shared<Matrix>("SDgx", n_strings, max_points);
@@ -3134,9 +3146,7 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
         TapWide_T[t] = std::make_shared<Matrix>("TapWide", max_points, max_functions * max_slices);
         TAwide_T[t] = std::make_shared<Matrix>("TAwide", max_points, n_active * max_slices);
         M1w_T[t] = std::make_shared<Matrix>("M1w", n_active, max_functions * max_slices);
-        M1S_T[t] = std::make_shared<Matrix>("M1S", n_active * max_slices, max_functions);
-        ARS_T[t] = std::make_shared<Matrix>("ARS", n_active * max_slices, nmo);
-        ARS2_T[t] = std::make_shared<Matrix>("ARS2", n_active * max_slices, nmo);
+        M2S_T[t] = std::make_shared<Matrix>("M2S", n_active * max_slices, max_functions);
         auto& bin = bin_T[t];
         bin["RHO_A"] = std::make_shared<Vector>("RHO_A", bpts);
         bin["RHO_B"] = std::make_shared<Vector>("RHO_B", bpts);
@@ -3152,8 +3162,8 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
         bworkers[t] = functional_->build_worker();
         bworkers[t]->set_max_points(bpts);
         bworkers[t]->allocate();
-        arA_T[t].assign((size_t)n_micro * nact * nmo, 0.0);
-        arB_T[t].assign((size_t)n_micro * nact * nmo, 0.0);
+        waA_T[t].assign((size_t)n_micro * nact * nbf_, 0.0);
+        waB_T[t].assign((size_t)n_micro * nact * nbf_, 0.0);
         diA_T[t].assign((size_t)n_micro * nmo, 0.0);
         diB_T[t].assign((size_t)n_micro * nmo, 0.0);
         trA_T[t].assign(n_micro, 0.0);
@@ -3193,13 +3203,12 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
         double** TapWide = TapWide_T[rank]->pointer();
         double** TAwide  = TAwide_T[rank]->pointer();
         double** M1w  = M1w_T[rank]->pointer();
-        double** M1S  = M1S_T[rank]->pointer();
-        double** ARS  = ARS_T[rank]->pointer();
-        double** ARS2 = ARS2_T[rank]->pointer();
+        double** M2S  = M2S_T[rank]->pointer();
+        double** M3   = (ansatz >= 2) ? M3_T[rank]->pointer() : nullptr;
         const int ld_tw  = max_functions * max_slices;
         const int ld_taw = nact * max_slices;
-        double* arA = arA_T[rank].data();
-        double* arB = arB_T[rank].data();
+        double* waA = waA_T[rank].data();
+        double* waB = waB_T[rank].data();
         double* diA = diA_T[rank].data();
         double* diB = diB_T[rank].data();
         double* trAr = trA_T[rank].data();
@@ -3335,7 +3344,6 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
                     }
                     trAr[L] += ta; trBr[L] += tb;
 
-                    // nqT[rank] += C_L sum_P w (rho_a + rho_b).
                     double nq = 0.0;
                     for (int P = 0; P < npoints; ++P) nq += w[P]*(ra[P] + rb[P]);
                     nqT[rank] += cl * nq;
@@ -3439,38 +3447,46 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
                         }
                     }
 
-                    // meta contribution: sum_d (v_tau w) chi_d_i chi_d_q. Td = (v_tau w) chi_d
-                    // (npoints x nmo) feeds the active-row GEMM; the diagonal (need_diag only)
-                    // reuses Td. No full-MO TAP needed for the meta active rows.
+                    // meta contribution: sum_d (v_tau w) chi_d_i chi_d_q. Td = (v_tau w) phi_d
+                    // (npoints x nlocal) feeds the active-row GEMM, whose result is scattered
+                    // into the weighted-AO accumulator; the MO projection happens after the
+                    // sweep together with the LSDA+GGA part. The diagonal (need_diag only) stays
+                    // in MO, where it is a per-point square and needs no GEMM.
                     if (ansatz >= 2) {
                         const double* vta = v_tau_a + off;
                         const double* vtb = v_tau_b + off;
-                        double* arAL = arA + (size_t)L*nact*nmo;
-                        double* arBL = arB + (size_t)L*nact*nmo;
+                        double* waAL = waA + (size_t)L*nact*nbf_;
+                        double* waBL = waB + (size_t)L*nact*nbf_;
                         double** chid_arr[3] = {chix, chiy, chiz};
+                        double** phid_arr[3] = {phix, phiy, phiz};
                         double* diAL = need_diag ? (diA + (size_t)L*nmo) : nullptr;
-                        for (int d = 0; d < 3; ++d) {
-                            double** chid = chid_arr[d];
-                            for (int P = 0; P < npoints; ++P) {
-                                const double s = vta[P]*w[P];
-                                for (int q = 0; q < nmo; ++q) Td[P][q] = s*chid[P][q];
-                            }
-                            C_DGEMM('T','N', nact, nmo, npoints, 1.0, &chid[0][Ncore], nmo, Td[0], nmo, 1.0, arAL, nmo);
-                            if (need_diag)
-                                for (int P = 0; P < npoints; ++P) for (int q = 0; q < nmo; ++q) diAL[q] += chid[P][q]*Td[P][q];
-                        }
-                        if (!closed) {
-                            double* diBL = need_diag ? (diB + (size_t)L*nmo) : nullptr;
+                        auto meta_dir = [&](const double* vt, double* waL, double* diL) {
                             for (int d = 0; d < 3; ++d) {
                                 double** chid = chid_arr[d];
+                                double** phid = phid_arr[d];
                                 for (int P = 0; P < npoints; ++P) {
-                                    const double s = vtb[P]*w[P];
-                                    for (int q = 0; q < nmo; ++q) Td[P][q] = s*chid[P][q];
+                                    const double s = vt[P]*w[P];
+                                    const double* pd = phid[P];
+                                    double* td = Td[P];
+                                    for (int k = 0; k < nlocal; ++k) td[k] = s*pd[k];
+                                    if (diL) {
+                                        const double* cd = chid[P];
+                                        for (int q = 0; q < nmo; ++q) diL[q] += cd[q]*(s*cd[q]);
+                                    }
                                 }
-                                C_DGEMM('T','N', nact, nmo, npoints, 1.0, &chid[0][Ncore], nmo, Td[0], nmo, 1.0, arBL, nmo);
-                                if (need_diag)
-                                    for (int P = 0; P < npoints; ++P) for (int q = 0; q < nmo; ++q) diBL[q] += chid[P][q]*Td[P][q];
+                                C_DGEMM('T','N', nact, nlocal, npoints, 1.0, &chid[0][Ncore], nmo,
+                                        Td[0], max_functions, 0.0, M3[0], max_functions);
+                                for (int i = 0; i < nact; ++i) {
+                                    const double* r = M3[i];
+                                    double* trow = waL + (size_t)i*nbf_;
+                                    for (int k = 0; k < nlocal; ++k) trow[function_map[k]] += r[k];
+                                }
                             }
+                        };
+                        meta_dir(vta, waAL, diAL);
+                        if (!closed) {
+                            double* diBL = need_diag ? (diB + (size_t)L*nmo) : nullptr;
+                            meta_dir(vtb, waBL, diBL);
                         }
                         // E1 meta: STau += C_L v_tau w (beta == alpha for closed).
                         for (int P = 0; P < npoints; ++P) {
@@ -3481,30 +3497,25 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
                 }  // end microstates in chunk
 
                 // Batched active-row GEMMs over the chunk's channel slices (LSDA+GGA part):
-                //   ar_s(L)[i][q] = (chi_act^T Tap Cloc)[i][q] + ((Tap Cloc_act)^T chi)[i][q]
-                // g1 (chi_act^T TapWide), g2 (M1S @ Cloc) and g4 (TAwide^T chi) each run once
-                // per chunk over all slices; only g3 (Tap @ Cloc_act) stays per-slice.
+                //   wa_s(L)[i][nu] = (chi_act^T Tap)[i][nu] + ((Tap Cloc_act)^T phi)[i][nu]
+                // g1 (chi_act^T TapWide) and g2 (TAwide^T phi) each run once per chunk over all
+                // slices; only g3 (Tap @ Cloc_act) stays per-slice. Both results carry a local AO
+                // index and are scattered to global AO; nmo enters only after the grid sweep.
                 if (ns > 0 && nlocal > 0) {
                     C_DGEMM('T','N', nact, ns*nlocal, npoints, 1.0, &chi[0][Ncore], nmo,
                             TapWide[0], ld_tw, 0.0, M1w[0], ld_tw);
                     for (int sj = 0; sj < ns; ++sj)
-                        for (int i = 0; i < nact; ++i)
-                            std::copy(M1w[i] + (size_t)sj*nlocal, M1w[i] + (size_t)sj*nlocal + nlocal,
-                                      M1S[(size_t)sj*nact + i]);
-                    C_DGEMM('N','N', ns*nact, nmo, nlocal, 1.0, M1S[0], max_functions,
-                            Cloc[0], nmo, 0.0, ARS[0], nmo);
-                    for (int sj = 0; sj < ns; ++sj)
                         C_DGEMM('N','N', npoints, nact, nlocal, 1.0, TapWide[0] + (size_t)sj*nlocal, ld_tw,
                                 &Cloc[0][Ncore], nmo, 0.0, TAwide[0] + (size_t)sj*nact, ld_taw);
-                    C_DGEMM('T','N', ns*nact, nmo, npoints, 1.0, TAwide[0], ld_taw,
-                            chi[0], nmo, 0.0, ARS2[0], nmo);
+                    C_DGEMM('T','N', ns*nact, nlocal, npoints, 1.0, TAwide[0], ld_taw,
+                            phi[0], coll_funcs, 0.0, M2S[0], max_functions);
                     for (int sj = 0; sj < ns; ++sj) {
-                        double* tgt = (slice_beta[sj] ? arB : arA) + (size_t)slice_L[sj]*nact*nmo;
+                        double* tgt = (slice_beta[sj] ? waB : waA) + (size_t)slice_L[sj]*nact*nbf_;
                         for (int i = 0; i < nact; ++i) {
-                            const double* r1 = ARS[(size_t)sj*nact + i];
-                            const double* r2 = ARS2[(size_t)sj*nact + i];
-                            double* trow = tgt + (size_t)i*nmo;
-                            for (int q = 0; q < nmo; ++q) trow[q] += r1[q] + r2[q];
+                            const double* r1 = M1w[i] + (size_t)sj*nlocal;
+                            const double* r2 = M2S[(size_t)sj*nact + i];
+                            double* trow = tgt + (size_t)i*nbf_;
+                            for (int k = 0; k < nlocal; ++k) trow[function_map[k]] += r1[k] + r2[k];
                         }
                     }
                 }
@@ -3537,13 +3548,10 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
 
 #pragma omp critical
         {
+            const size_t wn = (size_t)n_micro * nact * nbf_;
+            for (size_t t = 0; t < wn; ++t) { wa_a_all[t] += waA[t]; wa_b_all[t] += waB[t]; }
             for (int L = 0; L < n_micro; ++L) {
                 E_xc[L] += excr[L]; tr_a[L] += trAr[L]; tr_b[L] += trBr[L];
-                double** ara = arows_a[L]->pointer(); double** arb = arows_b[L]->pointer();
-                const double* arAL = arA + (size_t)L*nact*nmo;
-                const double* arBL = arB + (size_t)L*nact*nmo;
-                for (int i = 0; i < nact; ++i)
-                    for (int q = 0; q < nmo; ++q) { ara[i][q] += arAL[(size_t)i*nmo+q]; arb[i][q] += arBL[(size_t)i*nmo+q]; }
                 const double* diAL = diA + (size_t)L*nmo;
                 const double* diBL = diB + (size_t)L*nmo;
                 for (int q = 0; q < nmo; ++q) { diag_a[L][q] += diAL[q]; diag_b[L][q] += diBL[q]; }
@@ -3554,6 +3562,16 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
                 for (int n = 0; n < nbf_; ++n) { Va[m][n] += va[m][n]; Vb[m][n] += vb[m][n]; }
         }
     }  // end omp parallel
+
+    // MO projection of the weighted-AO active rows, once per microstate: arows = wa Ca.
+    // Closed-shell beta is mirrored from alpha below, so its wa block stays zero and is skipped.
+    for (int L = 0; L < n_micro; ++L) {
+        C_DGEMM('N','N', nact, nmo, nbf_, 1.0, wa_a_all.data() + (size_t)L*nact*nbf_, nbf_,
+                Ca_p[0], nmo, 1.0, arows_a[L]->pointer()[0], nmo);
+        if (!closed_ms[L])
+            C_DGEMM('N','N', nact, nmo, nbf_, 1.0, wa_b_all.data() + (size_t)L*nact*nbf_, nbf_,
+                    Ca_p[0], nmo, 1.0, arows_b[L]->pointer()[0], nmo);
+    }
 
     // Closed-shell RHO convention: RHO_A = RHO_B = nq_total, reader halves each.
     const double nq_total = std::accumulate(nqT.begin(), nqT.end(), 0.0);

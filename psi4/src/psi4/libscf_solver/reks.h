@@ -776,9 +776,11 @@ class REKS : public HF {
 
     /// (ij|kl) MO ERI tiles for the canonical pairs (k<=l) in rank1_pairs.
     /// Precondition: rank1_pairs canonical and strictly sorted.
+    /// stage_bucket accumulates the JK wall time under key "jk_compute_active_eri".
     [[nodiscard]] reks::ActiveEriTiles compute_active_mo_eri(
         const std::vector<int>& active_mo_indices,
-        const std::vector<std::pair<int,int>>& rank1_pairs);
+        const std::vector<std::pair<int,int>>& rank1_pairs,
+        std::map<std::string, double>* stage_bucket);
 
     /// Pair-only ERIs: contracts the n_act active J_k/K_k already cached by
     /// build_jk_cache this SCF iteration against the M = Ncore+n_act core+active

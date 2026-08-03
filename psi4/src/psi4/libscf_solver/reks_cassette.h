@@ -83,16 +83,19 @@ struct Cassette {
     /// active-sector count instead.
     int  n_generations_agg_ = -1;
 
-    /// C_L[L] = weight of microstate L in config K, as a function of fons; L
-    /// outside K's dependency set stay 0.
+    /// C_L[L] = weight of microstate L in config K, as a function of fons.
+    /// Defined on config_microstate_writes(K); entries outside that window keep
+    /// whatever the buffer held. The buffer grows to the catalog microstate count
+    /// if it is shorter.
     void compute_C_L(int K, const FONSnapshot& fons,
                      std::vector<double>& C_L) const;
     /// dC_L/dx_g and d2C_L/dx_g^2 within generation gen (x = that generation's
-    /// FON).
+    /// FON). Same output window and sizing rule as compute_C_L.
     void compute_weight_derivs(int gen, int K, int g, const FONSnapshot& fons,
                                std::vector<double>& dC,
                                std::vector<double>& d2C) const;
     /// d2C_L/dx_{g_i} dx_{g_j} within generation gen, g_i != g_j (0 when equal).
+    /// Same output window and sizing rule as compute_C_L.
     void compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
                                      const FONSnapshot& fons,
                                      std::vector<double>& d2C_mixed) const;

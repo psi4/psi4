@@ -76,6 +76,13 @@ double geminal_target_energy(int s,
     return E;
 }
 
+// Weight-derivative sweep cached at its trial point x.
+struct WeightDerivsMemo {
+    std::vector<double>              x;
+    REKSGradientEngine::WeightDerivs wd;
+    bool                             valid = false;
+};
+
 }  // anonymous namespace
 
 FONObjective
@@ -99,6 +106,18 @@ build_geminal_objective(int s,
             snap->layers[gen][act[i]] = { x[i], 2.0 - x[i] };
     };
 
+    auto memo  = std::make_shared<WeightDerivsMemo>();
+    auto sweep = [snap, &sa_cassette, s, gen, memo](const std::vector<double>& x) {
+        // Stale if unset, x != memo->x, or wd.gen_ lags the engine's sweep generation.
+        if (!memo->valid || memo->x != x ||
+            memo->wd.gen_ != REKSGradientEngine::sweep_generation()) {
+            memo->wd    = REKSGradientEngine::accumulate_weight_derivs(s, gen, sa_cassette, *snap);
+            memo->x     = x;
+            memo->valid = true;
+        }
+        return memo->wd;
+    };
+
     // energy, gradient, hessian evaluate the same sector-s partial SA energy;
     // the extras term is a FON-independent offset, so gradient/hessian omit it.
     obj.energy = [snap, &sa_cassette, &E_L, write, s, C_K_buf, C_L_buf]
@@ -106,15 +125,15 @@ build_geminal_objective(int s,
         write(x);
         return geminal_target_energy(s, sa_cassette, *snap, E_L, *C_K_buf, *C_L_buf);
     };
-    obj.gradient = [snap, &sa_cassette, &E_L, write, s, gen]
+    obj.gradient = [&sa_cassette, &E_L, write, sweep]
                    (const std::vector<double>& x) {
         write(x);
-        return REKSGradientEngine::compute_fon_gradient(s, gen, sa_cassette, *snap, E_L);
+        return REKSGradientEngine::fon_gradient_from(sweep(x), sa_cassette, E_L);
     };
-    obj.hessian = [snap, &sa_cassette, &E_L, write, s, gen]
+    obj.hessian = [snap, &sa_cassette, &E_L, write, sweep, s, gen]
                   (const std::vector<double>& x) {
         write(x);
-        return REKSGradientEngine::compute_fon_hessian(s, gen, sa_cassette, *snap, E_L);
+        return REKSGradientEngine::fon_hessian_from(sweep(x), s, gen, sa_cassette, *snap, E_L);
     };
     return obj;
 }

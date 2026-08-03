@@ -159,7 +159,9 @@ void Cassette::install_sector_partition(std::vector<std::vector<int>> positions,
 void Cassette::compute_C_L(int K, const FONSnapshot& fons,
                            std::vector<double>& C_L) const {
     const uint8_t* base = catalog_.base;
-    C_L.assign(catalog_.data->n_microstates, 0.0);
+    if (static_cast<int>(C_L.size()) < catalog_.data->n_microstates)
+        C_L.resize(catalog_.data->n_microstates);
+    for (int L : config_microstate_writes(K)) C_L[L] = 0.0;
     const BlockRow* w = find_block(catalog_.weight_elems(base),
                                    catalog_.data->n_weight_elems, K, -1);
     if (!w) return;
@@ -173,8 +175,11 @@ void Cassette::compute_weight_derivs(int gen, int K, int g,
                                      std::vector<double>& dC,
                                      std::vector<double>& d2C) const {
     const uint8_t* base = catalog_.base;
-    dC.assign(catalog_.data->n_microstates, 0.0);
-    d2C.assign(catalog_.data->n_microstates, 0.0);
+    if (static_cast<int>(dC.size()) < catalog_.data->n_microstates)
+        dC.resize(catalog_.data->n_microstates);
+    if (static_cast<int>(d2C.size()) < catalog_.data->n_microstates)
+        d2C.resize(catalog_.data->n_microstates);
+    for (int L : config_microstate_writes(K)) { dC[L] = 0.0; d2C[L] = 0.0; }
     const BlockRow* w = find_block(catalog_.weight_elems(base),
                                    catalog_.data->n_weight_elems, K, -1);
     if (!w) return;
@@ -188,7 +193,9 @@ void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
                                            const FONSnapshot& fons,
                                            std::vector<double>& d2C_mixed) const {
     const uint8_t* base = catalog_.base;
-    d2C_mixed.assign(catalog_.data->n_microstates, 0.0);
+    if (static_cast<int>(d2C_mixed.size()) < catalog_.data->n_microstates)
+        d2C_mixed.resize(catalog_.data->n_microstates);
+    for (int L : config_microstate_writes(K)) d2C_mixed[L] = 0.0;
     if (g_i == g_j) return;
     const BlockRow* w = find_block(catalog_.weight_elems(base),
                                    catalog_.data->n_weight_elems, K, -1);

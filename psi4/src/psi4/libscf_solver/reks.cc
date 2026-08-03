@@ -702,7 +702,8 @@ void REKS::finalize() {
                 full_pairs.reserve(static_cast<size_t>(n_act_for_print) * (n_act_for_print - 1) / 2);
                 for (int p = 0; p < n_act_for_print; ++p)
                     for (int q = p + 1; q < n_act_for_print; ++q) full_pairs.emplace_back(p, q);
-                pair_eris_for_print = compute_active_mo_eri(active_mo_indices_, full_pairs);
+                pair_eris_for_print = compute_active_mo_eri(active_mo_indices_, full_pairs,
+                                                            &post_scf_times_);
             }
         }
 
@@ -2054,13 +2055,16 @@ void REKS::combined_step() {
     auto F_gen = build_generalized_fock();
 
     // Active-MO ERI tiles for all canonical pairs p <= q.
+    // Full JK pass over n_act*(n_act+1)/2 densities every SCF iteration --
+    // gated behind debug level 2 to keep level-1 timing free of the cost.
     reks::ActiveEriTiles hess_eri;
-    if (reks_debug_ >= 1 && n_act >= 2) {
+    if (reks_debug_ >= 2 && n_act >= 2) {
         std::vector<std::pair<int, int>> canonical_pairs;
         canonical_pairs.reserve(static_cast<size_t>(n_act) * (n_act + 1) / 2);
         for (int p = 0; p < n_act; ++p)
             for (int q = p; q < n_act; ++q) canonical_pairs.emplace_back(p, q);
-        hess_eri = compute_active_mo_eri(active_mo_indices_, canonical_pairs);
+        hess_eri = compute_active_mo_eri(active_mo_indices_, canonical_pairs,
+                                         &scf_iter_times_);
     }
 
     // Joint gradient + Hessian, one FON block per active (sector, generation).
@@ -4344,8 +4348,11 @@ void REKS::build_sa_focks() {
         }
     }
 
-    reks::scf::build_sa_focks_MO(
-        reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_, *jk_, H_);
+    {
+        ScopedStage _ss_mo(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "build_sa_focks_MO");
+        reks::scf::build_sa_focks_MO(
+            reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_, *jk_, H_);
+    }
 
     timer_off("REKS: build_sa_focks");
 }
@@ -4430,11 +4437,11 @@ void REKS::compute_si() {
         timer_off("REKS: fon_relax");
     }
 
-    // Active-orbital ERI tiles depend only on the converged orbitals; build
-    // once, shared across all SI cassettes.
+    // Active-orbital ERI tiles depend only on the converged orbitals.
     reks::ActiveEriTiles active_eri_pool;
     if (!call_sheet_.eri_pairs.empty())
-        active_eri_pool = compute_active_mo_eri(active_mo_indices_, call_sheet_.eri_pairs);
+        active_eri_pool = compute_active_mo_eri(active_mo_indices_, call_sheet_.eri_pairs,
+                                                &post_scf_times_);
 
     // SI H/S built from SCF-catalog coupling tables via cassette.pairs()/fon_pool().
     for (size_t k = 0; k < si_cassettes_.size(); ++k) {
@@ -4465,14 +4472,10 @@ void REKS::compute_si() {
     if (reks_debug_ >= 1) log_post_scf_summary_("compute_si");
 }
 
-// Pair-driven active-space (ij|kl) MO ERI build. For each canonical pair (k<=l)
-// in rank1_pairs only:
-//   k == l : 1 density (c_k)
-//   k <  l : 2 densities, u_+ = (c_k+c_l)/sqrt(2) and u_- = (c_l-c_k)/sqrt(2)
-// D_kl_sym contraction gives (J(u_+) - J(u_-))/2.
 reks::ActiveEriTiles REKS::compute_active_mo_eri(
     const std::vector<int>& active_mo_indices,
-    const std::vector<std::pair<int,int>>& rank1_pairs) {
+    const std::vector<std::pair<int,int>>& rank1_pairs,
+    std::map<std::string, double>* stage_bucket) {
     const int N = static_cast<int>(active_mo_indices.size());
     if (N == 0 || rank1_pairs.empty()) {
         return reks::ActiveEriTiles(N, {});
@@ -4562,7 +4565,7 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
     jk_->set_do_K(false);
     {
         timer_on("REKS: jk_compute (active_eri)");
-        ScopedStage _ss_jk(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "jk_compute_active_eri");
+        ScopedStage _ss_jk(reks_debug_ >= 1 ? stage_bucket : nullptr, "jk_compute_active_eri");
         jk_->compute();
         timer_off("REKS: jk_compute (active_eri)");
     }
@@ -8085,13 +8088,14 @@ void REKS::print_ipr_final_diagnostic() const {
 namespace {
 
 const char* const kScfStageOrder[] = {
-    "form_G",       "build_sa_focks",        "compute_sa_energies",
+    "form_G",       "build_sa_focks",        "build_sa_focks_MO",
+    "compute_sa_energies",
     "compute_weighting_factors",
     "form_F",       "build_generalized_fock",
     "form_C",       "combined_step",         "form_C_read_guess_update",
     "form_D",       "build_base_densities",
     "gvb_fon_step",
-    "jk_compute_sa", "jk_compute_sad",
+    "jk_compute_sa", "jk_compute_sad", "jk_compute_active_eri",
     "xc_compute_sa_rv", "xc_compute_sa_uv", "xc_compute_sad",
 };
 

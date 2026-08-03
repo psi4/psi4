@@ -144,14 +144,24 @@ double run_nd_group(const studio::Cassette&      si_cassette,
         si_cassette.compute_mixed_weight_derivs(gen, Kc, gi, gj, f, d2Cm);
     };
 
-    // Scratch (n_micro) for compute_C_L / weight_derivs / mixed_derivs.
+    // Scratch (n_micro) for compute_C_L / mixed_derivs.
     std::vector<double> C_K(n_micro);
-    std::vector<double> dC(n_micro), d2C(n_micro);
     std::vector<double> d2C_mixed(n_micro);
 
     auto write_x = [&side, &gs, &snap, N](const std::vector<double>& x) {
         auto& fons = side.fons(snap);
         for (int i = 0; i < N; ++i) fons[gs[i]] = { x[i], 2.0 - x[i] };
+    };
+
+    // dC[i]/d2C[i]: first/second derivative of C_K[L] wrt geminal gs[i].
+    std::vector<std::vector<double>> dC(N, std::vector<double>(n_micro));
+    std::vector<std::vector<double>> d2C(N, std::vector<double>(n_micro));
+    std::vector<double> x_swept;
+    // Recomputes dC/d2C only if x != x_swept; assumes write_x(x) already ran.
+    auto sweep = [&](const std::vector<double>& x) {
+        if (x_swept == x) return;
+        for (int i = 0; i < N; ++i) weight_derivs(K, gs[i], snap, dC[i], d2C[i]);
+        x_swept = x;
     };
 
     FONObjective obj;
@@ -164,26 +174,26 @@ double run_nd_group(const studio::Cassette&      si_cassette,
         for (int L : Ls) E += C_K[L] * E_L[L];
         return E;
     };
-    obj.gradient = [&, K, weight_derivs, N]
+    obj.gradient = [&, N]
                    (const std::vector<double>& x) {
         write_x(x);
+        sweep(x);
         std::vector<double> grad(N, 0.0);
         for (int i = 0; i < N; ++i) {
-            weight_derivs(K, gs[i], snap, dC, d2C);
             double dE = 0.0;
-            for (int L : Ls) dE += dC[L] * E_L[L];
+            for (int L : Ls) dE += dC[i][L] * E_L[L];
             grad[i] = dE;
         }
         return grad;
     };
-    obj.hessian = [&, K, weight_derivs, mixed_derivs, N]
+    obj.hessian = [&, K, mixed_derivs, N]
                   (const std::vector<double>& x) {
         write_x(x);
+        sweep(x);
         std::vector<double> H(N * N, 0.0);
         for (int i = 0; i < N; ++i) {
-            weight_derivs(K, gs[i], snap, dC, d2C);
             double d2E = 0.0;
-            for (int L : Ls) d2E += d2C[L] * E_L[L];
+            for (int L : Ls) d2E += d2C[i][L] * E_L[L];
             H[i * N + i] = d2E;
         }
         for (int i = 0; i < N; ++i) {
