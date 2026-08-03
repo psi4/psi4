@@ -89,7 +89,7 @@ Cassette make_cassette(Catalog                 catalog,
                 const coupling::PairCoupling* p = find_pair(
                     pairs, catalog.data->n_pairs, a, b);
                 if (!p) continue;
-                const PairDepsView pd = resolve_pair_deps(base, p->deps);
+                const PairDepsView pd = resolve_pair_deps(catalog.pair_win(), p->deps);
                 ms_set   .insert(pd.fock_footprint.begin(),
                                  pd.fock_footprint.end());
                 for (int gen = 0; gen < kMaxGen; ++gen)
@@ -216,7 +216,7 @@ double Cassette::compute_S_overlap(int K_i, int K_j,
     const uint8_t* base = catalog_.base;
     const coupling::PairCoupling* p = find_pair(catalog_.pairs(),
                                                 catalog_.data->n_pairs, a, b);
-    return p ? coupling::eval_pair_S(*p, base, catalog_.fon_pool(base),
+    return p ? coupling::eval_pair_S(*p, catalog_.pair_win(), catalog_.fon_pool(base),
                                      catalog_.fon_idx(base),
                                      catalog_.fon_slot_pool(base),
                                      catalog_.fon_slot_idx(base),
@@ -240,9 +240,13 @@ void Cassette::compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
     eval_rdm_block(bp, *r, fons, ctx, block_out, N_active);
 }
 
+// B50-damped pairs are the ones with has_scaling set on their pair record.
 bool Cassette::has_b50_pair(int K_i, int K_j) const {
-    return has_b50(catalog_.b50_pairs(catalog_.base),
-                   catalog_.data->n_b50_pairs, K_i, K_j);
+    int a = K_i, b = K_j;
+    if (a > b) std::swap(a, b);
+    const coupling::PairCoupling* p = find_pair(catalog_.pairs(),
+                                                catalog_.data->n_pairs, a, b);
+    return p && p->has_scaling;
 }
 
 IntSpan Cassette::config_microstate_writes(int K) const {

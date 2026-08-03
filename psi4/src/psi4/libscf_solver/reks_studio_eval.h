@@ -145,19 +145,6 @@ inline const coupling::PairCoupling* find_pair(const coupling::PairCoupling* pai
     return nullptr;
 }
 
-// Binary search over a sorted-(ki<=kj) pair set: true iff (ki,kj) is present.
-inline bool has_b50(const B50Pair* pairs, int n, int ki, int kj) {
-    int a = ki, b = kj;
-    if (a > b) { int t = a; a = b; b = t; }
-    int lo = 0, hi = n;
-    while (lo < hi) {
-        int mid = (lo + hi) / 2;
-        if (pairs[mid].i < a || (pairs[mid].i == a && pairs[mid].j < b)) lo = mid + 1;
-        else hi = mid;
-    }
-    return lo < n && pairs[lo].i == a && pairs[lo].j == b;
-}
-
 // Weight-derivative kernel: d/dx and d2/dx2 of C_L; x = p-occupation of geminal (gen,g),
 // q = 2 - x, dp/dx = +1, dq/dx = -1, d2/dx2 = 0 for linear slots.
 // Leibniz product rule over Term factors.
@@ -317,10 +304,10 @@ inline void eval_weight_mixed_deriv(const BlockPools& bp, const BlockRow& w, con
 // Off-diagonal SI coupling evaluators (H_ij, S_ij).
 namespace coupling {
 
-// H_ij = <K_i|H|K_j> off-diagonal SI-Hamiltonian element. base resolves the pair's
-// per-channel int windows (e/fock/lagr/eri/s) by KIND-1 byte offset.
+// H_ij = <K_i|H|K_j> off-diagonal SI-Hamiltonian element. pair_win is the decoded
+// pair-window pool the per-channel windows (e/fock/lagr/eri/s) index into.
 double eval_pair_H(const PairCoupling& pair,
-                   const uint8_t* base,
+                   const int* pair_win,
                    const FonFactor* fon_pool,
                    const int* fon_idx,
                    const FonSlot* slot_pool,
@@ -342,7 +329,7 @@ double eval_pair_H(const PairCoupling& pair,
                    const std::vector<double>& lagrangians);
 
 // S_ij = <K_i|K_j> pure-FON SI overlap.
-double eval_pair_S(const PairCoupling& pair, const uint8_t* base, const FonFactor* fon_pool,
+double eval_pair_S(const PairCoupling& pair, const int* pair_win, const FonFactor* fon_pool,
                    const int* fon_idx, const FonSlot* slot_pool, const int* slot_idx,
                    const STerm* s_row_pool, const FONSnapshot& fons);
 

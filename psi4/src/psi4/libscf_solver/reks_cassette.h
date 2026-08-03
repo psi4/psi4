@@ -138,6 +138,8 @@ struct Cassette {
 
     int n_pairs() const;
     const coupling::PairCoupling* pairs() const;
+    /// Decoded pair-window pool the PairCoupling window offsets index into.
+    const int*                    pair_win() const { return catalog_.pair_win(); }
     const FonFactor*              fon_pool() const;
     const int*                    fon_idx() const { return catalog_.fon_idx(catalog_.base); }
     const FonSlot* fon_slot_pool() const { return catalog_.fon_slot_pool(catalog_.base); }
@@ -148,10 +150,10 @@ struct Cassette {
     /// plus a per-row pack.
     const coupling::FockIdxPart* fock_idxpart() const { return catalog_.fock_idxpart(catalog_.base); }
     const coupling::FockValPart* fock_valpart() const { return catalog_.fock_valpart(catalog_.base); }
-    const int*                   fock_pack()    const { return catalog_.fock_pack(catalog_.base); }
+    const int*                   fock_pack()    const { return catalog_.fock_pack(); }
     const coupling::EriIdxPart*  eri_idxpart()  const { return catalog_.eri_idxpart(catalog_.base); }
     const coupling::EriValPart*  eri_valpart()  const { return catalog_.eri_valpart(catalog_.base); }
-    const int*                   eri_pack()     const { return catalog_.eri_pack(catalog_.base); }
+    const int*                   eri_pack()     const { return catalog_.eri_pack(); }
     const coupling::LagrTerm* lagr_row_pool() const { return catalog_.lagr_row_pool(catalog_.base); }
     /// E channel global value pool of ETermVal rows.
     const coupling::ETermVal*    e_val_pool()   const { return catalog_.e_val_pool(catalog_.base); }

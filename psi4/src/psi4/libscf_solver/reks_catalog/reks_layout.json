@@ -1,22 +1,41 @@
 {
-  "_doc": "REKS Studio merged multi-sector catalog ABI for Psi4 (reksMM.bin); hashed into REKS_LAYOUT_HASH, loader fails closed on mismatch. v3 carries all spin sectors of one (N,M) in one blob: global deduplicated microstate table, sector-blocked configs, a SectorEntry table. Header spin2/n_sa_default/off_sa_default are removed; they live per sector in SectorEntry.",
-  "format_version": 4,
+  "_doc": "REKS Studio merged multi-sector catalog ABI for Psi4 (reksMM.bin); hashed into REKS_LAYOUT_HASH, loader fails closed on mismatch. v3 carries all spin sectors of one (N,M) in one blob: global deduplicated microstate table, sector-blocked configs, a SectorEntry table. Header spin2/n_sa_default/off_sa_default are removed; they live per sector in SectorEntry. v5 replaces the fixed PairDeps record by column arrays plus one varint window block per pair, and drops b50_pairs (it is the has_scaling column).",
+  "format_version": 5,
   "enums": {
     "FonKind":   { "kFonLinear": 0, "kFonSqrtGroup": 1, "kFonFinterp": 2 },
     "DeltaKind": { "K2b_Fock": 0, "K2b_ERI": 1, "K2c_ERI": 2 }
   },
+  "_pair_windows_doc": "Each pair owns one contiguous block in pair_win_data starting at pair_win_off[p]; the windows follow in `order` with the element counts the pair's PairShape gives, so the block is read by decoding it and no per-window offset is stored. e_pack holds two ints per element.",
+  "_pack_columns_doc": "fock_pack and eri_pack are selector rows (idxpart id, valpart id) indexed by the row id fock_idx/eri_idx carry. Each is stored as two delta+zigzag varint columns, the whole idxpart column then the whole valpart column, n_*_pack_rows values each, spanning *_pack_bytes from off_*_pack.",
+  "pack_columns": {
+    "order": ["idxpart_id", "valpart_id"],
+    "codec": "leb128_zigzag",
+    "plain_coded": [],
+    "delta_coded": ["idxpart_id", "valpart_id"]
+  },
+  "pair_windows": {
+    "order": ["e_pack", "fock_idx", "lagr_idx", "eri_idx", "s_idx", "fon_prod", "gem[n_generations]", "delta"],
+    "e_pack_ints_per_element": 2,
+    "codec": "leb128_zigzag",
+    "plain_coded": ["e_pack"],
+    "delta_coded": ["fock_idx", "lagr_idx", "eri_idx", "s_idx", "fon_prod", "gem", "delta"]
+  },
   "header": {
-    "size": 276, "align": 4,
+    "size": 308, "align": 4,
     "fields": [
       "n_microstates","n_configs","n_geminals","n_generations","n_lagrangian_pairs",
       "n_active_orbitals","n_electrons","scheme","n_orbitals_per_geminal",
       "string_table_off","has_si_config_defs",
       "off_microstates","off_geminal_templates","off_lagrangian_pairs","off_diag_deps",
       "off_si_config_names","off_si_config_defs",
-      "n_delta_specs","off_delta_specs","n_b50_pairs","off_b50_pairs","n_pairs","off_pairs",
+      "n_delta_specs","off_delta_specs",
+      "n_pairs","n_pair_rows","off_pair_row_ptr","off_pair_key_j","off_pair_shape",
+      "off_pair_win_off","n_pair_shapes","off_pair_shapes","off_pair_win_data","pair_win_bytes",
       "n_fon_pool","off_fon_pool","n_fon_idx","off_fon_idx",
-      "n_fock_idxpart","off_fock_idxpart","n_fock_valpart","off_fock_valpart","n_fock_pack","off_fock_pack",
-      "n_eri_idxpart","off_eri_idxpart","n_eri_valpart","off_eri_valpart","n_eri_pack","off_eri_pack",
+      "n_fock_idxpart","off_fock_idxpart","n_fock_valpart","off_fock_valpart",
+      "n_fock_pack_rows","off_fock_pack","fock_pack_bytes",
+      "n_eri_idxpart","off_eri_idxpart","n_eri_valpart","off_eri_valpart",
+      "n_eri_pack_rows","off_eri_pack","eri_pack_bytes",
       "n_lagr_pool","off_lagr_row_pool","n_e_val_pool","off_e_val_pool","n_s_row_pool","off_s_row_pool",
       "n_weight_elems","off_weight_elems","n_rdm_elems","off_rdm_elems",
       "n_fon_slot_pool","off_fon_slot_pool","n_fon_slot_idx","off_fon_slot_idx",
@@ -43,10 +62,9 @@
     "STerm":           { "pack": "<d2i",    "size": 16, "align": 8, "fields": ["coeff","fon_off","fon_n"] },
     "LagrTerm":        { "pack": "<i4xd2i", "size": 24, "align": 8, "fields": ["w","coeff","fon_off","fon_n"] },
     "BlockRow":        { "pack": "<4i",     "size": 16, "align": 4, "fields": ["key_i","key_j","cell_off","cell_n"] },
-    "B50Pair":         { "pack": "<2i",     "size": 8,  "align": 4, "fields": ["i","j"] },
     "Microstate":      { "pack": "<{n_active_orbitals}b{n_active_orbitals}bI", "size": "2*n_active_orbitals + 4", "align": 4, "fields": ["alpha[n_active_orbitals]","beta[n_active_orbitals]","label_off"] },
     "DiagDeps":        { "pack": "<{2 + 2*n_generations}I", "size": "8 + 8*n_generations", "align": 4, "fields": ["mw_off","mw_n","(gem_off,gem_n)[n_generations]"] },
-    "PairDeps":        { "pack": "<3i{Ii*5}{Ii*(2 + n_generations)}", "size": "52 + 8*(2 + n_generations)", "align": 4, "fields": ["key_i","key_j","has_scaling","(off,n)[5]","fp_off","fp_n","(gem_off,gem_n)[n_generations]","dr_off","n_dr"] },
+    "PairShape":       { "pack": "<{8 + n_generations}i", "size": "32 + 4*n_generations", "align": 4, "fields": ["has_scaling","n_e","n_fock","n_lagr","n_eri","n_s","n_fon_prod","gem_n[n_generations]","n_delta"] },
     "DeltaSpec":       { "pack": "<10iI",   "size": 44, "align": 4, "fields": ["kind","fock_orbs[2]","L1","L2","sign","eri_idx[4]","label_off"] },
     "SectorEntry":     { "pack": "<5iI",    "size": 24, "align": 4, "fields": ["spin2","config_start","config_count","n_generations","n_sa_default","off_sa_default"] }
   }
