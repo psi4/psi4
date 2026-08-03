@@ -29,10 +29,10 @@
 #ifndef REKS_DIIS_ADAPTERS_H
 #define REKS_DIIS_ADAPTERS_H
 
+#include "reks_diis_step.h"
 #include "reks_gvb_diis.h"
 #include "reks_orbital_diis.h"
 #include "reks_cassette.h"
-#include "reks_symmetry.h"
 #include "psi4/libmints/matrix.h"
 
 #include <algorithm>
@@ -51,9 +51,6 @@ struct StepContext {
     SharedMatrix*        Ca_ref = nullptr;      ///< ORB DIIS frame anchor
     std::vector<double>* cum_kappa = nullptr;   ///< ORB cumulative kappa
     double               orb_base_map_damp = 0.6;  ///< ORB damped-base-map alpha (restart / retain-rewind)
-    /// Non-owning; null when REKS_SYMMETRIZE is off. Projects a newly minted ORB anchor.
-    const OrbitalSymmetrizer* symmetrizer = nullptr;
-    int                       n_active_orbitals = 0;
 
     // Shared build inputs (F^g / Newton step).
     SharedMatrix F_gen;                                         ///< generalized Fock (nmo x nmo, MO)
@@ -68,9 +65,6 @@ struct StepContext {
     const std::vector<double>* gamma_aa = nullptr;
     const std::vector<double>* gamma_ca = nullptr;
     const std::vector<double>* ipr_diag_aa = nullptr;
-    /// Active-active rotations determined outside the variational set (same-role
-    /// inter-geminal), flagged over the i<j packing; null = none.
-    const std::vector<char>* aa_frozen = nullptr;
 
     // Apply targets / AO transform.
     SharedMatrix  SC;            ///< AO<-MO map S*Ca
@@ -85,12 +79,6 @@ struct StepContext {
     double gorb = 0.0;                            ///< ||g_orb|| at this iterate (debug print only)
     const std::vector<double>* n_fon_dbg = nullptr;  ///< n-FON snapshot for the debug echo (may be null)
 };
-
-/// Null pointer dereferences to an empty vector (no active-active rotations frozen).
-inline const std::vector<char>& deref_frozen(const std::vector<char>* p) {
-    static const std::vector<char> empty;
-    return p ? *p : empty;
-}
 
 /// Outcome of one collapsed DIIS step.
 struct StepResult {
@@ -170,7 +158,7 @@ class CfmAdapter final : public IEngineAdapter {
         auto F_g_MO = engine_->build_multishell_fock(
             ctx.F_gen, *ctx.F_MO_diag_a_L, *ctx.F_MO_diag_b_L, *ctx.C_L, *ctx.sa_cassette,
             *ctx.active_mo_indices, ctx.Ncore, nmo, deref(ctx.gamma_aa), deref(ctx.gamma_ca),
-            ctx.debug_level, ctx.iteration, deref(ctx.ipr_diag_aa), deref_frozen(ctx.aa_frozen));
+            ctx.debug_level, ctx.iteration, deref(ctx.ipr_diag_aa));
 
         // DIIS error = F^g masked to the occupied rows (core + active), taken to AO. The mask
         // drops the diagonal (artificial: F^g[i,i] = i*level_shift) and the virt-virt block:
@@ -246,12 +234,12 @@ class CfmAdapter final : public IEngineAdapter {
             if (ae > err_max) { err_max = ae; err_max_idx = k; }
         }
         err_rms = std::sqrt(err_rms / error.size());
-        int ei = 0, ej = 1, cnt = 0;
-        for (int ii = 0; ii < dim && cnt <= err_max_idx; ++ii)
-            for (int jj = ii + 1; jj < dim && cnt <= err_max_idx; ++jj) {
-                if (cnt == err_max_idx) { ei = ii; ej = jj; }
-                ++cnt;
-            }
+        // Inverse of the ii-outer strict-upper-triangle packing: rows before ii hold
+        // ii*(dim-1) - ii*(ii-1)/2 pairs, so ii is the smaller root of ii^2 - (2*dim-1)*ii + 2*k.
+        const double half_span = 2.0 * dim - 1.0;
+        const int ei = static_cast<int>(
+            0.5 * (half_span - std::sqrt(half_span * half_span - 8.0 * err_max_idx)));
+        const int ej = ei + 1 + (err_max_idx - (ei * (dim - 1) - ei * (ei - 1) / 2));
         outfile->Printf("  [GVB-DIIS] iter=%d error: max=%.3e at (%d,%d), rms=%.3e, size=%d\n",
                         ctx.iteration, err_max, ei, ej, err_rms, static_cast<int>(error.size()));
         if (ctx.n_fon_dbg) {
@@ -263,38 +251,13 @@ class CfmAdapter final : public IEngineAdapter {
         }
     }
 
-    /// ||g_orb|| per rotation block (aa, ca, cv, av):
-    ///   g_pq = -2 (F_gen[p,q] - F_gen[q,p]); F_gen has zero virtual rows, so the virtual
-    ///   blocks collapse to g_cv = -2 F_gen[c,v] and g_av = -2 F_gen[a,v].
+    /// ||g_orb|| per rotation block (aa, ca, cv, av), with no aa pair frozen.
     void print_gradient_breakdown(const StepContext& ctx) const {
-        double** Fgp = ctx.F_gen->pointer(0);
-        const auto& act = *ctx.active_mo_indices;
-        const int first_virt = act.back() + 1;
-        const int n_act = static_cast<int>(act.size());
-        double aa_sq = 0, ca_sq = 0, cv_sq = 0, av_sq = 0;
-        for (int i = 0; i < n_act; ++i)
-            for (int j = i + 1; j < n_act; ++j) {
-                double g = -2.0 * (Fgp[act[i]][act[j]] - Fgp[act[j]][act[i]]);
-                aa_sq += g * g;
-            }
-        for (int c = 0; c < ctx.Ncore; ++c)
-            for (int ai : act) {
-                double g = -2.0 * (Fgp[c][ai] - Fgp[ai][c]);
-                ca_sq += g * g;
-            }
-        for (int c = 0; c < ctx.Ncore; ++c)
-            for (int v = first_virt; v < ctx.nmo; ++v) {
-                double g = -2.0 * Fgp[c][v];
-                cv_sq += g * g;
-            }
-        for (int ai : act)
-            for (int v = first_virt; v < ctx.nmo; ++v) {
-                double g = -2.0 * Fgp[ai][v];
-                av_sq += g * g;
-            }
+        GradientBlocks blocks;
+        orbital_gradient_norm(ctx.F_gen->pointer(0), *ctx.active_mo_indices, ctx.Ncore, ctx.nmo, {},
+                              &blocks);
         outfile->Printf("  [GVB-DIIS] iter=%d gorb_components: aa=%.3e ca=%.3e cv=%.3e av=%.3e\n",
-                        ctx.iteration, std::sqrt(aa_sq), std::sqrt(ca_sq), std::sqrt(cv_sq),
-                        std::sqrt(av_sq));
+                        ctx.iteration, blocks.aa, blocks.ca, blocks.cv, blocks.av);
     }
 
     GVBDIISEngine* engine_;
@@ -338,8 +301,7 @@ class OrbAdapter final : public IEngineAdapter {
         auto error = engine_->compute_newton_rotation(
             ctx.F_gen, *ctx.F_MO_diag_a_L, *ctx.F_MO_diag_b_L, *ctx.C_L, *ctx.sa_cassette,
             *ctx.active_mo_indices, ctx.Ncore, ctx.nmo, deref(ctx.gamma_aa), deref(ctx.gamma_ca),
-            ctx.debug_level, ctx.iteration, deref(ctx.ipr_diag_aa), nullptr, nullptr,
-            deref_frozen(ctx.aa_frozen));
+            ctx.debug_level, ctx.iteration, deref(ctx.ipr_diag_aa), nullptr, nullptr);
 
         // r-GDIIS: cum_trial = previous cumulative + Newton (zeroed if the frame resized).
         std::vector<double> cum_trial = *ctx.cum_kappa;
@@ -447,16 +409,11 @@ class OrbAdapter final : public IEngineAdapter {
     }
 
     /// Sole mint site for anchor frames: clones the live orbitals into the anchor, zeroes
-    /// the cumulative rotation and issues a fresh epoch. Under REKS_SYMMETRIZE the anchor
-    /// is projected here (anchor purity): form_C rebuilds Ca_ from Ca_ref*expm(K), so an
-    /// unprojected anchor would reintroduce symmetry breaking that the per-iteration
-    /// form_D projection cannot remove.
+    /// the cumulative rotation and issues a fresh epoch.
     void reanchor(const StepContext& ctx) {
         if (ctx.Ca && *ctx.Ca && ctx.Ca_ref) {
             *ctx.Ca_ref = (*ctx.Ca)->clone();
             (*ctx.Ca_ref)->set_name("Ca_ref (orbital DIIS)");
-            if (ctx.symmetrizer)
-                ctx.symmetrizer->project(*ctx.Ca_ref, ctx.Ncore, ctx.n_active_orbitals);
         }
         if (ctx.cum_kappa) std::fill(ctx.cum_kappa->begin(), ctx.cum_kappa->end(), 0.0);
         ++epoch_;

@@ -244,6 +244,72 @@ class DenominatorPolicy {
 /// Newton step for one rotation.
 inline double raw_step(double A, double denom) { return A / denom; }
 
+/// Per-block Frobenius norms and max|g| of the orbital gradient, accumulated beside the
+/// running total of orbital_gradient_norm().
+struct GradientBlocks {
+    double aa = 0.0;
+    double ca = 0.0;
+    double cv = 0.0;
+    double av = 0.0;
+    double max_abs = 0.0;
+};
+
+/// ||g_orb|| over the aa, ca, cv, av rotation blocks, g[p,q] = -2*(F_gen[p,q]-F_gen[q,p]).
+/// F_gen has zero virtual rows, so the virtual blocks collapse to g_cv = -2 F_gen[c,v] and
+/// g_av = -2 F_gen[a,v]. frozen flags aa pairs to exclude over the i<j packing and may be
+/// shorter than it; empty measures every rotation. A non-null blocks receives the per-block
+/// breakdown of the same pass; norm_sq is never re-derived from it.
+inline double orbital_gradient_norm(double* const* Fg, const std::vector<int>& active_mo_indices,
+                                    int Ncore, int nmo, const std::vector<char>& frozen,
+                                    GradientBlocks* blocks) {
+    const int n_act = static_cast<int>(active_mo_indices.size());
+    const int first_virt = active_mo_indices.back() + 1;
+    double norm_sq = 0.0;
+    double aa_sq = 0.0, ca_sq = 0.0, cv_sq = 0.0, av_sq = 0.0, g_max = 0.0;
+
+    int rot_idx = 0;
+    for (int i = 0; i < n_act; ++i)
+        for (int j = i + 1; j < n_act; ++j) {
+            const bool is_frozen = rot_idx < static_cast<int>(frozen.size()) && frozen[rot_idx] != 0;
+            ++rot_idx;
+            if (is_frozen) continue;
+            const int ai = active_mo_indices[i], aj = active_mo_indices[j];
+            const double g = -2.0 * (Fg[ai][aj] - Fg[aj][ai]);
+            norm_sq += g * g;
+            aa_sq += g * g;
+            g_max = std::max(g_max, std::abs(g));
+        }
+    for (int c = 0; c < Ncore; ++c)
+        for (int ai : active_mo_indices) {
+            const double g = -2.0 * (Fg[c][ai] - Fg[ai][c]);
+            norm_sq += g * g;
+            ca_sq += g * g;
+            g_max = std::max(g_max, std::abs(g));
+        }
+    for (int c = 0; c < Ncore; ++c)
+        for (int v = first_virt; v < nmo; ++v) {
+            const double g = -2.0 * Fg[c][v];
+            norm_sq += g * g;
+            cv_sq += g * g;
+            g_max = std::max(g_max, std::abs(g));
+        }
+    for (int ai : active_mo_indices)
+        for (int v = first_virt; v < nmo; ++v) {
+            const double g = -2.0 * Fg[ai][v];
+            norm_sq += g * g;
+            av_sq += g * g;
+            g_max = std::max(g_max, std::abs(g));
+        }
+    if (blocks) {
+        blocks->aa = std::sqrt(aa_sq);
+        blocks->ca = std::sqrt(ca_sq);
+        blocks->cv = std::sqrt(cv_sq);
+        blocks->av = std::sqrt(av_sq);
+        blocks->max_abs = g_max;
+    }
+    return std::sqrt(norm_sq);
+}
+
 }  // namespace reks
 }  // namespace psi
 

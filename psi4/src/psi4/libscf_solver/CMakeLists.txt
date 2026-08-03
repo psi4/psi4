@@ -15,7 +15,6 @@ list(APPEND sources
   reks_reel.cc
   reks_fon_relax.cc
   reks_si_types.cc
-  reks_symmetry.cc
   rhf.cc
   rohf.cc
   sad.cc

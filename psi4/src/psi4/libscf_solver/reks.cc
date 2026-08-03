@@ -958,58 +958,10 @@ void REKS::build_F_acc_MO() {
     timer_off("REKS: build_F_acc_MO");
 }
 
-double REKS::compute_full_gradient_norm(SharedMatrix F_gen, GradientBlocks* blocks) const {
-    // ||g|| over the aa, ca, cv, av rotation blocks, g[p,q] = -2*(F_gen[p,q]-F_gen[q,p]).
-    // The per-block sums sit beside the running total; norm_sq is never re-derived from them.
-    double** Fg = F_gen->pointer(0);
-    int nmo = nmopi_[0];
-    int n_act = static_cast<int>(active_mo_indices_.size());
-    int first_virt = active_mo_indices_.back() + 1;
-    double norm_sq = 0.0;
-    double aa_sq = 0.0, ca_sq = 0.0, cv_sq = 0.0, av_sq = 0.0, g_max = 0.0;
-
-    const auto aa_frozen = same_role_aa_frozen();
-    int rot_idx = 0;
-    for (int i = 0; i < n_act; ++i)
-        for (int j = i + 1; j < n_act; ++j) {
-            const bool frozen = aa_frozen[rot_idx++] != 0;
-            if (frozen) continue;
-            int ai = active_mo_indices_[i], aj = active_mo_indices_[j];
-            double g = -2.0 * (Fg[ai][aj] - Fg[aj][ai]);
-            norm_sq += g * g;
-            aa_sq += g * g;
-            g_max = std::max(g_max, std::abs(g));
-        }
-    for (int c = 0; c < Ncore_; ++c)
-        for (int ai : active_mo_indices_) {
-            double g = -2.0 * (Fg[c][ai] - Fg[ai][c]);
-            norm_sq += g * g;
-            ca_sq += g * g;
-            g_max = std::max(g_max, std::abs(g));
-        }
-    // Virtual rows of F_gen are zero, so Fg[v][c] = Fg[v][a] = 0.
-    for (int c = 0; c < Ncore_; ++c)
-        for (int v = first_virt; v < nmo; ++v) {
-            double g = -2.0 * Fg[c][v];
-            norm_sq += g * g;
-            cv_sq += g * g;
-            g_max = std::max(g_max, std::abs(g));
-        }
-    for (int ai : active_mo_indices_)
-        for (int v = first_virt; v < nmo; ++v) {
-            double g = -2.0 * Fg[ai][v];
-            norm_sq += g * g;
-            av_sq += g * g;
-            g_max = std::max(g_max, std::abs(g));
-        }
-    if (blocks) {
-        blocks->aa = std::sqrt(aa_sq);
-        blocks->ca = std::sqrt(ca_sq);
-        blocks->cv = std::sqrt(cv_sq);
-        blocks->av = std::sqrt(av_sq);
-        blocks->max_abs = g_max;
-    }
-    return std::sqrt(norm_sq);
+double REKS::compute_full_gradient_norm(SharedMatrix F_gen, const std::vector<char>& frozen,
+                                        reks::GradientBlocks* blocks) const {
+    return reks::orbital_gradient_norm(F_gen->pointer(0), active_mo_indices_, Ncore_, nmopi_[0],
+                                       frozen, blocks);
 }
 
 std::vector<char> REKS::same_role_aa_frozen() const {
@@ -1150,8 +1102,7 @@ void REKS::canonicalize_same_role_frame() {
         for (int j = 0; j < n_act; ++j)
             dev_max = std::max(dev_max, std::abs(Vp[i][j] - (i == j ? 1.0 : 0.0)));
 
-    // Active columns <- active columns * V, in Ca_ and in the ORBITAL-DIIS anchor frame,
-    // so the canonical frame survives the anchor-relative kappa parametrization.
+    // Active columns <- active columns * V.
     auto rotate_active = [&](SharedMatrix C) {
         double** Xp = C->pointer(0);
         std::vector<double> col(n_act, 0.0);
@@ -1166,7 +1117,6 @@ void REKS::canonicalize_same_role_frame() {
     };
     rotate_active(Ca_);
     Cb_->copy(Ca_);
-    if (orbital_runtime_active_ && Ca_ref_ && Ca_ref_->colspi()[0] == nmo) rotate_active(Ca_ref_);
 
     // eps of an active slot is a Fock diagonal element, not an eigenvalue, once the frame
     // is fixed outside the Fock diagonalization; refresh it in the canonical frame.
@@ -1176,7 +1126,8 @@ void REKS::canonicalize_same_role_frame() {
         std::vector<double> t(nso, 0.0);
         for (int k = 0; k < n_act; ++k) {
             const int a = active_mo_indices_[k];
-            for (int mu = 0; mu < nso; ++mu) t[mu] = C_DDOT(nso, Fa_p[mu], 1, &Cp[0][a], nmo);
+            // t = Fa c_a: row-major wrapper over Fa (nso x nso), incx = nmo picks column a of Ca_.
+            C_DGEMV('N', nso, nso, 1.0, Fa_p[0], nso, &Cp[0][a], nmo, 0.0, t.data(), 1);
             eps_a[a] = C_DDOT(nso, t.data(), 1, &Cp[0][a], nmo);
         }
         epsilon_b_->copy(*epsilon_a_);
@@ -1243,14 +1194,16 @@ bool REKS::reduced_gradient_at(const std::vector<double>& kappa, const NKCurvatu
 
     // FON re-minimization at these orbitals, which is what makes the gradient reduced: up to
     // nk_fon_micro_ passes of gvb_fon_step(), stopping early once the FON move is below 1e-10.
+    // The FON left by pass k is the pass-k+1 reference, so only one capture per pass is taken.
+    auto fon_before = capture_all_fons();
     for (int fon_micro = 0; fon_micro < nk_fon_micro_; ++fon_micro) {
-        const auto fon_before = capture_all_fons();
         gvb_fon_step();
-        const auto fon_after = capture_all_fons();
+        auto fon_after = capture_all_fons();
         double dn = 0.0;
         for (size_t b = 0; b < fon_after.size() && b < fon_before.size(); ++b)
             for (size_t i = 0; i < fon_after[b].size() && i < fon_before[b].size(); ++i)
                 dn = std::max(dn, std::abs(fon_after[b][i] - fon_before[b][i]));
+        fon_before = std::move(fon_after);
         if (dn < 1e-10) break;
     }
 
@@ -1262,7 +1215,7 @@ bool REKS::reduced_gradient_at(const std::vector<double>& kappa, const NKCurvatu
         orbital_diis_.compute_newton_rotation(
             F_gen, reel_.F_MO_diag_a_L, reel_.F_MO_diag_b_L, reel_.C_L, sa_cassette_,
             active_mo_indices_, Ncore_, nmo, curv.gamma_aa, curv.gamma_ca, 0, iteration_,
-            curv.ipr_diag_aa, &g_out, denom_out, same_role_aa_frozen());
+            curv.ipr_diag_aa, &g_out, denom_out);
     }  // F_gen released here: build_generalized_fock owns a single workspace
 
     // Usability: a column swap or a FON active-set move puts g_plus in a different problem
@@ -1284,12 +1237,10 @@ bool REKS::reduced_gradient_at(const std::vector<double>& kappa, const NKCurvatu
     return usable;
 }
 
-bool REKS::nk_Hv(const std::vector<double>& v, const std::vector<double>& g0, double h,
-                 const NKCurvature& curv, std::vector<double>& Hv_out) {
+bool REKS::nk_Hv(const std::vector<double>& v, const std::vector<double>& g0, const SharedMatrix& Ghat,
+                 double h, const NKCurvature& curv, std::vector<double>& Hv_out) {
     const int n = static_cast<int>(v.size());
-    double vnorm = 0.0;
-    for (double x : v) vnorm += x * x;
-    vnorm = std::sqrt(vnorm);
+    const double vnorm = C_DNRM2(v.size(), const_cast<double*>(v.data()), 1);
     if (vnorm == 0.0) {
         Hv_out.assign(n, 0.0);
         return true;
@@ -1309,11 +1260,18 @@ bool REKS::nk_Hv(const std::vector<double>& v, const std::vector<double>& g0, do
     //   (S v)_i = (1/2) [Ghat, V]_(p_i, q_i),  V = unpack(v),  Ghat = unpack(g0)
     const int nmo = Ca_->colspi()[0];
     auto Vmat = std::make_shared<Matrix>("nk chart direction", nmo, nmo);
-    auto Gmat = std::make_shared<Matrix>("nk chart gradient", nmo, nmo);
     reks::OrbitalDIISEngine::unpack_kappa_to_K(v, Vmat, active_mo_indices_, Ncore_, nmo);
-    reks::OrbitalDIISEngine::unpack_kappa_to_K(g0, Gmat, active_mo_indices_, Ncore_, nmo);
-    auto Wmat = linalg::doublet(Gmat, Vmat, false, false);
-    Wmat->gemm(false, false, -1.0, Vmat, Gmat, 1.0);
+    // Ghat and Vmat are skew, so (Ghat Vmat)^T = Vmat Ghat and the commutator is P - P^T.
+    auto Wmat = linalg::doublet(Ghat, Vmat, false, false);
+    double** Wp = Wmat->pointer(0);
+    for (int p = 0; p < nmo; ++p) {
+        Wp[p][p] = 0.0;
+        for (int q = p + 1; q < nmo; ++q) {
+            const double w = Wp[p][q] - Wp[q][p];
+            Wp[p][q] = +w;
+            Wp[q][p] = -w;
+        }
+    }
     std::vector<double> chart;
     reks::OrbitalDIISEngine::pack_K_to_kappa(Wmat, chart, active_mo_indices_, Ncore_, nmo);
 
@@ -1336,11 +1294,8 @@ double REKS::gvb_step_norm(SharedMatrix Ca_prev) const {
     for (int p = 0; p < N; ++p)
         for (int q = 0; q < N; ++q) K1p[p][q] = 0.5 * (Up[p][q] - Up[q][p]);
     mask_rotation_blocks(K1, active_mo_indices_, Ncore_, N);
-    double k_sq = 0.0;
-    for (int p = 0; p < N; ++p)
-        for (int q = 0; q < N; ++q) k_sq += K1p[p][q] * K1p[p][q];
     // |K1|_F/sqrt(2) is the norm of the equivalent packed non-redundant step.
-    return std::sqrt(0.5 * k_sq);
+    return std::sqrt(0.5 * K1->sum_of_squares());
 }
 
 std::vector<double> REKS::nk_fon_kkt_multipliers() const {
@@ -1362,9 +1317,7 @@ bool REKS::nk_run_episode(const NKCurvature& curv, const std::vector<double>& de
     const double gate_fro = gvb_d_conv_ * static_cast<double>(nmo);
 
     auto norm2 = [](const std::vector<double>& a) {
-        double s = 0.0;
-        for (double x : a) s += x * x;
-        return std::sqrt(s);
+        return C_DNRM2(a.size(), const_cast<double*>(a.data()), 1);
     };
 
     // Preconditioner M = 2|denom| over all four blocks, floored at 1e-3 of its largest entry:
@@ -1492,6 +1445,11 @@ bool REKS::nk_run_episode(const NKCurvature& curv, const std::vector<double>& de
         int n_unusable = 0;
         int n_starved = 0;
 
+        // Base point of the chart correction in nk_Hv. g0 is fixed until the macro-iteration
+        // accepts a step, so the unpacking is done once here instead of once per matvec.
+        auto Ghat = std::make_shared<Matrix>("nk chart gradient", nmo, nmo);
+        reks::OrbitalDIISEngine::unpack_kappa_to_K(g0, Ghat, active_mo_indices_, Ncore_, nmo);
+
         // An unusable direction, and an exhausted budget, get a zero action: that starves the
         // Lanczos recursion and ends the solve on the subspace already built, and a min-norm
         // least squares gives the dead column no weight, so the iterate returned is the last
@@ -1503,7 +1461,7 @@ bool REKS::nk_run_episode(const NKCurvature& curv, const std::vector<double>& de
                 return;
             }
             std::vector<double> vv(v, v + n), hv;
-            const bool ok = nk_Hv(vv, g0, fd_h, curv, hv);
+            const bool ok = nk_Hv(vv, g0, Ghat, fd_h, curv, hv);
             ++nk_grad_evals_;
             if (ok) {
                 for (int i = 0; i < n; ++i) out[i] = hv[i];
@@ -4006,7 +3964,7 @@ void REKS::reks_common_init() {
                                  dcfg.mon_nonmonotone_m);
 
         // ORBITAL (default; Ionova, Carter, J. Chem. Phys. 1995, 102, 1251; Sethio et al., J.
-        // Phys. Chem. A 2024, 128, 2472) vs CFM (Muller, R. P. et al., J. Chem. Phys. 1994, 100,
+        // Phys. Chem. A 2024, 128, 2472) vs CFM (Muller, R. P. et al. J. Chem. Phys. 1994, 100,
         // 1226).
         std::string diis_form = options_.get_str("REKS_DIIS_FORMULATION");
         diis_formulation_ = (diis_form == "ORBITAL") ? DIISFormulation::ORBITAL
@@ -4023,17 +3981,6 @@ void REKS::reks_common_init() {
             orbital_diis_cum_kappa_.clear();
             Ca_ref_.reset();
         }
-    }
-
-    // Opt-in spatial-symmetry restriction: build the AO->SO projector once. TRAH rotates the
-    // active block directly, bypassing the form_D projection, so it is rejected here.
-    symmetrize_ = options_.get_bool("REKS_SYMMETRIZE");
-    if (symmetrize_) {
-        if (use_trah_)
-            reks::report::input_error(
-                "REKS_SYMMETRIZE is not supported with REKS_USE_TRAH. Use GVB-DIIS with "
-                "REKS_DIIS_FORMULATION=CFM.", false);
-        symmetrizer_ = std::make_unique<reks::OrbitalSymmetrizer>(basisset_, S_, options_, reks_debug_);
     }
 
     active_mo_indices_.resize(catalog_.data->n_active_orbitals);
@@ -4510,10 +4457,6 @@ void REKS::build_sa_focks() {
 void REKS::compute_si() {
     if (si_computed_) return;
     timer_on("REKS: compute_si");
-    // build_sa_focks snapshots reel_.Ca_fock_transform before form_D projects Ca_, so the
-    // snapshot lags by one projection; refresh it to the final projected Ca_.
-    if (symmetrize_ && symmetrizer_ && symmetrizer_->active() && reel_.Ca_fock_transform)
-        reel_.Ca_fock_transform->copy(Ca_);
     // SCF is finished here; flush the SCF [TIME] summary once.
     if (reks_debug_ >= 1 && !scf_summary_printed_) {
         log_scf_summary_();
@@ -4588,7 +4531,7 @@ void REKS::compute_si() {
             // geminals, write back into its snapshot; SA geminals keep their value.
             auto post = reks::fon_relax::optimize(
                 union_cassette, sa_cassette_, s, reel_.fon_state[s], reel_.E_L,
-                symmetrize_, reks_debug_);
+                reks_debug_);
             reel_.fon_state[s].layers = std::move(post.layers);
         }
         timer_off("REKS: fon_relax");
@@ -5319,16 +5262,6 @@ void REKS::gvb_fon_step() {
 void REKS::form_D() {
     timer_on("REKS: form_D");
     ScopedStage _ss_form_D(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "form_D");
-    // Spatial-symmetry restriction (REKS_SYMMETRIZE): project Ca_ onto the point-group
-    // irreps here so Da_ -- and the Fock built from it next iteration -- stay symmetric.
-    if (symmetrize_ && symmetrizer_ && symmetrizer_->active()) {
-        // Cb_ aliases Ca_ (projected in place); epsilon_a_ is kept as form_C set it. Fa_ still
-        // holds whatever form_F wrote last iteration -- under CFM, the F^g composite Fock with
-        // an artificial i*ls diagonal, not the physical Fock -- and is untouched here.
-        timer_on("REKS: symmetrize");
-        symmetrizer_->project(Ca_, Ncore_, sa_cassette_.n_active_orbitals());
-        timer_off("REKS: symmetrize");
-    }
     // Da_ = C_occ * C_occ^T. C_occ_cache_ stays valid for the rest of this SCF
     // iter: Ca_ does not change between form_D and build_sa_focks.
     C_occ_cache_ = Ca_subset("SO", "OCC");
@@ -5542,7 +5475,8 @@ void REKS::report_convergence_quality() {
     }
 }
 
-// Rejected step = null step (Conn, Gould & Toint, Trust-Region Methods, SIAM, 2000).
+// Rejected step = null step (Conn, A. R.; Gould, N. I. M.; Toint, P. L. Trust-Region
+// Methods; SIAM: Philadelphia, 2000).
 void REKS::execute_landed_rewind(GvbReportWitness witness, bool retain_history) {
     Ca_->copy(gvb_best_Ca_);
     Cb_->copy(gvb_best_Ca_);
@@ -5551,9 +5485,7 @@ void REKS::execute_landed_rewind(GvbReportWitness witness, bool retain_history) 
     ctx.Ca = &Ca_;
     ctx.Ca_ref = &Ca_ref_;
     ctx.cum_kappa = &orbital_diis_cum_kappa_;
-    ctx.symmetrizer = symmetrizer_.get();
     ctx.Ncore = Ncore_;
-    ctx.n_active_orbitals = sa_cassette_.n_active_orbitals();
     // Frame guard: a frame-relative (ORB) history survives only in its own anchor frame.
     // Compared by frame identity, evaluated before restore(): a bitwise Ca_ref test would
     // spuriously fail whenever the anchor projection perturbs coefficients at ~1e-16.
@@ -5811,7 +5743,7 @@ void REKS::form_F() {
             gate_passes = true;
         } else {
             auto F_gen_check = build_generalized_fock();
-            gorb_check = compute_full_gradient_norm(F_gen_check);
+            gorb_check = compute_full_gradient_norm(F_gen_check, same_role_aa_frozen());
             const double gorb_thresh = options_.get_double("REKS_DIIS_CFM_ACTIVATION_GORB");
             gate_passes = (gorb_check < gorb_thresh || !use_trah_);
             if (!gate_passes && reks_debug_ >= 1) {
@@ -5853,9 +5785,7 @@ void REKS::form_F() {
                     anchor_ctx.Ca = &Ca_;
                     anchor_ctx.Ca_ref = &Ca_ref_;
                     anchor_ctx.cum_kappa = &orbital_diis_cum_kappa_;
-                    anchor_ctx.symmetrizer = symmetrizer_.get();
                     anchor_ctx.Ncore = Ncore_;
-                    anchor_ctx.n_active_orbitals = sa_cassette_.n_active_orbitals();
                     orb_adapter_.anchor_here(anchor_ctx);
                 }
                 orbital_runtime_active_ = true;
@@ -5888,8 +5818,8 @@ void REKS::form_F() {
         int nmo = Ca_->colspi()[0];
 
         // Orbital gradient at the current point (= the result of the previous step).
-        GradientBlocks gblocks;
-        gvb_diis_gorb_norm_ = compute_full_gradient_norm(F_gen_, &gblocks);
+        reks::GradientBlocks gblocks;
+        gvb_diis_gorb_norm_ = compute_full_gradient_norm(F_gen_, {}, &gblocks);
         gvb_report_witness_ = GvbReportWitness::CURRENT;
 
         // Stall signature of the miniTRAH trigger: the applied step collapses by at least
@@ -5919,8 +5849,6 @@ void REKS::form_F() {
         ctx.Ca_ref = &Ca_ref_;
         ctx.cum_kappa = &orbital_diis_cum_kappa_;
         ctx.orb_base_map_damp = diis_orb_base_map_damp_;
-        ctx.symmetrizer = symmetrizer_.get();
-        ctx.n_active_orbitals = sa_cassette_.n_active_orbitals();
 
         // e_sa_cur = SA energy of the current frame;
         // fon_disp = max_{b,i} |fon_cur[b][i] - fon_best[b][i]|, 0 until a best exists.
@@ -6122,7 +6050,6 @@ void REKS::form_F() {
             compute_gamma_vectors(pair_eris, gamma_aa, gamma_ca);
             std::vector<double> ipr_diag_aa;
             ipr_hessian_diag_aa(ipr_diag_aa);
-            const std::vector<char> aa_frozen = same_role_aa_frozen();
 
             // Two independent stall signatures open the episode. The streak counts consecutive
             // iterations whose step collapses faster than the gradient, which is the flat stall.
@@ -6142,7 +6069,7 @@ void REKS::form_F() {
                 orbital_diis_.compute_newton_rotation(
                     F_gen_, reel_.F_MO_diag_a_L, reel_.F_MO_diag_b_L, reel_.C_L, sa_cassette_,
                     active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca, 0, iteration_,
-                    ipr_diag_aa, nullptr, &denom_live, aa_frozen);
+                    ipr_diag_aa, nullptr, &denom_live);
 
                 // The probe relaxes the FON at every displaced geometry, so the map the finite
                 // difference samples is g_orb(kappa, n*(kappa)) and its Jacobian is the Schur
@@ -6206,7 +6133,6 @@ void REKS::form_F() {
             ctx.gamma_aa          = &gamma_aa;
             ctx.gamma_ca          = &gamma_ca;
             ctx.ipr_diag_aa       = &ipr_diag_aa;
-            ctx.aa_frozen         = &aa_frozen;
             ctx.SC                = SC;
             ctx.F_reks_MO         = reel_.F_reks_MO;
             ctx.reel_F_reks       = reel_.F_reks;
@@ -6365,31 +6291,34 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
         }
     }
 
-    // The same-role frame is determined, so the canonicalizing rotation the live orbitals
+    // TRAH's same-role frame is determined, so the canonicalizing rotation the live orbitals
     // still owe is part of the step. A point that rotation is still moving is not stationary,
     // however small the gradient in the frame being left, and RMS|[F,P]| cannot see it: Da_
     // is the aufbau projector, blind to every active-active rotation. Reported convergence
-    // therefore floors on ||V - I||_F, measured here on the orbitals being judged.
+    // therefore floors on ||V - I||_F, measured here on the orbitals being judged. An
+    // unconstrained solver owes no such rotation and takes no floor.
     canon_residual_ = 0.0;
-    if (auto V = same_role_canonicalizer()) {
-        const int n_act = static_cast<int>(active_mo_indices_.size());
-        double** Vp = V->pointer(0);
-        double dev_sq = 0.0;
-        for (int i = 0; i < n_act; ++i)
-            for (int j = 0; j < n_act; ++j) {
-                const double dev = Vp[i][j] - (i == j ? 1.0 : 0.0);
-                dev_sq += dev * dev;
-            }
-        canon_residual_ = std::sqrt(dev_sq);
-    }
-    if (canon_residual_ > 0.0) {
-        const double canon_rms = gorb_rms(canon_residual_);
-        const double current_rms = result->rms();
-        if (current_rms > 1e-15 && canon_rms > current_rms) {
-            result->scale(canon_rms / current_rms);
-            if (reks_debug_ >= 1) {
-                outfile->Printf("  [CANON] iter=%d Dnorm %.2e -> %.2e (frame still rotating)\n",
-                                iteration_, current_rms, canon_rms);
+    if (trah_live()) {
+        if (auto V = same_role_canonicalizer()) {
+            const int n_act = static_cast<int>(active_mo_indices_.size());
+            double** Vp = V->pointer(0);
+            double dev_sq = 0.0;
+            for (int i = 0; i < n_act; ++i)
+                for (int j = 0; j < n_act; ++j) {
+                    const double dev = Vp[i][j] - (i == j ? 1.0 : 0.0);
+                    dev_sq += dev * dev;
+                }
+            canon_residual_ = std::sqrt(dev_sq);
+        }
+        if (canon_residual_ > 0.0) {
+            const double canon_rms = gorb_rms(canon_residual_);
+            const double current_rms = result->rms();
+            if (current_rms > 1e-15 && canon_rms > current_rms) {
+                result->scale(canon_rms / current_rms);
+                if (reks_debug_ >= 1) {
+                    outfile->Printf("  [CANON] iter=%d Dnorm %.2e -> %.2e (frame still rotating)\n",
+                                    iteration_, current_rms, canon_rms);
+                }
             }
         }
     }
@@ -6454,7 +6383,6 @@ void REKS::form_C(double shift) {
             Ca_ref_, orbital_diis_cum_kappa_, active_mo_indices_, Ncore_, N_orb);
         Ca_->copy(Ca_new);
         Cb_->copy(Ca_);
-        canonicalize_same_role_frame();
 
         // Eigenvalue placeholder: F_MO diagonal of rotated Fa_.
         auto F_MO_orb = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
@@ -6475,7 +6403,7 @@ void REKS::form_C(double shift) {
     }
 
     // TRAH joint kappa+FON step before Fock diag, so F_MO sees rotated Ca_.
-    if (use_trah_ && iteration_ > 0 && !ctrl_state_.is_active()) {
+    if (trah_live() && iteration_ > 0) {
         combined_step();
     }
 
@@ -6670,7 +6598,9 @@ void REKS::form_C(double shift) {
     }
     epsilon_b_->copy(*epsilon_a_);
 
-    canonicalize_same_role_frame();
+    // Same-role frame is TRAH's constraint: it holds the rotations TRAH freezes out of its
+    // variational set. An unconstrained solver has none to hold.
+    if (trah_live()) canonicalize_same_role_frame();
 
     if (reks_debug_ >= 1) {
         int n_act = active_mo_indices_.size();

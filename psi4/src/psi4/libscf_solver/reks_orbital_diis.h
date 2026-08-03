@@ -34,6 +34,7 @@
 #include "reks_diis_core.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
+#include "psi4/libqt/qt.h"
 
 #include <vector>
 #include <memory>
@@ -210,13 +211,10 @@ class OrbitalDIISEngine {
     /// @param gamma_ca        Two-electron Hessian correction, core-active pairs
     /// @param debug_level     0=none, 1=block norms, 2=per-pair detail
     /// @param iteration       Iter number for tagging output
-    /// @param ipr_diag_aa     IPR Hessian diagonal, active-active pairs. Always length
-    ///                        n_rot from the host, zero-filled when IPR is off.
+    /// @param ipr_diag_aa     IPR Hessian diagonal, active-active pairs; length n_rot,
+    ///                        zero-filled when IPR is off.
     /// @param g_packed        Non-null: receives the packed orbital gradient 2*A_pq.
     /// @param denom_packed    Non-null: receives the packed shaped denominator.
-    /// @param aa_frozen       Active-active rotations determined outside the variational
-    ///                        set, flagged over the i<j packing (empty = none). Their step
-    ///                        and their packed gradient come out zero.
     std::vector<double> compute_newton_rotation(
         SharedMatrix F_gen,
         const std::vector<std::vector<double>>& F_MO_diag_a_L,
@@ -231,8 +229,7 @@ class OrbitalDIISEngine {
         int iteration = -1,
         const std::vector<double>& ipr_diag_aa = {},
         std::vector<double>* g_packed = nullptr,
-        std::vector<double>* denom_packed = nullptr,
-        const std::vector<char>& aa_frozen = {}) const {
+        std::vector<double>* denom_packed = nullptr) const {
 
         const int n_act = static_cast<int>(active_mo_indices.size());
         const int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
@@ -282,7 +279,6 @@ class OrbitalDIISEngine {
             return sat ? 0.5 * std::atan(2.0 * raw) : raw;
         };
 
-        // Per-rotation debug dump: Newton-step quantities for each (block, p, q).
         if (debug_level >= 2) {
             outfile->Printf("  [Kappa-DBG] iter=%d per-rotation Newton steps:\n", iteration);
             outfile->Printf("  %-4s %5s %5s  %12s  %12s  %12s  %12s  %12s  %12s  %s\n", "blk", "p",
@@ -355,10 +351,6 @@ class OrbitalDIISEngine {
             int idx = 0;
             for (int i = 0; i < n_act; ++i) {
                 for (int j = i + 1; j < n_act; ++j) {
-                    if (idx < static_cast<int>(aa_frozen.size()) && aa_frozen[idx]) {
-                        ++idx;
-                        continue;
-                    }
                     int ai = active_mo_indices[i];
                     int aj = active_mo_indices[j];
                     double A = Fgen[aj][ai] - Fgen[ai][aj];
@@ -416,8 +408,7 @@ class OrbitalDIISEngine {
             std::vector<double> kappa_opt(kappa_size, 0.0);
             for (int i = 0; i < n; ++i) {
                 if (c[i] == 0.0) continue;
-                const auto& kk = cum_kappa_[i];
-                for (int k = 0; k < kappa_size; ++k) kappa_opt[k] += c[i] * kk[k];
+                C_DAXPY(kappa_size, c[i], cum_kappa_[i].data(), 1, kappa_opt.data(), 1);
             }
             return kappa_opt;
         };
@@ -427,11 +418,10 @@ class OrbitalDIISEngine {
     /// Rescales kappa_opt uniformly to max_i |kappa_opt[i]| <= max_step_kappa; true if the
     /// cap fired.
     bool apply_step_cap(std::vector<double>& kappa_opt) const {
-        double max_abs = 0.0;
-        for (double v : kappa_opt) max_abs = std::max(max_abs, std::abs(v));
+        if (kappa_opt.empty()) return false;
+        const double max_abs = std::abs(kappa_opt[C_IDAMAX(kappa_opt.size(), kappa_opt.data(), 1)]);
         if (max_abs > config_.max_step_kappa) {
-            double scale = config_.max_step_kappa / max_abs;
-            for (double& v : kappa_opt) v *= scale;
+            C_DSCAL(kappa_opt.size(), config_.max_step_kappa / max_abs, kappa_opt.data(), 1);
             return true;
         }
         return false;

@@ -218,10 +218,10 @@ foreach(test_name aediis-1
                   reks-inputval
                   reks-lindep-nmo
                   reks-diis-gate-units
-                  reks-orb-symmetrize
                   reks-read-geom
                   reks-read-basis
                   reks-read-geom-basis
+                  reks-hf_h6_4sa_27si_gvbdiis_orb
                   )
     add_subdirectory(${test_name})
 endforeach()

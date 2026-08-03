@@ -45,7 +45,6 @@
 #include "reks_diis_outcome.h"
 #include "reks_diis_state.h"
 #include "reks_scf.h"
-#include "reks_symmetry.h"
 #include "psi4/libfock/v.h"
 #include <vector>
 #include <memory>
@@ -301,13 +300,12 @@ class REKS : public HF {
     /// Adaptive level-shift + MOM-style reorder applied around the F_MO diagonalization.
     reks::OrbitalGuard orbital_guard_;
 
-    /// REKS_SYMMETRIZE: project the MOs onto the molecule's real point-group irreps.
-    /// symmetrizer_ is built only when symmetrize_ and the geometry is not C1.
-    bool symmetrize_ = false;
-    std::unique_ptr<reks::OrbitalSymmetrizer> symmetrizer_;
-
     /// TRAH combined solver (joint orbital+FON).
     bool use_trah_ = false;                    ///< Use TRAH combined solver
+    /// TRAH is the live orbital optimizer: the option is on and GVB-DIIS has not taken over.
+    /// use_trah_ alone does not say this -- ctrl_state_ never deactivates, so it stays true
+    /// after a TRAH warmup hands off.
+    bool trah_live() const { return use_trah_ && !ctrl_state_.is_active(); }
     reks::TRAHState trah_state_;               ///< Trust region persistent state
     bool trah_kappa_disabled_ = false;         ///< Kappa rotations disabled after persistent cycle
 
@@ -346,7 +344,7 @@ class REKS : public HF {
     int consecutive_bad_rho_ = 0;          ///< Consecutive rho < 0 events (triggers BFGS reset at 2)
 
     /// kDIIS: orbital-gradient DIIS at boundary stagnation (FON locked, kappa
-    /// converging slowly). Ref: Fischer, Almlof, J. Phys. Chem. 1992, 96, 9768; SO/DIIS,
+    /// converging slowly). Ref: Fischer; Almlof, J. Phys. Chem. 1992, 96, 9768; SO/DIIS,
     /// kappa-reset variant.
     std::vector<std::vector<double>> kdiis_g_history_;  ///< Ring buffer of orbital gradients (each n_rot)
     int kdiis_count_ = 0;              ///< Stored gradients in ring buffer (up to KDIIS_MAX_VEC)
@@ -511,20 +509,11 @@ class REKS : public HF {
     double gvb_prev_step_norm_ = -1.0;             ///< previous sample
     double gvb_prev_gorb_ = -1.0;                  ///< ||g_orb||_F of the previous sample
 
-    /// Per-block Frobenius norms and max|g| of the orbital gradient, accumulated beside the
-    /// running total of compute_full_gradient_norm().
-    struct GradientBlocks {
-        double aa = 0.0;
-        double ca = 0.0;
-        double cv = 0.0;
-        double av = 0.0;
-        double max_abs = 0.0;
-    };
-
-    /// Full orbital-gradient norm over all rotation pairs (aa, ca, cv, av), with the
-    /// same-role inter-geminal rotations projected out of the aa block. A non-null blocks
+    /// Orbital-gradient norm over all rotation pairs (aa, ca, cv, av). frozen flags aa pairs
+    /// to exclude, over the i<j packing; empty measures every rotation. A non-null blocks
     /// receives the per-block breakdown of the same pass.
-    double compute_full_gradient_norm(SharedMatrix F_gen, GradientBlocks* blocks = nullptr) const;
+    double compute_full_gradient_norm(SharedMatrix F_gen, const std::vector<char>& frozen,
+                                      reks::GradientBlocks* blocks = nullptr) const;
 
     /// Determined (non-variational) rotations of the active space, flagged over the
     /// active-active i<j lexicographic packing: 1 for a pair of orbitals carrying the same
@@ -587,9 +576,10 @@ class REKS : public HF {
                              bool commit = false);
 
     /// H.v by one-sided finite difference of reduced_gradient_at(); v is normalized here,
-    /// g0 is the base-point gradient and is not recomputed.
-    bool nk_Hv(const std::vector<double>& v, const std::vector<double>& g0, double h,
-               const NKCurvature& curv, std::vector<double>& Hv_out);
+    /// g0 is the base-point gradient and is not recomputed. Ghat is g0 unpacked to a skew
+    /// matrix, built once per base point because g0 is fixed for a whole Krylov solve.
+    bool nk_Hv(const std::vector<double>& v, const std::vector<double>& g0, const SharedMatrix& Ghat,
+               double h, const NKCurvature& curv, std::vector<double>& Hv_out);
 
     SharedMatrix nk_Ca_anchor_;                ///< Rotation anchor of the probe frame
     bool nk_probe_gradient_only_ = false;      ///< Probe Fock build skips the full-MO XC diagonal

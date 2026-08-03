@@ -1826,8 +1826,11 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Debug verbosity of the REKS output: 0 = none, 1 = energies/diagnostics per iteration,
             2 = matrices, 3 = all, -1 = follow the global DEBUG option. Default -1. -*/
         options.add_int("REKS_DEBUG", -1);
-        /*- Use the Trust-Region Augmented Hessian solver, which optimizes orbital rotations and
-            FONs jointly by a trust-region step, in place of GVB-DIIS. Default false. -*/
+        /*- Enable the Trust-Region Augmented Hessian solver, which optimizes orbital rotations
+            and FONs jointly by a trust-region step. Alone (REKS_GVB_DIIS off) it runs the whole
+            SCF; with REKS_GVB_DIIS also on (its default), TRAH is the warmup and the SCF
+            switches to GVB-DIIS once REKS_GVB_DIIS_START and the formulation's activation gate
+            are met. Default false. -*/
         options.add_bool("REKS_USE_TRAH", false);
         /*- Use the GVB-DIIS accelerator for REKS orbital optimization, in the formulation
             selected by REKS_DIIS_FORMULATION. Default true. -*/
@@ -1836,14 +1839,13 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             F^g[i][i] = i * gap, off-diagonal (i,j) scaled by (j - i) * gap), read only when
             REKS_DIIS_FORMULATION=CFM. Default 1.0. -*/
         options.add_double("REKS_GVB_LEVEL_SHIFT", 1.0);
-        /*- Adaptive REKS staircase level shift. When true (default), the shift
-            used in form_C's pair-aware staircase decays toward a floor when
-            orbital mixing is small and grows back toward the user LEVEL_SHIFT
-            when scrambling is detected. When false, the staircase is held
+        /*- Adaptive REKS staircase level shift. When true (default), the pair-aware staircase
+            shift decays toward a floor when orbital mixing is small and grows back toward the
+            user LEVEL_SHIFT when scrambling is detected. When false, the staircase is held
             fixed at the user LEVEL_SHIFT for every SCF iteration. -*/
         options.add_bool("LEVEL_SHIFT_ADAPT", true);
-        /*- SCF iteration at which GVB-DIIS starts, earlier iterations running the plain F_reks
-            burn-in. Default 3. -*/
+        /*- SCF iteration at which GVB-DIIS starts; earlier iterations run TRAH when
+            REKS_USE_TRAH is on, otherwise the plain F_reks burn-in. Default 3. -*/
         options.add_int("REKS_GVB_DIIS_START", 3);
         /*- Orbital-gradient threshold ||g_orb||_F below which the CFM formulation activates
             GVB-DIIS once REKS_GVB_DIIS_START is reached, inert without REKS_USE_TRAH and ignored
@@ -1971,11 +1973,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- miniTRAH success exit: leave the episode once ||g_orb||_F / nmo falls below this
             multiple of D_CONVERGENCE. Default 0.5. -*/
         options.add_double("REKS_GVB_NK_EXIT_FACTOR", 0.5);
-        /*- Project the REKS orbitals onto the molecule's spatial point-group irreps at the top of
-            every SCF iteration, removing the spurious symmetry-breaking mode (e.g. pi_x<->pi_y in
-            linear molecules); requires REKS_DIIS_FORMULATION=CFM and is incompatible with
-            REKS_USE_TRAH. Default false. -*/
-        options.add_bool("REKS_SYMMETRIZE", false);
         /*- SUBSECTION Fractional Occupation UHF/UKS -*/
 
         /*- The iteration to start fractionally occupying orbitals (or 0 for no fractional occupation) -*/

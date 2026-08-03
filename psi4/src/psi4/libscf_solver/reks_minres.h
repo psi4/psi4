@@ -58,46 +58,38 @@ struct MinresResult {
 
 namespace minres_detail {
 
-/// Query and allocate the LAPACK real workspace for a call made with lwork = -1.
+/// Rounds an LAPACK lwork = -1 query probe (work[0]) up to an integer workspace size.
 inline int query_lwork(double probe) { return static_cast<int>(probe) + 1; }
+
+/// LIWORK for DGELSD: 3*MINMN*NLVL + 11*MINMN with NLVL the divide-and-conquer depth for
+/// SMLSIZ = 25 (dgelsd.f); the LAPACK workspace query returns LWORK only.
+inline int gelsd_liwork(int m) {
+    const int smlsiz = 25;
+    const int nlvl = std::max(0, static_cast<int>(std::log2(static_cast<double>(m) /
+                                                            static_cast<double>(smlsiz + 1))) + 1);
+    return 3 * m * nlvl + 11 * m + 1;
+}
 
 /// Symmetric eigendecomposition of a column-major m x m matrix; on exit a holds the
 /// eigenvectors as columns and w the eigenvalues in ascending order.
-inline void sym_eig(int m, double* a, double* w, char jobz) {
-    double probe = 0.0;
-    C_DSYEV(jobz, 'U', m, a, m, w, &probe, -1);
-    std::vector<double> work(query_lwork(probe));
-    int info = C_DSYEV(jobz, 'U', m, a, m, w, work.data(), static_cast<int>(work.size()));
+inline void sym_eig(int m, double* a, double* w, char jobz, double* work, int lwork) {
+    int info = C_DSYEV(jobz, 'U', m, a, m, w, work, lwork);
     if (info != 0) throw std::runtime_error("reks::minres_tr: C_DSYEV failed");
 }
 
 /// Minimum-norm least-squares solution of A y = b for column-major A (n x m), rhs of
-/// length n. A and b are overwritten; y lands in b[0..m-1].
-inline void min_norm_lstsq(int n, int m, double* a, double* b) {
-    // LIWORK = 3*MINMN*NLVL + 11*MINMN with NLVL from the divide-and-conquer depth,
-    // SMLSIZ = 25 (dgelsd.f); the query returns LWORK only.
-    const int smlsiz = 25;
-    const int nlvl = std::max(0, static_cast<int>(std::log2(static_cast<double>(m) /
-                                                            static_cast<double>(smlsiz + 1))) + 1);
-    std::vector<int> iwork(static_cast<std::size_t>(3 * m * nlvl + 11 * m) + 1u);
-    std::vector<double> s(m);
-    double probe = 0.0;
+/// length n. A and b are overwritten; y lands in b[0..m-1]. s takes the m singular values.
+inline void min_norm_lstsq(int n, int m, double* a, double* b, double* s, double* work, int lwork,
+                           int* iwork) {
     int rank = 0;
-    C_DGELSD(n, m, 1, a, n, b, n, s.data(), -1.0, &rank, &probe, -1, iwork.data());
-    std::vector<double> work(query_lwork(probe));
-    int info = C_DGELSD(n, m, 1, a, n, b, n, s.data(), -1.0, &rank, work.data(),
-                        static_cast<int>(work.size()), iwork.data());
+    int info = C_DGELSD(n, m, 1, a, n, b, n, s, -1.0, &rank, work, lwork, iwork);
     if (info != 0) throw std::runtime_error("reks::minres_tr: C_DGELSD failed");
 }
 
 /// Thin SVD A = U diag(s) Vt of a column-major A (n x m, n >= m). A is overwritten.
-inline void thin_svd(int n, int m, double* a, double* u, double* s, double* vt) {
-    double probe = 0.0;
-    std::vector<int> iwork(8u * static_cast<std::size_t>(m));
-    C_DGESDD('S', n, m, a, n, s, u, n, vt, m, &probe, -1, iwork.data());
-    std::vector<double> work(query_lwork(probe));
-    int info = C_DGESDD('S', n, m, a, n, s, u, n, vt, m, work.data(),
-                        static_cast<int>(work.size()), iwork.data());
+inline void thin_svd(int n, int m, double* a, double* u, double* s, double* vt, double* work,
+                     int lwork, int* iwork) {
+    int info = C_DGESDD('S', n, m, a, n, s, u, n, vt, m, work, lwork, iwork);
     if (info != 0) throw std::runtime_error("reks::minres_tr: C_DGESDD failed");
 }
 
@@ -113,8 +105,9 @@ inline double ridge_norm(int m, const double* s, const double* c, double mu) {
 
 }  // namespace minres_detail
 
-/// MINRES (Paige-Saunders) with full reorthogonalization of the Lanczos basis, SPD
-/// preconditioner and a trust region on the step norm.
+/// MINRES (Paige, C. C.; Saunders, M. A. SIAM J. Numer. Anal. 1975, 12, 617) with full
+/// reorthogonalization of the Lanczos basis, SPD preconditioner and a trust region on the
+/// step norm.
 ///
 /// Solves H k = -g with H symmetric indefinite, available only as an action.
 ///
@@ -197,6 +190,25 @@ inline MinresResult minres_tr(int n, const double* g, const std::function<void(c
     std::vector<double> Gw(mm * mm), Xmat(mm * mm), gamma(mm);
     std::vector<double> yvec(mm), zvec(mm), tvec(mm), cvec(mm);
 
+    // LAPACK scratch, sized once by a workspace query at the largest subproblem m = mmax. The
+    // required workspace is nondecreasing in m, so this covers every Lanczos step.
+    std::vector<int> iwork(
+        std::max(static_cast<std::size_t>(minres_detail::gelsd_liwork(mmax)), 8u * mm));
+    int lwork = 1;
+    {
+        double probe = 0.0;
+        int rank = 0;
+        C_DSYEV('V', 'U', mmax, Gw.data(), mmax, gamma.data(), &probe, -1);
+        lwork = std::max(lwork, minres_detail::query_lwork(probe));
+        C_DGESDD('S', n, mmax, Amat.data(), n, svals.data(), Umat.data(), n, Vt.data(), mmax,
+                 &probe, -1, iwork.data());
+        lwork = std::max(lwork, minres_detail::query_lwork(probe));
+        C_DGELSD(n, mmax, 1, Amat.data(), n, rvec.data(), n, svals.data(), -1.0, &rank, &probe, -1,
+                 iwork.data());
+        lwork = std::max(lwork, minres_detail::query_lwork(probe));
+    }
+    std::vector<double> work(static_cast<std::size_t>(lwork));
+
     for (int i = 0; i < n; ++i) w[i] = sq[i] * g[i];
     const double beta1 = C_DNRM2(ns, w.data(), 1);
     C_DCOPY(ns, w.data(), 1, V.data(), 1);
@@ -235,13 +247,15 @@ inline MinresResult minres_tr(int n, const double* g, const std::function<void(c
         const double row = std::fabs(alpha[j]) + (j > 0 ? beta[j - 1] : 0.0) + bnew;
         anorm_est = std::max(anorm_est, row);
 
-        // Column j of the step metric G_ij = (S v_i)^T (S v_j) = v_i^T M^-1 v_j.
+        // Column j of the step metric G_ij = (S v_i)^T (S v_j) = v_i^T M^-1 v_j. Column-major V
+        // (n x mm, ld = ns) is row-major (mm x n, ld = ns) for the wrapper, and column j of G is
+        // contiguous, so the first j+1 rows of V hit it in one pass.
         for (int i = 0; i < n; ++i) dv[i] = Minv_diag[i] * vj[i];
-        for (int i = 0; i <= j; ++i) {
-            const double gij = C_DDOT(ns, &V[static_cast<std::size_t>(i) * ns], 1, dv.data(), 1);
-            G[static_cast<std::size_t>(j) * mm + static_cast<std::size_t>(i)] = gij;
-            G[static_cast<std::size_t>(i) * mm + static_cast<std::size_t>(j)] = gij;
-        }
+        C_DGEMV('N', j + 1, n, 1.0, V.data(), n, dv.data(), 1, 0.0,
+                &G[static_cast<std::size_t>(j) * mm], 1);
+        for (int i = 0; i < j; ++i)
+            G[static_cast<std::size_t>(i) * mm + static_cast<std::size_t>(j)] =
+                G[static_cast<std::size_t>(j) * mm + static_cast<std::size_t>(i)];
 
         const int m = j + 1;
         const std::size_t msz = static_cast<std::size_t>(m);
@@ -252,18 +266,15 @@ inline MinresResult minres_tr(int n, const double* g, const std::function<void(c
             for (std::size_t col = 0; col < msz; ++col)
                 for (std::size_t row_i = 0; row_i < msz; ++row_i)
                     Gw[col * msz + row_i] = G[col * mm + row_i];
-            minres_detail::sym_eig(m, Gw.data(), gamma.data(), 'V');
+            minres_detail::sym_eig(m, Gw.data(), gamma.data(), 'V', work.data(), lwork);
             for (std::size_t col = 0; col < msz; ++col) {
                 const double scale = 1.0 / std::sqrt(gamma[col]);
                 for (std::size_t row_i = 0; row_i < msz; ++row_i)
                     Xmat[col * msz + row_i] = Gw[col * msz + row_i] * scale;
             }
-            for (std::size_t col = 0; col < msz; ++col) {
-                double* acol = &Amat[col * ns];
-                std::fill(acol, acol + ns, 0.0);
-                for (std::size_t i = 0; i < msz; ++i)
-                    C_DAXPY(ns, Xmat[col * msz + i], &HP[i * ns], 1, acol, 1);
-            }
+            // A = HP X in column-major is A_rm = X_rm HP_rm for the row-major wrapper, with
+            // A_rm and HP_rm (m x n, ld = ns) and X_rm (m x m, ld = m).
+            C_DGEMM('N', 'N', m, n, m, 1.0, Xmat.data(), m, HP.data(), n, 0.0, Amat.data(), n);
         } else {
             C_DCOPY(msz * ns, HP.data(), 1, Amat.data(), 1);
         }
@@ -271,8 +282,10 @@ inline MinresResult minres_tr(int n, const double* g, const std::function<void(c
         double mu = 0.0;
         bool active = false;
         if (bounded) {
-            minres_detail::thin_svd(n, m, Amat.data(), Umat.data(), svals.data(), Vt.data());
-            for (std::size_t i = 0; i < msz; ++i) cvec[i] = -C_DDOT(ns, &Umat[i * ns], 1, g, 1);
+            minres_detail::thin_svd(n, m, Amat.data(), Umat.data(), svals.data(), Vt.data(),
+                                    work.data(), lwork, iwork.data());
+            // c = -U^T g: column-major U (n x m, ld = ns) is row-major (m x n, ld = ns).
+            C_DGEMV('N', m, n, -1.0, Umat.data(), n, const_cast<double*>(g), 1, 0.0, cvec.data(), 1);
 
             const double stol = static_cast<double>(std::max(n, m)) * eps * svals[0];
             double nz = 0.0;
@@ -320,17 +333,15 @@ inline MinresResult minres_tr(int n, const double* g, const std::function<void(c
             }
         } else {
             for (int i = 0; i < n; ++i) rvec[i] = -g[i];
-            minres_detail::min_norm_lstsq(n, m, Amat.data(), rvec.data());
+            minres_detail::min_norm_lstsq(n, m, Amat.data(), rvec.data(), svals.data(), work.data(),
+                                          lwork, iwork.data());
             for (std::size_t i = 0; i < msz; ++i) yvec[i] = rvec[i];
         }
 
-        // k = V_k y and the residual straight from the stored H V_k.
-        std::fill(kvec.begin(), kvec.end(), 0.0);
-        for (std::size_t i = 0; i < msz; ++i) {
-            const double* vi = &V[i * ns];
-            const double yi = yvec[i];
-            for (int l = 0; l < n; ++l) kvec[l] += yi * sq[l] * vi[l];
-        }
+        // k = V_k y = S (V y), the diagonal applied once: column-major V (n x mm, ld = ns) is
+        // row-major (mm x n, ld = ns), so V y is the transposed action.
+        C_DGEMV('T', m, n, 1.0, V.data(), n, yvec.data(), 1, 0.0, kvec.data(), 1);
+        for (int l = 0; l < n; ++l) kvec[l] *= sq[l];
         C_DCOPY(ns, const_cast<double*>(g), 1, rvec.data(), 1);
         for (std::size_t i = 0; i < msz; ++i) C_DAXPY(ns, yvec[i], &HP[i * ns], 1, rvec.data(), 1);
         const double rn = C_DNRM2(ns, rvec.data(), 1);

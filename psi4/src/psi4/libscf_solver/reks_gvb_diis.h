@@ -84,9 +84,6 @@ class GVBDIISEngine {
     /// @param iteration       SCF iteration number for tagging output
     /// @param ipr_diag_aa     IPR Hessian diagonal, active-active; i<j pair index. Always
     ///                        length n_rot from the host, zero-filled when IPR is off.
-    /// @param aa_frozen       Active-active rotations determined outside the variational set,
-    ///                        flagged over the i<j packing (empty = none). Their F^g entry
-    ///                        stays zero, so the diagonalization carries no such rotation.
     /// @return F^g in MO basis (nmo x nmo, symmetric)
     SharedMatrix build_multishell_fock(
         SharedMatrix F_gen,
@@ -100,8 +97,7 @@ class GVBDIISEngine {
         const std::vector<double>& gamma_ca = {},
         int debug_level = 0,
         int iteration = -1,
-        const std::vector<double>& ipr_diag_aa = {},
-        const std::vector<char>& aa_frozen = {}) const {
+        const std::vector<double>& ipr_diag_aa = {}) const {
 
         auto F_g = std::make_shared<Matrix>("F^g MO", nmo, nmo);
         F_g->zero();
@@ -151,10 +147,6 @@ class GVBDIISEngine {
             int idx = 0;
             for (int i = 0; i < n_act; ++i) {
                 for (int j = i + 1; j < n_act; ++j) {
-                    if (idx < static_cast<int>(aa_frozen.size()) && aa_frozen[idx]) {
-                        ++idx;
-                        continue;
-                    }
                     int ai = active_mo_indices[i];
                     int aj = active_mo_indices[j];
 
