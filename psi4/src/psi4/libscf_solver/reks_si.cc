@@ -32,6 +32,7 @@
 #include "reks_studio_eval.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
+#include "psi4/libqt/qt.h"
 
 #include <algorithm>
 #include <cmath>
@@ -175,8 +176,9 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         lapack_diagonalize(H.data(), n, evals, evecs);
         result.n_physical = n;  // S == I: full rank, every state physical.
     } else {
-        std::vector<double> s_evals, s_evecs;
-        lapack_diagonalize(S.data(), n, s_evals, s_evecs);
+        std::pair<std::vector<double>, std::vector<double>> s_eig;
+        lapack_diagonalize(S.data(), n, s_eig.first, s_eig.second);
+        const std::vector<double>& s_evals = s_eig.first;
 
         constexpr double sigma = 1e-10;
         constexpr double mu    = 10.0;
@@ -203,7 +205,7 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         // n_physical = rank of S (eigenvalues >= sigma).
         result.n_physical = n - n_near_null;
 
-        generalized_diagonalize(H.data(), S.data(), n, evals, evecs, sigma, mu);
+        generalized_diagonalize(H.data(), S.data(), n, evals, evecs, sigma, mu, &s_eig);
     }
 
     result.energies = std::move(evals);
@@ -229,18 +231,18 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         for (int j = 0; j < n; ++j)
             result.coeffs[i * n + j] = evecs[j * n + i];
 
-    // SI composition with Mulliken weights w_j = c_j*(Sc)_j; |c^T S c|~1 = physical
-    // eigenvector, ~0 = null-space artifact.
+    // |c^T S c| ~ 1: physical eigenvector; ~ 0: null-space artifact.
     outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
-    std::vector<double> Sc(n);
+    // ScAll[i*n+j] = sum_k S[j][k] c_i[k] = (S c_i)_j for all states i at once;
+    // transb='T' reads rows of S, assumes no symmetry.
+    std::vector<double> ScAll(static_cast<size_t>(n) * n, 0.0);
+    if (n > 0)
+        C_DGEMM('N', 'T', n, n, n, 1.0, result.coeffs.data(), n, result.overlap.data(), n,
+                0.0, ScAll.data(), n);
+
     for (int i = 0; i < n; ++i) {
-        std::fill(Sc.begin(), Sc.end(), 0.0);
-        double cSc = 0.0;
-        for (int j = 0; j < n; ++j) {
-            for (int k = 0; k < n; ++k)
-                Sc[j] += result.overlap[j * n + k] * result.coeffs[i * n + k];
-            cSc += result.coeffs[i * n + j] * Sc[j];
-        }
+        const double* Sc = ScAll.data() + static_cast<size_t>(i) * n;
+        const double cSc = C_DDOT(n, &result.coeffs[static_cast<size_t>(i) * n], 1, Sc, 1);
 
         const char* flag = (std::abs(cSc) < 0.5) ? "  [null-space]" : "";
         outfile->Printf("    E[%2d] = %20.12f%s  ", i, result.energies[i], flag);

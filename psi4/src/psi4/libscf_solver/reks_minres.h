@@ -321,17 +321,11 @@ inline MinresResult minres_tr(int n, const double* g, const std::function<void(c
                 else
                     tvec[i] = (svals[i] > stol) ? cvec[i] / svals[i] : 0.0;
             }
-            for (std::size_t i = 0; i < msz; ++i) {
-                double acc = 0.0;
-                for (std::size_t l = 0; l < msz; ++l) acc += Vt[i * msz + l] * tvec[l];
-                zvec[i] = acc;
-            }
-            // Back to Lanczos coordinates: y = X z.
-            for (std::size_t i = 0; i < msz; ++i) {
-                double acc = 0.0;
-                for (std::size_t col = 0; col < msz; ++col) acc += Xmat[col * msz + i] * zvec[col];
-                yvec[i] = acc;
-            }
+            // z = Vt t, Vt row-major m x m with lda = m.
+            C_DGEMV('N', m, m, 1.0, Vt.data(), m, tvec.data(), 1, 0.0, zvec.data(), 1);
+            // Back to Lanczos coordinates: y = X z. Xmat is column-major m x m, i.e.
+            // row-major X^T, so transa='T' recovers X z.
+            C_DGEMV('T', m, m, 1.0, Xmat.data(), m, zvec.data(), 1, 0.0, yvec.data(), 1);
         } else {
             for (int i = 0; i < n; ++i) rvec[i] = -g[i];
             minres_detail::min_norm_lstsq(n, m, Amat.data(), rvec.data(), svals.data(), work.data(),
@@ -343,8 +337,11 @@ inline MinresResult minres_tr(int n, const double* g, const std::function<void(c
         // row-major (mm x n, ld = ns), so V y is the transposed action.
         C_DGEMV('T', m, n, 1.0, V.data(), n, yvec.data(), 1, 0.0, kvec.data(), 1);
         for (int l = 0; l < n; ++l) kvec[l] *= sq[l];
+        // r = g + HP y: column-major HP (ns x msz, ld = ns) is row-major (msz x ns,
+        // ld = ns), so HP y is the transposed gemv, accumulated onto the copied g.
         C_DCOPY(ns, const_cast<double*>(g), 1, rvec.data(), 1);
-        for (std::size_t i = 0; i < msz; ++i) C_DAXPY(ns, yvec[i], &HP[i * ns], 1, rvec.data(), 1);
+        C_DGEMV('T', static_cast<int>(msz), ns, 1.0, HP.data(), ns, yvec.data(), 1, 1.0,
+                rvec.data(), 1);
         const double rn = C_DNRM2(ns, rvec.data(), 1);
 
         // The subspace grows monotonically, so the previous iterate stays feasible; keep

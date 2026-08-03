@@ -272,9 +272,12 @@ int REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
     constexpr double SKIP_TOL = 1.0e-10;
 
     // G = Cl^T S Cl, worst = max|G - I|; the lda=nmo stride selects Cl's columns out of C.
+    // T = S Cl survives the check: the loaded_ok branch below reads its columns instead
+    // of re-forming S c per column.
     bool loaded_ok = false;
+    std::vector<double> T;
     if (n_loaded > 0) {
-        std::vector<double> T((size_t)nso * n_loaded);
+        T.assign((size_t)nso * n_loaded, 0.0);
         std::vector<double> G((size_t)n_loaded * n_loaded);
         C_DGEMM('N', 'N', nso, n_loaded, nso, 1.0, Sp[0], nso, Cp[0], nmo, 0.0,
                 T.data(), n_loaded);
@@ -295,16 +298,23 @@ int REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
     std::vector<double> SCk((size_t)nmo * nso);
     std::vector<double> c(nso);
 
-    // Accept column k: Ck[k] = c, SCk[k] = S c.
-    auto accept = [&](int k) {
-        double* ck = &Ck[(size_t)k * nso];
-        for (int mu = 0; mu < nso; ++mu) ck[mu] = c[mu];
+    std::vector<double> Sc(nso);
+
+    // Sc = S c. Row-major wrapper over S (nso x nso); S is symmetric so the
+    // transpose flag is immaterial.
+    auto form_Sc = [&]() {
+        C_DGEMV('N', nso, nso, 1.0, Sp[0], nso, c.data(), 1, 0.0, Sc.data(), 1);
+    };
+    // Accept column k as inv*c, taking S c from the Sc formed for the same c.
+    // Callers must have run form_Sc() (directly or through s_norm_sq) on this c.
+    auto accept = [&](int k, double inv) {
+        double* ck  = &Ck[(size_t)k * nso];
         double* sck = &SCk[(size_t)k * nso];
-        for (int mu = 0; mu < nso; ++mu) {
-            const double* Srow = Sp[mu];
-            double acc = 0.0;
-            for (int nu = 0; nu < nso; ++nu) acc += Srow[nu] * c[nu];
-            sck[mu] = acc;
+        C_DCOPY(nso, c.data(), 1, ck, 1);
+        C_DCOPY(nso, Sc.data(), 1, sck, 1);
+        if (inv != 1.0) {
+            C_DSCAL(nso, inv, ck, 1);
+            C_DSCAL(nso, inv, sck, 1);
         }
     };
     // Modified Gram-Schmidt, two passes, against accepted cols 0..upto-1. Sequential in
@@ -313,32 +323,26 @@ int REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
         for (int pass = 0; pass < 2; ++pass) {
             for (int k = 0; k < upto; ++k) {
                 const double* sck = &SCk[(size_t)k * nso];
-                double ov = 0.0;
-                for (int mu = 0; mu < nso; ++mu) ov += sck[mu] * c[mu];
+                const double ov = C_DDOT(nso, sck, 1, c.data(), 1);
                 if (ov == 0.0) continue;
-                const double* ck = &Ck[(size_t)k * nso];
-                for (int mu = 0; mu < nso; ++mu) c[mu] -= ov * ck[mu];
+                C_DAXPY(nso, -ov, &Ck[(size_t)k * nso], 1, c.data(), 1);
             }
         }
     };
     auto s_norm_sq = [&]() {
-        double sq = 0.0;
-        for (int mu = 0; mu < nso; ++mu) {
-            const double* Srow = Sp[mu];
-            double sx = 0.0;
-            for (int nu = 0; nu < nso; ++nu) sx += Srow[nu] * c[nu];
-            sq += c[mu] * sx;
-        }
-        return sq;
+        form_Sc();
+        return C_DDOT(nso, c.data(), 1, Sc.data(), 1);
     };
 
     // loaded_ok trusts the loaded columns as orthonormal; else each is re-projected via MGS.
     int kept = 0;
     if (loaded_ok) {
-        // Already orthonormal; the fill below still needs S times each loaded column.
+        // Already orthonormal; the fill below still needs S times each loaded column,
+        // and column j of T is exactly that.
         for (int j = 0; j < n_loaded; ++j) {
             for (int mu = 0; mu < nso; ++mu) c[mu] = Cp[mu][j];
-            accept(j);
+            C_DCOPY(nso, &T[j], n_loaded, Sc.data(), 1);
+            accept(j, 1.0);
         }
         kept = n_loaded;
     } else {
@@ -347,9 +351,7 @@ int REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
             orthogonalize(kept);
             const double sq = s_norm_sq();
             if (sq > DEP_TOL) {
-                const double inv = 1.0 / std::sqrt(sq);
-                for (int mu = 0; mu < nso; ++mu) c[mu] *= inv;
-                accept(kept);
+                accept(kept, 1.0 / std::sqrt(sq));
                 ++kept;
             }
         }
@@ -367,9 +369,7 @@ int REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
 
             const double sq = s_norm_sq();
             if (sq > FILL_TOL) {
-                const double inv = 1.0 / std::sqrt(sq);
-                for (int mu = 0; mu < nso; ++mu) c[mu] *= inv;
-                accept(j);
+                accept(j, 1.0 / std::sqrt(sq));
                 placed = true;
             }
         }
@@ -414,19 +414,19 @@ void REKS::guess() {
             "(REKS::guess override).\n\n");
     }
 
-    std::string reference = options_.get_str("REFERENCE");
-    bool single_orb = (reference == "RHF");
-
-    if (single_orb) {
-        guess_Cb_ = guess_Ca_;
-    } else if (!guess_Cb_) {
-        throw PSIEXCEPTION("REKS::guess READ: guess_Ca was set but guess_Cb is missing.");
+    // Cb_ aliases Ca_ (reks_common_init, same_a_b_orbs_ holds): only alpha is read.
+    // A restricted source loses nothing; an unrestricted one drops its beta.
+    if (guess_Cb_ && guess_Cb_ != guess_Ca_ && !guess_Cb_->equal(guess_Ca_)) {
+        outfile->Printf(
+            "  REKS READ: WARNING -- the guess wavefunction is unrestricted (Cb != Ca).\n"
+            "    REKS optimizes a single orbital set, so only the ALPHA coefficients are\n"
+            "    read; the beta set is discarded.\n");
     }
 
-    if (guess_Ca_->nirrep() != nirrep_ || guess_Cb_->nirrep() != nirrep_) {
+    if (guess_Ca_->nirrep() != nirrep_) {
         throw PSIEXCEPTION("REKS::guess READ: irrep count of guess orbitals does not match wavefunction.");
     }
-    if (guess_Ca_->rowspi() != nsopi_ || guess_Cb_->rowspi() != nsopi_) {
+    if (guess_Ca_->rowspi() != nsopi_) {
         throw PSIEXCEPTION("REKS::guess READ: nsopi of guess orbitals does not match wavefunction.");
     }
 
@@ -437,19 +437,6 @@ void REKS::guess() {
         // Both sides are row-major: a row segment of the leading ncols columns is contiguous.
         for (int mu = 0; mu < nsopi_[h]; ++mu) {
             C_DCOPY(ncols, guess_Ca_->pointer(h)[mu], 1, Ca_->pointer(h)[mu], 1);
-        }
-    }
-
-    int n_loaded_b[8] = {0};
-    if (single_orb) {
-        Cb_ = Ca_;
-    } else {
-        for (int h = 0; h < nirrep_; ++h) {
-            const int ncols = std::min(guess_Cb_->colspi()[h], nmopi_[h]);
-            n_loaded_b[h] = ncols;
-            for (int mu = 0; mu < nsopi_[h]; ++mu) {
-                C_DCOPY(ncols, guess_Cb_->pointer(h)[mu], 1, Cb_->pointer(h)[mu], 1);
-            }
         }
     }
 
@@ -465,12 +452,6 @@ void REKS::guess() {
     for (int h = 0; h < nirrep_; ++h) {
         int kept = complete_orbital_basis(Ca_, S_, X_, n_loaded_a[h], h);
         report_dropped("Ca", h, kept, n_loaded_a[h]);
-    }
-    if (!single_orb) {
-        for (int h = 0; h < nirrep_; ++h) {
-            int kept = complete_orbital_basis(Cb_, S_, X_, n_loaded_b[h], h);
-            report_dropped("Cb", h, kept, n_loaded_b[h]);
-        }
     }
 
     // Write the READ guess into reel_.fon_state[s] per FON generation and run
@@ -538,7 +519,7 @@ void REKS::guess() {
         if (guess_Fa_->nirrep() == nirrep_ && guess_Fa_->rowspi() == nsopi_
                 && guess_Fa_->colspi() == nsopi_) {
             Fa_->copy(guess_Fa_);
-            if (!single_orb && Fb_ && Fb_.get() != Fa_.get()) {
+            if (Fb_ && Fb_.get() != Fa_.get()) {
                 Fb_->copy(guess_Fa_);
             }
             if (reks_debug_ >= 1) {
@@ -842,12 +823,14 @@ SharedMatrix REKS::build_generalized_fock() const {
         // Active rows from the compact store (row a_idx = MO active_mo_indices_[a_idx]).
         double** Farows_a = reel_.F_MO_arows_a_L[L]->pointer(0);
         double** Farows_b = reel_.F_MO_arows_b_L[L]->pointer(0);
+        const auto& m = sa_cassette_.microstate(L);
 
         for (int a_idx = 0; a_idx < n_active; ++a_idx) {
-            int a = active_mo_indices_[a_idx];
-            int n_alpha = sa_cassette_.microstate(L).alpha[a_idx];
-            int n_beta = sa_cassette_.microstate(L).beta[a_idx];
+            const int n_alpha = m.alpha[a_idx];
+            const int n_beta  = m.beta[a_idx];
+            if (!n_alpha && !n_beta) continue;
 
+            const int a = active_mo_indices_[a_idx];
             for (int q = 0; q < nmo; ++q) {
                 Fgp[a][q] += C_L * (n_alpha * Farows_a[a_idx][q] + n_beta * Farows_b[a_idx][q]);
             }
@@ -860,9 +843,7 @@ SharedMatrix REKS::build_generalized_fock() const {
     // every microstate, so sum_L C_L (Fa_L[i,q]+Fb_L[i,q]) is exactly F_acc_MO[i,q].
     {
         double** Facc = reel_.F_acc_MO->pointer(0);
-        for (int i = 0; i < Ncore_; ++i)
-            for (int q = 0; q < nmo; ++q)
-                Fgp[i][q] += Facc[i][q];
+        for (int i = 0; i < Ncore_; ++i) C_DAXPY(nmo, 1.0, Facc[i], 1, Fgp[i], 1);
     }
 
     if (reks_debug_ >= 2) {
@@ -1119,7 +1100,6 @@ void REKS::canonicalize_same_role_frame() {
         }
     };
     rotate_active(Ca_);
-    Cb_->copy(Ca_);
 
     // eps of an active slot is a Fock diagonal element, not an eigenvalue, once the frame
     // is fixed outside the Fock diagonalization; refresh it in the canonical frame.
@@ -1561,10 +1541,8 @@ bool REKS::nk_run_episode(const NKCurvature& curv, const std::vector<double>& de
     // before it broke: the episode is discarded whole, not landed on its last accepted point.
     if (model_rejected) return discard(abort_reason);
 
-    // Landing: the closing probe kept its point, so Ca_ and the relaxed FON stand at the
-    // accepted kappa; epsilon_a_ is set from the diagonal of the freshly assembled coupling
-    // Fock.
-    Cb_->copy(Ca_);
+    // Ca_ and the relaxed FON already stand at the accepted kappa (closing probe);
+    // epsilon_a_ takes the diagonal of the freshly assembled coupling Fock.
     assemble_F_reks_MO();
     {
         double** Fmo = reel_.F_reks_MO->pointer(0);
@@ -2499,71 +2477,26 @@ void REKS::combined_step() {
         kdiis_active_ = true;
         int m = kdiis_count_;
 
-        // Build DIIS matrix B_ij = g_i^T * g_j (m x m)
+        // Error-Gram B_ij = g_i^T g_j (m x m, symmetric).
         std::vector<double> B_diis(m * m, 0.0);
         for (int i = 0; i < m; ++i) {
-            int ii = (kdiis_oldest_ + i) % KDIIS_MAX_VEC;
+            const int ii = (kdiis_oldest_ + i) % KDIIS_MAX_VEC;
             for (int j = i; j < m; ++j) {
-                int jj = (kdiis_oldest_ + j) % KDIIS_MAX_VEC;
-                double dot = 0.0;
-                for (int r = 0; r < n_rot; ++r) {
-                    dot += kdiis_g_history_[ii][r] * kdiis_g_history_[jj][r];
-                }
+                const int jj = (kdiis_oldest_ + j) % KDIIS_MAX_VEC;
+                const double dot = C_DDOT(n_rot, kdiis_g_history_[ii].data(), 1,
+                                          kdiis_g_history_[jj].data(), 1);
                 B_diis[i * m + j] = dot;
                 B_diis[j * m + i] = dot;
             }
         }
 
-        // [B 1; 1^T 0] [c; lam] = [0; 1]
-        int mp1 = m + 1;
-        std::vector<double> A_pulay(mp1 * mp1, 0.0);
-        std::vector<double> rhs(mp1, 0.0);
-        for (int i = 0; i < m; ++i) {
-            for (int j = 0; j < m; ++j) {
-                A_pulay[i * mp1 + j] = B_diis[i * m + j];
-            }
-            A_pulay[i * mp1 + m] = 1.0;
-            A_pulay[m * mp1 + i] = 1.0;
-        }
-        rhs[m] = 1.0;
+        // Bordered Pulay system, solved by C_DGESV. The repo convention carries the
+        // opposite sign on the Lagrange multiplier; the coefficients are the same.
+        std::vector<double> diis_c;
+        double c_norm_sq = 0.0;
+        bool solve_ok = reks::diis_bordered_coefficients(B_diis.data(), m, diis_c, c_norm_sq);
 
-        bool solve_ok = true;
-        for (int col = 0; col < mp1 && solve_ok; ++col) {
-            int pivot = col;
-            double max_val = std::abs(A_pulay[col * mp1 + col]);
-            for (int row = col + 1; row < mp1; ++row) {
-                if (std::abs(A_pulay[row * mp1 + col]) > max_val) {
-                    max_val = std::abs(A_pulay[row * mp1 + col]);
-                    pivot = row;
-                }
-            }
-            if (max_val < 1e-14) {
-                solve_ok = false;
-                break;
-            }
-            if (pivot != col) {
-                for (int j = 0; j < mp1; ++j) std::swap(A_pulay[col * mp1 + j], A_pulay[pivot * mp1 + j]);
-                std::swap(rhs[col], rhs[pivot]);
-            }
-            for (int row = col + 1; row < mp1; ++row) {
-                double factor = A_pulay[row * mp1 + col] / A_pulay[col * mp1 + col];
-                for (int j = col; j < mp1; ++j) A_pulay[row * mp1 + j] -= factor * A_pulay[col * mp1 + j];
-                rhs[row] -= factor * rhs[col];
-            }
-        }
-        std::vector<double> diis_c(mp1, 0.0);
-        if (solve_ok) {
-            for (int i = mp1 - 1; i >= 0; --i) {
-                double s = rhs[i];
-                for (int j = i + 1; j < mp1; ++j) s -= A_pulay[i * mp1 + j] * diis_c[j];
-                if (std::abs(A_pulay[i * mp1 + i]) < 1e-14) {
-                    solve_ok = false;
-                    break;
-                }
-                diis_c[i] = s / A_pulay[i * mp1 + i];
-            }
-        }
-
+        // Coefficient guard local to kDIIS: DiisCore's |c|^2 bound is a different rule.
         if (solve_ok) {
             for (int i = 0; i < m; ++i) {
                 if (std::abs(diis_c[i]) > 10.0) {
@@ -2583,40 +2516,27 @@ void REKS::combined_step() {
                 }
             }
 
-            // H_oo kappa = -g_interp; Cholesky on BFGS H_oo or diagonal fallback.
+            // H_oo kappa = -g_interp by Cholesky on the BFGS H_oo, diagonal fallback
+            // when it is not positive definite.
             std::vector<double> kappa_diis(n_rot, 0.0);
             if (bfgs_update_count_ > 0) {
-                std::vector<double> L_chol(n_rot * n_rot, 0.0);
-                bool chol_ok = true;
-                for (int i = 0; i < n_rot; ++i) {
-                    for (int j = 0; j <= i; ++j) {
-                        double sum = gh.H[i * N + j];
-                        for (int k = 0; k < j; ++k) sum -= L_chol[i * n_rot + k] * L_chol[j * n_rot + k];
-                        if (i == j) {
-                            if (sum <= 0.0) {
-                                chol_ok = false;
-                                break;
-                            }
-                            L_chol[i * n_rot + j] = std::sqrt(sum);
-                        } else {
-                            L_chol[i * n_rot + j] = sum / L_chol[j * n_rot + j];
-                        }
-                    }
-                    if (!chol_ok) break;
-                }
-                if (chol_ok) {
-                    std::vector<double> z(n_rot);
-                    for (int i = 0; i < n_rot; ++i) {
-                        double s = -g_interp[i];
-                        for (int j = 0; j < i; ++j) s -= L_chol[i * n_rot + j] * z[j];
-                        z[i] = s / L_chol[i * n_rot + i];
-                    }
-                    for (int i = n_rot - 1; i >= 0; --i) {
-                        double s = z[i];
-                        for (int j = i + 1; j < n_rot; ++j) s -= L_chol[j * n_rot + i] * kappa_diis[j];
-                        kappa_diis[i] = s / L_chol[i * n_rot + i];
-                    }
-                } else {
+                // C_DPOSV overwrites both arguments and gh.H is read again by
+                // predicted_decrease, so the leading block is copied out. The copy is
+                // row-major and C_DPOSV is a column-major passthrough, so uplo='U'
+                // addresses the lower triangle of gh.H.
+                std::vector<double> A_oo(static_cast<size_t>(n_rot) * n_rot);
+                for (int i = 0; i < n_rot; ++i)
+                    C_DCOPY(n_rot, &gh.H[static_cast<size_t>(i) * N], 1,
+                            &A_oo[static_cast<size_t>(i) * n_rot], 1);
+                for (int i = 0; i < n_rot; ++i) kappa_diis[i] = -g_interp[i];
+
+                const int info = C_DPOSV('U', n_rot, 1, A_oo.data(), n_rot,
+                                         kappa_diis.data(), n_rot);
+                if (info < 0)
+                    throw PSIEXCEPTION("combined_step: C_DPOSV illegal argument, info=" +
+                                       std::to_string(info));
+                if (info > 0) {
+                    // Not positive definite: same verdict as the leading-minor test.
                     for (int i = 0; i < n_rot; ++i) {
                         double h_ii = gh.H[i * N + i];
                         kappa_diis[i] = (std::abs(h_ii) > 1e-10) ? -g_interp[i] / h_ii : 0.0;
@@ -2925,7 +2845,6 @@ void REKS::combined_step() {
             int aj = active_mo_indices_[j];
             for (int mu = 0; mu < nso; ++mu) Cap[mu][aj] = Rp[mu][j];
         }
-        Cb_->copy(Ca_);
 
         if (reks_debug_ >= 1) {
             outfile->Printf("  [TRAH] iter=%d Applied orbital rotation: max|kappa|=%.6f\n", iteration_, max_kappa);
@@ -3168,7 +3087,9 @@ void REKS::reks_common_init() {
     Lagrangian_ = SharedMatrix(factory_->create_matrix("X"));
     Va_ = SharedMatrix(factory_->create_matrix("V"));
 
-    // REKS is restricted: beta aliases alpha.
+    // REKS is restricted: beta aliases alpha for the whole run, and no path gives the
+    // beta handles their own storage. Writing alpha therefore publishes beta; a
+    // Cb_->copy(Ca_) would be a self-copy.
     Fb_ = Fa_;
     Cb_ = Ca_;
     Db_ = Da_;
@@ -6356,7 +6277,6 @@ void REKS::form_C(double shift) {
         auto Ca_new = orb_adapter_.apply_rotation(
             Ca_ref_, orbital_diis_cum_kappa_, active_mo_indices_, Ncore_, N_orb);
         Ca_->copy(Ca_new);
-        Cb_->copy(Ca_);
 
         // Eigenvalue placeholder: F_MO diagonal of rotated Fa_.
         auto F_MO_orb = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
@@ -6556,7 +6476,6 @@ void REKS::form_C(double shift) {
     // Apply rotation: Ca_ <- Ca_ * U.
     auto C_new = linalg::doublet(Ca_, U, false, false);
     Ca_->copy(C_new);
-    Cb_->copy(Ca_);
 
     // eps already shift-clean: level-shift undo + reorder applied.
     double* eps_p = eps->pointer();
@@ -7100,10 +7019,12 @@ void REKS::register_si_wfn_variables(int K, int s,
     for (int i = 0; i < n_st; ++i) E->set(0, 0, i, sir.energies[i]);
     record("SSR ENERGIES", E);
 
+    // flat is row-major n x n, so each destination row is one contiguous run.
     auto make_sq = [&](const std::string& name, const std::vector<double>& flat) {
         auto M = std::make_shared<Matrix>(name + suf, n, n);
         for (int i = 0; i < n; ++i)
-            for (int j = 0; j < n; ++j) M->set(0, i, j, flat[i * n + j]);
+            C_DCOPY(n, const_cast<double*>(&flat[static_cast<size_t>(i) * n]), 1,
+                    M->pointer(0)[i], 1);
         return M;
     };
     record("SSR COEFFICIENTS", make_sq("SSR COEFFICIENTS", sir.coeffs));

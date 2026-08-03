@@ -250,14 +250,14 @@ class TrustRegionSolver {
     /// Compute predicted energy decrease for a given step.
     /// pred = -(g^T s + 0.5 s^T H s).  Positive if step decreases energy.
     static double predicted_decrease(const double* g, const double* H, const double* step, int N) {
-        double gs = 0.0;
-        double sHs = 0.0;
-        for (int i = 0; i < N; ++i) {
-            gs += g[i] * step[i];
-            for (int j = 0; j < N; ++j) {
-                sHs += step[i] * H[i * N + j] * step[j];
-            }
-        }
+        if (N == 0) return 0.0;
+        // C_DGEMV, not C_DSYMV: H is only symmetric up to rounding and the full
+        // product averages the two triangles, which DSYMV would discard.
+        std::vector<double> Hs(N, 0.0);
+        C_DGEMV('N', N, N, 1.0, const_cast<double*>(H), N, const_cast<double*>(step), 1, 0.0,
+                Hs.data(), 1);
+        const double gs  = C_DDOT(N, const_cast<double*>(g), 1, const_cast<double*>(step), 1);
+        const double sHs = C_DDOT(N, const_cast<double*>(step), 1, Hs.data(), 1);
         return -(gs + 0.5 * sHs);
     }
 
@@ -284,13 +284,10 @@ class TrustRegionSolver {
         // lambda: eigenvalues sorted ascending
         // V[k*N+i] = k-th component of i-th eigenvector
 
-        // Gradient in eigenvector basis: gt = V^T * g
+        // gt = V^T g, gradient rotated into eigenvector basis; transa='T' since
+        // eigenvectors are columns of row-major V.
         std::vector<double> gt(N, 0.0);
-        for (int i = 0; i < N; ++i) {
-            for (int k = 0; k < N; ++k) {
-                gt[i] += V[k * N + i] * g[k];
-            }
-        }
+        C_DGEMV('T', N, N, 1.0, V.data(), N, const_cast<double*>(g), 1, 0.0, gt.data(), 1);
 
         double lambda_min = lambda[0];
 
@@ -364,13 +361,11 @@ class TrustRegionSolver {
     ///   s = -sum_i (gt[i] / (lambda[i] - mu)) * V[:,i]
     static void build_step_from_eigdecomp(const std::vector<double>& gt, const std::vector<double>& lambda,
                                           const std::vector<double>& V, int N, double mu, double* step) {
-        std::fill(step, step + N, 0.0);
-        for (int i = 0; i < N; ++i) {
-            double coeff = -gt[i] / (lambda[i] - mu);
-            for (int k = 0; k < N; ++k) {
-                step[k] += coeff * V[k * N + i];
-            }
-        }
+        std::vector<double> coeff(N);
+        for (int i = 0; i < N; ++i) coeff[i] = -gt[i] / (lambda[i] - mu);
+        // s = V coeff; transa='N' since eigenvector i is column i of row-major V.
+        // beta = 0 overwrites every entry of step.
+        C_DGEMV('N', N, N, 1.0, const_cast<double*>(V.data()), N, coeff.data(), 1, 0.0, step, 1);
     }
 };
 

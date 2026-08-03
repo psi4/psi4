@@ -109,7 +109,10 @@ inline void lapack_diagonalize(const double* A, int n,
 
     // C_DSYEV overwrites its input; A is symmetric, so the row-major copy needs no transpose.
     std::vector<double> a(A, A + static_cast<size_t>(n) * static_cast<size_t>(n));
-    int lwork = std::max(1, 3 * n);
+    // lwork = -1 asks DSYEV for its optimal blocked workspace size.
+    double wkopt = 0.0;
+    C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), &wkopt, -1);
+    int lwork = std::max(std::max(1, 3 * n), static_cast<int>(wkopt));
     std::vector<double> work(lwork);
     int info = C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork);
     if (info != 0)
@@ -196,18 +199,20 @@ inline void diis_angle_filter(const double* E, const long* seq, int n, int err_s
     std::sort(ord.begin(), ord.end(), [seq](int a, int b) { return seq[a] > seq[b]; });
     const int anchor = ord[0];
 
-    auto norm2 = [&](int i) {
+    // norm2[i] = |e_i|^2; enew2 is the anchor's, used by the stale-drop test below.
+    std::vector<double> norm2(n);
+    for (int i = 0; i < n; ++i) {
         const double* ei = E + static_cast<size_t>(i) * err_size;
-        double s = 0.0;
-        for (int k = 0; k < err_size; ++k) s += ei[k] * ei[k];
-        return s;
-    };
-    const double enew2 = norm2(anchor);
+        norm2[i] = C_DDOT(err_size, const_cast<double*>(ei), 1, const_cast<double*>(ei), 1);
+    }
+    const double enew2 = norm2[anchor];
 
-    std::vector<std::vector<double>> Q;  // orthonormal residuals of kept vectors
-    Q.reserve(n);
+    // Orthonormal residuals of the kept vectors, one contiguous n x err_size block.
+    std::vector<double> Q(static_cast<size_t>(n) * err_size);
+    int n_q = 0;
+    std::vector<double> r(err_size);
     for (int idx : ord) {
-        const double enorm = std::sqrt(norm2(idx));
+        const double enorm = std::sqrt(norm2[idx]);
         if (idx == anchor && !(enorm > 0.0)) {
             survivors.clear();
             sigmas.clear();
@@ -217,27 +222,31 @@ inline void diis_angle_filter(const double* E, const long* seq, int n, int err_s
         if (!survivors.empty() && stale_delta * enorm * enorm >= enew2) continue;  // Chupin stale-drop
 
         const double* ei = E + static_cast<size_t>(idx) * err_size;
-        std::vector<double> r(ei, ei + err_size);
-        for (const auto& q : Q) {
-            double proj = 0.0;
-            for (int k = 0; k < err_size; ++k) proj += r[k] * q[k];
-            for (int k = 0; k < err_size; ++k) r[k] -= proj * q[k];
+        C_DCOPY(err_size, const_cast<double*>(ei), 1, r.data(), 1);
+        // MODIFIED Gram-Schmidt: proj is taken against the running r after each
+        // preceding subtraction. Batching this into two gemv calls would turn it into
+        // classical GS, whose orthogonality loss is O(kappa^2) instead of O(kappa) --
+        // and sigma, the small quantity this routine exists to measure, is exactly what
+        // that destroys on the near-collinear sets that trigger the filter.
+        for (int q = 0; q < n_q; ++q) {
+            double* qk = Q.data() + static_cast<size_t>(q) * err_size;
+            const double proj = C_DDOT(err_size, r.data(), 1, qk, 1);
+            C_DAXPY(err_size, -proj, qk, 1, r.data(), 1);
         }
-        double rnorm = 0.0;
-        for (int k = 0; k < err_size; ++k) rnorm += r[k] * r[k];
-        rnorm = std::sqrt(rnorm);
+        // sqrt of the plain sum of squares, not C_DNRM2: the scaled recurrence returns
+        // a slightly different value.
+        const double rnorm = std::sqrt(C_DDOT(err_size, r.data(), 1, r.data(), 1));
         const double sigma = rnorm / enorm;
 
-        if (survivors.empty()) {  // anchor: keep unconditionally (rnorm == enorm > 0)
-            for (double& v : r) v /= rnorm;
-            Q.push_back(std::move(r));
+        const bool keep = survivors.empty()  // anchor: kept unconditionally (rnorm == enorm > 0)
+                          || sigma >= angle_tol;
+        if (keep) {
+            // Element-wise divide, not a C_DSCAL by the reciprocal: that would add a rounding.
+            double* qnew = Q.data() + static_cast<size_t>(n_q) * err_size;
+            for (int k = 0; k < err_size; ++k) qnew[k] = r[k] / rnorm;
+            ++n_q;
+            sigmas.push_back(survivors.empty() ? std::numeric_limits<double>::infinity() : sigma);
             survivors.push_back(idx);
-            sigmas.push_back(std::numeric_limits<double>::infinity());
-        } else if (sigma >= angle_tol) {
-            for (double& v : r) v /= rnorm;
-            Q.push_back(std::move(r));
-            survivors.push_back(idx);
-            sigmas.push_back(sigma);
         }
     }
 
@@ -301,24 +310,35 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
     };
 
     const int ncol = m - 1;
+    // Zt[t*m + a] = Z(a,t), independent of k; read in the A-build and c-reconstruction below.
+    std::vector<double> Zt(static_cast<size_t>(m) * std::max(ncol, 0), 0.0);
+    for (int t = 0; t < ncol; ++t)
+        for (int a = 0; a < m; ++a) Zt[static_cast<size_t>(t) * m + a] = Z(a, t);
+
     const bool ridge = (tikhonov_delta > 0.0);
     const int la_m = ridge ? (es + ncol) : es;
     const int la_n = ncol;
     const int lda = la_m;
     const int ldb = std::max(la_m, la_n);
 
-    // A = F_w Z, column-major, la_m x ncol (bottom ncol rows = delta*I when ridged).
+    // Zw[t*m + a] = weights[a] * Z(a,t); Zt itself stays unweighted for the
+    // c reconstruction below.
+    std::vector<double> Zw(static_cast<size_t>(m) * std::max(ncol, 0), 0.0);
+    for (int t = 0; t < ncol; ++t)
+        for (int a = 0; a < m; ++a)
+            Zw[static_cast<size_t>(t) * m + a] = weights[a] * Zt[static_cast<size_t>(t) * m + a];
+
+    // A = F_w Z, column-major la_m x ncol (bottom ncol rows = delta*I when ridged).
+    // Row-major view: A(ncol x es, ld = lda) = Zw(ncol x m, ld = m) * Fcol(m x es, ld = es);
+    // the column-major es x m Fcol buffer is that row-major m x es block byte for byte.
+    // beta = 0 writes only the leading es entries of each row, so the ridge tail below
+    // lands in storage the GEMM never touches.
     std::vector<double> A(static_cast<size_t>(lda) * la_n, 0.0);
-    for (int t = 0; t < ncol; ++t) {
-        double* col = A.data() + static_cast<size_t>(t) * lda;
-        for (int k = 0; k < es; ++k) {
-            double acc = 0.0;
-            for (int a = 0; a < m; ++a)
-                acc += weights[a] * Fcol[static_cast<size_t>(a) * es + k] * Z(a, t);
-            col[k] = acc;
-        }
-        if (ridge) col[es + t] = tikhonov_delta;
-    }
+    if (ncol > 0 && es > 0)
+        C_DGEMM('N', 'N', ncol, es, m, 1.0, Zw.data(), m, const_cast<double*>(Fcol), es, 0.0,
+                A.data(), lda);
+    if (ridge)
+        for (int t = 0; t < ncol; ++t) A[static_cast<size_t>(t) * lda + es + t] = tikhonov_delta;
 
     // rhs = -F_w c0 = -weights[anchor] * F[:,anchor]; ridge tail = 0.
     std::vector<double> b(ldb, 0.0);
@@ -338,7 +358,7 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
     // c = c0 + Z y,  y = b[0..ncol-1] (DGELSS solution, in place).
     for (int a = 0; a < m; ++a) {
         double val = (a == anchor) ? 1.0 : 0.0;
-        for (int t = 0; t < ncol; ++t) val += Z(a, t) * b[t];
+        for (int t = 0; t < ncol; ++t) val += Zt[static_cast<size_t>(t) * m + a] * b[t];
         c_out[a] = val;
         c_norm_sq += val * val;
     }
@@ -357,13 +377,19 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
 /// c^T S c ~ 0 marks them as non-physical via the standard Mulliken test.
 ///
 /// H_in, S_in: row-major n*n symmetric (not destroyed). Outputs sized n / n*n.
+/// s_eig, when non-null, supplies the S eigendecomposition instead of taking it here;
+/// it must be the output of lapack_diagonalize(S_in, n, ...).
 inline void generalized_diagonalize(double* H_in, double* S_in, int n,
                                      std::vector<double>& eigenvalues,
                                      std::vector<double>& eigenvectors,
                                      double sigma = 1e-10,
-                                     double mu = 10.0) {
-    std::vector<double> s_evals, s_evecs;  // s_evecs[i*n+k] = i-th comp of k-th S-eigvec
-    lapack_diagonalize(S_in, n, s_evals, s_evecs);
+                                     double mu = 10.0,
+                                     const std::pair<std::vector<double>,
+                                                     std::vector<double>>* s_eig = nullptr) {
+    std::vector<double> s_evals_own, s_evecs_own;  // s_evecs[i*n+k] = i-th comp of k-th S-eigvec
+    if (!s_eig) lapack_diagonalize(S_in, n, s_evals_own, s_evecs_own);
+    const std::vector<double>& s_evals = s_eig ? s_eig->first  : s_evals_own;
+    const std::vector<double>& s_evecs = s_eig ? s_eig->second : s_evecs_own;
 
     // ascending: nulls at front, physicals at back.
     std::vector<int> active_idx;
@@ -387,24 +413,17 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
             for (int i = 0; i < n; ++i) X[i * na + ja] = s_evecs[i * n + k] * inv_sqrt;
         }
 
-        // tmp[i, ja] = sum_k H[i, k] * X[k, ja]   (n x na)
+        // tmp = H X   (n x na)
         std::vector<double> tmp(static_cast<size_t>(n) * na, 0.0);
-        for (int i = 0; i < n; ++i)
-            for (int ja = 0; ja < na; ++ja) {
-                double s_val = 0.0;
-                for (int k = 0; k < n; ++k) s_val += H_in[i * n + k] * X[k * na + ja];
-                tmp[i * na + ja] = s_val;
-            }
+        C_DGEMM('N', 'N', n, na, n, 1.0, H_in, n, X.data(), na, 0.0, tmp.data(), na);
 
-        // Hp[ia, ja] = sum_i X[i, ia] * tmp[i, ja]   (na x na)
+        // Hp = X^T tmp   (na x na)
         std::vector<double> Hp(static_cast<size_t>(na) * na, 0.0);
-        for (int ia = 0; ia < na; ++ia)
-            for (int ja = 0; ja < na; ++ja) {
-                double s_val = 0.0;
-                for (int i = 0; i < n; ++i) s_val += X[i * na + ia] * tmp[i * na + ja];
-                Hp[ia * na + ja] = s_val;
-            }
-        // Symmetrize: FP noise can break exact symmetry.
+        C_DGEMM('T', 'N', na, na, n, 1.0, X.data(), na, tmp.data(), na, 0.0, Hp.data(), na);
+
+        // Symmetrize: FP noise can break exact symmetry. Load-bearing, not hygiene --
+        // lapack_diagonalize hands this row-major buffer to a column-major C_DSYEV with
+        // uplo='U', which physically reads the lower triangle.
         for (int i = 0; i < na; ++i)
             for (int j = i + 1; j < na; ++j) {
                 const double avg = 0.5 * (Hp[i * na + j] + Hp[j * na + i]);
@@ -414,15 +433,12 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
         std::vector<double> hp_evals, hp_evecs;
         lapack_diagonalize(Hp.data(), na, hp_evals, hp_evecs);
 
-        // c = X * cp; column j of eigenvectors is the j-th physical eigvec, components in n-dim.
-        for (int j = 0; j < na; ++j) {
-            eigenvalues[j] = hp_evals[j];
-            for (int i = 0; i < n; ++i) {
-                double s_val = 0.0;
-                for (int k = 0; k < na; ++k) s_val += X[i * na + k] * hp_evecs[k * na + j];
-                eigenvectors[i * n + j] = s_val;
-            }
-        }
+        // c = X cp; column j of eigenvectors is the j-th physical eigvec in n-dim.
+        // ldc = n writes only the leading na entries of each row, so columns na..n-1
+        // keep the zeros from the assign above and receive the null block below.
+        for (int j = 0; j < na; ++j) eigenvalues[j] = hp_evals[j];
+        C_DGEMM('N', 'N', n, na, na, 1.0, X.data(), na, hp_evecs.data(), na, 0.0,
+                eigenvectors.data(), n);
     }
 
     // Null states: column = original S-null eigvec; eigval = sentinel mu/sigma.
