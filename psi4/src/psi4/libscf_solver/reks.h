@@ -167,6 +167,10 @@ class REKS : public HF {
 
     std::vector<reks::SIResult> si_results_;
 
+    /// (ij|kl) tiles over the canonical union of the SI coupling pairs and the
+    /// full off-diagonal active pair set. Rebuilt on every compute_si() run.
+    reks::ActiveEriTiles active_eri_pool_;
+
     /// Persistent workspace for build_generalized_fock(). Aliased to its return
     /// value. Callers must not hold the SharedMatrix across another call.
     mutable SharedMatrix F_gen_workspace_;
@@ -575,7 +579,11 @@ class REKS : public HF {
                double h, const NKCurvature& curv, std::vector<double>& Hv_out);
 
     SharedMatrix nk_Ca_anchor_;                ///< Rotation anchor of the probe frame
-    bool nk_probe_gradient_only_ = false;      ///< Probe Fock build skips the full-MO XC diagonal
+    bool nk_probe_gradient_only_ = false;      ///< Probe Fock build narrows the MO diagonal
+
+    /// Extent of the per-microstate MO Fock diagonal: true = all nmo, false = the active
+    /// window [Ncore, Ncore + n_active) alone.
+    bool need_full_mo_diag() const { return use_gvb_diis_ && !nk_probe_gradient_only_; }
 
     /// KKT multiplier of every FON pinned at a bound, zero for a free one, ordered as
     /// capture_all_fons() flattened. The multiplier is the unmasked FON gradient.

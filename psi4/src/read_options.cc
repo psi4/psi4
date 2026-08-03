@@ -1794,6 +1794,15 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Generation-4 (w-geminal) FON lower bound; semantics as REKS_N_FON.
             Default -1.0 (disabled). -*/
         options.add_double("REKS_W_FON", -1.0);
+        /*- Generation-5 (x-geminal) FON lower bound; semantics as REKS_N_FON.
+            Default -1.0 (disabled). -*/
+        options.add_double("REKS_X_FON", -1.0);
+        /*- Generation-6 (y-geminal) FON lower bound; semantics as REKS_N_FON.
+            Default -1.0 (disabled). -*/
+        options.add_double("REKS_Y_FON", -1.0);
+        /*- Generation-7 (z-geminal) FON lower bound; semantics as REKS_N_FON.
+            Default -1.0 (disabled). -*/
+        options.add_double("REKS_Z_FON", -1.0);
         /*- Coefficient lambda in Ha of the IPR delocalization penalty
             E_pen = lambda * sum_i sum_A p_A(i)^2 on the REKS active orbitals, p_A(i) being the
             atomic population of active MO i on atom A. Default 0.0 (penalty off). -*/

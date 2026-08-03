@@ -343,7 +343,7 @@ static void assert_fon_layer_separability(const Catalog& s) {
 }
 
 char generation_letter(int gen) {
-    static const char letters[kMaxGen] = {'n', 'm', 'u', 'v', 'w'};
+    static const char letters[kMaxGen] = {'n', 'm', 'u', 'v', 'w', 'x', 'y', 'z'};
     if (gen < 0 || gen >= kMaxGen)
         throw PSIEXCEPTION("generation_letter: gen " + std::to_string(gen) +
                            " out of range [0," + std::to_string(kMaxGen) + ")");

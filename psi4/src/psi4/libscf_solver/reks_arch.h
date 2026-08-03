@@ -42,10 +42,10 @@ namespace studio {
 
 struct Cassette;
 
-/// Runtime bound on FON generations (openness orders): n, m, u, v, w; covers REKS
-/// up to (10,10). Not an ABI constant: the blob sizes its records by its own
+/// Runtime bound on FON generations (openness orders): n, m, u, v, w, x, y, z; covers
+/// REKS up to (16,16). Not an ABI constant: the blob sizes its records by its own
 /// n_generations, and the loader rejects a catalog that exceeds this bound.
-inline constexpr int kMaxGen = 5;
+inline constexpr int kMaxGen = 8;
 
 struct GeminalFON {
     double p = 1.0;   ///< occupation of orbital p of the geminal pair
@@ -135,10 +135,10 @@ inline PairDepsView resolve_pair_deps(const uint8_t* base, const PairDeps& d) {
     return v;
 }
 
-/// Runtime bound on active orbitals; covers REKS up to (8,8). Not an ABI constant:
+/// Runtime bound on active orbitals; covers REKS up to (12,12). Not an ABI constant:
 /// the blob stores n_active_orbitals occupations per string, and the loader rejects
 /// a catalog that exceeds this bound.
-inline constexpr int kMaxActiveOrb = 8;
+inline constexpr int kMaxActiveOrb = 12;
 
 /// One decoded Slater microstate over the active space: alpha[i]/beta[i] in {0,1}
 /// is the occupation of active orbital i (i < n_active); the tail up to
@@ -504,7 +504,7 @@ Catalog make_catalog(int N, int M, int spin);
 Catalog make_catalog(int N, int M);
 
 /// Display letter for a FON generation index: 0->'n', 1->'m', 2->'u', 3->'v',
-/// 4->'w'. Throws if gen is outside [0, kMaxGen).
+/// 4->'w', 5->'x', 6->'y', 7->'z'. Throws if gen is outside [0, kMaxGen).
 char generation_letter(int gen);
 
 /// Display name of a FON channel: generation_letter(gen), then the scheme

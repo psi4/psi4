@@ -193,23 +193,29 @@ void add_exchange_pattern(SharedMatrix out, const studio::Reel& reel,
 ///     (V_xc is NOT in the AO Fock; it enters the MO Fock as the grid-direct
 ///     diagonal + active rows from build_microstate_xc)
 ///   - caches reel.E_Fa/Fb_L[L] = D_a/b . F_AO (+ tr(D.V_xc) when needs_xc)
-///   - extracts the MO Fock (full diagonal + active rows) into
+///   - extracts the MO Fock (diagonal + active rows) into
 ///     reel.F_MO_diag_*_L[L] / reel.F_MO_arows_*_L[L].
 /// Only the diagonal and active rows of F_MO are formed; the off-diagonal
 /// (uniform-weight) bulk is never materialized here.
 /// `microstate_Ls` is the explicit work set (global L); `sa_cassette` supplies the
 /// occupation dispatch and catalog capabilities.
+/// `need_full_diag` selects the diagonal extent: true builds it over all nmo,
+/// false over the active window [Ncore, Ncore + n_active) only, which lets the
+/// AO->MO transform skip the nso x nmo product M C. The energy trace is exact
+/// either way. Pass the same value as build_microstate_xc's `need_diag`.
 ///
 /// Pre:
 ///   reel.Ca_fock_transform = clone of the Fock-basis Ca (set by caller).
 ///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated by
 ///     scf::build_jk_cache.
-///   reel.base_densities populated by scf::build_base_densities.
 ///   reel.Vxc_arows_a/b_L / Vxc_diag_a/b_L populated for those L's by
 ///     build_microstate_xc when functional.needs_xc().
 /// Post:
 ///   reel.E_Fa_L[L] / reel.E_Fb_L[L] populated for the L's.
-///   reel.F_MO_diag_*_L[L] / reel.F_MO_arows_*_L[L] populated for the L's.
+///   reel.F_MO_arows_*_L[L] populated for the L's.
+///   reel.F_MO_diag_*_L[L] sized nmo for the L's, valid over the extent
+///     `need_full_diag` selects and zero outside it.
+///   reel.temp_buffer clobbered.
 void build_sa_focks_MO(
     studio::Reel&                        reel,
     const studio::Cassette&              sa_cassette,
@@ -217,7 +223,8 @@ void build_sa_focks_MO(
     int                                Ncore,
     psi::SuperFunctional&              functional,
     psi::JK&                           jk,
-    const SharedMatrix&                H);
+    const SharedMatrix&                H,
+    bool                               need_full_diag);
 
 /// Post-SCF: fill the per-L Fock cache (reel.F_MO_*, reel.E_Fa/Fb_L,
 /// reel.Vxc_arows/diag_*_L, reel.E_xc_L, reel.tr_D_Vxc_*_L) for the SI microstates the SCF
@@ -226,7 +233,7 @@ void build_sa_focks_MO(
 /// (Cassette::active) and not yet built this pass are passed as the work set to
 /// build_microstate_xc + build_sa_focks_MO; the SA cassette dispatches their occupation.
 /// The JK cache from the last SCF iter is reused (no build_jk_cache call) since
-/// Ca / Da are unchanged.
+/// Ca / Da are unchanged. `need_full_diag` is forwarded to build_sa_focks_MO.
 ///
 /// Pre:
 ///   reel.Ca_fock_transform = SCF-snapshot Ca (set per SCF iter by the caller);
@@ -245,7 +252,8 @@ void fill_missing_si_focks(
     const SharedMatrix&                Ca_full,
     const std::vector<int>&            active_mo,
     psi::JK&                           jk,
-    const SharedMatrix&                H);
+    const SharedMatrix&                H,
+    bool                               need_full_diag);
 
 /// Populate E_L[Ls] for catalog L's listed in cassette.microstates_active
 /// but NOT in the SA cassette's active set. Reads cached per-L Fock scalars

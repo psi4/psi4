@@ -416,7 +416,8 @@ void build_sa_focks_MO(
     int                                Ncore,
     psi::SuperFunctional&              functional,
     psi::JK&                           jk,
-    const SharedMatrix&                H) {
+    const SharedMatrix&                H,
+    bool                               need_full_diag) {
     timer_on("REKS: SA Fock AO->MO transform");
     const int n_active = sa_cassette.n_active_orbitals();
 
@@ -444,18 +445,41 @@ void build_sa_focks_MO(
     const int slot_wK = slot_K + (pol.apply_K ? n_active : 0);
     const int n_slot  = slot_wK + (pol.apply_wK ? n_active : 0);
 
-    std::vector<double> slot_diag(static_cast<size_t>(n_slot) * Mn);
+    std::vector<double> slot_diag(need_full_diag ? static_cast<size_t>(n_slot) * Mn : 0);
     std::vector<double> slot_arows(static_cast<size_t>(n_slot) * n_active * Mn);
+    std::vector<double> slot_core_trace(need_full_diag ? 0 : static_cast<size_t>(n_slot), 0.0);
+    std::vector<double> act_scratch(
+        need_full_diag ? 0 : static_cast<size_t>(n_active) * N);
 
-    // MO diagonal_q = sum_mu C[mu,q] (M C)[mu,q] and active rows = C_active^T (M C);
-    // the off-diagonal bulk is never materialized.
+    // Windowed transform reads the core block of the MO diagonal only as its sum,
+    // tr(D_core M) with D_core = C_core C_core^T over the same MOs. temp_buffer holds
+    // it; the windowed transform has no other use for that nso x nso scratch.
+    if (!need_full_diag && Ncore > 0)
+        C_DGEMM('N', 'T', N, N, Ncore, 1.0, Cp[0], Mn, Cp[0], Mn, 0.0, Tp[0], N);
+
+    // MO diagonal_q = sum_mu C[mu,q] (M C)[mu,q], active rows = C_active^T (M C);
+    // the off-diagonal bulk is never materialized. need_full_diag=false: active
+    // rows are the n_active x nso half-transform C_active^T M, its active diagonal
+    // entries sit at column Ncore + i, and the core block collapses to one trace.
     auto transform_slot = [&](int slot, const SharedMatrix& M) {
         double** Mp = M->pointer(0);
-        C_DGEMM('N', 'N', N, Mn, N, 1.0, Mp[0], N, Cp[0], Mn, 0.0, Tp[0], N);
-        double* d = slot_diag.data() + static_cast<size_t>(slot) * Mn;
-        for (int q = 0; q < Mn; ++q) d[q] = C_DDOT(N, &Cp[0][q], Mn, &Tp[0][q], N);
-        C_DGEMM('T', 'N', n_active, Mn, N, 1.0, &Cp[0][Ncore], Mn, Tp[0], N, 0.0,
-                slot_arows.data() + static_cast<size_t>(slot) * n_active * Mn, Mn);
+        double* arows = slot_arows.data() + static_cast<size_t>(slot) * n_active * Mn;
+        if (need_full_diag) {
+            C_DGEMM('N', 'N', N, Mn, N, 1.0, Mp[0], N, Cp[0], Mn, 0.0, Tp[0], N);
+            double* d = slot_diag.data() + static_cast<size_t>(slot) * Mn;
+            for (int q = 0; q < Mn; ++q) d[q] = C_DDOT(N, &Cp[0][q], Mn, &Tp[0][q], N);
+            C_DGEMM('T', 'N', n_active, Mn, N, 1.0, &Cp[0][Ncore], Mn, Tp[0], N, 0.0,
+                    arows, Mn);
+            return;
+        }
+        C_DGEMM('T', 'N', n_active, N, N, 1.0, &Cp[0][Ncore], Mn, Mp[0], N, 0.0,
+                act_scratch.data(), N);
+        C_DGEMM('N', 'N', n_active, Mn, N, 1.0, act_scratch.data(), N, Cp[0], Mn, 0.0,
+                arows, Mn);
+        // D_core and M are both symmetric AO matrices, so their elementwise dot is
+        // tr(D_core M). Ncore == 0 leaves temp_buffer unwritten and the trace zero.
+        slot_core_trace[slot] =
+            (Ncore > 0) ? C_DDOT(static_cast<size_t>(N) * N, Mp[0], 1, Tp[0], 1) : 0.0;
     };
 
     // Slot 0 is the only one that has to be accumulated in AO; the rest are the
@@ -480,6 +504,8 @@ void build_sa_focks_MO(
     // read the Fock trace off the diagonal: D_L^sigma = D_core + sum_i n_i c_i c_i^T
     // gives tr(D_L^sigma F_L^sigma) = sum_{k<Ncore} diag[k] + sum_i n_i diag[Ncore+i].
     // Active orbitals are the contiguous MO block at [Ncore, Ncore + n_active).
+    // Windowed: the core sum is the slot-weighted core trace, the active diagonal
+    // comes off the assembled active rows, and Fdiag stays zero outside the window.
     auto assemble_spin = [&](const double* w_s, double* Fdiag, double* Farows) {
         coef[0] = 1.0;
         for (int i = 0; i < n_active; ++i) coef[slot_J + i] = w_ab[i];
@@ -490,15 +516,24 @@ void build_sa_focks_MO(
 
         std::fill(Fdiag, Fdiag + Mn, 0.0);
         std::fill(Farows, Farows + static_cast<size_t>(n_active) * Mn, 0.0);
+        double E_core = 0.0;
         for (int s = 0; s < n_slot; ++s) {
             if (coef[s] == 0.0) continue;
-            C_DAXPY(Mn, coef[s], slot_diag.data() + static_cast<size_t>(s) * Mn, 1, Fdiag, 1);
+            if (need_full_diag)
+                C_DAXPY(Mn, coef[s], slot_diag.data() + static_cast<size_t>(s) * Mn, 1, Fdiag, 1);
+            else
+                E_core += coef[s] * slot_core_trace[s];
             C_DAXPY(static_cast<size_t>(n_active) * Mn, coef[s],
                     slot_arows.data() + static_cast<size_t>(s) * n_active * Mn, 1, Farows, 1);
         }
+        if (need_full_diag) {
+            for (int k = 0; k < Ncore; ++k) E_core += Fdiag[k];
+        } else {
+            for (int i = 0; i < n_active; ++i)
+                Fdiag[Ncore + i] = Farows[static_cast<size_t>(i) * Mn + Ncore + i];
+        }
 
-        double E_F = 0.0;
-        for (int k = 0; k < Ncore; ++k) E_F += Fdiag[k];
+        double E_F = E_core;
         for (int i = 0; i < n_active; ++i) E_F += w_s[i] * Fdiag[Ncore + i];
         return E_F;
     };
@@ -538,17 +573,24 @@ void build_sa_focks_MO(
         // Grid-direct XC: add the per-microstate MO diagonal + active rows of
         // C^T V_xc^L C into the MO Fock, which already holds the (H+J-K) part.
         if (needs_xc) {
-            const double* vda = reel.Vxc_diag_a_L[L].data();
-            const double* vdb = reel.Vxc_diag_b_L[L].data();
-            double* Fdiag_a = reel.F_MO_diag_a_L[L].data();
-            double* Fdiag_b = reel.F_MO_diag_b_L[L].data();
-            for (int q = 0; q < Mn; ++q) { Fdiag_a[q] += vda[q]; Fdiag_b[q] += vdb[q]; }
-            double** Fara = reel.F_MO_arows_a_L[L]->pointer(0);
-            double** Farb = reel.F_MO_arows_b_L[L]->pointer(0);
-            double** vara = reel.Vxc_arows_a_L[L]->pointer(0);
-            double** varb = reel.Vxc_arows_b_L[L]->pointer(0);
-            for (int i = 0; i < n_active; ++i)
-                for (int q = 0; q < Mn; ++q) { Fara[i][q] += vara[i][q]; Farb[i][q] += varb[i][q]; }
+            if (need_full_diag) {
+                C_DAXPY(Mn, 1.0, reel.Vxc_diag_a_L[L].data(), 1, reel.F_MO_diag_a_L[L].data(), 1);
+                C_DAXPY(Mn, 1.0, reel.Vxc_diag_b_L[L].data(), 1, reel.F_MO_diag_b_L[L].data(), 1);
+            } else {
+                // Both diagonals carry the active window only; outside it the XC
+                // diagonal is zero and the Fock diagonal is not formed.
+                for (int i = 0; i < n_active; ++i) {
+                    const int q = Ncore + i;
+                    reel.F_MO_diag_a_L[L][q] += reel.Vxc_diag_a_L[L][q];
+                    reel.F_MO_diag_b_L[L][q] += reel.Vxc_diag_b_L[L][q];
+                }
+            }
+            // Active-row panels are n_active x Mn Matrix rows, one contiguous block.
+            const size_t n_arow = static_cast<size_t>(n_active) * Mn;
+            C_DAXPY(n_arow, 1.0, reel.Vxc_arows_a_L[L]->pointer(0)[0], 1,
+                    reel.F_MO_arows_a_L[L]->pointer(0)[0], 1);
+            C_DAXPY(n_arow, 1.0, reel.Vxc_arows_b_L[L]->pointer(0)[0], 1,
+                    reel.F_MO_arows_b_L[L]->pointer(0)[0], 1);
         }
     }
     timer_off("REKS: SA Fock AO->MO transform");
@@ -564,7 +606,8 @@ void fill_missing_si_focks(
     const SharedMatrix&                Ca_full,
     const std::vector<int>&            active_mo,
     psi::JK&                           jk,
-    const SharedMatrix&                H) {
+    const SharedMatrix&                H,
+    bool                               need_full_diag) {
     // One pass over the union of the SI cassettes' missing L: the per-L outputs are
     // independent, and build_sa_focks_MO pays its AO->MO transform once per call.
     std::set<int> built;  // cross-cassette dedup
@@ -582,7 +625,8 @@ void fill_missing_si_focks(
     // weights passed are the live reel.C_L (irrelevant to the per-L MO outputs).
     build_microstate_xc(reel, sa_cassette, L_to_build, Ncore, functional,
                               uv_potential, Ca_full, active_mo, reel.C_L, /*need_diag=*/false);
-    build_sa_focks_MO(reel, sa_cassette, L_to_build, Ncore, functional, jk, H);
+    build_sa_focks_MO(reel, sa_cassette, L_to_build, Ncore, functional, jk, H,
+                      need_full_diag);
 }
 
 void build_si_microstate_focks(const studio::Reel&                  reel,

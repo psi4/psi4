@@ -682,29 +682,12 @@ void REKS::finalize() {
         si_computed_ = false;
         compute_si();
 
-        // Cassette-independent data built once: dipole integrals and the
-        // active-orbital pair ERIs (frozen orbitals/active space).
+        // Cassette-independent dipole integrals, built once (frozen orbitals).
         DipoleIntegralCache dip_cache;
         if (reks::studio::has_diabatic_rdm(catalog_)) {
             timer_on("REKS: dipole_mo_cache");
             dip_cache = build_dipole_integral_cache();
             timer_off("REKS: dipole_mo_cache");
-        }
-
-        reks::ActiveEriTiles pair_eris_for_print;
-        {
-            const auto& sa_micro = sa_cassette_.microstates();
-            const bool sa_ran = !sa_micro.empty() &&
-                std::abs(reel_.E_L[sa_micro.front()]) >= reks::constants::ENERGY_THRESHOLD;
-            const int n_act_for_print = static_cast<int>(active_mo_indices_.size());
-            if (sa_ran && n_act_for_print >= 2) {
-                std::vector<std::pair<int,int>> full_pairs;
-                full_pairs.reserve(static_cast<size_t>(n_act_for_print) * (n_act_for_print - 1) / 2);
-                for (int p = 0; p < n_act_for_print; ++p)
-                    for (int q = p + 1; q < n_act_for_print; ++q) full_pairs.emplace_back(p, q);
-                pair_eris_for_print = compute_active_mo_eri(active_mo_indices_, full_pairs,
-                                                            &post_scf_times_);
-            }
         }
 
         bool mo_consistency_printed = false;
@@ -740,7 +723,7 @@ void REKS::finalize() {
                 print_fon_table(cassette);
 
                 reks::report::print_lagrangian_eri_table(
-                    sa_cassette_, reel_.lagrangians, pair_eris_for_print);
+                    sa_cassette_, reel_.lagrangians, active_eri_pool_);
 
                 print_si_hamiltonian_overlap(cassette, sir);
                 reks::report::print_adiabatic_energies(sir);
@@ -3125,7 +3108,7 @@ void REKS::reks_common_init() {
     if (reks::delta_interp < 0.0)
         reks::report::input_error("REKS_FON_INTERP_DELTA must be >= 0.", false);
 
-    // Per-generation FON floor from REKS_<G>_FON (G = N/M/U/V/W for gen 0..4).
+    // Per-generation FON floor from REKS_<G>_FON (G = N/M/U/V/W/X/Y/Z for gen 0..7).
     // floor >= 0 pins generation g FONs to [floor, fon_floor_max]; -1 disables.
     constexpr double fon_floor_max = 2.0 - 1e-8;
     for (int gen = 0; gen < reks::studio::kMaxGen; ++gen) {
@@ -4332,12 +4315,11 @@ void REKS::build_sa_focks() {
         reks::scf::build_microstate_xc(
             reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_,
             uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, reel_.C_L,
-            /*need_diag=*/use_gvb_diis_ && !nk_probe_gradient_only_);
+            /*need_diag=*/need_full_mo_diag());
     }
 
-    // Mirrors UV's C_L-weighted density into RV's quadrature_values, so the
-    // "Electrons on quadrature grid" print stays current even when the RV
-    // sweep above is skipped.
+    // Copies UV's converged RHO_A/RHO_B into RV's quadrature_values, since
+    // the RV branch above may have skipped its own compute_V pass.
     if (functional_->needs_xc() && uv_potential_ && rv_potential_) {
         const auto& uvq = uv_potential_->quadrature_values();
         const auto it = uvq.find("RHO_A");
@@ -4351,7 +4333,8 @@ void REKS::build_sa_focks() {
     {
         ScopedStage _ss_mo(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "build_sa_focks_MO");
         reks::scf::build_sa_focks_MO(
-            reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_, *jk_, H_);
+            reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_, *jk_, H_,
+            /*need_full_diag=*/need_full_mo_diag());
     }
 
     timer_off("REKS: build_sa_focks");
@@ -4390,7 +4373,8 @@ void REKS::compute_si() {
         ScopedStage _ss_xsi(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "xc_compute_si");
         reks::scf::fill_missing_si_focks(
             reel_, sa_cassette_, si_cassettes_, Ncore_, *functional_,
-            uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, *jk_, H_);
+            uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, *jk_, H_,
+            /*need_full_diag=*/need_full_mo_diag());
     }
 
     // E_L[L] is FON-independent and L-keyed, so filling it per real cassette
@@ -4437,11 +4421,25 @@ void REKS::compute_si() {
         timer_off("REKS: fon_relax");
     }
 
-    // Active-orbital ERI tiles depend only on the converged orbitals.
-    reks::ActiveEriTiles active_eri_pool;
-    if (!call_sheet_.eri_pairs.empty())
-        active_eri_pool = compute_active_mo_eri(active_mo_indices_, call_sheet_.eri_pairs,
-                                                &post_scf_times_);
+    // Sorted, deduplicated union of call_sheet_.eri_pairs and, when sa_ran
+    // and n_act >= 2, every canonical (p < q) active-MO pair; std::set
+    // enforces the (k <= l) order compute_active_mo_eri requires. Empty
+    // union -> empty pool, no JK pass.
+    {
+        std::set<std::pair<int,int>> pair_set(call_sheet_.eri_pairs.begin(),
+                                              call_sheet_.eri_pairs.end());
+        const auto& sa_micro = sa_cassette_.microstates();
+        const bool sa_ran = !sa_micro.empty() &&
+            std::abs(reel_.E_L[sa_micro.front()]) >= reks::constants::ENERGY_THRESHOLD;
+        const int n_act = static_cast<int>(active_mo_indices_.size());
+        if (sa_ran && n_act >= 2)
+            for (int p = 0; p < n_act; ++p)
+                for (int q = p + 1; q < n_act; ++q) pair_set.emplace(p, q);
+        active_eri_pool_ = compute_active_mo_eri(
+            active_mo_indices_,
+            std::vector<std::pair<int,int>>(pair_set.begin(), pair_set.end()),
+            &post_scf_times_);
+    }
 
     // SI H/S built from SCF-catalog coupling tables via cassette.pairs()/fon_pool().
     for (size_t k = 0; k < si_cassettes_.size(); ++k) {
@@ -4456,7 +4454,7 @@ void REKS::compute_si() {
                 reel_, cassette, reel_.E_L,
                 reel_.lagrangians, functional_->x_alpha(), H_si, n_out,
                 &reel_.F_MO_arows_a_L, &reel_.F_MO_arows_b_L,
-                &active_mo_indices_, &active_eri_pool);
+                &active_mo_indices_, &active_eri_pool_);
             reks::si::build_overlap(
                 reel_, cassette, S_si, n_overlap);
             si_results_[k] = reks::si::diagonalize(

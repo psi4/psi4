@@ -195,6 +195,45 @@ class RV : public VBase {
 
 class UV : public VBase {
    protected:
+    /// Per-thread scratch, retained across calls and rebuilt only when Shape changes.
+    /// Buffers are zeroed before use; retention alone does not clear them.
+    struct MicrostateScratch {
+        /// Every extent the buffers depend on. A mismatch rebuilds the whole set.
+        struct Shape {
+            int nbf = -1;
+            int nmo = -1;
+            int n_p = -1;
+            int nact = -1;
+            int n_micro = -1;
+            int n_strings = -1;
+            int max_points = -1;
+            int max_functions = -1;
+            int chunk = -1;
+            int ansatz = -1;
+            int num_threads = -1;
+            int need_diag = -1;
+            bool operator==(const Shape& o) const {
+                return nbf == o.nbf && nmo == o.nmo && n_p == o.n_p && nact == o.nact &&
+                       n_micro == o.n_micro && n_strings == o.n_strings && max_points == o.max_points &&
+                       max_functions == o.max_functions && chunk == o.chunk && ansatz == o.ansatz &&
+                       num_threads == o.num_threads && need_diag == o.need_diag;
+            }
+        };
+        /// One thread's buffers.
+        struct Thread {
+            SharedMatrix Cloc, chi, chix, chiy, chiz;
+            SharedMatrix Sd, TapAcc_a, TapAcc_b, Vacc_a, Vacc_b, Vloc, MbpT;
+            SharedMatrix SDrho, SDgx, SDgy, SDgz, SDgam, SDtau;
+            SharedMatrix TapWide, TAwide, M1w, M2S, M3;
+            std::map<std::string, SharedVector> bin;
+            std::shared_ptr<SuperFunctional> bworker;
+            std::vector<double> waA, waB, diA, diB, trA, trB, exc, stauA, stauB;
+        };
+        Shape shape;
+        std::vector<Thread> threads;
+    };
+    MicrostateScratch ms_scratch_;
+
    public:
     UV(std::shared_ptr<SuperFunctional> functional, std::shared_ptr<BasisSet> primary, Options& options);
     ~UV() override;
