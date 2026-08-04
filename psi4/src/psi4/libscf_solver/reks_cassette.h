@@ -83,12 +83,26 @@ struct Cassette {
     /// active-sector count instead.
     int  n_generations_agg_ = -1;
 
+    /// Global config id -> position in K_indices, over the span the ids cover:
+    /// local_of_[K - K_lo_], -1 for a config outside this cassette. Built in
+    /// make_cassette.
+    int                K_lo_ = 0;
+    std::vector<int>   local_of_;
+
+    /// Position of global config K in K_indices, -1 when K is not in this cassette.
+    int local_index(int K) const {
+        const int off = K - K_lo_;
+        if (off < 0 || off >= static_cast<int>(local_of_.size())) return -1;
+        return local_of_[off];
+    }
+
     /// C_L[L] = weight of microstate L in config K, as a function of fons.
     /// Defined on config_microstate_writes(K); entries outside that window keep
     /// whatever the buffer held. The buffer grows to the catalog microstate count
-    /// if it is shorter.
+    /// if it is shorter. A null fon_cache evaluates each FON factor directly.
     void compute_C_L(int K, const FONSnapshot& fons,
-                     std::vector<double>& C_L) const;
+                     std::vector<double>& C_L,
+                     const double* fon_cache = nullptr) const;
     /// dC_L/dx_g and d2C_L/dx_g^2 within generation gen (x = that generation's
     /// FON). Same output window and sizing rule as compute_C_L.
     void compute_weight_derivs(int gen, int K, int g, const FONSnapshot& fons,
@@ -100,10 +114,12 @@ struct Cassette {
                                      const FONSnapshot& fons,
                                      std::vector<double>& d2C_mixed) const;
 
-    /// SI per-pair formulas over any (K_i, K_j).
+    /// SI per-pair formulas over any (K_i, K_j). A null fon_cache evaluates each
+    /// FON factor directly.
     double compute_S_overlap(int K_i, int K_j, const FONSnapshot& fons) const;
     void   compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
-                             double* block_out, int N_active) const;
+                             double* block_out, int N_active,
+                             const double* fon_cache = nullptr) const;
 
     /// Diagonal H[K,K] dependencies of config K: the microstate-write indices
     /// (global L) and, via diag_deps, also the per-generation geminal-read slots.
@@ -141,6 +157,7 @@ struct Cassette {
     const int*                    pair_win() const { return catalog_.pair_win(); }
     const int*                    pair_row_ptr() const { return catalog_.pair_row_ptr(); }
     const FonFactor*              fon_pool() const;
+    int                           n_fon_pool() const;
     const int*                    fon_idx() const { return catalog_.fon_idx(catalog_.base); }
     const FonSlot* fon_slot_pool() const { return catalog_.fon_slot_pool(catalog_.base); }
     const int*     fon_slot_idx()  const { return catalog_.fon_slot_idx(catalog_.base); }
@@ -159,6 +176,16 @@ struct Cassette {
     const coupling::ETermVal*    e_val_pool()   const { return catalog_.e_val_pool(catalog_.base); }
     /// S channel global DISTINCT-row pool of STerm rows.
     const coupling::STerm*       s_row_pool()   const { return catalog_.s_row_pool(catalog_.base); }
+
+    /// RDM block index: one row per live (key_i <= key_j) block, sorted on the key
+    /// pair. Blocks absent from it are identically zero.
+    const BlockRow* rdm_elems()   const { return catalog_.rdm_elems(catalog_.base); }
+    int             n_rdm_elems() const { return catalog_.data->n_rdm_elems; }
+    /// Evaluate one rdm_elems row into an N_active x N_active block. A null
+    /// fon_cache evaluates each FON factor directly.
+    void compute_RDM_row(const BlockRow& row, const FONSnapshot& fons,
+                         double* block_out, int N_active,
+                         const double* fon_cache = nullptr) const;
 
     int sector() const { return run_sector; }
 

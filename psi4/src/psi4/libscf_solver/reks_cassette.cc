@@ -64,34 +64,44 @@ Cassette make_cassette(Catalog                 catalog,
 
     const uint8_t* base = catalog.base;
 
-    std::set<int>      ms_set;
+    // Global config id -> position in K_indices, over the span the ids cover.
+    if (!c.K_indices.empty()) {
+        const auto mm = std::minmax_element(c.K_indices.begin(), c.K_indices.end());
+        c.K_lo_ = *mm.first;
+        c.local_of_.assign(static_cast<size_t>(*mm.second - c.K_lo_ + 1), -1);
+        for (int i = 0; i < static_cast<int>(c.K_indices.size()); ++i)
+            c.local_of_[c.K_indices[i] - c.K_lo_] = i;
+    }
+
+    // ms_seen[L] stamps microstate L active; ids are dense in [0, n_microstates).
+    std::vector<uint8_t> ms_seen(static_cast<size_t>(catalog.data->n_microstates), 0);
     std::array<std::set<int>, kMaxGen> gem_sets;
     std::set<DeltaKey> delta_set;
 
     // Diagonal contributions: every K in K_indices participates as H[K,K].
     for (int K : c.K_indices) {
         const DiagDepsView d = catalog.diag_deps_view(base, K);
-        ms_set.insert(d.microstate_writes.begin(), d.microstate_writes.end());
+        for (int L : d.microstate_writes) ms_seen[L] = 1;
         for (int gen = 0; gen < kMaxGen; ++gen)
             gem_sets[gen].insert(d.geminal_reads[gen].begin(),
                                  d.geminal_reads[gen].end());
     }
 
     // SI role: pair entries H[K_i,K_j] dereference fock_footprint microstates and pair deltas.
+    // Pairs are stored once, in the CSR row of the lower key; one pass over K_indices'
+    // rows reaches every pair with both ends in the cassette.
     if (role == CassetteRole::SI) {
         const coupling::PairCoupling* pairs = catalog.pairs();
+        const int* row_ptr = catalog.pair_row_ptr();
         const int n = static_cast<int>(c.K_indices.size());
+
         for (int i = 0; i < n; ++i) {
-            for (int j = i + 1; j < n; ++j) {
-                // find_pair takes canonical (a<b); K_indices[i],[j] order is arbitrary.
-                int a = c.K_indices[i], b = c.K_indices[j];
-                if (a > b) std::swap(a, b);
-                const coupling::PairCoupling* p = find_pair(
-                    pairs, catalog.data->n_pairs, a, b);
-                if (!p) continue;
-                const PairDepsView pd = resolve_pair_deps(catalog.pair_win(), p->deps);
-                ms_set   .insert(pd.fock_footprint.begin(),
-                                 pd.fock_footprint.end());
+            const int K_i = c.K_indices[i];
+            for (int q = row_ptr[K_i]; q < row_ptr[K_i + 1]; ++q) {
+                const coupling::PairCoupling& pe = pairs[q];
+                if (c.local_index(pe.K_j) < 0) continue;
+                const PairDepsView pd = resolve_pair_deps(catalog.pair_win(), pe.deps);
+                for (int L : pd.fock_footprint) ms_seen[L] = 1;
                 for (int gen = 0; gen < kMaxGen; ++gen)
                     gem_sets[gen].insert(pd.geminal_reads[gen].begin(),
                                          pd.geminal_reads[gen].end());
@@ -101,7 +111,9 @@ Cassette make_cassette(Catalog                 catalog,
         }
     }
 
-    c.microstates_active = sorted_unique_from_set(ms_set);
+    c.microstates_active.clear();
+    for (size_t L = 0; L < ms_seen.size(); ++L)
+        if (ms_seen[L]) c.microstates_active.push_back(static_cast<int>(L));
     for (int gen = 0; gen < kMaxGen; ++gen)
         c.geminals_active_pool_[gen] = sorted_unique_from_set(gem_sets[gen]);
     c.deltas_active      = sorted_unique_from_set(delta_set);
@@ -157,7 +169,8 @@ void Cassette::install_sector_partition(std::vector<std::vector<int>> positions,
 }
 
 void Cassette::compute_C_L(int K, const FONSnapshot& fons,
-                           std::vector<double>& C_L) const {
+                           std::vector<double>& C_L,
+                           const double* fon_cache) const {
     const uint8_t* base = catalog_.base;
     if (static_cast<int>(C_L.size()) < catalog_.data->n_microstates)
         C_L.resize(catalog_.data->n_microstates);
@@ -166,7 +179,7 @@ void Cassette::compute_C_L(int K, const FONSnapshot& fons,
                                    catalog_.data->n_weight_elems, K, -1);
     if (!w) return;
     const BlockPools bp = catalog_.block_pools(base);
-    EvalCtx ctx{ ::psi::reks::f_interp };
+    EvalCtx ctx{ ::psi::reks::f_interp, fon_cache };
     eval_weight(bp, *w, fons, ctx, C_L);
 }
 
@@ -225,7 +238,8 @@ double Cassette::compute_S_overlap(int K_i, int K_j,
 }
 
 void Cassette::compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
-                                 double* block_out, int N_active) const {
+                                 double* block_out, int N_active,
+                                 const double* fon_cache) const {
     for (int i = 0; i < N_active * N_active; ++i) block_out[i] = 0.0;
     // Canonicalize a <= b: find_block indexes on sorted keys, block is
     // symmetric under (K,L) exchange.
@@ -235,9 +249,15 @@ void Cassette::compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
     const BlockRow* r = find_block(catalog_.rdm_elems(base),
                                    catalog_.data->n_rdm_elems, a, b);
     if (!r) return;
-    const BlockPools bp = catalog_.block_pools(base);
-    EvalCtx ctx{ ::psi::reks::f_interp };
-    eval_rdm_block(bp, *r, fons, ctx, block_out, N_active);
+    compute_RDM_row(*r, fons, block_out, N_active, fon_cache);
+}
+
+void Cassette::compute_RDM_row(const BlockRow& row, const FONSnapshot& fons,
+                               double* block_out, int N_active,
+                               const double* fon_cache) const {
+    const BlockPools bp = catalog_.block_pools(catalog_.base);
+    EvalCtx ctx{ ::psi::reks::f_interp, fon_cache };
+    eval_rdm_block(bp, row, fons, ctx, block_out, N_active);
 }
 
 IntSpan Cassette::config_microstate_writes(int K) const {
@@ -283,6 +303,7 @@ int Cassette::n_orbitals_per_geminal() const { return catalog_.data->n_orbitals_
 int Cassette::n_pairs() const { return catalog_.data->n_pairs; }
 const coupling::PairCoupling* Cassette::pairs() const { return catalog_.pairs(); }
 const FonFactor* Cassette::fon_pool() const { return catalog_.fon_pool(catalog_.base); }
+int Cassette::n_fon_pool() const { return catalog_.data->n_fon_pool; }
 
 int Cassette::n_delta_specs() const { return catalog_.data->n_delta_specs; }
 const DeltaSpec& Cassette::delta_spec(int i) const {

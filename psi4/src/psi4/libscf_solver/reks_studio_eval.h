@@ -29,6 +29,7 @@
 #pragma once
 
 #include <cmath>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -48,47 +49,86 @@ inline double fon_slot_value(const FonSlot& s, const FonsT& fons) {
     return s.use_q ? cell.q : cell.p;
 }
 
-// Product of n FON factors at [off, off+n); sqrt-group accumulates its radicand
-// under one sqrt (rad_n==1 gives sqrt(p) exactly).
+// Value of one FON factor at this snapshot; sqrt-group accumulates its radicand under
+// one sqrt (rad_n==1 gives sqrt(p) exactly).
+template <typename FonsT>
+inline double fon_factor_value(const FonFactor& f, const FonSlot* sp, const int* slot_idx,
+                               const FonsT& fons, double (*f_interp)(double)) {
+    switch (f.kind) {
+        case kFonLinear:
+            return fon_slot_value(sp[slot_idx[f.slot]], fons);
+        case kFonSqrtGroup: {
+            double r = 1.0;
+            for (int j = 0; j < f.rad_n; ++j)
+                r *= fon_slot_value(sp[slot_idx[f.rad_off + j]], fons);
+            return std::sqrt(r);
+        }
+        default: {                                   // kFonFinterp
+            const FonSlot& s = sp[slot_idx[f.slot]];
+            const auto& c = fons.layers[s.gen][s.g];
+            return f_interp(c.p * c.q);
+        }
+    }
+}
+
+/// True when a slot addresses a geminal this snapshot carries.
+template <typename FonsT>
+inline bool fon_slot_in_snapshot(const FonSlot& s, const FonsT& fons) {
+    return s.gen >= 0 && s.gen < kMaxGen && s.g >= 0 &&
+           s.g < static_cast<int>(fons.layers[s.gen].size());
+}
+
+/// Every pool factor's value at this snapshot, indexed by pool id; a factor for another
+/// spin sector is NaN, so it poisons rather than silently zeroes any product that uses it.
+template <typename FonsT>
+inline void build_fon_cache(const FonFactor* fp, int n_fon_pool, const FonSlot* sp,
+                            const int* slot_idx, const FonsT& fons,
+                            double (*f_interp)(double), std::vector<double>& out) {
+    out.assign(static_cast<size_t>(n_fon_pool < 0 ? 0 : n_fon_pool),
+               std::numeric_limits<double>::quiet_NaN());
+    for (int k = 0; k < n_fon_pool; ++k) {
+        const FonFactor& f = fp[k];
+        bool ok = true;
+        if (f.kind == kFonSqrtGroup) {
+            for (int j = 0; j < f.rad_n && ok; ++j)
+                ok = fon_slot_in_snapshot(sp[slot_idx[f.rad_off + j]], fons);
+        } else {
+            ok = fon_slot_in_snapshot(sp[slot_idx[f.slot]], fons);
+        }
+        if (ok) out[k] = fon_factor_value(f, sp, slot_idx, fons, f_interp);
+    }
+}
+
+// Product of n FON factors at [off, off+n). With a cache from build_fon_cache the factor
+// values are read straight from it; the factor order, and so the product order, is the same.
 template <typename FonsT>
 inline double fon_product(const FonFactor* fp, const FonSlot* sp,
                           const int* fon_idx, const int* slot_idx,
                           int off, int n,
-                          const FonsT& fons, double (*f_interp)(double)) {
+                          const FonsT& fons, double (*f_interp)(double),
+                          const double* fac = nullptr) {
     double v = 1.0;
-    for (int i = 0; i < n; ++i) {
-        const FonFactor& f = fp[fon_idx[off + i]];
-        switch (f.kind) {
-            case kFonLinear:
-                v *= fon_slot_value(sp[slot_idx[f.slot]], fons);
-                break;
-            case kFonSqrtGroup: {
-                double r = 1.0;
-                for (int j = 0; j < f.rad_n; ++j)
-                    r *= fon_slot_value(sp[slot_idx[f.rad_off + j]], fons);
-                v *= std::sqrt(r);
-                break;
-            }
-            default: {                                   // kFonFinterp
-                const FonSlot& s = sp[slot_idx[f.slot]];
-                const auto& c = fons.layers[s.gen][s.g];
-                v *= f_interp(c.p * c.q);
-                break;
-            }
-        }
+    if (fac != nullptr) {
+        for (int i = 0; i < n; ++i) v *= fac[fon_idx[off + i]];
+        return v;
     }
+    for (int i = 0; i < n; ++i)
+        v *= fon_factor_value(fp[fon_idx[off + i]], sp, slot_idx, fons, f_interp);
     return v;
 }
 
+// fac is an optional build_fon_cache result; null evaluates each factor directly.
 struct EvalCtx {
     double (*f_interp)(double);
+    const double* fac;
 };
 
 template <typename FonsT>
 inline double eval_term(const Term& tm, const FonFactor* fp, const FonSlot* sp,
                         const int* fon_idx, const int* slot_idx,
                         const FonsT& fons, const EvalCtx& ctx) {
-    return tm.coeff * fon_product(fp, sp, fon_idx, slot_idx, tm.fon_off, tm.fon_n, fons, ctx.f_interp);
+    return tm.coeff * fon_product(fp, sp, fon_idx, slot_idx, tm.fon_off, tm.fon_n, fons,
+                                  ctx.f_interp, ctx.fac);
 }
 
 template <typename FonsT>
@@ -305,7 +345,8 @@ inline void eval_weight_mixed_deriv(const BlockPools& bp, const BlockRow& w, con
 namespace coupling {
 
 // H_ij = <K_i|H|K_j> off-diagonal SI-Hamiltonian element. pair_win is the decoded
-// pair-window pool the per-channel windows (e/fock/lagr/eri/s) index into.
+// pair-window pool the per-channel windows (e/fock/lagr/eri/s) index into. A null
+// fon_cache evaluates each FON factor directly.
 double eval_pair_H(const PairCoupling& pair,
                    const int* pair_win,
                    const FonFactor* fon_pool,
@@ -326,12 +367,15 @@ double eval_pair_H(const PairCoupling& pair,
                    const std::vector<SharedMatrix>& F_arows_b_L,
                    const std::vector<int>& active_mo_indices,
                    const reks::ActiveEriTiles& active_eri,
-                   const std::vector<double>& lagrangians);
+                   const std::vector<double>& lagrangians,
+                   const double* fon_cache = nullptr);
 
-// S_ij = <K_i|K_j> pure-FON SI overlap.
+// S_ij = <K_i|K_j> pure-FON SI overlap. A null fon_cache evaluates each FON factor
+// directly.
 double eval_pair_S(const PairCoupling& pair, const int* pair_win, const FonFactor* fon_pool,
                    const int* fon_idx, const FonSlot* slot_pool, const int* slot_idx,
-                   const STerm* s_row_pool, const FONSnapshot& fons);
+                   const STerm* s_row_pool, const FONSnapshot& fons,
+                   const double* fon_cache = nullptr);
 
 }  // namespace coupling
 

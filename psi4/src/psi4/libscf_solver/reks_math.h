@@ -97,7 +97,93 @@ inline double d2f_interp(double x) {
     return f * (term1 * term1 + term2);
 }
 
-/// Diagonalize a real symmetric matrix via LAPACK C_DSYEV.
+inline void lapack_diagonalize(const double* A, int n,
+                               std::vector<double>& eigenvalues,
+                               std::vector<double>& eigenvectors);
+
+/// Diagonalize a real symmetric matrix that is block-diagonal up to a permutation.
+/// Each block's eigenvectors, zero-padded outside the block, are eigenvectors of A, so
+/// blocks solve independently at cost sum(b^3) instead of n^3. Partition comes from
+/// structural zeros (entries the builder never writes); reading a computed near-zero as
+/// coupled only merges blocks and stays correct. Output matches lapack_diagonalize:
+/// eigenvalues ascending, eigenvectors[i*n + j] = i-th component of the j-th eigenvector.
+inline void lapack_diagonalize_blocked(const double* A, int n,
+                                       std::vector<double>& eigenvalues,
+                                       std::vector<double>& eigenvectors) {
+    eigenvalues.assign(n, 0.0);
+    eigenvectors.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
+    if (n == 0) return;
+
+    // Union-find over the sparsity graph: A[i,j] != 0 unions rows/cols i, j into one block.
+    std::vector<int> parent(n);
+    for (int i = 0; i < n; ++i) parent[i] = i;
+    auto find = [&parent](int x) {
+        while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+        return x;
+    };
+    for (int i = 0; i < n; ++i)
+        for (int j = i + 1; j < n; ++j)
+            if (A[static_cast<size_t>(i) * n + j] != 0.0) {
+                const int ri = find(i), rj = find(j);
+                if (ri != rj) parent[ri] = rj;
+            }
+
+    std::vector<std::vector<int>> comps;
+    std::vector<int> comp_of(n, -1);
+    for (int i = 0; i < n; ++i) {
+        const int r = find(i);
+        if (comp_of[r] < 0) {
+            comp_of[r] = static_cast<int>(comps.size());
+            comps.emplace_back();
+        }
+        comps[comp_of[r]].push_back(i);
+    }
+    if (comps.size() == 1) {
+        lapack_diagonalize(A, n, eigenvalues, eigenvectors);
+        return;
+    }
+
+    // Solve each component, then order all eigenpairs by eigenvalue as LAPACK would.
+    std::vector<std::pair<double, std::pair<int, int>>> order;  // (eigenvalue, (comp, local col))
+    order.reserve(n);
+    std::vector<std::vector<double>> c_evals(comps.size()), c_evecs(comps.size());
+    std::vector<double> sub;
+    for (size_t c = 0; c < comps.size(); ++c) {
+        const std::vector<int>& idx = comps[c];
+        const int b = static_cast<int>(idx.size());
+        if (b == 1) {
+            // 1x1 block: the entry is the eigenvalue, the eigenvector is 1.
+            c_evals[c].assign(1, A[static_cast<size_t>(idx[0]) * n + idx[0]]);
+            c_evecs[c].assign(1, 1.0);
+            order.emplace_back(c_evals[c][0], std::make_pair(static_cast<int>(c), 0));
+            continue;
+        }
+        sub.assign(static_cast<size_t>(b) * b, 0.0);
+        for (int p = 0; p < b; ++p)
+            for (int q = 0; q < b; ++q)
+                sub[static_cast<size_t>(p) * b + q] =
+                    A[static_cast<size_t>(idx[p]) * n + idx[q]];
+        lapack_diagonalize(sub.data(), b, c_evals[c], c_evecs[c]);
+        for (int q = 0; q < b; ++q)
+            order.emplace_back(c_evals[c][q], std::make_pair(static_cast<int>(c), q));
+    }
+    // stable: ties keep deterministic (component, column) order.
+    std::stable_sort(order.begin(), order.end(),
+                     [](const auto& a, const auto& b) { return a.first < b.first; });
+
+    for (int col = 0; col < n; ++col) {
+        const int c = order[col].second.first;
+        const int q = order[col].second.second;
+        const std::vector<int>& idx = comps[c];
+        const int b = static_cast<int>(idx.size());
+        eigenvalues[col] = order[col].first;
+        for (int p = 0; p < b; ++p)
+            eigenvectors[static_cast<size_t>(idx[p]) * n + col] =
+                c_evecs[c][static_cast<size_t>(p) * b + q];
+    }
+}
+
+/// Diagonalize a real symmetric matrix via LAPACK C_DSYEVD (divide and conquer).
 /// Eigenvalues ascending; eigenvectors[i*n + j] = i-th component of the j-th eigenvector.
 /// Input A is not modified. Throws on LAPACK failure.
 inline void lapack_diagonalize(const double* A, int n,
@@ -107,16 +193,20 @@ inline void lapack_diagonalize(const double* A, int n,
     eigenvectors.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
     if (n == 0) return;
 
-    // C_DSYEV overwrites its input; A is symmetric, so the row-major copy needs no transpose.
+    // C_DSYEVD overwrites its input; A is symmetric, so the row-major copy needs no transpose.
     std::vector<double> a(A, A + static_cast<size_t>(n) * static_cast<size_t>(n));
-    // lwork = -1 asks DSYEV for its optimal blocked workspace size.
+    // lwork/liwork = -1 asks DSYEVD for its optimal workspace sizes.
     double wkopt = 0.0;
-    C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), &wkopt, -1);
-    int lwork = std::max(std::max(1, 3 * n), static_cast<int>(wkopt));
+    int iwkopt = 0;
+    C_DSYEVD('V', 'U', n, a.data(), n, eigenvalues.data(), &wkopt, -1, &iwkopt, -1);
+    int lwork  = std::max(1 + 6 * n + 2 * n * n, static_cast<int>(wkopt));
+    int liwork = std::max(3 + 5 * n, iwkopt);
     std::vector<double> work(lwork);
-    int info = C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork);
+    std::vector<int>    iwork(liwork);
+    int info = C_DSYEVD('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork,
+                        iwork.data(), liwork);
     if (info != 0)
-        throw std::runtime_error("reks::lapack_diagonalize: C_DSYEV failed, info=" +
+        throw std::runtime_error("reks::lapack_diagonalize: C_DSYEVD failed, info=" +
                                  std::to_string(info));
 
     // On exit a holds eigenvectors as column-major columns: a[j*n + i] = i-th comp of eigvec j.

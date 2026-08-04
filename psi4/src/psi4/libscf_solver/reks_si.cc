@@ -67,10 +67,16 @@ void build_hamiltonian(const studio::Reel&                 reel,
     thread_local std::vector<double> C_K;
     if (static_cast<int>(C_K.size()) < n_micro_studio) C_K.resize(n_micro_studio);
 
+    // FON factors depend only on the snapshot, not on the config or pair; cache once.
+    std::vector<double> fon_cache;
+    studio::build_fon_cache(si_cassette.fon_pool(), si_cassette.n_fon_pool(),
+                            si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
+                            fons, &f_interp, fon_cache);
+
     // H[i,i] = sum_L C_L(K_i) * E_L[L]; L ranges over config_microstate_writes(K_i).
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
-        si_cassette.compute_C_L(K_i, fons, C_K);
+        si_cassette.compute_C_L(K_i, fons, C_K, fon_cache.data());
         double E_K = 0.0;
         for (int L : si_cassette.config_microstate_writes(K_i))
             E_K += C_K[L] * E_L[L];
@@ -89,24 +95,12 @@ void build_hamiltonian(const studio::Reel&                 reel,
     const int* row_ptr = si_cassette.pair_row_ptr();
     const studio::coupling::PairCoupling* pair_pool = si_cassette.pairs();
 
-    // Global config id -> cassette-local index, sized on the span K_indices covers.
-    int K_lo = si_cassette.K_indices[0];
-    int K_hi = K_lo;
-    for (int k : si_cassette.K_indices) {
-        if (k < K_lo) K_lo = k;
-        if (k > K_hi) K_hi = k;
-    }
-    std::vector<int> local_of(static_cast<size_t>(K_hi - K_lo + 1), -1);
-    for (int i = 0; i < n; ++i) local_of[si_cassette.K_indices[i] - K_lo] = i;
-
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
         for (int p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
             const studio::coupling::PairCoupling& pe = pair_pool[p];
-            const int K_j = (pe.K_i == K_i) ? pe.K_j : pe.K_i;
-            if (K_j < K_lo || K_j > K_hi) continue;
-            const int j = local_of[K_j - K_lo];
-            if (j < 0 || j == i) continue;
+            const int j = si_cassette.local_index(pe.K_j);
+            if (j < 0) continue;
 
             double H_ij = studio::coupling::eval_pair_H(
                 pe, si_cassette.pair_win(), si_cassette.fon_pool(),
@@ -119,7 +113,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
                 si_cassette.eri_pack(),
                 si_cassette.lagr_row_pool(), fons, E_L,
                 *F_arows_a_L, *F_arows_b_L, *active_mo_indices,
-                *active_eri, lagrangians);
+                *active_eri, lagrangians, fon_cache.data());
 
             // H_ij *= p1 * exp(-p2 * dE^4), dE = H_ii - H_jj.
             if (b50_active && pe.has_scaling) {
@@ -144,34 +138,31 @@ void build_overlap(const studio::Reel&      reel,
 
     const studio::FONSnapshot& fons = reel.fon_state[si_cassette.sector()];
 
-    for (int i = 0; i < n; ++i) {
-        const int K_i = si_cassette.K_indices[i];
-        S[i * n + i] = si_cassette.compute_S_overlap(K_i, K_i, fons);
-    }
+    // S_KK = 1 by normalization.
+    for (int i = 0; i < n; ++i) S[i * n + i] = 1.0;
 
     // Off-diagonals: only configs joined by a catalog pair can overlap, a few percent of
     // the (i,j) grid. Walk the CSR pair rows for this cassette's configs.
     const int* row_ptr = si_cassette.pair_row_ptr();
     const studio::coupling::PairCoupling* pair_pool = si_cassette.pairs();
 
-    int K_lo = si_cassette.K_indices[0];
-    int K_hi = K_lo;
-    for (int k : si_cassette.K_indices) {
-        if (k < K_lo) K_lo = k;
-        if (k > K_hi) K_hi = k;
-    }
-    std::vector<int> local_of(static_cast<size_t>(K_hi - K_lo + 1), -1);
-    for (int i = 0; i < n; ++i) local_of[si_cassette.K_indices[i] - K_lo] = i;
+    // FON factors depend only on the snapshot, not on the pair; cache once.
+    std::vector<double> fon_cache;
+    studio::build_fon_cache(si_cassette.fon_pool(), si_cassette.n_fon_pool(),
+                            si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
+                            fons, &f_interp, fon_cache);
 
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
         for (int p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
             const studio::coupling::PairCoupling& pe = pair_pool[p];
-            const int K_j = (pe.K_i == K_i) ? pe.K_j : pe.K_i;
-            if (K_j < K_lo || K_j > K_hi) continue;
-            const int j = local_of[K_j - K_lo];
-            if (j < 0 || j == i) continue;
-            const double S_ij = si_cassette.compute_S_overlap(K_i, K_j, fons);
+            const int j = si_cassette.local_index(pe.K_j);
+            if (j < 0) continue;
+            const double S_ij = studio::coupling::eval_pair_S(
+                pe, si_cassette.pair_win(), si_cassette.fon_pool(),
+                si_cassette.fon_idx(), si_cassette.fon_slot_pool(),
+                si_cassette.fon_slot_idx(), si_cassette.s_row_pool(), fons,
+                fon_cache.data());
             S[i * n + j] = S_ij;
             S[j * n + i] = S_ij;
         }
@@ -201,7 +192,9 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         result.n_physical = n;  // S == I: full rank, every state physical.
     } else {
         std::pair<std::vector<double>, std::vector<double>> s_eig;
-        lapack_diagonalize(S.data(), n, s_eig.first, s_eig.second);
+        // S is block-diagonal: only configs joined by a catalog pair overlap, so each
+        // block diagonalizes independently and exactly.
+        lapack_diagonalize_blocked(S.data(), n, s_eig.first, s_eig.second);
         const std::vector<double>& s_evals = s_eig.first;
 
         constexpr double sigma = 1e-10;

@@ -4514,15 +4514,27 @@ void REKS::compute_si() {
         {
             timer_on("REKS: compute_SI_energies");
             ScopedStage _ss_cse(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "compute_SI_energies");
-            reks::si::build_hamiltonian(
-                reel_, cassette, reel_.E_L,
-                reel_.lagrangians, functional_->x_alpha(), H_si, n_out,
-                &reel_.F_MO_arows_a_L, &reel_.F_MO_arows_b_L,
-                &active_mo_indices_, &active_eri_pool_);
-            reks::si::build_overlap(
-                reel_, cassette, S_si, n_overlap);
-            si_results_[k] = reks::si::diagonalize(
-                cassette, std::move(H_si), std::move(S_si), n_out);
+            {
+                ScopedStage _ss_bh(reks_debug_ >= 1 ? &post_scf_times_ : nullptr,
+                                   "si_build_hamiltonian");
+                reks::si::build_hamiltonian(
+                    reel_, cassette, reel_.E_L,
+                    reel_.lagrangians, functional_->x_alpha(), H_si, n_out,
+                    &reel_.F_MO_arows_a_L, &reel_.F_MO_arows_b_L,
+                    &active_mo_indices_, &active_eri_pool_);
+            }
+            {
+                ScopedStage _ss_bo(reks_debug_ >= 1 ? &post_scf_times_ : nullptr,
+                                   "si_build_overlap");
+                reks::si::build_overlap(
+                    reel_, cassette, S_si, n_overlap);
+            }
+            {
+                ScopedStage _ss_dg(reks_debug_ >= 1 ? &post_scf_times_ : nullptr,
+                                   "si_diagonalize");
+                si_results_[k] = reks::si::diagonalize(
+                    cassette, std::move(H_si), std::move(S_si), n_out);
+            }
             timer_off("REKS: compute_SI_energies");
         }
     }
@@ -8263,6 +8275,7 @@ const char* const kScfStageOrder[] = {
 
 const char* const kPostScfStageOrder[] = {
     "compute_si",        "fon_relax",         "compute_SI_energies",
+    "si_build_hamiltonian", "si_build_overlap", "si_diagonalize",
     "state_properties",  "state_natural",     "build_diabatic_rdm",
     "jk_compute_active_eri", "xc_compute_si",
 };

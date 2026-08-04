@@ -831,7 +831,8 @@ double eval_pair_H(const PairCoupling& pair,
                    const std::vector<SharedMatrix>& F_arows_b_L,
                    const std::vector<int>& active_mo_indices,
                    const reks::ActiveEriTiles& active_eri,
-                   const std::vector<double>& lagrangians) {
+                   const std::vector<double>& lagrangians,
+                   const double* fon_cache) {
     // Resolve the pair's per-channel int windows once (element indices into the pool).
     const int* e_pack   = pair.n_e    ? pair_win + pair.e_off    : nullptr;
     const int* fock_idx = pair.n_fock ? pair_win + pair.fock_off : nullptr;
@@ -841,7 +842,7 @@ double eval_pair_H(const PairCoupling& pair,
     for (int t = 0; t < pair.n_e; ++t) {
         const int L = e_pack[2 * t];
         const ETermVal& e = e_val_pool[e_pack[2 * t + 1]];
-        v += e.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, e.fon_off, e.fon_n, fons, &f_interp)
+        v += e.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, e.fon_off, e.fon_n, fons, &f_interp, fon_cache)
                * E_L[L];
     }
     for (int t = 0; t < pair.n_fock; ++t) {
@@ -850,17 +851,17 @@ double eval_pair_H(const PairCoupling& pair,
         // F_arows: row = f.p (active order), col = active_mo_indices[f.q].
         const double fval = (*F_arows_a_L[f.L])(f.p, active_mo_indices[f.q])
                           - (*F_arows_b_L[f.L])(f.p, active_mo_indices[f.q]);
-        v += f.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, f.fon_off, f.fon_n, fons, &f_interp) * fval;
+        v += f.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, f.fon_off, f.fon_n, fons, &f_interp, fon_cache) * fval;
     }
     for (int t = 0; t < pair.n_lagr; ++t) {
         const LagrTerm& w = lagr_row_pool[lagr_idx[t]];
-        v += w.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, w.fon_off, w.fon_n, fons, &f_interp)
+        v += w.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, w.fon_off, w.fon_n, fons, &f_interp, fon_cache)
                * lagrangians[w.w];
     }
     for (int t = 0; t < pair.n_eri; ++t) {
         const EriTerm g = gather_eri(eri_idxpart, eri_valpart, eri_pack,
                                      eri_idx[t]);
-        v += g.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, g.fon_off, g.fon_n, fons, &f_interp)
+        v += g.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, g.fon_off, g.fon_n, fons, &f_interp, fon_cache)
                * active_eri.at(g.p, g.q, g.r, g.s);
     }
     return v;
@@ -869,12 +870,13 @@ double eval_pair_H(const PairCoupling& pair,
 // S_{KL} for one SI overlap pair: sum over pure-FON terms, each term c_t * prod(FONs_t).
 double eval_pair_S(const PairCoupling& pair, const int* pair_win, const FonFactor* fon_pool,
                    const int* fon_idx, const FonSlot* slot_pool, const int* slot_idx,
-                   const STerm* s_row_pool, const FONSnapshot& fons) {
+                   const STerm* s_row_pool, const FONSnapshot& fons,
+                   const double* fon_cache) {
     const int* s_idx = pair.n_s ? pair_win + pair.s_off : nullptr;
     double v = 0.0;
     for (int t = 0; t < pair.n_s; ++t) {
         const STerm& s = s_row_pool[s_idx[t]];
-        v += s.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, s.fon_off, s.fon_n, fons, &f_interp);
+        v += s.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, s.fon_off, s.fon_n, fons, &f_interp, fon_cache);
     }
     return v;
 }
