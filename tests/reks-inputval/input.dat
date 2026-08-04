@@ -2,7 +2,8 @@
 #! fail CLOSED with its specific diagnostic (never crash, never silently run).
 #! Covers the [N,M] grammar, SA_REKS_2SPIN / SI_REKS_2SPIN labeling (explicit,
 #! ladder, absent, empty), nesting-depth probes, removed-option rejection,
-#! alias conflicts, weights arity, and the canonical-multiplicity gate.
+#! alias conflicts, weights arity, the canonical-multiplicity gate, and the
+#! per-cassette reported-state cap.
 
 import psi4
 
@@ -159,6 +160,31 @@ CASES = [
     ("28_mult_mismatch_h2", {'reks': [2, 2]},
      ["N=2 implies molecule multiplicity 1",
       "Do not set the multiplicity to 2S+1"], 2, 3),
+    # report-states cap: set but empty []
+    ("29_report_empty",
+     {'reks': [4, 4], 'si_reks_configs': [[[0, 1]]], 'si_reks_report_states': []},
+     ["SI_REKS_REPORT_STATES: set but empty"], 4, 1),
+    # report-states cap with no SI cassette at all
+    ("30_report_no_cassettes",
+     {'reks': [4, 4], 'si_reks_configs': [], 'si_reks_report_states': [1]},
+     ["SI_REKS_REPORT_STATES: set but the run has no SI cassettes"], 4, 1),
+    # one value per cassette: two values against one cassette
+    ("31_report_len",
+     {'reks': [4, 4], 'si_reks_configs': [[[0, 1]]], 'si_reks_report_states': [1, 1]},
+     ["2 value(s) for 1 SI cassette(s); list exactly one per cassette"], 4, 1),
+    # entry below the floor
+    ("32_report_zero",
+     {'reks': [4, 4], 'si_reks_configs': [[[0, 1]]], 'si_reks_report_states': [0]},
+     ["entry 0 is 0; each value must be at least 1"], 4, 1),
+    # entry above the cassette dimension
+    ("33_report_over_dim",
+     {'reks': [4, 4], 'si_reks_configs': [[[0, 1]]], 'si_reks_report_states': [3]},
+     ["entry 0 is 3 but SI cassette 0 has dimension 2"], 4, 1),
+    # alias pair may not both be set
+    ("34_report_alias_both",
+     {'reks': [4, 4], 'si_reks_configs': [[[0, 1]]],
+      'si_reks_report_states': [1], 'reks_si_report_states': [1]},
+     ["Specify only one of 'SI_REKS_REPORT_STATES' and 'REKS_SI_REPORT_STATES'"], 4, 1),
 ]
 
 
@@ -189,4 +215,4 @@ def run_case(label, opts, wants, n_atoms, mult):
 for label, opts, wants, n_atoms, mult in CASES:
     run_case(label, opts, wants, n_atoms, mult)
 
-compare_integers(35, len(CASES), "all 35 negative cases exercised")  #TEST
+compare_integers(41, len(CASES), "all 41 negative cases exercised")  #TEST

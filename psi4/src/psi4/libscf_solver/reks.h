@@ -741,9 +741,11 @@ class REKS : public HF {
     /// Register NO data as wfn variables: " K=<K>" per module, " STATE=<k>" per state;
     /// also bare aliases when primary_alias. Run sector s qualifies the names for
     /// s > 0 ("REKS SECTOR s ..."); s == 0 keeps the byte-stable single-sector names.
+    /// n_rep is the number of states exported (nos.n_states honouring the report cap).
     void register_natural_wfn_variables(
         int K, int s,
         const reks::StateNaturalOrbitals& nos,
+        int n_rep,
         bool primary_alias);
 
     void setup_potential() override;  ///< Create UV potential instead of RV

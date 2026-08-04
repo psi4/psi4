@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -38,6 +39,9 @@ namespace reks {
 /// Max columns per block when printing wide SI matrices.
 inline constexpr int kSIBlockColumns = 18;
 
+/// Position of pair (I < J) in the upper-triangular packing over n states.
+inline int si_pair_index(int I, int J, int n) { return I * n - I * (I + 1) / 2 + (J - I - 1); }
+
 /// SI Hamiltonian result. Square n_states x n_states, one row/col per SI config.
 struct SIResult {
     int n_states;                    ///< Config-space dimension (= number of SI configs); stride of coeffs/H/S
@@ -47,6 +51,11 @@ struct SIResult {
     std::vector<double> coeffs;      ///< Eigenvectors, row-major [n_states * n_states] (row = state, col = config)
     std::vector<double> hamiltonian; ///< H matrix, row-major [n_states * n_states]
     std::vector<double> overlap;     ///< S matrix, row-major [n_states * n_states]
+
+    int report_cap = 0;              ///< Cap on presented states; 0 = no cap
+
+    /// Number of states to present out of `full`, honouring the cap.
+    int n_show(int full) const { return report_cap > 0 ? std::min(full, report_cap) : full; }
 };
 
 /// Per-state natural occupations + orbitals (active basis), row-major:

@@ -1764,6 +1764,25 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("SI_REKS_2SPIN", new ArrayType());
         /*- Alias for SI_REKS_2SPIN. Specify only one of the two. -*/
         options.add("REKS_SI_2SPIN", new ArrayType());
+        /*- Cap on the number of SI states reported per SI cassette: one positive
+            integer per cassette, in cassette order (entry i applies to the
+            cassette printed as K=i, which is ascending spin-manifold order and
+            need not match the typed order of SI_REKS_2SPIN). Presentation only
+            -- the SI Hamiltonian, overlap and eigenproblem are always built at
+            the full cassette dimension and every root is computed; the cap
+            limits the printed state tables and the per-state array variables
+            (and hence the wfn npy dump). Config-space arrays (SSR HAMILTONIAN,
+            SSR OVERLAP, SSR 1-RDM DIABATIC SPARSE) stay at full dimension. An
+            entry may not exceed its cassette's dimension. Each array is clamped
+            to the bound of its own axis: the per-state tables and arrays to the
+            physical state count, which a geometry with a rank-deficient overlap
+            may push below the requested cap, and the eigenvector matrix to the
+            configuration dimension. Absent: all states reported.
+            Alias: REKS_SI_REPORT_STATES (specify only one of the two; throws if
+            both set). -*/
+        options.add("SI_REKS_REPORT_STATES", new ArrayType());
+        /*- Alias for SI_REKS_REPORT_STATES. Specify only one of the two. -*/
+        options.add("REKS_SI_REPORT_STATES", new ArrayType());
         /*- SA-REKS extra determinants: list-of-lists. Each inner list is one
             Slater determinant's occupation vector [alpha(M) | beta(M)] of length
             2*M (M = active orbitals), entries 0 or 1, summing to the active

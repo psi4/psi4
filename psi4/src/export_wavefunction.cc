@@ -518,8 +518,13 @@ void export_wavefunction(py::module& m) {
              "as a veto on the convergence decision; always False when GVB-DIIS is not active.")
         // SI accessors
         .def("SI_hamiltonian", &scf::REKS::SI_hamiltonian, "Returns SI Hamiltonian as Matrix (n x n)")
-        .def("SI_energies", &scf::REKS::SI_energies, "Returns physical SI eigenvalues as Vector (n_physical; null-space roots excluded)")
-        .def("SI_coefficients", &scf::REKS::SI_coefficients, "Returns SI eigenvectors as Matrix (n x n)")
+        .def("SI_energies", &scf::REKS::SI_energies,
+             "Returns physical SI eigenvalues as Vector (n_physical; null-space roots excluded), "
+             "truncated to the first SI_REKS_REPORT_STATES entries when that option caps cassette 0")
+        .def("SI_coefficients", &scf::REKS::SI_coefficients,
+             "Returns SI eigenvectors as Matrix (rows = states, columns = configs, n x n by "
+             "default); the row count follows SI_REKS_REPORT_STATES when that option caps "
+             "cassette 0, the column count is always n")
         .def("SI_overlap", &scf::REKS::SI_overlap, "Returns SI overlap matrix as Matrix (n x n)")
         .def("mintshelper", &Wavefunction::mintshelper, "The MintsHelper object");
 

@@ -45,6 +45,9 @@ struct Cassette {
     /// declared sector list.
     int                        run_sector = 0;
 
+    /// Cap on states presented for this pool (print + psivars); 0 = no cap.
+    int                        report_states = 0;
+
     std::vector<int>           K_indices;
     std::vector<double>        K_weights;     ///< SCF ensemble weights; empty for an SI pool
 

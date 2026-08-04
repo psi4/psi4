@@ -71,11 +71,13 @@ void build_overlap(const studio::Reel&      reel,
 /// rank-revealing Lowdin generalized diagonalization otherwise.
 ///
 /// H and S are consumed; the returned SIResult retains copies in
-/// .hamiltonian / .overlap.
+/// .hamiltonian / .overlap. `debug` is the REKS debug level: the per-eigenvalue
+/// listing of S prints from level 1 up.
 reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                                           std::vector<double>    H,
                                           std::vector<double>    S,
-                                          int                    n);
+                                          int                    n,
+                                          int                    debug);
 
 }  // namespace si
 }  // namespace reks

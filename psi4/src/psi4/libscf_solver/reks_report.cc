@@ -90,6 +90,19 @@ void input_error(const std::string& detail, bool show_usage) {
     throw PSIEXCEPTION("REKS input error: " + detail + usage);
 }
 
+namespace {
+
+// Table tag counter. Report printing is serial, so no synchronization is needed.
+int g_table_tag = 1;
+
+}  // namespace
+
+std::string next_table_tag() {
+    return "[tag" + std::to_string(g_table_tag++) + "]";
+}
+
+void reset_table_tags() { g_table_tag = 1; }
+
 std::string orbital_label(int p) {
     if (p < 0) return "?";
     return std::string(1, static_cast<char>('a' + p));
@@ -371,8 +384,12 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
                                   ? sector_2S[s] : 0;
             label += "  " + spin_tag(spin2);
         }
+        // Display-only report-cap note; dim above remains the true cassette dimension.
+        std::string cap_note;
+        if (c.report_states > 0)
+            cap_note = "  report: first " + std::to_string(c.report_states) + " state(s)";
         outfile->Printf("      cassette  dim  label\n");
-        outfile->Printf("      %-8zu  %-4d %s\n", e, dim, label.c_str());
+        outfile->Printf("      %-8zu  %-4d %s%s\n", e, dim, label.c_str(), cap_note.c_str());
 
         int wname = 6;  // size the config column to the widest pool name
         for (int K : c.K_indices)
@@ -386,10 +403,10 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
 }
 
 void print_adiabatic_energies(const reks::SIResult& sir) {
-    const int n_print = sir.n_physical;  // physical states only; null-space suffix is non-physical
+    const int n_print = sir.n_show(sir.n_physical);  // physical states only; null-space suffix is non-physical
     if (n_print < 1) return;
 
-    outfile->Printf("\n    Adiabatic State Energies\n");
+    outfile->Printf("\n    %s Adiabatic State Energies\n", next_table_tag().c_str());
     outfile->Printf("    ------------------------\n");
     for (int i = 0; i < n_print; ++i) {
         outfile->Printf("      SSR State S%-2d  %20.12f Ha\n", i, sir.energies[i]);
@@ -397,17 +414,21 @@ void print_adiabatic_energies(const reks::SIResult& sir) {
     const int n_null = sir.n_states - sir.n_physical;
     if (n_null > 0) {
         outfile->Printf("\n      Note: %d of %d SI configurations linearly dependent "
-                        "(overlap null-space); %d root(s) removed, %d physical state(s) shown.\n",
+                        "(overlap null-space); %d root(s) removed, %d physical state(s).\n",
                         n_null, sir.n_states, n_null, sir.n_physical);
+    }
+    if (n_print < sir.n_physical && sir.report_cap > 0) {
+        outfile->Printf("\n      Note: reporting the first %d of %d physical state(s) "
+                        "(SI_REKS_REPORT_STATES).\n", n_print, sir.n_physical);
     }
     outfile->Printf("    ------------------------\n");
 }
 
 void print_excitation_energies(const reks::SIResult& sir) {
-    const int n_print = sir.n_physical;  // physical states only; null-space suffix is non-physical
+    const int n_print = sir.n_show(sir.n_physical);  // physical states only; null-space suffix is non-physical
     if (n_print < 2) return;
 
-    outfile->Printf("\n    Excitation Energies (from S0)\n");
+    outfile->Printf("\n    %s Excitation Energies (from S0)\n", next_table_tag().c_str());
     outfile->Printf("    -----------------------------\n");
     for (int i = 1; i < n_print; ++i) {
         const double dE = sir.energies[i] - sir.energies[0];
@@ -435,7 +456,7 @@ void print_microstate_energies(const studio::Cassette&      sa_cassette,
     std::stable_sort(order.begin(), order.end(),
                      [&](int a, int b) { return E_L[studio_L_indices[a]] < E_L[studio_L_indices[b]]; });
 
-    outfile->Printf("    Microstate Energies (sorted by energy)\n");
+    outfile->Printf("    %s Microstate Energies (sorted by energy)\n", next_table_tag().c_str());
     outfile->Printf("    --------------------------------------\n");
     for (int k : order) {
         outfile->Printf("      E[%-*s] = %20.12f Ha\n",
@@ -481,8 +502,8 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
     const int rule_w = std::max(85, header_w);
     std::string rule(rule_w, '-');
 
-    outfile->Printf("\n    Lagrangian eps_pq and ERI (pq|st) for building SSR(%d,%d) Hamiltonian matrix\n",
-                    N, N);
+    outfile->Printf("\n    %s Lagrangian eps_pq and ERI (pq|st) for building SSR(%d,%d) Hamiltonian matrix\n",
+                    next_table_tag().c_str(), N, N);
     outfile->Printf("    %s\n", rule.c_str());
     outfile->Printf("      pq      eps_pq    st:");
     for (int j = 0; j < M; ++j) outfile->Printf(" %10s", pair_label[j].c_str());
@@ -538,7 +559,7 @@ void print_si_matrix(const studio::Cassette&      cassette,
         if (lbl.size() < 12) line.append(12 - lbl.size(), ' ');
     };
 
-    outfile->Printf("\n    %s (%dx%d)\n", title, nsi, nsi);
+    outfile->Printf("\n    %s %s (%dx%d)\n", next_table_tag().c_str(), title, nsi, nsi);
     outfile->Printf("    -----------------------------------------\n");
     for (int b = 0; b < nblocks; ++b) {
         const int j0 = b * ncol;

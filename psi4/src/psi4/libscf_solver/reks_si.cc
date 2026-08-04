@@ -172,11 +172,13 @@ void build_overlap(const studio::Reel&      reel,
 reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                                           std::vector<double>    H,
                                           std::vector<double>    S,
-                                          int                    n) {
+                                          int                    n,
+                                          int                    debug) {
     reks::SIResult result;
     result.n_states    = n;
     result.hamiltonian = H;
     result.overlap     = S;
+    result.report_cap  = si_cassette.report_states;
 
     double max_offdiag = 0.0;
     for (int i = 0; i < n; ++i)
@@ -210,10 +212,12 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         outfile->Printf("  Regularization: rank-revealing Lowdin, null-space truncation + sentinel "
                         "penalty (sigma = %.0e, mu = %.0e, E_penalty = %.0f)\n",
                         sigma, mu, mu / sigma);
-        outfile->Printf("  Overlap S eigenvalues:\n");
-        for (int i = 0; i < n; ++i) {
-            const char* flag = (s_evals[i] < sigma) ? "  [NULL-SPACE]" : "";
-            outfile->Printf("    s[%2d] = %14.6e%s\n", i, s_evals[i], flag);
+        if (debug >= 1) {
+            outfile->Printf("  Overlap S eigenvalues:\n");
+            for (int i = 0; i < n; ++i) {
+                const char* flag = (s_evals[i] < sigma) ? "  [NULL-SPACE]" : "";
+                outfile->Printf("    s[%2d] = %14.6e%s\n", i, s_evals[i], flag);
+            }
         }
         outfile->Printf("  Physical: %d / %d states, null-space: %d (s < sigma)\n",
                         n - n_near_null, n, n_near_null);
@@ -257,7 +261,7 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         C_DGEMM('N', 'T', n, n, n, 1.0, result.coeffs.data(), n, result.overlap.data(), n,
                 0.0, ScAll.data(), n);
 
-    for (int i = 0; i < n; ++i) {
+    for (int i = 0; i < result.n_show(n); ++i) {
         const double* Sc = ScAll.data() + static_cast<size_t>(i) * n;
         const double cSc = C_DDOT(n, &result.coeffs[static_cast<size_t>(i) * n], 1, Sc, 1);
 

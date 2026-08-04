@@ -47,6 +47,12 @@ std::string input_usage_examples();
 /// unrelated to the active space / config pool (symmetry, scalar option ranges).
 [[noreturn]] void input_error(const std::string& detail, bool show_usage = true);
 
+/// Consume the next table tag "[tagN]" and advance the counter.
+std::string next_table_tag();
+
+/// Restart the table-tag counter at 1.
+void reset_table_tags();
+
 /// Letter for active-orbital index p (0-based): 'a' + p. Uniform across variants.
 std::string orbital_label(int p);
 

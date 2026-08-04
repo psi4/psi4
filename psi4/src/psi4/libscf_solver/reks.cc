@@ -671,10 +671,17 @@ void REKS::finalize() {
         }
 
         bool mo_consistency_printed = false;
+        // Cassettes are grouped by sector; table tags restart on each sector change.
+        int tagged_sector = -1;
         for (size_t i = 0; i < si_cassettes_.size(); ++i) {
             const reks::studio::Cassette& cassette = si_cassettes_[i];
             const reks::SIResult&         sir      = si_results_[i];
             const int si_cassette_pos = static_cast<int>(i);
+
+            if (cassette.sector() != tagged_sector) {
+                reks::report::reset_table_tags();
+                tagged_sector = cassette.sector();
+            }
 
             std::vector<double> rho_diab;
             if (reks::studio::has_diabatic_rdm(catalog_)) {
@@ -718,6 +725,7 @@ void REKS::finalize() {
             auto nos = compute_state_natural(cassette, sir, props.rho_adiab);
             print_state_natural(nos, si_cassette_pos, cassette, sir, rho_diab);
             register_natural_wfn_variables(si_cassette_pos, cassette.sector(), nos,
+                                           sir.n_show(nos.n_states),
                                            /*primary_alias=*/ i == 0);
         }
     }
@@ -3532,6 +3540,19 @@ void REKS::reks_common_init() {
         si_labels = parse_2spin("SI_REKS_2SPIN",
                                 read_alias(options_, "SI_REKS_2SPIN", "REKS_SI_2SPIN"));
 
+    // Per-cassette cap on reported SI states; entry i governs the cassette printed
+    // as K=i. Validated once the final cassette list is known.
+    const bool have_si_report =
+        alias_changed(options_, "SI_REKS_REPORT_STATES", "REKS_SI_REPORT_STATES");
+    std::vector<int> si_report;
+    if (have_si_report) {
+        Data& src = read_alias(options_, "SI_REKS_REPORT_STATES", "REKS_SI_REPORT_STATES");
+        const int n_entries = static_cast<int>(src.size());
+        si_report.reserve(n_entries);
+        for (int i = 0; i < n_entries; ++i)
+            si_report.push_back(static_cast<int>(src[i].to_double()));
+    }
+
     // One 3-level group entry -> its non-empty cassettes.
     auto parse_si_group = [&](Data& grp, int b, int gi, int spin2) {
         std::vector<std::vector<int>> cassettes;
@@ -3831,6 +3852,38 @@ void REKS::reks_common_init() {
         }
     }
 
+    // One report cap per SI cassette, each within its cassette's dimension.
+    if (have_si_report) {
+        if (si_report.empty()) {
+            reks::report::input_error(
+                "SI_REKS_REPORT_STATES: set but empty; omit it or list one value per SI cassette.");
+        }
+        if (si_lists.empty()) {
+            reks::report::input_error(
+                "SI_REKS_REPORT_STATES: set but the run has no SI cassettes.");
+        }
+        if (si_report.size() != si_lists.size()) {
+            reks::report::input_error(
+                "SI_REKS_REPORT_STATES: " + std::to_string(si_report.size()) + " value(s) for " +
+                std::to_string(si_lists.size()) +
+                " SI cassette(s); list exactly one per cassette.");
+        }
+        for (size_t i = 0; i < si_report.size(); ++i) {
+            if (si_report[i] < 1) {
+                reks::report::input_error(
+                    "SI_REKS_REPORT_STATES: entry " + std::to_string(i) + " is " +
+                    std::to_string(si_report[i]) + "; each value must be at least 1.");
+            }
+            const int dim = static_cast<int>(si_lists[i].size());
+            if (si_report[i] > dim) {
+                reks::report::input_error(
+                    "SI_REKS_REPORT_STATES: entry " + std::to_string(i) + " is " +
+                    std::to_string(si_report[i]) + " but SI cassette " + std::to_string(i) +
+                    " has dimension " + std::to_string(dim) + ".");
+            }
+        }
+    }
+
     // Symmetric-Ms proxy: the reference occupation would silently ignore user DOCC/SOCC.
     if ((input_docc_ || input_socc_) && use_symmetric_proxy) {
         reks::report::input_error(
@@ -4033,6 +4086,7 @@ void REKS::reks_common_init() {
             catalog_sector_view(s), std::move(sl_copy), {},
             reks::studio::CassetteRole::SI);
         c.run_sector = s;
+        if (!si_report.empty()) c.report_states = si_report[i];
         si_cassettes_.push_back(std::move(c));
     }
 
@@ -4533,7 +4587,7 @@ void REKS::compute_si() {
                 ScopedStage _ss_dg(reks_debug_ >= 1 ? &post_scf_times_ : nullptr,
                                    "si_diagonalize");
                 si_results_[k] = reks::si::diagonalize(
-                    cassette, std::move(H_si), std::move(S_si), n_out);
+                    cassette, std::move(H_si), std::move(S_si), n_out, reks_debug_);
             }
             timer_off("REKS: compute_SI_energies");
         }
@@ -6934,16 +6988,19 @@ SharedMatrix REKS::SI_hamiltonian() const {
 }
 
 SharedVector REKS::SI_energies() const {
-    int n = si_result_.n_physical;  // physical eigenstates only; null-space suffix excluded
+    // Physical eigenstates only (null-space suffix excluded), honouring the report cap.
+    int n = si_result_.n_show(si_result_.n_physical);
     auto E = std::make_shared<Vector>("SI Energies", n);
     for (int i = 0; i < n; i++) E->set(0, i, si_result_.energies[i]);
     return E;
 }
 
 SharedMatrix REKS::SI_coefficients() const {
+    // Rows are states and follow the report cap; columns stay at the config dimension.
     int n = si_result_.n_states;
-    auto C = std::make_shared<Matrix>("SI Coefficients", n, n);
-    for (int i = 0; i < n; i++)
+    int n_rep = si_result_.n_show(n);
+    auto C = std::make_shared<Matrix>("SI Coefficients", n_rep, n);
+    for (int i = 0; i < n_rep; i++)
         for (int j = 0; j < n; j++) C->set(0, i, j, si_result_.coeffs[i * n + j]);
     return C;
 }
@@ -7088,11 +7145,12 @@ void REKS::print_state_dipoles(const SIProperties& props, int K,
     (void)K;
     const int n_si = static_cast<int>(props.perm_dipole.size());
     if (n_si < 1) return;
-    const int n_pairs = n_si * (n_si - 1) / 2;
+    const int n_rep = sir.n_show(n_si);  // states presented in both tables below
+    const int n_pairs = n_rep * (n_rep - 1) / 2;
     if (n_pairs <= 0) return;
 
-    // Both tables run over all n_si*(n_si-1)/2 pairs. PsiOutStream::Printf flushes the stream
-    // on every call, so lines are batched into one call per kFlushBytes of text.
+    // Both tables run over the n_rep*(n_rep-1)/2 reported pairs. PsiOutStream::Printf flushes
+    // the stream on every call, so lines are batched into one call per kFlushBytes of text.
     constexpr size_t kFlushBytes = 64u << 10;
     std::string buf;
     buf.reserve(kFlushBytes + 128);
@@ -7104,12 +7162,13 @@ void REKS::print_state_dipoles(const SIProperties& props, int K,
         }
     };
 
-    outfile->Printf("\n    Transition Dipole Moments (a.u.)\n");
+    outfile->Printf("\n    %s Transition Dipole Moments (a.u.)\n",
+                    reks::report::next_table_tag().c_str());
     outfile->Printf("    --------------------------------\n");
     outfile->Printf("      %-12s %12s %12s %12s %12s\n", "Pair", "mu_x", "mu_y", "mu_z", "|mu|");
-    int idx = 0;
-    for (int I = 0; I < n_si; I++) {
-        for (int J = I + 1; J < n_si; J++) {
+    for (int I = 0; I < n_rep; I++) {
+        for (int J = I + 1; J < n_rep; J++) {
+            const int idx = reks::si_pair_index(I, J, n_si);
             double mx = props.trans_dipole[idx][0];
             double my = props.trans_dipole[idx][1];
             double mz = props.trans_dipole[idx][2];
@@ -7118,24 +7177,21 @@ void REKS::print_state_dipoles(const SIProperties& props, int K,
                      I, J, mx, my, mz, mag);
             buf.append(cell);
             emit(false);
-            idx++;
         }
     }
     emit(true);
     outfile->Printf("    --------------------------------\n");
 
-    outfile->Printf("\n    Oscillator Strengths\n");
+    outfile->Printf("\n    %s Oscillator Strengths\n", reks::report::next_table_tag().c_str());
     outfile->Printf("    --------------------\n");
     outfile->Printf("      %-12s %12s %12s\n", "Pair", "f", "dE (eV)");
-    idx = 0;
-    for (int I = 0; I < n_si; I++) {
-        for (int J = I + 1; J < n_si; J++) {
+    for (int I = 0; I < n_rep; I++) {
+        for (int J = I + 1; J < n_rep; J++) {
             double dE = sir.energies[J] - sir.energies[I];
             snprintf(cell, sizeof(cell), "      S%d -> S%-6d %12.5f %12.4f\n",
-                     I, J, props.osc_str[idx], dE * pc_hartree2ev);
+                     I, J, props.osc_str[reks::si_pair_index(I, J, n_si)], dE * pc_hartree2ev);
             buf.append(cell);
             emit(false);
-            idx++;
         }
     }
     emit(true);
@@ -7152,6 +7208,8 @@ void REKS::register_si_wfn_variables(int K, int s,
     const std::string suf = " K=" + std::to_string(K);
     const int n    = sir.n_states;     // config-space dimension (C/H/S matrices, diabatic RDM)
     const int n_st = sir.n_physical;   // physical states (per-state exports: energies, dipoles, osc)
+    const int n_cfg_rep = sir.n_show(n);     // eigenvector rows presented
+    const int n_rep     = sir.n_show(n_st);  // per-state exports presented
     if (n < 1) return;
 
     // set_array_variable clones, so the bare alias costs a second full copy. Bulk arrays
@@ -7162,53 +7220,58 @@ void REKS::register_si_wfn_variables(int K, int s,
     };
 
     // SI eigensystem.
-    auto E = std::make_shared<Matrix>("SSR ENERGIES" + suf, 1, n_st);
-    for (int i = 0; i < n_st; ++i) E->set(0, 0, i, sir.energies[i]);
+    auto E = std::make_shared<Matrix>("SSR ENERGIES" + suf, 1, n_rep);
+    for (int i = 0; i < n_rep; ++i) E->set(0, 0, i, sir.energies[i]);
     record("SSR ENERGIES", E);
 
-    // flat is row-major n x n, so each destination row is one contiguous run.
-    auto make_sq = [&](const std::string& name, const std::vector<double>& flat) {
-        auto M = std::make_shared<Matrix>(name + suf, n, n);
-        for (int i = 0; i < n; ++i)
+    // flat is row-major n x n, so each of the nrow destination rows is one contiguous run.
+    auto make_sq = [&](const std::string& name, const std::vector<double>& flat, int nrow) {
+        auto M = std::make_shared<Matrix>(name + suf, nrow, n);
+        for (int i = 0; i < nrow; ++i)
             C_DCOPY(n, const_cast<double*>(&flat[static_cast<size_t>(i) * n]), 1,
                     M->pointer(0)[i], 1);
         return M;
     };
-    record("SSR COEFFICIENTS", make_sq("SSR COEFFICIENTS", sir.coeffs));
-    record("SSR HAMILTONIAN", make_sq("SSR HAMILTONIAN", sir.hamiltonian));  // pre-diagonalization
-    record("SSR OVERLAP", make_sq("SSR OVERLAP", sir.overlap));              // pre-diagonalization
+    record("SSR COEFFICIENTS", make_sq("SSR COEFFICIENTS", sir.coeffs, n_cfg_rep));
+    record("SSR HAMILTONIAN", make_sq("SSR HAMILTONIAN", sir.hamiltonian, n));  // pre-diagonalization
+    record("SSR OVERLAP", make_sq("SSR OVERLAP", sir.overlap, n));              // pre-diagonalization
 
     // State properties (physical states only); empty for catalogs without a diabatic RDM.
     const bool have_props = !props.perm_dipole.empty();
     if (have_props) {
-        auto pdm = std::make_shared<Matrix>("SSR PERMANENT DIPOLES" + suf, n_st, 3);
-        for (int I = 0; I < n_st; ++I)
+        auto pdm = std::make_shared<Matrix>("SSR PERMANENT DIPOLES" + suf, n_rep, 3);
+        for (int I = 0; I < n_rep; ++I)
             for (int a = 0; a < 3; ++a)
                 pdm->set(0, I, a, props.perm_dipole[I][a] * pc_dipmom_au2debye);
         record("SSR PERMANENT DIPOLES", pdm);
     }
 
-    const int n_pairs = n_st * (n_st - 1) / 2;
+    // props.trans_dipole / props.osc_str are packed upper-triangular over n_st; the
+    // exported pair rows are packed over n_rep.
+    const int n_pairs = n_rep * (n_rep - 1) / 2;
     if (have_props && n_pairs > 0) {
         auto tdm = std::make_shared<Matrix>("SSR TRANSITION DIPOLES" + suf, n_pairs, 3);
-        for (int idx = 0; idx < n_pairs; ++idx)
-            for (int a = 0; a < 3; ++a) tdm->set(0, idx, a, props.trans_dipole[idx][a]);
+        for (int I = 0; I < n_rep; ++I)
+            for (int J = I + 1; J < n_rep; ++J) {
+                const int dst = reks::si_pair_index(I, J, n_rep);
+                const int src = reks::si_pair_index(I, J, n_st);
+                for (int a = 0; a < 3; ++a) tdm->set(0, dst, a, props.trans_dipole[src][a]);
+            }
         record("SSR TRANSITION DIPOLES", tdm);
 
-        auto osc = std::make_shared<Matrix>("SSR OSCILLATOR STRENGTHS" + suf, n_st, n_st);
-        int idx = 0;
-        for (int I = 0; I < n_st; ++I)
-            for (int J = I + 1; J < n_st; ++J) {
-                osc->set(0, I, J, props.osc_str[idx]);
-                osc->set(0, J, I, props.osc_str[idx]);
-                ++idx;
+        auto osc = std::make_shared<Matrix>("SSR OSCILLATOR STRENGTHS" + suf, n_rep, n_rep);
+        for (int I = 0; I < n_rep; ++I)
+            for (int J = I + 1; J < n_rep; ++J) {
+                const double f = props.osc_str[reks::si_pair_index(I, J, n_st)];
+                osc->set(0, I, J, f);
+                osc->set(0, J, I, f);
             }
         record("SSR OSCILLATOR STRENGTHS", osc);
     }
 
-    if (have_props && n_st > 1) {
-        auto ddm = std::make_shared<Matrix>("SSR DIFFERENCE DIPOLES" + suf, n_st - 1, 3);
-        for (int I = 1; I < n_st; ++I)
+    if (have_props && n_rep > 1) {
+        auto ddm = std::make_shared<Matrix>("SSR DIFFERENCE DIPOLES" + suf, n_rep - 1, 3);
+        for (int I = 1; I < n_rep; ++I)
             for (int a = 0; a < 3; ++a)
                 ddm->set(0, I - 1, a,
                         (props.perm_dipole[I][a] - props.perm_dipole[0][a]) * pc_dipmom_au2debye);
@@ -7242,17 +7305,18 @@ void REKS::register_si_wfn_variables(int K, int s,
         }
     }
 
-    // Adiabatic 1-RDM rho^(IJ): rows I*n_st+J, cols p*N_act+q. Physical states only,
-    // matching the n_physical block stride rdm::adiabatic stores.
+    // Adiabatic 1-RDM rho^(IJ): rows I*n_rep+J, cols p*N_act+q. Physical states only;
+    // rdm::adiabatic stores the blocks at stride n_physical, so the copy restrides.
     if (reks::studio::has_diabatic_rdm(catalog_) && !props.rho_adiab.empty()) {
         const int N_act = sa_cassette_.n_active_orbitals();
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
         auto rho_mat = std::make_shared<Matrix>(
-            "SSR 1-RDM ADIABATIC" + suf, n_st * n_st, N_act * N_act);
-        for (int IJ = 0; IJ < n_st * n_st; ++IJ)
-            C_DCOPY(static_cast<int>(N2),
-                    const_cast<double*>(&props.rho_adiab[static_cast<size_t>(IJ) * N2]), 1,
-                    rho_mat->pointer(0)[IJ], 1);
+            "SSR 1-RDM ADIABATIC" + suf, n_rep * n_rep, N_act * N_act);
+        for (int I = 0; I < n_rep; ++I)
+            for (int J = 0; J < n_rep; ++J)
+                C_DCOPY(static_cast<int>(N2),
+                        const_cast<double*>(&props.rho_adiab[static_cast<size_t>(I * n_st + J) * N2]), 1,
+                        rho_mat->pointer(0)[I * n_rep + J], 1);
         record("SSR 1-RDM ADIABATIC", rho_mat, /*alias=*/false);
     }
 
@@ -7317,6 +7381,7 @@ void REKS::print_state_natural(
     const reks::studio::Cassette& cassette, const reks::SIResult& sir,
     const std::vector<double>& rho_diab) const {
     const int n_st  = nos.n_states;   // physical states (null-space roots excluded)
+    const int n_rep = sir.n_show(n_st);   // states presented in the tables below
     const int n_cfg = sir.n_states;   // config-space dimension; stride of coeffs and rho_diab
     const int N    = nos.n_active;
     if (n_st < 1 || N < 1) return;
@@ -7352,7 +7417,13 @@ void REKS::print_state_natural(
     // Table A coeffs[k*n_cfg+J]: rows = physical states, cols = configs.
     if (!sir.coeffs.empty() &&
         static_cast<int>(sir.coeffs.size()) == n_cfg * n_cfg) {
-        outfile->Printf("\n    Table A: SI eigenvector composition (full)\n");
+        const std::string tag_a = reks::report::next_table_tag();
+        if (sir.report_cap == 0)
+            outfile->Printf("\n    %s Table A: SI eigenvector composition (full)\n",
+                            tag_a.c_str());
+        else
+            outfile->Printf("\n    %s Table A: SI eigenvector composition (first %d state(s))\n",
+                            tag_a.c_str(), n_rep);
         outfile->Printf("    ------------------------------------------\n");
 
         // kSIBlockColumns configs per block; n_cfg beyond that wraps to more blocks.
@@ -7381,7 +7452,7 @@ void REKS::print_state_natural(
             line.push_back('\n');
             outfile->Printf(line);
 
-            for (int k = 0; k < n_st; ++k) {
+            for (int k = 0; k < n_rep; ++k) {
                 const double E_k =
                     (k < static_cast<int>(sir.energies.size())) ? sir.energies[k] : 0.0;
                 snprintf(cell, sizeof(cell), "      %-3d  %+20.12f", k, E_k);
@@ -7399,7 +7470,8 @@ void REKS::print_state_natural(
         outfile->Printf("    ------------------------------------------\n");
     }
 
-    outfile->Printf("\n    Table B: per-state FONs and natural orbitals\n");
+    outfile->Printf("\n    %s Table B: per-state FONs and natural orbitals\n",
+                    reks::report::next_table_tag().c_str());
     outfile->Printf("    --------------------------------------------\n");
     outfile->Printf("      columns = natural orbitals alpha with occupation n_alpha\n");
     outfile->Printf("      rows = coefficient on each active SCF MO by energy-rank label\n");
@@ -7409,19 +7481,44 @@ void REKS::print_state_natural(
     for (int p = 0; p < N; ++p)
         outfile->Printf(" %s=%s", reks::report::orbital_label(p).c_str(), rk_lab[p].c_str());
     outfile->Printf("\n");
-    for (int k = 0; k < n_st; ++k) {
+    for (int k = 0; k < n_rep; ++k) {
         outfile->Printf("\n      SSR state %d:\n", k);
+
+        // Column display order: (MO, natural orbital) pairs are claimed in order of
+        // decreasing |c|, putting the dominant coefficients on the diagonal. Ties
+        // keep row-major order, so the ordering is reproducible.
+        std::vector<int> col_order(N);
+        {
+            const double* blk = &nos.orbitals[static_cast<size_t>(k) * N * N];
+            std::vector<std::pair<int, int>> cells;
+            cells.reserve(static_cast<size_t>(N) * N);
+            for (int p = 0; p < N; ++p)
+                for (int alpha = 0; alpha < N; ++alpha) cells.emplace_back(p, alpha);
+            std::stable_sort(cells.begin(), cells.end(),
+                             [&](const std::pair<int, int>& a, const std::pair<int, int>& b) {
+                                 return std::abs(blk[a.first * N + a.second]) >
+                                        std::abs(blk[b.first * N + b.second]);
+                             });
+            std::vector<char> row_taken(N, 0), col_taken(N, 0);
+            for (const auto& cell : cells) {
+                if (row_taken[cell.first] || col_taken[cell.second]) continue;
+                col_order[cell.first] = cell.second;
+                row_taken[cell.first] = 1;
+                col_taken[cell.second] = 1;
+            }
+        }
 
         outfile->Printf("        %-12s", "n_alpha:");
         for (int alpha = 0; alpha < N; ++alpha)
-            outfile->Printf("  %10.6f", nos.occupations[k * N + alpha]);
+            outfile->Printf("  %10.6f", nos.occupations[k * N + col_order[alpha]]);
         outfile->Printf("\n");
 
         // Row p = active SCF MO; column alpha = natural orbital (occupation n_alpha above).
         for (int p = 0; p < N; ++p) {
             outfile->Printf("        MO %-9s", rk_lab[p].c_str());
             for (int alpha = 0; alpha < N; ++alpha) {
-                const double cpa = nos.orbitals[k * N * N + p * N + alpha];
+                const double cpa =
+                    nos.orbitals[k * N * N + p * N + col_order[alpha]];
                 outfile->Printf("  %+10.4f", cpa);
             }
             outfile->Printf("\n");
@@ -7431,7 +7528,7 @@ void REKS::print_state_natural(
 
     if (reks_debug_ >= 2) {
         outfile->Printf("\n  [DEBUG rho^(k) before diag, K=%d]\n", K);
-        for (int k = 0; k < n_st; ++k) {
+        for (int k = 0; k < n_rep; ++k) {
             outfile->Printf("    state %2d:\n", k);
             for (int p = 0; p < N; ++p) {
                 outfile->Printf("     ");
@@ -7467,7 +7564,7 @@ void REKS::print_state_natural(
     }
 
     // Integrity: trace = n_act_e, asym ~ 1e-14, occ in [0,2]. Deviation = codegen bug.
-    outfile->Printf("\n    Integrity check\n");
+    outfile->Printf("\n    %s Integrity check\n", reks::report::next_table_tag().c_str());
     outfile->Printf("    ---------------\n");
     const double n_act_e = static_cast<double>(sa_cassette_.n_electrons());
     for (int k = 0; k < n_st; ++k) {
@@ -7503,6 +7600,7 @@ void REKS::print_state_natural(
 void REKS::register_natural_wfn_variables(
     int K, int s,
     const reks::StateNaturalOrbitals& nos,
+    int n_rep,
     bool primary_alias) {
     const int n_si = nos.n_states;
     const int N    = nos.n_active;
@@ -7517,8 +7615,8 @@ void REKS::register_natural_wfn_variables(
 
     {
         auto occ = std::make_shared<Matrix>("SSR NATURAL OCCUPATIONS" + suf_K,
-                                            n_si, N);
-        for (int k = 0; k < n_si; ++k)
+                                            n_rep, N);
+        for (int k = 0; k < n_rep; ++k)
             for (int alpha = 0; alpha < N; ++alpha)
                 occ->set(0, k, alpha, nos.occupations[k * N + alpha]);
         record("SSR NATURAL OCCUPATIONS", occ);
@@ -7539,7 +7637,7 @@ void REKS::register_natural_wfn_variables(
         }
     }
 
-    for (int k = 0; k < n_si; ++k) {
+    for (int k = 0; k < n_rep; ++k) {
         const std::string suf_S = " STATE=" + std::to_string(k);
 
         // rho^(k): active-basis pre-diag, symmetric.
@@ -7728,7 +7826,8 @@ void REKS::print_fon_table(const reks::studio::Cassette& cassette) const {
     const int rule_w = label_w + cell_w * n_active + 4;
     const std::string rule(rule_w, '-');
 
-    outfile->Printf("\n    Fractional Occupation Numbers (active orbitals)\n");
+    outfile->Printf("\n    %s Fractional Occupation Numbers (active orbitals)\n",
+                    reks::report::next_table_tag().c_str());
     outfile->Printf("    %s\n", rule.c_str());
 
     for (size_t i = 0; i < scheme_tags.size(); ++i) {
