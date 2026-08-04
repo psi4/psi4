@@ -3,6 +3,8 @@
 import os
 import shutil
 
+import numpy as np
+
 TEST_NAME  = 'h4-names_g0_3sa_9si_names'
 R_VALUES   = [1.0]
 N_ATOMS    = 4
@@ -15,9 +17,11 @@ ATOL_E    = 1e-07
 ATOL_E_SI = 1e-05
 ATOL_FON  = 1e-05
 ATOL_GRAD = 1e-05
+ATOL_INV  = 1e-06
+ATOL_S    = 1e-09
 PENALTY_TOL = 0.05
 
-REF = {'cold': {'R=1.0000': {'E_sa': -1.9020639114557278, 'n_iter': 20, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.9999968590115482, 'm1_1_3': 1.9999999230233572, 'n0_0_3': 1.99999999, 'n0_1_2': 1.999738601229638, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.250113555578599, 'K0_S1': -1.9480255950207284, 'K0_S2': -1.8155754679377027, 'K0_S3': -1.7209087233951588, 'K0_S4': -1.6572033145126355, 'K0_S5': -1.5112769751645792, 'K0_S6': -1.2376750142114519, 'K0_S7': -1.1372078092614342, 'K0_S8': -0.7238693078859075}}}}
+REF = {'cold': {'R=1.0000': {'E_sa': -1.902063911455694, 'n_iter': 20, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.9999968590139163, 'm1_1_3': 1.999999923023268, 'n0_0_3': 1.99999999, 'n0_1_2': 1.9997386013718603, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.250113530067717, 'K0_S1': -1.9480255744515438, 'K0_S2': -1.815575517137443, 'K0_S3': -1.7209087252351285, 'K0_S4': -1.6572032777149932, 'K0_S5': -1.5112769794961058, 'K0_S6': -1.2376750355406714, 'K0_S7': -1.1372078235525296, 'K0_S8': -0.7238693234726803}, 'postscf_inv': {'K0_adiabD': 0.0, 'K0_aoOrtho': 9.091763597659089e-15, 'K0_cSc': 1.1102230246251565e-15, 'K0_muDiff': 8.470329472543003e-22, 'K0_resid': 1.2021866725898141e-15, 'K0_rhoTr': 5.329070518200751e-15, 'K0_uDiag': 1.6526936459221774e-15, 'K0_uOrtho': 1.1659721532193081e-15}, 'meta': {'K0_ncore': 0.0, 'K0_sector': 0.0, 'g': 2.0, 'n_act_e': 4.0, 'n_act_o': 4.0, 'n_sec': 1.0, 'saw_0': 0.3333333333333333, 'saw_1': 0.3333333333333333, 'saw_2': 0.3333333333333333, 'scheme': 0.0, 'w_pps': 0.3333333333333333}}}}
 
 
 def make_mol(R):
@@ -139,6 +143,137 @@ def _collect_e_si(wfn):
     return out
 
 
+def _n_active(wfn):
+    if wfn.has_scalar_variable("REKS N ACTIVE ORBITALS"):
+        return int(round(wfn.scalar_variable("REKS N ACTIVE ORBITALS")))
+    return 0
+
+
+def _state_array(wfn, s, base, k, K):
+    nm = _sec_name(s, f"{base} STATE={k} K={K}")
+    if not wfn.has_array_variable(nm):
+        return None
+    return wfn.array_variable(nm).np
+
+
+def _collect_meta(wfn):
+    out = {}
+    for k, label in (
+        ("REKS N ACTIVE ELECTRONS", "n_act_e"),
+        ("REKS N ACTIVE ORBITALS",  "n_act_o"),
+        ("REKS SCHEME",             "scheme"),
+        ("REKS G",                  "g"),
+        ("REKS W_PPS",              "w_pps"),
+        ("REKS N SECTORS",          "n_sec"),
+    ):
+        if wfn.has_scalar_variable(k):
+            out[label] = float(wfn.scalar_variable(k))
+    if wfn.has_array_variable("REKS SA_WEIGHTS"):
+        saw = wfn.array_variable("REKS SA_WEIGHTS").np.flatten()
+        for i in range(len(saw)):
+            out[f"saw_{i}"] = float(saw[i])
+    n_sec = _n_sectors(wfn)
+    for K in _si_K_list(wfn):
+        s = _sector_of_K(wfn, K, n_sec)
+        out[f"K{K}_sector"] = float(s)
+        nm = _sec_name(s, f"REKS NCORE K={K}")
+        if wfn.has_array_variable(nm):
+            out[f"K{K}_ncore"] = float(wfn.array_variable(nm).np.flatten()[0])
+    return out
+
+
+def _collect_postscf_inv(wfn):
+    """Deviations of the postSCF identities, each zero by construction.
+
+    Ties the gauge-dependent arrays (SI eigenvectors, natural orbitals, RDMs)
+    to gauge-free data, so an indexing or striding regression moves an entry
+    from ~1e-14 to O(1). Their own values cannot be compared: the eigenvector
+    sign, the degenerate-subspace rotation and the active-MO sign are arbitrary.
+    """
+    out = {}
+    n_sec = _n_sectors(wfn)
+    N = _n_active(wfn)
+    n_act_e = (float(wfn.scalar_variable("REKS N ACTIVE ELECTRONS"))
+               if wfn.has_scalar_variable("REKS N ACTIVE ELECTRONS") else None)
+    S_ao = wfn.S().np
+    eye = np.eye(N) if N > 0 else None
+
+    for K in _si_K_list(wfn):
+        s = _sector_of_K(wfn, K, n_sec)
+        pfx = f"K{K}"
+
+        nmC = _sec_name(s, f"SSR COEFFICIENTS K={K}")
+        nmH = _sec_name(s, f"SSR HAMILTONIAN K={K}")
+        nmS = _sec_name(s, f"SSR OVERLAP K={K}")
+        nmE = _sec_name(s, f"SSR ENERGIES K={K}")
+        if all(wfn.has_array_variable(x) for x in (nmC, nmH, nmS, nmE)):
+            C = wfn.array_variable(nmC).np
+            H = wfn.array_variable(nmH).np
+            S = wfn.array_variable(nmS).np
+            E = wfn.array_variable(nmE).np.flatten()
+            mask = _physical_mask(wfn, K, len(E), s)
+            d_norm = 0.0
+            d_res = 0.0
+            for I in range(min(C.shape[0], len(E))):
+                if not mask[I]:
+                    continue
+                c = C[I]
+                Sc = S @ c
+                d_norm = max(d_norm, abs(float(c @ Sc) - 1.0))
+                d_res = max(d_res, float(np.linalg.norm(H @ c - E[I] * Sc)))
+            out[pfx + "_cSc"] = d_norm
+            out[pfx + "_resid"] = d_res
+
+        occ_nm = _sec_name(s, f"SSR NATURAL OCCUPATIONS K={K}")
+        if N > 0 and wfn.has_array_variable(occ_nm):
+            occ = wfn.array_variable(occ_nm).np
+            n_si = occ.shape[0]
+            mask = _physical_mask(wfn, K, n_si, s)
+            adiab_nm = _sec_name(s, f"SSR 1-RDM ADIABATIC K={K}")
+            adiab = (wfn.array_variable(adiab_nm).np
+                     if wfn.has_array_variable(adiab_nm) else None)
+            n_ad = int(round(adiab.shape[0] ** 0.5)) if adiab is not None else 0
+            d_u = d_ud = d_ao = d_tr = d_ad = -1.0
+            for k in range(n_si):
+                if not mask[k]:
+                    continue
+                U = _state_array(wfn, s, "SSR NATURAL ORBITALS ACTIVE", k, K)
+                rho = _state_array(wfn, s, "SSR 1-RDM ACTIVE", k, K)
+                C_no = _state_array(wfn, s, "SSR NATURAL ORBITALS AO", k, K)
+                if U is not None:
+                    d_u = max(d_u, float(np.linalg.norm(U.T @ U - eye)))
+                    if rho is not None:
+                        d_ud = max(d_ud,
+                                   float(np.linalg.norm(rho @ U - U * occ[k])))
+                if C_no is not None:
+                    d_ao = max(d_ao,
+                               float(np.linalg.norm(C_no.T @ S_ao @ C_no - eye)))
+                if rho is not None:
+                    if n_act_e is not None:
+                        d_tr = max(d_tr, abs(float(np.trace(rho)) - n_act_e))
+                    if adiab is not None and k < n_ad:
+                        blk = adiab[k * n_ad + k].reshape(N, N)
+                        d_ad = max(d_ad, float(np.linalg.norm(blk - rho)))
+            for label, v in (("_uOrtho", d_u), ("_uDiag", d_ud),
+                             ("_aoOrtho", d_ao), ("_rhoTr", d_tr),
+                             ("_adiabD", d_ad)):
+                if v >= 0.0:
+                    out[pfx + label] = v
+
+        nmP = _sec_name(s, f"SSR PERMANENT DIPOLES K={K}")
+        nmD = _sec_name(s, f"SSR DIFFERENCE DIPOLES K={K}")
+        if wfn.has_array_variable(nmP) and wfn.has_array_variable(nmD):
+            mu = wfn.array_variable(nmP).np
+            dd = wfn.array_variable(nmD).np
+            d_md = 0.0
+            for I in range(1, min(mu.shape[0], dd.shape[0] + 1)):
+                for c in range(3):
+                    d_md = max(d_md,
+                               abs(float(mu[I, c] - mu[0, c] - dd[I - 1, c])))
+            out[pfx + "_muDiff"] = d_md
+    return out
+
+
 def run_point(R, mode, prev_backup):
     psi4.core.set_output_file(
         os.path.join(OUT_DIR, f"{mode}_R{R:.4f}.out"), False
@@ -171,6 +306,8 @@ def run_point(R, mode, prev_backup):
         "n_iter": int(wfn.iteration_),
         "fon":    _collect_fons(wfn),
         "E_si":   _collect_e_si(wfn),
+        "meta":   _collect_meta(wfn),
+        "postscf_inv": _collect_postscf_inv(wfn),
     }
     if grad:
         rec["grad"] = grad
@@ -205,6 +342,18 @@ def _check(prefix, rec, ref):
         if got is None:
             raise AssertionError(f"{prefix} grad[{k}] missing")
         compare_values(v, got, ATOL_GRAD, f"{prefix} grad[{k}]")  #TEST
+    for k, v in ref.get("meta", {}).items():
+        got = rec["meta"].get(k)
+        if got is None:
+            raise AssertionError(f"{prefix} meta[{k}] missing")
+        compare_values(v, got, ATOL_S, f"{prefix} meta[{k}]")  #TEST
+    # Identity deviations: zero by construction, so the reference value is the
+    # floor and any indexing regression lands orders of magnitude above it.
+    for k, v in ref.get("postscf_inv", {}).items():
+        got = rec["postscf_inv"].get(k)
+        if got is None:
+            raise AssertionError(f"{prefix} postscf_inv[{k}] missing")
+        compare_values(v, got, ATOL_INV, f"{prefix} postscf_inv[{k}]")  #TEST
     # Set equality: no extra physical SI state may appear (rank-increase
     # regression). rec E_si uses the same penalty filter as REF, so any key in
     # rec but not REF is a genuinely new physical eigenstate, not a sentinel.

@@ -70,6 +70,9 @@ class ActiveEriTiles {
     std::vector<std::pair<int,int>> keys_;
     /// tiles_[p][i*N + j] == (ij|kl) for keys_[p]; size N*N row-major.
     std::vector<std::vector<double>> tiles_;
+    /// tile_of_[k*N + l] == index into keys_/tiles_, -1 when the pair is unregistered.
+    /// Symmetric in (k,l), N*N ints; avoids a search over keys_ per lookup.
+    std::vector<int> tile_of_;
 
    public:
     ActiveEriTiles() = default;

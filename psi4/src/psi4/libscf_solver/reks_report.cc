@@ -33,6 +33,7 @@
 #include "psi4/libpsi4util/exception.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <numeric>
 #include <string>
 #include <utility>
@@ -523,9 +524,18 @@ void print_si_matrix(const studio::Cassette&      cassette,
     const int nblocks = (nsi + ncol - 1) / ncol;
     const bool use_slice = static_cast<int>(K_indices.size()) == nsi;
 
-    auto label_at = [&](int i) -> std::string {
-        const int K = use_slice ? K_indices[i] : i;
-        return si_config_name(cassette, K);
+    std::vector<std::string> labels(nsi);
+    for (int i = 0; i < nsi; ++i)
+        labels[i] = si_config_name(cassette, use_slice ? K_indices[i] : i);
+
+    // One Printf per row: PsiOutStream::Printf flushes the stream on every call, so a
+    // per-cell call costs one write(2) per number.
+    std::string line;
+    line.reserve(static_cast<size_t>(ncol + 1) * 16 + 8);
+    char cell[64];
+    auto pad_label = [&](const std::string& lbl) {
+        line.append(lbl);
+        if (lbl.size() < 12) line.append(12 - lbl.size(), ' ');
     };
 
     outfile->Printf("\n    %s (%dx%d)\n", title, nsi, nsi);
@@ -533,17 +543,26 @@ void print_si_matrix(const studio::Cassette&      cassette,
     for (int b = 0; b < nblocks; ++b) {
         const int j0 = b * ncol;
         const int j1 = std::min(j0 + ncol, nsi);
-        outfile->Printf("      %-12s", "");
+
+        line.assign("      ");
+        line.append(12, ' ');
         for (int j = j0; j < j1; ++j) {
-            outfile->Printf("  %12s", label_at(j).c_str());
+            snprintf(cell, sizeof(cell), "  %12s", labels[j].c_str());
+            line.append(cell);
         }
-        outfile->Printf("\n");
+        line.push_back('\n');
+        outfile->Printf(line);
+
         for (int i = 0; i < nsi; ++i) {
-            outfile->Printf("      %-12s", label_at(i).c_str());
+            line.assign("      ");
+            pad_label(labels[i]);
+            const double* row = &M[static_cast<size_t>(i) * nsi];
             for (int j = j0; j < j1; ++j) {
-                outfile->Printf("  %+12.6f", M[i * nsi + j]);
+                snprintf(cell, sizeof(cell), "  %+12.6f", row[j]);
+                line.append(cell);
             }
-            outfile->Printf("\n");
+            line.push_back('\n');
+            outfile->Printf(line);
         }
         if (b + 1 < nblocks) outfile->Printf("\n");
     }

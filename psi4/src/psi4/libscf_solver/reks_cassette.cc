@@ -240,15 +240,6 @@ void Cassette::compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
     eval_rdm_block(bp, *r, fons, ctx, block_out, N_active);
 }
 
-// B50-damped pairs are the ones with has_scaling set on their pair record.
-bool Cassette::has_b50_pair(int K_i, int K_j) const {
-    int a = K_i, b = K_j;
-    if (a > b) std::swap(a, b);
-    const coupling::PairCoupling* p = find_pair(catalog_.pairs(),
-                                                catalog_.data->n_pairs, a, b);
-    return p && p->has_scaling;
-}
-
 IntSpan Cassette::config_microstate_writes(int K) const {
     return catalog_.diag_deps_view(catalog_.base, K).microstate_writes;
 }

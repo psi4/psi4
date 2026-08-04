@@ -77,57 +77,59 @@ void build_hamiltonian(const studio::Reel&                 reel,
         H[i * n + i] = E_K;
     }
 
-    // Pair lookup by global (K_lo, K_hi); -1 = no coupling tables (H_ij = 0).
-    const int n_configs = si_cassette.n_configs();
-    std::vector<int> pair_of(
-        static_cast<size_t>(n_configs) * n_configs, -1);
-    for (int p = 0; p < si_cassette.n_pairs(); ++p) {
-        const studio::coupling::PairCoupling& pe = si_cassette.pairs()[p];
-        pair_of[static_cast<size_t>(pe.K_i) * n_configs + pe.K_j] = p;
+    // Off-diagonals: walk the catalog's CSR pair rows for this cassette's configs. Pairs are
+    // stored once, in the row of the lower global key, so visiting row K_i for each cassette
+    // entry reaches every coupled pair exactly once whatever order K_indices happens to be in.
+    // Uncoupled (i,j) keep the 0.0 from assign(). B50 damping uses only the diagonal (already
+    // filled above) and the pair's has_scaling flag.
+    const bool b50_active = hf_exchange_fraction < 1.0 - 1e-10;
+    constexpr double b50_p1 = 0.619;
+    constexpr double b50_p2 = 3.27;
+
+    const int* row_ptr = si_cassette.pair_row_ptr();
+    const studio::coupling::PairCoupling* pair_pool = si_cassette.pairs();
+
+    // Global config id -> cassette-local index, sized on the span K_indices covers.
+    int K_lo = si_cassette.K_indices[0];
+    int K_hi = K_lo;
+    for (int k : si_cassette.K_indices) {
+        if (k < K_lo) K_lo = k;
+        if (k > K_hi) K_hi = k;
     }
+    std::vector<int> local_of(static_cast<size_t>(K_hi - K_lo + 1), -1);
+    for (int i = 0; i < n; ++i) local_of[si_cassette.K_indices[i] - K_lo] = i;
+
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
-        for (int j = i + 1; j < n; ++j) {
-            const int K_j = si_cassette.K_indices[j];
-            const int lo = (K_i < K_j) ? K_i : K_j;
-            const int hi = (K_i < K_j) ? K_j : K_i;
-            const int p = pair_of[static_cast<size_t>(lo) * n_configs + hi];
-            double H_ij = 0.0;
-            if (p >= 0) {
-                H_ij = studio::coupling::eval_pair_H(
-                    si_cassette.pairs()[p], si_cassette.pair_win(), si_cassette.fon_pool(),
-                    si_cassette.fon_idx(),
-                    si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
-                    si_cassette.e_val_pool(),
-                    si_cassette.fock_idxpart(), si_cassette.fock_valpart(),
-                    si_cassette.fock_pack(),
-                    si_cassette.eri_idxpart(), si_cassette.eri_valpart(),
-                    si_cassette.eri_pack(),
-                    si_cassette.lagr_row_pool(), fons, E_L,
-                    *F_arows_a_L, *F_arows_b_L, *active_mo_indices,
-                    *active_eri, lagrangians);
-            }
-            H[i * n + j] = H_ij;
-            H[j * n + i] = H_ij;
-        }
-    }
+        for (int p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
+            const studio::coupling::PairCoupling& pe = pair_pool[p];
+            const int K_j = (pe.K_i == K_i) ? pe.K_j : pe.K_i;
+            if (K_j < K_lo || K_j > K_hi) continue;
+            const int j = local_of[K_j - K_lo];
+            if (j < 0 || j == i) continue;
 
-    // B50 off-diagonal damping for has_b50_pair couplings under fractional HF
-    // exchange: H_ij *= p1 * exp(-p2 * dE^4), dE = H_ii - H_jj.
-    if (hf_exchange_fraction < 1.0 - 1e-10) {
-        constexpr double p1 = 0.619;
-        constexpr double p2 = 3.27;
-        for (int i = 0; i < n; ++i) {
-            const int K_i = si_cassette.K_indices[i];
-            for (int j = i + 1; j < n; ++j) {
-                const int K_j = si_cassette.K_indices[j];
-                if (!si_cassette.has_b50_pair(K_i, K_j)) continue;
+            double H_ij = studio::coupling::eval_pair_H(
+                pe, si_cassette.pair_win(), si_cassette.fon_pool(),
+                si_cassette.fon_idx(),
+                si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
+                si_cassette.e_val_pool(),
+                si_cassette.fock_idxpart(), si_cassette.fock_valpart(),
+                si_cassette.fock_pack(),
+                si_cassette.eri_idxpart(), si_cassette.eri_valpart(),
+                si_cassette.eri_pack(),
+                si_cassette.lagr_row_pool(), fons, E_L,
+                *F_arows_a_L, *F_arows_b_L, *active_mo_indices,
+                *active_eri, lagrangians);
+
+            // H_ij *= p1 * exp(-p2 * dE^4), dE = H_ii - H_jj.
+            if (b50_active && pe.has_scaling) {
                 const double dE = H[i * n + i] - H[j * n + j];
                 const double dE4 = dE * dE * dE * dE;
-                const double scale = p1 * std::exp(-p2 * dE4);
-                H[i * n + j] *= scale;
-                H[j * n + i] *= scale;
+                H_ij *= b50_p1 * std::exp(-b50_p2 * dE4);
             }
+
+            H[i * n + j] = H_ij;
+            H[j * n + i] = H_ij;
         }
     }
 }
@@ -145,8 +147,30 @@ void build_overlap(const studio::Reel&      reel,
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
         S[i * n + i] = si_cassette.compute_S_overlap(K_i, K_i, fons);
-        for (int j = i + 1; j < n; ++j) {
-            const int K_j = si_cassette.K_indices[j];
+    }
+
+    // Off-diagonals: only configs joined by a catalog pair can overlap, a few percent of
+    // the (i,j) grid. Walk the CSR pair rows for this cassette's configs.
+    const int* row_ptr = si_cassette.pair_row_ptr();
+    const studio::coupling::PairCoupling* pair_pool = si_cassette.pairs();
+
+    int K_lo = si_cassette.K_indices[0];
+    int K_hi = K_lo;
+    for (int k : si_cassette.K_indices) {
+        if (k < K_lo) K_lo = k;
+        if (k > K_hi) K_hi = k;
+    }
+    std::vector<int> local_of(static_cast<size_t>(K_hi - K_lo + 1), -1);
+    for (int i = 0; i < n; ++i) local_of[si_cassette.K_indices[i] - K_lo] = i;
+
+    for (int i = 0; i < n; ++i) {
+        const int K_i = si_cassette.K_indices[i];
+        for (int p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
+            const studio::coupling::PairCoupling& pe = pair_pool[p];
+            const int K_j = (pe.K_i == K_i) ? pe.K_j : pe.K_i;
+            if (K_j < K_lo || K_j > K_hi) continue;
+            const int j = local_of[K_j - K_lo];
+            if (j < 0 || j == i) continue;
             const double S_ij = si_cassette.compute_S_overlap(K_i, K_j, fons);
             S[i * n + j] = S_ij;
             S[j * n + i] = S_ij;

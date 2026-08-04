@@ -31,6 +31,7 @@
 #include "psi4/libpsi4util/exception.h"
 #include "psi4/libqt/qt.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 
@@ -116,21 +117,34 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
     // factored into two row-major GEMMs over the flattened (L,pq) / pq trailing axes:
     //   T[I][L][pq]         = sum_K c[I][K] rho_diab[K][L][pq]   (one GEMM, rho_diab as n_si x row)
     //   rho_adiab[I][J][pq] = sum_L c[J][L] T[I][L][pq]          (one GEMM per I, T_I as n_si x N2)
-    // Null-space rows/blocks (I or J >= n_phys) stay at the 0.0 init.
-    std::vector<double> rho_adiab(
-        static_cast<size_t>(n_si) * n_si * N2, 0.0);
+    // Only physical I,J carry a transform, so the result is stored at block-row stride n_phys.
+    const size_t out_row = static_cast<size_t>(n_phys) * N2;
+    std::vector<double> rho_adiab(static_cast<size_t>(n_phys) * out_row, 0.0);
     if (n_phys < 1 || N2 == 0) return rho_adiab;
 
     const int row = n_si * static_cast<int>(N2);
     double* coeffs = const_cast<double*>(sir.coeffs.data());  // C_DGEMM needs non-const; not modified.
-    std::vector<double> T(static_cast<size_t>(n_phys) * row);
-    C_DGEMM('N', 'N', n_phys, row, n_si, 1.0, coeffs, n_si,
-            const_cast<double*>(rho_diab.data()), row, 0.0, T.data(), row);
-    for (int I = 0; I < n_phys; ++I) {
-        C_DGEMM('N', 'N', n_phys, static_cast<int>(N2), n_si, 1.0, coeffs, n_si,
-                T.data() + static_cast<size_t>(I) * row, static_cast<int>(N2),
-                0.0, &rho_adiab[static_cast<size_t>(I) * row],
-                static_cast<int>(N2));
+
+    // T holds only a band of I at a time: the full n_phys x row intermediate reaches GB scale
+    // once n_si passes ~10^3, while a band keeps the working set inside kTBandBytes.
+    constexpr size_t kTBandBytes = 128u << 20;
+    const size_t row_bytes = static_cast<size_t>(row) * sizeof(double);
+    int band = static_cast<int>(kTBandBytes / (row_bytes ? row_bytes : 1));
+    if (band < 1) band = 1;
+    if (band > n_phys) band = n_phys;
+
+    std::vector<double> T(static_cast<size_t>(band) * row);
+    for (int I0 = 0; I0 < n_phys; I0 += band) {
+        const int nb = std::min(band, n_phys - I0);
+        C_DGEMM('N', 'N', nb, row, n_si, 1.0,
+                coeffs + static_cast<size_t>(I0) * n_si, n_si,
+                const_cast<double*>(rho_diab.data()), row, 0.0, T.data(), row);
+        for (int b = 0; b < nb; ++b) {
+            C_DGEMM('N', 'N', n_phys, static_cast<int>(N2), n_si, 1.0, coeffs, n_si,
+                    T.data() + static_cast<size_t>(b) * row, static_cast<int>(N2),
+                    0.0, &rho_adiab[static_cast<size_t>(I0 + b) * out_row],
+                    static_cast<int>(N2));
+        }
     }
     return rho_adiab;
 }

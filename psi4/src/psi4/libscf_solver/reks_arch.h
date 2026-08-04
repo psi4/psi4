@@ -427,13 +427,21 @@ struct Catalog {
 
     template <class T>
     const T* pool_(const uint8_t* b, uint32_t off, int count) const {
-        return count > 0 ? reinterpret_cast<const T*>(b + off) : nullptr;  // null sentinel
+        return count > 0 ? reinterpret_cast<const T*>(b + off) : nullptr;
     }
 
     const Microstate*             microstates() const { return microstates_; }
     const DiagDeps*               diag_deps()   const { return diag_deps_; }
     const coupling::PairCoupling* pairs()       const { return pairs_; }
     const int*                    pair_win()    const { return pair_win_; }
+
+    /// CSR row pointer over K_i into pairs(): pair p of row K lies in
+    /// [pair_row_ptr()[K], pair_row_ptr()[K+1]), with K_j ascending inside a row.
+    /// Null when the blob carries no row pointer.
+    const int* pair_row_ptr() const {
+        if (base == nullptr || data == nullptr || data->n_pair_rows <= 0) return nullptr;
+        return reinterpret_cast<const int*>(base + data->off_pair_row_ptr);
+    }
 
     const GeminalTemplate* geminal_templates(const uint8_t* b) const { return pool_<GeminalTemplate>(b, data->off_geminal_templates, data->n_geminals); }
     const LagrangianPair*  lagrangian_pairs(const uint8_t* b)  const { return pool_<LagrangianPair>(b, data->off_lagrangian_pairs, data->n_lagrangian_pairs); }

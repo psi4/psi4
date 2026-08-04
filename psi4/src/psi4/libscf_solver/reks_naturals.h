@@ -37,14 +37,15 @@ namespace naturals {
 
 /// Per-state natural occupations + orbitals from the active-block 1-RDM.
 /// For each physical state k in [0, sir.n_physical) (null-space states dropped):
-///   rho^(k) = sum_{I,J} c_I^(k) c_J^(k) rho_diab[I,J]
-/// rho^(k) and each rho_diab[I,J] are N x N active blocks (N = n_active_orbitals);
-/// c_I^(k) = sir.coeffs[k*sir.n_states + I], I,J over config space [0, sir.n_states).
+///   rho^(k) = rho_adiab[k,k]
+/// rho_adiab is the adiabatic 1-RDM from rdm::adiabatic, block-row stride n_physical:
+///   rho_adiab[(I*n_physical + J)*N*N + p*N + q], N = n_active_orbitals.
 /// Result is sized to n_physical states; occupations sorted descending.
 ///
-/// Returns an empty result when sir.n_states < 1.
+/// Returns an empty result when sir.n_states < 1 or n_physical < 1.
+/// Throws when rho_adiab is not sized n_physical^2 * N^2.
 reks::StateNaturalOrbitals
-compute(const std::vector<double>& rho_diab,
+compute(const std::vector<double>& rho_adiab,
         const studio::Cassette&  si_cassette,
         const reks::SIResult& sir);
 

@@ -670,8 +670,8 @@ class REKS : public HF {
         std::vector<std::array<double, 3>> perm_dipole;   ///< [n_si], atomic units
         std::vector<std::array<double, 3>> trans_dipole;  ///< [n_pairs], atomic units
         std::vector<double> osc_str;                      ///< [n_pairs]
-        /// Adiabatic 1-RDM tensor over physical states, config-space stride n_si:
-        /// block [I*n_si+J]*N_act^2. Diagonal (I=J) = permanent state density;
+        /// Adiabatic 1-RDM tensor over physical states, block-row stride n_physical:
+        /// block [I*n_physical+J]*N_act^2. Diagonal (I=J) = permanent state density;
         /// off-diagonal (I!=J) = transition 1-RDM. Empty when no diabatic RDM.
         std::vector<double> rho_adiab;
     };
@@ -726,11 +726,11 @@ class REKS : public HF {
                                    bool primary_alias,
                                    const std::vector<double>& rho_diab);
 
-    /// Pure; returns empty when SI data is missing or fill_diabatic_RDM unavailable.
-    /// rho_diab is the diabatic 1-RDM tensor.
+    /// Pure; returns empty when SI data is missing or the catalog carries no diabatic RDM.
+    /// rho_adiab is the adiabatic 1-RDM tensor from rdm::adiabatic.
     reks::StateNaturalOrbitals compute_state_natural(
         const reks::studio::Cassette& cassette, const reks::SIResult& sir,
-        const std::vector<double>& rho_diab) const;
+        const std::vector<double>& rho_adiab) const;
 
     /// Tables A (full SI eigenvector) + B (per-state FONs / NOs) + integrity block.
     void print_state_natural(const reks::StateNaturalOrbitals& nos, int K,

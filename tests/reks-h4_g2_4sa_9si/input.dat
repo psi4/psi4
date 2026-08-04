@@ -3,6 +3,8 @@
 import os
 import shutil
 
+import numpy as np
+
 TEST_NAME  = 'h4_g2_4sa_9si'
 R_VALUES   = [2.3, 2.35, 2.4, 2.45]
 N_ATOMS    = 4
@@ -15,9 +17,11 @@ ATOL_E    = 1e-07
 ATOL_E_SI = 1e-05
 ATOL_FON  = 1e-05
 ATOL_GRAD = 1e-05
+ATOL_INV  = 1e-06
+ATOL_S    = 1e-09
 PENALTY_TOL = 0.05
 
-REF = {'cold': {'R=2.3000': {'E_sa': -1.8333172593937852, 'n_iter': 13, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.644475217892945, 'm1_1_3': 1.698000789994662, 'n0_0_3': 1.8712667624907768, 'n0_1_2': 1.5430362999210154, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0102145585200333, 'K0_S1': -1.7874772862684247, 'K0_S2': -1.763818899890935, 'K0_S3': -1.7513101430514308, 'K0_S4': -1.715863407651764, 'K0_S5': -1.6931823238723376, 'K0_S6': -1.6929533718254257, 'K0_S7': -1.57829232654108, 'K0_S8': -1.389089842074003}}, 'R=2.3500': {'E_sa': -1.8297163441390372, 'n_iter': 12, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.6215700063541885, 'm1_1_3': 1.67039985521924, 'n0_0_3': 1.8395085465703511, 'n0_1_2': 1.5224376804061368, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0088801853565705, 'K0_S1': -1.781502112413401, 'K0_S2': -1.757190656488899, 'K0_S3': -1.7488988662281921, 'K0_S4': -1.7138855241478723, 'K0_S5': -1.6944894972585849, 'K0_S6': -1.6898545723849137, 'K0_S7': -1.5778710425638245, 'K0_S8': -1.390684679729717}}, 'R=2.4000': {'E_sa': -1.8262344794935441, 'n_iter': 12, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.5990027226838812, 'm1_1_3': 1.6434045234172634, 'n0_0_3': 1.8089350756204836, 'n0_1_2': 1.502232088948845, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0075194209499183, 'K0_S1': -1.776005778721924, 'K0_S2': -1.7509630625808759, 'K0_S3': -1.7465448965173642, 'K0_S4': -1.712045344706297, 'K0_S5': -1.695693995572367, 'K0_S6': -1.6865418408815613, 'K0_S7': -1.5772844619377808, 'K0_S8': -1.3915917975479508}}, 'R=2.4500': {'E_sa': -1.822873433375108, 'n_iter': 13, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.5767462391326663, 'm1_1_3': 1.6169449763071524, 'n0_0_3': 1.7795032269535394, 'n0_1_2': 1.4824135899109696, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0061758033365265, 'K0_S1': -1.7709177938131677, 'K0_S2': -1.7451402184400793, 'K0_S3': -1.7442455460312618, 'K0_S4': -1.710411888075241, 'K0_S5': -1.6966432512794614, 'K0_S6': -1.683036659938252, 'K0_S7': -1.5765688511131637, 'K0_S8': -1.3919600496174083}}}, 'read': {'R=2.3500': {'E_sa': -1.8297163441994568, 'n_iter': 9, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.6215704035362426, 'm1_1_3': 1.6703869898216404, 'n0_0_3': 1.8395075593105497, 'n0_1_2': 1.5224365721566484, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.008880242130134, 'K0_S1': -1.7814996687418838, 'K0_S2': -1.7571911203019965, 'K0_S3': -1.7488993514446343, 'K0_S4': -1.7138857664394036, 'K0_S5': -1.6944889322978263, 'K0_S6': -1.6898542465396973, 'K0_S7': -1.5778712459729927, 'K0_S8': -1.3906826475997276}}, 'R=2.4000': {'E_sa': -1.8262344795591061, 'n_iter': 9, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.59900452424848, 'm1_1_3': 1.6433905921619973, 'n0_0_3': 1.8089344685519566, 'n0_1_2': 1.5022309369349494, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.00751937774177, 'K0_S1': -1.7760033001177387, 'K0_S2': -1.7509636859830158, 'K0_S3': -1.7465454697328602, 'K0_S4': -1.7120458546251527, 'K0_S5': -1.6956933267654688, 'K0_S6': -1.6865415687650473, 'K0_S7': -1.5772849670862437, 'K0_S8': -1.3915895864648238}}, 'R=2.4500': {'E_sa': -1.8228734333923031, 'n_iter': 9, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.5767410336158536, 'm1_1_3': 1.616951770729363, 'n0_0_3': 1.7795022972227699, 'n0_1_2': 1.4824136663607763, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0061762237941863, 'K0_S1': -1.7709183390938796, 'K0_S2': -1.7451391255449178, 'K0_S3': -1.7442464151997719, 'K0_S4': -1.7104106437527788, 'K0_S5': -1.6966436906305558, 'K0_S6': -1.6830365882534355, 'K0_S7': -1.5765673678110492, 'K0_S8': -1.3919622748947917}}}}
+REF = {'cold': {'R=2.3000': {'E_sa': -1.8333172593937836, 'n_iter': 13, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.644475217893089, 'm1_1_3': 1.698000790003789, 'n0_0_3': 1.871266762490772, 'n0_1_2': 1.543036299921017, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.010214558520041, 'K0_S1': -1.787477286268464, 'K0_S2': -1.7638188998909334, 'K0_S3': -1.7513101430512203, 'K0_S4': -1.7158634076518653, 'K0_S5': -1.6931823238723063, 'K0_S6': -1.692953371825423, 'K0_S7': -1.578292326541119, 'K0_S8': -1.3890898420740416}, 'postscf_inv': {'K0_adiabD': 0.0, 'K0_aoOrtho': 4.380251141059187e-15, 'K0_cSc': 1.1102230246251565e-15, 'K0_muDiff': 5.169878828456423e-26, 'K0_resid': 9.7266450453839e-16, 'K0_rhoTr': 6.217248937900877e-15, 'K0_uDiag': 1.5612273390598096e-15, 'K0_uOrtho': 1.228623510622237e-15}, 'meta': {'K0_ncore': 0.0, 'K0_sector': 0.0, 'g': 2.0, 'n_act_e': 4.0, 'n_act_o': 4.0, 'n_sec': 1.0, 'saw_0': 0.25, 'saw_1': 0.25, 'saw_2': 0.25, 'scheme': 0.0, 'w_pps': 0.25}}, 'R=2.3500': {'E_sa': -1.8297163441390418, 'n_iter': 12, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.621570006354187, 'm1_1_3': 1.6703998552192334, 'n0_0_3': 1.8395085465703442, 'n0_1_2': 1.5224376804061448, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0088801853565763, 'K0_S1': -1.7815021124134043, 'K0_S2': -1.7571906564889006, 'K0_S3': -1.748898866228197, 'K0_S4': -1.713885524147874, 'K0_S5': -1.6944894972585895, 'K0_S6': -1.6898545723849194, 'K0_S7': -1.5778710425638283, 'K0_S8': -1.3906846797297177}, 'postscf_inv': {'K0_adiabD': 0.0, 'K0_aoOrtho': 7.144334666833849e-15, 'K0_cSc': 2.4424906541753444e-15, 'K0_muDiff': 1.6155871338926322e-27, 'K0_resid': 1.2785257709854094e-15, 'K0_rhoTr': 8.881784197001252e-15, 'K0_uDiag': 1.2575635397715258e-15, 'K0_uOrtho': 8.401869957020272e-16}, 'meta': {'K0_ncore': 0.0, 'K0_sector': 0.0, 'g': 2.0, 'n_act_e': 4.0, 'n_act_o': 4.0, 'n_sec': 1.0, 'saw_0': 0.25, 'saw_1': 0.25, 'saw_2': 0.25, 'scheme': 0.0, 'w_pps': 0.25}}, 'R=2.4000': {'E_sa': -1.8262344794935483, 'n_iter': 12, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.599002722683882, 'm1_1_3': 1.6434045234172627, 'n0_0_3': 1.8089350756204838, 'n0_1_2': 1.5022320889488388, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0075194209499245, 'K0_S1': -1.7760057787219283, 'K0_S2': -1.7509630625808803, 'K0_S3': -1.7465448965173678, 'K0_S4': -1.7120453447063013, 'K0_S5': -1.6956939955723707, 'K0_S6': -1.6865418408815631, 'K0_S7': -1.577284461937785, 'K0_S8': -1.391591797547954}, 'postscf_inv': {'K0_adiabD': 0.0, 'K0_aoOrtho': 6.564224831969139e-15, 'K0_cSc': 1.1102230246251565e-15, 'K0_muDiff': 6.462348535570529e-27, 'K0_resid': 1.325457041310773e-15, 'K0_rhoTr': 3.552713678800501e-15, 'K0_uDiag': 1.288550184737808e-15, 'K0_uOrtho': 9.8434141950103e-16}, 'meta': {'K0_ncore': 0.0, 'K0_sector': 0.0, 'g': 2.0, 'n_act_e': 4.0, 'n_act_o': 4.0, 'n_sec': 1.0, 'saw_0': 0.25, 'saw_1': 0.25, 'saw_2': 0.25, 'scheme': 0.0, 'w_pps': 0.25}}, 'R=2.4500': {'E_sa': -1.8228734333751095, 'n_iter': 13, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.5767462391326696, 'm1_1_3': 1.616944976307146, 'n0_0_3': 1.7795032269535351, 'n0_1_2': 1.482413589910966, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0061758033365304, 'K0_S1': -1.7709177938131693, 'K0_S2': -1.745140218440081, 'K0_S3': -1.744245546031262, 'K0_S4': -1.7104118880752437, 'K0_S5': -1.6966432512794645, 'K0_S6': -1.6830366599382538, 'K0_S7': -1.5765688511131666, 'K0_S8': -1.3919600496174087}, 'postscf_inv': {'K0_adiabD': 0.0, 'K0_aoOrtho': 9.323432627881906e-15, 'K0_cSc': 8.881784197001252e-16, 'K0_muDiff': 1.6155871338926322e-27, 'K0_resid': 1.7676790136665124e-15, 'K0_rhoTr': 5.329070518200751e-15, 'K0_uDiag': 1.348570999289108e-15, 'K0_uOrtho': 9.759333361796867e-16}, 'meta': {'K0_ncore': 0.0, 'K0_sector': 0.0, 'g': 2.0, 'n_act_e': 4.0, 'n_act_o': 4.0, 'n_sec': 1.0, 'saw_0': 0.25, 'saw_1': 0.25, 'saw_2': 0.25, 'scheme': 0.0, 'w_pps': 0.25}}}, 'read': {'R=2.3500': {'E_sa': -1.829716344199459, 'n_iter': 9, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.6215704035362333, 'm1_1_3': 1.670386989821641, 'n0_0_3': 1.8395075593105545, 'n0_1_2': 1.522436572156654, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0088802421301373, 'K0_S1': -1.7814996687418863, 'K0_S2': -1.7571911203019985, 'K0_S3': -1.7488993514446347, 'K0_S4': -1.7138857664394043, 'K0_S5': -1.694488932297827, 'K0_S6': -1.6898542465397015, 'K0_S7': -1.5778712459729936, 'K0_S8': -1.3906826475997278}, 'postscf_inv': {'K0_adiabD': 0.0, 'K0_aoOrtho': 6.165202089052228e-15, 'K0_cSc': 1.1102230246251565e-15, 'K0_muDiff': 1.0097419586828951e-28, 'K0_resid': 1.0176000858724585e-15, 'K0_rhoTr': 3.552713678800501e-15, 'K0_uDiag': 9.991333768927022e-16, 'K0_uOrtho': 1.0190852535678185e-15}, 'meta': {'K0_ncore': 0.0, 'K0_sector': 0.0, 'g': 2.0, 'n_act_e': 4.0, 'n_act_o': 4.0, 'n_sec': 1.0, 'saw_0': 0.25, 'saw_1': 0.25, 'saw_2': 0.25, 'scheme': 0.0, 'w_pps': 0.25}}, 'R=2.4000': {'E_sa': -1.8262344795591094, 'n_iter': 9, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.5990045242484787, 'm1_1_3': 1.6433905921618772, 'n0_0_3': 1.808934468551961, 'n0_1_2': 1.5022309369349518, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.0075193777417732, 'K0_S1': -1.776003300117742, 'K0_S2': -1.750963685983019, 'K0_S3': -1.7465454697328642, 'K0_S4': -1.7120458546251545, 'K0_S5': -1.6956933267654704, 'K0_S6': -1.68654156876505, 'K0_S7': -1.5772849670862465, 'K0_S8': -1.3915895864648222}, 'postscf_inv': {'K0_adiabD': 0.0, 'K0_aoOrtho': 4.9618001724989175e-15, 'K0_cSc': 6.661338147750939e-16, 'K0_muDiff': 2.0194839173657902e-28, 'K0_resid': 1.1312210902386336e-15, 'K0_rhoTr': 4.884981308350689e-15, 'K0_uDiag': 1.1152008124886174e-15, 'K0_uOrtho': 8.052539544954003e-16}, 'meta': {'K0_ncore': 0.0, 'K0_sector': 0.0, 'g': 2.0, 'n_act_e': 4.0, 'n_act_o': 4.0, 'n_sec': 1.0, 'saw_0': 0.25, 'saw_1': 0.25, 'saw_2': 0.25, 'scheme': 0.0, 'w_pps': 0.25}}, 'R=2.4500': {'E_sa': -1.8228734333923013, 'n_iter': 9, 'fon': {'m0_0_3': 1.99999999, 'm0_1_2': 1.99999999, 'm1_0_2': 1.5767410336158558, 'm1_1_3': 1.6169517707293757, 'n0_0_3': 1.779502297222772, 'n0_1_2': 1.4824136663607759, 'n1_0_2': 1.0, 'n1_1_3': 1.0}, 'E_si': {'K0_S0': -2.006176223794185, 'K0_S1': -1.7709183390938816, 'K0_S2': -1.7451391255449147, 'K0_S3': -1.744246415199767, 'K0_S4': -1.7104106437527764, 'K0_S5': -1.696643690630555, 'K0_S6': -1.6830365882534337, 'K0_S7': -1.576567367811046, 'K0_S8': -1.3919622748947904}, 'postscf_inv': {'K0_adiabD': 0.0, 'K0_aoOrtho': 2.138526425801299e-15, 'K0_cSc': 1.4432899320127035e-15, 'K0_muDiff': 3.944304526105059e-31, 'K0_resid': 1.4793123553386956e-15, 'K0_rhoTr': 7.105427357601002e-15, 'K0_uDiag': 1.2932190960878279e-15, 'K0_uOrtho': 9.958080743424563e-16}, 'meta': {'K0_ncore': 0.0, 'K0_sector': 0.0, 'g': 2.0, 'n_act_e': 4.0, 'n_act_o': 4.0, 'n_sec': 1.0, 'saw_0': 0.25, 'saw_1': 0.25, 'saw_2': 0.25, 'scheme': 0.0, 'w_pps': 0.25}}}}
 
 
 def make_mol(R):
@@ -139,6 +143,137 @@ def _collect_e_si(wfn):
     return out
 
 
+def _n_active(wfn):
+    if wfn.has_scalar_variable("REKS N ACTIVE ORBITALS"):
+        return int(round(wfn.scalar_variable("REKS N ACTIVE ORBITALS")))
+    return 0
+
+
+def _state_array(wfn, s, base, k, K):
+    nm = _sec_name(s, f"{base} STATE={k} K={K}")
+    if not wfn.has_array_variable(nm):
+        return None
+    return wfn.array_variable(nm).np
+
+
+def _collect_meta(wfn):
+    out = {}
+    for k, label in (
+        ("REKS N ACTIVE ELECTRONS", "n_act_e"),
+        ("REKS N ACTIVE ORBITALS",  "n_act_o"),
+        ("REKS SCHEME",             "scheme"),
+        ("REKS G",                  "g"),
+        ("REKS W_PPS",              "w_pps"),
+        ("REKS N SECTORS",          "n_sec"),
+    ):
+        if wfn.has_scalar_variable(k):
+            out[label] = float(wfn.scalar_variable(k))
+    if wfn.has_array_variable("REKS SA_WEIGHTS"):
+        saw = wfn.array_variable("REKS SA_WEIGHTS").np.flatten()
+        for i in range(len(saw)):
+            out[f"saw_{i}"] = float(saw[i])
+    n_sec = _n_sectors(wfn)
+    for K in _si_K_list(wfn):
+        s = _sector_of_K(wfn, K, n_sec)
+        out[f"K{K}_sector"] = float(s)
+        nm = _sec_name(s, f"REKS NCORE K={K}")
+        if wfn.has_array_variable(nm):
+            out[f"K{K}_ncore"] = float(wfn.array_variable(nm).np.flatten()[0])
+    return out
+
+
+def _collect_postscf_inv(wfn):
+    """Deviations of the postSCF identities, each zero by construction.
+
+    Ties the gauge-dependent arrays (SI eigenvectors, natural orbitals, RDMs)
+    to gauge-free data, so an indexing or striding regression moves an entry
+    from ~1e-14 to O(1). Their own values cannot be compared: the eigenvector
+    sign, the degenerate-subspace rotation and the active-MO sign are arbitrary.
+    """
+    out = {}
+    n_sec = _n_sectors(wfn)
+    N = _n_active(wfn)
+    n_act_e = (float(wfn.scalar_variable("REKS N ACTIVE ELECTRONS"))
+               if wfn.has_scalar_variable("REKS N ACTIVE ELECTRONS") else None)
+    S_ao = wfn.S().np
+    eye = np.eye(N) if N > 0 else None
+
+    for K in _si_K_list(wfn):
+        s = _sector_of_K(wfn, K, n_sec)
+        pfx = f"K{K}"
+
+        nmC = _sec_name(s, f"SSR COEFFICIENTS K={K}")
+        nmH = _sec_name(s, f"SSR HAMILTONIAN K={K}")
+        nmS = _sec_name(s, f"SSR OVERLAP K={K}")
+        nmE = _sec_name(s, f"SSR ENERGIES K={K}")
+        if all(wfn.has_array_variable(x) for x in (nmC, nmH, nmS, nmE)):
+            C = wfn.array_variable(nmC).np
+            H = wfn.array_variable(nmH).np
+            S = wfn.array_variable(nmS).np
+            E = wfn.array_variable(nmE).np.flatten()
+            mask = _physical_mask(wfn, K, len(E), s)
+            d_norm = 0.0
+            d_res = 0.0
+            for I in range(min(C.shape[0], len(E))):
+                if not mask[I]:
+                    continue
+                c = C[I]
+                Sc = S @ c
+                d_norm = max(d_norm, abs(float(c @ Sc) - 1.0))
+                d_res = max(d_res, float(np.linalg.norm(H @ c - E[I] * Sc)))
+            out[pfx + "_cSc"] = d_norm
+            out[pfx + "_resid"] = d_res
+
+        occ_nm = _sec_name(s, f"SSR NATURAL OCCUPATIONS K={K}")
+        if N > 0 and wfn.has_array_variable(occ_nm):
+            occ = wfn.array_variable(occ_nm).np
+            n_si = occ.shape[0]
+            mask = _physical_mask(wfn, K, n_si, s)
+            adiab_nm = _sec_name(s, f"SSR 1-RDM ADIABATIC K={K}")
+            adiab = (wfn.array_variable(adiab_nm).np
+                     if wfn.has_array_variable(adiab_nm) else None)
+            n_ad = int(round(adiab.shape[0] ** 0.5)) if adiab is not None else 0
+            d_u = d_ud = d_ao = d_tr = d_ad = -1.0
+            for k in range(n_si):
+                if not mask[k]:
+                    continue
+                U = _state_array(wfn, s, "SSR NATURAL ORBITALS ACTIVE", k, K)
+                rho = _state_array(wfn, s, "SSR 1-RDM ACTIVE", k, K)
+                C_no = _state_array(wfn, s, "SSR NATURAL ORBITALS AO", k, K)
+                if U is not None:
+                    d_u = max(d_u, float(np.linalg.norm(U.T @ U - eye)))
+                    if rho is not None:
+                        d_ud = max(d_ud,
+                                   float(np.linalg.norm(rho @ U - U * occ[k])))
+                if C_no is not None:
+                    d_ao = max(d_ao,
+                               float(np.linalg.norm(C_no.T @ S_ao @ C_no - eye)))
+                if rho is not None:
+                    if n_act_e is not None:
+                        d_tr = max(d_tr, abs(float(np.trace(rho)) - n_act_e))
+                    if adiab is not None and k < n_ad:
+                        blk = adiab[k * n_ad + k].reshape(N, N)
+                        d_ad = max(d_ad, float(np.linalg.norm(blk - rho)))
+            for label, v in (("_uOrtho", d_u), ("_uDiag", d_ud),
+                             ("_aoOrtho", d_ao), ("_rhoTr", d_tr),
+                             ("_adiabD", d_ad)):
+                if v >= 0.0:
+                    out[pfx + label] = v
+
+        nmP = _sec_name(s, f"SSR PERMANENT DIPOLES K={K}")
+        nmD = _sec_name(s, f"SSR DIFFERENCE DIPOLES K={K}")
+        if wfn.has_array_variable(nmP) and wfn.has_array_variable(nmD):
+            mu = wfn.array_variable(nmP).np
+            dd = wfn.array_variable(nmD).np
+            d_md = 0.0
+            for I in range(1, min(mu.shape[0], dd.shape[0] + 1)):
+                for c in range(3):
+                    d_md = max(d_md,
+                               abs(float(mu[I, c] - mu[0, c] - dd[I - 1, c])))
+            out[pfx + "_muDiff"] = d_md
+    return out
+
+
 def run_point(R, mode, prev_backup):
     psi4.core.set_output_file(
         os.path.join(OUT_DIR, f"{mode}_R{R:.4f}.out"), False
@@ -171,6 +306,8 @@ def run_point(R, mode, prev_backup):
         "n_iter": int(wfn.iteration_),
         "fon":    _collect_fons(wfn),
         "E_si":   _collect_e_si(wfn),
+        "meta":   _collect_meta(wfn),
+        "postscf_inv": _collect_postscf_inv(wfn),
     }
     if grad:
         rec["grad"] = grad
@@ -205,6 +342,18 @@ def _check(prefix, rec, ref):
         if got is None:
             raise AssertionError(f"{prefix} grad[{k}] missing")
         compare_values(v, got, ATOL_GRAD, f"{prefix} grad[{k}]")  #TEST
+    for k, v in ref.get("meta", {}).items():
+        got = rec["meta"].get(k)
+        if got is None:
+            raise AssertionError(f"{prefix} meta[{k}] missing")
+        compare_values(v, got, ATOL_S, f"{prefix} meta[{k}]")  #TEST
+    # Identity deviations: zero by construction, so the reference value is the
+    # floor and any indexing regression lands orders of magnitude above it.
+    for k, v in ref.get("postscf_inv", {}).items():
+        got = rec["postscf_inv"].get(k)
+        if got is None:
+            raise AssertionError(f"{prefix} postscf_inv[{k}] missing")
+        compare_values(v, got, ATOL_INV, f"{prefix} postscf_inv[{k}]")  #TEST
     # Set equality: no extra physical SI state may appear (rank-increase
     # regression). rec E_si uses the same penalty filter as REF, so any key in
     # rec but not REF is a genuinely new physical eigenstate, not a sentinel.

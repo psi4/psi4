@@ -43,12 +43,15 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
+
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <map>
 #include <mutex>
 #include <set>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -282,8 +285,58 @@ void validate_blob_offsets(const uint8_t* base, const BlobBounds& bd, const Cata
     }
 }
 
+// Read-only mmap of a catalog blob file; every accessor resolves offsets off
+// the base pointer.
+class MappedBlob {
+    const uint8_t* p_ = nullptr;
+    size_t         n_ = 0;
+
+  public:
+    MappedBlob() = default;
+    MappedBlob(const MappedBlob&) = delete;
+    MappedBlob& operator=(const MappedBlob&) = delete;
+    MappedBlob(MappedBlob&& o) noexcept : p_(o.p_), n_(o.n_) { o.p_ = nullptr; o.n_ = 0; }
+    MappedBlob& operator=(MappedBlob&& o) noexcept {
+        if (this != &o) {
+            reset();
+            p_ = o.p_; n_ = o.n_;
+            o.p_ = nullptr; o.n_ = 0;
+        }
+        return *this;
+    }
+    ~MappedBlob() { reset(); }
+
+    void reset() {
+        if (p_ != nullptr) ::munmap(const_cast<uint8_t*>(p_), n_);
+        p_ = nullptr;
+        n_ = 0;
+    }
+
+    void map(const std::string& path) {
+        reset();
+        const int fd = ::open(path.c_str(), O_RDONLY);
+        if (fd < 0)
+            throw PSIEXCEPTION("REKS catalog blob not found: " + path +
+                               " (expected an installed reks_catalog/*.bin in the Psi4 data dir)");
+        struct stat st {};
+        if (::fstat(fd, &st) != 0 || st.st_size <= 0) {
+            ::close(fd);
+            throw PSIEXCEPTION("REKS catalog blob: cannot size " + path);
+        }
+        void* addr = ::mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
+        ::close(fd);  // the mapping keeps its own reference
+        if (addr == MAP_FAILED)
+            throw PSIEXCEPTION("REKS catalog blob: mmap failed: " + path);
+        p_ = static_cast<const uint8_t*>(addr);
+        n_ = static_cast<size_t>(st.st_size);
+    }
+
+    const uint8_t* data() const { return p_; }
+    size_t         size() const { return n_; }
+};
+
 struct CatalogRegistryEntry {
-    std::vector<uint8_t> buf;
+    MappedBlob           buf;
     CatalogData          hdr;
     // Decoded copies of the pools the blob sizes by its own dimensions or stores
     // varint-coded. pair_win holds every pair's windows end to end; the record
@@ -431,6 +484,14 @@ void decode_records(CatalogRegistryEntry& e) {
                 e.fock_pack, "fock_pack");
     decode_pack(h->n_eri_pack_rows, h->off_eri_pack, h->eri_pack_bytes,
                 e.eri_pack, "eri_pack");
+
+    // The decoded count is only known after decoding, so pair_win grows by doubling and can
+    // end holding up to twice the bytes it needs for the run's lifetime. The pools are
+    // immutable from here on, so give the slack back.
+    e.pair_win.shrink_to_fit();
+    e.pairs.shrink_to_fit();
+    e.microstates.shrink_to_fit();
+    e.diag_deps.shrink_to_fit();
 }
 
 // Unbound Catalog over a registry entry; the decoded pools use the null sentinel of
@@ -563,17 +624,9 @@ static Catalog load_catalog_blob(int N, int M) {
     auto it = registry.find(key);
     const std::filesystem::path path = catalog_blob_path(N, M);
     if (it == registry.end()) {
-        std::ifstream f(path, std::ios::binary | std::ios::ate);
-        if (!f)
-            throw PSIEXCEPTION("REKS catalog blob not found: " + path.string() +
-                               " (expected an installed reks_catalog/*.bin in the Psi4 data dir)");
-        const std::streamsize size = f.tellg();
-        f.seekg(0, std::ios::beg);
         CatalogRegistryEntry entry;
-        // Default allocator alignment (>=8 bytes) is sufficient for all double-bearing pools.
-        entry.buf.resize(static_cast<size_t>(size));
-        if (!f.read(reinterpret_cast<char*>(entry.buf.data()), size))
-            throw PSIEXCEPTION("REKS catalog blob: read failed: " + path.string());
+        // mmap alignment is page-granular, so it satisfies every double-bearing pool.
+        entry.buf.map(path.string());
 
         // Fail-closed: reject any magic/version/endian/layout-hash/size mismatch.
         validate_preamble(entry.buf.data(), entry.buf.size());

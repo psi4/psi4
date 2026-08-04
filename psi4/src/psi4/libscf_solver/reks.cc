@@ -715,7 +715,7 @@ void REKS::finalize() {
             register_si_wfn_variables(si_cassette_pos, cassette.sector(), sir, props,
                                       /*primary_alias=*/ i == 0, rho_diab);
 
-            auto nos = compute_state_natural(cassette, sir, rho_diab);
+            auto nos = compute_state_natural(cassette, sir, props.rho_adiab);
             print_state_natural(nos, si_cassette_pos, cassette, sir, rho_diab);
             register_natural_wfn_variables(si_cassette_pos, cassette.sector(), nos,
                                            /*primary_alias=*/ i == 0);
@@ -7008,7 +7008,6 @@ REKS::SIProperties REKS::compute_state_properties(
         return out;
     }
 
-    const int n_si    = sir.n_states;      // config-space dimension (rho_adiab / coeffs stride)
     const int n_phys  = sir.n_physical;    // physical states; null-space suffix carries no dipole
     const int N_act   = sa_cassette_.n_active_orbitals();
     const int n_pairs = n_phys * (n_phys - 1) / 2;
@@ -7025,7 +7024,7 @@ REKS::SIProperties REKS::compute_state_properties(
 
     // mu_IJ[axis] = Tr[rho^(IJ)_adiab d_act[axis]] = sum_pq rho^(IJ)_pq d_pq.
     auto contract_axis = [&](int I, int J, int axis) -> double {
-        const double* blk = &rho_adiab[(static_cast<size_t>(I) * n_si + J) * N2];
+        const double* blk = &rho_adiab[(static_cast<size_t>(I) * n_phys + J) * N2];
         double s = 0.0;
         for (size_t pq = 0; pq < N2; ++pq) s += blk[pq] * dip.d_act[axis][pq];
         return s;
@@ -7080,6 +7079,19 @@ void REKS::print_state_dipoles(const SIProperties& props, int K,
     const int n_pairs = n_si * (n_si - 1) / 2;
     if (n_pairs <= 0) return;
 
+    // Both tables run over all n_si*(n_si-1)/2 pairs. PsiOutStream::Printf flushes the stream
+    // on every call, so lines are batched into one call per kFlushBytes of text.
+    constexpr size_t kFlushBytes = 64u << 10;
+    std::string buf;
+    buf.reserve(kFlushBytes + 128);
+    char cell[128];
+    auto emit = [&](bool force) {
+        if (buf.size() >= kFlushBytes || (force && !buf.empty())) {
+            outfile->Printf(buf);
+            buf.clear();
+        }
+    };
+
     outfile->Printf("\n    Transition Dipole Moments (a.u.)\n");
     outfile->Printf("    --------------------------------\n");
     outfile->Printf("      %-12s %12s %12s %12s %12s\n", "Pair", "mu_x", "mu_y", "mu_z", "|mu|");
@@ -7090,10 +7102,14 @@ void REKS::print_state_dipoles(const SIProperties& props, int K,
             double my = props.trans_dipole[idx][1];
             double mz = props.trans_dipole[idx][2];
             double mag = std::sqrt(mx * mx + my * my + mz * mz);
-            outfile->Printf("      S%d -> S%-6d %12.6f %12.6f %12.6f %12.6f\n", I, J, mx, my, mz, mag);
+            snprintf(cell, sizeof(cell), "      S%d -> S%-6d %12.6f %12.6f %12.6f %12.6f\n",
+                     I, J, mx, my, mz, mag);
+            buf.append(cell);
+            emit(false);
             idx++;
         }
     }
+    emit(true);
     outfile->Printf("    --------------------------------\n");
 
     outfile->Printf("\n    Oscillator Strengths\n");
@@ -7103,11 +7119,14 @@ void REKS::print_state_dipoles(const SIProperties& props, int K,
     for (int I = 0; I < n_si; I++) {
         for (int J = I + 1; J < n_si; J++) {
             double dE = sir.energies[J] - sir.energies[I];
-            outfile->Printf("      S%d -> S%-6d %12.5f %12.4f\n", I, J, props.osc_str[idx],
-                            dE * pc_hartree2ev);
+            snprintf(cell, sizeof(cell), "      S%d -> S%-6d %12.5f %12.4f\n",
+                     I, J, props.osc_str[idx], dE * pc_hartree2ev);
+            buf.append(cell);
+            emit(false);
             idx++;
         }
     }
+    emit(true);
     outfile->Printf("    --------------------\n");
     outfile->Printf("\n");
 }
@@ -7123,9 +7142,11 @@ void REKS::register_si_wfn_variables(int K, int s,
     const int n_st = sir.n_physical;   // physical states (per-state exports: energies, dipoles, osc)
     if (n < 1) return;
 
-    auto record = [&](const std::string& base, SharedMatrix M) {
+    // set_array_variable clones, so the bare alias costs a second full copy. Bulk arrays
+    // (alias=false) reach GB scale and are addressed only by the K-suffixed name.
+    auto record = [&](const std::string& base, SharedMatrix M, bool alias = true) {
         set_array_variable(sector_psivar_name(s, base + suf), M);
-        if (primary_alias) set_array_variable(sector_psivar_name(s, base), M);
+        if (primary_alias && alias) set_array_variable(sector_psivar_name(s, base), M);
     };
 
     // SI eigensystem.
@@ -7186,30 +7207,41 @@ void REKS::register_si_wfn_variables(int K, int s,
     if (reks::studio::has_diabatic_rdm(catalog_)) {
         const int N_act = sa_cassette_.n_active_orbitals();
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
-        auto rho_mat = std::make_shared<Matrix>(
-            "SSR 1-RDM DIABATIC" + suf, n * n, N_act * N_act);
-        for (int KL = 0; KL < n * n; ++KL)
-            for (size_t pq = 0; pq < N2; ++pq)
-                rho_mat->set(0, KL, static_cast<int>(pq),
-                             rho_diab[static_cast<size_t>(KL) * N2 + pq]);
-        record("SSR 1-RDM DIABATIC", rho_mat);
+        // Stored sparse: a live block carries at most N_act nonzero cells of N_act^2, and only
+        // a fifth to a half of the blocks are live, so the dense form is over 99% zeros.
+        // Row j is [flat index (K*n + L)*N_act^2 + p*N_act + q, value]; indices are exact in
+        // double up to 2^53, far above n^2*N_act^2.
+        const size_t total = static_cast<size_t>(n) * n * N2;
+        size_t nnz = 0;
+        for (size_t i = 0; i < total; ++i)
+            if (rho_diab[i] != 0.0) ++nnz;
+        if (nnz > 0) {
+            auto rho_mat = std::make_shared<Matrix>(
+                "SSR 1-RDM DIABATIC SPARSE" + suf, static_cast<int>(nnz), 2);
+            double** dst = rho_mat->pointer(0);
+            size_t j = 0;
+            for (size_t i = 0; i < total; ++i) {
+                if (rho_diab[i] == 0.0) continue;
+                dst[j][0] = static_cast<double>(i);
+                dst[j][1] = rho_diab[i];
+                ++j;
+            }
+            record("SSR 1-RDM DIABATIC SPARSE", rho_mat, /*alias=*/false);
+        }
     }
 
-    // Adiabatic 1-RDM rho^(IJ): rows I*n_st+J, cols p*N_act+q. Physical states
-    // only; source stride is config-space n, destination stride n_st.
+    // Adiabatic 1-RDM rho^(IJ): rows I*n_st+J, cols p*N_act+q. Physical states only,
+    // matching the n_physical block stride rdm::adiabatic stores.
     if (reks::studio::has_diabatic_rdm(catalog_) && !props.rho_adiab.empty()) {
         const int N_act = sa_cassette_.n_active_orbitals();
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
         auto rho_mat = std::make_shared<Matrix>(
             "SSR 1-RDM ADIABATIC" + suf, n_st * n_st, N_act * N_act);
-        for (int I = 0; I < n_st; ++I)
-            for (int J = 0; J < n_st; ++J) {
-                const size_t src = (static_cast<size_t>(I) * n + J) * N2;
-                for (size_t pq = 0; pq < N2; ++pq)
-                    rho_mat->set(0, I * n_st + J, static_cast<int>(pq),
-                                 props.rho_adiab[src + pq]);
-            }
-        record("SSR 1-RDM ADIABATIC", rho_mat);
+        for (int IJ = 0; IJ < n_st * n_st; ++IJ)
+            C_DCOPY(static_cast<int>(N2),
+                    const_cast<double*>(&props.rho_adiab[static_cast<size_t>(IJ) * N2]), 1,
+                    rho_mat->pointer(0)[IJ], 1);
+        record("SSR 1-RDM ADIABATIC", rho_mat, /*alias=*/false);
     }
 
     // Path B MOs (reel_.Ca_fock_transform) + Ncore.
@@ -7250,18 +7282,18 @@ void REKS::register_si_wfn_variables(int K, int s,
 reks::StateNaturalOrbitals
 REKS::compute_state_natural(const reks::studio::Cassette& cassette,
                             const reks::SIResult& sir,
-                            const std::vector<double>& rho_diab) const {
+                            const std::vector<double>& rho_adiab) const {
     timer_on("REKS: compute_state_natural");
     ScopedStage _ss_csn(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "state_natural");
     if (sir.n_states < 1 || !catalog_.data) {
         timer_off("REKS: compute_state_natural");
         return {};
     }
-    if (!reks::studio::has_diabatic_rdm(catalog_)) {
+    if (!reks::studio::has_diabatic_rdm(catalog_) || rho_adiab.empty()) {
         timer_off("REKS: compute_state_natural");
         return {};
     }
-    auto result = reks::naturals::compute(rho_diab, cassette, sir);
+    auto result = reks::naturals::compute(rho_adiab, cassette, sir);
     timer_off("REKS: compute_state_natural");
     _ss_csn.release();
     if (reks_debug_ >= 1) log_post_scf_summary_("state_natural");
@@ -7314,22 +7346,41 @@ void REKS::print_state_natural(
         // kSIBlockColumns configs per block; n_cfg beyond that wraps to more blocks.
         const int ncol = std::max(1, reks::kSIBlockColumns);
         const int nblocks = (n_cfg + ncol - 1) / ncol;
+
+        std::vector<std::string> col_names(n_cfg);
+        for (int J = 0; J < n_cfg; ++J) col_names[J] = slice_name(J);
+
+        // One Printf per row: PsiOutStream::Printf flushes the stream on every call, so a
+        // per-cell call costs one write(2) per number.
+        std::string line;
+        line.reserve(static_cast<size_t>(ncol + 2) * 16);
+        char cell[64];
+
         for (int b = 0; b < nblocks; ++b) {
             const int j0 = b * ncol;
             const int j1 = std::min(j0 + ncol, n_cfg);
-            outfile->Printf("      %-3s  %-20s", "k", "E_k (Ha)");
+
+            snprintf(cell, sizeof(cell), "      %-3s  %-20s", "k", "E_k (Ha)");
+            line.assign(cell);
             for (int J = j0; J < j1; ++J) {
-                outfile->Printf("  %12s", slice_name(J).c_str());
+                snprintf(cell, sizeof(cell), "  %12s", col_names[J].c_str());
+                line.append(cell);
             }
-            outfile->Printf("\n");
+            line.push_back('\n');
+            outfile->Printf(line);
+
             for (int k = 0; k < n_st; ++k) {
                 const double E_k =
                     (k < static_cast<int>(sir.energies.size())) ? sir.energies[k] : 0.0;
-                outfile->Printf("      %-3d  %+20.12f", k, E_k);
+                snprintf(cell, sizeof(cell), "      %-3d  %+20.12f", k, E_k);
+                line.assign(cell);
+                const double* row = &sir.coeffs[static_cast<size_t>(k) * n_cfg];
                 for (int J = j0; J < j1; ++J) {
-                    outfile->Printf("  %+12.6f", sir.coeffs[k * n_cfg + J]);
+                    snprintf(cell, sizeof(cell), "  %+12.6f", row[J]);
+                    line.append(cell);
                 }
-                outfile->Printf("\n");
+                line.push_back('\n');
+                outfile->Printf(line);
             }
             if (b + 1 < nblocks) outfile->Printf("\n");
         }

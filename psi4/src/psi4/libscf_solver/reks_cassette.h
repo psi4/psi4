@@ -104,7 +104,6 @@ struct Cassette {
     double compute_S_overlap(int K_i, int K_j, const FONSnapshot& fons) const;
     void   compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
                              double* block_out, int N_active) const;
-    bool   has_b50_pair(int K_i, int K_j) const;
 
     /// Diagonal H[K,K] dependencies of config K: the microstate-write indices
     /// (global L) and, via diag_deps, also the per-generation geminal-read slots.
@@ -140,6 +139,7 @@ struct Cassette {
     const coupling::PairCoupling* pairs() const;
     /// Decoded pair-window pool the PairCoupling window offsets index into.
     const int*                    pair_win() const { return catalog_.pair_win(); }
+    const int*                    pair_row_ptr() const { return catalog_.pair_row_ptr(); }
     const FonFactor*              fon_pool() const;
     const int*                    fon_idx() const { return catalog_.fon_idx(catalog_.base); }
     const FonSlot* fon_slot_pool() const { return catalog_.fon_slot_pool(catalog_.base); }
