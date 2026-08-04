@@ -35,6 +35,7 @@
 #include <functional>
 #include <cmath>
 #include <algorithm>
+#include <limits>
 #include <vector>
 #include <numeric>
 
@@ -54,6 +55,7 @@ struct FONObjective {
 struct Config1DNR {
     double lower_bound = 0.0;
     double grad_tol = 1e-10;
+    double energy_tol_factor = 0.0;
     double hess_threshold = 1e-10;
     bool reject_positive_hess = false;
     bool boundary_masking = false;
@@ -68,6 +70,7 @@ struct Config1DNR {
         Config1DNR c;
         c.lower_bound = 1.0;
         c.grad_tol = 1e-10;
+        c.energy_tol_factor = 10.0;
         c.hess_threshold = 1e-12;
         c.reject_positive_hess = false;
         c.boundary_masking = true;
@@ -96,6 +99,7 @@ struct MicroSolverConfig {
 
     double gradient_tol = 0.0;       ///< ||grad|| (0 = disabled)
     double convergence_tol = 1e-12;  ///< ||dx|| (0 = disabled)
+    double energy_tol_factor = 0.0;  ///< predicted |dE| < factor*eps*max(1,|E|) (0 = disabled)
 
     double hess_threshold = 1e-10;
     bool reject_positive_hess = false;
@@ -181,6 +185,28 @@ public:
                 }
             }
 
+            // dE_lin = sum_i grad[i] * (clamp(x_i+dx_i, LB, UB) - x_i): first-order
+            // energy change of the box-clamped trial step. Below dE_tol no trial can
+            // resolve a further decrease in double precision; exit as converged.
+            if (cfg.energy_tol_factor > 0.0) {
+                double dE_lin = 0.0;
+                for (int i = 0; i < ndim_; ++i) {
+                    const double xi = std::max(cfg.lower_bound,
+                                               std::min(cfg.upper_bound,
+                                                        result.fon[i] + dx[i]));
+                    dE_lin += grad[i] * (xi - result.fon[i]);
+                }
+                const double dE_tol = cfg.energy_tol_factor *
+                                      std::numeric_limits<double>::epsilon() *
+                                      std::max(1.0, std::abs(E_current));
+                if (std::abs(dE_lin) < dE_tol) {
+                    result.energy = E_current;
+                    result.converged = true;
+                    result.nr_iterations = iter;
+                    return result;
+                }
+            }
+
             double actual_step_norm;
             if (cfg.use_line_search) {
                 auto ls = line_search(obj, result.fon, dx, E_current, cfg);
@@ -216,6 +242,16 @@ public:
                 actual_step_norm <= cfg.convergence_tol) {
                 result.energy = E_current;
                 result.converged = true;
+                result.nr_iterations = iter + 1;
+                return result;
+            }
+
+            // Zero step leaves x unchanged: an exact fixed point that would repeat
+            // forever. The energy-tolerance exit above already covers the resolution
+            // floor, so this is a stall at a non-stationary point.
+            if (actual_step_norm == 0.0) {
+                result.energy = E_current;
+                result.converged = false;
                 result.nr_iterations = iter + 1;
                 return result;
             }

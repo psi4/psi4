@@ -77,6 +77,7 @@ MicroSolverConfig make_microsolver_config(const Config1DNR& preset,
     MicroSolverConfig mcfg;
     mcfg.max_nr_iter           = preset.max_iter;
     mcfg.gradient_tol          = preset.grad_tol;
+    mcfg.energy_tol_factor     = preset.energy_tol_factor;
     mcfg.convergence_tol       = preset.check_step_convergence ? preset.step_tol : 0.0;
     mcfg.max_step              = preset.max_step;
     mcfg.lower_bound           = preset.lower_bound;
