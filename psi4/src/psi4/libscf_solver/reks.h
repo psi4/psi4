@@ -59,17 +59,6 @@ namespace reks { struct FONObjective; }
 namespace scf {
 
 
-/// J[p,q] = (pp|qq), K[p,q] = (pq|pq) (Mulliken); a_i = active_mo_indices_[i].
-///   J_aa/K_aa : n_act x n_act, indexed [i*n_act + j]   (a_i, a_j)
-///   J_ca/K_ca : Ncore x n_act, indexed [c*n_act + k]   (core c, active a_k)
-struct GvbPairEris {
-    int Ncore = 0;
-    int n_act = 0;
-    std::vector<double> J_aa, K_aa;
-    std::vector<double> J_ca, K_ca;
-};
-
-
 /// @class REKS
 /// @brief Restricted Ensemble Kohn-Sham (REKS) SCF engine.
 ///
@@ -505,7 +494,7 @@ class REKS : public HF {
     /// diagonalization gives Ca_ = Ca_prev U, so U is recovered exactly; on ORBITAL it is the
     /// first-order generator of the same movement, read off the orbitals rather than off the
     /// anchor-relative cumulative kappa, which no epoch then has to guard.
-    double gvb_step_norm(SharedMatrix Ca_prev) const;
+    double gvb_step_norm(SharedMatrix Ca_prev, const SharedMatrix& SC) const;
 
     SharedMatrix gvb_prev_Ca_;                     ///< previous iterate's orbitals
     double gvb_step_norm_ = -1.0;                  ///< this iterate's step norm (-1 = no sample)
@@ -796,21 +785,17 @@ class REKS : public HF {
         const std::vector<std::pair<int,int>>& rank1_pairs,
         std::map<std::string, double>* stage_bucket);
 
-    /// Pair-only ERIs: contracts the n_act active J_k/K_k already cached by
-    /// build_jk_cache this SCF iteration against the M = Ncore+n_act core+active
-    /// columns, filling the active-active + core-active blocks; the core-core
-    /// block is never formed. Precondition: the active J/K cache is populated
-    /// (throws otherwise; unsupported for pure-DFT REKS, which needs exact
-    /// exchange). Non-const: refills the persistent pair_eri_* scratch buffers
-    /// on the Reel.
-    GvbPairEris compute_pair_eris();
-
     /// Two-electron Hessian corrections gamma_aa and gamma_ca
     /// (Muller, T.; Shepard, R. J. Chem. Phys. 1994, 100, 1226, Eq. 2.19).
+    /// The pair ERIs (pp|kk) and (pk|pk) they contract are the MO diagonals of the
+    /// J_act/K_act Fock slots, built this iteration by build_sa_focks_MO and
+    /// kept on reel_.slot_diag; throws when the Fock applies no exact exchange.
+    /// A non-null gamma_aa_exact also receives the active-active diagonal of the exact
+    /// 2e orbital Hessian, 2 sum_L C_L A2e(L,ij), over the same pair ERIs.
     void compute_gamma_vectors(
-        const GvbPairEris& pe,
         std::vector<double>& gamma_aa,
-        std::vector<double>& gamma_ca) const;
+        std::vector<double>& gamma_ca,
+        std::vector<double>* gamma_aa_exact = nullptr) const;
 
     /// Asymmetric generalized Fock for orbital gradient G[i,a] = 2*(F_gen[i,a]-F_gen[a,i]):
     ///   F_gen[p,q] = sum_L C_L * (n_alpha_L[p] * Fa_L[p,q] + n_beta_L[p] * Fb_L[p,q]).
@@ -819,7 +804,7 @@ class REKS : public HF {
 
     /// Build reel_.F_acc_MO = transform of Sum_L C_L (Fa_AO_L + Fb_AO_L), the
     /// C_L-weighted accumulated MO Fock.
-    void build_F_acc_MO();
+    void build_F_acc_MO(bool core_rows_only = false);
 
    public:
     REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> functional);

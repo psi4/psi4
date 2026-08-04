@@ -65,6 +65,17 @@ struct Reel {
     std::vector<SharedMatrix>        F_MO_arows_a_L;
     std::vector<SharedMatrix>        F_MO_arows_b_L;
 
+    /// MO diagonal of each Fock slot, [slot * slot_diag_stride + q] over q < nmo,
+    /// from the last full-diagonal AO->MO transform. Slot J_act[k] holds
+    /// diag_q = (qq|kk), slot K_act[k] holds (qk|qk).
+    ///   slot_diag_stride : nmo, or 0 when the last transform was windowed.
+    ///   slot_diag_J/_K   : first J / first K slot; slot_diag_K < 0 when the
+    ///                      functional applies no exact exchange.
+    std::vector<double> slot_diag;
+    int                 slot_diag_stride = 0;
+    int                 slot_diag_J = -1;
+    int                 slot_diag_K = -1;
+
     /// C_L-weighted accumulated AO Fock, Sum_L C_L (Fa_AO_L + Fb_AO_L).
     SharedMatrix F_acc_AO;   ///< AO accumulator (nso x nso)
     SharedMatrix F_acc_MO;   ///< C^T F_acc_AO C (nmo x nmo); sized lazily to nmo
@@ -124,10 +135,6 @@ struct Reel {
     SharedMatrix temp_buffer;
     SharedMatrix C_core_buffer;              ///< Ncore cols of Ca (nso x Ncore)
     std::vector<SharedMatrix> c_act_buffer;  ///< one MO column each (nso x 1)
-
-    /// Pair-ERI buffers: run-constant shapes, refilled from Ca each iter.
-    SharedMatrix              pair_eri_C_ext;     ///< [core | active] cols (nso x M)
-    SharedMatrix              pair_eri_T;         ///< contraction buffer J_k*C_ext (nso x M)
 
     /// TRAH active-block rotation: run-constant shapes.
     SharedMatrix trah_K;           ///< antisymmetric K then exp(K_act) in place (n_act x n_act)

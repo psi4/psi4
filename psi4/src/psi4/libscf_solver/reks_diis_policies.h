@@ -46,9 +46,8 @@ namespace reks {
 struct DiisView {
     int n = 0;
     int err_size = 0;
-    const double* E = nullptr;    ///< n x err_size, row-major; row i = e_i
-    const long*   seq = nullptr;  ///< store sequence per slot (larger = newer)
-    const double* G = nullptr;    ///< n x n error-Gram, G[i*n + j] = <e_i, e_j>
+    const double* const* E = nullptr;  ///< n row pointers; E[i] = e_i, err_size long
+    const long*   seq = nullptr;       ///< store sequence per slot (larger = newer)
 };
 
 /// The conditioned linear system: F = survivor residual matrix, column a = e_{survivors[a]},
@@ -83,21 +82,19 @@ class AngleFilterPolicy : public IConditioningPolicy {
         const int m = static_cast<int>(in.survivors.size());
         if (m <= 1) return in;
 
-        // Compact E/seq over the current survivors so the filter composes with prior pruning.
-        std::vector<double> subE(static_cast<size_t>(m) * v.err_size);
+        // subE/subSeq index only the current survivors; rows are referenced from v, not copied.
+        std::vector<const double*> subE(m);
         std::vector<long> subSeq(m);
         for (int a = 0; a < m; ++a) {
             const int s = in.survivors[a];
             subSeq[a] = v.seq[s];
-            std::copy(v.E + static_cast<size_t>(s) * v.err_size,
-                      v.E + static_cast<size_t>(s + 1) * v.err_size,
-                      subE.begin() + static_cast<size_t>(a) * v.err_size);
+            subE[a] = v.E[s];
         }
 
         std::vector<int> kept_local;
         std::vector<double> sigmas;
         diis_angle_filter(subE.data(), subSeq.data(), m, v.err_size, angle_tol_, stale_delta_,
-                          kept_local, sigmas);
+                          kept_local, sigmas, q_scratch_);
 
         ConditionedSystem out = in;
         out.survivors.clear();
@@ -112,6 +109,8 @@ class AngleFilterPolicy : public IConditioningPolicy {
    private:
     double angle_tol_;
     double stale_delta_;
+    /// MGS scratch, persisted across refine() calls to avoid reallocation.
+    mutable std::vector<double> q_scratch_;
 };
 
 /// Sets the augmented-LS ridge delta = tikhonov_scale on the engaged SVD; scale <= 0 -> identity.
@@ -156,21 +155,25 @@ class ConditioningChain {
     /// unweighted error matrix (es x n). The row-major n x es view IS the column-major es x n
     /// matrix, copied because DGESDD destroys its input. sigma_min <= 0 or an SVD failure ->
     /// +inf (engaged is the safe side), never NaN.
-    static double cond_raw(const DiisView& v) {
+    double cond_raw(const DiisView& v) const {
         if (v.n <= 0 || v.err_size <= 0) return 0.0;
         const int m = v.err_size;
         const int n = v.n;
-        std::vector<double> A(v.E, v.E + static_cast<size_t>(n) * m);
+        if (cond_scratch_.size() < static_cast<size_t>(n) * m)
+            cond_scratch_.resize(static_cast<size_t>(n) * m);
+        double* A = cond_scratch_.data();
+        for (int i = 0; i < n; ++i)
+            std::copy(v.E[i], v.E[i] + m, A + static_cast<size_t>(i) * m);
         const int k = std::min(m, n);
         std::vector<double> s(k, 0.0);
         std::vector<int> iwork(8 * k);
         double wkopt = 0.0;
-        int info = C_DGESDD('N', m, n, A.data(), m, s.data(), nullptr, 1, nullptr, 1, &wkopt, -1,
+        int info = C_DGESDD('N', m, n, A, m, s.data(), nullptr, 1, nullptr, 1, &wkopt, -1,
                             iwork.data());
         if (info == 0) {
             const int lwork = std::max(1, static_cast<int>(wkopt));
             std::vector<double> work(lwork);
-            info = C_DGESDD('N', m, n, A.data(), m, s.data(), nullptr, 1, nullptr, 1, work.data(),
+            info = C_DGESDD('N', m, n, A, m, s.data(), nullptr, 1, nullptr, 1, work.data(),
                             lwork, iwork.data());
         }
         if (info != 0) return std::numeric_limits<double>::infinity();
@@ -187,16 +190,19 @@ class ConditioningChain {
             s.engaged = false;
             return s;
         }
-        return run_stages(v);
+        return run_stages(v, s.cond_before);
     }
 
     /// Run the stages irrespective of the bypass short-circuit; the result is always engaged.
-    ConditionedSystem apply_engaged(const DiisView& v) const { return run_stages(v); }
+    /// cond_before: precomputed decision cond(E), not recomputed here.
+    ConditionedSystem apply_engaged(const DiisView& v, double cond_before) const {
+        return run_stages(v, cond_before);
+    }
 
    private:
-    ConditionedSystem run_stages(const DiisView& v) const {
+    ConditionedSystem run_stages(const DiisView& v, double cond_before) const {
         ConditionedSystem s = identity_system(v);
-        s.cond_before = cond_raw(v);
+        s.cond_before = cond_before;
         for (const auto& st : stages_) s = st->refine(v, std::move(s));
         s.engaged = true;
         return s;
@@ -214,6 +220,8 @@ class ConditioningChain {
     double kappa_bypass_ = 1e9;
     double svd_rcond_ = 1e-8;
     double coeff_norm_max_ = 1e3;
+    /// DGESDD input copy, persisted across cond_raw() calls to avoid reallocation.
+    mutable std::vector<double> cond_scratch_;
 };
 
 inline ConditioningChain assemble_conditioning_chain(const DiisConfig& cfg) {

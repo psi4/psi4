@@ -98,8 +98,12 @@ class CurvatureProvider {
 ///   h_cv[idx]  = 2 sum_L C_L [ (Fa[c]-Fa[v])              + (Fb[c]-Fb[v])              ]
 ///   h_av[idx]  = 2 sum_L C_L [ na_k(Fa[a]-Fa[v])          + nb_k(Fb[a]-Fb[v])          ]
 ///
-/// Accumulation order is microstate-outer, block-inner. Reordering changes the
-/// floating-point result.
+///   T[p]    = sum_L 2 C_L ( Fa_L[p] + Fb_L[p] )                 -> h_cv[c,v] = T[c] - T[v]
+///   Q_k[p]  = sum_L 2 C_L ( (1-na_k) Fa_L[p] + (1-nb_k) Fb_L[p] )
+///                                                               -> h_ca[c,k] = Q_k[c] - Q_k[a_k]
+///   R_k[p]  = sum_L 2 C_L ( na_k Fa_L[p] + nb_k Fb_L[p] )       -> h_av[k,v] = R_k[a_k] - R_k[v]
+///
+/// Q_k[p] + R_k[p] = T[p].
 class Composite1eProvider final : public CurvatureProvider {
    public:
     void prepare(const CurvatureInputs& in) override {
@@ -117,71 +121,79 @@ class Composite1eProvider final : public CurvatureProvider {
         h_cv_.assign(Ncore * n_virt, 0.0);
         h_av_.assign(n_act * n_virt, 0.0);
 
+        // T over all MOs; Q_k and R_k over the MOs their block reads (core + its own active
+        // orbital for Q, virtuals + its own active orbital for R).
+        const bool need_T = (Ncore > 0 && n_virt > 0);
+        const bool need_Q = (Ncore > 0 && n_act > 0);
+        const bool need_R = (n_virt > 0 && n_act > 0);
+        std::vector<double> T(need_T ? nmo : 0, 0.0);
+        std::vector<double> Q(need_Q ? static_cast<size_t>(n_act) * nmo : 0, 0.0);
+        std::vector<double> R(need_R ? static_cast<size_t>(n_act) * nmo : 0, 0.0);
+
         for (int L : sa_cassette.microstates_active) {
             if (std::abs(C_L[L]) < 1e-14) continue;
             const double* Fdiag_a = (*in.F_MO_diag_a_L)[L].data();
             const double* Fdiag_b = (*in.F_MO_diag_b_L)[L].data();
             const auto& m = sa_cassette.microstate(L);
+            const double w = 2.0 * C_L[L];
 
             int idx_aa = 0;
             for (int i = 0; i < n_act; ++i) {
                 for (int j = i + 1; j < n_act; ++j) {
                     int ai = active_mo_indices[i];
                     int aj = active_mo_indices[j];
-                    int na_i = m.alpha[i];
-                    int nb_i = m.beta[i];
-                    int na_j = m.alpha[j];
-                    int nb_j = m.beta[j];
-
-                    double d_na = na_i - na_j;
-                    double d_nb = nb_i - nb_j;
+                    double d_na = m.alpha[i] - m.alpha[j];
+                    double d_nb = m.beta[i] - m.beta[j];
                     double d_ea = Fdiag_a[ai] - Fdiag_a[aj];
                     double d_eb = Fdiag_b[ai] - Fdiag_b[aj];
-
-                    h_aa_[idx_aa] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
+                    h_aa_[idx_aa] += w * (d_na * d_ea + d_nb * d_eb);
                     ++idx_aa;
                 }
             }
 
-            int idx_ca = 0;
-            for (int c = 0; c < Ncore; ++c) {
-                for (int k = 0; k < n_act; ++k) {
-                    int a = active_mo_indices[k];
-                    int na_k = m.alpha[k];
-                    int nb_k = m.beta[k];
-                    double d_na = 1 - na_k;
-                    double d_nb = 1 - nb_k;
-                    double d_ea = Fdiag_a[c] - Fdiag_a[a];
-                    double d_eb = Fdiag_b[c] - Fdiag_b[a];
-                    h_ca_[idx_ca] += 2.0 * C_L[L] * (d_na * d_ea + d_nb * d_eb);
-                    ++idx_ca;
-                }
-            }
+            // core (na=nb=1) minus virtual (na=nb=0) occupation diff is 1 on both spins,
+            // absorbed into w.
+            if (need_T)
+                for (int p = 0; p < nmo; ++p) T[p] += w * (Fdiag_a[p] + Fdiag_b[p]);
 
-            // c is core (na=nb=1), v is virtual (na=nb=0): the occupation
-            // difference d_na = d_nb = 1 folds into the leading 2.0.
-            int idx_cv = 0;
-            for (int c = 0; c < Ncore; ++c) {
-                for (int v = first_virt; v < nmo; ++v) {
-                    double d_ea = Fdiag_a[c] - Fdiag_a[v];
-                    double d_eb = Fdiag_b[c] - Fdiag_b[v];
-                    h_cv_[idx_cv] += 2.0 * C_L[L] * (d_ea + d_eb);
-                    ++idx_cv;
-                }
-            }
-
-            int idx_av = 0;
             for (int k = 0; k < n_act; ++k) {
-                int a = active_mo_indices[k];
-                int na_k = m.alpha[k];
-                int nb_k = m.beta[k];
-                for (int v = first_virt; v < nmo; ++v) {
-                    double d_ea = Fdiag_a[a] - Fdiag_a[v];
-                    double d_eb = Fdiag_b[a] - Fdiag_b[v];
-                    h_av_[idx_av] += 2.0 * C_L[L] * (na_k * d_ea + nb_k * d_eb);
-                    ++idx_av;
+                const double na_k = m.alpha[k];
+                const double nb_k = m.beta[k];
+                if (need_Q) {
+                    double* Qk = Q.data() + static_cast<size_t>(k) * nmo;
+                    const double qa = w * (1.0 - na_k);
+                    const double qb = w * (1.0 - nb_k);
+                    for (int c = 0; c < Ncore; ++c) Qk[c] += qa * Fdiag_a[c] + qb * Fdiag_b[c];
+                    const int a = active_mo_indices[k];
+                    Qk[a] += qa * Fdiag_a[a] + qb * Fdiag_b[a];
+                }
+                if (need_R) {
+                    double* Rk = R.data() + static_cast<size_t>(k) * nmo;
+                    const double ra = w * na_k;
+                    const double rb = w * nb_k;
+                    for (int v = first_virt; v < nmo; ++v)
+                        Rk[v] += ra * Fdiag_a[v] + rb * Fdiag_b[v];
+                    const int a = active_mo_indices[k];
+                    Rk[a] += ra * Fdiag_a[a] + rb * Fdiag_b[a];
                 }
             }
+        }
+
+        for (int c = 0; c < Ncore; ++c)
+            for (int k = 0; k < n_act; ++k) {
+                const double* Qk = Q.data() + static_cast<size_t>(k) * nmo;
+                h_ca_[c * n_act + k] = Qk[c] - Qk[active_mo_indices[k]];
+            }
+
+        for (int c = 0; c < Ncore; ++c)
+            for (int v = first_virt; v < nmo; ++v)
+                h_cv_[c * n_virt + (v - first_virt)] = T[c] - T[v];
+
+        for (int k = 0; k < n_act; ++k) {
+            const double* Rk = R.data() + static_cast<size_t>(k) * nmo;
+            const double Ra = Rk[active_mo_indices[k]];
+            for (int v = first_virt; v < nmo; ++v)
+                h_av_[k * n_virt + (v - first_virt)] = Ra - Rk[v];
         }
     }
 };
@@ -220,25 +232,18 @@ inline double assemble_B(Block b, int idx, double h_diag, const BAssemblyInputs&
 /// denom = -max(|B|, B_floor).
 ///
 /// -|B| gives a descent direction for either sign of B; B_floor bounds |denom|
-/// below. clamped() counts the rotations shaped at the floor.
+/// below.
 class DenominatorPolicy {
    public:
     DenominatorPolicy() = default;
     explicit DenominatorPolicy(const DiisConfig& cfg) : b_floor_(cfg.B_floor) {}
 
     double shape(double B) const { return -std::max(std::abs(B), b_floor_); }
-    /// True when |B| is below the floor; counts the rotation as clamped.
-    bool clamped(double B) const {
-        const bool at_floor = std::abs(B) < b_floor_;
-        if (at_floor) ++n_clamped_;
-        return at_floor;
-    }
-    /// Rotations shaped at the floor since this policy was constructed.
-    int n_clamped() const { return n_clamped_; }
+    /// True when shape() returns -b_floor_ instead of -|B| for this B.
+    bool clamped(double B) const { return std::abs(B) < b_floor_; }
 
    private:
     double b_floor_ = DiisConfig{}.B_floor;
-    mutable int n_clamped_ = 0;
 };
 
 /// Newton step for one rotation.

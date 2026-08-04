@@ -100,7 +100,6 @@ class GVBDIISEngine {
         const std::vector<double>& ipr_diag_aa = {}) const {
 
         auto F_g = std::make_shared<Matrix>("F^g MO", nmo, nmo);
-        F_g->zero();
         double** Fg = F_g->pointer(0);
         double** Fgen = F_gen->pointer(0);
 
@@ -328,12 +327,13 @@ class GVBDIISEngine {
 
     /// Store F^g (AO) payload with its error vector; the payload mirrors the core ring on the
     /// slot the store wrote (append, or in-place overwrite once the ring is full).
-    void store(SharedMatrix F_g_AO, const std::vector<double>& error_AO) {
-        DiisCore::StoreResult sr = core_.store(error_AO);
+    /// Takes ownership of F_g_AO and of error_AO; caller must not write through either afterward.
+    void store(SharedMatrix F_g_AO, std::vector<double> error_AO) {
+        DiisCore::StoreResult sr = core_.store(std::move(error_AO));
         if (sr.wrote == static_cast<int>(F_AO_.size()))
-            F_AO_.push_back(F_g_AO->clone());
+            F_AO_.push_back(std::move(F_g_AO));
         else
-            F_AO_[sr.wrote] = F_g_AO->clone();
+            F_AO_[sr.wrote] = std::move(F_g_AO);
     }
 
     /// Removes the entry written by the last store(); no-op if no store is tracked.
@@ -350,8 +350,8 @@ class GVBDIISEngine {
     SharedMatrix extrapolate() {
         auto combine = [this](const std::vector<double>& c) -> SharedMatrix {
             const int n = core_.count();
-            auto F_opt = F_AO_[0]->clone();
-            F_opt->zero();
+            auto F_opt = std::make_shared<Matrix>("F^opt AO", F_AO_[0]->rowspi(),
+                                                  F_AO_[0]->colspi());
             for (int i = 0; i < n; ++i)
                 if (c[i] != 0.0) F_opt->axpy(c[i], F_AO_[i]);
             return F_opt;

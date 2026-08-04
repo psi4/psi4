@@ -228,9 +228,13 @@ class UV : public VBase {
             std::map<std::string, SharedVector> bin;
             std::shared_ptr<SuperFunctional> bworker;
             std::vector<double> waA, waB, diA, diB, trA, trB, exc, stauA, stauB;
+            /// MO-diagonal staging: point-local products, and the per-slice diagonal.
+            std::vector<double> Zd, Dd;
         };
         Shape shape;
         std::vector<Thread> threads;
+        /// Call-level scratch: weighted-AO active rows per spin, and the MO-projection buffer.
+        std::vector<double> wa_a_all, wa_b_all, proj;
     };
     MicrostateScratch ms_scratch_;
 

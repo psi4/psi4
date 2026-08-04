@@ -34,6 +34,7 @@
 #include "reks_orbital_diis.h"
 #include "reks_cassette.h"
 #include "psi4/libmints/matrix.h"
+#include "psi4/libqt/qt.h"
 
 #include <algorithm>
 #include <cmath>
@@ -136,11 +137,6 @@ class CfmAdapter final : public IEngineAdapter {
         return GVBDIISEngine::flatten_upper_triangle(M, nmo);
     }
 
-    /// Store F^g (AO) payload with its off-diagonal error vector.
-    void store(SharedMatrix F_g_AO, const std::vector<double>& error_AO) {
-        engine_->store(F_g_AO, error_AO);
-    }
-
     void reset() { engine_->reset(); }
     void drop_newest() { engine_->drop_newest(); }
     int  count() const { return engine_->count(); }
@@ -162,22 +158,84 @@ class CfmAdapter final : public IEngineAdapter {
         // drops the diagonal (artificial: F^g[i,i] = i*level_shift) and the virt-virt block:
         //   E_MO[o,j] = E_MO[j,o] = F^g[o,j]   for o in core + active, j > o;  0 elsewhere
         //   E_AO = SC * E_MO * SC^T,  F^g_AO = SC * F^g_MO * SC^T     (SC = S*Ca)
-        auto E_MO = std::make_shared<Matrix>("Error MO", nmo, nmo);
-        E_MO->zero();
-        double** Eg = E_MO->pointer(0);
-        double** Fg = F_g_MO->pointer(0);
-        for (int i = 0; i < ctx.Ncore; ++i)
-            for (int j = i + 1; j < nmo; ++j) { Eg[i][j] = Fg[i][j]; Eg[j][i] = Fg[i][j]; }
-        for (int ai : *ctx.active_mo_indices)
-            for (int j = ai + 1; j < nmo; ++j) { Eg[ai][j] = Fg[ai][j]; Eg[j][ai] = Fg[ai][j]; }
+        // With the occupied set O = [0, n_occ) contiguous, E_MO is its occupied row
+        // panel R plus that panel transposed, less the doubly counted R_OO block;
+        // halving R_OO folds the correction in, so with U = SC[:,O] and Yt = SC R'^T
+        //   E_AO   = U Yt^T + Yt U^T                                   (one DSYR2K, rank n_occ)
+        //   F^g_AO = E_AO + SC diag(F^g) SC^T                          (one DSYRK on sqrt-scaled SC)
+        // Both land in the same buffer: the error is flattened off the DSYR2K result before
+        // the DSYRK accumulates the diagonal congruence on top of it.
+        const int nso   = ctx.SC->rowdim(0);
+        const int n_occ = ctx.active_mo_indices->empty() ? ctx.Ncore
+                                                         : ctx.active_mo_indices->back() + 1;
+        double** Fg  = F_g_MO->pointer(0);
+        double** SCp = ctx.SC->pointer(0);
 
-        auto E_AO = linalg::triplet(ctx.SC, E_MO, ctx.SC, false, false, true);
-        const int nso = E_AO->rowdim(0);
-        auto error = flatten_upper_triangle(E_AO, nso);
-        auto F_g_AO = linalg::triplet(ctx.SC, F_g_MO, ctx.SC, false, false, true);
+        if (ctx.debug_level >= 2) {
+            // Precondition: F^g's occupied-row block is off-diagonal symmetric, its
+            // virt-virt block is zero, and its diagonal is single-signed; asym/vv > 0
+            // or mixed_diag=1 flags the mask was widened, invalidating the congruence below.
+            double asym = 0.0, vv = 0.0;
+            for (int i = 0; i < n_occ; ++i)
+                for (int j = i + 1; j < nmo; ++j)
+                    asym = std::max(asym, std::abs(Fg[i][j] - Fg[j][i]));
+            for (int i = n_occ; i < nmo; ++i)
+                for (int j = i + 1; j < nmo; ++j) vv = std::max(vv, std::abs(Fg[i][j]));
+            double dmin = Fg[0][0], dmax = Fg[0][0];
+            for (int i = 1; i < nmo; ++i) {
+                dmin = std::min(dmin, Fg[i][i]);
+                dmax = std::max(dmax, Fg[i][i]);
+            }
+            outfile->Printf("  [GVB-DIIS] iter=%d Fg asym=%.3e vv=%.3e mixed_diag=%d\n",
+                            ctx.iteration, asym, vv, (dmin * dmax < 0.0) ? 1 : 0);
+        }
+
+        auto Rp = std::make_shared<Matrix>("F^g occupied rows", n_occ, nmo);
+        double** Rp_p = Rp->pointer(0);
+        for (int o = 0; o < n_occ; ++o) {
+            for (int q = 0; q < n_occ; ++q) Rp_p[o][q] = 0.5 * Fg[o][q];
+            for (int q = n_occ; q < nmo; ++q) Rp_p[o][q] = Fg[o][q];
+            Rp_p[o][o] = 0.0;
+        }
+        auto Yt = linalg::doublet(ctx.SC, Rp, false, true);   // nso x n_occ
+        auto F_g_AO = std::make_shared<Matrix>("F^g AO", nso, nso);
+        double** Fao = F_g_AO->pointer(0);
+        C_DSYR2K('U', 'N', nso, n_occ, 1.0, SCp[0], nmo, Yt->pointer(0)[0], n_occ, 0.0,
+                 Fao[0], nso);
+        auto error = flatten_upper_triangle(F_g_AO, nso);
+
+        // F^g[i,i] = i*level_shift shares one sign across i, so the diagonal congruence
+        // is a single DSYRK on columns scaled by sqrt|F^g[i,i]|, blocked in chunks of kb
+        // columns so the scaled panel stays nso x kb rather than nso x nmo.
+        const double sgn = (Fg[nmo - 1][nmo - 1] < 0.0) ? -1.0 : 1.0;
+        std::vector<double> sd(nmo);
+        for (int q = 0; q < nmo; ++q) sd[q] = std::sqrt(sgn * Fg[q][q]);
+        const int kb = std::min(nmo, 256);
+        if (static_cast<int>(scaled_.size()) < nso * kb) scaled_.resize(static_cast<size_t>(nso) * kb);
+        double* sp = scaled_.data();
+        for (int q0 = 0; q0 < nmo; q0 += kb) {
+            const int k = std::min(kb, nmo - q0);
+            for (int mu = 0; mu < nso; ++mu)
+                for (int q = 0; q < k; ++q)
+                    sp[static_cast<size_t>(mu) * kb + q] = SCp[mu][q0 + q] * sd[q0 + q];
+            C_DSYRK('U', 'N', nso, k, sgn, sp, kb, 1.0, Fao[0], nso);
+        }
+
+        // Mirror to full storage in one tiled pass, so the strided writes of the lower
+        // triangle stay inside a tile.
+        {
+            constexpr int T = 64;
+            for (int i0 = 0; i0 < nso; i0 += T)
+                for (int j0 = i0; j0 < nso; j0 += T) {
+                    const int i1 = std::min(i0 + T, nso);
+                    const int j1 = std::min(j0 + T, nso);
+                    for (int i = i0; i < i1; ++i)
+                        for (int j = std::max(j0, i + 1); j < j1; ++j) Fao[j][i] = Fao[i][j];
+                }
+        }
 
         if (ctx.debug_level >= 1) print_error_debug(error, nso, ctx);
-        engine_->store(F_g_AO, error);
+        engine_->store(F_g_AO, std::move(error));
         if (ctx.debug_level >= 2) print_gradient_breakdown(ctx);
         if (ctx.debug_level >= 1)
             outfile->Printf("  [GVB-DIIS] iter=%d count=%d max_err=%.3e gorb=%.3e\n", ctx.iteration,
@@ -259,6 +317,8 @@ class CfmAdapter final : public IEngineAdapter {
     }
 
     GVBDIISEngine* engine_;
+    /// sqrt-scaled SC column panel, persisted across run_step() calls to avoid reallocation.
+    std::vector<double> scaled_;
 };
 
 /// ORBITAL (Ionova-Carter rotation DIIS + Sethio r-GDIIS) engine wrapper. Payload = cumulative
@@ -270,11 +330,6 @@ class OrbAdapter final : public IEngineAdapter {
     /// Non-redundant rotation-parameter count for the packed kappa vector.
     static int n_nonred(int Ncore, int n_act, int n_virt) {
         return OrbitalDIISEngine::n_nonred(Ncore, n_act, n_virt);
-    }
-
-    /// Store cumulative-kappa payload with its per-iter Newton-step error.
-    void store(const std::vector<double>& cum_kappa, const std::vector<double>& error) {
-        engine_->store(cum_kappa, error);
     }
 
     /// Ca_new = Ca_ref * exp(K(kappa)).
@@ -307,7 +362,7 @@ class OrbAdapter final : public IEngineAdapter {
         if (static_cast<int>(cum_trial.size()) != n_kappa) cum_trial.assign(n_kappa, 0.0);
         for (int k = 0; k < n_kappa; ++k) cum_trial[k] += error[k];
 
-        engine_->store(cum_trial, error);
+        engine_->store(std::move(cum_trial), error);
         std::vector<double> kappa_opt = engine_->extrapolate();
         const bool extrap_ok = !kappa_opt.empty();
         if (!extrap_ok) kappa_opt = base_map(error, ctx);
@@ -319,15 +374,13 @@ class OrbAdapter final : public IEngineAdapter {
             outfile->Printf("  [ORB-DIIS] iter=%d step cap fired (max=%.4f)\n", ctx.iteration, max_abs);
         }
 
-        *ctx.cum_kappa = kappa_opt;
+        *ctx.cum_kappa = std::move(kappa_opt);
 
         if (ctx.debug_level >= 1) {
-            double err_max = 0.0;
-            for (double e : error) err_max = std::max(err_max, std::abs(e));
             outfile->Printf(
                 "  [ORB-DIIS] iter=%d count=%d err_max=%.3e gorb=%.3e extrap=%s |c|^2=%.3e\n",
-                ctx.iteration, engine_->count(), err_max, ctx.gorb, extrap_ok ? "yes" : "no",
-                engine_->last_c_norm_sq());
+                ctx.iteration, engine_->count(), engine_->last_max_error(), ctx.gorb,
+                extrap_ok ? "yes" : "no", engine_->last_c_norm_sq());
             if (extrap_ok) {
                 auto q = engine_->last_coefficients();
                 outfile->Printf("  [ORB-DIIS] iter=%d coeffs:", ctx.iteration);

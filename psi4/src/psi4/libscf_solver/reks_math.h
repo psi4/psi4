@@ -183,13 +183,14 @@ inline bool diis_bordered_coefficients(const double* G, int m,
 /// (Chupin stale-drop). survivors are returned in ascending physical-index order with
 /// co-sorted sigmas (anchor sigma = +inf). Empty survivors signals a zero-norm anchor.
 ///
-/// E: row-major n x err_size (E[i*err_size + k]); seq[i]: store sequence of slot i.
+/// E: n row pointers, E[i] = e_i and err_size long; seq[i]: store sequence of slot i.
 ///
 /// Ref: Pollock; Rebholz SIAM J. Sci. Comput. 2023, 45, A1571, Alg. 2.4 (angle filter);
 ///      Chupin et al. ESAIM M2AN 2021, 55, 2785, Alg. 4 (stale-drop).
-inline void diis_angle_filter(const double* E, const long* seq, int n, int err_size,
+inline void diis_angle_filter(const double* const* E, const long* seq, int n, int err_size,
                               double angle_tol, double stale_delta,
-                              std::vector<int>& survivors, std::vector<double>& sigmas) {
+                              std::vector<int>& survivors, std::vector<double>& sigmas,
+                              std::vector<double>& q_scratch) {
     survivors.clear();
     sigmas.clear();
     if (n <= 0) return;
@@ -202,13 +203,15 @@ inline void diis_angle_filter(const double* E, const long* seq, int n, int err_s
     // norm2[i] = |e_i|^2; enew2 is the anchor's, used by the stale-drop test below.
     std::vector<double> norm2(n);
     for (int i = 0; i < n; ++i) {
-        const double* ei = E + static_cast<size_t>(i) * err_size;
+        const double* ei = E[i];
         norm2[i] = C_DDOT(err_size, const_cast<double*>(ei), 1, const_cast<double*>(ei), 1);
     }
     const double enew2 = norm2[anchor];
 
-    // Orthonormal residuals of the kept vectors, one contiguous n x err_size block.
-    std::vector<double> Q(static_cast<size_t>(n) * err_size);
+    // Orthonormal residuals of the kept vectors, n x err_size, sized once so the row pointers
+    // taken below stay valid as n_q grows; only the first n_q rows are ever written.
+    q_scratch.resize(static_cast<size_t>(n) * err_size);
+    std::vector<double>& Q = q_scratch;
     int n_q = 0;
     std::vector<double> r(err_size);
     for (int idx : ord) {
@@ -221,7 +224,7 @@ inline void diis_angle_filter(const double* E, const long* seq, int n, int err_s
         if (idx != anchor && !(enorm > 0.0)) continue;
         if (!survivors.empty() && stale_delta * enorm * enorm >= enew2) continue;  // Chupin stale-drop
 
-        const double* ei = E + static_cast<size_t>(idx) * err_size;
+        const double* ei = E[idx];
         C_DCOPY(err_size, const_cast<double*>(ei), 1, r.data(), 1);
         // MODIFIED Gram-Schmidt: proj is taken against the running r after each
         // preceding subtraction. Batching this into two gemv calls would turn it into

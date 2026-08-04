@@ -222,6 +222,8 @@ foreach(test_name aediis-1
                   reks-read-basis
                   reks-read-geom-basis
                   reks-hf_h6_4sa_27si_gvbdiis_orb
+                  reks-n2-gvbdiis-orb
+                  reks-lrc-wpbe
                   )
     add_subdirectory(${test_name})
 endforeach()

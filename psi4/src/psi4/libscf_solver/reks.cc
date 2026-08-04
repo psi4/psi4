@@ -95,26 +95,6 @@ class ScopedStage {
     std::chrono::steady_clock::time_point start_;
 };
 
-// Zeroes everything outside the aa, ca, cv, av rotation blocks, so a rotation generator and
-// the orbital gradient are compared over the same non-redundant parameters.
-void mask_rotation_blocks(SharedMatrix M, const std::vector<int>& active_mo_indices, int Ncore,
-                          int nmo) {
-    const int first_virt = active_mo_indices.empty() ? Ncore : active_mo_indices.back() + 1;
-    std::vector<char> role(nmo, 2);  // 0 = core, 1 = active, 2 = virtual
-    for (int c = 0; c < Ncore && c < nmo; ++c) role[c] = 0;
-    for (int a : active_mo_indices)
-        if (a >= 0 && a < nmo) role[a] = 1;
-    double** Mp = M->pointer(0);
-    for (int p = 0; p < nmo; ++p)
-        for (int q = 0; q < nmo; ++q) {
-            const bool rotation = (role[p] == 0 && role[q] == 1) || (role[p] == 1 && role[q] == 0) ||
-                                  (role[p] == 1 && role[q] == 1 && p != q) ||
-                                  (role[p] == 0 && q >= first_virt) || (p >= first_virt && role[q] == 0) ||
-                                  (role[p] == 1 && q >= first_virt) || (p >= first_virt && role[q] == 1);
-            if (!rotation) Mp[p][q] = 0.0;
-        }
-}
-
 // Returns true iff user assigned a value to either form of an alias pair.
 bool alias_changed(Options& opts,
                    const std::string& primary,
@@ -823,10 +803,10 @@ SharedMatrix REKS::build_generalized_fock() const {
             const int n_beta  = m.beta[a_idx];
             if (!n_alpha && !n_beta) continue;
 
+            // n_alpha / n_beta are 0/1 occupations: an unoccupied spin contributes nothing.
             const int a = active_mo_indices_[a_idx];
-            for (int q = 0; q < nmo; ++q) {
-                Fgp[a][q] += C_L * (n_alpha * Farows_a[a_idx][q] + n_beta * Farows_b[a_idx][q]);
-            }
+            if (n_alpha) C_DAXPY(nmo, C_L, Farows_a[a_idx], 1, Fgp[a], 1);
+            if (n_beta) C_DAXPY(nmo, C_L, Farows_b[a_idx], 1, Fgp[a], 1);
         }
 
         // Virtual rows: n_alpha = n_beta = 0, no contribution.
@@ -882,7 +862,7 @@ SharedMatrix REKS::build_generalized_fock() const {
     return F_gen;
 }
 
-void REKS::build_F_acc_MO() {
+void REKS::build_F_acc_MO(bool core_rows_only) {
     timer_on("REKS: build_F_acc_MO");
 
     const int  n_active = sa_cassette_.n_active_orbitals();
@@ -929,8 +909,18 @@ void REKS::build_F_acc_MO() {
     double** Aap = F_acc_AO->pointer(0);
     double** Amp = reel_.F_acc_MO->pointer(0);
     // T(nso x nmo) = F_AO(nso x nso) C(nso x nmo); F_acc_MO(nmo x nmo) = C^T T.
-    C_DGEMM('N', 'N', N, Mn, N, 1.0, Aap[0], N, Cp[0], Mn, 0.0, Tp[0], N);
-    C_DGEMM('T', 'N', Mn, Mn, N, 1.0, Cp[0], Mn, Tp[0], N, 0.0, Amp[0], Mn);
+    // core_rows_only limits the second product to the first Ncore_ rows of F_acc_MO;
+    // rows past Ncore_ keep their previous values. Cost: 2*Ncore_*nso*(nso+nmo) vs
+    // 2*nso*nmo*(nso+Ncore_) for the full-width product.
+    if (core_rows_only) {
+        if (Ncore_ > 0) {
+            C_DGEMM('T', 'N', Ncore_, N, N, 1.0, Cp[0], Mn, Aap[0], N, 0.0, Tp[0], N);
+            C_DGEMM('N', 'N', Ncore_, Mn, N, 1.0, Tp[0], N, Cp[0], Mn, 0.0, Amp[0], Mn);
+        }
+    } else {
+        C_DGEMM('N', 'N', N, Mn, N, 1.0, Aap[0], N, Cp[0], Mn, 0.0, Tp[0], N);
+        C_DGEMM('T', 'N', Mn, Mn, N, 1.0, Cp[0], Mn, Tp[0], N, 0.0, Amp[0], Mn);
+    }
 
     timer_off("REKS: build_F_acc_MO");
 }
@@ -1182,11 +1172,13 @@ bool REKS::reduced_gradient_at(const std::vector<double>& kappa, const NKCurvatu
         if (dn < 1e-10) break;
     }
 
-    // form_F: the core rows of F_gen come from F_acc_MO, which is FON-dependent.
-    build_F_acc_MO();
+    // Probe path (denom_out == nullptr) needs only the core rows of F_acc_MO.
+    build_F_acc_MO(/*core_rows_only=*/denom_out == nullptr);
 
     {
         SharedMatrix F_gen = build_generalized_fock();
+        // Null denom_out is gradient-only: build_sa_focks() ran with need_full_mo_diag()
+        // false, so reel_.F_MO_diag_*_L is valid over [Ncore, Ncore + n_act) and zero elsewhere.
         orbital_diis_.compute_newton_rotation(
             F_gen, reel_.F_MO_diag_a_L, reel_.F_MO_diag_b_L, reel_.C_L, sa_cassette_,
             active_mo_indices_, Ncore_, nmo, curv.gamma_aa, curv.gamma_ca, 0, iteration_,
@@ -1234,12 +1226,44 @@ bool REKS::nk_Hv(const std::vector<double>& v, const std::vector<double>& g0, co
     //   J_ij = H_ij + (1/2) <g0, [E_j, E_i]>,  E_pq = e_p e_q^T - e_q e_p^T
     //   (S v)_i = (1/2) [Ghat, V]_(p_i, q_i),  V = unpack(v),  Ghat = unpack(g0)
     const int nmo = Ca_->colspi()[0];
+    const int n_act_nk = static_cast<int>(active_mo_indices_.size());
+    const int fv = (n_act_nk > 0) ? active_mo_indices_.back() + 1 : Ncore_;  // first virtual
+    const int nv = nmo - fv;
     auto Vmat = std::make_shared<Matrix>("nk chart direction", nmo, nmo);
     reks::OrbitalDIISEngine::unpack_kappa_to_K(v, Vmat, active_mo_indices_, Ncore_, nmo);
     // Ghat and Vmat are skew, so (Ghat Vmat)^T = Vmat Ghat and the commutator is P - P^T.
-    auto Wmat = linalg::doublet(Ghat, Vmat, false, false);
+    //
+    // Both are built by unpack_kappa_to_K, so both are [[A, B], [-B^T, 0]] over
+    // O = [0, fv) and V = [fv, nmo): the (V,V) block is identically zero. Writing the product
+    // out blockwise leaves three GEMMs,
+    //   W_OO = Ag Av - Bg Bv^T,   W_OV = Ag Bv,   W_VO = -Bg^T Av,
+    // and drops W_VV = -Bg^T Bv, which pack_K_to_kappa discards anyway. That is
+    // no^3 + 3 no^2 nv instead of nmo^3, and no nmo x nmo temporary per matvec.
+    // The sub-blocks are used in place with lda = nmo; W is written into Vmat's own storage
+    // only after Vmat has been read, so no aliasing.
+    auto Wmat = std::make_shared<Matrix>("nk chart commutator", nmo, nmo);
+    {
+        double** Gp = Ghat->pointer(0);
+        double** Vp = Vmat->pointer(0);
+        double** W = Wmat->pointer(0);
+        // W_OO = Ag Av - Bg Bv^T
+        if (fv > 0) {
+            C_DGEMM('N', 'N', fv, fv, fv, 1.0, Gp[0], nmo, Vp[0], nmo, 0.0, W[0], nmo);
+            if (nv > 0)
+                C_DGEMM('N', 'T', fv, fv, nv, -1.0, &Gp[0][fv], nmo, &Vp[0][fv], nmo, 1.0,
+                        W[0], nmo);
+        }
+        if (fv > 0 && nv > 0) {
+            // W_OV = Ag Bv
+            C_DGEMM('N', 'N', fv, nv, fv, 1.0, Gp[0], nmo, &Vp[0][fv], nmo, 0.0, &W[0][fv], nmo);
+            // W_VO = -Bg^T Av
+            C_DGEMM('T', 'N', nv, fv, fv, -1.0, &Gp[0][fv], nmo, Vp[0], nmo, 0.0, &W[fv][0], nmo);
+        }
+    }
     double** Wp = Wmat->pointer(0);
-    for (int p = 0; p < nmo; ++p) {
+    // Antisymmetrise over the blocks pack_K_to_kappa reads; (V,V) is left zero, which is what
+    // the discarded W_VV would have produced there.
+    for (int p = 0; p < fv; ++p) {
         Wp[p][p] = 0.0;
         for (int q = p + 1; q < nmo; ++q) {
             const double w = Wp[p][q] - Wp[q][p];
@@ -1256,21 +1280,41 @@ bool REKS::nk_Hv(const std::vector<double>& v, const std::vector<double>& g0, co
     return true;
 }
 
-double REKS::gvb_step_norm(SharedMatrix Ca_prev) const {
+double REKS::gvb_step_norm(SharedMatrix Ca_prev, const SharedMatrix& SC) const {
     const int N = Ca_->colspi()[0];
     if (!Ca_prev || Ca_prev->colspi()[0] != N || Ca_prev->rowspi()[0] != Ca_->rowspi()[0])
         return -1.0;
-    // U = Ca_prev^T S Ca_ is the MO-basis map between the two iterates; its skew part is the
-    // first-order generator of the movement, exact while U is near identity.
-    auto U = linalg::triplet(Ca_prev, S_, Ca_, true, false, false);
-    double** Up = U->pointer(0);
-    auto K1 = std::make_shared<Matrix>("rotation generator", N, N);
-    double** K1p = K1->pointer(0);
-    for (int p = 0; p < N; ++p)
-        for (int q = 0; q < N; ++q) K1p[p][q] = 0.5 * (Up[p][q] - Up[q][p]);
-    mask_rotation_blocks(K1, active_mo_indices_, Ncore_, N);
+    // U = Ca_prev^T (S Ca_) is the MO-basis map between the two iterates; its skew part is the
+    // first-order generator of the movement, exact while U is near identity. Assumes
+    // SC = S*Ca_ for the current Ca_.
+    // Every non-redundant rotation pair carries at least one occupied index, so only the
+    // occupied rows and columns of U are formed: P = U[O, :] and Q = U[:, O] over
+    // O = [0, n_occ). A pair with both indices in O appears in both orders inside P; a pair
+    // with one virtual index appears once and counts twice.
+    const int nso = Ca_->rowspi()[0];
+    const int n_occ = active_mo_indices_.empty() ? Ncore_ : active_mo_indices_.back() + 1;
+    double** Cprev = Ca_prev->pointer(0);
+    double** SCp = SC->pointer(0);
+    std::vector<double> P(static_cast<size_t>(n_occ) * N);
+    std::vector<double> Q(static_cast<size_t>(N) * n_occ);
+    C_DGEMM('T', 'N', n_occ, N, nso, 1.0, Cprev[0], N, SCp[0], N, 0.0, P.data(), N);
+    C_DGEMM('T', 'N', N, n_occ, nso, 1.0, Cprev[0], N, SCp[0], N, 0.0, Q.data(), n_occ);
+
+    double sum = 0.0;
+    for (int p = 0; p < n_occ; ++p) {
+        const double* Pp = P.data() + static_cast<size_t>(p) * N;
+        for (int q = 0; q < n_occ; ++q) {
+            if (p == q || (p < Ncore_ && q < Ncore_)) continue;
+            const double d = 0.5 * (Pp[q] - Q[static_cast<size_t>(q) * n_occ + p]);
+            sum += d * d;
+        }
+        for (int q = n_occ; q < N; ++q) {
+            const double d = 0.5 * (Pp[q] - Q[static_cast<size_t>(q) * n_occ + p]);
+            sum += 2.0 * d * d;
+        }
+    }
     // |K1|_F/sqrt(2) is the norm of the equivalent packed non-redundant step.
-    return std::sqrt(0.5 * K1->sum_of_squares());
+    return std::sqrt(0.5 * sum);
 }
 
 std::vector<double> REKS::nk_fon_kkt_multipliers() const {
@@ -4195,10 +4239,9 @@ void REKS::print_memory_footprint(const std::string& tag) const {
     outfile->Printf("\n");
 }
 
-// The occupied MO block is [0, nalphapi_[0]) and its first Ncore_ columns are
-// the core, already contracted into D_core; the remainder enters as rank-1
-// updates. nalphapi_[0] - Ncore_ is the active electron pair count, which is
-// zero-safe.
+// The occupied MO block is [0, nalphapi_[0]); its first Ncore_ columns already sit
+// in D_core. nalphapi_[0] - Ncore_ is the active electron pair count; zero pairs
+// skips the update below.
 void REKS::form_Da_from_core() {
     const int nso  = Ca_->rowspi()[0];
     const int nmo  = Ca_->colspi()[0];
@@ -4207,8 +4250,10 @@ void REKS::form_Da_from_core() {
 
     Da_->copy(reel_.D_core);
     double** Dp = Da_->pointer(0);
-    for (int i = Ncore_; i < nocc; ++i)
-        C_DGER(nso, nso, 1.0, &Cp[0][i], nmo, &Cp[0][i], nmo, Dp[0], nso);
+    // D_core + C_occ C_occ^T over the active-occupied columns, one rank-k update.
+    if (nocc > Ncore_)
+        C_DGEMM('N', 'T', nso, nso, nocc - Ncore_, 1.0, &Cp[0][Ncore_], nmo, &Cp[0][Ncore_], nmo,
+                1.0, Dp[0], nso);
 }
 
 void REKS::build_base_densities() {
@@ -4634,81 +4679,31 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
     return result;
 }
 
-GvbPairEris REKS::compute_pair_eris() {
-    ScopedStage _ss_cpe(reks_debug_ >= 1 ? &scf_iter_times_ : nullptr, "compute_pair_eris");
-    timer_on("REKS: compute_pair_eris");
+void REKS::compute_gamma_vectors(std::vector<double>& gamma_aa,
+                                 std::vector<double>& gamma_ca,
+                                 std::vector<double>* gamma_aa_exact) const {
     const int n_act = static_cast<int>(active_mo_indices_.size());
-    const int M = Ncore_ + n_act;
-    const int nso = Ca_->rowspi()[0];
+    const int Mn = reel_.slot_diag_stride;
 
-    auto C_source = reel_.Ca_fock_transform ? reel_.Ca_fock_transform : Ca_;
-
-    // Persistent scratch (run-constant shapes), refilled from Ca each iteration.
-    if (!reel_.pair_eri_C_ext)
-        reel_.pair_eri_C_ext = std::make_shared<Matrix>("pair_eri C_ext", nso, M);
-    if (!reel_.pair_eri_T)
-        reel_.pair_eri_T = std::make_shared<Matrix>("pair_eri T", nso, M);
-
-    // C_ext = [core columns | active columns].
-    SharedMatrix C_ext = reel_.pair_eri_C_ext;
-    double** Cext_p = C_ext->pointer();
-    double** Csrc_p = C_source->pointer();
-    for (int c = 0; c < Ncore_; ++c)
-        for (int mu = 0; mu < nso; ++mu) Cext_p[mu][c] = Csrc_p[mu][c];
-    for (int k = 0; k < n_act; ++k) {
-        const int mo = active_mo_indices_[k];
-        for (int mu = 0; mu < nso; ++mu) Cext_p[mu][Ncore_ + k] = Csrc_p[mu][mo];
-    }
-
-    // Reuse the per-active J(c_k c_k^T)/K(c_k c_k^T) cached by build_jk_cache this same
-    // SCF iteration (form_G runs before form_F; Ca unchanged until form_C) -- bitwise
-    // identical to a fresh PK build of the same densities, so no second jk_->compute().
-    if (reel_.K_act.empty() || static_cast<int>(reel_.J_act.size()) != n_act)
+    // Pair ERIs over MO index p and active index k, off the MO diagonals of the
+    // J_act/K_act Fock slots: J(p,k) = (pp|kk), K(p,k) = (pk|pk). The slots exist
+    // only when the Fock build applies exact exchange, which GVB-DIIS requires.
+    if (reel_.slot_diag_K < 0)
         throw PSIEXCEPTION(
-            "compute_pair_eris: active J/K cache absent. GVB-DIIS needs exact exchange; "
-            "build_jk_cache caches K_act only for hybrid/HF functionals. Pure-DFT REKS + "
-            "GVB-DIIS is not supported.");
-    const std::vector<SharedMatrix>& Jvec = reel_.J_act;
-    const std::vector<SharedMatrix>& Kvec = reel_.K_act;
-
-    GvbPairEris pe;
-    pe.Ncore = Ncore_;
-    pe.n_act = n_act;
-    pe.J_aa.assign(static_cast<size_t>(n_act) * n_act, 0.0);
-    pe.K_aa.assign(static_cast<size_t>(n_act) * n_act, 0.0);
-    pe.J_ca.assign(static_cast<size_t>(Ncore_) * n_act, 0.0);
-    pe.K_ca.assign(static_cast<size_t>(Ncore_) * n_act, 0.0);
-
-    // Per active density k: T = J_k C_ext (one DGEMM), then val[q] = c_q . T[:,q]
-    // = c_q^T J_k c_q = (qq|kk). Same for K_k -> (qk|qk). O(n_act*M*N^2).
-    double** Tp = reel_.pair_eri_T->pointer();
-    for (int k = 0; k < n_act; ++k) {
-        for (int chan = 0; chan < 2; ++chan) {
-            SharedMatrix Mat = (chan == 0) ? Jvec[k] : Kvec[k];
-            double* aa_out = (chan == 0) ? pe.J_aa.data() : pe.K_aa.data();
-            double* ca_out = (chan == 0) ? pe.J_ca.data() : pe.K_ca.data();
-
-            C_DGEMM('N', 'N', nso, M, nso, 1.0, Mat->pointer()[0], nso,
-                    Cext_p[0], M, 0.0, Tp[0], M);
-
-            // val[q] = c_q . T[:,q] (column dot, stride M over the nso rows).
-            for (int q = 0; q < M; ++q) {
-                double val = C_DDOT(nso, &Cext_p[0][q], M, &Tp[0][q], M);
-                if (q < Ncore_)
-                    ca_out[q * n_act + k] = val;            // (cc|kk) / (ck|ck)
-                else
-                    aa_out[(q - Ncore_) * n_act + k] = val;  // (a_i a_i|kk) / (a_i k|a_i k)
-            }
-        }
-    }
-
-    timer_off("REKS: compute_pair_eris");
-    return pe;
-}
-
-void REKS::compute_gamma_vectors(const GvbPairEris& pe, std::vector<double>& gamma_aa,
-                                 std::vector<double>& gamma_ca) const {
-    const int n_act = static_cast<int>(active_mo_indices_.size());
+            "compute_gamma_vectors: the SA Fock build applies no exact exchange, so its "
+            "K slots hold no (pk|pk). GVB-DIIS needs exact exchange: pure DFT, a "
+            "non-hybrid range-separated functional, and combined-wK exchange are all "
+            "unsupported.");
+    if (Mn != Ca_->colspi()[0])
+        throw PSIEXCEPTION(
+            "compute_gamma_vectors: the SA Fock MO transform ran windowed this iteration, "
+            "so the slot diagonals cover no full MO extent.");
+    auto J_pk = [&](int p, int k) {
+        return reel_.slot_diag[static_cast<size_t>(reel_.slot_diag_J + k) * Mn + p];
+    };
+    auto K_pk = [&](int p, int k) {
+        return reel_.slot_diag[static_cast<size_t>(reel_.slot_diag_K + k) * Mn + p];
+    };
 
     // loc < Ncore -> core (1,1); else active occupations.
     auto get_occ = [&](int L, int loc) -> std::pair<int, int> {
@@ -4755,16 +4750,51 @@ void REKS::compute_gamma_vectors(const GvbPairEris& pe, std::vector<double>& gam
         for (int i = 0; i < n_act; ++i) {
             for (int j = i + 1; j < n_act; ++j) {
                 gamma_aa[idx++] = compute_gamma(Ncore_ + i, Ncore_ + j,
-                                                pe.J_aa[i * n_act + j], pe.K_aa[i * n_act + j]);
+                                                J_pk(Ncore_ + i, j), K_pk(Ncore_ + i, j));
             }
         }
     }
 
+    // Diagonal of the exact 2e orbital Hessian on the active-active pairs. Setting r2 = r1
+    // in A2e (reks_gradient_engine.h) collapses its ERIs onto the pair quantities already
+    // held here: (ij|ij) = K_aa and (ii|jj) = J_aa, so
+    //   coul = K_ij,  exch = x_alpha (J_ij + K_ij) / 2
+    //   A2e_ii = sum_L C_L [ (dna^2 + dnb^2)(coul - exch) + 2 dna dnb coul ]
+    // gamma_aa_exact stores 2*A2e_ii.
+    if (gamma_aa_exact) {
+        const double x_alpha = functional_ ? functional_->x_alpha() : 1.0;
+        gamma_aa_exact->assign(n_rot_aa, 0.0);
+        int idx = 0;
+        for (int i = 0; i < n_act; ++i) {
+            for (int j = i + 1; j < n_act; ++j) {
+                const double J_ij = J_pk(Ncore_ + i, j);
+                const double K_ij = K_pk(Ncore_ + i, j);
+                const double coul = K_ij;
+                const double exch = 0.5 * x_alpha * (J_ij + K_ij);
+                double a2 = 0.0;
+                for (int L : sa_cassette_.microstates()) {
+                    const double CL = reel_.C_L[L];
+                    if (std::abs(CL) < 1e-14) continue;
+                    const auto& m = sa_cassette_.microstate(L);
+                    const double dna = static_cast<int>(m.alpha[i]) - static_cast<int>(m.alpha[j]);
+                    const double dnb = static_cast<int>(m.beta[i]) - static_cast<int>(m.beta[j]);
+                    a2 += CL * ((dna * dna + dnb * dnb) * (coul - exch) + 2.0 * dna * dnb * coul);
+                }
+                (*gamma_aa_exact)[idx++] = 2.0 * a2;
+            }
+        }
+    }
+
+    // Core orbitals carry (na, nb) = (1, 1) in every microstate, so the SA-averaged
+    // coefficients of a core-active pair depend on the active index alone: one core row
+    // fixes them for all of them, and only the pair ERIs vary with c.
     gamma_ca.resize(Ncore_ * n_act);
-    for (int c = 0; c < Ncore_; ++c) {
+    if (Ncore_ > 0) {
         for (int k = 0; k < n_act; ++k) {
-            gamma_ca[c * n_act + k] = compute_gamma(c, Ncore_ + k,
-                                                    pe.J_ca[c * n_act + k], pe.K_ca[c * n_act + k]);
+            const double g_J = compute_gamma(0, Ncore_ + k, 1.0, 0.0);
+            const double g_K = compute_gamma(0, Ncore_ + k, 0.0, 1.0);
+            for (int c = 0; c < Ncore_; ++c)
+                gamma_ca[c * n_act + k] = g_J * J_pk(c, k) + g_K * K_pk(c, k);
         }
     }
 
@@ -5631,19 +5661,17 @@ void REKS::form_F() {
             F_rhf_AO->copy(H_);
             F_rhf_AO->add(G_);
 
-            auto Cv = std::make_shared<Matrix>("Ca_virt", nso, n_virt);
+            // Cv is the trailing column block of Ca_, used in place with lda = nmo; the
+            // result (Cv^T F_rhf_AO) Cv is written into F_reks_MO with ldc = nmo.
+            const int nmo_c = Ca_->colspi()[0];
             double** Cap = Ca_->pointer(0);
-            double** Cvp = Cv->pointer(0);
-            for (int mu = 0; mu < nso; ++mu)
-                for (int v = 0; v < n_virt; ++v)
-                    Cvp[mu][v] = Cap[mu][first_virt + v];
-
-            auto Fvv = linalg::triplet(Cv, F_rhf_AO, Cv, true, false, false);  // n_virt x n_virt
-            double** Fvvp = Fvv->pointer(0);
+            double* Cv0 = &Cap[0][first_virt];
+            std::vector<double> Tvv(static_cast<size_t>(n_virt) * nso);
             double** Freks = reel_.F_reks_MO->pointer(0);
-            for (int v1 = 0; v1 < n_virt; ++v1)
-                for (int v2 = 0; v2 < n_virt; ++v2)
-                    Freks[first_virt + v1][first_virt + v2] = Fvvp[v1][v2];
+            C_DGEMM('T', 'N', n_virt, nso, nso, 1.0, Cv0, nmo_c, F_rhf_AO->pointer(0)[0], nso, 0.0,
+                    Tvv.data(), nso);
+            C_DGEMM('N', 'N', n_virt, n_virt, nso, 1.0, Tvv.data(), nso, Cv0, nmo_c, 0.0,
+                    &Freks[first_virt][first_virt], nmo_c);
         }
     }
 
@@ -5652,14 +5680,19 @@ void REKS::form_F() {
 
     // Activation gate: ORBITAL activates immediately; CFM waits for gorb < gorb_thresh
     // unless TRAH is off.
+    // Set when the CFM activation gate already built this iteration's generalized Fock into
+    // F_gen_; build_generalized_fock hands out a single-writer workspace, so the second build
+    // below would return the same matrix with the same contents.
+    bool f_gen_current = false;
     if (use_gvb_diis_ && !ctrl_state_.is_active() && iteration_ >= gvb_diis_start_) {
         bool gate_passes = false;
         double gorb_check = 0.0;
         if (diis_formulation_ == DIISFormulation::ORBITAL) {
             gate_passes = true;
         } else {
-            auto F_gen_check = build_generalized_fock();
-            gorb_check = compute_full_gradient_norm(F_gen_check, same_role_aa_frozen());
+            F_gen_ = build_generalized_fock();
+            f_gen_current = true;
+            gorb_check = compute_full_gradient_norm(F_gen_, same_role_aa_frozen());
             const double gorb_thresh = options_.get_double("REKS_DIIS_CFM_ACTIVATION_GORB");
             gate_passes = (gorb_check < gorb_thresh || !use_trah_);
             if (!gate_passes && reks_debug_ >= 1) {
@@ -5730,7 +5763,7 @@ void REKS::form_F() {
 
         diis_controller_.select(orbital_runtime_active_);
 
-        F_gen_ = build_generalized_fock();
+        if (!f_gen_current) F_gen_ = build_generalized_fock();
         int nmo = Ca_->colspi()[0];
 
         // Orbital gradient at the current point (= the result of the previous step).
@@ -5743,8 +5776,24 @@ void REKS::form_F() {
         // while gorb_rms >= gvb_d_conv_. Sampled every active iteration -- a rewind
         // moves the orbitals back a full step, so it breaks the streak on its own.
         constexpr double kStepCollapse = 0.6;
-        gvb_step_norm_ = gvb_step_norm(gvb_prev_Ca_);
-        gvb_prev_Ca_ = Ca_->clone();
+        gvb_step_norm_ = gvb_step_norm(gvb_prev_Ca_, SC);
+        if (!gvb_prev_Ca_ || gvb_prev_Ca_->rowspi() != Ca_->rowspi() ||
+            gvb_prev_Ca_->colspi() != Ca_->colspi())
+            gvb_prev_Ca_ = Ca_->clone();
+        else
+            gvb_prev_Ca_->copy(Ca_);
+
+        // Off-diagonal weight of the uniform active Fock inside the role blocks: the
+        // denominator model assumes a pseudo-canonical frame there, and this is what the
+        // frame actually is. Measured only -- the rotation is not applied, because under
+        // GVB-DIIS these rotations are variational and canonicalizing every iteration
+        // would move the frame cum_kappa accumulates in.
+        if (reks_debug_ >= 1) {
+            double offdiag = 0.0;
+            same_role_canonicalizer(nullptr, &offdiag);
+            outfile->Printf("  [ROLE-FRAME] iter=%d offdiag_norm=%.6e step_norm=%.6e\n",
+                            iteration_, offdiag, gvb_step_norm_);
+        }
         const bool nk_sample = (gvb_step_norm_ >= 0.0) && (gvb_prev_step_norm_ > 0.0) &&
                                (gvb_prev_gorb_ > 0.0);
         const bool nk_signature =
@@ -5961,11 +6010,47 @@ void REKS::form_F() {
             // Collapsed solve through the active adapter: build payload + error, store,
             // extrapolate (else base map), apply -- CFM diagonalizes F^opt, ORB accumulates
             // kappa for the deferred expm rotation.
-            auto pair_eris = compute_pair_eris();
-            std::vector<double> gamma_aa, gamma_ca;
-            compute_gamma_vectors(pair_eris, gamma_aa, gamma_ca);
+            std::vector<double> gamma_aa, gamma_ca, gamma_aa_exact;
+            compute_gamma_vectors(gamma_aa, gamma_ca,
+                                  reks_debug_ >= 2 ? &gamma_aa_exact : nullptr);
             std::vector<double> ipr_diag_aa;
             ipr_hessian_diag_aa(ipr_diag_aa);
+
+            // [AA-CURV]: the active-active denominator the step uses, beside the one the
+            // exact 2e Hessian diagonal would give.
+            if (reks_debug_ >= 2) {
+                const int n_act_c = static_cast<int>(active_mo_indices_.size());
+                const int first_virt_c = active_mo_indices_.back() + 1;
+                reks::CurvatureInputs cin_dbg;
+                cin_dbg.F_MO_diag_a_L = &reel_.F_MO_diag_a_L;
+                cin_dbg.F_MO_diag_b_L = &reel_.F_MO_diag_b_L;
+                cin_dbg.C_L = &reel_.C_L;
+                cin_dbg.sa_cassette = &sa_cassette_;
+                cin_dbg.active_mo_indices = &active_mo_indices_;
+                cin_dbg.Ncore = Ncore_;
+                cin_dbg.nmo = nmo;
+                cin_dbg.n_act = n_act_c;
+                cin_dbg.first_virt = first_virt_c;
+                cin_dbg.n_virt = nmo - first_virt_c;
+                reks::Composite1eProvider prov_dbg;
+                prov_dbg.prepare(cin_dbg);
+                int idx_dbg = 0;
+                for (int i = 0; i < n_act_c; ++i)
+                    for (int j = i + 1; j < n_act_c; ++j, ++idx_dbg) {
+                        const double B_1e = -prov_dbg.aa(idx_dbg) / 2.0;
+                        const double ipr = idx_dbg < static_cast<int>(ipr_diag_aa.size())
+                                               ? -0.5 * ipr_diag_aa[idx_dbg]
+                                               : 0.0;
+                        const double B_old = B_1e + gamma_aa[idx_dbg] + ipr;
+                        const double B_new = B_1e + gamma_aa_exact[idx_dbg] + ipr;
+                        outfile->Printf(
+                            "  [AA-CURV] iter=%d pair=%d %d-%d B_1e=%.6e g_old=%.6e "
+                            "g_new=%.6e B_old=%.6e B_new=%.6e ratio=%.6e\n",
+                            iteration_, idx_dbg, i, j, B_1e, gamma_aa[idx_dbg],
+                            gamma_aa_exact[idx_dbg], B_old, B_new,
+                            (B_new != 0.0) ? (B_old / B_new) : 0.0);
+                    }
+            }
 
             // Two independent stall signatures open the episode: nk_trigger_streak_ counts
             // consecutive iterations whose step collapses faster than the gradient (flat
@@ -6298,11 +6383,19 @@ void REKS::form_C(double shift) {
             Ca_ref_, orbital_diis_cum_kappa_, active_mo_indices_, Ncore_, N_orb);
         Ca_->copy(Ca_new);
 
-        // Eigenvalue placeholder: F_MO diagonal of rotated Fa_.
-        auto F_MO_orb = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
-        double** Fmo_orb = F_MO_orb->pointer(0);
-        double* eps_a_orb = epsilon_a_->pointer(0);
-        for (int i = 0; i < N_orb; ++i) eps_a_orb[i] = Fmo_orb[i][i];
+        // Eigenvalue placeholder: the MO diagonal of the rotated Fa_. Only the diagonal is
+        // read, so Y = Fa_ Ca_ is formed once and each element is one column dot -- the second
+        // congruence product and the nmo x nmo result it would land in are not built.
+        {
+            const int nso_orb = Ca_->rowspi()[0];
+            std::vector<double> Y(static_cast<size_t>(nso_orb) * N_orb);
+            double** Cap_orb = Ca_->pointer(0);
+            C_DGEMM('N', 'N', nso_orb, N_orb, nso_orb, 1.0, Fa_->pointer(0)[0], nso_orb,
+                    Cap_orb[0], N_orb, 0.0, Y.data(), N_orb);
+            double* eps_a_orb = epsilon_a_->pointer(0);
+            for (int i = 0; i < N_orb; ++i)
+                eps_a_orb[i] = C_DDOT(nso_orb, &Cap_orb[0][i], N_orb, Y.data() + i, N_orb);
+        }
         epsilon_b_->copy(*epsilon_a_);
 
         find_occupation();
@@ -6420,14 +6513,15 @@ void REKS::form_C(double shift) {
     // Exact level-shift undo: eps[j] -= sum_i |U[i][j]|^2 * shift[i].
     if (applied_shift > 0.0) {
         const std::vector<double>& shifts = orbital_guard_.applied_shifts();
-        for (int j = 0; j < N; ++j) {
-            double sub = 0.0;
-            for (int i = 0; i < N; ++i) {
-                double uij = Up[i][j];
-                sub += uij * uij * shifts[i];
-            }
-            eps_raw[j] -= sub;
+        // i-outer: U is row-major, so each row is one contiguous stream.
+        std::vector<double> sub(N, 0.0);
+        for (int i = 0; i < N; ++i) {
+            if (shifts[i] == 0.0) continue;
+            const double s = shifts[i];
+            const double* ui = Up[i];
+            for (int j = 0; j < N; ++j) sub[j] += s * ui[j] * ui[j];
         }
+        for (int j = 0; j < N; ++j) eps_raw[j] -= sub[j];
         if (reks_debug_ >= 1) {
             outfile->Printf("  [LEVEL_SHIFT] iter=%d shift_undo  eps:", iteration_);
             for (int idx : ls_window) {
@@ -6504,11 +6598,13 @@ void REKS::form_C(double shift) {
         // CFM runtime (native CFM or ORBITAL fallen back to CFM): Fa_=F^g carries an
         // artificial diag i*ls, so take eps from F_reks projected to the new MO basis:
         // F_phys_new = U^T reel_.F_reks_MO U.
-        auto F_phys_new = linalg::triplet(U, reel_.F_reks_MO, U, true, false, false);
-        double** Fp = F_phys_new->pointer(0);
-        for (int i = 0; i < N; ++i) {
-            eps_a[i] = Fp[i][i];
-        }
+        // Only the diagonal is read, so the second congruence product and the nmo x nmo
+        // result it would land in are not built: eps_i = u_i . (F_reks_MO U)[:,i].
+        double** Up_c = U->pointer(0);
+        std::vector<double> Y(static_cast<size_t>(N) * N);
+        C_DGEMM('N', 'N', N, N, N, 1.0, reel_.F_reks_MO->pointer(0)[0], N, Up_c[0], N, 0.0,
+                Y.data(), N);
+        for (int i = 0; i < N; ++i) eps_a[i] = C_DDOT(N, &Up_c[0][i], N, Y.data() + i, N);
     } else {
         for (int i = 0; i < N; ++i) {
             eps_a[i] = eps_p[i];
@@ -6869,27 +6965,27 @@ REKS::DipoleIntegralCache REKS::build_dipole_integral_cache() const {
     int nso = C->rowspi()[0];
     int nmo = C->colspi()[0];
 
-    std::vector<SharedMatrix> mo_dip(3);
-    auto temp = std::make_shared<Matrix>("temp", nso, nmo);
+    // Only the core diagonal and the active block are read, so the MO dipole is never
+    // formed: each axis is half-transformed onto the core+active columns of C, which are
+    // the contiguous prefix [0, n_occ), and contracted back over those columns alone.
+    const int n_occ = active_mo_indices_.empty() ? Ncore_ : active_mo_indices_.back() + 1;
+    double** Cp_d = C->pointer(0);
+    std::vector<double> T(static_cast<size_t>(nso) * n_occ);
     for (int axis = 0; axis < 3; ++axis) {
-        mo_dip[axis] = std::make_shared<Matrix>("MO dipole", nmo, nmo);
-        temp->gemm(false, false, 1.0, ao_dip[axis], C, 0.0);
-        mo_dip[axis]->gemm(true, false, 1.0, C, temp, 0.0);
-    }
-
-    // Core contribution: 2 * sum_{p<Ncore_} d_pp.
-    for (int axis = 0; axis < 3; ++axis)
+        // T = D_ao C_occ   (nso x n_occ)
+        C_DGEMM('N', 'N', nso, n_occ, nso, 1.0, ao_dip[axis]->pointer(0)[0], nso, Cp_d[0], nmo,
+                0.0, T.data(), n_occ);
+        // Core contribution: 2 * sum_{p<Ncore_} d_pp.
         for (int p = 0; p < Ncore_; ++p)
-            dip.mu_core[axis] += 2.0 * mo_dip[axis]->get(p, p);
-
-    // Active-block MO dipole: d_act[axis][p*N_act+q] = mo_dip[axis](MO_p, MO_q).
-    for (int axis = 0; axis < 3; ++axis) {
+            dip.mu_core[axis] +=
+                2.0 * C_DDOT(nso, &Cp_d[0][p], nmo, T.data() + p, n_occ);
+        // d_act[axis][p*N_act+q] = c_{a_p} . (D_ao c_{a_q}).
         dip.d_act[axis].resize(N2);
         for (int p = 0; p < N_act; ++p)
             for (int q = 0; q < N_act; ++q)
                 dip.d_act[axis][p * N_act + q] =
-                    mo_dip[axis]->get(active_mo_indices_[p],
-                                      active_mo_indices_[q]);
+                    C_DDOT(nso, &Cp_d[0][active_mo_indices_[p]], nmo,
+                           T.data() + active_mo_indices_[q], n_occ);
     }
     return dip;
 }
