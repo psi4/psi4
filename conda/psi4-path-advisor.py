@@ -682,6 +682,9 @@ if args.subparser_name in ["conda", "env"]:
         elif conda_platform == "linux-aarch64" and conda.get("skip_aarch64", False):
             continue
 
+        if conda_platform in ["osx-64", "osx-arm64"] and conda.get("skip_mac", False):
+            continue
+
         # start collecting
         aux_run = conda.get("aux_run_names", [])
         aux_bld = conda.get("aux_build_names", [])
