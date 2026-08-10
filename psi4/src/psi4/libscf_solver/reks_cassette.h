@@ -117,12 +117,6 @@ struct Cassette {
                                      const FONSnapshot& fons,
                                      std::vector<double>& d2C_mixed) const;
 
-    /// SI per-pair RDM block over any (K_i, K_j). A null fon_cache evaluates each
-    /// FON factor directly.
-    void   compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
-                             double* block_out, int N_active,
-                             const double* fon_cache = nullptr) const;
-
     /// Diagonal H[K,K] dependencies of config K: the microstate-write indices
     /// (global L) and, via diag_deps, also the per-generation geminal-read slots.
     /// Both views point into the mapped blob (process lifetime).
@@ -187,11 +181,11 @@ struct Cassette {
     /// pair. Blocks absent from it are identically zero.
     const BlockRow* rdm_elems()   const { return catalog_.rdm_elems(catalog_.base); }
     int             n_rdm_elems() const { return catalog_.data->n_rdm_elems; }
-    /// Evaluate one rdm_elems row into an N_active x N_active block. A null
-    /// fon_cache evaluates each FON factor directly.
-    void compute_RDM_row(const BlockRow& row, const FONSnapshot& fons,
-                         double* block_out, int N_active,
-                         const double* fon_cache = nullptr) const;
+    /// Evaluate one rdm_elems row into its cells, positions p*N_active + q and the
+    /// p != q mirrors; `out` must hold 2 * row.cell_n. Returns how many were written.
+    /// A null fon_cache evaluates each FON factor directly.
+    int compute_RDM_cells(const BlockRow& row, const FONSnapshot& fons, int N_active,
+                          RdmCell* out, const double* fon_cache = nullptr) const;
 
     int sector() const { return run_sector; }
 

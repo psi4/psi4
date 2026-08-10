@@ -242,27 +242,11 @@ void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
     eval_weight_mixed_deriv(bp, *w, fons, dctx, gen, g_i, g_j, d2C_mixed);
 }
 
-void Cassette::compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
-                                 double* block_out, int N_active,
-                                 const double* fon_cache) const {
-    for (int i = 0; i < N_active * N_active; ++i) block_out[i] = 0.0;
-    // Canonicalize a <= b: find_block indexes on sorted keys, block is
-    // symmetric under (K,L) exchange.
-    int a = K_i, b = K_j;
-    if (a > b) std::swap(a, b);
-    const uint8_t* base = catalog_.base;
-    const BlockRow* r = find_block(catalog_.rdm_elems(base),
-                                   catalog_.data->n_rdm_elems, a, b);
-    if (!r) return;
-    compute_RDM_row(*r, fons, block_out, N_active, fon_cache);
-}
-
-void Cassette::compute_RDM_row(const BlockRow& row, const FONSnapshot& fons,
-                               double* block_out, int N_active,
-                               const double* fon_cache) const {
+int Cassette::compute_RDM_cells(const BlockRow& row, const FONSnapshot& fons, int N_active,
+                                RdmCell* out, const double* fon_cache) const {
     const BlockPools bp = catalog_.block_pools(catalog_.base);
     EvalCtx ctx{ ::psi::reks::f_interp, fon_cache };
-    eval_rdm_block(bp, row, fons, ctx, block_out, N_active);
+    return eval_rdm_cells(bp, row, fons, ctx, N_active, out);
 }
 
 IntSpan Cassette::config_microstate_writes(int K) const {

@@ -38,13 +38,30 @@ namespace psi {
 namespace reks {
 namespace rdm {
 
-/// Diabatic 1-RDM tensor in the active orbital basis. Layout
-///   rho[((i*n_si + j)*n_active + p)*n_active + q]
-/// where (i, j) index into si_cassette.K_indices. Diagonal blocks are
+/// Diabatic 1-RDM in the active orbital basis, CSR over the configuration rows of
+/// si_cassette.K_indices. Row K lists the cells the catalog declares for that row,
+/// ascending in (L, pq) with pq = p*n_active + q, so the entry order equals a dense
+/// (K, L, p, q) walk. Blocks the catalog does not declare are identically zero and
+/// carry no entry; a declared cell whose value vanishes at the current FONs is kept,
+/// so the structure is a property of the catalog and not of the run.
+/// Diagonal blocks hold p == q only:
 ///   rho^(KK)_{pp} = sum_M C_M^(K)(fons) * (alpha[p] + beta[p]),
-/// with p != q entries inside K = L identically zero in REKS.
-std::vector<double> diabatic(const studio::Reel&      reel,
-                                 const studio::Cassette&  si_cassette);
+/// p != q inside K = L being identically zero in REKS.
+struct DiabaticRdm {
+    int                 n_si     = 0;
+    int                 n_active = 0;
+    std::vector<size_t> row_ptr;   ///< [n_si + 1]
+    std::vector<int>    col_L;     ///< [nnz] partner configuration, local index
+    std::vector<int>    col_pq;    ///< [nnz] p*n_active + q
+    std::vector<double> val;       ///< [nnz]
+
+    size_t nnz() const { return val.size(); }
+    bool   empty() const { return n_si < 1; }
+};
+
+/// Build the diabatic 1-RDM of si_cassette at the Reel's current FONs.
+DiabaticRdm diabatic(const studio::Reel&      reel,
+                     const studio::Cassette&  si_cassette);
 
 /// Adiabatic cross-state 1-RDM tensor in the active orbital basis. Layout
 ///   rho_adiab[((I*n_rep + J)*n_active + p)*n_active + q]
@@ -55,9 +72,9 @@ std::vector<double> diabatic(const studio::Reel&      reel,
 /// no transform and are not stored. K,L run over the full configuration space.
 /// Diagonal blocks I == J are the per-state active-block 1-RDM rho^(I).
 /// Returns empty vector when sir.n_states < 1.
-std::vector<double> adiabatic(const std::vector<double>& rho_diab,
-                                  const studio::Cassette&  si_cassette,
-                                  const reks::SIResult& sir);
+std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,
+                              const studio::Cassette&  si_cassette,
+                              const reks::SIResult& sir);
 
 }  // namespace rdm
 }  // namespace reks

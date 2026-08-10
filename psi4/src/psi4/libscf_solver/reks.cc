@@ -683,7 +683,7 @@ void REKS::finalize() {
                 tagged_sector = cassette.sector();
             }
 
-            std::vector<double> rho_diab;
+            reks::rdm::DiabaticRdm rho_diab;
             if (reks::studio::has_diabatic_rdm(catalog_)) {
                 timer_on("REKS: build_diabatic_rdm");
                 ScopedStage _ss_bdr(reks_debug_ >= 1 ? &post_scf_times_ : nullptr,
@@ -7066,7 +7066,7 @@ REKS::DipoleIntegralCache REKS::build_dipole_integral_cache() const {
 
 REKS::SIProperties REKS::compute_state_properties(
     const reks::studio::Cassette& cassette, const reks::SIResult& sir,
-    const std::vector<double>& rho_diab, const DipoleIntegralCache& dip) const {
+    const reks::rdm::DiabaticRdm& rho_diab, const DipoleIntegralCache& dip) const {
     timer_on("REKS: compute_state_properties");
     ScopedStage _ss_csp(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "state_properties");
     SIProperties out;
@@ -7210,7 +7210,7 @@ void REKS::register_si_wfn_variables(int K, int s,
                                      const reks::SIResult& sir,
                                      const SIProperties& props,
                                      bool primary_alias,
-                                     const std::vector<double>& rho_diab) {
+                                     const reks::rdm::DiabaticRdm& rho_diab) {
     // Array names must not end in "DIPOLE" (Psi4 reshapes to (3,)); use "DIPOLES".
     const std::string suf = " K=" + std::to_string(K);
     const int n    = sir.n_states;         // config-space dimension (C/H/S matrices, diabatic RDM)
@@ -7283,29 +7283,30 @@ void REKS::register_si_wfn_variables(int K, int s,
         record("SSR DIFFERENCE DIPOLES", ddm);
     }
 
-    // Cross-state diabatic 1-RDM rho^(KL), K/L over config space: rows K*n+L, cols p*N_act+q.
+    // Cross-state diabatic 1-RDM rho^(KL), K/L over config space. Row j is
+    // [flat index (K*n + L)*N_act^2 + p*N_act + q, value]; indices are exact in double up
+    // to 2^53, far above n^2*N_act^2. Exported nonzeros only: the CSR keeps every cell the
+    // catalog declares, and at a given FON snapshot some of them vanish exactly.
     if (reks::studio::has_diabatic_rdm(catalog_)) {
-        const int N_act = sa_cassette_.n_active_orbitals();
-        const size_t N2 = static_cast<size_t>(N_act) * N_act;
-        // Stored sparse: a live block carries at most N_act nonzero cells of N_act^2, and only
-        // a fifth to a half of the blocks are live, so the dense form is over 99% zeros.
-        // Row j is [flat index (K*n + L)*N_act^2 + p*N_act + q, value]; indices are exact in
-        // double up to 2^53, far above n^2*N_act^2.
-        const size_t total = static_cast<size_t>(n) * n * N2;
+        const size_t N2 = static_cast<size_t>(rho_diab.n_active) * rho_diab.n_active;
         size_t nnz = 0;
-        for (size_t i = 0; i < total; ++i)
-            if (rho_diab[i] != 0.0) ++nnz;
+        for (double v : rho_diab.val)
+            if (v != 0.0) ++nnz;
         if (nnz > 0) {
             auto rho_mat = std::make_shared<Matrix>(
                 "SSR 1-RDM DIABATIC SPARSE" + suf, static_cast<int>(nnz), 2);
             double** dst = rho_mat->pointer(0);
             size_t j = 0;
-            for (size_t i = 0; i < total; ++i) {
-                if (rho_diab[i] == 0.0) continue;
-                dst[j][0] = static_cast<double>(i);
-                dst[j][1] = rho_diab[i];
-                ++j;
-            }
+            for (int K = 0; K < rho_diab.n_si; ++K)
+                for (size_t z = rho_diab.row_ptr[K]; z < rho_diab.row_ptr[K + 1]; ++z) {
+                    if (rho_diab.val[z] == 0.0) continue;
+                    const size_t flat =
+                        (static_cast<size_t>(K) * rho_diab.n_si + rho_diab.col_L[z]) * N2 +
+                        rho_diab.col_pq[z];
+                    dst[j][0] = static_cast<double>(flat);
+                    dst[j][1] = rho_diab.val[z];
+                    ++j;
+                }
             record("SSR 1-RDM DIABATIC SPARSE", rho_mat, /*alias=*/false);
         }
     }
@@ -7385,11 +7386,11 @@ REKS::compute_state_natural(const reks::studio::Cassette& cassette,
 void REKS::print_state_natural(
     const reks::StateNaturalOrbitals& nos, int K,
     const reks::studio::Cassette& cassette, const reks::SIResult& sir,
-    const std::vector<double>& rho_diab) const {
+    const reks::rdm::DiabaticRdm& rho_diab) const {
     // nos is built over the reported states, so its extent is the bound of every
     // state-axis table below; n_cfg bounds the config axis and is independent of it.
     const int n_rep = nos.n_states;
-    const int n_cfg = sir.n_states;   // config-space dimension; stride of coeffs and rho_diab
+    const int n_cfg = sir.n_states;   // config-space dimension; stride of coeffs
     const int N    = nos.n_active;
     if (n_rep < 1 || N < 1) return;
     // active_orbital_labels() dereferences epsilon_a_.
@@ -7547,15 +7548,22 @@ void REKS::print_state_natural(
             }
         }
 
+        // The CSR lists a row's entries ascending in (L, pq), so a block is one
+        // contiguous run of equal L and the runs come out in J order. Catalogs without a
+        // diabatic RDM leave it unbuilt.
         outfile->Printf("\n  [DEBUG diabatic rho^(IJ), nonzero blocks, K=%d]\n", K);
         const size_t N2 = static_cast<size_t>(N) * N;
-        for (int I = 0; I < n_cfg; ++I) {
-            for (int J = 0; J < n_cfg; ++J) {
-                const double* blk =
-                    &rho_diab[(static_cast<size_t>(I) * n_cfg + J) * N2];
+        std::vector<double> blk(N2);
+        for (int I = 0; I < rho_diab.n_si; ++I) {
+            size_t z = rho_diab.row_ptr[I];
+            while (z < rho_diab.row_ptr[I + 1]) {
+                const int J = rho_diab.col_L[z];
+                std::fill(blk.begin(), blk.end(), 0.0);
                 double bmax = 0.0;
-                for (size_t pq = 0; pq < N2; ++pq)
-                    bmax = std::max(bmax, std::abs(blk[pq]));
+                for (; z < rho_diab.row_ptr[I + 1] && rho_diab.col_L[z] == J; ++z) {
+                    blk[rho_diab.col_pq[z]] = rho_diab.val[z];
+                    bmax = std::max(bmax, std::abs(rho_diab.val[z]));
+                }
                 if (bmax < 1.0e-14) continue;
                 outfile->Printf("    rho^[%s,%s]:\n",
                                 slice_name(I).c_str(), slice_name(J).c_str());

@@ -131,18 +131,22 @@ inline double eval_term(const Term& tm, const FonFactor* fp, const FonSlot* sp,
                                   ctx.f_interp, ctx.fac);
 }
 
+// Cells of one RDM block. A p != q cell emits its mirror at q*N + p as well, so `out`
+// must hold 2 * r.cell_n; the cells come out in cell-pool order. Returns how many.
 template <typename FonsT>
-inline void eval_rdm_block(const BlockPools& bp, const BlockRow& r, const FonsT& fons,
-                           const EvalCtx& ctx, double* out, int N) {
+inline int eval_rdm_cells(const BlockPools& bp, const BlockRow& r, const FonsT& fons,
+                          const EvalCtx& ctx, int N, RdmCell* out) {
+    int n = 0;
     for (int c = 0; c < r.cell_n; ++c) {
         const Cell cell = load_cell(bp, r.cell_off + c);
         double acc = 0.0;
         for (int t = 0; t < cell.term_n; ++t)
             acc += eval_term(load_term(bp, cell.term_off + t), bp.fon_pool, bp.fon_slot_pool,
                              bp.fon_idx, bp.fon_slot_idx, fons, ctx);
-        out[cell.p * N + cell.q] = acc;
-        out[cell.q * N + cell.p] = acc;
+        out[n++] = RdmCell{cell.p * N + cell.q, acc};
+        if (cell.p != cell.q) out[n++] = RdmCell{cell.q * N + cell.p, acc};
     }
+    return n;
 }
 
 template <typename FonsT>

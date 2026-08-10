@@ -252,6 +252,14 @@ struct BlockRow {
     int cell_off, cell_n; // window into the Cell pool, by element index (not byte offset)
 };
 
+// One evaluated RDM cell: the value at position pq = p*N + q of its block. Ordering is by
+// position, so sorting a block's cells reproduces a dense (p, q) walk.
+struct RdmCell {
+    int    pq;
+    double val;
+    bool operator<(const RdmCell& o) const { return pq < o.pq; }
+};
+
 // Pools shared by every BlockRow; fon_idx is the DIAG_FON_IDX block row selector
 // (distinct from the coupling FON_IDX).
 struct BlockPools {

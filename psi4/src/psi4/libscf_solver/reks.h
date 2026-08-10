@@ -34,6 +34,7 @@
 #include "reks_arch.h"
 #include "reks_cassette.h"
 #include "reks_reel.h"
+#include "reks_rdm.h"
 #include "reks_convergence.h"
 #include "reks_trah_solver.h"
 #include "reks_gradient_engine.h"
@@ -690,10 +691,10 @@ class REKS : public HF {
     DipoleIntegralCache build_dipole_integral_cache() const;
 
     /// Pure: permanent + transition dipoles + oscillator strengths for the given
-    /// SI cassette and its diagonalized result. rho_diab is the diabatic 1-RDM tensor.
+    /// SI cassette and its diagonalized result.
     SIProperties compute_state_properties(const reks::studio::Cassette& cassette,
                                           const reks::SIResult& sir,
-                                          const std::vector<double>& rho_diab,
+                                          const reks::rdm::DiabaticRdm& rho_diab,
                                           const DipoleIntegralCache& dip) const;
 
     /// Always-on MO-consistency block (Ca vs Ca_fock_transform; window around active).
@@ -726,7 +727,7 @@ class REKS : public HF {
                                    const reks::SIResult& sir,
                                    const SIProperties& props,
                                    bool primary_alias,
-                                   const std::vector<double>& rho_diab);
+                                   const reks::rdm::DiabaticRdm& rho_diab);
 
     /// Pure; returns empty when SI data is missing or the catalog carries no diabatic RDM.
     /// rho_adiab is the adiabatic 1-RDM tensor from rdm::adiabatic.
@@ -738,7 +739,7 @@ class REKS : public HF {
     void print_state_natural(const reks::StateNaturalOrbitals& nos, int K,
                              const reks::studio::Cassette& cassette,
                              const reks::SIResult& sir,
-                             const std::vector<double>& rho_diab) const;
+                             const reks::rdm::DiabaticRdm& rho_diab) const;
 
     /// Register NO data as wfn variables: " K=<K>" per module, " STATE=<k>" per state;
     /// also bare aliases when primary_alias. Run sector s qualifies the names for

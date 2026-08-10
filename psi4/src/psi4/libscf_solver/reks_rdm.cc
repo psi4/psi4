@@ -36,22 +36,23 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace psi {
 namespace reks {
 namespace rdm {
 
-std::vector<double> diabatic(const studio::Reel&      reel,
-                                 const studio::Cassette&  si_cassette) {
-    const int    n_si    = static_cast<int>(si_cassette.K_indices.size());
-    const int    N_act   = si_cassette.n_active_orbitals();
-    const int    n_mic   = si_cassette.n_catalog_microstates();
-    const size_t N2      = static_cast<size_t>(N_act) * static_cast<size_t>(N_act);
-    const size_t n_pair  = static_cast<size_t>(n_si) * static_cast<size_t>(n_si);
+DiabaticRdm diabatic(const studio::Reel&      reel,
+                     const studio::Cassette&  si_cassette) {
+    DiabaticRdm out;
+    out.n_si     = static_cast<int>(si_cassette.K_indices.size());
+    out.n_active = si_cassette.n_active_orbitals();
+    if (out.n_si < 1) return out;
 
-    std::vector<double> rho(n_pair * N2, 0.0);
-    if (n_si < 1) return rho;
+    const int n_si  = out.n_si;
+    const int N_act = out.n_active;
+    const int n_mic = si_cassette.n_catalog_microstates();
 
     const studio::FONSnapshot& fons = reel.fon_state[si_cassette.sector()];
 
@@ -61,45 +62,109 @@ std::vector<double> diabatic(const studio::Reel&      reel,
                             si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
                             fons, &f_interp, fon_cache);
 
-    // Off-diagonal blocks (K_i != K_j): the catalog's rdm_elems index lists exactly the
-    // live (key_i <= key_j) blocks, so blocks absent from it keep the 0.0 rho was
-    // allocated with. Diagonal rows are skipped, the loop below owns those blocks.
+    // Block index over the local configuration rows. rdm_elems lists each live block
+    // once, under the lower key, and is sorted on the key pair -- but K_indices may run
+    // in the caller's order, so ascending key is not ascending local index. Both
+    // directions of every live block are counted, then filled as (local partner, row)
+    // packed into one value per entry, then each row's slice is sorted: that puts the
+    // partners of a row in ascending local order, which is what the emit below needs.
     const studio::BlockRow* rdm_rows = si_cassette.rdm_elems();
-    for (int r = 0; r < si_cassette.n_rdm_elems(); ++r) {
+    const int               n_rows   = si_cassette.n_rdm_elems();
+
+    std::vector<size_t> blk_ptr(static_cast<size_t>(n_si) + 1, 0);
+    size_t cell_bound = 0;
+    for (int r = 0; r < n_rows; ++r) {
         const studio::BlockRow& br = rdm_rows[r];
         if (br.key_i == br.key_j) continue;
         const int i = si_cassette.local_index(br.key_i);
         const int j = si_cassette.local_index(br.key_j);
         if (i < 0 || j < 0) continue;
-        double* block_ij = &rho[(static_cast<size_t>(i) * n_si + j) * N2];
-        si_cassette.compute_RDM_row(br, fons, block_ij, N_act, fon_cache.data());
-        std::copy(block_ij, block_ij + N2,
-                  &rho[(static_cast<size_t>(j) * n_si + i) * N2]);
+        ++blk_ptr[static_cast<size_t>(i) + 1];
+        ++blk_ptr[static_cast<size_t>(j) + 1];
+        cell_bound += static_cast<size_t>(br.cell_n);
     }
+    for (int i = 0; i < n_si; ++i) blk_ptr[i + 1] += blk_ptr[i];
 
-    // Diagonal blocks (p == q only); M restricted to config_microstate_writes(K).
+    // Entry = local partner in the high bits, rdm_elems row in the low bits, so one
+    // ascending sort per slice orders the partners and carries the row along.
+    std::vector<uint64_t> blk(blk_ptr[n_si]);
+    {
+        std::vector<size_t> cur(blk_ptr.begin(), blk_ptr.end() - 1);
+        for (int r = 0; r < n_rows; ++r) {
+            const studio::BlockRow& br = rdm_rows[r];
+            if (br.key_i == br.key_j) continue;
+            const int i = si_cassette.local_index(br.key_i);
+            const int j = si_cassette.local_index(br.key_j);
+            if (i < 0 || j < 0) continue;
+            const uint64_t row = static_cast<uint64_t>(r);
+            blk[cur[i]++] = (static_cast<uint64_t>(j) << 32) | row;
+            blk[cur[j]++] = (static_cast<uint64_t>(i) << 32) | row;
+        }
+    }
+    for (int i = 0; i < n_si; ++i)
+        std::sort(blk.begin() + blk_ptr[i], blk.begin() + blk_ptr[i + 1]);
+
+    // Structural bound: a cell covers at most two positions, both directions of a block
+    // carry the same cells, and each diagonal block adds N_act. Cells on the orbital
+    // diagonal cover one position instead of two, so this overshoots by that count; it
+    // is a reserve, and the emit below never exceeds it.
+    const size_t bound = 4 * cell_bound + static_cast<size_t>(n_si) * N_act;
+    out.row_ptr.assign(static_cast<size_t>(n_si) + 1, 0);
+    out.col_L.reserve(bound);
+    out.col_pq.reserve(bound);
+    out.val.reserve(bound);
+
     std::vector<double> C_K(static_cast<size_t>(n_mic));
-    for (int i = 0; i < n_si; ++i) {
+    std::vector<studio::RdmCell> cells;
+
+    // The diagonal block of row i: occupations of the active orbitals in config K,
+    // over the microstates config_microstate_writes(K) names.
+    auto emit_diagonal = [&](int i) {
         const int K = si_cassette.K_indices[i];
         si_cassette.compute_C_L(K, fons, C_K, fon_cache.data());
-        double* block =
-            &rho[(static_cast<size_t>(i) * n_si + i) * N2];
         for (int p = 0; p < N_act; ++p) {
             double n_p = 0.0;
             for (int M : si_cassette.config_microstate_writes(K)) {
                 const auto& m = si_cassette.microstate(M);
                 n_p += C_K[M] * static_cast<double>(m.alpha[p] + m.beta[p]);
             }
-            block[static_cast<size_t>(p) * N_act + p] = n_p;
+            out.col_L.push_back(i);
+            out.col_pq.push_back(p * N_act + p);
+            out.val.push_back(n_p);
         }
+    };
+
+    for (int i = 0; i < n_si; ++i) {
+        bool diagonal_done = false;
+        for (size_t z = blk_ptr[i]; z < blk_ptr[i + 1]; ++z) {
+            const int L = static_cast<int>(blk[z] >> 32);
+            const int r = static_cast<int>(blk[z] & 0xffffffffu);
+            if (!diagonal_done && L > i) {
+                emit_diagonal(i);
+                diagonal_done = true;
+            }
+            const studio::BlockRow& br = rdm_rows[r];
+            if (cells.size() < static_cast<size_t>(2 * br.cell_n))
+                cells.resize(static_cast<size_t>(2 * br.cell_n));
+            const int n_cells = si_cassette.compute_RDM_cells(br, fons, N_act, cells.data(),
+                                                             fon_cache.data());
+            std::sort(cells.begin(), cells.begin() + n_cells);
+            for (int c = 0; c < n_cells; ++c) {
+                out.col_L.push_back(L);
+                out.col_pq.push_back(cells[c].pq);
+                out.val.push_back(cells[c].val);
+            }
+        }
+        if (!diagonal_done) emit_diagonal(i);
+        out.row_ptr[i + 1] = out.val.size();
     }
 
-    return rho;
+    return out;
 }
 
-std::vector<double> adiabatic(const std::vector<double>& rho_diab,
-                                  const studio::Cassette&  si_cassette,
-                                  const reks::SIResult& sir) {
+std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,
+                              const studio::Cassette&  si_cassette,
+                              const reks::SIResult& sir) {
     if (sir.n_states < 1) return {};
 
     const int    n_si  = sir.n_states;
@@ -127,7 +192,7 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
 
     // Two-sided transform rho_adiab^(IJ)_pq = sum_{K,L} c_I^K c_J^L rho_diab^(KL)_pq
     // factored into two contractions over the flattened (L,pq) / pq trailing axes:
-    //   T[L][I][pq]         = sum_K c[I][K] rho_diab[K][L][pq]   (sparse over CSR rows of rho_diab)
+    //   T[L][I][pq]         = sum_K c[I][K] rho_diab[K][L][pq]   (over the CSR rows of rho_diab)
     //   rho_adiab[J][I][pq] = sum_L c[J][L] T[L][I][pq]          (one GEMM, T as n_si x n_rep*N2)
     // rho_diab^(KL) == rho_diab^(LK), so rho_adiab is symmetric under I <-> J and the GEMM's
     // [J][I] output is the wanted [I][J] array; that argument holds only while both axes
@@ -137,32 +202,13 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
     std::vector<double> rho_adiab(static_cast<size_t>(n_rep) * out_row, 0.0);
     if (n_rep < 1 || N2 == 0) return rho_adiab;
 
-    const int row = n_si * static_cast<int>(N2);
     double* coeffs = const_cast<double*>(sir.coeffs.data());  // C_DGEMM needs non-const; not modified.
 
-    // rho_diab is sparse; build CSR over K-rows, splitting each column into its (L, pq)
-    // halves so the scatter below needs no division.
-    std::vector<size_t> nz_row(static_cast<size_t>(n_si) + 1, 0);
-    for (int K = 0; K < n_si; ++K) {
-        const double* r = &rho_diab[static_cast<size_t>(K) * row];
-        size_t cnt = 0;
-        for (int c = 0; c < row; ++c)
-            if (r[c] != 0.0) ++cnt;
-        nz_row[K + 1] = nz_row[K] + cnt;
-    }
-    std::vector<int>    nz_L(nz_row[n_si]);
-    std::vector<int>    nz_pq(nz_row[n_si]);
-    std::vector<double> nz_val(nz_row[n_si]);
-    for (int K = 0; K < n_si; ++K) {
-        const double* r = &rho_diab[static_cast<size_t>(K) * row];
-        size_t z = nz_row[K];
-        for (int c = 0; c < row; ++c)
-            if (r[c] != 0.0) {
-                nz_L[z]   = c / static_cast<int>(N2);
-                nz_pq[z]  = c % static_cast<int>(N2);
-                nz_val[z] = r[c];
-                ++z;
-            }
+    if (rho_diab.n_si != n_si || rho_diab.n_active != N_act) {
+        throw PSIEXCEPTION(
+            "rdm::adiabatic: rho_diab is (" + std::to_string(rho_diab.n_si) + ", " +
+            std::to_string(rho_diab.n_active) + ") but the cassette is (" +
+            std::to_string(n_si) + ", " + std::to_string(N_act) + ")");
     }
 
     std::vector<double> T(static_cast<size_t>(n_si) * out_row, 0.0);
@@ -172,8 +218,9 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
         for (int K = 0; K < n_si; ++K) {
             const double a = ci[K];
             if (a == 0.0) continue;
-            for (size_t z = nz_row[K]; z < nz_row[K + 1]; ++z)
-                T[static_cast<size_t>(nz_L[z]) * out_row + base + nz_pq[z]] += a * nz_val[z];
+            for (size_t z = rho_diab.row_ptr[K]; z < rho_diab.row_ptr[K + 1]; ++z)
+                T[static_cast<size_t>(rho_diab.col_L[z]) * out_row + base +
+                  rho_diab.col_pq[z]] += a * rho_diab.val[z];
         }
     }
 
