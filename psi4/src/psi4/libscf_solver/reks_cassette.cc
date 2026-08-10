@@ -47,6 +47,20 @@ std::vector<T> sorted_unique_from_set(const std::set<T>& s) {
     return std::vector<T>(s.begin(), s.end());
 }
 
+// Ids stamped in a dense byte map, read out ascending. The map replaces a set over the
+// same universe: the catalog bounds every id it emits (geminals by n_geminals, deltas by
+// n_delta_specs), so a stamp costs one store where a tree costs a rebalancing insert.
+std::vector<int> sorted_unique_from_stamps(const std::vector<uint8_t>& stamps) {
+    std::vector<int> out;
+    for (size_t i = 0; i < stamps.size(); ++i)
+        if (stamps[i]) out.push_back(static_cast<int>(i));
+    return out;
+}
+
+void merge_stamps(std::vector<uint8_t>& dst, const std::vector<uint8_t>& src) {
+    for (size_t i = 0; i < dst.size(); ++i) dst[i] |= src[i];
+}
+
 }  // namespace
 
 Cassette make_cassette(Catalog                 catalog,
@@ -73,18 +87,22 @@ Cassette make_cassette(Catalog                 catalog,
             c.local_of_[c.K_indices[i] - c.K_lo_] = i;
     }
 
-    // ms_seen[L] stamps microstate L active; ids are dense in [0, n_microstates).
-    std::vector<uint8_t> ms_seen(static_cast<size_t>(catalog.data->n_microstates), 0);
-    std::array<std::set<int>, kMaxGen> gem_sets;
-    std::set<DeltaKey> delta_set;
+    // ms_seen[L] stamps microstate L active; ids are dense in [0, n_microstates). Geminals
+    // and deltas stamp the same way over their own catalog-declared universes.
+    const size_t n_ms_stamps    = static_cast<size_t>(catalog.data->n_microstates);
+    const size_t n_gem_stamps   = static_cast<size_t>(catalog.data->n_geminals);
+    const size_t n_delta_stamps = static_cast<size_t>(catalog.data->n_delta_specs);
+    std::vector<uint8_t> ms_seen(n_ms_stamps, 0);
+    std::array<std::vector<uint8_t>, kMaxGen> gem_seen;
+    for (auto& stamps : gem_seen) stamps.assign(n_gem_stamps, 0);
+    std::vector<uint8_t> delta_seen(n_delta_stamps, 0);
 
     // Diagonal contributions: every K in K_indices participates as H[K,K].
     for (int K : c.K_indices) {
         const DiagDepsView d = catalog.diag_deps_view(base, K);
         for (int L : d.microstate_writes) ms_seen[L] = 1;
         for (int gen = 0; gen < kMaxGen; ++gen)
-            gem_sets[gen].insert(d.geminal_reads[gen].begin(),
-                                 d.geminal_reads[gen].end());
+            for (int g : d.geminal_reads[gen]) gem_seen[gen][g] = 1;
     }
 
     // SI role: pair entries H[K_i,K_j] dereference fock_footprint microstates and pair deltas.
@@ -94,20 +112,38 @@ Cassette make_cassette(Catalog                 catalog,
         const int* key_j   = catalog.pair_key_j();
         const int* row_ptr = catalog.pair_row_ptr();
         const int n = static_cast<int>(c.K_indices.size());
-        // Dependency windows are varint-coded in the blob; one buffer serves every pair.
-        std::vector<int> deps_scratch;
 
-        for (int i = 0; i < n; ++i) {
-            const int K_i = c.K_indices[i];
-            for (int q = row_ptr[K_i]; q < row_ptr[K_i + 1]; ++q) {
-                if (c.local_index(key_j[q]) < 0) continue;
-                const PairDepsView pd = catalog.pair_deps(q, deps_scratch);
-                for (int L : pd.fock_footprint) ms_seen[L] = 1;
+        // A row's pairs are independent and every pair is reached once, so rows split
+        // across threads; each thread stamps its own maps and folds them in at the end.
+        // Row lengths vary by more than an order of magnitude, hence dynamic scheduling.
+#pragma omp parallel
+        {
+            std::vector<uint8_t> ms_local(n_ms_stamps, 0);
+            std::array<std::vector<uint8_t>, kMaxGen> gem_local;
+            for (auto& stamps : gem_local) stamps.assign(n_gem_stamps, 0);
+            std::vector<uint8_t> delta_local(n_delta_stamps, 0);
+            // Dependency windows are varint-coded in the blob; one buffer serves every pair.
+            std::vector<int> deps_scratch;
+
+#pragma omp for schedule(dynamic, 8)
+            for (int i = 0; i < n; ++i) {
+                const int K_i = c.K_indices[i];
+                for (long long q = row_ptr[K_i]; q < row_ptr[K_i + 1]; ++q) {
+                    if (c.local_index(key_j[q]) < 0) continue;
+                    const PairDepsView pd = catalog.pair_deps(q, deps_scratch);
+                    for (int L : pd.fock_footprint) ms_local[L] = 1;
+                    for (int gen = 0; gen < kMaxGen; ++gen)
+                        for (int g : pd.geminal_reads[gen]) gem_local[gen][g] = 1;
+                    for (int d : pd.delta_reads) delta_local[d] = 1;
+                }
+            }
+
+#pragma omp critical
+            {
+                merge_stamps(ms_seen, ms_local);
                 for (int gen = 0; gen < kMaxGen; ++gen)
-                    gem_sets[gen].insert(pd.geminal_reads[gen].begin(),
-                                         pd.geminal_reads[gen].end());
-                delta_set.insert(pd.delta_reads.begin(),
-                                 pd.delta_reads.end());
+                    merge_stamps(gem_seen[gen], gem_local[gen]);
+                merge_stamps(delta_seen, delta_local);
             }
         }
     }
@@ -116,8 +152,8 @@ Cassette make_cassette(Catalog                 catalog,
     for (size_t L = 0; L < ms_seen.size(); ++L)
         if (ms_seen[L]) c.microstates_active.push_back(static_cast<int>(L));
     for (int gen = 0; gen < kMaxGen; ++gen)
-        c.geminals_active_pool_[gen] = sorted_unique_from_set(gem_sets[gen]);
-    c.deltas_active      = sorted_unique_from_set(delta_set);
+        c.geminals_active_pool_[gen] = sorted_unique_from_stamps(gem_seen[gen]);
+    c.deltas_active      = sorted_unique_from_stamps(delta_seen);
 
     // Extra L = n_catalog + e exceeds every catalog L, so push_back keeps
     // microstates_active sorted-unique without re-sorting.

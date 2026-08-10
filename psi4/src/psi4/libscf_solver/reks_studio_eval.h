@@ -336,7 +336,8 @@ namespace coupling {
 
 // H_ij = <K_i|H|K_j> off-diagonal SI-Hamiltonian element. `win` carries the pair's
 // four value channels (e/fock/lagr/eri), decoded from its varint block. A null
-// fon_cache evaluates each FON factor directly.
+// fon_cache evaluates each FON factor directly. The per-microstate Fock enters only
+// as the active block of its spin difference, row fock_aa_row[L] of fock_aa.
 double eval_pair_H(const PairValues& win,
                    const FonFactor* fon_pool,
                    const int* fon_idx,
@@ -352,9 +353,9 @@ double eval_pair_H(const PairValues& win,
                    const LagrTerm* lagr_row_pool,
                    const FONSnapshot& fons,
                    const std::vector<double>& E_L,
-                   const std::vector<SharedMatrix>& F_arows_a_L,
-                   const std::vector<SharedMatrix>& F_arows_b_L,
-                   const std::vector<int>& active_mo_indices,
+                   const std::vector<int>& fock_aa_row,
+                   const std::vector<double>& fock_aa,
+                   int n_active,
                    const reks::ActiveEriTiles& active_eri,
                    const std::vector<double>& lagrangians,
                    const double* fon_cache = nullptr);

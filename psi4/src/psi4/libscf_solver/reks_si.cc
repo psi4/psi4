@@ -54,9 +54,6 @@ void build_hamiltonian(const studio::Reel&                 reel,
                             double                            hf_exchange_fraction,
                             std::vector<double>&              H,
                             int&                              n_out,
-                            const std::vector<SharedMatrix>*  F_arows_a_L,
-                            const std::vector<SharedMatrix>*  F_arows_b_L,
-                            const std::vector<int>*           active_mo_indices,
                             const ActiveEriTiles*             active_eri) {
     const int n = static_cast<int>(si_cassette.K_indices.size());
     n_out = n;
@@ -64,9 +61,8 @@ void build_hamiltonian(const studio::Reel&                 reel,
 
     const studio::FONSnapshot& fons = reel.fon_state[si_cassette.sector()];
 
-    const int n_micro_studio = si_cassette.n_catalog_microstates();
+    // Per-thread C_L window; compute_C_L sizes it on first touch in each thread.
     thread_local std::vector<double> C_K;
-    if (static_cast<int>(C_K.size()) < n_micro_studio) C_K.resize(n_micro_studio);
 
     // FON factors depend only on the snapshot, not on the config or pair; cache once.
     std::vector<double> fon_cache;
@@ -75,13 +71,17 @@ void build_hamiltonian(const studio::Reel&                 reel,
                             fons, &f_interp, fon_cache);
 
     // H[i,i] = sum_L C_L(K_i) * E_L[L]; L ranges over config_microstate_writes(K_i).
+    // Rows are independent and equal-cost, so a static split balances them.
+    double* const H_data = H.data();
+    const size_t stride = static_cast<size_t>(n);
+#pragma omp parallel for schedule(static)
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
         si_cassette.compute_C_L(K_i, fons, C_K, fon_cache.data());
         double E_K = 0.0;
         for (int L : si_cassette.config_microstate_writes(K_i))
             E_K += C_K[L] * E_L[L];
-        H[i * n + i] = E_K;
+        H_data[static_cast<size_t>(i) * stride + i] = E_K;
     }
 
     // Off-diagonals: walk the catalog's CSR pair rows for this cassette's configs. Pairs are
@@ -99,9 +99,14 @@ void build_hamiltonian(const studio::Reel&                 reel,
     // read; one buffer serves every pair of this build.
     thread_local std::vector<int> win_scratch;
 
+    // Rows are independent: the CSR partitions the pairs, so a pair is reached once and
+    // writes only its own (i,j) and (j,i). Row lengths span 604 to 10868 pairs on the
+    // (10,10) catalog, hence dynamic scheduling.
+#pragma omp parallel for schedule(dynamic, 8)
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
-        for (int p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
+        double* const H_row_i = H_data + static_cast<size_t>(i) * stride;
+        for (long long p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
             const int j = si_cassette.local_index(key_j[p]);
             if (j < 0) continue;
 
@@ -116,18 +121,19 @@ void build_hamiltonian(const studio::Reel&                 reel,
                 si_cassette.eri_idxpart(), si_cassette.eri_valpart(),
                 packs.eri.data(),
                 si_cassette.lagr_row_pool(), fons, E_L,
-                *F_arows_a_L, *F_arows_b_L, *active_mo_indices,
+                reel.fock_aa_row, reel.fock_aa, si_cassette.n_active_orbitals(),
                 *active_eri, lagrangians, fon_cache.data());
 
-            // H_ij *= p1 * exp(-p2 * dE^4), dE = H_ii - H_jj.
+            // H_ij *= p1 * exp(-p2 * dE^4), dE = H_ii - H_jj. Both diagonals come from the
+            // earlier loop and are final here.
             if (b50_active && pr.sh->has_scaling) {
-                const double dE = H[i * n + i] - H[j * n + j];
+                const double dE = H_row_i[i] - H_data[static_cast<size_t>(j) * stride + j];
                 const double dE4 = dE * dE * dE * dE;
                 H_ij *= b50_p1 * std::exp(-b50_p2 * dE4);
             }
 
-            H[i * n + j] = H_ij;
-            H[j * n + i] = H_ij;
+            H_row_i[j] = H_ij;
+            H_data[static_cast<size_t>(j) * stride + i] = H_ij;
         }
     }
 }
@@ -143,7 +149,9 @@ void build_overlap(const studio::Reel&      reel,
     const studio::FONSnapshot& fons = reel.fon_state[si_cassette.sector()];
 
     // S_KK = 1 by normalization.
-    for (int i = 0; i < n; ++i) S[i * n + i] = 1.0;
+    double* const S_data = S.data();
+    const size_t stride = static_cast<size_t>(n);
+    for (int i = 0; i < n; ++i) S_data[static_cast<size_t>(i) * stride + i] = 1.0;
 
     // Off-diagonals: only configs joined by a catalog pair can overlap, a few percent of
     // the (i,j) grid. Walk the CSR pair rows for this cassette's configs.
@@ -157,9 +165,12 @@ void build_overlap(const studio::Reel&      reel,
                             si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
                             fons, &f_interp, fon_cache);
 
+    // Same partitioning argument as build_hamiltonian: one visit per pair, disjoint writes.
+#pragma omp parallel for schedule(dynamic, 8)
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
-        for (int p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
+        double* const S_row_i = S_data + static_cast<size_t>(i) * stride;
+        for (long long p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
             const int j = si_cassette.local_index(key_j[p]);
             if (j < 0) continue;
             const double S_ij = studio::coupling::eval_pair_S(
@@ -167,8 +178,8 @@ void build_overlap(const studio::Reel&      reel,
                 si_cassette.fon_idx(), si_cassette.fon_slot_pool(),
                 si_cassette.fon_slot_idx(), si_cassette.s_row_pool(), fons,
                 fon_cache.data());
-            S[i * n + j] = S_ij;
-            S[j * n + i] = S_ij;
+            S_row_i[j] = S_ij;
+            S_data[static_cast<size_t>(j) * stride + i] = S_ij;
         }
     }
 }
@@ -184,10 +195,15 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     result.overlap     = S;
     result.report_cap  = si_cassette.report_states;
 
+    // Triangular sweep over n^2 entries: rows shorten with i, so guided scheduling.
     double max_offdiag = 0.0;
-    for (int i = 0; i < n; ++i)
-        for (int j = i + 1; j < n; ++j)
-            max_offdiag = std::max(max_offdiag, std::abs(S[i * n + j]));
+#pragma omp parallel for schedule(guided) reduction(max : max_offdiag)
+    for (int i = 0; i < n; ++i) {
+        const double* const S_row_i = S.data() + static_cast<size_t>(i) * n;
+        double row_max = 0.0;
+        for (int j = i + 1; j < n; ++j) row_max = std::max(row_max, std::abs(S_row_i[j]));
+        max_offdiag = std::max(max_offdiag, row_max);
+    }
 
     // H c = E S c: standard diagonalization when S == I (max_offdiag ~ 0), else
     // rank-revealing Lowdin generalized diagonalization (reks_math.h).
@@ -252,9 +268,12 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
 
     // Transpose evecs (columns) to row-major rows.
     result.coeffs.resize(static_cast<size_t>(n) * n);
-    for (int i = 0; i < n; ++i)
-        for (int j = 0; j < n; ++j)
-            result.coeffs[i * n + j] = evecs[j * n + i];
+#pragma omp parallel for schedule(static)
+    for (int i = 0; i < n; ++i) {
+        double* const c_row_i = result.coeffs.data() + static_cast<size_t>(i) * n;
+        const double* const ev = evecs.data() + i;
+        for (int j = 0; j < n; ++j) c_row_i[j] = ev[static_cast<size_t>(j) * n];
+    }
 
     // |c^T S c| ~ 1: physical eigenvector; ~ 0: null-space artifact.
     outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
@@ -278,8 +297,9 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         }
 
         std::vector<std::pair<double, int>> contribs;
+        const double* const c_row_i = result.coeffs.data() + static_cast<size_t>(i) * n;
         for (int j = 0; j < n; ++j) {
-            double w = result.coeffs[i * n + j] * Sc[j];
+            double w = c_row_i[j] * Sc[j];
             if (std::abs(w) > 0.05) contribs.push_back({w, j});
         }
         std::sort(contribs.begin(), contribs.end(),

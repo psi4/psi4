@@ -50,9 +50,11 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -563,45 +565,67 @@ void validate_decoded_records(const BlobBounds& bd, const CatalogRegistryEntry& 
                                std::to_string(row_ptr[h->n_pair_rows - 1]) +
                                "), expected [0, " + std::to_string(h->n_pairs) + ")");
     }
-    std::vector<int> val_scratch, deps_scratch;
-    int sec = 0;
-    for (long long K_i = 0; K_i + 1 < h->n_pair_rows; ++K_i) {
-        while (sec + 1 < n_sectors && se[sec + 1].config_start <= K_i) ++sec;
-        const long long n_e_val = sector_rows(se, n_sectors, sec, h, kSPEVal);
-        for (int p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
-            if (shape_id[p] >= h->n_pair_shapes)
-                throw PSIEXCEPTION("REKS catalog blob: pair shape id out of range");
-            const coupling::PairShape& ps = shapes[shape_id[p]];
-            uint64_t off = win_off_col[p];
-            if (off < win_lo || off > win_hi)
-                throw PSIEXCEPTION("REKS catalog blob: pair window offset outside pair_win_data");
+    // Each pair is checked on its own: the one cross-pair statement, that a block ends
+    // where the next one starts, is read from win_off_col rather than carried along. Rows
+    // therefore split across threads, with the sector of a row found from the sector table
+    // instead of a running counter. An exception may not cross the parallel boundary, so
+    // the first failure is carried out in a string and rethrown once the region closes.
+    std::atomic<bool> failed{false};
+    std::string first_error;
+    // The last row pointer closes the final row and owns no pairs of its own.
+    const long long n_pair_rows_owning = h->n_pair_rows - 1;
+#pragma omp parallel
+    {
+        std::vector<int> val_scratch, deps_scratch;
+#pragma omp for schedule(dynamic, 64)
+        for (long long K_i = 0; K_i < n_pair_rows_owning; ++K_i) {
+            if (failed.load(std::memory_order_relaxed)) continue;
+            try {
+                int sec = 0;
+                while (sec + 1 < n_sectors && se[sec + 1].config_start <= K_i) ++sec;
+                const long long n_e_val = sector_rows(se, n_sectors, sec, h, kSPEVal);
+                for (long long p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
+                    if (shape_id[p] >= h->n_pair_shapes)
+                        throw PSIEXCEPTION("REKS catalog blob: pair shape id out of range");
+                    const coupling::PairShape& ps = shapes[shape_id[p]];
+                    uint64_t off = win_off_col[p];
+                    if (off < win_lo || off > win_hi)
+                        throw PSIEXCEPTION("REKS catalog blob: pair window offset outside pair_win_data");
 
-            const coupling::PairValues vw = decode_pair_values(base, off, win_hi, ps, val_scratch);
-            for (int t = 0; t < ps.n_e; ++t) {
-                in_range(vw.e_pack.data + 2 * t,     1, h->n_microstates, "pair.e_pack.L",   p);
-                in_range(vw.e_pack.data + 2 * t + 1, 1, n_e_val,          "pair.e_pack.val", p);
+                    const coupling::PairValues vw = decode_pair_values(base, off, win_hi, ps, val_scratch);
+                    for (int t = 0; t < ps.n_e; ++t) {
+                        in_range(vw.e_pack.data + 2 * t,     1, h->n_microstates, "pair.e_pack.L",   p);
+                        in_range(vw.e_pack.data + 2 * t + 1, 1, n_e_val,          "pair.e_pack.val", p);
+                    }
+                    in_range(vw.fock_idx.data, vw.fock_idx.n, sector_rows(se, n_sectors, sec, h, kSPFockPack), "pair.fock_idx", p);
+                    in_range(vw.lagr_idx.data, vw.lagr_idx.n, sector_rows(se, n_sectors, sec, h, kSPLagrRow),  "pair.lagr_idx", p);
+                    in_range(vw.eri_idx.data,  vw.eri_idx.n,  sector_rows(se, n_sectors, sec, h, kSPEriPack),  "pair.eri_idx",  p);
+                    in_range(vw.s_idx.data,    vw.s_idx.n,    sector_rows(se, n_sectors, sec, h, kSPSRow),     "pair.s_idx",    p);
+
+                    const PairDepsView pd = decode_pair_deps(base, off, win_hi, ps, deps_scratch);
+                    in_range(pd.fock_footprint.data, pd.fock_footprint.n, h->n_microstates, "pair.deps.fock", p);
+                    for (int g = 0; g < kMaxGen; ++g)
+                        in_range(pd.geminal_reads[g].data, pd.geminal_reads[g].n, h->n_geminals, "pair.deps.gem", p);
+                    in_range(pd.delta_reads.data, pd.delta_reads.n, h->n_delta_specs, "pair.deps.delta", p);
+
+                    // Decoding is the only way to learn where a block ends, so this is also the
+                    // check that the blocks tile pair_win_data exactly.
+                    const uint64_t stop = (p + 1 < h->n_pairs) ? win_off_col[p + 1] : win_hi;
+                    if (off != stop)
+                        throw PSIEXCEPTION("REKS catalog blob: pair " + std::to_string(p) +
+                                           " decodes to byte " + std::to_string(off) +
+                                           " but its block ends at " + std::to_string(stop) +
+                                           "; the window blocks do not tile pair_win_data");
+                }
+            } catch (const std::exception& e) {
+                if (!failed.exchange(true)) {
+#pragma omp critical
+                    first_error = e.what();
+                }
             }
-            in_range(vw.fock_idx.data, vw.fock_idx.n, sector_rows(se, n_sectors, sec, h, kSPFockPack), "pair.fock_idx", p);
-            in_range(vw.lagr_idx.data, vw.lagr_idx.n, sector_rows(se, n_sectors, sec, h, kSPLagrRow),  "pair.lagr_idx", p);
-            in_range(vw.eri_idx.data,  vw.eri_idx.n,  sector_rows(se, n_sectors, sec, h, kSPEriPack),  "pair.eri_idx",  p);
-            in_range(vw.s_idx.data,    vw.s_idx.n,    sector_rows(se, n_sectors, sec, h, kSPSRow),     "pair.s_idx",    p);
-
-            const PairDepsView pd = decode_pair_deps(base, off, win_hi, ps, deps_scratch);
-            in_range(pd.fock_footprint.data, pd.fock_footprint.n, h->n_microstates, "pair.deps.fock", p);
-            for (int g = 0; g < kMaxGen; ++g)
-                in_range(pd.geminal_reads[g].data, pd.geminal_reads[g].n, h->n_geminals, "pair.deps.gem", p);
-            in_range(pd.delta_reads.data, pd.delta_reads.n, h->n_delta_specs, "pair.deps.delta", p);
-
-            // Decoding is the only way to learn where a block ends, so this is also the
-            // check that the blocks tile pair_win_data exactly.
-            const uint64_t stop = (p + 1 < h->n_pairs) ? win_off_col[p + 1] : win_hi;
-            if (off != stop)
-                throw PSIEXCEPTION("REKS catalog blob: pair " + std::to_string(p) +
-                                   " decodes to byte " + std::to_string(off) +
-                                   " but its block ends at " + std::to_string(stop) +
-                                   "; the window blocks do not tile pair_win_data");
         }
     }
+    if (failed.load()) throw PSIEXCEPTION(first_error);
 }
 
 // Rows [lo, lo + n) of one selector column, stored as interleaved (idxpart id, valpart
@@ -1000,9 +1024,9 @@ double eval_pair_H(const PairValues& win,
                    const LagrTerm* lagr_row_pool,
                    const FONSnapshot& fons,
                    const std::vector<double>& E_L,
-                   const std::vector<SharedMatrix>& F_arows_a_L,
-                   const std::vector<SharedMatrix>& F_arows_b_L,
-                   const std::vector<int>& active_mo_indices,
+                   const std::vector<int>& fock_aa_row,
+                   const std::vector<double>& fock_aa,
+                   int n_active,
                    const reks::ActiveEriTiles& active_eri,
                    const std::vector<double>& lagrangians,
                    const double* fon_cache) {
@@ -1017,9 +1041,9 @@ double eval_pair_H(const PairValues& win,
     for (int t = 0; t < win.fock_idx.n; ++t) {
         const FockTerm f = gather_fock(fock_idxpart, fock_valpart, fock_pack,
                                        win.fock_idx[t]);
-        // F_arows: row = f.p (active order), col = active_mo_indices[f.q].
-        const double fval = (*F_arows_a_L[f.L])(f.p, active_mo_indices[f.q])
-                          - (*F_arows_b_L[f.L])(f.p, active_mo_indices[f.q]);
+        // Active block of F_MO_a - F_MO_b: row = f.p, column = f.q, both in active order.
+        const double fval = fock_aa[static_cast<size_t>(fock_aa_row[f.L]) * n_active * n_active
+                                    + static_cast<size_t>(f.p) * n_active + f.q];
         v += f.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, f.fon_off, f.fon_n, fons, &f_interp, fon_cache) * fval;
     }
     for (int t = 0; t < win.lagr_idx.n; ++t) {

@@ -39,6 +39,7 @@
 #include <stdexcept>
 #include "psi4/libqt/qt.h"
 #include <algorithm>
+#include <climits>
 #include <utility>
 #include <limits>
 
@@ -195,24 +196,47 @@ inline void lapack_diagonalize(const double* A, int n,
 
     // C_DSYEVD overwrites its input; A is symmetric, so the row-major copy needs no transpose.
     std::vector<double> a(A, A + static_cast<size_t>(n) * static_cast<size_t>(n));
-    // lwork/liwork = -1 asks DSYEVD for its optimal workspace sizes.
-    double wkopt = 0.0;
-    int iwkopt = 0;
-    C_DSYEVD('V', 'U', n, a.data(), n, eigenvalues.data(), &wkopt, -1, &iwkopt, -1);
-    int lwork  = std::max(1 + 6 * n + 2 * n * n, static_cast<int>(wkopt));
-    int liwork = std::max(3 + 5 * n, iwkopt);
-    std::vector<double> work(lwork);
-    std::vector<int>    iwork(liwork);
-    int info = C_DSYEVD('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork,
+
+    // Divide and conquer needs 2n^2 + 6n + 1 doubles of workspace, and LAPACK takes lwork
+    // as a 32-bit int: past n = 32768 the request cannot be expressed at all. QR iteration
+    // asks for 3n - 1, so it is the driver that remains reachable there. The choice is
+    // forced by the LP64 interface, not by a preference between the two.
+    const long long lwork_dc = 1 + 6LL * n + 2LL * n * n;
+    const bool use_divide_conquer = lwork_dc <= static_cast<long long>(INT_MAX);
+
+    int info = 0;
+    if (use_divide_conquer) {
+        // lwork/liwork = -1 asks DSYEVD for its optimal workspace sizes.
+        double wkopt = 0.0;
+        int iwkopt = 0;
+        C_DSYEVD('V', 'U', n, a.data(), n, eigenvalues.data(), &wkopt, -1, &iwkopt, -1);
+        int lwork  = std::max(static_cast<int>(lwork_dc), static_cast<int>(wkopt));
+        int liwork = std::max(3 + 5 * n, iwkopt);
+        std::vector<double> work(lwork);
+        std::vector<int>    iwork(liwork);
+        info = C_DSYEVD('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork,
                         iwork.data(), liwork);
-    if (info != 0)
-        throw std::runtime_error("reks::lapack_diagonalize: C_DSYEVD failed, info=" +
-                                 std::to_string(info));
+        if (info != 0)
+            throw std::runtime_error("reks::lapack_diagonalize: C_DSYEVD failed, info=" +
+                                     std::to_string(info));
+    } else {
+        double wkopt = 0.0;
+        C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), &wkopt, -1);
+        int lwork = std::max(3 * n - 1, static_cast<int>(wkopt));
+        std::vector<double> work(lwork);
+        info = C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork);
+        if (info != 0)
+            throw std::runtime_error("reks::lapack_diagonalize: C_DSYEV failed, info=" +
+                                     std::to_string(info));
+    }
 
     // On exit a holds eigenvectors as column-major columns: a[j*n + i] = i-th comp of eigvec j.
-    for (int j = 0; j < n; ++j)
-        for (int i = 0; i < n; ++i)
-            eigenvectors[static_cast<size_t>(i) * n + j] = a[static_cast<size_t>(j) * n + i];
+#pragma omp parallel for schedule(static)
+    for (int i = 0; i < n; ++i) {
+        double* const row_i = eigenvectors.data() + static_cast<size_t>(i) * n;
+        const double* const col_i = a.data() + i;
+        for (int j = 0; j < n; ++j) row_i[j] = col_i[static_cast<size_t>(j) * n];
+    }
 }
 
 /// Bordered constrained-least-squares DIIS coefficients (Pulay equations).
@@ -495,15 +519,23 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
     const int nn = static_cast<int>(null_idx.size());
 
     eigenvalues.assign(n, 0.0);
-    eigenvectors.assign(n * n, 0.0);
+    eigenvectors.assign(static_cast<size_t>(n) * n, 0.0);
 
     if (na > 0) {
-        // X[i, j_active] = U[i, active_idx[j_active]] / sqrt(s[active_idx[j_active]])
+        // X[i, j_active] = U[i, active_idx[j_active]] * (1 / sqrt(s[active_idx[j_active]]))
+        // The reciprocal is formed once per column: x * (1/y) and x / y differ in the last
+        // ulp, and the SCF path downstream resolves that difference into iteration counts.
+        std::vector<double> inv_sqrt_active(na);
+        for (int ja = 0; ja < na; ++ja)
+            inv_sqrt_active[ja] = 1.0 / std::sqrt(s_evals[active_idx[ja]]);
+
         std::vector<double> X(static_cast<size_t>(n) * na, 0.0);
-        for (int ja = 0; ja < na; ++ja) {
-            const int k = active_idx[ja];
-            const double inv_sqrt = 1.0 / std::sqrt(s_evals[k]);
-            for (int i = 0; i < n; ++i) X[i * na + ja] = s_evecs[i * n + k] * inv_sqrt;
+#pragma omp parallel for schedule(static)
+        for (int i = 0; i < n; ++i) {
+            double* const x_row_i = X.data() + static_cast<size_t>(i) * na;
+            const double* const u_row_i = s_evecs.data() + static_cast<size_t>(i) * n;
+            for (int ja = 0; ja < na; ++ja)
+                x_row_i[ja] = u_row_i[active_idx[ja]] * inv_sqrt_active[ja];
         }
 
         // tmp = H X   (n x na)
@@ -517,11 +549,16 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
         // Symmetrize: FP noise can break exact symmetry. Load-bearing, not hygiene --
         // lapack_diagonalize hands this row-major buffer to a column-major C_DSYEV with
         // uplo='U', which physically reads the lower triangle.
-        for (int i = 0; i < na; ++i)
+#pragma omp parallel for schedule(guided)
+        for (int i = 0; i < na; ++i) {
+            double* const hp_row_i = Hp.data() + static_cast<size_t>(i) * na;
             for (int j = i + 1; j < na; ++j) {
-                const double avg = 0.5 * (Hp[i * na + j] + Hp[j * na + i]);
-                Hp[i * na + j] = Hp[j * na + i] = avg;
+                double& upper = hp_row_i[j];
+                double& lower = Hp[static_cast<size_t>(j) * na + i];
+                const double avg = 0.5 * (upper + lower);
+                upper = lower = avg;
             }
+        }
 
         std::vector<double> hp_evals, hp_evecs;
         lapack_diagonalize(Hp.data(), na, hp_evals, hp_evecs);
@@ -536,11 +573,12 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
 
     // Null states: column = original S-null eigvec; eigval = sentinel mu/sigma.
     const double sentinel = mu / sigma;
-    for (int kn = 0; kn < nn; ++kn) {
-        const int j = na + kn;
-        const int s_k = null_idx[kn];
-        eigenvalues[j] = sentinel;
-        for (int i = 0; i < n; ++i) eigenvectors[i * n + j] = s_evecs[i * n + s_k];
+    for (int kn = 0; kn < nn; ++kn) eigenvalues[na + kn] = sentinel;
+#pragma omp parallel for schedule(static)
+    for (int i = 0; i < n; ++i) {
+        double* const row_i = eigenvectors.data() + static_cast<size_t>(i) * n;
+        const double* const u_row_i = s_evecs.data() + static_cast<size_t>(i) * n;
+        for (int kn = 0; kn < nn; ++kn) row_i[na + kn] = u_row_i[null_idx[kn]];
     }
 }
 

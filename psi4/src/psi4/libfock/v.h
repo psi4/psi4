@@ -212,11 +212,13 @@ class UV : public VBase {
             int ansatz = -1;
             int num_threads = -1;
             int need_diag = -1;
+            int acc_w = -1;      ///< second axis of the weighted active-row accumulator
             bool operator==(const Shape& o) const {
                 return nbf == o.nbf && nmo == o.nmo && n_p == o.n_p && nact == o.nact &&
                        n_micro == o.n_micro && n_strings == o.n_strings && max_points == o.max_points &&
                        max_functions == o.max_functions && chunk == o.chunk && ansatz == o.ansatz &&
-                       num_threads == o.num_threads && need_diag == o.need_diag;
+                       num_threads == o.num_threads && need_diag == o.need_diag &&
+                       acc_w == o.acc_w;
             }
         };
         /// One thread's buffers.
@@ -257,8 +259,10 @@ class UV : public VBase {
     /// Grid-direct microstate XC. For K microstates sharing the MO basis Ca_full
     /// (all nmo columns), computes WITHOUT materializing a per-microstate AO V_xc:
     ///   - E_xc[L], tr_a[L]=tr(rho^L_a V_xc^L_a), tr_b[L]   (self-trace, grid form);
-    ///   - arows_{a,b}[L] [n_active x nmo]: active MO rows of C^T V_xc^L C;
-    ///   - diag_{a,b}[L]  [nmo]:            diagonal of C^T V_xc^L C;
+    ///   - arows_{a,b}[L] [n_active x mo_width]: active MO rows of C^T V_xc^L C over the
+    ///     MO column window [mo_lo, mo_lo + mo_width), mo_width taken from the arows;
+    ///   - diag_{a,b}[L]  [nmo]: diagonal of C^T V_xc^L C, only when need_diag; left
+    ///     empty otherwise, since nothing reads it;
     ///   - V_acc_{a,b} [nbf x nbf]: ONE C_L-weighted AO back-projection Sum_L C_L V_xc^L_{a,b}
     ///     (E1) for the F_acc bulk;
     ///   - quad_values_["RHO_A"/"RHO_B"] = quadrature integral of the C_L-weighted
@@ -279,7 +283,8 @@ class UV : public VBase {
                                   std::vector<double>& E_xc,
                                   SharedMatrix V_acc_a,
                                   SharedMatrix V_acc_b,
-                                  bool need_diag);
+                                  bool need_diag,
+                                  int mo_lo = 0);
 
     void print_header() const override;
 };

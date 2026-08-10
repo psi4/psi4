@@ -56,14 +56,26 @@ struct Reel {
     std::vector<double>       E_L;
     std::vector<double>       C_L;
 
-    /// Per-microstate MO Fock, stored as diagonal + active rows only. Sized lazily
-    /// per-L to nmo at first Fock build.
-    ///   F_MO_diag_*_L[L]  : length nmo (full MO diagonal).
-    ///   F_MO_arows_*_L[L] : n_active x nmo (active rows, all columns).
+    /// Per-microstate MO Fock, stored as diagonal + active rows over the MO column
+    /// window the microstate's pool needs. Sized lazily per-L at first Fock build.
+    ///   F_MO_diag_*_L[L]  : length mo_width (diagonal over the window).
+    ///   F_MO_arows_*_L[L] : n_active x mo_width (active rows over the window).
+    /// The SA pool carries the full row (mo_lo = 0, mo_width = nmo): its consumers
+    /// read core and virtual columns. Every other microstate carries the active block
+    /// alone (mo_lo = Ncore, mo_width = n_active).
     std::vector<std::vector<double>> F_MO_diag_a_L;
     std::vector<std::vector<double>> F_MO_diag_b_L;
     std::vector<SharedMatrix>        F_MO_arows_a_L;
     std::vector<SharedMatrix>        F_MO_arows_b_L;
+
+    /// Active-space block of the per-microstate MO Fock spin difference,
+    /// (F_MO_a - F_MO_b)(p, Ncore + q) over p, q < n_active, row-major per microstate.
+    /// It is the only per-microstate Fock the SI Hamiltonian reads, and it is filled
+    /// for every microstate the run Fock-builds, whichever pool the microstate is in.
+    ///   fock_aa_row[L] : row of fock_aa, -1 until L is first built
+    ///   fock_aa        : rows of n_active^2, appended in first-build order
+    std::vector<int>    fock_aa_row;
+    std::vector<double> fock_aa;
 
     /// MO diagonal of each Fock slot, [slot * slot_diag_stride + q] over q < nmo,
     /// from the last full-diagonal AO->MO transform. Slot J_act[k] holds
@@ -92,12 +104,13 @@ struct Reel {
     std::vector<double> tr_D_Vxc_b_L;
 
     /// Per-microstate XC (grid-direct): the MO quantities of C^T V_xc^L C, active
-    /// rows + diagonal only; the full AO V_xc^L is never formed. Vxc_arows sized
-    /// lazily per-L to nmo at first Fock build; Vxc_diag is move-assigned from the
-    /// engine output.
-    std::vector<SharedMatrix>        Vxc_arows_a_L;  ///< [L] n_active x nmo
+    /// rows + diagonal only; the full AO V_xc^L is never formed. Vxc_arows carries the
+    /// same MO column window as F_MO_arows and is sized lazily per-L at first Fock
+    /// build; Vxc_diag is move-assigned from the engine output and stays empty when
+    /// the full MO diagonal is not wanted.
+    std::vector<SharedMatrix>        Vxc_arows_a_L;  ///< [L] n_active x mo_width
     std::vector<SharedMatrix>        Vxc_arows_b_L;
-    std::vector<std::vector<double>> Vxc_diag_a_L;   ///< [L] length nmo
+    std::vector<std::vector<double>> Vxc_diag_a_L;   ///< [L] length nmo, or empty
     std::vector<std::vector<double>> Vxc_diag_b_L;
     std::vector<double>       E_xc_L;
 

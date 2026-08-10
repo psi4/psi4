@@ -4429,7 +4429,8 @@ void REKS::build_sa_focks() {
         reks::scf::build_microstate_xc(
             reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_,
             uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, reel_.C_L,
-            /*need_diag=*/need_full_mo_diag());
+            /*need_diag=*/need_full_mo_diag(),
+            /*mo_lo=*/0, /*mo_width=*/reel_.Ca_fock_transform->colspi()[0]);
     }
 
     // Copies UV's converged RHO_A/RHO_B into RV's quadrature_values, since
@@ -4451,7 +4452,8 @@ void REKS::build_sa_focks() {
         // transform basis.
         reks::scf::build_sa_focks_MO(
             reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_, *jk_, H_,
-            reel_.D_core, /*need_full_diag=*/need_full_mo_diag());
+            reel_.D_core, /*need_full_diag=*/need_full_mo_diag(),
+            /*mo_lo=*/0, /*mo_width=*/reel_.Ca_fock_transform->colspi()[0]);
     }
 
     timer_off("REKS: build_sa_focks");
@@ -4490,8 +4492,7 @@ void REKS::compute_si() {
         ScopedStage _ss_xsi(reks_debug_ >= 1 ? &post_scf_times_ : nullptr, "xc_compute_si");
         reks::scf::fill_missing_si_focks(
             reel_, sa_cassette_, si_cassettes_, Ncore_, *functional_,
-            uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, *jk_, H_,
-            /*need_full_diag=*/need_full_mo_diag());
+            uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, *jk_, H_);
     }
 
     // E_L[L] is FON-independent and L-keyed, so filling it per real cassette
@@ -4579,8 +4580,7 @@ void REKS::compute_si() {
                 reks::si::build_hamiltonian(
                     reel_, cassette, selector_packs, reel_.E_L,
                     reel_.lagrangians, functional_->x_alpha(), H_si, n_out,
-                    &reel_.F_MO_arows_a_L, &reel_.F_MO_arows_b_L,
-                    &active_mo_indices_, &active_eri_pool_);
+                    &active_eri_pool_);
             }
             {
                 ScopedStage _ss_bo(reks_debug_ >= 1 ? &post_scf_times_ : nullptr,
@@ -6988,7 +6988,8 @@ SharedMatrix REKS::SI_hamiltonian() const {
     int n = si_result_.n_states;
     auto H = std::make_shared<Matrix>("SI Hamiltonian", n, n);
     for (int i = 0; i < n; i++)
-        for (int j = 0; j < n; j++) H->set(0, i, j, si_result_.hamiltonian[i * n + j]);
+        C_DCOPY(n, const_cast<double*>(si_result_.hamiltonian.data() + static_cast<size_t>(i) * n),
+                1, H->pointer(0)[i], 1);
     return H;
 }
 
@@ -7006,7 +7007,8 @@ SharedMatrix REKS::SI_coefficients() const {
     int n_rep = si_result_.n_show(n);
     auto C = std::make_shared<Matrix>("SI Coefficients", n_rep, n);
     for (int i = 0; i < n_rep; i++)
-        for (int j = 0; j < n; j++) C->set(0, i, j, si_result_.coeffs[i * n + j]);
+        C_DCOPY(n, const_cast<double*>(si_result_.coeffs.data() + static_cast<size_t>(i) * n),
+                1, C->pointer(0)[i], 1);
     return C;
 }
 
