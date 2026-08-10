@@ -29,6 +29,7 @@
 #ifndef REKS_FON_SOLVER_H
 #define REKS_FON_SOLVER_H
 
+#include "reks_report_level.h"
 #include "reks_math.h"
 #include "psi4/libqt/qt.h"
 
@@ -95,7 +96,7 @@ struct MicroSolverConfig {
     int max_nr_iter = 50;
     double lower_bound = 0.0;
     double upper_bound = 2.0;
-    int debug_level = 0;             ///< >=1 fills history
+    bool collect_history = false;    ///< fills MicroSolverResult::history
 
     double gradient_tol = 0.0;       ///< ||grad|| (0 = disabled)
     double convergence_tol = 1e-12;  ///< ||dx|| (0 = disabled)
@@ -119,7 +120,7 @@ struct MicroSolverResult {
     double energy = 0.0;
     bool converged = false;
     int nr_iterations = 0;
-    std::vector<MicroSolverIterInfo> history;  ///< populated if debug_level >= 1
+    std::vector<MicroSolverIterInfo> history;  ///< populated if cfg.collect_history
 };
 
 /// N-dim Newton-Raphson + golden-ratio line search FON solver: drives the
@@ -226,7 +227,7 @@ public:
                 E_current = obj.energy(result.fon);
             }
 
-            if (cfg.debug_level >= 1) {
+            if (cfg.collect_history) {
                 MicroSolverIterInfo info;
                 info.iter = iter;
                 info.energy = E_current;

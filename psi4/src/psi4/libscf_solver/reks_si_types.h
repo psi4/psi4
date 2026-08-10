@@ -44,11 +44,12 @@ inline int si_pair_index(int I, int J, int n) { return I * n - I * (I + 1) / 2 +
 
 /// SI Hamiltonian result. Square n_states x n_states, one row/col per SI config.
 struct SIResult {
-    int n_states;                    ///< Config-space dimension (= number of SI configs); stride of coeffs/H/S
+    int n_states = 0;                ///< Config-space dimension (= number of SI configs); stride of coeffs/H/S
     int n_physical = 0;              ///< Number of physical eigenstates (rank of S); prefix [0, n_physical)
                                      ///< is physical, rest are null-space sentinels; equals n_states iff S == I.
     std::vector<double> energies;    ///< Eigenvalues (adiabatic state energies) [n_states]
-    std::vector<double> coeffs;      ///< Eigenvectors, row-major [n_states * n_states] (row = state, col = config)
+    std::vector<double> coeffs;      ///< Eigenvectors, row-major [n_show(n_states) * n_states]
+                                     ///< (row = presented state, col = config)
     std::vector<double> hamiltonian; ///< H matrix, row-major [n_states * n_states]
     std::vector<double> overlap;     ///< S matrix, row-major [n_states * n_states]
 

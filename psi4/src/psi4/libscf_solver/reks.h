@@ -157,11 +157,11 @@ class REKS : public HF {
 
     bool si_computed_ = false;  ///< Flag: compute_si() has run (post-SCF)
 
-    /// Stored SI Hamiltonian result from compute_si().
-    /// In multi-SI mode, this is the primary (first) SI result.
-    reks::SIResult si_result_;
-
     std::vector<reks::SIResult> si_results_;
+
+    /// Primary (first) cassette result, the one the Python accessors expose; an empty
+    /// result while compute_si() has not run.
+    [[nodiscard]] const reks::SIResult& primary_si_result() const;
 
     /// (ij|kl) tiles over the canonical union of the SI coupling pairs and the
     /// full off-diagonal active pair set. Rebuilt on every compute_si() run.
@@ -186,9 +186,7 @@ class REKS : public HF {
     /// Polarized (spin-unrestricted) version of the functional.
     std::shared_ptr<SuperFunctional> polarized_functional_;
 
-    int reks_debug_ = 0;           ///< 0=none, 1=energies, 2=matrices, 3=all
-
-    /// Stage timing (parallel to timer_on/off; gated by reks_debug_>=1).
+    /// Stage timing (parallel to timer_on/off; gated by report level 4).
     mutable std::map<std::string, double> scf_iter_times_;
     mutable std::map<std::string, double> scf_total_times_;  ///< sum over all SCF iterations
     mutable std::map<std::string, double> post_scf_times_;   ///< post-SCF accumulator (compute_si etc.)
@@ -267,7 +265,8 @@ class REKS : public HF {
     /// (p<q), in the same units as add_ipr_contribution_to_hessian.
     void ipr_hessian_diag_aa(std::vector<double>& diag_out) const;
 
-    /// Per-iteration IPR diagnostic: summary line, plus n/m-FON line and (debug>=2) per-pair gradient dump.
+    /// Per-iteration IPR diagnostic: summary line, plus n/m-FON line and, at report
+    /// level 5, the per-pair gradient dump.
     void print_ipr_iteration_diagnostic(int iter, double g_orb_max) const;
 
     /// Advances the IPR history/streak; returns true on a basin-divide crossing.
@@ -408,7 +407,7 @@ class REKS : public HF {
     int gvb_fon_step_swaps_ = 0;               ///< Column swaps made by the last gvb_fon_step()
 
     /// Settings shared by both gvb_fon_step() micro-solves; block-local overrides are the
-    /// per-generation lower bound and the debug level.
+    /// per-generation lower bound and the history switch.
     reks::MicroSolverConfig fon_micro_cfg_;
     /// Distance from a FON bound inside which the gen-0 multi-start scan calls a minimum
     /// boundary-trapped and prefers the interior one.
@@ -638,7 +637,7 @@ class REKS : public HF {
     }
 
     /// Allocates SCF matrices with beta aliased to alpha (REKS is restricted);
-    /// applies the REKS_DEBUG override, then dispatches to subclass_init().
+    /// sets the report level from REKS_REPORT_LEVEL, then dispatches to subclass_init().
     void reks_common_init();
 
     /// iter<=0 form_C on a trusted READ guess: no-op on Ca_, copies F_MO diagonal
@@ -663,7 +662,7 @@ class REKS : public HF {
     /// Reel caches (reel_.F_MO_arows_*_L, base densities, reel_.E_L) from the
     /// converged orbitals over each cassette's microstates_active (global L, sparse),
     /// relaxes one global SI FON over the cassette union, then diagonalizes per
-    /// cassette into si_results_ (si_result_ aliases si_results_[0]).
+    /// cassette into si_results_.
     void compute_si();
 
     /// Result of state-property computation: permanent/transition dipoles + osc strengths.

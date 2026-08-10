@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "reks_report_level.h"
 #include "reks_arch.h"
 #include "reks_cassette.h"
 #include "reks_fon_solver.h"
@@ -44,11 +45,12 @@ namespace reks {
 /// vector sized sa_cassette.geminals_active(s, 0).size() (entry i = FON of active
 /// geminal sa_cassette.geminals_active(s, 0)[i]) in [eps, 2-eps]; diradical (all
 /// couplings weak) and failure paths (including a higher-spin sector with no
-/// GVB-CS structure) return all-1.0.
+/// GVB-CS structure) return all-1.0. narrate = false on probe calls, whose
+/// internals stay out of the report.
 std::vector<double> fon_init_from_ci(int s,
                                      const studio::Cassette&      sa_cassette,
                                      const std::vector<double>& E_L,
-                                     int debug_level, int iteration);
+                                     int iteration, bool narrate = true);
 
 /// Multi-dim FON objective for run sector s, generation gen (n=0, m=1, u=2, ...).
 /// ndim = sa_cassette.geminals_active(s, gen).size(); a trial x[i] writes into

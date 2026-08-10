@@ -9,7 +9,7 @@ import psi4
 
 BASE = {
     'basis': '6-31g(d)', 'scf_type': 'pk', 'reference': 'reks',
-    'reks_debug': 0, 'guess': 'sad', 'reks_use_trah': True,
+    'reks_report_level': 2, 'guess': 'sad', 'reks_use_trah': True,
 }
 
 # (label, opts, wanted substrings, n_atoms, mult)

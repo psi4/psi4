@@ -29,6 +29,7 @@
 #ifndef REKS_DIIS_ADAPTERS_H
 #define REKS_DIIS_ADAPTERS_H
 
+#include "reks_report_level.h"
 #include "reks_diis_step.h"
 #include "reks_gvb_diis.h"
 #include "reks_orbital_diis.h"
@@ -75,7 +76,6 @@ struct StepContext {
     SharedMatrix* Fb = nullptr;  ///< SCF beta Fock target
 
     // Diagnostics.
-    int    debug_level = 0;
     int    iteration = -1;
     double gorb = 0.0;                            ///< ||g_orb|| at this iterate (debug print only)
     const std::vector<double>* n_fon_dbg = nullptr;  ///< n-FON snapshot for the debug echo (may be null)
@@ -152,7 +152,7 @@ class CfmAdapter final : public IEngineAdapter {
         auto F_g_MO = engine_->build_multishell_fock(
             ctx.F_gen, *ctx.F_MO_diag_a_L, *ctx.F_MO_diag_b_L, *ctx.C_L, *ctx.sa_cassette,
             *ctx.active_mo_indices, ctx.Ncore, nmo, deref(ctx.gamma_aa), deref(ctx.gamma_ca),
-            ctx.debug_level, ctx.iteration, deref(ctx.ipr_diag_aa));
+            ctx.iteration, deref(ctx.ipr_diag_aa));
 
         // DIIS error = F^g masked to the occupied rows (core + active), taken to AO. The mask
         // drops the diagonal (artificial: F^g[i,i] = i*level_shift) and the virt-virt block:
@@ -171,7 +171,7 @@ class CfmAdapter final : public IEngineAdapter {
         double** Fg  = F_g_MO->pointer(0);
         double** SCp = ctx.SC->pointer(0);
 
-        if (ctx.debug_level >= 2) {
+        if (report::reports(5)) {
             // Precondition: F^g's occupied-row block is off-diagonal symmetric, its
             // virt-virt block is zero, and its diagonal is single-signed; asym/vv > 0
             // or mixed_diag=1 flags the mask was widened, invalidating the congruence below.
@@ -234,10 +234,10 @@ class CfmAdapter final : public IEngineAdapter {
                 }
         }
 
-        if (ctx.debug_level >= 1) print_error_debug(error, nso, ctx);
+        if (report::reports(4)) print_error_debug(error, nso, ctx);
         engine_->store(F_g_AO, std::move(error));
-        if (ctx.debug_level >= 2) print_gradient_breakdown(ctx);
-        if (ctx.debug_level >= 1)
+        if (report::reports(5)) print_gradient_breakdown(ctx);
+        if (report::reports(4))
             outfile->Printf("  [GVB-DIIS] iter=%d count=%d max_err=%.3e gorb=%.3e\n", ctx.iteration,
                             engine_->count(), engine_->last_max_error(), ctx.gorb);
 
@@ -246,7 +246,7 @@ class CfmAdapter final : public IEngineAdapter {
 
         apply(extrap_ok ? F_extrap : F_g_AO, ctx);
 
-        if (ctx.debug_level >= 1) {
+        if (report::reports(4)) {
             outfile->Printf("  [GVB-DIIS] iter=%d extrapolated=%s |c|^2=%.3e\n", ctx.iteration,
                             extrap_ok ? "yes" : "no", engine_->last_c_norm_sq());
             if (extrap_ok) {
@@ -354,7 +354,7 @@ class OrbAdapter final : public IEngineAdapter {
         auto error = engine_->compute_newton_rotation(
             ctx.F_gen, *ctx.F_MO_diag_a_L, *ctx.F_MO_diag_b_L, *ctx.C_L, *ctx.sa_cassette,
             *ctx.active_mo_indices, ctx.Ncore, ctx.nmo, deref(ctx.gamma_aa), deref(ctx.gamma_ca),
-            ctx.debug_level, ctx.iteration, deref(ctx.ipr_diag_aa), nullptr, nullptr);
+            ctx.iteration, deref(ctx.ipr_diag_aa), nullptr, nullptr);
 
         // r-GDIIS: cum_trial = previous cumulative + Newton (zeroed if the frame resized).
         std::vector<double> cum_trial = *ctx.cum_kappa;
@@ -368,7 +368,7 @@ class OrbAdapter final : public IEngineAdapter {
         if (!extrap_ok) kappa_opt = base_map(error, ctx);
 
         const bool capped = engine_->apply_step_cap(kappa_opt);
-        if (capped && ctx.debug_level >= 1) {
+        if (capped && report::reports(4)) {
             double max_abs = 0.0;
             for (double v : kappa_opt) max_abs = std::max(max_abs, std::abs(v));
             outfile->Printf("  [ORB-DIIS] iter=%d step cap fired (max=%.4f)\n", ctx.iteration, max_abs);
@@ -376,7 +376,7 @@ class OrbAdapter final : public IEngineAdapter {
 
         *ctx.cum_kappa = std::move(kappa_opt);
 
-        if (ctx.debug_level >= 1) {
+        if (report::reports(4)) {
             outfile->Printf(
                 "  [ORB-DIIS] iter=%d count=%d err_max=%.3e gorb=%.3e extrap=%s |c|^2=%.3e\n",
                 ctx.iteration, engine_->count(), engine_->last_max_error(), ctx.gorb,

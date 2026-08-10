@@ -141,7 +141,7 @@ build_geminal_objective(int s,
 std::vector<double> fon_init_from_ci(int s,
                                      const studio::Cassette&      sa_cassette,
                                      const std::vector<double>& E_L,
-                                     int debug_level, int iteration) {
+                                     int iteration, bool narrate) {
     // GVB-PP CI Hamiltonian H (N x N, N = 2^U): CS microstate energies on the
     // diagonal, OS energy differences as off-diagonal couplings between CS
     // states that differ in one geminal. FON is read from the ground-state
@@ -216,7 +216,7 @@ std::vector<double> fon_init_from_ci(int s,
     }
 
     if (static_cast<int>(cs_indices.size()) != N) {
-        if (debug_level >= 1)
+        if (narrate && report::reports(4))
             outfile->Printf("  [CI-INIT] iter=%d Expected %d CS microstates (U=%d), found %zu; returning FON=1.0\n",
                             iteration, N, U, cs_indices.size());
         return std::vector<double>(U, 1.0);
@@ -263,7 +263,7 @@ std::vector<double> fon_init_from_ci(int s,
                     double c = E_L[Sz0_L] - E_L[Sz1_L];
                     coupling_mat[gi][j1 * 2 + j2] = c;
                     coupling_mat[gi][j2 * 2 + j1] = c;
-                } else if (debug_level >= 1) {
+                } else if (narrate && report::reports(4)) {
                     outfile->Printf("  [CI-INIT] iter=%d Missing coupling for geminal[%d] pair (%d,%d)\n",
                                     iteration, gi, j1, j2);
                 }
@@ -284,7 +284,7 @@ std::vector<double> fon_init_from_ci(int s,
         if (!fix_unit[gi]) all_weak = false;
     }
     if (all_weak) {
-        if (debug_level >= 1)
+        if (narrate && report::reports(4))
             outfile->Printf("  [CI-INIT] iter=%d All couplings below threshold; defaulting to FON=1.0 (diradical)\n",
                             iteration);
         return std::vector<double>(U, 1.0);
@@ -313,7 +313,7 @@ std::vector<double> fon_init_from_ci(int s,
     std::vector<double> work(lwork);
     int info = C_DSYEV('V', 'L', N, H.data(), N, w.data(), work.data(), lwork);
     if (info != 0) {
-        if (debug_level >= 1)
+        if (narrate && report::reports(4))
             outfile->Printf("  [CI-INIT] iter=%d dsyev failed (info=%d), returning FON=1.0\n", iteration, info);
         return std::vector<double>(U, 1.0);
     }
@@ -335,7 +335,7 @@ std::vector<double> fon_init_from_ci(int s,
                             2.0 - constants::FON_BOUNDARY_EPS);
     }
 
-    if (debug_level >= 1) {
+    if (narrate && report::reports(4)) {
         outfile->Printf("  [CI-INIT] iter=%d result: FON =", iteration);
         for (int gi = 0; gi < U; gi++) outfile->Printf(" %.10f", fon[gi]);
         outfile->Printf("\n");

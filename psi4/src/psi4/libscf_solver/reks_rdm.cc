@@ -186,13 +186,14 @@ std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,
             ") must match sir.n_states (" + std::to_string(n_si) + ")");
     }
 
-    // Precondition for the GEMM below: n_physical <= n_states, and coeffs is the
-    // n_states x n_states eigenvector matrix (rows 0..n_rep-1 read at stride n_si).
+    // Precondition for the GEMM below: n_physical <= n_states, and coeffs carries the
+    // presented states as rows 0..n_show-1 at stride n_si; n_rep <= n_show bounds the read.
+    const size_t n_coeff_rows = static_cast<size_t>(sir.n_show(n_si));
     if (sir.n_physical > n_si ||
-        sir.coeffs.size() != static_cast<size_t>(n_si) * n_si) {
+        sir.coeffs.size() != n_coeff_rows * static_cast<size_t>(n_si)) {
         throw PSIEXCEPTION(
             "rdm::adiabatic: expects n_physical <= n_states and coeffs sized "
-            "n_states^2 (got n_physical=" + std::to_string(sir.n_physical) +
+            "n_show(n_states)*n_states (got n_physical=" + std::to_string(sir.n_physical) +
             ", n_states=" + std::to_string(n_si) +
             ", coeffs=" + std::to_string(sir.coeffs.size()) + ")");
     }

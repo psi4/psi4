@@ -25,7 +25,7 @@ OPTS = {
     'reks': [2, 2],
     'reks_sa_weights': [0.5, 0.5],
     'reks_diis_formulation': 'ORBITAL',
-    'reks_debug': 1,
+    'reks_report_level': 4,
     'fail_on_maxiter': False,
 }
 

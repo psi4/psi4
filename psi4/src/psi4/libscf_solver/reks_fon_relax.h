@@ -30,6 +30,7 @@
 
 #include "reks_arch.h"
 #include "reks_cassette.h"
+#include "reks_report_level.h"
 
 #include <vector>
 
@@ -52,13 +53,11 @@ struct Result {
 /// sector). At frozen orbitals the sectors decouple, so each sector's SI-only FONs
 /// relax independently over that sector's snapshot.
 /// E_L: per-microstate energy vector, global-L indexed.
-/// debug_level: 0 = silent; >=1 prints the NR relaxation trace.
 Result optimize(const studio::Cassette&      si_cassette,
                            const studio::Cassette&      sa_cassette,
                            int                        sa_sector,
                            const studio::FONSnapshot&   fons_initial,
-                           const std::vector<double>& E_L,
-                           int                        debug_level = 0);
+                           const std::vector<double>& E_L);
 
 }  // namespace fon_relax
 }  // namespace reks

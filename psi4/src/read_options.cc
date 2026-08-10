@@ -1858,9 +1858,11 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             come within this distance of 0 or 2 counts as boundary-trapped and loses to an
             interior minimum. Default 0.05. -*/
         options.add_double("REKS_FON_MICRO_BOUNDARY_SKIN", 0.05);
-        /*- Debug verbosity of the REKS output: 0 = none, 1 = energies/diagnostics per iteration,
-            2 = matrices, 3 = all, -1 = follow the global DEBUG option. Default -1. -*/
-        options.add_int("REKS_DEBUG", -1);
+        /*- Verbosity of the REKS report: 1 = fatal diagnostics only, 2 = the run report
+            (setup, pools, SCF trace, states, properties), 3 = extended, 4 = per-iteration
+            traces, pool maps and solver internals, 5 = matrices over the config, microstate
+            and orbital axes. Default 2. -*/
+        options.add_int("REKS_REPORT_LEVEL", 2);
         /*- Enable the Trust-Region Augmented Hessian solver, which optimizes orbital rotations
             and FONs jointly by a trust-region step. Alone (REKS_GVB_DIIS off) it runs the whole
             SCF; with REKS_GVB_DIIS also on (its default), TRAH is the warmup and the SCF

@@ -1473,7 +1473,7 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
     Ca_np = np.asarray(Ca_in)
     active_cols = list(range(Ncore, Ncore + n_act))
 
-    if core.get_option("SCF", "REKS_DEBUG") >= 1:
+    if core.get_option("SCF", "REKS_REPORT_LEVEL") >= 4:
         core.print_out(
             f"  REKS block projection: Ncore={Ncore} n_active={n_act} n_pairs={n_pairs} "
             f"n_virtual={n_virt}\n")
@@ -1563,7 +1563,7 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
     R_procrustes = Vt_svd.T @ U_svd.T
     C_proj[:, active_cols] = C_g_act @ R_procrustes
 
-    if core.get_option("SCF", "REKS_DEBUG") >= 1:
+    if core.get_option("SCF", "REKS_REPORT_LEVEL") >= 4:
         max_offdiag = np.max(np.abs(R_procrustes - np.diag(np.diag(R_procrustes))))
         core.print_out(
             f"  REKS Procrustes: max|R_offdiag| = {max_offdiag:.6e} "
@@ -2130,7 +2130,7 @@ def scf_helper(name, post_scf=True, **kwargs):
                                 sec_fon = None
                             if sec_fon is not None:
                                 scf_wfn.guess_fon(sec_fon, s)
-                                if core.get_option("SCF", "REKS_DEBUG") >= 1:
+                                if core.get_option("SCF", "REKS_REPORT_LEVEL") >= 4:
                                     fon_flat = sec_fon.to_array().flatten().tolist()
                                     core.print_out(
                                         f"  REKS READ: transporting {sec_tag}FON {fon_flat} "
@@ -2146,7 +2146,7 @@ def scf_helper(name, post_scf=True, **kwargs):
                                     upper_mat = None
                                 if upper_mat is not None:
                                     scf_wfn.guess_fon_upper(gen, upper_mat, s)
-                                    if core.get_option("SCF", "REKS_DEBUG") >= 1:
+                                    if core.get_option("SCF", "REKS_REPORT_LEVEL") >= 4:
                                         upper_flat = upper_mat.to_array().flatten().tolist()
                                         core.print_out(
                                             f"  REKS READ: transporting {sec_tag}{name} {upper_flat} "

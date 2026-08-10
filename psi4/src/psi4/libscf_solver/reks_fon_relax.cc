@@ -72,8 +72,7 @@ struct SideOps {
 };
 
 MicroSolverConfig make_microsolver_config(const Config1DNR& preset,
-                                          bool use_line_search,
-                                          int  debug_level) {
+                                          bool use_line_search) {
     MicroSolverConfig mcfg;
     mcfg.max_nr_iter           = preset.max_iter;
     mcfg.gradient_tol          = preset.grad_tol;
@@ -88,7 +87,7 @@ MicroSolverConfig make_microsolver_config(const Config1DNR& preset,
     mcfg.proportional_fallback = preset.proportional_fallback;
     mcfg.fallback_fraction     = preset.fallback_fraction;
     mcfg.use_line_search       = use_line_search;
-    mcfg.debug_level           = debug_level;
+    mcfg.collect_history       = report::reports(4);
     return mcfg;
 }
 
@@ -125,8 +124,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
                     const SideOps&             side,
                     const std::vector<double>& E_L,
                     const Config1DNR&          preset,
-                    studio::FONSnapshot&         snap,
-                    int                        debug_level) {
+                    studio::FONSnapshot&         snap) {
     const int N       = static_cast<int>(gs.size());
     const int n_micro = static_cast<int>(E_L.size());
     // compute_C_L / weight_derivs touch only diag_deps[K].microstate_writes;
@@ -231,9 +229,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     seeds.push_back(x_old);
 
     // 1D uses raw NR + clamp; 2D+ uses line-search.
-    auto mcfg = make_microsolver_config(preset,
-                                        /*use_line_search=*/(N >= 2),
-                                        debug_level);
+    auto mcfg = make_microsolver_config(preset, /*use_line_search=*/(N >= 2));
 
     auto fmt_g_list = [&gs, N]() {
         std::string s;
@@ -264,7 +260,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
             best_E = result.energy;
             best_x = result.fon;
         }
-        if (debug_level >= 1) {
+        if (report::reports(4)) {
             const std::string seed_str = fmt_vec(seed);
             const std::string g_str = fmt_g_list();
             for (const auto& it : result.history) {
@@ -301,8 +297,7 @@ void optimize_side(const studio::Cassette&      si_cassette,
                    int                        sa_sector,
                    const SideOps&             side,
                    const std::vector<double>& E_L,
-                   studio::FONSnapshot&         snap,
-                   int                        debug_level) {
+                   studio::FONSnapshot&         snap) {
     std::map<int, std::vector<int>> groups;
     // Frozen set = this sector's SA active geminals only; a geminal SA-active in
     // another sector must still relax here if it is SI-only for this sector.
@@ -321,9 +316,9 @@ void optimize_side(const studio::Cassette&      si_cassette,
         for (const auto& kv : groups) {
             max_delta = std::max(max_delta,
                 run_nd_group(si_cassette, kv.first, kv.second, side,
-                             E_L, preset, snap, debug_level));
+                             E_L, preset, snap));
         }
-        if (debug_level >= 1) {
+        if (report::reports(4)) {
             outfile->Printf("  fon_relax %s outer=%d max_delta=%.2e\n",
                             side.name.c_str(), outer, max_delta);
         }
@@ -337,14 +332,13 @@ Result optimize(const studio::Cassette&      si_cassette,
                            const studio::Cassette&      sa_cassette,
                            int                        sa_sector,
                            const studio::FONSnapshot&   fons_initial,
-                           const std::vector<double>& E_L,
-                           int                        debug_level) {
+                           const std::vector<double>& E_L) {
     studio::FONSnapshot snap = fons_initial;
     // Relax every FON generation the SI cassette carries (n, m, u, ...): each is
     // an independent block-coordinate side, all driven by the same N-dim NR.
     for (int gen = 0; gen < si_cassette.n_generations(); ++gen) {
         SideOps side{ gen, studio::fon_channel_name(gen, si_cassette.sector()) };
-        optimize_side(si_cassette, sa_cassette, sa_sector, side, E_L, snap, debug_level);
+        optimize_side(si_cassette, sa_cassette, sa_sector, side, E_L, snap);
     }
     return Result{ std::move(snap.layers) };
 }

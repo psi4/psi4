@@ -177,6 +177,7 @@ std::string config_def(const studio::Cassette& c, int K) {
 }  // namespace
 
 void print_studio_banner() {
+    if (!reports(2)) return;
     outfile->Printf(
         "   =========================================================================\n\n");
     outfile->Printf("                                REKS Studio\n\n");
@@ -191,6 +192,7 @@ void print_studio_banner() {
 
 void print_studio_setup(const studio::Cassette& sa, int spin, int n_core,
                         const std::vector<int>& active_mo_indices) {
+    if (!reports(2)) return;
     const int N = sa.n_electrons();
     const int M = sa.n_active_orbitals();
     outfile->Printf("    REKS Studio Setup\n");
@@ -209,6 +211,7 @@ void print_sector_map(const std::vector<int>& sector_2S,
                       const std::vector<int>& sa_counts,
                       const std::vector<int>& si_counts,
                       const std::vector<int>& n_generations) {
+    if (!reports(2)) return;
     outfile->Printf("    REKS Sector Map\n");
     outfile->Printf("    ---------------\n");
     for (size_t s = 0; s < sector_2S.size(); ++s) {
@@ -224,6 +227,7 @@ void print_sector_map(const std::vector<int>& sector_2S,
 }
 
 void print_pairing_schemes(const studio::Cassette& sa, bool show_triplet) {
+    if (!reports(2)) return;
     outfile->Printf("    Pairing schemes (GVB(2,2) geminal pairs)\n\n");
 
     const studio::GeminalTemplate* tpl = sa.geminal_templates();
@@ -266,6 +270,7 @@ void print_pairing_schemes(const studio::Cassette& sa, bool show_triplet) {
 }
 
 void print_sa_pool(const studio::Cassette& sa_cassette) {
+    if (!reports(2)) return;
     outfile->Printf("    SA pool\n");
     outfile->Printf("    -------\n\n");
 
@@ -310,6 +315,7 @@ void print_sa_energy_decomposition(const studio::Cassette&    sa_cassette,
                                    const std::vector<double>& e_config,
                                    const std::vector<double>& e_extra,
                                    double e_sa, double e_pen, double e_vv10) {
+    if (!reports(2)) return;
     const studio::Cassette& sa = sa_cassette;
     struct Row { std::string name; double w, e; };
     std::vector<Row> rows;
@@ -358,6 +364,7 @@ void print_sa_energy_decomposition(const studio::Cassette&    sa_cassette,
 void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
                    const studio::Cassette& sa_cassette,
                    const std::vector<int>& sector_2S) {
+    if (!reports(2)) return;
     std::vector<int> sa_set(sa_cassette.K_indices);
     std::sort(sa_set.begin(), sa_set.end());
     const bool multi_sector = sa_cassette.n_sectors() > 1;
@@ -403,6 +410,7 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
 }
 
 void print_adiabatic_energies(const reks::SIResult& sir) {
+    if (!reports(2)) return;
     const int n_print = sir.n_report();  // physical states only; null-space suffix is non-physical
     if (n_print < 1) return;
 
@@ -425,6 +433,7 @@ void print_adiabatic_energies(const reks::SIResult& sir) {
 }
 
 void print_excitation_energies(const reks::SIResult& sir) {
+    if (!reports(2)) return;
     const int n_print = sir.n_report();  // physical states only; null-space suffix is non-physical
     if (n_print < 2) return;
 
@@ -441,6 +450,7 @@ void print_excitation_energies(const reks::SIResult& sir) {
 void print_microstate_energies(const studio::Cassette&      sa_cassette,
                                const std::vector<int>&    studio_L_indices,
                                const std::vector<double>& E_L) {
+    if (!reports(2)) return;
     const int n = static_cast<int>(studio_L_indices.size());
     if (n == 0) return;
 
@@ -468,6 +478,7 @@ void print_microstate_energies(const studio::Cassette&      sa_cassette,
 void print_lagrangian_eri_table(const studio::Cassette&               cassette,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris) {
+    if (!reports(2)) return;
     const int N = cassette.n_active_orbitals();
     if (N < 2) return;
 
@@ -539,6 +550,7 @@ void print_si_matrix(const studio::Cassette&      cassette,
                      const std::vector<double>& M,
                      int                        nsi,
                      const std::vector<int>&    K_indices) {
+    if (!reports(2)) return;
     if (nsi <= 0 || static_cast<int>(M.size()) < nsi * nsi) return;
 
     const int ncol = std::max(1, kSIBlockColumns);

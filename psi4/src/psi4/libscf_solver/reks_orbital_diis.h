@@ -29,6 +29,7 @@
 #ifndef REKS_ORBITAL_DIIS_H
 #define REKS_ORBITAL_DIIS_H
 
+#include "reks_report_level.h"
 #include "reks_cassette.h"
 #include "reks_diis_config.h"
 #include "reks_diis_core.h"
@@ -213,8 +214,8 @@ class OrbitalDIISEngine {
     /// @param sa_cassette  Active pool (microstate occupations, iterates microstates_active)
     /// @param gamma_aa        Two-electron Hessian correction, active-active pairs
     /// @param gamma_ca        Two-electron Hessian correction, core-active pairs
-    /// @param debug_level     0=none, 1=block norms, 2=per-pair detail
     /// @param iteration       Iter number for tagging output
+    /// @param narrate         False on probe calls, whose internals stay out of the report
     /// @param ipr_diag_aa     IPR Hessian diagonal, active-active pairs; length n_rot,
     ///                        zero-filled when IPR is off.
     /// @param g_packed        Non-null: receives the packed orbital gradient 2*A_pq.
@@ -233,11 +234,11 @@ class OrbitalDIISEngine {
         int Ncore, int nmo,
         const std::vector<double>& gamma_aa = {},
         const std::vector<double>& gamma_ca = {},
-        int debug_level = 0,
         int iteration = -1,
         const std::vector<double>& ipr_diag_aa = {},
         std::vector<double>* g_packed = nullptr,
-        std::vector<double>* denom_packed = nullptr) const {
+        std::vector<double>* denom_packed = nullptr,
+        bool narrate = true) const {
 
         const int n_act = static_cast<int>(active_mo_indices.size());
         const int first_virt = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;
@@ -290,14 +291,14 @@ class OrbitalDIISEngine {
             return sat ? 0.5 * std::atan(2.0 * raw) : raw;
         };
 
-        if (debug_level >= 2) {
+        if (narrate && report::reports(5)) {
             outfile->Printf("  [Kappa-DBG] iter=%d per-rotation Newton steps:\n", iteration);
             outfile->Printf("  %-4s %5s %5s  %12s  %12s  %12s  %12s  %12s  %12s  %s\n", "blk", "p",
                             "q", "A", "B_1e", "gamma+ipr", "B_total", "denom", "kappa", "sat?");
         }
         auto dbg_row = [&](const char* blk, int p, int q, double A, double H, double B_total,
                            double kap) {
-            if (debug_level < 2) return;
+            if (!narrate || !report::reports(5)) return;
             const double B_1e = -H / 2.0;
             const double denom = denom_policy.shape(B_total);
             outfile->Printf("  %-4s %5d %5d  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %s\n",
@@ -394,7 +395,7 @@ class OrbitalDIISEngine {
 
         if (gradient_only) return {};
 
-        if (debug_level >= 1) {
+        if (narrate && report::reports(4)) {
             auto block_norm = [&](int off, int len) {
                 double s = 0.0;
                 for (int i = 0; i < len; ++i) s += kappa[off + i] * kappa[off + i];

@@ -29,6 +29,7 @@
 #ifndef REKS_GVB_DIIS_H
 #define REKS_GVB_DIIS_H
 
+#include "reks_report_level.h"
 #include "reks_arch.h"
 #include "reks_cassette.h"
 #include "reks_diis_config.h"
@@ -80,7 +81,6 @@ class GVBDIISEngine {
     /// @param sa_cassette     Supplies the microstate work list and their occupations
     /// @param gamma_aa        Two-electron gamma, active-active (empty = off); i<j pair index
     /// @param gamma_ca        Two-electron gamma, core-active (empty = off); [c*n_act + k]
-    /// @param debug_level     Print diagnostic info (0=none, 1=summary, 2=detailed)
     /// @param iteration       SCF iteration number for tagging output
     /// @param ipr_diag_aa     IPR Hessian diagonal, active-active; i<j pair index. Always
     ///                        length n_rot from the host, zero-filled when IPR is off.
@@ -95,7 +95,6 @@ class GVBDIISEngine {
         int Ncore, int nmo,
         const std::vector<double>& gamma_aa = {},
         const std::vector<double>& gamma_ca = {},
-        int debug_level = 0,
         int iteration = -1,
         const std::vector<double>& ipr_diag_aa = {}) const {
 
@@ -137,7 +136,7 @@ class GVBDIISEngine {
 
         // Active-active off-diag (Eq. 3.15b').
         {
-            if (debug_level >= 1) {
+            if (report::reports(4)) {
                 outfile->Printf("  [Fg-DBG] iter=%d active-active rotations:\n", iteration);
                 outfile->Printf("  %4s %4s  %12s  %12s  %12s  %12s  %12s  %12s  %12s  %s\n",
                                 "i", "j", "F_gen[j,i]", "F_gen[i,j]", "A_ij",
@@ -161,7 +160,7 @@ class GVBDIISEngine {
                     Fg[ai][aj] = raw_step(A, denom) * gap;
                     Fg[aj][ai] = Fg[ai][aj];
 
-                    if (debug_level >= 1) {
+                    if (report::reports(4)) {
                         double gamma = (!gamma_aa.empty() && idx < static_cast<int>(gamma_aa.size()))
                                            ? gamma_aa[idx] : 0.0;
                         outfile->Printf("  %4d %4d  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %12.6e  %s\n",
@@ -175,7 +174,7 @@ class GVBDIISEngine {
             }
         }
 
-        if (debug_level >= 2) {
+        if (report::reports(5)) {
             outfile->Printf("  [Fg-DBG] iter=%d core-active rotations:\n", iteration);
         }
         // Core-active off-diag (Eq. 3.15b').
@@ -196,7 +195,7 @@ class GVBDIISEngine {
                 Fg[c][a] = raw_step(A, denom) * gap;
                 Fg[a][c] = Fg[c][a];
 
-                if (debug_level >= 2) {
+                if (report::reports(5)) {
                     double gamma = (!gamma_ca.empty()) ? gamma_ca[idx] : 0.0;
                     outfile->Printf("    c=%d a=%d: A=%.6e B_1e=%.6e gamma=%.6e B=%.6e denom=%.6e Fg=%.6e %s\n",
                                     c, a, A, B_1e, gamma, B, denom, Fg[c][a], clamped ? "CLAMPED" : "");
@@ -206,7 +205,7 @@ class GVBDIISEngine {
 
         // Core-virtual off-diag (Eq. 3.15b').
         {
-            if (debug_level >= 2) {
+            if (report::reports(5)) {
                 outfile->Printf("  [Fg-DBG] iter=%d core-virtual rotations:\n", iteration);
             }
             int idx = 0;
@@ -225,7 +224,7 @@ class GVBDIISEngine {
                     Fg[c][v] = raw_step(A, denom) * gap;
                     Fg[v][c] = Fg[c][v];
 
-                    if (debug_level >= 2) {
+                    if (report::reports(5)) {
                         outfile->Printf("    c=%d v=%d: A=%.6e B_1e=%.6e denom=%.6e Fg=%.6e %s\n",
                                         c, v, A, B_1e, denom, Fg[c][v], clamped ? "CLAMPED" : "");
                     }
@@ -236,7 +235,7 @@ class GVBDIISEngine {
 
         // Active-virtual off-diag (Eq. 3.15b').
         {
-            if (debug_level >= 2) {
+            if (report::reports(5)) {
                 outfile->Printf("  [Fg-DBG] iter=%d active-virtual rotations:\n", iteration);
             }
             int idx = 0;
@@ -256,7 +255,7 @@ class GVBDIISEngine {
                     Fg[a][v] = raw_step(A, denom) * gap;
                     Fg[v][a] = Fg[a][v];
 
-                    if (debug_level >= 2) {
+                    if (report::reports(5)) {
                         outfile->Printf("    a=%d v=%d: A=%.6e B_1e=%.6e denom=%.6e Fg=%.6e %s\n",
                                         a, v, A, B_1e, denom, Fg[a][v], clamped ? "CLAMPED" : "");
                     }
@@ -265,7 +264,7 @@ class GVBDIISEngine {
             }
         }
 
-        if (debug_level >= 1) {
+        if (report::reports(4)) {
             outfile->Printf("  [Fg-DBG] iter=%d F_gen active block (asymmetric):\n", iteration);
             for (int i = 0; i < n_act; ++i) {
                 int ai = active_mo_indices[i];

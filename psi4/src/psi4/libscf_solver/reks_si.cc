@@ -29,6 +29,7 @@
 #include "reks_si.h"
 #include "reks_si_types.h"
 #include "reks_math.h"
+#include "reks_report_level.h"
 #include "reks_studio_eval.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
@@ -45,6 +46,8 @@
 namespace psi {
 namespace reks {
 namespace si {
+
+using report::reports;
 
 void build_hamiltonian(const studio::Reel&                 reel,
                             const studio::Cassette&             si_cassette,
@@ -187,12 +190,9 @@ void build_overlap(const studio::Reel&      reel,
 reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                                           std::vector<double>    H,
                                           std::vector<double>    S,
-                                          int                    n,
-                                          int                    debug) {
+                                          int                    n) {
     reks::SIResult result;
     result.n_states    = n;
-    result.hamiltonian = H;
-    result.overlap     = S;
     result.report_cap  = si_cassette.report_states;
 
     // Triangular sweep over n^2 entries: rows shorten with i, so guided scheduling.
@@ -209,7 +209,8 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     // rank-revealing Lowdin generalized diagonalization (reks_math.h).
     std::vector<double> evals, evecs;
     if (max_offdiag < 1e-12) {
-        outfile->Printf("\n  SI Eigenproblem: standard (S = I), dimension %d\n", n);
+        if (reports(2))
+            outfile->Printf("\n  SI Eigenproblem: standard (S = I), dimension %d\n", n);
         lapack_diagonalize(H.data(), n, evals, evecs);
         result.n_physical = n;  // S == I: full rank, every state physical.
     } else {
@@ -228,20 +229,24 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
             if (s_evals[i] < sigma) ++n_near_null;
         }
 
-        outfile->Printf("\n  SI Eigenproblem: generalized (S != I), dimension %d\n", n);
-        outfile->Printf("  Regularization: rank-revealing Lowdin, null-space truncation + sentinel "
-                        "penalty (sigma = %.0e, mu = %.0e, E_penalty = %.0f)\n",
-                        sigma, mu, mu / sigma);
-        if (debug >= 1) {
+        if (reports(2)) {
+            outfile->Printf("\n  SI Eigenproblem: generalized (S != I), dimension %d\n", n);
+            outfile->Printf("  Regularization: rank-revealing Lowdin, null-space truncation + "
+                            "sentinel penalty (sigma = %.0e, mu = %.0e, E_penalty = %.0f)\n",
+                            sigma, mu, mu / sigma);
+        }
+        if (reports(4)) {
             outfile->Printf("  Overlap S eigenvalues:\n");
             for (int i = 0; i < n; ++i) {
                 const char* flag = (s_evals[i] < sigma) ? "  [NULL-SPACE]" : "";
                 outfile->Printf("    s[%2d] = %14.6e%s\n", i, s_evals[i], flag);
             }
         }
-        outfile->Printf("  Physical: %d / %d states, null-space: %d (s < sigma)\n",
-                        n - n_near_null, n, n_near_null);
-        outfile->Printf("  s_min = %.6e, s_max = %.6e\n", s_min, s_max);
+        if (reports(2)) {
+            outfile->Printf("  Physical: %d / %d states, null-space: %d (s < sigma)\n",
+                            n - n_near_null, n, n_near_null);
+            outfile->Printf("  s_min = %.6e, s_max = %.6e\n", s_min, s_max);
+        }
 
         // n_physical = rank of S (eigenvalues >= sigma).
         result.n_physical = n - n_near_null;
@@ -266,59 +271,70 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                     std::to_string(i) + " lacks sentinel energy -- ordering invariant broken");
     }
 
-    // Transpose evecs (columns) to row-major rows.
-    result.coeffs.resize(static_cast<size_t>(n) * n);
+    // Transpose evecs (columns) to row-major rows. Rows are states, and no reader goes past
+    // the presented ones, so the transpose stops at n_show.
+    const int n_show = result.n_show(n);
+    result.coeffs.resize(static_cast<size_t>(n_show) * n);
 #pragma omp parallel for schedule(static)
-    for (int i = 0; i < n; ++i) {
+    for (int i = 0; i < n_show; ++i) {
         double* const c_row_i = result.coeffs.data() + static_cast<size_t>(i) * n;
         const double* const ev = evecs.data() + i;
         for (int j = 0; j < n; ++j) c_row_i[j] = ev[static_cast<size_t>(j) * n];
     }
 
-    // |c^T S c| ~ 1: physical eigenvector; ~ 0: null-space artifact.
-    outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
-    // ScAll[i*n+j] = sum_k S[j][k] c_i[k] = (S c_i)_j for all states i at once;
-    // transb='T' reads rows of S, assumes no symmetry.
-    std::vector<double> ScAll(static_cast<size_t>(n) * n, 0.0);
-    if (n > 0)
-        C_DGEMM('N', 'T', n, n, n, 1.0, result.coeffs.data(), n, result.overlap.data(), n,
-                0.0, ScAll.data(), n);
+    // The composition table is the only reader of Sc, so the whole block -- product
+    // included -- sits behind the level gate.
+    if (reports(2)) {
+        // |c^T S c| ~ 1: physical eigenvector; ~ 0: null-space artifact.
+        outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
+        // ScAll[i*n+j] = sum_k S[j][k] c_i[k] = (S c_i)_j, over the rows coeffs carries.
+        // transb='T' reads rows of S, assumes no symmetry.
+        std::vector<double> ScAll(static_cast<size_t>(n_show) * n, 0.0);
+        if (n_show > 0)
+            C_DGEMM('N', 'T', n_show, n, n, 1.0, result.coeffs.data(), n, S.data(), n,
+                    0.0, ScAll.data(), n);
 
-    for (int i = 0; i < result.n_show(n); ++i) {
-        const double* Sc = ScAll.data() + static_cast<size_t>(i) * n;
-        const double cSc = C_DDOT(n, &result.coeffs[static_cast<size_t>(i) * n], 1, Sc, 1);
+        for (int i = 0; i < n_show; ++i) {
+            const double* Sc = ScAll.data() + static_cast<size_t>(i) * n;
+            const double cSc = C_DDOT(n, &result.coeffs[static_cast<size_t>(i) * n], 1, Sc, 1);
 
-        const char* flag = (std::abs(cSc) < 0.5) ? "  [null-space]" : "";
-        outfile->Printf("    E[%2d] = %20.12f%s  ", i, result.energies[i], flag);
+            const char* flag = (std::abs(cSc) < 0.5) ? "  [null-space]" : "";
+            outfile->Printf("    E[%2d] = %20.12f%s  ", i, result.energies[i], flag);
 
-        if (std::abs(cSc) < 0.5) {
-            outfile->Printf("[c^T S c = %.2e]\n", cSc);
-            continue;
-        }
-
-        std::vector<std::pair<double, int>> contribs;
-        const double* const c_row_i = result.coeffs.data() + static_cast<size_t>(i) * n;
-        for (int j = 0; j < n; ++j) {
-            double w = c_row_i[j] * Sc[j];
-            if (std::abs(w) > 0.05) contribs.push_back({w, j});
-        }
-        std::sort(contribs.begin(), contribs.end(),
-                  [](const auto& a, const auto& b) {
-                      return std::abs(a.first) > std::abs(b.first);
-                  });
-        for (const auto& [w, j] : contribs) {
-            const int K = (j >= 0 && j < static_cast<int>(si_cassette.K_indices.size()))
-                              ? si_cassette.K_indices[j] : j;
-            const char* name = si_cassette.si_config_name(K);
-            std::string fallback;
-            if (!name) {
-                fallback = "cfg" + std::to_string(K);
-                name = fallback.c_str();
+            if (std::abs(cSc) < 0.5) {
+                outfile->Printf("[c^T S c = %.2e]\n", cSc);
+                continue;
             }
-            outfile->Printf(" %s(%+3.0f%%)", name, w * 100.0);
+
+            std::vector<std::pair<double, int>> contribs;
+            const double* const c_row_i = result.coeffs.data() + static_cast<size_t>(i) * n;
+            for (int j = 0; j < n; ++j) {
+                double w = c_row_i[j] * Sc[j];
+                if (std::abs(w) > 0.05) contribs.push_back({w, j});
+            }
+            std::sort(contribs.begin(), contribs.end(),
+                      [](const auto& a, const auto& b) {
+                          return std::abs(a.first) > std::abs(b.first);
+                      });
+            for (const auto& [w, j] : contribs) {
+                const int K = (j >= 0 && j < static_cast<int>(si_cassette.K_indices.size()))
+                                  ? si_cassette.K_indices[j] : j;
+                const char* name = si_cassette.si_config_name(K);
+                std::string fallback;
+                if (!name) {
+                    fallback = "cfg" + std::to_string(K);
+                    name = fallback.c_str();
+                }
+                outfile->Printf(" %s(%+3.0f%%)", name, w * 100.0);
+            }
+            outfile->Printf("\n");
         }
-        outfile->Printf("\n");
     }
+
+    // Neither solver writes into H or S, so the buffers built above are handed over as they
+    // stand once every read of them is done.
+    result.hamiltonian = std::move(H);
+    result.overlap     = std::move(S);
 
     return result;
 }
