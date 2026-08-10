@@ -63,42 +63,48 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
                             fons, &f_interp, fon_cache);
 
     // Block index over the local configuration rows. rdm_elems lists each live block
-    // once, under the lower key, and is sorted on the key pair -- but K_indices may run
-    // in the caller's order, so ascending key is not ascending local index. Both
-    // directions of every live block are counted, then filled as (local partner, row)
-    // packed into one value per entry, then each row's slice is sorted: that puts the
-    // partners of a row in ascending local order, which is what the emit below needs.
-    const studio::BlockRow* rdm_rows = si_cassette.rdm_elems();
-    const int               n_rows   = si_cassette.n_rdm_elems();
+    // once, under the lower key, with K_i the CSR row covering it -- so walking the
+    // cassette's own configs reaches exactly the blocks it owns, and the local index of
+    // K_i is the walk position rather than a lookup. K_indices may run in the caller's
+    // order, so ascending key is not ascending local index: both directions of every
+    // live block are counted, then filled as (local partner, row) packed into one value
+    // per entry, then each row's slice is sorted, which puts the partners of a row in
+    // ascending local order -- what the emit below needs.
+    const studio::RdmRow* rdm_rows = si_cassette.rdm_elems();
+    const int*            row_ptr  = si_cassette.rdm_row_ptr();
 
     std::vector<size_t> blk_ptr(static_cast<size_t>(n_si) + 1, 0);
     size_t cell_bound = 0;
-    for (int r = 0; r < n_rows; ++r) {
-        const studio::BlockRow& br = rdm_rows[r];
-        if (br.key_i == br.key_j) continue;
-        const int i = si_cassette.local_index(br.key_i);
-        const int j = si_cassette.local_index(br.key_j);
-        if (i < 0 || j < 0) continue;
-        ++blk_ptr[static_cast<size_t>(i) + 1];
-        ++blk_ptr[static_cast<size_t>(j) + 1];
-        cell_bound += static_cast<size_t>(br.cell_n);
+    if (rdm_rows != nullptr && row_ptr != nullptr) {
+        for (int i = 0; i < n_si; ++i) {
+            const int K = si_cassette.K_indices[i];
+            for (int r = row_ptr[K]; r < row_ptr[K + 1]; ++r) {
+                if (rdm_rows[r].key_j == K) continue;
+                const int j = si_cassette.local_index(rdm_rows[r].key_j);
+                if (j < 0) continue;
+                ++blk_ptr[static_cast<size_t>(i) + 1];
+                ++blk_ptr[static_cast<size_t>(j) + 1];
+                cell_bound += static_cast<size_t>(rdm_rows[r].cell_n);
+            }
+        }
     }
     for (int i = 0; i < n_si; ++i) blk_ptr[i + 1] += blk_ptr[i];
 
     // Entry = local partner in the high bits, rdm_elems row in the low bits, so one
     // ascending sort per slice orders the partners and carries the row along.
     std::vector<uint64_t> blk(blk_ptr[n_si]);
-    {
+    if (rdm_rows != nullptr && row_ptr != nullptr) {
         std::vector<size_t> cur(blk_ptr.begin(), blk_ptr.end() - 1);
-        for (int r = 0; r < n_rows; ++r) {
-            const studio::BlockRow& br = rdm_rows[r];
-            if (br.key_i == br.key_j) continue;
-            const int i = si_cassette.local_index(br.key_i);
-            const int j = si_cassette.local_index(br.key_j);
-            if (i < 0 || j < 0) continue;
-            const uint64_t row = static_cast<uint64_t>(r);
-            blk[cur[i]++] = (static_cast<uint64_t>(j) << 32) | row;
-            blk[cur[j]++] = (static_cast<uint64_t>(i) << 32) | row;
+        for (int i = 0; i < n_si; ++i) {
+            const int K = si_cassette.K_indices[i];
+            for (int r = row_ptr[K]; r < row_ptr[K + 1]; ++r) {
+                if (rdm_rows[r].key_j == K) continue;
+                const int j = si_cassette.local_index(rdm_rows[r].key_j);
+                if (j < 0) continue;
+                const uint64_t row = static_cast<uint64_t>(r);
+                blk[cur[i]++] = (static_cast<uint64_t>(j) << 32) | row;
+                blk[cur[j]++] = (static_cast<uint64_t>(i) << 32) | row;
+            }
         }
     }
     for (int i = 0; i < n_si; ++i)
@@ -143,10 +149,11 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
                 emit_diagonal(i);
                 diagonal_done = true;
             }
-            const studio::BlockRow& br = rdm_rows[r];
+            const studio::RdmRow& br = rdm_rows[r];
             if (cells.size() < static_cast<size_t>(2 * br.cell_n))
                 cells.resize(static_cast<size_t>(2 * br.cell_n));
-            const int n_cells = si_cassette.compute_RDM_cells(br, fons, N_act, cells.data(),
+            const int n_cells = si_cassette.compute_RDM_cells(br.cell_off, br.cell_n, fons,
+                                                             N_act, cells.data(),
                                                              fon_cache.data());
             std::sort(cells.begin(), cells.begin() + n_cells);
             for (int c = 0; c < n_cells; ++c) {

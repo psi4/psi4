@@ -1,6 +1,6 @@
 {
-  "_doc": "REKS Studio merged multi-sector catalog ABI for Psi4 (reksMM.bin); hashed into REKS_LAYOUT_HASH, loader fails closed on mismatch. v3 carries all spin sectors of one (N,M) in one blob: global deduplicated microstate table, sector-blocked configs, a SectorEntry table. Header spin2/n_sa_default/off_sa_default are removed; they live per sector in SectorEntry. v5 replaces the fixed PairDeps record by column arrays plus one varint window block per pair, and drops b50_pairs (it is the has_scaling column). v7 widens every ABSOLUTE blob offset a record carries to 64 bits -- SectorEntry.off_sa_default and the DiagDeps windows: their ceiling is the blob's own size, so uint32 bounds the whole format at 4 GiB. REKS(10,10) writes 62.73 GiB and died on off_sa_default after 50.4 h of compute. v8 makes every id into a pool that grows with the config pairs LOCAL to the sector that emitted it, and gives SectorEntry the ten origins to read them back: a sector never reuses an earlier sector's row, so its slice of each pool is contiguous and its ids are exactly [0, its own row count). Pool indices stay int32 -- the pair-major channels store them at that width -- and the whole-run ERI rows that overran it on the (10,10) projection (1.03x headroom) clear it 2.4-fold per sector. The origins are also what lets a reader map one sector's slice of a pool and leave the rest on disk.",
-  "format_version": 8,
+  "_doc": "REKS Studio merged multi-sector catalog ABI for Psi4 (reksMM.bin); hashed into REKS_LAYOUT_HASH, loader fails closed on mismatch. v3 carries all spin sectors of one (N,M) in one blob: global deduplicated microstate table, sector-blocked configs, a SectorEntry table. Header spin2/n_sa_default/off_sa_default are removed; they live per sector in SectorEntry. v5 replaces the fixed PairDeps record by column arrays plus one varint window block per pair, and drops b50_pairs (it is the has_scaling column). v7 widens every ABSOLUTE blob offset a record carries to 64 bits -- SectorEntry.off_sa_default and the DiagDeps windows: their ceiling is the blob's own size, so uint32 bounds the whole format at 4 GiB. REKS(10,10) writes 62.73 GiB and died on off_sa_default after 50.4 h of compute. v8 makes every id into a pool that grows with the config pairs LOCAL to the sector that emitted it, and gives SectorEntry the ten origins to read them back: a sector never reuses an earlier sector's row, so its slice of each pool is contiguous and its ids are exactly [0, its own row count). Pool indices stay int32 -- the pair-major channels store them at that width -- and the whole-run ERI rows that overran it on the (10,10) projection (1.03x headroom) clear it 2.4-fold per sector. The origins are also what lets a reader map one sector's slice of a pool and leave the rest on disk. v9 stops the file repeating what it can name. A value row carried an 8-byte coefficient, and a REKS(10,10) catalog holds 1 893 distinct coefficients against 39.7 million such rows: the run's palette now travels once as coeff_pool and the row carries its id, with the FON window's length above it in the same int32 (see value_meta) -- 312 MB of a 1.17 GB file, and the alignment hole of the old LagrTerm with it. A term window and a cell window TILE the pool they point into, so their (start, length) pairs become one CSR boundary array each. A weight row's key is its own row number and its key_j the -1 of a diagonal block row; a 1-RDM row's key_i is a CSR pointer over the configs. The microstate label is the occupation pattern spelled a second time and the delta label is printed nowhere, so both columns and the 1.8 MB of strings behind them are gone. Nothing here changes a number the catalog computes: every field removed is derived, repeated or unread.",
+  "format_version": 9,
   "enums": {
     "FonKind": {
       "kFonLinear": 0,
@@ -53,8 +53,13 @@
       "delta"
     ]
   },
+  "_value_meta_doc": "The five coupling value pools and the diagonal term pool name their coefficient by its id in coeff_pool instead of carrying the double. The id shares one int32 with the length of the row's FON window: bits [0, coeff_bits) the id, the next fon_n_bits the length, the sign bit clear. Both ceilings already bound the generator's own key -- the id at coeff_bits is the width the emission's value-pool key packs it in, and a window holds at most 2*(2*8+1) = 34 factors -- so the record narrows nothing.",
+  "value_meta": {
+    "coeff_bits": 20,
+    "fon_n_bits": 11
+  },
   "header": {
-    "size": 616,
+    "size": 632,
     "align": 8,
     "fields": [
       "n_microstates",
@@ -113,6 +118,8 @@
       "n_weight_elems",
       "off_weight_elems",
       "n_rdm_elems",
+      "n_rdm_rows",
+      "off_rdm_row_ptr",
       "off_rdm_elems",
       "n_fon_slot_pool",
       "off_fon_slot_pool",
@@ -126,8 +133,8 @@
       "off_cell_win",
       "n_cell_pack",
       "off_cell_pack",
-      "n_term_coeff",
-      "off_term_coeff",
+      "n_coeff_pool",
+      "off_coeff_pool",
       "n_term_win",
       "off_term_win",
       "n_term_pack",
@@ -158,21 +165,12 @@
         "use_q"
       ]
     },
-    "TermCoeff": {
+    "Coeff": {
       "pack": "<d",
       "size": 8,
       "align": 8,
       "fields": [
         "coeff"
-      ]
-    },
-    "TermWin": {
-      "pack": "<2i",
-      "size": 8,
-      "align": 4,
-      "fields": [
-        "fon_off",
-        "fon_n"
       ]
     },
     "CellPq": {
@@ -184,13 +182,23 @@
         "q"
       ]
     },
-    "CellWin": {
+    "ValRow": {
       "pack": "<2i",
       "size": 8,
       "align": 4,
       "fields": [
-        "term_off",
-        "term_n"
+        "meta",
+        "fon_off"
+      ]
+    },
+    "LagrTerm": {
+      "pack": "<3i",
+      "size": 12,
+      "align": 4,
+      "fields": [
+        "w",
+        "meta",
+        "fon_off"
       ]
     },
     "GeminalTemplate": {
@@ -222,16 +230,6 @@
         "q"
       ]
     },
-    "FockValPart": {
-      "pack": "<d2i",
-      "size": 16,
-      "align": 8,
-      "fields": [
-        "coeff",
-        "fon_off",
-        "fon_n"
-      ]
-    },
     "EriIdxPart": {
       "pack": "<4i",
       "size": 16,
@@ -243,66 +241,32 @@
         "s"
       ]
     },
-    "EriValPart": {
-      "pack": "<d2i",
-      "size": 16,
-      "align": 8,
-      "fields": [
-        "coeff",
-        "fon_off",
-        "fon_n"
-      ]
-    },
-    "ETermVal": {
-      "pack": "<d2i",
-      "size": 16,
-      "align": 8,
-      "fields": [
-        "coeff",
-        "fon_off",
-        "fon_n"
-      ]
-    },
-    "STerm": {
-      "pack": "<d2i",
-      "size": 16,
-      "align": 8,
-      "fields": [
-        "coeff",
-        "fon_off",
-        "fon_n"
-      ]
-    },
-    "LagrTerm": {
-      "pack": "<i4xd2i",
-      "size": 24,
-      "align": 8,
-      "fields": [
-        "w",
-        "coeff",
-        "fon_off",
-        "fon_n"
-      ]
-    },
-    "BlockRow": {
-      "pack": "<4i",
-      "size": 16,
+    "WeightRow": {
+      "pack": "<2i",
+      "size": 8,
       "align": 4,
       "fields": [
-        "key_i",
+        "cell_off",
+        "cell_n"
+      ]
+    },
+    "RdmRow": {
+      "pack": "<3i",
+      "size": 12,
+      "align": 4,
+      "fields": [
         "key_j",
         "cell_off",
         "cell_n"
       ]
     },
     "Microstate": {
-      "pack": "<{n_active_orbitals}b{n_active_orbitals}bI",
-      "size": "2*n_active_orbitals + 4",
-      "align": 4,
+      "pack": "<{n_active_orbitals}b{n_active_orbitals}b",
+      "size": "2*n_active_orbitals",
+      "align": 1,
       "fields": [
         "alpha[n_active_orbitals]",
-        "beta[n_active_orbitals]",
-        "label_off"
+        "beta[n_active_orbitals]"
       ]
     },
     "DiagDeps": {
@@ -332,8 +296,8 @@
       ]
     },
     "DeltaSpec": {
-      "pack": "<10iI",
-      "size": 44,
+      "pack": "<10i",
+      "size": 40,
       "align": 4,
       "fields": [
         "kind",
@@ -341,8 +305,7 @@
         "L1",
         "L2",
         "sign",
-        "eri_idx[4]",
-        "label_off"
+        "eri_idx[4]"
       ]
     },
     "SectorEntry": {

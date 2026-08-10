@@ -115,7 +115,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
                 si_cassette.pair_values(p, win_scratch), si_cassette.fon_pool(),
                 si_cassette.fon_idx(),
                 si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
-                si_cassette.e_val_pool(),
+                si_cassette.coeff_pool(), si_cassette.e_val_pool(),
                 si_cassette.fock_idxpart(), si_cassette.fock_valpart(),
                 packs.fock.data(),
                 si_cassette.eri_idxpart(), si_cassette.eri_valpart(),
@@ -176,8 +176,8 @@ void build_overlap(const studio::Reel&      reel,
             const double S_ij = studio::coupling::eval_pair_S(
                 si_cassette.pair_values(p, win_scratch).s_idx, si_cassette.fon_pool(),
                 si_cassette.fon_idx(), si_cassette.fon_slot_pool(),
-                si_cassette.fon_slot_idx(), si_cassette.s_row_pool(), fons,
-                fon_cache.data());
+                si_cassette.fon_slot_idx(), si_cassette.coeff_pool(),
+                si_cassette.s_row_pool(), fons, fon_cache.data());
             S_row_i[j] = S_ij;
             S_data[static_cast<size_t>(j) * stride + i] = S_ij;
         }

@@ -132,13 +132,13 @@ inline double eval_term(const Term& tm, const FonFactor* fp, const FonSlot* sp,
 }
 
 // Cells of one RDM block. A p != q cell emits its mirror at q*N + p as well, so `out`
-// must hold 2 * r.cell_n; the cells come out in cell-pool order. Returns how many.
+// must hold 2 * cell_n; the cells come out in cell-pool order. Returns how many.
 template <typename FonsT>
-inline int eval_rdm_cells(const BlockPools& bp, const BlockRow& r, const FonsT& fons,
-                          const EvalCtx& ctx, int N, RdmCell* out) {
+inline int eval_rdm_cells(const BlockPools& bp, int cell_off, int cell_n,
+                          const FonsT& fons, const EvalCtx& ctx, int N, RdmCell* out) {
     int n = 0;
-    for (int c = 0; c < r.cell_n; ++c) {
-        const Cell cell = load_cell(bp, r.cell_off + c);
+    for (int c = 0; c < cell_n; ++c) {
+        const Cell cell = load_cell(bp, cell_off + c);
         double acc = 0.0;
         for (int t = 0; t < cell.term_n; ++t)
             acc += eval_term(load_term(bp, cell.term_off + t), bp.fon_pool, bp.fon_slot_pool,
@@ -150,29 +150,16 @@ inline int eval_rdm_cells(const BlockPools& bp, const BlockRow& r, const FonsT& 
 }
 
 template <typename FonsT>
-inline void eval_weight(const BlockPools& bp, const BlockRow& w, const FonsT& fons,
+inline void eval_weight(const BlockPools& bp, int cell_off, int cell_n, const FonsT& fons,
                         const EvalCtx& ctx, std::vector<double>& C_L) {
-    for (int c = 0; c < w.cell_n; ++c) {
-        const Cell cell = load_cell(bp, w.cell_off + c);
+    for (int c = 0; c < cell_n; ++c) {
+        const Cell cell = load_cell(bp, cell_off + c);
         double acc = 0.0;
         for (int t = 0; t < cell.term_n; ++t)
             acc += eval_term(load_term(bp, cell.term_off + t), bp.fon_pool, bp.fon_slot_pool,
                              bp.fon_idx, bp.fon_slot_idx, fons, ctx);
         C_L[cell.p] = acc;               // cell.p == microstate L
     }
-}
-
-// Binary search over a sorted-(key_i,key_j) BlockRow index.
-inline const BlockRow* find_block(const BlockRow* rows, int n, int ki, int kj) {
-    int lo = 0, hi = n;
-    while (lo < hi) {
-        int mid = (lo + hi) / 2;
-        const BlockRow& r = rows[mid];
-        if (r.key_i < ki || (r.key_i == ki && r.key_j < kj)) lo = mid + 1;
-        else hi = mid;
-    }
-    if (lo < n && rows[lo].key_i == ki && rows[lo].key_j == kj) return &rows[lo];
-    return nullptr;
 }
 
 // Weight-derivative kernel: d/dx and d2/dx2 of C_L; x = p-occupation of geminal (gen,g),
@@ -280,13 +267,13 @@ inline MixedFacJet fon_factor_mixed_jet(const FonFactor& f, const FonSlot* sp, c
     }
 }
 
-// dC_L/dx and d2C_L/dx2 over a weight BlockRow; x = FON DOF of geminal (gen,g).
+// dC_L/dx and d2C_L/dx2 over a weight row's cells; x = FON DOF of geminal (gen,g).
 template <typename FonsT>
-inline void eval_weight_deriv(const BlockPools& bp, const BlockRow& w, const FonsT& fons,
-                              const DerivCtx& ctx, int gen, int g,
+inline void eval_weight_deriv(const BlockPools& bp, int cell_off, int cell_n,
+                              const FonsT& fons, const DerivCtx& ctx, int gen, int g,
                               std::vector<double>& dC, std::vector<double>& d2C) {
-    for (int c = 0; c < w.cell_n; ++c) {
-        const Cell cell = load_cell(bp, w.cell_off + c);
+    for (int c = 0; c < cell_n; ++c) {
+        const Cell cell = load_cell(bp, cell_off + c);
         double dacc = 0.0, d2acc = 0.0;
         for (int t = 0; t < cell.term_n; ++t) {
             const Term tm = load_term(bp, cell.term_off + t);
@@ -305,13 +292,14 @@ inline void eval_weight_deriv(const BlockPools& bp, const BlockRow& w, const Fon
     }
 }
 
-// d2C_L/(dx_i dx_j) over a weight BlockRow; x_i,x_j = FON DOFs of geminals (gen,g_i),(gen,g_j).
+// d2C_L/(dx_i dx_j) over a weight row's cells; x_i,x_j = FON DOFs of geminals (gen,g_i),(gen,g_j).
 template <typename FonsT>
-inline void eval_weight_mixed_deriv(const BlockPools& bp, const BlockRow& w, const FonsT& fons,
-                                    const DerivCtx& ctx, int gen, int g_i, int g_j,
+inline void eval_weight_mixed_deriv(const BlockPools& bp, int cell_off, int cell_n,
+                                    const FonsT& fons, const DerivCtx& ctx,
+                                    int gen, int g_i, int g_j,
                                     std::vector<double>& d2C_mixed) {
-    for (int c = 0; c < w.cell_n; ++c) {
-        const Cell cell = load_cell(bp, w.cell_off + c);
+    for (int c = 0; c < cell_n; ++c) {
+        const Cell cell = load_cell(bp, cell_off + c);
         double acc = 0.0;
         for (int t = 0; t < cell.term_n; ++t) {
             const Term tm = load_term(bp, cell.term_off + t);
@@ -343,12 +331,13 @@ double eval_pair_H(const PairValues& win,
                    const int* fon_idx,
                    const FonSlot* slot_pool,
                    const int* slot_idx,
-                   const ETermVal* e_val_pool,
+                   const Coeff* coeff_pool,
+                   const ValRow* e_val_pool,
                    const FockIdxPart* fock_idxpart,
-                   const FockValPart* fock_valpart,
+                   const ValRow* fock_valpart,
                    const int* fock_pack,
                    const EriIdxPart* eri_idxpart,
-                   const EriValPart* eri_valpart,
+                   const ValRow* eri_valpart,
                    const int* eri_pack,
                    const LagrTerm* lagr_row_pool,
                    const FONSnapshot& fons,
@@ -364,8 +353,8 @@ double eval_pair_H(const PairValues& win,
 // evaluates each FON factor directly.
 double eval_pair_S(const IntSpan& s_idx, const FonFactor* fon_pool,
                    const int* fon_idx, const FonSlot* slot_pool, const int* slot_idx,
-                   const STerm* s_row_pool, const FONSnapshot& fons,
-                   const double* fon_cache = nullptr);
+                   const Coeff* coeff_pool, const ValRow* s_row_pool,
+                   const FONSnapshot& fons, const double* fon_cache = nullptr);
 
 }  // namespace coupling
 

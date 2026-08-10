@@ -61,6 +61,14 @@ void merge_stamps(std::vector<uint8_t>& dst, const std::vector<uint8_t>& src) {
     for (size_t i = 0; i < dst.size(); ++i) dst[i] |= src[i];
 }
 
+// Weight row of config K. The table holds one row per config in config order, so the
+// row number is the config; null when the catalog carries no weights.
+const WeightRow* weight_row(const Catalog& cat, const uint8_t* base, int K) {
+    const WeightRow* rows = cat.weight_elems(base);
+    if (rows == nullptr || K < 0 || K >= cat.data->n_weight_elems) return nullptr;
+    return &rows[K];
+}
+
 }  // namespace
 
 Cassette make_cassette(Catalog                 catalog,
@@ -234,12 +242,11 @@ void Cassette::compute_C_L(int K, const FONSnapshot& fons,
     if (static_cast<int>(C_L.size()) < catalog_.data->n_microstates)
         C_L.resize(catalog_.data->n_microstates);
     for (int L : config_microstate_writes(K)) C_L[L] = 0.0;
-    const BlockRow* w = find_block(catalog_.weight_elems(base),
-                                   catalog_.data->n_weight_elems, K, -1);
+    const WeightRow* w = weight_row(catalog_, base, K);
     if (!w) return;
     const BlockPools bp = catalog_.block_pools(base);
     EvalCtx ctx{ ::psi::reks::f_interp, fon_cache };
-    eval_weight(bp, *w, fons, ctx, C_L);
+    eval_weight(bp, w->cell_off, w->cell_n, fons, ctx, C_L);
 }
 
 void Cassette::compute_weight_derivs(int gen, int K, int g,
@@ -252,13 +259,12 @@ void Cassette::compute_weight_derivs(int gen, int K, int g,
     if (static_cast<int>(d2C.size()) < catalog_.data->n_microstates)
         d2C.resize(catalog_.data->n_microstates);
     for (int L : config_microstate_writes(K)) { dC[L] = 0.0; d2C[L] = 0.0; }
-    const BlockRow* w = find_block(catalog_.weight_elems(base),
-                                   catalog_.data->n_weight_elems, K, -1);
+    const WeightRow* w = weight_row(catalog_, base, K);
     if (!w) return;
     const BlockPools bp = catalog_.block_pools(base);
     DerivCtx dctx{ ::psi::reks::f_interp, ::psi::reks::df_interp,
                    ::psi::reks::d2f_interp };
-    eval_weight_deriv(bp, *w, fons, dctx, gen, g, dC, d2C);
+    eval_weight_deriv(bp, w->cell_off, w->cell_n, fons, dctx, gen, g, dC, d2C);
 }
 
 void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
@@ -269,20 +275,19 @@ void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
         d2C_mixed.resize(catalog_.data->n_microstates);
     for (int L : config_microstate_writes(K)) d2C_mixed[L] = 0.0;
     if (g_i == g_j) return;
-    const BlockRow* w = find_block(catalog_.weight_elems(base),
-                                   catalog_.data->n_weight_elems, K, -1);
+    const WeightRow* w = weight_row(catalog_, base, K);
     if (!w) return;
     const BlockPools bp = catalog_.block_pools(base);
     DerivCtx dctx{ ::psi::reks::f_interp, ::psi::reks::df_interp,
                    ::psi::reks::d2f_interp };
-    eval_weight_mixed_deriv(bp, *w, fons, dctx, gen, g_i, g_j, d2C_mixed);
+    eval_weight_mixed_deriv(bp, w->cell_off, w->cell_n, fons, dctx, gen, g_i, g_j, d2C_mixed);
 }
 
-int Cassette::compute_RDM_cells(const BlockRow& row, const FONSnapshot& fons, int N_active,
-                                RdmCell* out, const double* fon_cache) const {
+int Cassette::compute_RDM_cells(int cell_off, int cell_n, const FONSnapshot& fons,
+                                int N_active, RdmCell* out, const double* fon_cache) const {
     const BlockPools bp = catalog_.block_pools(catalog_.base);
     EvalCtx ctx{ ::psi::reks::f_interp, fon_cache };
-    return eval_rdm_cells(bp, row, fons, ctx, N_active, out);
+    return eval_rdm_cells(bp, cell_off, cell_n, fons, ctx, N_active, out);
 }
 
 IntSpan Cassette::config_microstate_writes(int K) const {

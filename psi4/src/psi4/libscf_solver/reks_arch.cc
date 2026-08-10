@@ -63,6 +63,39 @@ namespace psi {
 namespace reks {
 namespace studio {
 
+namespace coupling {
+
+// The packed value-record field a ValRow (and a LagrTerm) carries: the low
+// REKS_COEFF_BITS are the row's index into the coefficient palette, the next
+// REKS_FON_N_BITS the length of its FON window, and the sign bit stays clear.
+// Both widths come from reks_layout.json through the generated header, so a
+// change there reaches this without a second edit.
+static_assert(REKS_COEFF_BITS + REKS_FON_N_BITS < 32, "value meta leaves the sign bit clear");
+constexpr int kCoeffMask = (1 << REKS_COEFF_BITS) - 1;
+
+inline int meta_coeff_id(int meta) { return meta & kCoeffMask; }
+inline int meta_fon_n(int meta)    { return meta >> REKS_COEFF_BITS; }
+
+// Reassemble a Fock row from its two sub-pools, selected by the (idxpart_id,
+// valpart_id) pack entry, with the coefficient resolved through the palette.
+inline FockTerm gather_fock(const FockIdxPart* idxpart, const ValRow* valpart,
+                            const int* pack, const Coeff* coeffs, int t) {
+    const FockIdxPart& ip = idxpart[pack[2 * t]];
+    const ValRow&      vp = valpart[pack[2 * t + 1]];
+    return FockTerm{ip.L, ip.p, ip.q, coeffs[meta_coeff_id(vp.meta)].coeff,
+                    vp.fon_off, meta_fon_n(vp.meta)};
+}
+
+inline EriTerm gather_eri(const EriIdxPart* idxpart, const ValRow* valpart,
+                          const int* pack, const Coeff* coeffs, int t) {
+    const EriIdxPart& ip = idxpart[pack[2 * t]];
+    const ValRow&     vp = valpart[pack[2 * t + 1]];
+    return EriTerm{ip.p, ip.q, ip.r, ip.s, coeffs[meta_coeff_id(vp.meta)].coeff,
+                   vp.fon_off, meta_fon_n(vp.meta)};
+}
+
+}  // namespace coupling
+
 namespace {
 
 std::filesystem::path catalog_dir() {
@@ -108,7 +141,7 @@ namespace {
 
 // Blob preamble constants; the loader validates them and fails closed on mismatch.
 constexpr uint32_t kBlobMagic     = 0x31534B52u;  // 'RKS1'
-constexpr uint32_t kBlobVersion   = 8u;
+constexpr uint32_t kBlobVersion   = 9u;
 constexpr uint32_t kEndianTag     = 0x04030201u;
 // Layout hash from reks_layout.json (build-generated into reks_layout_hash.h).
 constexpr uint64_t kReksLayoutHash = REKS_LAYOUT_HASH;
@@ -210,7 +243,7 @@ void validate_record_dimensions(const CatalogData* h) {
 // than by a fixed maximum: one occupation byte per active orbital per spin string,
 // one window slot per FON generation, one geminal count per FON generation. Mirrors
 // reks_layout.json Microstate/DiagDeps/PairShape.
-size_t microstate_stride(const CatalogData* h) { return 2u * h->n_active_orbitals + 4u; }
+size_t microstate_stride(const CatalogData* h) { return 2u * h->n_active_orbitals; }
 size_t diag_deps_stride(const CatalogData* h)  { return 16u + 16u * h->n_generations; }
 size_t pair_shape_stride(const CatalogData* h) { return 32u + 4u * h->n_generations; }
 
@@ -315,24 +348,26 @@ void validate_blob_offsets(const uint8_t* base, const BlobBounds& bd, const Cata
     bd.span(h->off_fon_pool,          h->n_fon_pool,         sizeof(FonFactor),             "fon_pool");
     bd.span(h->off_fon_idx,           h->n_fon_idx,          sizeof(int),                   "fon_idx");
     bd.span(h->off_fock_idxpart,      h->n_fock_idxpart,     sizeof(coupling::FockIdxPart), "fock_idxpart");
-    bd.span(h->off_fock_valpart,      h->n_fock_valpart,     sizeof(coupling::FockValPart), "fock_valpart");
+    bd.span(h->off_fock_valpart,      h->n_fock_valpart,     sizeof(coupling::ValRow),      "fock_valpart");
     bd.span(h->off_fock_pack,         h->fock_pack_bytes ? 1 : 0, h->fock_pack_bytes,       "fock_pack");
     bd.span(h->off_eri_idxpart,       h->n_eri_idxpart,      sizeof(coupling::EriIdxPart),  "eri_idxpart");
-    bd.span(h->off_eri_valpart,       h->n_eri_valpart,      sizeof(coupling::EriValPart),  "eri_valpart");
+    bd.span(h->off_eri_valpart,       h->n_eri_valpart,      sizeof(coupling::ValRow),      "eri_valpart");
     bd.span(h->off_eri_pack,          h->eri_pack_bytes ? 1 : 0, h->eri_pack_bytes,         "eri_pack");
     bd.span(h->off_lagr_row_pool,     h->n_lagr_pool,        sizeof(coupling::LagrTerm),    "lagr_row_pool");
-    bd.span(h->off_e_val_pool,        h->n_e_val_pool,       sizeof(coupling::ETermVal),    "e_val_pool");
-    bd.span(h->off_s_row_pool,        h->n_s_row_pool,       sizeof(coupling::STerm),       "s_row_pool");
-    bd.span(h->off_weight_elems,      h->n_weight_elems,     sizeof(BlockRow),              "weight_elems");
-    bd.span(h->off_rdm_elems,         h->n_rdm_elems,        sizeof(BlockRow),              "rdm_elems");
+    bd.span(h->off_e_val_pool,        h->n_e_val_pool,       sizeof(coupling::ValRow),      "e_val_pool");
+    bd.span(h->off_s_row_pool,        h->n_s_row_pool,       sizeof(coupling::ValRow),      "s_row_pool");
+    bd.span(h->off_weight_elems,      h->n_weight_elems,     sizeof(WeightRow),             "weight_elems");
+    bd.span(h->off_rdm_row_ptr,       h->n_rdm_rows,         sizeof(int),                   "rdm_row_ptr");
+    bd.span(h->off_rdm_elems,         h->n_rdm_elems,        sizeof(RdmRow),                "rdm_elems");
     bd.span(h->off_fon_slot_pool,     h->n_fon_slot_pool,    sizeof(FonSlot),               "fon_slot_pool");
     bd.span(h->off_fon_slot_idx,      h->n_fon_slot_idx,     sizeof(int),                   "fon_slot_idx");
     bd.span(h->off_diag_fon_idx,      h->n_diag_fon_idx,     sizeof(int),                   "diag_fon_idx");
     bd.span(h->off_cell_pq,           h->n_cell_pq,          sizeof(CellPq),                "cell_pq");
-    bd.span(h->off_cell_win,          h->n_cell_win,         sizeof(CellWin),               "cell_win");
+    // A boundary array holds one entry more than the windows it bounds.
+    bd.span(h->off_cell_win,          h->n_cell_win ? h->n_cell_win + 1 : 0, sizeof(int),   "cell_win");
     bd.span(h->off_cell_pack,         h->n_cell_pack,        sizeof(int),                   "cell_pack");
-    bd.span(h->off_term_coeff,        h->n_term_coeff,       sizeof(TermCoeff),             "term_coeff");
-    bd.span(h->off_term_win,          h->n_term_win,         sizeof(TermWin),               "term_win");
+    bd.span(h->off_coeff_pool,        h->n_coeff_pool,       sizeof(Coeff),                 "coeff_pool");
+    bd.span(h->off_term_win,          h->n_term_win ? h->n_term_win + 1 : 0, sizeof(int),   "term_win");
     bd.span(h->off_term_pack,         h->n_term_pack,        sizeof(int),                   "term_pack");
     bd.span(h->off_sectors,           h->n_sectors,          sizeof(SectorEntry),           "sectors");
 
@@ -344,9 +379,7 @@ void validate_blob_offsets(const uint8_t* base, const BlobBounds& bd, const Cata
         bd.span(secs[b].off_sa_default, secs[b].n_sa_default, sizeof(int), "sector.sa_default");
     validate_sector_origins(secs, n_sectors, h);
 
-    // String offsets of the fixed-stride pools; the microstate labels come with the decode.
-    const auto* ds = reinterpret_cast<const DeltaSpec*>(base + h->off_delta_specs);
-    for (long long i = 0; i < h->n_delta_specs; ++i) bd.str(ds[i].label_off, "delta.label");
+    // String offsets of the fixed-stride pools.
     const auto* names = reinterpret_cast<const uint32_t*>(base + h->off_si_config_names);
     for (long long K = 0; K < h->n_configs; ++K) bd.str(names[K], "si_config_name");
     if (h->has_si_config_defs) {
@@ -453,7 +486,6 @@ void decode_records(CatalogRegistryEntry& e) {
         Microstate& m = e.microstates[i];
         copy_occupations(m.alpha, r, n_orb);
         copy_occupations(m.beta, r + n_orb, n_orb);
-        std::memcpy(&m.label_off, r + 2 * n_orb, sizeof(uint32_t));
     }
 
     e.diag_deps.assign(h->n_configs, DiagDeps{});
@@ -525,9 +557,8 @@ Catalog bind_catalog(const CatalogRegistryEntry& e) {
     return cat;
 }
 
-// Windows and string offsets carried inside the decoded records.
+// Windows carried inside the decoded records.
 void validate_decoded_records(const BlobBounds& bd, const CatalogRegistryEntry& e) {
-    for (const Microstate& m : e.microstates) bd.str(m.label_off, "microstate.label");
     for (const DiagDeps& d : e.diag_deps) {
         bd.span(d.mw_off, d.mw_n, sizeof(int), "diag.mw");
         for (int g = 0; g < kMaxGen; ++g)
@@ -626,6 +657,149 @@ void validate_decoded_records(const BlobBounds& bd, const CatalogRegistryEntry& 
         }
     }
     if (failed.load()) throw PSIEXCEPTION(first_error);
+}
+
+// The packed (coefficient id, FON window length) every coupling value row carries, and
+// the window start beside it. The id names the whole-catalog palette; the window lies in
+// the fon_idx rows of the sector that emitted the row, which is why the walk is per
+// sector. `stride` is the ints one record occupies -- the Lagrangian row leads with its
+// pair, so its meta is one int further in.
+void validate_value_pool(const uint8_t* base, uint64_t off, long long lo, long long hi,
+                         int stride, int lead, long long n_coeff, long long n_fon_idx,
+                         const char* what) {
+    const auto* col = reinterpret_cast<const int*>(base + off);
+    for (long long r = lo; r < hi; ++r) {
+        const int meta    = col[r * stride + lead];
+        const int fon_off = col[r * stride + lead + 1];
+        if (meta < 0)
+            throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' row " +
+                               std::to_string(r) + " has a negative value meta");
+        const int cid = coupling::meta_coeff_id(meta);
+        if (cid >= n_coeff)
+            throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' row " +
+                               std::to_string(r) + " names coefficient " +
+                               std::to_string(cid) + " outside the palette's " +
+                               std::to_string(n_coeff));
+        const long long end = static_cast<long long>(fon_off) + coupling::meta_fon_n(meta);
+        if (fon_off < 0 || end > n_fon_idx)
+            throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' row " +
+                               std::to_string(r) + " spans fon_idx [" +
+                               std::to_string(fon_off) + ", " + std::to_string(end) +
+                               ") outside its sector's " + std::to_string(n_fon_idx));
+    }
+}
+
+// The five coupling value pools, sector by sector: a row's ids count from its own
+// sector's origin, so the bound it is held to is that sector's row count.
+void validate_value_pools(const uint8_t* base, const CatalogData* h) {
+    const auto* se = reinterpret_cast<const SectorEntry*>(base + h->off_sectors);
+    const int n_sectors = static_cast<int>(h->n_sectors);
+    struct ValPool { SectorPoolId id; uint64_t CatalogData::*off; int stride, lead; const char* name; };
+    static constexpr ValPool kPools[] = {
+        {kSPEVal,        &CatalogData::off_e_val_pool,    2, 0, "e_val_pool"},
+        {kSPFockValPart, &CatalogData::off_fock_valpart,  2, 0, "fock_valpart"},
+        {kSPEriValPart,  &CatalogData::off_eri_valpart,   2, 0, "eri_valpart"},
+        {kSPSRow,        &CatalogData::off_s_row_pool,    2, 0, "s_row_pool"},
+        {kSPLagrRow,     &CatalogData::off_lagr_row_pool, 3, 1, "lagr_row_pool"},
+    };
+    for (int b = 0; b < n_sectors; ++b) {
+        const long long n_fon_idx = sector_rows(se, n_sectors, b, h, kSPFonIdx);
+        for (const ValPool& vp : kPools) {
+            const long long lo = static_cast<long long>(se[b].*(kSectorPools[vp.id].origin));
+            validate_value_pool(base, h->*(vp.off), lo,
+                                lo + sector_rows(se, n_sectors, b, h, vp.id),
+                                vp.stride, vp.lead, h->n_coeff_pool, n_fon_idx, vp.name);
+        }
+    }
+}
+
+// A CSR boundary array over `pool_rows`: non-descending, opening at zero, closing at
+// the pool it tiles. Window w is [bnd[w], bnd[w+1]), so a start is never stored and
+// this is what stands in for the per-window bound check.
+void validate_window_bounds(const int* bnd, long long n_win, long long pool_rows,
+                            const char* what) {
+    if (n_win <= 0) return;
+    for (long long w = 0; w < n_win; ++w)
+        if (bnd[w] > bnd[w + 1])
+            throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what +
+                               "' descends at window " + std::to_string(w));
+    if (bnd[0] != 0 || bnd[n_win] != pool_rows)
+        throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' tiles [" +
+                           std::to_string(bnd[0]) + ", " + std::to_string(bnd[n_win]) +
+                           "), expected [0, " + std::to_string(pool_rows) + ")");
+}
+
+// The block-evaluator pools: two levels of indirection the pair path has no counterpart
+// for. A cell row selects a (p, q) and a Term window, a term row a palette entry and a
+// FON window, and a block row a run of cells -- none of which the byte-span checks reach,
+// because every one of them is an element index into another pool.
+void validate_block_pools(const uint8_t* base, const CatalogData* h) {
+    const auto* cell_win = reinterpret_cast<const int*>(base + h->off_cell_win);
+    const auto* term_win = reinterpret_cast<const int*>(base + h->off_term_win);
+    const auto* cell_pack = reinterpret_cast<const int*>(base + h->off_cell_pack);
+    const auto* term_pack = reinterpret_cast<const int*>(base + h->off_term_pack);
+    const long long n_cells = h->n_cell_pack / 2;
+    const long long n_terms = h->n_term_pack / 2;
+    if (h->n_cell_pack % 2 != 0 || h->n_term_pack % 2 != 0)
+        throw PSIEXCEPTION("REKS catalog blob: a selector pack holds a half row");
+
+    validate_window_bounds(cell_win, h->n_cell_win, n_terms, "cell_win");
+    validate_window_bounds(term_win, h->n_term_win, h->n_diag_fon_idx, "term_win");
+
+    for (long long c = 0; c < n_cells; ++c) {
+        in_range(cell_pack + 2 * c,     1, h->n_cell_pq,  "cell_pack.pq",  c);
+        in_range(cell_pack + 2 * c + 1, 1, h->n_cell_win, "cell_pack.win", c);
+    }
+    for (long long t = 0; t < n_terms; ++t) {
+        in_range(term_pack + 2 * t,     1, h->n_coeff_pool, "term_pack.coeff", t);
+        in_range(term_pack + 2 * t + 1, 1, h->n_term_win,   "term_pack.win",   t);
+    }
+
+    // A block row's cell window is a plain (start, count), so it is bounded here
+    // rather than by a tiling: rows of different configs may name the same cells.
+    auto cell_window = [&](int off, int n, long long row, const char* what) {
+        if (off < 0 || n < 0 || off + static_cast<long long>(n) > n_cells)
+            throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' row " +
+                               std::to_string(row) + " spans cells [" +
+                               std::to_string(off) + ", " + std::to_string(off + n) +
+                               ") outside the " + std::to_string(n_cells) + " it holds");
+    };
+    const auto* wr = reinterpret_cast<const WeightRow*>(base + h->off_weight_elems);
+    for (long long K = 0; K < h->n_weight_elems; ++K)
+        cell_window(wr[K].cell_off, wr[K].cell_n, K, "weight_elems");
+
+    if (h->n_rdm_elems <= 0) return;
+    // K_i is not stored per row: it is the CSR row covering the row, so the pointer
+    // must partition [0, n_rdm_elems) and K_j must ascend inside a row.
+    if (h->n_rdm_rows != h->n_configs + 1)
+        throw PSIEXCEPTION("REKS catalog blob: n_rdm_rows=" +
+                           std::to_string(h->n_rdm_rows) + ", expected n_configs+1=" +
+                           std::to_string(h->n_configs + 1));
+    const auto* ptr = reinterpret_cast<const int*>(base + h->off_rdm_row_ptr);
+    for (long long K = 0; K + 1 < h->n_rdm_rows; ++K)
+        if (ptr[K] > ptr[K + 1])
+            throw PSIEXCEPTION("REKS catalog blob: rdm_row_ptr descends at row " +
+                               std::to_string(K));
+    if (ptr[0] != 0 || ptr[h->n_rdm_rows - 1] != h->n_rdm_elems)
+        throw PSIEXCEPTION("REKS catalog blob: rdm_row_ptr spans [" +
+                           std::to_string(ptr[0]) + ", " +
+                           std::to_string(ptr[h->n_rdm_rows - 1]) + "), expected [0, " +
+                           std::to_string(h->n_rdm_elems) + ")");
+    const auto* rr = reinterpret_cast<const RdmRow*>(base + h->off_rdm_elems);
+    for (long long K = 0; K + 1 < h->n_rdm_rows; ++K) {
+        for (long long r = ptr[K]; r < ptr[K + 1]; ++r) {
+            if (rr[r].key_j < 0 || rr[r].key_j >= h->n_configs)
+                throw PSIEXCEPTION("REKS catalog blob: rdm_elems row " + std::to_string(r) +
+                                   " keys config " + std::to_string(rr[r].key_j) +
+                                   ", which the catalog's " + std::to_string(h->n_configs) +
+                                   " configs do not hold");
+            if (r > ptr[K] && rr[r - 1].key_j >= rr[r].key_j)
+                throw PSIEXCEPTION("REKS catalog blob: rdm_elems row " + std::to_string(r) +
+                                   " repeats or descends in K_j inside config " +
+                                   std::to_string(K));
+            cell_window(rr[r].cell_off, rr[r].cell_n, r, "rdm_elems");
+        }
+    }
 }
 
 // Rows [lo, lo + n) of one selector column, stored as interleaved (idxpart id, valpart
@@ -851,17 +1025,14 @@ static Catalog load_catalog_blob(int N, int M) {
         decode_records(it->second);
         validate_decoded_records(bounds, it->second);
 
-        // Fail-closed: every 8-aligned (double-bearing) pool start must be aligned.
-        auto check8 = [&](uint64_t off, int64_t count) {
-            if (count > 0 && (reinterpret_cast<uintptr_t>(base) + off) % 8 != 0)
-                throw PSIEXCEPTION("REKS catalog blob: pool misaligned");
-        };
-        check8(hd->off_term_coeff,   hd->n_term_coeff);
-        check8(hd->off_lagr_row_pool, hd->n_lagr_pool);
-        check8(hd->off_fock_valpart, hd->n_fock_valpart);
-        check8(hd->off_eri_valpart,  hd->n_eri_valpart);
-        check8(hd->off_e_val_pool,   hd->n_e_val_pool);
-        check8(hd->off_s_row_pool,   hd->n_s_row_pool);
+        validate_block_pools(base, hd);
+        validate_value_pools(base, hd);
+
+        // Fail-closed: the coefficient palette is the one pool that bears a double,
+        // so its start must be 8-aligned; every other value pool is a run of int32.
+        if (hd->n_coeff_pool > 0 &&
+            (reinterpret_cast<uintptr_t>(base) + hd->off_coeff_pool) % 8 != 0)
+            throw PSIEXCEPTION("REKS catalog blob: coeff_pool misaligned");
 
         // FON-layer separability is a whole-blob property (per-config, spans all sectors);
         // validate once at load over the merged config list.
@@ -1014,12 +1185,13 @@ double eval_pair_H(const PairValues& win,
                    const int* fon_idx,
                    const FonSlot* slot_pool,
                    const int* slot_idx,
-                   const ETermVal* e_val_pool,
+                   const Coeff* coeff_pool,
+                   const ValRow* e_val_pool,
                    const FockIdxPart* fock_idxpart,
-                   const FockValPart* fock_valpart,
+                   const ValRow* fock_valpart,
                    const int* fock_pack,
                    const EriIdxPart* eri_idxpart,
-                   const EriValPart* eri_valpart,
+                   const ValRow* eri_valpart,
                    const int* eri_pack,
                    const LagrTerm* lagr_row_pool,
                    const FONSnapshot& fons,
@@ -1034,12 +1206,13 @@ double eval_pair_H(const PairValues& win,
     const int n_e = win.e_pack.n / 2;   // e_pack holds (L, val_id) per element
     for (int t = 0; t < n_e; ++t) {
         const int L = win.e_pack[2 * t];
-        const ETermVal& e = e_val_pool[win.e_pack[2 * t + 1]];
-        v += e.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, e.fon_off, e.fon_n, fons, &f_interp, fon_cache)
+        const ValRow& e = e_val_pool[win.e_pack[2 * t + 1]];
+        v += coeff_pool[meta_coeff_id(e.meta)].coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, e.fon_off, meta_fon_n(e.meta), fons, &f_interp, fon_cache)
                * E_L[L];
     }
     for (int t = 0; t < win.fock_idx.n; ++t) {
-        const FockTerm f = gather_fock(fock_idxpart, fock_valpart, fock_pack,
+        const FockTerm f = gather_fock(fock_idxpart, fock_valpart, fock_pack, coeff_pool,
                                        win.fock_idx[t]);
         // Active block of F_MO_a - F_MO_b: row = f.p, column = f.q, both in active order.
         const double fval = fock_aa[static_cast<size_t>(fock_aa_row[f.L]) * n_active * n_active
@@ -1048,11 +1221,12 @@ double eval_pair_H(const PairValues& win,
     }
     for (int t = 0; t < win.lagr_idx.n; ++t) {
         const LagrTerm& w = lagr_row_pool[win.lagr_idx[t]];
-        v += w.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, w.fon_off, w.fon_n, fons, &f_interp, fon_cache)
+        v += coeff_pool[meta_coeff_id(w.meta)].coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, w.fon_off, meta_fon_n(w.meta), fons, &f_interp, fon_cache)
                * lagrangians[w.w];
     }
     for (int t = 0; t < win.eri_idx.n; ++t) {
-        const EriTerm g = gather_eri(eri_idxpart, eri_valpart, eri_pack,
+        const EriTerm g = gather_eri(eri_idxpart, eri_valpart, eri_pack, coeff_pool,
                                      win.eri_idx[t]);
         v += g.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, g.fon_off, g.fon_n, fons, &f_interp, fon_cache)
                * active_eri.at(g.p, g.q, g.r, g.s);
@@ -1063,12 +1237,13 @@ double eval_pair_H(const PairValues& win,
 // S_{KL} for one SI overlap pair: sum over pure-FON terms, each term c_t * prod(FONs_t).
 double eval_pair_S(const IntSpan& s_idx, const FonFactor* fon_pool,
                    const int* fon_idx, const FonSlot* slot_pool, const int* slot_idx,
-                   const STerm* s_row_pool, const FONSnapshot& fons,
-                   const double* fon_cache) {
+                   const Coeff* coeff_pool, const ValRow* s_row_pool,
+                   const FONSnapshot& fons, const double* fon_cache) {
     double v = 0.0;
     for (int t = 0; t < s_idx.n; ++t) {
-        const STerm& s = s_row_pool[s_idx[t]];
-        v += s.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, s.fon_off, s.fon_n, fons, &f_interp, fon_cache);
+        const ValRow& s = s_row_pool[s_idx[t]];
+        v += coeff_pool[meta_coeff_id(s.meta)].coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, s.fon_off, meta_fon_n(s.meta), fons, &f_interp, fon_cache);
     }
     return v;
 }

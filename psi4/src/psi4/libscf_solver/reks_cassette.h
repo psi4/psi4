@@ -168,23 +168,27 @@ struct Cassette {
     /// of that family. FOCK and ERI are column-decomposed into idx/val sub-pools
     /// plus a per-row pack; the pack belongs to the SI phase, which passes it in.
     const coupling::FockIdxPart* fock_idxpart() const { return catalog_.fock_idxpart(catalog_.base); }
-    const coupling::FockValPart* fock_valpart() const { return catalog_.fock_valpart(catalog_.base); }
+    const coupling::ValRow*      fock_valpart() const { return catalog_.fock_valpart(catalog_.base); }
     const coupling::EriIdxPart*  eri_idxpart()  const { return catalog_.eri_idxpart(catalog_.base); }
-    const coupling::EriValPart*  eri_valpart()  const { return catalog_.eri_valpart(catalog_.base); }
+    const coupling::ValRow*      eri_valpart()  const { return catalog_.eri_valpart(catalog_.base); }
     const coupling::LagrTerm* lagr_row_pool() const { return catalog_.lagr_row_pool(catalog_.base); }
-    /// E channel global value pool of ETermVal rows.
-    const coupling::ETermVal*    e_val_pool()   const { return catalog_.e_val_pool(catalog_.base); }
-    /// S channel global DISTINCT-row pool of STerm rows.
-    const coupling::STerm*       s_row_pool()   const { return catalog_.s_row_pool(catalog_.base); }
+    /// E channel global value pool.
+    const coupling::ValRow*      e_val_pool()   const { return catalog_.e_val_pool(catalog_.base); }
+    /// S channel global DISTINCT-row pool.
+    const coupling::ValRow*      s_row_pool()   const { return catalog_.s_row_pool(catalog_.base); }
+    /// Coefficient palette every value row of the catalog names.
+    const Coeff*                 coeff_pool()   const { return catalog_.coeff_pool(catalog_.base); }
 
     /// RDM block index: one row per live (key_i <= key_j) block, sorted on the key
-    /// pair. Blocks absent from it are identically zero.
-    const BlockRow* rdm_elems()   const { return catalog_.rdm_elems(catalog_.base); }
-    int             n_rdm_elems() const { return catalog_.data->n_rdm_elems; }
-    /// Evaluate one rdm_elems row into its cells, positions p*N_active + q and the
-    /// p != q mirrors; `out` must hold 2 * row.cell_n. Returns how many were written.
+    /// pair. Blocks absent from it are identically zero. K_i is the CSR row of
+    /// rdm_row_ptr covering the row, so only K_j is stored.
+    const RdmRow* rdm_elems()   const { return catalog_.rdm_elems(catalog_.base); }
+    const int*    rdm_row_ptr() const { return catalog_.rdm_row_ptr(catalog_.base); }
+    int           n_rdm_elems() const { return catalog_.data->n_rdm_elems; }
+    /// Evaluate one rdm_elems row's cells into positions p*N_active + q and the
+    /// p != q mirrors; `out` must hold 2 * cell_n. Returns how many were written.
     /// A null fon_cache evaluates each FON factor directly.
-    int compute_RDM_cells(const BlockRow& row, const FONSnapshot& fons, int N_active,
+    int compute_RDM_cells(int cell_off, int cell_n, const FONSnapshot& fons, int N_active,
                           RdmCell* out, const double* fon_cache = nullptr) const;
 
     int sector() const { return run_sector; }
