@@ -117,9 +117,8 @@ struct Cassette {
                                      const FONSnapshot& fons,
                                      std::vector<double>& d2C_mixed) const;
 
-    /// SI per-pair formulas over any (K_i, K_j). A null fon_cache evaluates each
+    /// SI per-pair RDM block over any (K_i, K_j). A null fon_cache evaluates each
     /// FON factor directly.
-    double compute_S_overlap(int K_i, int K_j, const FONSnapshot& fons) const;
     void   compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
                              double* block_out, int N_active,
                              const double* fon_cache = nullptr) const;
@@ -154,14 +153,16 @@ struct Cassette {
     /// Mapped blob root for KIND-1 offset resolution.
     const uint8_t* base() const { return catalog_.base; }
 
-    int n_pairs() const;
-    const coupling::PairCoupling* pairs() const;
-    /// Decoded pair-window pool the PairCoupling window offsets index into.
-    const int*                    pair_win() const { return catalog_.pair_win(); }
+    /// Partner key of every pair, in CSR order; pair p of row K lies in
+    /// [pair_row_ptr()[K], pair_row_ptr()[K+1]), with K_j ascending inside a row.
+    const int*                    pair_key_j()   const { return catalog_.pair_key_j(); }
     const int*                    pair_row_ptr() const { return catalog_.pair_row_ptr(); }
-    /// Join a pair to its palette row; the counts and window offsets live there.
-    coupling::PairRef pair_ref(const coupling::PairCoupling& pc) const {
-        return catalog_.pair_ref(pc);
+    /// Join pair p to its palette row; the counts and the damping flag live there.
+    coupling::PairRef pair_ref(long long p) const { return catalog_.pair_ref(p); }
+    /// Value channels of pair p, decoded from the blob into `scratch`; the spans stay
+    /// valid until the next call on the same scratch.
+    coupling::PairValues pair_values(long long p, std::vector<int>& scratch) const {
+        return catalog_.pair_values(p, scratch);
     }
     const FonFactor*              fon_pool() const;
     int                           n_fon_pool() const;
@@ -171,13 +172,11 @@ struct Cassette {
 
     /// Global per-family DISTINCT-row pools, nullptr when the variant has no terms
     /// of that family. FOCK and ERI are column-decomposed into idx/val sub-pools
-    /// plus a per-row pack.
+    /// plus a per-row pack; the pack belongs to the SI phase, which passes it in.
     const coupling::FockIdxPart* fock_idxpart() const { return catalog_.fock_idxpart(catalog_.base); }
     const coupling::FockValPart* fock_valpart() const { return catalog_.fock_valpart(catalog_.base); }
-    const int*                   fock_pack()    const { return catalog_.fock_pack(); }
     const coupling::EriIdxPart*  eri_idxpart()  const { return catalog_.eri_idxpart(catalog_.base); }
     const coupling::EriValPart*  eri_valpart()  const { return catalog_.eri_valpart(catalog_.base); }
-    const int*                   eri_pack()     const { return catalog_.eri_pack(); }
     const coupling::LagrTerm* lagr_row_pool() const { return catalog_.lagr_row_pool(catalog_.base); }
     /// E channel global value pool of ETermVal rows.
     const coupling::ETermVal*    e_val_pool()   const { return catalog_.e_val_pool(catalog_.base); }
@@ -266,6 +265,10 @@ struct Cassette {
                                   CassetteRole, std::vector<Microstate>,
                                   std::vector<double>);
 };
+
+/// How far this cassette's pairs reach into each selector column, in rows counted from
+/// its sector's first row. Feeds decode_selector_packs; see SelectorDemand.
+SelectorDemand selector_demand(const Cassette& cassette);
 
 /// Builds a Cassette over K_indices from catalog. SA role unions each config's
 /// diagonal H[K,K] dependencies; SI role adds every pairwise off-diagonal

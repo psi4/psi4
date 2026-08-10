@@ -42,12 +42,15 @@ namespace si {
 
 /// Build the n x n SI Hamiltonian over si_cassette.K_indices via the cassette's
 /// capability formulas. Diagonal H[i,i] = sum_L C_L(K_i) * E_L[L];
-/// off-diagonal: coupling tables from si_cassette.pairs()/fon_pool() evaluated via
+/// off-diagonal: coupling tables from the cassette's pair rows and fon_pool() evaluated via
 /// F_arows_*_L, active_mo_indices, and active_eri; zero when no pair entry.
+/// `packs` carries the fock/eri selector rows this cassette reaches, in its sector's
+/// numbering (decode_selector_packs over selector_demand of the same cassette).
 /// B50 scaling fires when hf_exchange_fraction is below 1. H is resized to n*n;
 /// n_out returns si_cassette.K_indices.size().
 void build_hamiltonian(const studio::Reel&                 reel,
                             const studio::Cassette&             si_cassette,
+                            const studio::SelectorPacks&      packs,
                             const std::vector<double>&        E_L,
                             const std::vector<double>&        lagrangians,
                             double                            hf_exchange_fraction,
@@ -58,9 +61,9 @@ void build_hamiltonian(const studio::Reel&                 reel,
                             const std::vector<int>*           active_mo_indices = nullptr,
                             const ActiveEriTiles*             active_eri = nullptr);
 
-/// Build the n x n SI overlap over si_cassette.K_indices via per-pair
-/// compute_S_overlap. S is resized to n*n; n_out returns
-/// si_cassette.K_indices.size().
+/// Build the n x n SI overlap over si_cassette.K_indices from the pure-FON s channel
+/// of each coupled pair; unpaired (i,j) stay zero, S[i,i] = 1 by normalization.
+/// S is resized to n*n; n_out returns si_cassette.K_indices.size().
 void build_overlap(const studio::Reel&      reel,
                         const studio::Cassette&  si_cassette,
                         std::vector<double>&   S,

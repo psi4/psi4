@@ -4558,7 +4558,7 @@ void REKS::compute_si() {
             &post_scf_times_);
     }
 
-    // SI H/S built from SCF-catalog coupling tables via cassette.pairs()/fon_pool().
+    // SI H/S built from the catalog's coupling tables via the cassette's pair rows.
     for (size_t k = 0; k < si_cassettes_.size(); ++k) {
         const reks::studio::Cassette& cassette = si_cassettes_[k];
 
@@ -4570,8 +4570,14 @@ void REKS::compute_si() {
             {
                 ScopedStage _ss_bh(reks_debug_ >= 1 ? &post_scf_times_ : nullptr,
                                    "si_build_hamiltonian");
+                // Selector rows are read by eval_pair_H alone: decoded here, as far as
+                // this cassette reaches, and released with this scope.
+                const reks::studio::SelectorPacks selector_packs =
+                    reks::studio::decode_selector_packs(
+                        catalog_sector_view(cassette.sector()),
+                        reks::studio::selector_demand(cassette));
                 reks::si::build_hamiltonian(
-                    reel_, cassette, reel_.E_L,
+                    reel_, cassette, selector_packs, reel_.E_L,
                     reel_.lagrangians, functional_->x_alpha(), H_si, n_out,
                     &reel_.F_MO_arows_a_L, &reel_.F_MO_arows_b_L,
                     &active_mo_indices_, &active_eri_pool_);

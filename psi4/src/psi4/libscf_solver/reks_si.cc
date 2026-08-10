@@ -48,6 +48,7 @@ namespace si {
 
 void build_hamiltonian(const studio::Reel&                 reel,
                             const studio::Cassette&             si_cassette,
+                            const studio::SelectorPacks&      packs,
                             const std::vector<double>&        E_L,
                             const std::vector<double>&        lagrangians,
                             double                            hf_exchange_fraction,
@@ -93,25 +94,27 @@ void build_hamiltonian(const studio::Reel&                 reel,
     constexpr double b50_p2 = 3.27;
 
     const int* row_ptr = si_cassette.pair_row_ptr();
-    const studio::coupling::PairCoupling* pair_pool = si_cassette.pairs();
+    const int* key_j   = si_cassette.pair_key_j();
+    // A pair's value channels are varint-coded in the blob and decoded where they are
+    // read; one buffer serves every pair of this build.
+    thread_local std::vector<int> win_scratch;
 
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
         for (int p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
-            const studio::coupling::PairCoupling& pe = pair_pool[p];
-            const int j = si_cassette.local_index(pe.K_j);
+            const int j = si_cassette.local_index(key_j[p]);
             if (j < 0) continue;
 
-            const studio::coupling::PairRef pr = si_cassette.pair_ref(pe);
+            const studio::coupling::PairRef pr = si_cassette.pair_ref(p);
             double H_ij = studio::coupling::eval_pair_H(
-                pr, si_cassette.pair_win(), si_cassette.fon_pool(),
+                si_cassette.pair_values(p, win_scratch), si_cassette.fon_pool(),
                 si_cassette.fon_idx(),
                 si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
                 si_cassette.e_val_pool(),
                 si_cassette.fock_idxpart(), si_cassette.fock_valpart(),
-                si_cassette.fock_pack(),
+                packs.fock.data(),
                 si_cassette.eri_idxpart(), si_cassette.eri_valpart(),
-                si_cassette.eri_pack(),
+                packs.eri.data(),
                 si_cassette.lagr_row_pool(), fons, E_L,
                 *F_arows_a_L, *F_arows_b_L, *active_mo_indices,
                 *active_eri, lagrangians, fon_cache.data());
@@ -145,7 +148,8 @@ void build_overlap(const studio::Reel&      reel,
     // Off-diagonals: only configs joined by a catalog pair can overlap, a few percent of
     // the (i,j) grid. Walk the CSR pair rows for this cassette's configs.
     const int* row_ptr = si_cassette.pair_row_ptr();
-    const studio::coupling::PairCoupling* pair_pool = si_cassette.pairs();
+    const int* key_j   = si_cassette.pair_key_j();
+    thread_local std::vector<int> win_scratch;
 
     // FON factors depend only on the snapshot, not on the pair; cache once.
     std::vector<double> fon_cache;
@@ -156,11 +160,10 @@ void build_overlap(const studio::Reel&      reel,
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
         for (int p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
-            const studio::coupling::PairCoupling& pe = pair_pool[p];
-            const int j = si_cassette.local_index(pe.K_j);
+            const int j = si_cassette.local_index(key_j[p]);
             if (j < 0) continue;
             const double S_ij = studio::coupling::eval_pair_S(
-                si_cassette.pair_ref(pe), si_cassette.pair_win(), si_cassette.fon_pool(),
+                si_cassette.pair_values(p, win_scratch).s_idx, si_cassette.fon_pool(),
                 si_cassette.fon_idx(), si_cassette.fon_slot_pool(),
                 si_cassette.fon_slot_idx(), si_cassette.s_row_pool(), fons,
                 fon_cache.data());

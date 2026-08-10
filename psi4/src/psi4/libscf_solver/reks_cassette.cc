@@ -91,7 +91,7 @@ Cassette make_cassette(Catalog                 catalog,
     // Pairs are stored once, in the CSR row of the lower key; one pass over K_indices'
     // rows reaches every pair with both ends in the cassette.
     if (role == CassetteRole::SI) {
-        const coupling::PairCoupling* pairs = catalog.pairs();
+        const int* key_j   = catalog.pair_key_j();
         const int* row_ptr = catalog.pair_row_ptr();
         const int n = static_cast<int>(c.K_indices.size());
         // Dependency windows are varint-coded in the blob; one buffer serves every pair.
@@ -100,8 +100,7 @@ Cassette make_cassette(Catalog                 catalog,
         for (int i = 0; i < n; ++i) {
             const int K_i = c.K_indices[i];
             for (int q = row_ptr[K_i]; q < row_ptr[K_i + 1]; ++q) {
-                const coupling::PairCoupling& pe = pairs[q];
-                if (c.local_index(pe.K_j) < 0) continue;
+                if (c.local_index(key_j[q]) < 0) continue;
                 const PairDepsView pd = catalog.pair_deps(q, deps_scratch);
                 for (int L : pd.fock_footprint) ms_seen[L] = 1;
                 for (int gen = 0; gen < kMaxGen; ++gen)
@@ -144,6 +143,28 @@ Cassette make_cassette(Catalog                 catalog,
     c.sector_gem_active_.assign(1, c.geminals_active_pool_);
 
     return c;
+}
+
+SelectorDemand selector_demand(const Cassette& cassette) {
+    SelectorDemand d;
+    const int* row_ptr = cassette.pair_row_ptr();
+    const int* key_j   = cassette.pair_key_j();
+    if (row_ptr == nullptr || key_j == nullptr) return d;
+
+    // Same walk the H build makes: pairs are stored once, in the row of the lower key,
+    // so one pass over the cassette's rows reaches every coupled pair exactly once.
+    std::vector<int> scratch;
+    for (int K_i : cassette.K_indices) {
+        for (int p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
+            if (cassette.local_index(key_j[p]) < 0) continue;
+            const coupling::PairValues w = cassette.pair_values(p, scratch);
+            for (int t = 0; t < w.fock_idx.n; ++t)
+                d.fock_rows = std::max(d.fock_rows, static_cast<long long>(w.fock_idx[t]) + 1);
+            for (int t = 0; t < w.eri_idx.n; ++t)
+                d.eri_rows = std::max(d.eri_rows, static_cast<long long>(w.eri_idx[t]) + 1);
+        }
+    }
+    return d;
 }
 
 void Cassette::install_sector_partition(std::vector<std::vector<int>> positions,
@@ -221,24 +242,6 @@ void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
     eval_weight_mixed_deriv(bp, *w, fons, dctx, gen, g_i, g_j, d2C_mixed);
 }
 
-double Cassette::compute_S_overlap(int K_i, int K_j,
-                                   const FONSnapshot& fons) const {
-    // S_KK = 1 by normalization; find_pair(a,a) is null so diagonal is explicit.
-    // Swap to a < b: pairs indexed ascending, S symmetric.
-    int a = K_i, b = K_j;
-    if (a > b) std::swap(a, b);
-    if (a == b) return 1.0;
-    const uint8_t* base = catalog_.base;
-    const coupling::PairCoupling* p = find_pair(catalog_.pairs(), catalog_.pair_row_ptr(),
-                                                static_cast<int>(catalog_.data->n_pair_rows), a, b);
-    return p ? coupling::eval_pair_S(catalog_.pair_ref(*p), catalog_.pair_win(), catalog_.fon_pool(base),
-                                     catalog_.fon_idx(base),
-                                     catalog_.fon_slot_pool(base),
-                                     catalog_.fon_slot_idx(base),
-                                     catalog_.s_row_pool(base), fons)
-             : 0.0;
-}
-
 void Cassette::compute_RDM_block(int K_i, int K_j, const FONSnapshot& fons,
                                  double* block_out, int N_active,
                                  const double* fon_cache) const {
@@ -302,8 +305,6 @@ int Cassette::n_electrons()           const { return catalog_.data->n_electrons;
 int Cassette::scheme()                const { return catalog_.data->scheme; }
 int Cassette::n_orbitals_per_geminal() const { return catalog_.data->n_orbitals_per_geminal; }
 
-int Cassette::n_pairs() const { return catalog_.data->n_pairs; }
-const coupling::PairCoupling* Cassette::pairs() const { return catalog_.pairs(); }
 const FonFactor* Cassette::fon_pool() const { return catalog_.fon_pool(catalog_.base); }
 int Cassette::n_fon_pool() const { return catalog_.data->n_fon_pool; }
 

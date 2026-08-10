@@ -325,14 +325,11 @@ inline EriTerm gather_eri(const EriIdxPart* idxpart, const EriValPart* valpart,
     return EriTerm{ip.p, ip.q, ip.r, ip.s, vp.coeff, vp.fon_off, vp.fon_n};
 }
 
-// win_off is the element index at which this pair's block opens in the decoded
-// pair-window pool; the channel windows tile the block in the order reks_layout.json
-// fixes, so each *_win() is the running sum of the lengths ahead of it. The e window
-// holds n_e (L, val_id) pairs into ETERM_VAL_POOL; the fock and eri windows select a
-// row t gathered from the FOCK / ERI sub-pools (idxpart/valpart via the pack); the
-// lagr and s windows index the lagr_row_pool / s_row_pool pools; the three dependency
-// windows close the block. The pool spans every pair of the blob and can exceed
-// 2^32 elements on larger active spaces, so win_off is 64-bit.
+// A pair's varint block carries its five value channels in the order
+// reks_layout.json fixes, then the three dependency windows. The e window holds n_e
+// (L, val_id) pairs into ETERM_VAL_POOL; the fock and eri windows select a row t
+// gathered from the FOCK / ERI sub-pools (idxpart/valpart via the pack); the lagr and
+// s windows index the lagr_row_pool / s_row_pool pools.
 /// The count tuple a pair's windows follow. Shapes repeat hard -- hundreds of shapes
 /// cover millions of pairs -- so a pair carries the palette id and the counts live once.
 struct PairShape {
@@ -342,34 +339,41 @@ struct PairShape {
     PairDeps deps;            // SI active-set footprint: fock/geminal/delta reads
 };
 
-/// K_i is not stored: a pair is always reached through pair_row_ptr, whose row names it.
-struct PairCoupling {
-    uint64_t win_off;         // element index of this pair's block in the pool
-    int      K_j;             // partner config, energy-catalog K-order, K_i < K_j
-    uint32_t shape;           // index into the shape palette
+/// A pair joined to its palette row. K_i is not stored: a pair is always reached
+/// through pair_row_ptr, whose row names it.
+struct PairRef {
+    int              K_j;     ///< partner config, energy-catalog K-order, K_i < K_j
+    const PairShape* sh;      ///< palette row carrying the counts and the damping flag
 };
 
-/// A pair joined to its palette row. Window offsets need the counts, so every *_win()
-/// lives here rather than on the pair record.
-struct PairRef {
-    const PairCoupling* pc;
-    const PairShape*    sh;
-
-    uint64_t e_win()    const { return pc->win_off; }
-    uint64_t fock_win() const { return e_win()    + 2u * static_cast<uint64_t>(sh->n_e); }
-    uint64_t lagr_win() const { return fock_win() + static_cast<uint64_t>(sh->n_fock); }
-    uint64_t eri_win()  const { return lagr_win() + static_cast<uint64_t>(sh->n_lagr); }
-    uint64_t s_win()    const { return eri_win()  + static_cast<uint64_t>(sh->n_eri); }
+/// The five value channels of one pair, decoded out of its varint block.
+struct PairValues {
+    IntSpan e_pack;           ///< 2*n_e ints: (L, val_id) pairs into e_val_pool
+    IntSpan fock_idx;         ///< selector rows into the fock pack
+    IntSpan lagr_idx;         ///< rows of lagr_row_pool
+    IntSpan eri_idx;          ///< selector rows into the eri pack
+    IntSpan s_idx;            ///< rows of s_row_pool
 };
 
 }  // namespace coupling
 
-/// Decode one pair's three dependency windows straight from the blob. They close the
-/// pair's varint block after the five value channels, and only cassette construction
-/// reads them, so the resident window pool carries the value channels alone.
-/// `scratch` is reused across calls; the returned spans point into it and stay valid
-/// until the next call on the same scratch.
-PairDepsView decode_pair_deps(const uint8_t* base, uint64_t block_off, uint64_t win_hi,
+/// Advance `off` past a pair's five value channels to its dependency windows,
+/// parsing the varints without decoding them.
+void skip_pair_values(const uint8_t* base, uint64_t& off, uint64_t win_hi,
+                      const coupling::PairShape& sh);
+
+/// Decode one pair's five value channels straight from the blob, `off` starting at its
+/// block and ending at its dependency windows. Only the SI phase reads them, so no
+/// resident pool carries them. `scratch` is reused across calls; the returned spans
+/// point into it and stay valid until the next call on the same scratch.
+coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off, uint64_t win_hi,
+                                        const coupling::PairShape& sh,
+                                        std::vector<int>& scratch);
+
+/// Decode one pair's three dependency windows, `off` starting at them (past the value
+/// channels) and ending at the block end. Only cassette construction reads them.
+/// Same scratch contract as decode_pair_values.
+PairDepsView decode_pair_deps(const uint8_t* base, uint64_t& off, uint64_t win_hi,
                               const coupling::PairShape& sh, std::vector<int>& scratch);
 
 // Offset-ABI catalog header (POD, trivially-copyable). Every field occupies eight
@@ -449,17 +453,12 @@ struct Catalog {
     const CatalogData* data = nullptr;   ///< catalog header; owned copy, not a blob alias
     int                active_sector = -1;  ///< run's selected blob sector; -1 = unbound (whole catalog)
 
-    // Pools the blob sizes by its own dimensions or stores varint-coded, decoded at
-    // load into fixed-layout arrays owned alongside the blob buffer (process
-    // lifetime). pair_win_ carries every pair's windows; the PairCoupling offsets
-    // are element indices into it.
+    // The three pools the blob sizes by its own dimensions, widened at load into
+    // fixed-layout arrays owned alongside the blob buffer (process lifetime).
+    // Everything else stays in the mapping and is read where it is used.
     const Microstate*             microstates_ = nullptr;
     const DiagDeps*               diag_deps_   = nullptr;
-    const coupling::PairCoupling* pairs_       = nullptr;
     const coupling::PairShape*    pair_shapes_ = nullptr;
-    const int*                    pair_win_    = nullptr;
-    const int*                    fock_pack_   = nullptr;
-    const int*                    eri_pack_    = nullptr;
 
     template <class T>
     const T* pool_(const uint8_t* b, uint64_t off, int64_t count) const {
@@ -479,29 +478,47 @@ struct Catalog {
 
     const Microstate*             microstates() const { return microstates_; }
     const DiagDeps*               diag_deps()   const { return diag_deps_; }
-    const coupling::PairCoupling* pairs()       const { return pairs_; }
-    const coupling::PairShape*    pair_shapes() const { return pair_shapes_; }
-    const int*                    pair_win()    const { return pair_win_; }
 
-    /// Join a pair to its palette row; every window offset derives from that row.
-    coupling::PairRef pair_ref(const coupling::PairCoupling& pc) const {
-        return coupling::PairRef{&pc, pair_shapes_ + pc.shape};
+    /// Partner key of every pair, in CSR order; the row it lies in names K_i.
+    const int* pair_key_j() const {
+        if (base == nullptr || data == nullptr || data->n_pairs <= 0) return nullptr;
+        return reinterpret_cast<const int*>(base + data->off_pair_key_j);
     }
-
+    /// Palette id of every pair, in CSR order.
+    const uint32_t* pair_shape_id() const {
+        if (base == nullptr || data == nullptr || data->n_pairs <= 0) return nullptr;
+        return reinterpret_cast<const uint32_t*>(base + data->off_pair_shape);
+    }
     /// Absolute byte offset of each pair's varint block in pair_win_data.
     const uint64_t* pair_win_off() const {
         if (base == nullptr || data == nullptr || data->n_pairs <= 0) return nullptr;
         return reinterpret_cast<const uint64_t*>(base + data->off_pair_win_off);
     }
 
-    /// Dependency windows of pair p, decoded on demand (see decode_pair_deps).
-    PairDepsView pair_deps(long long p, std::vector<int>& scratch) const {
-        return decode_pair_deps(base, pair_win_off()[p],
-                                data->off_pair_win_data + data->pair_win_bytes,
-                                pair_shapes_[pairs_[p].shape], scratch);
+    /// Join pair p to its palette row.
+    coupling::PairRef pair_ref(long long p) const {
+        return coupling::PairRef{ pair_key_j()[p], pair_shapes_ + pair_shape_id()[p] };
     }
 
-    /// CSR row pointer over K_i into pairs(): pair p of row K lies in
+    /// Byte offset past which a pair's block may not decode.
+    uint64_t pair_win_end() const { return data->off_pair_win_data + data->pair_win_bytes; }
+
+    /// Value channels of pair p, decoded on demand (see decode_pair_values).
+    coupling::PairValues pair_values(long long p, std::vector<int>& scratch) const {
+        uint64_t off = pair_win_off()[p];
+        return decode_pair_values(base, off, pair_win_end(),
+                                  pair_shapes_[pair_shape_id()[p]], scratch);
+    }
+
+    /// Dependency windows of pair p, decoded on demand (see decode_pair_deps).
+    PairDepsView pair_deps(long long p, std::vector<int>& scratch) const {
+        const coupling::PairShape& sh = pair_shapes_[pair_shape_id()[p]];
+        uint64_t off = pair_win_off()[p];
+        skip_pair_values(base, off, pair_win_end(), sh);
+        return decode_pair_deps(base, off, pair_win_end(), sh, scratch);
+    }
+
+    /// CSR row pointer over K_i into the pair columns: pair p of row K lies in
     /// [pair_row_ptr()[K], pair_row_ptr()[K+1]), with K_j ascending inside a row.
     /// Null when the blob carries no row pointer.
     const int* pair_row_ptr() const {
@@ -521,10 +538,8 @@ struct Catalog {
     const int*             fon_idx(const uint8_t* b)           const { return sector_pool_(pool_<int>(b, data->off_fon_idx, data->n_fon_idx), bound_sector(b).base_fon_idx); }
     const coupling::FockIdxPart* fock_idxpart(const uint8_t* b) const { return sector_pool_(pool_<coupling::FockIdxPart>(b, data->off_fock_idxpart, data->n_fock_idxpart), bound_sector(b).base_fock_idxpart); }
     const coupling::FockValPart* fock_valpart(const uint8_t* b) const { return sector_pool_(pool_<coupling::FockValPart>(b, data->off_fock_valpart, data->n_fock_valpart), bound_sector(b).base_fock_valpart); }
-    const int*             fock_pack()                         const { return sector_pool_(fock_pack_, bound_sector(base).base_fock_pack, 2); }
     const coupling::EriIdxPart* eri_idxpart(const uint8_t* b)  const { return sector_pool_(pool_<coupling::EriIdxPart>(b, data->off_eri_idxpart, data->n_eri_idxpart), bound_sector(b).base_eri_idxpart); }
     const coupling::EriValPart* eri_valpart(const uint8_t* b)  const { return sector_pool_(pool_<coupling::EriValPart>(b, data->off_eri_valpart, data->n_eri_valpart), bound_sector(b).base_eri_valpart); }
-    const int*             eri_pack()                          const { return sector_pool_(eri_pack_, bound_sector(base).base_eri_pack, 2); }
     const coupling::LagrTerm* lagr_row_pool(const uint8_t* b)  const { return sector_pool_(pool_<coupling::LagrTerm>(b, data->off_lagr_row_pool, data->n_lagr_pool), bound_sector(b).base_lagr_row); }
     const coupling::ETermVal* e_val_pool(const uint8_t* b)     const { return sector_pool_(pool_<coupling::ETermVal>(b, data->off_e_val_pool, data->n_e_val_pool), bound_sector(b).base_e_val); }
     const coupling::STerm* s_row_pool(const uint8_t* b)        const { return sector_pool_(pool_<coupling::STerm>(b, data->off_s_row_pool, data->n_s_row_pool), bound_sector(b).base_s_row); }
@@ -588,6 +603,29 @@ struct Catalog {
         return string_at(idx[K]);
     }
 };
+
+/// How far into each selector column a pool of configs reaches: the row count, from
+/// its sector's first row, that its pairs address. A delta-coded column is addressable
+/// only from its start, so this is exactly what has to be decoded.
+struct SelectorDemand {
+    long long fock_rows = 0;
+    long long eri_rows  = 0;
+};
+
+/// The fock and eri selector rows -- (idxpart id, valpart id) per row -- that a pool
+/// reaches. Row 0 is the bound sector's first row, the numbering the pair windows use.
+/// Only eval_pair_H reads them, and only after the SCF has converged, so the SI phase
+/// owns them: it builds this object, hands it to the H build, and drops it.
+struct SelectorPacks {
+    std::vector<int> fock;   ///< 2 ints per row
+    std::vector<int> eri;
+};
+
+/// Decode each selector column of cat's bound sector as far as `demand` reaches, with
+/// every stored id range-checked against that sector's sub-pools. The rows below and
+/// above the demanded run are still walked -- that walk is what keeps the column's byte
+/// extent checked -- but nothing outside it is stored.
+SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& demand);
 
 /// Loads (or returns the cached) merged reks{N}{M}.bin catalog and binds it to the
 /// spin manifold 2S = spin. Throws if the blob is absent, fails validation, or has

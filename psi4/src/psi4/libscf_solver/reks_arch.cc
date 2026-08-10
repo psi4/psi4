@@ -256,6 +256,13 @@ void varint_window(const uint8_t* data, uint64_t& off, uint64_t end, long long n
     }
 }
 
+// `n` values stepped over without decoding: an element still has to be parsed to learn
+// its length, but neither the delta fold nor a buffer is needed to reach the next window.
+void varint_skip(const uint8_t* data, uint64_t& off, uint64_t end, long long n,
+                 const char* what) {
+    for (long long k = 0; k < n; ++k) varint_next(data, off, end, what);
+}
+
 // Fail-closed bounds against the mapped blob: `span` for a pool or nested window of
 // `count` elements at an absolute byte offset, `str` for a string offset relative to
 // the string table. A corrupt-but-right-size blob is rejected at load instead of
@@ -400,16 +407,12 @@ struct CatalogRegistryEntry {
     MappedBlob           buf;
     CatalogData          hdr;
     // Decoded copies of the pools the blob sizes by its own dimensions or stores
-    // varint-coded. pair_win holds every pair's windows end to end; the record
-    // offsets index into it. fock_pack / eri_pack are the two varint columns
-    // zipped back into the interleaved (idxpart id, valpart id) rows.
+    // Widened copies of the three pools the blob stores at its own stride. A pair keeps
+    // nothing here: its key and palette id are fixed-width blob columns, its windows
+    // decode on demand, and its selector rows belong to the SI phase (SelectorPacks).
     std::vector<Microstate>             microstates;
     std::vector<DiagDeps>               diag_deps;
-    std::vector<coupling::PairCoupling> pairs;
     std::vector<coupling::PairShape>    pair_shapes;
-    std::vector<int>                    pair_win;
-    std::vector<int>                    fock_pack;
-    std::vector<int>                    eri_pack;
 };
 
 // One spin string of a microstate record into its fixed-width occupation array; the
@@ -423,36 +426,10 @@ void copy_occupations(std::array<int8_t, kMaxActiveOrb>& dst, const uint8_t* src
     for (int k = 0; k < n; ++k) dst[k] = static_cast<int8_t>(src[k]);
 }
 
-// Dependency windows of one pair, decoded from its varint block. The block opens with
-// the five value channels, so those are stepped over first; `scratch` then holds the
-// dependency run the returned spans point into.
-PairDepsView decode_pair_deps_impl(const uint8_t* base, uint64_t block_off, uint64_t win_hi,
-                                   const coupling::PairShape& sh, std::vector<int>& scratch) {
-    scratch.clear();
-    uint64_t off = block_off;
-    std::vector<int> skip;
-    varint_window(base, off, win_hi, 2 * sh.n_e, false, skip, "pair.e_pack");
-    varint_window(base, off, win_hi, sh.n_fock,  true,  skip, "pair.fock_idx");
-    varint_window(base, off, win_hi, sh.n_lagr,  true,  skip, "pair.lagr_idx");
-    varint_window(base, off, win_hi, sh.n_eri,   true,  skip, "pair.eri_idx");
-    varint_window(base, off, win_hi, sh.n_s,     true,  skip, "pair.s_idx");
-
-    varint_window(base, off, win_hi, sh.deps.fock_n, true, scratch, "pair.deps.fock");
-    for (int g = 0; g < kMaxGen; ++g)
-        varint_window(base, off, win_hi, sh.deps.gem_n[g], true, scratch, "pair.deps.gem");
-    varint_window(base, off, win_hi, sh.deps.delta_n, true, scratch, "pair.deps.delta");
-
-    size_t at = 0;
-    auto take = [&](uint32_t n) {
-        const IntSpan sp{ n ? scratch.data() + at : nullptr, static_cast<int>(n) };
-        at += n;
-        return sp;
-    };
-    PairDepsView v;
-    v.fock_footprint = take(sh.deps.fock_n);
-    for (int g = 0; g < kMaxGen; ++g) v.geminal_reads[g] = take(sh.deps.gem_n[g]);
-    v.delta_reads = take(sh.deps.delta_n);
-    return v;
+// Elements the five value channels occupy: e_pack is plain-coded at two ints per
+// element, the other four are one each.
+long long pair_value_elements(const coupling::PairShape& sh) {
+    return 2ll * sh.n_e + sh.n_fock + sh.n_lagr + sh.n_eri + sh.n_s;
 }
 
 // Widen the variable-stride pools into the fixed-layout records the runtime indexes
@@ -488,14 +465,12 @@ void decode_records(CatalogRegistryEntry& e) {
 
     // Shape palette: (has_scaling, the six window counts, one geminal count per
     // generation, the delta count). Checked whole before any count is used, so a
-    // corrupt entry cannot drive a decode loop; the same pass measures each shape's
-    // block of the window pool, e_pack at two ints per element and the rest at one.
+    // corrupt entry cannot drive a decode loop.
     const int shape_w = 8 + n_gen;
     const size_t shape_stride = pair_shape_stride(h);
     const auto* shapes = h->n_pair_shapes > 0
                              ? reinterpret_cast<const int*>(base + h->off_pair_shapes)
                              : nullptr;
-    std::vector<uint64_t> shape_win_len(static_cast<size_t>(h->n_pair_shapes), 0);
     e.pair_shapes.assign(static_cast<size_t>(h->n_pair_shapes), coupling::PairShape{});
     for (long long s = 0; s < h->n_pair_shapes; ++s) {
         const int* row = reinterpret_cast<const int*>(
@@ -505,11 +480,6 @@ void decode_records(CatalogRegistryEntry& e) {
         for (int k = 1; k < shape_w; ++k)
             if (row[k] < 0)
                 throw PSIEXCEPTION("REKS catalog blob: pair shape has a negative count");
-        // Value channels only (e/fock/lagr/eri/s): the dependency windows that close
-        // the block are decoded on demand and never enter the resident pool.
-        uint64_t len = 2ull * static_cast<uint64_t>(row[1]);
-        for (int k = 2; k <= 5; ++k) len += static_cast<uint64_t>(row[k]);
-        shape_win_len[s] = len;
 
         // Widen the blob's n_gen geminal counts to kMaxGen; the tail reads as empty.
         coupling::PairShape& ps = e.pair_shapes[s];
@@ -525,92 +495,20 @@ void decode_records(CatalogRegistryEntry& e) {
         ps.deps.delta_n = static_cast<uint32_t>(row[7 + n_gen]);
     }
 
-    const int n_pairs = static_cast<int>(h->n_pairs);
-    const auto* row_ptr  = reinterpret_cast<const int*>(base + h->off_pair_row_ptr);
-    const auto* key_j    = n_pairs ? reinterpret_cast<const int*>(base + h->off_pair_key_j) : nullptr;
-    const auto* shape_id = n_pairs ? reinterpret_cast<const uint32_t*>(base + h->off_pair_shape) : nullptr;
-    const auto* win_off  = n_pairs ? reinterpret_cast<const uint64_t*>(base + h->off_pair_win_off) : nullptr;
-    const uint64_t win_lo = h->off_pair_win_data;
-    const uint64_t win_hi = win_lo + h->pair_win_bytes;
+}
 
-    // Pair window lengths are already in the palette, so their sum is the pool's
-    // exact final size, reserved once before the decode loop below.
-    uint64_t total_win = 0;
-    for (int p = 0; p < n_pairs; ++p) {
-        if (shape_id[p] >= h->n_pair_shapes)
-            throw PSIEXCEPTION("REKS catalog blob: pair shape id out of range");
-        total_win += shape_win_len[shape_id[p]];
-    }
-
-    e.pairs.assign(n_pairs, coupling::PairCoupling{});
-    e.pair_win.clear();
-    e.pair_win.reserve(total_win);
-    std::vector<int> deps_sink;
-    for (int p = 0; p < n_pairs; ++p) {
-        const coupling::PairShape& ps = e.pair_shapes[shape_id[p]];
-
-        coupling::PairCoupling& pc = e.pairs[p];
-        pc.K_j   = key_j[p];
-        pc.shape = shape_id[p];
-        pc.win_off = e.pair_win.size();
-        uint64_t off = win_off[p];
-        if (off < win_lo || off > win_hi)
-            throw PSIEXCEPTION("REKS catalog blob: pair window offset outside pair_win_data");
-        // Windows follow in the order reks_layout.json pair_windows fixes; e_pack is
-        // plain-coded and holds two ints per element, every other window is a
-        // delta-coded ascending run.
-        auto win = [&](int n, bool delta, const char* what) {
-            varint_window(base, off, win_hi, n, delta, e.pair_win, what);
-        };
-        win(2 * ps.n_e, false, "pair.e_pack");
-        win(ps.n_fock,  true,  "pair.fock_idx");
-        win(ps.n_lagr,  true,  "pair.lagr_idx");
-        win(ps.n_eri,   true,  "pair.eri_idx");
-        win(ps.n_s,     true,  "pair.s_idx");
-        // The dependency windows are decoded but discarded: they close the block, so
-        // stepping over them is what makes the tiling check below exact, and cassette
-        // construction re-decodes the few it needs (Catalog::pair_deps).
-        deps_sink.clear();
-        varint_window(base, off, win_hi, ps.deps.fock_n, true, deps_sink, "pair.deps.fock");
-        for (int g = 0; g < n_gen; ++g)
-            varint_window(base, off, win_hi, ps.deps.gem_n[g], true, deps_sink, "pair.deps.gem");
-        varint_window(base, off, win_hi, ps.deps.delta_n, true, deps_sink, "pair.deps.delta");
-
-        // Decoding is the only way to learn where a block ends, so this is also the
-        // check that the blocks tile pair_win_data exactly.
-        const uint64_t stop = (p + 1 < n_pairs) ? win_off[p + 1] : win_hi;
-        if (off != stop)
-            throw PSIEXCEPTION("REKS catalog blob: pair " + std::to_string(p) +
-                               " decodes to byte " + std::to_string(off) +
-                               " but its block ends at " + std::to_string(stop) +
-                               "; the window blocks do not tile pair_win_data");
-    }
-
-    // Selector rows: the whole idxpart column, then the whole valpart column,
-    // zipped into interleaved (idxpart, valpart) rows.
-    auto decode_pack = [base](long long rows, uint64_t off0, long long nbytes,
-                              std::vector<int>& out, const char* what) {
-        out.clear();
-        if (rows <= 0) return;
-        out.assign(2 * static_cast<size_t>(rows), 0);
-        std::vector<int> col;
-        col.reserve(static_cast<size_t>(rows));
-        uint64_t off = off0;
-        const uint64_t end = off0 + static_cast<uint64_t>(nbytes);
-        for (int c = 0; c < 2; ++c) {
-            col.clear();
-            varint_window(base, off, end, rows, true, col, what);
-            for (long long t = 0; t < rows; ++t) out[2 * t + c] = col[t];
-        }
-        if (off != end)
+// Every index of a window or a selector row addresses a pool whose size the header
+// declares; a stream decoded off a wrong offset lands outside it, which is what stands
+// in for the byte-span check a varint stream cannot carry. `owner` names the record the
+// index hangs off, so a violation is locatable.
+void in_range(const int* w, long long n, long long lim, const char* what,
+              long long owner) {
+    for (long long k = 0; k < n; ++k)
+        if (w[k] < 0 || w[k] >= lim)
             throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what +
-                               "' decodes to byte " + std::to_string(off) +
-                               " but its region ends at " + std::to_string(end));
-    };
-    decode_pack(h->n_fock_pack_rows, h->off_fock_pack, h->fock_pack_bytes,
-                e.fock_pack, "fock_pack");
-    decode_pack(h->n_eri_pack_rows, h->off_eri_pack, h->eri_pack_bytes,
-                e.eri_pack, "eri_pack");
+                               "' index " + std::to_string(w[k]) +
+                               " outside [0, " + std::to_string(lim) + ") at record " +
+                               std::to_string(owner));
 }
 
 // Unbound Catalog over a registry entry; the decoded pools use the null sentinel of
@@ -621,11 +519,7 @@ Catalog bind_catalog(const CatalogRegistryEntry& e) {
     cat.data         = &e.hdr;
     cat.microstates_ = e.microstates.empty() ? nullptr : e.microstates.data();
     cat.diag_deps_   = e.diag_deps.empty()   ? nullptr : e.diag_deps.data();
-    cat.pairs_       = e.pairs.empty()       ? nullptr : e.pairs.data();
     cat.pair_shapes_ = e.pair_shapes.empty() ? nullptr : e.pair_shapes.data();
-    cat.pair_win_    = e.pair_win.empty()    ? nullptr : e.pair_win.data();
-    cat.fock_pack_   = e.fock_pack.empty()   ? nullptr : e.fock_pack.data();
-    cat.eri_pack_    = e.eri_pack.empty()    ? nullptr : e.eri_pack.data();
     return cat;
 }
 
@@ -637,84 +531,203 @@ void validate_decoded_records(const BlobBounds& bd, const CatalogRegistryEntry& 
         for (int g = 0; g < kMaxGen; ++g)
             bd.span(d.gem[g].off, d.gem[g].n, sizeof(int), "diag.gem");
     }
-    // A varint window carries no byte span to bound, so what stands in for the span
-    // check is the range of the values themselves: every one of them indexes a pool
-    // whose size the header declares, and a stream decoded off a wrong offset lands
-    // outside it. An id into a sector-numbered pool is bounded by the rows its OWN
-    // sector holds, which is the tighter statement and the one the rebasing rests on.
+    // An id into a sector-numbered pool is bounded by the rows its OWN sector holds,
+    // which is the tighter statement and the one the rebasing rests on.
     const CatalogData* h = &e.hdr;
     const SectorEntry* se = reinterpret_cast<const SectorEntry*>(e.buf.data() + h->off_sectors);
     const int n_sectors = static_cast<int>(h->n_sectors);
-    const int* win = e.pair_win.data();
-    // `owner` names the record the window hangs off -- the pair for the pair windows,
-    // the pack row for the selector columns -- so a violation is locatable.
-    auto in_range = [](const int* w, long long n, long long lim, const char* what,
-                       long long owner) {
-        for (long long k = 0; k < n; ++k)
-            if (w[k] < 0 || w[k] >= lim)
-                throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what +
-                                   "' index " + std::to_string(w[k]) +
-                                   " outside [0, " + std::to_string(lim) + ") at record " +
-                                   std::to_string(owner));
-    };
     // The sector table blocks the configs, so walking the CSR rows in order names the
-    // sector whose numbering a pair's ids are in without the pair storing K_i.
-    const int* row_ptr = reinterpret_cast<const int*>(e.buf.data() + h->off_pair_row_ptr);
+    // sector whose numbering a pair's ids are in without the pair storing K_i. Every
+    // pair's block is decoded here and nowhere retained: walking it is what keeps the
+    // tiling check exact, and the SI phase re-decodes the blocks of the pairs it uses.
+    const uint8_t* base = e.buf.data();
+    const int* row_ptr = reinterpret_cast<const int*>(base + h->off_pair_row_ptr);
     const coupling::PairShape* shapes = e.pair_shapes.data();
+    const uint32_t* shape_id = h->n_pairs > 0
+        ? reinterpret_cast<const uint32_t*>(base + h->off_pair_shape) : nullptr;
     const uint64_t* win_off_col = h->n_pairs > 0
-        ? reinterpret_cast<const uint64_t*>(e.buf.data() + h->off_pair_win_off) : nullptr;
-    const uint64_t win_hi = h->off_pair_win_data + h->pair_win_bytes;
-    std::vector<int> deps_scratch;
+        ? reinterpret_cast<const uint64_t*>(base + h->off_pair_win_off) : nullptr;
+    const uint64_t win_lo = h->off_pair_win_data;
+    const uint64_t win_hi = win_lo + h->pair_win_bytes;
+    // The row pointer is the only way a pair is reached, so it has to partition
+    // [0, n_pairs): ascending, opening at zero, closing at the pair count. That is what
+    // makes the walk below visit every pair exactly once, which the tiling check needs.
+    if (h->n_pair_rows > 0) {
+        for (long long K = 0; K + 1 < h->n_pair_rows; ++K)
+            if (row_ptr[K] > row_ptr[K + 1])
+                throw PSIEXCEPTION("REKS catalog blob: pair_row_ptr descends at row " +
+                                   std::to_string(K));
+        if (row_ptr[0] != 0 || row_ptr[h->n_pair_rows - 1] != h->n_pairs)
+            throw PSIEXCEPTION("REKS catalog blob: pair_row_ptr spans [" +
+                               std::to_string(row_ptr[0]) + ", " +
+                               std::to_string(row_ptr[h->n_pair_rows - 1]) +
+                               "), expected [0, " + std::to_string(h->n_pairs) + ")");
+    }
+    std::vector<int> val_scratch, deps_scratch;
     int sec = 0;
     for (long long K_i = 0; K_i + 1 < h->n_pair_rows; ++K_i) {
         while (sec + 1 < n_sectors && se[sec + 1].config_start <= K_i) ++sec;
         const long long n_e_val = sector_rows(se, n_sectors, sec, h, kSPEVal);
         for (int p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
-            const coupling::PairRef pr{&e.pairs[p], shapes + e.pairs[p].shape};
-            const coupling::PairShape& ps = *pr.sh;
+            if (shape_id[p] >= h->n_pair_shapes)
+                throw PSIEXCEPTION("REKS catalog blob: pair shape id out of range");
+            const coupling::PairShape& ps = shapes[shape_id[p]];
+            uint64_t off = win_off_col[p];
+            if (off < win_lo || off > win_hi)
+                throw PSIEXCEPTION("REKS catalog blob: pair window offset outside pair_win_data");
+
+            const coupling::PairValues vw = decode_pair_values(base, off, win_hi, ps, val_scratch);
             for (int t = 0; t < ps.n_e; ++t) {
-                in_range(win + pr.e_win() + 2 * t,     1, h->n_microstates, "pair.e_pack.L",   p);
-                in_range(win + pr.e_win() + 2 * t + 1, 1, n_e_val,          "pair.e_pack.val", p);
+                in_range(vw.e_pack.data + 2 * t,     1, h->n_microstates, "pair.e_pack.L",   p);
+                in_range(vw.e_pack.data + 2 * t + 1, 1, n_e_val,          "pair.e_pack.val", p);
             }
-            in_range(win + pr.fock_win(), ps.n_fock, sector_rows(se, n_sectors, sec, h, kSPFockPack), "pair.fock_idx", p);
-            in_range(win + pr.lagr_win(), ps.n_lagr, sector_rows(se, n_sectors, sec, h, kSPLagrRow),  "pair.lagr_idx", p);
-            in_range(win + pr.eri_win(),  ps.n_eri,  sector_rows(se, n_sectors, sec, h, kSPEriPack),  "pair.eri_idx",  p);
-            in_range(win + pr.s_win(),    ps.n_s,    sector_rows(se, n_sectors, sec, h, kSPSRow),     "pair.s_idx",    p);
-            const PairDepsView pd = decode_pair_deps_impl(e.buf.data(), win_off_col[p], win_hi,
-                                                          ps, deps_scratch);
+            in_range(vw.fock_idx.data, vw.fock_idx.n, sector_rows(se, n_sectors, sec, h, kSPFockPack), "pair.fock_idx", p);
+            in_range(vw.lagr_idx.data, vw.lagr_idx.n, sector_rows(se, n_sectors, sec, h, kSPLagrRow),  "pair.lagr_idx", p);
+            in_range(vw.eri_idx.data,  vw.eri_idx.n,  sector_rows(se, n_sectors, sec, h, kSPEriPack),  "pair.eri_idx",  p);
+            in_range(vw.s_idx.data,    vw.s_idx.n,    sector_rows(se, n_sectors, sec, h, kSPSRow),     "pair.s_idx",    p);
+
+            const PairDepsView pd = decode_pair_deps(base, off, win_hi, ps, deps_scratch);
             in_range(pd.fock_footprint.data, pd.fock_footprint.n, h->n_microstates, "pair.deps.fock", p);
             for (int g = 0; g < kMaxGen; ++g)
                 in_range(pd.geminal_reads[g].data, pd.geminal_reads[g].n, h->n_geminals, "pair.deps.gem", p);
             in_range(pd.delta_reads.data, pd.delta_reads.n, h->n_delta_specs, "pair.deps.delta", p);
+
+            // Decoding is the only way to learn where a block ends, so this is also the
+            // check that the blocks tile pair_win_data exactly.
+            const uint64_t stop = (p + 1 < h->n_pairs) ? win_off_col[p + 1] : win_hi;
+            if (off != stop)
+                throw PSIEXCEPTION("REKS catalog blob: pair " + std::to_string(p) +
+                                   " decodes to byte " + std::to_string(off) +
+                                   " but its block ends at " + std::to_string(stop) +
+                                   "; the window blocks do not tile pair_win_data");
         }
     }
-    // A selector row names its two column parts in the numbering of the sector that
-    // emitted it, which is the sector whose slice of the pack the row falls in.
-    auto check_pack = [&](const std::vector<int>& pack, SectorPoolId row_pool,
-                          SectorPoolId idx_pool, SectorPoolId val_pool,
-                          const char* idx_what, const char* val_what) {
-        for (int b = 0; b < n_sectors; ++b) {
-            const long long lo    = static_cast<long long>(se[b].*(kSectorPools[row_pool].origin));
-            const long long rows  = sector_rows(se, n_sectors, b, h, row_pool);
-            const long long n_idx = sector_rows(se, n_sectors, b, h, idx_pool);
-            const long long n_val = sector_rows(se, n_sectors, b, h, val_pool);
-            for (long long t = lo; t < lo + rows; ++t) {
-                in_range(pack.data() + 2 * t,     1, n_idx, idx_what, t);
-                in_range(pack.data() + 2 * t + 1, 1, n_val, val_what, t);
-            }
+}
+
+// Rows [lo, lo + n) of one selector column, stored as interleaved (idxpart id, valpart
+// id) pairs. The region holds the whole idxpart column and then the whole valpart
+// column, each delta-coded, so the rows below lo have to be folded through to reach row
+// lo and the rows above it have to be walked to reach the second column -- but only the
+// demanded run is stored. Walking to the region's end is also what checks its byte
+// extent. Each stored id is bounded by the sub-pool of the sector the rows belong to.
+void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long long nbytes,
+                      long long lo, long long n, long long n_idx, long long n_val,
+                      std::vector<int>& out, const char* what) {
+    out.clear();
+    if (rows <= 0) return;
+    if (n > 0) out.assign(2 * static_cast<size_t>(n), 0);
+    const long long lim[2] = {n_idx, n_val};
+    const char* part[2] = {"idxpart", "valpart"};
+    uint64_t off = off0;
+    const uint64_t end = off0 + static_cast<uint64_t>(nbytes);
+    for (int c = 0; c < 2; ++c) {
+        int prev = 0;
+        for (long long t = 0; t < rows; ++t) {
+            prev += varint_next(base, off, end, what);
+            if (t < lo || t >= lo + n) continue;
+            if (prev < 0 || prev >= lim[c])
+                throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "." +
+                                   part[c] + "' index " + std::to_string(prev) +
+                                   " outside [0, " + std::to_string(lim[c]) +
+                                   ") at row " + std::to_string(t));
+            out[2 * (t - lo) + c] = prev;
         }
-    };
-    check_pack(e.fock_pack, kSPFockPack, kSPFockIdxPart, kSPFockValPart,
-               "fock_pack.idxpart", "fock_pack.valpart");
-    check_pack(e.eri_pack, kSPEriPack, kSPEriIdxPart, kSPEriValPart,
-               "eri_pack.idxpart", "eri_pack.valpart");
+    }
+    if (off != end)
+        throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what +
+                           "' decodes to byte " + std::to_string(off) +
+                           " but its region ends at " + std::to_string(end));
 }
 
 }  // namespace
 
-PairDepsView decode_pair_deps(const uint8_t* base, uint64_t block_off, uint64_t win_hi,
+SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& demand) {
+    const uint8_t*     base = cat.base;
+    const CatalogData* h    = cat.data;
+    const SectorEntry* se = reinterpret_cast<const SectorEntry*>(base + h->off_sectors);
+    const int n_sectors = static_cast<int>(h->n_sectors);
+    const int b = cat.active_sector;
+
+    // The demand is read off pair windows the load already bounded to the sector's own
+    // rows, so a demand past them is a broken invariant, not a case to clamp.
+    auto checked = [&](long long want, SectorPoolId pool, const char* what) {
+        const long long have = sector_rows(se, n_sectors, b, h, pool);
+        if (want > have)
+            throw PSIEXCEPTION(std::string("REKS catalog: SI pool reaches ") +
+                               std::to_string(want) + " '" + what + "' rows, sector " +
+                               std::to_string(b) + " holds " + std::to_string(have));
+        return want;
+    };
+
+    SelectorPacks p;
+    decode_pack_rows(base, h->n_fock_pack_rows, h->off_fock_pack, h->fock_pack_bytes,
+                     static_cast<long long>(se[b].base_fock_pack),
+                     checked(demand.fock_rows, kSPFockPack, "fock_pack"),
+                     sector_rows(se, n_sectors, b, h, kSPFockIdxPart),
+                     sector_rows(se, n_sectors, b, h, kSPFockValPart),
+                     p.fock, "fock_pack");
+    decode_pack_rows(base, h->n_eri_pack_rows, h->off_eri_pack, h->eri_pack_bytes,
+                     static_cast<long long>(se[b].base_eri_pack),
+                     checked(demand.eri_rows, kSPEriPack, "eri_pack"),
+                     sector_rows(se, n_sectors, b, h, kSPEriIdxPart),
+                     sector_rows(se, n_sectors, b, h, kSPEriValPart),
+                     p.eri, "eri_pack");
+    return p;
+}
+
+void skip_pair_values(const uint8_t* base, uint64_t& off, uint64_t win_hi,
+                      const coupling::PairShape& sh) {
+    varint_skip(base, off, win_hi, pair_value_elements(sh), "pair.values");
+}
+
+coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off, uint64_t win_hi,
+                                        const coupling::PairShape& sh,
+                                        std::vector<int>& scratch) {
+    scratch.clear();
+    scratch.reserve(static_cast<size_t>(pair_value_elements(sh)));
+    // Channel order is the one reks_layout.json pair_windows fixes; e_pack is
+    // plain-coded and holds two ints per element, every other window is a delta-coded
+    // ascending run.
+    varint_window(base, off, win_hi, 2 * sh.n_e, false, scratch, "pair.e_pack");
+    varint_window(base, off, win_hi, sh.n_fock,  true,  scratch, "pair.fock_idx");
+    varint_window(base, off, win_hi, sh.n_lagr,  true,  scratch, "pair.lagr_idx");
+    varint_window(base, off, win_hi, sh.n_eri,   true,  scratch, "pair.eri_idx");
+    varint_window(base, off, win_hi, sh.n_s,     true,  scratch, "pair.s_idx");
+
+    size_t at = 0;
+    auto take = [&](int n) {
+        const IntSpan sp{ n ? scratch.data() + at : nullptr, n };
+        at += static_cast<size_t>(n);
+        return sp;
+    };
+    coupling::PairValues v;
+    v.e_pack   = take(2 * sh.n_e);
+    v.fock_idx = take(sh.n_fock);
+    v.lagr_idx = take(sh.n_lagr);
+    v.eri_idx  = take(sh.n_eri);
+    v.s_idx    = take(sh.n_s);
+    return v;
+}
+
+PairDepsView decode_pair_deps(const uint8_t* base, uint64_t& off, uint64_t win_hi,
                               const coupling::PairShape& sh, std::vector<int>& scratch) {
-    return decode_pair_deps_impl(base, block_off, win_hi, sh, scratch);
+    scratch.clear();
+    varint_window(base, off, win_hi, sh.deps.fock_n, true, scratch, "pair.deps.fock");
+    for (int g = 0; g < kMaxGen; ++g)
+        varint_window(base, off, win_hi, sh.deps.gem_n[g], true, scratch, "pair.deps.gem");
+    varint_window(base, off, win_hi, sh.deps.delta_n, true, scratch, "pair.deps.delta");
+
+    size_t at = 0;
+    auto take = [&](uint32_t n) {
+        const IntSpan sp{ n ? scratch.data() + at : nullptr, static_cast<int>(n) };
+        at += n;
+        return sp;
+    };
+    PairDepsView v;
+    v.fock_footprint = take(sh.deps.fock_n);
+    for (int g = 0; g < kMaxGen; ++g) v.geminal_reads[g] = take(sh.deps.gem_n[g]);
+    v.delta_reads = take(sh.deps.delta_n);
+    return v;
 }
 
 // FON Hessian is block-diagonal across generations iff each C_L^(K) reads geminals
@@ -972,8 +985,7 @@ namespace coupling {
 
 // H_{KL} for one SI coupling pair: sum over e/fock/lagr/eri term classes,
 //   each term c_t * prod(FONs_t) * X_t, X_t in {E_L, F_pq, lagrangian, (pq|rs)}.
-double eval_pair_H(const PairRef& pair,
-                   const int* pair_win,
+double eval_pair_H(const PairValues& win,
                    const FonFactor* fon_pool,
                    const int* fon_idx,
                    const FonSlot* slot_pool,
@@ -994,35 +1006,30 @@ double eval_pair_H(const PairRef& pair,
                    const reks::ActiveEriTiles& active_eri,
                    const std::vector<double>& lagrangians,
                    const double* fon_cache) {
-    // Resolve the pair's per-channel int windows once (element indices into the pool).
-    const PairShape& sh = *pair.sh;
-    const int* e_pack   = sh.n_e    ? pair_win + pair.e_win()    : nullptr;
-    const int* fock_idx = sh.n_fock ? pair_win + pair.fock_win() : nullptr;
-    const int* lagr_idx = sh.n_lagr ? pair_win + pair.lagr_win() : nullptr;
-    const int* eri_idx  = sh.n_eri  ? pair_win + pair.eri_win()  : nullptr;
     double v = 0.0;
-    for (int t = 0; t < sh.n_e; ++t) {
-        const int L = e_pack[2 * t];
-        const ETermVal& e = e_val_pool[e_pack[2 * t + 1]];
+    const int n_e = win.e_pack.n / 2;   // e_pack holds (L, val_id) per element
+    for (int t = 0; t < n_e; ++t) {
+        const int L = win.e_pack[2 * t];
+        const ETermVal& e = e_val_pool[win.e_pack[2 * t + 1]];
         v += e.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, e.fon_off, e.fon_n, fons, &f_interp, fon_cache)
                * E_L[L];
     }
-    for (int t = 0; t < sh.n_fock; ++t) {
+    for (int t = 0; t < win.fock_idx.n; ++t) {
         const FockTerm f = gather_fock(fock_idxpart, fock_valpart, fock_pack,
-                                       fock_idx[t]);
+                                       win.fock_idx[t]);
         // F_arows: row = f.p (active order), col = active_mo_indices[f.q].
         const double fval = (*F_arows_a_L[f.L])(f.p, active_mo_indices[f.q])
                           - (*F_arows_b_L[f.L])(f.p, active_mo_indices[f.q]);
         v += f.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, f.fon_off, f.fon_n, fons, &f_interp, fon_cache) * fval;
     }
-    for (int t = 0; t < sh.n_lagr; ++t) {
-        const LagrTerm& w = lagr_row_pool[lagr_idx[t]];
+    for (int t = 0; t < win.lagr_idx.n; ++t) {
+        const LagrTerm& w = lagr_row_pool[win.lagr_idx[t]];
         v += w.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, w.fon_off, w.fon_n, fons, &f_interp, fon_cache)
                * lagrangians[w.w];
     }
-    for (int t = 0; t < sh.n_eri; ++t) {
+    for (int t = 0; t < win.eri_idx.n; ++t) {
         const EriTerm g = gather_eri(eri_idxpart, eri_valpart, eri_pack,
-                                     eri_idx[t]);
+                                     win.eri_idx[t]);
         v += g.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, g.fon_off, g.fon_n, fons, &f_interp, fon_cache)
                * active_eri.at(g.p, g.q, g.r, g.s);
     }
@@ -1030,13 +1037,12 @@ double eval_pair_H(const PairRef& pair,
 }
 
 // S_{KL} for one SI overlap pair: sum over pure-FON terms, each term c_t * prod(FONs_t).
-double eval_pair_S(const PairRef& pair, const int* pair_win, const FonFactor* fon_pool,
+double eval_pair_S(const IntSpan& s_idx, const FonFactor* fon_pool,
                    const int* fon_idx, const FonSlot* slot_pool, const int* slot_idx,
                    const STerm* s_row_pool, const FONSnapshot& fons,
                    const double* fon_cache) {
-    const int* s_idx = pair.sh->n_s ? pair_win + pair.s_win() : nullptr;
     double v = 0.0;
-    for (int t = 0; t < pair.sh->n_s; ++t) {
+    for (int t = 0; t < s_idx.n; ++t) {
         const STerm& s = s_row_pool[s_idx[t]];
         v += s.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, s.fon_off, s.fon_n, fons, &f_interp, fon_cache);
     }
