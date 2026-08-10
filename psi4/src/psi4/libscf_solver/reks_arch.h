@@ -92,7 +92,7 @@ struct IntSpan {
 
 /// Decoded off-diagonal dependency record: lengths of the three dependency windows
 /// that close a pair's block in the decoded pair-window pool; their start is the
-/// owning PairCoupling's deps_win(). Widened to kMaxGen like DiagDeps.
+/// pair's varint block, after its five value channels. Widened to kMaxGen like DiagDeps.
 struct PairDeps {
     uint32_t fock_n;              ///< fock_footprint window length
     uint32_t gem_n[kMaxGen];      ///< [gen] -> geminal_reads window length
@@ -333,38 +333,44 @@ inline EriTerm gather_eri(const EriIdxPart* idxpart, const EriValPart* valpart,
 // lagr and s windows index the lagr_row_pool / s_row_pool pools; the three dependency
 // windows close the block. The pool spans every pair of the blob and can exceed
 // 2^32 elements on larger active spaces, so win_off is 64-bit.
-struct PairCoupling {
-    uint64_t win_off;         // element index of this pair's block in the pool
-    int K_i, K_j;             // config pair, energy-catalog K-order, K_i < K_j
+/// The count tuple a pair's windows follow. Shapes repeat hard -- hundreds of shapes
+/// cover millions of pairs -- so a pair carries the palette id and the counts live once.
+struct PairShape {
     int has_scaling;          // element carries an empirical damping header
     int n_e;                  // n_e (L, val_id) pairs; 2*n_e ints in the window
     int n_fock, n_lagr, n_eri, n_s;
     PairDeps deps;            // SI active-set footprint: fock/geminal/delta reads
+};
 
-    uint64_t e_win()    const { return win_off; }
-    uint64_t fock_win() const { return e_win()    + 2u * static_cast<uint64_t>(n_e); }
-    uint64_t lagr_win() const { return fock_win() + static_cast<uint64_t>(n_fock); }
-    uint64_t eri_win()  const { return lagr_win() + static_cast<uint64_t>(n_lagr); }
-    uint64_t s_win()    const { return eri_win()  + static_cast<uint64_t>(n_eri); }
-    uint64_t deps_win() const { return s_win()    + static_cast<uint64_t>(n_s); }
+/// K_i is not stored: a pair is always reached through pair_row_ptr, whose row names it.
+struct PairCoupling {
+    uint64_t win_off;         // element index of this pair's block in the pool
+    int      K_j;             // partner config, energy-catalog K-order, K_i < K_j
+    uint32_t shape;           // index into the shape palette
+};
+
+/// A pair joined to its palette row. Window offsets need the counts, so every *_win()
+/// lives here rather than on the pair record.
+struct PairRef {
+    const PairCoupling* pc;
+    const PairShape*    sh;
+
+    uint64_t e_win()    const { return pc->win_off; }
+    uint64_t fock_win() const { return e_win()    + 2u * static_cast<uint64_t>(sh->n_e); }
+    uint64_t lagr_win() const { return fock_win() + static_cast<uint64_t>(sh->n_fock); }
+    uint64_t eri_win()  const { return lagr_win() + static_cast<uint64_t>(sh->n_lagr); }
+    uint64_t s_win()    const { return eri_win()  + static_cast<uint64_t>(sh->n_eri); }
 };
 
 }  // namespace coupling
 
-/// The pair's three dependency windows, in the order they close its block.
-inline PairDepsView resolve_pair_deps(const int* pair_win, const coupling::PairCoupling& pc) {
-    uint64_t off = pc.deps_win();
-    auto take = [&](uint32_t n) {
-        const IntSpan s{ n ? pair_win + off : nullptr, static_cast<int>(n) };
-        off += n;
-        return s;
-    };
-    PairDepsView v;
-    v.fock_footprint = take(pc.deps.fock_n);
-    for (int g = 0; g < kMaxGen; ++g) v.geminal_reads[g] = take(pc.deps.gem_n[g]);
-    v.delta_reads = take(pc.deps.delta_n);
-    return v;
-}
+/// Decode one pair's three dependency windows straight from the blob. They close the
+/// pair's varint block after the five value channels, and only cassette construction
+/// reads them, so the resident window pool carries the value channels alone.
+/// `scratch` is reused across calls; the returned spans point into it and stay valid
+/// until the next call on the same scratch.
+PairDepsView decode_pair_deps(const uint8_t* base, uint64_t block_off, uint64_t win_hi,
+                              const coupling::PairShape& sh, std::vector<int>& scratch);
 
 // Offset-ABI catalog header (POD, trivially-copyable). Every field occupies eight
 // bytes: counts are int64, and the ABSOLUTE byte offsets from the blob base (KIND-1)
@@ -450,6 +456,7 @@ struct Catalog {
     const Microstate*             microstates_ = nullptr;
     const DiagDeps*               diag_deps_   = nullptr;
     const coupling::PairCoupling* pairs_       = nullptr;
+    const coupling::PairShape*    pair_shapes_ = nullptr;
     const int*                    pair_win_    = nullptr;
     const int*                    fock_pack_   = nullptr;
     const int*                    eri_pack_    = nullptr;
@@ -473,7 +480,26 @@ struct Catalog {
     const Microstate*             microstates() const { return microstates_; }
     const DiagDeps*               diag_deps()   const { return diag_deps_; }
     const coupling::PairCoupling* pairs()       const { return pairs_; }
+    const coupling::PairShape*    pair_shapes() const { return pair_shapes_; }
     const int*                    pair_win()    const { return pair_win_; }
+
+    /// Join a pair to its palette row; every window offset derives from that row.
+    coupling::PairRef pair_ref(const coupling::PairCoupling& pc) const {
+        return coupling::PairRef{&pc, pair_shapes_ + pc.shape};
+    }
+
+    /// Absolute byte offset of each pair's varint block in pair_win_data.
+    const uint64_t* pair_win_off() const {
+        if (base == nullptr || data == nullptr || data->n_pairs <= 0) return nullptr;
+        return reinterpret_cast<const uint64_t*>(base + data->off_pair_win_off);
+    }
+
+    /// Dependency windows of pair p, decoded on demand (see decode_pair_deps).
+    PairDepsView pair_deps(long long p, std::vector<int>& scratch) const {
+        return decode_pair_deps(base, pair_win_off()[p],
+                                data->off_pair_win_data + data->pair_win_bytes,
+                                pair_shapes_[pairs_[p].shape], scratch);
+    }
 
     /// CSR row pointer over K_i into pairs(): pair p of row K lies in
     /// [pair_row_ptr()[K], pair_row_ptr()[K+1]), with K_j ascending inside a row.

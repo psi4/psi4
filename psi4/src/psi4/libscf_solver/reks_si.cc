@@ -102,8 +102,9 @@ void build_hamiltonian(const studio::Reel&                 reel,
             const int j = si_cassette.local_index(pe.K_j);
             if (j < 0) continue;
 
+            const studio::coupling::PairRef pr = si_cassette.pair_ref(pe);
             double H_ij = studio::coupling::eval_pair_H(
-                pe, si_cassette.pair_win(), si_cassette.fon_pool(),
+                pr, si_cassette.pair_win(), si_cassette.fon_pool(),
                 si_cassette.fon_idx(),
                 si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
                 si_cassette.e_val_pool(),
@@ -116,7 +117,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
                 *active_eri, lagrangians, fon_cache.data());
 
             // H_ij *= p1 * exp(-p2 * dE^4), dE = H_ii - H_jj.
-            if (b50_active && pe.has_scaling) {
+            if (b50_active && pr.sh->has_scaling) {
                 const double dE = H[i * n + i] - H[j * n + j];
                 const double dE4 = dE * dE * dE * dE;
                 H_ij *= b50_p1 * std::exp(-b50_p2 * dE4);
@@ -159,7 +160,7 @@ void build_overlap(const studio::Reel&      reel,
             const int j = si_cassette.local_index(pe.K_j);
             if (j < 0) continue;
             const double S_ij = studio::coupling::eval_pair_S(
-                pe, si_cassette.pair_win(), si_cassette.fon_pool(),
+                si_cassette.pair_ref(pe), si_cassette.pair_win(), si_cassette.fon_pool(),
                 si_cassette.fon_idx(), si_cassette.fon_slot_pool(),
                 si_cassette.fon_slot_idx(), si_cassette.s_row_pool(), fons,
                 fon_cache.data());

@@ -94,13 +94,15 @@ Cassette make_cassette(Catalog                 catalog,
         const coupling::PairCoupling* pairs = catalog.pairs();
         const int* row_ptr = catalog.pair_row_ptr();
         const int n = static_cast<int>(c.K_indices.size());
+        // Dependency windows are varint-coded in the blob; one buffer serves every pair.
+        std::vector<int> deps_scratch;
 
         for (int i = 0; i < n; ++i) {
             const int K_i = c.K_indices[i];
             for (int q = row_ptr[K_i]; q < row_ptr[K_i + 1]; ++q) {
                 const coupling::PairCoupling& pe = pairs[q];
                 if (c.local_index(pe.K_j) < 0) continue;
-                const PairDepsView pd = resolve_pair_deps(catalog.pair_win(), pe);
+                const PairDepsView pd = catalog.pair_deps(q, deps_scratch);
                 for (int L : pd.fock_footprint) ms_seen[L] = 1;
                 for (int gen = 0; gen < kMaxGen; ++gen)
                     gem_sets[gen].insert(pd.geminal_reads[gen].begin(),
@@ -227,9 +229,9 @@ double Cassette::compute_S_overlap(int K_i, int K_j,
     if (a > b) std::swap(a, b);
     if (a == b) return 1.0;
     const uint8_t* base = catalog_.base;
-    const coupling::PairCoupling* p = find_pair(catalog_.pairs(),
-                                                catalog_.data->n_pairs, a, b);
-    return p ? coupling::eval_pair_S(*p, catalog_.pair_win(), catalog_.fon_pool(base),
+    const coupling::PairCoupling* p = find_pair(catalog_.pairs(), catalog_.pair_row_ptr(),
+                                                static_cast<int>(catalog_.data->n_pair_rows), a, b);
+    return p ? coupling::eval_pair_S(catalog_.pair_ref(*p), catalog_.pair_win(), catalog_.fon_pool(base),
                                      catalog_.fon_idx(base),
                                      catalog_.fon_slot_pool(base),
                                      catalog_.fon_slot_idx(base),

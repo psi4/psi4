@@ -159,6 +159,10 @@ struct Cassette {
     /// Decoded pair-window pool the PairCoupling window offsets index into.
     const int*                    pair_win() const { return catalog_.pair_win(); }
     const int*                    pair_row_ptr() const { return catalog_.pair_row_ptr(); }
+    /// Join a pair to its palette row; the counts and window offsets live there.
+    coupling::PairRef pair_ref(const coupling::PairCoupling& pc) const {
+        return catalog_.pair_ref(pc);
+    }
     const FonFactor*              fon_pool() const;
     int                           n_fon_pool() const;
     const int*                    fon_idx() const { return catalog_.fon_idx(catalog_.base); }

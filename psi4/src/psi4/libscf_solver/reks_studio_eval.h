@@ -171,17 +171,19 @@ inline const BlockRow* find_block(const BlockRow* rows, int n, int ki, int kj) {
     return nullptr;
 }
 
-// Binary search over the sorted-(K_i,K_j) off-diagonal coupling PairCoupling index.
+// Binary search for pair (K_i, K_j) inside row K_i of the CSR index, whose entries
+// ascend in K_j. n_rows is the row-pointer length (n_configs + 1).
 inline const coupling::PairCoupling* find_pair(const coupling::PairCoupling* pairs,
-                                               int n, int K_i, int K_j) {
-    int lo = 0, hi = n;
+                                               const int* row_ptr, int n_rows,
+                                               int K_i, int K_j) {
+    if (pairs == nullptr || row_ptr == nullptr || K_i < 0 || K_i + 1 >= n_rows) return nullptr;
+    int lo = row_ptr[K_i], hi = row_ptr[K_i + 1];
     while (lo < hi) {
         int mid = (lo + hi) / 2;
-        const coupling::PairCoupling& r = pairs[mid];
-        if (r.K_i < K_i || (r.K_i == K_i && r.K_j < K_j)) lo = mid + 1;
+        if (pairs[mid].K_j < K_j) lo = mid + 1;
         else hi = mid;
     }
-    if (lo < n && pairs[lo].K_i == K_i && pairs[lo].K_j == K_j) return &pairs[lo];
+    if (lo < row_ptr[K_i + 1] && pairs[lo].K_j == K_j) return &pairs[lo];
     return nullptr;
 }
 
@@ -347,7 +349,7 @@ namespace coupling {
 // H_ij = <K_i|H|K_j> off-diagonal SI-Hamiltonian element. pair_win is the decoded
 // pair-window pool the per-channel windows (e/fock/lagr/eri/s) index into. A null
 // fon_cache evaluates each FON factor directly.
-double eval_pair_H(const PairCoupling& pair,
+double eval_pair_H(const PairRef& pair,
                    const int* pair_win,
                    const FonFactor* fon_pool,
                    const int* fon_idx,
@@ -372,7 +374,7 @@ double eval_pair_H(const PairCoupling& pair,
 
 // S_ij = <K_i|K_j> pure-FON SI overlap. A null fon_cache evaluates each FON factor
 // directly.
-double eval_pair_S(const PairCoupling& pair, const int* pair_win, const FonFactor* fon_pool,
+double eval_pair_S(const PairRef& pair, const int* pair_win, const FonFactor* fon_pool,
                    const int* fon_idx, const FonSlot* slot_pool, const int* slot_idx,
                    const STerm* s_row_pool, const FONSnapshot& fons,
                    const double* fon_cache = nullptr);
