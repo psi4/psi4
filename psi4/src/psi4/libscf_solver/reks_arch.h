@@ -90,13 +90,13 @@ struct IntSpan {
     constexpr int        operator[](int i) const noexcept { return data[i]; }
 };
 
-/// Decoded off-diagonal dependency record: (element_index, count) windows into the
-/// decoded pair-window pool. Widened to kMaxGen like DiagDeps. Resolved to a
-/// PairDepsView via that pool.
+/// Decoded off-diagonal dependency record: lengths of the three dependency windows
+/// that close a pair's block in the decoded pair-window pool; their start is the
+/// owning PairCoupling's deps_win(). Widened to kMaxGen like DiagDeps.
 struct PairDeps {
-    uint32_t fock_off, fock_n;                    ///< fock_footprint window
-    struct { uint32_t off, n; } gem[kMaxGen];     ///< [gen] -> geminal_reads window
-    uint32_t delta_off, delta_n;                  ///< delta_reads window
+    uint32_t fock_n;              ///< fock_footprint window length
+    uint32_t gem_n[kMaxGen];      ///< [gen] -> geminal_reads window length
+    uint32_t delta_n;             ///< delta_reads window length
 };
 
 /// Base-resolved view of a DiagDeps record; IntSpans point into the mapped blob.
@@ -121,17 +121,6 @@ inline DiagDepsView resolve_diag_deps(const uint8_t* base, const DiagDeps& d) {
     DiagDepsView v;
     v.microstate_writes = span(d.mw_off, d.mw_n);
     for (int g = 0; g < kMaxGen; ++g) v.geminal_reads[g] = span(d.gem[g].off, d.gem[g].n);
-    return v;
-}
-
-inline PairDepsView resolve_pair_deps(const int* pair_win, const PairDeps& d) {
-    auto span = [pair_win](uint32_t off, uint32_t n) {
-        return IntSpan{ n ? pair_win + off : nullptr, static_cast<int>(n) };
-    };
-    PairDepsView v;
-    v.fock_footprint = span(d.fock_off, d.fock_n);
-    for (int g = 0; g < kMaxGen; ++g) v.geminal_reads[g] = span(d.gem[g].off, d.gem[g].n);
-    v.delta_reads = span(d.delta_off, d.delta_n);
     return v;
 }
 
@@ -336,23 +325,46 @@ inline EriTerm gather_eri(const EriIdxPart* idxpart, const EriValPart* valpart,
     return EriTerm{ip.p, ip.q, ip.r, ip.s, vp.coeff, vp.fon_off, vp.fon_n};
 }
 
-// Each *_off is an element index into the decoded pair-window pool, opening that
-// channel's window. The e window holds n_e (L, val_id) pairs into ETERM_VAL_POOL;
-// the fock and eri windows select a row t gathered from the FOCK / ERI sub-pools
-// (idxpart/valpart via the pack); the lagr and s windows index the lagr_row_pool /
-// s_row_pool pools.
+// win_off is the element index at which this pair's block opens in the decoded
+// pair-window pool; the channel windows tile the block in the order reks_layout.json
+// fixes, so each *_win() is the running sum of the lengths ahead of it. The e window
+// holds n_e (L, val_id) pairs into ETERM_VAL_POOL; the fock and eri windows select a
+// row t gathered from the FOCK / ERI sub-pools (idxpart/valpart via the pack); the
+// lagr and s windows index the lagr_row_pool / s_row_pool pools; the three dependency
+// windows close the block. The pool spans every pair of the blob and can exceed
+// 2^32 elements on larger active spaces, so win_off is 64-bit.
 struct PairCoupling {
+    uint64_t win_off;         // element index of this pair's block in the pool
     int K_i, K_j;             // config pair, energy-catalog K-order, K_i < K_j
     int has_scaling;          // element carries an empirical damping header
-    uint32_t e_off;    int n_e;     // n_e (L, val_id) pairs; 2*n_e ints in the window
-    uint32_t fock_off; int n_fock;
-    uint32_t lagr_off; int n_lagr;
-    uint32_t eri_off;  int n_eri;
-    uint32_t s_off;    int n_s;
+    int n_e;                  // n_e (L, val_id) pairs; 2*n_e ints in the window
+    int n_fock, n_lagr, n_eri, n_s;
     PairDeps deps;            // SI active-set footprint: fock/geminal/delta reads
+
+    uint64_t e_win()    const { return win_off; }
+    uint64_t fock_win() const { return e_win()    + 2u * static_cast<uint64_t>(n_e); }
+    uint64_t lagr_win() const { return fock_win() + static_cast<uint64_t>(n_fock); }
+    uint64_t eri_win()  const { return lagr_win() + static_cast<uint64_t>(n_lagr); }
+    uint64_t s_win()    const { return eri_win()  + static_cast<uint64_t>(n_eri); }
+    uint64_t deps_win() const { return s_win()    + static_cast<uint64_t>(n_s); }
 };
 
 }  // namespace coupling
+
+/// The pair's three dependency windows, in the order they close its block.
+inline PairDepsView resolve_pair_deps(const int* pair_win, const coupling::PairCoupling& pc) {
+    uint64_t off = pc.deps_win();
+    auto take = [&](uint32_t n) {
+        const IntSpan s{ n ? pair_win + off : nullptr, static_cast<int>(n) };
+        off += n;
+        return s;
+    };
+    PairDepsView v;
+    v.fock_footprint = take(pc.deps.fock_n);
+    for (int g = 0; g < kMaxGen; ++g) v.geminal_reads[g] = take(pc.deps.gem_n[g]);
+    v.delta_reads = take(pc.deps.delta_n);
+    return v;
+}
 
 // Offset-ABI catalog header (POD, trivially-copyable). Every field occupies eight
 // bytes: counts are int64, and the ABSOLUTE byte offsets from the blob base (KIND-1)

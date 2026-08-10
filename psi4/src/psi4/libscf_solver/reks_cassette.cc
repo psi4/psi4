@@ -100,7 +100,7 @@ Cassette make_cassette(Catalog                 catalog,
             for (int q = row_ptr[K_i]; q < row_ptr[K_i + 1]; ++q) {
                 const coupling::PairCoupling& pe = pairs[q];
                 if (c.local_index(pe.K_j) < 0) continue;
-                const PairDepsView pd = resolve_pair_deps(catalog.pair_win(), pe.deps);
+                const PairDepsView pd = resolve_pair_deps(catalog.pair_win(), pe);
                 for (int L : pd.fock_footprint) ms_seen[L] = 1;
                 for (int gen = 0; gen < kMaxGen; ++gen)
                     gem_sets[gen].insert(pd.geminal_reads[gen].begin(),
