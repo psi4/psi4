@@ -403,7 +403,7 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
 }
 
 void print_adiabatic_energies(const reks::SIResult& sir) {
-    const int n_print = sir.n_show(sir.n_physical);  // physical states only; null-space suffix is non-physical
+    const int n_print = sir.n_report();  // physical states only; null-space suffix is non-physical
     if (n_print < 1) return;
 
     outfile->Printf("\n    %s Adiabatic State Energies\n", next_table_tag().c_str());
@@ -425,7 +425,7 @@ void print_adiabatic_energies(const reks::SIResult& sir) {
 }
 
 void print_excitation_energies(const reks::SIResult& sir) {
-    const int n_print = sir.n_show(sir.n_physical);  // physical states only; null-space suffix is non-physical
+    const int n_print = sir.n_report();  // physical states only; null-space suffix is non-physical
     if (n_print < 2) return;
 
     outfile->Printf("\n    %s Excitation Energies (from S0)\n", next_table_tag().c_str());

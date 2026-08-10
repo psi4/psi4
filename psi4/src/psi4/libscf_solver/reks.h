@@ -667,12 +667,14 @@ class REKS : public HF {
 
     /// Result of state-property computation: permanent/transition dipoles + osc strengths.
     struct SIProperties {
-        std::vector<std::array<double, 3>> perm_dipole;   ///< [n_si], atomic units
+        /// Every member is sized over the reported states n_rep = SIResult::n_report(),
+        /// so n_pairs = n_rep*(n_rep-1)/2 and si_pair_index takes n_rep as its bound.
+        std::vector<std::array<double, 3>> perm_dipole;   ///< [n_rep], atomic units
         std::vector<std::array<double, 3>> trans_dipole;  ///< [n_pairs], atomic units
         std::vector<double> osc_str;                      ///< [n_pairs]
-        /// Adiabatic 1-RDM tensor over physical states, block-row stride n_physical:
-        /// block [I*n_physical+J]*N_act^2. Diagonal (I=J) = permanent state density;
-        /// off-diagonal (I!=J) = transition 1-RDM. Empty when no diabatic RDM.
+        /// Adiabatic 1-RDM tensor, block-row stride n_rep: block [I*n_rep+J]*N_act^2.
+        /// Diagonal (I=J) = permanent state density; off-diagonal (I!=J) = transition
+        /// 1-RDM. Empty when no diabatic RDM.
         std::vector<double> rho_adiab;
     };
 
@@ -741,11 +743,10 @@ class REKS : public HF {
     /// Register NO data as wfn variables: " K=<K>" per module, " STATE=<k>" per state;
     /// also bare aliases when primary_alias. Run sector s qualifies the names for
     /// s > 0 ("REKS SECTOR s ..."); s == 0 keeps the byte-stable single-sector names.
-    /// n_rep is the number of states exported (nos.n_states honouring the report cap).
+    /// Exports every state nos carries, i.e. the reported states.
     void register_natural_wfn_variables(
         int K, int s,
         const reks::StateNaturalOrbitals& nos,
-        int n_rep,
         bool primary_alias);
 
     void setup_potential() override;  ///< Create UV potential instead of RV

@@ -725,7 +725,6 @@ void REKS::finalize() {
             auto nos = compute_state_natural(cassette, sir, props.rho_adiab);
             print_state_natural(nos, si_cassette_pos, cassette, sir, rho_diab);
             register_natural_wfn_variables(si_cassette_pos, cassette.sector(), nos,
-                                           sir.n_show(nos.n_states),
                                            /*primary_alias=*/ i == 0);
         }
     }
@@ -6989,7 +6988,7 @@ SharedMatrix REKS::SI_hamiltonian() const {
 
 SharedVector REKS::SI_energies() const {
     // Physical eigenstates only (null-space suffix excluded), honouring the report cap.
-    int n = si_result_.n_show(si_result_.n_physical);
+    int n = si_result_.n_report();
     auto E = std::make_shared<Vector>("SI Energies", n);
     for (int i = 0; i < n; i++) E->set(0, i, si_result_.energies[i]);
     return E;
@@ -7077,38 +7076,40 @@ REKS::SIProperties REKS::compute_state_properties(
         return out;
     }
 
-    const int n_phys  = sir.n_physical;    // physical states; null-space suffix carries no dipole
+    // Reported states only: the null-space suffix carries no dipole, and states above
+    // the report cap are neither printed nor exported, so they are not transformed.
+    const int n_rep   = sir.n_report();
     const int N_act   = sa_cassette_.n_active_orbitals();
-    const int n_pairs = n_phys * (n_phys - 1) / 2;
+    const int n_pairs = n_rep * (n_rep - 1) / 2;
     const size_t N2   = static_cast<size_t>(N_act) * N_act;
 
     // Adiabatic 1-RDM rho^(IJ)_adiab = sum_{K,L} c_I^K c_J^L rho^(KL)_diab.
     std::vector<double> rho_adiab =
         reks::rdm::adiabatic(rho_diab, cassette, sir);
 
-    // Output buffers (physical states only).
-    out.perm_dipole.assign(n_phys, {0.0, 0.0, 0.0});
+    // Output buffers (reported states only).
+    out.perm_dipole.assign(n_rep, {0.0, 0.0, 0.0});
     out.trans_dipole.assign(n_pairs, {0.0, 0.0, 0.0});
     out.osc_str.assign(n_pairs, 0.0);
 
     // mu_IJ[axis] = Tr[rho^(IJ)_adiab d_act[axis]] = sum_pq rho^(IJ)_pq d_pq.
     auto contract_axis = [&](int I, int J, int axis) -> double {
-        const double* blk = &rho_adiab[(static_cast<size_t>(I) * n_phys + J) * N2];
+        const double* blk = &rho_adiab[(static_cast<size_t>(I) * n_rep + J) * N2];
         double s = 0.0;
         for (size_t pq = 0; pq < N2; ++pq) s += blk[pq] * dip.d_act[axis][pq];
         return s;
     };
 
     // Permanent dipoles: mu_nuc + mu_core + Tr[rho^(II) d_active].
-    for (int I = 0; I < n_phys; ++I)
+    for (int I = 0; I < n_rep; ++I)
         for (int axis = 0; axis < 3; ++axis)
             out.perm_dipole[I][axis] =
                 dip.mu_nuc[axis] + dip.mu_core[axis] + contract_axis(I, I, axis);
 
     // Transition dipoles mu_IJ; oscillator strength f = (2/3) dE |mu_IJ|^2.
     int idx = 0;
-    for (int I = 0; I < n_phys; ++I) {
-        for (int J = I + 1; J < n_phys; ++J) {
+    for (int I = 0; I < n_rep; ++I) {
+        for (int J = I + 1; J < n_rep; ++J) {
             for (int axis = 0; axis < 3; ++axis)
                 out.trans_dipole[idx][axis] = contract_axis(I, J, axis);
             double dE  = sir.energies[J] - sir.energies[I];
@@ -7143,9 +7144,9 @@ void REKS::print_state_properties_header(const reks::studio::Cassette& cassette,
 void REKS::print_state_dipoles(const SIProperties& props, int K,
                                const reks::SIResult& sir) const {
     (void)K;
-    const int n_si = static_cast<int>(props.perm_dipole.size());
-    if (n_si < 1) return;
-    const int n_rep = sir.n_show(n_si);  // states presented in both tables below
+    // props is already sized over the reported states; its own extent is the bound.
+    const int n_rep = static_cast<int>(props.perm_dipole.size());
+    if (n_rep < 1) return;
     const int n_pairs = n_rep * (n_rep - 1) / 2;
     if (n_pairs <= 0) return;
 
@@ -7168,7 +7169,7 @@ void REKS::print_state_dipoles(const SIProperties& props, int K,
     outfile->Printf("      %-12s %12s %12s %12s %12s\n", "Pair", "mu_x", "mu_y", "mu_z", "|mu|");
     for (int I = 0; I < n_rep; I++) {
         for (int J = I + 1; J < n_rep; J++) {
-            const int idx = reks::si_pair_index(I, J, n_si);
+            const int idx = reks::si_pair_index(I, J, n_rep);
             double mx = props.trans_dipole[idx][0];
             double my = props.trans_dipole[idx][1];
             double mz = props.trans_dipole[idx][2];
@@ -7189,7 +7190,7 @@ void REKS::print_state_dipoles(const SIProperties& props, int K,
         for (int J = I + 1; J < n_rep; J++) {
             double dE = sir.energies[J] - sir.energies[I];
             snprintf(cell, sizeof(cell), "      S%d -> S%-6d %12.5f %12.4f\n",
-                     I, J, props.osc_str[reks::si_pair_index(I, J, n_si)], dE * pc_hartree2ev);
+                     I, J, props.osc_str[reks::si_pair_index(I, J, n_rep)], dE * pc_hartree2ev);
             buf.append(cell);
             emit(false);
         }
@@ -7206,10 +7207,9 @@ void REKS::register_si_wfn_variables(int K, int s,
                                      const std::vector<double>& rho_diab) {
     // Array names must not end in "DIPOLE" (Psi4 reshapes to (3,)); use "DIPOLES".
     const std::string suf = " K=" + std::to_string(K);
-    const int n    = sir.n_states;     // config-space dimension (C/H/S matrices, diabatic RDM)
-    const int n_st = sir.n_physical;   // physical states (per-state exports: energies, dipoles, osc)
-    const int n_cfg_rep = sir.n_show(n);     // eigenvector rows presented
-    const int n_rep     = sir.n_show(n_st);  // per-state exports presented
+    const int n    = sir.n_states;         // config-space dimension (C/H/S matrices, diabatic RDM)
+    const int n_cfg_rep = sir.n_show(n);   // eigenvector rows presented
+    const int n_rep     = sir.n_report();  // reported states; also the extent of props
     if (n < 1) return;
 
     // set_array_variable clones, so the bare alias costs a second full copy. Bulk arrays
@@ -7246,23 +7246,22 @@ void REKS::register_si_wfn_variables(int K, int s,
         record("SSR PERMANENT DIPOLES", pdm);
     }
 
-    // props.trans_dipole / props.osc_str are packed upper-triangular over n_st; the
-    // exported pair rows are packed over n_rep.
+    // props.trans_dipole / props.osc_str are packed upper-triangular over n_rep, which
+    // is also the packing of the exported pair rows.
     const int n_pairs = n_rep * (n_rep - 1) / 2;
     if (have_props && n_pairs > 0) {
         auto tdm = std::make_shared<Matrix>("SSR TRANSITION DIPOLES" + suf, n_pairs, 3);
         for (int I = 0; I < n_rep; ++I)
             for (int J = I + 1; J < n_rep; ++J) {
-                const int dst = reks::si_pair_index(I, J, n_rep);
-                const int src = reks::si_pair_index(I, J, n_st);
-                for (int a = 0; a < 3; ++a) tdm->set(0, dst, a, props.trans_dipole[src][a]);
+                const int idx = reks::si_pair_index(I, J, n_rep);
+                for (int a = 0; a < 3; ++a) tdm->set(0, idx, a, props.trans_dipole[idx][a]);
             }
         record("SSR TRANSITION DIPOLES", tdm);
 
         auto osc = std::make_shared<Matrix>("SSR OSCILLATOR STRENGTHS" + suf, n_rep, n_rep);
         for (int I = 0; I < n_rep; ++I)
             for (int J = I + 1; J < n_rep; ++J) {
-                const double f = props.osc_str[reks::si_pair_index(I, J, n_st)];
+                const double f = props.osc_str[reks::si_pair_index(I, J, n_rep)];
                 osc->set(0, I, J, f);
                 osc->set(0, J, I, f);
             }
@@ -7305,8 +7304,8 @@ void REKS::register_si_wfn_variables(int K, int s,
         }
     }
 
-    // Adiabatic 1-RDM rho^(IJ): rows I*n_rep+J, cols p*N_act+q. Physical states only;
-    // rdm::adiabatic stores the blocks at stride n_physical, so the copy restrides.
+    // Adiabatic 1-RDM rho^(IJ): rows I*n_rep+J, cols p*N_act+q. rdm::adiabatic stores
+    // the blocks at the same stride, so the copy is block-for-block.
     if (reks::studio::has_diabatic_rdm(catalog_) && !props.rho_adiab.empty()) {
         const int N_act = sa_cassette_.n_active_orbitals();
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
@@ -7315,7 +7314,8 @@ void REKS::register_si_wfn_variables(int K, int s,
         for (int I = 0; I < n_rep; ++I)
             for (int J = 0; J < n_rep; ++J)
                 C_DCOPY(static_cast<int>(N2),
-                        const_cast<double*>(&props.rho_adiab[static_cast<size_t>(I * n_st + J) * N2]), 1,
+                        const_cast<double*>(
+                            &props.rho_adiab[static_cast<size_t>(I * n_rep + J) * N2]), 1,
                         rho_mat->pointer(0)[I * n_rep + J], 1);
         record("SSR 1-RDM ADIABATIC", rho_mat, /*alias=*/false);
     }
@@ -7380,11 +7380,12 @@ void REKS::print_state_natural(
     const reks::StateNaturalOrbitals& nos, int K,
     const reks::studio::Cassette& cassette, const reks::SIResult& sir,
     const std::vector<double>& rho_diab) const {
-    const int n_st  = nos.n_states;   // physical states (null-space roots excluded)
-    const int n_rep = sir.n_show(n_st);   // states presented in the tables below
+    // nos is built over the reported states, so its extent is the bound of every
+    // state-axis table below; n_cfg bounds the config axis and is independent of it.
+    const int n_rep = nos.n_states;
     const int n_cfg = sir.n_states;   // config-space dimension; stride of coeffs and rho_diab
     const int N    = nos.n_active;
-    if (n_st < 1 || N < 1) return;
+    if (n_rep < 1 || N < 1) return;
     // active_orbital_labels() dereferences epsilon_a_.
     if (!epsilon_a_) return;
 
@@ -7567,7 +7568,7 @@ void REKS::print_state_natural(
     outfile->Printf("\n    %s Integrity check\n", reks::report::next_table_tag().c_str());
     outfile->Printf("    ---------------\n");
     const double n_act_e = static_cast<double>(sa_cassette_.n_electrons());
-    for (int k = 0; k < n_st; ++k) {
+    for (int k = 0; k < n_rep; ++k) {
         double trace = 0.0;
         for (int p = 0; p < N; ++p) trace += nos.rdm[k * N * N + p * N + p];
 
@@ -7600,11 +7601,10 @@ void REKS::print_state_natural(
 void REKS::register_natural_wfn_variables(
     int K, int s,
     const reks::StateNaturalOrbitals& nos,
-    int n_rep,
     bool primary_alias) {
-    const int n_si = nos.n_states;
-    const int N    = nos.n_active;
-    if (n_si < 1 || N < 1) return;
+    const int n_rep = nos.n_states;
+    const int N     = nos.n_active;
+    if (n_rep < 1 || N < 1) return;
 
     const std::string suf_K = " K=" + std::to_string(K);
 

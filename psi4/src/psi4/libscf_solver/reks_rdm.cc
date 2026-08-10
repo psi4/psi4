@@ -103,7 +103,7 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
     if (sir.n_states < 1) return {};
 
     const int    n_si  = sir.n_states;
-    const int    n_phys = sir.n_physical;
+    const int    n_rep = sir.n_report();
     const int    N_act = si_cassette.n_active_orbitals();
     const size_t N2    = static_cast<size_t>(N_act) * static_cast<size_t>(N_act);
 
@@ -114,13 +114,13 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
             ") must match sir.n_states (" + std::to_string(n_si) + ")");
     }
 
-    // Precondition for the GEMMs below: n_physical <= n_states, and coeffs is the
-    // n_states x n_states eigenvector matrix (rows 0..n_phys-1 read at stride n_si).
-    if (n_phys > n_si ||
+    // Precondition for the GEMM below: n_physical <= n_states, and coeffs is the
+    // n_states x n_states eigenvector matrix (rows 0..n_rep-1 read at stride n_si).
+    if (sir.n_physical > n_si ||
         sir.coeffs.size() != static_cast<size_t>(n_si) * n_si) {
         throw PSIEXCEPTION(
             "rdm::adiabatic: expects n_physical <= n_states and coeffs sized "
-            "n_states^2 (got n_physical=" + std::to_string(n_phys) +
+            "n_states^2 (got n_physical=" + std::to_string(sir.n_physical) +
             ", n_states=" + std::to_string(n_si) +
             ", coeffs=" + std::to_string(sir.coeffs.size()) + ")");
     }
@@ -128,13 +128,14 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
     // Two-sided transform rho_adiab^(IJ)_pq = sum_{K,L} c_I^K c_J^L rho_diab^(KL)_pq
     // factored into two contractions over the flattened (L,pq) / pq trailing axes:
     //   T[L][I][pq]         = sum_K c[I][K] rho_diab[K][L][pq]   (sparse over CSR rows of rho_diab)
-    //   rho_adiab[J][I][pq] = sum_L c[J][L] T[L][I][pq]          (one GEMM, T as n_si x n_phys*N2)
+    //   rho_adiab[J][I][pq] = sum_L c[J][L] T[L][I][pq]          (one GEMM, T as n_si x n_rep*N2)
     // rho_diab^(KL) == rho_diab^(LK), so rho_adiab is symmetric under I <-> J and the GEMM's
-    // [J][I] output is the wanted [I][J] array. Only physical I,J carry a transform, so the
-    // result is stored at block-row stride n_phys.
-    const size_t out_row = static_cast<size_t>(n_phys) * N2;
-    std::vector<double> rho_adiab(static_cast<size_t>(n_phys) * out_row, 0.0);
-    if (n_phys < 1 || N2 == 0) return rho_adiab;
+    // [J][I] output is the wanted [I][J] array; that argument holds only while both axes
+    // carry the same bound, so out_row and the GEMM's row count move together. Only the
+    // reported states carry a transform, so the result is stored at block-row stride n_rep.
+    const size_t out_row = static_cast<size_t>(n_rep) * N2;
+    std::vector<double> rho_adiab(static_cast<size_t>(n_rep) * out_row, 0.0);
+    if (n_rep < 1 || N2 == 0) return rho_adiab;
 
     const int row = n_si * static_cast<int>(N2);
     double* coeffs = const_cast<double*>(sir.coeffs.data());  // C_DGEMM needs non-const; not modified.
@@ -165,7 +166,7 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
     }
 
     std::vector<double> T(static_cast<size_t>(n_si) * out_row, 0.0);
-    for (int I = 0; I < n_phys; ++I) {
+    for (int I = 0; I < n_rep; ++I) {
         const double* ci = coeffs + static_cast<size_t>(I) * n_si;
         const size_t base = static_cast<size_t>(I) * N2;
         for (int K = 0; K < n_si; ++K) {
@@ -176,7 +177,7 @@ std::vector<double> adiabatic(const std::vector<double>& rho_diab,
         }
     }
 
-    C_DGEMM('N', 'N', n_phys, static_cast<int>(out_row), n_si, 1.0, coeffs, n_si,
+    C_DGEMM('N', 'N', n_rep, static_cast<int>(out_row), n_si, 1.0, coeffs, n_si,
             T.data(), static_cast<int>(out_row), 0.0, rho_adiab.data(),
             static_cast<int>(out_row));
     return rho_adiab;

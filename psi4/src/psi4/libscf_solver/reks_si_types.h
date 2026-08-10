@@ -56,9 +56,15 @@ struct SIResult {
 
     /// Number of states to present out of `full`, honouring the cap.
     int n_show(int full) const { return report_cap > 0 ? std::min(full, report_cap) : full; }
+
+    /// Adiabatic states carried past the eigensolve: the physical roots under the cap.
+    /// Sizes every state-axis object downstream (adiabatic 1-RDM, per-state dipoles,
+    /// oscillator strengths, natural orbitals). Config-axis objects keep n_states.
+    int n_report() const { return n_show(n_physical); }
 };
 
-/// Per-state natural occupations + orbitals (active basis), row-major:
+/// Natural occupations + orbitals (active basis) of the reported states, row-major
+/// with n_states = SIResult::n_report():
 ///   occupations[k*N + alpha]          descending occ
 ///   orbitals   [k*N*N + p*N + alpha]  column alpha = u_alpha
 ///   rdm        [k*N*N + p*N + q]      pre-diag rho^(k)
