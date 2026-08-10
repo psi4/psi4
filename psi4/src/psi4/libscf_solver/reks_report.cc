@@ -454,24 +454,31 @@ void print_microstate_energies(const studio::Cassette&      sa_cassette,
     const int n = static_cast<int>(studio_L_indices.size());
     if (n == 0) return;
 
-    std::vector<std::string> labels(n);
-    int max_w = 0;
-    for (int k = 0; k < n; ++k) {
-        labels[k] = microstate_label(sa_cassette, studio_L_indices[k]);
-        max_w = std::max(max_w, static_cast<int>(labels[k].size()));
-    }
-
     std::vector<int> order(n);
     std::iota(order.begin(), order.end(), 0);
     std::stable_sort(order.begin(), order.end(),
                      [&](int a, int b) { return E_L[studio_L_indices[a]] < E_L[studio_L_indices[b]]; });
 
+    // The run report keeps the lowest kMicrostateReportRows rows, level 3 the whole
+    // pool. Labels are built per printed row: the sort needs energies alone, and the
+    // pool reaches tens of thousands of microstates.
+    const int n_rows = reports(3) ? n : std::min(n, kMicrostateReportRows);
+
+    std::vector<std::string> labels(n_rows);
+    int max_w = 0;
+    for (int k = 0; k < n_rows; ++k) {
+        labels[k] = microstate_label(sa_cassette, studio_L_indices[order[k]]);
+        max_w = std::max(max_w, static_cast<int>(labels[k].size()));
+    }
+
     outfile->Printf("    %s Microstate Energies (sorted by energy)\n", next_table_tag().c_str());
     outfile->Printf("    --------------------------------------\n");
-    for (int k : order) {
+    for (int k = 0; k < n_rows; ++k) {
         outfile->Printf("      E[%-*s] = %20.12f Ha\n",
-                        max_w, labels[k].c_str(), E_L[studio_L_indices[k]]);
+                        max_w, labels[k].c_str(), E_L[studio_L_indices[order[k]]]);
     }
+    if (n_rows < n)
+        outfile->Printf("      ... %d more not shown; needs REKS_REPORT_LEVEL 3\n", n - n_rows);
     outfile->Printf("    --------------------------------------\n\n");
 }
 
@@ -550,8 +557,18 @@ void print_si_matrix(const studio::Cassette&      cassette,
                      const std::vector<double>& M,
                      int                        nsi,
                      const std::vector<int>&    K_indices) {
-    if (!reports(2)) return;
-    if (nsi <= 0 || static_cast<int>(M.size()) < nsi * nsi) return;
+    if (nsi <= 0 || M.size() < static_cast<size_t>(nsi) * nsi) return;
+
+    // The matrix spans the config axis, which no cap narrows, so its own dimension sets
+    // the level it reports at: past kSIMatrixReportDim it belongs to level 4, and the run
+    // report keeps one line saying where it went.
+    const int min_level = nsi > kSIMatrixReportDim ? 4 : 2;
+    if (!reports(min_level)) {
+        if (reports(2))
+            outfile->Printf("\n    %s (%dx%d) not shown; needs REKS_REPORT_LEVEL %d\n", title,
+                            nsi, nsi, min_level);
+        return;
+    }
 
     const int ncol = std::max(1, kSIBlockColumns);
     const int nblocks = (nsi + ncol - 1) / ncol;

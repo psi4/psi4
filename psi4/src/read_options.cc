@@ -1859,9 +1859,10 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             interior minimum. Default 0.05. -*/
         options.add_double("REKS_FON_MICRO_BOUNDARY_SKIN", 0.05);
         /*- Verbosity of the REKS report: 1 = fatal diagnostics only, 2 = the run report
-            (setup, pools, SCF trace, states, properties), 3 = extended, 4 = per-iteration
-            traces, pool maps and solver internals, 5 = matrices over the config, microstate
-            and orbital axes. Default 2. -*/
+            (setup, pools, SCF trace, states, properties; the 15 lowest microstate
+            energies), 3 = extended, plus the full microstate list, 4 = per-iteration
+            traces, pool maps, solver internals and SI matrices wider than 150 configs,
+            5 = matrices over the config, microstate and orbital axes. Default 2. -*/
         options.add_int("REKS_REPORT_LEVEL", 2);
         /*- Enable the Trust-Region Augmented Hessian solver, which optimizes orbital rotations
             and FONs jointly by a trust-region step. Alone (REKS_GVB_DIIS off) it runs the whole

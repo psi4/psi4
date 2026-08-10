@@ -40,6 +40,13 @@ namespace psi {
 namespace reks {
 namespace report {
 
+/// Lowest-energy microstates listed in the run report; the full list needs level 3.
+inline constexpr int kMicrostateReportRows = 15;
+
+/// Largest SI matrix printed in the run report; wider ones need level 4. An nsi x nsi
+/// matrix costs ceil(nsi/kSIBlockColumns) * (nsi+1) lines.
+inline constexpr int kSIMatrixReportDim = 150;
+
 /// REKS input templates for the Python API and the PSithon (.dat) front-ends.
 std::string input_usage_examples();
 
@@ -87,6 +94,8 @@ void print_excitation_energies(const reks::SIResult& sir);
 
 /// Microstate energies sorted ascending. E_L is the global microstate energy
 /// array (indexed by global L); the k-th row reads E_L[studio_L_indices[k]].
+/// Level 2 lists the kMicrostateReportRows lowest and counts the rest, level 3 lists
+/// the whole pool.
 void print_microstate_energies(const studio::Cassette&      sa_cassette,
                                const std::vector<int>&    studio_L_indices,
                                const std::vector<double>& E_L);
@@ -145,6 +154,8 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
 /// Print (nsi x nsi) row-major matrix `M`. When K_indices.size() == nsi, row/col
 /// labels are si_config_name(cassette, K_indices[i]); otherwise (including the
 /// empty default) labels are si_config_name(cassette, i) for i in [0..nsi).
+/// Reports from level 2, or from level 4 when nsi exceeds kSIMatrixReportDim; below
+/// the level it needs, a wide matrix leaves one line naming the level that shows it.
 void print_si_matrix(const studio::Cassette&      cassette,
                      const char*                title,
                      const std::vector<double>& M,
