@@ -39,14 +39,13 @@
 namespace psi {
 namespace reks {
 
-/// CI-based FON initialization (GVB-PP CI Hamiltonian over run sector s's
-/// microstates). Every active n-geminal is a 2-electron GVB pair (no SOMO); U =
-/// sector s's active n-geminals, N = 2^U closed-shell configurations. Returns a
-/// vector sized sa_cassette.geminals_active(s, 0).size() (entry i = FON of active
-/// geminal sa_cassette.geminals_active(s, 0)[i]) in [eps, 2-eps]; diradical (all
-/// couplings weak) and failure paths (including a higher-spin sector with no
-/// GVB-CS structure) return all-1.0. narrate = false on probe calls, whose
-/// internals stay out of the report.
+/// CI-based FON initialization over run sector s's microstates. Every active
+/// n-geminal is a 2-electron GVB pair (no SOMO). Returns a vector sized
+/// sa_cassette.geminals_active(s, 0).size() (entry i = FON of active geminal
+/// sa_cassette.geminals_active(s, 0)[i]) in [eps, 2-eps]; diradical (all
+/// couplings weak), unresolved closed-shell GVB structure and a failed
+/// eigensolve return all-1.0.
+/// narrate = false suppresses report output.
 std::vector<double> fon_init_from_ci(int s,
                                      const studio::Cassette&      sa_cassette,
                                      const std::vector<double>& E_L,

@@ -79,7 +79,7 @@ inline bool fon_slot_in_snapshot(const FonSlot& s, const FonsT& fons) {
 }
 
 /// Every pool factor's value at this snapshot, indexed by pool id; a factor for another
-/// spin sector is NaN, so it poisons rather than silently zeroes any product that uses it.
+/// spin sector is NaN.
 template <typename FonsT>
 inline void build_fon_cache(const FonFactor* fp, int n_fon_pool, const FonSlot* sp,
                             const int* slot_idx, const FonsT& fons,
@@ -99,8 +99,7 @@ inline void build_fon_cache(const FonFactor* fp, int n_fon_pool, const FonSlot* 
     }
 }
 
-// Product of n FON factors at [off, off+n). With a cache from build_fon_cache the factor
-// values are read straight from it; the factor order, and so the product order, is the same.
+// Product of n FON factors indexed by fon_idx[off, off+n).
 template <typename FonsT>
 inline double fon_product(const FonFactor* fp, const FonSlot* sp,
                           const int* fon_idx, const int* slot_idx,
@@ -131,8 +130,8 @@ inline double eval_term(const Term& tm, const FonFactor* fp, const FonSlot* sp,
                                   ctx.f_interp, ctx.fac);
 }
 
-// Cells of one RDM block. A p != q cell emits its mirror at q*N + p as well, so `out`
-// must hold 2 * cell_n; the cells come out in cell-pool order. Returns how many.
+// Cells of one RDM block, in cell-pool order; out must hold 2*cell_n entries
+// (a p != q cell also emits its mirror at q*N + p). Returns the count written.
 template <typename FonsT>
 inline int eval_rdm_cells(const BlockPools& bp, int cell_off, int cell_n,
                           const FonsT& fons, const EvalCtx& ctx, int N, RdmCell* out) {
@@ -162,10 +161,9 @@ inline void eval_weight(const BlockPools& bp, int cell_off, int cell_n, const Fo
     }
 }
 
-// Weight-derivative kernel: d/dx and d2/dx2 of C_L; x = p-occupation of geminal (gen,g),
-// q = 2 - x, dp/dx = +1, dq/dx = -1, d2/dx2 = 0 for linear slots.
-// Leibniz product rule over Term factors.
-
+// FON sign convention: x = p-occupation of geminal (gen,g), q = 2 - x;
+// dp/dx = +1, dq/dx = -1, d2/dx2 = 0 for linear slots. Leibniz product
+// rule over Term factors below.
 struct DerivCtx {
     double (*f_interp)(double);
     double (*df_interp)(double);
@@ -214,6 +212,7 @@ inline FacJet fon_factor_jet(const FonFactor& f, const FonSlot* sp, const int* s
             if (s.gen != gt || s.g != ggt) return { v, 0.0, 0.0 };
             double dx = c.q - c.p;                   // d(p*q)/dx at q = 2 - p
             double df = ctx.df_interp(prod);
+            // d2(p*q)/dx2 = -2
             return { v, df * dx, ctx.d2f_interp(prod) * dx * dx - 2.0 * df };
         }
     }
@@ -223,8 +222,7 @@ struct MixedFacJet { double v, di, dj, dij; };
 
 // Value, both 1st derivatives and the mixed 2nd derivative of one factor w.r.t.
 // the FON DOFs of geminals (gt,gi) and (gt,gj), gi != gj. dij is nonzero only for
-// kFonSqrtGroup whose radicand spans both geminals; a single-slot factor cannot
-// depend on two geminals at once.
+// kFonSqrtGroup whose radicand spans both geminals.
 template <typename FonsT>
 inline MixedFacJet fon_factor_mixed_jet(const FonFactor& f, const FonSlot* sp, const int* slot_idx,
                                         const FonsT& fons, int gt, int gi, int gj,
@@ -323,9 +321,9 @@ inline void eval_weight_mixed_deriv(const BlockPools& bp, int cell_off, int cell
 namespace coupling {
 
 // H_ij = <K_i|H|K_j> off-diagonal SI-Hamiltonian element. `win` carries the pair's
-// four value channels (e/fock/lagr/eri), decoded from its varint block. A null
-// fon_cache evaluates each FON factor directly. The per-microstate Fock enters only
-// as the active block of its spin difference, row fock_aa_row[L] of fock_aa.
+// four value channels (e/fock/lagr/eri). A null fon_cache evaluates each FON factor
+// directly. The per-microstate Fock enters only as the active block of its spin
+// difference, row fock_aa_row[L] of fock_aa.
 double eval_pair_H(const PairValues& win,
                    const FonFactor* fon_pool,
                    const int* fon_idx,

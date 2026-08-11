@@ -1,15 +1,11 @@
 #!/usr/bin/env python3
-"""Single-source layout-hash tool for the REKS catalog BLOB ABI.
+"""Layout-hash tool for the REKS catalog BLOB ABI over reks_layout.json,
+shared by the C++ build (--header emits REKS_LAYOUT_HASH, REKS_COEFF_BITS,
+REKS_FON_N_BITS) and the Python .bin generator (layout_hash()), so both
+stamp the same hash.
 
-ONE canonical hash function over reks_layout.json, used by BOTH sides (no drift, plan R5):
-  - C++: a CMake add_custom_command runs `python gen_layout_hash.py --header reks_layout.json out.h`
-    BEFORE reks_arch.cc compiles, emitting `constexpr uint64_t REKS_LAYOUT_HASH`. The compiled
-    constant is therefore ALWAYS derived from reks_layout.json -- never hand-stamped/hardcoded.
-  - Python generator (ssr2 studio_dataform): `import gen_layout_hash; gen_layout_hash.layout_hash(path)`
-    stamps the SAME value into every .bin. The loader compares blob-stamp == compiled-constant -> fail-closed.
-
-The hash covers the ABI contract only: comment keys (leading '_') are stripped so prose edits to the
-JSON do not perturb the hash; struct geometry + enum values + consts + format_version DO.
+Strips comment keys (leading '_') at every nesting level, then hashes
+everything left in reks_layout.json.
 """
 import hashlib
 import json

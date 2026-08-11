@@ -60,9 +60,8 @@ void build_hamiltonian(const studio::Reel&                 reel,
                             const ActiveEriTiles*             active_eri = nullptr);
 
 /// Build the SI overlap over si_cassette.K_indices from the pure-FON s channel of each
-/// coupled pair; S[i,i] = 1 by normalization. Only pairs carrying that channel can be
-/// nonzero, and their components are the blocks S is laid out over, so S is the tiles of
-/// those blocks rather than an n x n array. n_out returns si_cassette.K_indices.size().
+/// coupled pair; S[i,i] = 1 by normalization. Only pairs carrying that channel are
+/// nonzero. n_out returns si_cassette.K_indices.size().
 void build_overlap(const studio::Reel&      reel,
                         const studio::Cassette&  si_cassette,
                         BlockedMatrix&         S,

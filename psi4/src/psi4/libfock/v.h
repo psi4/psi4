@@ -248,9 +248,9 @@ class UV : public VBase {
     void finalize() override;
 
     void compute_V(std::vector<SharedMatrix> ret) override;
-    /// Compute the orbital derivative of the KS potential, contract against Dx, and
-    /// putting the result in ret. ret[i] is Vx where x = Dx[i].
-    /// ret[2n], ret[2n+1] are alpha and beta Vx where x concatenates Dx[2n] (α) and Dx[2n+1] (β).
+    /// Orbital derivative of the KS potential, contracted against Dx.
+    /// ret[i] is Vx where x = Dx[i].
+    /// ret[2n], ret[2n+1] are alpha and beta Vx where x concatenates Dx[2n] (alpha) and Dx[2n+1] (beta).
     void compute_Vx(const std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret) override;
     std::vector<SharedMatrix> compute_fock_derivatives() override;
     SharedMatrix compute_gradient() override;
@@ -262,9 +262,8 @@ class UV : public VBase {
     ///   - arows_{a,b}[L] [n_active x mo_width]: active MO rows of C^T V_xc^L C over the
     ///     MO column window [mo_lo, mo_lo + mo_width), mo_width taken from the arows;
     ///   - diag_{a,b}[L]  [nmo]: diagonal of C^T V_xc^L C, only when need_diag; left
-    ///     empty otherwise, since nothing reads it;
-    ///   - V_acc_{a,b} [nbf x nbf]: ONE C_L-weighted AO back-projection Sum_L C_L V_xc^L_{a,b}
-    ///     (E1) for the F_acc bulk;
+    ///     empty otherwise;
+    ///   - V_acc_{a,b} [nbf x nbf]: ONE C_L-weighted AO back-projection Sum_L C_L V_xc^L_{a,b};
     ///   - quad_values_["RHO_A"/"RHO_B"] = quadrature integral of the C_L-weighted
     ///     total density (grid-electron diagnostic, closed-shell RHO convention).
     /// occ over the first n_p = Ncore+n_active columns (active contiguous: active_mo[i]=Ncore+i).

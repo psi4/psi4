@@ -68,8 +68,6 @@ namespace coupling {
 // The packed value-record field a ValRow (and a LagrTerm) carries: the low
 // REKS_COEFF_BITS are the row's index into the coefficient palette, the next
 // REKS_FON_N_BITS the length of its FON window, and the sign bit stays clear.
-// Both widths come from reks_layout.json through the generated header, so a
-// change there reaches this without a second edit.
 static_assert(REKS_COEFF_BITS + REKS_FON_N_BITS < 32, "value meta leaves the sign bit clear");
 constexpr int kCoeffMask = (1 << REKS_COEFF_BITS) - 1;
 
@@ -107,7 +105,7 @@ std::filesystem::path catalog_blob_path(int N, int M) {
 
 }  // namespace
 
-// Filesystem probe only: must not map or validate the blob here.
+// Must not map or validate the blob here.
 bool variant_supported(int N, int M) {
     std::error_code ec;
     return std::filesystem::exists(catalog_blob_path(N, M), ec);
@@ -205,7 +203,7 @@ long long sector_rows(const SectorEntry* se, int n_sectors, int b, const Catalog
 }
 
 // The origins partition each pool: they start at zero, ascend, and stay inside the
-// count the header declares. Everything that rebases an id off them rests on this.
+// count the header declares.
 void validate_sector_origins(const SectorEntry* se, int n_sectors, const CatalogData* h) {
     for (const SectorPool& pool : kSectorPools) {
         long long prev = 0;
@@ -219,9 +217,8 @@ void validate_sector_origins(const SectorEntry* se, int n_sectors, const Catalog
     }
 }
 
-// The two dimensions the record strides are computed from. Checked before any stride
-// is taken, so a corrupt value cannot wrap the arithmetic below into a stride that
-// passes the bounds checks.
+// The two dimensions the record strides are computed from; checked before any
+// stride is taken.
 void validate_record_dimensions(const CatalogData* h) {
     if (h->n_active_orbitals < 1 || h->n_active_orbitals > kMaxActiveOrb)
         throw PSIEXCEPTION("REKS catalog blob: n_active_orbitals=" +
@@ -231,30 +228,25 @@ void validate_record_dimensions(const CatalogData* h) {
         throw PSIEXCEPTION("REKS catalog blob: n_generations=" +
                            std::to_string(h->n_generations) + " outside [0, " +
                            std::to_string(kMaxGen) + "], this build's bound");
-    // K_i is not stored per pair: it is the CSR row covering the pair, so the row
-    // pointer must span every config plus the end marker.
+    // K_i is not stored per pair: it is the CSR row covering the pair. The row
+    // pointer spans every config plus the end marker.
     if (h->n_pair_rows != h->n_configs + 1)
         throw PSIEXCEPTION("REKS catalog blob: n_pair_rows=" +
                            std::to_string(h->n_pair_rows) + ", expected n_configs+1=" +
                            std::to_string(h->n_configs + 1));
 }
 
-// Byte stride of the three record pools the blob sizes by its own dimensions rather
-// than by a fixed maximum: one occupation byte per active orbital per spin string,
-// one window slot per FON generation, one geminal count per FON generation. Mirrors
-// reks_layout.json Microstate/DiagDeps/PairShape.
+// Byte stride of the three record pools, sized from the header's own dimensions:
+// one occupation byte per active orbital per spin string, one window slot per FON
+// generation, one geminal count per FON generation. Mirrors reks_layout.json
+// Microstate/DiagDeps/PairShape.
 size_t microstate_stride(const CatalogData* h) { return 2u * h->n_active_orbitals; }
 size_t diag_deps_stride(const CatalogData* h)  { return 16u + 16u * h->n_generations; }
 size_t pair_shape_stride(const CatalogData* h) { return 32u + 4u * h->n_generations; }
 
 // One int32 of a LEB128 zigzag varint stream: seven value bits per byte, low group
-// first, bit 7 set on every byte but the last; the unsigned result unzigzags to the
-// signed value. `off` advances past the element. The streams carry int32 pool ids, so
-// a delta between two of them spans at most 33 bits -- five groups. The writer codes
-// the zigzag over int64, so an element that decodes outside int32 is a stream this
-// reader has no room for; that, a stream ending mid-element, and an over-long element
-// are all a wrong offset upstream, and fail closed here rather than yielding a
-// half-formed value.
+// first, bit 7 set on every byte but the last. Unzigzags via v = (acc>>1) ^ -(acc&1).
+// `off` advances past the decoded element; an element is capped at kMaxGroups bytes.
 int varint_next(const uint8_t* data, uint64_t& off, uint64_t end, const char* what) {
     constexpr int kMaxGroups = 5;
     uint64_t acc = 0;
@@ -291,17 +283,15 @@ void varint_window(const uint8_t* data, uint64_t& off, uint64_t end, long long n
     }
 }
 
-// `n` values stepped over without decoding: an element still has to be parsed to learn
-// its length, but neither the delta fold nor a buffer is needed to reach the next window.
+// Advances `off` past `n` varint elements, parsed but not delta-folded or stored.
 void varint_skip(const uint8_t* data, uint64_t& off, uint64_t end, long long n,
                  const char* what) {
     for (long long k = 0; k < n; ++k) varint_next(data, off, end, what);
 }
 
-// Fail-closed bounds against the mapped blob: `span` for a pool or nested window of
-// `count` elements at an absolute byte offset, `str` for a string offset relative to
-// the string table. A corrupt-but-right-size blob is rejected at load instead of
-// dereferencing out of bounds in the hot loops.
+// Fail-closed bounds against the mapped blob: `span` checks a pool or nested window
+// of `count` elements at an absolute byte offset; `str` checks a string offset
+// relative to the string table.
 struct BlobBounds {
     uint64_t data_start;
     uint64_t blob_size;
@@ -441,18 +431,14 @@ class MappedBlob {
 struct CatalogRegistryEntry {
     MappedBlob           buf;
     CatalogData          hdr;
-    // Decoded copies of the pools the blob sizes by its own dimensions or stores
-    // Widened copies of the three pools the blob stores at its own stride. A pair keeps
-    // nothing here: its key and palette id are fixed-width blob columns, its windows
-    // decode on demand, and its selector rows belong to the SI phase (SelectorPacks).
+    // Widened copies of the three pools the blob stores at its own (variable) stride.
     std::vector<Microstate>             microstates;
     std::vector<DiagDeps>               diag_deps;
     std::vector<coupling::PairShape>    pair_shapes;
 };
 
 // One spin string of a microstate record into its fixed-width occupation array; the
-// tail up to kMaxActiveOrb stays zero. The width the blob declares bounds the write,
-// so it is checked against the array here rather than left to a caller's ordering.
+// tail up to kMaxActiveOrb stays zero.
 void copy_occupations(std::array<int8_t, kMaxActiveOrb>& dst, const uint8_t* src, int n) {
     if (n < 0 || n > kMaxActiveOrb)
         throw PSIEXCEPTION("REKS catalog blob: microstate string of " + std::to_string(n) +
@@ -467,11 +453,10 @@ long long pair_value_elements(const coupling::PairShape& sh) {
     return 2ll * sh.n_e + sh.n_fock + sh.n_lagr + sh.n_eri + sh.n_s;
 }
 
-// Widen the variable-stride pools into the fixed-layout records the runtime indexes
-// and decode the varint streams. The blob carries n_active_orbitals occupations per
-// spin string and one window slot per FON generation it declares; the tail up to
-// kMaxActiveOrb / kMaxGen stays zero, which reads as an empty window everywhere it
-// is looped over.
+// Widen the three variable-stride pools into the fixed-layout records the runtime
+// indexes. The blob carries n_active_orbitals occupations per spin string and one
+// window slot per FON generation it declares; the tail up to kMaxActiveOrb / kMaxGen
+// stays zero, which reads as an empty window everywhere it is looped over.
 void decode_records(CatalogRegistryEntry& e) {
     const uint8_t*     base = e.buf.data();
     const CatalogData* h    = &e.hdr;
@@ -497,9 +482,8 @@ void decode_records(CatalogRegistryEntry& e) {
             std::memcpy(&d.gem[g], r + 16 + 16 * g, 2 * sizeof(uint64_t));
     }
 
-    // Shape palette: (has_scaling, the six window counts, one geminal count per
-    // generation, the delta count). Checked whole before any count is used, so a
-    // corrupt entry cannot drive a decode loop.
+    // Shape palette: (has_scaling, six window counts, one geminal count per
+    // generation, the delta count); checked whole before any count is used.
     const int shape_w = 8 + n_gen;
     const size_t shape_stride = pair_shape_stride(h);
     const auto* shapes = h->n_pair_shapes > 0
@@ -531,10 +515,8 @@ void decode_records(CatalogRegistryEntry& e) {
 
 }
 
-// Every index of a window or a selector row addresses a pool whose size the header
-// declares; a stream decoded off a wrong offset lands outside it, which is what stands
-// in for the byte-span check a varint stream cannot carry. `owner` names the record the
-// index hangs off, so a violation is locatable.
+// Checks w[0..n) lie in [0, lim). `owner` names the record the index belongs to,
+// reported in the exception on failure.
 void in_range(const int* w, long long n, long long lim, const char* what,
               long long owner) {
     for (long long k = 0; k < n; ++k)
@@ -545,8 +527,8 @@ void in_range(const int* w, long long n, long long lim, const char* what,
                                std::to_string(owner));
 }
 
-// Unbound Catalog over a registry entry; the decoded pools use the null sentinel of
-// the blob-resolved ones, so an absent pool reads as nullptr either way.
+// Unbound Catalog over a registry entry; empty decoded pools null out, the same
+// sentinel the blob-resolved pools use.
 Catalog bind_catalog(const CatalogRegistryEntry& e) {
     Catalog cat;
     cat.base         = e.buf.data();
@@ -564,15 +546,13 @@ void validate_decoded_records(const BlobBounds& bd, const CatalogRegistryEntry& 
         for (int g = 0; g < kMaxGen; ++g)
             bd.span(d.gem[g].off, d.gem[g].n, sizeof(int), "diag.gem");
     }
-    // An id into a sector-numbered pool is bounded by the rows its OWN sector holds,
-    // which is the tighter statement and the one the rebasing rests on.
+    // An id into a sector-numbered pool is bounded by the rows its OWN sector holds.
     const CatalogData* h = &e.hdr;
     const SectorEntry* se = reinterpret_cast<const SectorEntry*>(e.buf.data() + h->off_sectors);
     const int n_sectors = static_cast<int>(h->n_sectors);
-    // The sector table blocks the configs, so walking the CSR rows in order names the
-    // sector whose numbering a pair's ids are in without the pair storing K_i. Every
-    // pair's block is decoded here and nowhere retained: walking it is what keeps the
-    // tiling check exact, and the SI phase re-decodes the blocks of the pairs it uses.
+    // Sector of config K_i found by walking the sector table; pairs do not store
+    // their own sector id. Each pair's block is decoded into scratch and discarded,
+    // used only for the checks below.
     const uint8_t* base = e.buf.data();
     const int* row_ptr = reinterpret_cast<const int*>(base + h->off_pair_row_ptr);
     const coupling::PairShape* shapes = e.pair_shapes.data();
@@ -582,9 +562,8 @@ void validate_decoded_records(const BlobBounds& bd, const CatalogRegistryEntry& 
         ? reinterpret_cast<const uint64_t*>(base + h->off_pair_win_off) : nullptr;
     const uint64_t win_lo = h->off_pair_win_data;
     const uint64_t win_hi = win_lo + h->pair_win_bytes;
-    // The row pointer is the only way a pair is reached, so it has to partition
-    // [0, n_pairs): ascending, opening at zero, closing at the pair count. That is what
-    // makes the walk below visit every pair exactly once, which the tiling check needs.
+    // pair_row_ptr partitions [0, n_pairs): non-descending, opening at zero, closing
+    // at the pair count.
     if (h->n_pair_rows > 0) {
         for (long long K = 0; K + 1 < h->n_pair_rows; ++K)
             if (row_ptr[K] > row_ptr[K + 1])
@@ -596,11 +575,9 @@ void validate_decoded_records(const BlobBounds& bd, const CatalogRegistryEntry& 
                                std::to_string(row_ptr[h->n_pair_rows - 1]) +
                                "), expected [0, " + std::to_string(h->n_pairs) + ")");
     }
-    // Each pair is checked on its own: the one cross-pair statement, that a block ends
-    // where the next one starts, is read from win_off_col rather than carried along. Rows
-    // therefore split across threads, with the sector of a row found from the sector table
-    // instead of a running counter. An exception may not cross the parallel boundary, so
-    // the first failure is carried out in a string and rethrown once the region closes.
+    // Rows split across OpenMP threads in arbitrary order; each row's sector is
+    // resolved from the sector table. Exceptions cannot cross the parallel region:
+    // the first failure is captured to a string and rethrown once it closes.
     std::atomic<bool> failed{false};
     std::string first_error;
     // The last row pointer closes the final row and owns no pairs of its own.
@@ -639,8 +616,8 @@ void validate_decoded_records(const BlobBounds& bd, const CatalogRegistryEntry& 
                         in_range(pd.geminal_reads[g].data, pd.geminal_reads[g].n, h->n_geminals, "pair.deps.gem", p);
                     in_range(pd.delta_reads.data, pd.delta_reads.n, h->n_delta_specs, "pair.deps.delta", p);
 
-                    // Decoding is the only way to learn where a block ends, so this is also the
-                    // check that the blocks tile pair_win_data exactly.
+                    // off after decoding is the block's actual end; checked against stop
+                    // (the next pair's start) to confirm the blocks tile pair_win_data exactly.
                     const uint64_t stop = (p + 1 < h->n_pairs) ? win_off_col[p + 1] : win_hi;
                     if (off != stop)
                         throw PSIEXCEPTION("REKS catalog blob: pair " + std::to_string(p) +
@@ -659,11 +636,10 @@ void validate_decoded_records(const BlobBounds& bd, const CatalogRegistryEntry& 
     if (failed.load()) throw PSIEXCEPTION(first_error);
 }
 
-// The packed (coefficient id, FON window length) every coupling value row carries, and
-// the window start beside it. The id names the whole-catalog palette; the window lies in
-// the fon_idx rows of the sector that emitted the row, which is why the walk is per
-// sector. `stride` is the ints one record occupies -- the Lagrangian row leads with its
-// pair, so its meta is one int further in.
+// Each coupling value row packs (coefficient id, FON window length) into `meta` at
+// int offset `lead` within a `stride`-int record, followed by the window start. The
+// id indexes the catalog-wide coefficient palette; the window indexes the emitting
+// sector's fon_idx rows. LagrTerm rows lead with a pair index, so lead=1 there.
 void validate_value_pool(const uint8_t* base, uint64_t off, long long lo, long long hi,
                          int stride, int lead, long long n_coeff, long long n_fon_idx,
                          const char* what) {
@@ -689,8 +665,8 @@ void validate_value_pool(const uint8_t* base, uint64_t off, long long lo, long l
     }
 }
 
-// The five coupling value pools, sector by sector: a row's ids count from its own
-// sector's origin, so the bound it is held to is that sector's row count.
+// The five coupling value pools, checked sector by sector against each sector's
+// own origin and row count.
 void validate_value_pools(const uint8_t* base, const CatalogData* h) {
     const auto* se = reinterpret_cast<const SectorEntry*>(base + h->off_sectors);
     const int n_sectors = static_cast<int>(h->n_sectors);
@@ -713,9 +689,8 @@ void validate_value_pools(const uint8_t* base, const CatalogData* h) {
     }
 }
 
-// A CSR boundary array over `pool_rows`: non-descending, opening at zero, closing at
-// the pool it tiles. Window w is [bnd[w], bnd[w+1]), so a start is never stored and
-// this is what stands in for the per-window bound check.
+// A CSR boundary array over `pool_rows`: non-descending, opening at zero, closing
+// at the pool it tiles. Window w is [bnd[w], bnd[w+1]).
 void validate_window_bounds(const int* bnd, long long n_win, long long pool_rows,
                             const char* what) {
     if (n_win <= 0) return;
@@ -729,10 +704,9 @@ void validate_window_bounds(const int* bnd, long long n_win, long long pool_rows
                            "), expected [0, " + std::to_string(pool_rows) + ")");
 }
 
-// The block-evaluator pools: two levels of indirection the pair path has no counterpart
-// for. A cell row selects a (p, q) and a Term window, a term row a palette entry and a
-// FON window, and a block row a run of cells -- none of which the byte-span checks reach,
-// because every one of them is an element index into another pool.
+// Block-evaluator pools, two levels of indirection: a cell row selects a (p, q) and
+// a Term window, a term row a palette entry and a FON window, a block row a run of
+// cells -- each an element index into another pool, not a byte span.
 void validate_block_pools(const uint8_t* base, const CatalogData* h) {
     const auto* cell_win = reinterpret_cast<const int*>(base + h->off_cell_win);
     const auto* term_win = reinterpret_cast<const int*>(base + h->off_term_win);
@@ -755,8 +729,8 @@ void validate_block_pools(const uint8_t* base, const CatalogData* h) {
         in_range(term_pack + 2 * t + 1, 1, h->n_term_win,   "term_pack.win",   t);
     }
 
-    // A block row's cell window is a plain (start, count), so it is bounded here
-    // rather than by a tiling: rows of different configs may name the same cells.
+    // A block row's cell window is (start, count), not a CSR tiling: rows from
+    // different configs may name the same cells.
     auto cell_window = [&](int off, int n, long long row, const char* what) {
         if (off < 0 || n < 0 || off + static_cast<long long>(n) > n_cells)
             throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' row " +
@@ -769,8 +743,8 @@ void validate_block_pools(const uint8_t* base, const CatalogData* h) {
         cell_window(wr[K].cell_off, wr[K].cell_n, K, "weight_elems");
 
     if (h->n_rdm_elems <= 0) return;
-    // K_i is not stored per row: it is the CSR row covering the row, so the pointer
-    // must partition [0, n_rdm_elems) and K_j must ascend inside a row.
+    // K_i is not stored per row: it is the CSR row covering the row. The pointer
+    // partitions [0, n_rdm_elems); K_j ascends within a row.
     if (h->n_rdm_rows != h->n_configs + 1)
         throw PSIEXCEPTION("REKS catalog blob: n_rdm_rows=" +
                            std::to_string(h->n_rdm_rows) + ", expected n_configs+1=" +
@@ -802,12 +776,11 @@ void validate_block_pools(const uint8_t* base, const CatalogData* h) {
     }
 }
 
-// Rows [lo, lo + n) of one selector column, stored as interleaved (idxpart id, valpart
-// id) pairs. The region holds the whole idxpart column and then the whole valpart
-// column, each delta-coded, so the rows below lo have to be folded through to reach row
-// lo and the rows above it have to be walked to reach the second column -- but only the
-// demanded run is stored. Walking to the region's end is also what checks its byte
-// extent. Each stored id is bounded by the sub-pool of the sector the rows belong to.
+// Rows [lo, lo + n) of one selector column, decoded into `out` as interleaved
+// (idxpart id, valpart id) pairs. The region holds the full idxpart column then the
+// full valpart column, each a delta chain from row 0; both are walked in full to
+// reach [lo, lo+n), and off reaching the region's end confirms its byte extent. Each
+// stored id is checked against the sub-pool of the sector the rows belong to.
 void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long long nbytes,
                       long long lo, long long n, long long n_idx, long long n_val,
                       std::vector<int>& out, const char* what) {
@@ -846,8 +819,8 @@ SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& de
     const int n_sectors = static_cast<int>(h->n_sectors);
     const int b = cat.active_sector;
 
-    // The demand is read off pair windows the load already bounded to the sector's own
-    // rows, so a demand past them is a broken invariant, not a case to clamp.
+    // The demand is read off pair windows the load already bounded to the sector's
+    // own rows; a demand past them signals a broken invariant.
     auto checked = [&](long long want, SectorPoolId pool, const char* what) {
         const long long have = sector_rows(se, n_sectors, b, h, pool);
         if (want > have)
@@ -865,9 +838,8 @@ SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& de
     const long long eri_idx_rows  = sector_rows(se, n_sectors, b, h, kSPEriIdxPart);
     const long long eri_val_rows  = sector_rows(se, n_sectors, b, h, kSPEriValPart);
 
-    // A column is a delta chain that has to be folded in order, and the second column of
-    // a selector starts where the first one ends, so the two selectors -- separate byte
-    // regions, separate outputs -- are the whole parallelism the coding admits.
+    // Each column is a delta chain, folded in order from its start. fock_pack and
+    // eri_pack are independent byte regions, decoded in the two sections below.
     SelectorPacks p;
 #pragma omp parallel sections
     {
@@ -993,11 +965,11 @@ static int resolve_sector(const Catalog& cat, const std::filesystem::path& path,
 }
 
 // Loads (or returns the cached) merged (N,M) blob as an unbound Catalog
-// (active_sector == -1); caller binds a sector before use.
+// (active_sector == -1); a sector must be bound before use.
 static Catalog load_catalog_blob(int N, int M) {
     // std::map nodes are pointer-stable; buf.data()/&hdr stay valid for process
     // lifetime. Buffer is immutable after init; reads are lock-free. One merged blob
-    // per (N,M) carries every spin sector, so the registry is keyed by (N,M).
+    // per (N,M) carries every spin sector.
     static std::mutex mtx;
     static std::map<std::pair<int, int>, CatalogRegistryEntry> registry;
 
@@ -1007,14 +979,15 @@ static Catalog load_catalog_blob(int N, int M) {
     const std::filesystem::path path = catalog_blob_path(N, M);
     if (it == registry.end()) {
         CatalogRegistryEntry entry;
-        // mmap alignment is page-granular, so it satisfies every double-bearing pool.
+        // mmap's base is page-aligned, so a pool offset that is itself 8-aligned
+        // reaches an 8-aligned address.
         entry.buf.map(path.string());
 
         // Fail-closed: reject any magic/version/endian/layout-hash/size mismatch.
         validate_preamble(entry.buf.data(), entry.buf.size());
         std::memcpy(&entry.hdr, entry.buf.data() + kPreambleSize, sizeof(CatalogData));
-        // The filename is the only binding of bytes to (N,M); cross-check the active-space
-        // identity so a mislabeled blob fails closed instead of loading wrong dimensions.
+        // The filename is the only binding of bytes to (N,M); cross-check the
+        // active-space identity against the header.
         if (entry.hdr.n_electrons != N)
             throw PSIEXCEPTION("REKS catalog blob: electron-count mismatch for " + path.string() +
                                " (header n_electrons=" + std::to_string(entry.hdr.n_electrons) +
@@ -1061,11 +1034,10 @@ Catalog make_catalog(int N, int M, int spin) {
 
 Catalog make_catalog(int N, int M) {
     Catalog cat = load_catalog_blob(N, M);
-    cat.active_sector = 0;  // lowest available 2S by sector-table order
+    cat.active_sector = 0;
     return cat;
 }
 
-// Global config indices of the selected sector's block: [config_start, config_start + count).
 std::vector<std::vector<int>> default_si_indices(const Catalog& s) {
     const int start = s.sector_config_start();
     const int count = s.sector_config_count();

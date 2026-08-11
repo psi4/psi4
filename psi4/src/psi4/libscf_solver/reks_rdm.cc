@@ -62,14 +62,9 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
                             si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
                             fons, &f_interp, fon_cache);
 
-    // Block index over the local configuration rows. rdm_elems lists each live block
-    // once, under the lower key, with K_i the CSR row covering it -- so walking the
-    // cassette's own configs reaches exactly the blocks it owns, and the local index of
-    // K_i is the walk position rather than a lookup. K_indices may run in the caller's
-    // order, so ascending key is not ascending local index: both directions of every
-    // live block are counted, then filled as (local partner, row) packed into one value
-    // per entry, then each row's slice is sorted, which puts the partners of a row in
-    // ascending local order -- what the emit below needs.
+    // blk_ptr becomes the CSR row-pointer of a local-row adjacency: for each local
+    // row i (K_indices[i]), count the rdm_elems rows whose partner key_j also maps
+    // to a local index, once per direction (i->j and j->i).
     const studio::RdmRow* rdm_rows = si_cassette.rdm_elems();
     const int*            row_ptr  = si_cassette.rdm_row_ptr();
 
@@ -90,8 +85,8 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
     }
     for (int i = 0; i < n_si; ++i) blk_ptr[i + 1] += blk_ptr[i];
 
-    // Entry = local partner in the high bits, rdm_elems row in the low bits, so one
-    // ascending sort per slice orders the partners and carries the row along.
+    // Entry packs local partner j (high bits) with rdm_elems row r (low bits); an
+    // ascending sort per row slice orders the partners and carries r along.
     std::vector<uint64_t> blk(blk_ptr[n_si]);
     if (rdm_rows != nullptr && row_ptr != nullptr) {
         std::vector<size_t> cur(blk_ptr.begin(), blk_ptr.end() - 1);
@@ -110,10 +105,9 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
     for (int i = 0; i < n_si; ++i)
         std::sort(blk.begin() + blk_ptr[i], blk.begin() + blk_ptr[i + 1]);
 
-    // Structural bound: a cell covers at most two positions, both directions of a block
-    // carry the same cells, and each diagonal block adds N_act. Cells on the orbital
-    // diagonal cover one position instead of two, so this overshoots by that count; it
-    // is a reserve, and the emit below never exceeds it.
+    // Upper bound on emitted entries: 2 positions per cell (compute_RDM_cells'
+    // p != q mirrors) times 2 directions per off-diagonal block (4*cell_bound),
+    // plus N_act diagonal entries per local row.
     const size_t bound = 4 * cell_bound + static_cast<size_t>(n_si) * N_act;
     out.row_ptr.assign(static_cast<size_t>(n_si) + 1, 0);
     out.col_L.reserve(bound);
@@ -186,8 +180,8 @@ std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,
             ") must match sir.n_states (" + std::to_string(n_si) + ")");
     }
 
-    // Precondition for the GEMM below: n_physical <= n_states, and coeffs carries the
-    // presented states as rows 0..n_show-1 at stride n_si; n_rep <= n_show bounds the read.
+    // Precondition: n_physical <= n_states; coeffs holds the presented states as
+    // rows 0..n_show-1, and n_rep <= n_show bounds the read below.
     const size_t n_coeff_rows = static_cast<size_t>(sir.n_show(n_si));
     if (sir.n_physical > n_si ||
         sir.coeffs.size() != n_coeff_rows * static_cast<size_t>(n_si)) {
@@ -198,14 +192,11 @@ std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,
             ", coeffs=" + std::to_string(sir.coeffs.size()) + ")");
     }
 
-    // Two-sided transform rho_adiab^(IJ)_pq = sum_{K,L} c_I^K c_J^L rho_diab^(KL)_pq
-    // factored into two contractions over the flattened (L,pq) / pq trailing axes:
+    // Factors the two-sided transform (reks_rdm.h) into two contractions over the
+    // flattened (L,pq) / pq trailing axes:
     //   T[L][I][pq]         = sum_K c[I][K] rho_diab[K][L][pq]   (over the CSR rows of rho_diab)
     //   rho_adiab[J][I][pq] = sum_L c[J][L] T[L][I][pq]          (one GEMM, T as n_si x n_rep*N2)
-    // rho_diab^(KL) == rho_diab^(LK), so rho_adiab is symmetric under I <-> J and the GEMM's
-    // [J][I] output is the wanted [I][J] array; that argument holds only while both axes
-    // carry the same bound, so out_row and the GEMM's row count move together. Only the
-    // reported states carry a transform, so the result is stored at block-row stride n_rep.
+    // rho_diab[K,L] == rho_diab[L,K], so the GEMM's [J][I] output equals the wanted [I][J].
     const size_t out_row = static_cast<size_t>(n_rep) * N2;
     std::vector<double> rho_adiab(static_cast<size_t>(n_rep) * out_row, 0.0);
     if (n_rep < 1 || N2 == 0) return rho_adiab;
@@ -219,8 +210,8 @@ std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,
             std::to_string(n_si) + ", " + std::to_string(N_act) + ")");
     }
 
-    // State I writes only the [I*N2, (I+1)*N2) stripe of every T row, so the states are
-    // independent and the CSR walk splits across them.
+    // State I writes only the [I*N2, (I+1)*N2) stripe of every T row: the loop
+    // over I below is race-free.
     std::vector<double> T(static_cast<size_t>(n_si) * out_row, 0.0);
 #pragma omp parallel for schedule(static)
     for (int I = 0; I < n_rep; ++I) {

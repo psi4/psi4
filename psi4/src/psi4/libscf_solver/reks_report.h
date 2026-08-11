@@ -73,7 +73,7 @@ std::string si_config_name(const studio::Cassette& cassette, int K);
 
 /// Compound method label "<K>SI-<L>SA-REKS(N,M)", e.g. "18SI-3SA-REKS(4,4)".
 /// n_si = SI cassette dimension; n_sa = SA cassette configs + runtime extra
-/// determinants (extras carry an SA weight, so they count as SA states).
+/// determinants (extras carry an SA weight and count as SA states).
 /// Drops the SI prefix when n_si == 0 or n_si == n_sa.
 std::string method_label(const studio::Cassette& sa_cassette, int n_si);
 
@@ -125,7 +125,7 @@ void print_sector_map(const std::vector<int>& sector_2S,
 
 /// "Pairing schemes": each scheme's geminal orbital pairs followed by the
 /// canonical GVB(2,2) wavefunction legend. `show_triplet` adds the ms=0 triplet
-/// geminal Psi_To legend, printed only when the run carries a 2S>0 sector.
+/// geminal Psi_To legend.
 void print_pairing_schemes(const studio::Cassette& sa, bool show_triplet);
 
 /// "SA pool": the K|config|weight|definition table over the SCF pool, runtime

@@ -40,10 +40,9 @@ namespace rdm {
 
 /// Diabatic 1-RDM in the active orbital basis, CSR over the configuration rows of
 /// si_cassette.K_indices. Row K lists the cells the catalog declares for that row,
-/// ascending in (L, pq) with pq = p*n_active + q, so the entry order equals a dense
-/// (K, L, p, q) walk. Blocks the catalog does not declare are identically zero and
-/// carry no entry; a declared cell whose value vanishes at the current FONs is kept,
-/// so the structure is a property of the catalog and not of the run.
+/// ascending in (L, pq) with pq = p*n_active + q. Blocks the catalog does not
+/// declare are identically zero and carry no entry; a declared cell is kept even
+/// when its value vanishes at the current FONs.
 /// Diagonal blocks hold p == q only:
 ///   rho^(KK)_{pp} = sum_M C_M^(K)(fons) * (alpha[p] + beta[p]),
 /// p != q inside K = L being identically zero in REKS.
@@ -67,9 +66,9 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
 ///   rho_adiab[((I*n_rep + J)*n_active + p)*n_active + q]
 ///   rho_adiab[I,J,p,q] = sum_{K,L} c_I^K c_J^L rho_diab[K,L,p,q]
 /// where sir.coeffs is row-major c_I^K = coeffs[I*sir.n_states + K]. I,J run over
-/// the reported states [0, sir.n_report()) only, so n_rep = sir.n_report() is the
-/// block stride; the null-space suffix and the states above the report cap carry
-/// no transform and are not stored. K,L run over the full configuration space.
+/// the reported states [0, sir.n_report()); n_rep = sir.n_report() is the block
+/// stride. The null-space suffix and the states above the report cap carry no
+/// transform and are not stored. K,L run over the full configuration space.
 /// Diagonal blocks I == J are the per-state active-block 1-RDM rho^(I).
 /// Returns empty vector when sir.n_states < 1.
 std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,

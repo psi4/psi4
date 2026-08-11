@@ -108,7 +108,6 @@ build_geminal_objective(int s,
 
     auto memo  = std::make_shared<WeightDerivsMemo>();
     auto sweep = [snap, &sa_cassette, s, gen, memo](const std::vector<double>& x) {
-        // Stale if unset, x != memo->x, or wd.gen_ lags the engine's sweep generation.
         if (!memo->valid || memo->x != x ||
             memo->wd.gen_ != REKSGradientEngine::sweep_generation()) {
             memo->wd    = REKSGradientEngine::accumulate_weight_derivs(s, gen, sa_cassette, *snap);
@@ -119,7 +118,7 @@ build_geminal_objective(int s,
     };
 
     // energy, gradient, hessian evaluate the same sector-s partial SA energy;
-    // the extras term is a FON-independent offset, so gradient/hessian omit it.
+    // extras are a FON-independent offset, omitted from gradient/hessian.
     obj.energy = [snap, &sa_cassette, &E_L, write, s, C_K_buf, C_L_buf]
                  (const std::vector<double>& x) {
         write(x);
@@ -146,8 +145,8 @@ std::vector<double> fon_init_from_ci(int s,
     // diagonal, OS energy differences as off-diagonal couplings between CS
     // states that differ in one geminal. FON is read from the ground-state
     // eigenvector.
-    const int U = static_cast<int>(sa_cassette.geminals_active(s, 0).size());
-    const int M = sa_cassette.n_active_orbitals();
+    const int U = static_cast<int>(sa_cassette.geminals_active(s, 0).size());  // active geminal count
+    const int M = sa_cassette.n_active_orbitals();                              // active orbital count
 
     if (U == 0) return std::vector<double>(0, 1.0);
 
@@ -156,9 +155,8 @@ std::vector<double> fon_init_from_ci(int s,
     // below run over the catalog GVB-PP structure only.
     const int n_catalog = sa_cassette.n_catalog_microstates();
 
-    // Run sector s's catalog microstate set: union of the diagonal microstate
-    // writes over sector s's configs. The CS and coupling scans restrict to it so
-    // a multi-sector run reads only sector s's own determinants.
+    // in_sector[L] = 1 iff L is in sector s's catalog microstate set: union of
+    // diag_deps(K).microstate_writes over sector s's configs.
     std::vector<char> in_sector(sa_cassette.n_total_microstates(), 0);
     for (int pos : sa_cassette.sector_config_positions(s)) {
         const int K = sa_cassette.K_indices[pos];
@@ -251,8 +249,8 @@ std::vector<double> fon_init_from_ci(int s,
             for (int j2 = j1 + 1; j2 < 2; ++j2) {
                 int Sz0_L = -1, Sz1_L = -1;
                 for (int L : sa_cassette.microstates_active) {
-                    if (L >= n_catalog) continue;  // skip runtime extra determinants
-                    if (!in_sector[L]) continue;   // sector s's determinants only
+                    if (L >= n_catalog) continue;
+                    if (!in_sector[L]) continue;
                     if (is_cs(L)) continue;
                     if (!matches_coupling_pattern(L, gi, j1, j2)) continue;
                     double s = sz(L);
@@ -290,8 +288,7 @@ std::vector<double> fon_init_from_ci(int s,
         return std::vector<double>(U, 1.0);
     }
 
-    // N x N CI Hamiltonian (column-major). Off-diagonal coupling is set only when
-    // two CS states differ in exactly one geminal.
+    // H stored column-major for C_DSYEV; both triangles filled explicitly.
     std::vector<double> H(N * N, 0.0);
     for (int i = 0; i < N; i++) {
         H[i + N * i] = E_L[cs_indices[i]];

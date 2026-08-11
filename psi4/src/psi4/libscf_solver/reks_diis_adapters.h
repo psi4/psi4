@@ -87,8 +87,7 @@ struct StepResult {
     bool cap_fired = false;  ///< ORB step cap fired this step
 };
 
-/// Frame captured for an A9 rewind, so the rewind lands on a consistent frame. Empty for CFM,
-/// whose AO history is frame-free.
+/// Frame captured for an A9 rewind. Empty for CFM, whose AO history is frame-free.
 struct EngineMemento {
     SharedMatrix        Ca_ref;      ///< ORB frame anchor; null for CFM
     std::vector<double> cum_kappa;   ///< ORB cumulative kappa
@@ -132,7 +131,7 @@ class CfmAdapter final : public IEngineAdapter {
    public:
     explicit CfmAdapter(GVBDIISEngine* engine) : engine_(engine) {}
 
-    /// Flatten the strict upper triangle of a symmetric matrix (CFM error-vector layout).
+    /// CFM error-vector layout.
     static std::vector<double> flatten_upper_triangle(SharedMatrix M, int nmo) {
         return GVBDIISEngine::flatten_upper_triangle(M, nmo);
     }
@@ -160,7 +159,7 @@ class CfmAdapter final : public IEngineAdapter {
         //   E_AO = SC * E_MO * SC^T,  F^g_AO = SC * F^g_MO * SC^T     (SC = S*Ca)
         // With the occupied set O = [0, n_occ) contiguous, E_MO is its occupied row
         // panel R plus that panel transposed, less the doubly counted R_OO block;
-        // halving R_OO folds the correction in, so with U = SC[:,O] and Yt = SC R'^T
+        // halving R_OO folds the correction in; with U = SC[:,O] and Yt = SC R'^T
         //   E_AO   = U Yt^T + Yt U^T                                   (one DSYR2K, rank n_occ)
         //   F^g_AO = E_AO + SC diag(F^g) SC^T                          (one DSYRK on sqrt-scaled SC)
         // Both land in the same buffer: the error is flattened off the DSYR2K result before
@@ -204,9 +203,9 @@ class CfmAdapter final : public IEngineAdapter {
                  Fao[0], nso);
         auto error = flatten_upper_triangle(F_g_AO, nso);
 
-        // F^g[i,i] = i*level_shift shares one sign across i, so the diagonal congruence
+        // F^g[i,i] = i*level_shift shares one sign across i: the diagonal congruence
         // is a single DSYRK on columns scaled by sqrt|F^g[i,i]|, blocked in chunks of kb
-        // columns so the scaled panel stays nso x kb rather than nso x nmo.
+        // columns to keep the scaled panel nso x kb.
         const double sgn = (Fg[nmo - 1][nmo - 1] < 0.0) ? -1.0 : 1.0;
         std::vector<double> sd(nmo);
         for (int q = 0; q < nmo; ++q) sd[q] = std::sqrt(sgn * Fg[q][q]);
@@ -221,8 +220,8 @@ class CfmAdapter final : public IEngineAdapter {
             C_DSYRK('U', 'N', nso, k, sgn, sp, kb, 1.0, Fao[0], nso);
         }
 
-        // Mirror to full storage in one tiled pass, so the strided writes of the lower
-        // triangle stay inside a tile.
+        // Mirror to full storage in one tiled pass: the strided lower-triangle writes
+        // stay inside a tile.
         {
             constexpr int T = 64;
             for (int i0 = 0; i0 < nso; i0 += T)
@@ -291,7 +290,7 @@ class CfmAdapter final : public IEngineAdapter {
         }
         err_rms = std::sqrt(err_rms / error.size());
         // Inverse of the ii-outer strict-upper-triangle packing: rows before ii hold
-        // ii*(dim-1) - ii*(ii-1)/2 pairs, so ii is the smaller root of ii^2 - (2*dim-1)*ii + 2*k.
+        // ii*(dim-1) - ii*(ii-1)/2 pairs; ii is the smaller root of ii^2 - (2*dim-1)*ii + 2*k.
         const double half_span = 2.0 * dim - 1.0;
         const int ei = static_cast<int>(
             0.5 * (half_span - std::sqrt(half_span * half_span - 8.0 * err_max_idx)));
@@ -332,7 +331,6 @@ class OrbAdapter final : public IEngineAdapter {
         return OrbitalDIISEngine::n_nonred(Ncore, n_act, n_virt);
     }
 
-    /// Ca_new = Ca_ref * exp(K(kappa)).
     SharedMatrix apply_rotation(SharedMatrix Ca_ref,
                                 const std::vector<double>& kappa,
                                 const std::vector<int>& active_mo_indices,
@@ -404,11 +402,10 @@ class OrbAdapter final : public IEngineAdapter {
         damp_next_ = true;
     }
 
-    /// The frame-relative history is stale once Ca_ is rewound, so flush it. History only;
-    /// restore() sets the frame.
+    /// The frame-relative history is stale once Ca_ is rewound. History only; restore()
+    /// sets the frame.
     void on_rewind(const StepContext&) override { engine_->reset(); }
-    /// Retain rewind (caller verified the anchor frame matches): keep the subspace, drop only
-    /// the newest vector; the next base map is damped.
+    /// Drops only the newest vector; the next base map is damped.
     void on_rewind_retain(const StepContext&) override {
         engine_->drop_newest();
         damp_next_ = true;

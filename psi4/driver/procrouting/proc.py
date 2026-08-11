@@ -1427,26 +1427,22 @@ def build_functional_and_disp(name, restricted, save_pairwise_disp=False, **kwar
 def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
     """Block-wise Werner-Knowles projection preserving REKS orbital pair structure.
 
-    The standard single-call basis_projection (R. Polly, H.-J. Werner,
-    F. R. Manby and P. J. Knowles, Mol. Phys. 102 (21-22), 2311-2321 (2004))
-    applies a global Lowdin T^{-1/2} across ALL MOs at once. For REKS that
-    mixes active MOs from different GVB pairs and destroys the pair structure
+    The standard single-call basis_projection (Polly, R. et al. Mol. Phys. 2004,
+    102, 2311) applies a global Lowdin T^{-1/2} across ALL MOs at once. For REKS
+    that mixes active MOs from different GVB pairs and destroys the pair structure
     the FON solver depends on.
 
-    The three-phase block projection used here keeps the [core | active |
-    virtual] partition (and the per-pair structure inside active) intact:
+    The block projection used here keeps the [core | active | virtual] partition
+    (and the per-pair structure inside active) intact:
 
-      Phase 1 -- per-block Werner projection: each of {core, active, virtual}
-                 is projected independently, so the Lowdin within each block
-                 cannot mix orbitals across blocks.
-      Phase 2 -- hierarchical Gram-Schmidt + within-block Lowdin in
-                 Werner-Knowles 1985 Sec. II.B order (active against core,
-                 then virtual against [core, active]) -- restores
-                 cross-block orthogonality exactly.
-      Phase 3 -- per-pair Procrustes inside active: builds a per-pair Werner
-                 reference and rotates the current active onto it via the
-                 closest unitary; recovers GVB pair character that the
-                 Phase-1 active-block Lowdin would have mixed.
+      1. Per-block Werner projection: each of {core, active, virtual} projects on
+         its own, so the Lowdin within a block cannot mix orbitals across blocks.
+      2. Hierarchical Gram-Schmidt + within-block Lowdin in Werner-Knowles 1985
+         Sec. II.B order (active against core, then virtual against [core,
+         active]) -- restores cross-block orthogonality exactly.
+      3. Per-pair Procrustes inside active: builds a per-pair Werner reference and
+         rotates the current active onto it via the closest unitary, recovering the
+         GVB pair character that orthonormalizing the active block as a whole mixes.
 
     GVB pair layout (G=2): pair_k = (active_MO_k, active_MO_{M-1-k})
       REKS(2,2): pair 0 = (0, 1)
@@ -1478,11 +1474,10 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
             f"  REKS block projection: Ncore={Ncore} n_active={n_act} n_pairs={n_pairs} "
             f"n_virtual={n_virt}\n")
 
-    # ---- Phase 1: per-block Werner projection (core / active / virtual) ----
-    # Each block is projected independently through Wavefunction.basis_projection
-    # (Polly et al., Mol. Phys. 102, 2311 (2004)), so the global Lowdin T^{-1/2}
-    # cannot mix orbitals across blocks. Internal orthonormality is exact within each block;
-    # cross-block orthogonality is restored in Phase 2.
+    # Per-block Werner projection (core / active / virtual) through
+    # Wavefunction.basis_projection (Polly, R. et al. Mol. Phys. 2004, 102, 2311).
+    # Each block projects on its own, so the Lowdin T^{-1/2} inside it cannot mix
+    # orbitals across blocks: only in-block orthonormality holds after this loop.
     blocks = []
     if Ncore > 0:
         blocks.append(list(range(0, Ncore)))
@@ -1498,20 +1493,15 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
         pblock = scf_wfn.basis_projection(block_mat, dim_col, old_basis, new_basis)
         C_proj[:, cols] = np.asarray(pblock)
 
-    # ---- Phase 2: hierarchical Gram-Schmidt + within-block Lowdin ----
-    # Werner-Knowles 1985, J. Chem. Phys. 82, 5053, Sec. II.B: successive
-    # symmetric orthogonalization within ordered subspaces with priority
-    # core > active > virtual. The order is mandatory: active must be
-    # reortho'd against core BEFORE virtual is reortho'd against [core,
-    # active]. After Phase 1 only the in-block orthonormality holds, so
-    # using [core, active_phase1] as the virtual anchor before correcting
-    # active against core leaves an O(||cross-overlap||^2) residue in
-    # C^T S C off-diagonal. Doing active first makes [core, active_new]
-    # jointly orthonormal, so the subsequent virtual subtract is exact.
+    # Hierarchical Gram-Schmidt + within-block Lowdin (Werner, H.-J.; Knowles, P. J.
+    # J. Chem. Phys. 1985, 82, 5053, Sec. II.B): successive symmetric orthogonalization
+    # within ordered subspaces, core > active > virtual. The order is mandatory --
+    # correcting active against core first makes [core, active] jointly orthonormal,
+    # which is what makes the virtual subtraction below exact.
     mints = core.MintsHelper(new_basis)
     S_new = np.asarray(mints.ao_overlap())
 
-    # 2a. Active <- project out core, then in-block Lowdin.
+    # Active <- project out core, then in-block Lowdin.
     if Ncore > 0:
         core_cols = list(range(0, Ncore))
         C_core = C_proj[:, core_cols]
@@ -1524,7 +1514,7 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
         T_mhalf = eigvecs @ np.diag(1.0 / np.sqrt(eigvals)) @ eigvecs.T
         C_proj[:, active_cols] = C_blk @ T_mhalf
 
-    # 2b. Virtual <- project out (core + active_new), then in-block Lowdin.
+    # Virtual <- project out (core + active), then in-block Lowdin.
     if n_virt > 0:
         occ_act_cols = list(range(0, Ncore + n_act))
         virt_cols = list(range(Ncore + n_act, nmo))
@@ -1538,14 +1528,12 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
         T_mhalf = eigvecs @ np.diag(1.0 / np.sqrt(eigvals)) @ eigvecs.T
         C_proj[:, virt_cols] = C_blk @ T_mhalf
 
-    # ---- Phase 3: Procrustes within active block ----
-    # Phase 1's global active-block Lowdin (n_act x n_act) mixes orbitals from
-    # different GVB pairs. Build a per-pair reference by Werner-projecting
-    # each pair's 2 columns separately (so the 2x2 Lowdin per pair preserves
-    # pair character), then rotate the current active block onto that reference
-    # via the closest unitary R = V U^T from M = U Sigma V^T, M = C_act^T S C_ref.
-    # The rotation is unitary in the active subspace, so Phase 2's orthogonality
-    # to core and virtual is preserved exactly.
+    # Procrustes within the active block. Orthonormalizing the active block as a
+    # whole (n_act x n_act) mixes orbitals across GVB pairs, so the reference is
+    # built by Werner-projecting each pair's 2 columns separately, its per-pair 2x2
+    # Lowdin preserving pair character. R = V U^T from M = C_act^T S C_ref =
+    # U Sigma V^T is the closest unitary; unitary within the active subspace, it
+    # leaves orthogonality to core and virtual intact.
     C_ref_act = np.zeros((nso_new, n_act))
     for p in range(n_pairs):
         i_bond = Ncore + p

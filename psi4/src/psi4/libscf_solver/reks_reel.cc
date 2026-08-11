@@ -51,8 +51,6 @@ void allocate_reel(Reel& reel,
     reel.F_MO_arows_a_L.assign(n_micro_total, SharedMatrix{});
     reel.F_MO_arows_b_L.assign(n_micro_total, SharedMatrix{});
 
-    // Active-block Fock difference: rows are appended as microstates are first built,
-    // so a run whose pools reach few microstates carries few rows.
     reel.fock_aa_row.assign(n_micro_total, -1);
     reel.fock_aa.clear();
 
@@ -60,8 +58,7 @@ void allocate_reel(Reel& reel,
         "F_alpha_AO_buffer", nsopi, nsopi);
 
     reel.F_acc_AO = std::make_shared<Matrix>("F_acc_AO", nsopi, nsopi);
-    // F_acc_MO is MO-sized (nmo x nmo): sized lazily at first Fock build, since
-    // nmo is set only after form_Shalf.
+    // F_acc_MO is MO-sized (nmo x nmo); sized lazily at first Fock build.
 
     reel.E_Fa_L      .assign(n_micro_total, 0.0);
     reel.E_Fb_L      .assign(n_micro_total, 0.0);

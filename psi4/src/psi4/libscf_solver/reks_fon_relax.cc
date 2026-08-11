@@ -49,13 +49,11 @@ namespace {
 constexpr double OUTER_TOL = 1e-7;
 
 // Stays inside 2.0: scheme>0 C_K weight has a df_interp singularity at
-// occupancy = 2.0 (dC/d2C undefined there). Gap (1e-8) is < OUTER_TOL, so
-// invisible to convergence.
+// occupancy = 2.0 (dC/d2C undefined there). Gap (1e-8) is < OUTER_TOL.
 constexpr double POSTSCF_UPPER_BOUND = 2.0 - 1e-8;
 
 // Accessors into the generation-indexed snapshot/cassette/DiagDeps storage,
-// keyed by `gen`. `name` is the FON channel name (n, m, u, ...; nt1/mt1/...
-// for higher-spin run sectors).
+// keyed by `gen`. `name` is this side's FON channel display name.
 struct SideOps {
     int  gen;
     std::string name;
@@ -91,12 +89,11 @@ MicroSolverConfig make_microsolver_config(const Config1DNR& preset,
     return mcfg;
 }
 
-// Primary-K lookup: minimum global config index in si_cassette.K_indices that
-// reads geminal g on the selected side. The catalog emits a geminal's reference
-// config ahead of its excited mirrors, so the minimum index is that reference;
-// its E_K(x) minimum is interior, while excited partners minimize at the FON
-// boundary. Using the minimum makes the anchor invariant under pool reordering.
-// Returns -1 if no config reads g (geminal inactive in this cassette).
+// Primary-K: minimum global config index in si_cassette.K_indices that reads
+// geminal g on the selected side. The catalog orders a geminal's reference
+// config ahead of its excited mirrors; the minimum is invariant under pool
+// reordering. Returns -1 if no config reads g (geminal inactive in this
+// cassette).
 int find_primary_K(const studio::Cassette&  si_cassette,
                    const SideOps&         side,
                    int                    g) {
@@ -216,8 +213,8 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     const double lb = preset.lower_bound;
     const double ub = POSTSCF_UPPER_BOUND;
 
-    // Multistart seeds: 2^N corners of [LB, UB]^N plus x_old. UB matches
-    // POSTSCF_UPPER_BOUND so no corner sits at the C_K singularity.
+    // Multistart seeds: 2^N corners of [LB, UB]^N plus x_old; no corner sits
+    // at the C_K singularity (see POSTSCF_UPPER_BOUND).
     std::vector<std::vector<double>> seeds;
     const int n_corners = 1 << N;
     seeds.reserve(static_cast<size_t>(n_corners) + 1);
@@ -288,10 +285,9 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     return max_delta;
 }
 
-// One side (generation): relax the SI.active \ SA.active geminals, grouped by
-// primary K, by outer Gauss-Seidel sweeps over the groups until
-// max_delta < OUTER_TOL. SA-active geminals are skipped (keep their SCF FON).
-// No iteration cap: block-coordinate descent with a descent guarantee converges.
+// One side (generation): groups its SI-only geminals by primary K, then outer
+// Gauss-Seidel sweeps the groups until max_delta < OUTER_TOL. No iteration
+// cap: block-coordinate descent with a descent guarantee converges.
 void optimize_side(const studio::Cassette&      si_cassette,
                    const studio::Cassette&      sa_cassette,
                    int                        sa_sector,

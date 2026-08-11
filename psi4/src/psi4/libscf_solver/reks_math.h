@@ -106,7 +106,7 @@ inline void lapack_diagonalize(const double* A, int n,
 /// Eigenvectors of a block-diagonal matrix, kept one block at a time: component c owns
 /// `data[off[c] .. off[c+1])` as a b_c x b_c row-major matrix, and global eigenvector j is
 /// its column `local_col[j]`, nonzero only on the rows comps[block_of[j]]. Dense storage
-/// would be n x n; this is sum_c b_c^2, which at (10,10) is 17.6 MB against 18.5 GB.
+/// would be n x n; this is sum_c b_c^2, far smaller whenever the b_c stay well below n.
 struct BlockedEigenvectors {
     std::vector<double> data;
     std::vector<size_t> off;        ///< nb + 1 offsets into data
@@ -139,9 +139,8 @@ inline void lapack_diagonalize_blocked(const BlockedMatrix& A,
     eigenvectors.data.assign(eigenvectors.off[std::max(nb, 0)], 0.0);
     if (n == 0) return;
 
-    // Components are independent eigenproblems writing disjoint slices, so they solve in
-    // parallel; block sizes span orders of magnitude, hence dynamic scheduling. Each
-    // block's eigenvalues land in its own slice of `blk_evals`.
+    // Components are independent eigenproblems writing disjoint slices; block sizes span
+    // orders of magnitude, hence dynamic scheduling.
     std::vector<int> eval_off(nb + 1, 0);
     for (int c = 0; c < nb; ++c) eval_off[c + 1] = eval_off[c] + static_cast<int>(comps[c].size());
     std::vector<double> blk_evals(n, 0.0);
@@ -196,8 +195,7 @@ inline void lapack_diagonalize(const double* A, int n,
 
     // Divide and conquer needs 2n^2 + 6n + 1 doubles of workspace, and LAPACK takes lwork
     // as a 32-bit int: past n = 32768 the request cannot be expressed at all. QR iteration
-    // asks for 3n - 1, so it is the driver that remains reachable there. The choice is
-    // forced by the LP64 interface, not by a preference between the two.
+    // asks for 3n - 1, so it is the driver that remains reachable there.
     const long long lwork_dc = 1 + 6LL * n + 2LL * n * n;
     const bool use_divide_conquer = lwork_dc <= static_cast<long long>(INT_MAX);
 
@@ -245,7 +243,7 @@ inline void lapack_diagonalize(const double* A, int n,
 /// l the Lagrange multiplier. c is sized m and c_norm_sq set on every path; false (c all-zero)
 /// if the system is singular or m <= 0. Throws on an illegal DGESV argument.
 ///
-/// Ref: Pulay, Chem. Phys. Lett. 1980, 73, 393; J. Comput. Chem. 1982, 3, 556.
+/// Ref: Pulay, P. Chem. Phys. Lett. 1980, 73, 393; J. Comput. Chem. 1982, 3, 556.
 inline bool diis_bordered_coefficients(const double* G, int m,
                                        std::vector<double>& c, double& c_norm_sq) {
     c.assign(std::max(m, 0), 0.0);
@@ -296,8 +294,8 @@ inline bool diis_bordered_coefficients(const double* G, int m,
 ///
 /// E: n row pointers, E[i] = e_i and err_size long; seq[i]: store sequence of slot i.
 ///
-/// Ref: Pollock; Rebholz SIAM J. Sci. Comput. 2023, 45, A1571, Alg. 2.4 (angle filter);
-///      Chupin et al. ESAIM M2AN 2021, 55, 2785, Alg. 4 (stale-drop).
+/// Ref: Pollock, S.; Rebholz, L. G. SIAM J. Sci. Comput. 2023, 45, A1571, Alg. 2.4
+///      (angle filter); Chupin, M. et al. ESAIM: M2AN 2021, 55, 2785, Alg. 4 (stale-drop).
 inline void diis_angle_filter(const double* const* E, const long* seq, int n, int err_size,
                               double angle_tol, double stale_delta,
                               std::vector<int>& survivors, std::vector<double>& sigmas,
@@ -337,11 +335,8 @@ inline void diis_angle_filter(const double* const* E, const long* seq, int n, in
 
         const double* ei = E[idx];
         C_DCOPY(err_size, const_cast<double*>(ei), 1, r.data(), 1);
-        // MODIFIED Gram-Schmidt: proj is taken against the running r after each
-        // preceding subtraction. Batching this into two gemv calls would turn it into
-        // classical GS, whose orthogonality loss is O(kappa^2) instead of O(kappa) --
-        // and sigma, the small quantity this routine exists to measure, is exactly what
-        // that destroys on the near-collinear sets that trigger the filter.
+        // MODIFIED Gram-Schmidt: each projection is subtracted from the running r right
+        // after the preceding one, keeping orthogonality loss O(kappa).
         for (int q = 0; q < n_q; ++q) {
             double* qk = Q.data() + static_cast<size_t>(q) * err_size;
             const double proj = C_DDOT(err_size, r.data(), 1, qk, 1);
@@ -397,8 +392,9 @@ inline void diis_angle_filter(const double* const* E, const long* seq, int n, in
 ///   anchor: local column index setting c0 = e_anchor.
 ///   c_out: size-m coefficients (survivor-indexed); c_norm_sq = |c|^2.
 ///
-/// Ref: Pollock; Rebholz SIAM J. Sci. Comput. 2023, 45, A1571, Thm. 3.1;
-///      Golub; Van Loan, Matrix Computations, constrained LS via null-space basis.
+/// Ref: Pollock, S.; Rebholz, L. G. SIAM J. Sci. Comput. 2023, 45, A1571, Thm. 3.1;
+///      Golub, G. H.; Van Loan, C. F. Matrix Computations, 4th ed.; Johns Hopkins University
+///      Press: Baltimore, 2013; constrained LS via null-space basis.
 inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
                                        const double* weights, int anchor,
                                        double tikhonov_delta, double svd_rcond,
@@ -487,13 +483,12 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
 ///
 /// Output eigvecs: column j of eigenvectors[i*n+j] is the j-th eigvec.
 /// First na entries: physical eigvals (sorted ascending); last n-na entries:
-/// sentinel value (mu/sigma) with eigvec set to the S-null direction so
-/// c^T S c ~ 0 marks them as non-physical via the standard Mulliken test.
+/// sentinel value (mu/sigma) with eigvec set to the S-null direction, giving
+/// c^T S c ~ 0.
 ///
 /// H_in: row-major n*n symmetric (not destroyed). Eigenvalues are sized n; eigenvectors
-/// are n x n_out, holding the `n_out` leading columns the caller reads -- the physical
-/// roots up to n_out, then the null directions from column na on. The full n x n form is
-/// n_out = n.
+/// are n x n_out, holding only the `n_out` leading columns: physical roots up to n_out,
+/// then null directions from column na on. The full n x n form is n_out = n.
 /// s_evals/s_evecs are the S eigendecomposition and `comps` the block structure it came
 /// out of -- all three are what lapack_diagonalize_blocked returns.
 /// An S eigenvector is zero outside its own block, so X is block-structured and every
@@ -534,8 +529,7 @@ inline void generalized_diagonalize(double* H_in, int n,
     if (na > 0) {
         // Block c holds X_c[r, q] = U[comps[c][r], k] / sqrt(s[k]), b_c x p_c row-major,
         // k = active_idx[col_off[c] + q]. The reciprocal is formed once per column:
-        // x * (1/y) and x / y differ in the last ulp, and the SCF path downstream
-        // resolves that difference into iteration counts.
+        // x * (1/y) and x / y differ in the last ulp.
         std::vector<size_t> x_off(nb + 1, 0);
         for (int c = 0; c < nb; ++c)
             x_off[c + 1] = x_off[c] +

@@ -40,7 +40,7 @@ inline constexpr int kMinLevel = 1;
 inline constexpr int kMaxLevel = 5;
 
 namespace detail {
-/// Written once at REKS init, read everywhere after -- including from parallel regions.
+/// Set once before any parallel region reads it; no synchronization needed.
 inline int current = 2;
 }  // namespace detail
 
@@ -48,8 +48,6 @@ inline void set_level(int lvl) { detail::current = lvl; }
 
 inline int level() { return detail::current; }
 
-/// True when the run's level reaches `lvl`. Gate every print on this BEFORE the
-/// string is formed, and put the gate around the loop when a loop does the printing.
 inline bool reports(int lvl) { return detail::current >= lvl; }
 
 }  // namespace report

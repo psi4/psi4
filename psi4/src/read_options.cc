@@ -1766,24 +1766,23 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("REKS_SI_2SPIN", new ArrayType());
         /*- Cap on the number of SI states reported per SI cassette: one positive
             integer per cassette, in cassette order (entry i applies to the
-            cassette printed as K=i, which is ascending spin-manifold order and
-            need not match the typed order of SI_REKS_2SPIN). The SI Hamiltonian,
-            overlap and eigenproblem are always built at the full cassette
-            dimension and every root is found, so the reported states carry their
-            exact uncapped values; the cap then limits the state axis of
-            everything downstream of the eigensolve -- the adiabatic 1-RDM, the
-            permanent and transition dipoles, the oscillator strengths and the
-            per-state natural orbitals are computed for the reported states only,
-            not computed in full and then trimmed. It therefore governs run time
-            and memory, not just the printed tables and the per-state array
-            variables (and hence the wfn npy dump). Config-space arrays (SSR
-            HAMILTONIAN, SSR OVERLAP SPARSE, SSR 1-RDM DIABATIC SPARSE) stay at
-            full dimension. The per-state integrity table covers the reported states
-            for the same reason. An
-            entry may not exceed its cassette's dimension. Each array is clamped
-            to the bound of its own axis: the per-state tables and arrays to the
-            physical state count, which a geometry with a rank-deficient overlap
-            may push below the requested cap, and the eigenvector matrix to the
+            cassette printed as K=i, ascending spin-manifold order, not
+            necessarily the typed order of SI_REKS_2SPIN). The SI Hamiltonian,
+            overlap and eigenproblem are built at the full cassette dimension
+            with every root found: reported states carry exact uncapped
+            values. The cap limits the state axis of everything downstream of
+            the eigensolve -- the adiabatic 1-RDM, the permanent and transition
+            dipoles, the oscillator strengths, the per-state natural orbitals
+            and the per-state integrity table are computed for the reported
+            states only, not computed in full and then trimmed -- governing
+            run time and memory, not just the printed tables, the per-state
+            array variables and the wfn npy dump. Config-space arrays (SSR
+            HAMILTONIAN, SSR OVERLAP SPARSE, SSR 1-RDM DIABATIC SPARSE) stay
+            at full dimension. An entry may not exceed its cassette's
+            dimension. Each array is clamped to the bound of its own axis:
+            the per-state tables and arrays to the physical state count,
+            which a geometry with a rank-deficient overlap may push below
+            the requested cap, and the eigenvector matrix to the
             configuration dimension. Absent: all states reported.
             Alias: REKS_SI_REPORT_STATES (specify only one of the two; throws if
             both set). -*/

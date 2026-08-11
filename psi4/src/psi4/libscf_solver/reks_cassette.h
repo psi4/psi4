@@ -142,9 +142,8 @@ struct Cassette {
     int scheme()                const;
     int n_orbitals_per_geminal() const;
 
-    /// Off-diagonal SI-Hamiltonian coupling tables: pair coupling records,
-    /// FON-factor pool, and the FonSlot pool indexed by the factors.
-    /// Mapped blob root for KIND-1 offset resolution.
+    /// Off-diagonal SI-Hamiltonian coupling tables: pair coupling records and the
+    /// FON-factor pools they reference. Mapped blob root for KIND-1 offset resolution.
     const uint8_t* base() const { return catalog_.base; }
 
     /// Partner key of every pair, in CSR order; pair p of row K lies in
@@ -158,6 +157,9 @@ struct Cassette {
     coupling::PairValues pair_values(long long p, std::vector<int>& scratch) const {
         return catalog_.pair_values(p, scratch);
     }
+    /// fon_idx()[k] and fon_slot_idx()[k] are row ids into fon_pool()/fon_slot_pool().
+    /// fon_pool, fon_slot_pool and fon_slot_idx number rows over the whole catalog;
+    /// fon_idx() alone rebases to the catalog's bound sector.
     const FonFactor*              fon_pool() const;
     int                           n_fon_pool() const;
     const int*                    fon_idx() const { return catalog_.fon_idx(catalog_.base); }
@@ -166,22 +168,19 @@ struct Cassette {
 
     /// Global per-family DISTINCT-row pools, nullptr when the variant has no terms
     /// of that family. FOCK and ERI are column-decomposed into idx/val sub-pools
-    /// plus a per-row pack; the pack belongs to the SI phase, which passes it in.
+    /// plus a per-row pack.
     const coupling::FockIdxPart* fock_idxpart() const { return catalog_.fock_idxpart(catalog_.base); }
     const coupling::ValRow*      fock_valpart() const { return catalog_.fock_valpart(catalog_.base); }
     const coupling::EriIdxPart*  eri_idxpart()  const { return catalog_.eri_idxpart(catalog_.base); }
     const coupling::ValRow*      eri_valpart()  const { return catalog_.eri_valpart(catalog_.base); }
     const coupling::LagrTerm* lagr_row_pool() const { return catalog_.lagr_row_pool(catalog_.base); }
-    /// E channel global value pool.
     const coupling::ValRow*      e_val_pool()   const { return catalog_.e_val_pool(catalog_.base); }
-    /// S channel global DISTINCT-row pool.
     const coupling::ValRow*      s_row_pool()   const { return catalog_.s_row_pool(catalog_.base); }
-    /// Coefficient palette every value row of the catalog names.
+    /// Coefficient palette, numbered over the whole catalog (not per-family).
     const Coeff*                 coeff_pool()   const { return catalog_.coeff_pool(catalog_.base); }
 
-    /// RDM block index: one row per live (key_i <= key_j) block, sorted on the key
-    /// pair. Blocks absent from it are identically zero. K_i is the CSR row of
-    /// rdm_row_ptr covering the row, so only K_j is stored.
+    /// RDM block index: one row per live (key_i <= key_j) block, sorted on the
+    /// key pair. Blocks absent from it are identically zero.
     const RdmRow* rdm_elems()   const { return catalog_.rdm_elems(catalog_.base); }
     const int*    rdm_row_ptr() const { return catalog_.rdm_row_ptr(catalog_.base); }
     int           n_rdm_elems() const { return catalog_.data->n_rdm_elems; }
@@ -210,10 +209,10 @@ struct Cassette {
         return total;
     }
 
-    /// Install the multi-sector partition from the host's declared-sector list.
-    /// positions[s] = positions into K_indices belonging to run sector s (empty
-    /// allowed). n_gen_per_sector[s] = that sector's generation count. Rebuilds
-    /// the per-sector active-geminal tables; the whole-pool aggregate is untouched.
+    /// Install the multi-sector partition: positions[s] = positions into K_indices
+    /// belonging to run sector s (empty allowed); n_gen_per_sector[s] = that
+    /// sector's generation count. Rebuilds the per-sector active-geminal tables;
+    /// the whole-pool aggregate is untouched.
     void install_sector_partition(std::vector<std::vector<int>> positions,
                                   const std::vector<int>&      n_gen_per_sector);
 
@@ -248,8 +247,8 @@ struct Cassette {
         return n_catalog_microstates() + n_extra_microstates();
     }
 
-    /// Declared run-sector count of this pool (1 at construction; the host installs
-    /// the multi-sector count from its declared-sector list).
+    /// Declared run-sector count of this pool (1 at construction;
+    /// install_sector_partition may install more).
     int n_sectors() const { return static_cast<int>(sector_config_pos.size()); }
     /// Positions into K_indices/K_weights whose config belongs to run sector s.
     const std::vector<int>& sector_config_positions(int s) const {
@@ -265,7 +264,7 @@ struct Cassette {
 };
 
 /// How far this cassette's pairs reach into each selector column, in rows counted from
-/// its sector's first row. Feeds decode_selector_packs; see SelectorDemand.
+/// its sector's first row.
 SelectorDemand selector_demand(const Cassette& cassette);
 
 /// Builds a Cassette over K_indices from catalog. SA role unions each config's

@@ -132,7 +132,9 @@ public:
     // Single-start Newton descent on the box [LB, UB]^ndim. Per iter:
     //   g = grad(x),  dx = -H_reg^{-1} g  (eigenvalue-regularized, or raw NR),
     //   x <- clamp(x + alpha dx)          (alpha from line search, or alpha = 1).
-    // Converge on masked ||g|| < gradient_tol or ||dx|| < convergence_tol.
+    // Converges on masked ||g|| < gradient_tol, ||dx|| < convergence_tol, or
+    // predicted |dE| < energy_tol_factor*eps*max(1,|E|); an exact zero step
+    // exits non-converged.
     MicroSolverResult solve(const FONObjective& obj,
                             const std::vector<double>& start,
                             const MicroSolverConfig& cfg) {
@@ -187,8 +189,7 @@ public:
             }
 
             // dE_lin = sum_i grad[i] * (clamp(x_i+dx_i, LB, UB) - x_i): first-order
-            // energy change of the box-clamped trial step. Below dE_tol no trial can
-            // resolve a further decrease in double precision; exit as converged.
+            // energy change of the box-clamped trial step.
             if (cfg.energy_tol_factor > 0.0) {
                 double dE_lin = 0.0;
                 for (int i = 0; i < ndim_; ++i) {
@@ -237,8 +238,6 @@ public:
                 result.history.push_back(info);
             }
 
-            // Zero-norm step is a stalled line search at a non-stationary point, not
-            // convergence; the actual_step_norm > 0.0 guard excludes it.
             if (cfg.convergence_tol > 0.0 && actual_step_norm > 0.0 &&
                 actual_step_norm <= cfg.convergence_tol) {
                 result.energy = E_current;
@@ -247,9 +246,6 @@ public:
                 return result;
             }
 
-            // Zero step leaves x unchanged: an exact fixed point that would repeat
-            // forever. The energy-tolerance exit above already covers the resolution
-            // floor, so this is a stall at a non-stationary point.
             if (actual_step_norm == 0.0) {
                 result.energy = E_current;
                 result.converged = false;

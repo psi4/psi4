@@ -47,9 +47,8 @@ std::vector<T> sorted_unique_from_set(const std::set<T>& s) {
     return std::vector<T>(s.begin(), s.end());
 }
 
-// Ids stamped in a dense byte map, read out ascending. The map replaces a set over the
-// same universe: the catalog bounds every id it emits (geminals by n_geminals, deltas by
-// n_delta_specs), so a stamp costs one store where a tree costs a rebalancing insert.
+// Ids stamped in a dense byte map, read out ascending; ids are bounded by the
+// catalog (geminals by n_geminals, deltas by n_delta_specs).
 std::vector<int> sorted_unique_from_stamps(const std::vector<uint8_t>& stamps) {
     std::vector<int> out;
     for (size_t i = 0; i < stamps.size(); ++i)
@@ -86,7 +85,6 @@ Cassette make_cassette(Catalog                 catalog,
 
     const uint8_t* base = catalog.base;
 
-    // Global config id -> position in K_indices, over the span the ids cover.
     if (!c.K_indices.empty()) {
         const auto mm = std::minmax_element(c.K_indices.begin(), c.K_indices.end());
         c.K_lo_ = *mm.first;
@@ -195,11 +193,10 @@ SelectorDemand selector_demand(const Cassette& cassette) {
     const int* key_j   = cassette.pair_key_j();
     if (row_ptr == nullptr || key_j == nullptr) return d;
 
-    // Same walk the H build makes: pairs are stored once, in the row of the lower key,
-    // so one pass over the cassette's rows reaches every coupled pair exactly once.
-    // Rows are independent and a maximum folds in any order, so each thread keeps its own
-    // pair of maxima and merges at the end. Row lengths vary by more than an order of
-    // magnitude, hence dynamic scheduling.
+    // Pairs are stored once, in the row of the lower key; one pass over the
+    // cassette's rows reaches every coupled pair. Rows are independent, so each
+    // thread keeps its own pair of maxima and merges at the end; row lengths vary
+    // by more than an order of magnitude, hence dynamic scheduling.
     const int n = static_cast<int>(cassette.K_indices.size());
 #pragma omp parallel
     {

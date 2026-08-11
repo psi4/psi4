@@ -53,8 +53,7 @@ void compute_weights(const studio::Reel&       reel,
     const int n_micro_total = sa_cassette.n_total_microstates();
     C_L.assign(static_cast<size_t>(n_micro_total), 0.0);
 
-    // C_K scratch holds catalog-L weights only (compute_C_L writes catalog
-    // microstates); the extra determinants get a constant weight below.
+    // C_K scratch holds only the catalog-L weights (compute_C_L's write range).
     thread_local std::vector<double> C_K;
     if (static_cast<int>(C_K.size()) < n_catalog) C_K.resize(n_catalog);
     for (int s = 0; s < sa_cassette.n_sectors(); ++s) {
@@ -84,17 +83,12 @@ double compute_E_SA(const studio::Cassette&      sa_cassette,
 /// Effective FON for every active orbital, exact from the SA ensemble:
 ///   f_i = (1/2) * [ sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
 ///                 + sum_e w_e^extra * (alpha[i] + beta[i]) ]
-/// `f_eff` is resized to n_active_orbitals. C_L^(K) is evaluated once per config
-/// and reused across orbitals.
 static void compute_all_f_eff(const studio::Cassette&                 sa_cassette,
                               const std::vector<studio::FONSnapshot>& fon_state,
                               std::vector<double>&                    f_eff) {
     const int n_micro  = sa_cassette.n_catalog_microstates();
     const int n_active = sa_cassette.n_active_orbitals();
 
-    // Per-config C_K depends only on the sector's fons, evaluated once and reused
-    // across orbitals. f_eff is zeroed once; each sector's configs then add their
-    // occupation contribution.
     thread_local std::vector<double> C_K;
     if (static_cast<int>(C_K.size()) < n_micro) C_K.resize(n_micro);
 
@@ -178,9 +172,6 @@ void build_base_densities(const studio::Cassette&   cassette,
     for (int i = 0; i < n_active; ++i)
         h[i] = C_DDOT(nso, C_act.data() + i, n_active, T.data() + i, n_active);
 
-    // D_p = D_core + sum_{i in p} c_i c_i^T, so its one-electron trace is the
-    // core trace plus one scalar per occupied active orbital. Bit i of pattern p
-    // set -> active orbital i is occupied.
     for (int p : referenced_bitmasks) {
         if (p == 0) continue;  // core-only pattern handled above
         double e1 = e1_core;
@@ -209,14 +200,14 @@ void build_jk_cache(
     const int n_active  = cassette.n_active_orbitals();
 
     double** Cp = Ca->pointer(0);
-    // Persistent Reel buffers (run-constant shapes), refilled from Ca each iter.
+    // Persistent Reel buffer (run-constant shape), refreshed from Ca on entry.
     SharedMatrix C_core;
     if (Ncore > 0) {
         if (!reel.C_core_buffer)
             reel.C_core_buffer = std::make_shared<Matrix>("C_core", nso, Ncore);
         C_core = reel.C_core_buffer;
         double** Ccp = C_core->pointer(0);
-        // Core MOs are Ca columns [0, Ncore), so each row is a contiguous prefix.
+        // Core MOs are Ca columns [0, Ncore).
         for (int mu = 0; mu < nso; ++mu)
             std::memcpy(Ccp[mu], Cp[mu], static_cast<size_t>(Ncore) * sizeof(double));
     }
@@ -413,10 +404,7 @@ void build_microstate_xc(
         ar_b[idx] = reel.Vxc_arows_b_L[L];
     }
 
-    // Grid-direct microstate XC: MO active-rows/diagonal/energy/self-trace per L, and
-    // the single C_L-weighted AO back-projection Sum_L C_L V_xc^L for the F_acc bulk.
-    // Closed-shell microstates pass through unrestricted (alpha==beta) -- numerically
-    // identical to the restricted KS potential, one code path.
+    // Closed-shell microstates (alpha==beta) go through the same unrestricted call.
     uv_potential->compute_V_microstates_mo(
         Ca_full, Ncore, n_active, active_mo, occ_a, occ_b, cl,
         ar_a, ar_b, di_a, di_b, tra, trb, exc, reel.V_acc_xc_a, reel.V_acc_xc_b, need_diag,
@@ -448,8 +436,7 @@ void build_sa_focks_MO(
     int                                mo_width) {
     timer_on("REKS: SA Fock AO->MO transform");
     const int n_active = sa_cassette.n_active_orbitals();
-    // Column of active orbital i inside the window; the window always covers the
-    // active block, so the active diagonal and the SI block are addressable here.
+    // act_col + i: column of active orbital i inside the window [mo_lo, mo_lo + mo_width).
     const int act_col = Ncore - mo_lo;
 
     // Fixed Fock-basis MOs snapshot for the AO->MO transform, not the live Ca_.
@@ -476,7 +463,6 @@ void build_sa_focks_MO(
     const int slot_wK = slot_K + (pol.apply_K ? n_active : 0);
     const int n_slot  = slot_wK + (pol.apply_wK ? n_active : 0);
 
-    // The slot diagonals outlive the call: they are the pair ERIs (qq|kk)/(qk|qk).
     // transform_slot writes every entry it declares.
     const size_t n_diag = need_full_diag ? static_cast<size_t>(n_slot) * Mn : 0;
     if (reel.slot_diag.size() < n_diag) reel.slot_diag.resize(n_diag);
@@ -499,15 +485,13 @@ void build_sa_focks_MO(
     // MO diagonal_q = sum_mu C[mu,q] (M C)[mu,q], active rows = C_active^T (M C) over the
     // MO columns [mo_lo, mo_lo + mo_width); the off-diagonal bulk is never materialized.
     // need_full_diag=false: active rows are the n_active x nso half-transform C_active^T M
-    // projected onto that window, its active diagonal entries sit at column act_col + i,
-    // and the core block collapses to one trace.
+    // projected onto that window; its active diagonal entries sit at column act_col + i.
     auto transform_slot = [&](int slot, const SharedMatrix& M) {
         double** Mp = M->pointer(0);
         double* arows = slot_arows.data() + static_cast<size_t>(slot) * n_active * mo_width;
         if (need_full_diag) {
             C_DGEMM('N', 'N', N, Mn, N, 1.0, Mp[0], N, Cp[0], Mn, 0.0, Tp[0], N);
-            // diag_q = sum_mu C[mu,q] (M C)[mu,q], accumulated mu-outer so both operands
-            // and the accumulator run at unit stride.
+            // mu-outer accumulation keeps both operands and the accumulator at unit stride.
             double* d = slot_diag + static_cast<size_t>(slot) * Mn;
             std::fill(d, d + Mn, 0.0);
             for (int mu = 0; mu < N; ++mu) {
@@ -543,18 +527,16 @@ void build_sa_focks_MO(
     if (pol.apply_wK)
         for (int i = 0; i < n_active; ++i) transform_slot(slot_wK + i, reel.wK_act[i]);
 
-    // Spin active-occupation weight scratch (0/1), refilled per microstate.
     std::vector<double> w_ab(n_active);
 
-    // Every (L, spin) output is the same weighted sum of the same slot transforms,
-    // so a chunk of the list is one product, row 2*j = alpha, row 2*j+1 = beta:
-    //   Out(2 nc x W) = Coef(2 nc x n_slot) Slot(n_slot x W),  W = mo_width or arow_w.
+    // Every (L, spin) output is the same weighted sum of the same slot transforms:
+    //   Out(2 nc x W) = Coef(2 nc x n_slot) Slot(n_slot x W),  W = mo_width or arow_w,
+    //   row 2*j = alpha, row 2*j+1 = beta.
     const int    nL     = static_cast<int>(microstate_Ls.size());
     const size_t arow_w = static_cast<size_t>(n_active) * mo_width;
     const int    n_act2 = n_active * n_active;
 
-    // The staging buffers scale with the chunk, not with the work list, so a pool of
-    // any size costs the same transient.
+    // Staging buffers are sized to a chunk of nc microstates, bounded by kStageBytes.
     constexpr size_t kStageBytes = 8u << 20;
     const size_t row_w = arow_w + (need_full_diag ? static_cast<size_t>(Mn) : 0);
     int chunk = static_cast<int>(kStageBytes / (2 * row_w * sizeof(double)));
@@ -637,8 +619,6 @@ void build_sa_focks_MO(
         for (int j = 0; j < nc; ++j) {
             const int L = microstate_Ls[base + j];
 
-            // E_F* carries tr(D . (H+J-K)) plus tr(D.V_xc): V_xc never enters the AO
-            // Fock, only the MO diagonal and active rows added below.
             reel.E_Fa_L[L] = emit_spin(2 * j, w_a_L[j].data(), reel.F_MO_diag_a_L[L].data(),
                                        reel.F_MO_arows_a_L[L]->pointer(0)[0]);
             reel.E_Fb_L[L] = emit_spin(2 * j + 1, w_b_L[j].data(), reel.F_MO_diag_b_L[L].data(),
@@ -648,7 +628,7 @@ void build_sa_focks_MO(
                 reel.E_Fb_L[L] += reel.tr_D_Vxc_b_L[L];
 
                 // Grid-direct XC: add the per-microstate MO diagonal + active rows of
-                // C^T V_xc^L C into the MO Fock, which already holds the (H+J-K) part.
+                // C^T V_xc^L C into the MO Fock, which already holds the H+J-K-wK part.
                 const double* Vxa = reel.Vxc_arows_a_L[L]->pointer(0)[0];
                 const double* Vxb = reel.Vxc_arows_b_L[L]->pointer(0)[0];
                 if (need_full_diag) {
@@ -669,8 +649,8 @@ void build_sa_focks_MO(
                 C_DAXPY(arow_w, 1.0, Vxb, 1, reel.F_MO_arows_b_L[L]->pointer(0)[0], 1);
             }
 
-            // Active block of the spin difference, the SI Hamiltonian's only per-L
-            // Fock read. Appended on first build, overwritten on every later one.
+            // Active block of the spin difference. Appended on first build,
+            // overwritten on every later one.
             int aa_row = reel.fock_aa_row[L];
             if (aa_row < 0) {
                 aa_row = static_cast<int>(reel.fock_aa.size() / n_act2);
@@ -701,9 +681,8 @@ void fill_missing_si_focks(
     const std::vector<int>&            active_mo,
     psi::JK&                           jk,
     const SharedMatrix&                H) {
-    // One pass over the union of the SI cassettes' missing L: the per-L outputs are
-    // independent, and build_sa_focks_MO pays its AO->MO transform once per call.
-    std::set<int> built;  // cross-cassette dedup
+    // L_to_build: union of the SI cassettes' missing L; per-L outputs are independent.
+    std::set<int> built;
     std::vector<int> L_to_build;
     for (const studio::Cassette& si_cassette : si_cassettes) {
         for (int L : si_cassette.microstates()) {
@@ -714,9 +693,6 @@ void fill_missing_si_focks(
     }
     if (L_to_build.empty()) return;
 
-    // These microstates are outside every SCF consumer of the per-L Fock: the SI
-    // Hamiltonian reads their active block alone, so their rows carry the active MO
-    // window and no MO diagonal at all.
     const int n_active = sa_cassette.n_active_orbitals();
 
     // Post-SCF call: V_acc_xc is written but discarded (F_acc is SCF-only); the
@@ -725,10 +701,9 @@ void fill_missing_si_focks(
                               uv_potential, Ca_full, active_mo, reel.C_L, /*need_diag=*/false,
                               /*mo_lo=*/Ncore, /*mo_width=*/n_active);
 
-    // Core density over Ca_full, the MO snapshot the AO->MO transform reads.
-    // reel.D_core is built from the live Ca_, which is a different matrix here.
-    // temp_buffer is the transform's nso x nso scratch, which the windowed path
-    // leaves unwritten.
+    // Local D_core over Ca_full (not reel.D_core, built from the live Ca_).
+    // Stored in temp_buffer; the windowed transform below (need_full_diag=false)
+    // leaves it unwritten.
     SharedMatrix D_core;
     if (Ncore > 0) {
         const int N  = Ca_full->rowspi()[0];
@@ -743,7 +718,7 @@ void fill_missing_si_focks(
                       /*mo_lo=*/Ncore, /*mo_width=*/n_active);
 
     // The active block now lives in reel.fock_aa; nothing reads these microstates'
-    // rows again, so they go back before the SI Hamiltonian starts.
+    // rows again.
     for (int L : L_to_build) {
         reel.F_MO_arows_a_L[L].reset();
         reel.F_MO_arows_b_L[L].reset();
@@ -797,8 +772,7 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
     const int n_pairs        = sa_cassette.n_lagrangian_pairs();
     double**  F              = F_reks_MO->pointer(0);
 
-    // f_eff is independent of L (depends only on reel.fon_state); precompute
-    // all active orbitals in one pass.
+    // f_eff is independent of L (depends only on reel.fon_state).
     std::vector<double> f_eff;
     compute_all_f_eff(sa_cassette, reel.fon_state, f_eff);
     std::vector<int>    act(n_active);
@@ -819,9 +793,7 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
     //   active-active (i<j)  : C_L (n_s[i]-n_s[j]) sign(f_eff[i]-f_eff[j]) * F_arows_s[i][aj]
     // summed over spin s in {a,b}. Singular 1/f_eff and 1/omf gated at FON_THRESHOLD.
     //
-    // Iterate the active pool's microstates, not the catalog. An inactive L
-    // cannot contribute (its C_L is zero by construction); dropping the
-    // catalog-bound tail is exact identity.
+    // L ranges over sa_cassette.microstates(); C_L is zero outside that set.
     for (int L : sa_cassette.microstates()) {
         const auto&   micro = sa_cassette.microstate(L);
         const double  Cl    = C_L[L];
@@ -892,8 +864,7 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
         }
     }
 
-    // Uniform-weight bulk (core-core, virt-virt, core-virt) = 0.5 * F_acc_MO,
-    // F_acc_MO = transform of Sum_L C_L (Fa_AO_L + Fb_AO_L).
+    // Uniform-weight bulk (core-core, virt-virt, core-virt) = 0.5 * F_acc_MO.
     {
         double** Facc = reel.F_acc_MO->pointer(0);
         for (int i = 0; i < Ncore; ++i)
@@ -907,7 +878,7 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
                 F[i][j] += 0.5 * Facc[i][j];
     }
 
-    // Tiled so each transposed write stays inside one tile's cache lines.
+    // Symmetrize F (lower triangle from upper) in kTile x kTile blocks.
     constexpr int kTile = 64;
     for (int i0 = 0; i0 < N; i0 += kTile) {
         const int i1 = std::min(i0 + kTile, N);

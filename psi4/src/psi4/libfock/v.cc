@@ -3052,8 +3052,7 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
     const int max_points = grid_->max_points();
     if (Ca_full->rowspi()[0] != nbf_)
         throw PSIEXCEPTION("UV::compute_V_microstates_mo: Ca_full row count must equal nbf.");
-    // The thread back-projections are reduced into V_acc as one flat range, so its rows must be
-    // exactly nbf wide.
+    // V_acc accumulates the per-thread back-projections as one flat nbf x nbf range.
     if (V_acc_a->rowspi()[0] != nbf_ || V_acc_a->colspi()[0] != nbf_ ||
         V_acc_b->rowspi()[0] != nbf_ || V_acc_b->colspi()[0] != nbf_)
         throw PSIEXCEPTION("UV::compute_V_microstates_mo: V_acc must be nbf x nbf.");
@@ -3066,18 +3065,14 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
     if (need_diag && mo_width != nmo)
         throw PSIEXCEPTION("UV::compute_V_microstates_mo: the MO diagonal is defined over all "
                            "nmo columns, so need_diag requires the full-row window.");
-    // The weighted-AO active rows exist only to be projected onto the requested MO window.
-    // When that window is the active block, the projection is already carried by the block
-    // loop's own MO quantities (chi over the active columns, and TAwide, which is the Tap
-    // potential in that same basis), so the rows accumulate projected and the AO-wide buffer
-    // -- the one that scales as n_micro * nbf per thread -- is never formed. A wider window
-    // has no such shortcut and still accumulates in AO.
+    // project_in_block: the MO window equals the active block, so the weighted-AO rows
+    // accumulate directly in the nact-wide active basis instead of the nbf_-wide AO buffer.
     const bool project_in_block = (mo_lo == Ncore && mo_width == nact);
     const int  acc_w = project_in_block ? nact : nbf_;
     for (int L = 0; L < n_micro; ++L) {
         if ((int)occ_alpha[L].size() != n_p || (int)occ_beta[L].size() != n_p)
             throw PSIEXCEPTION("UV::compute_V_microstates_mo: occupation length must equal Ncore+n_active.");
-        // The MO projection overwrites arows wholesale, which covers the buffer only at this shape.
+        // arows is overwritten wholesale by the MO projection; it must match this shape exactly.
         if (arows_a[L]->rowspi()[0] != nact || arows_a[L]->colspi()[0] != mo_width ||
             arows_b[L]->rowspi()[0] != nact || arows_b[L]->colspi()[0] != mo_width)
             throw PSIEXCEPTION("UV::compute_V_microstates_mo: every arows must be "
@@ -3089,10 +3084,9 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
         if (active_mo[i] != Ncore + i)
             throw PSIEXCEPTION("UV::compute_V_microstates_mo: active MOs must be contiguous (active_mo[i]==Ncore+i).");
 
-    // Distinct spin strings: a channel density depends only on its occupation vector, so
-    // n_strings (distinct vectors) is typically far fewer than 2*n_micro. Each string's
-    // density is accumulated once per block and shared by every microstate channel that
-    // carries it.
+    // Distinct spin strings: a channel density depends only on its occupation vector.
+    // Each string's density is accumulated once per block and shared by every microstate
+    // channel that carries it.
     std::vector<std::vector<double>> string_occ;
     std::vector<int> str_a(n_micro), str_b(n_micro);
     {
@@ -3132,8 +3126,7 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
     chunk = std::min(chunk, n_micro);
     const int max_slices = 2 * chunk;
 
-    // Zero outputs and E1 accumulators. The arows are overwritten wholesale by the MO projection
-    // after the sweep (beta=0), or copied from alpha for a closed microstate.
+    // Zero outputs and E1 accumulators.
     for (int L = 0; L < n_micro; ++L) {
         diag_a[L].assign(need_diag ? nmo : 0, 0.0);
         diag_b[L].assign(need_diag ? nmo : 0, 0.0);
@@ -3141,7 +3134,8 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
     }
     V_acc_a->zero(); V_acc_b->zero();
 
-    // Weighted-AO active rows, reduced over threads; projected to MO once after the sweep.
+    // Weighted-AO active rows (already the active MO block when project_in_block), reduced
+    // over threads and moved into arows once after the sweep.
     ms_scratch_.wa_a_all.assign((size_t)n_micro * nact * acc_w, 0.0);
     ms_scratch_.wa_b_all.assign((size_t)n_micro * nact * acc_w, 0.0);
     std::vector<double>& wa_a_all = ms_scratch_.wa_a_all;
@@ -3209,28 +3203,28 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
                 ts.SDgam = std::make_shared<Matrix>("SDgam", nsd, max_points);
             }
             if (ansatz >= 2) ts.SDtau = std::make_shared<Matrix>("SDtau", nsd, max_points);
-            // Chunk scratch: TapWide holds the chunk's channel slices side by side (slice j at
-            // column offset j*nlocal); TAwide holds the same slices projected onto the active
-            // MO basis. M1w/M2S hold the results of the batched active-row GEMMs, which stop
-            // at the local AO index:
+            // Chunk scratch: TAwide holds the chunk's channel slices projected onto the active
+            // MO basis (slice j at column offset j*nact). Outside project_in_block, TapWide
+            // holds the same slices side by side in local AO (slice j at column offset
+            // j*nlocal), and M1w/M2S hold the results of the batched active-row GEMMs, which
+            // stop at the local AO index:
             //   wa_s(L)[i][nu] = sum_P chi_act[P][i] TapWide_s(L)[P][nu]
             //                  + sum_P TAwide_s(L)[P][i] phi[P][nu]
-            // Cloc holds the local AO rows of Ca; wa_s(L) accumulates in global AO and is
-            // projected to MO (multiplied by Ca) after the block loop.
-            // One column block per channel slice, unless the projected path is taken: there
-            // the Tap row feeds only the E1 accumulator inside the same loop, never a later
-            // reader, so every slice writes the same block and it stays cache-resident.
+            // Cloc holds the local AO rows of Ca; wa_s(L) accumulates in global AO there and is
+            // projected to MO (multiplied by Ca) after the block loop. project_in_block instead
+            // accumulates the active block directly from chi_act and TAwide (M2S unused; see the
+            // GEMM below), reusing one TapWide column block per point since each Tap row is
+            // consumed by the E1 accumulator in the same loop.
             ts.TapWide = std::make_shared<Matrix>("TapWide", max_points,
                                                   max_functions * (project_in_block ? 1 : max_slices));
             // Row per channel slice: the four Tap coefficients (a0, ax, ay, az) of each point.
-            // The active-row pass reads back only the chunk it just wrote, so one chunk of rows
-            // is enough; the MO diagonal re-reads every slice of the block in one GEMM and is
-            // the only caller that needs the block-wide extent.
+            // Vcof rows: chunk-wide (max_slices), or block-wide (2*n_micro) for the MO
+            // diagonal, which re-reads every slice of the block in one GEMM.
             ts.Vcof = std::make_shared<Matrix>("Vcof", need_diag ? 2 * n_micro : max_slices,
                                                ncof * max_points);
             ts.TAwide = std::make_shared<Matrix>("TAwide", max_points, n_active * max_slices);
-            // Per slice M1w holds either an AO-local row (nlocal) or the projected active
-            // block (nact), so its row carries the wider of the two for every slice.
+            // Per slice, M1w holds either an AO-local row (nlocal) or the projected active
+            // block (nact).
             ts.M1w = std::make_shared<Matrix>("M1w", n_active,
                                               std::max(max_functions, nact) * max_slices);
             ts.M2S = std::make_shared<Matrix>("M2S", n_active * max_slices, max_functions);
@@ -3251,7 +3245,7 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
             ts.bworker = functional_->build_worker();
             ts.bworker->set_max_points(bpts);
             ts.bworker->allocate();
-            // Per-L accumulators (flat): weighted-AO active rows n_micro*nact*nbf, and the MO
+            // Per-L accumulators (flat): weighted-AO active rows n_micro*nact*acc_w, and the MO
             // diagonal n_micro*nmo, which stays unallocated when no diagonal is wanted.
             ts.waA.resize((size_t)n_micro * nact * acc_w);
             ts.waB.resize((size_t)n_micro * nact * acc_w);
@@ -3273,8 +3267,6 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
 
     double** Ca_p = Ca_full->pointer();
 
-    // need_diag distinguishes the NK-probe pass (narrowed chi, no full MO diagonal) from the
-    // ordinary SCF pass; the two are timed under separate labels.
     const char* t_grid = need_diag ? "REKS: xc_grid[full]" : "REKS: xc_grid[probe]";
     const char* t_proj = need_diag ? "REKS: xc_proj[full]" : "REKS: xc_proj[probe]";
 
@@ -3406,8 +3398,8 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
             int sbase = 0;  // slices staged so far in this block
             for (int c0 = 0; c0 < n_micro; c0 += chunk) {
                 const int nc = std::min(chunk, n_micro - c0);
-                // Vcof row of slice sbase + s. The block-wide layout is kept only for the
-                // MO diagonal, which reads the whole block back at once.
+                // vbase: Vcof rows are addressed block-wide (offset sbase) only for the MO
+                // diagonal; otherwise rows are chunk-local (offset 0).
                 const int vbase = need_diag ? sbase : 0;
 
                 // Pack stacked functional inputs (slot j = microstate c0+j).
@@ -3433,8 +3425,8 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
                     }
                 }
 
-                // One functional evaluation for the whole chunk; the functional is pointwise,
-                // so stacked slices give the per-microstate values verbatim.
+                // One functional evaluation for the whole chunk: the functional is pointwise,
+                // stacked slices give the per-microstate values.
                 auto& bvals = bworker->compute_functional(bin, nc * npoints);
                 double* zk = bvals["V"]->pointer();
                 double* v_rho_a = bvals["V_RHO_A"]->pointer();
@@ -3444,7 +3436,7 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
                 if (ansatz >= 1) { v_gamma_aa=bvals["V_GAMMA_AA"]->pointer(); v_gamma_ab=bvals["V_GAMMA_AB"]->pointer(); v_gamma_bb=bvals["V_GAMMA_BB"]->pointer(); }
                 if (ansatz >= 2) { v_tau_a=bvals["V_TAU_A"]->pointer(); v_tau_b=bvals["V_TAU_B"]->pointer(); }
 
-                int ns = 0;  // channel slices staged in TapWide for the batched arows GEMMs
+                int ns = 0;  // channel slices staged this chunk for the batched arows GEMMs
 
                 for (int j = 0; j < nc; ++j) {
                     const int L = c0 + j;
@@ -3586,8 +3578,6 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
 
                 // Point-major pass over the chunk's slices, q = Ncore+i:
                 //   TAwide[P][sj,i] = a0 chi[P][q] + a.grad chi[P][q]
-                // and, when needed, the same combination folds into the full-MO diagonal:
-                //   V_qq += 2 chi[P][q] (a0 chi[P][q] + a.grad chi[P][q])
                 for (int P = 0; P < npoints; ++P) {
                     const double* ch = chi[P];
                     const double* cx = (ansatz >= 1) ? chix[P] : nullptr;
@@ -3612,8 +3602,9 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
 
                 // meta contribution: sum_d (v_tau w) chi_d_i chi_d_q, d = x,y,z.
                 // Sd[P][i] = (v_tau w) chi_d[P][Ncore+i] carries the point weight on the active
-                // side; the active-row GEMM contracts Sd against phi_d into waL. The diagonal
-                // (need_diag only) adds the per-point term (v_tau w) chi_d[P][q]^2 directly, no GEMM.
+                // side; the active-row GEMM contracts Sd against phi_d (chid_act in the projected
+                // block) into waL. The diagonal (need_diag only) adds the per-point term
+                // (v_tau w) chi_d[P][q]^2 directly, no GEMM.
                 if (ansatz >= 2) {
                     for (int j = 0; j < nc; ++j) {
                         const int L = c0 + j;
@@ -3782,8 +3773,8 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
 #pragma omp critical
         {
             // A closed microstate never writes its beta weighted-AO block, and no diagonal is
-            // written at all when none is wanted; those stay at the +0.0 they were reset to, so
-            // their reduction is skipped rather than added.
+            // written when none is wanted; both stay at the 0.0 they were reset to, and the
+            // reduction below skips them.
             const size_t wl = (size_t)nact * acc_w;
             C_DAXPY((size_t)n_micro * wl, 1.0, waA, 1, wa_a_all.data(), 1);
             for (int L = 0; L < n_micro; ++L) {
@@ -3801,9 +3792,10 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
     timer_off(t_grid);
 
     timer_on(t_proj);
-    // MO projection of the weighted-AO active rows: arows = wa Ca. wa_*_all is laid out as
-    // (n_micro*nact) x nbf, so a contiguous run of microstates is a row range: one GEMM per
-    // run, its flat result split across the run's per-microstate arows.
+    // MO projection of the weighted-AO active rows: arows = wa Ca. wa_*_all is
+    // (n_micro*nact) x acc_w; project_in_block copies it straight into arows (already the
+    // active block), otherwise a contiguous run of microstates is one GEMM against Ca
+    // columns [mo_lo, mo_lo+mo_width), its flat result split across the run's arows.
     sc.proj.resize(project_in_block ? 0 : (size_t)n_micro * nact * mo_width);
     std::vector<double>& proj = sc.proj;
     auto project_run = [&](double* wa, std::vector<SharedMatrix>& arows, int L0, int nL) {
@@ -3821,8 +3813,8 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
                     arows[L0 + L]->pointer()[0], 1);
     };
     project_run(wa_a_all.data(), arows_a, 0, n_micro);
-    // Closed-shell beta is mirrored from alpha below and its weighted-AO block stays zero, so
-    // beta runs over the stretches of consecutive open microstates only.
+    // Closed-shell beta is mirrored from alpha below (its weighted-AO block stays zero);
+    // project_run here runs only over the stretches of consecutive open microstates.
     for (int L0 = 0; L0 < n_micro;) {
         if (closed_ms[L0]) { ++L0; continue; }
         int L1 = L0;
@@ -3831,7 +3823,7 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
         L0 = L1;
     }
 
-    // Closed-shell RHO convention: RHO_A = RHO_B = nq_total, reader halves each.
+    // Closed-shell RHO convention: RHO_A = RHO_B = nq_total.
     const double nq_total = std::accumulate(nqT.begin(), nqT.end(), 0.0);
     quad_values_["RHO_A"] = nq_total;
     quad_values_["RHO_B"] = nq_total;
@@ -3842,9 +3834,6 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
         arows_b[L]->copy(arows_a[L]);
         if (need_diag) diag_b[L] = diag_a[L];
     }
-
-    // Without need_diag no MO diagonal is produced: its active entries are the diagonal
-    // of the active rows, which the caller already holds.
 
     for (int L = 0; L < n_micro; ++L)
         if (std::isnan(E_xc[L]))

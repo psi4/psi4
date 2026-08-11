@@ -46,8 +46,8 @@ namespace psi {
 namespace reks {
 
 /// @class OrbitalDIISEngine
-/// @brief Orbital-rotation DIIS for REKS SCF (Ionova, Carter, J. Chem. Phys. 1995, 102, 1251;
-///        r-GDIIS: Sethio et al. J. Phys. Chem. A 2024, 128, 2472).
+/// @brief Orbital-rotation DIIS for REKS SCF (Ionova, I. V.; Carter, E. A. J. Chem. Phys. 1995,
+///        102, 1251; r-GDIIS: Sethio, D. et al. J. Phys. Chem. A 2024, 128, 2472).
 ///
 /// Extrapolates non-redundant skew-symmetric rotation generators kappa. The
 /// error space has no virt-virt or core-core blocks (gauge-free).
@@ -463,17 +463,16 @@ class OrbitalDIISEngine {
     /// Build Ca_new = Ca_ref * exp(K_cum) using Pade-4 with scaling/squaring.
     ///
     /// K is skew with an identically zero (virt,virt) block, K = [[A, B], [-B^T, 0]] over
-    /// O = [0, first_virt) and V. Its range therefore lies in span(e_O) + range(B), of
-    /// dimension at most r = 2*no with no = |O| = Ncore + n_act. On that invariant subspace
+    /// O = [0, first_virt) and V. Its range lies in span(e_O) + range(B), of dimension at
+    /// most r = 2*no with no = |O| = Ncore + n_act. On that invariant subspace
     ///
     ///   exp(K) = I + U (exp(T) - I) U^T,   T = U^T K U   (r x r, skew)
     ///
     /// is exact, with U = [[I_no, 0], [0, Qb]] and Qb an orthonormal basis of range(B^T),
-    /// nv x m. That turns an nmo x nmo exponential into an r x r one and, for
-    /// Ca_ref exp(K) = Ca_ref + (Ca_ref U)(exp(T) - I) U^T, replaces the nmo^3 product with
-    /// nso*r*nmo. r = no + m never exceeds nmo, and at r = nmo (the H_N chains, Ncore = 0
-    /// with 2*n_act reaching nmo) U is square orthogonal and the same expression is still
-    /// exact, so this is the only rotation path.
+    /// nv x m. This turns the nmo x nmo exponential into an r x r one: for
+    /// Ca_ref exp(K) = Ca_ref + (Ca_ref U)(exp(T) - I) U^T, the nmo^3 product becomes
+    /// nso*r*nmo. r = no + m never exceeds nmo; at r = nmo (Ncore = 0, 2*n_act = nmo)
+    /// U is square orthogonal and the expression remains exact.
     SharedMatrix apply_rotation(SharedMatrix Ca_ref,
                                 const std::vector<double>& kappa,
                                 const std::vector<int>& active_mo_indices,

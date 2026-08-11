@@ -51,12 +51,8 @@ using report::reports;
 
 namespace {
 
-/// Index partition of the SI configs under S: the components of the graph of catalog
-/// pairs whose overlap channel is nonempty. build_overlap writes an off-diagonal only
-/// where a pair joins two configs of the cassette, and S_KK' is a sum over the pair's
-/// n_s terms, so a pair with n_s == 0 leaves an exact zero -- the nonzeros of S sit
-/// inside these components whatever the FONs are. Components are numbered by the first
-/// index they claim.
+/// Connected components of the SI configs under the pair-overlap graph (edges are pairs
+/// with nonzero n_s). Numbered by the first index they claim.
 std::vector<std::vector<int>> overlap_blocks(const studio::Cassette& si_cassette) {
     const int n = static_cast<int>(si_cassette.K_indices.size());
     std::vector<int> parent(n);
@@ -110,7 +106,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
 
     const studio::FONSnapshot& fons = reel.fon_state[si_cassette.sector()];
 
-    // Per-thread C_L window; compute_C_L sizes it on first touch in each thread.
+    // C_K holds C_L(K_i); compute_C_L sizes it on first touch per thread.
     thread_local std::vector<double> C_K;
 
     // FON factors depend only on the snapshot, not on the config or pair; cache once.
@@ -119,8 +115,6 @@ void build_hamiltonian(const studio::Reel&                 reel,
                             si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
                             fons, &f_interp, fon_cache);
 
-    // H[i,i] = sum_L C_L(K_i) * E_L[L]; L ranges over config_microstate_writes(K_i).
-    // Rows are independent and equal-cost, so a static split balances them.
     double* const H_data = H.data();
     const size_t stride = static_cast<size_t>(n);
 #pragma omp parallel for schedule(static)
@@ -133,24 +127,17 @@ void build_hamiltonian(const studio::Reel&                 reel,
         H_data[static_cast<size_t>(i) * stride + i] = E_K;
     }
 
-    // Off-diagonals: walk the catalog's CSR pair rows for this cassette's configs. Pairs are
-    // stored once, in the row of the lower global key, so visiting row K_i for each cassette
-    // entry reaches every coupled pair exactly once whatever order K_indices happens to be in.
-    // Uncoupled (i,j) keep the 0.0 from assign(). B50 damping uses only the diagonal (already
-    // filled above) and the pair's has_scaling flag.
+    // Off-diagonals: uncoupled (i,j) keep 0.0 from assign(); B50 damping uses the
+    // diagonal filled above and the pair's has_scaling flag.
     const bool b50_active = hf_exchange_fraction < 1.0 - 1e-10;
     constexpr double b50_p1 = 0.619;
     constexpr double b50_p2 = 3.27;
 
     const int* row_ptr = si_cassette.pair_row_ptr();
     const int* key_j   = si_cassette.pair_key_j();
-    // A pair's value channels are varint-coded in the blob and decoded where they are
-    // read; one buffer serves every pair of this build.
     thread_local std::vector<int> win_scratch;
 
-    // Rows are independent: the CSR partitions the pairs, so a pair is reached once and
-    // writes only its own (i,j) and (j,i). Row lengths span 604 to 10868 pairs on the
-    // (10,10) catalog, hence dynamic scheduling.
+    // Row lengths vary widely across the catalog; dynamic scheduling balances load.
 #pragma omp parallel for schedule(dynamic, 8)
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
@@ -173,8 +160,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
                 reel.fock_aa_row, reel.fock_aa, si_cassette.n_active_orbitals(),
                 *active_eri, lagrangians, fon_cache.data());
 
-            // H_ij *= p1 * exp(-p2 * dE^4), dE = H_ii - H_jj. Both diagonals come from the
-            // earlier loop and are final here.
+            // H_ii, H_jj: written by the earlier loop, already final here.
             if (b50_active && pr.sh->has_scaling) {
                 const double dE = H_row_i[i] - H_data[static_cast<size_t>(j) * stride + j];
                 const double dE4 = dE * dE * dE * dE;
@@ -194,22 +180,15 @@ void build_overlap(const studio::Reel&      reel,
     const int n = static_cast<int>(si_cassette.K_indices.size());
     n_out = n;
 
-    // S is nonzero only inside the catalog's overlap blocks, so it is laid out as those
-    // blocks: sum_c b_c^2 instead of n^2.
     S.reset(n, overlap_blocks(si_cassette));
 
     const studio::FONSnapshot& fons = reel.fon_state[si_cassette.sector()];
 
-    // S_KK = 1 by normalization.
     for (int i = 0; i < n; ++i) {
         const int c = S.block_of[i];
         S.tile(c)[static_cast<size_t>(S.pos_of[i]) * S.dim(c) + S.pos_of[i]] = 1.0;
     }
 
-    // Off-diagonals: S_KK' is a sum over the pair's n_s overlap terms, so only pairs
-    // carrying that channel can be nonzero -- 0.4 to 5 percent of the stored pairs,
-    // against a pair grid that is half to fully populated. Walk the CSR pair rows for
-    // this cassette's configs.
     const int* row_ptr = si_cassette.pair_row_ptr();
     const int* key_j   = si_cassette.pair_key_j();
     thread_local std::vector<int> win_scratch;
@@ -220,7 +199,7 @@ void build_overlap(const studio::Reel&      reel,
                             si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
                             fons, &f_interp, fon_cache);
 
-    // Same partitioning argument as build_hamiltonian: one visit per pair, disjoint writes.
+    // One visit per pair; writes are disjoint across iterations.
 #pragma omp parallel for schedule(dynamic, 8)
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
@@ -230,10 +209,8 @@ void build_overlap(const studio::Reel&      reel,
         for (long long p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
             const int j = si_cassette.local_index(key_j[p]);
             if (j < 0) continue;
-            // An empty S channel makes the sum exactly the 0.0 the tile already holds.
-            // The count sits in the resident shape palette, so the pair's varint block --
-            // whose four other channels this build never reads -- stays untouched. A pair
-            // that survives this test put both its ends in one block by construction.
+            // n_s == 0: sum is exactly the tile's preset 0.0, skip. Otherwise i and j share
+            // this overlap block (overlap_blocks), so pos_of[j] indexes within this tile.
             if (si_cassette.pair_ref(p).sh->n_s == 0) continue;
             const double S_ij = studio::coupling::eval_pair_S(
                 si_cassette.pair_values(p, win_scratch).s_idx, si_cassette.fon_pool(),
@@ -254,8 +231,8 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     result.n_states    = n;
     result.report_cap  = si_cassette.report_states;
 
-    // Everything outside the blocks is a structural zero, so the sweep runs over the
-    // tiles. Block sizes vary widely, hence dynamic scheduling.
+    // Off-block entries are structural zeros; the sweep covers only the tiles. Block sizes
+    // vary widely across the catalog; dynamic scheduling balances load.
     double max_offdiag = 0.0;
 #pragma omp parallel for schedule(dynamic, 1) reduction(max : max_offdiag)
     for (int c = 0; c < S.n_blocks(); ++c) {
@@ -268,10 +245,9 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         max_offdiag = std::max(max_offdiag, blk_max);
     }
 
-    // H c = E S c: standard diagonalization when S == I (max_offdiag ~ 0), else
-    // rank-revealing Lowdin generalized diagonalization (reks_math.h). Eigenvectors are
-    // read only up to the presented states, so that is how many columns get built and
-    // `evec_stride` is how many the buffer holds.
+    // generalized_diagonalize (reks_math.h) builds only the n_show presented columns;
+    // `evec_stride` holds however many evecs carries: n for lapack_diagonalize, n_show
+    // otherwise.
     const int n_show = result.n_show(n);
     std::vector<double> evals, evecs;
     int evec_stride = n;
@@ -281,9 +257,8 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         lapack_diagonalize(H.data(), n, evals, evecs);
         result.n_physical = n;  // S == I: full rank, every state physical.
     } else {
-        // S is block-diagonal under the catalog's overlap graph, so each block
-        // diagonalizes independently and exactly, and the Lowdin transform built from
-        // those eigenvectors keeps the same block structure.
+        // S is block-diagonal under the catalog's overlap graph: each block diagonalizes
+        // independently; the Lowdin transform keeps that block structure.
         const std::vector<std::vector<int>>& comps = S.blocks;
         std::vector<double> s_evals;
         BlockedEigenvectors s_evecs;
@@ -328,8 +303,7 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     result.energies = std::move(evals);
 
     // Invariant: physical roots occupy the prefix [0, n_physical); the suffix carries
-    // the mu/sigma sentinel. A broken ordering would silently clip or leak states --
-    // fail loud instead.
+    // the mu/sigma sentinel.
     {
         constexpr double kSentinelFloor = 1e10;  // physical SI energies ~ -2 Ha; sentinel = mu/sigma = 1e11.
         for (int i = 0; i < result.n_physical; ++i)
@@ -342,8 +316,8 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                     std::to_string(i) + " lacks sentinel energy -- ordering invariant broken");
     }
 
-    // Transpose evecs (columns) to row-major rows. Rows are states, and no reader goes past
-    // the presented ones, so the transpose stops at n_show.
+    // evecs holds columns (LAPACK layout); result.coeffs holds states as rows, built up
+    // to n_show.
     result.coeffs.resize(static_cast<size_t>(n_show) * n);
 #pragma omp parallel for schedule(static)
     for (int i = 0; i < n_show; ++i) {
@@ -352,14 +326,12 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         for (int j = 0; j < n; ++j) c_row_i[j] = ev[static_cast<size_t>(j) * evec_stride];
     }
 
-    // The composition table is the only reader of Sc, so the whole block -- product
-    // included -- sits behind the level gate.
     if (reports(2)) {
         // |c^T S c| ~ 1: physical eigenvector; ~ 0: null-space artifact.
         outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
-        // ScAll[i*n+j] = sum_k S[j][k] c_i[k] = (S c_i)_j, over the rows coeffs carries.
-        // S is block-diagonal, so a block only mixes its own columns: gather that block's
-        // coefficients, one GEMM against its tile, scatter back.
+        // ScAll[i*n+j] = sum_k S[j][k] c_i[k] = (S c_i)_j, for each row i result.coeffs carries.
+        // S is block-diagonal: each block is gathered, multiplied by its tile in one GEMM,
+        // and scattered back.
         std::vector<double> ScAll(static_cast<size_t>(n_show) * n, 0.0);
         if (n_show > 0) {
             std::vector<double> c_blk, sc_blk;
@@ -418,8 +390,7 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         }
     }
 
-    // Neither solver writes into H or S, so the buffers built above are handed over as they
-    // stand once every read of them is done.
+    // Neither solver mutates H or S in place.
     result.hamiltonian = std::move(H);
     result.overlap     = std::move(S);
 

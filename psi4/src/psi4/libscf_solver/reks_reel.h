@@ -47,9 +47,8 @@ struct Reel {
     /// Owned SCF-MO snapshot (clone/copy of Ca_).
     SharedMatrix Ca_fock_transform;
 
-    /// One FONSnapshot per run sector, index = sector ordinal. Sized by the host
-    /// from its declared-sector list; each entry's layer count follows that
-    /// sector's n_generations.
+    /// One FONSnapshot per run sector, index = sector ordinal; each entry's layer
+    /// count follows that sector's n_generations.
     std::vector<FONSnapshot> fon_state;
 
     /// Per-microstate energy E_L[L] and weight C_L[L]; E_SA = sum_L C_L[L] E_L[L].
@@ -60,9 +59,8 @@ struct Reel {
     /// window the microstate's pool needs. Sized lazily per-L at first Fock build.
     ///   F_MO_diag_*_L[L]  : length mo_width (diagonal over the window).
     ///   F_MO_arows_*_L[L] : n_active x mo_width (active rows over the window).
-    /// The SA pool carries the full row (mo_lo = 0, mo_width = nmo): its consumers
-    /// read core and virtual columns. Every other microstate carries the active block
-    /// alone (mo_lo = Ncore, mo_width = n_active).
+    /// SA pool: mo_lo = 0, mo_width = nmo (full row). Every other microstate:
+    /// mo_lo = Ncore, mo_width = n_active (active block only).
     std::vector<std::vector<double>> F_MO_diag_a_L;
     std::vector<std::vector<double>> F_MO_diag_b_L;
     std::vector<SharedMatrix>        F_MO_arows_a_L;
@@ -70,8 +68,6 @@ struct Reel {
 
     /// Active-space block of the per-microstate MO Fock spin difference,
     /// (F_MO_a - F_MO_b)(p, Ncore + q) over p, q < n_active, row-major per microstate.
-    /// It is the only per-microstate Fock the SI Hamiltonian reads, and it is filled
-    /// for every microstate the run Fock-builds, whichever pool the microstate is in.
     ///   fock_aa_row[L] : row of fock_aa, -1 until L is first built
     ///   fock_aa        : rows of n_active^2, appended in first-build order
     std::vector<int>    fock_aa_row;
@@ -103,11 +99,10 @@ struct Reel {
     std::vector<double> tr_D_Vxc_a_L;
     std::vector<double> tr_D_Vxc_b_L;
 
-    /// Per-microstate XC (grid-direct): the MO quantities of C^T V_xc^L C, active
-    /// rows + diagonal only; the full AO V_xc^L is never formed. Vxc_arows carries the
-    /// same MO column window as F_MO_arows and is sized lazily per-L at first Fock
-    /// build; Vxc_diag is move-assigned from the engine output and stays empty when
-    /// the full MO diagonal is not wanted.
+    /// Per-microstate XC (grid-direct): MO quantities of C^T V_xc^L C, active rows +
+    /// diagonal only; the full AO V_xc^L is never formed. Vxc_arows shares
+    /// F_MO_arows' MO column window, sized lazily per-L at first Fock build;
+    /// Vxc_diag stays empty when the full MO diagonal is not wanted.
     std::vector<SharedMatrix>        Vxc_arows_a_L;  ///< [L] n_active x mo_width
     std::vector<SharedMatrix>        Vxc_arows_b_L;
     std::vector<std::vector<double>> Vxc_diag_a_L;   ///< [L] length nmo, or empty
@@ -127,7 +122,7 @@ struct Reel {
 
     /// tr(D_p . H) for the occupation pattern p, with
     /// D_p = D_core + sum_{i: p >> i & 1} c_act_i c_act_i^T. Bitmask-indexed,
-    /// size = 2^M; only the referenced patterns are filled.
+    /// size = 2^M (M = active orbital count); only the referenced patterns are filled.
     std::vector<double> base_density_e1;
 
     /// JK cache (lazy: null until first build)
@@ -155,13 +150,11 @@ struct Reel {
     SharedMatrix trah_Ca_act_rot;  ///< rotated active columns Ca_act * U (nso x n_act)
 };
 
-/// n_extra extends every per-L runtime array to n_microstates + n_extra so the
-/// runtime SA extra determinants (global L >= n_microstates) get storage. The
-/// catalog-derived sizes (base_density_e1 = 2^M, lagrangians) are unchanged: an
-/// extra determinant's occupation bitmask is a valid M-orbital pattern already
-/// within 2^M.
-/// The MO-sized objects (F_MO_diag/arows, Vxc_arows/diag, F_acc_MO, F_reks_MO)
-/// are sized lazily at first Fock build, since nmo is set only after form_Shalf.
+/// n_extra extends every per-L array to n_microstates + n_extra; L >= n_microstates
+/// are the runtime SA extra determinants. Catalog-derived sizes (base_density_e1,
+/// lagrangians) are unchanged. MO-sized objects (F_MO_diag/arows, Vxc_arows/diag,
+/// F_acc_MO, F_reks_MO) are sized lazily at first Fock build, since nmo is set
+/// only after form_Shalf.
 void allocate_reel(Reel& reel,
                    Catalog catalog,
                    const Dimension& nsopi,

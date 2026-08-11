@@ -92,7 +92,7 @@ void input_error(const std::string& detail, bool show_usage) {
 
 namespace {
 
-// Table tag counter. Report printing is serial, so no synchronization is needed.
+// Report printing is serial; no synchronization needed.
 int g_table_tag = 1;
 
 }  // namespace
@@ -168,7 +168,6 @@ std::string spin_tag(int spin2) {
 
 namespace {
 
-// Config wavefunction definition, or empty when the variant carries none.
 std::string config_def(const studio::Cassette& c, int K) {
     const char* d = c.si_config_def(K);
     return (d != nullptr) ? std::string(d) : std::string();
@@ -276,7 +275,6 @@ void print_sa_pool(const studio::Cassette& sa_cassette) {
 
     const studio::Cassette& sa = sa_cassette;
 
-    // Collect rows first so the config column sizes to the widest name in the pool.
     struct Row { std::string k, name, def, ename; double w; };
     std::vector<Row> rows;
     double wsum = 0.0;
@@ -369,8 +367,6 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
     std::sort(sa_set.begin(), sa_set.end());
     const bool multi_sector = sa_cassette.n_sectors() > 1;
 
-    // A cassette whose config set equals the SA pool merely reproduces it;
-    // print only the genuine SI cassettes.
     std::vector<size_t> show;
     for (size_t e = 0; e < si_cassettes.size(); ++e) {
         std::vector<int> ks(si_cassettes[e].K_indices);
@@ -398,7 +394,7 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
         outfile->Printf("      cassette  dim  label\n");
         outfile->Printf("      %-8zu  %-4d %s%s\n", e, dim, label.c_str(), cap_note.c_str());
 
-        int wname = 6;  // size the config column to the widest pool name
+        int wname = 6;  // at least as wide as the "config" header
         for (int K : c.K_indices)
             wname = std::max(wname, static_cast<int>(si_config_name(c, K).size()));
         outfile->Printf("\n      %-4s %-*s %s\n", "K", wname, "config", "definition");
@@ -411,7 +407,7 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
 
 void print_adiabatic_energies(const reks::SIResult& sir) {
     if (!reports(2)) return;
-    const int n_print = sir.n_report();  // physical states only; null-space suffix is non-physical
+    const int n_print = sir.n_report();
     if (n_print < 1) return;
 
     outfile->Printf("\n    %s Adiabatic State Energies\n", next_table_tag().c_str());
@@ -434,7 +430,7 @@ void print_adiabatic_energies(const reks::SIResult& sir) {
 
 void print_excitation_energies(const reks::SIResult& sir) {
     if (!reports(2)) return;
-    const int n_print = sir.n_report();  // physical states only; null-space suffix is non-physical
+    const int n_print = sir.n_report();
     if (n_print < 2) return;
 
     outfile->Printf("\n    %s Excitation Energies (from S0)\n", next_table_tag().c_str());
@@ -459,9 +455,6 @@ void print_microstate_energies(const studio::Cassette&      sa_cassette,
     std::stable_sort(order.begin(), order.end(),
                      [&](int a, int b) { return E_L[studio_L_indices[a]] < E_L[studio_L_indices[b]]; });
 
-    // The run report keeps the lowest kMicrostateReportRows rows, level 3 the whole
-    // pool. Labels are built per printed row: the sort needs energies alone, and the
-    // pool reaches tens of thousands of microstates.
     const int n_rows = reports(3) ? n : std::min(n, kMicrostateReportRows);
 
     std::vector<std::string> labels(n_rows);
@@ -554,9 +547,8 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
 
 namespace {
 
-/// True when the caller may print an nsi x nsi table now; otherwise it leaves the one
-/// line that says which level shows it. The matrix spans the config axis, which no cap
-/// narrows, so its own dimension sets the level: past kSIMatrixReportDim it is level 4.
+/// True when the caller may print now; otherwise prints the "needs level N" line and
+/// returns false. nsi is the full config-axis dimension, uncapped by report_cap.
 bool si_matrix_reports(const char* title, int nsi) {
     const int min_level = nsi > kSIMatrixReportDim ? 4 : 2;
     if (reports(min_level)) return true;
@@ -581,8 +573,8 @@ void print_si_matrix_body(const studio::Cassette&   cassette,
     for (int i = 0; i < nsi; ++i)
         labels[i] = si_config_name(cassette, use_slice ? K_indices[i] : i);
 
-    // One Printf per row: PsiOutStream::Printf flushes the stream on every call, so a
-    // per-cell call costs one write(2) per number.
+    // PsiOutStream::Printf flushes the stream on every call; each row is assembled
+    // into one string, then Printf'd once.
     std::string line;
     line.reserve(static_cast<size_t>(ncol + 1) * 16 + 8);
     char cell[64];
@@ -642,7 +634,6 @@ void print_si_matrix(const studio::Cassette&   cassette,
                      const std::vector<int>& K_indices) {
     if (nsi <= 0 || M.n != nsi) return;
     if (!si_matrix_reports(title, nsi)) return;
-    // Everything outside a block is a structural zero; at() answers that in O(1).
     print_si_matrix_body(cassette, title, [&](int i, int j) { return M.at(i, j); },
                          nsi, K_indices);
 }

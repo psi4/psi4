@@ -66,8 +66,7 @@ compute(const std::vector<double>& rho_adiab,
     out.orbitals  .assign(static_cast<size_t>(n_st) * N2, 0.0);
     out.rdm       .assign(static_cast<size_t>(n_st) * N2, 0.0);
 
-    // rho^(k) is the state-diagonal block of the two-sided transform already carried by
-    // rho_adiab: rho_adiab[I,J] = sum_{K,L} c_I^K c_J^L rho_diab[K,L], so rho^(k) = rho_adiab[k,k].
+    // rho^(k) = rho_adiab[k,k], per the block layout in rdm::adiabatic.
     for (int k = 0; k < n_st; ++k) {
         const double* src = &rho_adiab[(static_cast<size_t>(k) * n_st + k) * N2];
         std::copy(src, src + N2, &out.rdm[static_cast<size_t>(k) * N2]);

@@ -45,7 +45,7 @@ inline int si_pair_index(int I, int J, int n) { return I * n - I * (I + 1) / 2 +
 /// Symmetric n x n matrix that is block-diagonal under a permutation: block c is the
 /// b_c x b_c row-major tile at data[off[c]], carrying the indices blocks[c] in that
 /// order, and everything outside the blocks is exactly zero. Costs sum_c b_c^2 instead
-/// of n^2 -- at (10,10) the SI overlap goes from 18.5 GB to 9 MB.
+/// of n^2.
 struct BlockedMatrix {
     int n = 0;
     std::vector<std::vector<int>> blocks;  ///< partition of [0, n), ascending inside each
@@ -102,8 +102,7 @@ struct SIResult {
     int n_show(int full) const { return report_cap > 0 ? std::min(full, report_cap) : full; }
 
     /// Adiabatic states carried past the eigensolve: the physical roots under the cap.
-    /// Sizes every state-axis object downstream (adiabatic 1-RDM, per-state dipoles,
-    /// oscillator strengths, natural orbitals). Config-axis objects keep n_states.
+    /// This is the state-axis size; n_states remains the config-axis size.
     int n_report() const { return n_show(n_physical); }
 };
 

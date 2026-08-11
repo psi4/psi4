@@ -90,9 +90,8 @@ struct IntSpan {
     constexpr int        operator[](int i) const noexcept { return data[i]; }
 };
 
-/// Decoded off-diagonal dependency record: lengths of the three dependency windows
-/// that close a pair's block in the decoded pair-window pool; their start is the
-/// pair's varint block, after its five value channels. Widened to kMaxGen like DiagDeps.
+/// Off-diagonal dependency record: lengths of a pair's three dependency
+/// windows, read from the pair's PairShape row. Widened to kMaxGen like DiagDeps.
 struct PairDeps {
     uint32_t fock_n;              ///< fock_footprint window length
     uint32_t gem_n[kMaxGen];      ///< [gen] -> geminal_reads window length
@@ -105,8 +104,8 @@ struct DiagDepsView {
     IntSpan geminal_reads[kMaxGen];
 };
 
-/// Pool-resolved view of a PairDeps record; IntSpans point into the decoded
-/// pair-window pool.
+/// Decoded view of a PairDeps record; IntSpans point into the scratch buffer
+/// decode_pair_deps was given, valid until its next call on that buffer.
 struct PairDepsView {
     IntSpan fock_footprint;            ///< microstate indices L whose F_MO[L] is read
     IntSpan geminal_reads[kMaxGen];    ///< [gen] -> slots read; index == FON generation
@@ -181,9 +180,9 @@ struct DeltaSpec {
 /// global block [config_start, config_start + config_count). sa_default holds GLOBAL
 /// config indices. Sectors are ordered ascending spin2; sector 0 is the lowest 2S.
 ///
-/// Every pool that grows with the config pairs is numbered PER SECTOR: the ids a
-/// sector emits run over [0, its own row count), so a reader adds base_* back. The
-/// origins ascend with the sector index and sector 0 starts every pool at 0.
+/// Pools that grow with the config pairs are numbered per sector, from zero at
+/// each sector's own first row; add the matching base_* for an absolute index.
+/// Origins ascend with the sector index, and sector 0 starts every pool at 0.
 struct SectorEntry {
     int      spin2;          ///< total spin as 2S for this manifold
     int      config_start;   ///< global config index of the first config in this sector
@@ -231,28 +230,23 @@ struct Term {            // coeff * prod(fon[fon_off .. fon_off+fon_n])
     int    fon_n;
 };
 
-// One entry of the catalog's coefficient palette; every value row names its
-// coefficient by an index here instead of carrying the double.
+// One entry of the catalog's coefficient palette.
 struct Coeff { double coeff; };
 
 // Block / vector output: RDM (cells over (p,q)) AND weights (cells over (config, L)).
 struct Cell   { int p, q; int term_off, term_n; };   // RDM: out[p*N+q]; weight: p=L, q=-1
 
-// CELL_POOL column-store: a distinct Cell splits into its leading (p, q) index part,
-// interned into its own distinct-value sub-pool, and its window into the Term pool;
-// the row is a (pq_id, win_id) pack entry.
+// Interned (p, q) part of a Cell.
 struct CellPq  { int p, q; };
 
-// A weight row is the cell window alone: the table holds one row per config in
-// config order, so the row number IS its config and its partner key the -1 of a
-// diagonal block row.
+// One row per config, in config order (row index == config K).
 struct WeightRow { int cell_off, cell_n; };
 
 // A 1-RDM row keyed (K_i, K_j); K_i is the CSR row (see Catalog::rdm_row_ptr).
 struct RdmRow { int key_j; int cell_off, cell_n; };
 
-// One evaluated RDM cell: the value at position pq = p*N + q of its block. Ordering is by
-// position, so sorting a block's cells reproduces a dense (p, q) walk.
+// One evaluated RDM cell at flat position pq = p*N + q; operator< sorts a
+// block into ascending (p, q) order.
 struct RdmCell {
     int    pq;
     double val;
@@ -295,10 +289,8 @@ inline Term load_term(const BlockPools& bp, int t) {
 // (energy, Fock, Lagrangian, ERI, overlap-FON).
 namespace coupling {
 
-// The value part every coupling channel shares. `meta` names the row's coefficient
-// by its index in the palette and carries the length of the row's FON window above
-// that index; the widths are reks_layout.json's and the unpacking lives with them
-// in reks_arch.cc.
+// The value part every coupling channel shares: `meta` packs the row's
+// coefficient index in the palette together with the length of its FON window.
 struct ValRow { int meta; int fon_off; };
 
 // coeff * prod(fons) * (F^alpha_L - F^beta_L)[p, q]
@@ -310,22 +302,16 @@ struct LagrTerm{ int w; int meta; int fon_off; };
 struct EriTerm { int p; int q; int r; int s;
                  double coeff; int fon_off; int fon_n; };
 
-// FockTerm split: (L,p,q) -> FockIdxPart, the value part -> ValRow; each
-// distinct-value interned; row = (idxpart_id, valpart_id).
+// Index part of a FockTerm's (L, p, q); joined to its ValRow via a
+// (idxpart_id, valpart_id) pack entry.
 struct FockIdxPart { int L; int p; int q; };
 
-// ERI row column-store: a distinct EriTerm row splits into an index part
-// (p, q, r, s) and a value part, each interned into its own distinct-value
-// sub-pool; the row is a (idxpart_id, valpart_id) pack entry.
+// Index part of an EriTerm's (p, q, r, s); joined to its ValRow via a
+// (idxpart_id, valpart_id) pack entry.
 struct EriIdxPart { int p; int q; int r; int s; };
 
-// A pair's varint block carries its five value channels in the order
-// reks_layout.json fixes, then the three dependency windows. The e window holds n_e
-// (L, val_id) pairs into ETERM_VAL_POOL; the fock and eri windows select a row t
-// gathered from the FOCK / ERI sub-pools (idxpart/valpart via the pack); the lagr and
-// s windows index the lagr_row_pool / s_row_pool pools.
-/// The count tuple a pair's windows follow. Shapes repeat hard -- hundreds of shapes
-/// cover millions of pairs -- so a pair carries the palette id and the counts live once.
+/// Count tuple a pair's windows follow; pairs with identical counts share one
+/// row via pair_shape_id.
 struct PairShape {
     int has_scaling;          // element carries an empirical damping header
     int n_e;                  // n_e (L, val_id) pairs; 2*n_e ints in the window
@@ -357,25 +343,23 @@ void skip_pair_values(const uint8_t* base, uint64_t& off, uint64_t win_hi,
                       const coupling::PairShape& sh);
 
 /// Decode one pair's five value channels straight from the blob, `off` starting at its
-/// block and ending at its dependency windows. Only the SI phase reads them, so no
-/// resident pool carries them. `scratch` is reused across calls; the returned spans
-/// point into it and stay valid until the next call on the same scratch.
+/// block and ending at its dependency windows. No resident pool carries them.
+/// `scratch` is reused across calls; the returned spans point into it and stay
+/// valid until the next call on the same scratch.
 coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off, uint64_t win_hi,
                                         const coupling::PairShape& sh,
                                         std::vector<int>& scratch);
 
 /// Decode one pair's three dependency windows, `off` starting at them (past the value
-/// channels) and ending at the block end. Only cassette construction reads them.
-/// Same scratch contract as decode_pair_values.
+/// channels) and ending at the block end. Same scratch contract as decode_pair_values.
 PairDepsView decode_pair_deps(const uint8_t* base, uint64_t& off, uint64_t win_hi,
                               const coupling::PairShape& sh, std::vector<int>& scratch);
 
-// Offset-ABI catalog header (POD, trivially-copyable). Every field occupies eight
-// bytes: counts are int64, and the ABSOLUTE byte offsets from the blob base (KIND-1)
-// plus the byte length beside them are uint64, so the format is bounded by the host's
-// address space rather than by 4 GiB. Resolve offsets via the Catalog accessors below.
-// Counts reuse the scalar dimensions where one exists; pools without one carry their
-// own n_* field.
+// Offset-ABI catalog header (POD, trivially-copyable): counts are int64, and
+// byte offsets are ABSOLUTE from the blob base (KIND-1) with their byte length
+// beside them as uint64. Resolve offsets via the Catalog accessors below.
+// Counts reuse the scalar dimensions where one exists; pools without one carry
+// their own n_* field.
 struct CatalogData {
     int64_t n_microstates;
     int64_t n_configs;
@@ -401,9 +385,8 @@ struct CatalogData {
 
     // Pair section: column arrays over the n_pairs emitted config pairs, a palette
     // of their count tuples (PairShape), and one varint block per pair in
-    // pair_win_data holding all of that pair's windows back to back. K_i is a CSR
-    // row pointer over the configs (n_pair_rows == n_configs + 1), so only K_j is
-    // stored per pair.
+    // pair_win_data holding all of that pair's windows back to back.
+    // n_pair_rows == n_configs + 1.
     int64_t n_pairs;
     int64_t n_pair_rows;     uint64_t off_pair_row_ptr;   // int32[n_pair_rows], CSR over K_i
     uint64_t off_pair_key_j;                              // int32[n_pairs]
@@ -432,9 +415,8 @@ struct CatalogData {
     int64_t n_fon_slot_pool; uint64_t off_fon_slot_pool;
     int64_t n_fon_slot_idx;  uint64_t off_fon_slot_idx;
 
-    // Block-evaluator pools (DIAG path); counts derived by transitive reachability
-    // from the block rows. n_cell_win and n_term_win count WINDOWS; each boundary
-    // array holds one more entry than that.
+    // Block-evaluator (DIAG) pools. n_cell_win and n_term_win count WINDOWS;
+    // each boundary array holds one more entry than that.
     int64_t n_diag_fon_idx;  uint64_t off_diag_fon_idx;  // DIAG_FON_IDX block row selector
     int64_t n_cell_pq;       uint64_t off_cell_pq;
     int64_t n_cell_win;      uint64_t off_cell_win;
@@ -466,9 +448,9 @@ struct Catalog {
     /// Sector table entry of the bound sector; the ten base_* origins live here.
     const SectorEntry& bound_sector(const uint8_t* b) const { return sectors(b)[active_sector]; }
 
-    /// Pool base advanced to the bound sector's first row, so an id emitted by that
-    /// sector -- which counts from zero -- indexes the result directly. `stride` is
-    /// the elements one row occupies (2 for the interleaved selector packs).
+    /// Pool base advanced to the bound sector's first row: a zero-based id from
+    /// that sector indexes the result directly. `stride` is the elements one
+    /// row occupies (2 for the interleaved selector packs).
     template <class T>
     const T* sector_pool_(const T* pool, uint64_t base_row, int64_t stride = 1) const {
         return pool != nullptr ? pool + base_row * stride : nullptr;
@@ -528,9 +510,9 @@ struct Catalog {
     const DeltaSpec*       delta_specs(const uint8_t* b)       const { return pool_<DeltaSpec>(b, data->off_delta_specs, data->n_delta_specs); }
     const FonFactor*       fon_pool(const uint8_t* b)          const { return pool_<FonFactor>(b, data->off_fon_pool, data->n_fon_pool); }
 
-    // Pools numbered per sector: the ids that reach them -- the pair windows' channel
-    // ids, the selector rows' two column ids, the value rows' FON window offsets --
-    // are the emitting sector's and count from zero, so each base is advanced to the
+    // Pools numbered per sector: the pair windows' channel ids, the selector
+    // rows' two column ids, and the value rows' FON window offsets all count
+    // from zero at the emitting sector; each accessor below rebases to the
     // bound sector's first row.
     const int*             fon_idx(const uint8_t* b)           const { return sector_pool_(pool_<int>(b, data->off_fon_idx, data->n_fon_idx), bound_sector(b).base_fon_idx); }
     const coupling::FockIdxPart* fock_idxpart(const uint8_t* b) const { return sector_pool_(pool_<coupling::FockIdxPart>(b, data->off_fock_idxpart, data->n_fock_idxpart), bound_sector(b).base_fock_idxpart); }
@@ -541,7 +523,7 @@ struct Catalog {
     const coupling::ValRow* e_val_pool(const uint8_t* b)       const { return sector_pool_(pool_<coupling::ValRow>(b, data->off_e_val_pool, data->n_e_val_pool), bound_sector(b).base_e_val); }
     const coupling::ValRow* s_row_pool(const uint8_t* b)       const { return sector_pool_(pool_<coupling::ValRow>(b, data->off_s_row_pool, data->n_s_row_pool), bound_sector(b).base_s_row); }
 
-    /// Coefficient palette. Numbered over the whole catalog, so no sector origin.
+    /// Coefficient palette, numbered over the whole catalog (no sector origin).
     const Coeff*           coeff_pool(const uint8_t* b)        const { return pool_<Coeff>(b, data->off_coeff_pool, data->n_coeff_pool); }
 
     const WeightRow*       weight_elems(const uint8_t* b)      const { return pool_<WeightRow>(b, data->off_weight_elems, data->n_weight_elems); }
@@ -569,7 +551,7 @@ struct Catalog {
             if (K >= se[b].config_start && K < se[b].config_start + se[b].config_count) return b;
         return -1;
     }
-    /// Default SA pool of blob sector b (GLOBAL config indices).
+    /// Default SA pool of blob sector sec (GLOBAL config indices).
     const int* sector_sa_default(const uint8_t* b, int sec) const {
         const SectorEntry& se = sectors(b)[sec];
         return se.n_sa_default > 0 ? reinterpret_cast<const int*>(b + se.off_sa_default) : nullptr;
@@ -606,27 +588,24 @@ struct Catalog {
     }
 };
 
-/// How far into each selector column a pool of configs reaches: the row count, from
-/// its sector's first row, that its pairs address. A delta-coded column is addressable
-/// only from its start, so this is exactly what has to be decoded.
+/// How far into the fock/eri selector columns, from the bound sector's first
+/// row, a caller's pairs need decoded.
 struct SelectorDemand {
     long long fock_rows = 0;
     long long eri_rows  = 0;
 };
 
-/// The fock and eri selector rows -- (idxpart id, valpart id) per row -- that a pool
-/// reaches. Row 0 is the bound sector's first row, the numbering the pair windows use.
-/// Only eval_pair_H reads them, and only after the SCF has converged, so the SI phase
-/// owns them: it builds this object, hands it to the H build, and drops it.
+/// Decoded fock/eri selector rows -- (idxpart id, valpart id) per row -- up to
+/// the requested demand. Row 0 is the bound sector's first row, matching the
+/// pair windows' numbering.
 struct SelectorPacks {
     std::vector<int> fock;   ///< 2 ints per row
     std::vector<int> eri;
 };
 
-/// Decode each selector column of cat's bound sector as far as `demand` reaches, with
-/// every stored id range-checked against that sector's sub-pools. The rows below and
-/// above the demanded run are still walked -- that walk is what keeps the column's byte
-/// extent checked -- but nothing outside it is stored.
+/// Decode each selector column of cat's bound sector as far as `demand`
+/// reaches, with every stored id range-checked against that sector's
+/// sub-pools; only the demanded rows are returned.
 SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& demand);
 
 /// Loads (or returns the cached) merged reks{N}{M}.bin catalog and binds it to the
