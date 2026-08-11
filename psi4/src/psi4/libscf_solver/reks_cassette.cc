@@ -197,15 +197,33 @@ SelectorDemand selector_demand(const Cassette& cassette) {
 
     // Same walk the H build makes: pairs are stored once, in the row of the lower key,
     // so one pass over the cassette's rows reaches every coupled pair exactly once.
-    std::vector<int> scratch;
-    for (int K_i : cassette.K_indices) {
-        for (int p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
-            if (cassette.local_index(key_j[p]) < 0) continue;
-            const coupling::PairValues w = cassette.pair_values(p, scratch);
-            for (int t = 0; t < w.fock_idx.n; ++t)
-                d.fock_rows = std::max(d.fock_rows, static_cast<long long>(w.fock_idx[t]) + 1);
-            for (int t = 0; t < w.eri_idx.n; ++t)
-                d.eri_rows = std::max(d.eri_rows, static_cast<long long>(w.eri_idx[t]) + 1);
+    // Rows are independent and a maximum folds in any order, so each thread keeps its own
+    // pair of maxima and merges at the end. Row lengths vary by more than an order of
+    // magnitude, hence dynamic scheduling.
+    const int n = static_cast<int>(cassette.K_indices.size());
+#pragma omp parallel
+    {
+        long long fock_local = 0, eri_local = 0;
+        // Value windows are varint-coded in the blob; one buffer serves every pair.
+        std::vector<int> scratch;
+
+#pragma omp for schedule(dynamic, 8)
+        for (int i = 0; i < n; ++i) {
+            const int K_i = cassette.K_indices[i];
+            for (long long p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
+                if (cassette.local_index(key_j[p]) < 0) continue;
+                const coupling::PairValues w = cassette.pair_values(p, scratch);
+                for (int t = 0; t < w.fock_idx.n; ++t)
+                    fock_local = std::max(fock_local, static_cast<long long>(w.fock_idx[t]) + 1);
+                for (int t = 0; t < w.eri_idx.n; ++t)
+                    eri_local = std::max(eri_local, static_cast<long long>(w.eri_idx[t]) + 1);
+            }
+        }
+
+#pragma omp critical
+        {
+            d.fock_rows = std::max(d.fock_rows, fock_local);
+            d.eri_rows  = std::max(d.eri_rows, eri_local);
         }
     }
     return d;

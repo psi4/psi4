@@ -857,19 +857,29 @@ SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& de
         return want;
     };
 
+    // Bounds first: they throw, and nothing may throw out of the parallel region below.
+    const long long fock_want = checked(demand.fock_rows, kSPFockPack, "fock_pack");
+    const long long eri_want  = checked(demand.eri_rows, kSPEriPack, "eri_pack");
+    const long long fock_idx_rows = sector_rows(se, n_sectors, b, h, kSPFockIdxPart);
+    const long long fock_val_rows = sector_rows(se, n_sectors, b, h, kSPFockValPart);
+    const long long eri_idx_rows  = sector_rows(se, n_sectors, b, h, kSPEriIdxPart);
+    const long long eri_val_rows  = sector_rows(se, n_sectors, b, h, kSPEriValPart);
+
+    // A column is a delta chain that has to be folded in order, and the second column of
+    // a selector starts where the first one ends, so the two selectors -- separate byte
+    // regions, separate outputs -- are the whole parallelism the coding admits.
     SelectorPacks p;
-    decode_pack_rows(base, h->n_fock_pack_rows, h->off_fock_pack, h->fock_pack_bytes,
-                     static_cast<long long>(se[b].base_fock_pack),
-                     checked(demand.fock_rows, kSPFockPack, "fock_pack"),
-                     sector_rows(se, n_sectors, b, h, kSPFockIdxPart),
-                     sector_rows(se, n_sectors, b, h, kSPFockValPart),
-                     p.fock, "fock_pack");
-    decode_pack_rows(base, h->n_eri_pack_rows, h->off_eri_pack, h->eri_pack_bytes,
-                     static_cast<long long>(se[b].base_eri_pack),
-                     checked(demand.eri_rows, kSPEriPack, "eri_pack"),
-                     sector_rows(se, n_sectors, b, h, kSPEriIdxPart),
-                     sector_rows(se, n_sectors, b, h, kSPEriValPart),
-                     p.eri, "eri_pack");
+#pragma omp parallel sections
+    {
+#pragma omp section
+        decode_pack_rows(base, h->n_fock_pack_rows, h->off_fock_pack, h->fock_pack_bytes,
+                         static_cast<long long>(se[b].base_fock_pack), fock_want,
+                         fock_idx_rows, fock_val_rows, p.fock, "fock_pack");
+#pragma omp section
+        decode_pack_rows(base, h->n_eri_pack_rows, h->off_eri_pack, h->eri_pack_bytes,
+                         static_cast<long long>(se[b].base_eri_pack), eri_want,
+                         eri_idx_rows, eri_val_rows, p.eri, "eri_pack");
+    }
     return p;
 }
 

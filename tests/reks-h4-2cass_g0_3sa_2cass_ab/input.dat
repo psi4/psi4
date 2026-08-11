@@ -67,6 +67,21 @@ def _si_K_list(wfn):
     return [int(round(x)) for x in wfn.array_variable("SSR SI LIST").np.flatten()]
 
 
+def _si_overlap(wfn, s, K, n):
+    """Dense S from the sparse (flat index, value) export. The runtime stores S by its
+    nonzeros -- the 0.4 to 5 percent of the grid the catalog pairs reach -- so the dense
+    form is rebuilt here, where n is small, instead of being carried through the run."""
+    nm = _sec_name(s, f"SSR OVERLAP SPARSE K={K}")
+    if not wfn.has_array_variable(nm):
+        return None
+    coo = wfn.array_variable(nm).np
+    S = np.zeros((n, n))
+    for row in range(coo.shape[0]):
+        flat = int(round(float(coo[row, 0])))
+        S[flat // n, flat % n] = float(coo[row, 1])
+    return S
+
+
 def _physical_mask(wfn, K, n_si, s=0):
     """State I is physical iff every natural occupation lies within
     [-PENALTY_TOL, 2 + PENALTY_TOL]. Mirrors zvalide/test.py so the ctest
@@ -204,13 +219,14 @@ def _collect_postscf_inv(wfn):
 
         nmC = _sec_name(s, f"SSR COEFFICIENTS K={K}")
         nmH = _sec_name(s, f"SSR HAMILTONIAN K={K}")
-        nmS = _sec_name(s, f"SSR OVERLAP K={K}")
         nmE = _sec_name(s, f"SSR ENERGIES K={K}")
-        if all(wfn.has_array_variable(x) for x in (nmC, nmH, nmS, nmE)):
+        if all(wfn.has_array_variable(x) for x in (nmC, nmH, nmE)):
             C = wfn.array_variable(nmC).np
             H = wfn.array_variable(nmH).np
-            S = wfn.array_variable(nmS).np
+            S = _si_overlap(wfn, s, K, H.shape[0])
             E = wfn.array_variable(nmE).np.flatten()
+            if S is None:
+                continue
             mask = _physical_mask(wfn, K, len(E), s)
             d_norm = 0.0
             d_res = 0.0

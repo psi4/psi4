@@ -37,6 +37,7 @@
 #include <cmath>
 #include <string>
 #include <stdexcept>
+#include "reks_si_types.h"
 #include "psi4/libqt/qt.h"
 #include <algorithm>
 #include <climits>
@@ -102,85 +103,81 @@ inline void lapack_diagonalize(const double* A, int n,
                                std::vector<double>& eigenvalues,
                                std::vector<double>& eigenvectors);
 
-/// Diagonalize a real symmetric matrix that is block-diagonal up to a permutation.
-/// Each block's eigenvectors, zero-padded outside the block, are eigenvectors of A, so
-/// blocks solve independently at cost sum(b^3) instead of n^3. Partition comes from
-/// structural zeros (entries the builder never writes); reading a computed near-zero as
-/// coupled only merges blocks and stays correct. Output matches lapack_diagonalize:
-/// eigenvalues ascending, eigenvectors[i*n + j] = i-th component of the j-th eigenvector.
-inline void lapack_diagonalize_blocked(const double* A, int n,
+/// Eigenvectors of a block-diagonal matrix, kept one block at a time: component c owns
+/// `data[off[c] .. off[c+1])` as a b_c x b_c row-major matrix, and global eigenvector j is
+/// its column `local_col[j]`, nonzero only on the rows comps[block_of[j]]. Dense storage
+/// would be n x n; this is sum_c b_c^2, which at (10,10) is 17.6 MB against 18.5 GB.
+struct BlockedEigenvectors {
+    std::vector<double> data;
+    std::vector<size_t> off;        ///< nb + 1 offsets into data
+    std::vector<int>    block_of;   ///< n entries: eigenvector -> component
+    std::vector<int>    local_col;  ///< n entries: eigenvector -> its column in that component
+
+    /// Row `row` of component c, i.e. the coefficients of comps[c][row] over c's eigenvectors.
+    const double* block_row(int c, int row, int b) const {
+        return data.data() + off[c] + static_cast<size_t>(row) * b;
+    }
+};
+
+/// Diagonalize a real symmetric matrix stored by its blocks. Each block's eigenvectors,
+/// zero outside the block, are eigenvectors of the whole matrix, so blocks solve
+/// independently at cost sum(b^3) instead of n^3. A partition coarser than the nonzeros
+/// only merges blocks and stays correct. Eigenvalues come out ascending as from
+/// lapack_diagonalize; the eigenvectors keep their block form.
+inline void lapack_diagonalize_blocked(const BlockedMatrix& A,
                                        std::vector<double>& eigenvalues,
-                                       std::vector<double>& eigenvectors) {
+                                       BlockedEigenvectors& eigenvectors) {
+    const std::vector<std::vector<int>>& comps = A.blocks;
+    const int n  = A.n;
+    const int nb = static_cast<int>(comps.size());
     eigenvalues.assign(n, 0.0);
-    eigenvectors.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
+    eigenvectors.block_of.assign(n, 0);
+    eigenvectors.local_col.assign(n, 0);
+    eigenvectors.off.assign(std::max(nb, 1) + 1, 0);
+    for (int c = 0; c < nb; ++c)
+        eigenvectors.off[c + 1] = eigenvectors.off[c] + comps[c].size() * comps[c].size();
+    eigenvectors.data.assign(eigenvectors.off[std::max(nb, 0)], 0.0);
     if (n == 0) return;
 
-    // Union-find over the sparsity graph: A[i,j] != 0 unions rows/cols i, j into one block.
-    std::vector<int> parent(n);
-    for (int i = 0; i < n; ++i) parent[i] = i;
-    auto find = [&parent](int x) {
-        while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
-        return x;
-    };
-    for (int i = 0; i < n; ++i)
-        for (int j = i + 1; j < n; ++j)
-            if (A[static_cast<size_t>(i) * n + j] != 0.0) {
-                const int ri = find(i), rj = find(j);
-                if (ri != rj) parent[ri] = rj;
+    // Components are independent eigenproblems writing disjoint slices, so they solve in
+    // parallel; block sizes span orders of magnitude, hence dynamic scheduling. Each
+    // block's eigenvalues land in its own slice of `blk_evals`.
+    std::vector<int> eval_off(nb + 1, 0);
+    for (int c = 0; c < nb; ++c) eval_off[c + 1] = eval_off[c] + static_cast<int>(comps[c].size());
+    std::vector<double> blk_evals(n, 0.0);
+#pragma omp parallel
+    {
+        std::vector<double> c_evals, c_evecs;
+#pragma omp for schedule(dynamic, 1)
+        for (int c = 0; c < nb; ++c) {
+            const int b = static_cast<int>(comps[c].size());
+            double* const dst = eigenvectors.data.data() + eigenvectors.off[c];
+            if (b == 1) {
+                // 1x1 block: the entry is the eigenvalue, the eigenvector is 1.
+                dst[0] = 1.0;
+                blk_evals[eval_off[c]] = A.tile(c)[0];
+                continue;
             }
-
-    std::vector<std::vector<int>> comps;
-    std::vector<int> comp_of(n, -1);
-    for (int i = 0; i < n; ++i) {
-        const int r = find(i);
-        if (comp_of[r] < 0) {
-            comp_of[r] = static_cast<int>(comps.size());
-            comps.emplace_back();
+            lapack_diagonalize(A.tile(c), b, c_evals, c_evecs);
+            std::copy(c_evecs.begin(), c_evecs.end(), dst);
+            std::copy(c_evals.begin(), c_evals.end(), blk_evals.begin() + eval_off[c]);
         }
-        comps[comp_of[r]].push_back(i);
-    }
-    if (comps.size() == 1) {
-        lapack_diagonalize(A, n, eigenvalues, eigenvectors);
-        return;
     }
 
-    // Solve each component, then order all eigenpairs by eigenvalue as LAPACK would.
+    // Order all eigenpairs by eigenvalue as LAPACK would.
     std::vector<std::pair<double, std::pair<int, int>>> order;  // (eigenvalue, (comp, local col))
     order.reserve(n);
-    std::vector<std::vector<double>> c_evals(comps.size()), c_evecs(comps.size());
-    std::vector<double> sub;
-    for (size_t c = 0; c < comps.size(); ++c) {
-        const std::vector<int>& idx = comps[c];
-        const int b = static_cast<int>(idx.size());
-        if (b == 1) {
-            // 1x1 block: the entry is the eigenvalue, the eigenvector is 1.
-            c_evals[c].assign(1, A[static_cast<size_t>(idx[0]) * n + idx[0]]);
-            c_evecs[c].assign(1, 1.0);
-            order.emplace_back(c_evals[c][0], std::make_pair(static_cast<int>(c), 0));
-            continue;
-        }
-        sub.assign(static_cast<size_t>(b) * b, 0.0);
-        for (int p = 0; p < b; ++p)
-            for (int q = 0; q < b; ++q)
-                sub[static_cast<size_t>(p) * b + q] =
-                    A[static_cast<size_t>(idx[p]) * n + idx[q]];
-        lapack_diagonalize(sub.data(), b, c_evals[c], c_evecs[c]);
-        for (int q = 0; q < b; ++q)
-            order.emplace_back(c_evals[c][q], std::make_pair(static_cast<int>(c), q));
-    }
+    for (int c = 0; c < nb; ++c)
+        for (int q = 0; q < static_cast<int>(comps[c].size()); ++q)
+            order.emplace_back(blk_evals[eval_off[c] + q], std::make_pair(c, q));
     // stable: ties keep deterministic (component, column) order.
     std::stable_sort(order.begin(), order.end(),
                      [](const auto& a, const auto& b) { return a.first < b.first; });
 
     for (int col = 0; col < n; ++col) {
-        const int c = order[col].second.first;
-        const int q = order[col].second.second;
-        const std::vector<int>& idx = comps[c];
-        const int b = static_cast<int>(idx.size());
         eigenvalues[col] = order[col].first;
-        for (int p = 0; p < b; ++p)
-            eigenvectors[static_cast<size_t>(idx[p]) * n + col] =
-                c_evecs[c][static_cast<size_t>(p) * b + q];
+        eigenvectors.block_of[col]  = order[col].second.first;
+        eigenvectors.local_col[col] = order[col].second.second;
     }
 }
 
@@ -493,58 +490,113 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
 /// sentinel value (mu/sigma) with eigvec set to the S-null direction so
 /// c^T S c ~ 0 marks them as non-physical via the standard Mulliken test.
 ///
-/// H_in, S_in: row-major n*n symmetric (not destroyed). Outputs sized n / n*n.
-/// s_eig, when non-null, supplies the S eigendecomposition instead of taking it here;
-/// it must be the output of lapack_diagonalize(S_in, n, ...).
-inline void generalized_diagonalize(double* H_in, double* S_in, int n,
+/// H_in: row-major n*n symmetric (not destroyed). Eigenvalues are sized n; eigenvectors
+/// are n x n_out, holding the `n_out` leading columns the caller reads -- the physical
+/// roots up to n_out, then the null directions from column na on. The full n x n form is
+/// n_out = n.
+/// s_evals/s_evecs are the S eigendecomposition and `comps` the block structure it came
+/// out of -- all three are what lapack_diagonalize_blocked returns.
+/// An S eigenvector is zero outside its own block, so X is block-structured and every
+/// product below runs on b_c x p_c factors: the transform costs sum_c b_c*p_c per column
+/// instead of the dense n*na, and only the na x na eigenproblem stays dense.
+inline void generalized_diagonalize(double* H_in, int n,
+                                     const std::vector<double>& s_evals,
+                                     const BlockedEigenvectors& s_evecs,
+                                     const std::vector<std::vector<int>>& comps,
+                                     double sigma, double mu, int n_out,
                                      std::vector<double>& eigenvalues,
-                                     std::vector<double>& eigenvectors,
-                                     double sigma = 1e-10,
-                                     double mu = 10.0,
-                                     const std::pair<std::vector<double>,
-                                                     std::vector<double>>* s_eig = nullptr) {
-    std::vector<double> s_evals_own, s_evecs_own;  // s_evecs[i*n+k] = i-th comp of k-th S-eigvec
-    if (!s_eig) lapack_diagonalize(S_in, n, s_evals_own, s_evecs_own);
-    const std::vector<double>& s_evals = s_eig ? s_eig->first  : s_evals_own;
-    const std::vector<double>& s_evecs = s_eig ? s_eig->second : s_evecs_own;
+                                     std::vector<double>& eigenvectors) {
+    const int nb = static_cast<int>(comps.size());
 
-    // ascending: nulls at front, physicals at back.
-    std::vector<int> active_idx;
+    // Active S-eigenvectors, grouped by block; the rest is the null space. Grouping
+    // permutes the columns of X and with them the basis of Hp, and c = X cp comes out in
+    // that same basis, so nothing has to be permuted back.
     std::vector<int> null_idx;
+    std::vector<std::vector<int>> cols_of(nb);
     for (int k = 0; k < n; ++k) {
-        if (s_evals[k] > sigma) active_idx.push_back(k);
+        if (s_evals[k] > sigma) cols_of[s_evecs.block_of[k]].push_back(k);
         else                    null_idx.push_back(k);
     }
+    std::vector<int> active_idx;
+    active_idx.reserve(n);
+    std::vector<int> col_off(nb + 1, 0);
+    for (int c = 0; c < nb; ++c) {
+        col_off[c] = static_cast<int>(active_idx.size());
+        active_idx.insert(active_idx.end(), cols_of[c].begin(), cols_of[c].end());
+    }
     const int na = static_cast<int>(active_idx.size());
+    col_off[nb] = na;
     const int nn = static_cast<int>(null_idx.size());
 
     eigenvalues.assign(n, 0.0);
-    eigenvectors.assign(static_cast<size_t>(n) * n, 0.0);
+    eigenvectors.assign(static_cast<size_t>(n) * std::max(n_out, 0), 0.0);
 
     if (na > 0) {
-        // X[i, j_active] = U[i, active_idx[j_active]] * (1 / sqrt(s[active_idx[j_active]]))
-        // The reciprocal is formed once per column: x * (1/y) and x / y differ in the last
-        // ulp, and the SCF path downstream resolves that difference into iteration counts.
-        std::vector<double> inv_sqrt_active(na);
-        for (int ja = 0; ja < na; ++ja)
-            inv_sqrt_active[ja] = 1.0 / std::sqrt(s_evals[active_idx[ja]]);
-
-        std::vector<double> X(static_cast<size_t>(n) * na, 0.0);
-#pragma omp parallel for schedule(static)
-        for (int i = 0; i < n; ++i) {
-            double* const x_row_i = X.data() + static_cast<size_t>(i) * na;
-            const double* const u_row_i = s_evecs.data() + static_cast<size_t>(i) * n;
-            for (int ja = 0; ja < na; ++ja)
-                x_row_i[ja] = u_row_i[active_idx[ja]] * inv_sqrt_active[ja];
+        // Block c holds X_c[r, q] = U[comps[c][r], k] / sqrt(s[k]), b_c x p_c row-major,
+        // k = active_idx[col_off[c] + q]. The reciprocal is formed once per column:
+        // x * (1/y) and x / y differ in the last ulp, and the SCF path downstream
+        // resolves that difference into iteration counts.
+        std::vector<size_t> x_off(nb + 1, 0);
+        for (int c = 0; c < nb; ++c)
+            x_off[c + 1] = x_off[c] +
+                comps[c].size() * static_cast<size_t>(col_off[c + 1] - col_off[c]);
+        std::vector<double> X(x_off[nb], 0.0);
+#pragma omp parallel for schedule(dynamic, 1)
+        for (int c = 0; c < nb; ++c) {
+            const int b = static_cast<int>(comps[c].size());
+            const int p = col_off[c + 1] - col_off[c];
+            double* const Xc = X.data() + x_off[c];
+            for (int q = 0; q < p; ++q) {
+                const int k = active_idx[col_off[c] + q];
+                const double inv = 1.0 / std::sqrt(s_evals[k]);
+                const int lc = s_evecs.local_col[k];
+                for (int r = 0; r < b; ++r)
+                    Xc[static_cast<size_t>(r) * p + q] = s_evecs.block_row(c, r, b)[lc] * inv;
+            }
         }
 
-        // tmp = H X   (n x na)
-        std::vector<double> tmp(static_cast<size_t>(n) * na, 0.0);
-        C_DGEMM('N', 'N', n, na, n, 1.0, H_in, n, X.data(), na, 0.0, tmp.data(), na);
-
-        // Hp = X^T tmp   (na x na)
+        // Hp = X^T H X, one block pair at a time: Hp[rows_a, cols_b] = X_a^T H[a,b] X_b.
+        // Nothing of size n x na is ever formed -- the largest live buffer is one b_a x b_b
+        // tile of H. Rows of Hp are disjoint across a, so the a-loop is the parallel one.
         std::vector<double> Hp(static_cast<size_t>(na) * na, 0.0);
-        C_DGEMM('T', 'N', na, na, n, 1.0, X.data(), na, tmp.data(), na, 0.0, Hp.data(), na);
+#pragma omp parallel
+        {
+            std::vector<double> H_tile, W;
+#pragma omp for schedule(dynamic, 1)
+            for (int a = 0; a < nb; ++a) {
+                const std::vector<int>& idx_a = comps[a];
+                const int ba = static_cast<int>(idx_a.size());
+                const int pa = col_off[a + 1] - col_off[a];
+                if (pa == 0) continue;
+                for (int b = 0; b < nb; ++b) {
+                    const std::vector<int>& idx_b = comps[b];
+                    const int bb = static_cast<int>(idx_b.size());
+                    const int pb = col_off[b + 1] - col_off[b];
+                    if (pb == 0) continue;
+
+                    // A single component covers every row and column in order, so H is
+                    // already the tile.
+                    double* Hab = H_in;
+                    int ldh = n;
+                    if (nb > 1) {
+                        H_tile.assign(static_cast<size_t>(ba) * bb, 0.0);
+                        for (int r = 0; r < ba; ++r) {
+                            const double* const h_row = H_in + static_cast<size_t>(idx_a[r]) * n;
+                            double* const dst = H_tile.data() + static_cast<size_t>(r) * bb;
+                            for (int s = 0; s < bb; ++s) dst[s] = h_row[idx_b[s]];
+                        }
+                        Hab = H_tile.data();
+                        ldh = bb;
+                    }
+                    W.assign(static_cast<size_t>(pa) * bb, 0.0);
+                    C_DGEMM('T', 'N', pa, bb, ba, 1.0, X.data() + x_off[a], pa, Hab, ldh,
+                            0.0, W.data(), bb);
+                    C_DGEMM('N', 'N', pa, pb, bb, 1.0, W.data(), bb, X.data() + x_off[b], pb,
+                            0.0, Hp.data() + static_cast<size_t>(col_off[a]) * na + col_off[b],
+                            na);
+                }
+            }
+        }
 
         // Symmetrize: FP noise can break exact symmetry. Load-bearing, not hygiene --
         // lapack_diagonalize hands this row-major buffer to a column-major C_DSYEV with
@@ -563,22 +615,49 @@ inline void generalized_diagonalize(double* H_in, double* S_in, int n,
         std::vector<double> hp_evals, hp_evecs;
         lapack_diagonalize(Hp.data(), na, hp_evals, hp_evecs);
 
-        // c = X cp; column j of eigenvectors is the j-th physical eigvec in n-dim.
-        // ldc = n writes only the leading na entries of each row, so columns na..n-1
-        // keep the zeros from the assign above and receive the null block below.
+        // c = X cp; column j of eigenvectors is the j-th physical eigvec in n-dim. Block c
+        // owns rows comps[c] and reads the cp rows its own columns occupy. Only the
+        // columns the caller asked for are built; the rest of [0, na) is never written.
         for (int j = 0; j < na; ++j) eigenvalues[j] = hp_evals[j];
-        C_DGEMM('N', 'N', n, na, na, 1.0, X.data(), na, hp_evecs.data(), na, 0.0,
-                eigenvectors.data(), n);
+        const int nv = std::min(na, std::max(n_out, 0));
+#pragma omp parallel
+        {
+            std::vector<double> C_block;
+#pragma omp for schedule(dynamic, 1)
+            for (int c = 0; c < nb; ++c) {
+                const std::vector<int>& idx = comps[c];
+                const int b = static_cast<int>(idx.size());
+                const int p = col_off[c + 1] - col_off[c];
+                if (p == 0 || nv == 0) continue;
+                double* const cp = hp_evecs.data() + static_cast<size_t>(col_off[c]) * na;
+                if (b == n) {
+                    C_DGEMM('N', 'N', n, nv, p, 1.0, X.data() + x_off[c], p, cp, na, 0.0,
+                            eigenvectors.data(), n_out);
+                    continue;
+                }
+                C_block.assign(static_cast<size_t>(b) * nv, 0.0);
+                C_DGEMM('N', 'N', b, nv, p, 1.0, X.data() + x_off[c], p, cp, na, 0.0,
+                        C_block.data(), nv);
+                for (int r = 0; r < b; ++r)
+                    std::copy_n(C_block.data() + static_cast<size_t>(r) * nv, nv,
+                                eigenvectors.data() + static_cast<size_t>(idx[r]) * n_out);
+            }
+        }
     }
 
-    // Null states: column = original S-null eigvec; eigval = sentinel mu/sigma.
+    // Null states: column = original S-null eigvec; eigval = sentinel mu/sigma. A null
+    // eigenvector is nonzero only on its own block's rows, so it is scattered there.
     const double sentinel = mu / sigma;
     for (int kn = 0; kn < nn; ++kn) eigenvalues[na + kn] = sentinel;
-#pragma omp parallel for schedule(static)
-    for (int i = 0; i < n; ++i) {
-        double* const row_i = eigenvectors.data() + static_cast<size_t>(i) * n;
-        const double* const u_row_i = s_evecs.data() + static_cast<size_t>(i) * n;
-        for (int kn = 0; kn < nn; ++kn) row_i[na + kn] = u_row_i[null_idx[kn]];
+    for (int kn = 0; kn < nn && na + kn < n_out; ++kn) {
+        const int k = null_idx[kn];
+        const int c = s_evecs.block_of[k];
+        const std::vector<int>& idx = comps[c];
+        const int b = static_cast<int>(idx.size());
+        const int lc = s_evecs.local_col[k];
+        for (int r = 0; r < b; ++r)
+            eigenvectors[static_cast<size_t>(idx[r]) * n_out + na + kn] =
+                s_evecs.block_row(c, r, b)[lc];
     }
 }
 

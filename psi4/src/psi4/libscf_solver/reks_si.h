@@ -59,12 +59,13 @@ void build_hamiltonian(const studio::Reel&                 reel,
                             int&                              n_out,
                             const ActiveEriTiles*             active_eri = nullptr);
 
-/// Build the n x n SI overlap over si_cassette.K_indices from the pure-FON s channel
-/// of each coupled pair; unpaired (i,j) stay zero, S[i,i] = 1 by normalization.
-/// S is resized to n*n; n_out returns si_cassette.K_indices.size().
+/// Build the SI overlap over si_cassette.K_indices from the pure-FON s channel of each
+/// coupled pair; S[i,i] = 1 by normalization. Only pairs carrying that channel can be
+/// nonzero, and their components are the blocks S is laid out over, so S is the tiles of
+/// those blocks rather than an n x n array. n_out returns si_cassette.K_indices.size().
 void build_overlap(const studio::Reel&      reel,
                         const studio::Cassette&  si_cassette,
-                        std::vector<double>&   S,
+                        BlockedMatrix&         S,
                         int&                   n_out);
 
 /// Solve the n x n SI eigenproblem H c = E S c. Branches to standard LAPACK
@@ -74,7 +75,7 @@ void build_overlap(const studio::Reel&      reel,
 /// H and S are consumed and handed to the returned SIResult in .hamiltonian / .overlap.
 reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                                           std::vector<double>    H,
-                                          std::vector<double>    S,
+                                          BlockedMatrix          S,
                                           int                    n);
 
 }  // namespace si

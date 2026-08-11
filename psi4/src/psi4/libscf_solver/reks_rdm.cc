@@ -219,7 +219,10 @@ std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,
             std::to_string(n_si) + ", " + std::to_string(N_act) + ")");
     }
 
+    // State I writes only the [I*N2, (I+1)*N2) stripe of every T row, so the states are
+    // independent and the CSR walk splits across them.
     std::vector<double> T(static_cast<size_t>(n_si) * out_row, 0.0);
+#pragma omp parallel for schedule(static)
     for (int I = 0; I < n_rep; ++I) {
         const double* ci = coeffs + static_cast<size_t>(I) * n_si;
         const size_t base = static_cast<size_t>(I) * N2;

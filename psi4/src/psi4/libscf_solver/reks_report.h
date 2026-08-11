@@ -162,6 +162,13 @@ void print_si_matrix(const studio::Cassette&      cassette,
                      int                        nsi,
                      const std::vector<int>&    K_indices = {});
 
+/// Same table for a matrix kept by its blocks; entries outside a block print as zero.
+void print_si_matrix(const studio::Cassette&   cassette,
+                     const char*             title,
+                     const BlockedMatrix&    M,
+                     int                     nsi,
+                     const std::vector<int>& K_indices = {});
+
 }  // namespace report
 }  // namespace reks
 }  // namespace psi

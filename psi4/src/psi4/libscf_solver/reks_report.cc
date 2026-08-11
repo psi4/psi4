@@ -552,24 +552,27 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
     }
 }
 
-void print_si_matrix(const studio::Cassette&      cassette,
-                     const char*                title,
-                     const std::vector<double>& M,
-                     int                        nsi,
-                     const std::vector<int>&    K_indices) {
-    if (nsi <= 0 || M.size() < static_cast<size_t>(nsi) * nsi) return;
+namespace {
 
-    // The matrix spans the config axis, which no cap narrows, so its own dimension sets
-    // the level it reports at: past kSIMatrixReportDim it belongs to level 4, and the run
-    // report keeps one line saying where it went.
+/// True when the caller may print an nsi x nsi table now; otherwise it leaves the one
+/// line that says which level shows it. The matrix spans the config axis, which no cap
+/// narrows, so its own dimension sets the level: past kSIMatrixReportDim it is level 4.
+bool si_matrix_reports(const char* title, int nsi) {
     const int min_level = nsi > kSIMatrixReportDim ? 4 : 2;
-    if (!reports(min_level)) {
-        if (reports(2))
-            outfile->Printf("\n    %s (%dx%d) not shown; needs REKS_REPORT_LEVEL %d\n", title,
-                            nsi, nsi, min_level);
-        return;
-    }
+    if (reports(min_level)) return true;
+    if (reports(2))
+        outfile->Printf("\n    %s (%dx%d) not shown; needs REKS_REPORT_LEVEL %d\n", title,
+                        nsi, nsi, min_level);
+    return false;
+}
 
+/// Body of print_si_matrix over any element accessor elem(i, j).
+template <class Elem>
+void print_si_matrix_body(const studio::Cassette&   cassette,
+                          const char*             title,
+                          Elem                    elem,
+                          int                     nsi,
+                          const std::vector<int>& K_indices) {
     const int ncol = std::max(1, kSIBlockColumns);
     const int nblocks = (nsi + ncol - 1) / ncol;
     const bool use_slice = static_cast<int>(K_indices.size()) == nsi;
@@ -606,9 +609,8 @@ void print_si_matrix(const studio::Cassette&      cassette,
         for (int i = 0; i < nsi; ++i) {
             line.assign("      ");
             pad_label(labels[i]);
-            const double* row = &M[static_cast<size_t>(i) * nsi];
             for (int j = j0; j < j1; ++j) {
-                snprintf(cell, sizeof(cell), "  %+12.6f", row[j]);
+                snprintf(cell, sizeof(cell), "  %+12.6f", elem(i, j));
                 line.append(cell);
             }
             line.push_back('\n');
@@ -617,6 +619,32 @@ void print_si_matrix(const studio::Cassette&      cassette,
         if (b + 1 < nblocks) outfile->Printf("\n");
     }
     outfile->Printf("    -----------------------------------------\n");
+}
+
+}  // namespace
+
+void print_si_matrix(const studio::Cassette&      cassette,
+                     const char*                title,
+                     const std::vector<double>& M,
+                     int                        nsi,
+                     const std::vector<int>&    K_indices) {
+    if (nsi <= 0 || M.size() < static_cast<size_t>(nsi) * nsi) return;
+    if (!si_matrix_reports(title, nsi)) return;
+    print_si_matrix_body(cassette, title, [&](int i, int j) {
+        return M[static_cast<size_t>(i) * nsi + j];
+    }, nsi, K_indices);
+}
+
+void print_si_matrix(const studio::Cassette&   cassette,
+                     const char*             title,
+                     const BlockedMatrix&    M,
+                     int                     nsi,
+                     const std::vector<int>& K_indices) {
+    if (nsi <= 0 || M.n != nsi) return;
+    if (!si_matrix_reports(title, nsi)) return;
+    // Everything outside a block is a structural zero; at() answers that in O(1).
+    print_si_matrix_body(cassette, title, [&](int i, int j) { return M.at(i, j); },
+                         nsi, K_indices);
 }
 
 }  // namespace report

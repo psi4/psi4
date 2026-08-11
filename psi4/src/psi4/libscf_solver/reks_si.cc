@@ -49,6 +49,52 @@ namespace si {
 
 using report::reports;
 
+namespace {
+
+/// Index partition of the SI configs under S: the components of the graph of catalog
+/// pairs whose overlap channel is nonempty. build_overlap writes an off-diagonal only
+/// where a pair joins two configs of the cassette, and S_KK' is a sum over the pair's
+/// n_s terms, so a pair with n_s == 0 leaves an exact zero -- the nonzeros of S sit
+/// inside these components whatever the FONs are. Components are numbered by the first
+/// index they claim.
+std::vector<std::vector<int>> overlap_blocks(const studio::Cassette& si_cassette) {
+    const int n = static_cast<int>(si_cassette.K_indices.size());
+    std::vector<int> parent(n);
+    for (int i = 0; i < n; ++i) parent[i] = i;
+    auto find = [&parent](int x) {
+        while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+        return x;
+    };
+
+    const int* row_ptr = si_cassette.pair_row_ptr();
+    const int* key_j   = si_cassette.pair_key_j();
+    if (row_ptr != nullptr && key_j != nullptr) {
+        for (int i = 0; i < n; ++i) {
+            const int K_i = si_cassette.K_indices[i];
+            for (long long p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
+                const int j = si_cassette.local_index(key_j[p]);
+                if (j < 0 || si_cassette.pair_ref(p).sh->n_s == 0) continue;
+                const int ri = find(i), rj = find(j);
+                if (ri != rj) parent[ri] = rj;
+            }
+        }
+    }
+
+    std::vector<std::vector<int>> comps;
+    std::vector<int> comp_of(n, -1);
+    for (int i = 0; i < n; ++i) {
+        const int r = find(i);
+        if (comp_of[r] < 0) {
+            comp_of[r] = static_cast<int>(comps.size());
+            comps.emplace_back();
+        }
+        comps[comp_of[r]].push_back(i);
+    }
+    return comps;
+}
+
+}  // namespace
+
 void build_hamiltonian(const studio::Reel&                 reel,
                             const studio::Cassette&             si_cassette,
                             const studio::SelectorPacks&      packs,
@@ -143,21 +189,27 @@ void build_hamiltonian(const studio::Reel&                 reel,
 
 void build_overlap(const studio::Reel&      reel,
                         const studio::Cassette&  si_cassette,
-                        std::vector<double>&   S,
+                        BlockedMatrix&         S,
                         int&                   n_out) {
     const int n = static_cast<int>(si_cassette.K_indices.size());
     n_out = n;
-    S.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0.0);
+
+    // S is nonzero only inside the catalog's overlap blocks, so it is laid out as those
+    // blocks: sum_c b_c^2 instead of n^2.
+    S.reset(n, overlap_blocks(si_cassette));
 
     const studio::FONSnapshot& fons = reel.fon_state[si_cassette.sector()];
 
     // S_KK = 1 by normalization.
-    double* const S_data = S.data();
-    const size_t stride = static_cast<size_t>(n);
-    for (int i = 0; i < n; ++i) S_data[static_cast<size_t>(i) * stride + i] = 1.0;
+    for (int i = 0; i < n; ++i) {
+        const int c = S.block_of[i];
+        S.tile(c)[static_cast<size_t>(S.pos_of[i]) * S.dim(c) + S.pos_of[i]] = 1.0;
+    }
 
-    // Off-diagonals: only configs joined by a catalog pair can overlap, a few percent of
-    // the (i,j) grid. Walk the CSR pair rows for this cassette's configs.
+    // Off-diagonals: S_KK' is a sum over the pair's n_s overlap terms, so only pairs
+    // carrying that channel can be nonzero -- 0.4 to 5 percent of the stored pairs,
+    // against a pair grid that is half to fully populated. Walk the CSR pair rows for
+    // this cassette's configs.
     const int* row_ptr = si_cassette.pair_row_ptr();
     const int* key_j   = si_cassette.pair_key_j();
     thread_local std::vector<int> win_scratch;
@@ -172,53 +224,70 @@ void build_overlap(const studio::Reel&      reel,
 #pragma omp parallel for schedule(dynamic, 8)
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
-        double* const S_row_i = S_data + static_cast<size_t>(i) * stride;
+        const int c = S.block_of[i];
+        const int b = S.dim(c);
+        double* const tile = S.tile(c);
         for (long long p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
             const int j = si_cassette.local_index(key_j[p]);
             if (j < 0) continue;
+            // An empty S channel makes the sum exactly the 0.0 the tile already holds.
+            // The count sits in the resident shape palette, so the pair's varint block --
+            // whose four other channels this build never reads -- stays untouched. A pair
+            // that survives this test put both its ends in one block by construction.
+            if (si_cassette.pair_ref(p).sh->n_s == 0) continue;
             const double S_ij = studio::coupling::eval_pair_S(
                 si_cassette.pair_values(p, win_scratch).s_idx, si_cassette.fon_pool(),
                 si_cassette.fon_idx(), si_cassette.fon_slot_pool(),
                 si_cassette.fon_slot_idx(), si_cassette.coeff_pool(),
                 si_cassette.s_row_pool(), fons, fon_cache.data());
-            S_row_i[j] = S_ij;
-            S_data[static_cast<size_t>(j) * stride + i] = S_ij;
+            tile[static_cast<size_t>(S.pos_of[i]) * b + S.pos_of[j]] = S_ij;
+            tile[static_cast<size_t>(S.pos_of[j]) * b + S.pos_of[i]] = S_ij;
         }
     }
 }
 
 reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                                           std::vector<double>    H,
-                                          std::vector<double>    S,
+                                          BlockedMatrix          S,
                                           int                    n) {
     reks::SIResult result;
     result.n_states    = n;
     result.report_cap  = si_cassette.report_states;
 
-    // Triangular sweep over n^2 entries: rows shorten with i, so guided scheduling.
+    // Everything outside the blocks is a structural zero, so the sweep runs over the
+    // tiles. Block sizes vary widely, hence dynamic scheduling.
     double max_offdiag = 0.0;
-#pragma omp parallel for schedule(guided) reduction(max : max_offdiag)
-    for (int i = 0; i < n; ++i) {
-        const double* const S_row_i = S.data() + static_cast<size_t>(i) * n;
-        double row_max = 0.0;
-        for (int j = i + 1; j < n; ++j) row_max = std::max(row_max, std::abs(S_row_i[j]));
-        max_offdiag = std::max(max_offdiag, row_max);
+#pragma omp parallel for schedule(dynamic, 1) reduction(max : max_offdiag)
+    for (int c = 0; c < S.n_blocks(); ++c) {
+        const int b = S.dim(c);
+        const double* const tile = S.tile(c);
+        double blk_max = 0.0;
+        for (int r = 0; r < b; ++r)
+            for (int s = r + 1; s < b; ++s)
+                blk_max = std::max(blk_max, std::abs(tile[static_cast<size_t>(r) * b + s]));
+        max_offdiag = std::max(max_offdiag, blk_max);
     }
 
     // H c = E S c: standard diagonalization when S == I (max_offdiag ~ 0), else
-    // rank-revealing Lowdin generalized diagonalization (reks_math.h).
+    // rank-revealing Lowdin generalized diagonalization (reks_math.h). Eigenvectors are
+    // read only up to the presented states, so that is how many columns get built and
+    // `evec_stride` is how many the buffer holds.
+    const int n_show = result.n_show(n);
     std::vector<double> evals, evecs;
+    int evec_stride = n;
     if (max_offdiag < 1e-12) {
         if (reports(2))
             outfile->Printf("\n  SI Eigenproblem: standard (S = I), dimension %d\n", n);
         lapack_diagonalize(H.data(), n, evals, evecs);
         result.n_physical = n;  // S == I: full rank, every state physical.
     } else {
-        std::pair<std::vector<double>, std::vector<double>> s_eig;
-        // S is block-diagonal: only configs joined by a catalog pair overlap, so each
-        // block diagonalizes independently and exactly.
-        lapack_diagonalize_blocked(S.data(), n, s_eig.first, s_eig.second);
-        const std::vector<double>& s_evals = s_eig.first;
+        // S is block-diagonal under the catalog's overlap graph, so each block
+        // diagonalizes independently and exactly, and the Lowdin transform built from
+        // those eigenvectors keeps the same block structure.
+        const std::vector<std::vector<int>>& comps = S.blocks;
+        std::vector<double> s_evals;
+        BlockedEigenvectors s_evecs;
+        lapack_diagonalize_blocked(S, s_evals, s_evecs);
 
         constexpr double sigma = 1e-10;
         constexpr double mu    = 10.0;
@@ -251,7 +320,9 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         // n_physical = rank of S (eigenvalues >= sigma).
         result.n_physical = n - n_near_null;
 
-        generalized_diagonalize(H.data(), S.data(), n, evals, evecs, sigma, mu, &s_eig);
+        generalized_diagonalize(H.data(), n, s_evals, s_evecs, comps, sigma, mu, n_show,
+                                evals, evecs);
+        evec_stride = n_show;
     }
 
     result.energies = std::move(evals);
@@ -273,13 +344,12 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
 
     // Transpose evecs (columns) to row-major rows. Rows are states, and no reader goes past
     // the presented ones, so the transpose stops at n_show.
-    const int n_show = result.n_show(n);
     result.coeffs.resize(static_cast<size_t>(n_show) * n);
 #pragma omp parallel for schedule(static)
     for (int i = 0; i < n_show; ++i) {
         double* const c_row_i = result.coeffs.data() + static_cast<size_t>(i) * n;
         const double* const ev = evecs.data() + i;
-        for (int j = 0; j < n; ++j) c_row_i[j] = ev[static_cast<size_t>(j) * n];
+        for (int j = 0; j < n; ++j) c_row_i[j] = ev[static_cast<size_t>(j) * evec_stride];
     }
 
     // The composition table is the only reader of Sc, so the whole block -- product
@@ -288,11 +358,28 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         // |c^T S c| ~ 1: physical eigenvector; ~ 0: null-space artifact.
         outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
         // ScAll[i*n+j] = sum_k S[j][k] c_i[k] = (S c_i)_j, over the rows coeffs carries.
-        // transb='T' reads rows of S, assumes no symmetry.
+        // S is block-diagonal, so a block only mixes its own columns: gather that block's
+        // coefficients, one GEMM against its tile, scatter back.
         std::vector<double> ScAll(static_cast<size_t>(n_show) * n, 0.0);
-        if (n_show > 0)
-            C_DGEMM('N', 'T', n_show, n, n, 1.0, result.coeffs.data(), n, S.data(), n,
-                    0.0, ScAll.data(), n);
+        if (n_show > 0) {
+            std::vector<double> c_blk, sc_blk;
+            for (int c = 0; c < S.n_blocks(); ++c) {
+                const std::vector<int>& idx = S.blocks[c];
+                const int b = static_cast<int>(idx.size());
+                c_blk.assign(static_cast<size_t>(n_show) * b, 0.0);
+                sc_blk.assign(static_cast<size_t>(n_show) * b, 0.0);
+                for (int i = 0; i < n_show; ++i)
+                    for (int r = 0; r < b; ++r)
+                        c_blk[static_cast<size_t>(i) * b + r] =
+                            result.coeffs[static_cast<size_t>(i) * n + idx[r]];
+                C_DGEMM('N', 'T', n_show, b, b, 1.0, c_blk.data(), b,
+                        const_cast<double*>(S.tile(c)), b, 0.0, sc_blk.data(), b);
+                for (int i = 0; i < n_show; ++i)
+                    for (int r = 0; r < b; ++r)
+                        ScAll[static_cast<size_t>(i) * n + idx[r]] =
+                            sc_blk[static_cast<size_t>(i) * b + r];
+            }
+        }
 
         for (int i = 0; i < n_show; ++i) {
             const double* Sc = ScAll.data() + static_cast<size_t>(i) * n;

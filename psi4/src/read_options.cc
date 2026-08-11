@@ -1777,8 +1777,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             not computed in full and then trimmed. It therefore governs run time
             and memory, not just the printed tables and the per-state array
             variables (and hence the wfn npy dump). Config-space arrays (SSR
-            HAMILTONIAN, SSR OVERLAP, SSR 1-RDM DIABATIC SPARSE) stay at full
-            dimension. The per-state integrity table covers the reported states
+            HAMILTONIAN, SSR OVERLAP SPARSE, SSR 1-RDM DIABATIC SPARSE) stay at
+            full dimension. The per-state integrity table covers the reported states
             for the same reason. An
             entry may not exceed its cassette's dimension. Each array is clamped
             to the bound of its own axis: the per-state tables and arrays to the

@@ -4576,20 +4576,29 @@ void REKS::compute_si() {
     for (size_t k = 0; k < si_cassettes_.size(); ++k) {
         const reks::studio::Cassette& cassette = si_cassettes_[k];
 
-        std::vector<double> H_si, S_si;
+        std::vector<double> H_si;
+        reks::BlockedMatrix S_si;
         int n_out = 0, n_overlap = 0;
         {
             timer_on("REKS: compute_SI_energies");
             ScopedStage _ss_cse(reports(4) ? &post_scf_times_ : nullptr, "compute_SI_energies");
             {
-                ScopedStage _ss_bh(reports(4) ? &post_scf_times_ : nullptr,
-                                   "si_build_hamiltonian");
                 // Selector rows are read by eval_pair_H alone: decoded here, as far as
-                // this cassette reaches, and released with this scope.
+                // this cassette reaches, and released with this scope. Serial, and timed
+                // apart from the parallel build it feeds.
+                ScopedStage _ss_sd(reports(4) ? &post_scf_times_ : nullptr,
+                                   "si_selector_demand");
+                const reks::studio::SelectorDemand demand =
+                    reks::studio::selector_demand(cassette);
+                _ss_sd.release();
+                ScopedStage _ss_sp(reports(4) ? &post_scf_times_ : nullptr,
+                                   "si_selector_packs");
                 const reks::studio::SelectorPacks selector_packs =
                     reks::studio::decode_selector_packs(
-                        catalog_sector_view(cassette.sector()),
-                        reks::studio::selector_demand(cassette));
+                        catalog_sector_view(cassette.sector()), demand);
+                _ss_sp.release();
+                ScopedStage _ss_bh(reports(4) ? &post_scf_times_ : nullptr,
+                                   "si_build_hamiltonian");
                 reks::si::build_hamiltonian(
                     reel_, cassette, selector_packs, reel_.E_L,
                     reel_.lagrangians, functional_->x_alpha(), H_si, n_out,
@@ -7033,11 +7042,20 @@ SharedMatrix REKS::SI_coefficients() const {
 }
 
 SharedMatrix REKS::SI_overlap() const {
+    // S is kept by its blocks; the dense n x n is built here, for a caller that asked
+    // for it, instead of being carried through the run.
     const reks::SIResult& sir = primary_si_result();
-    int n = sir.n_states;
+    const reks::BlockedMatrix& blocked = sir.overlap;
+    const int n = sir.n_states;
     auto S = std::make_shared<Matrix>("SI Overlap", n, n);
-    for (int i = 0; i < n; i++)
-        for (int j = 0; j < n; j++) S->set(0, i, j, sir.overlap[i * n + j]);
+    for (int c = 0; c < blocked.n_blocks(); ++c) {
+        const std::vector<int>& idx = blocked.blocks[c];
+        const int b = static_cast<int>(idx.size());
+        const double* const tile = blocked.tile(c);
+        for (int r = 0; r < b; ++r)
+            for (int s = 0; s < b; ++s)
+                S->set(0, idx[r], idx[s], tile[static_cast<size_t>(r) * b + s]);
+    }
     return S;
 }
 
@@ -7265,7 +7283,36 @@ void REKS::register_si_wfn_variables(int K, int s,
     };
     record("SSR COEFFICIENTS", make_sq("SSR COEFFICIENTS", sir.coeffs, n_cfg_rep));
     record("SSR HAMILTONIAN", make_sq("SSR HAMILTONIAN", sir.hamiltonian, n));  // pre-diagonalization
-    record("SSR OVERLAP", make_sq("SSR OVERLAP", sir.overlap, n));              // pre-diagonalization
+
+    // S is nonzero only where a catalog pair with a nonempty overlap channel joins two
+    // configs -- 0.4 to 5 percent of the grid -- so it exports as (flat index, value)
+    // like the diabatic 1-RDM. The dense n x n is 18.5 GB at the (10,10) scale and no
+    // reader of it needs the zeros.
+    {
+        const reks::BlockedMatrix& S = sir.overlap;
+        size_t nnz = 0;
+        for (double v : S.data)
+            if (v != 0.0) ++nnz;
+        auto S_sp = std::make_shared<Matrix>("SSR OVERLAP SPARSE" + suf,
+                                             static_cast<int>(nnz), 2);
+        double** dst = S_sp->pointer(0);
+        size_t j = 0;
+        for (int c = 0; c < S.n_blocks(); ++c) {
+            const std::vector<int>& idx = S.blocks[c];
+            const int b = static_cast<int>(idx.size());
+            const double* const tile = S.tile(c);
+            for (int r = 0; r < b; ++r)
+                for (int s = 0; s < b; ++s) {
+                    const double v = tile[static_cast<size_t>(r) * b + s];
+                    if (v == 0.0) continue;
+                    // row-major i*n + j, exact below 2^53
+                    dst[j][0] = static_cast<double>(static_cast<size_t>(idx[r]) * n + idx[s]);
+                    dst[j][1] = v;
+                    ++j;
+                }
+        }
+        record("SSR OVERLAP SPARSE", S_sp, /*alias=*/false);  // pre-diagonalization
+    }
 
     // State properties (physical states only); empty for catalogs without a diabatic RDM.
     const bool have_props = !props.perm_dipole.empty();
@@ -8416,7 +8463,8 @@ const char* const kScfStageOrder[] = {
 
 const char* const kPostScfStageOrder[] = {
     "compute_si",        "fon_relax",         "compute_SI_energies",
-    "si_build_hamiltonian", "si_build_overlap", "si_diagonalize",
+    "si_selector_demand", "si_selector_packs", "si_build_hamiltonian", "si_build_overlap",
+    "si_diagonalize",
     "state_properties",  "state_natural",     "build_diabatic_rdm",
     "jk_compute_active_eri", "xc_compute_si",
 };
