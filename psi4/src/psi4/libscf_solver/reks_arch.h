@@ -289,18 +289,21 @@ inline Term load_term(const BlockPools& bp, int t) {
 // (energy, Fock, Lagrangian, ERI, overlap-FON).
 namespace coupling {
 
-// The value part every coupling channel shares: `meta` packs the row's
-// coefficient index in the palette together with the length of its FON window.
-struct ValRow { int meta; int fon_off; };
+// The value part every coupling channel shares: `word` packs the row's coefficient
+// index in the palette, the length of its FON window and the window's start.
+struct ValRow { int64_t word; };
 
 // coeff * prod(fons) * (F^alpha_L - F^beta_L)[p, q]
 struct FockTerm{ int L; int p; int q;
-                 double coeff; int fon_off; int fon_n; };
-// coeff * prod(fons) * W[w];  w = lagrangian_pairs index.
-struct LagrTerm{ int w; int meta; int fon_off; };
+                 double coeff; int64_t fon_off; int fon_n; };
+// coeff * prod(fons) * W[w];  w = lagrangian_pairs index. The pair index puts the
+// packed word at offset 4, so the record carries it unaligned in 12 bytes.
+#pragma pack(push, 4)
+struct LagrTerm{ int w; int64_t word; };
+#pragma pack(pop)
 // coeff * prod(fons) * (p,q|r,s)   spatial Mulliken active-orbital ERI.
 struct EriTerm { int p; int q; int r; int s;
-                 double coeff; int fon_off; int fon_n; };
+                 double coeff; int64_t fon_off; int fon_n; };
 
 // Index part of a FockTerm's (L, p, q); joined to its ValRow via a
 // (idxpart_id, valpart_id) pack entry.
@@ -339,20 +342,20 @@ struct PairValues {
 
 /// Advance `off` past a pair's five value channels to its dependency windows,
 /// parsing the varints without decoding them.
-void skip_pair_values(const uint8_t* base, uint64_t& off, uint64_t win_hi,
+void skip_pair_values(const uint8_t* base, uint64_t& off,
                       const coupling::PairShape& sh);
 
 /// Decode one pair's five value channels straight from the blob, `off` starting at its
 /// block and ending at its dependency windows. No resident pool carries them.
 /// `scratch` is reused across calls; the returned spans point into it and stay
 /// valid until the next call on the same scratch.
-coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off, uint64_t win_hi,
+coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,
                                         const coupling::PairShape& sh,
                                         std::vector<int>& scratch);
 
 /// Decode one pair's three dependency windows, `off` starting at them (past the value
 /// channels) and ending at the block end. Same scratch contract as decode_pair_values.
-PairDepsView decode_pair_deps(const uint8_t* base, uint64_t& off, uint64_t win_hi,
+PairDepsView decode_pair_deps(const uint8_t* base, uint64_t& off,
                               const coupling::PairShape& sh, std::vector<int>& scratch);
 
 // Offset-ABI catalog header (POD, trivially-copyable): counts are int64, and
@@ -479,22 +482,18 @@ struct Catalog {
         return coupling::PairRef{ pair_key_j()[p], pair_shapes_ + pair_shape_id()[p] };
     }
 
-    /// Byte offset past which a pair's block may not decode.
-    uint64_t pair_win_end() const { return data->off_pair_win_data + data->pair_win_bytes; }
-
     /// Value channels of pair p, decoded on demand (see decode_pair_values).
     coupling::PairValues pair_values(long long p, std::vector<int>& scratch) const {
         uint64_t off = pair_win_off()[p];
-        return decode_pair_values(base, off, pair_win_end(),
-                                  pair_shapes_[pair_shape_id()[p]], scratch);
+        return decode_pair_values(base, off, pair_shapes_[pair_shape_id()[p]], scratch);
     }
 
     /// Dependency windows of pair p, decoded on demand (see decode_pair_deps).
     PairDepsView pair_deps(long long p, std::vector<int>& scratch) const {
         const coupling::PairShape& sh = pair_shapes_[pair_shape_id()[p]];
         uint64_t off = pair_win_off()[p];
-        skip_pair_values(base, off, pair_win_end(), sh);
-        return decode_pair_deps(base, off, pair_win_end(), sh, scratch);
+        skip_pair_values(base, off, sh);
+        return decode_pair_deps(base, off, sh, scratch);
     }
 
     /// CSR row pointer over K_i into the pair columns: pair p of row K lies in
@@ -703,7 +702,7 @@ static_assert(sizeof(GeminalTemplate) == 12 && alignof(GeminalTemplate) == 4, "G
 static_assert(sizeof(LagrangianPair) == 8 && alignof(LagrangianPair) == 4, "LagrangianPair");
 static_assert(sizeof(coupling::FockIdxPart) == 12 && alignof(coupling::FockIdxPart) == 4, "FockIdxPart");
 static_assert(sizeof(coupling::EriIdxPart) == 16 && alignof(coupling::EriIdxPart) == 4, "EriIdxPart");
-static_assert(sizeof(coupling::ValRow) == 8 && alignof(coupling::ValRow) == 4, "ValRow");
+static_assert(sizeof(coupling::ValRow) == 8 && alignof(coupling::ValRow) == 8, "ValRow");
 static_assert(sizeof(coupling::LagrTerm) == 12 && alignof(coupling::LagrTerm) == 4, "LagrTerm");
 static_assert(sizeof(WeightRow) == 8 && alignof(WeightRow) == 4, "WeightRow");
 static_assert(sizeof(RdmRow) == 12 && alignof(RdmRow) == 4, "RdmRow");

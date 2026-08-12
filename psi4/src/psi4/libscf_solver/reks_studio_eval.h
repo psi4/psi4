@@ -103,7 +103,7 @@ inline void build_fon_cache(const FonFactor* fp, int n_fon_pool, const FonSlot* 
 template <typename FonsT>
 inline double fon_product(const FonFactor* fp, const FonSlot* sp,
                           const int* fon_idx, const int* slot_idx,
-                          int off, int n,
+                          int64_t off, int n,
                           const FonsT& fons, double (*f_interp)(double),
                           const double* fac = nullptr) {
     double v = 1.0;
