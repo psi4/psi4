@@ -851,27 +851,25 @@ void validate_block_pools(const uint8_t* base, const CatalogData* h) {
     }
 }
 
-// Rows [lo, lo + n) of one selector column, decoded into `out` as interleaved
-// (idxpart id, valpart id) pairs. The region holds the full idxpart column then the
-// full valpart column, each a delta chain from row 0. Rows [lo, lo+n) are the sector's
-// own, so each wanted band is a PREFIX of its column and the chain reaching it is
-// self-contained: rows past lo+n carry nothing the sector reads.
-//
-// One byte chunk of that region, pulled forward onto the first element starting inside
-// it. `count` elements begin in [begin, next chunk's begin); `first` is where they land
-// on the region's element axis, `sum[c]` folds the deltas of those in column c and
-// `org[c]` is the column's running value where the chunk opens.
+// One byte chunk of a pack region, pulled forward onto the first element starting
+// inside it. `count` elements begin in [begin, next chunk's begin) and `first` is where
+// they land on the region's element axis. The region's bytes alone fix all three.
 struct PackChunk {
-    uint64_t  begin   = 0;
-    long long count   = 0;
-    long long first   = 0;
+    uint64_t  begin = 0;
+    long long count = 0;
+    long long first = 0;
+};
+
+// What one band adds to a chunk: `sum[c]` folds the deltas of the chunk's elements in
+// column c, `org[c]` is the column's running value where the chunk opens.
+struct PackBandState {
     long long sum[2]  = {0, 0};
     long long org[2]  = {0, 0};
     bool      decoded = false;
 };
 
-// Malformation found inside a parallel pass, raised after it joins: 1 element longer
-// than the varint cap, 2 id outside its sector sub-pool, 3 running value outside int32.
+// Malformation found inside a parallel pass, raised after it joins: 2 id outside its
+// sector sub-pool, 3 running value outside int32.
 struct PackFault {
     int       kind   = 0;
     int       column = 0;
@@ -890,12 +888,86 @@ long long varint_read(const uint8_t* data, uint64_t& off) {
         if (byte < 0x80u) break;
         shift += 7;
     }
+    // zigzag decode: (acc >> 1) xor -(acc & 1), negation done as unsigned wraparound.
     return static_cast<long long>((acc >> 1) ^ (~(acc & 1ull) + 1ull));
 }
 
 // A varint closes on a byte with bit 7 clear, so element boundaries are recoverable
 // from any byte offset: an element starts at off0 and after every such byte. That makes
-// the census below possible, and with it the column-1 origin without decoding column 0.
+// the census possible, and with it the column-1 origin without decoding column 0.
+//
+// Chunk table of one pack region, built on first use and kept for the process. The
+// region's bytes fix the table, so every band decoded from that region reuses it: the
+// sweep reads the whole region, which the bands do not. The sweep also carries the
+// region's whole-extent checks, and a region that fails one is never tabled.
+const std::vector<PackChunk>& pack_census(const uint8_t* base, long long rows, uint64_t off0,
+                                          long long nbytes, const char* what) {
+    // Nodes are pointer-stable and never erased, so a table stays valid once returned.
+    static std::mutex mtx;
+    static std::map<std::pair<const uint8_t*, uint64_t>, std::vector<PackChunk>> tables;
+
+    std::lock_guard<std::mutex> lock(mtx);
+    const auto key = std::make_pair(base, off0);
+    const auto known = tables.find(key);
+    if (known != tables.end()) return known->second;
+
+    const uint64_t end = off0 + static_cast<uint64_t>(nbytes);
+    if (nbytes <= 0 || base[end - 1] >= 0x80u)
+        throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' spans " +
+                           std::to_string(nbytes) +
+                           " bytes, which do not close an element");
+
+    // Chunks sized for load balance across the pool, not for cache: the sweep below reads
+    // every byte, the decode after it touches only the chunks the bands reach.
+    constexpr long long kChunkBytes = 1 << 18;
+    const int n_chunks = static_cast<int>(
+        std::min<long long>(std::max<long long>(1, nbytes / kChunkBytes), 8192));
+    std::vector<PackChunk> ch(n_chunks);
+    std::vector<int> overlong(n_chunks, 0);
+    ch[0].begin = off0;
+    for (int k = 1; k < n_chunks; ++k) {
+        const uint64_t at = off0 + static_cast<uint64_t>((nbytes * k) / n_chunks);
+        uint64_t j = at - 1;
+        while (j < end && base[j] >= 0x80u) ++j;
+        ch[k].begin = std::max(ch[k - 1].begin, (j < end) ? j + 1 : end);
+    }
+
+    // Terminator bytes count the elements a chunk holds, and a run of continuation bytes
+    // longer than the cap is the malformation varint_read cannot see.
+#pragma omp parallel for schedule(static)
+    for (int k = 0; k < n_chunks; ++k) {
+        const uint64_t hi = (k + 1 < n_chunks) ? ch[k + 1].begin : end;
+        long long cnt = 0;
+        int run = 0;
+        for (uint64_t j = ch[k].begin; j < hi; ++j) {
+            if (base[j] < 0x80u) { ++cnt; run = 0; }
+            else if (++run >= kVarintMaxGroups) { overlong[k] = 1; break; }
+        }
+        ch[k].count = cnt;
+    }
+    long long total = 0;
+    for (int k = 0; k < n_chunks; ++k) {
+        if (overlong[k])
+            throw PSIEXCEPTION(std::string("REKS catalog blob: varint element in '") + what +
+                               "' exceeds " + std::to_string(kVarintMaxGroups) + " bytes");
+        ch[k].first = total;
+        total += ch[k].count;
+    }
+    // The sweep found `total` elements; it equals 2 * rows exactly when idxpart
+    // and valpart between them close the region with no gap or overrun.
+    if (total != 2 * rows)
+        throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' holds " +
+                           std::to_string(total) + " elements over its " +
+                           std::to_string(nbytes) + " bytes, expected 2 * " +
+                           std::to_string(rows));
+    return tables.emplace(key, std::move(ch)).first->second;
+}
+
+// Rows [lo, lo + n) of one selector column, decoded into `out` as interleaved
+// (idxpart id, valpart id) pairs. The region holds the full idxpart column then the
+// full valpart column, each a delta chain from row 0. Rows [lo, lo+n) are the sector's
+// own, so each wanted band is a PREFIX of its column and the chain reaching it is
+// self-contained: rows past lo+n carry nothing the sector reads.
 void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long long nbytes,
                       long long lo, long long n, long long n_idx, long long n_val,
                       std::vector<int>& out, const char* what) {
@@ -905,58 +977,14 @@ void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long l
         throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' band [" +
                            std::to_string(lo) + ", " + std::to_string(lo + n) +
                            ") leaves the column's " + std::to_string(rows) + " rows");
-    const uint64_t end = off0 + static_cast<uint64_t>(nbytes);
-    if (nbytes <= 0 || base[end - 1] >= 0x80u)
-        throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' spans " +
-                           std::to_string(nbytes) +
-                           " bytes, which do not close an element");
-    if (n > 0) out.assign(2 * static_cast<size_t>(n), 0);
 
-    // Chunks sized for load balance across the pool, not for cache: the census below is
-    // a byte sweep, the decode after it touches only the chunks the bands reach.
-    constexpr long long kChunkBytes = 1 << 18;
-    const int n_chunks = static_cast<int>(
-        std::min<long long>(std::max<long long>(1, nbytes / kChunkBytes), 8192));
-    std::vector<PackChunk> ch(n_chunks);
-    std::vector<PackFault> fault(n_chunks);
-    ch[0].begin = off0;
-    for (int k = 1; k < n_chunks; ++k) {
-        const uint64_t at = off0 + static_cast<uint64_t>((nbytes * k) / n_chunks);
-        uint64_t j = at - 1;
-        while (j < end && base[j] >= 0x80u) ++j;
-        ch[k].begin = std::max(ch[k - 1].begin, (j < end) ? j + 1 : end);
-    }
-
-    // Census: terminator bytes count the elements a chunk holds, and a run of
-    // continuation bytes longer than the cap is the malformation varint_read cannot see.
-#pragma omp parallel for schedule(static)
-    for (int k = 0; k < n_chunks; ++k) {
-        const uint64_t hi = (k + 1 < n_chunks) ? ch[k + 1].begin : end;
-        long long cnt = 0;
-        int run = 0;
-        for (uint64_t j = ch[k].begin; j < hi; ++j) {
-            if (base[j] < 0x80u) { ++cnt; run = 0; }
-            else if (++run >= kVarintMaxGroups) { fault[k].kind = 1; break; }
-        }
-        ch[k].count = cnt;
-    }
-    long long total = 0;
-    for (int k = 0; k < n_chunks; ++k) {
-        if (fault[k].kind == 1)
-            throw PSIEXCEPTION(std::string("REKS catalog blob: varint element in '") + what +
-                               "' exceeds " + std::to_string(kVarintMaxGroups) + " bytes");
-        ch[k].first = total;
-        total += ch[k].count;
-    }
-    // The census found `total` elements; it equals 2 * rows exactly when idxpart
-    // and valpart between them close the region with no gap or overrun.
-    if (total != 2 * rows)
-        throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' holds " +
-                           std::to_string(total) + " elements over its " +
-                           std::to_string(nbytes) + " bytes, expected 2 * " +
-                           std::to_string(rows));
+    const std::vector<PackChunk>& ch = pack_census(base, rows, off0, nbytes, what);
     if (n == 0) return;
+    out.assign(2 * static_cast<size_t>(n), 0);
 
+    const int n_chunks = static_cast<int>(ch.size());
+    std::vector<PackBandState> st(n_chunks);
+    std::vector<PackFault> fault(n_chunks);
     const long long lim[2] = {n_idx, n_val};
     const char* part[2] = {"idxpart", "valpart"};
     const long long col_lo[2]  = {0, rows};
@@ -970,7 +998,7 @@ void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long l
         const long long g1 = g0 + ch[k].count;
         if (g1 == g0) continue;
         if (!(g0 < want_hi[0] || (g1 > col_lo[1] && g0 < want_hi[1]))) continue;
-        ch[k].decoded = true;
+        st[k].decoded = true;
         uint64_t off = ch[k].begin;
         long long run[2] = {0, 0};
         for (long long g = g0; g < g1; ++g) {
@@ -985,31 +1013,32 @@ void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long l
             if (t < lo || t >= lo + n) continue;
             out[2 * (t - lo) + c] = static_cast<int>(run[c]);
         }
-        ch[k].sum[0] = run[0];
-        ch[k].sum[1] = run[1];
+        st[k].sum[0] = run[0];
+        st[k].sum[1] = run[1];
     }
 
     // Chunks past a band are never decoded and fold in as zero, and no decoded chunk
     // follows them in that column, so each column's running value stays exact.
-    long long org[2] = {0, 0};
+    long long acc[2] = {0, 0};
     for (int k = 0; k < n_chunks; ++k) {
-        ch[k].org[0] = org[0];
-        ch[k].org[1] = org[1];
-        org[0] += ch[k].sum[0];
-        org[1] += ch[k].sum[1];
+        st[k].org[0] = acc[0];
+        st[k].org[1] = acc[1];
+        acc[0] += st[k].sum[0];
+        acc[1] += st[k].sum[1];
     }
 
     // Each stored id is checked against the sub-pool of the sector the rows belong to.
 #pragma omp parallel for schedule(dynamic, 1)
     for (int k = 0; k < n_chunks; ++k) {
-        if (!ch[k].decoded || fault[k].kind) continue;
+        if (!st[k].decoded || fault[k].kind) continue;
         const long long g0 = ch[k].first;
         const long long g1 = g0 + ch[k].count;
         for (int c = 0; c < 2; ++c) {
+            // t is this chunk's rows in column c, clipped to the decoded band [lo, lo+n).
             const long long t_lo = std::max(std::max(g0 - col_lo[c], 0LL), lo);
             const long long t_hi = std::min(std::min(g1 - col_lo[c], rows), lo + n);
             for (long long t = t_lo; t < t_hi; ++t) {
-                const long long v = out[2 * (t - lo) + c] + ch[k].org[c];
+                const long long v = out[2 * (t - lo) + c] + st[k].org[c];
                 if (v < 0 || v >= lim[c]) {
                     fault[k] = {2, c, t, v};
                     break;
