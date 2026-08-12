@@ -254,7 +254,9 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     if (max_offdiag < 1e-12) {
         if (reports(2))
             outfile->Printf("\n  SI Eigenproblem: standard (S = I), dimension %d\n", n);
+        timer_on("REKS: si_diagonalize");
         lapack_diagonalize(H.data(), n, evals, evecs);
+        timer_off("REKS: si_diagonalize");
         result.n_physical = n;  // S == I: full rank, every state physical.
     } else {
         // S is block-diagonal under the catalog's overlap graph: each block diagonalizes
@@ -262,7 +264,9 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         const std::vector<std::vector<int>>& comps = S.blocks;
         std::vector<double> s_evals;
         BlockedEigenvectors s_evecs;
+        timer_on("REKS: si_diagonalize_overlap");
         lapack_diagonalize_blocked(S, s_evals, s_evecs);
+        timer_off("REKS: si_diagonalize_overlap");
 
         constexpr double sigma = 1e-10;
         constexpr double mu    = 10.0;
@@ -295,8 +299,10 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         // n_physical = rank of S (eigenvalues >= sigma).
         result.n_physical = n - n_near_null;
 
+        timer_on("REKS: si_diagonalize");
         generalized_diagonalize(H.data(), n, s_evals, s_evecs, comps, sigma, mu, n_show,
                                 evals, evecs);
+        timer_off("REKS: si_diagonalize");
         evec_stride = n_show;
     }
 

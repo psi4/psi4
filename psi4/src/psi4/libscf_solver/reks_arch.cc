@@ -30,11 +30,14 @@
 #include "reks_layout_hash.h"  // generated: constexpr uint64_t REKS_LAYOUT_HASH
 
 #include "reks_cassette.h"
+#include "reks_report_level.h"
 #include "reks_studio_eval.h"
 #include "reks_si_types.h"
 #include "reks_math.h"
 
+#include "psi4/psi4-dec.h"
 #include "psi4/libmints/matrix.h"
+#include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libpsi4util/exception.h"
 #include "psi4/libpsi4util/process.h"
 
@@ -44,6 +47,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 
 #include <fcntl.h>
@@ -121,6 +125,7 @@ std::string supported_variants_str() {
         if (name.rfind("reks", 0) != 0) continue;
         const auto bin_pos = name.rfind(".bin");
         if (bin_pos == std::string::npos || bin_pos <= 4) continue;
+        if (bin_pos + 4 != name.size()) continue;  // a sidecar beside the blob is not a blob
         const std::string nm = name.substr(4, bin_pos - 4);
         if (nm.size() < 2 || nm.size() % 2 != 0) continue;
         if (nm.find_first_not_of("0123456789") != std::string::npos) continue;
@@ -164,6 +169,74 @@ void validate_preamble(const uint8_t* base, size_t size) {
     if (endian != kEndianTag)      throw PSIEXCEPTION("REKS catalog blob: endian mismatch");
     if (hash != kReksLayoutHash)   throw PSIEXCEPTION("REKS catalog blob: layout hash mismatch");
     if (blob_size != size)         throw PSIEXCEPTION("REKS catalog blob: size mismatch");
+}
+
+// The preamble names the file in O(1); the walk over the pools reads every byte of
+// it. The walk runs once per file and leaves its verdict beside the blob, keyed on
+// what identifies these bytes: walk revision, layout hash, size, mtime. A blob
+// whose key differs from the stored one -- regenerated, replaced, truncated -- is walked
+// again and the verdict rewritten; deleting the verdict file walks a blob whose bytes
+// are suspect for any other reason.
+constexpr const char* kVerdictTag = "REKS-CATALOG-WALK";
+// Bumping this invalidates every stored verdict; raise it whenever a walk below learns
+// to reject something it used to accept.
+constexpr unsigned kWalkRevision = 1u;
+
+struct BlobKey {
+    uint64_t layout_hash = 0;
+    uint64_t size = 0;
+    long long mtime = 0;  // 0 = unreadable, never matches and never stored
+};
+
+std::filesystem::path verdict_path(const std::filesystem::path& blob) {
+    return std::filesystem::path(blob).concat(".walked");
+}
+
+BlobKey blob_key(const std::filesystem::path& blob, uint64_t size) {
+    std::error_code ec;
+    const auto stamp = std::filesystem::last_write_time(blob, ec);
+    if (ec) return {kReksLayoutHash, size, 0};
+    return {kReksLayoutHash, size, static_cast<long long>(stamp.time_since_epoch().count())};
+}
+
+bool verdict_covers(const std::filesystem::path& blob, const BlobKey& key) {
+    if (key.mtime == 0) return false;
+    std::ifstream in(verdict_path(blob));
+    std::string tag;
+    unsigned revision = 0;
+    uint64_t hash = 0, size = 0;
+    long long mtime = 0;
+    in >> tag >> revision >> hash >> size >> mtime;
+    if (!in) return false;
+    return tag == kVerdictTag && revision == kWalkRevision && hash == key.layout_hash &&
+           size == key.size && mtime == key.mtime;
+}
+
+// Written to a private name and renamed over the verdict: two runs walking the same
+// blob at once each see either a whole verdict or none.
+void store_verdict(const std::filesystem::path& blob, const BlobKey& key) {
+    if (key.mtime == 0) return;
+    const std::filesystem::path final_path = verdict_path(blob);
+    std::filesystem::path tmp = final_path;
+    tmp.concat("." + std::to_string(static_cast<long long>(::getpid())) + ".part");
+    std::error_code ec;
+    bool wrote = false;
+    {
+        std::ofstream out(tmp);
+        out << kVerdictTag << ' ' << kWalkRevision << ' ' << key.layout_hash << ' '
+            << key.size << ' ' << key.mtime << '\n';
+        wrote = static_cast<bool>(out);
+    }
+    if (wrote) {
+        std::filesystem::rename(tmp, final_path, ec);
+        if (!ec) return;
+    }
+    const std::string why = ec ? ec.message() : "cannot write " + tmp.string();
+    std::filesystem::remove(tmp, ec);
+    outfile->Printf(
+        "  REKS catalog: the walk passed but its verdict could not be stored at %s (%s);\n"
+        "                every run will repeat the walk until that path is writable.\n",
+        final_path.string().c_str(), why.c_str());
 }
 
 // The ten pools the blob numbers per sector: sector b owns the rows between its own
@@ -244,11 +317,13 @@ size_t microstate_stride(const CatalogData* h) { return 2u * h->n_active_orbital
 size_t diag_deps_stride(const CatalogData* h)  { return 16u + 16u * h->n_generations; }
 size_t pair_shape_stride(const CatalogData* h) { return 32u + 4u * h->n_generations; }
 
+// Byte cap of one varint element: five seven-bit groups cover int32 after zigzag.
+constexpr int kVarintMaxGroups = 5;
+
 // One int32 of a LEB128 zigzag varint stream: seven value bits per byte, low group
 // first, bit 7 set on every byte but the last. Unzigzags via v = (acc>>1) ^ -(acc&1).
-// `off` advances past the decoded element; an element is capped at kMaxGroups bytes.
+// `off` advances past the decoded element.
 int varint_next(const uint8_t* data, uint64_t& off, uint64_t end, const char* what) {
-    constexpr int kMaxGroups = 5;
     uint64_t acc = 0;
     int shift = 0;
     for (;;) {
@@ -259,9 +334,9 @@ int varint_next(const uint8_t* data, uint64_t& off, uint64_t end, const char* wh
         acc |= static_cast<uint64_t>(byte & 0x7Fu) << shift;
         if (byte < 0x80u) break;
         shift += 7;
-        if (shift >= 7 * kMaxGroups)
+        if (shift >= 7 * kVarintMaxGroups)
             throw PSIEXCEPTION(std::string("REKS catalog blob: varint element in '") + what +
-                               "' exceeds " + std::to_string(kMaxGroups) + " bytes");
+                               "' exceeds " + std::to_string(kVarintMaxGroups) + " bytes");
     }
     const int64_t v = static_cast<int64_t>((acc >> 1) ^ (~(acc & 1ull) + 1ull));
     if (v < std::numeric_limits<int>::min() || v > std::numeric_limits<int>::max())
@@ -778,36 +853,185 @@ void validate_block_pools(const uint8_t* base, const CatalogData* h) {
 
 // Rows [lo, lo + n) of one selector column, decoded into `out` as interleaved
 // (idxpart id, valpart id) pairs. The region holds the full idxpart column then the
-// full valpart column, each a delta chain from row 0; both are walked in full to
-// reach [lo, lo+n), and off reaching the region's end confirms its byte extent. Each
-// stored id is checked against the sub-pool of the sector the rows belong to.
+// full valpart column, each a delta chain from row 0. Rows [lo, lo+n) are the sector's
+// own, so each wanted band is a PREFIX of its column and the chain reaching it is
+// self-contained: rows past lo+n carry nothing the sector reads.
+//
+// One byte chunk of that region, pulled forward onto the first element starting inside
+// it. `count` elements begin in [begin, next chunk's begin); `first` is where they land
+// on the region's element axis, `sum[c]` folds the deltas of those in column c and
+// `org[c]` is the column's running value where the chunk opens.
+struct PackChunk {
+    uint64_t  begin   = 0;
+    long long count   = 0;
+    long long first   = 0;
+    long long sum[2]  = {0, 0};
+    long long org[2]  = {0, 0};
+    bool      decoded = false;
+};
+
+// Malformation found inside a parallel pass, raised after it joins: 1 element longer
+// than the varint cap, 2 id outside its sector sub-pool, 3 running value outside int32.
+struct PackFault {
+    int       kind   = 0;
+    int       column = 0;
+    long long row    = 0;
+    long long value  = 0;
+};
+
+// One varint of a region the element census already proved well formed: no bound test,
+// the census guarantees the element closes before the region does.
+long long varint_read(const uint8_t* data, uint64_t& off) {
+    uint64_t acc = 0;
+    int shift = 0;
+    for (;;) {
+        const uint8_t byte = data[off++];
+        acc |= static_cast<uint64_t>(byte & 0x7Fu) << shift;
+        if (byte < 0x80u) break;
+        shift += 7;
+    }
+    return static_cast<long long>((acc >> 1) ^ (~(acc & 1ull) + 1ull));
+}
+
+// A varint closes on a byte with bit 7 clear, so element boundaries are recoverable
+// from any byte offset: an element starts at off0 and after every such byte. That makes
+// the census below possible, and with it the column-1 origin without decoding column 0.
 void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long long nbytes,
                       long long lo, long long n, long long n_idx, long long n_val,
                       std::vector<int>& out, const char* what) {
     out.clear();
     if (rows <= 0) return;
+    if (n < 0 || lo < 0 || lo + n > rows)
+        throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' band [" +
+                           std::to_string(lo) + ", " + std::to_string(lo + n) +
+                           ") leaves the column's " + std::to_string(rows) + " rows");
+    const uint64_t end = off0 + static_cast<uint64_t>(nbytes);
+    if (nbytes <= 0 || base[end - 1] >= 0x80u)
+        throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' spans " +
+                           std::to_string(nbytes) +
+                           " bytes, which do not close an element");
     if (n > 0) out.assign(2 * static_cast<size_t>(n), 0);
+
+    // Chunks sized for load balance across the pool, not for cache: the census below is
+    // a byte sweep, the decode after it touches only the chunks the bands reach.
+    constexpr long long kChunkBytes = 1 << 18;
+    const int n_chunks = static_cast<int>(
+        std::min<long long>(std::max<long long>(1, nbytes / kChunkBytes), 8192));
+    std::vector<PackChunk> ch(n_chunks);
+    std::vector<PackFault> fault(n_chunks);
+    ch[0].begin = off0;
+    for (int k = 1; k < n_chunks; ++k) {
+        const uint64_t at = off0 + static_cast<uint64_t>((nbytes * k) / n_chunks);
+        uint64_t j = at - 1;
+        while (j < end && base[j] >= 0x80u) ++j;
+        ch[k].begin = std::max(ch[k - 1].begin, (j < end) ? j + 1 : end);
+    }
+
+    // Census: terminator bytes count the elements a chunk holds, and a run of
+    // continuation bytes longer than the cap is the malformation varint_read cannot see.
+#pragma omp parallel for schedule(static)
+    for (int k = 0; k < n_chunks; ++k) {
+        const uint64_t hi = (k + 1 < n_chunks) ? ch[k + 1].begin : end;
+        long long cnt = 0;
+        int run = 0;
+        for (uint64_t j = ch[k].begin; j < hi; ++j) {
+            if (base[j] < 0x80u) { ++cnt; run = 0; }
+            else if (++run >= kVarintMaxGroups) { fault[k].kind = 1; break; }
+        }
+        ch[k].count = cnt;
+    }
+    long long total = 0;
+    for (int k = 0; k < n_chunks; ++k) {
+        if (fault[k].kind == 1)
+            throw PSIEXCEPTION(std::string("REKS catalog blob: varint element in '") + what +
+                               "' exceeds " + std::to_string(kVarintMaxGroups) + " bytes");
+        ch[k].first = total;
+        total += ch[k].count;
+    }
+    // The census found `total` elements; it equals 2 * rows exactly when idxpart
+    // and valpart between them close the region with no gap or overrun.
+    if (total != 2 * rows)
+        throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "' holds " +
+                           std::to_string(total) + " elements over its " +
+                           std::to_string(nbytes) + " bytes, expected 2 * " +
+                           std::to_string(rows));
+    if (n == 0) return;
+
     const long long lim[2] = {n_idx, n_val};
     const char* part[2] = {"idxpart", "valpart"};
-    uint64_t off = off0;
-    const uint64_t end = off0 + static_cast<uint64_t>(nbytes);
-    for (int c = 0; c < 2; ++c) {
-        int prev = 0;
-        for (long long t = 0; t < rows; ++t) {
-            prev += varint_next(base, off, end, what);
+    const long long col_lo[2]  = {0, rows};
+    const long long want_hi[2] = {lo + n, rows + lo + n};
+
+    // Only the chunks the two bands reach are decoded; values come out relative to the
+    // chunk, which the fold below lifts onto the column.
+#pragma omp parallel for schedule(dynamic, 1)
+    for (int k = 0; k < n_chunks; ++k) {
+        const long long g0 = ch[k].first;
+        const long long g1 = g0 + ch[k].count;
+        if (g1 == g0) continue;
+        if (!(g0 < want_hi[0] || (g1 > col_lo[1] && g0 < want_hi[1]))) continue;
+        ch[k].decoded = true;
+        uint64_t off = ch[k].begin;
+        long long run[2] = {0, 0};
+        for (long long g = g0; g < g1; ++g) {
+            const int c = (g < rows) ? 0 : 1;
+            const long long t = g - col_lo[c];
+            run[c] += varint_read(base, off);
+            if (run[c] < std::numeric_limits<int>::min() ||
+                run[c] > std::numeric_limits<int>::max()) {
+                fault[k] = {3, c, t, run[c]};
+                break;
+            }
             if (t < lo || t >= lo + n) continue;
-            if (prev < 0 || prev >= lim[c])
-                throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "." +
-                                   part[c] + "' index " + std::to_string(prev) +
-                                   " outside [0, " + std::to_string(lim[c]) +
-                                   ") at row " + std::to_string(t));
-            out[2 * (t - lo) + c] = prev;
+            out[2 * (t - lo) + c] = static_cast<int>(run[c]);
+        }
+        ch[k].sum[0] = run[0];
+        ch[k].sum[1] = run[1];
+    }
+
+    // Chunks past a band are never decoded and fold in as zero, and no decoded chunk
+    // follows them in that column, so each column's running value stays exact.
+    long long org[2] = {0, 0};
+    for (int k = 0; k < n_chunks; ++k) {
+        ch[k].org[0] = org[0];
+        ch[k].org[1] = org[1];
+        org[0] += ch[k].sum[0];
+        org[1] += ch[k].sum[1];
+    }
+
+    // Each stored id is checked against the sub-pool of the sector the rows belong to.
+#pragma omp parallel for schedule(dynamic, 1)
+    for (int k = 0; k < n_chunks; ++k) {
+        if (!ch[k].decoded || fault[k].kind) continue;
+        const long long g0 = ch[k].first;
+        const long long g1 = g0 + ch[k].count;
+        for (int c = 0; c < 2; ++c) {
+            const long long t_lo = std::max(std::max(g0 - col_lo[c], 0LL), lo);
+            const long long t_hi = std::min(std::min(g1 - col_lo[c], rows), lo + n);
+            for (long long t = t_lo; t < t_hi; ++t) {
+                const long long v = out[2 * (t - lo) + c] + ch[k].org[c];
+                if (v < 0 || v >= lim[c]) {
+                    fault[k] = {2, c, t, v};
+                    break;
+                }
+                out[2 * (t - lo) + c] = static_cast<int>(v);
+            }
         }
     }
-    if (off != end)
-        throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what +
-                           "' decodes to byte " + std::to_string(off) +
-                           " but its region ends at " + std::to_string(end));
+    for (int k = 0; k < n_chunks; ++k) {
+        if (fault[k].kind == 2)
+            throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "." +
+                               part[fault[k].column] + "' index " +
+                               std::to_string(fault[k].value) + " outside [0, " +
+                               std::to_string(lim[fault[k].column]) + ") at row " +
+                               std::to_string(fault[k].row));
+        if (fault[k].kind == 3)
+            throw PSIEXCEPTION(std::string("REKS catalog blob: '") + what + "." +
+                               part[fault[k].column] + "' folds to " +
+                               std::to_string(fault[k].value) + " at row " +
+                               std::to_string(fault[k].row) +
+                               ", outside the int32 the pools are indexed at");
+    }
 }
 
 }  // namespace
@@ -830,7 +1054,7 @@ SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& de
         return want;
     };
 
-    // Bounds first: they throw, and nothing may throw out of the parallel region below.
+    // Bounds first: decode_pack_rows takes them as given inside its parallel passes.
     const long long fock_want = checked(demand.fock_rows, kSPFockPack, "fock_pack");
     const long long eri_want  = checked(demand.eri_rows, kSPEriPack, "eri_pack");
     const long long fock_idx_rows = sector_rows(se, n_sectors, b, h, kSPFockIdxPart);
@@ -838,20 +1062,15 @@ SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& de
     const long long eri_idx_rows  = sector_rows(se, n_sectors, b, h, kSPEriIdxPart);
     const long long eri_val_rows  = sector_rows(se, n_sectors, b, h, kSPEriValPart);
 
-    // Each column is a delta chain, folded in order from its start. fock_pack and
-    // eri_pack are independent byte regions, decoded in the two sections below.
+    // fock_pack and eri_pack are independent byte regions, decoded one after the
+    // other so each decode_pack_rows call spreads across the whole thread pool.
     SelectorPacks p;
-#pragma omp parallel sections
-    {
-#pragma omp section
-        decode_pack_rows(base, h->n_fock_pack_rows, h->off_fock_pack, h->fock_pack_bytes,
-                         static_cast<long long>(se[b].base_fock_pack), fock_want,
-                         fock_idx_rows, fock_val_rows, p.fock, "fock_pack");
-#pragma omp section
-        decode_pack_rows(base, h->n_eri_pack_rows, h->off_eri_pack, h->eri_pack_bytes,
-                         static_cast<long long>(se[b].base_eri_pack), eri_want,
-                         eri_idx_rows, eri_val_rows, p.eri, "eri_pack");
-    }
+    decode_pack_rows(base, h->n_fock_pack_rows, h->off_fock_pack, h->fock_pack_bytes,
+                     static_cast<long long>(se[b].base_fock_pack), fock_want,
+                     fock_idx_rows, fock_val_rows, p.fock, "fock_pack");
+    decode_pack_rows(base, h->n_eri_pack_rows, h->off_eri_pack, h->eri_pack_bytes,
+                     static_cast<long long>(se[b].base_eri_pack), eri_want,
+                     eri_idx_rows, eri_val_rows, p.eri, "eri_pack");
     return p;
 }
 
@@ -1006,10 +1225,21 @@ static Catalog load_catalog_blob(int N, int M) {
         const BlobBounds bounds = make_bounds(static_cast<uint64_t>(it->second.buf.size()), hd);
         validate_blob_offsets(base, bounds, hd);
         decode_records(it->second);
-        validate_decoded_records(bounds, it->second);
 
-        validate_block_pools(base, hd);
-        validate_value_pools(base, hd);
+        // The three pool walks below read the whole file; they run only for a blob no
+        // verdict beside it covers. Deleting the verdict forces the walk back.
+        const BlobKey key = blob_key(path, static_cast<uint64_t>(it->second.buf.size()));
+        if (!verdict_covers(path, key)) {
+            if (report::reports(2))
+                outfile->Printf(
+                    "  REKS catalog: walking %s (%.1f GB) once; later runs read its verdict.\n",
+                    path.filename().string().c_str(),
+                    static_cast<double>(it->second.buf.size()) / 1.0e9);
+            validate_decoded_records(bounds, it->second);
+            validate_block_pools(base, hd);
+            validate_value_pools(base, hd);
+            store_verdict(path, key);
+        }
 
         // Fail-closed: the coefficient palette is the one pool that bears a double,
         // so its start must be 8-aligned; every other value pool is a run of int32.
@@ -1107,10 +1337,247 @@ std::string config_types_csv(const Catalog& s) {
     return out;
 }
 
+// Geminal-multiplicity markers of the catalog generator's two-orbital naming
+// convention: the marker counts the geminals of its kind, "PPS" names the
+// perfectly-paired remainder, a run of "T" the sector's triplet background and
+// "SPS" the spin-projection tag.
+struct MarkerCount {
+    const char* marker;
+    int         count;
+};
+static constexpr MarkerCount kOssMarkers[] = {
+    {"OSS", 1}, {"DOSS", 2}, {"TOSS", 3}, {"QOSS", 4}, {"QUOSS", 5},
+    {"SOSS", 6}, {"SPOSS", 7}, {"OOSS", 8}, {"NOSS", 9}};
+static constexpr MarkerCount kDesMarkers[] = {
+    {"DES", 1}, {"DDES", 2}, {"TDES", 3}, {"QDES", 4}, {"QUDES", 5},
+    {"SDES", 6}, {"SPDES", 7}, {"ODES", 8}, {"NDES", 9}};
+
+// Geminal counts a config type name carries: Psi_1 (open-shell singlet) and
+// Psi_2 (doubly excited closed singlet) multiplicities, plus the SPS tag. A
+// spin-projected config is built from one parent expansion and carries no Psi_2
+// count, so sps forces n_psi2 to zero.
+struct ConfigSignature {
+    int  n_psi1 = 0;
+    int  n_psi2 = 0;
+    bool sps    = false;
+};
+
+// Signature of a config type name; false when a part of the name matches no
+// marker of the two-orbital convention.
+static bool config_signature_of(const std::string& type_name, ConfigSignature& sig) {
+    sig = ConfigSignature{};
+    std::string up = type_name;
+    std::transform(up.begin(), up.end(), up.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    for (size_t pos = 0; pos <= up.size();) {
+        const size_t sep  = up.find('_', pos);
+        const size_t stop = (sep == std::string::npos) ? up.size() : sep;
+        const std::string part = up.substr(pos, stop - pos);
+        pos = stop + 1;
+        if (part.empty()) return false;
+        if (part == "SPS") {
+            sig.sps = true;
+            continue;
+        }
+        if (part == "PPS") continue;
+        if (part.find_first_not_of('T') == std::string::npos) continue;
+        bool matched = false;
+        for (const MarkerCount& m : kOssMarkers)
+            if (part == m.marker) {
+                sig.n_psi1 = m.count;
+                matched    = true;
+                break;
+            }
+        if (matched) continue;
+        for (const MarkerCount& m : kDesMarkers)
+            if (part == m.marker) {
+                sig.n_psi2 = m.count;
+                matched    = true;
+                break;
+            }
+        if (!matched) return false;
+    }
+    if (sig.sps) sig.n_psi2 = 0;
+    return true;
+}
+
+// Pairing schemes of the catalog, numbered 0 .. n-1 over the geminal slots.
+static int catalog_n_schemes(const Catalog& s) {
+    const GeminalTemplate* gems = s.geminal_templates(s.base);
+    if (gems == nullptr) return 0;
+    int hi = -1;
+    for (int64_t g = 0; g < s.data->n_geminals; ++g) hi = std::max(hi, gems[g].scheme);
+    return hi + 1;
+}
+
+// Pairing scheme of a config: the scheme of any geminal slot it reads, the slots
+// of one config sharing a scheme. Spin-projected configs read no slot and belong
+// to no single scheme -- they span all of them -- and get -1; a one-scheme catalog
+// leaves nothing to resolve, so everything there is scheme 0.
+static int config_scheme_of(const Catalog& s, int K) {
+    const GeminalTemplate* gems = s.geminal_templates(s.base);
+    if (gems == nullptr) return 0;
+    const DiagDepsView dv = s.diag_deps_view(s.base, K);
+    for (int gen = 0; gen < kMaxGen; ++gen)
+        for (int slot : dv.geminal_reads[gen])
+            if (slot >= 0 && slot < s.data->n_geminals) return gems[slot].scheme;
+    return catalog_n_schemes(s) == 1 ? 0 : -1;
+}
+
+// Name of the scanned block: "the catalog" when unbound, else the active
+// sector's 2S manifold.
+static std::string scan_range_label(const Catalog& s) {
+    if (s.active_sector < 0) return "the catalog";
+    return "the 2S=" + std::to_string(s.sector_entry(s.active_sector).spin2) + " manifold";
+}
+
+// Which configs of the listed schemes a scheme token keeps. The spin-projected
+// family belongs to no single scheme and is the manifold's base: both modes take
+// it whole and neither repeats it, which also keeps a one-scheme selection the
+// same size whichever scheme it names.
+enum class SchemeMode {
+    Whole,  ///< single-scheme: the configs of the schemes, plus the base
+    Mixed   ///< mixed-scheme: their single excitations, plus every open-shell singlet of the manifold
+};
+
+// The scheme tokens, spelled with '-' between the words.
+struct SchemeToken {
+    const char* base;
+    SchemeMode  mode;
+};
+static constexpr SchemeToken kSchemeTokens[] = {{"MIXED-SCHEME", SchemeMode::Mixed},
+                                                {"SINGLE-SCHEME", SchemeMode::Whole}};
+
+// Scheme-token selection over the scanned block, taking the union over the
+// listed schemes:
+//   single-scheme:N = the configs of scheme N, plus the spin-projected base
+//   mixed-scheme:N  = the single-excitation configs of scheme N, every
+//                     open-shell-singlet config and the base
+static std::vector<int> expand_scheme_token(const Catalog& s, SchemeMode mode,
+                                            const std::vector<int>& schemes,
+                                            const std::string& token) {
+    if (s.data->n_orbitals_per_geminal != 2)
+        throw PSIEXCEPTION("REKS config token '" + token + "' needs two-orbital geminals; "
+                           "this catalog carries " +
+                           std::to_string(s.data->n_orbitals_per_geminal) +
+                           " orbitals per geminal and names its configs by sub-pair.");
+    const int n_schemes = catalog_n_schemes(s);
+    for (int scheme : schemes)
+        if (scheme < 0 || scheme >= n_schemes)
+            throw PSIEXCEPTION("REKS config token '" + token + "': scheme " +
+                               std::to_string(scheme) + " is outside [0, " +
+                               std::to_string(n_schemes) + ") of this catalog.");
+    const auto [begin, end] = name_scan_range(s);
+    std::vector<int> out;
+    for (int K = begin; K < end; ++K) {
+        const char* nm = s.si_config_name(K);
+        if (nm == nullptr) continue;
+        const std::string type = config_type_of(nm);
+        ConfigSignature sig;
+        if (!config_signature_of(type, sig))
+            throw PSIEXCEPTION("REKS config token '" + token + "': config type '" + type +
+                               "' carries no geminal-multiplicity marker.");
+        const int scheme = config_scheme_of(s, K);
+        if (scheme < 0 && !sig.sps)
+            throw PSIEXCEPTION("REKS config token '" + token + "': config '" +
+                               std::string(nm) +
+                               "' reads no geminal and is not spin-projected, so its "
+                               "pairing scheme cannot be resolved.");
+        const bool in_scheme = std::find(schemes.begin(), schemes.end(), scheme) != schemes.end();
+        const bool single_ex = sig.n_psi1 + sig.n_psi2 <= 1;
+        const bool open_sing = sig.n_psi1 >= 1 && sig.n_psi2 == 0;
+        const bool keep = (mode == SchemeMode::Mixed)
+                              ? ((in_scheme && single_ex) || open_sing || sig.sps)
+                              : (in_scheme || sig.sps);
+        if (keep) out.push_back(K);
+    }
+    if (out.empty())
+        throw PSIEXCEPTION("REKS config token '" + token + "' selects no configuration of " +
+                           scan_range_label(s) +
+                           ". An empty list declares a manifold without configs.");
+    return out;
+}
+
+// Case-insensitive match of a whole name against a pattern whose '*' stands for
+// any run of characters and '?' for one.
+static bool glob_match(const char* pat, const char* str) {
+    const char* star = nullptr;
+    const char* mark = nullptr;
+    auto upper = [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); };
+    while (*str != '\0') {
+        if (*pat == '?' || (*pat != '\0' && upper(*pat) == upper(*str))) {
+            ++pat;
+            ++str;
+        } else if (*pat == '*') {
+            star = pat++;
+            mark = str;
+        } else if (star != nullptr) {
+            pat = star + 1;
+            str = ++mark;
+        } else {
+            return false;
+        }
+    }
+    while (*pat == '*') ++pat;
+    return *pat == '\0';
+}
+
 std::vector<int> expand_config_token(const Catalog& s, const std::string& token) {
     std::string up = token;
     std::transform(up.begin(), up.end(), up.begin(),
                    [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+
+    // The spin-projected base, and name patterns.
+    const bool is_pattern =
+        up.find('*') != std::string::npos || up.find('?') != std::string::npos;
+    if (up == "SPS" || is_pattern) {
+        const auto [pbegin, pend] = name_scan_range(s);
+        std::vector<int> hits;
+        for (int K = pbegin; K < pend; ++K) {
+            const char* nm = s.si_config_name(K);
+            if (nm == nullptr) continue;
+            if (is_pattern) {
+                if (glob_match(up.c_str(), nm)) hits.push_back(K);
+                continue;
+            }
+            ConfigSignature sig;
+            if (config_signature_of(config_type_of(nm), sig) && sig.sps) hits.push_back(K);
+        }
+        if (hits.empty())
+            throw PSIEXCEPTION("REKS config token '" + token + "' matches no configuration of " +
+                               scan_range_label(s) + ".");
+        return hits;
+    }
+
+    // A scheme token is its base followed by the scheme indices, each behind
+    // ':', '-', '_' or ',' -- all four equivalent. Config type names carry '_',
+    // so the separators are folded on a copy. No index means scheme 0.
+    std::string norm = up;
+    for (char& c : norm)
+        if (c == '_' || c == ':' || c == ',') c = '-';
+    for (const SchemeToken& st : kSchemeTokens) {
+        const std::string base(st.base);
+        if (norm.rfind(base, 0) != 0) continue;
+        std::vector<int> schemes;
+        for (size_t pos = base.size(); pos < norm.size();) {
+            const size_t stop   = norm.find('-', pos + 1);
+            const size_t argend = (stop == std::string::npos) ? norm.size() : stop;
+            const std::string arg = norm.substr(pos + 1, argend - pos - 1);
+            if (norm[pos] != '-' || arg.empty() || arg.size() > 9 ||
+                arg.find_first_not_of("0123456789") != std::string::npos)
+                throw PSIEXCEPTION("REKS config token '" + token + "': '" + base +
+                                   "' takes scheme indices (non-negative integers) behind "
+                                   "':', '-', '_' or ',', and nothing else.");
+            const int scheme = std::stoi(arg);
+            if (std::find(schemes.begin(), schemes.end(), scheme) != schemes.end())
+                throw PSIEXCEPTION("REKS config token '" + token + "': scheme " +
+                                   std::to_string(scheme) + " is listed twice.");
+            schemes.push_back(scheme);
+            pos = argend;
+        }
+        if (schemes.empty()) schemes.push_back(0);
+        return expand_scheme_token(s, st.mode, schemes, token);
+    }
     const auto [begin, end] = name_scan_range(s);
     std::vector<int> out;
     if (up == "FULL") {

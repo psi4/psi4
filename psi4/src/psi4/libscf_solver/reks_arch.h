@@ -659,8 +659,17 @@ std::string config_type_of(const std::string& name);
 std::string config_types_csv(const Catalog& s);
 
 /// Bulk config-selection token -> the bound sector's matching GLOBAL config
-/// indices, in catalog order. "full" (case-insensitive) selects the whole sector
-/// block; a config-type name selects every config of that type. Empty when the
+/// indices, in catalog order. Tokens (case-insensitive): "full" selects the
+/// whole sector block; "sps" the spin-projected base; a pattern holding '*' or
+/// '?' the names it matches; a config-type name selects every config of that type;
+/// "single-scheme[:N]" selects the configs of pairing scheme N; "mixed-scheme[:N]"
+/// selects the SSR state set on scheme N (its single-excitation configs plus every
+/// open-shell-singlet config). The spin-projected configs belong to no single
+/// scheme and are the manifold's base: every scheme token carries them whole and
+/// none repeats them. A scheme token
+/// takes one index or several ("mixed-scheme-1-2-3" = their union), each behind
+/// ':', '-', '_' or ',', and defaults to scheme 0; it throws when an index is
+/// malformed, repeated, out of range, or the selection is empty. Empty when the
 /// token is neither "full" nor a type present in the sector.
 std::vector<int> expand_config_token(const Catalog& s, const std::string& token);
 

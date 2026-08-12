@@ -710,6 +710,8 @@ class REKS : public HF {
     /// Register SI-module data as wfn variables under "<BASE> K=<K>" (and bare
     /// base when primary_alias). Run sector s qualifies the names for s > 0
     /// ("REKS SECTOR s ..."); s == 0 keeps the byte-stable single-sector names.
+    /// Arrays over the config axis (coefficients, Hamiltonian, overlap, diabatic
+    /// 1-RDM) are exported from REKS_REPORT_LEVEL 3 up and carry no bare alias.
     void register_si_wfn_variables(int K, int s,
                                    const reks::SIResult& sir,
                                    const SIProperties& props,

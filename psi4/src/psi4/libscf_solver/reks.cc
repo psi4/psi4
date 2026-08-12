@@ -57,6 +57,7 @@
 #include <string>
 #include <array>
 #include <limits>
+#include <cctype>
 #include <set>
 #include <cassert>
 #include <chrono>
@@ -119,37 +120,78 @@ Data& read_alias(Options& opts,
     return a ? opts[alias] : opts[primary];
 }
 
-// One config-pool array (flat SA list or one SI row) -> global K indices.
-// A string element is a bulk token ("full" = whole sector block; a config type =
-// every config of that type) or a single config name; a numeric element is a
-// sector-LOCAL int index (shifted by the selected sector's config_start). No
-// range/dup validation here.
-std::vector<int> parse_config_indices(Data& arr, const reks::studio::Catalog& cat) {
+// One config-pool entry -> the global K indices it names. A bulk token ("full" =
+// whole sector block; a config type = every config of that type; "sps" = the
+// spin-projected base; "single-scheme[:N]" / "mixed-scheme[:N]" = the pairing-
+// scheme selections; a pattern with '*' or '?' = the names it matches) expands to
+// many, a config name to one.
+std::vector<int> resolve_config_entry(const reks::studio::Catalog& cat,
+                                      const std::string& tok) {
+    std::vector<int> bulk = reks::studio::expand_config_token(cat, tok);
+    if (!bulk.empty()) return bulk;
+    const int K = reks::studio::find_config_index(cat, tok);
+    if (K < 0)
+        reks::report::input_error(
+            "Unknown REKS config token '" + tok +
+            "'. Use the keyword 'full', 'sps', 'single-scheme[:N]', 'mixed-scheme[:N]', "
+            "a name pattern with '*' or '?', a config type (" +
+            reks::studio::config_types_csv(cat) +
+            "), or a config name (" +
+            reks::studio::config_names_csv(cat) + ").");
+    return {K};
+}
+
+// "exclude:X" (also 'exclude-X' / 'exclude_X', since the PSithon array parser
+// splits an element on ':') -> X, else empty.
+std::string exclude_payload(const std::string& tok) {
+    const std::string key = "exclude";
+    if (tok.size() <= key.size() + 1) return {};
+    for (size_t i = 0; i < key.size(); ++i)
+        if (std::tolower(static_cast<unsigned char>(tok[i])) != key[i]) return {};
+    const char sep = tok[key.size()];
+    if (sep != ':' && sep != '-' && sep != '_') return {};
+    return tok.substr(key.size() + 1);
+}
+
+// One config-pool array (flat SA list or one SI row) -> global K indices. A
+// string element is a config-pool entry, or "exclude:<entry>", which subtracts
+// what that entry names from everything the list adds, whatever their order. A
+// numeric element is a sector-LOCAL int index (shifted by the selected sector's
+// config_start). No range/dup validation here.
+std::vector<int> parse_config_indices(Data& arr, const reks::studio::Catalog& cat,
+                                      bool allow_exclude) {
     const int config_start = cat.sector_config_start();
     std::vector<int> out;
+    std::set<int> dropped;
     const int n = static_cast<int>(arr.size());
     out.reserve(n);
     for (int i = 0; i < n; ++i) {
         const std::string t = arr[i].type();
-        if (t == "string" || t == "istring") {
-            const std::string tok = arr[i].to_string();
-            std::vector<int> bulk = reks::studio::expand_config_token(cat, tok);
-            if (!bulk.empty()) {
-                out.insert(out.end(), bulk.begin(), bulk.end());
-                continue;
-            }
-            const int K = reks::studio::find_config_index(cat, tok);
-            if (K < 0)
-                reks::report::input_error(
-                    "Unknown REKS config token '" + tok +
-                    "'. Use the keyword 'full', a config type (" +
-                    reks::studio::config_types_csv(cat) +
-                    "), or a config name (" +
-                    reks::studio::config_names_csv(cat) + ").");
-            out.push_back(K);
-        } else {
+        if (t != "string" && t != "istring") {
             out.push_back(config_start + static_cast<int>(arr[i].to_double()));
+            continue;
         }
+        const std::string tok = arr[i].to_string();
+        const std::string drop = exclude_payload(tok);
+        if (drop.empty()) {
+            const std::vector<int> add = resolve_config_entry(cat, tok);
+            out.insert(out.end(), add.begin(), add.end());
+            continue;
+        }
+        if (!allow_exclude)
+            reks::report::input_error(
+                "SA_REKS_CONFIGS: '" + tok +
+                "' is not allowed in an SA block, whose weights follow the typed "
+                "order; list the configs the block keeps instead.");
+        const std::vector<int> gone = resolve_config_entry(cat, drop);
+        dropped.insert(gone.begin(), gone.end());
+    }
+    if (!dropped.empty()) {
+        std::vector<int> kept;
+        kept.reserve(out.size());
+        for (int K : out)
+            if (dropped.count(K) == 0) kept.push_back(K);
+        out.swap(kept);
     }
     return out;
 }
@@ -3411,7 +3453,7 @@ void REKS::reks_common_init() {
         const reks::studio::Catalog cv = blob_view(b);
         const int start = cv.sector_config_start();
         const int count = cv.sector_config_count();
-        std::vector<int> Ks = parse_config_indices(list, cv);
+        std::vector<int> Ks = parse_config_indices(list, cv, /*allow_exclude=*/false);
         std::set<int> seen;
         for (int K : Ks) {
             if (K < start || K >= start + count) {
@@ -3428,23 +3470,24 @@ void REKS::reks_common_init() {
         return Ks;
     };
     // Parse+validate one SI cassette's local-index/name list into global K indices.
+    // A cassette is the basis of one SI subspace, so it is a SET: an entry repeated
+    // by overlapping bulk tokens or by hand keeps its first position and drops the
+    // rest. The SA pool stays a weighted list, where a repeat is an error.
     auto parse_cassette_si = [&](Data& list, int b, const std::string& where) {
         const reks::studio::Catalog cv = blob_view(b);
         const int start = cv.sector_config_start();
         const int count = cv.sector_config_count();
-        std::vector<int> Ks = parse_config_indices(list, cv);
+        const std::vector<int> parsed = parse_config_indices(list, cv, /*allow_exclude=*/true);
         std::set<int> seen;
-        for (int K : Ks) {
+        std::vector<int> Ks;
+        Ks.reserve(parsed.size());
+        for (int K : parsed) {
             if (K < start || K >= start + count) {
                 reks::report::input_error(
                     "SI_REKS_CONFIGS: config index (local) " + std::to_string(K - start) +
                     " is out of range [0, " + std::to_string(count) + ") for " + where + ".");
             }
-            if (!seen.insert(K).second) {
-                reks::report::input_error(
-                    "SI_REKS_CONFIGS: duplicate config (local) " + std::to_string(K - start) +
-                    " within one SI cassette (" + where + ").");
-            }
+            if (seen.insert(K).second) Ks.push_back(K);
         }
         return Ks;
     };
@@ -4578,27 +4621,35 @@ void REKS::compute_si() {
                 // pass below.
                 ScopedStage _ss_sd(reports(4) ? &post_scf_times_ : nullptr,
                                    "si_selector_demand");
+                timer_on("REKS: si_selector_demand");
                 const reks::studio::SelectorDemand demand =
                     reks::studio::selector_demand(cassette);
+                timer_off("REKS: si_selector_demand");
                 _ss_sd.release();
                 ScopedStage _ss_sp(reports(4) ? &post_scf_times_ : nullptr,
                                    "si_selector_packs");
+                timer_on("REKS: si_selector_packs");
                 const reks::studio::SelectorPacks selector_packs =
                     reks::studio::decode_selector_packs(
                         catalog_sector_view(cassette.sector()), demand);
+                timer_off("REKS: si_selector_packs");
                 _ss_sp.release();
                 ScopedStage _ss_bh(reports(4) ? &post_scf_times_ : nullptr,
                                    "si_build_hamiltonian");
+                timer_on("REKS: si_build_hamiltonian");
                 reks::si::build_hamiltonian(
                     reel_, cassette, selector_packs, reel_.E_L,
                     reel_.lagrangians, functional_->x_alpha(), H_si, n_out,
                     &active_eri_pool_);
+                timer_off("REKS: si_build_hamiltonian");
             }
             {
                 ScopedStage _ss_bo(reports(4) ? &post_scf_times_ : nullptr,
                                    "si_build_overlap");
+                timer_on("REKS: si_build_overlap");
                 reks::si::build_overlap(
                     reel_, cassette, S_si, n_overlap);
+                timer_off("REKS: si_build_overlap");
             }
             {
                 ScopedStage _ss_dg(reports(4) ? &post_scf_times_ : nullptr,
@@ -7230,36 +7281,45 @@ void REKS::register_si_wfn_variables(int K, int s,
     // Array names must not end in "DIPOLE" (Psi4 reshapes to (3,)); use "DIPOLES".
     const std::string suf = " K=" + std::to_string(K);
     const int n    = sir.n_states;         // config-space dimension (C/H/S matrices, diabatic RDM)
-    const int n_cfg_rep = sir.n_show(n);   // eigenvector rows presented
     const int n_rep     = sir.n_report();  // reported states; also the extent of props
     if (n < 1) return;
 
-    // set_array_variable clones, so the bare alias costs a second full copy. Bulk arrays
-    // (alias=false) reach GB scale and are addressed only by the K-suffixed name.
-    auto record = [&](const std::string& base, SharedMatrix M, bool alias = true) {
+    // set_array_variable clones, so the bare alias costs a second full copy of what it names.
+    auto record = [&](const std::string& base, SharedMatrix M) {
         set_array_variable(sector_psivar_name(s, base + suf), M);
-        if (primary_alias && alias) set_array_variable(sector_psivar_name(s, base), M);
+        if (primary_alias) set_array_variable(sector_psivar_name(s, base), M);
     };
+
+    // Bulk arrays carry the K-suffixed name alone; the alias would clone them.
+    auto record_k_only = [&](const std::string& base, SharedMatrix M) {
+        set_array_variable(sector_psivar_name(s, base + suf), M);
+    };
+
+    // Arrays carrying the config axis (coefficients, Hamiltonian, overlap, diabatic RDM)
+    // scale as O(n^2) where every other array here is linear in n_rep; at large active
+    // spaces they dominate the property dump. They ride the extended report.
+    const bool export_config_space = reports(3);
 
     // SI eigensystem.
     auto E = std::make_shared<Matrix>("SSR ENERGIES" + suf, 1, n_rep);
     for (int i = 0; i < n_rep; ++i) E->set(0, 0, i, sir.energies[i]);
     record("SSR ENERGIES", E);
 
-    // flat is row-major nrow x n; each of the nrow destination rows is one contiguous run.
-    auto make_sq = [&](const std::string& name, const std::vector<double>& flat, int nrow) {
-        auto M = std::make_shared<Matrix>(name + suf, nrow, n);
-        for (int i = 0; i < nrow; ++i)
-            C_DCOPY(n, const_cast<double*>(&flat[static_cast<size_t>(i) * n]), 1,
-                    M->pointer(0)[i], 1);
-        return M;
-    };
-    record("SSR COEFFICIENTS", make_sq("SSR COEFFICIENTS", sir.coeffs, n_cfg_rep));
-    record("SSR HAMILTONIAN", make_sq("SSR HAMILTONIAN", sir.hamiltonian, n));  // pre-diagonalization
+    if (export_config_space) {
+        // flat is row-major nrow x n; each of the nrow destination rows is one contiguous run.
+        auto make_sq = [&](const std::string& name, const std::vector<double>& flat, int nrow) {
+            auto M = std::make_shared<Matrix>(name + suf, nrow, n);
+            for (int i = 0; i < nrow; ++i)
+                C_DCOPY(n, const_cast<double*>(&flat[static_cast<size_t>(i) * n]), 1,
+                        M->pointer(0)[i], 1);
+            return M;
+        };
+        record_k_only("SSR COEFFICIENTS", make_sq("SSR COEFFICIENTS", sir.coeffs, sir.n_show(n)));
+        // pre-diagonalization
+        record_k_only("SSR HAMILTONIAN", make_sq("SSR HAMILTONIAN", sir.hamiltonian, n));
 
-    // S is nonzero only where a catalog pair with a nonempty overlap channel joins two
-    // configs; exported as (flat index, value) pairs rather than a dense n x n matrix.
-    {
+        // S is nonzero only where a catalog pair with a nonempty overlap channel joins two
+        // configs; exported as (flat index, value) pairs rather than a dense n x n matrix.
         const reks::BlockedMatrix& S = sir.overlap;
         size_t nnz = 0;
         for (double v : S.data)
@@ -7282,7 +7342,7 @@ void REKS::register_si_wfn_variables(int K, int s,
                     ++j;
                 }
         }
-        record("SSR OVERLAP SPARSE", S_sp, /*alias=*/false);  // pre-diagonalization
+        record_k_only("SSR OVERLAP SPARSE", S_sp);  // pre-diagonalization
     }
 
     // State properties (physical states only); empty for catalogs without a diabatic RDM.
@@ -7329,7 +7389,7 @@ void REKS::register_si_wfn_variables(int K, int s,
     // [flat index (K*n + L)*N_act^2 + p*N_act + q, value], exact in double up to 2^53
     // (far above n^2*N_act^2). Exported nonzeros only; the catalog's declared cells can
     // vanish exactly at a given FON snapshot.
-    if (reks::studio::has_diabatic_rdm(catalog_)) {
+    if (export_config_space && reks::studio::has_diabatic_rdm(catalog_)) {
         const size_t N2 = static_cast<size_t>(rho_diab.n_active) * rho_diab.n_active;
         size_t nnz = 0;
         for (double v : rho_diab.val)
@@ -7349,7 +7409,7 @@ void REKS::register_si_wfn_variables(int K, int s,
                     dst[j][1] = rho_diab.val[z];
                     ++j;
                 }
-            record("SSR 1-RDM DIABATIC SPARSE", rho_mat, /*alias=*/false);
+            record_k_only("SSR 1-RDM DIABATIC SPARSE", rho_mat);
         }
     }
 
@@ -7366,7 +7426,7 @@ void REKS::register_si_wfn_variables(int K, int s,
                         const_cast<double*>(
                             &props.rho_adiab[static_cast<size_t>(I * n_rep + J) * N2]), 1,
                         rho_mat->pointer(0)[I * n_rep + J], 1);
-        record("SSR 1-RDM ADIABATIC", rho_mat, /*alias=*/false);
+        record_k_only("SSR 1-RDM ADIABATIC", rho_mat);
     }
 
     // Path B MOs (reel_.Ca_fock_transform) + Ncore.

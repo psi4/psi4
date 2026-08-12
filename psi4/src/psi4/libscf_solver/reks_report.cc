@@ -75,7 +75,16 @@ std::string input_usage_examples() {
 "\n"
 "  Bulk tokens (in place of indices/names): 'full' selects the whole manifold\n"
 "  config block, a config type ('PPS', 'OSS', ...) selects every config of that\n"
-"  type, e.g. si_reks_configs [['full']] or [['PPS', 'OSS']].\n";
+"  type, e.g. si_reks_configs [['full']] or [['PPS', 'OSS']].\n"
+"  'single-scheme:N' selects the configs of pairing scheme N and 'mixed-scheme:N'\n"
+"  the SSR state set on scheme N (open-shell singlets from every scheme); the\n"
+"  spin-projected configs are the base and ride along with either. Both default to 0\n"
+"  and take several indices ('single-scheme-1-2-3' unions the three). Quote them, and\n"
+"  in a PSithon input write the indices behind '-' or '_', since the PSithon array\n"
+"  parser splits an element on ':'.\n"
+"  'sps' selects the spin-projected base and a pattern with '*' or '?' the names\n"
+"  it matches. In an SI cassette, 'exclude:X' subtracts what X names from the rest\n"
+"  of the cassette, e.g. si_reks_configs [[['full', 'exclude:sps']]].\n";
 }
 
 void input_error(const std::string& detail, bool show_usage) {

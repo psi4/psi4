@@ -1682,15 +1682,35 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             multiplicity. The run's sectors are the union of the manifolds
             declared by SA blocks and SI groups, ordered by ascending 2S; when
             nothing declares a manifold, the lowest available one runs.
-            The geminal-pairing scheme is fixed by the generated catalog, not an
-            option. Example: set reks [4, 4]. -*/
+            The geminal-pairing scheme optimized in SCF is fixed by the generated
+            catalog, not an option; the config pools select by scheme through the
+            SA_REKS_CONFIGS bulk tokens. Example: set reks [4, 4]. -*/
         options.add("REKS", new ArrayType());
         /*- SA-REKS configuration pool. Two forms. Flat list = ONE block of
             config indices or names (e.g. [0, 1, 2] or [PPS1, OSS1]); indices
             are local to the block's spin manifold, each at most once per block.
             A string element may also be a bulk token: `full` selects the whole
-            manifold config block, and a config-type name (PPS, OSS, DOSS, ...)
-            selects every config of that type in the manifold.
+            manifold config block, a config-type name (PPS, OSS, DOSS, ...)
+            selects every config of that type in the manifold, `single-scheme:N`
+            selects the configs of geminal-pairing scheme N, and `mixed-scheme:N`
+            selects the SSR state set on scheme N (its single-excitation configs
+            plus every open-shell-singlet config of the manifold).
+            The spin-projected configs are one object over all pairings and belong
+            to no single scheme: they are the manifold's base, which every scheme
+            token carries whole and none repeats. A one-scheme selection therefore
+            has the same size whichever scheme it names. This differs from the
+            catalog generator, whose ByScheme files every spin-projected config
+            under scheme 0 -- an artifact of how it enumerates them -- so
+            `single-scheme:1` here carries the base and `--project single-scheme:1`
+            there does not. `mixed-scheme` matches the generator.
+            A scheme token takes one index or several, whose selections
+            it unions (`mixed-scheme-1-2-3`), each behind `:`, `-`, `_` or `,`,
+            and defaults to scheme 0; a PSithon input cannot use `:`, since the
+            PSithon array parser splits an element there. A scheme token throws
+            when an index repeats, exceeds the catalog's schemes, or the selection
+            is empty. An SA block stays a weighted list: a config it names twice,
+            by hand or through two overlapping tokens, is an input error, so
+            overlapping selections belong in one multi-index token.
             Nested list-of-lists = one block per inner list ([] allowed).
             Each block belongs to one spin manifold: in ladder mode
             (SA_REKS_2SPIN absent) block i maps to the i-th available manifold
@@ -1735,8 +1755,21 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             indices (local to the group's manifold) or names (e.g. PPS1, OSS1).
             A cassette entry may also be a bulk token: `full` fills that cassette
             with the whole manifold config block (equivalent to listing every
-            index), and a config-type name (PPS, OSS, DOSS, ...) fills it with
-            every config of that type; tokens combine by union within a cassette.
+            index), a config-type name (PPS, OSS, DOSS, ...) fills it with
+            every config of that type, `single-scheme:N` / `mixed-scheme:N` fill it
+            with the scheme selections described under
+            SA_REKS_CONFIGS, `sps` fills it with the spin-projected base, and a
+            pattern holding `*` or `?` with the config names it matches. An entry
+            written `exclude:X` (also `exclude-X` / `exclude_X`) subtracts what X
+            names from everything the cassette adds, whatever their order, X being
+            any of the forms above: `exclude:sps` drops the base, `exclude:OSS1`
+            one config, `exclude:DES` one type, `exclude:*SPS*` a pattern. An SA
+            block takes no `exclude:`, its weights following the typed order.
+            Tokens combine
+            by union within a cassette. A cassette is the basis of one SI subspace
+            and therefore a set: a config selected by more than one entry enters it
+            once, keeping its first position, so overlapping tokens compose freely
+            (unlike an SA block, where a repeat is an error).
             3-level [[[...]], ...]: one GROUP of cassettes per outer entry
             ([] entries allowed). Groups map to spin manifolds like SA blocks:
             in ladder mode (SI_REKS_2SPIN absent) group i maps to the i-th
@@ -1778,7 +1811,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             run time and memory, not just the printed tables, the per-state
             array variables and the wfn npy dump. Config-space arrays (SSR
             HAMILTONIAN, SSR OVERLAP SPARSE, SSR 1-RDM DIABATIC SPARSE) stay
-            at full dimension. An entry may not exceed its cassette's
+            at full dimension where they are exported at all, which is from
+            REKS_REPORT_LEVEL 3 up. An entry may not exceed its cassette's
             dimension. Each array is clamped to the bound of its own axis:
             the per-state tables and arrays to the physical state count,
             which a geometry with a rank-deficient overlap may push below
@@ -1859,9 +1893,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_double("REKS_FON_MICRO_BOUNDARY_SKIN", 0.05);
         /*- Verbosity of the REKS report: 1 = fatal diagnostics only, 2 = the run report
             (setup, pools, SCF trace, states, properties; the 15 lowest microstate
-            energies), 3 = extended, plus the full microstate list, 4 = per-iteration
-            traces, pool maps, solver internals and SI matrices wider than 150 configs,
-            5 = matrices over the config, microstate and orbital axes. Default 2. -*/
+            energies), 3 = extended, plus the full microstate list and the wavefunction
+            arrays over the config axis (SSR COEFFICIENTS, SSR HAMILTONIAN,
+            SSR OVERLAP SPARSE, SSR 1-RDM DIABATIC SPARSE, which are quadratic in the
+            cassette dimension), 4 = per-iteration traces, pool maps, solver internals
+            and SI matrices wider than 150 configs, 5 = matrices over the config,
+            microstate and orbital axes. Default 2. -*/
         options.add_int("REKS_REPORT_LEVEL", 2);
         /*- Enable the Trust-Region Augmented Hessian solver, which optimizes orbital rotations
             and FONs jointly by a trust-region step. Alone (REKS_GVB_DIIS off) it runs the whole

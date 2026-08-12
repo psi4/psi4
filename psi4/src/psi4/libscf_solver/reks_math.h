@@ -527,6 +527,7 @@ inline void generalized_diagonalize(double* H_in, int n,
     eigenvectors.assign(static_cast<size_t>(n) * std::max(n_out, 0), 0.0);
 
     if (na > 0) {
+        timer_on("REKS: si_diag_lowdin");
         // Block c holds X_c[r, q] = U[comps[c][r], k] / sqrt(s[k]), b_c x p_c row-major,
         // k = active_idx[col_off[c] + q]. The reciprocal is formed once per column:
         // x * (1/y) and x / y differ in the last ulp.
@@ -606,14 +607,19 @@ inline void generalized_diagonalize(double* H_in, int n,
             }
         }
 
+        timer_off("REKS: si_diag_lowdin");
+
         std::vector<double> hp_evals, hp_evecs;
+        timer_on("REKS: si_diag_eigen");
         lapack_diagonalize(Hp.data(), na, hp_evals, hp_evecs);
+        timer_off("REKS: si_diag_eigen");
 
         // c = X cp; column j of eigenvectors is the j-th physical eigvec in n-dim. Block c
         // owns rows comps[c] and reads the cp rows its own columns occupy. Only the
         // columns the caller asked for are built; the rest of [0, na) is never written.
         for (int j = 0; j < na; ++j) eigenvalues[j] = hp_evals[j];
         const int nv = std::min(na, std::max(n_out, 0));
+        timer_on("REKS: si_diag_backtransform");
 #pragma omp parallel
         {
             std::vector<double> C_block;
@@ -637,6 +643,7 @@ inline void generalized_diagonalize(double* H_in, int n,
                                 eigenvectors.data() + static_cast<size_t>(idx[r]) * n_out);
             }
         }
+        timer_off("REKS: si_diag_backtransform");
     }
 
     // Null states: column = original S-null eigvec; eigval = sentinel mu/sigma. A null
