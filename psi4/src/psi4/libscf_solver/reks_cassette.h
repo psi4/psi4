@@ -257,14 +257,17 @@ struct Cassette {
 
    private:
     Catalog catalog_{};
+    /// Function of the blob and K_indices alone; fixed for the cassette's lifetime.
+    SelectorDemand selector_demand_{};
 
     friend Cassette make_cassette(Catalog, std::vector<int>, std::vector<double>,
                                   CassetteRole, std::vector<Microstate>,
                                   std::vector<double>);
+    friend SelectorDemand selector_demand(const Cassette&);
 };
 
 /// How far this cassette's pairs reach into each selector column, in rows counted from
-/// its sector's first row.
+/// its sector's first row. Settled when the cassette was built.
 SelectorDemand selector_demand(const Cassette& cassette);
 
 /// Builds a Cassette over K_indices from catalog. SA role unions each config's

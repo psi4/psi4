@@ -130,13 +130,16 @@ Cassette make_cassette(Catalog                 catalog,
             std::vector<uint8_t> delta_local(n_delta_stamps, 0);
             // Dependency windows are varint-coded in the blob; one buffer serves every pair.
             std::vector<int> deps_scratch;
+            // Selector reach of this thread's pairs, folded out of the same walk.
+            long long fock_local = 0, eri_local = 0;
 
 #pragma omp for schedule(dynamic, 8)
             for (int i = 0; i < n; ++i) {
                 const int K_i = c.K_indices[i];
                 for (long long q = row_ptr[K_i]; q < row_ptr[K_i + 1]; ++q) {
                     if (c.local_index(key_j[q]) < 0) continue;
-                    const PairDepsView pd = catalog.pair_deps(q, deps_scratch);
+                    const PairDepsView pd =
+                        catalog.pair_deps(q, deps_scratch, fock_local, eri_local);
                     for (int L : pd.fock_footprint) ms_local[L] = 1;
                     for (int gen = 0; gen < kMaxGen; ++gen)
                         for (int g : pd.geminal_reads[gen]) gem_local[gen][g] = 1;
@@ -150,6 +153,10 @@ Cassette make_cassette(Catalog                 catalog,
                 for (int gen = 0; gen < kMaxGen; ++gen)
                     merge_stamps(gem_seen[gen], gem_local[gen]);
                 merge_stamps(delta_seen, delta_local);
+                c.selector_demand_.fock_rows =
+                    std::max(c.selector_demand_.fock_rows, fock_local);
+                c.selector_demand_.eri_rows =
+                    std::max(c.selector_demand_.eri_rows, eri_local);
             }
         }
     }
@@ -188,42 +195,7 @@ Cassette make_cassette(Catalog                 catalog,
 }
 
 SelectorDemand selector_demand(const Cassette& cassette) {
-    SelectorDemand d;
-    const int* row_ptr = cassette.pair_row_ptr();
-    const int* key_j   = cassette.pair_key_j();
-    if (row_ptr == nullptr || key_j == nullptr) return d;
-
-    // Pairs are stored once, in the row of the lower key; one pass over the
-    // cassette's rows reaches every coupled pair. Rows are independent, so each
-    // thread keeps its own pair of maxima and merges at the end; row lengths vary
-    // by more than an order of magnitude, hence dynamic scheduling.
-    const int n = static_cast<int>(cassette.K_indices.size());
-#pragma omp parallel
-    {
-        long long fock_local = 0, eri_local = 0;
-        // Value windows are varint-coded in the blob; one buffer serves every pair.
-        std::vector<int> scratch;
-
-#pragma omp for schedule(dynamic, 8)
-        for (int i = 0; i < n; ++i) {
-            const int K_i = cassette.K_indices[i];
-            for (long long p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
-                if (cassette.local_index(key_j[p]) < 0) continue;
-                const coupling::PairValues w = cassette.pair_values(p, scratch);
-                for (int t = 0; t < w.fock_idx.n; ++t)
-                    fock_local = std::max(fock_local, static_cast<long long>(w.fock_idx[t]) + 1);
-                for (int t = 0; t < w.eri_idx.n; ++t)
-                    eri_local = std::max(eri_local, static_cast<long long>(w.eri_idx[t]) + 1);
-            }
-        }
-
-#pragma omp critical
-        {
-            d.fock_rows = std::max(d.fock_rows, fock_local);
-            d.eri_rows  = std::max(d.eri_rows, eri_local);
-        }
-    }
-    return d;
+    return cassette.selector_demand_;
 }
 
 void Cassette::install_sector_partition(std::vector<std::vector<int>> positions,

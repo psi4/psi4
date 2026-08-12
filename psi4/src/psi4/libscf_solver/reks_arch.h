@@ -341,9 +341,12 @@ struct PairValues {
 }  // namespace coupling
 
 /// Advance `off` past a pair's five value channels to its dependency windows,
-/// parsing the varints without decoding them.
-void skip_pair_values(const uint8_t* base, uint64_t& off,
-                      const coupling::PairShape& sh);
+/// raising `fock_rows`/`eri_rows` to the rows this pair reaches in each selector
+/// column. The delta runs are signed and not monotone, so the reach is the running
+/// maximum over a window, not its last value; no channel is materialised.
+void scan_pair_values(const uint8_t* base, uint64_t& off,
+                      const coupling::PairShape& sh,
+                      long long& fock_rows, long long& eri_rows);
 
 /// Decode one pair's five value channels straight from the blob, `off` starting at its
 /// block and ending at its dependency windows. No resident pool carries them.
@@ -489,10 +492,13 @@ struct Catalog {
     }
 
     /// Dependency windows of pair p, decoded on demand (see decode_pair_deps).
-    PairDepsView pair_deps(long long p, std::vector<int>& scratch) const {
+    /// Walking past the pair's value channels (see scan_pair_values) also
+    /// raises `fock_rows`/`eri_rows` to this pair's selector reach.
+    PairDepsView pair_deps(long long p, std::vector<int>& scratch,
+                           long long& fock_rows, long long& eri_rows) const {
         const coupling::PairShape& sh = pair_shapes_[pair_shape_id()[p]];
         uint64_t off = pair_win_off()[p];
-        skip_pair_values(base, off, sh);
+        scan_pair_values(base, off, sh, fock_rows, eri_rows);
         return decode_pair_deps(base, off, sh, scratch);
     }
 

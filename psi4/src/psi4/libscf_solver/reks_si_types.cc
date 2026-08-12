@@ -28,7 +28,6 @@
 
 #include "reks_si_types.h"
 
-#include <algorithm>
 #include <stdexcept>
 #include <string>
 
@@ -54,7 +53,7 @@ ActiveEriTiles::ActiveEriTiles(int N, std::vector<std::pair<int,int>> canonical_
                 "(no duplicates)");
         }
     }
-    tiles_.assign(keys_.size(), std::vector<double>(static_cast<size_t>(N_) * N_, 0.0));
+    tiles_.assign(keys_.size() * static_cast<size_t>(N_) * N_, 0.0);
 
     tile_of_.assign(static_cast<size_t>(N_) * N_, -1);
     for (size_t p = 0; p < keys_.size(); ++p) {
@@ -62,35 +61,6 @@ ActiveEriTiles::ActiveEriTiles(int N, std::vector<std::pair<int,int>> canonical_
         tile_of_[static_cast<size_t>(kv.first) * N_ + kv.second] = static_cast<int>(p);
         tile_of_[static_cast<size_t>(kv.second) * N_ + kv.first] = static_cast<int>(p);
     }
-}
-
-double ActiveEriTiles::at(int i, int j, int k, int l) const {
-    if (i < 0 || j < 0 || i >= N_ || j >= N_) {
-        throw std::out_of_range("ActiveEriTiles::at: (i,j) out of [0,N)");
-    }
-    if (k < 0 || l < 0 || k >= N_ || l >= N_) {
-        throw std::out_of_range("ActiveEriTiles::at: (k,l) out of [0,N)");
-    }
-    const int p = tile_of_[static_cast<size_t>(k) * N_ + l];
-    if (p < 0) {
-        const std::pair<int,int> key = (k <= l) ? std::make_pair(k, l) : std::make_pair(l, k);
-        throw std::out_of_range(
-            "ActiveEriTiles::at: pair (" + std::to_string(key.first) + "," +
-            std::to_string(key.second) + ") not registered (codegen-bug guard)");
-    }
-    return tiles_[static_cast<size_t>(p)][static_cast<size_t>(i) * N_ + j];
-}
-
-double* ActiveEriTiles::tile_data(int k, int l) {
-    const std::pair<int,int> key = (k <= l) ? std::make_pair(k, l) : std::make_pair(l, k);
-    auto it = std::lower_bound(keys_.begin(), keys_.end(), key);
-    if (it == keys_.end() || *it != key) {
-        throw std::out_of_range(
-            "ActiveEriTiles::tile_data: pair (" + std::to_string(key.first) + "," +
-            std::to_string(key.second) + ") not registered");
-    }
-    const size_t p = static_cast<size_t>(it - keys_.begin());
-    return tiles_[p].data();
 }
 
 }  // namespace reks

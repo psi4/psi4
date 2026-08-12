@@ -513,7 +513,6 @@ SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& de
     const uint8_t*     base = cat.base;
     const CatalogData* h    = cat.data;
     const SectorEntry* se = reinterpret_cast<const SectorEntry*>(base + h->off_sectors);
-    const int n_sectors = static_cast<int>(h->n_sectors);
     const int b = cat.active_sector;
 
     // fock_pack and eri_pack are independent byte regions, decoded one after the
@@ -528,9 +527,25 @@ SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& de
     return p;
 }
 
-void skip_pair_values(const uint8_t* base, uint64_t& off,
-                      const coupling::PairShape& sh) {
-    varint_skip(base, off, pair_value_elements(sh));
+void scan_pair_values(const uint8_t* base, uint64_t& off,
+                      const coupling::PairShape& sh,
+                      long long& fock_rows, long long& eri_rows) {
+    // Channel order is reks_layout.json pair_windows: e_pack (plain, two ints per
+    // element), then the four delta-coded runs. Only fock_idx and eri_idx are folded;
+    // the rest advance `off` and are dropped.
+    varint_skip(base, off, 2ll * sh.n_e);
+    long long run = 0;
+    for (int t = 0; t < sh.n_fock; ++t) {
+        run += varint_read(base, off);
+        fock_rows = std::max(fock_rows, run + 1);
+    }
+    varint_skip(base, off, sh.n_lagr);
+    run = 0;
+    for (int t = 0; t < sh.n_eri; ++t) {
+        run += varint_read(base, off);
+        eri_rows = std::max(eri_rows, run + 1);
+    }
+    varint_skip(base, off, sh.n_s);
 }
 
 coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,

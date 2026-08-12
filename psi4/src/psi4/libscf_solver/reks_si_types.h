@@ -124,13 +124,21 @@ struct StateNaturalOrbitals {
 /// Default-constructed instance is empty (n_pairs()==0).
 class ActiveEriTiles {
     int N_ = 0;
-    /// Canonical (k<=l) keys, lexicographically sorted; parallel to tiles_.
+    /// Canonical (k<=l) keys, lexicographically sorted; parallel to the tiles.
     std::vector<std::pair<int,int>> keys_;
-    /// tiles_[p][i*N + j] == (ij|kl) for keys_[p]; size N*N row-major.
-    std::vector<std::vector<double>> tiles_;
-    /// tile_of_[k*N + l] == index into keys_/tiles_, -1 when the pair is unregistered.
-    /// Symmetric in (k,l), N*N ints; avoids a search over keys_ per lookup.
+    /// All tiles in one buffer: tile p occupies [p*N*N, (p+1)*N*N), row-major N x N,
+    /// so (ij|kl) is one indexed load. Flat rather than a vector per tile: `at` then
+    /// costs no pointer chase.
+    std::vector<double> tiles_;
+    /// tile_of_[k*N + l] == tile index of the pair, symmetric in (k,l); -1 when the
+    /// pair is unregistered. Built once, so the lookup is never a search.
     std::vector<int> tile_of_;
+
+    /// First element of the tile covering (k,l).
+    size_t tile_base_(int k, int l) const {
+        return static_cast<size_t>(tile_of_[static_cast<size_t>(k) * N_ + l]) *
+               static_cast<size_t>(N_) * N_;
+    }
 
    public:
     ActiveEriTiles() = default;
@@ -140,13 +148,15 @@ class ActiveEriTiles {
     int n_active() const { return N_; }
     int n_pairs() const { return static_cast<int>(keys_.size()); }
 
-    /// Read (ij|kl). Accepts either canonical or non-canonical (k,l); internally
-    /// normalizes to (min,max). Throws std::out_of_range if pair not registered.
-    [[nodiscard]] double at(int i, int j, int k, int l) const;
+    /// Read (ij|kl); (k,l) may come in either order, the index is symmetric.
+    /// Unchecked: i, j, k, l are assumed valid active-space indices for N and a
+    /// registered pair.
+    [[nodiscard]] double at(int i, int j, int k, int l) const {
+        return tiles_[tile_base_(k, l) + static_cast<size_t>(i) * N_ + j];
+    }
 
-    /// Mutable tile pointer of size N*N row-major (tiles_[p][0]).
-    /// Throws std::out_of_range if pair not registered.
-    double* tile_data(int k, int l);
+    /// Mutable tile of (k,l), N*N row-major.
+    double* tile_data(int k, int l) { return tiles_.data() + tile_base_(k, l); }
 };
 
 }  // namespace reks
