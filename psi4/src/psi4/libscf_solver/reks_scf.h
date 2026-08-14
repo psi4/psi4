@@ -102,10 +102,16 @@ void build_base_densities(const studio::Cassette&   cassette,
 /// Clones JK output into reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act;
 /// aliases (not clones) the closed-shell HF slot J_at_c_occ/K_at_c_occ/wK_at_c_occ.
 ///
+/// `pair_k_demand` requests reel.K_act irrespective of the functional: a build
+/// without exact exchange then pays one extra J-off pass over the n_active columns.
+///
 /// Pre:
 ///   C_occ_cache: SO-basis occupied orbital block.
 /// Post:
 ///   reel.J_core/.K_core/.wK_core/.J_act/.K_act/.wK_act populated.
+///   reel.K_act holds plain exchange K(c_i c_i^T) or is empty; a wcombine JK folds K
+///     into wK and leaves it empty.
+///   reel.K_core populated only when the Fock itself applies exact exchange.
 ///   J_at_c_occ/K_at_c_occ/wK_at_c_occ and G_out populated only when
 ///     functional.needs_xc() && functional.is_gga() && functional.x_alpha() < 0.01;
 ///     left untouched otherwise.
@@ -121,7 +127,8 @@ void build_jk_cache(
     SharedMatrix&                 J_at_c_occ,
     SharedMatrix&                 K_at_c_occ,
     SharedMatrix&                 wK_at_c_occ,
-    SharedMatrix                  G_out);
+    SharedMatrix                  G_out,
+    bool                          pair_k_demand);
 
 /// Per-L grid-direct microstate XC, without forming a per-L AO V_xc:
 ///   reel.Vxc_arows_a/b_L = active rows of C^T V_xc^L C

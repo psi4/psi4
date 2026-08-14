@@ -779,17 +779,13 @@ class REKS : public HF {
         const std::vector<std::pair<int,int>>& rank1_pairs,
         std::map<std::string, double>* stage_bucket);
 
-    /// Two-electron Hessian corrections gamma_aa and gamma_ca
-    /// (Muller, R. P. et al. J. Chem. Phys. 1994, 100, 1226, Eq. 2.19).
-    /// The pair ERIs (pp|kk) and (pk|pk) they contract are the MO diagonals of the
-    /// J_act/K_act Fock slots, built this iteration by build_sa_focks_MO and
-    /// kept on reel_.slot_diag; throws when the Fock applies no exact exchange.
-    /// A non-null gamma_aa_exact also receives the active-active diagonal of the exact
-    /// 2e orbital Hessian, 2 sum_L C_L A2e(L,ij), over the same pair ERIs.
+    /// Two-electron Hessian diagonals gamma_aa and gamma_ca, 2 sum_L C_L A2e(L,pq)
+    /// over the pair ERIs (pp|kk) and (pk|pk). Those are the MO diagonals of the
+    /// J_act/K_act Fock slots, built this iteration by build_sa_focks_MO and kept on
+    /// reel_.slot_diag; a wcombine JK leaves no plain K to read and throws.
     void compute_gamma_vectors(
         std::vector<double>& gamma_aa,
-        std::vector<double>& gamma_ca,
-        std::vector<double>* gamma_aa_exact = nullptr) const;
+        std::vector<double>& gamma_ca) const;
 
     /// Asymmetric generalized Fock for orbital gradient G[i,a] = 2*(F_gen[i,a]-F_gen[a,i]):
     ///   F_gen[p,q] = sum_L C_L * (n_alpha_L[p] * Fa_L[p,q] + n_beta_L[p] * Fb_L[p,q]).

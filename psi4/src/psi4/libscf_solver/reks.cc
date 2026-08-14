@@ -4434,7 +4434,7 @@ void REKS::build_sa_focks() {
         ScopedStage _ss_jk(reports(4) ? &scf_iter_times_ : nullptr, "jk_compute_sa");
         reks::scf::build_jk_cache(
             sa_cassette_, reel_, Ncore_, active_mo_indices_, Ca_, C_occ_cache_,
-            *jk_, *functional_, J_, K_, wK_, G_);
+            *jk_, *functional_, J_, K_, wK_, G_, need_full_mo_diag());
     }
 
     // Closed-shell RV grid sweep: needed for pure-GGA virt-virt XC (folds Va_
@@ -4813,20 +4813,16 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
 }
 
 void REKS::compute_gamma_vectors(std::vector<double>& gamma_aa,
-                                 std::vector<double>& gamma_ca,
-                                 std::vector<double>* gamma_aa_exact) const {
+                                 std::vector<double>& gamma_ca) const {
     const int n_act = static_cast<int>(active_mo_indices_.size());
     const int Mn = reel_.slot_diag_stride;
 
-    // Pair ERIs over MO index p and active index k, off the MO diagonals of the
-    // J_act/K_act Fock slots: J(p,k) = (pp|kk), K(p,k) = (pk|pk). The slots exist
-    // only when the Fock build applies exact exchange, which GVB-DIIS requires.
+    // J(p,k) = (pp|kk), K(p,k) = (pk|pk): MO-diagonal slices of the J_act/K_act
+    // Fock slots (reks_reel.h), over MO index p and active index k.
     if (reel_.slot_diag_K < 0)
         throw PSIEXCEPTION(
-            "compute_gamma_vectors: the SA Fock build applies no exact exchange, so its "
-            "K slots hold no (pk|pk). GVB-DIIS needs exact exchange: pure DFT, a "
-            "non-hybrid range-separated functional, and combined-wK exchange are all "
-            "unsupported.");
+            "compute_gamma_vectors: no plain (pk|pk) available. A wcombine JK folds "
+            "exact exchange into wK, leaving no K to read; set WCOMBINE false.");
     if (Mn != Ca_->colspi()[0])
         throw PSIEXCEPTION(
             "compute_gamma_vectors: the SA Fock MO transform ran windowed this iteration, "
@@ -4845,35 +4841,35 @@ void REKS::compute_gamma_vectors(std::vector<double>& gamma_aa,
         return {sa_cassette_.microstate(L).alpha[act], sa_cassette_.microstate(L).beta[act]};
     };
 
-    // SA-weighted orbital-pair coupling gamma_ij, summed over microstates with
-    // weight C_L. Per L, with f_p = na_p + nb_p the occupation of orbital p:
-    //   a_pq = 0.5 f_p f_q,  a_pp = 0.5 f_p (f_p - 1)
-    //   b_pq = -0.5 (na_p na_q + nb_p nb_q)
-    //   b_pp = -0.5 (na_p (na_p - 1) + nb_p (nb_p - 1))
-    // gamma_ij = 2(a_ii + a_jj - 2 a_ij) K_ij + (b_ii + b_jj - 2 b_ij)(J_ij + K_ij),
-    // every a/b coefficient SA-averaged as sum_L C_L (.).
+    // Diagonal of the 2e orbital Hessian on the pair (i,j), SA-averaged over the
+    // microstates with weight C_L. Setting r2 = r1 in A2e (reks_gradient_engine.h)
+    // collapses its ERIs onto the pair quantities held here, (ij|ij) = K_ij and
+    // (ii|jj) = J_ij, so with dna = na_i - na_j and dnb = nb_i - nb_j:
+    //   coul = K_ij,  exch = x_alpha (J_ij + K_ij) / 2
+    //   gamma_ij = 2 sum_L C_L [ (dna^2 + dnb^2)(coul - exch) + 2 dna dnb coul ]
+    // coul carries full weight for every functional; exact exchange enters the energy
+    // at x_alpha and leaves the curvature scaled the same way. Not represented: the
+    // erf-attenuated exchange of a range-separated functional (no (pp|kk)_omega slot),
+    // and the XC kernel -- the same limits A2e itself carries.
+    const double x_alpha = functional_ ? functional_->x_alpha() : 1.0;
     auto compute_gamma = [&](int i_loc, int j_loc, double J_ij, double K_ij) -> double {
-        double a_ii = 0, a_jj = 0, a_ij = 0;
-        double b_ii = 0, b_jj = 0, b_ij = 0;
+        const double coul = K_ij;
+        const double exch = 0.5 * x_alpha * (J_ij + K_ij);
+        double h2e = 0.0;
 
         for (int L : sa_cassette_.microstates()) {
-            double CL = reel_.C_L[L];
+            const double CL = reel_.C_L[L];
             if (std::abs(CL) < 1e-14) continue;
 
             auto [na_i, nb_i] = get_occ(L, i_loc);
             auto [na_j, nb_j] = get_occ(L, j_loc);
-            double fi = na_i + nb_i;
-            double fj = na_j + nb_j;
+            const double dna = na_i - na_j;
+            const double dnb = nb_i - nb_j;
 
-            a_ij += CL * 0.5 * fi * fj;
-            a_ii += CL * 0.5 * fi * (fi - 1);
-            a_jj += CL * 0.5 * fj * (fj - 1);
-            b_ij += CL * (-0.5) * (na_i * na_j + nb_i * nb_j);
-            b_ii += CL * (-0.5) * (na_i * (na_i - 1) + nb_i * (nb_i - 1));
-            b_jj += CL * (-0.5) * (na_j * (na_j - 1) + nb_j * (nb_j - 1));
+            h2e += CL * ((dna * dna + dnb * dnb) * (coul - exch) + 2.0 * dna * dnb * coul);
         }
 
-        return 2.0 * (a_ii + a_jj - 2.0 * a_ij) * K_ij + (b_ii + b_jj - 2.0 * b_ij) * (J_ij + K_ij);
+        return 2.0 * h2e;
     };
 
     int n_rot_aa = n_act * (n_act - 1) / 2;
@@ -4884,36 +4880,6 @@ void REKS::compute_gamma_vectors(std::vector<double>& gamma_aa,
             for (int j = i + 1; j < n_act; ++j) {
                 gamma_aa[idx++] = compute_gamma(Ncore_ + i, Ncore_ + j,
                                                 J_pk(Ncore_ + i, j), K_pk(Ncore_ + i, j));
-            }
-        }
-    }
-
-    // Diagonal of the exact 2e orbital Hessian on the active-active pairs. Setting r2 = r1
-    // in A2e (reks_gradient_engine.h) collapses its ERIs onto the pair quantities already
-    // held here: (ij|ij) = K_aa and (ii|jj) = J_aa, so
-    //   coul = K_ij,  exch = x_alpha (J_ij + K_ij) / 2
-    //   A2e_ii = sum_L C_L [ (dna^2 + dnb^2)(coul - exch) + 2 dna dnb coul ]
-    // gamma_aa_exact stores 2*A2e_ii.
-    if (gamma_aa_exact) {
-        const double x_alpha = functional_ ? functional_->x_alpha() : 1.0;
-        gamma_aa_exact->assign(n_rot_aa, 0.0);
-        int idx = 0;
-        for (int i = 0; i < n_act; ++i) {
-            for (int j = i + 1; j < n_act; ++j) {
-                const double J_ij = J_pk(Ncore_ + i, j);
-                const double K_ij = K_pk(Ncore_ + i, j);
-                const double coul = K_ij;
-                const double exch = 0.5 * x_alpha * (J_ij + K_ij);
-                double a2 = 0.0;
-                for (int L : sa_cassette_.microstates()) {
-                    const double CL = reel_.C_L[L];
-                    if (std::abs(CL) < 1e-14) continue;
-                    const auto& m = sa_cassette_.microstate(L);
-                    const double dna = static_cast<int>(m.alpha[i]) - static_cast<int>(m.alpha[j]);
-                    const double dnb = static_cast<int>(m.beta[i]) - static_cast<int>(m.beta[j]);
-                    a2 += CL * ((dna * dna + dnb * dnb) * (coul - exch) + 2.0 * dna * dnb * coul);
-                }
-                (*gamma_aa_exact)[idx++] = 2.0 * a2;
             }
         }
     }
@@ -6136,47 +6102,10 @@ void REKS::form_F() {
             // Collapsed solve through the active adapter: build payload + error, store,
             // extrapolate (else base map), apply -- CFM diagonalizes F^opt, ORB accumulates
             // kappa for the deferred expm rotation.
-            std::vector<double> gamma_aa, gamma_ca, gamma_aa_exact;
-            compute_gamma_vectors(gamma_aa, gamma_ca,
-                                  reports(5) ? &gamma_aa_exact : nullptr);
+            std::vector<double> gamma_aa, gamma_ca;
+            compute_gamma_vectors(gamma_aa, gamma_ca);
             std::vector<double> ipr_diag_aa;
             ipr_hessian_diag_aa(ipr_diag_aa);
-
-            // [AA-CURV]: the active-active denominator the step uses, beside the one the
-            // exact 2e Hessian diagonal would give.
-            if (reports(5)) {
-                const int n_act_c = static_cast<int>(active_mo_indices_.size());
-                const int first_virt_c = active_mo_indices_.back() + 1;
-                reks::CurvatureInputs cin_dbg;
-                cin_dbg.F_MO_diag_a_L = &reel_.F_MO_diag_a_L;
-                cin_dbg.F_MO_diag_b_L = &reel_.F_MO_diag_b_L;
-                cin_dbg.C_L = &reel_.C_L;
-                cin_dbg.sa_cassette = &sa_cassette_;
-                cin_dbg.active_mo_indices = &active_mo_indices_;
-                cin_dbg.Ncore = Ncore_;
-                cin_dbg.nmo = nmo;
-                cin_dbg.n_act = n_act_c;
-                cin_dbg.first_virt = first_virt_c;
-                cin_dbg.n_virt = nmo - first_virt_c;
-                reks::Composite1eProvider prov_dbg;
-                prov_dbg.prepare(cin_dbg);
-                int idx_dbg = 0;
-                for (int i = 0; i < n_act_c; ++i)
-                    for (int j = i + 1; j < n_act_c; ++j, ++idx_dbg) {
-                        const double B_1e = -prov_dbg.aa(idx_dbg) / 2.0;
-                        const double ipr = idx_dbg < static_cast<int>(ipr_diag_aa.size())
-                                               ? -0.5 * ipr_diag_aa[idx_dbg]
-                                               : 0.0;
-                        const double B_old = B_1e + gamma_aa[idx_dbg] + ipr;
-                        const double B_new = B_1e + gamma_aa_exact[idx_dbg] + ipr;
-                        outfile->Printf(
-                            "  [AA-CURV] iter=%d pair=%d %d-%d B_1e=%.6e g_old=%.6e "
-                            "g_new=%.6e B_old=%.6e B_new=%.6e ratio=%.6e\n",
-                            iteration_, idx_dbg, i, j, B_1e, gamma_aa[idx_dbg],
-                            gamma_aa_exact[idx_dbg], B_old, B_new,
-                            (B_new != 0.0) ? (B_old / B_new) : 0.0);
-                    }
-            }
 
             // Two independent stall signatures open the episode: nk_trigger_streak_ counts
             // consecutive iterations whose step collapses faster than the gradient (flat

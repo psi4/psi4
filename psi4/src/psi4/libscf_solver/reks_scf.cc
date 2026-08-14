@@ -193,7 +193,8 @@ void build_jk_cache(
     SharedMatrix&                 J_at_c_occ,
     SharedMatrix&                 K_at_c_occ,
     SharedMatrix&                 wK_at_c_occ,
-    SharedMatrix                  G_out) {
+    SharedMatrix                  G_out,
+    bool                          pair_k_demand) {
     timer_on("REKS: build_jk_cache");
     const int nso       = Ca->rowspi()[0];
     const int nmo       = Ca->colspi()[0];
@@ -221,6 +222,8 @@ void build_jk_cache(
         C_DCOPY(nso, &Cp[0][active_mo[i]], nmo, c_act[i]->pointer(0)[0], 1);
     }
 
+    // One closed-shell density carries G whole only where no exact exchange enters it;
+    // x_alpha < 0.01 is that test, a numerical zero on the exchange fraction.
     const bool build_c_occ = functional.needs_xc() && functional.is_gga() &&
                              functional.x_alpha() < 0.01;
 
@@ -228,8 +231,52 @@ void build_jk_cache(
     const int c_occ_slot   = core_present + n_active;
     const int n_pushed     = c_occ_slot + (build_c_occ ? 1 : 0);
 
+    // clone() on first use, copy() thereafter: copy() deep-copies so the next
+    // jk.compute() cannot alias the cache.
+    auto refresh_one = [](SharedMatrix& dst, const SharedMatrix& src) {
+        if (!dst) dst = src->clone();
+        else      dst->copy(src);
+    };
+    auto refresh_vec = [](std::vector<SharedMatrix>& dst,
+                          const std::vector<SharedMatrix>& src, int base, int n) {
+        if (static_cast<int>(dst.size()) != n) dst.resize(n);
+        for (int i = 0; i < n; ++i) {
+            if (!dst[i]) dst[i] = src[base + i]->clone();
+            else         dst[i]->copy(src[base + i]);
+        }
+    };
+
     auto& C_left  = jk.C_left();
     auto& C_right = jk.C_right();
+
+    // reel.K_act carries plain exchange or nothing: wcombine folds K into wK, so
+    // jk.K() is not (mu i|nu i) then.
+    const bool wcombine  = functional.is_x_lrc() && jk.get_wcombine();
+    const bool have_K    = jk.get_do_K() && !wcombine;
+    // K(c_i c_i^T) = (mu i|nu i): a plain 4-index exchange contraction over the
+    // n_active active-orbital densities. A Fock build without exact exchange never
+    // computes it (have_K false), so it is built here as its own K-only pass: J
+    // off, K on, one rank-1 density per active column.
+    const bool supplement_K = pair_k_demand && !have_K && !wcombine;
+    if (supplement_K) {
+        C_left.clear();
+        C_right.clear();
+        for (int i = 0; i < n_active; ++i) C_left.push_back(c_act[i]);
+        jk.set_do_J(false);
+        jk.set_do_K(true);
+        jk.compute();
+        // JK::allocate_JK sizes its outputs off J_ alone, so a K task can come back
+        // unallocated; reading it would be an out-of-bounds shared_ptr.
+        if (static_cast<int>(jk.K().size()) < n_active)
+            throw PSIEXCEPTION(
+                "scf::build_jk_cache: the pair-ERI pass returned " +
+                std::to_string(jk.K().size()) + " exchange matrices for " +
+                std::to_string(n_active) + " densities.");
+        refresh_vec(reel.K_act, jk.K(), 0, n_active);
+        jk.set_do_K(false);
+        jk.set_do_J(true);
+    }
+
     C_left.clear();
     C_right.clear();
     if (Ncore > 0) C_left.push_back(C_core);
@@ -239,9 +286,8 @@ void build_jk_cache(
 
     // JK::compute allocates K_/wK_ only for tasks requested via set_do_K/set_do_wK;
     // indexing an unset one reads past the end of an empty vector.
-    const bool have_K  = jk.get_do_K();
     const bool have_wK = jk.get_do_wK();
-    if (functional.is_x_hybrid() && !have_K)
+    if (functional.is_x_hybrid() && !jk.get_do_K())
         throw PSIEXCEPTION(
             "scf::build_jk_cache: the functional carries exact exchange but the JK object "
             "was not asked for K. set_do_K must follow SuperFunctional::is_x_hybrid().");
@@ -259,20 +305,6 @@ void build_jk_cache(
             std::to_string(J_ref.size()) + " != pushed density count " +
             std::to_string(n_pushed));
     }
-    // clone() on first use, copy() thereafter: copy() deep-copies so the next
-    // jk.compute() cannot alias the cache.
-    auto refresh_one = [](SharedMatrix& dst, const SharedMatrix& src) {
-        if (!dst) dst = src->clone();
-        else      dst->copy(src);
-    };
-    auto refresh_vec = [](std::vector<SharedMatrix>& dst,
-                          const std::vector<SharedMatrix>& src, int base, int n) {
-        if (static_cast<int>(dst.size()) != n) dst.resize(n);
-        for (int i = 0; i < n; ++i) {
-            if (!dst[i]) dst[i] = src[base + i]->clone();
-            else         dst[i]->copy(src[base + i]);
-        }
-    };
     if (Ncore > 0) refresh_one(reel.J_core, J_ref[0]);
     else           reel.J_core.reset();
     refresh_vec(reel.J_act, J_ref, core_present, n_active);
@@ -282,8 +314,9 @@ void build_jk_cache(
         else           reel.K_core.reset();
         refresh_vec(reel.K_act, K_ref, core_present, n_active);
     } else {
+        // K_core enters the Fock alone, so the supplement leaves it absent.
         reel.K_core.reset();
-        reel.K_act.clear();
+        if (!supplement_K) reel.K_act.clear();
     }
     if (have_wK) {
         const auto& wK_ref = jk.wK();
@@ -304,9 +337,11 @@ void build_jk_cache(
         if (have_wK) wK_at_c_occ = jk.wK()[c_occ_slot];
         else         wK_at_c_occ.reset();
 
+        // G_out = 2 J - alpha K - beta wK, K/wK terms present only where the
+        // functional needs them; wcombine folds K into wK at coefficient -1,
+        // skipping the separate K term.
         G_out->zero();
         G_out->axpy(2.0, J_at_c_occ);
-        // wcombine folds K into wK (scale -1.0 below): skip the separate K term then.
         if (functional.is_x_hybrid() && !(have_wK && jk.get_wcombine())) {
             G_out->axpy(-alpha, K_at_c_occ);
         }
@@ -458,9 +493,13 @@ void build_sa_focks_MO(
     //   slot 1 + 2nA + i   wK_act[i]                             weight -b n_i^sigma
     // C^T (sum_s w_s M_s) C = sum_s w_s (C^T M_s C): the MO diagonal and active
     // rows of every microstate are the same weighted sum of the slots' transforms.
+    // K slots exist whenever plain exchange was built, whether or not the Fock applies
+    // it: their MO diagonal is the pair-ERI source (pk|pk). fill_coef weighs them by
+    // pol.apply_K, so a Fock without exact exchange reads them at weight zero.
+    const bool have_K_slots = !reel.K_act.empty();
     const int slot_J  = 1;
     const int slot_K  = slot_J + n_active;
-    const int slot_wK = slot_K + (pol.apply_K ? n_active : 0);
+    const int slot_wK = slot_K + (have_K_slots ? n_active : 0);
     const int n_slot  = slot_wK + (pol.apply_wK ? n_active : 0);
 
     // transform_slot writes every entry it declares.
@@ -468,7 +507,7 @@ void build_sa_focks_MO(
     if (reel.slot_diag.size() < n_diag) reel.slot_diag.resize(n_diag);
     reel.slot_diag_stride = need_full_diag ? Mn : 0;
     reel.slot_diag_J      = need_full_diag ? slot_J : -1;
-    reel.slot_diag_K      = (need_full_diag && pol.apply_K) ? slot_K : -1;
+    reel.slot_diag_K      = (need_full_diag && have_K_slots) ? slot_K : -1;
     double* const slot_diag = reel.slot_diag.data();
 
     std::vector<double> slot_arows(static_cast<size_t>(n_slot) * n_active * mo_width);
@@ -482,25 +521,29 @@ void build_sa_focks_MO(
     const double* Dcp =
         (!need_full_diag && Ncore > 0) ? D_core->pointer(0)[0] : nullptr;
 
-    // MO diagonal_q = sum_mu C[mu,q] (M C)[mu,q], active rows = C_active^T (M C) over the
-    // MO columns [mo_lo, mo_lo + mo_width); the off-diagonal bulk is never materialized.
+    // MO diagonal_q = sum_mu C[mu,q] (M C)[mu,q] over the first diag_cols MO columns,
+    // active rows = C_active^T (M C) over the MO columns [mo_lo, mo_lo + mo_width); the
+    // off-diagonal bulk is never materialized. A slot the microstate Fock reads at weight
+    // zero is a pair-ERI source alone: its diagonal is wanted over the core and active
+    // columns only, and its active rows not at all.
     // need_full_diag=false: active rows are the n_active x nso half-transform C_active^T M
     // projected onto that window; its active diagonal entries sit at column act_col + i.
-    auto transform_slot = [&](int slot, const SharedMatrix& M) {
+    auto transform_slot = [&](int slot, const SharedMatrix& M, int diag_cols, bool want_arows) {
         double** Mp = M->pointer(0);
         double* arows = slot_arows.data() + static_cast<size_t>(slot) * n_active * mo_width;
         if (need_full_diag) {
-            C_DGEMM('N', 'N', N, Mn, N, 1.0, Mp[0], N, Cp[0], Mn, 0.0, Tp[0], N);
+            C_DGEMM('N', 'N', N, diag_cols, N, 1.0, Mp[0], N, Cp[0], Mn, 0.0, Tp[0], N);
             // mu-outer accumulation keeps both operands and the accumulator at unit stride.
             double* d = slot_diag + static_cast<size_t>(slot) * Mn;
             std::fill(d, d + Mn, 0.0);
             for (int mu = 0; mu < N; ++mu) {
                 const double* cmu = Cp[mu];
                 const double* tmu = Tp[0] + static_cast<size_t>(mu) * N;
-                for (int q = 0; q < Mn; ++q) d[q] += cmu[q] * tmu[q];
+                for (int q = 0; q < diag_cols; ++q) d[q] += cmu[q] * tmu[q];
             }
-            C_DGEMM('T', 'N', n_active, mo_width, N, 1.0, &Cp[0][Ncore], Mn,
-                    &Tp[0][mo_lo], N, 0.0, arows, mo_width);
+            if (want_arows)
+                C_DGEMM('T', 'N', n_active, mo_width, N, 1.0, &Cp[0][Ncore], Mn,
+                        &Tp[0][mo_lo], N, 0.0, arows, mo_width);
             return;
         }
         C_DGEMM('T', 'N', n_active, N, N, 1.0, &Cp[0][Ncore], Mn, Mp[0], N, 0.0,
@@ -520,12 +563,17 @@ void build_sa_focks_MO(
     if (Ncore > 0 && reel.J_core) F_base->axpy(2.0, reel.J_core);
     if (pol.apply_K  && Ncore > 0 && reel.K_core)  F_base->axpy(-pol.k_scale,  reel.K_core);
     if (pol.apply_wK && Ncore > 0 && reel.wK_core) F_base->axpy(-pol.wk_scale, reel.wK_core);
-    transform_slot(0, F_base);
-    for (int i = 0; i < n_active; ++i) transform_slot(slot_J + i, reel.J_act[i]);
-    if (pol.apply_K)
-        for (int i = 0; i < n_active; ++i) transform_slot(slot_K + i, reel.K_act[i]);
+    transform_slot(0, F_base, Mn, true);
+    for (int i = 0; i < n_active; ++i) transform_slot(slot_J + i, reel.J_act[i], Mn, true);
+    if (have_K_slots) {
+        // pol.apply_K=false: weight zero in fill_coef, so only the diagonal over
+        // [0, Ncore+n_active) is needed, with no active rows.
+        const int  k_cols  = pol.apply_K ? Mn : Ncore + n_active;
+        for (int i = 0; i < n_active; ++i)
+            transform_slot(slot_K + i, reel.K_act[i], k_cols, pol.apply_K);
+    }
     if (pol.apply_wK)
-        for (int i = 0; i < n_active; ++i) transform_slot(slot_wK + i, reel.wK_act[i]);
+        for (int i = 0; i < n_active; ++i) transform_slot(slot_wK + i, reel.wK_act[i], Mn, true);
 
     std::vector<double> w_ab(n_active);
 
