@@ -103,14 +103,20 @@ def _stage_restart_npy(molecule, restart_file, caller):
 
 
 def _clear_guess_mo_swaps(caller):
-    """Clear SCF GUESS_MO_SWAPS. Left set, the one-time guess-prep swap re-permutes the
-    already-ordered orbitals at every read and flip-flops the active space across findif
-    points -> corrupt derivative. Reorder in a separate prep point instead.
+    """Clear the SCF READ-guess MO reorderings, GUESS_MO_SWAPS and GUESS_ACTIVE_WINDOW.
+
+    Both are one-time permutations applied on GUESS=READ; left set, they
+    re-permute already-ordered orbitals and flip-flop the active space at
+    every findif point.
     """
     if core.get_global_option('GUESS_MO_SWAPS').strip():
         core.print_out(f"  {caller}: clearing SCF GUESS_MO_SWAPS "
                        "(orbitals are reused already-ordered each point).\n")
         core.set_local_option('SCF', 'GUESS_MO_SWAPS', '')
+    if core.get_global_option('GUESS_ACTIVE_WINDOW'):
+        core.print_out(f"  {caller}: clearing SCF GUESS_ACTIVE_WINDOW "
+                       "(orbitals are reused already-ordered each point).\n")
+        core.set_local_option('SCF', 'GUESS_ACTIVE_WINDOW', [])
 
 
 def energy(name, **kwargs):
@@ -1242,6 +1248,7 @@ def optimize(name, **kwargs):
         ['SCF', 'GUESS_PERSIST'],  # handle on behalf of cbs()
         ['SCF', 'GUESS'],
         ['SCF', 'GUESS_MO_SWAPS'],
+        ['SCF', 'GUESS_ACTIVE_WINDOW'],
         ['WRITER_FILE_LABEL'])
 
     n = kwargs.get('opt_iter', 1)

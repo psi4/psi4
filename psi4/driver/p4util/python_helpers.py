@@ -1666,14 +1666,14 @@ core.Matrix.triplet = staticmethod(_core_triplet)
 _MO_TOKEN_RE = re.compile(r'^(HOMO|LUMO)([+-]\d+)?$')
 
 
-def _parse_mo_token(token: str, n_alpha: int) -> int:
-    """Resolve a single GUESS_MO_SWAPS token to a 0-based MO index."""
+def _parse_mo_token(token: str, n_alpha: int, opt: str = 'GUESS_MO_SWAPS') -> int:
+    """Resolve a single MO token to a 0-based MO index."""
     tok = token.strip().upper()
     if tok.lstrip('-').isdigit():
         return int(tok)
     m = _MO_TOKEN_RE.match(tok)
     if not m:
-        raise ValidationError(f"GUESS_MO_SWAPS bad token: {token!r}")
+        raise ValidationError(f"{opt} bad token: {token!r}")
     base = (n_alpha - 1) if m.group(1) == 'HOMO' else n_alpha
     return base + (int(m.group(2)) if m.group(2) else 0)
 
@@ -1692,16 +1692,49 @@ def _parse_mo_swaps(spec: str, n_alpha: int) -> List[Tuple[int, int]]:
     return swaps
 
 
+def _window_to_swaps(window: List, dest: List[int], n_alpha: int, nmo: int) -> List[Tuple[int, int]]:
+    """Resolve a GUESS_ACTIVE_WINDOW spec into the swap pairs that move the listed
+    MOs into columns `dest`, in the listed order."""
+    if len(window) != len(dest):
+        raise ValidationError(
+            f"GUESS_ACTIVE_WINDOW lists {len(window)} orbitals but the active space holds "
+            f"{len(dest)}: {list(window)}")
+    src = [_parse_mo_token(str(tok), n_alpha, 'GUESS_ACTIVE_WINDOW') for tok in window]
+    for tok, i in zip(window, src):
+        if not (0 <= i < nmo):
+            raise ValidationError(
+                f"GUESS_ACTIVE_WINDOW entry {tok!r} resolves to MO {i}, outside the {nmo} "
+                "orbitals of the guess wavefunction")
+    repeated = sorted({i for i in src if src.count(i) > 1})
+    if repeated:
+        raise ValidationError(
+            f"GUESS_ACTIVE_WINDOW names MO {repeated} more than once: {list(window)}")
+    if dest and dest[-1] >= nmo:
+        raise ValidationError(
+            f"GUESS_ACTIVE_WINDOW: active columns reach {dest[-1]}, past the {nmo} orbitals "
+            "of the guess wavefunction")
+
+    cur = list(range(nmo))  # cur[k] = guess MO currently in column k
+    swaps: List[Tuple[int, int]] = []
+    for p, i in zip(dest, src):
+        k = cur.index(i)
+        if k == p:
+            continue
+        swaps.append((p, k))
+        cur[p], cur[k] = cur[k], cur[p]
+    return swaps
+
+
 def _apply_mo_swaps(C: core.Matrix, swaps: List[Tuple[int, int]]) -> None:
     """Swap MO columns in-place. nirrep=1 only."""
     if C.nirrep() != 1:
-        raise ValidationError("GUESS_MO_SWAPS: nirrep>1 not supported")
+        raise ValidationError("MO column swap: nirrep>1 not supported")
     nmo = C.coldim()[0]
     nso = C.rowdim()[0]
     for i, j in swaps:
         if not (0 <= i < nmo and 0 <= j < nmo):
             raise ValidationError(
-                f"GUESS_MO_SWAPS index out of range: ({i},{j}), nmo={nmo}")
+                f"MO column swap index out of range: ({i},{j}), nmo={nmo}")
         if i == j:
             continue
         for mu in range(nso):

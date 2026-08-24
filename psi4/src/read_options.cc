@@ -1531,6 +1531,16 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         identically (single set of swap pairs). Example:
         ``"HOMO-1 HOMO, LUMO+2 LUMO+3"``. -*/
         options.add_str("GUESS_MO_SWAPS", "");
+        /*- Fill the REKS active MO columns from the READ guess. One token per active
+        orbital, in active-column order: the listed guess MOs are permuted into the
+        columns the active space occupies. Tokens may be integer 0-based MO indices,
+        or symbolic ``HOMO`` / ``LUMO`` / ``HOMO-k`` / ``LUMO+k`` resolved against the
+        loaded wavefunction's alpha occupation. Addresses |scf__reference| ``REKS``
+        runs, which require |scf__guess| ``READ``; other references report the keyword
+        and ignore it. Mutually exclusive with |scf__guess_mo_swaps|.
+        Empty disables. ``nirrep=1`` only. Example for ``reks [4, 4]``:
+        ``["HOMO-1", "HOMO", "LUMO", "LUMO+1"]``. -*/
+        options.add("GUESS_ACTIVE_WINDOW", new ArrayType());
         /*- File name (case sensitive) to which to serialize Wavefunction orbital data. -*/
         options.add_str_i("ORBITALS_WRITE", "");
 

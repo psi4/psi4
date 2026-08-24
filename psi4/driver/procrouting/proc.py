@@ -55,7 +55,7 @@ from ..p4util.exceptions import (
     ValidationError,
     docs_table_link,
 )
-from ..p4util.python_helpers import _parse_mo_swaps, _apply_mo_swaps
+from ..p4util.python_helpers import _parse_mo_swaps, _apply_mo_swaps, _window_to_swaps
 
 #from psi4.driver.molutil import *
 from ..qcdb.basislist import corresponding_basis
@@ -1965,6 +1965,16 @@ def scf_helper(name, post_scf=True, **kwargs):
     # The wfn from_file routine adds the npy suffix if needed, but we add it here so that
     # we can use os.path.isfile to query whether the file exists before attempting to read
     read_filename = scf_wfn.get_scratch_filename(180) + '.npy'
+    # The active window addresses REKS runs; anything else reports and ignores it.
+    if core.get_option('SCF', 'GUESS_ACTIVE_WINDOW'):
+        if not isinstance(scf_wfn, core.REKS):
+            core.print_out("  GUESS_ACTIVE_WINDOW ignored: it fills a REKS active space and "
+                           f"this run is {core.get_option('SCF', 'REFERENCE')}.\n")
+        elif core.get_option('SCF', 'GUESS') != 'READ':
+            raise ValidationError(
+                "GUESS_ACTIVE_WINDOW reorders the orbitals taken from the READ guess and needs "
+                f"GUESS READ; this REKS run guesses with {core.get_option('SCF', 'GUESS')}, "
+                "which builds its orbitals inside the SCF and leaves nothing to reorder.")
     if ((core.get_option('SCF', 'GUESS') == 'READ') and os.path.isfile(read_filename)):
         old_wfn = core.Wavefunction.from_file(read_filename)
 
@@ -1978,7 +1988,20 @@ def scf_helper(name, post_scf=True, **kwargs):
         Cb_in = old_wfn.Cb_subset("SO", subset_label)
 
         swaps_spec = core.get_option('SCF', 'GUESS_MO_SWAPS').strip()
-        if swaps_spec:
+        window = core.get_option('SCF', 'GUESS_ACTIVE_WINDOW') if reks_guess else []
+        if window and swaps_spec:
+            raise ValidationError(
+                "GUESS_ACTIVE_WINDOW and GUESS_MO_SWAPS are both set; the READ guess takes "
+                "one reordering. Keep the window and drop the swaps, or the reverse.")
+        if window:
+            dest = scf_wfn.get_active_mo_indices()
+            swaps = _window_to_swaps(window, dest, old_wfn.nalpha(), Ca_in.coldim()[0])
+            _apply_mo_swaps(Ca_in, swaps)
+            if Cb_in is not Ca_in:
+                _apply_mo_swaps(Cb_in, swaps)
+            core.print_out(f"  GUESS READ: active window {list(window)} -> MO columns {dest} "
+                           f"(swaps {swaps})\n")
+        elif swaps_spec:
             swaps = _parse_mo_swaps(swaps_spec, old_wfn.nalpha())
             _apply_mo_swaps(Ca_in, swaps)
             if Cb_in is not Ca_in:
