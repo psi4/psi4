@@ -151,6 +151,8 @@ void build_jk_cache(
 ///     density integral (grid-electron diagnostic).
 /// `mo_lo` / `mo_width` select the MO column window the active rows carry; the SA pool
 /// takes the full row (0, nmo), every other pool the active block (Ncore, n_active).
+/// `want_v_acc` writes reel.V_acc_xc_{a,b}; without it the grid sweep drops the whole
+/// C_L-weighted AO back-projection.
 void build_microstate_xc(
     studio::Reel&                   reel,
     const studio::Cassette&         sa_cassette,
@@ -163,7 +165,8 @@ void build_microstate_xc(
     const std::vector<double>&    C_L,
     bool                          need_diag,
     int                           mo_lo,
-    int                           mo_width);
+    int                           mo_width,
+    bool                          want_v_acc);
 
 /// Which exchange terms enter the Fock, and at what scale.
 struct FockExchangePolicy {

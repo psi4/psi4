@@ -141,10 +141,8 @@ def scf_initialize(self):
     vbase = self.V_potential()
     if vbase:
         collocation_size = vbase.grid().collocation_size()
-        if vbase.functional().ansatz() == 1:
-            collocation_size *= 4  # First derivs
-        elif vbase.functional().ansatz() == 2:
-            collocation_size *= 10  # Second derivs
+        if vbase.functional().ansatz() >= 1:
+            collocation_size *= 4  # Value + 3 gradients; grid cache never exceeds first-derivative order
     else:
         collocation_size = 0
 
@@ -305,7 +303,7 @@ def scf_iterate(self, e_conv=None, d_conv=None):
         if (reference in ["ROHF", "CUHF"] or soscf_enabled or self.MOM_excited_ or frac_enabled or
             efp_enabled or pcm_enabled or ddx_enabled or pe_enabled or autograc_enabled or
             level_shift_enabled or guessmix_enabled):
-            core.print_out(f"    Note: OpenOrbitalOptimizer not compatible with at least one of the following. Falling back to orbital_optimizer_package=internal\n")
+            core.print_out("    Note: OpenOrbitalOptimizer not compatible with at least one of the following. Falling back to orbital_optimizer_package=internal\n")
             core.print_out(f"          {reference=}, soscf={soscf_enabled}, mom={self.MOM_excited_}, frac={frac_enabled}, efp={efp_enabled},\n")
             core.print_out(f"          pcm={pcm_enabled}, ddx={ddx_enabled}, pe={pe_enabled}, autograc={autograc_enabled}, level_shift={level_shift_enabled},\n")
             core.print_out(f"          guess_mix={guessmix_enabled}\n")
@@ -747,7 +745,7 @@ def scf_finalize_energy(self):
         self.set_variable("GRID ELECTRONS BETA",rho_b)  # P::e SCF
         dev_a = rho_a - self.nalpha()
         dev_b = rho_b - self.nbeta()
-        core.print_out(f"   Electrons on quadrature grid:\n")
+        core.print_out("   Electrons on quadrature grid:\n")
         if self.same_a_b_dens():
             core.print_out(f"      Ntotal   = {rho_ab:15.10f} ; deviation = {dev_b+dev_a:.3e} \n\n")
         else:

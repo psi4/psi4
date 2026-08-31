@@ -59,6 +59,7 @@ SAPFunctions::SAPFunctions(std::shared_ptr<BasisSet> primary, int max_points, in
 }
 SAPFunctions::~SAPFunctions() {}
 std::vector<SharedMatrix> SAPFunctions::scratch() {
+    if (!temp_) build_temps();
     std::vector<SharedMatrix> vec;
     vec.push_back(temp_);
     return vec;
@@ -67,17 +68,10 @@ void SAPFunctions::build_temps() { temp_ = std::make_shared<Matrix>("Temp", max_
 void SAPFunctions::allocate() {
     BasisFunctions::allocate();
     point_values_.clear();
-    build_temps();
+    temp_.reset();
 }
 void SAPFunctions::compute_points(std::shared_ptr<BlockOPoints> block, bool force_compute) {
-    // => Build basis function values <= //
-    block_index_ = block->index();
-    if (!force_compute && cache_map_ && (cache_map_->find(block->index()) != cache_map_->end())) {
-        current_basis_map_ = &(*cache_map_)[block->index()];
-    } else {
-        current_basis_map_ = &basis_values_;
-        BasisFunctions::compute_functions(block);
-    }
+    prepare_basis_only(block, force_compute);
 }
 void SAPFunctions::print(std::string out, int print) const {
     std::shared_ptr<psi::PsiOutStream> printer = (out == "outfile" ? outfile : std::make_shared<PsiOutStream>(out));
@@ -119,11 +113,13 @@ RKSFunctions::RKSFunctions(std::shared_ptr<BasisSet> primary, int max_points, in
 }
 RKSFunctions::~RKSFunctions() {}
 std::vector<SharedMatrix> RKSFunctions::scratch() {
+    if (!temp_) build_temps();
     std::vector<SharedMatrix> vec;
     vec.push_back(temp_);
     return vec;
 }
 std::vector<SharedMatrix> RKSFunctions::D_scratch() {
+    if (!D_local_) build_temps();
     std::vector<SharedMatrix> vec;
     vec.push_back(D_local_);
     return vec;
@@ -154,7 +150,8 @@ void RKSFunctions::allocate() {
         point_values_["RHO_ZZ"] = std::make_shared<Vector>("RHO_ZZ", max_points_);
         point_values_["TAU_A"] = std::make_shared<Vector>("TAU_A", max_points_);
     }
-    build_temps();
+    temp_.reset();
+    D_local_.reset();
 }
 void RKSFunctions::set_pointers(SharedMatrix D_AO) { D_AO_ = D_AO; }
 void RKSFunctions::set_pointers(SharedMatrix /*Da_AO*/, SharedMatrix /*Db_AO*/) {
@@ -162,15 +159,9 @@ void RKSFunctions::set_pointers(SharedMatrix /*Da_AO*/, SharedMatrix /*Db_AO*/) 
 }
 void RKSFunctions::compute_points(std::shared_ptr<BlockOPoints> block, bool force_compute) {
     if (!D_AO_) throw PSIEXCEPTION("RKSFunctions: call set_pointers.");
+    if (!temp_) build_temps();
 
-    // => Build basis function values <= //
-    block_index_ = block->index();
-    if (!force_compute && cache_map_ && (cache_map_->find(block->index()) != cache_map_->end())) {
-        current_basis_map_ = &(*cache_map_)[block->index()];
-    } else {
-        current_basis_map_ = &basis_values_;
-        BasisFunctions::compute_functions(block);
-    }
+    prepare_basis_only(block, force_compute);
 
     // => Global information <= //
     int npoints = block->npoints();
@@ -308,14 +299,7 @@ void RKSFunctions::set_Cs(SharedMatrix /*Ca_AO*/, SharedMatrix /*Cb_AO*/) {
     throw PSIEXCEPTION("RKSFunctions::unrestricted pointers are not appropriate. Read the source.");
 }
 void RKSFunctions::compute_orbitals(std::shared_ptr<BlockOPoints> block, bool force_compute) {
-    // => Build basis function values <= //
-    block_index_ = block->index();
-    if (!force_compute && cache_map_ && (cache_map_->find(block->index()) != cache_map_->end())) {
-        current_basis_map_ = &(*cache_map_)[block->index()];
-    } else {
-        current_basis_map_ = &basis_values_;
-        BasisFunctions::compute_functions(block);
-    }
+    prepare_basis_only(block, force_compute);
     // timer_off("Functions: Points");
 
     // => Global information <= //
@@ -377,12 +361,14 @@ UKSFunctions::UKSFunctions(std::shared_ptr<BasisSet> primary, int max_points, in
 }
 UKSFunctions::~UKSFunctions() {}
 std::vector<SharedMatrix> UKSFunctions::scratch() {
+    if (!tempa_) build_temps();
     std::vector<SharedMatrix> vec;
     vec.push_back(tempa_);
     vec.push_back(tempb_);
     return vec;
 }
 std::vector<SharedMatrix> UKSFunctions::D_scratch() {
+    if (!Da_local_) build_temps();
     std::vector<SharedMatrix> vec;
     vec.push_back(Da_local_);
     vec.push_back(Db_local_);
@@ -418,9 +404,12 @@ void UKSFunctions::allocate() {
 
     if (ansatz_ >= 2) {
         point_values_["TAU_A"] = std::make_shared<Vector>("TAU_A", max_points_);
-        point_values_["TAU_B"] = std::make_shared<Vector>("TAU_A", max_points_);
+        point_values_["TAU_B"] = std::make_shared<Vector>("TAU_B", max_points_);
     }
-    build_temps();
+    tempa_.reset();
+    tempb_.reset();
+    Da_local_.reset();
+    Db_local_.reset();
 }
 void UKSFunctions::set_pointers(SharedMatrix /*Da_AO*/) {
     throw PSIEXCEPTION("UKSFunctions::restricted pointers are not appropriate. Read the source.");
@@ -431,15 +420,9 @@ void UKSFunctions::set_pointers(SharedMatrix Da_AO, SharedMatrix Db_AO) {
 }
 void UKSFunctions::compute_points(std::shared_ptr<BlockOPoints> block, bool force_compute) {
     if (!Da_AO_) throw PSIEXCEPTION("UKSFunctions: call set_pointers.");
+    if (!tempa_) build_temps();
 
-    // => Build basis function values <= //
-    block_index_ = block->index();
-    if (!force_compute && cache_map_ && (cache_map_->find(block->index()) != cache_map_->end())) {
-        current_basis_map_ = &(*cache_map_)[block->index()];
-    } else {
-        current_basis_map_ = &basis_values_;
-        BasisFunctions::compute_functions(block);
-    }
+    prepare_basis_only(block, force_compute);
 
     // => Global information <= //
     int npoints = block->npoints();
@@ -578,14 +561,7 @@ void UKSFunctions::set_Cs(SharedMatrix Ca_AO, SharedMatrix Cb_AO) {
     orbital_values_["PSI_B"] = std::make_shared<Matrix>("PSI_B", Cb_AO_->colspi()[0], max_points_);
 }
 void UKSFunctions::compute_orbitals(std::shared_ptr<BlockOPoints> block, bool force_compute) {
-    // => Build basis function values <= //
-    block_index_ = block->index();
-    if (!force_compute && cache_map_ && (cache_map_->find(block->index()) != cache_map_->end())) {
-        current_basis_map_ = &(*cache_map_)[block->index()];
-    } else {
-        current_basis_map_ = &basis_values_;
-        BasisFunctions::compute_functions(block);
-    }
+    prepare_basis_only(block, force_compute);
 
     // => Global information <= //
 
@@ -609,7 +585,7 @@ void UKSFunctions::compute_orbitals(std::shared_ptr<BlockOPoints> block, bool fo
     double** Cb2p = Cb_local_->pointer();
     for (int ml = 0; ml < nlocal; ml++) {
         int mg = function_map[ml];
-        C_DCOPY(na, Cbp[mg], 1, Cb2p[ml], 1);
+        C_DCOPY(nb, Cbp[mg], 1, Cb2p[ml], 1);
     }
 
     // => Build orbitals <= //

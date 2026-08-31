@@ -401,7 +401,8 @@ void build_microstate_xc(
     const std::vector<double>&    C_L,
     bool                          need_diag,
     int                           mo_lo,
-    int                           mo_width) {
+    int                           mo_width,
+    bool                          want_v_acc) {
     timer_on("REKS: build_microstate_xc");
     const int n_active = sa_cassette.n_active_orbitals();
     const int n_L      = static_cast<int>(microstate_Ls.size());
@@ -442,7 +443,8 @@ void build_microstate_xc(
     // Closed-shell microstates (alpha==beta) go through the same unrestricted call.
     uv_potential->compute_V_microstates_mo(
         Ca_full, Ncore, n_active, active_mo, occ_a, occ_b, cl,
-        ar_a, ar_b, di_a, di_b, tra, trb, exc, reel.V_acc_xc_a, reel.V_acc_xc_b, need_diag,
+        ar_a, ar_b, di_a, di_b, tra, trb, exc,
+        want_v_acc ? reel.V_acc_xc_a : nullptr, want_v_acc ? reel.V_acc_xc_b : nullptr, need_diag,
         mo_lo);
 
     for (int idx = 0; idx < n_L; ++idx) {
@@ -743,11 +745,11 @@ void fill_missing_si_focks(
 
     const int n_active = sa_cassette.n_active_orbitals();
 
-    // Post-SCF call: V_acc_xc is written but discarded (F_acc is SCF-only); the
-    // weights passed are the live reel.C_L (irrelevant to the per-L MO outputs).
+    // F_acc is SCF-only, so the AO back-projection is not asked for; the weights
+    // passed are the live reel.C_L (irrelevant to the per-L MO outputs).
     build_microstate_xc(reel, sa_cassette, L_to_build, Ncore, functional,
                               uv_potential, Ca_full, active_mo, reel.C_L, /*need_diag=*/false,
-                              /*mo_lo=*/Ncore, /*mo_width=*/n_active);
+                              /*mo_lo=*/Ncore, /*mo_width=*/n_active, /*want_v_acc=*/false);
 
     // Local D_core over Ca_full (not reel.D_core, built from the live Ca_).
     // Stored in temp_buffer; the windowed transform below (need_full_diag=false)

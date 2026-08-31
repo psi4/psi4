@@ -246,7 +246,9 @@ void REKS::setup_potential() {
         uv_potential_ = std::make_shared<psi::UV>(polarized_functional_, basisset_, options_);
         uv_potential_->initialize();
 
+        // Both potentials integrate the same molecule with the same options, so one grid serves both.
         rv_potential_ = std::make_shared<psi::RV>(functional_, basisset_, options_);
+        rv_potential_->set_grid(uv_potential_->grid());
         rv_potential_->initialize();
 
         uv_potential_->share_collocation_cache_from(*rv_potential_);
@@ -4455,6 +4457,8 @@ void REKS::build_sa_focks() {
         timer_off("REKS: xc_compute (sa rv)");
     } else {
         vv10_E_rv_ = 0.0;
+        // This functional never sweeps RV; its point workers rebuild lazily if one is asked for.
+        if (rv_potential_) rv_potential_->release_point_workers();
     }
 
     // Snapshot Ca once per SCF iter so this iteration's XC build and the
@@ -4477,7 +4481,8 @@ void REKS::build_sa_focks() {
             reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_,
             uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, reel_.C_L,
             /*need_diag=*/need_full_mo_diag(),
-            /*mo_lo=*/0, /*mo_width=*/reel_.Ca_fock_transform->colspi()[0]);
+            /*mo_lo=*/0, /*mo_width=*/reel_.Ca_fock_transform->colspi()[0],
+            /*want_v_acc=*/true);
     }
 
     // Copies UV's converged RHO_A/RHO_B into RV's quadrature_values, since
