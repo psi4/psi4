@@ -165,6 +165,9 @@ GRTAGS
 Pipfile.lock
 pytest_output.dat
 pytest_output.log
+AGENTS.md
+profile.txt
+fsapt
 
 # Local REKS validation harness (not part of upstream Psi4)
 zvalide/
