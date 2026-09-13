@@ -216,6 +216,7 @@ foreach(test_name aediis-1
                   reks-inputval
                   reks-lindep-nmo
                   reks-diis-gate-units
+                  reks-si-frame
                   reks-read-geom
                   reks-read-basis
                   reks-read-geom-basis

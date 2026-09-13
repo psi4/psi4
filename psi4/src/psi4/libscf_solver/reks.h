@@ -310,9 +310,7 @@ class REKS : public HF {
     static constexpr double AHC_I_RATE_ = 0.15;   ///< I-term accumulation rate
     static constexpr double AHC_I_MAX_ = 20.0;    ///< I-term anti-windup cap
 
-    /// KKT-boundary convergence state (PGC) and the previous orbital step.
-    bool pgc_boundary_stationary_ = false;      ///< All FON at KKT boundary
-    double pgc_gorb_norm_ = 1.0;               ///< ||g_orb|| at boundary
+    double trah_gorb_norm_ = 0.0;              ///< ||g_orb||_F at the current Fock (TRAH convergence gate)
     double prev_gorb_at_boundary_ = -1.0;      ///< ||g_orb|| at previous boundary iter (-1 = not set)
     std::vector<double> prev_orb_step_;        ///< previous raw TRS orbital step (Aitken soft-mode extrapolation)
 
@@ -725,7 +723,7 @@ class REKS : public HF {
     void form_G() override;
     void form_V() override;           ///< Use UV for spin-polarized XC
     void form_F() override;
-    SharedMatrix form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) override;  ///< PGC: use ||g_orb|| for convergence at KKT boundary
+    SharedMatrix form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) override;  ///< TRAH/GVB-DIIS: rms == ||g_orb||_F / nmo
     void form_C(double shift = 0.0) override;
     double compute_E() override;
     void finalize() override;         ///< Clean up UV potential
@@ -805,6 +803,9 @@ class REKS : public HF {
     [[nodiscard]] double get_microstate_energy(int L) const {
         return reel_.E_L[L];
     }
+
+    /// Occupation label of microstate L, e.g. "|a,b,c,a_,b_,d_|" (active MOs a.., beta barred).
+    [[nodiscard]] std::string get_microstate_label(int L) const;
 
     /// Get f_interp value for n-geminal g of run sector s.
     [[nodiscard]] double get_f_value(int g = 0, int s = 0) const {

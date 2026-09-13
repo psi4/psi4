@@ -609,6 +609,14 @@ void REKS::form_V() {
 }
 
 void REKS::finalize() {
+    // Base densities back on the Fock-snapshot orbitals (form_D ran after the last step).
+    if (catalog_.data && reel_.Ca_fock_transform &&
+        !call_sheet_.sa_referenced_bitmask.empty()) {
+        reks::scf::build_base_densities(
+            sa_cassette_, call_sheet_.sa_referenced_bitmask, reel_, Ncore_,
+            active_mo_indices_, reel_.Ca_fock_transform, H_);
+    }
+
     // Print the converged E[SA-REKS] energy decomposition (per-config + extra-microstate terms).
     if (catalog_.data && !sa_cassette_.K_indices.empty()) {
         std::vector<double> e_config;
@@ -4326,12 +4334,12 @@ void REKS::compute_si() {
     si_results_.assign(si_cassettes_.size(), reks::SIResult{});
     const bool needs_xc = functional_->needs_xc();
 
-    // form_D built only the SA-referenced patterns; build the SI-only ones
-    // here from Ca_ (unchanged since convergence) -- bit-identical to a
-    // per-iteration form_D build.
+    // SI-only patterns, in the Fock-snapshot frame of the frozen E_L and Focks.
     if (!call_sheet_.si_only_bitmask.empty()) {
         reks::scf::build_base_densities(sa_cassette_, call_sheet_.si_only_bitmask,
-                                        reel_, Ncore_, active_mo_indices_, Ca_, H_);
+                                        reel_, Ncore_, active_mo_indices_,
+                                        reel_.Ca_fock_transform ? reel_.Ca_fock_transform : Ca_,
+                                        H_);
     }
 
     // SCF cached per-L Focks only for the SA cassette's L set; SI Hamiltonians
@@ -5494,54 +5502,9 @@ void REKS::form_F() {
         outfile->Printf("\n");
     }
 
-    // PGC: KKT boundary stationarity check. all_boundary holds when every pool
-    // FON is pinned at a bound with the gradient pointing into the wall:
-    //   FON >= 2 - eps and g < 0 (upper), or FON <= eps and g > 0 (lower).
-    // Suppressed once GVB-DIIS is active: its form_FDSmSDF branch owns the reported rms.
-    if (use_trah_ && !ctrl_state_.is_active() && iteration_ > 0) {
-        int n_fon_pgc = static_cast<int>(sa_cassette_.geminals_active_gen(0).size());
-        // Pool-sized engine gradient: g_fon_pgc[k] is geminal geminals_active_gen(0)[k].
-        auto g_fon_pgc = reks::REKSGradientEngine::compute_fon_gradient(
-            0, 0, sa_cassette_, sa_fons(), reel_.E_L);
-        bool all_boundary = (n_fon_pgc > 0);
-        for (int k = 0; k < n_fon_pgc && all_boundary; ++k) {
-            double fon = sa_fons().layers[0][sa_cassette_.geminals_active_gen(0)[k]].p;
-            bool at_upper = (fon >= 2.0 - 1e-8) && (g_fon_pgc[k] < 0);
-            bool at_lower = (fon <= 1e-8) && (g_fon_pgc[k] > 0);
-            if (!at_upper && !at_lower) all_boundary = false;
-        }
-        double g_orb_sq_pgc = 0.0;
-        {
-            auto F_gen_pgc = build_generalized_fock();
-            double** Fg = F_gen_pgc->pointer(0);
-            int n_act = static_cast<int>(active_mo_indices_.size());
-            for (int i = 0; i < n_act; ++i)
-                for (int j = i + 1; j < n_act; ++j) {
-                    int ai = active_mo_indices_[i], aj = active_mo_indices_[j];
-                    double g_ij = -2.0 * (Fg[ai][aj] - Fg[aj][ai]);
-                    g_orb_sq_pgc += g_ij * g_ij;
-                }
-        }
-        pgc_gorb_norm_ = std::sqrt(g_orb_sq_pgc);
-        // Suppress PGC boundary convergence on un-validated READ guess:
-        // converging here would short-circuit the boundary-trap escape.
-        if (all_boundary && guess_Ca_ && has_read_fon_guess() && !trah_state_.initialized) {
-            pgc_boundary_stationary_ = false;
-            if (reports(4)) {
-                outfile->Printf("  [AUTOPILOT] iter=%d PGC: boundary detected but SUPPRESSED "
-                                "(READ guess, TRAH not yet initialized, ||g_orb||=%.6e)\n",
-                                iteration_, pgc_gorb_norm_);
-            }
-        } else {
-            pgc_boundary_stationary_ = all_boundary;
-            if (all_boundary && reports(4)) {
-                outfile->Printf("  [AUTOPILOT] iter=%d PGC: boundary stationary, ||g_orb||=%.6e\n", iteration_,
-                                pgc_gorb_norm_);
-            }
-        }
-    } else {
-        pgc_boundary_stationary_ = false;
-    }
+    // TRAH gate: orbital gradient of the Fock being judged.
+    if (trah_live() && iteration_ > 0)
+        trah_gorb_norm_ = compute_full_gradient_norm(build_generalized_fock());
 
     assemble_F_reks_MO();
 
@@ -6102,13 +6065,23 @@ void REKS::form_F() {
     timer_off("REKS: form_F");
 }
 
-// [F,D]_S = F*D*S - S*D*F via HF::form_FDSmSDF, rescaled here to gorb-consistent
-// RMS units for GVB-DIIS/PGC/TRAH convergence reporting.
+// [F,D]_S via HF::form_FDSmSDF, rescaled so rms(result) == ||g_orb||_F / nmo under TRAH or GVB-DIIS.
 SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     auto result = HF::form_FDSmSDF(Fso, Dso);
 
-    // GVB-DIIS: rescale the commutator so rms(result) == ||g_orb||_F / nmo
-    // (stock D_CONVERGENCE units).
+    // TRAH
+    if (trah_live() && iteration_ > 0) {
+        const double true_rms = gorb_rms(trah_gorb_norm_);
+        set_scalar_variable("REKS GORB FRO", trah_gorb_norm_);
+        set_scalar_variable("REKS GATE RMS", true_rms);
+        const double current_rms = result->rms();
+        if (current_rms > 1e-15)
+            result->scale(true_rms / current_rms);
+        else
+            result->set(true_rms);
+    }
+
+    // GVB-DIIS
     if (ctrl_state_.is_active() && gvb_diis_gorb_norm_ > 0.0) {
         set_scalar_variable("REKS GORB FRO", gvb_diis_gorb_norm_);
         const double true_rms = gorb_rms(gvb_diis_gorb_norm_);
@@ -6123,19 +6096,6 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
         double current_rms = result->rms();
         if (current_rms > 1e-15) {
             result->scale(true_rms / current_rms);
-        }
-    }
-
-    // KKT boundary: replace Dnorm by ||g_orb|| (FON gradient is irrelevant
-    // when FON is pinned). Safe -- DIIS is disabled for REKS.
-    if (pgc_boundary_stationary_ && use_trah_) {
-        double current_rms = result->rms();
-        if (current_rms > 1e-15 && pgc_gorb_norm_ < current_rms) {
-            result->scale(pgc_gorb_norm_ / current_rms);
-            if (reports(4)) {
-                outfile->Printf("  [AUTOPILOT] PGC: Dnorm %.2e -> ||g_orb|| %.2e (KKT boundary)\n", current_rms,
-                                pgc_gorb_norm_);
-            }
         }
     }
 
@@ -6727,6 +6687,10 @@ SharedVector REKS::fon_occupation(int s) const {
 const reks::SIResult& REKS::primary_si_result() const {
     static const reks::SIResult empty;
     return si_results_.empty() ? empty : si_results_.front();
+}
+
+std::string REKS::get_microstate_label(int L) const {
+    return reks::report::microstate_label(sa_cassette_, L);
 }
 
 SharedMatrix REKS::SI_hamiltonian() const {

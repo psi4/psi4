@@ -470,6 +470,8 @@ void export_wavefunction(py::module& m) {
              "gen"_a, "fon"_a, "s"_a = 0)
         .def("get_microstate_energy", &scf::REKS::get_microstate_energy,
              "Returns the microstate energy for index L", "L"_a)
+        .def("get_microstate_label", &scf::REKS::get_microstate_label,
+             "Returns the occupation label of microstate L, e.g. |a,b,c,a_,b_,d_|", "L"_a)
         .def("get_f_value", &scf::REKS::get_f_value,
              "Returns f_interp value for n-geminal i of run sector s", "pair"_a = 0, "s"_a = 0)
         // Generation-indexed FON accessors (gen 0=n, 1=m, 2=u, ...; defaults to n, sector 0).

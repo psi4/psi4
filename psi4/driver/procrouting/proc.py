@@ -2463,13 +2463,14 @@ def scf_helper(name, post_scf=True, **kwargs):
         for pv in ["SCF TOTAL ENERGY", "CURRENT ENERGY", "CURRENT REFERENCE ENERGY"]:
             obj.set_variable(pv, e_scf)
 
-    # We always would like to print a little property information
-    if kwargs.get('scf_do_properties', True):
+    # We always would like to print a little property information (REKS: only requested ones)
+    props = [x.upper() for x in core.get_option("SCF", "SCF_PROPERTIES")]
+    is_reks = core.get_option("SCF", "REFERENCE") == "REKS"
+    if kwargs.get('scf_do_properties', True) and (props or not is_reks):
         oeprop = core.OEProp(scf_wfn)
         oeprop.set_title("SCF")
 
         # Figure our properties, if empty do dipole
-        props = [x.upper() for x in core.get_option("SCF", "SCF_PROPERTIES")]
         if "DIPOLE" not in props:
             props.append("DIPOLE")
 
