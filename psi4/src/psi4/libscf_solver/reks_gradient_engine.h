@@ -30,7 +30,7 @@
 #define REKS_GRADIENT_ENGINE_H
 
 /// @file reks_gradient_engine.h
-/// @brief Assemble combined gradient g(N) and Hessian H(NxN) for TRAH solver
+/// @brief Assemble combined gradient g(N) and Hessian H(NxN)
 ///
 /// N = n_rot + sum_blocks block.count, where:
 ///   n_rot        = n_act*(n_act-1)/2
@@ -80,13 +80,13 @@ struct CombinedGradient {
     int N = 0;                                  ///< n_rot + sum_blocks block.count
     std::vector<double> g;      ///< Combined gradient (size N)
     std::vector<double> H;      ///< Combined Hessian (size N*N, row-major)
-    /// Diagnostics (filled only when want_diagnostics), one slot per FON block.
+    /// Diagnostics, filled only when want_diagnostics.
     std::vector<double> hoo_evals_raw;  ///< H_oo eigenvalues
     std::vector<std::vector<double>> fon_hess_evals;  ///< [block] FON-Hessian eigenvalues
     std::vector<std::vector<double>> fon_hess_block;  ///< [block] FON-Hessian block (count^2)
 };
 
-/// Static methods assembling gradient and Hessian for TRAH from REKS quantities.
+/// Static methods assembling the combined gradient and Hessian from REKS quantities.
 class REKSGradientEngine {
    public:
     /// Extract active-active orbital gradient from generalized Fock matrix.
@@ -120,7 +120,7 @@ class REKSGradientEngine {
     ///   d2C[fi][L] = sum_K w_K * d2C_L^K / dx_{g_fi}^2
     /// The next accumulate_weight_derivs call on this thread overwrites the storage;
     /// gen_ carries the sweep it was taken from and the row accessors throw if a newer
-    /// sweep has run. [KKK]
+    /// sweep has run.
     struct WeightDerivs {
         const double* dC  = nullptr;
         const double* d2C = nullptr;
@@ -539,9 +539,8 @@ class REKSGradientEngine {
         auto g_orb = extract_orbital_gradient(F_gen, active);
         for (int i = 0; i < n_rot; ++i) result.g[i] = g_orb[i];
 
-        // H_oo diagonal: max(|h|, H_oo_min) over the frozen-Fock 1e diagonal. |h|
-        // makes the solver diagonal positive whatever the curvature sign; the floor
-        // bounds its magnitude below.
+        // H_oo diagonal: max(|h|, H_oo_min) over the frozen-Fock 1e diagonal; abs
+        // keeps it positive whatever the curvature sign, the floor bounds it below.
         auto H_oo_diag = compute_orbital_hessian_diag(F_MO_arows_a_L, F_MO_arows_b_L,
                                                       C_L, sa_cassette, active);
         constexpr double H_oo_min = 0.1;
@@ -589,7 +588,7 @@ class REKSGradientEngine {
                     result.H[(off + k) * N + i] = v;
                 }
 
-            // Diagnostics: per-block FON-Hessian spectrum + block.
+            // Stores per-block FON-Hessian spectrum + block copy.
             if (want_diagnostics) {
                 std::vector<double> evals, evecs;
                 lapack_diagonalize(H_ff.data(), nf, evals, evecs);  // leaves H_ff intact

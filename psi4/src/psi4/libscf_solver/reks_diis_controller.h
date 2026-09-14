@@ -41,7 +41,8 @@ namespace psi {
 namespace reks {
 
 /// Composed decision for one iteration: rewind and restart may co-fire, rewind
-/// executing first (Toth-Kelley 2015 safeguarded restart).
+/// executing first (safeguarded restart: Toth, A.; Kelley, C. T. SIAM J. Numer. Anal.
+/// 2015, 53, 805).
 ///
 /// Fields past `reason` are an already-made decision: the caller must execute them,
 /// not re-derive them.
@@ -113,7 +114,7 @@ class DiisController {
 
     /// reason keeps the first verdict fired. A monitor-driven restart re-anchors from the best
     /// iterate, so it co-fires a rewind-to-best when best is strictly below the current frame
-    /// (Toth-Kelley 2015 safeguarded restart).
+    /// (safeguarded restart, Toth and Kelley 2015 as cited on ResolvedAction).
     ResolvedAction review(const TrajectoryView& t) {
         ResolvedAction r;
         for (const MonitorAction& a : monitors_.review(t)) {

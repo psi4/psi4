@@ -52,7 +52,7 @@ struct StepContext {
     SharedMatrix*        Ca = nullptr;          ///< live orbitals
     SharedMatrix*        Ca_ref = nullptr;      ///< ORB DIIS frame anchor
     std::vector<double>* cum_kappa = nullptr;   ///< ORB cumulative kappa
-    double               orb_base_map_damp = 0.6;  ///< ORB damped-base-map alpha (restart / retain-rewind)
+    double               orb_base_map_damp = 0.6;  ///< ORB damped-base-map alpha
 
     // Shared build inputs (F^g / Newton step).
     SharedMatrix F_gen;                                         ///< generalized Fock (nmo x nmo, MO)

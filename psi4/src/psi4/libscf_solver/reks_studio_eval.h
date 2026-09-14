@@ -34,7 +34,6 @@
 #include <vector>
 
 #include "reks_arch.h"
-#include "psi4/libmints/typedefs.h"   // SharedMatrix
 
 namespace psi {
 namespace reks {

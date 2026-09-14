@@ -40,7 +40,7 @@ namespace reks {
 /// Staircase level-shift of F_MO diag + MOM-style reorder of U columns (max |U[i][j]| picks slot).
 class OrbitalGuard {
    public:
-    /// Active GVB pair found inverted in pre_diag (F_p > F_q with p < q).
+    /// GVB pair (p, q) indices into active_indices, p < q; recorded when F_p > F_q (Fock diag inverted).
     struct InvertedPair {
         int p;
         int q;
@@ -50,7 +50,8 @@ class OrbitalGuard {
 
     const std::vector<InvertedPair>& inverted_pairs() const { return last_inverted_pairs_; }
 
-    /// Mixing diagnostic: max_active_mixing = largest off-diag for any active row.
+    /// Mixing diagnostic: max_active_mixing = largest off-diag for any active row;
+    ///   max_mixing_target = its column (-1 if none); n_swaps = MOM swaps over core+active slots.
     struct MixingResult {
         double max_active_mixing = 0.0;
         int max_mixing_target = -1;
@@ -109,7 +110,7 @@ class OrbitalGuard {
         }
 
         // MOM: for each slot i (core+active), assign column j with max |U[i][j]| (max overlap).
-        // Gilbert, A. T. B.; Besley, N. A.; Gill, P. M. W. J. Phys. Chem. A 2008, 112, 13164.
+        // Gilbert, A. T. B. et al. J. Phys. Chem. A 2008, 112, 13164.
         MixingResult result;
         int last_reorder = active_indices.empty() ? Ncore - 1 : active_indices.back();
         for (int i = 0; i <= last_reorder; ++i) {
@@ -129,8 +130,8 @@ class OrbitalGuard {
                     U[k][best_j] = tmp;
                 }
                 std::swap(eps[i], eps[best_j]);
-                // last_all_shifts_ is by POSITION (burned into F_MO[i][i] in pre_diag);
-                // NOT swapped here, so shift[i] stays aligned with the value F_MO[i][i] saw.
+                // last_all_shifts_ indexes by position (set in pre_diag) and is left unswapped,
+                // so shift[i] still matches what F_MO[i][i] received.
 
                 ++result.n_swaps;
             }
@@ -167,7 +168,7 @@ class OrbitalGuard {
     /// Valid until the next pre_diag.
     const std::vector<double>& applied_shifts() const { return last_all_shifts_; }
 
-    /// LEVEL_SHIFT_ADAPT off: hold staircase at user_shift (no decay/inflate).
+    /// enabled=false: hold staircase at user_shift (no decay/inflate).
     void set_adaptive(bool enabled) { adaptive_enabled_ = enabled; }
 
    private:

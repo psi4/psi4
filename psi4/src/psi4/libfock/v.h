@@ -118,8 +118,8 @@ class PSI_API VBase {
     std::shared_ptr<SuperFunctional> functional() const { return functional_; }
     std::vector<std::shared_ptr<PointFunctions>> properties() const { return point_workers_; }
     std::shared_ptr<DFTGrid> grid() const { return grid_; }
-    /// Adopt a grid built for the same molecule, basis and options instead of building one.
-    /// Must be called before initialize(), which only builds a grid when none is set.
+    /// Adopt a grid built for the same molecule, basis and options; call before
+    /// initialize(), which builds one only when none is set.
     void set_grid(std::shared_ptr<DFTGrid> grid) { grid_ = grid; }
     std::shared_ptr<BlockOPoints> get_block(int block);
     size_t nblocks();
@@ -129,6 +129,8 @@ class PSI_API VBase {
     void build_collocation_cache(size_t memory);
     void clear_collocation_cache() { cache_map_.clear(); }
 
+    /// Point this instance's point workers at source's collocation cache (shared, not
+    /// copied); source must have been built on the same grid and basis.
     void share_collocation_cache_from(VBase& source);
 
     // Set the D matrix, get it back if needed
@@ -177,7 +179,7 @@ class RV : public VBase {
     void ensure_point_workers() override { if (point_workers_.empty()) build_point_workers(); }
 
    public:
-    /// Drop the per-thread point workers; every RV sweep rebuilds them if they are gone.
+    /// Drop the per-thread point workers; ensure_point_workers() rebuilds them on next use.
     void release_point_workers() { point_workers_.clear(); }
     RV(std::shared_ptr<SuperFunctional> functional, std::shared_ptr<BasisSet> primary, Options& options);
     ~RV() override;
@@ -261,16 +263,16 @@ class UV : public VBase {
     void finalize() override;
 
     void compute_V(std::vector<SharedMatrix> ret) override;
-    /// Orbital derivative of the KS potential, contracted against Dx.
-    /// ret[i] is Vx where x = Dx[i].
-    /// ret[2n], ret[2n+1] are alpha and beta Vx where x concatenates Dx[2n] (alpha) and Dx[2n+1] (beta).
+    /// Compute the orbital derivative of the KS potential, contract against Dx, and
+    /// putting the result in ret. ret[i] is Vx where x = Dx[i].
+    /// ret[2n], ret[2n+1] are alpha and beta Vx where x concatenates Dx[2n] (α) and Dx[2n+1] (β).
     void compute_Vx(const std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret) override;
     std::vector<SharedMatrix> compute_fock_derivatives() override;
     SharedMatrix compute_gradient() override;
     SharedMatrix compute_hessian() override;
 
-    /// Grid-direct microstate XC. For K microstates sharing the MO basis Ca_full
-    /// (all nmo columns), computes WITHOUT materializing a per-microstate AO V_xc:
+    /// Grid-direct microstate XC. For n_micro microstates (index L) sharing the MO basis
+    /// Ca_full (all nmo columns), computes WITHOUT materializing a per-microstate AO V_xc:
     ///   - E_xc[L], tr_a[L]=tr(rho^L_a V_xc^L_a), tr_b[L]   (self-trace, grid form);
     ///   - arows_{a,b}[L] [n_active x mo_width]: active MO rows of C^T V_xc^L C over the
     ///     MO column window [mo_lo, mo_lo + mo_width), mo_width taken from the arows;

@@ -177,8 +177,8 @@ struct DeltaSpec {
 };
 
 /// One spin manifold of the merged (N,M) catalog. Configs of sector b occupy the
-/// global block [config_start, config_start + config_count). sa_default holds GLOBAL
-/// config indices. Sectors are ordered ascending spin2; sector 0 is the lowest 2S.
+/// global block [config_start, config_start + config_count). Sectors are ordered
+/// ascending spin2; sector 0 is the lowest 2S.
 ///
 /// Pools that grow with the config pairs are numbered per sector, from zero at
 /// each sector's own first row; add the matching base_* for an absolute index.
@@ -441,7 +441,7 @@ struct Catalog {
 
     // The three pools the blob sizes by its own dimensions, widened at load into
     // fixed-layout arrays owned alongside the blob buffer (process lifetime).
-    // Everything else stays in the mapping and is read where it is used.
+    // Everything else stays in the mapping, read on demand through the accessors below.
     const Microstate*             microstates_ = nullptr;
     const DiagDeps*               diag_deps_   = nullptr;
     const coupling::PairShape*    pair_shapes_ = nullptr;
@@ -671,11 +671,11 @@ std::string config_types_csv(const Catalog& s);
 /// selects the SSR state set on scheme N (its single-excitation configs plus every
 /// open-shell-singlet config). The spin-projected configs belong to no single
 /// scheme and are the manifold's base: every scheme token carries them whole and
-/// none repeats them. A scheme token
-/// takes one index or several ("mixed-scheme-1-2-3" = their union), each behind
-/// ':', '-', '_' or ',', and defaults to scheme 0; it throws when an index is
-/// malformed, repeated, out of range, or the selection is empty. Empty when the
-/// token is neither "full" nor a type present in the sector.
+/// none repeats them. A scheme token takes one index or several
+/// ("mixed-scheme-1-2-3" = their union), each behind ':', '-', '_' or ',', and
+/// defaults to scheme 0; it throws when an index is malformed, repeated, out of
+/// range, or the selection is empty. Empty when the token is neither "full" nor
+/// a type present in the sector.
 std::vector<int> expand_config_token(const Catalog& s, const std::string& token);
 
 /// find_config_index, throwing PsiException with the valid-name list on miss.

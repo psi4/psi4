@@ -29,7 +29,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -127,8 +126,7 @@ class ActiveEriTiles {
     /// Canonical (k<=l) keys, lexicographically sorted; parallel to the tiles.
     std::vector<std::pair<int,int>> keys_;
     /// All tiles in one buffer: tile p occupies [p*N*N, (p+1)*N*N), row-major N x N,
-    /// so (ij|kl) is one indexed load. Flat rather than a vector per tile: `at` then
-    /// costs no pointer chase.
+    /// so (ij|kl) is one indexed load with no pointer chase.
     std::vector<double> tiles_;
     /// tile_of_[k*N + l] == tile index of the pair, symmetric in (k,l); -1 when the
     /// pair is unregistered. Built once, so the lookup is never a search.

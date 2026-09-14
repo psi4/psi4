@@ -128,7 +128,7 @@ inline double ridge_norm(int m, const double* s, const double* c, double mu) {
 ///     min_y ||g + R y||_2   subject to   y^T G y <= Delta^2.
 ///
 /// The radius is imposed by solving that constrained least-squares problem inside the
-/// subspace already built, not by truncating the Krylov iteration.
+/// subspace already built.
 ///
 /// With G = W diag(gamma) W^T and X = W diag(gamma^{-1/2}) the substitution y = X z makes
 /// the constraint isotropic, y^T G y = z^T z; the thin SVD A = R X = U diag(s) V^T then

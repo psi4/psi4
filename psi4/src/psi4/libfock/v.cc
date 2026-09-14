@@ -2947,7 +2947,7 @@ void UV::compute_V(std::vector<SharedMatrix> ret) {
 namespace {
 
 // Project C_subset onto the block's local AO rows and form chi = phi @ Cloc (value, and for
-// ansatz>=1 the three gradient tensors). Shared by the UV and RV microstate kernels.
+// ansatz>=1 the three gradient tensors).
 void build_microstate_chi(int npoints, int nlocal, int n_p, int ansatz, int coll_funcs,
                           double** C_subset_p, const std::vector<int>& function_map,
                           double** phi, double** phix, double** phiy, double** phiz,
@@ -3149,7 +3149,6 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
     int stage = static_cast<int>((2ull << 20) / ((size_t)max_points * max_functions * 8));
     stage = std::max(2, std::min(stage, max_slices));
 
-    // Zero outputs and E1 accumulators.
     for (int L = 0; L < n_micro; ++L) {
         diag_a[L].assign(need_diag ? nmo : 0, 0.0);
         diag_b[L].assign(need_diag ? nmo : 0, 0.0);
@@ -3398,7 +3397,6 @@ void UV::compute_V_microstates_mo(SharedMatrix Ca_full,
                 phiy = pworker->basis_value("PHI_Y")->pointer();
                 phiz = pworker->basis_value("PHI_Z")->pointer();
             }
-            // chi = phi @ Cloc over the first nchi MO columns (Cloc = local AO rows of Ca_full).
             build_microstate_chi(npoints, nlocal, nchi, ansatz, coll_funcs, Ca_p, function_map,
                                  phi, phix, phiy, phiz, Cloc, chi, chix, chiy, chiz);
 

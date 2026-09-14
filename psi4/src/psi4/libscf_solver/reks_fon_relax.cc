@@ -111,7 +111,7 @@ int find_primary_K(const studio::Cassette&  si_cassette,
 // Minimises E_K(x) = sum_L C_L^{K}(x) * E_L[L] over x in [LB, UB]^N where
 // x[i] = side_fons[gs[i]].p.
 // Multistart from 2^N corner-points + start point; keeps the lowest-energy
-// result. Returns max_i |x_new[i] - x_old[i]| as the outer-GS termination delta.
+// result. Returns max_i |x_new[i] - x_old[i]|, the group's largest coordinate change.
 //
 // Hessian diag d2E/dx_i^2 via compute_weight_derivs, off-diag d2E/dx_i dx_j
 // via compute_mixed_weight_derivs.
@@ -140,7 +140,6 @@ double run_nd_group(const studio::Cassette&      si_cassette,
         si_cassette.compute_mixed_weight_derivs(gen, Kc, gi, gj, f, d2Cm);
     };
 
-    // Scratch (n_micro) for compute_C_L / mixed_derivs.
     std::vector<double> C_K(n_micro);
     std::vector<double> d2C_mixed(n_micro);
 
@@ -236,7 +235,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
         }
         return s;
     };
-    // Comma-joined FON vector at .8f -- resolves the near-boundary regime (UB = 2 - 1e-8).
+    // 8 decimals to resolve FON near POSTSCF_UPPER_BOUND (2.0 - 1e-8).
     auto fmt_vec = [](const std::vector<double>& v) {
         std::string s;
         char buf[32];

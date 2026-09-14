@@ -45,7 +45,7 @@ namespace rdm {
 /// when its value vanishes at the current FONs.
 /// Diagonal blocks hold p == q only:
 ///   rho^(KK)_{pp} = sum_M C_M^(K)(fons) * (alpha[p] + beta[p]),
-/// p != q inside K = L being identically zero in REKS.
+/// p != q vanishing identically for K == L in REKS.
 struct DiabaticRdm {
     int                 n_si     = 0;
     int                 n_active = 0;
@@ -53,9 +53,6 @@ struct DiabaticRdm {
     std::vector<int>    col_L;     ///< [nnz] partner configuration, local index
     std::vector<int>    col_pq;    ///< [nnz] p*n_active + q
     std::vector<double> val;       ///< [nnz]
-
-    size_t nnz() const { return val.size(); }
-    bool   empty() const { return n_si < 1; }
 };
 
 /// Build the diabatic 1-RDM of si_cassette at the Reel's current FONs.

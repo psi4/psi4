@@ -97,8 +97,8 @@ struct TRAHState {
     double prev_rho = 1.0;         ///< rho from previous step (actual/predicted)
     bool prev_step_on_boundary = false;  ///< Whether previous step hit TR boundary
 
-    static constexpr double TR_MIN = 0.01;  ///< Minimum trust radius
-    static constexpr double TR_MAX = 2.0;   ///< Maximum trust radius
+    static constexpr double TR_MIN = 0.01;
+    static constexpr double TR_MAX = 2.0;
 };
 
 /// Pure-math trust-region augmented Hessian solver.
@@ -215,9 +215,6 @@ class TrustRegionSolver {
     ///   0 <= rho <= 0.25                 :  TR *= 0.7  (poor model, shrink)
     ///   rho < 0                          :  TR *= 0.5, step always accepted (no-reject policy)
     ///
-    /// No-reject: a rejected step wastes an SCF iteration; TR shrinkage alone is
-    /// sufficient safety.
-    ///
     /// @param actual_energy  Current E_SA = sum(C_L * E_L)
     /// @param state          Modified: trust_radius updated, prev_energy stored
     static void update_trust_radius(double actual_energy, TRAHState& state) {
@@ -252,8 +249,8 @@ class TrustRegionSolver {
     /// pred = -(g^T s + 0.5 s^T H s).  Positive if step decreases energy.
     static double predicted_decrease(const double* g, const double* H, const double* step, int N) {
         if (N == 0) return 0.0;
-        // C_DGEMV, not C_DSYMV: H is only symmetric up to rounding and the full
-        // product averages the two triangles, which DSYMV would discard.
+        // H is only symmetric up to rounding; the full product averages
+        // both triangles instead of reading just one.
         std::vector<double> Hs(N, 0.0);
         C_DGEMV('N', N, N, 1.0, const_cast<double*>(H), N, const_cast<double*>(step), 1, 0.0,
                 Hs.data(), 1);
@@ -309,7 +306,6 @@ class TrustRegionSolver {
         //
         // ||s(mu)||^2 = sum_i gt[i]^2 / (lambda[i] - mu)^2
         // is monotonically increasing as mu -> lambda_min from below.
-        // At mu = -inf: ||s|| -> 0.  At mu -> lambda_min^-: ||s|| -> inf.
 
         auto step_norm_at = [&](double trial_mu) -> double {
             double norm_sq = 0.0;

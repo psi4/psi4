@@ -215,11 +215,11 @@ class OrbitalDIISEngine {
     /// @param gamma_aa        Two-electron Hessian correction, active-active pairs
     /// @param gamma_ca        Two-electron Hessian correction, core-active pairs
     /// @param iteration       Iter number for tagging output
-    /// @param narrate         False on probe calls, whose internals stay out of the report
     /// @param ipr_diag_aa     IPR Hessian diagonal, active-active pairs; length n_rot,
     ///                        zero-filled when IPR is off.
     /// @param g_packed        Non-null: receives the packed orbital gradient 2*A_pq.
     /// @param denom_packed    Non-null: receives the packed shaped denominator.
+    /// @param narrate         False suppresses the per-rotation and block-norm debug output.
     ///
     /// g_packed non-null with denom_packed null selects gradient-only mode: only
     /// 2*A_pq is packed into g_packed; curvature, B, and the step are skipped and

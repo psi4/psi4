@@ -93,8 +93,8 @@ Cassette make_cassette(Catalog                 catalog,
             c.local_of_[c.K_indices[i] - c.K_lo_] = i;
     }
 
-    // ms_seen[L] stamps microstate L active; ids are dense in [0, n_microstates). Geminals
-    // and deltas stamp the same way over their own catalog-declared universes.
+    // ms_seen[L] stamps microstate L active, dense in [0, n_microstates); gem_seen[gen][g]
+    // and delta_seen[d] stamp the same way, dense in [0, n_geminals) and [0, n_delta_specs).
     const size_t n_ms_stamps    = static_cast<size_t>(catalog.data->n_microstates);
     const size_t n_gem_stamps   = static_cast<size_t>(catalog.data->n_geminals);
     const size_t n_delta_stamps = static_cast<size_t>(catalog.data->n_delta_specs);

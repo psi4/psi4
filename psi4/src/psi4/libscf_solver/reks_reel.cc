@@ -40,7 +40,7 @@ void allocate_reel(Reel& reel,
     const int n_micro = catalog.data->n_microstates;
     const int n_micro_total = n_micro + n_extra;
     const int n_act   = catalog.data->n_active_orbitals;
-    const int n_base  = 1 << n_act;  // 2^M occupation patterns over the active space
+    const int n_base  = 1 << n_act;  // 2^n_act occupation patterns over the active space
 
     reel.E_L.assign(n_micro_total, 0.0);
     reel.C_L.assign(n_micro_total, 0.0);
@@ -58,7 +58,7 @@ void allocate_reel(Reel& reel,
         "F_alpha_AO_buffer", nsopi, nsopi);
 
     reel.F_acc_AO = std::make_shared<Matrix>("F_acc_AO", nsopi, nsopi);
-    // F_acc_MO is MO-sized (nmo x nmo); sized lazily at first Fock build.
+    // F_acc_MO stays unset here; sized lazily at first Fock build.
 
     reel.E_Fa_L      .assign(n_micro_total, 0.0);
     reel.E_Fb_L      .assign(n_micro_total, 0.0);

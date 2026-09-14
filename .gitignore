@@ -85,8 +85,6 @@ tests/*/grid_esp.dat
 tests/*/grid_field.dat
 tests/*/fsapt/*
 tests/*/plot/*
-ztests/
-check-reks/
 
 # Automatically generated files
 share/python/pcm_placeholder.py
@@ -168,6 +166,3 @@ pytest_output.log
 AGENTS.md
 profile.txt
 fsapt
-
-# Local REKS validation harness (not part of upstream Psi4)
-zvalide/

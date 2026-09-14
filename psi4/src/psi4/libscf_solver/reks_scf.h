@@ -149,8 +149,9 @@ void build_jk_cache(
 ///   no-op (nothing written) when !needs_xc, uv_potential null, or microstate_Ls empty.
 ///   uv_potential->quadrature_values() RHO_A/RHO_B refreshed with the C_L-weighted
 ///     density integral (grid-electron diagnostic).
-/// `mo_lo` / `mo_width` select the MO column window the active rows carry; the SA pool
-/// takes the full row (0, nmo), every other pool the active block (Ncore, n_active).
+/// `mo_lo` / `mo_width` select the MO column window the active rows carry: either
+/// the full row (mo_lo=0, mo_width=nmo) or just the active block
+/// (mo_lo=Ncore, mo_width=n_active).
 /// `want_v_acc` writes reel.V_acc_xc_{a,b}; without it the grid sweep drops the whole
 /// C_L-weighted AO back-projection.
 void build_microstate_xc(

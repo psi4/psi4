@@ -40,13 +40,13 @@ namespace psi {
 namespace reks {
 namespace si {
 
-/// Build the n x n SI Hamiltonian over si_cassette.K_indices via the cassette's
-/// capability formulas. Diagonal H[i,i] = sum_L C_L(K_i) * E_L[L];
+/// Build the n x n SI Hamiltonian over si_cassette.K_indices.
+/// Diagonal H[i,i] = sum_L C_L(K_i) * E_L[L];
 /// off-diagonal: coupling tables from the cassette's pair rows and fon_pool() evaluated via
 /// reel.fock_aa (the active block of the per-microstate Fock spin difference) and
 /// active_eri; zero when no pair entry.
-/// `packs` carries the fock/eri selector rows this cassette reaches, in its sector's
-/// numbering (decode_selector_packs over selector_demand of the same cassette).
+/// `packs` must be decode_selector_packs(selector_demand(si_cassette)) -- the fock/eri
+/// selector rows in si_cassette's sector numbering.
 /// B50 scaling fires when hf_exchange_fraction is below 1. H is resized to n*n;
 /// n_out returns si_cassette.K_indices.size().
 void build_hamiltonian(const studio::Reel&                 reel,
@@ -61,11 +61,10 @@ void build_hamiltonian(const studio::Reel&                 reel,
 
 /// Build the SI overlap over si_cassette.K_indices from the pure-FON s channel of each
 /// coupled pair; S[i,i] = 1 by normalization. Only pairs carrying that channel are
-/// nonzero. n_out returns si_cassette.K_indices.size().
+/// nonzero.
 void build_overlap(const studio::Reel&      reel,
                         const studio::Cassette&  si_cassette,
-                        BlockedMatrix&         S,
-                        int&                   n_out);
+                        BlockedMatrix&         S);
 
 /// Solve the n x n SI eigenproblem H c = E S c. Branches to standard LAPACK
 /// diagonalization when S == I (off-diagonal magnitude below 1e-12) and to

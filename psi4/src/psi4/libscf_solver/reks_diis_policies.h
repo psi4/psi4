@@ -31,12 +31,10 @@
 
 #include "reks_math.h"
 #include "reks_diis_config.h"
-#include "psi4/libpsi4util/PsiOutStream.h"
 
 #include <vector>
 #include <memory>
 #include <algorithm>
-#include <cmath>
 #include <limits>
 
 namespace psi {

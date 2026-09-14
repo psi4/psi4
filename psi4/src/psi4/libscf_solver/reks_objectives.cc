@@ -30,23 +30,23 @@
 
 #include "reks_gradient_engine.h"
 #include "reks_math.h"
+#include "reks_report_level.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libqt/qt.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <limits>
 #include <vector>
 
 namespace psi {
 namespace reks {
 
-// File-local FON evaluators. They read the FONs the snapshot holds; the trial
-// values must be written into it before any call.
+// FON evaluators: read the FONs the snapshot holds; trial values must be
+// written into it before any call.
 namespace {
 
-// Run sector s's partial SA energy at a trial FON snapshot, over all generations
+// Sector s's partial SA energy at a trial FON snapshot, over all generations
 // the snapshot carries:
 //   E = sum_L C_L E_L,  C_L = sum_{K in sector s} w_K C_L^(K)(fons)
 double geminal_target_energy(int s,

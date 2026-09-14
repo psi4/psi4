@@ -117,8 +117,6 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
     std::vector<double> C_K(static_cast<size_t>(n_mic));
     std::vector<studio::RdmCell> cells;
 
-    // The diagonal block of row i: occupations of the active orbitals in config K,
-    // over the microstates config_microstate_writes(K) names.
     auto emit_diagonal = [&](int i) {
         const int K = si_cassette.K_indices[i];
         si_cassette.compute_C_L(K, fons, C_K, fon_cache.data());

@@ -47,18 +47,14 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
-#include <limits>
 
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include <atomic>
 #include <map>
 #include <mutex>
 #include <set>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -188,10 +184,9 @@ size_t microstate_stride(const CatalogData* h) { return 2u * h->n_active_orbital
 size_t diag_deps_stride(const CatalogData* h)  { return 16u + 16u * h->n_generations; }
 size_t pair_shape_stride(const CatalogData* h) { return 32u + 4u * h->n_generations; }
 
-// Byte cap of one varint element: five seven-bit groups cover int32 after zigzag.
-// One LEB128 zigzag varint: seven value bits per byte, low group first, bit 7 set on
-// every byte but the last. Unzigzags via v = (acc>>1) ^ -(acc&1); `off` advances past
-// the element.
+// LEB128 zigzag varint: seven value bits per byte, low group first, bit 7 set
+// on every byte but the last (a zigzag-encoded int32 fits in <=5 bytes).
+// Unzigzags via v = (acc>>1) ^ -(acc&1); `off` advances past the element.
 long long varint_read(const uint8_t* data, uint64_t& off) {
     uint64_t acc = 0;
     int shift = 0;
@@ -297,8 +292,8 @@ long long pair_value_elements(const coupling::PairShape& sh) {
     return 2ll * sh.n_e + sh.n_fock + sh.n_lagr + sh.n_eri + sh.n_s;
 }
 
-// Widen the three variable-stride pools into the fixed-layout records the runtime
-// indexes. The blob carries n_active_orbitals occupations per spin string and one
+// Widen the three variable-stride pools into fixed-stride records for direct
+// indexing. The blob carries n_active_orbitals occupations per spin string and one
 // window slot per FON generation it declares; the tail up to kMaxActiveOrb / kMaxGen
 // stays zero, which reads as an empty window everywhere it is looped over.
 void decode_records(CatalogRegistryEntry& e) {
@@ -393,8 +388,7 @@ struct PackBandState {
 //
 // Chunk table of one pack region, built on first use and kept for the process. The
 // region's bytes fix the table, so every band decoded from that region reuses it: the
-// sweep reads the whole region, which the bands do not. The sweep also carries the
-// region's whole-extent checks, and a region that fails one is never tabled.
+// sweep reads the whole region, which the bands do not.
 const std::vector<PackChunk>& pack_census(const uint8_t* base, uint64_t off0,
                                           long long nbytes) {
     // Nodes are pointer-stable and never erased, so a table stays valid once returned.
@@ -446,7 +440,7 @@ const std::vector<PackChunk>& pack_census(const uint8_t* base, uint64_t off0,
 // own, so each wanted band is a PREFIX of its column and the chain reaching it is
 // self-contained: rows past lo+n carry nothing the sector reads.
 void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long long nbytes,
-                      long long lo, long long n, std::vector<int>& out, const char* what) {
+                      long long lo, long long n, std::vector<int>& out) {
     out.clear();
     if (rows <= 0) return;
 
@@ -519,11 +513,9 @@ SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& de
     // other so each decode_pack_rows call spreads across the whole thread pool.
     SelectorPacks p;
     decode_pack_rows(base, h->n_fock_pack_rows, h->off_fock_pack, h->fock_pack_bytes,
-                     static_cast<long long>(se[b].base_fock_pack), demand.fock_rows,
-                     p.fock, "fock_pack");
+                     static_cast<long long>(se[b].base_fock_pack), demand.fock_rows, p.fock);
     decode_pack_rows(base, h->n_eri_pack_rows, h->off_eri_pack, h->eri_pack_bytes,
-                     static_cast<long long>(se[b].base_eri_pack), demand.eri_rows,
-                     p.eri, "eri_pack");
+                     static_cast<long long>(se[b].base_eri_pack), demand.eri_rows, p.eri);
     return p;
 }
 

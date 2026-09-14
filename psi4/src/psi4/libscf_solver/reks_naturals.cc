@@ -48,7 +48,7 @@ compute(const std::vector<double>& rho_adiab,
     reks::StateNaturalOrbitals out;
     if (sir.n_states < 1) return out;
 
-    const int n_st = sir.n_report();   // reported states; rho_adiab block-row stride
+    const int n_st = sir.n_report();   // rho_adiab block-row stride
     const int N    = si_cassette.n_active_orbitals();
     const int N2   = N * N;
     if (n_st < 1 || N2 == 0) return out;
@@ -66,7 +66,7 @@ compute(const std::vector<double>& rho_adiab,
     out.orbitals  .assign(static_cast<size_t>(n_st) * N2, 0.0);
     out.rdm       .assign(static_cast<size_t>(n_st) * N2, 0.0);
 
-    // rho^(k) = rho_adiab[k,k], per the block layout in rdm::adiabatic.
+    // rho^(k) = rho_adiab[k,k], the diagonal block of the n_st x n_st tiling.
     for (int k = 0; k < n_st; ++k) {
         const double* src = &rho_adiab[(static_cast<size_t>(k) * n_st + k) * N2];
         std::copy(src, src + N2, &out.rdm[static_cast<size_t>(k) * N2]);

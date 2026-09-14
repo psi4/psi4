@@ -151,7 +151,7 @@ std::string si_config_name(const studio::Cassette& cassette, int K) {
 std::string method_label(const studio::Cassette& sa_cassette, int n_si) {
     const int n_sa = static_cast<int>(sa_cassette.K_indices.size())
                    + sa_cassette.n_extra_microstates();
-    // Assumes REKS(N,N): the (M,M) label uses n_active_orbitals as electron count.
+    // N == M assumed (electrons not tracked separately): both REKS(.,.) slots use M.
     const int M = sa_cassette.n_active_orbitals();
     std::string s;
     if (n_si > 0 && n_si != n_sa) s = std::to_string(n_si) + "SI-";
@@ -209,7 +209,7 @@ void print_studio_setup(const studio::Cassette& sa, int spin, int n_core,
                     N, M, sa.scheme(), spin, spin_name(spin).c_str());
     outfile->Printf("      Active space       %d electrons in %d orbitals,  core %d\n",
                     N, M, n_core);
-    // 1-based MO index + irrep ("A": REKS forces C1).
+    // MO indices print 1-based; irrep is always A (REKS runs in C1).
     outfile->Printf("      Active MO indices  ");
     for (int idx : active_mo_indices) outfile->Printf("%dA ", idx + 1);
     outfile->Printf("\n\n");
@@ -396,7 +396,7 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
                                   ? sector_2S[s] : 0;
             label += "  " + spin_tag(spin2);
         }
-        // Display-only report-cap note; dim above remains the true cassette dimension.
+        // cap_note only annotates the printed line; dim above stays the full cassette size.
         std::string cap_note;
         if (c.report_states > 0)
             cap_note = "  report: first " + std::to_string(c.report_states) + " state(s)";
@@ -556,8 +556,8 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
 
 namespace {
 
-/// True when the caller may print now; otherwise prints the "needs level N" line and
-/// returns false. nsi is the full config-axis dimension, uncapped by report_cap.
+/// True if the report level allows printing now; otherwise emits the "needs level N"
+/// line and returns false. nsi is the full config-axis dimension, uncapped by report_cap.
 bool si_matrix_reports(const char* title, int nsi) {
     const int min_level = nsi > kSIMatrixReportDim ? 4 : 2;
     if (reports(min_level)) return true;
@@ -567,7 +567,8 @@ bool si_matrix_reports(const char* title, int nsi) {
     return false;
 }
 
-/// Body of print_si_matrix over any element accessor elem(i, j).
+/// Shared nsi x nsi table printer; elem(i, j) supplies each entry (dense array or
+/// blocked storage).
 template <class Elem>
 void print_si_matrix_body(const studio::Cassette&   cassette,
                           const char*             title,

@@ -249,8 +249,7 @@ class DenominatorPolicy {
 /// Newton step for one rotation.
 inline double raw_step(double A, double denom) { return A / denom; }
 
-/// Per-block Frobenius norms and max|g| of the orbital gradient, accumulated beside the
-/// running total of orbital_gradient_norm().
+/// Per-block Frobenius norms and max|g| of the orbital gradient.
 struct GradientBlocks {
     double aa = 0.0;
     double ca = 0.0;

@@ -43,6 +43,9 @@ class ActiveEriTiles;
 
 namespace studio {
 
+/// Mutable per-run REKS state: FON snapshots, per-microstate Fock/energy caches,
+/// coupling Fock, JK caches, lagrangians and TRAH scratch. Sized by allocate_reel
+/// from the Catalog and nso; MO-sized members are sized lazily at first Fock build.
 struct Reel {
     /// Owned SCF-MO snapshot (clone/copy of Ca_).
     SharedMatrix Ca_fock_transform;
@@ -85,7 +88,7 @@ struct Reel {
     int                 slot_diag_K = -1;
 
     /// C_L-weighted accumulated AO Fock, Sum_L C_L (Fa_AO_L + Fb_AO_L).
-    SharedMatrix F_acc_AO;   ///< AO accumulator (nso x nso)
+    SharedMatrix F_acc_AO;   ///< nso x nso
     SharedMatrix F_acc_MO;   ///< C^T F_acc_AO C (nmo x nmo); sized lazily to nmo
 
     /// AO Fock buffer, reused each L.

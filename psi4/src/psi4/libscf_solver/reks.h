@@ -176,7 +176,7 @@ class REKS : public HF {
     /// RKS XC for the closed-shell SCF density Da_ (Db_ aliases Da_).
     std::shared_ptr<psi::RV> rv_potential_;
 
-    double vv10_E_rv_ = 0.0;  ///< VV10 nonlocal correlation energy (RV functional), added to E_total
+    double vv10_E_rv_ = 0.0;  ///< VV10 nonlocal correlation energy (RV functional)
 
     /// Polarized (spin-unrestricted) version of the functional.
     std::shared_ptr<SuperFunctional> polarized_functional_;

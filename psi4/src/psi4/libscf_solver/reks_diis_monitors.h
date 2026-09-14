@@ -65,8 +65,9 @@ class IRestartMonitor {
     virtual void arm() {}                       ///< re-init this monitor's detection state
 };
 
-/// Post-hoc verdict on an extrapolated step (Toth-Kelley 2015 safeguarded acceleration;
-/// restart-on-error-increase per Pulay, P. J. Comput. Chem. 1982, 3, 556) against a
+/// Post-hoc verdict on an extrapolated step (safeguarded acceleration: Toth, A.; Kelley, C. T.
+/// SIAM J. Numer. Anal. 2015, 53, 805; restart-on-error-increase per Pulay, P.
+/// J. Comput. Chem. 1982, 3, 556) against a
 /// nonmonotone reference (Grippo, L. et al. SIAM J. Numer. Anal. 1986, 23, 707):
 ///   ref  = max(gorb over the last M iterates),  M = nonmonotone_m
 ///   trip = previous step extrapolated and gorb > rho * ref  -> REWIND_TO_BEST
@@ -118,9 +119,10 @@ class VerdictMonitor final : public IRestartMonitor {
     std::vector<double> ring_;
 };
 
-/// No-progress / cap-streak restart monitor (Toth-Kelley 2015 bounded-progress window; Pratapa-
-/// Suryanarayana 2015 and Zhang-O'Donoghue-Boyd 2020 no-progress restart). Two triggers, both
-/// emitting RESTART_BASE_MAP:
+/// No-progress / cap-streak restart monitor (bounded-progress window: Toth, A.; Kelley, C. T.
+/// SIAM J. Numer. Anal. 2015, 53, 805; no-progress restart: Pratapa, P. P.; Suryanarayana, P.
+/// Chem. Phys. Lett. 2015, 635, 69 and Zhang, J. et al. SIAM J. Optim. 2020, 30, 3170).
+/// Two triggers, both emitting RESTART_BASE_MAP:
 ///   - no-progress: `window` consecutive iterations that neither descend in E_SA against its
 ///     nonmonotone reference nor reach gorb <= (1-progress_eps)*best_gorb (a stalled fixed point
 ///     or a limit cycle)
@@ -145,8 +147,8 @@ class CycleMonitor final : public IRestartMonitor {
             return {MonitorVerdict::RESTART_BASE_MAP, "cap-streak"};
         }
 
-        // A descending iterate is progressing, however slowly, so it does not feed the
-        // no-progress counter. It does not suppress cap-streak, which counts a different event.
+        // A descending iterate resets no_progress_count_ but not cap_streak_: the two
+        // triggers count independent events.
         const bool progress = t.energy_descent || !t.best_available ||
                               t.gorb <= (1.0 - progress_eps_) * t.best_gorb;
         no_progress_count_ = progress ? 0 : no_progress_count_ + 1;

@@ -1033,7 +1033,7 @@ bool REKS::reduced_gradient_at(const std::vector<double>& kappa, const NKCurvatu
 
     Ca_->copy(orbital_diis_.apply_rotation(nk_Ca_anchor_, kappa, active_mo_indices_, Ncore_, nmo));
 
-    // form_D: the occupied-column cache and the base densities the Fock build reads.
+    // form_D: occupied-column cache and base densities at the displaced orbitals.
     C_occ_cache_ = Ca_subset("SO", "OCC");
     build_base_densities();
     form_Da_from_core();
@@ -1394,10 +1394,8 @@ bool REKS::nk_run_episode(const NKCurvature& curv, const std::vector<double>& de
                 accepted ? "ACCEPT" : "reject");
 
         // A rejected macro-iteration means the quadratic model disagreed with the measured
-        // reduction. Rejections are counted over the whole episode, not consecutively: an
-        // episode whose model is wrong interleaves its rejections with weak accepts, and a
-        // consecutive counter is reset by each of them (Conn, A. R. et al. Trust-Region
-        // Methods; SIAM: Philadelphia, 2000; section 6.4).
+        // reduction; n_reject counts rejections over the whole episode, never reset on an
+        // accept (Conn, A. R. et al. Trust-Region Methods; SIAM: Philadelphia, 2000; section 6.4).
         if (!accepted) ++n_reject;
         if (n_reject >= nk_max_reject_) {
             abort_reason = "model-reject";
@@ -1419,9 +1417,8 @@ bool REKS::nk_run_episode(const NKCurvature& curv, const std::vector<double>& de
         }
 
         // Two-tier expansion on a boundary step: near-exact model agreement means the radius,
-        // not the model, is what limits the step, so the doubling of the standard rule costs a
-        // whole macro-iteration per factor of two (Conn, A. R. et al. Trust-Region Methods;
-        // SIAM: Philadelphia, 2000; section 17.1 allows [2, 4]).
+        // not the model, limits the step (Conn, A. R. et al. Trust-Region Methods; SIAM:
+        // Philadelphia, 2000; section 17.1 allows [2, 4]).
         if (rho < 0.25)
             delta *= 0.5;
         else if (rho > 0.9 && res.hit_radius)
@@ -2394,7 +2391,7 @@ void REKS::combined_step() {
         double c_norm_sq = 0.0;
         bool solve_ok = reks::diis_bordered_coefficients(B_diis.data(), m, diis_c, c_norm_sq);
 
-        // Coefficient guard local to kDIIS: DiisCore's |c|^2 bound is a different rule.
+        // Reject the solution if any |c_i| > 10 (diverging extrapolation).
         if (solve_ok) {
             for (int i = 0; i < m; ++i) {
                 if (std::abs(diis_c[i]) > 10.0) {
@@ -3038,8 +3035,7 @@ void REKS::reks_common_init() {
         }
         reks_fon_lower_[gen] = floor;
         if (floor >= 0.0 && reports(4))
-            outfile->Printf("  [REKS] %s lower bound = %.8f (experimental limiter active)\n",
-                            opt.c_str(), floor);
+            outfile->Printf("  [REKS] %s lower bound = %.8f\n", opt.c_str(), floor);
     }
     // Micro-Newton FON solver defaults; lower_bound and collect_history are placeholders,
     // replaced per-generation and per-call before each solve.
@@ -4276,10 +4272,7 @@ void REKS::build_sa_focks() {
         reel_.Ca_fock_transform->copy(Ca_);
     }
 
-    // need_diag gates the per-L V_xc MO diagonal and its full-MO projection;
-    // only GVB-DIIS needs it, the default path reads only the active rows.
-    // The Newton-Krylov gradient probe reads neither (F_gen comes from the
-    // active rows and F_acc_MO).
+    // need_diag gates the per-L V_xc MO diagonal and its full-MO projection.
     {
         ScopedStage _ss_uv(reports(4) ? &scf_iter_times_ : nullptr, "xc_compute_sa_uv");
         reks::scf::build_microstate_xc(
@@ -4342,9 +4335,9 @@ void REKS::compute_si() {
                                         H_);
     }
 
-    // SCF cached per-L Focks only for the SA cassette's L set; SI Hamiltonians
-    // also need L's outside it. Reuses the SCF JK cache and the Ca snapshot
-    // in Ca_fock_transform.
+    // SCF caches per-L Focks only for the SA cassette's L set; this fills the
+    // L's outside it, reusing the SCF JK cache and the Ca snapshot in
+    // Ca_fock_transform.
     {
         ScopedStage _ss_xsi(reports(4) ? &post_scf_times_ : nullptr, "xc_compute_si");
         reks::scf::fill_missing_si_focks(
@@ -4421,7 +4414,7 @@ void REKS::compute_si() {
 
         std::vector<double> H_si;
         reks::BlockedMatrix S_si;
-        int n_out = 0, n_overlap = 0;
+        int n_out = 0;
         {
             timer_on("REKS: compute_SI_energies");
             ScopedStage _ss_cse(reports(4) ? &post_scf_times_ : nullptr, "compute_SI_energies");
@@ -4457,8 +4450,7 @@ void REKS::compute_si() {
                 ScopedStage _ss_bo(reports(4) ? &post_scf_times_ : nullptr,
                                    "si_build_overlap");
                 timer_on("REKS: si_build_overlap");
-                reks::si::build_overlap(
-                    reel_, cassette, S_si, n_overlap);
+                reks::si::build_overlap(reel_, cassette, S_si);
                 timer_off("REKS: si_build_overlap");
             }
             {
@@ -4864,7 +4856,7 @@ void REKS::gvb_fon_step() {
 
     if (!gvb_fon_initialized_) {
 #ifndef NDEBUG
-        // Site-1 must reflect no FON in a single-sector run: an unconditional
+        // The fgap swap must reflect no FON in a single-sector run: an unconditional
         // reflect would mutate a pre-SCF-seeded higher-generation FON. Snapshot
         // before the fgap loop and re-check after.
         std::vector<std::vector<double>> dbg_fon_pre;
@@ -4907,7 +4899,7 @@ void REKS::gvb_fon_step() {
 #ifndef NDEBUG
         if (n_sec == 1)
             assert(capture_all_fons() == dbg_fon_pre &&
-                   "site-1 fgap swap reflected a FON in a single-sector run");
+                   "fgap swap reflected a FON in a single-sector run");
 #endif
 
         // SA pool with no active n-geminals (OSS-only, extra-determinant-only,
@@ -5020,11 +5012,11 @@ void REKS::gvb_fon_step() {
     std::vector<char> crossed(P, 0);
     std::vector<double> swap_before(P, 0.0), swap_after(P, 0.0);
 
-    // Per-(sector, generation) joint multidim Newton-Raphson, mirroring the TRAH
-    // fon_blocks_ walk. The FON-FON Hessian is block-diagonal across (sector,
-    // generation), so the loop order is irrelevant; each solve holds the other
-    // blocks fixed at their current snapshot value. A config's weight depends only
-    // on its own sector's FONs, so each block solves against its sector's snapshot.
+    // Per-(sector, generation) joint multidim Newton-Raphson. The FON-FON Hessian
+    // is block-diagonal across (sector, generation), so the loop order is
+    // irrelevant; each solve holds the other blocks fixed at their current
+    // snapshot value. A config's weight depends only on its own sector's FONs,
+    // so each block solves against its sector's snapshot.
     for (int sec = 0; sec < n_sec; ++sec) {
         if (reports(4) && n_sec > 1)
             outfile->Printf("  [GVB-FON] iter=%d sector %d\n", iteration_, sec);
@@ -6102,7 +6094,7 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     return result;
 }
 
-// Build Ca_ from Fa_: iter<=0 dispatch, optional TRAH/ORB-DIIS, F_MO diag with staircase shift, SwapOrbs.
+// Build Ca_ from Fa_: iter<=0 dispatch, optional TRAH/ORB-DIIS, F_MO diag with staircase shift and swap tracking.
 void REKS::form_C(double shift) {
     timer_on("REKS: form_C");
     ScopedStage _ss_form_C(reports(4) ? &scf_iter_times_ : nullptr, "form_C");
@@ -6632,7 +6624,7 @@ void REKS::print_iteration_diagnostics() {
 
     // Per-sector gen-0 FON value + delta vs previous iteration. prev_fon_ stores
     // every sector's gen-0 FON concatenated in sector order (df is a printed delta
-    // only, no gate); the sector tag is emitted only in a multi-sector run.
+    // only, no gate).
     const int n_sec = sa_cassette_.n_sectors();
     std::vector<double> cur_fon;
     int flat = 0;
@@ -6745,7 +6737,6 @@ REKS::DipoleIntegralCache REKS::build_dipole_integral_cache() const {
     const int N_act  = sa_cassette_.n_active_orbitals();
     const size_t N2  = static_cast<size_t>(N_act) * N_act;
 
-    // AO dipole integrals + nuclear dipole.
     auto mints = std::make_shared<MintsHelper>(basisset_);
     std::vector<SharedMatrix> ao_dip = mints->ao_dipole();  // [0]=x, [1]=y, [2]=z
 
@@ -6950,11 +6941,9 @@ void REKS::register_si_wfn_variables(int K, int s,
     };
 
     // Arrays carrying the config axis (coefficients, Hamiltonian, overlap, diabatic RDM)
-    // scale as O(n^2) where every other array here is linear in n_rep; at large active
-    // spaces they dominate the property dump. They ride the extended report.
+    // scale as O(n^2); every other array here is linear in n_rep.
     const bool export_config_space = reports(3);
 
-    // SI eigensystem.
     auto E = std::make_shared<Matrix>("SSR ENERGIES" + suf, 1, n_rep);
     for (int i = 0; i < n_rep; ++i) E->set(0, 0, i, sir.energies[i]);
     record("SSR ENERGIES", E);
@@ -7191,7 +7180,6 @@ void REKS::print_state_natural(
                             tag_a.c_str(), n_rep);
         outfile->Printf("    ------------------------------------------\n");
 
-        // kSIBlockColumns configs per block; n_cfg beyond that wraps to more blocks.
         const int ncol = std::max(1, reks::kSIBlockColumns);
         const int nblocks = (n_cfg + ncol - 1) / ncol;
 

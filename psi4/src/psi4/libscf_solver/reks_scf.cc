@@ -265,13 +265,6 @@ void build_jk_cache(
         jk.set_do_J(false);
         jk.set_do_K(true);
         jk.compute();
-        // JK::allocate_JK sizes its outputs off J_ alone, so a K task can come back
-        // unallocated; reading it would be an out-of-bounds shared_ptr.
-        if (static_cast<int>(jk.K().size()) < n_active)
-            throw PSIEXCEPTION(
-                "scf::build_jk_cache: the pair-ERI pass returned " +
-                std::to_string(jk.K().size()) + " exchange matrices for " +
-                std::to_string(n_active) + " densities.");
         refresh_vec(reel.K_act, jk.K(), 0, n_active);
         jk.set_do_K(false);
         jk.set_do_J(true);
@@ -296,7 +289,6 @@ void build_jk_cache(
             "scf::build_jk_cache: the functional is range-separated but the JK object was "
             "not asked for wK. set_do_wK must follow SuperFunctional::is_x_lrc().");
 
-    // Clone JK output into reel per-orbital cache.
     const auto& J_ref = jk.J();
     if (static_cast<int>(J_ref.size()) != n_pushed) {
         timer_off("REKS: build_jk_cache");
@@ -811,7 +803,7 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
     if (reel.lagrangians_frozen) {
         throw PSIEXCEPTION(
             "scf::assemble_F_reks_MO called after lagrangians frozen "
-            "(post-SCF). This invariant guards Stage III / compute_si from "
+            "(post-SCF). This invariant keeps the SI pass from "
             "rebuilding the coupling Fock and Lagrangians.");
     }
     F_reks_MO->zero();

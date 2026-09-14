@@ -28,7 +28,6 @@
 
 #pragma once
 
-#include "reks_report_level.h"
 #include "reks_arch.h"
 #include "reks_cassette.h"
 #include "reks_fon_solver.h"
@@ -56,7 +55,7 @@ std::vector<double> fon_init_from_ci(int s,
 /// snap->layers[gen][sa_cassette.geminals_active(s, gen)[i]]. The energy is sector
 /// s's partial SA energy; snap must carry sector s's own FON state.
 /// Precondition: sa_cassette, E_L must outlive the returned objective (captured
-/// by reference); snap must outlive it (shared).
+/// by reference); snap is captured by shared_ptr, so it stays alive regardless.
 FONObjective
 build_geminal_objective(int                                s,
                         int                                gen,

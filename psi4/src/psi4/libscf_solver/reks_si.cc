@@ -127,9 +127,10 @@ void build_hamiltonian(const studio::Reel&                 reel,
         H_data[static_cast<size_t>(i) * stride + i] = E_K;
     }
 
-    // Off-diagonals: uncoupled (i,j) keep 0.0 from assign(); B50 damping uses the
-    // diagonal filled above and the pair's has_scaling flag.
+    // Off-diagonals: uncoupled (i,j) keep 0.0 from assign().
     const bool b50_active = hf_exchange_fraction < 1.0 - 1e-10;
+    // B50 damping: H_ij <- H_ij * p1 * exp(-p2 * dE^4), dE = H_ii - H_jj.
+    // Filatov, M. et al. J. Chem. Phys. 2017, 147, 064104, Eq. B50.
     constexpr double b50_p1 = 0.619;
     constexpr double b50_p2 = 3.27;
 
@@ -175,10 +176,8 @@ void build_hamiltonian(const studio::Reel&                 reel,
 
 void build_overlap(const studio::Reel&      reel,
                         const studio::Cassette&  si_cassette,
-                        BlockedMatrix&         S,
-                        int&                   n_out) {
+                        BlockedMatrix&         S) {
     const int n = static_cast<int>(si_cassette.K_indices.size());
-    n_out = n;
 
     S.reset(n, overlap_blocks(si_cassette));
 
@@ -245,9 +244,8 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         max_offdiag = std::max(max_offdiag, blk_max);
     }
 
-    // generalized_diagonalize (reks_math.h) builds only the n_show presented columns;
-    // `evec_stride` holds however many evecs carries: n for lapack_diagonalize, n_show
-    // otherwise.
+    // evec_stride is evecs' column count: n (full) for lapack_diagonalize below,
+    // n_show for generalized_diagonalize below.
     const int n_show = result.n_show(n);
     std::vector<double> evals, evecs;
     int evec_stride = n;

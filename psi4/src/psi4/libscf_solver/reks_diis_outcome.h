@@ -78,8 +78,8 @@ class OutcomeGuard {
         cur_fon_disp_ = 0.0;
     }
 
-    /// Must be called every iteration, null steps included: the latch-clear streak counts
-    /// observations, and energy_descent() reads the ring of preceding ones.
+    /// Must be called every iteration, null steps included, so the latch-clear streak and
+    /// the ring of preceding E_SA observations stay complete.
     void observe(double E_sa, double fon_disp) {
         if (have_cur_) {
             e_ring_.push_back(cur_e_sa_);
@@ -187,7 +187,7 @@ class OutcomeGuard {
     int    restart_budget_ = 2;
     double progress_eps_ = 1e-2;
     double landing_rtol_ = 1e-12;
-    int    nonmonotone_m_ = 3;   ///< depth M of the energy_descent() nonmonotone reference
+    int    nonmonotone_m_ = 3;   ///< depth M of the nonmonotone reference
 
     double best_e_sa_ = 0.0;
     double best_gorb_mirror_ = -1.0;  ///< < 0 marks best unset; best_e_sa_ is meaningless then

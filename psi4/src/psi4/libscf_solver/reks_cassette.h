@@ -41,8 +41,7 @@ namespace studio {
 enum class CassetteRole { SA, SI };
 
 struct Cassette {
-    /// Run sector ordinal this cassette belongs to: index into the run's
-    /// declared sector list.
+    /// Index into the run's declared sector list this cassette belongs to.
     int                        run_sector = 0;
 
     /// Cap on states presented for this pool (print + psivars); 0 = no cap.
@@ -200,8 +199,7 @@ struct Cassette {
     const std::vector<int>& geminals_active(int s, int gen) const {
         return sector_gem_active_[s][gen];
     }
-    /// Total active FON degrees of freedom = sum over generations of the active
-    /// slot count.
+    /// Total active FON degrees of freedom.
     int n_active_geminals() const {
         int total = 0;
         for (int gen = 0; gen < n_generations(); ++gen)
@@ -232,8 +230,7 @@ struct Cassette {
     /// Config index for a display name (case-insensitive); throws if absent.
     int               config_index_by_name(const std::string& name) const;
 
-    /// The active-microstate work list (global L): catalog dependency union then
-    /// the extra determinants at the tail.
+    /// Active-microstate work list (global L).
     const std::vector<int>& microstates()  const { return microstates_active; }
     int                     n_microstates_active() const {
         return static_cast<int>(microstates_active.size());
