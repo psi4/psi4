@@ -104,17 +104,13 @@ def _stage_restart_npy(molecule, restart_file, caller):
         core.print_out(f"  {caller}: seeding orbital guess from {src} (GUESS set to READ).\n")
 
 
-def _clear_guess_mo_swaps(caller):
-    """Clear the SCF READ-guess MO reorderings, GUESS_MO_SWAPS and GUESS_ACTIVE_WINDOW.
+def _clear_guess_active_window(caller):
+    """Clear the SCF READ-guess active window, GUESS_ACTIVE_WINDOW.
 
-    Both are one-time permutations applied on GUESS=READ; left set, they
-    re-permute already-ordered orbitals and flip-flop the active space at
+    It is a one-time permutation applied on GUESS=READ; left set, it
+    re-permutes already-ordered orbitals and flip-flops the active space at
     every findif point.
     """
-    if core.get_global_option('GUESS_MO_SWAPS').strip():
-        core.print_out(f"  {caller}: clearing SCF GUESS_MO_SWAPS "
-                       "(orbitals are reused already-ordered each point).\n")
-        core.set_local_option('SCF', 'GUESS_MO_SWAPS', '')
     if core.get_global_option('GUESS_ACTIVE_WINDOW'):
         core.print_out(f"  {caller}: clearing SCF GUESS_ACTIVE_WINDOW "
                        "(orbitals are reused already-ordered each point).\n")
@@ -661,7 +657,7 @@ def gradient(name, **kwargs):
         if core.get_global_option('WRITER_FILE_LABEL') == '':
             core.set_global_option('WRITER_FILE_LABEL', molecule.name() or 'gradient')
         _stage_restart_npy(molecule, kwargs['restart_file'], 'gradient')
-        _clear_guess_mo_swaps('gradient')
+        _clear_guess_active_window('gradient')
 
     # Are we planning?
     plan = task_planner.task_planner("gradient", lowername, molecule, **kwargs)
@@ -1250,7 +1246,6 @@ def optimize(name, **kwargs):
         ['OPTKING', 'CART_HESS_READ'],
         ['SCF', 'GUESS_PERSIST'],  # handle on behalf of cbs()
         ['SCF', 'GUESS'],
-        ['SCF', 'GUESS_MO_SWAPS'],
         ['SCF', 'GUESS_ACTIVE_WINDOW'],
         ['WRITER_FILE_LABEL'])
 
@@ -1283,7 +1278,7 @@ def optimize(name, **kwargs):
         if 'restart_file' in kwargs:
             _stage_restart_npy(molecule, kwargs.pop('restart_file'), 'optimize')
 
-    _clear_guess_mo_swaps('optimize')
+    _clear_guess_active_window('optimize')
 
     if core.get_option('OPTKING', 'OPT_RESTART'):
         # Recreate all of optking's internal classes to restart an optimization
@@ -1523,7 +1518,7 @@ def hessian(name, **kwargs):
         if core.get_global_option('WRITER_FILE_LABEL') == '':
             core.set_global_option('WRITER_FILE_LABEL', molecule.name() or 'hessian')
         _stage_restart_npy(molecule, kwargs['restart_file'], 'hessian')
-        _clear_guess_mo_swaps('hessian')
+        _clear_guess_active_window('hessian')
 
     # Are we planning?
     plan = task_planner.task_planner("hessian", lowername, molecule, **kwargs)

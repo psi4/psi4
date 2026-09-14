@@ -1,9 +1,9 @@
-#! Acceptance test for SCF GUESS_MO_SWAPS option:
+#! Acceptance test for the SCF GUESS_ACTIVE_WINDOW option:
 #!  1) RHF on H2 saves .npy into scratch.
-#!  2) REKS(2,2) READ baseline (no swaps).
-#!  3) REKS(2,2) READ with identity swap "HOMO HOMO" must match baseline.
-#!  4) REKS(2,2) READ with swap "LUMO LUMO+1" replaces LUMO in active by a
-#!     virtual: the starting orbitals differ; must converge to a bound state.
+#!  2) REKS(2,2) READ baseline (no window).
+#!  3) REKS(2,2) READ with the identity window ["HOMO", "LUMO"] must match baseline.
+#!  4) REKS(2,2) READ with the window ["HOMO", "LUMO+1"] replaces LUMO in the active
+#!     space by a virtual: the starting orbitals differ; must converge to a bound state.
 
 molecule h2 {
   0 1
@@ -56,21 +56,21 @@ compare_values(True, E_baseline < -0.5,
 psi4.set_options({'reference': 'rhf', 'guess': 'sad'})
 psi4.energy('scf')
 
-# (3) Identity swap must not change the answer.
+# (3) The identity window must not change the answer.
 psi4.set_options(reks_opts)
-psi4.set_options({'guess_mo_swaps': 'HOMO HOMO'})
-E_idswap, _ = reks_energy()
-compare_values(E_baseline, E_idswap, 8, 'identity swap is a no-op')  #TEST
+psi4.set_options({'guess_active_window': ['HOMO', 'LUMO']})
+E_idwin, _ = reks_energy()
+compare_values(E_baseline, E_idwin, 8, 'identity window is a no-op')  #TEST
 
-# Refresh again before the LUMO LUMO+1 run.
-psi4.set_options({'reference': 'rhf', 'guess': 'sad', 'guess_mo_swaps': ''})
+# Refresh again before the HOMO/LUMO+1 run.
+psi4.set_options({'reference': 'rhf', 'guess': 'sad', 'guess_active_window': []})
 psi4.energy('scf')
 
-# (4) Non-trivial swap alters the starting active space; REKS must still converge
+# (4) A non-trivial window alters the starting active space; REKS must still converge
 # to a bound state.
 psi4.set_options(reks_opts)
-psi4.set_options({'guess_mo_swaps': 'LUMO LUMO+1'})
-E_swap, E0_swap = reks_energy()
-compare_values(True, abs(E0_swap - E0_baseline) > 1e-3,
-               'LUMO/LUMO+1 swap changes the starting orbitals')  #TEST
-compare_values(True, E_swap < 0.0, 'REKS converged with LUMO/LUMO+1 swap to a bound state')  #TEST
+psi4.set_options({'guess_active_window': ['HOMO', 'LUMO+1']})
+E_win, E0_win = reks_energy()
+compare_values(True, abs(E0_win - E0_baseline) > 1e-3,
+               'HOMO/LUMO+1 window changes the starting orbitals')  #TEST
+compare_values(True, E_win < 0.0, 'REKS converged with the HOMO/LUMO+1 window to a bound state')  #TEST

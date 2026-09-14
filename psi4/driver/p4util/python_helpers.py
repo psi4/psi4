@@ -1714,30 +1714,16 @@ core.ExternalPotential.addBasis = _core_externalpotential_addbasis
 _MO_TOKEN_RE = re.compile(r'^(HOMO|LUMO)([+-]\d+)?$')
 
 
-def _parse_mo_token(token: str, n_alpha: int, opt: str = 'GUESS_MO_SWAPS') -> int:
-    """Resolve a single MO token to a 0-based MO index."""
+def _parse_mo_token(token: str, n_alpha: int) -> int:
+    """Resolve a single GUESS_ACTIVE_WINDOW MO token to a 0-based MO index."""
     tok = token.strip().upper()
     if tok.lstrip('-').isdigit():
         return int(tok)
     m = _MO_TOKEN_RE.match(tok)
     if not m:
-        raise ValidationError(f"{opt} bad token: {token!r}")
+        raise ValidationError(f"GUESS_ACTIVE_WINDOW bad token: {token!r}")
     base = (n_alpha - 1) if m.group(1) == 'HOMO' else n_alpha
     return base + (int(m.group(2)) if m.group(2) else 0)
-
-
-def _parse_mo_swaps(spec: str, n_alpha: int) -> List[Tuple[int, int]]:
-    """Parse GUESS_MO_SWAPS spec string into list of (i, j) pairs."""
-    swaps: List[Tuple[int, int]] = []
-    for chunk in (c for c in spec.split(',') if c.strip()):
-        parts = chunk.split()
-        if len(parts) != 2:
-            raise ValidationError(
-                f"GUESS_MO_SWAPS chunk {chunk!r}: expected exactly 2 whitespace-separated tokens")
-        i = _parse_mo_token(parts[0], n_alpha)
-        j = _parse_mo_token(parts[1], n_alpha)
-        swaps.append((i, j))
-    return swaps
 
 
 def _window_to_swaps(window: List, dest: List[int], n_alpha: int, nmo: int) -> List[Tuple[int, int]]:
@@ -1747,7 +1733,7 @@ def _window_to_swaps(window: List, dest: List[int], n_alpha: int, nmo: int) -> L
         raise ValidationError(
             f"GUESS_ACTIVE_WINDOW lists {len(window)} orbitals but the active space holds "
             f"{len(dest)}: {list(window)}")
-    src = [_parse_mo_token(str(tok), n_alpha, 'GUESS_ACTIVE_WINDOW') for tok in window]
+    src = [_parse_mo_token(str(tok), n_alpha) for tok in window]
     for tok, i in zip(window, src):
         if not (0 <= i < nmo):
             raise ValidationError(

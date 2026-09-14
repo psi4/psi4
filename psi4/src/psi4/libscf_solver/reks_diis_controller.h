@@ -100,11 +100,9 @@ class DiisController {
     IEngineAdapter* active() const { return active_; }
 
     /// RESTART_BASE_MAP if any structural trigger fires; the check order sets only the reason label.
-    MonitorAction pre_step_directive(bool swap_detected, bool ipr_guard_fires,
-                                     bool basin_transition) const {
+    MonitorAction pre_step_directive(bool swap_detected, bool basin_transition) const {
         if (basin_transition) return {MonitorVerdict::RESTART_BASE_MAP, "basin-transition"};
         if (swap_detected) return {MonitorVerdict::RESTART_BASE_MAP, "orbital-swap"};
-        if (ipr_guard_fires) return {MonitorVerdict::RESTART_BASE_MAP, "ipr-basin"};
         return {};
     }
 
@@ -147,8 +145,8 @@ class DiisController {
     ///   otherwise the verdict acts: rewind (fingerprinted; a repeat landing without a
     ///             co-fired restart is charged to the budget) then restart
     ///
-    /// Structural directives (basin transition, orbital swap, IPR guard) are NOT part of
-    /// this transform -- they stay live on every rung.
+    /// Structural directives (basin transition, orbital swap) are NOT part of this
+    /// transform -- they stay live on every rung.
     ResolvedAction apply_quiescence(ResolvedAction act, const QuiesceInputs& q) const {
         ResolvedAction out;
         out.reason = act.reason;

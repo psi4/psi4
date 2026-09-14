@@ -1519,22 +1519,13 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- If true, then repeat the specified guess procedure for the orbitals every time -
         even during a geometry optimization. -*/
         options.add_bool("GUESS_PERSIST", false);
-        /*- Reorder MOs in the READ guess before SCF. Format: comma-separated list of
-        swap pairs; each pair is two whitespace-separated tokens. Tokens may be
-        integer 0-based MO indices, or symbolic ``HOMO`` / ``LUMO`` / ``HOMO-k`` /
-        ``LUMO+k`` resolved against the loaded wavefunction's alpha occupation.
-        Empty disables. ``nirrep=1`` only. Applied to alpha and beta C matrices
-        identically (single set of swap pairs). Example:
-        ``"HOMO-1 HOMO, LUMO+2 LUMO+3"``. -*/
-        options.add_str("GUESS_MO_SWAPS", "");
         /*- Fill the REKS active MO columns from the READ guess. One token per active
         orbital, in active-column order: the listed guess MOs are permuted into the
         columns the active space occupies. Tokens may be integer 0-based MO indices,
         or symbolic ``HOMO`` / ``LUMO`` / ``HOMO-k`` / ``LUMO+k`` resolved against the
         loaded wavefunction's alpha occupation. Addresses |scf__reference| ``REKS``
         runs, which require |scf__guess| ``READ``; other references report the keyword
-        and ignore it. Mutually exclusive with |scf__guess_mo_swaps|.
-        Empty disables. ``nirrep=1`` only. Example for ``reks [4, 4]``:
+        and ignore it. Empty disables. ``nirrep=1`` only. Example for ``reks [4, 4]``:
         ``["HOMO-1", "HOMO", "LUMO", "LUMO+1"]``. -*/
         options.add("GUESS_ACTIVE_WINDOW", new ArrayType());
         /*- File name (case sensitive) to which to serialize Wavefunction orbital data. -*/
@@ -1871,16 +1862,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Generation-7 (z-geminal) FON lower bound; semantics as REKS_N_FON.
             Default -1.0 (disabled). -*/
         options.add_double("REKS_Z_FON", -1.0);
-        /*- Coefficient lambda in Ha of the IPR delocalization penalty
-            E_pen = lambda * sum_i sum_A p_A(i)^2 on the REKS active orbitals, p_A(i) being the
-            atomic population of active MO i on atom A. Default 0.0 (penalty off). -*/
-        options.add_double("REKS_DELOC_IPR_PENALTY", 0.0);
-        /*- Population analysis used by the IPR penalty: LOWDIN (S^{1/2} transformation) or
-            MULLIKEN. Default LOWDIN. -*/
-        options.add_str("REKS_DELOC_IPR_METHOD", "LOWDIN", "LOWDIN MULLIKEN");
-        /*- Consecutive IPR-basin-guard fires without a net IPR decrease after which the guard
-            disables itself for the rest of the SCF. Default 10. -*/
-        options.add_int("REKS_DELOC_IPR_GUARD_STREAK_LIMIT", 10);
         /*- Newton-Raphson iteration cap of the FON micro-solver, per geminal block and SCF
             iteration. Default 20. -*/
         options.add_int("REKS_FON_MICRO_MAX_NR_ITER", 20);
@@ -2020,42 +2001,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Damping factor alpha of the ORBITAL GVB-DIIS re-anchored base-map step after a restart
             (alpha * Newton on the re-anchored frame). Default 0.6. -*/
         options.add_double("REKS_DIIS_ORB_BASE_MAP_DAMP", 0.6);
-        /*- Enable the miniTRAH episode inside GVB-DIIS: a bounded matrix-free Newton-Krylov
-            solve of the reduced orbital-gradient equations g(kappa) = 0, entered on the stall
-            signature and left with the DIIS history re-anchored. Default true. -*/
-        options.add_bool("REKS_GVB_NK", true);
-        /*- Length of the flat-stall streak that opens a miniTRAH episode: consecutive GVB-DIIS
-            iterations on which the applied orbital step collapses geometrically while the
-            orbital gradient does not and the D-gate is unmet. Default 4. -*/
-        options.add_int("REKS_GVB_NK_TRIGGER", 4);
-        /*- Rollback landings that open a miniTRAH episode, the second entry signature.
-            Default 3. -*/
-        options.add_int("REKS_GVB_NK_MIN_LANDINGS", 3);
-        /*- Rejected macro-iterations, counted over the whole episode, that end a miniTRAH
-            episode. Default 1. -*/
-        options.add_int("REKS_GVB_NK_MAX_REJECT", 1);
-        /*- FON Newton steps taken inside one miniTRAH gradient evaluation, stopping early once
-            the FONs stop moving. Default 1. -*/
-        options.add_int("REKS_GVB_NK_FON_MICRO", 1);
-        /*- Require a strictly active FON bound, meaning a KKT multiplier of at least 1e-3, to
-            open a miniTRAH episode; false admits an episode with no active bound but still
-            blocks one carrying a weakly active bound. Default false. -*/
-        options.add_bool("REKS_GVB_NK_REQUIRE_ACTIVE_FON", false);
-        /*- Primary miniTRAH budget: reduced-gradient evaluations per episode, each costing about
-            one SA-Fock build. Default 150. -*/
-        options.add_int("REKS_GVB_NK_MAX_GRAD", 150);
-        /*- Secondary miniTRAH ceiling: outer Newton (macro) iterations per episode.
-            Default 10. -*/
-        options.add_int("REKS_GVB_NK_MAX_MACRO", 10);
-        /*- Lanczos steps per miniTRAH macro-iteration, one operator application each.
-            Default 20. -*/
-        options.add_int("REKS_GVB_NK_MAX_INNER", 20);
-        /*- Finite-difference step of the miniTRAH Hessian action, measured at episode entry from
-            the gradient noise and the second-derivative scale when zero. Default 0.0. -*/
-        options.add_double("REKS_GVB_NK_FD_H", 0.0);
-        /*- miniTRAH success exit: leave the episode once ||g_orb||_F / nmo falls below this
-            multiple of D_CONVERGENCE. Default 0.5. -*/
-        options.add_double("REKS_GVB_NK_EXIT_FACTOR", 0.5);
         /*- SUBSECTION Fractional Occupation UHF/UKS -*/
 
         /*- The iteration to start fractionally occupying orbitals (or 0 for no fractional occupation) -*/

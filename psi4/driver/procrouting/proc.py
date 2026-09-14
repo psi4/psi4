@@ -55,7 +55,7 @@ from ..p4util.exceptions import (
     ValidationError,
     docs_table_link,
 )
-from ..p4util.python_helpers import _parse_mo_swaps, _apply_mo_swaps, _window_to_swaps
+from ..p4util.python_helpers import _apply_mo_swaps, _window_to_swaps
 
 #from psi4.driver.molutil import *
 from ..qcdb.basislist import corresponding_basis
@@ -2157,12 +2157,7 @@ def scf_helper(name, post_scf=True, **kwargs):
         Ca_in = old_wfn.Ca_subset("SO", subset_label)
         Cb_in = old_wfn.Cb_subset("SO", subset_label)
 
-        swaps_spec = core.get_option('SCF', 'GUESS_MO_SWAPS').strip()
         window = core.get_option('SCF', 'GUESS_ACTIVE_WINDOW') if reks_guess else []
-        if window and swaps_spec:
-            raise ValidationError(
-                "GUESS_ACTIVE_WINDOW and GUESS_MO_SWAPS are both set; the READ guess takes "
-                "one reordering. Keep the window and drop the swaps, or the reverse.")
         if window:
             dest = scf_wfn.get_active_mo_indices()
             swaps = _window_to_swaps(window, dest, old_wfn.nalpha(), Ca_in.coldim()[0])
@@ -2171,12 +2166,6 @@ def scf_helper(name, post_scf=True, **kwargs):
                 _apply_mo_swaps(Cb_in, swaps)
             core.print_out(f"  GUESS READ: active window {list(window)} -> MO columns {dest} "
                            f"(swaps {swaps})\n")
-        elif swaps_spec:
-            swaps = _parse_mo_swaps(swaps_spec, old_wfn.nalpha())
-            _apply_mo_swaps(Ca_in, swaps)
-            if Cb_in is not Ca_in:
-                _apply_mo_swaps(Cb_in, swaps)
-            core.print_out(f"  GUESS READ: applied MO column swaps {swaps}\n")
 
         if old_wfn.molecule().schoenflies_symbol() != scf_molecule.schoenflies_symbol():
             raise ValidationError("Cannot compute projection of different symmetries.")
@@ -2381,8 +2370,8 @@ def scf_helper(name, post_scf=True, **kwargs):
                 "# D. optimization from the file saved in B\n"
                 f"    psi4.optimize('{name}', restart_file='orbitals.npy')\n"
                 "\n"
-                "# Tip. Reorder MOs into the active space\n"
-                "    psi4.set_options({'guess_mo_swaps': 'LUMO LUMO+1'})")
+                "# Tip. Choose the guess MOs that fill the active space, in column order\n"
+                "    psi4.set_options({'guess_active_window': ['HOMO', 'LUMO+1']})")
         core.print_out(f"\n !!!  Unable to find file {read_filename}, defaulting to SAD guess. !!!\n\n")
         core.set_local_option('SCF', 'GUESS', 'SAD')
         sad_basis_list = core.BasisSet.build(scf_wfn.molecule(), "ORBITAL",

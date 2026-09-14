@@ -41,7 +41,7 @@ namespace reks {
 
 /// GVB-DIIS Newton step for one rotation, built here in this order:
 ///   CurvatureProvider::prepare  -> per-block tables of h_ii
-///   assemble_B                  -> B = -h/2 + gamma (+ ipr)
+///   assemble_B                  -> B = -h/2 + gamma
 ///   DenominatorPolicy::shape    -> denom = -max(|B|, B_floor)
 ///   raw_step                    -> A / denom
 ///
@@ -57,8 +57,7 @@ namespace reks {
 /// GLOBAL MOs (Fdiag_a[ai], Fdiag_b[ai]).
 enum class Block { AA, CA, CV, AV };
 
-/// Pure-curvature inputs: excludes the additive corrections (gamma, ipr)
-/// added in assemble_B.
+/// Pure-curvature inputs: excludes the additive gamma correction added in assemble_B.
 struct CurvatureInputs {
     const std::vector<std::vector<double>>* F_MO_diag_a_L = nullptr;
     const std::vector<std::vector<double>>* F_MO_diag_b_L = nullptr;
@@ -198,26 +197,20 @@ class Composite1eProvider final : public CurvatureProvider {
     }
 };
 
-/// Additive B corrections. gamma_aa/gamma_ca may be null (no correction
-/// supplied); ipr_diag_aa is always length n_rot, zero-filled when IPR is off.
+/// Additive B corrections. gamma_aa/gamma_ca may be null (no correction supplied).
 struct BAssemblyInputs {
     const std::vector<double>* gamma_aa = nullptr;
     const std::vector<double>* gamma_ca = nullptr;
-    const std::vector<double>* ipr_diag_aa = nullptr;
 };
 
-/// B = -h/2 plus the per-pair additive corrections.
-/// Association is left-to-right: ((B_1e + gamma) + ipr). Reordering changes the
-/// floating-point result. AA adds ipr = -ipr_diag_aa/2; gamma enters unscaled.
+/// B = -h/2 plus the per-pair gamma correction; gamma enters unscaled.
 inline double assemble_B(Block b, int idx, double h_diag, const BAssemblyInputs& corr) {
     const double B_1e = -h_diag / 2.0;
     switch (b) {
         case Block::AA: {
             const auto* g = corr.gamma_aa;
-            const auto* p = corr.ipr_diag_aa;
             double gamma = (g && idx < static_cast<int>(g->size())) ? (*g)[idx] : 0.0;
-            double ipr = (p && idx < static_cast<int>(p->size())) ? -0.5 * (*p)[idx] : 0.0;
-            return B_1e + gamma + ipr;
+            return B_1e + gamma;
         }
         case Block::CA: {
             const auto* g = corr.gamma_ca;

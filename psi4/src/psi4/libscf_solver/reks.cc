@@ -30,7 +30,6 @@
 #include "reks_arch.h"
 #include "reks_diis_step.h"
 #include "reks_objectives.h"
-#include "reks_minres.h"
 #include "reks_si.h"
 #include "reks_rdm.h"
 #include "reks_naturals.h"
@@ -61,7 +60,6 @@
 #include <set>
 #include <cassert>
 #include <chrono>
-#include <random>
 #include <tuple>
 #include <cstdio>
 #include <cstdlib>
@@ -472,7 +470,7 @@ void REKS::guess() {
             "  REKS READ: WARNING -- %s irrep %d: %d of %d loaded MOs were linearly "
             "dependent in the current AO metric and were dropped; refilled from the\n"
             "    canonical orthogonalizer. Columns after the first drop shifted, so the\n"
-            "    active-window layout may no longer match guess_mo_swaps.\n",
+            "    active-window layout may no longer match guess_active_window.\n",
             label, h, n_loaded - kept, n_loaded);
     };
     for (int h = 0; h < nirrep_; ++h) {
@@ -631,17 +629,8 @@ void REKS::finalize() {
         for (int e = 0; e < n_extra; ++e)
             e_extra.push_back(reel_.E_L[sa_cassette_.n_catalog_microstates() + e]);
         reks::report::print_sa_energy_decomposition(
-            sa_cassette_, e_config, e_extra,
-            energies_["REKS SA"], energies_["IPR Penalty"], energies_["VV10"]);
+            sa_cassette_, e_config, e_extra, energies_["REKS SA"], energies_["VV10"]);
     }
-
-    print_ipr_final_diagnostic();
-
-    const double pr_min = active_pr_min();
-    if (pr_min >= 0.0 && reports(2))
-        outfile->Printf("  [PR] final: PR_min=%.6f over %d active MOs (%s populations)\n",
-                        pr_min, static_cast<int>(active_mo_indices_.size()),
-                        ipr_method_.c_str());
 
     if (use_gvb_diis_ && gvb_verdict_trips_ > 0 && reports(4))
         outfile->Printf("  [GVB-VERDICT] iter=%d rollbacks=%d best_gorb=%.3e\n", iteration_,
@@ -921,14 +910,11 @@ SharedMatrix REKS::build_generalized_fock() const {
         outfile->Printf("  Max active-virtual asymmetry: %.6e\n", max_asym_av);
     }
 
-    // IPR delocalization penalty (no-op when lambda_ipr_ == 0).
-    add_ipr_contribution_to_F_gen(F_gen);
-
     timer_off("REKS: build_generalized_fock");
     return F_gen;
 }
 
-void REKS::build_F_acc_MO(bool core_rows_only) {
+void REKS::build_F_acc_MO() {
     timer_on("REKS: build_F_acc_MO");
 
     const int  n_active = sa_cassette_.n_active_orbitals();
@@ -975,18 +961,8 @@ void REKS::build_F_acc_MO(bool core_rows_only) {
     double** Aap = F_acc_AO->pointer(0);
     double** Amp = reel_.F_acc_MO->pointer(0);
     // T(nso x nmo) = F_AO(nso x nso) C(nso x nmo); F_acc_MO(nmo x nmo) = C^T T.
-    // core_rows_only limits the second product to the first Ncore_ rows of F_acc_MO;
-    // rows past Ncore_ keep their previous values. Cost: 2*Ncore_*nso*(nso+nmo) vs
-    // 2*nso*nmo*(nso+Ncore_) for the full-width product.
-    if (core_rows_only) {
-        if (Ncore_ > 0) {
-            C_DGEMM('T', 'N', Ncore_, N, N, 1.0, Cp[0], Mn, Aap[0], N, 0.0, Tp[0], N);
-            C_DGEMM('N', 'N', Ncore_, Mn, N, 1.0, Tp[0], N, Cp[0], Mn, 0.0, Amp[0], Mn);
-        }
-    } else {
-        C_DGEMM('N', 'N', N, Mn, N, 1.0, Aap[0], N, Cp[0], Mn, 0.0, Tp[0], N);
-        C_DGEMM('T', 'N', Mn, Mn, N, 1.0, Cp[0], Mn, Tp[0], N, 0.0, Amp[0], Mn);
-    }
+    C_DGEMM('N', 'N', N, Mn, N, 1.0, Aap[0], N, Cp[0], Mn, 0.0, Tp[0], N);
+    C_DGEMM('T', 'N', Mn, Mn, N, 1.0, Cp[0], Mn, Tp[0], N, 0.0, Amp[0], Mn);
 
     timer_off("REKS: build_F_acc_MO");
 }
@@ -994,487 +970,6 @@ void REKS::build_F_acc_MO(bool core_rows_only) {
 double REKS::compute_full_gradient_norm(SharedMatrix F_gen, reks::GradientBlocks* blocks) const {
     return reks::orbital_gradient_norm(F_gen->pointer(0), active_mo_indices_, Ncore_, nmopi_[0],
                                        blocks);
-}
-
-int REKS::nk_n_rot() const {
-    const int nmo = Ca_->colspi()[0];
-    const int n_act = static_cast<int>(active_mo_indices_.size());
-    const int first_virt = (n_act > 0) ? active_mo_indices_.back() + 1 : Ncore_;
-    return reks::OrbitalDIISEngine::n_nonred(Ncore_, n_act, nmo - first_virt);
-}
-
-std::vector<int> REKS::nk_fon_active_set() const {
-    // Same bound test the micro-solver masks its convergence check with
-    // (reks_fon_solver.h boundary_masking), over the fon_blocks_ order of capture_all_fons().
-    const double upper = fon_micro_cfg_.upper_bound;
-    std::vector<int> out;
-    for (const auto& blk : fon_blocks_) {
-        const double lower = reks_fon_lower_[blk.gen] >= 0.0 ? reks_fon_lower_[blk.gen] : 1e-8;
-        for (double f : fon_vector(blk.s, blk.gen)) {
-            if (f >= upper - 1e-10) out.push_back(1);
-            else if (f <= lower + 1e-10) out.push_back(-1);
-            else out.push_back(0);
-        }
-    }
-    return out;
-}
-
-bool REKS::reduced_gradient_at(const std::vector<double>& kappa, const NKCurvature& curv,
-                               std::vector<double>& g_out, std::vector<double>* denom_out,
-                               bool commit) {
-    const int nmo = Ca_->colspi()[0];
-
-    // Probe state: everything else in reel_ is rebuilt below.
-    SharedMatrix Ca_save = Ca_->clone();
-    const auto fon_save = capture_all_fons();
-    const auto active_set_base = nk_fon_active_set();
-    const bool had_swaps_save = gvb_diis_had_swaps_;
-    const int fon_swaps_save = gvb_fon_step_swaps_;
-
-    Ca_->copy(orbital_diis_.apply_rotation(nk_Ca_anchor_, kappa, active_mo_indices_, Ncore_, nmo));
-
-    // form_D: occupied-column cache and base densities at the displaced orbitals.
-    C_occ_cache_ = Ca_subset("SO", "OCC");
-    build_base_densities();
-    form_Da_from_core();
-
-    // form_G: SA Focks at the displaced orbitals, then the FON re-minimization that makes
-    // the gradient reduced. No SA-Fock rebuild follows the FON move.
-    nk_probe_gradient_only_ = (denom_out == nullptr);
-    build_sa_focks();
-    nk_probe_gradient_only_ = false;
-
-    compute_sa_energies();
-
-    // FON re-minimization: up to nk_fon_micro_ passes of gvb_fon_step(), stopping early once
-    // the FON move is below 1e-10. The FON left by pass k is the pass-k+1 reference.
-    auto fon_before = capture_all_fons();
-    for (int fon_micro = 0; fon_micro < nk_fon_micro_; ++fon_micro) {
-        gvb_fon_step();
-        auto fon_after = capture_all_fons();
-        double dn = 0.0;
-        for (size_t b = 0; b < fon_after.size() && b < fon_before.size(); ++b)
-            for (size_t i = 0; i < fon_after[b].size() && i < fon_before[b].size(); ++i)
-                dn = std::max(dn, std::abs(fon_after[b][i] - fon_before[b][i]));
-        fon_before = std::move(fon_after);
-        if (dn < 1e-10) break;
-    }
-
-    // Probe path (denom_out == nullptr) needs only the core rows of F_acc_MO.
-    build_F_acc_MO(/*core_rows_only=*/denom_out == nullptr);
-
-    {
-        SharedMatrix F_gen = build_generalized_fock();
-        // Null denom_out is gradient-only: build_sa_focks() ran with need_full_mo_diag()
-        // false, so reel_.F_MO_diag_*_L is valid over [Ncore, Ncore + n_act) and zero elsewhere.
-        orbital_diis_.compute_newton_rotation(
-            F_gen, reel_.F_MO_diag_a_L, reel_.F_MO_diag_b_L, reel_.C_L, sa_cassette_,
-            active_mo_indices_, Ncore_, nmo, curv.gamma_aa, curv.gamma_ca, iteration_,
-            curv.ipr_diag_aa, &g_out, denom_out, /*narrate=*/false);
-    }  // F_gen released here: build_generalized_fock owns a single workspace
-
-    // Usability: a column swap or a FON active-set move puts g_plus in a different problem
-    // than g0. gvb_fon_step() zeroes its swap counter on entry, so a positive count is this
-    // probe's own.
-    const bool usable = (gvb_fon_step_swaps_ == 0) && (nk_fon_active_set() == active_set_base);
-
-    // commit=true leaves orbitals, FON and reel_ at the probe's point; commit=false
-    // restores them below, recomputing the weights derived from FON.
-    if (!commit) {
-        Ca_->copy(Ca_save);
-        restore_all_fons(fon_save);
-        compute_weighting_factors();
-        gvb_diis_had_swaps_ = had_swaps_save;
-        gvb_fon_step_swaps_ = fon_swaps_save;
-    }
-
-    return usable;
-}
-
-bool REKS::nk_Hv(const std::vector<double>& v, const std::vector<double>& g0, const SharedMatrix& Ghat,
-                 double h, const NKCurvature& curv, std::vector<double>& Hv_out) {
-    const int n = static_cast<int>(v.size());
-    const double vnorm = C_DNRM2(v.size(), const_cast<double*>(v.data()), 1);
-    if (vnorm == 0.0) {
-        Hv_out.assign(n, 0.0);
-        return true;
-    }
-
-    std::vector<double> kappa(n);
-    const double scale = h / vnorm;
-    for (int i = 0; i < n; ++i) kappa[i] = scale * v[i];
-
-    std::vector<double> g_plus;
-    if (!reduced_gradient_at(kappa, curv, g_plus, nullptr)) return false;
-
-    // Chart correction, without which the operator is not symmetric and Lanczos is invalid.
-    // The difference above is taken in the local chart C_anchor exp(K(kappa)), whose exponential
-    // differential adds a purely antisymmetric term to the fixed-chart Hessian:
-    //   J_ij = H_ij + (1/2) <g0, [E_j, E_i]>,  E_pq = e_p e_q^T - e_q e_p^T
-    //   (S v)_i = (1/2) [Ghat, V]_(p_i, q_i),  V = unpack(v),  Ghat = unpack(g0)
-    const int nmo = Ca_->colspi()[0];
-    const int n_act_nk = static_cast<int>(active_mo_indices_.size());
-    const int fv = (n_act_nk > 0) ? active_mo_indices_.back() + 1 : Ncore_;  // first virtual
-    const int nv = nmo - fv;
-    auto Vmat = std::make_shared<Matrix>("nk chart direction", nmo, nmo);
-    reks::OrbitalDIISEngine::unpack_kappa_to_K(v, Vmat, active_mo_indices_, Ncore_, nmo);
-    // Ghat and Vmat are skew, so (Ghat Vmat)^T = Vmat Ghat and the commutator is P - P^T.
-    //
-    // Both are built by unpack_kappa_to_K: [[A, B], [-B^T, 0]] over O = [0, fv) and
-    // V = [fv, nmo), (V,V) block identically zero. Blockwise product needs three GEMMs,
-    //   W_OO = Ag Av - Bg Bv^T,   W_OV = Ag Bv,   W_VO = -Bg^T Av,
-    // dropping W_VV = -Bg^T Bv (unused by pack_K_to_kappa).
-    // The sub-blocks are used in place with lda = nmo; W is written into Vmat's own storage
-    // only after Vmat has been read, so no aliasing.
-    auto Wmat = std::make_shared<Matrix>("nk chart commutator", nmo, nmo);
-    {
-        double** Gp = Ghat->pointer(0);
-        double** Vp = Vmat->pointer(0);
-        double** W = Wmat->pointer(0);
-        // W_OO = Ag Av - Bg Bv^T
-        if (fv > 0) {
-            C_DGEMM('N', 'N', fv, fv, fv, 1.0, Gp[0], nmo, Vp[0], nmo, 0.0, W[0], nmo);
-            if (nv > 0)
-                C_DGEMM('N', 'T', fv, fv, nv, -1.0, &Gp[0][fv], nmo, &Vp[0][fv], nmo, 1.0,
-                        W[0], nmo);
-        }
-        if (fv > 0 && nv > 0) {
-            // W_OV = Ag Bv
-            C_DGEMM('N', 'N', fv, nv, fv, 1.0, Gp[0], nmo, &Vp[0][fv], nmo, 0.0, &W[0][fv], nmo);
-            // W_VO = -Bg^T Av
-            C_DGEMM('T', 'N', nv, fv, fv, -1.0, &Gp[0][fv], nmo, Vp[0], nmo, 0.0, &W[fv][0], nmo);
-        }
-    }
-    double** Wp = Wmat->pointer(0);
-    // Antisymmetrise over the blocks pack_K_to_kappa reads; (V,V) stays zero (W_VV unused).
-    for (int p = 0; p < fv; ++p) {
-        Wp[p][p] = 0.0;
-        for (int q = p + 1; q < nmo; ++q) {
-            const double w = Wp[p][q] - Wp[q][p];
-            Wp[p][q] = +w;
-            Wp[q][p] = -w;
-        }
-    }
-    std::vector<double> chart;
-    reks::OrbitalDIISEngine::pack_K_to_kappa(Wmat, chart, active_mo_indices_, Ncore_, nmo);
-
-    Hv_out.resize(n);
-    const double inv = vnorm / h;
-    for (int i = 0; i < n; ++i) Hv_out[i] = inv * (g_plus[i] - g0[i]) - 0.5 * chart[i];
-    return true;
-}
-
-double REKS::gvb_step_norm(SharedMatrix Ca_prev, const SharedMatrix& SC) const {
-    const int N = Ca_->colspi()[0];
-    if (!Ca_prev || Ca_prev->colspi()[0] != N || Ca_prev->rowspi()[0] != Ca_->rowspi()[0])
-        return -1.0;
-    // U = Ca_prev^T (S Ca_) is the MO-basis map between the two iterates; its skew part is the
-    // first-order generator of the movement, exact while U is near identity. Assumes
-    // SC = S*Ca_ for the current Ca_.
-    // Every non-redundant rotation pair carries at least one occupied index, so only the
-    // occupied rows and columns of U are formed: P = U[O, :] and Q = U[:, O] over
-    // O = [0, n_occ). A pair with both indices in O appears in both orders inside P; a pair
-    // with one virtual index appears once and counts twice.
-    const int nso = Ca_->rowspi()[0];
-    const int n_occ = active_mo_indices_.empty() ? Ncore_ : active_mo_indices_.back() + 1;
-    double** Cprev = Ca_prev->pointer(0);
-    double** SCp = SC->pointer(0);
-    std::vector<double> P(static_cast<size_t>(n_occ) * N);
-    std::vector<double> Q(static_cast<size_t>(N) * n_occ);
-    C_DGEMM('T', 'N', n_occ, N, nso, 1.0, Cprev[0], N, SCp[0], N, 0.0, P.data(), N);
-    C_DGEMM('T', 'N', N, n_occ, nso, 1.0, Cprev[0], N, SCp[0], N, 0.0, Q.data(), n_occ);
-
-    double sum = 0.0;
-    for (int p = 0; p < n_occ; ++p) {
-        const double* Pp = P.data() + static_cast<size_t>(p) * N;
-        for (int q = 0; q < n_occ; ++q) {
-            if (p == q || (p < Ncore_ && q < Ncore_)) continue;
-            const double d = 0.5 * (Pp[q] - Q[static_cast<size_t>(q) * n_occ + p]);
-            sum += d * d;
-        }
-        for (int q = n_occ; q < N; ++q) {
-            const double d = 0.5 * (Pp[q] - Q[static_cast<size_t>(q) * n_occ + p]);
-            sum += 2.0 * d * d;
-        }
-    }
-    // |K1|_F/sqrt(2) is the norm of the equivalent packed non-redundant step.
-    return std::sqrt(0.5 * sum);
-}
-
-std::vector<double> REKS::nk_fon_kkt_multipliers() const {
-    const auto flags = nk_fon_active_set();
-    std::vector<double> out;
-    for (const auto& blk : fon_blocks_) {
-        const auto gv = reks::REKSGradientEngine::compute_fon_gradient(
-            blk.s, blk.gen, sa_cassette_, reel_.fon_state[blk.s], reel_.E_L);
-        out.insert(out.end(), gv.begin(), gv.end());
-    }
-    for (size_t i = 0; i < out.size(); ++i)
-        if (i >= flags.size() || flags[i] == 0) out[i] = 0.0;
-    return out;
-}
-
-bool REKS::nk_run_episode(const NKCurvature& curv, const std::vector<double>& denom_live) {
-    const int n = nk_n_rot();
-    const int nmo = Ca_->colspi()[0];
-    // Frobenius-norm gate equivalent to the RMS gate gvb_d_conv_ (gorb_rms(x) = x/nmo).
-    const double gate_fro = gvb_d_conv_ * static_cast<double>(nmo);
-
-    auto norm2 = [](const std::vector<double>& a) {
-        return C_DNRM2(a.size(), const_cast<double*>(a.data()), 1);
-    };
-
-    // Preconditioner M = 2|denom| over all four blocks, floored at 1e-3 of its largest entry:
-    // the same shaped denominator the engine divides its own Newton step by, so H k = -g is
-    // solved in the sign the step is taken in.
-    std::vector<double> minv(n);
-    double d_max = 0.0;
-    for (double d : denom_live) d_max = std::max(d_max, std::abs(d));
-    for (int i = 0; i < n; ++i)
-        minv[i] = 1.0 / (2.0 * std::max(std::abs(denom_live[i]), 1e-3 * d_max));
-
-    // Episode frame: its own anchor and its own kappa, applied by the episode itself through
-    // the packing and the Pade rotation the matvec uses. Ca_ref_, orbital_diis_cum_kappa_ and
-    // orbital_runtime_active_ are untouched, so the frame is the same on both DIIS
-    // formulations. The anchor moves to every accepted point, so the frame origin kappa_ep
-    // stays at zero and is the point the outer loop linearizes at.
-    nk_Ca_anchor_ = Ca_->clone();
-    SharedMatrix nk_Ca_entry = Ca_->clone();
-    const std::vector<double> kappa_ep(n, 0.0);
-    nk_grad_evals_ = 0;
-    const char* abort_reason = "";
-
-    auto grad_at = [&](const std::vector<double>& k, std::vector<double>& g) {
-        ++nk_grad_evals_;
-        return reduced_gradient_at(k, curv, g, nullptr);
-    };
-
-    // Every probe leaves Ca_ and the relaxed FON at the point it evaluated, so an episode that
-    // does not land has to put both back: re-anchoring on the entry orbitals and taking one
-    // gradient there restores the pair.
-    auto discard = [&](const char* why) {
-        nk_Ca_anchor_ = nk_Ca_entry;
-        std::vector<double> g_back;
-        grad_at(kappa_ep, g_back);
-        if (reports(4))
-            outfile->Printf("  [GVB-NK] iter=%d episode DISCARDED (%s, %d gradients)\n",
-                            iteration_, why, nk_grad_evals_);
-        return false;
-    };
-
-    // Entry gradient on the probe path: the residual, rho and the exit test then all read the
-    // one map every finite difference below is taken of.
-    std::vector<double> g0;
-    const bool g0_ok = grad_at(kappa_ep, g0);
-    double ng = norm2(g0);
-    const double ng_entry = ng;
-
-    // Finite-difference step h = 2 sqrt(sigma_g / T_scale), the one-sided optimum under
-    // gradient noise (Gill, P. E. et al. Practical Optimization; Academic Press: London,
-    // 1981; section 8.6). Measured here unless REKS_GVB_NK_FD_H > 0.
-    double fd_h = nk_fd_h_;
-    double sigma_g = 0.0, T_scale = 0.0, hv_norm = 0.0, eta_floor = 0.0;
-    if (g0_ok && !(fd_h > 0.0)) {
-        std::vector<double> g0b;
-        if (grad_at(kappa_ep, g0b)) {
-            std::vector<double> dg(n);
-            for (int i = 0; i < n; ++i) dg[i] = g0b[i] - g0[i];
-            sigma_g = norm2(dg);
-        }
-        std::mt19937_64 rng(20260727ULL);
-        std::uniform_real_distribution<double> uni(-1.0, 1.0);
-        std::vector<double> v(n);
-        for (int i = 0; i < n; ++i) v[i] = uni(rng);
-        const double vs = norm2(v);
-        for (int i = 0; i < n; ++i) v[i] /= vs;
-        const double hT = 1.0e-3;
-        std::vector<double> k1(n), k2(n), g1, g2;
-        for (int i = 0; i < n; ++i) {
-            k1[i] = hT * v[i];
-            k2[i] = 2.0 * hT * v[i];
-        }
-        if (grad_at(k1, g1) && grad_at(k2, g2)) {
-            std::vector<double> d2(n), d1(n);
-            for (int i = 0; i < n; ++i) d2[i] = (g2[i] - 2.0 * g1[i] + g0[i]) / (hT * hT);
-            for (int i = 0; i < n; ++i) d1[i] = (g1[i] - g0[i]) / hT;
-            T_scale = norm2(d2);
-            hv_norm = norm2(d1);
-        }
-        const double sigma = (sigma_g > 0.0) ? sigma_g
-                                             : std::numeric_limits<double>::epsilon() * ng;
-        if (T_scale > 0.0) fd_h = 2.0 * std::sqrt(sigma / T_scale);
-        // Relative error of one matvec at fd_h; floors the Krylov forcing term.
-        if (hv_norm > 0.0) eta_floor = 2.0 * std::sqrt(sigma * T_scale) / hv_norm;
-    }
-
-    if (!g0_ok) abort_reason = "entry-probe-unusable";
-    else if (!(fd_h > 0.0)) abort_reason = "fd-step-unmeasured";
-
-    // Outer inexact-Newton loop on g(kappa) = 0 with a trust region on the step norm.
-    double eta_prev = 0.5;
-    double ng_prev = ng;
-    double delta = 0.5;
-    int macro = 0;
-    int macros_run = 0;
-    int n_reject = 0;
-    bool model_rejected = false;
-    bool accepted_any = false;
-
-    for (; abort_reason[0] == '\0' && macro < nk_max_macro_; ++macro) {
-        if (gorb_rms(ng) < nk_exit_factor_ * gvb_d_conv_) {
-            abort_reason = "gate";
-            break;
-        }
-        if (nk_grad_evals_ >= nk_max_grad_) {
-            abort_reason = "max-grad";
-            break;
-        }
-
-        ++macros_run;
-
-        // Eisenstat-Walker choice 2 (Eisenstat, S. C.; Walker, H. F. SIAM J. Sci. Comput. 1996,
-        // 17, 16-32, eq. 2.6 and section 3.1) with the anti-oversolve safeguard, a 0.5 ceiling
-        // tightened from their 0.9, the last-step guard of Kelley, C. T. (Solving Nonlinear
-        // Equations with Newton's Method; SIAM: Philadelphia, 2003) and the finite-difference
-        // noise floor.
-        double eta = 0.5;
-        if (macro > 0) {
-            const double r = ng / ng_prev;
-            eta = 0.9 * r * r;
-            if (0.9 * eta_prev * eta_prev > 0.1) eta = std::max(eta, 0.9 * eta_prev * eta_prev);
-            eta = std::min(eta, 0.5);
-        }
-        eta = std::min(0.5, std::max(eta, 0.5 * gate_fro / ng));
-        eta = std::max(eta, eta_floor);
-
-        int n_unusable = 0;
-        int n_starved = 0;
-
-        // Base point of the chart correction in nk_Hv. g0 is fixed until the macro-iteration
-        // accepts a step, so the unpacking is done once here instead of once per matvec.
-        auto Ghat = std::make_shared<Matrix>("nk chart gradient", nmo, nmo);
-        reks::OrbitalDIISEngine::unpack_kappa_to_K(g0, Ghat, active_mo_indices_, Ncore_, nmo);
-
-        // An unusable direction or an exhausted gradient budget returns a zero Hv: minres_tr
-        // reads it as no curvature and the loop breaks right after (n_starved/n_unusable below).
-        auto Hv = [&](const double* v, double* out) {
-            if (nk_grad_evals_ >= nk_max_grad_) {
-                ++n_starved;
-                for (int i = 0; i < n; ++i) out[i] = 0.0;
-                return;
-            }
-            std::vector<double> vv(v, v + n), hv;
-            const bool ok = nk_Hv(vv, g0, Ghat, fd_h, curv, hv);
-            ++nk_grad_evals_;
-            if (ok) {
-                for (int i = 0; i < n; ++i) out[i] = hv[i];
-            } else {
-                ++n_unusable;
-                for (int i = 0; i < n; ++i) out[i] = 0.0;
-            }
-        };
-
-        reks::MinresResult res =
-            reks::minres_tr(n, g0.data(), Hv, minv.data(), eta, delta, nk_max_inner_);
-
-        std::vector<double> g_new;
-        const bool try_ok = grad_at(res.k, g_new);
-        const double ng_new = try_ok ? norm2(g_new) : ng;
-
-        const double pred = ng - res.resid_2norm;
-        const double act = ng - ng_new;
-        const double rho = (try_ok && pred > 0.0) ? act / pred : -1.0;
-        const bool accepted = (rho > 0.0);
-
-        if (reports(4))
-            outfile->Printf(
-                "  [GVB-NK] iter=%d macro=%d eta=%.2e resid=%.3e nmv=%d delta=%.3e "
-                "rho=%+.4f |g| %.6e -> %.6e %s\n",
-                iteration_, macro, eta, res.resid_2norm, res.n_matvec, delta, rho, ng, ng_new,
-                accepted ? "ACCEPT" : "reject");
-
-        // A rejected macro-iteration means the quadratic model disagreed with the measured
-        // reduction; n_reject counts rejections over the whole episode, never reset on an
-        // accept (Conn, A. R. et al. Trust-Region Methods; SIAM: Philadelphia, 2000; section 6.4).
-        if (!accepted) ++n_reject;
-        if (n_reject >= nk_max_reject_) {
-            abort_reason = "model-reject";
-            model_rejected = true;
-            break;
-        }
-
-        ng_prev = ng;
-        if (accepted) {
-            // Re-anchor on the accepted point: the finite difference is taken about the frame
-            // origin, so the next macro-iteration starts from a frame whose origin is the point
-            // it linearizes at. Composing the rotations keeps this exact.
-            nk_Ca_anchor_ = orbital_diis_.apply_rotation(nk_Ca_anchor_, res.k,
-                                                         active_mo_indices_, Ncore_, nmo);
-            g0 = g_new;
-            ng = ng_new;
-            eta_prev = eta;
-            accepted_any = true;
-        }
-
-        // Two-tier expansion on a boundary step: near-exact model agreement means the radius,
-        // not the model, limits the step (Conn, A. R. et al. Trust-Region Methods; SIAM:
-        // Philadelphia, 2000; section 17.1 allows [2, 4]).
-        if (rho < 0.25)
-            delta *= 0.5;
-        else if (rho > 0.9 && res.hit_radius)
-            delta *= 4.0;
-        else if (rho > 0.75 && res.hit_radius)
-            delta *= 2.0;
-        // Delta_0 = min(||k_newton||, 0.5): the first solve runs at the standing cap, so its
-        // step is the unconstrained Newton step whenever that is shorter (Conn, A. R. et al.
-        // Trust-Region Methods; SIAM: Philadelphia, 2000).
-        if (macro == 0 && accepted) delta = std::min(res.step_norm, 0.5);
-
-        if (n_starved > 0) {
-            abort_reason = "max-grad";
-            break;
-        }
-        if (n_unusable > 0) {
-            abort_reason = "probe-unusable";
-            break;
-        }
-    }
-    if (abort_reason[0] == '\0') abort_reason = "max-macro";
-
-    // Closing probe at the frame origin, which re-anchoring has left standing on the last
-    // accepted point (or on the entry point if nothing was accepted). Unconditional: every
-    // probe overwrites reel_, G_ and the single F_gen_ workspace. Full build, not gradient-only:
-    // the latter fills the per-microstate MO Fock diagonal over the active block alone, not all
-    // of nmo.
-    std::vector<double> g_final, denom_final;
-    reduced_gradient_at(kappa_ep, curv, g_final, &denom_final, true);
-    ++nk_grad_evals_;
-    const double ng_final = norm2(g_final);
-
-    if (!accepted_any) return discard(abort_reason);
-
-    // A model the trust region kept rejecting is no basis for keeping the steps it accepted
-    // before it broke: the episode is discarded whole, not landed on its last accepted point.
-    if (model_rejected) return discard(abort_reason);
-
-    // Ca_ and the relaxed FON already stand at the accepted kappa (closing probe);
-    // epsilon_a_ takes the diagonal of the freshly assembled coupling Fock.
-    assemble_F_reks_MO();
-    {
-        double** Fmo = reel_.F_reks_MO->pointer(0);
-        double* eps_a = epsilon_a_->pointer(0);
-        for (int i = 0; i < nmo; ++i) eps_a[i] = Fmo[i][i];
-        epsilon_b_->copy(*epsilon_a_);
-    }
-    find_occupation();
-
-    if (reports(4))
-        outfile->Printf(
-            "  [GVB-NK] iter=%d episode LANDED (%s): macros=%d gradients=%d "
-            "|g|_F %.6e -> %.6e (rms %.3e -> %.3e)\n",
-            iteration_, abort_reason, macros_run, nk_grad_evals_, ng_entry, ng_final,
-            gorb_rms(ng_entry), gorb_rms(ng_final));
-    return true;
 }
 
 void REKS::print_orbitals() {
@@ -1996,16 +1491,6 @@ void REKS::combined_step() {
             "combined_step: gradient engine joint size " + std::to_string(gh.N) +
             " != combined_step joint size " + std::to_string(N) +
             "; engine/host FON layout mismatch.");
-
-    // IPR penalty Hessian (gradient already routed through F_gen).
-    add_ipr_contribution_to_hessian(gh.H, N);
-
-    if (reports(4) && lambda_ipr_ > 0.0) {
-        double g_orb_max = 0.0;
-        for (int i = 0; i < n_rot; ++i)
-            g_orb_max = std::max(g_orb_max, std::abs(gh.g[i]));
-        print_ipr_iteration_diagnostic(iteration_, g_orb_max);
-    }
 
     // x_current = [kappa=0..., FON blocks in (s, gen) order...].
     std::vector<double> x_current(N, 0.0);
@@ -3055,28 +2540,6 @@ void REKS::reks_common_init() {
             "REKS requires C1 symmetry, but the molecule has " + std::to_string(nirrep_) +
             " irreps. Add 'symmetry c1' to the molecule.", false);
 
-    lambda_ipr_ = options_.get_double("REKS_DELOC_IPR_PENALTY");
-    ipr_method_ = options_.get_str   ("REKS_DELOC_IPR_METHOD");
-    if (lambda_ipr_ < 0.0)
-        reks::report::input_error("REKS_DELOC_IPR_PENALTY must be >= 0.", false);
-
-    ipr_prev_ = -1.0;
-    ipr_prevprev_ = -1.0;
-    ipr_guard_streak_ = 0;
-    ipr_guard_streak_start_ipr_ = -1.0;
-    ipr_guard_disabled_ = false;
-    ipr_guard_streak_limit_ = options_.get_int("REKS_DELOC_IPR_GUARD_STREAK_LIMIT");
-
-    // S^{1/2} + AO->atom maps; built unconditionally since PR diagnostics print
-    // regardless of lambda_ipr_.
-    build_ipr_static_data();
-    if (lambda_ipr_ > 0.0 && reports(4)) {
-        outfile->Printf("\n  === REKS IPR Penalty ===\n");
-        outfile->Printf("  [IPR] init: method=%s lambda=%.3e nso=%d n_atoms=%d\n",
-                        ipr_method_.c_str(), lambda_ipr_,
-                        static_cast<int>(ao2atom_.size()), n_atoms_ipr_);
-    }
-
     orbital_guard_.set_adaptive(options_.get_bool("LEVEL_SHIFT_ADAPT"));
 
     if (!options_["REKS"].has_changed()) {
@@ -3801,25 +3264,6 @@ void REKS::reks_common_init() {
         gvb_e_conv_ = options_.get_double("E_CONVERGENCE");
         gvb_scf_maxiter_ = options_.get_int("MAXITER");
         gvb_gate_streak_req_ = options_.get_int("REKS_GVB_GATE_STREAK");
-        nk_enabled_      = options_.get_bool("REKS_GVB_NK");
-        nk_trigger_      = options_.get_int("REKS_GVB_NK_TRIGGER");
-        nk_min_landings_ = options_.get_int("REKS_GVB_NK_MIN_LANDINGS");
-        nk_max_reject_   = options_.get_int("REKS_GVB_NK_MAX_REJECT");
-        nk_fon_micro_    = options_.get_int("REKS_GVB_NK_FON_MICRO");
-        nk_require_active_fon_ = options_.get_bool("REKS_GVB_NK_REQUIRE_ACTIVE_FON");
-        nk_max_grad_     = options_.get_int("REKS_GVB_NK_MAX_GRAD");
-        nk_max_macro_    = options_.get_int("REKS_GVB_NK_MAX_MACRO");
-        nk_max_inner_    = options_.get_int("REKS_GVB_NK_MAX_INNER");
-        nk_fd_h_         = options_.get_double("REKS_GVB_NK_FD_H");
-        nk_exit_factor_  = options_.get_double("REKS_GVB_NK_EXIT_FACTOR");
-        nk_trigger_streak_ = 0;
-        nk_trigger_streak_max_ = 0;
-        nk_episode_done_ = false;
-        nk_grad_evals_ = 0;
-        gvb_prev_Ca_.reset();
-        gvb_step_norm_ = -1.0;
-        gvb_prev_step_norm_ = -1.0;
-        gvb_prev_gorb_ = -1.0;
         // The adjudication band is the quadratic-model energy of one Newton step at
         // curvature guard_band_B, the guard's own threshold.
         outcome_guard_.configure(options_.get_double("E_CONVERGENCE"), dcfg.fon_branch_tol,
@@ -4237,7 +3681,7 @@ void REKS::build_sa_focks() {
         ScopedStage _ss_jk(reports(4) ? &scf_iter_times_ : nullptr, "jk_compute_sa");
         reks::scf::build_jk_cache(
             sa_cassette_, reel_, Ncore_, active_mo_indices_, Ca_, C_occ_cache_,
-            *jk_, *functional_, J_, K_, wK_, G_, need_full_mo_diag());
+            *jk_, *functional_, J_, K_, wK_, G_, /*need_full_diag=*/use_gvb_diis_);
     }
 
     // Closed-shell RV grid sweep: needed for pure-GGA virt-virt XC (folds Va_
@@ -4278,7 +3722,7 @@ void REKS::build_sa_focks() {
         reks::scf::build_microstate_xc(
             reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_,
             uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, reel_.C_L,
-            /*need_diag=*/need_full_mo_diag(),
+            /*need_diag=*/use_gvb_diis_,
             /*mo_lo=*/0, /*mo_width=*/reel_.Ca_fock_transform->colspi()[0],
             /*want_v_acc=*/true);
     }
@@ -4302,7 +3746,7 @@ void REKS::build_sa_focks() {
         // transform basis.
         reks::scf::build_sa_focks_MO(
             reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_, *jk_, H_,
-            reel_.D_core, /*need_full_diag=*/need_full_mo_diag(),
+            reel_.D_core, /*need_full_diag=*/use_gvb_diis_,
             /*mo_lo=*/0, /*mo_width=*/reel_.Ca_fock_transform->colspi()[0]);
     }
 
@@ -4797,7 +4241,6 @@ void REKS::compute_sa_energies() {
 void REKS::gvb_fon_step() {
     timer_on("REKS: gvb_fon_step");
     ScopedStage _ss_gfs(reports(4) ? &scf_iter_times_ : nullptr, "gvb_fon_step");
-    gvb_fon_step_swaps_ = 0;
 
     // A computed microstate energy carries E_nuc: a near-zero first-active-microstate
     // energy means compute_sa_energies has not run yet.
@@ -4890,7 +4333,6 @@ void REKS::gvb_fon_step() {
                     eps[i_idx] = eps[j_idx];
                     eps[j_idx] = e_tmp;
                     gvb_diis_had_swaps_ = true;
-                    ++gvb_fon_step_swaps_;
                     any_swap = true;
                     if (n_sec > 1) reflect_pair(orbs[0], orbs[1], p);
                 }
@@ -5096,7 +4538,6 @@ void REKS::gvb_fon_step() {
             Ca_->set(row, j_idx, tmp);
         }
         gvb_diis_had_swaps_ = true;
-        ++gvb_fon_step_swaps_;
         reflect_pair(orbs[0], orbs[1], p);
     }
 
@@ -5303,17 +4744,14 @@ void REKS::report_convergence_quality() {
     set_scalar_variable("REKS QUALITY BASIN FIRES",
                         static_cast<double>(outcome_guard_.b_fire_count()));
     set_scalar_variable("REKS QUALITY GRAZING", grazing ? 1.0 : 0.0);
-    set_scalar_variable("REKS QUALITY NK TRIGGER STREAK",
-                        static_cast<double>(nk_trigger_streak_max_));
 
     if (reports(4)) {
         static const char* kRung[] = {"ARMED", "RETAIN", "FALLBACK"};
         outfile->Printf(
             "  [QUALITY] iter=%d gorb_fro=%.3e gorb_rms=%.3e landings=%d trips=%d rung=%s "
-            "basin_fires=%d crossing=%s nk_streak_max=%d nk_grad_evals=%d\n",
+            "basin_fires=%d crossing=%s\n",
             iteration_, gorb_fro, rms, gvb_landing_count_, gvb_verdict_trips_, kRung[rung],
-            outcome_guard_.b_fire_count(), grazing ? "GRAZING" : "CLEAN", nk_trigger_streak_max_,
-            nk_grad_evals_);
+            outcome_guard_.b_fire_count(), grazing ? "GRAZING" : "CLEAN");
     }
 }
 
@@ -5622,31 +5060,6 @@ void REKS::form_F() {
         gvb_diis_gorb_norm_ = compute_full_gradient_norm(F_gen_, &gblocks);
         gvb_report_witness_ = GvbReportWitness::CURRENT;
 
-        // Stall signature: nk_signature holds when gvb_step_norm_ < kStepCollapse *
-        // gvb_prev_step_norm_ and gvb_diis_gorb_norm_ > kStepCollapse * gvb_prev_gorb_
-        // while gorb_rms >= gvb_d_conv_. Sampled every active iteration -- a rewind
-        // moves the orbitals back a full step, so it breaks the streak on its own.
-        constexpr double kStepCollapse = 0.6;
-        gvb_step_norm_ = gvb_step_norm(gvb_prev_Ca_, SC);
-        if (!gvb_prev_Ca_ || gvb_prev_Ca_->rowspi() != Ca_->rowspi() ||
-            gvb_prev_Ca_->colspi() != Ca_->colspi())
-            gvb_prev_Ca_ = Ca_->clone();
-        else
-            gvb_prev_Ca_->copy(Ca_);
-
-        const bool nk_sample = (gvb_step_norm_ >= 0.0) && (gvb_prev_step_norm_ > 0.0) &&
-                               (gvb_prev_gorb_ > 0.0);
-        const bool nk_signature =
-            nk_sample && gorb_rms(gvb_diis_gorb_norm_) >= gvb_d_conv_ &&
-            gvb_step_norm_ < kStepCollapse * gvb_prev_step_norm_ &&
-            gvb_diis_gorb_norm_ > kStepCollapse * gvb_prev_gorb_;
-        nk_trigger_streak_ = nk_signature ? nk_trigger_streak_ + 1 : 0;
-        nk_trigger_streak_max_ = std::max(nk_trigger_streak_max_, nk_trigger_streak_);
-        if (gvb_step_norm_ >= 0.0) {
-            gvb_prev_step_norm_ = gvb_step_norm_;
-            gvb_prev_gorb_ = gvb_diis_gorb_norm_;
-        }
-
         // Frame handles only: the verdict path passes ctx to restart(). The build inputs are
         // filled in the solve branch, which a null step skips.
         reks::StepContext ctx;
@@ -5713,8 +5126,8 @@ void REKS::form_F() {
         // Trajectory verdict on the step just applied: VerdictMonitor rewinds to the best iterate
         // on a ||g_orb|| increase beyond rho and escalates a rewind streak to a restart;
         // CycleMonitor restarts the base map on a no-progress stall or an ORB cap-streak.
-        // Pre-step directives (basin transition, orbital swap, IPR basin guard) are evaluated
-        // before the review and compose rewind-before-restart.
+        // Pre-step directives (basin transition, orbital swap) are evaluated before the
+        // review and compose rewind-before-restart.
         if (!s_adjudicated) {
             reks::TrajectoryView traj;
             traj.iteration = iteration_;
@@ -5726,8 +5139,7 @@ void REKS::form_F() {
             traj.last_rollback_iter = ctrl_state_.last_rollback_iter();
             traj.energy_descent = outcome_guard_.energy_descent();
 
-            reks::MonitorAction pre = diis_controller_.pre_step_directive(
-                swap_detected, ipr_basin_guard_prestep(), basin_fire);
+            reks::MonitorAction pre = diis_controller_.pre_step_directive(swap_detected, basin_fire);
             const reks::ResolvedAction act = diis_controller_.review(traj);
 
             // Quiescence ladder: past the restart budget, monitor verdicts escalate
@@ -5735,7 +5147,7 @@ void REKS::form_F() {
             // newest vector (damped base map) -- the surviving history breaks the rewind
             // replay. FALLBACK: once a landing recurs on an unchanged best in RETAIN, DIIS
             // keeps running with monitor verdicts discarded until convergence or MAXITER.
-            // Structural directives (basin transition, swap, IPR) stay live throughout.
+            // Structural directives (basin transition, swap) stay live throughout.
             reks::QuiesceInputs qin;
             qin.rung = ctrl_state_.rung();
             qin.quiesced = outcome_guard_.budget_exhausted();
@@ -5832,94 +5244,12 @@ void REKS::form_F() {
             outcome_guard_.on_capture(gvb_best_E_, gvb_best_gorb_);
         }
 
-        if (reports(4) && lambda_ipr_ > 0.0) {
-            double** Fg_ptr = F_gen_->pointer(0);
-            int n_act_loc = static_cast<int>(active_mo_indices_.size());
-            double g_orb_max = 0.0;
-            for (int i = 0; i < n_act_loc; ++i)
-                for (int j = i + 1; j < n_act_loc; ++j) {
-                    int ai = active_mo_indices_[i];
-                    int aj = active_mo_indices_[j];
-                    double g = -2.0 * (Fg_ptr[ai][aj] - Fg_ptr[aj][ai]);
-                    g_orb_max = std::max(g_orb_max, std::abs(g));
-                }
-            print_ipr_iteration_diagnostic(iteration_, g_orb_max);
-        }
-
         if (!gvb_null_step_) {
             // Collapsed solve through the active adapter: build payload + error, store,
             // extrapolate (else base map), apply -- CFM diagonalizes F^opt, ORB accumulates
             // kappa for the deferred expm rotation.
             std::vector<double> gamma_aa, gamma_ca;
             compute_gamma_vectors(gamma_aa, gamma_ca);
-            std::vector<double> ipr_diag_aa;
-            ipr_hessian_diag_aa(ipr_diag_aa);
-
-            // Two independent stall signatures open the episode: nk_trigger_streak_ counts
-            // consecutive iterations whose step collapses faster than the gradient (flat
-            // stall); gvb_landing_count_ counts rollbacks (a limit cycle). A rollback
-            // resets nk_trigger_streak_.
-            const bool nk_stall = nk_trigger_streak_ >= nk_trigger_;
-            const bool nk_cycle = gvb_landing_count_ >= nk_min_landings_;
-
-            // miniTRAH episode, at most one per SCF, on the same side of ctx.F_gen as the
-            // probe. A landing sets gvb_null_step_ (the accepted point persists) and
-            // re-anchors the engine, whose history the episode invalidated.
-            if (nk_enabled_ && !nk_episode_done_ && (nk_stall || nk_cycle)) {
-                const NKCurvature curv{gamma_aa, gamma_ca, ipr_diag_aa};
-                std::vector<double> denom_live;
-                orbital_diis_.compute_newton_rotation(
-                    F_gen_, reel_.F_MO_diag_a_L, reel_.F_MO_diag_b_L, reel_.C_L, sa_cassette_,
-                    active_mo_indices_, Ncore_, nmo, gamma_aa, gamma_ca, iteration_,
-                    ipr_diag_aa, nullptr, &denom_live, /*narrate=*/false);
-
-                // The probe relaxes the FON at every displaced geometry, so the map the finite
-                // difference samples is g_orb(kappa, n*(kappa)) and its Jacobian is the Schur
-                // complement H_oo - H_of H_ff^-1 H_fo. An active FON bound pins n*, killing
-                // dn*/dkappa and leaving H_oo alone; with none active the correction is live.
-                // A weakly active bound is the worst of both: it breaks strict complementary
-                // slackness, and with it the linearity the Krylov method assumes.
-                double kkt_min = std::numeric_limits<double>::max();
-                for (double m : nk_fon_kkt_multipliers())
-                    if (m != 0.0) kkt_min = std::min(kkt_min, std::abs(m));
-                const bool has_active_bound = kkt_min != std::numeric_limits<double>::max();
-                const bool kkt_ok = nk_require_active_fon_
-                                        ? (has_active_bound && kkt_min >= 1e-3)
-                                        : (!has_active_bound || kkt_min >= 1e-3);
-
-                if (reports(4))
-                    outfile->Printf(
-                        "  [GVB-NK] iter=%d TRIGGER(%s) streak=%d landings=%d step_norm=%.3e "
-                        "gorb_rms=%.3e kkt_min=%.3e %s\n",
-                        iteration_, nk_stall ? (nk_cycle ? "stall+cycle" : "stall") : "cycle",
-                        nk_trigger_streak_, gvb_landing_count_, gvb_step_norm_,
-                        gorb_rms(gvb_diis_gorb_norm_),
-                        (kkt_min == std::numeric_limits<double>::max()) ? 0.0 : kkt_min,
-                        kkt_ok ? "ENTER" : "BLOCKED (no strictly active FON bound)");
-
-                // A blocked entry costs no Fock build and is not an episode; it only spends
-                // the streak.
-                if (!kkt_ok) nk_trigger_streak_ = 0;
-                bool landed = false;
-                if (kkt_ok) {
-                    nk_episode_done_ = true;
-                    landed = nk_run_episode(curv, denom_live);
-                }
-
-                if (landed) {
-                    gvb_null_step_ = true;
-                    ctx.Ncore = Ncore_;
-                    diis_controller_.active()->restart(ctx);
-                    ctrl_state_.on_landing_or_restart(iteration_);
-                    gvb_prev_did_extrap_ = false;
-                    orbital_cap_fired_this_iter_ = false;
-                    nk_trigger_streak_ = 0;
-                    gvb_report_pair(gvb_report_witness_);
-                    timer_off("REKS: gvb_diis_step");
-                    timer_off("REKS: form_F");
-                    return;
-                }
-            }
 
             std::vector<double> fon_dbg;
             if (reports(4) && !orbital_runtime_active_) fon_dbg = n_fon_vector();
@@ -5934,7 +5264,6 @@ void REKS::form_F() {
             ctx.nmo               = nmo;
             ctx.gamma_aa          = &gamma_aa;
             ctx.gamma_ca          = &gamma_ca;
-            ctx.ipr_diag_aa       = &ipr_diag_aa;
             ctx.SC                = SC;
             ctx.F_reks_MO         = reel_.F_reks_MO;
             ctx.reel_F_reks       = reel_.F_reks;
@@ -6013,10 +5342,6 @@ void REKS::form_F() {
             }
         }
         outfile->Printf(" max_ca=%.6f max_av=%.6f\n", max_ca, max_av);
-
-        const double pr_min = active_pr_min();
-        if (pr_min >= 0.0)
-            outfile->Printf("  [PR] iter=%d PR_min=%.6f\n", iteration_, pr_min);
     }
 
     if (reports(5)) {
@@ -6477,7 +5802,7 @@ void REKS::form_C_read_guess_update() {
 }
 
 // SAD-guess branch returns the RHF-style component energy of Da_; the converged
-// branch returns the SA total E_total = E_SA + E_pen + vv10 (E_SA = sum_L C_L E_L),
+// branch returns the SA total E_total = E_SA + vv10 (E_SA = sum_L C_L E_L),
 // or the stand-on-best override when armed.
 double REKS::compute_E() {
     if (sad_ && iteration_ <= 0) {
@@ -6561,8 +5886,7 @@ double REKS::compute_E() {
     }
 
     double dashD_E = scalar_variable("-D Energy");
-    double E_pen   = compute_ipr_penalty_energy();
-    double E_total = E_SA + E_pen + vv10_E_rv_;
+    double E_total = E_SA + vv10_E_rv_;
 
     energies_["Nuclear"]      = nuclearrep_;
     energies_["One-Electron"] = one_electron_E;
@@ -6570,14 +5894,12 @@ double REKS::compute_E() {
     energies_["XC"]           = xc_E;
     energies_["-D"]           = dashD_E;
     energies_["REKS SA"]      = E_SA;
-    energies_["IPR Penalty"]  = E_pen;
     energies_["VV10"]         = vv10_E_rv_;
     energies_["Total Energy"] = E_total;
 
     if (reports(5)) {
         outfile->Printf("\n  === REKS State-Averaged Energy ===\n");
         outfile->Printf("  E_SA    = %20.12f\n", E_SA);
-        outfile->Printf("  E_pen   = %20.12f\n", E_pen);
         outfile->Printf("  E_total = %20.12f\n", E_total);
     }
 
@@ -7663,455 +6985,6 @@ std::shared_ptr<REKS> REKS::c1_deep_copy(std::shared_ptr<BasisSet> basis) {
     if (X_) reks_wfn->X_->remove_symmetry(X_, SO2AO);
 
     return reks_wfn;
-}
-
-// IPR delocalization penalty:
-//   E_pen  = lambda * sum_i sum_A p_A(i)^2
-//   p_A(i) = sum_{mu in A} Ctil[mu,i]^2,  Ctil = S^{1/2} * Ca[:, active]
-
-void REKS::build_ipr_static_data() {
-    if (!S_)
-        throw PSIEXCEPTION("[IPR] S_ not allocated");
-    if (nirrep_ != 1)
-        throw PSIEXCEPTION("[IPR] requires c1 symmetry (nirrep_=1)");
-
-    S_half_ = S_->clone();
-    S_half_->set_name("S^{1/2} for IPR penalty");
-    S_half_->power(0.5, 1.0e-12);
-
-    int nso = basisset_->nbf();
-    ao2atom_.resize(nso);
-    for (int mu = 0; mu < nso; ++mu)
-        ao2atom_[mu] = basisset_->function_to_center(mu);
-
-    n_atoms_ipr_ = molecule_->natom();
-    atom_to_ao_.assign(n_atoms_ipr_, std::vector<int>());
-    for (int mu = 0; mu < nso; ++mu)
-        atom_to_ao_[ao2atom_[mu]].push_back(mu);
-}
-
-void REKS::compute_loewdin_populations(
-    std::vector<std::vector<double>>& p_A,
-    std::vector<std::vector<double>>& a_A) const {
-    timer_on("REKS: compute_loewdin_populations");
-
-    int nso    = basisset_->nbf();
-    int n_act  = static_cast<int>(active_mo_indices_.size());
-    int npairs = n_act * (n_act - 1) / 2;
-
-    auto Ca_act = std::make_shared<Matrix>("Ca_active", nso, n_act);
-    double** Cap      = Ca_->pointer(0);
-    double** Ca_act_p = Ca_act->pointer(0);
-    for (int mu = 0; mu < nso; ++mu)
-        for (int i = 0; i < n_act; ++i)
-            Ca_act_p[mu][i] = Cap[mu][active_mo_indices_[i]];
-
-    // Reuse the memo when the active columns are bit-identical to the last build.
-    if (ipr_pop_Ca_act_ && ipr_pop_Ca_act_->rowdim(0) == nso &&
-        ipr_pop_Ca_act_->coldim(0) == n_act) {
-        double** Cached = ipr_pop_Ca_act_->pointer(0);
-        bool same = true;
-        for (int mu = 0; mu < nso && same; ++mu)
-            for (int i = 0; i < n_act; ++i)
-                if (Ca_act_p[mu][i] != Cached[mu][i]) { same = false; break; }
-        if (same) {
-            p_A = ipr_pop_p_A_;
-            a_A = ipr_pop_a_A_;
-            timer_off("REKS: compute_loewdin_populations");
-            return;
-        }
-    }
-
-    // W = S^{1/2}*Ca (LOWDIN -> Ctil) or S*Ca (MULLIKEN).
-    auto W = std::make_shared<Matrix>("W (IPR)", nso, n_act);
-    double** Wp = W->pointer(0);
-
-    const bool use_lowdin = (ipr_method_ == "LOWDIN");
-    if (use_lowdin) {
-        double** Sh = S_half_->pointer(0);
-        C_DGEMM('N', 'N', nso, n_act, nso,
-                1.0, Sh[0], nso,
-                     Ca_act_p[0], n_act,
-                0.0, Wp[0], n_act);
-    } else {
-        double** Sp = S_->pointer(0);
-        C_DGEMM('N', 'N', nso, n_act, nso,
-                1.0, Sp[0], nso,
-                     Ca_act_p[0], n_act,
-                0.0, Wp[0], n_act);
-    }
-
-    p_A.assign(n_act, std::vector<double>(n_atoms_ipr_, 0.0));
-    a_A.assign(npairs, std::vector<double>(n_atoms_ipr_, 0.0));
-
-    for (int A = 0; A < n_atoms_ipr_; ++A) {
-        for (int mu : atom_to_ao_[A]) {
-            if (use_lowdin) {
-                for (int i = 0; i < n_act; ++i) {
-                    double wi = Wp[mu][i];
-                    p_A[i][A] += wi * wi;
-                }
-                int idx = 0;
-                for (int i = 0; i < n_act; ++i) {
-                    double wi = Wp[mu][i];
-                    for (int j = i + 1; j < n_act; ++j) {
-                        a_A[idx][A] += wi * Wp[mu][j];
-                        ++idx;
-                    }
-                }
-            } else {
-                for (int i = 0; i < n_act; ++i) {
-                    p_A[i][A] += Ca_act_p[mu][i] * Wp[mu][i];
-                }
-                int idx = 0;
-                for (int i = 0; i < n_act; ++i) {
-                    for (int j = i + 1; j < n_act; ++j) {
-                        a_A[idx][A] += 0.5 * (Ca_act_p[mu][i] * Wp[mu][j]
-                                            + Ca_act_p[mu][j] * Wp[mu][i]);
-                        ++idx;
-                    }
-                }
-            }
-        }
-    }
-
-    // Closure invariant: sum_A p_A(i) = 1 for every active MO.
-    for (int i = 0; i < n_act; ++i) {
-        double s = 0.0;
-        for (int A = 0; A < n_atoms_ipr_; ++A) s += p_A[i][A];
-        if (std::abs(s - 1.0) > 1.0e-6) {
-            timer_off("REKS: compute_loewdin_populations");
-            throw PSIEXCEPTION(
-                "[IPR] population closure failed for active MO; "
-                "basis or S_half_ is corrupt");
-        }
-    }
-
-    ipr_pop_Ca_act_ = Ca_act;
-    ipr_pop_p_A_    = p_A;
-    ipr_pop_a_A_    = a_A;
-    timer_off("REKS: compute_loewdin_populations");
-}
-
-// Participation ratio of an active MO over the atomic populations p_A(i):
-//   PR_i = 1 / sum_A p_A(i)^2
-// Runs from 1 (all population on one centre) to n_atoms (even spread).
-double REKS::active_pr_min() const {
-    const int n_act = static_cast<int>(active_mo_indices_.size());
-    if (n_act == 0 || n_atoms_ipr_ == 0 || !S_half_) return -1.0;
-
-    std::vector<std::vector<double>> p_A, a_A;
-    compute_loewdin_populations(p_A, a_A);
-
-    double pr_min = -1.0;
-    for (int i = 0; i < n_act; ++i) {
-        double s2 = 0.0;
-        for (int A = 0; A < n_atoms_ipr_; ++A) s2 += p_A[i][A] * p_A[i][A];
-        if (s2 <= 0.0) return -1.0;
-        const double pr = 1.0 / s2;
-        if (pr_min < 0.0 || pr < pr_min) pr_min = pr;
-    }
-    return pr_min;
-}
-
-double REKS::compute_ipr_penalty_energy() const {
-    if (lambda_ipr_ == 0.0) {
-        last_ipr_total_ = 0.0;
-        last_ipr_epen_  = 0.0;
-        return 0.0;
-    }
-    std::vector<std::vector<double>> p_A, a_A;
-    compute_loewdin_populations(p_A, a_A);
-
-    int n_act = static_cast<int>(active_mo_indices_.size());
-    double ipr = 0.0;
-    for (int i = 0; i < n_act; ++i)
-        for (int A = 0; A < n_atoms_ipr_; ++A)
-            ipr += p_A[i][A] * p_A[i][A];
-
-    last_ipr_total_ = ipr;
-    last_ipr_epen_  = lambda_ipr_ * ipr;
-    return last_ipr_epen_;
-}
-
-void REKS::add_ipr_contribution_to_F_gen(SharedMatrix F_gen) const {
-    if (lambda_ipr_ == 0.0) return;
-
-    std::vector<std::vector<double>> p_A, a_A;
-    compute_loewdin_populations(p_A, a_A);
-
-    int n_act = static_cast<int>(active_mo_indices_.size());
-    double** Fg = F_gen->pointer(0);
-
-    // Transpose entry [q,p] uses p_A(q), not p_A(p): the fill is asymmetric.
-    // Diagonal stays zero (no shift of orbital energies).
-    double gmax = 0.0;
-    int idx = 0;
-    for (int i = 0; i < n_act; ++i) {
-        for (int j = i + 1; j < n_act; ++j) {
-            int mi = active_mo_indices_[i];
-            int mj = active_mo_indices_[j];
-            double fij = 0.0, fji = 0.0;
-            for (int A = 0; A < n_atoms_ipr_; ++A) {
-                double a = a_A[idx][A];
-                fij += p_A[i][A] * a;
-                fji += p_A[j][A] * a;
-            }
-            fij *= 2.0 * lambda_ipr_;
-            fji *= 2.0 * lambda_ipr_;
-            Fg[mi][mj] += fij;
-            Fg[mj][mi] += fji;
-            double g = -2.0 * (fij - fji);
-            gmax = std::max(gmax, std::abs(g));
-            ++idx;
-        }
-    }
-    last_ipr_gmax_ = gmax;
-}
-
-void REKS::add_ipr_contribution_to_hessian(
-    std::vector<double>& hess, int N) const {
-
-    if (lambda_ipr_ == 0.0) return;
-
-    std::vector<std::vector<double>> p_A, a_A;
-    compute_loewdin_populations(p_A, a_A);
-
-    int n_act = static_cast<int>(active_mo_indices_.size());
-    int n_rot = n_act * (n_act - 1) / 2;
-    if (n_rot == 0) return;
-
-    // IPR penalty Hessian in the orbital-rotation basis (rows/cols = active pairs
-    // (p<q)):
-    //   Hess[(pq),(rs)] = lambda * sum_A (H1 + H2)
-    //   H1 = first-order-squared term (8 * a_pq * a_rs * Kronecker pattern)
-    //   H2 = exp(K) second-order curvature term (double commutator)
-    // M_A(i,j) below unifies the two population kinds: p_A on the diagonal, a_A
-    // off-diagonal.
-
-    // Pair index for i<j on a flat upper-triangle row-major layout.
-    auto pidx = [n_act](int i, int j) {
-        return i * n_act - i * (i + 1) / 2 + (j - i - 1);
-    };
-    auto Mget = [&](int A, int i, int j) -> double {
-        if (i == j) return p_A[i][A];
-        return (i < j) ? a_A[pidx(i, j)][A] : a_A[pidx(j, i)][A];
-    };
-
-    for (int p = 0; p < n_act; ++p) {
-        for (int q = p + 1; q < n_act; ++q) {
-            int row = pidx(p, q);
-            for (int r = 0; r < n_act; ++r) {
-                for (int s = r + 1; s < n_act; ++s) {
-                    int col = pidx(r, s);
-                    if (col < row) continue;
-
-                    double H1 = 0.0, H2 = 0.0;
-                    for (int A = 0; A < n_atoms_ipr_; ++A) {
-                        double apq = a_A[pidx(p, q)][A];
-                        double ars = a_A[pidx(r, s)][A];
-
-                        // H^{(1)} = 8 * a_pq * a_rs * (d_pr + d_qs - d_ps - d_qr)
-                        double sign = static_cast<double>(
-                            (p == r) - (p == s) + (q == s) - (q == r));
-                        H1 += 8.0 * apq * ars * sign;
-
-                        // H^{(2)}, the exp(K) second-order term
-                        // sum_i P^{ii} ([[P,E_pq],E_rs] + [[P,E_rs],E_pq])^{ii}: the
-                        // double commutator symmetrized over both orderings of the
-                        // rotation pair. G1 is the (r,s) ordering, G2 the (p,q)
-                        // ordering; G1 == G2 when (p,q) == (r,s).
-                        //   G1 = d_ps M(r,q) - d_pr M(s,q) + d_qs M(p,r) - d_qr M(p,s)
-                        //   G2 = d_sq M(r,p) + d_rq M(p,s) - d_sp M(r,q) - d_rp M(q,s)
-                        double G1 = 0.0;
-                        if (p == s) G1 += Mget(A, r, q);
-                        if (p == r) G1 -= Mget(A, s, q);
-                        if (q == s) G1 += Mget(A, p, r);
-                        if (q == r) G1 -= Mget(A, p, s);
-
-                        double G2 = 0.0;
-                        if (s == q) G2 += Mget(A, r, p);
-                        if (r == q) G2 += Mget(A, p, s);
-                        if (s == p) G2 -= Mget(A, r, q);
-                        if (r == p) G2 -= Mget(A, q, s);
-
-                        H2 += 2.0 * G1 * (p_A[q][A] - p_A[p][A])
-                            + 2.0 * G2 * (p_A[s][A] - p_A[r][A]);
-                    }
-
-                    double Hpq_rs = lambda_ipr_ * (H1 + H2);
-                    hess[row * N + col] += Hpq_rs;
-                    if (row != col)
-                        hess[col * N + row] += Hpq_rs;
-                }
-            }
-        }
-    }
-}
-
-void REKS::ipr_hessian_diag_aa(std::vector<double>& diag_out) const {
-    int n_act = static_cast<int>(active_mo_indices_.size());
-    int n_rot = n_act * (n_act - 1) / 2;
-    diag_out.assign(n_rot, 0.0);
-    if (lambda_ipr_ == 0.0 || n_rot == 0) return;
-
-    // N = n_rot packs the active-active Hessian block densely; [idx][idx] is
-    // then the per-pair IPR curvature.
-    std::vector<double> H(static_cast<size_t>(n_rot) * n_rot, 0.0);
-    add_ipr_contribution_to_hessian(H, n_rot);
-    for (int idx = 0; idx < n_rot; ++idx)
-        diag_out[idx] = H[static_cast<size_t>(idx) * n_rot + idx];
-}
-
-void REKS::print_ipr_iteration_diagnostic(int iter, double g_orb_max) const {
-    int n_act = static_cast<int>(active_mo_indices_.size());
-
-    std::vector<std::vector<double>> p_A, a_A;
-    compute_loewdin_populations(p_A, a_A);
-    double ipr_tot = 0.0;
-    for (int i = 0; i < n_act; ++i)
-        for (int A = 0; A < n_atoms_ipr_; ++A)
-            ipr_tot += p_A[i][A] * p_A[i][A];
-    last_ipr_total_ = ipr_tot;
-
-    double ipr_can_ref = (n_atoms_ipr_ > 0)
-                         ? static_cast<double>(n_act) / n_atoms_ipr_
-                         : 0.0;
-    double ipr_loc_ref = 0.5 * static_cast<double>(n_act);
-    double threshold   = 0.5 * (ipr_can_ref + ipr_loc_ref);
-    const char* basin  = (ipr_tot < threshold) ? "CAN" : "LOC";
-
-    double lam   = lambda_ipr_;
-    double E_pen = lam * ipr_tot;
-    double gmax  = last_ipr_gmax_;
-    double ratio = (g_orb_max > 1e-15) ? (gmax / g_orb_max) : 0.0;
-
-    outfile->Printf(
-        "  [IPR] iter=%d lambda=%.3e IPR=%.4f Epen=%.3e "
-        "|g|max=%.3e g/gSA=%.2f basin=%s(can=%.3f loc=%.3f)\n",
-        iter, lam, ipr_tot, E_pen, gmax, ratio,
-        basin, ipr_can_ref, ipr_loc_ref);
-
-    if (catalog_.data) {
-        auto n_fon_vec = n_fon_vector();
-        auto m_fon_vec = m_fon_vector();
-        outfile->Printf("  [IPR] iter=%d n-FON=(", iter);
-        for (size_t k = 0; k < n_fon_vec.size(); ++k)
-            outfile->Printf("%.6f%s", n_fon_vec[k],
-                            k + 1 < n_fon_vec.size() ? ", " : "");
-        outfile->Printf(") m-FON=(");
-        for (size_t k = 0; k < m_fon_vec.size(); ++k)
-            outfile->Printf("%.6f%s", m_fon_vec[k],
-                            k + 1 < m_fon_vec.size() ? ", " : "");
-        outfile->Printf(")\n");
-    }
-
-    if (reports(5) && catalog_.data) {
-        std::vector<int> mo_to_unit(n_act, -1);
-        for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active_gen(0).size()); ++u) {
-            int g = sa_cassette_.geminals_active_gen(0)[u];
-            for (int orb : sa_cassette_.geminal_templates()[g].orbitals) mo_to_unit[orb] = u;
-        }
-        int idx = 0;
-        for (int i = 0; i < n_act; ++i) {
-            for (int j = i + 1; j < n_act; ++j) {
-                double g = 0.0;
-                for (int A = 0; A < n_atoms_ipr_; ++A)
-                    g += (p_A[j][A] - p_A[i][A]) * a_A[idx][A];
-                g *= 4.0 * lam;
-                bool intra = (mo_to_unit[i] >= 0 &&
-                              mo_to_unit[i] == mo_to_unit[j]);
-                outfile->Printf(
-                    "    [IPR] iter=%d pair(%d,%d) %s g=%.3e\n",
-                    iter, active_mo_indices_[i], active_mo_indices_[j],
-                    intra ? "intra" : "cross", g);
-                ++idx;
-            }
-        }
-    }
-
-    // Warn only if penalty dominates SA pull (ratio>10) AND |g_IPR| is
-    // SCF-relevant (>1e-3 Ha) -- the absolute gate suppresses false alarms
-    // near convergence where g_SA -> 0.
-    if (ratio > 10.0 && gmax > 1.0e-3) {
-        outfile->Printf(
-            "  [IPR] WARNING iter=%d: g_IPR=%.3e > 10x g_SA -- "
-            "penalty may over-bias SCF.\n",
-            iter, gmax);
-    }
-}
-
-// IPR basin guard: IPR rising across three consecutive iterations, with the IPR past drift_lim,
-// means the accelerator is crossing the basin divide.
-//   can_ref   = n_act / n_atoms   (IPR of fully delocalized active MOs)
-//   loc_ref   = n_act / 2         (IPR of active MOs each localized on 2 atoms)
-//   drift_lim = can_ref + 0.6*(midpoint - can_ref), midpoint = (can_ref + loc_ref)/2
-bool REKS::ipr_basin_guard_prestep() {
-    bool ipr_guard_fires = false;
-    if (lambda_ipr_ > 0.0 && n_atoms_ipr_ > 0 && ipr_prevprev_ > 0.0 && !ipr_guard_disabled_) {
-        int    n_act_g   = static_cast<int>(active_mo_indices_.size());
-        double can_ref   = static_cast<double>(n_act_g) / n_atoms_ipr_;
-        double loc_ref   = 0.5 * static_cast<double>(n_act_g);
-        double midpoint  = 0.5 * (can_ref + loc_ref);
-        double drift_lim = can_ref + 0.6 * (midpoint - can_ref);
-
-        bool rising_3 = (ipr_prevprev_ < ipr_prev_) && (ipr_prev_ < last_ipr_total_);
-        bool in_zone  = (last_ipr_total_ > drift_lim);
-        ipr_guard_fires = rising_3 && in_zone;
-    }
-
-    // Streak fail-safe: ipr_guard_streak_limit_ fires with no net IPR drop => basin unreachable,
-    // disable.
-    if (ipr_guard_fires) {
-        if (ipr_guard_streak_ == 0) ipr_guard_streak_start_ipr_ = last_ipr_total_;
-        ipr_guard_streak_++;
-        if (ipr_guard_streak_ >= ipr_guard_streak_limit_ &&
-            last_ipr_total_ >= ipr_guard_streak_start_ipr_) {
-            ipr_guard_disabled_ = true;
-            ipr_guard_fires     = false;
-            if (reports(4))
-                outfile->Printf(
-                    "  [IPR-GUARD] iter=%d DISABLED: fired %d iters, IPR %.4f -> %.4f no net "
-                    "decrease. Target basin unreachable from this trajectory; letting SCF converge "
-                    "on its natural basin.\n",
-                    iteration_, ipr_guard_streak_, ipr_guard_streak_start_ipr_, last_ipr_total_);
-        }
-    } else {
-        ipr_guard_streak_           = 0;
-        ipr_guard_streak_start_ipr_ = -1.0;
-    }
-
-    if (ipr_guard_fires && reports(4))
-        outfile->Printf(
-            "  [IPR-GUARD] iter=%d trigger: IPR rising %.4f -> %.4f -> %.4f, in transition zone; "
-            "flushing DIIS history and using the raw base map\n",
-            iteration_, ipr_prevprev_, ipr_prev_, last_ipr_total_);
-
-    ipr_prevprev_ = ipr_prev_;
-    ipr_prev_     = last_ipr_total_;
-    return ipr_guard_fires;
-}
-
-void REKS::print_ipr_final_diagnostic() const {
-    if (!reports(2)) return;
-    if (lambda_ipr_ == 0.0) return;
-
-    int n_act = static_cast<int>(active_mo_indices_.size());
-    double ipr_can_ref = (n_atoms_ipr_ > 0)
-                         ? static_cast<double>(n_act) / n_atoms_ipr_
-                         : 0.0;
-    double ipr_loc_ref = 0.5 * static_cast<double>(n_act);
-
-    outfile->Printf("\n  === REKS IPR Penalty Final ===\n");
-    outfile->Printf("  [IPR] final: IPR_total=%.4f  (can_ref=%.3f, "
-                    "loc_ref=%.3f)\n",
-                    last_ipr_total_, ipr_can_ref, ipr_loc_ref);
-    outfile->Printf("  [IPR] final: E_pen=%.6e Ha (lambda=%.3e)\n",
-                    lambda_ipr_ * last_ipr_total_, lambda_ipr_);
-    const char* verdict =
-        (last_ipr_total_ < 0.5 * (ipr_loc_ref + ipr_can_ref))
-        ? "CANONICAL" : "LOCALIZED (WARNING)";
-    outfile->Printf("  [IPR] final: basin verdict = %s\n", verdict);
 }
 
 // [TIME] logging helpers. Sub-stages nest inside top-level stages -- the

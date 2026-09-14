@@ -135,12 +135,12 @@ void print_sa_pool(const studio::Cassette& sa_cassette);
 /// "=> SA-REKS Energy Decomposition <=": one row per config (and per runtime extra
 /// determinant) with weight, E(config) = sum_L C_L^{K} E_L, and w * E(config);
 /// the contributions sum to E[SA-REKS] = e_sa. `e_config` is parallel to
-/// sa_cassette.K_indices, `e_extra` parallel to the extra determinants. When e_pen or
-/// e_vv10 is nonzero, appends IPR-penalty / VV10 / Total-Energy reconciliation rows.
+/// sa_cassette.K_indices, `e_extra` parallel to the extra determinants. When e_vv10 is
+/// nonzero, appends VV10 / Total-Energy reconciliation rows.
 void print_sa_energy_decomposition(const studio::Cassette&    sa_cassette,
                                    const std::vector<double>& e_config,
                                    const std::vector<double>& e_extra,
-                                   double e_sa, double e_pen, double e_vv10);
+                                   double e_sa, double e_vv10);
 
 /// "SI pool": per SI cassette, a header (index, pool dim, method label via the
 /// cassette's OWN dim) and its K|config|definition table. A cassette whose config

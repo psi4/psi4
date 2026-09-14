@@ -199,78 +199,6 @@ class REKS : public HF {
                             const std::map<std::string, double>& bucket,
                             double phase_total_seconds) const;
 
-    SharedMatrix                      S_half_;           ///< S^{1/2}, built in reks_common_init
-    std::vector<int>                  ao2atom_;          ///< AO -> atom center
-    std::vector<std::vector<int>>     atom_to_ao_;       ///< inverse map
-    int                               n_atoms_ipr_ = 0;  ///< molecule_->natom()
-
-    double      lambda_ipr_ = 0.0;       ///< REKS_DELOC_IPR_PENALTY (constant over SCF)
-    std::string ipr_method_ = "LOWDIN";  ///< LOWDIN | MULLIKEN
-
-    /// Last-computed IPR diagnostics: total penalty, energy term, max gradient.
-    mutable double last_ipr_total_ = 0.0;
-    mutable double last_ipr_epen_  = 0.0;
-    mutable double last_ipr_gmax_  = 0.0;
-
-    /// Lowdin-population memo keyed on a clone of the active columns of Ca_:
-    /// p_A/a_A reused while those columns compare equal, recomputed when Ca_ rotates.
-    mutable SharedMatrix                          ipr_pop_Ca_act_;
-    mutable std::vector<std::vector<double>>      ipr_pop_p_A_;
-    mutable std::vector<std::vector<double>>      ipr_pop_a_A_;
-
-    /// Rolling IPR history (2-slot): previous and previous-previous iteration.
-    double ipr_prev_     = -1.0;
-    double ipr_prevprev_ = -1.0;
-
-    /// Streak fail-safe: guard disables itself when target basin is unreachable.
-    int    ipr_guard_streak_           = 0;
-    double ipr_guard_streak_start_ipr_ = -1.0;
-    bool   ipr_guard_disabled_         = false;
-    int    ipr_guard_streak_limit_     = 10;  ///< REKS_DELOC_IPR_GUARD_STREAK_LIMIT
-
-    /// Build S^{1/2}, ao2atom, atom_to_ao. Throws on non-c1 or singular S.
-    void build_ipr_static_data();
-
-    /// Loewdin populations + pair overlaps for current Ca.
-    ///   p_A[i][A] = sum_{mu in A} Ctil_{mu i}^2
-    ///   a_A[pair_idx(i,j)][A] = sum_{mu in A} Ctil_{mu i} Ctil_{mu j}  (upper-triangle)
-    /// LOWDIN uses Ctil = S^{1/2} * Ca; MULLIKEN uses the symmetric mixed-product form.
-    void compute_loewdin_populations(
-        std::vector<std::vector<double>>& p_A,
-        std::vector<std::vector<double>>& a_A) const;
-
-    /// Smallest active-MO participation ratio, PR_i = 1 / sum_A p_A(i)^2, over the
-    /// populations of compute_loewdin_populations. -1.0 when no active space is set.
-    double active_pr_min() const;
-
-    /// Return E_pen = lambda * IPR_total. Populates last_ipr_{total,epen}.
-    double compute_ipr_penalty_energy() const;
-
-    /// Add IPR contribution to the MO-basis generalized Fock active-active
-    /// block:  F_gen[p,q] += 2*lambda * sum_A p_A(p) * a_A(p,q).
-    void add_ipr_contribution_to_F_gen(SharedMatrix F_gen) const;
-
-    /// Add full IPR Hessian contribution (on- and off-diagonal) into hess
-    /// active-active block. hess is row-major [N x N] with N = n_rot +
-    /// sum_gen n_fon_gen[gen]; only [0..n_rot) x [0..n_rot) is touched.
-    void add_ipr_contribution_to_hessian(
-        std::vector<double>& hess, int N) const;
-
-    /// Diagonal of the active-active IPR Hessian, one entry per rotation pair
-    /// (p<q), in the same units as add_ipr_contribution_to_hessian.
-    void ipr_hessian_diag_aa(std::vector<double>& diag_out) const;
-
-    /// Per-iteration IPR diagnostic: summary line, plus n/m-FON line and, at report
-    /// level 5, the per-pair gradient dump.
-    void print_ipr_iteration_diagnostic(int iter, double g_orb_max) const;
-
-    /// Advances the IPR history/streak; returns true on a basin-divide crossing.
-    /// Never fires unless lambda_ipr > 0.
-    bool ipr_basin_guard_prestep();
-
-    /// Final summary after SCF convergence.
-    void print_ipr_final_diagnostic() const;
-
     /// Per-generation FON lower bound, indexed by generation (0=n, 1=m, 2=u, ...).
     /// reks_fon_lower_[g] >= 0 pins active generation-g geminal FONs to
     /// [reks_fon_lower_[g], 2]; < 0 disables. Set from REKS_<G>_FON options,
@@ -396,7 +324,6 @@ class REKS : public HF {
     bool gvb_diis_had_swaps_ = false;          ///< Prev-iter orbital swaps occurred
     int gvb_diis_start_ = 5;                   ///< First iteration to use F^g (burn-in with F_reks)
     bool gvb_fon_initialized_ = false;         ///< First gvb_fon_step() call sets FON=1.0
-    int gvb_fon_step_swaps_ = 0;               ///< Column swaps made by the last gvb_fon_step()
 
     /// Settings shared by both gvb_fon_step() micro-solves; block-local overrides are the
     /// per-generation lower bound and the history switch.
@@ -480,88 +407,10 @@ class REKS : public HF {
     /// Previous ORBITAL step's cap-fire flag.
     bool orbital_cap_fired_this_iter_ = false;
 
-    /// Norm of the packed non-redundant generator carrying the orbitals from the previous
-    /// GVB-DIIS iterate to the current one: K1 = (U - U^T)/2, U = Ca_prev^T S Ca_, masked to
-    /// the ca/cv/av/aa blocks. Same definition on both formulations: CFM's diagonalization
-    /// yields U directly; ORBITAL reads the first-order generator off the orbitals.
-    double gvb_step_norm(SharedMatrix Ca_prev, const SharedMatrix& SC) const;
-
-    SharedMatrix gvb_prev_Ca_;                     ///< previous iterate's orbitals
-    double gvb_step_norm_ = -1.0;                  ///< this iterate's step norm (-1 = no sample)
-    double gvb_prev_step_norm_ = -1.0;             ///< previous sample
-    double gvb_prev_gorb_ = -1.0;                  ///< ||g_orb||_F of the previous sample
-
     /// Orbital-gradient norm over all rotation pairs (aa, ca, cv, av). A non-null blocks
     /// receives the per-block breakdown of the same pass.
     double compute_full_gradient_norm(SharedMatrix F_gen,
                                       reks::GradientBlocks* blocks = nullptr) const;
-
-    /// Curvature inputs of the packed Newton denominator, in the OrbitalDIISEngine layout.
-    /// Empty on a gradient-only probe, where the denominator is discarded.
-    struct NKCurvature {
-        std::vector<double> gamma_aa;
-        std::vector<double> gamma_ca;
-        std::vector<double> ipr_diag_aa;
-    };
-
-    /// Packed non-redundant rotation count in the OrbitalDIISEngine layout.
-    int nk_n_rot() const;
-
-    /// Bound state of every FON degree of freedom, ordered as capture_all_fons() flattened:
-    /// -1 at the lower bound, +1 at the upper bound, 0 free.
-    std::vector<int> nk_fon_active_set() const;
-
-    /// Reduced orbital gradient at Ca = nk_Ca_anchor_ * exp(K(kappa)), packed in the
-    /// compute_newton_rotation() layout; equivalent to a standard SCF Fock build, then
-    /// restores Ca_, the FON state and the swap counters.
-    /// A non-null denom_out also harvests the shaped Newton denominator, which requires the
-    /// full-MO XC diagonal; a null one runs the cheaper gradient-only Fock build.
-    /// With commit set the probe keeps its point: Ca_, the relaxed FON and reel_ are left at
-    /// kappa.
-    /// Returns false when a FON column swap or a FON active-set move makes the probe point
-    /// incomparable with the base point.
-    bool reduced_gradient_at(const std::vector<double>& kappa, const NKCurvature& curv,
-                             std::vector<double>& g_out, std::vector<double>* denom_out,
-                             bool commit = false);
-
-    /// H.v by one-sided finite difference of reduced_gradient_at(); v is normalized here,
-    /// g0 is the base-point gradient and is not recomputed. Ghat is g0 unpacked to a skew
-    /// matrix, built once per base point because g0 is fixed for a whole Krylov solve.
-    bool nk_Hv(const std::vector<double>& v, const std::vector<double>& g0, const SharedMatrix& Ghat,
-               double h, const NKCurvature& curv, std::vector<double>& Hv_out);
-
-    SharedMatrix nk_Ca_anchor_;                ///< Rotation anchor of the probe frame
-    bool nk_probe_gradient_only_ = false;      ///< Probe Fock build narrows the MO diagonal
-
-    /// Extent of the per-microstate MO Fock diagonal: true = all nmo, false = the active
-    /// window [Ncore, Ncore + n_active) alone.
-    bool need_full_mo_diag() const { return use_gvb_diis_ && !nk_probe_gradient_only_; }
-
-    /// KKT multiplier of every FON pinned at a bound, zero for a free one, ordered as
-    /// capture_all_fons() flattened. The multiplier is the unmasked FON gradient.
-    std::vector<double> nk_fon_kkt_multipliers() const;
-
-    /// miniTRAH episode at the current iterate: measures the finite-difference step, runs the
-    /// outer Newton loop on g(kappa) = 0 in its own rotation frame anchored here, and on a
-    /// non-zero accepted step lands Ca_, epsilon_a_ and reel_ at that point. Returns true
-    /// when it landed.
-    bool nk_run_episode(const NKCurvature& curv, const std::vector<double>& denom_live);
-
-    bool nk_enabled_ = false;                  ///< REKS_GVB_NK
-    int nk_trigger_ = 4;                       ///< REKS_GVB_NK_TRIGGER
-    int nk_min_landings_ = 3;                  ///< REKS_GVB_NK_MIN_LANDINGS
-    int nk_max_reject_ = 1;                    ///< REKS_GVB_NK_MAX_REJECT
-    int nk_fon_micro_ = 1;                     ///< REKS_GVB_NK_FON_MICRO
-    bool nk_require_active_fon_ = false;       ///< REKS_GVB_NK_REQUIRE_ACTIVE_FON
-    int nk_max_grad_ = 150;                    ///< REKS_GVB_NK_MAX_GRAD
-    int nk_max_macro_ = 10;                    ///< REKS_GVB_NK_MAX_MACRO
-    int nk_max_inner_ = 20;                    ///< REKS_GVB_NK_MAX_INNER
-    double nk_fd_h_ = 0.0;                     ///< REKS_GVB_NK_FD_H, 0 = measure at entry
-    double nk_exit_factor_ = 0.5;              ///< REKS_GVB_NK_EXIT_FACTOR
-    int nk_trigger_streak_ = 0;                ///< consecutive stall-signature iterations
-    int nk_trigger_streak_max_ = 0;            ///< longest streak of this SCF
-    bool nk_episode_done_ = false;             ///< an episode already ran this SCF
-    int nk_grad_evals_ = 0;                    ///< gradient evaluations spent by the episode
 
     /// FON Newton solve with trust region + boundary guard (GVB-DIIS mode).
     void gvb_fon_step();
@@ -758,9 +607,8 @@ class REKS : public HF {
     SharedMatrix build_generalized_fock() const;
 
     /// Build reel_.F_acc_MO = transform of Sum_L C_L (Fa_AO_L + Fb_AO_L), the
-    /// C_L-weighted accumulated MO Fock. core_rows_only limits the update to the
-    /// first Ncore_ rows; other rows keep their previous values.
-    void build_F_acc_MO(bool core_rows_only = false);
+    /// C_L-weighted accumulated MO Fock.
+    void build_F_acc_MO();
 
    public:
     REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> functional);
