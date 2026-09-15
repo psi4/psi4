@@ -29,10 +29,13 @@
 #pragma once
 
 #include "reks_arch.h"
+#include "reks_cassette.h"
 
 #include "psi4/libmints/dimension.h"
 #include "psi4/libmints/matrix.h"
+#include "psi4/libpsi4util/exception.h"
 
+#include <cstddef>
 #include <memory>
 #include <vector>
 
@@ -152,6 +155,41 @@ struct Reel {
     SharedMatrix trah_Ca_act;      ///< gathered active columns of Ca (nso x n_act)
     SharedMatrix trah_Ca_act_rot;  ///< rotated active columns Ca_act * U (nso x n_act)
 };
+
+/// Per-block FON working vector (joint-position-indexed within (sector s,
+/// generation gen)): maps that block's active geminal pool to/from
+/// reel.fon_state[s]. Position i <-> absolute geminal
+/// sa_cassette.geminals_active(s, gen)[i].
+inline std::vector<double> fon_vector(const Reel& reel, const Cassette& sa_cassette, int s, int gen) {
+    const auto& act = sa_cassette.geminals_active(s, gen);
+    std::vector<double> v;
+    v.reserve(act.size());
+    for (int g : act) v.push_back(reel.fon_state[s].layers[gen][g].p);
+    return v;
+}
+inline void set_fon_vector(Reel& reel, const Cassette& sa_cassette, int s, int gen,
+                           const std::vector<double>& fons) {
+    const auto& act = sa_cassette.geminals_active(s, gen);
+    if (fons.size() != act.size())
+        throw PSIEXCEPTION("set_fon_vector: size does not match active geminal pool");
+    for (size_t i = 0; i < act.size(); ++i)
+        reel.fon_state[s].layers[gen][act[i]] = {fons[i], 2.0 - fons[i]};
+}
+
+/// FON snapshot indexed by FON block (parallel to fon_blocks); entry b holds
+/// fon_vector(fon_blocks[b].s, fon_blocks[b].gen).
+inline std::vector<std::vector<double>> capture_fons(const Reel& reel, const Cassette& sa_cassette,
+                                                     const std::vector<FonBlock>& fon_blocks) {
+    std::vector<std::vector<double>> out(fon_blocks.size());
+    for (size_t b = 0; b < fon_blocks.size(); ++b)
+        out[b] = fon_vector(reel, sa_cassette, fon_blocks[b].s, fon_blocks[b].gen);
+    return out;
+}
+inline void restore_fons(Reel& reel, const Cassette& sa_cassette, const std::vector<FonBlock>& fon_blocks,
+                         const std::vector<std::vector<double>>& fons) {
+    for (size_t b = 0; b < fons.size() && b < fon_blocks.size(); ++b)
+        set_fon_vector(reel, sa_cassette, fon_blocks[b].s, fon_blocks[b].gen, fons[b]);
+}
 
 /// n_extra extends every per-L array to n_microstates + n_extra; L >= n_microstates
 /// are the runtime SA extra determinants. Catalog-derived sizes (base_density_e1,

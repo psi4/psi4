@@ -28,7 +28,7 @@
 
 #include "reks_objectives.h"
 
-#include "reks_gradient_engine.h"
+#include "reks_fon_derivs.h"
 #include "reks_math.h"
 #include "reks_report_level.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
@@ -78,9 +78,9 @@ double geminal_target_energy(int s,
 
 // Weight-derivative sweep cached at its trial point x.
 struct WeightDerivsMemo {
-    std::vector<double>              x;
-    REKSGradientEngine::WeightDerivs wd;
-    bool                             valid = false;
+    std::vector<double> x;
+    fon::WeightDerivs   wd;
+    bool                valid = false;
 };
 
 }  // anonymous namespace
@@ -109,8 +109,8 @@ build_geminal_objective(int s,
     auto memo  = std::make_shared<WeightDerivsMemo>();
     auto sweep = [snap, &sa_cassette, s, gen, memo](const std::vector<double>& x) {
         if (!memo->valid || memo->x != x ||
-            memo->wd.gen_ != REKSGradientEngine::sweep_generation()) {
-            memo->wd    = REKSGradientEngine::accumulate_weight_derivs(s, gen, sa_cassette, *snap);
+            memo->wd.gen_ != fon::sweep_generation()) {
+            memo->wd    = fon::accumulate_weight_derivs(s, gen, sa_cassette, *snap);
             memo->x     = x;
             memo->valid = true;
         }
@@ -127,12 +127,12 @@ build_geminal_objective(int s,
     obj.gradient = [&sa_cassette, &E_L, write, sweep]
                    (const std::vector<double>& x) {
         write(x);
-        return REKSGradientEngine::fon_gradient_from(sweep(x), sa_cassette, E_L);
+        return fon::fon_gradient_from(sweep(x), sa_cassette, E_L);
     };
     obj.hessian = [snap, &sa_cassette, &E_L, write, sweep, s, gen]
                   (const std::vector<double>& x) {
         write(x);
-        return REKSGradientEngine::fon_hessian_from(sweep(x), s, gen, sa_cassette, *snap, E_L);
+        return fon::fon_hessian_from(sweep(x), s, gen, sa_cassette, *snap, E_L);
     };
     return obj;
 }

@@ -29,18 +29,22 @@
 #include "reks_scf.h"
 
 #include "reks_math.h"
+#include "reks_report_level.h"
 
 #include "psi4/libfock/jk.h"
 #include "psi4/libfock/v.h"
 #include "psi4/libfunctional/superfunctional.h"
 #include "psi4/libmints/matrix.h"
+#include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libqt/qt.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <set>
 #include <string>
+#include <utility>
 
 namespace psi {
 namespace reks {
@@ -928,6 +932,109 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
             const int j1 = std::min(j0 + kTile, N);
             for (int i = i0; i < i1; ++i)
                 for (int j = std::max(j0, i + 1); j < j1; ++j) F[j][i] = F[i][j];
+        }
+    }
+}
+
+void compute_gamma_vectors(int                        Ncore,
+                           int                        n_act,
+                           int                        nmo,
+                           const studio::Reel&        reel,
+                           const studio::Cassette&    sa_cassette,
+                           double                     x_alpha,
+                           int                        iteration,
+                           std::vector<double>&       gamma_aa,
+                           std::vector<double>&       gamma_ca) {
+    const int Mn = reel.slot_diag_stride;
+
+    // J(p,k) = (pp|kk), K(p,k) = (pk|pk): MO-diagonal slices of the J_act/K_act
+    // Fock slots (reks_reel.h), over MO index p and active index k.
+    if (reel.slot_diag_K < 0)
+        throw PSIEXCEPTION(
+            "compute_gamma_vectors: no plain (pk|pk) available. A wcombine JK folds "
+            "exact exchange into wK, leaving no K to read; set WCOMBINE false.");
+    if (Mn != nmo)
+        throw PSIEXCEPTION(
+            "compute_gamma_vectors: the SA Fock MO transform ran windowed this iteration, "
+            "so the slot diagonals cover no full MO extent.");
+    auto J_pk = [&](int p, int k) {
+        return reel.slot_diag[static_cast<size_t>(reel.slot_diag_J + k) * Mn + p];
+    };
+    auto K_pk = [&](int p, int k) {
+        return reel.slot_diag[static_cast<size_t>(reel.slot_diag_K + k) * Mn + p];
+    };
+
+    // loc < Ncore -> core (1,1); else active occupations.
+    auto get_occ = [&](int L, int loc) -> std::pair<int, int> {
+        if (loc < Ncore) return {1, 1};
+        int act = loc - Ncore;
+        return {sa_cassette.microstate(L).alpha[act], sa_cassette.microstate(L).beta[act]};
+    };
+
+    // Diagonal of the 2e orbital Hessian on the pair (i,j), SA-averaged over the
+    // microstates with weight C_L. Setting r2 = r1 in the A2e of
+    // compute_orbital_hessian_exact collapses its ERIs onto the pair quantities
+    // held here, (ij|ij) = K_ij and (ii|jj) = J_ij, so with dna = na_i - na_j and
+    // dnb = nb_i - nb_j:
+    //   coul = K_ij,  exch = x_alpha (J_ij + K_ij) / 2
+    //   gamma_ij = 2 sum_L C_L [ (dna^2 + dnb^2)(coul - exch) + 2 dna dnb coul ]
+    // coul carries full weight for every functional; exact exchange enters the energy
+    // at x_alpha and leaves the curvature scaled the same way. Not represented: the
+    // erf-attenuated exchange of a range-separated functional (no (pp|kk)_omega slot),
+    // and the XC kernel -- the same limits A2e itself carries.
+    auto compute_gamma = [&](int i_loc, int j_loc, double J_ij, double K_ij) -> double {
+        const double coul = K_ij;
+        const double exch = 0.5 * x_alpha * (J_ij + K_ij);
+        double h2e = 0.0;
+
+        for (int L : sa_cassette.microstates()) {
+            const double CL = reel.C_L[L];
+            if (std::abs(CL) < 1e-14) continue;
+
+            auto [na_i, nb_i] = get_occ(L, i_loc);
+            auto [na_j, nb_j] = get_occ(L, j_loc);
+            const double dna = na_i - na_j;
+            const double dnb = nb_i - nb_j;
+
+            h2e += CL * ((dna * dna + dnb * dnb) * (coul - exch) + 2.0 * dna * dnb * coul);
+        }
+
+        return 2.0 * h2e;
+    };
+
+    int n_rot_aa = n_act * (n_act - 1) / 2;
+    gamma_aa.resize(n_rot_aa);
+    {
+        int idx = 0;
+        for (int i = 0; i < n_act; ++i) {
+            for (int j = i + 1; j < n_act; ++j) {
+                gamma_aa[idx++] = compute_gamma(Ncore + i, Ncore + j,
+                                                J_pk(Ncore + i, j), K_pk(Ncore + i, j));
+            }
+        }
+    }
+
+    // Core orbitals carry (na, nb) = (1, 1) in every microstate, so the SA-averaged
+    // coefficients of a core-active pair depend on the active index alone: one core row
+    // fixes them for all of them, and only the pair ERIs vary with c.
+    gamma_ca.resize(Ncore * n_act);
+    if (Ncore > 0) {
+        for (int k = 0; k < n_act; ++k) {
+            const double g_J = compute_gamma(0, Ncore + k, 1.0, 0.0);
+            const double g_K = compute_gamma(0, Ncore + k, 0.0, 1.0);
+            for (int c = 0; c < Ncore; ++c)
+                gamma_ca[c * n_act + k] = g_J * J_pk(c, k) + g_K * K_pk(c, k);
+        }
+    }
+
+    if (report::reports(5)) {
+        outfile->Printf("  [GVB-DIIS] iter=%d gamma_aa (%d pairs):", iteration, n_rot_aa);
+        for (int i = 0; i < n_rot_aa; ++i) outfile->Printf(" %.6f", gamma_aa[i]);
+        outfile->Printf("\n");
+        if (Ncore > 0) {
+            outfile->Printf("  [GVB-DIIS] iter=%d gamma_ca (%d pairs): min=%.6f max=%.6f\n", iteration, Ncore * n_act,
+                            *std::min_element(gamma_ca.begin(), gamma_ca.end()),
+                            *std::max_element(gamma_ca.begin(), gamma_ca.end()));
         }
     }
 }

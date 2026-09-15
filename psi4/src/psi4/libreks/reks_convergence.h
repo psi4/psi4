@@ -37,6 +37,15 @@
 namespace psi {
 namespace reks {
 
+/// Cross-iteration E_SA / FON trace behind the reports(4) iteration diagnostics.
+struct ConvergenceTrace {
+    std::vector<double> prev_fon;       ///< prev-iter gen-0 FON, all sectors concatenated, for the printed df delta
+    double prev_E_total = 0.0;          ///< prev-iter E_SA for dE / oscillation
+    double prev_dE = 0.0;               ///< prev dE for sign-flip detection
+    double last_computed_dE = 0.0;      ///< dE before prev_E_total is updated
+    int energy_oscillation_count = 0;   ///< cumulative dE sign-flip count
+};
+
 /// Staircase level-shift of F_MO diag + MOM-style reorder of U columns (max |U[i][j]| picks slot).
 class OrbitalGuard {
    public:

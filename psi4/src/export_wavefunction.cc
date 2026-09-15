@@ -530,23 +530,6 @@ void export_wavefunction(py::module& m) {
         .def("SI_overlap", &scf::REKS::SI_overlap, "Returns SI overlap matrix as Matrix (n x n)")
         .def("mintshelper", &Wavefunction::mintshelper, "The MintsHelper object");
 
-    m.def(
-        "reks_config_catalog",
-        [](int N, int M, int spin) {
-            const auto cat = reks::studio::make_catalog(N, M, spin);
-            const auto* d = cat.data;
-            py::list out;
-            for (int i = 0; i < d->n_configs; ++i) {
-                const char* nm = cat.si_config_name(i);
-                const char* df = cat.si_config_def(i);
-                out.append(py::make_tuple(i, std::string(nm ? nm : ""), std::string(df ? df : "")));
-            }
-            return out;
-        },
-        "REKS catalog as a list of (config_index, name, definition) for variant "
-        "(N, M, spin). Names match the SI report config labels.",
-        "N"_a, "M"_a, "spin"_a = 0);
-
     /// EP2 functions
     py::class_<dfep2::DFEP2Wavefunction, std::shared_ptr<dfep2::DFEP2Wavefunction>, Wavefunction>(
         m, "DFEP2Wavefunction", "A density-fitted second-order Electron Propagator Wavefunction.")

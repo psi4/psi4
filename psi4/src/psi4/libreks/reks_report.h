@@ -32,11 +32,19 @@
 #include "reks_si_types.h"
 #include "reks_arch.h"
 #include "reks_cassette.h"
+#include "reks_reel.h"
+#include "reks_convergence.h"
+#include "psi4/libmints/matrix.h"
+#include "psi4/libmints/vector.h"
 
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace psi {
+
+class Wavefunction;
+
 namespace reks {
 namespace report {
 
@@ -46,6 +54,72 @@ inline constexpr int kMicrostateReportRows = 15;
 /// Largest SI matrix printed in the run report; wider ones need level 4. An nsi x nsi
 /// matrix costs ceil(nsi/kSIBlockColumns) * (nsi+1) lines.
 inline constexpr int kSIMatrixReportDim = 150;
+
+/// Const snapshot of the SCF state behind one report call; built by the caller.
+struct ReportFrame {
+    const studio::Catalog&  catalog;
+    const studio::Cassette& sa_cassette;
+    const studio::Reel&     reel;
+    const std::vector<int>& active;      ///< active MO indices (absolute, 0-based)
+    int                     Ncore;
+    int                     nmo;         ///< irrep 0 (REKS is C1)
+    SharedMatrix            Ca;          ///< SCF MO coefficients; reel.Ca_fock_transform is the Fock-basis set
+    SharedVector            epsilon;     ///< orbital energies, may be null
+    std::string             irrep;       ///< irrep label of irrep 0
+};
+
+/// Qualify a wavefunction-variable name by run sector s. Sector 0 keeps the exact
+/// existing name (byte-stable single-sector output). Sector s > 0 becomes
+/// "REKS SECTOR s <tail>", where <tail> drops a leading "REKS " when present so
+/// REKS-prefixed names do not stutter ("REKS FON" -> "REKS SECTOR 1 FON"; SSR-
+/// prefixed names keep their prefix -> "REKS SECTOR 1 SSR ENERGIES K=0").
+std::string sector_psivar_name(int s, const std::string& name);
+
+/// Global 0-based energy rank of every MO (irrep 0; REKS is C1).
+std::vector<int> mo_energy_rank(const SharedVector& epsilon, int nmo);
+
+/// Energy-rank symmetry label ("5A","10A",...) for each active slot
+/// k = 0..n_active_orbitals()-1.
+std::vector<std::string> active_orbital_labels(const ReportFrame& frame);
+
+/// "Active Fractionally Occupied" block of the orbital-energy print: one row per
+/// active orbital (energy rank, energy, FON per (sector, generation, scheme) column).
+/// `rank` is mo_energy_rank over the frame; `active` holds (energy, rank+1, slot)
+/// sorted by slot.
+void print_active_orbitals(const ReportFrame& frame, const std::vector<int>& rank,
+                           const std::vector<std::tuple<double, int, int>>& active);
+
+/// Per-active-orbital occupations plus orbital energies and the geminal pair
+/// partitioning of every scheme the cassette spans. One FON row per (active
+/// generation, scheme) the cassette populates, labelled by generation_letter.
+void print_fon_table(const ReportFrame& frame, const studio::Cassette& cassette);
+
+/// Print per-pool memory footprint of REKS-owned matrices.
+/// `tag` is appended to the header.
+void print_memory_footprint(const std::string& tag, const ReportFrame& frame,
+                            const Wavefunction& wfn);
+
+/// Always-on MO-consistency block (Ca vs Ca_fock_transform; window around active).
+void print_mo_consistency(const ReportFrame& frame);
+
+/// Debug-only F_REKS_MO block (off-diag occ/act -> 0 at convergence).
+void print_f_reks_mo_debug(const ReportFrame& frame);
+
+/// Print the SI Hamiltonian + Overlap matrices.
+void print_si_hamiltonian_overlap(const ReportFrame& frame, const studio::Cassette& cassette,
+                                  const SIResult& sir);
+
+/// `==> METHOD State Properties (K=N) <==` section banner. Label reflects the
+/// SI cassette's own pool dimension (not the variant catalog default); `spin2`
+/// is the cassette sector's 2S.
+void print_state_properties_header(const ReportFrame& frame, const studio::Cassette& cassette,
+                                   int K, int spin2);
+
+/// Track E_SA across iterations: update trace.last_computed_dE, flag sign-flip oscillations.
+void print_sa_diagnostics(const ReportFrame& frame, int iteration, ConvergenceTrace& trace);
+
+/// One-line per-iter diagnostic: "[REKS] iter=.. E_SA=.. dE=.." + FON + Fock gaps (grep-friendly).
+void print_iteration_diagnostics(const ReportFrame& frame, int iteration, ConvergenceTrace& trace);
 
 /// REKS input templates for the Python API and the PSithon (.dat) front-ends.
 std::string input_usage_examples();
