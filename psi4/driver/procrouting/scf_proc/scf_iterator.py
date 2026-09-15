@@ -285,7 +285,7 @@ def scf_iterate(self, e_conv=None, d_conv=None):
         if (reference in ["ROHF", "CUHF"] or soscf_enabled or self.MOM_excited_ or frac_enabled or
             efp_enabled or pcm_enabled or ddx_enabled or pe_enabled or autograc_enabled or
             level_shift_enabled or guessmix_enabled):
-            core.print_out("    Note: OpenOrbitalOptimizer not compatible with at least one of the following. Falling back to orbital_optimizer_package=internal\n")
+            core.print_out(f"    Note: OpenOrbitalOptimizer not compatible with at least one of the following. Falling back to orbital_optimizer_package=internal\n")
             core.print_out(f"          {reference=}, soscf={soscf_enabled}, mom={self.MOM_excited_}, frac={frac_enabled}, efp={efp_enabled},\n")
             core.print_out(f"          pcm={pcm_enabled}, ddx={ddx_enabled}, pe={pe_enabled}, autograc={autograc_enabled}, level_shift={level_shift_enabled},\n")
             core.print_out(f"          guess_mix={guessmix_enabled}\n")
@@ -348,7 +348,6 @@ def scf_iterate(self, e_conv=None, d_conv=None):
     SCFE_old = 0.0
     Dnorm = 0.0
     scf_iter_post_screening = 0
-
     while True:
         self.iteration_ += 1
 
@@ -715,7 +714,7 @@ def scf_finalize_energy(self):
         self.set_variable("GRID ELECTRONS BETA",rho_b)  # P::e SCF
         dev_a = rho_a - self.nalpha()
         dev_b = rho_b - self.nbeta()
-        core.print_out("   Electrons on quadrature grid:\n")
+        core.print_out(f"   Electrons on quadrature grid:\n")
         if self.same_a_b_dens():
             core.print_out(f"      Ntotal   = {rho_ab:15.10f} ; deviation = {dev_b+dev_a:.3e} \n\n")
         else:

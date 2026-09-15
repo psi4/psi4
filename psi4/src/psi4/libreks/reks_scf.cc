@@ -30,6 +30,7 @@
 
 #include "reks_math.h"
 #include "reks_report_level.h"
+#include "reks_xc.h"
 
 #include "psi4/libfock/jk.h"
 #include "psi4/libfock/v.h"
@@ -391,7 +392,7 @@ void build_microstate_xc(
     const std::vector<int>&         microstate_Ls,
     int                           Ncore,
     psi::SuperFunctional&         functional,
-    const std::shared_ptr<psi::UV>&  uv_potential,
+    reks::xc::MicrostateXC*       xc,
     const SharedMatrix&           Ca_full,
     const std::vector<int>&       active_mo,
     const std::vector<double>&    C_L,
@@ -403,7 +404,7 @@ void build_microstate_xc(
     const int n_active = sa_cassette.n_active_orbitals();
     const int n_L      = static_cast<int>(microstate_Ls.size());
     const bool needs_xc = functional.needs_xc();
-    if (!needs_xc || !uv_potential || n_L == 0) {
+    if (!needs_xc || !xc || n_L == 0) {
         timer_off("REKS: build_microstate_xc");
         return;
     }
@@ -437,7 +438,7 @@ void build_microstate_xc(
     }
 
     // Closed-shell microstates (alpha==beta) go through the same unrestricted call.
-    uv_potential->compute_V_microstates_mo(
+    xc->compute(
         Ca_full, Ncore, n_active, active_mo, occ_a, occ_b, cl,
         ar_a, ar_b, di_a, di_b, tra, trb, exc,
         want_v_acc ? reel.V_acc_xc_a : nullptr, want_v_acc ? reel.V_acc_xc_b : nullptr, need_diag,
@@ -722,7 +723,7 @@ void fill_missing_si_focks(
     const std::vector<studio::Cassette>&   si_cassettes,
     int                                Ncore,
     psi::SuperFunctional&              functional,
-    const std::shared_ptr<psi::UV>&    uv_potential,
+    reks::xc::MicrostateXC*            xc,
     const SharedMatrix&                Ca_full,
     const std::vector<int>&            active_mo,
     psi::JK&                           jk,
@@ -744,7 +745,7 @@ void fill_missing_si_focks(
     // F_acc is SCF-only, so the AO back-projection is not asked for; the weights
     // passed are the live reel.C_L (irrelevant to the per-L MO outputs).
     build_microstate_xc(reel, sa_cassette, L_to_build, Ncore, functional,
-                              uv_potential, Ca_full, active_mo, reel.C_L, /*need_diag=*/false,
+                              xc, Ca_full, active_mo, reel.C_L, /*need_diag=*/false,
                               /*mo_lo=*/Ncore, /*mo_width=*/n_active, /*want_v_acc=*/false);
 
     // Local D_core over Ca_full (not reel.D_core, built from the live Ca_).

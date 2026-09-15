@@ -50,6 +50,9 @@ class TrahDriver;
 namespace report {
 struct ReportFrame;
 }
+namespace xc {
+class MicrostateXC;
+}
 }
 namespace scf {
 
@@ -164,16 +167,13 @@ class REKS : public HF {
     /// not change between fill and use).
     SharedMatrix C_occ_cache_;
 
-    /// UKS XC for microstates whose D_alpha may differ from D_beta.
-    std::shared_ptr<psi::UV> uv_potential_;
+    /// Spin-polarized XC for microstates whose D_alpha may differ from D_beta.
+    std::unique_ptr<reks::xc::MicrostateXC> ms_xc_;
 
     /// RKS XC for the closed-shell SCF density Da_ (Db_ aliases Da_).
     std::shared_ptr<psi::RV> rv_potential_;
 
     double vv10_E_rv_ = 0.0;  ///< VV10 nonlocal correlation energy (RV functional)
-
-    /// Polarized (spin-unrestricted) version of the functional.
-    std::shared_ptr<SuperFunctional> polarized_functional_;
 
     /// Per-generation FON lower bound, indexed by generation (0=n, 1=m, 2=u, ...).
     /// reks_fon_lower_[g] >= 0 pins active generation-g geminal FONs to
@@ -265,7 +265,7 @@ class REKS : public HF {
     /// si_results_. No-op if already run (si_computed_).
     void compute_si();
 
-    void setup_potential() override;  ///< Create UV potential instead of RV
+    void setup_potential() override;  ///< RV potential plus the microstate XC evaluator
     void save_density_and_energy() override;
     double compute_initial_E() override;
     void damping_update(double damp) override;
@@ -282,13 +282,13 @@ class REKS : public HF {
                                       int n_loaded, int h);
     void form_D() override;
     void form_G() override;
-    void form_V() override;           ///< Use UV for spin-polarized XC
+    void form_V() override;           ///< Closed-shell XC of Da_ through RV
     void form_F() override;
     /// TRAH/GVB-DIIS: rms == ||g_orb||_F / nmo.
     SharedMatrix form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) override;
     void form_C(double shift = 0.0) override;
     double compute_E() override;
-    void finalize() override;         ///< Clean up UV potential
+    void finalize() override;         ///< Release the microstate XC scratch
     void print_orbitals() override;   ///< 3-section print: Core / Active (with FON) / Virtual
 
     /// Const snapshot of the SCF state for the libreks report/property functions.

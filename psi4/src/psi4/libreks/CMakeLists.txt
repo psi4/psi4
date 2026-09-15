@@ -14,6 +14,7 @@ list(APPEND sources
   reks_si.cc
   reks_si_types.cc
   reks_trah.cc
+  reks_xc.cc
   )
 
 # Catalog blobs are runtime data: make_catalog loads reks_catalog/reks{N}{M}.bin from the

@@ -1660,7 +1660,7 @@ def _core_doublet(A, B, transA, transB):
     #     category=FutureWarning,
     #     stacklevel=2)
     # return core.doublet(A, B, transA, transB)
-    raise UpgradeHelper("psi4.core.Matrix.doublet", "psi4.core.doublet", 1.10, " Replace `psi4.Matrix` with `psi4.core`.")
+    raise UpgradeHelper("psi4.core.Matrix.doublet", "psi4.core.doublet", 1.10, f" Replace `psi4.Matrix` with `psi4.core`.")
 
 
 def _core_triplet(A, B, C, transA, transB, transC):
@@ -1677,7 +1677,7 @@ def _core_triplet(A, B, C, transA, transB, transC):
     #     category=FutureWarning,
     #     stacklevel=2)
     # return core.triplet(A, B, C, transA, transB, transC)
-    raise UpgradeHelper("psi4.core.Matrix.triplet", "psi4.core.triplet", 1.10, " Replace `psi4.Matrix` with `psi4.core`.")
+    raise UpgradeHelper("psi4.core.Matrix.triplet", "psi4.core.triplet", 1.10, f" Replace `psi4.Matrix` with `psi4.core`.")
 
 
 # removed in v1.10 to reduce API footprint. deprecated 1.4 and no-op since 1.9

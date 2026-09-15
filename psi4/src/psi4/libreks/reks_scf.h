@@ -40,10 +40,11 @@
 namespace psi {
 class JK;
 class SuperFunctional;
-class RV;
-class UV;
 
 namespace reks {
+namespace xc {
+class MicrostateXC;
+}
 namespace scf {
 
 /// Aggregate per-K weights into the per-microstate C_L vector (sized
@@ -146,9 +147,9 @@ void build_jk_cache(
 ///   microstate_Ls: work set in the run-wide (global) L numbering (catalog
 ///     records, then extras tail).
 /// Post:
-///   no-op (nothing written) when !needs_xc, uv_potential null, or microstate_Ls empty.
-///   uv_potential->quadrature_values() RHO_A/RHO_B refreshed with the C_L-weighted
-///     density integral (grid-electron diagnostic).
+///   no-op (nothing written) when !needs_xc, xc null, or microstate_Ls empty.
+///   xc->grid_electrons() refreshed with the C_L-weighted density integral
+///     (grid-electron diagnostic).
 /// `mo_lo` / `mo_width` select the MO column window the active rows carry: either
 /// the full row (mo_lo=0, mo_width=nmo) or just the active block
 /// (mo_lo=Ncore, mo_width=n_active).
@@ -160,7 +161,7 @@ void build_microstate_xc(
     const std::vector<int>&         microstate_Ls,
     int                           Ncore,
     psi::SuperFunctional&         functional,
-    const std::shared_ptr<psi::UV>&  uv_potential,
+    reks::xc::MicrostateXC*       xc,
     const SharedMatrix&           Ca_full,
     const std::vector<int>&       active_mo,
     const std::vector<double>&    C_L,
@@ -262,7 +263,7 @@ void fill_missing_si_focks(
     const std::vector<studio::Cassette>&   si_cassettes,
     int                                Ncore,
     psi::SuperFunctional&              functional,
-    const std::shared_ptr<psi::UV>&    uv_potential,
+    reks::xc::MicrostateXC*            xc,
     const SharedMatrix&                Ca_full,
     const std::vector<int>&            active_mo,
     psi::JK&                           jk,

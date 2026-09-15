@@ -41,6 +41,7 @@
 #include "psi4/libreks/reks_math.h"
 #include "psi4/libreks/reks_scf.h"
 #include "psi4/libreks/reks_trah.h"
+#include "psi4/libreks/reks_xc.h"
 
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libpsi4util/process.h"
@@ -194,9 +195,6 @@ REKS::REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> func, Op
 }
 
 REKS::~REKS() {
-    if (uv_potential_) {
-        uv_potential_->finalize();
-    }
     if (rv_potential_) {
         rv_potential_->finalize();
     }
@@ -204,21 +202,14 @@ REKS::~REKS() {
 
 void REKS::setup_potential() {
     if (functional_->needs_xc()) {
-        polarized_functional_ = functional_->build_polarized();
-        uv_potential_ = std::make_shared<psi::UV>(polarized_functional_, basisset_, options_);
-        uv_potential_->initialize();
-
-        // Both potentials integrate the same molecule with the same options, so one grid serves both.
         rv_potential_ = std::make_shared<psi::RV>(functional_, basisset_, options_);
-        rv_potential_->set_grid(uv_potential_->grid());
         rv_potential_->initialize();
 
-        uv_potential_->share_collocation_cache_from(*rv_potential_);
+        ms_xc_ = std::make_unique<reks::xc::MicrostateXC>(rv_potential_);
 
         if (reports(4)) {
-            outfile->Printf("\n  REKS: Initialized UV potential for spin-polarized XC\n");
-            outfile->Printf("        Functional: %s -> %s (polarized)\n", functional_->name().c_str(),
-                            polarized_functional_->name().c_str());
+            outfile->Printf("\n  REKS: Initialized microstate XC on the RV grid, functional %s\n",
+                            functional_->name().c_str());
             outfile->Printf("  REKS: Initialized RV potential for closed-shell XC on Da_\n");
         }
     }
@@ -747,9 +738,7 @@ void REKS::finalize() {
         }
     }
 
-    if (uv_potential_) {
-        uv_potential_->finalize();
-    }
+    ms_xc_.reset();
     if (rv_potential_) {
         rv_potential_->finalize();
     }
@@ -2123,8 +2112,6 @@ void REKS::build_sa_focks() {
         timer_off("REKS: xc_compute (sa rv)");
     } else {
         vv10_E_rv_ = 0.0;
-        // This functional never sweeps RV; its point workers rebuild lazily if one is asked for.
-        if (rv_potential_) rv_potential_->release_point_workers();
     }
 
     // Snapshot Ca once per SCF iter so this iteration's XC build and the
@@ -2140,20 +2127,18 @@ void REKS::build_sa_focks() {
     // need_diag gates the per-L V_xc MO diagonal and its full-MO projection.
     reks::scf::build_microstate_xc(
         reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_,
-        uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, reel_.C_L,
+        ms_xc_.get(), reel_.Ca_fock_transform, active_mo_indices_, reel_.C_L,
         /*need_diag=*/use_gvb_diis_,
         /*mo_lo=*/0, /*mo_width=*/reel_.Ca_fock_transform->colspi()[0],
         /*want_v_acc=*/true);
 
-    // Copies UV's converged RHO_A/RHO_B into RV's quadrature_values, since
-    // the RV branch above may have skipped its own compute_V pass.
-    if (functional_->needs_xc() && uv_potential_ && rv_potential_) {
-        const auto& uvq = uv_potential_->quadrature_values();
-        const auto it = uvq.find("RHO_A");
-        if (it != uvq.end()) {
+    // Copies the microstate sweep's grid-electron count into RV's quadrature_values,
+    // since the RV branch above may have skipped its own compute_V pass.
+    if (ms_xc_ && rv_potential_) {
+        if (const auto nq = ms_xc_->grid_electrons()) {
             auto& rvq = rv_potential_->quadrature_values();
-            rvq["RHO_A"] = it->second;
-            rvq["RHO_B"] = uvq.at("RHO_B");
+            rvq["RHO_A"] = *nq;
+            rvq["RHO_B"] = *nq;
         }
     }
 
@@ -2191,7 +2176,7 @@ void REKS::compute_si() {
     // Ca_fock_transform.
     reks::scf::fill_missing_si_focks(
         reel_, sa_cassette_, si_cassettes_, Ncore_, *functional_,
-        uv_potential_, reel_.Ca_fock_transform, active_mo_indices_, *jk_, H_);
+        ms_xc_.get(), reel_.Ca_fock_transform, active_mo_indices_, *jk_, H_);
 
     // E_L[L] is FON-independent and L-keyed, so filling it per real cassette
     // is dedup-safe. Driven by the real cassettes only -- the union cassette's
@@ -2453,7 +2438,7 @@ void REKS::compute_sa_energies() {
 
     // alpha_idx/beta_idx (from base_idx) key the base-density scalar table;
     // E_Fa_L/E_Fb_L, reel_.E_L and the XC scalars are indexed directly by L.
-    const bool apply_xc = needs_xc && uv_potential_;
+    const bool apply_xc = needs_xc;
     for (int L : sa_cassette_.microstates()) {
         const int alpha_idx = base_idx(L, /*alpha=*/true);
         const int beta_idx  = base_idx(L, /*alpha=*/false);
@@ -3501,7 +3486,7 @@ double REKS::compute_E() {
         double E_2e_L_code = 0.5 * (E_Fa + E_Fb - E_1e_L);
 
         double tr_D_Vxc = 0.0;
-        if (needs_xc && uv_potential_) {
+        if (needs_xc) {
             tr_D_Vxc = reel_.tr_D_Vxc_a_L[L] + reel_.tr_D_Vxc_b_L[L];
         }
         double E_2e_pure_L = E_2e_L_code - 0.5 * tr_D_Vxc;

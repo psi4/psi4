@@ -2494,6 +2494,7 @@ def scf_helper(name, post_scf=True, **kwargs):
     if write_checkpoint_file and isinstance(_chkfile, str):
         filename = kwargs['write_orbitals']
         scf_wfn.to_file(filename)
+        # core.set_local_option("SCF", "ORBITALS_WRITE", filename)
     elif write_checkpoint_file:
         filename = scf_wfn.get_scratch_filename(180)
         scf_wfn.to_file(filename)
