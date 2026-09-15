@@ -1091,9 +1091,9 @@ void REKS::reks_common_init() {
     // Micro-Newton FON solver defaults; lower_bound and collect_history are placeholders,
     // replaced per-generation and per-call before each solve.
     reks::MicroSolverConfig fon_micro_cfg;
-    fon_micro_cfg.max_nr_iter     = options_.get_int   ("REKS_FON_MICRO_MAX_NR_ITER");
-    fon_micro_cfg.max_ls_iter     = options_.get_int   ("REKS_FON_MICRO_MAX_LS_ITER");
-    fon_micro_cfg.convergence_tol = options_.get_double("REKS_FON_MICRO_CONV_TOL");
+    fon_micro_cfg.max_nr_iter     = options_.get_int   ("REKS_FON_MICRO_NR_MAXITER");
+    fon_micro_cfg.max_ls_iter     = options_.get_int   ("REKS_FON_MICRO_LS_MAXITER");
+    fon_micro_cfg.convergence_tol = options_.get_double("REKS_FON_MICRO_CONVERGENCE");
     fon_micro_cfg.min_eigenvalue  = options_.get_double("REKS_FON_MICRO_MIN_EIGENVALUE");
     fon_micro_cfg.lower_bound     = options_.get_double("REKS_FON_MICRO_BOUND_MARGIN");
     fon_micro_cfg.upper_bound     = 2.0 - fon_micro_cfg.lower_bound;
@@ -1800,7 +1800,7 @@ void REKS::reks_common_init() {
         dcfg.max_vectors       = options_.get_int("DIIS_MAX_VECS");
         dcfg.level_shift       = options_.get_double("REKS_GVB_LEVEL_SHIFT");
         dcfg.cond_angle_filter = options_.get_bool("REKS_DIIS_COND_ANGLE_FILTER");
-        dcfg.angle_tol         = options_.get_double("REKS_DIIS_COND_ANGLE_TOL");
+        dcfg.angle_tol         = options_.get_double("REKS_DIIS_COND_ANGLE_CUTOFF");
         dcfg.stale_delta       = options_.get_double("REKS_DIIS_COND_STALE_DELTA");
         dcfg.kappa_bypass      = options_.get_double("REKS_DIIS_COND_KAPPA_BYPASS");
         dcfg.svd_rcond         = options_.get_double("REKS_DIIS_COND_SVD_RCOND");
@@ -1814,9 +1814,9 @@ void REKS::reks_common_init() {
         dcfg.mon_nonmonotone_m = options_.get_int("REKS_DIIS_MON_NONMONOTONE_M");
         dcfg.guard_latch_grace = options_.get_int("REKS_DIIS_GUARD_LATCH_GRACE");
         dcfg.guard_band_B      = options_.get_double("REKS_DIIS_GUARD_BAND_B");
-        dcfg.guard_landing_rtol = options_.get_double("REKS_DIIS_GUARD_LANDING_RTOL");
+        dcfg.guard_landing_rtol = options_.get_double("REKS_DIIS_GUARD_LANDING_TOLERANCE");
         dcfg.mon_progress_eps  = options_.get_double("REKS_DIIS_MON_PROGRESS_EPS");
-        dcfg.fon_branch_tol    = options_.get_double("REKS_DIIS_FON_BRANCH_TOL");
+        dcfg.fon_branch_tol    = options_.get_double("REKS_DIIS_FON_BRANCH_CUTOFF");
         dcfg.restart_budget    = options_.get_int("REKS_DIIS_RESTART_BUDGET");
         dcfg.mon_cycle         = options_.get_bool("REKS_DIIS_MON_CYCLE");
         dcfg.cycle_window      = options_.get_int("REKS_DIIS_MON_CYCLE_WINDOW");
@@ -2657,8 +2657,9 @@ void REKS::form_G() {
                 if (fon_vec[p] > 1.99 || fon_vec[p] < 1.01) {
                     double newton_step = (std::abs(fon_hess[p * np + p]) > 1e-10)
                         ? -fon_grad[p] / fon_hess[p * np + p] : 0.0;
-                    outfile->Printf("  [GVB-FON] iter=%d %sBOUNDARY pair %d: f=%.8f g=%+.6e h=%+.6e newton_step=%+.6e\n",
-                                    iteration_, sec_tok.c_str(), p, fon_vec[p], fon_grad[p], fon_hess[p * np + p], newton_step);
+                    outfile->Printf("  [GVB-FON] iter=%d %sBOUNDARY pair %d: f=%.8f g=%+.6e h=%+.6e "
+                                    "newton_step=%+.6e\n", iteration_, sec_tok.c_str(), p, fon_vec[p],
+                                    fon_grad[p], fon_hess[p * np + p], newton_step);
                 }
             }
         }

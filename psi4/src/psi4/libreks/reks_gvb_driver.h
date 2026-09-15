@@ -71,7 +71,8 @@ struct GvbFockContext {
     int Ncore;
     int nmo;
     const studio::Cassette& sa_cassette;
-    studio::Reel& reel;                                      ///< E_L, C_L, F_MO_diag_*_L, F_reks(_MO) read; fon_state written
+    /// E_L, C_L, F_MO_diag_*_L, F_reks(_MO) read; fon_state written.
+    studio::Reel& reel;
     const std::vector<studio::FonBlock>& fon_blocks;         ///< (s, gen) blocks of the best-iterate FON memento
     SharedMatrix Ca;                                         ///< MO coefficients, rewound in place
     SharedMatrix Cb;

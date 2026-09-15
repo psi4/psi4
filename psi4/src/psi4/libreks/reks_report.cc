@@ -1228,7 +1228,8 @@ void print_sa_diagnostics(const ReportFrame& frame, int iteration, ConvergenceTr
     double E_SA = reks::scf::compute_E_SA(frame.sa_cassette, frame.reel.E_L, frame.reel.C_L);
 
     // trace.last_computed_dE must be set before trace.prev_E_total is overwritten below.
-    trace.last_computed_dE = (iteration > 1 && std::abs(trace.prev_E_total) > 1e-10) ? (E_SA - trace.prev_E_total) : 0.0;
+    trace.last_computed_dE =
+        (iteration > 1 && std::abs(trace.prev_E_total) > 1e-10) ? (E_SA - trace.prev_E_total) : 0.0;
     if (iteration > 1 && std::abs(trace.prev_E_total) > 1e-10) {
         if (iteration > 2 && std::abs(trace.prev_dE) > 1e-10 && trace.last_computed_dE * trace.prev_dE < 0) {
             trace.energy_oscillation_count++;

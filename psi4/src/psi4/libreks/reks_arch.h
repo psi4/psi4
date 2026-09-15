@@ -510,41 +510,99 @@ struct Catalog {
         return reinterpret_cast<const int*>(base + data->off_pair_row_ptr);
     }
 
-    const GeminalTemplate* geminal_templates(const uint8_t* b) const { return pool_<GeminalTemplate>(b, data->off_geminal_templates, data->n_geminals); }
-    const LagrangianPair*  lagrangian_pairs(const uint8_t* b)  const { return pool_<LagrangianPair>(b, data->off_lagrangian_pairs, data->n_lagrangian_pairs); }
-    const DeltaSpec*       delta_specs(const uint8_t* b)       const { return pool_<DeltaSpec>(b, data->off_delta_specs, data->n_delta_specs); }
-    const FonFactor*       fon_pool(const uint8_t* b)          const { return pool_<FonFactor>(b, data->off_fon_pool, data->n_fon_pool); }
+    const GeminalTemplate* geminal_templates(const uint8_t* b) const {
+        return pool_<GeminalTemplate>(b, data->off_geminal_templates, data->n_geminals);
+    }
+    const LagrangianPair* lagrangian_pairs(const uint8_t* b) const {
+        return pool_<LagrangianPair>(b, data->off_lagrangian_pairs, data->n_lagrangian_pairs);
+    }
+    const DeltaSpec* delta_specs(const uint8_t* b) const {
+        return pool_<DeltaSpec>(b, data->off_delta_specs, data->n_delta_specs);
+    }
+    const FonFactor* fon_pool(const uint8_t* b) const {
+        return pool_<FonFactor>(b, data->off_fon_pool, data->n_fon_pool);
+    }
 
     // Pools numbered per sector: the pair windows' channel ids, the selector
     // rows' two column ids, and the value rows' FON window offsets all count
     // from zero at the emitting sector; each accessor below rebases to the
     // bound sector's first row.
-    const int*             fon_idx(const uint8_t* b)           const { return sector_pool_(pool_<int>(b, data->off_fon_idx, data->n_fon_idx), bound_sector(b).base_fon_idx); }
-    const coupling::FockIdxPart* fock_idxpart(const uint8_t* b) const { return sector_pool_(pool_<coupling::FockIdxPart>(b, data->off_fock_idxpart, data->n_fock_idxpart), bound_sector(b).base_fock_idxpart); }
-    const coupling::ValRow* fock_valpart(const uint8_t* b)     const { return sector_pool_(pool_<coupling::ValRow>(b, data->off_fock_valpart, data->n_fock_valpart), bound_sector(b).base_fock_valpart); }
-    const coupling::EriIdxPart* eri_idxpart(const uint8_t* b)  const { return sector_pool_(pool_<coupling::EriIdxPart>(b, data->off_eri_idxpart, data->n_eri_idxpart), bound_sector(b).base_eri_idxpart); }
-    const coupling::ValRow* eri_valpart(const uint8_t* b)      const { return sector_pool_(pool_<coupling::ValRow>(b, data->off_eri_valpart, data->n_eri_valpart), bound_sector(b).base_eri_valpart); }
-    const coupling::LagrTerm* lagr_row_pool(const uint8_t* b)  const { return sector_pool_(pool_<coupling::LagrTerm>(b, data->off_lagr_row_pool, data->n_lagr_pool), bound_sector(b).base_lagr_row); }
-    const coupling::ValRow* e_val_pool(const uint8_t* b)       const { return sector_pool_(pool_<coupling::ValRow>(b, data->off_e_val_pool, data->n_e_val_pool), bound_sector(b).base_e_val); }
-    const coupling::ValRow* s_row_pool(const uint8_t* b)       const { return sector_pool_(pool_<coupling::ValRow>(b, data->off_s_row_pool, data->n_s_row_pool), bound_sector(b).base_s_row); }
+    const int* fon_idx(const uint8_t* b) const {
+        return sector_pool_(pool_<int>(b, data->off_fon_idx, data->n_fon_idx),
+                            bound_sector(b).base_fon_idx);
+    }
+    const coupling::FockIdxPart* fock_idxpart(const uint8_t* b) const {
+        return sector_pool_(pool_<coupling::FockIdxPart>(b, data->off_fock_idxpart, data->n_fock_idxpart),
+                            bound_sector(b).base_fock_idxpart);
+    }
+    const coupling::ValRow* fock_valpart(const uint8_t* b) const {
+        return sector_pool_(pool_<coupling::ValRow>(b, data->off_fock_valpart, data->n_fock_valpart),
+                            bound_sector(b).base_fock_valpart);
+    }
+    const coupling::EriIdxPart* eri_idxpart(const uint8_t* b) const {
+        return sector_pool_(pool_<coupling::EriIdxPart>(b, data->off_eri_idxpart, data->n_eri_idxpart),
+                            bound_sector(b).base_eri_idxpart);
+    }
+    const coupling::ValRow* eri_valpart(const uint8_t* b) const {
+        return sector_pool_(pool_<coupling::ValRow>(b, data->off_eri_valpart, data->n_eri_valpart),
+                            bound_sector(b).base_eri_valpart);
+    }
+    const coupling::LagrTerm* lagr_row_pool(const uint8_t* b) const {
+        return sector_pool_(pool_<coupling::LagrTerm>(b, data->off_lagr_row_pool, data->n_lagr_pool),
+                            bound_sector(b).base_lagr_row);
+    }
+    const coupling::ValRow* e_val_pool(const uint8_t* b) const {
+        return sector_pool_(pool_<coupling::ValRow>(b, data->off_e_val_pool, data->n_e_val_pool),
+                            bound_sector(b).base_e_val);
+    }
+    const coupling::ValRow* s_row_pool(const uint8_t* b) const {
+        return sector_pool_(pool_<coupling::ValRow>(b, data->off_s_row_pool, data->n_s_row_pool),
+                            bound_sector(b).base_s_row);
+    }
 
     /// Coefficient palette, numbered over the whole catalog (no sector origin).
-    const Coeff*           coeff_pool(const uint8_t* b)        const { return pool_<Coeff>(b, data->off_coeff_pool, data->n_coeff_pool); }
+    const Coeff* coeff_pool(const uint8_t* b) const {
+        return pool_<Coeff>(b, data->off_coeff_pool, data->n_coeff_pool);
+    }
 
-    const WeightRow*       weight_elems(const uint8_t* b)      const { return pool_<WeightRow>(b, data->off_weight_elems, data->n_weight_elems); }
-    const RdmRow*          rdm_elems(const uint8_t* b)         const { return pool_<RdmRow>(b, data->off_rdm_elems, data->n_rdm_elems); }
+    const WeightRow* weight_elems(const uint8_t* b) const {
+        return pool_<WeightRow>(b, data->off_weight_elems, data->n_weight_elems);
+    }
+    const RdmRow* rdm_elems(const uint8_t* b) const {
+        return pool_<RdmRow>(b, data->off_rdm_elems, data->n_rdm_elems);
+    }
     /// CSR row pointer over K_i into rdm_elems: the rows of config K are
     /// [rdm_row_ptr()[K], rdm_row_ptr()[K+1]), with K_j ascending inside a row.
-    const int*             rdm_row_ptr(const uint8_t* b)       const { return pool_<int>(b, data->off_rdm_row_ptr, data->n_rdm_rows); }
-    const FonSlot*         fon_slot_pool(const uint8_t* b)     const { return pool_<FonSlot>(b, data->off_fon_slot_pool, data->n_fon_slot_pool); }
-    const int*             fon_slot_idx(const uint8_t* b)      const { return pool_<int>(b, data->off_fon_slot_idx, data->n_fon_slot_idx); }
-    const int*             diag_fon_idx(const uint8_t* b)      const { return pool_<int>(b, data->off_diag_fon_idx, data->n_diag_fon_idx); }
-    const CellPq*          cell_pq(const uint8_t* b)           const { return pool_<CellPq>(b, data->off_cell_pq, data->n_cell_pq); }
-    const int*             cell_win(const uint8_t* b)          const { return pool_<int>(b, data->off_cell_win, data->n_cell_win); }
-    const int*             cell_pack(const uint8_t* b)         const { return pool_<int>(b, data->off_cell_pack, data->n_cell_pack); }
-    const int*             term_win(const uint8_t* b)          const { return pool_<int>(b, data->off_term_win, data->n_term_win); }
-    const int*             term_pack(const uint8_t* b)         const { return pool_<int>(b, data->off_term_pack, data->n_term_pack); }
-    const SectorEntry*     sectors(const uint8_t* b)           const { return pool_<SectorEntry>(b, data->off_sectors, data->n_sectors); }
+    const int* rdm_row_ptr(const uint8_t* b) const {
+        return pool_<int>(b, data->off_rdm_row_ptr, data->n_rdm_rows);
+    }
+    const FonSlot* fon_slot_pool(const uint8_t* b) const {
+        return pool_<FonSlot>(b, data->off_fon_slot_pool, data->n_fon_slot_pool);
+    }
+    const int* fon_slot_idx(const uint8_t* b) const {
+        return pool_<int>(b, data->off_fon_slot_idx, data->n_fon_slot_idx);
+    }
+    const int* diag_fon_idx(const uint8_t* b) const {
+        return pool_<int>(b, data->off_diag_fon_idx, data->n_diag_fon_idx);
+    }
+    const CellPq* cell_pq(const uint8_t* b) const {
+        return pool_<CellPq>(b, data->off_cell_pq, data->n_cell_pq);
+    }
+    const int* cell_win(const uint8_t* b) const {
+        return pool_<int>(b, data->off_cell_win, data->n_cell_win);
+    }
+    const int* cell_pack(const uint8_t* b) const {
+        return pool_<int>(b, data->off_cell_pack, data->n_cell_pack);
+    }
+    const int* term_win(const uint8_t* b) const {
+        return pool_<int>(b, data->off_term_win, data->n_term_win);
+    }
+    const int* term_pack(const uint8_t* b) const {
+        return pool_<int>(b, data->off_term_pack, data->n_term_pack);
+    }
+    const SectorEntry* sectors(const uint8_t* b) const {
+        return pool_<SectorEntry>(b, data->off_sectors, data->n_sectors);
+    }
 
     int n_sectors_available() const { return static_cast<int>(data->n_sectors); }
     // b is a blob sector index in [0, n_sectors_available()).

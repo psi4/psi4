@@ -276,7 +276,8 @@ inline void eval_weight_deriv(const BlockPools& bp, int cell_off, int cell_n,
             const Term tm = load_term(bp, cell.term_off + t);
             double P = 1.0, dP = 0.0, d2P = 0.0;     // product, d/dx, d2/dx2 by Horner fold
             for (int k = 0; k < tm.fon_n; ++k) {
-                FacJet j = fon_factor_jet(bp.fon_pool[bp.fon_idx[tm.fon_off + k]], bp.fon_slot_pool, bp.fon_slot_idx, fons, gen, g, ctx);
+                FacJet j = fon_factor_jet(bp.fon_pool[bp.fon_idx[tm.fon_off + k]], bp.fon_slot_pool,
+                                          bp.fon_slot_idx, fons, gen, g, ctx);
                 d2P = d2P * j.v + 2.0 * dP * j.d1 + P * j.d2;
                 dP  = dP  * j.v + P * j.d1;
                 P   = P   * j.v;

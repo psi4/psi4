@@ -47,17 +47,27 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
-
-#include <fcntl.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #include <map>
 #include <mutex>
 #include <set>
 #include <string>
 #include <utility>
 #include <vector>
+
+#ifdef _MSC_VER
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace psi {
 namespace reks {
@@ -217,8 +227,8 @@ void varint_skip(const uint8_t* data, uint64_t& off, long long n) {
 }
 
 
-// Read-only mmap of a catalog blob file; every accessor resolves offsets off
-// the base pointer.
+// Read-only file mapping of a catalog blob (mmap on POSIX, MapViewOfFile on
+// Windows); every accessor resolves offsets off the base pointer.
 class MappedBlob {
     const uint8_t* p_ = nullptr;
     size_t         n_ = 0;
@@ -239,13 +249,39 @@ class MappedBlob {
     ~MappedBlob() { reset(); }
 
     void reset() {
+#ifdef _MSC_VER
+        if (p_ != nullptr) ::UnmapViewOfFile(p_);
+#else
         if (p_ != nullptr) ::munmap(const_cast<uint8_t*>(p_), n_);
+#endif
         p_ = nullptr;
         n_ = 0;
     }
 
     void map(const std::string& path) {
         reset();
+#ifdef _MSC_VER
+        const HANDLE file = ::CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                                          OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE)
+            throw PSIEXCEPTION("REKS catalog blob not found: " + path +
+                               " (expected an installed reks_catalog/*.bin in the Psi4 data dir)");
+        LARGE_INTEGER size {};
+        if (!::GetFileSizeEx(file, &size) || size.QuadPart <= 0) {
+            ::CloseHandle(file);
+            throw PSIEXCEPTION("REKS catalog blob: cannot size " + path);
+        }
+        const HANDLE mapping = ::CreateFileMappingA(file, nullptr, PAGE_READONLY, 0, 0, nullptr);
+        ::CloseHandle(file);  // the mapping keeps its own reference
+        if (mapping == nullptr)
+            throw PSIEXCEPTION("REKS catalog blob: mmap failed: " + path);
+        void* addr = ::MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
+        ::CloseHandle(mapping);  // the view keeps its own reference
+        if (addr == nullptr)
+            throw PSIEXCEPTION("REKS catalog blob: mmap failed: " + path);
+        p_ = static_cast<const uint8_t*>(addr);
+        n_ = static_cast<size_t>(size.QuadPart);
+#else
         const int fd = ::open(path.c_str(), O_RDONLY);
         if (fd < 0)
             throw PSIEXCEPTION("REKS catalog blob not found: " + path +
@@ -261,6 +297,7 @@ class MappedBlob {
             throw PSIEXCEPTION("REKS catalog blob: mmap failed: " + path);
         p_ = static_cast<const uint8_t*>(addr);
         n_ = static_cast<size_t>(st.st_size);
+#endif
     }
 
     const uint8_t* data() const { return p_; }
@@ -418,7 +455,8 @@ const std::vector<PackChunk>& pack_census(const uint8_t* base, uint64_t off0,
     }
 
     // Terminator bytes count the elements a chunk holds.
-#pragma omp parallel for schedule(static)
+    const int nthread = Process::environment.get_n_threads();
+#pragma omp parallel for schedule(static) num_threads(nthread)
     for (int k = 0; k < n_chunks; ++k) {
         const uint64_t hi = (k + 1 < n_chunks) ? ch[k + 1].begin : end;
         long long cnt = 0;
@@ -452,10 +490,11 @@ void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long l
     std::vector<PackBandState> st(n_chunks);
     const long long col_lo[2]  = {0, rows};
     const long long want_hi[2] = {lo + n, rows + lo + n};
+    const int nthread = Process::environment.get_n_threads();
 
     // Only the chunks the two bands reach are decoded; values come out relative to the
     // chunk, which the fold below lifts onto the column.
-#pragma omp parallel for schedule(dynamic, 1)
+#pragma omp parallel for schedule(dynamic, 1) num_threads(nthread)
     for (int k = 0; k < n_chunks; ++k) {
         const long long g0 = ch[k].first;
         const long long g1 = g0 + ch[k].count;
@@ -486,7 +525,7 @@ void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long l
     }
 
     // The chunk-relative value each row carries is lifted onto its column.
-#pragma omp parallel for schedule(dynamic, 1)
+#pragma omp parallel for schedule(dynamic, 1) num_threads(nthread)
     for (int k = 0; k < n_chunks; ++k) {
         if (!st[k].decoded) continue;
         const long long g0 = ch[k].first;
@@ -1065,7 +1104,8 @@ double eval_pair_H(const PairValues& win,
         const int L = win.e_pack[2 * t];
         const ValRow& e = e_val_pool[win.e_pack[2 * t + 1]];
         v += coeff_pool[word_coeff_id(e.word)].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, word_fon_off(e.word), word_fon_n(e.word), fons, &f_interp, fon_cache)
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, word_fon_off(e.word),
+                                     word_fon_n(e.word), fons, &f_interp, fon_cache)
                * E_L[L];
     }
     for (int t = 0; t < win.fock_idx.n; ++t) {
@@ -1074,18 +1114,24 @@ double eval_pair_H(const PairValues& win,
         // Active block of F_MO_a - F_MO_b: row = f.p, column = f.q, both in active order.
         const double fval = fock_aa[static_cast<size_t>(fock_aa_row[f.L]) * n_active * n_active
                                     + static_cast<size_t>(f.p) * n_active + f.q];
-        v += f.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, f.fon_off, f.fon_n, fons, &f_interp, fon_cache) * fval;
+        v += f.coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, f.fon_off, f.fon_n, fons,
+                                     &f_interp, fon_cache)
+               * fval;
     }
     for (int t = 0; t < win.lagr_idx.n; ++t) {
         const LagrTerm& w = lagr_row_pool[win.lagr_idx[t]];
         v += coeff_pool[word_coeff_id(w.word)].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, word_fon_off(w.word), word_fon_n(w.word), fons, &f_interp, fon_cache)
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, word_fon_off(w.word),
+                                     word_fon_n(w.word), fons, &f_interp, fon_cache)
                * lagrangians[w.w];
     }
     for (int t = 0; t < win.eri_idx.n; ++t) {
         const EriTerm g = gather_eri(eri_idxpart, eri_valpart, eri_pack, coeff_pool,
                                      win.eri_idx[t]);
-        v += g.coeff * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, g.fon_off, g.fon_n, fons, &f_interp, fon_cache)
+        v += g.coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, g.fon_off, g.fon_n, fons,
+                                     &f_interp, fon_cache)
                * active_eri.at(g.p, g.q, g.r, g.s);
     }
     return v;
@@ -1100,7 +1146,8 @@ double eval_pair_S(const IntSpan& s_idx, const FonFactor* fon_pool,
     for (int t = 0; t < s_idx.n; ++t) {
         const ValRow& s = s_row_pool[s_idx[t]];
         v += coeff_pool[word_coeff_id(s.word)].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, word_fon_off(s.word), word_fon_n(s.word), fons, &f_interp, fon_cache);
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, word_fon_off(s.word),
+                                     word_fon_n(s.word), fons, &f_interp, fon_cache);
     }
     return v;
 }

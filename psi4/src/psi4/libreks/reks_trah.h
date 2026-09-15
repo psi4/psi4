@@ -52,11 +52,13 @@ struct TrahStepContext {
     int iteration;
     const std::vector<int>& active;                          ///< active MO indices (absolute, 0-based)
     const studio::Cassette& sa_cassette;
-    studio::Reel& reel;                                      ///< E_L, C_L, F_MO_arows_*_L read; fon_state and TRAH scratch written
+    /// E_L, C_L, F_MO_arows_*_L read; fon_state and TRAH scratch written.
+    studio::Reel& reel;
     const std::vector<studio::FonBlock>& fon_blocks;         ///< (s, gen) blocks with offset 0; laid out by the driver
     const std::array<double, studio::kMaxGen>& fon_lower;    ///< REKS_<G>_FON per generation, < 0 = unset
     SharedMatrix F_gen;                                      ///< generalized Fock at the current MOs
-    const ActiveEriTiles* hess_eri;                          ///< active-MO ERI tiles for the exact H_oo diagnostic; empty skips it
+    /// Active-MO ERI tiles for the exact H_oo diagnostic; empty skips it.
+    const ActiveEriTiles* hess_eri;
     double x_alpha;                                          ///< hybrid exact-exchange coefficient
     SharedMatrix Ca;                                         ///< MO coefficients, rotated in place
     SharedVector epsilon;                                    ///< orbital energies (intra-pair damping)
@@ -64,7 +66,7 @@ struct TrahStepContext {
     bool has_guess_Ca;                                       ///< READ MO guess present (entry print)
     bool ctrl_active;                                        ///< GVB-DIIS controller active (entry print)
     int n_sa_microstates;                                    ///< entry print
-    bool clear_read_guess = false;                           ///< OUT: the READ FON guess was consumed by a boundary-trap escape
+    bool clear_read_guess = false;                           ///< OUT: READ FON guess consumed by a boundary-trap escape
 };
 
 /// Joint kappa+FON trust-region Newton step on the combined gradient/Hessian:

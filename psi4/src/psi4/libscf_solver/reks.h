@@ -284,7 +284,8 @@ class REKS : public HF {
     void form_G() override;
     void form_V() override;           ///< Use UV for spin-polarized XC
     void form_F() override;
-    SharedMatrix form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) override;  ///< TRAH/GVB-DIIS: rms == ||g_orb||_F / nmo
+    /// TRAH/GVB-DIIS: rms == ||g_orb||_F / nmo.
+    SharedMatrix form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) override;
     void form_C(double shift = 0.0) override;
     double compute_E() override;
     void finalize() override;         ///< Clean up UV potential

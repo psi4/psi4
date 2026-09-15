@@ -34,10 +34,10 @@
 /// the weight-derivative sweep sum_K w_K dC_L^K/dx.
 
 #include <cstdint>
-#include <stdexcept>
 #include <vector>
 
 #include "reks_arch.h"
+#include "psi4/libpsi4util/exception.h"
 #include "reks_cassette.h"
 
 namespace psi {
@@ -70,7 +70,7 @@ struct WeightDerivs {
    private:
     void check() const {
         if (gen_ != sweep_generation())
-            throw std::runtime_error(
+            throw PSIEXCEPTION(
                 "reks::fon::WeightDerivs: read after a newer weight-derivative "
                 "sweep on the same thread");
     }

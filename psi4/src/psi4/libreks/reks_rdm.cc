@@ -32,6 +32,7 @@
 #include "reks_math.h"
 
 #include "psi4/libpsi4util/exception.h"
+#include "psi4/libpsi4util/process.h"
 #include "psi4/libqt/qt.h"
 
 #include <algorithm>
@@ -211,7 +212,8 @@ std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,
     // State I writes only the [I*N2, (I+1)*N2) stripe of every T row: the loop
     // over I below is race-free.
     std::vector<double> T(static_cast<size_t>(n_si) * out_row, 0.0);
-#pragma omp parallel for schedule(static)
+    const int nthread = Process::environment.get_n_threads();
+#pragma omp parallel for schedule(static) num_threads(nthread)
     for (int I = 0; I < n_rep; ++I) {
         const double* ci = coeffs + static_cast<size_t>(I) * n_si;
         const size_t base = static_cast<size_t>(I) * N2;

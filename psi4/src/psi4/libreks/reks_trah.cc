@@ -656,7 +656,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
             read_guess = false;
             ctx.clear_read_guess = true;
             if (reports(4)) {
-                auto ci_fon = reks::fon_init_from_ci(ctx.sa_cassette.sector(), ctx.sa_cassette, ctx.reel.E_L, ctx.iteration);
+                auto ci_fon = reks::fon_init_from_ci(ctx.sa_cassette.sector(), ctx.sa_cassette, ctx.reel.E_L,
+                                                     ctx.iteration);
                 outfile->Printf("  [TRAH] iter=%d BOUNDARY TRAP ESCAPE: CI-init FON (raw):", ctx.iteration);
                 for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", ci_fon[k]);
                 outfile->Printf(" -> all set to 1.0 (reset to explore full landscape)\n");
@@ -668,7 +669,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
                 ctx.reel.fon_state[sa_s].layers[0][sa_gem0[k]] = {1.0, 2.0 - 1.0};
             }
             if (reports(4)) {
-                auto ci_fon = reks::fon_init_from_ci(ctx.sa_cassette.sector(), ctx.sa_cassette, ctx.reel.E_L, ctx.iteration);
+                auto ci_fon = reks::fon_init_from_ci(ctx.sa_cassette.sector(), ctx.sa_cassette, ctx.reel.E_L,
+                                                     ctx.iteration);
                 outfile->Printf("  [TRAH] iter=%d CI-init FON (raw):", ctx.iteration);
                 for (int k = 0; k < n_fon; ++k) outfile->Printf(" %.6f", ci_fon[k]);
                 outfile->Printf(" -> all set to 1.0 (cold path)\n");
@@ -768,7 +770,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     } else {
         if (kdiis_stag_count_ > 0 && reports(4)) {
-            outfile->Printf("  [kDIIS] iter=%d stag RESET: g_orb improved (was %d)\n", ctx.iteration, kdiis_stag_count_);
+            outfile->Printf("  [kDIIS] iter=%d stag RESET: g_orb improved (was %d)\n", ctx.iteration,
+                            kdiis_stag_count_);
         }
         kdiis_stag_count_ = 0;
     }
@@ -852,8 +855,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
                     for (int i = 0; i < n_rot; ++i)
                         bfgs_B_[i * n_rot + i] *= scale;
                     if (reports(4)) {
-                        outfile->Printf("  [BFGS] iter=%d pre-update H_oo scaled by rho=%.2f (READ curvature correction)\n",
-                                        ctx.iteration, scale);
+                        outfile->Printf("  [BFGS] iter=%d pre-update H_oo scaled by rho=%.2f "
+                                        "(READ curvature correction)\n", ctx.iteration, scale);
                     }
                 }
             }
@@ -877,8 +880,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
                     yTs = 0.0;
                     for (int i = 0; i < n_rot; ++i) yTs += y_orb[i] * s_orb[i];
                     if (reports(4)) {
-                        outfile->Printf("  [BFGS] iter=%d Powell damping: theta=%.4f yTs_new=%.6f\n", ctx.iteration, theta,
-                                        yTs);
+                        outfile->Printf("  [BFGS] iter=%d Powell damping: theta=%.4f yTs_new=%.6f\n",
+                                        ctx.iteration, theta, yTs);
                     }
                 }
 
@@ -918,8 +921,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
                         gh.H[i * N + i] *= scale;
                     }
                     if (reports(4)) {
-                        outfile->Printf("  [BFGS] iter=%d re-sync H_oo scaled by rho=%.2f (READ curvature correction)\n",
-                                        ctx.iteration, scale);
+                        outfile->Printf("  [BFGS] iter=%d re-sync H_oo scaled by rho=%.2f "
+                                        "(READ curvature correction)\n", ctx.iteration, scale);
                     }
                 }
             }
@@ -938,12 +941,12 @@ void TrahDriver::step(TrahStepContext& ctx) {
                     gh.H[i * N + i] *= scale;
                 }
                 if (reports(4)) {
-                    outfile->Printf("  [BFGS] iter=%d initialized B_oo(%dx%d), H_oo scaled by rho=%.2f (READ curvature correction)\n",
-                                    ctx.iteration, n_rot, n_rot, scale);
+                    outfile->Printf("  [BFGS] iter=%d initialized B_oo(%dx%d), H_oo scaled by rho=%.2f "
+                                    "(READ curvature correction)\n", ctx.iteration, n_rot, n_rot, scale);
                 }
             } else if (reports(4)) {
-                outfile->Printf("  [BFGS] iter=%d initialized B_oo(%dx%d) from diagonal Hessian\n", ctx.iteration, n_rot,
-                                n_rot);
+                outfile->Printf("  [BFGS] iter=%d initialized B_oo(%dx%d) from diagonal Hessian\n",
+                                ctx.iteration, n_rot, n_rot);
             }
             bfgs_initialized_ = true;
         }

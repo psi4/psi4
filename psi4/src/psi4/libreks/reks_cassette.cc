@@ -30,6 +30,7 @@
 
 #include "reks_studio_eval.h"
 #include "reks_math.h"
+#include "psi4/libpsi4util/process.h"
 
 #include <algorithm>
 #include <numeric>
@@ -122,7 +123,8 @@ Cassette make_cassette(Catalog                 catalog,
         // A row's pairs are independent and every pair is reached once, so rows split
         // across threads; each thread stamps its own maps and folds them in at the end.
         // Row lengths vary by more than an order of magnitude, hence dynamic scheduling.
-#pragma omp parallel
+        const int nthread = Process::environment.get_n_threads();
+#pragma omp parallel num_threads(nthread)
         {
             std::vector<uint8_t> ms_local(n_ms_stamps, 0);
             std::array<std::vector<uint8_t>, kMaxGen> gem_local;

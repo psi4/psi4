@@ -28,7 +28,8 @@
 
 #include "reks_si_types.h"
 
-#include <stdexcept>
+#include "psi4/libpsi4util/exception.h"
+
 #include <string>
 
 namespace psi {
@@ -37,18 +38,18 @@ namespace reks {
 ActiveEriTiles::ActiveEriTiles(int N, std::vector<std::pair<int,int>> canonical_keys)
     : N_(N), keys_(std::move(canonical_keys)) {
     if (N_ < 0) {
-        throw std::invalid_argument("ActiveEriTiles: N must be non-negative");
+        throw PSIEXCEPTION("ActiveEriTiles: N must be non-negative");
     }
     for (size_t p = 0; p < keys_.size(); ++p) {
         const auto& kv = keys_[p];
         if (kv.first < 0 || kv.second < kv.first || kv.second >= N_) {
-            throw std::invalid_argument(
+            throw PSIEXCEPTION(
                 "ActiveEriTiles: invalid pair (" + std::to_string(kv.first) + "," +
                 std::to_string(kv.second) + ") for N=" + std::to_string(N_) +
                 "; expected 0 <= k <= l < N");
         }
         if (p > 0 && !(keys_[p - 1] < kv)) {
-            throw std::invalid_argument(
+            throw PSIEXCEPTION(
                 "ActiveEriTiles: keys must be lexicographically strictly sorted "
                 "(no duplicates)");
         }

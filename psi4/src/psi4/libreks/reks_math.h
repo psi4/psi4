@@ -36,9 +36,10 @@
 #include <vector>
 #include <cmath>
 #include <string>
-#include <stdexcept>
 #include "reks_si_types.h"
 #include "psi4/libqt/qt.h"
+#include "psi4/libpsi4util/exception.h"
+#include "psi4/libpsi4util/process.h"
 #include <algorithm>
 #include <climits>
 #include <utility>
@@ -144,7 +145,8 @@ inline void lapack_diagonalize_blocked(const BlockedMatrix& A,
     std::vector<int> eval_off(nb + 1, 0);
     for (int c = 0; c < nb; ++c) eval_off[c + 1] = eval_off[c] + static_cast<int>(comps[c].size());
     std::vector<double> blk_evals(n, 0.0);
-#pragma omp parallel
+    const int nthread = Process::environment.get_n_threads();
+#pragma omp parallel num_threads(nthread)
     {
         std::vector<double> c_evals, c_evecs;
 #pragma omp for schedule(dynamic, 1)
@@ -212,8 +214,8 @@ inline void lapack_diagonalize(const double* A, int n,
         info = C_DSYEVD('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork,
                         iwork.data(), liwork);
         if (info != 0)
-            throw std::runtime_error("reks::lapack_diagonalize: C_DSYEVD failed, info=" +
-                                     std::to_string(info));
+            throw PSIEXCEPTION("reks::lapack_diagonalize: C_DSYEVD failed, info=" +
+                               std::to_string(info));
     } else {
         double wkopt = 0.0;
         C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), &wkopt, -1);
@@ -221,12 +223,13 @@ inline void lapack_diagonalize(const double* A, int n,
         std::vector<double> work(lwork);
         info = C_DSYEV('V', 'U', n, a.data(), n, eigenvalues.data(), work.data(), lwork);
         if (info != 0)
-            throw std::runtime_error("reks::lapack_diagonalize: C_DSYEV failed, info=" +
-                                     std::to_string(info));
+            throw PSIEXCEPTION("reks::lapack_diagonalize: C_DSYEV failed, info=" +
+                               std::to_string(info));
     }
 
     // On exit a holds eigenvectors as column-major columns: a[j*n + i] = i-th comp of eigvec j.
-#pragma omp parallel for schedule(static)
+    const int nthread = Process::environment.get_n_threads();
+#pragma omp parallel for schedule(static) num_threads(nthread)
     for (int i = 0; i < n; ++i) {
         double* const row_i = eigenvectors.data() + static_cast<size_t>(i) * n;
         const double* const col_i = a.data() + i;
@@ -270,8 +273,8 @@ inline bool diis_bordered_coefficients(const double* G, int m,
 
     int info = C_DGESV(dim, 1, A.data(), dim, ipiv.data(), rhs.data(), dim);
     if (info < 0)
-        throw std::runtime_error("reks::diis_bordered_coefficients: C_DGESV illegal argument, "
-                                 "info=" + std::to_string(info));
+        throw PSIEXCEPTION("reks::diis_bordered_coefficients: C_DGESV illegal argument, "
+                           "info=" + std::to_string(info));
     if (info > 0) return false;
 
     for (int i = 0; i < m; ++i) {
@@ -502,6 +505,7 @@ inline void generalized_diagonalize(double* H_in, int n,
                                      std::vector<double>& eigenvalues,
                                      std::vector<double>& eigenvectors) {
     const int nb = static_cast<int>(comps.size());
+    const int nthread = Process::environment.get_n_threads();
 
     // Active S-eigenvectors, grouped by block; the rest is the null space. Grouping
     // permutes the columns of X and with them the basis of Hp, and c = X cp comes out in
@@ -536,7 +540,7 @@ inline void generalized_diagonalize(double* H_in, int n,
             x_off[c + 1] = x_off[c] +
                 comps[c].size() * static_cast<size_t>(col_off[c + 1] - col_off[c]);
         std::vector<double> X(x_off[nb], 0.0);
-#pragma omp parallel for schedule(dynamic, 1)
+#pragma omp parallel for schedule(dynamic, 1) num_threads(nthread)
         for (int c = 0; c < nb; ++c) {
             const int b = static_cast<int>(comps[c].size());
             const int p = col_off[c + 1] - col_off[c];
@@ -554,7 +558,7 @@ inline void generalized_diagonalize(double* H_in, int n,
         // Nothing of size n x na is ever formed -- the largest live buffer is one b_a x b_b
         // tile of H. Rows of Hp are disjoint across a, so the a-loop is the parallel one.
         std::vector<double> Hp(static_cast<size_t>(na) * na, 0.0);
-#pragma omp parallel
+#pragma omp parallel num_threads(nthread)
         {
             std::vector<double> H_tile, W;
 #pragma omp for schedule(dynamic, 1)
@@ -596,7 +600,7 @@ inline void generalized_diagonalize(double* H_in, int n,
         // Symmetrize: FP noise can break exact symmetry. Load-bearing, not hygiene --
         // lapack_diagonalize hands this row-major buffer to a column-major C_DSYEV with
         // uplo='U', which physically reads the lower triangle.
-#pragma omp parallel for schedule(guided)
+#pragma omp parallel for schedule(guided) num_threads(nthread)
         for (int i = 0; i < na; ++i) {
             double* const hp_row_i = Hp.data() + static_cast<size_t>(i) * na;
             for (int j = i + 1; j < na; ++j) {
@@ -620,7 +624,7 @@ inline void generalized_diagonalize(double* H_in, int n,
         for (int j = 0; j < na; ++j) eigenvalues[j] = hp_evals[j];
         const int nv = std::min(na, std::max(n_out, 0));
         timer_on("REKS: si_diag_backtransform");
-#pragma omp parallel
+#pragma omp parallel num_threads(nthread)
         {
             std::vector<double> C_block;
 #pragma omp for schedule(dynamic, 1)

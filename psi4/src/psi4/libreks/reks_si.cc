@@ -33,12 +33,13 @@
 #include "reks_studio_eval.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
+#include "psi4/libpsi4util/exception.h"
+#include "psi4/libpsi4util/process.h"
 #include "psi4/libqt/qt.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -117,7 +118,8 @@ void build_hamiltonian(const studio::Reel&                 reel,
 
     double* const H_data = H.data();
     const size_t stride = static_cast<size_t>(n);
-#pragma omp parallel for schedule(static)
+    const int nthread = Process::environment.get_n_threads();
+#pragma omp parallel for schedule(static) num_threads(nthread)
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
         si_cassette.compute_C_L(K_i, fons, C_K, fon_cache.data());
@@ -139,7 +141,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
     thread_local std::vector<int> win_scratch;
 
     // Row lengths vary widely across the catalog; dynamic scheduling balances load.
-#pragma omp parallel for schedule(dynamic, 8)
+#pragma omp parallel for schedule(dynamic, 8) num_threads(nthread)
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
         double* const H_row_i = H_data + static_cast<size_t>(i) * stride;
@@ -199,7 +201,8 @@ void build_overlap(const studio::Reel&      reel,
                             fons, &f_interp, fon_cache);
 
     // One visit per pair; writes are disjoint across iterations.
-#pragma omp parallel for schedule(dynamic, 8)
+    const int nthread = Process::environment.get_n_threads();
+#pragma omp parallel for schedule(dynamic, 8) num_threads(nthread)
     for (int i = 0; i < n; ++i) {
         const int K_i = si_cassette.K_indices[i];
         const int c = S.block_of[i];
@@ -233,7 +236,8 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     // Off-block entries are structural zeros; the sweep covers only the tiles. Block sizes
     // vary widely across the catalog; dynamic scheduling balances load.
     double max_offdiag = 0.0;
-#pragma omp parallel for schedule(dynamic, 1) reduction(max : max_offdiag)
+    const int nthread = Process::environment.get_n_threads();
+#pragma omp parallel for schedule(dynamic, 1) reduction(max : max_offdiag) num_threads(nthread)
     for (int c = 0; c < S.n_blocks(); ++c) {
         const int b = S.dim(c);
         const double* const tile = S.tile(c);
@@ -312,18 +316,18 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         constexpr double kSentinelFloor = 1e10;  // physical SI energies ~ -2 Ha; sentinel = mu/sigma = 1e11.
         for (int i = 0; i < result.n_physical; ++i)
             if (!(result.energies[i] < kSentinelFloor))
-                throw std::runtime_error("reks::si::diagonalize: physical state " +
+                throw PSIEXCEPTION("reks::si::diagonalize: physical state " +
                     std::to_string(i) + " carries sentinel energy -- ordering invariant broken");
         for (int i = result.n_physical; i < n; ++i)
             if (!(result.energies[i] > kSentinelFloor))
-                throw std::runtime_error("reks::si::diagonalize: null-space state " +
+                throw PSIEXCEPTION("reks::si::diagonalize: null-space state " +
                     std::to_string(i) + " lacks sentinel energy -- ordering invariant broken");
     }
 
     // evecs holds columns (LAPACK layout); result.coeffs holds states as rows, built up
     // to n_show.
     result.coeffs.resize(static_cast<size_t>(n_show) * n);
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for schedule(static) num_threads(nthread)
     for (int i = 0; i < n_show; ++i) {
         double* const c_row_i = result.coeffs.data() + static_cast<size_t>(i) * n;
         const double* const ev = evecs.data() + i;
