@@ -49,8 +49,10 @@
 #include <filesystem>
 #include <map>
 #include <mutex>
+#include <numeric>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -111,39 +113,61 @@ namespace {
 std::filesystem::path catalog_dir() {
     return std::filesystem::path(Process::environment.get_datadir()) / "reks_catalog";
 }
-std::filesystem::path catalog_blob_path(int N, int M) {
-    return catalog_dir() / ("reks" + std::to_string(N) + std::to_string(M) + ".bin");
+
+// Active-space digits and spin tag of a blob name: "reks{N}{M}.bin" gives an empty
+// tag, "reks{N}{M}_2spin{2S}.bin" gives the digits of 2S. False for any other name,
+// including a sidecar file beside a blob.
+bool parse_blob_name(const std::string& name, std::string& nm, std::string& spin_tag) {
+    if (name.size() < 8 || name.rfind("reks", 0) != 0) return false;
+    if (name.compare(name.size() - 4, 4, ".bin") != 0) return false;
+    std::string stem = name.substr(4, name.size() - 8);
+    spin_tag.clear();
+    const auto tag = stem.find("_2spin");
+    if (tag != std::string::npos) {
+        spin_tag = stem.substr(tag + 6);
+        if (spin_tag.empty() || spin_tag.find_first_not_of("0123456789") != std::string::npos)
+            return false;
+        stem.resize(tag);
+    }
+    if (stem.size() < 2 || stem.size() % 2 != 0) return false;
+    if (stem.find_first_not_of("0123456789") != std::string::npos) return false;
+    nm = stem;
+    return true;
+}
+
+// Blobs of (N,M) in reks_catalog/ with their spin tags, in path order.
+std::vector<std::pair<std::filesystem::path, std::string>> catalog_blob_paths(int N, int M) {
+    const std::string want = std::to_string(N) + std::to_string(M);
+    std::vector<std::pair<std::filesystem::path, std::string>> out;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(catalog_dir(), ec)) {
+        std::string nm, tag;
+        if (parse_blob_name(entry.path().filename().string(), nm, tag) && nm == want)
+            out.emplace_back(entry.path(), tag);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
 }
 
 }  // namespace
 
-// Must not map or validate the blob here.
-bool variant_supported(int N, int M) {
-    std::error_code ec;
-    return std::filesystem::exists(catalog_blob_path(N, M), ec);
-}
+// Must not map or validate the blobs here.
+bool variant_supported(int N, int M) { return !catalog_blob_paths(N, M).empty(); }
 
-// List installed active spaces by scanning reks_catalog/ for reks{N}{M}.bin.
-// N == M, so the active-space digits split in half.
+// List installed active spaces by scanning reks_catalog/ for reks{N}{M}.bin and
+// reks{N}{M}_2spin{2S}.bin. N == M, so the active-space digits split in half.
 std::string supported_variants_str() {
     std::error_code ec;
-    std::vector<std::string> found;
+    std::set<std::string> found;
     for (const auto& entry : std::filesystem::directory_iterator(catalog_dir(), ec)) {
-        const std::string name = entry.path().filename().string();
-        if (name.rfind("reks", 0) != 0) continue;
-        const auto bin_pos = name.rfind(".bin");
-        if (bin_pos == std::string::npos || bin_pos <= 4) continue;
-        if (bin_pos + 4 != name.size()) continue;  // a sidecar beside the blob is not a blob
-        const std::string nm = name.substr(4, bin_pos - 4);
-        if (nm.size() < 2 || nm.size() % 2 != 0) continue;
-        if (nm.find_first_not_of("0123456789") != std::string::npos) continue;
-        found.push_back("[" + nm.substr(0, nm.size() / 2) + "," + nm.substr(nm.size() / 2) + "]");
+        std::string nm, tag;
+        if (!parse_blob_name(entry.path().filename().string(), nm, tag)) continue;
+        found.insert("[" + nm.substr(0, nm.size() / 2) + "," + nm.substr(nm.size() / 2) + "]");
     }
-    std::sort(found.begin(), found.end());
     std::string out;
-    for (size_t i = 0; i < found.size(); ++i) {
-        if (i) out += ", ";
-        out += found[i];
+    for (const std::string& v : found) {
+        if (!out.empty()) out += ", ";
+        out += v;
     }
     return out.empty() ? "(none found in " + catalog_dir().string() + ")" : out;
 }
@@ -222,9 +246,11 @@ void varint_skip(const uint8_t* data, uint64_t& off, long long n) {
     for (long long k = 0; k < n; ++k) varint_read(data, off);
 }
 
+}  // namespace
 
 // Read-only file mapping of a catalog blob (mmap on POSIX, MapViewOfFile on
-// Windows); every accessor resolves offsets off the base pointer.
+// Windows); every accessor resolves offsets off the base pointer. A CatalogShelf
+// member, so it keeps the shelf's linkage.
 class MappedBlob {
     const uint8_t* p_ = nullptr;
     size_t         n_ = 0;
@@ -300,14 +326,7 @@ class MappedBlob {
     size_t         size() const { return n_; }
 };
 
-struct CatalogRegistryEntry {
-    MappedBlob           buf;
-    CatalogData          hdr;
-    // Widened copies of the three pools the blob stores at its own (variable) stride.
-    std::vector<Microstate>             microstates;
-    std::vector<DiagDeps>               diag_deps;
-    std::vector<coupling::PairShape>    pair_shapes;
-};
+namespace {
 
 // One spin string of a microstate record into its fixed-width occupation array; the
 // tail up to kMaxActiveOrb stays zero.
@@ -326,29 +345,32 @@ long long pair_value_elements(const coupling::PairShape& sh) {
 }
 
 // Widen the three variable-stride pools into fixed-stride records for direct
-// indexing. The blob carries n_active_orbitals occupations per spin string and one
-// window slot per FON generation it declares; the tail up to kMaxActiveOrb / kMaxGen
-// stays zero, which reads as an empty window everywhere it is looped over.
-void decode_records(CatalogRegistryEntry& e) {
-    const uint8_t*     base = e.buf.data();
-    const CatalogData* h    = &e.hdr;
+// indexing: the shape palette into the file, microstates and diagonal records into
+// the caller's buffers, still in the file's own numbering. The blob carries
+// n_active_orbitals occupations per spin string and one window slot per FON
+// generation it declares; the tail up to kMaxActiveOrb / kMaxGen stays zero, which
+// reads as an empty window everywhere it is looped over.
+void decode_records(CatalogFile& f, std::vector<Microstate>& microstates,
+                    std::vector<DiagDeps>& diag_deps) {
+    const uint8_t*     base = f.base;
+    const CatalogData* h    = &f.hdr;
     const int n_orb = static_cast<int>(h->n_active_orbitals);
     const int n_gen = static_cast<int>(h->n_generations);
     const size_t ms_stride = microstate_stride(h);
     const size_t dd_stride = diag_deps_stride(h);
 
-    e.microstates.assign(h->n_microstates, Microstate{});
+    microstates.assign(h->n_microstates, Microstate{});
     for (long long i = 0; i < h->n_microstates; ++i) {
         const uint8_t* r = base + h->off_microstates + i * ms_stride;
-        Microstate& m = e.microstates[i];
+        Microstate& m = microstates[i];
         copy_occupations(m.alpha, r, n_orb);
         copy_occupations(m.beta, r + n_orb, n_orb);
     }
 
-    e.diag_deps.assign(h->n_configs, DiagDeps{});
+    diag_deps.assign(h->n_configs, DiagDeps{});
     for (long long K = 0; K < h->n_configs; ++K) {
         const uint8_t* r = base + h->off_diag_deps + K * dd_stride;
-        DiagDeps& d = e.diag_deps[K];
+        DiagDeps& d = diag_deps[K];
         std::memcpy(&d.mw_off, r, 2 * sizeof(uint64_t));
         for (int g = 0; g < n_gen; ++g)
             std::memcpy(&d.gem[g], r + 16 + 16 * g, 2 * sizeof(uint64_t));
@@ -360,12 +382,12 @@ void decode_records(CatalogRegistryEntry& e) {
     const auto* shapes = h->n_pair_shapes > 0
                              ? reinterpret_cast<const int*>(base + h->off_pair_shapes)
                              : nullptr;
-    e.pair_shapes.assign(static_cast<size_t>(h->n_pair_shapes), coupling::PairShape{});
+    f.pair_shapes.assign(static_cast<size_t>(h->n_pair_shapes), coupling::PairShape{});
     for (long long s = 0; s < h->n_pair_shapes; ++s) {
         const int* row = reinterpret_cast<const int*>(
             reinterpret_cast<const uint8_t*>(shapes) + s * shape_stride);
         // Widen the blob's n_gen geminal counts to kMaxGen; the tail reads as empty.
-        coupling::PairShape& ps = e.pair_shapes[s];
+        coupling::PairShape& ps = f.pair_shapes[s];
         ps.has_scaling = row[0];
         ps.n_e    = row[1];
         ps.n_fock = row[2];
@@ -377,26 +399,54 @@ void decode_records(CatalogRegistryEntry& e) {
             ps.deps.gem_n[g] = static_cast<uint32_t>(row[7 + g]);
         ps.deps.delta_n = static_cast<uint32_t>(row[7 + n_gen]);
     }
-
 }
 
-
-// Unbound Catalog over a registry entry; empty decoded pools null out, the same
-// sentinel the blob-resolved pools use.
-Catalog bind_catalog(const CatalogRegistryEntry& e) {
-    Catalog cat;
-    cat.base         = e.buf.data();
-    cat.data         = &e.hdr;
-    cat.microstates_ = e.microstates.empty() ? nullptr : e.microstates.data();
-    cat.diag_deps_   = e.diag_deps.empty()   ? nullptr : e.diag_deps.data();
-    cat.pair_shapes_ = e.pair_shapes.empty() ? nullptr : e.pair_shapes.data();
-    return cat;
+// Sector table of a blob.
+const SectorEntry* file_sectors(const CatalogFile& f) {
+    return reinterpret_cast<const SectorEntry*>(f.base + f.hdr.off_sectors);
 }
 
+// Spin manifolds a blob holds, as "0, 2, 4".
+std::string blob_spins_csv(const CatalogFile& f) {
+    const SectorEntry* se = file_sectors(f);
+    std::string out;
+    for (int64_t b = 0; b < f.hdr.n_sectors; ++b) {
+        if (b) out += ", ";
+        out += std::to_string(se[b].spin2);
+    }
+    return out;
+}
 
+// Map one blob of (N,M), check it, and decode its variable-stride records. A blob
+// named for one spin manifold (non-empty spin_tag) must hold exactly that sector.
+void open_blob(const std::filesystem::path& path, const std::string& spin_tag, int N, int M,
+               MappedBlob& map, CatalogFile& f, std::vector<Microstate>& microstates,
+               std::vector<DiagDeps>& diag_deps) {
+    // mmap's base is page-aligned, so a pool offset that is itself 8-aligned
+    // reaches an 8-aligned address.
+    map.map(path.string());
 
-
-
+    // Fail-closed: reject any magic/version/endian/layout-hash/size mismatch.
+    validate_preamble(map.data(), map.size());
+    f.base = map.data();
+    std::memcpy(&f.hdr, f.base + kPreambleSize, sizeof(CatalogData));
+    // The filename is the only binding of bytes to (N,M) and to a spin manifold;
+    // cross-check both against the header.
+    if (f.hdr.n_electrons != N)
+        throw PSIEXCEPTION("REKS catalog blob: electron-count mismatch for " + path.string() +
+                           " (header n_electrons=" + std::to_string(f.hdr.n_electrons) +
+                           ", requested N=" + std::to_string(N) + ")");
+    if (f.hdr.n_active_orbitals != M)
+        throw PSIEXCEPTION("REKS catalog blob: active-space mismatch for " + path.string() +
+                           " (header n_active_orbitals=" + std::to_string(f.hdr.n_active_orbitals) +
+                           ", requested M=" + std::to_string(M) + ")");
+    if (!spin_tag.empty()) {
+        if (f.hdr.n_sectors != 1 || std::to_string(file_sectors(f)[0].spin2) != spin_tag)
+            throw PSIEXCEPTION("REKS catalog blob " + path.string() + " is named for the 2S=" +
+                               spin_tag + " manifold but holds 2S = " + blob_spins_csv(f));
+    }
+    decode_records(f, microstates, diag_deps);
+}
 
 // One byte chunk of a pack region, pulled forward onto the first element starting
 // inside it. `count` elements begin in [begin, next chunk's begin) and `first` is where
@@ -541,16 +591,15 @@ void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long l
 SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& demand) {
     const uint8_t*     base = cat.base;
     const CatalogData* h    = cat.data;
-    const SectorEntry* se = reinterpret_cast<const SectorEntry*>(base + h->off_sectors);
-    const int b = cat.active_sector;
+    const SectorEntry& se   = cat.bound_sector(base);
 
     // fock_pack and eri_pack are independent byte regions, decoded one after the
     // other so each decode_pack_rows call spreads across the whole thread pool.
     SelectorPacks p;
     decode_pack_rows(base, h->n_fock_pack_rows, h->off_fock_pack, h->fock_pack_bytes,
-                     static_cast<long long>(se[b].base_fock_pack), demand.fock_rows, p.fock);
+                     static_cast<long long>(se.base_fock_pack), demand.fock_rows, p.fock);
     decode_pack_rows(base, h->n_eri_pack_rows, h->off_eri_pack, h->eri_pack_bytes,
-                     static_cast<long long>(se[b].base_eri_pack), demand.eri_rows, p.eri);
+                     static_cast<long long>(se.base_eri_pack), demand.eri_rows, p.eri);
     return p;
 }
 
@@ -576,7 +625,7 @@ void scan_pair_values(const uint8_t* base, uint64_t& off,
 }
 
 coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,
-                                        const coupling::PairShape& sh,
+                                        const coupling::PairShape& sh, const int* l_global,
                                         std::vector<int64_t>& scratch) {
     scratch.clear();
     scratch.reserve(static_cast<size_t>(pair_value_elements(sh)));
@@ -584,6 +633,7 @@ coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,
     // plain-coded and holds two ints per element, every other window is a delta-coded
     // ascending run.
     varint_window(base, off, 2 * sh.n_e, false, scratch);
+    for (int t = 0; t < sh.n_e; ++t) scratch[2 * t] = l_global[scratch[2 * t]];
     varint_window(base, off, sh.n_fock, true, scratch);
     varint_window(base, off, sh.n_lagr, true, scratch);
     varint_window(base, off, sh.n_eri, true, scratch);
@@ -605,12 +655,16 @@ coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,
 }
 
 PairDepsView decode_pair_deps(const uint8_t* base, uint64_t& off,
-                              const coupling::PairShape& sh, std::vector<int>& scratch) {
+                              const coupling::PairShape& sh, const int* l_global,
+                              int delta_shift, std::vector<int>& scratch) {
     scratch.clear();
     varint_window(base, off, sh.deps.fock_n, true, scratch);
+    for (int& L : scratch) L = l_global[L];
     for (int g = 0; g < kMaxGen; ++g)
         varint_window(base, off, sh.deps.gem_n[g], true, scratch);
+    const size_t delta_at = scratch.size();
     varint_window(base, off, sh.deps.delta_n, true, scratch);
+    for (size_t k = delta_at; k < scratch.size(); ++k) scratch[k] += delta_shift;
 
     size_t at = 0;
     auto take = [&](uint32_t n) {
@@ -647,69 +701,306 @@ std::string fon_channel_name(int gen, int run_sector, int scheme) {
     return s;
 }
 
-// Blob sector index whose spin2 == spin, or throw with the available manifolds.
-static int resolve_sector(const Catalog& cat, const std::filesystem::path& path, int spin) {
-    const SectorEntry* se = cat.sectors(cat.base);
-    std::string avail;
-    for (int b = 0; b < cat.data->n_sectors; ++b) {
-        if (se[b].spin2 == spin) return b;
-        if (b) avail += ", ";
-        avail += std::to_string(se[b].spin2);
-    }
-    throw PSIEXCEPTION("REKS catalog blob " + path.string() + " has no 2S=" +
-                       std::to_string(spin) + " spin manifold (available 2S: " + avail + ").");
+// Every blob of one (N,M), numbered as the merged blob of the same sectors numbers
+// them: configs K in sector blocks ascending 2S, microstates L as their first-seen
+// union over the files in that order, delta ids file after file. A merged blob alone
+// is a shelf of one file whose maps are the identity.
+struct CatalogShelf {
+    std::vector<MappedBlob>   maps;          ///< one mapping per file
+    std::vector<CatalogFile>  files;         ///< ascending lowest 2S
+    std::vector<SectorInfo>   sectors;       ///< ascending 2S
+    std::vector<Microstate>   microstates;   ///< shelf L
+    std::vector<int>          mw_pool;       ///< diagonal microstate writes, shelf L
+    std::vector<DiagDepsView> diag;          ///< per shelf K
+    std::vector<DeltaSpec>    delta_specs;   ///< shelf delta ids, shelf L
+    int                       n_generations = 0;
+    bool                      has_rdm       = false;
+};
+
+namespace {
+
+// Identity of a microstate across blobs: its alpha and beta occupation bitmasks.
+uint32_t microstate_key(const Microstate& m, int n_active) {
+    return static_cast<uint32_t>(base_density_index(m, n_active, false)) |
+           (static_cast<uint32_t>(base_density_index(m, n_active, true)) << n_active);
 }
 
-// Loads (or returns the cached) merged (N,M) blob as an unbound Catalog
-// (active_sector == -1); a sector must be bound before use.
-static Catalog load_catalog_blob(int N, int M) {
-    // std::map nodes are pointer-stable; buf.data()/&hdr stay valid for process
-    // lifetime. Buffer is immutable after init; reads are lock-free. One merged blob
-    // per (N,M) carries every spin sector.
+// Throws unless blob f describes the same active space as blob f0: the dimensions
+// every sector shares, the geminal slots and the lagrangian pairs.
+void check_same_active_space(const CatalogFile& f0, const std::filesystem::path& p0,
+                             const CatalogFile& f, const std::filesystem::path& p) {
+    auto fail = [&](const std::string& what) {
+        throw PSIEXCEPTION("REKS catalog blobs " + p0.string() + " and " + p.string() +
+                           " disagree on " + what + "; they are not one catalog.");
+    };
+    const CatalogData& a = f0.hdr;
+    const CatalogData& b = f.hdr;
+    if (a.n_geminals != b.n_geminals || a.n_lagrangian_pairs != b.n_lagrangian_pairs ||
+        a.n_orbitals_per_geminal != b.n_orbitals_per_geminal || a.scheme != b.scheme)
+        fail("the geminal layout");
+    if (a.n_geminals > 0 &&
+        std::memcmp(f0.base + a.off_geminal_templates, f.base + b.off_geminal_templates,
+                    static_cast<size_t>(a.n_geminals) * sizeof(GeminalTemplate)) != 0)
+        fail("the geminal slots");
+    if (a.n_lagrangian_pairs > 0 &&
+        std::memcmp(f0.base + a.off_lagrangian_pairs, f.base + b.off_lagrangian_pairs,
+                    static_cast<size_t>(a.n_lagrangian_pairs) * sizeof(LagrangianPair)) != 0)
+        fail("the lagrangian pairs");
+}
+
+// The shelf of (N,M) from every installed blob of it. Fails closed when two blobs
+// carry the same 2S manifold, when their manifolds interleave (a file's configs must
+// stay one block of the shelf), or when they describe different active spaces.
+CatalogShelf build_shelf(int N, int M) {
+    const auto paths = catalog_blob_paths(N, M);
+    if (paths.empty())
+        throw PSIEXCEPTION("REKS catalog blob not found: " +
+                           (catalog_dir() / ("reks" + std::to_string(N) + std::to_string(M) +
+                                             ".bin")).string() +
+                           " (expected an installed reks_catalog/*.bin in the Psi4 data dir)");
+    const int n_files = static_cast<int>(paths.size());
+
+    std::vector<MappedBlob>              maps(n_files);
+    std::vector<CatalogFile>             files(n_files);
+    std::vector<std::vector<Microstate>> file_ms(n_files);
+    std::vector<std::vector<DiagDeps>>   file_dd(n_files);
+    for (int i = 0; i < n_files; ++i)
+        open_blob(paths[i].first, paths[i].second, N, M, maps[i], files[i], file_ms[i],
+                  file_dd[i]);
+
+    for (int i = 0; i < n_files; ++i) {
+        if (files[i].hdr.n_sectors <= 0)
+            throw PSIEXCEPTION("REKS catalog blob " + paths[i].first.string() +
+                               " holds no spin manifold");
+        if (i > 0) check_same_active_space(files[0], paths[0].first, files[i], paths[i].first);
+    }
+
+    // Files in ascending order of their lowest manifold; a file's table ascends in 2S.
+    std::vector<int> order(n_files);
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&](int x, int y) {
+        return file_sectors(files[x])[0].spin2 < file_sectors(files[y])[0].spin2;
+    });
+
+    CatalogShelf shelf;
+    for (int i : order) {
+        shelf.maps.push_back(std::move(maps[i]));
+        shelf.files.push_back(std::move(files[i]));
+    }
+
+    // Shelf sectors ascend in 2S and walk the files in order, each file's table in turn.
+    struct Row { int spin2, file, file_sector; };
+    std::vector<Row> rows;
+    for (int f = 0; f < n_files; ++f)
+        for (int s = 0; s < shelf.files[f].hdr.n_sectors; ++s)
+            rows.push_back({file_sectors(shelf.files[f])[s].spin2, f, s});
+    std::stable_sort(rows.begin(), rows.end(),
+                     [](const Row& x, const Row& y) { return x.spin2 < y.spin2; });
+    for (size_t k = 1; k < rows.size(); ++k) {
+        const Row& a = rows[k - 1];
+        const Row& b = rows[k];
+        if (a.spin2 == b.spin2)
+            throw PSIEXCEPTION("REKS catalog: the 2S=" + std::to_string(b.spin2) +
+                               " manifold is in both " + paths[order[a.file]].first.string() +
+                               " and " + paths[order[b.file]].first.string() + ".");
+        const bool next_in_file = a.file == b.file && b.file_sector == a.file_sector + 1;
+        const bool next_file    = b.file == a.file + 1 && b.file_sector == 0;
+        if (!next_in_file && !next_file)
+            throw PSIEXCEPTION("REKS catalog: the spin manifolds of " +
+                               paths[order[a.file]].first.string() + " and " +
+                               paths[order[b.file]].first.string() +
+                               " interleave; each blob must hold a run of consecutive 2S.");
+    }
+
+    // Numbering, file after file: K and delta ids by offset, L by first-seen union.
+    std::unordered_map<uint32_t, int> l_of_key;
+    int k_total = 0;
+    int d_total = 0;
+    for (int f = 0; f < n_files; ++f) {
+        CatalogFile& cf = shelf.files[f];
+        const std::vector<Microstate>& ms = file_ms[order[f]];
+        const int n_act = static_cast<int>(cf.hdr.n_active_orbitals);
+        cf.k_shift     = k_total;
+        cf.delta_shift = d_total;
+        cf.l_global.resize(ms.size());
+        for (size_t L = 0; L < ms.size(); ++L) {
+            const auto ins = l_of_key.emplace(microstate_key(ms[L], n_act),
+                                              static_cast<int>(shelf.microstates.size()));
+            if (ins.second) shelf.microstates.push_back(ms[L]);
+            cf.l_global[L] = ins.first->second;
+        }
+        k_total += static_cast<int>(cf.hdr.n_configs);
+        d_total += static_cast<int>(cf.hdr.n_delta_specs);
+
+        // Pools whose rows name a microstate, owned with it in shelf L. Weight cells
+        // are the cell palette's q == -1 entries, p their microstate.
+        const CellPq* pq = reinterpret_cast<const CellPq*>(cf.base + cf.hdr.off_cell_pq);
+        if (cf.hdr.n_cell_pq > 0) cf.cell_pq.assign(pq, pq + cf.hdr.n_cell_pq);
+        for (CellPq& c : cf.cell_pq)
+            if (c.q == -1) c.p = cf.l_global[c.p];
+        const auto* fi = reinterpret_cast<const coupling::FockIdxPart*>(
+            cf.base + cf.hdr.off_fock_idxpart);
+        if (cf.hdr.n_fock_idxpart > 0) cf.fock_idxpart.assign(fi, fi + cf.hdr.n_fock_idxpart);
+        for (coupling::FockIdxPart& x : cf.fock_idxpart) x.L = cf.l_global[x.L];
+        const auto* ds = reinterpret_cast<const DeltaSpec*>(cf.base + cf.hdr.off_delta_specs);
+        for (int64_t d = 0; d < cf.hdr.n_delta_specs; ++d) {
+            DeltaSpec s = ds[d];
+            if (s.L1 >= 0) s.L1 = cf.l_global[s.L1];
+            if (s.L2 >= 0) s.L2 = cf.l_global[s.L2];
+            shelf.delta_specs.push_back(s);
+        }
+
+        shelf.n_generations = std::max(shelf.n_generations, static_cast<int>(cf.hdr.n_generations));
+        shelf.has_rdm = shelf.has_rdm || cf.hdr.n_rdm_elems > 0;
+    }
+
+    // Diagonal records per shelf K; microstate writes are copied out in shelf L,
+    // into a pool sized up front so the views stay put.
+    size_t n_mw = 0;
+    for (const auto& dd : file_dd)
+        for (const DiagDeps& d : dd) n_mw += d.mw_n;
+    shelf.mw_pool.reserve(n_mw);
+    shelf.diag.reserve(static_cast<size_t>(k_total));
+    for (int f = 0; f < n_files; ++f) {
+        const CatalogFile& cf = shelf.files[f];
+        for (const DiagDeps& d : file_dd[order[f]]) {
+            DiagDepsView v = resolve_diag_deps(cf.base, d);
+            const size_t at = shelf.mw_pool.size();
+            for (int L : v.microstate_writes) shelf.mw_pool.push_back(cf.l_global[L]);
+            v.microstate_writes = IntSpan{ v.microstate_writes.n ? shelf.mw_pool.data() + at
+                                                                 : nullptr,
+                                           v.microstate_writes.n };
+            shelf.diag.push_back(v);
+        }
+    }
+
+    // The sector blocks tile the shelf's configs in sector order.
+    int k_next = 0;
+    for (const Row& r : rows) {
+        const CatalogFile& cf = shelf.files[r.file];
+        const SectorEntry& se = file_sectors(cf)[r.file_sector];
+        if (cf.k_shift + se.config_start != k_next)
+            throw PSIEXCEPTION("REKS catalog blob " + paths[order[r.file]].first.string() +
+                               ": the 2S=" + std::to_string(se.spin2) +
+                               " config block does not follow the one before it.");
+        k_next += se.config_count;
+        SectorInfo si;
+        si.spin2         = se.spin2;
+        si.config_start  = cf.k_shift + se.config_start;
+        si.config_count  = se.config_count;
+        si.n_generations = se.n_generations;
+        const int* sa = reinterpret_cast<const int*>(cf.base + se.off_sa_default);
+        for (int i = 0; i < se.n_sa_default; ++i) si.sa_default.push_back(sa[i] + cf.k_shift);
+        si.file        = r.file;
+        si.file_sector = r.file_sector;
+        shelf.sectors.push_back(std::move(si));
+    }
+    if (k_next != k_total)
+        throw PSIEXCEPTION("REKS catalog: the spin manifolds cover " + std::to_string(k_next) +
+                           " of the " + std::to_string(k_total) + " configs the blobs hold.");
+    return shelf;
+}
+
+// Loads (or returns the cached) shelf of (N,M). std::map nodes are pointer-stable
+// and a shelf is immutable once built, so it stays valid, lock-free to read, for the
+// process lifetime.
+const CatalogShelf& load_shelf(int N, int M) {
     static std::mutex mtx;
-    static std::map<std::pair<int, int>, CatalogRegistryEntry> registry;
+    static std::map<std::pair<int, int>, CatalogShelf> registry;
 
     std::lock_guard<std::mutex> lock(mtx);
     const auto key = std::make_pair(N, M);
     auto it = registry.find(key);
-    const std::filesystem::path path = catalog_blob_path(N, M);
-    if (it == registry.end()) {
-        CatalogRegistryEntry entry;
-        // mmap's base is page-aligned, so a pool offset that is itself 8-aligned
-        // reaches an 8-aligned address.
-        entry.buf.map(path.string());
+    if (it == registry.end()) it = registry.emplace(key, build_shelf(N, M)).first;
+    return it->second;
+}
 
-        // Fail-closed: reject any magic/version/endian/layout-hash/size mismatch.
-        validate_preamble(entry.buf.data(), entry.buf.size());
-        std::memcpy(&entry.hdr, entry.buf.data() + kPreambleSize, sizeof(CatalogData));
-        // The filename is the only binding of bytes to (N,M); cross-check the
-        // active-space identity against the header.
-        if (entry.hdr.n_electrons != N)
-            throw PSIEXCEPTION("REKS catalog blob: electron-count mismatch for " + path.string() +
-                               " (header n_electrons=" + std::to_string(entry.hdr.n_electrons) +
-                               ", requested N=" + std::to_string(N) + ")");
-        if (entry.hdr.n_active_orbitals != M)
-            throw PSIEXCEPTION("REKS catalog blob: active-space mismatch for " + path.string() +
-                               " (header n_active_orbitals=" + std::to_string(entry.hdr.n_active_orbitals) +
-                               ", requested M=" + std::to_string(M) + ")");
-        it = registry.emplace(key, std::move(entry)).first;
-        decode_records(it->second);
+// Unbound view of the shelf of (N,M).
+Catalog shelf_catalog(int N, int M) {
+    const CatalogShelf& shelf = load_shelf(N, M);
+    Catalog cat;
+    cat.shelf        = &shelf;
+    cat.microstates_ = shelf.microstates.empty() ? nullptr : shelf.microstates.data();
+    return cat;
+}
+
+}  // namespace
+
+Catalog Catalog::bound_to(int b) const {
+    const SectorInfo& si = shelf->sectors[b];
+    Catalog c = *this;
+    c.active_sector = b;
+    c.file_sector   = si.file_sector;
+    c.file          = &shelf->files[si.file];
+    c.base          = c.file->base;
+    c.data          = &c.file->hdr;
+    return c;
+}
+
+int Catalog::n_sectors_available() const { return static_cast<int>(shelf->sectors.size()); }
+const SectorInfo& Catalog::sector_entry(int b) const { return shelf->sectors[b]; }
+
+int Catalog::sector_of_config(int K) const {
+    for (int b = 0; b < n_sectors_available(); ++b) {
+        const SectorInfo& si = shelf->sectors[b];
+        if (K >= si.config_start && K < si.config_start + si.config_count) return b;
     }
+    return -1;
+}
 
-    return bind_catalog(it->second);
+const std::vector<int>& Catalog::sector_sa_default(int b) const {
+    return shelf->sectors[b].sa_default;
+}
+
+int Catalog::n_microstates() const { return static_cast<int>(shelf->microstates.size()); }
+int Catalog::n_configs() const { return static_cast<int>(shelf->diag.size()); }
+int Catalog::n_delta_specs() const { return static_cast<int>(shelf->delta_specs.size()); }
+int Catalog::n_generations() const { return shelf->n_generations; }
+const DeltaSpec& Catalog::delta_spec(int d) const { return shelf->delta_specs[d]; }
+bool Catalog::has_rdm() const { return shelf->has_rdm; }
+DiagDepsView Catalog::diag_deps_view(int K) const { return shelf->diag[K]; }
+
+Catalog::WeightBlock Catalog::weight_block(int K) const {
+    const int b = sector_of_config(K);
+    if (b < 0) return {};
+    const Catalog c = bound_to(b);
+    const WeightRow* rows = c.weight_elems(c.base);
+    const int k = K - c.file->k_shift;
+    if (rows == nullptr || k >= c.data->n_weight_elems) return {};
+    return {c.block_pools(c.base), rows + k};
+}
+
+const char* Catalog::si_config_name(int K) const {
+    const int b = sector_of_config(K);
+    if (b < 0) return nullptr;
+    const CatalogFile& f = shelf->files[shelf->sectors[b].file];
+    const uint32_t* idx = reinterpret_cast<const uint32_t*>(f.base + f.hdr.off_si_config_names);
+    return reinterpret_cast<const char*>(f.base + f.hdr.string_table_off + idx[K - f.k_shift]);
+}
+
+const char* Catalog::si_config_def(int K) const {
+    const int b = sector_of_config(K);
+    if (b < 0) return nullptr;
+    const CatalogFile& f = shelf->files[shelf->sectors[b].file];
+    if (!f.hdr.has_si_config_defs) return nullptr;
+    const uint32_t* idx = reinterpret_cast<const uint32_t*>(f.base + f.hdr.off_si_config_defs);
+    return reinterpret_cast<const char*>(f.base + f.hdr.string_table_off + idx[K - f.k_shift]);
 }
 
 Catalog make_catalog(int N, int M, int spin) {
-    Catalog cat = load_catalog_blob(N, M);
-    cat.active_sector = resolve_sector(cat, catalog_blob_path(N, M), spin);
-    return cat;
+    const Catalog cat = shelf_catalog(N, M);
+    std::string avail;
+    for (int b = 0; b < cat.n_sectors_available(); ++b) {
+        if (cat.sector_entry(b).spin2 == spin) return cat.bound_to(b);
+        if (b) avail += ", ";
+        avail += std::to_string(cat.sector_entry(b).spin2);
+    }
+    throw PSIEXCEPTION("REKS(" + std::to_string(N) + "," + std::to_string(M) +
+                       ") catalog has no 2S=" + std::to_string(spin) +
+                       " spin manifold (available 2S: " + avail + ").");
 }
 
-Catalog make_catalog(int N, int M) {
-    Catalog cat = load_catalog_blob(N, M);
-    cat.active_sector = 0;
-    return cat;
-}
+Catalog make_catalog(int N, int M) { return shelf_catalog(N, M).bound_to(0); }
 
 std::vector<std::vector<int>> default_si_indices(const Catalog& s) {
     const int start = s.sector_config_start();
@@ -728,7 +1019,7 @@ std::vector<double> uniform_weights(int n) {
 // Global config range to search for names: the bound sector's block, or the whole
 // catalog when unbound (active_sector < 0). Returns [begin, end).
 static std::pair<int, int> name_scan_range(const Catalog& s) {
-    if (s.active_sector < 0) return {0, s.data->n_configs};
+    if (s.active_sector < 0) return {0, s.n_configs()};
     const int start = s.sector_config_start();
     return {start, start + s.sector_config_count()};
 }
@@ -860,7 +1151,7 @@ static int catalog_n_schemes(const Catalog& s) {
 static int config_scheme_of(const Catalog& s, int K) {
     const GeminalTemplate* gems = s.geminal_templates(s.base);
     if (gems == nullptr) return 0;
-    const DiagDepsView dv = s.diag_deps_view(s.base, K);
+    const DiagDepsView dv = s.diag_deps_view(K);
     for (int gen = 0; gen < kMaxGen; ++gen)
         for (int slot : dv.geminal_reads[gen])
             if (slot >= 0 && slot < s.data->n_geminals) return gems[slot].scheme;
@@ -1044,7 +1335,7 @@ int config_index_by_name(const Catalog& s, const std::string& name) {
 }
 
 bool has_diabatic_rdm(const Catalog& cat) {
-    return cat.data && cat.data->n_rdm_elems > 0;
+    return cat.shelf && cat.has_rdm();
 }
 
 std::vector<std::pair<int,int>> collect_eri_pairs(const Cassette&  cassette) {

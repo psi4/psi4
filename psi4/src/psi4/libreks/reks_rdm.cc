@@ -68,21 +68,20 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
     // row i (K_indices[i]), count the rdm_elems rows whose partner key_j also maps
     // to a local index, once per direction (i->j and j->i).
     const studio::RdmRow* rdm_rows = si_cassette.rdm_elems();
-    const int64_t*        row_ptr  = si_cassette.rdm_row_ptr();
 
     std::vector<size_t> blk_ptr(static_cast<size_t>(n_si) + 1, 0);
     size_t cell_bound = 0;
-    if (rdm_rows != nullptr && row_ptr != nullptr) {
-        for (int i = 0; i < n_si; ++i) {
-            const int K = si_cassette.K_indices[i];
-            for (int64_t r = row_ptr[K]; r < row_ptr[K + 1]; ++r) {
-                if (rdm_rows[r].key_j == K) continue;
-                const int j = si_cassette.local_index(rdm_rows[r].key_j);
-                if (j < 0) continue;
-                ++blk_ptr[static_cast<size_t>(i) + 1];
-                ++blk_ptr[static_cast<size_t>(j) + 1];
-                cell_bound += static_cast<size_t>(rdm_rows[r].cell_n);
-            }
+    for (int i = 0; i < n_si; ++i) {
+        const int K = si_cassette.K_indices[i];
+        const auto [r_lo, r_hi] = si_cassette.rdm_row(K);
+        for (int64_t r = r_lo; r < r_hi; ++r) {
+            const int K_j = si_cassette.rdm_partner(r);
+            if (K_j == K) continue;
+            const int j = si_cassette.local_index(K_j);
+            if (j < 0) continue;
+            ++blk_ptr[static_cast<size_t>(i) + 1];
+            ++blk_ptr[static_cast<size_t>(j) + 1];
+            cell_bound += static_cast<size_t>(rdm_rows[r].cell_n);
         }
     }
     for (int i = 0; i < n_si; ++i) blk_ptr[i + 1] += blk_ptr[i];
@@ -90,13 +89,15 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
     // Entry pairs local partner j with rdm_elems row r; an ascending sort per row
     // slice orders the partners and carries r along.
     std::vector<std::pair<int, int64_t>> blk(blk_ptr[n_si]);
-    if (rdm_rows != nullptr && row_ptr != nullptr) {
+    {
         std::vector<size_t> cur(blk_ptr.begin(), blk_ptr.end() - 1);
         for (int i = 0; i < n_si; ++i) {
             const int K = si_cassette.K_indices[i];
-            for (int64_t r = row_ptr[K]; r < row_ptr[K + 1]; ++r) {
-                if (rdm_rows[r].key_j == K) continue;
-                const int j = si_cassette.local_index(rdm_rows[r].key_j);
+            const auto [r_lo, r_hi] = si_cassette.rdm_row(K);
+            for (int64_t r = r_lo; r < r_hi; ++r) {
+                const int K_j = si_cassette.rdm_partner(r);
+                if (K_j == K) continue;
+                const int j = si_cassette.local_index(K_j);
                 if (j < 0) continue;
                 blk[cur[i]++] = {j, r};
                 blk[cur[j]++] = {i, r};

@@ -63,17 +63,13 @@ std::vector<std::vector<int>> overlap_blocks(const studio::Cassette& si_cassette
         return x;
     };
 
-    const int64_t* row_ptr = si_cassette.pair_row_ptr();
-    const int*     key_j   = si_cassette.pair_key_j();
-    if (row_ptr != nullptr && key_j != nullptr) {
-        for (int i = 0; i < n; ++i) {
-            const int K_i = si_cassette.K_indices[i];
-            for (long long p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
-                const int j = si_cassette.local_index(key_j[p]);
-                if (j < 0 || si_cassette.pair_ref(p).sh->n_s == 0) continue;
-                const int ri = find(i), rj = find(j);
-                if (ri != rj) parent[ri] = rj;
-            }
+    for (int i = 0; i < n; ++i) {
+        const auto [p_lo, p_hi] = si_cassette.pair_row(si_cassette.K_indices[i]);
+        for (long long p = p_lo; p < p_hi; ++p) {
+            const int j = si_cassette.local_index(si_cassette.pair_partner(p));
+            if (j < 0 || si_cassette.pair_ref(p).sh->n_s == 0) continue;
+            const int ri = find(i), rj = find(j);
+            if (ri != rj) parent[ri] = rj;
         }
     }
 
@@ -136,17 +132,15 @@ void build_hamiltonian(const studio::Reel&                 reel,
     constexpr double b50_p1 = 0.619;
     constexpr double b50_p2 = 3.27;
 
-    const int64_t* row_ptr = si_cassette.pair_row_ptr();
-    const int*     key_j   = si_cassette.pair_key_j();
     thread_local std::vector<int64_t> win_scratch;
 
     // Row lengths vary widely across the catalog; dynamic scheduling balances load.
 #pragma omp parallel for schedule(dynamic, 8) num_threads(nthread)
     for (int i = 0; i < n; ++i) {
-        const int K_i = si_cassette.K_indices[i];
+        const auto [p_lo, p_hi] = si_cassette.pair_row(si_cassette.K_indices[i]);
         double* const H_row_i = H_data + static_cast<size_t>(i) * stride;
-        for (long long p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
-            const int j = si_cassette.local_index(key_j[p]);
+        for (long long p = p_lo; p < p_hi; ++p) {
+            const int j = si_cassette.local_index(si_cassette.pair_partner(p));
             if (j < 0) continue;
 
             const studio::coupling::PairRef pr = si_cassette.pair_ref(p);
@@ -190,8 +184,6 @@ void build_overlap(const studio::Reel&      reel,
         S.tile(c)[static_cast<size_t>(S.pos_of[i]) * S.dim(c) + S.pos_of[i]] = 1.0;
     }
 
-    const int64_t* row_ptr = si_cassette.pair_row_ptr();
-    const int*     key_j   = si_cassette.pair_key_j();
     thread_local std::vector<int64_t> win_scratch;
 
     // FON factors depend only on the snapshot, not on the pair; cache once.
@@ -204,12 +196,12 @@ void build_overlap(const studio::Reel&      reel,
     const int nthread = Process::environment.get_n_threads();
 #pragma omp parallel for schedule(dynamic, 8) num_threads(nthread)
     for (int i = 0; i < n; ++i) {
-        const int K_i = si_cassette.K_indices[i];
+        const auto [p_lo, p_hi] = si_cassette.pair_row(si_cassette.K_indices[i]);
         const int c = S.block_of[i];
         const int b = S.dim(c);
         double* const tile = S.tile(c);
-        for (long long p = row_ptr[K_i]; p < row_ptr[K_i + 1]; ++p) {
-            const int j = si_cassette.local_index(key_j[p]);
+        for (long long p = p_lo; p < p_hi; ++p) {
+            const int j = si_cassette.local_index(si_cassette.pair_partner(p));
             if (j < 0) continue;
             // n_s == 0: sum is exactly the tile's preset 0.0, skip. Otherwise i and j share
             // this overlap block (overlap_blocks), so pos_of[j] indexes within this tile.

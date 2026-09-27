@@ -37,7 +37,7 @@ void allocate_reel(Reel& reel,
                    const Dimension& nsopi,
                    int nso,
                    int n_extra) {
-    const int n_micro = catalog.data->n_microstates;
+    const int n_micro = catalog.n_microstates();
     const int n_micro_total = n_micro + n_extra;
     const int n_act   = catalog.data->n_active_orbitals;
     const int n_base  = 1 << n_act;  // 2^n_act occupation patterns over the active space

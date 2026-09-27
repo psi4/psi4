@@ -1169,11 +1169,7 @@ void REKS::reks_common_init() {
 
     // Catalog view bound to blob sector b: sector-local config indices and names
     // resolve within that manifold's config block.
-    auto blob_view = [this](int b) {
-        reks::studio::Catalog c = catalog_;
-        c.active_sector = b;
-        return c;
-    };
+    auto blob_view = [this](int b) { return catalog_.bound_to(b); };
 
     const int n_avail = catalog_.n_sectors_available();
     // Available manifolds as "0, 2, 4" for error text.
@@ -1383,11 +1379,7 @@ void REKS::reks_common_init() {
         }
         const int b = blob_of_2s("SA_REKS_2SPIN", sa_labels[0]);
         trace_label("SA block", 0, sa_labels[0], false);
-        const reks::studio::Catalog cv = blob_view(b);
-        const int* sa_def = cv.sector_sa_default(cv.base, cv.active_sector);
-        SaBlockBind bind{b, {}};
-        for (int i = 0; i < cv.sector_n_sa_default(); ++i) bind.Ks.push_back(sa_def[i]);
-        sa_blocks.push_back(std::move(bind));
+        sa_blocks.push_back(SaBlockBind{b, catalog_.sector_sa_default(b)});
     } else {
         sa_default_deferred = true;
     }
@@ -1555,16 +1547,12 @@ void REKS::reks_common_init() {
             ++s;
         }
     }
-    catalog_.active_sector = run_to_blob_[0];
+    catalog_ = catalog_.bound_to(run_to_blob_[0]);
 
     // Deferred defaults land on run sector 0 (the run's lowest manifold).
-    if (sa_default_deferred) {
-        const reks::studio::Catalog cv = catalog_sector_view(0);
-        const int* sa_def = cv.sector_sa_default(cv.base, cv.active_sector);
-        SaBlockBind bind{run_to_blob_[0], {}};
-        for (int i = 0; i < cv.sector_n_sa_default(); ++i) bind.Ks.push_back(sa_def[i]);
-        sa_blocks.push_back(std::move(bind));
-    }
+    if (sa_default_deferred)
+        sa_blocks.push_back(
+            SaBlockBind{run_to_blob_[0], catalog_.sector_sa_default(run_to_blob_[0])});
     if (si_implicit_src) {
         const int b = run_to_blob_[0];
         SiGroupBind g{b, {}};

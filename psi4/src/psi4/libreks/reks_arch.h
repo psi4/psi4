@@ -103,7 +103,7 @@ struct PairDeps {
     uint32_t delta_n;             ///< delta_reads window length
 };
 
-/// Base-resolved view of a DiagDeps record; IntSpans point into the mapped blob.
+/// Base-resolved view of a DiagDeps record.
 struct DiagDepsView {
     IntSpan microstate_writes;
     IntSpan geminal_reads[kMaxGen];
@@ -181,8 +181,8 @@ struct DeltaSpec {
     int         eri_idx[4];    ///< (i1, i2, i3, i4) active-orbital indices for ERI kinds; else {-1, -1, -1, -1}
 };
 
-/// One spin manifold of the merged (N,M) catalog. Configs of sector b occupy the
-/// global block [config_start, config_start + config_count). Sectors are ordered
+/// One spin manifold of a catalog blob. Configs of sector b occupy the blob's
+/// block [config_start, config_start + config_count). Sectors are ordered
 /// ascending spin2; sector 0 is the lowest 2S.
 ///
 /// Pools that grow with the config pairs are numbered per sector, from zero at
@@ -190,11 +190,11 @@ struct DeltaSpec {
 /// Origins ascend with the sector index, and sector 0 starts every pool at 0.
 struct SectorEntry {
     int      spin2;          ///< total spin as 2S for this manifold
-    int      config_start;   ///< global config index of the first config in this sector
+    int      config_start;   ///< blob config index of the first config in this sector
     int      config_count;   ///< number of configs in this sector
     int      n_generations;  ///< FON generations of this sector's configs
     int      n_sa_default;
-    uint64_t off_sa_default;      ///< default SA pool (GLOBAL config indices)
+    uint64_t off_sa_default;      ///< default SA pool (blob config indices)
     uint64_t base_e_val;          ///< row origin in e_val_pool
     uint64_t base_fock_idxpart;
     uint64_t base_fock_valpart;
@@ -360,16 +360,20 @@ void scan_pair_values(const uint8_t* base, uint64_t& off,
 
 /// Decode one pair's five value channels straight from the blob, `off` starting at its
 /// block and ending at its dependency windows. No resident pool carries them.
+/// e_pack microstates come out through `l_global` (file L -> shelf L).
 /// `scratch` is reused across calls; the returned spans point into it and stay
 /// valid until the next call on the same scratch.
 coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,
-                                        const coupling::PairShape& sh,
+                                        const coupling::PairShape& sh, const int* l_global,
                                         std::vector<int64_t>& scratch);
 
 /// Decode one pair's three dependency windows, `off` starting at them (past the value
-/// channels) and ending at the block end. Same scratch contract as decode_pair_values.
+/// channels) and ending at the block end. Footprint microstates come out through
+/// `l_global`, delta ids shifted by `delta_shift`. Same scratch contract as
+/// decode_pair_values.
 PairDepsView decode_pair_deps(const uint8_t* base, uint64_t& off,
-                              const coupling::PairShape& sh, std::vector<int>& scratch);
+                              const coupling::PairShape& sh, const int* l_global,
+                              int delta_shift, std::vector<int>& scratch);
 
 // Offset-ABI catalog header (POD, trivially-copyable): counts are int64, and
 // byte offsets are ABSOLUTE from the blob base (KIND-1) with their byte length
@@ -447,25 +451,58 @@ struct CatalogData {
     int64_t n_sectors;       uint64_t off_sectors;  // SectorEntry table; one per spin manifold
 };
 
-struct Catalog {
-    const uint8_t*     base = nullptr;   ///< mapped blob root (KIND-1 offset resolution)
-    const CatalogData* data = nullptr;   ///< catalog header; owned copy, not a blob alias
-    int                active_sector = -1;  ///< run's selected blob sector; -1 = unbound (whole catalog)
+/// One mapped blob of a shelf, and the maps that carry its own numbering of configs,
+/// microstates and delta specs onto the shelf's. The pools the blob sizes by its own
+/// dimensions, or whose ids the shelf renumbers, are decoded here at load; everything
+/// else stays in the mapping.
+struct CatalogFile {
+    const uint8_t* base = nullptr;   ///< mapped blob root (KIND-1 offset resolution)
+    CatalogData    hdr{};            ///< owned header copy
+    int            k_shift     = 0;  ///< shelf K = file K + k_shift
+    int            delta_shift = 0;  ///< shelf delta id = file delta id + delta_shift
+    std::vector<int>                   l_global;      ///< file L -> shelf L
+    std::vector<coupling::PairShape>   pair_shapes;   ///< shape palette, widened to kMaxGen
+    std::vector<CellPq>                cell_pq;       ///< weight cells (q == -1) carry shelf L in p
+    std::vector<coupling::FockIdxPart> fock_idxpart;  ///< L is shelf L
+};
 
-    // The three pools the blob sizes by its own dimensions, widened at load into
-    // fixed-layout arrays owned alongside the blob buffer (process lifetime).
-    // Everything else stays in the mapping, read on demand through the accessors below.
-    const Microstate*             microstates_ = nullptr;
-    const DiagDeps*               diag_deps_   = nullptr;
-    const coupling::PairShape*    pair_shapes_ = nullptr;
+/// One spin manifold of a shelf; sectors ascend in 2S. Its configs occupy the shelf
+/// block [config_start, config_start + config_count).
+struct SectorInfo {
+    int              spin2         = 0;
+    int              config_start  = 0;
+    int              config_count  = 0;
+    int              n_generations = 0;
+    std::vector<int> sa_default;       ///< default SA pool, shelf K
+    int              file          = 0;  ///< shelf file holding the sector
+    int              file_sector   = 0;  ///< its row in that file's sector table
+};
+
+/// Every catalog blob of one (N,M), numbered as one catalog.
+struct CatalogShelf;
+
+/// View of a shelf bound to one sector. Configs K, microstates L and delta ids are the
+/// shelf's; `base`/`data` are the bound sector's file, and file-local ids read
+/// through the accessors below come out in shelf numbering.
+struct Catalog {
+    const CatalogShelf* shelf = nullptr;
+    const CatalogFile*  file  = nullptr;  ///< file of the bound sector
+    const uint8_t*     base = nullptr;    ///< file->base
+    const CatalogData* data = nullptr;    ///< &file->hdr
+    int                active_sector = -1;  ///< bound shelf sector; -1 = unbound
+    int                file_sector   = -1;  ///< the bound sector's row in its file
+    const Microstate*  microstates_  = nullptr;  ///< shelf microstate table
 
     template <class T>
     const T* pool_(const uint8_t* b, uint64_t off, int64_t count) const {
         return count > 0 ? reinterpret_cast<const T*>(b + off) : nullptr;
     }
 
-    /// Sector table entry of the bound sector; the base_* origins live here.
-    const SectorEntry& bound_sector(const uint8_t* b) const { return sectors(b)[active_sector]; }
+    /// This view rebound to shelf sector b.
+    Catalog bound_to(int b) const;
+
+    /// Sector table entry of the bound sector in its file; the base_* origins live here.
+    const SectorEntry& bound_sector(const uint8_t* b) const { return sectors(b)[file_sector]; }
 
     /// Pool base advanced to the bound sector's first row: a zero-based id from
     /// that sector indexes the result directly. `stride` is the elements one
@@ -475,12 +512,20 @@ struct Catalog {
         return pool != nullptr ? pool + base_row * stride : nullptr;
     }
 
+    /// Shelf microstate table, indexed by shelf L.
     const Microstate*             microstates() const { return microstates_; }
 
-    /// Partner key of every pair, in CSR order; the row it lies in names K_i.
-    const int* pair_key_j() const {
-        if (base == nullptr || data == nullptr || data->n_pairs <= 0) return nullptr;
-        return reinterpret_cast<const int*>(base + data->off_pair_key_j);
+    /// Pairs of config K (shelf K, in the bound file) as [first, last) in CSR order,
+    /// partners ascending; empty when the blob carries no pairs.
+    std::pair<int64_t, int64_t> pair_row(int K) const {
+        const int64_t* rp = pool_<int64_t>(base, data->off_pair_row_ptr, data->n_pair_rows);
+        if (rp == nullptr || data->n_pairs <= 0) return {0, 0};
+        const int k = K - file->k_shift;
+        return {rp[k], rp[k + 1]};
+    }
+    /// Shelf K of the partner config of pair p.
+    int pair_partner(int64_t p) const {
+        return reinterpret_cast<const int*>(base + data->off_pair_key_j)[p] + file->k_shift;
     }
     /// Palette id of every pair, in CSR order.
     const uint32_t* pair_shape_id() const {
@@ -495,13 +540,14 @@ struct Catalog {
 
     /// Join pair p to its palette row.
     coupling::PairRef pair_ref(long long p) const {
-        return coupling::PairRef{ pair_key_j()[p], pair_shapes_ + pair_shape_id()[p] };
+        return coupling::PairRef{ pair_partner(p), file->pair_shapes.data() + pair_shape_id()[p] };
     }
 
     /// Value channels of pair p, decoded on demand (see decode_pair_values).
     coupling::PairValues pair_values(long long p, std::vector<int64_t>& scratch) const {
         uint64_t off = pair_win_off()[p];
-        return decode_pair_values(base, off, pair_shapes_[pair_shape_id()[p]], scratch);
+        return decode_pair_values(base, off, file->pair_shapes[pair_shape_id()[p]],
+                                  file->l_global.data(), scratch);
     }
 
     /// Dependency windows of pair p, decoded on demand (see decode_pair_deps).
@@ -509,18 +555,11 @@ struct Catalog {
     /// raises `fock_rows`/`eri_rows` to this pair's selector reach.
     PairDepsView pair_deps(long long p, std::vector<int>& scratch,
                            long long& fock_rows, long long& eri_rows) const {
-        const coupling::PairShape& sh = pair_shapes_[pair_shape_id()[p]];
+        const coupling::PairShape& sh = file->pair_shapes[pair_shape_id()[p]];
         uint64_t off = pair_win_off()[p];
         scan_pair_values(base, off, sh, fock_rows, eri_rows);
-        return decode_pair_deps(base, off, sh, scratch);
-    }
-
-    /// CSR row pointer over K_i into the pair columns: pair p of row K lies in
-    /// [pair_row_ptr()[K], pair_row_ptr()[K+1]), with K_j ascending inside a row.
-    /// Null when the blob carries no row pointer.
-    const int64_t* pair_row_ptr() const {
-        if (base == nullptr || data == nullptr || data->n_pair_rows <= 0) return nullptr;
-        return reinterpret_cast<const int64_t*>(base + data->off_pair_row_ptr);
+        return decode_pair_deps(base, off, sh, file->l_global.data(), file->delta_shift,
+                                scratch);
     }
 
     const GeminalTemplate* geminal_templates(const uint8_t* b) const {
@@ -528,9 +567,6 @@ struct Catalog {
     }
     const LagrangianPair* lagrangian_pairs(const uint8_t* b) const {
         return pool_<LagrangianPair>(b, data->off_lagrangian_pairs, data->n_lagrangian_pairs);
-    }
-    const DeltaSpec* delta_specs(const uint8_t* b) const {
-        return pool_<DeltaSpec>(b, data->off_delta_specs, data->n_delta_specs);
     }
     const FonFactor* fon_pool(const uint8_t* b) const {
         return pool_<FonFactor>(b, data->off_fon_pool, data->n_fon_pool);
@@ -550,7 +586,7 @@ struct Catalog {
                             bound_sector(b).base_fon_win);
     }
     const coupling::FockIdxPart* fock_idxpart(const uint8_t* b) const {
-        return sector_pool_(pool_<coupling::FockIdxPart>(b, data->off_fock_idxpart, data->n_fock_idxpart),
+        return sector_pool_(file->fock_idxpart.empty() ? nullptr : file->fock_idxpart.data(),
                             bound_sector(b).base_fock_idxpart);
     }
     const coupling::ValRow* fock_valpart(const uint8_t* b) const {
@@ -589,11 +625,16 @@ struct Catalog {
     const RdmRow* rdm_elems(const uint8_t* b) const {
         return pool_<RdmRow>(b, data->off_rdm_elems, data->n_rdm_elems);
     }
-    /// CSR row pointer over K_i into rdm_elems: the rows of config K are
-    /// [rdm_row_ptr()[K], rdm_row_ptr()[K+1]), with K_j ascending inside a row.
-    const int64_t* rdm_row_ptr(const uint8_t* b) const {
-        return pool_<int64_t>(b, data->off_rdm_row_ptr, data->n_rdm_rows);
+    /// rdm_elems rows of config K (shelf K, in the bound file) as [first, last),
+    /// partners ascending; empty when the blob carries no RDM.
+    std::pair<int64_t, int64_t> rdm_row(int K) const {
+        const int64_t* rp = pool_<int64_t>(base, data->off_rdm_row_ptr, data->n_rdm_rows);
+        if (rp == nullptr || data->n_rdm_elems <= 0) return {0, 0};
+        const int k = K - file->k_shift;
+        return {rp[k], rp[k + 1]};
     }
+    /// Shelf K of the partner config of rdm_elems row r.
+    int rdm_partner(int64_t r) const { return rdm_elems(base)[r].key_j + file->k_shift; }
     const FonSlot* fon_slot_pool(const uint8_t* b) const {
         return pool_<FonSlot>(b, data->off_fon_slot_pool, data->n_fon_slot_pool);
     }
@@ -603,8 +644,8 @@ struct Catalog {
     const int* diag_fon_idx(const uint8_t* b) const {
         return pool_<int>(b, data->off_diag_fon_idx, data->n_diag_fon_idx);
     }
-    const CellPq* cell_pq(const uint8_t* b) const {
-        return pool_<CellPq>(b, data->off_cell_pq, data->n_cell_pq);
+    const CellPq* cell_pq(const uint8_t*) const {
+        return file->cell_pq.empty() ? nullptr : file->cell_pq.data();
     }
     const int64_t* cell_win(const uint8_t* b) const {
         return pool_<int64_t>(b, data->off_cell_win, data->n_cell_win);
@@ -622,51 +663,52 @@ struct Catalog {
         return pool_<SectorEntry>(b, data->off_sectors, data->n_sectors);
     }
 
-    int n_sectors_available() const { return static_cast<int>(data->n_sectors); }
-    // b is a blob sector index in [0, n_sectors_available()).
-    const SectorEntry& sector_entry(int b) const { return sectors(base)[b]; }
-    /// GLOBAL config index K -> its blob sector index; -1 if K is out of range.
-    int sector_of_config(int K) const {
-        const SectorEntry* se = sectors(base);
-        for (int b = 0; b < n_sectors_available(); ++b)
-            if (K >= se[b].config_start && K < se[b].config_start + se[b].config_count) return b;
-        return -1;
-    }
-    /// Default SA pool of blob sector sec (GLOBAL config indices).
-    const int* sector_sa_default(const uint8_t* b, int sec) const {
-        const SectorEntry& se = sectors(b)[sec];
-        return se.n_sa_default > 0 ? reinterpret_cast<const int*>(b + se.off_sa_default) : nullptr;
-    }
+    // Shelf-wide dimensions and sector table; b is a shelf sector in
+    // [0, n_sectors_available()), K a shelf config.
+    int n_sectors_available() const;
+    const SectorInfo& sector_entry(int b) const;
+    /// Shelf sector owning config K; -1 if K is out of range.
+    int sector_of_config(int K) const;
+    /// Default SA pool of shelf sector b (shelf K).
+    const std::vector<int>& sector_sa_default(int b) const;
+    int n_microstates() const;
+    int n_configs() const;
+    int n_delta_specs() const;
+    /// FON generations, max over the shelf's sectors.
+    int n_generations() const;
+    /// Delta spec of shelf delta id d; its microstates are shelf L.
+    const DeltaSpec& delta_spec(int d) const;
+    /// True iff some file of the shelf carries a diabatic RDM.
+    bool has_rdm() const;
 
     // Bound-sector convenience: read the run's selected sector (active_sector).
     int sector_config_start()  const { return sector_entry(active_sector).config_start; }
     int sector_config_count()  const { return sector_entry(active_sector).config_count; }
     int sector_n_generations() const { return sector_entry(active_sector).n_generations; }
-    int sector_n_sa_default()  const { return sector_entry(active_sector).n_sa_default; }
+    int sector_n_sa_default()  const {
+        return static_cast<int>(sector_entry(active_sector).sa_default.size());
+    }
 
     BlockPools block_pools(const uint8_t* b) const {
         return BlockPools{ cell_pq(b), cell_win(b), cell_pack(b), coeff_pool(b),
                            term_win(b), term_pack(b), fon_pool(b), fon_slot_pool(b),
                            diag_fon_idx(b), fon_slot_idx(b) };
     }
-    DiagDepsView diag_deps_view(const uint8_t* b, int K) const {
-        return resolve_diag_deps(b, diag_deps_[K]);
-    }
+    /// Diagonal dependencies of config K; microstate writes are shelf L.
+    DiagDepsView diag_deps_view(int K) const;
 
-    // String accessors (RELATIVE scheme): rel is a byte offset RELATIVE to string_table_off.
-    const char* string_at(uint32_t rel) const {
-        return reinterpret_cast<const char*>(base + data->string_table_off + rel);
-    }
-    const char* si_config_name(int K) const {
-        if (!base || K < 0 || K >= data->n_configs) return nullptr;
-        const uint32_t* idx = reinterpret_cast<const uint32_t*>(base + data->off_si_config_names);
-        return string_at(idx[K]);
-    }
-    const char* si_config_def(int K) const {
-        if (!base || !data->has_si_config_defs || K < 0 || K >= data->n_configs) return nullptr;
-        const uint32_t* idx = reinterpret_cast<const uint32_t*>(base + data->off_si_config_defs);
-        return string_at(idx[K]);
-    }
+    /// A config's weight row, paired with the block pools it indexes into.
+    struct WeightBlock {
+        BlockPools       bp{};
+        const WeightRow* row = nullptr;
+    };
+    /// Weight row of config K with the pools of the file holding it; row is null when
+    /// that file carries no weights or K is out of range.
+    WeightBlock weight_block(int K) const;
+
+    /// Display name / wavefunction def of config K; nullptr when absent.
+    const char* si_config_name(int K) const;
+    const char* si_config_def(int K) const;
 };
 
 /// How far into the fock/eri selector columns, from the bound sector's first
@@ -688,14 +730,13 @@ struct SelectorPacks {
 /// reaches; only the demanded rows are returned.
 SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& demand);
 
-/// Loads (or returns the cached) merged reks{N}{M}.bin catalog and binds it to the
-/// spin manifold 2S = spin. Throws if the blob is absent, fails validation, or has
-/// no matching sector.
+/// Loads (or returns the cached) shelf of (N,M) -- the merged reks{N}{M}.bin and/or
+/// the per-sector reks{N}{M}_2spin{2S}.bin blobs -- and binds it to the spin
+/// manifold 2S = spin. Throws if no blob is installed, one fails validation, the
+/// blobs disagree, or no sector matches.
 Catalog make_catalog(int N, int M, int spin);
 
-/// Loads (or returns the cached) merged reks{N}{M}.bin catalog bound to blob
-/// sector 0, the lowest available 2S by sector-table order. Throws if the blob
-/// is absent or fails validation.
+/// As make_catalog(N, M, spin), bound to shelf sector 0, the lowest available 2S.
 Catalog make_catalog(int N, int M);
 
 /// Display letter for a FON generation index: 0->'n', 1->'m', 2->'u', 3->'v',
@@ -712,8 +753,8 @@ std::string fon_channel_name(int gen, int run_sector, int scheme = -1);
 /// gen >= 1 -> "REKS <LETTER>_FON" (M_FON, U_FON, V_FON, W_FON).
 std::string fon_array_name(int gen);
 
-/// True iff a merged reks{N}{M}.bin is installed (filename probe; the spin
-/// manifold is resolved and checked in make_catalog).
+/// True iff reks{N}{M}.bin or some reks{N}{M}_2spin{2S}.bin is installed (filename
+/// probe; the spin manifolds are resolved and checked in make_catalog).
 bool variant_supported(int N, int M);
 
 /// Installed active spaces formatted as "[N,M], ...".
@@ -760,7 +801,7 @@ int config_index_by_name(const Catalog& s, const std::string& name);
 /// vector when n <= 0.
 std::vector<double> uniform_weights(int n);
 
-/// True iff the catalog provides a diabatic RDM (n_rdm_elems > 0).
+/// True iff the catalog provides a diabatic RDM (some file has n_rdm_elems > 0).
 bool has_diabatic_rdm(const Catalog& cat);
 
 /// Active-orbital ERI pairs (eri_idx[2], eri_idx[3]) of the cassette's K2b_ERI and

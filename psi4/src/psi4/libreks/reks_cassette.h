@@ -145,10 +145,10 @@ struct Cassette {
     /// FON-factor pools they reference. Mapped blob root for KIND-1 offset resolution.
     const uint8_t* base() const { return catalog_.base; }
 
-    /// Partner key of every pair, in CSR order; pair p of row K lies in
-    /// [pair_row_ptr()[K], pair_row_ptr()[K+1]), with K_j ascending inside a row.
-    const int*                    pair_key_j()   const { return catalog_.pair_key_j(); }
-    const int64_t*                pair_row_ptr() const { return catalog_.pair_row_ptr(); }
+    /// Pairs of config K as [first, last) in CSR order, partners ascending.
+    std::pair<int64_t, int64_t> pair_row(int K) const { return catalog_.pair_row(K); }
+    /// Config K of the partner of pair p.
+    int pair_partner(int64_t p) const { return catalog_.pair_partner(p); }
     /// Join pair p to its palette row; the counts and the damping flag live there.
     coupling::PairRef pair_ref(long long p) const { return catalog_.pair_ref(p); }
     /// Value channels of pair p, decoded from the blob into `scratch`; the spans stay
@@ -182,8 +182,10 @@ struct Cassette {
     /// RDM block index: one row per live (key_i <= key_j) block, sorted on the
     /// key pair. Blocks absent from it are identically zero.
     const RdmRow* rdm_elems()   const { return catalog_.rdm_elems(catalog_.base); }
-    const int64_t* rdm_row_ptr() const { return catalog_.rdm_row_ptr(catalog_.base); }
-    int64_t        n_rdm_elems() const { return catalog_.data->n_rdm_elems; }
+    /// rdm_elems rows of config K as [first, last), partners ascending.
+    std::pair<int64_t, int64_t> rdm_row(int K) const { return catalog_.rdm_row(K); }
+    /// Config K of the partner of rdm_elems row r.
+    int rdm_partner(int64_t r) const { return catalog_.rdm_partner(r); }
     /// Evaluate one rdm_elems row's cells into positions p*N_active + q and the
     /// p != q mirrors; `out` must hold 2 * cell_n. Returns how many were written.
     /// A null fon_cache evaluates each FON factor directly.

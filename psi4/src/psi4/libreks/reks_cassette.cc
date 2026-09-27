@@ -30,6 +30,7 @@
 
 #include "reks_studio_eval.h"
 #include "reks_math.h"
+#include "psi4/libpsi4util/exception.h"
 #include "psi4/libpsi4util/process.h"
 
 #include <algorithm>
@@ -61,14 +62,6 @@ void merge_stamps(std::vector<uint8_t>& dst, const std::vector<uint8_t>& src) {
     for (size_t i = 0; i < dst.size(); ++i) dst[i] |= src[i];
 }
 
-// Weight row of config K. The table holds one row per config in config order, so the
-// row number is the config; null when the catalog carries no weights.
-const WeightRow* weight_row(const Catalog& cat, const uint8_t* base, int K) {
-    const WeightRow* rows = cat.weight_elems(base);
-    if (rows == nullptr || K < 0 || K >= cat.data->n_weight_elems) return nullptr;
-    return &rows[K];
-}
-
 }  // namespace
 
 Cassette make_cassette(Catalog                 catalog,
@@ -84,8 +77,6 @@ Cassette make_cassette(Catalog                 catalog,
     c.extra_microstates = std::move(extra_microstates);
     c.extra_weights     = std::move(extra_weights);
 
-    const uint8_t* base = catalog.base;
-
     if (!c.K_indices.empty()) {
         const auto mm = std::minmax_element(c.K_indices.begin(), c.K_indices.end());
         c.K_lo_ = *mm.first;
@@ -96,9 +87,9 @@ Cassette make_cassette(Catalog                 catalog,
 
     // ms_seen[L] stamps microstate L active, dense in [0, n_microstates); gem_seen[gen][g]
     // and delta_seen[d] stamp the same way, dense in [0, n_geminals) and [0, n_delta_specs).
-    const size_t n_ms_stamps    = static_cast<size_t>(catalog.data->n_microstates);
+    const size_t n_ms_stamps    = static_cast<size_t>(catalog.n_microstates());
     const size_t n_gem_stamps   = static_cast<size_t>(catalog.data->n_geminals);
-    const size_t n_delta_stamps = static_cast<size_t>(catalog.data->n_delta_specs);
+    const size_t n_delta_stamps = static_cast<size_t>(catalog.n_delta_specs());
     std::vector<uint8_t> ms_seen(n_ms_stamps, 0);
     std::array<std::vector<uint8_t>, kMaxGen> gem_seen;
     for (auto& stamps : gem_seen) stamps.assign(n_gem_stamps, 0);
@@ -106,7 +97,7 @@ Cassette make_cassette(Catalog                 catalog,
 
     // Diagonal contributions: every K in K_indices participates as H[K,K].
     for (int K : c.K_indices) {
-        const DiagDepsView d = catalog.diag_deps_view(base, K);
+        const DiagDepsView d = catalog.diag_deps_view(K);
         for (int L : d.microstate_writes) ms_seen[L] = 1;
         for (int gen = 0; gen < kMaxGen; ++gen)
             for (int g : d.geminal_reads[gen]) gem_seen[gen][g] = 1;
@@ -114,10 +105,15 @@ Cassette make_cassette(Catalog                 catalog,
 
     // SI role: pair entries H[K_i,K_j] dereference fock_footprint microstates and pair deltas.
     // Pairs are stored once, in the CSR row of the lower key; one pass over K_indices'
-    // rows reaches every pair with both ends in the cassette.
+    // rows reaches every pair with both ends in the cassette. The pairs live in the
+    // bound sector's file, so every config must belong to that sector.
     if (role == CassetteRole::SI) {
-        const int* key_j   = catalog.pair_key_j();
-        const int64_t* row_ptr = catalog.pair_row_ptr();
+        for (int K : c.K_indices)
+            if (catalog.sector_of_config(K) != catalog.active_sector)
+                throw PSIEXCEPTION("SI cassette: config " + std::to_string(K) +
+                                   " is outside the cassette's 2S=" +
+                                   std::to_string(catalog.sector_entry(catalog.active_sector).spin2) +
+                                   " manifold");
         const int n = static_cast<int>(c.K_indices.size());
 
         // A row's pairs are independent and every pair is reached once, so rows split
@@ -137,9 +133,9 @@ Cassette make_cassette(Catalog                 catalog,
 
 #pragma omp for schedule(dynamic, 8)
             for (int i = 0; i < n; ++i) {
-                const int K_i = c.K_indices[i];
-                for (long long q = row_ptr[K_i]; q < row_ptr[K_i + 1]; ++q) {
-                    if (c.local_index(key_j[q]) < 0) continue;
+                const auto [q_lo, q_hi] = catalog.pair_row(c.K_indices[i]);
+                for (long long q = q_lo; q < q_hi; ++q) {
+                    if (c.local_index(catalog.pair_partner(q)) < 0) continue;
                     const PairDepsView pd =
                         catalog.pair_deps(q, deps_scratch, fock_local, eri_local);
                     for (int L : pd.fock_footprint) ms_local[L] = 1;
@@ -172,7 +168,7 @@ Cassette make_cassette(Catalog                 catalog,
 
     // Extra L = n_catalog + e exceeds every catalog L, so push_back keeps
     // microstates_active sorted-unique without re-sorting.
-    const int n_catalog = catalog.data->n_microstates;
+    const int n_catalog = catalog.n_microstates();
     const int n_extra   = static_cast<int>(c.extra_microstates.size());
     for (int e = 0; e < n_extra; ++e)
         c.microstates_active.push_back(n_catalog + e);
@@ -180,7 +176,7 @@ Cassette make_cassette(Catalog                 catalog,
     c.active_L.assign(n_catalog + n_extra, 0);
     for (int L : c.microstates_active) c.active_L[L] = 1;
 
-    c.w_configs.assign(catalog.data->n_configs, 0.0);
+    c.w_configs.assign(catalog.n_configs(), 0.0);
     if (!c.K_weights.empty()) {
         for (size_t i = 0; i < c.K_indices.size(); ++i)
             c.w_configs[c.K_indices[i]] = c.K_weights[i];
@@ -205,13 +201,11 @@ void Cassette::install_sector_partition(std::vector<std::vector<int>> positions,
     const int n_sec = static_cast<int>(positions.size());
     sector_config_pos = std::move(positions);
 
-    const uint8_t* base = catalog_.base;
     sector_gem_active_.assign(n_sec, std::array<std::vector<int>, kMaxGen>{});
     for (int s = 0; s < n_sec; ++s) {
         std::array<std::set<int>, kMaxGen> gem_sets;
         for (int pos : sector_config_pos[s]) {
-            const int K = K_indices[pos];
-            const DiagDepsView d = catalog_.diag_deps_view(base, K);
+            const DiagDepsView d = catalog_.diag_deps_view(K_indices[pos]);
             for (int gen = 0; gen < kMaxGen; ++gen)
                 gem_sets[gen].insert(d.geminal_reads[gen].begin(),
                                      d.geminal_reads[gen].end());
@@ -227,49 +221,44 @@ void Cassette::install_sector_partition(std::vector<std::vector<int>> positions,
 void Cassette::compute_C_L(int K, const FONSnapshot& fons,
                            std::vector<double>& C_L,
                            const double* fon_cache) const {
-    const uint8_t* base = catalog_.base;
-    if (static_cast<int>(C_L.size()) < catalog_.data->n_microstates)
-        C_L.resize(catalog_.data->n_microstates);
+    if (static_cast<int>(C_L.size()) < catalog_.n_microstates())
+        C_L.resize(catalog_.n_microstates());
     for (int L : config_microstate_writes(K)) C_L[L] = 0.0;
-    const WeightRow* w = weight_row(catalog_, base, K);
-    if (!w) return;
-    const BlockPools bp = catalog_.block_pools(base);
+    const Catalog::WeightBlock w = catalog_.weight_block(K);
+    if (!w.row) return;
     EvalCtx ctx{ ::psi::reks::f_interp, fon_cache };
-    eval_weight(bp, w->cell_off, w->cell_n, fons, ctx, C_L);
+    eval_weight(w.bp, w.row->cell_off, w.row->cell_n, fons, ctx, C_L);
 }
 
 void Cassette::compute_weight_derivs(int gen, int K, int g,
                                      const FONSnapshot& fons,
                                      std::vector<double>& dC,
                                      std::vector<double>& d2C) const {
-    const uint8_t* base = catalog_.base;
-    if (static_cast<int>(dC.size()) < catalog_.data->n_microstates)
-        dC.resize(catalog_.data->n_microstates);
-    if (static_cast<int>(d2C.size()) < catalog_.data->n_microstates)
-        d2C.resize(catalog_.data->n_microstates);
+    if (static_cast<int>(dC.size()) < catalog_.n_microstates())
+        dC.resize(catalog_.n_microstates());
+    if (static_cast<int>(d2C.size()) < catalog_.n_microstates())
+        d2C.resize(catalog_.n_microstates());
     for (int L : config_microstate_writes(K)) { dC[L] = 0.0; d2C[L] = 0.0; }
-    const WeightRow* w = weight_row(catalog_, base, K);
-    if (!w) return;
-    const BlockPools bp = catalog_.block_pools(base);
+    const Catalog::WeightBlock w = catalog_.weight_block(K);
+    if (!w.row) return;
     DerivCtx dctx{ ::psi::reks::f_interp, ::psi::reks::df_interp,
                    ::psi::reks::d2f_interp };
-    eval_weight_deriv(bp, w->cell_off, w->cell_n, fons, dctx, gen, g, dC, d2C);
+    eval_weight_deriv(w.bp, w.row->cell_off, w.row->cell_n, fons, dctx, gen, g, dC, d2C);
 }
 
 void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
                                            const FONSnapshot& fons,
                                            std::vector<double>& d2C_mixed) const {
-    const uint8_t* base = catalog_.base;
-    if (static_cast<int>(d2C_mixed.size()) < catalog_.data->n_microstates)
-        d2C_mixed.resize(catalog_.data->n_microstates);
+    if (static_cast<int>(d2C_mixed.size()) < catalog_.n_microstates())
+        d2C_mixed.resize(catalog_.n_microstates());
     for (int L : config_microstate_writes(K)) d2C_mixed[L] = 0.0;
     if (g_i == g_j) return;
-    const WeightRow* w = weight_row(catalog_, base, K);
-    if (!w) return;
-    const BlockPools bp = catalog_.block_pools(base);
+    const Catalog::WeightBlock w = catalog_.weight_block(K);
+    if (!w.row) return;
     DerivCtx dctx{ ::psi::reks::f_interp, ::psi::reks::df_interp,
                    ::psi::reks::d2f_interp };
-    eval_weight_mixed_deriv(bp, w->cell_off, w->cell_n, fons, dctx, gen, g_i, g_j, d2C_mixed);
+    eval_weight_mixed_deriv(w.bp, w.row->cell_off, w.row->cell_n, fons, dctx, gen, g_i, g_j,
+                            d2C_mixed);
 }
 
 int Cassette::compute_RDM_cells(int64_t cell_off, int cell_n, const FONSnapshot& fons,
@@ -280,15 +269,15 @@ int Cassette::compute_RDM_cells(int64_t cell_off, int cell_n, const FONSnapshot&
 }
 
 IntSpan Cassette::config_microstate_writes(int K) const {
-    return catalog_.diag_deps_view(catalog_.base, K).microstate_writes;
+    return catalog_.diag_deps_view(K).microstate_writes;
 }
 
 DiagDepsView Cassette::diag_deps(int K) const {
-    return catalog_.diag_deps_view(catalog_.base, K);
+    return catalog_.diag_deps_view(K);
 }
 
 const Microstate& Cassette::microstate(int L) const {
-    const int n_catalog = catalog_.data->n_microstates;
+    const int n_catalog = catalog_.n_microstates();
     return L < n_catalog ? catalog_.microstates()[L]
                          : extra_microstates[L - n_catalog];
 }
@@ -305,16 +294,16 @@ const GeminalTemplate* Cassette::geminal_templates() const {
     return catalog_.geminal_templates(catalog_.base);
 }
 
-int Cassette::n_catalog_microstates() const { return catalog_.data->n_microstates; }
+int Cassette::n_catalog_microstates() const { return catalog_.n_microstates(); }
 int Cassette::n_active_orbitals()     const { return catalog_.data->n_active_orbitals; }
 int Cassette::n_geminals()            const { return catalog_.data->n_geminals; }
 int Cassette::n_generations()         const {
     if (n_generations_agg_ >= 0) return n_generations_agg_;
     return catalog_.active_sector >= 0 ? catalog_.sector_n_generations()
-                                       : catalog_.data->n_generations;
+                                       : catalog_.n_generations();
 }
 int Cassette::n_lagrangian_pairs()    const { return catalog_.data->n_lagrangian_pairs; }
-int Cassette::n_configs()             const { return catalog_.data->n_configs; }
+int Cassette::n_configs()             const { return catalog_.n_configs(); }
 int Cassette::n_electrons()           const { return catalog_.data->n_electrons; }
 int Cassette::scheme()                const { return catalog_.data->scheme; }
 int Cassette::n_orbitals_per_geminal() const { return catalog_.data->n_orbitals_per_geminal; }
@@ -322,10 +311,8 @@ int Cassette::n_orbitals_per_geminal() const { return catalog_.data->n_orbitals_
 const FonFactor* Cassette::fon_pool() const { return catalog_.fon_pool(catalog_.base); }
 int Cassette::n_fon_pool() const { return catalog_.data->n_fon_pool; }
 
-int Cassette::n_delta_specs() const { return catalog_.data->n_delta_specs; }
-const DeltaSpec& Cassette::delta_spec(int i) const {
-    return catalog_.delta_specs(catalog_.base)[i];
-}
+int Cassette::n_delta_specs() const { return catalog_.n_delta_specs(); }
+const DeltaSpec& Cassette::delta_spec(int i) const { return catalog_.delta_spec(i); }
 
 const char* Cassette::si_config_name(int K) const {
     return catalog_.si_config_name(K);

@@ -17,9 +17,9 @@ list(APPEND sources
   reks_xc.cc
   )
 
-# Catalog blobs are runtime data: make_catalog loads reks_catalog/reks{N}{M}.bin from the
-# data dir, so every blob in reks_catalog/ is installed (glob) and a new active space needs
-# no CMake edit. CMAKE_INSTALL_DATADIR because win-conda remaps "share".
+# Catalog blobs are runtime data: make_catalog loads reks_catalog/reks{N}{M}.bin and
+# reks{N}{M}_2spin{2S}.bin from the data dir, so every blob in reks_catalog/ is installed
+# (glob) and a new active space or sector needs no CMake edit. CMAKE_INSTALL_DATADIR because win-conda remaps "share".
 install(DIRECTORY reks_catalog/
         DESTINATION ${CMAKE_INSTALL_DATADIR}/psi4/reks_catalog
         FILES_MATCHING PATTERN "*.bin")

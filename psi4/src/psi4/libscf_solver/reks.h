@@ -117,11 +117,9 @@ class REKS : public HF {
 
     /// Catalog view bound to run sector s's blob manifold: sector-local config
     /// indices and names resolve within that sector's block, and n_generations()
-    /// reflects it. Cheap value copy (the blob buffer is shared by pointer).
+    /// reflects it. Cheap value copy (the blob buffers are shared by pointer).
     [[nodiscard]] reks::studio::Catalog catalog_sector_view(int s) const {
-        reks::studio::Catalog c = catalog_;
-        c.active_sector = run_to_blob_[s];
-        return c;
+        return catalog_.bound_to(run_to_blob_[s]);
     }
 
     /// Assemble the symmetrized F_REKS_MO = sum_L C_L-weighted microstate Focks
