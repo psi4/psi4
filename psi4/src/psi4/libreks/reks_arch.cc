@@ -75,39 +75,33 @@ namespace studio {
 
 namespace coupling {
 
-// The packed value-record word a ValRow (and a LagrTerm) carries: the low
-// REKS_COEFF_BITS are the row's index into the coefficient palette, the next
-// REKS_FON_N_BITS the length of its FON window, the next REKS_FON_OFF_BITS the
-// window's start in fon_idx, and the sign bit stays clear.
-static_assert(REKS_COEFF_BITS + REKS_FON_N_BITS + REKS_FON_OFF_BITS <= 63,
-              "a value record's word leaves the sign bit clear");
-constexpr int64_t kCoeffMask = (int64_t{1} << REKS_COEFF_BITS) - 1;
-constexpr int64_t kFonNMask  = (int64_t{1} << REKS_FON_N_BITS) - 1;
-
-inline int word_coeff_id(int64_t word) { return static_cast<int>(word & kCoeffMask); }
-inline int word_fon_n(int64_t word) {
-    return static_cast<int>((word >> REKS_COEFF_BITS) & kFonNMask);
-}
-inline int64_t word_fon_off(int64_t word) {
-    return word >> (REKS_COEFF_BITS + REKS_FON_N_BITS);
+// Span of window `win` in fon_idx; fon_win is rebased to the bound sector.
+struct FonWindow {
+    int64_t off;
+    int     n;
+};
+inline FonWindow fon_window(const int64_t* fon_win, int64_t win) {
+    return FonWindow{fon_win[win], static_cast<int>(fon_win[win + 1] - fon_win[win])};
 }
 
 // Reassemble a Fock row from its two sub-pools, selected by the (idxpart_id,
 // valpart_id) pack entry, with the coefficient resolved through the palette.
 inline FockTerm gather_fock(const FockIdxPart* idxpart, const ValRow* valpart,
-                            const int* pack, const Coeff* coeffs, int t) {
+                            const int64_t* pack, const Coeff* coeffs,
+                            const int64_t* fon_win, int64_t t) {
     const FockIdxPart& ip = idxpart[pack[2 * t]];
     const ValRow&      vp = valpart[pack[2 * t + 1]];
-    return FockTerm{ip.L, ip.p, ip.q, coeffs[word_coeff_id(vp.word)].coeff,
-                    word_fon_off(vp.word), word_fon_n(vp.word)};
+    const FonWindow    fw = fon_window(fon_win, vp.win);
+    return FockTerm{ip.L, ip.p, ip.q, coeffs[vp.coeff].coeff, fw.off, fw.n};
 }
 
 inline EriTerm gather_eri(const EriIdxPart* idxpart, const ValRow* valpart,
-                          const int* pack, const Coeff* coeffs, int t) {
+                          const int64_t* pack, const Coeff* coeffs,
+                          const int64_t* fon_win, int64_t t) {
     const EriIdxPart& ip = idxpart[pack[2 * t]];
     const ValRow&     vp = valpart[pack[2 * t + 1]];
-    return EriTerm{ip.p, ip.q, ip.r, ip.s, coeffs[word_coeff_id(vp.word)].coeff,
-                   word_fon_off(vp.word), word_fon_n(vp.word)};
+    const FonWindow   fw = fon_window(fon_win, vp.win);
+    return EriTerm{ip.p, ip.q, ip.r, ip.s, coeffs[vp.coeff].coeff, fw.off, fw.n};
 }
 
 }  // namespace coupling
@@ -158,7 +152,7 @@ namespace {
 
 // Blob preamble constants; the loader validates them and fails closed on mismatch.
 constexpr uint32_t kBlobMagic     = 0x31534B52u;  // 'RKS1'
-constexpr uint32_t kBlobVersion   = 10u;
+constexpr uint32_t kBlobVersion   = 11u;
 constexpr uint32_t kEndianTag     = 0x04030201u;
 // Layout hash from reks_layout.json (build-generated into reks_layout_hash.h).
 constexpr uint64_t kReksLayoutHash = REKS_LAYOUT_HASH;
@@ -195,7 +189,7 @@ size_t diag_deps_stride(const CatalogData* h)  { return 16u + 16u * h->n_generat
 size_t pair_shape_stride(const CatalogData* h) { return 32u + 4u * h->n_generations; }
 
 // LEB128 zigzag varint: seven value bits per byte, low group first, bit 7 set
-// on every byte but the last (a zigzag-encoded int32 fits in <=5 bytes).
+// on every byte but the last (a zigzag-encoded int64 fits in <=10 bytes).
 // Unzigzags via v = (acc>>1) ^ -(acc&1); `off` advances past the element.
 long long varint_read(const uint8_t* data, uint64_t& off) {
     uint64_t acc = 0;
@@ -210,14 +204,16 @@ long long varint_read(const uint8_t* data, uint64_t& off) {
 }
 
 // `n` values of one varint window appended to `out`; `delta` decodes first
-// differences, the mode every ascending window is written in.
+// differences, the mode every ascending window is written in. T is int64_t for
+// ids into the pair-scaling pools, int for ids into bounded tables.
+template <class T>
 void varint_window(const uint8_t* data, uint64_t& off, long long n, bool delta,
-                   std::vector<int>& out) {
-    int prev = 0;
+                   std::vector<T>& out) {
+    long long prev = 0;
     for (long long k = 0; k < n; ++k) {
-        int v = static_cast<int>(varint_read(data, off));
+        long long v = varint_read(data, off);
         if (delta) { v += prev; prev = v; }
-        out.push_back(v);
+        out.push_back(static_cast<T>(v));
     }
 }
 
@@ -478,7 +474,7 @@ const std::vector<PackChunk>& pack_census(const uint8_t* base, uint64_t off0,
 // own, so each wanted band is a PREFIX of its column and the chain reaching it is
 // self-contained: rows past lo+n carry nothing the sector reads.
 void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long long nbytes,
-                      long long lo, long long n, std::vector<int>& out) {
+                      long long lo, long long n, std::vector<int64_t>& out) {
     out.clear();
     if (rows <= 0) return;
 
@@ -508,7 +504,7 @@ void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long l
             const long long t = g - col_lo[c];
             run[c] += varint_read(base, off);
             if (t < lo || t >= lo + n) continue;
-            out[2 * (t - lo) + c] = static_cast<int>(run[c]);
+            out[2 * (t - lo) + c] = run[c];
         }
         st[k].sum[0] = run[0];
         st[k].sum[1] = run[1];
@@ -535,7 +531,7 @@ void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long l
             const long long t_lo = std::max(std::max(g0 - col_lo[c], 0LL), lo);
             const long long t_hi = std::min(std::min(g1 - col_lo[c], rows), lo + n);
             for (long long t = t_lo; t < t_hi; ++t)
-                out[2 * (t - lo) + c] = static_cast<int>(out[2 * (t - lo) + c] + st[k].org[c]);
+                out[2 * (t - lo) + c] += st[k].org[c];
         }
     }
 }
@@ -581,7 +577,7 @@ void scan_pair_values(const uint8_t* base, uint64_t& off,
 
 coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,
                                         const coupling::PairShape& sh,
-                                        std::vector<int>& scratch) {
+                                        std::vector<int64_t>& scratch) {
     scratch.clear();
     scratch.reserve(static_cast<size_t>(pair_value_elements(sh)));
     // Channel order is the one reks_layout.json pair_windows fixes; e_pack is
@@ -595,7 +591,7 @@ coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,
 
     size_t at = 0;
     auto take = [&](int n) {
-        const IntSpan sp{ n ? scratch.data() + at : nullptr, n };
+        const IdSpan sp{ n ? scratch.data() + at : nullptr, n };
         at += static_cast<size_t>(n);
         return sp;
     };
@@ -1079,16 +1075,17 @@ namespace coupling {
 double eval_pair_H(const PairValues& win,
                    const FonFactor* fon_pool,
                    const int* fon_idx,
+                   const int64_t* fon_win,
                    const FonSlot* slot_pool,
                    const int* slot_idx,
                    const Coeff* coeff_pool,
                    const ValRow* e_val_pool,
                    const FockIdxPart* fock_idxpart,
                    const ValRow* fock_valpart,
-                   const int* fock_pack,
+                   const int64_t* fock_pack,
                    const EriIdxPart* eri_idxpart,
                    const ValRow* eri_valpart,
-                   const int* eri_pack,
+                   const int64_t* eri_pack,
                    const LagrTerm* lagr_row_pool,
                    const FONSnapshot& fons,
                    const std::vector<double>& E_L,
@@ -1101,16 +1098,17 @@ double eval_pair_H(const PairValues& win,
     double v = 0.0;
     const int n_e = win.e_pack.n / 2;   // e_pack holds (L, val_id) per element
     for (int t = 0; t < n_e; ++t) {
-        const int L = win.e_pack[2 * t];
+        const int64_t L = win.e_pack[2 * t];
         const ValRow& e = e_val_pool[win.e_pack[2 * t + 1]];
-        v += coeff_pool[word_coeff_id(e.word)].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, word_fon_off(e.word),
-                                     word_fon_n(e.word), fons, &f_interp, fon_cache)
+        const FonWindow fw = fon_window(fon_win, e.win);
+        v += coeff_pool[e.coeff].coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons,
+                                     &f_interp, fon_cache)
                * E_L[L];
     }
     for (int t = 0; t < win.fock_idx.n; ++t) {
         const FockTerm f = gather_fock(fock_idxpart, fock_valpart, fock_pack, coeff_pool,
-                                       win.fock_idx[t]);
+                                       fon_win, win.fock_idx[t]);
         // Active block of F_MO_a - F_MO_b: row = f.p, column = f.q, both in active order.
         const double fval = fock_aa[static_cast<size_t>(fock_aa_row[f.L]) * n_active * n_active
                                     + static_cast<size_t>(f.p) * n_active + f.q];
@@ -1121,14 +1119,15 @@ double eval_pair_H(const PairValues& win,
     }
     for (int t = 0; t < win.lagr_idx.n; ++t) {
         const LagrTerm& w = lagr_row_pool[win.lagr_idx[t]];
-        v += coeff_pool[word_coeff_id(w.word)].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, word_fon_off(w.word),
-                                     word_fon_n(w.word), fons, &f_interp, fon_cache)
+        const FonWindow fw = fon_window(fon_win, w.win);
+        v += coeff_pool[w.coeff].coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons,
+                                     &f_interp, fon_cache)
                * lagrangians[w.w];
     }
     for (int t = 0; t < win.eri_idx.n; ++t) {
         const EriTerm g = gather_eri(eri_idxpart, eri_valpart, eri_pack, coeff_pool,
-                                     win.eri_idx[t]);
+                                     fon_win, win.eri_idx[t]);
         v += g.coeff
                * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, g.fon_off, g.fon_n, fons,
                                      &f_interp, fon_cache)
@@ -1138,16 +1137,17 @@ double eval_pair_H(const PairValues& win,
 }
 
 // S_{KL} for one SI overlap pair: sum over pure-FON terms, each term c_t * prod(FONs_t).
-double eval_pair_S(const IntSpan& s_idx, const FonFactor* fon_pool,
-                   const int* fon_idx, const FonSlot* slot_pool, const int* slot_idx,
-                   const Coeff* coeff_pool, const ValRow* s_row_pool,
+double eval_pair_S(const IdSpan& s_idx, const FonFactor* fon_pool,
+                   const int* fon_idx, const int64_t* fon_win, const FonSlot* slot_pool,
+                   const int* slot_idx, const Coeff* coeff_pool, const ValRow* s_row_pool,
                    const FONSnapshot& fons, const double* fon_cache) {
     double v = 0.0;
     for (int t = 0; t < s_idx.n; ++t) {
         const ValRow& s = s_row_pool[s_idx[t]];
-        v += coeff_pool[word_coeff_id(s.word)].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, word_fon_off(s.word),
-                                     word_fon_n(s.word), fons, &f_interp, fon_cache);
+        const FonWindow fw = fon_window(fon_win, s.win);
+        v += coeff_pool[s.coeff].coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons,
+                                     &f_interp, fon_cache);
     }
     return v;
 }

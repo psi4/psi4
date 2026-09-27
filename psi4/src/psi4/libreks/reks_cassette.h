@@ -148,20 +148,21 @@ struct Cassette {
     /// Partner key of every pair, in CSR order; pair p of row K lies in
     /// [pair_row_ptr()[K], pair_row_ptr()[K+1]), with K_j ascending inside a row.
     const int*                    pair_key_j()   const { return catalog_.pair_key_j(); }
-    const int*                    pair_row_ptr() const { return catalog_.pair_row_ptr(); }
+    const int64_t*                pair_row_ptr() const { return catalog_.pair_row_ptr(); }
     /// Join pair p to its palette row; the counts and the damping flag live there.
     coupling::PairRef pair_ref(long long p) const { return catalog_.pair_ref(p); }
     /// Value channels of pair p, decoded from the blob into `scratch`; the spans stay
     /// valid until the next call on the same scratch.
-    coupling::PairValues pair_values(long long p, std::vector<int>& scratch) const {
+    coupling::PairValues pair_values(long long p, std::vector<int64_t>& scratch) const {
         return catalog_.pair_values(p, scratch);
     }
-    /// fon_idx()[k] and fon_slot_idx()[k] are row ids into fon_pool()/fon_slot_pool().
-    /// fon_pool, fon_slot_pool and fon_slot_idx number rows over the whole catalog;
-    /// fon_idx() alone rebases to the catalog's bound sector.
+    /// fon_idx()[k] and fon_slot_idx()[k] are row ids into fon_pool()/fon_slot_pool(),
+    /// all numbered over the whole catalog. fon_win() holds the value rows' FON windows
+    /// as absolute fon_idx offsets, rebased to the catalog's bound sector.
     const FonFactor*              fon_pool() const;
     int                           n_fon_pool() const;
     const int*                    fon_idx() const { return catalog_.fon_idx(catalog_.base); }
+    const int64_t*                fon_win() const { return catalog_.fon_win(catalog_.base); }
     const FonSlot* fon_slot_pool() const { return catalog_.fon_slot_pool(catalog_.base); }
     const int*     fon_slot_idx()  const { return catalog_.fon_slot_idx(catalog_.base); }
 
@@ -181,12 +182,12 @@ struct Cassette {
     /// RDM block index: one row per live (key_i <= key_j) block, sorted on the
     /// key pair. Blocks absent from it are identically zero.
     const RdmRow* rdm_elems()   const { return catalog_.rdm_elems(catalog_.base); }
-    const int*    rdm_row_ptr() const { return catalog_.rdm_row_ptr(catalog_.base); }
-    int           n_rdm_elems() const { return catalog_.data->n_rdm_elems; }
+    const int64_t* rdm_row_ptr() const { return catalog_.rdm_row_ptr(catalog_.base); }
+    int64_t        n_rdm_elems() const { return catalog_.data->n_rdm_elems; }
     /// Evaluate one rdm_elems row's cells into positions p*N_active + q and the
     /// p != q mirrors; `out` must hold 2 * cell_n. Returns how many were written.
     /// A null fon_cache evaluates each FON factor directly.
-    int compute_RDM_cells(int cell_off, int cell_n, const FONSnapshot& fons, int N_active,
+    int compute_RDM_cells(int64_t cell_off, int cell_n, const FONSnapshot& fons, int N_active,
                           RdmCell* out, const double* fon_cache = nullptr) const;
 
     int sector() const { return run_sector; }

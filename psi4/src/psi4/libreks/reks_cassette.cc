@@ -117,7 +117,7 @@ Cassette make_cassette(Catalog                 catalog,
     // rows reaches every pair with both ends in the cassette.
     if (role == CassetteRole::SI) {
         const int* key_j   = catalog.pair_key_j();
-        const int* row_ptr = catalog.pair_row_ptr();
+        const int64_t* row_ptr = catalog.pair_row_ptr();
         const int n = static_cast<int>(c.K_indices.size());
 
         // A row's pairs are independent and every pair is reached once, so rows split
@@ -272,7 +272,7 @@ void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
     eval_weight_mixed_deriv(bp, w->cell_off, w->cell_n, fons, dctx, gen, g_i, g_j, d2C_mixed);
 }
 
-int Cassette::compute_RDM_cells(int cell_off, int cell_n, const FONSnapshot& fons,
+int Cassette::compute_RDM_cells(int64_t cell_off, int cell_n, const FONSnapshot& fons,
                                 int N_active, RdmCell* out, const double* fon_cache) const {
     const BlockPools bp = catalog_.block_pools(catalog_.base);
     EvalCtx ctx{ ::psi::reks::f_interp, fon_cache };

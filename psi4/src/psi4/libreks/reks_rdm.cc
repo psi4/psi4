@@ -39,6 +39,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 
 namespace psi {
 namespace reks {
@@ -67,14 +68,14 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
     // row i (K_indices[i]), count the rdm_elems rows whose partner key_j also maps
     // to a local index, once per direction (i->j and j->i).
     const studio::RdmRow* rdm_rows = si_cassette.rdm_elems();
-    const int*            row_ptr  = si_cassette.rdm_row_ptr();
+    const int64_t*        row_ptr  = si_cassette.rdm_row_ptr();
 
     std::vector<size_t> blk_ptr(static_cast<size_t>(n_si) + 1, 0);
     size_t cell_bound = 0;
     if (rdm_rows != nullptr && row_ptr != nullptr) {
         for (int i = 0; i < n_si; ++i) {
             const int K = si_cassette.K_indices[i];
-            for (int r = row_ptr[K]; r < row_ptr[K + 1]; ++r) {
+            for (int64_t r = row_ptr[K]; r < row_ptr[K + 1]; ++r) {
                 if (rdm_rows[r].key_j == K) continue;
                 const int j = si_cassette.local_index(rdm_rows[r].key_j);
                 if (j < 0) continue;
@@ -86,20 +87,19 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
     }
     for (int i = 0; i < n_si; ++i) blk_ptr[i + 1] += blk_ptr[i];
 
-    // Entry packs local partner j (high bits) with rdm_elems row r (low bits); an
-    // ascending sort per row slice orders the partners and carries r along.
-    std::vector<uint64_t> blk(blk_ptr[n_si]);
+    // Entry pairs local partner j with rdm_elems row r; an ascending sort per row
+    // slice orders the partners and carries r along.
+    std::vector<std::pair<int, int64_t>> blk(blk_ptr[n_si]);
     if (rdm_rows != nullptr && row_ptr != nullptr) {
         std::vector<size_t> cur(blk_ptr.begin(), blk_ptr.end() - 1);
         for (int i = 0; i < n_si; ++i) {
             const int K = si_cassette.K_indices[i];
-            for (int r = row_ptr[K]; r < row_ptr[K + 1]; ++r) {
+            for (int64_t r = row_ptr[K]; r < row_ptr[K + 1]; ++r) {
                 if (rdm_rows[r].key_j == K) continue;
                 const int j = si_cassette.local_index(rdm_rows[r].key_j);
                 if (j < 0) continue;
-                const uint64_t row = static_cast<uint64_t>(r);
-                blk[cur[i]++] = (static_cast<uint64_t>(j) << 32) | row;
-                blk[cur[j]++] = (static_cast<uint64_t>(i) << 32) | row;
+                blk[cur[i]++] = {j, r};
+                blk[cur[j]++] = {i, r};
             }
         }
     }
@@ -136,8 +136,8 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
     for (int i = 0; i < n_si; ++i) {
         bool diagonal_done = false;
         for (size_t z = blk_ptr[i]; z < blk_ptr[i + 1]; ++z) {
-            const int L = static_cast<int>(blk[z] >> 32);
-            const int r = static_cast<int>(blk[z] & 0xffffffffu);
+            const int     L = blk[z].first;
+            const int64_t r = blk[z].second;
             if (!diagonal_done && L > i) {
                 emit_diagonal(i);
                 diagonal_done = true;

@@ -63,8 +63,8 @@ std::vector<std::vector<int>> overlap_blocks(const studio::Cassette& si_cassette
         return x;
     };
 
-    const int* row_ptr = si_cassette.pair_row_ptr();
-    const int* key_j   = si_cassette.pair_key_j();
+    const int64_t* row_ptr = si_cassette.pair_row_ptr();
+    const int*     key_j   = si_cassette.pair_key_j();
     if (row_ptr != nullptr && key_j != nullptr) {
         for (int i = 0; i < n; ++i) {
             const int K_i = si_cassette.K_indices[i];
@@ -136,9 +136,9 @@ void build_hamiltonian(const studio::Reel&                 reel,
     constexpr double b50_p1 = 0.619;
     constexpr double b50_p2 = 3.27;
 
-    const int* row_ptr = si_cassette.pair_row_ptr();
-    const int* key_j   = si_cassette.pair_key_j();
-    thread_local std::vector<int> win_scratch;
+    const int64_t* row_ptr = si_cassette.pair_row_ptr();
+    const int*     key_j   = si_cassette.pair_key_j();
+    thread_local std::vector<int64_t> win_scratch;
 
     // Row lengths vary widely across the catalog; dynamic scheduling balances load.
 #pragma omp parallel for schedule(dynamic, 8) num_threads(nthread)
@@ -152,7 +152,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
             const studio::coupling::PairRef pr = si_cassette.pair_ref(p);
             double H_ij = studio::coupling::eval_pair_H(
                 si_cassette.pair_values(p, win_scratch), si_cassette.fon_pool(),
-                si_cassette.fon_idx(),
+                si_cassette.fon_idx(), si_cassette.fon_win(),
                 si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
                 si_cassette.coeff_pool(), si_cassette.e_val_pool(),
                 si_cassette.fock_idxpart(), si_cassette.fock_valpart(),
@@ -190,9 +190,9 @@ void build_overlap(const studio::Reel&      reel,
         S.tile(c)[static_cast<size_t>(S.pos_of[i]) * S.dim(c) + S.pos_of[i]] = 1.0;
     }
 
-    const int* row_ptr = si_cassette.pair_row_ptr();
-    const int* key_j   = si_cassette.pair_key_j();
-    thread_local std::vector<int> win_scratch;
+    const int64_t* row_ptr = si_cassette.pair_row_ptr();
+    const int*     key_j   = si_cassette.pair_key_j();
+    thread_local std::vector<int64_t> win_scratch;
 
     // FON factors depend only on the snapshot, not on the pair; cache once.
     std::vector<double> fon_cache;
@@ -216,7 +216,7 @@ void build_overlap(const studio::Reel&      reel,
             if (si_cassette.pair_ref(p).sh->n_s == 0) continue;
             const double S_ij = studio::coupling::eval_pair_S(
                 si_cassette.pair_values(p, win_scratch).s_idx, si_cassette.fon_pool(),
-                si_cassette.fon_idx(), si_cassette.fon_slot_pool(),
+                si_cassette.fon_idx(), si_cassette.fon_win(), si_cassette.fon_slot_pool(),
                 si_cassette.fon_slot_idx(), si_cassette.coeff_pool(),
                 si_cassette.s_row_pool(), fons, fon_cache.data());
             tile[static_cast<size_t>(S.pos_of[i]) * b + S.pos_of[j]] = S_ij;

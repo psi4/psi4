@@ -132,7 +132,7 @@ inline double eval_term(const Term& tm, const FonFactor* fp, const FonSlot* sp,
 // Cells of one RDM block, in cell-pool order; out must hold 2*cell_n entries
 // (a p != q cell also emits its mirror at q*N + p). Returns the count written.
 template <typename FonsT>
-inline int eval_rdm_cells(const BlockPools& bp, int cell_off, int cell_n,
+inline int eval_rdm_cells(const BlockPools& bp, int64_t cell_off, int cell_n,
                           const FonsT& fons, const EvalCtx& ctx, int N, RdmCell* out) {
     int n = 0;
     for (int c = 0; c < cell_n; ++c) {
@@ -148,7 +148,7 @@ inline int eval_rdm_cells(const BlockPools& bp, int cell_off, int cell_n,
 }
 
 template <typename FonsT>
-inline void eval_weight(const BlockPools& bp, int cell_off, int cell_n, const FonsT& fons,
+inline void eval_weight(const BlockPools& bp, int64_t cell_off, int cell_n, const FonsT& fons,
                         const EvalCtx& ctx, std::vector<double>& C_L) {
     for (int c = 0; c < cell_n; ++c) {
         const Cell cell = load_cell(bp, cell_off + c);
@@ -266,7 +266,7 @@ inline MixedFacJet fon_factor_mixed_jet(const FonFactor& f, const FonSlot* sp, c
 
 // dC_L/dx and d2C_L/dx2 over a weight row's cells; x = FON DOF of geminal (gen,g).
 template <typename FonsT>
-inline void eval_weight_deriv(const BlockPools& bp, int cell_off, int cell_n,
+inline void eval_weight_deriv(const BlockPools& bp, int64_t cell_off, int cell_n,
                               const FonsT& fons, const DerivCtx& ctx, int gen, int g,
                               std::vector<double>& dC, std::vector<double>& d2C) {
     for (int c = 0; c < cell_n; ++c) {
@@ -292,7 +292,7 @@ inline void eval_weight_deriv(const BlockPools& bp, int cell_off, int cell_n,
 
 // d2C_L/(dx_i dx_j) over a weight row's cells; x_i,x_j = FON DOFs of geminals (gen,g_i),(gen,g_j).
 template <typename FonsT>
-inline void eval_weight_mixed_deriv(const BlockPools& bp, int cell_off, int cell_n,
+inline void eval_weight_mixed_deriv(const BlockPools& bp, int64_t cell_off, int cell_n,
                                     const FonsT& fons, const DerivCtx& ctx,
                                     int gen, int g_i, int g_j,
                                     std::vector<double>& d2C_mixed) {
@@ -321,22 +321,23 @@ inline void eval_weight_mixed_deriv(const BlockPools& bp, int cell_off, int cell
 namespace coupling {
 
 // H_ij = <K_i|H|K_j> off-diagonal SI-Hamiltonian element. `win` carries the pair's
-// four value channels (e/fock/lagr/eri). A null fon_cache evaluates each FON factor
-// directly. The per-microstate Fock enters only as the active block of its spin
-// difference, row fock_aa_row[L] of fock_aa.
+// four value channels (e/fock/lagr/eri); a value row's FON window is fon_win[row.win].
+// A null fon_cache evaluates each FON factor directly. The per-microstate Fock enters
+// only as the active block of its spin difference, row fock_aa_row[L] of fock_aa.
 double eval_pair_H(const PairValues& win,
                    const FonFactor* fon_pool,
                    const int* fon_idx,
+                   const int64_t* fon_win,
                    const FonSlot* slot_pool,
                    const int* slot_idx,
                    const Coeff* coeff_pool,
                    const ValRow* e_val_pool,
                    const FockIdxPart* fock_idxpart,
                    const ValRow* fock_valpart,
-                   const int* fock_pack,
+                   const int64_t* fock_pack,
                    const EriIdxPart* eri_idxpart,
                    const ValRow* eri_valpart,
-                   const int* eri_pack,
+                   const int64_t* eri_pack,
                    const LagrTerm* lagr_row_pool,
                    const FONSnapshot& fons,
                    const std::vector<double>& E_L,
@@ -349,9 +350,9 @@ double eval_pair_H(const PairValues& win,
 
 // S_ij = <K_i|K_j> pure-FON SI overlap over the pair's s channel. A null fon_cache
 // evaluates each FON factor directly.
-double eval_pair_S(const IntSpan& s_idx, const FonFactor* fon_pool,
-                   const int* fon_idx, const FonSlot* slot_pool, const int* slot_idx,
-                   const Coeff* coeff_pool, const ValRow* s_row_pool,
+double eval_pair_S(const IdSpan& s_idx, const FonFactor* fon_pool,
+                   const int* fon_idx, const int64_t* fon_win, const FonSlot* slot_pool,
+                   const int* slot_idx, const Coeff* coeff_pool, const ValRow* s_row_pool,
                    const FONSnapshot& fons, const double* fon_cache = nullptr);
 
 }  // namespace coupling
