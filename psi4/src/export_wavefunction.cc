@@ -400,7 +400,11 @@ void export_wavefunction(py::module& m) {
         .def("compute_spin_contamination", &scf::HF::compute_spin_contamination, "docstring")
         .def("semicanonicalize", &scf::HF::semicanonicalize, "Semicanonicalizes the orbitals for ROHF.")
         .def("print_stability_analysis", &scf::HF::print_stability_analysis, "docstring")
-        .def("openorbital_scf", &scf::HF::openorbital_scf, "Runs the SCF with OpenOrbitalOptimizer");
+        .def("openorbital_scf", &scf::HF::openorbital_scf, "Runs the SCF with OpenOrbitalOptimizer")
+        .def("iteration_labels", &scf::HF::iteration_labels,
+             "Labels appended to the status column of the current SCF iteration")
+        .def("convergence_held", &scf::HF::convergence_held,
+             "True while convergence is held back although the energy and density criteria are met");
 
     /// HF Functions
     py::class_<scf::RHF, std::shared_ptr<scf::RHF>, scf::HF>(m, "RHF", "docstring")
@@ -501,14 +505,6 @@ void export_wavefunction(py::module& m) {
              "Returns number of active orbitals")
         .def("get_active_mo_indices", &scf::REKS::get_active_mo_indices,
              "Returns MO indices of active orbitals (length n_active_orbitals)")
-        .def("get_iter_accel_labels", &scf::REKS::get_iter_accel_labels,
-             "Returns REKS-specific accelerator labels active in the current SCF "
-             "iteration (CFM-GVB-DIIS, ORB-GVB-DIIS, TRAH, kDIIS). Consumed by "
-             "scf_iterator.py to populate the `@REKS iter ... SHIFT/...` status string.")
-        .def("gvb_gate_confirm_pending", &scf::REKS::gvb_gate_confirm_pending,
-             "True while the GVB-DIIS joint (dE, rms) convergence gate still needs further "
-             "consecutive crossings to reach REKS_GVB_GATE_STREAK. Consumed by scf_iterator.py "
-             "as a veto on the convergence decision; always False when GVB-DIIS is not active.")
         // SI accessors
         .def("SI_hamiltonian", &scf::REKS::SI_hamiltonian, "Returns SI Hamiltonian as Matrix (n x n)")
         .def("SI_energies", &scf::REKS::SI_energies,

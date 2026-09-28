@@ -308,6 +308,7 @@ class REKS : public HF {
     void form_G() override;
     void form_V() override;           ///< Closed-shell XC of Da_ through RV
     void form_F() override;
+    void form_initial_F() override;  ///< SAD iteration: H + G of the SAD density; otherwise form_F()
     /// TRAH/GVB-DIIS: rms == ||g_orb||_F / nmo.
     SharedMatrix form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) override;
     void form_C(double shift = 0.0) override;
@@ -471,13 +472,13 @@ class REKS : public HF {
         return active_mo_indices_;
     }
 
-    /// Active accelerators this SCF iter for `@REKS iter ...` status string;
-    /// labels in {"CFM-GVB-DIIS","ORB-GVB-DIIS","TRAH","PLAIN","kDIIS"}, empty at iter<=0.
-    [[nodiscard]] std::vector<std::string> get_iter_accel_labels() const;
+    /// Active accelerators of this SCF iteration, in {"CFM-GVB-DIIS","ORB-GVB-DIIS","TRAH","PLAIN","kDIIS"};
+    /// empty at iter<=0.
+    [[nodiscard]] std::vector<std::string> iteration_labels() const override;
 
     /// True while the GVB-DIIS joint (dE, rms) gate still needs further consecutive iterations
     /// to reach REKS_GVB_GATE_STREAK; false whenever the controller is inactive.
-    [[nodiscard]] bool gvb_gate_confirm_pending() const;
+    [[nodiscard]] bool convergence_held() const override;
 
 };
 

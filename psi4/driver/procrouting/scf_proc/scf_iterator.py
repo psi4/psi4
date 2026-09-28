@@ -509,8 +509,7 @@ def scf_iterate(self, e_conv=None, d_conv=None):
                 # frac, MOM invoked here from Wfn::HF::find_occupation
                 core.timer_on("HF: Form C")
                 level_shift = core.get_option("SCF", "LEVEL_SHIFT")
-                if hasattr(self, "get_iter_accel_labels"):
-                    status.extend(self.get_iter_accel_labels())
+                status.extend(self.iteration_labels())
                 if level_shift > 0 and Dnorm > core.get_option('SCF', 'LEVEL_SHIFT_CUTOFF'):
                     status.append("SHIFT")
                     self.form_C(level_shift)
@@ -579,7 +578,7 @@ def scf_iterate(self, e_conv=None, d_conv=None):
 
         # Call any postiteration callbacks
         if not ((self.iteration_ == 0) and self.sad_) and _converged(Ediff, Dnorm, e_conv=e_conv, d_conv=d_conv) \
-           and not (hasattr(self, "gvb_gate_confirm_pending") and self.gvb_gate_confirm_pending()):
+           and not self.convergence_held():
 
             if early_screening:
 

@@ -334,6 +334,12 @@ class HF : public Wavefunction {
     /** Performs DIIS extrapolation */
     virtual bool diis(double dnorm) { return false; }
 
+    /// Labels appended to the status column of the current SCF iteration
+    virtual std::vector<std::string> iteration_labels() const { return {}; }
+
+    /// True while convergence is held back although the energy and density criteria are met
+    virtual bool convergence_held() const { return false; }
+
     /** Compute the orbital gradient */
     virtual double compute_orbital_gradient(bool save_diis, int max_diis_vectors) { return 0.0; }
 

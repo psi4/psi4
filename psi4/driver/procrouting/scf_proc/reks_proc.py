@@ -283,7 +283,7 @@ def validate_active_window(scf_wfn):
 
 
 def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
-    """Set the REKS guess orbitals, Fock matrix and FONs of scf_wfn from old_wfn."""
+    """Set the REKS guess orbitals and FONs of scf_wfn from old_wfn."""
     # REKS needs the full MO set: active virtuals carry occupation.
     old_is_reks = (old_wfn.name() == "REKS")
 
