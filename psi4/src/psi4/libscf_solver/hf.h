@@ -79,9 +79,6 @@ class HF : public Wavefunction {
     /// User defined orbitals
     SharedMatrix guess_Ca_;
     SharedMatrix guess_Cb_;
-    /// User-defined Fock matrices for the READ guess path.
-    SharedMatrix guess_Fa_;
-    SharedMatrix guess_Fb_;
 
     // Q: right now, thresholds are removed from Wfn since only appear once, py-side.
     //    should we instead store here the E & D to which SCF was converged?
@@ -315,8 +312,8 @@ class HF : public Wavefunction {
     virtual std::shared_ptr<VBase> V_potential() const = 0;
 
     /// Returns the occupation vectors
-    std::shared_ptr<Vector> occupation_a() const;
-    std::shared_ptr<Vector> occupation_b() const;
+    virtual std::shared_ptr<Vector> occupation_a() const;
+    virtual std::shared_ptr<Vector> occupation_b() const;
 
     /// Save the current density and energy.
     virtual void save_density_and_energy();
@@ -416,8 +413,6 @@ class HF : public Wavefunction {
     // Set guess occupied orbitals, nalpha and nbeta will be taken from the number of passed in eigenvectors
     void guess_Ca(SharedMatrix Ca) { guess_Ca_ = Ca; }
     void guess_Cb(SharedMatrix Cb) { guess_Cb_ = Cb; }
-    void guess_Fa(SharedMatrix Fa) { guess_Fa_ = Fa; }
-    void guess_Fb(SharedMatrix Fb) { guess_Fb_ = Fb; }
 
     // Expert option to reset the occuption or not at iteration zero
     bool reset_occ() const { return reset_occ_; }

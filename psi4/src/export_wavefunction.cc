@@ -343,11 +343,6 @@ void export_wavefunction(py::module& m) {
         .def("cphf_converged", &scf::HF::cphf_converged, "Adds occupied guess alpha orbitals.")
         .def("guess_Ca", &scf::HF::guess_Ca, "Sets the guess Alpha Orbital Matrix")
         .def("guess_Cb", &scf::HF::guess_Cb, "Sets the guess Beta Orbital Matrix")
-        .def("guess_Fa", &scf::HF::guess_Fa,
-             "Seed alpha Fock for the READ guess; HF::guess copies it into Fa_ "
-             "after Ca/Cb are loaded.")
-        .def("guess_Fb", &scf::HF::guess_Fb,
-             "Seed beta Fock for the READ guess (UHF/UKS only).")
         .def_property("reset_occ_", &scf::HF::reset_occ, &scf::HF::set_reset_occ,
                       "Do reset the occupation after the guess to the inital occupation.")
         .def_property("sad_", &scf::HF::sad, &scf::HF::set_sad,
@@ -483,10 +478,6 @@ void export_wavefunction(py::module& m) {
              "pair"_a, "gen"_a = 0, "s"_a = 0)
         .def("get_n_scheme", &scf::REKS::get_n_scheme,
              "Returns scheme tag of geminal g (0 = SCF-optimized, >0 = post-SCF)", "g"_a)
-        .def("fon_occupation", &scf::REKS::fon_occupation,
-             "MO occupations (alpha=beta) with run sector s's FON weights on n-geminal actives; "
-             "equals occupation_a() if no active n-geminals. "
-             "Antibonding FON visible only with MOLDEN_WITH_VIRTUAL=True.", "s"_a = 0)
         .def("get_lagrangian", &scf::REKS::get_lagrangian, "Returns Lagrangian element by index", "idx"_a)
         .def("get_config_energy", &scf::REKS::get_config_energy,
              "Returns configuration energy by index K evaluated against run sector s",

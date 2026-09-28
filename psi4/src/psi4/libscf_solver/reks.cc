@@ -498,29 +498,7 @@ void REKS::guess() {
             }
     }
 
-    // Seed Fa_ from the saved wavefunction; skip on shape mismatch.
-    if (guess_Fa_) {
-        if (guess_Fa_->nirrep() == nirrep_ && guess_Fa_->rowspi() == nsopi_
-                && guess_Fa_->colspi() == nsopi_) {
-            Fa_->copy(guess_Fa_);
-            if (Fb_ && Fb_.get() != Fa_.get()) {
-                Fb_->copy(guess_Fa_);
-            }
-            if (reports(4)) {
-                // Fa_ is square (C1): rms() * nrow() = sqrt(sum A_ij^2) = ||Fa||_F.
-                outfile->Printf("  [READ_DBG] REKS::guess() seeded Fa_ from guess_Fa_, "
-                                "||Fa||_F=%.4e trace=%.6e\n",
-                                Fa_->rms() * Fa_->nrow(), Fa_->trace());
-            }
-        } else if (reports(2)) {
-            outfile->Printf(
-                "  REKS READ: WARNING -- guess_Fa_ shape (%dx%d) does not "
-                "match Fa_; Fa transport skipped.\n",
-                guess_Fa_->nrow(), guess_Fa_->ncol());
-        }
-    }
-
-    if (S_) {
+    if (S_ && reports(2)) {
         // Orthonormality in the AO metric: G = C^T S C must equal I.
         // Diagnostic only, no side effects on the wavefunction.
         auto G_ortho = linalg::triplet(Ca_, S_, Ca_, true, false, false);
@@ -535,7 +513,7 @@ void REKS::guess() {
             }
         }
         constexpr double ORTHO_TOL = 1e-8;
-        if ((max_diag_err > ORTHO_TOL || max_offdiag > ORTHO_TOL) && reports(2)) {
+        if (max_diag_err > ORTHO_TOL || max_offdiag > ORTHO_TOL) {
             outfile->Printf("  REKS READ: WARNING -- Ca is NOT orthonormal in the current "
                             "AO metric after re-orthonormalization:\n");
             outfile->Printf("    max|diag(C^T S C) - 1| = %.3e\n", max_diag_err);
@@ -1106,10 +1084,6 @@ void REKS::print_orbitals() {
     if (!reports(2)) return;
     if (nirrep_ > 1) {
         throw PSIEXCEPTION("REKS::print_orbitals requires c1 symmetry (nirrep_=1)");
-    }
-    if (!catalog_.data || Ncore_ < 0) {
-        HF::print_orbitals();
-        return;
     }
 
     const int h = 0;
@@ -2845,34 +2819,6 @@ void REKS::report_convergence_quality() {
 // also runs the orbital-update step, else leaves Fa_/Fb_ = F_reks.
 void REKS::form_F() {
     timer_on("REKS: form_F");
-    // Snapshot INCOMING Fa_ on iter<=0 before form_F overwrites it.
-    if (reports(4) && iteration_ <= 0 && Fa_) {
-        int nmo = Ca_->colspi()[0];
-        int n_act = static_cast<int>(active_mo_indices_.size());
-        if (n_act > 0 && nmo >= n_act) {
-            auto F_MO_in = linalg::triplet(Ca_, Fa_, Ca_, true, false, false);
-            double** Fmo = F_MO_in->pointer(0);
-            double max_off_aa = 0.0;
-            for (int i = 0; i < n_act; ++i) {
-                for (int j = i + 1; j < n_act; ++j) {
-                    max_off_aa = std::max(max_off_aa,
-                                          std::abs(Fmo[active_mo_indices_[i]][active_mo_indices_[j]]));
-                }
-            }
-            double max_av_in = 0.0;
-            int last_active = active_mo_indices_.back();
-            for (int ai : active_mo_indices_) {
-                for (int v = last_active + 1; v < nmo; ++v) {
-                    max_av_in = std::max(max_av_in, std::abs(Fmo[ai][v]));
-                }
-            }
-            outfile->Printf("  [READ_DBG] form_F iter=%d INCOMING Fa_ in MO: "
-                            "max_off_aa=%.3e max_av=%.3e (sad=%d guess_Ca=%s)\n",
-                            iteration_, max_off_aa, max_av_in,
-                            sad_ ? 1 : 0, guess_Ca_ ? "SET" : "null");
-        }
-    }
-
     if (reports(4) && iteration_ <= 2) {
         int n_act = static_cast<int>(active_mo_indices_.size());
         outfile->Printf("  [READ_DBG] form_F entry: iter=%d sad_=%d guess_Ca_=%s\n",
@@ -3710,16 +3656,16 @@ double REKS::compute_E() {
     return gvb_ ? gvb_->report_energy(E_total, iteration_) : E_total;
 }
 
-SharedVector REKS::fon_occupation(int s) const {
-    SharedVector occ = occupation_a();
-    if (s < 0 || s >= static_cast<int>(reel_.fon_state.size())) return occ;
+SharedVector REKS::occupation_a() const {
+    SharedVector occ = HF::occupation_a();
+    if (reel_.fon_state.empty()) return occ;
     for (int g : sa_cassette_.geminals_active_gen(0)) {    // gen 0 = n
         const auto& tpl = sa_cassette_.geminal_templates()[g];
         if (tpl.scheme != 0) continue;                 // scheme 0 = canonical SCF pairs
         const int mo_p = active_mo_indices_[tpl.orbitals[0]];
         const int mo_q = active_mo_indices_[tpl.orbitals[1]];
-        occ->set(0, mo_p, 0.5 * reel_.fon_state[s].layers[0][g].p);
-        occ->set(0, mo_q, 0.5 * reel_.fon_state[s].layers[0][g].q);
+        occ->set(0, mo_p, 0.5 * reel_.fon_state[0].layers[0][g].p);
+        occ->set(0, mo_q, 0.5 * reel_.fon_state[0].layers[0][g].q);
     }
     return occ;
 }

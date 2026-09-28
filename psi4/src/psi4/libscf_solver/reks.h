@@ -407,9 +407,9 @@ class REKS : public HF {
         return (g >= 0 && g < static_cast<int>(layer.size())) ? layer[g].q : 0.0;
     }
 
-    /// Per-spin MO occupations (alpha=beta) with run sector s's n-FON written onto
-    /// its active n-geminal orbitals.
-    [[nodiscard]] SharedVector fon_occupation(int s = 0) const;
+    /// Per-spin MO occupations with sector 0's n-FON written onto its active n-geminal orbitals.
+    [[nodiscard]] SharedVector occupation_a() const override;
+    [[nodiscard]] SharedVector occupation_b() const override { return occupation_a(); }
 
     [[nodiscard]] double get_lagrangian(int idx) const {
         const auto& l = reel_.lagrangians;
