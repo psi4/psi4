@@ -55,7 +55,6 @@ struct FonStepContext {
     const std::array<double, studio::kMaxGen>& fon_lower;    ///< REKS_<G>_FON per generation, < 0 = unset
     SharedMatrix Ca;                                         ///< MO coefficients; pair columns swapped in place
     SharedVector epsilon;                                    ///< orbital energies; null skips the fgap inv-swap
-    int nso;
     bool swapped = false;                                    ///< OUT: an orbital-column swap occurred
 };
 

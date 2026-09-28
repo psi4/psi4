@@ -268,6 +268,24 @@ def force_scf_options():
         core.set_local_option("SCF", "LEVEL_SHIFT_CUTOFF", 0.0)
 
 
+def build_wavefunction(ref_wfn, superfunc):
+    """Build the REKS wavefunction, refusing core features REKS does not support."""
+    unsupported = [name for name in ("PCM", "DDX", "PE") if core.get_option("SCF", name)]
+    if hasattr(ref_wfn.molecule(), "EFP"):
+        unsupported.append("EFP")
+    if superfunc.is_c_hybrid():
+        unsupported.append(f"double-hybrid functional {superfunc.name()}")
+    if core.get_option("SCF", "MOM_START") != 0:
+        unsupported.append("MOM_START")
+    if core.get_option("SCF", "FRAC_START") != 0:
+        unsupported.append("FRAC_START")
+    if core.get_option("SCF", "STABILITY_ANALYSIS") != "NONE":
+        unsupported.append("STABILITY_ANALYSIS")
+    if unsupported:
+        raise ValidationError("Not supported for REFERENCE REKS: " + ", ".join(unsupported) + ".")
+    return core.REKS(ref_wfn, superfunc)
+
+
 def validate_active_window(scf_wfn):
     """Check GUESS_ACTIVE_WINDOW against the reference and the guess of scf_wfn."""
     # The active window addresses REKS runs; anything else reports and ignores it.

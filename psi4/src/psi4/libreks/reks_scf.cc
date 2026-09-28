@@ -85,6 +85,11 @@ double compute_E_SA(const studio::Cassette&      sa_cassette,
     return E_SA;
 }
 
+bool sa_energies_ready(const studio::Cassette& sa_cassette, const std::vector<double>& E_L) {
+    const auto& sa_micro = sa_cassette.microstates();
+    return !sa_micro.empty() && std::abs(E_L[sa_micro.front()]) >= constants::ENERGY_THRESHOLD;
+}
+
 /// Effective FON for every active orbital, exact from the SA ensemble:
 ///   f_i = (1/2) * [ sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
 ///                 + sum_e w_e^extra * (alpha[i] + beta[i]) ]
@@ -129,15 +134,14 @@ static void compute_all_f_eff(const studio::Cassette&                 sa_cassett
 }
 
 MicrostateEnergy microstate_energy(const studio::Reel& reel, int L,
-                                   int alpha_idx, int beta_idx, double E_nuc,
+                                   int alpha_idx, int beta_idx, double E_const,
                                    bool apply_xc) {
     MicrostateEnergy e;
     e.E_1e = reel.base_density_e1[alpha_idx] + reel.base_density_e1[beta_idx];
     e.E_2e = 0.5 * (reel.E_Fa_L[L] + reel.E_Fb_L[L] - e.E_1e);
-    e.xc_correction = apply_xc
-        ? reel.E_xc_L[L] - 0.5 * (reel.tr_D_Vxc_a_L[L] + reel.tr_D_Vxc_b_L[L])
-        : 0.0;
-    e.total = e.E_1e + e.E_2e + E_nuc + e.xc_correction;
+    e.tr_D_Vxc = apply_xc ? reel.tr_D_Vxc_a_L[L] + reel.tr_D_Vxc_b_L[L] : 0.0;
+    e.xc_correction = apply_xc ? reel.E_xc_L[L] - 0.5 * e.tr_D_Vxc : 0.0;
+    e.total = e.E_1e + e.E_2e + E_const + e.xc_correction;
     return e;
 }
 
@@ -781,7 +785,7 @@ void fill_missing_si_focks(
 void build_si_microstate_focks(const studio::Reel&                  reel,
                                const studio::Cassette&              cassette,
                                const studio::Cassette&              sa_cassette,
-                               double                             nuclear_repulsion,
+                               double                             E_const,
                                bool                               needs_xc,
                                std::vector<double>&               E_L) {
     const int n_active = cassette.n_active_orbitals();
@@ -794,7 +798,7 @@ void build_si_microstate_focks(const studio::Reel&                  reel,
         const int beta_idx  = studio::base_density_index(m, n_active, /*beta=*/true);
 
         E_L[Ls] = microstate_energy(reel, Ls, alpha_idx, beta_idx,
-                                    nuclear_repulsion, needs_xc).total;
+                                    E_const, needs_xc).total;
     }
 }
 

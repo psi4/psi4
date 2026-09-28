@@ -31,6 +31,7 @@
 #include "reks_math.h"
 #include "reks_objectives.h"
 #include "reks_report_level.h"
+#include "reks_scf.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libmints/vector.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
@@ -60,11 +61,7 @@ void FonStep::configure(const MicroSolverConfig& cfg, double boundary_skin) {
 bool FonStep::relax(FonStepContext& ctx) {
     timer_on("REKS: gvb_fon_step");
 
-    // A computed microstate energy carries E_nuc: a near-zero first-active-microstate
-    // energy means compute_sa_energies has not run yet.
-    const auto& sa_micro = ctx.sa_cassette.microstates();
-    if (sa_micro.empty() ||
-        std::abs(ctx.reel.E_L[sa_micro.front()]) < reks::constants::ENERGY_THRESHOLD) {
+    if (!scf::sa_energies_ready(ctx.sa_cassette, ctx.reel.E_L)) {
         timer_off("REKS: gvb_fon_step");
         return false;
     }
@@ -142,11 +139,7 @@ bool FonStep::relax(FonStepContext& ctx) {
                             "  [GVB-FON] iter=%d INV-SWAP pair %d (fgap=%+.6f -> swap MO %d <-> %d)\n",
                             ctx.iteration, p, gap, i_idx, j_idx);
                     }
-                    for (int row = 0; row < ctx.nso; ++row) {
-                        double tmp = ctx.Ca->get(row, i_idx);
-                        ctx.Ca->set(row, i_idx, ctx.Ca->get(row, j_idx));
-                        ctx.Ca->set(row, j_idx, tmp);
-                    }
+                    ctx.Ca->swap_columns(0, i_idx, j_idx);
                     double e_tmp = eps[i_idx];
                     eps[i_idx] = eps[j_idx];
                     eps[j_idx] = e_tmp;
@@ -348,11 +341,7 @@ bool FonStep::relax(FonStepContext& ctx) {
         const auto& orbs = templ[g0].orbitals;
         const int i_idx = ctx.active[orbs[0]];
         const int j_idx = ctx.active[orbs[1]];
-        for (int row = 0; row < ctx.nso; ++row) {
-            double tmp = ctx.Ca->get(row, i_idx);
-            ctx.Ca->set(row, i_idx, ctx.Ca->get(row, j_idx));
-            ctx.Ca->set(row, j_idx, tmp);
-        }
+        ctx.Ca->swap_columns(0, i_idx, j_idx);
         ctx.swapped = true;
         reflect_pair(orbs[0], orbs[1], p);
     }

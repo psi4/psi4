@@ -658,9 +658,7 @@ void REKS::finalize() {
             reks::properties::SIProperties props =
                 reks::properties::compute_state_properties(frame, cassette, sir, rho_diab, dip_cache);
 
-            const auto& sa_micro = sa_cassette_.microstates();
-            if (!sa_micro.empty() &&
-                std::abs(reel_.E_L[sa_micro.front()]) >= reks::constants::ENERGY_THRESHOLD) {
+            if (reks::scf::sa_energies_ready(sa_cassette_, reel_.E_L)) {
                 if (reports(5) && !mo_consistency_printed) {
                     reks::report::print_mo_consistency(frame);
                     mo_consistency_printed = true;
@@ -2296,7 +2294,7 @@ void REKS::compute_si() {
     for (const reks::studio::Cassette& cassette : si_cassettes_) {
         reks::scf::build_si_microstate_focks(
             reel_, cassette, sa_cassette_,
-            nuclearrep_, needs_xc, reel_.E_L);
+            nuclearrep_ + energies_["-D"], needs_xc, reel_.E_L);
     }
 
     // Per-sector SI FON: each sector's SI cassettes union into one cassette,
@@ -2339,9 +2337,7 @@ void REKS::compute_si() {
     {
         std::set<std::pair<int,int>> pair_set(call_sheet_.eri_pairs.begin(),
                                               call_sheet_.eri_pairs.end());
-        const auto& sa_micro = sa_cassette_.microstates();
-        const bool sa_ran = !sa_micro.empty() &&
-            std::abs(reel_.E_L[sa_micro.front()]) >= reks::constants::ENERGY_THRESHOLD;
+        const bool sa_ran = reks::scf::sa_energies_ready(sa_cassette_, reel_.E_L);
         const int n_act = static_cast<int>(active_mo_indices_.size());
         if (sa_ran && n_act >= 2)
             for (int p = 0; p < n_act; ++p)
@@ -2536,18 +2532,19 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
 
 void REKS::compute_sa_energies() {
     timer_on("REKS: compute_sa_energies");
-    // E_L = tr(Da H) + tr(Db H) + 1/2 [tr(Da Fa) + tr(Db Fb) - E_1e] + E_nuc
-    //       + (E_xc - 1/2 tr(D V_xc))   (DFT correction)
 
-    double E_nuc = nuclearrep_;
+    energies_["-D"] = scalar_variable("-D Energy");
+    double E_const = nuclearrep_ + energies_["-D"];
     bool needs_xc = functional_->needs_xc();
     double alpha = functional_->x_alpha();
 
     if (reports(5)) {
         outfile->Printf("\n  Microstate energy computation:\n");
-        outfile->Printf("  E_nuc = %.10f, needs_xc = %d, alpha = %.4f\n", E_nuc, needs_xc, alpha);
+        outfile->Printf("  E_const = %.10f, needs_xc = %d, alpha = %.4f\n", E_const, needs_xc, alpha);
     }
 
+    // E_L = tr(Da H) + tr(Db H) + 1/2 [tr(Da Fa) + tr(Db Fb) - E_1e] + E_const
+    //       + (E_xc - 1/2 tr(D V_xc))   (DFT correction)
     // alpha_idx/beta_idx (from base_idx) key the base-density scalar table;
     // E_Fa_L/E_Fb_L, reel_.E_L and the XC scalars are indexed directly by L.
     const bool apply_xc = needs_xc;
@@ -2555,13 +2552,13 @@ void REKS::compute_sa_energies() {
         const int alpha_idx = base_idx(L, /*alpha=*/true);
         const int beta_idx  = base_idx(L, /*alpha=*/false);
         const auto e = reks::scf::microstate_energy(
-            reel_, L, alpha_idx, beta_idx, E_nuc, apply_xc);
+            reel_, L, alpha_idx, beta_idx, E_const, apply_xc);
         reel_.E_L[L] = e.total;
 
         if (apply_xc && reports(5)) {
             const double tr_D_Vxc = reel_.tr_D_Vxc_a_L[L] + reel_.tr_D_Vxc_b_L[L];
-            outfile->Printf("  L=%d: E_1e=%.10f, E_2e=%.10f, E_nuc=%.10f\n", L, e.E_1e, e.E_2e, E_nuc);
-            outfile->Printf("        E_L(before XC)=%.10f\n", e.E_1e + e.E_2e + E_nuc);
+            outfile->Printf("  L=%d: E_1e=%.10f, E_2e=%.10f, E_const=%.10f\n", L, e.E_1e, e.E_2e, E_const);
+            outfile->Printf("        E_L(before XC)=%.10f\n", e.E_1e + e.E_2e + E_const);
             outfile->Printf("        E_xc=%.10f, tr(D*Vxc)=%.10f, 0.5*tr=%.10f\n", reel_.E_xc_L[L], tr_D_Vxc,
                             0.5 * tr_D_Vxc);
             outfile->Printf("        xc_correction=%.10f\n", e.xc_correction);
@@ -2701,7 +2698,7 @@ void REKS::form_G() {
         compute_weighting_factors();
     } else {
         reks::FonStepContext ctx{iteration_, active_mo_indices_, sa_cassette_, reel_, fon_blocks_,
-                                 reks_fon_lower_, Ca_, epsilon_a_, nso_};
+                                 reks_fon_lower_, Ca_, epsilon_a_};
         if (fon_step_->relax(ctx)) compute_weighting_factors();
         if (ctx.swapped && gvb_) gvb_->note_swaps();
     }
@@ -3557,35 +3554,21 @@ double REKS::compute_E() {
     for (int L : sa_cassette_.microstates()) {
         double C_L = reel_.C_L[L];
         if (C_L == 0.0) continue;
-        int alpha_idx = base_idx(L, /*alpha=*/true);
-        int beta_idx  = base_idx(L, /*alpha=*/false);
-
-        double E_1e_L = reel_.base_density_e1[alpha_idx] + reel_.base_density_e1[beta_idx];
-        double E_Fa   = reel_.E_Fa_L[L];
-        double E_Fb   = reel_.E_Fb_L[L];
-        double E_2e_L_code = 0.5 * (E_Fa + E_Fb - E_1e_L);
-
-        double tr_D_Vxc = 0.0;
-        if (needs_xc) {
-            tr_D_Vxc = reel_.tr_D_Vxc_a_L[L] + reel_.tr_D_Vxc_b_L[L];
-        }
-        double E_2e_pure_L = E_2e_L_code - 0.5 * tr_D_Vxc;
-
-        one_electron_E += C_L * E_1e_L;
-        two_electron_E += C_L * E_2e_pure_L;
+        const auto e = reks::scf::microstate_energy(reel_, L, base_idx(L, /*alpha=*/true),
+                                                    base_idx(L, /*alpha=*/false), 0.0, needs_xc);
+        one_electron_E += C_L * e.E_1e;
+        two_electron_E += C_L * (e.E_2e - 0.5 * e.tr_D_Vxc);
         if (needs_xc) {
             xc_E += C_L * reel_.E_xc_L[L];
         }
     }
 
-    double dashD_E = scalar_variable("-D Energy");
     double E_total = E_SA + vv10_E_rv_;
 
     energies_["Nuclear"]      = nuclearrep_;
     energies_["One-Electron"] = one_electron_E;
     energies_["Two-Electron"] = two_electron_E;
     energies_["XC"]           = xc_E;
-    energies_["-D"]           = dashD_E;
     energies_["REKS SA"]      = E_SA;
     energies_["VV10"]         = vv10_E_rv_;
     energies_["Total Energy"] = E_total;

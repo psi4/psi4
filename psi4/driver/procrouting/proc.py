@@ -1444,7 +1444,7 @@ def scf_wavefunction_factory(name, ref_wfn, reference, **kwargs):
     elif reference == "CUHF":
         wfn = core.CUHF(ref_wfn, superfunc)
     elif reference == "REKS":
-        wfn = core.REKS(ref_wfn, superfunc)
+        wfn = reks_proc.build_wavefunction(ref_wfn, superfunc)
     else:
         raise ValidationError("SCF: Unknown reference (%s) when building the Wavefunction." % reference)
 
