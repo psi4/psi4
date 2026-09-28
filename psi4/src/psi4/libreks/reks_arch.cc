@@ -45,6 +45,7 @@
 #include <array>
 #include <cctype>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <map>
@@ -110,7 +111,10 @@ inline EriTerm gather_eri(const EriIdxPart* idxpart, const ValRow* valpart,
 
 namespace {
 
+// $PSI4_REKS_CATALOG if set and non-empty, else <PSIDATADIR>/reks_catalog.
 std::filesystem::path catalog_dir() {
+    const char* env = std::getenv("PSI4_REKS_CATALOG");
+    if (env != nullptr && *env != '\0') return std::filesystem::path(env);
     return std::filesystem::path(Process::environment.get_datadir()) / "reks_catalog";
 }
 
@@ -169,7 +173,8 @@ std::string supported_variants_str() {
         if (!out.empty()) out += ", ";
         out += v;
     }
-    return out.empty() ? "(none found in " + catalog_dir().string() + ")" : out;
+    return (out.empty() ? std::string("none") : out) + " (catalog directory " + catalog_dir().string() +
+           "; PSI4_REKS_CATALOG overrides it)";
 }
 
 namespace {
@@ -286,8 +291,7 @@ class MappedBlob {
         const HANDLE file = ::CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE)
-            throw PSIEXCEPTION("REKS catalog blob not found: " + path +
-                               " (expected an installed reks_catalog/*.bin in the Psi4 data dir)");
+            throw PSIEXCEPTION("REKS catalog blob: cannot open " + path);
         LARGE_INTEGER size {};
         if (!::GetFileSizeEx(file, &size) || size.QuadPart <= 0) {
             ::CloseHandle(file);
@@ -306,8 +310,7 @@ class MappedBlob {
 #else
         const int fd = ::open(path.c_str(), O_RDONLY);
         if (fd < 0)
-            throw PSIEXCEPTION("REKS catalog blob not found: " + path +
-                               " (expected an installed reks_catalog/*.bin in the Psi4 data dir)");
+            throw PSIEXCEPTION("REKS catalog blob: cannot open " + path);
         struct stat st {};
         if (::fstat(fd, &st) != 0 || st.st_size <= 0) {
             ::close(fd);
@@ -757,7 +760,7 @@ CatalogShelf build_shelf(int N, int M) {
         throw PSIEXCEPTION("REKS catalog blob not found: " +
                            (catalog_dir() / ("reks" + std::to_string(N) + std::to_string(M) +
                                              ".bin")).string() +
-                           " (expected an installed reks_catalog/*.bin in the Psi4 data dir)");
+                           " (PSI4_REKS_CATALOG overrides the catalog directory)");
     const int n_files = static_cast<int>(paths.size());
 
     std::vector<MappedBlob>              maps(n_files);
