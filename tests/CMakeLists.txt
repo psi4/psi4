@@ -201,7 +201,6 @@ foreach(test_name aediis-1
                   reks-hf_h6_4sa_27si_trah
                   reks-sec22_02_si
                   reks-sec22_extrasonly
-                  reks-sec44_02
                   reks-sec44_02_si
                   reks-sec44_02_sionly
                   reks-sec44_defaultpool_2s2

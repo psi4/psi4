@@ -305,10 +305,10 @@ class CfmAdapter final : public IEngineAdapter {
         }
     }
 
-    /// ||g_orb|| per rotation block (aa, ca, cv, av).
+    /// ||g_orb|| per rotation block (aa, ca, cv, av), with no aa pair frozen.
     void print_gradient_breakdown(const StepContext& ctx) const {
         GradientBlocks blocks;
-        orbital_gradient_norm(ctx.F_gen->pointer(0), *ctx.active_mo_indices, ctx.Ncore, ctx.nmo,
+        orbital_gradient_norm(ctx.F_gen->pointer(0), *ctx.active_mo_indices, ctx.Ncore, ctx.nmo, {},
                               &blocks);
         outfile->Printf("  [GVB-DIIS] iter=%d gorb_components: aa=%.3e ca=%.3e cv=%.3e av=%.3e\n",
                         ctx.iteration, blocks.aa, blocks.ca, blocks.cv, blocks.av);

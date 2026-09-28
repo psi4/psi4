@@ -692,6 +692,26 @@ void TrahDriver::step(TrahStepContext& ctx) {
             " != combined_step joint size " + std::to_string(N) +
             "; engine/host FON layout mismatch.");
 
+    // Same-role inter-geminal rotations are fixed by the frame canonicalization: zero their
+    // gradient and couplings, unit diagonal (symmetric projection).
+    const std::vector<char>& aa_frozen = ctx.aa_frozen;
+    auto is_frozen = [&](int i) { return i < static_cast<int>(aa_frozen.size()) && aa_frozen[i] != 0; };
+    int n_rot_frozen = 0;
+    for (int i = 0; i < n_rot; ++i) {
+        if (!is_frozen(i)) continue;
+        ++n_rot_frozen;
+        gh.g[i] = 0.0;
+        for (int j = 0; j < N; ++j) {
+            gh.H[i * N + j] = 0.0;
+            gh.H[j * N + i] = 0.0;
+        }
+        gh.H[i * N + i] = 1.0;
+    }
+    if (reports(4) && n_rot_frozen > 0 && ctx.iteration <= 2) {
+        outfile->Printf("  [COMBINED_STEP] iter=%d same-role projection: %d of %d rotations determined\n",
+                        ctx.iteration, n_rot_frozen, n_rot);
+    }
+
     // x_current = [kappa=0..., FON blocks in (s, gen) order...].
     std::vector<double> x_current(N, 0.0);
     for (const auto& blk : blocks) {
@@ -780,19 +800,25 @@ void TrahDriver::step(TrahStepContext& ctx) {
     // per block (orbital, then per (sector, generation) FON block):
     //   P = max(0, 1/rho_smooth - 1),  correction = P + I (= ahc_integral_)
     //   lambda_block = mean(block's H diagonal) * correction * frac_block
-    //   orbital block: signed mean (curvature stays > 0); FON block: abs mean
-    //   (H_ff diagonal can go negative at a saddle)
+    //   orbital block: signed mean over non-frozen rotations (curvature stays > 0);
+    //   FON block: abs mean (H_ff diagonal can go negative at a saddle)
     //   H_diag[block] += lambda_block      (applied only when correction > 1e-4)
     {
         double ahc_p = std::max(0.0, 1.0 / std::max(ahc_rho_smooth_, 0.01) - 1.0);
         double ahc_correction = ahc_p + ahc_integral_;
         if (ahc_correction > 1e-4) {
             double h_oo_mean = 0.0;
-            for (int i = 0; i < n_rot; ++i) h_oo_mean += gh.H[i * N + i];
-            if (n_rot > 0) h_oo_mean /= n_rot;
+            int n_rot_free = 0;
+            for (int i = 0; i < n_rot; ++i) {
+                if (is_frozen(i)) continue;
+                h_oo_mean += gh.H[i * N + i];
+                ++n_rot_free;
+            }
+            if (n_rot_free > 0) h_oo_mean /= n_rot_free;
 
             double lambda_orb = h_oo_mean * ahc_correction * ahc_pred_orb_frac_smooth_;
-            for (int i = 0; i < n_rot; ++i) gh.H[i * N + i] += lambda_orb;
+            for (int i = 0; i < n_rot; ++i)
+                if (!is_frozen(i)) gh.H[i * N + i] += lambda_orb;
 
             // One lambda per FON block: H_ff diagonal scale differs by ~O(10)
             // across generations.

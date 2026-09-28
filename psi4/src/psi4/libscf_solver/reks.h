@@ -218,8 +218,34 @@ class REKS : public HF {
     /// Per-run convergence quality: wfn variables + the [QUALITY] trace line.
     void report_convergence_quality();
 
-    /// Orbital-gradient norm over all rotation pairs (aa, ca, cv, av).
-    double compute_full_gradient_norm(SharedMatrix F_gen) const;
+    /// Orbital-gradient norm over all rotation pairs (aa, ca, cv, av). frozen flags aa pairs
+    /// to exclude, over the i<j packing; empty measures every rotation.
+    double compute_full_gradient_norm(SharedMatrix F_gen, const std::vector<char>& frozen) const;
+
+    /// Determined (non-variational) rotations of the active space, flagged over the
+    /// active-active i<j packing: 1 for a pair of orbitals carrying the same role in two
+    /// different geminals, 0 otherwise. Length n_act*(n_act-1)/2, all zero when fewer than
+    /// two geminals are open.
+    std::vector<char> same_role_aa_frozen() const;
+
+    /// AO Fock of the uniform active density: h + J[2 D_core + q sum_k D_k]
+    /// - x_alpha K[D_core + (q/2) sum_k D_k], q = N_act/n_act. Invariant under every
+    /// active-active rotation. Reuses the reel J/K cache; no JK build. Null when that cache
+    /// is absent.
+    SharedMatrix build_uniform_active_fock() const;
+
+    /// Block-diagonal active-space rotation V taking the active orbitals to the eigenvectors
+    /// of build_uniform_active_fock() inside each role block (role r = orbitals[r] of every
+    /// geminal), ascending eigenvalue against ascending MO index, positive diagonal.
+    /// Null when the reel J/K cache is absent or fewer than two geminals are open.
+    /// eigs / offdiag_norm, when non-null, receive the role-block eigenvalues in role order
+    /// and the Frobenius norm of the role blocks' off-diagonal part.
+    SharedMatrix same_role_canonicalizer(std::vector<double>* eigs = nullptr,
+                                         double* offdiag_norm = nullptr) const;
+
+    /// Rotates the active orbitals of Ca_ by same_role_canonicalizer() and sets their eps to
+    /// the Fock diagonal. No-op when that returns null.
+    void canonicalize_same_role_frame();
 
     /// READ-guess FON channel bypassing the reks_common_init reset of reel_.fon_state
     /// to FON=1.0: one gen-0 (n) matrix per run sector s. Presence of any sector's

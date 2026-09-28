@@ -81,6 +81,7 @@ struct GvbFockContext {
     SharedMatrix SC;                                         ///< AO<-MO map S*Ca
     double x_alpha;                                          ///< hybrid exact-exchange coefficient
     std::function<SharedMatrix()> build_F_gen;               ///< generalized Fock at the current MOs, built on demand
+    std::vector<char> aa_frozen;                             ///< aa pairs excluded from the activation-gate gradient (i<j packing)
 };
 
 /// GVB-DIIS (Muller, R. P. et al. J. Chem. Phys. 1994, 100, 1226) with the ORBITAL

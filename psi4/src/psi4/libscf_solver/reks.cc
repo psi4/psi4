@@ -924,9 +924,178 @@ void REKS::build_F_acc_MO() {
     timer_off("REKS: build_F_acc_MO");
 }
 
-double REKS::compute_full_gradient_norm(SharedMatrix F_gen) const {
+double REKS::compute_full_gradient_norm(SharedMatrix F_gen, const std::vector<char>& frozen) const {
     return reks::orbital_gradient_norm(F_gen->pointer(0), active_mo_indices_, Ncore_, nmopi_[0],
-                                       nullptr);
+                                       frozen, nullptr);
+}
+
+std::vector<char> REKS::same_role_aa_frozen() const {
+    const int n_act = static_cast<int>(active_mo_indices_.size());
+    const int n_rot = n_act * (n_act - 1) / 2;
+    std::vector<char> frozen(n_rot, 0);
+    if (n_rot == 0 || !catalog_.data) return frozen;
+
+    // unit = geminal of each active orbital, role = its slot in that geminal (0 = high occupancy).
+    const auto& gems = sa_cassette_.geminals_active_gen(0);
+    if (gems.size() < 2) return frozen;
+    std::vector<int> unit(n_act, -1), role(n_act, -1);
+    for (int u = 0; u < static_cast<int>(gems.size()); ++u) {
+        const auto& orbs = sa_cassette_.geminal_templates()[gems[u]].orbitals;
+        for (int r = 0; r < static_cast<int>(orbs.size()); ++r) {
+            unit[orbs[r]] = u;
+            role[orbs[r]] = r;
+        }
+    }
+
+    int idx = 0;
+    for (int i = 0; i < n_act; ++i)
+        for (int j = i + 1; j < n_act; ++j, ++idx)
+            if (unit[i] >= 0 && unit[j] >= 0 && unit[i] != unit[j] && role[i] == role[j])
+                frozen[idx] = 1;
+    return frozen;
+}
+
+SharedMatrix REKS::build_uniform_active_fock() const {
+    const int n_act = static_cast<int>(active_mo_indices_.size());
+    if (n_act == 0 || static_cast<int>(reel_.J_act.size()) != n_act) return nullptr;
+
+    // Uniform active occupation q = N_act / n_act, split evenly over the two spins.
+    const double q = static_cast<double>(nelectron_ - 2 * Ncore_) / static_cast<double>(n_act);
+    std::vector<double> w_ab(n_act, q), w_a(n_act, 0.5 * q);
+
+    reks::scf::FockExchangePolicy pol = reks::scf::fock_exchange_policy(reel_, *functional_, *jk_);
+
+    auto F_avg = std::make_shared<Matrix>("F_avg AO", nsopi_, nsopi_);
+    F_avg->copy(H_);
+    reks::scf::add_coulomb_pattern(F_avg, reel_, Ncore_, n_act, 2.0, w_ab.data());
+    reks::scf::add_exchange_pattern(F_avg, reel_, Ncore_, n_act, pol, 1.0, w_a.data());
+    return F_avg;
+}
+
+SharedMatrix REKS::same_role_canonicalizer(std::vector<double>* eigs, double* offdiag_norm) const {
+    if (eigs) eigs->clear();
+    if (offdiag_norm) *offdiag_norm = 0.0;
+    const int n_act = static_cast<int>(active_mo_indices_.size());
+    if (n_act < 2 || !catalog_.data) return nullptr;
+    const auto& gems = sa_cassette_.geminals_active_gen(0);
+    if (gems.size() < 2) return nullptr;
+
+    auto F_avg = build_uniform_active_fock();
+    if (!F_avg) return nullptr;
+
+    // Role blocks, one orbital of every geminal each, collected by ascending active slot.
+    constexpr int kRoles = 2;
+    std::array<std::vector<int>, kRoles> block;
+    {
+        std::vector<int> role(n_act, -1);
+        for (int u = 0; u < static_cast<int>(gems.size()); ++u) {
+            const auto& orbs = sa_cassette_.geminal_templates()[gems[u]].orbitals;
+            for (int r = 0; r < static_cast<int>(orbs.size()) && r < kRoles; ++r)
+                role[orbs[r]] = r;
+        }
+        for (int k = 0; k < n_act; ++k)
+            if (role[k] >= 0) block[role[k]].push_back(k);
+    }
+
+    const int nso = Ca_->rowspi()[0];
+    double** Cp = Ca_->pointer(0);
+    double** Fp = F_avg->pointer(0);
+
+    // T = F_avg C_act, F_act = C_act^T T.
+    auto C_act = std::make_shared<Matrix>("C_act", nso, n_act);
+    double** Cap = C_act->pointer(0);
+    for (int k = 0; k < n_act; ++k)
+        for (int mu = 0; mu < nso; ++mu) Cap[mu][k] = Cp[mu][active_mo_indices_[k]];
+    auto T = std::make_shared<Matrix>("F_avg C_act", nso, n_act);
+    double** Tp = T->pointer(0);
+    C_DGEMM('N', 'N', nso, n_act, nso, 1.0, Fp[0], nso, Cap[0], n_act, 0.0, Tp[0], n_act);
+    auto F_act = std::make_shared<Matrix>("F_avg act", n_act, n_act);
+    double** Fap = F_act->pointer(0);
+    C_DGEMM('T', 'N', n_act, n_act, nso, 1.0, Cap[0], n_act, Tp[0], n_act, 0.0, Fap[0], n_act);
+
+    // V = identity outside the role blocks, role-block eigenvectors inside.
+    auto V = std::make_shared<Matrix>("role canonicalizer", n_act, n_act);
+    double** Vp = V->pointer(0);
+    for (int k = 0; k < n_act; ++k) Vp[k][k] = 1.0;
+    double offdiag_sq = 0.0;
+    for (int r = 0; r < kRoles; ++r) {
+        const auto& sl = block[r];
+        const int m = static_cast<int>(sl.size());
+        if (m < 2) continue;
+        auto B = std::make_shared<Matrix>("F_avg role block", m, m);
+        double** Bp = B->pointer(0);
+        for (int i = 0; i < m; ++i)
+            for (int j = 0; j < m; ++j) {
+                Bp[i][j] = 0.5 * (Fap[sl[i]][sl[j]] + Fap[sl[j]][sl[i]]);
+                if (i != j) offdiag_sq += Bp[i][j] * Bp[i][j];
+            }
+        auto Bv = std::make_shared<Matrix>("role evecs", m, m);
+        auto Be = std::make_shared<Vector>("role evals", m);
+        B->diagonalize(Bv, Be, ascending);
+        double** Bvp = Bv->pointer(0);
+        // Eigenvector phase fixed by a positive diagonal.
+        for (int c = 0; c < m; ++c)
+            if (Bvp[c][c] < 0.0)
+                for (int i = 0; i < m; ++i) Bvp[i][c] = -Bvp[i][c];
+        for (int i = 0; i < m; ++i)
+            for (int j = 0; j < m; ++j) Vp[sl[i]][sl[j]] = Bvp[i][j];
+        if (eigs)
+            for (int i = 0; i < m; ++i) eigs->push_back(Be->get(i));
+    }
+    if (offdiag_norm) *offdiag_norm = std::sqrt(offdiag_sq);
+    return V;
+}
+
+void REKS::canonicalize_same_role_frame() {
+    std::vector<double> eig_report;
+    double offdiag = 0.0;
+    auto V = same_role_canonicalizer(&eig_report, &offdiag);
+    if (!V) return;
+
+    const int n_act = static_cast<int>(active_mo_indices_.size());
+    const int nso = Ca_->rowspi()[0];
+    const int nmo = Ca_->colspi()[0];
+    double** Cp = Ca_->pointer(0);
+    double** Vp = V->pointer(0);
+
+    double dev_max = 0.0;
+    for (int i = 0; i < n_act; ++i)
+        for (int j = 0; j < n_act; ++j)
+            dev_max = std::max(dev_max, std::abs(Vp[i][j] - (i == j ? 1.0 : 0.0)));
+
+    // Active columns of Ca_ <- active columns * V.
+    {
+        std::vector<double> col(n_act, 0.0);
+        for (int mu = 0; mu < nso; ++mu) {
+            for (int j = 0; j < n_act; ++j) {
+                double s = 0.0;
+                for (int i = 0; i < n_act; ++i) s += Cp[mu][active_mo_indices_[i]] * Vp[i][j];
+                col[j] = s;
+            }
+            for (int j = 0; j < n_act; ++j) Cp[mu][active_mo_indices_[j]] = col[j];
+        }
+    }
+
+    // eps of an active slot = Fock diagonal c_a^T Fa c_a in the rotated frame.
+    {
+        double** Fa_p = Fa_->pointer(0);
+        double* eps_a = epsilon_a_->pointer(0);
+        std::vector<double> t(nso, 0.0);
+        for (int k = 0; k < n_act; ++k) {
+            const int a = active_mo_indices_[k];
+            // t = Fa c_a; incx = nmo walks column a of the row-major Ca_.
+            C_DGEMV('N', nso, nso, 1.0, Fa_p[0], nso, &Cp[0][a], nmo, 0.0, t.data(), 1);
+            eps_a[a] = C_DDOT(nso, t.data(), 1, &Cp[0][a], nmo);
+        }
+        epsilon_b_->copy(*epsilon_a_);
+    }
+
+    if (reports(4)) {
+        outfile->Printf("  [CANON] iter=%d F_avg role offdiag=%.3e max|V-I|=%.3e eps_avg=",
+                        iteration_, offdiag, dev_max);
+        for (double e : eig_report) outfile->Printf(" %+.6f", e);
+        outfile->Printf("\n");
+    }
 }
 
 bool REKS::trah_live() const { return use_trah_ && !(gvb_ && gvb_->active()); }
@@ -2805,9 +2974,9 @@ void REKS::form_F() {
         outfile->Printf("\n");
     }
 
-    // TRAH gate: orbital gradient of the Fock being judged.
+    // TRAH gate: orbital gradient of the Fock being judged, over TRAH's variational rotations.
     if (trah_live() && iteration_ > 0)
-        trah_gorb_norm_ = compute_full_gradient_norm(build_generalized_fock());
+        trah_gorb_norm_ = compute_full_gradient_norm(build_generalized_fock(), same_role_aa_frozen());
 
     assemble_F_reks_MO();
 
@@ -2859,7 +3028,8 @@ void REKS::form_F() {
                                  Fb_,
                                  SC,
                                  functional_ ? functional_->x_alpha() : 1.0,
-                                 [this]() { F_gen_ = build_generalized_fock(); return F_gen_; }};
+                                 [this]() { F_gen_ = build_generalized_fock(); return F_gen_; },
+                                 same_role_aa_frozen()};
         gvb_stepped = gvb_->on_fock(ctx);
     }
 
@@ -2978,6 +3148,34 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
             result->set(true_rms);
     }
 
+    // TRAH: rms floored at ||V - I||_F / nmo of the same-role canonicalizer the orbitals still owe.
+    if (trah_live()) {
+        double canon_residual = 0.0;
+        if (auto V = same_role_canonicalizer()) {
+            const int n_act = static_cast<int>(active_mo_indices_.size());
+            double** Vp = V->pointer(0);
+            double dev_sq = 0.0;
+            for (int i = 0; i < n_act; ++i)
+                for (int j = 0; j < n_act; ++j) {
+                    const double dev = Vp[i][j] - (i == j ? 1.0 : 0.0);
+                    dev_sq += dev * dev;
+                }
+            canon_residual = std::sqrt(dev_sq);
+        }
+        const double canon_rms = gorb_rms(canon_residual);
+        const double current_rms = result->rms();
+        if (canon_rms > current_rms) {
+            if (current_rms > 1e-15)
+                result->scale(canon_rms / current_rms);
+            else
+                result->set(canon_rms);
+            if (reports(4)) {
+                outfile->Printf("  [CANON] iter=%d Dnorm %.2e -> %.2e (frame still rotating)\n",
+                                iteration_, current_rms, canon_rms);
+            }
+        }
+    }
+
     // GVB-DIIS
     if (gvb_ && gvb_->active() && gvb_->gorb() > 0.0) {
         set_scalar_variable("REKS GORB FRO", gvb_->gorb());
@@ -3092,6 +3290,7 @@ void REKS::form_C(double shift) {
                                   gvb_ && gvb_->active(),
                                   n_sa_microstates()};
         ctx.F_gen = build_generalized_fock();
+        ctx.aa_frozen = same_role_aa_frozen();
 
         // Active-MO ERI tiles for all canonical pairs p <= q.
         // Full JK pass over n_act*(n_act+1)/2 densities every SCF iteration;
@@ -3303,6 +3502,9 @@ void REKS::form_C(double shift) {
         }
     }
     epsilon_b_->copy(*epsilon_a_);
+
+    // Same-role frame TRAH excludes from its variational set.
+    if (trah_live()) canonicalize_same_role_frame();
 
     if (reports(4)) {
         int n_act = active_mo_indices_.size();

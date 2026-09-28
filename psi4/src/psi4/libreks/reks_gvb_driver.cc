@@ -145,7 +145,7 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
             F_gen = ctx.build_F_gen();
             f_gen_current = true;
             gorb_check = reks::orbital_gradient_norm(F_gen->pointer(0), ctx.active, ctx.Ncore,
-                                                     ctx.nmo, nullptr);
+                                                     ctx.nmo, ctx.aa_frozen, nullptr);
             const double gorb_thresh = cfm_activation_gorb_;
             gate_passes = (gorb_check < gorb_thresh || !ctx.use_trah);
             if (!gate_passes && reports(4)) {
@@ -221,9 +221,8 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
     int nmo = ctx.nmo;
 
     // Orbital gradient at the current point (= the result of the previous step).
-    reks::GradientBlocks gblocks;
     gvb_diis_gorb_norm_ = reks::orbital_gradient_norm(F_gen->pointer(0), ctx.active, ctx.Ncore,
-                                                      ctx.nmo, &gblocks);
+                                                      ctx.nmo, {}, nullptr);
     gvb_report_witness_ = GvbReportWitness::CURRENT;
 
     // Frame handles only: the verdict path passes step_ctx to restart(). The build inputs are
