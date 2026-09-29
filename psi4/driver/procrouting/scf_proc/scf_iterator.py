@@ -821,14 +821,9 @@ def scf_print_energies(self):
     epe = self.get_energies('PE Energy')
     ke = self.get_energies('Kinetic')
 
-    # SA-REKS: total = E_SA + VV10 (not sum of std components); use stored value.
-    is_reks = self.get_energies('REKS SA') != 0.0
     hf_energy = enuc + e1 + e2
     dft_energy = hf_energy + exc + ed + evv10
-    if is_reks:
-        total_energy = self.get_energies('Total Energy')
-    else:
-        total_energy = dft_energy + eefp + epcm + edd + epe
+    total_energy = dft_energy + eefp + epcm + edd + epe
     full_qm = (not core.get_option('SCF', 'PCM') and not core.get_option('SCF', 'DDX') and not core.get_option('SCF', 'PE')
                and not hasattr(self.molecule(), 'EFP'))
 

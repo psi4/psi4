@@ -3579,8 +3579,8 @@ double REKS::compute_E() {
         outfile->Printf("  E_total = %20.12f\n", E_total);
     }
 
-    // GVB-DIIS reports the best iterate's energy under a stand-on-best override and latches dE.
-    return gvb_ ? gvb_->report_energy(E_total, iteration_) : E_total;
+    // GVB-DIIS reports the best iterate's energies under a stand-on-best override and latches dE.
+    return gvb_ ? gvb_->report_energy(energies_, iteration_) : E_total;
 }
 
 SharedVector REKS::occupation_a() const {

@@ -34,6 +34,8 @@
 /// rewinds and the joint (dE, rms) convergence gate.
 
 #include <functional>
+#include <map>
+#include <string>
 #include <vector>
 
 #include "reks_arch.h"
@@ -120,9 +122,10 @@ class GvbDiisDriver {
     /// Ca_ref * exp(K(cum_kappa)) over the non-redundant rotation pairs.
     SharedMatrix apply_orbital_rotation(const std::vector<int>& active, int Ncore, int N);
 
-    /// Reported energy of this iteration (best iterate's under a stand-on-best override)
-    /// and the dE latch of the joint gate.
-    double report_energy(double E_total, int iteration);
+    /// Reported energy of this iteration and the dE latch of the joint gate. `energies` holds this
+    /// iteration's components and "Total Energy"; under a stand-on-best override they are replaced
+    /// by the best iterate's, captured on its own iteration.
+    double report_energy(std::map<std::string, double>& energies, int iteration);
 
     /// Advance the joint (dE, rms) persistence streak once per iteration.
     void advance_gate(int iteration, double true_rms);
@@ -178,8 +181,8 @@ class GvbDiisDriver {
                                bool retain_history = false);
 
     /// Apply the witness to the reported pair: gvb_report_gorb_ takes gvb_best_gorb_ under BEST,
-    /// which also arms the one-shot report_energy override with gvb_best_E_, and gvb_diis_gorb_norm_
-    /// under CURRENT/REJECTED, which disarm it. The gated member is never written here.
+    /// which also arms the one-shot report_energy override, or gvb_diis_gorb_norm_ under
+    /// CURRENT/REJECTED, which disarms it. The gated member is never written here.
     void report_pair(GvbReportWitness witness);
 
     ControllerState ctrl_state_;                ///< Activation x quiescence axes + landing accounting
@@ -200,10 +203,11 @@ class GvbDiisDriver {
     int gvb_landing_count_ = 0;                    ///< Executed landings this SCF (any path)
     bool gvb_null_step_ = false;                   ///< One-shot: this iteration takes no step
     double gvb_best_E_ = 0.0;                      ///< E_SA at the best iterate (valid when best is set)
+    int gvb_best_iter_ = -1;                       ///< iteration of the best capture; -1 = none
+    std::map<std::string, double> gvb_best_energies_;  ///< energy components of the best iterate
 
     GvbReportWitness gvb_report_witness_ = GvbReportWitness::CURRENT;
     bool gvb_report_E_override_armed_ = false;     ///< One-shot report_energy return override (BEST pair)
-    double gvb_report_E_override_ = 0.0;
     double gvb_report_gorb_ = 0.0;                 ///< ||g_orb||_F of the witnessed iterate (reported, not gated)
 
     /// Persistence latch: streak of consecutive iterations where both

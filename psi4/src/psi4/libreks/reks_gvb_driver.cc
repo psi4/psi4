@@ -124,7 +124,6 @@ void GvbDiisDriver::report_pair(GvbReportWitness witness) {
         case GvbReportWitness::BEST:
             gvb_report_gorb_ = gvb_best_gorb_;
             gvb_report_E_override_armed_ = true;
-            gvb_report_E_override_ = gvb_best_E_;
             break;
     }
 }
@@ -163,6 +162,7 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
             gvb_best_engine_memento_ = reks::EngineMemento{};
             gvb_best_gorb_ = -1.0;
             gvb_best_E_ = 0.0;
+            gvb_best_iter_ = -1;
             gvb_prev_did_extrap_ = false;
             gvb_verdict_trips_ = 0;
             gvb_landing_count_ = 0;
@@ -275,6 +275,7 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
         basin_fire = true;
         gvb_best_gorb_ = -1.0;
         gvb_best_E_ = 0.0;
+        gvb_best_iter_ = -1;
         gvb_best_Ca_.reset();
         gvb_best_fons_.clear();
         gvb_best_engine_memento_ = reks::EngineMemento{};
@@ -400,6 +401,7 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
         (gvb_best_gorb_ < 0.0 || gvb_diis_gorb_norm_ < gvb_best_gorb_)) {
         gvb_best_gorb_ = gvb_diis_gorb_norm_;
         gvb_best_E_ = e_sa_cur;
+        gvb_best_iter_ = ctx.iteration;
         gvb_best_Ca_ = ctx.Ca->clone();
         gvb_best_fons_ = reks::studio::capture_fons(ctx.reel, ctx.sa_cassette, ctx.fon_blocks);
         reks::StepContext snap_ctx;
@@ -464,10 +466,12 @@ SharedMatrix GvbDiisDriver::apply_orbital_rotation(const std::vector<int>& activ
     return orb_adapter_.apply_rotation(Ca_ref_, orbital_diis_cum_kappa_, active, Ncore, N);
 }
 
-double GvbDiisDriver::report_energy(double E_total, int iteration) {
-    // Stand-on-best: report the best iterate's energy so the SCF gate sees one coherent
-    // (E, Dnorm) pair.
-    const double E_report = gvb_report_E_override_armed_ ? gvb_report_E_override_ : E_total;
+double GvbDiisDriver::report_energy(std::map<std::string, double>& energies, int iteration) {
+    // Stand-on-best: the best iterate's components and total replace this iteration's, so the
+    // SCF gate sees one coherent (E, Dnorm) pair and the components sum to the reported energy.
+    if (iteration == gvb_best_iter_) gvb_best_energies_ = energies;
+    if (gvb_report_E_override_armed_) energies = gvb_best_energies_;
+    const double E_report = energies["Total Energy"];
 
     // dE latch: shifts prev <- cur only on the first report_energy() call of a new iteration.
     if (gvb_gate_E_iter_ != iteration) {
