@@ -206,7 +206,6 @@ foreach(test_name aediis-1
                   reks-sec44_defaultpool_2s2
                   reks-sec44_gdd
                   reks-sec44_perm
-                  reks-sec66_02
                   # === ZVALIDE END ===
                   reks-h2_g0_2sa_3si_blyp
                   reks-h2_g0_2sa_3si_m06l

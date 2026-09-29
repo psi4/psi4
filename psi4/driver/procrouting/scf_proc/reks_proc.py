@@ -251,8 +251,11 @@ def _geometry_follow_projection(Ca_in, target_wfn, n_low=None):
     return core.Matrix.from_array(np.hstack([C_low, C_virt]))
 
 
-def force_scf_options():
-    """Set the SCF options a REKS reference requires."""
+def force_scf_options(post_scf):
+    """Set the SCF options a REKS reference requires; refuse REKS as a post-SCF reference."""
+    if post_scf:
+        raise ValidationError("REFERENCE REKS is a complete calculation and is not a reference for "
+                              "post-SCF methods.")
     # REKS drives orbital/FON optimization with its own solver (GVB-DIIS or TRAH).
     # The base SCF accelerators operate on the single-determinant Fock and would
     # corrupt the REKS multishell update, so force them off for a REKS reference.
@@ -281,6 +284,12 @@ def build_wavefunction(ref_wfn, superfunc):
         unsupported.append("FRAC_START")
     if core.get_option("SCF", "STABILITY_ANALYSIS") != "NONE":
         unsupported.append("STABILITY_ANALYSIS")
+    if sum(core.get_option("SCF", "TDSCF_STATES")) > 0:
+        unsupported.append("TDSCF_STATES")
+    if core.get_option("SCF", "DFT_VV10_POSTSCF") and superfunc.vv10_b() > 0.0:
+        unsupported.append("DFT_VV10_POSTSCF")
+    if core.get_option("SCF", "ORBITAL_OPTIMIZER_PACKAGE") != "INTERNAL":
+        unsupported.append("ORBITAL_OPTIMIZER_PACKAGE")
     if unsupported:
         raise ValidationError("Not supported for REFERENCE REKS: " + ", ".join(unsupported) + ".")
     return core.REKS(ref_wfn, superfunc)
