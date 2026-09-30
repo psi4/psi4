@@ -282,12 +282,14 @@ def build_wavefunction(ref_wfn, superfunc):
         unsupported.append("MOM_START")
     if core.get_option("SCF", "FRAC_START") != 0:
         unsupported.append("FRAC_START")
+    if core.get_option("SCF", "DAMPING_PERCENTAGE") > 0.0:
+        unsupported.append("DAMPING_PERCENTAGE")
     if core.get_option("SCF", "STABILITY_ANALYSIS") != "NONE":
         unsupported.append("STABILITY_ANALYSIS")
     if sum(core.get_option("SCF", "TDSCF_STATES")) > 0:
         unsupported.append("TDSCF_STATES")
-    if core.get_option("SCF", "DFT_VV10_POSTSCF") and superfunc.vv10_b() > 0.0:
-        unsupported.append("DFT_VV10_POSTSCF")
+    if superfunc.vv10_b() > 0.0:
+        unsupported.append(f"VV10 nonlocal correlation ({superfunc.name()})")
     if core.get_option("SCF", "ORBITAL_OPTIMIZER_PACKAGE") != "INTERNAL":
         unsupported.append("ORBITAL_OPTIMIZER_PACKAGE")
     if unsupported:

@@ -64,7 +64,6 @@ namespace scf {
 /// the same across all REKS(N,M) variants.
 class REKS : public HF {
    protected:
-    SharedMatrix Dold_;
     SharedMatrix G_;
     SharedMatrix J_;
     SharedMatrix K_;
@@ -126,6 +125,9 @@ class REKS : public HF {
     /// into reel_.F_reks_MO (symmetric).
     void assemble_F_reks_MO();
 
+    /// assemble_F_reks_MO(), then the pure-GGA virt-virt block of F_reks_MO from H + G.
+    void assemble_F_reks();
+
     /// Build the core density into reel_.D_core and the one-electron trace of
     /// every SA-referenced occupation pattern into reel_.base_density_e1.
     void build_base_densities();
@@ -165,13 +167,18 @@ class REKS : public HF {
     /// not change between fill and use).
     SharedMatrix C_occ_cache_;
 
+    /// Stepped state of the last form_C step (Ca, eps, FONs).
+    SharedMatrix stage_Ca_;
+    SharedVector stage_eps_;
+    std::vector<reks::studio::FONSnapshot> stage_fons_;
+    /// True between a form_C step and the head of the next form_G.
+    bool staged_ = false;
+
     /// Spin-polarized XC for microstates whose D_alpha may differ from D_beta.
     std::unique_ptr<reks::xc::MicrostateXC> ms_xc_;
 
     /// RKS XC for the closed-shell SCF density Da_ (Db_ aliases Da_).
     std::shared_ptr<psi::RV> rv_potential_;
-
-    double vv10_E_rv_ = 0.0;  ///< VV10 nonlocal correlation energy (RV functional)
 
     /// Per-generation FON lower bound, indexed by generation (0=n, 1=m, 2=u, ...).
     /// reks_fon_lower_[g] >= 0 pins active generation-g geminal FONs to
@@ -275,6 +282,16 @@ class REKS : public HF {
     /// into epsilon_a_.
     void form_C_read_guess_update();
 
+    /// Copies the live Ca_, epsilon_a_ and reel_.fon_state into the stage buffers.
+    void stage_in();
+    /// Swaps live state and stage buffers in place and sets staged_.
+    void stage_out();
+    /// Orbital step of form_C for iteration > 0: ORB-DIIS rotation, or TRAH step and F_MO diag.
+    void form_C_step(double shift);
+
+    /// form_D, then the SA microstate Focks, C_L and E_L of the live state.
+    void evaluate_frame();
+
     /// Validate reel_ array sizes against the catalog (base-density count,
     /// SA microstate count); throws on mismatch. Allocates nothing.
     void allocate_reks_matrices();
@@ -292,7 +309,6 @@ class REKS : public HF {
     void setup_potential() override;  ///< RV potential plus the microstate XC evaluator
     void save_density_and_energy() override;
     double compute_initial_E() override;
-    void damping_update(double damp) override;
     /// REKS-specific guess: READ propagates full Ca (incl. active virtuals)
     /// without touching nalphapi_/nalpha_; all other types delegate to HF::guess().
     void guess() override;
@@ -309,7 +325,7 @@ class REKS : public HF {
     void form_V() override;           ///< Closed-shell XC of Da_ through RV
     void form_F() override;
     void form_initial_F() override;  ///< SAD iteration: H + G of the SAD density; otherwise form_F()
-    /// TRAH/GVB-DIIS: rms == ||g_orb||_F / nmo.
+    /// TRAH/GVB-DIIS: rms == ||g_orb||_F / nmo; on a GVB-DIIS landing at MAXITER, of the landed frame.
     SharedMatrix form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) override;
     void form_C(double shift = 0.0) override;
     double compute_E() override;
@@ -477,7 +493,8 @@ class REKS : public HF {
     [[nodiscard]] std::vector<std::string> iteration_labels() const override;
 
     /// True while the GVB-DIIS joint (dE, rms) gate still needs further consecutive iterations
-    /// to reach REKS_GVB_GATE_STREAK; false whenever the controller is inactive.
+    /// to reach REKS_GVB_GATE_STREAK, and on an iteration that executed a GVB-DIIS landing;
+    /// false otherwise, and whenever the controller is inactive.
     [[nodiscard]] bool convergence_held() const override;
 
 };

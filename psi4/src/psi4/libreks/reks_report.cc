@@ -327,7 +327,7 @@ void print_sa_pool(const studio::Cassette& sa_cassette) {
 void print_sa_energy_decomposition(const studio::Cassette&    sa_cassette,
                                    const std::vector<double>& e_config,
                                    const std::vector<double>& e_extra,
-                                   double e_sa, double e_vv10) {
+                                   double e_sa) {
     if (!reports(2)) return;
     const studio::Cassette& sa = sa_cassette;
     struct Row { std::string name; double w, e; };
@@ -361,12 +361,6 @@ void print_sa_energy_decomposition(const studio::Cassette&    sa_cassette,
                         r.w, r.e, r.w * r.e);
     outfile->Printf("    %s\n", rule.c_str());
     outfile->Printf("    %-*s%20.12f\n", prefix_w, "E[SA-REKS]", e_sa);
-
-    if (e_vv10 != 0.0) {
-        outfile->Printf("    %-*s%20.12f\n", prefix_w, "VV10 Nonlocal Energy", e_vv10);
-        outfile->Printf("    %s\n", rule.c_str());
-        outfile->Printf("    %-*s%20.12f\n", prefix_w, "Total Energy", e_sa + e_vv10);
-    }
     outfile->Printf("\n");
 }
 

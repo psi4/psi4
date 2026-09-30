@@ -91,6 +91,7 @@ void GvbDiisDriver::execute_landed_rewind(GvbFockContext& ctx, GvbReportWitness 
                                           bool retain_history) {
     ctx.Ca->copy(gvb_best_Ca_);
     ctx.Cb->copy(gvb_best_Ca_);
+    ctx.eps->copy(*gvb_best_eps_);
     reks::studio::restore_fons(ctx.reel, ctx.sa_cassette, ctx.fon_blocks, gvb_best_fons_);
     reks::StepContext step_ctx;
     step_ctx.Ca = &ctx.Ca;
@@ -111,7 +112,24 @@ void GvbDiisDriver::execute_landed_rewind(GvbFockContext& ctx, GvbReportWitness 
     ctrl_state_.on_landing_or_restart(ctx.iteration);
     ++gvb_landing_count_;
     gvb_null_step_ = true;
+    gvb_landed_iter_ = ctx.iteration;
     gvb_report_witness_ = witness;
+}
+
+void GvbDiisDriver::clear_best() {
+    gvb_best_gorb_ = -1.0;
+    gvb_best_E_ = 0.0;
+    gvb_best_iter_ = -1;
+    gvb_best_Ca_.reset();
+    gvb_best_eps_.reset();
+    gvb_best_fons_.clear();
+    gvb_best_engine_memento_ = reks::EngineMemento{};
+    diis_controller_.arm();
+}
+
+void GvbDiisDriver::set_terminal_report(double gorb) {
+    gvb_report_gorb_ = gorb;
+    gvb_report_E_override_armed_ = false;
 }
 
 void GvbDiisDriver::report_pair(GvbReportWitness witness) {
@@ -157,19 +175,13 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
             // Activation resets both axes and the landing accounting in one place.
             ctrl_state_.activate();
             cfm_adapter_.reset();
-            gvb_best_Ca_.reset();
-            gvb_best_fons_.clear();
-            gvb_best_engine_memento_ = reks::EngineMemento{};
-            gvb_best_gorb_ = -1.0;
-            gvb_best_E_ = 0.0;
-            gvb_best_iter_ = -1;
+            clear_best();
             gvb_prev_did_extrap_ = false;
             gvb_verdict_trips_ = 0;
             gvb_landing_count_ = 0;
             gvb_null_step_ = false;
             gvb_report_witness_ = GvbReportWitness::CURRENT;
             gvb_report_E_override_armed_ = false;
-            diis_controller_.arm();
             outcome_guard_.arm();
 
             if (diis_formulation_ == DIISFormulation::ORBITAL) {
@@ -273,14 +285,8 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
     bool basin_fire = false;
     if (!s_adjudicated && outcome_guard_.basin_transition_fire()) {
         basin_fire = true;
-        gvb_best_gorb_ = -1.0;
-        gvb_best_E_ = 0.0;
-        gvb_best_iter_ = -1;
-        gvb_best_Ca_.reset();
-        gvb_best_fons_.clear();
-        gvb_best_engine_memento_ = reks::EngineMemento{};
+        clear_best();
         outcome_guard_.on_best_invalidated();
-        diis_controller_.arm();
         ctrl_state_.set_rung(QuiesceLadder::ARMED);
         if (reports(4))
             outfile->Printf(
@@ -402,7 +408,10 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
         gvb_best_gorb_ = gvb_diis_gorb_norm_;
         gvb_best_E_ = e_sa_cur;
         gvb_best_iter_ = ctx.iteration;
-        gvb_best_Ca_ = ctx.Ca->clone();
+        if (!gvb_best_Ca_) gvb_best_Ca_ = ctx.Ca->clone();
+        else gvb_best_Ca_->copy(ctx.Ca);
+        if (!gvb_best_eps_) gvb_best_eps_ = std::make_shared<Vector>(*ctx.eps);
+        else gvb_best_eps_->copy(*ctx.eps);
         gvb_best_fons_ = reks::studio::capture_fons(ctx.reel, ctx.sa_cassette, ctx.fon_blocks);
         reks::StepContext snap_ctx;
         snap_ctx.Ca_ref = &Ca_ref_;
@@ -468,7 +477,7 @@ SharedMatrix GvbDiisDriver::apply_orbital_rotation(const std::vector<int>& activ
 
 double GvbDiisDriver::report_energy(std::map<std::string, double>& energies, int iteration) {
     // Stand-on-best: the best iterate's components and total replace this iteration's, so the
-    // SCF gate sees one coherent (E, Dnorm) pair and the components sum to the reported energy.
+    // reported energy is the best's and its components sum to it; the gate keeps the current gorb.
     if (iteration == gvb_best_iter_) gvb_best_energies_ = energies;
     if (gvb_report_E_override_armed_) energies = gvb_best_energies_;
     const double E_report = energies["Total Energy"];

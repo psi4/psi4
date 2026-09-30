@@ -215,14 +215,9 @@ void REKS::setup_potential() {
     }
 }
 
-void REKS::save_density_and_energy() { Dold_->copy(Da_); }
+void REKS::save_density_and_energy() {}
 
 double REKS::compute_initial_E() { return nuclearrep_ + Da_->vector_dot(H_); }
-
-void REKS::damping_update(double damp) {
-    Da_->scale(1.0 - damp);
-    Da_->axpy(damp, Dold_);
-}
 
 int REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
                                   int n_loaded, int h) {
@@ -521,7 +516,7 @@ void REKS::form_V() {
 }
 
 void REKS::finalize() {
-    // Base densities back on the Fock-snapshot orbitals (form_D ran after the last step).
+    // SA base densities on Ca_fock_transform, which differs from the exported Ca_ on a swap exit.
     if (catalog_.data && reel_.Ca_fock_transform &&
         !call_sheet_.sa_referenced_bitmask.empty()) {
         reks::scf::build_base_densities(
@@ -543,7 +538,7 @@ void REKS::finalize() {
         for (int e = 0; e < n_extra; ++e)
             e_extra.push_back(reel_.E_L[sa_cassette_.n_catalog_microstates() + e]);
         reks::report::print_sa_energy_decomposition(
-            sa_cassette_, e_config, e_extra, energies_["REKS SA"], energies_["VV10"]);
+            sa_cassette_, e_config, e_extra, energies_["REKS SA"]);
     }
 
     if (gvb_ && gvb_->verdict_trips() > 0 && reports(4))
@@ -722,7 +717,10 @@ void REKS::finalize() {
                 Ca_->coldim(h), 0.0, Lagrangian_->pointer(h)[0], ncol);
     }
 
-    Dold_.reset();
+    stage_Ca_.reset();
+    stage_eps_.reset();
+    stage_fons_.clear();
+    staged_ = false;
     G_.reset();
     J_.reset();
     K_.reset();
@@ -1057,7 +1055,9 @@ void REKS::canonicalize_same_role_frame() {
 
 bool REKS::trah_live() const { return use_trah_ && !(gvb_ && gvb_->active()); }
 
-bool REKS::convergence_held() const { return gvb_ && gvb_->gate_confirm_pending(); }
+bool REKS::convergence_held() const {
+    return gvb_ && (gvb_->gate_confirm_pending() || gvb_->landed_iter() == iteration_);
+}
 
 void REKS::print_orbitals() {
     if (!reports(2)) return;
@@ -1152,7 +1152,6 @@ void REKS::reks_common_init() {
     epsilon_b_ = epsilon_a_;
     Vb_ = Va_;
 
-    Dold_ = SharedMatrix(factory_->create_matrix("D old"));
     G_ = SharedMatrix(factory_->create_matrix("G"));
     J_ = SharedMatrix(factory_->create_matrix("J"));
     K_ = SharedMatrix(factory_->create_matrix("K"));
@@ -1926,6 +1925,8 @@ void REKS::reks_common_init() {
         gcfg.e_convergence        = options_.get_double("E_CONVERGENCE");
         gcfg.maxiter              = options_.get_int("MAXITER");
         gcfg.gate_streak          = options_.get_int("REKS_GVB_GATE_STREAK");
+        if (gcfg.gate_streak < 1)
+            reks::report::input_error("REKS_GVB_GATE_STREAK must be >= 1.", false);
         gcfg.orbital_formulation  = (options_.get_str("REKS_DIIS_FORMULATION") == "ORBITAL");
         gcfg.cfm_activation_gorb  = options_.get_double("REKS_DIIS_CFM_ACTIVATION_GORB");
         gvb_ = std::make_unique<reks::GvbDiisDriver>();
@@ -2160,6 +2161,37 @@ void REKS::assemble_F_reks_MO() {
         reel_.C_L, active_mo_indices_, Ncore_, nmo, reel_.F_reks_MO);
 }
 
+void REKS::assemble_F_reks() {
+    assemble_F_reks_MO();
+
+    // Pure-GGA virt-virt: replace F_reks block with the closed-shell RKS Fock to avoid
+    // pathological virtual energies from negative microstate weights. Transform only the
+    // virtual columns (O(nso^2 n_virt)), not the full MO Fock.
+    if (functional_ && functional_->needs_xc() && functional_->is_gga() && functional_->x_alpha() < 0.01) {
+        const int nmo_c = Ca_->colspi()[0];
+        const int first_virt = active_mo_indices_.back() + 1;
+        const int n_virt = nmo_c - first_virt;
+        if (n_virt > 0) {
+            const int nso = Ca_->rowspi()[0];
+            // G_ is the closed-shell Fock contribution (2J - x_alpha K - .. wK + Vxc).
+            auto F_rhf_AO = std::make_shared<Matrix>("F_rhf_AO", nsopi_, nsopi_);
+            F_rhf_AO->copy(H_);
+            F_rhf_AO->add(G_);
+
+            // Cv is the trailing column block of Ca_, used in place with lda = nmo; the
+            // result (Cv^T F_rhf_AO) Cv is written into F_reks_MO with ldc = nmo.
+            double** Cap = Ca_->pointer(0);
+            double* Cv0 = &Cap[0][first_virt];
+            std::vector<double> Tvv(static_cast<size_t>(n_virt) * nso);
+            double** Freks = reel_.F_reks_MO->pointer(0);
+            C_DGEMM('T', 'N', n_virt, nso, nso, 1.0, Cv0, nmo_c, F_rhf_AO->pointer(0)[0], nso, 0.0,
+                    Tvv.data(), nso);
+            C_DGEMM('N', 'N', n_virt, n_virt, nso, 1.0, Tvv.data(), nso, Cv0, nmo_c, 0.0,
+                    &Freks[first_virt][first_virt], nmo_c);
+        }
+    }
+}
+
 void REKS::compute_weighting_factors() {
     timer_on("REKS: compute_weighting_factors");
     reks::scf::compute_weights(reel_, sa_cassette_, reel_.C_L);
@@ -2205,27 +2237,18 @@ void REKS::build_sa_focks() {
         sa_cassette_, reel_, Ncore_, active_mo_indices_, Ca_, C_occ_cache_,
         *jk_, *functional_, J_, K_, wK_, G_, /*need_full_diag=*/use_gvb_diis_);
 
-    // Closed-shell RV grid sweep: needed for pure-GGA virt-virt XC (folds Va_
-    // into G_, x_alpha < 0.01) or the VV10 nonlocal energy vv10_E_rv_. A
-    // hybrid without VV10 reads neither, so the sweep is skipped.
+    // Closed-shell RV grid sweep for pure-GGA virt-virt XC (x_alpha < 0.01):
+    // G_ += Va_[Da_].
     const bool rv_G_gga = functional_->is_gga() && functional_->x_alpha() < 0.01;
-    const bool rv_xc_live = functional_->needs_xc() && rv_potential_ &&
-        (rv_G_gga || functional_->needs_vv10());
-    if (rv_xc_live) {
+    if (rv_G_gga && functional_->needs_xc() && rv_potential_) {
         timer_on("REKS: xc_compute (sa rv)");
         rv_potential_->set_D({Da_});
         rv_potential_->compute_V({Va_});
-        vv10_E_rv_ = functional_->needs_vv10()
-                         ? rv_potential_->quadrature_values()["VV10"]
-                         : 0.0;
-        if (rv_G_gga) G_->add(Va_);
+        G_->add(Va_);
         timer_off("REKS: xc_compute (sa rv)");
-    } else {
-        vv10_E_rv_ = 0.0;
     }
 
-    // Snapshot Ca once per SCF iter so this iteration's XC build and the
-    // AO->MO transform below share one MO basis.
+    // Refresh reel_.Ca_fock_transform to Ca_, reallocating if the shape changed.
     if (!reel_.Ca_fock_transform ||
         reel_.Ca_fock_transform->rowspi() != Ca_->rowspi() ||
         reel_.Ca_fock_transform->colspi() != Ca_->colspi()) {
@@ -2611,8 +2634,6 @@ void REKS::compute_sa_energies() {
 
 void REKS::form_D() {
     timer_on("REKS: form_D");
-    // C_occ_cache_ stays valid for the rest of this SCF iter: Ca_ does not
-    // change between form_D and build_sa_focks.
     C_occ_cache_ = Ca_subset("SO", "OCC");
     build_base_densities();
     form_Da_from_core();
@@ -2646,6 +2667,15 @@ void REKS::form_D() {
         outfile->Printf("  <r|r> = %12.8f, <s|s> = %12.8f (should be 1.0)\n", norm_r, norm_s);
     }
     timer_off("REKS: form_D");
+}
+
+void REKS::evaluate_frame() {
+    form_D();
+
+    // SA microstate Focks in a single JK batch.
+    build_sa_focks();
+
+    compute_sa_energies();
 }
 
 void REKS::form_G() {
@@ -2682,10 +2712,15 @@ void REKS::form_G() {
         return;
     }
 
-    // SA microstate Focks in a single JK batch.
-    build_sa_focks();
+    // Stepped state of the previous form_C becomes the live state.
+    if (staged_) {
+        Ca_->copy(stage_Ca_);
+        epsilon_a_->copy(*stage_eps_);
+        std::swap(reel_.fon_state, stage_fons_);
+        staged_ = false;
+    }
 
-    compute_sa_energies();
+    evaluate_frame();
 
     if (reports(4)) {
         reks::report::print_sa_diagnostics(report_frame(), iteration_, trace_);
@@ -2865,34 +2900,7 @@ void REKS::form_F() {
     if (trah_live() && iteration_ > 0)
         trah_gorb_norm_ = compute_full_gradient_norm(build_generalized_fock(), same_role_aa_frozen());
 
-    assemble_F_reks_MO();
-
-    // Pure-GGA virt-virt: replace F_reks block with the closed-shell RKS Fock to avoid
-    // pathological virtual energies from negative microstate weights. Transform only the
-    // virtual columns (O(nso^2 n_virt)), not the full MO Fock.
-    if (functional_ && functional_->needs_xc() && functional_->is_gga() && functional_->x_alpha() < 0.01) {
-        const int first_virt = active_mo_indices_.back() + 1;
-        const int n_virt = N - first_virt;
-        if (n_virt > 0) {
-            const int nso = Ca_->rowspi()[0];
-            // G_ is the closed-shell Fock contribution (2J - x_alpha K - .. wK + Vxc).
-            auto F_rhf_AO = std::make_shared<Matrix>("F_rhf_AO", nsopi_, nsopi_);
-            F_rhf_AO->copy(H_);
-            F_rhf_AO->add(G_);
-
-            // Cv is the trailing column block of Ca_, used in place with lda = nmo; the
-            // result (Cv^T F_rhf_AO) Cv is written into F_reks_MO with ldc = nmo.
-            const int nmo_c = Ca_->colspi()[0];
-            double** Cap = Ca_->pointer(0);
-            double* Cv0 = &Cap[0][first_virt];
-            std::vector<double> Tvv(static_cast<size_t>(n_virt) * nso);
-            double** Freks = reel_.F_reks_MO->pointer(0);
-            C_DGEMM('T', 'N', n_virt, nso, nso, 1.0, Cv0, nmo_c, F_rhf_AO->pointer(0)[0], nso, 0.0,
-                    Tvv.data(), nso);
-            C_DGEMM('N', 'N', n_virt, n_virt, nso, 1.0, Tvv.data(), nso, Cv0, nmo_c, 0.0,
-                    &Freks[first_virt][first_virt], nmo_c);
-        }
-    }
+    assemble_F_reks();
 
     // SC = S*Ca, the AO<-MO map: F_AO = SC F_MO SC^T.
     auto SC = linalg::doublet(S_, Ca_, false, false);
@@ -2911,6 +2919,7 @@ void REKS::form_F() {
                                  fon_blocks_,
                                  Ca_,
                                  Cb_,
+                                 epsilon_a_,
                                  Fa_,
                                  Fb_,
                                  SC,
@@ -2918,6 +2927,14 @@ void REKS::form_F() {
                                  [this]() { F_gen_ = build_generalized_fock(); return F_gen_; },
                                  same_role_aa_frozen()};
         gvb_stepped = gvb_->on_fock(ctx);
+
+        // Landing at MAXITER: re-evaluate the landed frame; its gorb becomes the reported gorb.
+        if (gvb_->terminal_landing(iteration_)) {
+            evaluate_frame();
+            build_F_acc_MO();
+            assemble_F_reks();
+            gvb_->set_terminal_report(compute_full_gradient_norm(ctx.build_F_gen(), {}));
+        }
     }
 
     if (!gvb_stepped) {
@@ -3019,7 +3036,8 @@ void REKS::form_F() {
     timer_off("REKS: form_F");
 }
 
-// [F,D]_S via HF::form_FDSmSDF, rescaled so rms(result) == ||g_orb||_F / nmo under TRAH or GVB-DIIS.
+// [F,D]_S via HF::form_FDSmSDF, rescaled so rms(result) == ||g_orb||_F / nmo under TRAH or GVB-DIIS,
+// with the landed frame's ||g_orb||_F on a GVB-DIIS landing at MAXITER.
 SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     auto result = HF::form_FDSmSDF(Fso, Dso);
 
@@ -3064,11 +3082,14 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     }
 
     // GVB-DIIS
+    // Gate: current gorb. Exported: witnessed gorb; the returned rms takes it on a terminal landing.
     if (gvb_ && gvb_->active() && gvb_->gorb() > 0.0) {
-        set_scalar_variable("REKS GORB FRO", gvb_->gorb());
-        const double true_rms = gorb_rms(gvb_->gorb());
-        gvb_->advance_gate(iteration_, true_rms);
-        set_scalar_variable("REKS GATE RMS", true_rms);
+        gvb_->advance_gate(iteration_, gorb_rms(gvb_->gorb()));
+        const double report_rms = gorb_rms(gvb_->report_gorb());
+        set_scalar_variable("REKS GORB FRO", gvb_->report_gorb());
+        set_scalar_variable("REKS GATE RMS", report_rms);
+        const double true_rms =
+            gvb_->terminal_landing(iteration_) ? report_rms : gorb_rms(gvb_->gorb());
         double current_rms = result->rms();
         if (current_rms > 1e-15) {
             result->scale(true_rms / current_rms);
@@ -3078,7 +3099,7 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     return result;
 }
 
-// Build Ca_ from Fa_: iter<=0 dispatch, optional TRAH/ORB-DIIS, F_MO diag with staircase shift and swap tracking.
+// iter<=0: guess Ca_ from Fa_. Afterwards: the step goes to the stage buffers, the evaluated state stays live.
 void REKS::form_C(double shift) {
     timer_on("REKS: form_C");
     // iter<=0 dispatch: READ-guess path if guess_Ca_ provided (keeps user MO layout),
@@ -3126,6 +3147,40 @@ void REKS::form_C(double shift) {
         return;
     }
 
+    stage_in();
+    form_C_step(shift);
+    stage_out();
+    timer_off("REKS: form_C");
+}
+
+// Stage buffers := live Ca_, eps, FONs.
+void REKS::stage_in() {
+    if (!stage_Ca_) {
+        stage_Ca_ = Ca_->clone();
+    } else {
+        stage_Ca_->copy(Ca_);
+    }
+    if (!stage_eps_) {
+        stage_eps_ = std::make_shared<Vector>(*epsilon_a_);
+    } else {
+        stage_eps_->copy(*epsilon_a_);
+    }
+    stage_fons_ = reel_.fon_state;
+}
+
+// Swaps live and stage buffers in place: live = state at stage_in, buffers = stepped state.
+void REKS::stage_out() {
+    const size_t n_C = static_cast<size_t>(Ca_->rowspi()[0]) * Ca_->colspi()[0];
+    double* C_live = Ca_->pointer(0)[0];
+    std::swap_ranges(C_live, C_live + n_C, stage_Ca_->pointer(0)[0]);
+    double* eps_live = epsilon_a_->pointer(0);
+    std::swap_ranges(eps_live, eps_live + epsilon_a_->dimpi()[0], stage_eps_->pointer(0));
+    std::swap(reel_.fon_state, stage_fons_);
+    staged_ = true;
+}
+
+// Orbital step on the live state: ORB-DIIS rotation, or TRAH step and F_MO diag with staircase shift and swap tracking.
+void REKS::form_C_step(double shift) {
     // ORBITAL-DIIS path (Ionova-Carter): cumulative kappa rotates Ca_, bypassing Fock-diag.
     if (gvb_ && gvb_->active() && gvb_->orbital_runtime_active()) {
         const int N_orb = Ca_->colspi()[0];
@@ -3153,7 +3208,6 @@ void REKS::form_C(double shift) {
             outfile->Printf("  [ORB-DIIS] iter=%d form_C: applied expm(K), max|kappa_cum|=%.4f\n",
                             iteration_, max_kappa);
         }
-        timer_off("REKS: form_C");
         return;
     }
 
@@ -3426,8 +3480,6 @@ void REKS::form_C(double shift) {
             outfile->Printf("    eps(%d) = %10.6f\n", i, eps_p[i]);
         }
     }
-
-    timer_off("REKS: form_C");
 }
 
 void REKS::form_C_read_guess_update() {
@@ -3492,8 +3544,8 @@ void REKS::form_C_read_guess_update() {
 }
 
 // SAD-guess branch returns the RHF-style component energy of Da_; the converged
-// branch returns the SA total E_total = E_SA + vv10 (E_SA = sum_L C_L E_L),
-// or the stand-on-best override when armed.
+// branch returns the SA total E_SA = sum_L C_L E_L, or the stand-on-best
+// override when armed.
 double REKS::compute_E() {
     if (sad_ && iteration_ <= 0) {
         double one_electron_E = 2.0 * Da_->vector_dot(H_);
@@ -3501,12 +3553,8 @@ double REKS::compute_E() {
         double coulomb_E = 2.0 * Da_->vector_dot(J_);
 
         double XC_E = 0.0;
-        double VV10_E = 0.0;
         if (functional_->needs_xc() && rv_potential_) {
             XC_E = rv_potential_->quadrature_values()["FUNCTIONAL"];
-        }
-        if (functional_->needs_vv10() && rv_potential_) {
-            VV10_E = rv_potential_->quadrature_values()["VV10"];
         }
 
         double exchange_E = 0.0;
@@ -3531,10 +3579,9 @@ double REKS::compute_E() {
         energies_["One-Electron"] = one_electron_E;
         energies_["Two-Electron"] = coulomb_E + exchange_E;
         energies_["XC"] = XC_E;
-        energies_["VV10"] = VV10_E;
         energies_["-D"] = dashD_E;
 
-        return nuclearrep_ + one_electron_E + coulomb_E + exchange_E + XC_E + VV10_E + dashD_E;
+        return nuclearrep_ + one_electron_E + coulomb_E + exchange_E + XC_E + dashD_E;
     }
 
     double kinetic_E = 2.0 * Da_->vector_dot(T_);
@@ -3563,24 +3610,20 @@ double REKS::compute_E() {
         }
     }
 
-    double E_total = E_SA + vv10_E_rv_;
-
     energies_["Nuclear"]      = nuclearrep_;
     energies_["One-Electron"] = one_electron_E;
     energies_["Two-Electron"] = two_electron_E;
     energies_["XC"]           = xc_E;
     energies_["REKS SA"]      = E_SA;
-    energies_["VV10"]         = vv10_E_rv_;
-    energies_["Total Energy"] = E_total;
+    energies_["Total Energy"] = E_SA;
 
     if (reports(5)) {
         outfile->Printf("\n  === REKS State-Averaged Energy ===\n");
         outfile->Printf("  E_SA    = %20.12f\n", E_SA);
-        outfile->Printf("  E_total = %20.12f\n", E_total);
     }
 
     // GVB-DIIS reports the best iterate's energies under a stand-on-best override and latches dE.
-    return gvb_ ? gvb_->report_energy(energies_, iteration_) : E_total;
+    return gvb_ ? gvb_->report_energy(energies_, iteration_) : E_SA;
 }
 
 SharedVector REKS::occupation_a() const {

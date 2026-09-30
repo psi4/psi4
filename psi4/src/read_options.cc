@@ -1965,8 +1965,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             min(E_SA over the last M observations), 1 making both monotone. Default 3. !expert -*/
         options.add_int("REKS_DIIS_MON_NONMONOTONE_M", 3);
         /*- Consecutive iterations on which both |dE| < E_CONVERGENCE and ||g_orb||_F / nmo <
-            D_CONVERGENCE must hold before GVB-DIIS grants SCF convergence, 1 accepting the first
-            crossing. Default 2. !expert -*/
+            D_CONVERGENCE must hold before GVB-DIIS grants SCF convergence; must be >= 1. An
+            iteration that lands on the best iterate never counts as the confirming iteration.
+            Default 2. !expert -*/
         options.add_int("REKS_GVB_GATE_STREAK", 2);
         /*- Consecutive basin-false iterations after which the GVB-DIIS OutcomeGuard clears its
             basin latch. Default 3. !expert -*/
