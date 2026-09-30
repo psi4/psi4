@@ -102,19 +102,19 @@ class OrbitalDIISEngine {
 
     /// K[q][p] = -K[p][q] over the strict upper triangle; tiled traversal keeps the
     /// transposed write within one tile's cache lines.
-    static void mirror_skew_lower(double** K, int nmo) {
+    static void mirror_skew_lower(double** K, int n) {
         constexpr int kTile = 64;
-        for (int i0 = 0; i0 < nmo; i0 += kTile) {
-            const int i1 = std::min(i0 + kTile, nmo);
-            for (int j0 = i0; j0 < nmo; j0 += kTile) {
-                const int j1 = std::min(j0 + kTile, nmo);
+        for (int i0 = 0; i0 < n; i0 += kTile) {
+            const int i1 = std::min(i0 + kTile, n);
+            for (int j0 = i0; j0 < n; j0 += kTile) {
+                const int j1 = std::min(j0 + kTile, n);
                 for (int i = i0; i < i1; ++i)
                     for (int j = std::max(j0, i + 1); j < j1; ++j) K[j][i] = -K[i][j];
             }
         }
     }
 
-    /// Build skew-symmetric K (nmo x nmo) from packed kappa vector.
+    /// Build rows [0, first_virt) of skew-symmetric K (first_virt x nmo) from packed kappa vector.
     /// Inverse of the packing produced by compute_newton_rotation().
     static void unpack_kappa_to_K(const std::vector<double>& kappa,
                                   SharedMatrix K_out,
@@ -161,7 +161,7 @@ class OrbitalDIISEngine {
             }
         }
 
-        mirror_skew_lower(K, nmo);
+        mirror_skew_lower(K, first_virt);
     }
 
     /// Compute Newton-step rotation in kappa basis (size = n_nonred).
@@ -377,7 +377,7 @@ class OrbitalDIISEngine {
         return false;
     }
 
-    /// Build Ca_new = Ca_ref * exp(K_cum) using Pade-4 with scaling/squaring.
+    /// Write Ca_out = Ca_ref * exp(K_cum) using Pade-4 with scaling/squaring; Ca_out must not alias Ca_ref.
     ///
     /// K is skew with an identically zero (virt,virt) block, K = [[A, B], [-B^T, 0]] over
     /// O = [0, first_virt) and V. Its range lies in span(e_O) + range(B), of dimension at
@@ -390,15 +390,15 @@ class OrbitalDIISEngine {
     /// Ca_ref exp(K) = Ca_ref + (Ca_ref U)(exp(T) - I) U^T, the nmo^3 product becomes
     /// nso*r*nmo. r = no + m never exceeds nmo; at r = nmo (Ncore = 0, 2*n_act = nmo)
     /// U is square orthogonal and the expression remains exact.
-    SharedMatrix apply_rotation(SharedMatrix Ca_ref,
-                                const std::vector<double>& kappa,
-                                const std::vector<int>& active_mo_indices,
-                                int Ncore, int nmo) const {
+    void apply_rotation(const SharedMatrix& Ca_ref, const SharedMatrix& Ca_out,
+                        const std::vector<double>& kappa,
+                        const std::vector<int>& active_mo_indices,
+                        int Ncore, int nmo) const {
         const int n_act = static_cast<int>(active_mo_indices.size());
         const int no = (n_act > 0) ? active_mo_indices.back() + 1 : Ncore;  // first_virt
         const int nv = nmo - no;
 
-        auto K = std::make_shared<Matrix>("K_cum (orbital DIIS)", nmo, nmo);
+        auto K = std::make_shared<Matrix>("K_cum (orbital DIIS)", no, nmo);
         unpack_kappa_to_K(kappa, K, active_mo_indices, Ncore, nmo);
         double** Kp = K->pointer(0);
 
@@ -468,12 +468,10 @@ class OrbitalDIISEngine {
             C_DGEMM('N', 'N', r, nv, m, 1.0, &Tp[0][no], r, Q.data(), nv, 0.0,
                     M.data() + no, nmo);
 
-        // Ca_new = Ca_ref + W M
-        auto Ca_new = Ca_ref->clone();
-        Ca_new->set_name("Ca (orbital DIIS)");
+        // Ca_out = Ca_ref + W M
+        Ca_out->copy(Ca_ref);
         C_DGEMM('N', 'N', nso, nmo, r, 1.0, W.data(), r, M.data(), nmo, 1.0,
-                Ca_new->pointer(0)[0], nmo);
-        return Ca_new;
+                Ca_out->pointer(0)[0], nmo);
     }
 
     void reset() {

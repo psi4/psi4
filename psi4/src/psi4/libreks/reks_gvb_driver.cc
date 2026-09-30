@@ -471,8 +471,9 @@ bool GvbDiisDriver::take_null_step() {
     return true;
 }
 
-SharedMatrix GvbDiisDriver::apply_orbital_rotation(const std::vector<int>& active, int Ncore, int N) {
-    return orb_adapter_.apply_rotation(Ca_ref_, orbital_diis_cum_kappa_, active, Ncore, N);
+void GvbDiisDriver::apply_orbital_rotation(const SharedMatrix& Ca_out, const std::vector<int>& active, int Ncore,
+                                           int N) {
+    orb_adapter_.apply_rotation(Ca_ref_, Ca_out, orbital_diis_cum_kappa_, active, Ncore, N);
 }
 
 double GvbDiisDriver::report_energy(std::map<std::string, double>& energies, int iteration) {

@@ -66,7 +66,7 @@ struct TrahStepContext {
     bool has_guess_Ca;                                       ///< READ MO guess present (entry print)
     bool ctrl_active;                                        ///< GVB-DIIS controller active (entry print)
     int n_sa_microstates;                                    ///< entry print
-    std::vector<char> aa_frozen;                             ///< determined aa rotations (i<j packing), dropped from the step
+    std::vector<char> aa_frozen;                             ///< determined aa rotations (i<j packing), not stepped
     bool clear_read_guess = false;                           ///< OUT: READ FON guess consumed by a boundary-trap escape
 };
 

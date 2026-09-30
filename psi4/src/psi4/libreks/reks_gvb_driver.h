@@ -84,7 +84,7 @@ struct GvbFockContext {
     SharedMatrix SC;                                         ///< AO<-MO map S*Ca
     double x_alpha;                                          ///< hybrid exact-exchange coefficient
     std::function<SharedMatrix()> build_F_gen;               ///< generalized Fock at the current MOs, built on demand
-    std::vector<char> aa_frozen;                             ///< aa pairs excluded from the activation-gate gradient (i<j packing)
+    std::vector<char> aa_frozen;                             ///< aa pairs out of the gate gradient (i<j packing)
 };
 
 /// GVB-DIIS (Muller, R. P. et al. J. Chem. Phys. 1994, 100, 1226) with the ORBITAL
@@ -120,8 +120,8 @@ class GvbDiisDriver {
     /// Consume the one-shot null step flagged by a rewind.
     bool take_null_step();
 
-    /// Ca_ref * exp(K(cum_kappa)) over the non-redundant rotation pairs.
-    SharedMatrix apply_orbital_rotation(const std::vector<int>& active, int Ncore, int N);
+    /// Ca_out = Ca_ref * exp(K(cum_kappa)) over the non-redundant rotation pairs.
+    void apply_orbital_rotation(const SharedMatrix& Ca_out, const std::vector<int>& active, int Ncore, int N);
 
     /// Reported energy of this iteration and the dE latch of the joint gate. `energies` holds this
     /// iteration's components and "Total Energy"; under a stand-on-best override they are replaced

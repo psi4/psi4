@@ -573,7 +573,8 @@ def scf_iterate(self, e_conv=None, d_conv=None):
         # have we completed our post-early screening SCF iterations?
         if early_screening_disabled:
             scf_iter_post_screening += 1
-            if scf_iter_post_screening >= scf_maxiter_post_screening and scf_maxiter_post_screening > 0:
+            if scf_iter_post_screening >= scf_maxiter_post_screening and scf_maxiter_post_screening > 0 \
+               and not self.convergence_held():
                 break
 
         # Call any postiteration callbacks

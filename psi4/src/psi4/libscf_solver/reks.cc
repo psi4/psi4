@@ -3184,8 +3184,7 @@ void REKS::form_C_step(double shift) {
     // ORBITAL-DIIS path (Ionova-Carter): cumulative kappa rotates Ca_, bypassing Fock-diag.
     if (gvb_ && gvb_->active() && gvb_->orbital_runtime_active()) {
         const int N_orb = Ca_->colspi()[0];
-        auto Ca_new = gvb_->apply_orbital_rotation(active_mo_indices_, Ncore_, N_orb);
-        Ca_->copy(Ca_new);
+        gvb_->apply_orbital_rotation(Ca_, active_mo_indices_, Ncore_, N_orb);
 
         // Eigenvalue placeholder: eps_i = (Ca_^T Fa_ Ca_)_ii via Y = Fa_ Ca_ once and a
         // column dot per i; no full nmo x nmo congruence product is built.

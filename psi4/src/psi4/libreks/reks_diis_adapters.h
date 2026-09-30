@@ -330,11 +330,11 @@ class OrbAdapter final : public IEngineAdapter {
         return OrbitalDIISEngine::n_nonred(Ncore, n_act, n_virt);
     }
 
-    SharedMatrix apply_rotation(SharedMatrix Ca_ref,
-                                const std::vector<double>& kappa,
-                                const std::vector<int>& active_mo_indices,
-                                int Ncore, int nmo) const {
-        return engine_->apply_rotation(Ca_ref, kappa, active_mo_indices, Ncore, nmo);
+    void apply_rotation(const SharedMatrix& Ca_ref, const SharedMatrix& Ca_out,
+                        const std::vector<double>& kappa,
+                        const std::vector<int>& active_mo_indices,
+                        int Ncore, int nmo) const {
+        engine_->apply_rotation(Ca_ref, Ca_out, kappa, active_mo_indices, Ncore, nmo);
     }
 
     void reset() { engine_->reset(); }
