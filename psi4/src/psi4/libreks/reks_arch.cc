@@ -1259,6 +1259,89 @@ static bool glob_match(const char* pat, const char* str) {
     return *pat == '\0';
 }
 
+// Cycle type a scheme-class argument names (upper case), false for any other
+// argument: T = (2); D<k>, k >= 2, = k disjoint transpositions; C<l>[X<l>...],
+// each l >= 2, = cycles of those lengths, ascending.
+static bool scheme_class_of(const std::string& arg, std::vector<int>& cycle) {
+    auto count = [](const std::string& digits, int& value) {
+        if (digits.empty() || digits.size() > 9 ||
+            digits.find_first_not_of("0123456789") != std::string::npos)
+            return false;
+        value = std::stoi(digits);
+        return value >= 2;
+    };
+    cycle.clear();
+    if (arg == "T") {
+        cycle = {2};
+        return true;
+    }
+    if (arg.size() < 2) return false;
+    const std::string body = arg.substr(1);
+    int k = 0;
+    if (arg[0] == 'D') {
+        if (!count(body, k)) return false;
+        cycle.assign(k, 2);
+        return true;
+    }
+    if (arg[0] != 'C') return false;
+    for (size_t pos = 0; pos <= body.size();) {
+        const size_t stop = std::min(body.find('X', pos), body.size());
+        if (!count(body.substr(pos, stop - pos), k)) return false;
+        cycle.push_back(k);
+        pos = stop + 1;
+    }
+    std::sort(cycle.begin(), cycle.end());
+    return true;
+}
+
+// Cycle type of every pairing scheme of the catalog relative to scheme 0, from
+// the geminal templates. A two-orbital geminal of scheme s pairs the bonding
+// orbital b (its lower index) with the antibonding partner a_s(b);
+//   tau_s : a_0(b) -> a_s(b)  over every bonding orbital b,
+// and the type is the ascending list of the cycle lengths >= 2 of tau_s.
+static std::map<int, std::vector<int>> scheme_cycle_types(const Catalog& s,
+                                                          const std::string& token) {
+    std::map<int, std::map<int, int>> partners;
+    if (const GeminalTemplate* gems = s.geminal_templates(s.base))
+        for (int64_t g = 0; g < s.data->n_geminals; ++g) {
+            const auto [lo, hi] = std::minmax(gems[g].orbitals[0], gems[g].orbitals[1]);
+            partners[gems[g].scheme][lo] = hi;
+        }
+    const auto ref = partners.find(0);
+    if (ref == partners.end())
+        throw PSIEXCEPTION("REKS config token '" + token + "': the catalog carries no geminal "
+                           "of scheme 0, the reference of the scheme classes.");
+    std::map<int, std::vector<int>> types;
+    for (const auto& [scheme, own] : partners) {
+        std::map<int, int> tau;
+        for (const auto& [b, a0] : ref->second) {
+            const auto it = own.find(b);
+            if (it == own.end() || own.size() != ref->second.size())
+                throw PSIEXCEPTION("REKS config token '" + token + "': scheme " +
+                                   std::to_string(scheme) +
+                                   " pairs other bonding orbitals than scheme 0.");
+            tau[a0] = it->second;
+        }
+        std::vector<int> lengths;
+        std::set<int> seen;
+        for (const auto& [start, unused] : tau) {
+            int length = 0;
+            for (int a = start; seen.insert(a).second; ++length) {
+                const auto next = tau.find(a);
+                if (next == tau.end())
+                    throw PSIEXCEPTION("REKS config token '" + token + "': scheme " +
+                                       std::to_string(scheme) +
+                                       " pairs other antibonding orbitals than scheme 0.");
+                a = next->second;
+            }
+            if (length >= 2) lengths.push_back(length);
+        }
+        std::sort(lengths.begin(), lengths.end());
+        types[scheme] = std::move(lengths);
+    }
+    return types;
+}
+
 std::vector<int> expand_config_token(const Catalog& s, const std::string& token) {
     std::string up = token;
     std::transform(up.begin(), up.end(), up.begin(),
@@ -1286,9 +1369,10 @@ std::vector<int> expand_config_token(const Catalog& s, const std::string& token)
         return hits;
     }
 
-    // A scheme token is its base followed by the scheme indices, each behind
-    // ':', '-', '_' or ',' -- all four equivalent. Config type names carry '_',
-    // so the separators are folded on a copy. No index means scheme 0.
+    // A scheme token is its base followed by scheme indices and scheme classes,
+    // each behind ':', '-', '_' or ',' -- all four equivalent. Config type names
+    // carry '_', so the separators are folded on a copy. A class adds its member
+    // schemes in catalog order. No argument means scheme 0.
     std::string norm = up;
     for (char& c : norm)
         if (c == '_' || c == ':' || c == ',') c = '-';
@@ -1296,20 +1380,36 @@ std::vector<int> expand_config_token(const Catalog& s, const std::string& token)
         const std::string base(st.base);
         if (norm.rfind(base, 0) != 0) continue;
         std::vector<int> schemes;
+        std::map<int, std::vector<int>> types;
         for (size_t pos = base.size(); pos < norm.size();) {
             const size_t stop   = norm.find('-', pos + 1);
             const size_t argend = (stop == std::string::npos) ? norm.size() : stop;
             const std::string arg = norm.substr(pos + 1, argend - pos - 1);
-            if (norm[pos] != '-' || arg.empty() || arg.size() > 9 ||
-                arg.find_first_not_of("0123456789") != std::string::npos)
+            std::vector<int> picked;
+            std::vector<int> cycle;
+            if (norm[pos] == '-' && !arg.empty() && arg.size() <= 9 &&
+                arg.find_first_not_of("0123456789") == std::string::npos) {
+                picked.push_back(std::stoi(arg));
+            } else if (norm[pos] == '-' && scheme_class_of(arg, cycle)) {
+                if (types.empty()) types = scheme_cycle_types(s, token);
+                for (const auto& [scheme, type] : types)
+                    if (type == cycle) picked.push_back(scheme);
+                if (picked.empty())
+                    throw PSIEXCEPTION("REKS config token '" + token + "': scheme class '" + arg +
+                                       "' has no scheme among the " +
+                                       std::to_string(types.size()) + " of this catalog.");
+            } else {
                 throw PSIEXCEPTION("REKS config token '" + token + "': '" + base +
-                                   "' takes scheme indices (non-negative integers) behind "
-                                   "':', '-', '_' or ',', and nothing else.");
-            const int scheme = std::stoi(arg);
-            if (std::find(schemes.begin(), schemes.end(), scheme) != schemes.end())
-                throw PSIEXCEPTION("REKS config token '" + token + "': scheme " +
-                                   std::to_string(scheme) + " is listed twice.");
-            schemes.push_back(scheme);
+                                   "' takes scheme indices (non-negative integers) and scheme "
+                                   "classes (T, D<k>, C<l>[X<l>...]) behind ':', '-', '_' or ',', "
+                                   "and nothing else.");
+            }
+            for (int scheme : picked) {
+                if (std::find(schemes.begin(), schemes.end(), scheme) != schemes.end())
+                    throw PSIEXCEPTION("REKS config token '" + token + "': scheme " +
+                                       std::to_string(scheme) + " is reached twice.");
+                schemes.push_back(scheme);
+            }
             pos = argend;
         }
         if (schemes.empty()) schemes.push_back(0);

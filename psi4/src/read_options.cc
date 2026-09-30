@@ -1706,9 +1706,14 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             A scheme token takes one index or several, whose selections
             it unions (`mixed-scheme-1-2-3`), each behind `:`, `-`, `_` or `,`,
             and defaults to scheme 0; a PSithon input cannot use `:`, since the
-            PSithon array parser splits an element there. A scheme token throws
-            when an index repeats, exceeds the catalog's schemes, or the selection
-            is empty. An SA block stays a weighted list: a config it names twice,
+            PSithon array parser splits an element there. In place of indices it
+            also takes scheme classes, the cycle type of a scheme's permutation of
+            antibonding partners relative to scheme 0: `T` one transposition,
+            `D<k>` k disjoint transpositions, `C<l>[X<l>...]` cycles of those
+            lengths; `single-scheme:0,T,D2` unions scheme 0 with every scheme of
+            the two classes. A scheme token throws when a scheme is reached twice,
+            an index exceeds the catalog's schemes, a class has no scheme, or the
+            selection is empty. An SA block stays a weighted list: a config it names twice,
             by hand or through two overlapping tokens, is an input error, so
             overlapping selections belong in one multi-index token.
             Nested list-of-lists = one block per inner list ([] allowed).
