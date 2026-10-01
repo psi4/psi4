@@ -410,7 +410,7 @@ class OrbitalDIISEngine {
             for (int v = 0; v < nv; ++v) Q[static_cast<size_t>(o) * nv + v] = Kp[o][no + v];
 
         int m = 0;
-        {
+        if (nv > 0) {
             std::vector<int> jpvt(no, 0);
             std::vector<double> tau(std::min(nv, no));
             double wkopt = 0.0;

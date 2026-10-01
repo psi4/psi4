@@ -1259,17 +1259,19 @@ static bool glob_match(const char* pat, const char* str) {
     return *pat == '\0';
 }
 
+// Value of a non-negative integer of at most 9 decimal digits, false for any other string.
+static bool parse_index(const std::string& digits, int& value) {
+    if (digits.empty() || digits.size() > 9 || digits.find_first_not_of("0123456789") != std::string::npos)
+        return false;
+    value = std::stoi(digits);
+    return true;
+}
+
 // Cycle type a scheme-class argument names (upper case), false for any other
 // argument: T = (2); D<k>, k >= 2, = k disjoint transpositions; C<l>[X<l>...],
 // each l >= 2, = cycles of those lengths, ascending.
 static bool scheme_class_of(const std::string& arg, std::vector<int>& cycle) {
-    auto count = [](const std::string& digits, int& value) {
-        if (digits.empty() || digits.size() > 9 ||
-            digits.find_first_not_of("0123456789") != std::string::npos)
-            return false;
-        value = std::stoi(digits);
-        return value >= 2;
-    };
+    auto count = [](const std::string& digits, int& value) { return parse_index(digits, value) && value >= 2; };
     cycle.clear();
     if (arg == "T") {
         cycle = {2};
@@ -1387,9 +1389,9 @@ std::vector<int> expand_config_token(const Catalog& s, const std::string& token)
             const std::string arg = norm.substr(pos + 1, argend - pos - 1);
             std::vector<int> picked;
             std::vector<int> cycle;
-            if (norm[pos] == '-' && !arg.empty() && arg.size() <= 9 &&
-                arg.find_first_not_of("0123456789") == std::string::npos) {
-                picked.push_back(std::stoi(arg));
+            int index = 0;
+            if (norm[pos] == '-' && parse_index(arg, index)) {
+                picked.push_back(index);
             } else if (norm[pos] == '-' && scheme_class_of(arg, cycle)) {
                 if (types.empty()) types = scheme_cycle_types(s, token);
                 for (const auto& [scheme, type] : types)
