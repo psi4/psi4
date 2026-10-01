@@ -81,9 +81,8 @@ bool alias_changed(Options& opts,
     return opts[primary].has_changed() || opts[alias].has_changed();
 }
 
-// Returns the Data entry for whichever alias the user set; throws if both
-// were set. Precondition: alias_changed() holds, else returns primary's
-// (default-valued) Data.
+// Data entry of whichever alias the user set, throws if both are set; without
+// alias_changed() it is the primary's default.
 Data& read_alias(Options& opts,
                  const std::string& primary,
                  const std::string& alias) {
@@ -96,11 +95,8 @@ Data& read_alias(Options& opts,
     return a ? opts[alias] : opts[primary];
 }
 
-// One config-pool entry -> the global K indices it names. A bulk token ("full" =
-// whole sector block; a config type = every config of that type; "sps" = the
-// spin-projected base; "single-scheme[:N]" / "mixed-scheme[:N]" = the pairing-
-// scheme selections; a pattern with '*' or '?' = the names it matches) expands to
-// many, a config name to one.
+// One config-pool entry -> its global K indices: a bulk token ("full", a config type, "sps", a scheme
+// token, a '*'/'?' pattern) names many, a config name one.
 std::vector<int> resolve_config_entry(const reks::studio::Catalog& cat,
                                       const std::string& tok) {
     std::vector<int> bulk = reks::studio::expand_config_token(cat, tok);
@@ -129,11 +125,8 @@ std::string exclude_payload(const std::string& tok) {
     return tok.substr(key.size() + 1);
 }
 
-// One config-pool array (flat SA list or one SI row) -> global K indices. A
-// string element is a config-pool entry, or "exclude:<entry>", which subtracts
-// what that entry names from everything the list adds, whatever their order. A
-// numeric element is a sector-LOCAL int index (shifted by the selected sector's
-// config_start). No range/dup validation here.
+// Config-pool array (SA list or SI row) -> global K: strings are entries or "exclude:<entry>" (subtracted,
+// order-free), numbers are sector-local indices (+ config_start). No range/dup checks.
 std::vector<int> parse_config_indices(Data& arr, const reks::studio::Catalog& cat,
                                       bool allow_exclude) {
     const int config_start = cat.sector_config_start();
@@ -232,11 +225,8 @@ int REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
     double** Sp = S->pointer(h);
     double** Xp = X->pointer(h);
 
-    // S-metric MGS on irrep h: c <- c - sum_k (c_k^T S c) c_k over accepted cols c_k,
-    // then c <- c / sqrt(c^T S c). Loaded cols 0..n_loaded-1 seed the set (kept iff
-    // c^T S c > DEP_TOL after projection, skipped entirely if already orthonormal to
-    // SKIP_TOL); cols kept..nmo-1 fill from X through the same projection, threshold
-    // FILL_TOL.
+    // S-metric MGS: c <- c - sum_k (c_k^T S c) c_k, c <- c / sqrt(c^T S c). Loaded columns seed the set (kept
+    // iff c^T S c > DEP_TOL, untouched if orthonormal to SKIP_TOL); X fills the rest at FILL_TOL.
     constexpr double FILL_TOL = 1.0e-8;
     // Squared S-norm below which a loaded column is spanned by its predecessors. Looser
     // than FILL_TOL: normalizing such a column amplifies noise by 1/sqrt(DEP_TOL).
@@ -245,9 +235,7 @@ int REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
     // no repair.
     constexpr double SKIP_TOL = 1.0e-10;
 
-    // G = Cl^T S Cl, worst = max|G - I|; the lda=nmo stride selects Cl's columns out of C.
-    // T = S Cl survives the check: the loaded_ok branch below reads its columns instead
-    // of re-forming S c per column.
+    // G = Cl^T S Cl, worst = max|G - I| (lda = nmo selects Cl in C); T = S Cl is reused by loaded_ok.
     bool loaded_ok = false;
     std::vector<double> T;
     if (n_loaded > 0) {
@@ -428,9 +416,8 @@ void REKS::guess() {
         report_dropped("Ca", h, kept, n_loaded_a[h]);
     }
 
-    // Write the READ guess into reel_.fon_state[s] per FON generation and run
-    // sector: gen 0 from guess_fon_[s], gen >= 1 from guess_fon_upper_[s][gen].
-    // FONs clamp into (0, 2). A size mismatch clears that generation's guess.
+    // READ guess -> reel_.fon_state[s]: gen 0 from guess_fon_[s], gen >= 1 from guess_fon_upper_[s][gen];
+    // FONs clamp into (0, 2), a size mismatch drops that generation.
     if (catalog_.data) {
         constexpr double fon_bnd_margin = 1e-8;
         auto restore_fon_layer = [&](int s, int gen, SharedMatrix& src) {
@@ -549,9 +536,8 @@ void REKS::finalize() {
 
     reel_.lagrangians_frozen = true;
 
-    // Persists each active FON generation + active-space metadata, and the sector
-    // count as "REKS N SECTORS": sector 0 keeps unqualified names (byte-stable
-    // single-sector output), s > 0 prefixes "SECTOR s ".
+    // FONs per generation, active-space metadata and "REKS N SECTORS"; sector 0 keeps unqualified names,
+    // s > 0 prefixes "SECTOR s ".
     if (catalog_.data) {
         set_scalar_variable("REKS N SECTORS", static_cast<double>(sa_cassette_.n_sectors()));
         for (int s = 0; s < sa_cassette_.n_sectors(); ++s) {
@@ -695,10 +681,8 @@ void REKS::finalize() {
         rv_potential_->finalize();
     }
 
-    // L = (C_occ diag(eps_occ)) C_occ^T over the occupied orbitals, i.e.
-    // L_mn = sum_{i < nalphapi_[h]} eps_i C_mi C_ni. C_occ is the leading
-    // nalphapi_[h] columns of Ca_, read in place at row stride nmopi_[h].
-    // C_DGEMM leaves its output untouched at nocc == 0, so the zero comes first.
+    // L_mn = sum_{i < nalphapi_[h]} eps_i C_mi C_ni over the leading columns of Ca_ (stride nmopi_[h]);
+    // zeroed first, C_DGEMM skips nocc == 0.
     Lagrangian_->zero();
     for (int h = 0; h < nirrep_; ++h) {
         const int nrow = Lagrangian_->rowdim(h);
@@ -1119,9 +1103,8 @@ reks::report::ReportFrame REKS::report_frame() const {
 }
 
 void REKS::build_fon_blocks() {
-    // fon_blocks_ = { (s, gen, 0, count) : count = |geminals_active(s, gen)| > 0 },
-    // ordered lexicographically by (s, gen); offset is assigned later and left 0
-    // here.
+    // fon_blocks_ = {(s, gen, 0, count) : count = |geminals_active(s, gen)| > 0}, ordered by (s, gen);
+    // offsets are assigned later.
     fon_blocks_.clear();
     for (int s = 0; s < sa_cassette_.n_sectors(); ++s)
         for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
@@ -1223,9 +1206,8 @@ void REKS::reks_common_init() {
         reks::report::input_error(
             "REKS active space not specified: set the 'reks' option to [N, M].");
     }
-    // Active space [N, M]. Spin manifolds are declared through SA_REKS_2SPIN /
-    // SI_REKS_2SPIN or the ladder order of nested config blocks; the molecule
-    // multiplicity is always canonical (even N -> 1, odd N -> 2).
+    // Active space [N, M]; manifolds come from SA/SI_REKS_2SPIN or the ladder order of nested blocks, the
+    // multiplicity is canonical (even N -> 1, odd N -> 2).
     if (options_["REKS"].size() == 3) {
         reks::report::input_error(
             "REKS: the spin element was removed; 'reks' is [N, M] (2 elements). "
@@ -1258,9 +1240,7 @@ void REKS::reks_common_init() {
             reks::studio::supported_variants_str() + ".");
     }
     timer_on("REKS: make_catalog");
-    // Load the merged (N,M) blob bound to its lowest manifold. Declared 2S labels
-    // resolve against the sector table; the run binding is installed once the run
-    // set is known.
+    // Merged (N,M) blob bound to its lowest manifold; the run binding is installed once the run set is known.
     catalog_ = reks::studio::make_catalog(reks_N, reks_M);
     timer_off("REKS: make_catalog");
 
@@ -1323,9 +1303,7 @@ void REKS::reks_common_init() {
         return label_trace.empty() ? msg : msg + "\n  Resolved so far:\n" + label_trace;
     };
 
-    // Form probe: the first non-empty element fixes the nesting depth; every other
-    // non-empty element must match it. Returns -1 when all elements are empty lists
-    // (or the option itself is an empty list).
+    // Nesting depth of the first non-empty element, required of every other; -1 if all are empty.
     auto probe_form = [&](const char* optname, Data& src, int max_depth) {
         int form = -1, first_i = -1;
         for (int i = 0; i < static_cast<int>(src.size()); ++i) {
@@ -1408,10 +1386,8 @@ void REKS::reks_common_init() {
         }
         return Ks;
     };
-    // Parse+validate one SI cassette's local-index/name list into global K indices.
-    // A cassette is the basis of one SI subspace, so it is a SET: an entry repeated
-    // by overlapping bulk tokens or by hand keeps its first position and drops the
-    // rest. The SA pool stays a weighted list, where a repeat is an error.
+    // One SI cassette's list -> global K as a SET: a repeat keeps its first position (in the weighted SA
+    // pool a repeat is an error).
     auto parse_cassette_si = [&](Data& list, int b, const std::string& where) {
         const reks::studio::Catalog cv = blob_view(b);
         const int start = cv.sector_config_start();
@@ -1431,9 +1407,8 @@ void REKS::reks_common_init() {
         return Ks;
     };
 
-    // Typed SA blocks bound to blob sectors, in typed order. A ladder-mode empty
-    // block skips its rung; an explicitly labeled block declares its manifold even
-    // when empty.
+    // SA blocks bound to blob sectors in typed order; an empty ladder block skips its rung, an empty
+    // labeled block still declares its manifold.
     struct SaBlockBind {
         int blob;
         std::vector<int> Ks;
@@ -1505,9 +1480,8 @@ void REKS::reks_common_init() {
         sa_default_deferred = true;
     }
 
-    // SI groups bound to blob sectors. 2-level = one implicit group of cassettes;
-    // 3-level = one group per outer entry. An explicitly labeled empty group
-    // declares its manifold; ladder mode declares only via content.
+    // SI groups bound to blob sectors: 2-level = one implicit group, 3-level = one per outer entry; an
+    // empty labeled group declares its manifold, ladder mode only through content.
     struct SiGroupBind {
         int blob;
         std::vector<std::vector<int>> cassettes;
@@ -1647,9 +1621,7 @@ void REKS::reks_common_init() {
         si_default_deferred = true;
     }
 
-    // RUN SET: manifolds declared by SA blocks and SI groups; empty -> the lowest
-    // available manifold. Run ordinals ascend in 2S (std::set iterates ascending,
-    // and the blob sector table is ascending in 2S).
+    // Run set: manifolds declared by SA blocks and SI groups (empty -> the lowest one), ascending in 2S.
     std::set<int> run_blobs;
     for (const auto& blk : sa_blocks) run_blobs.insert(blk.blob);
     for (const auto& g : si_groups) run_blobs.insert(g.blob);
@@ -1695,9 +1667,8 @@ void REKS::reks_common_init() {
         si_groups.push_back(std::move(g));
     }
 
-    // SA pool in canonical order: blocks sorted by ascending manifold, config order
-    // preserved within each block. weight_perm maps each canonical config position
-    // to its typed position so explicit SA_REKS_WEIGHTS (given as typed) follow.
+    // SA pool in canonical order (blocks by ascending manifold); weight_perm maps canonical -> typed
+    // positions for explicit SA_REKS_WEIGHTS.
     std::vector<int> sa_Ks;
     std::vector<int> sa_sector_counts(n_run_sectors, 0);
     std::vector<int> weight_perm;
@@ -1720,9 +1691,7 @@ void REKS::reks_common_init() {
         }
     }
 
-    // SA extra determinants: runtime Slater determinants added to the SA ensemble
-    // (orbital optimization only; absent from SI). One microstate each, occupation
-    // vector [alpha(M) | beta(M)].
+    // SA extra determinants: one microstate [alpha(M) | beta(M)] each, in the SA ensemble only (not SI).
     const int n_active_orb = catalog_.data->n_active_orbitals;
     const int n_active_elec = catalog_.data->n_electrons;
     std::vector<reks::studio::Microstate> extra_microstates;
@@ -1811,9 +1780,8 @@ void REKS::reks_common_init() {
         extra_weights.assign(all.begin() + sa_Ks.size(), all.end());
     }
 
-    // SI cassettes in canonical group order (ascending manifold), cassette order
-    // preserved within each group. si_lists[i] holds cassette i's global-K configs;
-    // si_sectors[i] its run sector for FON dispatch.
+    // SI cassettes in canonical group order; si_lists[i] = global K of cassette i, si_sectors[i] = its run
+    // sector.
     std::vector<std::vector<int>> si_lists;
     std::vector<int>              si_sectors;
     {
@@ -1948,10 +1916,8 @@ void REKS::reks_common_init() {
         reks::studio::CassetteRole::SA,
         std::move(extra_microstates), std::move(extra_weights));
 
-    // Multi-sector: install the host's declared-sector partition. positions[s] are
-    // the contiguous positions into K_indices of sector s's config block (in the
-    // sector-block-first concatenation order); an SA-empty sector has an empty list.
-    // Single-sector keeps make_cassette's construction default (bit-identical).
+    // Multi-sector partition: positions[s] = contiguous K_indices positions of sector s (empty if SA-empty);
+    // single-sector keeps make_cassette's default.
     if (n_run_sectors > 1) {
         std::vector<std::vector<int>> positions(n_run_sectors);
         std::vector<int> ngen(n_run_sectors);
@@ -1965,9 +1931,7 @@ void REKS::reks_common_init() {
         sa_cassette_.install_sector_partition(std::move(positions), ngen);
     }
 
-    // One FON snapshot per run sector; each entry's populated layers span its
-    // sector's generations (shared n_geminals). Reset to closed-shell (1,1) here,
-    // including SA-empty sectors.
+    // One FON snapshot per run sector (layers span its generations), reset to closed shell (1,1).
     reel_.fon_state.assign(n_run_sectors, reks::studio::FONSnapshot{});
     for (int s = 0; s < n_run_sectors; ++s) {
         const int ngen_s = catalog_.sector_entry(run_to_blob_[s]).n_generations;
@@ -2119,9 +2083,8 @@ void REKS::allocate_reks_matrices() {
     }
 }
 
-// The occupied MO block is [0, nalphapi_[0]); its first Ncore_ columns already sit
-// in D_core. nalphapi_[0] - Ncore_ is the active electron pair count; zero pairs
-// skips the update below.
+// Occupied block [0, nalphapi_[0]); its first Ncore_ columns are in D_core, the rest are the active
+// pairs (none -> no update).
 void REKS::form_Da_from_core() {
     const int nso  = Ca_->rowspi()[0];
     const int nmo  = Ca_->colspi()[0];
@@ -2164,9 +2127,8 @@ void REKS::assemble_F_reks_MO() {
 void REKS::assemble_F_reks() {
     assemble_F_reks_MO();
 
-    // Pure-GGA virt-virt: replace F_reks block with the closed-shell RKS Fock to avoid
-    // pathological virtual energies from negative microstate weights. Transform only the
-    // virtual columns (O(nso^2 n_virt)), not the full MO Fock.
+    // Pure GGA: virt-virt block of F_reks <- closed-shell RKS Fock (negative microstate weights give
+    // unphysical virtual energies); only the virtual columns are transformed.
     if (functional_ && functional_->needs_xc() && functional_->is_gga() && functional_->x_alpha() < 0.01) {
         const int nmo_c = Ca_->colspi()[0];
         const int first_virt = active_mo_indices_.back() + 1;
@@ -2275,9 +2237,7 @@ void REKS::build_sa_focks() {
         }
     }
 
-    // Ca_fock_transform is the copy of Ca_ taken above, and D_core is
-    // C_core C_core^T over that same Ca_, so it is the core density of the
-    // transform basis.
+    // D_core = C_core C_core^T of the Ca_ snapshot held in Ca_fock_transform.
     reks::scf::build_sa_focks_MO(
         reel_, sa_cassette_, sa_cassette_.microstates(), Ncore_, *functional_, *jk_, H_,
         reel_.D_core, /*need_full_diag=*/use_gvb_diis_,
@@ -2286,9 +2246,7 @@ void REKS::build_sa_focks() {
     timer_off("REKS: build_sa_focks");
 }
 
-// Post-SCF state interaction: builds SI-only base densities/Focks, relaxes
-// per-sector SI FON, then for each SI cassette solves the generalized
-// eigenproblem H_si c = E S_si c over its configurations K.
+// Post-SCF SI: SI-only densities/Focks, per-sector SI FON, then H_si c = E S_si c per cassette.
 void REKS::compute_si() {
     if (si_computed_) return;
     timer_on("REKS: compute_si");
@@ -2304,28 +2262,20 @@ void REKS::compute_si() {
                                         H_);
     }
 
-    // SCF caches per-L Focks only for the SA cassette's L set; this fills the
-    // L's outside it, reusing the SCF JK cache and the Ca snapshot in
-    // Ca_fock_transform.
+    // Per-L Focks outside the SA cassette's L set, from the SCF JK cache and Ca_fock_transform.
     reks::scf::fill_missing_si_focks(
         reel_, sa_cassette_, si_cassettes_, Ncore_, *functional_,
         ms_xc_.get(), reel_.Ca_fock_transform, active_mo_indices_, *jk_, H_);
 
-    // E_L[L] is FON-independent and L-keyed, so filling it per real cassette
-    // is dedup-safe. Driven by the real cassettes only -- the union cassette's
-    // cross-cassette pairs reference microstates with no per-L Fock.
+    // E_L is FON-independent and L-keyed; filled from real cassettes only (union pairs have no per-L Fock).
     for (const reks::studio::Cassette& cassette : si_cassettes_) {
         reks::scf::build_si_microstate_focks(
             reel_, cassette, sa_cassette_,
             nuclearrep_ + energies_["-D"], needs_xc, reel_.E_L);
     }
 
-    // Per-sector SI FON: each sector's SI cassettes union into one cassette,
-    // relaxed once so every real cassette in the sector shares the same FON.
-    // Order-invariant (primary-K is the sector's global min, find_primary_K,
-    // independent of pool partitioning). Sectors decouple exactly at frozen
-    // orbitals, so per-sector relaxation is the exact block decomposition;
-    // it reads only allocated E_L scalars.
+    // Per-sector SI FON: a sector's SI cassettes union into one cassette relaxed once (primary K = sector
+    // min, order-invariant); sectors decouple exactly at frozen orbitals.
     {
         timer_on("REKS: fon_relax");
         const int n_run_sectors = static_cast<int>(reel_.fon_state.size());
@@ -2353,10 +2303,8 @@ void REKS::compute_si() {
         timer_off("REKS: fon_relax");
     }
 
-    // Sorted, deduplicated union of call_sheet_.eri_pairs and, when sa_ran
-    // and n_act >= 2, every canonical (p < q) active-MO pair; std::set
-    // enforces the (k <= l) order compute_active_mo_eri requires. Empty
-    // union -> empty pool, no JK pass.
+    // Sorted union of call_sheet_.eri_pairs and, if sa_ran and n_act >= 2, every active pair p < q, in the
+    // k <= l order compute_active_mo_eri needs; empty -> no JK pass.
     {
         std::set<std::pair<int,int>> pair_set(call_sheet_.eri_pairs.begin(),
                                               call_sheet_.eri_pairs.end());
@@ -2380,9 +2328,8 @@ void REKS::compute_si() {
         {
             timer_on("REKS: compute_SI_energies");
             {
-                // selector_packs is sized to this cassette, decoded here and released
-                // with this scope; serial, timed apart from the parallel build_hamiltonian
-                // pass below.
+                // Per-cassette selector_packs, released with this scope; serial, timed apart from
+                // build_hamiltonian.
                 timer_on("REKS: si_selector_demand");
                 const reks::studio::SelectorDemand demand =
                     reks::studio::selector_demand(cassette);
@@ -2435,11 +2382,8 @@ reks::ActiveEriTiles REKS::compute_active_mo_eri(
         }
     }
 
-    // Pair-driven active-space MO ERI build. For each canonical pair (k<=l):
-    //   k == l : 1 density (c_k)
-    //   k <  l : 2 densities, u_+ = (c_k+c_l)/sqrt(2), u_- = (c_l-c_k)/sqrt(2)
-    // All densities for all pairs batch into one jk_->compute() call.
-    // R(u) = C_active^T J(u) C_active; tile(k,l) = R(u) if k==l, else (R(u_+) - R(u_-))/2.
+    // Active MO ERI per pair k <= l, one batched jk_->compute(): R(u) = C_act^T J(u) C_act,
+    // tile(k,k) = R(c_k), tile(k,l) = (R(u_+) - R(u_-))/2 with u_+- = (c_l +- c_k)/sqrt(2).
     timer_on("REKS: compute_active_mo_eri");
     reks::ActiveEriTiles result(N, rank1_pairs);
 
@@ -2566,10 +2510,8 @@ void REKS::compute_sa_energies() {
         outfile->Printf("  E_const = %.10f, needs_xc = %d, alpha = %.4f\n", E_const, needs_xc, alpha);
     }
 
-    // E_L = tr(Da H) + tr(Db H) + 1/2 [tr(Da Fa) + tr(Db Fb) - E_1e] + E_const
-    //       + (E_xc - 1/2 tr(D V_xc))   (DFT correction)
-    // alpha_idx/beta_idx (from base_idx) key the base-density scalar table;
-    // E_Fa_L/E_Fb_L, reel_.E_L and the XC scalars are indexed directly by L.
+    // E_L = tr(Da H) + tr(Db H) + 1/2 [tr(Da Fa) + tr(Db Fb) - E_1e] + E_const + (E_xc - 1/2 tr(D V_xc));
+    // base-density scalars are keyed by alpha_idx/beta_idx, the per-L terms by L.
     const bool apply_xc = needs_xc;
     for (int L : sa_cassette_.microstates()) {
         const int alpha_idx = base_idx(L, /*alpha=*/true);
@@ -2781,11 +2723,8 @@ void REKS::form_G() {
     timer_off("REKS: form_G");
 }
 
-// Convergence quality of the finished GVB-DIIS run: writes wfn variables and one
-// trace line.
-//
-//   crossing  CLEAN   the final iterate cleared both gates with margin
-//             GRAZING it landed within a decade of one of them
+// GVB-DIIS convergence quality as wfn variables and a trace line; crossing CLEAN = both gates cleared
+// with margin, GRAZING = within a decade of one.
 void REKS::report_convergence_quality() {
     const reks::GvbDiisDriver::Quality q = gvb_->quality(nmopi_[0]);
 
@@ -3232,9 +3171,7 @@ void REKS::form_C_step(double shift) {
         ctx.F_gen = build_generalized_fock();
         ctx.aa_frozen = same_role_aa_frozen();
 
-        // Active-MO ERI tiles for all canonical pairs p <= q.
-        // Full JK pass over n_act*(n_act+1)/2 densities every SCF iteration;
-        // gated behind report level 5.
+        // Active-MO ERI tiles of all pairs p <= q: a full JK pass per iteration, report level 5 only.
         if (reports(5) && n_act >= 2) {
             std::vector<std::pair<int, int>> canonical_pairs;
             canonical_pairs.reserve(static_cast<size_t>(n_act) * (n_act + 1) / 2);
@@ -3286,14 +3223,8 @@ void REKS::form_C_step(double shift) {
         ls_print_diag("before_shift F_diag:", nullptr, false);
     }
 
-    // Staircase level-shift (orbital_guard_.pre_diag/post_diag) prevents near-degenerate
-    // active/virtual F_MO eigenvalues from swapping orbital identity across iterations:
-    //   F_MO[i][i] += shift[i]     shift[i] = (k+1)*user_shift for active slot k, swapped
-    //                               within a GVB pair (p,q) if F_p > F_q; flat virtual
-    //                               shift = (n_act+1)*user_shift
-    //   diagonalize F_MO -> U, eps_raw
-    //   eps_raw[j] -= sum_i U[i][j]^2 * shift[i]        (undo the shift)
-    //   MOM: reorder U columns / eps_raw by max_i |U[i][j]|
+    // Staircase shift: F_MO[i][i] += s_i (s = (k+1) ls on active slot k, swapped in a GVB pair if F_p > F_q;
+    // (n_act+1) ls on virtuals); diagonalize, eps_j -= sum_i U_ij^2 s_i, MOM orders U by max_i |U_ij|.
     std::vector<std::pair<int, int>> gvb_pairs;
     for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active_gen(0).size()); ++u) {
         int g = sa_cassette_.geminals_active_gen(0)[u];
@@ -3427,10 +3358,8 @@ void REKS::form_C_step(double shift) {
     double* eps_p = eps->pointer();
     double* eps_a = epsilon_a_->pointer(0);
     if (gvb_ && gvb_->active() && !gvb_->orbital_runtime_active() && reel_.F_reks_MO) {
-        // CFM runtime (native CFM or ORBITAL fallen back to CFM): Fa_=F^g carries an
-        // artificial diag i*ls, so take eps from F_reks projected to the new MO basis:
-        // F_phys_new = U^T reel_.F_reks_MO U, eps_i = u_i . (F_reks_MO U)[:,i]. Only the
-        // diagonal is read; no full nmo x nmo congruence product is built.
+        // CFM runtime: Fa_ = F^g carries an artificial diagonal, so eps_i = u_i . (F_reks_MO U)[:,i], the
+        // diagonal of U^T F_reks_MO U.
         double** Up_c = U->pointer(0);
         std::vector<double> Y(static_cast<size_t>(N) * N);
         C_DGEMM('N', 'N', N, N, N, 1.0, reel_.F_reks_MO->pointer(0)[0], N, Up_c[0], N, 0.0,
@@ -3542,9 +3471,7 @@ void REKS::form_C_read_guess_update() {
     timer_off("REKS: form_C_read_guess_update");
 }
 
-// SAD-guess branch returns the RHF-style component energy of Da_; the converged
-// branch returns the SA total E_SA = sum_L C_L E_L, or the stand-on-best
-// override when armed.
+// SAD guess: RHF-style energy of Da_; otherwise E_SA = sum_L C_L E_L or the armed stand-on-best override.
 double REKS::compute_E() {
     if (sad_ && iteration_ <= 0) {
         double one_electron_E = 2.0 * Da_->vector_dot(H_);
@@ -3590,9 +3517,8 @@ double REKS::compute_E() {
     // in sa_cassette_.microstates() and so do not contribute).
     double E_SA = reks::scf::compute_E_SA(sa_cassette_, reel_.E_L, reel_.C_L);
 
-    // SA-decomposed energy components, weighted by C_L:
-    //   E_1e_L = tr(Da*H) + tr(Db*H)
-    //   E_2e_pure_L = 0.5*(Da*Fa + Db*Fb - E_1e_L) - 0.5*tr(D_L*V_xc_L)   (pure 2e, RHF/UHF convention)
+    // C_L-weighted components: E_1e_L = tr(Da H) + tr(Db H),
+    // E_2e_pure_L = 0.5 (Da Fa + Db Fb - E_1e_L) - 0.5 tr(D_L V_xc_L).
     const bool needs_xc = functional_->needs_xc();
     double one_electron_E = 0.0;
     double two_electron_E = 0.0;

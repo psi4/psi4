@@ -57,11 +57,8 @@ class MicrostateXC;
 namespace scf {
 
 
-/// @class REKS
-/// @brief Restricted Ensemble-referenced Kohn-Sham (REKS) SCF engine.
-///
-/// SCF over the Catalog/Cassette/Reel active space; the SCF flow is
-/// the same across all REKS(N,M) variants.
+/// Spin-restricted ensemble-referenced Kohn-Sham (REKS) SCF over the Catalog/Cassette/Reel active space,
+/// one flow for every REKS(N,M).
 class REKS : public HF {
    protected:
     SharedMatrix G_;
@@ -72,14 +69,10 @@ class REKS : public HF {
     /// Offset-ABI view of the loaded catalog blob (base pointer + header).
     reks::studio::Catalog catalog_{};
 
-    /// Mutable runtime state owned by REKS for the Catalog path (FONs,
-    /// per-microstate Focks/energies, lagrangians, base densities, ...).
-    /// Sized from catalog_ + nsopi_/nso_.
+    /// Runtime state (FONs, per-L Focks and energies, Lagrangians, base densities), sized from catalog_.
     reks::studio::Reel reel_;
 
-    /// SA cassette: the SCF ensemble pool (union over the run's declared sectors)
-    /// plus the sector-less extra determinants at the tail; sole dispatcher over
-    /// the global-L space, with per-sector config sublists for FON attribution.
+    /// SCF ensemble pool over the run's sectors, extra determinants at the tail; dispatches over global L.
     reks::studio::Cassette sa_cassette_;
 
     /// SI cassettes: one per user SI_REKS_CONFIGS entry, in order.
@@ -88,10 +81,7 @@ class REKS : public HF {
     /// Built once at init from the SA cassette and si_cassettes_ (see CallSheet).
     reks::studio::CallSheet call_sheet_;
 
-    /// Joint-optimizer FON block table: one entry per (run sector s, generation gen)
-    /// with gen in [0, sa_cassette_.n_generations()). The offset field is unset here
-    /// (0); each optimizer pass lays out offsets after the orbital-rotation block.
-    /// Rebuilt once per init from the SA cassette.
+    /// FON blocks of the joint optimizer, one per (run sector, generation); offsets set by each pass.
     std::vector<reks::studio::FonBlock> fon_blocks_;
 
     /// Blob sector -> run sector ordinal, -1 when a blob sector is not part of this
@@ -114,9 +104,7 @@ class REKS : public HF {
             ? blob_to_run_sector_[b] : -1;
     }
 
-    /// Catalog view bound to run sector s's blob manifold: sector-local config
-    /// indices and names resolve within that sector's block, and n_generations()
-    /// reflects it. Cheap value copy (the blob buffers are shared by pointer).
+    /// Catalog view bound to run sector s (local indices and names resolve in its block); a cheap copy.
     [[nodiscard]] reks::studio::Catalog catalog_sector_view(int s) const {
         return catalog_.bound_to(run_to_blob_[s]);
     }
@@ -132,9 +120,7 @@ class REKS : public HF {
     /// every SA-referenced occupation pattern into reel_.base_density_e1.
     void build_base_densities();
 
-    /// Da_ = reel_.D_core + sum_{i in [Ncore_, nalphapi_[0])} c_i c_i^T, the
-    /// aufbau-proxy closed-shell density over the occupied columns of Ca_.
-    /// Requires reel_.D_core current for the same Ca_.
+    /// Da_ = reel_.D_core + sum_{i in [Ncore_, nalphapi_[0])} c_i c_i^T; D_core must match Ca_.
     void form_Da_from_core();
 
     /// Build the SA per-L Focks (AO + MO) for the SA cassette's active microstate set.
@@ -180,10 +166,7 @@ class REKS : public HF {
     /// RKS XC for the closed-shell SCF density Da_ (Db_ aliases Da_).
     std::shared_ptr<psi::RV> rv_potential_;
 
-    /// Per-generation FON lower bound, indexed by generation (0=n, 1=m, 2=u, ...).
-    /// reks_fon_lower_[g] >= 0 pins active generation-g geminal FONs to
-    /// [reks_fon_lower_[g], 2]; < 0 disables. Set from REKS_<G>_FON options,
-    /// each defaulting to -1.
+    /// FON lower bound per generation (REKS_<G>_FON): >= 0 confines generation g to [bound, 2], < 0 is off.
     std::array<double, reks::studio::kMaxGen> reks_fon_lower_{};
 
     /// E_SA / FON trace behind the reports(4) iteration diagnostics.
@@ -229,24 +212,16 @@ class REKS : public HF {
     /// to exclude, over the i<j packing; empty measures every rotation.
     double compute_full_gradient_norm(SharedMatrix F_gen, const std::vector<char>& frozen) const;
 
-    /// Determined (non-variational) rotations of the active space, flagged over the
-    /// active-active i<j packing: 1 for a pair of orbitals carrying the same role in two
-    /// different geminals, 0 otherwise. Length n_act*(n_act-1)/2, all zero when fewer than
-    /// two geminals are open.
+    /// Non-variational active rotations over the i<j packing: 1 for same-role orbitals of two geminals;
+    /// all zero with fewer than two open geminals.
     std::vector<char> same_role_aa_frozen() const;
 
-    /// AO Fock of the uniform active density: h + J[2 D_core + q sum_k D_k]
-    /// - x_alpha K[D_core + (q/2) sum_k D_k], q = N_act/n_act. Invariant under every
-    /// active-active rotation. Reuses the reel J/K cache; no JK build. Null when that cache
-    /// is absent.
+    /// Active-rotation-invariant AO Fock h + J[2 D_core + q sum_k D_k] - x_alpha K[D_core + q/2 sum_k D_k],
+    /// q = N_act/n_act, from the reel J/K cache (null without it).
     SharedMatrix build_uniform_active_fock() const;
 
-    /// Block-diagonal active-space rotation V taking the active orbitals to the eigenvectors
-    /// of build_uniform_active_fock() inside each role block (role r = orbitals[r] of every
-    /// geminal), ascending eigenvalue against ascending MO index, positive diagonal.
-    /// Null when the reel J/K cache is absent or fewer than two geminals are open.
-    /// eigs / offdiag_norm, when non-null, receive the role-block eigenvalues in role order
-    /// and the Frobenius norm of the role blocks' off-diagonal part.
+    /// Active rotation to the eigenvectors of build_uniform_active_fock() per role block (ascending, positive
+    /// diagonal); null without J/K cache or two open geminals. Optional: eigenvalues, off-diagonal norm.
     SharedMatrix same_role_canonicalizer(std::vector<double>* eigs = nullptr,
                                          double* offdiag_norm = nullptr) const;
 
@@ -254,14 +229,10 @@ class REKS : public HF {
     /// the Fock diagonal. No-op when that returns null.
     void canonicalize_same_role_frame();
 
-    /// READ-guess FON channel bypassing the reks_common_init reset of reel_.fon_state
-    /// to FON=1.0: one gen-0 (n) matrix per run sector s. Presence of any sector's
-    /// gen-0 guess + guess_Ca_ marks the loaded basis as trusted (resets skipped).
+    /// READ guess of the gen-0 FONs per run sector; with guess_Ca_ it marks the loaded basis as trusted.
     std::vector<SharedMatrix> guess_fon_;
 
-    /// READ guesses for the higher FON generations (gen >= 1: m, u, ...), per run
-    /// sector s: guess_fon_upper_[s][gen] holds that generation's saved FON, null
-    /// when absent.
+    /// READ guess of the FONs of generation gen >= 1 per run sector, null when absent.
     std::vector<std::array<SharedMatrix, reks::studio::kMaxGen>> guess_fon_upper_;
 
     /// True when any run sector carries a gen-0 READ FON guess (trusted-basis sentinel).
@@ -315,9 +286,8 @@ class REKS : public HF {
     /// S>0: symmetric occupation proxy nalphapi_ = nbetapi_ = Ncore_ + n_active_orbitals()
     /// (Ms=0 densities are spin-symmetric); S=0 delegates to the HF aufbau.
     void find_occupation() override;
-    /// Makes C a full S-orthonormal basis on irrep h: S-metric MGS over the loaded cols
-    /// 0..n_loaded-1 (dropping linearly dependent ones, survivors compacted to the front
-    /// in order), then seeds the remaining cols from X. Returns the surviving loaded count.
+    /// Complete C to an S-orthonormal basis: MGS keeps the independent loaded columns in front, X fills the
+    /// rest; returns the kept count.
     static int complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
                                       int n_loaded, int h);
     void form_D() override;
@@ -341,9 +311,7 @@ class REKS : public HF {
         const std::vector<int>& active_mo_indices,
         const std::vector<std::pair<int,int>>& rank1_pairs);
 
-    /// Asymmetric generalized Fock for orbital gradient G[i,a] = 2*(F_gen[i,a]-F_gen[a,i]):
-    ///   F_gen[p,q] = sum_L C_L * (n_alpha_L[p] * Fa_L[p,q] + n_beta_L[p] * Fb_L[p,q]).
-    /// Asymmetric because row occupation weights differ across core/active/virt.
+    /// F_gen[p,q] = sum_L C_L (n^a_L[p] Fa_L[p,q] + n^b_L[p] Fb_L[p,q]); gradient G[i,a] = 2 (F_gen[i,a] - F_gen[a,i]).
     SharedMatrix build_generalized_fock() const;
 
     /// Build reel_.F_acc_MO = transform of Sum_L C_L (Fa_AO_L + Fb_AO_L), the
@@ -361,11 +329,7 @@ class REKS : public HF {
 
     std::shared_ptr<VBase> V_potential() const override { return rv_potential_; }
 
-    /// Seed the generation-0 (n) active-space FON from a saved wavefunction
-    /// (READ-guess path). Matrix must have sa_cassette_.geminals_active_gen(0).size()
-    /// entries; values within 1e-8 of {0,2} are clamped inside to avoid boundary
-    /// traps. When unset (e.g. RHF->REKS cross-read or pre-FON .npy), form_C iter=0
-    /// diagonalizes without an active-active freeze.
+    /// READ guess of the gen-0 FONs of sector s (one per active geminal), clamped 1e-8 inside {0, 2}.
     void guess_fon(SharedMatrix fon, int s = 0) {
         if (s >= static_cast<int>(guess_fon_.size())) guess_fon_.resize(s + 1);
         guess_fon_[s] = fon;
@@ -433,9 +397,7 @@ class REKS : public HF {
         return (idx >= 0 && idx < static_cast<int>(l.size())) ? l[idx] : 0.0;
     }
 
-    /// Configuration energy E_K = sum_L C_L(K, fons) * E_L[L], evaluated against run
-    /// sector s's FON snapshot; C_L, config_microstate_writes and the microstate
-    /// count are catalog-global.
+    /// E_K = sum_L C_L(K, n) E_L at run sector s's FONs.
     [[nodiscard]] double get_config_energy(int K, int s = 0) const {
         if (K < 0 || K >= sa_cassette_.n_configs()) return 0.0;
         if (s < 0 || s >= static_cast<int>(reel_.fon_state.size())) return 0.0;
@@ -492,9 +454,8 @@ class REKS : public HF {
     /// empty at iter<=0.
     [[nodiscard]] std::vector<std::string> iteration_labels() const override;
 
-    /// True while the GVB-DIIS joint (dE, rms) gate still needs further consecutive iterations
-    /// to reach REKS_GVB_GATE_STREAK, and on an iteration that executed a GVB-DIIS landing;
-    /// false otherwise, and whenever the controller is inactive.
+    /// True while the GVB-DIIS (dE, rms) gate streak is short of REKS_GVB_GATE_STREAK or on a landing
+    /// iteration; false with the controller inactive.
     [[nodiscard]] bool convergence_held() const override;
 
 };

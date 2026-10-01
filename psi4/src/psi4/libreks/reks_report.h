@@ -68,11 +68,8 @@ struct ReportFrame {
     std::string             irrep;       ///< irrep label of irrep 0
 };
 
-/// Qualify a wavefunction-variable name by run sector s. Sector 0 keeps the exact
-/// existing name (byte-stable single-sector output). Sector s > 0 becomes
-/// "REKS SECTOR s <tail>", where <tail> drops a leading "REKS " when present so
-/// REKS-prefixed names do not stutter ("REKS FON" -> "REKS SECTOR 1 FON"; SSR-
-/// prefixed names keep their prefix -> "REKS SECTOR 1 SSR ENERGIES K=0").
+/// Variable name of run sector s: s = 0 keeps it, s > 0 gives "REKS SECTOR s <name without leading 'REKS '>"
+/// ("REKS FON" -> "REKS SECTOR 1 FON").
 std::string sector_psivar_name(int s, const std::string& name);
 
 /// Global 0-based energy rank of every MO (irrep 0; REKS is C1).
@@ -82,16 +79,13 @@ std::vector<int> mo_energy_rank(const SharedVector& epsilon, int nmo);
 /// k = 0..n_active_orbitals()-1.
 std::vector<std::string> active_orbital_labels(const ReportFrame& frame);
 
-/// "Active Fractionally Occupied" block of the orbital-energy print: one row per
-/// active orbital (energy rank, energy, FON per (sector, generation, scheme) column).
-/// `rank` is mo_energy_rank over the frame; `active` holds (energy, rank+1, slot)
-/// sorted by slot.
+/// "Active Fractionally Occupied" rows: rank, energy and FON per (sector, generation, scheme) of each
+/// active orbital; `active` = (energy, rank + 1, slot) sorted by slot.
 void print_active_orbitals(const ReportFrame& frame, const std::vector<int>& rank,
                            const std::vector<std::tuple<double, int, int>>& active);
 
-/// Per-active-orbital occupations plus orbital energies and the geminal pair
-/// partitioning of every scheme the cassette spans. One FON row per (active
-/// generation, scheme) the cassette populates, labelled by generation_letter.
+/// Active occupations, orbital energies and geminal pairs of every scheme; one FON row per populated
+/// (generation, scheme).
 void print_fon_table(const ReportFrame& frame, const studio::Cassette& cassette);
 
 /// Print per-pool memory footprint of REKS-owned matrices.
@@ -109,9 +103,7 @@ void print_f_reks_mo_debug(const ReportFrame& frame);
 void print_si_hamiltonian_overlap(const ReportFrame& frame, const studio::Cassette& cassette,
                                   const SIResult& sir);
 
-/// `==> METHOD State Properties (K=N) <==` section banner. Label reflects the
-/// SI cassette's own pool dimension (not the variant catalog default); `spin2`
-/// is the cassette sector's 2S.
+/// `==> METHOD State Properties (K=N) <==` banner, labelled by the SI cassette's own dimension and 2S.
 void print_state_properties_header(const ReportFrame& frame, const studio::Cassette& cassette,
                                    int K, int spin2);
 
@@ -124,9 +116,7 @@ void print_iteration_diagnostics(const ReportFrame& frame, int iteration, Conver
 /// REKS input templates for the Python API and the PSithon (.dat) front-ends.
 std::string input_usage_examples();
 
-/// Print detail to outfile in a framed banner, then throw PsiException; never
-/// returns. show_usage appends input_usage_examples(); set false when the fix is
-/// unrelated to the active space / config pool (symmetry, scalar option ranges).
+/// Print detail in a framed banner (with input_usage_examples() if show_usage) and throw PsiException.
 [[noreturn]] void input_error(const std::string& detail, bool show_usage = true);
 
 /// Consume the next table tag "[tagN]" and advance the counter.
@@ -145,10 +135,7 @@ std::string microstate_label(const studio::Cassette& sa_cassette, int L);
 /// Catalog SI config display name for global config index K, else "cfg<K>".
 std::string si_config_name(const studio::Cassette& cassette, int K);
 
-/// Compound method label "<K>SI-<L>SA-REKS(N,M)", e.g. "18SI-3SA-REKS(4,4)".
-/// n_si = SI cassette dimension; n_sa = SA cassette configs + runtime extra
-/// determinants (extras carry an SA weight and count as SA states).
-/// Drops the SI prefix when n_si == 0 or n_si == n_sa.
+/// "<n_si>SI-<n_sa>SA-REKS(N,M)", n_sa counting extra determinants; no SI prefix if n_si is 0 or n_sa.
 std::string method_label(const studio::Cassette& sa_cassette, int n_si);
 
 /// Multiplicity name for total spin given as 2S (mult = 2S + 1): "singlet",
@@ -166,17 +153,13 @@ void print_adiabatic_energies(const reks::SIResult& sir);
 /// S0 -> Si excitation energies (Ha + eV). No-op when sir.n_physical < 2.
 void print_excitation_energies(const reks::SIResult& sir);
 
-/// Microstate energies sorted ascending. E_L is the global microstate energy
-/// array (indexed by global L); the k-th row reads E_L[studio_L_indices[k]].
-/// Level 2 lists the kMicrostateReportRows lowest and counts the rest, level 3 lists
-/// the whole pool.
+/// Microstate energies E_L[studio_L_indices[k]] ascending; level 2 lists the kMicrostateReportRows
+/// lowest, level 3 all.
 void print_microstate_energies(const studio::Cassette&      sa_cassette,
                                const std::vector<int>&    studio_L_indices,
                                const std::vector<double>& E_L);
 
-/// Joint Lagrangian eps_pq + (pq|st) table over canonical orbital pairs.
-/// ERI cells render as "-" placeholders when pair_eris is empty or its active
-/// count differs from cassette.n_active_orbitals() (the eps_pq column always prints).
+/// eps_pq and (pq|st) over orbital pairs; ERI cells print "-" without matching pair_eris.
 void print_lagrangian_eri_table(const studio::Cassette&               cassette,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris);
@@ -189,46 +172,34 @@ void print_studio_banner();
 void print_studio_setup(const studio::Cassette& sa, int spin, int n_core,
                         const std::vector<int>& active_mo_indices);
 
-/// "REKS Sector Map": one line per run sector with its 2S, SA config count
-/// ("SA-empty" for 0), SI cassette count ("-" for 0), and FON generations.
-/// All vectors are indexed by run sector ordinal.
+/// "REKS Sector Map": per run sector its 2S, SA configs, SI cassettes and FON generations.
 void print_sector_map(const std::vector<int>& sector_2S,
                       const std::vector<int>& sa_counts,
                       const std::vector<int>& si_counts,
                       const std::vector<int>& n_generations);
 
-/// "Pairing schemes": each scheme's geminal orbital pairs followed by the
-/// canonical GVB(2,2) wavefunction legend. `show_triplet` adds the ms=0 triplet
-/// geminal Psi_To legend.
+/// "Pairing schemes": geminal pairs per scheme and the GVB(2,2) legend (+ triplet Psi_To if show_triplet).
 void print_pairing_schemes(const studio::Cassette& sa, bool show_triplet);
 
 /// "SA pool": the K|config|weight|definition table over the SCF pool, runtime
 /// extra determinants as inline rows, weight sum, and the E[SA-REKS] equation.
 void print_sa_pool(const studio::Cassette& sa_cassette);
 
-/// "=> SA-REKS Energy Decomposition <=": one row per config (and per runtime extra
-/// determinant) with weight, E(config) = sum_L C_L^{K} E_L, and w * E(config);
-/// the contributions sum to E[SA-REKS] = e_sa. `e_config` is parallel to
-/// sa_cassette.K_indices, `e_extra` parallel to the extra determinants.
+/// SA energy decomposition: per config and extra determinant w, E_K = sum_L C_L^K E_L and w E_K,
+/// summing to e_sa.
 void print_sa_energy_decomposition(const studio::Cassette&    sa_cassette,
                                    const std::vector<double>& e_config,
                                    const std::vector<double>& e_extra,
                                    double e_sa);
 
-/// "SI pool": per SI cassette, a header (index, pool dim, method label via the
-/// cassette's OWN dim) and its K|config|definition table. A cassette whose config
-/// set equals the SA pool is skipped; the whole section is suppressed when no
-/// genuine SI cassette remains. `sector_2S` (indexed by run sector) tags each
-/// cassette header with its 2S and multiplicity in multi-sector runs.
+/// "SI pool": header and K|config|definition table per SI cassette that differs from the SA pool;
+/// multi-sector headers carry 2S and multiplicity.
 void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
                    const studio::Cassette& sa_cassette,
                    const std::vector<int>& sector_2S);
 
-/// Print (nsi x nsi) row-major matrix `M`. When K_indices.size() == nsi, row/col
-/// labels are si_config_name(cassette, K_indices[i]); otherwise (including the
-/// empty default) labels are si_config_name(cassette, i) for i in [0..nsi).
-/// Reports from level 2, or from level 4 when nsi exceeds kSIMatrixReportDim; below
-/// the level it needs, a wide matrix leaves one line naming the level that shows it.
+/// nsi x nsi matrix labelled by K_indices (or 0..nsi-1); level 2, or level 4 above kSIMatrixReportDim
+/// (one line naming that level below it).
 void print_si_matrix(const studio::Cassette&      cassette,
                      const char*                title,
                      const std::vector<double>& M,

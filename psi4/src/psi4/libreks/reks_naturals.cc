@@ -72,9 +72,7 @@ compute(const std::vector<double>& rho_adiab,
         std::copy(src, src + N2, &out.rdm[static_cast<size_t>(k) * N2]);
     }
 
-    // Natural-orbital eigenproblem rho^(k) v_alpha = n_alpha v_alpha: n_alpha is the
-    // natural occupation, v_alpha the natural orbital (active MO basis).
-    // lapack_diagonalize returns n_alpha ascending; reversed here for descending occupations.
+    // rho^(k) v = n v, reversed to descending occupations.
     std::vector<double> evals;
     std::vector<double> evecs;
     for (int k = 0; k < n_st; ++k) {

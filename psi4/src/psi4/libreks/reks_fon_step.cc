@@ -86,11 +86,8 @@ bool FonStep::relax(FonStepContext& ctx) {
     }
 #endif
 
-    // Energy-preserving relabel of a shared orbital pair: reflect FON -> 2 - FON
-    // for every (sector, generation) geminal on that pair. All sectors reflect,
-    // since the swapped Ca_ columns are shared by all sectors' configs; gen-0
-    // (the pair itself) reflects silently, higher generations report their
-    // synced value.
+    // Relabel of a swapped pair: FON -> 2 - FON for every (sector, generation) geminal on it (columns are
+    // shared); generations >= 1 report the new value.
     auto reflect_pair = [&](int orb0, int orb1, int pair_idx) -> int {
         int count = 0;
         for (int sec = 0; sec < n_sec; ++sec) {
@@ -114,16 +111,12 @@ bool FonStep::relax(FonStepContext& ctx) {
 
     if (!initialized_) {
 #ifndef NDEBUG
-        // The fgap swap must reflect no FON in a single-sector run: an unconditional
-        // reflect would mutate a pre-SCF-seeded higher-generation FON. Snapshot
-        // before the fgap loop and re-check after.
+        // Snapshot to check that a single-sector fgap swap leaves every FON unchanged.
         std::vector<std::vector<double>> dbg_fon_pre;
         if (n_sec == 1) dbg_fon_pre = studio::capture_fons(ctx.reel, ctx.sa_cassette, ctx.fon_blocks);
 #endif
-        // Pre-NR fgap inv-swap: if eps[mo_q] < eps[mo_p] for any pair, swap
-        // bonding/antibonding columns in Ca_ (READ guess across state boundary).
-        // Multi-sector reflects all sectors' FONs so restart-loaded higher-sector
-        // FONs stay consistent with the shared column swap.
+        // Pre-NR swap of bonding/antibonding columns where eps[mo_q] < eps[mo_p]; multi-sector runs reflect
+        // every sector's FONs with it.
         bool any_swap = false;
         if (ctx.epsilon) {
             double* eps = ctx.epsilon->pointer(0);
@@ -155,9 +148,7 @@ bool FonStep::relax(FonStepContext& ctx) {
                    "fgap swap reflected a FON in a single-sector run");
 #endif
 
-        // SA pool with no active n-geminals (OSS-only, extra-determinant-only,
-        // DOSS_SPS-only): no n-FON to seed. A zero-dimension FONMicroSolver would
-        // call LAPACK DSYEV with N=0.
+        // No active n-geminal (e.g. OSS-only pool): no n-FON to solve, and no zero-size DSYEV.
         if (P == 0) {
             initialized_ = true;
             timer_off("REKS: gvb_fon_step");
@@ -263,11 +254,8 @@ bool FonStep::relax(FonStepContext& ctx) {
     std::vector<char> crossed(P, 0);
     std::vector<double> swap_before(P, 0.0), swap_after(P, 0.0);
 
-    // Per-(sector, generation) joint multidim Newton-Raphson. The FON-FON Hessian
-    // is block-diagonal across (sector, generation), so the loop order is
-    // irrelevant; each solve holds the other blocks fixed at their current
-    // snapshot value. A config's weight depends only on its own sector's FONs,
-    // so each block solves against its sector's snapshot.
+    // Newton-Raphson per (sector, generation) block against its sector's snapshot; the FON Hessian is
+    // block-diagonal, so the order is free.
     for (int sec = 0; sec < n_sec; ++sec) {
         if (reports(4) && n_sec > 1)
             outfile->Printf("  [GVB-FON] iter=%d sector %d\n", ctx.iteration, sec);
@@ -327,9 +315,7 @@ bool FonStep::relax(FonStepContext& ctx) {
         }
     }
 
-    // Orbital swap when a gen-0 (n) FON crosses 1.0: swap the shared bonding/
-    // antibonding columns once per pair and reflect every (sector, generation) FON
-    // on that pair.
+    // A gen-0 FON crossing 1.0 swaps its pair's columns once and reflects every FON on the pair.
     for (int p = 0; p < P; ++p) {
         if (!crossed[p]) continue;
 

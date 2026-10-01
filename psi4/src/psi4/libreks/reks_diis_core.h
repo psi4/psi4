@@ -40,11 +40,8 @@
 namespace psi {
 namespace reks {
 
-/// @class DiisCore
-/// @brief Payload-agnostic DIIS history and solve core.
-///
-/// Owns only the error vector, store sequence, and coefficient per slot. The payload is
-/// owner-held, keyed by the same physical slot.
+/// Payload-agnostic DIIS history and solve: error vector, store sequence and coefficient per slot; the
+/// owner keeps the payload by the same slot.
 class DiisCore {
    public:
     /// Physical (not survivor-local) index written by the last store().
@@ -55,9 +52,8 @@ class DiisCore {
     DiisCore() = default;
     explicit DiisCore(int max_vectors) : max_vectors_(max_vectors) {}
 
-    /// Appends error to the ring, setting last_max_error_ = max_k |error[k]|. Once the ring holds
-    /// max_vectors_ entries, overwrites the smallest-|q| slot. Precondition: every stored error
-    /// has the same length; err_size_ is taken from the last store and indexes every slot.
+    /// Append error (last_max_error_ = max |error|), overwriting the smallest-|q| slot when full; all errors
+    /// share one length.
     StoreResult store(std::vector<double> error) {
         const int n_err = static_cast<int>(error.size());
         last_max_error_ = n_err > 0 ? std::abs(error[C_IDAMAX(n_err, error.data(), 1)]) : 0.0;
@@ -126,10 +122,7 @@ class DiisCore {
         return q;
     }
 
-    /// Full error-Gram G_ij = <e_i, e_j>.
-    /// Served from gram_, which store()/drop_newest() keep current: one store touches a single
-    /// slot, so only that slot's row and column are recomputed, and drop_newest() shifts the
-    /// cache the same way it shifts hist_. A change of err_size_ invalidates the whole cache.
+    /// G_ij = <e_i, e_j> from gram_, updated per stored slot (row and column) and reset on a new err_size_.
     std::vector<double> build_gram() const {
         const int n = count();
         if (gram_err_size_ != err_size_) rebuild_gram();
@@ -140,17 +133,13 @@ class DiisCore {
         return G;
     }
 
-    /// Bordered-B coefficients over all live slots, unpruned. False on a singular system.
-    ///   min_c c^T G c  s.t.  1^T c = 1,  G = build_gram(); solved as the bordered
-    ///   linear system in diis_bordered_coefficients (reks_math.h).
+    /// min c^T G c, 1^T c = 1 over all slots (diis_bordered_coefficients); false if singular.
     bool bordered_B(std::vector<double>& c, double& c_norm_sq) const {
         const std::vector<double> G = build_gram();
         return diis_bordered_coefficients(G.data(), count(), c, c_norm_sq);
     }
 
-    /// Constrained least squares over the survivor slots: their error vectors form the columns of
-    /// the residual matrix F, anchored on the newest-seq survivor. Returns c indexed by survivor
-    /// (size survivors.size()) and |c|^2.
+    /// Constrained least squares over the survivors (columns of F, anchor = newest); c per survivor, |c|^2.
     std::pair<std::vector<double>, double> constrained_lstsq_svd(
         const std::vector<int>& survivors, const std::vector<double>& weights,
         double tikhonov_delta, double svd_rcond) const {
@@ -164,9 +153,7 @@ class DiisCore {
         return solve_packed(m, survivors, weights, tikhonov_delta, svd_rcond);
     }
 
-    /// Re-solve after removing survivor drop_local from the set the last solve packed. Columns are
-    /// contiguous, so the removal is a shift of the tail -- the surviving columns keep the bytes
-    /// they were packed with, which a repack would have reproduced exactly.
+    /// Re-solve without survivor drop_local by shifting the packed tail columns.
     std::pair<std::vector<double>, double> constrained_lstsq_svd_drop(
         int drop_local, const std::vector<int>& survivors, const std::vector<double>& weights,
         double tikhonov_delta, double svd_rcond) const {
@@ -180,22 +167,8 @@ class DiisCore {
         return solve_packed(m, survivors, weights, tikhonov_delta, svd_rcond);
     }
 
-    /// Solves for the coefficients through the ConditioningChain, then returns combine(c).
-    ///   decision cond(E) <= kappa_bypass -> BYPASS: bordered_B over all slots, bit-identical to
-    ///                                       the bare bordered solve.
-    ///   otherwise                        -> ENGAGED: constrained_lstsq_svd on the survivors.
-    /// The |c|^2 <= coeff_norm_max guard applies to EVERY solve. On a trip the ladder escalates,
-    /// each rung strictly reducing the survivor set:
-    ///   (a) engaged re-solve (angle-filter survivor pruning + ridge when configured) --
-    ///       entered from a bypass trip; a solve that was already engaged skips to (b), a
-    ///       repeat would be identical;
-    ///   (b) transient removal of the oldest-seq SURVIVOR + re-solve, repeating down to m = 2
-    ///       (hist_ is never modified);
-    ///   (c) raw base map for this iteration (no extrapolation).
-    /// A singular bypassed solve escalates through the same ladder from (a).
-    /// c is size-n and slot-indexed on both paths, 0 on the slots the chain pruned. Returns a
-    /// default-constructed payload (no extrapolation) when n < 2, the chain leaves < 2
-    /// survivors, or ladder rung (c) fires.
+    /// combine(c): bordered solve if cond(E) <= kappa_bypass, else constrained LSQ; on |c|^2 > coeff_norm_max or a
+    /// singular solve: engaged re-solve, drop oldest survivors to m = 2, then no extrapolation (empty payload).
     template <class CombineFn>
     auto extrapolate(const ConditioningChain& chain, CombineFn&& combine)
         -> decltype(combine(std::declval<const std::vector<double>&>())) {

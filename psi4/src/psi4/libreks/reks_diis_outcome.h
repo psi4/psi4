@@ -37,16 +37,8 @@
 namespace psi {
 namespace reks {
 
-/// Outcome-state adjudicator: the energy-band departure verdicts (basin transition B vs
-/// localization signature S) and the restart budget. E_sa and fon_disp (FON displacement from
-/// the best iterate) enter through observe(); E_best and g_best are the on_capture() mirrors;
-/// tau_E, theta_f and band_B come from configure().
-///
-///   band = max(tau_E, g_best^2 / (2 band_B))   [g^2/(2B): quadratic-model energy at curvature B]
-///   B    = (E_sa <= E_best - band) AND (fon_disp >= theta_f)
-///   S    = (E_sa <  E_best - band) AND (fon_disp <  theta_f)
-///          AND (g_best^2 / (2 band_B) <= tau_E)          [stationary-grade best]
-/// Both are false while best is unset.
+/// Basin B: E_sa <= E_best - band, fon_disp >= theta_f; localization S: E_sa < E_best - band, fon_disp < theta_f,
+/// g_best^2/(2 band_B) <= tau_E; band = max(tau_E, g_best^2/(2 band_B)). Also the restart budget.
 class OutcomeGuard {
    public:
     void configure(double tau_E, double theta_f, double band_B, int latch_grace,
@@ -121,10 +113,7 @@ class OutcomeGuard {
 
     void on_monitor_restart() { ++restarts_since_improvement_; }
 
-    /// True when (E_best, gorb_best) matches the last recorded landing within relative
-    /// tolerance landing_rtol:
-    ///   |E_best - landing_e| <= rtol * max(1, |E_best|)
-    ///   |gorb_best - landing_g| <= rtol * gorb_best
+    /// |E_best - landing_e| <= rtol max(1, |E_best|) and |gorb_best - landing_g| <= rtol gorb_best.
     bool landing_repeat(double E_best, double gorb_best) const {
         return landing_set_ &&
                std::abs(E_best - landing_e_) <= landing_rtol_ * std::max(1.0, std::abs(E_best)) &&
@@ -150,10 +139,8 @@ class OutcomeGuard {
     int b_fire_count() const { return b_fire_count_; }
     int restarts_since_improvement() const { return restarts_since_improvement_; }
 
-    /// E_SA fell by more than tau_E against the nonmonotone reference min(E_SA over the last M
-    /// observations) (Grippo, L. et al. SIAM J. Numer. Anal. 1986, 23, 707), M = nonmonotone_m.
-    /// M = 1 is descent against the previous observation, under which a limit cycle of amplitude
-    /// > tau_E reads as descent on every second iteration.
+    /// E_SA < min(E_SA over the last nonmonotone_m observations) - tau_E.
+    /// Grippo, L. et al. SIAM J. Numer. Anal. 1986, 23, 707.
     bool energy_descent() const {
         if (!have_cur_ || e_ring_.empty()) return false;
         const double ref = *std::min_element(e_ring_.begin(), e_ring_.end());

@@ -38,24 +38,15 @@
 namespace psi {
 namespace reks {
 
-/// CI-based FON initialization over run sector s's microstates. Every active
-/// n-geminal is a 2-electron GVB pair (no SOMO). Returns a vector sized
-/// sa_cassette.geminals_active(s, 0).size() (entry i = FON of active geminal
-/// sa_cassette.geminals_active(s, 0)[i]) in [eps, 2-eps]; diradical (all
-/// couplings weak), unresolved closed-shell GVB structure and a failed
-/// eigensolve return all-1.0.
-/// narrate = false suppresses report output.
+/// GVB-PP CI FONs in [eps, 2 - eps] of sector s's active n-geminals; all 1.0 for a diradical, an unresolved
+/// structure or a failed eigensolve.
 std::vector<double> fon_init_from_ci(int s,
                                      const studio::Cassette&      sa_cassette,
                                      const std::vector<double>& E_L,
                                      int iteration, bool narrate = true);
 
-/// Multi-dim FON objective for run sector s, generation gen (n=0, m=1, u=2, ...).
-/// ndim = sa_cassette.geminals_active(s, gen).size(); a trial x[i] writes into
-/// snap->layers[gen][sa_cassette.geminals_active(s, gen)[i]]. The energy is sector
-/// s's partial SA energy; snap must carry sector s's own FON state.
-/// Precondition: sa_cassette, E_L must outlive the returned objective (captured
-/// by reference); snap is captured by shared_ptr, so it stays alive regardless.
+/// Sector s's SA energy over the FONs of generation gen (x[i] -> snap layer of geminals_active(s, gen)[i]);
+/// sa_cassette and E_L are held by reference.
 FONObjective
 build_geminal_objective(int                                s,
                         int                                gen,

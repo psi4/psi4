@@ -46,9 +46,7 @@ namespace reks {
 // written into it before any call.
 namespace {
 
-// Sector s's partial SA energy at a trial FON snapshot, over all generations
-// the snapshot carries:
-//   E = sum_L C_L E_L,  C_L = sum_{K in sector s} w_K C_L^(K)(fons)
+// E = sum_L C_L E_L, C_L = sum_{K in sector s} w_K C_L^(K)(fons) at a trial FON snapshot.
 double geminal_target_energy(int s,
                              const studio::Cassette& sa_cassette,
                              const studio::FONSnapshot& fons,
@@ -141,10 +139,8 @@ std::vector<double> fon_init_from_ci(int s,
                                      const studio::Cassette&      sa_cassette,
                                      const std::vector<double>& E_L,
                                      int iteration, bool narrate) {
-    // GVB-PP CI Hamiltonian H (N x N, N = 2^U): CS microstate energies on the
-    // diagonal, OS energy differences as off-diagonal couplings between CS
-    // states that differ in one geminal. FON is read from the ground-state
-    // eigenvector.
+    // GVB-PP CI over 2^U closed-shell states (OS energy differences couple states one geminal apart); FON
+    // from the ground state.
     const int U = static_cast<int>(sa_cassette.geminals_active(s, 0).size());  // active geminal count
     const int M = sa_cassette.n_active_orbitals();                              // active orbital count
 
@@ -220,9 +216,7 @@ std::vector<double> fon_init_from_ci(int s,
         return std::vector<double>(U, 1.0);
     }
 
-    // Per-pair coupling = E[Sz=0] - E[Sz=1] over OS microstates that single-occupy
-    // orbitals (j1, j2) of geminal gi while spectator geminals stay bonding
-    // (orbital 0 doubly occupied).
+    // Coupling = E[Sz=0] - E[Sz=1] of OS microstates singly occupying (j1, j2) of gi, spectators bonding.
     auto matches_coupling_pattern = [&](int L, int gi, int j1, int j2) -> bool {
         const auto& ms = sa_cassette.microstate(L);
         int o_j1 = gem_orb(gi, j1), o_j2 = gem_orb(gi, j2);

@@ -29,9 +29,7 @@
 #ifndef REKS_MATH_H
 #define REKS_MATH_H
 
-/// @file reks_math.h
-/// @brief Pure math primitives for REKS(N,M): f(x) interpolant + derivatives,
-/// symmetric and generalized (Lowdin) eigensolvers. All functions inline.
+/// Math primitives of REKS: f(x) interpolant and derivatives, symmetric and generalized eigensolvers, DIIS.
 
 #include <vector>
 #include <cmath>
@@ -104,10 +102,8 @@ inline void lapack_diagonalize(const double* A, int n,
                                std::vector<double>& eigenvalues,
                                std::vector<double>& eigenvectors);
 
-/// Eigenvectors of a block-diagonal matrix, kept one block at a time: component c owns
-/// `data[off[c] .. off[c+1])` as a b_c x b_c row-major matrix, and global eigenvector j is
-/// its column `local_col[j]`, nonzero only on the rows comps[block_of[j]]. Dense storage
-/// would be n x n; this is sum_c b_c^2, far smaller whenever the b_c stay well below n.
+/// Eigenvectors of a block-diagonal matrix: block c = data[off[c], off[c+1]) (b_c x b_c row-major),
+/// eigenvector j = its column local_col[j] on rows comps[block_of[j]].
 struct BlockedEigenvectors {
     std::vector<double> data;
     std::vector<size_t> off;        ///< nb + 1 offsets into data
@@ -120,11 +116,8 @@ struct BlockedEigenvectors {
     }
 };
 
-/// Diagonalize a real symmetric matrix stored by its blocks. Each block's eigenvectors,
-/// zero outside the block, are eigenvectors of the whole matrix, so blocks solve
-/// independently at cost sum(b^3) instead of n^3. A partition coarser than the nonzeros
-/// only merges blocks and stays correct. Eigenvalues come out ascending as from
-/// lapack_diagonalize; the eigenvectors keep their block form.
+/// Symmetric eigensolver per diagonal block (cost sum b^3); eigenvalues ascending as lapack_diagonalize,
+/// eigenvectors in block form.
 inline void lapack_diagonalize_blocked(const BlockedMatrix& A,
                                        std::vector<double>& eigenvalues,
                                        BlockedEigenvectors& eigenvectors) {
@@ -182,9 +175,8 @@ inline void lapack_diagonalize_blocked(const BlockedMatrix& A,
     }
 }
 
-/// Diagonalize a real symmetric matrix via LAPACK C_DSYEVD (divide and conquer).
-/// Eigenvalues ascending; eigenvectors[i*n + j] = i-th component of the j-th eigenvector.
-/// Input A is not modified. Throws on LAPACK failure.
+/// Symmetric eigensolver (C_DSYEVD): eigenvalues ascending, eigenvectors[i*n + j] = component i of
+/// vector j; A is kept, throws on LAPACK failure.
 inline void lapack_diagonalize(const double* A, int n,
                                std::vector<double>& eigenvalues,
                                std::vector<double>& eigenvectors) {
@@ -195,9 +187,7 @@ inline void lapack_diagonalize(const double* A, int n,
     // C_DSYEVD overwrites its input; A is symmetric, so the row-major copy needs no transpose.
     std::vector<double> a(A, A + static_cast<size_t>(n) * static_cast<size_t>(n));
 
-    // Divide and conquer needs 2n^2 + 6n + 1 doubles of workspace, and LAPACK takes lwork
-    // as a 32-bit int: past n = 32768 the request cannot be expressed at all. QR iteration
-    // asks for 3n - 1, so it is the driver that remains reachable there.
+    // DSYEVD needs lwork = 2n^2 + 6n + 1, beyond 32-bit int past n = 32768; DSYEV (3n - 1) covers that.
     const long long lwork_dc = 1 + 6LL * n + 2LL * n * n;
     const bool use_divide_conquer = lwork_dc <= static_cast<long long>(INT_MAX);
 
@@ -237,16 +227,8 @@ inline void lapack_diagonalize(const double* A, int n,
     }
 }
 
-/// Bordered constrained-least-squares DIIS coefficients (Pulay equations).
-///
-/// Solves  min_c c^T G c  s.t.  1^T c = 1,  G the error-Gram (G_ij = <e_i,e_j>),
-/// dense m x m as G[i*m + j], via the (m+1) x (m+1) bordered system solved by C_DGESV:
-///     [  0  -1^T ] [ l ]   [ -1 ]
-///     [ -1   G   ] [ c ] = [  0 ]
-/// l the Lagrange multiplier. c is sized m and c_norm_sq set on every path; false (c all-zero)
-/// if the system is singular or m <= 0. Throws on an illegal DGESV argument.
-///
-/// Ref: Pulay, P. Chem. Phys. Lett. 1980, 73, 393; J. Comput. Chem. 1982, 3, 556.
+/// DIIS min c^T G c, 1^T c = 1, from the bordered system [[0, -1^T], [-1, G]] [l; c] = [-1; 0] (C_DGESV);
+/// false, c = 0 if singular (Pulay, P. Chem. Phys. Lett. 1980, 73, 393; J. Comput. Chem. 1982, 3, 556).
 inline bool diis_bordered_coefficients(const double* G, int m,
                                        std::vector<double>& c, double& c_norm_sq) {
     c.assign(std::max(m, 0), 0.0);
@@ -284,21 +266,8 @@ inline bool diis_bordered_coefficients(const double* G, int m,
     return true;
 }
 
-/// Pollock-Rebholz angle filter over a set of Pulay error vectors.
-///
-///   sigma_i = |orthogonal component of e_i vs span of newer survivors| / |e_i|
-///           = sin(angle to that span); drop e_i when sigma_i < angle_tol (near-collinear).
-///
-/// Swept newest-first (largest seq); the newest vector is the anchor, always kept
-/// (Pollock-Rebholz Thm 3.1 -> survivor Gram condition bounded). A vector whose norm
-/// exceeds 1/sqrt(stale_delta) times the newest is dropped before the angle test
-/// (Chupin stale-drop). survivors are returned in ascending physical-index order with
-/// co-sorted sigmas (anchor sigma = +inf). Empty survivors signals a zero-norm anchor.
-///
-/// E: n row pointers, E[i] = e_i and err_size long; seq[i]: store sequence of slot i.
-///
-/// Ref: Pollock, S.; Rebholz, L. G. SIAM J. Sci. Comput. 2023, 45, A1571, Alg. 2.4
-///      (angle filter); Chupin, M. et al. ESAIM: M2AN 2021, 55, 2785, Alg. 4 (stale-drop).
+/// Newest-first, keeping the anchor: drop |e_i| > |e_new| / sqrt(stale_delta) (Chupin, M. et al. ESAIM: M2AN 2021,
+/// 55, 2785), then sin(e_i, newer) < angle_tol (Pollock, S.; Rebholz, L. G. SIAM J. Sci. Comput. 2023, 45, A1571).
 inline void diis_angle_filter(const double* const* E, const long* seq, int n, int err_size,
                               double angle_tol, double stale_delta,
                               std::vector<int>& survivors, std::vector<double>& sigmas,
@@ -377,27 +346,8 @@ inline void diis_angle_filter(const double* const* E, const long* seq, int n, in
     sigmas.swap(g2);
 }
 
-/// Constrained-least-squares DIIS coefficients by NULL-SPACE elimination on the residual
-/// matrix F (columns = error vectors), solved via SVD (C_DGELSS): the solve conditions on
-/// cond(F).
-///
-/// Solves  min_c || F_w c ||_2  s.t.  1^T c = 1,  F_w = F diag(w),  by eliminating the
-/// constraint:
-///   c0 = e_anchor (unit at column anchor);  Z = orthonormal basis of {z : 1^T z = 0}
-///   (a fixed Householder from the all-ones vector);  c = c0 + Z y with y from the unconstrained
-///   LS  min_y || (F_w Z) y - (-F_w c0) ||_2.  delta > 0 ridges via [F_w Z; delta I] over
-///   [-F_w c0; 0] (augmented-LS Tikhonov). Truncation drops singular values with
-///   sigma_k/sigma_max < svd_rcond.
-///   Z orthonormal => |y| = |c - c0|: ridge and rank truncation pull c toward c0.
-///
-///   Fcol: column-major es x m (Fcol[a*es + k] = component k of survivor column a).
-///   weights: size m COLUMN scale of F.
-///   anchor: local column index setting c0 = e_anchor.
-///   c_out: size-m coefficients (survivor-indexed); c_norm_sq = |c|^2.
-///
-/// Ref: Pollock, S.; Rebholz, L. G. SIAM J. Sci. Comput. 2023, 45, A1571, Thm. 3.1;
-///      Golub, G. H.; Van Loan, C. F. Matrix Computations, 4th ed.; Johns Hopkins University
-///      Press: Baltimore, 2013; constrained LS via null-space basis.
+/// DIIS min |F diag(w) c|, 1^T c = 1: c = e_anchor + Z y, Z = Householder basis of 1^T z = 0, y by C_DGELSS
+/// (rcond svd_rcond) with ridge [F_w Z; delta I]; Fcol column-major es x m (Pollock, Rebholz 2023, Thm. 3.1).
 inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
                                        const double* weights, int anchor,
                                        double tikhonov_delta, double svd_rcond,
@@ -441,11 +391,8 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
         for (int a = 0; a < m; ++a)
             Zw[static_cast<size_t>(t) * m + a] = weights[a] * Zt[static_cast<size_t>(t) * m + a];
 
-    // A = F_w Z, column-major la_m x ncol (bottom ncol rows = delta*I when ridged).
-    // Row-major view: A(ncol x es, ld = lda) = Zw(ncol x m, ld = m) * Fcol(m x es, ld = es);
-    // the column-major es x m Fcol buffer is that row-major m x es block byte for byte.
-    // beta = 0 writes only the leading es entries of each row, so the ridge tail below
-    // lands in storage the GEMM never touches.
+    // A = F_w Z column-major la_m x ncol = row-major Zw (ncol x m) * Fcol (m x es); the ridge rows
+    // delta I sit past the es entries the GEMM writes.
     std::vector<double> A(static_cast<size_t>(lda) * la_n, 0.0);
     if (ncol > 0 && es > 0)
         C_DGEMM('N', 'N', ncol, es, m, 1.0, Zw.data(), m, const_cast<double*>(Fcol), es, 0.0,
@@ -477,26 +424,8 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
     }
 }
 
-/// Solve H*c = E*S*c via rank-revealing Lowdin (canonical orthogonalization
-/// with truncation of S-null modes).
-///
-/// Diagonalize S = U diag(s) U^T. Partition s_i into active (s_i > sigma) and
-/// null (s_i <= sigma). Build X = U_active diag(1/sqrt(s_active)). Project
-/// Hp = X^T H X (size na x na) and diagonalize Hp.
-///
-/// Output eigvecs: column j of eigenvectors[i*n+j] is the j-th eigvec.
-/// First na entries: physical eigvals (sorted ascending); last n-na entries:
-/// sentinel value (mu/sigma) with eigvec set to the S-null direction, giving
-/// c^T S c ~ 0.
-///
-/// H_in: row-major n*n symmetric (not destroyed). Eigenvalues are sized n; eigenvectors
-/// are n x n_out, holding only the `n_out` leading columns: physical roots up to n_out,
-/// then null directions from column na on. The full n x n form is n_out = n.
-/// s_evals/s_evecs are the S eigendecomposition and `comps` the block structure it came
-/// out of -- all three are what lapack_diagonalize_blocked returns.
-/// An S eigenvector is zero outside its own block, so X is block-structured and every
-/// product below runs on b_c x p_c factors: the transform costs sum_c b_c*p_c per column
-/// instead of the dense n*na, and only the na x na eigenproblem stays dense.
+/// H c = E S c by canonical orthogonalization: X = U_s diag(s^-1/2) over s > sigma (blocked S from
+/// lapack_diagonalize_blocked), Hp = X^T H X; roots na..n-1 = S-null sentinels; n_out leading columns.
 inline void generalized_diagonalize(double* H_in, int n,
                                      const std::vector<double>& s_evals,
                                      const BlockedEigenvectors& s_evecs,
@@ -507,9 +436,7 @@ inline void generalized_diagonalize(double* H_in, int n,
     const int nb = static_cast<int>(comps.size());
     const int nthread = Process::environment.get_n_threads();
 
-    // Active S-eigenvectors, grouped by block; the rest is the null space. Grouping
-    // permutes the columns of X and with them the basis of Hp, and c = X cp comes out in
-    // that same basis, so nothing has to be permuted back.
+    // Active S eigenvectors grouped by block (c = X cp needs no permutation back); the rest is null.
     std::vector<int> null_idx;
     std::vector<std::vector<int>> cols_of(nb);
     for (int k = 0; k < n; ++k) {
@@ -532,9 +459,7 @@ inline void generalized_diagonalize(double* H_in, int n,
 
     if (na > 0) {
         timer_on("REKS: si_diag_lowdin");
-        // Block c holds X_c[r, q] = U[comps[c][r], k] / sqrt(s[k]), b_c x p_c row-major,
-        // k = active_idx[col_off[c] + q]. The reciprocal is formed once per column:
-        // x * (1/y) and x / y differ in the last ulp.
+        // X_c[r, q] = U[comps[c][r], k] / sqrt(s[k]), k = active_idx[col_off[c] + q] (b_c x p_c row-major).
         std::vector<size_t> x_off(nb + 1, 0);
         for (int c = 0; c < nb; ++c)
             x_off[c + 1] = x_off[c] +
@@ -554,9 +479,7 @@ inline void generalized_diagonalize(double* H_in, int n,
             }
         }
 
-        // Hp = X^T H X, one block pair at a time: Hp[rows_a, cols_b] = X_a^T H[a,b] X_b.
-        // Nothing of size n x na is ever formed -- the largest live buffer is one b_a x b_b
-        // tile of H. Rows of Hp are disjoint across a, so the a-loop is the parallel one.
+        // Hp[rows_a, cols_b] = X_a^T H[a,b] X_b per block pair; rows disjoint across a (parallel loop).
         std::vector<double> Hp(static_cast<size_t>(na) * na, 0.0);
 #pragma omp parallel num_threads(nthread)
         {
@@ -597,9 +520,7 @@ inline void generalized_diagonalize(double* H_in, int n,
             }
         }
 
-        // Symmetrize: FP noise can break exact symmetry. Load-bearing, not hygiene --
-        // lapack_diagonalize hands this row-major buffer to a column-major C_DSYEV with
-        // uplo='U', which physically reads the lower triangle.
+        // Symmetrize: column-major C_DSYEV with uplo 'U' reads the lower triangle of this buffer.
 #pragma omp parallel for schedule(guided) num_threads(nthread)
         for (int i = 0; i < na; ++i) {
             double* const hp_row_i = Hp.data() + static_cast<size_t>(i) * na;
@@ -618,9 +539,7 @@ inline void generalized_diagonalize(double* H_in, int n,
         lapack_diagonalize(Hp.data(), na, hp_evals, hp_evecs);
         timer_off("REKS: si_diag_eigen");
 
-        // c = X cp; column j of eigenvectors is the j-th physical eigvec in n-dim. Block c
-        // owns rows comps[c] and reads the cp rows its own columns occupy. Only the
-        // columns the caller asked for are built; the rest of [0, na) is never written.
+        // c = X cp per block (rows comps[c]), only for the requested columns.
         for (int j = 0; j < na; ++j) eigenvalues[j] = hp_evals[j];
         const int nv = std::min(na, std::max(n_out, 0));
         timer_on("REKS: si_diag_backtransform");

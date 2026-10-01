@@ -65,15 +65,10 @@ class IRestartMonitor {
     virtual void arm() {}                       ///< re-init this monitor's detection state
 };
 
-/// Post-hoc verdict on an extrapolated step (safeguarded acceleration: Toth, A.; Kelley, C. T.
-/// SIAM J. Numer. Anal. 2015, 53, 805; restart-on-error-increase per Pulay, P.
-/// J. Comput. Chem. 1982, 3, 556) against a
-/// nonmonotone reference (Grippo, L. et al. SIAM J. Numer. Anal. 1986, 23, 707):
-///   ref  = max(gorb over the last M iterates),  M = nonmonotone_m
-///   trip = previous step extrapolated and gorb > rho * ref  -> REWIND_TO_BEST
-///   streak_max consecutive trips without gorb <= (1-progress_eps)*best_gorb -> RESTART_BASE_MAP
-/// No verdict within suppress_window iterations of an executed rewind/restart/switch: the error
-/// history refills at one vector per iteration.
+/// Extrapolated step with gorb > rho max(gorb, last nonmonotone_m) -> REWIND_TO_BEST; streak_max such trips without
+/// gorb <= (1 - progress_eps) best_gorb -> RESTART_BASE_MAP; silent for suppress_window after an action.
+/// Toth, A.; Kelley, C. T. SIAM J. Numer. Anal. 2015, 53, 805. Pulay, P. J. Comput. Chem. 1982, 3, 556.
+/// Grippo, L. et al. SIAM J. Numer. Anal. 1986, 23, 707.
 class VerdictMonitor final : public IRestartMonitor {
    public:
     VerdictMonitor(bool enabled, double rho, int streak_max, int suppress_window, int nonmonotone_m,
@@ -119,14 +114,10 @@ class VerdictMonitor final : public IRestartMonitor {
     std::vector<double> ring_;
 };
 
-/// No-progress / cap-streak restart monitor (bounded-progress window: Toth, A.; Kelley, C. T.
-/// SIAM J. Numer. Anal. 2015, 53, 805; no-progress restart: Pratapa, P. P.; Suryanarayana, P.
-/// Chem. Phys. Lett. 2015, 635, 69 and Zhang, J. et al. SIAM J. Optim. 2020, 30, 3170).
-/// Two triggers, both emitting RESTART_BASE_MAP:
-///   - no-progress: `window` consecutive iterations that neither descend in E_SA against its
-///     nonmonotone reference nor reach gorb <= (1-progress_eps)*best_gorb (a stalled fixed point
-///     or a limit cycle)
-///   - cap-streak: `cap_streak` consecutive ORB step-cap fires (max_i |kappa_i| > max_step_kappa)
+/// RESTART_BASE_MAP after `window` iterations without nonmonotone E_SA descent or gorb <= (1 - progress_eps)
+/// best_gorb, or after `cap_streak` ORB step-cap fires (max |kappa| > max_step_kappa).
+/// Toth, A.; Kelley, C. T. SIAM J. Numer. Anal. 2015, 53, 805. Pratapa, P. P.; Suryanarayana, P. Chem. Phys.
+/// Lett. 2015, 635, 69. Zhang, J. et al. SIAM J. Optim. 2020, 30, 3170.
 class CycleMonitor final : public IRestartMonitor {
    public:
     CycleMonitor(bool enabled, int window, int cap_streak, double progress_eps)

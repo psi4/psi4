@@ -103,10 +103,8 @@ Cassette make_cassette(Catalog                 catalog,
             for (int g : d.geminal_reads[gen]) gem_seen[gen][g] = 1;
     }
 
-    // SI role: pair entries H[K_i,K_j] dereference fock_footprint microstates and pair deltas.
-    // Pairs are stored once, in the CSR row of the lower key; one pass over K_indices'
-    // rows reaches every pair with both ends in the cassette. The pairs live in the
-    // bound sector's file, so every config must belong to that sector.
+    // SI: microstates and deltas of every pair H[K_i,K_j] in the cassette, one pass over the CSR rows of the
+    // lower keys; all configs belong to the bound sector.
     if (role == CassetteRole::SI) {
         for (int K : c.K_indices)
             if (catalog.sector_of_config(K) != catalog.active_sector)
@@ -116,9 +114,7 @@ Cassette make_cassette(Catalog                 catalog,
                                    " manifold");
         const int n = static_cast<int>(c.K_indices.size());
 
-        // A row's pairs are independent and every pair is reached once, so rows split
-        // across threads; each thread stamps its own maps and folds them in at the end.
-        // Row lengths vary by more than an order of magnitude, hence dynamic scheduling.
+        // Rows split over threads (dynamic: lengths vary > 10x), per-thread maps folded at the end.
         const int nthread = Process::environment.get_n_threads();
 #pragma omp parallel num_threads(nthread)
         {

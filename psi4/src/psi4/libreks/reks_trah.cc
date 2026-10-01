@@ -53,36 +53,12 @@ namespace reks {
 
 using report::reports;
 
-/// Combined gradient g(N) and Hessian H(NxN) of the joint kappa+FON step.
-///
-/// N = n_rot + sum_blocks block.count, where:
-///   n_rot        = n_act*(n_act-1)/2
-///   FON blocks   = one per (sector s, generation gen) with active geminals;
-///                  block.count = sa_cassette.geminals_active(s, gen).size().
-///
-/// Components:
-///   g = [g_orb; g_fon(block 0); g_fon(block 1); ...]
-///   H block layout (block-diagonal across FON blocks):
-///       [ H_oo     H_of(b0)  H_of(b1) ... ]
-///       [ H_fo(b0) H_ff(b0)  0        ... ]
-///       [ H_fo(b1) 0         H_ff(b1) ... ]
-///
-/// - g_orb:      orbital gradient from generalized Fock asymmetry
-/// - g_fon(b):   block b's FON gradient via compute_weight_derivs[gen] accumulated
-/// - H_oo:       orbital-orbital Hessian (diagonal regularized; exact 1e+2e for diagnostics)
-/// - H_ff(b):    block b's FON x FON Hessian (diagonal via d2C, off-diag via mixed derivs)
-/// - H_of(b):    orbital x block-b-FON cross-coupling
+/// Joint kappa+FON step: g = [g_orb; g_fon(b)...], H = [[H_oo, H_of(b)...], [H_fo(b), H_ff(b)]], H_ff
+/// block-diagonal over the (sector, generation) FON blocks b.
 namespace {
 
-/// Result of combined gradient+Hessian computation.
-///
-/// Layout of g (size N = n_rot + sum_blocks block.count):
-///   [0 .. n_rot)                        kappa orbital rotations
-///   [block.offset .. +block.count)      block b's (sector, generation) FON occupations
-///
-/// Same layout for H (row-major NxN). Cross-block FON x FON blocks are identically
-/// zero: within a sector every config reads geminals of a single generation, and no
-/// config reads another sector's geminals (block-diagonal Hessian).
+/// g and row-major H over N = n_rot + sum_b count: kappa first, FON block b at [offset, offset + count);
+/// FON x FON entries of different blocks are zero (a config reads one generation of one sector).
 struct CombinedGradient {
     std::vector<studio::FonBlock> fon_blocks;   ///< FON blocks, lexicographic (s, gen) order
     int N = 0;                                  ///< n_rot + sum_blocks block.count
@@ -94,12 +70,7 @@ struct CombinedGradient {
     std::vector<std::vector<double>> fon_hess_block;  ///< [block] FON-Hessian block (count^2)
 };
 
-/// Extract active-active orbital gradient from generalized Fock matrix.
-///
-/// g_orb(i,j) = -2 * (F_gen[ai][aj] - F_gen[aj][ai])
-///
-/// At convergence F_gen is symmetric (generalized Brillouin condition),
-/// so g_orb -> 0. The negative sign matches dE/d(kappa_{ij}).
+/// g_orb(i,j) = -2 (F_gen[ai][aj] - F_gen[aj][ai]) = dE/dkappa_ij, zero at convergence (Brillouin).
 std::vector<double> extract_orbital_gradient(SharedMatrix F_gen,
                                              const std::vector<int>& active) {
     int n_act = static_cast<int>(active.size());
@@ -119,16 +90,8 @@ std::vector<double> extract_orbital_gradient(SharedMatrix F_gen,
     return g_orb;
 }
 
-/// Compute orbital x block-FON cross-Hessian H_of from a WeightDerivs sweep.
-///
-/// H_{(p,q), i} = -2 * sum_L wd.dC_row(i)[L] * G_L(p,q)
-///   where G_L(p,q) = n_alpha_Lp * Fa_L[p][q] + n_beta_Lp * Fb_L[p][q]
-///                  - n_alpha_Lq * Fa_L[q][p] - n_beta_Lq * Fb_L[q][p]
-///
-/// @return H_of as flat vector (n_rot * n_fon), row-major:
-///         H_of[rot_idx * n_fon + fon_idx]
-/// F_MO_arows_*_L hold the active rows of the per-L MO Fock (row a_idx = MO
-/// active[a_idx]); only active x active elements are read here.
+/// H_of[(pq) * n_fon + i] = -2 sum_L dC_L/dn_i G_L(p,q), G_L(p,q) = n^a_Lp Fa_L[p][q] + n^b_Lp Fb_L[p][q]
+/// - n^a_Lq Fa_L[q][p] - n^b_Lq Fb_L[q][p], over the active rows of the per-L MO Fock.
 std::vector<double> cross_hessian_from(const fon::WeightDerivs& wd,
                                        const std::vector<SharedMatrix>& F_MO_arows_a_L,
                                        const std::vector<SharedMatrix>& F_MO_arows_b_L,
@@ -172,12 +135,8 @@ std::vector<double> cross_hessian_from(const fon::WeightDerivs& wd,
     return H_of;
 }
 
-/// Diagonal of the frozen-Fock 1e active-active orbital Hessian.
-///
-/// H_oo[(i,j),(i,j)] ~ -2 * sum_L C_L *
-///     [ (n_alpha_Li - n_alpha_Lj) * (Fa_L[ai][ai] - Fa_L[aj][aj])
-///     + (n_beta_Li  - n_beta_Lj)  * (Fb_L[ai][ai] - Fb_L[aj][aj]) ]
-/// Sign and terms are the r1 == r2 case of compute_orbital_hessian_exact's A1e.
+/// Frozen-Fock 1e diagonal: H_oo[(ij),(ij)] = -2 sum_L C_L sum_s (n^s_Li - n^s_Lj)(F^s_L[ai][ai] - F^s_L[aj][aj]),
+/// the r1 == r2 case of A1e in compute_orbital_hessian_exact.
 std::vector<double> compute_orbital_hessian_diag(const std::vector<SharedMatrix>& F_MO_arows_a_L,
                                                  const std::vector<SharedMatrix>& F_MO_arows_b_L,
                                                  const std::vector<double>& C_L,
@@ -220,31 +179,10 @@ std::vector<double> compute_orbital_hessian_diag(const std::vector<SharedMatrix>
     return H_diag;
 }
 
-/// Active-active orbital Hessian at fixed FON.
-///
-/// H_oo[(i,j),(p,q)] = d(g_orb_ij) / d(kappa_pq) = -2*sym(A1e) + 4*sym(A2e),
-///   sym(M)_{r1,r2} = 1/2 (M_{r1,r2} + M_{r2,r1})
-///
-/// A1e_{(ij),(pq)} = sum_L C_L sum_sigma (n_sigma_iL - n_sigma_jL)
-///   [ d_iq F_L^sigma[p,j] - d_ip F_L^sigma[q,j]
-///   + d_jq F_L^sigma[i,p] - d_jp F_L^sigma[i,q] ]                  (F_L frozen)
-/// A2e_{(ij),(pq)} = sum_L C_L sum_{sigma,sigma'} (n_sigma_iL - n_sigma_jL)
-///   (n_sigma'_pL - n_sigma'_qL)
-///   * 1/2 [ (ij|qp) - d_{sigma sigma'} x_alpha (ip|qj) + (ij|pq) - d_{sigma sigma'} x_alpha (iq|pj) ]
-///
-/// (ab|cd) is the chemist active-MO ERI eri.at(a,b,c,d); F_L^sigma[p,j] reads
-/// F_MO_arows_sigma_L[L] row p (active order), column active[j] (absolute MO).
-/// The 2e response is exact because the REKS 2-RDM is determinantal: the active
-/// Fock response under active rotation collapses to occupation-difference products.
-/// A1e/A2e are built non-symmetric, then symmetrized (the energy Hessian needs the
-/// symmetric part). x_alpha is the hybrid exact-exchange coefficient (1 for HF): the
-/// microstate Fock scales K by it, so the A2e exchange kernel does too; Coulomb is
-/// unscaled. The DFT XC-kernel density response (f_xc) is omitted -- the Hessian is
-/// approximate for DFT, the gradient stays exact.
-///
-/// @param eri Active-MO ERI tiles; must cover every canonical pair (k<=l) over the
-///            active orbitals, n_act*(n_act+1)/2 tiles.
-/// @return H_oo as flat n_rot*n_rot row-major (symmetric).
+/// H_oo = -2 sym(A1e) + 4 sym(A2e) at fixed FON, dn^s_ij = n^s_iL - n^s_jL, (ab|cd) = eri.at(a,b,c,d):
+/// A1e = sum_L C_L sum_s dn^s_ij [d_iq F^s_L[p,j] - d_ip F^s_L[q,j] + d_jq F^s_L[i,p] - d_jp F^s_L[i,q]],
+/// A2e = sum_L C_L sum_ss' dn^s_ij dn^s'_pq [(ij|qp) + (ij|pq) - d_ss' x_alpha ((ip|qj) + (iq|pj))] / 2;
+/// f_xc is omitted (approximate for DFT); eri covers every active pair k <= l.
 std::vector<double> compute_orbital_hessian_exact(
     const std::vector<SharedMatrix>& F_MO_arows_a_L,
     const std::vector<SharedMatrix>& F_MO_arows_b_L,
@@ -268,13 +206,8 @@ std::vector<double> compute_orbital_hessian_exact(
     std::vector<double> A1e(n_rot * n_rot, 0.0);
     std::vector<double> A2e(n_rot * n_rot, 0.0);
 
-    // Transcription of the A1e/A2e sums above. Outer: microstate L, weight CL=C_L[L],
-    // occupations alpha[.]/beta[.] = n_{a,b}_L. r1=(i,j) and r2=(p,q) are the coupled
-    // rotation pairs -> entry (r1,r2). Occupation differences become dn{a,b}_ij =
-    // n_iL-n_jL and dn{a,b}_pq = n_pL-n_qL; the A1e Kronecker deltas d_ab become the
-    // (i==q)/(i==p)/(j==q)/(j==p) guards; the A2e d_{sigma sigma'} is the same-spin vs
-    // opposite-spin split (coul-exch vs coul). A1e/A2e accumulate per (r1,r2); the
-    // final loop forms H_oo = -2*sym(A1e) + 4*sym(A2e).
+    // A1e/A2e per microstate L and pair (r1, r2) = ((ij), (pq)): Kronecker deltas -> index guards,
+    // d_ss' -> same-spin (Coulomb - exchange) vs opposite-spin (Coulomb) terms.
     for (int L : sa_cassette.microstates()) {
         const double CL = C_L[L];
         if (std::abs(CL) < 1e-14) continue;
@@ -344,22 +277,8 @@ std::vector<double> compute_orbital_hessian_exact(
     return H_oo;
 }
 
-/// Assemble the combined gradient and Hessian (layout: CombinedGradient).
-///
-/// @param F_gen             Generalized Fock matrix
-/// @param reel              Reel (provides per-sector FON snapshots)
-/// @param sa_cassette       SA cassette (per-sector config sublists, active subsets)
-/// @param F_MO_arows_a_L   Per-microstate alpha MO Fock active rows
-/// @param F_MO_arows_b_L   Per-microstate beta MO Fock active rows
-/// @param E_L           Microstate energies
-/// @param C_L           Microstate weights
-/// @param active            Active MO indices (absolute, 0-based)
-/// @param want_diagnostics  Fill the raw Hessian arrays (hoo_evals_raw and the
-///                          per-block fon_hess_evals/fon_hess_block).
-/// @param active_eri        Active-MO ERI tiles over every canonical pair (k<=l),
-///                          needed for the diagnostic H_oo 2e response; null or
-///                          empty leaves hoo_evals_raw empty.
-/// @param x_alpha           Hybrid exact-exchange coefficient.
+/// Gradient and Hessian in the CombinedGradient layout; want_diagnostics fills the raw Hessian arrays,
+/// the exact H_oo among them only when active_eri (every active pair k <= l) is given.
 CombinedGradient combined_gradient(SharedMatrix                       F_gen,
                          studio::Reel&                        reel,
                          const studio::Cassette&              sa_cassette,
@@ -564,11 +483,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
             reks::TrustRegionSolver::update_trust_radius(E_SA_actual, state_);
 
             if (actual_decrease >= 0) {
-                // AHC PI-controller state update from accepted-step feedback:
-                //   EMA s <- (1-AHC_BETA_)*s + AHC_BETA_*x  for rho and the per-block
-                //   prediction fractions frac = |pred_block| / sum_blocks |pred|;
-                //   integral winds up by AHC_I_RATE_*(1-rho_smooth) (capped AHC_I_MAX_)
-                //   when rho_smooth low, decays when rho_smooth high.
+                // AHC state: EMA of rho and of the block fractions |pred_b| / sum |pred|; the integral grows by
+                // AHC_I_RATE_ (1 - rho_s) up to AHC_I_MAX_ at rho_s < 0.4, decays x0.7 at rho_s > 0.8.
                 ahc_rho_smooth_ = (1.0 - AHC_BETA_) * ahc_rho_smooth_ + AHC_BETA_ * rho;
                 double pred_total = std::abs(state_.prev_pred_orb) + 1e-15;
                 for (size_t bi = 0; bi < blocks.size() && bi < state_.prev_pred_fon.size(); ++bi)
@@ -796,13 +712,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
         kdiis_stag_count_ = 0;
     }
 
-    // AHC: PI-controller diagonal Hessian shift from rho feedback, one lambda
-    // per block (orbital, then per (sector, generation) FON block):
-    //   P = max(0, 1/rho_smooth - 1),  correction = P + I (= ahc_integral_)
-    //   lambda_block = mean(block's H diagonal) * correction * frac_block
-    //   orbital block: signed mean over non-frozen rotations (curvature stays > 0);
-    //   FON block: abs mean (H_ff diagonal can go negative at a saddle)
-    //   H_diag[block] += lambda_block      (applied only when correction > 1e-4)
+    // AHC shift per block: H_diag += mean(H_diag) (P + I) frac_b, P = max(0, 1/rho_s - 1), I = ahc_integral_;
+    // signed mean over free rotations, |.| mean over a FON block (H_ff may be negative).
     {
         double ahc_p = std::max(0.0, 1.0 / std::max(ahc_rho_smooth_, 0.01) - 1.0);
         double ahc_correction = ahc_p + ahc_integral_;
@@ -849,9 +760,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     }
 
-    // BFGS quasi-Newton update for H_oo only. Activation max|g_orb| < 0.25
-    // (Chaban, G. et al. Theor. Chem. Acc. 1997, 97, 88.)
-    // Powell-damped rank-2; H_ff / H_of recomputed exactly.
+    // Powell-damped BFGS of H_oo below max|g_orb| < 0.25 (Chaban, G. et al. Theor. Chem. Acc. 1997, 97, 88);
+    // H_ff and H_of stay exact.
     {
         double g_orb_max = 0.0;
         for (int i = 0; i < n_rot; ++i) g_orb_max = std::max(g_orb_max, std::abs(gh.g[i]));
@@ -1024,9 +934,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     }
 
-    // KKT elimination: zero gradient/row/col for boundary-locked FON;
-    // prevents phantom leakage through H_of into other variables. Each
-    // generation honours its own lower bound (e.g. the REKS_M_FON floor on m).
+    // KKT: zero the gradient, row and column of each FON locked at its generation's bound.
     for (const auto& blk : blocks) {
         const std::string chan = reks::studio::fon_channel_name(blk.gen, blk.s);
         for (int k = 0; k < blk.count; ++k) {
@@ -1075,9 +983,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
         outfile->Printf(" orb_frac=%.4f\n", s_total > 1e-15 ? std::sqrt(s_orb_sq) / s_total : 0.0);
     }
 
-    // kDIIS: orbital-gradient DIIS on kappa only at boundary stagnation
-    // (Fischer, T. H.; Almlof, J. J. Phys. Chem. 1992, 96, 9768. SO/DIIS, simplified for
-    // kappa-reset basis.)
+    // kDIIS on kappa at boundary stagnation (Fischer, T. H.; Almlof, J. J. Phys. Chem. 1992, 96, 9768).
     bool kdiis_used = false;
     bool aitken_fired_step = false;
     if (kdiis_stag_count_ >= KDIIS_TRIGGER && kdiis_count_ >= KDIIS_MIN_VEC && n_rot > 0) {
@@ -1127,10 +1033,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
             // when it is not positive definite.
             std::vector<double> kappa_diis(n_rot, 0.0);
             if (bfgs_update_count_ > 0) {
-                // C_DPOSV overwrites both arguments and gh.H is reused below, so
-                // the leading block is copied out first. The copy is row-major and
-                // C_DPOSV is a column-major passthrough, so uplo='U' addresses the
-                // lower triangle of gh.H.
+                // C_DPOSV overwrites its input: H_oo is copied out (row-major, so uplo 'U' reads the lower
+                // triangle).
                 std::vector<double> A_oo(static_cast<size_t>(n_rot) * n_rot);
                 for (int i = 0; i < n_rot; ++i)
                     C_DCOPY(n_rot, &gh.H[static_cast<size_t>(i) * N], 1,
@@ -1202,12 +1106,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     }
 
-    // Aitken/secant extrapolation of the orbital step along a single soft mode.
-    // When the TRS step under-shoots one near-degenerate rotation the raw step
-    // sequence is ~collinear and geometric (kappa_n ~ rho*kappa_{n-1}); sum the
-    // remaining geometric series: kappa_inf = kappa_n / (1 - rho).
-    // rho = dot(s_n, s_{n-1}) / |s_{n-1}|^2; gated on tight collinearity
-    // (cosang > 0.99) so it only completes a step to the same stationary point.
+    // Aitken along one soft mode: for collinear steps (cos > 0.99) kappa_inf = kappa_n / (1 - rho),
+    // rho = s_n . s_{n-1} / |s_{n-1}|^2.
     std::vector<double> cur_raw_orb;
     if (n_rot > 0) cur_raw_orb.assign(step_result.step.begin(), step_result.step.begin() + n_rot);
     if (!kdiis_used && n_rot > 0 &&
@@ -1317,11 +1217,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
     if (aitken_fired_step) step_result.predicted_decrease = 0.0;
     state_.prev_predicted = step_result.predicted_decrease;
 
-    // Decompose the quadratic model -dE = -(g^T s + 0.5 s^T H s) by subspace block:
-    // orb (rotation block), one FON term per (sector, generation) block (its own
-    // diagonal block), and one orbital x FON cross term per block (s_orb^T H_of
-    // s_fon). Cross-block FON x FON entries are identically zero (block-diagonal
-    // Hessian).
+    // Model -dE = -(g^T s + 0.5 s^T H s) split into the orbital term, one FON term per block and one
+    // cross term s_orb^T H_of s_fon per block.
     {
         const auto& s = step_result.step;
         const auto& g = gh.g;
@@ -1371,9 +1268,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
         state_.prev_step_on_boundary = step_result.step_on_boundary;
     }
 
-    // Apply FON step, one block per (sector, generation): fon_post = clamp(fon_pre
-    // + step, [0,2]). Margin guard caps the first entry into the margin zone at
-    // +/- fon_bnd_margin from a bound; once inside, small steps reach it naturally.
+    // fon_post = clamp(fon_pre + step, [0, 2]) per block; the first entry near a bound stops at
+    // fon_bnd_margin from it.
     constexpr double fon_bnd_margin = 1e-8;
     std::vector<std::vector<double>> fon_pre(blocks.size()), fon_post(blocks.size());
     for (size_t bi = 0; bi < blocks.size(); ++bi) {
@@ -1396,10 +1292,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     }
 
-    // Apply orbital rotation Ca_ <- Ca_ * exp(K) (antisymmetric K).
-    // K is nonzero only in the active x active block, so exp(K) is identity
-    // outside it and the rotation only mixes the n_act active columns of Ca_.
-    // Work the n_act x n_act block directly: O(nso*n_act^2), not O(nso^3).
+    // Ca_ <- Ca_ exp(K), K skew and active x active only: rotates the n_act active columns.
     if (n_rot > 0) {
         int nso = ctx.Ca->rowspi()[0];
 

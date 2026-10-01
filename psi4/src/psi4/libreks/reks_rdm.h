@@ -38,14 +38,8 @@ namespace psi {
 namespace reks {
 namespace rdm {
 
-/// Diabatic 1-RDM in the active orbital basis, CSR over the configuration rows of
-/// si_cassette.K_indices. Row K lists the cells the catalog declares for that row,
-/// ascending in (L, pq) with pq = p*n_active + q. Blocks the catalog does not
-/// declare are identically zero and carry no entry; a declared cell is kept even
-/// when its value vanishes at the current FONs.
-/// Diagonal blocks hold p == q only:
-///   rho^(KK)_{pp} = sum_M C_M^(K)(fons) * (alpha[p] + beta[p]),
-/// p != q vanishing identically for K == L in REKS.
+/// Diabatic active 1-RDM, CSR over config rows K: the catalog-declared cells ascending in (L, p n_active + q);
+/// diagonal blocks only p == q, rho^(KK)_pp = sum_M C_M^(K)(fons) (alpha_p + beta_p).
 struct DiabaticRdm {
     int                 n_si     = 0;
     int                 n_active = 0;
@@ -59,15 +53,8 @@ struct DiabaticRdm {
 DiabaticRdm diabatic(const studio::Reel&      reel,
                      const studio::Cassette&  si_cassette);
 
-/// Adiabatic cross-state 1-RDM tensor in the active orbital basis. Layout
-///   rho_adiab[((I*n_rep + J)*n_active + p)*n_active + q]
-///   rho_adiab[I,J,p,q] = sum_{K,L} c_I^K c_J^L rho_diab[K,L,p,q]
-/// where sir.coeffs is row-major c_I^K = coeffs[I*sir.n_states + K]. I,J run over
-/// the reported states [0, sir.n_report()); n_rep = sir.n_report() is the block
-/// stride. The null-space suffix and the states above the report cap carry no
-/// transform and are not stored. K,L run over the full configuration space.
-/// Diagonal blocks I == J are the per-state active-block 1-RDM rho^(I).
-/// Returns empty vector when sir.n_states < 1.
+/// rho_adiab[((I n_rep + J) n_active + p) n_active + q] = sum_{K,L} c_I^K c_J^L rho_diab[K,L,p,q] over the
+/// reported states I, J < n_rep (I = J: state 1-RDM); empty if sir.n_states < 1.
 std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,
                               const studio::Cassette&  si_cassette,
                               const reks::SIResult& sir);

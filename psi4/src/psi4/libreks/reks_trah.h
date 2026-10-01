@@ -70,9 +70,8 @@ struct TrahStepContext {
     bool clear_read_guess = false;                           ///< OUT: READ FON guess consumed by a boundary-trap escape
 };
 
-/// Joint kappa+FON trust-region Newton step on the combined gradient/Hessian:
-/// AHC diagonal shift, BFGS H_oo, kDIIS at boundary stagnation, Aitken soft-mode
-/// extrapolation, intra-pair damping and the READ boundary-trap escape.
+/// Joint kappa+FON trust-region step: AHC shift, BFGS H_oo, kDIIS, Aitken, intra-pair damping,
+/// READ boundary-trap escape.
 class TrahDriver {
    public:
     /// Fresh trust-region state with the starting radius.
@@ -90,15 +89,10 @@ class TrahDriver {
    private:
     TRAHState state_;                          ///< Trust region persistent state
 
-    /// AHC (Adaptive Hessian Correction): PI-controller from rho feedback adds
-    /// a diagonal shift to H_oo and to each active generation's H_ff[gen]; one
-    /// EMA fraction per block, kept separate because block scales differ by
-    /// ~O(10) at boundary.
+    /// AHC: rho-driven PI diagonal shift of H_oo and of each FON block, one EMA fraction per block.
     double ahc_rho_smooth_ = 1.0;                 ///< EMA of step quality rho
     double ahc_pred_orb_frac_smooth_ = 0.5;       ///< EMA orbital fraction of pred dE
-    /// EMA FON fraction of pred dE, per FON block (parallel to the fon_blocks). gen-0
-    /// blocks seed at 0.5, higher generations at 0.0 (inactive until they carry
-    /// prediction weight). Sized and seeded in resize_fon_blocks.
+    /// EMA FON share of the predicted dE per FON block, seeded 0.5 (gen 0) or 0 (gen >= 1).
     std::vector<double> ahc_pred_fon_frac_smooth_;
     double ahc_integral_ = 0.0;                   ///< Accumulated I-term for AHC
     static constexpr double AHC_BETA_ = 0.3;      ///< EMA smoothing coefficient
@@ -121,9 +115,8 @@ class TrahDriver {
     int bfgs_update_count_ = 0;            ///< Number of successful BFGS updates
     int consecutive_bad_rho_ = 0;          ///< Consecutive rho < 0 events (triggers BFGS reset at 2)
 
-    /// kDIIS: orbital-gradient DIIS at boundary stagnation (FON locked, kappa
-    /// converging slowly), SO/DIIS kappa-reset variant. Fischer, T. H.; Almlof, J.
-    /// J. Phys. Chem. 1992, 96, 9768.
+    /// kDIIS at boundary stagnation (FON locked, slow kappa).
+    /// Fischer, T. H.; Almlof, J. J. Phys. Chem. 1992, 96, 9768.
     std::vector<std::vector<double>> kdiis_g_history_;  ///< Ring buffer of orbital gradients (each n_rot)
     int kdiis_count_ = 0;              ///< Stored gradients in ring buffer (up to KDIIS_MAX_VEC)
     int kdiis_oldest_ = 0;             ///< Index of oldest entry in ring buffer

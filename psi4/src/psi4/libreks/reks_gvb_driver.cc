@@ -147,10 +147,8 @@ void GvbDiisDriver::report_pair(GvbReportWitness witness) {
 }
 
 bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
-    // Activation gate: ORBITAL activates immediately; CFM waits for gorb < gorb_thresh
-    // unless TRAH is off.
-    // True once the CFM activation gate already built this iteration's generalized Fock
-    // into F_gen (build_F_gen's single-writer workspace).
+    // Activation: ORBITAL at once, CFM at gorb < gorb_thresh (or without TRAH); F_gen holds the generalized
+    // Fock once the CFM gate has built it.
     SharedMatrix F_gen;
     bool f_gen_current = false;
     if (!ctrl_state_.is_active() && ctx.iteration >= gvb_diis_start_) {
@@ -258,9 +256,8 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
     }
     outcome_guard_.observe(e_sa_cur, fon_disp);
 
-    // Convergence refusal: the D-gate would pass at a localization signature (a FON-silent
-    // lower well against a stationary-grade best) -- land on best (null step) and restart the
-    // accelerator instead. Supersedes the iterate, so the monitor review below is skipped.
+    // Convergence refusal at a localization signature (FON-silent lower well vs a stationary best): land on
+    // best, restart the accelerator, skip the monitor review.
     bool s_adjudicated = false;
     if (gvb_diis_gorb_norm_ / ctx.nmo < gvb_d_conv_ && outcome_guard_.localization_signature()) {
         const double gorb_refused = gvb_diis_gorb_norm_;
@@ -279,9 +276,8 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
                 ctx.iteration, gorb_refused, e_sa_cur, gvb_best_E_, fon_disp);
     }
 
-    // Basin transition: the FON branch moved off the tracked one -- invalidate best (capture
-    // re-seeds on the current iterate this iteration) and re-arm detection. Structural
-    // directive: the base map restarts from the current frame, with no rewind.
+    // Basin transition (FON branch changed): drop best, re-arm detection, restart the base map here
+    // without rewind.
     bool basin_fire = false;
     if (!s_adjudicated && outcome_guard_.basin_transition_fire()) {
         basin_fire = true;
@@ -295,11 +291,8 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
                 ctx.iteration, outcome_guard_.b_fire_count(), fon_disp);
     }
 
-    // Trajectory verdict on the step just applied: VerdictMonitor rewinds to the best iterate
-    // on a ||g_orb|| increase beyond rho and escalates a rewind streak to a restart;
-    // CycleMonitor restarts the base map on a no-progress stall or an ORB cap-streak.
-    // Pre-step directives (basin transition, orbital swap) are evaluated before the
-    // review and compose rewind-before-restart.
+    // Verdicts: VerdictMonitor rewinds on |g_orb| growth beyond rho (a rewind streak restarts), CycleMonitor
+    // restarts on a stall or ORB cap streak; rewinds compose before restarts.
     if (!s_adjudicated) {
         reks::TrajectoryView traj;
         traj.iteration = ctx.iteration;
@@ -314,12 +307,8 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
         reks::MonitorAction pre = diis_controller_.pre_step_directive(swap_detected, basin_fire);
         const reks::ResolvedAction act = diis_controller_.review(traj);
 
-        // Quiescence ladder: past the restart budget, monitor verdicts escalate
-        // deterministically. RETAIN: rewind to best keeping the DIIS subspace minus its
-        // newest vector (damped base map) -- the surviving history breaks the rewind
-        // replay. FALLBACK: once a landing recurs on an unchanged best in RETAIN, DIIS
-        // keeps running with monitor verdicts discarded until convergence or MAXITER.
-        // Structural directives (basin transition, swap) stay live throughout.
+        // Past the restart budget: RETAIN (rewind keeping the subspace minus its newest vector), then on a
+        // repeated landing at the same best FALLBACK (verdicts ignored); basin/swap directives stay live.
         reks::QuiesceInputs qin;
         qin.rung = ctrl_state_.rung();
         qin.quiesced = outcome_guard_.budget_exhausted();
@@ -421,9 +410,8 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
     }
 
     if (!gvb_null_step_) {
-        // Collapsed solve through the active adapter: build payload + error, store,
-        // extrapolate (else base map), apply -- CFM diagonalizes F^opt, ORB accumulates
-        // kappa for the deferred expm rotation.
+        // Adapter step: payload + error, store, extrapolate (else base map), apply (CFM diagonalizes, ORB
+        // accumulates kappa).
         std::vector<double> gamma_aa, gamma_ca;
         reks::scf::compute_gamma_vectors(ctx.Ncore, static_cast<int>(ctx.active.size()), ctx.nmo,
                                          ctx.reel, ctx.sa_cassette, ctx.x_alpha, ctx.iteration,

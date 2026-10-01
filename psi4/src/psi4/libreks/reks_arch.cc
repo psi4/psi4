@@ -118,9 +118,8 @@ std::filesystem::path catalog_dir() {
     return std::filesystem::path(Process::environment.get_datadir()) / "reks_catalog";
 }
 
-// Active-space digits and spin tag of a blob name: "reks{N}{M}.bin" gives an empty
-// tag, "reks{N}{M}_2spin{2S}.bin" gives the digits of 2S. False for any other name,
-// including a sidecar file beside a blob.
+// Active-space digits and spin tag of a blob name: "reks{N}{M}.bin" -> empty tag,
+// "reks{N}{M}_2spin{2S}.bin" -> 2S; false for any other name.
 bool parse_blob_name(const std::string& name, std::string& nm, std::string& spin_tag) {
     if (name.size() < 8 || name.rfind("reks", 0) != 0) return false;
     if (name.compare(name.size() - 4, 4, ".bin") != 0) return false;
@@ -209,17 +208,14 @@ void validate_preamble(const uint8_t* base, size_t size) {
 }
 
 
-// Byte stride of the three record pools, sized from the header's own dimensions:
-// one occupation byte per active orbital per spin string, one window slot per FON
-// generation, one geminal count per FON generation. Mirrors reks_layout.json
-// Microstate/DiagDeps/PairShape.
+// Byte strides of the Microstate/DiagDeps/PairShape pools from the header: one byte per active orbital
+// per spin string, one window slot and one geminal count per FON generation.
 size_t microstate_stride(const CatalogData* h) { return 2u * h->n_active_orbitals; }
 size_t diag_deps_stride(const CatalogData* h)  { return 16u + 16u * h->n_generations; }
 size_t pair_shape_stride(const CatalogData* h) { return 32u + 4u * h->n_generations; }
 
-// LEB128 zigzag varint: seven value bits per byte, low group first, bit 7 set
-// on every byte but the last (a zigzag-encoded int64 fits in <=10 bytes).
-// Unzigzags via v = (acc>>1) ^ -(acc&1); `off` advances past the element.
+// LEB128 zigzag varint (7 bits per byte, low first, bit 7 = continue): v = (acc >> 1) ^ -(acc & 1);
+// `off` advances past the element.
 long long varint_read(const uint8_t* data, uint64_t& off) {
     uint64_t acc = 0;
     int shift = 0;
@@ -232,9 +228,8 @@ long long varint_read(const uint8_t* data, uint64_t& off) {
     return static_cast<long long>((acc >> 1) ^ (~(acc & 1ull) + 1ull));
 }
 
-// `n` values of one varint window appended to `out`; `delta` decodes first
-// differences, the mode every ascending window is written in. T is int64_t for
-// ids into the pair-scaling pools, int for ids into bounded tables.
+// Append `n` values of one varint window to `out`; `delta` decodes first differences (ascending
+// windows). T = int64_t for pair-scaling pool ids, int for bounded tables.
 template <class T>
 void varint_window(const uint8_t* data, uint64_t& off, long long n, bool delta,
                    std::vector<T>& out) {
@@ -253,9 +248,7 @@ void varint_skip(const uint8_t* data, uint64_t& off, long long n) {
 
 }  // namespace
 
-// Read-only file mapping of a catalog blob (mmap on POSIX, MapViewOfFile on
-// Windows); every accessor resolves offsets off the base pointer. A CatalogShelf
-// member, so it keeps the shelf's linkage.
+// Read-only mapping of a catalog blob (mmap on POSIX, MapViewOfFile on Windows).
 class MappedBlob {
     const uint8_t* p_ = nullptr;
     size_t         n_ = 0;
@@ -347,12 +340,8 @@ long long pair_value_elements(const coupling::PairShape& sh) {
     return 2ll * sh.n_e + sh.n_fock + sh.n_lagr + sh.n_eri + sh.n_s;
 }
 
-// Widen the three variable-stride pools into fixed-stride records for direct
-// indexing: the shape palette into the file, microstates and diagonal records into
-// the caller's buffers, still in the file's own numbering. The blob carries
-// n_active_orbitals occupations per spin string and one window slot per FON
-// generation it declares; the tail up to kMaxActiveOrb / kMaxGen stays zero, which
-// reads as an empty window everywhere it is looped over.
+// Widen the variable-stride pools into fixed-stride records in file numbering (shape palette into `f`,
+// microstates and diagonal records into the buffers); tails up to kMaxActiveOrb / kMaxGen stay zero.
 void decode_records(CatalogFile& f, std::vector<Microstate>& microstates,
                     std::vector<DiagDeps>& diag_deps) {
     const uint8_t*     base = f.base;
@@ -451,9 +440,8 @@ void open_blob(const std::filesystem::path& path, const std::string& spin_tag, i
     decode_records(f, microstates, diag_deps);
 }
 
-// One byte chunk of a pack region, pulled forward onto the first element starting
-// inside it. `count` elements begin in [begin, next chunk's begin) and `first` is where
-// they land on the region's element axis. The region's bytes alone fix all three.
+// Byte chunk of a pack region aligned to its first element start: `count` elements begin in
+// [begin, next begin), `first` is the index of the first one.
 struct PackChunk {
     uint64_t  begin = 0;
     long long count = 0;
@@ -468,13 +456,8 @@ struct PackBandState {
     bool      decoded = false;
 };
 
-// A varint closes on a byte with bit 7 clear, so element boundaries are recoverable
-// from any byte offset: an element starts at off0 and after every such byte. That makes
-// the census possible, and with it the column-1 origin without decoding column 0.
-//
-// Chunk table of one pack region, built on first use and kept for the process. The
-// region's bytes fix the table, so every band decoded from that region reuses it: the
-// sweep reads the whole region, which the bands do not.
+// Chunk table of a pack region, built once per process: an element starts at off0 and after every byte
+// with bit 7 clear, so chunks (and the column-1 origin) are found without decoding.
 const std::vector<PackChunk>& pack_census(const uint8_t* base, uint64_t off0,
                                           long long nbytes) {
     // Nodes are pointer-stable and never erased, so a table stays valid once returned.
@@ -521,11 +504,8 @@ const std::vector<PackChunk>& pack_census(const uint8_t* base, uint64_t off0,
     return tables.emplace(key, std::move(ch)).first->second;
 }
 
-// Rows [lo, lo + n) of one selector column, decoded into `out` as interleaved
-// (idxpart id, valpart id) pairs. The region holds the full idxpart column then the
-// full valpart column, each a delta chain from row 0. Rows [lo, lo+n) are the sector's
-// own, so each wanted band is a PREFIX of its column and the chain reaching it is
-// self-contained: rows past lo+n carry nothing the sector reads.
+// Rows [lo, lo + n) of a selector region (idxpart column, then valpart column, each a delta chain from
+// row 0) into `out` as interleaved (idxpart, valpart) pairs; rows past lo + n are not decoded.
 void decode_pack_rows(const uint8_t* base, long long rows, uint64_t off0, long long nbytes,
                       long long lo, long long n, std::vector<int64_t>& out) {
     out.clear();
@@ -609,9 +589,8 @@ SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& de
 void scan_pair_values(const uint8_t* base, uint64_t& off,
                       const coupling::PairShape& sh,
                       long long& fock_rows, long long& eri_rows) {
-    // Channel order is reks_layout.json pair_windows: e_pack (plain, two ints per
-    // element), then the four delta-coded runs. Only fock_idx and eri_idx are folded;
-    // the rest advance `off` and are dropped.
+    // pair_windows order: e_pack (plain, 2 ints per element), four delta runs; only fock_idx and eri_idx
+    // are folded.
     varint_skip(base, off, 2ll * sh.n_e);
     long long run = 0;
     for (int t = 0; t < sh.n_fock; ++t) {
@@ -632,9 +611,7 @@ coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,
                                         std::vector<int64_t>& scratch) {
     scratch.clear();
     scratch.reserve(static_cast<size_t>(pair_value_elements(sh)));
-    // Channel order is the one reks_layout.json pair_windows fixes; e_pack is
-    // plain-coded and holds two ints per element, every other window is a delta-coded
-    // ascending run.
+    // pair_windows order: e_pack (plain, 2 ints per element), then ascending delta runs.
     varint_window(base, off, 2 * sh.n_e, false, scratch);
     for (int t = 0; t < sh.n_e; ++t) scratch[2 * t] = l_global[scratch[2 * t]];
     varint_window(base, off, sh.n_fock, true, scratch);
@@ -704,10 +681,8 @@ std::string fon_channel_name(int gen, int run_sector, int scheme) {
     return s;
 }
 
-// Every blob of one (N,M), numbered as the merged blob of the same sectors numbers
-// them: configs K in sector blocks ascending 2S, microstates L as their first-seen
-// union over the files in that order, delta ids file after file. A merged blob alone
-// is a shelf of one file whose maps are the identity.
+// All blobs of one (N,M) in merged-blob numbering: K in sector blocks ascending 2S, L first-seen over
+// the files in that order, delta ids file after file.
 struct CatalogShelf {
     std::vector<MappedBlob>   maps;          ///< one mapping per file
     std::vector<CatalogFile>  files;         ///< ascending lowest 2S
@@ -751,9 +726,8 @@ void check_same_active_space(const CatalogFile& f0, const std::filesystem::path&
         fail("the lagrangian pairs");
 }
 
-// The shelf of (N,M) from every installed blob of it. Fails closed when two blobs
-// carry the same 2S manifold, when their manifolds interleave (a file's configs must
-// stay one block of the shelf), or when they describe different active spaces.
+// Shelf of (N,M) from its installed blobs; throws on a repeated or interleaved 2S manifold or on
+// different active spaces.
 CatalogShelf build_shelf(int N, int M) {
     const auto paths = catalog_blob_paths(N, M);
     if (paths.empty())
@@ -904,9 +878,7 @@ CatalogShelf build_shelf(int N, int M) {
     return shelf;
 }
 
-// Loads (or returns the cached) shelf of (N,M). std::map nodes are pointer-stable
-// and a shelf is immutable once built, so it stays valid, lock-free to read, for the
-// process lifetime.
+// Cached shelf of (N,M), immutable and pointer-stable for the process lifetime.
 const CatalogShelf& load_shelf(int N, int M) {
     static std::mutex mtx;
     static std::map<std::pair<int, int>, CatalogShelf> registry;
@@ -1074,10 +1046,8 @@ std::string config_types_csv(const Catalog& s) {
     return out;
 }
 
-// Geminal-multiplicity markers of the catalog generator's two-orbital naming
-// convention: the marker counts the geminals of its kind, "PPS" names the
-// perfectly-paired remainder, a run of "T" the sector's triplet background and
-// "SPS" the spin-projection tag.
+// Geminal-count markers of config type names; "PPS" = perfectly paired remainder, a run of "T" = triplet
+// background, "SPS" = spin-projection tag.
 struct MarkerCount {
     const char* marker;
     int         count;
@@ -1089,10 +1059,8 @@ static constexpr MarkerCount kDesMarkers[] = {
     {"DES", 1}, {"DDES", 2}, {"TDES", 3}, {"QDES", 4}, {"QUDES", 5},
     {"SDES", 6}, {"SPDES", 7}, {"ODES", 8}, {"NDES", 9}};
 
-// Geminal counts a config type name carries: Psi_1 (open-shell singlet) and
-// Psi_2 (doubly excited closed singlet) multiplicities, plus the SPS tag. A
-// spin-projected config is built from one parent expansion and carries no Psi_2
-// count, so sps forces n_psi2 to zero.
+// Psi_1 (open-shell singlet) and Psi_2 (doubly excited singlet) counts of a config type name and the
+// SPS tag; sps forces n_psi2 = 0.
 struct ConfigSignature {
     int  n_psi1 = 0;
     int  n_psi2 = 0;
@@ -1147,10 +1115,8 @@ static int catalog_n_schemes(const Catalog& s) {
     return hi + 1;
 }
 
-// Pairing scheme of a config: the scheme of any geminal slot it reads, the slots
-// of one config sharing a scheme. Spin-projected configs read no slot and belong
-// to no single scheme -- they span all of them -- and get -1; a one-scheme catalog
-// leaves nothing to resolve, so everything there is scheme 0.
+// Pairing scheme of a config = scheme of any geminal slot it reads; -1 for spin-projected configs
+// (no slot), 0 in a one-scheme catalog.
 static int config_scheme_of(const Catalog& s, int K) {
     const GeminalTemplate* gems = s.geminal_templates(s.base);
     if (gems == nullptr) return 0;
@@ -1168,10 +1134,7 @@ static std::string scan_range_label(const Catalog& s) {
     return "the 2S=" + std::to_string(s.sector_entry(s.active_sector).spin2) + " manifold";
 }
 
-// Which configs of the listed schemes a scheme token keeps. The spin-projected
-// family belongs to no single scheme and is the manifold's base: both modes take
-// it whole and neither repeats it, which also keeps a one-scheme selection the
-// same size whichever scheme it names.
+// Configs a scheme token keeps; both modes take the spin-projected base whole, once.
 enum class SchemeMode {
     Whole,  ///< single-scheme: the configs of the schemes, plus the base
     Mixed   ///< mixed-scheme: their single excitations, plus every open-shell singlet of the manifold
@@ -1185,11 +1148,8 @@ struct SchemeToken {
 static constexpr SchemeToken kSchemeTokens[] = {{"MIXED-SCHEME", SchemeMode::Mixed},
                                                 {"SINGLE-SCHEME", SchemeMode::Whole}};
 
-// Scheme-token selection over the scanned block, taking the union over the
-// listed schemes:
-//   single-scheme:N = the configs of scheme N, plus the spin-projected base
-//   mixed-scheme:N  = the single-excitation configs of scheme N, every
-//                     open-shell-singlet config and the base
+// Union over the listed schemes N: single = configs of N; mixed = single-excitation configs of N and
+// every open-shell-singlet config; both add the spin-projected base.
 static std::vector<int> expand_scheme_token(const Catalog& s, SchemeMode mode,
                                             const std::vector<int>& schemes,
                                             const std::string& token) {
@@ -1267,9 +1227,8 @@ static bool parse_index(const std::string& digits, int& value) {
     return true;
 }
 
-// Cycle type a scheme-class argument names (upper case), false for any other
-// argument: T = (2); D<k>, k >= 2, = k disjoint transpositions; C<l>[X<l>...],
-// each l >= 2, = cycles of those lengths, ascending.
+// Cycle type of a scheme class, false otherwise: T = (2), D<k> = k disjoint transpositions,
+// C<l>[X<l>...] = cycles of those lengths (k, l >= 2), ascending.
 static bool scheme_class_of(const std::string& arg, std::vector<int>& cycle) {
     auto count = [](const std::string& digits, int& value) { return parse_index(digits, value) && value >= 2; };
     cycle.clear();
@@ -1296,11 +1255,8 @@ static bool scheme_class_of(const std::string& arg, std::vector<int>& cycle) {
     return true;
 }
 
-// Cycle type of every pairing scheme of the catalog relative to scheme 0, from
-// the geminal templates. A two-orbital geminal of scheme s pairs the bonding
-// orbital b (its lower index) with the antibonding partner a_s(b);
-//   tau_s : a_0(b) -> a_s(b)  over every bonding orbital b,
-// and the type is the ascending list of the cycle lengths >= 2 of tau_s.
+// Cycle type of each scheme s vs scheme 0 from the geminal templates (b = lower orbital, a_s(b) its
+// partner): ascending cycle lengths >= 2 of tau_s : a_0(b) -> a_s(b).
 static std::map<int, std::vector<int>> scheme_cycle_types(const Catalog& s,
                                                           const std::string& token) {
     std::map<int, std::map<int, int>> partners;
@@ -1371,10 +1327,8 @@ std::vector<int> expand_config_token(const Catalog& s, const std::string& token)
         return hits;
     }
 
-    // A scheme token is its base followed by scheme indices and scheme classes,
-    // each behind ':', '-', '_' or ',' -- all four equivalent. Config type names
-    // carry '_', so the separators are folded on a copy. A class adds its member
-    // schemes in catalog order. No argument means scheme 0.
+    // Scheme token = base, then indices and classes behind ':', '-', '_' or ',' (folded on a copy, type
+    // names carry '_'); a class adds its schemes in catalog order, no argument means scheme 0.
     std::string norm = up;
     for (char& c : norm)
         if (c == '_' || c == ':' || c == ',') c = '-';

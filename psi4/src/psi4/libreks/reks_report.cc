@@ -687,10 +687,8 @@ void print_active_orbitals(const ReportFrame& frame, const std::vector<int>& ran
                       static_cast<int>(active.size()));
         outfile->Printf("    %-70s\n\n", hdr);
 
-        // One column per (sector, generation, scheme) with an active geminal; a
-        // (sector, generation) with none is skipped. A single global scheme labels
-        // columns n, m, u, ...; extra schemes or sectors add tags (nt1, mt1, ...).
-        // Entries outside a column's partition read NaN.
+        // One column per (sector, generation, scheme) with an active geminal, labelled n, m, ... (+ scheme and
+        // sector tags); NaN outside its partition.
         struct FonColumn {
             int sector;
             int gen;
@@ -1243,9 +1241,7 @@ void print_iteration_diagnostics(const ReportFrame& frame, int iteration, Conver
 
     outfile->Printf("  [REKS] iter=%d E_SA=%.14f dE=%+.6e", iteration, E_SA, dE);
 
-    // Per-sector gen-0 FON value + delta vs previous iteration. trace.prev_fon stores
-    // every sector's gen-0 FON concatenated in sector order (df is a printed delta
-    // only, no gate).
+    // Gen-0 FONs per sector and their change since the last iteration (trace.prev_fon, sector order).
     const int n_sec = frame.sa_cassette.n_sectors();
     std::vector<double> cur_fon;
     int flat = 0;

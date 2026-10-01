@@ -64,9 +64,7 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
                             si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
                             fons, &f_interp, fon_cache);
 
-    // blk_ptr becomes the CSR row-pointer of a local-row adjacency: for each local
-    // row i (K_indices[i]), count the rdm_elems rows whose partner key_j also maps
-    // to a local index, once per direction (i->j and j->i).
+    // blk_ptr: CSR row pointer over local rows, counting each in-cassette rdm_elems pair in both directions.
     const studio::RdmRow* rdm_rows = si_cassette.rdm_elems();
 
     std::vector<size_t> blk_ptr(static_cast<size_t>(n_si) + 1, 0);
@@ -107,9 +105,7 @@ DiabaticRdm diabatic(const studio::Reel&      reel,
     for (int i = 0; i < n_si; ++i)
         std::sort(blk.begin() + blk_ptr[i], blk.begin() + blk_ptr[i + 1]);
 
-    // Upper bound on emitted entries: 2 positions per cell (compute_RDM_cells'
-    // p != q mirrors) times 2 directions per off-diagonal block (4*cell_bound),
-    // plus N_act diagonal entries per local row.
+    // Entry bound: 4 per cell (mirror x direction) plus N_act diagonal entries per local row.
     const size_t bound = 4 * cell_bound + static_cast<size_t>(n_si) * N_act;
     out.row_ptr.assign(static_cast<size_t>(n_si) + 1, 0);
     out.col_L.reserve(bound);
@@ -192,11 +188,8 @@ std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,
             ", coeffs=" + std::to_string(sir.coeffs.size()) + ")");
     }
 
-    // Factors the two-sided transform (reks_rdm.h) into two contractions over the
-    // flattened (L,pq) / pq trailing axes:
-    //   T[L][I][pq]         = sum_K c[I][K] rho_diab[K][L][pq]   (over the CSR rows of rho_diab)
-    //   rho_adiab[J][I][pq] = sum_L c[J][L] T[L][I][pq]          (one GEMM, T as n_si x n_rep*N2)
-    // rho_diab[K,L] == rho_diab[L,K], so the GEMM's [J][I] output equals the wanted [I][J].
+    // T[L][I] = sum_K c[I][K] rho_diab[K][L] over the CSR rows, rho_adiab[J][I] = sum_L c[J][L] T[L][I] (GEMM);
+    // [J][I] = [I][J] since rho_diab is symmetric.
     const size_t out_row = static_cast<size_t>(n_rep) * N2;
     std::vector<double> rho_adiab(static_cast<size_t>(n_rep) * out_row, 0.0);
     if (n_rep < 1 || N2 == 0) return rho_adiab;

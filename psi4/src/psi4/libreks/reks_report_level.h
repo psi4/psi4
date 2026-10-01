@@ -32,10 +32,8 @@ namespace psi {
 namespace reks {
 namespace report {
 
-/// REKS_REPORT_LEVEL, the verbosity of the REKS report: 1 fatal diagnostics only,
-/// 2 the run report, 3 extended plus the full microstate list, 4 per-iteration traces,
-/// pool maps and SI matrices wider than kSIMatrixReportDim, 5 matrices over the config,
-/// microstate and orbital axes.
+/// REKS_REPORT_LEVEL: 1 fatal diagnostics, 2 run report, 3 + all microstates, 4 + iteration traces, pool maps,
+/// wide SI matrices, 5 + config/microstate/orbital matrices.
 inline constexpr int kMinLevel = 1;
 inline constexpr int kMaxLevel = 5;
 

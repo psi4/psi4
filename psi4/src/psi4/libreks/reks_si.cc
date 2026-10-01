@@ -329,9 +329,7 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     if (reports(2)) {
         // |c^T S c| ~ 1: physical eigenvector; ~ 0: null-space artifact.
         outfile->Printf("  SI eigenvalues and composition (|w_j| > 5%%, w_j = c_j*(Sc)_j):\n");
-        // ScAll[i*n+j] = sum_k S[j][k] c_i[k] = (S c_i)_j, for each row i result.coeffs carries.
-        // S is block-diagonal: each block is gathered, multiplied by its tile in one GEMM,
-        // and scattered back.
+        // ScAll[i n + j] = (S c_i)_j, one GEMM per diagonal block of S (gather, multiply, scatter).
         std::vector<double> ScAll(static_cast<size_t>(n_show) * n, 0.0);
         if (n_show > 0) {
             std::vector<double> c_blk, sc_blk;

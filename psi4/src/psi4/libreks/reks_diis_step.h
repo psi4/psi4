@@ -39,22 +39,11 @@
 namespace psi {
 namespace reks {
 
-/// GVB-DIIS Newton step for one rotation, built here in this order:
-///   CurvatureProvider::prepare  -> per-block tables of h_ii
-///   assemble_B                  -> B = -h/2 + gamma
-///   DenominatorPolicy::shape    -> denom = -max(|B|, B_floor)
-///   raw_step                    -> A / denom
-///
-/// Tables hold h_ii = -H_ii, the negated frozen-Fock 1e orbital-Hessian diagonal,
-/// so assemble_B yields B_1e = +H_ii/2.
+/// GVB-DIIS Newton step: h = -H_ii tables (CurvatureProvider), B = -h/2 + gamma (assemble_B),
+/// denom = -max(|B|, B_floor) (DenominatorPolicy), step = A / denom (raw_step).
 
-/// Storage index layout, fixed for every Block-indexed table:
-///   AA  i<j running pair counter, i outer:  idx = i*n_act - i*(i+1)/2 + (j-i-1)
-///   CA  c*n_act + k
-///   CV  c*n_virt + (v - first_virt)
-///   AV  k*n_virt + (v - first_virt)
-/// Occupations index LOCAL active slots (m.alpha[i]); Fock diagonals index
-/// GLOBAL MOs (Fdiag_a[ai], Fdiag_b[ai]).
+/// Index: AA i n_act - i(i+1)/2 + (j-i-1), CA c n_act + k, CV c n_virt + v', AV k n_virt + v', v' = v - first_virt;
+/// occupations by local active slot, Fock diagonals by global MO.
 enum class Block { AA, CA, CV, AV };
 
 /// Pure-curvature inputs: excludes the additive gamma correction added in assemble_B.
@@ -89,20 +78,8 @@ class CurvatureProvider {
     std::vector<double> h_aa_, h_ca_, h_cv_, h_av_;
 };
 
-/// Composite one-electron curvature: the SA-weighted microstate Fock-diagonal
-/// model, tabulated in the negated convention h_ii = -H_ii.
-///
-///   h_aa[idx]  = 2 sum_L C_L [ (na_i-na_j)(Fa[ai]-Fa[aj]) + (nb_i-nb_j)(Fb[ai]-Fb[aj]) ]
-///   h_ca[idx]  = 2 sum_L C_L [ (1-na_k)(Fa[c]-Fa[a])      + (1-nb_k)(Fb[c]-Fb[a])      ]
-///   h_cv[idx]  = 2 sum_L C_L [ (Fa[c]-Fa[v])              + (Fb[c]-Fb[v])              ]
-///   h_av[idx]  = 2 sum_L C_L [ na_k(Fa[a]-Fa[v])          + nb_k(Fb[a]-Fb[v])          ]
-///
-///   T[p]    = sum_L 2 C_L ( Fa_L[p] + Fb_L[p] )                 -> h_cv[c,v] = T[c] - T[v]
-///   Q_k[p]  = sum_L 2 C_L ( (1-na_k) Fa_L[p] + (1-nb_k) Fb_L[p] )
-///                                                               -> h_ca[c,k] = Q_k[c] - Q_k[a_k]
-///   R_k[p]  = sum_L 2 C_L ( na_k Fa_L[p] + nb_k Fb_L[p] )       -> h_av[k,v] = R_k[a_k] - R_k[v]
-///
-/// Q_k[p] + R_k[p] = T[p].
+/// h_pq = 2 sum_L C_L sum_s w_s (F_s[p] - F_s[q]), w_s = n_i - n_j (aa), 1 - n_k (ca), 1 (cv), n_k (av), via
+/// T = 2 sum_L C_L (Fa + Fb), Q_k with w = 1 - n_k, R_k = T - Q_k: h_cv = T[c] - T[v], h_ca = Q_k[c] - Q_k[a_k].
 class Composite1eProvider final : public CurvatureProvider {
    public:
     void prepare(const CurvatureInputs& in) override {
@@ -222,10 +199,7 @@ inline double assemble_B(Block b, int idx, double h_diag, const BAssemblyInputs&
     }
 }
 
-/// denom = -max(|B|, B_floor).
-///
-/// -|B| gives a descent direction for either sign of B; B_floor bounds |denom|
-/// below.
+/// denom = -max(|B|, B_floor): descent for either sign of B, |denom| >= B_floor.
 class DenominatorPolicy {
    public:
     DenominatorPolicy() = default;
@@ -251,11 +225,8 @@ struct GradientBlocks {
     double max_abs = 0.0;
 };
 
-/// ||g_orb|| over the aa, ca, cv, av rotation blocks, g[p,q] = -2*(F_gen[p,q]-F_gen[q,p]);
-/// F_gen has zero virtual rows, so g_cv = -2 F_gen[c,v] and g_av = -2 F_gen[a,v].
-/// frozen[rot_idx] (i<j packing index) excludes that aa pair; pairs past its end are
-/// measured, so empty measures every rotation. blocks, if non-null, receives the
-/// per-block breakdown.
+/// |g_orb| over aa, ca, cv, av, g[p,q] = -2 (F_gen[p,q] - F_gen[q,p]) (virtual rows zero); frozen[i<j] drops
+/// an aa pair, blocks (optional) gets the per-block norms.
 inline double orbital_gradient_norm(double* const* Fg, const std::vector<int>& active_mo_indices,
                                     int Ncore, int nmo, const std::vector<char>& frozen,
                                     GradientBlocks* blocks) {

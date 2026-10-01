@@ -58,10 +58,8 @@ struct FonStepContext {
     bool swapped = false;                                    ///< OUT: an orbital-column swap occurred
 };
 
-/// FON relaxation. First entry: per-sector multi-start NR over
-/// {(1,...,1), CI-init}, keep the lowest-E_SA interior candidate (boundary basins
-/// rejected). Thereafter: per-(sector, generation) joint NR from the current FON
-/// snapshot.
+/// FON relaxation: first NR per sector from {(1,...,1), CI} keeping the lowest interior E_SA, then NR per
+/// (sector, generation) from the current snapshot.
 class FonStep {
    public:
     /// Micro-solver settings and the boundary skin of the gen-0 multi-start scan.

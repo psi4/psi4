@@ -41,10 +41,8 @@ inline constexpr int kSIBlockColumns = 18;
 /// Position of pair (I < J) in the upper-triangular packing over n states.
 inline int si_pair_index(int I, int J, int n) { return I * n - I * (I + 1) / 2 + (J - I - 1); }
 
-/// Symmetric n x n matrix that is block-diagonal under a permutation: block c is the
-/// b_c x b_c row-major tile at data[off[c]], carrying the indices blocks[c] in that
-/// order, and everything outside the blocks is exactly zero. Costs sum_c b_c^2 instead
-/// of n^2.
+/// Symmetric matrix block-diagonal under a permutation: block c = b_c x b_c row-major tile at data[off[c]]
+/// over indices blocks[c], zero elsewhere.
 struct BlockedMatrix {
     int n = 0;
     std::vector<std::vector<int>> blocks;  ///< partition of [0, n), ascending inside each
@@ -105,11 +103,8 @@ struct SIResult {
     int n_report() const { return n_show(n_physical); }
 };
 
-/// Natural occupations + orbitals (active basis) of the reported states, row-major
-/// with n_states = SIResult::n_report():
-///   occupations[k*N + alpha]          descending occ
-///   orbitals   [k*N*N + p*N + alpha]  column alpha = u_alpha
-///   rdm        [k*N*N + p*N + q]      pre-diag rho^(k)
+/// Natural orbitals of the reported states (active basis): occupations[k N + a] descending,
+/// orbitals[k N^2 + p N + a] (column a), rdm[k N^2 + p N + q] = rho^(k).
 struct StateNaturalOrbitals {
     int n_states = 0;
     int n_active = 0;
@@ -118,9 +113,7 @@ struct StateNaturalOrbitals {
     std::vector<double> rdm;
 };
 
-/// Sparse-by-pair, dense-within-tile storage for active-space (ij|kl) tiles.
-/// Each canonical pair (k <= l) owns one contiguous N*N row-major tile.
-/// Default-constructed instance is empty (n_pairs()==0).
+/// Active (ij|kl) as one N x N row-major tile per registered pair k <= l.
 class ActiveEriTiles {
     int N_ = 0;
     /// Canonical (k<=l) keys, lexicographically sorted; parallel to the tiles.
@@ -146,9 +139,7 @@ class ActiveEriTiles {
     int n_active() const { return N_; }
     int n_pairs() const { return static_cast<int>(keys_.size()); }
 
-    /// Read (ij|kl); (k,l) may come in either order, the index is symmetric.
-    /// Unchecked: i, j, k, l are assumed valid active-space indices for N and a
-    /// registered pair.
+    /// (ij|kl), k and l in either order; unchecked.
     [[nodiscard]] double at(int i, int j, int k, int l) const {
         return tiles_[tile_base_(k, l) + static_cast<size_t>(i) * N_ + j];
     }

@@ -90,9 +90,8 @@ struct StepResult {
 struct EngineMemento {
     SharedMatrix        Ca_ref;      ///< ORB frame anchor; null for CFM
     std::vector<double> cum_kappa;   ///< ORB cumulative kappa
-    /// Anchor-frame identity at capture. Minted only on a new anchor; restore() sets
-    /// it back (never bumps it) -- history is valid iff epoch == the adapter's live
-    /// epoch. CFM has no frames and keeps epoch 0.
+    /// Anchor-frame id at capture (new on a new anchor, restored by restore()); history valid iff it equals
+    /// the live epoch. CFM keeps 0.
     unsigned long       epoch = 0;
 };
 
@@ -152,17 +151,8 @@ class CfmAdapter final : public IEngineAdapter {
             *ctx.active_mo_indices, ctx.Ncore, nmo, deref(ctx.gamma_aa), deref(ctx.gamma_ca),
             ctx.iteration);
 
-        // DIIS error = F^g masked to the occupied rows (core + active), taken to AO. The mask
-        // drops the diagonal (artificial: F^g[i,i] = i*level_shift) and the virt-virt block:
-        //   E_MO[o,j] = E_MO[j,o] = F^g[o,j]   for o in core + active, j > o;  0 elsewhere
-        //   E_AO = SC * E_MO * SC^T,  F^g_AO = SC * F^g_MO * SC^T     (SC = S*Ca)
-        // With the occupied set O = [0, n_occ) contiguous, E_MO is its occupied row
-        // panel R plus that panel transposed, less the doubly counted R_OO block;
-        // halving R_OO folds the correction in; with U = SC[:,O] and Yt = SC R'^T
-        //   E_AO   = U Yt^T + Yt U^T                                   (one DSYR2K, rank n_occ)
-        //   F^g_AO = E_AO + SC diag(F^g) SC^T                          (one DSYRK on sqrt-scaled SC)
-        // Both land in the same buffer: the error is flattened off the DSYR2K result before
-        // the DSYRK accumulates the diagonal congruence on top of it.
+        // E_MO[o,j] = E_MO[j,o] = F^g[o,j], o occupied, j > o: E_AO = U Yt^T + Yt U^T (DSYR2K, U = SC[:,O],
+        // Yt = SC R'^T, R_OO halved) is flattened, then F^g_AO = E_AO + SC diag(F^g) SC^T (DSYRK) in place.
         const int nso   = ctx.SC->rowdim(0);
         const int n_occ = ctx.active_mo_indices->empty() ? ctx.Ncore
                                                          : ctx.active_mo_indices->back() + 1;
@@ -170,9 +160,8 @@ class CfmAdapter final : public IEngineAdapter {
         double** SCp = ctx.SC->pointer(0);
 
         if (report::reports(5)) {
-            // Precondition: F^g's occupied-row block is off-diagonal symmetric, its
-            // virt-virt block is zero, and its diagonal is single-signed; asym/vv > 0
-            // or mixed_diag=1 flags the mask was widened, invalidating the congruence below.
+            // Checks the congruence below: occupied rows symmetric off the diagonal, virt-virt zero, diagonal of
+            // one sign (asym, vv, mixed_diag).
             double asym = 0.0, vv = 0.0;
             for (int i = 0; i < n_occ; ++i)
                 for (int j = i + 1; j < nmo; ++j)
@@ -202,9 +191,7 @@ class CfmAdapter final : public IEngineAdapter {
                  Fao[0], nso);
         auto error = flatten_upper_triangle(F_g_AO, nso);
 
-        // F^g[i,i] = i*level_shift shares one sign across i: the diagonal congruence
-        // is a single DSYRK on columns scaled by sqrt|F^g[i,i]|, blocked in chunks of kb
-        // columns to keep the scaled panel nso x kb.
+        // SC diag(F^g) SC^T as one-signed DSYRK on columns scaled by sqrt|F^g[i,i]|, kb columns per chunk.
         const double sgn = (Fg[nmo - 1][nmo - 1] < 0.0) ? -1.0 : 1.0;
         std::vector<double> sd(nmo);
         for (int q = 0; q < nmo; ++q) sd[q] = std::sqrt(sgn * Fg[q][q]);
@@ -276,9 +263,7 @@ class CfmAdapter final : public IEngineAdapter {
         (*ctx.Fb)->copy(*ctx.Fa);
     }
 
-    /// Max/RMS error location + n-FON echo.
-    /// dim = the dimension the error vector was packed with (AO/SO, not MO); decoding
-    /// the flat index with any other dimension mis-recovers (i,j) when nmo != nso.
+    /// Max/RMS error location (decoded with the packing dimension dim, AO/SO) and n-FON echo.
     void print_error_debug(const std::vector<double>& error, int dim, const StepContext& ctx) const {
         double err_max = 0.0, err_rms = 0.0;
         int err_max_idx = 0;
@@ -439,9 +424,7 @@ class OrbAdapter final : public IEngineAdapter {
         return p ? *p : empty;
     }
 
-    /// With damp_next_ set (by restart or retain-rewind), a damped Newton step (alpha*Newton,
-    /// alpha = orb_base_map_damp); otherwise the r-GDIIS cumulative trial (previous cumulative +
-    /// Newton).
+    /// orb_base_map_damp * Newton after a restart or retain-rewind, else the r-GDIIS trial cum_kappa + Newton.
     std::vector<double> base_map(const std::vector<double>& nw, const StepContext& ctx) {
         std::vector<double> kappa(nw.size(), 0.0);
         if (damp_next_) {

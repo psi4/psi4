@@ -114,17 +114,8 @@ def _sym_lowdin(block, S):
 
 
 def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
-    """Block-wise Werner-Knowles projection to a new basis/geometry, keeping the
-    [core | active | virtual] partition and the per-pair structure inside active
-    that the FON solver depends on.
-
-    GVB pair layout (G=2): pair_k = (active_MO_k, active_MO_{M-1-k})
-      REKS(2,2): pair 0 = (0, 1)
-      REKS(4,4): pair 0 = (0, 3), pair 1 = (1, 2)
-      REKS(6,6): pair 0 = (0, 5), pair 1 = (1, 4), pair 2 = (2, 3)
-
-    Works for any REKS(N,M) active space with G=2 in C1 symmetry.
-    """
+    """Werner-Knowles projection to a new basis/geometry per [core | active | virtual] block, keeping the
+    GVB pairs (active_k, active_{M-1-k}); C1 symmetry."""
     reks_spec = core.get_option("SCF", "REKS")
     N_act_e   = int(round(reks_spec[0]))
     n_act     = int(round(reks_spec[1]))
@@ -147,10 +138,8 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
             f"  REKS block projection: Ncore={Ncore} n_active={n_act} n_pairs={n_pairs} "
             f"n_virtual={n_virt}\n")
 
-    # Per-block Werner projection (core / active / virtual) through
-    # Wavefunction.basis_projection (Polly, R. et al. Mol. Phys. 2004, 102, 2311).
-    # Each block projects on its own, so the Lowdin T^{-1/2} inside it cannot mix
-    # orbitals across blocks: only in-block orthonormality holds after this loop.
+    # Projection per block (orthonormal within each block only).
+    # Polly, R. et al. Mol. Phys. 2004, 102, 2311.
     blocks = []
     if Ncore > 0:
         blocks.append(list(range(0, Ncore)))
@@ -166,11 +155,8 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
         pblock = scf_wfn.basis_projection(block_mat, dim_col, old_basis, new_basis)
         C_proj[:, cols] = np.asarray(pblock)
 
-    # Hierarchical Gram-Schmidt + within-block Lowdin (Werner, H.-J.; Knowles, P. J.
-    # J. Chem. Phys. 1985, 82, 5053, Sec. II.B): successive symmetric orthogonalization
-    # within ordered subspaces, core > active > virtual. The order is mandatory --
-    # correcting active against core first makes [core, active] jointly orthonormal,
-    # which is what makes the virtual subtraction below exact.
+    # Gram-Schmidt core > active > virtual with in-block Lowdin; the order makes the virtual step exact.
+    # Werner, H.-J.; Knowles, P. J. J. Chem. Phys. 1985, 82, 5053.
     S_new = np.asarray(scf_wfn.S())
 
     # Active <- project out core, then in-block Lowdin.
@@ -190,12 +176,8 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
         C_proj[:, virt_cols] -= C_oa @ overlap
         C_proj[:, virt_cols] = _sym_lowdin(C_proj[:, virt_cols], S_new)
 
-    # Procrustes within the active block. Orthonormalizing the active block as a
-    # whole (n_act x n_act) mixes orbitals across GVB pairs, so the reference is
-    # built by Werner-projecting each pair's 2 columns separately, its per-pair 2x2
-    # Lowdin preserving pair character. The SVD rotation below is the closest
-    # unitary to that reference and, being unitary within the active subspace,
-    # leaves orthogonality to core and virtual intact.
+    # Procrustes rotation of the active block onto the per-pair projections (keeps pair character and
+    # orthogonality to core and virtual).
     C_ref_act = np.zeros((nso_new, n_act))
     for p in range(n_pairs):
         i_bond = Ncore + p
@@ -223,19 +205,8 @@ def _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn):
 
 
 def _geometry_follow_projection(Ca_in, target_wfn, n_low=None):
-    """Diabatic transport: fixed MO coefficients, block Lowdin vs new S.
-
-        C_low  -> C_low (C_low^T S_new C_low)^{-1/2}
-        C_virt -> orthonormal complement of C_low in S_new
-
-    Lowdin is confined to [0, n_low) so near-linearly-dependent diffuse
-    virtuals (large AO coefficients) cannot mix into the low orbitals.
-
-    Args:
-      Ca_in:      MO coefficients (nso x nmo), current basis
-      target_wfn: wavefunction supplying S() as AO metric
-      n_low:      size of the occupied+active block; None applies Lowdin globally
-    """
+    """Same coefficients in target_wfn's metric: C_low (C_low^T S C_low)^{-1/2} over the first n_low columns
+    (all if None), virtuals as their orthonormal complement."""
     S_new = np.asarray(target_wfn.S())
     C = np.asarray(Ca_in)
     nmo = C.shape[1]
@@ -256,15 +227,11 @@ def force_scf_options(post_scf):
     if post_scf:
         raise ValidationError("REFERENCE REKS is a complete calculation and is not a reference for "
                               "post-SCF methods.")
-    # REKS drives orbital/FON optimization with its own solver (GVB-DIIS or TRAH).
-    # The base SCF accelerators operate on the single-determinant Fock and would
-    # corrupt the REKS multishell update, so force them off for a REKS reference.
+    # REKS runs its own GVB-DIIS/TRAH; the single-determinant accelerators are off.
     core.set_local_option("SCF", "DIIS", False)
     core.set_local_option("SCF", "SOSCF", False)
     core.set_local_option("SCF", "SCF_INITIAL_ACCELERATOR", "NONE")
-    # REKS needs the level shift held through convergence; the base SCF iterator
-    # drops it once Dnorm <= LEVEL_SHIFT_CUTOFF, destabilizing the FON/orbital
-    # update near convergence. Default the shift on with no cutoff (overridable).
+    # Default level shift 0.6 held to convergence (no cutoff).
     if not core.has_option_changed("SCF", "LEVEL_SHIFT"):
         core.set_local_option("SCF", "LEVEL_SHIFT", 0.6)
     if not core.has_option_changed("SCF", "LEVEL_SHIFT_CUTOFF"):
@@ -409,9 +376,7 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
             new_n_e = int(round(new_reks_spec[0]))
             new_n_o = int(round(new_reks_spec[1]))
             if (old_n_e, old_n_o) == (new_n_e, new_n_o):
-                # FON transport is sector-major. Files without a "REKS N SECTORS"
-                # scalar restore as one sector 0 (unqualified names); sector s > 0
-                # uses "REKS SECTOR s <tail>" names (matches sector_psivar_name).
+                # FONs per sector (one without "REKS N SECTORS"), named as sector_psivar_name.
                 n_sectors = 1
                 if old_wfn.has_scalar_variable("REKS N SECTORS"):
                     n_sectors = max(1, int(round(old_wfn.scalar_variable("REKS N SECTORS"))))

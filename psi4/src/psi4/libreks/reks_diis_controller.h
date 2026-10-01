@@ -40,12 +40,8 @@
 namespace psi {
 namespace reks {
 
-/// Composed decision for one iteration: rewind and restart may co-fire, rewind
-/// executing first (safeguarded restart: Toth, A.; Kelley, C. T. SIAM J. Numer. Anal.
-/// 2015, 53, 805).
-///
-/// Fields past `reason` are an already-made decision: the caller must execute them,
-/// not re-derive them.
+/// Decision of one iteration, executed as is: rewind then restart when both fire (safeguarded restart).
+/// Toth, A.; Kelley, C. T. SIAM J. Numer. Anal. 2015, 53, 805.
 struct ResolvedAction {
     bool        rewind = false;
     bool        restart = false;
@@ -110,9 +106,7 @@ class DiisController {
 
     void arm() { monitors_.arm_all(); }
 
-    /// reason keeps the first verdict fired. A monitor-driven restart re-anchors from the best
-    /// iterate, so it co-fires a rewind-to-best when best is strictly below the current frame
-    /// (safeguarded restart, Toth and Kelley 2015 as cited on ResolvedAction).
+    /// First verdict wins `reason`; a monitor restart adds a rewind when best lies strictly below the frame.
     ResolvedAction review(const TrajectoryView& t) {
         ResolvedAction r;
         for (const MonitorAction& a : monitors_.review(t)) {
@@ -134,19 +128,8 @@ class DiisController {
         return r;
     }
 
-    /// Quiescence post-transform. Consumes the resolved DECISION (never the executed
-    /// result), so the fold stays acyclic.
-    ///
-    /// Priority, in order:
-    ///   FALLBACK  monitor verdicts are discarded outright until convergence or MAXITER
-    ///   quiesced  past the restart budget, a verdict escalates the ladder instead of
-    ///             acting: RETAIN on a fresh landing, FALLBACK once a landing recurs on
-    ///             an unchanged best
-    ///   otherwise the verdict acts: rewind (fingerprinted; a repeat landing without a
-    ///             co-fired restart is charged to the budget) then restart
-    ///
-    /// Structural directives (basin transition, orbital swap) are NOT part of this
-    /// transform -- they stay live on every rung.
+    /// Verdicts on the decision: dropped in FALLBACK; past the budget they escalate (RETAIN, then FALLBACK on a
+    /// repeated landing); otherwise rewind (a repeat charges the budget) then restart.
     ResolvedAction apply_quiescence(ResolvedAction act, const QuiesceInputs& q) const {
         ResolvedAction out;
         out.reason = act.reason;

@@ -35,12 +35,8 @@ namespace psi {
 namespace reks {
 namespace naturals {
 
-/// Natural occupations (descending, in [0,2]) and orbitals (columns, active-MO
-/// basis) of each reported state k in [0, sir.n_report()), diagonalizing rho^(k),
-/// the diagonal block of rho_adiab (rdm::adiabatic).
-/// Returns an empty result when sir.n_states < 1, n_report() < 1, or
-/// si_cassette.n_active_orbitals() == 0.
-/// Throws unless rho_adiab is sized n_report^2 * n_active^2.
+/// Natural occupations (descending) and orbitals of each reported state from rho^(k) in rho_adiab (sized
+/// n_report^2 n_active^2, else throws); empty without states or active orbitals.
 reks::StateNaturalOrbitals
 compute(const std::vector<double>& rho_adiab,
         const studio::Cassette&  si_cassette,

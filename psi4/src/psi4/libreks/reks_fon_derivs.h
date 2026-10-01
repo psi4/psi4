@@ -29,9 +29,7 @@
 #ifndef REKS_FON_DERIVS_H
 #define REKS_FON_DERIVS_H
 
-/// @file reks_fon_derivs.h
-/// @brief FON gradient g_fon and Hessian H_ff of one (sector, generation) block from
-/// the weight-derivative sweep sum_K w_K dC_L^K/dx.
+/// FON gradient and Hessian of one (sector, generation) block from sum_K w_K dC_L^K/dx.
 
 #include <cstdint>
 #include <vector>
@@ -50,13 +48,8 @@ inline std::uint64_t& sweep_generation() {
     return g;
 }
 
-/// View over the thread-local weight-derivative accumulators of one (s, gen)
-/// block. Row fi (stride-major) holds, over all microstates L,
-///   dC[fi][L]  = sum_K w_K * dC_L^K  / dx_{g_fi}
-///   d2C[fi][L] = sum_K w_K * d2C_L^K / dx_{g_fi}^2
-/// The next accumulate_weight_derivs call on this thread overwrites the storage;
-/// gen_ carries the sweep it was taken from and the row accessors throw if a newer
-/// sweep has run.
+/// Thread-local rows dC[fi][L] = sum_K w_K dC_L^K/dx_fi, d2C[fi][L] = sum_K w_K d2C_L^K/dx_fi^2; accessors throw
+/// once a newer sweep on this thread has overwritten them.
 struct WeightDerivs {
     const double* dC  = nullptr;
     const double* d2C = nullptr;
@@ -76,9 +69,7 @@ struct WeightDerivs {
     }
 };
 
-/// Weight-derivative sweep over run sector s's configs, one evaluation per
-/// active geminal of generation gen; Cassette::compute_weight_derivs fills
-/// dC and d2C together.
+/// dC and d2C over sector s's configs, one evaluation per active geminal of generation gen.
 inline WeightDerivs accumulate_weight_derivs(int s, int gen,
                                              const studio::Cassette& sa_cassette,
                                              const studio::FONSnapshot& fons) {
@@ -137,11 +128,8 @@ inline std::vector<double> compute_fon_gradient(int s, int gen,
                              sa_cassette, E_L);
 }
 
-/// H_ff for block (s, gen), n_fon x n_fon row-major.
-/// H[i,i]        = sum_L wd.d2C_row(i)[L] * E_L[L]
-/// H[i,j] (i!=j) = sum_K w_K * sum_L (d2C^K / dx_g_i dx_g_j) * E_L[L]
-///   via sa_cassette.compute_mixed_weight_derivs(gen, ...). K runs over run
-///   sector s's configs only.
+/// H_ff of block (s, gen): H_ii = sum_L d2C_i[L] E_L, H_ij = sum_K w_K sum_L d2C_L^K/dx_i dx_j E_L over sector
+/// s's configs (row-major n_fon x n_fon).
 inline std::vector<double> fon_hessian_from(const WeightDerivs& wd, int s, int gen,
                                             const studio::Cassette& sa_cassette,
                                             const studio::FONSnapshot& fons,

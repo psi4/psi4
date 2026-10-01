@@ -85,9 +85,8 @@ void build_microstate_chi(int npoints, int nlocal, int n_p, int ansatz, int coll
     }
 }
 
-// One channel's per-point grid sums over the MO columns of a contiguous range: density, its
-// gradient, the same-spin gamma_ss = |grad|^2, and the square-gradient sum behind tau. As a
-// seed, tau carries that sum raw, before the 0.5 that turns it into tau.
+// Per-point sums of one channel over an MO column range: rho, grad rho, gamma_ss = |grad|^2 and the
+// square-gradient sum (tau before its factor 0.5).
 struct MicrostateChannelSums {
     double* rho = nullptr;
     double* gx = nullptr;
@@ -97,13 +96,8 @@ struct MicrostateChannelSums {
     double* tau = nullptr;
 };
 
-// One spin channel's grid density from the chi tensor and occupations over columns [p0, n_p):
-// rho, and for higher ansatz the gradient (rho_{x,y,z}), the same-spin gamma_ss = |grad|^2, and
-// tau. Every accumulator opens at its seed entry, the partial sum over [0, p0), and runs on from
-// there in ascending p; a null seed member opens it at zero. occ_scale multiplies the
-// occupations: 1.0 for the per-spin (UKS) convention, 2.0 for the total-density (RKS) convention
-// the restricted functional expects (rho_total = 2 rho_alpha, closed shell). tau_factor scales
-// the square-gradient sum: 0.5 yields tau, 1.0 leaves the sum raw for use as a seed.
+// rho (and grad, gamma_ss, tau by ansatz) of one spin channel over columns [p0, n_p), continuing the seed
+// sums over [0, p0) (null = 0); occ_scale 1 = UKS, 2 = RKS; tau_factor 0.5 = tau, 1 = raw seed.
 void accumulate_microstate_rho_channel(int npoints, int p0, int n_p, int ansatz, double occ_scale,
                                        double tau_factor, const double* occ,
                                        double** chi, double** chix, double** chiy, double** chiz,
@@ -227,9 +221,7 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
         if (active_mo[i] != Ncore + i)
             throw PSIEXCEPTION("MicrostateXC::compute: active MOs must be contiguous (active_mo[i]==Ncore+i).");
 
-    // Distinct spin strings: a channel density depends only on its occupation vector.
-    // Each string's density is accumulated once per block and shared by every microstate
-    // channel that carries it.
+    // Distinct spin strings: each density is accumulated once per block and shared by its channels.
     std::vector<std::vector<double>> string_occ;
     std::vector<int> str_a(n_micro), str_b(n_micro);
     {
@@ -268,9 +260,7 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
     chunk = std::max(4, std::min(chunk, 32));
     chunk = std::min(chunk, n_micro);
     const int max_slices = 2 * chunk;
-    // Slices held in TapWide/TAwide before their active-row GEMMs run. The chunk above is
-    // sized for one batched functional call, whose buffers scale with the point count alone;
-    // TapWide carries an AO row per point per slice, so its width takes its own budget.
+    // Slices staged in TapWide/TAwide per GEMM, within a 2 MiB budget for TapWide (AO row per point per slice).
     int stage = static_cast<int>((2ull << 20) / ((size_t)max_points * max_functions * 8));
     stage = std::max(2, std::min(stage, max_slices));
 
@@ -349,23 +339,12 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
                 ts.SDgam = std::make_shared<Matrix>("SDgam", nsd, max_points);
             }
             if (ansatz >= 2) ts.SDtau = std::make_shared<Matrix>("SDtau", nsd, max_points);
-            // Staging scratch, stage slices wide: TAwide holds the staged channel slices
-            // projected onto the active MO basis (slice j at column offset j*nact). Outside
-            // project_in_block, TapWide holds the same slices side by side in local AO (slice
-            // j at column offset j*nlocal), and M1w/M2S hold the results of the staged
-            // active-row GEMMs, which stop at the local AO index:
-            //   wa_s(L)[i][nu] = sum_P chi_act[P][i] TapWide_s(L)[P][nu]
-            //                  + sum_P TAwide_s(L)[P][i] phi[P][nu]
-            // Cloc holds the local AO rows of Ca; wa_s(L) accumulates in global AO there and is
-            // projected to MO (multiplied by Ca) after the block loop. project_in_block instead
-            // accumulates the active block directly from chi_act and TAwide (M2S unused; see the
-            // GEMM below), reusing one TapWide column block per point since each Tap row is
-            // consumed by the E1 accumulator in the same loop.
+            // Staged slices: TAwide in active MO (offset j*nact), TapWide in local AO (j*nlocal), M1w/M2S hold
+            // wa_s(L)[i][nu] = sum_P chi_act[P][i] TapWide[P][nu] + TAwide[P][i] phi[P][nu]; Cloc = local rows of Ca.
             ts.TapWide = std::make_shared<Matrix>("TapWide", max_points,
                                                   max_functions * (project_in_block ? 1 : stage));
-            // Row per channel slice: the four Tap coefficients (a0, ax, ay, az) of each point.
-            // Vcof rows: chunk-wide (max_slices), or block-wide (2*n_micro) for the MO
-            // diagonal, which re-reads every slice of the block in one GEMM.
+            // Vcof row per slice: Tap coefficients (a0, ax, ay, az) per point; 2*n_micro rows for the MO
+            // diagonal, max_slices otherwise.
             ts.Vcof = std::make_shared<Matrix>("Vcof", need_diag ? 2 * n_micro : max_slices,
                                                ncof * max_points);
             ts.TAwide = std::make_shared<Matrix>("TAwide", max_points, n_active * stage);
@@ -412,10 +391,8 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
     double** V_acc_a_p = want_e1 ? V_acc_a->pointer() : nullptr;
     double** V_acc_b_p = want_e1 ? V_acc_b->pointer() : nullptr;
 
-    // One lock per microstate: threads scatter their block contributions straight into the
-    // shared weighted-AO rows, and only same-microstate writes collide. std::mutex rather
-    // than omp_lock_t: omp_lock_t is an opaque struct whose size must match the OpenMP
-    // runtime that is linked, and an include path may hand this file a foreign omp.h.
+    // One lock per microstate for the shared weighted-AO rows; std::mutex, since omp_lock_t's size
+    // depends on which omp.h the include path finds.
     std::vector<std::mutex> wa_lock(n_micro);
     auto wa_set = [&wa_lock](int L) { wa_lock[L].lock(); };
     auto wa_unset = [&wa_lock](int L) { wa_lock[L].unlock(); };
@@ -475,9 +452,8 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
         double* waB = wa_b_all.data();
         double* diA = need_diag ? ts.diA.data() : nullptr;
         double* diB = need_diag ? ts.diB.data() : nullptr;
-        // MO-diagonal staging: Zd holds kZChunk points' worth of point-local products, Dd the
-        // per-slice diagonal before it is scattered onto the microstates. Rows 1..3 of each
-        // point stay zero for LSDA, where the Tap gradient coefficients are zero.
+        // MO diagonal: Zd = point-local products of kZChunk points, Dd = per-slice diagonal (rows 1..3
+        // zero for LSDA).
         std::vector<double>& Zd = ts.Zd;
         std::vector<double>& Dd = ts.Dd;
         double* trAr = ts.trA.data();
@@ -535,9 +511,7 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
                 std::fill(stauB, stauB + npoints, 0.0);
             }
 
-            // Core partial sums over columns [0, Ncore), once per block, and the distinct-string
-            // channel densities that open on them and run over [Ncore, n_p); every microstate
-            // channel carrying string s reads row s.
+            // Core sums over [0, Ncore) once per block, then each distinct string over [Ncore, n_p) from them.
             accumulate_microstate_rho_channel(npoints, 0, Ncore, ansatz, 1.0, 1.0, core_occ.data(),
                                               chi, chix, chiy, chiz,
                                               MicrostateChannelSums(), core_sums);
@@ -600,16 +574,8 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
                 int nw = 0;  // slices currently held in TapWide/TAwide
                 int w0 = 0;  // chunk-relative index of the first slice held
 
-                // Active-row GEMMs of the slices held, then the staging buffers are free again.
-                //   wa_s(L)[i][nu] = (chi_act^T TapWide)[i][nu] + (TAwide^T phi)[i][nu]
-                // Both results carry a local AO index nu, scattered into wa_s(L) at global AO
-                // column function_map[nu].
-                //
-                // Projected onto MO column Ncore+j the two terms collapse onto quantities this
-                // loop already holds: sum_nu TapWide[P][nu] Ca[nu][Ncore+j] is TAwide[P][sj,j]
-                // and sum_nu phi[P][nu] Ca[nu][Ncore+j] is chi[P][Ncore+j], so with
-                //   A(i,j) = sum_P chi_act[P][i] TAwide[P][sj,j]
-                // the MO active block of the slice is A + A^T, and no AO row is ever formed.
+                // wa_s(L)[i][function_map[nu]] += (chi_act^T TapWide + TAwide^T phi)[i][nu]; in MO the active
+                // block is A + A^T, A(i,j) = sum_P chi_act[P][i] TAwide[P][sj,j], with no AO row formed.
                 auto flush_stage = [&]() {
                     if (nw == 0) return;
                     // Point-major pass over the slices held, q = Ncore+i:
@@ -692,9 +658,8 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
 
                     excr[L] += C_DDOT(npoints, w, 1, zk + off, 1);
 
-                    // trace tr(D_base^s V_xc^s) =
-                    //   sum_P w[v_rho rho + 2 v_gamma_ss|grad|^2 + v_gamma_os grad.grad + 2 v_tau tau].
-                    // meta factor 2: tau = 0.5 sum_d D phid phid, so tr(D V^tau) = sum_P v_tau w (2 tau).
+                    // tr(D^s V_xc^s) = sum_P w [v_rho rho + 2 v_gamma_ss |grad|^2 + v_gamma_os grad.grad + 2 v_tau tau]
+                    // (tau = 0.5 sum_d D phid phid).
                     double ta = 0.0, tb = 0.0;
                     for (int P = 0; P < npoints; ++P) { ta += w[P]*vra[P]*ra[P]; tb += w[P]*vrb[P]*rb[P]; }
                     if (ansatz >= 1) {
@@ -721,12 +686,8 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
                     for (int P = 0; P < npoints; ++P) nq += w[P]*(ra[P] + rb[P]);
                     nqT[rank] += cl * nq;
 
-                    // Per channel slice, one fused pass over points: the weighted AO potential
-                    //   Tap[P][k] = 0.5 v_rho w phi_k
-                    //             + [w(2 v_gamma_ss grad rho_s + v_gamma_os grad rho_os)].grad phi_k
-                    // written into its TapWide slice, its four point coefficients into the slice's
-                    // Vcof row, and the E1 accumulation TapAcc += C_L Tap, mirrored into the beta
-                    // spin in the same pass for a closed microstate.
+                    // Tap[P][k] = 0.5 v_rho w phi_k + w (2 v_gamma_ss grad rho_s + v_gamma_os grad rho_os) . grad phi_k
+                    // into TapWide and Vcof, TapAcc += C_L Tap (beta mirrored for a closed microstate).
                     const double* gax = (ansatz >= 1) ? SDgx[str_a[L]] : nullptr;
                     const double* gay = (ansatz >= 1) ? SDgy[str_a[L]] : nullptr;
                     const double* gaz = (ansatz >= 1) ? SDgz[str_a[L]] : nullptr;
@@ -823,11 +784,8 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
                     }
                 }  // end microstates in chunk
 
-                // meta contribution: sum_d (v_tau w) chi_d_i chi_d_q, d = x,y,z.
-                // Sd[P][i] = (v_tau w) chi_d[P][Ncore+i] carries the point weight on the active
-                // side; the active-row GEMM contracts Sd against phi_d (chid_act in the projected
-                // block) into waL. The diagonal (need_diag only) adds the per-point term
-                // (v_tau w) chi_d[P][q]^2 directly, no GEMM.
+                // meta: sum_d (v_tau w) chi_d_i chi_d_q via Sd[P][i] = v_tau w chi_d[P][Ncore+i] against phi_d;
+                // the diagonal adds (v_tau w) chi_d[P][q]^2 directly.
                 if (ansatz >= 2) {
                     for (int j = 0; j < nc; ++j) {
                         const int L = c0 + j;
@@ -901,13 +859,8 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
                 sbase += ns;
             }  // end chunks
 
-            // Full-MO diagonal of every slice staged in this block. The point-local products
-            //   Z[ncof*P + d][q] = chi[P][q] * {chi, chix, chiy, chiz}_d[P][q]
-            // depend on the point alone, so they are formed once for the block and the sum
-            // over slices is one GEMM against the Tap coefficients:
-            //   V_qq(slice) = 2 sum_{P,d} Vcof[slice][ncof*P + d] Z[ncof*P + d][q].
-            // Z is staged in point chunks; Dd accumulates them before the scatter, which adds
-            // so that slices sharing one (L, spin) target sum.
+            // Full-MO diagonal: V_qq(slice) = 2 sum_{P,d} Vcof[slice][ncof P + d] Z[ncof P + d][q],
+            // Z[ncof P + d][q] = chi[P][q] {chi, chix, chiy, chiz}_d[P][q], one GEMM per point chunk.
             if (need_diag && sbase > 0) {
                 std::fill(Dd.begin(), Dd.begin() + (size_t)sbase*nmo, 0.0);
                 for (int P0 = 0; P0 < npoints; P0 += kZChunk) {
@@ -984,10 +937,8 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
     timer_off(t_grid);
 
     timer_on(t_proj);
-    // MO projection of the weighted-AO active rows: arows = wa Ca. wa_*_all is
-    // (n_micro*nact) x acc_w; project_in_block copies it straight into arows (already the
-    // active block), otherwise a contiguous run of microstates is one GEMM against Ca
-    // columns [mo_lo, mo_lo+mo_width), its flat result split across the run's arows.
+    // arows = wa Ca over columns [mo_lo, mo_lo + mo_width), one GEMM per contiguous microstate run;
+    // project_in_block copies the active block as is.
     sc.proj.resize(project_in_block ? 0 : (size_t)n_micro * nact * mo_width);
     std::vector<double>& proj = sc.proj;
     auto project_run = [&](double* wa, std::vector<SharedMatrix>& arows, int L0, int nL) {

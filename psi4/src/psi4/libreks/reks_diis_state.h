@@ -32,21 +32,8 @@
 namespace psi {
 namespace reks {
 
-/// GVB-DIIS controller state: two orthogonal axes plus the counters every
-/// landing/restart path re-bases.
-///
-/// Both axes vary independently: the solver can be ACTIVE while the rung is
-/// not ARMED.
-///
-///   activation  inactive -> active        (one-way, at the burn-in handoff)
-///   rung        ARMED -> RETAIN -> FALLBACK (quiescence escalation, monotone
-///               within an activation; reset to ARMED by activation and by a
-///               basin invalidation)
-///
-/// Sole owner of last_rollback_iter and gate_streak.
-///
-/// PLANE ORDER (load-bearing, do not reorder): evidence (OutcomeGuard::observe)
-/// runs before adjudication; adjudication before accounting.
+/// Controller state: activation (one-way) and rung ARMED -> RETAIN -> FALLBACK (reset by activation or basin),
+/// plus last_rollback_iter and gate_streak; order: evidence, then adjudication, then accounting.
 class ControllerState {
    public:
     enum class Rung { ARMED, RETAIN, FALLBACK };

@@ -40,15 +40,8 @@ namespace psi {
 namespace reks {
 namespace si {
 
-/// Build the n x n SI Hamiltonian over si_cassette.K_indices.
-/// Diagonal H[i,i] = sum_L C_L(K_i) * E_L[L];
-/// off-diagonal: coupling tables from the cassette's pair rows and fon_pool() evaluated via
-/// reel.fock_aa (the active block of the per-microstate Fock spin difference) and
-/// active_eri; zero when no pair entry.
-/// `packs` must be decode_selector_packs(selector_demand(si_cassette)) -- the fock/eri
-/// selector rows in si_cassette's sector numbering.
-/// B50 scaling fires when hf_exchange_fraction is below 1. H is resized to n*n;
-/// n_out returns si_cassette.K_indices.size().
+/// SI H: H_ii = sum_L C_L(K_i) E_L, H_ij from the pair rows with reel.fock_aa and active_eri (packs = this
+/// cassette's selector rows); B50 scaling when hf_exchange_fraction < 1.
 void build_hamiltonian(const studio::Reel&                 reel,
                             const studio::Cassette&             si_cassette,
                             const studio::SelectorPacks&      packs,
@@ -59,18 +52,13 @@ void build_hamiltonian(const studio::Reel&                 reel,
                             int&                              n_out,
                             const ActiveEriTiles*             active_eri = nullptr);
 
-/// Build the SI overlap over si_cassette.K_indices from the pure-FON s channel of each
-/// coupled pair; S[i,i] = 1 by normalization. Only pairs carrying that channel are
-/// nonzero.
+/// SI overlap: S_ii = 1, S_ij from the pure-FON s channel of the pair (zero without it).
 void build_overlap(const studio::Reel&      reel,
                         const studio::Cassette&  si_cassette,
                         BlockedMatrix&         S);
 
-/// Solve the n x n SI eigenproblem H c = E S c. Branches to standard LAPACK
-/// diagonalization when S == I (off-diagonal magnitude below 1e-12) and to
-/// rank-revealing Lowdin generalized diagonalization otherwise.
-///
-/// H and S are consumed and handed to the returned SIResult in .hamiltonian / .overlap.
+/// H c = E S c: standard eigensolver if S = I (to 1e-12), else canonical orthogonalization; H and S move into
+/// the result.
 reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                                           std::vector<double>    H,
                                           BlockedMatrix          S,

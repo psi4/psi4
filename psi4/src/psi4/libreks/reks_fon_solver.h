@@ -129,12 +129,8 @@ class FONMicroSolver {
 public:
     explicit FONMicroSolver(int ndim) : ndim_(ndim) {}
 
-    // Single-start Newton descent on the box [LB, UB]^ndim. Per iter:
-    //   g = grad(x),  dx = -H_reg^{-1} g  (eigenvalue-regularized, or raw NR),
-    //   x <- clamp(x + alpha dx)          (alpha from line search, or alpha = 1).
-    // Converges on masked ||g|| < gradient_tol, ||dx|| < convergence_tol, or
-    // predicted |dE| < energy_tol_factor*eps*max(1,|E|); an exact zero step
-    // exits non-converged.
+    // Box Newton: x <- clamp(x - alpha H_reg^-1 g) until |g| < gradient_tol, |dx| < convergence_tol or predicted
+    // |dE| < energy_tol_factor eps max(1, |E|); a zero step exits unconverged.
     MicroSolverResult solve(const FONObjective& obj,
                             const std::vector<double>& start,
                             const MicroSolverConfig& cfg) {

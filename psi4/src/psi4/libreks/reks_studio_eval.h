@@ -160,9 +160,7 @@ inline void eval_weight(const BlockPools& bp, int64_t cell_off, int cell_n, cons
     }
 }
 
-// FON sign convention: x = p-occupation of geminal (gen,g), q = 2 - x;
-// dp/dx = +1, dq/dx = -1, d2/dx2 = 0 for linear slots. Leibniz product
-// rule over Term factors below.
+// x = p-occupation of geminal (gen, g), q = 2 - x (dp/dx = 1, dq/dx = -1); products by the Leibniz rule.
 struct DerivCtx {
     double (*f_interp)(double);
     double (*df_interp)(double);
@@ -219,9 +217,7 @@ inline FacJet fon_factor_jet(const FonFactor& f, const FonSlot* sp, const int* s
 
 struct MixedFacJet { double v, di, dj, dij; };
 
-// Value, both 1st derivatives and the mixed 2nd derivative of one factor w.r.t.
-// the FON DOFs of geminals (gt,gi) and (gt,gj), gi != gj. dij is nonzero only for
-// kFonSqrtGroup whose radicand spans both geminals.
+// Factor value, d/dx_i, d/dx_j and d2/dx_i dx_j for geminals gi != gj (dij only for a kFonSqrtGroup over both).
 template <typename FonsT>
 inline MixedFacJet fon_factor_mixed_jet(const FonFactor& f, const FonSlot* sp, const int* slot_idx,
                                         const FonsT& fons, int gt, int gi, int gj,
@@ -320,10 +316,8 @@ inline void eval_weight_mixed_deriv(const BlockPools& bp, int64_t cell_off, int 
 // Off-diagonal SI coupling evaluators (H_ij, S_ij).
 namespace coupling {
 
-// H_ij = <K_i|H|K_j> off-diagonal SI-Hamiltonian element. `win` carries the pair's
-// four value channels (e/fock/lagr/eri); a value row's FON window is fon_win[row.win].
-// A null fon_cache evaluates each FON factor directly. The per-microstate Fock enters
-// only as the active block of its spin difference, row fock_aa_row[L] of fock_aa.
+// H_ij = <K_i|H|K_j> from the pair's e/fock/lagr/eri channels (FON window fon_win[row.win]); the per-L Fock
+// enters as fock_aa row fock_aa_row[L].
 double eval_pair_H(const PairValues& win,
                    const FonFactor* fon_pool,
                    const int* fon_idx,

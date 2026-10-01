@@ -45,34 +45,9 @@
 namespace psi {
 namespace reks {
 
-/// @class OrbitalDIISEngine
-/// @brief Orbital-rotation DIIS for REKS SCF (Ionova, I. V.; Carter, E. A. J. Chem. Phys. 1995,
-///        102, 1251; r-GDIIS: Sethio, D. et al. J. Phys. Chem. A 2024, 128, 2472).
-///
-/// Extrapolates non-redundant skew-symmetric rotation generators kappa. The
-/// error space has no virt-virt or core-core blocks (gauge-free).
-///
-/// C_new = C_old * exp(K), K antisym, K[i][j] = +kappa for i<j.
-/// H_diag_pq is the diagonal one-electron orbital Hessian element.
-///
-/// Index layout of kappa vector (store and apply MUST agree on this layout):
-///   block 0: core-active        size Ncore * n_act
-///            idx = c*n_act + k                       c<Ncore, k<n_act
-///   block 1: core-virt          size Ncore * n_virt
-///            idx = off1 + c*n_virt + (v - first_virt)
-///   block 2: active-virt        size n_act * n_virt
-///            idx = off2 + k*n_virt + (v - first_virt)
-///   block 3: active-active      size n_act*(n_act-1)/2 (i<j only)
-///            idx = off3 + canonical_pair_index(i, j)
-///
-///   first_virt = active_mo_indices.back() + 1
-///
-/// Newton step:
-///   A_pq   = F_gen[q][p] - F_gen[p][q]
-///   B_pq   = -H_diag_pq/2 + gamma_pq            // active-active and core-active
-///   B_pq   = -H_diag_pq/2                       // core-virt and active-virt
-///   denom  = -max(|B_pq|, B_floor)
-///   e_pq   = A_pq / denom                       // Newton step in kappa
+/// DIIS on kappa = [core-act c n_act + k | core-virt c n_virt + v' | act-virt k n_virt + v' | act-act i < j], C exp(K);
+/// v' = v - first_virt; e_pq = (F_gen[q][p] - F_gen[p][q]) / -max(|-H_pq/2 + gamma_pq|, B_floor), gamma for aa, ca.
+/// Ionova, I. V.; Carter, E. A. J. Chem. Phys. 1995, 102, 1251. Sethio, D. et al. J. Phys. Chem. A 2024, 128, 2472.
 class OrbitalDIISEngine {
    public:
     OrbitalDIISEngine() : OrbitalDIISEngine(DiisConfig{}) {}
@@ -164,17 +139,7 @@ class OrbitalDIISEngine {
         mirror_skew_lower(K, first_virt);
     }
 
-    /// Compute Newton-step rotation in kappa basis (size = n_nonred).
-    /// Layout matches unpack_kappa_to_K().
-    ///
-    /// @param F_gen           Asymmetric generalized Fock (nmo x nmo, MO basis)
-    /// @param F_MO_diag_a_L  Per-microstate alpha MO Fock diagonal, [global L][nmo]
-    /// @param F_MO_diag_b_L  Per-microstate beta  MO Fock diagonal, [global L][nmo]
-    /// @param C_L         SA microstate weights, indexed by global L
-    /// @param sa_cassette  Active pool (microstate occupations, iterates microstates_active)
-    /// @param gamma_aa        Two-electron Hessian correction, active-active pairs
-    /// @param gamma_ca        Two-electron Hessian correction, core-active pairs
-    /// @param iteration       Iter number for tagging output
+    /// Newton rotation e_pq in the kappa layout, H_diag from the per-L MO Fock diagonals and SA weights.
     std::vector<double> compute_newton_rotation(
         SharedMatrix F_gen,
         const std::vector<std::vector<double>>& F_MO_diag_a_L,
@@ -219,10 +184,7 @@ class OrbitalDIISEngine {
         const DenominatorPolicy denom_policy(config_);
         const bool sat = config_.two_level_saturation;
 
-        // Raw Newton step x = A/denom; two_level_saturation bounds it with the eigenvector
-        // angle of a 2-level rotation:
-        //   small x: 0.5*atan(2x) ~= x - 4x^3/3 + ...   (Newton recovers)
-        //   large x: 0.5*atan(2x) -> sign(x) * pi/4      (saturates)
+        // x = A / denom, saturated as the 2-level angle 0.5 atan(2x) (= x - 4x^3/3 small, +-pi/4 large).
         auto step_value = [&](double A, double B_total) -> double {
             const double denom = denom_policy.shape(B_total);
             double raw = raw_step(A, denom);
@@ -347,9 +309,7 @@ class OrbitalDIISEngine {
             cum_kappa_.erase(cum_kappa_.begin() + dropped);
     }
 
-    /// Pulay DIIS extrapolation: kappa^opt = sum_i c_i cum_kappa_i, c_i from the core solve
-    /// (c_i = 0 on the slots the conditioning chain pruned).
-    /// Returns an empty vector when the core declines to extrapolate.
+    /// kappa^opt = sum_i c_i cum_kappa_i (pruned slots c_i = 0); empty when the core does not extrapolate.
     std::vector<double> extrapolate() {
         auto combine = [this](const std::vector<double>& c) -> std::vector<double> {
             const int n = core_.count();
@@ -377,19 +337,8 @@ class OrbitalDIISEngine {
         return false;
     }
 
-    /// Write Ca_out = Ca_ref * exp(K_cum) using Pade-4 with scaling/squaring; Ca_out must not alias Ca_ref.
-    ///
-    /// K is skew with an identically zero (virt,virt) block, K = [[A, B], [-B^T, 0]] over
-    /// O = [0, first_virt) and V. Its range lies in span(e_O) + range(B), of dimension at
-    /// most r = 2*no with no = |O| = Ncore + n_act. On that invariant subspace
-    ///
-    ///   exp(K) = I + U (exp(T) - I) U^T,   T = U^T K U   (r x r, skew)
-    ///
-    /// is exact, with U = [[I_no, 0], [0, Qb]] and Qb an orthonormal basis of range(B^T),
-    /// nv x m. This turns the nmo x nmo exponential into an r x r one: for
-    /// Ca_ref exp(K) = Ca_ref + (Ca_ref U)(exp(T) - I) U^T, the nmo^3 product becomes
-    /// nso*r*nmo. r = no + m never exceeds nmo; at r = nmo (Ncore = 0, 2*n_act = nmo)
-    /// U is square orthogonal and the expression remains exact.
+    /// Ca_out = Ca_ref exp(K) (no alias), K = [[A, B], [-B^T, 0]] over O = [0, no): exactly
+    /// exp(K) = I + U (exp(T) - I) U^T, T = U^T K U (Pade-4), U = [[I, 0], [0, Qb]], Qb = basis of range(B^T).
     void apply_rotation(const SharedMatrix& Ca_ref, const SharedMatrix& Ca_out,
                         const std::vector<double>& kappa,
                         const std::vector<int>& active_mo_indices,
@@ -402,9 +351,8 @@ class OrbitalDIISEngine {
         unpack_kappa_to_K(kappa, K, active_mo_indices, Ncore, nmo);
         double** Kp = K->pointer(0);
 
-        // Qb = orthonormal basis of range(B^T), B = K[0:no, no:nmo] (B^T is nv x no).
-        // Column-pivoted Householder QR: |R_kk| descending sets rank m via a relative
-        // tolerance. Q is column-major, nv x no, ld = nv.
+        // Qb = basis of range(B^T), B = K[0:no, no:nmo], by pivoted QR (rank m at relative |R_kk| tolerance);
+        // Q column-major nv x no.
         std::vector<double> Q(static_cast<size_t>(nv) * no);
         for (int o = 0; o < no; ++o)
             for (int v = 0; v < nv; ++v) Q[static_cast<size_t>(o) * nv + v] = Kp[o][no + v];

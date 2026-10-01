@@ -89,11 +89,8 @@ MicroSolverConfig make_microsolver_config(const Config1DNR& preset,
     return mcfg;
 }
 
-// Primary-K: minimum global config index in si_cassette.K_indices that reads
-// geminal g on the selected side. The catalog orders a geminal's reference
-// config ahead of its excited mirrors; the minimum is invariant under pool
-// reordering. Returns -1 if no config reads g (geminal inactive in this
-// cassette).
+// Primary K = smallest global index in the cassette reading geminal g on this side (the reference config,
+// order-invariant); -1 if none.
 int find_primary_K(const studio::Cassette&  si_cassette,
                    const SideOps&         side,
                    int                    g) {
@@ -107,14 +104,8 @@ int find_primary_K(const studio::Cassette&  si_cassette,
     return primary;
 }
 
-// N-dimensional NR for one primary-K group (K, gs) on generation side.gen.
-// Minimises E_K(x) = sum_L C_L^{K}(x) * E_L[L] over x in [LB, UB]^N where
-// x[i] = side_fons[gs[i]].p.
-// Multistart from 2^N corner-points + start point; keeps the lowest-energy
-// result. Returns max_i |x_new[i] - x_old[i]|, the group's largest coordinate change.
-//
-// Hessian diag d2E/dx_i^2 via compute_weight_derivs, off-diag d2E/dx_i dx_j
-// via compute_mixed_weight_derivs.
+// min E_K(x) = sum_L C_L^K(x) E_L over x in [LB, UB]^N by NR from 2^N corners and the start (lowest kept);
+// returns max |dx|.
 double run_nd_group(const studio::Cassette&      si_cassette,
                     int                        K,
                     const std::vector<int>&    gs,
@@ -284,9 +275,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     return max_delta;
 }
 
-// One side (generation): groups its SI-only geminals by primary K, then outer
-// Gauss-Seidel sweeps the groups until max_delta < OUTER_TOL. No iteration
-// cap: block-coordinate descent with a descent guarantee converges.
+// Gauss-Seidel over the primary-K groups of one generation until max_delta < OUTER_TOL (descent, no cap).
 void optimize_side(const studio::Cassette&      si_cassette,
                    const studio::Cassette&      sa_cassette,
                    int                        sa_sector,

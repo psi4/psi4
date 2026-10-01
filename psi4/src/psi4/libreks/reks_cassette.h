@@ -53,10 +53,7 @@ struct Cassette {
     /// Dependency union of microstates over K_indices (global L); extra
     /// determinants, if any, are appended at the tail.
     std::vector<int>           microstates_active;
-    /// Active geminal slots per FON generation, unioned over the WHOLE pool:
-    /// geminals_active_pool_[gen] are the slots any config varies in generation
-    /// gen (gen=0 n, 1 m, 2 u, ...). Only [0, n_generations()) are populated.
-    /// The aggregate view; per-sector slots live in sector_gem_active_.
+    /// Geminal slots varied by any config of the pool, per generation [0, n_generations()).
     std::array<std::vector<int>, kMaxGen>  geminals_active_pool_;
     /// Delta-integral indices (into delta_spec) referenced by this pool's SI
     /// pairs; empty for SA pools.
@@ -65,29 +62,21 @@ struct Cassette {
     std::vector<std::int8_t>   active_L;               ///< global-L -> is-active in this pool; size n_total_microstates
     std::vector<double>        w_configs;             ///< size n_configs
 
-    /// Runtime SA-only extra determinants: occupation records and constant
-    /// weights for global L in [n_catalog_microstates, n_total_microstates).
-    /// Empty for SI pools and for the default SA pool.
+    /// SA extra determinants, global L in [n_catalog_microstates, n_total_microstates), constant weights.
     std::vector<Microstate>    extra_microstates;
     std::vector<double>        extra_weights;
 
-    /// Per-run-sector partition of the pool's configs: sector_config_pos[s] holds
-    /// the positions into K_indices/K_weights whose config belongs to run sector s.
-    /// Installed via install_sector_partition; a declared sector may hold no positions.
+    /// Positions into K_indices/K_weights of run sector s's configs (may be empty).
     std::vector<std::vector<int>>  sector_config_pos;
 
-    /// Per-run-sector active geminal slots: sector_gem_active_[s][gen] are the
-    /// slots sector s's configs vary in generation gen. Empty for a declared
-    /// sector with no SA configs. Installed via install_sector_partition.
+    /// Geminal slots varied by sector s's configs in generation gen.
     std::vector<std::array<std::vector<int>, kMaxGen>>  sector_gem_active_;
 
     /// max over declared sectors of n_generations; -1 = read the catalog's
     /// active-sector count instead.
     int  n_generations_agg_ = -1;
 
-    /// Global config id -> position in K_indices, over the span the ids cover:
-    /// local_of_[K - K_lo_], -1 for a config outside this cassette. Built in
-    /// make_cassette.
+    /// Position of global config K in K_indices = local_of_[K - K_lo_], -1 outside the cassette.
     int                K_lo_ = 0;
     std::vector<int>   local_of_;
 
@@ -98,10 +87,8 @@ struct Cassette {
         return local_of_[off];
     }
 
-    /// C_L[L] = weight of microstate L in config K, as a function of fons.
-    /// Defined on config_microstate_writes(K); entries outside that window keep
-    /// whatever the buffer held. The buffer grows to the catalog microstate count
-    /// if it is shorter. A null fon_cache evaluates each FON factor directly.
+    /// C_L = weight of L in config K at fons, written on config_microstate_writes(K) only (buffer grown to
+    /// the microstate count); null fon_cache evaluates factors directly.
     void compute_C_L(int K, const FONSnapshot& fons,
                      std::vector<double>& C_L,
                      const double* fon_cache = nullptr) const;
@@ -116,9 +103,7 @@ struct Cassette {
                                      const FONSnapshot& fons,
                                      std::vector<double>& d2C_mixed) const;
 
-    /// Diagonal H[K,K] dependencies of config K: the microstate-write indices
-    /// (global L) and, via diag_deps, also the per-generation geminal-read slots.
-    /// Both views point into the mapped blob (process lifetime).
+    /// Microstates (global L) of H[K,K]; diag_deps adds the geminal reads. Views into the mapped blob.
     IntSpan      config_microstate_writes(int K) const;
     DiagDepsView diag_deps(int K) const;
     /// Catalog record for L < n_catalog_microstates, runtime extra determinant beyond.
@@ -156,9 +141,8 @@ struct Cassette {
     coupling::PairValues pair_values(long long p, std::vector<int64_t>& scratch) const {
         return catalog_.pair_values(p, scratch);
     }
-    /// fon_idx()[k] and fon_slot_idx()[k] are row ids into fon_pool()/fon_slot_pool(),
-    /// all numbered over the whole catalog. fon_win() holds the value rows' FON windows
-    /// as absolute fon_idx offsets, rebased to the catalog's bound sector.
+    /// fon_idx/fon_slot_idx: catalog-wide row ids into fon_pool/fon_slot_pool; fon_win: absolute fon_idx
+    /// offsets of the value rows, rebased to the bound sector.
     const FonFactor*              fon_pool() const;
     int                           n_fon_pool() const;
     const int*                    fon_idx() const { return catalog_.fon_idx(catalog_.base); }
@@ -166,9 +150,7 @@ struct Cassette {
     const FonSlot* fon_slot_pool() const { return catalog_.fon_slot_pool(catalog_.base); }
     const int*     fon_slot_idx()  const { return catalog_.fon_slot_idx(catalog_.base); }
 
-    /// Global per-family DISTINCT-row pools, nullptr when the variant has no terms
-    /// of that family. FOCK and ERI are column-decomposed into idx/val sub-pools
-    /// plus a per-row pack.
+    /// Distinct-row pools per family (null if absent); FOCK and ERI split into idx/val parts and a row pack.
     const coupling::FockIdxPart* fock_idxpart() const { return catalog_.fock_idxpart(catalog_.base); }
     const coupling::ValRow*      fock_valpart() const { return catalog_.fock_valpart(catalog_.base); }
     const coupling::EriIdxPart*  eri_idxpart()  const { return catalog_.eri_idxpart(catalog_.base); }
@@ -186,9 +168,8 @@ struct Cassette {
     std::pair<int64_t, int64_t> rdm_row(int K) const { return catalog_.rdm_row(K); }
     /// Config K of the partner of rdm_elems row r.
     int rdm_partner(int64_t r) const { return catalog_.rdm_partner(r); }
-    /// Evaluate one rdm_elems row's cells into positions p*N_active + q and the
-    /// p != q mirrors; `out` must hold 2 * cell_n. Returns how many were written.
-    /// A null fon_cache evaluates each FON factor directly.
+    /// One rdm_elems row into positions p*N_active + q and their p != q mirrors (`out` holds 2 cell_n);
+    /// returns the count written.
     int compute_RDM_cells(int64_t cell_off, int cell_n, const FONSnapshot& fons, int N_active,
                           RdmCell* out, const double* fon_cache = nullptr) const;
 
@@ -210,10 +191,7 @@ struct Cassette {
         return total;
     }
 
-    /// Install the multi-sector partition: positions[s] = positions into K_indices
-    /// belonging to run sector s (empty allowed); n_gen_per_sector[s] = that
-    /// sector's generation count. Rebuilds the per-sector active-geminal tables;
-    /// the whole-pool aggregate is untouched.
+    /// Multi-sector partition (positions and generation count per run sector) and its per-sector geminal tables.
     void install_sector_partition(std::vector<std::vector<int>> positions,
                                   const std::vector<int>&      n_gen_per_sector);
 
@@ -270,10 +248,7 @@ struct Cassette {
 /// its sector's first row. Settled when the cassette was built.
 SelectorDemand selector_demand(const Cassette& cassette);
 
-/// Builds a Cassette over K_indices from catalog. SA role unions each config's
-/// diagonal H[K,K] dependencies; SI role adds every pairwise off-diagonal
-/// H[K_i,K_j] dependency. extra_microstates/extra_weights append runtime
-/// SA-only determinants beyond the catalog (empty for SI pools).
+/// Cassette over K_indices: SA unions the H[K,K] dependencies, SI adds those of H[K_i,K_j]; extras are SA-only.
 Cassette make_cassette(Catalog                 catalog,
                        std::vector<int>          K_indices,
                        std::vector<double>       K_weights,
@@ -281,14 +256,8 @@ Cassette make_cassette(Catalog                 catalog,
                        std::vector<Microstate>   extra_microstates = {},
                        std::vector<double>       extra_weights     = {});
 
-/// Run-wide active set. Indices are GLOBAL catalog L; no remap.
-///
-///   sa_active          = sa_cassette.microstates_active
-///   si_sa_active       = sort_unique(sa_active U_e si_cassettes[e].microstates_active)
-///   referenced_bitmask = sort_unique{ alpha_bitmask(L), beta_bitmask(L)
-///                                     : L in si_sa_active }       (<= 2^M)
-///
-/// si_sa_active is fixed at construction.
+/// Run-wide sets in global L: si_sa_active = SA U all SI microstates (fixed at construction),
+/// referenced_bitmask = their alpha/beta bitmasks (sorted, unique).
 struct CallSheet {
     std::vector<int>  sa_active;
     std::vector<int>  si_sa_active;

@@ -90,9 +90,7 @@ bool sa_energies_ready(const studio::Cassette& sa_cassette, const std::vector<do
     return !sa_micro.empty() && std::abs(E_L[sa_micro.front()]) >= constants::ENERGY_THRESHOLD;
 }
 
-/// Effective FON for every active orbital, exact from the SA ensemble:
-///   f_i = (1/2) * [ sum_K w_K * sum_L C_L^(K)(fons) * (alpha[i] + beta[i])
-///                 + sum_e w_e^extra * (alpha[i] + beta[i]) ]
+/// f_i = 1/2 [sum_K w_K sum_L C_L^(K)(n) (alpha_i + beta_i) + sum_e w_e^extra (alpha_i + beta_i)].
 static void compute_all_f_eff(const studio::Cassette&                 sa_cassette,
                               const std::vector<studio::FONSnapshot>& fon_state,
                               std::vector<double>&                    f_eff) {
@@ -262,10 +260,8 @@ void build_jk_cache(
     // jk.K() is not (mu i|nu i) then.
     const bool wcombine  = functional.is_x_lrc() && jk.get_wcombine();
     const bool have_K    = jk.get_do_K() && !wcombine;
-    // K(c_i c_i^T) = (mu i|nu i): a plain 4-index exchange contraction over the
-    // n_active active-orbital densities. A Fock build without exact exchange never
-    // computes it (have_K false), so it is built here as its own K-only pass: J
-    // off, K on, one rank-1 density per active column.
+    // K(c_i c_i^T) = (mu i|nu i) for the pair ERIs; without exact exchange in the Fock it is a K-only pass
+    // over the active columns.
     const bool supplement_K = pair_k_demand && !have_K && !wcombine;
     if (supplement_K) {
         C_left.clear();
@@ -338,9 +334,7 @@ void build_jk_cache(
         if (have_wK) wK_at_c_occ = jk.wK()[c_occ_slot];
         else         wK_at_c_occ.reset();
 
-        // G_out = 2 J - alpha K - beta wK, K/wK terms present only where the
-        // functional needs them; wcombine folds K into wK at coefficient -1,
-        // skipping the separate K term.
+        // G_out = 2 J - alpha K - beta wK (wcombine: K folded into wK).
         G_out->zero();
         G_out->axpy(2.0, J_at_c_occ);
         if (functional.is_x_hybrid() && !(have_wK && jk.get_wcombine())) {
@@ -488,17 +482,8 @@ void build_sa_focks_MO(
     const bool needs_xc = functional.needs_xc();
     const FockExchangePolicy pol = fock_exchange_policy(reel, functional, jk);
 
-    // F_L^sigma is an integer-weighted sum of a fixed AO-matrix set (nA = n_active,
-    // x = pol.k_scale, b = pol.wk_scale) that does not depend on L or on spin:
-    //   slot 0             H + 2 J_core - x K_core - b wK_core   weight 1
-    //   slot 1 + i         J_act[i]                              weight na_i + nb_i
-    //   slot 1 + nA + i    K_act[i]                              weight -x n_i^sigma
-    //   slot 1 + 2nA + i   wK_act[i]                             weight -b n_i^sigma
-    // C^T (sum_s w_s M_s) C = sum_s w_s (C^T M_s C): the MO diagonal and active
-    // rows of every microstate are the same weighted sum of the slots' transforms.
-    // K slots exist whenever plain exchange was built, whether or not the Fock applies
-    // it: their MO diagonal is the pair-ERI source (pk|pk). fill_coef weighs them by
-    // pol.apply_K, so a Fock without exact exchange reads them at weight zero.
+    // F_L^s = 1 (H + 2 J_core - x K_core - b wK_core) + sum_i [(na_i + nb_i) J_act[i] - x n^s_i K_act[i]
+    // - b n^s_i wK_act[i]], so C^T F_L^s C sums the slot transforms; K slots also give (pk|pk).
     const bool have_K_slots = !reel.K_act.empty();
     const int slot_J  = 1;
     const int slot_K  = slot_J + n_active;
@@ -518,19 +503,12 @@ void build_sa_focks_MO(
     std::vector<double> act_scratch(
         need_full_diag ? 0 : static_cast<size_t>(n_active) * N);
 
-    // Windowed transform reads the core block of the MO diagonal only as its sum,
-    // tr(D_core M), with D_core = C_core C_core^T over the same MOs the transform
-    // uses. Ncore == 0 leaves the core trace zero and D_core unread.
+    // Windowed transform: core block of the MO diagonal as tr(D_core M) (zero at Ncore == 0).
     const double* Dcp =
         (!need_full_diag && Ncore > 0) ? D_core->pointer(0)[0] : nullptr;
 
-    // MO diagonal_q = sum_mu C[mu,q] (M C)[mu,q] over the first diag_cols MO columns,
-    // active rows = C_active^T (M C) over the MO columns [mo_lo, mo_lo + mo_width); the
-    // off-diagonal bulk is never materialized. A slot the microstate Fock reads at weight
-    // zero is a pair-ERI source alone: its diagonal is wanted over the core and active
-    // columns only, and its active rows not at all.
-    // need_full_diag=false: active rows are the n_active x nso half-transform C_active^T M
-    // projected onto that window; its active diagonal entries sit at column act_col + i.
+    // diag_q = sum_mu C[mu,q] (M C)[mu,q] over diag_cols, active rows = C_act^T M C over [mo_lo, mo_lo + mo_width);
+    // a zero-weight slot gives only the core/active diagonal (pair ERIs).
     auto transform_slot = [&](int slot, const SharedMatrix& M, int diag_cols, bool want_arows) {
         double** Mp = M->pointer(0);
         double* arows = slot_arows.data() + static_cast<size_t>(slot) * n_active * mo_width;
@@ -580,9 +558,7 @@ void build_sa_focks_MO(
 
     std::vector<double> w_ab(n_active);
 
-    // Every (L, spin) output is the same weighted sum of the same slot transforms:
-    //   Out(2 nc x W) = Coef(2 nc x n_slot) Slot(n_slot x W),  W = mo_width or arow_w,
-    //   row 2*j = alpha, row 2*j+1 = beta.
+    // Out(2 nc x W) = Coef(2 nc x n_slot) Slot(n_slot x W); row 2j = alpha, 2j + 1 = beta.
     const int    nL     = static_cast<int>(microstate_Ls.size());
     const size_t arow_w = static_cast<size_t>(n_active) * mo_width;
     const int    n_act2 = n_active * n_active;
@@ -610,10 +586,8 @@ void build_sa_focks_MO(
             for (int i = 0; i < n_active; ++i) c[slot_wK + i] = -pol.wk_scale * w_s[i];
     };
 
-    // Read the Fock trace off the diagonal: D_L^sigma = D_core + sum_i n_i c_i c_i^T gives
-    // tr(D_L^sigma F_L^sigma) = sum_{k<Ncore} diag[k] + sum_i n_i diag[Ncore+i]. Windowed: the
-    // core sum is the slot-weighted core trace, the active diagonal comes off the active rows,
-    // and Fdiag stays zero outside the active block.
+    // tr(D_L^s F_L^s) = sum_{k<Ncore} diag[k] + sum_i n_i diag[Ncore+i]; windowed, the core sum is the
+    // slot-weighted core trace and Fdiag is zero outside the active block.
     auto emit_spin = [&](int row, const double* w_s, double* Fdiag, double* Farows) {
         std::copy(arow_stage.begin() + static_cast<size_t>(row) * arow_w,
                   arow_stage.begin() + static_cast<size_t>(row + 1) * arow_w, Farows);
@@ -752,9 +726,7 @@ void fill_missing_si_focks(
                               xc, Ca_full, active_mo, reel.C_L, /*need_diag=*/false,
                               /*mo_lo=*/Ncore, /*mo_width=*/n_active, /*want_v_acc=*/false);
 
-    // Local D_core over Ca_full (not reel.D_core, built from the live Ca_).
-    // Stored in temp_buffer; the windowed transform below (need_full_diag=false)
-    // leaves it unwritten.
+    // D_core over Ca_full in temp_buffer (reel.D_core belongs to the live Ca_).
     SharedMatrix D_core;
     if (Ncore > 0) {
         const int N  = Ca_full->rowspi()[0];
@@ -836,15 +808,8 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
     std::vector<int>    n_alpha(n_active), n_beta(n_active);
     std::vector<double> W_diag_a(n_active), W_diag_b(n_active);
 
-    // REKS coupling Fock: per microstate L, accumulate block-weighted F_MO_L rows,
-    // weights from C_L, occupations n_a/n_b, and effective FON f_eff (omf=1-f_eff):
-    //   active diag (i)      : 0.5 C_L n_s[i]/f_eff[i]                 * F_diag_s
-    //   core-active (c,i)    : 0.5 C_L (1-n_s[i])/omf[i]              * F_arows_s[i][c]
-    //   active-virt (i,v)    : 0.5 C_L n_s[i]/f_eff[i]                * F_arows_s[i][v]
-    //   active-active (i<j)  : C_L (n_s[i]-n_s[j]) sign(f_eff[i]-f_eff[j]) * F_arows_s[i][aj]
-    // summed over spin s in {a,b}. Singular 1/f_eff and 1/omf gated at FON_THRESHOLD.
-    //
-    // L ranges over sa_cassette.microstates(); C_L is zero outside that set.
+    // Coupling Fock, sum over L, s: ii 0.5 C_L n_s/f F; ci 0.5 C_L (1 - n_s)/(1 - f) F[i][c]; iv 0.5 C_L n_s/f F[i][v];
+    // i<j C_L (n_s[i] - n_s[j]) sign(f_i - f_j) F[i][aj]; 1/f and 1/(1 - f) gated at FON_THRESHOLD.
     for (int L : sa_cassette.microstates()) {
         const auto&   micro = sa_cassette.microstate(L);
         const double  Cl    = C_L[L];
@@ -863,9 +828,7 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
             W_diag_b[i] = (f_eff[i] > constants::FON_THRESHOLD)
                               ? 0.5 * Cl * n_beta[i]  / f_eff[i] : 0.0;
         }
-        // Bulk off-diagonal blocks (core-core, virt-virt, core-virt) are read at
-        // the uniform weight 0.5*C_L; their L-sum is 0.5 * F_acc_MO (added once
-        // after this loop), not accumulated per-L here.
+        // Core-core, virt-virt and core-virt blocks are 0.5 F_acc_MO, added after the loop.
 
         // Active diagonal
         for (int i = 0; i < n_active; ++i) {
@@ -976,17 +939,8 @@ void compute_gamma_vectors(int                        Ncore,
         return {sa_cassette.microstate(L).alpha[act], sa_cassette.microstate(L).beta[act]};
     };
 
-    // Diagonal of the 2e orbital Hessian on the pair (i,j), SA-averaged over the
-    // microstates with weight C_L. Setting r2 = r1 in the A2e of
-    // compute_orbital_hessian_exact collapses its ERIs onto the pair quantities
-    // held here, (ij|ij) = K_ij and (ii|jj) = J_ij, so with dna = na_i - na_j and
-    // dnb = nb_i - nb_j:
-    //   coul = K_ij,  exch = x_alpha (J_ij + K_ij) / 2
-    //   gamma_ij = 2 sum_L C_L [ (dna^2 + dnb^2)(coul - exch) + 2 dna dnb coul ]
-    // coul carries full weight for every functional; exact exchange enters the energy
-    // at x_alpha and leaves the curvature scaled the same way. Not represented: the
-    // erf-attenuated exchange of a range-separated functional (no (pp|kk)_omega slot),
-    // and the XC kernel -- the same limits A2e itself carries.
+    // 2e Hessian diagonal (A2e at r2 = r1): gamma_ij = 2 sum_L C_L [(dna^2 + dnb^2)(K_ij - x (J_ij + K_ij)/2)
+    // + 2 dna dnb K_ij], x = x_alpha; no range-separated exchange, no XC kernel.
     auto compute_gamma = [&](int i_loc, int j_loc, double J_ij, double K_ij) -> double {
         const double coul = K_ij;
         const double exch = 0.5 * x_alpha * (J_ij + K_ij);
@@ -1019,9 +973,7 @@ void compute_gamma_vectors(int                        Ncore,
         }
     }
 
-    // Core orbitals carry (na, nb) = (1, 1) in every microstate, so the SA-averaged
-    // coefficients of a core-active pair depend on the active index alone: one core row
-    // fixes them for all of them, and only the pair ERIs vary with c.
+    // Core orbitals are (1, 1) in every microstate: core-active coefficients depend on the active index only.
     gamma_ca.resize(Ncore * n_act);
     if (Ncore > 0) {
         for (int k = 0; k < n_act; ++k) {

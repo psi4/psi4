@@ -127,9 +127,7 @@ class TikhonovPolicy : public IConditioningPolicy {
     double scale_;
 };
 
-/// Composes the conditioning stages in ascending priority order behind the bypass short-circuit:
-/// decision cond(E) <= kappa_bypass returns the identity system with no stage run; above it every
-/// stage refines and the system comes back engaged.
+/// Conditioning stages by priority; cond(E) <= kappa_bypass skips them all (identity system), else engaged.
 class ConditioningChain {
    public:
     ConditioningChain() = default;
@@ -149,10 +147,8 @@ class ConditioningChain {
     double svd_rcond() const { return svd_rcond_; }
     double coeff_norm_max() const { return coeff_norm_max_; }
 
-    /// Decision cond(E): sigma_max/sigma_min from a values-only thin SVD (C_DGESDD) of the RAW,
-    /// unweighted error matrix (es x n). The row-major n x es view IS the column-major es x n
-    /// matrix, copied because DGESDD destroys its input. sigma_min <= 0 or an SVD failure ->
-    /// +inf (engaged is the safe side), never NaN.
+    /// cond(E) = sigma_max/sigma_min of the raw es x n error matrix (C_DGESDD on a copy); +inf if sigma_min <= 0
+    /// or the SVD fails.
     double cond_raw(const DiisView& v) const {
         if (v.n <= 0 || v.err_size <= 0) return 0.0;
         const int m = v.err_size;

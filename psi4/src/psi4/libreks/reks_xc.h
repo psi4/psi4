@@ -50,18 +50,8 @@ class MicrostateXC {
     /// the polarized functional is built here from host->functional()->build_polarized().
     explicit MicrostateXC(std::shared_ptr<VBase> host);
 
-    /// Grid-direct microstate XC. For n_micro microstates (index L) sharing the MO basis
-    /// Ca_full (all nmo columns), computes WITHOUT materializing a per-microstate AO V_xc:
-    ///   - E_xc[L], tr_a[L]=tr(rho^L_a V_xc^L_a), tr_b[L]   (self-trace, grid form);
-    ///   - arows_{a,b}[L] [n_active x mo_width]: active MO rows of C^T V_xc^L C over the
-    ///     MO column window [mo_lo, mo_lo + mo_width), mo_width taken from the arows;
-    ///   - diag_{a,b}[L]  [nmo]: diagonal of C^T V_xc^L C, only when need_diag; left
-    ///     empty otherwise;
-    ///   - V_acc_{a,b} [nbf x nbf]: ONE C_L-weighted AO back-projection Sum_L C_L V_xc^L_{a,b},
-    ///     skipped entirely when the pair is null;
-    ///   - grid_electrons(): quadrature integral of the C_L-weighted total density (grid-electron
-    ///     diagnostic, closed-shell RHO convention).
-    /// occ over the first n_p = Ncore+n_active columns (active contiguous: active_mo[i]=Ncore+i).
+    /// Per L without an AO V_xc^L: E_xc, tr(rho_s V_xc_s), active rows over [mo_lo, mo_lo + mo_width) and diagonal
+    /// (need_diag) of C^T V_xc^L C; V_acc = sum_L C_L V_xc^L if given; grid_electrons() of the weighted density.
     void compute(SharedMatrix Ca_full, int Ncore, int n_active, const std::vector<int>& active_mo,
                  const std::vector<std::vector<double>>& occ_alpha,
                  const std::vector<std::vector<double>>& occ_beta, const std::vector<double>& C_L,

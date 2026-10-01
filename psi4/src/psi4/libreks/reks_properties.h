@@ -29,9 +29,7 @@
 #ifndef REKS_PROPERTIES_H
 #define REKS_PROPERTIES_H
 
-/// @file reks_properties.h
-/// @brief Post-SCF SI state properties: dipole cache, state dipoles, natural
-/// orbitals, and their wavefunction-variable export.
+/// SI state properties: dipoles, natural orbitals and their wavefunction variables.
 
 #include "reks_report.h"
 #include "reks_si_types.h"
@@ -58,9 +56,8 @@ struct SIProperties {
     std::vector<std::array<double, 3>> perm_dipole;   ///< [n_rep], atomic units
     std::vector<std::array<double, 3>> trans_dipole;  ///< [n_pairs], atomic units
     std::vector<double> osc_str;                      ///< [n_pairs]
-    /// Adiabatic 1-RDM tensor, block-row stride n_rep: block [I*n_rep+J]*N_act^2.
-    /// Diagonal (I=J) = permanent state density; off-diagonal (I!=J) = transition
-    /// 1-RDM. Empty when no diabatic RDM.
+    /// Adiabatic 1-RDMs, block (I n_rep + J) N_act^2: state density (I = J), transition (I != J); empty
+    /// without a diabatic RDM.
     std::vector<double> rho_adiab;
 };
 
@@ -88,11 +85,8 @@ SIProperties compute_state_properties(const report::ReportFrame& frame,
 /// Trans dipoles + oscillator strengths.
 void print_state_dipoles(const SIProperties& props, const SIResult& sir);
 
-/// Register SI-module data as wfn variables under "<BASE> K=<K>" (and bare
-/// base when primary_alias). Run sector s qualifies the names for s > 0
-/// ("REKS SECTOR s ..."); s == 0 keeps the byte-stable single-sector names.
-/// Arrays over the config axis (coefficients, Hamiltonian, overlap, diabatic
-/// 1-RDM) are exported from REKS_REPORT_LEVEL 3 up and carry no bare alias.
+/// SI wfn variables "<BASE> K=<K>" (bare too if primary_alias), sector-qualified for s > 0; config-axis
+/// arrays only from REKS_REPORT_LEVEL 3, without alias.
 void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& frame,
                                int K, int s,
                                const SIResult& sir,
@@ -115,10 +109,8 @@ void print_state_natural(const report::ReportFrame& frame,
                          const SIResult& sir,
                          const rdm::DiabaticRdm& rho_diab, int spin2);
 
-/// Register NO data as wfn variables: " K=<K>" per module, " STATE=<k>" per state;
-/// also bare aliases when primary_alias. Run sector s qualifies the names for
-/// s > 0 ("REKS SECTOR s ..."); s == 0 keeps the byte-stable single-sector names.
-/// Exports every state nos carries, i.e. the reported states.
+/// Natural-orbital wfn variables " K=<K>" and " STATE=<k>" of the reported states (bare too if
+/// primary_alias), sector-qualified for s > 0.
 void register_natural_wfn_variables(Wavefunction& wfn, const report::ReportFrame& frame,
                                     int K, int s,
                                     const StateNaturalOrbitals& nos,

@@ -79,9 +79,7 @@ DipoleIntegralCache build_dipole_integral_cache(const report::ReportFrame& frame
     int nso = C->rowspi()[0];
     int nmo = C->colspi()[0];
 
-    // Each axis is half-transformed onto the core+active columns of C (contiguous
-    // prefix [0, n_occ)) and contracted back over those columns only; the full MO
-    // dipole is never formed.
+    // Dipole per axis over the occupied MO columns [0, n_occ) only.
     const int n_occ = frame.active.empty() ? frame.Ncore : frame.active.back() + 1;
     double** Cp_d = C->pointer(0);
     std::vector<double> T(static_cast<size_t>(nso) * n_occ);
@@ -340,10 +338,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
         record("SSR DIFFERENCE DIPOLES", ddm);
     }
 
-    // Cross-state diabatic 1-RDM rho^(KL), K/L over config space. Row j is
-    // [flat index (K*n + L)*N_act^2 + p*N_act + q, value], exact in double up to 2^53
-    // (far above n^2*N_act^2). Exported nonzeros only; the catalog's declared cells can
-    // vanish exactly at a given FON snapshot.
+    // Diabatic 1-RDM rho^(KL) nonzeros as rows [(K n + L) N_act^2 + p N_act + q, value].
     if (export_config_space && reks::studio::has_diabatic_rdm(frame.catalog)) {
         const size_t N2 = static_cast<size_t>(rho_diab.n_active) * rho_diab.n_active;
         size_t nnz = 0;
@@ -393,9 +388,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
         record("REKS NCORE", ncore_mat);
     }
 
-    // Per generation: FON array (ng) + META array (3 rows: scheme, orb_p, orb_q),
-    // from this run sector's SI-relaxed FON snapshot; geminal templates are
-    // variant-global.
+    // Per generation: SI-relaxed FONs of this sector and META rows (scheme, orb_p, orb_q).
     {
         const int ng = frame.sa_cassette.n_geminals();
         const reks::studio::FONSnapshot& si_fons = frame.reel.fon_state[s];
@@ -545,9 +538,7 @@ void print_state_natural(const report::ReportFrame& frame,
     for (int k = 0; k < n_rep; ++k) {
         outfile->Printf("\n      SSR state %d:\n", k);
 
-        // Column display order: (MO, natural orbital) pairs are claimed in order of
-        // decreasing |c|, putting the dominant coefficients on the diagonal. Ties
-        // keep row-major order (reproducible).
+        // Columns ordered by greedy decreasing |c| (dominant coefficients on the diagonal, ties row-major).
         std::vector<int> col_order(N);
         {
             const double* blk = &nos.orbitals[static_cast<size_t>(k) * N * N];

@@ -45,13 +45,8 @@
 namespace psi {
 namespace reks {
 
-/// @class GVBDIISEngine
-/// @brief GVB-DIIS convergence accelerator for REKS SCF.
-///
-/// Implements the multishell Fock operator F^g and DIIS extrapolation
-/// from Muller, R. P. et al. J. Chem. Phys. 1994, 100, 1226.
-///
-/// Each active orbital is its own shell. Core = 1 shell, virtual = 1 shell.
+/// GVB-DIIS on the multishell Fock F^g (core, each active orbital, virtual = shells).
+/// Muller, R. P. et al. J. Chem. Phys. 1994, 100, 1226.
 class GVBDIISEngine {
    public:
     GVBDIISEngine() : GVBDIISEngine(DiisConfig{}) {}
@@ -60,28 +55,8 @@ class GVBDIISEngine {
           core_(cfg.max_vectors),
           chain_(assemble_conditioning_chain(cfg)) {}
 
-    /// Build multishell Fock F^g in MO basis.
-    ///
-    /// Diagonal: F^g[i][i] = i * level_shift (artificial, 0-based MO index).
-    /// Same-shell off-diag: 0.
-    /// Off-diag pair (i,j), Eq. 3.15b': F^g[i][j] = (A_ij / denom_ij) * gap_ij,
-    ///   A_ij     = F_gen[j][i] - F_gen[i][j]
-    ///   B_ij     = B^{1e}_ij + gamma_ij     active-active, core-active
-    ///   B_ij     = B^{1e}_ij                core-virtual, active-virtual
-    ///   denom_ij = -max(|B_ij|, B_floor)
-    ///   gap_ij   = (j - i) * level_shift
-    /// B^{1e} = -H_diag/2, H_diag from the per-microstate Fock diagonals throughout;
-    /// gamma_ij = gamma_aa / gamma_ca as passed.
-    ///
-    /// @param F_gen           Asymmetric generalized Fock (nmo x nmo)
-    /// @param F_MO_diag_a_L   Per-microstate alpha MO Fock diagonal, [global L][nmo]
-    /// @param F_MO_diag_b_L   Per-microstate beta  MO Fock diagonal, [global L][nmo]
-    /// @param C_L             SA microstate weights, indexed by global L
-    /// @param sa_cassette     Supplies the microstate work list and their occupations
-    /// @param gamma_aa        Two-electron gamma, active-active (empty = off); i<j pair index
-    /// @param gamma_ca        Two-electron gamma, core-active (empty = off); [c*n_act + k]
-    /// @param iteration       SCF iteration number for tagging output
-    /// @return F^g in MO basis (nmo x nmo, symmetric)
+    /// MO F^g (Eq. 3.15b'): F^g[i][i] = i ls, F^g[i][j] = (F_gen[j][i] - F_gen[i][j]) / denom_ij (j - i) ls between
+    /// shells, denom = -max(|-H_diag/2 + gamma|, B_floor) (gamma for aa, ca; empty = off).
     SharedMatrix build_multishell_fock(
         SharedMatrix F_gen,
         const std::vector<std::vector<double>>& F_MO_diag_a_L,
@@ -319,9 +294,7 @@ class GVBDIISEngine {
         return v;
     }
 
-    /// Store F^g (AO) payload with its error vector; the payload mirrors the core ring on the
-    /// slot the store wrote (append, or in-place overwrite once the ring is full).
-    /// Takes ownership of F_g_AO and of error_AO; caller must not write through either afterward.
+    /// Store F^g (AO) and its error in the slot the core ring wrote; takes ownership of both.
     void store(SharedMatrix F_g_AO, std::vector<double> error_AO) {
         DiisCore::StoreResult sr = core_.store(std::move(error_AO));
         if (sr.wrote == static_cast<int>(F_AO_.size()))
@@ -337,10 +310,7 @@ class GVBDIISEngine {
             F_AO_.erase(F_AO_.begin() + dropped);
     }
 
-    /// DIIS extrapolation over the stored F^g (AO) payloads:
-    ///   F^opt = sum_i c_i F^g_AO_i,  c slot-indexed (slots the chain pruned carry c_i = 0).
-    /// Returns nullptr when the core declines to extrapolate: < 2 vectors, < 2 survivors left by
-    /// the conditioning chain, or the coeff-norm guard still trips after the ladder floor.
+    /// F^opt = sum_i c_i F^g_AO_i (pruned slots c_i = 0); nullptr when the core does not extrapolate.
     SharedMatrix extrapolate() {
         auto combine = [this](const std::vector<double>& c) -> SharedMatrix {
             const int n = core_.count();
