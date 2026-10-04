@@ -1,9 +1,9 @@
 
     -----------------------------------------------------------------------
           Psi4: An Open-Source Ab Initio Electronic Structure Package
-                               Psi4 1.12a1.dev436 
+                               Psi4 1.12a1.dev437 
 
-                         Git: Rev {kk/reks.v22} db23281 dirty
+                         Git: Rev {kk/reks.v22} 72b1cd2 dirty
 
 
     D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
@@ -32,9 +32,9 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Sunday, 04 October 2026 11:01PM
+    Psi4 started on: Sunday, 04 October 2026 11:52PM
 
-    Process ID: 78430
+    Process ID: 10119
     Host:       constlike.local
     PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
     Memory:     500.0 MiB
@@ -146,7 +146,7 @@ compare_values([si_wfn.get_config_energy(k) for k in range(H.shape[0])], np.diag
 
 mol = h4_chain([0.0, 1.5, 3.1, 4.5])
 e_sa, wfn = reks("GVB-DIIS ORB", "closed", {"reks_report_level": 3})
-mu_ssr = variable("SSR PERMANENT DIPOLES").np / constants.dipmom_au2debye
+mu_ssr = variable("SSR PERMANENT DIPOLES").np
 mu_nuc = np.array([mol.nuclear_dipole()[i] for i in range(3)])
 dipole_ints = [m.np for m in core.MintsHelper(wfn.basisset()).ao_dipole()]
 occupations = variable("SSR NATURAL OCCUPATIONS").np
@@ -157,14 +157,14 @@ for k in range(mu_ssr.shape[0]):
     compare_values(4.0, occupations[k].sum(), 10, f"uneven chain: state {k} occupations")  #TEST
     compare_values(mu_k, mu_ssr[k], 8, f"uneven chain: state {k} dipole")  #TEST
 compare_values(True, np.abs(mu_ssr[:, 2]).max() > 1.0e-2, "uneven chain: nonzero dipoles")  #TEST
-compare_values([-0.0993396511, -0.0539946272, -1.2571814797], variable("SSR PERMANENT DIPOLES").np[:3, 2], 5,  #TEST
+compare_values([-0.0390832260, -0.0212431209, -0.4946132525], variable("SSR PERMANENT DIPOLES").np[:3, 2], 5,  #TEST
                "uneven chain: mu_z of states 0-2 [D]")  #TEST
 --------------------------------------------------------------------------
   Threads set to 1 by Python driver.
 
-Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/
+Scratch directory: /tmp/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_closed.npy> to </Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy> for internal processing
+ Copying restart file <h4_closed.npy> to </tmp/output.default.10119.180.npy> for internal processing
    => Libint2 <=
 
     Primary   basis highest AM E, G, H:  6, 6, 3
@@ -173,7 +173,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike.local
-*** at Sun Oct  4 23:01:53 2026
+*** at Sun Oct  4 23:52:38 2026
 
    => Loading Basis Set <=
 
@@ -404,7 +404,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Keyword: BASIS
     atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy, no projection.
+  Reading orbitals from file /tmp/output.default.10119.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -1563,15 +1563,15 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
 
 Computation Completed
 
-*** tstop() called on constlike.local at Sun Oct  4 23:01:53 2026
+*** tstop() called on constlike.local at Sun Oct  4 23:52:39 2026
 Module time:
-	user time   =       0.70 seconds =       0.01 minutes
-	system time =       0.02 seconds =       0.00 minutes
-	total time  =          0 seconds =       0.00 minutes
+	user time   =       0.69 seconds =       0.01 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       0.70 seconds =       0.01 minutes
-	system time =       0.02 seconds =       0.00 minutes
-	total time  =          0 seconds =       0.00 minutes
+	user time   =       0.69 seconds =       0.01 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
     closed GVB-DIIS ORB: E_SA.............................................................PASSED
     closed GVB-DIIS ORB: bonding FONs.....................................................PASSED
     closed GVB-DIIS ORB: SSR energies 2S=0................................................PASSED
@@ -1580,9 +1580,9 @@ Total time:
     closed GVB-DIIS ORB: iterations.......................................................PASSED
   Threads set to 1 by Python driver.
 
-Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/
+Scratch directory: /tmp/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_closed.npy> to </Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy> for internal processing
+ Copying restart file <h4_closed.npy> to </tmp/output.default.10119.180.npy> for internal processing
    => Libint2 <=
 
     Primary   basis highest AM E, G, H:  6, 6, 3
@@ -1591,7 +1591,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike.local
-*** at Sun Oct  4 23:01:54 2026
+*** at Sun Oct  4 23:52:39 2026
 
    => Loading Basis Set <=
 
@@ -1822,7 +1822,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Keyword: BASIS
     atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy, no projection.
+  Reading orbitals from file /tmp/output.default.10119.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -2981,14 +2981,14 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
 
 Computation Completed
 
-*** tstop() called on constlike.local at Sun Oct  4 23:01:54 2026
+*** tstop() called on constlike.local at Sun Oct  4 23:52:39 2026
 Module time:
-	user time   =       0.69 seconds =       0.01 minutes
-	system time =       0.02 seconds =       0.00 minutes
+	user time   =       0.68 seconds =       0.01 minutes
+	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.43 seconds =       0.02 minutes
-	system time =       0.04 seconds =       0.00 minutes
+	user time   =       1.40 seconds =       0.02 minutes
+	system time =       0.03 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     closed GVB-DIIS CFM: E_SA.............................................................PASSED
     closed GVB-DIIS CFM: bonding FONs.....................................................PASSED
@@ -2998,9 +2998,9 @@ Total time:
     closed GVB-DIIS CFM: iterations.......................................................PASSED
   Threads set to 1 by Python driver.
 
-Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/
+Scratch directory: /tmp/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_opening.npy> to </Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy> for internal processing
+ Copying restart file <h4_opening.npy> to </tmp/output.default.10119.180.npy> for internal processing
    => Libint2 <=
 
     Primary   basis highest AM E, G, H:  6, 6, 3
@@ -3009,7 +3009,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike.local
-*** at Sun Oct  4 23:01:54 2026
+*** at Sun Oct  4 23:52:39 2026
 
    => Loading Basis Set <=
 
@@ -3289,7 +3289,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Keyword: BASIS
     atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy, no projection.
+  Reading orbitals from file /tmp/output.default.10119.180.npy, no projection.
 
   REKS READ: transporting FON [1.7844230578467117, 1.4909257645073877] from saved wavefunction
   REKS READ: transporting REKS M_FON [1.99999999, 1.99999999] from saved wavefunction
@@ -10794,10 +10794,10 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
 
 Computation Completed
 
-*** tstop() called on constlike.local at Sun Oct  4 23:01:55 2026
+*** tstop() called on constlike.local at Sun Oct  4 23:52:40 2026
 Module time:
-	user time   =       0.73 seconds =       0.01 minutes
-	system time =       0.07 seconds =       0.00 minutes
+	user time   =       0.76 seconds =       0.01 minutes
+	system time =       0.08 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
 	user time   =       2.20 seconds =       0.04 minutes
@@ -10811,9 +10811,9 @@ Total time:
     opening TRAH: iterations..............................................................PASSED
   Threads set to 1 by Python driver.
 
-Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/
+Scratch directory: /tmp/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_opening.npy> to </Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy> for internal processing
+ Copying restart file <h4_opening.npy> to </tmp/output.default.10119.180.npy> for internal processing
    => Libint2 <=
 
     Primary   basis highest AM E, G, H:  6, 6, 3
@@ -10822,7 +10822,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike.local
-*** at Sun Oct  4 23:01:55 2026
+*** at Sun Oct  4 23:52:40 2026
 
    => Loading Basis Set <=
 
@@ -11053,7 +11053,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Keyword: BASIS
     atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy, no projection.
+  Reading orbitals from file /tmp/output.default.10119.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -12213,13 +12213,13 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
 
 Computation Completed
 
-*** tstop() called on constlike.local at Sun Oct  4 23:01:56 2026
+*** tstop() called on constlike.local at Sun Oct  4 23:52:41 2026
 Module time:
-	user time   =       0.76 seconds =       0.01 minutes
+	user time   =       0.73 seconds =       0.01 minutes
 	system time =       0.02 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       3.00 seconds =       0.05 minutes
+	user time   =       2.96 seconds =       0.05 minutes
 	system time =       0.13 seconds =       0.00 minutes
 	total time  =          3 seconds =       0.05 minutes
     opening GVB-DIIS ORB: E_SA............................................................PASSED
@@ -12230,9 +12230,9 @@ Total time:
     opening GVB-DIIS ORB: iterations......................................................PASSED
   Threads set to 1 by Python driver.
 
-Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/
+Scratch directory: /tmp/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_opening.npy> to </Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy> for internal processing
+ Copying restart file <h4_opening.npy> to </tmp/output.default.10119.180.npy> for internal processing
    => Libint2 <=
 
     Primary   basis highest AM E, G, H:  6, 6, 3
@@ -12241,7 +12241,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike.local
-*** at Sun Oct  4 23:01:56 2026
+*** at Sun Oct  4 23:52:41 2026
 
    => Loading Basis Set <=
 
@@ -12472,7 +12472,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Keyword: BASIS
     atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy, no projection.
+  Reading orbitals from file /tmp/output.default.10119.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -13646,15 +13646,15 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
 
 Computation Completed
 
-*** tstop() called on constlike.local at Sun Oct  4 23:01:57 2026
+*** tstop() called on constlike.local at Sun Oct  4 23:52:43 2026
 Module time:
-	user time   =       1.35 seconds =       0.02 minutes
-	system time =       0.02 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	user time   =       1.37 seconds =       0.02 minutes
+	system time =       0.03 seconds =       0.00 minutes
+	total time  =          2 seconds =       0.03 minutes
 Total time:
-	user time   =       4.39 seconds =       0.07 minutes
+	user time   =       4.36 seconds =       0.07 minutes
 	system time =       0.16 seconds =       0.00 minutes
-	total time  =          4 seconds =       0.07 minutes
+	total time  =          5 seconds =       0.08 minutes
     opening GVB-DIIS CFM: E_SA............................................................PASSED
     opening GVB-DIIS CFM: bonding FONs....................................................PASSED
     opening GVB-DIIS CFM: SSR energies 2S=0...............................................PASSED
@@ -13663,9 +13663,9 @@ Total time:
     opening GVB-DIIS CFM: iterations......................................................PASSED
   Threads set to 1 by Python driver.
 
-Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/
+Scratch directory: /tmp/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_open.npy> to </Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy> for internal processing
+ Copying restart file <h4_open.npy> to </tmp/output.default.10119.180.npy> for internal processing
    => Libint2 <=
 
     Primary   basis highest AM E, G, H:  6, 6, 3
@@ -13674,7 +13674,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike.local
-*** at Sun Oct  4 23:01:57 2026
+*** at Sun Oct  4 23:52:43 2026
 
    => Loading Basis Set <=
 
@@ -13905,7 +13905,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Keyword: BASIS
     atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy, no projection.
+  Reading orbitals from file /tmp/output.default.10119.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -15064,13 +15064,13 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
 
 Computation Completed
 
-*** tstop() called on constlike.local at Sun Oct  4 23:01:58 2026
+*** tstop() called on constlike.local at Sun Oct  4 23:52:43 2026
 Module time:
-	user time   =       0.72 seconds =       0.01 minutes
-	system time =       0.02 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	user time   =       0.68 seconds =       0.01 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       5.14 seconds =       0.09 minutes
+	user time   =       5.07 seconds =       0.08 minutes
 	system time =       0.18 seconds =       0.00 minutes
 	total time  =          5 seconds =       0.08 minutes
     open GVB-DIIS ORB: E_SA...............................................................PASSED
@@ -15081,9 +15081,9 @@ Total time:
     open GVB-DIIS ORB: iterations.........................................................PASSED
   Threads set to 1 by Python driver.
 
-Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/
+Scratch directory: /tmp/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_open.npy> to </Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy> for internal processing
+ Copying restart file <h4_open.npy> to </tmp/output.default.10119.180.npy> for internal processing
    => Libint2 <=
 
     Primary   basis highest AM E, G, H:  6, 6, 3
@@ -15092,7 +15092,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike.local
-*** at Sun Oct  4 23:01:58 2026
+*** at Sun Oct  4 23:52:43 2026
 
    => Loading Basis Set <=
 
@@ -15323,7 +15323,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Keyword: BASIS
     atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy, no projection.
+  Reading orbitals from file /tmp/output.default.10119.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -16483,13 +16483,13 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
 
 Computation Completed
 
-*** tstop() called on constlike.local at Sun Oct  4 23:01:59 2026
+*** tstop() called on constlike.local at Sun Oct  4 23:52:44 2026
 Module time:
-	user time   =       0.74 seconds =       0.01 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	user time   =       0.73 seconds =       0.01 minutes
+	system time =       0.02 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       5.92 seconds =       0.10 minutes
+	user time   =       5.84 seconds =       0.10 minutes
 	system time =       0.20 seconds =       0.00 minutes
 	total time  =          6 seconds =       0.10 minutes
     open GVB-DIIS CFM: E_SA...............................................................PASSED
@@ -16504,9 +16504,9 @@ Total time:
     SI 2S=0: diag(H)......................................................................PASSED
   Threads set to 1 by Python driver.
 
-Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/
+Scratch directory: /tmp/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file <h4_closed.npy> to </Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy> for internal processing
+ Copying restart file <h4_closed.npy> to </tmp/output.default.10119.180.npy> for internal processing
    => Libint2 <=
 
     Primary   basis highest AM E, G, H:  6, 6, 3
@@ -16515,7 +16515,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike.local
-*** at Sun Oct  4 23:01:59 2026
+*** at Sun Oct  4 23:52:44 2026
 
    => Loading Basis Set <=
 
@@ -16746,7 +16746,7 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
     Keyword: BASIS
     atoms 1-4 entry H          line    26 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g.gbs 
 
-  Reading orbitals from file /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/props_probe/scr/output.default.78430.180.npy, following orbitals to the new
+  Reading orbitals from file /tmp/output.default.10119.180.npy, following orbitals to the new
   geometry (diabatic transport: fixed MO coefficients + block Lowdin).
 
   ==> Integral Setup <==
@@ -17928,14 +17928,14 @@ Scratch directory: /Users/stan/Codebase/psi4_dir/main/_SCRATCHPAD/reks_tests/pro
 
 Computation Completed
 
-*** tstop() called on constlike.local at Sun Oct  4 23:02:00 2026
+*** tstop() called on constlike.local at Sun Oct  4 23:52:45 2026
 Module time:
-	user time   =       0.71 seconds =       0.01 minutes
+	user time   =       0.68 seconds =       0.01 minutes
 	system time =       0.02 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       6.67 seconds =       0.11 minutes
-	system time =       0.23 seconds =       0.00 minutes
+	user time   =       6.56 seconds =       0.11 minutes
+	system time =       0.22 seconds =       0.00 minutes
 	total time  =          7 seconds =       0.12 minutes
     uneven chain: state 0 occupations.....................................................PASSED
     uneven chain: state 0 dipole..........................................................PASSED
@@ -17972,7 +17972,7 @@ Total time:
     uneven chain: nonzero dipoles.........................................................PASSED
     uneven chain: mu_z of states 0-2 [D]..................................................PASSED
 
-    Psi4 stopped on: Sunday, 04 October 2026 11:02PM
-    Psi4 wall time for execution: 0:00:07.22
+    Psi4 stopped on: Sunday, 04 October 2026 11:52PM
+    Psi4 wall time for execution: 0:00:06.93
 
 *** Psi4 exiting successfully. Buy a developer a beer!

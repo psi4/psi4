@@ -71,7 +71,7 @@ for regime in ("opening", "open"):
         compare_values(ssr_ref, variable("SSR ENERGIES").np.ravel(), 5, f"{tag}: SSR energies")  #TEST
         compare_values(osc_ref, variable("SSR OSCILLATOR STRENGTHS").np[0], 5.0e-5,  #TEST
                        f"{tag}: oscillator strengths")  #TEST
-        compare_values(0.0, np.abs(variable("SSR PERMANENT DIPOLES").np).max(), 1.0e-3,  #TEST
+        compare_values(0.0, np.abs(variable("SSR PERMANENT DIPOLES").np).max(), 4.0e-4,  #TEST
                        f"{tag}: permanent dipoles")  #TEST
         compare_values(np.full(len(ssr_ref), 4.0), variable("SSR NATURAL OCCUPATIONS").np.sum(axis=1), 10,  #TEST
                        f"{tag}: natural occupations")  #TEST

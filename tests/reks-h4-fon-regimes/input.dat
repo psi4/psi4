@@ -94,7 +94,7 @@ compare_values([si_wfn.get_config_energy(k) for k in range(H.shape[0])], np.diag
 
 mol = h4_chain([0.0, 1.5, 3.1, 4.5])
 e_sa, wfn = reks("GVB-DIIS ORB", "closed", {"reks_report_level": 3})
-mu_ssr = variable("SSR PERMANENT DIPOLES").np / constants.dipmom_au2debye
+mu_ssr = variable("SSR PERMANENT DIPOLES").np
 mu_nuc = np.array([mol.nuclear_dipole()[i] for i in range(3)])
 dipole_ints = [m.np for m in core.MintsHelper(wfn.basisset()).ao_dipole()]
 occupations = variable("SSR NATURAL OCCUPATIONS").np
@@ -105,5 +105,5 @@ for k in range(mu_ssr.shape[0]):
     compare_values(4.0, occupations[k].sum(), 10, f"uneven chain: state {k} occupations")  #TEST
     compare_values(mu_k, mu_ssr[k], 8, f"uneven chain: state {k} dipole")  #TEST
 compare_values(True, np.abs(mu_ssr[:, 2]).max() > 1.0e-2, "uneven chain: nonzero dipoles")  #TEST
-compare_values([-0.0993396511, -0.0539946272, -1.2571814797], variable("SSR PERMANENT DIPOLES").np[:3, 2], 5,  #TEST
+compare_values([-0.0390832260, -0.0212431209, -0.4946132525], variable("SSR PERMANENT DIPOLES").np[:3, 2], 5,  #TEST
                "uneven chain: mu_z of states 0-2 [D]")  #TEST

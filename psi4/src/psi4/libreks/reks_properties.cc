@@ -298,7 +298,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
         auto pdm = std::make_shared<Matrix>("SSR PERMANENT DIPOLES" + suf, n_rep, 3);
         for (int I = 0; I < n_rep; ++I)
             for (int a = 0; a < 3; ++a)
-                pdm->set(0, I, a, props.perm_dipole[I][a] * pc_dipmom_au2debye);
+                pdm->set(0, I, a, props.perm_dipole[I][a]);
         record("SSR PERMANENT DIPOLES", pdm);
     }
 
@@ -327,8 +327,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
         auto ddm = std::make_shared<Matrix>("SSR DIFFERENCE DIPOLES" + suf, n_rep - 1, 3);
         for (int I = 1; I < n_rep; ++I)
             for (int a = 0; a < 3; ++a)
-                ddm->set(0, I - 1, a,
-                        (props.perm_dipole[I][a] - props.perm_dipole[0][a]) * pc_dipmom_au2debye);
+                ddm->set(0, I - 1, a, props.perm_dipole[I][a] - props.perm_dipole[0][a]);
         record("SSR DIFFERENCE DIPOLES", ddm);
     }
 
