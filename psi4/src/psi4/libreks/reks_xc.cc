@@ -59,8 +59,6 @@ namespace xc {
 
 MicrostateXC::MicrostateXC(std::shared_ptr<VBase> host) : host_(std::move(host)) {
     polarized_ = host_->functional()->build_polarized();
-    if (polarized_->ansatz() != host_->functional()->ansatz())
-        throw PSIEXCEPTION("MicrostateXC: polarized functional ansatz differs from the host functional's.");
 }
 
 std::optional<double> MicrostateXC::grid_electrons() const { return grid_electrons_; }
@@ -150,7 +148,6 @@ void accumulate_microstate_rho_channel(int npoints, int p0, int n_p, int ansatz,
 
 void MicrostateXC::compute(SharedMatrix Ca_full,
                                   int Ncore, int n_active,
-                                  const std::vector<int>& active_mo,
                                   const std::vector<std::vector<double>>& occ_alpha,
                                   const std::vector<std::vector<double>>& occ_beta,
                                   const std::vector<double>& C_L,
@@ -169,8 +166,6 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
 
     const int n_micro = static_cast<int>(occ_alpha.size());
     if (n_micro == 0) { timer_off("REKS: microstate xc"); return; }
-    if (Ca_full->nirrep() != 1) throw PSIEXCEPTION("MicrostateXC::compute: symmetry not supported; REKS runs C1.");
-    if (polarized_->needs_grac()) throw PSIEXCEPTION("MicrostateXC::compute: GRAC not supported.");
 
     const int nbf = host_->basis()->nbf();
     const auto grid = host_->grid();
@@ -182,44 +177,15 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
     const int ansatz = polarized_->ansatz();
     const int max_functions = grid->max_functions();
     const int max_points = grid->max_points();
-    if (Ca_full->rowspi()[0] != nbf)
-        throw PSIEXCEPTION("MicrostateXC::compute: Ca_full row count must equal nbf.");
     // V_acc_a/V_acc_b are shared nbf x nbf AO back-projection accumulators; a null pair
     // drops the whole E1 chain.
     const bool want_e1 = (V_acc_a != nullptr);
-    if ((V_acc_a == nullptr) != (V_acc_b == nullptr))
-        throw PSIEXCEPTION("MicrostateXC::compute: V_acc_a and V_acc_b must both be "
-                           "given or both be null.");
-    if (want_e1 && (V_acc_a->rowspi()[0] != nbf || V_acc_a->colspi()[0] != nbf ||
-                    V_acc_b->rowspi()[0] != nbf || V_acc_b->colspi()[0] != nbf))
-        throw PSIEXCEPTION("MicrostateXC::compute: V_acc must be nbf x nbf.");
     // Projection window: the arows carry MO columns [mo_lo, mo_lo + mo_width).
-    const int mo_width = n_micro > 0 ? arows_a[0]->colspi()[0] : 0;
-    if (mo_lo < 0 || mo_width < 0 || mo_lo + mo_width > nmo)
-        throw PSIEXCEPTION("MicrostateXC::compute: MO window [" + std::to_string(mo_lo) +
-                           ", " + std::to_string(mo_lo + mo_width) + ") outside [0, " +
-                           std::to_string(nmo) + ").");
-    if (need_diag && mo_width != nmo)
-        throw PSIEXCEPTION("MicrostateXC::compute: the MO diagonal is defined over all "
-                           "nmo columns, so need_diag requires the full-row window.");
+    const int mo_width = arows_a[0]->colspi()[0];
     // project_in_block: the MO window equals the active block, so the weighted-AO rows
     // accumulate directly in the nact-wide active basis instead of the nbf-wide AO buffer.
     const bool project_in_block = (mo_lo == Ncore && mo_width == nact);
     const int  acc_w = project_in_block ? nact : nbf;
-    for (int L = 0; L < n_micro; ++L) {
-        if ((int)occ_alpha[L].size() != n_p || (int)occ_beta[L].size() != n_p)
-            throw PSIEXCEPTION("MicrostateXC::compute: occupation length must equal Ncore+n_active.");
-        // arows is overwritten wholesale by the MO projection; it must match this shape exactly.
-        if (arows_a[L]->rowspi()[0] != nact || arows_a[L]->colspi()[0] != mo_width ||
-            arows_b[L]->rowspi()[0] != nact || arows_b[L]->colspi()[0] != mo_width)
-            throw PSIEXCEPTION("MicrostateXC::compute: every arows must be "
-                               "n_active x mo_width.");
-    }
-    // The active-row contraction reads chi columns [Ncore, Ncore+n_active); that requires
-    // the active MOs to be exactly the contiguous block after the core.
-    for (int i = 0; i < n_active; ++i)
-        if (active_mo[i] != Ncore + i)
-            throw PSIEXCEPTION("MicrostateXC::compute: active MOs must be contiguous (active_mo[i]==Ncore+i).");
 
     // Distinct spin strings: each density is accumulated once per block and shared by its channels.
     std::vector<std::vector<double>> string_occ;
@@ -241,12 +207,7 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
     }
     const int n_strings = static_cast<int>(string_occ.size());
 
-    // The core columns carry the same partial sum in every string, accumulated once per block
-    // and seeded into each string; that requires unit core occupations.
-    for (int s = 0; s < n_strings; ++s)
-        for (int i = 0; i < Ncore; ++i)
-            if (string_occ[s][i] != 1.0)
-                throw PSIEXCEPTION("MicrostateXC::compute: core occupations must be 1.0.");
+    // Unit core occupations: the core partial sum is accumulated once per block and seeded into each string.
     const std::vector<double> core_occ(Ncore, 1.0);
 
     // Closed-shell microstate (occ_alpha==occ_beta): beta XC channel equals alpha. Compute alpha
@@ -782,7 +743,7 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
                             }
                         }
                     }
-                }  // end microstates in chunk
+                }
 
                 // meta: sum_d (v_tau w) chi_d_i chi_d_q via Sd[P][i] = v_tau w chi_d[P][Ncore+i] against phi_d;
                 // the diagonal adds (v_tau w) chi_d[P][q]^2 directly.
@@ -857,7 +818,7 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
 
                 flush_stage();
                 sbase += ns;
-            }  // end chunks
+            }
 
             // Full-MO diagonal: V_qq(slice) = 2 sum_{P,d} Vcof[slice][ncof P + d] Z[ncof P + d][q],
             // Z[ncof P + d][q] = chi[P][q] {chi, chix, chiy, chiz}_d[P][q], one GEMM per point chunk.
@@ -890,7 +851,7 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
                 }
             }
 
-            // E1 back-projection of the C_L-weighted AO potential (ONE per block).
+            // E1 back-projection of the C_L-weighted AO potential, once per block.
             for (int sp = 0; want_e1 && sp < 2; ++sp) {
                 double** TapAcc = (sp == 0) ? TapAcc_a : TapAcc_b;
                 double** Vp = (sp == 0) ? V_acc_a_p : V_acc_b_p;
@@ -919,7 +880,7 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
                     }
                 }
             }
-        }  // end blocks
+        }
 
 #pragma omp critical
         {
@@ -933,7 +894,7 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
                 }
             }
         }
-    }  // end omp parallel
+    }
     timer_off(t_grid);
 
     timer_on(t_proj);
@@ -966,7 +927,6 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
         L0 = L1;
     }
 
-    // Closed-shell RHO convention: RHO_A = RHO_B = nq_total.
     const double nq_total = std::accumulate(nqT.begin(), nqT.end(), 0.0);
     grid_electrons_ = nq_total;
 

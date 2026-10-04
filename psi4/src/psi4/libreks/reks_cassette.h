@@ -72,8 +72,7 @@ struct Cassette {
     /// Geminal slots varied by sector s's configs in generation gen.
     std::vector<std::array<std::vector<int>, kMaxGen>>  sector_gem_active_;
 
-    /// max over declared sectors of n_generations; -1 = read the catalog's
-    /// active-sector count instead.
+    /// max over declared sectors of n_generations; -1 = the bound sector's count.
     int  n_generations_agg_ = -1;
 
     /// Position of global config K in K_indices = local_of_[K - K_lo_], -1 outside the cassette.
@@ -93,12 +92,12 @@ struct Cassette {
                      std::vector<double>& C_L,
                      const double* fon_cache = nullptr) const;
     /// dC_L/dx_g and d2C_L/dx_g^2 within generation gen (x = that generation's
-    /// FON). Same output window and sizing rule as compute_C_L.
+    /// FON). Same output window as compute_C_L; dC, d2C hold >= n_catalog_microstates() entries.
     void compute_weight_derivs(int gen, int K, int g, const FONSnapshot& fons,
                                std::vector<double>& dC,
                                std::vector<double>& d2C) const;
     /// d2C_L/dx_{g_i} dx_{g_j} within generation gen, g_i != g_j (0 when equal).
-    /// Same output window and sizing rule as compute_C_L.
+    /// Same output window as compute_C_L; d2C_mixed holds >= n_catalog_microstates() entries.
     void compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
                                      const FONSnapshot& fons,
                                      std::vector<double>& d2C_mixed) const;
@@ -114,8 +113,7 @@ struct Cassette {
     /// is generation-independent). Length n_geminals().
     const GeminalTemplate*  geminal_templates() const;
 
-    /// Catalog dimensions. n_catalog_microstates sizes global-L bookkeeping
-    /// buffers; it is a sizing dimension, not a work-loop bound.
+    /// Catalog dimensions; n_catalog_microstates sizes global-L buffers.
     int n_catalog_microstates() const;
     int n_active_orbitals()     const;
     int n_geminals()            const;   ///< total geminal slots in the catalog, generation-independent
@@ -126,10 +124,7 @@ struct Cassette {
     int scheme()                const;
     int n_orbitals_per_geminal() const;
 
-    /// Off-diagonal SI-Hamiltonian coupling tables: pair coupling records and the
-    /// FON-factor pools they reference. Mapped blob root for KIND-1 offset resolution.
-    const uint8_t* base() const { return catalog_.base; }
-
+    /// Off-diagonal SI coupling tables: pair records and the FON-factor pools they reference.
     /// Pairs of config K as [first, last) in CSR order, partners ascending.
     std::pair<int64_t, int64_t> pair_row(int K) const { return catalog_.pair_row(K); }
     /// Config K of the partner of pair p.
@@ -183,13 +178,6 @@ struct Cassette {
     const std::vector<int>& geminals_active(int s, int gen) const {
         return sector_gem_active_[s][gen];
     }
-    /// Total active FON degrees of freedom.
-    int n_active_geminals() const {
-        int total = 0;
-        for (int gen = 0; gen < n_generations(); ++gen)
-            total += static_cast<int>(geminals_active_pool_[gen].size());
-        return total;
-    }
 
     /// Multi-sector partition (positions and generation count per run sector) and its per-sector geminal tables.
     void install_sector_partition(std::vector<std::vector<int>> positions,
@@ -208,14 +196,8 @@ struct Cassette {
     /// has no def strings or K is out of range.
     const char*       si_config_def(int K) const;
 
-    /// Config index for a display name (case-insensitive); throws if absent.
-    int               config_index_by_name(const std::string& name) const;
-
     /// Active-microstate work list (global L).
     const std::vector<int>& microstates()  const { return microstates_active; }
-    int                     n_microstates_active() const {
-        return static_cast<int>(microstates_active.size());
-    }
     bool active(int L) const { return active_L[L] != 0; }
 
     int n_extra_microstates() const {
@@ -225,8 +207,7 @@ struct Cassette {
         return n_catalog_microstates() + n_extra_microstates();
     }
 
-    /// Declared run-sector count of this pool (1 at construction;
-    /// install_sector_partition may install more).
+    /// Declared run-sector count.
     int n_sectors() const { return static_cast<int>(sector_config_pos.size()); }
     /// Positions into K_indices/K_weights whose config belongs to run sector s.
     const std::vector<int>& sector_config_positions(int s) const {
@@ -245,7 +226,7 @@ struct Cassette {
 };
 
 /// How far this cassette's pairs reach into each selector column, in rows counted from
-/// its sector's first row. Settled when the cassette was built.
+/// its sector's first row.
 SelectorDemand selector_demand(const Cassette& cassette);
 
 /// Cassette over K_indices: SA unions the H[K,K] dependencies, SI adds those of H[K_i,K_j]; extras are SA-only.
@@ -270,7 +251,7 @@ struct CallSheet {
     std::vector<std::pair<int,int>>  eri_pairs;
 };
 
-/// Builds the CallSheet. Pure: depends only on its arguments, does not mutate them.
+/// Builds the CallSheet.
 CallSheet build_call_sheet(const Cassette&              sa_cassette,
                        const std::vector<Cassette>& si_cassettes);
 

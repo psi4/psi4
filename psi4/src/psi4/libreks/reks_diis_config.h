@@ -63,14 +63,14 @@ struct DiisConfig {
     bool   two_level_saturation = true;  ///< per-rotation 2-level eigenvector-angle step bound
 
     // Restart monitors.
-    /// A9 post-hoc verdict (REKS_GVB_ROBUST_VERDICT).
+    /// Post-hoc verdict monitor (REKS_GVB_ROBUST_VERDICT).
     bool   mon_verdict     = true;
-    /// A9 trip ratio (Frobenius gorb): rewind if gorb > rho * max(gorb over the last
+    /// Verdict trip ratio (Frobenius gorb): rewind if gorb > rho * max(gorb over the last
     /// mon_nonmonotone_m iterates) (REKS_DIIS_MON_VERDICT_RHO).
     double verdict_rho     = 1.5;
-    /// Consecutive A9 trips without sufficient decrease -> escalate-restart (REKS_DIIS_MON_VERDICT_STREAK).
+    /// Consecutive verdict trips without sufficient decrease -> escalate-restart (REKS_DIIS_MON_VERDICT_STREAK).
     int    verdict_rewind_streak = 3;
-    /// Iterations after an executed rewind/restart/switch with no A9 verdict (REKS_DIIS_MON_SUPPRESS_WINDOW).
+    /// Iterations after an executed rewind/restart/switch with no verdict (REKS_DIIS_MON_SUPPRESS_WINDOW).
     int    mon_suppress_window = 3;
     /// Depth M of both nonmonotone references: max(gorb over the last M iterates) and
     /// min(E_SA over the last M observations) (REKS_DIIS_MON_NONMONOTONE_M).

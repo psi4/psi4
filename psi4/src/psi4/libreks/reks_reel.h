@@ -41,15 +41,12 @@
 
 namespace psi {
 namespace reks {
-
-class ActiveEriTiles;
-
 namespace studio {
 
 /// Per-run REKS state (FONs, per-L Fock/energy caches, coupling Fock, JK caches, Lagrangians, TRAH
 /// scratch); MO-sized members are sized at the first Fock build.
 struct Reel {
-    /// Owned SCF-MO snapshot (clone/copy of Ca_).
+    /// Owned copy of the SCF MO coefficients.
     SharedMatrix Ca_fock_transform;
 
     /// One FONSnapshot per run sector, index = sector ordinal; each entry's layer
@@ -83,7 +80,7 @@ struct Reel {
     SharedMatrix F_acc_AO;   ///< nso x nso
     SharedMatrix F_acc_MO;   ///< C^T F_acc_AO C (nmo x nmo); sized lazily to nmo
 
-    /// AO Fock buffer, reused each L.
+    /// AO Fock buffer.
     SharedMatrix F_alpha_AO_buffer;
 
     /// Per-L tr(D_s F_s) (incl. tr(D V_xc) with XC) and tr(D_s V_xc_s).
@@ -113,7 +110,7 @@ struct Reel {
     /// tr(D_p H), D_p = D_core + sum_{i in p} c_i c_i^T, per bitmask p < 2^M (referenced ones filled).
     std::vector<double> base_density_e1;
 
-    /// JK cache (lazy: null until first build)
+    /// JK cache; null until first build.
     SharedMatrix              J_core;
     SharedMatrix              K_core;
     SharedMatrix              wK_core;
@@ -121,18 +118,14 @@ struct Reel {
     std::vector<SharedMatrix> K_act;
     std::vector<SharedMatrix> wK_act;
 
-    /// Lagrangians (size catalog.data->n_lagrangian_pairs)
+    /// Lagrangians, size catalog.data->n_lagrangian_pairs.
     std::vector<double> lagrangians;
 
-    /// True after SCF; assemble_F_reks_MO must not run again.
-    bool lagrangians_frozen = false;
-
-    /// Scratch
     SharedMatrix temp_buffer;
     SharedMatrix C_core_buffer;              ///< Ncore cols of Ca (nso x Ncore)
     std::vector<SharedMatrix> c_act_buffer;  ///< one MO column each (nso x 1)
 
-    /// TRAH active-block rotation: run-constant shapes.
+    /// TRAH active-block rotation buffers.
     SharedMatrix trah_K;           ///< antisymmetric K then exp(K_act) in place (n_act x n_act)
     SharedMatrix trah_Ca_act;      ///< gathered active columns of Ca (nso x n_act)
     SharedMatrix trah_Ca_act_rot;  ///< rotated active columns Ca_act * U (nso x n_act)

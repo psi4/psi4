@@ -28,11 +28,8 @@
 
 #pragma once
 
-#include "reks_arch.h"
 #include "reks_cassette.h"
 #include "reks_reel.h"
-
-#include "psi4/libmints/dimension.h"
 
 #include <memory>
 #include <vector>
@@ -113,7 +110,6 @@ void build_microstate_xc(
     psi::SuperFunctional&         functional,
     reks::xc::MicrostateXC*       xc,
     const SharedMatrix&           Ca_full,
-    const std::vector<int>&       active_mo,
     const std::vector<double>&    C_L,
     bool                          need_diag,
     int                           mo_lo,
@@ -122,14 +118,13 @@ void build_microstate_xc(
 
 /// Which exchange terms enter the Fock, and at what scale.
 struct FockExchangePolicy {
-    bool   apply_K  = false;   ///< is_x_hybrid && !reel.K_act.empty() && !wcombine
+    bool   apply_K  = false;   ///< is_x_hybrid && !reel.K_act.empty()
     double k_scale  = 0.0;     ///< functional.x_alpha()
     bool   apply_wK = false;   ///< is_x_lrc && !reel.wK_act.empty()
-    double wk_scale = 0.0;     ///< wcombine ? 1.0 : functional.x_beta()
+    double wk_scale = 0.0;     ///< functional.x_beta()
 };
 FockExchangePolicy fock_exchange_policy(const studio::Reel& reel,
-                                        psi::SuperFunctional& functional,
-                                        psi::JK& jk);
+                                        psi::SuperFunctional& functional);
 
 /// Add the Coulomb pattern to out: out += wJcore*J_core + sum_i wJ[i]*J_act[i].
 /// J_core added only when Ncore>0 and present; wJ has length n_active.
@@ -142,7 +137,7 @@ void add_exchange_pattern(SharedMatrix out, const studio::Reel& reel,
                           int Ncore, int n_active,
                           const FockExchangePolicy& pol, double wKcore, const double* wK);
 
-/// Per L: E_Fa/Fb_L = tr(D F_L) (+ tr(D V_xc)), MO diagonal (all nmo if need_full_diag, else active) and active
+/// Per L: E_Fa/Fb_L = tr(D F_L) (+ tr(D V_xc)), MO diagonal (all MOs if need_full_diag, else active) and active
 /// rows over the build_microstate_xc window of F_L + V_xc^L, active block of F_a - F_b; D_core used windowed.
 void build_sa_focks_MO(
     studio::Reel&                        reel,
@@ -150,7 +145,6 @@ void build_sa_focks_MO(
     const std::vector<int>&              microstate_Ls,
     int                                Ncore,
     psi::SuperFunctional&              functional,
-    psi::JK&                           jk,
     const SharedMatrix&                H,
     const SharedMatrix&                D_core,
     bool                               need_full_diag,
@@ -167,8 +161,6 @@ void fill_missing_si_focks(
     psi::SuperFunctional&              functional,
     reks::xc::MicrostateXC*            xc,
     const SharedMatrix&                Ca_full,
-    const std::vector<int>&            active_mo,
-    psi::JK&                           jk,
     const SharedMatrix&                H);
 
 /// E_L of the cassette's microstates outside the SA set, from the cached per-L Fock/XC scalars and
@@ -191,10 +183,9 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
                         SharedMatrix                       F_reks_MO);
 
 /// 2e Hessian diagonals gamma_aa, gamma_ca = 2 sum_L C_L A2e(L,pq) from the pair ERIs (pp|kk), (pk|pk) in
-/// reel.slot_diag; throws for a wcombine JK (no plain K).
+/// reel.slot_diag (full MO extent).
 void compute_gamma_vectors(int                        Ncore,
                            int                        n_act,
-                           int                        nmo,
                            const studio::Reel&        reel,
                            const studio::Cassette&    sa_cassette,
                            double                     x_alpha,

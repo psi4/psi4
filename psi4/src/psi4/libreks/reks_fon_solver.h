@@ -38,7 +38,7 @@
 #include <algorithm>
 #include <limits>
 #include <vector>
-#include <numeric>
+#include <string>
 
 namespace psi {
 namespace reks {
@@ -58,13 +58,9 @@ struct Config1DNR {
     double grad_tol = 1e-10;
     double energy_tol_factor = 0.0;
     double hess_threshold = 1e-10;
-    bool reject_positive_hess = false;
     bool boundary_masking = false;
     double max_step = 0.5;
     int max_iter = 50;
-    double step_tol = 0.0;
-    bool check_step_convergence = false;
-    bool proportional_fallback = false;
     double fallback_fraction = 0.5;
 
     static Config1DNR post_scf_preset() {
@@ -73,12 +69,9 @@ struct Config1DNR {
         c.grad_tol = 1e-10;
         c.energy_tol_factor = 10.0;
         c.hess_threshold = 1e-12;
-        c.reject_positive_hess = false;
         c.boundary_masking = true;
         c.max_step = 0.5;
         c.max_iter = 50;
-        c.check_step_convergence = false;
-        c.proportional_fallback = true;
         c.fallback_fraction = 0.1;
         return c;
     }
@@ -103,16 +96,13 @@ struct MicroSolverConfig {
     double energy_tol_factor = 0.0;  ///< predicted |dE| < factor*eps*max(1,|E|) (0 = disabled)
 
     double hess_threshold = 1e-10;
-    bool reject_positive_hess = false;
-    bool proportional_fallback = false;  ///< true = -fraction*grad; false = fixed-size SD
-    double fallback_fraction = 0.5;
+    double fallback_fraction = 0.5;      ///< raw-NR fallback step = -fraction*grad
     double max_step = 0.0;               ///< 0 = unlimited
     bool boundary_masking = false;
 
     bool use_line_search = true;         ///< false = raw NR + clamp
     int max_ls_iter = 20;
     double min_eigenvalue = 0.01;        ///< LS-mode eigenvalue floor
-    bool two_pass_ls = true;             ///< Try negative direction on failure
 };
 
 struct MicroSolverResult {
@@ -123,8 +113,7 @@ struct MicroSolverResult {
     std::vector<MicroSolverIterInfo> history;  ///< populated if cfg.collect_history
 };
 
-/// N-dim Newton-Raphson + golden-ratio line search FON solver: drives the
-/// FON state to local-min within a single call.
+/// Box-constrained N-dim FON minimizer: regularized Newton + golden-ratio line search, or raw NR + clamp.
 class FONMicroSolver {
 public:
     explicit FONMicroSolver(int ndim) : ndim_(ndim) {}
@@ -269,7 +258,7 @@ private:
     };
 
     /// Regularized Newton dx = -H_reg^{-1} g via DSYEV; eigenvalues clamped to
-    /// min_eigenvalue. Scalar fast path for N=1.
+    /// min_eigenvalue. Scalar fast path for N=1. Throws if DSYEV fails.
     std::vector<double> compute_newton_step(
         const std::vector<double>& grad,
         const std::vector<double>& hess,
@@ -281,85 +270,55 @@ private:
             return {-grad[0] / h};
         }
 
-        std::vector<double> V(ndim_ * ndim_);
-        for (int i = 0; i < ndim_ * ndim_; ++i) V[i] = hess[i];
-
-        std::vector<double> w(ndim_);
-        int lwork = std::max(3 * ndim_ - 1, 1);
-        std::vector<double> work(lwork);
-        int info = C_DSYEV('V', 'L', ndim_, V.data(), ndim_, w.data(), work.data(), lwork);
-
-        // DSYEV failure: fixed-length steepest descent.
-        if (info != 0) {
-            double gnorm = vec_norm(grad);
-            if (gnorm < 1e-14) return std::vector<double>(ndim_, 0.0);
-            std::vector<double> step(ndim_);
-            double fallback_step = 0.01;
-            for (int i = 0; i < ndim_; ++i) {
-                step[i] = -fallback_step * grad[i] / gnorm;
-            }
-            return step;
-        }
+        std::vector<double> V, w;
+        eigh_hessian(hess, V, w);
 
         for (int i = 0; i < ndim_; ++i) {
             if (w[i] < min_eigenvalue) w[i] = min_eigenvalue;
         }
 
-        // dx = V diag(-1/w) V^T g in the eigenbasis: g_e = V^T g, dx_e = -g_e/w, dx = V dx_e.
-        std::vector<double> g_e(ndim_, 0.0);
-        for (int i = 0; i < ndim_; ++i) {
-            for (int j = 0; j < ndim_; ++j) {
-                g_e[i] += V[j + i * ndim_] * grad[j];
-            }
-        }
-
-        std::vector<double> dx_e(ndim_);
-        for (int i = 0; i < ndim_; ++i) {
-            dx_e[i] = -g_e[i] / w[i];
-        }
-
-        std::vector<double> dx(ndim_, 0.0);
-        for (int i = 0; i < ndim_; ++i) {
-            for (int j = 0; j < ndim_; ++j) {
-                dx[i] += V[i + j * ndim_] * dx_e[j];
-            }
-        }
-
-        return dx;
+        return eigen_inverse_step(V, w, grad);
     }
 
-    /// Raw Newton dx = -H^{-1} g; falls back to gradient step on singular H or
-    /// (with reject_positive_hess) convex H.
+    /// Raw Newton dx = -H^{-1} g; dx = -fallback_fraction*g if some |w_i| < hess_threshold.
+    /// Throws if DSYEV fails.
     std::vector<double> compute_raw_nr_step(
         const std::vector<double>& grad,
         const std::vector<double>& hess,
         const MicroSolverConfig& cfg) const {
 
-        std::vector<double> V(ndim_ * ndim_);
-        for (int i = 0; i < ndim_ * ndim_; ++i) V[i] = hess[i];
+        std::vector<double> V, w;
+        eigh_hessian(hess, V, w);
 
-        std::vector<double> w(ndim_);
+        for (int i = 0; i < ndim_; ++i) {
+            if (std::abs(w[i]) < cfg.hess_threshold) {
+                std::vector<double> dx(ndim_);
+                for (int j = 0; j < ndim_; ++j) dx[j] = -cfg.fallback_fraction * grad[j];
+                return dx;
+            }
+        }
+
+        return eigen_inverse_step(V, w, grad);
+    }
+
+    /// H = V diag(w) V^T via C_DSYEV; V column-major, column i = eigenvector i. Throws if DSYEV fails.
+    void eigh_hessian(const std::vector<double>& hess,
+                      std::vector<double>& V,
+                      std::vector<double>& w) const {
+        V.assign(hess.begin(), hess.begin() + ndim_ * ndim_);
+        w.assign(ndim_, 0.0);
         int lwork = std::max(3 * ndim_ - 1, 1);
         std::vector<double> work(lwork);
         int info = C_DSYEV('V', 'L', ndim_, V.data(), ndim_, w.data(), work.data(), lwork);
+        if (info != 0)
+            throw PSIEXCEPTION("reks::FONMicroSolver: C_DSYEV of the FON Hessian failed, info=" +
+                               std::to_string(info));
+    }
 
-        if (info != 0) {
-            return compute_fallback_step(grad, cfg);
-        }
-
-        bool use_fallback = false;
-        bool all_positive = true;
-        for (int i = 0; i < ndim_; ++i) {
-            if (std::abs(w[i]) < cfg.hess_threshold) use_fallback = true;
-            if (w[i] <= 0.0) all_positive = false;
-        }
-        if (cfg.reject_positive_hess && all_positive) use_fallback = true;
-
-        if (use_fallback) {
-            return compute_fallback_step(grad, cfg);
-        }
-
-        // dx = V diag(-1/w) V^T g in the eigenbasis: g_e = V^T g, dx_e = -g_e/w, dx = V dx_e.
+    /// dx = V diag(-1/w) V^T g: g_e = V^T g, dx_e = -g_e/w, dx = V dx_e.
+    std::vector<double> eigen_inverse_step(const std::vector<double>& V,
+                                           const std::vector<double>& w,
+                                           const std::vector<double>& grad) const {
         std::vector<double> g_e(ndim_, 0.0);
         for (int i = 0; i < ndim_; ++i)
             for (int j = 0; j < ndim_; ++j)
@@ -374,24 +333,6 @@ private:
             for (int j = 0; j < ndim_; ++j)
                 dx[i] += V[i + j * ndim_] * dx_e[j];
 
-        return dx;
-    }
-
-    /// Gradient fallback: proportional (-fraction*grad) or fixed-size SD.
-    std::vector<double> compute_fallback_step(
-        const std::vector<double>& grad,
-        const MicroSolverConfig& cfg) const {
-
-        if (cfg.proportional_fallback) {
-            std::vector<double> dx(ndim_);
-            for (int i = 0; i < ndim_; ++i) dx[i] = -cfg.fallback_fraction * grad[i];
-            return dx;
-        }
-        double gnorm = vec_norm(grad);
-        if (gnorm < 1e-10) return std::vector<double>(ndim_, 0.0);
-        std::vector<double> dx(ndim_);
-        double step = cfg.max_step * cfg.fallback_fraction;
-        for (int i = 0; i < ndim_; ++i) dx[i] = -step * grad[i] / gnorm;
         return dx;
     }
 
@@ -405,9 +346,7 @@ private:
 
         double dx_norm = vec_norm(dx);
 
-        int n_passes = cfg.two_pass_ls ? 2 : 1;
-
-        for (int pass = 0; pass < n_passes; ++pass) {
+        for (int pass = 0; pass < 2; ++pass) {
             double sign = (pass == 0) ? 1.0 : -1.0;
             double factor = sign;
 

@@ -30,7 +30,6 @@
 
 #include "reks_arch.h"
 #include "reks_cassette.h"
-#include "reks_report_level.h"
 
 #include <vector>
 

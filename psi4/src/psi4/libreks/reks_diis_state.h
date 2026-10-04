@@ -33,7 +33,7 @@ namespace psi {
 namespace reks {
 
 /// Controller state: activation (one-way) and rung ARMED -> RETAIN -> FALLBACK (reset by activation or basin),
-/// plus last_rollback_iter and gate_streak; order: evidence, then adjudication, then accounting.
+/// plus last_rollback_iter and gate_streak.
 class ControllerState {
    public:
     enum class Rung { ARMED, RETAIN, FALLBACK };

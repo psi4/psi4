@@ -35,7 +35,6 @@
 #include <vector>
 
 #include "reks_arch.h"
-#include "psi4/libpsi4util/exception.h"
 #include "reks_cassette.h"
 
 namespace psi {
@@ -48,8 +47,8 @@ inline std::uint64_t& sweep_generation() {
     return g;
 }
 
-/// Thread-local rows dC[fi][L] = sum_K w_K dC_L^K/dx_fi, d2C[fi][L] = sum_K w_K d2C_L^K/dx_fi^2; accessors throw
-/// once a newer sweep on this thread has overwritten them.
+/// Thread-local rows dC[fi][L] = sum_K w_K dC_L^K/dx_fi, d2C[fi][L] = sum_K w_K d2C_L^K/dx_fi^2, valid
+/// until the next sweep on this thread (gen_ = its sweep_generation()).
 struct WeightDerivs {
     const double* dC  = nullptr;
     const double* d2C = nullptr;
@@ -57,16 +56,8 @@ struct WeightDerivs {
     int stride = 0;
     std::uint64_t gen_ = 0;
 
-    const double* dC_row(int fi)  const { check(); return dC  + static_cast<size_t>(fi) * stride; }
-    const double* d2C_row(int fi) const { check(); return d2C + static_cast<size_t>(fi) * stride; }
-
-   private:
-    void check() const {
-        if (gen_ != sweep_generation())
-            throw PSIEXCEPTION(
-                "reks::fon::WeightDerivs: read after a newer weight-derivative "
-                "sweep on the same thread");
-    }
+    const double* dC_row(int fi)  const { return dC  + static_cast<size_t>(fi) * stride; }
+    const double* d2C_row(int fi) const { return d2C + static_cast<size_t>(fi) * stride; }
 };
 
 /// dC and d2C over sector s's configs, one evaluation per active geminal of generation gen.
@@ -79,7 +70,6 @@ inline WeightDerivs accumulate_weight_derivs(int s, int gen,
     const int stride  = sa_cassette.n_total_microstates();
     const int n_micro = sa_cassette.n_catalog_microstates();
 
-    // dC_K/d2C_K are resized to the catalog count by compute_weight_derivs itself.
     thread_local std::vector<double> dC_all, d2C_all, dC_K, d2C_K;
     const size_t need = static_cast<size_t>(n_fon) * stride;
     if (dC_all.size()  < need) dC_all.resize(need);

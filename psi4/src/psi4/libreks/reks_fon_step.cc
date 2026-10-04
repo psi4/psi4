@@ -31,7 +31,6 @@
 #include "reks_math.h"
 #include "reks_objectives.h"
 #include "reks_report_level.h"
-#include "reks_scf.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libmints/vector.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
@@ -58,13 +57,8 @@ void FonStep::configure(const MicroSolverConfig& cfg, double boundary_skin) {
     boundary_skin_ = boundary_skin;
 }
 
-bool FonStep::relax(FonStepContext& ctx) {
+void FonStep::relax(FonStepContext& ctx) {
     timer_on("REKS: gvb_fon_step");
-
-    if (!scf::sa_energies_ready(ctx.sa_cassette, ctx.reel.E_L)) {
-        timer_off("REKS: gvb_fon_step");
-        return false;
-    }
 
     const int n_sec = ctx.sa_cassette.n_sectors();
     const int n_gen = ctx.sa_cassette.n_generations();
@@ -152,12 +146,8 @@ bool FonStep::relax(FonStepContext& ctx) {
         if (P == 0) {
             initialized_ = true;
             timer_off("REKS: gvb_fon_step");
-            return true;
+            return;
         }
-
-        const reks::MicroSolverConfig init_cfg = cfg_;
-
-        const double bnd_skin = boundary_skin_;
 
         // Per-sector gen-0 seed: multi-start (all-1.0 vs GVB-PP CI), preferring the
         // interior minimum over a boundary basin.
@@ -174,7 +164,7 @@ bool FonStep::relax(FonStepContext& ctx) {
 
             auto is_boundary = [&](const std::vector<double>& f) {
                 for (int p = 0; p < P_s; ++p)
-                    if (std::min(f[p], 2.0 - f[p]) <= bnd_skin) return true;
+                    if (std::min(f[p], 2.0 - f[p]) <= boundary_skin_) return true;
                 return false;
             };
 
@@ -195,7 +185,7 @@ bool FonStep::relax(FonStepContext& ctx) {
             double best_any_E = std::numeric_limits<double>::infinity();
             int best_idx_any = -1, best_idx_int = -1;
             for (size_t st = 0; st < starts.size(); ++st) {
-                auto res = init_solver.solve(obj, starts[st], init_cfg);
+                auto res = init_solver.solve(obj, starts[st], cfg_);
                 double E_try = obj.energy(res.fon);
                 bool boundary = is_boundary(res.fon);
                 if (reports(4)) {
@@ -238,7 +228,7 @@ bool FonStep::relax(FonStepContext& ctx) {
 
         initialized_ = true;
         timer_off("REKS: gvb_fon_step");
-        return true;
+        return;
     }
 
     constexpr double fon_bnd_margin = 1e-8;
@@ -333,7 +323,6 @@ bool FonStep::relax(FonStepContext& ctx) {
     }
 
     timer_off("REKS: gvb_fon_step");
-    return true;
 }
 
 }  // namespace reks

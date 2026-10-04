@@ -30,7 +30,6 @@
 
 #include "reks_studio_eval.h"
 #include "reks_math.h"
-#include "psi4/libpsi4util/exception.h"
 #include "psi4/libpsi4util/process.h"
 
 #include <algorithm>
@@ -106,12 +105,6 @@ Cassette make_cassette(Catalog                 catalog,
     // SI: microstates and deltas of every pair H[K_i,K_j] in the cassette, one pass over the CSR rows of the
     // lower keys; all configs belong to the bound sector.
     if (role == CassetteRole::SI) {
-        for (int K : c.K_indices)
-            if (catalog.sector_of_config(K) != catalog.active_sector)
-                throw PSIEXCEPTION("SI cassette: config " + std::to_string(K) +
-                                   " is outside the cassette's 2S=" +
-                                   std::to_string(catalog.sector_entry(catalog.active_sector).spin2) +
-                                   " manifold");
         const int n = static_cast<int>(c.K_indices.size());
 
         // Rows split over threads (dynamic: lengths vary > 10x), per-thread maps folded at the end.
@@ -230,10 +223,6 @@ void Cassette::compute_weight_derivs(int gen, int K, int g,
                                      const FONSnapshot& fons,
                                      std::vector<double>& dC,
                                      std::vector<double>& d2C) const {
-    if (static_cast<int>(dC.size()) < catalog_.n_microstates())
-        dC.resize(catalog_.n_microstates());
-    if (static_cast<int>(d2C.size()) < catalog_.n_microstates())
-        d2C.resize(catalog_.n_microstates());
     for (int L : config_microstate_writes(K)) { dC[L] = 0.0; d2C[L] = 0.0; }
     const Catalog::WeightBlock w = catalog_.weight_block(K);
     if (!w.row) return;
@@ -245,8 +234,6 @@ void Cassette::compute_weight_derivs(int gen, int K, int g,
 void Cassette::compute_mixed_weight_derivs(int gen, int K, int g_i, int g_j,
                                            const FONSnapshot& fons,
                                            std::vector<double>& d2C_mixed) const {
-    if (static_cast<int>(d2C_mixed.size()) < catalog_.n_microstates())
-        d2C_mixed.resize(catalog_.n_microstates());
     for (int L : config_microstate_writes(K)) d2C_mixed[L] = 0.0;
     if (g_i == g_j) return;
     const Catalog::WeightBlock w = catalog_.weight_block(K);
@@ -294,9 +281,7 @@ int Cassette::n_catalog_microstates() const { return catalog_.n_microstates(); }
 int Cassette::n_active_orbitals()     const { return catalog_.data->n_active_orbitals; }
 int Cassette::n_geminals()            const { return catalog_.data->n_geminals; }
 int Cassette::n_generations()         const {
-    if (n_generations_agg_ >= 0) return n_generations_agg_;
-    return catalog_.active_sector >= 0 ? catalog_.sector_n_generations()
-                                       : catalog_.n_generations();
+    return n_generations_agg_ >= 0 ? n_generations_agg_ : catalog_.sector_n_generations();
 }
 int Cassette::n_lagrangian_pairs()    const { return catalog_.data->n_lagrangian_pairs; }
 int Cassette::n_configs()             const { return catalog_.n_configs(); }
@@ -316,10 +301,6 @@ const char* Cassette::si_config_name(int K) const {
 
 const char* Cassette::si_config_def(int K) const {
     return catalog_.si_config_def(K);
-}
-
-int Cassette::config_index_by_name(const std::string& name) const {
-    return reks::studio::config_index_by_name(catalog_, name);
 }
 
 CallSheet build_call_sheet(const Cassette&              sa_cassette,

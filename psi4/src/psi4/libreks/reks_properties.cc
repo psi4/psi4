@@ -74,7 +74,7 @@ DipoleIntegralCache build_dipole_integral_cache(const report::ReportFrame& frame
         dip.mu_nuc[2] += Z * molecule->z(A);
     }
 
-    // AO -> MO dipole. Must use frame.reel.Ca_fock_transform (same MOs as F_MO / frame.active).
+    // AO -> MO dipole over Ca_fock_transform, the orbitals frame.active indexes.
     auto C = frame.reel.Ca_fock_transform ? frame.reel.Ca_fock_transform : frame.Ca;
     int nso = C->rowspi()[0];
     int nmo = C->colspi()[0];
@@ -110,12 +110,7 @@ SIProperties compute_state_properties(const report::ReportFrame& frame,
     timer_on("REKS: compute_state_properties");
     SIProperties out;
 
-    if (sir.n_states < 1 || sir.coeffs.empty()) {
-        timer_off("REKS: compute_state_properties");
-        return out;
-    }
-    // Diabatic-RDM availability is variant-global; absent it there are no
-    // cross-state dipoles.
+    // Without a diabatic RDM there are no state dipoles.
     if (!reks::studio::has_diabatic_rdm(frame.catalog)) {
         timer_off("REKS: compute_state_properties");
         return out;
@@ -171,7 +166,6 @@ SIProperties compute_state_properties(const report::ReportFrame& frame,
 
 void print_state_dipoles(const SIProperties& props, const SIResult& sir) {
     if (!reports(2)) return;
-    // props is already sized to the reported states.
     const int n_rep = static_cast<int>(props.perm_dipole.size());
     if (n_rep < 1) return;
     const int n_pairs = n_rep * (n_rep - 1) / 2;
@@ -235,8 +229,8 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
                                const rdm::DiabaticRdm& rho_diab) {
     // Array names must not end in "DIPOLE" (Psi4 reshapes to (3,)); use "DIPOLES".
     const std::string suf = " K=" + std::to_string(K);
-    const int n    = sir.n_states;         // config-space dimension (C/H/S matrices, diabatic RDM)
-    const int n_rep     = sir.n_report();  // reported states; also the extent of props
+    const int n     = sir.n_states;    // config-space dimension
+    const int n_rep = sir.n_report();  // reported states
     if (n < 1) return;
 
     // set_array_variable clones, so the bare alias costs a second full copy of what it names.
@@ -363,8 +357,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
         }
     }
 
-    // Adiabatic 1-RDM rho^(IJ): rows I*n_rep+J, cols p*N_act+q. rdm::adiabatic stores
-    // the blocks at the same stride.
+    // Adiabatic 1-RDM rho^(IJ): rows I*n_rep+J, cols p*N_act+q.
     if (reks::studio::has_diabatic_rdm(frame.catalog) && !props.rho_adiab.empty()) {
         const int N_act = frame.sa_cassette.n_active_orbitals();
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
@@ -379,7 +372,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
         record_k_only("SSR 1-RDM ADIABATIC", rho_mat);
     }
 
-    // Path B MOs (frame.reel.Ca_fock_transform) + Ncore.
+    // MOs (Ca_fock_transform, else frame.Ca) + Ncore.
     {
         auto C_path_b = frame.reel.Ca_fock_transform ? frame.reel.Ca_fock_transform : frame.Ca;
         record("REKS C PATH B", C_path_b);
@@ -417,10 +410,6 @@ StateNaturalOrbitals compute_state_natural(const studio::Catalog& catalog,
                                            const SIResult& sir,
                                            const std::vector<double>& rho_adiab) {
     timer_on("REKS: compute_state_natural");
-    if (sir.n_states < 1 || !catalog.data) {
-        timer_off("REKS: compute_state_natural");
-        return {};
-    }
     if (!reks::studio::has_diabatic_rdm(catalog) || rho_adiab.empty()) {
         timer_off("REKS: compute_state_natural");
         return {};
@@ -439,7 +428,7 @@ void print_state_natural(const report::ReportFrame& frame,
     // n_rep (nos.n_states) bounds the state axis; n_cfg (sir.n_states) is the
     // independent config axis.
     const int n_rep = nos.n_states;
-    const int n_cfg = sir.n_states;   // config-space dimension; stride of coeffs
+    const int n_cfg = sir.n_states;
     const int N    = nos.n_active;
     if (n_rep < 1 || N < 1) return;
     // active_orbital_labels(frame) dereferences frame.epsilon.
@@ -621,7 +610,7 @@ void print_state_natural(const report::ReportFrame& frame,
         }
     }
 
-    // Integrity: trace = n_act_e, asym ~ 1e-14, occ in [0,2]. Deviation = codegen bug.
+    // Integrity: trace = n_act_e, asym ~ 1e-14, occ in [0,2].
     outfile->Printf("\n    %s Integrity check\n", reks::report::next_table_tag().c_str());
     outfile->Printf("    ---------------\n");
     const double n_act_e = static_cast<double>(frame.sa_cassette.n_electrons());

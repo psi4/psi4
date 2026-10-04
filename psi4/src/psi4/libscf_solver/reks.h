@@ -56,7 +56,6 @@ class MicrostateXC;
 }
 namespace scf {
 
-
 /// Spin-restricted ensemble-referenced Kohn-Sham (REKS) SCF over the Catalog/Cassette/Reel active space,
 /// one flow for every REKS(N,M).
 class REKS : public HF {
@@ -78,26 +77,22 @@ class REKS : public HF {
     /// SI cassettes: one per user SI_REKS_CONFIGS entry, in order.
     std::vector<reks::studio::Cassette> si_cassettes_;
 
-    /// Built once at init from the SA cassette and si_cassettes_ (see CallSheet).
+    /// Call sheet over the SA cassette and si_cassettes_.
     reks::studio::CallSheet call_sheet_;
 
     /// FON blocks of the joint optimizer, one per (run sector, generation); offsets set by each pass.
     std::vector<reks::studio::FonBlock> fon_blocks_;
 
-    /// Blob sector -> run sector ordinal, -1 when a blob sector is not part of this
-    /// run. Built once at init.
+    /// Blob sector -> run sector ordinal; -1 when the blob sector is not in this run.
     std::vector<int> blob_to_run_sector_;
 
-    /// Run sector ordinal s -> blob sector index (the inverse of blob_to_run_sector_
-    /// over declared sectors). Size = number of declared run sectors.
+    /// Run sector ordinal -> blob sector index.
     std::vector<int> run_to_blob_;
 
-    /// Build fon_blocks_ from the SA cassette and (re)size persistent per-block
-    /// optimizer state (AHC FON smoothing) seeded per (s, gen). Idempotent.
+    /// Builds fon_blocks_ from the SA cassette and (re)sizes the per-(s, gen) AHC FON smoothing state. Idempotent.
     void build_fon_blocks();
 
-    /// Run sector ordinal owning global config index K (via the catalog's blob
-    /// sector decode and blob_to_run_sector_). -1 if K is outside the run's sectors.
+    /// Run sector ordinal owning global config index K; -1 if K is outside the run's sectors.
     [[nodiscard]] int run_sector_of_config(int K) const {
         const int b = catalog_.sector_of_config(K);
         return (b >= 0 && b < static_cast<int>(blob_to_run_sector_.size()))
@@ -109,29 +104,25 @@ class REKS : public HF {
         return catalog_.bound_to(run_to_blob_[s]);
     }
 
-    /// Assemble the symmetrized F_REKS_MO = sum_L C_L-weighted microstate Focks
-    /// into reel_.F_reks_MO (symmetric).
+    /// reel_.F_reks_MO = symmetrized sum_L C_L Fock_L (MO basis).
     void assemble_F_reks_MO();
 
     /// assemble_F_reks_MO(), then the pure-GGA virt-virt block of F_reks_MO from H + G.
     void assemble_F_reks();
 
-    /// Build the core density into reel_.D_core and the one-electron trace of
-    /// every SA-referenced occupation pattern into reel_.base_density_e1.
+    /// reel_.D_core and the one-electron trace of every SA occupation pattern into reel_.base_density_e1.
     void build_base_densities();
 
     /// Da_ = reel_.D_core + sum_{i in [Ncore_, nalphapi_[0])} c_i c_i^T; D_core must match Ca_.
     void form_Da_from_core();
 
-    /// Build the SA per-L Focks (AO + MO) for the SA cassette's active microstate set.
-    /// SI-only L's outside that set are left unfilled until post-SCF.
+    /// SA per-L Focks (AO + MO) for the SA cassette's microstate set; other L stay unfilled until post-SCF.
     void build_sa_focks();
 
-    /// Alpha/beta base-density bitmask for microstate L: sum_i occ[i] << i over
-    /// the active orbitals, read from sa_cassette_.microstate(L).
+    /// Alpha/beta base-density bitmask of microstate L: sum_i occ[i] << i over the active orbitals.
     [[nodiscard]] int base_idx(int L, bool alpha) const;
 
-    int Ncore_ = -1;                       ///< Number of core (doubly occupied) orbitals
+    int Ncore_ = -1;  ///< doubly occupied core orbitals
     std::vector<int> active_mo_indices_;
 
     bool si_computed_ = false;
@@ -141,16 +132,13 @@ class REKS : public HF {
     /// Primary (first) cassette result; empty while compute_si() has not run.
     [[nodiscard]] const reks::SIResult& primary_si_result() const;
 
-    /// (ij|kl) tiles over the canonical union of the SI coupling pairs and the
-    /// full off-diagonal active pair set. Rebuilt on every compute_si() run.
+    /// (ij|kl) tiles over the union of the SI coupling pairs and all off-diagonal active pairs.
     reks::ActiveEriTiles active_eri_pool_;
 
-    /// Persistent workspace for build_generalized_fock(). Aliased to its return
-    /// value. Callers must not hold the SharedMatrix across another call.
+    /// Workspace aliased by the return value of build_generalized_fock().
     mutable SharedMatrix F_gen_workspace_;
 
-    /// Per-iter Ca_subset("SO","OCC") cache, valid within one SCF iter (Ca_ does
-    /// not change between fill and use).
+    /// Ca_subset("SO","OCC") of the current iteration.
     SharedMatrix C_occ_cache_;
 
     /// Stepped state of the last form_C step (Ca, eps, FONs).
@@ -169,7 +157,7 @@ class REKS : public HF {
     /// FON lower bound per generation (REKS_<G>_FON): >= 0 confines generation g to [bound, 2], < 0 is off.
     std::array<double, reks::studio::kMaxGen> reks_fon_lower_{};
 
-    /// E_SA / FON trace behind the reports(4) iteration diagnostics.
+    /// E_SA / FON iteration trace.
     reks::ConvergenceTrace trace_;
 
     /// Adaptive level-shift + MOM-style reorder applied around the F_MO diagonalization.
@@ -185,8 +173,7 @@ class REKS : public HF {
 
     double trah_gorb_norm_ = 0.0;              ///< ||g_orb||_F at the current Fock (TRAH convergence gate)
 
-    /// Fixed base-sector ordinal of the SA cassette; the default sector for calls
-    /// that take no explicit run-sector argument.
+    /// Base-sector ordinal of the SA cassette.
     int sa_sector() const { return sa_cassette_.sector(); }
     /// SA-context FON snapshot (reel_.fon_state[sa_sector()]).
     const reks::studio::FONSnapshot& sa_fons() const { return reel_.fon_state[sa_sector()]; }
@@ -197,6 +184,8 @@ class REKS : public HF {
     bool use_plain_ = false;                   ///< No accelerator: plain F_reks diag + FON Newton
     /// GVB-DIIS driver with its cross-iteration state; present only when use_gvb_diis_.
     std::unique_ptr<reks::GvbDiisDriver> gvb_;
+    bool cosx_ = false;                        ///< SCF_TYPE contains COSX
+    std::string cosx_grid_;                    ///< COSX grid of the previous Fock build; empty = none yet
     SharedMatrix F_gen_;                       ///< Cached generalized Fock for reuse within the iter
 
     /// FON Newton relaxation with its seed state; relaxes the FON whenever TRAH does not.
@@ -263,38 +252,29 @@ class REKS : public HF {
     /// form_D, then the SA microstate Focks, C_L and E_L of the live state.
     void evaluate_frame();
 
-    /// Validate reel_ array sizes against the catalog (base-density count,
-    /// SA microstate count); throws on mismatch. Allocates nothing.
-    void allocate_reks_matrices();
-
-    /// Compute microstate energies E_L
+    /// Microstate energies E_L.
     void compute_sa_energies();
 
-    /// Compute the per-microstate weighting factors C_L.
+    /// Microstate weighting factors C_L.
     void compute_weighting_factors();
 
-    /// Build each SI cassette's Hamiltonian from the converged SCF orbitals into
-    /// si_results_. No-op if already run (si_computed_).
+    /// Builds each SI cassette's Hamiltonian from the converged orbitals; no-op once si_computed_.
     void compute_si();
 
     void setup_potential() override;  ///< RV potential plus the microstate XC evaluator
     void save_density_and_energy() override;
     double compute_initial_E() override;
-    /// REKS-specific guess: READ propagates full Ca (incl. active virtuals)
-    /// without touching nalphapi_/nalpha_; all other types delegate to HF::guess().
+    /// READ propagates the full Ca (incl. active virtuals) without touching nalphapi_/nalpha_;
+    /// other guess types delegate to HF::guess().
     void guess() override;
-    /// S>0: symmetric occupation proxy nalphapi_ = nbetapi_ = Ncore_ + n_active_orbitals()
-    /// (Ms=0 densities are spin-symmetric); S=0 delegates to the HF aufbau.
-    void find_occupation() override;
     /// Complete C to an S-orthonormal basis: MGS keeps the independent loaded columns in front, X fills the
     /// rest; returns the kept count.
     static int complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
                                       int n_loaded, int h);
     void form_D() override;
     void form_G() override;
-    void form_V() override;           ///< Closed-shell XC of Da_ through RV
     void form_F() override;
-    void form_initial_F() override;  ///< SAD iteration: H + G of the SAD density; otherwise form_F()
+    void form_initial_F() override;  ///< SAD iteration: H + G of the SAD density
     /// TRAH/GVB-DIIS: rms == ||g_orb||_F / nmo; on a GVB-DIIS landing at MAXITER, of the landed frame.
     SharedMatrix form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) override;
     void form_C(double shift = 0.0) override;
@@ -314,18 +294,12 @@ class REKS : public HF {
     /// F_gen[p,q] = sum_L C_L (n^a_L[p] Fa_L[p,q] + n^b_L[p] Fb_L[p,q]); gradient G[i,a] = 2 (F_gen[i,a] - F_gen[a,i]).
     SharedMatrix build_generalized_fock() const;
 
-    /// Build reel_.F_acc_MO = transform of Sum_L C_L (Fa_AO_L + Fb_AO_L), the
-    /// C_L-weighted accumulated MO Fock.
+    /// reel_.F_acc_MO = MO transform of sum_L C_L (Fa_AO_L + Fb_AO_L).
     void build_F_acc_MO();
 
    public:
     REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> functional);
-    REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> functional,
-         Options& options, std::shared_ptr<PSIO> psio);
     ~REKS() override;
-
-    /// Create C1 symmetry deep copy
-    std::shared_ptr<REKS> c1_deep_copy(std::shared_ptr<BasisSet> basis);
 
     std::shared_ptr<VBase> V_potential() const override { return rv_potential_; }
 
@@ -335,8 +309,8 @@ class REKS : public HF {
         guess_fon_[s] = fon;
     }
 
-    /// Seed a higher-generation (gen >= 1: m, u, ...) active FON of run sector s from
-    /// a saved wavefunction. Size must equal sa_cassette_.geminals_active_gen(gen).size().
+    /// READ guess of the generation gen >= 1 FONs of sector s; size must equal
+    /// sa_cassette_.geminals_active_gen(gen).size().
     void guess_fon_upper(int gen, SharedMatrix fon, int s = 0) {
         if (s >= static_cast<int>(guess_fon_upper_.size())) guess_fon_upper_.resize(s + 1);
         guess_fon_upper_[s][gen] = fon;
@@ -359,19 +333,18 @@ class REKS : public HF {
     /// Occupation label of microstate L, e.g. "|a,b,c,a_,b_,d_|" (active MOs a.., beta barred).
     [[nodiscard]] std::string get_microstate_label(int L) const;
 
-    /// Get f_interp value for n-geminal g of run sector s.
+    /// f_interp of n-geminal g of run sector s.
     [[nodiscard]] double get_f_value(int g = 0, int s = 0) const;
 
-    /// Get SI Hamiltonian matrix (pre-diagonalization)
+    /// SI Hamiltonian before diagonalization.
     [[nodiscard]] SharedMatrix SI_hamiltonian() const;
-    /// Get SI eigenvalues (adiabatic state energies)
+    /// SI eigenvalues (adiabatic state energies).
     [[nodiscard]] SharedVector SI_energies() const;
-    /// Get SI eigenvectors (rows = states)
+    /// SI eigenvectors, rows = states.
     [[nodiscard]] SharedMatrix SI_coefficients() const;
     [[nodiscard]] SharedMatrix SI_overlap() const;
 
-    /// Bonding-orbital FON of geminal g in generation gen (0=n, 1=m, 2=u, ...) of
-    /// run sector s.
+    /// Bonding-orbital FON of geminal g, generation gen (0=n, 1=m, 2=u, ...), run sector s.
     [[nodiscard]] double get_fon_p(int g, int gen = 0, int s = 0) const {
         if (gen < 0 || gen >= reks::studio::kMaxGen) return 0.0;
         if (s < 0 || s >= static_cast<int>(reel_.fon_state.size())) return 0.0;
@@ -379,8 +352,7 @@ class REKS : public HF {
         return (g >= 0 && g < static_cast<int>(layer.size())) ? layer[g].p : 0.0;
     }
 
-    /// Antibonding-orbital FON of geminal g in generation gen (0=n, 1=m, 2=u, ...) of
-    /// run sector s.
+    /// Antibonding-orbital FON of geminal g, generation gen (0=n, 1=m, 2=u, ...), run sector s.
     [[nodiscard]] double get_fon_q(int g, int gen = 0, int s = 0) const {
         if (gen < 0 || gen >= reks::studio::kMaxGen) return 0.0;
         if (s < 0 || s >= static_cast<int>(reel_.fon_state.size())) return 0.0;
@@ -427,10 +399,10 @@ class REKS : public HF {
             ? sa_cassette_.geminal_templates()[g].scheme : -1;
     }
 
-    /// Total configuration count (variant-global codegen constant).
+    /// Total configuration count.
     [[nodiscard]] int n_configs() const { return sa_cassette_.n_configs(); }
 
-    /// Number of Lagrangian elements (variant-global).
+    /// Number of Lagrangian elements.
     [[nodiscard]] int n_lagrangians() const {
         return sa_cassette_.n_lagrangian_pairs();
     }
@@ -457,7 +429,6 @@ class REKS : public HF {
     /// True while the GVB-DIIS (dE, rms) gate streak is short of REKS_GVB_GATE_STREAK or on a landing
     /// iteration; false with the controller inactive.
     [[nodiscard]] bool convergence_held() const override;
-
 };
 
 }  // namespace scf

@@ -30,14 +30,10 @@
 #include "reks_layout_hash.h"  // generated: constexpr uint64_t REKS_LAYOUT_HASH
 
 #include "reks_cassette.h"
-#include "reks_report_level.h"
 #include "reks_studio_eval.h"
 #include "reks_si_types.h"
 #include "reks_math.h"
 
-#include "psi4/psi4-dec.h"
-#include "psi4/libmints/matrix.h"
-#include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libpsi4util/exception.h"
 #include "psi4/libpsi4util/process.h"
 
@@ -206,7 +202,6 @@ void validate_preamble(const uint8_t* base, size_t size) {
     if (hash != kReksLayoutHash)   throw PSIEXCEPTION("REKS catalog blob: layout hash mismatch");
     if (blob_size != size)         throw PSIEXCEPTION("REKS catalog blob: size mismatch");
 }
-
 
 // Byte strides of the Microstate/DiagDeps/PairShape pools from the header: one byte per active orbital
 // per spin string, one window slot and one geminal count per FON generation.
@@ -472,8 +467,6 @@ const std::vector<PackChunk>& pack_census(const uint8_t* base, uint64_t off0,
     const uint64_t end = off0 + static_cast<uint64_t>(nbytes);
     if (nbytes <= 0) return tables.emplace(key, std::vector<PackChunk>{}).first->second;
 
-    // Chunks sized for load balance across the pool, not for cache: the sweep below reads
-    // every byte, the decode after it touches only the chunks the bands reach.
     constexpr long long kChunkBytes = 1 << 18;
     const int n_chunks = static_cast<int>(
         std::min<long long>(std::max<long long>(1, nbytes / kChunkBytes), 8192));
@@ -576,8 +569,6 @@ SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& de
     const CatalogData* h    = cat.data;
     const SectorEntry& se   = cat.bound_sector(base);
 
-    // fock_pack and eri_pack are independent byte regions, decoded one after the
-    // other so each decode_pack_rows call spreads across the whole thread pool.
     SelectorPacks p;
     decode_pack_rows(base, h->n_fock_pack_rows, h->off_fock_pack, h->fock_pack_bytes,
                      static_cast<long long>(se.base_fock_pack), demand.fock_rows, p.fock);
@@ -676,7 +667,6 @@ std::string fon_array_name(int gen) {
 std::string fon_channel_name(int gen, int run_sector, int scheme) {
     std::string s(1, generation_letter(gen));
     if (scheme >= 0) s += std::to_string(scheme);
-    // run_sector 0 adds no suffix: single-sector display stays byte-stable.
     if (run_sector > 0) s += "t" + std::to_string(run_sector);
     return s;
 }
@@ -691,8 +681,7 @@ struct CatalogShelf {
     std::vector<int>          mw_pool;       ///< diagonal microstate writes, shelf L
     std::vector<DiagDepsView> diag;          ///< per shelf K
     std::vector<DeltaSpec>    delta_specs;   ///< shelf delta ids, shelf L
-    int                       n_generations = 0;
-    bool                      has_rdm       = false;
+    bool                    has_rdm       = false;
 };
 
 namespace {
@@ -730,11 +719,6 @@ void check_same_active_space(const CatalogFile& f0, const std::filesystem::path&
 // different active spaces.
 CatalogShelf build_shelf(int N, int M) {
     const auto paths = catalog_blob_paths(N, M);
-    if (paths.empty())
-        throw PSIEXCEPTION("REKS catalog blob not found: " +
-                           (catalog_dir() / ("reks" + std::to_string(N) + std::to_string(M) +
-                                             ".bin")).string() +
-                           " (PSI4_REKS_CATALOG overrides the catalog directory)");
     const int n_files = static_cast<int>(paths.size());
 
     std::vector<MappedBlob>              maps(n_files);
@@ -827,7 +811,6 @@ CatalogShelf build_shelf(int N, int M) {
             shelf.delta_specs.push_back(s);
         }
 
-        shelf.n_generations = std::max(shelf.n_generations, static_cast<int>(cf.hdr.n_generations));
         shelf.has_rdm = shelf.has_rdm || cf.hdr.n_rdm_elems > 0;
     }
 
@@ -930,7 +913,6 @@ const std::vector<int>& Catalog::sector_sa_default(int b) const {
 int Catalog::n_microstates() const { return static_cast<int>(shelf->microstates.size()); }
 int Catalog::n_configs() const { return static_cast<int>(shelf->diag.size()); }
 int Catalog::n_delta_specs() const { return static_cast<int>(shelf->delta_specs.size()); }
-int Catalog::n_generations() const { return shelf->n_generations; }
 const DeltaSpec& Catalog::delta_spec(int d) const { return shelf->delta_specs[d]; }
 bool Catalog::has_rdm() const { return shelf->has_rdm; }
 DiagDepsView Catalog::diag_deps_view(int K) const { return shelf->diag[K]; }
@@ -962,19 +944,6 @@ const char* Catalog::si_config_def(int K) const {
     return reinterpret_cast<const char*>(f.base + f.hdr.string_table_off + idx[K - f.k_shift]);
 }
 
-Catalog make_catalog(int N, int M, int spin) {
-    const Catalog cat = shelf_catalog(N, M);
-    std::string avail;
-    for (int b = 0; b < cat.n_sectors_available(); ++b) {
-        if (cat.sector_entry(b).spin2 == spin) return cat.bound_to(b);
-        if (b) avail += ", ";
-        avail += std::to_string(cat.sector_entry(b).spin2);
-    }
-    throw PSIEXCEPTION("REKS(" + std::to_string(N) + "," + std::to_string(M) +
-                       ") catalog has no 2S=" + std::to_string(spin) +
-                       " spin manifold (available 2S: " + avail + ").");
-}
-
 Catalog make_catalog(int N, int M) { return shelf_catalog(N, M).bound_to(0); }
 
 std::vector<std::vector<int>> default_si_indices(const Catalog& s) {
@@ -991,10 +960,8 @@ std::vector<double> uniform_weights(int n) {
     return std::vector<double>(static_cast<size_t>(n), 1.0 / static_cast<double>(n));
 }
 
-// Global config range to search for names: the bound sector's block, or the whole
-// catalog when unbound (active_sector < 0). Returns [begin, end).
+// Global config range of the bound sector's block, [begin, end).
 static std::pair<int, int> name_scan_range(const Catalog& s) {
-    if (s.active_sector < 0) return {0, s.n_configs()};
     const int start = s.sector_config_start();
     return {start, start + s.sector_config_count()};
 }
@@ -1127,10 +1094,8 @@ static int config_scheme_of(const Catalog& s, int K) {
     return catalog_n_schemes(s) == 1 ? 0 : -1;
 }
 
-// Name of the scanned block: "the catalog" when unbound, else the active
-// sector's 2S manifold.
+// Name of the bound sector's 2S manifold.
 static std::string scan_range_label(const Catalog& s) {
-    if (s.active_sector < 0) return "the catalog";
     return "the 2S=" + std::to_string(s.sector_entry(s.active_sector).spin2) + " manifold";
 }
 
@@ -1383,14 +1348,6 @@ std::vector<int> expand_config_token(const Catalog& s, const std::string& token)
         if (nm && config_type_of(nm) == up) out.push_back(K);
     }
     return out;
-}
-
-int config_index_by_name(const Catalog& s, const std::string& name) {
-    const int K = find_config_index(s, name);
-    if (K < 0)
-        throw PSIEXCEPTION("Unknown REKS config name '" + name +
-                           "'. Valid names: " + config_names_csv(s) + ".");
-    return K;
 }
 
 bool has_diabatic_rdm(const Catalog& cat) {

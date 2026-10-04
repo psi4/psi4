@@ -32,7 +32,6 @@
 #include "reks_arch.h"
 #include "reks_cassette.h"
 #include "reks_reel.h"
-#include "psi4/libmints/typedefs.h"
 
 #include <vector>
 

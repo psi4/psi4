@@ -98,8 +98,7 @@ struct SIResult {
     /// Number of states to present out of `full`, honouring the cap.
     int n_show(int full) const { return report_cap > 0 ? std::min(full, report_cap) : full; }
 
-    /// Adiabatic states carried past the eigensolve: the physical roots under the cap.
-    /// This is the state-axis size; n_states remains the config-axis size.
+    /// State-axis size: the physical roots under the cap (n_states is the config axis).
     int n_report() const { return n_show(n_physical); }
 };
 
@@ -118,11 +117,9 @@ class ActiveEriTiles {
     int N_ = 0;
     /// Canonical (k<=l) keys, lexicographically sorted; parallel to the tiles.
     std::vector<std::pair<int,int>> keys_;
-    /// All tiles in one buffer: tile p occupies [p*N*N, (p+1)*N*N), row-major N x N,
-    /// so (ij|kl) is one indexed load with no pointer chase.
+    /// Tile p occupies [p*N*N, (p+1)*N*N), row-major N x N.
     std::vector<double> tiles_;
-    /// tile_of_[k*N + l] == tile index of the pair, symmetric in (k,l); -1 when the
-    /// pair is unregistered. Built once, so the lookup is never a search.
+    /// tile_of_[k*N + l] == tile index of the pair, symmetric in (k,l); -1 when unregistered.
     std::vector<int> tile_of_;
 
     /// First element of the tile covering (k,l).
@@ -136,8 +133,6 @@ class ActiveEriTiles {
     ActiveEriTiles(int N, std::vector<std::pair<int,int>> canonical_keys);
 
     bool empty() const { return tiles_.empty(); }
-    int n_active() const { return N_; }
-    int n_pairs() const { return static_cast<int>(keys_.size()); }
 
     /// (ij|kl), k and l in either order; unchecked.
     [[nodiscard]] double at(int i, int j, int k, int l) const {

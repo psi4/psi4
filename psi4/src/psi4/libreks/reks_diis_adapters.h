@@ -76,8 +76,8 @@ struct StepContext {
 
     // Diagnostics.
     int    iteration = -1;
-    double gorb = 0.0;                            ///< ||g_orb|| at this iterate (debug print only)
-    const std::vector<double>* n_fon_dbg = nullptr;  ///< n-FON snapshot for the debug echo (may be null)
+    double gorb = 0.0;                            ///< ||g_orb|| at this iterate
+    const std::vector<double>* n_fon_dbg = nullptr;  ///< n-FON snapshot; null = none
 };
 
 /// Outcome of one collapsed DIIS step.
@@ -86,7 +86,7 @@ struct StepResult {
     bool cap_fired = false;  ///< ORB step cap fired this step
 };
 
-/// Frame captured for an A9 rewind. Empty for CFM, whose AO history is frame-free.
+/// Frame captured for a best-iterate rewind. Empty for CFM, whose AO history is frame-free.
 struct EngineMemento {
     SharedMatrix        Ca_ref;      ///< ORB frame anchor; null for CFM
     std::vector<double> cum_kappa;   ///< ORB cumulative kappa
@@ -106,7 +106,7 @@ class IEngineAdapter {
 
     /// Abandon extrapolation and re-establish the base map.
     virtual void restart(const StepContext& ctx) = 0;
-    /// A9 rewind companion: reconcile history/frame after Ca_/FONs are rewound to best.
+    /// Best-iterate rewind: reconcile history/frame after Ca_/FONs are rewound to best.
     virtual void on_rewind(const StepContext& ctx) = 0;
     /// Retain-mode rewind: keep the extrapolation subspace across the rewind. Caller
     /// guarantees the frame matches the retained history.
@@ -115,32 +115,23 @@ class IEngineAdapter {
     virtual EngineMemento snapshot(const StepContext& ctx) const = 0;
     virtual void restore(const EngineMemento& m, const StepContext& ctx) = 0;
 
-    /// Establish a new anchor frame at the current orbitals (activation).
-    /// Frame-free engines do nothing.
-    virtual void anchor_here(const StepContext&) {}
-
     /// Identity of the live anchor frame. Retained history is valid iff a memento's
     /// epoch equals this.
     virtual unsigned long epoch() const { return 0; }
 };
+
+/// *p, or an empty vector when p is null.
+inline const std::vector<double>& deref(const std::vector<double>* p) {
+    static const std::vector<double> empty;
+    return p ? *p : empty;
+}
 
 /// CFM (Muller composite-Fock) engine wrapper. Payload = F^g in AO basis.
 class CfmAdapter final : public IEngineAdapter {
    public:
     explicit CfmAdapter(GVBDIISEngine* engine) : engine_(engine) {}
 
-    /// CFM error-vector layout.
-    static std::vector<double> flatten_upper_triangle(SharedMatrix M, int nmo) {
-        return GVBDIISEngine::flatten_upper_triangle(M, nmo);
-    }
-
     void reset() { engine_->reset(); }
-    void drop_newest() { engine_->drop_newest(); }
-    int  count() const { return engine_->count(); }
-    std::vector<double> last_coefficients() const { return engine_->last_coefficients(); }
-
-    double last_max_error() const { return engine_->last_max_error(); }
-    double last_c_norm_sq() const { return engine_->last_c_norm_sq(); }
 
     /// Build F^g + occupied-row error, store, extrapolate (else the raw F^g base map), and copy
     /// F^opt into the SCF Fock.
@@ -189,7 +180,7 @@ class CfmAdapter final : public IEngineAdapter {
         double** Fao = F_g_AO->pointer(0);
         C_DSYR2K('U', 'N', nso, n_occ, 1.0, SCp[0], nmo, Yt->pointer(0)[0], n_occ, 0.0,
                  Fao[0], nso);
-        auto error = flatten_upper_triangle(F_g_AO, nso);
+        auto error = GVBDIISEngine::flatten_upper_triangle(F_g_AO, nso);
 
         // SC diag(F^g) SC^T as one-signed DSYRK on columns scaled by sqrt|F^g[i,i]|, kb columns per chunk.
         const double sgn = (Fg[nmo - 1][nmo - 1] < 0.0) ? -1.0 : 1.0;
@@ -253,11 +244,6 @@ class CfmAdapter final : public IEngineAdapter {
     void restore(const EngineMemento&, const StepContext&) override {}
 
    private:
-    static const std::vector<double>& deref(const std::vector<double>* p) {
-        static const std::vector<double> empty;
-        return p ? *p : empty;
-    }
-
     void apply(SharedMatrix F_opt, const StepContext& ctx) {
         (*ctx.Fa)->copy(F_opt);
         (*ctx.Fb)->copy(*ctx.Fa);
@@ -323,12 +309,6 @@ class OrbAdapter final : public IEngineAdapter {
     }
 
     void reset() { engine_->reset(); }
-    void drop_newest() { engine_->drop_newest(); }
-    int  count() const { return engine_->count(); }
-    std::vector<double> last_coefficients() const { return engine_->last_coefficients(); }
-
-    double last_max_error() const { return engine_->last_max_error(); }
-    double last_c_norm_sq() const { return engine_->last_c_norm_sq(); }
 
     /// Newton step + r-GDIIS cumulative trial, store, extrapolate (else the base map), cap, and
     /// commit the cumulative kappa. Sets the SCF placeholder Fock; rotates nothing.
@@ -414,16 +394,12 @@ class OrbAdapter final : public IEngineAdapter {
         epoch_ = m.epoch;
     }
 
-    void anchor_here(const StepContext& ctx) override { reanchor(ctx); }
+    /// Establishes a new anchor frame at the current orbitals.
+    void anchor_here(const StepContext& ctx) { reanchor(ctx); }
 
     unsigned long epoch() const override { return epoch_; }
 
    private:
-    static const std::vector<double>& deref(const std::vector<double>* p) {
-        static const std::vector<double> empty;
-        return p ? *p : empty;
-    }
-
     /// orb_base_map_damp * Newton after a restart or retain-rewind, else the r-GDIIS trial cum_kappa + Newton.
     std::vector<double> base_map(const std::vector<double>& nw, const StepContext& ctx) {
         std::vector<double> kappa(nw.size(), 0.0);

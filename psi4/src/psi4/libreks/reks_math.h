@@ -133,8 +133,7 @@ inline void lapack_diagonalize_blocked(const BlockedMatrix& A,
     eigenvectors.data.assign(eigenvectors.off[std::max(nb, 0)], 0.0);
     if (n == 0) return;
 
-    // Components are independent eigenproblems writing disjoint slices; block sizes span
-    // orders of magnitude, hence dynamic scheduling.
+    // Independent per-block eigenproblems writing disjoint slices.
     std::vector<int> eval_off(nb + 1, 0);
     for (int c = 0; c < nb; ++c) eval_off[c + 1] = eval_off[c] + static_cast<int>(comps[c].size());
     std::vector<double> blk_evals(n, 0.0);
@@ -228,17 +227,11 @@ inline void lapack_diagonalize(const double* A, int n,
 }
 
 /// DIIS min c^T G c, 1^T c = 1, from the bordered system [[0, -1^T], [-1, G]] [l; c] = [-1; 0] (C_DGESV);
-/// false, c = 0 if singular (Pulay, P. Chem. Phys. Lett. 1980, 73, 393; J. Comput. Chem. 1982, 3, 556).
+/// m >= 2; false, c = 0 if singular (Pulay, P. Chem. Phys. Lett. 1980, 73, 393; J. Comput. Chem. 1982, 3, 556).
 inline bool diis_bordered_coefficients(const double* G, int m,
                                        std::vector<double>& c, double& c_norm_sq) {
-    c.assign(std::max(m, 0), 0.0);
+    c.assign(m, 0.0);
     c_norm_sq = 0.0;
-    if (m <= 0) return false;
-    if (m == 1) {  // constraint forces c = [1]
-        c[0] = 1.0;
-        c_norm_sq = 1.0;
-        return true;
-    }
     const int dim = m + 1;
     std::vector<double> A(static_cast<size_t>(dim) * dim, 0.0);
     std::vector<double> rhs(dim, 0.0);
@@ -253,11 +246,8 @@ inline bool diis_bordered_coefficients(const double* G, int m,
         for (int j = 0; j < m; ++j)
             A[static_cast<size_t>(i + 1) * dim + (j + 1)] = G[static_cast<size_t>(i) * m + j];
 
-    int info = C_DGESV(dim, 1, A.data(), dim, ipiv.data(), rhs.data(), dim);
-    if (info < 0)
-        throw PSIEXCEPTION("reks::diis_bordered_coefficients: C_DGESV illegal argument, "
-                           "info=" + std::to_string(info));
-    if (info > 0) return false;
+    const int info = C_DGESV(dim, 1, A.data(), dim, ipiv.data(), rhs.data(), dim);
+    if (info != 0) return false;
 
     for (int i = 0; i < m; ++i) {
         c[i] = rhs[i + 1];
@@ -281,7 +271,7 @@ inline void diis_angle_filter(const double* const* E, const long* seq, int n, in
     std::sort(ord.begin(), ord.end(), [seq](int a, int b) { return seq[a] > seq[b]; });
     const int anchor = ord[0];
 
-    // norm2[i] = |e_i|^2; enew2 is the anchor's, used by the stale-drop test below.
+    // norm2[i] = |e_i|^2; enew2 = |e_anchor|^2.
     std::vector<double> norm2(n);
     for (int i = 0; i < n; ++i) {
         const double* ei = E[i];
@@ -289,8 +279,7 @@ inline void diis_angle_filter(const double* const* E, const long* seq, int n, in
     }
     const double enew2 = norm2[anchor];
 
-    // Orthonormal residuals of the kept vectors, n x err_size, sized once so the row pointers
-    // taken below stay valid as n_q grows; only the first n_q rows are ever written.
+    // Orthonormal residuals q of the kept vectors; the first n_q of n rows are written.
     q_scratch.resize(static_cast<size_t>(n) * err_size);
     std::vector<double>& Q = q_scratch;
     int n_q = 0;
@@ -307,8 +296,7 @@ inline void diis_angle_filter(const double* const* E, const long* seq, int n, in
 
         const double* ei = E[idx];
         C_DCOPY(err_size, const_cast<double*>(ei), 1, r.data(), 1);
-        // MODIFIED Gram-Schmidt: each projection is subtracted from the running r right
-        // after the preceding one, keeping orthogonality loss O(kappa).
+        // Modified Gram-Schmidt: r <- r - (r.q) q, sequentially over kept q.
         for (int q = 0; q < n_q; ++q) {
             double* qk = Q.data() + static_cast<size_t>(q) * err_size;
             const double proj = C_DDOT(err_size, r.data(), 1, qk, 1);
@@ -347,19 +335,13 @@ inline void diis_angle_filter(const double* const* E, const long* seq, int n, in
 }
 
 /// DIIS min |F diag(w) c|, 1^T c = 1: c = e_anchor + Z y, Z = Householder basis of 1^T z = 0, y by C_DGELSS
-/// (rcond svd_rcond) with ridge [F_w Z; delta I]; Fcol column-major es x m (Pollock, Rebholz 2023, Thm. 3.1).
+/// (rcond svd_rcond) with ridge [F_w Z; delta I]; Fcol column-major es x m, m >= 2 (Pollock, Rebholz 2023, Thm. 3.1).
 inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
                                        const double* weights, int anchor,
                                        double tikhonov_delta, double svd_rcond,
                                        std::vector<double>& c_out, double& c_norm_sq) {
     c_out.assign(m, 0.0);
     c_norm_sq = 0.0;
-    if (m <= 0) return;
-    if (m == 1) {  // single survivor: constraint forces c = [1].
-        c_out[0] = 1.0;
-        c_norm_sq = 1.0;
-        return;
-    }
 
     // Householder reflector mapping ones -> multiple of e1; its columns 1..m-1 form Z.
     const double alpha = std::sqrt(static_cast<double>(m));  // ||ones||
@@ -373,8 +355,8 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
     };
 
     const int ncol = m - 1;
-    // Zt[t*m + a] = Z(a,t), independent of k; read in the A-build and c-reconstruction below.
-    std::vector<double> Zt(static_cast<size_t>(m) * std::max(ncol, 0), 0.0);
+    // Zt[t*m + a] = Z(a,t)
+    std::vector<double> Zt(static_cast<size_t>(m) * ncol, 0.0);
     for (int t = 0; t < ncol; ++t)
         for (int a = 0; a < m; ++a) Zt[static_cast<size_t>(t) * m + a] = Z(a, t);
 
@@ -384,9 +366,8 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
     const int lda = la_m;
     const int ldb = std::max(la_m, la_n);
 
-    // Zw[t*m + a] = weights[a] * Z(a,t); Zt itself stays unweighted for the
-    // c reconstruction below.
-    std::vector<double> Zw(static_cast<size_t>(m) * std::max(ncol, 0), 0.0);
+    // Zw[t*m + a] = weights[a] * Z(a,t)
+    std::vector<double> Zw(static_cast<size_t>(m) * ncol, 0.0);
     for (int t = 0; t < ncol; ++t)
         for (int a = 0; a < m; ++a)
             Zw[static_cast<size_t>(t) * m + a] = weights[a] * Zt[static_cast<size_t>(t) * m + a];
@@ -394,7 +375,7 @@ inline void diis_constrained_lstsq_svd(const double* Fcol, int es, int m,
     // A = F_w Z column-major la_m x ncol = row-major Zw (ncol x m) * Fcol (m x es); the ridge rows
     // delta I sit past the es entries the GEMM writes.
     std::vector<double> A(static_cast<size_t>(lda) * la_n, 0.0);
-    if (ncol > 0 && es > 0)
+    if (es > 0)
         C_DGEMM('N', 'N', ncol, es, m, 1.0, Zw.data(), m, const_cast<double*>(Fcol), es, 0.0,
                 A.data(), lda);
     if (ridge)

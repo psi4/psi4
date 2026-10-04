@@ -40,6 +40,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -245,6 +246,8 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     const int n_show = result.n_show(n);
     std::vector<double> evals, evecs;
     int evec_stride = n;
+    // sentinel_floor = mu / (2 sigma); infinite when S = I (no sentinel).
+    double sentinel_floor = std::numeric_limits<double>::infinity();
     if (max_offdiag < 1e-12) {
         if (reports(2))
             outfile->Printf("\n  SI Eigenproblem: standard (S = I), dimension %d\n", n);
@@ -262,10 +265,13 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         lapack_diagonalize_blocked(S, s_evals, s_evecs);
         timer_off("REKS: si_diagonalize_overlap");
 
-        constexpr double sigma = 1e-10;
-        constexpr double mu    = 10.0;
+        constexpr double mu = 10.0;
         double s_min = *std::min_element(s_evals.begin(), s_evals.end());
         double s_max = *std::max_element(s_evals.begin(), s_evals.end());
+        // sigma = cutoff * s_max: relative null-space threshold on S eigenvalues.
+        const double sigma =
+            Process::environment.options.get_double("SI_REKS_OVERLAP_CUTOFF") * s_max;
+        sentinel_floor = 0.5 * mu / sigma;
         int n_near_null = 0;
         for (int i = 0; i < n; ++i) {
             if (s_evals[i] < sigma) ++n_near_null;
@@ -274,8 +280,9 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         if (reports(2)) {
             outfile->Printf("\n  SI Eigenproblem: generalized (S != I), dimension %d\n", n);
             outfile->Printf("  Regularization: rank-revealing Lowdin, null-space truncation + "
-                            "sentinel penalty (sigma = %.0e, mu = %.0e, E_penalty = %.0f)\n",
-                            sigma, mu, mu / sigma);
+                            "sentinel penalty (sigma = %.2e = %.0e * s_max, mu = %.0e, "
+                            "E_penalty = %.0f)\n",
+                            sigma, sigma / s_max, mu, mu / sigma);
         }
         if (reports(4)) {
             outfile->Printf("  Overlap S eigenvalues:\n");
@@ -302,19 +309,11 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
 
     result.energies = std::move(evals);
 
-    // Invariant: physical roots occupy the prefix [0, n_physical); the suffix carries
-    // the mu/sigma sentinel.
-    {
-        constexpr double kSentinelFloor = 1e10;  // physical SI energies ~ -2 Ha; sentinel = mu/sigma = 1e11.
-        for (int i = 0; i < result.n_physical; ++i)
-            if (!(result.energies[i] < kSentinelFloor))
-                throw PSIEXCEPTION("reks::si::diagonalize: physical state " +
-                    std::to_string(i) + " carries sentinel energy -- ordering invariant broken");
-        for (int i = result.n_physical; i < n; ++i)
-            if (!(result.energies[i] > kSentinelFloor))
-                throw PSIEXCEPTION("reks::si::diagonalize: null-space state " +
-                    std::to_string(i) + " lacks sentinel energy -- ordering invariant broken");
-    }
+    // Physical roots occupy [0, n_physical) and lie below sentinel_floor.
+    for (int i = 0; i < result.n_physical; ++i)
+        if (!(result.energies[i] < sentinel_floor))
+            throw PSIEXCEPTION("reks::si::diagonalize: physical state " +
+                std::to_string(i) + " carries sentinel energy -- ordering invariant broken");
 
     // evecs holds columns (LAPACK layout); result.coeffs holds states as rows, built up
     // to n_show.
@@ -373,17 +372,9 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                       [](const auto& a, const auto& b) {
                           return std::abs(a.first) > std::abs(b.first);
                       });
-            for (const auto& [w, j] : contribs) {
-                const int K = (j >= 0 && j < static_cast<int>(si_cassette.K_indices.size()))
-                                  ? si_cassette.K_indices[j] : j;
-                const char* name = si_cassette.si_config_name(K);
-                std::string fallback;
-                if (!name) {
-                    fallback = "cfg" + std::to_string(K);
-                    name = fallback.c_str();
-                }
-                outfile->Printf(" %s(%+3.0f%%)", name, w * 100.0);
-            }
+            for (const auto& [w, j] : contribs)
+                outfile->Printf(" %s(%+3.0f%%)", si_cassette.si_config_name(si_cassette.K_indices[j]),
+                                w * 100.0);
             outfile->Printf("\n");
         }
     }

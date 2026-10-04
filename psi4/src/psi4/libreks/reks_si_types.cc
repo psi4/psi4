@@ -37,21 +37,12 @@ namespace reks {
 
 ActiveEriTiles::ActiveEriTiles(int N, std::vector<std::pair<int,int>> canonical_keys)
     : N_(N), keys_(std::move(canonical_keys)) {
-    if (N_ < 0) {
-        throw PSIEXCEPTION("ActiveEriTiles: N must be non-negative");
-    }
-    for (size_t p = 0; p < keys_.size(); ++p) {
-        const auto& kv = keys_[p];
+    for (const auto& kv : keys_) {
         if (kv.first < 0 || kv.second < kv.first || kv.second >= N_) {
             throw PSIEXCEPTION(
                 "ActiveEriTiles: invalid pair (" + std::to_string(kv.first) + "," +
                 std::to_string(kv.second) + ") for N=" + std::to_string(N_) +
                 "; expected 0 <= k <= l < N");
-        }
-        if (p > 0 && !(keys_[p - 1] < kv)) {
-            throw PSIEXCEPTION(
-                "ActiveEriTiles: keys must be lexicographically strictly sorted "
-                "(no duplicates)");
         }
     }
     tiles_.assign(keys_.size() * static_cast<size_t>(N_) * N_, 0.0);

@@ -639,20 +639,15 @@ struct Catalog {
     int n_microstates() const;
     int n_configs() const;
     int n_delta_specs() const;
-    /// FON generations, max over the shelf's sectors.
-    int n_generations() const;
     /// Delta spec of shelf delta id d; its microstates are shelf L.
     const DeltaSpec& delta_spec(int d) const;
     /// True iff some file of the shelf carries a diabatic RDM.
     bool has_rdm() const;
 
-    // Bound-sector convenience: read the run's selected sector (active_sector).
+    // Bound-sector (active_sector) entries.
     int sector_config_start()  const { return sector_entry(active_sector).config_start; }
     int sector_config_count()  const { return sector_entry(active_sector).config_count; }
     int sector_n_generations() const { return sector_entry(active_sector).n_generations; }
-    int sector_n_sa_default()  const {
-        return static_cast<int>(sector_entry(active_sector).sa_default.size());
-    }
 
     BlockPools block_pools(const uint8_t* b) const {
         return BlockPools{ cell_pq(b), cell_win(b), cell_pack(b), coeff_pool(b),
@@ -693,11 +688,8 @@ struct SelectorPacks {
 /// reaches; only the demanded rows are returned.
 SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& demand);
 
-/// Cached shelf of (N,M) (reks{N}{M}.bin and/or reks{N}{M}_2spin{2S}.bin) bound to 2S = spin; throws if
-/// no blob is installed, one is invalid, they disagree or no sector matches.
-Catalog make_catalog(int N, int M, int spin);
-
-/// As make_catalog(N, M, spin), bound to shelf sector 0, the lowest available 2S.
+/// Cached shelf of (N,M) (reks{N}{M}.bin and/or reks{N}{M}_2spin{2S}.bin) bound to shelf
+/// sector 0, the lowest available 2S; throws if a blob is invalid or the blobs disagree.
 Catalog make_catalog(int N, int M);
 
 /// Display letter for a FON generation index: 0->'n', 1->'m', 2->'u', 3->'v',
@@ -741,9 +733,6 @@ std::string config_types_csv(const Catalog& s);
 /// Bulk token (grammar: option SA_REKS_CONFIGS) -> the bound sector's global config indices in catalog
 /// order; empty for an unknown type, throws on a malformed scheme token.
 std::vector<int> expand_config_token(const Catalog& s, const std::string& token);
-
-/// find_config_index, throwing PsiException with the valid-name list on miss.
-int config_index_by_name(const Catalog& s, const std::string& name);
 
 /// Uniform weights vector of length n; each entry = 1.0 / n. Returns empty
 /// vector when n <= 0.

@@ -51,7 +51,7 @@
 namespace psi {
 namespace reks {
 
-/// GVB-DIIS settings, filled from the SCF options by the caller.
+/// GVB-DIIS settings.
 struct GvbDriverConfig {
     DiisConfig diis;
     int start_iteration = 5;            ///< REKS_GVB_DIIS_START
@@ -110,8 +110,11 @@ class GvbDiisDriver {
     void disarm_report_override() { gvb_report_E_override_armed_ = false; }
 
     /// Activation gate + the active step on this iteration's Fock; false when the driver
-    /// is not active after the gate (the caller then sets Fa/Fb = F_reks itself).
+    /// is not active after the gate (Fa/Fb untouched).
     bool on_fock(GvbFockContext& ctx);
+
+    /// Active driver: the activation reset at ctx's frame; inactive: no-op.
+    void restart(GvbFockContext& ctx);
 
     /// Consume the one-shot null step flagged by a rewind.
     bool take_null_step();
@@ -186,6 +189,10 @@ class GvbDiisDriver {
 
     /// Drop the best iterate and its engine memento, and re-arm the trajectory monitors.
     void clear_best();
+
+    /// Activation state at ctx's frame: both controller axes, landing accounting, best iterate, outcome guard,
+    /// DIIS subspaces; ORBITAL also re-anchors Ca_ref_ = Ca with cum_kappa = 0.
+    void reset_to_activation(GvbFockContext& ctx);
 
     ControllerState ctrl_state_;                ///< Activation x quiescence axes + landing accounting
     GVBDIISEngine gvb_diis_;                    ///< DIIS engine (F^g storage + extrapolation)

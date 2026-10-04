@@ -65,9 +65,8 @@ class FonStep {
     /// Micro-solver settings and the boundary skin of the gen-0 multi-start scan.
     void configure(const MicroSolverConfig& cfg, double boundary_skin);
 
-    /// One relaxation; false when the microstate energies are not yet computed
-    /// (FON untouched), true otherwise (the caller refreshes the weights).
-    bool relax(FonStepContext& ctx);
+    /// One relaxation of the FON snapshot from the computed microstate energies.
+    void relax(FonStepContext& ctx);
 
    private:
     bool initialized_ = false;         ///< First relax() call seeds the FON

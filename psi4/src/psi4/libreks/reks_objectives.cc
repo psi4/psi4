@@ -92,8 +92,7 @@ build_geminal_objective(int s,
     FONObjective obj;
     obj.ndim = static_cast<int>(sa_cassette.geminals_active(s, gen).size());
 
-    // Energy-evaluator scratch; shared_ptr keeps it alive in the returned
-    // lambdas. Gradient/hessian use the engine's own scratch.
+    // Energy scratch, owned by the returned lambdas.
     const int n_micro = sa_cassette.n_catalog_microstates();
     auto C_K_buf = std::make_shared<std::vector<double>>(n_micro);
     auto C_L_buf = std::make_shared<std::vector<double>>(n_micro);
@@ -144,7 +143,7 @@ std::vector<double> fon_init_from_ci(int s,
     const int U = static_cast<int>(sa_cassette.geminals_active(s, 0).size());  // active geminal count
     const int M = sa_cassette.n_active_orbitals();                              // active orbital count
 
-    if (U == 0) return std::vector<double>(0, 1.0);
+    if (U == 0) return {};
 
     const auto* n_geminals  = sa_cassette.geminal_templates();
     // Runtime extra determinants (index >= n_catalog) carry no FON; the loops
@@ -222,15 +221,10 @@ std::vector<double> fon_init_from_ci(int s,
         int o_j1 = gem_orb(gi, j1), o_j2 = gem_orb(gi, j2);
         if (ms.alpha[o_j1] != 1) return false;
         if (ms.alpha[o_j2] + ms.beta[o_j2] != 1) return false;
-        for (int m = 0; m < 2; ++m) {
-            if (m == j1 || m == j2) continue;
-            if (occ(L, gem_orb(gi, m)) != 0) return false;
-        }
         for (int gj = 0; gj < U; ++gj) {
             if (gj == gi) continue;
             if (occ(L, gem_orb(gj, 0)) != 2) return false;
-            for (int m = 1; m < 2; ++m)
-                if (occ(L, gem_orb(gj, m)) != 0) return false;
+            if (occ(L, gem_orb(gj, 1)) != 0) return false;
         }
         return true;
     };
@@ -303,11 +297,9 @@ std::vector<double> fon_init_from_ci(int s,
     int lwork = std::max(3 * N - 1, 1);
     std::vector<double> work(lwork);
     int info = C_DSYEV('V', 'L', N, H.data(), N, w.data(), work.data(), lwork);
-    if (info != 0) {
-        if (narrate && report::reports(4))
-            outfile->Printf("  [CI-INIT] iter=%d dsyev failed (info=%d), returning FON=1.0\n", iteration, info);
-        return std::vector<double>(U, 1.0);
-    }
+    if (info != 0)
+        throw PSIEXCEPTION("reks CI-init FON: C_DSYEV of the CS-microstate Hamiltonian failed, info=" +
+                           std::to_string(info));
 
     // Per-geminal FON = 2 * sum_{i: cs_bits[i][gi]==0} c_i^2 from the ground-state
     // eigenvector (column 0 of H after C_DSYEV).

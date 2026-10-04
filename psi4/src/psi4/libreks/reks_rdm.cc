@@ -31,14 +31,12 @@
 #include "reks_studio_eval.h"
 #include "reks_math.h"
 
-#include "psi4/libpsi4util/exception.h"
 #include "psi4/libpsi4util/process.h"
 #include "psi4/libqt/qt.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <string>
 #include <utility>
 
 namespace psi {
@@ -169,25 +167,7 @@ std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,
     const int    N_act = si_cassette.n_active_orbitals();
     const size_t N2    = static_cast<size_t>(N_act) * static_cast<size_t>(N_act);
 
-    if (static_cast<int>(si_cassette.K_indices.size()) != n_si) {
-        throw PSIEXCEPTION(
-            "rdm::adiabatic: si_cassette.K_indices size (" +
-            std::to_string(si_cassette.K_indices.size()) +
-            ") must match sir.n_states (" + std::to_string(n_si) + ")");
-    }
-
-    // Precondition: n_physical <= n_states; coeffs holds the presented states as
-    // rows 0..n_show-1, and n_rep <= n_show bounds the read below.
-    const size_t n_coeff_rows = static_cast<size_t>(sir.n_show(n_si));
-    if (sir.n_physical > n_si ||
-        sir.coeffs.size() != n_coeff_rows * static_cast<size_t>(n_si)) {
-        throw PSIEXCEPTION(
-            "rdm::adiabatic: expects n_physical <= n_states and coeffs sized "
-            "n_show(n_states)*n_states (got n_physical=" + std::to_string(sir.n_physical) +
-            ", n_states=" + std::to_string(n_si) +
-            ", coeffs=" + std::to_string(sir.coeffs.size()) + ")");
-    }
-
+    // coeffs holds the presented states as rows 0..n_show-1; n_rep <= n_show bounds the read below.
     // T[L][I] = sum_K c[I][K] rho_diab[K][L] over the CSR rows, rho_adiab[J][I] = sum_L c[J][L] T[L][I] (GEMM);
     // [J][I] = [I][J] since rho_diab is symmetric.
     const size_t out_row = static_cast<size_t>(n_rep) * N2;
@@ -195,13 +175,6 @@ std::vector<double> adiabatic(const DiabaticRdm&       rho_diab,
     if (n_rep < 1 || N2 == 0) return rho_adiab;
 
     double* coeffs = const_cast<double*>(sir.coeffs.data());  // C_DGEMM needs non-const; not modified.
-
-    if (rho_diab.n_si != n_si || rho_diab.n_active != N_act) {
-        throw PSIEXCEPTION(
-            "rdm::adiabatic: rho_diab is (" + std::to_string(rho_diab.n_si) + ", " +
-            std::to_string(rho_diab.n_active) + ") but the cassette is (" +
-            std::to_string(n_si) + ", " + std::to_string(N_act) + ")");
-    }
 
     // State I writes only the [I*N2, (I+1)*N2) stripe of every T row: the loop
     // over I below is race-free.

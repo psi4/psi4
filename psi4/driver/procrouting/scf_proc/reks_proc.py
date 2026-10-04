@@ -91,17 +91,9 @@ def _window_to_swaps(window: List, dest: List[int], n_alpha: int, nmo: int) -> L
 
 
 def _apply_mo_swaps(C: core.Matrix, swaps: List[Tuple[int, int]]) -> None:
-    """Swap MO columns in-place. nirrep=1 only."""
-    if C.nirrep() != 1:
-        raise ValidationError("MO column swap: nirrep>1 not supported")
-    nmo = C.coldim()[0]
+    """Swap MO columns in-place (C1)."""
     A = C.np
     for i, j in swaps:
-        if not (0 <= i < nmo and 0 <= j < nmo):
-            raise ValidationError(
-                f"MO column swap index out of range: ({i},{j}), nmo={nmo}")
-        if i == j:
-            continue
         A[:, [i, j]] = A[:, [j, i]]
 
 
@@ -257,6 +249,8 @@ def build_wavefunction(ref_wfn, superfunc):
         unsupported.append("TDSCF_STATES")
     if superfunc.vv10_b() > 0.0:
         unsupported.append(f"VV10 nonlocal correlation ({superfunc.name()})")
+    if core.get_option("SCF", "DFT_GRAC_SHIFT") != 0.0:
+        unsupported.append("DFT_GRAC_SHIFT")
     if core.get_option("SCF", "ORBITAL_OPTIMIZER_PACKAGE") != "INTERNAL":
         unsupported.append("ORBITAL_OPTIMIZER_PACKAGE")
     if unsupported:
@@ -266,7 +260,6 @@ def build_wavefunction(ref_wfn, superfunc):
 
 def validate_active_window(scf_wfn):
     """Check GUESS_ACTIVE_WINDOW against the reference and the guess of scf_wfn."""
-    # The active window addresses REKS runs; anything else reports and ignores it.
     if core.get_option('SCF', 'GUESS_ACTIVE_WINDOW'):
         if not isinstance(scf_wfn, core.REKS):
             core.print_out("  GUESS_ACTIVE_WINDOW ignored: it fills a REKS active space and "
@@ -285,6 +278,12 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
 
     Ca_in = old_wfn.Ca_subset("SO", "ALL")
     Cb_in = old_wfn.Cb_subset("SO", "ALL")
+    # Rows of the saved orbitals must match the source basis as rebuilt under this run's PUREAM.
+    if Ca_in.rowdim().sum() != old_wfn.basisset().nbf():
+        raise ValidationError(
+            f"GUESS READ: the saved orbitals have {Ca_in.rowdim().sum()} basis-function rows, but the "
+            f"source basis rebuilt under this run's PUREAM has {old_wfn.basisset().nbf()}; the file "
+            "was written with the other PUREAM setting. Use the PUREAM of the source calculation.")
 
     window = core.get_option('SCF', 'GUESS_ACTIVE_WINDOW')
     if window:
@@ -296,20 +295,19 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
         core.print_out(f"  GUESS READ: active window {list(window)} -> MO columns {dest} "
                        f"(swaps {swaps})\n")
 
-    # Direct copy only when basis name and geometry match; otherwise
-    # use Werner basis_projection to re-orthonormalize against new S.
-    same_basis_name = (old_wfn.basisset().name() == scf_wfn.basisset().name())
+    # Direct copy only when basis name and geometry match.
+    same_basis = (old_wfn.basisset().name() == scf_wfn.basisset().name())
     old_geom = np.asarray(old_wfn.molecule().geometry())
     new_geom = np.asarray(scf_molecule.geometry())
     same_geometry = (old_geom.shape == new_geom.shape
                      and np.allclose(old_geom, new_geom, atol=1e-12, rtol=0.0))
 
     # Dispatch on (same basis?, same geometry?, old wfn is REKS?): copy, transport, project, or both.
-    if same_basis_name and same_geometry:
+    if same_basis and same_geometry:
         core.print_out(f"  Reading orbitals from file {read_filename}, no projection.\n\n")
         pCa, pCb = Ca_in, Cb_in
 
-    elif old_is_reks and same_basis_name and not same_geometry:
+    elif old_is_reks and same_basis and not same_geometry:
         core.print_out(
             f"  Reading orbitals from file {read_filename}, following orbitals to the new\n"
             "  geometry (diabatic transport: fixed MO coefficients + block Lowdin).\n\n")
@@ -345,7 +343,7 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
         pCb = pCa
 
     else:
-        if not same_basis_name:
+        if not same_basis:
             core.print_out(
                 f"  Reading orbitals from file {read_filename}, projecting to new basis.\n")
             core.print_out("  Computing basis projection from %s to %s\n\n" % (
@@ -376,21 +374,18 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
             new_n_e = int(round(new_reks_spec[0]))
             new_n_o = int(round(new_reks_spec[1]))
             if (old_n_e, old_n_o) == (new_n_e, new_n_o):
-                # FONs per sector (one without "REKS N SECTORS"), named as sector_psivar_name.
                 n_sectors = 1
                 if old_wfn.has_scalar_variable("REKS N SECTORS"):
                     n_sectors = max(1, int(round(old_wfn.scalar_variable("REKS N SECTORS"))))
 
                 def _sec_psivar(s, reks_name):
-                    # reks_name starts with "REKS "; sector 0 keeps it, s > 0
-                    # inserts "SECTOR s " after the "REKS " prefix.
+                    # Sector 0 keeps reks_name; s > 0 inserts "SECTOR s " after the "REKS " prefix.
                     if s == 0:
                         return reks_name
                     tail = reks_name[5:] if reks_name.startswith("REKS ") else reks_name
                     return f"REKS SECTOR {s} {tail}"
 
                 for s in range(n_sectors):
-                    # Sector 0 keeps the byte-stable single-sector debug labels.
                     sec_tag = "" if s == 0 else f"sector {s} "
                     fon_name = _sec_psivar(s, "REKS FON")
                     if old_wfn.has_array_variable(fon_name):
@@ -401,8 +396,7 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
                             core.print_out(
                                 f"  REKS READ: transporting {sec_tag}FON {fon_flat} "
                                 f"from saved wavefunction\n")
-                    # Higher FON generations (m, u, v, w): each restored if present;
-                    # absent for pools that activate no geminals in that generation.
+                    # Higher FON generations (m, u, v, w), restored where present.
                     for gen, name in ((1, "REKS M_FON"), (2, "REKS U_FON"),
                                       (3, "REKS V_FON"), (4, "REKS W_FON")):
                         upper_name = _sec_psivar(s, name)

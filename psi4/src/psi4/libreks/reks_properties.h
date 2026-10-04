@@ -74,15 +74,14 @@ DipoleIntegralCache build_dipole_integral_cache(const report::ReportFrame& frame
                                                 std::shared_ptr<Molecule> molecule,
                                                 std::shared_ptr<BasisSet> basisset);
 
-/// Pure: permanent + transition dipoles + oscillator strengths for the given
-/// SI cassette and its diagonalized result.
+/// Permanent + transition dipoles + oscillator strengths of the SI states in sir.
 SIProperties compute_state_properties(const report::ReportFrame& frame,
                                       const studio::Cassette& cassette,
                                       const SIResult& sir,
                                       const rdm::DiabaticRdm& rho_diab,
                                       const DipoleIntegralCache& dip);
 
-/// Trans dipoles + oscillator strengths.
+/// Prints the transition-dipole and oscillator-strength tables.
 void print_state_dipoles(const SIProperties& props, const SIResult& sir);
 
 /// SI wfn variables "<BASE> K=<K>" (bare too if primary_alias), sector-qualified for s > 0; config-axis
@@ -94,8 +93,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
                                bool primary_alias,
                                const rdm::DiabaticRdm& rho_diab);
 
-/// Pure; returns empty when SI data is missing or the catalog carries no diabatic RDM.
-/// rho_adiab is the adiabatic 1-RDM tensor from rdm::adiabatic.
+/// Empty when SI data is missing or the catalog carries no diabatic RDM.
 StateNaturalOrbitals compute_state_natural(const studio::Catalog& catalog,
                                            const studio::Cassette& cassette,
                                            const SIResult& sir,

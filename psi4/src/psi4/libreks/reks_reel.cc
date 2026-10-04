@@ -65,14 +65,12 @@ void allocate_reel(Reel& reel,
     reel.tr_D_Vxc_a_L.assign(n_micro_total, 0.0);
     reel.tr_D_Vxc_b_L.assign(n_micro_total, 0.0);
 
-    // Per-microstate XC: outer global-L vectors only; per-L MO arows/diag stay
-    // null here.
+    // Outer global-L vectors only; per-L arows/diag stay empty.
     reel.Vxc_arows_a_L.assign(n_micro_total, SharedMatrix{});
     reel.Vxc_arows_b_L.assign(n_micro_total, SharedMatrix{});
     reel.Vxc_diag_a_L .assign(n_micro_total, std::vector<double>{});
     reel.Vxc_diag_b_L .assign(n_micro_total, std::vector<double>{});
     reel.E_xc_L       .assign(n_micro_total, 0.0);
-    // Weighted-AO accumulators: single matrices, not per-L.
     reel.V_acc_xc_a = std::make_shared<Matrix>("V_acc_xc_a", nsopi, nsopi);
     reel.V_acc_xc_b = std::make_shared<Matrix>("V_acc_xc_b", nsopi, nsopi);
 
@@ -84,7 +82,6 @@ void allocate_reel(Reel& reel,
     reel.base_density_e1.assign(n_base, 0.0);
 
     reel.lagrangians.assign(catalog.data->n_lagrangian_pairs, 0.0);
-    reel.lagrangians_frozen = false;
 
     reel.temp_buffer = std::make_shared<Matrix>("temp_buffer", nso, nso);
 }

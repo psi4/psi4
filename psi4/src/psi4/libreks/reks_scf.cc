@@ -33,7 +33,6 @@
 #include "reks_xc.h"
 
 #include "psi4/libfock/jk.h"
-#include "psi4/libfock/v.h"
 #include "psi4/libfunctional/superfunctional.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
@@ -256,13 +255,10 @@ void build_jk_cache(
     auto& C_left  = jk.C_left();
     auto& C_right = jk.C_right();
 
-    // reel.K_act carries plain exchange or nothing: wcombine folds K into wK, so
-    // jk.K() is not (mu i|nu i) then.
-    const bool wcombine  = functional.is_x_lrc() && jk.get_wcombine();
-    const bool have_K    = jk.get_do_K() && !wcombine;
+    const bool have_K    = jk.get_do_K();
     // K(c_i c_i^T) = (mu i|nu i) for the pair ERIs; without exact exchange in the Fock it is a K-only pass
     // over the active columns.
-    const bool supplement_K = pair_k_demand && !have_K && !wcombine;
+    const bool supplement_K = pair_k_demand && !have_K;
     if (supplement_K) {
         C_left.clear();
         C_right.clear();
@@ -334,31 +330,27 @@ void build_jk_cache(
         if (have_wK) wK_at_c_occ = jk.wK()[c_occ_slot];
         else         wK_at_c_occ.reset();
 
-        // G_out = 2 J - alpha K - beta wK (wcombine: K folded into wK).
+        // G_out = 2 J - alpha K - beta wK.
         G_out->zero();
         G_out->axpy(2.0, J_at_c_occ);
-        if (functional.is_x_hybrid() && !(have_wK && jk.get_wcombine())) {
+        if (functional.is_x_hybrid()) {
             G_out->axpy(-alpha, K_at_c_occ);
         }
         if (have_wK) {
-            const double beta = functional.x_beta();
-            if (jk.get_wcombine()) G_out->axpy(-1.0, wK_at_c_occ);
-            else                   G_out->axpy(-beta, wK_at_c_occ);
+            G_out->axpy(-functional.x_beta(), wK_at_c_occ);
         }
     }
     timer_off("REKS: build_jk_cache");
 }
 
 FockExchangePolicy fock_exchange_policy(const studio::Reel& reel,
-                                        psi::SuperFunctional& functional,
-                                        psi::JK& jk) {
+                                        psi::SuperFunctional& functional) {
     const bool is_x_lrc = functional.is_x_lrc();
-    const bool wcombine = is_x_lrc && jk.get_wcombine();
     FockExchangePolicy pol;
-    pol.apply_K  = functional.is_x_hybrid() && !reel.K_act.empty() && !wcombine;
+    pol.apply_K  = functional.is_x_hybrid() && !reel.K_act.empty();
     pol.k_scale  = functional.x_alpha();
     pol.apply_wK = is_x_lrc && !reel.wK_act.empty();
-    pol.wk_scale = wcombine ? 1.0 : (is_x_lrc ? functional.x_beta() : 0.0);
+    pol.wk_scale = is_x_lrc ? functional.x_beta() : 0.0;
     return pol;
 }
 
@@ -392,7 +384,6 @@ void build_microstate_xc(
     psi::SuperFunctional&         functional,
     reks::xc::MicrostateXC*       xc,
     const SharedMatrix&           Ca_full,
-    const std::vector<int>&       active_mo,
     const std::vector<double>&    C_L,
     bool                          need_diag,
     int                           mo_lo,
@@ -417,7 +408,7 @@ void build_microstate_xc(
     std::vector<double> tra(n_L, 0.0), trb(n_L, 0.0), exc(n_L, 0.0);
     for (int idx = 0; idx < n_L; ++idx) {
         const int L = microstate_Ls[idx];
-        // Lazy per-L size at first touch; the MO extent is set only after form_Shalf.
+        // Sized at first touch and whenever mo_width changes.
         if (!reel.Vxc_arows_a_L[L] || reel.Vxc_arows_a_L[L]->coldim(0) != mo_width) {
             reel.Vxc_arows_a_L[L] = std::make_shared<Matrix>(
                 "Vxc_arows_a L=" + std::to_string(L), n_active, mo_width);
@@ -437,7 +428,7 @@ void build_microstate_xc(
 
     // Closed-shell microstates (alpha==beta) go through the same unrestricted call.
     xc->compute(
-        Ca_full, Ncore, n_active, active_mo, occ_a, occ_b, cl,
+        Ca_full, Ncore, n_active, occ_a, occ_b, cl,
         ar_a, ar_b, di_a, di_b, tra, trb, exc,
         want_v_acc ? reel.V_acc_xc_a : nullptr, want_v_acc ? reel.V_acc_xc_b : nullptr, need_diag,
         mo_lo);
@@ -460,7 +451,6 @@ void build_sa_focks_MO(
     const std::vector<int>&              microstate_Ls,
     int                                Ncore,
     psi::SuperFunctional&              functional,
-    psi::JK&                           jk,
     const SharedMatrix&                H,
     const SharedMatrix&                D_core,
     bool                               need_full_diag,
@@ -480,7 +470,7 @@ void build_sa_focks_MO(
     double** Tp = reel.temp_buffer->pointer(0);
 
     const bool needs_xc = functional.needs_xc();
-    const FockExchangePolicy pol = fock_exchange_policy(reel, functional, jk);
+    const FockExchangePolicy pol = fock_exchange_policy(reel, functional);
 
     // F_L^s = 1 (H + 2 J_core - x K_core - b wK_core) + sum_i [(na_i + nb_i) J_act[i] - x n^s_i K_act[i]
     // - b n^s_i wK_act[i]], so C^T F_L^s C sums the slot transforms; K slots also give (pk|pk).
@@ -613,7 +603,7 @@ void build_sa_focks_MO(
 
         for (int j = 0; j < nc; ++j) {
             const int L = microstate_Ls[base + j];
-            // Lazy per-L size at first touch; the MO extent is set only after form_Shalf.
+            // Sized at first touch and whenever mo_width changes.
             if (!reel.F_MO_arows_a_L[L] || reel.F_MO_arows_a_L[L]->coldim(0) != mo_width) {
                 reel.F_MO_arows_a_L[L] = std::make_shared<Matrix>(
                     "F_MO_arows_a L=" + std::to_string(L), n_active, mo_width);
@@ -703,8 +693,6 @@ void fill_missing_si_focks(
     psi::SuperFunctional&              functional,
     reks::xc::MicrostateXC*            xc,
     const SharedMatrix&                Ca_full,
-    const std::vector<int>&            active_mo,
-    psi::JK&                           jk,
     const SharedMatrix&                H) {
     // L_to_build: union of the SI cassettes' missing L; per-L outputs are independent.
     std::set<int> built;
@@ -720,10 +708,9 @@ void fill_missing_si_focks(
 
     const int n_active = sa_cassette.n_active_orbitals();
 
-    // F_acc is SCF-only, so the AO back-projection is not asked for; the weights
-    // passed are the live reel.C_L (irrelevant to the per-L MO outputs).
+    // C_L does not enter the per-L MO outputs; no AO back-projection.
     build_microstate_xc(reel, sa_cassette, L_to_build, Ncore, functional,
-                              xc, Ca_full, active_mo, reel.C_L, /*need_diag=*/false,
+                              xc, Ca_full, reel.C_L, /*need_diag=*/false,
                               /*mo_lo=*/Ncore, /*mo_width=*/n_active, /*want_v_acc=*/false);
 
     // D_core over Ca_full in temp_buffer (reel.D_core belongs to the live Ca_).
@@ -736,12 +723,11 @@ void fill_missing_si_focks(
         C_DGEMM('N', 'T', N, N, Ncore, 1.0, Cp[0], Mn, Cp[0], Mn, 0.0, Tp[0], N);
         D_core = reel.temp_buffer;
     }
-    build_sa_focks_MO(reel, sa_cassette, L_to_build, Ncore, functional, jk, H,
+    build_sa_focks_MO(reel, sa_cassette, L_to_build, Ncore, functional, H,
                       D_core, /*need_full_diag=*/false,
                       /*mo_lo=*/Ncore, /*mo_width=*/n_active);
 
-    // The active block now lives in reel.fock_aa; nothing reads these microstates'
-    // rows again.
+    // Release per-L rows; the active block stays in reel.fock_aa.
     for (int L : L_to_build) {
         reel.F_MO_arows_a_L[L].reset();
         reel.F_MO_arows_b_L[L].reset();
@@ -781,12 +767,6 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
                         int                                Ncore,
                         int                                N,
                         SharedMatrix                       F_reks_MO) {
-    if (reel.lagrangians_frozen) {
-        throw PSIEXCEPTION(
-            "scf::assemble_F_reks_MO called after lagrangians frozen "
-            "(post-SCF). This invariant keeps the SI pass from "
-            "rebuilding the coupling Fock and Lagrangians.");
-    }
     F_reks_MO->zero();
     reel.lagrangians.assign(
         static_cast<size_t>(sa_cassette.n_lagrangian_pairs()), 0.0);
@@ -828,14 +808,10 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
             W_diag_b[i] = (f_eff[i] > constants::FON_THRESHOLD)
                               ? 0.5 * Cl * n_beta[i]  / f_eff[i] : 0.0;
         }
-        // Core-core, virt-virt and core-virt blocks are 0.5 F_acc_MO, added after the loop.
-
-        // Active diagonal
         for (int i = 0; i < n_active; ++i) {
             int ai = act[i];
             F[ai][ai] += W_diag_a[i] * Fdiag_a[ai] + W_diag_b[i] * Fdiag_b[ai];
         }
-        // Core-active coupling
         for (int i = 0; i < n_active; ++i) {
             int ai = act[i];
             double omf = 1.0 - f_eff[i];
@@ -847,14 +823,12 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
                 F[c][ai] += Wca_a * Farows_a[i][c] + Wca_b * Farows_b[i][c];
             }
         }
-        // Active-virtual coupling
         for (int i = 0; i < n_active; ++i) {
             int ai = act[i];
             for (int v = last_active + 1; v < N; ++v) {
                 F[ai][v] += W_diag_a[i] * Farows_a[i][v] + W_diag_b[i] * Farows_b[i][v];
             }
         }
-        // Active-active coupling (all pairs i<j)
         for (int i = 0; i < n_active; ++i) {
             for (int j = i + 1; j < n_active; ++j) {
                 int ai = act[i];
@@ -906,7 +880,6 @@ void assemble_F_reks_MO(studio::Reel&                        reel,
 
 void compute_gamma_vectors(int                        Ncore,
                            int                        n_act,
-                           int                        nmo,
                            const studio::Reel&        reel,
                            const studio::Cassette&    sa_cassette,
                            double                     x_alpha,
@@ -917,14 +890,6 @@ void compute_gamma_vectors(int                        Ncore,
 
     // J(p,k) = (pp|kk), K(p,k) = (pk|pk): MO-diagonal slices of the J_act/K_act
     // Fock slots (reks_reel.h), over MO index p and active index k.
-    if (reel.slot_diag_K < 0)
-        throw PSIEXCEPTION(
-            "compute_gamma_vectors: no plain (pk|pk) available. A wcombine JK folds "
-            "exact exchange into wK, leaving no K to read; set WCOMBINE false.");
-    if (Mn != nmo)
-        throw PSIEXCEPTION(
-            "compute_gamma_vectors: the SA Fock MO transform ran windowed this iteration, "
-            "so the slot diagonals cover no full MO extent.");
     auto J_pk = [&](int p, int k) {
         return reel.slot_diag[static_cast<size_t>(reel.slot_diag_J + k) * Mn + p];
     };

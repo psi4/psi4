@@ -216,13 +216,12 @@ class DenominatorPolicy {
 /// Newton step for one rotation.
 inline double raw_step(double A, double denom) { return A / denom; }
 
-/// Per-block Frobenius norms and max|g| of the orbital gradient.
+/// Per-block Frobenius norms of the orbital gradient.
 struct GradientBlocks {
     double aa = 0.0;
     double ca = 0.0;
     double cv = 0.0;
     double av = 0.0;
-    double max_abs = 0.0;
 };
 
 /// |g_orb| over aa, ca, cv, av, g[p,q] = -2 (F_gen[p,q] - F_gen[q,p]) (virtual rows zero); frozen[i<j] drops
@@ -233,7 +232,7 @@ inline double orbital_gradient_norm(double* const* Fg, const std::vector<int>& a
     const int n_act = static_cast<int>(active_mo_indices.size());
     const int first_virt = active_mo_indices.back() + 1;
     double norm_sq = 0.0;
-    double aa_sq = 0.0, ca_sq = 0.0, cv_sq = 0.0, av_sq = 0.0, g_max = 0.0;
+    double aa_sq = 0.0, ca_sq = 0.0, cv_sq = 0.0, av_sq = 0.0;
 
     int rot_idx = 0;
     for (int i = 0; i < n_act; ++i)
@@ -245,35 +244,30 @@ inline double orbital_gradient_norm(double* const* Fg, const std::vector<int>& a
             const double g = -2.0 * (Fg[ai][aj] - Fg[aj][ai]);
             norm_sq += g * g;
             aa_sq += g * g;
-            g_max = std::max(g_max, std::abs(g));
         }
     for (int c = 0; c < Ncore; ++c)
         for (int ai : active_mo_indices) {
             const double g = -2.0 * (Fg[c][ai] - Fg[ai][c]);
             norm_sq += g * g;
             ca_sq += g * g;
-            g_max = std::max(g_max, std::abs(g));
         }
     for (int c = 0; c < Ncore; ++c)
         for (int v = first_virt; v < nmo; ++v) {
             const double g = -2.0 * Fg[c][v];
             norm_sq += g * g;
             cv_sq += g * g;
-            g_max = std::max(g_max, std::abs(g));
         }
     for (int ai : active_mo_indices)
         for (int v = first_virt; v < nmo; ++v) {
             const double g = -2.0 * Fg[ai][v];
             norm_sq += g * g;
             av_sq += g * g;
-            g_max = std::max(g_max, std::abs(g));
         }
     if (blocks) {
         blocks->aa = std::sqrt(aa_sq);
         blocks->ca = std::sqrt(ca_sq);
         blocks->cv = std::sqrt(cv_sq);
         blocks->av = std::sqrt(av_sq);
-        blocks->max_abs = g_max;
     }
     return std::sqrt(norm_sq);
 }

@@ -254,7 +254,7 @@ class DiisCore {
         int m, const std::vector<int>& survivors, const std::vector<double>& weights,
         double tikhonov_delta, double svd_rcond) const {
         int anchor = 0;
-        long best_seq = (m > 0) ? hist_[survivors[0]].seq : 0;
+        long best_seq = hist_[survivors[0]].seq;
         for (int a = 0; a < m; ++a)
             if (hist_[survivors[a]].seq > best_seq) {
                 best_seq = hist_[survivors[a]].seq;
@@ -294,10 +294,6 @@ class DiisCore {
     /// Slot w was appended or overwritten: its row and column are the only stale entries.
     void refresh_gram_slot(int w) {
         const int n = count();
-        if (static_cast<int>(gram_.size()) != max_vectors_ * max_vectors_) {
-            rebuild_gram();
-            return;
-        }
         for (int i = 0; i < n; ++i) {
             const double dot = (i <= w) ? gram_dot(i, w) : gram_dot(w, i);
             gram_[gram_at(i, w)] = dot;

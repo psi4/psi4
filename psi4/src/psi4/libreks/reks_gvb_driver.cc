@@ -59,8 +59,6 @@ void GvbDiisDriver::configure(const GvbDriverConfig& cfg) {
     gvb_scf_maxiter_ = cfg.maxiter;
     gvb_gate_streak_req_ = cfg.gate_streak;
     cfm_activation_gorb_ = cfg.cfm_activation_gorb;
-    // The adjudication band is the quadratic-model energy of one Newton step at
-    // curvature guard_band_B, the guard's own threshold.
     outcome_guard_.configure(cfg.e_convergence, dcfg.fon_branch_tol,
                              dcfg.guard_band_B, dcfg.guard_latch_grace, dcfg.restart_budget,
                              dcfg.mon_progress_eps, dcfg.guard_landing_rtol,
@@ -127,6 +125,45 @@ void GvbDiisDriver::clear_best() {
     diis_controller_.arm();
 }
 
+void GvbDiisDriver::reset_to_activation(GvbFockContext& ctx) {
+    ctrl_state_.activate();
+    cfm_adapter_.reset();
+    clear_best();
+    gvb_prev_did_extrap_ = false;
+    gvb_verdict_trips_ = 0;
+    gvb_landing_count_ = 0;
+    gvb_null_step_ = false;
+    gvb_report_witness_ = GvbReportWitness::CURRENT;
+    gvb_report_E_override_armed_ = false;
+    outcome_guard_.arm();
+
+    if (diis_formulation_ == DIISFormulation::ORBITAL) {
+        int nmo_act = ctx.Ca->colspi()[0];
+        int n_act = static_cast<int>(ctx.active.size());
+        int first_virt = (n_act > 0) ? ctx.active.back() + 1 : ctx.Ncore;
+        int n_virt = nmo_act - first_virt;
+        orb_adapter_.reset();
+        orbital_diis_cum_kappa_.assign(reks::OrbAdapter::n_nonred(ctx.Ncore, n_act, n_virt), 0.0);
+        // Anchor: Ca_ref = Ca, cum_kappa = 0.
+        reks::StepContext anchor_ctx;
+        anchor_ctx.Ca = &ctx.Ca;
+        anchor_ctx.Ca_ref = &Ca_ref_;
+        anchor_ctx.cum_kappa = &orbital_diis_cum_kappa_;
+        anchor_ctx.Ncore = ctx.Ncore;
+        orb_adapter_.anchor_here(anchor_ctx);
+        orbital_runtime_active_ = true;
+        orbital_cap_fired_this_iter_ = false;
+    }
+}
+
+void GvbDiisDriver::restart(GvbFockContext& ctx) {
+    if (!ctrl_state_.is_active()) return;
+    reset_to_activation(ctx);
+    if (reports(4))
+        outfile->Printf("  [GVB-DIIS] iter=%d RESTART: energy functional changed, activation reset\n",
+                        ctx.iteration);
+}
+
 void GvbDiisDriver::set_terminal_report(double gorb) {
     gvb_report_gorb_ = gorb;
     gvb_report_E_override_armed_ = false;
@@ -170,45 +207,12 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
         }
 
         if (gate_passes) {
-            // Activation resets both axes and the landing accounting in one place.
-            ctrl_state_.activate();
-            cfm_adapter_.reset();
-            clear_best();
-            gvb_prev_did_extrap_ = false;
-            gvb_verdict_trips_ = 0;
-            gvb_landing_count_ = 0;
-            gvb_null_step_ = false;
-            gvb_report_witness_ = GvbReportWitness::CURRENT;
-            gvb_report_E_override_armed_ = false;
-            outcome_guard_.arm();
-
-            if (diis_formulation_ == DIISFormulation::ORBITAL) {
-                int nmo_act = ctx.Ca->colspi()[0];
-                int n_act = static_cast<int>(ctx.active.size());
-                int first_virt = (n_act > 0) ? ctx.active.back() + 1 : ctx.Ncore;
-                int n_virt = nmo_act - first_virt;
-                orb_adapter_.reset();
-                orbital_diis_cum_kappa_.assign(
-                    reks::OrbAdapter::n_nonred(ctx.Ncore, n_act, n_virt), 0.0);
-                // Mints the activation anchor through the adapter: same epoch owner
-                // and projection as every other anchor event.
-                {
-                    reks::StepContext anchor_ctx;
-                    anchor_ctx.Ca = &ctx.Ca;
-                    anchor_ctx.Ca_ref = &Ca_ref_;
-                    anchor_ctx.cum_kappa = &orbital_diis_cum_kappa_;
-                    anchor_ctx.Ncore = ctx.Ncore;
-                    orb_adapter_.anchor_here(anchor_ctx);
-                }
-                orbital_runtime_active_ = true;
-                orbital_cap_fired_this_iter_ = false;
-                if (reports(4)) {
-                    outfile->Printf(
-                        "  [GVB-DIIS] iter=%d SWITCH: %s -> ORBITAL-DIIS (n_kappa=%d)\n",
-                        ctx.iteration, ctx.use_trah ? "TRAH" : "burn-in",
-                        static_cast<int>(orbital_diis_cum_kappa_.size()));
-                }
-            } else if (reports(4)) {
+            reset_to_activation(ctx);
+            if (diis_formulation_ == DIISFormulation::ORBITAL && reports(4)) {
+                outfile->Printf("  [GVB-DIIS] iter=%d SWITCH: %s -> ORBITAL-DIIS (n_kappa=%d)\n",
+                                ctx.iteration, ctx.use_trah ? "TRAH" : "burn-in",
+                                static_cast<int>(orbital_diis_cum_kappa_.size()));
+            } else if (diis_formulation_ == DIISFormulation::CFM && reports(4)) {
                 outfile->Printf("  [GVB-DIIS] iter=%d SWITCH: %s -> GVB-DIIS (gorb=%.3e)\n",
                                 ctx.iteration, ctx.use_trah ? "TRAH" : "burn-in", gorb_check);
             }
@@ -413,9 +417,9 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
         // Adapter step: payload + error, store, extrapolate (else base map), apply (CFM diagonalizes, ORB
         // accumulates kappa).
         std::vector<double> gamma_aa, gamma_ca;
-        reks::scf::compute_gamma_vectors(ctx.Ncore, static_cast<int>(ctx.active.size()), ctx.nmo,
-                                         ctx.reel, ctx.sa_cassette, ctx.x_alpha, ctx.iteration,
-                                         gamma_aa, gamma_ca);
+        reks::scf::compute_gamma_vectors(ctx.Ncore, static_cast<int>(ctx.active.size()), ctx.reel,
+                                         ctx.sa_cassette, ctx.x_alpha, ctx.iteration, gamma_aa,
+                                         gamma_ca);
 
         std::vector<double> fon_dbg;
         if (reports(4) && !orbital_runtime_active_)

@@ -53,17 +53,14 @@ namespace reks {
 
 using report::reports;
 
-/// Joint kappa+FON step: g = [g_orb; g_fon(b)...], H = [[H_oo, H_of(b)...], [H_fo(b), H_ff(b)]], H_ff
-/// block-diagonal over the (sector, generation) FON blocks b.
 namespace {
 
-/// g and row-major H over N = n_rot + sum_b count: kappa first, FON block b at [offset, offset + count);
-/// FON x FON entries of different blocks are zero (a config reads one generation of one sector).
+/// g = [g_orb; g_fon(b)...], H = [[H_oo, H_of(b)...], [H_fo(b), H_ff(b)]] (row-major, N = n_rot + sum_b count):
+/// kappa first, FON block b at [offset, offset + count); FON x FON entries of different blocks are zero.
 struct CombinedGradient {
-    std::vector<studio::FonBlock> fon_blocks;   ///< FON blocks, lexicographic (s, gen) order
-    int N = 0;                                  ///< n_rot + sum_blocks block.count
-    std::vector<double> g;      ///< Combined gradient (size N)
-    std::vector<double> H;      ///< Combined Hessian (size N*N, row-major)
+    std::vector<studio::FonBlock> fon_blocks;   ///< (s, gen) order
+    std::vector<double> g;
+    std::vector<double> H;
     /// Diagnostics, filled only when want_diagnostics.
     std::vector<double> hoo_evals_raw;  ///< H_oo eigenvalues
     std::vector<std::vector<double>> fon_hess_evals;  ///< [block] FON-Hessian eigenvalues
@@ -293,8 +290,7 @@ CombinedGradient combined_gradient(SharedMatrix                       F_gen,
     const int n_act  = static_cast<int>(active.size());
     const int n_rot  = n_act * (n_act - 1) / 2;
 
-    // FON blocks in lexicographic (s, gen) order, skipping empty ones; offsets
-    // accumulate after the n_rot orbital rotations.
+    // Non-empty FON blocks in (s, gen) order, offsets after the n_rot rotations.
     CombinedGradient result;
     int acc_off = n_rot;
     for (int s = 0; s < sa_cassette.n_sectors(); ++s) {
@@ -308,7 +304,6 @@ CombinedGradient combined_gradient(SharedMatrix                       F_gen,
         }
     }
     const int N = acc_off;
-    result.N = N;
     result.g.assign(N, 0.0);
     result.H.assign(N * N, 0.0);
     result.fon_hess_evals.assign(result.fon_blocks.size(), {});
@@ -317,8 +312,7 @@ CombinedGradient combined_gradient(SharedMatrix                       F_gen,
     auto g_orb = extract_orbital_gradient(F_gen, active);
     for (int i = 0; i < n_rot; ++i) result.g[i] = g_orb[i];
 
-    // H_oo diagonal: max(|h|, H_oo_min) over the frozen-Fock 1e diagonal; abs
-    // keeps it positive whatever the curvature sign, the floor bounds it below.
+    // H_oo[i][i] = max(|h_i|, H_oo_min), h_i the frozen-Fock 1e diagonal.
     auto H_oo_diag = compute_orbital_hessian_diag(F_MO_arows_a_L, F_MO_arows_b_L,
                                                   C_L, sa_cassette, active);
     constexpr double H_oo_min = 0.1;
@@ -326,7 +320,7 @@ CombinedGradient combined_gradient(SharedMatrix                       F_gen,
         const double h = H_oo_diag[i];
         result.H[i * N + i] = std::max(std::abs(h), H_oo_min);
     }
-    // Spectrum of the unregularized orbital Hessian (1e + 2e) for diagnostics.
+    // Spectrum of the unregularized H_oo (1e + 2e).
     if (want_diagnostics && n_rot > 0 && active_eri && !active_eri->empty()) {
         auto H_oo_exact = compute_orbital_hessian_exact(F_MO_arows_a_L, F_MO_arows_b_L,
                                                         C_L, *active_eri, sa_cassette,
@@ -336,8 +330,7 @@ CombinedGradient combined_gradient(SharedMatrix                       F_gen,
         result.hoo_evals_raw = std::move(evals);
     }
 
-    // Per-block FON contributions: g_fon(b), H_ff(b) diagonal block, H_of(b)
-    // orbital cross-coupling. Each block reads its own sector's FON snapshot.
+    // Per block: g_fon(b), H_ff(b), H_of(b) from the block's sector FON snapshot.
     for (size_t bi = 0; bi < result.fon_blocks.size(); ++bi) {
         const studio::FonBlock& blk = result.fon_blocks[bi];
         const int nf  = blk.count;
@@ -358,7 +351,6 @@ CombinedGradient combined_gradient(SharedMatrix                       F_gen,
 
         auto H_of = cross_hessian_from(wd, F_MO_arows_a_L, F_MO_arows_b_L,
                                        sa_cassette, active);
-        // Mirrored into the (off+k, i) transpose entry to keep H symmetric.
         for (int i = 0; i < n_rot; ++i)
             for (int k = 0; k < nf; ++k) {
                 const double v = H_of[i * nf + k];
@@ -366,7 +358,6 @@ CombinedGradient combined_gradient(SharedMatrix                       F_gen,
                 result.H[(off + k) * N + i] = v;
             }
 
-        // Stores per-block FON-Hessian spectrum + block copy.
         if (want_diagnostics) {
             std::vector<double> evals, evecs;
             lapack_diagonalize(H_ff.data(), nf, evals, evecs);  // leaves H_ff intact
@@ -386,8 +377,7 @@ void TrahDriver::configure() {
 }
 
 void TrahDriver::resize_fon_blocks(const std::vector<studio::FonBlock>& fon_blocks) {
-    // ahc_pred_fon_frac_smooth_[b] = 0.5 if fon_blocks[b].gen == 0 else 0.0.
-    // Seeded once; a re-init with the same block layout keeps the accumulated EMA.
+    // Seeded once; a block layout of the same size keeps the accumulated EMA.
     if (ahc_pred_fon_frac_smooth_.size() != fon_blocks.size()) {
         ahc_pred_fon_frac_smooth_.assign(fon_blocks.size(), 0.0);
         for (size_t b = 0; b < fon_blocks.size(); ++b)
@@ -400,20 +390,17 @@ void TrahDriver::step(TrahStepContext& ctx) {
 
     int n_act = static_cast<int>(ctx.active.size());
     int n_rot = n_act * (n_act - 1) / 2;
-    // Joint vector [n_rot | FON blocks in lexicographic (s, gen) order]; each block
-    // spans [blk.offset, blk.offset + blk.count). N == gh.N.
+    // Joint vector [n_rot | FON blocks in (s, gen) order], block b at [offset, offset + count).
     std::vector<reks::studio::FonBlock> blocks = ctx.fon_blocks;
     int N = n_rot;
     for (auto& blk : blocks) { blk.offset = N; N += blk.count; }
-    // Per-generation FON floor: REKS_<G>_FON if set (>= 0), else open lower 0.
-    // Floors are uniform across sectors, so they key on generation only.
+    // FON floor per generation: REKS_<G>_FON if >= 0, else 0.
     auto fon_lower = [&](int gen) {
         return ctx.fon_lower[gen] >= 0.0 ? ctx.fon_lower[gen] : 0.0;
     };
-    // SA-sector and gen 0 (n, PPS) FON count.
+    // SA sector and its generation-0 FON count.
     const int sa_s = ctx.sa_cassette.sector();
     const int n_fon = static_cast<int>(ctx.sa_cassette.geminals_active_gen(0).size());
-    // READ FON guess present; cleared within this step by a boundary-trap escape.
     bool read_guess = ctx.read_guess;
 
     if (reports(4) && ctx.iteration <= 2) {
@@ -456,8 +443,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
         outfile->Printf("\n");
     }
 
-    // TR update from PREVIOUS step's prediction. Skip when predicted
-    // decrease is negligible (DIIS dominates energy change -> bogus rho).
+    // rho = (E_prev - E_now) / pred_prev; skipped when pred_prev is negligible.
     if (state_.initialized) {
         double E_SA_actual = reks::scf::compute_E_SA(ctx.sa_cassette, ctx.reel.E_L, ctx.reel.C_L);
 
@@ -483,7 +469,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
             reks::TrustRegionSolver::update_trust_radius(E_SA_actual, state_);
 
             if (actual_decrease >= 0) {
-                // AHC state: EMA of rho and of the block fractions |pred_b| / sum |pred|; the integral grows by
+                // AHC state: EMA of rho (rho_s) and of the fractions |pred_b| / sum |pred|; the integral grows by
                 // AHC_I_RATE_ (1 - rho_s) up to AHC_I_MAX_ at rho_s < 0.4, decays x0.7 at rho_s > 0.8.
                 ahc_rho_smooth_ = (1.0 - AHC_BETA_) * ahc_rho_smooth_ + AHC_BETA_ * rho;
                 double pred_total = std::abs(state_.prev_pred_orb) + 1e-15;
@@ -505,7 +491,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
                 }
                 consecutive_bad_rho_ = 0;
             } else {
-                // rho < 0: do not corrupt AHC. 2 consecutive bad -> BFGS reset.
+                // Energy increase: AHC untouched; 2 in a row reset BFGS.
                 consecutive_bad_rho_++;
                 if (consecutive_bad_rho_ >= 2 && bfgs_update_count_ > 0) {
                     bfgs_initialized_ = false;
@@ -519,7 +505,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
                     }
                 }
             }
-            // 2 consecutive kDIIS energy increases -> reset kDIIS state.
+            // 2 consecutive kDIIS energy increases reset kDIIS.
             if (kdiis_used_prev_) {
                 if (actual_decrease < 0) {
                     kdiis_energy_fail_++;
@@ -547,12 +533,11 @@ void TrahDriver::step(TrahStepContext& ctx) {
         state_.prev_energy = E_SA_actual;
     }
 
-    // First-call FON seed (gen 0): READ guess kept as-is, else set to 1.0 (equal
-    // occupancy); the CI-Hamiltonian-diag seed is computed for debug print only.
+    // First-call gen-0 FON seed: a READ guess is kept, else all FON = 1.0 (p = q = 1);
+    // the CI-diagonal seed is computed for the debug print only.
     if (!state_.initialized) {
         const auto& sa_gem0 = ctx.sa_cassette.geminals_active_gen(0);
         if (read_guess && !read_boundary_trap_) {
-            // FON already holds the restored READ guess; keep as-is.
             if (reports(4)) {
                 outfile->Printf(
                     "  [TRAH] iter=%d CI-init SKIPPED: FON restored from READ guess, keeping",
@@ -563,8 +548,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
                 outfile->Printf("\n");
             }
         } else if (read_guess && read_boundary_trap_) {
-            // READ boundary trap escape: prev step was zero (KKT + g_orb=0).
-            // Reset FON to 1.0 so TRAH explores the full landscape.
+            // Boundary-trap escape (previous step was zero): reset FON to 1.0, drop the READ guess.
             for (int k = 0; k < n_fon; ++k) {
                 ctx.reel.fon_state[sa_s].layers[0][sa_gem0[k]] = {1.0, 2.0 - 1.0};
             }
@@ -579,8 +563,6 @@ void TrahDriver::step(TrahStepContext& ctx) {
                 outfile->Printf(" -> all set to 1.0 (reset to explore full landscape)\n");
             }
         } else {
-            // Cold path: CI-init from noisy early E_L is unreliable;
-            // start FON at 1.0 (equal occupancy) and let gradients find it.
             for (int k = 0; k < n_fon; ++k) {
                 ctx.reel.fon_state[sa_s].layers[0][sa_gem0[k]] = {1.0, 2.0 - 1.0};
             }
@@ -594,22 +576,13 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     }
 
-    // Joint gradient + Hessian, one FON block per active (sector, generation).
     auto gh = combined_gradient(ctx.F_gen, ctx.reel, ctx.sa_cassette,
                                 ctx.reel.F_MO_arows_a_L, ctx.reel.F_MO_arows_b_L,
                                 ctx.reel.E_L, ctx.reel.C_L, ctx.active,
                                 reports(4), ctx.hess_eri,
                                 ctx.x_alpha);
 
-    // Engine and host must agree on the joint-vector length.
-    if (gh.N != N)
-        throw PSIEXCEPTION(
-            "combined_step: gradient engine joint size " + std::to_string(gh.N) +
-            " != combined_step joint size " + std::to_string(N) +
-            "; engine/host FON layout mismatch.");
-
-    // Same-role inter-geminal rotations are fixed by the frame canonicalization: zero their
-    // gradient and couplings, unit diagonal (symmetric projection).
+    // Frozen (same-role inter-geminal) rotations: g_i = 0, row/column i of H zeroed, H_ii = 1.
     const std::vector<char>& aa_frozen = ctx.aa_frozen;
     auto is_frozen = [&](int i) { return i < static_cast<int>(aa_frozen.size()) && aa_frozen[i] != 0; };
     int n_rot_frozen = 0;
@@ -628,7 +601,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
                         ctx.iteration, n_rot_frozen, n_rot);
     }
 
-    // x_current = [kappa=0..., FON blocks in (s, gen) order...].
+    // x_current = [kappa = 0 | FON values p].
     std::vector<double> x_current(N, 0.0);
     for (const auto& blk : blocks) {
         const auto& gem = ctx.sa_cassette.geminals_active(blk.s, blk.gen);
@@ -651,8 +624,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     }
 
-    // Boundary stagnation detection. Requires ALL FON (every (s, gen) block)
-    // pinned at boundary with gradient pointing further out.
+    // all_at_boundary: every FON pinned at a bound with the gradient pointing outward.
+    // do_odb: ||g_orb|| fell by < 5% since the previous boundary iteration.
     bool all_at_boundary = (N > n_rot);
     bool do_odb = false;
     {
@@ -675,7 +648,6 @@ void TrahDriver::step(TrahStepContext& ctx) {
             double g_orb_norm = std::sqrt(g_orb_sq);
 
             if (prev_gorb_at_boundary_ > 0.0) {
-                // Stagnation: orbital gradient norm dropped < 5% since last boundary iter.
                 do_odb = (g_orb_norm >= 0.95 * prev_gorb_at_boundary_);
             }
             prev_gorb_at_boundary_ = g_orb_norm;
@@ -684,7 +656,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     }
 
-    if (do_odb && all_at_boundary) {
+    if (do_odb) {
         kdiis_stag_count_++;
         if (reports(4)) {
             outfile->Printf("  [kDIIS] iter=%d stag=%d/%d buf=%d/%d\n", ctx.iteration, kdiis_stag_count_, KDIIS_TRIGGER,
@@ -731,8 +703,6 @@ void TrahDriver::step(TrahStepContext& ctx) {
             for (int i = 0; i < n_rot; ++i)
                 if (!is_frozen(i)) gh.H[i * N + i] += lambda_orb;
 
-            // One lambda per FON block: H_ff diagonal scale differs by ~O(10)
-            // across generations.
             std::vector<double> lambda_fon(blocks.size(), 0.0);
             for (size_t bi = 0; bi < blocks.size(); ++bi) {
                 const int nf = blocks[bi].count;
@@ -784,7 +754,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
             double s_norm2 = 0.0;
             for (int i = 0; i < n_rot; ++i) s_norm2 += s_orb[i] * s_orb[i];
 
-            // READ curvature correction: scale B_oo by rho before first update.
+            // READ guess: B_oo diagonal *= prev_rho before the first update.
             if (bfgs_update_count_ == 0 && read_guess) {
                 double scale = std::max(state_.prev_rho, 1.0);
                 if (scale > 1.5) {
@@ -808,7 +778,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
                     yTs += y_orb[i] * s_orb[i];
                 }
 
-                // Powell damping (preserves positive-definiteness).
+                // Powell damping: y <- theta y + (1 - theta) B s when y^T s < 0.2 s^T B s.
                 double theta = 1.0;
                 if (sTBs > 1e-15 && yTs < 0.2 * sTBs) {
                     theta = 0.8 * sTBs / (sTBs - yTs);
@@ -842,7 +812,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
                                 std::sqrt(s_norm2));
             }
 
-            // Use BFGS H_oo only after at least one successful update.
+            // BFGS H_oo replaces the diagonal one after the first successful update.
             if (bfgs_update_count_ > 0) {
                 for (int i = 0; i < n_rot; ++i)
                     for (int j = 0; j < n_rot; ++j) gh.H[i * N + j] = bfgs_B_[i * n_rot + j];
@@ -863,8 +833,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
                 }
             }
         } else if (!bfgs_initialized_) {
-            // Initialize B_oo from current H_oo. READ guess: scale by prev_rho
-            // to compensate frozen-Fock H^{1e} curvature underestimate.
+            // B_oo <- H_oo; READ guess: diagonal *= prev_rho.
             bfgs_B_.resize(n_rot * n_rot);
             for (int i = 0; i < n_rot; ++i)
                 for (int j = 0; j < n_rot; ++j) bfgs_B_[i * n_rot + j] = gh.H[i * N + j];
@@ -888,10 +857,10 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     }
 
-    // Snapshot gradient BEFORE KKT elimination zeroes locked entries.
+    // Gradient before KKT elimination.
     bfgs_prev_g_.assign(gh.g.begin(), gh.g.end());
 
-    // kDIIS ring-buffer for orbital gradient (unaffected by KKT on FON).
+    // Ring buffer of orbital gradients for kDIIS.
     if (all_at_boundary && n_rot > 0) {
         if (static_cast<int>(kdiis_g_history_.size()) < KDIIS_MAX_VEC) {
             kdiis_g_history_.resize(KDIIS_MAX_VEC);
@@ -913,10 +882,9 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     }
 
-    // Boundary ODB: zero all orbital x FON cross-coupling on the BFGS Hessian
-    // (every FON column block, all generations).
+    // At boundary stagnation: zero the orbital x FON blocks of H.
     const int n_fon_total = N - n_rot;
-    if (do_odb && all_at_boundary && n_fon_total > 0) {
+    if (do_odb && n_fon_total > 0) {
         for (int i = 0; i < n_rot; ++i) {
             for (int c = n_rot; c < N; ++c) {
                 gh.H[i * N + c] = 0.0;
@@ -934,7 +902,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     }
 
-    // KKT: zero the gradient, row and column of each FON locked at its generation's bound.
+    // KKT: FON locked at a bound with the gradient pointing outward: g_i = 0, row/column i zeroed, H_ii = 1.
     for (const auto& blk : blocks) {
         const std::string chan = reks::studio::fon_channel_name(blk.gen, blk.s);
         for (int k = 0; k < blk.count; ++k) {
@@ -990,7 +958,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
         kdiis_active_ = true;
         int m = kdiis_count_;
 
-        // Error-Gram B_ij = g_i^T g_j (m x m, symmetric).
+        // Error Gram B_ij = g_i^T g_j (m x m).
         std::vector<double> B_diis(m * m, 0.0);
         for (int i = 0; i < m; ++i) {
             const int ii = (kdiis_oldest_ + i) % KDIIS_MAX_VEC;
@@ -1003,13 +971,12 @@ void TrahDriver::step(TrahStepContext& ctx) {
             }
         }
 
-        // Bordered Pulay system, solved by C_DGESV. The repo convention carries the
-        // opposite sign on the Lagrange multiplier; the coefficients are the same.
+        // Pulay coefficients c: min |sum_i c_i g_i|^2, sum_i c_i = 1.
         std::vector<double> diis_c;
         double c_norm_sq = 0.0;
         bool solve_ok = reks::diis_bordered_coefficients(B_diis.data(), m, diis_c, c_norm_sq);
 
-        // Reject the solution if any |c_i| > 10 (diverging extrapolation).
+        // Reject if any |c_i| > 10.
         if (solve_ok) {
             for (int i = 0; i < m; ++i) {
                 if (std::abs(diis_c[i]) > 10.0) {
@@ -1020,7 +987,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
 
         if (solve_ok) {
-            // Extrapolated orbital gradient g_interp = sum_i c_i g_i.
+            // g_interp = sum_i c_i g_i.
             std::vector<double> g_interp(n_rot, 0.0);
             for (int i = 0; i < m; ++i) {
                 int ii = (kdiis_oldest_ + i) % KDIIS_MAX_VEC;
@@ -1029,12 +996,10 @@ void TrahDriver::step(TrahStepContext& ctx) {
                 }
             }
 
-            // H_oo kappa = -g_interp by Cholesky on the BFGS H_oo, diagonal fallback
-            // when it is not positive definite.
+            // H_oo kappa = -g_interp by Cholesky on the BFGS H_oo; diagonal fallback if not positive definite.
             std::vector<double> kappa_diis(n_rot, 0.0);
             if (bfgs_update_count_ > 0) {
-                // C_DPOSV overwrites its input: H_oo is copied out (row-major, so uplo 'U' reads the lower
-                // triangle).
+                // C_DPOSV overwrites A_oo; row-major, so uplo 'U' reads the lower triangle.
                 std::vector<double> A_oo(static_cast<size_t>(n_rot) * n_rot);
                 for (int i = 0; i < n_rot; ++i)
                     C_DCOPY(n_rot, &gh.H[static_cast<size_t>(i) * N], 1,
@@ -1047,7 +1012,6 @@ void TrahDriver::step(TrahStepContext& ctx) {
                     throw PSIEXCEPTION("combined_step: C_DPOSV illegal argument, info=" +
                                        std::to_string(info));
                 if (info > 0) {
-                    // Not positive definite: same verdict as the leading-minor test.
                     for (int i = 0; i < n_rot; ++i) {
                         double h_ii = gh.H[i * N + i];
                         kappa_diis[i] = (std::abs(h_ii) > 1e-10) ? -g_interp[i] / h_ii : 0.0;
@@ -1132,16 +1096,14 @@ void TrahDriver::step(TrahStepContext& ctx) {
             }
         }
     }
-    // Store the RAW (pre-extrapolation) orbital step. Reset when kDIIS broke
-    // the natural step sequence.
+    // Keeps the pre-extrapolation step; cleared after a kDIIS step.
     if (kdiis_used) {
         prev_orb_step_.clear();
     } else if (n_rot > 0) {
         prev_orb_step_ = cur_raw_orb;
     }
 
-    // Damp intra-pair orbital rotations near degeneracy: damp = gap/THR.
-    // Suppresses spontaneous localization at flat-surface directions.
+    // Intra-geminal rotation (i,j) with |eps_i - eps_j| = gap < GAP_THRESHOLD: kappa_ij *= gap / GAP_THRESHOLD.
     {
         constexpr double GAP_THRESHOLD = 0.1;
         double* eps = ctx.epsilon->pointer(0);
@@ -1187,7 +1149,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     }
 
-    // READ boundary trap: zero step + all-FON KKT-locked = wrong basin.
+    // READ boundary trap: zero step on the first call; the next call re-seeds FON.
     if (read_guess && !state_.initialized) {
         double step_norm_trap = 0.0;
         for (int i = 0; i < N; ++i) step_norm_trap += step_result.step[i] * step_result.step[i];
@@ -1195,7 +1157,6 @@ void TrahDriver::step(TrahStepContext& ctx) {
         if (step_norm_trap < 1e-10) {
             read_boundary_trap_ = true;
             state_.prev_energy = reks::scf::compute_E_SA(ctx.sa_cassette, ctx.reel.E_L, ctx.reel.C_L);
-            // Do NOT mark initialized; CI-init must re-run.
             if (reports(4)) {
                 outfile->Printf(
                     "  [TRAH] iter=%d BOUNDARY TRAP DETECTED: ||step||=%.2e, "
@@ -1207,13 +1168,11 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
     }
 
-    // First call: seed state_ with the current SA energy baseline.
     if (!state_.initialized) {
         state_.prev_energy = reks::scf::compute_E_SA(ctx.sa_cassette, ctx.reel.E_L, ctx.reel.C_L);
         state_.initialized = true;
     }
-    // Aitken-extrapolated step is off the quadratic model; zero predicted decrease
-    // so next iter skips the TR/AHC update (rho from an off-model step is bogus).
+    // An Aitken step is off the quadratic model: zero pred so the next call skips the rho update.
     if (aitken_fired_step) step_result.predicted_decrease = 0.0;
     state_.prev_predicted = step_result.predicted_decrease;
 
@@ -1242,7 +1201,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
                     pred_fon[bi] += 0.5 * s[i] * H[i * N + j] * s[j];
                 }
             }
-            // Cross orbital-FON predicted-decrease term: debug print only.
+            // Printed only.
             if (reports(4)) {
                 for (int i = 0; i < n_rot; ++i) {
                     for (int j = b; j < e; ++j) {
@@ -1253,17 +1212,12 @@ void TrahDriver::step(TrahStepContext& ctx) {
         }
 
         // Sign flip: positive = decrease.
-        step_result.pred_orb = -pred_orb;
-        state_.prev_pred_orb = step_result.pred_orb;
-        step_result.pred_fon.assign(blocks.size(), 0.0);
-        step_result.pred_cross.assign(blocks.size(), 0.0);
+        state_.prev_pred_orb = -pred_orb;
         state_.prev_pred_fon.assign(blocks.size(), 0.0);
         state_.prev_pred_cross.assign(blocks.size(), 0.0);
         for (size_t bi = 0; bi < blocks.size(); ++bi) {
-            step_result.pred_fon[bi]   = -pred_fon[bi];
-            step_result.pred_cross[bi] = -pred_cross[bi];
-            state_.prev_pred_fon[bi]   = step_result.pred_fon[bi];
-            state_.prev_pred_cross[bi] = step_result.pred_cross[bi];
+            state_.prev_pred_fon[bi]   = -pred_fon[bi];
+            state_.prev_pred_cross[bi] = -pred_cross[bi];
         }
         state_.prev_step_on_boundary = step_result.step_on_boundary;
     }
@@ -1296,7 +1250,6 @@ void TrahDriver::step(TrahStepContext& ctx) {
     if (n_rot > 0) {
         int nso = ctx.Ca->rowspi()[0];
 
-        // Persistent scratch (run-constant shapes).
         if (!ctx.reel.trah_K)
             ctx.reel.trah_K = std::make_shared<Matrix>("trah K", n_act, n_act);
         if (!ctx.reel.trah_Ca_act)
@@ -1321,7 +1274,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
 
         ctx.reel.trah_K->expm(4, true);  // K_act -> U = exp(K_act)
 
-        // Gather active columns, rotate (Ca_act * U), scatter back.
+        // Ca_act <- Ca_act U on the gathered active columns.
         double** Cap = ctx.Ca->pointer(0);
         double** Aa = ctx.reel.trah_Ca_act->pointer(0);
         for (int i = 0; i < n_act; ++i) {

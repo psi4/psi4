@@ -451,10 +451,6 @@ void export_wavefunction(py::module& m) {
     py::class_<scf::REKS, std::shared_ptr<scf::REKS>, scf::HF>(m, "REKS",
              "Restricted Ensemble Kohn-Sham wavefunction for multi-configurational DFT")
         .def(py::init<std::shared_ptr<Wavefunction>, std::shared_ptr<SuperFunctional>>())
-        .def("c1_deep_copy", &scf::REKS::c1_deep_copy,
-             "Returns a new wavefunction with internal data converted to C_1 symmetry, using pre-c1-constructed "
-             "BasisSet *basis*",
-             "basis"_a)
         .def("guess_fon", &scf::REKS::guess_fon,
              "Seed run sector s's REKS FON vector from a saved wavefunction for the READ "
              "guess path (default sector 0). Matrix must have n_fon_variables entries in "

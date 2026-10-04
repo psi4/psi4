@@ -46,13 +46,13 @@ namespace xc {
 /// Grid-direct spin-polarized XC of REKS microstates over a host RV potential.
 class MicrostateXC {
    public:
-    /// host: the RV potential (grid, basis, per-thread point workers with the collocation cache);
-    /// the polarized functional is built here from host->functional()->build_polarized().
+    /// polarized_ = host->functional()->build_polarized().
     explicit MicrostateXC(std::shared_ptr<VBase> host);
 
     /// Per L without an AO V_xc^L: E_xc, tr(rho_s V_xc_s), active rows over [mo_lo, mo_lo + mo_width) and diagonal
     /// (need_diag) of C^T V_xc^L C; V_acc = sum_L C_L V_xc^L if given; grid_electrons() of the weighted density.
-    void compute(SharedMatrix Ca_full, int Ncore, int n_active, const std::vector<int>& active_mo,
+    /// Active MOs are the Ca_full columns [Ncore, Ncore + n_active).
+    void compute(SharedMatrix Ca_full, int Ncore, int n_active,
                  const std::vector<std::vector<double>>& occ_alpha,
                  const std::vector<std::vector<double>>& occ_beta, const std::vector<double>& C_L,
                  std::vector<SharedMatrix>& arows_a, std::vector<SharedMatrix>& arows_b,

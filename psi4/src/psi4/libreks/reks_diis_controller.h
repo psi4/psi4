@@ -35,7 +35,6 @@
 #include "reks_diis_state.h"
 
 #include <memory>
-#include <vector>
 
 namespace psi {
 namespace reks {
@@ -60,8 +59,7 @@ struct ResolvedAction {
     bool        set_rung = false;             ///< rung_target is meaningful
 };
 
-/// Fields are fixed before apply_quiescence() runs, independent of its output: no
-/// ordering cycle.
+/// Inputs of apply_quiescence(), fixed before it runs.
 struct QuiesceInputs {
     ControllerState::Rung rung = ControllerState::Rung::ARMED;
     bool quiesced = false;            ///< restart budget exhausted

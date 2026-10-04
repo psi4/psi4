@@ -29,6 +29,7 @@
 #include "reks_fon_relax.h"
 
 #include "reks_fon_solver.h"
+#include "reks_report_level.h"
 
 #include "psi4/libpsi4util/PsiOutStream.h"
 
@@ -48,12 +49,10 @@ namespace {
 
 constexpr double OUTER_TOL = 1e-7;
 
-// Stays inside 2.0: scheme>0 C_K weight has a df_interp singularity at
-// occupancy = 2.0 (dC/d2C undefined there). Gap (1e-8) is < OUTER_TOL.
+// scheme>0 C_K has a df_interp singularity at occupancy 2.0 (dC/d2C undefined); 1e-8 < OUTER_TOL.
 constexpr double POSTSCF_UPPER_BOUND = 2.0 - 1e-8;
 
-// Accessors into the generation-indexed snapshot/cassette/DiagDeps storage,
-// keyed by `gen`. `name` is this side's FON channel display name.
+// Accessors into the generation-indexed snapshot/cassette/DiagDeps storage; name = FON channel label.
 struct SideOps {
     int  gen;
     std::string name;
@@ -75,14 +74,12 @@ MicroSolverConfig make_microsolver_config(const Config1DNR& preset,
     mcfg.max_nr_iter           = preset.max_iter;
     mcfg.gradient_tol          = preset.grad_tol;
     mcfg.energy_tol_factor     = preset.energy_tol_factor;
-    mcfg.convergence_tol       = preset.check_step_convergence ? preset.step_tol : 0.0;
+    mcfg.convergence_tol       = 0.0;
     mcfg.max_step              = preset.max_step;
     mcfg.lower_bound           = preset.lower_bound;
     mcfg.upper_bound           = POSTSCF_UPPER_BOUND;
     mcfg.boundary_masking      = preset.boundary_masking;
     mcfg.hess_threshold        = preset.hess_threshold;
-    mcfg.reject_positive_hess  = preset.reject_positive_hess;
-    mcfg.proportional_fallback = preset.proportional_fallback;
     mcfg.fallback_fraction     = preset.fallback_fraction;
     mcfg.use_line_search       = use_line_search;
     mcfg.collect_history       = report::reports(4);
@@ -115,8 +112,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
                     studio::FONSnapshot&         snap) {
     const int N       = static_cast<int>(gs.size());
     const int n_micro = static_cast<int>(E_L.size());
-    // compute_C_L / weight_derivs touch only diag_deps[K].microstate_writes;
-    // elsewhere outputs are 0. Sum only over that set.
+    // C_K, dC, d2C are nonzero only on diag_deps[K].microstate_writes.
     const studio::IntSpan Ls = si_cassette.config_microstate_writes(K);
     const int gen = side.gen;
     auto weight_derivs = [&si_cassette, gen](int Kc, int g,
@@ -264,10 +260,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
                             result.energy, result.converged ? 1 : 0);
         }
     }
-    {
-        std::vector<double> tmp = best_x;
-        write_x(tmp);
-    }
+    write_x(best_x);
     double max_delta = 0.0;
     for (int i = 0; i < N; ++i) {
         max_delta = std::max(max_delta, std::abs(best_x[i] - x_old[i]));
@@ -318,8 +311,7 @@ Result optimize(const studio::Cassette&      si_cassette,
                            const studio::FONSnapshot&   fons_initial,
                            const std::vector<double>& E_L) {
     studio::FONSnapshot snap = fons_initial;
-    // Relax every FON generation the SI cassette carries (n, m, u, ...): each is
-    // an independent block-coordinate side, all driven by the same N-dim NR.
+    // Each FON generation of the SI cassette is an independent block-coordinate side.
     for (int gen = 0; gen < si_cassette.n_generations(); ++gen) {
         SideOps side{ gen, studio::fon_channel_name(gen, si_cassette.sector()) };
         optimize_side(si_cassette, sa_cassette, sa_sector, side, E_L, snap);

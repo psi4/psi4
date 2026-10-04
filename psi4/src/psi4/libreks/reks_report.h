@@ -55,7 +55,7 @@ inline constexpr int kMicrostateReportRows = 15;
 /// matrix costs ceil(nsi/kSIBlockColumns) * (nsi+1) lines.
 inline constexpr int kSIMatrixReportDim = 150;
 
-/// Const snapshot of the SCF state behind one report call; built by the caller.
+/// Const snapshot of the SCF state behind one report call.
 struct ReportFrame {
     const studio::Catalog&  catalog;
     const studio::Cassette& sa_cassette;
@@ -88,8 +88,7 @@ void print_active_orbitals(const ReportFrame& frame, const std::vector<int>& ran
 /// (generation, scheme).
 void print_fon_table(const ReportFrame& frame, const studio::Cassette& cassette);
 
-/// Print per-pool memory footprint of REKS-owned matrices.
-/// `tag` is appended to the header.
+/// Per-pool memory footprint of REKS-owned matrices; `tag` is appended to the header.
 void print_memory_footprint(const std::string& tag, const ReportFrame& frame,
                             const Wavefunction& wfn);
 
@@ -125,14 +124,14 @@ std::string next_table_tag();
 /// Restart the table-tag counter at 1.
 void reset_table_tags();
 
-/// Letter for active-orbital index p (0-based): 'a' + p. Uniform across variants.
+/// Letter for active-orbital index p (0-based): 'a' + p; "?" if p < 0.
 std::string orbital_label(int p);
 
 /// Determinant string for global microstate L (catalog then runtime extras),
 /// e.g. "|a,b_|". Returns "" when L is outside [0, n_total_microstates).
 std::string microstate_label(const studio::Cassette& sa_cassette, int L);
 
-/// Catalog SI config display name for global config index K, else "cfg<K>".
+/// Catalog SI config display name for global config index K.
 std::string si_config_name(const studio::Cassette& cassette, int K);
 
 /// "<n_si>SI-<n_sa>SA-REKS(N,M)", n_sa counting extra determinants; no SI prefix if n_si is 0 or n_sa.
@@ -159,7 +158,7 @@ void print_microstate_energies(const studio::Cassette&      sa_cassette,
                                const std::vector<int>&    studio_L_indices,
                                const std::vector<double>& E_L);
 
-/// eps_pq and (pq|st) over orbital pairs; ERI cells print "-" without matching pair_eris.
+/// eps_pq and (pq|st) over orbital pairs; pair_eris covers every pair p < q.
 void print_lagrangian_eri_table(const studio::Cassette&               cassette,
                                 const std::vector<double>&          lagrangians,
                                 const ActiveEriTiles&               pair_eris);

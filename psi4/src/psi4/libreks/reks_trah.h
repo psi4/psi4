@@ -54,7 +54,7 @@ struct TrahStepContext {
     const studio::Cassette& sa_cassette;
     /// E_L, C_L, F_MO_arows_*_L read; fon_state and TRAH scratch written.
     studio::Reel& reel;
-    const std::vector<studio::FonBlock>& fon_blocks;         ///< (s, gen) blocks with offset 0; laid out by the driver
+    const std::vector<studio::FonBlock>& fon_blocks;         ///< (s, gen) blocks; offsets are reassigned by the driver
     const std::array<double, studio::kMaxGen>& fon_lower;    ///< REKS_<G>_FON per generation, < 0 = unset
     SharedMatrix F_gen;                                      ///< generalized Fock at the current MOs
     /// Active-MO ERI tiles for the exact H_oo diagnostic; empty skips it.
@@ -63,9 +63,9 @@ struct TrahStepContext {
     SharedMatrix Ca;                                         ///< MO coefficients, rotated in place
     SharedVector epsilon;                                    ///< orbital energies (intra-pair damping)
     bool read_guess;                                         ///< a READ FON guess is restored on entry
-    bool has_guess_Ca;                                       ///< READ MO guess present (entry print)
-    bool ctrl_active;                                        ///< GVB-DIIS controller active (entry print)
-    int n_sa_microstates;                                    ///< entry print
+    bool has_guess_Ca;                                       ///< READ MO guess present
+    bool ctrl_active;                                        ///< GVB-DIIS controller active
+    int n_sa_microstates;
     std::vector<char> aa_frozen;                             ///< determined aa rotations (i<j packing), not stepped
     bool clear_read_guess = false;                           ///< OUT: READ FON guess consumed by a boundary-trap escape
 };
@@ -77,7 +77,7 @@ class TrahDriver {
     /// Fresh trust-region state with the starting radius.
     void configure();
 
-    /// Size the per-block AHC FON smoothing to fon_blocks (gen-0 blocks seed at 0.5).
+    /// Size the per-block AHC FON fractions to fon_blocks.
     void resize_fon_blocks(const std::vector<studio::FonBlock>& fon_blocks);
 
     /// One step: rotates ctx.Ca in place and writes ctx.reel.fon_state.
@@ -87,46 +87,44 @@ class TrahDriver {
     bool kdiis_active() const { return kdiis_active_; }
 
    private:
-    TRAHState state_;                          ///< Trust region persistent state
+    TRAHState state_;
 
-    /// AHC: rho-driven PI diagonal shift of H_oo and of each FON block, one EMA fraction per block.
-    double ahc_rho_smooth_ = 1.0;                 ///< EMA of step quality rho
-    double ahc_pred_orb_frac_smooth_ = 0.5;       ///< EMA orbital fraction of pred dE
-    /// EMA FON share of the predicted dE per FON block, seeded 0.5 (gen 0) or 0 (gen >= 1).
+    /// AHC: rho-driven PI diagonal shift of H_oo and of each FON block.
+    double ahc_rho_smooth_ = 1.0;                 ///< EMA of rho
+    double ahc_pred_orb_frac_smooth_ = 0.5;       ///< EMA orbital fraction of the predicted decrease
+    /// EMA FON fraction per block, seeded 0.5 (gen 0) or 0 (gen >= 1).
     std::vector<double> ahc_pred_fon_frac_smooth_;
-    double ahc_integral_ = 0.0;                   ///< Accumulated I-term for AHC
-    static constexpr double AHC_BETA_ = 0.3;      ///< EMA smoothing coefficient
-    static constexpr double AHC_I_RATE_ = 0.15;   ///< I-term accumulation rate
-    static constexpr double AHC_I_MAX_ = 20.0;    ///< I-term anti-windup cap
+    double ahc_integral_ = 0.0;                   ///< I-term
+    static constexpr double AHC_BETA_ = 0.3;      ///< EMA weight
+    static constexpr double AHC_I_RATE_ = 0.15;
+    static constexpr double AHC_I_MAX_ = 20.0;    ///< I-term cap
 
-    double prev_gorb_at_boundary_ = -1.0;      ///< ||g_orb|| at previous boundary iter (-1 = not set)
-    std::vector<double> prev_orb_step_;        ///< previous raw TRS orbital step (Aitken soft-mode extrapolation)
+    double prev_gorb_at_boundary_ = -1.0;      ///< ||g_orb|| at the previous boundary iteration (-1 = unset)
+    std::vector<double> prev_orb_step_;        ///< previous raw orbital step (Aitken)
 
-    /// READ guess with all FON pinned at boundary -> zero TRAH step (KKT-OK but
-    /// wrong basin). On detection, CI-init restarts FON to escape the trap.
+    /// READ guess with all FON pinned at a bound gave a zero step; the next call resets FON.
     bool read_boundary_trap_ = false;
 
-    /// BFGS H_oo: rank-2 quasi-Newton update with Powell damping (PD-preserving),
-    /// initialized from the diagonal H_oo.
-    std::vector<double> bfgs_B_;           ///< H_oo Hessian approximation (n_rot*n_rot, row-major)
-    std::vector<double> bfgs_prev_g_;      ///< Previous combined gradient (N)
-    std::vector<double> bfgs_prev_step_;   ///< Previous applied step (N)
+    /// BFGS H_oo: rank-2 update with Powell damping, started from the diagonal H_oo.
+    std::vector<double> bfgs_B_;           ///< n_rot x n_rot, row-major
+    std::vector<double> bfgs_prev_g_;      ///< previous gradient (N)
+    std::vector<double> bfgs_prev_step_;   ///< previous applied step (N)
     bool bfgs_initialized_ = false;
-    int bfgs_update_count_ = 0;            ///< Number of successful BFGS updates
-    int consecutive_bad_rho_ = 0;          ///< Consecutive rho < 0 events (triggers BFGS reset at 2)
+    int bfgs_update_count_ = 0;            ///< successful updates
+    int consecutive_bad_rho_ = 0;          ///< consecutive rho < 0; BFGS reset at 2
 
-    /// kDIIS at boundary stagnation (FON locked, slow kappa).
+    /// kDIIS on kappa at boundary stagnation (FON locked).
     /// Fischer, T. H.; Almlof, J. J. Phys. Chem. 1992, 96, 9768.
-    std::vector<std::vector<double>> kdiis_g_history_;  ///< Ring buffer of orbital gradients (each n_rot)
-    int kdiis_count_ = 0;              ///< Stored gradients in ring buffer (up to KDIIS_MAX_VEC)
-    int kdiis_oldest_ = 0;             ///< Index of oldest entry in ring buffer
+    std::vector<std::vector<double>> kdiis_g_history_;  ///< ring buffer of orbital gradients (n_rot each)
+    int kdiis_count_ = 0;              ///< stored gradients
+    int kdiis_oldest_ = 0;             ///< ring-buffer index of the oldest
     bool kdiis_active_ = false;
-    int kdiis_stag_count_ = 0;         ///< Consecutive boundary stagnation iterations
-    int kdiis_energy_fail_ = 0;        ///< Consecutive energy increases while kDIIS active
+    int kdiis_stag_count_ = 0;         ///< consecutive boundary-stagnation iterations
+    int kdiis_energy_fail_ = 0;        ///< consecutive energy increases while active
     bool kdiis_used_prev_ = false;
-    static constexpr int KDIIS_MAX_VEC = 6;    ///< Max gradient vectors in ring buffer
-    static constexpr int KDIIS_MIN_VEC = 3;    ///< Min vectors before extrapolation
-    static constexpr int KDIIS_TRIGGER = 3;    ///< Stagnation iterations before kDIIS activates
+    static constexpr int KDIIS_MAX_VEC = 6;
+    static constexpr int KDIIS_MIN_VEC = 3;    ///< minimum stored gradients to extrapolate
+    static constexpr int KDIIS_TRIGGER = 3;    ///< stagnation iterations that activate kDIIS
 };
 
 }  // namespace reks

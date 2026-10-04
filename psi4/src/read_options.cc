@@ -1674,9 +1674,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- SUBSECTION REKS (Restricted Ensemble Kohn-Sham) -*/
 
         /*- REKS active space: exactly 2 entries [N, M] =
-            [active electrons, active orbitals].
-            The molecule multiplicity is always the canonical symmetric-Ms value
-            (even N: 1, odd N: 2). Spin manifolds are selected with
+            [active electrons, active orbitals], with N = M, N even and N >= 2;
+            the molecule is a singlet in C1 symmetry. Spin manifolds are selected with
             SA_REKS_2SPIN / SI_REKS_2SPIN (or the ladder order of nested
             SA_REKS_CONFIGS / SI_REKS_CONFIGS blocks), never through the molecule
             multiplicity. The run's sectors are the union of the manifolds
@@ -1802,6 +1801,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("SI_REKS_2SPIN", new ArrayType());
         /*- Alias for SI_REKS_2SPIN. Specify only one of the two. -*/
         options.add("REKS_SI_2SPIN", new ArrayType());
+        /*- Overlap cutoff of the SI eigenproblem, relative to the largest
+            eigenvalue s_max of the SI overlap S: eigenvectors of S with
+            s <= SI_REKS_OVERLAP_CUTOFF * s_max form the null space, are dropped
+            from the canonical orthogonalization and receive the sentinel
+            energy. -*/
+        options.add_double("SI_REKS_OVERLAP_CUTOFF", 1e-10);
         /*- Cap on the number of SI states reported per SI cassette: one positive
             integer per cassette, in cassette order (entry i applies to the
             cassette printed as K=i, ascending spin-manifold order, not

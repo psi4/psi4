@@ -405,6 +405,7 @@ install(
     PATTERN "dftd3/psithon2/psiaux2/*"
     PATTERN "mints3/L*dat"
     PATTERN "mints3/P*dat"
+    PATTERN "reks-*/*.json"
   )
 
     # <<<  install psi4 share/ & include/  >>>

@@ -1,0 +1,90 @@
+#! REKS(4,4)/6-31G(d) BHHLYP for stretched ethylene; SSR energies, oscillator strengths, dipoles, natural occupations.
+
+import json
+import numpy as np
+
+ref = {                                                                                               #TEST
+    "opening": (-78.1174677031313, [1.8757527802, 1.3535732904],                                         #TEST
+                [-78.291392333, -78.18663826, -78.175202064, -78.170450383, -78.117879869, -78.110372418, #TEST
+                 -78.090052393, -78.010216997, -77.952026407, -77.949385159, -77.910969112,              #TEST
+                 -77.909168516, -77.871984038, -77.841473087, -77.482675623, -77.475771479],             #TEST
+                [0.0, 0.0, 0.0, 0.0124707, 0.0, 0.0, 0.0, 0.811666, 0.0, 0.0, 0.0, 0.0165617, 0.0, 0.0,  #TEST
+                 0.0062528, 0.0]),                                                                       #TEST
+    "open": (-78.0551622829973, [1.1583003451, 1.0242929908],                                            #TEST
+             [-78.242605336, -78.185891477, -78.163955606, -78.145701771, -78.142214238, -78.0759395,     #TEST
+              -78.060914995, -78.011343783, -77.98399754, -77.976174263, -77.974159197, -77.97301901,     #TEST
+              -77.943193976, -77.894891656, -77.335530175, -77.330304377],                                #TEST
+             [0.0, 0.0, 0.0, 7.07e-05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0663291, 0.0, 0.0016824, 0.0, 0.0, 0.0,  #TEST
+              0.0050497]),                                                                               #TEST
+}                                                                                                       #TEST
+bond = {"opening": 2.4, "open": 4.0}
+
+solvers = {
+    "TRAH":         {"reks_use_trah": True,  "reks_gvb_diis": False},
+    "GVB-DIIS ORB": {"reks_use_trah": False, "reks_gvb_diis": True, "reks_diis_formulation": "orbital"},
+    "GVB-DIIS CFM": {"reks_use_trah": False, "reks_gvb_diis": True, "reks_diis_formulation": "cfm"},
+}
+runs = {"opening": ("TRAH", "GVB-DIIS ORB", "GVB-DIIS CFM"), "open": ("GVB-DIIS ORB", "GVB-DIIS CFM")}
+
+
+def seed(regime):
+    with open(f"c2h4_{regime}.json") as f:
+        data = json.load(f)
+    for group in ("matrix", "vector", "matrixarr"):
+        data[group] = {k: (None if v is None else np.array(v)) for k, v in data[group].items()}
+    np.save(f"c2h4_{regime}.npy", data, allow_pickle=True)
+    return f"c2h4_{regime}.npy"
+
+
+def ethylene(r_cc, r_ch=1.0805, hch=117.1):
+    x = r_ch * np.sin(np.radians(hch / 2))
+    z = r_ch * np.cos(np.radians(hch / 2))
+    return geometry(f"""
+        0 1
+        C 0.0 0.0 0.0
+        C 0.0 0.0 {r_cc}
+        H {x} 0.0 {-z}
+        H {-x} 0.0 {-z}
+        H {x} 0.0 {r_cc + z}
+        H {-x} 0.0 {r_cc + z}
+        symmetry c1
+        no_com
+        no_reorient
+        """)
+
+
+for regime in ("opening", "open"):
+    e_ref, fon_ref, ssr_ref, osc_ref = ref[regime]
+    ethylene(bond[regime])
+    for solver in runs[regime]:
+        core.clean_options()
+        set_num_threads(1)
+        set_options({"basis": "6-31g(d)", "reference": "reks", "reks": [4, 4], "scf_type": "pk",
+                     "dft_grid_name": "sg1", "e_convergence": 10, "d_convergence": 8, "guess": "read",
+                     "reks_report_level": 5 if (regime, solver) == ("opening", "GVB-DIIS CFM") else 3,
+                     **solvers[solver]})
+        e_sa, wfn = energy("bhhlyp", restart_file=seed(regime), return_wfn=True)
+        tag = f"{regime} {solver}"
+        compare_integers(6, wfn.get_Ncore(), f"{tag}: core orbitals")  #TEST
+        compare_values(e_ref, e_sa, 8, f"{tag}: E_SA")  #TEST
+        compare_values(fon_ref, wfn.array_variable("REKS FON").np.ravel(), 3.0e-5, f"{tag}: sigma, pi FONs")  #TEST
+        compare_values(ssr_ref, variable("SSR ENERGIES").np.ravel(), 5, f"{tag}: SSR energies")  #TEST
+        compare_values(osc_ref, variable("SSR OSCILLATOR STRENGTHS").np[0], 5.0e-5,  #TEST
+                       f"{tag}: oscillator strengths")  #TEST
+        compare_values(0.0, np.abs(variable("SSR PERMANENT DIPOLES").np).max(), 1.0e-3,  #TEST
+                       f"{tag}: permanent dipoles")  #TEST
+        compare_values(np.full(len(ssr_ref), 4.0), variable("SSR NATURAL OCCUPATIONS").np.sum(axis=1), 10,  #TEST
+                       f"{tag}: natural occupations")  #TEST
+        if (regime, solver) == ("opening", "GVB-DIIS ORB"):  #TEST
+            compare_values([0.0, 0.0, 0.3932806420, 0.0],  #TEST
+                           np.linalg.norm(variable("SSR TRANSITION DIPOLES").np[:4], axis=1), 2.0e-6,  #TEST
+                           f"{tag}: |transition dipole|(0->1..4)")  #TEST
+            compare_values([[1.8589893547, 1.4919757347, 0.5070391234, 0.1419957873],  #TEST
+                            [1.9016447268, 1.0470277832, 0.9529722168, 0.0983552732],  #TEST
+                            [1.6731153919, 1.0682013136, 0.6722157759, 0.5864675186]],  #TEST
+                           -np.sort(-variable("SSR NATURAL OCCUPATIONS").np[:3], axis=1), 6,  #TEST
+                           f"{tag}: natural occupations of states 0-2")  #TEST
+        niter = int(variable("SCF ITERATIONS"))
+        compare_values(True, niter <= 50, f"{tag}: iterations")  #TEST
+        clean()
+        clean_variables()

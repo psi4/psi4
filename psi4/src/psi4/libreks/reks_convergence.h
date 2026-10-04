@@ -37,9 +37,9 @@
 namespace psi {
 namespace reks {
 
-/// Cross-iteration E_SA / FON trace behind the reports(4) iteration diagnostics.
+/// Cross-iteration E_SA / FON trace.
 struct ConvergenceTrace {
-    std::vector<double> prev_fon;       ///< prev-iter gen-0 FON, all sectors concatenated, for the printed df delta
+    std::vector<double> prev_fon;       ///< prev-iter gen-0 FON, all sectors concatenated
     double prev_E_total = 0.0;          ///< prev-iter E_SA for dE / oscillation
     double prev_dE = 0.0;               ///< prev dE for sign-flip detection
     double last_computed_dE = 0.0;      ///< dE before prev_E_total is updated
@@ -68,7 +68,7 @@ class OrbitalGuard {
     };
 
     /// Apply staircase shift to F_MO active/virt diag in place; record the per-position shifts applied.
-    inline double pre_diag(double** F_MO, int N, int Ncore, const std::vector<int>& active_indices,
+    inline double pre_diag(double** F_MO, int N, const std::vector<int>& active_indices,
                            const std::vector<std::pair<int, int>>& pairs, int iteration,
                            double user_shift = 0.0) {
         double shift = compute_adaptive_shift(iteration, user_shift);
@@ -139,9 +139,7 @@ class OrbitalGuard {
                     U[k][best_j] = tmp;
                 }
                 std::swap(eps[i], eps[best_j]);
-                // last_all_shifts_ indexes by position (set in pre_diag) and is left unswapped,
-                // so shift[i] still matches what F_MO[i][i] received.
-
+                // last_all_shifts_ is by position and stays unswapped: shift[i] matches F_MO[i][i].
                 ++result.n_swaps;
             }
             if (U[i][i] < 0.0) {
@@ -173,8 +171,7 @@ class OrbitalGuard {
         return result;
     }
 
-    /// Per-position shifts burned into F_MO by last pre_diag (post pair-swap, virt staircase).
-    /// Valid until the next pre_diag.
+    /// Per-position shifts added to F_MO diag by the last pre_diag; valid until the next one.
     const std::vector<double>& applied_shifts() const { return last_all_shifts_; }
 
     /// enabled=false: hold staircase at user_shift (no decay/inflate).

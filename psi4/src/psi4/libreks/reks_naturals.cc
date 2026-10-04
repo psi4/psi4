@@ -30,11 +30,8 @@
 
 #include "reks_math.h"
 
-#include "psi4/libpsi4util/exception.h"
-
 #include <algorithm>
 #include <cstddef>
-#include <string>
 #include <vector>
 
 namespace psi {
@@ -52,13 +49,6 @@ compute(const std::vector<double>& rho_adiab,
     const int N    = si_cassette.n_active_orbitals();
     const int N2   = N * N;
     if (n_st < 1 || N2 == 0) return out;
-
-    const size_t need = static_cast<size_t>(n_st) * n_st * N2;
-    if (rho_adiab.size() != need) {
-        throw PSIEXCEPTION(
-            "naturals::compute: rho_adiab must be sized n_report^2 * n_active^2 (expected " +
-            std::to_string(need) + ", got " + std::to_string(rho_adiab.size()) + ")");
-    }
 
     out.n_states = n_st;
     out.n_active = N;

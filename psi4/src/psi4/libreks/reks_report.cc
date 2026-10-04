@@ -152,9 +152,7 @@ std::string microstate_label(const studio::Cassette& sa_cassette, int L) {
 }
 
 std::string si_config_name(const studio::Cassette& cassette, int K) {
-    const char* name = cassette.si_config_name(K);
-    if (name != nullptr) return name;
-    return "cfg" + std::to_string(K);
+    return cassette.si_config_name(K);
 }
 
 std::string method_label(const studio::Cassette& sa_cassette, int n_si) {
@@ -395,7 +393,6 @@ void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
                                   ? sector_2S[s] : 0;
             label += "  " + spin_tag(spin2);
         }
-        // cap_note only annotates the printed line; dim above stays the full cassette size.
         std::string cap_note;
         if (c.report_states > 0)
             cap_note = "  report: first " + std::to_string(c.report_states) + " state(s)";
@@ -488,7 +485,6 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
                                 const ActiveEriTiles&               pair_eris) {
     if (!reports(2)) return;
     const int N = cassette.n_active_orbitals();
-    if (N < 2) return;
 
     const std::vector<studio::LagrangianPair> lagrangian_pairs =
         cassette.lagrangian_pairs_view();
@@ -504,8 +500,6 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
         pair_label[i] = orbital_label(pairs[i].first) + orbital_label(pairs[i].second);
 
     std::vector<double> eps_orb(static_cast<size_t>(N) * N, 0.0);
-    if (lagrangian_pairs.size() != lagrangians.size())
-        throw PSIEXCEPTION("reks::report: lagrangian_pairs / lagrangians size mismatch");
     for (size_t k = 0; k < lagrangian_pairs.size(); ++k) {
         const int i = lagrangian_pairs[k].orb_from;
         const int j = lagrangian_pairs[k].orb_to;
@@ -513,8 +507,6 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
         eps_orb[i * N + j] = lagrangians[k];
         eps_orb[j * N + i] = lagrangians[k];
     }
-
-    const bool have_eris = !pair_eris.empty() && pair_eris.n_active() == N;
 
     const int eri_cell_w = 11;
     const int header_w = 2 + 4 + 4 + 10 + 3 + eri_cell_w * M + 1;
@@ -536,21 +528,13 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
         for (int j = 0; j < M; ++j) {
             if (i == j) {
                 outfile->Printf("     --    ");
-            } else if (have_eris) {
-                const int s = pairs[j].first;
-                const int t = pairs[j].second;
-                const double v = pair_eris.at(p, q, s, t);
-                outfile->Printf(" %10.6f", v);
             } else {
-                outfile->Printf("        - ");
+                outfile->Printf(" %10.6f", pair_eris.at(p, q, pairs[j].first, pairs[j].second));
             }
         }
         outfile->Printf("\n");
     }
     outfile->Printf("    %s\n", rule.c_str());
-    if (!have_eris) {
-        outfile->Printf("    (ERI (pq|st) not provided; showing eps_pq column only)\n");
-    }
 }
 
 namespace {
@@ -849,7 +833,6 @@ void print_active_orbitals(const ReportFrame& frame, const std::vector<int>& ran
                     const std::string lbl_q = reks::report::orbital_label(q);
                     if (i > 0) scheme += " & ";
                     scheme += "(" + lbl_p + "," + lbl_q + ")";
-                    // Energy-rank twin of the slot-letter pair.
                     const std::string r_p = std::to_string(rank[frame.active[p]] + 1) + frame.irrep;
                     const std::string r_q = std::to_string(rank[frame.active[q]] + 1) + frame.irrep;
                     if (i > 0) scheme_rank += " & ";
@@ -954,7 +937,7 @@ void print_fon_table(const ReportFrame& frame, const studio::Cassette& cassette)
     }
     outfile->Printf("    %s\n", rule.c_str());
 
-    // Energy-rank labels (slot order), matching the orbital-energy block.
+    // Energy-rank labels in slot order.
     const std::vector<std::string> rk_lab = active_orbital_labels(frame);
     outfile->Printf("      %-14s ", "Orbital");
     for (int k = 0; k < n_active; ++k)
