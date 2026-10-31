@@ -319,11 +319,10 @@ def _initialize_findif(mol: Union["qcdb.Molecule", core.Molecule],
             # Use the point group the input asked for instead of MolSym's own.
             symtext = symtext.subgroup_symtext(mol.schoenflies_symbol())
         displacement_space = "molsym"
+        symtext = molsym.Symtext.nonstandard_symtext(symtext)
         if symtext.pg.is_linear:
-            # Linear groups have no nonstandard frame; MolSym keeps the psi4 frame.
             cart_coords = molsym.salcs.cartesian_coordinates.LinearCartesian(symtext)
         else:
-            symtext = molsym.Symtext.nonstandard_symtext(symtext)
             cart_coords = molsym.salcs.CartesianCoordinates(symtext)
 
         if t_project and r_project:
