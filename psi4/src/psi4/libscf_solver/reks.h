@@ -201,8 +201,8 @@ class REKS : public HF {
     /// to exclude, over the i<j packing; empty measures every rotation.
     double compute_full_gradient_norm(SharedMatrix F_gen, const std::vector<char>& frozen) const;
 
-    /// Per active slot (unit, role): unit = gen-0 geminal, role = slot in its template (0 = high
-    /// occupancy); (-1, -1) outside every gen-0 geminal.
+    /// Returns (unit, role) per active slot: unit = index of its scheme-0 gen-0 geminal, role = its position
+    /// in the geminal template (0 = high occupancy); (-1, -1) for a slot in no such geminal.
     std::vector<std::pair<int, int>> active_unit_roles() const;
 
     /// Non-variational active rotations over the i<j packing: 1 for same-role orbitals of two geminals;
@@ -213,18 +213,19 @@ class REKS : public HF {
     /// the active slots k, from the reel J/K cache (null without it).
     SharedMatrix build_active_fock(const std::vector<double>& occ) const;
 
-    /// Inside every degenerate set of virtual-class MOs (KS Fock of the guess determinant) that holds an
-    /// active slot, rotates the set to maximal sum_x K(y_x, x) over the geminal partners y_x of its active
-    /// members; re-evaluates the frame when any rotated.
+    /// Within each degenerate set of virtual-class MOs (KS Fock of the guess determinant) that contains an
+    /// active slot, rotates the set to maximize sum_x K(y_x, x), where y_x is the doubly occupied partner of
+    /// active member x in its scheme-0 gen-0 geminal. Re-evaluates the frame if any set was rotated.
     void align_degenerate_partners();
 
     /// Guess kind that triggers align_degenerate_partners() at the first full form_G; Off = no alignment pending.
     enum class PartnerAlign { Off, Read, Cold };
     PartnerAlign partner_align_ = PartnerAlign::Off;
 
-    /// Active rotation to the eigenvectors of build_active_fock(q = N_act/n_act) per role block, each eigenvector on
-    /// the slot of maximal overlap with its current orbital (phase positive there), a degenerate eigenspace in its
-    /// basis closest to the current orbitals; null without J/K cache or with fewer than two open geminals.
+    /// Returns the active-space rotation to the eigenvectors of build_active_fock(q = N_act/n_act), diagonalized
+    /// per role block. Eigenvectors are assigned to slots by the permutation of maximal summed squared overlap with
+    /// the current orbitals (positive phase on that overlap); a degenerate eigenspace takes the basis closest to the
+    /// current orbitals. Null without the J/K cache or with fewer than two open geminals.
     /// Optional outputs: eigenvalues in slot order, off-diagonal norm.
     SharedMatrix same_role_canonicalizer(std::vector<double>* eigs = nullptr,
                                          double* offdiag_norm = nullptr) const;

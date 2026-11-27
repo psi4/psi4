@@ -861,12 +861,13 @@ double REKS::compute_full_gradient_norm(SharedMatrix F_gen, const std::vector<ch
                                        frozen, nullptr);
 }
 
+// ur[k] = {u, r}: active slot k is orbital r of SCF-pair geminal u (index into scf_pairs()); {-1, -1} if in none.
 std::vector<std::pair<int, int>> REKS::active_unit_roles() const {
     std::vector<std::pair<int, int>> ur(active_mo_indices_.size(), {-1, -1});
     if (!catalog_.data) return ur;
-    const auto& gems = sa_cassette_.geminals_active_gen(0);
-    for (int u = 0; u < static_cast<int>(gems.size()); ++u) {
-        const auto& orbs = sa_cassette_.geminal_templates()[gems[u]].orbitals;
+    const auto& pairs = sa_cassette_.scf_pairs();
+    for (int u = 0; u < static_cast<int>(pairs.size()); ++u) {
+        const auto& orbs = sa_cassette_.geminal_templates()[pairs[u]].orbitals;
         for (int r = 0; r < static_cast<int>(orbs.size()); ++r) ur[orbs[r]] = {u, r};
     }
     return ur;
@@ -910,12 +911,6 @@ SharedMatrix REKS::same_role_canonicalizer(std::vector<double>* eigs, double* of
     if (offdiag_norm) *offdiag_norm = 0.0;
     const int n_act = static_cast<int>(active_mo_indices_.size());
     if (n_act < 2 || !catalog_.data) return nullptr;
-    if (sa_cassette_.geminals_active_gen(0).size() < 2) return nullptr;
-
-    // Uniform active occupation q = N_act / n_act.
-    const double q = static_cast<double>(nelectron_ - 2 * Ncore_) / static_cast<double>(n_act);
-    auto F_avg = build_active_fock(std::vector<double>(n_act, q));
-    if (!F_avg) return nullptr;
 
     // Role blocks, one orbital of every geminal each, collected by ascending active slot.
     constexpr int kRoles = 2;
@@ -925,6 +920,12 @@ SharedMatrix REKS::same_role_canonicalizer(std::vector<double>* eigs, double* of
         for (int k = 0; k < n_act; ++k)
             if (ur[k].second >= 0 && ur[k].second < kRoles) block[ur[k].second].push_back(k);
     }
+    if (block[0].size() < 2) return nullptr;
+
+    // Uniform active occupation q = N_act / n_act.
+    const double q = static_cast<double>(nelectron_ - 2 * Ncore_) / static_cast<double>(n_act);
+    auto F_avg = build_active_fock(std::vector<double>(n_act, q));
+    if (!F_avg) return nullptr;
 
     const int nso = Ca_->rowspi()[0];
     const int nmo = Ca_->colspi()[0];
@@ -963,24 +964,18 @@ SharedMatrix REKS::same_role_canonicalizer(std::vector<double>* eigs, double* of
         for (int i = 0; i < m; ++i) ev[i] = Be->get(i);
         // Degenerate eigenspace: basis of maximal overlap with the current orbitals carrying it.
         for (const auto& J : equal_clusters(ev, kDegenerateTol)) align_eigenspace(Bvp, m, J);
-        // Eigenvector c goes to slot slot_of[c]: greedy maximal |overlap| with the current slot orbitals.
-        std::vector<int> slot_of(m, -1);
-        std::vector<char> slot_taken(m, 0);
-        for (int n = 0; n < m; ++n) {
-            int r_best = -1, c_best = -1;
-            double w_best = -1.0;
-            for (int c = 0; c < m; ++c) {
-                if (slot_of[c] >= 0) continue;
-                for (int s = 0; s < m; ++s)
-                    if (!slot_taken[s] && Bvp[s][c] * Bvp[s][c] > w_best) {
-                        w_best = Bvp[s][c] * Bvp[s][c];
-                        r_best = s;
-                        c_best = c;
-                    }
+        // Eigenvector c goes to slot slot_of[c], slot_of = argmax_P sum_c Bv[P(c)][c]^2 over permutations P.
+        std::vector<int> perm(m), slot_of(m);
+        std::iota(perm.begin(), perm.end(), 0);
+        double w_best = -1.0;
+        do {
+            double w = 0.0;
+            for (int c = 0; c < m; ++c) w += Bvp[perm[c]][c] * Bvp[perm[c]][c];
+            if (w > w_best) {
+                w_best = w;
+                slot_of = perm;
             }
-            slot_of[c_best] = r_best;
-            slot_taken[r_best] = 1;
-        }
+        } while (std::next_permutation(perm.begin(), perm.end()));
         // Phase: positive overlap with the slot's current orbital.
         std::vector<double> ev_slot(m);
         for (int c = 0; c < m; ++c) {
@@ -1043,12 +1038,13 @@ void REKS::align_degenerate_partners() {
     const int n_vir = nmo - nocc;
     if (n_vir < 2) return;
 
-    // partner[x]: the other orbital of the gen-0 geminal holding active slot x, -1 outside every geminal.
+    // partner[x]: the other orbital of the SCF-pair geminal holding active slot x, when that orbital is doubly
+    // occupied (MO < nocc) and so not rotated here; -1 otherwise.
     std::vector<int> partner(n_act, -1);
-    for (int g : sa_cassette_.geminals_active_gen(0)) {
-        const auto& o = sa_cassette_.geminal_templates()[g].orbitals;
-        partner[o[0]] = o[1];
-        partner[o[1]] = o[0];
+    for (int g : sa_cassette_.scf_pairs()) {
+        const auto& t = sa_cassette_.geminal_templates()[g];
+        for (int e = 0; e < 2; ++e)
+            if (active_mo_indices_[t.orbitals[1 - e]] < nocc) partner[t.orbitals[e]] = t.orbitals[1 - e];
     }
 
     // F_g: KS Fock of the guess determinant, MOs [0, nocc) doubly occupied (alpha density D = C_occ C_occ^T).
@@ -3328,10 +3324,9 @@ void REKS::form_C_step(double shift) {
     // Staircase shift: F_MO[i][i] += s_i (s = (k+1) ls on active slot k, swapped in a GVB pair if F_p > F_q;
     // (n_act+1) ls on virtuals); diagonalize, eps_j -= sum_i U_ij^2 s_i, MOM orders U by max_i |U_ij|.
     std::vector<std::pair<int, int>> gvb_pairs;
-    for (int u = 0; u < static_cast<int>(sa_cassette_.geminals_active_gen(0).size()); ++u) {
-        int g = sa_cassette_.geminals_active_gen(0)[u];
-        const auto& orbs = sa_cassette_.geminal_templates()[g].orbitals;
-        gvb_pairs.emplace_back(orbs[0], orbs[1]);
+    for (int g : sa_cassette_.scf_pairs()) {
+        const auto& tpl = sa_cassette_.geminal_templates()[g];
+        gvb_pairs.emplace_back(tpl.orbitals[0], tpl.orbitals[1]);
     }
     double applied_shift = orbital_guard_.pre_diag(Fmo_guard, N, active_mo_indices_, gvb_pairs,
                                                    iteration_, shift);
@@ -3652,9 +3647,8 @@ double REKS::compute_E() {
 SharedVector REKS::occupation_a() const {
     SharedVector occ = HF::occupation_a();
     if (reel_.fon_state.empty()) return occ;
-    for (int g : sa_cassette_.geminals_active_gen(0)) {    // gen 0 = n
+    for (int g : sa_cassette_.scf_pairs()) {
         const auto& tpl = sa_cassette_.geminal_templates()[g];
-        if (tpl.scheme != 0) continue;                 // scheme 0 = canonical SCF pairs
         const int mo_p = active_mo_indices_[tpl.orbitals[0]];
         const int mo_q = active_mo_indices_[tpl.orbitals[1]];
         occ->set(0, mo_p, 0.5 * reel_.fon_state[0].layers[0][g].p);

@@ -1,5 +1,5 @@
 #! REKS GVB pairs inside degenerate pi_u / pi_g blocks are co-axial (pi_x with pi_x*) for any seed rotation of the
-#! blocks: N2/cc-pVDZ BHHLYP, REKS(2,2)/(4,4)/(6,6), GVB-DIIS and TRAH; C2H2 REKS(2,2) PBE and REKS(4,4) from SAD.
+#! blocks: N2/cc-pVDZ BHHLYP REKS(2,2)/(4,4)/(6,6), GVB-DIIS, TRAH, PPS2 SA pool; C2H2 REKS(2,2) PBE, (4,4) from SAD.
 
 import numpy as np
 
@@ -108,3 +108,8 @@ activate(c2h2)
 check_seeds("C2H2", 2, "GVB-DIIS", "pbe")
 _, _, pi_pairs = reks(4, "GVB-DIIS", None)
 compare_values(np.ones(2), np.array(pi_pairs), 4, "C2H2 REKS(4,4) SAD start: pi pairs co-axial")  #TEST
+
+# SA pool with a second pairing scheme (PPS2): its pair partners are taken from the scheme-0 (SCF) pairs.
+activate(n2)
+set_options({"sa_reks_configs": ["PPS1", "OSS1", "OSS2", "PPS2"]})
+check_seeds("N2 PPS2 pool", 4, "GVB-DIIS", "bhhlyp")

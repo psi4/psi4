@@ -1109,11 +1109,10 @@ void TrahDriver::step(TrahStepContext& ctx) {
         double* eps = ctx.epsilon->pointer(0);
         bool any_damped = false;
 
+        // Active index -> geminal id of its SCF pair (-1 if in none).
         std::vector<int> mo_to_unit(n_act, -1);
-        for (int u = 0; u < static_cast<int>(ctx.sa_cassette.geminals_active_gen(0).size()); ++u) {
-            int g = ctx.sa_cassette.geminals_active_gen(0)[u];
-            for (int orb : ctx.sa_cassette.geminal_templates()[g].orbitals) mo_to_unit[orb] = u;
-        }
+        for (int g : ctx.sa_cassette.scf_pairs())
+            for (int orb : ctx.sa_cassette.geminal_templates()[g].orbitals) mo_to_unit[orb] = g;
 
         int idx = 0;
         for (int i = 0; i < n_act; ++i) {
