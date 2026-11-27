@@ -1,5 +1,5 @@
-#! REKS(2,2)/H2 with pure-GGA BLYP -- exercises the live `is_gga()&&x_alpha<0.01`
-#! virtual-virtual fix branch in reks.cc:4712-4726 (not exercised by BHHLYP suite).
+#! REKS(2,2)/6-31G(d) on H2 with the pure GGA functional BLYP (no exact exchange),
+#! cold SAD guess and READ restart.
 import os
 import shutil
 

@@ -1132,43 +1132,6 @@ void print_mo_consistency(const ReportFrame& frame) {
     }
 }
 
-void print_f_reks_mo_debug(const ReportFrame& frame) {
-    if (!frame.reel.F_reks_MO) return;
-
-    const int nmo = frame.reel.F_reks_MO->ncol();
-    double** Fp = frame.reel.F_reks_MO->pointer(0);
-
-    int act_min = frame.active[0], act_max = frame.active[0];
-    for (int idx : frame.active) {
-        act_min = std::min(act_min, idx);
-        act_max = std::max(act_max, idx);
-    }
-    const int mo_lo = std::max(0, act_min - 4);
-    const int mo_hi = std::min(nmo - 1, act_max + 4);
-    const int nshow = mo_hi - mo_lo + 1;
-
-    outfile->Printf("\n  [F_REKS_MO] SA coupling Fock in MO basis\n");
-
-    outfile->Printf("%21s", "");
-    for (int j = 0; j < nshow; ++j) {
-        int mo_j = mo_lo + j;
-        const char* tag = (mo_j < act_min) ? "core" : (mo_j > act_max ? "virt" : "act ");
-        outfile->Printf("  %s[%4d]", tag, mo_j);
-    }
-    outfile->Printf("\n");
-
-    for (int i = 0; i < nshow; ++i) {
-        int mo_i = mo_lo + i;
-        const char* tag = (mo_i < act_min) ? "core" : (mo_i > act_max ? "virt" : "act ");
-        outfile->Printf("           %s[%4d]", tag, mo_i);
-        for (int j = 0; j < nshow; ++j) {
-            int mo_j = mo_lo + j;
-            outfile->Printf("   %+9.5f", Fp[mo_i][mo_j]);
-        }
-        outfile->Printf("\n");
-    }
-}
-
 void print_si_hamiltonian_overlap(const ReportFrame& frame, const studio::Cassette& cassette,
                                   const SIResult& sir) {
     if (sir.hamiltonian.empty()) return;

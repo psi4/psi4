@@ -1956,7 +1956,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Golden-ratio line-search iteration cap inside one FON micro-solver Newton step.
             Default 20. !expert -*/
         options.add_int("REKS_FON_MICRO_LS_MAXITER", 20);
-        /*- Step-norm convergence threshold ||dFON|| of the FON micro-solver. Default 1e-12.
+        /*- Step-norm convergence threshold on the norm of dFON in the FON micro-solver. Default 1e-12.
             !expert -*/
         options.add_double("REKS_FON_MICRO_CONVERGENCE", 1e-12);
         /*- Eigenvalue floor of the FON micro-solver Hessian in line-search mode, below which
@@ -2000,7 +2000,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- SCF iteration at which GVB-DIIS starts; earlier iterations run TRAH when
             REKS_USE_TRAH is on, otherwise the plain F_reks burn-in. Default 3. -*/
         options.add_int("REKS_GVB_DIIS_START", 3);
-        /*- Orbital-gradient threshold ||g_orb||_F below which the CFM formulation activates
+        /*- Threshold on the Frobenius norm of the orbital gradient g_orb below which the CFM formulation activates
             GVB-DIIS once REKS_GVB_DIIS_START is reached, inert without REKS_USE_TRAH and ignored
             by the ORBITAL formulation. Default 1e-3. !expert -*/
         options.add_double("REKS_DIIS_CFM_ACTIVATION_GORB", 1e-3);
@@ -2028,7 +2028,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Singular-value truncation rcond for the engaged SVD-on-F GVB-DIIS solve. Default
             1e-8. !expert -*/
         options.add_double("REKS_DIIS_COND_SVD_RCOND", 1e-8);
-        /*- Upper bound on the GVB-DIIS coefficient length |c|^2, applied on every solve path; a
+        /*- Upper bound on the GVB-DIIS coefficient squared length c^T c, applied on every solve path; a
             trip escalates to the engaged angle-filter + SVD-on-F re-solve, then transient
             survivor removal, then the raw base map. Default 1e3. !expert -*/
         options.add_double("REKS_DIIS_COND_COEFF_NORM_MAX", 1e3);
@@ -2052,7 +2052,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             verdict's max(gorb over the last M iterates) and the no-progress monitor's
             min(E_SA over the last M observations), 1 making both monotone. Default 3. !expert -*/
         options.add_int("REKS_DIIS_MON_NONMONOTONE_M", 3);
-        /*- Consecutive iterations on which both |dE| < E_CONVERGENCE and ||g_orb||_F / nmo <
+        /*- Consecutive iterations on which both abs(dE) < E_CONVERGENCE and norm_F(g_orb) / nmo <
             D_CONVERGENCE must hold before GVB-DIIS grants SCF convergence; must be >= 1. An
             iteration that lands on the best iterate never counts as the confirming iteration.
             Default 2. !expert -*/

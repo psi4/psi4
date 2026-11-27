@@ -1,6 +1,5 @@
-#! REKS(2,2)/H2 with meta-GGA M06-L -- exercises the live `is_gga()&&x_alpha<0.01`
-#! virtual-virtual fix branch in reks.cc:4712-4726 AND meta-GGA tau path in
-#! UV::compute_V (ansatz==2). Confirms REKS supports meta-GGA at runtime.
+#! REKS(2,2)/6-31G(d) on H2 with the meta-GGA functional M06-L (kinetic-energy
+#! density in the XC potential), cold SAD guess and READ restart.
 import os
 import shutil
 

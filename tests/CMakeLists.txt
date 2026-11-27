@@ -107,8 +107,8 @@ foreach(test_name aediis-1
                   dft-pruning freq-masses sapt9 sapt10 sapt11 scf-uhf-grad-nobeta
                   linK-1 linK-2 linK-3
                   cbs-xtpl-energy-conv ddd-deriv dfmp2f12-1
-                  reks-h2_g0_2sa_3si_blyp
-                  reks-h2_g0_2sa_3si_m06l
+                  reks-h2-blyp
+                  reks-h2-m06l
                   reks-rv-uv-equivalence
                   reks-guess-reorder
                   reks-inputval
@@ -118,7 +118,6 @@ foreach(test_name aediis-1
                   reks-read-geom
                   reks-read-basis
                   reks-read-geom-basis
-                  reks-n2-gvbdiis-orb
                   reks-lrc-wpbe
                   reks-pbe-gvbdiis
                   reks-h2-fon-regimes

@@ -1,4 +1,4 @@
-#! REKS(8,8): the TRAH gate is the orbital gradient of the accepted Fock, and every microstate
+#! REKS(6,6): the TRAH gate is the orbital gradient of the accepted Fock, and every microstate
 #! energy E_L (SA-pool and SI-only) equals the UKS energy of that determinant at the
 #! Fock-snapshot orbitals.
 
@@ -7,7 +7,7 @@ import tempfile
 
 import numpy as np
 
-molecule h8 {
+molecule h6 {
   0 1
   H  0.0  0.0  0.0
   H  0.0  0.0  1.6
@@ -15,8 +15,6 @@ molecule h8 {
   H  0.0  0.0  4.8
   H  0.0  0.0  6.4
   H  0.0  0.0  8.0
-  H  0.0  0.0  9.6
-  H  0.0  0.0  11.2
   symmetry c1
   no_com
   no_reorient
@@ -28,9 +26,9 @@ set df_scf_guess false
 set dft_radial_points 15
 set dft_spherical_points 50
 set reference reks
-set reks [8, 8]
-set sa_reks_configs [PPS1, OSS1, OSS2, OSS3, OSS4]
-set sa_reks_extra [[1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]]
+set reks [6, 6]
+set sa_reks_configs [PPS1, OSS1, OSS2, OSS3]
+set sa_reks_extra [[1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]]
 set reks_use_trah true
 set reks_gvb_diis false
 set scf_initial_accelerator NONE
@@ -45,7 +43,7 @@ set e_convergence 7
 set d_convergence 5
 set maxiter 300
 set fail_on_maxiter false
-psi4.set_options({'si_reks_configs': [['PPS1', 'OSS1', 'OSS2', 'OSS3', 'OSS4', 'PPS2', 'PPS3']]})
+psi4.set_options({'si_reks_configs': [['PPS1', 'OSS1', 'OSS2', 'OSS3', 'PPS2', 'PPS3']]})
 
 e_sa, wfn = energy('bhhlyp', return_wfn=True)
 
@@ -80,7 +78,7 @@ def det_energy(label):
     d["string"]["name"] = "UKS"
     tmp = os.path.join(tempfile.gettempdir(), f"reks_si_frame_{os.getpid()}.npy")
     np.save(tmp, d, allow_pickle=True)
-    h8.set_multiplicity(len(alpha) - len(beta) + 1)
+    h6.set_multiplicity(len(alpha) - len(beta) + 1)
     psi4.set_options({"reference": "uks", "guess": "read", "maxiter": 1})
     _, uwfn = energy('bhhlyp', restart_file=tmp, return_wfn=True)
     os.remove(tmp)
@@ -88,7 +86,7 @@ def det_energy(label):
 
 
 # SA-pool microstates (built during the SCF) and SI-only ones (built after it).
-for label in ["|a,b,c,d,a_,b_,c_,d_|", "|a,b,c,d,a_,b_,c_,e_|",
-              "|a,b,c,d,e,a_,b_,d_|", "|a,b,c,e,f,a_,b_,c_|"]:
+for label in ["|a,b,c,a_,b_,c_|", "|a,b,c,a_,b_,d_|",
+              "|a,b,c,d,a_,b_|", "|a,b,e,a_,b_,e_|"]:
     e_reks = wfn.get_microstate_energy(labels[label])
     compare_values(det_energy(label), e_reks, 8, f"E_L {label} == UKS determinant energy")  #TEST

@@ -33,6 +33,7 @@
 #include "reks_report_level.h"
 #include "reks_scf.h"
 #include "psi4/libmints/matrix.h"
+#include "psi4/libmints/vector.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libqt/qt.h"
 
@@ -421,10 +422,6 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
                                          ctx.sa_cassette, ctx.x_alpha, ctx.iteration, gamma_aa,
                                          gamma_ca);
 
-        std::vector<double> fon_dbg;
-        if (reports(4) && !orbital_runtime_active_)
-            fon_dbg = reks::studio::fon_vector(ctx.reel, ctx.sa_cassette, ctx.sa_cassette.sector(), 0);
-
         step_ctx.F_gen             = F_gen;
         step_ctx.F_MO_diag_a_L     = &ctx.reel.F_MO_diag_a_L;
         step_ctx.F_MO_diag_b_L     = &ctx.reel.F_MO_diag_b_L;
@@ -442,7 +439,6 @@ bool GvbDiisDriver::on_fock(GvbFockContext& ctx) {
         step_ctx.Fb                = &ctx.Fb;
         step_ctx.iteration         = ctx.iteration;
         step_ctx.gorb              = gvb_diis_gorb_norm_;
-        step_ctx.n_fon_dbg         = fon_dbg.empty() ? nullptr : &fon_dbg;
 
         reks::StepResult sr = diis_controller_.step(step_ctx);
         gvb_prev_did_extrap_         = sr.extrap_ok;

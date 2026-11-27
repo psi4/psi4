@@ -104,8 +104,7 @@ StateNaturalOrbitals compute_state_natural(const studio::Catalog& catalog,
 void print_state_natural(const report::ReportFrame& frame,
                          const StateNaturalOrbitals& nos, int K,
                          const studio::Cassette& cassette,
-                         const SIResult& sir,
-                         const rdm::DiabaticRdm& rho_diab, int spin2);
+                         const SIResult& sir, int spin2);
 
 /// Natural-orbital wfn variables " K=<K>" and " STATE=<k>" of the reported states (bare too if
 /// primary_alias), sector-qualified for s > 0.

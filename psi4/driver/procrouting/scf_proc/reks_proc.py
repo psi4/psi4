@@ -219,7 +219,15 @@ def force_scf_options(post_scf):
     if post_scf:
         raise ValidationError("REFERENCE REKS is a complete calculation and is not a reference for "
                               "post-SCF methods.")
-    # REKS runs its own GVB-DIIS/TRAH; the single-determinant accelerators are off.
+    # REKS optimizes the ensemble of microstate densities with its own GVB-DIIS/TRAH; external orbital
+    # optimizers are refused, and a non-INTERNAL package default is replaced by INTERNAL.
+    if core.get_option("SCF", "ORBITAL_OPTIMIZER_PACKAGE") != "INTERNAL":
+        if core.has_option_changed("SCF", "ORBITAL_OPTIMIZER_PACKAGE"):
+            raise ValidationError("Not supported for REFERENCE REKS: ORBITAL_OPTIMIZER_PACKAGE "
+                                  f"{core.get_option('SCF', 'ORBITAL_OPTIMIZER_PACKAGE')}; REKS optimizes "
+                                  "its ensemble of microstate densities with its own GVB solver.")
+        core.set_local_option("SCF", "ORBITAL_OPTIMIZER_PACKAGE", "INTERNAL")
+    # The single-determinant accelerators are off.
     core.set_local_option("SCF", "DIIS", False)
     core.set_local_option("SCF", "SOSCF", False)
     core.set_local_option("SCF", "SCF_INITIAL_ACCELERATOR", "NONE")
@@ -251,8 +259,6 @@ def build_wavefunction(ref_wfn, superfunc):
         unsupported.append(f"VV10 nonlocal correlation ({superfunc.name()})")
     if core.get_option("SCF", "DFT_GRAC_SHIFT") != 0.0:
         unsupported.append("DFT_GRAC_SHIFT")
-    if core.get_option("SCF", "ORBITAL_OPTIMIZER_PACKAGE") != "INTERNAL":
-        unsupported.append("ORBITAL_OPTIMIZER_PACKAGE")
     if unsupported:
         raise ValidationError("Not supported for REFERENCE REKS: " + ", ".join(unsupported) + ".")
     return core.REKS(ref_wfn, superfunc)

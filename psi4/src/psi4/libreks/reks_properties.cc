@@ -421,8 +421,7 @@ StateNaturalOrbitals compute_state_natural(const studio::Catalog& catalog,
 void print_state_natural(const report::ReportFrame& frame,
                          const StateNaturalOrbitals& nos, int K,
                          const studio::Cassette& cassette,
-                         const SIResult& sir,
-                         const rdm::DiabaticRdm& rho_diab, int spin2) {
+                         const SIResult& sir, int spin2) {
     if (!reports(2)) return;
     // n_rep (nos.n_states) bounds the state axis; n_cfg (sir.n_states) is the
     // independent config axis.
@@ -565,49 +564,6 @@ void print_state_natural(const report::ReportFrame& frame,
         }
     }
     outfile->Printf("    --------------------------------------------\n");
-
-    if (reports(5)) {
-        outfile->Printf("\n  [DEBUG rho^(k) before diag, K=%d]\n", K);
-        for (int k = 0; k < n_rep; ++k) {
-            outfile->Printf("    state %2d:\n", k);
-            for (int p = 0; p < N; ++p) {
-                outfile->Printf("     ");
-                for (int q = 0; q < N; ++q) {
-                    outfile->Printf(" %+12.8f",
-                                    nos.rdm[k * N * N + p * N + q]);
-                }
-                outfile->Printf("\n");
-            }
-        }
-
-        // CSR row entries are sorted ascending in (L, pq): each block is the contiguous
-        // run of equal L, in J order. Unbuilt for catalogs without a diabatic RDM.
-        outfile->Printf("\n  [DEBUG diabatic rho^(IJ), nonzero blocks, K=%d]\n", K);
-        const size_t N2 = static_cast<size_t>(N) * N;
-        std::vector<double> blk(N2);
-        for (int I = 0; I < rho_diab.n_si; ++I) {
-            size_t z = rho_diab.row_ptr[I];
-            while (z < rho_diab.row_ptr[I + 1]) {
-                const int J = rho_diab.col_L[z];
-                std::fill(blk.begin(), blk.end(), 0.0);
-                double bmax = 0.0;
-                for (; z < rho_diab.row_ptr[I + 1] && rho_diab.col_L[z] == J; ++z) {
-                    blk[rho_diab.col_pq[z]] = rho_diab.val[z];
-                    bmax = std::max(bmax, std::abs(rho_diab.val[z]));
-                }
-                if (bmax < 1.0e-14) continue;
-                outfile->Printf("    rho^[%s,%s]:\n",
-                                slice_name(I).c_str(), slice_name(J).c_str());
-                for (int p = 0; p < N; ++p) {
-                    outfile->Printf("     ");
-                    for (int q = 0; q < N; ++q) {
-                        outfile->Printf(" %+12.8f", blk[p * N + q]);
-                    }
-                    outfile->Printf("\n");
-                }
-            }
-        }
-    }
 
     // Integrity: trace = n_act_e, asym ~ 1e-14, occ in [0,2].
     outfile->Printf("\n    %s Integrity check\n", reks::report::next_table_tag().c_str());

@@ -584,7 +584,6 @@ void REKS::finalize() {
                     reks::report::print_mo_consistency(frame);
                     mo_consistency_printed = true;
                 }
-                if (reports(5)) reks::report::print_f_reks_mo_debug(frame);
 
                 reks::report::print_state_properties_header(frame, cassette, si_cassette_pos, spin2);
 
@@ -608,8 +607,7 @@ void REKS::finalize() {
 
             auto nos = reks::properties::compute_state_natural(catalog_, cassette, sir,
                                                                props.rho_adiab);
-            reks::properties::print_state_natural(frame, nos, si_cassette_pos, cassette, sir,
-                                                  rho_diab, spin2);
+            reks::properties::print_state_natural(frame, nos, si_cassette_pos, cassette, sir, spin2);
             reks::properties::register_natural_wfn_variables(*this, frame, si_cassette_pos,
                                                              cassette.sector(), nos,
                                                              /*primary_alias=*/ i == 0);

@@ -95,9 +95,6 @@ void print_memory_footprint(const std::string& tag, const ReportFrame& frame,
 /// Always-on MO-consistency block (Ca vs Ca_fock_transform; window around active).
 void print_mo_consistency(const ReportFrame& frame);
 
-/// Debug-only F_REKS_MO block (off-diag occ/act -> 0 at convergence).
-void print_f_reks_mo_debug(const ReportFrame& frame);
-
 /// Print the SI Hamiltonian + Overlap matrices.
 void print_si_hamiltonian_overlap(const ReportFrame& frame, const studio::Cassette& cassette,
                                   const SIResult& sir);

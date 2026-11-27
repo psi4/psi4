@@ -77,7 +77,6 @@ struct StepContext {
     // Diagnostics.
     int    iteration = -1;
     double gorb = 0.0;                            ///< ||g_orb|| at this iterate
-    const std::vector<double>* n_fon_dbg = nullptr;  ///< n-FON snapshot; null = none
 };
 
 /// Outcome of one collapsed DIIS step.
@@ -210,7 +209,6 @@ class CfmAdapter final : public IEngineAdapter {
                 }
         }
 
-        if (report::reports(4)) print_error_debug(error, nso, ctx);
         engine_->store(F_g_AO, std::move(error));
         if (report::reports(5)) print_gradient_breakdown(ctx);
         if (report::reports(4))
@@ -247,33 +245,6 @@ class CfmAdapter final : public IEngineAdapter {
     void apply(SharedMatrix F_opt, const StepContext& ctx) {
         (*ctx.Fa)->copy(F_opt);
         (*ctx.Fb)->copy(*ctx.Fa);
-    }
-
-    /// Max/RMS error location (decoded with the packing dimension dim, AO/SO) and n-FON echo.
-    void print_error_debug(const std::vector<double>& error, int dim, const StepContext& ctx) const {
-        double err_max = 0.0, err_rms = 0.0;
-        int err_max_idx = 0;
-        for (int k = 0; k < static_cast<int>(error.size()); ++k) {
-            double ae = std::abs(error[k]);
-            err_rms += error[k] * error[k];
-            if (ae > err_max) { err_max = ae; err_max_idx = k; }
-        }
-        err_rms = std::sqrt(err_rms / error.size());
-        // Inverse of the ii-outer strict-upper-triangle packing: rows before ii hold
-        // ii*(dim-1) - ii*(ii-1)/2 pairs; ii is the smaller root of ii^2 - (2*dim-1)*ii + 2*k.
-        const double half_span = 2.0 * dim - 1.0;
-        const int ei = static_cast<int>(
-            0.5 * (half_span - std::sqrt(half_span * half_span - 8.0 * err_max_idx)));
-        const int ej = ei + 1 + (err_max_idx - (ei * (dim - 1) - ei * (ei - 1) / 2));
-        outfile->Printf("  [GVB-DIIS] iter=%d error: max=%.3e at (%d,%d), rms=%.3e, size=%d\n",
-                        ctx.iteration, err_max, ei, ej, err_rms, static_cast<int>(error.size()));
-        if (ctx.n_fon_dbg) {
-            const auto& fv = *ctx.n_fon_dbg;
-            outfile->Printf("  [GVB-DIIS] iter=%d FON=(", ctx.iteration);
-            for (size_t p = 0; p < fv.size(); ++p)
-                outfile->Printf("%.6f%s", fv[p], p + 1 < fv.size() ? ", " : "");
-            outfile->Printf(")\n");
-        }
     }
 
     /// ||g_orb|| per rotation block (aa, ca, cv, av), with no aa pair frozen.
