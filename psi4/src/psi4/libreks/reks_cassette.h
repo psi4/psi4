@@ -55,7 +55,7 @@ struct Cassette {
     std::vector<int>           microstates_active;
     /// Geminal slots varied by any config of the pool, per generation [0, n_generations()).
     std::array<std::vector<int>, kMaxGen>  geminals_active_pool_;
-    /// Geminals of pairing scheme 0 (the SCF pairs) among geminals_active_pool_[0].
+    /// Geminals of geminals_active_pool_[0] that belong to the lowest pairing scheme present; ascending.
     std::vector<int>           scf_pairs_;
     /// Delta-integral indices (into delta_spec) referenced by this pool's SI
     /// pairs; empty for SA pools.
@@ -176,7 +176,7 @@ struct Cassette {
     const std::vector<int>& geminals_active_gen(int gen) const {
         return geminals_active_pool_[gen];
     }
-    /// Whole-pool gen-0 geminals of pairing scheme 0 (the SCF pairs), ascending.
+    /// Whole-pool generation-0 geminals of the lowest pairing scheme present in the pool, ascending.
     const std::vector<int>& scf_pairs() const { return scf_pairs_; }
     /// Active geminals of run sector s in generation gen (per-sector view).
     const std::vector<int>& geminals_active(int s, int gen) const {

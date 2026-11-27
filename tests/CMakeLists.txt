@@ -129,6 +129,7 @@ foreach(test_name aediis-1
                   reks-config-pools
                   reks-solver-paths
                   reks-degenerate-pairs
+                  reks-pairing-scheme
                   )
     add_subdirectory(${test_name})
 endforeach()

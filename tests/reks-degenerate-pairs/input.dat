@@ -109,7 +109,7 @@ check_seeds("C2H2", 2, "GVB-DIIS", "pbe")
 _, _, pi_pairs = reks(4, "GVB-DIIS", None)
 compare_values(np.ones(2), np.array(pi_pairs), 4, "C2H2 REKS(4,4) SAD start: pi pairs co-axial")  #TEST
 
-# SA pool with a second pairing scheme (PPS2): its pair partners are taken from the scheme-0 (SCF) pairs.
+# SA pool with a second pairing scheme (PPS2): pair partners are taken from the SCF pairs (scheme 0).
 activate(n2)
 set_options({"sa_reks_configs": ["PPS1", "OSS1", "OSS2", "PPS2"]})
 check_seeds("N2 PPS2 pool", 4, "GVB-DIIS", "bhhlyp")

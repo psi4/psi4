@@ -153,9 +153,13 @@ Cassette make_cassette(Catalog                 catalog,
         if (ms_seen[L]) c.microstates_active.push_back(static_cast<int>(L));
     for (int gen = 0; gen < kMaxGen; ++gen)
         c.geminals_active_pool_[gen] = sorted_unique_from_stamps(gem_seen[gen]);
+    // SCF pairs: the gen-0 geminals of the lowest pairing scheme in the pool.
     const GeminalTemplate* tpl = c.geminal_templates();
+    int scf_scheme = -1;
     for (int g : c.geminals_active_pool_[0])
-        if (tpl[g].scheme == 0) c.scf_pairs_.push_back(g);
+        if (scf_scheme < 0 || tpl[g].scheme < scf_scheme) scf_scheme = tpl[g].scheme;
+    for (int g : c.geminals_active_pool_[0])
+        if (tpl[g].scheme == scf_scheme) c.scf_pairs_.push_back(g);
     c.deltas_active      = sorted_unique_from_stamps(delta_seen);
 
     // Extra L = n_catalog + e exceeds every catalog L, so push_back keeps

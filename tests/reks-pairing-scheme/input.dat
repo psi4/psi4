@@ -1,0 +1,86 @@
+#! REKS(4,4) with the SA pool of pairing scheme 1 (PPS2 + OSS3 + OSS4, pairs (a,c),(b,d)) and the last two active
+#! orbitals swapped gives the same solution as scheme 0 (PPS1 + OSS1 + OSS2, pairs (a,d),(b,c)): H4 GVB-DIIS, TRAH; N2.
+
+import numpy as np
+
+molecule h4 {
+  0 1
+  H 0.0 0.0 0.0
+  H 0.0 0.0 1.6
+  H 0.0 0.0 3.2
+  H 0.0 0.0 4.8
+  symmetry c1
+  no_com
+  no_reorient
+}
+
+molecule n2 {
+  0 1
+  N  0.0  0.0  0.0
+  N  0.0  0.0  1.25
+  symmetry c1
+  no_com
+  no_reorient
+}
+
+set basis cc-pvdz
+set scf_type df
+set df_scf_guess false
+set dft_radial_points 50
+set dft_spherical_points 194
+set e_convergence 10
+set d_convergence 8
+set maxiter 200
+set fail_on_maxiter false
+
+solvers = {
+    "GVB-DIIS": {"reks_use_trah": False, "reks_gvb_diis": True},
+    "TRAH": {"reks_use_trah": True, "reks_gvb_diis": False},
+}
+schemes = {
+    0: (["PPS1", "OSS1", "OSS2"], ["HOMO-1", "HOMO", "LUMO", "LUMO+1"]),
+    1: (["PPS2", "OSS3", "OSS4"], ["HOMO-1", "HOMO", "LUMO+1", "LUMO"]),
+}
+
+
+def rotate(C, i, j, theta):
+    a, b = C[:, i].copy(), C[:, j].copy()
+    C[:, i] = np.cos(theta) * a + np.sin(theta) * b
+    C[:, j] = -np.sin(theta) * a + np.cos(theta) * b
+
+
+def reks(scheme, solver, seed):
+    pool, window = schemes[scheme]
+    set_options({"reference": "rks", "guess": "sad"})
+    _, rks = energy("bhhlyp", return_wfn=True)
+    nocc = rks.nalpha()
+    data = rks.to_file()
+    C = np.array(data["matrix"]["Ca"])
+    rotate(C, nocc - 2, nocc - 1, seed[0])
+    rotate(C, nocc, nocc + 1, seed[1])
+    data["matrix"]["Ca"] = C
+    data["matrix"]["Cb"] = C.copy()
+    np.save("seed.npy", data, allow_pickle=True)
+    set_options(solvers[solver])
+    set_options({"reference": "reks", "reks": [4, 4], "guess": "read", "sa_reks_configs": pool,
+                 "guess_active_window": window})
+    e_sa, wfn = energy("bhhlyp", restart_file="seed.npy", return_wfn=True)
+    fon = np.sort(np.array(wfn.array_variable("REKS FON").np).ravel())
+    clean()
+    return e_sa, fon
+
+
+def check_schemes(mol, solver, seed):
+    tag = f"{mol} REKS(4,4) {solver} seed {seed}"
+    (e0, fon0), (e1, fon1) = reks(0, solver, seed), reks(1, solver, seed)
+    compare_values(e0, e1, 7, f"{tag}: E_SA scheme 1 = scheme 0")  #TEST
+    compare_values(fon0, fon1, 6, f"{tag}: FONs scheme 1 = scheme 0")  #TEST
+
+
+activate(h4)
+for solver in ("GVB-DIIS", "TRAH"):
+    check_schemes("H4", solver, (0.0, 0.0))
+
+activate(n2)
+for seed in ((0.0, 0.0), (0.3, 1.1)):
+    check_schemes("N2", "GVB-DIIS", seed)

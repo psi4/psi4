@@ -201,7 +201,7 @@ class REKS : public HF {
     /// to exclude, over the i<j packing; empty measures every rotation.
     double compute_full_gradient_norm(SharedMatrix F_gen, const std::vector<char>& frozen) const;
 
-    /// Returns (unit, role) per active slot: unit = index of its scheme-0 gen-0 geminal, role = its position
+    /// Returns (unit, role) per active slot: unit = index of its SCF pair (Cassette::scf_pairs), role = its position
     /// in the geminal template (0 = high occupancy); (-1, -1) for a slot in no such geminal.
     std::vector<std::pair<int, int>> active_unit_roles() const;
 
@@ -215,7 +215,7 @@ class REKS : public HF {
 
     /// Within each degenerate set of virtual-class MOs (KS Fock of the guess determinant) that contains an
     /// active slot, rotates the set to maximize sum_x K(y_x, x), where y_x is the doubly occupied partner of
-    /// active member x in its scheme-0 gen-0 geminal. Re-evaluates the frame if any set was rotated.
+    /// active member x in its SCF pair (Cassette::scf_pairs). Re-evaluates the frame if any set was rotated.
     void align_degenerate_partners();
 
     /// Guess kind that triggers align_degenerate_partners() at the first full form_G; Off = no alignment pending.
