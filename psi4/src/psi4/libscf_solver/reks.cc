@@ -1203,7 +1203,7 @@ void REKS::align_degenerate_partners() {
         }
         for (int b = 0; b < k; ++b) eps[cl[b]] = row[b];
         rotated = true;
-        if (print_ && reports(2)) {
+        if (print_ && reports(4)) {
             outfile->Printf("  REKS guess: degenerate partners aligned, MOs");
             for (int j : cl) outfile->Printf(" %dA", j + 1);
             outfile->Printf(": sum K %.10f -> %.10f\n", k_before, k_after);
