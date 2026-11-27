@@ -38,8 +38,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
-#include <limits>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -672,12 +672,12 @@ void print_active_orbitals(const ReportFrame& frame, const std::vector<int>& ran
         outfile->Printf("    %-70s\n\n", hdr);
 
         // One column per (sector, generation, scheme) with an active geminal, labelled n, m, ... (+ scheme and
-        // sector tags); NaN outside its partition.
+        // sector tags); empty outside its partition.
         struct FonColumn {
             int sector;
             int gen;
             int scheme;
-            std::vector<double> fon;
+            std::vector<std::optional<double>> fon;
         };
         std::vector<FonColumn> cols;
         for (int sec = 0; sec < frame.sa_cassette.n_sectors(); ++sec) {
@@ -696,7 +696,7 @@ void print_active_orbitals(const ReportFrame& frame, const std::vector<int>& ran
                     col.sector = sec;
                     col.gen = gen;
                     col.scheme = s;
-                    col.fon.assign(n_active, std::numeric_limits<double>::quiet_NaN());
+                    col.fon.assign(n_active, std::nullopt);
                     for (int g : act) {
                         const auto& tpl = frame.sa_cassette.geminal_templates()[g];
                         if (tpl.scheme != s) continue;
@@ -714,7 +714,6 @@ void print_active_orbitals(const ReportFrame& frame, const std::vector<int>& ran
                 all_schemes.push_back(c.scheme);
         std::sort(all_schemes.begin(), all_schemes.end());
         const bool multi_scheme = all_schemes.size() > 1;
-        const int ncol = static_cast<int>(cols.size());
 
         // Slot-letter partition "(a,f) & ..." for scheme s and its energy-rank
         // twin, pooled over all generations and de-duplicated. Returns pair count.
@@ -746,111 +745,61 @@ void print_active_orbitals(const ReportFrame& frame, const std::vector<int>& ran
             return pairs.size();
         };
 
-        if (ncol > 1) {
-            // Header: one shared scheme line when a single pairing scheme spans
-            // all generations, else a per-scheme legend.
-            if (!multi_scheme) {
-                std::string slots, ranks;
-                if (partition_strings(all_schemes[0], slots, ranks) > 1)
-                    outfile->Printf("      Geminal Pairs Scheme: %s  =  %s\n\n",
-                                    slots.c_str(), ranks.c_str());
-            } else {
-                for (size_t i = 0; i < all_schemes.size(); ++i) {
-                    std::string slots, ranks;
-                    partition_strings(all_schemes[i], slots, ranks);
-                    outfile->Printf("      %-14s Scheme %d: %s\n",
-                                    i == 0 ? "Geminal Pairs" : "", all_schemes[i], slots.c_str());
-                }
-                outfile->Printf("\n");
-            }
-
-            // Cell body "<label> = <fon>"; label carries a scheme index only when
-            // more than one pairing scheme is present.
-            auto make_body = [&](const FonColumn& c, const std::string& orb, double v) {
-                std::string lab = reks::studio::fon_channel_name(
-                    c.gen, c.sector, multi_scheme ? c.scheme : -1);
-                lab += "_" + orb;
-                char buf[64];
-                std::snprintf(buf, sizeof(buf), "%s = %9.6f", lab.c_str(), v);
-                return std::string(buf);
-            };
-
-            // Uniform value-cell width so the columns line up.
-            size_t body_w = 0;
-            for (const auto& it : active) {
-                const int apos = std::get<2>(it);
-                const std::string orb = reks::report::orbital_label(apos);
-                for (const auto& c : cols)
-                    if (!std::isnan(c.fon[apos]))
-                        body_w = std::max(body_w, make_body(c, orb, c.fon[apos]).size());
-            }
-
-            constexpr int col_gap = 4;
-            for (const auto& it : active) {
-                const double e = std::get<0>(it);
-                const int rk = std::get<1>(it);
-                const int apos = std::get<2>(it);
-                const std::string orb = reks::report::orbital_label(apos);
-                char prefix[64];
-                std::snprintf(prefix, sizeof(prefix), "    %4d%-4s(%s) %9.6f",
-                              rk, frame.irrep.c_str(), orb.c_str(), e);
-                std::string row = prefix;
-                for (const auto& c : cols) {
-                    row += std::string(col_gap, ' ');
-                    std::string body = std::isnan(c.fon[apos])
-                                           ? std::string()
-                                           : make_body(c, orb, c.fon[apos]);
-                    body.resize(body_w, ' ');
-                    row += body;
-                }
-                while (!row.empty() && row.back() == ' ') row.pop_back();
-                outfile->Printf("%s\n", row.c_str());
-            }
-        } else {
-            std::vector<double> fon_of_active_pos(
-                n_active, std::numeric_limits<double>::quiet_NaN());
-            for (int g : frame.sa_cassette.geminals_active_gen(0)) {
-                const auto& orbs = frame.sa_cassette.geminal_templates()[g].orbitals;
-                fon_of_active_pos[orbs[0]] = frame.reel.fon_state[frame.sa_cassette.sector()].layers[0][g].p;
-                fon_of_active_pos[orbs[1]] = frame.reel.fon_state[frame.sa_cassette.sector()].layers[0][g].q;
-            }
-            const int n_pairs = static_cast<int>(frame.sa_cassette.geminals_active_gen(0).size());
-            if (n_pairs > 1) {
-                std::vector<std::pair<int, int>> pairs;
-                pairs.reserve(n_pairs);
-                for (int g : frame.sa_cassette.geminals_active_gen(0)) {
-                    const auto& orbs = frame.sa_cassette.geminal_templates()[g].orbitals;
-                    pairs.emplace_back(orbs[0], orbs[1]);
-                }
-                std::sort(pairs.begin(), pairs.end());
-
-                std::string scheme;
-                std::string scheme_rank;
-                for (size_t i = 0; i < pairs.size(); ++i) {
-                    const int p = pairs[i].first;
-                    const int q = pairs[i].second;
-                    const std::string lbl_p = reks::report::orbital_label(p);
-                    const std::string lbl_q = reks::report::orbital_label(q);
-                    if (i > 0) scheme += " & ";
-                    scheme += "(" + lbl_p + "," + lbl_q + ")";
-                    const std::string r_p = std::to_string(rank[frame.active[p]] + 1) + frame.irrep;
-                    const std::string r_q = std::to_string(rank[frame.active[q]] + 1) + frame.irrep;
-                    if (i > 0) scheme_rank += " & ";
-                    scheme_rank += "(" + r_p + "," + r_q + ")";
-                }
+        // Header: one shared scheme line when a single pairing scheme spans
+        // all generations, else a per-scheme legend.
+        if (!multi_scheme) {
+            std::string slots, ranks;
+            if (!all_schemes.empty() && partition_strings(all_schemes[0], slots, ranks) > 1)
                 outfile->Printf("      Geminal Pairs Scheme: %s  =  %s\n\n",
-                                scheme.c_str(), scheme_rank.c_str());
+                                slots.c_str(), ranks.c_str());
+        } else {
+            for (size_t i = 0; i < all_schemes.size(); ++i) {
+                std::string slots, ranks;
+                partition_strings(all_schemes[i], slots, ranks);
+                outfile->Printf("      %-14s Scheme %d: %s\n",
+                                i == 0 ? "Geminal Pairs" : "", all_schemes[i], slots.c_str());
             }
+            outfile->Printf("\n");
+        }
 
-            for (const auto& it : active) {
-                const double e = std::get<0>(it);
-                const int rk = std::get<1>(it);
-                const int apos = std::get<2>(it);
-                const std::string lbl = reks::report::orbital_label(apos);
-                outfile->Printf("    %4d%-4s(%s) %9.6f    n_%s = %9.6f\n",
-                                rk, frame.irrep.c_str(), lbl.c_str(), e, lbl.c_str(),
-                                fon_of_active_pos[apos]);
+        // Cell body "<label> = <fon>"; label carries a scheme index only when
+        // more than one pairing scheme is present.
+        auto make_body = [&](const FonColumn& c, const std::string& orb, double v) {
+            std::string lab = reks::studio::fon_channel_name(
+                c.gen, c.sector, multi_scheme ? c.scheme : -1);
+            lab += "_" + orb;
+            char buf[64];
+            std::snprintf(buf, sizeof(buf), "%s = %9.6f", lab.c_str(), v);
+            return std::string(buf);
+        };
+
+        // Uniform value-cell width so the columns line up.
+        size_t body_w = 0;
+        for (const auto& it : active) {
+            const int apos = std::get<2>(it);
+            const std::string orb = reks::report::orbital_label(apos);
+            for (const auto& c : cols)
+                if (c.fon[apos]) body_w = std::max(body_w, make_body(c, orb, *c.fon[apos]).size());
+        }
+
+        constexpr int col_gap = 4;
+        for (const auto& it : active) {
+            const double e = std::get<0>(it);
+            const int rk = std::get<1>(it);
+            const int apos = std::get<2>(it);
+            const std::string orb = reks::report::orbital_label(apos);
+            char prefix[64];
+            std::snprintf(prefix, sizeof(prefix), "    %4d%-4s(%s) %9.6f",
+                          rk, frame.irrep.c_str(), orb.c_str(), e);
+            std::string row = prefix;
+            for (const auto& c : cols) {
+                row += std::string(col_gap, ' ');
+                std::string body = c.fon[apos] ? make_body(c, orb, *c.fon[apos]) : std::string();
+                body.resize(body_w, ' ');
+                row += body;
             }
+            while (!row.empty() && row.back() == ' ') row.pop_back();
+            outfile->Printf("%s\n", row.c_str());
         }
         outfile->Printf("\n");
     }
