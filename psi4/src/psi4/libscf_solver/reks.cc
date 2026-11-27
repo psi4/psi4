@@ -61,6 +61,7 @@
 #include <string>
 #include <array>
 #include <cctype>
+#include <numeric>
 #include <set>
 #include <tuple>
 #include <cstdio>
@@ -178,6 +179,70 @@ int entry_depth(Data& d) {
     int mx = 0;
     for (int i = 0; i < static_cast<int>(d.size()); ++i) mx = std::max(mx, entry_depth(d[i]));
     return 1 + mx;
+}
+
+// Orbital energies closer than this (Eh) are degenerate.
+constexpr double kDegenerateTol = 1e-4;
+// Smallest exchange gain (Eh) a Jacobi rotation of align_degenerate_partners applies.
+constexpr double kExchangeGainTol = 1e-10;
+
+// Index sets of v linked by sorted consecutive gaps <= tol with span <= tol; size >= 2, ascending indices.
+std::vector<std::vector<int>> equal_clusters(const std::vector<double>& v, double tol) {
+    std::vector<int> order(v.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](int a, int b) { return v[a] < v[b]; });
+    std::vector<std::vector<int>> out;
+    size_t i = 0;
+    while (i < order.size()) {
+        size_t j = i + 1;
+        while (j < order.size() && v[order[j]] - v[order[j - 1]] <= tol) ++j;
+        if (j - i >= 2 && v[order[j - 1]] - v[order[i]] <= tol) {
+            std::vector<int> c(order.begin() + i, order.begin() + j);
+            std::sort(c.begin(), c.end());
+            out.push_back(std::move(c));
+        }
+        i = j;
+    }
+    return out;
+}
+
+// X[:, cols] <- X[:, cols] Q over nrow rows; Q is k x k row-major, k = cols.size().
+void rotate_column_subset(double** X, int nrow, const std::vector<int>& cols, const double* Q) {
+    const int k = static_cast<int>(cols.size());
+    std::vector<double> row(k);
+    for (int i = 0; i < nrow; ++i) {
+        for (int b = 0; b < k; ++b) {
+            double s = 0.0;
+            for (int a = 0; a < k; ++a) s += X[i][cols[a]] * Q[a * k + b];
+            row[b] = s;
+        }
+        for (int b = 0; b < k; ++b) X[i][cols[b]] = row[b];
+    }
+}
+
+// Bv[:, J] <- Bv[:, J] Q, Q = VT^T U^T from W = Bv[R, J] = U S VT, so that Bv[R, J] Q = U S U^T;
+// R = the k rows of largest norm over the columns J; skipped when sigma_min(W)^2 < 1/2.
+void align_eigenspace(double** Bvp, int m, const std::vector<int>& J) {
+    const int k = static_cast<int>(J.size());
+    std::vector<double> norm(m, 0.0);
+    for (int i = 0; i < m; ++i)
+        for (int c : J) norm[i] += Bvp[i][c] * Bvp[i][c];
+    std::vector<int> R(m);
+    std::iota(R.begin(), R.end(), 0);
+    std::partial_sort(R.begin(), R.begin() + k, R.end(), [&](int a, int b) { return norm[a] > norm[b]; });
+    R.resize(k);
+    std::sort(R.begin(), R.end());
+    auto W = std::make_shared<Matrix>("eigenspace overlap", k, k);
+    double** Wp = W->pointer(0);
+    for (int a = 0; a < k; ++a)
+        for (int b = 0; b < k; ++b) Wp[a][b] = Bvp[R[a]][J[b]];
+    auto [U, S, VT] = W->svd_temps();
+    W->svd(U, S, VT);
+    const double s_min = S->get(k - 1);
+    if (s_min * s_min < 0.5) return;
+    auto Q = std::make_shared<Matrix>("eigenspace polar", k, k);
+    Q->gemm(true, true, 1.0, VT, U, 0.0);
+    rotate_column_subset(Bvp, m, J, Q->pointer(0)[0]);
 }
 
 }  // anonymous namespace
@@ -345,11 +410,15 @@ int REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
 
 void REKS::guess() {
     std::string guess_type = options_.get_str("GUESS");
+    const bool read = guess_type == "READ" && guess_Ca_;
 
-    if (guess_type != "READ" || !guess_Ca_) {
+    // Degenerate-partner alignment in the first full form_G; a REKS source (READ FON guess) is kept as is.
+    if (!read) {
+        partner_align_ = PartnerAlign::Cold;
         HF::guess();
         return;
     }
+    partner_align_ = has_read_fon_guess() ? PartnerAlign::Off : PartnerAlign::Read;
 
     if (print_ && reports(2)) {
         outfile->Printf(
@@ -792,47 +861,48 @@ double REKS::compute_full_gradient_norm(SharedMatrix F_gen, const std::vector<ch
                                        frozen, nullptr);
 }
 
+std::vector<std::pair<int, int>> REKS::active_unit_roles() const {
+    std::vector<std::pair<int, int>> ur(active_mo_indices_.size(), {-1, -1});
+    if (!catalog_.data) return ur;
+    const auto& gems = sa_cassette_.geminals_active_gen(0);
+    for (int u = 0; u < static_cast<int>(gems.size()); ++u) {
+        const auto& orbs = sa_cassette_.geminal_templates()[gems[u]].orbitals;
+        for (int r = 0; r < static_cast<int>(orbs.size()); ++r) ur[orbs[r]] = {u, r};
+    }
+    return ur;
+}
+
 std::vector<char> REKS::same_role_aa_frozen() const {
     const int n_act = static_cast<int>(active_mo_indices_.size());
     const int n_rot = n_act * (n_act - 1) / 2;
     std::vector<char> frozen(n_rot, 0);
     if (n_rot == 0 || !catalog_.data) return frozen;
 
-    // unit = geminal of each active orbital, role = its slot in that geminal (0 = high occupancy).
-    const auto& gems = sa_cassette_.geminals_active_gen(0);
-    if (gems.size() < 2) return frozen;
-    std::vector<int> unit(n_act, -1), role(n_act, -1);
-    for (int u = 0; u < static_cast<int>(gems.size()); ++u) {
-        const auto& orbs = sa_cassette_.geminal_templates()[gems[u]].orbitals;
-        for (int r = 0; r < static_cast<int>(orbs.size()); ++r) {
-            unit[orbs[r]] = u;
-            role[orbs[r]] = r;
-        }
-    }
-
+    const auto ur = active_unit_roles();
     int idx = 0;
     for (int i = 0; i < n_act; ++i)
         for (int j = i + 1; j < n_act; ++j, ++idx)
-            if (unit[i] >= 0 && unit[j] >= 0 && unit[i] != unit[j] && role[i] == role[j])
+            if (ur[i].first >= 0 && ur[j].first >= 0 && ur[i].first != ur[j].first &&
+                ur[i].second == ur[j].second)
                 frozen[idx] = 1;
     return frozen;
 }
 
-SharedMatrix REKS::build_uniform_active_fock() const {
+SharedMatrix REKS::build_active_fock(const std::vector<double>& occ) const {
     const int n_act = static_cast<int>(active_mo_indices_.size());
     if (n_act == 0 || static_cast<int>(reel_.J_act.size()) != n_act) return nullptr;
 
-    // Uniform active occupation q = N_act / n_act, split evenly over the two spins.
-    const double q = static_cast<double>(nelectron_ - 2 * Ncore_) / static_cast<double>(n_act);
-    std::vector<double> w_ab(n_act, q), w_a(n_act, 0.5 * q);
+    // Active slot k carries occ[k] electrons, split evenly over the two spins.
+    std::vector<double> w_a(n_act);
+    for (int k = 0; k < n_act; ++k) w_a[k] = 0.5 * occ[k];
 
     reks::scf::FockExchangePolicy pol = reks::scf::fock_exchange_policy(reel_, *functional_);
 
-    auto F_avg = std::make_shared<Matrix>("F_avg AO", nsopi_, nsopi_);
-    F_avg->copy(H_);
-    reks::scf::add_coulomb_pattern(F_avg, reel_, Ncore_, n_act, 2.0, w_ab.data());
-    reks::scf::add_exchange_pattern(F_avg, reel_, Ncore_, n_act, pol, 1.0, w_a.data());
-    return F_avg;
+    auto F = std::make_shared<Matrix>("F active AO", nsopi_, nsopi_);
+    F->copy(H_);
+    reks::scf::add_coulomb_pattern(F, reel_, Ncore_, n_act, 2.0, occ.data());
+    reks::scf::add_exchange_pattern(F, reel_, Ncore_, n_act, pol, 1.0, w_a.data());
+    return F;
 }
 
 SharedMatrix REKS::same_role_canonicalizer(std::vector<double>* eigs, double* offdiag_norm) const {
@@ -840,41 +910,34 @@ SharedMatrix REKS::same_role_canonicalizer(std::vector<double>* eigs, double* of
     if (offdiag_norm) *offdiag_norm = 0.0;
     const int n_act = static_cast<int>(active_mo_indices_.size());
     if (n_act < 2 || !catalog_.data) return nullptr;
-    const auto& gems = sa_cassette_.geminals_active_gen(0);
-    if (gems.size() < 2) return nullptr;
+    if (sa_cassette_.geminals_active_gen(0).size() < 2) return nullptr;
 
-    auto F_avg = build_uniform_active_fock();
+    // Uniform active occupation q = N_act / n_act.
+    const double q = static_cast<double>(nelectron_ - 2 * Ncore_) / static_cast<double>(n_act);
+    auto F_avg = build_active_fock(std::vector<double>(n_act, q));
     if (!F_avg) return nullptr;
 
     // Role blocks, one orbital of every geminal each, collected by ascending active slot.
     constexpr int kRoles = 2;
     std::array<std::vector<int>, kRoles> block;
     {
-        std::vector<int> role(n_act, -1);
-        for (int u = 0; u < static_cast<int>(gems.size()); ++u) {
-            const auto& orbs = sa_cassette_.geminal_templates()[gems[u]].orbitals;
-            for (int r = 0; r < static_cast<int>(orbs.size()) && r < kRoles; ++r)
-                role[orbs[r]] = r;
-        }
+        const auto ur = active_unit_roles();
         for (int k = 0; k < n_act; ++k)
-            if (role[k] >= 0) block[role[k]].push_back(k);
+            if (ur[k].second >= 0 && ur[k].second < kRoles) block[ur[k].second].push_back(k);
     }
 
     const int nso = Ca_->rowspi()[0];
+    const int nmo = Ca_->colspi()[0];
     double** Cp = Ca_->pointer(0);
     double** Fp = F_avg->pointer(0);
 
-    // T = F_avg C_act, F_act = C_act^T T.
-    auto C_act = std::make_shared<Matrix>("C_act", nso, n_act);
-    double** Cap = C_act->pointer(0);
-    for (int k = 0; k < n_act; ++k)
-        for (int mu = 0; mu < nso; ++mu) Cap[mu][k] = Cp[mu][active_mo_indices_[k]];
+    // T = F_avg C_act, F_act = C_act^T T; C_act = the contiguous active columns [Ncore, Ncore + n_act) of Ca_.
     auto T = std::make_shared<Matrix>("F_avg C_act", nso, n_act);
     double** Tp = T->pointer(0);
-    C_DGEMM('N', 'N', nso, n_act, nso, 1.0, Fp[0], nso, Cap[0], n_act, 0.0, Tp[0], n_act);
+    C_DGEMM('N', 'N', nso, n_act, nso, 1.0, Fp[0], nso, &Cp[0][Ncore_], nmo, 0.0, Tp[0], n_act);
     auto F_act = std::make_shared<Matrix>("F_avg act", n_act, n_act);
     double** Fap = F_act->pointer(0);
-    C_DGEMM('T', 'N', n_act, n_act, nso, 1.0, Cap[0], n_act, Tp[0], n_act, 0.0, Fap[0], n_act);
+    C_DGEMM('T', 'N', n_act, n_act, nso, 1.0, &Cp[0][Ncore_], nmo, Tp[0], n_act, 0.0, Fap[0], n_act);
 
     // V = identity outside the role blocks, role-block eigenvectors inside.
     auto V = std::make_shared<Matrix>("role canonicalizer", n_act, n_act);
@@ -896,14 +959,38 @@ SharedMatrix REKS::same_role_canonicalizer(std::vector<double>* eigs, double* of
         auto Be = std::make_shared<Vector>("role evals", m);
         B->diagonalize(Bv, Be, ascending);
         double** Bvp = Bv->pointer(0);
-        // Eigenvector phase fixed by a positive diagonal.
-        for (int c = 0; c < m; ++c)
-            if (Bvp[c][c] < 0.0)
-                for (int i = 0; i < m; ++i) Bvp[i][c] = -Bvp[i][c];
-        for (int i = 0; i < m; ++i)
-            for (int j = 0; j < m; ++j) Vp[sl[i]][sl[j]] = Bvp[i][j];
+        std::vector<double> ev(m);
+        for (int i = 0; i < m; ++i) ev[i] = Be->get(i);
+        // Degenerate eigenspace: basis of maximal overlap with the current orbitals carrying it.
+        for (const auto& J : equal_clusters(ev, kDegenerateTol)) align_eigenspace(Bvp, m, J);
+        // Eigenvector c goes to slot slot_of[c]: greedy maximal |overlap| with the current slot orbitals.
+        std::vector<int> slot_of(m, -1);
+        std::vector<char> slot_taken(m, 0);
+        for (int n = 0; n < m; ++n) {
+            int r_best = -1, c_best = -1;
+            double w_best = -1.0;
+            for (int c = 0; c < m; ++c) {
+                if (slot_of[c] >= 0) continue;
+                for (int s = 0; s < m; ++s)
+                    if (!slot_taken[s] && Bvp[s][c] * Bvp[s][c] > w_best) {
+                        w_best = Bvp[s][c] * Bvp[s][c];
+                        r_best = s;
+                        c_best = c;
+                    }
+            }
+            slot_of[c_best] = r_best;
+            slot_taken[r_best] = 1;
+        }
+        // Phase: positive overlap with the slot's current orbital.
+        std::vector<double> ev_slot(m);
+        for (int c = 0; c < m; ++c) {
+            const int s = slot_of[c];
+            const double sign = Bvp[s][c] < 0.0 ? -1.0 : 1.0;
+            for (int i = 0; i < m; ++i) Vp[sl[i]][sl[s]] = sign * Bvp[i][c];
+            ev_slot[s] = ev[c];
+        }
         if (eigs)
-            for (int i = 0; i < m; ++i) eigs->push_back(Be->get(i));
+            for (int i = 0; i < m; ++i) eigs->push_back(ev_slot[i]);
     }
     if (offdiag_norm) *offdiag_norm = std::sqrt(offdiag_sq);
     return V;
@@ -921,44 +1008,213 @@ void REKS::canonicalize_same_role_frame() {
     double** Cp = Ca_->pointer(0);
     double** Vp = V->pointer(0);
 
-    double dev_max = 0.0;
-    for (int i = 0; i < n_act; ++i)
-        for (int j = 0; j < n_act; ++j)
-            dev_max = std::max(dev_max, std::abs(Vp[i][j] - (i == j ? 1.0 : 0.0)));
-
     // Active columns of Ca_ <- active columns * V.
-    {
-        std::vector<double> col(n_act, 0.0);
-        for (int mu = 0; mu < nso; ++mu) {
-            for (int j = 0; j < n_act; ++j) {
-                double s = 0.0;
-                for (int i = 0; i < n_act; ++i) s += Cp[mu][active_mo_indices_[i]] * Vp[i][j];
-                col[j] = s;
-            }
-            for (int j = 0; j < n_act; ++j) Cp[mu][active_mo_indices_[j]] = col[j];
-        }
-    }
+    rotate_column_subset(Cp, nso, active_mo_indices_, Vp[0]);
 
-    // eps of an active slot = Fock diagonal c_a^T Fa c_a in the rotated frame.
+    // eps of an active slot = Fock diagonal c_a^T Fa c_a in the rotated frame: T = Fa C_act, eps_a = c_a^T T_a.
     {
-        double** Fa_p = Fa_->pointer(0);
         double* eps_a = epsilon_a_->pointer(0);
-        std::vector<double> t(nso, 0.0);
-        for (int k = 0; k < n_act; ++k) {
-            const int a = active_mo_indices_[k];
-            // t = Fa c_a; incx = nmo walks column a of the row-major Ca_.
-            C_DGEMV('N', nso, nso, 1.0, Fa_p[0], nso, &Cp[0][a], nmo, 0.0, t.data(), 1);
-            eps_a[a] = C_DDOT(nso, t.data(), 1, &Cp[0][a], nmo);
-        }
+        std::vector<double> T(static_cast<size_t>(nso) * n_act);
+        C_DGEMM('N', 'N', nso, n_act, nso, 1.0, Fa_->pointer(0)[0], nso, &Cp[0][Ncore_], nmo, 0.0, T.data(),
+                n_act);
+        for (int k = 0; k < n_act; ++k)
+            eps_a[Ncore_ + k] = C_DDOT(nso, &Cp[0][Ncore_ + k], nmo, T.data() + k, n_act);
         epsilon_b_->copy(*epsilon_a_);
     }
 
     if (reports(4)) {
+        double dev_max = 0.0;
+        for (int i = 0; i < n_act; ++i)
+            for (int j = 0; j < n_act; ++j)
+                dev_max = std::max(dev_max, std::abs(Vp[i][j] - (i == j ? 1.0 : 0.0)));
         outfile->Printf("  [CANON] iter=%d F_avg role offdiag=%.3e max|V-I|=%.3e eps_avg=",
                         iteration_, offdiag, dev_max);
         for (double e : eig_report) outfile->Printf(" %+.6f", e);
         outfile->Printf("\n");
     }
+}
+
+void REKS::align_degenerate_partners() {
+    const int n_act = static_cast<int>(active_mo_indices_.size());
+    if (n_act < 2 || !catalog_.data) return;
+    const int nso = Ca_->rowspi()[0];
+    const int nmo = Ca_->colspi()[0];
+    const int nocc = nelectron_ / 2;
+    const int n_vir = nmo - nocc;
+    if (n_vir < 2) return;
+
+    // partner[x]: the other orbital of the gen-0 geminal holding active slot x, -1 outside every geminal.
+    std::vector<int> partner(n_act, -1);
+    for (int g : sa_cassette_.geminals_active_gen(0)) {
+        const auto& o = sa_cassette_.geminal_templates()[g].orbitals;
+        partner[o[0]] = o[1];
+        partner[o[1]] = o[0];
+    }
+
+    // F_g: KS Fock of the guess determinant, MOs [0, nocc) doubly occupied (alpha density D = C_occ C_occ^T).
+    std::vector<double> occ(n_act, 0.0);
+    for (int k = 0; k < n_act; ++k)
+        if (active_mo_indices_[k] < nocc) occ[k] = 2.0;
+    auto F_g = build_active_fock(occ);
+    if (!F_g) return;
+    double** Cp = Ca_->pointer(0);
+    if (functional_->needs_xc() && rv_potential_) {
+        auto D = std::make_shared<Matrix>("D guess", nsopi_, nsopi_);
+        C_DGEMM('N', 'T', nso, nso, nocc, 1.0, Cp[0], nmo, Cp[0], nmo, 0.0, D->pointer(0)[0], nso);
+        auto V = std::make_shared<Matrix>("V_xc guess", nsopi_, nsopi_);
+        rv_potential_->set_D({D});
+        rv_potential_->compute_V({V});
+        F_g->add(V);
+    }
+
+    // T = F_g C_vir; F_g[i][j] = C_i^T T_j over the virtual MOs [nocc, nmo).
+    auto T = std::make_shared<Matrix>("F_g C_vir", nso, n_vir);
+    double** Tp = T->pointer(0);
+    C_DGEMM('N', 'N', nso, n_vir, nso, 1.0, F_g->pointer(0)[0], nso, &Cp[0][nocc], nmo, 0.0, Tp[0], n_vir);
+    auto f_g = [&](int i, int j) { return C_DDOT(nso, &Cp[0][i], nmo, &Tp[0][j - nocc], n_vir); };
+    std::vector<double> d(n_vir);
+    for (int j = nocc; j < nmo; ++j) d[j - nocc] = f_g(j, j);
+
+    // Degenerate sets: window of tol around each virtual active slot with partners (equal F_g diagonal, zero
+    // F_g coupling, on a cold guess equal eps), windows sharing an MO merged; F_g diagonal on the set within tol.
+    const bool cold = partner_align_ == PartnerAlign::Cold;
+    double* eps = epsilon_a_->pointer(0);
+    std::vector<std::vector<int>> clusters;
+    for (int s = 0; s < n_act; ++s) {
+        const int a = active_mo_indices_[s];
+        if (a < nocc || partner[s] < 0) continue;
+        std::vector<int> w;
+        for (int j = nocc; j < nmo; ++j)
+            if (std::abs(d[j - nocc] - d[a - nocc]) <= kDegenerateTol &&
+                (j == a || std::abs(f_g(a, j)) <= kDegenerateTol) &&
+                (!cold || std::abs(eps[j] - eps[a]) <= kDegenerateTol))
+                w.push_back(j);
+        if (w.size() < 2) continue;
+        // Listed clusters are disjoint: a cluster merges when it meets the window as built (w0, sorted).
+        const std::vector<int> w0 = w;
+        auto shares = [&](const std::vector<int>& cl) {
+            return std::any_of(cl.begin(), cl.end(),
+                               [&](int j) { return std::binary_search(w0.begin(), w0.end(), j); });
+        };
+        for (auto it = clusters.begin(); it != clusters.end();) {
+            if (shares(*it)) {
+                w.insert(w.end(), it->begin(), it->end());
+                it = clusters.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        std::sort(w.begin(), w.end());
+        w.erase(std::unique(w.begin(), w.end()), w.end());
+        clusters.push_back(std::move(w));
+    }
+    // A set stays when its F_g diagonal (and on a cold guess eps) spans <= tol and F_g couples no pair beyond tol.
+    auto spread = [&](const std::vector<int>& cl, auto value) {
+        double lo = value(cl[0]), hi = lo;
+        for (int j : cl) {
+            lo = std::min(lo, value(j));
+            hi = std::max(hi, value(j));
+        }
+        return hi - lo;
+    };
+    clusters.erase(std::remove_if(clusters.begin(), clusters.end(),
+                                  [&](const std::vector<int>& cl) {
+                                      if (spread(cl, [&](int j) { return d[j - nocc]; }) > kDegenerateTol) return true;
+                                      if (cold && spread(cl, [&](int j) { return eps[j]; }) > kDegenerateTol)
+                                          return true;
+                                      for (size_t i = 0; i < cl.size(); ++i)
+                                          for (size_t j = i + 1; j < cl.size(); ++j)
+                                              if (std::abs(f_g(cl[i], cl[j])) > kDegenerateTol) return true;
+                                      return false;
+                                  }),
+                   clusters.end());
+    if (clusters.empty()) return;
+
+    // ERI MO list L: the active MOs (position = active slot), then the outside cluster MOs (each in one cluster);
+    // lc[c] = positions of cluster c in L.
+    std::vector<int> L(active_mo_indices_);
+    std::vector<std::vector<int>> lc(clusters.size());
+    for (size_t c = 0; c < clusters.size(); ++c)
+        for (int j : clusters[c]) {
+            if (j >= Ncore_ && j < Ncore_ + n_act) {
+                lc[c].push_back(j - Ncore_);
+            } else {
+                lc[c].push_back(static_cast<int>(L.size()));
+                L.push_back(j);
+            }
+        }
+    auto partner_at = [&](int p) { return p < n_act ? partner[p] : -1; };
+
+    // (y b | y b') tiles for every cluster MO b and partner y of an active cluster member.
+    std::set<std::pair<int, int>> key_set;
+    for (const auto& pc : lc)
+        for (int x : pc)
+            if (const int y = partner_at(x); y >= 0)
+                for (int b : pc) key_set.emplace(std::min(y, b), std::max(y, b));
+    const reks::ActiveEriTiles eri =
+        compute_active_mo_eri(L, std::vector<std::pair<int, int>>(key_set.begin(), key_set.end()));
+
+    bool rotated = false;
+    for (size_t c = 0; c < clusters.size(); ++c) {
+        const auto& cl = clusters[c];
+        const auto& pc = lc[c];
+        const int k = static_cast<int>(cl.size());
+        // M[x][a][b] = (y c_a | y c_b) over cluster MOs c_a, c_b, y = partner of x; zero for x without partner.
+        std::vector<std::vector<double>> M(k, std::vector<double>(k * k, 0.0));
+        for (int x = 0; x < k; ++x)
+            if (const int y = partner_at(pc[x]); y >= 0)
+                for (int a = 0; a < k; ++a)
+                    for (int b = 0; b < k; ++b)
+                        M[x][a * k + b] = 0.5 * (eri.at(y, pc[a], y, pc[b]) + eri.at(y, pc[b], y, pc[a]));
+        double k_before = 0.0;
+        for (int x = 0; x < k; ++x) k_before += M[x][x * k + x];
+
+        // Jacobi on f(U) = sum_x (U^T M_x U)[x][x]: f(theta) = const + A cos 2theta + B sin 2theta.
+        std::vector<double> U(k * k, 0.0);
+        for (int a = 0; a < k; ++a) U[a * k + a] = 1.0;
+        bool any = false;
+        for (bool sweep = true; sweep;) {
+            sweep = false;
+            for (int a = 0; a < k; ++a)
+                for (int b = a + 1; b < k; ++b) {
+                    const auto& Ma = M[a];
+                    const auto& Mb = M[b];
+                    const double A = 0.5 * (Ma[a * k + a] - Ma[b * k + b] - Mb[a * k + a] + Mb[b * k + b]);
+                    const double B = Ma[a * k + b] - Mb[a * k + b];
+                    if (std::hypot(A, B) - A <= kExchangeGainTol) continue;
+                    const double theta = 0.5 * std::atan2(B, A);
+                    const double c = std::cos(theta), s = std::sin(theta);
+                    // M_x <- G^T M_x G, U <- U G, G = [[c, -s], [s, c]] on (a, b): columns, then rows.
+                    for (auto& Mx : M) {
+                        C_DROT(k, &Mx[a], k, &Mx[b], k, c, s);
+                        C_DROT(k, &Mx[a * k], 1, &Mx[b * k], 1, c, s);
+                    }
+                    C_DROT(k, &U[a], k, &U[b], k, c, s);
+                    sweep = true;
+                    any = true;
+                }
+        }
+        if (!any) continue;
+        double k_after = 0.0;
+        for (int x = 0; x < k; ++x) k_after += M[x][x * k + x];
+
+        // C[:, cl] <- C[:, cl] U; eps[cl] <- diag(U^T diag(eps[cl]) U).
+        rotate_column_subset(Cp, nso, cl, U.data());
+        std::vector<double> row(k);
+        for (int b = 0; b < k; ++b) {
+            row[b] = 0.0;
+            for (int a = 0; a < k; ++a) row[b] += U[a * k + b] * U[a * k + b] * eps[cl[a]];
+        }
+        for (int b = 0; b < k; ++b) eps[cl[b]] = row[b];
+        rotated = true;
+        if (print_ && reports(2)) {
+            outfile->Printf("  REKS guess: degenerate partners aligned, MOs");
+            for (int j : cl) outfile->Printf(" %dA", j + 1);
+            outfile->Printf(": sum K %.10f -> %.10f\n", k_before, k_after);
+        }
+    }
+
+    if (rotated) evaluate_frame();
 }
 
 bool REKS::trah_live() const { return use_trah_ && !(gvb_ && gvb_->active()); }
@@ -2505,14 +2761,18 @@ void REKS::form_G() {
 
     evaluate_frame();
 
+    if (partner_align_ != PartnerAlign::Off) {
+        align_degenerate_partners();
+        partner_align_ = PartnerAlign::Off;
+    }
+
     if (reports(4)) {
         reks::report::print_sa_diagnostics(report_frame(), iteration_, trace_);
     }
 
     // FON relaxation: TRAH already moved it in combined_step -> refresh weights only;
     // otherwise the FON Newton step relaxes it.
-    const bool trah_owns_fon = use_trah_ && !(gvb_ && gvb_->active());
-    if (trah_owns_fon) {
+    if (trah_live()) {
         compute_weighting_factors();
     } else {
         reks::FonStepContext ctx{iteration_, active_mo_indices_, sa_cassette_, reel_, fon_blocks_,

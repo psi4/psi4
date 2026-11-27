@@ -128,6 +128,7 @@ foreach(test_name aediis-1
                   reks-guess
                   reks-config-pools
                   reks-solver-paths
+                  reks-degenerate-pairs
                   )
     add_subdirectory(${test_name})
 endforeach()
