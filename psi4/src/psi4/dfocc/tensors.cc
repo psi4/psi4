@@ -2012,12 +2012,12 @@ void Tensor2d::write(std::shared_ptr<psi::PSIO> psio, const std::string &filenam
 
 void Tensor2d::write_symm(std::shared_ptr<psi::PSIO> psio, size_t fileno) {
     // Form Lower triangular part
-    size_t ntri_col = (size_t)dim1_ * (dim1_ + 1) / 2;
+    size_t ntri_col = static_cast<size_t>(dim1_) * (dim1_ + 1) / 2;
     std::vector<double> temp(ntri_col);
 #pragma omp parallel for
     for (int p = 0; p < dim1_; p++) {
         for (int q = 0; q <= p; q++) {
-            size_t pq = (size_t)p * (p + 1) / 2 + q;
+            size_t pq = static_cast<size_t>(p) * (p + 1) / 2 + q;
             temp[pq] = A2d_[p][q];
         }
     }
@@ -2182,7 +2182,7 @@ void Tensor2d::read(std::shared_ptr<psi::PSIO> psio, size_t fileno, bool three_i
 
 void Tensor2d::read_symm(std::shared_ptr<psi::PSIO> psio, size_t fileno) {
     // Form Lower triangular part
-    size_t ntri_col = (size_t)dim1_ * (dim1_ + 1) / 2;
+    size_t ntri_col = static_cast<size_t>(dim1_) * (dim1_ + 1) / 2;
     std::vector<double> temp(ntri_col);
 
     // Check to see if the file is open
@@ -2197,7 +2197,7 @@ void Tensor2d::read_symm(std::shared_ptr<psi::PSIO> psio, size_t fileno) {
 #pragma omp parallel for
     for (int p = 0; p < dim1_; p++) {
         for (int q = 0; q <= p; q++) {
-            size_t pq = (size_t)p * (p + 1) / 2 + q;
+            size_t pq = static_cast<size_t>(p) * (p + 1) / 2 + q;
             A2d_[p][q] = temp[pq];
             A2d_[q][p] = temp[pq];
         }
@@ -2320,7 +2320,8 @@ void Tensor2d::mywrite(const std::string &filename) {
     // write binary data
     std::ofstream OutFile;
     OutFile.open(const_cast<char *>(filename.c_str()), std::ios::out | std::ios::binary);
-    OutFile.write((char *)A2d_[0], (size_t)dim1_ * dim2_ * sizeof(double));
+    const size_t size = static_cast<size_t>(dim1_) * dim2_ * sizeof(double);
+    OutFile.write((char *)A2d_[0], size);
     OutFile.close();
 }  //
 
@@ -2334,7 +2335,8 @@ void Tensor2d::mywrite(std::shared_ptr<psi::PSIO> psio, int fileno) {
     // write binary data
     std::ofstream OutFile;
     OutFile.open(const_cast<char *>(fname.c_str()), std::ios::out | std::ios::binary);
-    OutFile.write((char *)A2d_[0], (size_t)dim1_ * dim2_ * sizeof(double));
+    const size_t size = static_cast<size_t>(dim1_) * dim2_ * sizeof(double);
+    OutFile.write((char *)A2d_[0], size);
     OutFile.close();
 }  //
 
@@ -2349,7 +2351,8 @@ void Tensor2d::mywrite(std::shared_ptr<psi::PSIO> psio, int fileno, size_t start
     std::ofstream OutFile;
     OutFile.open(const_cast<char *>(fname.c_str()), std::ios::out | std::ios::binary | std::ios::in);
     OutFile.seekp(start, std::ios::beg);
-    OutFile.write((char *)A2d_[0], (size_t)dim1_ * dim2_ * sizeof(double));
+    const size_t size = static_cast<size_t>(dim1_) * dim2_ * sizeof(double);
+    OutFile.write((char *)A2d_[0], size);
     OutFile.close();
 }  //
 
@@ -2366,7 +2369,8 @@ void Tensor2d::mywrite(std::shared_ptr<psi::PSIO> psio, int fileno, bool append)
         OutFile.open(const_cast<char *>(fname.c_str()), std::ios::out | std::ios::binary | std::ios::app);
     else
         OutFile.open(const_cast<char *>(fname.c_str()), std::ios::out | std::ios::binary);
-    OutFile.write((char *)A2d_[0], (size_t)dim1_ * dim2_ * sizeof(double));
+    const size_t size = static_cast<size_t>(dim1_) * dim2_ * sizeof(double);
+    OutFile.write((char *)A2d_[0], size);
     OutFile.close();
 }  //
 
@@ -2374,7 +2378,8 @@ void Tensor2d::myread(const std::string &filename) {
     // read binary data
     std::ifstream InFile;
     InFile.open(const_cast<char *>(filename.c_str()), std::ios::in | std::ios::binary);
-    InFile.read((char *)A2d_[0], (size_t)dim1_ * dim2_ * sizeof(double));
+    const size_t size = static_cast<size_t>(dim1_) * dim2_ * sizeof(double);
+    InFile.read((char *)A2d_[0], size);
     InFile.close();
 
 }  //
@@ -2389,7 +2394,8 @@ void Tensor2d::myread(std::shared_ptr<psi::PSIO> psio, int fileno) {
     // read binary data
     std::ifstream InFile;
     InFile.open(const_cast<char *>(fname.c_str()), std::ios::in | std::ios::binary);
-    InFile.read((char *)A2d_[0], (size_t)dim1_ * dim2_ * sizeof(double));
+    const size_t size = static_cast<size_t>(dim1_) * dim2_ * sizeof(double);
+    InFile.read((char *)A2d_[0], size);
     InFile.close();
 
 }  //
@@ -2407,7 +2413,8 @@ void Tensor2d::myread(std::shared_ptr<psi::PSIO> psio, int fileno, bool append) 
         InFile.open(const_cast<char *>(fname.c_str()), std::ios::in | std::ios::binary | std::ios::app);
     else
         InFile.open(const_cast<char *>(fname.c_str()), std::ios::in | std::ios::binary);
-    InFile.read((char *)A2d_[0], (size_t)dim1_ * dim2_ * sizeof(double));
+    const size_t size = static_cast<size_t>(dim1_) * dim2_ * sizeof(double);
+    InFile.read((char *)A2d_[0], size);
     InFile.close();
 
 }  //
@@ -2423,7 +2430,8 @@ void Tensor2d::myread(std::shared_ptr<psi::PSIO> psio, int fileno, size_t start)
     std::ifstream InFile;
     InFile.open(const_cast<char *>(fname.c_str()), std::ios::in | std::ios::binary);
     InFile.seekg(start, std::ios::beg);
-    InFile.read((char *)A2d_[0], (size_t)dim1_ * dim2_ * sizeof(double));
+    const size_t size = static_cast<size_t>(dim1_) * dim2_ * sizeof(double);
+    InFile.read((char *)A2d_[0], size);
     InFile.close();
 
 }  //
@@ -3482,7 +3490,8 @@ double Tensor2d::rms() {
             summ += A2d_[i][j] * A2d_[i][j];
         }
     }
-    summ = std::sqrt(summ / ((double)dim1_ * dim2_));
+    const size_t size = static_cast<size_t>(dim1_) * dim2_;
+    summ = std::sqrt(summ / size);
 
     return summ;
 }  //
@@ -3495,7 +3504,8 @@ double Tensor2d::rms(const SharedTensor2d &a) {
             summ += (A2d_[i][j] - a->A2d_[i][j]) * (A2d_[i][j] - a->A2d_[i][j]);
         }
     }
-    summ = std::sqrt(summ / ((double)dim1_ * dim2_));
+    const size_t size = static_cast<size_t>(dim1_) * dim2_;
+    summ = std::sqrt(summ / size);
 
     return summ;
 }  //

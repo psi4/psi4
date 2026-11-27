@@ -103,10 +103,10 @@ class Tensor1d {
     // gemv: C(m) = \sum_{n} A(m,n) b(n)
     void gemv(bool transa, int m, int n, const SharedTensor2d &a, const SharedTensor2d &b, double alpha, double beta);
     void gemv(bool transa, const SharedTensor2d &a, const SharedTensor2d &b, double alpha, double beta);
-    void gemv(bool transa, int m, int n, const SharedTensor2d &a, const SharedTensor2d &b, size_t start_a, size_t start_b,
-              double alpha, double beta);
-    void gemv(bool transa, int m, int n, const SharedTensor2d &a, const SharedTensor2d &b, size_t start_a, size_t start_b,
-              size_t start_c, double alpha, double beta);
+    void gemv(bool transa, int m, int n, const SharedTensor2d &a, const SharedTensor2d &b, size_t start_a,
+              size_t start_b, double alpha, double beta);
+    void gemv(bool transa, int m, int n, const SharedTensor2d &a, const SharedTensor2d &b, size_t start_a,
+              size_t start_b, size_t start_c, double alpha, double beta);
     // gbmv: This function may NOT working correctly!!!!
     void gbmv(bool transa, const SharedTensor2d &a, const SharedTensor1d &b, double alpha, double beta);
     // xay: return result of A1d_' * A * y

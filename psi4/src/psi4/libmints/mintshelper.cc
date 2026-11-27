@@ -2625,7 +2625,7 @@ SharedMatrix MintsHelper::three_idx_grad(const std::string &aux_name, const std:
     // => Memory Constraints <= //
     const auto nprim = primary->nbf();
     const auto naux = auxiliary->nbf();
-    const auto ntri = (nprim * (nprim + 1)) / 2;
+    const size_t ntri = static_cast<size_t>(nprim) * (nprim + 1) / 2;
     auto row_cost = sizeof(double) * (nprim * nprim + ntri);
     // Assume we can devote 80% of Psi's memory to this. 80% was pulled from a hat.
     auto max_rows = 0.8 * Process::environment.get_memory() / row_cost;
@@ -2678,7 +2678,7 @@ SharedMatrix MintsHelper::three_idx_grad(const std::string &aux_name, const std:
         auto idx3p = idx3_matrix->pointer();
 #pragma omp parallel for
         for (int aux = 0; aux < np; aux++) {
-            auto elt = &data[static_cast<size_t>(ntri) * aux];
+            auto elt = &data[ntri * aux];
             for (int p = 0; p < nprim; p++) {
                 for (int q = 0; q <= p; q++) {
                     idx3p[aux][p * nprim + q] = *elt;
