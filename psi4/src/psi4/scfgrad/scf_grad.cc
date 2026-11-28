@@ -161,6 +161,9 @@ SharedMatrix SCFDeriv::compute_gradient()
 
     // => Potential/Functional <= //
     if (functional_->needs_xc()) {
+        if (functional_->needs_vv10() && options_.get_bool("DFT_VV10_POSTSCF")) {
+            throw PSIEXCEPTION("SCFGrad: Analytic VV10 gradients are not available with DFT_VV10_POSTSCF.");
+        }
         if (options_.get_str("REFERENCE") == "RKS") {
             potential_->set_D({Da_});
         } else {

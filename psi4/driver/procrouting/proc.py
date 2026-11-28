@@ -84,6 +84,16 @@ def select_scf_gradient(name, **kwargs):
         # manifestation of `"""No analytic derivatives for SCF_TYPE CD."""`.
         #   here, only hits upon `gradient("scf")` so above message also present in driver.py to catch e.g., mp2 gradient atop a cd reference.
         func = None
+    elif core.get_option('SCF', 'DFT_VV10_POSTSCF'):
+        dft_func = kwargs.get('dft_functional')
+        func_name = dft_func if (name.lower() == 'scf' and dft_func is not None) else name
+        if (not isinstance(func_name, str) or func_name.lower() not in ['hf', 'scf']) and \
+                dft.build_superfunctional(func_name, True, npoints=1)[0].vv10_b() > 0.0:
+            # Post-SCF VV10 is not stationary in the orbitals; fall back to finite differences.
+            func = None
+            type_var, mtd_type = 'DFT_VV10_POSTSCF', 'TRUE'
+        else:
+            func = run_scf_gradient
     else:
         func = run_scf_gradient
 

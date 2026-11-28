@@ -413,6 +413,10 @@ double VBase::vv10_nlc(SharedMatrix D, SharedMatrix ret) {
     return vv10_e;
 }
 SharedMatrix VBase::vv10_nlc_gradient(SharedMatrix D) {
+    if (options_.get_bool("DFT_VV10_POSTSCF")) {
+        throw PSIEXCEPTION("V: Analytic VV10 gradients are not available with DFT_VV10_POSTSCF.");
+    }
+
     timer_on(get_timer_name() + ": VV10");
     timer_on("Setup");
 
@@ -427,7 +431,12 @@ SharedMatrix VBase::vv10_nlc_gradient(SharedMatrix D) {
     DFTGrid nlgrid = DFTGrid(primary_->molecule(), primary_, opt_int_map, opt_map, options_);
     std::vector<std::map<std::string, SharedVector>> vv10_cache;
     std::vector<std::shared_ptr<PointFunctions>> nl_point_workers;
-    prepare_vv10_cache(nlgrid, D, vv10_cache, nl_point_workers, 2);
+    prepare_vv10_cache(nlgrid, D, vv10_cache, nl_point_workers);
+
+    // GGA gradient contraction needs second derivatives of basis functions (PHI_XX..PHI_ZZ).
+    for (auto& pworker : nl_point_workers) {
+        pworker->set_deriv(2);
+    }
 
     timer_off("Setup");
 
@@ -456,35 +465,23 @@ SharedMatrix VBase::vv10_nlc_gradient(SharedMatrix D) {
         std::shared_ptr<BlockOPoints> block = nlgrid.blocks()[Q];
         std::shared_ptr<SuperFunctional> fworker = functional_workers_[rank];
         std::shared_ptr<PointFunctions> pworker = nl_point_workers[rank];
-        const int npoints = block->npoints();
 
         // Compute Rho, Phi, etc
         pworker->compute_points(block);
 
         parallel_timer_on("Kernel", rank);
-        // Called for its side effects (V_RHO_A, V_GAMMA_AA); the energy is unused.
-        fworker->compute_vv10_kernel(pworker->point_values(), vv10_cache, block, npoints, true);
+        // Populates V_RHO_A and V_GAMMA_AA; do_grad=false skips unused GRID_W* terms.
+        fworker->compute_vv10_kernel(pworker->point_values(), vv10_cache, block);
         parallel_timer_off("Kernel", rank);
 
-        parallel_timer_on("V_xc gradient", rank);
-
-        // => LSDA and GGA gradient contributions <= //
-        // Clear stale host tau: VV10 is GGA-only.
-        if (fworker->is_meta()) {
-            fworker->value("V_TAU_A")->zero();
-        }
-        dft_integrators::rks_gradient_integrator(primary_, block, fworker, pworker, G_local[rank], U_local[rank]);
-
-        // Grid-motion terms (point positions, partition weights, and the
-        // kernel's GRID_W* response) are neglected here, as for the semilocal
-        // XC gradient. They are O(1) individually and must be added together
-        // or not at all.
-
-        parallel_timer_off("V_xc gradient", rank);
+        parallel_timer_on("VV10 gradient", rank);
+        // VV10 is GGA-only (ansatz=1 skips meta-GGA host tau); grid-motion terms are omitted as in local XC.
+        dft_integrators::rks_gradient_integrator(primary_, block, fworker, pworker, G_local[rank], U_local[rank], 1);
+        parallel_timer_off("VV10 gradient", rank);
     }
 
     // Sum up the matrix
-    auto G = std::make_shared<Matrix>("XC Gradient", natom, 3);
+    auto G = std::make_shared<Matrix>("VV10 Gradient", natom, 3);
     for (auto const& val : G_local) {
         G->add(val);
     }
@@ -3448,9 +3445,7 @@ SharedMatrix UV::compute_gradient() {
         SharedMatrix Ds = D_AO_[0]->clone();
         Ds->axpy(1.0, D_AO_[1]);
         Ds->scale(0.5);
-        auto G_vv10 = vv10_nlc_gradient(Ds);
-        G_vv10->scale(2.0);
-        G->add(G_vv10);
+        G->axpy(2.0, vv10_nlc_gradient(Ds));
     }
 
     timer_off(get_timer_name() + ": Form gradient");
