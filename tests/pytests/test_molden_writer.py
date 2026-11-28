@@ -68,8 +68,8 @@ def test_H2O_scf_molden_write(inp_h2o_kw, datadir):
     psi4.set_options({
         'basis': 'dz',
         'scf_type': 'pk',
-        'e_convergence': 9
-        'd_convergence': 9
+        'e_convergence': 9,
+        'd_convergence': 9,
         'scf__molden_write': True,
         'molden_with_virtual': inp_h2o_kw['molden_with_virtual'],
         })
