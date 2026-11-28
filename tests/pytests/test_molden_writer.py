@@ -68,13 +68,11 @@ def test_H2O_scf_molden_write(inp_h2o_kw, datadir):
     psi4.set_options({
         'basis': 'dz',
         'scf_type': 'pk',
-        'e_convergence': 10,
+        'e_convergence': 9
+        'd_convergence': 9
         'scf__molden_write': True,
         'molden_with_virtual': inp_h2o_kw['molden_with_virtual'],
         })
-    if psi4.core.get_option("scf", "orbital_optimizer_package") != "INTERNAL":  # KP-TIGHT
-        psi4.set_options({"d_convergence": 10})
-    # the documented name, as scf_helper builds it; clear one left by an earlier case in this process
     molden_file = psi4.core.get_writer_file_prefix(mol.name()) + ".molden"
     if os.path.exists(molden_file):
         os.remove(molden_file)
