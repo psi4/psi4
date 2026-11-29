@@ -47,6 +47,10 @@ def test_dft_atomic_blocking():
     assert Vpot.manager("gauxc") is None
     assert len(internal.Dao()) == 1
     assert np.asarray(internal.Dao()[0]).shape == D.shape
+    assert len(internal.Coccao()) == 1
+    Cocc = np.asarray(internal.Coccao()[0])
+    assert Cocc.shape[0] == D.shape[0]
+    assert np.allclose(Cocc @ Cocc.T, np.asarray(internal.Dao()[0]), atol=1.0e-12)
 
     points_func = internal.properties()[0]
     superfunc = Vpot.functional()

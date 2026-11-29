@@ -175,6 +175,7 @@ void RHF::form_V() {
     // const std::vector<SharedMatrix> & V = potential_->V();
     // Va_ = V[0];
     potential_->set_D({Da_});
+    potential_->set_Cocc({Ca_subset("AO", "OCC")});
     potential_->compute_V({Va_});
     Vb_ = Va_;
 }
@@ -1443,6 +1444,7 @@ OTR::c_int RHF::otr_obj_func(const OTR::c_real* kappa, OTR::c_real* func) {
     wK_->copy(wK_save);
     if (functional_->needs_xc()) {
         potential_->set_D({Da_});
+        potential_->set_Cocc({Ca_subset("AO", "OCC")});
     }
 
     return 0;

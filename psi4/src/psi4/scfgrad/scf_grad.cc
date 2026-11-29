@@ -163,8 +163,10 @@ SharedMatrix SCFDeriv::compute_gradient()
     if (functional_->needs_xc()) {
         if (options_.get_str("REFERENCE") == "RKS") {
             potential_->set_D({Da_});
+            potential_->set_Cocc({Ca_occ});
         } else {
             potential_->set_D({Da_, Db_});
+            potential_->set_Cocc({Ca_occ, Cb_occ});
         }
     }
 
@@ -405,8 +407,10 @@ SharedMatrix SCFDeriv::compute_hessian()
     if (functional_->needs_xc()) {
         if (options_.get_str("REFERENCE") == "RKS") {
             potential_->set_D({Da_});
+            potential_->set_Cocc({Ca});
         } else {
             potential_->set_D({Da_, Db_});
+            potential_->set_Cocc({Ca, Cb});
         }
     }
 

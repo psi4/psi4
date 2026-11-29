@@ -262,7 +262,9 @@ void export_functional(py::module &m) {
         .def("functional", &DensityFunctionalIntegratorManager::functional, "Returns the superfunctional.")
         .def("quadrature_values", &DensityFunctionalIntegratorManager::quadrature_values,
              "Returns the quadrature values.")
-        .def("Dao", &DensityFunctionalIntegratorManager::Dao, "Returns the internal AO densities.");
+        .def("Dao", &DensityFunctionalIntegratorManager::Dao, "Returns the internal AO densities.")
+        .def("Coccao", &DensityFunctionalIntegratorManager::Coccao,
+             "Returns the occupied-orbital coefficients supplied in the AO basis.");
 
     py::class_<VBase, DensityFunctionalIntegratorManager, std::shared_ptr<VBase>>(
         m, "VBase", "Psi4's internal Kohn-Sham integrator.")
@@ -304,6 +306,8 @@ void export_functional(py::module &m) {
         .def("build_collocation_cache", &DensityFunctionalIntegratorDispatcher::build_collocation_cache,
              "Constructs collocation caches to prevent recomputation.")
         .def("clear_collocation_cache", &DensityFunctionalIntegratorDispatcher::clear_collocation_cache, "Clears the collocation cache.")
+        .def("set_Cocc", &DensityFunctionalIntegratorDispatcher::set_Cocc,
+             "Supplies AO-basis occupied-orbital coefficients to each integration manager.")
         .def(
             "manager",
             [](const DensityFunctionalIntegratorDispatcher& dispatcher, const std::string& name) -> py::object {

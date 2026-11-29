@@ -69,6 +69,7 @@ class DensityFunctionalIntegratorDispatcher {
     SharedMatrix compute_hessian();
     std::vector<SharedMatrix> compute_fock_derivatives(); 
     void set_D(std::vector<SharedMatrix> Dvec);
+    void set_Cocc(std::vector<SharedMatrix> Coccvec);
     void set_grac_shift(double);
     std::map<std::string, double>& quadrature_values() { return quad_values_; };
     // Right now, only VBase has a cache. If that changes, rethink the design.

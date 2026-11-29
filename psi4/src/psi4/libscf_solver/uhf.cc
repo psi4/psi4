@@ -180,6 +180,7 @@ void UHF::form_V() {
     // Va_ = V[0];
     // Vb_ = V[1];
     potential_->set_D({Da_, Db_});
+    potential_->set_Cocc({Ca_subset("AO", "OCC"), Cb_subset("AO", "OCC")});
     potential_->compute_V({Va_, Vb_});
     // Vb_ = Va_;
 }
@@ -1750,6 +1751,7 @@ OTR::c_int UHF::otr_obj_func(const OTR::c_real* kappa, OTR::c_real* func) {
     wKb_->copy(wKb_save);
     if (functional_->needs_xc()) {
         potential_->set_D({Da_, Db_});
+        potential_->set_Cocc({Ca_subset("AO", "OCC"), Cb_subset("AO", "OCC")});
     }
 
     return 0;

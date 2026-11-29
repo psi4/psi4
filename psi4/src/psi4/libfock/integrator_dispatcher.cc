@@ -76,6 +76,10 @@ void DensityFunctionalIntegratorDispatcher::set_D(std::vector<SharedMatrix> Dvec
   for (const auto& manager: managers_) manager->set_D(Dvec);
 }
 
+void DensityFunctionalIntegratorDispatcher::set_Cocc(std::vector<SharedMatrix> Coccvec) {
+  for (const auto& manager: managers_) manager->set_Cocc(Coccvec);
+}
+
 void DensityFunctionalIntegratorDispatcher::set_grac_shift(double shift) {
   // If the user requests GRAC, that's a change to the low-level numerical integration
   // that most codes don't support. Drop those that can't support it.
