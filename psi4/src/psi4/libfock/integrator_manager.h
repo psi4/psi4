@@ -63,6 +63,7 @@ class DensityFunctionalIntegratorManager {
 
    public:
     DensityFunctionalIntegratorManager(std::shared_ptr<BasisSet> primary, Options& options) : primary_(primary), options_(options) {};
+    virtual ~DensityFunctionalIntegratorManager() = default;
     void set_D(std::vector<SharedMatrix> Dvec);
     virtual void initialize() = 0;
     virtual void print_header() const = 0;

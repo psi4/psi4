@@ -34,7 +34,19 @@
 #include "psi4/libpsi4util/PsiOutStream.h"
 #include "psi4/libqt/qt.h"
 
+#include <algorithm>
+#include <cctype>
+
 namespace psi {
+
+namespace {
+
+std::string uppercase(std::string value) {
+  std::ranges::transform(value, value.begin(), [](unsigned char c) { return std::toupper(c); });
+  return value;
+}
+
+}  // namespace
 
 void DensityFunctionalIntegratorDispatcher::initialize() {
   std::vector<std::pair<std::string, std::string>> msgs;
@@ -254,6 +266,15 @@ std::shared_ptr<SuperFunctional> DensityFunctionalIntegratorDispatcher::function
     else if (first_functional != current_functional) throw PSIEXCEPTION("DensityFunctionalIntegratorManagers have different functionals.");
   }
   return first_functional;
+}
+
+std::shared_ptr<DensityFunctionalIntegratorManager> DensityFunctionalIntegratorDispatcher::manager(
+    const std::string& name) const {
+  const auto requested_name = uppercase(name);
+  for (const auto& manager : managers_) {
+    if (uppercase(manager->get_name()) == requested_name) return manager;
+  }
+  return nullptr;
 }
 
 std::shared_ptr<VBase> DensityFunctionalIntegratorDispatcher::psi_manager() const {

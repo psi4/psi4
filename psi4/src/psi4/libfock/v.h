@@ -94,7 +94,7 @@ class PSI_API VBase: public DensityFunctionalIntegratorManager {
     VBase(std::shared_ptr<SuperFunctional> functional, std::shared_ptr<BasisSet> primary, Options& options);
     virtual ~VBase();
 
-    std::string get_name() const override { return "VBase"; }
+    std::string get_name() const override { return "Internal"; }
 
     static std::shared_ptr<VBase> build_V(std::shared_ptr<BasisSet> primary,
                                           std::shared_ptr<SuperFunctional> functional, Options& options,

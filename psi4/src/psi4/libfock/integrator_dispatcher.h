@@ -32,6 +32,7 @@
 #include "psi4/libmints/matrix.h"
 
 #include <map>
+#include <string>
 
 namespace psi {
 
@@ -76,6 +77,9 @@ class DensityFunctionalIntegratorDispatcher {
     void clear_collocation_cache();
     // The functional, if any.
     std::shared_ptr<SuperFunctional> functional();
+    // Return the first initialized manager with this backend name, case-insensitively.
+    std::shared_ptr<DensityFunctionalIntegratorManager> manager(const std::string& name) const;
+    // Compatibility accessor for callers that specifically need Psi4's VBase API.
     std::shared_ptr<VBase> psi_manager() const;
 };
 
