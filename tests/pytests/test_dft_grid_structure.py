@@ -22,7 +22,7 @@ FUNCTION_PRUNING = ["FLAT", "P_SLATER", "D_SLATER", "LOG_SLATER", "P_GAUSSIAN", 
 
 NRAD = 75
 NSPH = 302
-ELEMENTS = {"H": (1, 2), "C": (6, 3), "Cl": (17, 2)}  # symbol: (Z, multiplicity)
+ELEMENTS = {"H": (1, 2), "C": (6, 3), "Na": (11, 2), "Cl": (17, 2)}  # symbol: (Z, multiplicity)
 
 # Lebedev (order, npoints) pairs, as in LebedevGridMgr (standard published values)
 # yapf: disable
@@ -32,7 +32,7 @@ LEBEDEV = [(0, 1), (3, 6), (5, 14), (7, 26), (9, 38), (11, 50), (13, 74), (15, 8
            (101, 3470), (107, 3890), (113, 4334), (119, 4802), (125, 5294), (131, 5810)]
 # yapf: enable
 # Bragg-Slater radii [bohr] for the elements tested, copied from psi4's GetBSRadius (NOT independently verified)
-BS_RADIUS = {1: 0.661, 6: 1.323, 17: 1.890}
+BS_RADIUS = {1: 0.661, 6: 1.323, 11: 3.402, 17: 1.890}
 
 
 def _order_of(npts):
@@ -59,7 +59,7 @@ NAMED_ELEMENTS = {
 # Chien & Gill, J. Comput. Chem. 27 (2006) 730, Table 1, transcribed from the paper (not from psi4).
 # symbol: (SG-0 Ntot, SG-1 Ntot, SG-0 Lebedev partition [(npoints, nshells), ...] from the nucleus outward)
 # The table does not state the partition direction; nucleus-outward is established by SG-0 accuracy
-# (see test_dft_named_grids.py) and by the 6-point rule belonging at the nucleus as in SG-1.
+# (see test_named_grid) and by the 6-point rule belonging at the nucleus as in SG-1.
 # yapf: disable
 CHIEN_GILL_TABLE1 = {
     "H": (1406, 3752, [(6, 6), (18, 3), (26, 1), (38, 1), (74, 1), (110, 1), (146, 6), (86, 1), (50, 1), (38, 1), (18, 1)]),

@@ -2416,14 +2416,15 @@ std::string RadialGridMgr::MuraKnowlesHack(std::string scheme, int Z) {
 }
 
 void RadialGridMgr::makeRadialGrid(int n, std::string schemeName, double r[], double w[], double Rparam) {
-    assert(radialschemes.contains(schemeName));
+    // .at() throws std::out_of_range on an unregistered scheme in every build, and (unlike operator[])
+    // never inserts into the shared static map, which makeRadialGrid may read from an OpenMP region.
 
     // Get the polynomial roots in the "nice" interval.
-    radialschemes[schemeName].getRoots(n, r, w);
+    radialschemes.at(schemeName).getRoots(n, r, w);
 
     // These are function pointers
-    double (*rFn)(double) = radialschemes[schemeName].rFn;
-    double (*drdxFn)(double) = radialschemes[schemeName].drdxFn;
+    double (*rFn)(double) = radialschemes.at(schemeName).rFn;
+    double (*drdxFn)(double) = radialschemes.at(schemeName).drdxFn;
     // So now `r' and `w' store the roots of some nice orthogonal basis.
     // Then we convert to spherical.
     if (rFn != nullptr) {  // LaguerreRoots has its own implementation of this that avoids overflow issues.
