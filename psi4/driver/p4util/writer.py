@@ -256,27 +256,28 @@ def _write_molden(
     1. Molden file with the Kohn-Sham orbitals of a DFT calculation.
 
        >>> E, wfn = energy('b3lyp', return_wfn=True)
-       >>> wfn.molden('mycalc.molden')
+       >>> wfn.write_molden('mycalc.molden')
 
     2. Molden file with the natural orbitals of a CCSD computation. For correlated methods, an energy call will not compute the density.
        "properties" or "gradient" must be called.
 
        >>> E, wfn = properties('ccsd', return_wfn=True)
-       >>> wfn.molden('ccsd_no.molden', use_natural=True)
+       >>> wfn.write_molden('ccsd_no.molden', use_natural=True)
 
-    3. To supply a custom density matrix, manually set the Da and Db of the wavefunction.
+    3. To write natural orbitals from your own density matrix, pass it in the MO basis to
+       :py:func:`~psi4.driver.molden`, which converts it and calls this method with ``use_natural=True``.
        This is used, for example, to write natural orbitals coming from a root computed
        by a ``CIWavefunction`` computation, e.g., ``detci``, ``fci``, ``casscf``.
        The first two arguments of :py:meth:`~psi4.core.CIWavefunction.get_opdm`
-       can be set to ``n, n`` where n => 0 selects the root to
+       can be set to ``n, n`` where n >= 0 selects the root to
        write out, provided these roots were computed, see :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>`. The
        third argument controls the spin (``"A"``, ``"B"`` or ``"SUM"``) and the final
        boolean option determines whether inactive orbitals are included.
+       ``detci`` and ``fci`` energy computations form the density only if :term:`OPDM <OPDM (DETCI)>` is set.
 
+       >>> set_options({'opdm': True})
        >>> E, wfn = energy('detci', return_wfn=True)
-       >>> wfn.Da() = wfn.get_opdm(0, 0, "A", True)
-       >>> wfn.Db() = wfn.get_opdm(0, 0, "B", True)
-       >>> molden(wfn, 'no_root1.molden', use_natural=True)
+       >>> molden(wfn, 'no_root1.molden', density_a=wfn.get_opdm(0, 0, "A", True))
 
     """
     if filename is None:
