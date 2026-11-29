@@ -31,6 +31,7 @@ import re
 import copy
 import math
 import collections
+import warnings
 
 import numpy as np
 
@@ -40,7 +41,7 @@ from .constants import constants
 from .vecutil import *
 from .exceptions import *
 from .libmintscoordentry import NumberValue, VariableValue, CartesianEntry, ZMatrixEntry
-from .libmintspointgrp import SymmOps, similar, SymmetryOperation, PointGroup
+from .libmintspointgrp import SymmOps, PointGroups, similar, SymmetryOperation, PointGroup
 
 
 LINEAR_A_TOL = 1.0E-2  # When sin(a) is below this, we consider the angle to be linear
@@ -2519,6 +2520,22 @@ class LibmintsMolecule():
 
             if found:
                 pg_bits |= symm_bit[g]
+
+        # Each operation is tested on its own, so near a more symmetric geometry the passing operations need
+        # not form a group (e.g. two mirror planes without the C2 axis they imply). Use the largest D2h subgroup
+        # made of passing operations; for a set that is already a group this is the set itself.
+        for sub in ('D2h', 'D2', 'C2vX', 'C2vY', 'C2vZ', 'C2hX', 'C2hY', 'C2hZ', 'C2X', 'C2Y', 'C2Z', 'Ci',
+                    'CsX', 'CsY', 'CsZ', 'C1'):
+            sub_bits = PointGroups[sub]
+            if sub_bits & ~pg_bits:
+                continue
+            if sub_bits != pg_bits:
+                names = ['C2(z)', 'C2(y)', 'C2(x)', 'i', 'sigma(xy)', 'sigma(xz)', 'sigma(yz)']
+                found_ops = ' '.join(n for n, b in zip(names, symm_bit) if pg_bits & b)
+                warnings.warn(f"The symmetry operations found within {tol:.1e} ({found_ops}) do not form a group; "
+                              f"using {PointGroup.bits_to_full_name(sub_bits)}.")
+                pg_bits = sub_bits
+            break
 
         return PointGroup(pg_bits)
 

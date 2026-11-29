@@ -1935,6 +1935,28 @@ std::shared_ptr<PointGroup> Molecule::find_highest_point_group(double tol) const
         }
     }
 
+    // Each operation is tested on its own, so near a more symmetric geometry the passing operations need not
+    // form a group (e.g. two mirror planes without the C2 axis they imply). Use the largest D2h subgroup made of
+    // passing operations; for a set that is already a group this is the set itself.
+    static constexpr unsigned char subgroups[] = {
+        PointGroups::D2h,  PointGroups::D2,   PointGroups::C2vX, PointGroups::C2vY, PointGroups::C2vZ, PointGroups::C2hX,
+        PointGroups::C2hY, PointGroups::C2hZ, PointGroups::C2X,  PointGroups::C2Y,  PointGroups::C2Z,  PointGroups::Ci,
+        PointGroups::CsX,  PointGroups::CsY,  PointGroups::CsZ,  PointGroups::C1};
+    for (unsigned char sub : subgroups) {
+        if ((sub & ~pg_bits) != 0) continue;
+        if (sub != pg_bits) {
+            const char* names[] = {"C2(z)", "C2(y)", "C2(x)", "i", "sigma(xy)", "sigma(xz)", "sigma(yz)"};
+            std::string found_ops;
+            for (int g = 0; g < 7; ++g) {
+                if (pg_bits & symm_bit[g]) found_ops += std::string(" ") + names[g];
+            }
+            outfile->Printf("  Warning: the symmetry operations found within %.1e (%s ) do not form a group; using %s.\n",
+                            tol, found_ops.c_str(), PointGroup::bits_to_full_name(sub));
+            pg_bits = sub;
+        }
+        break;
+    }
+
     auto pg = std::make_shared<PointGroup>(pg_bits);
 
     return pg;
