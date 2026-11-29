@@ -1,0 +1,63 @@
+#! Analytic VV10/NLC gradients vs stored references on distorted non-planar C1 geometries:
+#! BLYP-NL RKS (NH3), BLYP-NL UKS (CH3 doublet), and wB97M-V RKS (NH3, meta-GGA host).
+
+blyp_nl_rks_grad = psi4.Matrix.from_list([  #TEST
+ [-2.678748626486e-02,  5.607844073914e-04,  1.109239045800e-02],  #TEST
+ [ 5.672365927521e-03,  1.794714905222e-02, -2.831814399639e-03],  #TEST
+ [ 2.703755349785e-02, -1.106963829574e-02, -1.122027314009e-02],  #TEST
+ [-5.921567092478e-03, -7.439284981701e-03,  2.960299979853e-03],  #TEST
+])
+
+blyp_nl_uks_grad = psi4.Matrix.from_list([  #TEST
+ [-9.794930542883e-03, -1.194679994499e-02,  1.308341039306e-02],  #TEST
+ [ 1.194110380957e-03,  1.714589865106e-02, -5.177569945764e-03],  #TEST
+ [ 5.948451308457e-03, -4.359107501317e-03, -4.941363721229e-03],  #TEST
+ [ 2.650754620469e-03, -8.396350307000e-04, -2.964724440515e-03],  #TEST
+])
+
+wb97mv_rks_grad = psi4.Matrix.from_list([  #TEST
+ [-2.766989142256e-02,  4.846770644054e-04,  2.384441372894e-02],  #TEST
+ [ 5.786176723685e-03,  2.671101559417e-02, -6.950113186479e-03],  #TEST
+ [ 3.498640188327e-02, -1.512763799786e-02, -1.598136205813e-02],  #TEST
+ [-1.310359600988e-02, -1.207112909015e-02, -9.137086838879e-04],  #TEST
+])
+
+molecule nh3 {
+0 1
+N  0.000  0.000  0.120
+H  0.000  0.980 -0.270
+H  0.870 -0.450 -0.330
+H -0.820 -0.520 -0.250
+symmetry c1
+no_reorient
+no_com
+}
+
+set {
+    scf_type      df
+    basis         def2-svp
+    e_convergence 11
+    d_convergence 9
+}
+
+grad = gradient('BLYP-NL', dertype=1)
+compare_matrices(blyp_nl_rks_grad, grad, 6, "BLYP-NL RKS Analytic vs Store")  #TEST
+
+grad = gradient('wB97M-V', dertype=1)
+compare_matrices(wb97mv_rks_grad, grad, 6, "wB97M-V RKS Analytic vs Store")  #TEST
+
+molecule ch3 {
+0 2
+C  0.000  0.000  0.060
+H  0.000  1.120 -0.090
+H  0.950 -0.540 -0.160
+H -0.930 -0.560 -0.110
+symmetry c1
+no_reorient
+no_com
+}
+
+set reference uks
+
+grad = gradient('BLYP-NL', dertype=1)
+compare_matrices(blyp_nl_uks_grad, grad, 6, "BLYP-NL UKS Analytic vs Store")  #TEST

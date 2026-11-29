@@ -73,3 +73,93 @@ def test_gradient_ref():
         psi4.gradient("scf", ref_wfn=mp2_wfn)
     scf_wfn = psi4.energy("scf", return_wfn=True)[1]
     psi4.gradient("scf", ref_wfn=scf_wfn)
+
+
+# Distorted non-planar C1 geometries so all 12 gradient components are independent and nonzero.
+_VV10_MOLS = {
+    "nh3": """
+        0 1
+        N  0.000  0.000  0.120
+        H  0.000  0.980 -0.270
+        H  0.870 -0.450 -0.330
+        H -0.820 -0.520 -0.250
+        symmetry c1
+        no_reorient
+        no_com
+    """,
+    "ch3": """
+        0 2
+        C  0.000  0.000  0.060
+        H  0.000  1.120 -0.090
+        H  0.950 -0.540 -0.160
+        H -0.930 -0.560 -0.110
+        symmetry c1
+        no_reorient
+        no_com
+    """,
+}
+
+
+@pytest.mark.findif
+@pytest.mark.slow
+@pytest.mark.parametrize("mol,reference,functional,atol", [
+    pytest.param("nh3", "rks", "blyp-nl", 1.e-4, id="nh3-rks-blyp-nl"),
+    pytest.param("ch3", "uks", "blyp-nl", 3.e-5, id="ch3-uks-blyp-nl"),
+    # Meta-GGA host: regression guard for rks_gradient_integrator honoring ansatz=1 (no stale V_TAU_A).
+    pytest.param("nh3", "rks", "wb97m-v", 5.e-5, id="nh3-rks-wb97m-v"),
+])
+def test_vv10_gradient(mol, reference, functional, atol):
+    """Analytic VV10 gradients vs. 3-point finite differences (fixed-grid approximation)."""
+    psi4.geometry(_VV10_MOLS[mol])
+    psi4.set_options({
+        "basis": "def2-svp",
+        "scf_type": "df",
+        "reference": reference,
+        "e_convergence": 11,
+        "d_convergence": 9,
+    })
+
+    analytic = psi4.gradient(functional, dertype=1).np
+    findif = psi4.gradient(functional, dertype=0).np
+
+    assert compare_values(findif, analytic, atol=atol, label=f"{functional} {reference.upper()} analytic vs. findif")
+
+
+@pytest.mark.quick
+def test_vv10_postscf_gradient():
+    """Post-SCF VV10 is not stationary in the orbitals: gradient() falls back to findif and C++ scfgrad rejects it."""
+    from psi4.driver.driver_util import negotiate_derivative_type
+
+    psi4.geometry(_VV10_MOLS["nh3"])
+    assert negotiate_derivative_type("gradient", "wb97m-v", None) == (1, 1)
+
+    psi4.set_options({"dft_vv10_postscf": True})
+    assert negotiate_derivative_type("gradient", "wb97m-v", None) == (1, 0)
+    with pytest.raises(psi4.MissingMethodError):
+        negotiate_derivative_type("gradient", "wb97m-v", 1)
+    assert negotiate_derivative_type("gradient", "pbe", None) == (1, 1)
+    assert negotiate_derivative_type("gradient", "hf", None) == (1, 1)
+
+    psi4.set_options({"dft_vv10_b": 4.0})
+    assert negotiate_derivative_type("gradient", "pbe", None) == (1, 0)
+
+    # Guard against direct C++ scfgrad calls on a post-SCF VV10 wavefunction.
+    psi4.core.clean_options()
+    psi4.geometry("""
+        0 1
+        H 0.0 0.0 0.0
+        H 0.0 0.0 0.8
+        symmetry c1
+        no_reorient
+        no_com
+    """)
+    psi4.set_options({
+        "basis": "sto-3g",
+        "scf_type": "df",
+        "dft_vv10_radial_points": 20,
+        "dft_vv10_spherical_points": 50,
+        "dft_vv10_postscf": True,
+    })
+    _, wfn = psi4.energy("blyp-nl", return_wfn=True)
+    with pytest.raises(RuntimeError, match="DFT_VV10_POSTSCF"):
+        psi4.core.scfgrad(wfn)
