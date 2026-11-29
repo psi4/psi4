@@ -337,21 +337,21 @@ def test_ddx_eri_algorithms(scf_type):
 @pytest.mark.quick
 @uusing("ddx")
 def test_ddx_tdscf_pcmsolver():
-    # PCMsolver reference values, same as in tests/pcmsolver/tdscf
+    # PCMsolver reference values, same as in tests/pcmsolver/uhf-tdscf
     exc_energies = np.array([  # Hartree
-        0.08972598844884663,
-        0.2719972189552112,
-        0.33525624703045037,
-        0.3713900898382711,
-        0.3762084431466903,
+        0.08981704337620572,
+        0.27200977695892925,
+        0.33718793853064327,
+        0.3712518523073078,
+        0.38904053448675424,
     ])
 
     osc_strengths = np.array([
-        0.00414272407997719,
-        4.590977316768732e-28,
-        0.005715258102198367,
-        0.018432750255865125,
-        0.006434117688452513,
+        0.004210019481084784,
+        8.221550398255281e-27,
+        0.006621857961160513,
+        0.018775759415833107,
+        0.10286831318882045,
     ])
 
     scf_ref = -55.5218518303635165
