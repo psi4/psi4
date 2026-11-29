@@ -8,7 +8,7 @@ from addons import using
 
 
 GAUXC_EXEC_PARAMS = [
-    pytest.param({"use_gpu": False, "label": "Host (CPU)"}, id="cpu", marks=using("gauxc")),
+    pytest.param({"use_gpu": False, "label": "Host (CPU)"}, id="cpu", marks=using("gauxc_cpu")),
     pytest.param({"use_gpu": True, "label": "Device (GPU)"}, id="gpu", marks=[*using("gauxc_gpu"), *using("cuda")]),
 ]
 
@@ -55,16 +55,12 @@ def test_rks_energy(inp, symmetry, basis, gauxc_exec):
 
     enPsi = psi4.energy(inp["name"])
 
-    print(psi4.core.print_global_options())
-    print(psi4.core.print_options())
     psi4.set_options({
         "dft_xc_integrator_packages": ["gauxc"],
         "gauxc_use_gpu": gauxc_exec["use_gpu"],
         "gauxc_radial_points": 80,
         "gauxc_spherical_points": 590,
     })
-    print(psi4.core.print_global_options())
-    print(psi4.core.print_options())
 
     enGau = psi4.energy(inp["name"])
     assert_gauxc_execution_space(gauxc_exec)
@@ -86,7 +82,7 @@ def test_rks_energy(inp, symmetry, basis, gauxc_exec):
 ])
 @pytest.mark.parametrize("basis", [
     pytest.param({'name': "sto-6g"}, id='sto6g'),
-    pytest.param({'name': "cc-pvdz"}, id='dz'),
+    pytest.param({'name': "cc-pvdz"}, id='dz', marks=pytest.mark.long),
 ])
 def test_rks_grad(inp, symmetry, basis, gauxc_exec):
     h2o = psi4.geometry("""
@@ -136,7 +132,7 @@ def test_rks_grad(inp, symmetry, basis, gauxc_exec):
 ])
 @pytest.mark.parametrize("basis", [
     pytest.param({'name': "sto-6g"}, id='sto6g'),
-    pytest.param({'name': "cc-pvdz"}, id='dz'),
+    pytest.param({'name': "cc-pvdz"}, id='dz', marks=pytest.mark.long),
 ])
 def test_rks_tdscf(inp, symmetry, tda, basis, gauxc_exec):
     h2o = psi4.geometry("""
@@ -192,7 +188,7 @@ def test_rks_tdscf(inp, symmetry, tda, basis, gauxc_exec):
 ])
 @pytest.mark.parametrize("basis", [
     pytest.param({'name': "sto-6g"}, id='sto6g'),
-    pytest.param({'name': "cc-pvdz"}, id='dz'),
+    pytest.param({'name': "cc-pvdz"}, id='dz', marks=pytest.mark.long),
 ])
 def test_uks_energy(inp, symmetry, basis, gauxc_exec):
     h2o = psi4.geometry("""
@@ -241,7 +237,7 @@ def test_uks_energy(inp, symmetry, basis, gauxc_exec):
 ])
 @pytest.mark.parametrize("basis", [
     pytest.param({'name': "sto-6g"}, id='sto6g'),
-    pytest.param({'name': "cc-pvdz"}, id='dz'),
+    pytest.param({'name': "cc-pvdz"}, id='dz', marks=pytest.mark.long),
 ])
 def test_uks_gradient(inp, symmetry, basis, gauxc_exec):
     h2o = psi4.geometry("""
@@ -293,7 +289,7 @@ def test_uks_gradient(inp, symmetry, basis, gauxc_exec):
 ])
 @pytest.mark.parametrize("basis", [
     pytest.param({'name': "sto-6g"}, id='sto6g'),
-    pytest.param({'name': "cc-pvdz"}, id='dz'),
+    pytest.param({'name': "cc-pvdz"}, id='dz', marks=pytest.mark.long),
 ])
 def test_uks_tdscf(inp, symmetry, tda, basis, gauxc_exec):
     h2o = psi4.geometry("""
@@ -406,8 +402,10 @@ def test_blocked_vv10():
         "dft_xc_integrator_packages": ["gauxc"]
     })
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(psi4.core.CompositePsiException) as e:
         psi4.energy("wb97X-v/cc-pvdz")
+
+    assert any("does not support VV10" in msg for code, msg in e.value.failures)
 
 def test_blocked_custom_omega():
     h2o = psi4.geometry("""
@@ -421,8 +419,10 @@ def test_blocked_custom_omega():
         "dft_omega": 0.42
     })
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(psi4.core.CompositePsiException) as e:
         psi4.energy("wb97X/cc-pvdz")
+
+    assert any("does not support omega custom" in msg for code, msg in e.value.failures)
 
 def test_blocked_custom():
     h2o = psi4.geometry("""
@@ -438,7 +438,31 @@ def test_blocked_custom():
         "dft_xc_integrator_packages": ["gauxc"],
     })
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(psi4.core.CompositePsiException) as e:
         psi4.energy("scf/cc-pvdz", dft_functional = pbe_tweak)
 
+    assert any("does not support customized LibXC" in msg for code, msg in e.value.failures)
+
+def test_dft_grid_fallthrough():
+    h2o = psi4.geometry("""
+        O
+        H 1 1.0
+        H 1 1.0 2 101.5
+    """)
+
+    psi4.set_options({
+        "dft_xc_integrator_packages": ["gauxc"],
+        "r_convergence": 9
+    })
+
+    e1 = psi4.energy("b3lyp/cc-pvdz")
+    
+    psi4.set_options({
+        "dft_radial_points": 10,
+        "dft_spherical_points": 38
+    })
+
+    e2 = psi4.energy("b3lyp/cc-pvdz")
+
+    assert abs(e2 - e1) > 1e-3
 

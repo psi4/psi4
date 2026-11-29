@@ -1826,9 +1826,10 @@ def scf_helper(name, post_scf=True, **kwargs):
     if do_timer:
         core.tstart()
 
-    # Second-order SCF requires non-symmetric density matrix support
+    # Second-order SCF requires non-symmetric density matrix support and full Fock builds
     if core.get_option('SCF', 'SOSCF'):
         proc_util.check_non_symmetric_jk_density("Second-order SCF")
+        proc_util.check_incremental_fock("Second-order SCF")
 
     # sort out cast_up settings. no need to stash these since only read, never reset
     cast = False
@@ -2096,13 +2097,7 @@ def scf_helper(name, post_scf=True, **kwargs):
         filename = core.get_writer_file_prefix(scf_molecule.name()) + ".molden"
         dovirt = bool(core.get_option("SCF", "MOLDEN_WITH_VIRTUAL"))
 
-        occa = scf_wfn.occupation_a()
-        occb = scf_wfn.occupation_a()
-
-        mw = core.MoldenWriter(scf_wfn)
-        mw.write(filename, scf_wfn.Ca(), scf_wfn.Cb(), scf_wfn.epsilon_a(),
-                 scf_wfn.epsilon_b(), scf_wfn.occupation_a(),
-                 scf_wfn.occupation_b(), dovirt)
+        scf_wfn.write_molden(filename, dovirt, False)
 
     # Write checkpoint file (orbitals and basis); Can be disabled, e.g., for findif displacements
     if write_checkpoint_file and isinstance(_chkfile, str):

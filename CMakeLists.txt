@@ -88,8 +88,8 @@ message(STATUS "Building using CMake ${CMAKE_VERSION} Generator ${CMAKE_GENERATO
 #    - SPHINX_ROOT "Root directory for Sphinx: 'bin/sphinx-build' (or similar) should be in this dir."
 #
 #    For any ${AddOn} of: ambit, CheMPS2, dkh, ecpint, libefp, Einsums, gau2grid, gauxc, gdma,
-#                         IntegratorXX, Libint2, OpenOrbitalOptimizer, optking, PCMSolver, pybind11,
-#                         pylibefp, qcelemental, qcengine, simint, Libxc, qcmanybody
+#                         IntegratorXX, Libint2, OpenOrbitalOptimizer, OpenTrustRegion, optking, PCMSolver,
+#                         pybind11, pylibefp, qcelemental, qcengine, simint, Libxc, qcmanybody, cint
 #    - CMAKE_PREFIX_PATH "Set to list of root directories to look for externally built add-ons and dependencies
 #      (e.g., /path/to/install-libint;/path/to/install-gdma where exists /path/to/install-libint/lib/libderiv.a)"
 #    - ${AddOn}_DIR "Set to directory containing ${AddOn}Config.cmake file to facilitate detection of external build"
@@ -129,10 +129,12 @@ option(ENABLE_ecpint "Enables libecpint for effective core potentials (ECP)" OFF
 option(ENABLE_libefp "Enables LIBEFP and PylibEFP for fragments" OFF)
 option(ENABLE_Einsums "Enables the Einsums tensor library" OFF)
 option(ENABLE_simint "Enables use of SIMINT two-electron integral library" OFF)
+option(ENABLE_cint "Enables use of the libcint two-electron integral library (experimental). Can also detect a qcint" OFF)
 option(ENABLE_gauxc "Enables use of GauXC density functional library" OFF)
 option(ENABLE_gdma "Enables Stone's GDMA multipole code (requires Fortran; can also be added at runtime)" OFF)
 option(ENABLE_IntegratorXX "Enables use of IntegratorXX density functional grids library" OFF)
 option(ENABLE_OpenOrbitalOptimizer "Enables the OpenOrbitalOptimizer library (requires Armadillo)" OFF)
+option(ENABLE_OpenTrustRegion "Enables the OpenTrustRegion library (requires Fortran)" OFF)
 option(ENABLE_PCMSolver "Enables PCMSolver library (requires Fortran)" OFF)
 option(ENABLE_qcmanybody "Enables qcmanybody for n-body/BSSE workflows (can also be added at runtime)" OFF)
 option(ENABLE_snsmp2 "Enables SNSMP2 plugin (can also be added at runtime)" OFF)
@@ -153,7 +155,7 @@ if(ENABLE_ccsort OR ENABLE_transqt2)
   message(STATUS "Enabling pasture plugins")
 endif()
 
-if(ENABLE_gdma OR ENABLE_dkh OR ENABLE_PCMSolver)
+if(ENABLE_gdma OR ENABLE_dkh OR ENABLE_PCMSolver OR ENABLE_OpenTrustRegion)
   if(psi4_SKIP_ENABLE_Fortran)
     message(STATUS "NOT Enabling Fortran")
   else()
@@ -208,8 +210,9 @@ option_with_default(BUILD_Libint2_GENERATOR "If prebuilt not found, don't build 
 option_with_default(psi4_SHGAUSS_ORDERING "Ordering for shells of solid harmonic Gaussians: standard -- standard ordering (-l, -l+1 ... l) -or- gaussian -- the Gaussian ordering (0, 1, -1, 2, -2, ... l, -l). Changing this is experimental, expert only, and not a future plan. Internal calculations should be correct and fchk files should be correct, but other exports like Molden and QCSchema.Wavefunction won't be." gaussian)
 option_with_default(gauxc_ENABLE_GPU "Enable GPU support for GauXC" OFF)
 option_with_default(gauxc_ENABLE_MAGMA "Enable MAGMA support for GauXC. Required GPU-enabled GauXC" OFF)
-option_with_print(psi4_CMAKE_UNITY_BUILD "Enable unity/jumbo build to reduce compile units. Effective to at least 20 cores. 2-3x full rebuild speedup. For dev, can turn off overall or per-module" ON)
-option_with_default(psi4_CMAKE_UNITY_BUILD_BATCH_SIZE "Adjust unity build size from CMake default" 8)
+option_with_print(psi4_CMAKE_UNITY_BUILD "Enable unity/jumbo build to reduce compile units. Effective to at least 20 cores. 2-3x full rebuild speedup.  For dev, can turn off overall or per-module. See also independent psi4_l2intf_UNITY_BUILD_BATCH_SIZE for complete OFF" ON)
+option_with_default(psi4_CMAKE_UNITY_BUILD_BATCH_SIZE "Adjust unity build size from CMake default. See also independent psi4_l2intf_UNITY_BUILD_BATCH_SIZE" 8)
+option_with_default(psi4_l2intf_UNITY_BUILD_BATCH_SIZE "Unity batch size for the libmints files that include libint2/engine.h (l2intf -- each TU costs 5-8 GB to compile with GCC 14, ~15+ with GCC 15+). 0 = one TU for all ~19 files (~3.5 min, least memory and CPU, default). 1 = per-file (~1 min to rebuild one edited file, pool-limited by memory). Independent of psi4_CMAKE_UNITY_BUILD" 0)
 option_with_print(psi4_ENABLE_PRECOMPILE_HEADERS "Enable reusing preprocessed libmints and other headers for build performance. 15-20% full rebuild speedup. For dev, can turn off for finer incr rebuild" OFF)
 
 include(custom_int_orderings)
@@ -231,9 +234,13 @@ message(STATUS "Psi4 install: ${CMAKE_INSTALL_PREFIX}")
 # * headers: Python.h for pybind11 to build against in psi4-core
 # * library: not at all
 
-set(Python_ADDITIONAL_VERSIONS 3.13 3.12 3.11 3.10)  # adjust with CMake minimum FindPythonInterp
-find_package(Python 3.10 COMPONENTS Interpreter Development NumPy REQUIRED)
+set(Python_ADDITIONAL_VERSIONS 3.15 3.14 3.13 3.12 3.11)  # adjust with CMake minimum FindPythonInterp
+find_package(Python 3.11 COMPONENTS Interpreter Development NumPy REQUIRED)
 message(STATUS "${Cyan}Found Python ${Python_VERSION_MAJOR}.${Python_VERSION_MINOR}${ColourReset}: ${Python_EXECUTABLE} (found version ${Python_VERSION}; NumPy version: ${Python_NumPy_VERSION})")
+if(${gauxc_ENABLE_GPU})
+    # psi4 only links CUDA libs (through gauxc::gauxc), so a toolkit suffices; no CUDA compiler needed
+    find_package(CUDAToolkit REQUIRED)
+endif()
 set(STAGED_INSTALL_PREFIX ${CMAKE_BINARY_DIR}/stage)
 message(STATUS "Psi4 staging: ${STAGED_INSTALL_PREFIX}")
 message(STATUS "CMAKE_CXX_FLAGS: ${CMAKE_CXX_FLAGS}")
@@ -246,6 +253,14 @@ include(custom_static_library)
 ################################  Main Project  ################################
 # On W, var may come in in native, and w/cmake v4, the psi4-core cache protests, so normalize path
 file(TO_CMAKE_PATH "${CMAKE_PREFIX_PATH}" _cmake_CMAKE_PREFIX_PATH)
+
+set(_psi4_core_device_args)
+    # Only forward what's set as empty CMAKE_CUDA_ARCHITECTURES is an error and FindMAGMA skips its pkg-config lookup whenever MAGMA_ROOT_DIR is defined, even empty
+foreach(_var CMAKE_CUDA_HOST_COMPILER CMAKE_CUDA_ARCHITECTURES MAGMA_ROOT_DIR)
+    if(NOT "${${_var}}" STREQUAL "")
+        list(APPEND _psi4_core_device_args "-D${_var}:STRING=${${_var}}")
+    endif()
+endforeach()
 
 include(ExternalProject)
 ExternalProject_Add(psi4-core
@@ -270,8 +285,10 @@ ExternalProject_Add(psi4-core
            qcengine_external
            qcmanybody_external
            openorbitaloptimizer_external
+           opentrustregion_external
            optking_external
            simint_external
+           cint_external
            libxc_external
            mdi_external
            brianqc_external
@@ -314,6 +331,7 @@ ExternalProject_Add(psi4-core
               -DCMAKE_INSTALL_MESSAGE=${CMAKE_INSTALL_MESSAGE}
               -DCMAKE_UNITY_BUILD=${psi4_CMAKE_UNITY_BUILD}
               -DCMAKE_UNITY_BUILD_BATCH_SIZE=${psi4_CMAKE_UNITY_BUILD_BATCH_SIZE}
+              -Dpsi4_l2intf_UNITY_BUILD_BATCH_SIZE=${psi4_l2intf_UNITY_BUILD_BATCH_SIZE}
               -Dpsi4_ENABLE_PRECOMPILE_HEADERS=${psi4_ENABLE_PRECOMPILE_HEADERS}
               -DPYMOD_INSTALL_LIBDIR=${PYMOD_INSTALL_LIBDIR}
               -DMAX_AM_ERI=${MAX_AM_ERI}
@@ -332,12 +350,14 @@ ExternalProject_Add(psi4-core
               -DENABLE_libefp=${ENABLE_libefp}
               -DENABLE_Einsums=${ENABLE_Einsums}
               -DENABLE_simint=${ENABLE_simint}
+              -DENABLE_cint=${ENABLE_cint}
               -DENABLE_gdma=${ENABLE_gdma}
               -DENABLE_PCMSolver=${ENABLE_PCMSolver}
               -DENABLE_mdi=${ENABLE_mdi}
               -DENABLE_BrianQC=${ENABLE_BrianQC}
               -DENABLE_OpenOrbitalOptimizer=${ENABLE_OpenOrbitalOptimizer}
               -DENABLE_OPENMP=${ENABLE_OPENMP}
+              -DENABLE_OpenTrustRegion=${ENABLE_OpenTrustRegion}
               -DTargetLAPACK_DIR=${TargetLAPACK_DIR}
               -DTargetHDF5_DIR=${TargetHDF5_DIR}
               -DEigen3_DIR=${Eigen3_DIR}
@@ -351,13 +371,16 @@ ExternalProject_Add(psi4-core
               -Dgdma_DIR=${gdma_DIR}
               -DLibint2_DIR=${Libint2_DIR}
               -DOpenOrbitalOptimizer_DIR=${OpenOrbitalOptimizer_DIR}
+              -DOpenTrustRegion_DIR=${OpenTrustRegion_DIR}
               -DPCMSolver_DIR=${PCMSolver_DIR}
               -Dmdi_DIR=${mdi_DIR}
               -Dpybind11_DIR=${pybind11_DIR}
               -DIntegratorXX_DIR=${IntegratorXX_DIR}
+              -DExchCXX_DIR=${ExchCXX_DIR}
               -Dgauxc_DIR=${gauxc_DIR}
               -Dpylibefp_DIR=${pylibefp_DIR}
               -Dsimint_DIR=${simint_DIR}
+              -Dcint_DIR=${cint_DIR}
               -DLibxc_DIR=${Libxc_DIR}
               -DBrianQC_DIR=${BrianQC_DIR}
               -DFortran_ENABLED=${Fortran_ENABLED}
@@ -372,10 +395,16 @@ ExternalProject_Add(psi4-core
               -DOpenMP_iomp5_LIBRARY=${OpenMP_iomp5_LIBRARY}
               -DOpenMP_libiomp5md_LIBRARY=${OpenMP_libiomp5md_LIBRARY}
               -DOpenMP_pthread_LIBRARY=${OpenMP_pthread_LIBRARY}
+              -DCUDAToolkit_ROOT=${CUDAToolkit_ROOT}
+              -DCUDAToolkit_rt_LIBRARY=${CUDAToolkit_rt_LIBRARY}
+              -DMAGMA_INCLUDE_DIR=${MAGMA_INCLUDE_DIR}
+              -DMAGMA_LIBRARY=${MAGMA_LIBRARY}
+              -DCMAKE_EXE_LINKER_FLAGS=${CMAKE_EXE_LINKER_FLAGS}
               -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
               -DENABLE_CYTHONIZE=${ENABLE_CYTHONIZE}
               -Dpsi4_SHGSHELL_ORDERING=${psi4_SHGSHELL_ORDERING}
    CMAKE_CACHE_ARGS -DCMAKE_PREFIX_PATH:PATH=${_cmake_CMAKE_PREFIX_PATH}
+              ${_psi4_core_device_args}
               -DCMAKE_C_COMPILER_ARG1:STRING=${CMAKE_C_COMPILER_ARG1}
               -DCMAKE_CXX_COMPILER_ARG1:STRING=${CMAKE_CXX_COMPILER_ARG1}
               -DCMAKE_Fortran_COMPILER_ARG1:STRING=${CMAKE_Fortran_COMPILER_ARG1}

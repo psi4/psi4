@@ -18,6 +18,13 @@ __all__ = [
     "uusing",
     "ctest_labeler",
     "ctest_runner",
+    "orbital_optimizer_combinations",
+    "first_order_optimizer_combinations",
+    "second_order_optimizer_combinations",
+    "internal_and_ooootr_combinations",
+    "orbital_optimizer_setenv",
+    "integral_package_combinations",
+    "integral_package_setenv",
 ]
 
 
@@ -127,9 +134,12 @@ _programs = {
     "einsums": psi4.addons("einsums"),
     "pyeinsums": which_import("einsums", return_bool=True),
     "gauxc": psi4.addons("gauxc"),
+    "gauxc_cpu": psi4.addons("gauxc"),
     "gauxc_gpu": psi4.addons("gauxc_gpu"),
     "ooo": psi4.addons("ooo"),
     "pandas": which_import("pandas", return_bool=True),
+    "otr": psi4.addons("otr"),
+    "cint": psi4.addons("cint"),
     "cuda_cc8": (cc := nvidia_compute_capability()) is not None and cc[1] >= (8, 0),
     "cuda": (cc := nvidia_compute_capability()) is not None,
 }
@@ -169,6 +179,8 @@ def _using(program: str) -> None:
 
         if program == "qcmanybody":
             all_marks = (skip, general, particular, getattr(pytest.mark, "nbody"))
+        elif program in ["gauxc_cpu", "gauxc_gpu"]:
+            all_marks = (skip, general, particular, getattr(pytest.mark, "gauxc"))
         else:
             all_marks = (skip, general, particular)
         _using_cache[program] = [_compose_decos(all_marks), all_marks]
@@ -202,6 +214,33 @@ def using(program: str) -> List:
     return _using_cache[program][1]
 
 
+def using_gauxc_gpu(min_compute_capability=None):
+    """Marks for tests requiring GPU-enabled GauXC and a visible Nvidia GPU."""
+    compute_capability = nvidia_compute_capability()
+    has_gpu = compute_capability is not None or is_nvidia_gpu_present()
+    has_capability = min_compute_capability is None or (
+        compute_capability is not None and compute_capability >= min_compute_capability
+    )
+    skip = pytest.mark.skipif(
+        not has_program("gauxc_gpu") or not has_gpu or not has_capability,
+        reason="GauXC GPU tests require GPU-enabled GauXC and a suitable Nvidia GPU",
+    )
+    return (*using("gauxc"), skip, pytest.mark.gauxc_gpu)
+
+
+#: For ctests that cross-check an alternate two-electron integral package against the default. The default case
+#: leaves INTEGRAL_PACKAGE alone, so a CI lane that changes the default still tests it.
+integral_package_combinations = pytest.mark.parametrize("intpkg", [
+    pytest.param(None, id="default"),
+    pytest.param("libcint", id="libcint", marks=using("cint")),
+])
+
+
+def integral_package_setenv(intpkg):
+    """Environment flags for one entry of :data:`integral_package_combinations`."""
+    return ["_PSI4_USE_LIBCINT"] if intpkg == "libcint" else None
+
+
 def ctest_labeler(labels: str):
     """Apply each label in ``labels`` as PyTest marks. Also adds "psi" and "cli" marks.
 
@@ -223,6 +262,58 @@ def ctest_labeler(labels: str):
 hardware_nvidia_gpu = pytest.mark.skipif(
     True,  #is_nvidia_gpu_present() is False,
     reason='Psi4 not detecting Nvidia GPU via `nvidia-smi`. Install one')
+
+
+#: The six meaningful combinations of orbital optimizer packages. ORBITAL_OPTIMIZER_PACKAGE
+#: drives the first-order iterations; SECOND_ORDER_ORBITAL_OPTIMIZER_PACKAGE takes over once
+#: SOSCF turns second-order iterations on, so it is only meaningful when SOSCF is true.
+orbital_optimizer_combinations = pytest.mark.parametrize("oopkg,soopkg", [
+    pytest.param(None,  None,     id="internal"),
+    pytest.param("ooo", None,     id="ooo", marks=using("ooo")),
+    pytest.param(None,  "soscf",  id="internal-soscf"),
+    pytest.param(None,  "otr",    id="internal-otr", marks=using("otr")),
+    pytest.param("ooo", "soscf",  id="ooo-soscf", marks=using("ooo")),
+    pytest.param("ooo", "otr",    id="ooo-otr", marks=[*using("ooo"), *using("otr")]),
+])
+
+
+#: For tests whose method rules out second-order convergence altogether -- a VV10 or
+#: meta-GGA functional, say -- so that only the first-order package is worth varying.
+first_order_optimizer_combinations = pytest.mark.parametrize("oopkg,soopkg", [
+    pytest.param(None,  None, id="internal"),
+    pytest.param("ooo", None, id="ooo", marks=using("ooo")),
+])
+
+
+#: For tests that turn |scf__soscf| on themselves, so only the two packages are worth
+#: varying. Unlike the six-way, this never runs a first-order-only case.
+second_order_optimizer_combinations = pytest.mark.parametrize("oopkg,soopkg", [
+    pytest.param(None,  None,  id="internal-soscf"),
+    pytest.param("ooo", None,  id="ooo-soscf", marks=using("ooo")),
+    pytest.param(None,  "otr", id="internal-otr", marks=using("otr")),
+    pytest.param("ooo", "otr", id="ooo-otr", marks=[*using("ooo"), *using("otr")]),
+])
+
+
+#: For expensive downstream tests -- gradients, hessians, finite differences -- where the
+#: optimizer only sets up the SCF reference and the full cross-product is not worth the
+#: runtime. A baseline and one configuration exercising both add-ons at once.
+internal_and_ooootr_combinations = pytest.mark.parametrize("oopkg,soopkg", [
+    pytest.param(None,  None,  id="internal"),
+    pytest.param("ooo", "otr", id="ooo-otr", marks=[*using("ooo"), *using("otr")]),
+])
+
+
+def orbital_optimizer_setenv(oopkg, soopkg):
+    """Environment flags for one entry of :data:`orbital_optimizer_combinations`."""
+    setenv = []
+    if oopkg == "ooo":
+        setenv.append("_PSI4_USE_OOPKG")
+    if soopkg == "soscf":
+        setenv.append("_PSI4_USE_SOSCF")
+    elif soopkg == "otr":
+        setenv.append("_PSI4_USE_OTRPKG")
+    return setenv or None
 
 
 def ctest_runner(inputdatloc, *, extra_infiles: List = None, outfiles: List = None, setenv: List = None):
@@ -279,5 +370,14 @@ def ctest_runner(inputdatloc, *, extra_infiles: List = None, outfiles: List = No
         command = [sys.executable, psi4.executable, inputdat]
     _, output = execute(command, infiles_with_contents, outfiles, environment=env, scratch_messy=False)
 
-    success = output["proc"].poll() == 0
-    assert success, output["stdout"] + output["stderr"]
+    retcode = output["proc"].poll()
+    success = retcode == 0
+    if not success:
+        # Report the return code, not just the streams. A crash before Psi4 prints anything
+        # -- an illegal instruction in a linked add-on, say -- leaves stdout and stderr empty,
+        # and then the return code is the only clue there is.
+        report = f"psi4 exited {retcode}"
+        if retcode is not None and retcode < 0:
+            report += f" (killed by signal {-retcode})"
+        report += "\n\n=== stdout ===\n" + output["stdout"] + "\n=== stderr ===\n" + output["stderr"]
+    assert success, report
