@@ -68,6 +68,8 @@ class DensityFunctionalIntegratorManager {
     virtual ~DensityFunctionalIntegratorManager() = default;
     void set_D(std::vector<SharedMatrix> Dvec);
     /// Supply occupied orbitals to integrations that require more than the density.
+    /// Unlike set_D, the coefficients must already be in the C1/AO basis; no USO->AO
+    /// transform is performed, and a non-C1 input is rejected.
     virtual void set_Cocc(std::vector<SharedMatrix> Coccvec);
     virtual void initialize() = 0;
     virtual void print_header() const = 0;

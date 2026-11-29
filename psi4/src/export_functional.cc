@@ -300,7 +300,7 @@ void export_functional(py::module &m) {
 
     py::class_<DensityFunctionalIntegratorDispatcher, std::shared_ptr<DensityFunctionalIntegratorDispatcher>>(m, "DensityFunctionalIntegratorDispatcher",
       "A list of integrators. If one fails, fallback to the next.")
-        .def("functional", &DensityFunctionalIntegratorDispatcher::functional, "Returns the interal superfunctional.")
+        .def("functional", &DensityFunctionalIntegratorDispatcher::functional, "Returns the internal superfunctional.")
         .def("collocation_size", &DensityFunctionalIntegratorDispatcher::collocation_size, "Returns the maximum number of doubles stored as basis functions and their derivatives evaluated on the grid.")
         .def("quadrature_values", &DensityFunctionalIntegratorDispatcher::quadrature_values, "Returns the quadrature values.")
         .def("build_collocation_cache", &DensityFunctionalIntegratorDispatcher::build_collocation_cache,
