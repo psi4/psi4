@@ -228,8 +228,7 @@ def _write_molden(
     (Da and Db) return the SO density and must be transformed to the MO basis
     to use with this function.
 
-    .. versionadded:: 0.5
-       *wfn* parameter passed explicitly
+    .. versionadded:: 1.4
 
     :returns: None
 
