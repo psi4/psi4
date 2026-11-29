@@ -1202,12 +1202,43 @@ monomer densities by each other. The dispersion terms are uncoupled, as in
 SAPT0 energies. The exchange-dispersion term without the :math:`S^2`
 approximation is not available.
 
-For SAPT(DFT), only the monomer properties and the first-order terms are
-computed, named without the intramonomer order: ``POL1,R``, ``EXCH1(S^2)`` and
-``EXCH1``. The second-order expressions of [Tyrcha:2026:arXiv]_ take the change
-of the monomer Fock operators in the field with the Hartree--Fock kernel. For
-Kohn--Sham monomers, that misses the derivatives of the induction and
-dispersion energies, by about 1% for PBE0 against finite differences.
+For SAPT(DFT), the terms are named without the intramonomer order, e.g.,
+``POL1,R``, ``EXCH1``, ``IND2,R``, ``EXCH-IND2,R(S^2)`` and ``DISP2,U``; the
+totals ``IND``, ``DISP`` and ``TOTAL`` keep their names. Its second-order terms
+are approximate:
+
+.. warning:: The second-order expressions of [Tyrcha:2026:arXiv]_ were derived
+   for Hartree--Fock monomers. Their field derivatives need the change of the
+   monomer Fock operators in the field, which moves the orbital energies in the
+   amplitudes, and for the coupled induction terms (``,R``) also the change of
+   the orbital Hessian of the coupled-perturbed equations. The expressions
+   build both with the Hartree--Fock kernel: Coulomb and the full exact
+   exchange. With Kohn--Sham monomers, the Fock operator changes with the
+   functional's fraction of exact exchange and the exchange-correlation kernel
+   instead, and the orbital Hessian also with the third functional derivative
+   of the exchange-correlation energy. So for SAPT(DFT), every second-order
+   term, and with them ``IND``, ``DISP`` and ``TOTAL``, approximates the
+   derivative of its energy. For the dipole of He--H2 with PBE0 monomers (no
+   GRAC shifts), each second-order term is 0.5--1% off its finite-difference
+   derivative, while the first-order terms agree to about :math:`10^{-7}`
+   a.u. The monomer properties and the first-order terms are not affected: the
+   first-order terms need only the response of the orbitals to the field, which
+   comes from coupled-perturbed Kohn--Sham equations with the
+   exchange-correlation kernel. GRAC shifts make the first-order terms
+   approximate too, since the monomer determinants are optimized with the
+   GRAC-modified potential while the orbital Hessian of the coupled-perturbed
+   equations is the analytic derivative of the unmodified functional; GRAC is
+   still advised for Kohn--Sham monomers, because density functional
+   approximations behave unphysically at long range.
+
+   The dispersion terms are uncoupled, as for SAPT0: the derivatives of the
+   dispersion and exchange-dispersion energies with the uncoupled Kohn--Sham
+   amplitudes, ``Disp2,u`` and ``Exch-Disp2,u`` in the SAPT(DFT) output.
+   SAPT(DFT) energies use the coupled dispersion, and an exchange-dispersion
+   estimated as |sapt__sapt_dft_exch_disp_scale_scheme| sets. So ``DISP`` and
+   ``TOTAL`` of SAPT(DFT) are not the derivatives of :psivar:`SAPT DISP ENERGY`
+   and :psivar:`SAPT TOTAL ENERGY`, as they are for SAPT0, but of the same sums
+   with the uncoupled dispersion terms.
 
 SAPT properties need closed-shell monomers, RHF for SAPT0 and RKS for
 SAPT(DFT), and all electrons: |globals__freeze_core| must be false. The
@@ -1216,7 +1247,8 @@ the monomer SCF computations (|globals__scf_type|, ``DF`` by default). The
 coupled-perturbed equations are converged to |sapt__cphf_r_convergence|, which
 for properties defaults to :math:`10^{-10}`, since their error enters the
 properties linearly. The second-order terms use three-index integrals fitted
-in |sapt__df_basis_sapt| and keep them in memory for both monomers, together
+in |sapt__df_basis_sapt|, for SAPT(DFT) too, whose dispersion energy is fitted
+in |dfmp2__df_basis_mp2|. They keep them in memory for both monomers, together
 with the dispersion amplitudes and their denominators and one more array of
 the same size. The output prints these
 sizes, and the computation stops if they exceed the memory given to |PSIfour|.

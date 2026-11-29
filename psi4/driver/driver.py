@@ -719,7 +719,7 @@ def properties(*args, **kwargs):
     | sapt0              | 0th-order SAPT, interaction-induced           | RHF            | dipole, quadrupole, multipole(n), esp_at_nuclei,              |
     |                    | properties :ref:`[manual] <sec:saptprop>`     |                | mulliken_charges, lowdin_charges                              |
     +--------------------+-----------------------------------------------+----------------+---------------------------------------------------------------+
-    | sapt(dft)          | SAPT upon KS reference, interaction-induced   | RKS            | as sapt0, first-order terms only                              |
+    | sapt(dft)          | SAPT upon KS reference, interaction-induced   | RKS            | as sapt0; second-order terms approximate                      |
     |                    | properties :ref:`[manual] <sec:saptprop>`     |                |                                                               |
     +--------------------+-----------------------------------------------+----------------+---------------------------------------------------------------+
 

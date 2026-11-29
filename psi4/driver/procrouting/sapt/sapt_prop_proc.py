@@ -55,8 +55,28 @@ __all__ = ["run_sapt_property"]
 # properties are first derivatives, so the CPSCF error enters them linearly.
 _PROPERTY_CPHF_R_CONVERGENCE = 1.0e-10
 
+# The second-order expressions (propSAPT v0.5.0) were derived for Hartree-Fock monomers.
+# With Kohn-Sham monomers, the field change of the Fock operators needs Coulomb, the
+# functional's exact exchange and the XC kernel; that of the CPKS orbital Hessian also
+# the third functional derivative of the XC energy. The finite-field check of He-H2 PBE0
+# (no GRAC) put each second-order term 0.5-1% off, the first-order ones about 1e-7 a.u.
+_SAPT_DFT_WARNING = """\
+   Warning: with Kohn-Sham monomers, the second-order terms (IND2, EXCH-IND2, DISP2,
+   EXCH-DISP2 and the totals IND, DISP and TOTAL) are approximate. Their expressions,
+   derived for Hartree-Fock monomers, build the field change of the monomer Fock operators,
+   and for the coupled (,R) terms that of the CPKS orbital Hessian, with the Hartree-Fock
+   kernel: full exact exchange and no exchange-correlation kernel. For He-H2 with PBE0,
+   each term misses the field derivative of its energy by 0.5-1%. The monomer values and
+   the first-order terms are not affected. With GRAC shifts, the first-order terms are
+   approximate too: the SCF uses the GRAC-modified potential, the CPKS Hessian the kernel
+   of the unmodified functional.
+   The dispersion terms are uncoupled: DISP and TOTAL derive from Disp2,u + Exch-Disp2,u,
+   not from SAPT DISP ENERGY and SAPT TOTAL ENERGY, which use the coupled dispersion.
 
-def _term_labels(name: str, second_order: bool, coupled: bool, sinf: bool) -> list:
+"""
+
+
+def _term_labels(name: str, coupled: bool, sinf: bool) -> list:
     """QCVariable labels of the property terms that are computed.
 
     The first-order polarization term is the derivative of the electrostatic energy,
@@ -64,7 +84,8 @@ def _term_labels(name: str, second_order: bool, coupled: bool, sinf: bool) -> li
     intramonomer correlation order, 0, as the second index; SAPT(DFT) terms do not.
     Both exchange-induction variants are suffixed, (S^2) and (S^INF); the dispersion is
     uncoupled, ",U". The totals IND, DISP and TOTAL are named after Psi4's SAPT energy
-    classes, whose derivatives they are.
+    classes, whose derivatives they are for SAPT0 (for SAPT(DFT), see
+    ``_SAPT_DFT_WARNING``).
 
     Returns
     -------
@@ -78,8 +99,6 @@ def _term_labels(name: str, second_order: bool, coupled: bool, sinf: bool) -> li
         ("x1_exch,r_S2", f"EXCH{first}(S^2)", True),
         ("x1_exch,r", f"EXCH{first}", True),
     ]
-    if not second_order:
-        return labels
 
     # propSAPT's keys of the coupled (",r") and the uncoupled ("") induction amplitudes
     modes = ([(",r", ",R")] if coupled else []) + [("", ",U")]
@@ -95,7 +114,10 @@ def _term_labels(name: str, second_order: bool, coupled: bool, sinf: bool) -> li
     return labels
 
 
-def _print_header(name: str, properties: list, second_order: bool, coupled: bool, sinf: bool):
+def _print_header(name: str, properties: list, coupled: bool, sinf: bool):
+    """Prints the banner and the algorithm, and for SAPT(DFT) the warning that its
+    second-order terms are approximate: where and why."""
+
     core.print_out("\n")
     core.print_out("         ---------------------------------------------------------\n")
     core.print_out("         " + "SAPT Interaction-Induced Properties".center(58) + "\n")
@@ -108,15 +130,11 @@ def _print_header(name: str, properties: list, second_order: bool, coupled: bool
     core.print_out(f"   Properties              {', '.join(properties)}\n")
     core.print_out(f"   JK Algorithm            {core.get_global_option('SCF_TYPE'):>12s}\n")
     core.print_out(f"   CPHF R Convergence      {core.get_option('SAPT', 'CPHF_R_CONVERGENCE'):12.3e}\n")
-    core.print_out(f"   Second Order            {str(second_order):>12s}\n")
-    if second_order:
-        core.print_out(f"   Coupled Induction       {str(coupled):>12s}\n")
-        core.print_out(f"   S^inf Exch-Ind          {str(sinf):>12s}\n")
+    core.print_out(f"   Coupled Induction       {str(coupled):>12s}\n")
+    core.print_out(f"   S^inf Exch-Ind          {str(sinf):>12s}\n")
     core.print_out("\n")
-    if not second_order:
-        core.print_out(
-            "   The second-order properties are computed for SAPT0 only: with Kohn-Sham monomers, their\n"
-            "   expressions are not yet the field derivatives of the induction and dispersion energies.\n\n")
+    if name == "sapt(dft)":
+        core.print_out(_SAPT_DFT_WARNING)
 
 
 def _check_memory(wfn_A: core.Wavefunction, wfn_B: core.Wavefunction, df_basis: core.BasisSet):
@@ -166,14 +184,14 @@ def run_sapt_property(name, **kwargs):
 
     The monomer wavefunctions are computed in the dimer-centered basis, as in
     :py:func:`~psi4.driver.procrouting.sapt.sapt_proc.run_sapt_dft`. For every property
-    linear in the one-particle density, the monomer values and the first-order
-    polarization and exchange terms are set as QCVariables
-    ``SAPT <TERM> <PROPERTY>``, with the parts of monomers A and B suffixed ``- A`` and
-    ``- B``. For SAPT0, so are the second-order terms: induction and exchange-induction
-    with the uncoupled induction amplitudes, and with the coupled ones unless
-    COUPLED_INDUCTION is false, S^2 and, with DO_IND_EXCH_SINF, S^inf; uncoupled
+    linear in the one-particle density, the monomer values and the property terms are
+    set as QCVariables ``SAPT <TERM> <PROPERTY>``, with the parts of monomers A and B
+    suffixed ``- A`` and ``- B``: first-order polarization and exchange; induction and
+    exchange-induction with the uncoupled induction amplitudes, and with the coupled ones
+    unless COUPLED_INDUCTION is false, S^2 and, with DO_IND_EXCH_SINF, S^inf; uncoupled
     dispersion and S^2 exchange-dispersion; and the totals IND, DISP and TOTAL, as the
-    SAPT energy classes. The SAPT interaction energy is computed too.
+    SAPT energy classes. For SAPT(DFT), the second-order terms are approximate (see
+    ``_SAPT_DFT_WARNING``). The SAPT interaction energy is computed too.
     """
 
     name = name.lower()
@@ -210,10 +228,6 @@ def run_sapt_property(name, **kwargs):
     cphf_conv = core.get_option("SAPT", "CPHF_R_CONVERGENCE")
     maxiter = core.get_option("SAPT", "MAXITER")
 
-    # The second-order terms are SAPT0 only: with Kohn-Sham monomers, propSAPT v0.5.0's
-    # expressions take the field change of the Fock operator with the HF kernel, and miss
-    # the finite-field derivatives of the induction and dispersion energies by about 1%.
-    second_order = name == "sapt0"
     coupled = core.get_option("SAPT", "COUPLED_INDUCTION")
     sinf = core.get_option("SAPT", "DO_IND_EXCH_SINF")
 
@@ -248,7 +262,7 @@ def run_sapt_property(name, **kwargs):
         core.set_variable("SAPT DFT GRAC SHIFT A", mon_a_shift)  # P::e SAPT
         core.set_variable("SAPT DFT GRAC SHIFT B", mon_b_shift)  # P::e SAPT
 
-    _print_header(name, properties, second_order, coupled, sinf)
+    _print_header(name, properties, coupled, sinf)
 
     # Monomer wavefunctions in the dimer-centered basis, sharing one J/K object
     core.IO.set_default_namespace("dimer")
@@ -285,13 +299,11 @@ def run_sapt_property(name, **kwargs):
     sapt_jk = wfn_B.jk()
     wfn_A.set_jk(sapt_jk)
 
-    # Fitting basis of the second-order terms, as for the SAPT0 energy
-    df_basis = None
-    if second_order:
-        df_basis = core.BasisSet.build(sapt_dimer, "DF_BASIS_SAPT", core.get_global_option("DF_BASIS_SAPT"), "RIFIT",
-                                       core.get_global_option("BASIS"))
-        dimer_wfn.set_basisset("DF_BASIS_SAPT", df_basis)
-        _check_memory(wfn_A, wfn_B, df_basis)
+    # Fitting basis of the second-order terms, as for the SAPT0 energy, for SAPT(DFT) too
+    df_basis = core.BasisSet.build(sapt_dimer, "DF_BASIS_SAPT", core.get_global_option("DF_BASIS_SAPT"), "RIFIT",
+                                   core.get_global_option("BASIS"))
+    dimer_wfn.set_basisset("DF_BASIS_SAPT", df_basis)
+    _check_memory(wfn_A, wfn_B, df_basis)
 
     # Property terms
     core.timer_on("SAPT properties: Properties")
@@ -299,15 +311,7 @@ def run_sapt_property(name, **kwargs):
     components, quantities = build_operators(properties, wfn_A.basisset(), sapt_dimer)
     cache = build_prop_cache(wfn_A, wfn_B, sapt_jk, df_basis)
     operators = [c.matrix for c in components]
-    terms = property_terms(cache,
-                           operators,
-                           wfn_A,
-                           wfn_B,
-                           cphf_conv,
-                           maxiter,
-                           coupled=coupled,
-                           sinf=sinf,
-                           second_order=second_order)
+    terms = property_terms(cache, operators, wfn_A, wfn_B, cphf_conv, maxiter, coupled=coupled, sinf=sinf)
 
     # monomer values with their nuclear parts
     charges_A = np.array([monomerA.Z(atom) for atom in range(monomerA.natom())])
@@ -316,13 +320,15 @@ def run_sapt_property(name, **kwargs):
         ("MONOMER A", terms["x0_A"] + np.array([c.nuclear(charges_A) for c in components])),
         ("MONOMER B", terms["x0_B"] + np.array([c.nuclear(charges_B) for c in components])),
     ]
-    for key, label, has_parts in _term_labels(name, second_order, coupled, sinf):
+    for key, label, has_parts in _term_labels(name, coupled, sinf):
         rows.append((label, terms[key]))
         if has_parts:
             rows.append((f"{label} - A", terms[f"{key}_A"]))
             rows.append((f"{label} - B", terms[f"{key}_B"]))
 
     core.print_out("\n  ==> Interaction-Induced Properties <==\n")
+    if name == "sapt(dft)":
+        core.print_out("\n   Warning: the second-order SAPT(DFT) terms are approximate, see ==> Algorithm <==.\n")
     for quantity in quantities:
         _print_property(quantity, rows)
 

@@ -1798,33 +1798,52 @@ PSI Variables by Alpha
    SAPT EXCH-IND20,U(S^2) prop
    SAPT EXCH-IND20,R(S^INF) prop
    SAPT EXCH-IND20,U(S^INF) prop
+   SAPT IND2,R prop
+   SAPT IND2,R prop - A
+   SAPT IND2,R prop - B
+   SAPT IND2,U prop
+   SAPT IND2,U prop - A
+   SAPT IND2,U prop - B
+   SAPT EXCH-IND2,R(S^2) prop
+   SAPT EXCH-IND2,U(S^2) prop
+   SAPT EXCH-IND2,R(S^INF) prop
+   SAPT EXCH-IND2,U(S^INF) prop
 
-   An induction-classified SAPT0 interaction-induced property term [a.u.] of
+   An induction-classified SAPT interaction-induced property term [a.u.] of
    the property *prop* (see :psivar:`SAPT MONOMER A prop`), the derivative of
    the coupled (``,R``) or uncoupled (``,U``) induction or exchange-induction
-   energy. The ``- A`` and ``- B`` parts come from the density changes of
-   monomers A and B and sum to the term. See :ref:`sec:saptprop`.
+   energy, for SAPT0 (``20``) or SAPT(DFT) (``2``). For SAPT(DFT), it is an
+   approximation to that derivative. The ``- A`` and ``- B`` parts come from
+   the density changes of monomers A and B and sum to the term. See
+   :ref:`sec:saptprop`.
 
 .. psivar:: SAPT DISP20,U prop
    SAPT DISP20,U prop - A
    SAPT DISP20,U prop - B
    SAPT EXCH-DISP20,U(S^2) prop
+   SAPT DISP2,U prop
+   SAPT DISP2,U prop - A
+   SAPT DISP2,U prop - B
+   SAPT EXCH-DISP2,U(S^2) prop
 
-   A dispersion-classified SAPT0 interaction-induced property term [a.u.] of
+   A dispersion-classified SAPT interaction-induced property term [a.u.] of
    the property *prop* (see :psivar:`SAPT MONOMER A prop`), the derivative of
-   the uncoupled dispersion or exchange-dispersion energy. The ``- A`` and
-   ``- B`` parts come from the density changes of monomers A and B and sum to
-   the term. See :ref:`sec:saptprop`.
+   the uncoupled dispersion or exchange-dispersion energy, for SAPT0 (``20``)
+   or SAPT(DFT) (``2``). For SAPT(DFT), it is an approximation to that
+   derivative. The ``- A`` and ``- B`` parts come from the density changes of
+   monomers A and B and sum to the term. See :ref:`sec:saptprop`.
 
 .. psivar:: SAPT IND prop
    SAPT DISP prop
    SAPT TOTAL prop
 
-   The induction and dispersion components and the total of the SAPT0
-   interaction-induced property *prop* [a.u.] (see
+   The induction and dispersion components and the total of the SAPT0 or
+   SAPT(DFT) interaction-induced property *prop* [a.u.] (see
    :psivar:`SAPT MONOMER A prop`). The total is the sum of the induction and
    dispersion components and of :psivar:`SAPT POL10,R prop` and
-   :psivar:`SAPT EXCH10 prop`. See :ref:`sec:saptprop`.
+   :psivar:`SAPT EXCH10 prop` (``POL1,R`` and ``EXCH1`` for SAPT(DFT)). For
+   SAPT(DFT), all three are approximate, and the dispersion component is
+   uncoupled, unlike :psivar:`SAPT DISP ENERGY`. See :ref:`sec:saptprop`.
 
 
 .. psivar:: SCF ITERATIONS

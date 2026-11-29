@@ -1,8 +1,8 @@
 """
 Interaction-induced one-electron properties of dimers from SAPT0 and SAPT(DFT),
 ``psi4.properties("sapt0" | "sapt(dft)")``: the monomer values, the first-order
-polarization and exchange terms and, for SAPT0, the second-order induction,
-exchange-induction, dispersion and exchange-dispersion terms with the totals.
+polarization and exchange terms, and the second-order induction, exchange-induction,
+dispersion and exchange-dispersion terms with the totals (approximate for SAPT(DFT)).
 
 The reference values come from propSAPT v0.5.0 (https://github.com/btyrcha/propSAPT),
 whose terms of each operator component were assembled into these QCVariables; the port
@@ -449,6 +449,21 @@ REF_WATER_SAPTDFT = {
     'SAPT EXCH1 DIPOLE': [-0.026727751611, -0.0, -0.009967586018],
     'SAPT EXCH1 DIPOLE - A': [0.092118808655, 0.0, 0.001603920953],
     'SAPT EXCH1 DIPOLE - B': [-0.118846560266, -0.0, -0.011571506971],
+    'SAPT IND2,R DIPOLE': [0.053005100439, -0.0, 0.009230579343],
+    'SAPT IND2,R DIPOLE - A': [-0.018574726582, -0.0, 0.001516223572],
+    'SAPT IND2,R DIPOLE - B': [0.071579827021, 0.0, 0.007714355771],
+    'SAPT IND2,U DIPOLE': [0.049220371906, -0.0, 0.008885008859],
+    'SAPT IND2,U DIPOLE - A': [-0.017158291945, -0.0, 0.001374234015],
+    'SAPT IND2,U DIPOLE - B': [0.066378663852, 0.0, 0.007510774844],
+    'SAPT EXCH-IND2,R(S^2) DIPOLE': [-0.030540803464, -0.0, -0.004479717115],
+    'SAPT EXCH-IND2,U(S^2) DIPOLE': [-0.026728440153, -0.0, -0.004038637313],
+    'SAPT DISP2,U DIPOLE': [0.00220628781, 0.0, 0.001152896029],
+    'SAPT DISP2,U DIPOLE - A': [-0.01349081416, -0.0, 0.000338015675],
+    'SAPT DISP2,U DIPOLE - B': [0.01569710197, 0.0, 0.000814880354],
+    'SAPT EXCH-DISP2,U(S^2) DIPOLE': [-0.002331621555, -0.0, -0.000717776628],
+    'SAPT IND DIPOLE': [0.022464296975, -0.0, 0.004750862229],
+    'SAPT DISP DIPOLE': [-0.000125333745, 0.0, 0.000435119401],
+    'SAPT TOTAL DIPOLE': [0.145952598705, 0.0, 0.027466266577],
     'SAPT MONOMER A QUADRUPOLE': [[-5.264710148982, -0.0, 2.296178587363], [-0.0, -5.169764690645, -0.0],
                                   [2.296178587363, -0.0, -3.767674090673]],
     'SAPT MONOMER B QUADRUPOLE': [[-2.667477720181, 1e-12, 2.247806552181], [1e-12, -3.108287027381, 0.0],
@@ -470,7 +485,37 @@ REF_WATER_SAPTDFT = {
     'SAPT EXCH1 QUADRUPOLE - A': [[-0.18312790913, -0.0, -0.014314069336], [-0.0, 0.005006915246, 0.0],
                                   [-0.014314069336, 0.0, -0.004885386788]],
     'SAPT EXCH1 QUADRUPOLE - B': [[-0.29427153336, -0.0, -0.025681818863], [-0.0, -0.008678010839, -0.0],
-                                  [-0.025681818863, -0.0, 0.000672649414]]
+                                  [-0.025681818863, -0.0, 0.000672649414]],
+    'SAPT IND2,R QUADRUPOLE': [[0.140577682627, 0.0, 0.011706848553], [0.0, 0.008899233245, 0.0],
+                               [0.011706848553, 0.0, -0.000468449553]],
+    'SAPT IND2,R QUADRUPOLE - A': [[-0.016147310492, 0.0, -0.007600878506], [0.0, -0.004997178458, -0.0],
+                                   [-0.007600878506, -0.0, -0.006979681684]],
+    'SAPT IND2,R QUADRUPOLE - B': [[0.156724993119, 0.0, 0.019307727059], [0.0, 0.013896411702, 0.0],
+                                   [0.019307727059, 0.0, 0.006511232131]],
+    'SAPT IND2,U QUADRUPOLE': [[0.133645262381, 0.0, 0.012368053881], [0.0, 0.009434285224, 0.0],
+                               [0.012368053881, 0.0, 8.4808549e-05]],
+    'SAPT IND2,U QUADRUPOLE - A': [[-0.015629982598, 0.0, -0.006987845822], [0.0, -0.004609328809, 0.0],
+                                   [-0.006987845822, 0.0, -0.006445707403]],
+    'SAPT IND2,U QUADRUPOLE - B': [[0.14927524498, 0.0, 0.019355899704], [0.0, 0.014043614033, 0.0],
+                                   [0.019355899704, 0.0, 0.006530515952]],
+    'SAPT EXCH-IND2,R(S^2) QUADRUPOLE': [[-0.115157447227, -0.0, -0.005612380064], [-0.0, -0.00298975755, -0.0],
+                                         [-0.005612380064, -0.0, -0.000374031688]],
+    'SAPT EXCH-IND2,U(S^2) QUADRUPOLE': [[-0.105645267814, -0.0, -0.005244980614], [-0.0, -0.002927922684, -0.0],
+                                         [-0.005244980614, -0.0, -0.000557724992]],
+    'SAPT DISP2,U QUADRUPOLE': [[0.069171866387, 0.0, 0.002826254919], [0.0, -0.0011990484, 0.0],
+                                [0.002826254919, 0.0, -0.000621914544]],
+    'SAPT DISP2,U QUADRUPOLE - A': [[0.032247094469, -0.0, 0.001101593293], [-0.0, -0.000523424706, -0.0],
+                                    [0.001101593293, -0.0, 0.000760572047]],
+    'SAPT DISP2,U QUADRUPOLE - B': [[0.036924771918, 0.0, 0.001724661627], [0.0, -0.000675623694, 0.0],
+                                    [0.001724661627, 0.0, -0.001382486591]],
+    'SAPT EXCH-DISP2,U(S^2) QUADRUPOLE': [[-0.03414810026, -0.0, -0.003365545605], [-0.0, -0.000274015229, -0.0],
+                                          [-0.003365545605, -0.0, -0.000326317313]],
+    'SAPT IND QUADRUPOLE': [[0.0254202354, -0.0, 0.006094468489], [-0.0, 0.005909475695, -0.0],
+                            [0.006094468489, -0.0, -0.000842481241]],
+    'SAPT DISP QUADRUPOLE': [[0.035023766127, 0.0, -0.000539290686], [0.0, -0.001473063629, 0.0],
+                             [-0.000539290686, 0.0, -0.000948231856]],
+    'SAPT TOTAL QUADRUPOLE': [[-0.266193704805, 0.0, 0.055291246136], [0.0, 0.050340900553, 0.0],
+                              [0.055291246136, 0.0, 0.000444123348]]
 }
 REF_WATER_SAPTDFT_ENERGY = -0.004399083969
 
@@ -577,9 +622,10 @@ def test_sapt0_properties_uncoupled_he_h2():
 
 @pytest.mark.saptdft
 def test_saptdft_properties_water():
-    """SAPT(DFT) terms, which drop the order index of the intramonomer correlation. The
-    second-order terms are SAPT0 only: with Kohn-Sham monomers, propSAPT's expressions
-    are not the field derivatives of the induction and dispersion energies."""
+    """SAPT(DFT) terms, which drop the order index of the intramonomer correlation. With
+    Kohn-Sham monomers, the second-order terms approximate the field derivatives of their
+    energies (the Hartree-Fock kernel in the field change of the Fock operators), so their
+    references are propSAPT's values, not finite-field derivatives."""
 
     dimer = psi4.geometry(WATER_DIMER)
     psi4.set_options({
@@ -594,7 +640,9 @@ def test_saptdft_properties_water():
 
     _check_variables(REF_WATER_SAPTDFT, wfn)
     assert "SAPT POL10,R DIPOLE" not in wfn.variables()
-    assert not _second_order(wfn)
+    assert "SAPT IND20,R DIPOLE" not in wfn.variables()
+    # the S^inf exchange-induction terms only with DO_IND_EXCH_SINF
+    assert not [key for key in _second_order(wfn) if "(S^INF)" in key]
 
     # the energy is that of SAPT(DFT) without the delta HF correction
     assert compare_values(REF_WATER_SAPTDFT_ENERGY, energy, 8, "CURRENT ENERGY")

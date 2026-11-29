@@ -1083,7 +1083,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             exchange-induction. These are not available for ROHF, and
             the option is automatically false in this case. In all other cases,
             coupled induction is strongly recommended. Only turn it off if the
-            induction energy is not going to be used. For SAPT0
+            induction energy is not going to be used. For SAPT
             :ref:`interaction-induced properties <sec:saptprop>`, false skips
             the coupled induction and exchange-induction property terms, whose
             uncoupled counterparts are computed either way.
@@ -1091,8 +1091,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_bool("COUPLED_INDUCTION", true);
 
         /*- For SAPT0 or SAPT(DFT), compute the non-approximated second-order exchange-induction term.
-            For SAPT0 :ref:`interaction-induced properties <sec:saptprop>`, also compute its property
-            terms. !expert -*/
+            For :ref:`interaction-induced properties <sec:saptprop>`, also compute its property terms.
+            !expert -*/
         options.add_bool("DO_IND_EXCH_SINF", false);
 
         /*- For SAPT0 or SAPT(DFT), compute the non-approximated second-order exchange-dispersion term. !expert -*/

@@ -32,6 +32,15 @@ Ported from propSAPT v0.5.0 (https://github.com/btyrcha/propSAPT). A property te
 the derivative of a SAPT energy correction with respect to the strength of a field
 coupled to a one-electron operator, so the monomers relax in the field: each operator
 component needs the CPSCF amplitudes of both monomers.
+
+The first-order terms need only the orbital responses to the field, which come from each
+monomer's own CPSCF equations (``cphf_Hx``: CPKS with the XC kernel for Kohn-Sham
+monomers). The second-order terms also need the field change of the Fock operators in
+the occupied and virtual blocks (the ``X_A -> X_A + [W_A, C_A - C_A^\\dagger]_1`` terms
+here, ``gx_*`` in the exchange modules) and, for the coupled induction amplitudes, that
+of the orbital Hessian (``_ind2_r_terms``, ``u_ra_amplitudes``). The expressions, derived
+for Hartree-Fock monomers, build both with the Hartree-Fock kernel: full exact exchange
+and no XC kernel. That is exact for SAPT0 and an approximation for SAPT(DFT).
 """
 
 import time

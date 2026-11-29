@@ -35,6 +35,9 @@ one-electron operator; the contractions keep propSAPT's index strings. The dispe
 uncoupled. Orbital indices: a, b occupied and r, s virtual orbitals of monomers A and B.
 The S^inf term is not ported: propSAPT's is not yet the derivative of its energy
 (propSAPT issue #1).
+
+The field change of the Fock operators (``gx_*``) takes the Hartree-Fock kernel: exact
+for SAPT0, an approximation for SAPT(DFT) (see ``sapt_prop_terms``).
 """
 
 from functools import partial

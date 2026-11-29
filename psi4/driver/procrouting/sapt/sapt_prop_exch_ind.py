@@ -33,6 +33,10 @@ Ported from propSAPT v0.5.0 (https://github.com/btyrcha/propSAPT),
 exchange-induction energy with respect to the strength of a field coupled to a
 one-electron operator; the contractions keep propSAPT's index strings. Orbital indices:
 a, b occupied and r, s virtual orbitals of monomers A and B.
+
+The field change of the Fock operators (``gx_*``) and of the orbital Hessian take the
+Hartree-Fock kernel: exact for SAPT0, an approximation for SAPT(DFT) (see
+``sapt_prop_terms``).
 """
 
 from functools import partial
