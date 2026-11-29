@@ -2416,10 +2416,8 @@ std::string RadialGridMgr::MuraKnowlesHack(std::string scheme, int Z) {
 }
 
 void RadialGridMgr::makeRadialGrid(int n, std::string schemeName, double r[], double w[], double Rparam) {
-    // .at() throws std::out_of_range on an unregistered scheme in every build, and (unlike operator[])
-    // never inserts into the shared static map, which makeRadialGrid may read from an OpenMP region.
-
     // Get the polynomial roots in the "nice" interval.
+    //   .at() throws std::out_of_range on an unregistered scheme in every build
     radialschemes.at(schemeName).getRoots(n, r, w);
 
     // These are function pointers
