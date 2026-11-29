@@ -2074,6 +2074,7 @@ class RadialGridMgr {
 
    public:
     static std::string MuraKnowlesHack(std::string scheme, int Z);
+    static void validateScheme(const std::string &schemeName);
     static void makeRadialGrid(int n, std::string schemeName, double r[], double w[], double Rparam);
     static bool isOutermostFirst(int n, const double r[]);
 };
@@ -2413,6 +2414,15 @@ std::string RadialGridMgr::MuraKnowlesHack(std::string scheme, int Z) {
         return "MURA7";
     else
         return scheme;
+}
+
+void RadialGridMgr::validateScheme(const std::string &schemeName) {
+    // Redundant for usual Options path, check here for DFTGrid.build() API path before omp makeRadialGrid.
+    if (radialschemes.contains(schemeName)) return;
+    outfile->Printf("Unrecognized radial scheme %s! Registered schemes are:", schemeName.c_str());
+    for (const auto &kv : radialschemes) outfile->Printf(" %s", kv.first.c_str());
+    outfile->Printf("\n");
+    throw PSIEXCEPTION("Unrecognized radial scheme!");
 }
 
 void RadialGridMgr::makeRadialGrid(int n, std::string schemeName, double r[], double w[], double Rparam) {
@@ -4276,6 +4286,7 @@ void DFTGrid::buildGridFromOptions(std::map<std::string, int> int_opts_map,
     opt.bs_radius_alpha = full_float_options["DFT_BS_RADIUS_ALPHA"];
     opt.pruning_alpha = full_float_options["DFT_PRUNING_ALPHA"];
     opt.radscheme = full_str_options["DFT_RADIAL_SCHEME"];
+    RadialGridMgr::validateScheme(opt.radscheme);
     opt.nucscheme = NuclearWeightMgr::WhichScheme(full_str_options["DFT_NUCLEAR_SCHEME"].c_str());
     opt.namedGrid = StandardGridMgr::WhichGrid(full_str_options["DFT_GRID_NAME"].c_str());
     opt.nradpts = full_int_options["DFT_RADIAL_POINTS"];
@@ -4346,6 +4357,7 @@ void PseudospectralGrid::buildGridFromOptions() {
     opt.bs_radius_alpha = options_.get_double("PS_BS_RADIUS_ALPHA");
     opt.pruning_alpha = options_.get_double("PS_PRUNING_ALPHA");
     opt.radscheme = options_.get_str("PS_RADIAL_SCHEME");
+    RadialGridMgr::validateScheme(opt.radscheme);
     opt.prunefunction = RadialPruneMgr::WhichPruneFunction(options_.get_str("PS_PRUNING_SCHEME").c_str());
     opt.nucscheme = NuclearWeightMgr::WhichScheme(options_.get_str("PS_NUCLEAR_SCHEME").c_str());
     opt.namedGrid = StandardGridMgr::WhichGrid(options_.get_str("PS_GRID_NAME").c_str());
