@@ -408,7 +408,6 @@ void AIOHandler::call_aio() {
 
             lock.unlock();
 
-            // each row is written in pieces of at most 2^24 doubles, so the buffer does not grow with col_length
             const size_t chunk = std::max<size_t>(1, std::min<size_t>(col_length, size_t(1) << 24));
             std::vector<double> buf(chunk, 0.0);
 
