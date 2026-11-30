@@ -281,14 +281,5 @@ std::shared_ptr<DensityFunctionalIntegratorManager> DensityFunctionalIntegratorD
   return nullptr;
 }
 
-std::shared_ptr<VBase> DensityFunctionalIntegratorDispatcher::psi_manager() const {
-  for (const auto& manager: managers_) {
-    if (auto vbase = dynamic_pointer_cast<VBase>(manager)) {
-      return vbase;
-    }
-  }
-  return nullptr;
-}
-
 }
 

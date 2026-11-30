@@ -316,8 +316,7 @@ void export_functional(py::module &m) {
                 if (auto internal = std::dynamic_pointer_cast<VBase>(manager)) return py::cast(internal);
                 return py::cast(manager);
             },
-            "name"_a, "Returns the initialized integration manager with this backend name, or None.")
-        .def("psi_manager", &DensityFunctionalIntegratorDispatcher::psi_manager, "Return the first Psi4-native IntegrationManager (VBase), if any.");
+            "name"_a, "Returns the initialized integration manager with this backend name, or None. Use 'internal' for the native VBase.");
 
     py::class_<RKSFunctions, std::shared_ptr<RKSFunctions>, PointFunctions>(m, "RKSFunctions", "docstring")
         .def(py::init<std::shared_ptr<BasisSet>, int, int>());
