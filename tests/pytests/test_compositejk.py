@@ -363,8 +363,7 @@ def test_j_algo_bp86(j_algo, k_algo, df_basis_scf, mols):
 
 
 def test_jk_compute_after_failed_compute(mols):
-    """A JK build that raises must turn its "JK: JK" timer off: the next compute() on the same object then
-    works instead of failing with "Timer JK: JK is already on."."""
+    """compute() works on a JK object whose previous compute() raised."""
 
     molecule = mols["h2o"]
     psi4.set_options({"scf_type": "dfdirj+cosx", "basis": "cc-pvdz"})

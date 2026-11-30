@@ -653,7 +653,7 @@ void JK::compute() {
     try {
         compute_JK();
     } catch (...) {
-        timer_off("JK: JK");  // a raising build must not leave the timer on for the next compute()
+        timer_off("JK: JK");
         throw;
     }
     timer_off("JK: JK");
