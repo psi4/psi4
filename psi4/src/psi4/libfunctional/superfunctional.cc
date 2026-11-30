@@ -653,9 +653,6 @@ void SuperFunctional::allocate() {
     if (needs_vv10_) {
         vv_values_["W0"] = std::make_shared<Vector>("W0", max_points_);
         vv_values_["KAPPA"] = std::make_shared<Vector>("KAPPA", max_points_);
-        vv_values_["GRID_WX"] = std::make_shared<Vector>("W_X_GRID", max_points_);
-        vv_values_["GRID_WY"] = std::make_shared<Vector>("W_Y_GRID", max_points_);
-        vv_values_["GRID_WZ"] = std::make_shared<Vector>("W_Z_GRID", max_points_);
     }
 }
 std::map<std::string, SharedVector>& SuperFunctional::compute_functional(
@@ -845,17 +842,12 @@ struct VV10LeftPoint {
     double phi = 0.0;
     double u = 0.0;
     double w = 0.0;
-    double xc = 0.0;
-    double yc = 0.0;
-    double zc = 0.0;
 };
 
 // Accumulate VV10 pair-kernel sums for one active left point over a right-grid tile.
-// Uses a single reciprocal per pair via the identities (with gs = g + gp, inv = 1 / (g * gp * gs)):
-//   1/g + 1/gs                       = gp * (gs + g) * inv
-//   w0/g + w0'/gp + (w0 + w0')/gs    = (w0 * gp * (gs + g) + w0' * g * (gs + gp)) * inv
+// Uses a single reciprocal per pair via the identity (with gs = g + gp, inv = 1 / (g * gp * gs)):
+//   1/g + 1/gs = gp * (gs + g) * inv
 // Positive prefactor r_pref[t] = +1.5 * w * rho avoids per-pair sign flips (phi subtracts).
-template <bool DoGrad>
 void accumulate_vv10_tile(VV10LeftPoint& lp, size_t count, const double* r_x, const double* r_y, const double* r_z,
                           const double* r_W0, const double* r_kappa, const double* r_pref) noexcept {
     const double lx = lp.x;
@@ -868,59 +860,24 @@ void accumulate_vv10_tile(VV10LeftPoint& lp, size_t count, const double* r_x, co
     double u = 0.0;
     double w = 0.0;
 
-    if constexpr (DoGrad) {
-        double xc = 0.0;
-        double yc = 0.0;
-        double zc = 0.0;
-#pragma omp simd reduction(+ : phi_neg, u, w, xc, yc, zc)
-        for (size_t t = 0; t < count; ++t) {
-            const double dx = lx - r_x[t];
-            const double dy = ly - r_y[t];
-            const double dz = lz - r_z[t];
-            const double R2 = dx * dx + dy * dy + dz * dz;
-
-            const double g = lw0 * R2 + lkappa;
-            const double gp = r_W0[t] * R2 + r_kappa[t];
-            const double gs = g + gp;
-            const double inv = 1.0 / (g * gp * gs);
-
-            const double pk = r_pref[t] * inv;
-            const double pk_inv = pk * inv;
-            const double t_left = gp * (gs + g);
-            const double t_right = g * (gs + gp);
-            const double tmp_u = pk_inv * t_left;
-            const double q = 2.0 * pk_inv * (lw0 * t_left + r_W0[t] * t_right);
-
-            phi_neg += pk;
-            u += tmp_u;
-            w += tmp_u * R2;
-            xc += q * dx;
-            yc += q * dy;
-            zc += q * dz;
-        }
-        lp.xc += xc;
-        lp.yc += yc;
-        lp.zc += zc;
-    } else {
 #pragma omp simd reduction(+ : phi_neg, u, w)
-        for (size_t t = 0; t < count; ++t) {
-            const double dx = lx - r_x[t];
-            const double dy = ly - r_y[t];
-            const double dz = lz - r_z[t];
-            const double R2 = dx * dx + dy * dy + dz * dz;
+    for (size_t t = 0; t < count; ++t) {
+        const double dx = lx - r_x[t];
+        const double dy = ly - r_y[t];
+        const double dz = lz - r_z[t];
+        const double R2 = dx * dx + dy * dy + dz * dz;
 
-            const double g = lw0 * R2 + lkappa;
-            const double gp = r_W0[t] * R2 + r_kappa[t];
-            const double gs = g + gp;
-            const double inv = 1.0 / (g * gp * gs);
+        const double g = lw0 * R2 + lkappa;
+        const double gp = r_W0[t] * R2 + r_kappa[t];
+        const double gs = g + gp;
+        const double inv = 1.0 / (g * gp * gs);
 
-            const double pk = r_pref[t] * inv;
-            const double tmp_u = (pk * (gp * (gs + g))) * inv;
+        const double pk = r_pref[t] * inv;
+        const double tmp_u = (pk * (gp * (gs + g))) * inv;
 
-            phi_neg += pk;
-            u += tmp_u;
-            w += tmp_u * R2;
-        }
+        phi_neg += pk;
+        u += tmp_u;
+        w += tmp_u * R2;
     }
 
     lp.phi -= phi_neg;
@@ -930,7 +887,7 @@ void accumulate_vv10_tile(VV10LeftPoint& lp, size_t count, const double* r_x, co
 
 void accumulate_vv10_right_block(std::vector<VV10LeftPoint>& active_left, size_t r_npoints, const double* r_x,
                                  const double* r_y, const double* r_z, const double* r_W0, const double* r_kappa,
-                                 const double* r_w, const double* r_rho, bool do_grad) noexcept {
+                                 const double* r_w, const double* r_rho) noexcept {
     alignas(64) double r_pref_tile[kVV10TileSize];
     for (size_t j0 = 0; j0 < r_npoints; j0 += kVV10TileSize) {
         const size_t count = std::min(kVV10TileSize, r_npoints - j0);
@@ -939,20 +896,8 @@ void accumulate_vv10_right_block(std::vector<VV10LeftPoint>& active_left, size_t
             r_pref_tile[t] = 1.5 * r_w[j0 + t] * r_rho[j0 + t];
         }
 
-        const double* tx = r_x + j0;
-        const double* ty = r_y + j0;
-        const double* tz = r_z + j0;
-        const double* tw0 = r_W0 + j0;
-        const double* tkappa = r_kappa + j0;
-
-        if (do_grad) {
-            for (auto& lp : active_left) {
-                accumulate_vv10_tile<true>(lp, count, tx, ty, tz, tw0, tkappa, r_pref_tile);
-            }
-        } else {
-            for (auto& lp : active_left) {
-                accumulate_vv10_tile<false>(lp, count, tx, ty, tz, tw0, tkappa, r_pref_tile);
-            }
+        for (auto& lp : active_left) {
+            accumulate_vv10_tile(lp, count, r_x + j0, r_y + j0, r_z + j0, r_W0 + j0, r_kappa + j0, r_pref_tile);
         }
     }
 }
@@ -1047,6 +992,9 @@ double SuperFunctional::compute_vv10_kernel(const std::map<std::string, SharedVe
                                             const std::vector<std::map<std::string, SharedVector>>& vv10_cache,
                                             std::shared_ptr<BlockOPoints> block, int npoints, bool do_grad) {
     // Kernel between left (*this) and right (vv10_cache) grids
+    if (do_grad) {
+        throw PSIEXCEPTION("SuperFunctional: VV10 analytic gradients are not implemented.");
+    }
 
     // Compute the vv10 cache in place
     const double l_thresh = 1.e-12;
@@ -1057,12 +1005,6 @@ double SuperFunctional::compute_vv10_kernel(const std::map<std::string, SharedVe
     double vv10_e = 0.0;
     double* v_rho = values_["V_RHO_A"]->pointer();
     double* v_gamma = values_["V_GAMMA_AA"]->pointer();
-    double* x_grid = vv_values_["GRID_WX"]->pointer();
-    double* y_grid = vv_values_["GRID_WY"]->pointer();
-    double* z_grid = vv_values_["GRID_WZ"]->pointer();
-    std::fill(x_grid, x_grid + l_npoints, 0.0);
-    std::fill(y_grid, y_grid + l_npoints, 0.0);
-    std::fill(z_grid, z_grid + l_npoints, 0.0);
 
     // Constants
     const double vv10_beta = vv10_beta_;
@@ -1106,7 +1048,7 @@ double SuperFunctional::compute_vv10_kernel(const std::map<std::string, SharedVe
         const double* r_w = r_block.at("W")->pointer();
         const double* r_rho = r_block.at("RHO")->pointer();
 
-        accumulate_vv10_right_block(active_left, r_npoints, r_x, r_y, r_z, r_W0, r_kappa, r_w, r_rho, do_grad);
+        accumulate_vv10_right_block(active_left, r_npoints, r_x, r_y, r_z, r_W0, r_kappa, r_w, r_rho);
     }
 
     for (const auto& lp : active_left) {
@@ -1124,12 +1066,6 @@ double SuperFunctional::compute_vv10_kernel(const std::map<std::string, SharedVe
         vv10_e += 0.5 * l_w[i] * rho * lp.phi;
         v_rho[i] += lp.phi + rho * (kappa_dn * lp.u + w0_drho * lp.w);
         v_gamma[i] += rho * w0_dgamma * lp.w;
-        if (do_grad) {
-            const double rw = rho * l_w[i];
-            x_grid[i] += rw * lp.xc;
-            y_grid[i] += rw * lp.yc;
-            z_grid[i] += rw * lp.zc;
-        }
     }
 
     return vv10_e;
