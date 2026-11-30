@@ -363,9 +363,7 @@ def test_j_algo_bp86(j_algo, k_algo, df_basis_scf, mols):
 
 
 def test_dfdirj_without_k_algorithm(mols):
-    """SCF_TYPE DFDIRJ alone has no K algorithm. A JK built directly keeps do_K at its default (True):
-    initialize() must print its header and compute() must raise instead of dereferencing the missing
-    K algorithm; J-only use works."""
+    """DFDIRJ without a K algorithm: initialize() works, compute() raises while do_K is set, J-only compute() works."""
 
     molecule = mols["h2o"]
     psi4.set_options({"scf_type": "dfdirj", "basis": "cc-pvdz"})
@@ -382,7 +380,7 @@ def test_dfdirj_without_k_algorithm(mols):
     with pytest.raises(RuntimeError, match="No composite K build algorithm"):
         jk.compute()
 
-    # the failed compute() leaves the "JK: JK" timer on; reset the timers before the next compute()
+    # the raising compute() left the "JK: JK" timer on
     psi4.core.clean_timers()
     jk.set_do_K(False)
     jk.compute()

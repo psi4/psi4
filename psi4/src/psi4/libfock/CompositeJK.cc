@@ -263,7 +263,6 @@ void CompositeJK::compute_JK() {
     // range-separated semi-numerical exchange needs https://github.com/psi4/psi4/pull/2473
     if (do_wK_) throw PSIEXCEPTION("CompositeJK algorithms do not support wK integrals yet!");
 
-    // do_K_ defaults to true without passing set_do_K(), so K may be requested without a K algorithm
     if (do_K_ && !k_algo_) {
         throw PSIEXCEPTION("No composite K build algorithm was specified, but K matrix is required for current method! "
                            "Please specify a composite K build algorithm by setting SCF_TYPE to " + j_algo_->name() +
