@@ -621,8 +621,7 @@ std::vector<SharedMatrix> UHF::twoel_Hx(std::vector<SharedMatrix> x_vec, bool co
         potential_->compute_Vx(Dx, Vx);
     }
 
-    // External CPSCF perturbations (PCM, PE, DDX, ...) respond to the perturbed charge density Dx_a + Dx_b and act on
-    // both spins, like J: one summed potential per vector.
+    // External perturbations respond to the total density change Dx_a + Dx_b and act on both spins, like J
     std::vector<SharedMatrix> V_ext_pert;
     for (const auto& pert : external_cpscf_perturbations_) {
         if (print_ > 1) outfile->Printf("Adding external CPSCF contribution %s.\n", pert.first.c_str());

@@ -500,8 +500,7 @@ std::vector<SharedMatrix> RHF::twoel_Hx_full(std::vector<SharedMatrix> x_vec, bo
         potential_->compute_Vx_full(Dx, Vx, singlet);
     }
 
-    // External CPSCF perturbations (PCM, PE, DDX, ...) respond to the perturbed charge density: one summed potential
-    // per vector.  A triplet perturbation leaves the charge density unchanged (as for J, zeroed below).
+    // External perturbations respond to the charge density; a triplet perturbation leaves it unchanged (as for J)
     std::vector<SharedMatrix> V_ext_pert;
     if (singlet) {
         for (const auto& pert : external_cpscf_perturbations_) {
