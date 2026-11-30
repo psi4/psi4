@@ -202,7 +202,7 @@ void ECPInt::compute_shell_deriv2(int s1, int s2) {
     // Only the current ECP center (see `next_hessian_ecp()`): the C derivatives in the buffer belong to that
     //   one center, so summing over all ECP centers here double-counts A/B terms and misattributes C terms.
     {
-        const auto &center_and_ecp = centers_and_libecp_ecps_[current_ecp_iterator_];
+        const auto &center_and_ecp = current_hessian_ecp();
         std::array<libecpint::TwoIndex<double>, 45> results;
         engine_.compute_shell_pair_second_derivative(center_and_ecp.second, LibECPShell1, LibECPShell2, results);
         for (int i = 0; i < 45; ++i){
