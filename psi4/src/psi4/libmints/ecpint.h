@@ -80,13 +80,20 @@ class ECPInt : public OneBodyAOInt {
     std::vector<std::pair<int,libecpint::ECP>> centers_and_libecp_ecps_;
     /// Tracks the iterations over ECP-bearing centers in Hessian integral calculations.
     int current_ecp_iterator_ = -1;
+    /// The ECP center selected by `next_hessian_ecp()`; throws if called outside that loop.
+    const std::pair<int, libecpint::ECP> &current_hessian_ecp() const {
+        if (current_ecp_iterator_ < 0 || current_ecp_iterator_ >= static_cast<int>(centers_and_libecp_ecps_.size()))
+            throw PSIEXCEPTION("ECPInt: no current ECP center; call setup_hessian_iterations() and then loop while "
+                               "next_hessian_ecp() returns true before current_ecp_center() or compute_shell_deriv2().");
+        return centers_and_libecp_ecps_[current_ecp_iterator_];
+    }
    public:
     ECPInt(std::vector<SphericalTransform> &, std::shared_ptr<BasisSet>, std::shared_ptr<BasisSet>, int deriv = 0);
     ~ECPInt() override;
 
     /// Initialize the iterator over ECPs for Hessian integral calculations (to save memory).  Call this first
-    /// and then loop over ECP centers by calling `next_hessian()` in a while loop before calling the
-    /// `compute_pair_deriv1(s1,s2)` function.
+    /// and then loop over ECP centers by calling `next_hessian_ecp()` in a while loop, calling
+    /// `compute_shell_deriv2(s1,s2)` inside it; that function computes only the current center's contribution.
     void setup_hessian_iterations() { current_ecp_iterator_ = -1; }
     /// Advances to the next ECP center in Hessian integral calculations; this is designed to be used in a while
     /// loop and will return false when the iteration is finished.  Make sure that `setup_hessian_iterations()`
@@ -94,7 +101,7 @@ class ECPInt : public OneBodyAOInt {
     bool next_hessian_ecp() { return (++current_ecp_iterator_) != centers_and_libecp_ecps_.size(); }
     /// When looping over ECPs for Hessian integral calculations, call this function to find out which
     /// center hold the ECP corresponding to the current perturbation in the iterator.
-    int current_ecp_center() const { return centers_and_libecp_ecps_[current_ecp_iterator_].first; }
+    int current_ecp_center() const { return current_hessian_ecp().first; }
 
     /// Overridden shell-pair integral calculation over all ECP centers
     void compute_shell(int s1, int s2) override;
