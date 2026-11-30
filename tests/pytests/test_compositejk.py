@@ -371,8 +371,7 @@ def test_j_algo_bp86(j_algo, k_algo, df_basis_scf, mols):
 )
 @pytest.mark.parametrize("functional", [ "hf", "b3lyp", "bp86" ])
 def test_composite_gradient_exchange_guard(k_algo, functional, mols):
-    """Gradients have no LinK/COSX/snLinK exchange term (the DF one would not match the energy):
-    with exchange the gradient must raise; pure functionals (J only) give the DFDIRJ gradient."""
+    """With exact exchange, DFDIRJ+K gradients and HF Hessians raise; pure functionals give the DFDIRJ gradient."""
 
     molecule = mols["h2o"]
     scf_type = f'DFDIRJ+{k_algo}'
@@ -387,9 +386,17 @@ def test_composite_gradient_exchange_guard(k_algo, functional, mols):
 
         assert compare_values(grad_dfdirj, grad_composite, 6, f'BP86 {scf_type} gradient equals DFDIRJ')
     else:
-        with pytest.raises(RuntimeError, match="no analytic exchange gradient"):
+        psi4.core.clean_variables()
+        with pytest.raises(psi4.ValidationError, match="no analytic exchange gradient"):
             psi4.gradient(functional, molecule=molecule)
+        if functional == "hf":
+            with pytest.raises(psi4.ValidationError, match="no analytic exchange Hessian"):
+                psi4.hessian(functional, molecule=molecule, dertype=2, ref_gradient=psi4.core.Matrix(3, 3))
+        assert not psi4.core.has_scalar_variable("SCF TOTAL ENERGY")
 
-        # the refusal must leave no timer running: a following gradient in the same session works
+        _, wfn = psi4.energy(functional, molecule=molecule, return_wfn=True)
+        with pytest.raises(RuntimeError, match="no analytic exchange gradient"):
+            psi4.core.scfgrad(wfn)
+
         psi4.set_options({"scf_type": "DF", "screening": "CSAM"})
         psi4.gradient(functional, molecule=molecule)

@@ -74,10 +74,6 @@ namespace psi {
 namespace scfgrad {
 
 namespace {
-// JKGrad::build_JKGrad sends every SCF_TYPE containing "DF" to DFJKGrad, also the composite
-// DFDIRJ+{COSX,LINK,SNLINK}.  Their J part is DF and matches the energy; their exchange part would
-// be a DF exchange derivative that does not belong to the LinK/COSX/snLinK energy.  Refuse it when
-// exchange is needed; pure functionals (J only) stay allowed.
 void check_composite_exchange_derivative(const std::string& scf_type, bool needs_exchange, const std::string& what) {
     const auto plus = scf_type.find('+');
     if (!needs_exchange || plus == std::string::npos) return;
