@@ -856,6 +856,7 @@ void RDFMP2::print_header() {
     if (!use_cuest_) return;
 
     const char* cuest_emulation = options_.get_bool("CUEST_MIXED_PRECISION") ? "enabled" : "disabled";
+    const std::string cublas_emulation = options_.get_str("CUBLAS_MIXED_PRECISION");
     const char* ints_mode = options_.get_bool("CUEST_INTS_DIRECT") ? "direct" : "default";
 
     outfile->Printf("\t -----------------------------\n");
@@ -864,7 +865,7 @@ void RDFMP2::print_header() {
     outfile->Printf("\t -----------------------------\n");
     outfile->Printf("\t  Fixed-point emulation\n");
     outfile->Printf("\t    %-16s %8s\n", "cuEST:", cuest_emulation);
-    outfile->Printf("\t    %-16s %8s\n", "cuBLAS:", "disabled");
+    outfile->Printf("\t    %-16s %8s\n", "cuBLAS:", cublas_emulation.c_str());
     outfile->Printf("\t  3-index integrals\n");
     outfile->Printf("\t    %-16s %8s\n", "Mode:", ints_mode);
     outfile->Printf("\t -----------------------------\n\n");
@@ -1216,7 +1217,6 @@ void RDFMP2::form_energy_cuest() {
     int navir2 = navir * navir;
 
     cuest_common::print_memory_row("form energy scratch", 0, sizeof(double) * (3 * (size_t)navir2 + naocc + navir));
-    outfile->Printf("\n");
 
     // allocate scratch buffers on GPU
     double* iajb = nullptr;
@@ -1236,7 +1236,41 @@ void RDFMP2::form_energy_cuest() {
     
     CHECK_CUDA(cudaMemcpy(deps_aocc, eps_aocc_->pointer(), sizeof(double) * naocc, cudaMemcpyHostToDevice));
     CHECK_CUDA(cudaMemcpy(deps_avir, eps_avir_->pointer(), sizeof(double) * navir, cudaMemcpyHostToDevice));
- 
+
+    const std::string cublas_mode = options_.get_str("CUBLAS_MIXED_PRECISION");
+    const bool cublas_emulation = (cublas_mode != "DISABLED");
+
+    // size emulation workspace
+    void* fp_emulation_ws = nullptr;
+    size_t ws_size_bytes = static_cast<size_t>(8) * 1000 * 1000 * 1000;
+    
+    // query default cublas handle parameters
+    cublasMath_t default_mode;
+    cublasEmulationStrategy_t default_strategy;
+    cudaEmulationMantissaControl_t default_mantissa_control;
+    int default_mantissa_bits;
+
+    CHECK_CUBLAS(cublasGetMathMode(cublas_handle, &default_mode));
+    CHECK_CUBLAS(cublasGetEmulationStrategy(cublas_handle, &default_strategy));
+    CHECK_CUBLAS(cublasGetFixedPointEmulationMantissaControl(cublas_handle, &default_mantissa_control));
+    CHECK_CUBLAS(cublasGetFixedPointEmulationMaxMantissaBitCount(cublas_handle, &default_mantissa_bits));
+
+    if (cublas_emulation) {
+
+        CHECK_CUBLAS(cublasSetMathMode(cublas_handle, CUBLAS_FP64_EMULATED_FIXEDPOINT_MATH));
+        CHECK_CUBLAS(cublasSetEmulationStrategy(cublas_handle, CUBLAS_EMULATION_STRATEGY_EAGER));
+
+        CHECK_CUBLAS(cublasSetFixedPointEmulationMantissaControl(cublas_handle, (cublas_mode == "DYNAMIC") ? CUDA_EMULATION_MANTISSA_CONTROL_DYNAMIC
+                                                                                                           : CUDA_EMULATION_MANTISSA_CONTROL_FIXED));
+        CHECK_CUBLAS(cublasSetFixedPointEmulationMaxMantissaBitCount(cublas_handle, options_.get_int("CUBLAS_MANTISSA_COUNT")));
+
+        cuest_common::print_memory_row("cuBLAS workspace", 0, ws_size_bytes);
+
+        CHECK_CUDA(cudaMalloc((void**) &fp_emulation_ws, ws_size_bytes));
+        CHECK_CUBLAS(cublasSetWorkspace(cublas_handle, fp_emulation_ws, ws_size_bytes));
+    }
+    outfile->Printf("\n");
+
     for (int i = 0; i < naocc; i++) {
         for (int j = i; j < naocc; j++) {
             
@@ -1265,6 +1299,18 @@ void RDFMP2::form_energy_cuest() {
         }
     }
 
+    if (cublas_emulation) {
+    	
+        // cuEST shares this handle and requires that cuBLAS emulation parameters should be reset prior to calling cuEST
+        CHECK_CUBLAS(cublasSetStream(cublas_handle, stream_handle));
+        CHECK_CUBLAS(cublasSetFixedPointEmulationMaxMantissaBitCount(cublas_handle, default_mantissa_bits));
+        CHECK_CUBLAS(cublasSetFixedPointEmulationMantissaControl(cublas_handle, default_mantissa_control));
+        CHECK_CUBLAS(cublasSetEmulationStrategy(cublas_handle, default_strategy));
+        CHECK_CUBLAS(cublasSetMathMode(cublas_handle, default_mode));
+    }
+    
+    CHECK_CUDA(cudaFree(fp_emulation_ws));
+    
     CHECK_CUDA(cudaFree((void*) Bia_));
     CHECK_CUDA(cudaFree((void*) iajb));
     CHECK_CUDA(cudaFree((void*) ibja));

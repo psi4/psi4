@@ -179,6 +179,11 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
     options.add_int("CUEST_DFK_MODULI", 8);
     /*- Whether to enable on-the-fly computation of 3-center integrals in cuEST enabled computations (requires CUDA and cuEST libraries) -*/
     options.add_bool("CUEST_INTS_DIRECT", false);
+    /*- Mixed precision emulation mode for post-scf calculations utilizing cuBLAS. DYNAMIC lets cuBLAS choose the mantissa bit count at runtime,
+    FIXED always uses the max mantissa bit count (requires CUDA and cuEST libraries) -*/
+    options.add_str("CUBLAS_MIXED_PRECISION", "DYNAMIC", "DISABLED DYNAMIC FIXED");
+    /*- Set the max mantissa bit count for emulated GEMM calls through cuBLAS (requires CUDA and cuEST libraries) -*/
+    options.add_int("CUBLAS_MANTISSA_COUNT", 55);
 
     // Note that case-insensitive options are only functional as
     //   globals, not as module-level, and should be defined sparingly
