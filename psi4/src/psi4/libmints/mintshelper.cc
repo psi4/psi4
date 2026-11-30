@@ -4005,9 +4005,8 @@ SharedMatrix MintsHelper::ao_3center_deriv1_contracted(const std::string &aux_na
     for (int t = 0; t < nthread_; t++) grads.push_back(std::make_shared<Matrix>(natom, 3));
     double **Gp = G->pointer();
 
-    // significant (M, N) pairs with N <= M; (P|MN) = (P|NM), so M != N is contracted with G_mn + G_nm.
-    // Triples on one center add nothing (the three center derivatives sum to zero).
-    // Without a sieve (SCREENING NONE) the integral object has no pair list: all pairs are used.
+    // (P|MN) = (P|NM): pairs have N <= M, and M != N is contracted with G_mn + G_nm; one-center triples add nothing.
+    // Without a sieve (SCREENING NONE) there is no pair list, so all pairs are used.
     auto shell_pairs = ints[0]->shell_pairs();
     if (!ints[0]->sieve_initialized()) {
         for (int M = 0; M < basisset_->nshell(); M++)
