@@ -5,10 +5,10 @@ import psi4
 
 pytestmark = [pytest.mark.psi, pytest.mark.api, pytest.mark.quick]
 
-# Geometries within the 1e-8 symmetry tolerance of a more symmetric one, for which the operations that pass one by
-# one are not a group ("Unrecognized point group bits").
+# Geometries within the 1e-8 symmetry tolerance of a more symmetric one; the operations that pass one by one
+# do not form a group.
 
-# gh-3213: two mirror planes pass, the C2 axis they imply does not (bits 80)
+# gh-3213: two mirror planes pass, the C2 axis they imply does not
 _ch4 = """
 C     0.0000000182   -0.0000000013    0.0000000175
 H    -0.6691384315    0.8462762237   -0.0845771730
@@ -17,7 +17,7 @@ H     0.0839750469   -0.2910425067    1.0389058590
 H     0.9764814973    0.2730248868   -0.3781855106
 """
 
-# gh-948 (bits 96)
+# gh-948: sigma(xz) and sigma(yz) pass, C2(z) does not
 _c7h11n2 = """
 1 1
 nocom
@@ -41,7 +41,7 @@ H           -1.398512105220    -1.450008704099    -1.792988237236
 H           -0.714314307164    -0.973365267449    -3.302615039280
 """
 
-# H 4e-9 bohr off the z axis in x and y: sigma(xz) and sigma(yz) pass, C2(z) does not (bits 96, C++ detection)
+# H 4e-9 bohr off the z axis in x and y: sigma(xz) and sigma(yz) pass, C2(z) does not (C++ detection)
 _hf = """
 0 1
 F 0 0 0

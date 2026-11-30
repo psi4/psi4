@@ -1935,9 +1935,8 @@ std::shared_ptr<PointGroup> Molecule::find_highest_point_group(double tol) const
         }
     }
 
-    // Each operation is tested on its own, so near a more symmetric geometry the passing operations need not
-    // form a group (e.g. two mirror planes without the C2 axis they imply). Use the largest D2h subgroup made of
-    // passing operations; for a set that is already a group this is the set itself.
+    // Operations are tested one by one, so near a more symmetric geometry the passing ones need not form a group
+    // (e.g. two mirror planes without their C2 axis): use the largest D2h subgroup made of passing operations.
     static constexpr unsigned char subgroups[] = {
         PointGroups::D2h,  PointGroups::D2,   PointGroups::C2vX, PointGroups::C2vY, PointGroups::C2vZ, PointGroups::C2hX,
         PointGroups::C2hY, PointGroups::C2hZ, PointGroups::C2X,  PointGroups::C2Y,  PointGroups::C2Z,  PointGroups::Ci,

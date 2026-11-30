@@ -2521,9 +2521,8 @@ class LibmintsMolecule():
             if found:
                 pg_bits |= symm_bit[g]
 
-        # Each operation is tested on its own, so near a more symmetric geometry the passing operations need
-        # not form a group (e.g. two mirror planes without the C2 axis they imply). Use the largest D2h subgroup
-        # made of passing operations; for a set that is already a group this is the set itself.
+        # Operations are tested one by one, so near a more symmetric geometry the passing ones need not form a group
+        # (e.g. two mirror planes without their C2 axis): use the largest D2h subgroup made of passing operations.
         for sub in ('D2h', 'D2', 'C2vX', 'C2vY', 'C2vZ', 'C2hX', 'C2hY', 'C2hZ', 'C2X', 'C2Y', 'C2Z', 'Ci',
                     'CsX', 'CsY', 'CsZ', 'C1'):
             sub_bits = PointGroups[sub]
