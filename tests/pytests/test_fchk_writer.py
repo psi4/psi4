@@ -37,6 +37,35 @@ def calcD(wfn):
     Db = np.dot(Cb_occ, Cb_occ.T)
     return Da + Db
 
+
+def test_fchk_unsupported_shell_preserves_file(tmp_path):
+    if (psi4.driver.p4util.libint2_configuration()["eri"][0] or 0) < 5:
+        pytest.skip("This test needs integrals for h functions")
+
+    mol = psi4.geometry("He 0 0 0\nsymmetry c1")
+    psi4.basis_helper(
+        """
+        cartesian
+        ****
+        He 0
+        S 1 1.0
+          1.0 1.0
+        H 1 1.0
+          0.8 1.0
+        ****
+        """,
+        name="fchk-cartesian-h",
+    )
+    psi4.set_options({"scf_type": "pk", "puream": False})
+    _, wfn = psi4.energy("hf", molecule=mol, return_wfn=True)
+
+    destination = tmp_path / "existing.fchk"
+    destination.write_text("Existing checkpoint\n")
+    with pytest.raises(RuntimeError, match=r"only supports up to G shell.*cartesian"):
+        psi4.core.FCHKWriter(wfn).write(str(destination))
+    assert destination.read_text() == "Existing checkpoint\n"
+
+
 @pytest.mark.parametrize('inp2', [
     pytest.param({'name': 'hf', 'options': {'scf_type': 'df'} }, id='df-uhf'),
     pytest.param({'name': 'pbe', 'options': {'scf_type': 'df'} }, id='df-uhf-dft'), 
