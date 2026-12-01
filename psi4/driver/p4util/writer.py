@@ -221,12 +221,13 @@ def _write_molden(
     do_virtual: Optional[bool] = None,
     use_natural: bool = False,
 ):
-    """Writes wavefunction information in *wfn* to *filename* in
-    molden format. Will write natural orbitals from *density* (MO basis) if supplied.
-    Warning! most post-SCF wavefunctions do not build the density as this is often
-    much more costly than the energy. In addition, the wavefunction density attributes
-    (Da and Db) return the SO density and must be transformed to the MO basis
-    to use with this function.
+    """Writes the orbitals of this wavefunction to *filename* in
+    Molden format. Will write the natural orbitals of the *density* stored on the wavefunction,
+    ``Da()`` and ``Db()`` instead, if *use_natural* is True. Psi4 stores these in the SO
+    basis, but this method performs the necessary transform to the MO basis. To write natural orbitals
+    from a density matrix in the MO basis, pass it to :py:func:`~psi4.driver.molden` instead.
+    Warning! Most post-SCF wavefunctions by default do not build the density, as it is often
+    much more costly than the energy. 
 
     .. versionadded:: 1.4
 
