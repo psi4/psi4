@@ -222,6 +222,8 @@ jobs:
       echo "  - openorbitaloptimizer" >> env_p4env.yaml
       echo "  - libcint" >> env_p4env.yaml
       echo "  - libtorch" >> env_p4env.yaml
+      echo "  - libtorch=*=cpu*" >> env_p4env.yaml
+      echo "  - nlohmann_json" >> env_p4env.yaml
       echo "\n<<<  env_p4env.yaml  >>>\n"
       cat env_p4env.yaml
       conda env create -n p4env -f env_p4env.yaml
