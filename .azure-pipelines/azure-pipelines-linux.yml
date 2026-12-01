@@ -25,6 +25,8 @@ jobs:
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "ON"
         ENABLE_GAUXC: "ON"
+        # conda-forge libtorch is built with GCC 14; GCC 11 libstdc++ lacks GLIBCXX_3.4.30+/CXXABI_1.3.15
+        ENABLE_GAUXC_ONEDFT: "OFF"
         CMARGS: ""
         CM_GENERATOR: "Ninja"
         ADVISOR_ARGS: ""
@@ -45,6 +47,7 @@ jobs:
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "ON"
         ENABLE_GAUXC: "ON"
+        ENABLE_GAUXC_ONEDFT: "ON"
         CMARGS: >-
           -Dpsi4_ENABLE_PRECOMPILE_HEADERS=OFF
           -DCMAKE_CXX_FLAGS_RELEASE:STRING='-O2 -DNDEBUG'
@@ -65,6 +68,7 @@ jobs:
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "OFF"
         ENABLE_GAUXC: "OFF"
+        ENABLE_GAUXC_ONEDFT: "ON"
         CMARGS: >-
           -DOpenMP_C_FLAGS=-fopenmp=libomp
           -DOpenMP_CXX_FLAGS=-fopenmp=libomp
@@ -92,6 +96,7 @@ jobs:
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "ON"
         ENABLE_GAUXC: "ON"
+        ENABLE_GAUXC_ONEDFT: "ON"
         CMARGS: >-
           -DOpenMP_C_FLAGS=-fopenmp=libomp
           -DOpenMP_CXX_FLAGS=-fopenmp=libomp
@@ -116,6 +121,7 @@ jobs:
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "OFF"
         ENABLE_GAUXC: "OFF"
+        ENABLE_GAUXC_ONEDFT: "ON"
         CMARGS: >-
           -DENABLE_XHOST=OFF
         CM_GENERATOR: "Ninja"
@@ -256,6 +262,7 @@ jobs:
         -D ENABLE_Einsums="${ENABLE_EINSUMS}" \
         -D ENABLE_IntegratorXX=OFF \
         -D ENABLE_gauxc="${ENABLE_GAUXC}" \
+        -D gauxc_ENABLE_ONEDFT="${ENABLE_GAUXC_ONEDFT}" \
         -D ENABLE_cint=ON \
         -D FORCE_PEDANTIC=ON \
         $(CMARGS) \
