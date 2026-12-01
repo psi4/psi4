@@ -67,7 +67,7 @@ Tested on Arch Linux with Neovim 0.11.6 and clangd 22.1.8.
 
 Any reasonably recent clangd works. You do not need a conda-installed one.
 
-.. code:: bash
+.. code-block:: bash
 
    # Arch
    sudo pacman -S clang            # provides /usr/bin/clangd
@@ -94,7 +94,7 @@ on, source files are compiled in concatenated batches, so a ``.cc`` file that
 is missing an ``#include`` can still compile, and the language server's view
 of that file will not match what you are editing.
 
-.. code:: bash
+.. code-block:: bash
 
    cmake -S . -B objdir -G Ninja -Dpsi4_CMAKE_UNITY_BUILD=OFF
    cmake --build objdir
@@ -116,7 +116,7 @@ through the ``-isystem`` flags recorded in the database.
 Optionally, symlink the database into the repository root, where clangd looks
 for it by default:
 
-.. code:: bash
+.. code-block:: bash
 
    ln -sfn "<objdir>/psi4-core-prefix/src/psi4-core-build/compile_commands.json" \
            compile_commands.json
@@ -135,7 +135,7 @@ options <https://clangd.llvm.org/config>`__). Two settings matter here:
 ``CommentFormat: Doxygen`` renders |PSIfour|'s Doxygen-style comments as
 formatted hover documentation. If you made the root symlink above, use
 
-.. code:: yaml
+.. code-block:: yaml
 
    CompileFlags:
      CompilationDatabase: .
@@ -144,7 +144,7 @@ formatted hover documentation. If you made the root symlink above, use
 
 Otherwise, name the directory explicitly:
 
-.. code:: yaml
+.. code-block:: yaml
 
    CompileFlags:
      CompilationDatabase: <objdir>/psi4-core-prefix/src/psi4-core-build
@@ -165,7 +165,7 @@ and ``.cache/`` can be copied unchanged into other git worktrees.
 Before configuring an editor, check that clangd finds the database and can
 parse a file:
 
-.. code:: bash
+.. code-block:: bash
 
    clangd --check=psi4/src/psi4/libmints/molecule.cc
 
@@ -204,7 +204,7 @@ toolchain from the compiler path in the database, usually because the database
 records a bare ``c++`` or ``cc``. Allow clangd to run the real compiler to
 query its system include paths:
 
-::
+.. code-block:: none
 
    --query-driver=/usr/bin/g++,$CONDA_PREFIX/bin/x86_64-conda-linux-gnu-c++
 
@@ -236,7 +236,7 @@ Neovim 0.11 includes a built-in LSP client configured with
 ``vim.lsp.config``. (Earlier versions can use the external ``nvim-lspconfig``
 plugin.)
 
-.. code:: lua
+.. code-block:: lua
 
    vim.lsp.config("clangd", {
      cmd = {
@@ -268,7 +268,7 @@ Neovim 0.11 binds most LSP actions by default when a server attaches: ``K``
 ``gri`` (implementation), ``gO`` (document symbols), and ``[d`` / ``]d``
 (previous/next diagnostic). Add whatever else you want, for example:
 
-.. code:: lua
+.. code-block:: lua
 
    vim.api.nvim_create_autocmd("LspAttach", {
      group = vim.api.nvim_create_augroup("UserLspConfig", { clear = true }),
@@ -302,7 +302,7 @@ Build ``psi4-core`` first so that ``<objdir>/stage/lib/psi4/core*.so`` exists.
 Using the same Python interpreter that CMake selected for the build, install
 the tools:
 
-.. code:: bash
+.. code-block:: bash
 
    python -m pip install pybind11-stubgen basedpyright
 
@@ -310,19 +310,19 @@ the tools:
 package, so the staged tree must be on ``PYTHONPATH``. As in
 :ref:`faq:add_tests`:
 
-.. code:: bash
+.. code-block:: bash
 
    eval $(<objdir>/stage/bin/psi4 --psiapi)
 
 If the import fails with a datadir error, set ``PSIDATADIR`` explicitly:
 
-.. code:: bash
+.. code-block:: bash
 
    export PSIDATADIR="<objdir>/stage/share/psi4"
 
 Generate the stubs beside the extension:
 
-.. code:: bash
+.. code-block:: bash
 
    pybind11-stubgen -o "<objdir>/stage/lib" psi4.core
 
@@ -330,7 +330,7 @@ This writes ``<objdir>/stage/lib/psi4/core.pyi``. **Re-run it after changing
 any C++ bindings.** Alternatively, to keep the stubs out of the build tree,
 write them to ``.typings/`` at the repository root:
 
-.. code:: bash
+.. code-block:: bash
 
    pybind11-stubgen -o .typings psi4.core
 
@@ -345,7 +345,7 @@ Point basedpyright at the stubs
 Add a ``pyrightconfig.json`` at the repository root. With the stubs beside
 the extension, the staged path is all basedpyright needs:
 
-.. code:: json
+.. code-block:: json
 
    {
      "extraPaths": ["<objdir>/stage/lib"],
