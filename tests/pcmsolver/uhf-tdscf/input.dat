@@ -15,7 +15,7 @@ exc_energies_uhf = [ #TEST
 0.27200977695892925, #TEST
 0.33718793853064327, #TEST
 0.3712518523073078, #TEST
-0.38904053448675424, #TEST
+0.37954623184611663, #TEST
 ] #TEST
 
 osc_strengths_uhf = [ #TEST
@@ -23,7 +23,7 @@ osc_strengths_uhf = [ #TEST
 8.221550398255281e-27, #TEST
 0.006621857961160513, #TEST
 0.018775759415833107, #TEST
-0.10286831318882045,#TEST
+0.007625595325635456,#TEST
 ] #TEST
 
 scf_ref = -55.5218518303635165 #TEST
@@ -38,7 +38,7 @@ set = {
     e_convergence 8
     pcm true
     maxiter 50
-    tdscf_states 5
+    tdscf_states 6
 }
 
 pcm = {

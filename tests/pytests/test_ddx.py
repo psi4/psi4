@@ -343,7 +343,7 @@ def test_ddx_tdscf_pcmsolver():
         0.27200977695892925,
         0.33718793853064327,
         0.3712518523073078,
-        0.38904053448675424,
+        0.37954623184611663,
     ])
 
     osc_strengths = np.array([
@@ -351,7 +351,7 @@ def test_ddx_tdscf_pcmsolver():
         8.221550398255281e-27,
         0.006621857961160513,
         0.018775759415833107,
-        0.10286831318882045,
+        0.007625595325635456,
     ])
 
     scf_ref = -55.5218518303635165
@@ -371,7 +371,7 @@ def test_ddx_tdscf_pcmsolver():
         "basis":          "def2-SVP",
         "e_convergence":  10,
         "maxiter":        50,
-        "tdscf_states":   5,
+        "tdscf_states":   6,
         #
         "ddx":            True,
         "ddx_model":      "pcm",
