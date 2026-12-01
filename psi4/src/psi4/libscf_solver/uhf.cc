@@ -623,22 +623,24 @@ std::vector<SharedMatrix> UHF::twoel_Hx(std::vector<SharedMatrix> x_vec, bool co
 
     // External perturbations respond to the total density change Dx_a + Dx_b and act on both spins, like J
     std::vector<SharedMatrix> V_ext_pert;
-    for (const auto& pert : external_cpscf_perturbations_) {
-        if (print_ > 1) outfile->Printf("Adding external CPSCF contribution %s.\n", pert.first.c_str());
-    }
-    for (size_t i = 0; i < nvecs && !external_cpscf_perturbations_.empty(); i++) {
-        auto Dx = linalg::doublet(Cl[i], Cr[i], false, true);
-        Dx->add(linalg::doublet(Cl[nvecs + i], Cr[nvecs + i], false, true));
-        SharedMatrix V;
+    if (!external_cpscf_perturbations_.empty()) {
         for (const auto& pert : external_cpscf_perturbations_) {
-            auto Vp = pert.second(Dx);
-            if (V) {
-                V->add(Vp);
-            } else {
-                V = Vp->clone();
-            }
+            if (print_ > 1) outfile->Printf("Adding external CPSCF contribution %s.\n", pert.first.c_str());
         }
-        V_ext_pert.push_back(V);
+        for (size_t i = 0; i < nvecs; i++) {
+            auto Dx = linalg::doublet(Cl[i], Cr[i], false, true);
+            Dx->add(linalg::doublet(Cl[nvecs + i], Cr[nvecs + i], false, true));
+            SharedMatrix V;
+            for (const auto& pert : external_cpscf_perturbations_) {
+                auto Vp = pert.second(Dx);
+                if (V) {
+                    V->add(Vp);
+                } else {
+                    V = Vp->clone();
+                }
+            }
+            V_ext_pert.push_back(V);
+        }
     }
 
     Cl.clear();

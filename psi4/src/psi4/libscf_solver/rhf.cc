@@ -502,11 +502,11 @@ std::vector<SharedMatrix> RHF::twoel_Hx_full(std::vector<SharedMatrix> x_vec, bo
 
     // External perturbations respond to the charge density; a triplet perturbation leaves it unchanged (as for J)
     std::vector<SharedMatrix> V_ext_pert;
-    if (singlet) {
+    if (singlet && !external_cpscf_perturbations_.empty()) {
         for (const auto& pert : external_cpscf_perturbations_) {
             if (print_ > 1) outfile->Printf("Adding external CPSCF contribution %s.\n", pert.first.c_str());
         }
-        for (size_t i = 0; i < x_vec.size() && !external_cpscf_perturbations_.empty(); i++) {
+        for (size_t i = 0; i < x_vec.size(); i++) {
             auto Dx = linalg::doublet(Cl[i], Cr[i], false, true);
             SharedMatrix V;
             for (const auto& pert : external_cpscf_perturbations_) {
