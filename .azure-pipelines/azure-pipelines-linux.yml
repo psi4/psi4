@@ -67,7 +67,7 @@ jobs:
         PYTEST_MARKER_EXPR: 'cli and not (smoke or quick or medlong or long or memory_profiler)'
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "OFF"
-        ENABLE_GAUXC: "OFF"
+        ENABLE_GAUXC: "ON"
         ENABLE_GAUXC_ONEDFT: "ON"
         CMARGS: >-
           -DOpenMP_C_FLAGS=-fopenmp=libomp
@@ -120,7 +120,7 @@ jobs:
         PYTEST_MARKER_EXPR: '((api and not stdsuite and not (smoke or quick or medlong or long)) or einsums)'
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "OFF"
-        ENABLE_GAUXC: "OFF"
+        ENABLE_GAUXC: "ON"
         ENABLE_GAUXC_ONEDFT: "ON"
         CMARGS: >-
           -DENABLE_XHOST=OFF

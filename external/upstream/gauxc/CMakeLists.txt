@@ -99,7 +99,7 @@ if(${ENABLE_gauxc})
                    -DGAUXC_ENABLE_TESTS=OFF
                    -DGAUXC_ENABLE_HDF5=OFF
                    -DGAUXC_ENABLE_MAGMA=${gauxc_ENABLE_MAGMA}
-                   -DGAUXC_HAS_ONEDFT=ON
+                   -DGAUXC_ENABLE_ONEDFT=${gauxc_ENABLE_ONEDFT}
                    -DCMAKE_POLICY_VERSION_MINIMUM=3.5
             CMAKE_CACHE_ARGS -DCMAKE_C_FLAGS:STRING=${CMAKE_C_FLAGS}
                          -DCMAKE_CXX_FLAGS:STRING=${CMAKE_CXX_FLAGS}
