@@ -12,7 +12,7 @@ if(${ENABLE_gauxc})
 
     get_property(BLAS_LIBRARIES TARGET lapk PROPERTY INTERFACE_LINK_LIBRARIES)
 
-    find_package(gauxc CONFIG)  # edit in codedeps
+    find_package(gauxc 1.2 CONFIG)  # edit in codedeps
 
     if(${gauxc_FOUND})
         #== GauXC variant (cpu|gpu) must be the one gauxc_ENABLE_GPU asks for ==#
@@ -71,7 +71,8 @@ if(${ENABLE_gauxc})
             DEPENDS lapack_external 
                     libxc_external
                     gau2grid_external
-            URL https://github.com/wavefunction91/GauXC/archive/d9cdad3.tar.gz  # edit in codedeps
+            #URL https://github.com/wavefunction91/GauXC/archive/d9cdad3.tar.gz  # edit in codedeps
+            URL https://github.com/wavefunction91/GauXC/archive/v1.1-r73+skala.tar.gz  # edit in codedeps
             UPDATE_COMMAND ""
             CMAKE_ARGS -DCMAKE_INSTALL_PREFIX=${STAGED_INSTALL_PREFIX}
                    -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
