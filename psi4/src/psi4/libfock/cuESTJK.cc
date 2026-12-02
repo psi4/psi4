@@ -151,6 +151,31 @@ void cuESTJK::preiterations()
         &lr_exchange_omega,
         sizeof(double)));
 
+    cuestDFIntPlanParametersFittingAlgorithm_t fitting_algorithm = CUEST_DFINTPLAN_PARAMETERS_FITTING_ALGORITHM_MATRIXPOWER;
+    int32_t fitting_relative = 1;
+    double fitting_cutoff = condition_;
+
+    CHECK_CUEST(cuestParametersConfigure(
+        CUEST_DFINTPLAN_PARAMETERS,
+        dfint_params,
+        CUEST_DFINTPLAN_PARAMETERS_FITTING_ALGORITHM,
+        &fitting_algorithm,
+        sizeof(cuestDFIntPlanParametersFittingAlgorithm_t)));
+
+    CHECK_CUEST(cuestParametersConfigure(
+        CUEST_DFINTPLAN_PARAMETERS,
+        dfint_params,
+        CUEST_DFINTPLAN_PARAMETERS_FITTING_RELATIVE_CONDITIONING,
+        &fitting_relative,
+        sizeof(int32_t)));
+
+    CHECK_CUEST(cuestParametersConfigure(
+        CUEST_DFINTPLAN_PARAMETERS,
+        dfint_params,
+        CUEST_DFINTPLAN_PARAMETERS_FITTING_CUTOFF,
+        &fitting_cutoff,
+        sizeof(double)));
+
     CHECK_CUEST(cuestDFIntPlanCreateWorkspaceQuery(cuest_handle,
         cuest_primary_basis_, cuest_auxiliary_basis_, cuest_pair_list_,
         dfint_params, persistentWorkspaceDescriptor, temporaryWorkspaceDescriptor, nullptr));

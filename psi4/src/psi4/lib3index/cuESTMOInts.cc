@@ -48,6 +48,7 @@ cuESTMOInts::cuESTMOInts(std::shared_ptr<BasisSet> primary, std::shared_ptr<Basi
     : primary_(primary), 
       auxiliary_(auxiliary), 
       pq_threshold_(1.0E-14), 
+      condition_(1.0E-12),
       integral_direct_(false)
 {
     if (!primary_ || !auxiliary_) {
@@ -59,6 +60,7 @@ cuESTMOInts::cuESTMOInts(std::shared_ptr<BasisSet> primary, std::shared_ptr<Basi
     
     pq_threshold_ = options.get_double("INTS_TOLERANCE");
     integral_direct_ = options.get_bool("CUEST_INTS_DIRECT"); 
+    condition_ = options.get_double("DF_FITTING_CONDITION");
     common_init();
 }
 
@@ -143,6 +145,31 @@ void cuESTMOInts::common_init() {
         CUEST_DFINTPLAN_PARAMETERS_THREE_INDEX_INTEGRAL_DIRECT,
         &integral_direct,
         sizeof(int32_t)));
+
+    cuestDFIntPlanParametersFittingAlgorithm_t fitting_algorithm = CUEST_DFINTPLAN_PARAMETERS_FITTING_ALGORITHM_MATRIXPOWER;
+    int32_t fitting_relative = 1;
+    double fitting_cutoff = condition_;
+
+    CHECK_CUEST(cuestParametersConfigure(
+        CUEST_DFINTPLAN_PARAMETERS,
+        dfint_params,
+        CUEST_DFINTPLAN_PARAMETERS_FITTING_ALGORITHM,
+        &fitting_algorithm,
+        sizeof(cuestDFIntPlanParametersFittingAlgorithm_t)));
+
+    CHECK_CUEST(cuestParametersConfigure(
+        CUEST_DFINTPLAN_PARAMETERS,
+        dfint_params,
+        CUEST_DFINTPLAN_PARAMETERS_FITTING_RELATIVE_CONDITIONING,
+        &fitting_relative,
+        sizeof(int32_t)));
+
+    CHECK_CUEST(cuestParametersConfigure(
+        CUEST_DFINTPLAN_PARAMETERS,
+        dfint_params,
+        CUEST_DFINTPLAN_PARAMETERS_FITTING_CUTOFF,
+        &fitting_cutoff,
+        sizeof(double)));
 
     CHECK_CUEST(cuestDFIntPlanCreateWorkspaceQuery(
         cuest_handle,
