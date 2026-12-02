@@ -139,6 +139,7 @@ _programs = {
     "gauxc": psi4.addons("gauxc"),
     "gauxc_cpu": psi4.addons("gauxc"),
     "gauxc_gpu": psi4.addons("gauxc_gpu"),
+    "gauxc_onedft": psi4.addons("gauxc_onedft"),
     "ooo": psi4.addons("ooo"),
     "pandas": which_import("pandas", return_bool=True),
     "otr": psi4.addons("otr"),
@@ -182,7 +183,7 @@ def _using(program: str) -> None:
 
         if program == "qcmanybody":
             all_marks = (skip, general, particular, getattr(pytest.mark, "nbody"))
-        elif program in ["gauxc_cpu", "gauxc_gpu"]:
+        elif program in ["gauxc_cpu", "gauxc_gpu", "gauxc_onedft"]:
             all_marks = (skip, general, particular, getattr(pytest.mark, "gauxc"))
         else:
             all_marks = (skip, general, particular)

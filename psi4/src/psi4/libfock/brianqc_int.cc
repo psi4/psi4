@@ -256,6 +256,8 @@ void BrianQCBase::initialize_named_grids() {
 }
 
 void BrianQCBase::initialize() {
+        if (functional_->is_onedft())
+            throw PSIEXCEPTION("BrianQC does not support learned (OneDFT) functionals.");
         initialize_named_grids();
 
 	grid_options_ = std::get<0>(DFTGrid::populateOptions(options_));

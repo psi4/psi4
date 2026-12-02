@@ -289,6 +289,12 @@ for key in functionals:
     # Energy
     procedures['energy'][key] = proc.run_scf
 
+    # Learned (OneDFT) functionals: GauXC has no XC kernel (fxc) for them, so no TDDFT or analytic Hessian
+    if ssuper.is_onedft():
+        procedures['properties'][key] = proc.run_scf_property
+        procedures['gradient'][key] = proc.select_scf_gradient
+        continue
+
     if not (ssuper.is_c_hybrid() or ssuper.is_c_lrc() or ssuper.needs_vv10()):
         procedures['energy']['td-' + key] = proc.run_tdscf_energy
 

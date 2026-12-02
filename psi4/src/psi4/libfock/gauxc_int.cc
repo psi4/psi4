@@ -44,6 +44,8 @@
 
 #include "psi4/libqt/qt.h"
 
+#include <filesystem>
+
 #include <gauxc/molecular_weights.hpp>
 #include <gauxc/molgrid/defaults.hpp>
 #include <gauxc/xc_integrator/integrator_factory.hpp>
@@ -160,6 +162,42 @@ void GauXCBase::initialize() {
     // TODO: Allow for more options here. This is quick-and-dirty.
     GauXC::XCIntegratorFactory<Eigen::MatrixXd> integrator_factory(
           gauxc_execspace, "Replicated", "Default", "Default", "Default");
+
+    if (functional_->is_onedft()) {
+#ifdef GAUXC_HAS_ONEDFT
+        // A model file is sought in GAUXC_ONEDFT_MODEL_DIR, then as given, then in GauXC's model directories
+        namespace fs = std::filesystem;
+        const std::string model = functional_->onedft_model();
+        const std::string user_dir = options_.get_str("GAUXC_ONEDFT_MODEL_DIR");
+        std::vector<fs::path> candidates;
+        if (!user_dir.empty()) candidates.push_back(fs::path(user_dir) / model);
+        candidates.push_back(fs::path(model));
+        candidates.push_back(fs::path(GAUXC_ONEDFT_MODEL_PATH_INSTALL) / model);
+        candidates.push_back(fs::path(GAUXC_ONEDFT_MODEL_PATH) / model);
+        for (const auto& candidate : candidates) {
+            if (fs::is_regular_file(candidate)) {
+                onedft_model_path_ = candidate.string();
+                break;
+            }
+        }
+        if (onedft_model_path_.empty()) {
+            throw PSIEXCEPTION("GauXC: model file '" + model + "' for learned functional " + functional_->name() +
+                               " not found in GAUXC_ONEDFT_MODEL_DIR (" + (user_dir.empty() ? "unset" : user_dir) +
+                               ") nor in GauXC's model directory (" + GAUXC_ONEDFT_MODEL_PATH_INSTALL + ").");
+        }
+
+        // GauXC's OneDFT path takes its XC from the model, not from this functional, but the
+        //   integrator factory requires one, so hand it a placeholder.
+        auto gxc_func = std::make_shared<GauXC::functional_type>(ExchCXX::Backend::builtin, ExchCXX::Functional::PBE0,
+                                                                 ExchCXX::Spin::Polarized);
+        on_device([&] { integrator_ = integrator_factory.get_shared_instance(gxc_func, load_balancer); });
+        return;
+#else
+        throw PSIEXCEPTION("GauXC: learned functional " + functional_->name() +
+                           " requires a GauXC built with OneDFT support (gauxc_ENABLE_ONEDFT).");
+#endif
+    }
+
     std::vector<std::pair<double, ExchCXX::XCKernel>> init_vec;
 
     for (const auto functionalComponent: functional_->x_functionals()) {
@@ -205,12 +243,107 @@ void GauXCBase::print_header() const {
     outfile->Printf("    Spherical Points       = %14d\n", options_.get_int("GAUXC_SPHERICAL_POINTS"));
     outfile->Printf("    Grid Batch Size        = %14d\n", options_.get_int("GAUXC_GRID_BATCH_SIZE"));
     outfile->Printf("    Basis Tolerance        = %14.2e\n", options_.get_double("GAUXC_BASIS_TOLERANCE"));
+    if (is_onedft()) outfile->Printf("    OneDFT Model File      = %s\n", onedft_model_path_.c_str());
     outfile->Printf("\n");
     outfile->Printf("\n");
 
 }
 
+namespace {
+/// Spin-summed and spin-difference AO densities, in GauXC's (CCA) shell ordering.
+///   One D (RKS, alpha): Ds = 2 Da, Dz = 0. Two D (UKS): Ds = Da + Db, Dz = Da - Db.
+std::pair<Eigen::MatrixXd, Eigen::MatrixXd> onedft_densities(const std::vector<SharedMatrix>& D_AO,
+                                                             const BasisSet& primary) {
+    Eigen::MatrixXd da = psi::linalg::eigen_map(*D_AO[0]);
+    Eigen::MatrixXd ds, dz;
+    if (D_AO.size() == 1) {
+        ds = 2.0 * da;
+        dz = Eigen::MatrixXd::Zero(da.rows(), da.cols());
+    } else {
+        Eigen::MatrixXd db = psi::linalg::eigen_map(*D_AO[1]);
+        ds = da + db;
+        dz = da - db;
+    }
+#if psi4_SHGSHELL_ORDERING != LIBINT_SHGSHELL_ORDERING_STANDARD
+    if (primary.has_puream()) {
+        auto permuter = linalg::generate_permutation_to_cca(primary);
+        ds = permuter * ds * permuter.transpose();
+        dz = permuter * dz * permuter.transpose();
+    }
+#endif
+    return {ds, dz};
+}
+}  // namespace
+
+std::map<std::string, double> GauXCBase::compute_V_onedft(std::vector<SharedMatrix> ret) {
+#ifdef GAUXC_HAS_ONEDFT
+    timer_on(get_timer_name() + ": Form V");
+    auto [eigen_ds, eigen_dz] = onedft_densities(D_AO_, *primary_);
+    GauXC::OneDFTSettings settings;
+    settings.model = onedft_model_path_;
+    Eigen::MatrixXd v_s, v_z;
+    double e_xc;
+    gauxc_device::run(use_gpu_, "GAUXC_USE_GPU", device_desc_,
+                      [&] { std::tie(e_xc, v_s, v_z) = integrator_->eval_exc_vxc_onedft(eigen_ds, eigen_dz, settings); });
+    Eigen::MatrixXd v_a = v_s + v_z;
+    Eigen::MatrixXd v_b = v_s - v_z;
+#if psi4_SHGSHELL_ORDERING != LIBINT_SHGSHELL_ORDERING_STANDARD
+    if (primary_->has_puream()) {
+        auto permuter = linalg::generate_permutation_to_cca(*primary_);
+        v_a = permuter.transpose() * v_a * permuter;
+        v_b = permuter.transpose() * v_b * permuter;
+    }
+#endif
+
+    // RKS takes only the alpha potential, which equals the beta one for Dz = 0
+    auto ao_a = psi::linalg::matrix_from_eigen(v_a);
+    auto ao_b = psi::linalg::matrix_from_eigen(v_b);
+    const Matrix* ao[2] = {&ao_a, &ao_b};
+    for (size_t i = 0; i < ret.size(); i++) {
+        if (AO2USO_) {
+            ret[i]->apply_symmetry(*ao[i], *AO2USO_);
+        } else {
+            ret[i]->copy(*ao[i]);
+        }
+    }
+
+    quad_values_["VV10"] = 0.0;
+    quad_values_["FUNCTIONAL"] = e_xc;
+    for (const auto* key : {"RHO_A", "RHO_AX", "RHO_AY", "RHO_AZ", "RHO_B", "RHO_BX", "RHO_BY", "RHO_BZ"})
+        quad_values_[key] = 0.0;
+    timer_off(get_timer_name() + ": Form V");
+    return quad_values_;
+#else
+    throw PSIEXCEPTION("GauXC: learned functionals require a GauXC built with OneDFT support (gauxc_ENABLE_ONEDFT).");
+#endif
+}
+
+SharedMatrix GauXCBase::compute_gradient_onedft() {
+#ifdef GAUXC_HAS_ONEDFT
+    timer_on(get_timer_name() + ": Form gradient");
+    auto [eigen_ds, eigen_dz] = onedft_densities(D_AO_, *primary_);
+    GauXC::OneDFTSettings settings;
+    settings.model = onedft_model_path_;
+    std::vector<double> grad_xc;
+    gauxc_device::run(use_gpu_, "GAUXC_USE_GPU", device_desc_,
+                      [&] { grad_xc = integrator_->eval_exc_grad_onedft(eigen_ds, eigen_dz, settings); });
+
+    int natom = primary_->molecule()->natom();
+    auto G = std::make_shared<Matrix>("XC Gradient", natom, 3);
+    G->copy_from(grad_xc.data());
+
+    quad_values_["FUNCTIONAL"] = 0.0;
+    for (const auto* key : {"RHO_A", "RHO_AX", "RHO_AY", "RHO_AZ", "RHO_B", "RHO_BX", "RHO_BY", "RHO_BZ"})
+        quad_values_[key] = 0.0;
+    timer_off(get_timer_name() + ": Form gradient");
+    return G;
+#else
+    throw PSIEXCEPTION("GauXC: learned functionals require a GauXC built with OneDFT support (gauxc_ENABLE_ONEDFT).");
+#endif
+}
+
 std::map<std::string, double> GauRV::compute_V(std::vector<SharedMatrix> ret) {
+    if (is_onedft()) return compute_V_onedft(ret);
     timer_on(get_timer_name() + ": Form V");
     Eigen::MatrixXd eigen_d = psi::linalg::eigen_map(*D_AO_[0]);
 #if psi4_SHGSHELL_ORDERING != LIBINT_SHGSHELL_ORDERING_STANDARD
@@ -250,6 +383,7 @@ std::map<std::string, double> GauRV::compute_V(std::vector<SharedMatrix> ret) {
 }
 
 std::map<std::string, double> GauUV::compute_V(std::vector<SharedMatrix> ret) {
+    if (is_onedft()) return compute_V_onedft(ret);
     timer_on(get_timer_name() + ": Form V");
     auto Ds = D_AO_[0]->clone();
     Ds->add(D_AO_[1]);
@@ -302,6 +436,7 @@ std::map<std::string, double> GauUV::compute_V(std::vector<SharedMatrix> ret) {
 }
 
 SharedMatrix GauRV::compute_gradient() {
+    if (is_onedft()) return compute_gradient_onedft();
     timer_on(get_timer_name() + ": Form gradient");
     Eigen::MatrixXd eigen_d = psi::linalg::eigen_map(*D_AO_[0]);
 #if psi4_SHGSHELL_ORDERING != LIBINT_SHGSHELL_ORDERING_STANDARD
@@ -332,6 +467,7 @@ SharedMatrix GauRV::compute_gradient() {
 }
 
 SharedMatrix GauUV::compute_gradient() {
+    if (is_onedft()) return compute_gradient_onedft();
     timer_on(get_timer_name() + ": Form gradient");
     auto Ds = D_AO_[0]->clone();
     Ds->add(D_AO_[1]);

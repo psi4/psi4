@@ -105,6 +105,9 @@ std::shared_ptr<VBase> VBase::build_V(std::shared_ptr<BasisSet> primary, std::sh
     return v;
 }
 void VBase::initialize() {
+    if (functional_->is_onedft())
+        throw PSIEXCEPTION("Learned (OneDFT) functional " + functional_->name() +
+                           " is evaluated only by GauXC. Set DFT_XC_INTEGRATOR_PACKAGES [GAUXC].");
     timer_on("V: Grid");
     grid_ = std::make_shared<DFTGrid>(primary_->molecule(), primary_, options_);
     timer_off("V: Grid");

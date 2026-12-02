@@ -30,6 +30,17 @@ if(${ENABLE_gauxc})
                                 "Set gauxc_ENABLE_GPU=ON (plus CUDA hints like CUDAToolkit_ROOT as needed), or point gauxc_DIR at a CPU-only GauXC.")
         endif()
 
+        #== GauXC OneDFT support must be what gauxc_ENABLE_ONEDFT asks for ==#
+        # GauXC exports GAUXC_HAS_ONEDFT only from versions that know OneDFT; absent means FALSE
+        get_property(_onedft TARGET gauxc::gauxc PROPERTY GAUXC_HAS_ONEDFT)
+        if(gauxc_ENABLE_ONEDFT AND NOT _onedft)
+            message(FATAL_ERROR "gauxc_ENABLE_ONEDFT=ON, but the GauXC at ${gauxc_DIR} is built without OneDFT support. "
+                                "Point gauxc_DIR at a OneDFT-enabled GauXC, or set gauxc_ENABLE_ONEDFT=OFF.")
+        elseif(NOT gauxc_ENABLE_ONEDFT AND _onedft)
+            message(FATAL_ERROR "gauxc_ENABLE_ONEDFT=OFF, but the GauXC at ${gauxc_DIR} is built with OneDFT support. "
+                                "Set gauxc_ENABLE_ONEDFT=ON (plus Torch hints like Torch_DIR as needed), or point gauxc_DIR at a GauXC without OneDFT.")
+        endif()
+
         #== check if MAGMA-enabled GauXC is found, if MAGMA is specified ==#
         get_property(_magma TARGET gauxc::gauxc PROPERTY GAUXC_HAS_MAGMA)
         

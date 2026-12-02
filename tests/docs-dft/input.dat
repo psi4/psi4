@@ -2,11 +2,14 @@
 #! it is not suitable for emulation by users. !nosample
 
 from psi4.driver.procrouting.dft import functionals
-from psi4.driver.procrouting.dft import build_superfunctional_from_dictionary
+from psi4.driver.procrouting.dft import build_superfunctional_from_dictionary, functional_available
 
 funcdict = {}
 
 for key in functionals:
+    # document what this build registers; e.g., learned (OneDFT) functionals need gauxc_ENABLE_ONEDFT
+    if not functional_available(functionals[key]):
+        continue
     sfunc = build_superfunctional_from_dictionary(functionals[key], 1, 1, True)[0]
     sfname = sfunc.name()
 

@@ -95,6 +95,9 @@ class SuperFunctional {
     double vv10_c_;
     double vv10_beta_;
 
+    // => Learned (OneDFT) functional evaluated by GauXC from a model file <= //
+    std::string onedft_model_;
+
     // => Functional values and partials <= //
     bool libxc_xc_func_;
     int max_points_;
@@ -216,6 +219,7 @@ class SuperFunctional {
     void set_lock(bool locked) { locked_ = locked; }
     void set_do_vv10(bool do_vv10) { needs_vv10_ = do_vv10; }
     void set_name(const std::string& name) { name_ = name; }
+    void set_onedft_model(const std::string& model) { onedft_model_ = model; }
     void set_description(const std::string& description) { description_ = description; }
     void set_citation(const std::string& citation) { citation_ = citation; }
     void set_xclib_description(const std::string& description) { xclib_description_ = description; }
@@ -244,6 +248,7 @@ class SuperFunctional {
     std::string description() const { return description_; }
     std::string citation() const { return citation_; }
     std::string xclib_description() const { return xclib_description_; }
+    std::string onedft_model() const { return onedft_model_; }
 
     int ansatz() const;
     int max_points() const { return max_points_; }
@@ -263,7 +268,7 @@ class SuperFunctional {
     double grac_beta() const { return grac_beta_; }
     double density_tolerance() const { return density_tolerance_; }
 
-    bool needs_xc() const { return ((c_functionals_.size() + x_functionals_.size()) > 0); }
+    bool needs_xc() const { return ((c_functionals_.size() + x_functionals_.size()) > 0) || is_onedft(); }
     bool needs_vv10() const { return needs_vv10_; };
     bool needs_grac() const { return grac_x_functional_ != nullptr || grac_c_functional_ != nullptr; };
     bool PSI_API is_unpolarized() const;
@@ -275,6 +280,8 @@ class SuperFunctional {
     bool is_c_hybrid() const { return c_alpha_ != 0.0; }
     bool is_c_scs_hybrid() const { return c_os_alpha_ != 0.0 || c_ss_alpha_ != 0.0; }
     bool is_libxc_func() const { return libxc_xc_func_; }
+    /// A learned functional with no LibXC components, evaluated only by GauXC's OneDFT path
+    bool is_onedft() const { return !onedft_model_.empty(); }
 
     // => Utility <= //
 

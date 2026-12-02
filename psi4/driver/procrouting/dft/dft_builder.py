@@ -84,10 +84,11 @@ import copy
 
 from qcengine.programs.empirical_dispersion_resources import dashcoeff, get_dispersion_aliases, new_d4_api
 
-from psi4 import core
+from psi4 import core, extras
 
 from ...p4util.exceptions import ValidationError
-from . import dh_functionals, gga_functionals, hyb_functionals, lda_functionals, libxc_functionals, mgga_functionals
+from . import (dh_functionals, gga_functionals, hyb_functionals, lda_functionals, libxc_functionals, mgga_functionals,
+               onedft_functionals)
 
 dict_functionals = {}
 dict_functionals.update(libxc_functionals.functional_list)
@@ -96,6 +97,7 @@ dict_functionals.update(gga_functionals.functional_list)
 dict_functionals.update(mgga_functionals.functional_list)
 dict_functionals.update(hyb_functionals.functional_list)
 dict_functionals.update(dh_functionals.functional_list)
+dict_functionals.update(onedft_functionals.functional_list)
 
 # remove r2scan-3c from dictionary if dftd4 <= v3.5.0
 if new_d4_api is False:
@@ -186,8 +188,17 @@ def check_consistency(func_dictionary):
             raise ValidationError(
                 "SCF: Provided name for a custom dft_functional matches an already defined one: %s." % (name))
 
+    # 1) a learned (OneDFT) functional takes all its XC from the model file
+    if "onedft" in func_dictionary:
+        if "model" not in func_dictionary["onedft"]:
+            raise ValidationError("SCF: No model file specified in OneDFT functional %s." % (name))
+        for key in ["xc_functionals", "x_functionals", "x_hf", "c_functionals", "c_mp2"]:
+            if key in func_dictionary:
+                raise ValidationError("SCF: OneDFT functional %s takes its XC from the model file, so it "
+                                      "can't also specify %s." % (name, key))
+
     # 1a) sanity checks definition of xc_functionals
-    if "xc_functionals" in func_dictionary:
+    elif "xc_functionals" in func_dictionary:
         if "x_functionals" in func_dictionary or "x_hf" in func_dictionary:
             raise ValidationError("SCF: Duplicate specification of exchange (XC + X) in functional %s." % (name))
         elif "c_functionals" in func_dictionary or "c_mp2" in func_dictionary:
@@ -278,9 +289,12 @@ def unavailable_libxc_functionals(func_dictionary):
 
 
 def functional_available(func_dictionary):
-    """Whether every LibXC functional a definition needs is present in the
-    linked LibXC build. A functional that references a missing method cannot be
-    built, so it must not be registered as an available method."""
+    """Whether this build can run a functional definition: every LibXC functional
+    it needs is present in the linked LibXC build, and, for a learned (OneDFT)
+    functional, GauXC is built with OneDFT. A functional that can't be run must
+    not be registered as an available method."""
+    if "onedft" in func_dictionary:
+        return extras.addons("gauxc_onedft")
     return not unavailable_libxc_functionals(func_dictionary)
 
 
@@ -303,8 +317,20 @@ def build_superfunctional_from_dictionary(func_dictionary, npoints, deriv, restr
             f"functional(s) {missing} not present in the linked LibXC build; the "
             f"method is unavailable in this LibXC version.")
 
-    # Either process the "xc_functionals" special case
-    if "xc_functionals" in func_dictionary:
+    # A learned (OneDFT) functional runs only through GauXC's OneDFT path
+    if "onedft" in func_dictionary and not extras.addons("gauxc_onedft"):
+        raise ValidationError(
+            f"SCF: functional '{func_dictionary['name']}' is a learned (OneDFT) functional, which requires "
+            "Psi4 built with GauXC and gauxc_ENABLE_ONEDFT.")
+
+    # A learned (OneDFT) functional is a blank SuperFunctional carrying only its model file
+    if "onedft" in func_dictionary:
+        sup = core.SuperFunctional.blank()
+        sup.set_onedft_model(func_dictionary["onedft"]["model"])
+        sup.set_description("    " + func_dictionary["name"] + " Learned XC Functional (OneDFT)\n")
+
+    # Or process the "xc_functionals" special case
+    elif "xc_functionals" in func_dictionary:
         for xc_key in func_dictionary["xc_functionals"]:
             xc_name = ("XC_" + xc_key).upper()
             xc_params = func_dictionary["xc_functionals"][xc_key]
@@ -474,7 +500,8 @@ def build_superfunctional_from_dictionary(func_dictionary, npoints, deriv, restr
             sup.set_vv10_c(d_params["params"]["c"])
         dispersion = d_params
 
-    sup.set_xclib_description(core.LibXCFunctional.xclib_description())
+    if not sup.is_onedft():
+        sup.set_xclib_description(core.LibXCFunctional.xclib_description())
     sup.set_max_points(npoints)
     sup.set_deriv(deriv)
     sup.set_name(func_dictionary["name"].upper())

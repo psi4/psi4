@@ -2041,6 +2041,10 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_bool("GAUXC_USE_GPU", false);
         /*- Proportion (in %) of available GPU memory to allocate to GauXC. !expert-*/
         options.add_int("GAUXC_GPU_MEM", 90);
+        /*- Directory holding the model files of learned (OneDFT) functionals such as
+        Skala, which Psi4 does not distribute. A functional's model file is sought here
+        first, then in the model directory of the GauXC installation. -*/
+        options.add_str_i("GAUXC_ONEDFT_MODEL_DIR", "");
 #endif
 
         /*- SUBSECTION TDSCF -*/

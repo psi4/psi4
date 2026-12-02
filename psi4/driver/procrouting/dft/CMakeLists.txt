@@ -8,6 +8,7 @@ list(APPEND sources
   dh_functionals
   gga_functionals
   hyb_functionals
+  onedft_functionals
 )
 
 foreach(py ${sources})

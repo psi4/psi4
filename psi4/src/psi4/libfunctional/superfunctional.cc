@@ -54,6 +54,7 @@ void SuperFunctional::common_init() {
     description_ = "";
     citation_ = "";
     xclib_description_ = "";
+    onedft_model_ = "";
 
     x_omega_ = 0.0;
     c_omega_ = 0.0;
@@ -127,6 +128,7 @@ std::shared_ptr<SuperFunctional> SuperFunctional::build_polarized() {
     sup->deriv_ = deriv_;
     sup->max_points_ = max_points_;
     sup->libxc_xc_func_ = libxc_xc_func_;
+    sup->onedft_model_ = onedft_model_;
     if (needs_vv10_) {
         sup->needs_vv10_ = true;
         sup->vv10_b_ = vv10_b_;
@@ -172,6 +174,7 @@ std::shared_ptr<SuperFunctional> SuperFunctional::build_worker() {
     sup->deriv_ = deriv_;
     sup->max_points_ = max_points_;
     sup->libxc_xc_func_ = libxc_xc_func_;
+    sup->onedft_model_ = onedft_model_;
     if (needs_vv10_) {
         sup->needs_vv10_ = true;
         sup->vv10_b_ = vv10_b_;
@@ -206,6 +209,12 @@ void SuperFunctional::print(std::string out, int level) const {
 
     printer->Printf("%s", citation_.c_str());
     printer->Printf("\n\n");
+
+    if (is_onedft()) {
+        printer->Printf("    OneDFT Model        = %s\n", onedft_model_.c_str());
+        printer->Printf("\n");
+        return;
+    }
 
     printer->Printf("    Deriv               = %14d\n", deriv_);
     printer->Printf("    GGA                 = %14s\n", (is_gga() ? "TRUE" : "FALSE"));

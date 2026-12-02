@@ -44,12 +44,19 @@ class GauXCBase : public DensityFunctionalIntegratorManager {
     bool use_gpu_ = false;
     /// Model, index, and compute capability of the GPU in use, when use_gpu_ and known
     std::string device_desc_;
+    /// Resolved model file of a learned (OneDFT) functional; empty for a LibXC functional
+    std::string onedft_model_path_;
+
+    /// OneDFT V and gradient. GauXC's OneDFT path is UKS-only, so RKS enters as Ds = 2 Da, Dz = 0.
+    std::map<std::string, double> compute_V_onedft(std::vector<SharedMatrix> ret);
+    SharedMatrix compute_gradient_onedft();
 
    public:
     GauXCBase(std::shared_ptr<SuperFunctional> functional, std::shared_ptr<BasisSet> primary, Options& options) : DensityFunctionalIntegratorManager(primary, options), functional_(functional) {};
     std::shared_ptr<SuperFunctional> functional() const override { return functional_; }
     void initialize() override;
     virtual ExchCXX::Spin spin() const = 0;
+    bool is_onedft() const { return !onedft_model_path_.empty(); }
 
     void print_header() const override;
     std::string get_name() const override { return "GauXC"; }
@@ -62,7 +69,7 @@ class GauRV : public GauXCBase {
     std::map<std::string, double> compute_V(std::vector<SharedMatrix> ret) override;
     bool can_compute_gradient() override { return true; };
     SharedMatrix compute_gradient() override;
-    bool can_compute_Vx() override { return true; };
+    bool can_compute_Vx() override { return !is_onedft(); };
     void compute_Vx(const std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret) override;
     ExchCXX::Spin spin() const override { return ExchCXX::Spin::Unpolarized; };
     std::string get_timer_name() const override { return "GauRV"; }
@@ -74,7 +81,7 @@ class GauUV : public GauXCBase {
     std::map<std::string, double> compute_V(std::vector<SharedMatrix> ret) override;
     bool can_compute_gradient() override { return true; };
     SharedMatrix compute_gradient() override;
-    bool can_compute_Vx() override { return true; };
+    bool can_compute_Vx() override { return !is_onedft(); };
     void compute_Vx(const std::vector<SharedMatrix> Dx, std::vector<SharedMatrix> ret);
     ExchCXX::Spin spin() const override { return ExchCXX::Spin::Polarized; };
     std::string get_timer_name() const override { return "GauUV"; }
