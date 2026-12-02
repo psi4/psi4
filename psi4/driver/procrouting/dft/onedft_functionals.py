@@ -47,6 +47,29 @@ funcs.append({
     "doi": "10.48550/arXiv.2506.14665",
 })
 
+# TorchScript models of traditional functionals shipped with GauXC (its OneDFT test models). They track
+#   the LibXC functionals closely but not exactly (float32 parameters, density clamping, autograd
+#   potentials), so they get their own names rather than shadowing LibXC PBE and TPSS.
+funcs.append({
+    "name": "OneDFT-PBE",
+    "onedft": {
+        "model": "pbe.fun",
+    },
+    "description": '    PBE GGA Exchange-Correlation Functional, GauXC OneDFT Model\n',
+    "citation": '    J. P. Perdew et al., Phys. Rev. Lett., 77, 3865, 1996\n',
+    "doi": "10.1103/PhysRevLett.77.3865",
+})
+
+funcs.append({
+    "name": "OneDFT-TPSS",
+    "onedft": {
+        "model": "tpss.fun",
+    },
+    "description": '    TPSS Meta-GGA Exchange-Correlation Functional, GauXC OneDFT Model\n',
+    "citation": '    J. Tao et al., Phys. Rev. Lett., 91, 146401, 2003\n',
+    "doi": "10.1103/PhysRevLett.91.146401",
+})
+
 functional_list = {}
 for functional in funcs:
     functional_list[functional["name"].lower()] = functional
