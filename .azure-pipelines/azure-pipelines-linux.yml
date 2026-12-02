@@ -120,8 +120,9 @@ jobs:
         PYTEST_MARKER_EXPR: '((api and not stdsuite and not (smoke or quick or medlong or long)) or einsums)'
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "OFF"
-        ENABLE_GAUXC: "ON"
-        ENABLE_GAUXC_ONEDFT: "ON"
+        # hangs compiling gauxc
+        ENABLE_GAUXC: "OFF"
+        ENABLE_GAUXC_ONEDFT: "OFF"
         CMARGS: >-
           -DENABLE_XHOST=OFF
         CM_GENERATOR: "Ninja"
