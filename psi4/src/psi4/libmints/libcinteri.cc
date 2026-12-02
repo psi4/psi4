@@ -282,8 +282,7 @@ void LibcintTwoElectronInt::allocate_buffers() {
 }
 
 void LibcintTwoElectronInt::initialize_sieve() {
-    // Manual initialization, for objects built with SCREENING NONE. Unlike
-    // Libint2, there are no engine-side shell-pair data to rebuild.
+    // Unlike Libint2, there are no engine-side shell-pair data to rebuild.
     create_sieve_pair_info_manager();
     create_blocks();
 }
