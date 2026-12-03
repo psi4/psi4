@@ -220,6 +220,30 @@ void accumulate_t1_fock_terms(const std::vector<SharedMatrix>& Qab, const std::v
     }
 }
 
+// out += alpha * op(A) op(B) op(C), without allocating psi4 Matrix temporaries. The intermediate goes to work,
+// and the two products are associated as linalg::triplet associates them ((AB)C unless A(BC) is cheaper).
+void accumulate_triplet(double alpha, const Matrix& A, bool transA, const Matrix& B, bool transB, const Matrix& C,
+                        bool transC, Matrix& out, std::vector<double>& work) {
+    const int d1 = transA ? A.coldim() : A.rowdim();
+    const int d2 = transA ? A.rowdim() : A.coldim();
+    const int d4 = transB ? B.rowdim() : B.coldim();
+    const int d6 = transC ? C.rowdim() : C.coldim();
+    if (d1 == 0 || d2 == 0 || d4 == 0 || d6 == 0) return;
+
+    const char tA = transA ? 'T' : 'N', tB = transB ? 'T' : 'N', tC = transC ? 'T' : 'N';
+    const int cost1 = d1 * d4 * (d2 + d6);  // (AB)C
+    const int cost2 = d2 * d6 * (d1 + d4);  // A(BC)
+    if (cost1 <= cost2) {
+        work.resize(static_cast<size_t>(d1) * d4);
+        C_DGEMM(tA, tB, d1, d4, d2, 1.0, A.pointer()[0], A.coldim(), B.pointer()[0], B.coldim(), 0.0, work.data(), d4);
+        C_DGEMM('N', tC, d1, d6, d4, alpha, work.data(), d4, C.pointer()[0], C.coldim(), 1.0, out.pointer()[0], d6);
+    } else {
+        work.resize(static_cast<size_t>(d2) * d6);
+        C_DGEMM(tB, tC, d2, d6, d4, 1.0, B.pointer()[0], B.coldim(), C.pointer()[0], C.coldim(), 0.0, work.data(), d6);
+        C_DGEMM(tA, 'N', d1, d6, d2, alpha, A.pointer()[0], A.coldim(), work.data(), d6, 1.0, out.pointer()[0], d6);
+    }
+}
+
 }  // namespace
 
 DLPNOCCSD::DLPNOCCSD(SharedWavefunction ref_wfn, Options& options) : DLPNO(ref_wfn, options) {}
@@ -2152,6 +2176,7 @@ std::vector<SharedMatrix> DLPNOCCSD::compute_gamma() {
         }
         
         // Jiang Eq. 83d \gamma_{ki}^{ac} -= 0.5 t_{li}^{ad} (kd|lc)
+        std::vector<double> work;  // scratch for accumulate_triplet
         for (int l_ki = 0; l_ki < nlmo_ki; ++l_ki) {
             int l = lmopair_to_lmos_[ki][l_ki];
             int li = i_j_to_ij_[l][i], kl = i_j_to_ij_[k][l];
@@ -2160,10 +2185,7 @@ std::vector<SharedMatrix> DLPNOCCSD::compute_gamma() {
             auto gamma_temp = linalg::triplet(T_iajb_[li], S_PNO(li, kl), K_iajb_[kl]);
 
             // (a_{ki}, a_{li}) (a_{li}, c_{kl}) (c_{kl}, c_{ki}) -> (a_{ki}, c_{ki})
-            gamma_temp = linalg::triplet(S_PNO(ki, li), gamma_temp, S_PNO(kl, ki));
-            gamma_temp->scale(0.5);
-
-            gamma[ki]->subtract(gamma_temp);
+            accumulate_triplet(-0.5, *S_PNO(ki, li), false, *gamma_temp, false, *S_PNO(kl, ki), false, *gamma[ki], work);
         }
     }
 
@@ -2238,6 +2260,7 @@ std::vector<SharedMatrix> DLPNOCCSD::compute_delta() {
 
         // Jiang Eq. 84d \delta_{ik}^{ac} += 0.5 u_{il}^{ad} [2(kc|ld) - (kd|lc)]
         // => 0.5 u_{il}^{ad} L_{kl}^{cd} or 0.5 u_{il}^{ad} L_{lk}^{dc}
+        std::vector<double> work;  // scratch for accumulate_triplet
         for (int l_ik = 0; l_ik < nlmo_ik; ++l_ik) {
             int l = lmopair_to_lmos_[ik][l_ik];
             int il = i_j_to_ij_[i][l], lk = i_j_to_ij_[l][k];
@@ -2246,10 +2269,7 @@ std::vector<SharedMatrix> DLPNOCCSD::compute_delta() {
             auto delta_temp = linalg::triplet(Tt_iajb_[il], S_PNO(il, lk), L_iajb_[lk]);
 
             // (a_{ik}, a_{il}) (a_{il}, c_{lk}) (c_{lk}, c_{ik}) -> (a_{ik}, c_{ik})
-            delta_temp = linalg::triplet(S_PNO(ik, il), delta_temp, S_PNO(lk, ik));
-            delta_temp->scale(0.5);
-
-            delta[ik]->add(delta_temp);
+            accumulate_triplet(0.5, *S_PNO(ik, il), false, *delta_temp, false, *S_PNO(lk, ik), false, *delta[ik], work);
         }
     }
 
@@ -2511,6 +2531,9 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
 
         int pair_idx = (i > j) ? ji : ij;
 
+        // Scratch for the intermediate product of accumulate_triplet
+        std::vector<double> work;
+
         if (i <= j) {
             // R_{ij}^{ab} += \widetilde{B}^{Q}_{ai} \widetilde{B}^{Q}_{bj} (Jiang Eq. 75)
             auto K_ij = linalg::doublet(i_Qa_t1_[ij], i_Qa_t1_[ji], true, false); // (Q, a) (Q, b) -> (a, b)
@@ -2564,17 +2587,15 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
                             linalg::doublet(X_pno_[kl], submatrix_rows(*S_ij, index_list(pair_ext_domain, lmopair_to_paos_[kl])), true, false) : S_PNO(kl, ij);
 
                     // B contributions
-                    // (a_{kl}, b_{kl}) -> (a_{ij}, b_{ij})
-                    auto T_kl = linalg::triplet(S_kl_ij, T_iajb_[kl], S_kl_ij, true, false, false);
-                    // \beta_{ij}^{kl} T_{kl}^{ab}
-                    T_kl->scale((*beta[ij])(k_ij, l_ij));
-                    B_ij->add(T_kl);
+                    // \beta_{ij}^{kl} T_{kl}^{ab}, (a_{kl}, b_{kl}) -> (a_{ij}, b_{ij})
+                    accumulate_triplet((*beta[ij])(k_ij, l_ij), *S_kl_ij, true, *T_iajb_[kl], false, *S_kl_ij, false,
+                                       *B_ij, work);
 
                     // F_double_tilde contributions
                     auto E_temp = linalg::doublet(Tt_iajb_[kl], K_iajb_[kl], false, true); // (b, d) (c, d) -> (b, c)
 
                     // (b_{kl}, c_{kl}) -> (b_{ij}, c_{ij})
-                    F_bc_double_tilde->subtract(linalg::triplet(S_kl_ij, E_temp, S_kl_ij, true, false, false));
+                    accumulate_triplet(-1.0, *S_kl_ij, true, *E_temp, false, *S_kl_ij, false, *F_bc_double_tilde, work);
                 } // end l_ij
             } // end k_ij
             R_iajb[ij]->add(B_ij);
@@ -2599,10 +2620,11 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
             int ki = i_j_to_ij_[k][i], kj = i_j_to_ij_[k][j];
             
             auto gamma_total = J_ikac_non_proj_[ij][k_ij]->clone(); // (i k | a_{ij} c_{kj})
-            gamma_total->add(linalg::triplet(S_PNO(ij, ki), gamma[ki], S_PNO(ki, kj))); // (a_{ki}, c_{ki}) -> (a_{ij}, c_{kj})
+            // (a_{ki}, c_{ki}) -> (a_{ij}, c_{kj})
+            accumulate_triplet(1.0, *S_PNO(ij, ki), false, *gamma[ki], false, *S_PNO(ki, kj), false, *gamma_total, work);
 
             // (a_{ij}, c_{kj}) (b_{kj}, c_{kj}) (b_{kj}, b_{ij}) -> (a_{ij}, b_{ij})
-            C_ij->subtract(linalg::triplet(gamma_total, T_iajb_[kj], S_PNO(kj, ij), false, true, false));
+            accumulate_triplet(-1.0, *gamma_total, false, *T_iajb_[kj], true, *S_PNO(kj, ij), false, *C_ij, work);
         }
         // Add all the C terms to the non-symmetrized R buffer
         // P_{ij}^{ab} [0.5 C_{ij}^{ab} + C_{ij}^{ba}] (Jiang Eq. 19)
@@ -2625,10 +2647,10 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
             delta_total->subtract(J_ikac_non_proj_[ij][k_ij]);
 
             // (a_{ik}, c_{ik}) -> (a_{ij}, c_{jk})
-            delta_total->add(linalg::triplet(S_PNO(ij, ik), delta[ik], S_PNO(ik, jk)));
-            
+            accumulate_triplet(1.0, *S_PNO(ij, ik), false, *delta[ik], false, *S_PNO(ik, jk), false, *delta_total, work);
+
             // (a_{ij}, c_{jk}) (b_{jk} c_{jk}) (b_{jk}, b_{ij}) -> (a_{ij}, b_{ij})
-            D_ij->add(linalg::triplet(delta_total, Tt_iajb_[jk], S_PNO(jk, ij), false, true, false));
+            accumulate_triplet(1.0, *delta_total, false, *Tt_iajb_[jk], true, *S_PNO(jk, ij), false, *D_ij, work);
         }
         D_ij->scale(0.5);
         Rn_iajb[ij]->add(D_ij);
@@ -2641,10 +2663,9 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
             int ik = i_j_to_ij_[i][k];
             if (ik == -1) continue;
 
-            // (a_{ik}, b_{ik}) -> (a_{ij}, b_{ij})
-            auto T_ik = linalg::triplet(S_PNO(ij, ik), T_iajb_[ik], S_PNO(ik, ij), false, false, false);
-            T_ik->scale((*Fkj_double_tilde)(k, j));
-            G_ij->subtract(T_ik);
+            // -F_{kj}'' t_{ik}^{ab}, (a_{ik}, b_{ik}) -> (a_{ij}, b_{ij})
+            accumulate_triplet(-(*Fkj_double_tilde)(k, j), *S_PNO(ij, ik), false, *T_iajb_[ik], false, *S_PNO(ik, ij),
+                               false, *G_ij, work);
         }
         Rn_iajb[ij]->add(G_ij);
     } // end ij
