@@ -56,6 +56,63 @@
 namespace psi {
 namespace dlpno {
 
+namespace {
+
+// Work-buffer budget (in doubles) for one call of accumulate_dressed_A_term. The auxiliary index is
+// processed in chunks sized to fit this budget, so the scratch does not grow with the pair's
+// auxiliary domain: 2^17 doubles = 1 MiB per thread.
+constexpr size_t A_TERM_CHUNK_DOUBLES = size_t(1) << 17;
+
+// A_{ij}^{ab} += \sum_Q \widetilde{B}^{Q}_{ac} t_{ij}^{cd} \widetilde{B}^{Q}_{bd}  (Jiang Eq. 76)
+// with the T1-dressed integrals formed on the fly,
+// \widetilde{B}^{Q}_{ac} = B^{Q}_{ac} - t_{k}^{a} B^{Q}_{kc}  (Jiang Eq. 93).
+//
+// For a chunk of nq auxiliary functions the dressed integrals are stored as X[a, (Q, c)], so that
+//   1. X[a, (Q,c)]  = B[a, (Q,c)] - T_n^T[a, k] B[k, (Q,c)]   (one GEMM)
+//   2. Y[(a,Q), d]  = X[(a,Q), c] t[c, d]                     (one GEMM)
+//   3. A[a, b]     += Y[a, (Q,d)] X[b, (Q,d)]                 (one GEMM, sums over Q and d)
+//
+// Qab: naux * (npno, npno), Qma: naux * (nlmo, npno), T_n: (nlmo, npno), T_ij and A: (npno, npno)
+void accumulate_dressed_A_term(const std::vector<SharedMatrix>& Qab, const std::vector<SharedMatrix>& Qma,
+                               Matrix& T_n, Matrix& T_ij, Matrix& A, size_t chunk_doubles) {
+    const size_t naux = Qab.size();
+    const size_t npno = A.rowdim();
+    const size_t nlmo = T_n.rowdim();
+    if (naux == 0 || npno == 0) return;
+
+    const size_t doubles_per_aux = (2 * npno + nlmo) * npno;
+    const size_t naux_chunk = std::max<size_t>(1, std::min(naux, chunk_doubles / doubles_per_aux));
+
+    std::vector<double> X(npno * naux_chunk * npno);
+    std::vector<double> Y(npno * naux_chunk * npno);
+    std::vector<double> M(nlmo * naux_chunk * npno);
+
+    for (size_t q_start = 0; q_start < naux; q_start += naux_chunk) {
+        const size_t nq = std::min(naux_chunk, naux - q_start);
+        const size_t ld = nq * npno;
+
+        // Pack B^Q_{ac} -> X[a, (Q,c)] and B^Q_{kc} -> M[k, (Q,c)]
+        for (size_t q = 0; q < nq; ++q) {
+            const double* qab = Qab[q_start + q]->pointer()[0];
+            for (size_t a = 0; a < npno; ++a) {
+                std::copy_n(qab + a * npno, npno, X.data() + a * ld + q * npno);
+            }
+            const double* qma = Qma[q_start + q]->pointer()[0];
+            for (size_t k = 0; k < nlmo; ++k) {
+                std::copy_n(qma + k * npno, npno, M.data() + k * ld + q * npno);
+            }
+        }
+
+        if (nlmo > 0) {
+            C_DGEMM('T', 'N', npno, ld, nlmo, -1.0, T_n.pointer()[0], npno, M.data(), ld, 1.0, X.data(), ld);
+        }
+        C_DGEMM('N', 'N', npno * nq, npno, npno, 1.0, X.data(), npno, T_ij.pointer()[0], npno, 0.0, Y.data(), npno);
+        C_DGEMM('N', 'T', npno, npno, ld, 1.0, Y.data(), ld, X.data(), ld, 1.0, A.pointer()[0], npno);
+    }
+}
+
+}  // namespace
+
 DLPNOCCSD::DLPNOCCSD(SharedWavefunction ref_wfn, Options& options) : DLPNO(ref_wfn, options) {}
 DLPNOCCSD::~DLPNOCCSD() {}
 
@@ -2394,7 +2451,6 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
         int ji = ij_to_ji_[ij];
 
         int nlmo_ij = lmopair_to_lmos_[ij].size();
-        int naux_ij = lmopair_to_ribfs_[ij].size();
         int npno_ij = n_pno_[ij];
 
         // Skip if this pair is a "weak pair"
@@ -2409,20 +2465,10 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
             if (i != j) R_iajb[ji]->add(K_ij->transpose());
 
             // A_{ij}^{ab} = \widetilde{B}^{Q}_{ac} * t_{ij}^{cd} * \widetilde{B}^{Q}_{bd} (Jiang Eq. 76)
+            // The T1-dressing of Qab is done on the fly, as this intermediate is only used once (Jiang Eq. 93)
             auto A_ij = std::make_shared<Matrix>(npno_ij, npno_ij);
             A_ij->zero();
-
-            auto qma_ij = QIA_PNO(ij); // naux_ij * (nlmo_ij, npno_ij)
-            auto qab_ij = QAB_PNO(ij); // naux_ij * (npno_ij, npno_ij)
-            for (int q_ij = 0; q_ij < naux_ij; ++q_ij) {
-                // This performs the T1-dressing of Qab on the fly, as this intermeidate is only used once
-                // \widetilde{B}^{Q}_{ab} = B^{Q}_{ab} - t_{k}^{a} B^{Q}_{kb} (Jiang Eq. 93)
-                auto Qab_t1 = qab_ij[q_ij]->clone(); // (a, b)
-                Qab_t1->subtract(linalg::doublet(T_n_ij_[ij], qma_ij[q_ij], true, false)); // (k, a) (k, b) -> (a, b)
-                
-                // A_{ij}^{ab} = \widetilde{B}^{Q}_{ac} * t_{ij}^{cd} * \widetilde{B}^{Q}_{bd} (Jiang Eq. 76)
-                A_ij->add(linalg::triplet(Qab_t1, T_iajb_[ij], Qab_t1, false, false, true)); // (a, c) (c, d) (b, d)
-            } // end q_ij
+            accumulate_dressed_A_term(QAB_PNO(ij), QIA_PNO(ij), *T_n_ij_[ij], *T_iajb_[ij], *A_ij, A_TERM_CHUNK_DOUBLES);
             R_iajb[ij]->add(A_ij);
             if (i != j) R_iajb[ji]->add(A_ij->transpose());
 
