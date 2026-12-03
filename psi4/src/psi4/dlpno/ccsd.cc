@@ -220,30 +220,6 @@ void accumulate_t1_fock_terms(const std::vector<SharedMatrix>& Qab, const std::v
     }
 }
 
-// out += alpha * op(A) op(B) op(C), without allocating psi4 Matrix temporaries. The intermediate goes to work,
-// and the two products are associated as linalg::triplet associates them ((AB)C unless A(BC) is cheaper).
-void accumulate_triplet(double alpha, const Matrix& A, bool transA, const Matrix& B, bool transB, const Matrix& C,
-                        bool transC, Matrix& out, std::vector<double>& work) {
-    const int d1 = transA ? A.coldim() : A.rowdim();
-    const int d2 = transA ? A.rowdim() : A.coldim();
-    const int d4 = transB ? B.rowdim() : B.coldim();
-    const int d6 = transC ? C.rowdim() : C.coldim();
-    if (d1 == 0 || d2 == 0 || d4 == 0 || d6 == 0) return;
-
-    const char tA = transA ? 'T' : 'N', tB = transB ? 'T' : 'N', tC = transC ? 'T' : 'N';
-    const int cost1 = d1 * d4 * (d2 + d6);  // (AB)C
-    const int cost2 = d2 * d6 * (d1 + d4);  // A(BC)
-    if (cost1 <= cost2) {
-        work.resize(static_cast<size_t>(d1) * d4);
-        C_DGEMM(tA, tB, d1, d4, d2, 1.0, A.pointer()[0], A.coldim(), B.pointer()[0], B.coldim(), 0.0, work.data(), d4);
-        C_DGEMM('N', tC, d1, d6, d4, alpha, work.data(), d4, C.pointer()[0], C.coldim(), 1.0, out.pointer()[0], d6);
-    } else {
-        work.resize(static_cast<size_t>(d2) * d6);
-        C_DGEMM(tB, tC, d2, d6, d4, 1.0, B.pointer()[0], B.coldim(), C.pointer()[0], C.coldim(), 0.0, work.data(), d6);
-        C_DGEMM(tA, 'N', d1, d6, d2, alpha, A.pointer()[0], A.coldim(), work.data(), d6, 1.0, out.pointer()[0], d6);
-    }
-}
-
 }  // namespace
 
 DLPNOCCSD::DLPNOCCSD(SharedWavefunction ref_wfn, Options& options) : DLPNO(ref_wfn, options) {}
@@ -1060,6 +1036,7 @@ std::vector<double> DLPNOCCSD::pno_lmp2_iterations() {
     double e_curr = 0.0, e_prev = 0.0, r_curr = 0.0;
     bool e_converged = false, r_converged = false;
     DIISManager diis(options_.get_int("DIIS_MAX_VECS"), "LMP2 DIIS", DIISManager::RemovalPolicy::LargestError, DIISManager::StoragePolicy::InCore);
+    const double f_cut = options_.get_double("F_CUT");
 
     while (!(e_converged && r_converged)) {
         // RMS of residual per LMO pair, for assessing convergence
@@ -1088,21 +1065,21 @@ std::vector<double> DLPNOCCSD::pno_lmp2_iterations() {
                 }
             }
 
+            std::vector<double> work;  // scratch for accumulate_triplet
             for (int k = 0; k < naocc; ++k) {
                 int kj = i_j_to_ij_[k][j];
                 int ik = i_j_to_ij_[i][k];
 
-                if (kj != -1 && i != k && fabs(F_lmo_->get(i, k)) > options_.get_double("F_CUT") && n_pno_[kj] > 0) {
-                    auto S_ij_kj = S_pno_ij_kj[ij][k];
-                    auto temp = linalg::triplet(S_ij_kj, T_iajb_[kj], S_ij_kj, false, false, true);
-                    temp->scale(-1.0 * F_lmo_->get(i, k));
-                    R_iajb[ij]->add(temp);
+                // -F_{ik} S t_{kj} S^T and -F_{kj} S t_{ik} S^T, (a_{kj}, b_{kj}) -> (a_{ij}, b_{ij})
+                if (kj != -1 && i != k && fabs(F_lmo_->get(i, k)) > f_cut && n_pno_[kj] > 0) {
+                    const auto& S_ij_kj = *S_pno_ij_kj[ij][k];
+                    accumulate_triplet(-F_lmo_->get(i, k), S_ij_kj, false, *T_iajb_[kj], false, S_ij_kj, true,
+                                       *R_iajb[ij], work);
                 }
-                if (ik != -1 && j != k && fabs(F_lmo_->get(k, j)) > options_.get_double("F_CUT") && n_pno_[ik] > 0) {
-                    auto S_ij_ik = S_pno_ij_ik[ij][k];
-                    auto temp = linalg::triplet(S_ij_ik, T_iajb_[ik], S_ij_ik, false, false, true);
-                    temp->scale(-1.0 * F_lmo_->get(k, j));
-                    R_iajb[ij]->add(temp);
+                if (ik != -1 && j != k && fabs(F_lmo_->get(k, j)) > f_cut && n_pno_[ik] > 0) {
+                    const auto& S_ij_ik = *S_pno_ij_ik[ij][k];
+                    accumulate_triplet(-F_lmo_->get(k, j), S_ij_ik, false, *T_iajb_[ik], false, S_ij_ik, true,
+                                       *R_iajb[ij], work);
                 }
             }
 

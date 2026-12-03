@@ -113,20 +113,28 @@ void DLPNOMP2::lmp2_iterations() {
     double e_curr = 0.0, e_prev = 0.0, r_curr = 0.0;
     bool e_converged = false, r_converged = false;
     DIISManager diis(options_.get_int("DIIS_MAX_VECS"), "LMP2 DIIS", DIISManager::RemovalPolicy::LargestError, DIISManager::StoragePolicy::InCore);
+    const double f_cut = options_.get_double("F_CUT");
 
     while (!(e_converged && r_converged)) {
         // RMS of residual per LMO pair, for assessing convergence
         std::vector<double> R_iajb_rms(n_lmo_pairs, 0.0);
 
         // Calculate residuals from current amplitudes
-#pragma omp parallel for schedule(static, 1)
+#pragma omp parallel for schedule(dynamic, 1)
         for (int ij = 0; ij < n_lmo_pairs; ++ij) {
             int i, j;
             std::tie(i, j) = ij_to_i_j_[ij];
 
+            // R_{ji} = R_{ij}^T (t_{ji} = t_{ij}^T, and K, e_pno and the overlaps are mirrored), so only i <= j is
+            // formed here
+            if (i > j) continue;
+
             R_iajb[ij] = std::make_shared<Matrix>("Residual", n_pno_[ij], n_pno_[ij]);
 
-            if (n_pno_[ij] == 0) continue;
+            if (n_pno_[ij] == 0) {
+                if (i < j) R_iajb[ij_to_ji_[ij]] = R_iajb[ij]->transpose();
+                continue;
+            }
 
             for (int a = 0; a < n_pno_[ij]; ++a) {
                 for (int b = 0; b < n_pno_[ij]; ++b) {
@@ -137,25 +145,31 @@ void DLPNOMP2::lmp2_iterations() {
                 }
             }
 
+            std::vector<double> work;  // scratch for accumulate_triplet
             for (int k = 0; k < naocc; ++k) {
                 int kj = i_j_to_ij_[k][j];
                 int ik = i_j_to_ij_[i][k];
 
-                if (kj != -1 && i != k && fabs(F_lmo_->get(i, k)) > options_.get_double("F_CUT") && n_pno_[kj] > 0) {
-                    auto temp =
-                        linalg::triplet(S_pno_ij_kj_[ij][k], T_iajb_[kj], S_pno_ij_kj_[ij][k], false, false, true);
-                    temp->scale(-1.0 * F_lmo_->get(i, k));
-                    R_iajb[ij]->add(temp);
+                // -F_{ik} S t_{kj} S^T and -F_{kj} S t_{ik} S^T, (a_{kj}, b_{kj}) -> (a_{ij}, b_{ij})
+                if (kj != -1 && i != k && fabs(F_lmo_->get(i, k)) > f_cut && n_pno_[kj] > 0) {
+                    const auto& S_ij_kj = *S_pno_ij_kj_[ij][k];
+                    accumulate_triplet(-F_lmo_->get(i, k), S_ij_kj, false, *T_iajb_[kj], false, S_ij_kj, true,
+                                       *R_iajb[ij], work);
                 }
-                if (ik != -1 && j != k && fabs(F_lmo_->get(k, j)) > options_.get_double("F_CUT") && n_pno_[ik] > 0) {
-                    auto temp =
-                        linalg::triplet(S_pno_ij_ik_[ij][k], T_iajb_[ik], S_pno_ij_ik_[ij][k], false, false, true);
-                    temp->scale(-1.0 * F_lmo_->get(k, j));
-                    R_iajb[ij]->add(temp);
+                if (ik != -1 && j != k && fabs(F_lmo_->get(k, j)) > f_cut && n_pno_[ik] > 0) {
+                    const auto& S_ij_ik = *S_pno_ij_ik_[ij][k];
+                    accumulate_triplet(-F_lmo_->get(k, j), S_ij_ik, false, *T_iajb_[ik], false, S_ij_ik, true,
+                                       *R_iajb[ij], work);
                 }
             }
 
             R_iajb_rms[ij] = R_iajb[ij]->rms();
+
+            if (i < j) {
+                int ji = ij_to_ji_[ij];
+                R_iajb[ji] = R_iajb[ij]->transpose();
+                R_iajb_rms[ji] = R_iajb_rms[ij];
+            }
         }
 
         // evaluate convergence using current amplitudes and residuals
