@@ -58,10 +58,22 @@ namespace dlpno {
 
 namespace {
 
-// Work-buffer budget (in doubles) for one call of accumulate_dressed_A_term. The auxiliary index is
+// Work-buffer budget (in doubles) for one call of the helpers below. The auxiliary index is
 // processed in chunks sized to fit this budget, so the scratch does not grow with the pair's
 // auxiliary domain: 2^17 doubles = 1 MiB per thread.
-constexpr size_t A_TERM_CHUNK_DOUBLES = size_t(1) << 17;
+constexpr size_t AUX_CHUNK_DOUBLES = size_t(1) << 17;
+
+// out[r, s] += \sum_Q \sum_{cd} X^{Q}_{rc} t_{cd} X^{Q}_{sd}, for one chunk of nq auxiliary functions packed as
+// X[r, (Q,c)]. Viewing X as X[(r,Q), c]:
+//   1. Y[(r,Q), d] = X[(r,Q), c] t[c, d]       (one GEMM)
+//   2. out[r, s]  += Y[r, (Q,d)] X[s, (Q,d)]   (one GEMM, sums over Q and d)
+// X and Y: (nrow, nq * n), t: (n, n), out: (nrow, nrow)
+void accumulate_packed_sandwich(std::vector<double>& X, std::vector<double>& Y, size_t nrow, size_t nq, size_t n,
+                                Matrix& t, Matrix& out) {
+    const size_t ld = nq * n;
+    C_DGEMM('N', 'N', nrow * nq, n, n, 1.0, X.data(), n, t.pointer()[0], n, 0.0, Y.data(), n);
+    C_DGEMM('N', 'T', nrow, nrow, ld, 1.0, Y.data(), ld, X.data(), ld, 1.0, out.pointer()[0], nrow);
+}
 
 // A_{ij}^{ab} += \sum_Q \widetilde{B}^{Q}_{ac} t_{ij}^{cd} \widetilde{B}^{Q}_{bd}  (Jiang Eq. 76)
 // with the T1-dressed integrals formed on the fly,
@@ -106,8 +118,105 @@ void accumulate_dressed_A_term(const std::vector<SharedMatrix>& Qab, const std::
         if (nlmo > 0) {
             C_DGEMM('T', 'N', npno, ld, nlmo, -1.0, T_n.pointer()[0], npno, M.data(), ld, 1.0, X.data(), ld);
         }
-        C_DGEMM('N', 'N', npno * nq, npno, npno, 1.0, X.data(), npno, T_ij.pointer()[0], npno, 0.0, Y.data(), npno);
-        C_DGEMM('N', 'T', npno, npno, ld, 1.0, Y.data(), ld, X.data(), ld, 1.0, A.pointer()[0], npno);
+        accumulate_packed_sandwich(X, Y, npno, nq, npno, T_ij, A);
+    }
+}
+
+// beta_{ij}^{kl} += \sum_Q B^{Q}_{kc} t_{ij}^{cd} B^{Q}_{ld}  (Jiang Eq. 82b)
+//
+// Qma: naux * (nlmo, npno), T_ij: (npno, npno), beta: (nlmo, nlmo)
+void accumulate_beta_term(const std::vector<SharedMatrix>& Qma, Matrix& T_ij, Matrix& beta, size_t chunk_doubles) {
+    const size_t naux = Qma.size();
+    const size_t nlmo = beta.rowdim();
+    const size_t npno = T_ij.rowdim();
+    if (naux == 0 || nlmo == 0 || npno == 0) return;
+
+    const size_t doubles_per_aux = 2 * nlmo * npno;
+    const size_t naux_chunk = std::max<size_t>(1, std::min(naux, chunk_doubles / doubles_per_aux));
+
+    std::vector<double> X(nlmo * naux_chunk * npno);
+    std::vector<double> Y(nlmo * naux_chunk * npno);
+
+    for (size_t q_start = 0; q_start < naux; q_start += naux_chunk) {
+        const size_t nq = std::min(naux_chunk, naux - q_start);
+        const size_t ld = nq * npno;
+
+        // Pack B^Q_{kc} -> X[k, (Q,c)]
+        for (size_t q = 0; q < nq; ++q) {
+            const double* qma = Qma[q_start + q]->pointer()[0];
+            for (size_t k = 0; k < nlmo; ++k) {
+                std::copy_n(qma + k * npno, npno, X.data() + k * ld + q * npno);
+            }
+        }
+        accumulate_packed_sandwich(X, Y, nlmo, nq, npno, T_ij, beta);
+    }
+}
+
+// The Q-summed parts of the T1-dressed Fock matrices of a strong pair ij (Jiang Eqs. 99-101):
+//   \overline{F}_{kc} += 2 B^{Q}_{kc} \Gamma_{Q} - B^{Q}_{ke} t_{m}^{e} B^{Q}_{mc}
+//   \overline{F}_{ab} += 2 B^{Q}_{ab} \Gamma_{Q} - B^{Q}_{ae} t_{m}^{e} B^{Q}_{mb}
+// with \Gamma_{Q} = B^{Q}_{me} t_{m}^{e}. For a diagonal pair (Fai not null), also
+//   \overline{F}_{ai} += 2 B^{Q}_{ai} \Gamma_{Q} - B^{Q}_{ae} t_{m}^{e} B^{Q}_{mi}
+//
+// For a chunk of nq auxiliary functions, the integrals are stacked as Bs[(Q,a), b] and Ms[(Q,k), c], so that
+//   \Gamma[Q]        = Ms[Q, (k,c)] t[(k,c)]                          (GEMV)
+//   Z[(Q,k), m]      = Ms[(Q,k), e] t[m, e],   Fkc -= Z[k, (Q,m)] Ms[(Q,m), c]   (two GEMMs)
+//   W[(Q,a), m]      = Bs[(Q,a), e] t[m, e],   Fab -= W[a, (Q,m)] Ms[(Q,m), b]   (two GEMMs)
+//
+// Qab: naux * (npno, npno), Qma: naux * (nlmo, npno), T_n and Fkc: (nlmo, npno), Fab: (npno, npno)
+// Qia: (naux, npno), Qik: (naux, nlmo), Fai: (npno, 1); the last three are used only when Fai is not null
+void accumulate_t1_fock_terms(const std::vector<SharedMatrix>& Qab, const std::vector<SharedMatrix>& Qma,
+                              Matrix& T_n, Matrix& Fkc, Matrix& Fab, const SharedMatrix& Qia, const SharedMatrix& Qik,
+                              const SharedMatrix& Fai, size_t chunk_doubles) {
+    const size_t naux = Qab.size();
+    const size_t npno = Fab.rowdim();
+    const size_t nlmo = T_n.rowdim();
+    if (naux == 0 || npno == 0 || nlmo == 0) return;
+
+    const size_t doubles_per_aux = npno * npno + 3 * nlmo * npno + 2 * nlmo * nlmo + 1;
+    const size_t naux_chunk = std::max<size_t>(1, std::min(naux, chunk_doubles / doubles_per_aux));
+
+    std::vector<double> Bs(naux_chunk * npno * npno);
+    std::vector<double> Ms(naux_chunk * nlmo * npno);
+    std::vector<double> W(naux_chunk * npno * nlmo), Wp(naux_chunk * npno * nlmo);
+    std::vector<double> Z(naux_chunk * nlmo * nlmo), Zp(naux_chunk * nlmo * nlmo);
+    std::vector<double> Gamma(naux_chunk);
+
+    double* t = T_n.pointer()[0];
+
+    for (size_t q_start = 0; q_start < naux; q_start += naux_chunk) {
+        const size_t nq = std::min(naux_chunk, naux - q_start);
+        const size_t ldp = nq * nlmo;  // row length of Z[k, (Q,m)] and W[a, (Q,m)]
+
+        for (size_t q = 0; q < nq; ++q) {
+            std::copy_n(Qab[q_start + q]->pointer()[0], npno * npno, Bs.data() + q * npno * npno);
+            std::copy_n(Qma[q_start + q]->pointer()[0], nlmo * npno, Ms.data() + q * nlmo * npno);
+        }
+
+        // J-like terms
+        C_DGEMV('N', nq, nlmo * npno, 1.0, Ms.data(), nlmo * npno, t, 1, 0.0, Gamma.data(), 1);
+        C_DGEMV('T', nq, nlmo * npno, 2.0, Ms.data(), nlmo * npno, Gamma.data(), 1, 1.0, Fkc.pointer()[0], 1);
+        C_DGEMV('T', nq, npno * npno, 2.0, Bs.data(), npno * npno, Gamma.data(), 1, 1.0, Fab.pointer()[0], 1);
+
+        // K-like terms
+        C_DGEMM('N', 'T', nq * nlmo, nlmo, npno, 1.0, Ms.data(), npno, t, npno, 0.0, Z.data(), nlmo);
+        C_DGEMM('N', 'T', nq * npno, nlmo, npno, 1.0, Bs.data(), npno, t, npno, 0.0, W.data(), nlmo);
+        for (size_t q = 0; q < nq; ++q) {
+            for (size_t k = 0; k < nlmo; ++k) {
+                std::copy_n(Z.data() + (q * nlmo + k) * nlmo, nlmo, Zp.data() + k * ldp + q * nlmo);
+            }
+            for (size_t a = 0; a < npno; ++a) {
+                std::copy_n(W.data() + (q * npno + a) * nlmo, nlmo, Wp.data() + a * ldp + q * nlmo);
+            }
+        }
+        C_DGEMM('N', 'N', nlmo, npno, ldp, -1.0, Zp.data(), ldp, Ms.data(), npno, 1.0, Fkc.pointer()[0], npno);
+        C_DGEMM('N', 'N', npno, npno, ldp, -1.0, Wp.data(), ldp, Ms.data(), npno, 1.0, Fab.pointer()[0], npno);
+
+        if (Fai) {
+            // \overline{F}_{ai} += 2 B^{Q}_{ai} \Gamma_{Q} - W[a, (Q,m)] B^{Q}_{mi}
+            C_DGEMV('T', nq, npno, 2.0, Qia->pointer()[q_start], npno, Gamma.data(), 1, 1.0, Fai->pointer()[0], 1);
+            C_DGEMV('N', npno, ldp, -1.0, Wp.data(), ldp, Qik->pointer()[q_start], 1, 1.0, Fai->pointer()[0], 1);
+        }
     }
 }
 
@@ -1885,62 +1994,13 @@ void DLPNOCCSD::t1_fock() {
         Fab_bar[ij] = std::make_shared<Matrix>(npno_ij, npno_ij);
         Fab_bar[ij]->set_diagonal(e_pno_[ij]);
 
-        auto qma_ij = QIA_PNO(ij);
-        auto qab_ij = QAB_PNO(ij);
-        for (int q_ij = 0; q_ij < naux_ij; ++q_ij) {
-            auto Qma = qma_ij[q_ij]; // (k, c)
-            auto Qab = qab_ij[q_ij]; // (a, b)
-            // Common intermediate
-            // \Gamma_{Q} = B^{Q}_{me} t_{m}^{e}
-            double gamma = Qma->vector_dot(T_n_ij_[ij]);
+        // Partially dress Fai (Jiang Eq. 100), for diagonal pairs only
+        // \overline{F}_{ai} = f_{ai} + [2(ai|me) - (ae|mi)] T_{m}^{e}
+        // In closed-shell RHF reference, f_{ai} is zero
+        if (i == j) Fai_bar[i] = std::make_shared<Matrix>(npno_ij, 1);
 
-            // J like contributions
-            // \overline{F}_{kc} += 2 B^{Q}_{kc} \Gamma_{Q}
-            auto Jcont = Qma->clone();
-            Jcont->scale(2.0 * gamma);
-            Fkc_bar[ij]->add(Jcont);
-
-            // \overline{F}_{ab} += 2 B^{Q}_{ab} \Gamma_{Q}
-            Jcont = Qab->clone();
-            Jcont->scale(2.0 * gamma);
-            Fab_bar[ij]->add(Jcont);
-
-            // K like contributions
-            // \overline{F}_{ab} -= B^{Q}_{ke} T_{m}^{e} B^{Q}_{mc}
-            auto Kcont = linalg::triplet(Qma, T_n_ij_[ij], Qma, false, true, false); // (k, e) (m, e) (m, c) -> (k, c)
-            Fkc_bar[ij]->subtract(Kcont);
-
-            // \overline{F}_{ab} -= B^{Q}_{ae} T_{m}^{e} B^{Q}_{mb}
-            Kcont = linalg::triplet(Qab, T_n_ij_[ij], Qma, false, true, false); // (a, e) (m, e) (m, b) -> (a, b)
-            Fab_bar[ij]->subtract(Kcont);
-        }
-
-        // Partially dress Fai (Jiang Eq. 100)
-        if (i == j) {
-            // \overline{F}_{ai} = f_{ai} + [2(ai|me) - (ae|mi)] T_{m}^{e}
-            // In closed-shell RHF reference, f_{kc} is zero
-            Fai_bar[i] = std::make_shared<Matrix>(npno_ij, 1);
-
-            auto Qia = i_Qa_ij_[ij];
-            auto Qik = i_Qk_ij_[ij];
-
-            for (int q_i = 0; q_i < naux_ij; ++q_i) {
-                auto Qma = qma_ij[q_i];
-                double gamma = Qma->vector_dot(T_n_ij_[ij]); // (m, e) (m, e)
-
-                auto Qab = qab_ij[q_i];
-                auto lambda = linalg::doublet(Qab, T_n_ij_[ij], false, true); // (a, e) (m, e) -> (a, m)
-
-                for (int a_i = 0; a_i < npno_ij; ++a_i) {
-                    // J like contribution
-                    (*Fai_bar[i])(a_i, 0) += 2.0 * gamma * (*Qia)(q_i, a_i); // (a, i)
-                    for (int k_i = 0; k_i < nlmo_ij; ++k_i) {
-                        // K like contribution
-                        (*Fai_bar[i])(a_i, 0) -= (*lambda)(a_i, k_i) * (*Qik)(q_i, k_i); // (a, m) (m, i)
-                    } // end k_i
-                } // end a_i   
-            } // end q_i
-        } // end i == j
+        accumulate_t1_fock_terms(QAB_PNO(ij), QIA_PNO(ij), *T_n_ij_[ij], *Fkc_bar[ij], *Fab_bar[ij], i_Qa_ij_[ij],
+                                 i_Qk_ij_[ij], (i == j) ? Fai_bar[i] : nullptr, AUX_CHUNK_DOUBLES);
 
     } // end ij
 
@@ -2028,21 +2088,14 @@ std::vector<SharedMatrix> DLPNOCCSD::compute_beta() {
         auto &[i, j] = ij_to_i_j_[ij];
         int ji = ij_to_ji_[ij];
 
-        // This only needs to be computed over strong pairs
-        if (i_j_to_ij_strong_[i][j] == -1) continue;
-
-        int naux_ij = lmopair_to_ribfs_[ij].size();
-        int nlmo_ij = lmopair_to_lmos_[ij].size();
-        int pair_idx = (i > j) ? ji : ij;
+        // This only needs to be computed over strong pairs, and only i <= j is read (by the B term of R2)
+        if (i_j_to_ij_strong_[i][j] == -1 || i > j) continue;
 
         // Jiang Eq. 82a
         beta[ij] = linalg::doublet(i_Qk_t1_[ij], i_Qk_t1_[ji], true, false); // (Q, k) (Q, l) -> (k, l)
 
         // Jiang Eq. 82b
-        auto qma_ij = QIA_PNO(ij);
-        for (int q_ij = 0; q_ij < naux_ij; ++q_ij) {
-            beta[ij]->add(linalg::triplet(qma_ij[q_ij], T_iajb_[ij], qma_ij[q_ij], false, false, true)); // (k, c) (c, d) (l, d) -> (k, l)
-        }
+        accumulate_beta_term(QIA_PNO(ij), *T_iajb_[ij], *beta[ij], AUX_CHUNK_DOUBLES); // (k, c) (c, d) (l, d) -> (k, l)
     }
 
     timer_off("DLPNO-CCSD: beta");
@@ -2468,7 +2521,7 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
             // The T1-dressing of Qab is done on the fly, as this intermediate is only used once (Jiang Eq. 93)
             auto A_ij = std::make_shared<Matrix>(npno_ij, npno_ij);
             A_ij->zero();
-            accumulate_dressed_A_term(QAB_PNO(ij), QIA_PNO(ij), *T_n_ij_[ij], *T_iajb_[ij], *A_ij, A_TERM_CHUNK_DOUBLES);
+            accumulate_dressed_A_term(QAB_PNO(ij), QIA_PNO(ij), *T_n_ij_[ij], *T_iajb_[ij], *A_ij, AUX_CHUNK_DOUBLES);
             R_iajb[ij]->add(A_ij);
             if (i != j) R_iajb[ji]->add(A_ij->transpose());
 
