@@ -2035,6 +2035,15 @@ void DLPNOCCSD::t1_fock() {
     Fai_.resize(naocc);
     Fab_.resize(n_lmo_pairs);
 
+    // T_{k}^{c} projected from the PNO space of kk to that of the pair ik; depends only on ik
+    std::vector<SharedMatrix> T_k_in_ik(n_lmo_pairs);
+#pragma omp parallel for schedule(dynamic, 1)
+    for (int ik = 0; ik < n_lmo_pairs; ++ik) {
+        int k = ij_to_i_j_[ik].second;
+        int kk = i_j_to_ij_[k][k];
+        T_k_in_ik[ik] = linalg::doublet(S_PNO(ik, kk), T_ia_[k]);
+    }
+
 #pragma omp parallel for schedule(dynamic, 1)
     for (int ij = 0; ij < n_lmo_pairs; ++ij) {
         auto &[i, j] = ij_to_i_j_[ij];
@@ -2058,13 +2067,14 @@ void DLPNOCCSD::t1_fock() {
         // => L_{ik}^{ac} T_{k}^{c}
         Fkc_[ij] = std::make_shared<Matrix>(npno_ij, 1);
 
+        std::vector<double> work;  // scratch for accumulate_triplet
         for (int k_ij = 0; k_ij < nlmo_ij; ++k_ij) {
             int k = lmopair_to_lmos_[ij][k_ij];
-            int ik = i_j_to_ij_[i][k], kk = i_j_to_ij_[k][k];
+            int ik = i_j_to_ij_[i][k];
 
             // Fkc contributions (projection used to convert from domain of ik to ij)
-            auto T_k = linalg::doublet(S_PNO(ik, kk), T_ia_[k]);
-            Fkc_[ij]->add(linalg::triplet(S_PNO(ij, ik), L_iajb_[ik], T_k)); // (a, c) (c, 1) -> (a, 1)
+            // (a, c) (c, 1) -> (a, 1)
+            accumulate_triplet(1.0, *S_PNO(ij, ik), false, *L_iajb_[ik], false, *T_k_in_ik[ik], false, *Fkc_[ij], work);
         }
 
         // The rest of these quantities need only to be computed over strong pairs
@@ -2514,6 +2524,15 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
         ij_sorted_by_cost[ij_idx] = ij_cost_tuple[ij_idx].first;
     }
 
+    // E_{kl}^{bc} = \tilde{t}_{kl}^{bd} K_{kl}^{cd} depends only on kl, but the F'' contribution of every pair ij
+    // whose domain holds k and l reads it, so it is formed once here (Jiang Eq. 85)
+    std::vector<SharedMatrix> E_kl(n_lmo_pairs);
+#pragma omp parallel for schedule(dynamic, 1)
+    for (int kl = 0; kl < n_lmo_pairs; ++kl) {
+        if (n_pno_[kl] == 0) continue;
+        E_kl[kl] = linalg::doublet(Tt_iajb_[kl], K_iajb_[kl], false, true); // (b, d) (c, d) -> (b, c)
+    }
+
     // Compute residual for doubles amplitude
 #pragma omp parallel for schedule(dynamic, 1)
     for (int ij_idx = 0; ij_idx < n_lmo_pairs; ++ij_idx) {
@@ -2591,11 +2610,8 @@ void DLPNOCCSD::compute_R_iajb(std::vector<SharedMatrix>& R_iajb, std::vector<Sh
                     accumulate_triplet((*beta[ij])(k_ij, l_ij), *S_kl_ij, true, *T_iajb_[kl], false, *S_kl_ij, false,
                                        *B_ij, work);
 
-                    // F_double_tilde contributions
-                    auto E_temp = linalg::doublet(Tt_iajb_[kl], K_iajb_[kl], false, true); // (b, d) (c, d) -> (b, c)
-
-                    // (b_{kl}, c_{kl}) -> (b_{ij}, c_{ij})
-                    accumulate_triplet(-1.0, *S_kl_ij, true, *E_temp, false, *S_kl_ij, false, *F_bc_double_tilde, work);
+                    // F_double_tilde contributions, (b_{kl}, c_{kl}) -> (b_{ij}, c_{ij})
+                    accumulate_triplet(-1.0, *S_kl_ij, true, *E_kl[kl], false, *S_kl_ij, false, *F_bc_double_tilde, work);
                 } // end l_ij
             } // end k_ij
             R_iajb[ij]->add(B_ij);
