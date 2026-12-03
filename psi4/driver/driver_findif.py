@@ -231,6 +231,23 @@ def _displace_cart(mass: np.ndarray, geom: np.ndarray, salc_list: core.CdSalcLis
         return disp_geom, label
 
 
+def _molsym_irrep_index(request: str, symtext) -> int:
+    """0-based index of `request` (irrep name or 1-based index) among the irreps of a MolSym `symtext`.
+    Names compare case-insensitively, ignoring ``_`` and ``^``, with ``'`` read as ``p`` (``'App'`` is ``A''``)."""
+
+    def canonical(label: str) -> str:
+        return label.lower().replace("_", "").replace("^", "").replace("''", "pp").replace("'", "p")
+
+    labels = [irrep.symbol for irrep in symtext.irreps]
+    if request.isdigit() and 1 <= int(request) <= len(labels):
+        return int(request) - 1
+    for h, label in enumerate(labels):
+        if canonical(label) == canonical(request):
+            return h
+    raise ValidationError(f"FINDIF: irrep '{request}' is not an irrep of MolSym's point group {symtext.pg.str} "
+                          f"({', '.join(labels)}).")
+
+
 def _initialize_findif(mol: Union["qcdb.Molecule", core.Molecule],
                        freq_irrep_only: int,
                        mode: str,
@@ -305,6 +322,13 @@ def _initialize_findif(mol: Union["qcdb.Molecule", core.Molecule],
     if use_molsym and not t_project:
         if print_lvl and verbose:
             info = "    External potential or field present; using SALC_PACKAGE INTERNAL for this finite difference.\n"
+            core.print_out(info)
+            logger.info(info)
+        use_molsym = False
+    # MolSym has no ghost atoms, so it would treat a ghost as a real atom of the same element
+    if use_molsym and any(mol.Z(i) == 0 for i in range(mol.natom())):
+        if print_lvl and verbose:
+            info = "    Ghost atoms present; using SALC_PACKAGE INTERNAL for this finite difference.\n"
             core.print_out(info)
             logger.info(info)
         use_molsym = False
@@ -387,6 +411,19 @@ def _initialize_findif(mol: Union["qcdb.Molecule", core.Molecule],
 
     # Convention: x_pi means x_per_irrep. The ith element is x for irrep i, with Cotton ordering.
     salc_indices_pi = [[] for h in range(n_irrep)]
+
+    # With SALC_PACKAGE MOLSYM requested, irrep= arrives unparsed (name or 1-based index, see hessian())
+    if isinstance(freq_irrep_only, str):
+        if displacement_space == "molsym":
+            freq_irrep_only = _molsym_irrep_index(freq_irrep_only, symtext)
+        else:
+            from .driver_util import parse_cotton_irreps
+            try:
+                freq_irrep_only = parse_cotton_irreps(freq_irrep_only, mol.schoenflies_symbol()) - 1
+            except ValidationError:
+                raise ValidationError(
+                    f"FINDIF: irrep '{freq_irrep_only}' was given for SALC_PACKAGE MOLSYM, but this finite difference "
+                    f"uses Psi4's SALCs (see output); give an irrep of point group {mol.schoenflies_symbol()} instead.")
 
     # Validate that we have an irrep matching the user-specified irrep, if any.
     try:
@@ -925,9 +962,6 @@ def assemble_dipder_from_dipoles(findifrec: Dict, freq_irrep_only: int) -> np.nd
         symtext = data["salc_list"][1]
         salc_list = data["salc_list"][0]  # contains SALC displacement objects
         max_disp = (findifrec["stencil_size"] - 1) // 2  # e.g., 1 for 3-point
-        irreps_with_dipole = [irrep for irrep, comps in symtext.assign_dipole_irrep.items() if comps]
-        dipole_dir_sum = " + ".join(irreps_with_dipole) 
-        print(f"The dipole transforms as: {dipole_dir_sum} ")
         for h in range(data["n_irrep"]):
             # minimal subset actually displaced
             salc_indices = data["salc_indices_pi"][h]
@@ -950,10 +984,9 @@ def assemble_dipder_from_dipoles(findifrec: Dict, freq_irrep_only: int) -> np.nd
                         pos_dip = displacements[f"{salc_index}: {j}"]["dipole"]
                         dipole[salc_index, max_disp - j] = neg_dip
                         dipole[salc_index, max_disp + j - 1] = pos_dip
-            # 2. Exploit degeneracy by rotating dipoles for *all* degenerate SALCs
+            # 2. Linear groups: dipoles for the undisplaced Pi partner, at every stencil point
                 if core.get_option("FINDIF", "MOLSYM_EXPLOIT_DEGENERACY"):
                     irrep = symtext.irreps[h]
-                    test_array = np.array([[1, 0, 2],[0, 1, 2]])
                     if irrep.d > 1 and symtext.pg.is_linear:
                         pf_sidx = salc_index + len(salc_indices)
                         pf_dipole = molsym.salcs.salc_tools.generate_degenerate_partner(
@@ -961,27 +994,6 @@ def assemble_dipder_from_dipoles(findifrec: Dict, freq_irrep_only: int) -> np.nd
                         if pf_dipole is None:
                             raise ValidationError("FINDIF: Could not relate the components of a degenerate linear SALC.")
                         dipole[pf_sidx] = pf_dipole
-                    elif irrep.d > 1:
-                        proj_on_neg = symtext.proj_on_dipole(neg_dip, irrep)
-                        proj_on_pos = symtext.proj_on_dipole(pos_dip, irrep)
-                        if len(symtext.assign_dipole_irrep[irrep.symbol]) != 0:
-                            for d_i in range(1, irrep.d):
-                                pf_sidx = salc_index + len(salc_indices) * d_i
-                                s_i, s_j = salc_list[pf_sidx].i, 0
-                                if len(irreps_with_dipole) > 1:
-                                    for p_irrep_symbol in irreps_with_dipole:
-                                        if p_irrep_symbol != irrep.symbol:
-                                             for Irrep in symtext.irreps:
-                                                 if Irrep.symbol == p_irrep_symbol: 
-                                                     proj_on_neg_comp2 = symtext.proj_on_dipole(neg_dip, Irrep) 
-                                                     proj_on_pos_comp2 = symtext.proj_on_dipole(pos_dip, Irrep) 
-                                                     tot_neg_dip = proj_on_neg[s_i, s_j] + proj_on_neg_comp2 
-                                                     tot_pos_dip = proj_on_pos[s_i, s_j] + proj_on_pos_comp2
-                                                     dipole[pf_sidx][0] = tot_neg_dip[0][0] 
-                                                     dipole[pf_sidx][1] = tot_pos_dip[0][0]
-                                else:
-                                    dipole[pf_sidx][0] = proj_on_neg[s_i, s_j] 
-                                    dipole[pf_sidx][1] = proj_on_pos[s_i, s_j] 
 
     else:
         for h in range(1, data["n_irrep"]):
@@ -1009,6 +1021,28 @@ def assemble_dipder_from_dipoles(findifrec: Dict, freq_irrep_only: int) -> np.nd
     elif findifrec["stencil_size"] == 5:
         dipder_q = (dipole[:, 0] - 8.0 * dipole[:, 1] + 8.0 * dipole[:, 2] -
                     dipole[:, 3]) / (12.0 * findifrec["step"]["size"])
+
+    # Non-linear groups: dipole derivatives along the undisplaced partners of degenerate SALCs.
+    # If O_g Q_0 = sum_m T_g[m, 0] Q_m, then R_g dmu/dQ_0 = sum_m T_g[m, 0] dmu/dQ_m, and by
+    # orthogonality dmu/dQ_m = (d/|G|) sum_g T_g[m, 0] R_g dmu/dQ_0, independent of frame and stencil.
+    if (data["displacement_space"] == "molsym" and core.get_option("FINDIF", "MOLSYM_EXPLOIT_DEGENERACY")
+            and not symtext.pg.is_linear):
+        operations = molsym.salcs.salc_tools.finite_operations(symtext)
+        for h, irrep in enumerate(symtext.irreps):
+            displaced = data["salc_indices_pi"][h]
+            if irrep.d == 1 or not displaced:
+                continue
+            all_in_irrep = salc_list.salcs_by_irrep[h]
+            for c, i0 in enumerate(displaced):
+                partners = [all_in_irrep[c + len(displaced) * m] for m in range(irrep.d)]
+                Q = np.array([salc_list[k].coeffs for k in partners]).reshape(irrep.d, -1, 3)
+                dipder_partners = np.zeros((irrep.d, 3))
+                for R, atom_map in operations:
+                    OQ0 = np.zeros_like(Q[0])
+                    OQ0[atom_map] = Q[0] @ R.T
+                    T = np.einsum("mai,ai->m", Q, OQ0)
+                    dipder_partners += np.outer(T, R @ dipder_q[i0])
+                dipder_q[partners] = dipder_partners * irrep.d / len(operations)
 
     # Transform the dipole derivates from mass-weighted SALCs to non-mass-weighted Cartesians
     if data["displacement_space"] == "molsym":

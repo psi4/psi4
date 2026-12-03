@@ -1412,6 +1412,9 @@ def hessian(name, **kwargs):
     irrep = kwargs.pop('irrep', -1)
     if irrep == -1:
         pass  # do all irreps
+    elif core.get_option("FINDIF", "SALC_PACKAGE") == "MOLSYM":
+        # Name or 1-based index in MolSym's (full) point group; findif resolves it once the SALCs are built
+        irrep = str(irrep)
     else:
         irrep = driver_util.parse_cotton_irreps(irrep, molecule.schoenflies_symbol())
         irrep -= 1  # A1 irrep is externally 1, internally 0
@@ -1562,7 +1565,9 @@ def frequency(name, **kwargs):
         Indicates which symmetry block (:ref:`Cotton <table:irrepOrdering>` ordering) of vibrational
         frequencies to be computed. ``1``, ``'1'``, or ``'a1'`` represents
         :math:`a_1`, requesting only the totally symmetric modes.
-        ``-1`` indicates a full frequency calculation.
+        ``-1`` indicates a full frequency calculation. With |findif__salc_package| ``MOLSYM``,
+        the irrep is instead a name (e.g., ``'e'``, ``'t2'``) or 1-based index in MolSym's
+        full point group of the molecule.
 
     .. note:: Analytic hessians are only available for RHF and UHF. For all other methods, Frequencies will
         proceed through finite differences according to availability of gradients or energies.
