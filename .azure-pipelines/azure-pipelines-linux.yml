@@ -25,6 +25,8 @@ jobs:
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "ON"
         ENABLE_GAUXC: "ON"
+        # conda-forge libtorch is built with GCC 14; GCC 11 libstdc++ lacks GLIBCXX_3.4.30+/CXXABI_1.3.15
+        ENABLE_GAUXC_ONEDFT: "OFF"
         CMARGS: ""
         CM_GENERATOR: "Ninja"
         ADVISOR_ARGS: ""
@@ -45,6 +47,7 @@ jobs:
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "ON"
         ENABLE_GAUXC: "ON"
+        ENABLE_GAUXC_ONEDFT: "ON"
         CMARGS: >-
           -Dpsi4_ENABLE_PRECOMPILE_HEADERS=OFF
           -DCMAKE_CXX_FLAGS_RELEASE:STRING='-O2 -DNDEBUG'
@@ -64,7 +67,8 @@ jobs:
         PYTEST_MARKER_EXPR: 'cli and not (smoke or quick or medlong or long or memory_profiler)'
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "OFF"
-        ENABLE_GAUXC: "OFF"
+        ENABLE_GAUXC: "ON"
+        ENABLE_GAUXC_ONEDFT: "ON"
         CMARGS: >-
           -DOpenMP_C_FLAGS=-fopenmp=libomp
           -DOpenMP_CXX_FLAGS=-fopenmp=libomp
@@ -92,6 +96,7 @@ jobs:
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "ON"
         ENABLE_GAUXC: "ON"
+        ENABLE_GAUXC_ONEDFT: "ON"
         CMARGS: >-
           -DOpenMP_C_FLAGS=-fopenmp=libomp
           -DOpenMP_CXX_FLAGS=-fopenmp=libomp
@@ -115,7 +120,8 @@ jobs:
         PYTEST_MARKER_EXPR: '((api and not stdsuite and not (smoke or quick or medlong or long)) or einsums)'
         PYTEST_NAME_EXPR: 'not nonsense1'
         ENABLE_EINSUMS: "OFF"
-        ENABLE_GAUXC: "OFF"
+        ENABLE_GAUXC: "ON"
+        ENABLE_GAUXC_ONEDFT: "ON"
         CMARGS: >-
           -DENABLE_XHOST=OFF
         CM_GENERATOR: "Ninja"
@@ -221,6 +227,9 @@ jobs:
       echo "  - armadillo" >> env_p4env.yaml
       echo "  - openorbitaloptimizer" >> env_p4env.yaml
       echo "  - libcint" >> env_p4env.yaml
+      echo "  - libtorch" >> env_p4env.yaml
+      echo "  - libtorch=*=cpu*" >> env_p4env.yaml
+      echo "  - nlohmann_json" >> env_p4env.yaml
       echo "\n<<<  env_p4env.yaml  >>>\n"
       cat env_p4env.yaml
       conda env create -n p4env -f env_p4env.yaml
@@ -253,6 +262,7 @@ jobs:
         -D ENABLE_Einsums="${ENABLE_EINSUMS}" \
         -D ENABLE_IntegratorXX=OFF \
         -D ENABLE_gauxc="${ENABLE_GAUXC}" \
+        -D gauxc_ENABLE_ONEDFT="${ENABLE_GAUXC_ONEDFT}" \
         -D ENABLE_cint=ON \
         -D FORCE_PEDANTIC=ON \
         $(CMARGS) \
@@ -396,6 +406,12 @@ jobs:
       python ../devtools/scripts/ci_run_test.py
       python ../devtools/scripts/ci_print_failing.py
     displayName: 'CTest Tests'
+
+  - bash: |
+      cd build
+      source activate p4env
+      PYTHONPATH=stage/lib/ pytest -v -rws --durations=15 --durations-min=40 --strict-markers --color yes -n 2 -m "gauxc" stage/lib/psi4/tests/
+    displayName: 'GauXC Tests'
 
   - bash: |
       cd build
