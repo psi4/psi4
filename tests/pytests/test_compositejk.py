@@ -4,6 +4,7 @@ from utils import compare_values, compare
 from addons import using, uusing
 
 import psi4
+from psi4.driver.driver_findif import FiniteDifferenceComputer
 
 pytestmark = [pytest.mark.psi, pytest.mark.api]
 
@@ -361,6 +362,36 @@ def test_j_algo_bp86(j_algo, k_algo, df_basis_scf, mols):
  
     assert compare_values(energy_dfdirj, energy_composite, 6, f'BP86/{df_basis_scf} {scf_type} accurate to {j_algo} (1e-6 threshold)')
 
+@pytest.mark.parametrize(
+    "k_algo",
+    [
+        pytest.param("LINK"),
+        pytest.param("COSX"),
+        pytest.param("SNLINK", marks=using('gauxc')),
+    ]
+)
+@pytest.mark.parametrize("functional", [ "hf", "b3lyp", "bp86" ])
+def test_composite_gradient_exchange_guard(k_algo, functional, mols):
+    """With exact exchange, DFDIRJ+K derivatives use finite differences; pure functionals stay analytic."""
+
+    molecule = mols["h2o"]
+    scf_type = f'DFDIRJ+{k_algo}'
+    screening = "CSAM" if k_algo in [ "COSX", "SNLINK" ] else "DENSITY"
+    psi4.set_options({"scf_type": scf_type, "reference": "rhf", "basis": "cc-pvdz", "screening": screening})
+
+    if functional == "bp86":
+        psi4.gradient(functional, molecule=molecule)
+    else:
+        for driver, mode in [(psi4.gradient, "1_0"), (psi4.hessian, "2_0")]:
+            plan = driver(functional, molecule=molecule, return_plan=True)
+            assert isinstance(plan, FiniteDifferenceComputer)
+            assert plan.metameta["mode"] == mode
+        with pytest.raises(psi4.MissingMethodError):
+            psi4.gradient(functional, molecule=molecule, dertype=1)
+
+        _, wfn = psi4.energy(functional, molecule=molecule, return_wfn=True)
+        with pytest.raises(RuntimeError, match="no analytic exchange gradient"):
+            psi4.core.scfgrad(wfn)
 
 def test_jk_compute_after_failed_compute(mols):
     """compute() works on a JK object whose previous compute() raised."""

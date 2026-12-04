@@ -203,8 +203,8 @@ procedures = {
         'ccd'           : proc.select_ccd_gradient,
     },
     'hessian' : {
-        'hf'            : proc.run_scf_hessian,
-        'scf'           : proc.run_scf_hessian,
+        'hf'            : proc.select_scf_hessian,
+        'scf'           : proc.select_scf_hessian,
     },
     'properties' : {
         'hf'           : proc.run_scf_property,
@@ -302,7 +302,7 @@ for key in functionals:
 
     # Hessians
     if not ssuper.is_gga(): # N.B. this eliminates both GGA and m-GGA, as the latter contains GGA terms
-        procedures['hessian'][key] = proc.run_scf_hessian
+        procedures['hessian'][key] = proc.select_scf_hessian if key in procedures['gradient'] else proc.run_scf_hessian
 
 # Integrate CFOUR with driver routines
 for ssuper in interface_cfour.cfour_list():
