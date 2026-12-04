@@ -84,8 +84,33 @@ def select_scf_gradient(name, **kwargs):
         # manifestation of `"""No analytic derivatives for SCF_TYPE CD."""`.
         #   here, only hits upon `gradient("scf")` so above message also present in driver.py to catch e.g., mp2 gradient atop a cd reference.
         func = None
+    elif _composite_k_lacks_derivatives(name):
+        func = None
     else:
         func = run_scf_gradient
+
+    if func is None:
+        raise ManagedMethodError([__name__, name, type_var, mtd_type, reference, module])
+
+    if kwargs.pop('probe', False):
+        return
+    else:
+        return func(name, **kwargs)
+
+
+def select_scf_hessian(name, **kwargs):
+    """Function selecting the algorithm for an SCF hessian call
+    and directing to specified or best-performance default modules.
+
+    """
+    reference = core.get_option('SCF', 'REFERENCE')
+    type_var, _, mtd_type = method_algorithm_type("scf")
+    module = core.get_global_option('QC_MODULE')
+
+    if _composite_k_lacks_derivatives(name):
+        func = None
+    else:
+        func = run_scf_hessian
 
     if func is None:
         raise ManagedMethodError([__name__, name, type_var, mtd_type, reference, module])
@@ -2837,20 +2862,13 @@ def run_scf(name, **kwargs):
     return scf_wfn
 
 
-def _check_composite_exchange_derivative(name, what, **kwargs):
+def _composite_k_lacks_derivatives(name):
     scf_type = core.get_option("SCF", "SCF_TYPE")
-    if "+" not in scf_type:
-        return
-    ref_wfn = kwargs.get("ref_wfn", None)
-    if ref_wfn is not None:
-        functional = ref_wfn.functional()
-    else:
-        functional = dft.build_superfunctional(kwargs.get("dft_functional", name), True)[0]
-    if functional.is_x_hybrid() or functional.is_x_lrc():
-        raise ValidationError(
-            f"SCF_TYPE {scf_type}: no analytic exchange {what} is implemented for the {scf_type.split('+', 1)[1]} "
-            "algorithm, and the density-fitted one would not match the energy. Use SCF_TYPE DF, DIRECT or PK, "
-            "or finite differences of energies (dertype='energy').")
+    analytic_k_algs = set()
+    if "+" not in scf_type or scf_type.split("+")[1] in analytic_k_algs:
+        return False
+    functional = dft.build_superfunctional(name, True)[0]
+    return functional.is_x_hybrid() or functional.is_x_lrc()
 
 
 def run_scf_gradient(name, **kwargs):
@@ -2858,7 +2876,6 @@ def run_scf_gradient(name, **kwargs):
     a SCF gradient calculation.
 
     """
-    _check_composite_exchange_derivative(name, "gradient", **kwargs)
 
     dft_func = False
     if "dft_functional" in kwargs:
@@ -2901,7 +2918,6 @@ def run_scf_hessian(name, **kwargs):
     an SCF hessian calculation.
 
     """
-    _check_composite_exchange_derivative(name, "Hessian", **kwargs)
     optstash = proc_util.scf_set_reference_local(name)
 
     # Bypass the scf call if a reference wavefunction is given

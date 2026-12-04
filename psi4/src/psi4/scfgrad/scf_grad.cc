@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <numeric>
+#include <set>
 #include <sstream>
 #ifdef _OPENMP
 #include <omp.h>
@@ -75,8 +76,9 @@ namespace scfgrad {
 
 namespace {
 void check_composite_exchange_derivative(const std::string& scf_type, bool needs_exchange, const std::string& what) {
+    const std::set<std::string> analytic_k_algs;
     const auto plus = scf_type.find('+');
-    if (!needs_exchange || plus == std::string::npos) return;
+    if (!needs_exchange || plus == std::string::npos || analytic_k_algs.count(scf_type.substr(plus + 1))) return;
     throw PSIEXCEPTION("SCF_TYPE " + scf_type + ": no analytic exchange " + what + " is implemented for the " +
                        scf_type.substr(plus + 1) + " algorithm, and the density-fitted one would not match the " +
                        "energy. Use SCF_TYPE DF, DIRECT or PK, or finite differences of energies (dertype='energy').");
@@ -112,6 +114,9 @@ void SCFDeriv::common_init()
 }
 SharedMatrix SCFDeriv::compute_gradient()
 {
+    check_composite_exchange_derivative(options_.get_str("SCF_TYPE"),
+                                        functional_->is_x_hybrid() || functional_->is_x_lrc(), "gradient");
+
     // => Echo <= //
 
     outfile->Printf( "\n");
@@ -231,8 +236,6 @@ SharedMatrix SCFDeriv::compute_gradient()
     timer_off("Grad: S");
 
     // => Two-Electron Gradient <= //
-    check_composite_exchange_derivative(options_.get_str("SCF_TYPE"),
-                                        functional_->is_x_hybrid() || functional_->is_x_lrc(), "gradient");
     timer_on("Grad: JK");
 
     auto jk = JKGrad::build_JKGrad(1, mintshelper_);
@@ -351,6 +354,10 @@ void process_buffers(double **Hess, const std::vector<double> &Hvalues, int atom
 
 SharedMatrix SCFDeriv::compute_hessian()
 {
+    check_composite_exchange_derivative(options_.get_str("SCF_TYPE"),
+                                        !functional_ || functional_->is_x_hybrid() || functional_->is_x_lrc(),
+                                        "Hessian");
+
     // => Echo <= //
 
     outfile->Printf( "\n");
@@ -989,9 +996,6 @@ SharedMatrix SCFDeriv::compute_hessian()
     }
     // => Two-Electron Hessian <= //
 
-    check_composite_exchange_derivative(options_.get_str("SCF_TYPE"),
-                                        !functional_ || functional_->is_x_hybrid() || functional_->is_x_lrc(),
-                                        "Hessian");
     timer_on("Hess: JK");
 
     auto jk = JKGrad::build_JKGrad(2, mintshelper_);
