@@ -4452,13 +4452,13 @@ void MintsHelper::cuest_initialize()
     CHECK_CUEST(cuestParametersCreate(CUEST_AOPAIRLIST_PARAMETERS, reinterpret_cast<void**>(&pair_params)));
 
     CHECK_CUEST(cuestAOPairListCreateWorkspaceQuery(cuest_handle, basisset_->cuest_basis(),
-        static_cast<uint64_t>(natom), mol->geometry().pointer()[0], 0.0, pair_params, persistentWorkspaceDescriptor, temporaryWorkspaceDescriptor, nullptr));
+        static_cast<uint64_t>(natom), mol->geometry().pointer()[0], cutoff_, pair_params, persistentWorkspaceDescriptor, temporaryWorkspaceDescriptor, nullptr));
 
     cuest_pair_list_ws_ptr_ = cuest_common::allocateWorkspace(persistentWorkspaceDescriptor);
     cuestWorkspace_t* temporaryPairListWorkspace = cuest_common::allocateWorkspace(temporaryWorkspaceDescriptor);
 
     CHECK_CUEST(cuestAOPairListCreate(cuest_handle, basisset_->cuest_basis(),
-        static_cast<uint64_t>(natom), mol->geometry().pointer()[0], 0.0, pair_params, cuest_pair_list_ws_ptr_, temporaryPairListWorkspace, &cuest_pair_list_));
+        static_cast<uint64_t>(natom), mol->geometry().pointer()[0], cutoff_, pair_params, cuest_pair_list_ws_ptr_, temporaryPairListWorkspace, &cuest_pair_list_));
 
     cuest_common::freeWorkspace(temporaryPairListWorkspace);
     cuestParametersDestroy(CUEST_AOPAIRLIST_PARAMETERS, pair_params);
