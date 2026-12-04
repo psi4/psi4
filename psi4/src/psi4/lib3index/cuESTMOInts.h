@@ -61,7 +61,6 @@ class cuESTMOInts {
     std::shared_ptr<BasisSet> auxiliary_;
 
     double pq_threshold_;
-    double condition_;
     int32_t integral_direct_;
 
     cuestAOBasis_t cuest_primary_basis_ = nullptr;
