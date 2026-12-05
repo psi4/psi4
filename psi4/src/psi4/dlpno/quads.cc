@@ -627,7 +627,7 @@ void DLPNOCCSDT_Q::sort_quadruplets() {
         full_quadruples_follow ? t_cut_qno_full : options_.get_double("T_CUT_QNO_STRONG");
     const double weak_cutoff =
         full_quadruples_follow ? t_cut_qno_full : options_.get_double("T_CUT_QNO_WEAK");
-    is_strong_quadruplet_.resize(n_lmo_quadruplets, false);
+    is_strong_quadruplet_.assign(n_lmo_quadruplets, false);
     qno_cutoff_.assign(n_lmo_quadruplets, weak_cutoff);
 
     int strong_count = 0;
@@ -1245,15 +1245,20 @@ double DLPNOCCSDT_Q::compute_gamma_ijkl(bool store_amplitudes) {
         }
 
         auto A_solve = submatrix_rows_and_cols(*full_metric_, lmoquadruplet_to_ribfs_[ijkl], lmoquadruplet_to_ribfs_[ijkl]);
-        A_solve->power(0.5, 1.0e-14);
+        A_solve->power(-0.5, 1.0e-14);
 
-        q_iv = linalg::doublet(q_iv, X_qno_[ijkl]);
-        q_jv = linalg::doublet(q_jv, X_qno_[ijkl]);
-        q_kv = linalg::doublet(q_kv, X_qno_[ijkl]);
-        q_lv = linalg::doublet(q_lv, X_qno_[ijkl]);
+        q_io = linalg::doublet(A_solve, q_io);
+        q_jo = linalg::doublet(A_solve, q_jo);
+        q_ko = linalg::doublet(A_solve, q_ko);
+        q_lo = linalg::doublet(A_solve, q_lo);
 
-        C_DGESV_shared_factorization(
-            A_solve->clone(), {q_io, q_jo, q_ko, q_lo, q_iv, q_jv, q_kv, q_lv, q_ov, q_vv});
+        q_iv = linalg::triplet(A_solve, q_iv, X_qno_[ijkl]);
+        q_jv = linalg::triplet(A_solve, q_jv, X_qno_[ijkl]);
+        q_kv = linalg::triplet(A_solve, q_kv, X_qno_[ijkl]);
+        q_lv = linalg::triplet(A_solve, q_lv, X_qno_[ijkl]);
+
+        q_ov = linalg::doublet(A_solve, q_ov);
+        q_vv = linalg::doublet(A_solve, q_vv);
 
         Tensor<double, 2> q_io_ein("(Q_ijkl | m i)", naux_ijkl, nlmo_ijkl);
         Tensor<double, 2> q_jo_ein("(Q_ijkl | m j)", naux_ijkl, nlmo_ijkl);
@@ -1529,9 +1534,6 @@ double DLPNOCCSDT_Q::compute_gamma_ijkl(bool store_amplitudes) {
             int i = ijkl_list[i_idx], j = ijkl_list[j_idx], k = ijkl_list[k_idx],
                 l = ijkl_list[l_idx];
             const size_t occupied_permutation = quadruplet_key(i, j, k, l, naocc);
-            // Insert this occupied ordering if absent. The returned pair holds an iterator
-            // to the stored key (.first) and a bool (.second): true if inserted, false if
-            // already present. An existing key means we already built terms 1 and 2 for it.
             const bool first_occurrence = computed_terms_12.insert(occupied_permutation).second;
             if (!first_occurrence) return;
 
@@ -1842,11 +1844,8 @@ double DLPNOCCSDT_Q::compute_quadruplet_energy(
         return transpose_workspace;
     };
 
-    // Assign each distinct occupied permutation to the first positional-pair
-    // representative encountered in the historical 24-permutation order.
-    // Processing that schedule by pair lets one T_ijm block serve all of its
-    // permutations and then be released; repeated occupied indices retain the
-    // exact same representative as before.
+    // Schedule distinct occupied permutations grouped by positional pair so each
+    // T_ijm block serves all of its permutations before being released.
     std::array<std::vector<size_t>, 10> pair_permutation_schedule;
     std::unordered_set<size_t> scheduled_permutations;
     for (size_t perm_idx = 0; perm_idx < quadruple_permutations_.size(); ++perm_idx) {
@@ -3161,7 +3160,6 @@ void DLPNOCCSDTQ::xpno_transform(double xpno_tolerance) {
 
         // Take the sum of the pair density over quadruplets
         int quad_count = 0;
-        int nvir_ijkl_avg = 0;
         for (int mn = 0; mn < n_lmo_pairs; ++mn) {
             auto &[m, n] = ij_to_i_j_[mn];
 
@@ -3219,10 +3217,6 @@ void DLPNOCCSDTQ::xpno_transform(double xpno_tolerance) {
             S_nl = linalg::triplet(X_pao_kl_ext, S_nl, X_pno_[nl], true, false, false);
             D_kl_sum->add(linalg::triplet(S_nl, D_nl, S_nl, false, false, true));
 
-            const size_t mnkl_idx = quadruplet_key(m, n, k, l, naocc);
-            int mnkl = i_j_k_l_to_ijkl_.count(mnkl_idx) ? i_j_k_l_to_ijkl_[mnkl_idx] : -1;
-            if (mnkl != -1) nvir_ijkl_avg += n_qno_[mnkl];
-            
             quad_count++;
         }
         D_kl_sum->scale(1.0 / (6.0 * quad_count));
@@ -3418,19 +3412,25 @@ void DLPNOCCSDTQ::compute_integrals() {
             q_vv_tmp = linalg::triplet(X_qno_[ijkl], q_vv_tmp, X_qno_[ijkl], true, false, false);
             ::memcpy(&(*q_vv)(q_ijkl, 0), &(*q_vv_tmp)(0, 0), nqno_ijkl * nqno_ijkl * sizeof(double));
         } // end q_ijkl
-
-        // Contract Intermediates
-        q_iv = linalg::doublet(q_iv, X_qno_[ijkl]);
-        q_jv = linalg::doublet(q_jv, X_qno_[ijkl]);
-        q_kv = linalg::doublet(q_kv, X_qno_[ijkl]);
-        q_lv = linalg::doublet(q_lv, X_qno_[ijkl]);
         
         // Multiply by (P|Q)^{-1/2}
         auto A_solve = submatrix_rows_and_cols(*full_metric_, lmoquadruplet_to_ribfs_[ijkl], lmoquadruplet_to_ribfs_[ijkl]);
-        A_solve->power(0.5, 1.0e-14);
+        A_solve->power(-0.5, 1.0e-14);
 
-        C_DGESV_shared_factorization(
-            A_solve->clone(), {q_io, q_jo, q_ko, q_lo, q_iv, q_jv, q_kv, q_lv, q_ov, q_vv});
+        q_io = linalg::doublet(A_solve, q_io);
+        q_jo = linalg::doublet(A_solve, q_jo);
+        q_ko = linalg::doublet(A_solve, q_ko);
+        q_lo = linalg::doublet(A_solve, q_lo);
+
+        q_iv = linalg::triplet(A_solve, q_iv, X_qno_[ijkl]);
+        q_jv = linalg::triplet(A_solve, q_jv, X_qno_[ijkl]);
+        q_kv = linalg::triplet(A_solve, q_kv, X_qno_[ijkl]);
+        q_lv = linalg::triplet(A_solve, q_lv, X_qno_[ijkl]);
+
+        q_ov = linalg::doublet(A_solve, q_ov);
+        q_vv = linalg::doublet(A_solve, q_vv);
+        q_ov->set_name(q_ov_name.str());
+        q_vv->set_name(q_vv_name.str());
 
         q_io_list_[ijkl][0] = Tensor<double, 2>("(Q_ijkl | m i)", naux_ijkl, nlmo_ijkl);
         q_io_list_[ijkl][1] = Tensor<double, 2>("(Q_ijkl | m j)", naux_ijkl, nlmo_ijkl);
@@ -3442,9 +3442,6 @@ void DLPNOCCSDTQ::compute_integrals() {
         q_iv_list_[ijkl][2] = Tensor<double, 2>("(Q_ijkl | k c)", naux_ijkl, nqno_ijkl);
         q_iv_list_[ijkl][3] = Tensor<double, 2>("(Q_ijkl | l d)", naux_ijkl, nqno_ijkl);
 
-        q_ov_ijkl_[ijkl] = Tensor<double, 3>(q_ov->name(), naux_ijkl, nlmo_ijkl, nqno_ijkl);
-        q_vv_ijkl_[ijkl] = Tensor<double, 3>(q_vv->name(), naux_ijkl, nqno_ijkl, nqno_ijkl);
-
         ::memcpy(q_io_list_[ijkl][0].data(), q_io->get_pointer(), naux_ijkl * nlmo_ijkl * sizeof(double));
         ::memcpy(q_io_list_[ijkl][1].data(), q_jo->get_pointer(), naux_ijkl * nlmo_ijkl * sizeof(double));
         ::memcpy(q_io_list_[ijkl][2].data(), q_ko->get_pointer(), naux_ijkl * nlmo_ijkl * sizeof(double));
@@ -3455,21 +3452,19 @@ void DLPNOCCSDTQ::compute_integrals() {
         ::memcpy(q_iv_list_[ijkl][2].data(), q_kv->get_pointer(), naux_ijkl * nqno_ijkl * sizeof(double));
         ::memcpy(q_iv_list_[ijkl][3].data(), q_lv->get_pointer(), naux_ijkl * nqno_ijkl * sizeof(double));
 
-        ::memcpy(q_ov_ijkl_[ijkl].data(), q_ov->get_pointer(), naux_ijkl * nlmo_ijkl * nqno_ijkl * sizeof(double));
-        ::memcpy(q_vv_ijkl_[ijkl].data(), q_vv->get_pointer(), naux_ijkl * nqno_ijkl * nqno_ijkl * sizeof(double));
-
         if (disk_qno_integrals_) {
 #pragma omp critical
             q_ov->save(psio_.get(), PSIF_DLPNO_QIA_QNO, Matrix::SubBlocks);
 
 #pragma omp critical
             q_vv->save(psio_.get(), PSIF_DLPNO_QAB_QNO, Matrix::ThreeIndexLowerTriangle);
-
-            q_ov_name << "(Q_ijkl | m a) " << (ijkl);
-            q_vv_name << "(Q_ijkl | a b) " << (ijkl);
-
-            q_ov_ijkl_[ijkl] = Tensor<double, 3>(q_ov->name(), 0, 0, 0);
-            q_vv_ijkl_[ijkl] = Tensor<double, 3>(q_vv->name(), 0, 0, 0);
+        } else {
+            q_ov_ijkl_[ijkl] = Tensor<double, 3>(q_ov->name(), naux_ijkl, nlmo_ijkl, nqno_ijkl);
+            q_vv_ijkl_[ijkl] = Tensor<double, 3>(q_vv->name(), naux_ijkl, nqno_ijkl, nqno_ijkl);
+            ::memcpy(q_ov_ijkl_[ijkl].data(), q_ov->get_pointer(),
+                     static_cast<size_t>(naux_ijkl) * nlmo_ijkl * nqno_ijkl * sizeof(double));
+            ::memcpy(q_vv_ijkl_[ijkl].data(), q_vv->get_pointer(),
+                     static_cast<size_t>(naux_ijkl) * nqno_ijkl * nqno_ijkl * sizeof(double));
         }
     }
 }
@@ -5659,29 +5654,24 @@ void DLPNOCCSDTQ::lccsdtq_iterations() {
                 } // end m_ijkl
             } // end ijkl
             
-            // Create T_iajbkc_clone intermediate
-    #pragma omp parallel for schedule(dynamic, 1)
-            for (int ijk_sorted = 0; ijk_sorted < n_lmo_triplets; ++ijk_sorted) {
-                int ijk = sorted_triplets_[ijk_sorted];
-
-                T_iajbkc_clone_[ijk] = Tensor<double, 3>("T_ijk", n_tno_[ijk], n_tno_[ijk], n_tno_[ijk]);
-                ::memcpy(T_iajbkc_clone_[ijk].data(), T_iajbkc_[ijk]->get_pointer(), n_tno_[ijk] * n_tno_[ijk] * n_tno_[ijk] * sizeof(double));
-
-                U_iajbkc_[ijk] = triples_spin_summation(T_iajbkc_clone_[ijk]);
-            } // end ijk
-
             // T1-dress integrals and Fock matrices
             t1_ints();
             t1_fock();
 
-            // spin adapt and then de-adapt triples amplitudes
+            // Copy T3 amplitudes to Einsums, spin-sum into U_iajbkc_, and project through
+            // Matthews and Stanton Eq. (27). Since S(D(S(T))) = S(T), one spin-summation suffices.
         #pragma omp parallel for schedule(dynamic, 1)
             for (int ijk_sorted = 0; ijk_sorted < n_lmo_triplets; ++ijk_sorted) {
                 int ijk = sorted_triplets_[ijk_sorted];
 
-                T_iajbkc_clone_[ijk] = triples_spin_desummation(triples_spin_summation(T_iajbkc_clone_[ijk]));
+                T_iajbkc_clone_[ijk] = Tensor<double, 3>("T_ijk", n_tno_[ijk], n_tno_[ijk], n_tno_[ijk]);
+                ::memcpy(T_iajbkc_clone_[ijk].data(), T_iajbkc_[ijk]->get_pointer(),
+                         static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * n_tno_[ijk] * sizeof(double));
+
                 U_iajbkc_[ijk] = triples_spin_summation(T_iajbkc_clone_[ijk]);
-                ::memcpy(T_iajbkc_[ijk]->get_pointer(), T_iajbkc_clone_[ijk].data(), n_tno_[ijk] * n_tno_[ijk] * n_tno_[ijk] * sizeof(double));
+                T_iajbkc_clone_[ijk] = triples_spin_desummation(U_iajbkc_[ijk]);
+                ::memcpy(T_iajbkc_[ijk]->get_pointer(), T_iajbkc_clone_[ijk].data(),
+                         static_cast<size_t>(n_tno_[ijk]) * n_tno_[ijk] * n_tno_[ijk] * sizeof(double));
             }
 
             // spin-adapt and then de-adapt quadruples amplitudes
@@ -5715,10 +5705,11 @@ void DLPNOCCSDTQ::lccsdtq_iterations() {
                     int ijkl = sorted_quadruplets_[ijkl_sorted];
                     auto &[i, j, k, l] = ijkl_to_i_j_k_l_[ijkl];
 
-                    Tensor<double, 4> zero_tensor("zero", n_qno_[ijkl], n_qno_[ijkl], n_qno_[ijkl], n_qno_[ijkl]);
-                    zero_tensor.zero();
-
-                    const double residual_rms = rmsd(R_iajbkcld[ijkl], zero_tensor);
+                    const double nqno_sq = static_cast<double>(n_qno_[ijkl]) * n_qno_[ijkl];
+                    const double residual_rms =
+                        (n_qno_[ijkl] > 0)
+                            ? std::sqrt(linear_algebra::dot(R_iajbkcld[ijkl], R_iajbkcld[ijkl])) / nqno_sq
+                            : 0.0;
                     double alpha = (fabs(residual_rms) > fabs(R_iajbkcld_rms[ijkl]))
                                        ? ccsdtq_damping_
                                        : 0.0;
@@ -5738,9 +5729,7 @@ void DLPNOCCSDTQ::lccsdtq_iterations() {
                     R_iajbkcld_rms[ijkl] = residual_rms;
                     r_curr4 += R_iajbkcld_rms[ijkl] * R_iajbkcld_rms[ijkl];
                 }
-                r_curr4 = n_lmo_quadruplets > 0
-                              ? std::sqrt(r_curr4 / n_lmo_quadruplets)
-                              : 0.0;
+                r_curr4 = n_lmo_quadruplets > 0 ? std::sqrt(r_curr4 / n_lmo_quadruplets) : 0.0;
             }
             timer_off("DLPNO-CCSDTQ : R_iajbkcld");
 
@@ -5784,7 +5773,7 @@ void DLPNOCCSDTQ::lccsdtq_iterations() {
                     R_iajbkc_rms[ijk] = R_iajbkc[ijk]->rms();
                     r_curr3 += R_iajbkc_rms[ijk] * R_iajbkc_rms[ijk];
                 }
-                r_curr3 = std::sqrt(r_curr3 / n_lmo_triplets);
+                r_curr3 = (n_lmo_triplets > 0) ? std::sqrt(r_curr3 / n_lmo_triplets) : 0.0;
             }
             timer_off("DLPNO-CCSDTQ : R_iajbkc");
 
@@ -5984,7 +5973,6 @@ double DLPNOCCSDTQ::compute_energy() {
         psio_->close(PSIF_DLPNO_QAB_QNO, 0);
     }
 
-    einsums::profile::report("einsums.time", false);
     einsums::profile::finalize();
 
     timer_off("DLPNO-CCSDTQ");
