@@ -101,7 +101,7 @@ of that file will not match what you are editing.
 
 Run ``cmake`` from inside the same activated environment you build in.
 
-**Psi4 is a superbuild, so the database is not at the top of the objdir.** It
+**Psi4 is a superbuild, so the compilation database is not at the top of the objdir.** It
 is written only for the core project, at
 
 ::
