@@ -43,12 +43,6 @@ class VBase;
 /// DensityFunctionalIntegratorDispatcher stores a list of DensityFunctionalIntegratorManagers
 /// and calls them to perform the desired density functional integration, calling the next if
 /// the previous fail.
-/// A DensityFunctionalIntegratorManager performs an integration of a density functional on a
-/// grid. 'Density functional' here means that it takes in a density matrix and outputs a number.
-/// While Kohn-Sham exchange-correlation functionals are the most obvious application, the
-/// technology is not limited to this. For example, the map from a density to the x-component of
-/// the electric dipole is also a valid density functional.
-/// Ultimately, this technology should probably replace NumIntHelper.
 
 // Whether psi4 was compiled against a GauXC with device (GPU) support. Defined in gauxc_int.cc.
 bool gauxc_has_device();

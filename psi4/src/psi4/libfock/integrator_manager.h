@@ -39,6 +39,13 @@ class BasisSet;
 class Options;
 class SuperFunctional;
 
+/// A DensityFunctionalIntegratorManager performs an integration of a density functional on a
+/// grid. 'Density functional' here means that it takes in a density matrix and outputs a number.
+/// While Kohn-Sham exchange-correlation functionals are the most obvious application, the
+/// technology is not limited to this. For example, the map from a density to the x-component of
+/// the electric dipole is also a valid density functional.
+/// Ultimately, this technology should probably replace NumIntHelper.
+
 class DensityFunctionalIntegratorManager {
    protected:
     /// Options object, used to build grid
