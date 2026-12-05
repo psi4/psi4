@@ -256,7 +256,11 @@ void TwoBodyAOInt::setup_sieve() {
             throw PSIEXCEPTION("Unimplemented screening type in TwoBodyAOInt::setup_sieve()");
     }
 
-    if (screening_type_ != ScreeningType::None) create_sieve_pair_info_manager();
+    // Under NONE, only shapes that create_sieve_pair_info_manager() supports get pair lists (not e.g. F12 with CABS)
+    const bool bra_ok = bra_same_ || basis2()->l2_shell(0) == libint2::Shell::unit();
+    const bool ket_ok = ket_same_ || basis4()->l2_shell(0) == libint2::Shell::unit();
+    const bool aabb = bra_same_ && ket_same_ && !braket_same_;
+    if (screening_type_ != ScreeningType::None || (bra_ok && ket_ok && !aabb)) create_sieve_pair_info_manager();
 }
 
 void TwoBodyAOInt::create_sieve_pair_info(const std::shared_ptr<BasisSet> bs, PairList &shell_pairs, bool is_bra) {
@@ -302,7 +306,8 @@ void TwoBodyAOInt::create_sieve_pair_info(const std::shared_ptr<BasisSet> bs, Pa
     bs4_ = original_bs4_;
 
     screening_threshold_squared_ = screening_threshold_ * screening_threshold_;
-    double screening_threshold_squared_over_max = screening_threshold_squared_ / max_integral_;
+    double screening_threshold_squared_over_max =
+        screening_type_ == ScreeningType::None ? 0.0 : screening_threshold_squared_ / max_integral_;
 
     shell_pairs.clear();
     function_pairs_.clear();

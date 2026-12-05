@@ -160,7 +160,7 @@ def test_libcint_threaded_df_mp2(basis):
 
 @uusing("cint")
 def test_libcint_screening_none():
-    """DF codes initialize the ERI sieve manually under SCREENING NONE, which the engine must support."""
+    """DF-MP2 with SCREENING NONE agrees between libint2 and libcint."""
     import psi4
 
     psi4.core.clean()
