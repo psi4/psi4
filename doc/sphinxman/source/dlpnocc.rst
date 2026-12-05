@@ -59,7 +59,7 @@ The domain-based local pair natural orbital (DLPNO)-CCSD(T) approach of Neese an
 to canonical CCSD(T). These errors are controllable through user-set parameters. Computations on large molecules, 
 such as crambin (636 atoms) [Riplinger:2013:134101]_ and insulin [Jiang:2024:082502]_ have been performed
 with this algorithm. This algorithm was originally implemented in the ORCA software package, but it
-is now available in |PSIfour|. Psi4's in-tree implementation provides DLPNO-CCSD, DLPNO-CCSD(T0),
+is now available in |PSIfour|. |PSIfour| provides DLPNO-CCSD, DLPNO-CCSD(T0),
 DLPNO-CCSD(T), DLPNO-CCSDT, DLPNO-CCSDT(Q0), DLPNO-CCSDT(Q), and DLPNO-CCSDTQ energies.
 
 For a more comprehensive overview on local correlation and the DLPNO-CCSD(T) algorithm, the reader is referred
@@ -223,7 +223,6 @@ An example input file for a DLPNO-CCSDT computation is::
    O
    H 1 0.96
    H 1 0.96 2 104.5
-   symmetry c1
    }
 
    set basis cc-pvdz
@@ -262,7 +261,6 @@ An example input file for an iterative DLPNO-CCSDT(Q) computation is::
    O
    H 1 0.96
    H 1 0.96 2 104.5
-   symmetry c1
    }
 
    set basis cc-pvdz
@@ -279,11 +277,9 @@ Representative Semibullvalene Calculation
 The Cope rearrangement of semibullvalene provides a representative small-molecule
 application of post-CCSD(T) local correlation. Fishman *et al.* used this reaction to
 benchmark canonical and LNO-based higher-order coupled-cluster methods
-[Fishman:2026:3233]_. A corresponding frozen-core Psi4 calculation used the same
-equilibrium and transition-state geometries and modified ``cc-pVDZ(p,p)`` primary basis,
-``VERY_TIGHT`` PNO settings, 16 OpenMP threads, and an AMD EPYC 9534 processor. The
-input, output, and timer files are available with the
-`PR 3506 benchmark archive <https://github.com/psi4/psi4/pull/3506#issuecomment-5415257893>`__.
+[Fishman:2026:3233]_. A corresponding frozen-core |PSIfour| calculation used the same
+equilibrium and transition-state geometries, modified ``cc-pVDZ(p,p)`` primary basis,
+default post-CCSD(T) thresholds, 16 OpenMP threads, and an AMD EPYC 9534 processor.
 
 The table below compares post-CCSD(T) contributions to the barrier height. All values are
 in :math:`\mathrm{kcal\,mol^{-1}}`; the error column is the absolute error in the combined
@@ -315,7 +311,7 @@ isolates the higher-order triples and quadruples effects of interest.
      - -0.255
      - -0.103
      - 0.026
-   * - Psi4 DLPNO ``VERY_TIGHT``
+   * - |PSIfour| DLPNO
      - 0.110
      - -0.264
      - -0.154
@@ -376,9 +372,8 @@ numbers of retained natural orbitals.
      - 56 min 44 s
      - 80 min 48 s
 
-The configured ``memory 200 GB`` value was an allocation ceiling, not the amount consumed.
-The values above are Psi4's internal estimates; the archived timer files do not contain an
-operating-system maximum-resident-set measurement. On both structures, nearly all wall time
+The values above are |PSIfour|'s internal memory estimates rather than operating-system
+maximum-resident-set measurements. On both structures, nearly all wall time
 is concentrated in three stages. Construction of the quadruples source and semicanonical
 :math:`T_4` amplitudes (the ``gamma ijkl`` timer) required 1573 s (46%) and 2337 s (48%)
 for the equilibrium and transition structures, respectively. The iterative CCSDT stage
@@ -387,14 +382,6 @@ accounting for most of that time. Finally, the iterative :math:`(Q)` stage requi
 (14%) and 918 s (19%); its repeated :math:`(Q)` energy contractions were the dominant
 substep. SCF, PNO construction, lower-rank CCSD iterations, and TNO/QNO transformations
 were comparatively inexpensive for this case.
-
-.. note::
-
-   This archived benchmark predates the replacement of QNO scale factors by separate
-   absolute strong- and weak-quadruplet cutoffs. It effectively used
-   ``T_CUT_QNO_STRONG = T_CUT_QNO_WEAK = 3.33e-6``. The current defaults now
-   match those archived settings, so no explicit QNO-class overrides are needed
-   to reproduce the tabulated energies and local-space sizes.
 
 DLPNO-CCSDTQ
 ~~~~~~~~~~~~
@@ -416,7 +403,6 @@ An example input file for a DLPNO-CCSDTQ computation is::
    O
    H 1 0.96
    H 1 0.96 2 104.5
-   symmetry c1
    }
 
    set basis cc-pvdz
@@ -434,8 +420,8 @@ Representative Benzene-Dimer DLPNO-CCSDTQ Calculation
 
 A cofacial benzene sandwich dimer with a 3.9 Angstrom interplanar separation
 provides a representative noncovalent test of the complete local hierarchy through
-DLPNO-CCSDTQ. The archived calculations used the frozen-core ``cc-pVDZ`` basis,
-``VERY_TIGHT`` PNO settings, Pipek--Mezey localized orbitals, direct SCF, energy
+DLPNO-CCSDTQ. The calculations used the frozen-core ``cc-pVDZ`` basis,
+default post-CCSD(T) thresholds, Pipek--Mezey localized orbitals, direct SCF, energy
 and residual convergence thresholds of ``1.0e-7``, and 48 OpenMP threads on an
 AMD Genoa node. The dimer and counterpoise (CP) monomer calculations each used
 228 primary basis functions; 114 of the CP-monomer functions were ghosts on the
@@ -502,15 +488,11 @@ All values in the preceding table are in :math:`\mathrm{kcal\,mol^{-1}}`.
 In particular, the full-quadruples increment relative to perturbative quadruples
 changes by only :math:`0.002\ \mathrm{kcal\,mol^{-1}}` between CP and noCP,
 while the complete post-CCSD(T) contribution changes by
-:math:`0.015\ \mathrm{kcal\,mol^{-1}}`. Slight differences from previously
-circulated benchmark values are expected because those calculations used a
-different cutoff set. The table above records the internally consistent CP/noCP
-results from the supplied calculation archive.
+:math:`0.015\ \mathrm{kcal\,mol^{-1}}`.
 
-The resource profile is summarized below. The memory values are Psi4's internal
+The resource profile is summarized below. The memory values are |PSIfour|'s internal
 peak estimates for each stage, rather than operating-system maximum-resident-set
-measurements. The configured ``memory 2880 GB`` value was only an allocation
-ceiling. All three calculations wrote the largest TNO- and QNO-basis density-fitting
+measurements. All three calculations wrote the largest TNO- and QNO-basis density-fitting
 integrals to disk.
 
 .. list-table:: Local-space sizes and resources for the benzene-dimer calculations.
@@ -582,7 +564,7 @@ integrals to disk.
      - 24
      - 24
 
-The dimer timing is conservative for this archived input: it explicitly set
+The dimer timing is conservative for this input: it explicitly set
 |dlpno__extrapolate_t4| to ``FALSE``, excluding the :math:`T_4` amplitudes
 from DIIS, whereas both monomer calculations used the default ``TRUE`` setting.
 Consequently, the dimer required 69 full-quadruples iterations and spent about
