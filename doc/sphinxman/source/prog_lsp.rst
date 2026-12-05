@@ -96,7 +96,7 @@ of that file will not match what you are editing.
 
 .. code-block:: bash
 
-   cmake -S . -B objdir -G Ninja -Dpsi4_CMAKE_UNITY_BUILD=OFF
+   cmake -S . -B objdir -G Ninja -Dpsi4_CMAKE_UNITY_BUILD=OFF -Dpsi4_l2intf_UNITY_BUILD_BATCH_SIZE=1
    cmake --build objdir
 
 Run ``cmake`` from inside the same activated environment you build in.
