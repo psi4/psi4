@@ -619,6 +619,32 @@ are detected pre-built rather than built.
     CMAKE_BUILD_TYPE=[debug|release]  # Build type (Release or Debug)" [default: release]
 
 
+.. _`faq:setupipo`:
+
+How to compile with link-time optimization
+------------------------------------------
+
+Interprocedural (link-time) optimization of the |PSIfour| modules and core
+library can be turned on with CMake variable ``psi4_ENABLE_IPO`` before
+compiling. It is off by default because linking becomes much more expensive:
+expect substantial extra CPU time at link time and several GB of linker
+memory. If the toolchain does not support it, CMake warns and builds without
+it. Pre-built add-ons are not affected.
+
+* Build with link-time optimization
+
+  .. code-block:: bash
+
+    cmake -Dpsi4_ENABLE_IPO=ON
+
+* Relevant CMake Options:
+
+  .. code-block:: bash
+
+    psi4_ENABLE_IPO=[ON|OFF]  # Interprocedural / link-time optimization of
+                              # psi4 modules and core [default: OFF]
+
+
 
 .. .. _`faq:setupobjdir`:
 .. 
