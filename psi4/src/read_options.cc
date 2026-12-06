@@ -1553,7 +1553,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
 
         /*- SUBSECTION Convergence Control/Stabilization -*/
 
-        /*- Maximum number of iterations.
+        /*- Maximum number of iterations. With 0, no iterations are taken, and the
+        energy of the guess orbitals is evaluated once; with |scf__guess| ``READ``,
+        this gives the energy of one method on the orbitals of another.
         **Cfour Interface:** Keyword translates into |cfour__cfour_scf_maxcyc|. -*/
         options.add_int("MAXITER", 100);
         /*- Fail if we reach maxiter without converging? -*/
