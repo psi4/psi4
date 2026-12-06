@@ -336,7 +336,7 @@ size_t DiskDFJK::memory_temp() const {
 int DiskDFJK::max_rows() const {
     // Start with all memory, minus J/K/wK/C/D overhead and threading temp overhead
     size_t used = memory_overhead() + memory_temp();
-    // In core mode the (Q|mn) tensor(s) are already resident; a row block adds only its E slices
+    // In core, Qmn_ (plus Qlmn_ and Qrmn_ with wK) is allocated in full; a row block adds only its E slices
     if (is_core_) used += (do_wK_ ? 3L : 1L) * ((size_t)auxiliary_->nbf()) * n_function_pairs_;
     size_t mem = (memory_ > used) ? memory_ - used : 0L;
 
