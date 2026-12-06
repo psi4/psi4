@@ -345,10 +345,11 @@ void DFOCC::ccsd_WijamT2() {
     Va = std::make_shared<Tensor2d>("(-)V[M] (A, E>=F)", navirA, ntri_abAA);
     S = std::make_shared<Tensor2d>("S (AM, I>=J)", navirA, ntri_ijAA);
     A = std::make_shared<Tensor2d>("A (AM, I>=J)", navirA, ntri_ijAA);
+    const size_t vQ = static_cast<size_t>(navirA) * nQ;
     // Main loop
     for (int m = 0; m < naoccA; ++m) {
         // Form V[m](ae,f) = \sum_{Q} b(Q,ae) B(mfQ)
-        I->contract(true, true, navirA * navirA, navirA, nQ, bQabA, L, 0, m * navirA * nQ, 1.0, 0.0);
+        I->contract(true, true, navirA * navirA, navirA, nQ, bQabA, L, 0, m * vQ, 1.0, 0.0);
 
 // Form (+)V[m](a, e>=f)
 #pragma omp parallel for
@@ -616,12 +617,13 @@ void DFOCC::ccsd_WabefT2() {
     // Symmetric & Anti-symmetric contributions
     S = std::make_shared<Tensor2d>("S (A>=B, I>=J)", ntri_abAA, ntri_ijAA);
     A = std::make_shared<Tensor2d>("A (A>=B, I>=J)", ntri_abAA, ntri_ijAA);
+    const size_t vQ = static_cast<size_t>(navirA) * nQ;
     // Main loop
     for (int a = 0; a < navirA; ++a) {
         int nb = a + 1;
 
         // Form V[a](bf,e) = \sum_{Q} B(bfQ)*B(aeQ) cost = V^4N/2
-        I->contract(false, true, navirA * nb, navirA, nQ, K, K, 0, a * navirA * nQ, 1.0, 0.0);
+        I->contract(false, true, navirA * nb, navirA, nQ, K, K, 0, a * vQ, 1.0, 0.0);
 
 // Form (+)V[a](b, e>=f)
 #pragma omp parallel for
@@ -772,15 +774,16 @@ void DFOCC::ccsd_Wabef2T2() {
     // Symmetric & Anti-symmetric contributions
     S = std::make_shared<Tensor2d>("S (A>=B, I>=J)", ntri_abAA, ntri_ijAA);
     A = std::make_shared<Tensor2d>("A (A>=B, I>=J)", ntri_abAA, ntri_ijAA);
+    const size_t vQ = static_cast<size_t>(navirA) * nQ;
     // Main loop
     for (int a = 0; a < navirA; ++a) {
         int nb = a + 1;
 
         // Form J[a](bf,e) = \sum_{Q} B(bfQ)*[B(aeQ)-T(aeQ)] cost = V^4N/2
-        I->contract(false, true, navirA * nb, navirA, nQ, K, X, 0, a * navirA * nQ, 1.0, 0.0);
+        I->contract(false, true, navirA * nb, navirA, nQ, K, X, 0, a * vQ, 1.0, 0.0);
 
         // Form J[a](mf,e) = \sum_{Q} B(mfQ)*B(aeQ) cost = OV^3N
-        J->contract(false, true, navirA * naoccA, navirA, nQ, L, K, 0, a * navirA * nQ, 1.0, 0.0);
+        J->contract(false, true, navirA * naoccA, navirA, nQ, L, K, 0, a * vQ, 1.0, 0.0);
 
         // J[a](b,fe) -= \sum_{m} t(b,m) * J[a](m,fe)
         I->contract(false, false, nb, navirA * navirA, naoccA, T1, J, -1.0, 1.0);
@@ -1058,12 +1061,13 @@ void DFOCC::ccsd_WabefT2_cd() {
     // Symmetric & Anti-symmetric contributions
     S = std::make_shared<Tensor2d>("S (A>=B, I>=J)", ntri_abAA, ntri_ijAA);
     A = std::make_shared<Tensor2d>("A (A>=B, I>=J)", ntri_abAA, ntri_ijAA);
+    const size_t vQ_cd = static_cast<size_t>(navirA) * nQ_cd;
     // Main loop
     for (int a = 0; a < navirA; ++a) {
         int nb = a + 1;
 
         // Form V[a](bf,e) = \sum_{Q} B(bfQ)*B(aeQ) cost = V^4N/2
-        I->contract(false, true, navirA * nb, navirA, nQ_cd, K, K, 0, a * navirA * nQ_cd, 1.0, 0.0);
+        I->contract(false, true, navirA * nb, navirA, nQ_cd, K, K, 0, a * vQ_cd, 1.0, 0.0);
 
 // Form (+)V[a](b, e>=f)
 #pragma omp parallel for
@@ -1252,15 +1256,16 @@ void DFOCC::ccsd_Wabef2T2AA() {
 
     // Symmetric & Anti-symmetric contributions
     A = std::make_shared<Tensor2d>("A (A>=B, I>=J)", ntri_abAA, ntri_ijAA);
+    const size_t vQ = static_cast<size_t>(navirA) * nQ;
     // Main loop
     for (int a = 0; a < navirA; ++a) {
         int nb = a + 1;
 
         // Form J[a](bf,e) = \sum_{Q} B(bfQ)*[B(aeQ)-T(aeQ)] cost = V^4N/2
-        I->contract(false, true, navirA * nb, navirA, nQ, K, X, 0, a * navirA * nQ, 1.0, 0.0);
+        I->contract(false, true, navirA * nb, navirA, nQ, K, X, 0, a * vQ, 1.0, 0.0);
 
         // Form J[a](mf,e) = \sum_{Q} B(mfQ)*B(aeQ) cost = OV^3N
-        J->contract(false, true, navirA * naoccA, navirA, nQ, L, K, 0, a * navirA * nQ, 1.0, 0.0);
+        J->contract(false, true, navirA * naoccA, navirA, nQ, L, K, 0, a * vQ, 1.0, 0.0);
 
         // J[a](b,fe) -= \sum_{m} t(b,m) * J[a](m,fe)
         I->contract(false, false, nb, navirA * navirA, naoccA, T1, J, -1.0, 1.0);
@@ -1406,15 +1411,16 @@ void DFOCC::ccsd_Wabef2T2BB() {
 
     // Symmetric & Anti-symmetric contributions
     A = std::make_shared<Tensor2d>("A (A>=B, I>=J)", ntri_abBB, ntri_ijBB);
+    const size_t vQ = static_cast<size_t>(navirB) * nQ;
     // Main loop
     for (int a = 0; a < navirB; ++a) {
         int nb = a + 1;
 
         // Form J[a](bf,e) = \sum_{Q} B(bfQ)*[B(aeQ)-T(aeQ)] cost = V^4N/2
-        I->contract(false, true, navirB * nb, navirB, nQ, K, X, 0, a * navirB * nQ, 1.0, 0.0);
+        I->contract(false, true, navirB * nb, navirB, nQ, K, X, 0, a * vQ, 1.0, 0.0);
 
         // Form J[a](mf,e) = \sum_{Q} B(mfQ)*B(aeQ) cost = OV^3N
-        J->contract(false, true, navirB * naoccB, navirB, nQ, L, K, 0, a * navirB * nQ, 1.0, 0.0);
+        J->contract(false, true, navirB * naoccB, navirB, nQ, L, K, 0, a * vQ, 1.0, 0.0);
 
         // J[a](b,fe) -= \sum_{m} t(b,m) * J[a](m,fe)
         I->contract(false, false, nb, navirB * navirB, naoccB, T1, J, -1.0, 1.0);
