@@ -62,6 +62,7 @@ python -m pip wheel -v . \
     --config-settings="cmake.define.CMAKE_Fortran_FLAGS=-march=x86-64 -mtune=generic" \
     --config-settings="cmake.define.ENABLE_XHOST=OFF" \
     --config-settings="cmake.define.ENABLE_GENERIC=ON" \
+    --config-settings="cmake.define.MAX_AM_ERI=4" \
     --wheel-dir="${raw_dir}"
 
 raw_wheel="$(printf '%s\n' "${raw_dir}"/*.whl)"

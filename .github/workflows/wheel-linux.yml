@@ -47,16 +47,21 @@ jobs:
             -e "s/^  - libint$/  - libint=*=lite*/" \
             -e "/^  - python=/a\\  - sysroot_linux-64=2.28" \
             devtools/conda-envs/linux-64-buildrun-addons.yaml \
-            > "wheel-env-${{ matrix.python-tag }}.yaml"
+            | tee "wheel-env-${{ matrix.python-tag }}.yaml"
 
       - name: Setup Conda build environment
         uses: conda-incubator/setup-miniconda@v4
         with:
           activate-environment: psi4-wheel-py${{ matrix.python-tag }}
           environment-file: wheel-env-${{ matrix.python-tag }}.yaml
-          auto-activate-base: false
+          auto-activate: false
           channels: conda-forge
           conda-remove-defaults: true
+
+      - name: Buildtime Conda environment
+        run: |
+          conda info
+          conda list
 
       - name: Add OpenBLAS and wheel tooling
         run: |
