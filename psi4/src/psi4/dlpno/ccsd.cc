@@ -2767,8 +2767,11 @@ void DLPNOCCSD::lccsd_iterations() {
 
     T_n_ij_.resize(n_lmo_pairs);
 
+    const bool full_ccsd_convergence = !brueckner_orbs_ || brueckner_intermediate_converged_;
+
     // We only run the full set of iterations after Brueckner reaches "intermediate convergence"
-    while (((brueckner_intermediate_converged_) && !(e_converged && r_converged)) || (iteration < BRUECKNER_N_MICRO_ITER && !brueckner_intermediate_converged_)) {
+    while (!(e_converged && r_converged) &&
+           (full_ccsd_convergence || iteration <= BRUECKNER_N_MICRO_ITER)) {
         // RMS of residual per single LMO, for assessing convergence
         std::vector<double> R_ia_rms(naocc, 0.0);
         // RMS of residual per LMO pair, for assessing convergence
@@ -2933,7 +2936,7 @@ void DLPNOCCSD::lccsd_iterations() {
 
         iteration++;
 
-        if (brueckner_intermediate_converged_ && iteration > max_iteration + 1) {
+        if (full_ccsd_convergence && iteration > max_iteration + 1) {
             throw PSIEXCEPTION("Maximum DLPNO iterations exceeded.");
         }
     }
@@ -3261,6 +3264,7 @@ double DLPNOCCSD::compute_energy() {
 
             if (iteration == 0) post_ccsd_correction(DLPNOCCSDPhase::InitialBrueckner);
 
+            const bool ran_full_ccsd = brueckner_intermediate_converged_ || force_full_ccsd;
             if (fabs(T1_max) < BRUECKNER_R_CONV * 10.0) {
                 brueckner_intermediate_converged_ = true;
                 if (print_ > 1) {
@@ -3269,7 +3273,7 @@ double DLPNOCCSD::compute_energy() {
                 }
             }
 
-            if (fabs(T1_max) < BRUECKNER_R_CONV) {
+            if (ran_full_ccsd && fabs(T1_max) < BRUECKNER_R_CONV) {
                 brueckner_converged_ = true;
                 outfile->Printf("    Brueckner orbital optimization converged in %d iterations!\n", iteration);
 
