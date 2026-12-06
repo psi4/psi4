@@ -258,8 +258,8 @@ def _write_molden(
        >>> E, wfn = energy('b3lyp', return_wfn=True)
        >>> wfn.write_molden('mycalc.molden')
 
-    2. Molden file with the natural orbitals of a CCSD computation. For correlated methods, an energy call will not compute the density.
-       "properties" or "gradient" must be called.
+    2. Molden file with the natural orbitals of a CCSD computation. For correlated methods, an energy call will not
+       compute the density. "properties" or "gradient" must be called.
 
        >>> E, wfn = properties('ccsd', return_wfn=True)
        >>> wfn.write_molden('ccsd_no.molden', use_natural=True)
@@ -273,7 +273,8 @@ def _write_molden(
        write out, provided these roots were computed, see :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>`. The
        third argument controls the spin (``"A"``, ``"B"`` or ``"SUM"``) and the final
        boolean option determines whether inactive orbitals are included.
-       ``detci`` and ``fci`` energy computations form the density only if :term:`OPDM <OPDM (DETCI)>` is set.
+       A single-root ``detci`` or ``fci`` energy computation does not form the density by default, so set
+       :term:`OPDM <OPDM (DETCI)>` as below. With :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>` > 1 it is formed automatically.
 
        >>> set_options({'opdm': True})
        >>> E, wfn = energy('detci', return_wfn=True)
