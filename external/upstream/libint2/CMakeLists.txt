@@ -48,7 +48,7 @@
 
 include(custom_util)
 am_to_shell(${MAX_AM_ERI} 4 amchar)
-find_package(Libint2 2.13.1 COMPONENTS ss eri_${amchar}_d0 eri_dddd_d1 eri_ggg_d0 eri_fff_d1 eri_gg_d0 eri_ff_d1 onebody_gg_d0 onebody_ff_d1 onebody_ff_d2 CONFIG  # edit in codedeps
+find_package(Libint2 2.13.1 COMPONENTS ss eri_${amchar}_d0 # eri_dddd_d1 eri_ggg_d0 eri_fff_d1 eri_gg_d0 eri_ff_d1 onebody_gg_d0 onebody_ff_d1 onebody_ff_d2 CONFIG  # edit in codedeps
   # REQUIRED COMPONENTS: ss; 2-, 3-, & 4-center E & G, onebody E, G, & H
   OPTIONAL_COMPONENTS
     eri_dddd_d2
