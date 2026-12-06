@@ -45,6 +45,8 @@ jobs:
           sed -E \
             -e "s/^  - python$/  - python=${{ matrix.python-version }}/" \
             -e "s/^  - libint$/  - libint-cxx-devel=*=lite*/" \
+            -e "s/^  - c-compiler$/  - c-compiler<2/" \
+            -e "s/^  - cxx-compiler$/  - cxx-compiler<2/" \
             -e "/^  - python=/a\\  - sysroot_linux-64=2.28" \
             devtools/conda-envs/linux-64-buildrun-addons.yaml \
             | tee "wheel-env-${{ matrix.python-tag }}.yaml"
