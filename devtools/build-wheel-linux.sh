@@ -8,9 +8,6 @@ set -euo pipefail
 # Libint2, Libxc, or gau2grid) are outside the system loader path:
 #
 #   PSI4_NATIVE_LIB_DIRS="$CONDA_PREFIX/lib" devtools/build-wheel-linux.sh
-#
-# Set PSI4_WHEEL_PLAT when running in a manylinux-compatible build image, for
-# example PSI4_WHEEL_PLAT=manylinux_2_24_x86_64.
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 build_dir="${PSI4_WHEEL_BUILD_DIR:-${repo_root}/objdir_wheel_linux_x86_64}"
@@ -53,7 +50,7 @@ if [[ ! -f "${openblas_lib}" ]]; then
     exit 1
 fi
 
-# Static-link Conda's C++/GCC runtime so auditwheel can certify manylinux_2_24.
+# Static-link Conda's C++/GCC runtime so auditwheel can repair manylinux wheels.
 python -m pip wheel -v . \
     --no-deps \
     --no-build-isolation \
@@ -68,10 +65,6 @@ python -m pip wheel -v . \
     --wheel-dir="${raw_dir}"
 
 raw_wheel="$(printf '%s\n' "${raw_dir}"/*.whl)"
-auditwheel_args=(repair --wheel-dir "${repaired_dir}")
-if [[ -n "${PSI4_WHEEL_PLAT:-}" ]]; then
-    auditwheel_args+=(--plat "${PSI4_WHEEL_PLAT}")
-fi
-auditwheel "${auditwheel_args[@]}" "${raw_wheel}"
+auditwheel repair --wheel-dir "${repaired_dir}" --plat auto "${raw_wheel}"
 
 printf 'Repaired wheel:\n%s\n' "${repaired_dir}"/*.whl
