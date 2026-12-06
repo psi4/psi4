@@ -4398,13 +4398,15 @@ void MolecularGrid::block(int max_points, int min_points, double max_radius) {
 }
 
 void MolecularGrid::remove_distant_points(double maximum_extent) {
-    // If the basis threshold is zero, there is nothing to screen
+    // With DFT_BASIS_TOLERANCE = 0 the basis functions never fall below the
+    // threshold, and BasisExtents::computeExtents() marks the extents as
+    // unbounded with std::numeric_limits<double>::max(): nothing to screen.
     if (maximum_extent == std::numeric_limits<double>::max()) return;
 
     // Number of points that survive screening
     int npoints_new = 0;
 
-    // Point_Out of points in output grid
+    // Index of points in output grid
     int point_out = 0;
     // Index of points in input grid
     int point_in = 0;
