@@ -147,7 +147,7 @@ dependencies:
   - libssh2=1.11.1=h1590b86_0
   - libtensorlight=3.0.1=hcbbe880_10
   - libuv=1.52.1=h1a92334_0
-  - libxc-c=7.0.0=cpu_h7ee64da_6
+  - libxc-c=7.1.2=cpu_h6a072f0_2
   - libxml2=2.15.3=h5654f7c_0
   - libxml2-16=2.15.3=h5ef1a60_0
   - libxslt=1.1.43=hb2570ba_1
