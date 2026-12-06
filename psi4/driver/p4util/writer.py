@@ -221,15 +221,15 @@ def _write_molden(
     do_virtual: Optional[bool] = None,
     use_natural: bool = False,
 ):
-    """Writes wavefunction information in *wfn* to *filename* in
-    molden format. Will write natural orbitals from *density* (MO basis) if supplied.
-    Warning! most post-SCF wavefunctions do not build the density as this is often
-    much more costly than the energy. In addition, the wavefunction density attributes
-    (Da and Db) return the SO density and must be transformed to the MO basis
-    to use with this function.
+    """Writes the orbitals of this wavefunction to *filename* in
+    Molden format. Will write the natural orbitals of the *density* stored on the wavefunction,
+    ``Da()`` and ``Db()`` instead, if *use_natural* is True. Psi4 stores these in the SO
+    basis, but this method performs the necessary transform to the MO basis. To write natural orbitals
+    from a density matrix in the MO basis, pass it to :py:func:`~psi4.driver.molden` instead.
+    Warning! Most post-SCF wavefunctions by default do not build the density, as it is often
+    much more costly than the energy. 
 
-    .. versionadded:: 0.5
-       *wfn* parameter passed explicitly
+    .. versionadded:: 1.4
 
     :returns: None
 
@@ -256,27 +256,28 @@ def _write_molden(
     1. Molden file with the Kohn-Sham orbitals of a DFT calculation.
 
        >>> E, wfn = energy('b3lyp', return_wfn=True)
-       >>> wfn.molden('mycalc.molden')
+       >>> wfn.write_molden('mycalc.molden')
 
     2. Molden file with the natural orbitals of a CCSD computation. For correlated methods, an energy call will not compute the density.
        "properties" or "gradient" must be called.
 
        >>> E, wfn = properties('ccsd', return_wfn=True)
-       >>> wfn.molden('ccsd_no.molden', use_natural=True)
+       >>> wfn.write_molden('ccsd_no.molden', use_natural=True)
 
-    3. To supply a custom density matrix, manually set the Da and Db of the wavefunction.
+    3. To write natural orbitals from your own density matrix, pass it in the MO basis to
+       :py:func:`~psi4.driver.molden`, which converts it and calls this method with ``use_natural=True``.
        This is used, for example, to write natural orbitals coming from a root computed
        by a ``CIWavefunction`` computation, e.g., ``detci``, ``fci``, ``casscf``.
        The first two arguments of :py:meth:`~psi4.core.CIWavefunction.get_opdm`
-       can be set to ``n, n`` where n => 0 selects the root to
+       can be set to ``n, n`` where n >= 0 selects the root to
        write out, provided these roots were computed, see :term:`NUM_ROOTS <NUM_ROOTS (DETCI)>`. The
        third argument controls the spin (``"A"``, ``"B"`` or ``"SUM"``) and the final
        boolean option determines whether inactive orbitals are included.
+       ``detci`` and ``fci`` energy computations form the density only if :term:`OPDM <OPDM (DETCI)>` is set.
 
+       >>> set_options({'opdm': True})
        >>> E, wfn = energy('detci', return_wfn=True)
-       >>> wfn.Da() = wfn.get_opdm(0, 0, "A", True)
-       >>> wfn.Db() = wfn.get_opdm(0, 0, "B", True)
-       >>> molden(wfn, 'no_root1.molden', use_natural=True)
+       >>> molden(wfn, 'no_root1.molden', density_a=wfn.get_opdm(0, 0, "A", True))
 
     """
     if filename is None:
