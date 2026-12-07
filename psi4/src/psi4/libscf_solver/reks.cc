@@ -353,33 +353,33 @@ void REKS::guess() {
     }
 
     // READ guess -> reel_.fon_state[s]: gen 0 from guess_fon_[s], gen >= 1 from guess_fon_upper_[s][gen];
-    // FONs clamp into [REKS_FON_MIN, 2 - REKS_FON_MIN], a size mismatch drops that generation.
+    // FONs clamp into [REKS_FON_MIN, 2 - REKS_FON_MIN]; a guess not of shape (1, n) or (n, 1) drops
+    // that generation.
     auto restore_fon_layer = [&](int s, int gen, SharedMatrix& src) {
         if (!src) return;
         const auto& act = sa_cassette_.geminals_active(s, gen);
         const int n    = static_cast<int>(act.size());
         const int rows = src->nrow();
-        const int got  = rows * src->ncol();
+        const int cols = src->ncol();
         const char letter = reks::studio::generation_letter(gen);
         const std::string chan = reks::studio::fon_channel_name(gen, s);
-        if (got != n) {
-            if (reports(2))
+        const bool narrate = reports(2);
+        if (!((rows == 1 && cols == n) || (rows == n && cols == 1))) {
+            if (narrate)
                 outfile->Printf(
-                    "  REKS READ: WARNING -- %s-FON guess size %d does not match active "
-                    "count %d; falling back to default FON=1.0.\n", chan.c_str(), got, n);
+                    "  REKS READ: WARNING -- %s-FON guess of shape (%d, %d) does not match active "
+                    "count %d; falling back to default FON=1.0.\n", chan.c_str(), rows, cols, n);
             src.reset();
             return;
         }
+        // (1, n) and (n, 1) both hold the n FONs contiguously from Gp[0].
         double** Gp = src->pointer(0);
-        const bool narrate = reports(2);
         if (narrate)
             outfile->Printf("  REKS READ: restoring %s-FON from saved wavefunction:\n",
                             chan.c_str());
         for (int k = 0; k < n; ++k) {
-            double f_raw = (rows == 1) ? Gp[0][k] : Gp[k][0];
-            double f = f_raw;
-            if (f > 2.0 - reks_fon_min_) f = 2.0 - reks_fon_min_;
-            if (f < reks_fon_min_) f = reks_fon_min_;
+            const double f_raw = Gp[0][k];
+            const double f = std::clamp(f_raw, reks_fon_min_, 2.0 - reks_fon_min_);
             // A FON saved at the boundary reloads equal to it; report only real moves.
             const bool clamped = (f != f_raw);
             reel_.fon_state[s].layers[gen][act[k]] = {f, 2.0 - f};

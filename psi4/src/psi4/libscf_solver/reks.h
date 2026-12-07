@@ -351,14 +351,15 @@ class REKS : public HF {
 
     std::shared_ptr<VBase> V_potential() const override { return rv_potential_; }
 
-    /// READ guess of the gen-0 FONs of sector s (one per active geminal), clamped to [REKS_FON_MIN, 2 - REKS_FON_MIN].
+    /// READ guess of the gen-0 FONs of sector s: shape (1, n) or (n, 1),
+    /// n = sa_cassette_.geminals_active(s, 0).size(); any other shape is dropped.
     void guess_fon(SharedMatrix fon, int s = 0) {
         if (s >= static_cast<int>(guess_fon_.size())) guess_fon_.resize(s + 1);
         guess_fon_[s] = fon;
     }
 
-    /// READ guess of the generation gen >= 1 FONs of sector s; size must equal
-    /// sa_cassette_.geminals_active_gen(gen).size().
+    /// READ guess of the generation gen >= 1 FONs of sector s: shape (1, n) or (n, 1),
+    /// n = sa_cassette_.geminals_active(s, gen).size(); any other shape is dropped.
     void guess_fon_upper(int gen, SharedMatrix fon, int s = 0) {
         if (s >= static_cast<int>(guess_fon_upper_.size())) guess_fon_upper_.resize(s + 1);
         guess_fon_upper_[s][gen] = fon;

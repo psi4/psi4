@@ -500,8 +500,8 @@ void export_wavefunction(py::module& m) {
         .def("guess_fon", &scf::REKS::guess_fon,
              "Seed the generation-0 FONs of spin sector s of the run (default 0) for GUESS READ: "
              "one entry per active generation-0 geminal, Matrix of shape (1, n) or (n, 1). "
-             "Values are clamped into [REKS_FON_MIN, 2 - REKS_FON_MIN]; on a size mismatch a "
-             "warning is printed and every FON is set to 1.0.",
+             "Values are clamped into [REKS_FON_MIN, 2 - REKS_FON_MIN]; a Matrix of any other "
+             "shape leaves every FON of the generation at 1.0 (warning at REKS_REPORT_LEVEL >= 2).",
              "fon"_a, "s"_a = 0)
         .def("guess_fon_upper", &scf::REKS::guess_fon_upper,
              "Seed the FONs of generation gen >= 1 (m, u, v, w, x, y, z) of spin sector s of the "
