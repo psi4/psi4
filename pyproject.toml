@@ -10,7 +10,7 @@ name = "psi4"
 dynamic = ["version"]
 description = "Open-source quantum chemistry software"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = {file = "COPYING.LESSER"}
 dependencies = [
     "networkx>=2.4",

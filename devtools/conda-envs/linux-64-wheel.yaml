@@ -4,6 +4,7 @@ channels:
   - nodefaults
 dependencies:
   - python
+  - libpython
   - python-gil
   - c-compiler<2
   - cxx-compiler<2
