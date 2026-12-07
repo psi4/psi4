@@ -495,45 +495,52 @@ void export_wavefunction(py::module& m) {
         .def("mintshelper", &Wavefunction::mintshelper, "The MintsHelper object");
 
     py::class_<scf::REKS, std::shared_ptr<scf::REKS>, scf::HF>(m, "REKS",
-             "Restricted Ensemble Kohn-Sham wavefunction for multi-configurational DFT")
+             "Spin-restricted ensemble-referenced Kohn-Sham (REKS) wavefunction")
         .def(py::init<std::shared_ptr<Wavefunction>, std::shared_ptr<SuperFunctional>>())
         .def("guess_fon", &scf::REKS::guess_fon,
-             "Seed run sector s's REKS FON vector from a saved wavefunction for the READ "
-             "guess path (default sector 0). Matrix must have n_fon_variables entries in "
-             "(1, n_fon) or (n_fon, 1) layout. Values within 1e-8 of 0.0 or 2.0 are clamped "
-             "away from the boundary.",
+             "Seed the generation-0 FONs of spin sector s of the run (default 0) for GUESS READ: "
+             "one entry per active generation-0 geminal, Matrix of shape (1, n) or (n, 1). "
+             "Values are clamped into [REKS_FON_MIN, 2 - REKS_FON_MIN]; on a size mismatch a "
+             "warning is printed and every FON is set to 1.0.",
              "fon"_a, "s"_a = 0)
         .def("guess_fon_upper", &scf::REKS::guess_fon_upper,
-             "Seed a higher REKS FON generation (gen >= 1: m, u, v, w, x, y, z) of run sector s "
-             "(default sector 0) from a saved wavefunction. Parallel to guess_fon; matrix "
-             "must have that generation's active-geminal entries. Boundary clamping identical "
-             "to guess_fon.",
+             "Seed the FONs of generation gen >= 1 (m, u, v, w, x, y, z) of spin sector s of the "
+             "run (default 0), one entry per active geminal of that generation; as guess_fon.",
              "gen"_a, "fon"_a, "s"_a = 0)
         .def("get_microstate_energy", &scf::REKS::get_microstate_energy,
              "Returns the microstate energy for index L", "L"_a)
         .def("get_microstate_label", &scf::REKS::get_microstate_label,
              "Returns the occupation label of microstate L, e.g. ``|a,b,c,a_,b_,d_|``", "L"_a)
         .def("get_f_value", &scf::REKS::get_f_value,
-             "Returns f_interp value for n-geminal i of run sector s", "pair"_a = 0, "s"_a = 0)
+             "Returns the interpolating function f(n_p, n_q) of geminal pair (generation-0 FONs) "
+             "in spin sector s of the run",
+             "pair"_a = 0, "s"_a = 0)
         // Generation-indexed FON accessors (gen 0=n, 1=m, 2=u, ...; defaults to n, sector 0).
         .def("get_fon_p", &scf::REKS::get_fon_p,
-             "Returns bonding-orbital FON of geminal g in generation gen of run sector s",
+             "Returns the FON n_p of the nominally doubly occupied orbital of geminal pair, "
+             "generation gen, spin sector s of the run",
              "pair"_a, "gen"_a = 0, "s"_a = 0)
         .def("get_fon_q", &scf::REKS::get_fon_q,
-             "Returns antibonding-orbital FON of geminal g in generation gen of run sector s",
+             "Returns the FON n_q of the nominally empty orbital of geminal pair, generation gen, "
+             "spin sector s of the run",
              "pair"_a, "gen"_a = 0, "s"_a = 0)
         .def("get_n_scheme", &scf::REKS::get_n_scheme,
-             "Returns scheme tag of geminal g (0 = SCF-optimized, >0 = post-SCF)", "g"_a)
-        .def("get_lagrangian", &scf::REKS::get_lagrangian, "Returns Lagrangian element by index", "idx"_a)
+             "Returns the pairing scheme of geminal g (-1 if g is out of range)", "g"_a)
+        .def("get_lagrangian", &scf::REKS::get_lagrangian, "Returns Lagrangian matrix element by index",
+             "idx"_a)
         .def("get_config_energy", &scf::REKS::get_config_energy,
-             "Returns configuration energy by index K evaluated against run sector s",
+             "Returns the energy of configuration K evaluated in spin sector s of the run",
              "K"_a, "s"_a = 0)
-        .def("n_pairs", &scf::REKS::n_pairs, "Returns number of n-geminals")
-        .def("n_configs", &scf::REKS::n_configs, "Returns number of configurations")
-        .def("n_microstates", &scf::REKS::n_microstates, "Returns total number of microstates")
+        .def("n_pairs", &scf::REKS::n_pairs,
+             "Returns the number of geminals of the catalogue over all pairing schemes (the index "
+             "range of get_fon_p, get_fon_q, get_f_value and get_n_scheme)")
+        .def("n_configs", &scf::REKS::n_configs,
+             "Returns the number of configurations of the catalogue over all spin sectors")
+        .def("n_microstates", &scf::REKS::n_microstates,
+             "Returns the number of microstates of the catalogue over all spin sectors "
+             "(SA_REKS_EXTRA determinants not included)")
         .def("n_sa_microstates", &scf::REKS::n_sa_microstates, "Returns number of SA microstates")
         .def("n_lagrangians", &scf::REKS::n_lagrangians, "Returns number of Lagrangian elements")
-        .def("n_si_states", &scf::REKS::n_si_states, "Returns number of SI states")
         .def("get_Ncore", &scf::REKS::get_Ncore,
              "Returns number of doubly-occupied core orbitals (MOs below the active space)")
         .def("n_active_orbitals", &scf::REKS::n_active_orbitals,
@@ -541,15 +548,17 @@ void export_wavefunction(py::module& m) {
         .def("get_active_mo_indices", &scf::REKS::get_active_mo_indices,
              "Returns MO indices of active orbitals (length n_active_orbitals)")
         // SI accessors
-        .def("SI_hamiltonian", &scf::REKS::SI_hamiltonian, "Returns SI Hamiltonian as Matrix (n x n)")
+        .def("SI_hamiltonian", &scf::REKS::SI_hamiltonian,
+             "Returns the SSR Hamiltonian of SSR pool 0 as Matrix (n x n, n configurations)")
         .def("SI_energies", &scf::REKS::SI_energies,
-             "Returns physical SI eigenvalues as Vector (n_physical; null-space roots excluded), "
-             "truncated to the first SI_REKS_REPORT_STATES entries when that option caps cassette 0")
+             "Returns the SSR state energies of SSR pool 0 as Vector (linearly dependent "
+             "combinations removed), limited by SI_REKS_REPORT_STATES for pool 0")
         .def("SI_coefficients", &scf::REKS::SI_coefficients,
-             "Returns SI eigenvectors as Matrix (rows = states, columns = configs, n x n by "
-             "default); the row count follows SI_REKS_REPORT_STATES when that option caps "
-             "cassette 0, the column count is always n")
-        .def("SI_overlap", &scf::REKS::SI_overlap, "Returns SI overlap matrix as Matrix (n x n)")
+             "Returns the SSR expansion coefficients of SSR pool 0 as Matrix (rows = states, "
+             "columns = n configurations, n x n by default; rows of removed combinations are "
+             "zero); the row count follows SI_REKS_REPORT_STATES for pool 0")
+        .def("SI_overlap", &scf::REKS::SI_overlap,
+             "Returns the overlap matrix of the configurations of SSR pool 0 as Matrix (n x n)")
         .def("mintshelper", &Wavefunction::mintshelper, "The MintsHelper object");
 
     /// EP2 functions

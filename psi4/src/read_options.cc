@@ -1765,13 +1765,17 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             `single-scheme:N` selects the configurations of pairing scheme N;
             `mixed-scheme:N` selects the PPS and DES configurations of pairing scheme N
             and the open-shell configurations (OSS, DOSS, TOSS, ...) of every pairing
-            scheme. Every scheme token includes all SPS configurations. A scheme token may name several schemes; it
-            then selects their union (`mixed-scheme:1-2-3`). PSIthon input writes `-` for
-            `:` (`mixed-scheme-1-2-3`). A configuration selected twice in one block is an
-            error. Default: the default ensemble of the catalogue in the lowest spin
-            sector of the run, or in sector x when SA_REKS_2SPIN is [x]; for 2S = 0 it is
-            the PPS and the P OSS configurations of pairing scheme 0 ([PPS1, OSS1, OSS2]
-            in REKS(4,4)).
+            scheme. Every scheme token includes all SPS configurations. Without N a scheme
+            token selects scheme 0; it may name several schemes and then selects their
+            union (`mixed-scheme:1-2-3`); N may also be a scheme class, the permutation of
+            the antibonding partners relative to scheme 0: `T` one transposition, `D<k>` k
+            disjoint transpositions, `C<l>` an l-cycle. `sps` selects the SPS
+            configurations; a pattern with `*` or `?` selects the names it matches.
+            PSIthon input writes `-` for `:` (`mixed-scheme-1-2-3`). A configuration
+            selected twice in one block is an error. Default: the default ensemble of the
+            catalogue in the lowest spin sector of the run, or in sector x when
+            SA_REKS_2SPIN is [x]; for 2S = 0 it is the PPS and the M/2 OSS configurations
+            of pairing scheme 0 ([PPS1, OSS1, OSS2] in REKS(4,4)).
             Alias: REKS_SA_CONFIGS (specify only one of the two; throws if both set). -*/
         options.add("SA_REKS_CONFIGS", new ArrayType());
         /*- Alias for SA_REKS_CONFIGS. Specify only one of the two. -*/
@@ -1786,7 +1790,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("SA_REKS_2SPIN", new ArrayType());
         /*- Alias for SA_REKS_2SPIN. Specify only one of the two. -*/
         options.add("REKS_SA_2SPIN", new ArrayType());
-        /*- Weights of the SA-REKS ensemble: one per configuration of SA_REKS_CONFIGS in
+        /*- Weights of the SA-REKS ensemble: one per configuration of the ensemble in
             input order (all blocks form one ensemble), then one per SA_REKS_EXTRA
             determinant. When SA_REKS_2SPIN lists the sectors in non-ascending order,
             each weight stays with its configuration. The weights are non-negative and sum to 1
@@ -1798,9 +1802,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- SSR pools. A list of lists is the pools of one spin sector; a list of lists of
             lists gives one group of pools per spin sector ([] allowed;
             :ref:`sec:reks_spin`). A pool lists configurations by input index or name, or
-            by the tokens of SA_REKS_CONFIGS; `sps` selects the SPS configurations; a
-            pattern with `*` or `?` selects the names it matches; `exclude:X` removes the
-            configurations that X selects. A configuration selected twice enters the pool once.
+            by the tokens of SA_REKS_CONFIGS; in addition, `exclude:X` (PSIthon
+            `exclude-X`) removes the configurations that X selects. A configuration
+            selected twice enters the pool once.
             Empty pools are skipped; a list whose entries are all empty turns SSR off.
             Default: one pool of all configurations of the lowest spin sector of the run,
             or of sector x when SI_REKS_2SPIN is [x].
@@ -1810,8 +1814,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("REKS_SI_CONFIGS", new ArrayType());
         /*- Spin sectors of the groups of SSR pools: one 2S per group of SI_REKS_CONFIGS;
             entry i is the sector of group i. The labels are pairwise distinct sectors of
-            the catalogue and need not be in ascending order; more than one label requires the list-of-lists-of-lists form of
-            SI_REKS_CONFIGS. An empty group [] declares its sector. Without
+            the catalogue and need not be in ascending order; more than one label requires
+            the list-of-lists-of-lists form of SI_REKS_CONFIGS. An empty group [] declares its sector. Without
             SI_REKS_CONFIGS, a single label [x] moves the default SSR pool to 2S = x
             (:ref:`sec:reks_spin`).
             Alias: REKS_SI_2SPIN (specify only one of the two; throws if both set). -*/
@@ -1820,13 +1824,14 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add("REKS_SI_2SPIN", new ArrayType());
         /*- Relative overlap cutoff of the canonical orthogonalization in the SSR secular
             equation: an eigenvector of the overlap matrix is removed when its eigenvalue
-            is at most this cutoff times the largest eigenvalue. -*/
+            is below this cutoff times the largest eigenvalue. Must be positive. -*/
         options.add_double("SI_REKS_OVERLAP_CUTOFF", 1e-10);
         /*- Number of reported SSR states per SSR pool: one positive integer per pool, in
-            the order of the pools 0, 1, ... in the output (ascending 2S). The secular equation is
-            solved in full; properties (densities, dipoles, oscillator strengths, natural
-            orbitals) are computed for the reported states only. An entry must not exceed
-            the size of its pool. Default: all states.
+            the order of the pools 0, 1, ... in the output (ascending 2S). The secular
+            equation is solved in full; properties (densities, dipole and transition dipole
+            moments, oscillator strengths, natural orbitals) are computed for the reported
+            states only. An entry must not exceed the size of its pool. Default: all SSR
+            states.
             Alias: REKS_SI_REPORT_STATES (specify only one of the two; throws if
             both set). -*/
         options.add("SI_REKS_REPORT_STATES", new ArrayType());
@@ -1847,39 +1852,40 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             [REKS_FON_MIN, 2 - REKS_FON_MIN]. A FON pushed against a bound sits there at this
             distance, which counts as converged. Must lie in (0, 1). Default 1.0e-8. !expert -*/
         options.add_double("REKS_FON_MIN", 1.0e-8);
-        /*- Lower bound on the generation-0 FONs in the SA-REKS SCF: each is held in
-            [REKS_N_FON, 2 - REKS_FON_MIN]; a negative value disables the bound.
-            Default -1.0. -*/
+        /*- Experimental lower bound on the generation-0 FONs in the SA-REKS SCF: each is held
+            in [REKS_N_FON, 2 - REKS_FON_MIN]; a value above 2 - REKS_FON_MIN is clamped to it,
+            a negative value disables the bound. Default -1.0. !expert -*/
         options.add_double("REKS_N_FON", -1.0);
         /*- Lower bound on the generation-1 FONs; works as REKS_N_FON.
-            Default -1.0 (disabled). -*/
+            Default -1.0 (disabled). !expert -*/
         options.add_double("REKS_M_FON", -1.0);
         /*- Lower bound on the generation-2 FONs; works as REKS_N_FON.
-            Default -1.0 (disabled). -*/
+            Default -1.0 (disabled). !expert -*/
         options.add_double("REKS_U_FON", -1.0);
         /*- Lower bound on the generation-3 FONs; works as REKS_N_FON.
-            Default -1.0 (disabled). -*/
+            Default -1.0 (disabled). !expert -*/
         options.add_double("REKS_V_FON", -1.0);
         /*- Lower bound on the generation-4 FONs; works as REKS_N_FON.
-            Default -1.0 (disabled). -*/
+            Default -1.0 (disabled). !expert -*/
         options.add_double("REKS_W_FON", -1.0);
         /*- Lower bound on the generation-5 FONs; works as REKS_N_FON.
-            Default -1.0 (disabled). -*/
+            Default -1.0 (disabled). !expert -*/
         options.add_double("REKS_X_FON", -1.0);
         /*- Lower bound on the generation-6 FONs; works as REKS_N_FON.
-            Default -1.0 (disabled). -*/
+            Default -1.0 (disabled). !expert -*/
         options.add_double("REKS_Y_FON", -1.0);
         /*- Lower bound on the generation-7 FONs; works as REKS_N_FON.
-            Default -1.0 (disabled). -*/
+            Default -1.0 (disabled). !expert -*/
         options.add_double("REKS_Z_FON", -1.0);
-        /*- Newton-Raphson iteration cap of the FON micro-solver, per geminal block and SCF
-            iteration. Default 20. !expert -*/
+        /*- Newton-Raphson iteration cap of the FON micro-solver, per FON block (one per spin
+            sector and generation) and SCF iteration. Default 20. !expert -*/
         options.add_int("REKS_FON_MICRO_NR_MAXITER", 20);
-        /*- Golden-ratio line-search iteration cap inside one FON micro-solver Newton step.
-            Default 20. !expert -*/
-        options.add_int("REKS_FON_MICRO_LS_MAXITER", 20);
-        /*- Step-norm convergence threshold on the norm of dFON in the FON micro-solver. Default 1e-12.
+        /*- Iteration cap of each of the two backtracking line-search passes (along the
+            Newton step and against it) inside one FON micro-solver Newton step. Default 20.
             !expert -*/
+        options.add_int("REKS_FON_MICRO_LS_MAXITER", 20);
+        /*- Convergence threshold on the norm of the FON step in the FON micro-solver. Default
+            1e-12. !expert -*/
         options.add_double("REKS_FON_MICRO_CONVERGENCE", 1e-12);
         /*- Eigenvalue floor of the FON micro-solver Hessian in line-search mode, below which
             modes are lifted. Default 1e-8. !expert -*/
@@ -1888,7 +1894,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             come within this distance of 0 or 2 counts as boundary-trapped and loses to an
             interior minimum. Default 0.05. !expert -*/
         options.add_double("REKS_FON_MICRO_BOUNDARY_SKIN", 0.05);
-        /*- Detail of the REKS output: 1 prints errors only; 2 prints the run report (setup,
+        /*- Detail of the REKS report: 1 prints errors only; 2 prints the run report (setup,
             ensemble and pools, SCF, SSR states, properties); 3 adds the full microstate list and the PSI
             variables over the configurations (SSR CONFIGURATION COEFFICIENTS, HAMILTONIAN,
             OVERLAP SPARSE, 1-RDMS SPARSE); 4 adds iteration traces, solver internals and the
@@ -1901,20 +1907,25 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             REKS_GVB_DIIS_START. Default false. -*/
         options.add_bool("REKS_USE_TRAH", false);
         /*- Use GVB-DIIS in the REKS orbital optimization, in the formulation set by
-            REKS_DIIS_FORMULATION. Default true. -*/
+            REKS_DIIS_FORMULATION, with at most DIIS_MAX_VECS vectors. With REKS_USE_TRAH also
+            false, the plain alternation of orbital rotation and FON relaxation runs. Default
+            true. -*/
         options.add_bool("REKS_GVB_DIIS", true);
-        /*- Level shift between the shells of the composite Fock operator in the CFM
-            formulation of GVB-DIIS. Default 1.0. -*/
+        /*- Step of the diagonal staircase (MO i gets i times this value) added to the
+            composite Fock operator in the CFM formulation of GVB-DIIS. Default 1.0. !expert -*/
         options.add_double("REKS_GVB_LEVEL_SHIFT", 1.0);
-        /*- Adapt the REKS level shift: it decreases while orbital mixing is small and returns
-            toward LEVEL_SHIFT when the orbitals mix strongly; false keeps LEVEL_SHIFT in every
-            SCF iteration. Default true. -*/
+        /*- Adapt the level shift of the REKS Fock diagonalization (LEVEL_SHIFT, which REKS sets
+            to 0.6 with LEVEL_SHIFT_CUTOFF 0.0 unless the user sets them): the full shift is kept
+            for the first three iterations, then it decreases while orbital mixing is small
+            and returns toward LEVEL_SHIFT when the orbitals mix strongly; false keeps the full
+            shift. The shift acts on Fock-diagonalization steps only (plain solver, TRAH, CFM
+            formulation), not on ORBITAL GVB-DIIS steps. Default true. !expert -*/
         options.add_bool("LEVEL_SHIFT_ADAPT", true);
-        /*- SCF iteration at which GVB-DIIS starts; earlier iterations run TRAH when
+        /*- Earliest SCF iteration at which GVB-DIIS starts; earlier iterations run TRAH when
             REKS_USE_TRAH is true, otherwise the plain alternation of orbital rotation and FON
             relaxation. Default 3. -*/
         options.add_int("REKS_GVB_DIIS_START", 3);
-        /*- Threshold on the Frobenius norm of the orbital gradient g_orb below which the CFM formulation activates
+        /*- Threshold on the Frobenius norm of the orbital gradient below which the CFM formulation activates
             GVB-DIIS once REKS_GVB_DIIS_START is reached, inert without REKS_USE_TRAH and ignored
             by the ORBITAL formulation. Default 1e-3. !expert -*/
         options.add_double("REKS_DIIS_CFM_ACTIVATION_GORB", 1e-3);
@@ -1925,7 +1936,7 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             orbital rotation parameters. Default ORBITAL. -*/
         options.add_str("REKS_DIIS_FORMULATION", "ORBITAL", "CFM ORBITAL");
         /*- Enable the angle filter with stale-drop in the GVB-DIIS conditioning chain, which is
-            the identity on a well-conditioned Gram. Default true. !expert -*/
+            the identity on a well-conditioned DIIS error matrix. Default true. !expert -*/
         options.add_bool("REKS_DIIS_COND_ANGLE_FILTER", true);
         /*- Angle-filter cutoff c_s: minimum sin(angle) of a candidate error vector to the
             kept span for the vector to be retained. Default 0.1. !expert -*/
@@ -1945,35 +1956,45 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             trip escalates to the engaged angle-filter + SVD-on-F re-solve, then transient
             survivor removal, then the raw base map. Default 1e3. !expert -*/
         options.add_double("REKS_DIIS_COND_COEFF_NORM_MAX", 1e3);
-        /*- Enable the Tikhonov ridge on the engaged GVB-DIIS SVD path. Default true. !expert -*/
+        /*- Allow the Tikhonov ridge on the engaged GVB-DIIS SVD path; its magnitude is
+            REKS_DIIS_COND_TIKHONOV_SCALE (default 0.0, no ridge). Default true. !expert -*/
         options.add_bool("REKS_DIIS_COND_TIKHONOV", true);
         /*- Tikhonov ridge magnitude delta of the engaged GVB-DIIS SVD solve, read only when
-            REKS_DIIS_COND_TIKHONOV is true and disabling the ridge exactly at 0.0.
+            REKS_DIIS_COND_TIKHONOV is true; a value <= 0 disables the ridge. The ridge adds
+            delta^2 times the squared norm of the DIIS coefficient update to the least-squares
+            problem, so delta has the units of the orbital gradient. Use it when GVB-DIIS steps
+            on a nearly singular DIIS error matrix (condition number above
+            REKS_DIIS_COND_KAPPA_BYPASS) are repeatedly rewound (``[GVB-VERDICT]`` lines at
+            REKS_REPORT_LEVEL 4), with delta well below the orbital gradient norm at which this
+            happens, e.g. set reks_diis_cond_tikhonov_scale 1e-6 for a gradient norm near 1e-4.
             Default 0.0. !expert -*/
         options.add_double("REKS_DIIS_COND_TIKHONOV_SCALE", 0.0);
         /*- Verdict trip ratio for GVB-DIIS: an extrapolated step is rewound to the best iterate
             when its orbital gradient norm exceeds this multiple of the nonmonotone reference
-            max(gorb over the last REKS_DIIS_MON_NONMONOTONE_M iterates). Default 1.5. !expert -*/
+            (the largest orbital gradient norm of the last REKS_DIIS_MON_NONMONOTONE_M iterates).
+            Default 1.5. !expert -*/
         options.add_double("REKS_DIIS_MON_VERDICT_RHO", 1.5);
-        /*- Consecutive verdict rewinds without a new best iterate after which the GVB-DIIS
-            verdict monitor escalates to a base-map restart from best. Default 3. !expert -*/
+        /*- Verdict rewinds since the last iterate that improved the best orbital gradient norm
+            after which the GVB-DIIS verdict monitor escalates to a base-map restart from the
+            best iterate. Default 3. !expert -*/
         options.add_int("REKS_DIIS_MON_VERDICT_STREAK", 3);
         /*- Iterations after an executed GVB-DIIS rewind, restart or switch during which the
             verdict is suspended. Default 3. !expert -*/
         options.add_int("REKS_DIIS_MON_SUPPRESS_WINDOW", 3);
         /*- Depth M of the nonmonotone references shared by both GVB-DIIS progress channels, the
-            verdict's max(gorb over the last M iterates) and the no-progress monitor's
-            min(E_SA over the last M observations), 1 making both monotone. Default 3. !expert -*/
+            verdict's largest orbital gradient norm and the no-progress monitor's lowest SA-REKS
+            energy over the last M iterates; 1 makes both monotone. Default 3. !expert -*/
         options.add_int("REKS_DIIS_MON_NONMONOTONE_M", 3);
-        /*- Consecutive iterations on which both abs(dE) < E_CONVERGENCE and norm_F(g_orb) / nmo <
-            D_CONVERGENCE must hold before GVB-DIIS grants SCF convergence; must be >= 1. An
+        /*- Consecutive iterations on which both abs(dE) < E_CONVERGENCE and the Frobenius norm of
+            the orbital gradient divided by the number of MOs < D_CONVERGENCE must hold before
+            GVB-DIIS grants SCF convergence; must be >= 1. An
             iteration that lands on the best iterate never counts as the confirming iteration.
             Default 2. !expert -*/
         options.add_int("REKS_GVB_GATE_STREAK", 2);
-        /*- Consecutive basin-false iterations after which the GVB-DIIS OutcomeGuard clears its
-            basin latch. Default 3. !expert -*/
+        /*- Consecutive iterations without a basin transition after which the GVB-DIIS outcome
+            guard clears its basin latch. Default 3. !expert -*/
         options.add_int("REKS_DIIS_GUARD_LATCH_GRACE", 3);
-        /*- Curvature B of the GVB-DIIS OutcomeGuard adjudication band
+        /*- Curvature B of the GVB-DIIS outcome guard band
             band = max(E_CONVERGENCE, g_best^2 / (2 B)), below which an energy departure is not a
             verdict. Default 0.1. !expert -*/
         options.add_double("REKS_DIIS_GUARD_BAND_B", 0.1);
@@ -1982,7 +2003,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             landing to within it. Default 1e-12. !expert -*/
         options.add_double("REKS_DIIS_GUARD_LANDING_TOLERANCE", 1e-12);
         /*- Sufficient-decrease fraction eps of the GVB-DIIS monitors, an iterate counting as
-            progress only if gorb <= (1 - eps) * best_gorb. Default 1e-2. !expert -*/
+            progress only if its orbital gradient norm is at most (1 - eps) times the best one.
+            Default 1e-2. !expert -*/
         options.add_double("REKS_DIIS_MON_PROGRESS_EPS", 1e-2);
         /*- Max-norm FON displacement theta_f at or above which the GVB-DIIS outcome guard reads
             an energy departure below the best iterate's band as a basin transition rather than a
@@ -1996,8 +2018,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             re-anchored best frame in the CFM and ORBITAL formulations alike. Default true.
             !expert -*/
         options.add_bool("REKS_DIIS_MON_CYCLE", true);
-        /*- Iterations without a new best gorb before the GVB-DIIS cycle monitor restarts the base
-            map from best. Default 12. !expert -*/
+        /*- Iterations without progress (no descent of the SA-REKS energy and no orbital gradient
+            norm at most (1 - REKS_DIIS_MON_PROGRESS_EPS) times the best one) before the GVB-DIIS
+            cycle monitor restarts the base map from the best iterate. Default 12. !expert -*/
         options.add_int("REKS_DIIS_MON_CYCLE_WINDOW", 12);
         /*- Consecutive ORBITAL step-cap fires before the GVB-DIIS cycle monitor restarts.
             Default 3. !expert -*/

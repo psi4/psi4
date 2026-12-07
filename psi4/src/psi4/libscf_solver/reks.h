@@ -438,9 +438,6 @@ class REKS : public HF {
         return sa_cassette_.n_lagrangian_pairs();
     }
 
-    /// Dimension of the SI Hamiltonian (variant config count, HS excluded).
-    [[nodiscard]] int n_si_states() const { return sa_cassette_.n_configs(); }
-
     /// Number of doubly-occupied core orbitals (MOs below the active space).
     [[nodiscard]] int get_Ncore() const { return Ncore_; }
 
