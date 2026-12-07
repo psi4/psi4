@@ -388,7 +388,7 @@ def test_jk_compute_after_failed_compute(mols):
 
 
 def test_dfdirj_without_k_algorithm(mols):
-    """DFDIRJ without a K algorithm: initialize() works, compute() raises while do_K is set, J-only compute() works."""
+    """DFDIRJ without a K algorithm: print_header() works, compute() raises while do_K is set, J-only compute() works."""
 
     molecule = mols["h2o"]
     psi4.set_options({"scf_type": "dfdirj", "basis": "cc-pvdz"})
@@ -401,6 +401,7 @@ def test_dfdirj_without_k_algorithm(mols):
     jk = psi4.core.JK.build(basis, aux)
     jk.set_memory(int(1e8))
     jk.initialize()
+    jk.print_header()
     jk.C_left_add(C)
     with pytest.raises(RuntimeError, match="No composite K build algorithm"):
         jk.compute()
