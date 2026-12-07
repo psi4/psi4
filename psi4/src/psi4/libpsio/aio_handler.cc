@@ -408,17 +408,11 @@ void AIOHandler::call_aio() {
 
             lock.unlock();
 
-            const size_t chunk = std::max<size_t>(1, std::min<size_t>(col_length, size_t(1) << 24));
-            std::vector<double> buf(chunk, 0.0);
+            std::vector<double> buf(col_length, 0.0);
 
             psio_address next_psio = PSIO_ZERO;
             for (size_t i = 0; i < row_length; i++) {
-                size_t done = 0;
-                do {
-                    const size_t n = std::min(chunk, col_length - done);
-                    psio_->write(unit, key, (char *)(buf.data()), sizeof(double) * n, next_psio, &next_psio);
-                    done += n;
-                } while (done < col_length);
+                psio_->write(unit, key, (char *)(buf.data()), sizeof(double) * col_length, next_psio, &next_psio);
             }
         } else if (jobtype == 8) {
             lock.lock();
