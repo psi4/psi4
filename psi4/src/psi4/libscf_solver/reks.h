@@ -132,6 +132,9 @@ class REKS : public HF {
     /// Parameter delta of the FON interpolant f(x) (REKS_FON_INTERP_DELTA).
     double fon_interp_delta_ = 0.0;
 
+    /// Relative cutoff on the SI overlap eigenvalues (SI_REKS_OVERLAP_CUTOFF).
+    double si_overlap_cutoff_ = 0.0;
+
     std::vector<reks::SIResult> si_results_;
 
     /// Primary (first) cassette result; empty while compute_si() has not run.

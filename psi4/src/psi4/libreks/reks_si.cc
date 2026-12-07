@@ -220,7 +220,8 @@ void build_overlap(const studio::Reel&      reel,
 reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                                           std::vector<double>    H,
                                           BlockedMatrix          S,
-                                          int                    n) {
+                                          int                    n,
+                                          double                 overlap_cutoff) {
     reks::SIResult result;
     result.n_states    = n;
     result.report_cap  = si_cassette.report_states;
@@ -265,8 +266,7 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         constexpr double mu = 10.0;
         double s_max = *std::max_element(s_evals.begin(), s_evals.end());
         // sigma = cutoff * s_max: relative null-space threshold on S eigenvalues.
-        const double sigma =
-            Process::environment.options.get_double("SI_REKS_OVERLAP_CUTOFF") * s_max;
+        const double sigma = overlap_cutoff * s_max;
         int n_near_null = 0;
         for (int i = 0; i < n; ++i) {
             if (s_evals[i] < sigma) ++n_near_null;

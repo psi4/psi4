@@ -1982,9 +1982,10 @@ void REKS::reks_common_init() {
         }
     }
 
-    if (!(options_.get_double("SI_REKS_OVERLAP_CUTOFF") > 0.0)) {
+    si_overlap_cutoff_ = options_.get_double("SI_REKS_OVERLAP_CUTOFF");
+    if (!(si_overlap_cutoff_ > 0.0)) {
         reks::report::input_error(
-            "SI_REKS_OVERLAP_CUTOFF is " + std::to_string(options_.get_double("SI_REKS_OVERLAP_CUTOFF")) +
+            "SI_REKS_OVERLAP_CUTOFF is " + std::to_string(si_overlap_cutoff_) +
             "; it must be positive (relative cutoff on the SI overlap eigenvalues, default 1e-10).", false);
     }
 
@@ -2474,7 +2475,7 @@ void REKS::compute_si() {
             reks::si::build_overlap(reel_, cassette, S_si);
             timer_off("REKS: si_build_overlap");
             si_results_[k] = reks::si::diagonalize(
-                cassette, std::move(H_si), std::move(S_si), n_out);
+                cassette, std::move(H_si), std::move(S_si), n_out, si_overlap_cutoff_);
             timer_off("REKS: compute_SI_energies");
         }
     }

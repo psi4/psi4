@@ -56,12 +56,13 @@ void build_overlap(const studio::Reel&      reel,
                         const studio::Cassette&  si_cassette,
                         BlockedMatrix&         S);
 
-/// H c = E S c: standard eigensolver if S = I (to 1e-12), else canonical orthogonalization; H and S move into
-/// the result.
+/// H c = E S c: standard eigensolver if S = I (to 1e-12), else canonical orthogonalization dropping S
+/// eigenvalues below overlap_cutoff * s_max; H and S move into the result.
 reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
                                           std::vector<double>    H,
                                           BlockedMatrix          S,
-                                          int                    n);
+                                          int                    n,
+                                          double                 overlap_cutoff);
 
 }  // namespace si
 }  // namespace reks
