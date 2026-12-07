@@ -37,14 +37,14 @@ set maxiter 100
 
 e_cfm, wfn = energy('bhhlyp', return_wfn=True)
 
-# Units contract at the accepted iterate: the rms the SCF gate saw equals ||g_orb||_F / nmo.
-# A revert to Frobenius gating breaks this by a factor of nmo.
-gate_rms = wfn.scalar_variable("REKS ORBITAL GRADIENT RMS")
+# Units contract at the accepted iterate: the value the SCF gate tests (compute_orbital_gradient) equals
+# ||g_orb||_F / nmo. A revert to Frobenius gating breaks this by a factor of nmo.
+gate_rms = wfn.compute_orbital_gradient(False, 0)
 gorb_fro = wfn.scalar_variable("REKS ORBITAL GRADIENT NORM")
 nmo = wfn.nmo()
 compare_values(gorb_fro / nmo, gate_rms, 12, "gate units: rms == ||g_orb||_F / nmo")  #TEST
 
-# Persistence latch: the accepted value is the true rms below the D-gate; convergence_held() holds the
+# Persistence latch: the accepted gate value is below the D-gate; convergence_held() holds the
 # SCF until the gate streak completes.
 compare_values(1, int(gate_rms < 1.0e-6), "latch: accepted rms below D_CONVERGENCE")  #TEST
 
@@ -54,4 +54,4 @@ set reks_diis_formulation ORBITAL
 e_orb, wfn2 = energy('bhhlyp', return_wfn=True)
 compare_values(e_cfm, e_orb, 8, "CFM vs ORBITAL SA energy")  #TEST
 compare_values(wfn2.scalar_variable("REKS ORBITAL GRADIENT NORM") / wfn2.nmo(),
-               wfn2.scalar_variable("REKS ORBITAL GRADIENT RMS"), 12, "gate units (ORBITAL)")  #TEST
+               wfn2.compute_orbital_gradient(False, 0), 12, "gate units (ORBITAL)")  #TEST

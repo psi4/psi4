@@ -1,9 +1,9 @@
 
     -----------------------------------------------------------------------
           Psi4: An Open-Source Ab Initio Electronic Structure Package
-                               Psi4 1.12a1.dev537 
+                               Psi4 1.12a1.dev527 
 
-                         Git: Rev {kk/reks.v22} 41fd1b6 dirty
+                         Git: Rev {tmp/libreks-v35} 1d7a3bd 
 
 
     D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
@@ -32,11 +32,11 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Tuesday, 08 December 2026 01:41AM
+    Psi4 started on: Tuesday, 08 December 2026 01:48AM
 
-    Process ID: 29524
+    Process ID: 35724
     Host:       constlike
-    PSIDATADIR: /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4
+    PSIDATADIR: /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4
     Memory:     500.0 MiB
     Threads:    1
     Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶i̶n̶t̶, c̶p̶p̶e̶, d̶d̶x̶,
@@ -100,7 +100,7 @@ psi4.set_options({'si_reks_configs': [['PPS1', 'OSS1', 'OSS2', 'OSS3', 'PPS2', '
 e_sa, wfn = energy('bhhlyp', return_wfn=True)
 
 # TRAH gate: rms == ||g_orb||_F / nmo, below D_CONVERGENCE at exit.
-gate_rms = wfn.scalar_variable("REKS ORBITAL GRADIENT RMS")
+gate_rms = wfn.compute_orbital_gradient(False, 0)
 compare_values(wfn.scalar_variable("REKS ORBITAL GRADIENT NORM") / wfn.nmo(), gate_rms, 12, "gate units: rms == ||g_orb||_F / nmo")  #TEST
 compare_values(1, int(gate_rms < 1.0e-5), "TRAH gate: orbital gradient below D_CONVERGENCE at exit")  #TEST
 
@@ -155,14 +155,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Tue Dec  8 01:41:42 2026
+*** at Tue Dec  8 01:48:08 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G(D)
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
 
          ---------------------------------------------------------
@@ -351,7 +351,7 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: (6-31G(D) AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
+    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
 
   ==> Integral Setup <==
 
@@ -702,13 +702,13 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
 
 Computation Completed
 
-*** tstop() called on constlike at Tue Dec  8 01:41:43 2026
+*** tstop() called on constlike at Tue Dec  8 01:48:09 2026
 Module time:
-	user time   =       1.62 seconds =       0.03 minutes
+	user time   =       1.47 seconds =       0.02 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       1.62 seconds =       0.03 minutes
+	user time   =       1.47 seconds =       0.02 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
     gate units: rms == ||g_orb||_F / nmo..................................................PASSED
@@ -716,7 +716,7 @@ Total time:
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_29524.npy> to </private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy> for internal processing
+ Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_35724.npy> to </private/tmp/claude-502/psi_scratch/output.h6.35724.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -727,14 +727,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Tue Dec  8 01:41:44 2026
+*** at Tue Dec  8 01:48:09 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G(D)
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
 
          ---------------------------------------------------------
@@ -853,16 +853,16 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: (6-31G(D) AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
+    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
 
    => Loading Basis Set <=
 
     Name: 6-31G(D)
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.35724.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -1011,20 +1011,20 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
+*** tstop() called on constlike at Tue Dec  8 01:48:09 2026
 Module time:
 	user time   =       0.10 seconds =       0.00 minutes
-	system time =       0.01 seconds =       0.00 minutes
+	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.74 seconds =       0.03 minutes
+	user time   =       1.59 seconds =       0.03 minutes
 	system time =       0.02 seconds =       0.00 minutes
-	total time  =          2 seconds =       0.03 minutes
+	total time  =          1 seconds =       0.02 minutes
     E_L |a,b,c,a_,b_,c_| == UKS determinant energy........................................PASSED
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_29524.npy> to </private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy> for internal processing
+ Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_35724.npy> to </private/tmp/claude-502/psi_scratch/output.h6.35724.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -1035,14 +1035,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Tue Dec  8 01:41:44 2026
+*** at Tue Dec  8 01:48:09 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G(D)
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
 
          ---------------------------------------------------------
@@ -1161,16 +1161,16 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: (6-31G(D) AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
+    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
 
    => Loading Basis Set <=
 
     Name: 6-31G(D)
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.35724.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -1319,20 +1319,20 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
+*** tstop() called on constlike at Tue Dec  8 01:48:09 2026
 Module time:
-	user time   =       0.10 seconds =       0.00 minutes
+	user time   =       0.08 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.86 seconds =       0.03 minutes
+	user time   =       1.69 seconds =       0.03 minutes
 	system time =       0.02 seconds =       0.00 minutes
-	total time  =          2 seconds =       0.03 minutes
+	total time  =          1 seconds =       0.02 minutes
     E_L |a,b,c,a_,b_,d_| == UKS determinant energy........................................PASSED
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_29524.npy> to </private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy> for internal processing
+ Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_35724.npy> to </private/tmp/claude-502/psi_scratch/output.h6.35724.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -1343,14 +1343,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Tue Dec  8 01:41:44 2026
+*** at Tue Dec  8 01:48:09 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G(D)
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
 
          ---------------------------------------------------------
@@ -1469,16 +1469,16 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: (6-31G(D) AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
+    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
 
    => Loading Basis Set <=
 
     Name: 6-31G(D)
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.35724.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -1629,20 +1629,20 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
+*** tstop() called on constlike at Tue Dec  8 01:48:09 2026
 Module time:
-	user time   =       0.10 seconds =       0.00 minutes
+	user time   =       0.09 seconds =       0.00 minutes
 	system time =       0.00 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       1.98 seconds =       0.03 minutes
+	user time   =       1.80 seconds =       0.03 minutes
 	system time =       0.02 seconds =       0.00 minutes
-	total time  =          2 seconds =       0.03 minutes
+	total time  =          1 seconds =       0.02 minutes
     E_L |a,b,c,d,a_,b_| == UKS determinant energy.........................................PASSED
 
 Scratch directory: /private/tmp/claude-502/psi_scratch/
  Found user provided orbital data. Setting orbital guess to READ 
- Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_29524.npy> to </private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy> for internal processing
+ Copying restart file </var/folders/lc/xkzyf6r962l_vkw6bxbxk5mm0000gp/T/reks_si_frame_35724.npy> to </private/tmp/claude-502/psi_scratch/output.h6.35724.180.npy> for internal processing
    => Libint2 <=
 
     Version 2.14.1.post2
@@ -1653,14 +1653,14 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on constlike
-*** at Tue Dec  8 01:41:44 2026
+*** at Tue Dec  8 01:48:10 2026
 
    => Loading Basis Set <=
 
     Name: 6-31G(D)
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
 
          ---------------------------------------------------------
@@ -1779,16 +1779,16 @@ Scratch directory: /private/tmp/claude-502/psi_scratch/
     Name: (6-31G(D) AUX)
     Role: JKFIT
     Keyword: DF_BASIS_SCF
-    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
+    atoms 1-6 entry H          line    51 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/cc-pvdz-jkfit.gbs 
 
    => Loading Basis Set <=
 
     Name: 6-31G(D)
     Role: ORBITAL
     Keyword: BASIS
-    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/main/build/stage/share/psi4/basis/6-31g_d_.gbs 
+    atoms 1-6 entry H          line    44 file /Users/stan/Codebase/psi4_dir/wt_v2/build/stage/share/psi4/basis/6-31g_d_.gbs 
 
-  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.29524.180.npy, no projection.
+  Reading orbitals from file /private/tmp/claude-502/psi_scratch/output.h6.35724.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -1937,18 +1937,18 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on constlike at Tue Dec  8 01:41:44 2026
+*** tstop() called on constlike at Tue Dec  8 01:48:10 2026
 Module time:
-	user time   =       0.11 seconds =       0.00 minutes
+	user time   =       0.09 seconds =       0.00 minutes
 	system time =       0.01 seconds =       0.00 minutes
 	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       2.11 seconds =       0.04 minutes
+	user time   =       1.91 seconds =       0.03 minutes
 	system time =       0.03 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
     E_L |a,b,e,a_,b_,e_| == UKS determinant energy........................................PASSED
 
-    Psi4 stopped on: Tuesday, 08 December 2026 01:41AM
-    Psi4 wall time for execution: 0:00:02.16
+    Psi4 stopped on: Tuesday, 08 December 2026 01:48AM
+    Psi4 wall time for execution: 0:00:01.97
 
 *** Psi4 exiting successfully. Buy a developer a beer!
