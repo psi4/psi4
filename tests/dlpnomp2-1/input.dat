@@ -16,7 +16,6 @@ molecule h2o {
 O
 H 1 0.957
 H 1 0.957 2 104.5
-symmetry c1
 }
 
 set basis cc-pvdz
