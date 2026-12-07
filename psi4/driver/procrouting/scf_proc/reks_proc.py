@@ -313,8 +313,9 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
         report(f"  GUESS READ: active window {list(window)} -> MO columns {dest} "
                f"(swaps {swaps})\n")
 
-    # Direct copy only when basis name and geometry match.
-    same_basis = (old_wfn.basisset().name() == scf_wfn.basisset().name())
+    # Direct copy only when basis name, basis size and geometry match.
+    same_basis = (old_wfn.basisset().name() == scf_wfn.basisset().name()
+                  and old_wfn.basisset().nbf() == scf_wfn.basisset().nbf())
     old_geom = np.asarray(old_wfn.molecule().geometry())
     new_geom = np.asarray(scf_molecule.geometry())
     same_geometry = (old_geom.shape == new_geom.shape
