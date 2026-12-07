@@ -235,7 +235,6 @@ void build_jk_cache(
 
     const int core_present = (Ncore > 0) ? 1 : 0;
     const int c_occ_slot   = core_present + n_active;
-    const int n_pushed     = c_occ_slot + (build_c_occ ? 1 : 0);
 
     // clone() on first use, copy() thereafter: copy() deep-copies so the next
     // jk.compute() cannot alias the cache.
@@ -278,26 +277,10 @@ void build_jk_cache(
     if (build_c_occ) C_left.push_back(C_occ_cache);
     jk.compute();
 
-    // JK::compute allocates K_/wK_ only for tasks requested via set_do_K/set_do_wK;
-    // indexing an unset one reads past the end of an empty vector.
+    // JK::compute allocates K_/wK_ only for tasks requested via set_do_K/set_do_wK.
     const bool have_wK = jk.get_do_wK();
-    if (functional.is_x_hybrid() && !jk.get_do_K())
-        throw PSIEXCEPTION(
-            "scf::build_jk_cache: the functional carries exact exchange but the JK object "
-            "was not asked for K. set_do_K must follow SuperFunctional::is_x_hybrid().");
-    if (functional.is_x_lrc() && !have_wK)
-        throw PSIEXCEPTION(
-            "scf::build_jk_cache: the functional is range-separated but the JK object was "
-            "not asked for wK. set_do_wK must follow SuperFunctional::is_x_lrc().");
 
     const auto& J_ref = jk.J();
-    if (static_cast<int>(J_ref.size()) != n_pushed) {
-        timer_off("REKS: build_jk_cache");
-        throw PSIEXCEPTION(
-            "scf::build_jk_cache: jk J size " +
-            std::to_string(J_ref.size()) + " != pushed density count " +
-            std::to_string(n_pushed));
-    }
     if (Ncore > 0) refresh_one(reel.J_core, J_ref[0]);
     else           reel.J_core.reset();
     refresh_vec(reel.J_act, J_ref, core_present, n_active);

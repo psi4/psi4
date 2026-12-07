@@ -51,10 +51,6 @@ namespace report {
 /// Lowest-energy microstates listed in the run report; the full list needs level 3.
 inline constexpr int kMicrostateReportRows = 15;
 
-/// Largest SI matrix printed in the run report; wider ones need level 4. An nsi x nsi
-/// matrix costs ceil(nsi/kSIBlockColumns) * (nsi+1) lines.
-inline constexpr int kSIMatrixReportDim = 150;
-
 /// Const snapshot of the SCF state behind one report call.
 struct ReportFrame {
     const studio::Catalog&  catalog;
@@ -193,21 +189,6 @@ void print_sa_energy_decomposition(const studio::Cassette&    sa_cassette,
 void print_si_pool(const std::vector<studio::Cassette>& si_cassettes,
                    const studio::Cassette& sa_cassette,
                    const std::vector<int>& sector_2S);
-
-/// nsi x nsi matrix labelled by K_indices (or 0..nsi-1); level 2, or level 4 above kSIMatrixReportDim
-/// (one line naming that level below it).
-void print_si_matrix(const studio::Cassette&      cassette,
-                     const char*                title,
-                     const std::vector<double>& M,
-                     int                        nsi,
-                     const std::vector<int>&    K_indices = {});
-
-/// Same table for a matrix kept by its blocks; entries outside a block print as zero.
-void print_si_matrix(const studio::Cassette&   cassette,
-                     const char*             title,
-                     const BlockedMatrix&    M,
-                     int                     nsi,
-                     const std::vector<int>& K_indices = {});
 
 }  // namespace report
 }  // namespace reks

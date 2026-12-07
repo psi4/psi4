@@ -31,6 +31,7 @@
 
 #include "reks_report_level.h"
 #include "reks_math.h"
+#include "psi4/libpsi4util/exception.h"
 #include "psi4/libqt/qt.h"
 
 #include <functional>

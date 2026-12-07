@@ -528,13 +528,6 @@ void export_wavefunction(py::module& m) {
         .def("get_config_energy", &scf::REKS::get_config_energy,
              "Returns configuration energy by index K evaluated against run sector s",
              "K"_a, "s"_a = 0)
-        .def("fon_vector", &scf::REKS::get_fon_vector,
-             "Active bonding FONs (p) of run sector s, generation gen, ordered by that "
-             "sector's active geminal pool.", "s"_a, "gen"_a)
-        .def("set_fon_vector", &scf::REKS::put_fon_vector,
-             "Set run sector s generation gen active FONs (p; q = 2 - p) from a list "
-             "matching the sector's active geminal pool. Mutates the live snapshot for "
-             "frozen-orbital probing; does not re-run SCF.", "s"_a, "gen"_a, "fons"_a)
         .def("n_pairs", &scf::REKS::n_pairs, "Returns number of n-geminals")
         .def("n_configs", &scf::REKS::n_configs, "Returns number of configurations")
         .def("n_microstates", &scf::REKS::n_microstates, "Returns total number of microstates")

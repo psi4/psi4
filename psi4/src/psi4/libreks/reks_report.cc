@@ -539,6 +539,10 @@ void print_lagrangian_eri_table(const studio::Cassette&               cassette,
 
 namespace {
 
+/// Largest SI matrix printed in the run report; wider ones need level 4. An nsi x nsi
+/// matrix costs ceil(nsi/kSIBlockColumns) * (nsi+1) lines.
+constexpr int kSIMatrixReportDim = 150;
+
 /// True if the report level allows printing now; otherwise emits the "needs level N"
 /// line and returns false. nsi is the full config-axis dimension, uncapped by report_cap.
 bool si_matrix_reports(const char* title, int nsi) {
@@ -550,14 +554,15 @@ bool si_matrix_reports(const char* title, int nsi) {
     return false;
 }
 
-/// Shared nsi x nsi table printer; elem(i, j) supplies each entry (dense array or
-/// blocked storage).
+/// Shared nsi x nsi table printer, gated by si_matrix_reports; elem(i, j) supplies each
+/// entry (dense array or blocked storage).
 template <class Elem>
 void print_si_matrix_body(const studio::Cassette&   cassette,
                           const char*             title,
                           Elem                    elem,
                           int                     nsi,
                           const std::vector<int>& K_indices) {
+    if (!si_matrix_reports(title, nsi)) return;
     const int ncol = std::max(1, kSIBlockColumns);
     const int nblocks = (nsi + ncol - 1) / ncol;
     const bool use_slice = static_cast<int>(K_indices.size()) == nsi;
@@ -607,29 +612,6 @@ void print_si_matrix_body(const studio::Cassette&   cassette,
 }
 
 }  // namespace
-
-void print_si_matrix(const studio::Cassette&      cassette,
-                     const char*                title,
-                     const std::vector<double>& M,
-                     int                        nsi,
-                     const std::vector<int>&    K_indices) {
-    if (nsi <= 0 || M.size() < static_cast<size_t>(nsi) * nsi) return;
-    if (!si_matrix_reports(title, nsi)) return;
-    print_si_matrix_body(cassette, title, [&](int i, int j) {
-        return M[static_cast<size_t>(i) * nsi + j];
-    }, nsi, K_indices);
-}
-
-void print_si_matrix(const studio::Cassette&   cassette,
-                     const char*             title,
-                     const BlockedMatrix&    M,
-                     int                     nsi,
-                     const std::vector<int>& K_indices) {
-    if (nsi <= 0 || M.n != nsi) return;
-    if (!si_matrix_reports(title, nsi)) return;
-    print_si_matrix_body(cassette, title, [&](int i, int j) { return M.at(i, j); },
-                         nsi, K_indices);
-}
 
 std::string sector_psivar_name(int s, const std::string& name) {
     if (s == 0) return name;
@@ -1089,12 +1071,13 @@ void print_si_hamiltonian_overlap(const ReportFrame& frame, const studio::Casset
 
     const std::vector<int>& K_indices = cassette.K_indices;
 
-    reks::report::print_si_matrix(frame.sa_cassette, "Pre-diagonalization SI Hamiltonian",
-                                    sir.hamiltonian, nsi, K_indices);
-    if (!sir.overlap.empty()) {
-        reks::report::print_si_matrix(frame.sa_cassette, "SI Overlap S",
-                                        sir.overlap, nsi, K_indices);
-    }
+    print_si_matrix_body(frame.sa_cassette, "Pre-diagonalization SI Hamiltonian",
+                         [&](int i, int j) {
+                             return sir.hamiltonian[static_cast<size_t>(i) * nsi + j];
+                         }, nsi, K_indices);
+    if (!sir.overlap.empty())
+        print_si_matrix_body(frame.sa_cassette, "SI Overlap S",
+                             [&](int i, int j) { return sir.overlap.at(i, j); }, nsi, K_indices);
 }
 
 void print_state_properties_header(const ReportFrame& frame, const studio::Cassette& cassette,

@@ -111,7 +111,7 @@ SIProperties compute_state_properties(const report::ReportFrame& frame,
     SIProperties out;
 
     // Without a diabatic RDM there are no state dipoles.
-    if (!reks::studio::has_diabatic_rdm(frame.catalog)) {
+    if (!frame.catalog.has_rdm()) {
         timer_off("REKS: compute_state_properties");
         return out;
     }
@@ -332,7 +332,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
     }
 
     // Diabatic 1-RDM rho^(KL) nonzeros as rows [(K n + L) N_act^2 + p N_act + q, value].
-    if (export_config_space && reks::studio::has_diabatic_rdm(frame.catalog)) {
+    if (export_config_space && frame.catalog.has_rdm()) {
         const size_t N2 = static_cast<size_t>(rho_diab.n_active) * rho_diab.n_active;
         size_t nnz = 0;
         for (double v : rho_diab.val)
@@ -357,7 +357,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
     }
 
     // Adiabatic 1-RDM rho^(IJ): rows I*n_rep+J, cols p*N_act+q.
-    if (reks::studio::has_diabatic_rdm(frame.catalog) && !props.rho_adiab.empty()) {
+    if (!props.rho_adiab.empty()) {
         const int N_act = frame.sa_cassette.n_active_orbitals();
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
         auto rho_mat = std::make_shared<Matrix>(
@@ -404,12 +404,11 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
     }
 }
 
-StateNaturalOrbitals compute_state_natural(const studio::Catalog& catalog,
-                                           const studio::Cassette& cassette,
+StateNaturalOrbitals compute_state_natural(const studio::Cassette& cassette,
                                            const SIResult& sir,
                                            const std::vector<double>& rho_adiab) {
     timer_on("REKS: compute_state_natural");
-    if (!reks::studio::has_diabatic_rdm(catalog) || rho_adiab.empty()) {
+    if (rho_adiab.empty()) {
         timer_off("REKS: compute_state_natural");
         return {};
     }

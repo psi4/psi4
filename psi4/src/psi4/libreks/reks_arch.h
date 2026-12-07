@@ -42,8 +42,7 @@ namespace studio {
 
 struct Cassette;
 
-/// Runtime bound on FON generations n, m, u, v, w, x, y, z (REKS up to (16,16)); not ABI, the loader
-/// rejects a catalog above it.
+/// Runtime bound on FON generations n, m, u, v, w, x, y, z (REKS up to (16,16)); not ABI.
 inline constexpr int kMaxGen = 8;
 
 struct GeminalFON {
@@ -168,8 +167,8 @@ enum class DeltaKind : int {
 struct DeltaSpec {
     DeltaKind   kind;
     int         fock_orbs[2];  ///< (p_active, q_active) for K2b_Fock; else {-1, -1}
-    int         L1;            ///< clean Ms=0 microstate (K2b_Fock); else -1
-    int         L2;            ///< clean Ms=+1 microstate (K2b_Fock); else -1
+    int         L1;            ///< clean Ms=0 microstate of its blob, file L (K2b_Fock); else -1
+    int         L2;            ///< clean Ms=+1 microstate of its blob, file L (K2b_Fock); else -1
     int         sign;          ///< +1 if common in alpha of L1; -1 if in beta; 0 for ERI kinds
     int         eri_idx[4];    ///< (i1, i2, i3, i4) active-orbital indices for ERI kinds; else {-1, -1, -1, -1}
 };
@@ -693,7 +692,7 @@ SelectorPacks decode_selector_packs(const Catalog& cat, const SelectorDemand& de
 Catalog make_catalog(int N, int M);
 
 /// Display letter for a FON generation index: 0->'n', 1->'m', 2->'u', 3->'v',
-/// 4->'w', 5->'x', 6->'y', 7->'z'. Throws if gen is outside [0, kMaxGen).
+/// 4->'w', 5->'x', 6->'y', 7->'z'.
 char generation_letter(int gen);
 
 /// FON channel name: generation letter, scheme digit if scheme >= 0, "t<run_sector>" if run_sector > 0
@@ -737,9 +736,6 @@ std::vector<int> expand_config_token(const Catalog& s, const std::string& token)
 /// Uniform weights vector of length n; each entry = 1.0 / n. Returns empty
 /// vector when n <= 0.
 std::vector<double> uniform_weights(int n);
-
-/// True iff the catalog provides a diabatic RDM (some file has n_rdm_elems > 0).
-bool has_diabatic_rdm(const Catalog& cat);
 
 /// Active ERI pairs (eri_idx[2], eri_idx[3]) of the cassette's K2b/K2c_ERI deltas, k <= l, sorted.
 std::vector<std::pair<int,int>> collect_eri_pairs(const Cassette&   cassette);

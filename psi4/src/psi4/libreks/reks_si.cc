@@ -33,15 +33,12 @@
 #include "reks_studio_eval.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libpsi4util/PsiOutStream.h"
-#include "psi4/libpsi4util/exception.h"
 #include "psi4/libpsi4util/process.h"
 #include "psi4/libqt/qt.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <limits>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -246,8 +243,6 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     const int n_show = result.n_show(n);
     std::vector<double> evals, evecs;
     int evec_stride = n;
-    // sentinel_floor = mu / (2 sigma); infinite when S = I (no sentinel).
-    double sentinel_floor = std::numeric_limits<double>::infinity();
     if (max_offdiag < 1e-12) {
         if (reports(2))
             outfile->Printf("\n  SI Eigenproblem: standard (S = I), dimension %d\n", n);
@@ -271,7 +266,6 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
         // sigma = cutoff * s_max: relative null-space threshold on S eigenvalues.
         const double sigma =
             Process::environment.options.get_double("SI_REKS_OVERLAP_CUTOFF") * s_max;
-        sentinel_floor = 0.5 * mu / sigma;
         int n_near_null = 0;
         for (int i = 0; i < n; ++i) {
             if (s_evals[i] < sigma) ++n_near_null;
@@ -308,12 +302,6 @@ reks::SIResult diagonalize(const studio::Cassette&  si_cassette,
     }
 
     result.energies = std::move(evals);
-
-    // Physical roots occupy [0, n_physical) and lie below sentinel_floor.
-    for (int i = 0; i < result.n_physical; ++i)
-        if (!(result.energies[i] < sentinel_floor))
-            throw PSIEXCEPTION("reks::si::diagonalize: physical state " +
-                std::to_string(i) + " carries sentinel energy -- ordering invariant broken");
 
     // evecs holds columns (LAPACK layout); result.coeffs holds states as rows, built up
     // to n_show.

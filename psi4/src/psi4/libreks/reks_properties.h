@@ -94,8 +94,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
                                const rdm::DiabaticRdm& rho_diab);
 
 /// Empty when SI data is missing or the catalog carries no diabatic RDM.
-StateNaturalOrbitals compute_state_natural(const studio::Catalog& catalog,
-                                           const studio::Cassette& cassette,
+StateNaturalOrbitals compute_state_natural(const studio::Cassette& cassette,
                                            const SIResult& sir,
                                            const std::vector<double>& rho_adiab);
 

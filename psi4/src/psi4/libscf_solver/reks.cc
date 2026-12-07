@@ -29,7 +29,7 @@
 #include "reks.h"
 #include "psi4/libreks/reks_arch.h"
 #include "psi4/libreks/reks_diis_step.h"
-#include "psi4/libreks/reks_objectives.h"
+#include "psi4/libreks/reks_fon_solver.h"
 #include "psi4/libreks/reks_si.h"
 #include "psi4/libreks/reks_rdm.h"
 #include "psi4/libreks/reks_report.h"
@@ -461,51 +461,49 @@ void REKS::guess() {
 
     // READ guess -> reel_.fon_state[s]: gen 0 from guess_fon_[s], gen >= 1 from guess_fon_upper_[s][gen];
     // FONs clamp into (0, 2), a size mismatch drops that generation.
-    if (catalog_.data) {
-        constexpr double fon_bnd_margin = 1e-8;
-        auto restore_fon_layer = [&](int s, int gen, SharedMatrix& src) {
-            if (!src) return;
-            const auto& act = sa_cassette_.geminals_active(s, gen);
-            const int n    = static_cast<int>(act.size());
-            const int rows = src->nrow();
-            const int got  = rows * src->ncol();
-            const char letter = reks::studio::generation_letter(gen);
-            const std::string chan = reks::studio::fon_channel_name(gen, s);
-            if (got != n) {
-                if (reports(2))
-                    outfile->Printf(
-                        "  REKS READ: WARNING -- %s-FON guess size %d does not match active "
-                        "count %d; falling back to default FON=1.0.\n", chan.c_str(), got, n);
-                src.reset();
-                return;
-            }
-            double** Gp = src->pointer(0);
-            const bool narrate = reports(2);
-            if (narrate)
-                outfile->Printf("  REKS READ: restoring %s-FON from saved wavefunction:\n",
-                                chan.c_str());
-            for (int k = 0; k < n; ++k) {
-                double f_raw = (rows == 1) ? Gp[0][k] : Gp[k][0];
-                double f = f_raw;
-                if (f > 2.0 - fon_bnd_margin) f = 2.0 - fon_bnd_margin;
-                if (f < 0.0 + fon_bnd_margin) f = 0.0 + fon_bnd_margin;
-                // A FON saved at the boundary reloads equal to it; report only real moves.
-                const bool clamped = (f != f_raw);
-                reel_.fon_state[s].layers[gen][act[k]] = {f, 2.0 - f};
-                if (!narrate) continue;
-                if (clamped)
-                    outfile->Printf("    %c[%d] = %.12f  (clamped from %.12f)\n", letter, k, f, f_raw);
-                else
-                    outfile->Printf("    %c[%d] = %.12f\n", letter, k, f);
-            }
-        };
-        for (int s = 0; s < sa_cassette_.n_sectors(); ++s) {
-            if (s < static_cast<int>(guess_fon_.size()))
-                restore_fon_layer(s, 0, guess_fon_[s]);
-            for (int gen = 1; gen < sa_cassette_.n_generations(); ++gen)
-                if (s < static_cast<int>(guess_fon_upper_.size()))
-                    restore_fon_layer(s, gen, guess_fon_upper_[s][gen]);
+    constexpr double fon_bnd_margin = 1e-8;
+    auto restore_fon_layer = [&](int s, int gen, SharedMatrix& src) {
+        if (!src) return;
+        const auto& act = sa_cassette_.geminals_active(s, gen);
+        const int n    = static_cast<int>(act.size());
+        const int rows = src->nrow();
+        const int got  = rows * src->ncol();
+        const char letter = reks::studio::generation_letter(gen);
+        const std::string chan = reks::studio::fon_channel_name(gen, s);
+        if (got != n) {
+            if (reports(2))
+                outfile->Printf(
+                    "  REKS READ: WARNING -- %s-FON guess size %d does not match active "
+                    "count %d; falling back to default FON=1.0.\n", chan.c_str(), got, n);
+            src.reset();
+            return;
         }
+        double** Gp = src->pointer(0);
+        const bool narrate = reports(2);
+        if (narrate)
+            outfile->Printf("  REKS READ: restoring %s-FON from saved wavefunction:\n",
+                            chan.c_str());
+        for (int k = 0; k < n; ++k) {
+            double f_raw = (rows == 1) ? Gp[0][k] : Gp[k][0];
+            double f = f_raw;
+            if (f > 2.0 - fon_bnd_margin) f = 2.0 - fon_bnd_margin;
+            if (f < 0.0 + fon_bnd_margin) f = 0.0 + fon_bnd_margin;
+            // A FON saved at the boundary reloads equal to it; report only real moves.
+            const bool clamped = (f != f_raw);
+            reel_.fon_state[s].layers[gen][act[k]] = {f, 2.0 - f};
+            if (!narrate) continue;
+            if (clamped)
+                outfile->Printf("    %c[%d] = %.12f  (clamped from %.12f)\n", letter, k, f, f_raw);
+            else
+                outfile->Printf("    %c[%d] = %.12f\n", letter, k, f);
+        }
+    };
+    for (int s = 0; s < sa_cassette_.n_sectors(); ++s) {
+        if (s < static_cast<int>(guess_fon_.size()))
+            restore_fon_layer(s, 0, guess_fon_[s]);
+        for (int gen = 1; gen < sa_cassette_.n_generations(); ++gen)
+            if (s < static_cast<int>(guess_fon_upper_.size()))
+                restore_fon_layer(s, gen, guess_fon_upper_[s][gen]);
     }
 
     format_guess();
@@ -515,15 +513,14 @@ void REKS::guess() {
 
 void REKS::finalize() {
     // SA base densities on Ca_fock_transform, which differs from the exported Ca_ on a swap exit.
-    if (catalog_.data && reel_.Ca_fock_transform &&
-        !call_sheet_.sa_referenced_bitmask.empty()) {
+    if (reel_.Ca_fock_transform && !call_sheet_.sa_referenced_bitmask.empty()) {
         reks::scf::build_base_densities(
             sa_cassette_, call_sheet_.sa_referenced_bitmask, reel_, Ncore_,
             active_mo_indices_, reel_.Ca_fock_transform, H_);
     }
 
     // Print the converged E[SA-REKS] energy decomposition (per-config + extra-microstate terms).
-    if (catalog_.data && !sa_cassette_.K_indices.empty()) {
+    if (!sa_cassette_.K_indices.empty()) {
         std::vector<double> e_config;
         e_config.reserve(sa_cassette_.K_indices.size());
         // Each config's energy is evaluated against its owning sector's FON snapshot,
@@ -547,58 +544,56 @@ void REKS::finalize() {
 
     // FONs per generation, active-space metadata and "REKS N SECTORS"; sector 0 keeps unqualified names,
     // s > 0 prefixes "SECTOR s ".
-    if (catalog_.data) {
-        set_scalar_variable("REKS N SECTORS", static_cast<double>(sa_cassette_.n_sectors()));
-        for (int s = 0; s < sa_cassette_.n_sectors(); ++s) {
-            for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
-                const auto& act = sa_cassette_.geminals_active(s, gen);
-                const int n = static_cast<int>(act.size());
-                if (n == 0) continue;
-                const std::string base =
-                    reks::report::sector_psivar_name(s, reks::studio::fon_array_name(gen));
-                auto fon_mat  = std::make_shared<Matrix>(base, 1, n);
-                auto fon_meta = std::make_shared<Matrix>(base + " META", 3, n);
-                for (int k = 0; k < n; ++k) {
-                    const int g = act[k];
-                    const auto& tmpl = sa_cassette_.geminal_templates()[g];
-                    fon_mat->set(0, k, reel_.fon_state[s].layers[gen][g].p);
-                    fon_meta->set(0, 0, k, static_cast<double>(tmpl.scheme));
-                    fon_meta->set(0, 1, k, static_cast<double>(tmpl.orbitals[0]));
-                    fon_meta->set(0, 2, k, static_cast<double>(tmpl.orbitals[1]));
-                }
-                set_array_variable(base, fon_mat);
-                set_array_variable(base + " META", fon_meta);
+    set_scalar_variable("REKS N SECTORS", static_cast<double>(sa_cassette_.n_sectors()));
+    for (int s = 0; s < sa_cassette_.n_sectors(); ++s) {
+        for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
+            const auto& act = sa_cassette_.geminals_active(s, gen);
+            const int n = static_cast<int>(act.size());
+            if (n == 0) continue;
+            const std::string base =
+                reks::report::sector_psivar_name(s, reks::studio::fon_array_name(gen));
+            auto fon_mat  = std::make_shared<Matrix>(base, 1, n);
+            auto fon_meta = std::make_shared<Matrix>(base + " META", 3, n);
+            for (int k = 0; k < n; ++k) {
+                const int g = act[k];
+                const auto& tmpl = sa_cassette_.geminal_templates()[g];
+                fon_mat->set(0, k, reel_.fon_state[s].layers[gen][g].p);
+                fon_meta->set(0, 0, k, static_cast<double>(tmpl.scheme));
+                fon_meta->set(0, 1, k, static_cast<double>(tmpl.orbitals[0]));
+                fon_meta->set(0, 2, k, static_cast<double>(tmpl.orbitals[1]));
             }
+            set_array_variable(base, fon_mat);
+            set_array_variable(base + " META", fon_meta);
         }
-        set_scalar_variable("REKS N ACTIVE ELECTRONS",
-                            static_cast<double>(sa_cassette_.n_electrons()));
-        set_scalar_variable("REKS N ACTIVE ORBITALS",
-                            static_cast<double>(sa_cassette_.n_active_orbitals()));
-        set_scalar_variable("REKS SCHEME",
-                            static_cast<double>(sa_cassette_.scheme()));
-        set_scalar_variable("REKS G",
-                            static_cast<double>(sa_cassette_.n_orbitals_per_geminal()));
-        // W_PPS only exists for catalogs that carry a PPS1 config (S=0 sectors).
-        const int k_pps = reks::studio::find_config_index(catalog_, "PPS1");
-        if (k_pps >= 0)
-            set_scalar_variable("REKS W_PPS", sa_cassette_.w_configs[k_pps]);
-        if (!sa_cassette_.K_weights.empty()) {
-            const auto& saw = sa_cassette_.K_weights;
-            auto saw_mat = std::make_shared<Matrix>("REKS SA_WEIGHTS", 1,
-                                                    static_cast<int>(saw.size()));
-            for (size_t i = 0; i < saw.size(); ++i) {
-                saw_mat->set(0, static_cast<int>(i), saw[i]);
-            }
-            set_array_variable("REKS SA_WEIGHTS", saw_mat);
+    }
+    set_scalar_variable("REKS N ACTIVE ELECTRONS",
+                        static_cast<double>(sa_cassette_.n_electrons()));
+    set_scalar_variable("REKS N ACTIVE ORBITALS",
+                        static_cast<double>(sa_cassette_.n_active_orbitals()));
+    set_scalar_variable("REKS SCHEME",
+                        static_cast<double>(sa_cassette_.scheme()));
+    set_scalar_variable("REKS G",
+                        static_cast<double>(sa_cassette_.n_orbitals_per_geminal()));
+    // W_PPS only exists for catalogs that carry a PPS1 config (S=0 sectors).
+    const int k_pps = reks::studio::find_config_index(catalog_, "PPS1");
+    if (k_pps >= 0)
+        set_scalar_variable("REKS W_PPS", sa_cassette_.w_configs[k_pps]);
+    if (!sa_cassette_.K_weights.empty()) {
+        const auto& saw = sa_cassette_.K_weights;
+        auto saw_mat = std::make_shared<Matrix>("REKS SA_WEIGHTS", 1,
+                                                static_cast<int>(saw.size()));
+        for (size_t i = 0; i < saw.size(); ++i) {
+            saw_mat->set(0, static_cast<int>(i), saw[i]);
         }
-        if (reports(4)) {
-            outfile->Printf("  REKS SAVE: persisted FON vectors and active-space metadata (");
-            for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen)
-                outfile->Printf("%s%s=%zu", gen ? ", " : "",
-                                reks::studio::fon_channel_name(gen, sa_sector()).c_str(),
-                                sa_cassette_.geminals_active_gen(gen).size());
-            outfile->Printf(")\n");
-        }
+        set_array_variable("REKS SA_WEIGHTS", saw_mat);
+    }
+    if (reports(4)) {
+        outfile->Printf("  REKS SAVE: persisted FON vectors and active-space metadata (");
+        for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen)
+            outfile->Printf("%s%s=%zu", gen ? ", " : "",
+                            reks::studio::fon_channel_name(gen, sa_sector()).c_str(),
+                            sa_cassette_.geminals_active_gen(gen).size());
+        outfile->Printf(")\n");
     }
 
     if (!si_cassettes_.empty()) {
@@ -618,7 +613,7 @@ void REKS::finalize() {
 
         // Cassette-independent dipole integrals, built once (frozen orbitals).
         reks::properties::DipoleIntegralCache dip_cache;
-        if (reks::studio::has_diabatic_rdm(catalog_)) {
+        if (catalog_.has_rdm()) {
             timer_on("REKS: dipole_mo_cache");
             dip_cache = reks::properties::build_dipole_integral_cache(frame, molecule_, basisset_);
             timer_off("REKS: dipole_mo_cache");
@@ -639,7 +634,7 @@ void REKS::finalize() {
             }
 
             reks::rdm::DiabaticRdm rho_diab;
-            if (reks::studio::has_diabatic_rdm(catalog_)) {
+            if (catalog_.has_rdm()) {
                 timer_on("REKS: build_diabatic_rdm");
                 rho_diab = reks::rdm::diabatic(reel_, cassette);
                 timer_off("REKS: build_diabatic_rdm");
@@ -674,8 +669,7 @@ void REKS::finalize() {
                                                         cassette.sector(), sir, props,
                                                         /*primary_alias=*/ i == 0, rho_diab);
 
-            auto nos = reks::properties::compute_state_natural(catalog_, cassette, sir,
-                                                               props.rho_adiab);
+            auto nos = reks::properties::compute_state_natural(cassette, sir, props.rho_adiab);
             reks::properties::print_state_natural(frame, nos, si_cassette_pos, cassette, sir, spin2);
             reks::properties::register_natural_wfn_variables(*this, frame, si_cassette_pos,
                                                              cassette.sector(), nos,
@@ -864,7 +858,6 @@ double REKS::compute_full_gradient_norm(SharedMatrix F_gen, const std::vector<ch
 // ur[k] = {u, r}: active slot k is orbital r of SCF-pair geminal u (index into scf_pairs()); {-1, -1} if in none.
 std::vector<std::pair<int, int>> REKS::active_unit_roles() const {
     std::vector<std::pair<int, int>> ur(active_mo_indices_.size(), {-1, -1});
-    if (!catalog_.data) return ur;
     const auto& pairs = sa_cassette_.scf_pairs();
     for (int u = 0; u < static_cast<int>(pairs.size()); ++u) {
         const auto& orbs = sa_cassette_.geminal_templates()[pairs[u]].orbitals;
@@ -877,7 +870,7 @@ std::vector<char> REKS::same_role_aa_frozen() const {
     const int n_act = static_cast<int>(active_mo_indices_.size());
     const int n_rot = n_act * (n_act - 1) / 2;
     std::vector<char> frozen(n_rot, 0);
-    if (n_rot == 0 || !catalog_.data) return frozen;
+    if (n_rot == 0) return frozen;
 
     const auto ur = active_unit_roles();
     int idx = 0;
@@ -910,7 +903,7 @@ SharedMatrix REKS::same_role_canonicalizer(std::vector<double>* eigs, double* of
     if (eigs) eigs->clear();
     if (offdiag_norm) *offdiag_norm = 0.0;
     const int n_act = static_cast<int>(active_mo_indices_.size());
-    if (n_act < 2 || !catalog_.data) return nullptr;
+    if (n_act < 2) return nullptr;
 
     // Role blocks, one orbital of every geminal each, collected by ascending active slot.
     constexpr int kRoles = 2;
@@ -1031,7 +1024,7 @@ void REKS::canonicalize_same_role_frame() {
 
 void REKS::align_degenerate_partners() {
     const int n_act = static_cast<int>(active_mo_indices_.size());
-    if (n_act < 2 || !catalog_.data) return;
+    if (n_act < 2) return;
     const int nso = Ca_->rowspi()[0];
     const int nmo = Ca_->colspi()[0];
     const int nocc = nelectron_ / 2;
@@ -2938,8 +2931,7 @@ void REKS::form_F() {
     // SC = S*Ca, the AO<-MO map: F_AO = SC F_MO SC^T.
     auto SC = linalg::doublet(S_, Ca_, false, false);
 
-    // GVB-DIIS activation gate + accelerator step on this Fock; F_gen_ aliases the
-    // build_generalized_fock workspace for the duration of the iteration.
+    // GVB-DIIS activation gate + accelerator step on this Fock.
     bool gvb_stepped = false;
     if (gvb_) {
         reks::GvbFockContext ctx{iteration_,
@@ -2957,7 +2949,7 @@ void REKS::form_F() {
                                  Fb_,
                                  SC,
                                  functional_ ? functional_->x_alpha() : 1.0,
-                                 [this]() { F_gen_ = build_generalized_fock(); return F_gen_; },
+                                 [this]() { return build_generalized_fock(); },
                                  same_role_aa_frozen()};
         // COSX grid switch changes the energy functional: the driver restarts as at activation.
         if (cosx_) {
@@ -3667,10 +3659,7 @@ std::string REKS::get_microstate_label(int L) const {
 }
 
 double REKS::get_f_value(int g, int s) const {
-    if (s < 0 || s >= static_cast<int>(reel_.fon_state.size())) return 0.0;
-    const auto& layer = reel_.fon_state[s].layers[0];
-    if (g < 0 || g >= static_cast<int>(layer.size())) return 0.0;
-    const auto& fon = layer[g];
+    const auto& fon = fon_at(g, 0, s);
     return reks::f_interp(fon.p * fon.q);
 }
 

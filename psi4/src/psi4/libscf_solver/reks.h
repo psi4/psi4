@@ -36,8 +36,10 @@
 #include "psi4/libreks/reks_reel.h"
 #include "psi4/libreks/reks_convergence.h"
 #include "psi4/libfock/v.h"
+#include "psi4/libpsi4util/exception.h"
 #include <vector>
 #include <memory>
+#include <string>
 #include <utility>
 #include <array>
 #include <string>
@@ -186,7 +188,6 @@ class REKS : public HF {
     std::unique_ptr<reks::GvbDiisDriver> gvb_;
     bool cosx_ = false;                        ///< SCF_TYPE contains COSX
     std::string cosx_grid_;                    ///< COSX grid of the previous Fock build; empty = none yet
-    SharedMatrix F_gen_;                       ///< Cached generalized Fock for reuse within the iter
 
     /// FON Newton relaxation with its seed state; relaxes the FON whenever TRAH does not.
     std::unique_ptr<reks::FonStep> fon_step_;
@@ -313,6 +314,22 @@ class REKS : public HF {
     /// reel_.F_acc_MO = MO transform of sum_L C_L (Fa_AO_L + Fb_AO_L).
     void build_F_acc_MO();
 
+    /// Throws unless 0 <= value < size.
+    static void check_index(const char* what, int value, int size) {
+        if (value < 0 || value >= size)
+            throw PSIEXCEPTION(std::string(what) + " = " + std::to_string(value) + " is outside [0, " +
+                               std::to_string(size) + ")");
+    }
+
+    /// FON pair of geminal g, generation gen, run sector s; throws on an index outside its range.
+    [[nodiscard]] const reks::studio::GeminalFON& fon_at(int g, int gen, int s) const {
+        check_index("REKS FON: gen", gen, reks::studio::kMaxGen);
+        check_index("REKS FON: s", s, static_cast<int>(reel_.fon_state.size()));
+        const auto& layer = reel_.fon_state[s].layers[gen];
+        check_index("REKS FON: g", g, static_cast<int>(layer.size()));
+        return layer[g];
+    }
+
    public:
     REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> functional);
     ~REKS() override;
@@ -343,6 +360,7 @@ class REKS : public HF {
     }
 
     [[nodiscard]] double get_microstate_energy(int L) const {
+        check_index("get_microstate_energy: L", L, static_cast<int>(reel_.E_L.size()));
         return reel_.E_L[L];
     }
 
@@ -361,20 +379,10 @@ class REKS : public HF {
     [[nodiscard]] SharedMatrix SI_overlap() const;
 
     /// Bonding-orbital FON of geminal g, generation gen (0=n, 1=m, 2=u, ...), run sector s.
-    [[nodiscard]] double get_fon_p(int g, int gen = 0, int s = 0) const {
-        if (gen < 0 || gen >= reks::studio::kMaxGen) return 0.0;
-        if (s < 0 || s >= static_cast<int>(reel_.fon_state.size())) return 0.0;
-        const auto& layer = reel_.fon_state[s].layers[gen];
-        return (g >= 0 && g < static_cast<int>(layer.size())) ? layer[g].p : 0.0;
-    }
+    [[nodiscard]] double get_fon_p(int g, int gen = 0, int s = 0) const { return fon_at(g, gen, s).p; }
 
     /// Antibonding-orbital FON of geminal g, generation gen (0=n, 1=m, 2=u, ...), run sector s.
-    [[nodiscard]] double get_fon_q(int g, int gen = 0, int s = 0) const {
-        if (gen < 0 || gen >= reks::studio::kMaxGen) return 0.0;
-        if (s < 0 || s >= static_cast<int>(reel_.fon_state.size())) return 0.0;
-        const auto& layer = reel_.fon_state[s].layers[gen];
-        return (g >= 0 && g < static_cast<int>(layer.size())) ? layer[g].q : 0.0;
-    }
+    [[nodiscard]] double get_fon_q(int g, int gen = 0, int s = 0) const { return fon_at(g, gen, s).q; }
 
     /// Per-spin MO occupations with sector 0's n-FON written onto its active n-geminal orbitals.
     [[nodiscard]] SharedVector occupation_a() const override;
@@ -382,28 +390,20 @@ class REKS : public HF {
 
     [[nodiscard]] double get_lagrangian(int idx) const {
         const auto& l = reel_.lagrangians;
-        return (idx >= 0 && idx < static_cast<int>(l.size())) ? l[idx] : 0.0;
+        check_index("get_lagrangian: idx", idx, static_cast<int>(l.size()));
+        return l[idx];
     }
 
     /// E_K = sum_L C_L(K, n) E_L at run sector s's FONs.
     [[nodiscard]] double get_config_energy(int K, int s = 0) const {
-        if (K < 0 || K >= sa_cassette_.n_configs()) return 0.0;
-        if (s < 0 || s >= static_cast<int>(reel_.fon_state.size())) return 0.0;
+        check_index("get_config_energy: K", K, sa_cassette_.n_configs());
+        check_index("get_config_energy: s", s, static_cast<int>(reel_.fon_state.size()));
         std::vector<double> C_K(sa_cassette_.n_catalog_microstates(), 0.0);
         sa_cassette_.compute_C_L(K, reel_.fon_state[s], C_K);
         double E = 0.0;
         for (int L : sa_cassette_.config_microstate_writes(K))
             E += C_K[L] * reel_.E_L[L];
         return E;
-    }
-
-    /// Public per-sector FON vector accessors (active bonding p values of run sector s,
-    /// generation gen). set mutates the live snapshot without re-running SCF.
-    [[nodiscard]] std::vector<double> get_fon_vector(int s, int gen) const {
-        return reks::studio::fon_vector(reel_, sa_cassette_, s, gen);
-    }
-    void put_fon_vector(int s, int gen, const std::vector<double>& fons) {
-        reks::studio::set_fon_vector(reel_, sa_cassette_, s, gen, fons);
     }
 
     /// Total geminal slots in the catalog (generation-independent).

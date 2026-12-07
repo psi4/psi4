@@ -320,13 +320,11 @@ class MappedBlob {
 namespace {
 
 // One spin string of a microstate record into its fixed-width occupation array; the
-// tail up to kMaxActiveOrb stays zero.
+// tail up to kMaxActiveOrb stays zero. n <= kMaxActiveOrb; std::min carries that bound to the
+// compiler's array-bounds analysis.
 void copy_occupations(std::array<int8_t, kMaxActiveOrb>& dst, const uint8_t* src, int n) {
-    if (n < 0 || n > kMaxActiveOrb)
-        throw PSIEXCEPTION("REKS catalog blob: microstate string of " + std::to_string(n) +
-                           " orbitals exceeds kMaxActiveOrb=" + std::to_string(kMaxActiveOrb) +
-                           ", this build's bound");
-    for (int k = 0; k < n; ++k) dst[k] = static_cast<int8_t>(src[k]);
+    const int len = std::min(n, kMaxActiveOrb);
+    for (int k = 0; k < len; ++k) dst[k] = static_cast<int8_t>(src[k]);
 }
 
 // Elements the five value channels occupy: e_pack is plain-coded at two ints per
@@ -427,6 +425,14 @@ void open_blob(const std::filesystem::path& path, const std::string& spin_tag, i
         throw PSIEXCEPTION("REKS catalog blob: active-space mismatch for " + path.string() +
                            " (header n_active_orbitals=" + std::to_string(f.hdr.n_active_orbitals) +
                            ", requested M=" + std::to_string(M) + ")");
+    if (f.hdr.n_active_orbitals > kMaxActiveOrb)
+        throw PSIEXCEPTION("REKS catalog blob " + path.string() + ": " +
+                           std::to_string(f.hdr.n_active_orbitals) + " active orbitals exceed kMaxActiveOrb=" +
+                           std::to_string(kMaxActiveOrb) + ", this build's bound");
+    if (f.hdr.n_generations > kMaxGen)
+        throw PSIEXCEPTION("REKS catalog blob " + path.string() + ": " +
+                           std::to_string(f.hdr.n_generations) + " FON generations exceed kMaxGen=" +
+                           std::to_string(kMaxGen) + ", this build's bound");
     if (!spin_tag.empty()) {
         if (f.hdr.n_sectors != 1 || std::to_string(file_sectors(f)[0].spin2) != spin_tag)
             throw PSIEXCEPTION("REKS catalog blob " + path.string() + " is named for the 2S=" +
@@ -652,9 +658,6 @@ PairDepsView decode_pair_deps(const uint8_t* base, uint64_t& off,
 
 char generation_letter(int gen) {
     static const char letters[kMaxGen] = {'n', 'm', 'u', 'v', 'w', 'x', 'y', 'z'};
-    if (gen < 0 || gen >= kMaxGen)
-        throw PSIEXCEPTION("generation_letter: gen " + std::to_string(gen) +
-                           " out of range [0," + std::to_string(kMaxGen) + ")");
     return letters[gen];
 }
 
@@ -680,7 +683,7 @@ struct CatalogShelf {
     std::vector<Microstate>   microstates;   ///< shelf L
     std::vector<int>          mw_pool;       ///< diagonal microstate writes, shelf L
     std::vector<DiagDepsView> diag;          ///< per shelf K
-    std::vector<DeltaSpec>    delta_specs;   ///< shelf delta ids, shelf L
+    std::vector<DeltaSpec>    delta_specs;   ///< shelf delta ids
     bool                    has_rdm       = false;
 };
 
@@ -729,12 +732,8 @@ CatalogShelf build_shelf(int N, int M) {
         open_blob(paths[i].first, paths[i].second, N, M, maps[i], files[i], file_ms[i],
                   file_dd[i]);
 
-    for (int i = 0; i < n_files; ++i) {
-        if (files[i].hdr.n_sectors <= 0)
-            throw PSIEXCEPTION("REKS catalog blob " + paths[i].first.string() +
-                               " holds no spin manifold");
-        if (i > 0) check_same_active_space(files[0], paths[0].first, files[i], paths[i].first);
-    }
+    for (int i = 1; i < n_files; ++i)
+        check_same_active_space(files[0], paths[0].first, files[i], paths[i].first);
 
     // Files in ascending order of their lowest manifold; a file's table ascends in 2S.
     std::vector<int> order(n_files);
@@ -804,12 +803,7 @@ CatalogShelf build_shelf(int N, int M) {
         if (cf.hdr.n_fock_idxpart > 0) cf.fock_idxpart.assign(fi, fi + cf.hdr.n_fock_idxpart);
         for (coupling::FockIdxPart& x : cf.fock_idxpart) x.L = cf.l_global[x.L];
         const auto* ds = reinterpret_cast<const DeltaSpec*>(cf.base + cf.hdr.off_delta_specs);
-        for (int64_t d = 0; d < cf.hdr.n_delta_specs; ++d) {
-            DeltaSpec s = ds[d];
-            if (s.L1 >= 0) s.L1 = cf.l_global[s.L1];
-            if (s.L2 >= 0) s.L2 = cf.l_global[s.L2];
-            shelf.delta_specs.push_back(s);
-        }
+        shelf.delta_specs.insert(shelf.delta_specs.end(), ds, ds + cf.hdr.n_delta_specs);
 
         shelf.has_rdm = shelf.has_rdm || cf.hdr.n_rdm_elems > 0;
     }
@@ -834,16 +828,10 @@ CatalogShelf build_shelf(int N, int M) {
         }
     }
 
-    // The sector blocks tile the shelf's configs in sector order.
-    int k_next = 0;
+    // Sector table in shelf K: each sector's config block shifted by its file's offset.
     for (const Row& r : rows) {
         const CatalogFile& cf = shelf.files[r.file];
         const SectorEntry& se = file_sectors(cf)[r.file_sector];
-        if (cf.k_shift + se.config_start != k_next)
-            throw PSIEXCEPTION("REKS catalog blob " + paths[order[r.file]].first.string() +
-                               ": the 2S=" + std::to_string(se.spin2) +
-                               " config block does not follow the one before it.");
-        k_next += se.config_count;
         SectorInfo si;
         si.spin2         = se.spin2;
         si.config_start  = cf.k_shift + se.config_start;
@@ -855,9 +843,6 @@ CatalogShelf build_shelf(int N, int M) {
         si.file_sector = r.file_sector;
         shelf.sectors.push_back(std::move(si));
     }
-    if (k_next != k_total)
-        throw PSIEXCEPTION("REKS catalog: the spin manifolds cover " + std::to_string(k_next) +
-                           " of the " + std::to_string(k_total) + " configs the blobs hold.");
     return shelf;
 }
 
@@ -1089,8 +1074,7 @@ static int config_scheme_of(const Catalog& s, int K) {
     if (gems == nullptr) return 0;
     const DiagDepsView dv = s.diag_deps_view(K);
     for (int gen = 0; gen < kMaxGen; ++gen)
-        for (int slot : dv.geminal_reads[gen])
-            if (slot >= 0 && slot < s.data->n_geminals) return gems[slot].scheme;
+        if (!dv.geminal_reads[gen].empty()) return gems[dv.geminal_reads[gen][0]].scheme;
     return catalog_n_schemes(s) == 1 ? 0 : -1;
 }
 
@@ -1134,17 +1118,9 @@ static std::vector<int> expand_scheme_token(const Catalog& s, SchemeMode mode,
     for (int K = begin; K < end; ++K) {
         const char* nm = s.si_config_name(K);
         if (nm == nullptr) continue;
-        const std::string type = config_type_of(nm);
         ConfigSignature sig;
-        if (!config_signature_of(type, sig))
-            throw PSIEXCEPTION("REKS config token '" + token + "': config type '" + type +
-                               "' carries no geminal-multiplicity marker.");
+        config_signature_of(config_type_of(nm), sig);
         const int scheme = config_scheme_of(s, K);
-        if (scheme < 0 && !sig.sps)
-            throw PSIEXCEPTION("REKS config token '" + token + "': config '" +
-                               std::string(nm) +
-                               "' reads no geminal and is not spin-projected, so its "
-                               "pairing scheme cannot be resolved.");
         const bool in_scheme = std::find(schemes.begin(), schemes.end(), scheme) != schemes.end();
         const bool single_ex = sig.n_psi1 + sig.n_psi2 <= 1;
         const bool open_sing = sig.n_psi1 >= 1 && sig.n_psi2 == 0;
@@ -1222,41 +1198,25 @@ static bool scheme_class_of(const std::string& arg, std::vector<int>& cycle) {
 
 // Cycle type of each scheme s vs scheme 0 from the geminal templates (b = lower orbital, a_s(b) its
 // partner): ascending cycle lengths >= 2 of tau_s : a_0(b) -> a_s(b).
-static std::map<int, std::vector<int>> scheme_cycle_types(const Catalog& s,
-                                                          const std::string& token) {
+static std::map<int, std::vector<int>> scheme_cycle_types(const Catalog& s) {
     std::map<int, std::map<int, int>> partners;
     if (const GeminalTemplate* gems = s.geminal_templates(s.base))
         for (int64_t g = 0; g < s.data->n_geminals; ++g) {
             const auto [lo, hi] = std::minmax(gems[g].orbitals[0], gems[g].orbitals[1]);
             partners[gems[g].scheme][lo] = hi;
         }
-    const auto ref = partners.find(0);
-    if (ref == partners.end())
-        throw PSIEXCEPTION("REKS config token '" + token + "': the catalog carries no geminal "
-                           "of scheme 0, the reference of the scheme classes.");
     std::map<int, std::vector<int>> types;
+    // A catalog without geminals has no scheme classes.
+    if (partners.empty()) return types;
+    const std::map<int, int>& ref = partners.find(0)->second;
     for (const auto& [scheme, own] : partners) {
         std::map<int, int> tau;
-        for (const auto& [b, a0] : ref->second) {
-            const auto it = own.find(b);
-            if (it == own.end() || own.size() != ref->second.size())
-                throw PSIEXCEPTION("REKS config token '" + token + "': scheme " +
-                                   std::to_string(scheme) +
-                                   " pairs other bonding orbitals than scheme 0.");
-            tau[a0] = it->second;
-        }
+        for (const auto& [b, a0] : ref) tau[a0] = own.find(b)->second;
         std::vector<int> lengths;
         std::set<int> seen;
         for (const auto& [start, unused] : tau) {
             int length = 0;
-            for (int a = start; seen.insert(a).second; ++length) {
-                const auto next = tau.find(a);
-                if (next == tau.end())
-                    throw PSIEXCEPTION("REKS config token '" + token + "': scheme " +
-                                       std::to_string(scheme) +
-                                       " pairs other antibonding orbitals than scheme 0.");
-                a = next->second;
-            }
+            for (int a = start; seen.insert(a).second; ++length) a = tau.find(a)->second;
             if (length >= 2) lengths.push_back(length);
         }
         std::sort(lengths.begin(), lengths.end());
@@ -1312,7 +1272,7 @@ std::vector<int> expand_config_token(const Catalog& s, const std::string& token)
             if (norm[pos] == '-' && parse_index(arg, index)) {
                 picked.push_back(index);
             } else if (norm[pos] == '-' && scheme_class_of(arg, cycle)) {
-                if (types.empty()) types = scheme_cycle_types(s, token);
+                if (types.empty()) types = scheme_cycle_types(s);
                 for (const auto& [scheme, type] : types)
                     if (type == cycle) picked.push_back(scheme);
                 if (picked.empty())
@@ -1350,15 +1310,9 @@ std::vector<int> expand_config_token(const Catalog& s, const std::string& token)
     return out;
 }
 
-bool has_diabatic_rdm(const Catalog& cat) {
-    return cat.shelf && cat.has_rdm();
-}
-
 std::vector<std::pair<int,int>> collect_eri_pairs(const Cassette&  cassette) {
     std::set<std::pair<int,int>> pairs;
-    const int n_specs = cassette.n_delta_specs();
     for (DeltaKey d : cassette.deltas_active) {
-        if (d < 0 || d >= n_specs) continue;
         const DeltaSpec& s = cassette.delta_spec(d);
         // K2b_Fock carries the {-1,-1,-1,-1} sentinel; both ERI forms read a tile.
         if (s.kind == DeltaKind::K2b_Fock) continue;

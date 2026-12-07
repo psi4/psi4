@@ -33,6 +33,7 @@
 #include "psi4/libpsi4util/process.h"
 
 #include <algorithm>
+#include <iterator>
 #include <numeric>
 #include <set>
 #include <utility>
@@ -299,7 +300,6 @@ int Cassette::n_orbitals_per_geminal() const { return catalog_.data->n_orbitals_
 const FonFactor* Cassette::fon_pool() const { return catalog_.fon_pool(catalog_.base); }
 int Cassette::n_fon_pool() const { return catalog_.data->n_fon_pool; }
 
-int Cassette::n_delta_specs() const { return catalog_.n_delta_specs(); }
 const DeltaSpec& Cassette::delta_spec(int i) const { return catalog_.delta_spec(i); }
 
 const char* Cassette::si_config_name(int K) const {
@@ -315,40 +315,32 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
     const int n_active = sa_cassette.n_active_orbitals();
 
     CallSheet plan;
-    plan.sa_active = sa_cassette.microstates_active;
 
-    // Each cassette already folds its K2b_Fock delta F_MO carriers into
-    // microstates_active, so the plain union covers every dereferenced microstate.
-    std::set<int> union_set(plan.sa_active.begin(), plan.sa_active.end());
-    for (const Cassette& e : si_cassettes)
-        union_set.insert(e.microstates_active.begin(),
-                         e.microstates_active.end());
-
-    plan.si_sa_active = sorted_unique_from_set(union_set);
-
-    std::set<int> bm_set;
-    for (int L : plan.si_sa_active) {
-        const auto& m = sa_cassette.microstate(L);
-        bm_set.insert(base_density_index(m, n_active, /*beta=*/false));
-        bm_set.insert(base_density_index(m, n_active, /*beta=*/true));
-    }
-    plan.referenced_bitmask = sorted_unique_from_set(bm_set);
+    // Alpha/beta bitmasks of the microstates L.
+    auto add_bitmasks = [&](const std::vector<int>& Ls, std::set<int>& bm_set) {
+        for (int L : Ls) {
+            const auto& m = sa_cassette.microstate(L);
+            bm_set.insert(base_density_index(m, n_active, /*beta=*/false));
+            bm_set.insert(base_density_index(m, n_active, /*beta=*/true));
+        }
+    };
 
     std::set<int> sa_bm_set;
-    for (int L : plan.sa_active) {
-        const auto& m = sa_cassette.microstate(L);
-        sa_bm_set.insert(base_density_index(m, n_active, /*beta=*/false));
-        sa_bm_set.insert(base_density_index(m, n_active, /*beta=*/true));
-    }
-    plan.sa_referenced_bitmask = sorted_unique_from_set(sa_bm_set);
-    for (int p : plan.referenced_bitmask)
-        if (!sa_bm_set.count(p)) plan.si_only_bitmask.push_back(p);
+    add_bitmasks(sa_cassette.microstates_active, sa_bm_set);
 
+    // Each cassette already folds its K2b_Fock delta F_MO carriers into
+    // microstates_active, so these cover every dereferenced microstate.
+    std::set<int> si_bm_set;
     std::set<std::pair<int,int>> eri_set;
     for (const Cassette& e : si_cassettes) {
+        add_bitmasks(e.microstates_active, si_bm_set);
         for (const std::pair<int,int>& p : collect_eri_pairs(e)) eri_set.insert(p);
     }
-    plan.eri_pairs  = std::vector<std::pair<int,int>>(eri_set.begin(), eri_set.end());
+
+    plan.sa_referenced_bitmask = sorted_unique_from_set(sa_bm_set);
+    std::set_difference(si_bm_set.begin(), si_bm_set.end(), sa_bm_set.begin(), sa_bm_set.end(),
+                        std::back_inserter(plan.si_only_bitmask));
+    plan.eri_pairs  = sorted_unique_from_set(eri_set);
 
     return plan;
 }

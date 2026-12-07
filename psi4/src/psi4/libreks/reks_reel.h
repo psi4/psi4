@@ -33,7 +33,6 @@
 
 #include "psi4/libmints/dimension.h"
 #include "psi4/libmints/matrix.h"
-#include "psi4/libpsi4util/exception.h"
 
 #include <cstddef>
 #include <memory>
@@ -142,8 +141,6 @@ inline std::vector<double> fon_vector(const Reel& reel, const Cassette& sa_casse
 inline void set_fon_vector(Reel& reel, const Cassette& sa_cassette, int s, int gen,
                            const std::vector<double>& fons) {
     const auto& act = sa_cassette.geminals_active(s, gen);
-    if (fons.size() != act.size())
-        throw PSIEXCEPTION("set_fon_vector: size does not match active geminal pool");
     for (size_t i = 0; i < act.size(); ++i)
         reel.fon_state[s].layers[gen][act[i]] = {fons[i], 2.0 - fons[i]};
 }

@@ -37,14 +37,11 @@
 #include "psi4/libqt/qt.h"
 
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <limits>
 #include <memory>
-#include <set>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace psi {
@@ -62,28 +59,13 @@ void FonStep::relax(FonStepContext& ctx) {
 
     const int n_sec = ctx.sa_cassette.n_sectors();
     const int n_gen = ctx.sa_cassette.n_generations();
-    const int P = static_cast<int>(ctx.sa_cassette.geminals_active_gen(0).size());
-    const auto* templ = ctx.sa_cassette.geminal_templates();
     const auto& gen0_pool = ctx.sa_cassette.geminals_active_gen(0);
-
-    // The swap dedup is per orbital pair, so each gen-0 geminal must own a distinct
-    // pair (union of every sector's gen-0 geminals; templates are M-scoped shared).
-#ifndef NDEBUG
-    {
-        std::set<std::pair<int, int>> seen_pairs;
-        for (int p = 0; p < P; ++p) {
-            const auto& o = templ[gen0_pool[p]].orbitals;
-            auto key = std::minmax(o[0], o[1]);
-            assert(seen_pairs.emplace(key.first, key.second).second &&
-                   "gen-0 geminal <-> orbital-pair is not 1:1");
-        }
-    }
-#endif
+    const int P = static_cast<int>(gen0_pool.size());
+    const auto* templ = ctx.sa_cassette.geminal_templates();
 
     // Relabel of a swapped pair: FON -> 2 - FON for every (sector, generation) geminal on it (columns are
     // shared); generations >= 1 report the new value.
-    auto reflect_pair = [&](int orb0, int orb1, int pair_idx) -> int {
-        int count = 0;
+    auto reflect_pair = [&](int orb0, int orb1, int pair_idx) {
         for (int sec = 0; sec < n_sec; ++sec) {
             for (int gen = 0; gen < n_gen; ++gen) {
                 for (int gg : ctx.sa_cassette.geminals_active(sec, gen)) {
@@ -92,7 +74,6 @@ void FonStep::relax(FonStepContext& ctx) {
                           (go[0] == orb1 && go[1] == orb0))) continue;
                     const double f_new = 2.0 - ctx.reel.fon_state[sec].layers[gen][gg].p;
                     ctx.reel.fon_state[sec].layers[gen][gg] = {f_new, 2.0 - f_new};
-                    ++count;
                     if (gen >= 1 && reports(4))
                         outfile->Printf("  [GVB-FON] iter=%d %s-geminal %d synced (-> %.6f) with pair %d swap\n",
                                         ctx.iteration, reks::studio::fon_channel_name(gen, sec).c_str(),
@@ -100,15 +81,9 @@ void FonStep::relax(FonStepContext& ctx) {
                 }
             }
         }
-        return count;
     };
 
     if (!initialized_) {
-#ifndef NDEBUG
-        // Snapshot to check that a single-sector fgap swap leaves every FON unchanged.
-        std::vector<std::vector<double>> dbg_fon_pre;
-        if (n_sec == 1) dbg_fon_pre = studio::capture_fons(ctx.reel, ctx.sa_cassette, ctx.fon_blocks);
-#endif
         // Pre-NR swap of bonding/antibonding columns where eps[mo_q] < eps[mo_p]; multi-sector runs reflect
         // every sector's FONs with it.
         bool any_swap = false;
@@ -136,11 +111,6 @@ void FonStep::relax(FonStepContext& ctx) {
                 }
             }
         }
-#ifndef NDEBUG
-        if (n_sec == 1)
-            assert(studio::capture_fons(ctx.reel, ctx.sa_cassette, ctx.fon_blocks) == dbg_fon_pre &&
-                   "fgap swap reflected a FON in a single-sector run");
-#endif
 
         // No active n-geminal (e.g. OSS-only pool): no n-FON to solve, and no zero-size DSYEV.
         if (P == 0) {

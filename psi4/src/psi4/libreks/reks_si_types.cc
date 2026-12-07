@@ -28,28 +28,16 @@
 
 #include "reks_si_types.h"
 
-#include "psi4/libpsi4util/exception.h"
-
-#include <string>
-
 namespace psi {
 namespace reks {
 
-ActiveEriTiles::ActiveEriTiles(int N, std::vector<std::pair<int,int>> canonical_keys)
-    : N_(N), keys_(std::move(canonical_keys)) {
-    for (const auto& kv : keys_) {
-        if (kv.first < 0 || kv.second < kv.first || kv.second >= N_) {
-            throw PSIEXCEPTION(
-                "ActiveEriTiles: invalid pair (" + std::to_string(kv.first) + "," +
-                std::to_string(kv.second) + ") for N=" + std::to_string(N_) +
-                "; expected 0 <= k <= l < N");
-        }
-    }
-    tiles_.assign(keys_.size() * static_cast<size_t>(N_) * N_, 0.0);
+ActiveEriTiles::ActiveEriTiles(int N, const std::vector<std::pair<int,int>>& canonical_keys)
+    : N_(N) {
+    tiles_.assign(canonical_keys.size() * static_cast<size_t>(N_) * N_, 0.0);
 
     tile_of_.assign(static_cast<size_t>(N_) * N_, -1);
-    for (size_t p = 0; p < keys_.size(); ++p) {
-        const auto& kv = keys_[p];
+    for (size_t p = 0; p < canonical_keys.size(); ++p) {
+        const auto& kv = canonical_keys[p];
         tile_of_[static_cast<size_t>(kv.first) * N_ + kv.second] = static_cast<int>(p);
         tile_of_[static_cast<size_t>(kv.second) * N_ + kv.first] = static_cast<int>(p);
     }

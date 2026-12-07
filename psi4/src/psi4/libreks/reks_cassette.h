@@ -187,9 +187,7 @@ struct Cassette {
     void install_sector_partition(std::vector<std::vector<int>> positions,
                                   const std::vector<int>&      n_gen_per_sector);
 
-    /// Off-diagonal delta-integral specs; n_delta_specs() == 0 for variants with
-    /// no off-diagonal delta integrals.
-    int               n_delta_specs()      const;
+    /// Off-diagonal delta-integral spec i.
     const DeltaSpec&  delta_spec(int i)    const;
 
     /// SI config display name for config K; nullptr if the variant has no names
@@ -241,14 +239,9 @@ Cassette make_cassette(Catalog                 catalog,
                        std::vector<Microstate>   extra_microstates = {},
                        std::vector<double>       extra_weights     = {});
 
-/// Run-wide sets in global L: si_sa_active = SA U all SI microstates (fixed at construction),
-/// referenced_bitmask = their alpha/beta bitmasks (sorted, unique).
+/// Run-wide base-density sets (sorted, unique): sa_referenced_bitmask = alpha/beta bitmasks of the
+/// SA microstates; si_only_bitmask = bitmasks of SA U all SI microstates minus sa_referenced_bitmask.
 struct CallSheet {
-    std::vector<int>  sa_active;
-    std::vector<int>  si_sa_active;
-    std::vector<int>  referenced_bitmask;
-    /// sa_referenced_bitmask: bitmask patterns over sa_active;
-    /// si_only_bitmask = referenced_bitmask \ sa_referenced_bitmask.
     std::vector<int>  sa_referenced_bitmask;
     std::vector<int>  si_only_bitmask;
     /// Active-orbital ERI pairs: union over SI cassettes, canonical k<=l, sorted-unique.

@@ -115,8 +115,6 @@ struct StateNaturalOrbitals {
 /// Active (ij|kl) as one N x N row-major tile per registered pair k <= l.
 class ActiveEriTiles {
     int N_ = 0;
-    /// Canonical (k<=l) keys, lexicographically sorted; parallel to the tiles.
-    std::vector<std::pair<int,int>> keys_;
     /// Tile p occupies [p*N*N, (p+1)*N*N), row-major N x N.
     std::vector<double> tiles_;
     /// tile_of_[k*N + l] == tile index of the pair, symmetric in (k,l); -1 when unregistered.
@@ -130,7 +128,8 @@ class ActiveEriTiles {
 
    public:
     ActiveEriTiles() = default;
-    ActiveEriTiles(int N, std::vector<std::pair<int,int>> canonical_keys);
+    /// Tile p belongs to canonical_keys[p] (k <= l).
+    ActiveEriTiles(int N, const std::vector<std::pair<int,int>>& canonical_keys);
 
     bool empty() const { return tiles_.empty(); }
 

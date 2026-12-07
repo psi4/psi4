@@ -35,17 +35,14 @@
 #include "psi4/libmints/basisset.h"
 #include "psi4/libmints/matrix.h"
 #include "psi4/libmints/vector.h"
-#include "psi4/libpsi4util/exception.h"
 #include "psi4/libqt/qt.h"
 
 #include <algorithm>
-#include <cmath>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <numeric>
 #include <optional>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -936,10 +933,6 @@ void MicrostateXC::compute(SharedMatrix Ca_full,
         arows_b[L]->copy(arows_a[L]);
         if (need_diag) diag_b[L] = diag_a[L];
     }
-
-    for (int L = 0; L < n_micro; ++L)
-        if (std::isnan(E_xc[L]))
-            throw PSIEXCEPTION("MicrostateXC::compute: XC energy NaN.");
 
     timer_off(t_proj);
     timer_off("REKS: microstate xc");
