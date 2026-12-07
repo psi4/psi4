@@ -1,5 +1,5 @@
 #! REKS GVB pairs inside degenerate pi_u / pi_g blocks are co-axial (pi_x with pi_x*) for any seed rotation of the
-#! blocks: N2/cc-pVDZ BHHLYP REKS(2,2)/(4,4)/(6,6), GVB-DIIS, TRAH, PPS2 SA pool; C2H2 REKS(2,2) PBE, (4,4) from SAD.
+#! blocks: N2/cc-pVDZ BHHLYP REKS(2,2)/(4,4)/(6,6), GVB-DIIS, TRAH, PPS2 SA pool; C2H2 REKS(2,2) PBE, REKS(4,4) BHHLYP from SAD.
 
 import numpy as np
 
@@ -21,6 +21,9 @@ set e_convergence 8
 set d_convergence 6
 set maxiter 200
 set fail_on_maxiter false
+
+# SSR off: the checks below are on the SCF pairs, E_SA and FONs only.
+set_options({"si_reks_configs": [[]]})
 
 solvers = {
     "GVB-DIIS": {"reks_use_trah": False, "reks_gvb_diis": True},
