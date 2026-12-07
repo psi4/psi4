@@ -826,7 +826,6 @@ void VBase::prepare_vv10_cache(DFTGrid& nlgrid, SharedMatrix D,
         // Need a points worker per thread, only need RKS-like terms
         auto point_tmp = std::make_shared<RKSFunctions>(primary_, max_points, max_functions);
         point_tmp->set_ansatz(ansatz);
-        if (ansatz >= 2) point_tmp->set_deriv(2);
         point_tmp->set_pointers(D);
         nl_point_workers.push_back(point_tmp);
     }

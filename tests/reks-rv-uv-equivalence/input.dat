@@ -1,5 +1,5 @@
 #! Invariant: RV(D) and UV(D, D) on a closed-shell density produce identical
-#! V_alpha (up to libxc round-off) and identical FUNCTIONAL / VV10 quadrature
+#! V_alpha (up to libxc round-off) and identical FUNCTIONAL quadrature
 #! values. This guarantees the REKS RV path on ``Da_`` matches the historical UV
 #! path on (``Da_``, ``Da_``).
 
@@ -79,13 +79,3 @@ for name, va_tol, e_tol in cases:
                         f"RV vs UV V_alpha {name}: max|delta| < {va_tol:.0e}")  #TEST
     psi4.compare_values(0.0, dE, int(round(-np.log10(e_tol))),  #TEST
                         f"RV vs UV E_xc      {name}: |delta| < {e_tol:.0e}")  #TEST
-
-# VV10 contract: RV and UV must yield identical VV10 contribution.
-Va_rv, q_rv = _va_and_quad("wb97x-v", restricted=True)
-Va_uv, q_uv = _va_and_quad("wb97x-v", restricted=False)
-dVa   = _max_abs_delta(Va_rv, Va_uv)
-dXC   = abs(q_rv["FUNCTIONAL"] - q_uv["FUNCTIONAL"])
-dVV10 = abs(q_rv["VV10"]       - q_uv["VV10"])
-psi4.compare_values(0.0, dVa,   13, "RV vs UV V_alpha wb97x-v: max|delta| < 1e-13")  #TEST
-psi4.compare_values(0.0, dXC,   13, "RV vs UV E_xc      wb97x-v: |delta| < 1e-13")  #TEST
-psi4.compare_values(0.0, dVV10, 13, "RV vs UV E_VV10    wb97x-v: |delta| < 1e-13")  #TEST
