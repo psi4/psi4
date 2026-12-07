@@ -1958,8 +1958,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         options.add_double("DFT_BS_RADIUS_ALPHA", 1.0);
         /*- DFT basis cutoff. -*/
         options.add_double("DFT_BASIS_TOLERANCE", 1.0E-12);
-        /*- grid weight cutoff. Disable with -1.0. !expert -*/
-        options.add_double("DFT_WEIGHTS_TOLERANCE", 1.0E-15);
+        /*- Grid points whose nuclear partition (Becke-type) weight is smaller
+        than this are discarded. The partition weight is a dimensionless number
+        between 0 and 1 that does not depend on the grid size. The default,
+        machine epsilon, discards only points that contribute nothing to the
+        integrals. Disable with 0.0. !expert -*/
+        options.add_double("DFT_WEIGHTS_TOLERANCE", 2.220446049250313E-16);
         /*- density cutoff for LibXC. A negative value turns the feature off and LibXC defaults are used. !expert -*/
         options.add_double("DFT_DENSITY_TOLERANCE", -1.0);
         /*- The DFT grid specification, such as SG1.!expert -*/

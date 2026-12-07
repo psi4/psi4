@@ -3729,7 +3729,13 @@ void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
     OrientationMgr std_orientation(molecule_);
     RadialPruneMgr prune(opt);
     NuclearWeightMgr nuc(molecule_, opt.nucscheme);
-    double weightcut = opt.weights_cutoff;
+    // Points whose nuclear partition weight, a dimensionless number in [0, 1],
+    // is below this cutoff are discarded: the region is covered by the grids of
+    // other atoms, and the point contributes nothing to the molecular quadrature.
+    // Unlike the total weight, the partition weight does not depend on the grid
+    // size and is never negative, so the same cutoff means the same thing for
+    // every grid, and points near the nucleus are never discarded.
+    double partitioncut = opt.weights_cutoff;
 
     // RMP: Like, I want to keep this info, yo?
     orientation_ = std_orientation.orientation();
@@ -3817,12 +3823,12 @@ void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
                     MassPoint mp = {r[i] * anggrid[j].x, r[i] * anggrid[j].y, r[i] * anggrid[j].z,
                                     wr[i] * anggrid[j].w};
                     mp = std_orientation.MoveIntoPosition(mp, A);
-                    mp.w *= nuc.computeNuclearWeight(mp, A, stratmannCutoff);
-
-                    if (std::abs(mp.w) > weightcut) {
+                    double partition = nuc.computeNuclearWeight(mp, A, stratmannCutoff);
+                    assert(!std::isnan(partition));
+                    if (partition >= partitioncut) {
+                        mp.w *= partition;
                         atomic_grids_[A].push_back(mp);
                     }
-                    assert(!std::isnan(mp.w));
                 }
             }
         } else {
@@ -3838,11 +3844,12 @@ void MolecularGrid::buildGridFromOptions(MolecularGridOptions const &opt) {
 
             for (int i = 0; i < npts; i++) {
                 MassPoint mp = std_orientation.MoveIntoPosition(sg[i], A);
-                mp.w *= nuc.computeNuclearWeight(mp, A, stratmannCutoff);
-                if (std::abs(mp.w) > weightcut) {
+                double partition = nuc.computeNuclearWeight(mp, A, stratmannCutoff);
+                assert(!std::isnan(partition));
+                if (partition >= partitioncut) {
+                    mp.w *= partition;
                     atomic_grids_[A].push_back(mp);
                 }
-                assert(!std::isnan(mp.w));
             }
         }
     }
