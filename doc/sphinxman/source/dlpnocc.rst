@@ -659,7 +659,9 @@ Practical Advice
   valence truncations. If a non-frozen core computation is requested, all PNOs corresponding to core-core
   or core-virtual pairs have cutoffs scaled by ``T_CUT_PNO_CORE_SCALE`` (default ``1.0e-2``).
 
-* Note that DLPNO does not yet have molecular point group symmetry implemented and will run in C1 symmetry.
+* DLPNO runs in C1. When the driver computes the SCF reference, the SCF calculation may use the molecule's
+  detected point group. The driver then transforms the converged wavefunction to C1 if needed. A reference
+  wavefunction supplied through ``ref_wfn`` must already be in C1.
 
 * At this time, all DLPNO coupled-cluster methods are available only for closed-shell RHF energy computations.
 
