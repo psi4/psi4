@@ -1890,7 +1890,7 @@ found_sigma:
     return frame;
 }
 
-std::shared_ptr<PointGroup> Molecule::find_highest_point_group(double tol) const {
+std::shared_ptr<PointGroup> Molecule::find_highest_point_group(double tol, bool warn) const {
     unsigned char pg_bits = 0;
 
     typedef void (SymmetryOperation::*symm_func)();
@@ -1949,8 +1949,9 @@ std::shared_ptr<PointGroup> Molecule::find_highest_point_group(double tol) const
             for (int g = 0; g < 7; ++g) {
                 if (pg_bits & symm_bit[g]) found_ops += std::string(" ") + names[g];
             }
-            outfile->Printf("  Warning: the symmetry operations found within %.1e (%s ) do not form a group; using %s.\n",
-                            tol, found_ops.c_str(), PointGroup::bits_to_full_name(sub));
+            if (warn)
+                outfile->Printf("  Warning: the symmetry operations found within %.1e (%s ) do not form a group; using %s.\n",
+                                tol, found_ops.c_str(), PointGroup::bits_to_full_name(sub));
             pg_bits = sub;
         }
         break;
@@ -2507,7 +2508,7 @@ void Molecule::set_full_point_group(double zero_tol) {
 
     // Get the D2h point group from Jet and Ed's code: c1 ci c2 cs d2 c2v c2h d2h
     // and ignore the user-specified subgroup in this case.
-    std::shared_ptr<PointGroup> pg = find_highest_point_group(zero_tol);
+    std::shared_ptr<PointGroup> pg = find_highest_point_group(zero_tol, false);
     std::string d2h_subgroup = pg->symbol();
     // std::string d2h_subgroup = point_group()->symbol();
     // outfile->Printf("d2h_subgroup %s \n", d2h_subgroup.c_str());

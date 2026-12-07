@@ -2047,7 +2047,7 @@ class LibmintsMolecule():
 
         # Get the D2h point group from Jet and Ed's code: c1 ci c2 cs d2 c2v c2h d2h
         #   and ignore the user-specified subgroup in this case.
-        pg = self.find_highest_point_group(tol)
+        pg = self.find_highest_point_group(tol, warn=False)
         d2h_subgroup = pg.symbol()
         if verbose > 2:
             print("""  D2h_subgroup                     : %s""" % (self.point_group().symbol()))
@@ -2468,7 +2468,7 @@ class LibmintsMolecule():
         self.PYsymmetry_from_input = pgname.lower()
         self.set_point_group(self.find_point_group())
 
-    def find_highest_point_group(self, tol=DEFAULT_SYM_TOL):
+    def find_highest_point_group(self, tol=DEFAULT_SYM_TOL, warn=True):
         """Find the highest D2h point group from Jet and Ed's code: c1
         ci c2 cs d2 c2v c2h d2h. Ignore the user-specified subgroup in
         this case.
@@ -2531,8 +2531,9 @@ class LibmintsMolecule():
             if sub_bits != pg_bits:
                 names = ['C2(z)', 'C2(y)', 'C2(x)', 'i', 'sigma(xy)', 'sigma(xz)', 'sigma(yz)']
                 found_ops = ' '.join(n for n, b in zip(names, symm_bit) if pg_bits & b)
-                warnings.warn(f"The symmetry operations found within {tol:.1e} ({found_ops}) do not form a group; "
-                              f"using {PointGroup.bits_to_full_name(sub_bits)}.")
+                if warn:
+                    warnings.warn(f"The symmetry operations found within {tol:.1e} ({found_ops}) do not form a group; "
+                                  f"using {PointGroup.bits_to_full_name(sub_bits)}.")
                 pg_bits = sub_bits
             break
 

@@ -81,3 +81,13 @@ def test_near_symmetric_energy_matches_c1():
         e_sym = psi4.energy("scf/sto-3g", molecule=psi4.geometry(_ch4))
         e_c1 = psi4.energy("scf/sto-3g", molecule=psi4.geometry(_ch4 + "symmetry c1"))
     assert e_sym == pytest.approx(e_c1, abs=1.e-9)
+
+
+def test_cpp_warns_once(tmp_path):
+    """The C++ detection prints its warning once per geometry update (full point group stays silent)."""
+    out = tmp_path / "pg.out"
+    psi4.set_output_file(str(out), False)
+    mol = psi4.core.Molecule.from_string(_hf)
+    mol.update_geometry()
+    psi4.set_output_file(str(tmp_path / "rest.out"), False)
+    assert out.read_text().count("do not form a group") == 1
