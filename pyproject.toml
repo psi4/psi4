@@ -20,6 +20,7 @@ dependencies = [
     "qcengine>=0.50.0",
     "scipy",
     "msgpack",
+    "basis-set-exchange",
 ]
 
 [project.scripts]
@@ -52,4 +53,6 @@ exclude = [
     # GauXC is disabled in wheel builds, so its large reference files cannot
     # be exercised by the installed test suite.
     "lib/psi4/tests/test_gauxc_writer/**",
+    "share/psi4/basis/**",
+    "share/psi4/samples/**",
 ]
