@@ -1339,6 +1339,10 @@ void REKS::reks_common_init() {
         reks::GvbDriverConfig gcfg;
         reks::DiisConfig& dcfg = gcfg.diis;
         dcfg.max_vectors       = options_.get_int("DIIS_MAX_VECS");
+        if (dcfg.max_vectors < 1)
+            reks::input_error("DIIS_MAX_VECS must be >= 1 for the REKS GVB-DIIS solver, got " +
+                                  std::to_string(dcfg.max_vectors) + ".",
+                              false);
         dcfg.level_shift       = options_.get_double("REKS_GVB_LEVEL_SHIFT");
         dcfg.cond_angle_filter = options_.get_bool("REKS_DIIS_COND_ANGLE_FILTER");
         dcfg.angle_tol         = options_.get_double("REKS_DIIS_COND_ANGLE_CUTOFF");
