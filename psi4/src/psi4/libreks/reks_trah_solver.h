@@ -191,8 +191,8 @@ class TrustRegionSolver {
         std::vector<double> Hs(N, 0.0);
         C_DGEMV('N', N, N, 1.0, const_cast<double*>(H), N, const_cast<double*>(step), 1, 0.0,
                 Hs.data(), 1);
-        const double gs  = C_DDOT(N, const_cast<double*>(g), 1, const_cast<double*>(step), 1);
-        const double sHs = C_DDOT(N, const_cast<double*>(step), 1, Hs.data(), 1);
+        const double gs  = C_DDOT(N, g, 1, step, 1);
+        const double sHs = C_DDOT(N, step, 1, Hs.data(), 1);
         return -(gs + 0.5 * sHs);
     }
 
