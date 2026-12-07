@@ -34,7 +34,8 @@ def mols():
     }
 
 @uusing("h5py")
-@uusing("gauxc")
+@uusing("bse")
+@uusing("gauxc_cpu")
 @pytest.mark.parametrize( 
     "inp",
     [
