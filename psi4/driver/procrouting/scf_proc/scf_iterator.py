@@ -147,8 +147,11 @@ def scf_initialize(self):
     vbase = self.V_potential()
     if vbase:
         collocation_size = vbase.grid().collocation_size()
-        if vbase.functional().ansatz() >= 1:
-            collocation_size *= 4  # Value + 3 gradients; grid cache never exceeds first-derivative order
+        deriv = vbase.properties()[0].deriv()
+        if deriv == 1:
+            collocation_size *= 4  # Values and first derivatives
+        elif deriv == 2:
+            collocation_size *= 10  # Values, first and second derivatives
     else:
         collocation_size = 0
 

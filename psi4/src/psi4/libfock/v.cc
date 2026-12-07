@@ -738,11 +738,12 @@ void VBase::build_collocation_cache(size_t memory) {
     // Figure out many blocks to skip
 
     size_t collocation_size = grid_->collocation_size();
-    cache_map_deriv_ = point_workers_[0]->deriv();
-    if (cache_map_deriv_ >= 2) {
-        collocation_size *= 10;  // values, gradients and Hessians
-    } else if (cache_map_deriv_ >= 1) {
-        collocation_size *= 4;  // values and gradients
+    const int deriv = point_workers_[0]->deriv();
+    if (deriv == 1) {
+        collocation_size *= 4;  // Values and first derivatives
+    }
+    if (deriv == 2) {
+        collocation_size *= 10;  // Values, first and second derivatives
     }
 
     // Figure out stride as closest whole number to amount we need
@@ -759,7 +760,7 @@ void VBase::build_collocation_cache(size_t memory) {
         return;
     }
 
-    timer_on("V: Collocation cache");
+    cache_map_deriv_ = point_workers_[0]->deriv();
     auto saved_size_rank = std::vector<size_t>(num_threads_, 0);
     auto ncomputed_rank = std::vector<size_t>(num_threads_, 0);
 
@@ -810,7 +811,6 @@ void VBase::build_collocation_cache(size_t memory) {
     if (print_) {
         outfile->Printf("  Cached %.1lf%% of DFT collocation blocks in %.3lf [GiB].\n\n", fraction, gib_saved);
     }
-    timer_off("V: Collocation cache");
 }
 void VBase::prepare_vv10_cache(DFTGrid& nlgrid, SharedMatrix D,
                                std::vector<std::map<std::string, SharedVector>>& vv10_cache,
