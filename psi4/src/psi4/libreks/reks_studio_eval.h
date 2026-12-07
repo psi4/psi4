@@ -38,9 +38,6 @@
 
 namespace psi {
 namespace reks {
-
-class ActiveEriTiles;
-
 namespace studio {
 
 template <typename FonsT>
@@ -311,43 +308,6 @@ inline void eval_weight_mixed_deriv(const BlockPools& bp, int64_t cell_off, int 
         d2C_mixed[cell.p] = acc;
     }
 }
-
-// Off-diagonal SI coupling evaluators (H_ij, S_ij).
-namespace coupling {
-
-// H_ij = <K_i|H|K_j> from the pair's e/fock/lagr/eri channels (FON window fon_win[row.win]); the per-L Fock
-// enters as fock_aa row fock_aa_row[L].
-double eval_pair_H(const PairValues& win,
-                   const FonFactor* fon_pool,
-                   const int* fon_idx,
-                   const int64_t* fon_win,
-                   const FonSlot* slot_pool,
-                   const int* slot_idx,
-                   const Coeff* coeff_pool,
-                   const ValRow* e_val_pool,
-                   const FockIdxPart* fock_idxpart,
-                   const ValRow* fock_valpart,
-                   const int64_t* fock_pack,
-                   const EriIdxPart* eri_idxpart,
-                   const ValRow* eri_valpart,
-                   const int64_t* eri_pack,
-                   const LagrTerm* lagr_row_pool,
-                   const FONSnapshot& fons,
-                   const std::vector<double>& E_L,
-                   const std::vector<int>& fock_aa_row,
-                   const std::vector<double>& fock_aa,
-                   int n_active,
-                   const reks::ActiveEriTiles& active_eri,
-                   const std::vector<double>& lagrangians,
-                   const EvalCtx& ctx);
-
-// S_ij = <K_i|K_j> pure-FON SI overlap over the pair's s channel.
-double eval_pair_S(const IdSpan& s_idx, const FonFactor* fon_pool,
-                   const int* fon_idx, const int64_t* fon_win, const FonSlot* slot_pool,
-                   const int* slot_idx, const Coeff* coeff_pool, const ValRow* s_row_pool,
-                   const FONSnapshot& fons, const EvalCtx& ctx);
-
-}  // namespace coupling
 
 }  // namespace studio
 }  // namespace reks

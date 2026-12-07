@@ -94,6 +94,8 @@ struct Cassette {
     void compute_C_L(int K, const FONSnapshot& fons,
                      std::vector<double>& C_L,
                      const double* fon_cache = nullptr) const;
+    /// Every pool factor's value at fons into out, indexed by pool id (the fon_cache of compute_C_L).
+    void build_fon_cache(const FONSnapshot& fons, std::vector<double>& out) const;
     /// dC_L/dx_g and d2C_L/dx_g^2 within generation gen (x = that generation's
     /// FON). Same output window as compute_C_L; dC, d2C hold >= n_catalog_microstates() entries.
     void compute_weight_derivs(int gen, int K, int g, const FONSnapshot& fons,

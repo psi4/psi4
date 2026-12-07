@@ -44,6 +44,112 @@
 
 namespace psi {
 namespace reks {
+namespace studio {
+namespace coupling {
+namespace {
+
+// Span of window `win` in fon_idx; fon_win is rebased to the bound sector.
+struct FonWindow {
+    int64_t off;
+    int     n;
+};
+inline FonWindow fon_window(const int64_t* fon_win, int64_t win) {
+    return FonWindow{fon_win[win], static_cast<int>(fon_win[win + 1] - fon_win[win])};
+}
+
+// H_{KL} = sum_t c_t * prod_{f in FONs_t} f * X_t over the e/fock/lagr/eri terms of the pair,
+//   X_t in {E_L, (F_a - F_b)_{pq}, W_w, (pq|rs)}.
+// fock_pack / eri_pack entries are (idxpart_id, valpart_id) pairs.
+double eval_pair_H(const Cassette& c,
+                   const PairValues& win,
+                   const int64_t* fock_pack,
+                   const int64_t* eri_pack,
+                   const FONSnapshot& fons,
+                   const std::vector<double>& E_L,
+                   const Reel& reel,
+                   const reks::ActiveEriTiles& active_eri,
+                   const std::vector<double>& lagrangians,
+                   const EvalCtx& ctx) {
+    const FonFactor* const fon_pool = c.fon_pool();
+    const int* const fon_idx = c.fon_idx();
+    const int64_t* const fon_win = c.fon_win();
+    const FonSlot* const slot_pool = c.fon_slot_pool();
+    const int* const slot_idx = c.fon_slot_idx();
+    const Coeff* const coeff_pool = c.coeff_pool();
+    const ValRow* const e_val_pool = c.e_val_pool();
+    const FockIdxPart* const fock_idxpart = c.fock_idxpart();
+    const ValRow* const fock_valpart = c.fock_valpart();
+    const EriIdxPart* const eri_idxpart = c.eri_idxpart();
+    const ValRow* const eri_valpart = c.eri_valpart();
+    const LagrTerm* const lagr_row_pool = c.lagr_row_pool();
+    const int n_active = c.n_active_orbitals();
+
+    double v = 0.0;
+    const int n_e = win.e_pack.n / 2;   // e_pack holds (L, val_id) per element
+    for (int t = 0; t < n_e; ++t) {
+        const int64_t L = win.e_pack[2 * t];
+        const ValRow& e = e_val_pool[win.e_pack[2 * t + 1]];
+        const FonWindow fw = fon_window(fon_win, e.win);
+        v += coeff_pool[e.coeff].coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx)
+               * E_L[L];
+    }
+    for (int t = 0; t < win.fock_idx.n; ++t) {
+        const int64_t id = win.fock_idx[t];
+        const FockIdxPart& ip = fock_idxpart[fock_pack[2 * id]];
+        const ValRow& f = fock_valpart[fock_pack[2 * id + 1]];
+        const FonWindow fw = fon_window(fon_win, f.win);
+        // Active block of F_MO_a - F_MO_b: row = ip.p, column = ip.q, both in active order.
+        const double fval = reel.fock_aa[static_cast<size_t>(reel.fock_aa_row[ip.L]) * n_active * n_active
+                                         + static_cast<size_t>(ip.p) * n_active + ip.q];
+        v += coeff_pool[f.coeff].coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx)
+               * fval;
+    }
+    for (int t = 0; t < win.lagr_idx.n; ++t) {
+        const LagrTerm& w = lagr_row_pool[win.lagr_idx[t]];
+        const FonWindow fw = fon_window(fon_win, w.win);
+        v += coeff_pool[w.coeff].coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx)
+               * lagrangians[w.w];
+    }
+    for (int t = 0; t < win.eri_idx.n; ++t) {
+        const int64_t id = win.eri_idx[t];
+        const EriIdxPart& ip = eri_idxpart[eri_pack[2 * id]];
+        const ValRow& g = eri_valpart[eri_pack[2 * id + 1]];
+        const FonWindow fw = fon_window(fon_win, g.win);
+        v += coeff_pool[g.coeff].coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx)
+               * active_eri.at(ip.p, ip.q, ip.r, ip.s);
+    }
+    return v;
+}
+
+// S_{KL} = sum_t c_t * prod_{f in FONs_t} f over the pure-FON terms of the pair.
+double eval_pair_S(const Cassette& c, const IdSpan& s_idx, const FONSnapshot& fons,
+                   const EvalCtx& ctx) {
+    const FonFactor* const fon_pool = c.fon_pool();
+    const int* const fon_idx = c.fon_idx();
+    const int64_t* const fon_win = c.fon_win();
+    const FonSlot* const slot_pool = c.fon_slot_pool();
+    const int* const slot_idx = c.fon_slot_idx();
+    const Coeff* const coeff_pool = c.coeff_pool();
+    const ValRow* const s_row_pool = c.s_row_pool();
+
+    double v = 0.0;
+    for (int t = 0; t < s_idx.n; ++t) {
+        const ValRow& s = s_row_pool[s_idx[t]];
+        const FonWindow fw = fon_window(fon_win, s.win);
+        v += coeff_pool[s.coeff].coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx);
+    }
+    return v;
+}
+
+}  // namespace
+}  // namespace coupling
+}  // namespace studio
+
 namespace si {
 
 using report::reports;
@@ -106,9 +212,7 @@ void build_hamiltonian(const studio::Reel&                 reel,
 
     // FON factors depend only on the snapshot, not on the config or pair; cache once.
     std::vector<double> fon_cache;
-    studio::build_fon_cache(si_cassette.fon_pool(), si_cassette.n_fon_pool(),
-                            si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
-                            fons, si_cassette.fon_delta(), fon_cache);
+    si_cassette.build_fon_cache(fons, fon_cache);
     const studio::EvalCtx ctx{ si_cassette.fon_delta(), fon_cache.data() };
 
     double* const H_data = H.data();
@@ -144,17 +248,8 @@ void build_hamiltonian(const studio::Reel&                 reel,
 
             const studio::coupling::PairRef pr = si_cassette.pair_ref(p);
             double H_ij = studio::coupling::eval_pair_H(
-                si_cassette.pair_values(p, win_scratch), si_cassette.fon_pool(),
-                si_cassette.fon_idx(), si_cassette.fon_win(),
-                si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
-                si_cassette.coeff_pool(), si_cassette.e_val_pool(),
-                si_cassette.fock_idxpart(), si_cassette.fock_valpart(),
-                packs.fock.data(),
-                si_cassette.eri_idxpart(), si_cassette.eri_valpart(),
-                packs.eri.data(),
-                si_cassette.lagr_row_pool(), fons, E_L,
-                reel.fock_aa_row, reel.fock_aa, si_cassette.n_active_orbitals(),
-                *active_eri, lagrangians, ctx);
+                si_cassette, si_cassette.pair_values(p, win_scratch), packs.fock.data(),
+                packs.eri.data(), fons, E_L, reel, *active_eri, lagrangians, ctx);
 
             // H_ii, H_jj: written by the earlier loop, already final here.
             if (b50_active && pr.sh->has_scaling) {
@@ -187,9 +282,7 @@ void build_overlap(const studio::Reel&      reel,
 
     // FON factors depend only on the snapshot, not on the pair; cache once.
     std::vector<double> fon_cache;
-    studio::build_fon_cache(si_cassette.fon_pool(), si_cassette.n_fon_pool(),
-                            si_cassette.fon_slot_pool(), si_cassette.fon_slot_idx(),
-                            fons, si_cassette.fon_delta(), fon_cache);
+    si_cassette.build_fon_cache(fons, fon_cache);
     const studio::EvalCtx ctx{ si_cassette.fon_delta(), fon_cache.data() };
 
     // One visit per pair; writes are disjoint across iterations.
@@ -207,10 +300,7 @@ void build_overlap(const studio::Reel&      reel,
             // this overlap block (overlap_blocks), so pos_of[j] indexes within this tile.
             if (si_cassette.pair_ref(p).sh->n_s == 0) continue;
             const double S_ij = studio::coupling::eval_pair_S(
-                si_cassette.pair_values(p, win_scratch).s_idx, si_cassette.fon_pool(),
-                si_cassette.fon_idx(), si_cassette.fon_win(), si_cassette.fon_slot_pool(),
-                si_cassette.fon_slot_idx(), si_cassette.coeff_pool(),
-                si_cassette.s_row_pool(), fons, ctx);
+                si_cassette, si_cassette.pair_values(p, win_scratch).s_idx, fons, ctx);
             tile[static_cast<size_t>(S.pos_of[i]) * b + S.pos_of[j]] = S_ij;
             tile[static_cast<size_t>(S.pos_of[j]) * b + S.pos_of[i]] = S_ij;
         }

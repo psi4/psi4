@@ -228,6 +228,10 @@ void Cassette::compute_C_L(int K, const FONSnapshot& fons,
     eval_weight(w.bp, w.row->cell_off, w.row->cell_n, fons, ctx, C_L);
 }
 
+void Cassette::build_fon_cache(const FONSnapshot& fons, std::vector<double>& out) const {
+    studio::build_fon_cache(fon_pool(), n_fon_pool(), fon_slot_pool(), fon_slot_idx(), fons, fon_delta_, out);
+}
+
 void Cassette::compute_weight_derivs(int gen, int K, int g,
                                      const FONSnapshot& fons,
                                      std::vector<double>& dC,
@@ -333,7 +337,11 @@ CallSheet build_call_sheet(const Cassette&              sa_cassette,
     std::set<std::pair<int,int>> eri_set;
     for (const Cassette& e : si_cassettes) {
         add_bitmasks(e.microstates_active, si_bm_set);
-        for (const std::pair<int,int>& p : collect_eri_pairs(e)) eri_set.insert(p);
+        for (DeltaKey d : e.deltas_active) {
+            const DeltaSpec& s = e.delta_spec(d);
+            // K2b_Fock carries the {-1,-1,-1,-1} sentinel; both ERI forms read a tile (k <= l).
+            if (s.kind != DeltaKind::K2b_Fock) eri_set.emplace(std::minmax(s.eri_idx[2], s.eri_idx[3]));
+        }
     }
 
     plan.sa_referenced_bitmask = sorted_unique_from_set(sa_bm_set);

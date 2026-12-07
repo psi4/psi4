@@ -29,10 +29,6 @@
 #include "reks_arch.h"
 #include "reks_layout_hash.h"  // generated: constexpr uint64_t REKS_LAYOUT_HASH
 
-#include "reks_cassette.h"
-#include "reks_studio_eval.h"
-#include "reks_si_types.h"
-
 #include "psi4/libpsi4util/exception.h"
 #include "psi4/libpsi4util/libpsi4util.h"
 #include "psi4/libpsi4util/process.h"
@@ -71,39 +67,6 @@
 namespace psi {
 namespace reks {
 namespace studio {
-
-namespace coupling {
-
-// Span of window `win` in fon_idx; fon_win is rebased to the bound sector.
-struct FonWindow {
-    int64_t off;
-    int     n;
-};
-inline FonWindow fon_window(const int64_t* fon_win, int64_t win) {
-    return FonWindow{fon_win[win], static_cast<int>(fon_win[win + 1] - fon_win[win])};
-}
-
-// Reassemble a Fock row from its two sub-pools, selected by the (idxpart_id,
-// valpart_id) pack entry, with the coefficient resolved through the palette.
-inline FockTerm gather_fock(const FockIdxPart* idxpart, const ValRow* valpart,
-                            const int64_t* pack, const Coeff* coeffs,
-                            const int64_t* fon_win, int64_t t) {
-    const FockIdxPart& ip = idxpart[pack[2 * t]];
-    const ValRow&      vp = valpart[pack[2 * t + 1]];
-    const FonWindow    fw = fon_window(fon_win, vp.win);
-    return FockTerm{ip.L, ip.p, ip.q, coeffs[vp.coeff].coeff, fw.off, fw.n};
-}
-
-inline EriTerm gather_eri(const EriIdxPart* idxpart, const ValRow* valpart,
-                          const int64_t* pack, const Coeff* coeffs,
-                          const int64_t* fon_win, int64_t t) {
-    const EriIdxPart& ip = idxpart[pack[2 * t]];
-    const ValRow&     vp = valpart[pack[2 * t + 1]];
-    const FonWindow   fw = fon_window(fon_win, vp.win);
-    return EriTerm{ip.p, ip.q, ip.r, ip.s, coeffs[vp.coeff].coeff, fw.off, fw.n};
-}
-
-}  // namespace coupling
 
 namespace {
 
@@ -1304,105 +1267,10 @@ std::vector<int> expand_config_token(const Catalog& s, const std::string& token)
     return out;
 }
 
-std::vector<std::pair<int,int>> collect_eri_pairs(const Cassette&  cassette) {
-    std::set<std::pair<int,int>> pairs;
-    for (DeltaKey d : cassette.deltas_active) {
-        const DeltaSpec& s = cassette.delta_spec(d);
-        // K2b_Fock carries the {-1,-1,-1,-1} sentinel; both ERI forms read a tile.
-        if (s.kind == DeltaKind::K2b_Fock) continue;
-        int k = s.eri_idx[2];
-        int l = s.eri_idx[3];
-        if (k > l) std::swap(k, l);
-        pairs.emplace(k, l);
-    }
-    return {pairs.begin(), pairs.end()};
-}
-
 std::vector<LagrangianPair> lagrangian_pairs_view(const Catalog& cat) {
     const LagrangianPair* lp = cat.lagrangian_pairs(cat.base);
     return std::vector<LagrangianPair>(lp, lp + cat.data->n_lagrangian_pairs);
 }
-
-namespace coupling {
-
-// H_{KL} for one SI coupling pair: sum over e/fock/lagr/eri term classes,
-//   each term c_t * prod(FONs_t) * X_t, X_t in {E_L, F_pq, lagrangian, (pq|rs)}.
-double eval_pair_H(const PairValues& win,
-                   const FonFactor* fon_pool,
-                   const int* fon_idx,
-                   const int64_t* fon_win,
-                   const FonSlot* slot_pool,
-                   const int* slot_idx,
-                   const Coeff* coeff_pool,
-                   const ValRow* e_val_pool,
-                   const FockIdxPart* fock_idxpart,
-                   const ValRow* fock_valpart,
-                   const int64_t* fock_pack,
-                   const EriIdxPart* eri_idxpart,
-                   const ValRow* eri_valpart,
-                   const int64_t* eri_pack,
-                   const LagrTerm* lagr_row_pool,
-                   const FONSnapshot& fons,
-                   const std::vector<double>& E_L,
-                   const std::vector<int>& fock_aa_row,
-                   const std::vector<double>& fock_aa,
-                   int n_active,
-                   const reks::ActiveEriTiles& active_eri,
-                   const std::vector<double>& lagrangians,
-                   const EvalCtx& ctx) {
-    double v = 0.0;
-    const int n_e = win.e_pack.n / 2;   // e_pack holds (L, val_id) per element
-    for (int t = 0; t < n_e; ++t) {
-        const int64_t L = win.e_pack[2 * t];
-        const ValRow& e = e_val_pool[win.e_pack[2 * t + 1]];
-        const FonWindow fw = fon_window(fon_win, e.win);
-        v += coeff_pool[e.coeff].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx)
-               * E_L[L];
-    }
-    for (int t = 0; t < win.fock_idx.n; ++t) {
-        const FockTerm f = gather_fock(fock_idxpart, fock_valpart, fock_pack, coeff_pool,
-                                       fon_win, win.fock_idx[t]);
-        // Active block of F_MO_a - F_MO_b: row = f.p, column = f.q, both in active order.
-        const double fval = fock_aa[static_cast<size_t>(fock_aa_row[f.L]) * n_active * n_active
-                                    + static_cast<size_t>(f.p) * n_active + f.q];
-        v += f.coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, f.fon_off, f.fon_n, fons, ctx)
-               * fval;
-    }
-    for (int t = 0; t < win.lagr_idx.n; ++t) {
-        const LagrTerm& w = lagr_row_pool[win.lagr_idx[t]];
-        const FonWindow fw = fon_window(fon_win, w.win);
-        v += coeff_pool[w.coeff].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx)
-               * lagrangians[w.w];
-    }
-    for (int t = 0; t < win.eri_idx.n; ++t) {
-        const EriTerm g = gather_eri(eri_idxpart, eri_valpart, eri_pack, coeff_pool,
-                                     fon_win, win.eri_idx[t]);
-        v += g.coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, g.fon_off, g.fon_n, fons, ctx)
-               * active_eri.at(g.p, g.q, g.r, g.s);
-    }
-    return v;
-}
-
-// S_{KL} for one SI overlap pair: sum over pure-FON terms, each term c_t * prod(FONs_t).
-double eval_pair_S(const IdSpan& s_idx, const FonFactor* fon_pool,
-                   const int* fon_idx, const int64_t* fon_win, const FonSlot* slot_pool,
-                   const int* slot_idx, const Coeff* coeff_pool, const ValRow* s_row_pool,
-                   const FONSnapshot& fons, const EvalCtx& ctx) {
-    double v = 0.0;
-    for (int t = 0; t < s_idx.n; ++t) {
-        const ValRow& s = s_row_pool[s_idx[t]];
-        const FonWindow fw = fon_window(fon_win, s.win);
-        v += coeff_pool[s.coeff].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx);
-    }
-    return v;
-}
-
-}  // namespace coupling
 
 }  // namespace studio
 }  // namespace reks

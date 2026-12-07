@@ -41,8 +41,6 @@ namespace psi {
 namespace reks {
 namespace studio {
 
-struct Cassette;
-
 /// Runtime bound on FON generations n, m, u, v, w, x, y, z (REKS up to (16,16)); not ABI.
 inline constexpr int kMaxGen = 8;
 
@@ -293,20 +291,14 @@ namespace coupling {
 struct ValRow { int64_t win; int coeff; };
 #pragma pack(pop)
 
-// coeff * prod(fons) * (F^alpha_L - F^beta_L)[p, q]
-struct FockTerm{ int L; int p; int q;
-                 double coeff; int64_t fon_off; int fon_n; };
 // coeff * prod(fons) * W[w];  w = lagrangian_pairs index.
 struct LagrTerm{ int64_t win; int coeff; int w; };
-// coeff * prod(fons) * (p,q|r,s)   spatial Mulliken active-orbital ERI.
-struct EriTerm { int p; int q; int r; int s;
-                 double coeff; int64_t fon_off; int fon_n; };
 
-// Index part of a FockTerm's (L, p, q); joined to its ValRow via a
+// Index part (L, p, q) of a Fock term; joined to its ValRow via a
 // (idxpart_id, valpart_id) pack entry.
 struct FockIdxPart { int L; int p; int q; };
 
-// Index part of an EriTerm's (p, q, r, s); joined to its ValRow via a
+// Index part (p, q, r, s) of an ERI term; joined to its ValRow via a
 // (idxpart_id, valpart_id) pack entry.
 struct EriIdxPart { int p; int q; int r; int s; };
 
@@ -737,9 +729,6 @@ std::vector<int> expand_config_token(const Catalog& s, const std::string& token)
 /// Uniform weights vector of length n; each entry = 1.0 / n. Returns empty
 /// vector when n <= 0.
 std::vector<double> uniform_weights(int n);
-
-/// Active ERI pairs (eri_idx[2], eri_idx[3]) of the cassette's K2b/K2c_ERI deltas, k <= l, sorted.
-std::vector<std::pair<int,int>> collect_eri_pairs(const Cassette&   cassette);
 
 /// Owning-vector copy of the catalog's lagrangian_pairs (length n_lagrangian_pairs).
 std::vector<LagrangianPair> lagrangian_pairs_view(const Catalog& cat);
