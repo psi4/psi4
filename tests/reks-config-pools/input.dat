@@ -91,6 +91,15 @@ compare_values(ssr_default[:3], ssr["SSR TOTAL ENERGIES"], 8, "report states")  
 for spelling in (["PPS1", "OSS1", "OSS2"], [0, 1, 2]):
     e_sa, _, _ = reks("h4_converged.npy", {"sa_reks_configs": spelling})
     compare_values(e_sa_ref, e_sa, 10, f"SA {spelling}")  #TEST
+e_sa_alias, _, _ = reks("h4_converged.npy", {"reks_sa_configs": ["PPS1", "OSS1", "OSS2"]})
+compare_values(e_sa, e_sa_alias, 10, "SA REKS_SA_CONFIGS == SA_REKS_CONFIGS")  #TEST
 for label, options in sa_pools.items():
     e_sa, _, _ = reks("h4_converged.npy", options)
     compare_values(e_sa_pool_ref[label], e_sa, 8, f"SA {label}")  #TEST
+
+e_sa_up, _, ssr_up = reks("h4_converged.npy", {"sa_reks_configs": [["PPS1", "OSS1", "OSS2"], ["T_PPS1"]],
+                                               "sa_reks_2spin": [0, 2], "sa_reks_weights": [0.4, 0.25, 0.25, 0.1]})
+e_sa_down, _, ssr_down = reks("h4_converged.npy", {"sa_reks_configs": [["T_PPS1"], ["PPS1", "OSS1", "OSS2"]],
+                                                   "sa_reks_2spin": [2, 0], "sa_reks_weights": [0.1, 0.4, 0.25, 0.25]})
+compare_values(e_sa_up, e_sa_down, 10, "SA 2spin [2, 0] == [0, 2]")  #TEST
+compare_values(ssr_up["SSR TOTAL ENERGIES"], ssr_down["SSR TOTAL ENERGIES"], 10, "SSR 2spin [2, 0] == [0, 2]")  #TEST
