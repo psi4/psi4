@@ -76,7 +76,9 @@ namespace scfgrad {
 
 namespace {
 void check_composite_exchange_derivative(const std::string& scf_type, bool needs_exchange, const std::string& what) {
-    const std::set<std::string> analytic_k_algs;
+    const std::set<std::string> analytic_grad_k_algs;
+    const std::set<std::string> analytic_hess_k_algs;
+    const auto& analytic_k_algs = (what == "Hessian") ? analytic_hess_k_algs : analytic_grad_k_algs;
     const auto plus = scf_type.find('+');
     if (!needs_exchange || plus == std::string::npos || analytic_k_algs.count(scf_type.substr(plus + 1))) return;
     throw PSIEXCEPTION("SCF_TYPE " + scf_type + ": no analytic exchange " + what + " is implemented for the " +

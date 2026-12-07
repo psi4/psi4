@@ -107,7 +107,7 @@ def select_scf_hessian(name, **kwargs):
     type_var, _, mtd_type = method_algorithm_type("scf")
     module = core.get_global_option('QC_MODULE')
 
-    if _composite_k_lacks_derivatives(name):
+    if _composite_k_lacks_derivatives(name, hessian=True):
         func = None
     else:
         func = run_scf_hessian
@@ -2862,9 +2862,11 @@ def run_scf(name, **kwargs):
     return scf_wfn
 
 
-def _composite_k_lacks_derivatives(name):
+def _composite_k_lacks_derivatives(name, hessian=False):
     scf_type = core.get_option("SCF", "SCF_TYPE")
-    analytic_k_algs = set()
+    analytic_grad_k_algs = set()
+    analytic_hess_k_algs = set()
+    analytic_k_algs = analytic_hess_k_algs if hessian else analytic_grad_k_algs
     if "+" not in scf_type or scf_type.split("+")[1] in analytic_k_algs:
         return False
     functional = dft.build_superfunctional(name, True)[0]
