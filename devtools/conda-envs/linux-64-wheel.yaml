@@ -1,0 +1,32 @@
+name: psi4-wheel
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python
+  - python-gil
+  - c-compiler<2
+  - cxx-compiler<2
+  - fortran-compiler<2
+  - sysroot_linux-64=2.28
+  - cmake
+  - ninja
+  - pip
+  - setuptools
+  - packaging
+  - pybind11
+  - eigen
+  - libboost-headers
+  - libint-cxx-devel=*=lite*
+  - libxc-c>=7,<8
+  - gau2grid
+  - blas-devel
+  - libblas=*=*openblas
+  - openblas=0.3.34=pthreads*
+  - numpy
+  - scipy
+  - networkx
+  - pydantic>=2.11,<3
+  - qcelemental>=0.50.4
+  - qcengine>=0.50.0
+  - msgpack-python

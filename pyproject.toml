@@ -49,4 +49,7 @@ PSI4_WHEEL = "ON"
 [tool.scikit-build.overrides.wheel]
 exclude = [
     "lib/psi4/tests/**/output.ref",
+    # GauXC is disabled in wheel builds, so its large reference files cannot
+    # be exercised by the installed test suite.
+    "lib/psi4/tests/test_gauxc_writer/**",
 ]

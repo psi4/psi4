@@ -15,9 +15,6 @@ wheel_dir="${PSI4_WHEEL_DIR:-${repo_root}/wheelhouse}"
 raw_dir="${wheel_dir}/raw"
 repaired_dir="${wheel_dir}/repaired"
 
-rm -rf "${build_dir}" "${raw_dir}" "${repaired_dir}"
-mkdir -p "${raw_dir}" "${repaired_dir}"
-
 if ! command -v auditwheel >/dev/null 2>&1; then
     printf 'auditwheel is required; install it in the build environment.\n' >&2
     exit 1
@@ -30,8 +27,7 @@ fi
 if [[ -n "${PSI4_NATIVE_LIB_DIRS:-}" ]]; then
     export LD_LIBRARY_PATH="${PSI4_NATIVE_LIB_DIRS}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 elif [[ -n "${CONDA_PREFIX:-}" ]]; then
-    # This is only for the build/repair process. The resulting wheel must not
-    # depend on this path at runtime.
+    # Used by the build and auditwheel only; the repaired wheel is relocatable.
     export LD_LIBRARY_PATH="${CONDA_PREFIX}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 fi
 
@@ -39,7 +35,6 @@ fi
 # the system OpenBLAS development installation unless the caller supplies a
 # different root.
 export MATH_ROOT="${PSI4_MATH_ROOT:-/usr}"
-
 cd "${repo_root}"
 openblas_lib="${PSI4_OPENBLAS_LIBRARY:-}"
 if [[ -z "${openblas_lib}" ]]; then
@@ -49,6 +44,12 @@ if [[ ! -f "${openblas_lib}" ]]; then
     printf 'Unable to locate an unversioned OpenBLAS development library.\n' >&2
     exit 1
 fi
+
+if [[ "${PSI4_WHEEL_REUSE_BUILD:-0}" != 1 ]]; then
+    rm -rf "${build_dir}"
+fi
+rm -rf "${raw_dir}" "${repaired_dir}"
+mkdir -p "${raw_dir}" "${repaired_dir}"
 
 # Static-link Conda's C++/GCC runtime so auditwheel can repair manylinux wheels.
 python -m pip wheel -v . \
@@ -66,6 +67,6 @@ python -m pip wheel -v . \
     --wheel-dir="${raw_dir}"
 
 raw_wheel="$(printf '%s\n' "${raw_dir}"/*.whl)"
-auditwheel repair --wheel-dir "${repaired_dir}" --plat auto "${raw_wheel}"
+auditwheel repair --strip -z 9 --wheel-dir "${repaired_dir}" --plat auto "${raw_wheel}"
 
 printf 'Repaired wheel:\n%s\n' "${repaired_dir}"/*.whl

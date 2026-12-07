@@ -386,7 +386,7 @@ def main(argv=None):
 
     # Run the program!
     try:
-        exec(content, globals())
+        exec(content, {**globals(), **locals()})
         psi4.extras._success_flag_ = True
 
     # Capture _any_ python error message
