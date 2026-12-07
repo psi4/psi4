@@ -110,7 +110,7 @@ def _ROHF_orbital_gradient(self, save_fock: bool, max_diis_vectors: int) -> floa
     else:
         return gradient.absmax()
 
-core.RHF.compute_orbital_gradient = _RHF_orbital_gradient
+core.RHF.compute_orbital_gradient = core.REKS.compute_orbital_gradient = _RHF_orbital_gradient
 core.UHF.compute_orbital_gradient = core.CUHF.compute_orbital_gradient = _UHF_orbital_gradient
 core.ROHF.compute_orbital_gradient = _ROHF_orbital_gradient
 

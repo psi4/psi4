@@ -37,9 +37,6 @@ import numpy as np
 from psi4 import core
 
 from ...p4util.exceptions import ValidationError
-from .subclass_methods import _RHF_orbital_gradient
-
-core.REKS.compute_orbital_gradient = _RHF_orbital_gradient
 
 
 _MO_TOKEN_RE = re.compile(r'^(HOMO|LUMO)([+-]\d+)?$')
