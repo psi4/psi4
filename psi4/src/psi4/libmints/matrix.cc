@@ -216,6 +216,16 @@ Matrix::Matrix(const std::string &name, int nirrep, const Dimension &rows, const
     init(rows, cols, name, symmetry);
 }
 
+Matrix::Matrix(const std::string &name, int nirrep, const Dimension &rows, const int *cols, int symmetry)
+    : matrix_(nullptr), nirrep_(nirrep), rowspi_(rows), colspi_(rows.n()), name_(name), symmetry_(symmetry) {
+    if (nirrep != rows.n()) throw PSIEXCEPTION("Matrix irrep count does not match dimensions.");
+    for (int h = 0; h < nirrep; ++h) {
+        if (cols[h] < 0) throw PSIEXCEPTION("Negative Matrix column dimension.");
+        colspi_[h] = cols[h];
+    }
+    alloc();
+}
+
 Matrix::Matrix(dpdfile2 *inFile)
     : rowspi_(inFile->params->nirreps), colspi_(inFile->params->nirreps), name_(inFile->label) {
     global_dpd_->file2_mat_init(inFile);

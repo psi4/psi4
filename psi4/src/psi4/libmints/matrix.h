@@ -264,6 +264,7 @@ class PSI_API Matrix : public std::enable_shared_from_this<Matrix> {
 
     /// Compatibility with callers that supply an explicit irrep count.
     Matrix(const std::string& name, int nirrep, const Dimension& rows, const Dimension& cols, int symmetry = 0);
+    Matrix(const std::string& name, int nirrep, const Dimension& rows, const int* cols, int symmetry = 0);
     Matrix(int nirrep, const Dimension& rows, const Dimension& cols, int symmetry = 0)
         : Matrix("", nirrep, rows, cols, symmetry) {}
 
