@@ -1925,8 +1925,12 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             f(x) = x^(1 - (x+delta)/(2(1+delta))), x = n_p*n_q in [0,1], bridging the closed-shell
             and open-shell limits of each geminal; must be >= 0. Default 0.4. -*/
         options.add_double("REKS_FON_INTERP_DELTA", 0.4);
+        /*- Smallest distance of a FON from its bounds: every FON is held in
+            [REKS_FON_MIN, 2 - REKS_FON_MIN]. A FON pushed against a bound sits there at this
+            distance, which counts as converged. Must lie in (0, 1). Default 1.0e-8. !expert -*/
+        options.add_double("REKS_FON_MIN", 1.0e-8);
         /*- Lower bound pinning every active generation-0 (n-geminal) FON in SA-REKS SCF to
-            [REKS_N_FON, 2 - REKS_FON_MICRO_BOUND_MARGIN], the bound itself clamped to 2 - 1e-8
+            [REKS_N_FON, 2 - REKS_FON_MIN], the bound itself clamped to 2 - REKS_FON_MIN
             with a warning; negative disables. Default -1.0. -*/
         options.add_double("REKS_N_FON", -1.0);
         /*- Generation-1 (m-geminal) FON lower bound; semantics as REKS_N_FON.
@@ -1962,10 +1966,6 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Eigenvalue floor of the FON micro-solver Hessian in line-search mode, below which
             modes are lifted. Default 1e-8. !expert -*/
         options.add_double("REKS_FON_MICRO_MIN_EIGENVALUE", 1e-8);
-        /*- Interior margin of the FON micro-solver box: the solver optimizes FONs over
-            [margin, 2 - margin] rather than the closed [0, 2], a generation floor (REKS_N_FON
-            and siblings) overriding its lower end. Default 1e-8. !expert -*/
-        options.add_double("REKS_FON_MICRO_BOUND_MARGIN", 1e-8);
         /*- Boundary skin of the generation-0 FON multi-start scan: a converged seed whose FONs
             come within this distance of 0 or 2 counts as boundary-trapped and loses to an
             interior minimum. Default 0.05. !expert -*/

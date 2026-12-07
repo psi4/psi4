@@ -636,8 +636,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
                 int idx = blk.offset + k;
                 double fon = ctx.reel.fon_state[blk.s].layers[blk.gen][gem[k]].p;
                 double g_fon_k = gh.g[idx];
-                bool at_upper = (fon >= upper[idx] - 1e-8) && (g_fon_k < 0);
-                bool at_lower = (fon <= lower[idx] + 1e-8) && (g_fon_k > 0);
+                bool at_upper = (fon >= upper[idx] - ctx.fon_min) && (g_fon_k < 0);
+                bool at_lower = (fon <= lower[idx] + ctx.fon_min) && (g_fon_k > 0);
                 if (!at_upper && !at_lower) all_at_boundary = false;
             }
         }
@@ -909,8 +909,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
             int idx = blk.offset + k;
             double fon_k = x_current[idx];
             double g_fon_k = gh.g[idx];
-            bool locked_upper = (fon_k >= upper[idx] - 1e-8) && (g_fon_k < 0);
-            bool locked_lower = (fon_k <= lower[idx] + 1e-8) && (g_fon_k > 0);
+            bool locked_upper = (fon_k >= upper[idx] - ctx.fon_min) && (g_fon_k < 0);
+            bool locked_lower = (fon_k <= lower[idx] + ctx.fon_min) && (g_fon_k > 0);
             if (locked_upper || locked_lower) {
                 gh.g[idx] = 0.0;
                 for (int j = 0; j < N; ++j) {
@@ -937,7 +937,7 @@ void TrahDriver::step(TrahStepContext& ctx) {
                 double fon = x_current[idx];
                 double s_fon = step_result.step[idx];
                 double fon_new = fon + s_fon;
-                if (std::abs(s_fon) < 1e-12 && (fon >= 2.0 - 1e-8 || fon <= 1e-8)) {
+                if (std::abs(s_fon) < 1e-12 && (fon >= 2.0 - ctx.fon_min || fon <= ctx.fon_min)) {
                     outfile->Printf(" %sfon%d=%.4f(clamped,delta=0)", chan.c_str(), k, fon);
                 } else {
                     outfile->Printf(" %sfon%d=%.4f->%.4f(delta=%+.6f)", chan.c_str(), k, fon, fon_new, s_fon);
@@ -1222,8 +1222,8 @@ void TrahDriver::step(TrahStepContext& ctx) {
     }
 
     // fon_post = clamp(fon_pre + step, [0, 2]) per block; the first entry near a bound stops at
-    // fon_bnd_margin from it.
-    constexpr double fon_bnd_margin = 1e-8;
+    // fon_min from it.
+    const double fon_min = ctx.fon_min;
     std::vector<std::vector<double>> fon_pre(blocks.size()), fon_post(blocks.size());
     for (size_t bi = 0; bi < blocks.size(); ++bi) {
         const auto& blk = blocks[bi];
@@ -1234,11 +1234,11 @@ void TrahDriver::step(TrahStepContext& ctx) {
             fon_pre[bi][k] = x_current[blk.offset + k];
             double new_fon = fon_pre[bi][k] + step_result.step[blk.offset + k];
             new_fon = std::max(0.0, std::min(2.0, new_fon));
-            if (new_fon >= 2.0 - fon_bnd_margin && fon_pre[bi][k] < 2.0 - fon_bnd_margin) {
-                new_fon = 2.0 - fon_bnd_margin;
+            if (new_fon >= 2.0 - fon_min && fon_pre[bi][k] < 2.0 - fon_min) {
+                new_fon = 2.0 - fon_min;
             }
-            if (new_fon <= fon_bnd_margin && fon_pre[bi][k] > fon_bnd_margin) {
-                new_fon = fon_bnd_margin;
+            if (new_fon <= fon_min && fon_pre[bi][k] > fon_min) {
+                new_fon = fon_min;
             }
             fon_post[bi][k] = new_fon;
             ctx.reel.fon_state[blk.s].layers[blk.gen][gem[k]] = {new_fon, 2.0 - new_fon};

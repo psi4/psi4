@@ -56,7 +56,8 @@ struct TrahStepContext {
     studio::Reel& reel;
     const std::vector<studio::FonBlock>& fon_blocks;         ///< (s, gen) blocks; offsets are reassigned by the driver
     const std::array<double, studio::kMaxGen>& fon_lower;    ///< REKS_<G>_FON per generation, < 0 = unset
-    SharedMatrix F_gen;                                      ///< generalized Fock at the current MOs
+    double fon_min;                                          ///< REKS_FON_MIN: a FON at a bound sits fon_min from it
+    SharedMatrix F_gen;                                     ///< generalized Fock at the current MOs
     /// Active-MO ERI tiles for the exact H_oo diagnostic; empty skips it.
     const ActiveEriTiles* hess_eri;
     double x_alpha;                                          ///< hybrid exact-exchange coefficient

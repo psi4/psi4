@@ -49,9 +49,12 @@ namespace reks {
 
 using report::reports;
 
-void FonStep::configure(const MicroSolverConfig& cfg, double boundary_skin) {
+void FonStep::configure(const MicroSolverConfig& cfg, double boundary_skin, double fon_min) {
     cfg_ = cfg;
+    cfg_.lower_bound = fon_min;
+    cfg_.upper_bound = 2.0 - fon_min;
     boundary_skin_ = boundary_skin;
+    fon_min_ = fon_min;
 }
 
 void FonStep::relax(FonStepContext& ctx) {
@@ -201,10 +204,9 @@ void FonStep::relax(FonStepContext& ctx) {
         return;
     }
 
-    constexpr double fon_bnd_margin = 1e-8;
-    // Per-generation FON floor: REKS_<G>_FON if set (>= 0), else open lower 1e-8.
+    // Per-generation FON floor: REKS_<G>_FON if set (>= 0), else fon_min_.
     auto fon_lower = [&](int gen) {
-        return ctx.fon_lower[gen] >= 0.0 ? ctx.fon_lower[gen] : 1e-8;
+        return ctx.fon_lower[gen] >= 0.0 ? ctx.fon_lower[gen] : fon_min_;
     };
 
     // gen-0 crossing record, keyed by the aggregate pair position (union of all
@@ -239,8 +241,8 @@ void FonStep::relax(FonStepContext& ctx) {
 
             // Snap to the boundary only on a fresh crossing.
             for (int k = 0; k < Pg; ++k) {
-                if (res.fon[k] >= 2.0 - fon_bnd_margin && x0[k] < 2.0 - fon_bnd_margin)
-                    res.fon[k] = 2.0 - fon_bnd_margin;
+                if (res.fon[k] >= 2.0 - fon_min_ && x0[k] < 2.0 - fon_min_)
+                    res.fon[k] = 2.0 - fon_min_;
                 if (res.fon[k] <= lo && x0[k] > lo)
                     res.fon[k] = lo;
             }

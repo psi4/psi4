@@ -158,6 +158,8 @@ class REKS : public HF {
 
     /// FON lower bound per generation (REKS_<G>_FON): >= 0 confines generation g to [bound, 2], < 0 is off.
     std::array<double, reks::studio::kMaxGen> reks_fon_lower_{};
+    /// REKS_FON_MIN: every FON is held in [reks_fon_min_, 2 - reks_fon_min_].
+    double reks_fon_min_ = 0.0;
 
     /// E_SA / FON iteration trace.
     reks::ConvergenceTrace trace_;
@@ -336,7 +338,7 @@ class REKS : public HF {
 
     std::shared_ptr<VBase> V_potential() const override { return rv_potential_; }
 
-    /// READ guess of the gen-0 FONs of sector s (one per active geminal), clamped 1e-8 inside {0, 2}.
+    /// READ guess of the gen-0 FONs of sector s (one per active geminal), clamped to [REKS_FON_MIN, 2 - REKS_FON_MIN].
     void guess_fon(SharedMatrix fon, int s = 0) {
         if (s >= static_cast<int>(guess_fon_.size())) guess_fon_.resize(s + 1);
         guess_fon_[s] = fon;

@@ -460,8 +460,7 @@ void REKS::guess() {
     }
 
     // READ guess -> reel_.fon_state[s]: gen 0 from guess_fon_[s], gen >= 1 from guess_fon_upper_[s][gen];
-    // FONs clamp into (0, 2), a size mismatch drops that generation.
-    constexpr double fon_bnd_margin = 1e-8;
+    // FONs clamp into [REKS_FON_MIN, 2 - REKS_FON_MIN], a size mismatch drops that generation.
     auto restore_fon_layer = [&](int s, int gen, SharedMatrix& src) {
         if (!src) return;
         const auto& act = sa_cassette_.geminals_active(s, gen);
@@ -486,8 +485,8 @@ void REKS::guess() {
         for (int k = 0; k < n; ++k) {
             double f_raw = (rows == 1) ? Gp[0][k] : Gp[k][0];
             double f = f_raw;
-            if (f > 2.0 - fon_bnd_margin) f = 2.0 - fon_bnd_margin;
-            if (f < 0.0 + fon_bnd_margin) f = 0.0 + fon_bnd_margin;
+            if (f > 2.0 - reks_fon_min_) f = 2.0 - reks_fon_min_;
+            if (f < reks_fon_min_) f = reks_fon_min_;
             // A FON saved at the boundary reloads equal to it; report only real moves.
             const bool clamped = (f != f_raw);
             reel_.fon_state[s].layers[gen][act[k]] = {f, 2.0 - f};
@@ -1329,9 +1328,13 @@ void REKS::reks_common_init() {
     if (reks::delta_interp < 0.0)
         reks::report::input_error("REKS_FON_INTERP_DELTA must be >= 0.", false);
 
+    reks_fon_min_ = options_.get_double("REKS_FON_MIN");
+    if (reks_fon_min_ <= 0.0 || reks_fon_min_ >= 1.0)
+        reks::report::input_error("REKS_FON_MIN must lie in (0, 1).", false);
+
     // Per-generation FON floor from REKS_<G>_FON (G = N/M/U/V/W/X/Y/Z for gen 0..7).
     // floor >= 0 pins generation g FONs to [floor, fon_floor_max]; -1 disables.
-    constexpr double fon_floor_max = 2.0 - 1e-8;
+    const double fon_floor_max = 2.0 - reks_fon_min_;
     for (int gen = 0; gen < reks::studio::kMaxGen; ++gen) {
         char up = static_cast<char>(reks::studio::generation_letter(gen) - 'a' + 'A');
         std::string opt = std::string("REKS_") + up + "_FON";
@@ -1353,10 +1356,8 @@ void REKS::reks_common_init() {
     fon_micro_cfg.max_ls_iter     = options_.get_int   ("REKS_FON_MICRO_LS_MAXITER");
     fon_micro_cfg.convergence_tol = options_.get_double("REKS_FON_MICRO_CONVERGENCE");
     fon_micro_cfg.min_eigenvalue  = options_.get_double("REKS_FON_MICRO_MIN_EIGENVALUE");
-    fon_micro_cfg.lower_bound     = options_.get_double("REKS_FON_MICRO_BOUND_MARGIN");
-    fon_micro_cfg.upper_bound     = 2.0 - fon_micro_cfg.lower_bound;
     fon_step_ = std::make_unique<reks::FonStep>();
-    fon_step_->configure(fon_micro_cfg, options_.get_double("REKS_FON_MICRO_BOUNDARY_SKIN"));
+    fon_step_->configure(fon_micro_cfg, options_.get_double("REKS_FON_MICRO_BOUNDARY_SKIN"), reks_fon_min_);
 
     orbital_guard_.set_adaptive(options_.get_bool("LEVEL_SHIFT_ADAPT"));
 
@@ -2400,7 +2401,7 @@ void REKS::compute_si() {
             // Seed from the sector's SA-converged FON, relax the sector's SI-only
             // geminals, write back into its snapshot; SA geminals keep their value.
             auto post = reks::fon_relax::optimize(
-                union_cassette, sa_cassette_, s, reel_.fon_state[s], reel_.E_L);
+                union_cassette, sa_cassette_, s, reel_.fon_state[s], reel_.E_L, reks_fon_min_);
             reel_.fon_state[s].layers = std::move(post.layers);
         }
         timer_off("REKS: fon_relax");
@@ -3249,6 +3250,7 @@ void REKS::form_C_step(double shift) {
                                   reel_,
                                   fon_blocks_,
                                   reks_fon_lower_,
+                                  reks_fon_min_,
                                   nullptr,
                                   &hess_eri,
                                   functional_->x_alpha(),

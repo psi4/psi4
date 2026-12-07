@@ -49,9 +49,6 @@ namespace {
 
 constexpr double OUTER_TOL = 1e-7;
 
-// scheme>0 C_K has a df_interp singularity at occupancy 2.0 (dC/d2C undefined); 1e-8 < OUTER_TOL.
-constexpr double POSTSCF_UPPER_BOUND = 2.0 - 1e-8;
-
 // Accessors into the generation-indexed snapshot/cassette/DiagDeps storage; name = FON channel label.
 struct SideOps {
     int  gen;
@@ -77,7 +74,7 @@ MicroSolverConfig make_microsolver_config(const Config1DNR& preset,
     mcfg.convergence_tol       = 0.0;
     mcfg.max_step              = preset.max_step;
     mcfg.lower_bound           = preset.lower_bound;
-    mcfg.upper_bound           = POSTSCF_UPPER_BOUND;
+    mcfg.upper_bound           = preset.upper_bound;
     mcfg.boundary_masking      = preset.boundary_masking;
     mcfg.hess_threshold        = preset.hess_threshold;
     mcfg.fallback_fraction     = preset.fallback_fraction;
@@ -197,10 +194,10 @@ double run_nd_group(const studio::Cassette&      si_cassette,
     }
 
     const double lb = preset.lower_bound;
-    const double ub = POSTSCF_UPPER_BOUND;
+    const double ub = preset.upper_bound;
 
-    // Multistart seeds: 2^N corners of [LB, UB]^N plus x_old; no corner sits
-    // at the C_K singularity (see POSTSCF_UPPER_BOUND).
+    // Multistart seeds: 2^N corners of [LB, UB]^N plus x_old; UB < 2 keeps every corner off the
+    // C_K singularity at occupancy 2.
     std::vector<std::vector<double>> seeds;
     const int n_corners = 1 << N;
     seeds.reserve(static_cast<size_t>(n_corners) + 1);
@@ -222,7 +219,7 @@ double run_nd_group(const studio::Cassette&      si_cassette,
         }
         return s;
     };
-    // 8 decimals to resolve FON near POSTSCF_UPPER_BOUND (2.0 - 1e-8).
+    // 8 decimals to resolve FON near the upper bound 2 - REKS_FON_MIN.
     auto fmt_vec = [](const std::vector<double>& v) {
         std::string s;
         char buf[32];
@@ -274,6 +271,7 @@ void optimize_side(const studio::Cassette&      si_cassette,
                    int                        sa_sector,
                    const SideOps&             side,
                    const std::vector<double>& E_L,
+                   double                     fon_min,
                    studio::FONSnapshot&         snap) {
     std::map<int, std::vector<int>> groups;
     // Frozen set = this sector's SA active geminals only; a geminal SA-active in
@@ -287,7 +285,9 @@ void optimize_side(const studio::Cassette&      si_cassette,
     }
     if (groups.empty()) return;
 
+    // Scheme > 0 C_K has a df_interp singularity at occupancy 2 (dC, d2C undefined): UB = 2 - fon_min.
     auto preset = Config1DNR::post_scf_preset();
+    preset.upper_bound = 2.0 - fon_min;
     for (int outer = 0; ; ++outer) {
         double max_delta = 0.0;
         for (const auto& kv : groups) {
@@ -309,12 +309,13 @@ Result optimize(const studio::Cassette&      si_cassette,
                            const studio::Cassette&      sa_cassette,
                            int                        sa_sector,
                            const studio::FONSnapshot&   fons_initial,
-                           const std::vector<double>& E_L) {
+                           const std::vector<double>& E_L,
+                           double                     fon_min) {
     studio::FONSnapshot snap = fons_initial;
     // Each FON generation of the SI cassette is an independent block-coordinate side.
     for (int gen = 0; gen < si_cassette.n_generations(); ++gen) {
         SideOps side{ gen, studio::fon_channel_name(gen, si_cassette.sector()) };
-        optimize_side(si_cassette, sa_cassette, sa_sector, side, E_L, snap);
+        optimize_side(si_cassette, sa_cassette, sa_sector, side, E_L, fon_min, snap);
     }
     return Result{ std::move(snap.layers) };
 }

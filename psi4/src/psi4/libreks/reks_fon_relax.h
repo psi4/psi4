@@ -44,12 +44,13 @@ struct Result {
 };
 
 /// Box-constrained FON minimum of the geminals the SI cassette adds to sector sa_sector's SA set; SA geminals
-/// keep their converged FONs.
+/// keep their converged FONs; upper bound 2 - fon_min (REKS_FON_MIN).
 Result optimize(const studio::Cassette&      si_cassette,
                            const studio::Cassette&      sa_cassette,
                            int                        sa_sector,
                            const studio::FONSnapshot&   fons_initial,
-                           const std::vector<double>& E_L);
+                           const std::vector<double>& E_L,
+                           double                     fon_min);
 
 }  // namespace fon_relax
 }  // namespace reks

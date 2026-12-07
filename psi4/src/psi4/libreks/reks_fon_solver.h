@@ -56,6 +56,7 @@ struct FONObjective {
 
 struct Config1DNR {
     double lower_bound = 0.0;
+    double upper_bound = 2.0;
     double grad_tol = 1e-10;
     double energy_tol_factor = 0.0;
     double hess_threshold = 1e-10;

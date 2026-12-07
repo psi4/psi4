@@ -62,8 +62,9 @@ struct FonStepContext {
 /// (sector, generation) from the current snapshot.
 class FonStep {
    public:
-    /// Micro-solver settings and the boundary skin of the gen-0 multi-start scan.
-    void configure(const MicroSolverConfig& cfg, double boundary_skin);
+    /// Micro-solver settings, the boundary skin of the gen-0 multi-start scan and REKS_FON_MIN; the
+    /// micro-solver box is [fon_min, 2 - fon_min].
+    void configure(const MicroSolverConfig& cfg, double boundary_skin, double fon_min);
 
     /// One relaxation of the FON snapshot from the computed microstate energies.
     void relax(FonStepContext& ctx);
@@ -71,12 +72,14 @@ class FonStep {
    private:
     bool initialized_ = false;         ///< First relax() call seeds the FON
 
-    /// Settings shared by both relax() micro-solves; block-local overrides are the
-    /// per-generation lower bound and the history switch.
+    /// Settings shared by both relax() micro-solves, box [fon_min_, 2 - fon_min_]; block-local
+    /// overrides are the per-generation lower bound and the history switch.
     MicroSolverConfig cfg_;
     /// Distance from a FON bound inside which the gen-0 multi-start scan calls a minimum
     /// boundary-trapped and prefers the interior one.
     double boundary_skin_ = 0.05;
+    /// REKS_FON_MIN: distance from a FON bound at which a FON pushed against it is held.
+    double fon_min_ = 0.0;
 };
 
 }  // namespace reks
