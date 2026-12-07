@@ -32,7 +32,6 @@
 #include "psi4/libmints/typedefs.h"
 #include "psi4/pragma.h"
 
-#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <unordered_map>
@@ -144,10 +143,8 @@ class PointFunctions : public BasisFunctions {
     /// force_compute forces basis function values at points to be re-computed.
     virtual void compute_points(std::shared_ptr<BlockOPoints> block, bool force_compute = true) = 0;
 
-    /// Populate phi (and gradient slots, if ansatz_ >= 1) for `block`, either via cache
-    /// hit or a fresh BasisFunctions::compute_functions call. Skips rho/grad/tau build.
-    /// Use when caller will overwrite point_values per its own density (e.g. REKS
-    /// per-microstate V_xc evaluator).
+    /// Point basis_values_ at the block's collocation, from the cache when one is available
+    /// and force_compute is false, otherwise by computing it. Builds no density quantities.
     void prepare_basis_only(std::shared_ptr<BlockOPoints> block, bool force_compute = false);
 
     // => Accessors <= //
@@ -165,10 +162,9 @@ class PointFunctions : public BasisFunctions {
 
     // => Setters <= //
 
-    /// deriv_ never exceeds 1 regardless of ansatz: second derivatives serve no energy path.
     void set_ansatz(int ansatz) {
         ansatz_ = ansatz;
-        deriv_ = std::min(ansatz, 1);
+        deriv_ = ansatz;
         allocate();
     }
     virtual void set_pointers(SharedMatrix Da_occ_AO) = 0;
@@ -190,7 +186,7 @@ class SAPFunctions : public PointFunctions {
 
     /// Buffer for half-transform
     SharedMatrix temp_;
-    /// Build the half-transform buffer, on first use.
+    /// Build the temporary work arrays, on first use
     void build_temps();
     /// Allocate registers
     void allocate() override;
@@ -225,7 +221,7 @@ class RKSFunctions : public PointFunctions {
     /// Local D matrix
     SharedMatrix D_local_;
 
-    /// Build the half-transform and local-density work arrays, on first use.
+    /// Build the temporary work arrays, on first use
     void build_temps();
     /// Allocate registers
     void allocate() override;
@@ -282,21 +278,10 @@ class UKSFunctions : public PointFunctions {
     /// Local D matrix
     SharedMatrix Db_local_;
 
-    /// Build the half-transform and local-density work arrays, on first use.
+    /// Build the temporary work arrays, on first use
     void build_temps();
     /// Allocate registers
     void allocate() override;
-
-    // => Orbital Collocation <= //
-
-    /// Orbital coefficients, AO
-    SharedMatrix Ca_AO_;
-    /// Orbital coefficients, AO
-    SharedMatrix Cb_AO_;
-    /// Orbital coefficients, local AO
-    SharedMatrix Ca_local_;
-    /// Orbital coefficients, local AO
-    SharedMatrix Cb_local_;
 
    public:
     UKSFunctions(std::shared_ptr<BasisSet> primary, int max_points, int max_functions);
