@@ -969,25 +969,13 @@ void PKMgrYoshimine::prestripe_files() {
     num_iwlbuf += batch_ind_min().size();
     size_t iwlsize_bytes = num_iwlbuf * iwl_int_size_;
     size_t iwlsize = iwlsize_bytes / sizeof(double) + 1;
-    // We need to check whether iwlsize bytes can actually fit
-    // in memory.
-    size_t safemem = memory() * 9 / 10;
-    size_t nrows = iwlsize / safemem;
-    size_t leftover = iwlsize % safemem;
-    safemem = std::min(iwlsize, safemem);
-    if (nrows > 0) {
-        AIO()->zero_disk(iwl_file_J_, IWL_KEY_BUF, nrows, safemem);
-    }
-    AIO()->zero_disk(iwl_file_J_, IWL_KEY_BUF, 1, leftover);
+    zero_disk_bounded(AIO(), iwl_file_J_, IWL_KEY_BUF, iwlsize);
 
     // And we do the same for the file containing K buckets
     // We need at most twice as much IWL buffers since integrals can be
     // pre-sorted in two different buckets for K
     psio()->open(iwl_file_K_, PSIO_OPEN_NEW);
-    if (nrows > 0) {
-        AIO()->zero_disk(iwl_file_K_, IWL_KEY_BUF, 2 * nrows, safemem);
-    }
-    AIO()->zero_disk(iwl_file_K_, IWL_KEY_BUF, 2, leftover);
+    zero_disk_bounded(AIO(), iwl_file_K_, IWL_KEY_BUF, 2 * iwlsize);
 }
 
 void PKMgrYoshimine::prestripe_files_wK() {
