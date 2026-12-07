@@ -337,15 +337,6 @@ class REKS : public HF {
                                std::to_string(size) + ")");
     }
 
-    /// FON pair of geminal g, generation gen, run sector s; throws on an index outside its range.
-    [[nodiscard]] const reks::studio::GeminalFON& fon_at(int g, int gen, int s) const {
-        check_index("REKS FON: gen", gen, reks::studio::kMaxGen);
-        check_index("REKS FON: s", s, static_cast<int>(reel_.fon_state.size()));
-        const auto& layer = reel_.fon_state[s].layers[gen];
-        check_index("REKS FON: g", g, static_cast<int>(layer.size()));
-        return layer[g];
-    }
-
    public:
     REKS(SharedWavefunction ref_wfn, std::shared_ptr<SuperFunctional> functional);
     ~REKS() override;
@@ -378,7 +369,7 @@ class REKS : public HF {
         guess_fon_upper_[s][gen] = fon;
     }
 
-    /// Total microstate count (Catalog basis).
+    /// Microstate count of the catalog over all spin sectors (SA_REKS_EXTRA determinants not included).
     [[nodiscard]] int n_microstates() const {
         return sa_cassette_.n_catalog_microstates();
     }
@@ -396,9 +387,6 @@ class REKS : public HF {
     /// Occupation label of microstate L, e.g. "|a,b,c,a_,b_,d_|" (active MOs a.., beta barred).
     [[nodiscard]] std::string get_microstate_label(int L) const;
 
-    /// f_interp of n-geminal g of run sector s.
-    [[nodiscard]] double get_f_value(int g = 0, int s = 0) const;
-
     /// SI Hamiltonian before diagonalization.
     [[nodiscard]] SharedMatrix SI_hamiltonian() const;
     /// SI eigenvalues (adiabatic state energies).
@@ -407,26 +395,13 @@ class REKS : public HF {
     [[nodiscard]] SharedMatrix SI_coefficients() const;
     [[nodiscard]] SharedMatrix SI_overlap() const;
 
-    /// Bonding-orbital FON of geminal g, generation gen (0=n, 1=m, 2=u, ...), run sector s.
-    [[nodiscard]] double get_fon_p(int g, int gen = 0, int s = 0) const { return fon_at(g, gen, s).p; }
-
-    /// Antibonding-orbital FON of geminal g, generation gen (0=n, 1=m, 2=u, ...), run sector s.
-    [[nodiscard]] double get_fon_q(int g, int gen = 0, int s = 0) const { return fon_at(g, gen, s).q; }
-
     /// Per-spin MO occupations with sector 0's n-FON written onto its active n-geminal orbitals.
     [[nodiscard]] SharedVector occupation_a() const override;
     [[nodiscard]] SharedVector occupation_b() const override { return occupation_a(); }
 
-    [[nodiscard]] double get_lagrangian(int idx) const {
-        const auto& l = reel_.lagrangians;
-        check_index("get_lagrangian: idx", idx, static_cast<int>(l.size()));
-        return l[idx];
-    }
-
     /// E_K = sum_L C_L(K, n) E_L at run sector s's FONs.
     [[nodiscard]] double get_config_energy(int K, int s = 0) const {
         check_index("get_config_energy: K", K, sa_cassette_.n_configs());
-        check_index("get_config_energy: s", s, static_cast<int>(reel_.fon_state.size()));
         std::vector<double> C_K(sa_cassette_.n_catalog_microstates(), 0.0);
         sa_cassette_.compute_C_L(K, reel_.fon_state[s], C_K);
         double E = 0.0;
@@ -435,22 +410,7 @@ class REKS : public HF {
         return E;
     }
 
-    /// Total geminal slots in the catalog (generation-independent).
-    [[nodiscard]] int n_pairs() const { return sa_cassette_.n_geminals(); }
-
-    /// Scheme tag of geminal slot g (0 = SCF-optimized, >0 = post-SCF).
-    [[nodiscard]] int get_n_scheme(int g) const {
-        return (g >= 0 && g < sa_cassette_.n_geminals())
-            ? sa_cassette_.geminal_templates()[g].scheme : -1;
-    }
-
-    /// Total configuration count.
     [[nodiscard]] int n_configs() const { return sa_cassette_.n_configs(); }
-
-    /// Number of Lagrangian elements.
-    [[nodiscard]] int n_lagrangians() const {
-        return sa_cassette_.n_lagrangian_pairs();
-    }
 
     /// Number of doubly-occupied core orbitals (MOs below the active space).
     [[nodiscard]] int get_Ncore() const { return Ncore_; }

@@ -67,7 +67,6 @@ std::string orbital_label(int p) {
 }
 
 std::string microstate_label(const studio::Cassette& sa_cassette, int L) {
-    if (L < 0 || L >= sa_cassette.n_total_microstates()) return "";
     const auto& ms = sa_cassette.microstate(L);
     const int N = sa_cassette.n_active_orbitals();
     std::string s = "|";

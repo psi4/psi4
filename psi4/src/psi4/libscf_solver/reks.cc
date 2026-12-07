@@ -2843,12 +2843,8 @@ const reks::SIResult& REKS::primary_si_result() const {
 }
 
 std::string REKS::get_microstate_label(int L) const {
+    check_index("get_microstate_label: L", L, sa_cassette_.n_total_microstates());
     return reks::report::microstate_label(sa_cassette_, L);
-}
-
-double REKS::get_f_value(int g, int s) const {
-    const auto& fon = fon_at(g, 0, s);
-    return reks::f_interp(fon.p * fon.q, fon_interp_delta_);
 }
 
 SharedMatrix REKS::SI_hamiltonian() const {

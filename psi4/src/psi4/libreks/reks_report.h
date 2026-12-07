@@ -140,7 +140,7 @@ void reset_table_tags();
 std::string orbital_label(int p);
 
 /// Determinant string for global microstate L (catalog then runtime extras),
-/// e.g. "|a,b_|". Returns "" when L is outside [0, n_total_microstates).
+/// e.g. "|a,b_|".
 std::string microstate_label(const studio::Cassette& sa_cassette, int L);
 
 /// Catalog SI config display name for global config index K.

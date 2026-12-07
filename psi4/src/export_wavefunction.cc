@@ -540,35 +540,6 @@ void export_wavefunction(py::module& m) {
         .def("get_microstate_label", &scf::REKS::get_microstate_label,
              "Returns the occupation label of microstate L, e.g. ``|a,b,c,a_,b_,d_|``", "L"_a)
         .def(
-            "get_f_value",
-            [](const scf::REKS& wfn, int pair, std::optional<int> two_s) {
-                return wfn.get_f_value(pair, reks_sector_of_2s(wfn, two_s));
-            },
-            "Returns the interpolating function f(n_p, n_q) of geminal pair (generation-0 FONs) "
-            "in the spin sector two_s = 2S of the run (default: its lowest spin sector)",
-            "pair"_a = 0, "two_s"_a = py::none())
-        // Generation-indexed FON accessors (gen 0=n, 1=m, 2=u, ...; defaults to n, lowest sector).
-        .def(
-            "get_fon_p",
-            [](const scf::REKS& wfn, int pair, int gen, std::optional<int> two_s) {
-                return wfn.get_fon_p(pair, gen, reks_sector_of_2s(wfn, two_s));
-            },
-            "Returns the FON n_p of the nominally doubly occupied orbital of geminal pair, "
-            "generation gen, spin sector two_s = 2S of the run (default: its lowest spin sector)",
-            "pair"_a, "gen"_a = 0, "two_s"_a = py::none())
-        .def(
-            "get_fon_q",
-            [](const scf::REKS& wfn, int pair, int gen, std::optional<int> two_s) {
-                return wfn.get_fon_q(pair, gen, reks_sector_of_2s(wfn, two_s));
-            },
-            "Returns the FON n_q of the nominally empty orbital of geminal pair, generation gen, "
-            "spin sector two_s = 2S of the run (default: its lowest spin sector)",
-            "pair"_a, "gen"_a = 0, "two_s"_a = py::none())
-        .def("get_n_scheme", &scf::REKS::get_n_scheme,
-             "Returns the pairing scheme of geminal g (-1 if g is out of range)", "g"_a)
-        .def("get_lagrangian", &scf::REKS::get_lagrangian, "Returns Lagrangian matrix element by index",
-             "idx"_a)
-        .def(
             "get_config_energy",
             [](const scf::REKS& wfn, int K, std::optional<int> two_s) {
                 return wfn.get_config_energy(K, reks_sector_of_2s(wfn, two_s));
@@ -576,16 +547,11 @@ void export_wavefunction(py::module& m) {
             "Returns the energy of configuration K evaluated in the spin sector two_s = 2S of the run "
             "(default: its lowest spin sector)",
             "K"_a, "two_s"_a = py::none())
-        .def("n_pairs", &scf::REKS::n_pairs,
-             "Returns the number of geminals of the catalogue over all pairing schemes (the index "
-             "range of get_fon_p, get_fon_q, get_f_value and get_n_scheme)")
         .def("n_configs", &scf::REKS::n_configs,
              "Returns the number of configurations of the catalogue over all spin sectors")
         .def("n_microstates", &scf::REKS::n_microstates,
              "Returns the number of microstates of the catalogue over all spin sectors "
              "(SA_REKS_EXTRA determinants not included)")
-        .def("n_sa_microstates", &scf::REKS::n_sa_microstates, "Returns number of SA microstates")
-        .def("n_lagrangians", &scf::REKS::n_lagrangians, "Returns number of Lagrangian elements")
         .def("get_Ncore", &scf::REKS::get_Ncore,
              "Returns number of doubly-occupied core orbitals (MOs below the active space)")
         .def("n_active_orbitals", &scf::REKS::n_active_orbitals,
