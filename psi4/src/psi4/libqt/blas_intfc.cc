@@ -335,33 +335,32 @@ double PSI_API C_DASUM(size_t length, double *x, int inc_x) {
  *               Must be of at least length (1+(N-1)*abs(inc_x).
  * \param inc_x  how many places to skip to get to next element in x
  *
- * @returns the index of the largest absolute value
+ * @returns the zero-based position in x of the largest absolute value;
+ *          0 if length is 0 or inc_x <= 0 (no element selected, as in BLAS)
  *
  * \ingroup QT
  */
 
 size_t C_IDAMAX(size_t length, double *x, int inc_x) {
-    if (length == 0) return 0L;
+    if (length == 0 || inc_x <= 0) return 0L;
 
-    // F_IDAMAX is Fortran BLAS: it returns a 1-based position within the strided
-    // sequence and takes only an int length, so a longer vector is scanned in
-    // chunks of at most INT_MAX elements and the chunk winners compared.
+    // F_IDAMAX takes an int length and returns a one-based position, so scan in
+    // chunks of at most INT_MAX elements and keep the best chunk winner.
+    const size_t stride = static_cast<size_t>(inc_x);
     size_t best = 0L;
     double best_abs = std::fabs(x[0]);
 
     for (size_t done = 0L; done < length;) {
         const size_t remaining = length - done;
-        const size_t chunk = remaining < static_cast<size_t>(INT_MAX) ? remaining
-                                                                     : static_cast<size_t>(INT_MAX);
-        signed int length_s = static_cast<signed int>(chunk);
-        double *x_s = &x[done * static_cast<size_t>(inc_x)];
-        const size_t cand = done + static_cast<size_t>(::F_IDAMAX(&length_s, x_s, &inc_x)) - 1L;
-        const double cand_abs = std::fabs(x[cand * static_cast<size_t>(inc_x)]);
+        signed int chunk =
+            static_cast<signed int>(remaining < static_cast<size_t>(INT_MAX) ? remaining : INT_MAX);
+        const size_t cand = done + static_cast<size_t>(::F_IDAMAX(&chunk, &x[done * stride], &inc_x)) - 1L;
+        const double cand_abs = std::fabs(x[cand * stride]);
         if (cand_abs > best_abs) {
             best_abs = cand_abs;
             best = cand;
         }
-        done += chunk;
+        done += static_cast<size_t>(chunk);
     }
 
     return best;
