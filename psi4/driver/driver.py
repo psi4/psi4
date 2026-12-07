@@ -1565,7 +1565,7 @@ def frequency(name, **kwargs):
         Indicates which symmetry block (:ref:`Cotton <table:irrepOrdering>` ordering) of vibrational
         frequencies to be computed. ``1``, ``'1'``, or ``'a1'`` represents
         :math:`a_1`, requesting only the totally symmetric modes.
-        ``-1`` indicates a full frequency calculation. With |findif__salc_package| ``MOLSYM``,
+        ``-1`` indicates a full frequency calculation. With :term:`SALC_PACKAGE <SALC_PACKAGE (FINDIF)>` ``MOLSYM``,
         the irrep is instead a name (e.g., ``'e'``, ``'t2'``) or 1-based index in MolSym's
         full point group of the molecule.
 
