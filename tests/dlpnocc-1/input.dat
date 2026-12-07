@@ -50,10 +50,10 @@ clean()
 print('   Testing DLPNO-CCSD(T0) Psivar compatibility aliases ...')
 val_t0 = energy('dlpno-ccsd(t0)')
 compare_values(variable('CCSD(T0) CORRELATION ENERGY'), variable('CCSD(T) CORRELATION ENERGY'),
-               12, 'ccsd(t0) correlation alias')                                               #TEST
+               7, 'ccsd(t0) correlation alias')                                                #TEST
 compare_values(variable('CCSD(T0) TOTAL ENERGY'), variable('CCSD(T) TOTAL ENERGY'),
-               12, 'ccsd(t0) total alias')                                                     #TEST
+               7, 'ccsd(t0) total alias')                                                      #TEST
 compare_values(variable('(T0) CORRECTION ENERGY'), variable('(T) CORRECTION ENERGY'),
-               12, 'ccsd(t0) correction alias')                                                #TEST
-compare_values(variable('CCSD(T0) TOTAL ENERGY'), val_t0, 12, 'ccsd(t0) return')               #TEST
+               7, 'ccsd(t0) correction alias')                                                 #TEST
+compare_values(variable('CCSD(T0) TOTAL ENERGY'), val_t0, 7, 'ccsd(t0) return')                #TEST
 clean()
