@@ -300,15 +300,18 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
             f"source basis rebuilt under this run's PUREAM has {old_wfn.basisset().nbf()}; the file "
             "was written with the other PUREAM setting. Use the PUREAM of the source calculation.")
 
+    # Run report of the guess at REKS_REPORT_LEVEL >= 2.
+    level = core.get_option("SCF", "REKS_REPORT_LEVEL")
+    report = core.print_out if level >= 2 else lambda text: None
+
     window = core.get_option('SCF', 'GUESS_ACTIVE_WINDOW')
     if window:
         dest = scf_wfn.get_active_mo_indices()
         swaps = _window_to_swaps(window, dest, old_wfn.nalpha(), Ca_in.coldim()[0])
         _apply_mo_swaps(Ca_in, swaps)
-        if Cb_in is not Ca_in:
-            _apply_mo_swaps(Cb_in, swaps)
-        core.print_out(f"  GUESS READ: active window {list(window)} -> MO columns {dest} "
-                       f"(swaps {swaps})\n")
+        _apply_mo_swaps(Cb_in, swaps)
+        report(f"  GUESS READ: active window {list(window)} -> MO columns {dest} "
+               f"(swaps {swaps})\n")
 
     # Direct copy only when basis name and geometry match.
     same_basis = (old_wfn.basisset().name() == scf_wfn.basisset().name())
@@ -319,11 +322,11 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
 
     # Dispatch on (same basis?, same geometry?, old wfn is REKS?): copy, transport, project, or both.
     if same_basis and same_geometry:
-        core.print_out(f"  Reading orbitals from file {read_filename}, no projection.\n\n")
+        report(f"  Reading orbitals from file {read_filename}, no projection.\n\n")
         pCa, pCb = Ca_in, Cb_in
 
-    elif old_is_reks and same_basis and not same_geometry:
-        core.print_out(
+    elif old_is_reks and same_basis:
+        report(
             f"  Reading orbitals from file {read_filename}, following orbitals to the new\n"
             "  geometry (diabatic transport: fixed MO coefficients + block Lowdin).\n\n")
         core.timer_on("REKS: guess geometry follow")
@@ -334,9 +337,9 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
 
     elif old_is_reks and same_geometry:
         # Pair-preserving Werner projection.
-        core.print_out(
+        report(
             f"  Reading orbitals from file {read_filename}, projecting to new basis.\n")
-        core.print_out("  Computing basis projection from %s to %s\n\n" % (
+        report("  Computing basis projection from %s to %s\n\n" % (
             old_wfn.basisset().name(), scf_wfn.basisset().name()))
         core.timer_on("REKS: guess basis projection")
         pCa = _reks_block_basis_projection(Ca_in, old_wfn, scf_wfn)
@@ -345,7 +348,7 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
 
     elif old_is_reks:
         # Project at old geometry, then transport.
-        core.print_out(
+        report(
             f"  Reading orbitals from file {read_filename}, projecting to new basis then\n"
             "  following to new geometry.\n\n")
         core.timer_on("REKS: guess basis+geometry projection")
@@ -359,23 +362,22 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
 
     else:
         if not same_basis:
-            core.print_out(
+            report(
                 f"  Reading orbitals from file {read_filename}, projecting to new basis.\n")
-            core.print_out("  Computing basis projection from %s to %s\n\n" % (
+            report("  Computing basis projection from %s to %s\n\n" % (
                 old_wfn.basisset().name(), scf_wfn.basisset().name()))
         else:
-            core.print_out(
+            report(
                 f"  Reading orbitals from file {read_filename}, projecting to new geometry.\n")
-            core.print_out(
+            report(
                 "  Same basis name but atoms moved; cross-geometry basis_projection\n"
                 "  (Polly et al., Mol. Phys. 102, 2311 (2004)).\n\n")
-        noccpi_a = old_wfn.nmopi()
-        noccpi_b = old_wfn.nmopi()
-        pCa = scf_wfn.basis_projection(Ca_in, noccpi_a, old_wfn.basisset(), scf_wfn.basisset())
+        nmopi = old_wfn.nmopi()
+        pCa = scf_wfn.basis_projection(Ca_in, nmopi, old_wfn.basisset(), scf_wfn.basisset())
         if old_wfn.same_a_b_orbs():
             pCb = pCa
         else:
-            pCb = scf_wfn.basis_projection(Cb_in, noccpi_b, old_wfn.basisset(), scf_wfn.basisset())
+            pCb = scf_wfn.basis_projection(Cb_in, nmopi, old_wfn.basisset(), scf_wfn.basisset())
 
     scf_wfn.guess_Ca(pCa)
     scf_wfn.guess_Cb(pCb)
@@ -401,18 +403,18 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
                             scf_wfn.guess_fon(fon, s)
                         else:
                             scf_wfn.guess_fon_upper(gen, fon, s)
-                        if core.get_option("SCF", "REKS_REPORT_LEVEL") >= 4:
+                        if level >= 4:
                             fon_flat = fon.to_array().flatten().tolist()
                             core.print_out(
                                 f"  REKS READ: transporting {name} {fon_flat} "
                                 f"from saved wavefunction\n")
             else:
-                core.print_out(
+                report(
                     f"  REKS READ: active space mismatch "
                     f"({old_n_e},{old_n_o}) -> ({new_n_e},{new_n_o}); "
                     f"FON not restored, falling back to default\n")
         else:
-            core.print_out(
+            report(
                 "  REKS READ: saved wavefunction has no FON slot; "
                 "falling back to default (cold-start convergence expected)\n")
 
