@@ -129,12 +129,6 @@ void print_window_values(const OrbitalWindow& window, int iteration, const char*
 /// "[LEVEL_SHIFT] iter=<iteration> <title>" and U[i][j] over the window (rows = old MO, cols = new MO).
 void print_window_overlap(const OrbitalWindow& window, int iteration, const char* title, double** U);
 
-/// REKS input templates for the Python API and the PSithon (.dat) front-ends.
-std::string input_usage_examples();
-
-/// Print detail in a framed banner (with input_usage_examples() if show_usage) and throw PsiException.
-[[noreturn]] void input_error(const std::string& detail, bool show_usage = true);
-
 /// Consume the next table tag "[tagN]" and advance the counter.
 std::string next_table_tag();
 

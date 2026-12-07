@@ -30,6 +30,7 @@
 #include "psi4/libreks/reks_arch.h"
 #include "psi4/libreks/reks_diis_step.h"
 #include "psi4/libreks/reks_fon_solver.h"
+#include "psi4/libreks/reks_input.h"
 #include "psi4/libreks/reks_si.h"
 #include "psi4/libreks/reks_rdm.h"
 #include "psi4/libreks/reks_report.h"
@@ -88,8 +89,8 @@ Data& read_alias(Options& opts,
     const bool p = opts[primary].has_changed();
     const bool a = opts[alias].has_changed();
     if (p && a) {
-        reks::report::input_error("Specify only one of '" + primary + "' and '" + alias +
-                                  "' (both were set).");
+        reks::input_error("Specify only one of '" + primary + "' and '" + alias +
+                          "' (both were set).");
     }
     return a ? opts[alias] : opts[primary];
 }
@@ -102,7 +103,7 @@ std::vector<int> resolve_config_entry(const reks::studio::Catalog& cat,
     if (!bulk.empty()) return bulk;
     const int K = reks::studio::find_config_index(cat, tok);
     if (K < 0)
-        reks::report::input_error(
+        reks::input_error(
             "Unknown REKS config token '" + tok +
             "'. Use the keyword 'full', 'sps', 'single-scheme[:N]', 'mixed-scheme[:N]', "
             "a name pattern with '*' or '?', a config type (" +
@@ -150,7 +151,7 @@ std::vector<int> parse_config_indices(Data& arr, const reks::studio::Catalog& ca
             continue;
         }
         if (!allow_exclude)
-            reks::report::input_error(
+            reks::input_error(
                 "SA_REKS_CONFIGS: '" + tok +
                 "' is not allowed in an SA block, whose weights follow the typed "
                 "order; list the configs the block keeps instead.");
@@ -166,7 +167,7 @@ std::vector<int> parse_config_indices(Data& arr, const reks::studio::Catalog& ca
     }
     for (int K : out)
         if (K < config_start || K >= config_start + config_count)
-            reks::report::input_error(
+            reks::input_error(
                 optname + ": config index (local) " + std::to_string(K - config_start) +
                 " is out of range [0, " + std::to_string(config_count) + ") for " + where + ".");
     return out;
@@ -1333,7 +1334,7 @@ void REKS::reks_common_init() {
 
     report_level_ = options_.get_int("REKS_REPORT_LEVEL");
     if (report_level_ < reks::report::kMinLevel || report_level_ > reks::report::kMaxLevel)
-        reks::report::input_error(
+        reks::input_error(
             "REKS_REPORT_LEVEL must be " + std::to_string(reks::report::kMinLevel) + ".." +
             std::to_string(reks::report::kMaxLevel) + ", got " + std::to_string(report_level_),
             false);
@@ -1347,11 +1348,11 @@ void REKS::reks_common_init() {
 
     fon_interp_delta_ = options_.get_double("REKS_FON_INTERP_DELTA");
     if (fon_interp_delta_ < 0.0)
-        reks::report::input_error("REKS_FON_INTERP_DELTA must be >= 0.", false);
+        reks::input_error("REKS_FON_INTERP_DELTA must be >= 0.", false);
 
     reks_fon_min_ = options_.get_double("REKS_FON_MIN");
     if (reks_fon_min_ <= 0.0 || reks_fon_min_ >= 1.0)
-        reks::report::input_error("REKS_FON_MIN must lie in (0, 1).", false);
+        reks::input_error("REKS_FON_MIN must lie in (0, 1).", false);
 
     // Per-generation FON floor from REKS_<G>_FON (G = N/M/U/V/W/X/Y/Z for gen 0..7).
     // floor >= 0 pins generation g FONs to [floor, fon_floor_max]; -1 disables.
@@ -1383,12 +1384,12 @@ void REKS::reks_common_init() {
     orbital_guard_.set_adaptive(options_.get_bool("LEVEL_SHIFT_ADAPT"));
 
     if (!options_["REKS"].has_changed()) {
-        reks::report::input_error(
+        reks::input_error(
             "REKS active space not specified: set the 'reks' option to [N, M].");
     }
     // Active space [N, M]; spin manifolds come from SA/SI_REKS_2SPIN or the ladder order of nested blocks.
     if (options_["REKS"].size() != 2) {
-        reks::report::input_error(
+        reks::input_error(
             "REKS: the 'reks' option must have exactly 2 elements [N, M], got " +
             std::to_string(options_["REKS"].size()) + ".");
     }
@@ -1396,7 +1397,7 @@ void REKS::reks_common_init() {
     const int reks_M = static_cast<int>(options_["REKS"][1].to_double());
     // Supported: REKS(N,N), N even >= 2, singlet molecule, C1.
     if (reks_N != reks_M || reks_N < 2 || reks_N % 2 != 0 || multiplicity_ != 1 || nirrep_ != 1) {
-        reks::report::input_error(
+        reks::input_error(
             "REKS supports only REKS(N,N) with N even and N >= 2, molecule multiplicity 1 and C1 "
             "symmetry; got reks [" + std::to_string(reks_N) + ", " + std::to_string(reks_M) +
             "], multiplicity " + std::to_string(multiplicity_) + ", " + std::to_string(nirrep_) +
@@ -1405,7 +1406,7 @@ void REKS::reks_common_init() {
     }
 
     if (!reks::studio::variant_supported(reks_N, reks_M)) {
-        reks::report::input_error(
+        reks::input_error(
             "REKS active space [N=" + std::to_string(reks_N) + ", M=" + std::to_string(reks_M) +
             "] is not installed. Installed [N,M] active spaces: " +
             reks::studio::supported_variants_str() + ".");
@@ -1419,13 +1420,13 @@ void REKS::reks_common_init() {
     // require Ncore >= 0 and Ncore + M <= nmo.
     Ncore_ = (nelectron_ - reks_N) / 2;
     if (Ncore_ < 0) {
-        reks::report::input_error(
+        reks::input_error(
             "REKS active space mismatch: active electrons N=" + std::to_string(reks_N) +
             " exceed the molecule's " + std::to_string(nelectron_) +
             " total electrons (implied core orbitals = " + std::to_string(Ncore_) + " < 0).");
     }
     if (Ncore_ + reks_M > nmo_) {
-        reks::report::input_error(
+        reks::input_error(
             "REKS active space does not fit the basis: core (" + std::to_string(Ncore_) +
             ") + active orbitals M=" + std::to_string(reks_M) + " = " +
             std::to_string(Ncore_ + reks_M) + " exceed the " + std::to_string(nmo_) +
@@ -1478,7 +1479,7 @@ void REKS::reks_common_init() {
                 form = d;
                 first_i = i;
             } else if (d != form) {
-                reks::report::input_error(
+                reks::input_error(
                     std::string(optname) + ": mixed nesting depth: element " +
                     std::to_string(first_i) + " has depth " + std::to_string(form) +
                     " but element " + std::to_string(i) + " has depth " +
@@ -1486,7 +1487,7 @@ void REKS::reks_common_init() {
             }
         }
         if (form > max_depth) {
-            reks::report::input_error(
+            reks::input_error(
                 std::string(optname) + ": element " + std::to_string(first_i) +
                 " is nested too deeply (depth " + std::to_string(form) + ", maximum " +
                 std::to_string(max_depth) + " for this option).");
@@ -1499,7 +1500,7 @@ void REKS::reks_common_init() {
     auto parse_2spin = [&](const char* optname, Data& src) {
         const int n = static_cast<int>(src.size());
         if (n == 0) {
-            reks::report::input_error(std::string(optname) +
+            reks::input_error(std::string(optname) +
                 ": set but empty; omit it or list one 2S value per block/group.");
         }
         std::vector<int> labels;
@@ -1507,11 +1508,11 @@ void REKS::reks_common_init() {
         for (int i = 0; i < n; ++i) {
             const int t = static_cast<int>(src[i].to_double());
             if (t < 0) {
-                reks::report::input_error(std::string(optname) +
+                reks::input_error(std::string(optname) +
                     ": entries are 2S >= 0; got " + std::to_string(t) + ".");
             }
             if (!seen.insert(t).second) {
-                reks::report::input_error(std::string(optname) +
+                reks::input_error(std::string(optname) +
                     ": entries must be pairwise distinct; 2S=" + std::to_string(t) +
                     " is repeated.");
             }
@@ -1523,7 +1524,7 @@ void REKS::reks_common_init() {
     auto blob_of_2s = [&](const char* optname, int t) {
         for (int b = 0; b < n_avail; ++b)
             if (catalog_.sector_entry(b).spin2 == t) return b;
-        reks::report::input_error(with_trace(
+        reks::input_error(with_trace(
             std::string(optname) + ": active space [" + std::to_string(reks_N) + ", " +
             std::to_string(reks_M) + "] has no 2S=" + std::to_string(t) +
             " spin sector (available 2S: " + avail_2s_csv() + ")."));
@@ -1538,7 +1539,7 @@ void REKS::reks_common_init() {
         std::set<int> seen;
         for (int K : Ks) {
             if (!seen.insert(K).second) {
-                reks::report::input_error(
+                reks::input_error(
                     "SA_REKS_CONFIGS: duplicate config (local) " + std::to_string(K - start) +
                     " in " + where + " (each config at most once per block).");
             }
@@ -1590,7 +1591,7 @@ void REKS::reks_common_init() {
                 if (n_blocks == 0)
                     msg += " To request the default SA-REKS ensemble of sector 2S = x, OMIT sa_reks_configs "
                            "and set sa_reks_2spin [x].";
-                reks::report::input_error(msg);
+                reks::input_error(msg);
             }
             for (int i = 0; i < n_blocks; ++i) {
                 const int b = blob_of_2s("SA_REKS_2SPIN", sa_labels[i]);
@@ -1602,7 +1603,7 @@ void REKS::reks_common_init() {
             }
         } else {
             if (n_blocks > n_avail) {
-                reks::report::input_error(
+                reks::input_error(
                     "SA_REKS_CONFIGS: active space [" + std::to_string(reks_N) + ", " +
                     std::to_string(reks_M) + "] has " + std::to_string(n_avail) +
                     " spin sectors, got " + std::to_string(n_blocks) + " SA blocks. "
@@ -1621,7 +1622,7 @@ void REKS::reks_common_init() {
         }
     } else if (have_sa_2spin) {
         if (sa_labels.size() != 1) {
-            reks::report::input_error(
+            reks::input_error(
                 "SA_REKS_2SPIN: " + std::to_string(sa_labels.size()) + " labels but "
                 "SA_REKS_CONFIGS is absent (one synthesized default block); a single "
                 "label [x] puts the default SA-REKS ensemble in spin sector 2S = x.");
@@ -1669,7 +1670,7 @@ void REKS::reks_common_init() {
         for (int j = 0; j < static_cast<int>(grp.size()); ++j) {
             Data& cass = grp[j];
             if (!cass.is_array()) {
-                reks::report::input_error(
+                reks::input_error(
                     "SI_REKS_CONFIGS: in the 3-level form, group " + std::to_string(gi) +
                     "'s entry must be a list of SSR pools ([[...], ...]); each pool "
                     "is itself a list of configuration indices or names.");
@@ -1688,13 +1689,13 @@ void REKS::reks_common_init() {
         const int form = probe_form("SI_REKS_CONFIGS", src, 2);
         const int n_elems = static_cast<int>(src.size());
         if (form == 0) {
-            reks::report::input_error(
+            reks::input_error(
                 "SI_REKS_CONFIGS: scalar elements are not SSR pools; use a list of "
                 "pools [[...], ...] (2-level) or groups of pools [[[...]], ...] "
                 "(3-level).");
         }
         if (static_cast<int>(si_labels.size()) > 1 && form == 1) {
-            reks::report::input_error(
+            reks::input_error(
                 "SI_REKS_2SPIN has " + std::to_string(si_labels.size()) + " labels (one per "
                 "SI group), which requires the 3-level SI_REKS_CONFIGS form [[[...]], ...] "
                 "(one group of pools per label); got a 2-level list of pools.");
@@ -1722,7 +1723,7 @@ void REKS::reks_common_init() {
                     if (n_elems == 0)
                         msg += " To request the default SSR pool of sector 2S = x, OMIT "
                                "si_reks_configs and set si_reks_2spin [x].";
-                    reks::report::input_error(msg);
+                    reks::input_error(msg);
                 }
                 for (int i = 0; i < n_elems; ++i) {
                     const int b = blob_of_2s("SI_REKS_2SPIN", si_labels[i]);
@@ -1737,7 +1738,7 @@ void REKS::reks_common_init() {
                 si_implicit_src = &src;  // sector known once the run set is built
             } else {
                 if (n_elems > n_avail) {
-                    reks::report::input_error(
+                    reks::input_error(
                         "SI_REKS_CONFIGS: active space [" + std::to_string(reks_N) + ", " +
                         std::to_string(reks_M) + "] has " + std::to_string(n_avail) +
                         " spin sectors, got " + std::to_string(n_elems) + " SI groups. "
@@ -1757,7 +1758,7 @@ void REKS::reks_common_init() {
         }
     } else if (have_si_2spin) {
         if (si_labels.size() != 1) {
-            reks::report::input_error(
+            reks::input_error(
                 "SI_REKS_2SPIN: " + std::to_string(si_labels.size()) + " labels but "
                 "SI_REKS_CONFIGS is absent (one default SSR pool); a single label [x] "
                 "puts the default SSR pool in spin sector 2S = x.");
@@ -1855,7 +1856,7 @@ void REKS::reks_common_init() {
         for (int i = 0; i < n; ++i) {
             Data& occ = src[i];
             if (static_cast<int>(occ.size()) != 2 * n_active_orb) {
-                reks::report::input_error(
+                reks::input_error(
                     "SA_REKS_EXTRA[" + std::to_string(i) + "]: expected " +
                     std::to_string(2 * n_active_orb) +
                     " occupation entries [alpha(M)|beta(M)] for the M=" +
@@ -1867,7 +1868,7 @@ void REKS::reks_common_init() {
             for (int j = 0; j < 2 * n_active_orb; ++j) {
                 const int v = static_cast<int>(occ[j].to_double());
                 if (v != 0 && v != 1) {
-                    reks::report::input_error(
+                    reks::input_error(
                         "SA_REKS_EXTRA[" + std::to_string(i) + "][" + std::to_string(j) +
                         "] = " + std::to_string(v) + ": occupations must be 0 or 1.");
                 }
@@ -1876,7 +1877,7 @@ void REKS::reks_common_init() {
                 n_e += v;
             }
             if (n_e != n_active_elec) {
-                reks::report::input_error(
+                reks::input_error(
                     "SA_REKS_EXTRA[" + std::to_string(i) + "]: determinant has " +
                     std::to_string(n_e) + " electrons but the active space holds N=" +
                     std::to_string(n_active_elec) + ".");
@@ -1890,7 +1891,7 @@ void REKS::reks_common_init() {
     // weights. Length = n_configs_selected + n_extra; non-negative, sum to 1.
     const int n_pool = static_cast<int>(sa_Ks.size()) + n_extra;
     if (n_pool == 0) {
-        reks::report::input_error(
+        reks::input_error(
             "The REKS SA ensemble is empty: SA_REKS_CONFIGS selected no configurations "
             "and SA_REKS_EXTRA supplied no determinants. The SA ensemble needs at least one.");
     }
@@ -1899,7 +1900,7 @@ void REKS::reks_common_init() {
     if (alias_changed(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS")) {
         Data& src = read_alias(options_, "SA_REKS_WEIGHTS", "REKS_SA_WEIGHTS");
         if (static_cast<int>(src.size()) != n_pool) {
-            reks::report::input_error(
+            reks::input_error(
                 "SA_REKS_WEIGHTS: expected " + std::to_string(n_pool) +
                 " weights (SA_REKS_CONFIGS=" + std::to_string(sa_Ks.size()) +
                 " + SA_REKS_EXTRA=" + std::to_string(n_extra) +
@@ -1911,14 +1912,14 @@ void REKS::reks_common_init() {
         double sum = 0.0;
         for (int i = 0; i < n_pool; ++i) {
             if (all[i] < 0.0) {
-                reks::report::input_error(
+                reks::input_error(
                     "SA_REKS_WEIGHTS[" + std::to_string(i) +
                     "] = " + std::to_string(all[i]) + ": weights must be non-negative.");
             }
             sum += all[i];
         }
         if (std::abs(sum - 1.0) > 1.0e-8) {
-            reks::report::input_error(
+            reks::input_error(
                 "SA_REKS_WEIGHTS: weights sum to " + std::to_string(sum) +
                 ", which differs from 1.0 by more than 1e-8.");
         }
@@ -1955,28 +1956,28 @@ void REKS::reks_common_init() {
     // One report cap per SI cassette, each within its cassette's dimension.
     if (have_si_report) {
         if (si_report.empty()) {
-            reks::report::input_error(
+            reks::input_error(
                 "SI_REKS_REPORT_STATES: set but empty; omit it or list one value per SSR pool.");
         }
         if (si_lists.empty()) {
-            reks::report::input_error(
+            reks::input_error(
                 "SI_REKS_REPORT_STATES: set but the run has no SSR pools.");
         }
         if (si_report.size() != si_lists.size()) {
-            reks::report::input_error(
+            reks::input_error(
                 "SI_REKS_REPORT_STATES: " + std::to_string(si_report.size()) + " value(s) for " +
                 std::to_string(si_lists.size()) +
                 " SSR pool(s); list exactly one per pool.");
         }
         for (size_t i = 0; i < si_report.size(); ++i) {
             if (si_report[i] < 1) {
-                reks::report::input_error(
+                reks::input_error(
                     "SI_REKS_REPORT_STATES: entry " + std::to_string(i) + " is " +
                     std::to_string(si_report[i]) + "; each value must be at least 1.");
             }
             const int dim = static_cast<int>(si_lists[i].size());
             if (si_report[i] > dim) {
-                reks::report::input_error(
+                reks::input_error(
                     "SI_REKS_REPORT_STATES: entry " + std::to_string(i) + " is " +
                     std::to_string(si_report[i]) + " but SSR pool " + std::to_string(i) +
                     " has " + std::to_string(dim) + " configurations.");
@@ -1986,7 +1987,7 @@ void REKS::reks_common_init() {
 
     si_overlap_cutoff_ = options_.get_double("SI_REKS_OVERLAP_CUTOFF");
     if (!(si_overlap_cutoff_ > 0.0)) {
-        reks::report::input_error(
+        reks::input_error(
             "SI_REKS_OVERLAP_CUTOFF is " + std::to_string(si_overlap_cutoff_) +
             "; it must be positive (relative cutoff on the SI overlap eigenvalues, default 1e-10).", false);
     }
@@ -2047,7 +2048,7 @@ void REKS::reks_common_init() {
         gcfg.maxiter              = options_.get_int("MAXITER");
         gcfg.gate_streak          = options_.get_int("REKS_GVB_GATE_STREAK");
         if (gcfg.gate_streak < 1)
-            reks::report::input_error("REKS_GVB_GATE_STREAK must be >= 1.", false);
+            reks::input_error("REKS_GVB_GATE_STREAK must be >= 1.", false);
         gcfg.orbital_formulation  = (options_.get_str("REKS_DIIS_FORMULATION") == "ORBITAL");
         gcfg.cfm_activation_gorb  = options_.get_double("REKS_DIIS_CFM_ACTIVATION_GORB");
         gvb_ = std::make_unique<reks::GvbDiisDriver>();
