@@ -701,12 +701,9 @@ void Matrix::set_block(const Slice &rows, const Slice &cols, const Matrix& block
 void set_block(Slice rows, Slice cols, SharedMatrix block);
 
 double *Matrix::to_lower_triangle() const {
-    int sizer = 0, sizec = 0;
-    for (int h = 0; h < nirrep_; ++h) {
-        sizer += rowspi_[h];
-        sizec += colspi_[h ^ symmetry_];
-    }
-    if (sizer != sizec) return nullptr;
+    const size_t sizer = nrow();
+    if (sizer != ncol()) return nullptr;
+    if (sizer >= MAX_IOFF) throw PSIEXCEPTION("Matrix::to_lower_triangle exceeds the packed index table.");
 
     auto *tri = new double[ioff[sizer]];
     double **temp = to_block_matrix();
@@ -716,41 +713,34 @@ double *Matrix::to_lower_triangle() const {
 }
 
 double **Matrix::to_block_matrix() const {
-    int sizer = 0, sizec = 0;
-    for (int h = 0; h < nirrep_; ++h) {
-        sizer += rowspi_[h];
-        sizec += colspi_[h ^ symmetry_];
-    }
+    const size_t sizer = nrow(), sizec = ncol();
+    if (!sizer || !sizec) return nullptr;
+    if (sizer > std::numeric_limits<size_t>::max() / sizeof(double) / sizec)
+        throw PSIEXCEPTION("Matrix::to_block_matrix exceeds the maximum allocation size.");
 
-    std::vector<int> col_offset(nirrep_);
-    col_offset[0] = 0;
+    std::vector<size_t> col_offset(nirrep_);
     for (int h = 1; h < nirrep_; ++h) {
         col_offset[h] = col_offset[h - 1] + colspi_[h - 1];
     }
 
     double **temp = block_matrix(sizer, sizec);
-    int offsetr = 0, offsetc = 0;
+    size_t offsetr = 0;
     for (int h = 0; h < nirrep_; ++h) {
-        offsetc = col_offset[h ^ symmetry_];
-        for (int i = 0; i < rowspi_[h]; ++i) {
-            for (int j = 0; j < colspi_[h ^ symmetry_]; ++j) {
+        const size_t offsetc = col_offset[h ^ symmetry_];
+        for (size_t i = 0; i < rowspi_[h]; ++i) {
+            for (size_t j = 0; j < colspi_[h ^ symmetry_]; ++j) {
                 temp[i + offsetr][j + offsetc] = matrix_[h][i][j];
             }
         }
         offsetr += rowspi_[h];
-        //        offsetc += colspi_[h^symmetry_];
     }
 
     return temp;
 }
 
 SharedMatrix Matrix::to_block_sharedmatrix() const {
-    int sizer = 0, sizec = 0;
-    for (int h = 0; h < nirrep_; ++h) {
-        sizer += rowspi_[h];
-        sizec += colspi_[h ^ symmetry_];
-    }
-    auto ret = std::make_shared<Matrix>(name_ + " Block Copy", sizer, sizec);
+    auto ret = std::make_shared<Matrix>(name_ + " Block Copy", nrow(), ncol());
+    if (!ret->size()) return ret;
     double **temp = to_block_matrix();
     ret->set(temp, 0);
     free_block(temp);
@@ -2870,7 +2860,7 @@ void Matrix::write_to_dpdbuf4(dpdbuf4 *outBuf) {
 
 void Matrix::save(const std::string &filename, bool append, bool saveLowerTriangle, bool saveSubBlocks) {
     static const char *str_block_format = "%3d %3d %3d %16.16f\n";
-    static const char *str_full_format = "%3d %3d %16.16f\n";
+    static const char *str_full_format = "%3zu %3zu %16.16f\n";
 
     // We can only save lower triangle if symmetry_ if 0
     if (symmetry_ && saveLowerTriangle)
@@ -2882,29 +2872,22 @@ void Matrix::save(const std::string &filename, bool append, bool saveLowerTriang
     printer->Printf("symmetry %d\n", symmetry_);
 
     if (saveSubBlocks == false) {
-        // Convert the matrix to a full matrix
+        const size_t sizer = nrow(), sizec = ncol();
         double **fullblock = to_block_matrix();
-
-        // Need to know the size
-        int sizer = 0, sizec = 0;
-        for (int h = 0; h < nirrep_; ++h) {
-            sizer += rowspi_[h];
-            sizec += colspi_[h ^ symmetry_];
-        }
 
         if (saveLowerTriangle) {
             // Count the number of non-zero element
-            int count = 0;
-            for (int i = 0; i < sizer; ++i) {
-                for (int j = 0; j <= i; ++j) {
+            size_t count = 0;
+            for (size_t i = 0; i < sizer; ++i) {
+                for (size_t j = 0; j <= i; ++j) {
                     if (std::fabs(fullblock[i][j]) > 1.0e-12) {
                         count++;
                     }
                 }
             }
-            printer->Printf("%5d\n", count);
-            for (int i = 0; i < sizer; ++i) {
-                for (int j = 0; j <= i; ++j) {
+            printer->Printf("%5zu\n", count);
+            for (size_t i = 0; i < sizer; ++i) {
+                for (size_t j = 0; j <= i; ++j) {
                     if (std::fabs(fullblock[i][j]) > 1.0e-12) {
                         printer->Printf(str_full_format, i, j, fullblock[i][j]);
                     }
@@ -2912,24 +2895,24 @@ void Matrix::save(const std::string &filename, bool append, bool saveLowerTriang
             }
         } else {
             // Count the number of non-zero element
-            int count = 0;
-            for (int i = 0; i < sizer; ++i) {
-                for (int j = 0; j < sizec; ++j) {
+            size_t count = 0;
+            for (size_t i = 0; i < sizer; ++i) {
+                for (size_t j = 0; j < sizec; ++j) {
                     if (std::fabs(fullblock[i][j]) > 1.0e-12) {
                         count++;
                     }
                 }
             }
-            printer->Printf("%5d\n", count);
-            for (int i = 0; i < sizer; ++i) {
-                for (int j = 0; j < sizec; ++j) {
+            printer->Printf("%5zu\n", count);
+            for (size_t i = 0; i < sizer; ++i) {
+                for (size_t j = 0; j < sizec; ++j) {
                     if (std::fabs(fullblock[i][j]) > 1.0e-12) {
                         printer->Printf(str_full_format, i, j, fullblock[i][j]);
                     }
                 }
             }
         }
-        linalg::detail::free(fullblock);
+        free_block(fullblock);
     } else {
         if (saveLowerTriangle) {
             // Count the number of non-zero elements
@@ -3407,16 +3390,16 @@ SharedMatrix horzcat(const std::vector<SharedMatrix> &mats) {
     for (int h = 0; h < nirrep; ++h) {
         if (mats[0]->rowspi()[h] == 0 || colspi[h] == 0) continue;
         double **catp = cat->pointer(h);
-        int offset = 0;
-        int rows = mats[0]->rowspi()[h];
+        size_t offset = 0;
+        size_t rows = mats[0]->rowspi()[h];
         for (size_t a = 0; a < mats.size(); ++a) {
-            int cols = mats[a]->colspi()[h];
+            size_t cols = mats[a]->colspi()[h];
             if (cols == 0) continue;
 
             double **Ap = mats[a]->pointer(h);
 
-            for (int col = 0; col < cols; ++col) {
-                C_DCOPY(rows, &Ap[0][col], cols, &catp[0][col + offset], colspi[h]);
+            for (size_t row = 0; row < rows; ++row) {
+                std::copy_n(Ap[row], cols, catp[row] + offset);
             }
 
             offset += cols;
@@ -3453,15 +3436,15 @@ SharedMatrix vertcat(const std::vector<SharedMatrix> &mats) {
     for (int h = 0; h < nirrep; ++h) {
         if (mats[0]->colspi()[h] == 0 || rowspi[h] == 0) continue;
         double **catp = cat->pointer(h);
-        int offset = 0;
-        int cols = mats[0]->colspi()[h];
+        size_t offset = 0;
+        size_t cols = mats[0]->colspi()[h];
         for (size_t a = 0; a < mats.size(); ++a) {
-            int rows = mats[a]->rowspi()[h];
+            size_t rows = mats[a]->rowspi()[h];
             if (rows == 0) continue;
 
             double **Ap = mats[a]->pointer(h);
 
-            for (int row = 0; row < rows; ++row) {
+            for (size_t row = 0; row < rows; ++row) {
                 ::memcpy((void *)catp[row + offset], (void *)Ap[row], sizeof(double) * cols);
             }
 

@@ -71,6 +71,20 @@ def test_disk_diis_vector_round_trip(dims):
         manager.delete_diis_file()
 
 
+def test_disk_diis_extrapolate():
+    from psi4.driver.procrouting.diis import DIIS, StoragePolicy
+
+    manager = DIIS(2, "vector extrapolation", storage_policy=StoragePolicy.OnDisk)
+    try:
+        for error, target in [([1., 0.], [2., 4.]), ([0., 1.], [6., 0.])]:
+            manager.add_entry({"error": [Vector.from_list(error)], "target": [Vector.from_list(target)]})
+        result = Vector(2)
+        manager.extrapolate(result)
+        np.testing.assert_allclose(result.np, [4., 2.])
+    finally:
+        manager.delete_diis_file()
+
+
 def check_block_vec(v, exp_nirrep, exp_d, exp_name=None):
     assert v.nirrep() == exp_nirrep
     assert v.dimpi() == exp_d

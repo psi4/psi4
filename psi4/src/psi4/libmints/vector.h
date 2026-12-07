@@ -113,8 +113,10 @@ class IrreppedVector {
 
     void alloc(const Dimension& dims) {
         if (dims.n() > std::numeric_limits<int>::max()) throw PSIEXCEPTION("Too many Vector irreps.");
-        v_.assign(dims.sum(), T{});
-        dimpi_ = dims;
+        Dimension shape = dims;
+        vector_.reserve(shape.n());
+        v_.assign(shape.sum(), T{});
+        dimpi_ = std::move(shape);
         assign_pointer_offsets();
     }
 

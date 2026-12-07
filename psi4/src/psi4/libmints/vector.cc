@@ -45,14 +45,13 @@ namespace psi {
 void Vector::gemv(bool transa, double alpha, const Matrix& A, const Vector& X, double beta) {
     char trans = transa ? 't' : 'n';
 
-    // Matrix block dimensions are still int-sized.
-    if ((nirrep() == 1 && size() > std::numeric_limits<int>::max()) ||
-        (X.nirrep() == 1 && X.size() > std::numeric_limits<int>::max()))
-        throw PSIEXCEPTION("Vector::gemv: a flat vector above INT_MAX cannot match a Matrix block.");
-
-    for (int h = 0; h < nirrep(); ++h) {
-        C_DGEMV(trans, A.rowspi(h), A.colspi(h), alpha, A.get_pointer(h), A.colspi(h), &(X.vector_[h][0]), 1, beta,
-                &(vector_[h][0]), 1);
+    for (int h = 0; h < A.nirrep(); ++h) {
+        const int k = h ^ A.symmetry();
+        const int m = A.rowspi().int_block(h), n = A.colspi().int_block(k);
+        const int x = transa ? h : k, y = transa ? k : h;
+        if (X.dim(x) < (transa ? m : n) || dim(y) < (transa ? n : m))
+            throw PSIEXCEPTION("Vector::gemv: vector block is too small for the matrix block.");
+        C_DGEMV(trans, m, n, alpha, A.get_pointer(h), n, X.vector_[x], 1, beta, pointer(y), 1);
     }
 }
 
