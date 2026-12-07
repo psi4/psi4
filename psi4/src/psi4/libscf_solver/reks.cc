@@ -541,50 +541,74 @@ void REKS::finalize() {
 
     if (gvb_) report_convergence_quality();
 
-    // FONs per generation, active-space metadata and "REKS N SECTORS"; sector 0 keeps unqualified names,
-    // s > 0 prefixes "SECTOR s ".
-    set_scalar_variable("REKS N SECTORS", static_cast<double>(sa_cassette_.n_sectors()));
-    for (int s = 0; s < sa_cassette_.n_sectors(); ++s) {
-        for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen) {
-            const auto& act = sa_cassette_.geminals_active(s, gen);
-            const int n = static_cast<int>(act.size());
-            if (n == 0) continue;
-            const std::string base =
-                reks::report::sector_psivar_name(s, reks::studio::fon_array_name(gen));
-            auto fon_mat  = std::make_shared<Matrix>(base, 1, n);
-            auto fon_meta = std::make_shared<Matrix>(base + " META", 3, n);
-            for (int k = 0; k < n; ++k) {
-                const int g = act[k];
-                const auto& tmpl = sa_cassette_.geminal_templates()[g];
-                fon_mat->set(0, k, reel_.fon_state[s].layers[gen][g].p);
-                fon_meta->set(0, 0, k, static_cast<double>(tmpl.scheme));
-                fon_meta->set(0, 1, k, static_cast<double>(tmpl.orbitals[0]));
-                fon_meta->set(0, 2, k, static_cast<double>(tmpl.orbitals[1]));
-            }
-            set_array_variable(base, fon_mat);
-            set_array_variable(base + " META", fon_meta);
-        }
-    }
-    set_scalar_variable("REKS N ACTIVE ELECTRONS",
+    // Wavefunction variables with names built in libreks (n = root, k = cassette, s = run spin sector,
+    // g = FON generation letter M, U, V, W, X, Y, Z); "(IN CASSETTE k)" / "(IN SPIN SECTOR s)" names
+    // are also set unqualified for k = 0 / s = 0, except the bulk arrays.
+    /*- Process::environment.arrays["SA-REKS FON"] -*/
+    /*- Process::environment.arrays["SA-REKS FON (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SA-REKS FON GEMINALS"] -*/
+    /*- Process::environment.arrays["SA-REKS FON GEMINALS (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SA-REKS g FON"] -*/
+    /*- Process::environment.arrays["SA-REKS g FON (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SA-REKS g FON GEMINALS"] -*/
+    /*- Process::environment.arrays["SA-REKS g FON GEMINALS (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SSR FON"] -*/
+    /*- Process::environment.arrays["SSR FON (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SSR FON GEMINALS"] -*/
+    /*- Process::environment.arrays["SSR FON GEMINALS (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SSR g FON"] -*/
+    /*- Process::environment.arrays["SSR g FON (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SSR g FON GEMINALS"] -*/
+    /*- Process::environment.arrays["SSR g FON GEMINALS (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.globals["SSR ROOT n TOTAL ENERGY"] -*/
+    /*- Process::environment.globals["SSR ROOT n (IN CASSETTE k) TOTAL ENERGY"] -*/
+    /*- Process::environment.arrays["SSR TOTAL ENERGIES"] -*/
+    /*- Process::environment.arrays["SSR TOTAL ENERGIES (IN CASSETTE k)"] -*/
+    /*- Process::environment.globals["SSR ROOT 0 -> ROOT n EXCITATION ENERGY"] -*/
+    /*- Process::environment.globals["SSR ROOT 0 (IN CASSETTE k) -> ROOT n (IN CASSETTE k) EXCITATION ENERGY"] -*/
+    /*- Process::environment.arrays["SSR ROOT n DIPOLE"] -*/
+    /*- Process::environment.arrays["SSR ROOT n (IN CASSETTE k) DIPOLE"] -*/
+    /*- Process::environment.arrays["SSR ROOT 0 -> ROOT n ELECTRIC TRANSITION DIPOLE MOMENT (LEN)"] -*/
+    /*- Process::environment.arrays["SSR ROOT 0 (IN CASSETTE k) -> ROOT n (IN CASSETTE k) ELECTRIC TRANSITION DIPOLE MOMENT (LEN)"] -*/
+    /*- Process::environment.arrays["SSR ELECTRIC TRANSITION DIPOLE MOMENTS (LEN)"] -*/
+    /*- Process::environment.arrays["SSR ELECTRIC TRANSITION DIPOLE MOMENTS (LEN) (IN CASSETTE k)"] -*/
+    /*- Process::environment.globals["SSR ROOT 0 -> ROOT n OSCILLATOR STRENGTH (LEN)"] -*/
+    /*- Process::environment.globals["SSR ROOT 0 (IN CASSETTE k) -> ROOT n (IN CASSETTE k) OSCILLATOR STRENGTH (LEN)"] -*/
+    /*- Process::environment.arrays["SSR OSCILLATOR STRENGTHS (LEN)"] -*/
+    /*- Process::environment.arrays["SSR OSCILLATOR STRENGTHS (LEN) (IN CASSETTE k)"] -*/
+    /*- Process::environment.arrays["SSR ROOT n NATURAL OCCUPATIONS"] -*/
+    /*- Process::environment.arrays["SSR ROOT n (IN CASSETTE k) NATURAL OCCUPATIONS"] -*/
+    /*- Process::environment.arrays["SSR ROOT n (IN CASSETTE k) NATURAL ORBITALS"] -*/
+    /*- Process::environment.arrays["SSR ROOT n (IN CASSETTE k) ACTIVE NATURAL ORBITALS"] -*/
+    /*- Process::environment.arrays["SSR ACTIVE 1-RDMS (IN CASSETTE k)"] -*/
+    /*- Process::environment.arrays["SSR CONFIGURATION 1-RDMS SPARSE (IN CASSETTE k)"] -*/
+    /*- Process::environment.arrays["SSR CONFIGURATION COEFFICIENTS (IN CASSETTE k)"] -*/
+    /*- Process::environment.arrays["SSR CONFIGURATION HAMILTONIAN (IN CASSETTE k)"] -*/
+    /*- Process::environment.arrays["SSR CONFIGURATION OVERLAP SPARSE (IN CASSETTE k)"] -*/
+
+    // SA-REKS FONs per run spin sector and generation, active-space metadata.
+    set_scalar_variable("REKS SPIN SECTORS", static_cast<double>(sa_cassette_.n_sectors()));
+    for (int s = 0; s < sa_cassette_.n_sectors(); ++s)
+        for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen)
+            reks::properties::register_fon_wfn_variables(*this, "SA-REKS", sa_cassette_, s, gen,
+                                                         sa_cassette_.geminals_active(s, gen),
+                                                         reel_.fon_state[s]);
+    set_scalar_variable("REKS ACTIVE ELECTRONS",
                         static_cast<double>(sa_cassette_.n_electrons()));
-    set_scalar_variable("REKS N ACTIVE ORBITALS",
+    set_scalar_variable("REKS ACTIVE ORBITALS",
                         static_cast<double>(sa_cassette_.n_active_orbitals()));
-    set_scalar_variable("REKS SCHEME",
+    set_scalar_variable("REKS INACTIVE ORBITALS", static_cast<double>(Ncore_));
+    set_scalar_variable("REKS PAIRING SCHEME",
                         static_cast<double>(sa_cassette_.scheme()));
-    set_scalar_variable("REKS G",
-                        static_cast<double>(sa_cassette_.n_orbitals_per_geminal()));
-    // W_PPS only exists for catalogs that carry a PPS1 config (S=0 sectors).
-    const int k_pps = reks::studio::find_config_index(catalog_, "PPS1");
-    if (k_pps >= 0)
-        set_scalar_variable("REKS W_PPS", sa_cassette_.w_configs[k_pps]);
+    set_scalar_variable("SA-REKS TOTAL ENERGY", energies_["REKS SA"]);
     if (!sa_cassette_.K_weights.empty()) {
         const auto& saw = sa_cassette_.K_weights;
-        auto saw_mat = std::make_shared<Matrix>("REKS SA_WEIGHTS", 1,
+        auto saw_mat = std::make_shared<Matrix>("SA-REKS WEIGHTS", 1,
                                                 static_cast<int>(saw.size()));
         for (size_t i = 0; i < saw.size(); ++i) {
             saw_mat->set(0, static_cast<int>(i), saw[i]);
         }
-        set_array_variable("REKS SA_WEIGHTS", saw_mat);
+        set_array_variable("SA-REKS WEIGHTS", saw_mat);
     }
     if (reports(4)) {
         outfile->Printf("  REKS SAVE: persisted FON vectors and active-space metadata (");
@@ -596,19 +620,16 @@ void REKS::finalize() {
     }
 
     if (!si_cassettes_.empty()) {
-        {
-            // Entry i = the cassette's position in SI_REKS_CONFIGS (0..N-1).
-            const int N = static_cast<int>(si_cassettes_.size());
-            auto list = std::make_shared<Matrix>("SSR SI LIST", 1, N);
-            for (int i = 0; i < N; ++i)
-                list->set(0, 0, i, static_cast<double>(i));
-            set_array_variable("SSR SI LIST", list);
-        }
+        // Cassette k = index in si_cassettes_ (canonical order: groups by ascending spin sector, the order of
+        // SI_REKS_REPORT_STATES), k = 0 .. SSR CASSETTES - 1.
+        set_scalar_variable("SSR CASSETTES", static_cast<double>(si_cassettes_.size()));
 
         si_computed_ = false;
         compute_si();
 
         const reks::report::ReportFrame frame = report_frame();
+        // SI frame MOs: Ca_fock_transform, else Ca.
+        set_array_variable("SA-REKS ORBITALS", reks::studio::fock_frame_C(frame.reel, frame.Ca));
 
         // Cassette-independent dipole integrals, built once (frozen orbitals).
         reks::properties::DipoleIntegralCache dip_cache;
@@ -621,6 +642,8 @@ void REKS::finalize() {
         bool mo_consistency_printed = false;
         // Cassettes are grouped by sector; table tags restart on each sector change.
         int tagged_sector = -1;
+        std::vector<int> all_geminals(sa_cassette_.n_geminals());
+        std::iota(all_geminals.begin(), all_geminals.end(), 0);
         for (size_t i = 0; i < si_cassettes_.size(); ++i) {
             const reks::studio::Cassette& cassette = si_cassettes_[i];
             const reks::SIResult&         sir      = si_results_[i];
@@ -630,6 +653,12 @@ void REKS::finalize() {
             if (cassette.sector() != tagged_sector) {
                 reks::report::reset_table_tags();
                 tagged_sector = cassette.sector();
+                // SI FONs of this sector over every geminal, in the generations the sector populates.
+                const reks::studio::FONSnapshot& si_fons = reel_.fon_state[tagged_sector];
+                for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen)
+                    if (si_fons.layers[gen].size() >= all_geminals.size())
+                        reks::properties::register_fon_wfn_variables(
+                            *this, "SSR", sa_cassette_, tagged_sector, gen, all_geminals, si_fons);
             }
 
             reks::rdm::DiabaticRdm rho_diab;
@@ -664,15 +693,12 @@ void REKS::finalize() {
                 reks::properties::print_state_dipoles(props, sir);
             }
 
-            reks::properties::register_si_wfn_variables(*this, frame, si_cassette_pos,
-                                                        cassette.sector(), sir, props,
-                                                        /*primary_alias=*/ i == 0, rho_diab);
+            reks::properties::register_si_wfn_variables(*this, frame, si_cassette_pos, sir, props,
+                                                        rho_diab);
 
             auto nos = reks::properties::compute_state_natural(cassette, sir, props.rho_adiab);
             reks::properties::print_state_natural(frame, nos, si_cassette_pos, cassette, sir, spin2);
-            reks::properties::register_natural_wfn_variables(*this, frame, si_cassette_pos,
-                                                             cassette.sector(), nos,
-                                                             /*primary_alias=*/ i == 0);
+            reks::properties::register_natural_wfn_variables(*this, frame, si_cassette_pos, nos);
         }
     }
 
@@ -2756,28 +2782,17 @@ void REKS::form_G() {
     timer_off("REKS: form_G");
 }
 
-// GVB-DIIS convergence quality as wfn variables and a trace line; crossing CLEAN = both gates cleared
-// with margin, GRAZING = within a decade of one.
+// GVB-DIIS convergence quality trace line; crossing CLEAN = both gates cleared with margin,
+// GRAZING = within a decade of one.
 void REKS::report_convergence_quality() {
+    if (!reports(4)) return;
     const reks::GvbDiisDriver::Quality q = gvb_->quality(nmopi_[0]);
-
-    set_scalar_variable("REKS QUALITY GORB FRO", q.gorb_fro);
-    set_scalar_variable("REKS QUALITY GORB RMS", q.gorb_rms);
-    set_scalar_variable("REKS QUALITY LANDINGS", static_cast<double>(q.landings));
-    set_scalar_variable("REKS QUALITY VERDICT TRIPS", static_cast<double>(q.verdict_trips));
-    set_scalar_variable("REKS QUALITY MAX RUNG", static_cast<double>(q.rung));
-    set_scalar_variable("REKS QUALITY BASIN FIRES",
-                        static_cast<double>(q.basin_fires));
-    set_scalar_variable("REKS QUALITY GRAZING", q.grazing ? 1.0 : 0.0);
-
-    if (reports(4)) {
-        static const char* kRung[] = {"ARMED", "RETAIN", "FALLBACK"};
-        outfile->Printf(
-            "  [QUALITY] iter=%d gorb_fro=%.3e gorb_rms=%.3e landings=%d trips=%d rung=%s "
-            "basin_fires=%d crossing=%s\n",
-            iteration_, q.gorb_fro, q.gorb_rms, q.landings, q.verdict_trips, kRung[q.rung],
-            q.basin_fires, q.grazing ? "GRAZING" : "CLEAN");
-    }
+    static const char* kRung[] = {"ARMED", "RETAIN", "FALLBACK"};
+    outfile->Printf(
+        "  [QUALITY] iter=%d gorb_fro=%.3e gorb_rms=%.3e landings=%d trips=%d rung=%s "
+        "basin_fires=%d crossing=%s\n",
+        iteration_, q.gorb_fro, q.gorb_rms, q.landings, q.verdict_trips, kRung[q.rung],
+        q.basin_fires, q.grazing ? "GRAZING" : "CLEAN");
 }
 
 // SAD iteration: Fa_ = H_ + G_ from the SAD density.
@@ -2997,8 +3012,8 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
 
     if (trah_live() && iteration_ > 0) {
         const double true_rms = gorb_rms(trah_gorb_norm_);
-        set_scalar_variable("REKS GORB FRO", trah_gorb_norm_);
-        set_scalar_variable("REKS GATE RMS", true_rms);
+        set_scalar_variable("REKS ORBITAL GRADIENT NORM", trah_gorb_norm_);
+        set_scalar_variable("REKS ORBITAL GRADIENT RMS", true_rms);
         rescale_rms(true_rms, result->rms());
     }
 
@@ -3031,8 +3046,8 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
     if (gvb_ && gvb_->active() && gvb_->gorb() > 0.0) {
         gvb_->advance_gate(iteration_, gorb_rms(gvb_->gorb()));
         const double report_rms = gorb_rms(gvb_->report_gorb());
-        set_scalar_variable("REKS GORB FRO", gvb_->report_gorb());
-        set_scalar_variable("REKS GATE RMS", report_rms);
+        set_scalar_variable("REKS ORBITAL GRADIENT NORM", gvb_->report_gorb());
+        set_scalar_variable("REKS ORBITAL GRADIENT RMS", report_rms);
         const double true_rms =
             gvb_->terminal_landing(iteration_) ? report_rms : gorb_rms(gvb_->gorb());
         rescale_rms(true_rms, result->rms());

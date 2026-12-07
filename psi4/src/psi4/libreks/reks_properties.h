@@ -38,6 +38,7 @@
 
 #include <array>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace psi {
@@ -84,14 +85,22 @@ SIProperties compute_state_properties(const report::ReportFrame& frame,
 /// Prints the transition-dipole and oscillator-strength tables.
 void print_state_dipoles(const SIProperties& props, const SIResult& sir);
 
-/// SI wfn variables "<BASE> K=<K>" (bare too if primary_alias), sector-qualified for s > 0; config-axis
-/// arrays only from REKS_REPORT_LEVEL 3, without alias.
+/// SI wfn variables of cassette K: root energies, ROOT 0 -> ROOT n transitions, dipoles and their
+/// collection arrays, named with " (IN CASSETTE K)" and unqualified for K = 0; config-axis and 1-RDM
+/// arrays carry the qualified name only, config-axis ones from REKS_REPORT_LEVEL 3.
 void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& frame,
-                               int K, int s,
+                               int K,
                                const SIResult& sir,
                                const SIProperties& props,
-                               bool primary_alias,
                                const rdm::DiabaticRdm& rho_diab);
+
+/// "<label> <L>FON" (1 x n) and "<label> <L>FON GEMINALS" (3 x n rows: scheme, orbital p, orbital q)
+/// of generation gen over the listed geminals of run sector s, named with " (IN SPIN SECTOR s)" and
+/// unqualified for s = 0; nothing for an empty list.
+void register_fon_wfn_variables(Wavefunction& wfn, const std::string& label,
+                                const studio::Cassette& sa_cassette, int s, int gen,
+                                const std::vector<int>& geminals,
+                                const studio::FONSnapshot& fons);
 
 /// Empty when SI data is missing or the catalog carries no diabatic RDM.
 StateNaturalOrbitals compute_state_natural(const studio::Cassette& cassette,
@@ -105,12 +114,11 @@ void print_state_natural(const report::ReportFrame& frame,
                          const studio::Cassette& cassette,
                          const SIResult& sir, int spin2);
 
-/// Natural-orbital wfn variables " K=<K>" and " STATE=<k>" of the reported states (bare too if
-/// primary_alias), sector-qualified for s > 0.
+/// "SSR ROOT n (IN CASSETTE K) NATURAL OCCUPATIONS" (unqualified too for K = 0), "... ACTIVE NATURAL
+/// ORBITALS" and "... NATURAL ORBITALS" (AO) of the reported roots of cassette K.
 void register_natural_wfn_variables(Wavefunction& wfn, const report::ReportFrame& frame,
-                                    int K, int s,
-                                    const StateNaturalOrbitals& nos,
-                                    bool primary_alias);
+                                    int K,
+                                    const StateNaturalOrbitals& nos);
 
 }  // namespace properties
 }  // namespace reks

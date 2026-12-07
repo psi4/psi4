@@ -47,8 +47,8 @@ for functional, solver, guess in runs:
     e_ref, fon_ref, ssr_ref = ref[functional]
     tag = f"{functional} {solver} {guess.upper()}"
     compare_values(e_ref, e_sa, 8, f"{tag} E_SA")  #TEST
-    compare_values(fon_ref, wfn.array_variable("REKS FON").np[0, 0], 6, f"{tag} n_a")  #TEST
-    compare_values(ssr_ref, wfn.array_variable("SSR ENERGIES").np.ravel(), 6, f"{tag} SSR")  #TEST
+    compare_values(fon_ref, wfn.array_variable("SA-REKS FON").np[0, 0], 6, f"{tag} n_a")  #TEST
+    compare_values(ssr_ref, wfn.array_variable("SSR TOTAL ENERGIES").np.ravel(), 6, f"{tag} SSR")  #TEST
     clean()
 
 heh = {}
@@ -59,7 +59,7 @@ for ghost in ("", "@H 0.0 0.0 60.0\n"):
     set_options({"basis": "sto-3g", "reference": "reks", "reks": [2, 2], "scf_type": "pk",
                  "dft_grid_name": "sg1", "e_convergence": 10, "d_convergence": 8, **solvers["TRAH"]})
     e_sa, wfn = energy("m06-l", return_wfn=True)
-    heh[ghost != ""] = (wfn.nmo(), e_sa, wfn.array_variable("SSR ENERGIES").np.ravel())
+    heh[ghost != ""] = (wfn.nmo(), e_sa, wfn.array_variable("SSR TOTAL ENERGIES").np.ravel())
     clean()
 compare_integers(2, heh[False][0], "HeH+ Nmo")  #TEST
 compare_integers(3, heh[True][0], "HeH+ ghost Nmo")  #TEST

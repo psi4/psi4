@@ -64,9 +64,11 @@ struct ReportFrame {
     std::string             irrep;       ///< irrep label of irrep 0
 };
 
-/// Variable name of run sector s: s = 0 keeps it, s > 0 gives "REKS SECTOR s <name without leading 'REKS '>"
-/// ("REKS FON" -> "REKS SECTOR 1 FON").
-std::string sector_psivar_name(int s, const std::string& name);
+/// Block a wavefunction variable is qualified by: an SI cassette or a run spin sector.
+enum class PsivarBlock { Cassette, SpinSector };
+
+/// Qualifier " (IN CASSETTE k)" or " (IN SPIN SECTOR s)" of wavefunction variable names.
+std::string psivar_qualifier(PsivarBlock block, int index);
 
 /// Global 0-based energy rank of every MO (irrep 0; REKS is C1).
 std::vector<int> mo_energy_rank(const SharedVector& epsilon, int nmo);

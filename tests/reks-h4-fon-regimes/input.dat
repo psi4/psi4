@@ -72,11 +72,11 @@ for regime, regime_solvers in runs.items():
             si_wfn = wfn
         tag = f"{regime} {solver}"
         compare_values(e_ref, e_sa, 8, f"{tag}: E_SA")  #TEST
-        compare_values(fon_ref, wfn.array_variable("REKS FON").np.ravel(), 6, f"{tag}: bonding FONs")  #TEST
-        compare_values(ssr0, variable("SSR ENERGIES").np.ravel(), 5, f"{tag}: SSR energies 2S=0")  #TEST
-        compare_values(ssr2, variable("REKS SECTOR 1 SSR ENERGIES K=1").np.ravel(), 5,  #TEST
+        compare_values(fon_ref, wfn.array_variable("SA-REKS FON").np.ravel(), 6, f"{tag}: bonding FONs")  #TEST
+        compare_values(ssr0, variable("SSR TOTAL ENERGIES").np.ravel(), 5, f"{tag}: SSR energies 2S=0")  #TEST
+        compare_values(ssr2, variable("SSR TOTAL ENERGIES (IN CASSETTE 1)").np.ravel(), 5,  #TEST
                        f"{tag}: SSR energies 2S=2")  #TEST
-        compare_values(ssr4, variable("REKS SECTOR 2 SSR ENERGIES K=2").np.ravel(), 5,  #TEST
+        compare_values(ssr4, variable("SSR TOTAL ENERGIES (IN CASSETTE 2)").np.ravel(), 5,  #TEST
                        f"{tag}: SSR energies 2S=4")  #TEST
         niter = int(variable("SCF ITERATIONS"))
         compare_values(True, niter <= 80, f"{tag}: iterations")  #TEST
@@ -94,16 +94,17 @@ compare_values([si_wfn.get_config_energy(k) for k in range(H.shape[0])], np.diag
 
 mol = h4_chain([0.0, 1.5, 3.1, 4.5])
 e_sa, wfn = reks("GVB-DIIS ORB", "closed", {"reks_report_level": 3})
-mu_ssr = variable("SSR PERMANENT DIPOLES").np
+n_roots = len(variable("SSR TOTAL ENERGIES").np.ravel())
+mu_ssr = np.array([variable(f"SSR ROOT {n} DIPOLE") for n in range(n_roots)])
 mu_nuc = np.array([mol.nuclear_dipole()[i] for i in range(3)])
 dipole_ints = [m.np for m in core.MintsHelper(wfn.basisset()).ao_dipole()]
-occupations = variable("SSR NATURAL OCCUPATIONS").np
+occupations = np.array([variable(f"SSR ROOT {n} NATURAL OCCUPATIONS").np.ravel() for n in range(n_roots)])
 for k in range(mu_ssr.shape[0]):
-    no = variable(f"SSR NATURAL ORBITALS AO STATE={k}").np
+    no = variable(f"SSR ROOT {k} (IN CASSETTE 0) NATURAL ORBITALS").np
     density = (no * occupations[k]) @ no.T
     mu_k = mu_nuc + np.array([np.vdot(density, d) for d in dipole_ints])
     compare_values(4.0, occupations[k].sum(), 10, f"uneven chain: state {k} occupations")  #TEST
     compare_values(mu_k, mu_ssr[k], 8, f"uneven chain: state {k} dipole")  #TEST
 compare_values(True, np.abs(mu_ssr[:, 2]).max() > 1.0e-2, "uneven chain: nonzero dipoles")  #TEST
-compare_values([-0.0390832260, -0.0212431209, -0.4946132525], variable("SSR PERMANENT DIPOLES").np[:3, 2], 5,  #TEST
+compare_values([-0.0390832260, -0.0212431209, -0.4946132525], mu_ssr[:3, 2], 5,  #TEST
                "uneven chain: mu_z of states 0-2 [D]")  #TEST

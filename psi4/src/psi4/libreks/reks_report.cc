@@ -595,12 +595,9 @@ void print_si_matrix_body(const studio::Cassette&   cassette,
 
 }  // namespace
 
-std::string sector_psivar_name(int s, const std::string& name) {
-    if (s == 0) return name;
-    const std::string reks_prefix = "REKS ";
-    const std::string tail =
-        (name.rfind(reks_prefix, 0) == 0) ? name.substr(reks_prefix.size()) : name;
-    return "REKS SECTOR " + std::to_string(s) + " " + tail;
+std::string psivar_qualifier(PsivarBlock block, int index) {
+    const char* kind = block == PsivarBlock::Cassette ? "CASSETTE" : "SPIN SECTOR";
+    return std::string(" (IN ") + kind + " " + std::to_string(index) + ")";
 }
 
 // rank[mo] = position of mo when all MOs are sorted by (epsilon, mo_index)

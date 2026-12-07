@@ -197,7 +197,7 @@ class REKS : public HF {
     /// Frobenius orbital gradient -> rms per matrix element (D_CONVERGENCE units).
     double gorb_rms(double gorb_fro) const { return gorb_fro / nmopi_[0]; }
 
-    /// Per-run convergence quality: wfn variables + the [QUALITY] trace line.
+    /// Per-run convergence quality: the [QUALITY] trace line.
     void report_convergence_quality();
 
     /// Orbital-gradient norm over all rotation pairs (aa, ca, cv, av). frozen flags aa pairs

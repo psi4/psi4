@@ -52,7 +52,7 @@ def reks(functional, options):
     set_options({"basis": "cc-pvdz", "reference": "reks", "reks": [2, 2], "dft_grid_name": "sg1",
                  "e_convergence": 10, "d_convergence": 8, "guess": "read", **options})
     e_sa, wfn = energy(functional, restart_file="h2_opening.npy", return_wfn=True)
-    ssr = wfn.array_variable("SSR ENERGIES").np.ravel()
+    ssr = wfn.array_variable("SSR TOTAL ENERGIES").np.ravel()
     clean()
     return e_sa, ssr
 

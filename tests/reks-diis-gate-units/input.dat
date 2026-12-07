@@ -39,8 +39,8 @@ e_cfm, wfn = energy('bhhlyp', return_wfn=True)
 
 # Units contract at the accepted iterate: the rms the SCF gate saw equals ||g_orb||_F / nmo.
 # A revert to Frobenius gating breaks this by a factor of nmo.
-gate_rms = wfn.scalar_variable("REKS GATE RMS")
-gorb_fro = wfn.scalar_variable("REKS GORB FRO")
+gate_rms = wfn.scalar_variable("REKS ORBITAL GRADIENT RMS")
+gorb_fro = wfn.scalar_variable("REKS ORBITAL GRADIENT NORM")
 nmo = wfn.nmo()
 compare_values(gorb_fro / nmo, gate_rms, 12, "gate units: rms == ||g_orb||_F / nmo")  #TEST
 
@@ -53,5 +53,5 @@ clean()
 set reks_diis_formulation ORBITAL
 e_orb, wfn2 = energy('bhhlyp', return_wfn=True)
 compare_values(e_cfm, e_orb, 8, "CFM vs ORBITAL SA energy")  #TEST
-compare_values(wfn2.scalar_variable("REKS GORB FRO") / wfn2.nmo(),
-               wfn2.scalar_variable("REKS GATE RMS"), 12, "gate units (ORBITAL)")  #TEST
+compare_values(wfn2.scalar_variable("REKS ORBITAL GRADIENT NORM") / wfn2.nmo(),
+               wfn2.scalar_variable("REKS ORBITAL GRADIENT RMS"), 12, "gate units (ORBITAL)")  #TEST

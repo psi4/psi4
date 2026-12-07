@@ -699,8 +699,8 @@ char generation_letter(int gen);
 /// (gen 2, run_sector 2, scheme 1 -> "u1t2").
 std::string fon_channel_name(int gen, int run_sector, int scheme = -1);
 
-/// Wavefunction array-variable base name for a FON generation: gen 0 -> "REKS FON",
-/// gen >= 1 -> "REKS <LETTER>_FON" (M_FON, U_FON, V_FON, W_FON).
+/// FON stem of wavefunction variable names for a generation: gen 0 -> "FON",
+/// gen >= 1 -> "<LETTER> FON" (M, U, V, W, X, Y, Z).
 std::string fon_array_name(int gen);
 
 /// True iff reks{N}{M}.bin or some reks{N}{M}_2spin{2S}.bin is installed (filename

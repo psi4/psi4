@@ -663,9 +663,9 @@ char generation_letter(int gen) {
 }
 
 std::string fon_array_name(int gen) {
-    if (gen == 0) return "REKS FON";
+    if (gen == 0) return "FON";
     const char up = static_cast<char>(generation_letter(gen) - 'a' + 'A');
-    return std::string("REKS ") + up + "_FON";
+    return std::string(1, up) + " FON";
 }
 
 std::string fon_channel_name(int gen, int run_sector, int scheme) {

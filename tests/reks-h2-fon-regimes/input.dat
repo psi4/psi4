@@ -53,7 +53,7 @@ def reks(regime, solver, functional="bhhlyp", extra=None):
 
 
 def determinant_energy(wfn, functional, label):
-    C = wfn.array_variable("REKS C PATH B").np
+    C = wfn.array_variable("SA-REKS ORBITALS").np
     toks = label.strip("|").split(",")
     alpha = [ord(t) - ord("a") for t in toks if not t.endswith("_")]
     beta = [ord(t[0]) - ord("a") for t in toks if t.endswith("_")]
@@ -87,8 +87,8 @@ for regime in ("closed", "opening", "open"):
         e_sa, wfn = reks(regime, solver)
         tag = f"{regime} {solver}"
         compare_values(e_ref, e_sa, 8, f"{tag}: E_SA")  #TEST
-        compare_values(fon_ref, wfn.array_variable("REKS FON").np[0, 0], 6, f"{tag}: n_a")  #TEST
-        compare_values(ssr_ref, wfn.array_variable("SSR ENERGIES").np.ravel(), 6, f"{tag}: SSR energies")  #TEST
+        compare_values(fon_ref, wfn.array_variable("SA-REKS FON").np[0, 0], 6, f"{tag}: n_a")  #TEST
+        compare_values(ssr_ref, wfn.array_variable("SSR TOTAL ENERGIES").np.ravel(), 6, f"{tag}: SSR energies")  #TEST
         niter = int(variable("SCF ITERATIONS"))
         compare_values(True, niter <= 25, f"{tag}: iterations")  #TEST
         clean()

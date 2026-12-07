@@ -53,7 +53,7 @@ def reks(nact, solver, seed, functional="bhhlyp"):
         np.save("seed.npy", data, allow_pickle=True)
         set_options({"reference": "reks", "reks": [nact, nact], "guess": "read"})
         e_sa, wfn = energy(functional, restart_file="seed.npy", return_wfn=True)
-    fon = np.array(wfn.array_variable("REKS FON").np)
+    fon = np.array(wfn.array_variable("SA-REKS FON").np)
     pi_pairs = coaxial_pi_pairs(wfn, nact)
     clean()
     return e_sa, fon, pi_pairs

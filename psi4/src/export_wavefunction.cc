@@ -504,7 +504,7 @@ void export_wavefunction(py::module& m) {
              "away from the boundary.",
              "fon"_a, "s"_a = 0)
         .def("guess_fon_upper", &scf::REKS::guess_fon_upper,
-             "Seed a higher REKS FON generation (gen >= 1: m, u, v, w) of run sector s "
+             "Seed a higher REKS FON generation (gen >= 1: m, u, v, w, x, y, z) of run sector s "
              "(default sector 0) from a saved wavefunction. Parallel to guess_fon; matrix "
              "must have that generation's active-geminal entries. Boundary clamping identical "
              "to guess_fon.",

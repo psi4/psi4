@@ -55,7 +55,29 @@ namespace properties {
 
 using report::active_orbital_labels;
 using report::reports;
-using report::sector_psivar_name;
+using report::psivar_qualifier;
+using report::PsivarBlock;
+
+namespace {
+
+/// "SSR ROOT n" + q.
+std::string ssr_root(int n, const std::string& q) { return "SSR ROOT " + std::to_string(n) + q; }
+
+/// Array variable name(q), and name("") when alias.
+template <class Name>
+void set_array(Wavefunction& wfn, const Name& name, const std::string& q, bool alias, SharedMatrix M) {
+    wfn.set_array_variable(name(q), M);
+    if (alias) wfn.set_array_variable(name(std::string()), M);
+}
+
+/// Scalar variable name(q), and name("") when alias.
+template <class Name>
+void set_scalar(Wavefunction& wfn, const Name& name, const std::string& q, bool alias, double v) {
+    wfn.set_scalar_variable(name(q), v);
+    if (alias) wfn.set_scalar_variable(name(std::string()), v);
+}
+
+}  // namespace
 
 DipoleIntegralCache build_dipole_integral_cache(const report::ReportFrame& frame,
                                                 std::shared_ptr<Molecule> molecule,
@@ -218,48 +240,52 @@ void print_state_dipoles(const SIProperties& props, const SIResult& sir) {
 }
 
 void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& frame,
-                               int K, int s,
+                               int K,
                                const SIResult& sir,
                                const SIProperties& props,
-                               bool primary_alias,
                                const rdm::DiabaticRdm& rho_diab) {
-    // Array names must not end in "DIPOLE" (Psi4 reshapes to (3,)); use "DIPOLES".
-    const std::string suf = " K=" + std::to_string(K);
+    const std::string q = psivar_qualifier(PsivarBlock::Cassette, K);
     const int n     = sir.n_states;    // config-space dimension
     const int n_rep = sir.n_report();  // reported states
     if (n < 1) return;
 
-    // set_array_variable clones, so the bare alias costs a second full copy of what it names.
-    auto record = [&](const std::string& base, SharedMatrix M) {
-        wfn.set_array_variable(sector_psivar_name(s, base + suf), M);
-        if (primary_alias) wfn.set_array_variable(sector_psivar_name(s, base), M);
-    };
-
-    // Bulk arrays carry the K-suffixed name alone; the alias would clone them.
-    auto record_k_only = [&](const std::string& base, SharedMatrix M) {
-        wfn.set_array_variable(sector_psivar_name(s, base + suf), M);
+    // Names set with q, and with "" for cassette 0.
+    const bool alias = K == 0;
+    auto from_root0 = [](int I, const std::string& x, const char* prop) {
+        return ssr_root(0, x) + " -> ROOT " + std::to_string(I) + x + " " + prop;
     };
 
     // Arrays carrying the config axis (coefficients, Hamiltonian, overlap, diabatic RDM)
     // scale as O(n^2); every other array here is linear in n_rep.
     const bool export_config_space = reports(3);
 
-    auto E = std::make_shared<Matrix>("SSR ENERGIES" + suf, 1, n_rep);
+    auto energies = [](const std::string& x) { return "SSR TOTAL ENERGIES" + x; };
+    auto E = std::make_shared<Matrix>(energies(q), 1, n_rep);
     for (int i = 0; i < n_rep; ++i) E->set(0, 0, i, sir.energies[i]);
-    record("SSR ENERGIES", E);
+    set_array(wfn, energies, q, alias, E);
+    for (int I = 0; I < n_rep; ++I) {
+        set_scalar(wfn, [&](const std::string& x) { return ssr_root(I, x) + " TOTAL ENERGY"; }, q, alias,
+                   sir.energies[I]);
+        if (I > 0)
+            set_scalar(wfn, [&](const std::string& x) { return from_root0(I, x, "EXCITATION ENERGY"); }, q,
+                       alias, sir.energies[I] - sir.energies[0]);
+    }
+
+    // Bulk arrays carry the cassette-qualified name alone.
+    auto bulk = [&](SharedMatrix M) { wfn.set_array_variable(M->name(), M); };
 
     if (export_config_space) {
         // flat is row-major nrow x n; each of the nrow destination rows is one contiguous run.
         auto make_sq = [&](const std::string& name, const std::vector<double>& flat, int nrow) {
-            auto M = std::make_shared<Matrix>(name + suf, nrow, n);
+            auto M = std::make_shared<Matrix>(name + q, nrow, n);
             for (int i = 0; i < nrow; ++i)
                 C_DCOPY(n, const_cast<double*>(&flat[static_cast<size_t>(i) * n]), 1,
                         M->pointer(0)[i], 1);
             return M;
         };
-        record_k_only("SSR COEFFICIENTS", make_sq("SSR COEFFICIENTS", sir.coeffs, sir.n_show(n)));
+        bulk(make_sq("SSR CONFIGURATION COEFFICIENTS", sir.coeffs, sir.n_show(n)));
         // pre-diagonalization
-        record_k_only("SSR HAMILTONIAN", make_sq("SSR HAMILTONIAN", sir.hamiltonian, n));
+        bulk(make_sq("SSR CONFIGURATION HAMILTONIAN", sir.hamiltonian, n));
 
         // S is nonzero only where a catalog pair with a nonempty overlap channel joins two
         // configs; exported as (flat index, value) pairs rather than a dense n x n matrix.
@@ -267,7 +293,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
         size_t nnz = 0;
         for (double v : S.data)
             if (v != 0.0) ++nnz;
-        auto S_sp = std::make_shared<Matrix>("SSR OVERLAP SPARSE" + suf,
+        auto S_sp = std::make_shared<Matrix>("SSR CONFIGURATION OVERLAP SPARSE" + q,
                                              static_cast<int>(nnz), 2);
         double** dst = S_sp->pointer(0);
         size_t j = 0;
@@ -285,46 +311,54 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
                     ++j;
                 }
         }
-        record_k_only("SSR OVERLAP SPARSE", S_sp);  // pre-diagonalization
+        bulk(S_sp);  // pre-diagonalization
     }
 
     // State properties (physical states only); empty for catalogs without a diabatic RDM.
+    // Dipole vectors are 1 x 3 (Psi4 reshapes names ending in "DIPOLE" to (3,)).
     const bool have_props = !props.perm_dipole.empty();
     if (have_props) {
-        auto pdm = std::make_shared<Matrix>("SSR PERMANENT DIPOLES" + suf, n_rep, 3);
-        for (int I = 0; I < n_rep; ++I)
-            for (int a = 0; a < 3; ++a)
-                pdm->set(0, I, a, props.perm_dipole[I][a]);
-        record("SSR PERMANENT DIPOLES", pdm);
+        for (int I = 0; I < n_rep; ++I) {
+            auto dipole = [&](const std::string& x) { return ssr_root(I, x) + " DIPOLE"; };
+            auto mu = std::make_shared<Matrix>(dipole(q), 1, 3);
+            for (int a = 0; a < 3; ++a) mu->set(0, 0, a, props.perm_dipole[I][a]);
+            set_array(wfn, dipole, q, alias, mu);
+        }
     }
 
     // props.trans_dipole / props.osc_str are packed upper-triangular over n_rep.
     const int n_pairs = n_rep * (n_rep - 1) / 2;
     if (have_props && n_pairs > 0) {
-        auto tdm = std::make_shared<Matrix>("SSR TRANSITION DIPOLES" + suf, n_pairs, 3);
+        auto tdms = [](const std::string& x) { return "SSR ELECTRIC TRANSITION DIPOLE MOMENTS (LEN)" + x; };
+        auto tdm = std::make_shared<Matrix>(tdms(q), n_pairs, 3);
         for (int I = 0; I < n_rep; ++I)
             for (int J = I + 1; J < n_rep; ++J) {
                 const int idx = reks::si_pair_index(I, J, n_rep);
                 for (int a = 0; a < 3; ++a) tdm->set(0, idx, a, props.trans_dipole[idx][a]);
             }
-        record("SSR TRANSITION DIPOLES", tdm);
+        set_array(wfn, tdms, q, alias, tdm);
 
-        auto osc = std::make_shared<Matrix>("SSR OSCILLATOR STRENGTHS" + suf, n_rep, n_rep);
+        auto oscs = [](const std::string& x) { return "SSR OSCILLATOR STRENGTHS (LEN)" + x; };
+        auto osc = std::make_shared<Matrix>(oscs(q), n_rep, n_rep);
         for (int I = 0; I < n_rep; ++I)
             for (int J = I + 1; J < n_rep; ++J) {
                 const double f = props.osc_str[reks::si_pair_index(I, J, n_rep)];
                 osc->set(0, I, J, f);
                 osc->set(0, J, I, f);
             }
-        record("SSR OSCILLATOR STRENGTHS", osc);
-    }
+        set_array(wfn, oscs, q, alias, osc);
 
-    if (have_props && n_rep > 1) {
-        auto ddm = std::make_shared<Matrix>("SSR DIFFERENCE DIPOLES" + suf, n_rep - 1, 3);
-        for (int I = 1; I < n_rep; ++I)
-            for (int a = 0; a < 3; ++a)
-                ddm->set(0, I - 1, a, props.perm_dipole[I][a] - props.perm_dipole[0][a]);
-        record("SSR DIFFERENCE DIPOLES", ddm);
+        for (int J = 1; J < n_rep; ++J) {
+            const int idx = reks::si_pair_index(0, J, n_rep);
+            auto etdm = [&](const std::string& x) {
+                return from_root0(J, x, "ELECTRIC TRANSITION DIPOLE MOMENT (LEN)");
+            };
+            auto d = std::make_shared<Matrix>(etdm(q), 1, 3);
+            for (int a = 0; a < 3; ++a) d->set(0, 0, a, props.trans_dipole[idx][a]);
+            set_array(wfn, etdm, q, alias, d);
+            set_scalar(wfn, [&](const std::string& x) { return from_root0(J, x, "OSCILLATOR STRENGTH (LEN)"); },
+                       q, alias, props.osc_str[idx]);
+        }
     }
 
     // Diabatic 1-RDM rho^(KL) nonzeros as rows [(K n + L) N_act^2 + p N_act + q, value].
@@ -335,7 +369,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
             if (v != 0.0) ++nnz;
         if (nnz > 0) {
             auto rho_mat = std::make_shared<Matrix>(
-                "SSR 1-RDM DIABATIC SPARSE" + suf, static_cast<int>(nnz), 2);
+                "SSR CONFIGURATION 1-RDMS SPARSE" + q, static_cast<int>(nnz), 2);
             double** dst = rho_mat->pointer(0);
             size_t j = 0;
             for (int K = 0; K < rho_diab.n_si; ++K)
@@ -348,7 +382,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
                     dst[j][1] = rho_diab.val[z];
                     ++j;
                 }
-            record_k_only("SSR 1-RDM DIABATIC SPARSE", rho_mat);
+            bulk(rho_mat);
         }
     }
 
@@ -357,47 +391,37 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
         const int N_act = frame.sa_cassette.n_active_orbitals();
         const size_t N2 = static_cast<size_t>(N_act) * N_act;
         auto rho_mat = std::make_shared<Matrix>(
-            "SSR 1-RDM ADIABATIC" + suf, n_rep * n_rep, N_act * N_act);
+            "SSR ACTIVE 1-RDMS" + q, n_rep * n_rep, N_act * N_act);
         for (int I = 0; I < n_rep; ++I)
             for (int J = 0; J < n_rep; ++J)
                 C_DCOPY(static_cast<int>(N2),
                         const_cast<double*>(
                             &props.rho_adiab[static_cast<size_t>(I * n_rep + J) * N2]), 1,
                         rho_mat->pointer(0)[I * n_rep + J], 1);
-        record_k_only("SSR 1-RDM ADIABATIC", rho_mat);
+        bulk(rho_mat);
     }
+}
 
-    // Fock-frame MOs + Ncore.
-    {
-        auto C_path_b = studio::fock_frame_C(frame.reel, frame.Ca);
-        record("REKS C PATH B", C_path_b);
-        auto ncore_mat = std::make_shared<Matrix>("REKS NCORE" + suf, 1, 1);
-        ncore_mat->set(0, 0, 0, static_cast<double>(frame.Ncore));
-        record("REKS NCORE", ncore_mat);
+void register_fon_wfn_variables(Wavefunction& wfn, const std::string& label,
+                                const studio::Cassette& sa_cassette, int s, int gen,
+                                const std::vector<int>& geminals,
+                                const studio::FONSnapshot& fons) {
+    const int n = static_cast<int>(geminals.size());
+    if (n == 0) return;
+    const std::string stem = label + " " + studio::fon_array_name(gen);
+    auto fon  = std::make_shared<Matrix>(stem, 1, n);
+    auto gems = std::make_shared<Matrix>(stem + " GEMINALS", 3, n);
+    for (int k = 0; k < n; ++k) {
+        const int g = geminals[k];
+        const auto& tpl = sa_cassette.geminal_templates()[g];
+        fon->set(0, 0, k, fons.layers[gen][g].p);
+        gems->set(0, 0, k, static_cast<double>(tpl.scheme));
+        gems->set(0, 1, k, static_cast<double>(tpl.orbitals[0]));
+        gems->set(0, 2, k, static_cast<double>(tpl.orbitals[1]));
     }
-
-    // Per generation: SI-relaxed FONs of this sector and META rows (scheme, orb_p, orb_q).
-    {
-        const int ng = frame.sa_cassette.n_geminals();
-        const reks::studio::FONSnapshot& si_fons = frame.reel.fon_state[s];
-        for (int gen = 0; ng > 0 && gen < frame.sa_cassette.n_generations(); ++gen) {
-            // Sector s populates only its own generations; skip layers it leaves empty.
-            if (static_cast<int>(si_fons.layers[gen].size()) < ng) continue;
-            const std::string base = reks::studio::fon_array_name(gen);
-            auto fon_si = std::make_shared<Matrix>(base + suf, 1, ng);
-            auto fon_si_meta = std::make_shared<Matrix>(base + " META" + suf, 3, ng);
-            for (int g = 0; g < ng; ++g) {
-                const auto& tpl = frame.sa_cassette.geminal_templates()[g];
-                const auto& fon = si_fons.layers[gen][g];
-                fon_si->set(0, 0, g, fon.p);
-                fon_si_meta->set(0, 0, g, static_cast<double>(tpl.scheme));
-                fon_si_meta->set(0, 1, g, static_cast<double>(tpl.orbitals[0]));
-                fon_si_meta->set(0, 2, g, static_cast<double>(tpl.orbitals[1]));
-            }
-            wfn.set_array_variable(sector_psivar_name(s, base + suf), fon_si);
-            wfn.set_array_variable(sector_psivar_name(s, base + " META" + suf), fon_si_meta);
-        }
-    }
+    const std::string q = psivar_qualifier(PsivarBlock::SpinSector, s);
+    set_array(wfn, [&](const std::string& x) { return stem + x; }, q, s == 0, fon);
+    set_array(wfn, [&](const std::string& x) { return stem + " GEMINALS" + x; }, q, s == 0, gems);
 }
 
 StateNaturalOrbitals compute_state_natural(const studio::Cassette& cassette,
@@ -595,57 +619,35 @@ void print_state_natural(const report::ReportFrame& frame,
 }
 
 void register_natural_wfn_variables(Wavefunction& wfn, const report::ReportFrame& frame,
-                                    int K, int s,
-                                    const StateNaturalOrbitals& nos,
-                                    bool primary_alias) {
+                                    int K,
+                                    const StateNaturalOrbitals& nos) {
     const int n_rep = nos.n_states;
     const int N     = nos.n_active;
     if (n_rep < 1 || N < 1) return;
 
-    const std::string suf_K = " K=" + std::to_string(K);
-
-    auto record = [&](const std::string& base_with_state, SharedMatrix M) {
-        wfn.set_array_variable(sector_psivar_name(s, base_with_state + suf_K), M);
-        if (primary_alias) wfn.set_array_variable(sector_psivar_name(s, base_with_state), M);
-    };
-
-    {
-        auto occ = std::make_shared<Matrix>("SSR NATURAL OCCUPATIONS" + suf_K,
-                                            n_rep, N);
-        for (int k = 0; k < n_rep; ++k)
-            for (int alpha = 0; alpha < N; ++alpha)
-                occ->set(0, k, alpha, nos.occupations[k * N + alpha]);
-        record("SSR NATURAL OCCUPATIONS", occ);
-    }
-
-    // Per-state matrices: rho (active), U (active), C * U (AO).
+    const std::string q = psivar_qualifier(PsivarBlock::Cassette, K);
     auto C_active = studio::active_orbital_columns(frame.reel, frame.Ca, frame.active);
     const int nso = C_active->rowspi()[0];
 
     for (int k = 0; k < n_rep; ++k) {
-        const std::string suf_S = " STATE=" + std::to_string(k);
+        // Occupations: cassette-qualified, and unqualified for cassette 0.
+        auto occupations = [&](const std::string& x) { return ssr_root(k, x) + " NATURAL OCCUPATIONS"; };
+        auto occ = std::make_shared<Matrix>(occupations(q), 1, N);
+        for (int alpha = 0; alpha < N; ++alpha)
+            occ->set(0, 0, alpha, nos.occupations[k * N + alpha]);
+        set_array(wfn, occupations, q, K == 0, occ);
 
-        // rho^(k): active-basis pre-diag, symmetric.
-        auto rho_k = std::make_shared<Matrix>(
-            "SSR 1-RDM ACTIVE" + suf_K + suf_S, N, N);
-        for (int p = 0; p < N; ++p)
-            for (int q = 0; q < N; ++q)
-                rho_k->set(0, p, q, nos.rdm[k * N * N + p * N + q]);
-        record("SSR 1-RDM ACTIVE" + suf_S, rho_k);
-
-        // U^(k): natural orbitals in active MO basis.
-        auto Uk = std::make_shared<Matrix>(
-            "SSR NATURAL ORBITALS ACTIVE" + suf_K + suf_S, N, N);
+        // Cassette-qualified only: U^(k), natural orbitals in active MO basis.
+        auto Uk = std::make_shared<Matrix>(ssr_root(k, q) + " ACTIVE NATURAL ORBITALS", N, N);
         for (int p = 0; p < N; ++p)
             for (int alpha = 0; alpha < N; ++alpha)
                 Uk->set(0, p, alpha, nos.orbitals[k * N * N + p * N + alpha]);
-        record("SSR NATURAL ORBITALS ACTIVE" + suf_S, Uk);
+        wfn.set_array_variable(Uk->name(), Uk);
 
         // C * U^(k): natural orbitals expanded in AO basis.
-        auto C_NO_k = std::make_shared<Matrix>(
-            "SSR NATURAL ORBITALS AO" + suf_K + suf_S, nso, N);
+        auto C_NO_k = std::make_shared<Matrix>(ssr_root(k, q) + " NATURAL ORBITALS", nso, N);
         C_NO_k->gemm(false, false, 1.0, C_active, Uk, 0.0);
-        record("SSR NATURAL ORBITALS AO" + suf_S, C_NO_k);
+        wfn.set_array_variable(C_NO_k->name(), C_NO_k);
     }
 }
 

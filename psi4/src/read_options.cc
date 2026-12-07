@@ -1898,7 +1898,8 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
             states only, not computed in full and then trimmed -- governing
             run time and memory, not just the printed tables, the per-state
             array variables and the wfn npy dump. Config-space arrays (SSR
-            HAMILTONIAN, SSR OVERLAP SPARSE, SSR 1-RDM DIABATIC SPARSE) stay
+            CONFIGURATION HAMILTONIAN, SSR CONFIGURATION OVERLAP SPARSE, SSR
+            CONFIGURATION 1-RDMS SPARSE) stay
             at full dimension where they are exported at all, which is from
             REKS_REPORT_LEVEL 3 up. An entry may not exceed its cassette's
             dimension. Each array is clamped to the bound of its own axis:
@@ -1973,8 +1974,9 @@ int read_options(const std::string &name, Options &options, bool suppress_printi
         /*- Verbosity of the REKS report: 1 = fatal diagnostics only, 2 = the run report
             (setup, pools, SCF trace, states, properties; the 15 lowest microstate
             energies), 3 = extended, plus the full microstate list and the wavefunction
-            arrays over the config axis (SSR COEFFICIENTS, SSR HAMILTONIAN,
-            SSR OVERLAP SPARSE, SSR 1-RDM DIABATIC SPARSE, which are quadratic in the
+            arrays over the config axis (SSR CONFIGURATION COEFFICIENTS, SSR CONFIGURATION
+            HAMILTONIAN, SSR CONFIGURATION OVERLAP SPARSE, SSR CONFIGURATION 1-RDMS SPARSE,
+            which are quadratic in the
             cassette dimension), 4 = per-iteration traces, pool maps, solver internals,
             the Lagrangian/ERI table and the SI Hamiltonian and overlap matrices,
             5 = matrices over the config,

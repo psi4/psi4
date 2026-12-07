@@ -44,6 +44,14 @@ core.REKS.compute_orbital_gradient = _RHF_orbital_gradient
 
 _MO_TOKEN_RE = re.compile(r'^(HOMO|LUMO)([+-]\d+)?$')
 
+_FON_GENERATION_LETTERS = "NMUVWXYZ"
+
+
+def _fon_psivar(gen: int, s: int) -> str:
+    """SA-REKS FON array name of generation gen (0 = unlettered) in run spin sector s."""
+    stem = "FON" if gen == 0 else f"{_FON_GENERATION_LETTERS[gen]} FON"
+    return f"SA-REKS {stem} (IN SPIN SECTOR {s})"
+
 
 def _parse_mo_token(token: str, n_alpha: int) -> int:
     """Resolve a single GUESS_ACTIVE_WINDOW MO token to a 0-based MO index."""
@@ -373,47 +381,32 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
 
     # REKS -> REKS hot restart: transport the FON of every generation and run sector.
     if old_is_reks:
-        if old_wfn.has_array_variable("REKS FON"):
-            old_n_e = int(round(old_wfn.scalar_variable("REKS N ACTIVE ELECTRONS")))
-            old_n_o = int(round(old_wfn.scalar_variable("REKS N ACTIVE ORBITALS")))
+        if old_wfn.has_array_variable(_fon_psivar(0, 0)):
+            old_n_e = int(round(old_wfn.scalar_variable("REKS ACTIVE ELECTRONS")))
+            old_n_o = int(round(old_wfn.scalar_variable("REKS ACTIVE ORBITALS")))
             new_reks_spec = core.get_option("SCF", "REKS")
             new_n_e = int(round(new_reks_spec[0]))
             new_n_o = int(round(new_reks_spec[1]))
             if (old_n_e, old_n_o) == (new_n_e, new_n_o):
                 n_sectors = 1
-                if old_wfn.has_scalar_variable("REKS N SECTORS"):
-                    n_sectors = max(1, int(round(old_wfn.scalar_variable("REKS N SECTORS"))))
-
-                def _sec_psivar(s, reks_name):
-                    # Sector 0 keeps reks_name; s > 0 inserts "SECTOR s " after the "REKS " prefix.
-                    if s == 0:
-                        return reks_name
-                    tail = reks_name[5:] if reks_name.startswith("REKS ") else reks_name
-                    return f"REKS SECTOR {s} {tail}"
+                if old_wfn.has_scalar_variable("REKS SPIN SECTORS"):
+                    n_sectors = max(1, int(round(old_wfn.scalar_variable("REKS SPIN SECTORS"))))
 
                 for s in range(n_sectors):
-                    sec_tag = "" if s == 0 else f"sector {s} "
-                    fon_name = _sec_psivar(s, "REKS FON")
-                    if old_wfn.has_array_variable(fon_name):
-                        sec_fon = old_wfn.array_variable(fon_name)
-                        scf_wfn.guess_fon(sec_fon, s)
+                    for gen in range(len(_FON_GENERATION_LETTERS)):
+                        name = _fon_psivar(gen, s)
+                        if not old_wfn.has_array_variable(name):
+                            continue
+                        fon = old_wfn.array_variable(name)
+                        if gen == 0:
+                            scf_wfn.guess_fon(fon, s)
+                        else:
+                            scf_wfn.guess_fon_upper(gen, fon, s)
                         if core.get_option("SCF", "REKS_REPORT_LEVEL") >= 4:
-                            fon_flat = sec_fon.to_array().flatten().tolist()
+                            fon_flat = fon.to_array().flatten().tolist()
                             core.print_out(
-                                f"  REKS READ: transporting {sec_tag}FON {fon_flat} "
+                                f"  REKS READ: transporting {name} {fon_flat} "
                                 f"from saved wavefunction\n")
-                    # Higher FON generations (m, u, v, w), restored where present.
-                    for gen, name in ((1, "REKS M_FON"), (2, "REKS U_FON"),
-                                      (3, "REKS V_FON"), (4, "REKS W_FON")):
-                        upper_name = _sec_psivar(s, name)
-                        if old_wfn.has_array_variable(upper_name):
-                            upper_mat = old_wfn.array_variable(upper_name)
-                            scf_wfn.guess_fon_upper(gen, upper_mat, s)
-                            if core.get_option("SCF", "REKS_REPORT_LEVEL") >= 4:
-                                upper_flat = upper_mat.to_array().flatten().tolist()
-                                core.print_out(
-                                    f"  REKS READ: transporting {sec_tag}{name} {upper_flat} "
-                                    f"from saved wavefunction\n")
             else:
                 core.print_out(
                     f"  REKS READ: active space mismatch "

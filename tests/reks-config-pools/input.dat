@@ -55,7 +55,7 @@ def reks(restart, options=None):
                  "scf_type": "pk", "dft_grid_name": "sg1", "e_convergence": 10, "d_convergence": 8,
                  "guess": "read", "reks_use_trah": False, "reks_gvb_diis": True, **(options or {})})
     e_sa, wfn = energy("bhhlyp", restart_file=restart, return_wfn=True)
-    ssr = {k: variable(k).np.ravel() for k in ("SSR ENERGIES", "SSR ENERGIES K=1") if has_variable(k)}
+    ssr = {k: variable(k).np.ravel() for k in ("SSR TOTAL ENERGIES", "SSR TOTAL ENERGIES (IN CASSETTE 1)") if has_variable(k)}
     clean()
     clean_variables()
     return e_sa, wfn, ssr
@@ -63,18 +63,18 @@ def reks(restart, options=None):
 
 e_sa, wfn, ssr = reks("h4_opening.npy")
 compare_values(e_sa_ref, e_sa, 8, "E_SA")  #TEST
-compare_values(ssr_full_ref, ssr["SSR ENERGIES"], 5, "SSR energies")  #TEST
+compare_values(ssr_full_ref, ssr["SSR TOTAL ENERGIES"], 5, "SSR energies")  #TEST
 wfn.to_file("h4_converged")
-ssr_default = ssr["SSR ENERGIES"]
+ssr_default = ssr["SSR TOTAL ENERGIES"]
 
 for label, spellings in groups.items():
     first = None
     for spelling in spellings:
         e_sa, _, ssr = reks("h4_converged.npy", {"si_reks_configs": [[spelling]]})
         if first is None:
-            first = ssr["SSR ENERGIES"]
+            first = ssr["SSR TOTAL ENERGIES"]
             continue
-        compare_values(first, ssr["SSR ENERGIES"], 10, f"{label}: {spelling} == {spellings[0]}")  #TEST
+        compare_values(first, ssr["SSR TOTAL ENERGIES"], 10, f"{label}: {spelling} == {spellings[0]}")  #TEST
     if label == "whole 2S=0 manifold":  #TEST
         compare_values(ssr_default, first, 8, f"{label}: default")  #TEST
         compare_integers(16, len(first), f"{label}: nstates")  #TEST
@@ -82,11 +82,11 @@ for label, spellings in groups.items():
 _, _, scheme0 = reks("h4_converged.npy", {"si_reks_configs": [[["single-scheme-0"]]]})
 _, _, scheme1 = reks("h4_converged.npy", {"si_reks_configs": [[["single-scheme-1"]]]})
 _, _, both = reks("h4_converged.npy", {"si_reks_configs": [[["single-scheme-0"], ["single-scheme-1"]]]})
-compare_values(scheme0["SSR ENERGIES"], both["SSR ENERGIES"], 8, "two blocks: 0")  #TEST
-compare_values(scheme1["SSR ENERGIES"], both["SSR ENERGIES K=1"], 8, "two blocks: 1")  #TEST
+compare_values(scheme0["SSR TOTAL ENERGIES"], both["SSR TOTAL ENERGIES"], 8, "two blocks: 0")  #TEST
+compare_values(scheme1["SSR TOTAL ENERGIES"], both["SSR TOTAL ENERGIES (IN CASSETTE 1)"], 8, "two blocks: 1")  #TEST
 
 _, _, ssr = reks("h4_converged.npy", {"si_reks_report_states": [3]})
-compare_values(ssr_default[:3], ssr["SSR ENERGIES"], 8, "report states")  #TEST
+compare_values(ssr_default[:3], ssr["SSR TOTAL ENERGIES"], 8, "report states")  #TEST
 
 for spelling in (["PPS1", "OSS1", "OSS2"], [0, 1, 2]):
     e_sa, _, _ = reks("h4_converged.npy", {"sa_reks_configs": spelling})

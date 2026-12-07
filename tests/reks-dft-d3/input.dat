@@ -28,7 +28,7 @@ for functional in ("pbe", "pbe-d3bj"):
     set_options({"basis": "cc-pvdz", "reference": "reks", "reks": [2, 2], "scf_type": "pk",
                  "dft_grid_name": "sg1", "e_convergence": 10, "d_convergence": 8, "guess": "read"})
     e_sa, wfn = energy(functional, restart_file="h2_opening.npy", return_wfn=True)
-    result[functional] = (e_sa, wfn.array_variable("SSR ENERGIES").np.ravel())
+    result[functional] = (e_sa, wfn.array_variable("SSR TOTAL ENERGIES").np.ravel())
     clean()
 
 e_disp = variable("DISPERSION CORRECTION ENERGY")

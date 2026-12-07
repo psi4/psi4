@@ -65,7 +65,7 @@ def reks(scheme, solver, seed):
     set_options({"reference": "reks", "reks": [4, 4], "guess": "read", "sa_reks_configs": pool,
                  "guess_active_window": window})
     e_sa, wfn = energy("bhhlyp", restart_file="seed.npy", return_wfn=True)
-    fon = np.sort(np.array(wfn.array_variable("REKS FON").np).ravel())
+    fon = np.sort(np.array(wfn.array_variable("SA-REKS FON").np).ravel())
     clean()
     return e_sa, fon
 

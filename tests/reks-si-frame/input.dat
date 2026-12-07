@@ -48,12 +48,12 @@ psi4.set_options({'si_reks_configs': [['PPS1', 'OSS1', 'OSS2', 'OSS3', 'PPS2', '
 e_sa, wfn = energy('bhhlyp', return_wfn=True)
 
 # TRAH gate: rms == ||g_orb||_F / nmo, below D_CONVERGENCE at exit.
-gate_rms = wfn.scalar_variable("REKS GATE RMS")
-compare_values(wfn.scalar_variable("REKS GORB FRO") / wfn.nmo(), gate_rms, 12, "gate units: rms == ||g_orb||_F / nmo")  #TEST
+gate_rms = wfn.scalar_variable("REKS ORBITAL GRADIENT RMS")
+compare_values(wfn.scalar_variable("REKS ORBITAL GRADIENT NORM") / wfn.nmo(), gate_rms, 12, "gate units: rms == ||g_orb||_F / nmo")  #TEST
 compare_values(1, int(gate_rms < 1.0e-5), "TRAH gate: orbital gradient below D_CONVERGENCE at exit")  #TEST
 
-# Fock-snapshot orbitals (REKS C PATH B); the live Ca() is one solver step ahead.
-C_snap = wfn.array_variable("REKS C PATH B").to_array()
+# Fock-snapshot orbitals (SA-REKS ORBITALS); the live Ca() is one solver step ahead.
+C_snap = wfn.array_variable("SA-REKS ORBITALS").to_array()
 nmo = C_snap.shape[1]
 
 labels = {wfn.get_microstate_label(L): L for L in range(wfn.n_microstates())}

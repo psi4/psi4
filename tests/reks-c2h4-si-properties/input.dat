@@ -27,6 +27,10 @@ solvers = {
 runs = {"opening": ("TRAH", "GVB-DIIS ORB", "GVB-DIIS CFM"), "open": ("GVB-DIIS ORB", "GVB-DIIS CFM")}
 
 
+def ssr_occupations(n_roots):
+    return np.array([variable(f"SSR ROOT {n} NATURAL OCCUPATIONS").np.ravel() for n in range(n_roots)])
+
+
 def seed(regime):
     with open(f"c2h4_{regime}.json") as f:
         data = json.load(f)
@@ -67,22 +71,23 @@ for regime in ("opening", "open"):
         tag = f"{regime} {solver}"
         compare_integers(6, wfn.get_Ncore(), f"{tag}: core orbitals")  #TEST
         compare_values(e_ref, e_sa, 8, f"{tag}: E_SA")  #TEST
-        compare_values(fon_ref, wfn.array_variable("REKS FON").np.ravel(), 3.0e-5, f"{tag}: sigma, pi FONs")  #TEST
-        compare_values(ssr_ref, variable("SSR ENERGIES").np.ravel(), 5, f"{tag}: SSR energies")  #TEST
-        compare_values(osc_ref, variable("SSR OSCILLATOR STRENGTHS").np[0], 5.0e-5,  #TEST
+        compare_values(fon_ref, wfn.array_variable("SA-REKS FON").np.ravel(), 3.0e-5, f"{tag}: sigma, pi FONs")  #TEST
+        compare_values(ssr_ref, variable("SSR TOTAL ENERGIES").np.ravel(), 5, f"{tag}: SSR energies")  #TEST
+        compare_values(osc_ref, [0.0] + [variable(f"SSR ROOT 0 -> ROOT {n} OSCILLATOR STRENGTH (LEN)") for n in range(1, len(osc_ref))], 5.0e-5,  #TEST
                        f"{tag}: oscillator strengths")  #TEST
-        compare_values(0.0, np.abs(variable("SSR PERMANENT DIPOLES").np).max(), 4.0e-4,  #TEST
+        compare_values(0.0, np.abs([variable(f"SSR ROOT {n} DIPOLE") for n in range(len(ssr_ref))]).max(), 4.0e-4,  #TEST
                        f"{tag}: permanent dipoles")  #TEST
-        compare_values(np.full(len(ssr_ref), 4.0), variable("SSR NATURAL OCCUPATIONS").np.sum(axis=1), 10,  #TEST
+        compare_values(np.full(len(ssr_ref), 4.0), ssr_occupations(len(ssr_ref)).sum(axis=1), 10,  #TEST
                        f"{tag}: natural occupations")  #TEST
         if (regime, solver) == ("opening", "GVB-DIIS ORB"):  #TEST
             compare_values([0.0, 0.0, 0.3932806420, 0.0],  #TEST
-                           np.linalg.norm(variable("SSR TRANSITION DIPOLES").np[:4], axis=1), 2.0e-6,  #TEST
+                           np.linalg.norm([variable(f"SSR ROOT 0 -> ROOT {n} ELECTRIC TRANSITION DIPOLE MOMENT (LEN)").np.ravel()
+                                           for n in range(1, 5)], axis=1), 2.0e-6,  #TEST
                            f"{tag}: |transition dipole|(0->1..4)")  #TEST
             compare_values([[1.8589893547, 1.4919757347, 0.5070391234, 0.1419957873],  #TEST
                             [1.9016447268, 1.0470277832, 0.9529722168, 0.0983552732],  #TEST
                             [1.6731153919, 1.0682013136, 0.6722157759, 0.5864675186]],  #TEST
-                           -np.sort(-variable("SSR NATURAL OCCUPATIONS").np[:3], axis=1), 6,  #TEST
+                           -np.sort(-ssr_occupations(3), axis=1), 6,  #TEST
                            f"{tag}: natural occupations of states 0-2")  #TEST
         niter = int(variable("SCF ITERATIONS"))
         compare_values(True, niter <= 50, f"{tag}: iterations")  #TEST
