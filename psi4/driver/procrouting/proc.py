@@ -2105,6 +2105,7 @@ def scf_helper(name, post_scf=True, **kwargs):
     if core.get_option("SCF", "MOLDEN_WRITE"):
         filename = core.get_writer_file_prefix(scf_molecule.name()) + ".molden"
         dovirt = bool(core.get_option("SCF", "MOLDEN_WITH_VIRTUAL"))
+
         scf_wfn.write_molden(filename, dovirt, False)
 
     # Write checkpoint file (orbitals and basis); Can be disabled, e.g., for findif displacements
