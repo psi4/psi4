@@ -84,50 +84,39 @@ double eval_pair_H(const Cassette& c,
     const LagrTerm* const lagr_row_pool = c.lagr_row_pool();
     const int n_active = c.n_active_orbitals();
 
+    // c_t * prod(FONs_t) of one term row (ValRow or LagrTerm).
+    const auto term = [&](const auto& r) {
+        const FonWindow fw = fon_window(fon_win, r.win);
+        return coeff_pool[r.coeff].coeff
+               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx);
+    };
+
     double v = 0.0;
-    const int n_e = win.e_pack.n / 2;   // e_pack holds (L, val_id) per element
+    const int n_e = std::ssize(win.e_pack) / 2;   // e_pack holds (L, val_id) per element
     for (int t = 0; t < n_e; ++t) {
         const int64_t L = win.e_pack[2 * t];
-        const ValRow& e = e_val_pool[win.e_pack[2 * t + 1]];
-        const FonWindow fw = fon_window(fon_win, e.win);
-        v += coeff_pool[e.coeff].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx)
-               * E_L[L];
+        v += term(e_val_pool[win.e_pack[2 * t + 1]]) * E_L[L];
     }
-    for (int t = 0; t < win.fock_idx.n; ++t) {
-        const int64_t id = win.fock_idx[t];
+    for (int64_t id : win.fock_idx) {
         const FockIdxPart& ip = fock_idxpart[fock_pack[2 * id]];
-        const ValRow& f = fock_valpart[fock_pack[2 * id + 1]];
-        const FonWindow fw = fon_window(fon_win, f.win);
         // Active block of F_MO_a - F_MO_b: row = ip.p, column = ip.q, both in active order.
         const double fval = reel.fock_aa[static_cast<size_t>(reel.fock_aa_row[ip.L]) * n_active * n_active
                                          + static_cast<size_t>(ip.p) * n_active + ip.q];
-        v += coeff_pool[f.coeff].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx)
-               * fval;
+        v += term(fock_valpart[fock_pack[2 * id + 1]]) * fval;
     }
-    for (int t = 0; t < win.lagr_idx.n; ++t) {
-        const LagrTerm& w = lagr_row_pool[win.lagr_idx[t]];
-        const FonWindow fw = fon_window(fon_win, w.win);
-        v += coeff_pool[w.coeff].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx)
-               * lagrangians[w.w];
+    for (int64_t id : win.lagr_idx) {
+        const LagrTerm& w = lagr_row_pool[id];
+        v += term(w) * lagrangians[w.w];
     }
-    for (int t = 0; t < win.eri_idx.n; ++t) {
-        const int64_t id = win.eri_idx[t];
+    for (int64_t id : win.eri_idx) {
         const EriIdxPart& ip = eri_idxpart[eri_pack[2 * id]];
-        const ValRow& g = eri_valpart[eri_pack[2 * id + 1]];
-        const FonWindow fw = fon_window(fon_win, g.win);
-        v += coeff_pool[g.coeff].coeff
-               * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx)
-               * active_eri.at(ip.p, ip.q, ip.r, ip.s);
+        v += term(eri_valpart[eri_pack[2 * id + 1]]) * active_eri.at(ip.p, ip.q, ip.r, ip.s);
     }
     return v;
 }
 
 // S_{KL} = sum_t c_t * prod_{f in FONs_t} f over the pure-FON terms of the pair.
-double eval_pair_S(const Cassette& c, const IdSpan& s_idx, const FONSnapshot& fons,
-                   const EvalCtx& ctx) {
+double eval_pair_S(const Cassette& c, IdSpan s_idx, const FONSnapshot& fons, const EvalCtx& ctx) {
     const FonFactor* const fon_pool = c.fon_pool();
     const int* const fon_idx = c.fon_idx();
     const int64_t* const fon_win = c.fon_win();
@@ -137,8 +126,8 @@ double eval_pair_S(const Cassette& c, const IdSpan& s_idx, const FONSnapshot& fo
     const ValRow* const s_row_pool = c.s_row_pool();
 
     double v = 0.0;
-    for (int t = 0; t < s_idx.n; ++t) {
-        const ValRow& s = s_row_pool[s_idx[t]];
+    for (int64_t id : s_idx) {
+        const ValRow& s = s_row_pool[id];
         const FonWindow fw = fon_window(fon_win, s.win);
         v += coeff_pool[s.coeff].coeff
                * studio::fon_product(fon_pool, slot_pool, fon_idx, slot_idx, fw.off, fw.n, fons, ctx);

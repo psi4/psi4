@@ -32,6 +32,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -74,21 +75,10 @@ struct DiagDeps {
     struct { uint64_t off, n; } gem[kMaxGen];     ///< [gen] -> geminal_reads window
 };
 
-/// Non-owning view of a run of integers.
-template <class T>
-struct Span {
-    const T* data = nullptr;
-    int      n    = 0;
-    constexpr const T* begin() const noexcept { return data; }
-    constexpr const T* end()   const noexcept { return data + n; }
-    constexpr bool     empty() const noexcept { return n == 0; }
-    constexpr int      size()  const noexcept { return n; }
-    constexpr T        operator[](int i) const noexcept { return data[i]; }
-};
 /// Ids into bounded tables (microstates, geminal slots, deltas).
-using IntSpan = Span<int>;
+using IntSpan = std::span<const int>;
 /// Ids into the pools that grow with the config pairs.
-using IdSpan = Span<int64_t>;
+using IdSpan = std::span<const int64_t>;
 
 /// Off-diagonal dependency record: lengths of a pair's three dependency
 /// windows, read from the pair's PairShape row. Widened to kMaxGen like DiagDeps.
@@ -114,8 +104,7 @@ struct PairDepsView {
 
 inline DiagDepsView resolve_diag_deps(const uint8_t* base, const DiagDeps& d) {
     auto span = [base](uint64_t off, uint64_t n) {
-        return IntSpan{ n ? reinterpret_cast<const int*>(base + off) : nullptr,
-                        static_cast<int>(n) };
+        return IntSpan(n ? reinterpret_cast<const int*>(base + off) : nullptr, n);
     };
     DiagDepsView v;
     v.microstate_writes = span(d.mw_off, d.mw_n);

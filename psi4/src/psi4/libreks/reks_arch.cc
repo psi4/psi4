@@ -578,9 +578,9 @@ coupling::PairValues decode_pair_values(const uint8_t* base, uint64_t& off,
     varint_window(base, off, sh.n_s, true, scratch);
 
     size_t at = 0;
-    auto take = [&](int n) {
-        const IdSpan sp{ n ? scratch.data() + at : nullptr, n };
-        at += static_cast<size_t>(n);
+    auto take = [&](size_t n) {
+        const IdSpan sp(scratch.data() + at, n);
+        at += n;
         return sp;
     };
     coupling::PairValues v;
@@ -606,7 +606,7 @@ PairDepsView decode_pair_deps(const uint8_t* base, uint64_t& off,
 
     size_t at = 0;
     auto take = [&](uint32_t n) {
-        const IntSpan sp{ n ? scratch.data() + at : nullptr, static_cast<int>(n) };
+        const IntSpan sp(scratch.data() + at, n);
         at += n;
         return sp;
     };
@@ -782,9 +782,7 @@ CatalogShelf build_shelf(int N, int M) {
             DiagDepsView v = resolve_diag_deps(cf.base, d);
             const size_t at = shelf.mw_pool.size();
             for (int L : v.microstate_writes) shelf.mw_pool.push_back(cf.l_global[L]);
-            v.microstate_writes = IntSpan{ v.microstate_writes.n ? shelf.mw_pool.data() + at
-                                                                 : nullptr,
-                                           v.microstate_writes.n };
+            v.microstate_writes = IntSpan(shelf.mw_pool.data() + at, v.microstate_writes.size());
             shelf.diag.push_back(v);
         }
     }
