@@ -405,10 +405,6 @@ Total time:
     INTS_TOL (AO)    = 1.0000e-10 
     MIN_PNOS         =      5   
 
-    WARNING: PNO_CONVERGENCE = LOOSE is ignored for DLPNO-CCSDT and higher methods.
-             These methods always start from the post-CCSD(T) defaults listed above.
-             Set the individual T_CUT_* options to change those thresholds.
-
 
   ==> Basis Set Information <==
 
@@ -1422,10 +1418,6 @@ Total time:
     INTS_TOL (AO)    = 1.0000e-10 
     MIN_PNOS         =      5   
 
-    WARNING: PNO_CONVERGENCE = LOOSE is ignored for DLPNO-CCSDT and higher methods.
-             These methods always start from the post-CCSD(T) defaults listed above.
-             Set the individual T_CUT_* options to change those thresholds.
-
 
   ==> Basis Set Information <==
 
@@ -2435,10 +2427,6 @@ Total time:
     F_CUT            = 1.0000e-05 
     INTS_TOL (AO)    = 1.0000e-10 
     MIN_PNOS         =      5   
-
-    WARNING: PNO_CONVERGENCE = LOOSE is ignored for DLPNO-CCSDT and higher methods.
-             These methods always start from the post-CCSD(T) defaults listed above.
-             Set the individual T_CUT_* options to change those thresholds.
 
 
   ==> Basis Set Information <==
