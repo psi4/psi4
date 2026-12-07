@@ -4604,22 +4604,12 @@ def run_dlpno(name, **kwargs):
 
         # Every DLPNO implementation currently expects a C1 reference because its sparse
         # orbital, pair, triplet, and quadruplet domains do not carry irrep block structure.
-        ref_wfn = kwargs.get("ref_wfn")
+        ref_wfn = kwargs.get('ref_wfn', None)
         if ref_wfn is None:
-            molecule = kwargs.get("molecule", core.get_active_molecule())
-            if molecule.schoenflies_symbol() != "c1":
-                core.print_out(
-                    "\n  A requested method does not make use of molecular symmetry: "
-                    "further calculations in C1 point group.\n\n"
-                )
-                molecule.reset_point_group("c1")
-                molecule.update_geometry()
-            ref_wfn = scf_helper(method_name, use_c1=True, **kwargs)
-        elif ref_wfn.molecule().schoenflies_symbol() != "c1":
-            raise ValidationError(
-                f"The {method['banner']} implementation does not make use of molecular symmetry: "
-                "reference wavefunction must be C1."
-            )
+            ref_wfn = scf_helper(name, use_c1=True, **kwargs)  # C1 certified
+        if ref_wfn.molecule().schoenflies_symbol() != 'c1':
+            raise ValidationError("""  DLPNO does not make use of molecular symmetry: """
+                                      """reference wavefunction must be C1.\n""")
 
         reference = core.get_global_option("REFERENCE")
         if reference != "RHF":
