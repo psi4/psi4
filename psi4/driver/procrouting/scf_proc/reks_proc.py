@@ -44,10 +44,10 @@ _MO_TOKEN_RE = re.compile(r'^(HOMO|LUMO)([+-]\d+)?$')
 _FON_GENERATION_LETTERS = "NMUVWXYZ"
 
 
-def _fon_psivar(gen: int, s: int) -> str:
-    """SA-REKS FON array name of generation gen (0 = unlettered) in run spin sector s."""
+def _fon_psivar(gen: int, two_s: int) -> str:
+    """SA-REKS FON array name of generation gen (0 = unlettered) in the spin sector 2S = two_s."""
     stem = "FON" if gen == 0 else f"{_FON_GENERATION_LETTERS[gen]} FON"
-    return f"SA-REKS {stem} (IN SPIN SECTOR {s})"
+    return f"SA-REKS {stem} (IN SPIN SECTOR {two_s})"
 
 
 def _reks_active_space() -> Tuple[int, int]:
@@ -382,32 +382,28 @@ def read_guess(scf_wfn, old_wfn, read_filename, scf_molecule):
     scf_wfn.guess_Ca(pCa)
     scf_wfn.guess_Cb(pCb)
 
-    # REKS -> REKS hot restart: transport the FON of every generation and run sector.
+    # REKS -> REKS hot restart: transport the FON of every generation and spin sector, matched by 2S
+    # (2S <= M); guess_fon / guess_fon_upper return False for a 2S this run does not hold.
     if old_is_reks:
-        if old_wfn.has_array_variable(_fon_psivar(0, 0)):
+        new_n_e, new_n_o = _reks_active_space()
+        saved = [(gen, two_s, _fon_psivar(gen, two_s))
+                 for two_s in range(new_n_o + 1) for gen in range(len(_FON_GENERATION_LETTERS))]
+        saved = [(gen, two_s, name) for gen, two_s, name in saved if old_wfn.has_array_variable(name)]
+        if saved:
             old_n_e = int(round(old_wfn.scalar_variable("REKS ACTIVE ELECTRONS")))
             old_n_o = int(round(old_wfn.scalar_variable("REKS ACTIVE ORBITALS")))
-            new_n_e, new_n_o = _reks_active_space()
             if (old_n_e, old_n_o) == (new_n_e, new_n_o):
-                n_sectors = 1
-                if old_wfn.has_scalar_variable("REKS SPIN SECTORS"):
-                    n_sectors = max(1, int(round(old_wfn.scalar_variable("REKS SPIN SECTORS"))))
-
-                for s in range(n_sectors):
-                    for gen in range(len(_FON_GENERATION_LETTERS)):
-                        name = _fon_psivar(gen, s)
-                        if not old_wfn.has_array_variable(name):
-                            continue
-                        fon = old_wfn.array_variable(name)
-                        if gen == 0:
-                            scf_wfn.guess_fon(fon, s)
-                        else:
-                            scf_wfn.guess_fon_upper(gen, fon, s)
-                        if level >= 4:
-                            fon_flat = fon.to_array().flatten().tolist()
-                            core.print_out(
-                                f"  REKS READ: transporting {name} {fon_flat} "
-                                f"from saved wavefunction\n")
+                for gen, two_s, name in saved:
+                    fon = old_wfn.array_variable(name)
+                    if gen == 0:
+                        taken = scf_wfn.guess_fon(fon, two_s)
+                    else:
+                        taken = scf_wfn.guess_fon_upper(gen, fon, two_s)
+                    if taken and level >= 4:
+                        fon_flat = fon.to_array().flatten().tolist()
+                        core.print_out(
+                            f"  REKS READ: transporting {name} {fon_flat} "
+                            f"from saved wavefunction\n")
             else:
                 report(
                     f"  REKS READ: active space mismatch "

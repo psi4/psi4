@@ -40,6 +40,7 @@
 #include "psi4/libpsi4util/exception.h"
 #include <vector>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <array>
@@ -350,6 +351,18 @@ class REKS : public HF {
     ~REKS() override;
 
     std::shared_ptr<VBase> V_potential() const override { return rv_potential_; }
+
+    /// 2S of run sector s.
+    [[nodiscard]] int spin2_of_sector(int s) const { return catalog_.sector_entry(run_to_blob_[s]).spin2; }
+
+    /// Run sector of spin 2S = two_s, the lowest run sector when two_s is empty; -1 when the run has
+    /// no sector of that 2S.
+    [[nodiscard]] int run_sector_of_2s(std::optional<int> two_s) const {
+        if (!two_s) return 0;
+        for (int s = 0; s < static_cast<int>(run_to_blob_.size()); ++s)
+            if (spin2_of_sector(s) == *two_s) return s;
+        return -1;
+    }
 
     /// READ guess of the gen-0 FONs of sector s: shape (1, n) or (n, 1),
     /// n = sa_cassette_.geminals_active(s, 0).size(); any other shape is dropped.

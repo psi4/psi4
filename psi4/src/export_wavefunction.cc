@@ -26,6 +26,7 @@
  * @END LICENSE
  */
 
+#include <optional>
 #include <string>
 
 #include "psi4/pybind11.h"
@@ -80,6 +81,18 @@ namespace py = pybind11;
 using namespace pybind11::literals;
 
 #include <pybind11/functional.h>
+
+namespace {
+
+// Run sector of spin 2S = two_s of a REKS wavefunction (its lowest sector for None); throws when the
+// run has no sector of that 2S.
+int reks_sector_of_2s(const scf::REKS& wfn, std::optional<int> two_s) {
+    const int s = wfn.run_sector_of_2s(two_s);
+    if (s < 0) throw PSIEXCEPTION("REKS: this run has no spin sector 2S=" + std::to_string(*two_s) + ".");
+    return s;
+}
+
+}  // namespace
 
 void export_wavefunction(py::module& m) {
     typedef void (Wavefunction::*take_sharedwfn)(SharedWavefunction);
@@ -497,40 +510,72 @@ void export_wavefunction(py::module& m) {
     py::class_<scf::REKS, std::shared_ptr<scf::REKS>, scf::HF>(m, "REKS",
              "Spin-restricted ensemble-referenced Kohn-Sham (REKS) wavefunction")
         .def(py::init<std::shared_ptr<Wavefunction>, std::shared_ptr<SuperFunctional>>())
-        .def("guess_fon", &scf::REKS::guess_fon,
-             "Seed the generation-0 FONs of spin sector s of the run (default 0) for GUESS READ: "
-             "one entry per active generation-0 geminal, Matrix of shape (1, n) or (n, 1). "
-             "Values are clamped into [REKS_FON_MIN, 2 - REKS_FON_MIN]; a Matrix of any other "
-             "shape leaves every FON of the generation at 1.0 (warning at REKS_REPORT_LEVEL >= 2).",
-             "fon"_a, "s"_a = 0)
-        .def("guess_fon_upper", &scf::REKS::guess_fon_upper,
-             "Seed the FONs of generation gen >= 1 (m, u, v, w, x, y, z) of spin sector s of the "
-             "run (default 0), one entry per active geminal of that generation; as guess_fon.",
-             "gen"_a, "fon"_a, "s"_a = 0)
+        .def(
+            "guess_fon",
+            [](scf::REKS& wfn, SharedMatrix fon, std::optional<int> two_s) {
+                const int s = wfn.run_sector_of_2s(two_s);
+                if (s >= 0) wfn.guess_fon(fon, s);
+                return s >= 0;
+            },
+            "Seed the generation-0 FONs of the spin sector two_s = 2S of the run (default: its lowest "
+            "spin sector) for GUESS READ: one entry per active generation-0 geminal, Matrix of shape "
+            "(1, n) or (n, 1). Values are clamped into [REKS_FON_MIN, 2 - REKS_FON_MIN]; a Matrix of "
+            "any other shape leaves every FON of the generation at 1.0 (warning at "
+            "REKS_REPORT_LEVEL >= 2). Returns False and seeds nothing when the run holds no spin "
+            "sector of that 2S.",
+            "fon"_a, "two_s"_a = py::none())
+        .def(
+            "guess_fon_upper",
+            [](scf::REKS& wfn, int gen, SharedMatrix fon, std::optional<int> two_s) {
+                const int s = wfn.run_sector_of_2s(two_s);
+                if (s >= 0) wfn.guess_fon_upper(gen, fon, s);
+                return s >= 0;
+            },
+            "Seed the FONs of generation gen >= 1 (m, u, v, w, x, y, z) of the spin sector two_s = 2S "
+            "of the run (default: its lowest spin sector), one entry per active geminal of that "
+            "generation; as guess_fon.",
+            "gen"_a, "fon"_a, "two_s"_a = py::none())
         .def("get_microstate_energy", &scf::REKS::get_microstate_energy,
              "Returns the microstate energy for index L", "L"_a)
         .def("get_microstate_label", &scf::REKS::get_microstate_label,
              "Returns the occupation label of microstate L, e.g. ``|a,b,c,a_,b_,d_|``", "L"_a)
-        .def("get_f_value", &scf::REKS::get_f_value,
-             "Returns the interpolating function f(n_p, n_q) of geminal pair (generation-0 FONs) "
-             "in spin sector s of the run",
-             "pair"_a = 0, "s"_a = 0)
-        // Generation-indexed FON accessors (gen 0=n, 1=m, 2=u, ...; defaults to n, sector 0).
-        .def("get_fon_p", &scf::REKS::get_fon_p,
-             "Returns the FON n_p of the nominally doubly occupied orbital of geminal pair, "
-             "generation gen, spin sector s of the run",
-             "pair"_a, "gen"_a = 0, "s"_a = 0)
-        .def("get_fon_q", &scf::REKS::get_fon_q,
-             "Returns the FON n_q of the nominally empty orbital of geminal pair, generation gen, "
-             "spin sector s of the run",
-             "pair"_a, "gen"_a = 0, "s"_a = 0)
+        .def(
+            "get_f_value",
+            [](const scf::REKS& wfn, int pair, std::optional<int> two_s) {
+                return wfn.get_f_value(pair, reks_sector_of_2s(wfn, two_s));
+            },
+            "Returns the interpolating function f(n_p, n_q) of geminal pair (generation-0 FONs) "
+            "in the spin sector two_s = 2S of the run (default: its lowest spin sector)",
+            "pair"_a = 0, "two_s"_a = py::none())
+        // Generation-indexed FON accessors (gen 0=n, 1=m, 2=u, ...; defaults to n, lowest sector).
+        .def(
+            "get_fon_p",
+            [](const scf::REKS& wfn, int pair, int gen, std::optional<int> two_s) {
+                return wfn.get_fon_p(pair, gen, reks_sector_of_2s(wfn, two_s));
+            },
+            "Returns the FON n_p of the nominally doubly occupied orbital of geminal pair, "
+            "generation gen, spin sector two_s = 2S of the run (default: its lowest spin sector)",
+            "pair"_a, "gen"_a = 0, "two_s"_a = py::none())
+        .def(
+            "get_fon_q",
+            [](const scf::REKS& wfn, int pair, int gen, std::optional<int> two_s) {
+                return wfn.get_fon_q(pair, gen, reks_sector_of_2s(wfn, two_s));
+            },
+            "Returns the FON n_q of the nominally empty orbital of geminal pair, generation gen, "
+            "spin sector two_s = 2S of the run (default: its lowest spin sector)",
+            "pair"_a, "gen"_a = 0, "two_s"_a = py::none())
         .def("get_n_scheme", &scf::REKS::get_n_scheme,
              "Returns the pairing scheme of geminal g (-1 if g is out of range)", "g"_a)
         .def("get_lagrangian", &scf::REKS::get_lagrangian, "Returns Lagrangian matrix element by index",
              "idx"_a)
-        .def("get_config_energy", &scf::REKS::get_config_energy,
-             "Returns the energy of configuration K evaluated in spin sector s of the run",
-             "K"_a, "s"_a = 0)
+        .def(
+            "get_config_energy",
+            [](const scf::REKS& wfn, int K, std::optional<int> two_s) {
+                return wfn.get_config_energy(K, reks_sector_of_2s(wfn, two_s));
+            },
+            "Returns the energy of configuration K evaluated in the spin sector two_s = 2S of the run "
+            "(default: its lowest spin sector)",
+            "K"_a, "two_s"_a = py::none())
         .def("n_pairs", &scf::REKS::n_pairs,
              "Returns the number of geminals of the catalogue over all pairing schemes (the index "
              "range of get_fon_p, get_fon_q, get_f_value and get_n_scheme)")

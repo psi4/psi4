@@ -396,7 +396,7 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
 }
 
 void register_fon_wfn_variables(Wavefunction& wfn, const std::string& label,
-                                const studio::Cassette& sa_cassette, int s, int gen,
+                                const studio::Cassette& sa_cassette, int s, int spin2, int gen,
                                 const std::vector<int>& geminals,
                                 const studio::FONSnapshot& fons) {
     const int n = static_cast<int>(geminals.size());
@@ -412,7 +412,7 @@ void register_fon_wfn_variables(Wavefunction& wfn, const std::string& label,
         gems->set(0, 1, k, static_cast<double>(tpl.orbitals[0]));
         gems->set(0, 2, k, static_cast<double>(tpl.orbitals[1]));
     }
-    const std::string q = psivar_qualifier(PsivarBlock::SpinSector, s);
+    const std::string q = psivar_qualifier(PsivarBlock::SpinSector, spin2);
     set_array(wfn, [&](const std::string& x) { return stem + x; }, q, s == 0, fon);
     set_array(wfn, [&](const std::string& x) { return stem + " GEMINALS" + x; }, q, s == 0, gems);
 }

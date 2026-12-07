@@ -68,7 +68,8 @@ struct ReportFrame {
 /// Block a wavefunction variable is qualified by: an SI cassette or a run spin sector.
 enum class PsivarBlock { Cassette, SpinSector };
 
-/// Qualifier " (IN CASSETTE k)" or " (IN SPIN SECTOR s)" of wavefunction variable names.
+/// Qualifier " (IN CASSETTE k)" (k = SI cassette) or " (IN SPIN SECTOR 2S)" (index = 2S of the sector)
+/// of wavefunction variable names.
 std::string psivar_qualifier(PsivarBlock block, int index);
 
 /// Global 0-based energy rank of every MO (irrep 0; REKS is C1).

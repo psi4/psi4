@@ -95,10 +95,10 @@ void register_si_wfn_variables(Wavefunction& wfn, const report::ReportFrame& fra
                                const rdm::DiabaticRdm& rho_diab);
 
 /// "<label> <L>FON" (1 x n) and "<label> <L>FON GEMINALS" (3 x n rows: scheme, orbital p, orbital q)
-/// of generation gen over the listed geminals of run sector s, named with " (IN SPIN SECTOR s)" and
-/// unqualified for s = 0; nothing for an empty list.
+/// of generation gen over the listed geminals of run sector s with spin 2S = spin2, named with
+/// " (IN SPIN SECTOR <spin2>)" and unqualified for s = 0; nothing for an empty list.
 void register_fon_wfn_variables(Wavefunction& wfn, const std::string& label,
-                                const studio::Cassette& sa_cassette, int s, int gen,
+                                const studio::Cassette& sa_cassette, int s, int spin2, int gen,
                                 const std::vector<int>& geminals,
                                 const studio::FONSnapshot& fons);
 

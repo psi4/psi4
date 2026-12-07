@@ -435,25 +435,25 @@ void REKS::finalize() {
 
     if (gvb_) report_convergence_quality();
 
-    // Wavefunction variables with names built in libreks (n = root, k = cassette, s = run spin sector,
-    // g = FON generation letter M, U, V, W, X, Y, Z); "(IN CASSETTE k)" / "(IN SPIN SECTOR s)" names
-    // are also set unqualified for k = 0 / s = 0, except the bulk arrays.
+    // Wavefunction variable names: n = root, k = cassette, 2S = spin of a run spin sector, g = FON
+    // generation letter M, U, V, W, X, Y, Z. "(IN CASSETTE k)" / "(IN SPIN SECTOR 2S)" names are also
+    // set unqualified for k = 0 / the lowest run sector, except the bulk arrays.
     /*- Process::environment.arrays["SA-REKS FON"] -*/
-    /*- Process::environment.arrays["SA-REKS FON (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SA-REKS FON (IN SPIN SECTOR 2S)"] -*/
     /*- Process::environment.arrays["SA-REKS FON GEMINALS"] -*/
-    /*- Process::environment.arrays["SA-REKS FON GEMINALS (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SA-REKS FON GEMINALS (IN SPIN SECTOR 2S)"] -*/
     /*- Process::environment.arrays["SA-REKS g FON"] -*/
-    /*- Process::environment.arrays["SA-REKS g FON (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SA-REKS g FON (IN SPIN SECTOR 2S)"] -*/
     /*- Process::environment.arrays["SA-REKS g FON GEMINALS"] -*/
-    /*- Process::environment.arrays["SA-REKS g FON GEMINALS (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SA-REKS g FON GEMINALS (IN SPIN SECTOR 2S)"] -*/
     /*- Process::environment.arrays["SSR FON"] -*/
-    /*- Process::environment.arrays["SSR FON (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SSR FON (IN SPIN SECTOR 2S)"] -*/
     /*- Process::environment.arrays["SSR FON GEMINALS"] -*/
-    /*- Process::environment.arrays["SSR FON GEMINALS (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SSR FON GEMINALS (IN SPIN SECTOR 2S)"] -*/
     /*- Process::environment.arrays["SSR g FON"] -*/
-    /*- Process::environment.arrays["SSR g FON (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SSR g FON (IN SPIN SECTOR 2S)"] -*/
     /*- Process::environment.arrays["SSR g FON GEMINALS"] -*/
-    /*- Process::environment.arrays["SSR g FON GEMINALS (IN SPIN SECTOR s)"] -*/
+    /*- Process::environment.arrays["SSR g FON GEMINALS (IN SPIN SECTOR 2S)"] -*/
     /*- Process::environment.globals["SSR ROOT n TOTAL ENERGY"] -*/
     /*- Process::environment.globals["SSR ROOT n (IN CASSETTE k) TOTAL ENERGY"] -*/
     /*- Process::environment.arrays["SSR TOTAL ENERGIES"] -*/
@@ -484,7 +484,8 @@ void REKS::finalize() {
     set_scalar_variable("REKS SPIN SECTORS", static_cast<double>(sa_cassette_.n_sectors()));
     for (int s = 0; s < sa_cassette_.n_sectors(); ++s)
         for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen)
-            reks::properties::register_fon_wfn_variables(*this, "SA-REKS", sa_cassette_, s, gen,
+            reks::properties::register_fon_wfn_variables(*this, "SA-REKS", sa_cassette_, s,
+                                                         spin2_of_sector(s), gen,
                                                          sa_cassette_.geminals_active(s, gen),
                                                          reel_.fon_state[s]);
     set_scalar_variable("REKS ACTIVE ELECTRONS",
@@ -542,7 +543,7 @@ void REKS::finalize() {
             const reks::studio::Cassette& cassette = si_cassettes_[i];
             const reks::SIResult&         sir      = si_results_[i];
             const int si_cassette_pos = static_cast<int>(i);
-            const int spin2 = catalog_.sector_entry(run_to_blob_[cassette.sector()]).spin2;
+            const int spin2 = spin2_of_sector(cassette.sector());
 
             if (cassette.sector() != tagged_sector) {
                 reks::report::reset_table_tags();
@@ -552,7 +553,8 @@ void REKS::finalize() {
                 for (int gen = 0; gen < sa_cassette_.n_generations(); ++gen)
                     if (si_fons.layers[gen].size() >= all_geminals.size())
                         reks::properties::register_fon_wfn_variables(
-                            *this, "SSR", sa_cassette_, tagged_sector, gen, all_geminals, si_fons);
+                            *this, "SSR", sa_cassette_, tagged_sector, spin2, gen, all_geminals,
+                            si_fons);
             }
 
             reks::rdm::DiabaticRdm rho_diab;
