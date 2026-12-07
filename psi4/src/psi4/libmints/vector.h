@@ -338,14 +338,11 @@ class PSI_API Vector final : public IrreppedVector<double> {
    public:
     explicit Vector(int dim) : IrreppedVector<double>(dim) {};
     explicit Vector(const std::string& name, int dim) : IrreppedVector<double>(name, dim) {};
-    /// Construct one contiguous irrep, including lengths above INT_MAX.
-    explicit Vector(size_t dim) : Vector("", dim) {}
-    explicit Vector(const std::string& name, size_t dim) : IrreppedVector<double>(name, dim) {}
-    // Keep calls with other integral types unambiguous between int and size_t.
+    /// Accept wide flat lengths without narrowing through the int overloads.
     template <std::integral I>
-    explicit Vector(I dim) : Vector(checked_length(dim)) {}
+    explicit Vector(I dim) : Vector("", dim) {}
     template <std::integral I>
-    explicit Vector(const std::string& name, I dim) : Vector(name, checked_length(dim)) {}
+    explicit Vector(const std::string& name, I dim) : IrreppedVector<double>(name, checked_length(dim)) {}
     explicit Vector(const Dimension &dimpi) : IrreppedVector<double>(dimpi) {};
     explicit Vector(const std::string& name, const Dimension &dimpi) : IrreppedVector<double>(name, dimpi) {};
     Vector(const Vector& vector) : IrreppedVector<double>(vector) {};
