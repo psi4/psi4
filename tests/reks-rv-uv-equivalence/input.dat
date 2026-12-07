@@ -1,7 +1,7 @@
 #! Invariant: RV(D) and UV(D, D) on a closed-shell density produce identical
 #! V_alpha (up to libxc round-off) and identical FUNCTIONAL / VV10 quadrature
-#! values. This guarantees the REKS RV path on Da_ matches the historical UV
-#! path on (Da_, Da_).
+#! values. This guarantees the REKS RV path on ``Da_`` matches the historical UV
+#! path on (``Da_``, ``Da_``).
 
 import numpy as np
 import psi4
