@@ -308,8 +308,8 @@ class REKS : public HF {
     void form_G() override;
     void form_F() override;
     void form_initial_F() override;  ///< SAD iteration: H + G of the SAD density
-    /// TRAH/GVB-DIIS: rms == ||g_orb||_F / nmo; on a GVB-DIIS landing at MAXITER, of the landed frame.
-    SharedMatrix form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) override;
+    /// SCF Dnorm: ||g_orb||_F / nmo (TRAH: max with ||V - I||_F / nmo); no DIIS entry.
+    double compute_orbital_gradient(bool save_diis, int max_diis_vectors) override;
     void form_C(double shift = 0.0) override;
     double compute_E() override;
     void finalize() override;         ///< Release the microstate XC scratch

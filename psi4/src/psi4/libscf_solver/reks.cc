@@ -2337,63 +2337,42 @@ void REKS::form_F() {
     timer_off("REKS: form_F");
 }
 
-// [F,D]_S via HF::form_FDSmSDF, rescaled so rms(result) == ||g_orb||_F / nmo under TRAH or GVB-DIIS,
-// with the landed frame's ||g_orb||_F on a GVB-DIIS landing at MAXITER.
-SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
+// SCF Dnorm = ||g||_F / nmo, g[p,q] = -2 (F_gen[p,q] - F_gen[q,p]) over the ca, cv, av, aa rotations:
+//   TRAH:              max(||g_orb||, ||V - I||_F), same-role aa pairs excluded from g_orb,
+//                      V the same-role canonicalizer of the current orbitals;
+//   GVB-DIIS active:   ||g_orb|| of the current point (of the landed frame on a landing at MAXITER);
+//   otherwise:         ||g_orb|| of the current point.
+// The SAD iteration has no REKS Fock and returns 0.
+double REKS::compute_orbital_gradient(bool, int) {
     install_report_level();
-    auto result = HF::form_FDSmSDF(Fso, Dso);
-    // result <- result * target / rms(result); a zero result is filled with target.
-    auto rescale_rms = [&result](double target, double current_rms) {
-        if (current_rms > 1e-15)
-            result->scale(target / current_rms);
-        else
-            result->set(target);
-    };
+    if (iteration_ == 0 && sad_) return 0.0;
 
+    double norm;   // ||g_orb||_F
+    double dnorm;  // stop-test value
     if (trah_live() && iteration_ > 0) {
-        const double true_rms = gorb_rms(trah_gorb_norm_);
-        set_scalar_variable("REKS ORBITAL GRADIENT NORM", trah_gorb_norm_);
-        set_scalar_variable("REKS ORBITAL GRADIENT RMS", true_rms);
-        rescale_rms(true_rms, result->rms());
-    }
-
-    // TRAH: rms floored at ||V - I||_F / nmo of the same-role canonicalizer the orbitals still owe.
-    if (trah_live()) {
         double canon_residual = 0.0;
         if (auto V = same_role_canonicalizer()) {
-            const int n_act = static_cast<int>(active_mo_indices_.size());
             double** Vp = V->pointer(0);
-            double dev_sq = 0.0;
-            for (int i = 0; i < n_act; ++i)
-                for (int j = 0; j < n_act; ++j) {
-                    const double dev = Vp[i][j] - (i == j ? 1.0 : 0.0);
-                    dev_sq += dev * dev;
-                }
-            canon_residual = std::sqrt(dev_sq);
+            for (int k = 0; k < V->rowdim(); ++k) Vp[k][k] -= 1.0;
+            canon_residual = std::sqrt(V->sum_of_squares());
         }
-        const double canon_rms = gorb_rms(canon_residual);
-        const double current_rms = result->rms();
-        if (canon_rms > current_rms) {
-            rescale_rms(canon_rms, current_rms);
-            if (reports(4)) {
-                outfile->Printf("  [CANON] iter=%d Dnorm %.2e -> %.2e (frame still rotating)\n",
-                                iteration_, current_rms, canon_rms);
-            }
-        }
+        norm = trah_gorb_norm_;
+        dnorm = gorb_rms(std::max(norm, canon_residual));
+        if (canon_residual > norm && reports(4))
+            outfile->Printf("  [CANON] iter=%d Dnorm %.2e -> %.2e (frame still rotating)\n", iteration_,
+                            gorb_rms(norm), dnorm);
+    } else if (gvb_ && gvb_->active() && gvb_->gorb() > 0.0) {
+        const double gate_rms = gorb_rms(gvb_->gorb());
+        gvb_->advance_gate(iteration_, gate_rms);
+        norm = gvb_->report_gorb();
+        dnorm = gvb_->terminal_landing(iteration_) ? gorb_rms(norm) : gate_rms;
+    } else {
+        norm = compute_full_gradient_norm(build_generalized_fock(), {});
+        dnorm = gorb_rms(norm);
     }
-
-    // Gate: current gorb. Exported: witnessed gorb; the returned rms takes it on a terminal landing.
-    if (gvb_ && gvb_->active() && gvb_->gorb() > 0.0) {
-        gvb_->advance_gate(iteration_, gorb_rms(gvb_->gorb()));
-        const double report_rms = gorb_rms(gvb_->report_gorb());
-        set_scalar_variable("REKS ORBITAL GRADIENT NORM", gvb_->report_gorb());
-        set_scalar_variable("REKS ORBITAL GRADIENT RMS", report_rms);
-        const double true_rms =
-            gvb_->terminal_landing(iteration_) ? report_rms : gorb_rms(gvb_->gorb());
-        rescale_rms(true_rms, result->rms());
-    }
-
-    return result;
+    set_scalar_variable("REKS ORBITAL GRADIENT NORM", norm);
+    set_scalar_variable("REKS ORBITAL GRADIENT RMS", gorb_rms(norm));
+    return dnorm;
 }
 
 // iter<=0: guess Ca_ from Fa_. Afterwards: the step goes to the stage buffers, the evaluated state stays live.

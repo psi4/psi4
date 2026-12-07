@@ -44,8 +44,8 @@ gorb_fro = wfn.scalar_variable("REKS ORBITAL GRADIENT NORM")
 nmo = wfn.nmo()
 compare_values(gorb_fro / nmo, gate_rms, 12, "gate units: rms == ||g_orb||_F / nmo")  #TEST
 
-# Persistence latch: the accepted value is the true rms below the D-gate, not the
-# pre-confirmation sentinel (which sits strictly above d_convergence).
+# Persistence latch: the accepted value is the true rms below the D-gate; convergence_held() holds the
+# SCF until the gate streak completes.
 compare_values(1, int(gate_rms < 1.0e-6), "latch: accepted rms below D_CONVERGENCE")  #TEST
 
 # Engine cross-check: ORBITAL formulation reaches the same SA energy through the same gate.
