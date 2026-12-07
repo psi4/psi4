@@ -409,6 +409,7 @@ int REKS::complete_orbital_basis(SharedMatrix C, SharedMatrix S, SharedMatrix X,
 }
 
 void REKS::guess() {
+    install_report_level();
     std::string guess_type = options_.get_str("GUESS");
     const bool read = guess_type == "READ" && guess_Ca_;
 
@@ -511,6 +512,7 @@ void REKS::guess() {
 }
 
 void REKS::finalize() {
+    install_report_level();
     // SA base densities on Ca_fock_transform, which differs from the exported Ca_ on a swap exit.
     if (reel_.Ca_fock_transform && !call_sheet_.sa_referenced_bitmask.empty()) {
         reks::scf::build_base_densities(
@@ -1241,6 +1243,7 @@ bool REKS::convergence_held() const {
 }
 
 void REKS::print_orbitals() {
+    install_report_level();
     if (!reports(2)) return;
 
     const int h = 0;
@@ -1328,14 +1331,13 @@ void REKS::reks_common_init() {
     same_a_b_orbs_ = true;
     same_a_b_dens_ = true;
 
-    // Set before subclass_init() so setup_potential()'s diagnostics honor it.
-    const int report_level = options_.get_int("REKS_REPORT_LEVEL");
-    if (report_level < reks::report::kMinLevel || report_level > reks::report::kMaxLevel)
+    report_level_ = options_.get_int("REKS_REPORT_LEVEL");
+    if (report_level_ < reks::report::kMinLevel || report_level_ > reks::report::kMaxLevel)
         reks::report::input_error(
             "REKS_REPORT_LEVEL must be " + std::to_string(reks::report::kMinLevel) + ".." +
-            std::to_string(reks::report::kMaxLevel) + ", got " + std::to_string(report_level),
+            std::to_string(reks::report::kMaxLevel) + ", got " + std::to_string(report_level_),
             false);
-    reks::report::set_level(report_level);
+    install_report_level();
 
     subclass_init();
 
@@ -2639,6 +2641,7 @@ void REKS::compute_sa_energies() {
 }
 
 void REKS::form_D() {
+    install_report_level();
     timer_on("REKS: form_D");
     C_occ_cache_ = Ca_subset("SO", "OCC");
     build_base_densities();
@@ -2683,6 +2686,7 @@ void REKS::evaluate_frame() {
 }
 
 void REKS::form_G() {
+    install_report_level();
     timer_on("REKS: form_G");
     // One-shot: a stand-on-best reported pair lives exactly one iteration.
     if (gvb_) gvb_->disarm_report_override();
@@ -2798,6 +2802,7 @@ void REKS::report_convergence_quality() {
 
 // SAD iteration: Fa_ = H_ + G_ from the SAD density.
 void REKS::form_initial_F() {
+    install_report_level();
     timer_on("REKS: form_F");
     if (reports(4)) {
         outfile->Printf("\n  form_F: SAD iteration\n");
@@ -2810,6 +2815,7 @@ void REKS::form_initial_F() {
 // Builds the REKS coupling Fock (reel_.F_reks_MO/F_reks); once GVB-DIIS is active
 // also runs the orbital-update step, else leaves Fa_/Fb_ = F_reks.
 void REKS::form_F() {
+    install_report_level();
     timer_on("REKS: form_F");
     if (reports(4) && iteration_ <= 2)
         reks::report::print_microstate_trace(sa_cassette_, reel_, fon_blocks_, iteration_);
@@ -3002,6 +3008,7 @@ void REKS::form_F() {
 // [F,D]_S via HF::form_FDSmSDF, rescaled so rms(result) == ||g_orb||_F / nmo under TRAH or GVB-DIIS,
 // with the landed frame's ||g_orb||_F on a GVB-DIIS landing at MAXITER.
 SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
+    install_report_level();
     auto result = HF::form_FDSmSDF(Fso, Dso);
     // result <- result * target / rms(result); a zero result is filled with target.
     auto rescale_rms = [&result](double target, double current_rms) {
@@ -3059,6 +3066,7 @@ SharedMatrix REKS::form_FDSmSDF(SharedMatrix Fso, SharedMatrix Dso) {
 
 // iter<=0: guess Ca_ from Fa_. Afterwards: the step goes to the stage buffers, the evaluated state stays live.
 void REKS::form_C(double shift) {
+    install_report_level();
     timer_on("REKS: form_C");
     // iter<=0 dispatch: READ-guess path if guess_Ca_ provided (keeps user MO layout),
     // else cold-start blind-diag of Fa_.
@@ -3410,6 +3418,7 @@ void REKS::form_C_read_guess_update() {
 
 // SAD guess: RHF-style energy of Da_; otherwise E_SA = sum_L C_L E_L or the armed stand-on-best override.
 double REKS::compute_E() {
+    install_report_level();
     if (sad_ && iteration_ <= 0) {
         double one_electron_E = 2.0 * Da_->vector_dot(H_);
         double kinetic_E = 2.0 * Da_->vector_dot(T_);

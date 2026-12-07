@@ -39,7 +39,7 @@ inline constexpr int kMinLevel = 1;
 inline constexpr int kMaxLevel = 5;
 
 namespace detail {
-/// Set once before any parallel region reads it; no synchronization needed.
+/// Active report level; set before any parallel region reads it, no synchronization needed.
 inline int current = 2;
 }  // namespace detail
 

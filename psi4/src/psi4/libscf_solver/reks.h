@@ -35,6 +35,7 @@
 #include "psi4/libreks/reks_cassette.h"
 #include "psi4/libreks/reks_reel.h"
 #include "psi4/libreks/reks_convergence.h"
+#include "psi4/libreks/reks_report_level.h"
 #include "psi4/libfock/v.h"
 #include "psi4/libpsi4util/exception.h"
 #include <vector>
@@ -134,6 +135,12 @@ class REKS : public HF {
 
     /// Relative cutoff on the SI overlap eigenvalues (SI_REKS_OVERLAP_CUTOFF).
     double si_overlap_cutoff_ = 0.0;
+
+    /// REKS_REPORT_LEVEL of this wavefunction.
+    int report_level_ = 2;
+
+    /// Makes report_level_ the level every reks::report::reports() call reads.
+    void install_report_level() const { reks::report::set_level(report_level_); }
 
     std::vector<reks::SIResult> si_results_;
 
